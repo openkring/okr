@@ -75,6 +75,7 @@ export * from './lib/hearing-quiz.model';
 export * from './lib/icon.model';
 export * from './lib/image.model';
 export * from './lib/image.shapes';
+export * from './lib/image-style-cleanup.util';
 export * from './lib/instrument.model';
 export * from './lib/invitation.model';
 export * from './lib/invoice-position.model';
