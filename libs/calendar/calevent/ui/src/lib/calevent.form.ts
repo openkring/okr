@@ -282,6 +282,14 @@ const DEFAULT_RECURRING_PERIODICITY = 'weekly';
               </ion-col>
             </ion-row>
           }
+          @if (jitsiEnabled()) {
+            <ion-row>
+              <ion-col size="12">
+                <!-- spec 1.184: members of the event can join by video from 15 minutes before the start -->
+                <okr-checkbox [i18n]="isOnlineMeetingI18n()" [checked]="isOnlineMeeting()" (checkedChange)="onFieldChange('isOnlineMeeting', $event)" [toggle]="true" iconName="video" labelPlacement="start" justify="space-between" [showHelper]="true" [readOnly]="isReadOnly()" />
+              </ion-col>
+            </ion-row>
+          }
           <ion-row>
             <ion-col size="12">
               <okr-checkbox [i18n]="notifyOnAnswerI18n()" [checked]="notifyOnAnswer()" (checkedChange)="onFieldChange('notifyOnAnswer', $event)" [toggle]="true" iconName="email" labelPlacement="start" justify="space-between" [showHelper]="true" [readOnly]="isReadOnly()" />
@@ -362,6 +370,8 @@ export class CalEventForm {
   public readonly locale = input.required<string>();
   /** known locations of the tenant, offered as suggestions for the location field */
   public readonly locations = input<LocationModel[]>([]);
+  /** spec 1.184: tenant has Jitsi enabled → the «Online-Sitzung» toggle is offered */
+  public readonly jitsiEnabled = input(false);
   public readonly readOnly = input(true);
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
@@ -499,6 +509,7 @@ export class CalEventForm {
   protected startWeekday = computed(() => this.weekdayLabel(this.startDate()));
   protected isPollSeries = computed(() => this.formData().pollMultiSelect === true);
   protected notifyOnAnswer = computed(() => this.formData().notifyOnAnswer ?? false);
+  protected isOnlineMeeting = computed(() => this.formData().isOnlineMeeting ?? false);
   protected onWebsite = computed(() => isPublicCalendar(this.formData().calendars));
   /** spec 1.147 — legacy events lack the field, which reads as 'default' («Automatisch») */
   protected commentNotify = computed(() => this.formData().commentNotify ?? 'default');
@@ -654,6 +665,11 @@ export class CalEventForm {
     name: 'onWebsite',
     label: this.i18n().onWebsite_label(),
     helper: this.i18n().onWebsite_helper(),
+  } as CheckboxI18n));
+  protected isOnlineMeetingI18n = computed(() => ({
+    name: 'isOnlineMeeting',
+    label: this.i18n().isOnlineMeeting_label(),
+    helper: this.i18n().isOnlineMeeting_helper(),
   } as CheckboxI18n));
   protected notifyOnAnswerI18n = computed(() => ({
     name: 'notifyOnAnswer',

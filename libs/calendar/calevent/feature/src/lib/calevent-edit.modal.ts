@@ -84,6 +84,7 @@ import { AttendeesAccordion } from './attendees-accordion';
           [tenantId]="tenantId()"
           [locale]="locale()"
           [locations]="locations()"
+          [jitsiEnabled]="jitsiEnabled()"
           [readOnly]="isReadOnly()"
           (calendarSelectClicked)="selectCalendar()"
           (dirty)="formDirty.set($event)"
@@ -130,6 +131,8 @@ export class CalEventEditModal {
   private readonly appStore = inject(AppStore);
   protected readonly allTags = computed(() => this.tagModel() ? this.appStore.getTags(this.tagModel()) : this.tags());
   public tenantId = input.required<string>();
+  /** spec 1.184: the «Online-Sitzung» toggle only shows when the tenant enabled Jitsi */
+  protected readonly jitsiEnabled = computed(() => this.appStore.appConfig()?.integrations?.['jitsi'] === true);
   public locale = input.required<string>();
   public locations = input<LocationModel[]>([]);
   public readOnly = input(true);

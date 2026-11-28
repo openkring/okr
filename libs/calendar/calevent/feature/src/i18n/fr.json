@@ -711,5 +711,9 @@
   "onWebsite": {
     "label": "Afficher sur le site web",
     "helper": "Le rendez-vous apparaît dans le calendrier public du site et sur la page du groupe."
+  },
+  "isOnlineMeeting": {
+    "label": "Réunion en ligne",
+    "helper": "Les membres de l'événement peuvent participer par vidéo dès 15 minutes avant le début."
   }
 }

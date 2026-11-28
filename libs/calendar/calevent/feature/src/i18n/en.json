@@ -711,5 +711,9 @@
   "onWebsite": {
     "label": "Show on the website",
     "helper": "The event appears in the public calendar of the website and on the group's page."
+  },
+  "isOnlineMeeting": {
+    "label": "Online meeting",
+    "helper": "Members of the event can join by video from 15 minutes before the start."
   }
 }
