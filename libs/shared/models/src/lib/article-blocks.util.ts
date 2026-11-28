@@ -23,7 +23,8 @@ interface ClassicFields {
   content: EditorConfig;
   properties: Pick<ArticleConfig, 'images' | 'imageStyle' | 'imageLayout' | 'slideshow' | 'cta' | 'contentI18n'>;
 }
-const REPLACED_FIELDS: readonly string[] = ['images', 'imageStyle', 'imageLayout', 'slideshow', 'cta', 'contentI18n'];
+/** The article properties that blocks replace: readers take them from the blocks (`withClassicFields`), never from storage. */
+export const CLASSIC_ARTICLE_PROPERTIES: readonly string[] = ['images', 'imageStyle', 'imageLayout', 'slideshow', 'cta', 'contentI18n'];
 
 /** The image column of an article without a (valid) column size, of 12. */
 const DEFAULT_COL_SIZE = 6;
@@ -202,7 +203,7 @@ export function withClassicFields<T extends ArticleLike | undefined>(s: T): T {
   if (!s || !blocks) return s;
   const cover = coverOf(s);
   const fields = matchClassic(blocks, cover) ?? fallback(blocks, cover);
-  const kept = Object.entries(configOf(s)).filter(([key]) => !REPLACED_FIELDS.includes(key));
+  const kept = Object.entries(configOf(s)).filter(([key]) => !CLASSIC_ARTICLE_PROPERTIES.includes(key));
   return { ...s, content: fields.content, properties: { ...Object.fromEntries(kept), ...fields.properties } };
 }
 

@@ -115,6 +115,7 @@ export * from './lib/people-overrides';
 export * from './lib/article-layout.util';
 export * from './lib/article-blocks.util';
 export * from './lib/article-migration.util';
+export * from './lib/article-classic-cleanup.util';
 export * from './lib/weather.model';
 export * from './lib/weather-radar.model';
 export * from './lib/energy-figures.model';

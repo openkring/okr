@@ -15,12 +15,18 @@
  *   what that function shows (`emergencyButtonConfig` + `content.position = Top`), so the look does not change and the
  *   name no longer carries the meaning.
  *
+ * STEP article-classic (only with --article-cleanup) — step 4 of the article migration (spec 1.173 §11): an article with blocks
+ *   loses the fields its blocks replaced (`properties.images`, `imageStyle`, `imageLayout`, `slideshow`, `cta`, `contentI18n`);
+ *   its `content` becomes the empty default. Readers take all of these from the blocks, so no page changes by it. Only the
+ *   pages' `sections` (not Versand drafts), no travel-journal articles. Afterwards `migrate-article-blocks --undo` cannot
+ *   bring an article back; the backup can. The flag also cleans the blocks (see --with-article-blocks).
+ *
  * NOT YET: PeopleSection and HeroSection renovations have no «old → new» field mapping yet; they join as steps once they do.
  *
  * WHERE: every collection named `sections` (the pages' `sections` and the Versand drafts' `mailPages/{key}/sections`) and
  * `notices`.
  *
- * ARTICLES WITH BLOCKS (1.173): their classic `properties.imageStyle` (and every other classic field) is NEVER touched — it
+ * ARTICLES WITH BLOCKS (1.173), without --article-cleanup: their classic `properties.imageStyle` (and every other classic field) is NEVER touched — it
  * stays byte-identical until the 1.173 clean-up of old fields (not before 2026-12-22, owner's go-ahead). Their blocks are
  * cleaned only with `--with-article-blocks`: a changed blocks list makes `migrate-article-blocks --undo` skip that article
  * (edited since). Without the flag such articles are left out entirely and counted.
@@ -38,6 +44,7 @@
  *   node dist/scripts/backfill-section-renovation.cjs                                    # dry run
  *   node dist/scripts/backfill-section-renovation.cjs --apply --backup=/tmp/section-backup.json
  *   node dist/scripts/backfill-section-renovation.cjs --with-article-blocks [--apply --backup=<file>]   # owner's decision
+ *   node dist/scripts/backfill-section-renovation.cjs --article-cleanup [--apply --backup=<file>]       # 1.173 step 4, owner's go-ahead
  *
  * Requires: gcloud auth application-default login (or GOOGLE_APPLICATION_CREDENTIALS).
  */
@@ -47,7 +54,7 @@ import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type DocumentReference, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
-import { cleanStoredImageStyles, hasArticleBlocks, type ButtonSection } from '@okr/shared-models';
+import { cleanStoredImageStyles, hasArticleBlocks, stripClassicArticleFields, withClassicFields, type ButtonSection, type SectionModel } from '@okr/shared-models';
 // the file, not the lib index: the index also pulls in Angular-only code
 import { withLegacyEmergency } from '../libs/cms/section/util/src/lib/button-presets.util';
 
@@ -57,14 +64,19 @@ const PAUSE_MS = 200; // 5 writes per second
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 const backupArg = args.find((arg) => arg.startsWith('--backup='))?.slice('--backup='.length);
-const withArticleBlocks = args.includes('--with-article-blocks');
+const articleCleanup = args.includes('--article-cleanup');
+const withArticleBlocks = articleCleanup || args.includes('--with-article-blocks');
+const KNOWN_ARGS = ['--apply', '--with-article-blocks', '--article-cleanup'];
+const unknown = args.filter((arg) => !KNOWN_ARGS.includes(arg) && !arg.startsWith('--backup='));
+if (unknown.length > 0) throw new Error(`unknown argument(s): ${unknown.join(' ')}`);
 
 type Data = Record<string, unknown>;
 
 /** what one step did to one document; `value` is the input itself when it did nothing */
 interface StepResult { value: Data; changed: boolean; looksDifferent?: string; counts?: Record<string, number> }
 
-interface Step { name: string; run(data: Data): StepResult }
+/** `path` is the document path, e.g. 'sections/abc' or 'mailPages/x/sections/abc' */
+interface Step { name: string; run(data: Data, path: string): StepResult }
 
 // ------------------------------------------------------ steps ------------------------------------------------------
 
@@ -93,7 +105,30 @@ const emergencyButton: Step = {
   },
 };
 
-const STEPS: Step[] = [imageStyles, emergencyButton];
+/** only the pages' own `sections` collection; a Versand draft's sections are not articles of a page */
+const isPageSection = (path: string): boolean => path.split('/').length === 2 && path.startsWith('sections/');
+
+/** articles the clean-up would change for a reader (never expected): left as they are */
+const heldBack: string[] = [];
+
+const articleClassic: Step = {
+  name: 'article-classic',
+  run(data, path) {
+    if (!isPageSection(path)) return { value: data, changed: false };
+    const r = stripClassicArticleFields(data);
+    if (r.removed.length === 0) return { value: data, changed: false };
+    // what every reader sees must not change; otherwise the article is held back and listed
+    const seen = (d: Data): string => JSON.stringify(withClassicFields(d as unknown as SectionModel));
+    if (seen(data) !== seen(r.value as Data)) {
+      heldBack.push(path);
+      return { value: data, changed: false };
+    }
+    return { value: r.value as Data, changed: true, counts: Object.fromEntries(r.removed.map((field) => [field, 1])) };
+  },
+};
+
+// the classic fields go first: the image-style step then has only the blocks left to clean
+const STEPS: Step[] = [...(articleCleanup ? [articleClassic] : []), imageStyles, emergencyButton];
 
 // ------------------------------------------------------ runner ------------------------------------------------------
 
@@ -102,12 +137,12 @@ const isLeftOut = (data: Data): boolean => !withArticleBlocks && hasArticleBlock
 
 interface Outcome { value: Data; steps: StepResult[]; byStep: string[] }
 
-function runSteps(data: Data): Outcome {
+function runSteps(data: Data, path: string): Outcome {
   let value = data;
   const steps: StepResult[] = [];
   const byStep: string[] = [];
   for (const step of STEPS) {
-    const r = step.run(value);
+    const r = step.run(value, path);
     if (!r.changed) continue;
     value = r.value;
     steps.push(r);
@@ -152,7 +187,7 @@ async function scan(db: Firestore): Promise<Planned[]> {
   const buttons: string[] = [];
   for (const snap of snaps) {
     const data = snap.data() ?? {};
-    const outcome = runSteps(data);
+    const outcome = runSteps(data, snap.ref.path);
     if (outcome.steps.length === 0) continue;
     const type = String(data['type'] ?? snap.ref.parent.id);
     const look = outcome.steps.map((s) => s.looksDifferent).filter(Boolean).join('; ');
@@ -176,6 +211,10 @@ async function scan(db: Firestore): Promise<Planned[]> {
   console.log(`${planned.length} documents to write`);
   console.log('by section type:', Object.fromEntries(Object.entries(byType).sort((a, b) => b[1] - a[1])));
   for (const [step, c] of Object.entries(counts)) console.log(`step ${step}:`, c);
+  if (articleCleanup) {
+    console.log(`\narticle-classic held back, readers would see a change (${heldBack.length}):`);
+    for (const line of heldBack) console.log(`  ${line}`);
+  }
   console.log(`\nemergency buttons patched (look unchanged) (${buttons.length}):`);
   for (const line of buttons) console.log(`  ${line}`);
   console.log(`\nlook changes (${looks.length}):`);
@@ -209,7 +248,7 @@ async function main(): Promise<void> {
       const snap = await tx.get(ref);
       const data = snap.data();
       if (!data || isLeftOut(data)) return false;
-      const outcome = runSteps(data);
+      const outcome = runSteps(data, ref.path);
       if (outcome.steps.length === 0) return false;
       tx.update(ref, changedFields(data, outcome.value));
       return true;
