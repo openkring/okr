@@ -67,9 +67,19 @@ describe('cleanStoredImageStyles', () => {
 
   it('turns a fixed height without fill into the whole image: auto in a full style, left out in a partial one', () => {
     expect(cleanStoredImageStyles({ imageStyle: { ...FULL, height: '300px', fill: false } }).value).toEqual({ imageStyle: FULL });
-    const partial = cleanStoredImageStyles({ imageStyle: { height: '200px', width: '50%' } });
+    const partial = cleanStoredImageStyles({ imageStyle: { height: '200px', width: '50%', zoomFactor: 2 } });
     expect(partial.value).toEqual({ imageStyle: { width: '50%' } });
     expect(partial.heightReset).toBe(1);
+  });
+
+  it('leaves a fixed height alone once the style is cleaned (a second run, or a style the new app stored)', () => {
+    const first = cleanStoredImageStyles({ imageStyle: { ...FULL, height: '160', fill: true, sizes: '50vw' } });
+    expect(first.value).toEqual({ imageStyle: { ...FULL, height: '160' } });
+    const second = cleanStoredImageStyles(first.value);
+    expect(second.value).toBe(first.value);
+    expect(second.heightReset).toBe(0);
+    const stored = { properties: { blocks: [{ id: 'a', type: 'image', imageStyle: { height: '200px' } }] } };
+    expect(cleanStoredImageStyles(stored).value).toBe(stored);
   });
 
   it('keeps the height of a thumbnail and when asked to (hero)', () => {

@@ -38,7 +38,8 @@ export function isFixedHeight(height: unknown): boolean {
  *
  * `fill` is merged into `height`: a fixed height now always means a cropped box. A style that had a fixed height
  * WITHOUT `fill: true` showed the whole image, letterboxed; it keeps showing the whole image by losing the height
- * (deleted in a partial style such as an article's, set to 'auto' in a full one). Thumbnails keep their height (it
+ * (deleted in a partial style such as an article's, set to 'auto' in a full one). This applies only to a style that still
+ * holds a retired field: a cleaned one (or one the new app stored) means a crop by its fixed height. Thumbnails keep their height (it
  * sizes the thumbnail), and so does every style when `keepHeight` is set (the hero, whose logo is letterboxed by code).
  */
 export function cleanStoredImageStyles(doc: unknown, options: ImageStyleCleanupOptions = {}): ImageStyleCleanup {
@@ -81,7 +82,10 @@ function walk(value: unknown, isStyle: boolean, keepHeight: boolean, result: Ima
 function cleanStyle(style: Record<string, unknown>, keepHeight: boolean, result: ImageStyleCleanup): Record<string, unknown> {
   const out: Record<string, unknown> = { ...style };
   let changed = false;
-  if (!keepHeight && style['fill'] !== true && style['isThumbnail'] !== true && isFixedHeight(style['height'])) {
+  // only a style still in the old format (it holds a retired field) can mean «whole image» with a fixed height; once cleaned,
+  // a fixed height is the crop, so a second run must leave it (a style stored by the new app holds none of these fields)
+  const isOldFormat = REMOVED_IMAGE_STYLE_FIELDS.some((field) => field in style);
+  if (!keepHeight && isOldFormat && style['fill'] !== true && style['isThumbnail'] !== true && isFixedHeight(style['height'])) {
     // a full style keeps every field; a partial one (an article's) stores only what differs from the defaults
     if (FULL_STYLE_KEYS.every((key) => key in style)) out['height'] = 'auto';
     else delete out['height'];
