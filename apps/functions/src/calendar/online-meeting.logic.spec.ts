@@ -1,0 +1,127 @@
+import { createHmac } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { decideOnlineMeetingAccess, onlineMeetingRoomName, signJitsiJwt, type OnlineMeetingFacts } from './online-meeting.logic';
+
+const EVENT = {
+  tenants: ['scs'],
+  isOnlineMeeting: true,
+  startDate: '20261201',
+  startTime: '1900',
+  durationMinutes: 60,
+  fullDay: false,
+  attendees: [] as { person: { key: string } }[],
+  responsiblePersons: [] as { key: string }[],
+};
+
+function facts(over: Partial<OnlineMeetingFacts> = {}): OnlineMeetingFacts {
+  return {
+    event: { ...EVENT },
+    integrationOn: true,
+    callerTenants: ['scs'],
+    personKey: 'p1',
+    isAdmin: false,
+    isCalendarGroupMember: false,
+    meetings: [],
+    now: '20261201190000',
+    ...over,
+  };
+}
+
+const ev = (o: Record<string, unknown>) => ({ ...EVENT, ...o }) as OnlineMeetingFacts['event'];
+const refused = (f: OnlineMeetingFacts) => {
+  const r = decideOnlineMeetingAccess(f);
+  return r.granted ? 'granted' : r.reason;
+};
+
+describe('decideOnlineMeetingAccess refusals', () => {
+  it('no event', () => expect(refused(facts({ event: undefined }))).toBe('not-found'));
+  it('archived', () => expect(refused(facts({ event: ev({ isArchived: true }) }))).toBe('not-found'));
+  it('integration off', () => expect(refused(facts({ integrationOn: false }))).toBe('not-enabled'));
+  it('foreign tenant', () => expect(refused(facts({ callerTenants: ['kring'] }))).toBe('not-found'));
+  it('cancelled', () => expect(refused(facts({ event: ev({ state: 'cancelled' }) }))).toBe('cancelled'));
+  it('not online', () => expect(refused(facts({ event: ev({ isOnlineMeeting: false }) }))).toBe('not-online'));
+  it('flag missing', () => expect(refused(facts({ event: ev({ isOnlineMeeting: undefined }) }))).toBe('not-online'));
+  it('too early with opensAt', () => {
+    const r = decideOnlineMeetingAccess(facts({ now: '20261201184400' }));
+    expect(r).toEqual({ granted: false, reason: 'too-early', opensAt: '20261201184500' });
+  });
+  it('over', () => expect(refused(facts({ now: '20261201203100' }))).toBe('over'));
+  it('full-day', () => expect(refused(facts({ event: ev({ fullDay: true }) }))).toBe('not-online'));
+  it('not-enabled wins over not-found tenant', () => expect(refused(facts({ integrationOn: false, callerTenants: ['x'] }))).toBe('not-enabled'));
+  it('empty personKey', () => expect(refused(facts({ personKey: '', isCalendarGroupMember: true }))).toBe('not-member'));
+  it('no source', () => expect(refused(facts())).toBe('not-member'));
+});
+
+describe('decideOnlineMeetingAccess grants', () => {
+  const g = (f: OnlineMeetingFacts) => decideOnlineMeetingAccess(f);
+  it('RF: one shared tenant is enough', () => {
+    expect(refused(facts({ callerTenants: ['kring', 'scs'], isAdmin: true }))).toBe('granted');
+  });
+  it('attendee, moderator false, any state', () => {
+    const e = ev({ attendees: [{ person: { key: 'p1' }, state: 'declined' }] });
+    expect(g(facts({ event: e }))).toMatchObject({ granted: true, moderator: false });
+  });
+  it('responsible person is moderator', () => {
+    expect(g(facts({ event: ev({ responsiblePersons: [{ key: 'p1' }] }) }))).toMatchObject({ granted: true, moderator: true });
+  });
+  it('calendar group member is not moderator', () => {
+    expect(g(facts({ isCalendarGroupMember: true }))).toMatchObject({ granted: true, moderator: false });
+  });
+  it('meeting group member is not moderator', () => {
+    const m = { isGroupMember: true, chairKey: 'c', secretaryKey: 's', attendeeKeys: [] };
+    expect(g(facts({ meetings: [m] }))).toMatchObject({ granted: true, moderator: false });
+  });
+  it('chair and secretary are moderators', () => {
+    const m = { isGroupMember: false, chairKey: 'p1', secretaryKey: '', attendeeKeys: [] };
+    expect(g(facts({ meetings: [m] }))).toMatchObject({ granted: true, moderator: true });
+    expect(g(facts({ meetings: [{ ...m, chairKey: '', secretaryKey: 'p1' }] }))).toMatchObject({ granted: true, moderator: true });
+  });
+  it('meeting attendee is not moderator', () => {
+    const m = { isGroupMember: false, chairKey: 'c', secretaryKey: 's', attendeeKeys: ['p1'] };
+    expect(g(facts({ meetings: [m] }))).toMatchObject({ granted: true, moderator: false });
+  });
+  it('admin is moderator', () => expect(g(facts({ isAdmin: true }))).toMatchObject({ granted: true, moderator: true }));
+  it('returns the window', () => {
+    expect(g(facts({ isAdmin: true }))).toMatchObject({ window: { opensAt: '20261201184500', closesAt: '20261201203000' } });
+  });
+  it('admin still needs a shared tenant', () => expect(refused(facts({ isAdmin: true, callerTenants: ['kring'] }))).toBe('not-found'));
+});
+
+describe('onlineMeetingRoomName', () => {
+  it('has the shape and is stable', () => {
+    const n = onlineMeetingRoomName('scs', 'ev1', 's');
+    expect(n).toMatch(/^scs-[0-9a-f]{16}$/);
+    expect(onlineMeetingRoomName('scs', 'ev1', 's')).toBe(n);
+  });
+  it('differs by event and secret', () => {
+    expect(onlineMeetingRoomName('scs', 'ev2', 's')).not.toBe(onlineMeetingRoomName('scs', 'ev1', 's'));
+    expect(onlineMeetingRoomName('scs', 'ev1', 't')).not.toBe(onlineMeetingRoomName('scs', 'ev1', 's'));
+  });
+});
+
+describe('signJitsiJwt', () => {
+  const input = { room: 'scs-abc', personKey: 'p1', name: 'Anna Muster', moderator: true, nbf: 1000, exp: 2000 };
+  const jwt = signJitsiJwt(input, 'sec');
+  const [h, p, s] = jwt.split('.');
+  const dec = (x: string) => JSON.parse(Buffer.from(x, 'base64url').toString('utf8'));
+
+  it('has three base64url parts', () => {
+    expect(jwt.split('.')).toHaveLength(3);
+    expect(jwt).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  });
+  it('header', () => expect(dec(h)).toEqual({ alg: 'HS256', typ: 'JWT' }));
+  it('payload', () => {
+    expect(dec(p)).toEqual({
+      iss: 'kring',
+      aud: 'kring',
+      sub: 'meet.kring.ch',
+      room: 'scs-abc',
+      nbf: 1000,
+      exp: 2000,
+      context: { user: { id: 'p1', name: 'Anna Muster', moderator: true } },
+    });
+  });
+  it('signature verifies', () => {
+    expect(s).toBe(createHmac('sha256', 'sec').update(`${h}.${p}`).digest('base64url'));
+  });
+});
