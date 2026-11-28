@@ -10,10 +10,10 @@
  *   the height and keeps showing the whole image. Thumbnails keep their height, and so do hero sections (their logo is
  *   letterboxed by code). The dry run lists every such document: those are the ones whose look would otherwise change.
  *
- * STEP emergency-button (report only) — a button section stored before `ButtonAction.Emergency` existed is recognised by its
- *   name `emergency-button` (`withLegacyEmergency`, ButtonSection renovation). Its patch (`emergencyButtonConfig` +
- *   `content.position = Top`) lives in the button session's code that is not merged yet; until then the step only lists
- *   the documents it will patch.
+ * STEP emergency-button (ready) — a button section stored before `ButtonAction.Emergency` existed is recognised only by its
+ *   name `emergency-button`; readers draw it as the emergency button through `withLegacyEmergency`. The step stores exactly
+ *   what that function shows (`emergencyButtonConfig` + `content.position = Top`), so the look does not change and the
+ *   name no longer carries the meaning.
  *
  * NOT YET: PeopleSection and HeroSection renovations have no «old → new» field mapping yet; they join as steps once they do.
  *
@@ -47,11 +47,12 @@ import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type DocumentReference, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
-import { cleanStoredImageStyles, hasArticleBlocks } from '@okr/shared-models';
+import { cleanStoredImageStyles, hasArticleBlocks, type ButtonSection } from '@okr/shared-models';
+// the file, not the lib index: the index also pulls in Angular-only code
+import { withLegacyEmergency } from '../libs/cms/section/util/src/lib/button-presets.util';
 
 const PROJECT_ID = 'bkaiser-org';
 const PAUSE_MS = 200; // 5 writes per second
-const LEGACY_EMERGENCY_BUTTON_NAME = 'emergency-button';
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
@@ -82,12 +83,17 @@ const imageStyles: Step = {
   },
 };
 
-const STEPS: Step[] = [imageStyles];
+const emergencyButton: Step = {
+  name: 'emergency-button',
+  run(data) {
+    if (data['type'] !== 'button') return { value: data, changed: false };
+    const patched = withLegacyEmergency(data as unknown as ButtonSection) as unknown as Data;
+    if (patched === data) return { value: data, changed: false };
+    return { value: patched, changed: true, counts: { buttons: 1 } };
+  },
+};
 
-/** report-only: the button documents the emergency-button step will patch once its code is merged */
-function isLegacyEmergencyButton(data: Data): boolean {
-  return data['type'] === 'button' && data['name'] === LEGACY_EMERGENCY_BUTTON_NAME;
-}
+const STEPS: Step[] = [imageStyles, emergencyButton];
 
 // ------------------------------------------------------ runner ------------------------------------------------------
 
@@ -143,10 +149,9 @@ async function scan(db: Firestore): Promise<Planned[]> {
   const counts: Record<string, Record<string, number>> = {};
   const looks: string[] = [];
   const leftOutLooks: string[] = [];
-  const emergency: string[] = [];
+  const buttons: string[] = [];
   for (const snap of snaps) {
     const data = snap.data() ?? {};
-    if (isLegacyEmergencyButton(data)) emergency.push(`${label(snap, data)}, action.type=${JSON.stringify((data['properties'] as Data | undefined)?.['action'])}`);
     const outcome = runSteps(data);
     if (outcome.steps.length === 0) continue;
     const type = String(data['type'] ?? snap.ref.parent.id);
@@ -165,11 +170,14 @@ async function scan(db: Firestore): Promise<Planned[]> {
       for (const [key, n] of Object.entries(r.counts ?? {})) bump(counts[step], key, n);
     });
     if (look) looks.push(`${label(snap, data)}: ${look}`);
+    if (outcome.byStep.includes('emergency-button')) buttons.push(label(snap, data));
   }
 
   console.log(`${planned.length} documents to write`);
   console.log('by section type:', Object.fromEntries(Object.entries(byType).sort((a, b) => b[1] - a[1])));
   for (const [step, c] of Object.entries(counts)) console.log(`step ${step}:`, c);
+  console.log(`\nemergency buttons patched (look unchanged) (${buttons.length}):`);
+  for (const line of buttons) console.log(`  ${line}`);
   console.log(`\nlook changes (${looks.length}):`);
   for (const line of looks) console.log(`  ${line}`);
   const leftOut = Object.values(leftOutByType).reduce((a, b) => a + b, 0);
@@ -178,8 +186,6 @@ async function scan(db: Firestore): Promise<Planned[]> {
     console.log(`  of these, look would change once their blocks are cleaned (${leftOutLooks.length}):`);
     for (const line of leftOutLooks) console.log(`    ${line}`);
   }
-  console.log(`\nstep emergency-button (report only, patch not merged yet): ${emergency.length} legacy document(s)`);
-  for (const line of emergency) console.log(`  ${line}`);
   return planned;
 }
 
