@@ -98,3 +98,8 @@ export function passExpiry(nowEpoch: number, nowWall: string, closesAtWall: stri
   const closesEpoch = nowEpoch + (wallClockSeconds(closesAtWall) - wallClockSeconds(nowWall));
   return Math.min(closesEpoch, nowEpoch + MAX_PASS_SECONDS);
 }
+
+/** A calevent okey is a single Firestore document id: no slash (no sub-path), bounded length. */
+export function isValidCalEventKey(k: unknown): k is string {
+  return typeof k === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(k);
+}

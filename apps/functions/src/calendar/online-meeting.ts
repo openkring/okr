@@ -9,7 +9,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { JITSI_DOMAIN } from '@okr/shared-constants';
 import { zurichStoreDate, zurichStoreDateTime, type OnlineMeetingTokenResponse } from '@okr/shared-util-core';
 import { isActiveMembership } from '../newsletter/tenant-link.logic';
-import { decideOnlineMeetingAccess, onlineMeetingRoomName, passExpiry, signJitsiJwt, type OnlineMeetingFacts } from './online-meeting.logic';
+import { decideOnlineMeetingAccess, isValidCalEventKey, onlineMeetingRoomName, passExpiry, signJitsiJwt, type OnlineMeetingFacts } from './online-meeting.logic';
 
 export const jitsiAppSecret = defineSecret('JITSI_APP_SECRET');
 
@@ -90,10 +90,11 @@ export const getOnlineMeetingToken = onCall(
     if (!uid) throw new HttpsError('unauthenticated', 'Must be authenticated');
     const calEventKey = (request.data as { calEventKey?: string } | undefined)?.calEventKey;
     if (!calEventKey || typeof calEventKey !== 'string') throw new HttpsError('invalid-argument', 'calEventKey required');
+    if (!isValidCalEventKey(calEventKey)) return { ok: false, reason: 'not-found' };
 
     const db = getFirestore();
     const userSnap = await db.collection('users').doc(uid).get();
-    if (!userSnap.exists) throw new HttpsError('not-found', 'No user document');
+    if (!userSnap.exists) return { ok: false, reason: 'not-member' };
     const user = userSnap.data() as Doc;
     if (user['isArchived']) throw new HttpsError('permission-denied', 'User is archived');
 
