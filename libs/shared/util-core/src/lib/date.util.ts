@@ -542,6 +542,27 @@ export function zurichStoreDate(now: Date = new Date()): string {
   return ZURICH_DAY.format(now).replace(/-/g, '');
 }
 
+const ZURICH_DATETIME = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Zurich',
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+/**
+ * The wall clock of `now` in Europe/Zurich as StoreDateTime (`yyyyMMddHHmmss`). Cloud Functions run
+ * in UTC; calevent dates and times are Zurich wall clock, so "now" must be compared in the same frame.
+ */
+export function zurichStoreDateTime(now: Date = new Date()): string {
+  const parts: Record<string, string> = {};
+  for (const p of ZURICH_DATETIME.formatToParts(now)) parts[p.type] = p.value;
+  return `${parts['year']}${parts['month']}${parts['day']}${parts['hour']}${parts['minute']}${parts['second']}`;
+}
+
 export function getTodayStr(dateFormat = DateFormat.StoreDate, yearDiff = 0): string {
     const date = new Date();
     date.setFullYear(getYear(yearDiff));
