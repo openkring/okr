@@ -102,6 +102,12 @@ export class CalEventModel implements OkrModel, NamedModel, SearchableModel, Tag
    * everyone otherwise. Optional on read: legacy documents lack it, which reads as 'default'.
    */
   public commentNotify: CommentNotify = 'default';
+  /**
+   * Online meeting (spec 1.184): members of the event can join a video call through the app,
+   * from 15 minutes before the start. Shared series field. Optional on read: legacy documents
+   * lack it, which reads as false — always `?? false`.
+   */
+  public isOnlineMeeting = false;
   public state: 'proposed' | 'provisional' | 'definitive' | 'cancelled' = 'definitive'; // scheduling state; 'cancelled' = the event was called off
   public cancelMessage = DEFAULT_NOTES; // why the event was cancelled; shown as a red banner, only set when state === 'cancelled'
   public isLocked = false; // frozen by an organiser/eventAdmin: no invitation response or attendance change is possible while true

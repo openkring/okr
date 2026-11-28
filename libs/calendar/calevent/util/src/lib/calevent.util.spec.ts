@@ -460,6 +460,13 @@ describe('series reconcile', () => {
     expect(fields).not.toHaveProperty('isArchived');
     expect(fields).not.toHaveProperty('tenants');
   });
+
+  it('getSeriesUpdateFields carries isOnlineMeeting', () => {
+    const edited: CalEventModel = { ...new CalEventModel('t1'), okey: 's100', name: 'Sitzung', startDate: '20260601', isOnlineMeeting: true };
+    expect(getSeriesUpdateFields(edited, '20260608', false)['isOnlineMeeting']).toBe(true);
+    const legacy = { ...edited, isOnlineMeeting: undefined } as unknown as CalEventModel;
+    expect(getSeriesUpdateFields(legacy, '20260608', false)['isOnlineMeeting']).toBe(false);
+  });
 });
 
 describe('attendance write helpers', () => {

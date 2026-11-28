@@ -252,6 +252,7 @@ export function getSeriesUpdateFields(edited: CalEventModel, startDate: string, 
     responsiblePersons: target.responsiblePersons,
     state: target.state,
     cancelMessage: target.cancelMessage ?? '',
+    isOnlineMeeting: target.isOnlineMeeting ?? false,
     index: getCaleventIndex(target)
   };
   // the course is shared only when this edit changed it (`courseKeyChanged`): a sibling of a mixed series keeps its own
