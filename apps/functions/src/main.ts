@@ -206,6 +206,7 @@ export const onCalEventDocumentCreated = Calendar.onCalEventDocumentCreated;
 export const onInvitationCreated = Calendar.onInvitationCreated;
 export const onInvitationWritten = Calendar.onInvitationWritten;
 export const invitationAnswer = Calendar.invitationAnswer;
+export const getOnlineMeetingToken = Calendar.getOnlineMeetingToken;
 
 // badge
 export { onBadgeCountsWritten } from './badge/on-badge-counts-written';

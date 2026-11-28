@@ -85,3 +85,16 @@ export function signJitsiJwt(input: { room: string; personKey: string; name: str
   const sig = createHmac('sha256', secret).update(`${head}.${body}`).digest('base64url');
   return `${head}.${body}.${sig}`;
 }
+
+const MAX_PASS_SECONDS = 6 * 3600;
+
+/** Epoch seconds of a StoreDateTime `yyyyMMddHHmmss`, read as UTC: only ever used for differences. */
+function wallClockSeconds(s: string): number {
+  return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12), +s.slice(12, 14)) / 1000;
+}
+
+/** `exp` of the pass: the end of the join window, but never more than 6 h from now. No time zone math. */
+export function passExpiry(nowEpoch: number, nowWall: string, closesAtWall: string): number {
+  const closesEpoch = nowEpoch + (wallClockSeconds(closesAtWall) - wallClockSeconds(nowWall));
+  return Math.min(closesEpoch, nowEpoch + MAX_PASS_SECONDS);
+}

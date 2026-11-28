@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { decideOnlineMeetingAccess, onlineMeetingRoomName, signJitsiJwt, type OnlineMeetingFacts } from './online-meeting.logic';
+import { decideOnlineMeetingAccess, onlineMeetingRoomName, passExpiry, signJitsiJwt, type OnlineMeetingFacts } from './online-meeting.logic';
 
 const EVENT = {
   tenants: ['scs'],
@@ -123,5 +123,14 @@ describe('signJitsiJwt', () => {
   });
   it('signature verifies', () => {
     expect(s).toBe(createHmac('sha256', 'sec').update(`${h}.${p}`).digest('base64url'));
+  });
+});
+
+describe('passExpiry', () => {
+  it('ends with the join window when that is within 6 h', () => {
+    expect(passExpiry(1000, '20261129190000', '20261129203000')).toBe(1000 + 90 * 60);
+  });
+  it('is capped at 6 h from now', () => {
+    expect(passExpiry(1000, '20261129190000', '20261130190000')).toBe(1000 + 6 * 3600);
   });
 });

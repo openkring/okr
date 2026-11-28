@@ -9,6 +9,7 @@ export { ensureCalendarFeedToken, calendarFeed } from './feed';
 export { onCalEventCommentCreated, onCalEventDocumentCreated } from './activity';
 export { onInvitationCreated, onInvitationWritten } from './invitation';
 export { invitationAnswer } from './answer';
+export { getOnlineMeetingToken } from './online-meeting';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types (inlined to avoid monorepo cross-bundle imports)
