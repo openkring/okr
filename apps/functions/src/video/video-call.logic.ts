@@ -61,6 +61,11 @@ export function newCall(input: {
   invitees: CallPerson[];
   origin: 'person' | 'chat';
   matrixRoomId?: string;
+  /**
+   * Big chat room (more than VIDEO_CHAT_RING_LIMIT other members): the members are nobody's
+   * invitee and nobody rings — they only go into participantKeys, so `rejoin` admits them later.
+   */
+  extraParticipantKeys?: string[];
   nowIso: string;
 }): CallModel {
   const { caller, nowIso } = input;
@@ -85,7 +90,11 @@ export function newCall(input: {
     endedAt: '',
     expireAt: new Date(ms(nowIso) + CALL_RETENTION_DAYS * DAY_MS),
   };
-  return withKeys(call);
+  const withInvitees = withKeys(call);
+  for (const k of input.extraParticipantKeys ?? []) {
+    if (k && !withInvitees.participantKeys.includes(k)) withInvitees.participantKeys.push(k);
+  }
+  return withInvitees;
 }
 
 /** Ended explicitly, or older than the pass lifetime (6 h) — whoever never closed it. */
@@ -120,71 +129,79 @@ export function expireRinging(call: CallModel, nowIso: string): { call: CallMode
  * An invitee answers. Only a 'ringing' invitee within the ring timeout may; accepting makes the
  * call 'active'. A late answer is refused and leaves the invitee 'missed': the result is 'ended'
  * when the call is over or no conversation is left to join (nobody but the caller ever accepted and
- * nobody else still rings), else 'not-ringing'.
+ * nobody else still rings), else 'not-ringing'. `missedKeys` lists the invitees whose ring timed
+ * out just now (for the missed-call push), whatever the result.
  */
 export function answer(
   call: CallModel,
   key: string,
   accept: boolean,
   nowIso: string,
-): { call: CallModel; result: 'accepted' | 'declined' | 'ended' | 'not-ringing' } {
-  const { call: next } = expireRinging(call, nowIso);
-  if (isCallEnded(next, nowIso)) return { call: next, result: 'ended' };
+): { call: CallModel; missedKeys: string[]; result: 'accepted' | 'declined' | 'ended' | 'not-ringing' } {
+  const { call: next, missedKeys } = expireRinging(call, nowIso);
+  if (isCallEnded(next, nowIso)) return { call: next, missedKeys, result: 'ended' };
   const inv = next.invitees[key];
   if (inv?.state !== 'ringing') {
     const late = inv?.state === 'missed';
     const nothingLeft = next.state === 'ringing' && next.ringingKeys.length === 0;
-    return { call: next, result: late && nothingLeft ? 'ended' : 'not-ringing' };
+    return { call: next, missedKeys, result: late && nothingLeft ? 'ended' : 'not-ringing' };
   }
   if (accept) {
     setState(next, key, 'accepted', { answeredAt: nowIso });
     next.state = 'active';
-    return { call: withKeys(next), result: 'accepted' };
+    return { call: withKeys(next), missedKeys, result: 'accepted' };
   }
   setState(next, key, 'declined', { answeredAt: nowIso });
-  return { call: withKeys(next), result: 'declined' };
+  return { call: withKeys(next), missedKeys, result: 'declined' };
 }
 
 /**
  * An 'accepted' participant rings more people. Keys already ringing or in the call, the inviter
  * and repeated keys are skipped (no second ring). Someone who declined, missed, left or was
- * cancelled may be rung again — that is a fresh, deliberate «Person hinzufügen».
+ * cancelled may be rung again — that is a fresh, deliberate «Person hinzufügen» (ruling R7).
+ * `missedKeys` lists the invitees whose ring timed out just now.
  */
 export function invite(
   call: CallModel,
   inviterKey: string,
   invitees: CallPerson[],
   nowIso: string,
-): { call: CallModel; rungKeys: string[]; result: 'ok' | 'not-participant' | 'ended' } {
-  const { call: next } = expireRinging(call, nowIso);
-  if (isCallEnded(next, nowIso)) return { call: next, rungKeys: [], result: 'ended' };
-  if (next.invitees[inviterKey]?.state !== 'accepted') return { call: next, rungKeys: [], result: 'not-participant' };
+): { call: CallModel; missedKeys: string[]; rungKeys: string[]; result: 'ok' | 'not-participant' | 'ended' } {
+  const { call: next, missedKeys } = expireRinging(call, nowIso);
+  if (isCallEnded(next, nowIso)) return { call: next, missedKeys, rungKeys: [], result: 'ended' };
+  if (next.invitees[inviterKey]?.state !== 'accepted') return { call: next, missedKeys, rungKeys: [], result: 'not-participant' };
   const present = (k: string) => next.invitees[k]?.state === 'ringing' || next.invitees[k]?.state === 'accepted';
   const fresh = distinct(invitees, inviterKey, present);
   for (const p of fresh) {
     next.invitees[p.key] = { state: 'ringing', name: p.name, invitedBy: inviterKey, invitedAt: nowIso };
   }
-  return { call: withKeys(next), rungKeys: fresh.map((p) => p.key), result: 'ok' };
+  return { call: withKeys(next), missedKeys, rungKeys: fresh.map((p) => p.key), result: 'ok' };
 }
 
 /**
  * Back into a call that has not ended — after a dropped connection or a killed app. Allowed for an
  * 'accepted' or 'left' participant, and for a member of a big chat room whose key is in
  * participantKeys without an invitee entry (nobody was rung there); `name` labels that new entry.
+ * `missedKeys` lists the invitees whose ring timed out just now.
  */
-export function rejoin(call: CallModel, key: string, nowIso: string, name = ''): { call: CallModel; result: 'ok' | 'not-participant' | 'ended' } {
-  const { call: next } = expireRinging(call, nowIso);
-  if (isCallEnded(next, nowIso)) return { call: next, result: 'ended' };
+export function rejoin(
+  call: CallModel,
+  key: string,
+  nowIso: string,
+  name = '',
+): { call: CallModel; missedKeys: string[]; result: 'ok' | 'not-participant' | 'ended' } {
+  const { call: next, missedKeys } = expireRinging(call, nowIso);
+  if (isCallEnded(next, nowIso)) return { call: next, missedKeys, result: 'ended' };
   const inv = next.invitees[key];
   if (inv) {
-    if (inv.state !== 'accepted' && inv.state !== 'left') return { call: next, result: 'not-participant' };
+    if (inv.state !== 'accepted' && inv.state !== 'left') return { call: next, missedKeys, result: 'not-participant' };
     setState(next, key, 'accepted');
   } else {
-    if (!next.participantKeys.includes(key)) return { call: next, result: 'not-participant' };
+    if (!next.participantKeys.includes(key)) return { call: next, missedKeys, result: 'not-participant' };
     next.invitees[key] = { state: 'accepted', name, invitedBy: next.callerKey, invitedAt: nowIso, answeredAt: nowIso };
   }
   if (key !== next.callerKey) next.state = 'active';
-  return { call: withKeys(next), result: 'ok' };
+  return { call: withKeys(next), missedKeys, result: 'ok' };
 }
 
 /**

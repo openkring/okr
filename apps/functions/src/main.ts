@@ -499,6 +499,12 @@ export const signVideoUrls = Video.signVideoUrls;
 export const prepareChatVideoUpload = Video.prepareChatVideoUpload;
 // convertChatHeic: HEIC → JPEG for chat photos from browsers that cannot decode HEIC (Chrome, Firefox, Android)
 export const convertChatHeic = Video.convertChatHeic;
+// ad-hoc video calls (spec 1.187): ring, answer, add a person, rejoin, hang up — Jitsi passes + ring/missed pushes
+export const startVideoCall = Video.startVideoCall;
+export const answerVideoCall = Video.answerVideoCall;
+export const inviteToVideoCall = Video.inviteToVideoCall;
+export const rejoinVideoCall = Video.rejoinVideoCall;
+export const leaveVideoCall = Video.leaveVideoCall;
 export const exportMyData = Privacy.exportMyData;
 
 // privacy 1.19 Phase 5B: tenant-scoped right to erasure (D-P5-2/D-P5-6, D-L2) —

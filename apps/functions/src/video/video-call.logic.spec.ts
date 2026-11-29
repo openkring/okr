@@ -49,6 +49,17 @@ describe('newCall', () => {
     expect(c.participantKeys).toEqual(['pA', 'pB']);
     expect(c.invitees['pA'].state).toBe('accepted');
   });
+
+  it('puts big-room members into participantKeys only, without ringing them', () => {
+    const c = newCall({
+      callId: 'call3', tenantId: 'scs', caller: A, invitees: [], origin: 'chat', matrixRoomId: '!big:kring.ch',
+      extraParticipantKeys: ['pM', 'pN', 'pA', 'pM', ''], nowIso: T0,
+    });
+    expect(Object.keys(c.invitees)).toEqual(['pA']);
+    expect(c.ringingKeys).toEqual([]);
+    expect(c.participantKeys).toEqual(['pA', 'pM', 'pN']);
+    expect(rejoin(c, 'pN', T20S, 'Nora Nef').result).toBe('ok');
+  });
 });
 
 describe('answer', () => {
@@ -56,6 +67,7 @@ describe('answer', () => {
     const c = call();
     const acc = answer(c, 'pB', true, T10S);
     expect(acc.result).toBe('accepted');
+    expect(acc.missedKeys).toEqual([]);
     expect(acc.call.invitees['pB']).toMatchObject({ state: 'accepted', answeredAt: T10S });
     expect(acc.call.state).toBe('active');
     expect(acc.call.ringingKeys).toEqual(['pC']);
@@ -79,13 +91,17 @@ describe('answer', () => {
     expect(solo.call.invitees['pB'].state).toBe('missed');
     expect(solo.call.ringingKeys).toEqual([]);
 
-    // a second invitee was rung later and still rings → 'not-ringing'
-    const later = invite(answer(call([B]), 'pB', true, T10S).call, 'pB', [C], T30S).call;
-    const late = answer(later, 'pA', true, T50S); // pA is the caller: never ringing
-    expect(late.result).toBe('not-ringing');
+    expect(solo.missedKeys).toEqual(['pB']);
+
+    // the caller is never ringing: answering as the caller → 'not-ringing'
+    const active = invite(answer(call([B]), 'pB', true, T10S).call, 'pB', [C], T30S).call;
+    expect(answer(active, 'pA', true, T50S).result).toBe('not-ringing');
+
+    // a second invitee rung later still rings → the late first invitee gets 'not-ringing'
     const both = invite(call([B]), 'pA', [C], T30S).call;
     const lateB = answer(both, 'pB', true, T50S);
     expect(lateB.result).toBe('not-ringing');
+    expect(lateB.missedKeys).toEqual(['pB']);
     expect(lateB.call.invitees['pB'].state).toBe('missed');
     expect(lateB.call.ringingKeys).toEqual(['pC']);
     expect(lateB.call.ringingKeys).not.toContain('pB');
@@ -148,6 +164,28 @@ describe('invite', () => {
     expect(invite(call(), 'pB', [D], T10S).result).toBe('not-participant'); // still ringing
   });
 
+  it('invite rings again a person who declined, missed or left (R7)', () => {
+    // pB declines, pC misses, pD accepts and leaves; pA (caller) is still in the call
+    const c0 = answer(answer(call([B, C, D]), 'pB', false, T10S).call, 'pD', true, T10S).call;
+    const c1 = leave(c0, 'pD', T20S).call;
+    const r = invite(c1, 'pA', [B, C, D], T50S);
+    expect(r.result).toBe('ok');
+    expect(r.missedKeys).toEqual(['pC']);
+    expect(r.rungKeys).toEqual(['pB', 'pC', 'pD']);
+    for (const k of ['pB', 'pC', 'pD']) {
+      expect(r.call.invitees[k]).toEqual(expect.objectContaining({ state: 'ringing', invitedBy: 'pA', invitedAt: T50S }));
+    }
+    expect(r.call.ringingKeys).toEqual(['pB', 'pC', 'pD']);
+  });
+
+  it('lists invitees that timed out before the invite in missedKeys', () => {
+    const c = answer(call([B, C]), 'pB', true, T10S).call;
+    const r = invite(c, 'pB', [D], T50S);
+    expect(r.missedKeys).toEqual(['pC']);
+    expect(r.call.invitees['pC'].state).toBe('missed');
+    expect(r.rungKeys).toEqual(['pD']);
+  });
+
   it('refuses an invite into an ended call', () => {
     const ended = leave(call([B]), 'pA', T10S).call;
     expect(invite(ended, 'pA', [D], T20S).result).toBe('ended');
@@ -179,6 +217,14 @@ describe('rejoin', () => {
     expect(r.call.state).toBe('active');
     expect(r.call.participantKeys).toEqual(['pA', 'pM']);
     expect(r.call.ringingKeys).toEqual([]);
+  });
+
+  it('lists invitees that timed out before the rejoin in missedKeys', () => {
+    const c = answer(call([B, C]), 'pB', true, T10S).call;
+    const r = rejoin(c, 'pB', T50S);
+    expect(r.result).toBe('ok');
+    expect(r.missedKeys).toEqual(['pC']);
+    expect(rejoin(r.call, 'pB', T60S).missedKeys).toEqual([]);
   });
 });
 
