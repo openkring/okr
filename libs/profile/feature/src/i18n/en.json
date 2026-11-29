@@ -82,6 +82,7 @@
       "text": "Text only"
     },
     "showPhone": "Show phone number",
+    "showCountry": "Show country",
     "preview": "Preview",
     "copy": {
       "button": "Copy",
@@ -93,7 +94,7 @@
     },
     "noOrg": "No default organization is available. Please join an organization or select one to create a signature.",
     "guide": {
-      "title": "Instructions",
+      "title": "Instructions for email client",
       "rawFallback": "Raw mode copies the HTML source code of the signature as plain text instead of formatted. Use it if your client offers an HTML/source code field, or for the file-based methods (Outlook .htm, Apple Mail .mailsignature), where you paste the code directly into a file.",
       "gmail": {
         "s1": "Settings (gear) → «See all settings» → «General».",

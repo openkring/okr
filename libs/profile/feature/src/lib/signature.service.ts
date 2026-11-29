@@ -44,6 +44,8 @@ export class SignatureService {
   public readonly format = signal<CopyFormat>('html');
   /** Whether the signature includes the person's phone number (default: shown). */
   public readonly showPhone = signal(true);
+  /** Whether the org address line includes the country (default: shown). */
+  public readonly showCountry = signal(true);
 
   private readonly defaultOrg = computed(() => this.appStore.defaultOrg());
   private readonly currentPerson = computed(() => this.appStore.currentPerson());
@@ -112,7 +114,7 @@ export class SignatureService {
     const addresses = this.orgAddresses();
     const postal = pickAddress(addresses, 'postal');
     const web = pickAddress(addresses, 'web');
-    const addressLine = composeOrgAddressLine(postal?.zipCode || org.favZipCode || '', postal?.city ?? '', postal?.countryCode ?? '');
+    const addressLine = composeOrgAddressLine(postal?.zipCode || org.favZipCode || '', postal?.city ?? '', this.showCountry() ? (postal?.countryCode ?? '') : '');
 
     // Resolve email/phone from the live own-address records (owner raw stream — the
     // replicated person.favEmail/favPhone are being phased out, privacy 1.19 Phase 4).

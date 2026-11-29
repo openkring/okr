@@ -55,21 +55,6 @@ import { SignatureService } from './signature.service';
           </ion-col>
           <ion-col size="12" size-md="6">
             <ion-item lines="none">
-              <ion-select label="{{ i18n().sig_client_label() }}" labelPlacement="stacked" interface="popover"
-                [value]="signatureService.client()" (ionChange)="onClientChange($event.detail.value)">
-                <ion-select-option value="gmail">{{ i18n().sig_client_gmail() }}</ion-select-option>
-                <ion-select-option value="outlook-web">{{ i18n().sig_client_outlookWeb() }}</ion-select-option>
-                <ion-select-option value="outlook-win">{{ i18n().sig_client_outlookWin() }}</ion-select-option>
-                <ion-select-option value="apple-mail-mac">{{ i18n().sig_client_appleMac() }}</ion-select-option>
-                <ion-select-option value="apple-mail-ios">{{ i18n().sig_client_appleIos() }}</ion-select-option>
-              </ion-select>
-            </ion-item>
-          </ion-col>
-        </ion-row>
-
-        <ion-row>
-          <ion-col size="12" size-md="6">
-            <ion-item lines="none">
               <ion-label position="stacked">{{ i18n().sig_format_label() }}</ion-label>
               <ion-segment [value]="signatureService.format()" (ionChange)="onFormatChange($event.detail.value)">
                 <ion-segment-button value="html"><ion-label>{{ i18n().sig_format_html() }}</ion-label></ion-segment-button>
@@ -78,9 +63,16 @@ import { SignatureService } from './signature.service';
               </ion-segment>
             </ion-item>
           </ion-col>
+        </ion-row>
+
+        <ion-row>
           <ion-col size="12" size-md="6">
             <okr-checkbox [i18n]="showPhoneI18n()" [checked]="signatureService.showPhone()"
               (checkedChange)="signatureService.showPhone.set($event)" [readOnly]="false" />
+          </ion-col>
+          <ion-col size="12" size-md="6">
+            <okr-checkbox [i18n]="showCountryI18n()" [checked]="signatureService.showCountry()"
+              (checkedChange)="signatureService.showCountry.set($event)" [readOnly]="false" />
           </ion-col>
         </ion-row>
 
@@ -100,7 +92,17 @@ import { SignatureService } from './signature.service';
 
           <ion-row>
             <ion-col class="sig-guide">
-              <ion-item lines="none"><ion-label><strong>{{ i18n().sig_guide_title() }} — {{ plan.guide.title }}</strong></ion-label></ion-item>
+              <ion-item lines="none"><ion-label><strong>{{ i18n().sig_guide_title() }}</strong></ion-label></ion-item>
+              <ion-item lines="none">
+                <ion-select label="{{ i18n().sig_client_label() }}" labelPlacement="stacked" interface="popover"
+                  [value]="signatureService.client()" (ionChange)="onClientChange($event.detail.value)">
+                  <ion-select-option value="gmail">{{ i18n().sig_client_gmail() }}</ion-select-option>
+                  <ion-select-option value="outlook-web">{{ i18n().sig_client_outlookWeb() }}</ion-select-option>
+                  <ion-select-option value="outlook-win">{{ i18n().sig_client_outlookWin() }}</ion-select-option>
+                  <ion-select-option value="apple-mail-mac">{{ i18n().sig_client_appleMac() }}</ion-select-option>
+                  <ion-select-option value="apple-mail-ios">{{ i18n().sig_client_appleIos() }}</ion-select-option>
+                </ion-select>
+              </ion-item>
               <ol>
                 @for (step of plan.guide.steps; track $index) {
                   <li>{{ step }}</li>
@@ -150,6 +152,12 @@ export class EmailSignatureAccordion {
   protected readonly showPhoneI18n = computed(() => ({
     name: 'showPhone',
     label: this.i18n().sig_show_phone(),
+    helper: '',
+  } as CheckboxI18n));
+
+  protected readonly showCountryI18n = computed(() => ({
+    name: 'showCountry',
+    label: this.i18n().sig_show_country(),
     helper: '',
   } as CheckboxI18n));
 

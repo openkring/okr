@@ -82,6 +82,7 @@
       "text": "Nur Text"
     },
     "showPhone": "Telefonnummer anzeigen",
+    "showCountry": "Land anzeigen",
     "preview": "Vorschau",
     "copy": {
       "button": "Kopieren",
@@ -93,7 +94,7 @@
     },
     "noOrg": "Es ist keine Standard-Organisation verfügbar. Bitte tritt einer Organisation bei oder wähle eine aus, um eine Signatur zu erstellen.",
     "guide": {
-      "title": "Anleitung",
+      "title": "Anleitung für E-Mail-Client",
       "rawFallback": "Der Raw-Modus kopiert den HTML-Quelltext der Signatur als reinen Text statt formatiert. Verwende ihn, wenn dein Client ein HTML-/Quelltext-Feld bietet, oder für die dateibasierten Methoden (Outlook .htm, Apple Mail .mailsignature), bei denen du den Code direkt in eine Datei einfügst.",
       "gmail": {
         "s1": "Einstellungen (Zahnrad) → «Alle Einstellungen anzeigen» → «Allgemein».",

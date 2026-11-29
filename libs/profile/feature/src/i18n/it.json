@@ -82,6 +82,7 @@
       "text": "Solo testo"
     },
     "showPhone": "Mostra il numero di telefono",
+    "showCountry": "Mostra il paese",
     "preview": "Anteprima",
     "copy": {
       "button": "Copia",
@@ -93,7 +94,7 @@
     },
     "noOrg": "Non è disponibile alcuna organizzazione predefinita. Unisciti a un'organizzazione o selezionane una per creare una firma.",
     "guide": {
-      "title": "Istruzioni",
+      "title": "Istruzioni per il client di posta",
       "rawFallback": "La modalità Raw copia il codice sorgente HTML della firma come testo semplice invece che formattato. Utilizzala se il tuo client offre un campo HTML/codice sorgente, oppure per i metodi basati su file (Outlook .htm, Apple Mail .mailsignature), in cui inserisci il codice direttamente in un file.",
       "gmail": {
         "s1": "Impostazioni (ingranaggio) → «Visualizza tutte le impostazioni» → «Generali».",
