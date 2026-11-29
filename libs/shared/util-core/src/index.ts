@@ -85,3 +85,4 @@ export * from './lib/cox.util';
 export * from './lib/geo.util';
 export * from './lib/launch-url.util';
 export * from './lib/online-meeting.util';
+export * from './lib/mail-alias.util';
