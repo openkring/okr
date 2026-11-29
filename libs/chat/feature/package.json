@@ -36,6 +36,9 @@
     "@okr/content-file-transfer-feature": "*",
     "@okr/tenant-feature": "*",
     "@okr/cms-section-util": "*",
-    "@okr/cms-section-data-access": "*"
+    "@okr/cms-section-data-access": "*",
+    "@okr/video-data-access": "*",
+    "@okr/video-feature": "*",
+    "@okr/video-util": "*"
   }
 }

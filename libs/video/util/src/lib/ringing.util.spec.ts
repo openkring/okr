@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CallInvitee, CallModel } from '@okr/shared-models';
 
-import { ringingCallToShow, shouldShowRinging } from './ringing.util';
+import { callLinkState, ringingCallToShow, shouldShowRinging } from './ringing.util';
 import { VIDEO_RING_TIMEOUT_MS } from './video-gate.util';
 
 const ME = 'me';
@@ -57,5 +57,38 @@ describe('shouldShowRinging', () => {
   });
   it('shows nothing when no call rings', () => {
     expect(shouldShowRinging(undefined, false)).toBeUndefined();
+  });
+});
+
+describe('callLinkState', () => {
+  const linked = (myState: CallInvitee['state'] | undefined, extra: Partial<CallModel> = {}): CallModel => {
+    const c = call('c1', myState ?? 'accepted');
+    if (!myState) delete c.invitees[ME];
+    return Object.assign(c, { tenants: ['scs'], state: 'active', participantKeys: ['caller', ME], ...extra });
+  };
+
+  it('is ringing while my ring has not timed out', () => {
+    expect(callLinkState(linked('ringing'), ME, 'scs', at(1_000))).toBe('ringing');
+  });
+  it('is over once my ring timed out', () => {
+    expect(callLinkState(linked('ringing'), ME, 'scs', at(VIDEO_RING_TIMEOUT_MS))).toBe('over');
+  });
+  it('is joinable for a participant who is in the call or left it', () => {
+    expect(callLinkState(linked('accepted'), ME, 'scs', T0)).toBe('joinable');
+    expect(callLinkState(linked('left'), ME, 'scs', T0)).toBe('joinable');
+  });
+  it('is joinable for a member of a big room who was never rung', () => {
+    expect(callLinkState(linked(undefined), ME, 'scs', T0)).toBe('joinable');
+  });
+  it('is over for whoever declined or missed the call', () => {
+    expect(callLinkState(linked('declined'), ME, 'scs', T0)).toBe('over');
+    expect(callLinkState(linked('missed'), ME, 'scs', T0)).toBe('over');
+  });
+  it('is over for an ended call, a missing call, another tenant or a stranger', () => {
+    expect(callLinkState(linked('accepted', { state: 'ended' }), ME, 'scs', T0)).toBe('over');
+    expect(callLinkState(undefined, ME, 'scs', T0)).toBe('over');
+    expect(callLinkState(linked('accepted'), ME, 'other', T0)).toBe('over');
+    expect(callLinkState(linked(undefined, { participantKeys: ['caller'] }), ME, 'scs', T0)).toBe('over');
+    expect(callLinkState(linked('accepted'), '', 'scs', T0)).toBe('over');
   });
 });

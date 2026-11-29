@@ -26,6 +26,13 @@ export const KIOSK_CALLER_MIN_POWER_LEVEL = 100;
  * Extracted from MatrixChatService (design review #4 / ARCH-2); the facade sets
  * the client on initialize/disconnect, forwards incoming calls, and delegates
  * the call API. Call state lives here as the single source of truth.
+ *
+ * Since spec 1.187 the chat's own video calls run on Jitsi (`@okr/video-feature`). What stays on
+ * Matrix is the kiosk path (Logbuch, free, not gated by `video`): the kiosk device auto-answers
+ * room admins, the kiosk calls support (`TripStore.callSupport`), an admin calls a kiosk
+ * (`TripKioskStore.callKiosk`, or the chat's button in a kiosk call room — `isKioskCallRoom`),
+ * and the other side of those calls answers here. Answering a NON-kiosk Matrix call from an old
+ * client is kept for one release only (see `handleIncomingCall`).
  */
 @Injectable({
   providedIn: 'root'
@@ -70,6 +77,10 @@ export class MatrixCallService {
       void this.handleKioskIncomingCall(call);
       return;
     }
+    // Rings in the chat's call overlay (MatrixChat) for the other side of a kiosk call, and — remove after 1.187
+    // minVersion — for a non-kiosk Matrix call placed by an old client during the staggered rollout (spec 1.187 §8).
+    // When removing: keep calls whose caller is a kiosk-only account (`callSupport` rings from a plain DM, which is
+    // not a kiosk call room by power levels) and calls in kiosk call rooms; reject the rest.
     this.setupCallListeners(call);
     this.activeCall$.next(call);
     this.callState$.next('ringing');
@@ -110,6 +121,10 @@ export class MatrixCallService {
     return (member?.powerLevel ?? 0) >= KIOSK_CALLER_MIN_POWER_LEVEL;
   }
 
+  /**
+   * An outgoing Matrix call — the kiosk path only (spec 1.187 §8): `callSupport`, `callKiosk` and the chat's button
+   * in a kiosk call room. Every other chat call starts on Jitsi (`MatrixChatStore.startJitsiCall`).
+   */
   public async startVideoCall(roomId: string, currentUser: UserModel | undefined): Promise<void> {
     if (!this.client) throw new Error('Matrix not initialized');
     const call = createNewMatrixCall(this.client, roomId);
@@ -199,8 +214,11 @@ export class MatrixCallService {
     this.callFeeds$.next([]);
   }
 
-  /** Send a notice message to a room so it persists across reloads. Fire-and-forget. */
-  private sendNotice(roomId: string, body: string): void {
+  /**
+   * Send a notice message to a room so it persists across reloads. Fire-and-forget. Also used for the Jitsi call
+   * notices of a chat room (spec 1.187 §8: «Video-Anruf läuft — beitreten», «Verpasster Video-Anruf von …»).
+   */
+  public sendNotice(roomId: string, body: string): void {
     if (!this.client) return;
     this.client.sendMessage(roomId, { msgtype: MsgType.Notice, body } as any).catch(err =>
       console.warn('MatrixCallService.sendNotice failed:', err)

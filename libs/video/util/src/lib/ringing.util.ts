@@ -31,3 +31,20 @@ export function ringingCallToShow(calls: CallModel[], myKey: string, nowIso: str
 export function shouldShowRinging(call: CallModel | undefined, inCall: boolean): CallModel | undefined {
   return inCall ? undefined : call;
 }
+
+/** What the call link page `/call/<callId>` offers (spec 1.187 §8). */
+export type CallLinkState = 'ringing' | 'joinable' | 'over';
+
+/**
+ * The call link page's state for `myKey`, mirroring what `rejoinVideoCall` admits: `ringing` while my ring has not
+ * timed out (the ringing screen answers it, not the page); `joinable` in a call that has not ended when I am in it, left
+ * it, or am a member of a big chat room who was never rung (`participantKeys` without an invitee entry); `over` for
+ * everything else — ended, gone or unreadable, another tenant's call, declined, missed, or not mine at all.
+ */
+export function callLinkState(call: CallModel | undefined, myKey: string, tenantId: string, nowIso: string): CallLinkState {
+  if (!call || !myKey || call.state === 'ended' || !call.tenants?.includes(tenantId)) return 'over';
+  const mine = call.invitees?.[myKey];
+  if (!mine) return call.participantKeys?.includes(myKey) ? 'joinable' : 'over';
+  if (mine.state === 'ringing') return inviteeStatus(mine, nowIso) === 'ringing' ? 'ringing' : 'over';
+  return mine.state === 'accepted' || mine.state === 'left' ? 'joinable' : 'over';
+}

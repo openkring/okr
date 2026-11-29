@@ -328,7 +328,9 @@
   "toggleRoomList": "Show/hide room list",
   "call": {
     "answer": "Answer call",
-    "hangup": "End call"
+    "hangup": "End call",
+    "roomNotice": "Video call in progress — join: {url}",
+    "missedNotice": "Missed video call from {name}"
   },
   "messagesLabel": "Chat messages",
   "adhoc": {

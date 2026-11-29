@@ -501,6 +501,8 @@ export class MatrixInitializationService {
       PushNotifications.addListener('pushNotificationReceived', notification => {
         const data = notification.data as Record<string, string> | undefined;
         if (data?.['type'] !== 'video-call') return;
+        // A Jitsi ring (spec 1.187) carries its callId: the app's ringing screen shows it — not this handler's business.
+        if (data['callId']) return;
         if (this.isChatBlockedForMe()) return; // 1.107: no call to land on while blocked
         const url = data['url'];
         if (url) {
@@ -523,6 +525,8 @@ export class MatrixInitializationService {
       // and revokes the subscription. The page only routes a video call to its room.
       this.fcmService.listenForMessages().subscribe(payload => {
         if (payload?.data?.['type'] !== 'video-call') return;
+        // A Jitsi ring (spec 1.187) carries its callId: the app's ringing screen shows it — not this handler's business.
+        if (payload.data['callId']) return;
         if (this.isChatBlockedForMe()) return; // 1.107: no navigation to a call while blocked
         const url = payload.data['url'] as string | undefined;
 

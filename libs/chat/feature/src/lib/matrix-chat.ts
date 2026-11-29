@@ -575,6 +575,7 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                     (filesSent)="onFilesSent($event)"
                     (locationSent)="onLocationSent()"
                     (surveyRequested)="onSurveyRequested()"
+                    [showVideoCall]="store.videoCallMode() !== 'none'"
                     (videoCallStarted)="onVideoCallStarted()"
                     (typing)="onTyping($event)"
                     (cancelReplyClicked)="onCancelReply()"
@@ -708,7 +709,9 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
             }
           </div>
         </ion-card-content>
-        <!-- Video call overlay -->
+        <!-- Matrix call overlay (spec 1.187 §8): the admin side of a kiosk call (the button in a kiosk call room,
+             «Support anrufen» ringing in). Chat calls in other rooms run on Jitsi and never reach it — except an
+             incoming non-kiosk Matrix call from an old client: remove after 1.187 minVersion. -->
         @if (isInCall()) {
           <div class="video-call-overlay">
             <video #remoteVideo autoplay playsinline class="remote-video"></video>
@@ -1844,15 +1847,29 @@ export class MatrixChat {
     }
   }
 
+  /**
+   * The video button (spec 1.187 §8): the Matrix call in a kiosk call room (Logbuch, free), the Jitsi call in every
+   * other room while the `video` block is on. The Jitsi path shows its own toasts and never throws.
+   */
   async onVideoCallStarted(): Promise<void> {
-    try {
-      await this.store.startVideoCall();
-    } catch (error) {
-      console.error('MatrixChat: Failed to start video call:', error);
-      await this.alertService.showToast(this.store.i18n.video_call_error());
+    switch (this.store.videoCallMode()) {
+      case 'jitsi':
+        await this.store.startJitsiCall();
+        return;
+      case 'matrix':
+        try {
+          await this.store.startKioskCall();
+        } catch (error) {
+          console.error('MatrixChat: Failed to start the kiosk call:', error);
+          await this.alertService.showToast(this.store.i18n.video_call_error());
+        }
+        return;
+      default:
+        return;
     }
   }
 
+  /** Matrix call overlay: kiosk calls, and — remove after 1.187 minVersion — old clients' non-kiosk calls. */
   hangupCall(): void {
     this.store.hangupCall();
   }

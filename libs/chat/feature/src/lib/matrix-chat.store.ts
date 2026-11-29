@@ -2,7 +2,7 @@ import { computed, effect, inject, Injectable, Injector, signal, untracked } fro
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { catchError, from, map, of, startWith, switchMap, timer } from 'rxjs';
+import { catchError, filter, firstValueFrom, from, map, of, startWith, switchMap, take, timeout, timer } from 'rxjs';
 import { Visibility, type MatrixCall } from 'matrix-js-sdk';
 import { captureMessage } from '@sentry/angular';
 import { ActionSheetController, AlertController, ModalController, ToastController } from '@ionic/angular';
@@ -26,6 +26,9 @@ import { ChatFileTransferCard, EmojiPickerModal, MessageEditModal } from '@okr/c
 import { FileTransferService, fileTransferFailureOf } from '@okr/content-file-transfer-data-access';
 import { FileTransferOpenEvent, openFileTransferFile } from '@okr/content-file-transfer-util';
 import { FeatureStore } from '@okr/tenant-feature';
+import { VideoCallService } from '@okr/video-data-access';
+import { VideoCallLauncherService } from '@okr/video-feature';
+import { isVideoEnabledIn, missedCallOutcome } from '@okr/video-util';
 
 import { RoomEditModal } from './room-edit.modal';
 import { MessageInfoModal } from './message-info.modal';
@@ -57,6 +60,11 @@ export type MatrixChatState = {
 
 /** How long the sync loop must stay in ERROR before the chat shows a connection error. */
 const SYNC_ERROR_GRACE_MS = 10_000;
+/**
+ * How long the caller's device waits after the call view closed for the call's final states (the caller's
+ * `leaveVideoCall` writes them) before it gives up on the missed-call notice (spec 1.187 §8).
+ */
+const MISSED_NOTICE_WAIT_MS = 15_000;
 
 export const _MatrixChatStore = signalStore(
   // C-9: isMatrixInitialized is NOT stored here — it is a computed derived from the
@@ -346,6 +354,19 @@ export const _MatrixChatStore = signalStore(
         if (!roomId || !state.isMatrixInitialized()) return false;
         state.roomStateVersionResource.value(); // re-run on every room-state event
         return !state.matrixService.canPostInRoom(roomId);
+      }),
+
+      /**
+       * The chat's video button (spec 1.187 §8): `matrix` in a kiosk call room (raised `m.call.invite` power level —
+       * Logbuch, free, not gated by `video`), `jitsi` in every other room while the `video` block is on (fail-closed),
+       * `none` otherwise. Follows power-level changes through `roomStateVersionResource`.
+       */
+      videoCallMode: computed((): 'matrix' | 'jitsi' | 'none' => {
+        const roomId = state.currentRoomId();
+        if (!roomId) return 'none';
+        state.roomStateVersionResource.value(); // re-run on every room-state event (power levels)
+        if (state.isMatrixInitialized() && state.matrixService.isKioskCallRoom(roomId)) return 'matrix';
+        return isVideoEnabledIn(state.appStore.appConfig()?.enabledFeatures) ? 'jitsi' : 'none';
       }),
     };
   }),
@@ -1800,12 +1821,63 @@ export const _MatrixChatStore = signalStore(
 
       // ─── Video calls ────────────────────────────────────────────────────────
 
-      async startVideoCall(): Promise<void> {
+      /**
+       * The Matrix call of a kiosk call room (spec 1.187 §8) — the admin rings the kiosk, which auto-answers. Refused
+       * in any other room: chat calls there run on Jitsi (`startJitsiCall`).
+       */
+      async startKioskCall(): Promise<void> {
         const roomId = store.currentRoomId();
-        if (!roomId) return;
+        if (!roomId || !store.matrixService.isKioskCallRoom(roomId)) return;
         await store.matrixService.startVideoCall(roomId, store.currentUser());
       },
 
+      /**
+       * The chat's Jitsi call (spec 1.187 §8): `startVideoCall` with `origin: 'chat'` — the server reads the room's
+       * members and rings up to `VIDEO_CHAT_RING_LIMIT` of them — then the shared call view. A bigger room rings nobody
+       * and gets the notice «Video-Anruf läuft — beitreten» with the call's link; when nobody answered, the room gets
+       * «Verpasster Video-Anruf von <Name>» once the call view closes. Both are posted from the caller's device only.
+       * The launcher shows «Verbinde…» and every refusal or error as a toast; this method never throws.
+       */
+      async startJitsiCall(): Promise<void> {
+        const roomId = store.currentRoomId();
+        if (!roomId) return;
+        const started = await store.injector.get(VideoCallLauncherService).start({ origin: 'chat', matrixRoomId: roomId });
+        if (!started) return;
+        void store.activityService.log('chat', 'startvideo', store.currentUser(), `${roomId}: JITSI ${started.callId}`);
+        if (started.ringLimitExceeded) {
+          const url = `${store.appStore.appOrigin()}/call/${encodeURIComponent(started.callId)}`;
+          store.matrixService.sendCallNotice(roomId, fill(store.i18n.call_room_notice(), { url }));
+          return;
+        }
+        if (started.viewClosed) void this.noticeMissedCall(roomId, started.callId, started.viewClosed);
+      },
+
+      /**
+       * After the caller's call view closed: wait (at most `MISSED_NOTICE_WAIT_MS`) for the call document's final
+       * states and post «Verpasster Video-Anruf von <Name>» when nobody answered (`missedCallOutcome`). Still ringing
+       * after the wait — the call went on in another tab — posts nothing. Never throws.
+       */
+      async noticeMissedCall(roomId: string, callId: string, viewClosed: Promise<unknown>): Promise<void> {
+        try {
+          await viewClosed;
+          const myKey = store.currentUser()?.personKey ?? '';
+          const final = await firstValueFrom(store.injector.get(VideoCallService).watchCall(callId).pipe(
+            filter((call) => !!call && missedCallOutcome(call, myKey) !== 'open'),
+            take(1),
+            timeout({ first: MISSED_NOTICE_WAIT_MS }),
+          ));
+          if (!final || missedCallOutcome(final, myKey) !== 'missed') return;
+          const name = final.callerName || `${store.currentUser()?.firstName ?? ''} ${store.currentUser()?.lastName ?? ''}`.trim();
+          store.matrixService.sendCallNotice(roomId, fill(store.i18n.call_missed_notice(), { name }));
+        } catch (err) {
+          debugMessage(`MatrixChatStore.noticeMissedCall(${callId}): no notice (${err})`);
+        }
+      },
+
+      /**
+       * The Matrix call overlay's controls: the admin side of a kiosk call, and — remove after 1.187 minVersion — an
+       * incoming non-kiosk Matrix call from an old client (see `MatrixCallService.handleIncomingCall`).
+       */
       hangupCall(): void {
         store.matrixService.hangupCall();
       },

@@ -31,5 +31,10 @@
     "ended": "The call is over.",
     "error": "Unfortunately, that did not work.",
     "connecting": "Connecting…"
+  },
+  "link": {
+    "running": "A video call is running. You can join it.",
+    "ringing": "The call is ringing…",
+    "join": "Join"
   }
 }

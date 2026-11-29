@@ -31,5 +31,10 @@
     "ended": "Der Anruf ist vorbei.",
     "error": "Das hat leider nicht geklappt.",
     "connecting": "Verbinde…"
+  },
+  "link": {
+    "running": "Ein Video-Anruf läuft. Du kannst ihm beitreten.",
+    "ringing": "Der Anruf klingelt…",
+    "join": "Beitreten"
   }
 }

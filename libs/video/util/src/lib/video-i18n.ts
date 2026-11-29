@@ -27,6 +27,9 @@ export const VIDEO_I18N_KEYS = {
   answer_ended:       PFX + 'answer.ended',
   answer_error:       PFX + 'answer.error',
   answer_connecting:  PFX + 'answer.connecting',
+  link_running:       PFX + 'link.running',
+  link_ringing:       PFX + 'link.ringing',
+  link_join:          PFX + 'link.join',
 } satisfies Record<string, string>;
 
 export type VideoI18n = { [K in keyof typeof VIDEO_I18N_KEYS]: Signal<string> };

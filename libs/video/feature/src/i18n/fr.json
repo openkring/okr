@@ -31,5 +31,10 @@
     "ended": "L'appel est terminé.",
     "error": "Malheureusement, ça n'a pas marché.",
     "connecting": "Connexion…"
+  },
+  "link": {
+    "running": "Un appel vidéo est en cours. Tu peux le rejoindre.",
+    "ringing": "L'appel sonne…",
+    "join": "Rejoindre"
   }
 }

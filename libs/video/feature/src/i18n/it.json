@@ -31,5 +31,10 @@
     "ended": "La chiamata è terminata.",
     "error": "Purtroppo non ha funzionato.",
     "connecting": "Connessione…"
+  },
+  "link": {
+    "running": "È in corso una videochiamata. Puoi partecipare.",
+    "ringing": "La chiamata sta squillando…",
+    "join": "Partecipa"
   }
 }

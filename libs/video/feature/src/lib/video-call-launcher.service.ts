@@ -12,6 +12,16 @@ import { JitsiCallOrigin, StartVideoCallRequest, VIDEO_I18N_KEYS, VideoCallPass,
 import type { JitsiCallModal } from './jitsi-call.modal';
 import { loadJitsiCallModal } from './video.loader';
 
+/** A started ad-hoc call, as far as its opener needs it (the chat's room notices, spec 1.187 §8). */
+export type StartedVideoCall = {
+  callId: string;
+  /** a chat room too big to ring: nobody rang, the room gets the «beitreten» notice */
+  ringLimitExceeded: boolean;
+  rungKeys: string[];
+  /** Resolves when the call view closes; `undefined` when the call opened outside the app (in-app browser). */
+  viewClosed: Promise<unknown> | undefined;
+};
+
 /**
  * What every opener of an ad-hoc call shares (spec 1.187 §6): the «Verbinde…» overlay, the friendly toast,
  * the call view (or the in-app browser on iOS when embedding is off), and the whole «start a call» path
@@ -50,14 +60,17 @@ export class VideoCallLauncherService {
     return undefined;
   }
 
-  /** Opens the call view with the pass (`component` already loaded), or the in-app browser without one. */
+  /**
+   * Opens the call view with the pass (`component` already loaded), or the in-app browser without one.
+   * Returns the presented call view, `undefined` for the in-app browser.
+   */
   public async openCall(
     origin: JitsiCallOrigin, callId: string, pass: VideoCallPass, component: Type<JitsiCallModal> | undefined,
-  ): Promise<void> {
+  ): Promise<HTMLIonModalElement | undefined> {
     const { domain, roomName, jwt } = pass;
     if (!component) {
       await openJitsiInNewTab(domain, roomName, jwt);
-      return;
+      return undefined;
     }
     const modal = await this.modalController.create({
       component,
@@ -65,6 +78,7 @@ export class VideoCallLauncherService {
       componentProps: { domain, roomName, jwt, origin, callId },
     });
     await modal.present();
+    return modal;
   }
 
   /** The toast text for a refusal of `startVideoCall`. */
@@ -78,11 +92,12 @@ export class VideoCallLauncherService {
 
   /**
    * Starts an ad-hoc call and opens the call view. «Verbinde…» shows while the callable runs and the view's chunk
-   * loads; a refusal or an error shows a friendly toast and opens nothing.
+   * loads; a refusal or an error shows a friendly toast and opens nothing (`undefined`). Returns the started call
+   * once its view is open.
    */
-  public async start(request: StartVideoCallRequest): Promise<void> {
+  public async start(request: StartVideoCallRequest): Promise<StartedVideoCall | undefined> {
     const loading = await this.showConnecting();
-    let pass: (VideoCallPass & { callId: string }) | undefined;
+    let pass: (VideoCallPass & { callId: string; ringLimitExceeded: boolean; rungKeys: string[] }) | undefined;
     let failure: string | undefined;
     let component: Type<JitsiCallModal> | undefined;
     try {
@@ -101,14 +116,17 @@ export class VideoCallLauncherService {
     }
     if (failure) {
       await this.toast(failure);
-      return;
+      return undefined;
     }
-    if (!pass) return;
+    if (!pass) return undefined;
+    const { callId, ringLimitExceeded, rungKeys } = pass;
     try {
-      await this.openCall(request.origin, pass.callId, pass, component);
+      const modal = await this.openCall(request.origin, callId, pass, component);
+      return { callId, ringLimitExceeded, rungKeys, viewClosed: modal?.onDidDismiss() };
     } catch (err) {
-      warn(`VideoCallLauncherService.openCall(${pass.callId}): ${err}`);
+      warn(`VideoCallLauncherService.openCall(${callId}): ${err}`);
       await this.toast(VIDEO_I18N_KEYS.invite_error);
+      return undefined;
     }
   }
 }

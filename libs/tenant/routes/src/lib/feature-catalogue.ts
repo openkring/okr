@@ -1246,10 +1246,19 @@ const chat: BlockRoutes = {
   }],
 };
 
-/** Video calls (spec 1.187). No routes yet: Task 8 of plan 1.187 fills the child list. */
+/**
+ * Video calls (spec 1.187). `/call/<callId>` is the link of one ad-hoc call — the ring push's url and the big chat
+ * room's «beitreten» notice. Deliberately NOT under /private/ (`private/:id/:contextMenuName` would capture it).
+ * Authenticated only: the call document's read rule and `rejoinVideoCall` are the real checks. Loaded through
+ * `loadVideoCallLinkPage` so the page gets its own chunk (the `@okr/video-feature` barrel is eager).
+ */
 const video: BlockRoutes = {
   id: 'video',
-  routes: (): Route[] => [],
+  routes: (): Route[] => [{
+    path: 'call/:callId',
+    canActivate: [isAuthenticatedGuard],
+    loadComponent: () => import('@okr/video-feature').then(m => m.loadVideoCallLinkPage()),
+  }],
 };
 
 /**

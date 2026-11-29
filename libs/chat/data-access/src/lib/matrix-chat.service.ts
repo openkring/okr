@@ -11,7 +11,7 @@ import { MatrixConfig, MatrixMessage, MatrixReadReceipt, MatrixRoom, TypingNotif
 import { APP_STORE_MIN, ChatStatusService } from '@okr/shared-data-access';
 import { checkVideoLimits, debugData, debugMessage, MAX_CHAT_VIDEO_BYTES } from '@okr/shared-util-core';
 import { OKR_VIDEO_FIELD, videoLink } from '@okr/content-document-util';
-import { convertHeicToJpeg, isHeicFile, materializeFile, resolveFileMimeType, extractVideoPoster, UploadTooLargeError, initMatrixLogLevel, ensurePromiseWithResolvers, buildMentionContent, escapeHtml, MentionRef, OKR_TENANT_EVENT, resolveMatrixDisplayName, canPostWithPower, VideoLimitError, VideoUploadError, buildPollContent, PollAnswerDef, POLL_START_EVENT, PinboardInput, AvailablePinboard, UNREAD_FROM_EVENT, MARKED_UNREAD_EVENT, flaggedUnreadFrom, countUnmutedUnread, filterRoomsOfTenant, serverNameOf, indexBookmarkEntries, bookmarkedMessageIds, PinPreview, pinPreviewOf, storedCredentialsAction, syncStoreDecision } from '@okr/chat-util';
+import { convertHeicToJpeg, isHeicFile, materializeFile, resolveFileMimeType, extractVideoPoster, UploadTooLargeError, initMatrixLogLevel, ensurePromiseWithResolvers, buildMentionContent, escapeHtml, MentionRef, OKR_TENANT_EVENT, resolveMatrixDisplayName, canPostWithPower, VideoLimitError, VideoUploadError, buildPollContent, PollAnswerDef, POLL_START_EVENT, PinboardInput, AvailablePinboard, UNREAD_FROM_EVENT, MARKED_UNREAD_EVENT, flaggedUnreadFrom, countUnmutedUnread, filterRoomsOfTenant, serverNameOf, indexBookmarkEntries, bookmarkedMessageIds, PinPreview, pinPreviewOf, storedCredentialsAction, syncStoreDecision, isKioskCallRoom } from '@okr/chat-util';
 
 import { mediaMimeHint, mxcAvatarHttpUrl } from './matrix-helpers';
 import { MatrixMediaService } from './matrix-media.service';
@@ -1946,6 +1946,20 @@ export class MatrixChatService {
   }
 
   // ─── WebRTC calls — delegated to MatrixCallService (ARCH-2, design review #4) ──
+
+  /**
+   * A kiosk call room (spec 1.187 §8): its `m.room.power_levels` raise `m.call.invite` to admin level
+   * (`scripts/set-kiosk-call-policy.mjs`). Such rooms keep the Matrix call; `false` while the client or room is not ready.
+   */
+  public isKioskCallRoom(roomId: string): boolean {
+    const content = this.client?.getRoom(roomId)?.currentState.getStateEvents('m.room.power_levels', '')?.getContent();
+    return isKioskCallRoom(content);
+  }
+
+  /** A notice in the room (fire-and-forget) — the Jitsi call notices of the chat (spec 1.187 §8). */
+  public sendCallNotice(roomId: string, body: string): void {
+    this.calls.sendNotice(roomId, body);
+  }
 
   startVideoCall(roomId: string, currentUser: UserModel | undefined): Promise<void> {
     return this.calls.startVideoCall(roomId, currentUser);

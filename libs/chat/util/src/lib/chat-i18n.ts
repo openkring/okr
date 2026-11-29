@@ -247,6 +247,8 @@ export const MATRIX_CHAT_I18N_KEYS = {
   thread_close:              PFX + 'thread.close',
   call_answer:               PFX + 'call.answer',
   call_hangup:               PFX + 'call.hangup',
+  call_room_notice:          PFX + 'call.roomNotice',
+  call_missed_notice:        PFX + 'call.missedNotice',
   messages_label:            PFX + 'messagesLabel',
 
   video_incoming:            PFX + 'video.incoming',

@@ -341,11 +341,13 @@ export const CHAT_LOCATION_PICKER = new InjectionToken<() => Promise<string | un
           <ion-icon slot="icon-only" src="{{'mic' | svgIcon}}"></ion-icon>
         </ion-button>
 
-        <ion-button fill="clear" class="action-button" (click)="videoCallStarted.emit()"
-          title="{{ i18n().video_call() }}"
-          [attr.aria-label]="i18n().video_call()">
-          <ion-icon slot="icon-only" src="{{'video' | svgIcon}}"></ion-icon>
-        </ion-button>
+        @if (showVideoCall()) {
+          <ion-button fill="clear" class="action-button" (click)="videoCallStarted.emit()"
+            title="{{ i18n().video_call() }}"
+            [attr.aria-label]="i18n().video_call()">
+            <ion-icon slot="icon-only" src="{{'video' | svgIcon}}"></ion-icon>
+          </ion-button>
+        }
 
         <ion-button class="send-button" [disabled]="!canSend()" [attr.aria-label]="i18n().send()" (click)="void sendMessage()">
           <ion-icon slot="icon-only" src="{{'send' | svgIcon}}"></ion-icon>
@@ -445,6 +447,11 @@ export class MatrixMessageInput {
    * file-transfer feature and the user is no kiosk.
    */
   public canSendTransfer = input<boolean>(false);
+  /**
+   * Show the video call button (spec 1.187 §8): the parent decides — the Matrix call in a kiosk call room, the Jitsi
+   * call elsewhere only with the `video` block on. Off by default: a composer without a decision offers no call.
+   */
+  public showVideoCall = input<boolean>(false);
 
   // outputs
   messageSent = output<MessageDraft>();

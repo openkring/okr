@@ -328,7 +328,9 @@
   "toggleRoomList": "Mostrar/ocultar la lista de salas",
   "call": {
     "answer": "Responder a la llamada",
-    "hangup": "Finalizar la llamada"
+    "hangup": "Finalizar la llamada",
+    "roomNotice": "Videollamada en curso — unirse: {url}",
+    "missedNotice": "Videollamada perdida de {name}"
   },
   "messagesLabel": "Mensajes de chat",
   "adhoc": {

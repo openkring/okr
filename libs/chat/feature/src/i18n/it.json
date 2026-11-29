@@ -328,7 +328,9 @@
   "toggleRoomList": "Mostra/nascondi l'elenco delle stanze",
   "call": {
     "answer": "Rispondi alla chiamata",
-    "hangup": "Termina la chiamata"
+    "hangup": "Termina la chiamata",
+    "roomNotice": "Videochiamata in corso — partecipa: {url}",
+    "missedNotice": "Videochiamata persa da {name}"
   },
   "messagesLabel": "Messaggi di chat",
   "adhoc": {

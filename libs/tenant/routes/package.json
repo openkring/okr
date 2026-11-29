@@ -66,6 +66,7 @@
     "@okr/content-pdf-template-feature": "*",
     "@okr/content-document-feature": "*",
     "@okr/chat-feature": "*",
+    "@okr/video-feature": "*",
     "@okr/content-folder-feature": "*",
     "@okr/forms-feature": "*",
     "@okr/activity-feature": "*",

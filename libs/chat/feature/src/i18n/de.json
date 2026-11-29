@@ -328,7 +328,9 @@
   "toggleRoomList": "Raumliste ein-/ausblenden",
   "call": {
     "answer": "Anruf annehmen",
-    "hangup": "Anruf beenden"
+    "hangup": "Anruf beenden",
+    "roomNotice": "Video-Anruf läuft — beitreten: {url}",
+    "missedNotice": "Verpasster Video-Anruf von {name}"
   },
   "messagesLabel": "Chat-Nachrichten",
   "adhoc": {

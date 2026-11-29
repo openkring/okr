@@ -328,7 +328,9 @@
   "toggleRoomList": "Afficher/masquer la liste des salons",
   "call": {
     "answer": "Répondre à l'appel",
-    "hangup": "Terminer l'appel"
+    "hangup": "Terminer l'appel",
+    "roomNotice": "Appel vidéo en cours — rejoindre : {url}",
+    "missedNotice": "Appel vidéo manqué de {name}"
   },
   "messagesLabel": "Messages de discussion",
   "adhoc": {

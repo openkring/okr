@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CallInvitee, CallModel } from '@okr/shared-models';
 
-import { inviteeStatus, nobodyAnswered } from './invitee-status.util';
+import { inviteeStatus, missedCallOutcome, nobodyAnswered } from './invitee-status.util';
 import { buildJitsiUrl } from './jitsi-url.util';
 import { VIDEO_RING_TIMEOUT_MS } from './video-gate.util';
 
@@ -60,5 +60,31 @@ describe('nobodyAnswered', () => {
   });
   it('is false when nobody but the caller was invited', () => {
     expect(nobodyAnswered(call({ A: 'accepted' }), 'A', INVITED)).toBe(false);
+  });
+});
+
+describe('missedCallOutcome', () => {
+  const call = (states: Record<string, CallInvitee['state']>): CallModel => Object.assign(new CallModel(), {
+    callerKey: 'A',
+    invitees: Object.fromEntries(Object.entries(states).map(([k, s]) => [k, invitee(s)])),
+  });
+
+  it('is missed when every invitee declined, missed or was cancelled', () => {
+    expect(missedCallOutcome(call({ A: 'left', B: 'declined', C: 'missed', D: 'cancelled' }), 'A')).toBe('missed');
+    expect(missedCallOutcome(call({ A: 'accepted', B: 'cancelled' }), 'A')).toBe('missed');
+  });
+  it('is not-missed once somebody joined, even if they left again', () => {
+    expect(missedCallOutcome(call({ A: 'left', B: 'left', C: 'cancelled' }), 'A')).toBe('not-missed');
+    expect(missedCallOutcome(call({ A: 'accepted', B: 'accepted' }), 'A')).toBe('not-missed');
+  });
+  it('is open while an invitee still rings in the document', () => {
+    expect(missedCallOutcome(call({ A: 'left', B: 'declined', C: 'ringing' }), 'A')).toBe('open');
+  });
+  it('is not-missed for anybody but the caller', () => {
+    expect(missedCallOutcome(call({ A: 'left', B: 'cancelled' }), 'B')).toBe('not-missed');
+    expect(missedCallOutcome(call({ A: 'left', B: 'cancelled' }), '')).toBe('not-missed');
+  });
+  it('is not-missed when nobody but the caller was rung (a big room)', () => {
+    expect(missedCallOutcome(call({ A: 'left' }), 'A')).toBe('not-missed');
   });
 });

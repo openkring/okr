@@ -93,6 +93,15 @@
     },
     {
       "path": "../../cms/section/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../video/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../video/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../video/util/tsconfig.lib.json"
     }
   ]
 }

@@ -117,6 +117,7 @@
     { "path": "../../system/workflow/feature/tsconfig.lib.json" },
     { "path": "../feature/tsconfig.lib.json" },
     { "path": "../../travel/journal/feature/tsconfig.lib.json" },
-    { "path": "../../user/feature/tsconfig.lib.json" }
+    { "path": "../../user/feature/tsconfig.lib.json" },
+    { "path": "../../video/feature/tsconfig.lib.json" }
   ]
 }
