@@ -25,7 +25,8 @@
   "ringing": {
     "message": "vorrebbe avviare una videochiamata con te",
     "accept": "Accetta",
-    "decline": "Rifiuta"
+    "decline": "Rifiuta",
+    "unavailable": "Hai una videochiamata. Ricarica l'app per rispondere."
   },
   "answer": {
     "ended": "La chiamata è terminata.",

@@ -24,6 +24,7 @@ export const VIDEO_I18N_KEYS = {
   ringing_message:    PFX + 'ringing.message',
   ringing_accept:     PFX + 'ringing.accept',
   ringing_decline:    PFX + 'ringing.decline',
+  ringing_unavailable: PFX + 'ringing.unavailable',
   answer_ended:       PFX + 'answer.ended',
   answer_error:       PFX + 'answer.error',
   answer_connecting:  PFX + 'answer.connecting',

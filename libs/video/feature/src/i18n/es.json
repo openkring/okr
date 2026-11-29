@@ -25,7 +25,8 @@
   "ringing": {
     "message": "quiere iniciar una videollamada contigo",
     "accept": "Aceptar",
-    "decline": "Rechazar"
+    "decline": "Rechazar",
+    "unavailable": "Tienes una videollamada. Vuelve a cargar la app para contestarla."
   },
   "answer": {
     "ended": "La llamada ha terminado.",

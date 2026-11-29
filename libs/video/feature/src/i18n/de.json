@@ -25,7 +25,8 @@
   "ringing": {
     "message": "möchte mit dir einen Video-Anruf starten",
     "accept": "Annehmen",
-    "decline": "Ablehnen"
+    "decline": "Ablehnen",
+    "unavailable": "Du hast einen Video-Anruf. Lade die App neu, um ihn anzunehmen."
   },
   "answer": {
     "ended": "Der Anruf ist vorbei.",

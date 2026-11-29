@@ -25,7 +25,8 @@
   "ringing": {
     "message": "would like to start a video call with you",
     "accept": "Accept",
-    "decline": "Decline"
+    "decline": "Decline",
+    "unavailable": "You have a video call. Reload the app to answer it."
   },
   "answer": {
     "ended": "The call is over.",

@@ -6,7 +6,9 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of, switchMap, tap } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
+import { I18nService } from '@okr/shared-i18n';
 import { CallModel } from '@okr/shared-models';
+import { recoverFromStaleChunk } from '@okr/shared-util-angular';
 import { isBrowser, isKioskOnly, warn } from '@okr/shared-util-core';
 import { FeatureStore } from '@okr/tenant-feature';
 import { VideoCallService } from '@okr/video-data-access';
@@ -24,6 +26,9 @@ function ringId(call: CallModel, myKey: string): string {
   return `${call.okey}|${call.invitees?.[myKey]?.invitedAt ?? ''}`;
 }
 
+/** How long a ring waits for the `video/feature` texts before it shows anyway. */
+const I18N_WAIT_MS = 2000;
+
 /**
  * The app-level ringing host of ad-hoc video calls (spec 1.187 §6), one per app, for every signed-in member —
  * independent of chat (video works without it). Started by `provideVideoRinging()` in the app config.
@@ -40,6 +45,11 @@ function ringId(call: CallModel, myKey: string): string {
  * «Ablehnen» → `answerVideoCall(decline)`. Both close the screen at the tap, before the call document says so.
  * While answering, «Verbinde…» shows until the call view opens or the refusal toast shows. While a call view is open on
  * this device (`VideoCallService.inCall`, ruling R13) no ringing screen shows; the invitee stays ringing and times out.
+ *
+ * As soon as the listener starts, the screen's chunk and the `video/feature` texts are warmed, so the first ring
+ * neither waits for a download nor shows blank texts. A screen that cannot be loaded at ring time is never silent:
+ * a stale chunk after a release goes to the app's stale-chunk recovery (reload — the call still rings afterwards),
+ * any other failure shows a toast.
  */
 @Injectable({ providedIn: 'root' })
 export class VideoRingingHostService {
@@ -49,6 +59,7 @@ export class VideoRingingHostService {
   private readonly environmentInjector = inject(EnvironmentInjector);
   private readonly appRef = inject(ApplicationRef);
   private readonly launcher = inject(VideoCallLauncherService);
+  private readonly i18nService = inject(I18nService);
 
   /** The gate (spec 1.187 §6): signed in, features settled, `video` on, not kiosk-only. */
   private readonly listener = computed<Listener | undefined>(() => {
@@ -89,8 +100,16 @@ export class VideoRingingHostService {
   /** Bumped on every mount and unmount: a dynamic import that lands after the call stopped ringing mounts nothing. */
   private generation = 0;
   private clock: ReturnType<typeof setInterval> | undefined;
+  /** The ringing screen's chunk, loaded once; reset after a failure so the next ring retries. */
+  private ringingModule: Promise<typeof import('./video-ringing')> | undefined;
+  /** Resolves once the `video/feature` texts are loaded (or failed to load); set when the listener first starts. */
+  private i18nReady: Promise<unknown> | undefined;
 
   constructor() {
+    // warm the screen's chunk and texts once somebody listens, not at app start for everyone
+    effect(() => {
+      if (this.listener() && !this.i18nReady) untracked(() => this.warm());
+    });
     // the 1 s clock runs only while something rings
     effect(() => {
       if (this.shownId()) this.startClock();
@@ -113,11 +132,19 @@ export class VideoRingingHostService {
     const generation = ++this.generation;
     let ringing: typeof VideoRinging;
     try {
-      ringing = (await import('./video-ringing')).VideoRinging;
+      ringing = (await this.loadRinging()).VideoRinging;
     } catch (err) {
+      this.ringingModule = undefined;
+      // a stale chunk after a release: reload once to the current build; the call still rings afterwards
+      if (recoverFromStaleChunk(err)) return;
       warn(`VideoRingingHostService.mount(${callId}): ${err}`);
+      if (generation === this.generation) {
+        await this.launcher.toast(VIDEO_I18N_KEYS.ringing_unavailable).catch(() => undefined);
+      }
       return;
     }
+    // the first ring shows its texts, not blanks: wait (briefly) for the video/feature scope
+    await Promise.race([this.i18nReady, new Promise((resolve) => setTimeout(resolve, I18N_WAIT_MS))]);
     const call = this.shown();
     if (generation !== this.generation || call?.okey !== callId) return;
     const ref = createComponent(ringing, { environmentInjector: this.environmentInjector });
@@ -129,6 +156,21 @@ export class VideoRingingHostService {
     // zoneless: a component created by hand renders only on its first explicit pass
     ref.changeDetectorRef.detectChanges();
     this.ringingRef.set(ref);
+  }
+
+  private warm(): void {
+    this.i18nReady = this.i18nService.translateOnce(VIDEO_I18N_KEYS.ringing_message).catch(() => undefined);
+    // a failure here is retried — and recovered from — at ring time
+    this.loadRinging().catch(() => undefined);
+  }
+
+  private loadRinging(): Promise<typeof import('./video-ringing')> {
+    if (!this.ringingModule) {
+      const loading = import('./video-ringing');
+      this.ringingModule = loading;
+      loading.catch(() => { if (this.ringingModule === loading) this.ringingModule = undefined; });
+    }
+    return this.ringingModule;
   }
 
   private unmount(): void {
