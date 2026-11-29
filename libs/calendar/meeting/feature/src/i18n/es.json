@@ -21,7 +21,8 @@
     "delete": "Eliminar",
     "pdf": "Acta en PDF",
     "send": "Enviar el acta",
-    "approve": "Firmar el acta"
+    "approve": "Firmar el acta",
+    "onlineJoin": "Participar en línea"
   },
   "changeConfirmation": {
     "ok": "Guardar",

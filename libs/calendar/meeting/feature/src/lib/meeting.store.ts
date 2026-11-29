@@ -7,11 +7,14 @@ import { firstValueFrom, of } from 'rxjs';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { AgendaItem, DocumentModel, MeetingModel, MeetingModelName, MembershipModel, TaskModel } from '@okr/shared-models';
+import { AgendaItem, CalEventModel, DocumentModel, MeetingModel, MeetingModelName, MembershipModel, TaskModel } from '@okr/shared-models';
 import { AlertService } from '@okr/shared-util-angular';
 import { DateFormat, convertDateFormatToString, debugListLoaded, fileName, getAvatarInfoForCurrentUser, getTodayStr, hasRole, nameMatches } from '@okr/shared-util-core';
 
 import { MeetingService } from '@okr/calendar-meeting-data-access';
+import { CalEventService } from '@okr/calendar-calevent-data-access';
+import { getOfferedOnlineMeetingWindow } from '@okr/calendar-calevent-util';
+import { OnlineMeetingLauncher } from '@okr/calendar-calevent-feature';
 import { MEETING_I18N_KEYS, buildMinutesDocument, carryOverAgendaItems, getMeetingRelatedKey, newAttendees, newMeetingModel } from '@okr/calendar-meeting-util';
 import { DocumentService } from '@okr/content-document-data-access';
 import { DocGenerationService } from '@okr/content-pdf-template-data-access';
@@ -48,6 +51,9 @@ export const MeetingStore = signalStore(
     esignService: inject(EsignService),
     i18nService: inject(I18nService),
     mandateStore: inject(MandateStore),
+    calEventService: inject(CalEventService),
+    // spec 1.184: small and static; the call modal behind it is a dynamic import
+    onlineMeetingLauncher: inject(OnlineMeetingLauncher),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(MEETING_I18N_KEYS),
@@ -108,6 +114,25 @@ export const MeetingStore = signalStore(
     setListId(listId: string) { patchState(store, { listId }); },
     setSearchTerm(searchTerm: string) { patchState(store, { searchTerm }); },
     setSelectedTag(selectedTag: string) { patchState(store, { selectedTag }); },
+
+    /**
+     * The meeting's event while «Online teilnehmen» is offered for it (spec 1.184 §7): the tenant enabled the
+     * integration, `calEventKey` points at an online event and its join window is not over. Read when the
+     * ActionSheet opens; a read slower than `waitMs` (offline) offers nothing rather than holding the sheet.
+     */
+    async onlineMeetingEventOf(meeting: MeetingModel, waitMs = 1500): Promise<CalEventModel | undefined> {
+      if (!meeting.calEventKey || store.appStore.appConfig()?.integrations?.['jitsi'] !== true) return undefined;
+      const calevent = await Promise.race([
+        firstValueFrom(store.calEventService.read(meeting.calEventKey)).catch(() => undefined),
+        new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), waitMs)),
+      ]);
+      return getOfferedOnlineMeetingWindow(calevent, true, getTodayStr(DateFormat.StoreDateTime)) ? calevent : undefined;
+    },
+
+    async joinOnlineMeeting(calEventKey: string): Promise<void> {
+      if (!calEventKey) return;
+      await store.onlineMeetingLauncher.join(calEventKey);
+    },
 
     getTags(): string {
       return store.appStore.getTags(MeetingModelName);

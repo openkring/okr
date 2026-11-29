@@ -25,6 +25,9 @@
     "@okr/shared-util-core": "*",
     "@okr/project-task-data-access": "*",
     "tslib": "^2.8.1",
-    "@okr/relationship-mandate-feature": "*"
+    "@okr/relationship-mandate-feature": "*",
+    "@okr/calendar-calevent-data-access": "*",
+    "@okr/calendar-calevent-util": "*",
+    "@okr/calendar-calevent-feature": "*"
   }
 }

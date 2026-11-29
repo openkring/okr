@@ -21,7 +21,8 @@
     "delete": "Löschen",
     "pdf": "Protokoll als PDF",
     "send": "Protokoll versenden",
-    "approve": "Protokoll signieren"
+    "approve": "Protokoll signieren",
+    "onlineJoin": "Online teilnehmen"
   },
   "changeConfirmation": {
     "ok": "Speichern",

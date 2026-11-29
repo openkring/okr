@@ -12,3 +12,4 @@ export * from './lib/calevent-export.util';
 export * from './lib/calevent-report.util';
 export * from './lib/course-rights.util';
 export * from './lib/public-calendar.util';
+export * from './lib/online-meeting.util';

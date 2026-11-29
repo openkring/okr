@@ -715,5 +715,19 @@
   "isOnlineMeeting": {
     "label": "Reunión en línea",
     "helper": "Los miembros del evento pueden participar por vídeo desde 15 minutos antes del inicio."
+  },
+  "onlineMeeting": {
+    "join": "Participar en línea",
+    "opensAt": "Se abre a las {time}",
+    "openNewWindow": "Abrir en una ventana nueva",
+    "phoneNotice": "En el móvil puedes mirar, pero no puedes compartir tu pantalla.",
+    "error": "No se pudo abrir la reunión. Inténtalo de nuevo, por favor.",
+    "refused": {
+      "tooEarly": "La reunión se abre a las {time}.",
+      "over": "Esta reunión ha terminado.",
+      "cancelled": "Esta reunión ha sido cancelada.",
+      "notMember": "No formas parte de esta reunión.",
+      "notOnline": "Esta reunión no es en línea."
+    }
   }
 }

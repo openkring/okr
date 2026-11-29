@@ -21,7 +21,8 @@
     "delete": "Elimina",
     "pdf": "Verbale in PDF",
     "send": "Invia il verbale",
-    "approve": "Firma il verbale"
+    "approve": "Firma il verbale",
+    "onlineJoin": "Partecipa online"
   },
   "changeConfirmation": {
     "ok": "Salva",

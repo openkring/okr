@@ -146,11 +146,16 @@ export class MeetingList {
   /*-------------------------- per-item actions --------------------------------*/
   protected async showActions(meeting: MeetingModel): Promise<void> {
     const options = createActionSheetOptions(this.store.i18n.as_title());
-    this.addActionSheetButtons(options, meeting);
+    const onlineEvent = await this.store.onlineMeetingEventOf(meeting);
+    this.addActionSheetButtons(options, meeting, !!onlineEvent);
     await this.executeActions(options, meeting);
   }
 
-  private addActionSheetButtons(options: ActionSheetOptions, meeting: MeetingModel): void {
+  private addActionSheetButtons(options: ActionSheetOptions, meeting: MeetingModel, hasOnlineMeeting: boolean): void {
+    if (hasOnlineMeeting) {
+      options.buttons.push(createActionSheetButton('meeting.onlineJoin', this.store.i18n.as_online_join(), this.imgixBaseUrl, 'video'));
+      options.buttons.push(createActionSheetDivider());
+    }
     if (this.readOnly()) {
       options.buttons.push(createActionSheetButton('meeting.view', this.store.i18n.view_label(), this.imgixBaseUrl, 'eye-on'));
     } else {
@@ -186,6 +191,7 @@ export class MeetingList {
       case 'meeting.send':    await this.store.sendMinutes(meeting); break;
       case 'meeting.approve': await this.store.requestApproval(meeting); break;
       case 'meeting.delete':  await this.store.delete(meeting, this.readOnly()); break;
+      case 'meeting.onlineJoin': await this.store.joinOnlineMeeting(meeting.calEventKey); break;
     }
   }
 }

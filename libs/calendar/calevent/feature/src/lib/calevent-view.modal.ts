@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { map, of, switchMap } from 'rxjs';
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonIcon, IonItem, IonLabel, ModalController } from '@ionic/angular';
@@ -6,7 +6,7 @@ import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonIcon, IonIte
 import { CalEventModel, CalEventModelName, CategoryListModel, LocationModel } from '@okr/shared-models';
 import { Header } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { addTime, convertDateFormatToString, DateFormat, getEventLocationKey, getEventLocationName, getWeekdayI18nKey, getSafeLinkUrl, hasRole } from '@okr/shared-util-core';
+import { addTime, convertDateFormatToString, DateFormat, getTodayStr, getEventLocationKey, getEventLocationName, getWeekdayI18nKey, getSafeLinkUrl, hasRole } from '@okr/shared-util-core';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -14,7 +14,8 @@ import { DocumentsAccordion } from '@okr/content-document-feature';
 import { CommentsAccordion } from '@okr/comment-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 
-import { CALEVENT_I18N_KEYS, CaleventI18n, isTripCalevent } from '@okr/calendar-calevent-util';
+import { CALEVENT_I18N_KEYS, CaleventI18n, getOfferedOnlineMeetingWindow, isTripCalevent } from '@okr/calendar-calevent-util';
+import { OnlineMeetingButton } from '@okr/calendar-calevent-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 import { LocationService } from '@okr/location-data-access';
@@ -32,7 +33,7 @@ function storeToView(d: string): string {
   standalone: true,
   imports: [
     SvgIconPipe,
-    Header, AvatarDisplay, DocumentsAccordion, CommentsAccordion, AttendeesAccordion, TransitConnections,
+    Header, AvatarDisplay, OnlineMeetingButton, DocumentsAccordion, CommentsAccordion, AttendeesAccordion, TransitConnections,
     IonContent, IonCard, IonCardContent, IonAccordionGroup, IonItem, IonLabel, IonIcon,
   ],
   styles: [`
@@ -142,6 +143,11 @@ function storeToView(d: string): string {
                 </ion-item>
             }
 
+            <!-- spec 1.184: «Online teilnehmen»; hidden once the join window is over -->
+            @if(onlineMeetingWindow(); as window) {
+                <okr-online-meeting-button [window]="window" [now]="now()" [i18n]="i18n" (join)="joinOnlineMeeting()" />
+            }
+
         </ion-card-content>
       </ion-card>
 
@@ -241,6 +247,16 @@ export class CalEventViewModal {
   protected readonly safeUrl = computed(() => getSafeLinkUrl(this.calevent().url));
   protected readonly expertMode = computed(() => hasRole('admin', this.appStore.currentUser()));
 
+  /** device clock as StoreDateTime, ticking every 30 s so the join button opens on time (spec 1.184) */
+  protected readonly now = signal(getTodayStr(DateFormat.StoreDateTime));
+  protected readonly onlineMeetingWindow = computed(() => getOfferedOnlineMeetingWindow(
+    this.calevent(), this.appStore.appConfig()?.integrations?.['jitsi'] === true, this.now()));
+
+  constructor() {
+    const timer = setInterval(() => this.now.set(getTodayStr(DateFormat.StoreDateTime)), 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
+
   private get wdAbbr() {
     return {
       monday:    this.i18n.wda_monday,
@@ -296,6 +312,11 @@ export class CalEventViewModal {
 
   public async cancel(): Promise<void> {
     await dismissOverlay(this.modalController, null, 'cancel');
+  }
+
+  /** The store opens the call: this modal must not import it. */
+  protected async joinOnlineMeeting(): Promise<void> {
+    await dismissOverlay(this.modalController, null, 'onlineMeeting');
   }
 
   protected async openGroupChat(): Promise<void> {

@@ -19,7 +19,7 @@ import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences } from '@okr/calendar-calevent-util';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences } from '@okr/calendar-calevent-util';
 import { OrganiserContactModal, showCalendarSync } from '@okr/calendar-calevent-ui';
 import { CalendarFeedService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
@@ -1129,7 +1129,12 @@ export class CalEventList implements OnInit {
     // organiser actions: one entry; the how (view/call/email/chat) is picked in a follow-up sheet
     const hasOrganisers = this.otherOrganisers(calevent).length > 0;
     const hasGroupChat = !!this.store.chatGroupOf(calevent);
-    if (hasOrganisers || hasGroupChat) actionSheetOptions.buttons.push(createActionSheetDivider());
+    // spec 1.184: «Online teilnehmen» while the join window is not over; before it opens the server says when
+    const hasOnlineMeeting = !!getOfferedOnlineMeetingWindow(calevent, this.store.isOnlineMeetingEnabled(), getTodayStr(DateFormat.StoreDateTime));
+    if (hasOrganisers || hasGroupChat || hasOnlineMeeting) actionSheetOptions.buttons.push(createActionSheetDivider());
+    if (hasOnlineMeeting) {
+      actionSheetOptions.buttons.push(createActionSheetButton('calevent.onlineMeeting', this.store.i18n.online_join(), this.imgixBaseUrl, 'video'));
+    }
     if (hasOrganisers) {
       actionSheetOptions.buttons.push(createActionSheetButton('organiser.contact', this.store.i18n.organiser_contact(), this.imgixBaseUrl, 'avatar-circle'));
     }
@@ -1264,6 +1269,9 @@ export class CalEventList implements OnInit {
           break;
         case 'calevent.groupChat':
           await this.store.openGroupChat(calEvent);
+          break;
+        case 'calevent.onlineMeeting':
+          await this.store.joinOnlineMeeting(calEvent.okey);
           break;
         case 'calevent.lock':
           await this.store.toggleCaleventLock(calEvent, true);

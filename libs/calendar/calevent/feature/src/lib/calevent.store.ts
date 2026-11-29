@@ -33,6 +33,7 @@ import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
 import { createComment } from '@okr/comment-util';
 import { openReport } from '@okr/shared-ui';
 import { activeFirebaseApp } from '@okr/shared-config';
+import { OnlineMeetingLauncher } from './online-meeting.launcher';
 
 /**
  * Der Alias-Space der Termin-Kurzlinks: ein `redirect`-Space mit `targetTypes: ['url']`
@@ -122,6 +123,8 @@ export const CalEventStore = signalStore(
     seenService: inject(SeenService),
     // Vollmacht (spec 1.180 §5.2): sign-up for a grantor; shared with the calendar section
     grantorAttendance: inject(GrantorAttendanceService),
+    // spec 1.184: small and static; the call modal behind it is a dynamic import
+    onlineMeetingLauncher: inject(OnlineMeetingLauncher),
   })),
   withProps((store) => ({
     mandateI18n: store.i18nService.translateAll(MANDATE_I18N_KEYS),
@@ -1020,7 +1023,25 @@ export const CalEventStore = signalStore(
         });
         modal.present();
         // not awaited: a caller of view() goes on while the modal is open
-        modal.onDidDismiss().then(({ role }) => role === 'groupChat' ? this.openGroupChat(calevent) : undefined);
+        modal.onDidDismiss().then(({ role }) => {
+          if (role === 'groupChat') return this.openGroupChat(calevent);
+          if (role === 'onlineMeeting') return this.joinOnlineMeeting(calevent.okey);
+          return undefined;
+        });
+      },
+
+      /** spec 1.184 §9: the tenant switched the Jitsi integration on (legacy configs have no `integrations`) */
+      isOnlineMeetingEnabled(): boolean {
+        return store.appStore.appConfig()?.integrations?.['jitsi'] === true;
+      },
+
+      /**
+       * «Online teilnehmen» (spec 1.184 §7): fetches the pass on click; a refusal shows as a toast, else the
+       * call opens (embedded, or in a new tab on iOS native when the embed is switched off).
+       */
+      async joinOnlineMeeting(calEventKey: string): Promise<void> {
+        if (!calEventKey) return;
+        await store.onlineMeetingLauncher.join(calEventKey);
       },
 
       /**

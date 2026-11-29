@@ -21,7 +21,8 @@
     "delete": "Delete",
     "pdf": "Minutes as PDF",
     "send": "Send minutes",
-    "approve": "Sign minutes"
+    "approve": "Sign minutes",
+    "onlineJoin": "Join online"
   },
   "changeConfirmation": {
     "ok": "Save",

@@ -385,6 +385,17 @@ export const CALEVENT_I18N_KEYS = {
   onWebsite_helper:               PFX + 'onWebsite.helper',
   isOnlineMeeting_label:          PFX + 'isOnlineMeeting.label',
   isOnlineMeeting_helper:         PFX + 'isOnlineMeeting.helper',
+  // spec 1.184 §7: «Online teilnehmen» (join button, ActionSheet, call modal); texts use single-brace params
+  online_join:                    PFX + 'onlineMeeting.join',
+  online_opens_at:                PFX + 'onlineMeeting.opensAt',
+  online_open_new_window:         PFX + 'onlineMeeting.openNewWindow',
+  online_phone_notice:            PFX + 'onlineMeeting.phoneNotice',
+  online_join_error:              PFX + 'onlineMeeting.error',
+  online_refused_too_early:       PFX + 'onlineMeeting.refused.tooEarly',
+  online_refused_over:            PFX + 'onlineMeeting.refused.over',
+  online_refused_cancelled:       PFX + 'onlineMeeting.refused.cancelled',
+  online_refused_not_member:      PFX + 'onlineMeeting.refused.notMember',
+  online_refused_not_online:      PFX + 'onlineMeeting.refused.notOnline',
   notifyOnAnswer_label:           PFX + 'notifyOnAnswer.label',
   notifyOnAnswer_helper:          PFX + 'notifyOnAnswer.helper',
   // spec 1.147: who is notified about a new comment or document

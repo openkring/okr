@@ -21,7 +21,8 @@
     "delete": "Supprimer",
     "pdf": "Procès-verbal en PDF",
     "send": "Envoyer le procès-verbal",
-    "approve": "Signer le procès-verbal"
+    "approve": "Signer le procès-verbal",
+    "onlineJoin": "Participer en ligne"
   },
   "changeConfirmation": {
     "ok": "Enregistrer",

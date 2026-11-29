@@ -57,6 +57,15 @@
     },
     {
       "path": "../../../project/task/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../calevent/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../calevent/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../calevent/util/tsconfig.lib.json"
     }
   ]
 }
