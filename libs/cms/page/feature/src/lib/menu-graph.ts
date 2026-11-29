@@ -58,11 +58,14 @@ import { PageStore } from './page.store';
         <ion-label>{{ pageStore.i18n.graph_nomain() }}</ion-label>
       </ion-item>
     } @else {
-      <!-- How many tree levels are expanded: click to step through all → 1 → 2 → 3 -->
-      <div class="expand-all">
-        <span class="level-label">Level</span>
-        <ion-button size="small" fill="outline" (click)="graphStore.cycleLevel()">{{ graphStore.level() }}</ion-button>
-      </div>
+      <!-- How many tree levels are expanded: click to step through all → 1 → 2 → 3.
+           A host with its own level button (the sitemap) hides this one. -->
+      @if (showLevel()) {
+        <div class="expand-all">
+          <span class="level-label">Level</span>
+          <ion-button size="small" fill="outline" (click)="graphStore.cycleLevel()">{{ graphStore.level() }}</ion-button>
+        </div>
+      }
 
       <!-- Legend: context and section are filters, the rest is always shown -->
       <div class="legend">
@@ -120,6 +123,8 @@ export class MenuGraph {
   // inputs
   public readonly mode = input<GraphMode>('app');
   public readonly website = input<WebsiteModel | null>(null);
+  /** false: the host drives the level through `MenuGraphStore.setLevel` with its own button */
+  public readonly showLevel = input(true);
 
   // outputs
   public readonly websiteNodeSelected = output<WebsiteNode>();

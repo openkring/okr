@@ -53,7 +53,23 @@
       "website": "Sitio web",
       "system": "Sistema"
     },
-    "home": "Página de inicio"
+    "home": "Página de inicio",
+    "target": {
+      "app": "App",
+      "web": "Sitio web"
+    },
+    "level": {
+      "nav": "Navegación"
+    },
+    "webOnly": "Solo disponible en la pestaña Sitio web",
+    "help": {
+      "levels": "Con el botón Level cambias entre la navegación y la vista detallada con páginas y secciones (nivel 1 a 3 o todo).",
+      "appReorder": "En la navegación, arrastra una entrada de menú por su asa hacia arriba o hacia abajo para cambiar el orden dentro de su menú. Toca una entrada para editarla.",
+      "webIntro": "Aquí ves la navegación de tu sitio web, tal como la recorren los visitantes. La página de inicio siempre está arriba.",
+      "webReorder": "Arrastra una entrada por su asa hacia arriba o hacia abajo para cambiar el orden dentro de un nivel.",
+      "webActions": "Toca una entrada para editarla, moverla, archivarla o para añadir debajo un menú, una página o un enlace.",
+      "webPublish": "Tus cambios solo se ven en el sitio web cuando los publicas. Si algo no está bien, puedes restaurar la versión anterior. Ambas cosas también están en el menú de arriba a la derecha."
+    }
   },
   "actionSheet": {
     "title": "Acciones"

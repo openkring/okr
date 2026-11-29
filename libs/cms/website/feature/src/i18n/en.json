@@ -53,7 +53,23 @@
       "website": "Website",
       "system": "System"
     },
-    "home": "Home page"
+    "home": "Home page",
+    "target": {
+      "app": "App",
+      "web": "Website"
+    },
+    "level": {
+      "nav": "Navigation"
+    },
+    "webOnly": "Only available in the Website tab",
+    "help": {
+      "levels": "The Level button switches between the navigation and the detailed view with pages and sections (level 1 to 3 or everything).",
+      "appReorder": "In the navigation, drag a menu entry by its handle up or down to change the order within its menu. Tap an entry to edit it.",
+      "webIntro": "This is the navigation of your website, the way visitors walk through it. The home page is always at the top.",
+      "webReorder": "Drag an entry by its handle up or down to change the order within a level.",
+      "webActions": "Tap an entry to edit, move or archive it, or to add a menu, a page or a link below it.",
+      "webPublish": "Your changes only show on the website once you publish them. If something is wrong, you can restore the previous version. You also find both in the menu at the top right."
+    }
   },
   "actionSheet": {
     "title": "Actions"

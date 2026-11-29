@@ -68,6 +68,9 @@
       "path": "../util/tsconfig.lib.json"
     },
     {
+      "path": "../../page/util/tsconfig.lib.json"
+    },
+    {
       "path": "../../section/feature/tsconfig.lib.json"
     },
     {

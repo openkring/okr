@@ -53,7 +53,23 @@
       "website": "Website",
       "system": "System"
     },
-    "home": "Startseite"
+    "home": "Startseite",
+    "target": {
+      "app": "App",
+      "web": "Website"
+    },
+    "level": {
+      "nav": "Navigation"
+    },
+    "webOnly": "Nur im Tab Website verfügbar",
+    "help": {
+      "levels": "Mit der Schaltfläche Level wechselst du zwischen der Navigation und der ausführlichen Ansicht mit Seiten und Sektionen (Level 1 bis 3 oder alles).",
+      "appReorder": "In der Navigation ziehst du einen Menüeintrag am Griff nach oben oder unten, um die Reihenfolge innerhalb seines Menüs zu ändern. Ein Tipp auf den Eintrag öffnet ihn zum Bearbeiten.",
+      "webIntro": "Hier siehst du die Navigation deiner Website, so wie Besucherinnen und Besucher sie durchgehen. Die Startseite steht immer zuoberst.",
+      "webReorder": "Ziehe einen Eintrag am Griff nach oben oder unten, um die Reihenfolge innerhalb einer Ebene zu ändern.",
+      "webActions": "Tippe auf einen Eintrag, um ihn zu bearbeiten, zu verschieben, zu archivieren oder darunter ein Menü, eine Seite oder einen Link hinzuzufügen.",
+      "webPublish": "Deine Änderungen sind erst auf der Website sichtbar, wenn du sie veröffentlichst. Falls etwas nicht stimmt, stellst du die vorherige Fassung wieder her. Beides findest du auch im Menü oben rechts."
+    }
   },
   "actionSheet": {
     "title": "Aktionen"

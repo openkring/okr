@@ -15,7 +15,6 @@ import { ErrorPage } from "./error.page";
 import { ChatPage } from "./chat.page";
 import { FilesPage } from "./files.page";
 import { AlbumPage } from "./album.page";
-import { GraphPage } from "./graph.page";
 // type-only: the learning room is created with a dynamic import() (lazy-loading skill, Pattern A)
 import type { LearningRoomPage } from "@okr/content-learning-feature";
 
@@ -40,7 +39,7 @@ import type { LearningRoomPage } from "@okr/content-learning-feature";
   selector: 'okr-page-dispatcher',
   standalone: true,
   imports: [
-    ContentPage, DashboardPage, BlogPage, LandingPage, ErrorPage, FilesPage, AlbumPage, GraphPage,
+    ContentPage, DashboardPage, BlogPage, LandingPage, ErrorPage, FilesPage, AlbumPage,
     Spinner, DeferError, ChatPage
 ],
   template: `
@@ -107,13 +106,8 @@ import type { LearningRoomPage } from "@okr/content-learning-feature";
                     }
                 }
                 @case ('graph') {
-                    @defer (on idle) {
-                        <okr-graph-page [contextMenuName]="contextMenuName()" [color]="color()" [showMenu]="showMenu()" />
-                    } @placeholder {
-                        <okr-spinner />
-                    } @error {
-                        <okr-defer-error />
-                    }
+                    <!-- the app sitemap moved to /private/sitemap (spec 1.185 §6): the effect redirects -->
+                    <okr-spinner />
                 }
                 @case ('learning') {
                     <!-- created lazily in code (learningHost effect): a static import would bind the
@@ -238,6 +232,12 @@ export class PageDispatcher implements ViewWillEnter {
   });
 
   constructor() {
+    // Old bookmarks and the not-yet-migrated `cms-graph` row of the former app sitemap (page type 'graph')
+    // land on the one sitemap page (spec 1.185 §6); GraphPage is no longer rendered.
+    effect(() => {
+      if (this.page()?.type !== 'graph') return;
+      untracked(() => void this.router.navigate(['/private/sitemap'], { replaceUrl: true }));
+    });
     effect(() => {
       const id = this.id(); // only reactive dependency — effect re-runs only when route id changes
       if (id) {

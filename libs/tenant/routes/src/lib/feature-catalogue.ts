@@ -305,12 +305,23 @@ const cms: BlockRoutes = {
       canActivate: [isAuthenticatedGuard],
       children: [
         {
-          // Website sitemap editor (spec 1.153): the navigation tree of `websites/{siteId}`.
-          // MUST stay above ':id/:contextMenuName', which would swallow it as id='website' /
-          // contextMenuName='sitemap'. `siteId` binds to the WebsiteSitemap input.
-          path: 'website/sitemap/:siteId',
+          // One sitemap for app and website (spec 1.185 §6). `target` ('app' | 'web') binds to the
+          // Sitemap input. Both MUST stay above ':id/:contextMenuName' / ':id', which would swallow
+          // them as id='sitemap'.
+          path: 'sitemap/:target',
           canActivate: [isContentAdminGuard()],
-          loadComponent: () => import('@okr/cms-website-feature').then(m => m.WebsiteSitemap),
+          loadComponent: () => import('@okr/cms-website-feature').then(m => m.Sitemap),
+        },
+        {
+          path: 'sitemap',
+          canActivate: [isContentAdminGuard()],
+          loadComponent: () => import('@okr/cms-website-feature').then(m => m.Sitemap),
+        },
+        {
+          // The former website sitemap (spec 1.153) — one site per tenant, so the siteId is dropped.
+          // MUST stay above ':id/:contextMenuName' (id='website', contextMenuName='sitemap').
+          path: 'website/sitemap/:siteId',
+          redirectTo: 'sitemap/web',
         },
         {
           path: ':id/:contextMenuName',
