@@ -304,7 +304,7 @@ describe('syncResponsibilityAlias', () => {
     const { store, writes } = fakeStore();
     await expect(syncResponsibilityAlias(deps(first.client, store), role())).rejects.toBe(err);
     const last = writes[writes.length - 1];
-    expect(last).toMatchObject({ state: 'pending', providerId: '', address: 'praesident@club.ch', targetsHash: targetsHash(['anna@x.ch']), errorDetail: 'not found after creation' });
+    expect(last).toMatchObject({ state: 'pending', providerId: '', address: 'praesident@club.ch', targetsHash: targetsHash(['anna@x.ch']), errorDetail: 'InfomaniakError 0' });
 
     // same targets at the provider: adopted with no write call
     const second = fakeClient([redirection('lost', 'praesident@club.ch', [['anna@x.ch', false]])]);
@@ -377,7 +377,7 @@ describe('syncResponsibilityAlias', () => {
       const { store, writes } = fakeStore(pendingRow());
       await expect(syncResponsibilityAlias(deps(client, store), role({ hasManagedAlias: false }))).rejects.toBe(err);
       expect(writes).toHaveLength(1);
-      expect(writes[0]).toMatchObject({ state: 'pending', providerId: '', targetsHash: targetsHash(['anna@x.ch']), errorDetail: 'slow down', lastSyncAt: NOW });
+      expect(writes[0]).toMatchObject({ state: 'pending', providerId: '', targetsHash: targetsHash(['anna@x.ch']), errorDetail: 'InfomaniakError 429', lastSyncAt: NOW });
     });
   });
 
@@ -422,11 +422,56 @@ describe('syncResponsibilityAlias', () => {
     expect(writes).toEqual([expect.objectContaining({ state: 'pending' }), result]);
   });
 
+  it('errorDetail never carries provider text such as a target address', async () => {
+    const leak = 'target anna@x.ch is not allowed';
+    for (const [method, err] of [
+      ['createRedirection', new InfomaniakError(leak, 422, false, false)],
+      ['createRedirection', new InfomaniakError(leak, 409, false, true)],
+      ['createReadBack', new InfomaniakError(leak, 0, true, false, true)],
+    ] as const) {
+      const { client } = fakeClient([], { method, error: err });
+      const { store, writes } = fakeStore();
+      await syncResponsibilityAlias(deps(client, store), role()).catch(() => undefined);
+      for (const w of writes) expect(w.errorDetail).not.toContain('anna@x.ch');
+    }
+    const { client } = fakeClient([redirection('red-1', 'praesident@club.ch', [['anna@x.ch', true]])], { method: 'setTargets', error: new InfomaniakError(leak, 400, false, false) });
+    const { store, writes } = fakeStore(row());
+    await syncResponsibilityAlias(deps(client, store), role({ responsibleAvatar: avatar('bert') }));
+    expect(writes[writes.length - 1].errorDetail).not.toContain('anna@x.ch');
+  });
+
+  it('a create conflict re-reads the row: one that now has a providerId for the same address (a concurrent run won) is returned unchanged', async () => {
+    const winner = row({ providerId: 'won-1', state: 'unconfirmed' });
+    const { client } = fakeClient([], { method: 'createRedirection', error: new InfomaniakError('exists', 409, false, true) });
+    let reads = 0;
+    const writes: MailAliasModel[] = [];
+    const store: AliasStore = {
+      async read() { return reads++ === 0 ? undefined : winner; },
+      async write(_id, r) { writes.push(r); },
+    };
+    const result = await syncResponsibilityAlias(deps(client, store), role());
+    expect(result).toBe(winner);
+    expect(writes).toEqual([expect.objectContaining({ state: 'pending' })]);
+  });
+
+  it('a target equal to the alias address itself is dropped; with nothing left it is the no-target path', async () => {
+    const { client, calls } = fakeClient();
+    const { store } = fakeStore();
+    const self = reader({ anna: 'Praesident@club.ch', bert: 'bert@x.ch' });
+    const result = await syncResponsibilityAlias(deps(client, store, { reader: self }), role({ delegateAvatar: avatar('bert'), delegateValidFrom: '20260101', delegateValidTo: '20271231' }));
+    expect(calls).toEqual([['listRedirections', HOSTING], ['createRedirection', HOSTING, 'praesident', ['bert@x.ch']]]);
+    expect(result.state).toBe('unconfirmed');
+    const only = fakeClient();
+    const second = await syncResponsibilityAlias(deps(only.client, fakeStore().store, { reader: self }), role());
+    expect(only.calls).toEqual([]);
+    expect(second).toMatchObject({ state: 'error', error: 'no-target' });
+  });
+
   it('a non-retryable provider error gives error/provider without throwing', async () => {
     const { client } = fakeClient([redirection('red-1', 'praesident@club.ch', [['anna@x.ch', true]])], { method: 'setTargets', error: new InfomaniakError('bad', 400, false, false) });
     const { store } = fakeStore(row());
     const result = await syncResponsibilityAlias(deps(client, store), role({ responsibleAvatar: avatar('bert') }));
-    expect(result).toMatchObject({ state: 'error', error: 'provider', errorDetail: 'bad', providerId: 'red-1' });
+    expect(result).toMatchObject({ state: 'error', error: 'provider', errorDetail: 'InfomaniakError 400', providerId: 'red-1' });
   });
 
   it('a 429 writes error/provider and rethrows the InfomaniakError', async () => {
@@ -435,7 +480,7 @@ describe('syncResponsibilityAlias', () => {
     const { store, writes } = fakeStore();
     await expect(syncResponsibilityAlias(deps(client, store), role())).rejects.toBe(err);
     expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({ state: 'error', error: 'provider', errorDetail: 'slow down', lastSyncAt: NOW });
+    expect(writes[0]).toMatchObject({ state: 'error', error: 'provider', errorDetail: 'InfomaniakError 429', lastSyncAt: NOW });
   });
 
   it('a retryable error on the create POST after the old redirection was deleted: error/provider, providerId empty, rethrown', async () => {

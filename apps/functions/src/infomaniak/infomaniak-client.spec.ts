@@ -141,8 +141,29 @@ describe('infomaniak client', () => {
     await expect(createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch'])).rejects.toMatchObject({ unknownOutcome: true, status: 503 });
   });
 
-  it('a failed create POST has a known outcome', async () => {
+  it('a 5xx on the create POST has an unknown outcome (it may have been applied)', async () => {
     const f = vi.fn().mockResolvedValueOnce(json(503, { result: 'error' }));
+    await expect(createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch'])).rejects.toMatchObject({ unknownOutcome: true, retryable: true, status: 503 });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('a network failure or timeout on the create POST has an unknown outcome and carries no provider text', async () => {
+    const f = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed for anna@x.ch'));
+    const err = await createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch']).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InfomaniakError);
+    expect(err).toMatchObject({ unknownOutcome: true, retryable: true });
+    expect((err as Error).message).not.toContain('anna@x.ch');
+  });
+
+  it('a 4xx on the create POST stays a known outcome, a conflict included', async () => {
+    const f1 = vi.fn().mockResolvedValueOnce(json(400, { result: 'error' }));
+    await expect(createInfomaniakClient('t', f1).createRedirection('42', 'p', ['a@x.ch'])).rejects.toMatchObject({ unknownOutcome: false });
+    const f2 = vi.fn().mockResolvedValueOnce(json(409, { result: 'error' }));
+    await expect(createInfomaniakClient('t', f2).createRedirection('42', 'p', ['a@x.ch'])).rejects.toMatchObject({ unknownOutcome: false, conflict: true });
+  });
+
+  it('a rate-limited create POST (429) has a known outcome', async () => {
+    const f = vi.fn().mockResolvedValueOnce(json(429, { result: 'error' }));
     await expect(createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch'])).rejects.toMatchObject({ unknownOutcome: false, retryable: true });
     expect(f).toHaveBeenCalledTimes(1);
   });

@@ -5,7 +5,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { type MailAliasError, MailAliasCollection, MailAliasModel, type ResponsibilityModel, mailAliasDocId } from '@okr/shared-models';
 import { isReservedLocalPart, isValidAt, isValidLocalPart, splitAddress } from '@okr/shared-util-core';
 import { currentHolder, resolveTargets, type TargetReader, targetsHash } from './alias-targets';
-import { type InfomaniakClient, InfomaniakError, type ProviderRedirection } from './infomaniak-client';
+import { describeError, type InfomaniakClient, InfomaniakError, type ProviderRedirection } from './infomaniak-client';
 
 export interface AliasStore {
   read(docId: string): Promise<MailAliasModel | undefined>;
@@ -142,7 +142,8 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
     }
 
     // rule 1 (holder-less) and rule 4: no target → no redirection (R2, R4)
-    const targets = await resolveTargets(deps.reader, currentHolder(r, today), tenantId, today);
+    // a holder whose own favourite address is the role address would make the redirection loop back onto itself
+    const targets = (await resolveTargets(deps.reader, currentHolder(r, today), tenantId, today)).filter((t) => t !== address);
     if (targets.length === 0) {
       if (providerId !== '') {
         await client.deleteRedirection(mailHostingId, providerId);
@@ -207,19 +208,26 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
     // anything else (a reader or store failure, or a non-provider error from the create) leaves the row as last
     // written: a create attempt therefore stays `pending`
     if (!(e instanceof InfomaniakError)) throw e;
-    // the create reached the provider but could not be read back: stays `pending` for the next run (R8)
+    // the provider text can echo a target address, so errorDetail only ever carries status and kind (describeError)
+    const detail = describeError(e);
+    // the create reached the provider (or may have) but its result is unknown: stays `pending` for the next run (R8)
     if (creating && e.unknownOutcome) {
-      await save(pending(sentHash, e.message));
+      await save(pending(sentHash, detail));
       throw e;
+    }
+    // a concurrent run won the create: keep its row instead of overwriting it with address-taken
+    if (creating && e.conflict) {
+      const fresh = await store.read(docId);
+      if (fresh && fresh.providerId !== '' && fresh.address === address) return fresh;
     }
     // a provider error before the lost create was resolved keeps the row `pending`, so it is not forgotten
     if (!lostResolved && existing) {
-      const kept = await save(Object.assign(new MailAliasModel(tenantId), existing, { lastSyncAt: now, errorDetail: e.message }));
+      const kept = await save(Object.assign(new MailAliasModel(tenantId), existing, { lastSyncAt: now, errorDetail: detail }));
       if (e.retryable) throw e;
       return kept;
     }
     // rule 9
-    const row = await fail(e.conflict ? 'address-taken' : 'provider', e.message);
+    const row = await fail(e.conflict ? 'address-taken' : 'provider', detail);
     if (e.retryable) throw e;
     return row;
   }

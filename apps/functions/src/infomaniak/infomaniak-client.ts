@@ -41,7 +41,7 @@ const MAX_PAGES = 100;
 export class InfomaniakError extends Error {
   /**
    * `unknownOutcome`: the create was accepted but could not be read back, so the redirection may exist without the
-   * caller knowing its id. Set only by createRedirection's read-back.
+   * caller knowing its id. Set by createRedirection's read-back and by a 5xx or network failure on the create POST itself.
    */
   constructor(
     message: string, public readonly status: number, public readonly retryable: boolean, public readonly conflict: boolean,
@@ -127,7 +127,17 @@ export function createInfomaniakClient(token: string, fetchFn: typeof fetch = fe
     listRedirections: list,
 
     async createRedirection(hostingId, localPart, targets) {
-      await request('POST', base(hostingId), { name: localPart, targets });
+      try {
+        await request('POST', base(hostingId), { name: localPart, targets });
+      } catch (e) {
+        // A 5xx or a network failure/timeout on the POST itself: the redirection may exist without us knowing. A 4xx
+        // (including a conflict) was refused, so that outcome is known.
+        if (e instanceof InfomaniakError) {
+          if (e.status >= 500) throw new InfomaniakError(e.message, e.status, true, false, true);
+          throw e;
+        }
+        throw new InfomaniakError(`Infomaniak POST ${base(hostingId)} failed before a response (${e instanceof Error ? e.name : typeof e})`, 0, true, false, true);
+      }
       let listed: ProviderRedirection[];
       try {
         listed = await list(hostingId);
