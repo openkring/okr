@@ -104,5 +104,23 @@
   "portrait": {
     "own": "Retrato propio de esta responsabilidad – toca la imagen para reemplazarlo",
     "fallback": "Imagen de la persona responsable – toca la imagen para subir un retrato propio"
+  },
+  "alias": {
+    "label": "Reenvío de correo a través del dominio del club",
+    "helper": "Los correos a esta dirección llegan a la persona que ocupa el cargo en este momento.",
+    "state": {
+      "pending": "Se está configurando el reenvío.",
+      "active": "Reenvío activo.",
+      "unconfirmed": "El reenvío está esperando la confirmación de {name}."
+    },
+    "resend": "Volver a enviar la confirmación",
+    "error": {
+      "domain": "La dirección debe terminar en {domain}.",
+      "localPart": "Indica la parte anterior a la @ (minúsculas, cifras, punto, guion).",
+      "reserved": "Esta dirección está reservada para el dominio del club.",
+      "taken": "Esta dirección ya está asignada.",
+      "noTarget": "{name} no tiene ninguna dirección de correo guardada.",
+      "provider": "No se pudo configurar el reenvío. Lo intentamos de nuevo esta noche."
+    }
   }
 }

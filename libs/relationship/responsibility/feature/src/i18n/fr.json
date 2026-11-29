@@ -104,5 +104,23 @@
   "portrait": {
     "own": "Portrait propre à cette responsabilité – touche l’image pour le remplacer",
     "fallback": "Image de la personne responsable – touche l’image pour téléverser un portrait propre"
+  },
+  "alias": {
+    "label": "Redirection e-mail via le domaine du club",
+    "helper": "Les e-mails envoyés à cette adresse arrivent chez la personne qui occupe actuellement la fonction.",
+    "state": {
+      "pending": "La redirection est en cours de configuration.",
+      "active": "Redirection active.",
+      "unconfirmed": "La redirection attend la confirmation de {name}."
+    },
+    "resend": "Renvoyer la confirmation",
+    "error": {
+      "domain": "L'adresse doit se terminer par {domain}.",
+      "localPart": "Indique la partie avant le @ (minuscules, chiffres, point, tiret).",
+      "reserved": "Cette adresse est réservée pour le domaine du club.",
+      "taken": "Cette adresse est déjà attribuée.",
+      "noTarget": "{name} n'a pas indiqué d'adresse e-mail.",
+      "provider": "La redirection n'a pas pu être configurée. Nous réessayons cette nuit."
+    }
   }
 }

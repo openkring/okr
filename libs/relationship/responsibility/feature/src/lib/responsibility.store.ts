@@ -1,11 +1,12 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { Observable } from 'rxjs';
 import { AlertController, ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { AppStore, MultiSelectModal, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { confirm } from '@okr/shared-util-angular';
-import { CategoryListModel, PersonModel, ResponsibilityModel } from '@okr/shared-models';
+import { CategoryListModel, MailAliasModel, PersonModel, ResponsibilityModel } from '@okr/shared-models';
 import { debugListLoaded, isPerson, isValidAt, nameMatches } from '@okr/shared-util-core';
 import { END_FUTURE_DATE_STR } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
@@ -109,6 +110,26 @@ export const ResponsibilityStore = signalStore(
 
     getLocale(): string {
       return store.appStore.appConfig().locale;
+    },
+
+    /** Live state of the managed alias of one responsibility; `undefined` until the function wrote a row. */
+    mailAlias(okey: string): Observable<MailAliasModel | undefined> {
+      return store.responsibilityService.readMailAlias(okey);
+    },
+
+    /** Addresses already used as managed alias by the tenant's OTHER responsibilities (lower-cased). */
+    takenAddresses(okey: string): string[] {
+      return store.allResponsibilities()
+        .filter(r => r.hasManagedAlias && r.okey !== okey && !!r.email)
+        .map(r => r.email.trim().toLowerCase());
+    },
+
+    async resendConfirmation(okey: string): Promise<void> {
+      try {
+        await store.responsibilityService.resendMailAliasConfirmation(okey);
+      } catch (error) {
+        console.error('ResponsibilityStore.resendConfirmation: ', error);
+      }
     },
 
     async add(readOnly = true): Promise<void> {

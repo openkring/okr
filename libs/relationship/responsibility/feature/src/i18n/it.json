@@ -104,5 +104,23 @@
   "portrait": {
     "own": "Ritratto proprio di questa responsabilità – tocca l’immagine per sostituirlo",
     "fallback": "Immagine della persona responsabile – tocca l’immagine per caricare un ritratto proprio"
+  },
+  "alias": {
+    "label": "Inoltro e-mail tramite il dominio del club",
+    "helper": "Le e-mail a questo indirizzo arrivano alla persona che ricopre attualmente l'incarico.",
+    "state": {
+      "pending": "L'inoltro è in fase di configurazione.",
+      "active": "Inoltro attivo.",
+      "unconfirmed": "L'inoltro è in attesa della conferma di {name}."
+    },
+    "resend": "Invia di nuovo la conferma",
+    "error": {
+      "domain": "L'indirizzo deve terminare con {domain}.",
+      "localPart": "Indica la parte prima della @ (minuscole, cifre, punto, trattino).",
+      "reserved": "Questo indirizzo è riservato al dominio del club.",
+      "taken": "Questo indirizzo è già assegnato.",
+      "noTarget": "{name} non ha un indirizzo e-mail registrato.",
+      "provider": "Non è stato possibile configurare l'inoltro. Riproviamo questa notte."
+    }
   }
 }

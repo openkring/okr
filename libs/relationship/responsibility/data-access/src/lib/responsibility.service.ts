@@ -4,7 +4,7 @@ import { map, Observable, of } from 'rxjs';
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { ResponsibilityCollection, ResponsibilityModel, UserModel } from '@okr/shared-models';
+import { MailAliasCollection, MailAliasModel, mailAliasDocId, ResponsibilityCollection, ResponsibilityModel, UserModel } from '@okr/shared-models';
 import { getFullName, getSystemQuery } from '@okr/shared-util-core';
 
 import { getResponsibilityIndex } from '@okr/relationship-responsibility-util';
@@ -25,6 +25,26 @@ export class ResponsibilityService {
     delete_conf:  PFX + 'delete.conf',
     delete_error: PFX + 'delete.error',
   });
+
+  /**
+   * Live sync state of the managed mail alias of a responsibility (`mailAliases/responsibility_<okey>`, spec 1.186).
+   * Readable by privileged users of the tenant only; missing fields of older rows are coalesced.
+   */
+  public readMailAlias(okey: string): Observable<MailAliasModel | undefined> {
+    if (!okey) return of(undefined);
+    return this.firestoreService.readModel<MailAliasModel>(MailAliasCollection, mailAliasDocId(`responsibility.${okey}`)).pipe(
+      map(row => row ? ({ ...new MailAliasModel(row.tenants?.[0] ?? ''), ...row, errorDetail: row.errorDetail ?? '', unconfirmedCount: row.unconfirmedCount ?? 0 }) : undefined)
+    );
+  }
+
+  /** Asks the provider to send the confirmation mails of the alias again; resolves to the number of mails resent. */
+  public async resendMailAliasConfirmation(okey: string): Promise<number> {
+    const { getFunctions, httpsCallable } = await import('firebase/functions');
+    const fn = httpsCallable<{ aliasKey: string }, { resent: number }>(
+      getFunctions(undefined, 'europe-west6'), 'resendMailAliasConfirmation');
+    const result = await fn({ aliasKey: mailAliasDocId(`responsibility.${okey}`) });
+    return result.data.resent;
+  }
 
   public async create(responsibility: ResponsibilityModel, currentUser?: UserModel): Promise<string | undefined> {
     responsibility.index = getResponsibilityIndex(responsibility);

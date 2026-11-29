@@ -104,5 +104,23 @@
   "portrait": {
     "own": "Own portrait of this responsibility – tap the picture to replace it",
     "fallback": "Picture of the responsible person – tap the picture to upload an own portrait"
+  },
+  "alias": {
+    "label": "Email forwarding via the club domain",
+    "helper": "Mail to this address goes to the person who currently holds the role.",
+    "state": {
+      "pending": "Forwarding is being set up.",
+      "active": "Forwarding is active.",
+      "unconfirmed": "Forwarding is waiting for confirmation by {name}."
+    },
+    "resend": "Send confirmation again",
+    "error": {
+      "domain": "The address must end in {domain}.",
+      "localPart": "Please enter the part before the @ (lowercase letters, digits, dot, hyphen).",
+      "reserved": "This address is reserved for the club domain.",
+      "taken": "This address is already taken.",
+      "noTarget": "{name} has no email address on file.",
+      "provider": "Forwarding could not be set up. We will try again tonight."
+    }
   }
 }

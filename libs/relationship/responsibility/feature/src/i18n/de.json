@@ -104,5 +104,23 @@
     "label": "E-Mail des Amts",
     "placeholder": "praesident@deinverein.ch",
     "helper": "Öffentliche Adresse für dieses Amt, am besten ein Alias deines Vereins. Sie kann auf der Website angezeigt werden."
+  },
+  "alias": {
+    "label": "E-Mail-Weiterleitung über die Club-Domain",
+    "helper": "Mails an diese Adresse gehen an die Person, die das Amt gerade innehat.",
+    "state": {
+      "pending": "Weiterleitung wird eingerichtet.",
+      "active": "Weiterleitung aktiv.",
+      "unconfirmed": "Weiterleitung wartet auf Bestätigung durch {name}."
+    },
+    "resend": "Bestätigung erneut senden",
+    "error": {
+      "domain": "Die Adresse muss auf {domain} enden.",
+      "localPart": "Bitte gib den Teil vor dem @ an (Kleinbuchstaben, Ziffern, Punkt, Bindestrich).",
+      "reserved": "Diese Adresse ist für die Club-Domain reserviert.",
+      "taken": "Diese Adresse ist schon vergeben.",
+      "noTarget": "{name} hat keine E-Mail-Adresse hinterlegt.",
+      "provider": "Die Weiterleitung konnte nicht eingerichtet werden. Wir versuchen es heute Nacht wieder."
+    }
   }
 }

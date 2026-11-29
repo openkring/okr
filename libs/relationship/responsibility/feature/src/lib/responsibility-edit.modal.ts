@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { Photo } from '@capacitor/camera';
 import { IonContent, ModalController } from '@ionic/angular';
 
@@ -9,7 +10,7 @@ import { hasRole, safeStructuredClone } from '@okr/shared-util-core';
 import { AvatarService } from '@okr/avatar-data-access';
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { ResponsibilityForm } from '@okr/relationship-responsibility-ui';
-import { getResponsibilityImageKey } from '@okr/relationship-responsibility-util';
+import { getResponsibilityImageKey, isDelegateActive } from '@okr/relationship-responsibility-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { ResponsibilityStore } from './responsibility.store';
 
@@ -43,6 +44,11 @@ import { ResponsibilityStore } from './responsibility.store';
           [parentName]="parentName()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
+          [emailDomain]="aliasDomain()"
+          [takenAddresses]="takenAddresses()"
+          [mailAlias]="mailAlias.value()"
+          [holderName]="holderName()"
+          (resendConfirmation)="store.resendConfirmation(responsibility().okey)"
           (selectParent)="selectParent()"
           (selectResponsible)="selectResponsibleAvatar()"
           (selectDelegate)="selectDelegateAvatar()"
@@ -73,6 +79,24 @@ export class ResponsibilityEditModal {
   protected showConfirmation = computed(() => this.formDirty() && this.formValid());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.store.i18n.cancel(), save: this.store.i18n.save()} as ChangeConfirmationI18n));
   protected readonly tenantId = computed(() => this.store.tenantId());
+
+  // managed mail alias (spec 1.186): the toggle needs the club domain AND a mail hosting; either one empty hides it
+  protected readonly aliasDomain = computed(() => {
+    const config = this.store.appStore.appConfig();
+    return config.emailDomain && config.mailHostingId ? config.emailDomain : '';
+  });
+  protected readonly takenAddresses = computed(() => this.store.takenAddresses(this.responsibility().okey));
+  /** live sync state; only privileged users may read it, and only when the toggle is shown */
+  protected readonly mailAlias = rxResource({
+    params: () => ({ okey: this.responsibility().okey, domain: this.aliasDomain(), isNew: this.isNew() }),
+    stream: ({ params }) => this.store.mailAlias(params.domain && !params.isNew ? params.okey : ''),
+  });
+  protected readonly holderName = computed(() => {
+    const r = this.formData();
+    if (!r) return '';
+    const holder = isDelegateActive(r) ? r.delegateAvatar : r.responsibleAvatar;
+    return holder?.name1 ?? '';
+  });
   /** the responsibility's own portrait (`responsibility.<okey>`), else the responsible person's avatar */
   protected readonly portraitKey = computed(() =>
     getResponsibilityImageKey(this.formData(), key => !!this.avatarService.getCachedStoragePath(key)));

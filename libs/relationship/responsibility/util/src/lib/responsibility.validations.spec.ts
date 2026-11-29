@@ -29,3 +29,40 @@ describe('responsibilityValidations – email', () => {
     expect(responsibilityValidations(withEmail('a'.repeat(EMAIL_LENGTH) + '@club.ch'), 'scs').hasErrors('email')).toBe(true);
   });
 });
+
+describe('responsibilityValidations – managed alias', () => {
+  const managed = (email: string, hasManagedAlias = true): ResponsibilityModel =>
+    ({ ...new ResponsibilityModel('scs'), email, hasManagedAlias }) as ResponsibilityModel;
+  const errors = (m: ResponsibilityModel, taken: string[] = []) =>
+    responsibilityValidations(m, 'scs', 'seeclub.ch', taken).getErrors('email');
+
+  it('accepts an address on the club domain', () => {
+    expect(errors(managed('praesident@seeclub.ch'))).toEqual([]);
+  });
+
+  it('flags another domain', () => {
+    expect(errors(managed('praesident@gmail.com'))).toContain('@relationship/responsibility/feature.alias.error.domain');
+  });
+
+  it('flags an empty or invalid local part', () => {
+    expect(errors(managed('@seeclub.ch'))).toContain('@relationship/responsibility/feature.alias.error.localPart');
+    expect(errors(managed('Prä sident@seeclub.ch'))).toContain('@relationship/responsibility/feature.alias.error.localPart');
+  });
+
+  it('flags a reserved local part', () => {
+    expect(errors(managed('info@seeclub.ch'))).toContain('@relationship/responsibility/feature.alias.error.reserved');
+    expect(errors(managed('no.reply@seeclub.ch'))).toContain('@relationship/responsibility/feature.alias.error.reserved');
+  });
+
+  it('flags an address taken by another responsibility (case-insensitive)', () => {
+    expect(errors(managed('kassier@seeclub.ch'), ['Kassier@seeclub.ch'])).toContain('@relationship/responsibility/feature.alias.error.taken');
+  });
+
+  it('runs none of these when the toggle is off', () => {
+    expect(errors(managed('info@gmail.com', false), ['info@gmail.com'])).toEqual([]);
+  });
+
+  it('runs none of these without a club domain', () => {
+    expect(responsibilityValidations(managed('info@gmail.com'), 'scs').getErrors('email')).toEqual([]);
+  });
+});

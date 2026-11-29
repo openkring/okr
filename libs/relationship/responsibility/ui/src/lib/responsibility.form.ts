@@ -1,11 +1,11 @@
 import { Component, computed, effect, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonItem, IonLabel, IonRow, IonText } from '@ionic/angular';
+import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow, IonText, IonToggle } from '@ionic/angular';
 import { DEFAULT_DATE, DEFAULT_EMAIL, EMAIL_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
-import { ResponsibilityModel, RoleName, UserModel } from '@okr/shared-models';
+import { MailAliasModel, ResponsibilityModel, RoleName, UserModel } from '@okr/shared-models';
 import { ButtonCopy, ButtonCopyI18n, DateInput, DateInputI18n, EmailInput, EmailInputI18n, ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { getAvatarName, hasRole } from '@okr/shared-util-core';
+import { fill, getAvatarName, hasRole, slugLocalPart, splitAddress } from '@okr/shared-util-core';
 
 import { isDelegateActive, responsibilityValidations, ResponsibilityI18n } from '@okr/relationship-responsibility-util';
 import { LowercaseWordMask } from '@okr/shared-config';
@@ -16,7 +16,7 @@ import { LowercaseWordMask } from '@okr/shared-config';
   imports: [
     TextInput, DateInput, ButtonCopy, ErrorNote, EmailInput,
     IonGrid, IonRow, IonCol, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
-    IonItem, IonLabel, IonButton, IonText
+    IonItem, IonLabel, IonButton, IonText, IonToggle, IonNote
   ],
   template: `
     <form novalidate>
@@ -45,8 +45,26 @@ import { LowercaseWordMask } from '@okr/shared-config';
               </ion-col>
               <ion-col size="12" size-md="6">
                 <okr-email [i18n]="emailI18n()" [value]="email()" (valueChange)="onFieldChange('email', $event)" [maxLength]="emailLength" [readOnly]="false" />
-                <okr-error-note [errors]="emailErrors()" />
+                <okr-error-note [errors]="emailErrors()" [params]="aliasErrorParams()" />
               </ion-col>
+              @if (emailDomain()) {
+                <ion-col size="12">
+                  <ion-item lines="none">
+                    <ion-toggle [checked]="hasManagedAlias()" (ionChange)="onAliasToggle($event.detail.checked)" labelPlacement="start">
+                      {{ i18n().alias_label() }}
+                      <br /><ion-note color="medium">{{ i18n().alias_helper() }}</ion-note>
+                    </ion-toggle>
+                  </ion-item>
+                  @if (aliasStateText(); as stateText) {
+                    <ion-item lines="none">
+                      <ion-text [color]="aliasStateColor()">{{ stateText }}</ion-text>
+                      @if (showResend()) {
+                        <ion-button slot="end" fill="clear" (click)="resendConfirmation.emit()">{{ i18n().alias_resend() }}</ion-button>
+                      }
+                    </ion-item>
+                  }
+                </ion-col>
+              }
             </ion-row>
             <ion-row>
               <ion-col size="12">
@@ -152,17 +170,27 @@ export class ResponsibilityForm {
   // signals
   public readonly parentName = input('');
 
+  /** the club's mail domain; empty hides the managed-alias toggle (tenant without mail hosting) */
+  public readonly emailDomain = input('');
+  /** addresses the tenant's other responsibilities already use as managed alias */
+  public readonly takenAddresses = input<string[]>([]);
+  /** sync state written by the Cloud Function; undefined until the first sync */
+  public readonly mailAlias = input<MailAliasModel | undefined>();
+  /** first name of whoever currently holds the role (delegate while active, else responsible) */
+  public readonly holderName = input('');
+
   public valid = output<boolean>();
   public dirty = output<boolean>();
   public selectParent = output<void>();
   public selectResponsible = output<void>();
   public selectDelegate = output<void>();
   public clearDelegate = output<void>();
+  public resendConfirmation = output<void>();
 
   // The suite needs the tenant, which validateVestTree does not pass — so the bridge
   // calls it through a closure that adds it.
   private readonly suiteWithContext = (model: ResponsibilityModel) =>
-    responsibilityValidations(model, this.tenantId());
+    responsibilityValidations(model, this.tenantId(), this.emailDomain(), this.takenAddresses());
   protected readonly responsibilityForm = form(this.formData, (path) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     validateVestTree(path, this.suiteWithContext as any));
@@ -189,6 +217,28 @@ export class ResponsibilityForm {
   protected delegateName = computed(() => getAvatarName(this.formData().delegateAvatar) || this.i18n().delegate_unset());
   protected delegateExpired = computed(() => !isDelegateActive(this.formData()));
 
+  // managed mail alias
+  protected hasManagedAlias = computed(() => this.formData().hasManagedAlias ?? false);
+  protected readonly aliasErrorParams = computed(() => ({ domain: this.emailDomain() }));
+  /** `error` values the function writes; anything but these three reads as a provider problem */
+  protected readonly aliasStateText = computed(() => {
+    const row = this.mailAlias();
+    if (!this.hasManagedAlias() || !row) return '';
+    const i18n = this.i18n();
+    switch (row.state) {
+      case 'pending': return i18n.alias_state_pending();
+      case 'active': return i18n.alias_state_active();
+      case 'unconfirmed': return fill(i18n.alias_state_unconfirmed(), { name: this.holderName() });
+      case 'error':
+        if (row.error === 'no-target') return fill(i18n.alias_error_noTarget(), { name: this.holderName() });
+        if (row.error === 'address-taken') return i18n.alias_error_taken();
+        return i18n.alias_error_provider();   // 'provider', 'no-mail-hosting' and any unknown value; errorDetail is never shown
+      default: return '';
+    }
+  });
+  protected readonly aliasStateColor = computed(() => this.mailAlias()?.state === 'error' ? 'danger' : 'medium');
+  protected readonly showResend = computed(() => this.hasManagedAlias() && this.mailAlias()?.state === 'unconfirmed');
+
   // passing constants to template
   protected mask = LowercaseWordMask;
   protected readonly maxWordLength = WORD_LENGTH;
@@ -205,6 +255,20 @@ export class ResponsibilityForm {
       fieldValue = (fieldValue as string).toLowerCase();
     }
     this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue }));
+    this.dirty.emit(true);
+  }
+
+  /** Switching on proposes `<slug of the name>@<club domain>` unless the address is already on the club domain. */
+  protected onAliasToggle(checked: boolean): void {
+    if (checked === this.hasManagedAlias()) return;   // ionChange also fires for programmatic changes
+    const domain = this.emailDomain();
+    this.formData.update((vm) => {
+      const next = { ...vm, hasManagedAlias: checked } as ResponsibilityModel;
+      if (checked && domain && splitAddress((vm.email ?? '').trim()).domain.toLowerCase() !== domain.toLowerCase()) {
+        next.email = [slugLocalPart(vm.name ?? ''), domain].join('@');   // an empty slug leaves only the domain after the at-sign, so the local-part error shows
+      }
+      return next;
+    });
     this.dirty.emit(true);
   }
 
