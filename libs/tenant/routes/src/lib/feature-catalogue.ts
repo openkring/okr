@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import type { Route } from '@angular/router';
 import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
+import { loadVideoCallLinkPage } from '@okr/video-feature';
 import { loadMenuList } from '@okr/cms-menu-feature';
 import { AppStore } from '@okr/shared-feature';
 import { memberFeesRedirectGuard } from './member-fees-redirect';
@@ -1257,7 +1258,7 @@ const video: BlockRoutes = {
   routes: (): Route[] => [{
     path: 'call/:callId',
     canActivate: [isAuthenticatedGuard],
-    loadComponent: () => import('@okr/video-feature').then(m => m.loadVideoCallLinkPage()),
+    loadComponent: loadVideoCallLinkPage,
   }],
 };
 
