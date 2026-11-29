@@ -157,7 +157,8 @@
   },
   "send": {
     "message": "Ouvrir le chat direct",
-    "email": "Envoyer un e-mail"
+    "email": "Envoyer un e-mail",
+    "videoCall": "Appel vidéo"
   },
   "show": {
     "postal": "Afficher l'adresse postale sur la carte",

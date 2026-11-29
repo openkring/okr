@@ -58,6 +58,8 @@
     { "path": "../util/tsconfig.lib.json" },
     { "path": "../../../tenant/feature/tsconfig.lib.json" },
     { "path": "../../../vcard/feature/tsconfig.lib.json" },
-    { "path": "../../../vcard/util/tsconfig.lib.json" }
+    { "path": "../../../vcard/util/tsconfig.lib.json" },
+    { "path": "../../../video/feature/tsconfig.lib.json" },
+    { "path": "../../../video/util/tsconfig.lib.json" }
   ]
 }

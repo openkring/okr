@@ -157,7 +157,8 @@
   },
   "send": {
     "message": "Open direct chat",
-    "email": "Send email"
+    "email": "Send email",
+    "videoCall": "Video call"
   },
   "show": {
     "postal": "Show postal address on map",

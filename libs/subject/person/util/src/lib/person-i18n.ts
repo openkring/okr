@@ -134,6 +134,7 @@ export const PERSON_I18N_KEYS = {
     update_error:               PFX + 'update.error',
     send_message:               PFX + 'send.message',
     send_email:                 PFX + 'send.email',
+    send_video_call:            PFX + 'send.videoCall',
     show_postal:                PFX + 'show.postal',
     show_no_postal:             PFX + 'show.noPostal',
     show_no_location:           PFX + 'show.noLocation',

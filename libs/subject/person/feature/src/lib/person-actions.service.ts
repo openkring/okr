@@ -7,6 +7,8 @@ import { hasRole } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { resolveVcardCapability, VCARD_I18N_KEYS, VcardI18n } from '@okr/vcard-util';
 import { HOUSEHOLD_I18N_KEYS } from '@okr/relationship-household-util';
+import { VideoCallLauncherService } from '@okr/video-feature';
+import { isVideoEnabledIn } from '@okr/video-util';
 
 import { PersonStore } from './person.store';
 
@@ -68,6 +70,10 @@ export class PersonActionsService {
       // no direct chat to oneself
       if (person.okey !== this.currentUser()?.personKey && isUser) {
         options.buttons.push(createActionSheetButton('person.chat', this.store.i18n.send_message(), this.imgixBaseUrl, 'chatbubbles'));
+        // Video-Anruf (spec 1.187): same condition as the chat, plus the paid `video` block (fail-closed)
+        if (isVideoEnabledIn(this.store.appStore.appConfig()?.enabledFeatures)) {
+          options.buttons.push(createActionSheetButton('person.videocall', this.store.i18n.send_video_call(), this.imgixBaseUrl, 'videocam'));
+        }
       }
       // open/close the user account — normally automatic on membership changes in the
       // default org, this is the manual override (spec 2026-08-12-membership-account-sync)
@@ -119,6 +125,9 @@ export class PersonActionsService {
         break;
       case 'person.chat':
         await this.store.chat(person);
+        break;
+      case 'person.videocall':
+        await this.injector.get(VideoCallLauncherService).start({ inviteeKeys: [person.okey], origin: 'person' });
         break;
       case 'person.copyemail':
         await this.store.copy(this.favEmail(person), this.store.i18n.copy_email_conf());
