@@ -1,4 +1,5 @@
 export * from './lib/website-sitemap';
 export * from './lib/website-sitemap.store';
+export * from './lib/website-nav-tree';
 export * from './lib/website-move.modal';
 export * from './lib/website-page-picker.modal';
