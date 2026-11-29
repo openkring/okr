@@ -41,6 +41,7 @@ export const NON_PERSONAL_COLLECTIONS: ReadonlySet<string> = new Set([
   'icons',
   'mailAliases',
   'menuItems',
+  'marketplace-boards',
   'news-channels',
   'ocr-rules',
   'orgs',

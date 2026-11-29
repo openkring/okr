@@ -1970,6 +1970,35 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     anonymizeFields: ['requesterUid', 'requesterName', 'note'],
     retention: CLUB_RECORD,
   },
+  {
+    // Marktplatz (spec 1.183 §10): a member's listings. The map has ONE erasure action per row, so the spec's
+    // «drafts deleted, open listings closed + archived» is not expressible: every listing is anonymised
+    // (`authorKey` cleared, `authorName` = the per-tenant pseudonym, not the literal «ehemaliges Mitglied»).
+    // Closing/archiving and draft deletion stay a gap here (see the task-10 report).
+    collection: 'marketplace-listings',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection('marketplace-listings').where('authorKey', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['authorKey', 'authorName'],
+    retention: CLUB_RECORD,
+  },
+  {
+    // Marktplatz inquiry: the sender's name and free-text message to the lister.
+    collection: 'marketplace-inquiries',
+    dataClass: 'communication',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection('marketplace-inquiries').where('senderKey', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['senderKey', 'senderName', 'message'],
+    retention: CLUB_RECORD,
+  },
 
   // ─────────────────────────── contacts mirror (spec 1.159) ───────────────────────────
   {
@@ -2073,6 +2102,7 @@ export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: Subject
 // not personal data: commissionEntries — a ledger line (C3 §7): partnerKey, tenantId, band,
 //   amounts. No natural person appears on it; the contact-of-record stays on the metering
 //   record it was derived from.
+// not personal data: marketplace-boards — a board's name, kinds and settings (1.183); no author or subject field.
 // not personal data: news-channels — a club-curated feed/stream channel (NewsCenter): title, segment, feedUrl,
 //   order, viaRelay. Curated by admins, no natural person's data.
 // not personal data: formStats — response counters per form / form×section (1.125 B), no answers

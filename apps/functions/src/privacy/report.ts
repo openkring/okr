@@ -163,6 +163,8 @@ export const COLLECTION_LABELS: Record<string, string> = {
   'file-transfers': 'Dateitransfers',
   'news-subscriptions': 'NewsCenter-Abonnements',
   'news-channel-requests': 'NewsCenter-Kanalwünsche',
+  'marketplace-listings': 'Marktplatz-Inserate',
+  'marketplace-inquiries': 'Marktplatz-Anfragen',
   'file-transfer-events': 'Dateitransfer-Protokoll',
   // Learning-room ratings (libs/content/learning/util/src/i18n/de.json: "Bewertung"); «Lernräume»
   // keeps them apart from the other rating-like rows of the export.
