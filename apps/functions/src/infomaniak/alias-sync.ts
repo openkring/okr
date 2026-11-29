@@ -48,6 +48,13 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
   const existing = await store.read(docId);
   const tenantId = r.tenants[0] ?? '';
 
+  // defense in depth: a redirection tracked under another tenant is never touched with this tenant's hosting (R11)
+  if (existing && existing.providerId !== '' && !(existing.tenants.length === 1 && existing.tenants[0] === tenantId)) {
+    const kept = Object.assign(new MailAliasModel(''), existing, { state: 'error' as const, error: 'provider' as const, errorDetail: 'tenant mismatch', lastSyncAt: now });
+    await store.write(docId, kept);
+    return kept;
+  }
+
   const address = r.email.trim().toLowerCase();
   const { localPart, domain } = splitAddress(address);
   let providerId = existing?.providerId ?? '';

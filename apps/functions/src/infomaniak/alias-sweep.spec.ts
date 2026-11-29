@@ -120,9 +120,25 @@ describe('runMailAliasSweep', () => {
   it('removes the alias under the row tenant first when the responsibility moved to another tenant', async () => {
     const moved = role('m', 'b');
     const seen: string[] = [];
-    const sync = vi.fn(async (_r: ResponsibilityModel, _m: unknown) => undefined);
+    const sync = vi.fn(async (_r: ResponsibilityModel, _m: unknown) => ({ state: 'disabled', providerId: '' }));
     const base = io([moved], sync, () => 0, [row('m', { tenants: ['a'] })]);
     await runMailAliasSweep(new Date(), { ...base, tenantMail: async (t) => { seen.push(t); return { mailHostingId: `${t}-host`, emailDomain: 'club.ch' }; } });
     expect(sync.mock.calls.map((c) => [c[0].tenants, (c[1] as { mailHostingId: string }).mailHostingId, c[0].isArchived])).toEqual([[['a'], 'a-host', true], [['b'], 'b-host', false]]);
+  });
+
+  it('runs no step at all when the row tenant has no mail hosting', async () => {
+    const moved = role('m', 'b');
+    const sync = vi.fn(async (_r: ResponsibilityModel, _m: unknown) => ({ state: 'disabled', providerId: '' }));
+    const base = io([moved], sync, () => 0, [row('m', { tenants: ['a'] })]);
+    await runMailAliasSweep(new Date(), { ...base, tenantMail: async (t) => (t === 'a' ? undefined : { mailHostingId: 'b-host', emailDomain: 'club.ch' }) });
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it('runs the second step only when the first left the alias disabled without a providerId', async () => {
+    const moved = role('m', 'b');
+    const sync = vi.fn(async (_r: ResponsibilityModel, _m: unknown) => ({ state: 'active', providerId: 'old-9' }));
+    await runMailAliasSweep(new Date(), io([moved], sync, () => 0, [row('m', { tenants: ['a'] })]));
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(sync.mock.calls[0][0].isArchived).toBe(true);
   });
 });

@@ -4,7 +4,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, MailAliasCollection, ResponsibilityCollection, ResponsibilityModel } from '@okr/shared-models';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
-import { syncPlan } from './alias-scope';
+import { stepCompleted, syncPlan } from './alias-scope';
 import { firestoreAliasStore, syncResponsibilityAlias } from './alias-sync';
 import { firestoreTargetReader } from './alias-targets';
 import { createInfomaniakClient, describeError, infomaniakApiToken, InfomaniakError } from './infomaniak-client';
@@ -25,7 +25,8 @@ export interface SweepIo {
   aliasRows(): Promise<AliasRow[]>;
   responsibility(okey: string): Promise<ResponsibilityModel | undefined>;
   tenantMail(tenantId: string): Promise<TenantMail | undefined>;
-  sync(r: ResponsibilityModel, mail: TenantMail, now: Date): Promise<unknown>;
+  /** The row the sync wrote or kept; a later step of the same plan runs only after `stepCompleted`. */
+  sync(r: ResponsibilityModel, mail: TenantMail, now: Date): Promise<{ state?: string; providerId?: string } | undefined>;
   clock(): number;
 }
 
@@ -89,15 +90,22 @@ export async function runMailAliasSweep(now: Date, io: SweepIo = defaultIo()): P
     let r: ResponsibilityModel | undefined;
     try {
       r = await load();
-      for (const step of syncPlan(r, rowByOkey.get(r.okey))) {
+      const steps = syncPlan(r, rowByOkey.get(r.okey));
+      let stopped = false;
+      for (const [i, step] of steps.entries()) {
         let mail: TenantMail | undefined = { mailHostingId: '', emailDomain: '' };
         if (step.mailTenant) {
           if (!mailByTenant.has(step.mailTenant)) mailByTenant.set(step.mailTenant, await io.tenantMail(step.mailTenant));
           mail = mailByTenant.get(step.mailTenant);
         }
-        if (!mail) continue;
-        await io.sync(step.responsibility, mail, now);
+        const row = mail ? await io.sync(step.responsibility, mail, now) : undefined;
+        if (i < steps.length - 1 && !stepCompleted(row)) {
+          logger.warn(`mailAliasSweep: the old alias of responsibility ${r.okey} could not be removed yet, its new alias waits`);
+          stopped = true;
+          break;
+        }
       }
+      if (stopped) continue;
       synced++;
     } catch (e) {
       if (e instanceof InfomaniakError && e.retryable) {

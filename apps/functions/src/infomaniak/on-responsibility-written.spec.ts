@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ sync: vi.fn(async () => undefined), docs: {} as Record<string, Record<string, unknown> | undefined>, read: [] as string[] }));
+const h = vi.hoisted(() => ({ sync: vi.fn(async (..._a: unknown[]): Promise<unknown> => undefined), docs: {} as Record<string, Record<string, unknown> | undefined>, read: [] as string[] }));
 vi.mock('firebase-admin/firestore', () => ({
   getFirestore: () => ({ collection: (c: string) => ({ doc: (id: string) => ({ get: async () => { h.read.push(`${c}/${id}`); return { data: () => h.docs[`${c}/${id}`] }; } }) }) }),
 }));
@@ -86,12 +86,23 @@ describe('onResponsibilityDocWritten', () => {
   });
 
   it('removes the old alias under the row tenant first when the responsibility moved to another tenant', async () => {
-    h.sync.mockClear();
+    h.sync.mockReset();
+    h.sync.mockResolvedValue({ state: 'disabled', providerId: '' });
     h.docs['mailAliases/responsibility_r1'] = { tenants: ['a'] };
     await run(role({ tenants: ['b'], email: 'old@b.ch' }), role({ tenants: ['b'] }));
     const hosts = h.sync.mock.calls.map((c) => (c as unknown[])[0] as { mailHostingId: string }).map((d) => d.mailHostingId);
     const rs = h.sync.mock.calls.map((c) => (c as unknown[])[1] as ResponsibilityModel);
     expect(hosts).toEqual(['A-host', 'B-host']);
     expect(rs.map((r) => r.isArchived)).toEqual([true, false]);
+  });
+
+  it('does not run the real sync when the old alias could not be removed (no hosting under the row tenant)', async () => {
+    h.sync.mockReset();
+    h.sync.mockResolvedValue({ state: 'error', providerId: 'old-9' });
+    h.docs['mailAliases/responsibility_r1'] = { tenants: ['a'] };
+    h.docs['app-config/a'] = {};
+    await run(role({ tenants: ['b'], email: 'old@b.ch' }), role({ tenants: ['b'] }));
+    expect(h.sync).toHaveBeenCalledTimes(1);
+    expect(((h.sync.mock.calls[0] as unknown[])[0] as { mailHostingId: string }).mailHostingId).toBe('');
   });
 });

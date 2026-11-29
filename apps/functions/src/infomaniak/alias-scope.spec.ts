@@ -49,7 +49,6 @@ describe('syncPlan', () => {
     }
     expect(calls).toContainEqual(['delete', 'A-host', 'old-9']);
     expect(calls.filter((c) => c[0] === 'delete' && c[1] === 'B-host')).toEqual([]);
-    expect(calls.indexOf(['delete', 'A-host', 'old-9'] as never)).toBe(-1); // identity check only; order below
     expect(calls.findIndex((c) => c[0] === 'delete')).toBeLessThan(calls.findIndex((c) => c[0] === 'list' && c[1] === 'B-host'));
     expect(row).toMatchObject({ tenants: ['b'], providerId: 'new-1' });
   });

@@ -5,7 +5,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, MailAliasCollection, ResponsibilityCollection, ResponsibilityModel, mailAliasDocId } from '@okr/shared-models';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
-import { syncPlan } from './alias-scope';
+import { stepCompleted, syncPlan } from './alias-scope';
 import { firestoreAliasStore, syncResponsibilityAlias } from './alias-sync';
 import { firestoreTargetReader } from './alias-targets';
 import { createInfomaniakClient, describeError, infomaniakApiToken } from './infomaniak-client';
@@ -41,9 +41,10 @@ export const onResponsibilityDocWritten = onDocumentWritten(
     try {
       const db = getFirestore();
       const row = (await db.collection(MailAliasCollection).doc(mailAliasDocId(`responsibility.${r.okey}`)).get()).data();
-      for (const step of syncPlan(r, row ? { tenants: (row['tenants'] ?? []) as string[] } : undefined)) {
+      const steps = syncPlan(r, row ? { tenants: (row['tenants'] ?? []) as string[] } : undefined);
+      for (const [i, step] of steps.entries()) {
         const config = step.mailTenant ? ((await db.collection(AppConfigCollection).doc(step.mailTenant).get()).data() ?? {}) : {};
-        await syncResponsibilityAlias({
+        const written = await syncResponsibilityAlias({
           client: createInfomaniakClient(infomaniakApiToken.value()),
           reader: firestoreTargetReader(db),
           store: firestoreAliasStore(db),
@@ -52,6 +53,10 @@ export const onResponsibilityDocWritten = onDocumentWritten(
           today: getTodayStr(DateFormat.StoreDate),
           now: new Date().toISOString(),
         }, step.responsibility);
+        if (i < steps.length - 1 && !stepCompleted(written)) {
+          logger.warn(`onResponsibilityDocWritten: the old alias of responsibility ${id} could not be removed yet, its new alias waits`);
+          break;
+        }
       }
     } catch (e) {
       // no retry: the nightly sweep revisits managed responsibilities and every alias row that is not disabled

@@ -72,6 +72,24 @@ const redirection = (id: string, address: string, targets: [string, boolean][]):
   ({ id, address, targets: targets.map(([email, confirmed]) => ({ email, confirmed })) });
 
 describe('syncResponsibilityAlias', () => {
+  it('a tracked row of another tenant: no provider call, error/provider tenant mismatch, row kept', async () => {
+    const { client, calls } = fakeClient();
+    const existing = row({ tenants: ['a'] });
+    const { store, writes } = fakeStore(existing);
+    const result = await syncResponsibilityAlias(deps(client, store), role({ tenants: ['b'] }));
+    expect(calls).toEqual([]);
+    expect(result).toMatchObject({ state: 'error', error: 'provider', errorDetail: 'tenant mismatch', providerId: 'red-1', tenants: ['a'] });
+    expect(writes).toEqual([result]);
+  });
+
+  it('a tracked row with several tenants: no provider call either', async () => {
+    const { client, calls } = fakeClient();
+    const { store } = fakeStore(row({ tenants: ['t', 'a'] }));
+    const result = await syncResponsibilityAlias(deps(client, store), role());
+    expect(calls).toEqual([]);
+    expect(result).toMatchObject({ state: 'error', errorDetail: 'tenant mismatch', providerId: 'red-1' });
+  });
+
   it('first sync creates the redirection and writes providerId and targetsHash', async () => {
     const { client, calls } = fakeClient();
     const { store, writes } = fakeStore();

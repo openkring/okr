@@ -36,3 +36,7 @@ export function syncPlan(r: ResponsibilityModel, row: { tenants: string[] } | un
   logger.warn(`mail alias: responsibility ${r.okey} does not have exactly one tenant, its alias is switched off`);
   return [{ responsibility: standIn(r, rowTenant ? [rowTenant] : [...r.tenants]), mailTenant: rowTenant }];
 }
+
+/** A later step may run only when the previous one left the alias removed: `disabled` and no providerId. */
+export const stepCompleted = (row: { state?: string; providerId?: string } | undefined): boolean =>
+  row?.state === 'disabled' && row.providerId === '';
