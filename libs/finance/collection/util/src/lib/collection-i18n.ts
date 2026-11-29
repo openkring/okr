@@ -96,6 +96,7 @@ export const COLLECTION_I18N_KEYS = {
   option_spesen_ocr: PFX + 'option.spesen_ocr',
   option_anlagen: PFX + 'option.anlagen',
   option_logbuch: PFX + 'option.logbuch',
+  option_videokonferenzen: PFX + 'option.videokonferenzen',
 
   invoices_title: PFX + 'invoices.title',
   invoices_empty: PFX + 'invoices.empty',

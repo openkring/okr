@@ -109,7 +109,8 @@
     "shop": "Negozio",
     "spesen_ocr": "Spese e ricevute",
     "anlagen": "Immobilizzazioni",
-    "logbuch": "Giornale di bordo"
+    "logbuch": "Giornale di bordo",
+    "videokonferenzen": "Videoconferenze"
   },
   "invoices": {
     "title": "Fatture",

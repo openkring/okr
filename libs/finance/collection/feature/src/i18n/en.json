@@ -109,7 +109,8 @@
     "shop": "Shop",
     "spesen_ocr": "Expenses and receipts",
     "anlagen": "Assets",
-    "logbuch": "Logbook"
+    "logbuch": "Logbook",
+    "videokonferenzen": "Video conferences"
   },
   "invoices": {
     "title": "Invoices",

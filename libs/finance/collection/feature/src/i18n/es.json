@@ -109,7 +109,8 @@
     "shop": "Tienda",
     "spesen_ocr": "Gastos y recibos",
     "anlagen": "Activos fijos",
-    "logbuch": "Cuaderno de bitácora"
+    "logbuch": "Cuaderno de bitácora",
+    "videokonferenzen": "Videoconferencias"
   },
   "invoices": {
     "title": "Facturas",

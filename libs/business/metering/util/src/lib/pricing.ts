@@ -61,6 +61,7 @@ export const ADD_ON_PRICES: Readonly<Record<string, number>> = {
   'spesen-ocr': 5,
   anlagen: 5,
   logbuch: 5,
+  videokonferenzen: 5,
 };
 
 /**
@@ -78,6 +79,7 @@ export const ADD_ON_BLOCKS: Readonly<Record<string, readonly string[]>> = {
   'spesen-ocr': ['expense'],
   anlagen: ['asset'],
   logbuch: ['trip'],
+  videokonferenzen: ['video'],
 };
 
 /** The catalogue blocks of a paid option ([] when unknown or not mapped yet). Pass `map` to override (tests). */

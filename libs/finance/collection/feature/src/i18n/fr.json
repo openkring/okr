@@ -109,7 +109,8 @@
     "shop": "Boutique",
     "spesen_ocr": "Frais et justificatifs",
     "anlagen": "Immobilisations",
-    "logbuch": "Journal de bord"
+    "logbuch": "Journal de bord",
+    "videokonferenzen": "Visioconférences"
   },
   "invoices": {
     "title": "Factures",

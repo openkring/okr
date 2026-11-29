@@ -125,6 +125,9 @@
     "chat": {
       "label": "Chat"
     },
+    "video": {
+      "label": "Videokonferenzen"
+    },
     "social-feed": {
       "label": "Social Feed"
     },

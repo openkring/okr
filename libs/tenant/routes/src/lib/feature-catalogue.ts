@@ -1246,6 +1246,12 @@ const chat: BlockRoutes = {
   }],
 };
 
+/** Video calls (spec 1.187). No routes yet: Task 8 of plan 1.187 fills the child list. */
+const video: BlockRoutes = {
+  id: 'video',
+  routes: (): Route[] => [],
+};
+
 /**
  * No route fragment. `app.routes.ts` has no `feed`/`social` path and imports no
  * `@okr/social-feed-*` lib; the domain's own `social-feed.routes.ts` (`/feed` →
@@ -1944,6 +1950,6 @@ export const FEATURE_ROUTES: BlockRoutes[] = [
   resource, mobility,
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,
-  chat, socialFeed, forms,
+  chat, video, socialFeed, forms,
   business, alias, weather, energy,
 ];

@@ -2250,6 +2250,24 @@ const chat: FeatureBlock = {
 };
 
 /**
+ * `libs/video/*` — video calls (spec 1.187): ad-hoc calls between people and from chat rooms, on
+ * the Jitsi server of spec 1.184. Paid add-on `videokonferenzen` (`ADD_ON_BLOCKS`). The gate is
+ * FAIL-CLOSED (`isVideoEnabledIn` in `@okr/video-util`): on only when `enabledFeatures` lists
+ * `video`, unlike the catalogue default that lets a legacy config run every block. Kiosk calls
+ * (Matrix, Logbuch) stay free and are not gated by this block. Menu rows follow in a later task.
+ */
+const video: FeatureBlock = {
+  id: 'video',
+  bundle: 'communication',
+  label: '@tenant/util.feature.video.label',
+  icon: 'videocam',
+  defaultAvailability: 'ga',
+  dependsOn: [],
+  collections: ['calls'],
+  menu: [],
+};
+
+/**
  * `libs/social-feed/{data-access,feature,ui}` — a three-file, four-class stub: a
  * `SocialFeedService`, a `SocialFeedList`, a `SocialPost` presentational component and a
  * `social-feed.routes.ts`.
@@ -3619,6 +3637,6 @@ export const FEATURE_BLOCKS: FeatureBlock[] = [
   resource, mobility,
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,
-  chat, socialFeed, forms,
+  chat, video, socialFeed, forms,
   business, alias, weather, energy,
 ];

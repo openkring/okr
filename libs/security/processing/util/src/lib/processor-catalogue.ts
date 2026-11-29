@@ -322,7 +322,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     contact: 'gdpr@hostinger.com',
     memberNoticeDe:
       'Bei Video-Sitzungen wird nichts gespeichert: Bild und Ton werden nur während der Sitzung weitergeleitet. Nach dem Ende einer Sitzung liegen auf dem Server keine Daten von dir, die gelöscht werden müssten.',
-    enabledWhen: byIntegration('jitsi'),
+    enabledWhen: byFeatureBlock('video'),
     cloudFunctions: ['calendar/online-meeting'],
   },
   {

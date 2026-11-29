@@ -70,8 +70,8 @@ describe('add-ons (§7) — flat, band-independent', () => {
     expect(result.unknown).toEqual(['zeitmaschine']);
   });
 
-  it('prices all nine published add-ons', () => {
-    expect(Object.keys(ADD_ON_PRICES)).toHaveLength(9);
+  it('prices all ten published add-ons', () => {
+    expect(Object.keys(ADD_ON_PRICES)).toHaveLength(10);
     expect(ADD_ON_PRICES['buchhaltung']).toBe(20);
     expect(ADD_ON_PRICES['crm']).toBe(10);
   });
