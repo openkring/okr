@@ -38,6 +38,11 @@
  *     trailing dot, and whether the MX priority sits inside `target` ("5 host"). We send the zone-file form; compare
  *     the first `zone --dry-run` against an existing zone (`GET /2/zones/{zone}/records`) before the first real write.
  *   - the DKIM key: it is per mail hosting. Until `--dkim-selector` and `--dkim-value` are given `zone` refuses to write.
+ *   - quoting of TXT values (we send them unquoted), `target: 'current_user'` for the mailbox and the password-less mailbox
+ *     (no way to set a password through this call), and the shape of the Created Mailbox response.
+ *   - a rejected order leaves its freshly created contacts orphaned at Infomaniak (they are created before the order).
+ *   - OWNER CHECK: the SPF ends in `-all` (hard fail); the tenant owner confirms no other sender (newsletter tool, website
+ *     forms) mails from the domain before the first `zone` write.
  *   - MX host and SPF include are Infomaniak's published mail-DNS values as known on 2026-11-29 (mta-gw.infomaniak.ch,
  *     spf.infomaniak.ch); they could not be re-read in the API reference. Verify against the Manager's DNS assistant.
  */
@@ -65,6 +70,13 @@ export function buildZoneRecords({ domain, websiteIps, appTarget, hostingTxt, ma
   ];
   if (dkim) records.push(rec('TXT', `${dkim.selector}._domainkey`, dkim.value));
   return records;
+}
+
+/** True when the DKIM flags do not carry a real key; `zone --dry-run` tolerates it, the real write refuses. */
+export function dkimMissing(flags) {
+  const sel = flags['dkim-selector'];
+  const val = flags['dkim-value'];
+  return typeof sel !== 'string' || !sel || typeof val !== 'string' || !val || val.includes(DKIM_PLACEHOLDER);
 }
 
 /** The slot a record occupies; undefined = not managed by this script (e.g. a Google site verification TXT, NS, SOA). */
@@ -105,6 +117,9 @@ export function diffRecords(current, wanted) {
     return m;
   };
   const cur = bySlot(current);
+  for (const r of wanted) {
+    if (!slotOf(r)) throw new Error(`wanted record ${r.type} ${r.source || '@'} is outside every managed slot`);
+  }
   const want = bySlot(wanted);
   for (const key of keys) {
     const c = cur.get(key) ?? [];
@@ -139,4 +154,10 @@ export function orderAction(check) {
   if (yes(check.is_available)) return 'register';
   if (yes(check.need_transfer)) return 'transfer';
   return 'unavailable';
+}
+
+/** `order --retry` never calls `check` (the domain is already ordered): the action comes from `--transfer`. */
+export function resolveOrderAction(flags, check) {
+  if (flags.retry) return flags.transfer ? 'transfer' : 'register';
+  return orderAction(check);
 }

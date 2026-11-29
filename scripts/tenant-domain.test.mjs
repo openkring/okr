@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildZoneRecords, diffRecords, orderAction, DKIM_PLACEHOLDER } from './tenant-domain.logic.mjs';
+import { buildZoneRecords, diffRecords, orderAction, dkimMissing, resolveOrderAction, DKIM_PLACEHOLDER } from './tenant-domain.logic.mjs';
 
 const BASE = {
   domain: 'example.ch',
@@ -34,11 +34,24 @@ test('buildZoneRecords: SPF with Mailtrap carries the include', () => {
   assert.match(t, /include:_spf\.smtp\.mailtrap\.live/);
 });
 
-test('buildZoneRecords: dkim record only when given, placeholder is flagged', () => {
+test('buildZoneRecords: dkim record only when given', () => {
   assert.ok(!buildZoneRecords({ ...BASE }).some((r) => r.source.endsWith('_domainkey')));
   const withDkim = buildZoneRecords({ ...BASE, dkim: { selector: 'sel', value: 'v=DKIM1; k=rsa; p=abc' } });
   assert.ok(withDkim.some((r) => r.source === 'sel._domainkey' && r.type === 'TXT'));
-  assert.equal(DKIM_PLACEHOLDER.includes('PLACEHOLDER'), true);
+});
+
+test('dkimMissing: flags absent, boolean, empty or placeholder count as missing', () => {
+  assert.equal(dkimMissing({}), true);
+  assert.equal(dkimMissing({ 'dkim-selector': 'sel' }), true);
+  assert.equal(dkimMissing({ 'dkim-selector': true, 'dkim-value': 'v' }), true);
+  assert.equal(dkimMissing({ 'dkim-selector': 'sel', 'dkim-value': DKIM_PLACEHOLDER }), true);
+  assert.equal(dkimMissing({ 'dkim-selector': '', 'dkim-value': 'v=DKIM1' }), true);
+  assert.equal(dkimMissing({ 'dkim-selector': 'sel', 'dkim-value': 'v=DKIM1; p=abc' }), false);
+});
+
+test('diffRecords: throws on a wanted record outside every managed slot', () => {
+  assert.throws(() => diffRecords([], [{ type: 'TXT', source: '', target: 'something-else', ttl: 3600 }]), /managed slot/);
+  assert.throws(() => diffRecords([], [{ type: 'AAAA', source: '', target: '::1', ttl: 3600 }]), /managed slot/);
 });
 
 test('diffRecords: leaves unrelated TXT and unmanaged types untouched', () => {
@@ -80,4 +93,11 @@ test('orderAction: available -> register, taken -> transfer, else unavailable', 
   assert.equal(orderAction({ is_available: 'false', need_transfer: 'true', status: 'unavailable' }), 'transfer');
   assert.equal(orderAction({ is_available: 'false', need_transfer: 'false' }), 'unavailable');
   assert.equal(orderAction({ is_available: 'true', need_transfer: 'false', is_premium: 'true' }), 'unavailable');
+});
+
+test('resolveOrderAction: --retry skips the check result and reads --transfer', () => {
+  assert.equal(resolveOrderAction({ retry: true }, undefined), 'register');
+  assert.equal(resolveOrderAction({ retry: true, transfer: true }, undefined), 'transfer');
+  assert.equal(resolveOrderAction({}, { is_available: 'true' }), 'register');
+  assert.equal(resolveOrderAction({}, { need_transfer: 'true' }), 'transfer');
 });

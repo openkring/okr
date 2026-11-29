@@ -3,14 +3,16 @@
  * Endpoints and open points are pinned in the header of `tenant-domain.logic.mjs`.
  *
  *   node scripts/tenant-domain.mjs check   --tenant <id> --domain <d>
- *   node scripts/tenant-domain.mjs order   --tenant <id> --domain <d> --price <CHF excl. VAT> [--years 1] [--auth-code <c>] [--retry]
+ *   node scripts/tenant-domain.mjs order   --tenant <id> --domain <d> --price <CHF excl. VAT> [--years 1] [--auth-code <c>] [--transfer] [--retry]
  *   node scripts/tenant-domain.mjs zone    --tenant <id> --domain <d> --app-site <hosting-site-id> --hosting-txt <hosting-site=...>
- *                                          [--website-ips 199.36.158.100,...] [--mailtrap] --dkim-selector <s> --dkim-value <v> [--dry-run] [--yes]
- *   node scripts/tenant-domain.mjs mailbox --tenant <id> --domain <d> --mail-hosting-id <id>        (creates info@<domain>)
+ *                                          [--website-ips 199.36.158.100,...] [--mailtrap] [--dkim-selector <s> --dkim-value <v>] [--dry-run] [--yes]
+ *   node scripts/tenant-domain.mjs mailbox --tenant <id> --domain <d> --mail-hosting-id <id> [--yes]   (creates info@<domain>)
  *   node scripts/tenant-domain.mjs config  --tenant <id> --domain <d> --mail-hosting-id <id> --domain-id <id> [--yes]
  *
- * `check` is read-only. `order` ALWAYS asks (it spends prepaid money). `zone` and `config` print what they will change and
- * ask y/N unless `--yes`. `mailbox` creates one mailbox. Secrets INFOMANIAK_API_TOKEN and INFOMANIAK_ACCOUNT_ID are read
+ * Order of use: check, order, owner validates the contact, create the mail service in the Manager, `zone --dry-run` (DKIM may
+ * still be missing, shown as such), `zone` (needs the DKIM key), mailbox, config.
+ * `check` is read-only. `order` ALWAYS asks (it spends prepaid money). `zone`, `mailbox` and `config` print what they will
+ * change and ask y/N unless `--yes`. `order --retry` skips `check`; add `--transfer` to retry a transfer (default: registration). Secrets INFOMANIAK_API_TOKEN and INFOMANIAK_ACCOUNT_ID are read
  * from Secret Manager (gcloud) and never printed. The owner contact comes from `orgs/{tenant}`, admin/tech/billing from
  * `orgs/bkg` (bkaiser GmbH): their favourite postal, email and phone addresses.
  *
@@ -19,7 +21,7 @@
 import { execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 
-import { buildZoneRecords, diffRecords, DKIM_PLACEHOLDER, orderAction } from './tenant-domain.logic.mjs';
+import { buildZoneRecords, diffRecords, dkimMissing, resolveOrderAction } from './tenant-domain.logic.mjs';
 
 const PROJECT_ID = 'bkaiser-org';
 const BASE_URL = 'https://api.infomaniak.com';
@@ -41,10 +43,11 @@ const need = (name) => (typeof flags[name] === 'string' ? flags[name] : fail(`Mi
 
 const HELP = `Usage: node scripts/tenant-domain.mjs <check|order|zone|mailbox|config> --tenant <id> --domain <d> [options]
   check    availability: register / transfer / unavailable (read-only)
-  order    register or transfer (prepaid, always asks): --price <CHF excl. VAT> [--years 1] [--auth-code <c>] [--retry]
-  zone     write the DNS zone: --app-site <site> --hosting-txt <txt> [--website-ips a,b] [--mailtrap]
-           --dkim-selector <s> --dkim-value <v> [--dry-run] [--yes]
-  mailbox  create info@<domain>: --mail-hosting-id <id>
+  order    register or transfer (prepaid, always asks): --price <CHF excl. VAT> [--years 1] [--auth-code <c>]
+           [--retry [--transfer]]  (retry skips the check; default action register)
+  zone     write the DNS zone: --app-site <site> --hosting-txt <hosting-site=...> [--website-ips a,b] [--mailtrap]
+           [--dkim-selector <s> --dkim-value <v>] [--dry-run] [--yes]   (a real write needs the DKIM flags)
+  mailbox  create info@<domain>: --mail-hosting-id <id> [--yes]
   config   write app-config/<tenant>: --mail-hosting-id <id> --domain-id <id> [--yes]`;
 if (!cmd || cmd === '--help' || cmd === 'help') {
   console.log(HELP);
@@ -79,7 +82,7 @@ async function api(method, path, body) {
     /* non-JSON */
   }
   if (!res.ok || json?.result === 'error') {
-    fail(`Infomaniak ${method} ${path.split('?')[0]} -> ${res.status} ${json?.error?.code ?? ''} ${json?.error?.description ?? res.statusText}`);
+    fail(`Infomaniak ${method} ${path.split('?')[0].replace(encodeURIComponent(creds().account), '{account}')} -> ${res.status} ${json?.error?.code ?? ''} ${json?.error?.description ?? res.statusText}`);
   }
   return json;
 }
@@ -135,21 +138,22 @@ async function orgContact(orgId) {
 
 const accountPath = () => `/2/domains/accounts/${encodeURIComponent(creds().account)}`;
 
-async function check() {
+async function checkRaw() {
   const res = await api('POST', `${accountPath()}/check`, { domain });
-  const action = orderAction(res.data);
   console.log(`${domain}: status=${res.data.status} available=${res.data.is_available} need_transfer=${res.data.need_transfer} premium=${res.data.is_premium}`);
-  console.log(`=> ${action}`);
-  return action;
+  console.log(`=> ${resolveOrderAction({}, res.data)}`);
+  return res.data;
 }
+const check = async () => void (await checkRaw());
 
 async function order() {
   const price = Number(need('price'));
   if (!Number.isFinite(price) || price <= 0) fail('--price must be a positive number');
   const years = Number(typeof flags.years === 'string' ? flags.years : 1);
-  const action = await check();
+  if (!Number.isInteger(years) || years < 1) fail('--years must be a positive integer');
+  const action = flags.retry ? resolveOrderAction(flags, undefined) : resolveOrderAction(flags, await checkRaw());
   if (action === 'unavailable') fail('The domain is neither available nor transferable. Nothing ordered.');
-  if (action === 'transfer' && typeof flags['auth-code'] !== 'string' && !flags.retry) fail('The domain is registered elsewhere: pass --auth-code <code> (transfer).');
+  if (action === 'transfer' && typeof flags['auth-code'] !== 'string') fail('The domain is registered elsewhere: pass --auth-code <code> (transfer).');
   const owner = await orgContact(tenant);
   const operator = await orgContact(OPERATOR_TENANT);
   console.log(`\nOrder: ${action} ${domain}, ${action === 'register' ? `${years} year(s), ` : ''}CHF ${price} excl. VAT, paid from the prepaid balance.`);
@@ -191,19 +195,21 @@ async function listRecords() {
 }
 
 async function zone() {
-  const dkimSelector = flags['dkim-selector'];
-  const dkimValue = flags['dkim-value'];
-  if (typeof dkimSelector !== 'string' || typeof dkimValue !== 'string' || dkimValue.includes(DKIM_PLACEHOLDER)) {
+  const noDkim = dkimMissing(flags);
+  if (noDkim && !flags['dry-run']) {
     fail('Refusing to write the zone: the DKIM key is not set. Pass --dkim-selector and --dkim-value (from the mail hosting in the Infomaniak Manager).');
   }
+  const hostingTxt = need('hosting-txt');
+  if (!/^hosting-site=/.test(hostingTxt)) fail('--hosting-txt must be the verification TXT value, starting with "hosting-site="');
   const wanted = buildZoneRecords({
     domain,
     websiteIps: (typeof flags['website-ips'] === 'string' ? flags['website-ips'] : '199.36.158.100').split(',').map((s) => s.trim()),
     appTarget: `${need('app-site')}.web.app`,
-    hostingTxt: need('hosting-txt'),
+    hostingTxt,
     mailtrap: !!flags.mailtrap,
-    dkim: { selector: dkimSelector, value: dkimValue },
+    ...(noDkim ? {} : { dkim: { selector: flags['dkim-selector'], value: flags['dkim-value'] } }),
   });
+  if (noDkim) console.log('DKIM: missing (dry run only; the real write refuses until it is set)');
   const diff = diffRecords(await listRecords(), wanted);
   const fmt = (r) => `${r.type.padEnd(5)} ${(r.source || '@').padEnd(24)} ${r.target}`;
   diff.add.forEach((r) => console.log(`+ ${fmt(r)}`));
@@ -221,7 +227,7 @@ async function zone() {
 
 async function mailbox() {
   const hosting = need('mail-hosting-id');
-  console.log(`Creating mailbox info@${domain} in mail hosting ${hosting}.`);
+  if (!(await confirm(`Create mailbox info@${domain} in mail hosting ${hosting}?`, !!flags.yes))) fail('Aborted.');
   await api('POST', `/1/mail_hostings/${encodeURIComponent(hosting)}/mailboxes`, { mailbox_name: 'info', target: 'current_user' });
   console.log('Created.');
 }
