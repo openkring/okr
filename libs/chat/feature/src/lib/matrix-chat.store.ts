@@ -17,7 +17,7 @@ import { ActivityService } from '@okr/activity-data-access';
 import { GroupService } from '@okr/subject-group-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { ChatReminderService, isServiceAccount, MatrixChatService, MatrixPinsService, MatrixRoomPrefsService, MatrixJumpResult, MatrixPollData } from '@okr/chat-data-access';
-import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview } from '@okr/chat-util';
+import { AvailablePinboard, AdhocChatFormModel, newAdhocChatForm, PollDef, filterRoomsOfTenant, findSupportRoom, serverNameOf, MATRIX_CHAT_I18N_KEYS, MatrixChatI18n, MentionRef, callableErrorCode, pinboardBroadcastCount, pinboardReplyDraft, isAlbumVideoFile, isVideoLimitError, isVideoUploadError, isOwnNotesRoom, NotesRoomOwner, buildBookmarkContent, buildForwardContent, isForwardable, videoAlbumFallsBackToSynapse, fileTransferRoomPreset, fileTransferCardStatusOf, isFileReadable, readBookmark, reminderTitle, PinPreview, chatVideoCallMode, ChatVideoCallMode } from '@okr/chat-util';
 
 import { ChatFileTransferCard, EmojiPickerModal, MessageEditModal } from '@okr/chat-ui';
 // Quick file transfer (spec 1.115 §4.5): the callable client and the pure open helper are light and
@@ -357,16 +357,20 @@ export const _MatrixChatStore = signalStore(
       }),
 
       /**
-       * The chat's video button (spec 1.187 §8): `matrix` in a kiosk call room (raised `m.call.invite` power level —
-       * Logbuch, free, not gated by `video`), `jitsi` in every other room while the `video` block is on (fail-closed),
-       * `none` otherwise. Follows power-level changes through `roomStateVersionResource`.
+       * The chat's video button (spec 1.187 §8, `chatVideoCallMode`): `matrix` in a kiosk call room (raised
+       * `m.call.invite` power level — Logbuch, free, not gated by `video`), `jitsi` in every other room while the
+       * `video` block is on (fail-closed) and the user is no kiosk-only account, `none` otherwise. Follows power-level
+       * changes through `roomStateVersionResource`.
        */
-      videoCallMode: computed((): 'matrix' | 'jitsi' | 'none' => {
+      videoCallMode: computed((): ChatVideoCallMode => {
         const roomId = state.currentRoomId();
         if (!roomId) return 'none';
         state.roomStateVersionResource.value(); // re-run on every room-state event (power levels)
-        if (state.isMatrixInitialized() && state.matrixService.isKioskCallRoom(roomId)) return 'matrix';
-        return isVideoEnabledIn(state.appStore.appConfig()?.enabledFeatures) ? 'jitsi' : 'none';
+        return chatVideoCallMode({
+          kioskCallRoom: state.isMatrixInitialized() && state.matrixService.isKioskCallRoom(roomId),
+          videoEnabled: isVideoEnabledIn(state.appStore.appConfig()?.enabledFeatures),
+          kioskOnly: isKioskOnly(state.appStore.currentUser()),
+        });
       }),
     };
   }),
@@ -1875,8 +1879,9 @@ export const _MatrixChatStore = signalStore(
       },
 
       /**
-       * The Matrix call overlay's controls: the admin side of a kiosk call, and — remove after 1.187 minVersion — an
-       * incoming non-kiosk Matrix call from an old client (see `MatrixCallService.handleIncomingCall`).
+       * The Matrix call overlay's controls: the admin side of a kiosk call, including answering the kiosk's «Support
+       * anrufen» — permanent. Until the 1.187 minVersion they also answer an old client's non-kiosk Matrix call; after
+       * it that case is moot and nothing is removed (see `MatrixCallService.handleIncomingCall`).
        */
       hangupCall(): void {
         store.matrixService.hangupCall();

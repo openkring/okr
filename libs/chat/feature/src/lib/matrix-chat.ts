@@ -710,8 +710,9 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
           </div>
         </ion-card-content>
         <!-- Matrix call overlay (spec 1.187 §8): the admin side of a kiosk call (the button in a kiosk call room,
-             «Support anrufen» ringing in). Chat calls in other rooms run on Jitsi and never reach it — except an
-             incoming non-kiosk Matrix call from an old client: remove after 1.187 minVersion. -->
+             «Support anrufen» ringing in) — permanent. Chat calls in other rooms run on Jitsi and never reach it;
+             until the 1.187 minVersion it also answers an old client's non-kiosk Matrix call (moot afterwards,
+             nothing to remove). -->
         @if (isInCall()) {
           <div class="video-call-overlay">
             <video #remoteVideo autoplay playsinline class="remote-video"></video>
@@ -1869,7 +1870,7 @@ export class MatrixChat {
     }
   }
 
-  /** Matrix call overlay: kiosk calls, and — remove after 1.187 minVersion — old clients' non-kiosk calls. */
+  /** Matrix call overlay: kiosk calls, permanently (and old clients' non-kiosk calls until the 1.187 minVersion). */
   hangupCall(): void {
     this.store.hangupCall();
   }

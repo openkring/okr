@@ -31,8 +31,8 @@ export const KIOSK_CALLER_MIN_POWER_LEVEL = 100;
  * Matrix is the kiosk path (Logbuch, free, not gated by `video`): the kiosk device auto-answers
  * room admins, the kiosk calls support (`TripStore.callSupport`), an admin calls a kiosk
  * (`TripKioskStore.callKiosk`, or the chat's button in a kiosk call room — `isKioskCallRoom`),
- * and the other side of those calls answers here. Answering a NON-kiosk Matrix call from an old
- * client is kept for one release only (see `handleIncomingCall`).
+ * and the other side of those calls answers here — permanently (see `handleIncomingCall`). An old
+ * client's non-kiosk Matrix call is answered by the same code until the 1.187 minVersion makes it moot.
  */
 @Injectable({
   providedIn: 'root'
@@ -77,10 +77,11 @@ export class MatrixCallService {
       void this.handleKioskIncomingCall(call);
       return;
     }
-    // Rings in the chat's call overlay (MatrixChat) for the other side of a kiosk call, and — remove after 1.187
-    // minVersion — for a non-kiosk Matrix call placed by an old client during the staggered rollout (spec 1.187 §8).
-    // When removing: keep calls whose caller is a kiosk-only account (`callSupport` rings from a plain DM, which is
-    // not a kiosk call room by power levels) and calls in kiosk call rooms; reject the rest.
+    // Rings in the chat's call overlay (MatrixChat). This receiving side stays PERMANENTLY: it answers the kiosk's
+    // «Support anrufen» (`TripStore.callSupport` rings from a plain DM — no kiosk call room — and this client cannot
+    // cheaply tell a kiosk-only caller). It also tolerates a non-kiosk Matrix call from an old client during the
+    // staggered rollout (spec 1.187 §8); after the 1.187 minVersion that tolerance is moot — every Matrix call that
+    // still arrives is kiosk traffic — so there is nothing to remove here.
     this.setupCallListeners(call);
     this.activeCall$.next(call);
     this.callState$.next('ringing');
