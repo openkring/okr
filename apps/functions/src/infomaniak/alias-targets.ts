@@ -58,7 +58,7 @@ export function firestoreTargetReader(db: Firestore): TargetReader {
 
     async groupMembers(groupKey, tenantId) {
       const snap = await db.collection(MembershipCollection)
-        .where('tenants', 'array-contains', tenantId)
+        .where('tenants', 'array-contains-any', [tenantId])
         .where('isArchived', '==', false)
         .where('memberModelType', '==', 'person')
         .where('orgKey', '==', groupKey)
