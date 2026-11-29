@@ -5,7 +5,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Badge } from '@capawesome/capacitor-badge';
-import { captureMessage } from '@sentry/angular';
+import { addBreadcrumb, captureMessage } from '@sentry/angular';
 import { BehaviorSubject, combineLatest, debounceTime, map, of, switchMap, tap } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
@@ -211,11 +211,17 @@ export class MatrixInitializationService {
   }
 
   /**
-   * One Sentry info event per push decision on a device, so «did the dialog appear, and what was
-   * answered?» can be answered afterwards (iOS shows its system dialog only once). Reports the
-   * in-app answer and, after «Erlauben», the system result: `granted`, `denied`, or still `prompt`
-   * (the system dialog did not appear or was dismissed). `systemMs` is the time from the tap to
-   * the result — a denial within a few hundred ms means no dialog was shown.
+   * Records each push decision on a device, so «did the dialog appear, and what was answered?» can
+   * be answered afterwards (iOS shows its system dialog only once). Carries the in-app answer and,
+   * after «Erlauben», the system result: `granted`, `denied`, or still `prompt` (the system dialog
+   * did not appear or was dismissed). `systemMs` is the time from the tap to the result — a denial
+   * within a few hundred ms means no dialog was shown.
+   *
+   * Only an «Erlauben» that did not end in a saved token becomes a Sentry issue. The other
+   * outcomes (success, «Später», backdrop) are a breadcrumb: as issues they opened one ticket per
+   * tenant project on its first prompt (KRING-1, BKG-4, SC7-1, LA21STAEFA-4) without anything to
+   * fix. `granted` without a token usually means the native token came after
+   * NATIVE_REGISTRATION_TIMEOUT_MS; the refresh listener then still saves it.
    */
   private reportPushPromptOutcome(
     role: string | undefined,
@@ -227,11 +233,13 @@ export class MatrixInitializationService {
     try {
       const answer = role === 'confirm' ? 'allow' : role === 'cancel' ? 'later' : (role ?? 'none');
       const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : isStandalone ? 'pwa' : 'web';
-      captureMessage(`Push prompt: ${answer} → ${system}`, {
-        level: 'info',
-        tags: { pushPromptAnswer: answer, pushPromptSystem: system, pushPromptPlatform: platform, pushPromptToken: token ? 'saved' : 'none' },
-        extra: { systemMs },
-      });
+      const message = `Push prompt: ${answer} → ${system}`;
+      const tags = { pushPromptAnswer: answer, pushPromptSystem: system, pushPromptPlatform: platform, pushPromptToken: token ? 'saved' : 'none' };
+      if (answer !== 'allow' || (system === 'granted' && token)) {
+        addBreadcrumb({ category: 'push', level: 'info', message, data: { ...tags, systemMs } });
+        return;
+      }
+      captureMessage(message, { level: 'warning', tags, extra: { systemMs } });
     } catch { /* telemetry only */ }
   }
 
