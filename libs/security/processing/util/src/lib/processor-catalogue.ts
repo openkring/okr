@@ -590,9 +590,9 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     contact: '',
     // Kein Mandanten-Schalter: die Weiterleitungen gehören zum Block «relationship» (Ämter).
     enabledWhen: byFeatureBlock('relationship'),
-    cloudFunctions: ['infomaniak/onResponsibilityDocWritten', 'infomaniak/runMailAliasSweep', 'infomaniak/resendMailAliasConfirmation'],
+    cloudFunctions: ['infomaniak/onResponsibilityDocWritten', 'nightlyMaintenance', 'infomaniak/resendMailAliasConfirmation'],
     memberNoticeDe:
-      'Wenn du ein Amt innehast oder in einer Gruppe mit Gruppenadresse bist, wurde deine E-Mail-Adresse als Weiterleitungsziel an den Schweizer Mail-Dienst übermittelt. Die Weiterleitung wird gelöscht, sobald du das Amt abgibst oder deine E-Mail-Freigabe auf «geschützt» stellst.',
+      'Wenn du ein Amt innehast, wurde deine bevorzugte E-Mail-Adresse als Weiterleitungsziel der Amtsadresse an den Schweizer Mail-Dienst Infomaniak übermittelt; die Weiterleitung endet, wenn du das Amt abgibst. Bist du Mitglied einer Gruppe mit Gruppenadresse, wird deine Adresse nur verwendet, wenn deine E-Mail-Freigabe «eingeschränkt» oder «öffentlich» ist; bei «geschützt» wird sie nicht verwendet.',
   },
 ] as const;
 

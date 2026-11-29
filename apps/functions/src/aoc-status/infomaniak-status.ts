@@ -21,3 +21,36 @@ export function withInfomaniak(result: ServiceStatusResult, probe: InfomaniakPro
     services: { ...result.services, [INFOMANIAK_SERVICE_ID]: { parts: { [INFOMANIAK_PART_API]: parseInfomaniakReachability(probe) } } },
   };
 }
+
+const OK_TTL_MS = 5 * 60 * 1000;
+/** A failure is remembered briefly, so a broken provider costs at most one call a minute per instance. */
+const FAILURE_TTL_MS = 60 * 1000;
+
+export interface InfomaniakProbeDeps {
+  /** `app-config/scs.mailHostingId`; '' while the account does not exist yet. */
+  readHostingId: () => Promise<string>;
+  listRedirections: (hostingId: string) => Promise<unknown>;
+  /** Already safe to log: no addresses. */
+  logFailure: (error: unknown) => void;
+}
+
+/**
+ * The reachability probe with its own per-instance memo: success 5 minutes, failure 60 seconds. No hosting
+ * configured is «not configured», never an error, and is not memoised (the read is one document).
+ */
+export function makeInfomaniakProbe(deps: InfomaniakProbeDeps): (nowMs: number) => Promise<InfomaniakProbe> {
+  let memo: { at: number; ttl: number; probe: InfomaniakProbe } | undefined;
+  return async nowMs => {
+    if (memo && nowMs - memo.at < memo.ttl) return memo.probe;
+    try {
+      const hostingId = (await deps.readHostingId()).trim();
+      if (!hostingId) return { notConfigured: true };
+      await deps.listRedirections(hostingId);
+      memo = { at: nowMs, ttl: OK_TTL_MS, probe: { ok: true } };
+    } catch (error) {
+      deps.logFailure(error);
+      memo = { at: nowMs, ttl: FAILURE_TTL_MS, probe: { error: String((error as { status?: unknown })?.status ?? 'unavailable') } };
+    }
+    return memo.probe;
+  };
+}

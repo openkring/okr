@@ -15,7 +15,7 @@ import { WebhookEventCollection } from '../_webhooks/types';
 import { makePingenClient, PINGEN_ENV, pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pingen/pingen-client';
 import { pingenWebhookSecret } from '../pingen/pingen-webhook';
 import { createInfomaniakClient, describeError, infomaniakApiToken } from '../infomaniak/infomaniak-client';
-import { withInfomaniak, type InfomaniakProbe } from './infomaniak-status';
+import { makeInfomaniakProbe, withInfomaniak } from './infomaniak-status';
 import { newestRealWebhookMs, withPingenForOperator, type PingenOrganisationRead } from './pingen-status';
 
 const CF_NAME = 'getServiceStatus';
@@ -85,9 +85,8 @@ export const getServiceStatus = onCall(
     // Pingen is bkaiser's own prepaid account: only the platform operator sees (and triggers a read of) it
     const { isOperator } = await getCallerContext(request, CF_NAME);
     const now = Date.now();
-    const [status, selftest] = await Promise.all([loadServiceStatus(LIVE_DEPS, now), readSelftest()]);
-    const withMail = withInfomaniak(status, await readInfomaniakProbe(now));
-    return withPingenForOperator(withSelftest(withMail, selftest, now), isOperator, async () => {
+    const [status, selftest, mailProbe] = await Promise.all([loadServiceStatus(LIVE_DEPS, now), readSelftest(), readInfomaniakProbe(now)]);
+    return withPingenForOperator(withSelftest(withInfomaniak(status, mailProbe), selftest, now), isOperator, async () => {
       const [organisation, lastWebhookMs] = await Promise.all([readPingenOrganisation(now), readLastPingenWebhookMs()]);
       return { organisation, lastWebhookMs, selftest, nowMs: now };
     });
@@ -115,27 +114,11 @@ async function readPingenOrganisation(nowMs: number): Promise<PingenOrganisation
   }
 }
 
-const INFOMANIAK_TENANT = 'scs';
-const INFOMANIAK_TTL_MS = 5 * 60 * 1000;
-let infomaniakMemo: { at: number; probe: InfomaniakProbe } | undefined;
-
-/**
- * Reachability of Infomaniak: one list call on the scs mail hosting. Memoised per instance for 5 minutes. No
- * `mailHostingId` yet (the account does not exist) is «not configured», not an error. A failure is a code, never a throw.
- */
-async function readInfomaniakProbe(nowMs: number): Promise<InfomaniakProbe> {
-  if (infomaniakMemo && nowMs - infomaniakMemo.at < INFOMANIAK_TTL_MS) return infomaniakMemo.probe;
-  try {
-    const hostingId = String((await getFirestore().collection('app-config').doc(INFOMANIAK_TENANT).get()).get('mailHostingId') ?? '').trim();
-    if (!hostingId) return { notConfigured: true };
-    await createInfomaniakClient(infomaniakApiToken.value()).listRedirections(hostingId);
-    infomaniakMemo = { at: nowMs, probe: { ok: true } };
-    return infomaniakMemo.probe;
-  } catch (error) {
-    logger.warn(`${CF_NAME}: infomaniak unreachable`, { error: describeError(error) });
-    return { error: String((error as { status?: unknown })?.status ?? 'unavailable') };
-  }
-}
+const readInfomaniakProbe = makeInfomaniakProbe({
+  readHostingId: async () => String((await getFirestore().collection('app-config').doc('scs').get()).get('mailHostingId') ?? ''),
+  listRedirections: hostingId => createInfomaniakClient(infomaniakApiToken.value()).listRedirections(hostingId),
+  logFailure: error => logger.warn(`${CF_NAME}: infomaniak unreachable`, { error: describeError(error) }),
+});
 
 /** Newest real webhook. Needs the clientId + receivedAt index; until it is deployed the part reads unknown. */
 async function readLastPingenWebhookMs(): Promise<number | undefined> {
