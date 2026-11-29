@@ -157,11 +157,14 @@ describe('syncResponsibilityAlias', () => {
       expect(result).toMatchObject({ state: 'error', error: 'provider' });
       expect(result.errorDetail).toMatch(detail);
     });
-    it('keeps tracking the old redirection so it can be replaced later', async () => {
-      const { client } = fakeClient();
-      const { store } = fakeStore(row());
+    it('R7: deletes the tracked redirection when the address becomes reserved', async () => {
+      const { client, calls } = fakeClient([redirection('red-1', 'praesident@club.ch', [['anna@x.ch', true]])]);
+      const { store, writes } = fakeStore(row());
       const result = await syncResponsibilityAlias(deps(client, store), role({ email: 'admin@club.ch' }));
-      expect(result).toMatchObject({ providerId: 'red-1', address: 'praesident@club.ch' });
+      expect(calls).toEqual([['deleteRedirection', HOSTING, 'red-1']]);
+      expect(result).toMatchObject({ state: 'error', error: 'provider', providerId: '', targetsHash: '', address: 'admin@club.ch' });
+      expect(result.errorDetail).toMatch(/reserved/);
+      expect(writes).toEqual([result]);
     });
   });
 
@@ -231,12 +234,30 @@ describe('syncResponsibilityAlias', () => {
     expect(result.providerId).toBe('new-1');
   });
 
-  it('adopts an existing redirection with the same address instead of creating a duplicate', async () => {
-    const { client, calls } = fakeClient([redirection('orphan', 'Praesident@club.ch', [['anna@x.ch', false]])]);
-    const { store } = fakeStore();
+  it('R6: an unmanaged redirection with the same address is never touched: error/address-taken', async () => {
+    const { client, calls } = fakeClient([redirection('foreign', 'Praesident@club.ch', [['someone@x.ch', true]])]);
+    const { store, writes } = fakeStore();
     const result = await syncResponsibilityAlias(deps(client, store), role());
     expect(calls).toEqual([['listRedirections', HOSTING]]);
-    expect(result).toMatchObject({ providerId: 'orphan', state: 'unconfirmed', unconfirmedCount: 1 });
+    expect(result).toMatchObject({ state: 'error', error: 'address-taken', providerId: '' });
+    expect(writes).toEqual([result]);
+  });
+
+  it('R6: a stale providerId with a foreign redirection on the address yields address-taken, no write call', async () => {
+    const { client, calls } = fakeClient([redirection('foreign', 'praesident@club.ch', [['anna@x.ch', true]])]);
+    const { store } = fakeStore(row({ targetsHash: 'stale' }));
+    const result = await syncResponsibilityAlias(deps(client, store), role());
+    expect(calls).toEqual([['listRedirections', HOSTING]]);
+    expect(result).toMatchObject({ state: 'error', error: 'address-taken', providerId: '' });
+  });
+
+  it('rule 6: an unconfirmed row with unchanged targets refreshes the count from the provider, no write call', async () => {
+    const { client, calls } = fakeClient([redirection('red-1', 'praesident@club.ch', [['anna@x.ch', true]])]);
+    const { store, writes } = fakeStore(row({ state: 'unconfirmed', unconfirmedCount: 1 }));
+    const result = await syncResponsibilityAlias(deps(client, store), role());
+    expect(calls).toEqual([['listRedirections', HOSTING]]);
+    expect(result).toMatchObject({ state: 'active', unconfirmedCount: 0, providerId: 'red-1', lastSyncAt: NOW });
+    expect(writes).toEqual([result]);
   });
 
   it('rule 8: kept confirmed targets count as confirmed, new ones as unconfirmed', async () => {

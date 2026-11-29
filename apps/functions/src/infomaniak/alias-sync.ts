@@ -92,9 +92,17 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
     // rule 2: the tenant has no mail hosting
     if (!mailHostingId || !emailDomain) return await fail('no-mail-hosting', '');
 
-    // rule 3 (+ R3): the address must be a valid, non-reserved address on the tenant's domain
+    // rule 3 (+ R3, R7): the address must be a valid, non-reserved address on the tenant's domain; a tracked old
+    // redirection is removed so it does not keep forwarding
     const problem = addressProblem(localPart, domain, emailDomain);
-    if (problem) return await fail('provider', problem);
+    if (problem) {
+      if (providerId !== '') {
+        await client.deleteRedirection(mailHostingId, providerId);
+        providerId = '';
+        return await save(Object.assign(base(), { state: 'error' as const, error: 'provider' as const, errorDetail: problem, unconfirmedCount: 0, targetsHash: '' }));
+      }
+      return await fail('provider', problem);
+    }
 
     // rule 1 (holder-less) and rule 4: no target → no redirection (R2, R4)
     const targets = await resolveTargets(deps.reader, currentHolder(r, today), tenantId, today);
@@ -113,24 +121,26 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
       providerId = '';
     }
 
-    // rule 6: nothing changed since the last successful sync
-    if (existing && providerId !== '' && existing.targetsHash === hash && existing.state !== 'error' && existing.state !== 'disabled') {
+    // rule 6: nothing changed and every target confirmed. An `unconfirmed` row reads the provider below to refresh
+    // its confirmation count; with the targets unchanged that makes no write call.
+    if (existing && providerId !== '' && existing.targetsHash === hash && existing.state === 'active') {
       return existing;
     }
 
-    // rule 7: read the provider state, then create or replace the target list (R4)
+    // rule 7: read the provider state, then create or replace the target list (R4). The redirection is found only by
+    // the stored providerId (R6): one with the same address that this row does not own is never touched.
     const listed = await client.listRedirections(mailHostingId);
-    let current: ProviderRedirection | undefined =
-      (providerId !== '' ? listed.find((x) => x.id === providerId) : undefined) ??
-      listed.find((x) => x.address.toLowerCase() === address);
+    let current: ProviderRedirection | undefined = providerId !== '' ? listed.find((x) => x.id === providerId) : undefined;
     let unconfirmed: number;
     if (!current) {
       providerId = '';
+      if (listed.some((x) => x.address.toLowerCase() === address)) {
+        return await fail('address-taken', `${address} already exists at the mail provider and is not managed here`);
+      }
       current = await client.createRedirection(mailHostingId, localPart, targets);
       providerId = current.id;
       unconfirmed = current.targets.filter((t) => !t.confirmed).length;
     } else {
-      providerId = current.id;
       const confirmed = new Set(current.targets.filter((t) => t.confirmed).map((t) => t.email.toLowerCase()));
       if (!sameList(lowerSorted(current.targets.map((t) => t.email)), targets)) {
         await client.setTargets(mailHostingId, current.id, targets);

@@ -39,6 +39,7 @@ export const NON_PERSONAL_COLLECTIONS: ReadonlySet<string> = new Set([
   'i18nTenantOverride',
   'ledger-balances',
   'icons',
+  'mailAliases',
   'menuItems',
   'news-channels',
   'ocr-rules',
