@@ -2,18 +2,47 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { AcceptanceSettings } from '@okr/shared-util-core';
 
+// FieldValue sentinels the fake below can apply (the real ones are opaque transforms)
+vi.mock('firebase-admin/firestore', () => ({
+  FieldValue: {
+    increment: (n: number) => ({ __increment: n }),
+    arrayUnion: (...values: unknown[]) => ({ __union: values }),
+  },
+}));
+
 import { decideSlot, persistWithSlot, readResponseCount } from './form-stats';
+
+/** Applies a patch to a stored document, resolving the mocked increment / arrayUnion sentinels. */
+function applyPatch(current: Record<string, unknown> | undefined, patch: Record<string, unknown>): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(current ?? {}) };
+  for (const [k, v] of Object.entries(patch)) {
+    const s = v as { __increment?: number; __union?: unknown[] } | undefined;
+    if (s && typeof s === 'object' && '__increment' in s) next[k] = (typeof next[k] === 'number' ? next[k] as number : 0) + (s.__increment ?? 0);
+    else if (s && typeof s === 'object' && '__union' in s) {
+      const list = Array.isArray(next[k]) ? [...next[k] as unknown[]] : [];
+      for (const item of s.__union ?? []) if (!list.includes(item)) list.push(item);
+      next[k] = list;
+    } else next[k] = v;
+  }
+  return next;
+}
 
 /** In-memory fake of `db.collection().doc()` and `db.runTransaction(fn)` — enough for the counter. */
 function fakeDb(initial: Record<string, Record<string, unknown>> = {}) {
   const store: Record<string, Record<string, unknown>> = { ...initial };
+  const calls = { transactions: 0, failSet: false };
   const ref = (path: string) => ({
     path,
     get: async () => ({ exists: path in store, data: () => store[path] }),
+    set: async (data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+      if (calls.failSet) throw new Error('UNAVAILABLE');
+      store[path] = applyPatch(opts?.merge ? store[path] : undefined, data);
+    },
   });
   const db = {
     collection: (name: string) => ({ doc: (id: string) => ref(`${name}/${id}`) }),
     runTransaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+      calls.transactions++;
       const writes: Array<() => void> = [];
       const tx = {
         get: async (r: { path: string }) => ({ exists: r.path in store, data: () => store[r.path] }),
@@ -32,7 +61,7 @@ function fakeDb(initial: Record<string, Record<string, unknown>> = {}) {
       return result;
     },
   };
-  return { db: db as unknown as Firestore, store };
+  return { db: db as unknown as Firestore, store, calls };
 }
 
 const settings = (statsId: string, maxResponses: number): AcceptanceSettings => ({
@@ -132,6 +161,29 @@ describe('persistWithSlot', () => {
     await persistWithSlot(db, settings('f1__s1', 3), 'scs', false, async () => 'id');
     expect(store['formStats/f1__s1']['responseCount']).toBe(1);
     expect(store['formStats/f1']['responseCount']).toBe(5);
+  });
+
+  it('unlimited: counts without a transaction, after the write', async () => {
+    const { db, store, calls } = fakeDb({ 'formStats/f1': { tenants: ['scs'], responseCount: 4 } });
+    const write = vi.fn(async () => {
+      expect(store['formStats/f1']['responseCount']).toBe(4); // not yet counted
+      return 'id';
+    });
+    expect(await persistWithSlot(db, settings('f1', 0), 'scs', false, write)).toBe('id');
+    expect(store['formStats/f1']).toEqual({ tenants: ['scs'], responseCount: 5 });
+    expect(calls.transactions).toBe(0);
+  });
+
+  it('unlimited: a failed write counts nothing', async () => {
+    const { db, store } = fakeDb({ 'formStats/f1': { tenants: ['scs'], responseCount: 4 } });
+    await expect(persistWithSlot(db, settings('f1', 0), 'scs', false, async () => { throw new Error('x'); })).rejects.toThrow('x');
+    expect(store['formStats/f1']['responseCount']).toBe(4);
+  });
+
+  it('unlimited: a failed count never fails the submit', async () => {
+    const { db, calls } = fakeDb();
+    calls.failSet = true;
+    expect(await persistWithSlot(db, settings('f1', 0), 'scs', false, async () => 'id')).toBe('id');
   });
 
   it('returns the id the write produced', async () => {

@@ -367,10 +367,16 @@ describe('prepareSubmission rows (notification e-mail)', () => {
     ]);
   });
 
-  it('joins multi-select answers', () => {
+  it('joins multi-select answers by their option labels', () => {
     const fields = [f('boats', 'checkbox', 0, { options: [{ label: 'A', value: 'a' }, { label: 'B', value: 'b' }] })];
     const r = prepareSubmission(fields, undefined, undefined, { boats: ['a', 'b'] }, TODAY);
-    expect(r.rows).toEqual([{ label: 'L-boats', value: 'a, b' }]);
+    expect(r.rows).toEqual([{ label: 'L-boats', value: 'A, B' }]);
+  });
+
+  it('shows a single choice by its option label', () => {
+    const fields = [f('topic', 'dropdown', 0, { options: [{ label: 'Junioren', value: 'junior' }] })];
+    const r = prepareSubmission(fields, undefined, undefined, { topic: 'junior' }, TODAY);
+    expect(r.rows).toEqual([{ label: 'L-topic', value: 'Junioren' }]);
   });
 
   it('shows the «Andere» text of a single choice', () => {
@@ -382,7 +388,7 @@ describe('prepareSubmission rows (notification e-mail)', () => {
   it('shows the «Andere» text inside a checkbox group list', () => {
     const fields = [f('boats', 'checkbox', 0, { allowOther: true, options: [{ label: 'A', value: 'a' }] })];
     const r = prepareSubmission(fields, undefined, undefined, { boats: ['a', 'other'], boatsOther: 'Kajak' }, TODAY);
-    expect(r.rows).toEqual([{ label: 'L-boats', value: 'a, Andere: Kajak' }]);
+    expect(r.rows).toEqual([{ label: 'L-boats', value: 'A, Andere: Kajak' }]);
   });
 
   it('shows the course name for an implicit courseId when one is known, else the raw value', () => {

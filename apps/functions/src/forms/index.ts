@@ -32,6 +32,7 @@ import {
   isDocumentId,
   missingSectionOnlyValues,
   readVerifiedSection,
+  sectionRateLimit,
   type FormSectionProperties,
 } from './form-section-config';
 import { checkCourseChoice, courseFieldOf, courseNameNote, readAnnouncedCourses, withCourseChoice } from './course-choice';
@@ -574,12 +575,17 @@ export const submitForm = onCall(
     // the document id last: a stored `okey` field must never redirect the formStats id
     const formDef = { ...formSnap.docs[0].data(), okey: formSnap.docs[0].id } as FormDefinition;
 
-    const sectionConfig = formSnap.docs[0].data()?.['rateLimit'] as
-      { limit?: number; periodMinutes?: number } | undefined;
-    const rateLimit = sectionConfig?.limit ?? 10;
-    const ratePeriod = sectionConfig?.periodMinutes ?? 5;
+    // The section a submission names is a client claim: only a form section of THIS form in THIS
+    // tenant counts (step 3b). Read first: its rate limit (step 2) and captcha setting (§10.5) apply.
+    const section = await readVerifiedSection(db, payload.sectionConfigRef, payload.formKey, payload.tenantId);
+    if (payload.sectionConfigRef && section === undefined) {
+      const ref = isDocumentId(payload.sectionConfigRef) ? payload.sectionConfigRef : 'invalid';
+      logger.warn(`${CF_NAME}: section ${ref} is no form section of formKey=${payload.formKey} in this tenant — ignored`);
+    }
 
     // ── 2. Rate limit (§10.4) — respond 429, do NOT store ──
+    // the page's own limit (a client naming no page, or a foreign one, gets the default)
+    const { limit: rateLimit, periodMinutes: ratePeriod } = sectionRateLimit(section);
     // the rightmost public X-Forwarded-For hop: the leftmost is the caller's own choice
     const rawIp = trustedClientIp(request.rawRequest.headers['x-forwarded-for'], request.rawRequest.socket?.remoteAddress);
     const rawUa = (request.rawRequest.headers['user-agent'] as string | undefined) ?? '';
@@ -606,13 +612,6 @@ export const submitForm = onCall(
     }
 
     // ── 3. Spam checks ────────────────────────────
-    // The section a submission names is a client claim: only a form section of THIS form in THIS
-    // tenant counts (step 3b). Read here because its captcha setting decides §10.5.
-    const section = await readVerifiedSection(db, payload.sectionConfigRef, payload.formKey, payload.tenantId);
-    if (payload.sectionConfigRef && section === undefined) {
-      const ref = isDocumentId(payload.sectionConfigRef) ? payload.sectionConfigRef : 'invalid';
-      logger.warn(`${CF_NAME}: section ${ref} is no form section of formKey=${payload.formKey} in this tenant — ignored`);
-    }
     const spamReasons: string[] = [];
 
     // §10.1 Honeypot field
@@ -670,7 +669,7 @@ export const submitForm = onCall(
     // `sectionConfigRef` is the client's claim: its implicit values, overrides, task and board mail
     // count only for a form section of THIS form in THIS tenant (review focus 1). A closed or full
     // form refuses spam too — a bot gets the same answer as a person.
-    // (the section itself is read before the spam checks, which take its captcha setting)
+    // (the section itself is read before the rate limit and the spam checks, which take its settings)
     const today = todayStoreDate();
     const fields = formDef.fields ?? [];
     const { settings: acceptance, availability } = await availabilityOf(db, formDef, section);
@@ -856,8 +855,9 @@ export const submitForm = onCall(
 
     // The thank-you text (spec §10): returned for spam too (no tell). Built by buildConfirmationMessage,
     // which never puts an AHV number into a placeholder (R1). '' = the client shows its default text.
+    // Placeholders read like the board mail: option labels, the course by its name (`names`, not read for spam).
     const confirmation = buildConfirmationMessage(
-      fields, formDef.confirmationMessage, formDef.confirmationVariants, prepared.answers, prepared.visible, today,
+      fields, formDef.confirmationMessage, formDef.confirmationVariants, prepared.answers, prepared.visible, today, undefined, names,
     );
 
     // ── 6. Audit log ──────────────────────────────
@@ -900,7 +900,7 @@ export const submitForm = onCall(
     // the club's address to whatever address was typed in. The screen keeps `confirmation` as is.
     if (!isSpam && formDef.sendFillerConfirmation === true) {
       const mailConfirmation = buildConfirmationMessage(
-        fields, formDef.confirmationMessage, formDef.confirmationVariants, prepared.answers, prepared.visible, today, mailSafeAnswer,
+        fields, formDef.confirmationMessage, formDef.confirmationVariants, prepared.answers, prepared.visible, today, mailSafeAnswer, names,
       );
       await sendFillerConfirmation(formDef, mailConfirmation, prepared.answers, prepared.visible, payload.tenantId, submissionId, CF_NAME);
     }

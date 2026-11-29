@@ -3,9 +3,9 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, from, map, of, switchMap } from 'rxjs';
 import { IonContent, ModalController } from '@ionic/angular';
 
-import { ButtonSection, CategoryListModel, ContactSection, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
+import { ButtonSection, CategoryListModel, ContactSection, FormSection, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header} from '@okr/shared-ui';
-import { coerceBoolean, deepEqual, hasRole, safeStructuredClone } from '@okr/shared-util-core';
+import { coerceBoolean, deepEqual, effectiveAcceptance, hasRole, safeStructuredClone } from '@okr/shared-util-core';
 import { ChoiceFieldOption, CourseOption, FormOption, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
 import { LocationService } from '@okr/location-data-access';
 import { ContractService } from '@okr/business-contract-data-access';
@@ -144,6 +144,7 @@ import { AppStore } from '@okr/shared-feature';
             [contracts]="contracts()"
             [forms]="forms()"
             [courses]="courses()"
+            [pageResponseCount]="pageResponseCount()"
             [responsibilities]="responsibilities()"
             (openFormClicked)="openFormBuilder($event)"
             [formI18n]="formI18n"
@@ -253,6 +254,7 @@ export class SectionEditModal {
       .filter((def) => !def.isArchived && !!def.formKey)
       .map((def) => ({
         formKey: def.formKey,
+        okey: def.okey,
         name: def.name || def.formKey,
         implicitFields: (def.fields ?? []).flatMap((field) => (field.type === 'implicit' ? [field] : [])),
         choiceFields: (def.fields ?? []).flatMap((field): ChoiceFieldOption[] => {
@@ -276,6 +278,25 @@ export class SectionEditModal {
       .map((course) => ({ okey: course.okey, name: course.name || course.okey }))
       .sort((a, b) => a.name.localeCompare(b.name))),
   ), { initialValue: [] as CourseOption[] });
+  /**
+   * A form section with places of its own (spec §11, «Per section») counts them in `formStats/<formOkey>__<sectionOkey>`:
+   * that counter's id, '' for a page that inherits the form's limit or is not saved yet. The same rule as the server's
+   * (`effectiveAcceptance`), so the card counts what `submitForm` counts.
+   */
+  private readonly pageStatsId = computed(() => {
+    const data = this.formData();
+    if (!this.isFormSection() || data?.type !== 'form' || !data.okey) return '';
+    const props = (data as FormSection).properties;
+    const formOkey = this.forms().find((f) => f.formKey === props?.formKey)?.okey;
+    if (!formOkey || !(typeof props?.maxResponses === 'number' && props.maxResponses > 0)) return '';
+    return effectiveAcceptance({ okey: formOkey }, props, data.okey).statsId;
+  });
+  /** «7 von 8 Antworten» next to the page's own limit; null hides it */
+  protected readonly pageResponseCount = toSignal(toObservable(this.pageStatsId).pipe(
+    switchMap((id) => (id
+      ? this.formDefinitionService.readResponseCount(id).pipe(map((n): number | null => n), catchError(() => of(null)))
+      : of(null))),
+  ), { initialValue: null });
   /** form section: the responsibilities, so the chosen one shows by name rather than by its key */
   private readonly responsibilityService = inject(ResponsibilityService);
   protected responsibilities = toSignal(toObservable(this.isFormSection).pipe(

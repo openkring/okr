@@ -1,6 +1,6 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
-import type { Firestore } from 'firebase-admin/firestore';
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 
 import { FormStatsCollection } from '@okr/shared-models';
 import type { AcceptanceSettings } from '@okr/shared-util-core';
@@ -32,6 +32,9 @@ export async function readResponseCount(db: Firestore, statsId: string): Promise
 
 /**
  * Spam: runs `write` without touching the count (no tell: a full form answers a bot like any other).
+ * Unlimited (`maxResponses` 0): no place to take, so no transaction — `write` runs, then the count goes up
+ * by a plain increment (a failed increment is logged, never fails the submit; the author sees the count
+ * once they set a limit).
  * Otherwise a transaction on formStats/{statsId} takes a place (refuses with
  * HttpsError('failed-precondition', 'form-full')), then `write` runs; if it throws, the place is
  * given back (never below 0) and the error rethrown.
@@ -46,6 +49,17 @@ export async function persistWithSlot(
   if (isSpam) return write();
 
   const ref = db.collection(FormStatsCollection).doc(settings.statsId);
+  if (!(settings.maxResponses > 0)) {
+    const id = await write();
+    try {
+      // arrayUnion never drops a tenant of a form shared by several
+      await ref.set({ responseCount: FieldValue.increment(1), tenants: FieldValue.arrayUnion(tenantId) }, { merge: true });
+    } catch (e) {
+      logger.error(`persistWithSlot: could not count the response in formStats/${settings.statsId}`, e);
+    }
+    return id;
+  }
+
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : undefined;

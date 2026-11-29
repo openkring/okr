@@ -126,6 +126,7 @@
     "active": "Actif/active",
     "candidate": "Candidat/e"
   },
+  "course_unknown": "Cours introuvable",
   "course_state": {
     "registered": "inscrit·e",
     "invited": "invité·e",

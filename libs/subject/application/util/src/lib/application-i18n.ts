@@ -35,6 +35,7 @@ export const APPLICATION_I18N_KEYS = {
   course_assign_ended:      PFX + 'course_assign.ended',
   course_assign_error:      PFX + 'course_assign.error',
 
+  course_unknown:           PFX + 'course_unknown',
   course_state_registered:  PFX + 'course_state.registered',
   course_state_invited:     PFX + 'course_state.invited',
   course_state_accepted:    PFX + 'course_state.accepted',

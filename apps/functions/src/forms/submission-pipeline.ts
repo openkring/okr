@@ -4,6 +4,7 @@ import {
   buildTypedProperties,
   coerceToPropertyType,
   computeDerivedValues,
+  displayAnswer,
   FORM_OTHER_TEXT_MAX,
   formatAnswer,
   getVisibleFieldIds,
@@ -13,6 +14,7 @@ import {
   normalizeAhv,
   omitSsnValues,
   propertyTypeOf,
+  type ValueNames,
 } from '@okr/shared-util-core';
 
 /**
@@ -66,24 +68,12 @@ function isSingleCheckbox(field: Field): boolean {
   return field.type === 'checkbox' && !(Array.isArray(field.options) && field.options.length > 0);
 }
 
-/** Display names for raw answers, by field key then raw value — e.g. `{ courseId: { <okey>: <course name> } }`. */
-export type ValueNames = Record<string, Record<string, string>>;
+/** Display names for raw answers (shared with the thank-you text): `displayAnswer` in @okr/shared-util-core. */
+export type { ValueNames };
 
-/** One row value: a known display name, else «Andere: <text>» for the «Andere» choice, else `formatAnswer`. */
+/** One row value: as `displayAnswer` shows it — a known display name, an option's label, «Andere: <text>». */
 function rowValue(field: Field, answers: Record<string, unknown>, names: ValueNames): string {
-  const answer = answers[field.key];
-  if (isSsnField(field)) return formatAnswer(field, answer);
-  const named = names[field.key];
-  if (named !== undefined && typeof answer === 'string' && Object.prototype.hasOwnProperty.call(named, answer)) {
-    return named[answer];
-  }
-  if (picksOther(field, answer)) {
-    const text = answers[otherTextKey(field)];
-    const other = typeof text === 'string' && text.trim() !== '' ? `Andere: ${text}` : 'Andere';
-    if (!Array.isArray(answer)) return other;
-    return answer.map((v) => (v === OTHER_OPTION_VALUE ? other : String(v))).join(', ');
-  }
-  return formatAnswer(field, answer);
+  return displayAnswer(field, answers, names);
 }
 
 /**

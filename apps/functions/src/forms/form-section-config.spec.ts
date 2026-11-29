@@ -4,7 +4,10 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { Field } from '@okr/shared-models';
 import { computeFormAvailability } from '@okr/shared-util-core';
 
-import { acceptanceForSection, captchaRequired, hasMailRecipients, missingSectionOnlyValues, readVerifiedSection, requiresSection, verifySectionForForm } from './form-section-config';
+import {
+  acceptanceForSection, captchaRequired, DEFAULT_RATE_LIMIT, hasMailRecipients, missingSectionOnlyValues, readVerifiedSection, requiresSection,
+  sectionRateLimit, verifySectionForForm,
+} from './form-section-config';
 
 const SECTION = {
   type: 'form',
@@ -130,6 +133,14 @@ describe('acceptanceForSection', () => {
     expect(settings).toMatchObject({ isOpen: true, maxResponses: 8, statsId: 'd1__s1' });
   });
 
+  it('a verified page without a value for its course is reported closed, as submitForm refuses it', async () => {
+    const legacy = fakeDb({ s2: { ...SECTION, properties: { ...SECTION.properties, implicitValues: {} } } });
+    const section = await readVerifiedSection(legacy, 's2', 'f1', 'scs');
+    expect(section).toBeDefined();
+    const availability = computeFormAvailability(acceptanceForSection(courseForm, section), 0, '20261102');
+    expect(availability).toMatchObject({ isOpen: false, reason: 'closed' });
+  });
+
   it('a form without such implicit fields still works without a section', () => {
     const settings = acceptanceForSection({ okey: 'd1', fields: [text, implicit({ defaultValue: 'c1' })] }, undefined);
     expect(computeFormAvailability(settings, 0, '20261102').isOpen).toBe(true);
@@ -176,5 +187,25 @@ describe('hasMailRecipients', () => {
     expect(hasMailRecipients([])).toBe(false);
     expect(hasMailRecipients(['', '  '])).toBe(false);
     expect(hasMailRecipients('info@seeclub.org')).toBe(false);
+  });
+});
+
+describe('sectionRateLimit', () => {
+  const page = (rateLimit: unknown) => ({ props: { formKey: 'f1', rateLimit } as never });
+
+  it('takes the default without a page, or for a page that sets none', () => {
+    expect(sectionRateLimit(undefined)).toEqual(DEFAULT_RATE_LIMIT);
+    expect(sectionRateLimit(page(undefined))).toEqual(DEFAULT_RATE_LIMIT);
+  });
+
+  it("takes the page's own limit", () => {
+    expect(sectionRateLimit(page({ limit: 3, periodMinutes: 60 }))).toEqual({ limit: 3, periodMinutes: 60 });
+  });
+
+  it('cannot be switched off or made absurd: malformed values default, large ones are capped', () => {
+    expect(sectionRateLimit(page({ limit: 0, periodMinutes: -5 }))).toEqual(DEFAULT_RATE_LIMIT);
+    expect(sectionRateLimit(page({ limit: 'x', periodMinutes: Number.NaN }))).toEqual(DEFAULT_RATE_LIMIT);
+    expect(sectionRateLimit(page({ limit: 1e9, periodMinutes: 1e9 }))).toEqual({ limit: 100, periodMinutes: 1440 });
+    expect(sectionRateLimit(page({ limit: 2.7, periodMinutes: 5 }))).toEqual({ limit: 2, periodMinutes: 5 });
   });
 });

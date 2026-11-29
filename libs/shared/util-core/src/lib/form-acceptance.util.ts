@@ -1,3 +1,4 @@
+import { OTHER_OPTION_VALUE } from '@okr/shared-models';
 import type { ConfirmationVariant, Field, FormSectionConfig } from '@okr/shared-models';
 import { isSsnField } from './ahv.util';
 import { evaluateVisibilityRule } from './form-visibility.util';
@@ -31,6 +32,8 @@ export interface FormAvailability {
   reason: '' | 'closed' | 'date' | 'full';
   /** Places left; null = unlimited. */
   remaining: number | null;
+  /** The last day answers are taken (StoreDate, Europe/Zurich), '' = no date. */
+  closesAt: string;
   showRemaining: boolean;
   closedMessage: string;
   /** A limit exists (places or a closing date) - the builder shows the count next to it. */
@@ -84,6 +87,7 @@ export function computeFormAvailability(settings: AcceptanceSettings, responseCo
     isOpen: reason === '',
     reason,
     remaining,
+    closesAt: hasDate ? settings.closesAt : '',
     showRemaining: settings.showRemaining,
     closedMessage: settings.closedMessage,
     hasLimit: hasPlaces || hasDate,
@@ -106,6 +110,37 @@ export function formatAnswer(field: Field | undefined, value: unknown): string {
   return String(value);
 }
 
+/** Display names for raw answers, by field key then raw value — e.g. `{ courseId: { <okey>: <course name> } }`. */
+export type ValueNames = Record<string, Record<string, string>>;
+
+/**
+ * One answer as a person reads it (the board mail rows, the thank-you text): a known display name (the course),
+ * an option's label instead of its stored value, «Andere: <text>» for the «Andere» choice, else `formatAnswer`.
+ * An AHV answer stays «angegeben» / «–».
+ */
+export function displayAnswer(field: Field, answers: Record<string, unknown>, names: ValueNames = {}): string {
+  const answer = answers?.[field.key];
+  if (isSsnField(field)) return formatAnswer(field, answer);
+  const named = Object.prototype.hasOwnProperty.call(names, field.key) ? names[field.key] : undefined;
+  const options = 'options' in field && Array.isArray(field.options) ? field.options : [];
+  const allowsOther = 'allowOther' in field && field.allowOther === true;
+  if (named === undefined && options.length === 0 && !allowsOther) return formatAnswer(field, answer);
+
+  const label = (value: unknown): string => {
+    if (typeof value !== 'string') return String(value);
+    if (named !== undefined && Object.prototype.hasOwnProperty.call(named, value)) return named[value];
+    if (allowsOther && value === OTHER_OPTION_VALUE) {
+      const text = answers[`${field.key}Other`];
+      return typeof text === 'string' && text.trim() !== '' ? `Andere: ${text}` : 'Andere';
+    }
+    const option = options.find((o) => o?.value === value);
+    return typeof option?.label === 'string' && option.label.trim() !== '' ? option.label : value;
+  };
+  if (Array.isArray(answer)) return answer.map(label).join(', ');
+  if (typeof answer === 'string' && answer !== '') return label(answer);
+  return formatAnswer(field, answer);
+}
+
 const DISPLAY_TYPES: ReadonlySet<string> = new Set(['label', 'paragraph', 'divider']);
 const PLACEHOLDER = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
 const STORE_DATE = /^\d{8}$/;
@@ -114,7 +149,8 @@ const STORE_DATE = /^\d{8}$/;
  * The author's thank-you text for one submission (spec §10): the first variant whose rule holds,
  * else `message`; `{key}` takes the filler's own answer. '' means «use the default text».
  * Placeholders are replaced in a single pass. A placeholder of a hidden field, an unknown key, a display element or an AHV field becomes ''
- * (the number is never echoed); an `implicit` field shows its value (the course id).
+ * (the number is never echoed). An answer reads as `displayAnswer` shows it: an option's label, not its value, and a
+ * value with a display name in `names` (the course of an `implicit` courseId or a course field) as that name.
  * A matching variant with a blank text is skipped.
  * `formatParam` rewrites each filled-in answer (not the author's text) — the filler mail uses it to
  * keep a stranger's links and line breaks out of a mail sent from the club's address. The variant
@@ -128,6 +164,7 @@ export function buildConfirmationMessage(
   visible: Set<string>,
   today: string,
   formatParam?: (answer: string) => string,
+  names: ValueNames = {},
 ): string {
   const all = Array.isArray(fields) ? fields : [];
   const answers = values ?? {};
@@ -144,7 +181,7 @@ export function buildConfirmationMessage(
   const params: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const field of all) {
     if (typeof field.key !== 'string' || field.key === '' || DISPLAY_TYPES.has(field.type)) continue;
-    const answer = isSsnField(field) || !visible.has(field.id) ? '' : formatAnswer(field, answers[field.key]);
+    const answer = isSsnField(field) || !visible.has(field.id) ? '' : displayAnswer(field, answers, names);
     params[field.key] = formatParam !== undefined && answer !== '' ? formatParam(answer) : answer;
   }
   // ONE pass: a substituted answer is never rescanned, so an answer like «{age}» stays inert text and

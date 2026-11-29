@@ -3,6 +3,7 @@ import type { ConfirmationVariant, Field, VisibilityRule } from '@okr/shared-mod
 import {
   buildConfirmationMessage,
   computeFormAvailability,
+  displayAnswer,
   effectiveAcceptance,
   formatAnswer,
   type AcceptanceSettings,
@@ -85,8 +86,13 @@ describe('computeFormAvailability', () => {
   it('ignores a closing date that is not a StoreDate', () => {
     for (const bad of ['2026-11-30', '30.11.2026', 'garbage', '2026113']) {
       const a = computeFormAvailability(settings({ closesAt: bad }), 0, '20261231');
-      expect(a).toMatchObject({ isOpen: true, reason: '', hasLimit: false });
+      expect(a).toMatchObject({ isOpen: true, reason: '', hasLimit: false, closesAt: '' });
     }
+  });
+
+  it('reports the closing date to the renderer', () => {
+    expect(computeFormAvailability(settings({ closesAt: '20261130' }), 0, '20261101').closesAt).toBe('20261130');
+    expect(computeFormAvailability(settings({ closesAt: '' }), 0, '20261101').closesAt).toBe('');
   });
 
   it('is open on the closing day and closed from the next day', () => {
@@ -235,5 +241,47 @@ describe('buildConfirmationMessage', () => {
 
   it('prints the value of an implicit field', () => {
     expect(run('Kurs {course}', undefined, { course: 'c42' })).toBe('Kurs c42');
+  });
+
+  it('prints a course by its name when the server knows it', () => {
+    const visible = getVisibleFieldIds(fields, { course: 'c42' }, TODAY);
+    expect(buildConfirmationMessage(fields, 'Kurs {course}', undefined, { course: 'c42' }, visible, TODAY, undefined, { course: { c42: 'Schnupperkurs Mai' } }))
+      .toBe('Kurs Schnupperkurs Mai');
+  });
+
+  it('prints an option by its label, not its stored value', () => {
+    const choice: Field[] = [
+      f('topic', 1, 'dropdown', { options: [{ value: 'junior', label: 'Junioren' }, { value: 'adult', label: 'Erwachsene' }] }),
+    ];
+    const visible = getVisibleFieldIds(choice, { topic: 'junior' }, TODAY);
+    expect(buildConfirmationMessage(choice, 'Thema: {topic}', undefined, { topic: 'junior' }, visible, TODAY)).toBe('Thema: Junioren');
+  });
+});
+
+describe('displayAnswer', () => {
+  const options = [{ value: 'a', label: 'Alpha' }, { value: 'b', label: '' }];
+
+  it('shows a radio or dropdown answer by its label, the value when the label is blank or unknown', () => {
+    const radio = f('r', 1, 'radio', { options });
+    expect(displayAnswer(radio, { r: 'a' })).toBe('Alpha');
+    expect(displayAnswer(radio, { r: 'b' })).toBe('b');
+    expect(displayAnswer(radio, { r: 'zz' })).toBe('zz');
+    expect(displayAnswer(radio, {})).toBe('–');
+  });
+
+  it('lists a checkbox group by labels, «Andere» with its text', () => {
+    const group = f('g', 1, 'checkbox', { options, allowOther: true });
+    expect(displayAnswer(group, { g: ['a', 'other'], gOther: 'Gamma' })).toBe('Alpha, Andere: Gamma');
+    expect(displayAnswer(group, { g: ['other'] })).toBe('Andere');
+  });
+
+  it('prefers a known display name, and never shows an AHV number', () => {
+    expect(displayAnswer(f('courseId', 1, 'implicit', { valueType: 'text' }), { courseId: 'c1' }, { courseId: { c1: 'Kurs 1' } })).toBe('Kurs 1');
+    expect(displayAnswer(f('ssnId', 1, 'ssn'), { ssnId: '7561234567897' }, { ssnId: { '7561234567897': 'x' } })).not.toContain('756');
+  });
+
+  it('leaves other fields to formatAnswer', () => {
+    expect(displayAnswer(f('ok', 1, 'checkbox'), { ok: true })).toBe('ja');
+    expect(displayAnswer(f('n', 1, 'text'), { n: 'Anna' })).toBe('Anna');
   });
 });

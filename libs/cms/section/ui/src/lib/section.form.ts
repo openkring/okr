@@ -362,6 +362,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
                 [forms]="forms()"
                 [courses]="courses()"
                 [responsibilities]="responsibilities()"
+                [responseCount]="pageResponseCount()"
                 [readOnly]="isReadOnly()"
                 [i18n]="i18n()"
                 [formI18n]="formI18n"
@@ -805,6 +806,8 @@ export class SectionForm {
   public readonly forms = input<FormOption[]>([]);
   /** Courses a form section may fix for a course form (D-W4). Empty for every other section type. */
   public readonly courses = input<CourseOption[]>([]);
+  /** form section with its own places: the responses it accepted so far («7 von 8 Antworten»); null = none to show */
+  public readonly pageResponseCount = input<number | null>(null);
   /** form section: the tenant's responsibilities, to show the chosen one by name */
   public readonly responsibilities = input<ResponsibilityOption[]>([]);
   /** The forms keys, for the acceptance card of a form section. Unset for every other section type. */

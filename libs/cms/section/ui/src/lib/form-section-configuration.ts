@@ -13,6 +13,8 @@ import { FORM_EMAILS_MAX_LENGTH, getFieldErrors, getUnrenderedFixedKeys, Section
 /** A form the section can point at, with the implicit fields whose values this page fixes. */
 export interface FormOption {
   formKey: string;
+  /** the form definition's okey: names its response counter (`formStats`); absent = no count shown */
+  okey?: string;
   name: string;
   implicitFields: ImplicitField[];
   /** the form-wide «Freie Plätze anzeigen»: what a section without an override of its own shows; absent = off */
@@ -209,7 +211,7 @@ interface FixedRow {
       </ion-card-header>
       <ion-card-content class="ion-no-padding">
         <okr-acceptance-settings-input [settings]="acceptance()" (settingsChange)="onAcceptanceChange($event)" [inherit]="true"
-          [inheritedShowRemaining]="formShowRemaining()"
+          [inheritedShowRemaining]="formShowRemaining()" [count]="responseCount()"
           [i18n]="formI18n()" [errors]="errors()" [readOnly]="isReadOnly()" />
       </ion-card-content>
     </ion-card>
@@ -227,6 +229,8 @@ export class FormSectionConfiguration {
   public readonly responsibilities = input<ResponsibilityOption[]>([]);
   /** the non-archived courses of the tenant, by name */
   public readonly courses = input<CourseOption[]>([]);
+  /** «7 von 8 Antworten» next to this page's own limit: its accepted responses; null = unknown (no own limit, new page) */
+  public readonly responseCount = input<number | null>(null);
   public readonly readOnly = input(true);
   public readonly i18n = input.required<SectionI18n>();
   /** the forms keys, for the «Annahme» card (`AcceptanceSettingsInput`) */

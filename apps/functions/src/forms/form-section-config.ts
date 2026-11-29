@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import type { BaseType, Field } from '@okr/shared-models';
-import { effectiveAcceptance, isSectionOnlyImplicit, requiresSection, type AcceptanceSettings } from '@okr/shared-util-core';
+import { effectiveAcceptance, isSectionOnlyImplicit, requiresSection, resolveImplicitValues, type AcceptanceSettings } from '@okr/shared-util-core';
 
 /**
  * The form section a submission names (`sectionConfigRef`) is a client claim (1.125 B, review focus 1).
@@ -28,6 +28,25 @@ export interface FormSectionProperties {
   closedMessage?: string;
   /** §10.5 — the page asks for App Check; `submitForm` trusts this, not the client's `meta.showCaptcha`. */
   showCaptcha?: boolean;
+  /** §10.4 — submissions per caller (IP + browser) and time window on this page; see `sectionRateLimit`. */
+  rateLimit?: { limit?: number; periodMinutes?: number };
+}
+
+/** The rate limit when a page sets none (§10.4): 10 submissions per caller in 5 minutes. */
+export const DEFAULT_RATE_LIMIT = { limit: 10, periodMinutes: 5 } as const;
+
+/**
+ * The rate limit of one submission (§10.4): the verified page's own, else the default. A page cannot switch
+ * it off — each value is clamped (limit 1–100, window 1–1440 minutes); a missing or malformed one takes the default.
+ */
+export function sectionRateLimit(section: { props: FormSectionProperties } | undefined): { limit: number; periodMinutes: number } {
+  const own = section?.props.rateLimit;
+  const pick = (value: unknown, fallback: number, max: number): number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.min(Math.floor(value), max) : fallback;
+  return {
+    limit: pick(own?.limit, DEFAULT_RATE_LIMIT.limit, 100),
+    periodMinutes: pick(own?.periodMinutes, DEFAULT_RATE_LIMIT.periodMinutes, 1440),
+  };
 }
 
 /**
@@ -88,15 +107,19 @@ export { requiresSection } from '@okr/shared-util-core';
 
 /**
  * The acceptance rules for one submission or render: the form's with the verified section's overrides
- * on top (`effectiveAcceptance`). A form that `requiresSection` but has no verified section is closed —
- * `submitForm` refuses it with `form-closed`, `getFormDefinition` reports it closed.
+ * on top (`effectiveAcceptance`). A form that `requiresSection` is closed without a verified section, and
+ * on a page that carries no value for one of its section-only fields (a page saved before the course field
+ * existed) — `submitForm` refuses it with `form-closed`, `getFormDefinition` reports it closed.
  */
 export function acceptanceForSection(
   def: Parameters<typeof effectiveAcceptance>[0] & { fields?: Field[] },
   section: { id: string; props: FormSectionProperties } | undefined,
 ): AcceptanceSettings {
   const settings = effectiveAcceptance(def, section?.props, section?.id);
-  return section === undefined && requiresSection(def.fields) ? { ...settings, isOpen: false } : settings;
+  if (!requiresSection(def.fields)) return settings;
+  const pageValues = section === undefined ? undefined : resolveImplicitValues(def.fields ?? [], section.props.implicitValues, {});
+  const missing = pageValues === undefined || missingSectionOnlyValues(def.fields, pageValues).length > 0;
+  return missing ? { ...settings, isOpen: false } : settings;
 }
 
 /**

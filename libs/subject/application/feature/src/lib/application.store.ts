@@ -26,10 +26,13 @@ import {
 } from '@okr/application-util';
 import { ApplicationEditModal } from '@okr/application-ui';
 
-/** the course name of an application (courseKey, else the 1.125 courseId property); the key itself while the course is unknown (deleted, not yet loaded), '' without a course */
-function courseNameOf(app: ApplicationModel, names: Record<string, string>): string {
+/**
+ * The course name of an application (courseKey, else the 1.125 courseId property); `unknown` while the course is
+ * not known (deleted, or the courses are still loading) — never the raw key; '' without a course.
+ */
+function courseNameOf(app: ApplicationModel, names: Record<string, string>, unknown: string): string {
   const key = applicationCourseKey(app);
-  return key ? (names[key] ?? key) : '';
+  return key ? (names[key] ?? unknown) : '';
 }
 
 /** The list's «Art» filter: the kind of application, or only the likely duplicates (spec 1.152 §9). */
@@ -136,6 +139,8 @@ export const ApplicationStore = signalStore(
     courseNames: computed<Record<string, string>>(() => Object.fromEntries(
       (store.coursesResource.value() ?? []).map(c => [c.okey, c.name])
     )),
+    /** the course line of a registration whose course is not in the list: blank while the courses load, then «Kurs nicht gefunden» */
+    unknownCourse: computed(() => (store.coursesResource.isLoading() ? '' : store.i18n.course_unknown())),
     /** the «Typ» filter (applicationAs), built in code */
     kindCategory: computed(() => applicationKindCategory(store.appStore.tenantId())),
     stateCategory: computed(() => applicationStateCategory(store.appStore.tenantId())),
@@ -165,11 +170,11 @@ export const ApplicationStore = signalStore(
       patchState(store, { forFilter: filter });
     },
     courseName(app: ApplicationModel): string {
-      return courseNameOf(app, store.courseNames());
+      return courseNameOf(app, store.courseNames(), store.unknownCourse());
     },
     /** «Kursname · eingeladen» — the course line of a row; '' without a course */
     courseLine(app: ApplicationModel): string {
-      return [courseNameOf(app, store.courseNames()), courseStateLabel(app, store.i18n)].filter(Boolean).join(' · ');
+      return [courseNameOf(app, store.courseNames(), store.unknownCourse()), courseStateLabel(app, store.i18n)].filter(Boolean).join(' · ');
     },
     kindLabel(kind: ApplicationKind): string {
       return kindLabelOf(kind, store.i18n);
@@ -195,7 +200,7 @@ export const ApplicationStore = signalStore(
       }
       const modal = await store.modalController.create({
         component: ApplicationEditModal,
-        componentProps: { application: app, currentUser: cu, i18n: store.i18n, courseName: courseNameOf(app, store.courseNames()) }
+        componentProps: { application: app, currentUser: cu, i18n: store.i18n, courseName: courseNameOf(app, store.courseNames(), store.unknownCourse()) }
       });
       await modal.present();
       const { data, role } = await modal.onWillDismiss<ApplicationModel>();
@@ -234,7 +239,7 @@ export const ApplicationStore = signalStore(
         },
         kind => kindLabelOf(kind, i),
         app => stateLabelOf(app, i),
-        app => courseNameOf(app, store.courseNames()),
+        app => courseNameOf(app, store.courseNames(), store.unknownCourse()),
       );
       await exportCsv(rows, i.list_csv_file());
     },
