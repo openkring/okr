@@ -35,6 +35,7 @@ import {
   OKR_MUTE_EVENT,
 } from './shared';
 import { decideAdmission, type RoomFacts } from './room-admission';
+import { isChatOffForTenant } from './chat-feature';
 import { fcmTokenDocId } from '@okr/shared-util-core';
 import { addChatBadge } from '../badge/ledger';
 import {
@@ -302,6 +303,19 @@ export const registerMatrixPusher = onCall(
     const accountTenants = await getUserTenants(uid);
     const pusherTenantId = pusherTenantFor(tenantId, accountTenants, uid);
     const deviceName = (deviceDisplayName || 'Unknown').substring(0, 100);
+
+    // A tenant that switched chat off gets no chat pushes. Builds from before the app learned
+    // that still register here on every start: register nothing, and remove a pusher this
+    // pushkey already has (pushers registered before the tenant switched chat off).
+    if (await isChatOffForTenant(pusherTenantId)) {
+      try {
+        const removed = await removeMatrixPushers(uid, [pushkey], 'registerMatrixPusher');
+        console.log(`registerMatrixPusher: chat is off in ${pusherTenantId}, not registered (removed ${removed}) for ${matrixUserId}`);
+      } catch (err) {
+        console.warn('registerMatrixPusher: removing the pusher of a chat-off tenant failed (non-critical):', err);
+      }
+      return { registered: false };
+    }
 
     // Prune stale pushers for THIS device before registering the new one. The FCM token
     // ("pushkey") rotates (SW reinstall, browser eviction, reinstall), and because the
@@ -736,6 +750,7 @@ export const matrixPushGateway = onRequest(
       };
       let skippedForeign = 0;
       let skippedMuted = 0;
+      let skippedChatOff = 0;
 
       for (const device of notification.devices) {
         const token = device.pushkey;
@@ -744,6 +759,13 @@ export const matrixPushGateway = onRequest(
         if (device.app_id && device.app_id !== PUSH_APP_ID) continue;
         const pusherTenant = device.data?.['tenantId'] || undefined;
         const matrixUserId = device.data?.['matrixUserId'];
+        // The pusher's tenant switched chat off: its app shows no chat, so no chat push and no
+        // chat count in its badge. Never `rejected` (Synapse would delete the pusher, and the
+        // tenant may switch chat on again); registerMatrixPusher removes it on the next start.
+        if (await isChatOffForTenant(pusherTenant)) {
+          skippedChatOff++;
+          continue;
+        }
         if (!(await admitsDevice(roomMarker, pusherTenant, admissionFacts, matrixUserId, notification.sender, scopeOf))) {
           // Both kinds of skip: a marker naming other tenants, or an unmarked room this app
           // does not show (spec 1.127 2.1).
@@ -816,7 +838,7 @@ export const matrixPushGateway = onRequest(
         }
       }
 
-      console.log(`matrixPushGateway: room=${roomId} rejected=${rejectedTokens.length} skippedForeign=${skippedForeign} skippedMuted=${skippedMuted}`);
+      console.log(`matrixPushGateway: room=${roomId} rejected=${rejectedTokens.length} skippedForeign=${skippedForeign} skippedMuted=${skippedMuted} skippedChatOff=${skippedChatOff}`);
       res.status(200).json({ rejected: rejectedTokens });
     } catch (err) {
       console.error('matrixPushGateway: Unexpected error:', err);

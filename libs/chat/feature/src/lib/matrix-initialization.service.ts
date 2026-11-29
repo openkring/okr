@@ -14,7 +14,8 @@ import { ChatStatusService, FcmService, FirestoreService, writeBadgeLedgerFromPa
 import { BADGE_COUNTS_DOC_ID, BadgeCollection, ChatBlockedError, UserCollection } from '@okr/shared-models';
 import { allPartsReady, BadgeParts, BadgePartsReady, chatBlockedAlertMessage, correctionAllowed, countedDeliveredNotifications, getDisplayMode, isInstalledDisplayMode, LEDGER_CORRECTION_WINDOW_MS, ledgerPartsToWrite, nextCorrectionAt, ServerBadgeLedger, isKioskOnly, isRegistrationStale, PUSH_PROMPT_SNOOZE_MS, PushPermissionState, readyBadgeParts, shouldAskForPush, shouldShowPushSettingsHint, shouldSnoozePushPrompt } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
-import { CHAT_BLOCKED_ALERT_I18N_KEYS, ChatBlockedAlertI18n, PUSH_BLOCKED_HINT_I18N_KEYS, PUSH_PROMPT_I18N_KEYS } from '@okr/chat-util';
+import { CHAT_BLOCKED_ALERT_I18N_KEYS, CHAT_FEATURE_ID, ChatBlockedAlertI18n, ChatGate, chatBadgePartReady, chatGateOf, isChatUnavailable, PUSH_BLOCKED_HINT_I18N_KEYS, PUSH_PROMPT_I18N_KEYS } from '@okr/chat-util';
+import { FeatureStore } from '@okr/tenant-feature';
 import { isAndroid, isIOS } from '@okr/shared-util-angular';
 import { AlertController } from '@ionic/angular';
 
@@ -57,6 +58,7 @@ export class MatrixInitializationService {
   private readonly environmentInjector = inject(EnvironmentInjector);
   private readonly appRef = inject(ApplicationRef);
   private readonly chatStatus = inject(ChatStatusService);
+  private readonly featureStore = inject(FeatureStore);
   private initializationStarted = false;
   private kioskCallWindowMounted = false;
   /** The uid this device last registered for push; undefined while signed out. */
@@ -67,13 +69,20 @@ export class MatrixInitializationService {
   private pushRegistrationsRunning = 0;
 
   /**
-   * 1.107 gate state: 'none' (signed out), 'blocked' (chat blocked for this person) or 'open'.
-   * A string so the effect below re-runs only on a real flip, not on every user-doc update.
+   * Gate state (ChatGate): 'none' (signed out), 'pending' (feature set not loaded yet), 'off'
+   * (the tenant switched the chat feature off), 'blocked' (1.107, chat blocked for this person)
+   * or 'open'. A string so the effect below re-runs only on a real flip, not on every user-doc
+   * update.
    */
-  private readonly chatGate = computed<'none' | 'blocked' | 'open'>(() => {
+  private readonly chatGate = computed<ChatGate>(() => {
     const user = this.appStore.currentUser();
-    if (!user) return 'none';
-    return this.chatStatus.isEffectivelyBlocked(user.personKey) ? 'blocked' : 'open';
+    const featuresSettled = this.featureStore.settled();
+    return chatGateOf({
+      signedIn: !!user,
+      featuresSettled,
+      chatEnabled: featuresSettled && this.featureStore.isEnabled()(CHAT_FEATURE_ID),
+      blocked: !!user && this.chatStatus.isEffectivelyBlocked(user.personKey),
+    });
   });
 
   /**
@@ -103,14 +112,16 @@ export class MatrixInitializationService {
       untracked(() => {
         if (gate === 'open') {
           void this.initializeMatrix();
-        } else if (gate === 'blocked' && this.matrixService.isInitialized) {
-          console.log('MatrixInitializationService: chat blocked, disconnecting Matrix');
-          // disconnect() hangs up a running call; tell the user why it ended.
+        } else if ((gate === 'blocked' || gate === 'off') && this.matrixService.isInitialized) {
+          console.log(`MatrixInitializationService: chat ${gate}, disconnecting Matrix`);
+          // disconnect() hangs up a running call; tell the user why it ended (block only: a
+          // tenant that switched chat off has no call to end in its app).
           const hadCall = this.matrixService.hasActiveCall();
           void this.matrixService.disconnect();
-          if (hadCall) void this.showCallEndedByBlockAlert();
+          if (hadCall && gate === 'blocked') void this.showCallEndedByBlockAlert();
         }
         // 'none' (logout): MatrixChatService disconnects and wipes the cache on its own.
+        // 'pending': wait for the tenant's feature set before starting anything.
       });
     }));
   }
@@ -301,11 +312,12 @@ export class MatrixInitializationService {
       const parts = badgeParts();
       return parts.chat + parts.tasks + parts.invitations;
     });
-    // Which parts are the real count. Chat: blocked (or signed out) is a true 0; an open chat only
-    // after a live /sync — PREPARED also fires for the IndexedDB cache replay, whose unread counts
-    // predate what was read on another device meanwhile (see closeReadNotifications).
+    // Which parts are the real count. Chat: off, blocked (or signed out) is a true 0; pending is
+    // not known yet; an open chat only after a live /sync — PREPARED also fires for the IndexedDB
+    // cache replay, whose unread counts predate what was read on another device meanwhile (see
+    // closeReadNotifications).
     const partsReady = computed<BadgePartsReady>(() => ({
-      chat: this.chatGate() !== 'open' || this.matrixChatStore.syncState() === 'SYNCING',
+      chat: chatBadgePartReady(this.chatGate(), this.matrixChatStore.syncState()),
       tasks: this.appStore.openTaskCountLoaded(),
       invitations: this.appStore.openInvitationCountLoaded(),
     }), { equal: (a, b) => a.chat === b.chat && a.tasks === b.tasks && a.invitations === b.invitations });
@@ -601,9 +613,9 @@ export class MatrixInitializationService {
     await alert.present();
   }
 
-  /** True when chat is blocked for the signed-in person (incoming call pushes are ignored then). */
+  /** True when chat is blocked or switched off for the signed-in person (incoming call pushes are ignored then). */
   private isChatBlockedForMe(): boolean {
-    return this.chatGate() === 'blocked';
+    return isChatUnavailable(this.chatGate());
   }
 
   /**
@@ -629,9 +641,9 @@ export class MatrixInitializationService {
       // Idempotent — returns immediately if already initialized.
       await this.matrixService.ensureInitialized();
 
-      // Blocked while credentials were in flight (the status flipped after the gate passed):
-      // the effect saw no running client then, so stop the fresh one here.
-      if (this.chatGate() === 'blocked') {
+      // Blocked or switched off while credentials were in flight (the gate flipped after it
+      // passed): the effect saw no running client then, so stop the fresh one here.
+      if (this.chatGate() !== 'open') {
         await this.matrixService.disconnect();
         return;
       }
