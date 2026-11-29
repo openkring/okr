@@ -1,7 +1,7 @@
 // apps/functions/src/aoc-status/infomaniak-status.ts
 //
 // The Infomaniak row of the AOC status page (spec 1.186): one part, «Erreichbarkeit». Reachable = a
-// `listRedirections` call on the scs mail hosting works. No hosting configured yet is not a fault: the
+// `listRedirections` call on the calling tenant's mail hosting works. No hosting configured yet is not a fault: the
 // part reads unknown with «nicht eingerichtet». The caller reads fail-soft; nothing here throws.
 import { INFOMANIAK_PART_API, INFOMANIAK_SERVICE_ID, type PartStatus, type ServiceStatusResult } from '@okr/aoc-util';
 
@@ -27,30 +27,34 @@ const OK_TTL_MS = 5 * 60 * 1000;
 const FAILURE_TTL_MS = 60 * 1000;
 
 export interface InfomaniakProbeDeps {
-  /** `app-config/scs.mailHostingId`; '' while the account does not exist yet. */
-  readHostingId: () => Promise<string>;
+  /** `app-config/<tenantId>.mailHostingId`; '' while the tenant has no hosting yet. */
+  readHostingId: (tenantId: string) => Promise<string>;
   listRedirections: (hostingId: string) => Promise<unknown>;
   /** Already safe to log: no addresses. */
   logFailure: (error: unknown) => void;
 }
 
 /**
- * The reachability probe with its own per-instance memo: success 5 minutes, failure 60 seconds. No hosting
+ * The reachability probe with its own per-instance memo, one per tenant (each tenant has its own hosting): success 5 minutes, failure 60 seconds. No hosting
  * configured is «not configured», never an error, and is not memoised (the read is one document).
  */
-export function makeInfomaniakProbe(deps: InfomaniakProbeDeps): (nowMs: number) => Promise<InfomaniakProbe> {
-  let memo: { at: number; ttl: number; probe: InfomaniakProbe } | undefined;
-  return async nowMs => {
-    if (memo && nowMs - memo.at < memo.ttl) return memo.probe;
+export function makeInfomaniakProbe(deps: InfomaniakProbeDeps): (nowMs: number, tenantId: string) => Promise<InfomaniakProbe> {
+  const memos = new Map<string, { at: number; ttl: number; probe: InfomaniakProbe }>();
+  return async (nowMs, tenantId) => {
+    const cached = memos.get(tenantId);
+    if (cached && nowMs - cached.at < cached.ttl) return cached.probe;
+    let probe: InfomaniakProbe;
     try {
-      const hostingId = (await deps.readHostingId()).trim();
+      const hostingId = (await deps.readHostingId(tenantId)).trim();
       if (!hostingId) return { notConfigured: true };
       await deps.listRedirections(hostingId);
-      memo = { at: nowMs, ttl: OK_TTL_MS, probe: { ok: true } };
+      probe = { ok: true };
+      memos.set(tenantId, { at: nowMs, ttl: OK_TTL_MS, probe });
     } catch (error) {
       deps.logFailure(error);
-      memo = { at: nowMs, ttl: FAILURE_TTL_MS, probe: { error: String((error as { status?: unknown })?.status ?? 'unavailable') } };
+      probe = { error: String((error as { status?: unknown })?.status ?? 'unavailable') };
+      memos.set(tenantId, { at: nowMs, ttl: FAILURE_TTL_MS, probe });
     }
-    return memo.probe;
+    return probe;
   };
 }

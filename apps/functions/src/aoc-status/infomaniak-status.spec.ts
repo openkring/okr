@@ -26,32 +26,43 @@ describe('withInfomaniak', () => {
 
 describe('makeInfomaniakProbe', () => {
   const make = (list: () => Promise<unknown>, hostingId = '42') => {
-    const deps = { readHostingId: vi.fn(async () => hostingId), listRedirections: vi.fn(list), logFailure: vi.fn() };
+    const deps = { readHostingId: vi.fn(async (_tenantId: string) => hostingId), listRedirections: vi.fn(list), logFailure: vi.fn() };
     return { deps, probe: makeInfomaniakProbe(deps) };
   };
 
   it('memoises a success for 5 minutes', async () => {
     const { deps, probe } = make(async () => []);
-    expect(await probe(0)).toEqual({ ok: true });
-    await probe(299_000);
+    expect(await probe(0, 'scs')).toEqual({ ok: true });
+    await probe(299_000, 'scs');
     expect(deps.listRedirections).toHaveBeenCalledTimes(1);
-    await probe(300_000);
+    await probe(300_000, 'scs');
     expect(deps.listRedirections).toHaveBeenCalledTimes(2);
   });
 
   it('memoises a failure for 60 seconds, with the status code', async () => {
     const { deps, probe } = make(async () => { throw Object.assign(new Error('x'), { status: 503 }); });
-    expect(await probe(0)).toEqual({ error: '503' });
-    expect(await probe(59_000)).toEqual({ error: '503' });
+    expect(await probe(0, 'scs')).toEqual({ error: '503' });
+    expect(await probe(59_000, 'scs')).toEqual({ error: '503' });
     expect(deps.listRedirections).toHaveBeenCalledTimes(1);
-    await probe(60_000);
+    await probe(60_000, 'scs');
     expect(deps.listRedirections).toHaveBeenCalledTimes(2);
     expect(deps.logFailure).toHaveBeenCalledTimes(2);
   });
 
   it('reports an empty hosting id as not configured without calling the provider', async () => {
     const { deps, probe } = make(async () => [], '  ');
-    expect(await probe(0)).toEqual({ notConfigured: true });
+    expect(await probe(0, 'scs')).toEqual({ notConfigured: true });
     expect(deps.listRedirections).not.toHaveBeenCalled();
+  });
+
+  it('reads the hosting of the asked tenant and memoises per tenant', async () => {
+    const hostings: Record<string, string> = { scs: '1', bka: '2' };
+    const deps = { readHostingId: vi.fn(async (t: string) => hostings[t] ?? ''), listRedirections: vi.fn(async (_h: string) => []), logFailure: vi.fn() };
+    const probe = makeInfomaniakProbe(deps);
+    await probe(0, 'scs');
+    await probe(1, 'bka');
+    await probe(2, 'scs');
+    expect(deps.listRedirections.mock.calls.map((c) => c[0])).toEqual(['1', '2']);
+    expect(await probe(3, 'other')).toEqual({ notConfigured: true });
   });
 });

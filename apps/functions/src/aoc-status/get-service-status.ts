@@ -83,9 +83,9 @@ export const getServiceStatus = onCall(
   async (request): Promise<ServiceStatusResult> => {
     await requireAdmin(request, CF_NAME);
     // Pingen is bkaiser's own prepaid account: only the platform operator sees (and triggers a read of) it
-    const { isOperator } = await getCallerContext(request, CF_NAME);
+    const { isOperator, tenantId } = await getCallerContext(request, CF_NAME);
     const now = Date.now();
-    const [status, selftest, mailProbe] = await Promise.all([loadServiceStatus(LIVE_DEPS, now), readSelftest(), readInfomaniakProbe(now)]);
+    const [status, selftest, mailProbe] = await Promise.all([loadServiceStatus(LIVE_DEPS, now), readSelftest(), readInfomaniakProbe(now, tenantId)]);
     return withPingenForOperator(withSelftest(withInfomaniak(status, mailProbe), selftest, now), isOperator, async () => {
       const [organisation, lastWebhookMs] = await Promise.all([readPingenOrganisation(now), readLastPingenWebhookMs()]);
       return { organisation, lastWebhookMs, selftest, nowMs: now };
@@ -115,7 +115,7 @@ async function readPingenOrganisation(nowMs: number): Promise<PingenOrganisation
 }
 
 const readInfomaniakProbe = makeInfomaniakProbe({
-  readHostingId: async () => String((await getFirestore().collection('app-config').doc('scs').get()).get('mailHostingId') ?? ''),
+  readHostingId: async tenantId => String((await getFirestore().collection('app-config').doc(tenantId).get()).get('mailHostingId') ?? ''),
   listRedirections: hostingId => createInfomaniakClient(infomaniakApiToken.value()).listRedirections(hostingId),
   logFailure: error => logger.warn(`${CF_NAME}: infomaniak unreachable`, { error: describeError(error) }),
 });
