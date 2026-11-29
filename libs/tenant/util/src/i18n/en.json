@@ -753,6 +753,14 @@
         "label": "Template for resetting the password",
         "helper": "Empty: a simple e-mail with the name of the app."
       },
+      "mailHostingId": {
+        "label": "Mail hosting at the provider",
+        "helper": "Empty: no e-mail addresses are managed for this app."
+      },
+      "domainProviderId": {
+        "label": "Domain at the provider",
+        "helper": "Empty: the domain of this app is not managed by us."
+      },
       "loginUrl": {
         "label": "Sign-in page",
         "helper": "Path of the sign-in page in the app, usually /auth/login. A wrong path prevents signing in."

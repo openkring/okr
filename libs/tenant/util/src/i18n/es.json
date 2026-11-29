@@ -753,6 +753,14 @@
         "label": "Plantilla para restablecer la contraseña",
         "helper": "Vacío: un correo sencillo con el nombre de la app."
       },
+      "mailHostingId": {
+        "label": "Alojamiento de correo en el proveedor",
+        "helper": "Vacío: no se gestionan direcciones de correo para esta app."
+      },
+      "domainProviderId": {
+        "label": "Dominio en el proveedor",
+        "helper": "Vacío: no gestionamos el dominio de esta app."
+      },
       "loginUrl": {
         "label": "Página de inicio de sesión",
         "helper": "Ruta de la página de inicio de sesión en la app, normalmente /auth/login. Una ruta errónea impide iniciar sesión."

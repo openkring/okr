@@ -27,6 +27,7 @@ export const SETTINGS_GROUPS: Record<SettingsGroupId, readonly (keyof AppConfig)
   defaults: ['ownerLocationId', 'defaultResourceId', 'avatarUsage', 'nameDisplay', 'personSortCriteria', 'newsDelivery', 'invoiceDelivery'],
   platform: [
     'appDomain', 'emailDomain', 'emailProvider', 'mailtrapPasswordResetTemplate',
+    'mailHostingId', 'domainProviderId',
     'loginUrl', 'passwordResetUrl', 'logoUrl',
     'ownerOrgId', 'ownerUserId', 'defaultAccountingTenantId',
     'integrations', 'additionalProcessors',

@@ -753,6 +753,14 @@
         "label": "Modèle pour réinitialiser le mot de passe",
         "helper": "Vide : un e-mail simple avec le nom de l'app."
       },
+      "mailHostingId": {
+        "label": "Hébergement e-mail chez le fournisseur",
+        "helper": "Vide : aucune adresse e-mail n’est gérée pour cette app."
+      },
+      "domainProviderId": {
+        "label": "Domaine chez le fournisseur",
+        "helper": "Vide : le domaine de cette app n’est pas géré par nous."
+      },
       "loginUrl": {
         "label": "Page de connexion",
         "helper": "Chemin de la page de connexion dans l'app, en général /auth/login. Un chemin erroné empêche la connexion."

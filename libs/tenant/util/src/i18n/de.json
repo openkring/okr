@@ -753,6 +753,14 @@
         "label": "Vorlage für das Zurücksetzen des Passworts",
         "helper": "Leer: eine einfache E-Mail mit dem Namen der App."
       },
+      "mailHostingId": {
+        "label": "Mail-Hosting beim Anbieter",
+        "helper": "Leer: Für diese App werden keine E-Mail-Adressen verwaltet."
+      },
+      "domainProviderId": {
+        "label": "Domain beim Anbieter",
+        "helper": "Leer: Die Domain dieser App wird nicht über uns verwaltet."
+      },
       "loginUrl": {
         "label": "Seite der Anmeldung",
         "helper": "Pfad der Anmeldeseite in der App, üblich ist /auth/login. Ein falscher Pfad verhindert die Anmeldung."

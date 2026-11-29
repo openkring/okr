@@ -753,6 +753,14 @@
         "label": "Modello per reimpostare la password",
         "helper": "Vuoto: un'e-mail semplice con il nome dell'app."
       },
+      "mailHostingId": {
+        "label": "Hosting e-mail presso il fornitore",
+        "helper": "Vuoto: per questa app non vengono gestiti indirizzi e-mail."
+      },
+      "domainProviderId": {
+        "label": "Dominio presso il fornitore",
+        "helper": "Vuoto: il dominio di questa app non è gestito da noi."
+      },
       "loginUrl": {
         "label": "Pagina di accesso",
         "helper": "Percorso della pagina di accesso nell'app, di solito /auth/login. Un percorso errato impedisce l'accesso."
