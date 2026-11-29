@@ -1655,6 +1655,9 @@
       "title": "Sezione"
     }
   },
+  "slider": {
+    "label": "Slider"
+  },
   "table": {
     "label": "Tabella",
     "title": "Configurazione della tabella",
@@ -2838,6 +2841,9 @@
   },
   "track": {
     "label": "Percorso"
+  },
+  "accordion": {
+    "label": "Fisarmonica"
   },
   "accordionConfig": {
     "title": "Configurazione della fisarmonica",

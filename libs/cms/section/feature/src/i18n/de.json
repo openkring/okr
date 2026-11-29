@@ -1655,6 +1655,9 @@
       "title": "Abschnitt"
     }
   },
+  "slider": {
+    "label": "Slider"
+  },
   "table": {
     "label": "Tabelle",
     "title": "Konfiguration der Tabelle",
@@ -2838,6 +2841,9 @@
   },
   "track": {
     "label": "Strecke"
+  },
+  "accordion": {
+    "label": "Akkordeon"
   },
   "accordionConfig": {
     "title": "Akkordeon-Konfiguration",

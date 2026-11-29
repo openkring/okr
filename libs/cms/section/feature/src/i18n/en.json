@@ -1655,6 +1655,9 @@
       "title": "Section"
     }
   },
+  "slider": {
+    "label": "Slider"
+  },
   "table": {
     "label": "Table",
     "title": "Table configuration",
@@ -2838,6 +2841,9 @@
   },
   "track": {
     "label": "Track"
+  },
+  "accordion": {
+    "label": "Accordion"
   },
   "accordionConfig": {
     "title": "Accordion configuration",
