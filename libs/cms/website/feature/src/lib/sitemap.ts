@@ -66,6 +66,13 @@ const DEFAULT_CONTEXT_MENU = 'c-sitemap';
     </okr-header>
     <ion-content>
       <okr-hosting-domains [kind]="activeTarget() === 'web' ? 'website' : 'app'" [siteId]="siteId()" />
+      <!-- no website yet (the server says so, not while loading): offer to create it; the Website segment
+           appears as soon as it exists -->
+      @if (activeTarget() === 'app' && websiteStore.isMissing() && websiteStore.canEdit()) {
+        <div class="ion-padding ion-text-center">
+          <ion-button (click)="websiteStore.createSite()">{{ websiteStore.i18n.sitemap_create_site() }}</ion-button>
+        </div>
+      }
       <div class="controls">
         @if (hasWebsite()) {
           <ion-segment [value]="activeTarget()" (ionChange)="onTargetChange($event.detail.value)">
