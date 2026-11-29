@@ -320,6 +320,8 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     dpaUrl: 'https://www.hostinger.com/legal/dpa',
     privacyUrl: 'https://www.hostinger.com/legal/privacy-policy',
     contact: 'gdpr@hostinger.com',
+    memberNoticeDe:
+      'Bei Video-Sitzungen wird nichts gespeichert: Bild und Ton werden nur während der Sitzung weitergeleitet. Nach dem Ende einer Sitzung liegen auf dem Server keine Daten von dir, die gelöscht werden müssten.',
     enabledWhen: byIntegration('jitsi'),
     cloudFunctions: ['calendar/online-meeting'],
   },
