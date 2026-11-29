@@ -21,5 +21,14 @@
     "noAccount": "Si possono chiamare solo le persone che hanno un account nell'app.",
     "ended": "La chiamata è terminata.",
     "error": "Non ha funzionato. Riprova, per favore."
+  },
+  "ringing": {
+    "message": "vorrebbe avviare una videochiamata con te",
+    "accept": "Accetta",
+    "decline": "Rifiuta"
+  },
+  "answer": {
+    "ended": "La chiamata è terminata.",
+    "error": "Purtroppo non ha funzionato."
   }
 }

@@ -21,6 +21,11 @@ export const VIDEO_I18N_KEYS = {
   invite_no_account:  PFX + 'invite.noAccount',
   invite_ended:       PFX + 'invite.ended',
   invite_error:       PFX + 'invite.error',
+  ringing_message:    PFX + 'ringing.message',
+  ringing_accept:     PFX + 'ringing.accept',
+  ringing_decline:    PFX + 'ringing.decline',
+  answer_ended:       PFX + 'answer.ended',
+  answer_error:       PFX + 'answer.error',
 } satisfies Record<string, string>;
 
 export type VideoI18n = { [K in keyof typeof VIDEO_I18N_KEYS]: Signal<string> };

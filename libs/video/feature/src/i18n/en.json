@@ -21,5 +21,14 @@
     "noAccount": "Only people with an account in the app can be called.",
     "ended": "The call is over.",
     "error": "That did not work. Please try again."
+  },
+  "ringing": {
+    "message": "would like to start a video call with you",
+    "accept": "Accept",
+    "decline": "Decline"
+  },
+  "answer": {
+    "ended": "The call is over.",
+    "error": "Unfortunately, that did not work."
   }
 }

@@ -12,6 +12,7 @@ import { AppStore, provideModelSelector, SentryContextService } from '@okr/share
 import { GROUP_EDIT_MODAL } from '@okr/subject-group-ui';
 import { ORG_EDIT_MODAL } from '@okr/subject-org-ui';
 import { PERSON_EDIT_MODAL } from '@okr/subject-person-ui';
+import { provideVideoRinging } from '@okr/video-feature';
 import { environment } from '../environments/environment';
 
 import { appRoutes } from './app.routes';
@@ -169,5 +170,9 @@ export const appConfig: ApplicationConfig = {
       deps: [PLATFORM_ID],
       multi: true,
     },
+
+    // Video calls (spec 1.187 §6): the ringing screen for every signed-in member, independent of chat.
+    // The host is small; the screen, its ring and the Jitsi view load only when a call rings.
+    provideVideoRinging(),
   ],
 };

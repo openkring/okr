@@ -57,6 +57,12 @@
     },
     {
       "path": "../util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../avatar/ui/tsconfig.lib.json"
+    },
+    {
+      "path": "../../tenant/feature/tsconfig.lib.json"
     }
   ]
 }

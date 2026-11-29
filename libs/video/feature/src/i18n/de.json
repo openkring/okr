@@ -21,5 +21,14 @@
     "noAccount": "Wer kein Konto in der App hat, kann nicht angerufen werden.",
     "ended": "Der Anruf ist vorbei.",
     "error": "Das hat nicht geklappt. Versuche es bitte noch einmal."
+  },
+  "ringing": {
+    "message": "möchte mit dir einen Video-Anruf starten",
+    "accept": "Annehmen",
+    "decline": "Ablehnen"
+  },
+  "answer": {
+    "ended": "Der Anruf ist vorbei.",
+    "error": "Das hat leider nicht geklappt."
   }
 }
