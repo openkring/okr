@@ -559,6 +559,41 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     memberNoticeDe:
       'Beim Erfassen oder Prüfen deiner Postadresse wurde der Adresstext (Strasse, Nummer, PLZ, Ort) ohne deinen Namen an das Adressverzeichnis des Bundes gesendet. Dort bleibt nur das Verbindungsprotokoll nach den Fristen des Bundes.',
   },
+  {
+    key: 'infomaniak',
+    name: 'Infomaniak (E-Mail-Weiterleitungen und Domains)',
+    legalEntity: 'Infomaniak Network SA, Genf, CH',
+    role: 'processor',
+    category: 'saasService',
+    country: 'CH',
+    transferMechanism: 'domestic',
+    purposes: [
+      'E-Mail-Weiterleitungen für Amts- und Gruppenadressen (zum Beispiel praesident@verein.ch)',
+      'Verwaltung der Domains der Mandanten',
+    ],
+    // Übermittelt wird die bevorzugte E-Mail-Adresse der aktuellen Amtsinhaberin oder des Amtsinhabers als
+    // Weiterleitungsziel; bei Gruppenadressen die Adressen der Mitglieder mit E-Mail-Freigabe «eingeschränkt»
+    // oder «öffentlich» (nicht «geschützt»). Die Zuordnung (`mailAliases`) selbst speichert keine Zieladressen.
+    dataClasses: ['contact'],
+    retentionText:
+      'Solange die Weiterleitung besteht; sie wird gelöscht, wenn das Amt unbesetzt, die Funktion deaktiviert oder archiviert wird',
+    securityMeasures: [
+      'TLS-verschlüsselte Übertragung',
+      'API-Schlüssel serverseitig im Secret Manager, nie im Client',
+      'Datenhaltung in der Schweiz',
+      'Ziele werden bei jedem Abgleich neu aus den Adressen berechnet und nirgends zusätzlich gespeichert',
+    ],
+    // Infomaniak-Seiten zu Auftragsverarbeitung und Datenschutz nicht geprüft — bewusst leer, bis sie geöffnet
+    // und bestätigt sind. Prüfung 5 meldet die Lücke.
+    dpaUrl: '',
+    privacyUrl: '',
+    contact: '',
+    // Kein Mandanten-Schalter: die Weiterleitungen gehören zum Block «relationship» (Ämter).
+    enabledWhen: byFeatureBlock('relationship'),
+    cloudFunctions: ['infomaniak/onResponsibilityDocWritten', 'infomaniak/runMailAliasSweep', 'infomaniak/resendMailAliasConfirmation'],
+    memberNoticeDe:
+      'Wenn du ein Amt innehast oder in einer Gruppe mit Gruppenadresse bist, wurde deine E-Mail-Adresse als Weiterleitungsziel an den Schweizer Mail-Dienst übermittelt. Die Weiterleitung wird gelöscht, sobald du das Amt abgibst oder deine E-Mail-Freigabe auf «geschützt» stellst.',
+  },
 ] as const;
 
 /**

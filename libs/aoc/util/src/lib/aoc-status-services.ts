@@ -14,6 +14,10 @@ export const PINGEN_PART_BALANCE = 'Guthaben';
 export const PINGEN_PART_LAST_WEBHOOK = 'Letzter Webhook';
 export const PINGEN_PART_SELFTEST = 'Webhook-Selbsttest';
 
+/** Spec 1.186: the Infomaniak row (mail aliases and domains). Internal: one list call on the scs mail hosting. */
+export const INFOMANIAK_SERVICE_ID = 'infomaniak';
+export const INFOMANIAK_PART_API = 'Erreichbarkeit';
+
 export type StatusLevel = 'ok' | 'degraded' | 'down' | 'maintenance' | 'unknown';
 
 export interface StatusPart {
@@ -137,6 +141,8 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   { id: PINGEN_SERVICE_ID, name: 'Pingen', statusUrl: 'https://status.pingen.com', source: 'internal', featureBlocks: ['subject'], parts: [
     { label: PINGEN_PART_BALANCE }, { label: PINGEN_PART_LAST_WEBHOOK }, { label: PINGEN_PART_SELFTEST },
   ] },
+  // Infomaniak (mail forwarding of role addresses, domains). Shown with the relationship block (responsibilities); status page verified 2026-11-29.
+  { id: INFOMANIAK_SERVICE_ID, name: 'Infomaniak', statusUrl: 'https://infomaniakstatus.com', source: 'internal', featureBlocks: ['relationship'], parts: [{ label: INFOMANIAK_PART_API }] },
   linkOnly('mailtrap', 'Mailtrap', 'https://status.mailtrap.info', ['auth']),
   // Block 'auth' is a core block, so the row shows for every tenant (mailtrap precedent).
   linkOnly('stripe', 'Stripe', 'https://status.stripe.com', ['auth']),

@@ -51,6 +51,12 @@ describe('AOC_STATUS_SERVICES', () => {
     expect(service('pingen').feedUrl).toBeUndefined();
   });
 
+  it('gives the internal Infomaniak row a verified status page, one part and the relationship block (1.186)', () => {
+    expect(service('infomaniak')).toMatchObject({ source: 'internal', statusUrl: 'https://infomaniakstatus.com', featureBlocks: ['relationship'] });
+    expect(service('infomaniak').parts.map(p => p.label)).toEqual(['Erreichbarkeit']);
+    expect(service('infomaniak').feedUrl).toBeUndefined();
+  });
+
   it('gives a link-only service no parts and no feed url', () => {
     for (const s of AOC_STATUS_SERVICES.filter(x => x.source === 'none')) {
       expect(s.parts, s.id).toEqual([]);
