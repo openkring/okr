@@ -323,7 +323,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     memberNoticeDe:
       'Bei Video-Sitzungen wird nichts gespeichert: Bild und Ton werden nur während der Sitzung weitergeleitet. Nach dem Ende einer Sitzung liegen auf dem Server keine Daten von dir, die gelöscht werden müssten.',
     enabledWhen: byFeatureBlock('video'),
-    cloudFunctions: ['calendar/online-meeting'],
+    cloudFunctions: ['calendar/online-meeting', 'video/video-call'],
   },
   {
     key: 'gemini',
