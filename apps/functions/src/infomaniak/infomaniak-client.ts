@@ -39,7 +39,14 @@ const PER_PAGE = 100;
 const MAX_PAGES = 100;
 
 export class InfomaniakError extends Error {
-  constructor(message: string, public readonly status: number, public readonly retryable: boolean, public readonly conflict: boolean) {
+  /**
+   * `unknownOutcome`: the create was accepted but could not be read back, so the redirection may exist without the
+   * caller knowing its id. Set only by createRedirection's read-back.
+   */
+  constructor(
+    message: string, public readonly status: number, public readonly retryable: boolean, public readonly conflict: boolean,
+    public readonly unknownOutcome = false,
+  ) {
     super(message);
     this.name = 'InfomaniakError';
   }
@@ -121,8 +128,15 @@ export function createInfomaniakClient(token: string, fetchFn: typeof fetch = fe
 
     async createRedirection(hostingId, localPart, targets) {
       await request('POST', base(hostingId), { name: localPart, targets });
-      const created = (await list(hostingId)).find((r) => r.address.split('@')[0]?.toLowerCase() === localPart.toLowerCase());
-      if (!created) throw new InfomaniakError(`Infomaniak redirection ${localPart} not found after creation`, 0, true, false);
+      let listed: ProviderRedirection[];
+      try {
+        listed = await list(hostingId);
+      } catch (e) {
+        if (!(e instanceof InfomaniakError)) throw e;
+        throw new InfomaniakError(`${e.message} (read-back after creating ${localPart})`, e.status, true, false, true);
+      }
+      const created = listed.find((r) => r.address.split('@')[0]?.toLowerCase() === localPart.toLowerCase());
+      if (!created) throw new InfomaniakError(`Infomaniak redirection ${localPart} not found after creation`, 0, true, false, true);
       return created;
     },
 

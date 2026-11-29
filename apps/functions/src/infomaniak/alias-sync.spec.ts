@@ -83,7 +83,7 @@ describe('syncResponsibilityAlias', () => {
     });
     expect(result.error).toBeUndefined();
     expect(writes).toHaveLength(2);
-    expect(writes[0]).toMatchObject({ state: 'pending', providerId: '', address: 'praesident@club.ch', targetsHash: '' });
+    expect(writes[0]).toMatchObject({ state: 'pending', providerId: '', address: 'praesident@club.ch', targetsHash: targetsHash(['anna@x.ch']) });
     expect(writes[1]).toEqual(result);
   });
 
@@ -274,12 +274,12 @@ describe('syncResponsibilityAlias', () => {
   });
 
   it('R8: a create whose read-back fails leaves the row pending; the next run adopts it without a create', async () => {
-    const err = new InfomaniakError('not found after creation', 0, true, false);
+    const err = new InfomaniakError('not found after creation', 0, true, false, true);
     const first = fakeClient([], { method: 'createReadBack', error: err });
     const { store, writes } = fakeStore();
     await expect(syncResponsibilityAlias(deps(first.client, store), role())).rejects.toBe(err);
     const last = writes[writes.length - 1];
-    expect(last).toMatchObject({ state: 'pending', providerId: '', address: 'praesident@club.ch' });
+    expect(last).toMatchObject({ state: 'pending', providerId: '', address: 'praesident@club.ch', targetsHash: targetsHash(['anna@x.ch']), errorDetail: 'not found after creation' });
 
     // same targets at the provider: adopted with no write call
     const second = fakeClient([redirection('lost', 'praesident@club.ch', [['anna@x.ch', false]])]);
@@ -288,12 +288,72 @@ describe('syncResponsibilityAlias', () => {
     expect(adopted).toMatchObject({ providerId: 'lost', state: 'unconfirmed', unconfirmedCount: 1 });
   });
 
-  it('R8: an adopted lost create with different targets gets one setTargets', async () => {
+  it('R8: an adopted lost create whose wanted targets changed since gets one setTargets', async () => {
     const { client, calls } = fakeClient([redirection('lost', 'praesident@club.ch', [['old@x.ch', false]])]);
-    const { store } = fakeStore(row({ providerId: '', targetsHash: '', state: 'pending' }));
+    const { store } = fakeStore(row({ providerId: '', targetsHash: targetsHash(['old@x.ch']), state: 'pending' }));
     const result = await syncResponsibilityAlias(deps(client, store), role());
     expect(calls).toEqual([['listRedirections', HOSTING], ['setTargets', HOSTING, 'lost', ['anna@x.ch']]]);
     expect(result).toMatchObject({ providerId: 'lost', state: 'unconfirmed' });
+  });
+
+  it('R8b: a pending row whose hash does not match the same-address redirection: address-taken, no write calls', async () => {
+    const { client, calls } = fakeClient([redirection('foreign', 'praesident@club.ch', [['someone@x.ch', true]])]);
+    const { store } = fakeStore(row({ providerId: '', targetsHash: targetsHash(['anna@x.ch']), state: 'pending' }));
+    const result = await syncResponsibilityAlias(deps(client, store), role());
+    expect(calls).toEqual([['listRedirections', HOSTING]]);
+    expect(result).toMatchObject({ state: 'error', error: 'address-taken', providerId: '' });
+  });
+
+  describe('R8b: a lost create is removed on every exit that does not adopt it', () => {
+    const lost = () => fakeClient([redirection('lost', 'praesident@club.ch', [['anna@x.ch', false]])]);
+    const pendingRow = () => row({ providerId: '', targetsHash: targetsHash(['anna@x.ch']), state: 'pending' });
+
+    it('rule 1 (alias turned off)', async () => {
+      const { client, calls } = lost();
+      const { store } = fakeStore(pendingRow());
+      const result = await syncResponsibilityAlias(deps(client, store), role({ hasManagedAlias: false }));
+      expect(calls).toEqual([['listRedirections', HOSTING], ['deleteRedirection', HOSTING, 'lost']]);
+      expect(result.state).toBe('disabled');
+    });
+    it('rule 3 (reserved address)', async () => {
+      const { client, calls } = lost();
+      const { store } = fakeStore(pendingRow());
+      const result = await syncResponsibilityAlias(deps(client, store), role({ email: 'admin@club.ch' }));
+      expect(calls).toEqual([['listRedirections', HOSTING], ['deleteRedirection', HOSTING, 'lost']]);
+      expect(result).toMatchObject({ state: 'error', error: 'provider' });
+    });
+    it('rule 4 (no target)', async () => {
+      const { client, calls } = lost();
+      const { store } = fakeStore(pendingRow());
+      const result = await syncResponsibilityAlias(deps(client, store, { reader: reader({}) }), role());
+      expect(calls).toEqual([['listRedirections', HOSTING], ['deleteRedirection', HOSTING, 'lost']]);
+      expect(result).toMatchObject({ state: 'error', error: 'no-target' });
+    });
+    it('rule 5 (address changed)', async () => {
+      const { client, calls } = lost();
+      const { store } = fakeStore(pendingRow());
+      const result = await syncResponsibilityAlias(deps(client, store), role({ email: 'vorsitz@club.ch' }));
+      expect(calls).toEqual([
+        ['listRedirections', HOSTING], ['deleteRedirection', HOSTING, 'lost'],
+        ['listRedirections', HOSTING], ['createRedirection', HOSTING, 'vorsitz', ['anna@x.ch']],
+      ]);
+      expect(result).toMatchObject({ address: 'vorsitz@club.ch', providerId: 'new-1' });
+    });
+    it('a same-address redirection with different targets is left untouched on an exit run', async () => {
+      const { client, calls } = fakeClient([redirection('foreign', 'praesident@club.ch', [['someone@x.ch', true]])]);
+      const { store } = fakeStore(pendingRow());
+      const result = await syncResponsibilityAlias(deps(client, store), role({ hasManagedAlias: false }));
+      expect(calls).toEqual([['listRedirections', HOSTING]]);
+      expect(result.state).toBe('disabled');
+    });
+    it('a provider error during the cleanup keeps the row pending', async () => {
+      const err = new InfomaniakError('slow down', 429, true, false);
+      const { client } = fakeClient([], { method: 'listRedirections', error: err });
+      const { store, writes } = fakeStore(pendingRow());
+      await expect(syncResponsibilityAlias(deps(client, store), role({ hasManagedAlias: false }))).rejects.toBe(err);
+      expect(writes).toHaveLength(1);
+      expect(writes[0]).toMatchObject({ state: 'pending', providerId: '', targetsHash: targetsHash(['anna@x.ch']), errorDetail: 'slow down', lastSyncAt: NOW });
+    });
   });
 
   it('R8: a non-pending row with an address match is address-taken, no write calls', async () => {
@@ -353,12 +413,22 @@ describe('syncResponsibilityAlias', () => {
     expect(writes[0]).toMatchObject({ state: 'error', error: 'provider', errorDetail: 'slow down', lastSyncAt: NOW });
   });
 
-  it('a retryable error after the old redirection was deleted records providerId empty', async () => {
+  it('a retryable error on the create POST after the old redirection was deleted: error/provider, providerId empty, rethrown', async () => {
     const err = new InfomaniakError('down', 503, true, false);
     const { client } = fakeClient([], { method: 'createRedirection', error: err });
     const { store, writes } = fakeStore(row());
     await expect(syncResponsibilityAlias(deps(client, store), role({ email: 'vorsitz@club.ch' }))).rejects.toBe(err);
-    expect(writes[0]).toMatchObject({ providerId: '', address: 'vorsitz@club.ch' });
+    expect(writes.map((w) => w.state)).toEqual(['pending', 'error']);
+    expect(writes[1]).toMatchObject({ error: 'provider', providerId: '', targetsHash: '', address: 'vorsitz@club.ch' });
+  });
+
+  it('a non-provider error thrown by the create leaves the pending pre-write and is rethrown', async () => {
+    const err = new Error('socket hang up');
+    const { client } = fakeClient([], { method: 'createRedirection', error: err });
+    const { store, writes } = fakeStore();
+    await expect(syncResponsibilityAlias(deps(client, store), role())).rejects.toBe(err);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ state: 'pending', providerId: '', targetsHash: targetsHash(['anna@x.ch']) });
   });
 });
 

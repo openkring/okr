@@ -124,4 +124,26 @@ describe('infomaniak client', () => {
       .mockResolvedValueOnce(json(200, { result: 'success', data: [], page: 1, pages: 1 }));
     await expect(createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch'])).rejects.toBeInstanceOf(InfomaniakError);
   });
+
+  it('a read-back that does not find the created redirection has an unknown outcome', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(json(201, { result: 'success', data: true }))
+      .mockResolvedValueOnce(json(200, { result: 'success', data: [], page: 1, pages: 1 }));
+    await expect(createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch'])).rejects.toMatchObject({ unknownOutcome: true, retryable: true });
+  });
+
+  it('a failed read-back after an accepted create has an unknown outcome', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(json(201, { result: 'success', data: true }))
+      .mockResolvedValueOnce(json(503, { result: 'error' }));
+    await expect(createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch'])).rejects.toMatchObject({ unknownOutcome: true, status: 503 });
+  });
+
+  it('a failed create POST has a known outcome', async () => {
+    const f = vi.fn().mockResolvedValueOnce(json(503, { result: 'error' }));
+    await expect(createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch'])).rejects.toMatchObject({ unknownOutcome: false, retryable: true });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
 });
