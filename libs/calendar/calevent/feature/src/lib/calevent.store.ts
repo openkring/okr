@@ -32,6 +32,7 @@ import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
 import { createComment } from '@okr/comment-util';
 import { openReport } from '@okr/shared-ui';
+import { isVideoEnabledIn } from '@okr/video-util';
 import { activeFirebaseApp } from '@okr/shared-config';
 import { OnlineMeetingLauncher } from './online-meeting.launcher';
 
@@ -1030,9 +1031,9 @@ export const CalEventStore = signalStore(
         });
       },
 
-      /** spec 1.184 §9: the tenant switched the Jitsi integration on (legacy configs have no `integrations`) */
+      /** spec 1.184 §9: the tenant has the video block (fail-closed) (legacy configs without enabledFeatures stay off) */
       isOnlineMeetingEnabled(): boolean {
-        return store.appStore.appConfig()?.integrations?.['jitsi'] === true;
+        return isVideoEnabledIn(store.appStore.appConfig()?.enabledFeatures);
       },
 
       /**

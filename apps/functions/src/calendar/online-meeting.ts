@@ -7,6 +7,7 @@ import { logger } from 'firebase-functions/v2';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { JITSI_DOMAIN } from '@okr/shared-constants';
+import { isVideoEnabledIn } from '@okr/video-util';
 import { zurichStoreDate, zurichStoreDateTime, type OnlineMeetingTokenResponse } from '@okr/shared-util-core';
 import { isActiveMembership } from '../newsletter/tenant-link.logic';
 import { decideOnlineMeetingAccess, isValidCalEventKey, onlineMeetingRoomName, passExpiry, signJitsiJwt, type OnlineMeetingFacts } from './online-meeting.logic';
@@ -32,11 +33,11 @@ async function gatherFacts(db: Firestore, uid: string, calEventKey: string, user
   const evSnap = await db.collection('calevents').doc(calEventKey).get();
   const ev = evSnap.exists ? (evSnap.data() as Doc) : undefined;
   const base = { personKey, callerTenants: (user['tenants'] ?? []) as string[], now };
-  if (!ev) return { ...base, event: undefined, integrationOn: false, isAdmin: false, isCalendarGroupMember: false, meetings: [] };
+  if (!ev) return { ...base, event: undefined, videoOn: false, isAdmin: false, isCalendarGroupMember: false, meetings: [] };
 
   const eventTenant: string = (ev['tenants'] ?? [])[0] ?? '';
   const cfg = eventTenant ? await db.collection('app-config').doc(eventTenant).get() : undefined;
-  const integrationOn = cfg?.data()?.['integrations']?.['jitsi'] === true;
+  const videoOn = isVideoEnabledIn(cfg?.data()?.['enabledFeatures']);
 
   let isCalendarGroupMember = false;
   for (const calKey of (ev['calendars'] ?? []) as string[]) {
@@ -76,7 +77,7 @@ async function gatherFacts(db: Firestore, uid: string, calEventKey: string, user
       attendees: ev['attendees'] ?? [],
       responsiblePersons: ev['responsiblePersons'] ?? [],
     },
-    integrationOn,
+    videoOn,
     isAdmin: user['roles']?.['admin'] === true,
     isCalendarGroupMember,
     meetings,

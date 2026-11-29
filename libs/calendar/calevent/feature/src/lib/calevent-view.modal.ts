@@ -20,6 +20,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
 
 import { LocationService } from '@okr/location-data-access';
 import { TransitConnections } from '@okr/mobility-transit-feature';
+import { isVideoEnabledIn } from '@okr/video-util';
 import { TRANSIT_I18N_KEYS, eventTransitTimes, locationPoint } from '@okr/mobility-transit-util';
 
 import { AttendeesAccordion } from './attendees-accordion';
@@ -250,7 +251,7 @@ export class CalEventViewModal {
   /** device clock as StoreDateTime, ticking every 30 s so the join button opens on time (spec 1.184) */
   protected readonly now = signal(getTodayStr(DateFormat.StoreDateTime));
   protected readonly onlineMeetingWindow = computed(() => getOfferedOnlineMeetingWindow(
-    this.calevent(), this.appStore.appConfig()?.integrations?.['jitsi'] === true, this.now()));
+    this.calevent(), isVideoEnabledIn(this.appStore.appConfig()?.enabledFeatures), this.now()));
 
   constructor() {
     const timer = setInterval(() => this.now.set(getTodayStr(DateFormat.StoreDateTime)), 30_000);

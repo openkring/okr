@@ -14,13 +14,13 @@ export type OnlineMeetingEvent = {
 
 /**
  * The join window of an event while the join action is offered: the event is an online meeting, the
- * tenant enabled the integration and the window is not over yet. Undefined hides the button and the
+ * tenant has the video block and the window is not over yet. Undefined hides the button and the
  * ActionSheet entry. The client only hides what cannot work; the callable is the real gate.
  * A legacy event has no `isOnlineMeeting` field, so it is read with `?? false`.
  * @param now StoreDateTime `yyyyMMddHHmmss` of the device clock
  */
-export function getOfferedOnlineMeetingWindow(ev: OnlineMeetingEvent | undefined, integrationOn: boolean, now: string): OnlineMeetingWindow | undefined {
-  if (!ev || !integrationOn || !(ev.isOnlineMeeting ?? false) || ev.state === 'cancelled') return undefined;
+export function getOfferedOnlineMeetingWindow(ev: OnlineMeetingEvent | undefined, videoOn: boolean, now: string): OnlineMeetingWindow | undefined {
+  if (!ev || !videoOn || !(ev.isOnlineMeeting ?? false) || ev.state === 'cancelled') return undefined;
   const window = getOnlineMeetingWindow(ev);
   if (!window || getOnlineMeetingPhase(window, now) === 'over') return undefined;
   return window;

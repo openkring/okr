@@ -66,6 +66,9 @@
     },
     {
       "path": "../../calevent/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../video/util/tsconfig.lib.json"
     }
   ]
 }

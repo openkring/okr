@@ -78,6 +78,9 @@
     },
     {
       "path": "../../../relationship/mandate/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../video/util/tsconfig.lib.json"
     }
   ]
 }

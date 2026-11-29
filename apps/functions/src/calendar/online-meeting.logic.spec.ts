@@ -16,7 +16,7 @@ const EVENT = {
 function facts(over: Partial<OnlineMeetingFacts> = {}): OnlineMeetingFacts {
   return {
     event: { ...EVENT },
-    integrationOn: true,
+    videoOn: true,
     callerTenants: ['scs'],
     personKey: 'p1',
     isAdmin: false,
@@ -36,7 +36,7 @@ const refused = (f: OnlineMeetingFacts) => {
 describe('decideOnlineMeetingAccess refusals', () => {
   it('no event', () => expect(refused(facts({ event: undefined }))).toBe('not-found'));
   it('archived', () => expect(refused(facts({ event: ev({ isArchived: true }) }))).toBe('not-found'));
-  it('integration off', () => expect(refused(facts({ integrationOn: false }))).toBe('not-enabled'));
+  it('video block off', () => expect(refused(facts({ videoOn: false }))).toBe('not-enabled'));
   it('foreign tenant', () => expect(refused(facts({ callerTenants: ['kring'] }))).toBe('not-found'));
   it('cancelled', () => expect(refused(facts({ event: ev({ state: 'cancelled' }) }))).toBe('cancelled'));
   it('not online', () => expect(refused(facts({ event: ev({ isOnlineMeeting: false }) }))).toBe('not-online'));
@@ -47,7 +47,7 @@ describe('decideOnlineMeetingAccess refusals', () => {
   });
   it('over', () => expect(refused(facts({ now: '20261201203100' }))).toBe('over'));
   it('full-day', () => expect(refused(facts({ event: ev({ fullDay: true }) }))).toBe('not-online'));
-  it('not-enabled wins over not-found tenant', () => expect(refused(facts({ integrationOn: false, callerTenants: ['x'] }))).toBe('not-enabled'));
+  it('not-enabled wins over not-found tenant', () => expect(refused(facts({ videoOn: false, callerTenants: ['x'] }))).toBe('not-enabled'));
   it('empty personKey', () => expect(refused(facts({ personKey: '', isCalendarGroupMember: true }))).toBe('not-member'));
   it('no source', () => expect(refused(facts())).toBe('not-member'));
 });

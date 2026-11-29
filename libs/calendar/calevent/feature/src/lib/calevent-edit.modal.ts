@@ -12,6 +12,7 @@ import { CalEventForm } from '@okr/calendar-calevent-ui';
 import { DocumentsAccordion } from '@okr/content-document-feature';
 import { CommentsAccordion } from '@okr/comment-feature';
 import { CALEVENT_I18N_KEYS, CaleventI18n, isPersonalCalevent } from '@okr/calendar-calevent-util';
+import { isVideoEnabledIn } from '@okr/video-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 import { AttendeesAccordion } from './attendees-accordion';
@@ -132,7 +133,7 @@ export class CalEventEditModal {
   protected readonly allTags = computed(() => this.tagModel() ? this.appStore.getTags(this.tagModel()) : this.tags());
   public tenantId = input.required<string>();
   /** spec 1.184: the «Online-Sitzung» toggle only shows when the tenant enabled Jitsi */
-  protected readonly jitsiEnabled = computed(() => this.appStore.appConfig()?.integrations?.['jitsi'] === true);
+  protected readonly jitsiEnabled = computed(() => isVideoEnabledIn(this.appStore.appConfig()?.enabledFeatures));
   public locale = input.required<string>();
   public locations = input<LocationModel[]>([]);
   public readOnly = input(true);

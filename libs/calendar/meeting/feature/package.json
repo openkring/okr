@@ -28,6 +28,7 @@
     "@okr/relationship-mandate-feature": "*",
     "@okr/calendar-calevent-data-access": "*",
     "@okr/calendar-calevent-util": "*",
-    "@okr/calendar-calevent-feature": "*"
+    "@okr/calendar-calevent-feature": "*",
+    "@okr/video-util": "*"
   }
 }

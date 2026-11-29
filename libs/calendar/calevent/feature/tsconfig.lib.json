@@ -53,6 +53,7 @@
     { "path": "../../../subject/address/util/tsconfig.lib.json" },
     { "path": "../../../subject/group/util/tsconfig.lib.json" },
     { "path": "../../../system/alias/data-access/tsconfig.lib.json" },
-    { "path": "../../../user/data-access/tsconfig.lib.json" }
+    { "path": "../../../user/data-access/tsconfig.lib.json" },
+    { "path": "../../../video/util/tsconfig.lib.json" }
   ]
 }

@@ -21,7 +21,7 @@ export type OnlineMeetingFacts = {
         responsiblePersons?: { key: string }[];
       }
     | undefined;
-  integrationOn: boolean;
+  videoOn: boolean;
   callerTenants: string[];
   personKey: string;
   isAdmin: boolean;
@@ -40,7 +40,7 @@ const refuse = (reason: OnlineMeetingRefusal, opensAt?: string): OnlineMeetingDe
 export function decideOnlineMeetingAccess(f: OnlineMeetingFacts): OnlineMeetingDecision {
   const ev = f.event;
   if (!ev || ev.isArchived) return refuse('not-found');
-  if (!f.integrationOn) return refuse('not-enabled');
+  if (!f.videoOn) return refuse('not-enabled');
   if (!f.callerTenants.some((t) => ev.tenants.includes(t))) return refuse('not-found');
   if (ev.state === 'cancelled') return refuse('cancelled');
   if (ev.isOnlineMeeting !== true) return refuse('not-online');

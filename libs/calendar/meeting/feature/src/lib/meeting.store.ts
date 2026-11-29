@@ -22,6 +22,7 @@ import { openBulkEmailFlow, type VersandRecipient } from '@okr/content-pdf-templ
 import { EsignService } from '@okr/content-esign-data-access';
 import { MembershipService } from '@okr/relationship-membership-data-access';
 import { MandateStore } from '@okr/relationship-mandate-feature';
+import { isVideoEnabledIn } from '@okr/video-util';
 import { TaskService } from '@okr/project-task-data-access';
 
 export type MeetingState = {
@@ -121,7 +122,7 @@ export const MeetingStore = signalStore(
      * ActionSheet opens; a read slower than `waitMs` (offline) offers nothing rather than holding the sheet.
      */
     async onlineMeetingEventOf(meeting: MeetingModel, waitMs = 1500): Promise<CalEventModel | undefined> {
-      if (!meeting.calEventKey || store.appStore.appConfig()?.integrations?.['jitsi'] !== true) return undefined;
+      if (!meeting.calEventKey || !isVideoEnabledIn(store.appStore.appConfig()?.enabledFeatures)) return undefined;
       const calevent = await Promise.race([
         firstValueFrom(store.calEventService.read(meeting.calEventKey)).catch(() => undefined),
         new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), waitMs)),
