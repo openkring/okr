@@ -588,8 +588,9 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     dpaUrl: '',
     privacyUrl: '',
     contact: '',
-    // Kein Mandanten-Schalter: die Weiterleitungen gehören zum Block «relationship» (Ämter).
-    enabledWhen: byFeatureBlock('relationship'),
+    // Kein Schalter in `integrations`: Infomaniak wird erst genutzt, wenn der Mandant ein Mail-Hosting hat (`mailHostingId`).
+    // Ohne Hosting geht nie eine Adresse dorthin.
+    enabledWhen: (config) => typeof config?.mailHostingId === 'string' && config.mailHostingId.trim() !== '',
     cloudFunctions: ['infomaniak/onResponsibilityDocWritten', 'nightlyMaintenance', 'infomaniak/resendMailAliasConfirmation'],
     memberNoticeDe:
       'Wenn du ein Amt innehast, wurde deine bevorzugte E-Mail-Adresse als Weiterleitungsziel der Amtsadresse an den Schweizer Mail-Dienst Infomaniak übermittelt; die Weiterleitung endet, wenn du das Amt abgibst. Bist du Mitglied einer Gruppe mit Gruppenadresse, wird deine Adresse nur verwendet, wenn deine E-Mail-Freigabe «eingeschränkt» oder «öffentlich» ist; bei «geschützt» wird sie nicht verwendet.',

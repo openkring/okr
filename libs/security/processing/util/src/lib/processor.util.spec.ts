@@ -79,8 +79,10 @@ describe('PROCESSOR_CATALOGUE', () => {
     const infomaniak = PROCESSOR_CATALOGUE.find((p) => p.key === 'infomaniak');
     expect(infomaniak).toMatchObject({ legalEntity: expect.stringContaining('Infomaniak Network SA'), country: 'CH', role: 'processor', dpaUrl: '', privacyUrl: '' });
     expect(infomaniak?.cloudFunctions).toEqual(expect.arrayContaining(['infomaniak/onResponsibilityDocWritten']));
-    expect(activeProcessors(config({ enabledFeatures: ['relationship'] })).map((p) => p.key)).toContain('infomaniak');
-    expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('infomaniak');
+    // listed only when the tenant has a mail hosting: without one no address is ever sent to Infomaniak
+    expect(activeProcessors(config({ enabledFeatures: ['relationship'], mailHostingId: '' })).map((p) => p.key)).not.toContain('infomaniak');
+    expect(activeProcessors(config({ enabledFeatures: ['relationship'] })).map((p) => p.key)).not.toContain('infomaniak');
+    expect(activeProcessors(config({ enabledFeatures: ['relationship'], mailHostingId: '123' })).map((p) => p.key)).toContain('infomaniak');
   });
 
   it('never ships a fabricated link — a url is either empty or absolute https', () => {
