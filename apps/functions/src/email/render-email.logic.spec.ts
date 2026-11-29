@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asLayoutChoice, isUsableEmailTemplate, layoutHasContent, layoutTargetFor, placeResetLink } from './render-email.logic';
+import { asLayoutChoice, isUsableEmailTemplate, layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink } from './render-email.logic';
 
 describe('isUsableEmailTemplate', () => {
   const ok = { kind: 'emailText', tenants: ['system'], currentVersion: 1 } as const;
@@ -132,5 +132,15 @@ describe('layoutTargetFor', () => {
     expect(layoutTargetFor('news_scs', 'scs')).toEqual({ mode: 'key', key: 'news_scs', own: true });
     expect(layoutTargetFor('news_p13', 'scs')).toEqual({ mode: 'key', key: 'news_p13', own: false });
     expect(layoutTargetFor('email-layout_p13', 'scs')).toEqual({ mode: 'key', key: 'email-layout_p13', own: false });
+  });
+});
+
+describe('layoutWidthVariables', () => {
+  it('fills the width and the breakpoint of a wide layout', () => {
+    expect(layoutWidthVariables(700)).toEqual({ mail_width: '700', mail_breakpoint: '720' });
+  });
+
+  it('is the seeded 500 / 520 for a normal or a legacy layout', () => {
+    for (const raw of [500, undefined, 'wide', 900]) expect(layoutWidthVariables(raw)).toEqual({ mail_width: '500', mail_breakpoint: '520' });
   });
 });

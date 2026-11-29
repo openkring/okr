@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAIL_CONTENT_WIDTH, isMailTextPicture, isTrackingPicture, mailCaptionPosition, mailPictureWidth } from './mail-picture.util';
+import {
+  MAIL_CONTENT_WIDTH, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, isMailTextPicture, isTrackingPicture, mailCaptionPosition, mailContentWidth, mailLayoutWidth, mailPictureWidth,
+} from './mail-picture.util';
 
 describe('mailPictureWidth', () => {
   it.each<[unknown, object]>([
@@ -52,4 +54,27 @@ describe('isMailTextPicture', () => {
     {}, { src: '' }, { src: 'http://a.ch/a.jpg' }, { src: 'data:image/png;base64,AAAA' }, { src: '/a.jpg' }, { src: 'ftp://a.ch/a.jpg' },
     { src: 'https://a.ch/a.gif', width: '1', height: '1' }, { src: 'tenant/scs/a.jpg', style: 'height:2px' },
   ])('leaves out %j', (attributes) => expect(isMailTextPicture(attributes)).toBe(false));
+});
+
+describe('mailLayoutWidth', () => {
+  it('is wide only for the wide width, else normal', () => {
+    expect(mailLayoutWidth(700)).toBe(MAIL_WIDE_LAYOUT_WIDTH);
+    for (const raw of [500, undefined, null, '700', 640, 0, {}]) expect(mailLayoutWidth(raw)).toBe(MAIL_LAYOUT_WIDTH);
+  });
+});
+
+describe('mailContentWidth', () => {
+  it('is the layout without its padding', () => {
+    expect(mailContentWidth(500)).toBe(MAIL_CONTENT_WIDTH);
+    expect(mailContentWidth(700)).toBe(640);
+    expect(mailContentWidth(1234)).toBe(MAIL_CONTENT_WIDTH);
+  });
+});
+
+describe('mailPictureWidth in a wide layout', () => {
+  it('caps a px width at the content it is given', () => {
+    expect(mailPictureWidth('900px', 640, 640)).toEqual({ px: 640 });
+    expect(mailPictureWidth('600px', 640, 640)).toEqual({ px: 600 });
+    expect(mailPictureWidth('600px')).toEqual({ px: 440 });
+  });
 });

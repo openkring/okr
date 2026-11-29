@@ -1,7 +1,7 @@
 // apps/functions/src/email/render-email.logic.ts
 // Pure decisions of the email renderer. The Firestore-backed renderer builds on these.
 import { EmailLayoutChoice, EmailLayoutKey, EmailPlainLayoutKey, type TemplateKind } from '@okr/shared-models';
-import { forkKeyFor } from '@okr/shared-util-core';
+import { forkKeyFor, mailLayoutWidth } from '@okr/shared-util-core';
 
 /** The slice of a `templates/{id}` doc the renderer reads. Legacy docs have no `kind`. */
 export interface StoredTemplate {
@@ -10,6 +10,8 @@ export interface StoredTemplate {
   isArchived?: boolean;
   currentVersion?: number;
   sampleData?: string;
+  /** emailLayout only: 700 for a wide layout; anything else (a legacy doc lacks it) is the normal width (`mailLayoutWidth`) */
+  mailWidth?: unknown;
 }
 
 /** The `tenants` entry of a shared email template: the operator's, used by every tenant. */
@@ -102,4 +104,16 @@ export function layoutTargetFor(layout: unknown, tenantId: string): LayoutTarget
   if (choice === 'standard' || choice === EmailLayoutKey || choice === forkKeyFor(EmailLayoutKey, tenantId)) return { mode: 'standard' };
   if (choice === 'plain' || choice === EmailPlainLayoutKey || choice === forkKeyFor(EmailPlainLayoutKey, tenantId)) return { mode: 'plain' };
   return { mode: 'key', key: choice, own: choice.endsWith('_' + tenantId) };
+}
+
+/** How far a layout's breakpoint stands beyond its width: below it, the layout is as wide as the screen (the seeded 500 / 520). */
+export const MAIL_BREAKPOINT_MARGIN = 20;
+
+/**
+ * What a layout writes instead of a fixed width: `{{mail_width}}px` and `{{mail_breakpoint}}px` (the `@media` boundary). Filled
+ * from the layout's own `mailWidth`, so a wide layout is drawn wide and the server lays its blocks out for that width.
+ */
+export function layoutWidthVariables(mailWidth: unknown): { mail_width: string; mail_breakpoint: string } {
+  const width = mailLayoutWidth(mailWidth);
+  return { mail_width: String(width), mail_breakpoint: String(width + MAIL_BREAKPOINT_MARGIN) };
 }

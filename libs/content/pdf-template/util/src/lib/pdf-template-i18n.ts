@@ -80,6 +80,7 @@ export const TEMPLATE_I18N_KEYS = {
   sample_data:         PFX + 'edit.sample_data',
   qr_slip:             PFX + 'edit.qr_slip',
   qr_slip_amount:      PFX + 'edit.qr_slip_amount',
+  mail_wide:           PFX + 'edit.mail_wide',
   payee_org:           PFX + 'edit.payee_org',
   address_window:      PFX + 'edit.address_window',
   address_window_none: PFX + 'edit.address_window_none',

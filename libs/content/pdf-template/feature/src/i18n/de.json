@@ -341,6 +341,7 @@
     "sample_data": "Beispieldaten (JSON)",
     "qr_slip": "QR-Einzahlungsschein anhängen",
     "qr_slip_amount": "Betrag im Einzahlungsschein ausfüllen",
+    "mail_wide": "Breit auf dem Desktop (700 statt 500 Pixel; auf dem Handy bleibt die E-Mail so breit wie der Bildschirm)",
     "payee_org": "Zahlungsempfänger-Organisation (Org-ID, leer = Standard-Org)",
     "address_window": "Adressfenster im Couvert",
     "address_window_none": "Kein Fenster",

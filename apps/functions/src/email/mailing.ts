@@ -404,9 +404,11 @@ export function parsePageKey(raw: unknown): string | undefined {
  * The content of the caller's unsent mail page; a page that cannot be sent is a clear refusal, never a raw 500. The refusal
  * names the block at fault in its details, when there is one.
  */
-export async function mailPageContent(tenantId: string, pageKey: string, uid: string): Promise<MailContent & { page: MailPageModel }> {
+export async function mailPageContent(
+  tenantId: string, pageKey: string, uid: string, layout?: EmailLayoutChoice,
+): Promise<MailContent & { page: MailPageModel }> {
   try {
-    return await renderMailPage(tenantId, pageKey, uid);
+    return await renderMailPage(tenantId, pageKey, uid, layout);
   } catch (error) {
     if (error instanceof MailPageError) {
       throw new HttpsError('failed-precondition', error.code, error.blockId === undefined ? undefined : { blockId: error.blockId });
@@ -573,7 +575,7 @@ export const sendMailing = onCall(
         return { mailingKey: ref.id };
       }
       // rendered after every other check and before any money moves or file is stored
-      const content = await mailPageContent(tenantId, pageKey, uid);
+      const content = await mailPageContent(tenantId, pageKey, uid, layout);
       body = content.html;
       letterBody = letterBodyOf(content);
       sent = sentContentOf(content);

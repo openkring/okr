@@ -14,13 +14,13 @@ import {
   TemplateVersionModel,
   TemplateVersionSubcollection,
 } from '@okr/shared-models';
-import { forkKeyFor } from '@okr/shared-util-core';
+import { forkKeyFor, mailLayoutWidth } from '@okr/shared-util-core';
 import { getAppEmailConfig } from '../auth/email-templates';
 import { sanitizeEmailBody, sanitizeResetMail } from '../pdf/sanitize';
 import { compileTemplate } from '../pdf/template-cache';
 import { reportToSentry } from '../srv/sentry';
 import { htmlToText } from './html-to-text';
-import { isUsableEmailTemplate, layoutHasContent, layoutTargetFor, placeResetLink, SHARED_TEMPLATE_OWNER, StoredTemplate } from './render-email.logic';
+import { isUsableEmailTemplate, layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink, SHARED_TEMPLATE_OWNER, StoredTemplate } from './render-email.logic';
 
 type StoredVersion = Pick<TemplateVersionModel, 'html' | 'text' | 'subject' | 'status'>;
 
@@ -81,10 +81,12 @@ interface Resolved {
   html: string;
   text: string;
   subject: string;
+  /** the layout's width on a desktop (`mailLayoutWidth` of its doc); a text template carries it too, unused */
+  mailWidth: number;
 }
 
-function resolvedFrom(okey: string, version: number, v: Partial<StoredVersion>): Resolved {
-  return { okey, version, html: v.html ?? '', text: v.text ?? '', subject: v.subject ?? '' };
+function resolvedFrom(okey: string, version: number, v: Partial<StoredVersion>, doc?: StoredTemplate): Resolved {
+  return { okey, version, html: v.html ?? '', text: v.text ?? '', subject: v.subject ?? '', mailWidth: mailLayoutWidth(doc?.mailWidth) };
 }
 
 /**
@@ -94,7 +96,7 @@ function resolvedFrom(okey: string, version: number, v: Partial<StoredVersion>):
 async function readOwned(read: TemplateReader, okey: string, owner: string, kind: TemplateKind): Promise<Resolved | undefined> {
   const { doc, version } = await read(okey);
   const usable = version?.status === 'published' && isUsableEmailTemplate(doc, owner, kind);
-  return usable ? resolvedFrom(okey, doc?.currentVersion ?? 0, version) : undefined;
+  return usable ? resolvedFrom(okey, doc?.currentVersion ?? 0, version, doc) : undefined;
 }
 
 /** The tenant's own doc first, then the shared one; the first usable, published one wins. */
@@ -108,7 +110,7 @@ async function resolvePreview(read: TemplateReader, preview: { okey: string; ver
   if (!version || (kind !== 'emailLayout' && kind !== 'emailText')) {
     throw new EmailTemplateError('The previewed version is not an email template', 'bad-preview');
   }
-  return { kind, template: resolvedFrom(preview.okey, preview.version, version) };
+  return { kind, template: resolvedFrom(preview.okey, preview.version, version, doc) };
 }
 
 async function resolveLayout(read: TemplateReader, req: RenderEmailRequest, override?: Resolved): Promise<Resolved> {
@@ -131,6 +133,19 @@ async function resolveLayout(read: TemplateReader, req: RenderEmailRequest, over
   const plain = await resolveTemplate(read, req.tenantId, 'emailLayout', EmailPlainLayoutKey);
   if (!plain) throw new EmailTemplateError('No usable email layout', 'no-layout');
   return plain;
+}
+
+/**
+ * The width on a desktop of the layout a mail is sent in, so its blocks are laid out for it (`mailContentWidth`). A layout that
+ * cannot be resolved gives the normal width: the send itself refuses it later, with its own error.
+ */
+export async function layoutMailWidth(tenantId: string, layout: EmailLayoutChoice, read: TemplateReader = firestoreTemplateReader): Promise<number> {
+  try {
+    return (await resolveLayout(read, { tenantId, layout })).mailWidth;
+  } catch (error) {
+    if (error instanceof EmailTemplateError) return mailLayoutWidth(undefined);
+    throw error;
+  }
 }
 
 function compiled(t: Resolved, part: 'html' | 'text' | 'subject'): Promise<(vars: Record<string, string>) => string> {
@@ -185,8 +200,9 @@ export async function renderEmail(req: RenderEmailRequest, read: TemplateReader 
   if (!layoutHasContent(layout.html) || !layoutHasContent(layout.text)) {
     throw new EmailTemplateError('The email layout has no content slot', 'layout-without-content');
   }
-  const html = (await compiled(layout, 'html'))({ ...shared, content: contentHtml });
-  const text = (await compiled(layout, 'text'))({ ...shared, content: contentText });
+  const widths = layoutWidthVariables(layout.mailWidth);
+  const html = (await compiled(layout, 'html'))({ ...shared, ...widths, content: contentHtml });
+  const text = (await compiled(layout, 'text'))({ ...shared, ...widths, content: contentText });
   return { subject, html, text };
 }
 

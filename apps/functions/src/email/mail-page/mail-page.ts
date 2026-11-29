@@ -6,11 +6,13 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
 import { CalEventCollection, MailPageCollection, MailPageSectionCollection } from '@okr/shared-models';
-import type { CalEventModel, MailPageModel } from '@okr/shared-models';
-import { DateFormat, getTodayStr, MAX_MAIL_EVENTS, publicAppOrigin, upcomingEventLines, type MailEventLine } from '@okr/shared-util-core';
+import type { CalEventModel, EmailLayoutChoice, MailPageModel } from '@okr/shared-models';
+import { DateFormat, getTodayStr, mailContentWidth, MAX_MAIL_EVENTS, publicAppOrigin, upcomingEventLines, type MailEventLine } from '@okr/shared-util-core';
 
 import { mailColorOf } from '../../_shared/brand-color';
 import { sanitizeEmailBody } from '../../pdf/sanitize';
+import { layoutMailWidth } from '../render-email';
+import { asLayoutChoice } from '../render-email.logic';
 import { mailCalendarKeys, renderMailContent, type MailContent } from './mail-content';
 import { isReapableDraft, MAIL_PAGE_DRAFT_DAYS, mailPageRefusal } from './mail-page.logic';
 import { MailPageError, orderedMailSections, type MailSection } from './render-mail-page.logic';
@@ -21,8 +23,11 @@ const REFUSAL_TEXT = {
   sent: 'Die Mailseite wurde schon versendet.',
 } as const;
 
-/** Reads the page, its sections and the event lines of its sections and blocks, and renders the content of the mail. */
-export async function renderMailPage(tenantId: string, pageKey: string, uid: string): Promise<MailContent & { page: MailPageModel }> {
+/**
+ * Reads the page, its sections and the event lines of its sections and blocks, and renders the content of the mail, laid out for the
+ * width of its layout: `layout` (the one the caller sends in), else the one the page keeps.
+ */
+export async function renderMailPage(tenantId: string, pageKey: string, uid: string, layout?: EmailLayoutChoice): Promise<MailContent & { page: MailPageModel }> {
   const db = getFirestore();
   const pageRef = db.collection(MailPageCollection).doc(pageKey);
   const snap = await pageRef.get();
@@ -51,9 +56,10 @@ export async function renderMailPage(tenantId: string, pageKey: string, uid: str
   const appConfig = (await db.collection('app-config').doc(tenantId).get()).data();
   const appOrigin = publicAppOrigin(appConfig?.['appDomain'] as string | undefined, tenantId);
 
+  const contentWidth = mailContentWidth(await layoutMailWidth(tenantId, layout ?? asLayoutChoice(page.layout)));
   const { default: hb } = await import('handlebars');
   const content = await renderMailContent(page.sections ?? [], sections, {
-    hb, sanitize: sanitizeEmailBody, events: Object.fromEntries(events), appOrigin, color: mailColorOf(appConfig?.['brandColor']),
+    hb, sanitize: sanitizeEmailBody, events: Object.fromEntries(events), appOrigin, color: mailColorOf(appConfig?.['brandColor']), contentWidth,
   });
   return { ...content, page };
 }

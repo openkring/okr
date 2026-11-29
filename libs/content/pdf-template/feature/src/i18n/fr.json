@@ -341,6 +341,7 @@
     "sample_data": "Données d’exemple (JSON)",
     "qr_slip": "Joindre le bulletin de versement QR",
     "qr_slip_amount": "Indiquer le montant sur le bulletin de versement",
+    "mail_wide": "Large sur ordinateur (700 au lieu de 500 pixels ; sur un téléphone, l’e-mail garde la largeur de l’écran)",
     "payee_org": "Organisation bénéficiaire (ID org, vide = org par défaut)",
     "address_window": "Fenêtre d’adresse de l’enveloppe",
     "address_window_none": "Pas de fenêtre",

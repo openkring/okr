@@ -77,7 +77,7 @@ describe('renderEmailPreview of a mail page', () => {
 
   it('is the content alone for an old client, as before', async () => {
     expect(await preview({ layout: 'plain', attachmentName: 'a.pdf' })).toEqual({ body: '<p>Inhalt</p>', layout: 'plain', attachmentName: 'a.pdf' });
-    expect(state.pageAsked).toEqual([['scs', 'pg1', 'u1']]);
+    expect(state.pageAsked).toEqual([['scs', 'pg1', 'u1', 'plain']]);
   });
 
   it('shows the events of an old client too', async () => {

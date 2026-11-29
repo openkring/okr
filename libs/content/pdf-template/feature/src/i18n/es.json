@@ -341,6 +341,7 @@
     "sample_data": "Datos de ejemplo (JSON)",
     "qr_slip": "Adjuntar boletín de pago QR",
     "qr_slip_amount": "Indicar el importe en el boletín de pago",
+    "mail_wide": "Ancho en el escritorio (700 en lugar de 500 píxeles; en el móvil el correo sigue tan ancho como la pantalla)",
     "payee_org": "Organización beneficiaria (ID de org, vacío = org predeterminada)",
     "address_window": "Ventana de dirección del sobre",
     "address_window_none": "Sin ventana",

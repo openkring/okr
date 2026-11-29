@@ -16,12 +16,12 @@
   <title>{{app_name}}</title>
 
   <style type="text/css">
-    @media only screen and (min-width: 520px) {
-      .u-row { width: 500px !important; }
-      .u-row .u-col-100 { width: 500px !important; }
+    @media only screen and (min-width: {{mail_breakpoint}}px) {
+      .u-row { width: {{mail_width}}px !important; }
+      .u-row .u-col-100 { width: {{mail_width}}px !important; }
     }
 
-    @media only screen and (max-width: 520px) {
+    @media only screen and (max-width: {{mail_breakpoint}}px) {
       .u-row-container { max-width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; }
       .u-row { width: 100% !important; }
       .u-row .u-col { display: block !important; width: 100% !important; min-width: 320px !important; max-width: 100% !important; }
@@ -43,7 +43,7 @@
       <td align="center">
 
         <!-- Header / Logo: a small logo top right, no band -->
-        <div style="max-width:500px; margin:0 auto; background:#ffffff;">
+        <div style="max-width:{{mail_width}}px; margin:0 auto; background:#ffffff;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td align="right" style="padding:24px 30px 0 30px;">
@@ -57,7 +57,7 @@
         </div>
 
         <!-- Content -->
-        <div style="max-width:500px; margin:0 auto; background:#ffffff;">
+        <div style="max-width:{{mail_width}}px; margin:0 auto; background:#ffffff;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:30px; font-family:Arial,Helvetica,sans-serif; font-size:16px; line-height:1.4;">
@@ -68,7 +68,7 @@
         </div>
 
         <!-- Footer -->
-        <div style="max-width:500px; margin:0 auto; background:#ffffff;">
+        <div style="max-width:{{mail_width}}px; margin:0 auto; background:#ffffff;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td align="center" style="padding:10px; font-family:Arial,Helvetica,sans-serif; font-size:10px; color:#666666;">

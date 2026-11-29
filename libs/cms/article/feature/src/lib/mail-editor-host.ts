@@ -4,7 +4,7 @@ import { Component, DestroyRef, TemplateRef, computed, effect, inject, input, si
 import { IonButton, IonIcon, ModalController, ToastController } from '@ionic/angular';
 
 import {
-  ARTICLE_BLOCKS_MAX, ARTICLE_EDITOR_I18N_KEYS, MAIL_PROFILE, SECTION_I18N_KEYS, articleImageChoices, findBlock, firstTextId, mailBlocksFromArticle, teaserBlocks,
+  ARTICLE_BLOCKS_MAX, ARTICLE_EDITOR_I18N_KEYS, MAIL_PROFILE, SECTION_I18N_KEYS, mailProfileOf, articleImageChoices, findBlock, firstTextId, mailBlocksFromArticle, teaserBlocks,
   type ArticleEditorI18n, type ArticleUpload, type EditorHistory, type EditorState, type MailEditorContext, type MailEditorDraft,
 } from '@okr/cms-section-util';
 import { AppStore } from '@okr/shared-feature';
@@ -44,7 +44,7 @@ type History = EditorHistory<EditorState>;
     @if (head(); as head) {
       <div class="head"><ng-container [ngTemplateOutlet]="head" /></div>
     }
-    <okr-article-editor-surface [profile]="profile" [history]="draft().history()" (historyChange)="onHistory($event)" [errors]="draft().errors()"
+    <okr-article-editor-surface [profile]="profile()" [history]="draft().history()" (historyChange)="onHistory($event)" [errors]="draft().errors()"
       [articleImages]="articleImages()" [onUpload]="onUpload()" [storagePath]="storagePath()" [currentUser]="currentUser()"
       [eventLines]="eventLines()" [calendars]="calendars()" [mailTop]="layoutTop()" [mailFoot]="layoutFoot()" [active]="active()" [i18n]="i18n"
       [attr.inert]="draft().readOnly() ? '' : null" [attr.aria-busy]="draft().readOnly() ? 'true' : null">
@@ -77,7 +77,9 @@ export class MailEditorHost {
   /** asked at a key press: false while the composer closes or sends */
   public readonly active = input<() => boolean>(() => true);
 
-  protected readonly profile = MAIL_PROFILE;
+  /** the width of the mail's Vorlage on a desktop (`mailWidth`): the canvas is as wide as the mail */
+  public readonly mailWidth = input(MAIL_PROFILE.width.desktop ?? 500);
+  protected readonly profile = computed(() => mailProfileOf(this.mailWidth()));
   protected readonly i18n = inject(I18nService).translateAll({ ...SECTION_I18N_KEYS, ...ARTICLE_EDITOR_I18N_KEYS }) as ArticleEditorI18n;
   private readonly surface = viewChild(ArticleEditorSurface);
   private readonly modalController = inject(ModalController);

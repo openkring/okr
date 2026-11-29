@@ -61,6 +61,8 @@ export class TemplateModel implements OkrModel {
   public qrSlipWithAmount = false;   // fill the slip amount from payload.amount
   public payeeOrgId = '';            // org whose IBAN/address is the payee/sender; '' = tenant's default org
   public addressWindow: TemplateAddressWindow = 'none'; // envelope window; the editor preview outlines it on page 1
+  /** emailLayout only: the layout's width on a desktop in px, 500 (normal) or 700 (wide); legacy docs lack it: read via `mailLayoutWidth` */
+  public mailWidth = 500;
 
   public createdAt = '';
   public createdBy = '';

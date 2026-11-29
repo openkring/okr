@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TemplateModel } from '@okr/shared-models';
 import {
   canDeleteEmailTemplate, emailCopyKey, emailCopyPlan, emailLayoutOptions, emailPublishProblem, isEmailTemplate, newEmailLayout, newEmailLayoutKey,
-  starterEmailLayoutVersion, templateKindOf, withLinksInNewTab,
+  layoutMailWidthOf, starterEmailLayoutVersion, templateKindOf, withLinksInNewTab,
 } from './email-template.util';
 
 describe('templateKindOf', () => {
@@ -172,5 +172,32 @@ describe('starterEmailLayoutVersion', () => {
     const v = starterEmailLayoutVersion(1);
     expect(v.version).toBe(1);
     expect(emailPublishProblem({ okey: 'email-layout-x_scs', kind: 'emailLayout' }, v)).toBeUndefined();
+  });
+});
+
+describe('layoutMailWidthOf', () => {
+  const templates = [
+    { okey: 'email-layout_scs', mailWidth: 700 },
+    { okey: 'news', mailWidth: 500 },
+    { okey: 'news_scs', mailWidth: 700 },
+    { okey: 'event', mailWidth: 700 },
+    { okey: 'legacy' } as { okey: string; mailWidth: number },
+  ];
+
+  it('reads the standard layout of the tenant', () => {
+    expect(layoutMailWidthOf(templates, 'standard', 'scs')).toBe(700);
+    expect(layoutMailWidthOf(templates, 'standard', 'p13')).toBe(500);
+  });
+
+  it('prefers the tenant copy of a chosen layout, else the layout itself', () => {
+    expect(layoutMailWidthOf(templates, 'news', 'scs')).toBe(700);
+    expect(layoutMailWidthOf(templates, 'news', 'p13')).toBe(500);
+    expect(layoutMailWidthOf(templates, 'event', 'scs')).toBe(700);
+  });
+
+  it('is the normal width for plain, an unknown and a legacy layout', () => {
+    expect(layoutMailWidthOf(templates, 'plain', 'scs')).toBe(500);
+    expect(layoutMailWidthOf(templates, 'gone', 'scs')).toBe(500);
+    expect(layoutMailWidthOf(templates, 'legacy', 'scs')).toBe(500);
   });
 });

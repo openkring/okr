@@ -104,7 +104,7 @@ export async function runTestMailing(deps: TestMailingDeps, caller: TestMailingC
   if (caller.impersonated) throw new HttpsError('failed-precondition', 'impersonated');
   const to = await ownAddress(deps, uid, elevated);
   const events = hasEvents ? await assertSendableEvents(db, tenantId, caleventKeys) : [];
-  const content = await mailPageContent(tenantId, pageKey, uid);
+  const content = await mailPageContent(tenantId, pageKey, uid, asLayoutChoice(data.layout));
   const attachments = await attachmentsOf(data, tenantId, deps.readDocument);
 
   let mail: RenderedEmail;

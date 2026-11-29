@@ -18,7 +18,7 @@ vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), error: vi.fn(
 
 import { logger } from 'firebase-functions/v2';
 import { reportToSentry } from '../srv/sentry';
-import { composeBody, EmailTemplateError, renderEmail, renderPasswordResetEmail, TemplateReader } from './render-email';
+import { composeBody, EmailTemplateError, layoutMailWidth, renderEmail, renderPasswordResetEmail, TemplateReader } from './render-email';
 import type { StoredTemplate } from './render-email.logic';
 
 interface Entry {
@@ -50,6 +50,29 @@ const base: Record<string, Entry> = {
 const url = 'https://app.example.org/auth/confirm?mode=resetPassword&oobCode=abc';
 
 beforeEach(() => vi.clearAllMocks());
+
+describe('the layout width', () => {
+  const SIZED = { html: '<div style="max-width:{{mail_width}}px">{{{content}}}</div><style>@media (min-width:{{mail_breakpoint}}px){}</style>', text: '{{{content}}}' };
+
+  it('fills a wide layout with its width and breakpoint', async () => {
+    const read = readerOf({ ...base, 'email-layout_scs': { doc: { ...layoutDoc('scs'), mailWidth: 700 }, version: SIZED } });
+    const mail = await renderEmail({ tenantId: 'scs', layout: 'standard', body: '<p>x</p>' }, read);
+    expect(mail.html).toContain('max-width:700px');
+    expect(mail.html).toContain('min-width:720px');
+  });
+
+  it('fills a layout without mailWidth with the normal width', async () => {
+    const read = readerOf({ ...base, 'email-layout_scs': { doc: layoutDoc('scs'), version: SIZED } });
+    expect((await renderEmail({ tenantId: 'scs', layout: 'standard', body: '<p>x</p>' }, read)).html).toContain('max-width:500px');
+  });
+
+  it('layoutMailWidth: the chosen layout\'s width, the normal one for a layout that cannot be used', async () => {
+    const read = readerOf({ ...base, 'email-layout_scs': { doc: { ...layoutDoc('scs'), mailWidth: 700 }, version: STANDARD } });
+    expect(await layoutMailWidth('scs', 'standard', read)).toBe(700);
+    expect(await layoutMailWidth('scs', 'plain', read)).toBe(500);
+    expect(await layoutMailWidth('scs', 'missing_scs', read)).toBe(500);
+  });
+});
 
 describe('renderEmail', () => {
   it('prefers the published tenant copy over the shared text', async () => {

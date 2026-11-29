@@ -269,6 +269,13 @@ describe('renderMailBlocks: hostile and pasted texts', () => {
 describe('renderMailBlocks: picture', () => {
   const imgTag = async (blocks: unknown[], extra: Partial<MailBlockContext> = {}) => tagsOf(await render(blocks, extra), 'img')[0] ?? '';
 
+  it('in a wide layout: full width 640, a px width capped at 640; on paper always 440', async () => {
+    expect(attrOf(await imgTag([image('i', 'tenant/x/a.jpg')], { contentWidth: 640 }), 'width')).toBe('640');
+    expect(attrOf(await imgTag([image('i', 'tenant/x/a.jpg', {}, { width: '900px' })], { contentWidth: 640 }), 'width')).toBe('640');
+    expect(attrOf(await imgTag([image('i', 'tenant/x/a.jpg')], { contentWidth: 640, target: 'print' }), 'width')).toBe('440');
+    expect(attrOf(await imgTag([image('i', 'tenant/x/a.jpg')], { contentWidth: 10 }), 'width')).toBe('440');
+  });
+
   it('full width: attribute 440, imgix at 880', async () => {
     const tag = await imgTag([image('i', 'tenant/x/a.jpg', { altText: 'Boot' })]);
     expect(attrOf(tag, 'src')).toBe('https://bkaiser.imgix.net/tenant/x/a.jpg?auto=compress,format=jpg&amp;w=880&amp;fit=max');
@@ -366,6 +373,12 @@ describe('renderMailBlocks: gallery', () => {
     expect(tagsOf(html, 'td')).toHaveLength(rows * 2);
     for (const cell of tagsOf(html, 'td')) expect(attrOf(cell, 'width')).toBe('50%');
     expect(html.match(/(?<=imgix\.net\/)tenant\/x\/\d/g)).toEqual(Array.from({ length: count }, (_, i) => `tenant/x/${i}`));
+  });
+
+  it('in a wide layout (640 px of content): pictures at 312 px, imgix at 624', async () => {
+    const tag = tagsOf(await render([gallery('g', ['tenant/x/1.jpg', 'tenant/x/2.jpg'])], { contentWidth: 640 }), 'img')[0];
+    expect(attrOf(tag, 'width')).toBe('312');
+    expect(attrOf(tag, 'src')).toContain('w=624');
   });
 
   it('pictures at 212 px, imgix at 424', async () => {

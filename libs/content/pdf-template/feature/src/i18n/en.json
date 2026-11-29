@@ -341,6 +341,7 @@
     "sample_data": "Sample data (JSON)",
     "qr_slip": "Attach QR payment slip",
     "qr_slip_amount": "Fill the amount on the payment slip",
+    "mail_wide": "Wide on desktop (700 instead of 500 pixels; on a phone the email stays as wide as the screen)",
     "payee_org": "Payee organisation (org ID, empty = default org)",
     "address_window": "Envelope address window",
     "address_window_none": "No window",

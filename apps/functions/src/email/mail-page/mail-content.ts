@@ -122,7 +122,9 @@ function withUniqueIds<T extends ArticleBlock>(blocks: T[], taken = new Map<stri
  * as before. An old section beside blocks keeps its html in the letter and becomes a text of the Mitteilung. Refuses with a
  * `MailPageError` what cannot be rendered, a page that shows nothing (`no-content`), and blocks too long to store (`too-large`).
  */
-export async function renderMailContent(order: string[], sections: MailSection[], ctx: MailRenderContext & { color: string }): Promise<MailContent> {
+export async function renderMailContent(
+  order: string[], sections: MailSection[], ctx: MailRenderContext & { color: string; contentWidth?: number },
+): Promise<MailContent> {
   const ordered = orderedMailSections(order, sections);
   if (!ordered.some((section) => storedBlocks(section))) return { html: await renderMailPageContent(order, sections, ctx) };
 
@@ -134,7 +136,7 @@ export async function renderMailContent(order: string[], sections: MailSection[]
     const blocks = storedBlocks(section);
     if (blocks) {
       mail.push(await renderMailBlocks(blocks, { ...ctx, target: 'mail' }));
-      letter.push(await renderMailBlocks(blocks, { ...ctx, target: 'print' }));
+      letter.push(await renderMailBlocks(blocks, { ...ctx, contentWidth: undefined, target: 'print' }));
       notice.push(...await noticeBlocks(blocks, ctx));
     } else {
       const part = await renderSection(section);

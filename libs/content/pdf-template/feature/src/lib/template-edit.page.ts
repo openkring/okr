@@ -18,7 +18,7 @@ import {
 import { TemplateAddressWindow, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
-import { safeStructuredClone } from '@okr/shared-util-core';
+import { MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone } from '@okr/shared-util-core';
 import { emailPublishProblem, isEmailTemplate, newTemplateVersion, prettifyJson, starterEmailLayoutVersion } from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 
@@ -172,6 +172,16 @@ type EditorTab = 'metadata' | 'html' | 'css' | 'text' | 'preview';
                 [disabled]="readOnly()"
                 placeholder='{}'
               />
+            </ion-item>
+          }
+          @if(isEmailLayout()) {
+            <ion-item>
+              <ion-checkbox
+                [checked]="isWide()"
+                (ionChange)="onTemplateFieldChange('mailWidth', $any($event).detail.checked ? wideWidth : normalWidth)"
+                [disabled]="readOnly()">
+                <span class="ion-text-wrap">{{ store.i18n.mail_wide() }}</span>
+              </ion-checkbox>
             </ion-item>
           }
           @if(!isEmail()) {
@@ -374,6 +384,11 @@ export class TemplateEditPage implements OnDestroy {
   });
   // only the mail texts have a subject; a layout wraps whatever mail it is given
   protected readonly isEmailText = computed(() => this.template()?.kind === 'emailText');
+  protected readonly isEmailLayout = computed(() => this.template()?.kind === 'emailLayout');
+  // legacy layouts lack `mailWidth`: they are the normal width
+  protected readonly isWide = computed(() => mailLayoutWidth(this.template()?.mailWidth) === MAIL_WIDE_LAYOUT_WIDTH);
+  protected readonly wideWidth = MAIL_WIDE_LAYOUT_WIDTH;
+  protected readonly normalWidth = MAIL_LAYOUT_WIDTH;
   // a layout renders the shared variables and the content only, so sample data would reach nothing
   protected readonly hasSampleData = computed(() => this.template()?.kind !== 'emailLayout');
 

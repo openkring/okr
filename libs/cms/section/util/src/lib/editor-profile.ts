@@ -37,3 +37,11 @@ export const MAIL_PROFILE: EditorProfile = {
   kind: 'mail', types: MAIL_BLOCK_TYPES, columnTypes: COLUMN_TYPES, devices: ['mobile', 'desktop'], width: { mobile: 390, desktop: 500 }, padding: 30,
   tones: ['primary', 'neutral'], galleryPairs: true, imageAction: 'link', stackReverse: false, placeholders: false,
 };
+
+/**
+ * The mail profile for a layout of `layoutWidth` px on a desktop (`mailWidth` of the Vorlage): the canvas is as wide as the mail its
+ * recipients get. A phone stays as it is: every layout is as wide as the screen there.
+ */
+export function mailProfileOf(layoutWidth: number): EditorProfile {
+  return layoutWidth > 0 && layoutWidth !== MAIL_PROFILE.width.desktop ? { ...MAIL_PROFILE, width: { ...MAIL_PROFILE.width, desktop: layoutWidth } } : MAIL_PROFILE;
+}

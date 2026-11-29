@@ -1,4 +1,4 @@
-import { forkKeyFor } from '@okr/shared-util-core';
+import { forkKeyFor, mailLayoutWidth } from '@okr/shared-util-core';
 import { newTemplateVersion } from './pdf-template.util';
 import {
   EmailLayoutChoice, EmailLayoutKey, EmailPlainLayoutKey, EmailTextPasswordResetKey, TemplateKind, TemplateModel, TemplateVersionModel,
@@ -141,6 +141,20 @@ export function newEmailLayout(tenantId: string, key: string): TemplateModel {
   return t;
 }
 
+/**
+ * The width on a desktop of the layout a mail is written in (`mailWidth` of its template), so the editor's canvas is as wide as the
+ * mail. 'standard' is the tenant's own standard layout; a chosen key is the tenant's copy of it, else the doc itself (as the server
+ * resolves it); 'plain' and an unknown layout are the normal width.
+ */
+export function layoutMailWidthOf(
+  templates: Pick<TemplateModel, 'okey' | 'mailWidth'>[], layout: EmailLayoutChoice, tenantId: string,
+): number {
+  if (layout === 'plain') return mailLayoutWidth(undefined);
+  const keys = layout === 'standard' ? [`${EmailLayoutKey}_${tenantId}`] : [`${layout}_${tenantId}`, layout];
+  const found = keys.map((key) => templates.find((t) => t.okey === key)).find((t) => t !== undefined);
+  return mailLayoutWidth(found?.mailWidth);
+}
+
 /** The first draft of a new layout: a plain frame around the content slot, so it can be published as it is. */
 export function starterEmailLayoutVersion(version: number): TemplateVersionModel {
   const v = newTemplateVersion(version);
@@ -148,7 +162,7 @@ export function starterEmailLayoutVersion(version: number): TemplateVersionModel
     '<!doctype html>',
     '<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>',
     '<body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#222">',
-    '  <div style="max-width:600px;margin:0 auto">{{{content}}}</div>',
+    '  <div style="max-width:{{mail_width}}px;margin:0 auto">{{{content}}}</div>',
     '</body></html>',
   ].join('\n');
   v.text = '{{{content}}}';

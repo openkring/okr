@@ -32,7 +32,7 @@ import {
   nonPdfAttachmentNames, parseEmails, sharedEmailCount, untickEmailAddress, withLinksInNewTab, toggleDelivery, versandBcc, versandDeliveries,
   EmailComposerFormModel, emailComposerValidations, VersandDeliveries, VersandEvent, VersandRow,
   EMAIL_COMPOSER_I18N_KEYS, EMAIL_COMPOSER_MSG_KEYS, EmailComposerI18n, isLetterPictureRefusal, mailEditorWanted, MailPageMeta, mailPageRefusalBlockId,
-  mailPageRefusalKey, MAIL_LAYOUT_SLOT_BODY, PREVIEW_MOBILE_WIDTH, testMailRefusalKey, withLayoutSlot, type PreviewWidth,
+  layoutMailWidthOf, mailPageRefusalKey, MAIL_LAYOUT_SLOT_BODY, PREVIEW_MOBILE_WIDTH, testMailRefusalKey, withLayoutSlot, type PreviewWidth,
   choicesWithoutSubject, composerCloseDecision, draftCandidates, START_LOAD_MS, startChoices, startStepWanted,
   type MailingView, type StartChoice, type StartPage, type StartPick,
 } from '@okr/content-pdf-template-util';
@@ -930,6 +930,8 @@ export class EmailComposerModal {
     return this.draft.blocks().length > ARTICLE_BLOCKS_MAX ? this.i18n.page_blocks_invalid() : this.i18n.page_mail_invalid();
   });
   /** The template's name on the button of the head line. */
+  /** the width on a desktop of the chosen Vorlage (`mailWidth`): the editor's canvas is as wide as the mail */
+  private readonly mailWidth = computed(() => layoutMailWidthOf(this.emailTemplates(), this.layout(), this.appStore.tenantId()));
   protected readonly layoutLabel = computed(() => this.layoutLabels()[this.layoutChoices().indexOf(this.layout())] ?? '');
   protected readonly layoutsOpen = signal(false);
   protected readonly layoutsEvent = signal<Event | undefined>(undefined);
@@ -1027,6 +1029,7 @@ export class EmailComposerModal {
     });
     effect(() => {
       this.layoutFrameHtml();
+      this.mailWidth();
       untracked(() => { if (this.hostRef) this.setLayoutFrame(this.hostRef); });
     });
     // The preview is fetched every time its segment opens and again if what it shows changes while it is
@@ -1436,6 +1439,7 @@ export class EmailComposerModal {
 
   /** The head and the foot of the template for the editor, while there is a rendering of it; else the editor draws its strips. */
   private setLayoutFrame(ref: ComponentRef<unknown>): void {
+    ref.setInput('mailWidth', this.mailWidth());
     const shown = !!this.layoutFrameHtml();
     ref.setInput('layoutTop', shown ? this.mailTop() : undefined);
     ref.setInput('layoutFoot', shown ? this.mailFoot() : undefined);

@@ -30,6 +30,8 @@ export interface MailBlockContext {
   /** the brand colour; anything but `#rrggbb` is the dark grey */
   color: string;
   target: MailTarget;
+  /** the width of the blocks in the mail's layout (`mailContentWidth`), 440 when absent; a letter is always laid out at 440 */
+  contentWidth?: number;
 }
 
 type Loose = Record<string, unknown>;
@@ -39,14 +41,13 @@ type CheckedBlock = Loose & { id: string; type: MailBlockType };
 /** The most top-level blocks of a mail, as in an article. */
 export const MAX_MAIL_BLOCKS = 50;
 
-/** The width the seeded layouts give the content (500 px with 30 px padding), and what is left of it on a phone. */
+/** The width the normal layouts give the content (500 px with 30 px padding; a wide layout gives more, `contentWidth`), and what is left of it on a phone. */
 const CONTENT_WIDTH = MAIL_CONTENT_WIDTH;
 const PHONE_WIDTH = 330;
 /** between two columns, or two pictures of a gallery */
 const GUTTER = 16;
 /** left and right of a callout's text */
 const CALLOUT_PADDING = 16;
-const GALLERY_PICTURE_WIDTH = (CONTENT_WIDTH - GUTTER) / 2;
 
 const TEXT_COLOR = '#222222';
 const BACKGROUND = '#ffffff';
@@ -178,8 +179,8 @@ interface Part { html: string; hasContent: boolean }
 const NOTHING: Part = { html: '', hasContent: false };
 
 /** The width of a picture (`mailPictureWidth`) in its place: for the attribute, the css, and as drawn at most. */
-function pictureWidth(style: Loose, place: number, stackedPlace: number): { attribute: number; css: string; drawn: number } {
-  const width = mailPictureWidth(style['width'], place);
+function pictureWidth(style: Loose, place: number, stackedPlace: number, content: number): { attribute: number; css: string; drawn: number } {
+  const width = mailPictureWidth(style['width'], place, content);
   if ('px' in width) return { attribute: Math.min(width.px, place), css: `${width.px}px`, drawn: Math.min(width.px, stackedPlace) };
   const part = (whole: number): number => Math.round(whole * width.percent / 100);
   return { attribute: part(place), css: `${width.percent}%`, drawn: part(stackedPlace) };
@@ -195,17 +196,17 @@ function percentOf(part: number, whole: number): number {
   return Math.floor(part / whole * 10_000) / 100;
 }
 
-/** The columns at 440 px: the width with the gutter (right padding of all but the last), the width of the content. */
-function columnMetrics(sizes: number[]): { width: number; content: number; gutter: number; attribute: number }[] {
+/** The columns at `whole` px (440 in a normal layout): the width with the gutter (right padding of all but the last), the width of the content. */
+function columnMetrics(sizes: number[], whole: number): { width: number; content: number; gutter: number; attribute: number }[] {
   const last = sizes.length - 1;
   const columns = sizes.map((size, i) => {
-    const content = (CONTENT_WIDTH + GUTTER) * size / 12 - GUTTER;
+    const content = (whole + GUTTER) * size / 12 - GUTTER;
     const gutter = i === last ? 0 : GUTTER;
     return { width: content + gutter, content: Math.max(1, Math.floor(content)), gutter, attribute: 0 };
   });
   let rest = 100;
   columns.forEach((column, i) => {
-    column.attribute = i === last ? rest : Math.round(column.width / CONTENT_WIDTH * 100);
+    column.attribute = i === last ? rest : Math.round(column.width / whole * 100);
     rest -= column.attribute;
   });
   return columns;
@@ -215,17 +216,20 @@ class BlockRenderer {
   private readonly compiled = new Map<MailBlockType, (data: unknown) => string>();
   private readonly color: string;
   private readonly print: boolean;
+  /** the width of the blocks: the layout's in a mail, 440 on paper */
+  private readonly width: number;
   /** what every cell sets; on paper no template sets a background */
   private readonly cell: string;
 
   constructor(private readonly ctx: MailBlockContext) {
     this.color = mailColorOf(ctx.color);
     this.print = ctx.target === 'print';
+    this.width = !this.print && ctx.contentWidth !== undefined && ctx.contentWidth >= PHONE_WIDTH ? Math.round(ctx.contentWidth) : CONTENT_WIDTH;
     this.cell = `color:${TEXT_COLOR};${this.print ? '' : `background-color:${BACKGROUND};`}`;
   }
 
-  /** `place`: the width of the block at 440 px, `stackedPlace`: the widest it is ever drawn in the seeded layouts. */
-  public async block(block: CheckedBlock, place = CONTENT_WIDTH, stackedPlace = CONTENT_WIDTH): Promise<Part> {
+  /** `place`: the width of the block in the layout (440 px in a normal one), `stackedPlace`: the widest it is ever drawn. */
+  public async block(block: CheckedBlock, place = this.width, stackedPlace = this.width): Promise<Part> {
     switch (block.type) {
       case 'text': return this.text(block, place, stackedPlace);
       case 'callout': return this.callout(block);
@@ -261,14 +265,14 @@ class BlockRenderer {
   }
 
   private async callout(block: Loose): Promise<Part> {
-    const width = CONTENT_WIDTH - 2 * CALLOUT_PADDING;
+    const width = this.width - 2 * CALLOUT_PADDING;
     const { html, hasContent } = await this.html(block, width, width);
     const neutral = oneOf(block['tone'], TONES, 'neutral') === 'neutral';
     return html ? this.draw('callout', { html, tint: neutral ? NEUTRAL_TINT : tintOf(this.color, TINT_SHARE) }, hasContent) : NOTHING;
   }
 
   private picture(image: Loose, style: Loose, place: number, stackedPlace: number): Loose {
-    const width = pictureWidth(style, place, stackedPlace);
+    const width = pictureWidth(style, place, stackedPlace, this.width);
     const position = mailCaptionPosition(style['captionPosition']);
     const caption = buildImageCaption({ overlay: str(image['overlay']), credit: str(image['credit']) } as ImageConfig);
     const captionLines = position === 'none' ? [] : [caption.text, caption.source].filter((line) => line !== '');
@@ -285,7 +289,7 @@ class BlockRenderer {
     // neither a layout nor a width: always rows of two
     const style = { captionPosition: objectOf(block['imageStyle'])['captionPosition'] };
     const cells = (block['images'] as Loose[]).filter((image) => !isBlankPicture(image))
-      .map((image) => this.picture(image, style, GALLERY_PICTURE_WIDTH, GALLERY_PICTURE_WIDTH));
+      .map((image) => this.picture(image, style, (this.width - GUTTER) / 2, (this.width - GUTTER) / 2));
     if (cells.length % 2 === 1) cells.push({ cell: this.cell, print: this.print });
     const rows = Array.from({ length: cells.length / 2 }, (_, i) => cells.slice(2 * i, 2 * i + 2));
     return this.draw('gallery', { rows });
@@ -306,7 +310,7 @@ class BlockRenderer {
 
   private async columns(block: Loose): Promise<Part> {
     const stored = block['columns'] as Loose[];
-    const metrics = columnMetrics(columnSizes(stored));
+    const metrics = columnMetrics(columnSizes(stored), this.width);
     const columns: Loose[] = [];
     let hasContent = false;
     let isEmpty = true;
@@ -319,7 +323,7 @@ class BlockRenderer {
       isEmpty &&= parts.every((part) => part.html === '');
       columns.push({
         html: parts.map((part) => part.html).join(''), gutter, width: attribute, cell: this.cell,
-        minWidth: percentOf(width, CONTENT_WIDTH), maxWidth: percentOf(PHONE_WIDTH + gutter, PHONE_WIDTH),
+        minWidth: percentOf(width, this.width), maxWidth: percentOf(PHONE_WIDTH + gutter, PHONE_WIDTH),
       });
     }
     return isEmpty ? NOTHING : this.draw('columns', { columns }, hasContent);

@@ -341,6 +341,7 @@
     "sample_data": "Dati di esempio (JSON)",
     "qr_slip": "Allegare la polizza di versamento QR",
     "qr_slip_amount": "Indicare l’importo sulla polizza di versamento",
+    "mail_wide": "Largo sul desktop (700 invece di 500 pixel; sul telefono l’e-mail resta larga quanto lo schermo)",
     "payee_org": "Organizzazione beneficiaria (ID org, vuoto = org predefinita)",
     "address_window": "Finestra dell’indirizzo della busta",
     "address_window_none": "Nessuna finestra",
