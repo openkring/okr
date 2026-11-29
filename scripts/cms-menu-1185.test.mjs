@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createJiti } from 'jiti';
 
 import {
-  APPLY_ORDER, ARCHIVE, LEAVING, RELEASE_FIRST, ROW_OWNERS, TARGET, USAGE, applyInMemory, collectTenants, parseArgs,
+  APPLY_ORDER, ARCHIVE, LEAVING, RELEASE_FIRST, ROW_OWNERS, TARGET, USAGE, applyInMemory, collectTenants, matchesExpect, parseArgs,
   planAll, planArchive, planCmsMenu, planForkMerge, planRootInsert, planRow, tenantTable,
 } from './cms-menu-1185.logic.mjs';
 
@@ -182,9 +182,9 @@ test('planCmsMenu: a tenant-authored row (not a target, not a known leaver) is k
 });
 
 test('planCmsMenu: archived fork is skipped, archived shared doc warns, malformed menuItems tolerated', () => {
-  assert.equal(planCmsMenu({ ...doc('cms-menu_scs'), isArchived: true }, EFF.get('scs')).write, 'skip');
-  assert.equal(planCmsMenu({ ...doc('cms-menu'), isArchived: true }, EFF.get('okr')).write, 'warn');
-  assert.deepEqual(planCmsMenu({ id: 'cms-menu_y', name: 'cms-menu', tenants: ['scs'] }, EFF.get('scs')).menuItems, TARGET['cms-menu']);
+  assert.equal(planCmsMenu({ ...doc('cms-menu_scs'), isArchived: true }).write, 'skip');
+  assert.equal(planCmsMenu({ ...doc('cms-menu'), isArchived: true }).write, 'warn');
+  assert.deepEqual(planCmsMenu({ id: 'cms-menu_y', name: 'cms-menu', tenants: ['scs'] }).menuItems, TARGET['cms-menu']);
 });
 
 test('collectTenants (R9): a listed row covers every tenant of every live parent listing it', () => {
@@ -212,6 +212,7 @@ test('planForkMerge: merges only forks whose planned menuItems equal the shared 
   const shared = { ...doc('cms-menu'), menuItems: ['sitemap', 'page-all'] };
   const same = { ...doc('cms-menu_p13'), menuItems: ['sitemap', 'page-all'] };
   const other = { ...doc('cms-menu_scs'), menuItems: ['sitemap', 'page-all', 'forms-all'] };
+  const F = { roleNeeded: 'contentAdmin', label: '@main.cms.title', icon: 'news', action: 'sub', url: '' };
   const m = planForkMerge(shared, [same, other]);
   assert.equal(m.write, 'update');
   assert.deepEqual(m.tenants, ['okr', 'bka', 'sc7', 'p13']);
@@ -219,11 +220,26 @@ test('planForkMerge: merges only forks whose planned menuItems equal the shared 
   assert.match(m.lines[1].reason, /differs from cms-menu \(\+\[forms-all\]\); stays a fork/);
   // The writes are one transaction: shared tenants + each merged fork archived, both guarded by their menuItems.
   assert.deepEqual(m.writes, [
-    { id: 'cms-menu', expect: { menuItems: ['sitemap', 'page-all'], tenants: ['okr', 'bka', 'sc7'] }, set: { tenants: ['okr', 'bka', 'sc7', 'p13'] } },
-    { id: 'cms-menu_p13', expect: { menuItems: ['sitemap', 'page-all'], tenants: ['p13'], isArchived: false }, set: { isArchived: true } },
+    { id: 'cms-menu', expect: { menuItems: ['sitemap', 'page-all'], tenants: ['okr', 'bka', 'sc7'], ...F }, set: { tenants: ['okr', 'bka', 'sc7', 'p13'] } },
+    { id: 'cms-menu_p13', expect: { menuItems: ['sitemap', 'page-all'], tenants: ['p13'], isArchived: false, ...F }, set: { isArchived: true } },
   ]);
   assert.equal(planForkMerge(shared, [other]).write, 'skip');
   assert.equal(planForkMerge(shared, []).write, 'skip');
+});
+
+test('planForkMerge: a fork whose roleNeeded (or another per-tenant field) differs WARNs with the field and stays', () => {
+  const shared = { ...doc('cms-menu'), menuItems: ['sitemap'] };
+  const fork = { ...doc('cms-menu_p13'), menuItems: ['sitemap'], roleNeeded: 'admin', icon: 'cms' };
+  const m = planForkMerge(shared, [fork]);
+  assert.equal(m.write, 'skip');
+  assert.equal(m.lines[0].write, 'warn');
+  assert.equal(m.lines[0].reason, 'differs from cms-menu in roleNeeded "admin" ≠ "contentAdmin", icon "cms" ≠ "news"; stays a fork — merge by hand');
+});
+
+test('matchesExpect: arrays by order, booleans default false, other fields default null', () => {
+  assert.equal(matchesExpect({ menuItems: ['a'], url: '' }, { menuItems: ['a'], isArchived: false, url: '' }), true);
+  assert.equal(matchesExpect({ roleNeeded: 'admin' }, { roleNeeded: 'contentAdmin' }), false);
+  assert.equal(matchesExpect({}, { icon: null }), true);
 });
 
 // ---- planArchive ----
@@ -336,6 +352,13 @@ test('planAll on live data: archive every cms-graph, cms-website-sitemap and c-g
   const revived = LIVE.map((d) => (d.id === 'cxr388m8e1e6jakzmgw1' ? { ...d, isArchived: false } : d));
   assert.deepEqual(run(revived).archive.filter((p) => p.write === 'warn').map((p) => p.id),
     ['cms-website-sitemap', 'cms-website-sitemap_kring', 'cms-website-sitemap_la21staefa']);
+});
+
+test('planAll: a root whose doc id is not main_<tid> is found by its name, not skipped', () => {
+  const docs = LIVE.map((d) => (d.id === 'main_p13' ? { ...d, id: 'zz9legacyroot' } : d));
+  const r = run(docs).root.find((p) => p.id === 'zz9legacyroot');
+  assert.equal(r.write, 'update');
+  assert.equal(r.menuItems[r.menuItems.indexOf('cms-menu') + 1], 'docs-menu');
 });
 
 test('a second planning pass over the planned output writes nothing (Review Focus 5)', () => {

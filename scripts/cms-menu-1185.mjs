@@ -132,7 +132,12 @@ async function run(p) {
 for (const step of APPLY_ORDER) {
   for (const p of plan[step]) {
     if (!p.writes?.length) continue;
-    if (await run(p)) console.log(`wrote ${p.writes.map((w) => `menuItems/${w.id}`).join(' + ')} (${p.step})`);
+    if (!(await run(p))) {
+      // Later steps rely on earlier ones (the archive step's referrer guard was computed in memory): never go on.
+      console.error('Stopped: re-run the dry run (the compare-and-set makes the re-run safe).');
+      process.exit(2);
+    }
+    console.log(`wrote ${p.writes.map((w) => `menuItems/${w.id}`).join(' + ')} (${p.step})`);
   }
 }
 console.log('\nDone. Re-run without --apply: every line must read SKIP (WARN lines stay for a decision by hand).');

@@ -83,11 +83,19 @@ export function rowRuns(name, blocks) {
   return !owners || owners.some((b) => asSet(blocks).has(b));
 }
 
-/** Does the live doc still carry the `expect` values? (arrays by order, booleans with a missing field = false) */
+/** Does the live doc still carry the `expect` values? (arrays by order, booleans with a missing field = false,
+ * other values with a missing field = null) */
 export function matchesExpect(doc, expect) {
-  return Object.entries(expect).every(([k, v]) =>
-    Array.isArray(v) ? sameList(arr(doc?.[k]), v) : (doc?.[k] ?? false) === v);
+  return Object.entries(expect).every(([k, v]) => {
+    if (Array.isArray(v)) return sameList(arr(doc?.[k]), v);
+    if (typeof v === 'boolean') return (doc?.[k] ?? false) === v;
+    return (doc?.[k] ?? null) === (v ?? null);
+  });
 }
+
+/** Per-tenant fields a fork may have changed; a merge that ignored them would silently drop the change. */
+export const MERGE_FIELDS = ['roleNeeded', 'label', 'icon', 'action', 'url'];
+const fieldsOf = (d) => Object.fromEntries(MERGE_FIELDS.map((k) => [k, d[k] ?? null]));
 
 const setWrite = (doc, set) => ({ id: doc.id, expect: Object.fromEntries(Object.keys(set).map((k) => [k, k === 'isArchived' ? doc.isArchived === true : arr(doc[k])])), set });
 
@@ -105,14 +113,13 @@ export function planCmsMenu(doc) {
       : { ...base, write: 'skip', reason: 'archived fork' };
   }
   const target = TARGET['cms-menu'];
-  const head = target;
   const extras = uniq(before.filter((n) => !target.includes(n) && !LEAVING.includes(n)));
-  const menuItems = [...head, ...extras];
+  const menuItems = [...target, ...extras];
   if (sameList(menuItems, before)) return { ...base, write: 'skip', reason: 'already migrated' };
   const removed = before.filter((n) => !menuItems.includes(n));
   const reason = [
     removed.length ? `remove ${list(removed)}` : '',
-    `rows ${list(head)}`,
+    `rows ${list(target)}`,
     extras.length ? `keep ${list(extras)}` : '',
   ].filter(Boolean).join('; ');
   return { ...base, write: 'update', menuItems, reason, writes: [setWrite(doc, { menuItems })] };
@@ -226,8 +233,9 @@ const diff = (a, b) => {
 };
 
 /**
- * D1: a fork whose (planned) menuItems equal the shared doc's merges back — its tenants join the shared doc and the
- * fork is archived, in one transaction guarded by both lists. A fork that differs stays a fork (WARN).
+ * D1: a fork whose (planned) menuItems AND MERGE_FIELDS equal the shared doc's merges back — its tenants join the
+ * shared doc and the fork is archived, in one transaction guarded by both lists and fields. A fork that differs
+ * stays a fork (WARN naming the hand-made rows or the differing fields).
  */
 export function planForkMerge(sharedDoc, forkDocs) {
   const sharedItemsNow = arr(sharedDoc.menuItems);
@@ -235,7 +243,11 @@ export function planForkMerge(sharedDoc, forkDocs) {
   const merged = [];
   for (const f of forkDocs) {
     const items = arr(f.menuItems);
-    if (sameList(items, sharedItemsNow)) {
+    const fields = MERGE_FIELDS.filter((k) => (f[k] ?? null) !== (sharedDoc[k] ?? null));
+    if (fields.length) {
+      const what = fields.map((k) => `${k} ${JSON.stringify(f[k] ?? null)} ≠ ${JSON.stringify(sharedDoc[k] ?? null)}`).join(', ');
+      lines.push({ step: 'merge-forks', id: f.id, write: 'warn', reason: `differs from ${sharedDoc.id} in ${what}; stays a fork — merge by hand` });
+    } else if (sameList(items, sharedItemsNow)) {
       merged.push(f);
       lines.push({ step: 'merge-forks', id: f.id, write: 'archive', reason: `equals ${sharedDoc.id}; ${list(arr(f.tenants))} join ${sharedDoc.id}, fork archived` });
     } else {
@@ -249,8 +261,8 @@ export function planForkMerge(sharedDoc, forkDocs) {
   const joining = uniq(merged.flatMap((f) => arr(f.tenants))).filter((t) => !arr(sharedDoc.tenants).includes(t));
   const tenants = [...arr(sharedDoc.tenants), ...joining];
   const writes = [
-    { id: sharedDoc.id, expect: { menuItems: sharedItemsNow, tenants: arr(sharedDoc.tenants) }, set: { tenants } },
-    ...merged.map((f) => ({ id: f.id, expect: { menuItems: arr(f.menuItems), tenants: arr(f.tenants), isArchived: false }, set: { isArchived: true } })),
+    { id: sharedDoc.id, expect: { menuItems: sharedItemsNow, tenants: arr(sharedDoc.tenants), ...fieldsOf(sharedDoc) }, set: { tenants } },
+    ...merged.map((f) => ({ id: f.id, expect: { menuItems: arr(f.menuItems), tenants: arr(f.tenants), isArchived: false, ...fieldsOf(f) }, set: { isArchived: true } })),
   ];
   return { ...base, write: 'update', tenants, reason: `merge ${merged.map((f) => f.id).join(', ')} → tenants ${list(tenants)}`, writes };
 }
@@ -290,7 +302,8 @@ export function planAll({ docs, tenants, effByTenant, specs }) {
 
   const cmsMenu = byName('cms-menu').map((d) => planCmsMenu(d));
   const root = tenants.map((t) => {
-    const r = docs.find((d) => d.id === `main_${t}`);
+    // the root's id equals its name by convention; fall back to the name so a tenant is never skipped silently
+    const r = docs.find((d) => d.id === `main_${t}`) ?? docs.find((d) => d.name === `main_${t}` && live(d));
     return r ? planRootInsert(r, eff(t)) : { step: 'root', id: `main_${t}`, write: 'warn', reason: 'no root menu' };
   });
   const cSections = byName(SHOWCASE.parent).map((d) => planAppend(d, SHOWCASE.row));
