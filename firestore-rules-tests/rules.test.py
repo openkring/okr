@@ -934,6 +934,13 @@ single_cases = [
      body({"tenants": ["t1"], "name": "N", "ownerKey": "pA", "membersMayUpload": False}), None),
     ("userA create folder with foreign owner -> DENY", False, POST, "folders?documentId=fN2", A,
      body({"tenants": ["t1"], "name": "N", "ownerKey": "pC"}), None),
+    # a '-public' key publishes a gallery on the website: content managers only
+    ("userA create self-owned '-public' folder -> DENY", False, POST, "folders?documentId=t1_fest-public", A,
+     body({"tenants": ["t1"], "name": "Fest", "ownerKey": "pA", "tags": "public", "membersMayUpload": True}), None),
+    ("userC(contentAdmin) create '-public' folder -> ALLOW", True, POST, "folders?documentId=t1_fest2-public", C,
+     body({"tenants": ["t1"], "name": "Fest2", "ownerKey": "pC", "tags": "public"}), None),
+    ("userA create self-owned folder with 'public' only mid-key -> ALLOW", True, POST, "folders?documentId=t1_public-fest", A,
+     body({"tenants": ["t1"], "name": "Fest3", "ownerKey": "pA"}), None),
     ("userA PATCH own folder -> ALLOW", True, PATCH, "folders/fMine", A,
      body({"name": "Mine2"}), ["name"]),
     ("userA PATCH foreign folder -> DENY", False, PATCH, "folders/fOpen", A,

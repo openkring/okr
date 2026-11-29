@@ -1278,8 +1278,13 @@ service cloud.firestore {
     // learningRoom (spec 1.115 §7.2): only a content admin / admin may set it on create or change it.
     match /folders/{id} {
       allow read: if tenantRead();
+      // A '-public' key is what publishes a folder on the website (publicApi gallery, together with
+      // the public tag). Keys are immutable, so gating the CREATE is enough: only a content manager
+      // may make a folder publishable — a member's own folder could otherwise put unreviewed photos
+      // on the public site (open uploads, upload, close again).
       allow create: if tenantCreate()
         && (request.resource.data.get('learningRoom', false) != true || isContentAdminOrAdmin())
+        && (!id.matches('.*-public$') || isContentManager())
         && (
         isContentManager()
         || (callerPersonKey() != '' && request.resource.data.get('ownerKey', '') == callerPersonKey()));
