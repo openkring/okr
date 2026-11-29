@@ -8,8 +8,8 @@ import { Timestamp, type DocumentData, type Firestore } from 'firebase-admin/fir
 import { CallModel, type UserModel } from '@okr/shared-models';
 import { isKioskOnly } from '@okr/shared-util-core';
 import { isVideoEnabledIn } from '@okr/video-util';
-import { accountsInTenant, type UserAccount } from '../srv/push';
-import { checkRateLimit, matrixAdminToken, personKeysByLocalpart } from '../matrix-simple/shared';
+import { selectUserDocs, type UserAccount } from '../srv/push';
+import { checkRateLimit, matrixAdminToken } from '../matrix-simple/shared';
 import { readRoomMemberState, SERVICE_ACCOUNT_LOCALPARTS } from '../matrix-simple/membership-sync';
 import { personKeysOfRoomMembers, type CallPerson } from './video-call.logic';
 
@@ -67,27 +67,90 @@ export function isCallableAccount(account: UserAccount): boolean {
   return !isKioskOnly({ roles: account.roles ?? {} } as unknown as UserModel);
 }
 
+/** The `users` fields `isCallableAccount` and the tenant rule (`selectUserDocs`) read — nothing else is loaded. */
+const ACCOUNT_FIELDS = ['personKey', 'tenants', 'isArchived', 'roles'] as const;
+
+/** Firestore `in` takes at most 30 values per query. */
+const IN_LIMIT = 30;
+
 /**
- * The persons among `personKeys` that can be rung in this tenant: at least one non-archived,
- * non-kiosk-only account there, and not `excludeKey` (the caller). Order of the input, no repeats.
+ * The accounts of a tenant as the calls need them: lowercased personKey → the real (case-sensitive)
+ * personKey and whether that person can be rung here (at least one non-archived, non-kiosk-only
+ * account in the tenant). Matrix lowercases localparts; this map is how they get their real key back.
  */
-export async function callablePersons(db: Firestore, personKeys: string[], tenantId: string, excludeKey: string): Promise<CallPerson[]> {
-  const unique = [...new Set(personKeys.filter((k) => k.length > 0 && k !== excludeKey))];
-  const keep = await Promise.all(
-    unique.map(async (key) => (await accountsInTenant([key], tenantId)).some(isCallableAccount)),
-  );
-  const keys = unique.filter((_, i) => keep[i]);
+export type CallAccounts = Map<string, { key: string; callable: boolean }>;
+
+function addAccounts(out: CallAccounts, docs: { id: string; data(): DocumentData }[], tenantId: string): CallAccounts {
+  for (const doc of docs) {
+    const data = doc.data();
+    const key = typeof data['personKey'] === 'string' ? data['personKey'] : '';
+    if (!key) continue;
+    const account: UserAccount = {
+      uid: doc.id,
+      tenants: data['tenants'] as string[] | undefined,
+      isArchived: data['isArchived'] as boolean | undefined,
+      roles: data['roles'] as Record<string, boolean> | undefined,
+    };
+    const callable = selectUserDocs([account], tenantId).length > 0 && isCallableAccount(account);
+    const lower = key.toLowerCase();
+    out.set(lower, { key, callable: (out.get(lower)?.callable ?? false) || callable });
+  }
+  return out;
+}
+
+/** Every account of the tenant in ONE query (`users where tenants array-contains`), field-masked. */
+export async function tenantCallAccounts(db: Firestore, tenantId: string): Promise<CallAccounts> {
+  const snap = await db.collection('users').where('tenants', 'array-contains', tenantId).select(...ACCOUNT_FIELDS).get();
+  return addAccounts(new Map(), snap.docs, tenantId);
+}
+
+/** The accounts of the given persons, one `personKey in […]` query per 30 keys — never one query per person. */
+export async function callAccountsOf(db: Firestore, personKeys: string[], tenantId: string): Promise<CallAccounts> {
+  const unique = [...new Set(personKeys.filter((k) => k.length > 0))];
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += IN_LIMIT) chunks.push(unique.slice(i, i + IN_LIMIT));
+  const snaps = await Promise.all(chunks.map((chunk) =>
+    db.collection('users').where('personKey', 'in', chunk).select(...ACCOUNT_FIELDS).get()));
+  const out: CallAccounts = new Map();
+  for (const snap of snaps) addAccounts(out, snap.docs, tenantId);
+  return out;
+}
+
+/** The callable persons among `personKeys` (real keys), not `excludeKey`. Order of the input, no repeats. */
+export function callableKeysAmong(personKeys: string[], accounts: CallAccounts, excludeKey: string): string[] {
+  const keys: string[] = [];
+  for (const k of personKeys) {
+    const account = accounts.get(k.toLowerCase());
+    if (k === excludeKey || account?.key !== k || !account.callable || keys.includes(k)) continue;
+    keys.push(k);
+  }
+  return keys;
+}
+
+/** The given persons with their display names (one batched read); a missing person is 'Gast'. */
+export async function withNames(db: Firestore, keys: string[]): Promise<CallPerson[]> {
   const names = await personNames(db, keys);
   return keys.map((key) => ({ key, name: names.get(key) || 'Gast' }));
 }
 
 /**
+ * The persons among `personKeys` that can be rung in this tenant: at least one non-archived,
+ * non-kiosk-only account there, and not `excludeKey` (the caller). Order of the input, no repeats.
+ */
+export async function callablePersons(db: Firestore, personKeys: string[], tenantId: string, excludeKey: string): Promise<CallPerson[]> {
+  const candidates = personKeys.filter((k) => k !== excludeKey);
+  const accounts = await callAccountsOf(db, candidates, tenantId);
+  return withNames(db, callableKeysAmong(candidates, accounts, excludeKey));
+}
+
+/**
  * The joined or invited members of a Matrix room as real (case-sensitive) personKeys of the
  * tenant, service accounts excluded — the same exclusion the membership sync applies. Matrix
- * lowercases localparts, so each one is mapped back through the tenant's persons. `undefined`
+ * lowercases localparts, so each one is mapped back through the tenant's accounts (`accounts`,
+ * from `tenantCallAccounts`). A member without an account in the tenant drops out. `undefined`
  * when Synapse cannot read the room (unknown or purged room id, homeserver failure).
  */
-export async function roomMemberKeys(db: Firestore, matrixRoomId: string, tenantId: string): Promise<string[] | undefined> {
+export async function roomMemberKeys(matrixRoomId: string, accounts: CallAccounts): Promise<string[] | undefined> {
   let localparts: string[];
   try {
     const members = await readRoomMemberState(matrixRoomId, matrixAdminToken.value());
@@ -96,7 +159,7 @@ export async function roomMemberKeys(db: Firestore, matrixRoomId: string, tenant
     logger.warn('videoCall: room state unreadable', { matrixRoomId, err: String(err) });
     return undefined;
   }
-  return personKeysOfRoomMembers(localparts, await personKeysByLocalpart(db, [tenantId]));
+  return personKeysOfRoomMembers(localparts, new Map([...accounts].map(([lp, a]) => [lp, a.key] as [string, string])));
 }
 
 /** Firestore data → CallModel (okey re-attached, `expireAt` Timestamp → Date). */

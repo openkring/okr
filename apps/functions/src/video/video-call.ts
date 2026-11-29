@@ -26,7 +26,8 @@ import { isValidCalEventKey, signJitsiJwt } from '../calendar/online-meeting.log
 import { matrixAdminToken } from '../matrix-simple/shared';
 import { answer, invite, leave, newCall, rejoin, videoCallRoomName, type CallPerson } from './video-call.logic';
 import {
-  callablePersons, callFromDoc, callToDoc, checkRingRateLimit, isCallableAccount, isVideoOnFor, readCaller, roomMemberKeys, type VideoCaller,
+  callableKeysAmong, callablePersons, callFromDoc, callToDoc, checkRingRateLimit, isCallableAccount, isVideoOnFor, readCaller, roomMemberKeys,
+  tenantCallAccounts, withNames, type VideoCaller,
 } from './video-call.facts';
 import { sendMissedPush, sendRingPush } from './video-call.push';
 
@@ -122,12 +123,15 @@ export const startVideoCall = onCall(
       if (typeof input.matrixRoomId !== 'string' || !/^![^\s/]{1,255}$/.test(input.matrixRoomId)) return refuse('invalid');
       matrixRoomId = input.matrixRoomId;
       // The invitees come from the server, never from the client's member list.
-      const members = await roomMemberKeys(db, matrixRoomId, caller.tenantId);
+      // One users query maps the members' localparts back to real keys and says who is callable.
+      const accounts = await tenantCallAccounts(db, caller.tenantId);
+      const members = await roomMemberKeys(matrixRoomId, accounts);
       if (!members) return refuse('invalid');
       if (!members.includes(caller.personKey)) return refuse('not-participant');
-      const others = await callablePersons(db, members, caller.tenantId, caller.personKey);
-      if (others.length > VIDEO_CHAT_RING_LIMIT) extraParticipantKeys = others.map((p) => p.key);
-      else invitees = others;
+      const others = callableKeysAmong(members, accounts, caller.personKey);
+      // A room too big to ring needs no names: its members only become participants.
+      if (others.length > VIDEO_CHAT_RING_LIMIT) extraParticipantKeys = others;
+      else invitees = await withNames(db, others);
     } else {
       return refuse('invalid');
     }

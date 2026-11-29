@@ -80,6 +80,23 @@ describe('startVideoCall', () => {
     expect(h.rings).toEqual([{ keys: [], callId: out['callId'] }]);
   });
 
+  it('chat: a member without a callable account in the tenant is not rung', async () => {
+    store['persons/NoAccount'] = { firstName: 'Nora', lastName: 'Test', tenants: ['scs'] };
+    store['persons/KioskOnly'] = { firstName: 'Kiosk', lastName: 'Test', tenants: ['scs'] };
+    store['users/u-kiosk'] = { personKey: 'KioskOnly', tenants: ['scs'], roles: { kiosk: true } };
+    h.room = roomOf(['AnnaCaller', 'BeatXy', 'NoAccount', 'KioskOnly']);
+    const out = await call(startVideoCall, 'u-AnnaCaller', { origin: 'chat', matrixRoomId: '!room:kring.ch' });
+    expect(out).toMatchObject({ ok: true, rungKeys: ['BeatXy'] });
+  });
+
+  it('person: rings only invitees with a callable account in the tenant', async () => {
+    store['users/u-kiosk'] = { personKey: 'KioskOnly', tenants: ['scs'], roles: { kiosk: true } };
+    store['users/u-foreign'] = { personKey: 'Foreign', tenants: ['other'], roles: { registered: true } };
+    const out = await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['BeatXy', 'KioskOnly', 'Foreign'] });
+    expect(out).toMatchObject({ ok: true, rungKeys: ['BeatXy'] });
+    expect(await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['KioskOnly'] })).toEqual({ ok: false, reason: 'no-account' });
+  });
+
   it("chat: a caller who is not in the room is refused with 'not-participant'", async () => {
     h.room = roomOf(['BeatXy']);
     expect(await call(startVideoCall, 'u-AnnaCaller', { origin: 'chat', matrixRoomId: '!room:kring.ch' })).toEqual({ ok: false, reason: 'not-participant' });
