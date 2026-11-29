@@ -59,11 +59,13 @@
       "web": "Site web"
     },
     "level": {
-      "nav": "Navigation"
+      "label": "Niveau",
+      "nav": "Navigation",
+      "all": "Tout"
     },
     "webOnly": "Disponible uniquement dans l'onglet Site web",
     "help": {
-      "levels": "Le bouton Level te permet de passer de la navigation à la vue détaillée avec les pages et les sections (niveaux 1 à 3 ou tout).",
+      "levels": "Le bouton Niveau te permet de passer de la navigation à la vue détaillée avec les pages et les sections (niveaux 1 à 3 ou tout).",
       "appReorder": "Dans la navigation, fais glisser une entrée de menu par sa poignée vers le haut ou le bas pour changer l'ordre dans son menu. Touche une entrée pour la modifier.",
       "webIntro": "Voici la navigation de ton site web, telle que les visiteurs la parcourent. La page d'accueil est toujours en haut.",
       "webReorder": "Fais glisser une entrée par sa poignée vers le haut ou le bas pour changer l'ordre dans un niveau.",

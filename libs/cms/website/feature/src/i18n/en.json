@@ -59,7 +59,9 @@
       "web": "Website"
     },
     "level": {
-      "nav": "Navigation"
+      "label": "Level",
+      "nav": "Navigation",
+      "all": "All"
     },
     "webOnly": "Only available in the Website tab",
     "help": {

@@ -85,7 +85,7 @@ const DEFAULT_CONTEXT_MENU = 'c-sitemap';
           </ion-segment>
         }
         <div class="level">
-          <span class="level-label">Level</span>
+          <span class="level-label">{{ websiteStore.i18n.sitemap_level_label() }}</span>
           <ion-button size="small" fill="outline" (click)="cycleLevel()">{{ levelLabel() }}</ion-button>
         </div>
       </div>
@@ -139,7 +139,9 @@ export class Sitemap {
   protected readonly isResolving = computed(() => this.selectedTarget() === 'web' && this.websiteStore.isLoading());
   protected readonly levelLabel = computed(() => {
     const level = this.level();
-    return level === 'nav' ? this.websiteStore.i18n.sitemap_level_nav() : String(level);
+    if (level === 'nav') return this.websiteStore.i18n.sitemap_level_nav();
+    if (level === 'all') return this.websiteStore.i18n.sitemap_level_all();
+    return String(level);
   });
   private readonly graphReady = computed(() => this.graphStore.allExpandableIds().length > 0);
 
@@ -153,7 +155,7 @@ export class Sitemap {
       this.graphReady();
       if (level === 'nav') return;
       untracked(() => {
-        this.graphStore.setSource(target, target === 'web' ? (this.websiteStore.website() ?? null) : null);
+        this.setGraphSource(target);
         this.graphStore.setLevel(level);
       });
     });
@@ -216,8 +218,12 @@ export class Sitemap {
 
   /** The export reads the graph's tree, which is only kept current while the graph is shown: set its source first. */
   private async exportGraph(type: 'raw' | 'xml'): Promise<void> {
-    const target = this.activeTarget();
-    this.graphStore.setSource(target, target === 'web' ? (this.websiteStore.website() ?? null) : null);
+    this.setGraphSource(this.activeTarget());
     await this.graphStore.export(type);
+  }
+
+  /** Point the graph at the app menu or at the tenant's website navigation. */
+  private setGraphSource(target: SitemapTarget): void {
+    this.graphStore.setSource(target, target === 'web' ? (this.websiteStore.website() ?? null) : null);
   }
 }

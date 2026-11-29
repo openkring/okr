@@ -59,11 +59,13 @@
       "web": "Sito web"
     },
     "level": {
-      "nav": "Navigazione"
+      "label": "Livello",
+      "nav": "Navigazione",
+      "all": "Tutto"
     },
     "webOnly": "Disponibile solo nella scheda Sito web",
     "help": {
-      "levels": "Con il pulsante Level passi dalla navigazione alla vista dettagliata con pagine e sezioni (livello da 1 a 3 o tutto).",
+      "levels": "Con il pulsante Livello passi dalla navigazione alla vista dettagliata con pagine e sezioni (livello da 1 a 3 o tutto).",
       "appReorder": "Nella navigazione trascina una voce di menu per la maniglia verso l'alto o verso il basso per cambiarne l'ordine nel suo menu. Tocca una voce per modificarla.",
       "webIntro": "Qui vedi la navigazione del tuo sito web, così come la percorrono i visitatori. La pagina iniziale è sempre in cima.",
       "webReorder": "Trascina una voce per la maniglia verso l'alto o verso il basso per cambiarne l'ordine all'interno di un livello.",

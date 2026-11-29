@@ -59,11 +59,13 @@
       "web": "Website"
     },
     "level": {
-      "nav": "Navigation"
+      "label": "Ebene",
+      "nav": "Navigation",
+      "all": "Alle"
     },
     "webOnly": "Nur im Tab Website verfügbar",
     "help": {
-      "levels": "Mit der Schaltfläche Level wechselst du zwischen der Navigation und der ausführlichen Ansicht mit Seiten und Sektionen (Level 1 bis 3 oder alles).",
+      "levels": "Mit der Schaltfläche Ebene wechselst du zwischen der Navigation und der ausführlichen Ansicht mit Seiten und Sektionen (Ebene 1 bis 3 oder alle).",
       "appReorder": "In der Navigation ziehst du einen Menüeintrag am Griff nach oben oder unten, um die Reihenfolge innerhalb seines Menüs zu ändern. Ein Tipp auf den Eintrag öffnet ihn zum Bearbeiten.",
       "webIntro": "Hier siehst du die Navigation deiner Website, so wie Besucherinnen und Besucher sie durchgehen. Die Startseite steht immer zuoberst.",
       "webReorder": "Ziehe einen Eintrag am Griff nach oben oder unten, um die Reihenfolge innerhalb einer Ebene zu ändern.",

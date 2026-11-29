@@ -51,7 +51,9 @@ export const WEBSITE_I18N_KEYS = {
   // one sitemap page for app and website (spec 1.185 §6)
   sitemap_target_app:       PFX + 'sitemap.target.app',
   sitemap_target_web:       PFX + 'sitemap.target.web',
+  sitemap_level_label:      PFX + 'sitemap.level.label',
   sitemap_level_nav:        PFX + 'sitemap.level.nav',
+  sitemap_level_all:        PFX + 'sitemap.level.all',
   sitemap_web_only:         PFX + 'sitemap.webOnly',
   sitemap_help_levels:      PFX + 'sitemap.help.levels',
   sitemap_help_app_reorder: PFX + 'sitemap.help.appReorder',
