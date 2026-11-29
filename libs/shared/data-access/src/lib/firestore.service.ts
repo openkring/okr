@@ -340,7 +340,49 @@ export class FirestoreService {
       return;
     }
     console.error(`FirestoreService.${context} stream error:`, err);
+    const code = (err as { code?: string } | null)?.code ?? 'unknown';
+    if (!FirestoreService.isReportableStreamError(code)) return;
+    // Once per call site and session: a failed listener is rebuilt on every subscription, and a
+    // missing index fails each of them the same way.
+    const title = `FirestoreService.${FirestoreService.groupingTitle(context)} stream error: ${code}`;
+    if (this.reportedStreamErrors.has(title)) return;
+    this.reportedStreamErrors.add(title);
+    captureMessage(title, {
+      level: 'error',
+      tags: { firestoreCode: code },
+      // The SDK message of a missing index carries the console link that creates it.
+      extra: { context, detail: (err as Error | null)?.message },
+    });
   }
+
+  /** Stream errors already sent to Sentry in this session, by issue title. */
+  private readonly reportedStreamErrors = new Set<string>();
+
+  /**
+   * Is this failed listener worth a Sentry issue?
+   *
+   * The stream operators turn every failure into a fallback value (`[]`, `undefined`), so the
+   * consumer renders «nothing found» and the only trace is a console line, which never reaches
+   * Sentry. A query that needs a composite index nobody deployed (`failed-precondition`) failed
+   * that way in production for the section picker's `websites` query (SCS-M4 breadcrumbs,
+   * 2026-11-28) and was found by accident.
+   *
+   * Left out are the codes that heal themselves or are not ours to fix:
+   * - `permission-denied` — sign-out teardown, or the resume-time App Check expiry that
+   *   {@link recoverFromTokenDenial} and {@link settleFailedListener} already retry.
+   * - transport and server load (`unavailable`, `deadline-exceeded`, `resource-exhausted`,
+   *   `aborted`, `cancelled`) and `unauthenticated` (a session ending).
+   *
+   * Everything else — `failed-precondition`, `invalid-argument`, `internal`, a plain JS error
+   * thrown inside the pipe (`unknown`) — is a defect in the query or the code.
+   */
+  private static isReportableStreamError(code: string): boolean {
+    return !FirestoreService.SELF_HEALING_STREAM_CODES.has(code);
+  }
+
+  private static readonly SELF_HEALING_STREAM_CODES: ReadonlySet<string> = new Set([
+    'permission-denied', 'unavailable', 'deadline-exceeded', 'resource-exhausted', 'aborted', 'cancelled', 'unauthenticated',
+  ]);
 
   /**
    * Report a write that failed WITHOUT a user-facing toast.

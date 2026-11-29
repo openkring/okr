@@ -225,6 +225,42 @@ describe('FirestoreService.searchData', () => {
     error.mockRestore();
   });
 
+  // The section picker's websites query needed a composite index that was never deployed
+  // (SCS-M4 breadcrumbs): searchData returned [] and only the console knew. Such a defect must
+  // reach Sentry — once per call site, however often the listener is rebuilt.
+  it('reports a query defect such as a missing index to Sentry, once per call site', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    collectionDataMock.mockReturnValue(throwError(() =>
+      Object.assign(new Error('The query requires an index. You can create it here: https://…'), { code: 'failed-precondition' })));
+    const svc = makeService();
+
+    const rows = await firstValueFrom(svc.searchData('websites', QUERY, 'name', 'asc'));
+    await firstValueFrom(svc.searchData('websites', QUERY, 'name', 'asc'));
+
+    expect(rows).toEqual([]);
+    expect(captureMessageMock).toHaveBeenCalledTimes(1);
+    expect(captureMessageMock.mock.calls[0][0]).toBe('FirestoreService.searchData(websites) stream error: failed-precondition');
+    expect(captureMessageMock.mock.calls[0][1]).toMatchObject({
+      level: 'error',
+      tags: { firestoreCode: 'failed-precondition' },
+      extra: { context: 'searchData(websites)', detail: expect.stringContaining('requires an index') },
+    });
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it('does not send self-healing stream errors to Sentry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    collectionDataMock.mockReturnValue(throwError(() => Object.assign(new Error('backend unavailable'), { code: 'unavailable' })));
+    const svc = makeService(null);
+    await firstValueFrom(svc.searchData('sessions', QUERY, 'startedAt', 'desc'));
+
+    collectionDataMock.mockReturnValue(throwError(() => permissionDenied()));
+    await firstValueFrom(svc.searchData('persons', QUERY, 'name', 'asc'));
+
+    expect(captureMessageMock).not.toHaveBeenCalled();
+    vi.mocked(console.error).mockRestore();
+  });
+
   // A backgrounded tab wakes with an EXPIRED App Check token (Safari suspends the refresh timer),
   // and the backend then kills every open listener at once with PERMISSION_DENIED — while the
   // user is still perfectly signed in. Before the retry, each of those listeners completed as an
