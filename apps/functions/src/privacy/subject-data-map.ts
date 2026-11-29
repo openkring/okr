@@ -2059,6 +2059,9 @@ export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: Subject
 //   Org in `bkg` (orgKey), which the orgs row already covers.
 // not personal data: contract-kinds — tenant configuration for a requestable contract kind (1.87):
 //   template/group/org keys, signer roles + responsibility keys, terms. No natural person's data.
+// not personal data: mailAliases — sync state of a managed role/group mail alias (1.186): the public
+//   address, a provider id, a hash of the targets and a state. No target address and no person key
+//   (sourceKey is `responsibility.<okey>` / `group.<okey>`).
 // not personal data: cost-centers — a Kostenstelle (1.65): Ressort name/number, a tree link
 //   (parentKey) and a `responsibilityKey` reference. No natural person's data is stored on it.
 // not personal data: budget-versions — a budget version (1.65 phase 2): name, fiscalYear, status

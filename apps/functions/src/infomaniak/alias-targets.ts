@@ -63,6 +63,7 @@ export function firestoreTargetReader(db: Firestore): TargetReader {
         .where('memberModelType', '==', 'person')
         .where('orgKey', '==', groupKey)
         .where('orgModelType', '==', 'group')
+        .orderBy('memberName2', 'asc')
         .get();
       const keys = [...new Set(snap.docs.map((d) => d.data()['memberKey']).filter((k): k is string => typeof k === 'string' && k !== '' && !k.includes('/')))];
       const refs = keys.map((k) => db.collection(PersonCollection).doc(k));
