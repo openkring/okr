@@ -19,6 +19,8 @@
     "@okr/shared-util-core": "*",
     "@okr/shared-util-angular": "*",
     "@okr/cms-section-util": "*",
+    "@okr/shared-feature": "*",
+    "@okr/social-marketplace-data-access": "*",
     "@okr/forms-ui": "*",
     "@okr/forms-util": "*",
     "@okr/location-data-access": "*",

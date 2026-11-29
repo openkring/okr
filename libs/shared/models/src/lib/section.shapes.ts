@@ -9,7 +9,7 @@ import type {
   FormSection, FormSectionConfig,
   HeroConfig, HeroSection, IconConfig, IframeConfig,
   IframeSection, InvitationsConfig, InvitationsSection, MapConfig, WeatherConfig, WeatherSection, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterColumn, FooterConfig, FooterItem, FooterSection, MapSection, MemberAgeConfig, MemberAgeSection, MemberCatConfig, MemberCatSection, OrgchartConfig, OrgchartSection, PeopleConfig,
-  PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
+  PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
   TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection
 } from "./section.model";
 import { ButtonAction } from './enums/button-action.enum';
@@ -590,6 +590,12 @@ export const MESSAGES_SECTION_SHAPE = {
   properties: MESSAGES_CONFIG_SHAPE,
 } as MessagesSection;
 
+export const MARKETPLACE_CONFIG_SHAPE: MarketplaceConfig = { boardKey: '', categoryKey: '', maxItems: 6, view: 'grid', showNewButton: true };
+export const MARKETPLACE_SECTION_SHAPE = {
+  ...BASE_SECTION_SHAPE,
+  type: 'marketplace' as const,
+  properties: MARKETPLACE_CONFIG_SHAPE,
+} as MarketplaceSection;
 export const NOTICES_CONFIG_SHAPE: NoticesConfig = { moreUrl: '', maxItems: 5 };
 export const NOTICES_SECTION_SHAPE = {
   ...BASE_SECTION_SHAPE,

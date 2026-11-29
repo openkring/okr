@@ -2158,6 +2158,10 @@
     "trip-stats": {
       "label": "Statistiques des sorties",
       "description": "Le nombre de sorties effectuées, p. ex. par bateau ou par personne"
+    },
+    "marketplace": {
+      "label": "Marché",
+      "description": "Les annonces ouvertes d’un marché sous forme de cartes, avec un bouton pour une nouvelle annonce"
     }
   },
   "sankey": {
@@ -2962,5 +2966,37 @@
     "map": {
       "open": "Ouvrir dans Plans"
     }
+  },
+  "marketplace": {
+    "label": "Marché",
+    "title": "Configuration du marché",
+    "subtitle": "Affiche les annonces ouvertes d’un marché.",
+    "board": {
+      "label": "Marché",
+      "placeholder": "Choisir un marché",
+      "helper": "Les annonces proviennent de ce marché."
+    },
+    "category": {
+      "label": "Catégorie",
+      "placeholder": "Toutes les catégories",
+      "helper": "Affiche uniquement les annonces de cette catégorie. Vide les affiche toutes."
+    },
+    "max": {
+      "label": "Nombre d’annonces",
+      "placeholder": "6",
+      "helper": "Au maximum ce nombre d’annonces est affiché."
+    },
+    "view": {
+      "label": "Présentation",
+      "helper": "La façon dont les annonces sont disposées.",
+      "list": "Liste",
+      "grid": "Grille"
+    },
+    "showNew": {
+      "label": "Afficher le bouton «Nouvelle annonce»",
+      "helper": "Les personnes qui peuvent publier sur le marché peuvent créer une annonce directement ici."
+    },
+    "noBoard": "Choisis un marché dans la configuration.",
+    "boardGone": "Ce marché n’est plus disponible."
   }
 }

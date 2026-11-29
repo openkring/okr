@@ -26,6 +26,7 @@ export * from './lib/toc-configuration';
 export * from './lib/testimonial-configuration';
 export * from './lib/tiles-configuration';
 export * from './lib/news-configuration';
+export * from './lib/marketplace-configuration';
 export * from './lib/cta-configuration';
 export * from './lib/hero-configuration';
 export * from './lib/timeline-configuration';

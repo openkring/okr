@@ -25,7 +25,7 @@ export const SECTION_TYPES = [
     'album', 'article', 'button', 'cal', 'chart', 'chat', 'emergency', 'hero', 'iframe', 'map',
     'people', 'responsibility', 'table', 'tracker', 'video', 'accordion', 'events', 'invitations', 'tasks',
     'news', 'activities', 'messages', 'rag', 'orgchart', 'context', 'member-age', 'member-cat', 'trip-stats', 'form',
-    'sankey', 'spider', 'toc', 'testimonial', 'timeline', 'weather', 'learning', 'advent', 'connections', 'departures', 'energy', 'counter', 'footer', 'notices', 'tiles',
+    'sankey', 'spider', 'toc', 'testimonial', 'timeline', 'weather', 'learning', 'advent', 'connections', 'departures', 'energy', 'counter', 'footer', 'notices', 'marketplace', 'tiles',
     'track', 'course', 'contact',
 ] as const;
 
@@ -36,7 +36,7 @@ export type SectionModel =
     AlbumSection | ArticleSection | ButtonSection | CalendarSection | ChartSection | ChatSection |
     HeroSection | IframeSection | MapSection | PeopleSection | ResponsibilitySection |
     TableSection | TrackerSection | VideoSection | AccordionSection | EventsSection | InvitationsSection | TasksSection |
-    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | TilesSection | JournalTrackSection | CourseSection | ContactSection;
+    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection;
 
 // --------------------------------------- ABSTRACT BASE SECTION MODELS ----------------------------------------
 // --------------------------------------- ORGCHART ----------------------------------------
@@ -354,7 +354,7 @@ export interface BaseSection {
   content: EditorConfig; // content from rich text editor
   properties?: AccordionConfig | AlbumConfig | ArticleConfig | ButtonConfig | CalendarOptions | EChartsOption | ChatConfig | HeroConfig |
   IframeConfig | MapConfig | OrgchartConfig | ContextDiagramConfig | PeopleConfig | ResponsibilityConfig | TableConfig | TrackerConfig | VideoConfig | EventsConfig | InvitationsConfig |
-  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig;
+  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig;
   notes: string;
   tags: string;
   tenants: string[]; // list of tenant ids
@@ -836,6 +836,25 @@ export interface NoticesConfig {
   // title is from BaseSection
   moreUrl: string; // url to navigate to when 'more' button is clicked, '' hides the button
   maxItems: number; // maximum number of notices to show
+}
+
+// --------------------------------------- MARKETPLACE ----------------------------------------
+/**
+ * The open listings of one marketplace board (spec 1.183 §11.7): cards that open the listing page, and a
+ * «Neues Inserat» button. A board is picked by its okey; an optional category narrows the listings.
+ */
+export interface MarketplaceSection extends BaseSection {
+  type: 'marketplace';
+  properties: MarketplaceConfig;
+}
+
+export interface MarketplaceConfig {
+  // title is from BaseSection
+  boardKey: string; // okey of the board; '' = not configured yet
+  categoryKey: string; // item name of the board's category list; '' = all categories
+  maxItems: number; // maximum number of listings to show
+  view: 'list' | 'grid';
+  showNewButton: boolean; // offer «Neues Inserat» to those who may post on the board
 }
 
 // --------------------------------------- NEWS ----------------------------------------

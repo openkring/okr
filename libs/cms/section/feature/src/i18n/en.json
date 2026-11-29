@@ -2158,6 +2158,10 @@
     "trip-stats": {
       "label": "Trip statistics",
       "description": "How many trips were made, e.g. per boat or per person"
+    },
+    "marketplace": {
+      "label": "Marketplace",
+      "description": "The open listings of a marketplace as cards, with a button for a new listing"
     }
   },
   "sankey": {
@@ -2962,5 +2966,37 @@
     "map": {
       "open": "Open in maps"
     }
+  },
+  "marketplace": {
+    "label": "Marketplace",
+    "title": "Marketplace configuration",
+    "subtitle": "Shows the open listings of a marketplace.",
+    "board": {
+      "label": "Marketplace",
+      "placeholder": "Choose a marketplace",
+      "helper": "The listings come from this marketplace."
+    },
+    "category": {
+      "label": "Category",
+      "placeholder": "All categories",
+      "helper": "Shows only listings of this category. Empty shows all."
+    },
+    "max": {
+      "label": "Number of listings",
+      "placeholder": "6",
+      "helper": "At most this many listings are shown."
+    },
+    "view": {
+      "label": "Layout",
+      "helper": "How the listings are arranged.",
+      "list": "List",
+      "grid": "Grid"
+    },
+    "showNew": {
+      "label": "Show the «New listing» button",
+      "helper": "Those who may post on the marketplace can add a listing right here."
+    },
+    "noBoard": "Choose a marketplace in the configuration.",
+    "boardGone": "This marketplace is no longer available."
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ButtonAction, ButtonSection, ColorIonic, SECTION_TYPES, SectionType, WeatherSection, LearningSection, EnergySection, CounterSection, COUNTER_CONFIG_SHAPE, FooterSection, FOOTER_CONFIG_SHAPE, JOURNAL_TRACK_CONFIG_SHAPE, JournalTrackSection, ViewPosition } from '@okr/shared-models';
+import { ButtonAction, ButtonSection, ColorIonic, SECTION_TYPES, SectionType, WeatherSection, LearningSection, EnergySection, CounterSection, COUNTER_CONFIG_SHAPE, FooterSection, FOOTER_CONFIG_SHAPE, JOURNAL_TRACK_CONFIG_SHAPE, JournalTrackSection, MarketplaceSection, ViewPosition } from '@okr/shared-models';
 
 import { createSection, narrowSection } from './section.util';
 
@@ -181,5 +181,19 @@ describe('narrowSection — completeness over every SectionType', () => {
     for (const type of WITHOUT_NARROW) {
       expect(narrowSection({ type, okey: 'k', name: 'n' }), type).toBeUndefined();
     }
+  });
+});
+
+describe('createSection — marketplace', () => {
+  it('starts with six listings as a grid and the «Neues Inserat» button', () => {
+    const section = createSection('marketplace', tenantId) as MarketplaceSection;
+    expect(section.type).toBe('marketplace');
+    expect(section.properties).toEqual({ boardKey: '', categoryKey: '', maxItems: 6, view: 'grid', showNewButton: true });
+  });
+
+  it('never shares the property object between two sections', () => {
+    const a = createSection('marketplace', tenantId) as MarketplaceSection;
+    const b = createSection('marketplace', tenantId) as MarketplaceSection;
+    expect(a.properties).not.toBe(b.properties);
   });
 });

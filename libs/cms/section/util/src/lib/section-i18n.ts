@@ -758,6 +758,27 @@ export const SECTION_I18N_KEYS = {
   news_tag_placeholder:                     PFX + 'news.tag.placeholder',
   news_tag_helper:                          PFX + 'news.tag.helper',
 
+  // marketplace
+  marketplace_title:                        PFX + 'marketplace.title',
+  marketplace_subtitle:                     PFX + 'marketplace.subtitle',
+  marketplace_board_label:                  PFX + 'marketplace.board.label',
+  marketplace_board_placeholder:            PFX + 'marketplace.board.placeholder',
+  marketplace_board_helper:                 PFX + 'marketplace.board.helper',
+  marketplace_category_label:               PFX + 'marketplace.category.label',
+  marketplace_category_placeholder:         PFX + 'marketplace.category.placeholder',
+  marketplace_category_helper:              PFX + 'marketplace.category.helper',
+  marketplace_max_label:                    PFX + 'marketplace.max.label',
+  marketplace_max_placeholder:              PFX + 'marketplace.max.placeholder',
+  marketplace_max_helper:                   PFX + 'marketplace.max.helper',
+  marketplace_view_label:                   PFX + 'marketplace.view.label',
+  marketplace_view_helper:                  PFX + 'marketplace.view.helper',
+  marketplace_view_list:                    PFX + 'marketplace.view.list',
+  marketplace_view_grid:                    PFX + 'marketplace.view.grid',
+  marketplace_showNew_label:                PFX + 'marketplace.showNew.label',
+  marketplace_showNew_helper:               PFX + 'marketplace.showNew.helper',
+  marketplace_noBoard:                      PFX + 'marketplace.noBoard',
+  marketplace_boardGone:                    PFX + 'marketplace.boardGone',
+
   // orgchart
   orgchart_accordion:                       PFX + 'orgchart.accordion',
   orgchart_chart:                           PFX + 'orgchart.chart',

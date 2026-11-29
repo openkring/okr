@@ -2158,6 +2158,10 @@
     "trip-stats": {
       "label": "Fahrtenstatistik",
       "description": "Wie viele Fahrten gemacht wurden, z.B. pro Boot oder pro Person"
+    },
+    "marketplace": {
+      "label": "Marktplatz",
+      "description": "Die offenen Inserate eines Marktplatzes als Karten, mit Button für ein neues Inserat"
     }
   },
   "sankey": {
@@ -2962,5 +2966,37 @@
     "map": {
       "open": "In Karten öffnen"
     }
+  },
+  "marketplace": {
+    "label": "Marktplatz",
+    "title": "Marktplatz-Konfiguration",
+    "subtitle": "Zeigt die offenen Inserate eines Marktplatzes.",
+    "board": {
+      "label": "Marktplatz",
+      "placeholder": "Marktplatz wählen",
+      "helper": "Aus diesem Marktplatz stammen die Inserate."
+    },
+    "category": {
+      "label": "Kategorie",
+      "placeholder": "Alle Kategorien",
+      "helper": "Zeigt nur Inserate dieser Kategorie. Leer zeigt alle."
+    },
+    "max": {
+      "label": "Anzahl Inserate",
+      "placeholder": "6",
+      "helper": "So viele Inserate werden höchstens gezeigt."
+    },
+    "view": {
+      "label": "Darstellung",
+      "helper": "Wie die Inserate angeordnet sind.",
+      "list": "Liste",
+      "grid": "Raster"
+    },
+    "showNew": {
+      "label": "Button «Neues Inserat» zeigen",
+      "helper": "Wer auf dem Marktplatz inserieren darf, kann direkt hier ein Inserat erfassen."
+    },
+    "noBoard": "Wähle in der Konfiguration einen Marktplatz.",
+    "boardGone": "Dieser Marktplatz ist nicht mehr verfügbar."
   }
 }

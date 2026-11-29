@@ -20,6 +20,9 @@
   "exclude": ["dist/**/*"],
   "references": [
     {
+      "path": "../../../social/marketplace/data-access/tsconfig.lib.json"
+    },
+    {
       "path": "../../../mobility/transit/util/tsconfig.lib.json"
     },
     {
