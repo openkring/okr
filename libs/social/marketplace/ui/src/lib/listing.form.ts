@@ -1,4 +1,4 @@
-import { Component, computed, effect, input, linkedSignal, model, output, signal } from '@angular/core';
+import { Component, computed, effect, input, linkedSignal, model, output, signal, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonLabel, IonNote, IonRow, IonSegment, IonSegmentButton } from '@ionic/angular';
 
@@ -246,6 +246,15 @@ export class ListingForm {
   });
 
   constructor() {
+    // the parent hides the form to discard an edit (cancel): drop the local state that is not part of formData
+    effect(() => {
+      if (this.showForm()) return;
+      untracked(() => {
+        this.newFiles.set([]);
+        const price = this.formData()?.price ?? 0;
+        this.priceText.set(price > 0 ? String(price / 100) : '');
+      });
+    });
     effect(() => this.valid.emit(this.listingForm().valid() && !this.tooManyNewImages()));
   }
 

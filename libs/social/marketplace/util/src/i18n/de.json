@@ -122,7 +122,7 @@
     "name": "Name",
     "description": "Beschreibung",
     "owner": "Gehört zu",
-    "owner_helper": "tenant.<Mandant> oder group.<Gruppe>",
+    "owner_helper": "Mandant oder Gruppe, zu der die Börse gehört",
     "offer_kinds": "Erlaubte Angebotsarten",
     "handovers": "Erlaubte Übergaben",
     "category_list": "Kategorienliste",

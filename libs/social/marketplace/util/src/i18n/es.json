@@ -122,7 +122,7 @@
     "name": "Nombre",
     "description": "Descripción",
     "owner": "Pertenece a",
-    "owner_helper": "tenant.<mandante> o group.<grupo>",
+    "owner_helper": "El mandante o grupo al que pertenece la bolsa",
     "offer_kinds": "Tipos de oferta permitidos",
     "handovers": "Entregas permitidas",
     "category_list": "Lista de categorías",
