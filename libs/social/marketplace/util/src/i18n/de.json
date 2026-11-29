@@ -42,7 +42,12 @@
     "location_hint": "Ort oder Quartier, keine Adresse nötig",
     "photos": "Fotos",
     "publish": "Veröffentlichen",
-    "save_draft": "Als Entwurf speichern"
+    "save_draft": "Als Entwurf speichern",
+    "photo_remove": "Foto entfernen",
+    "photo_count": "Fotos",
+    "price_period": "pro",
+    "target": "Was soll mit dem Inserat passieren?",
+    "properties": "Zusatzangaben"
   },
   "offer_kind": {
     "sell": "Verkaufen",
@@ -104,6 +109,42 @@
     "linkNotHttps": "Links müssen mit https:// beginnen.",
     "nameRequired": "Bitte gib einen Namen an.",
     "maxImages": "Die Zahl der Fotos muss zwischen 0 und 20 liegen.",
-    "maxDuration": "Die Laufzeit darf nicht negativ sein."
+    "maxDuration": "Die Laufzeit darf nicht negativ sein.",
+    "messageTooShort": "Die Nachricht braucht mindestens 10 Zeichen.",
+    "messageTooLong": "Die Nachricht darf höchstens 2000 Zeichen lang sein."
+  },
+  "modal": {
+    "edit_listing": "Inserat bearbeiten",
+    "new_board": "Neue Börse",
+    "edit_board": "Börse bearbeiten"
+  },
+  "board": {
+    "name": "Name",
+    "description": "Beschreibung",
+    "owner": "Gehört zu",
+    "owner_helper": "tenant.<Mandant> oder group.<Gruppe>",
+    "offer_kinds": "Erlaubte Angebotsarten",
+    "handovers": "Erlaubte Übergaben",
+    "category_list": "Kategorienliste",
+    "property_fields": "Zusatzfelder",
+    "property_fields_helper": "Mehrere Felder mit Komma trennen, z. B. Marke, Baujahr",
+    "posting_role": "Wer darf Inserate erstellen?",
+    "allow_email": "E-Mail-Kontakt erlauben",
+    "requires_approval": "Neue Inserate prüfen lassen",
+    "max_duration": "Laufzeit in Tagen",
+    "max_duration_helper": "0 bedeutet unbegrenzt",
+    "max_images": "Fotos pro Inserat",
+    "save": "Speichern"
+  },
+  "role": {
+    "registered": "Alle Angemeldeten",
+    "privileged": "Berechtigte",
+    "admin": "Administratoren"
+  },
+  "inquiry": {
+    "title": "Nachricht senden",
+    "message": "Deine Nachricht",
+    "note": "Wenn die Person antwortet, sieht sie deine E-Mail-Adresse.",
+    "send": "Senden"
   }
 }

@@ -42,7 +42,12 @@
     "location_hint": "Luogo o quartiere, non serve l’indirizzo",
     "photos": "Foto",
     "publish": "Pubblica",
-    "save_draft": "Salva come bozza"
+    "save_draft": "Salva come bozza",
+    "photo_remove": "Rimuovi foto",
+    "photo_count": "Foto",
+    "price_period": "per",
+    "target": "Cosa deve succedere con l'annuncio?",
+    "properties": "Dettagli aggiuntivi"
   },
   "offer_kind": {
     "sell": "Vendere",
@@ -104,6 +109,42 @@
     "linkNotHttps": "I link devono iniziare con https://.",
     "nameRequired": "Indica un nome.",
     "maxImages": "Il numero di foto deve essere tra 0 e 20.",
-    "maxDuration": "La durata non può essere negativa."
+    "maxDuration": "La durata non può essere negativa.",
+    "messageTooShort": "Il messaggio deve contenere almeno 10 caratteri.",
+    "messageTooLong": "Il messaggio può contenere al massimo 2000 caratteri."
+  },
+  "modal": {
+    "edit_listing": "Modifica annuncio",
+    "new_board": "Nuova borsa",
+    "edit_board": "Modifica borsa"
+  },
+  "board": {
+    "name": "Nome",
+    "description": "Descrizione",
+    "owner": "Appartiene a",
+    "owner_helper": "tenant.<mandante> o group.<gruppo>",
+    "offer_kinds": "Tipi di offerta consentiti",
+    "handovers": "Consegne consentite",
+    "category_list": "Elenco categorie",
+    "property_fields": "Campi aggiuntivi",
+    "property_fields_helper": "Separa più campi con una virgola, ad es. marca, anno",
+    "posting_role": "Chi può creare annunci?",
+    "allow_email": "Consenti il contatto via e-mail",
+    "requires_approval": "Far controllare i nuovi annunci",
+    "max_duration": "Durata in giorni",
+    "max_duration_helper": "0 significa illimitata",
+    "max_images": "Foto per annuncio",
+    "save": "Salva"
+  },
+  "role": {
+    "registered": "Tutti i membri connessi",
+    "privileged": "Membri autorizzati",
+    "admin": "Amministratori"
+  },
+  "inquiry": {
+    "title": "Invia un messaggio",
+    "message": "Il tuo messaggio",
+    "note": "Quando la persona risponde, vede il tuo indirizzo e-mail.",
+    "send": "Invia"
   }
 }

@@ -42,7 +42,12 @@
     "location_hint": "Lieu ou quartier, pas besoin d’adresse",
     "photos": "Photos",
     "publish": "Publier",
-    "save_draft": "Enregistrer comme brouillon"
+    "save_draft": "Enregistrer comme brouillon",
+    "photo_remove": "Retirer la photo",
+    "photo_count": "Photos",
+    "price_period": "par",
+    "target": "Que faire de l'annonce ?",
+    "properties": "Informations complémentaires"
   },
   "offer_kind": {
     "sell": "Vendre",
@@ -104,6 +109,42 @@
     "linkNotHttps": "Les liens doivent commencer par https://.",
     "nameRequired": "Indique un nom.",
     "maxImages": "Le nombre de photos doit être compris entre 0 et 20.",
-    "maxDuration": "La durée ne peut pas être négative."
+    "maxDuration": "La durée ne peut pas être négative.",
+    "messageTooShort": "Le message doit contenir au moins 10 caractères.",
+    "messageTooLong": "Le message ne peut pas dépasser 2000 caractères."
+  },
+  "modal": {
+    "edit_listing": "Modifier l'annonce",
+    "new_board": "Nouvelle bourse",
+    "edit_board": "Modifier la bourse"
+  },
+  "board": {
+    "name": "Nom",
+    "description": "Description",
+    "owner": "Appartient à",
+    "owner_helper": "tenant.<mandant> ou group.<groupe>",
+    "offer_kinds": "Types d'offre autorisés",
+    "handovers": "Remises autorisées",
+    "category_list": "Liste de catégories",
+    "property_fields": "Champs supplémentaires",
+    "property_fields_helper": "Sépare plusieurs champs par une virgule, p. ex. marque, année",
+    "posting_role": "Qui peut créer des annonces ?",
+    "allow_email": "Autoriser le contact par e-mail",
+    "requires_approval": "Faire vérifier les nouvelles annonces",
+    "max_duration": "Durée en jours",
+    "max_duration_helper": "0 signifie illimitée",
+    "max_images": "Photos par annonce",
+    "save": "Enregistrer"
+  },
+  "role": {
+    "registered": "Tous les membres connectés",
+    "privileged": "Membres autorisés",
+    "admin": "Administrateurs"
+  },
+  "inquiry": {
+    "title": "Envoyer un message",
+    "message": "Ton message",
+    "note": "Quand la personne répond, elle voit ton adresse e-mail.",
+    "send": "Envoyer"
   }
 }

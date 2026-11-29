@@ -42,7 +42,12 @@
     "location_hint": "Localidad o barrio, no hace falta la dirección",
     "photos": "Fotos",
     "publish": "Publicar",
-    "save_draft": "Guardar como borrador"
+    "save_draft": "Guardar como borrador",
+    "photo_remove": "Quitar foto",
+    "photo_count": "Fotos",
+    "price_period": "por",
+    "target": "¿Qué debe pasar con el anuncio?",
+    "properties": "Datos adicionales"
   },
   "offer_kind": {
     "sell": "Vender",
@@ -104,6 +109,42 @@
     "linkNotHttps": "Los enlaces deben empezar por https://.",
     "nameRequired": "Indica un nombre.",
     "maxImages": "El número de fotos debe estar entre 0 y 20.",
-    "maxDuration": "La duración no puede ser negativa."
+    "maxDuration": "La duración no puede ser negativa.",
+    "messageTooShort": "El mensaje necesita al menos 10 caracteres.",
+    "messageTooLong": "El mensaje puede tener como máximo 2000 caracteres."
+  },
+  "modal": {
+    "edit_listing": "Editar anuncio",
+    "new_board": "Nueva bolsa",
+    "edit_board": "Editar bolsa"
+  },
+  "board": {
+    "name": "Nombre",
+    "description": "Descripción",
+    "owner": "Pertenece a",
+    "owner_helper": "tenant.<mandante> o group.<grupo>",
+    "offer_kinds": "Tipos de oferta permitidos",
+    "handovers": "Entregas permitidas",
+    "category_list": "Lista de categorías",
+    "property_fields": "Campos adicionales",
+    "property_fields_helper": "Separa varios campos con una coma, p. ej. marca, año",
+    "posting_role": "¿Quién puede crear anuncios?",
+    "allow_email": "Permitir contacto por correo electrónico",
+    "requires_approval": "Revisar los anuncios nuevos",
+    "max_duration": "Duración en días",
+    "max_duration_helper": "0 significa ilimitada",
+    "max_images": "Fotos por anuncio",
+    "save": "Guardar"
+  },
+  "role": {
+    "registered": "Todos los miembros con sesión",
+    "privileged": "Miembros autorizados",
+    "admin": "Administradores"
+  },
+  "inquiry": {
+    "title": "Enviar un mensaje",
+    "message": "Tu mensaje",
+    "note": "Cuando la persona responda, verá tu dirección de correo electrónico.",
+    "send": "Enviar"
   }
 }

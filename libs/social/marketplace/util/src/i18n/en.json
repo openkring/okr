@@ -42,7 +42,12 @@
     "location_hint": "Town or neighbourhood, no address needed",
     "photos": "Photos",
     "publish": "Publish",
-    "save_draft": "Save as draft"
+    "save_draft": "Save as draft",
+    "photo_remove": "Remove photo",
+    "photo_count": "Photos",
+    "price_period": "per",
+    "target": "What should happen to the listing?",
+    "properties": "Additional details"
   },
   "offer_kind": {
     "sell": "Sell",
@@ -104,6 +109,42 @@
     "linkNotHttps": "Links must start with https://.",
     "nameRequired": "Please enter a name.",
     "maxImages": "The number of photos must be between 0 and 20.",
-    "maxDuration": "The duration cannot be negative."
+    "maxDuration": "The duration cannot be negative.",
+    "messageTooShort": "The message needs at least 10 characters.",
+    "messageTooLong": "The message may be at most 2000 characters long."
+  },
+  "modal": {
+    "edit_listing": "Edit listing",
+    "new_board": "New board",
+    "edit_board": "Edit board"
+  },
+  "board": {
+    "name": "Name",
+    "description": "Description",
+    "owner": "Belongs to",
+    "owner_helper": "tenant.<tenant> or group.<group>",
+    "offer_kinds": "Allowed offer types",
+    "handovers": "Allowed handovers",
+    "category_list": "Category list",
+    "property_fields": "Extra fields",
+    "property_fields_helper": "Separate several fields with a comma, e.g. brand, year",
+    "posting_role": "Who may create listings?",
+    "allow_email": "Allow contact by e-mail",
+    "requires_approval": "Review new listings first",
+    "max_duration": "Duration in days",
+    "max_duration_helper": "0 means unlimited",
+    "max_images": "Photos per listing",
+    "save": "Save"
+  },
+  "role": {
+    "registered": "All signed-in members",
+    "privileged": "Authorised members",
+    "admin": "Administrators"
+  },
+  "inquiry": {
+    "title": "Send a message",
+    "message": "Your message",
+    "note": "When the person replies, they will see your e-mail address.",
+    "send": "Send"
   }
 }

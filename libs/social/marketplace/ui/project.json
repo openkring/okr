@@ -1,0 +1,24 @@
+{
+  "name": "social-marketplace-ui",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/social/marketplace/ui/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:ui", "scope:social", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/social/marketplace/ui",
+        "main": "libs/social/marketplace/ui/src/index.ts",
+        "tsConfig": "libs/social/marketplace/ui/tsconfig.lib.json",
+        "assets": ["libs/social/marketplace/ui/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}
