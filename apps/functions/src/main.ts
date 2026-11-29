@@ -62,6 +62,7 @@ import * as Approval from './approval';
 import * as Content from './content';
 import * as Contract from './contract';
 import * as Journal from './journal';
+import * as Marketplace from './marketplace';
 
 // For local development: firebase emulators:start --only functions
 
@@ -618,3 +619,8 @@ export { onNewsletterSignupCreated } from './newsletter/signup';   // double-opt
 export { newsletterConfirm } from './newsletter/confirm';   // the link of the double-opt-in mail
 export { newsletterUnsubscribe, leaveNewsletter } from './newsletter/unsubscribe';   // the unsubscribe link of every issue; the in-app leave action
 export { importNewsletterSubscribers } from './newsletter/import';   // admin-only Mailchimp import, consent already given
+
+// Marketplace (spec 1.183 phase A): approval notices, comment count + notices, e-mail relay of inquiries; expiry runs in nightlyMaintenance
+export const onListingWritten = Marketplace.onListingWritten;
+export const onListingCommentCreated = Marketplace.onListingCommentCreated;
+export const onInquiryCreated = Marketplace.onInquiryCreated;
