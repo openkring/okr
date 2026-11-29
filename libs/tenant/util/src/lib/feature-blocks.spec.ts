@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURE_BLOCKS } from './feature-blocks';
+import { CMS_MENU_ORDER, FEATURE_BLOCKS } from './feature-blocks';
 import type { MenuSpec } from './feature-catalogue.types';
 import { blockOwnersOfMenuKey } from './feature-routes.util';
 import { holdersOf } from './feature-deps.util';
@@ -271,5 +271,94 @@ describe('membership-all row', () => {
 
   it('is owned by relationship alone', () => {
     expect(blockOwnersOfMenuKey(FEATURE_BLOCKS, 'membership-all')).toEqual(['relationship']);
+  });
+});
+
+describe('CMS menu 1.185', () => {
+  const allSpecs = (): MenuSpec[] => {
+    const out: MenuSpec[] = [];
+    const visit = (s: MenuSpec): void => {
+      out.push(s);
+      (s.children ?? []).forEach(visit);
+    };
+    FEATURE_BLOCKS.forEach((b) => b.menu.forEach(visit));
+    return out;
+  };
+  const declarationsOf = (name: string): { blockId: string; spec: MenuSpec }[] => {
+    const out: { blockId: string; spec: MenuSpec }[] = [];
+    for (const b of FEATURE_BLOCKS) {
+      for (const s of b.menu) if (s.name === name) out.push({ blockId: b.id, spec: s });
+    }
+    return out;
+  };
+  const mergedChildren = (name: string): string[] => {
+    const names: string[] = [];
+    for (const { spec } of declarationsOf(name)) {
+      for (const c of spec.children ?? []) if (!names.includes(c.name)) names.push(c.name);
+    }
+    return names;
+  };
+
+  it('cms-menu children are the eight target rows in order', () => {
+    expect(CMS_MENU_ORDER).toEqual([
+      'sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata', 'brand-styleguide',
+    ]);
+    expect([...mergedChildren('cms-menu')].sort()).toEqual([...CMS_MENU_ORDER].sort());
+  });
+
+  it('cms-masterdata is nested inside cms-menu and owned by category, aoc, cms, geo', () => {
+    const owners = FEATURE_BLOCKS.filter((b) =>
+      b.menu.some((s) => s.name === 'cms-menu' && (s.children ?? []).some((c) => c.name === 'cms-masterdata')),
+    ).map((b) => b.id);
+    expect([...owners].sort()).toEqual(['aoc', 'category', 'cms', 'geo']);
+    expect(declarationsOf('cms-masterdata')).toHaveLength(0); // never top-level
+    const children: string[] = [];
+    for (const b of FEATURE_BLOCKS) {
+      for (const s of b.menu) {
+        if (s.name !== 'cms-menu') continue;
+        for (const c of s.children ?? []) {
+          if (c.name === 'cms-masterdata') (c.children ?? []).forEach((x) => children.push(x.name));
+        }
+      }
+    }
+    expect([...children].sort()).toEqual(['category-all', 'icon-all', 'location-all', 'tag-all']);
+  });
+
+  it('docs-menu is a root-level sub owned by document, pdf-template, esign', () => {
+    const decls = declarationsOf('docs-menu');
+    expect(decls.map((d) => d.blockId).sort()).toEqual(['document', 'esign', 'pdf-template']);
+    for (const { spec } of decls) {
+      expect(spec.action).toBe('sub');
+      expect(spec.roleNeeded).toBe('contentAdmin');
+      expect(spec.icon).toBe('documents');
+      expect(spec.label).toBe('@item.docs-menu');
+    }
+    expect([...mergedChildren('docs-menu')].sort()).toEqual(['document-all', 'esign', 'folder-all', 'templates']);
+  });
+
+  it('no block declares cms-graph, cms-website-sitemap or c-graphpage', () => {
+    const names = allSpecs().map((s) => s.name);
+    for (const gone of ['cms-graph', 'cms-website-sitemap', 'c-graphpage']) {
+      expect(names).not.toContain(gone);
+    }
+  });
+
+  it('the alias block declares no menu rows', () => {
+    expect(FEATURE_BLOCKS.find((b) => b.id === 'alias')?.menu).toEqual([]);
+  });
+
+  it('brand-styleguide is a public navigate row to the CMS page', () => {
+    const spec = allSpecs().find((s) => s.name === 'brand-styleguide');
+    expect(spec).toMatchObject({
+      url: '/public/brand-styleguide/c-contentpage',
+      action: 'navigate',
+      roleNeeded: 'public',
+      icon: 'color',
+    });
+  });
+
+  it('c-sections ends with test-sections', () => {
+    const c = declarationsOf('c-sections')[0].spec.children ?? [];
+    expect(c[c.length - 1].name).toBe('test-sections');
   });
 });

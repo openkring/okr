@@ -47,10 +47,44 @@ export const FEATURE_BUNDLES: { id: BundleId; label: string; icon: string }[] = 
  * them — silently duplicating every one of these entries out of the submenu it actually
  * lives in, on the next `applyFeatureSelection` call for an existing tenant.
  */
+/**
+ * Target order of the `cms-menu` rows (spec 1.185 §4). The catalogue co-declares `cms-menu`
+ * from several blocks, so the order cannot be read off one declaration; the migration (plan
+ * task 6) writes it to the live doc and a spec pins this list to the set of declared children.
+ */
+export const CMS_MENU_ORDER: readonly string[] = [
+  'sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata', 'brand-styleguide',
+];
+
 function cmsMenuParent(children: MenuSpec[]): MenuSpec {
   return {
     key: 'cms-menu', name: 'cms-menu', url: '', action: 'sub',
     roleNeeded: 'contentAdmin', icon: 'news', label: '@main.cms.title', children,
+  };
+}
+
+/**
+ * `cms-masterdata` («Stammdaten») nests INSIDE `cms-menu` and holds the reference data a
+ * content editor maintains rarely: categories, tags, icons, locations. Owned by `category`,
+ * `aoc` (tags), `cms` (icons) and `geo` (locations); always wrapped in `cmsMenuParent([...])`,
+ * never declared top-level.
+ */
+function cmsMasterdataParent(children: MenuSpec[]): MenuSpec {
+  return {
+    key: 'cms-masterdata', name: 'cms-masterdata', url: '', action: 'sub',
+    roleNeeded: 'contentAdmin', icon: 'database', label: '@item.cms-masterdata', children,
+  };
+}
+
+/**
+ * `docs-menu` («Dokumente») is a root-level accordion for file handling, split out of
+ * `cms-menu` (spec 1.185). Shared parent, same pattern as `cmsMenuParent`: owned by `document`
+ * (document-all, folder-all), `pdf-template` (templates) and `esign` (esign).
+ */
+function docsMenuParent(children: MenuSpec[]): MenuSpec {
+  return {
+    key: 'docs-menu', name: 'docs-menu', url: '', action: 'sub',
+    roleNeeded: 'contentAdmin', icon: 'documents', label: '@item.docs-menu', children,
   };
 }
 
@@ -449,15 +483,18 @@ const aoc: FeatureBlock = {
     // administration, which is where an editor would look for them, even though both urls
     // point into `/aoc/*` and both routes are gated by this block's `isAdminGuard()` parent.
     // Declared through `cmsMenuParent()` accordingly (rule 2: mirror the live TREE SHAPE), so
-    // the `aoc` block is the EIGHTH to co-declare that shared parent — counted, not estimated:
-    // `cmsMenuParent()` is invoked by `aoc`, `cms`, `category`, `geo`, `esign`, `pdf-template`,
-    // `document` and `forms`. (`aocMenuParent()` has one caller left, `aoc`: `user`, `security`,
+    // the `aoc` block is one of the SIX to co-declare that shared parent — counted, not estimated
+    // (spec 1.185): `cmsMenuParent()` is invoked by `aoc`, `cms`, `category`, `geo`, `forms` and
+    // `learning`; `document`, `pdf-template` and `esign` moved to `docsMenuParent()`. The tag row
+    // sits in the nested «Stammdaten» submenu (`cmsMasterdataParent`). (`aocMenuParent()` has one caller left, `aoc`: `user`, `security`,
     // `activity` and `business` stopped co-declaring it in spec 1.101 phase 5; `mobility` in phase 1.)
     //
     // The doc for `/aoc/tag` is named `tag-all`, not `aoc-tag` — copied as found; `key`/`name`
     // must equal the live `name`, never a tidier invention.
     cmsMenuParent([
-      { key: 'tag-all',     name: 'tag-all',     url: '/aoc/tag',   action: 'navigate', roleNeeded: 'contentAdmin', icon: 'tag',   label: '@item.tag-all' },
+      cmsMasterdataParent([
+        { key: 'tag-all',     name: 'tag-all',     url: '/aoc/tag',   action: 'navigate', roleNeeded: 'contentAdmin', icon: 'tag',   label: '@item.tag-all' },
+      ]),
     ]),
   ],
 };
@@ -548,30 +585,19 @@ const cms: FeatureBlock = {
       { key: 'impressum', name: 'impressum', url: '/public/impressum/c-contentpage', action: 'navigate', roleNeeded: 'public', icon: 'info-circle', label: '@main.misc.impressum' },
     ] },
     cmsMenuParent([
-      // The section SHOWCASE page — a tenant-independent demo of every section type, and the
-      // one row here whose live PARENT cannot be mirrored: `test-menu` is `isArchived: true`,
-      // and rule 10 forbids cataloguing an archived document (it would resurrect a retired
-      // menu). Hung under `cms-menu` instead, where a content admin looking for section
-      // examples would go, rather than at the top level of everybody's main menu.
-      { key: 'test-sections', name: 'test-sections', url: '/private/wDgtGIqwKiFoZGUChLBW/c-contentpage', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'text', label: '@item.test-sections' },
-      // The tenant SITEMAP, first child of the live `cms-menu` doc and catalogued in that
-      // position. Its url embeds a PAGE ID rather than a route
-      // (`/private/153shk38lk9xje36oci6/c-graphpage`) — that is the CMS page dispatcher's own
-      // shape, and the id is stable across tenants because `pages/153shk38lk9xje36oci6`
-      // ("Sitemap", `type: graph`, `sections: []`) is ONE document shared fleet-wide via the
-      // `system` tenant sentinel. That is what makes this row catalogueable at all: a seed can
-      // only CREATE an absent doc, never re-share an existing one
-      // (`planSeedWrites`), so a per-tenant `tenants[]` entry would have to be written by hand
-      // for every new tenant. `'system'` inverts that — see `SYSTEM_TENANT` in
-      // `@okr/shared-util-core`, and note `PageService.read` still prefers a
-      // `<pageId>_<tenantId>` copy, so a tenant that wants its own Sitemap page forks it.
-      // The page carries no content and no PII: it renders the tenant's OWN menu graph at
-      // runtime, from that tenant's own `menuItems` documents.
-      { key: 'cms-graph', name: 'cms-graph', url: '/private/153shk38lk9xje36oci6/c-graphpage', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'org', label: '@item.cms-graph' },
+      // The tenant SITEMAP (spec 1.185): a real route, `/private/sitemap`, no longer a CMS page
+      // of type `graph` (the shared `153shk38lk9xje36oci6` page and the `cms-graph` row retired).
+      { key: 'sitemap', name: 'sitemap', url: '/private/sitemap', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'org', label: '@item.sitemap' },
       { key: 'menu-all', name: 'menu-all', url: '/menu/all', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'menu', label: '@main.cms.menus' },
       { key: 'page-all', name: 'page-all', url: '/page/all/c-pages', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'text', label: '@main.cms.pages' },
       { key: 'section-all', name: 'section-all', url: '/section/all', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'section', label: '@content.section.plural' },
-      { key: 'icon-all', name: 'icon-all', url: '/icon/all/c-icon', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'icons', label: '@item.icon-all' },
+      // The tenant's brand style guide, a plain CMS page (`pages/brand-styleguide`). Public so the
+      // link can be shared with designers and printers; the row itself only shows to contentAdmin
+      // through its `cms-menu` parent.
+      { key: 'brand-styleguide', name: 'brand-styleguide', url: '/public/brand-styleguide/c-contentpage', action: 'navigate', roleNeeded: 'public', icon: 'color', label: '@item.brand-styleguide' },
+      cmsMasterdataParent([
+        { key: 'icon-all', name: 'icon-all', url: '/icon/all/c-icon', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'icons', label: '@item.icon-all' },
+      ]),
     ]),
     { key: 'c-icon', name: 'c-icon', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
       { key: 'icon-add', name: 'icon-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.icon-add' },
@@ -588,15 +614,16 @@ const cms: FeatureBlock = {
       { key: 'maint-divider-content', name: 'maint-divider-content', url: '', action: 'divider', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '@item.maint-divider-content' },
       { key: 'page-integrity', name: 'page-integrity', url: '/page/integrity', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'checkbox-circle-double', label: '@item.page-integrity' },
     ] },
-    // The context menu `cms-graph`'s url points at. Live for `scs` ONLY (as are both `gp-*`
-    // children) — catalogued so every tenant that switches the sitemap on gets the same three
-    // actions instead of an empty popover, the same reason `enableBlock` groups a page with its
-    // context menu. `menu-add` is the SAME shared document `c-menus` declares above, repeated
-    // here field-identically on purpose: the sitemap's popover really does offer it.
-    { key: 'c-graphpage', name: 'c-graphpage', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+    // The context menu of the sitemap page (`/private/sitemap`). `menu-add` is the SAME shared
+    // document `c-menus` declares above, repeated here field-identically on purpose: the
+    // sitemap's popover really does offer it. `website-publish` / `website-rollback` (spec 1.185)
+    // publish the tenant website and restore the previous version; rollback is admin only.
+    { key: 'c-sitemap', name: 'c-sitemap', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
       { key: 'menu-add', name: 'menu-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.menu-add' },
       { key: 'gp-exportraw', name: 'gp-exportraw', url: 'exportRaw', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.gp-exportraw' },
       { key: 'gp-exportxml', name: 'gp-exportxml', url: 'exportXml', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.gp-exportxml' },
+      { key: 'website-publish', name: 'website-publish', url: 'publish', action: 'call', roleNeeded: 'contentAdmin', icon: 'upload', label: '@item.website-publish' },
+      { key: 'website-rollback', name: 'website-rollback', url: 'rollback', action: 'call', roleNeeded: 'admin', icon: 'undo', label: '@item.website-rollback' },
     ] },
     // Context menu of the PageDispatcher itself (rendering a CMS page + its sections) —
     // spans both the page and section subdomains, which is why it lives on the unified
@@ -662,6 +689,9 @@ const cms: FeatureBlock = {
     { key: 'c-sections', name: 'c-sections', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
       { key: 'section-add', name: 'section-add', url: 'add', action: 'call', roleNeeded: 'registered', icon: 'add-circle', label: '@item.section-add' },
       { key: 'section-exportraw', name: 'section-exportraw', url: 'exportRaw', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.section-exportraw' },
+      // The section SHOWCASE page — a tenant-independent demo of every section type. It left
+      // `cms-menu` (spec 1.185) and is now reached from the sections list's «…» menu.
+      { key: 'test-sections', name: 'test-sections', url: '/private/wDgtGIqwKiFoZGUChLBW/c-contentpage', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'text', label: '@item.test-sections' },
     ] },
   ],
 };
@@ -786,7 +816,9 @@ const category: FeatureBlock = {
   collections: ['categories'],
   menu: [
     cmsMenuParent([
-      { key: 'category-all', name: 'category-all', url: '/category/all/c-category', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'category', label: '@category.plural' },
+      cmsMasterdataParent([
+        { key: 'category-all', name: 'category-all', url: '/category/all/c-category', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'category', label: '@category.plural' },
+      ]),
     ]),
     { key: 'c-category', name: 'c-category', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
       { key: 'category-add', name: 'category-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.category-add' },
@@ -827,7 +859,9 @@ const geo: FeatureBlock = {
   collections: ['locations'],
   menu: [
     cmsMenuParent([
-      { key: 'location-all', name: 'location-all', url: '/location/all/c-locations', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'location', label: '@item.location-all' },
+      cmsMasterdataParent([
+        { key: 'location-all', name: 'location-all', url: '/location/all/c-locations', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'location', label: '@item.location-all' },
+      ]),
     ]),
     { key: 'c-locations', name: 'c-locations', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
       { key: 'location-add', name: 'location-add', url: 'add', action: 'call', roleNeeded: 'eventAdmin', icon: 'add-circle', label: '@item.location-add' },
@@ -1884,9 +1918,8 @@ const memberFee: FeatureBlock = {
  * a tenant that only wants contracts signed.
  *
  * Live menu: a single `navigate` doc (`/esign`, `roleNeeded: contentAdmin`, icon `shield`,
- * label "E-Signature") which is a CHILD of the shared `cms-menu` parent — verified in
- * `cms-menu.menuItems`, which lists `[..., 'templates', 'forms-all', 'esign']`. Nested via
- * `cmsMenuParent()` accordingly, not declared top-level.
+ * label "E-Signature"), a CHILD of the shared root-level `docs-menu` parent since spec 1.185
+ * (it used to hang under `cms-menu`). Nested via `docsMenuParent()`, not declared top-level.
  */
 const esign: FeatureBlock = {
   id: 'esign',
@@ -1901,7 +1934,7 @@ const esign: FeatureBlock = {
   // here explicitly for the retention pass rather than left implicit).
   collections: ['esignList', 'esignAudit'],
   menu: [
-    cmsMenuParent([
+    docsMenuParent([
       { key: 'esign', name: 'esign', url: '/esign', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'shield', label: '@item.esign' },
     ]),
   ],
@@ -1919,8 +1952,8 @@ const esign: FeatureBlock = {
  * screen stands on its own.
  *
  * Live menu: a single `navigate` doc (`/templates`, `roleNeeded: contentAdmin`, icon `form`,
- * label "Templates"), a CHILD of the shared `cms-menu` parent (verified in
- * `cms-menu.menuItems`) — nested via `cmsMenuParent()`, not top-level.
+ * label "Templates"), a CHILD of the shared root-level `docs-menu` parent since spec 1.185
+ * (it used to hang under `cms-menu`) — nested via `docsMenuParent()`, not top-level.
  */
 const pdfTemplate: FeatureBlock = {
   id: 'pdf-template',
@@ -1935,7 +1968,7 @@ const pdfTemplate: FeatureBlock = {
   // `@okr/shared-models`.
   collections: ['templates', 'docGenerations'],
   menu: [
-    cmsMenuParent([
+    docsMenuParent([
       { key: 'templates', name: 'templates', url: '/templates', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'form', label: '@item.templates' },
     ]),
   ],
@@ -2040,13 +2073,11 @@ const documentBlock: FeatureBlock = {
   // `docs` + `folders` — the second arrived with the `folder` merge (2026-08-04).
   collections: ['docs', 'folders'],
   menu: [
-    // Verified live: `document-all` is a CHILD of the shared `cms-menu` parent doc — its
-    // `menuItems` array reads `[cms-graph, menu-all, page-all, section-all, document-all,
-    // location-all, ...]`. Nested via `cmsMenuParent()` accordingly, never top-level
-    // (rule 2: mirror the live TREE SHAPE, not just the node).
-    cmsMenuParent([
+    // Since spec 1.185 `document-all` hangs under the root-level `docs-menu` («Dokumente»)
+    // (`docsMenuParent()`), no longer under `cms-menu`.
+    docsMenuParent([
       { key: 'document-all', name: 'document-all', url: '/document/all/c-documents', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'documents', label: '@main.cms.documents' },
-      // The folder list. Sits next to `document-all` under the same `cms-menu` parent because
+      // The folder list. Sits next to `document-all` under the same `docs-menu` parent because
       // `folders` is this block's second collection. It is the ONLY way to reach the folder
       // edit form, and therefore the only way to set `membersMayUpload` — the flag the `docs`
       // create rule gates member uploads on.
@@ -3415,10 +3446,9 @@ const alias: FeatureBlock = {
   defaultAvailability: 'ga',
   dependsOn: [],
   collections: ['aliases', 'aliasSpaces', 'aliasStats', 'aliasEvents'],
-  menu: [
-    { key: 'alias-all', name: 'alias-all', url: '/alias/all/alias-context', action: 'navigate', roleNeeded: 'privileged', icon: 'link', label: '@system/alias/util.alias.plural' },
-    { key: 'alias-spaces', name: 'alias-spaces', url: '/alias/spaces', action: 'navigate', roleNeeded: 'admin', icon: 'settings', label: '@system/alias/util.space.plural' },
-  ],
+  // No menu rows (spec 1.185): the alias screens are reached from the AOC hub cards (plan task 2),
+  // not from the main menu. The old `alias-all` / `alias-spaces` docs are retired by the migration.
+  menu: [],
 };
 
 

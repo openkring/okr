@@ -296,7 +296,7 @@ describe('deriveEnabledFeatures — against the real catalogue', () => {
 
   it("the still-shared `cms-menu` parent: 'all' over-attributes its co-declarers, 'exclusive' only the true owner", () => {
     // `aoc-menu` is no longer shared (spec 1.101 phase 5), so the policy contrast is pinned on
-    // `cms-menu`, declared by aoc, cms, category, geo, esign, pdf-template, document and forms.
+    // `cms-menu`, declared by aoc, cms, category, geo, forms and learning (esign, pdf-template and document moved to `docs-menu`, spec 1.185).
     // The tenant owns the submenu and `tag-all`, which only `aoc` declares.
     const docs = realDocs(['cms-menu', 'tag-all'], 'p13');
     const exclusive = deriveEnabledFeatures({
@@ -305,7 +305,7 @@ describe('deriveEnabledFeatures — against the real catalogue', () => {
     const all = deriveEnabledFeatures({
       catalogue: FEATURE_BLOCKS, rollouts: [], menuDocs: docs, tenantId: 'p13', policy: 'all',
     });
-    const coDeclarers = ['esign', 'pdf-template', 'forms']; // not core; aoc (core since 1.101 phase 5) names no dependency
+    const coDeclarers = ['forms', 'learning']; // not core; aoc (core since 1.101 phase 5) names no dependency
     expect(exclusive.enabled).toContain('aoc');
     coDeclarers.forEach(id => expect(exclusive.enabled, id).not.toContain(id));
     expect(all.enabled).toContain('aoc');
@@ -356,6 +356,8 @@ describe('deriveEnabledFeatures — against the real catalogue', () => {
     // backfill ran once (every tenant has `enabledFeatures`), and a tenant ticks it in the picker.
     // `video` (spec 1.187) is here BY DESIGN: a paid add-on with no menu row of its own yet, and the
     // gate is fail-closed — it must never be switched on from menu evidence, only by the add-on.
-    expect(withoutExclusive).toEqual(['activity', 'games', 'video', 'weather', 'energy']);
+    // `alias` (spec 1.185) is here BY DESIGN too: its two rows left the main menu, the screens are
+    // AOC hub cards now, so it owns no menu key. A tenant ticks it in the picker.
+    expect(withoutExclusive).toEqual(['activity', 'games', 'video', 'alias', 'weather', 'energy']);
   });
 });
