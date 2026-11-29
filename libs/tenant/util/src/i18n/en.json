@@ -234,6 +234,9 @@
     "news-center": {
       "label": "News (videos, podcasts, articles, webcams)"
     },
+    "marketplace": {
+      "label": "Marketplace (listings and inquiries)"
+    },
     "course": {
       "label": "Courses"
     }

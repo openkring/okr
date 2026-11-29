@@ -51,6 +51,8 @@ describe('one owning block per menu url', () => {
     '/private/file-transfer-monitor': 'file-transfer',
     '/private/learning-rooms': 'learning',
     '/private/news-center/video': 'news-center',
+    '/private/marketplace': 'marketplace',
+    '/private/marketplace/mine': 'marketplace',
     // subject's `person/:personKey` also matches; `profile` owns its own child of the shared `person` path.
     '/person/profile': 'profile',
   };
@@ -188,5 +190,21 @@ describe('news-center routes (design 2026-11-08)', () => {
   it('the block is listed ahead of cms, so neither path reaches cms\'s private/:id catch-all', () => {
     const ids = FEATURE_ROUTES.map(b => b.id);
     expect(ids.indexOf('news-center')).toBeLessThan(ids.indexOf('cms'));
+  });
+});
+
+describe('marketplace routes (spec 1.183 phase A)', () => {
+  const children = () => FEATURE_ROUTES.find(b => b.id === 'marketplace')!.routes().find(r => r.path === 'private')?.children ?? [];
+
+  it('marketplace/mine is declared before the :boardKey routes, so "mine" is never read as a board key', () => {
+    const paths = children().map(r => r.path);
+    expect(paths.indexOf('marketplace/mine')).toBeGreaterThanOrEqual(0);
+    expect(paths.indexOf('marketplace/mine')).toBeLessThan(paths.indexOf('marketplace/:boardKey'));
+    expect(paths).toContain('marketplace/:boardKey/:listingKey');
+  });
+
+  it('the block is listed ahead of cms, so its paths never reach cms\'s private/:id catch-all', () => {
+    const ids = FEATURE_ROUTES.map(b => b.id);
+    expect(ids.indexOf('marketplace')).toBeLessThan(ids.indexOf('cms'));
   });
 });

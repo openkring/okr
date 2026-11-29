@@ -3660,8 +3660,42 @@ const newsCenter: FeatureBlock = {
   ],
 };
 
+/**
+ * `libs/social/marketplace/*` — Marktplatz (spec 1.183 phase A): boards of listings (offer, wanted, giveaway)
+ * with inquiries, readable by every member of the tenant.
+ *
+ * `defaultAvailability: 'ga'` like `news-center`: offered to every tenant, nothing shows until a tenant admin
+ * ticks it at `/tenant/features`. `dependsOn: []` — boards, listings and inquiries are its own collections.
+ *
+ * Menu: «Marktplatz» and «Meine Inserate» for every registered member under the shared «Tools» accordion. The
+ * pages' fixed «…» context menu `c-marketplace` holds four `call` rows the list page handles; the board-admin
+ * rows (`editBoard`, `reviewQueue`) are left out by name in the list, because the board admin check is not a
+ * role (see `MARKETPLACE_CONTEXT_ITEMS` in `@okr/social-marketplace-feature`).
+ */
+const marketplace: FeatureBlock = {
+  id: 'marketplace',
+  bundle: 'communication',
+  label: '@tenant/util.feature.marketplace.label',
+  icon: 'cart',
+  defaultAvailability: 'ga',
+  dependsOn: [],
+  collections: ['marketplace-boards', 'marketplace-listings', 'marketplace-inquiries'],
+  menu: [
+    toolsMenuParent([
+      { key: 'marketplace', name: 'marketplace', url: '/private/marketplace', action: 'navigate', roleNeeded: 'registered', icon: 'cart', label: '@item.marketplace' },
+      { key: 'marketplace-mine', name: 'marketplace-mine', url: '/private/marketplace/mine', action: 'navigate', roleNeeded: 'registered', icon: 'person', label: '@item.marketplace-mine' },
+    ]),
+    { key: 'c-marketplace', name: 'c-marketplace', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
+      { key: 'c-marketplace-add', name: 'c-marketplace-add', url: 'addListing', action: 'call', roleNeeded: 'registered', icon: 'add', label: '@item.c-marketplace-add' },
+      { key: 'c-marketplace-mine', name: 'c-marketplace-mine', url: 'myListings', action: 'call', roleNeeded: 'registered', icon: 'person', label: '@item.c-marketplace-mine' },
+      { key: 'c-marketplace-board', name: 'c-marketplace-board', url: 'editBoard', action: 'call', roleNeeded: 'registered', icon: 'edit', label: '@item.c-marketplace-board' },
+      { key: 'c-marketplace-review', name: 'c-marketplace-review', url: 'reviewQueue', action: 'call', roleNeeded: 'registered', icon: 'checkbox-circle', label: '@item.c-marketplace-review' },
+    ] },
+  ],
+};
+
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, learningBlock, newsCenter, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learningBlock, newsCenter, marketplace, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

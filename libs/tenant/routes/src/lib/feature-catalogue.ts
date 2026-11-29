@@ -1964,8 +1964,30 @@ const newsCenter: BlockRoutes = {
   ],
 };
 
+/**
+ * `marketplace` — Marktplatz (spec 1.183 phase A), every signed-in member.
+ *
+ * ORDER IS LOAD-BEARING twice: the block sits before `cms` in `FEATURE_ROUTES` (else `private/marketplace/:x`
+ * would match `cms`'s `private/:id/:contextMenuName`), and `marketplace/mine` sits before `marketplace/:boardKey`.
+ */
+const marketplace: BlockRoutes = {
+  id: 'marketplace',
+  routes: (): Route[] => [
+    {
+      path: 'private',
+      canActivate: [isAuthenticatedGuard],
+      children: [
+        { path: 'marketplace', pathMatch: 'full', loadComponent: () => import('@okr/social-marketplace-feature').then(m => m.MarketplaceBoardsPage) },
+        { path: 'marketplace/mine', loadComponent: () => import('@okr/social-marketplace-feature').then(m => m.MyListingsPage) },
+        { path: 'marketplace/:boardKey', pathMatch: 'full', loadComponent: () => import('@okr/social-marketplace-feature').then(m => m.MarketplaceList) },
+        { path: 'marketplace/:boardKey/:listingKey', loadComponent: () => import('@okr/social-marketplace-feature').then(m => m.ListingPage) },
+      ],
+    },
+  ],
+};
+
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, learning, newsCenter, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learning, newsCenter, marketplace, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,
