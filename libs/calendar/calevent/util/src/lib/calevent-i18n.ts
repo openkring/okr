@@ -390,6 +390,7 @@ export const CALEVENT_I18N_KEYS = {
   online_opens_at:                PFX + 'onlineMeeting.opensAt',
   online_open_new_window:         PFX + 'onlineMeeting.openNewWindow',
   online_phone_notice:            PFX + 'onlineMeeting.phoneNotice',
+  online_fallback_hint:           PFX + 'onlineMeeting.fallbackHint',
   online_join_error:              PFX + 'onlineMeeting.error',
   online_refused_too_early:       PFX + 'onlineMeeting.refused.tooEarly',
   online_refused_over:            PFX + 'onlineMeeting.refused.over',

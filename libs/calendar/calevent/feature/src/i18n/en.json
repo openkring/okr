@@ -728,6 +728,7 @@
       "cancelled": "This meeting has been cancelled.",
       "notMember": "You are not part of this meeting.",
       "notOnline": "This meeting is not online."
-    }
+    },
+    "fallbackHint": "The meeting does not start here? Open it in a new window."
   }
 }

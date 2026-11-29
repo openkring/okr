@@ -728,6 +728,7 @@
       "cancelled": "Diese Sitzung wurde abgesagt.",
       "notMember": "Du gehörst nicht zu dieser Sitzung.",
       "notOnline": "Diese Sitzung ist nicht online."
-    }
+    },
+    "fallbackHint": "Die Sitzung startet hier nicht? Öffne sie in einem neuen Fenster."
   }
 }

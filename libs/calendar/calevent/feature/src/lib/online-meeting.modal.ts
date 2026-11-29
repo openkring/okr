@@ -1,7 +1,8 @@
-import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, viewChild } from '@angular/core';
-import { IonContent, ModalController, Platform, ToastController } from '@ionic/angular';
+import { afterNextRender, Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { IonButton, IonCard, IonCardContent, IonContent, IonIcon, ModalController, Platform, ToastController } from '@ionic/angular';
 
 import { Header } from '@okr/shared-ui';
+import { SvgIconPipe } from '@okr/shared-pipes';
 import { JITSI_DOMAIN } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
 import { dismissOverlay, showToast } from '@okr/shared-util-angular';
@@ -15,8 +16,11 @@ import { CALEVENT_I18N_KEYS } from '@okr/calendar-calevent-util';
  */
 export const ONLINE_MEETING_EMBED_ON_IOS = true;
 
-/** Without `videoConferenceJoined` in this time the iframe is taken as broken (e.g. camera refused). */
-const JOIN_TIMEOUT_MS = 15_000;
+/**
+ * Without `videoConferenceJoined` in this time the modal offers the new tab. Only a hint, never a teardown:
+ * Jitsi joins only after the camera / microphone prompt is answered, and a slow answer is no broken call.
+ */
+const JOIN_HINT_AFTER_MS = 30_000;
 
 /** The minimal slice of the Jitsi IFrame API this modal uses — no @types dependency. */
 interface JitsiMeetExternalApi {
@@ -62,21 +66,38 @@ function loadExternalApi(): Promise<JitsiMeetExternalApiCtor> {
 
 /**
  * Full-screen Jitsi call (spec 1.184 §7). Closing the modal hangs up (`dispose`); hanging up in Jitsi closes
- * the modal. If the IFrame API does not load or the call does not start within 15 s, the modal closes and
- * the meeting opens in a new tab instead. The header action opens it there by hand.
+ * the modal. The header action opens the meeting in a new tab by hand.
+ *
+ * Fallback: on the web a new tab may only open right after a tap, so nothing opens by itself there. When the
+ * IFrame API does not load, the camera or microphone is refused, or the call has not started after 30 s, the
+ * modal shows a hint with an «In neuem Fenster öffnen» button; a running iframe is never torn down for it.
+ * In the native apps (in-app browser, no tap needed) a failed script load opens the meeting there directly.
  */
 @Component({
   selector: 'okr-online-meeting-modal',
   standalone: true,
-  imports: [Header, IonContent],
+  imports: [Header, SvgIconPipe, IonContent, IonCard, IonCardContent, IonButton, IonIcon],
   styles: [`
     ion-content { --background: var(--okr-call-surface, #000); }
     .call-host { width: 100%; height: 100%; }
+    .fallback-hint { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 10; }
+    .fallback-hint p { margin: 0 0 8px; }
   `],
   template: `
     <okr-header [i18n]="{ title: i18n.isOnlineMeeting_label() }" [isModal]="true"
       actionIcon="open" [actionTitle]="i18n.online_open_new_window()" (actionClicked)="openInNewTab()" />
     <ion-content [scrollY]="false">
+      @if(showHint()) {
+        <ion-card class="fallback-hint">
+          <ion-card-content>
+            <p>{{ i18n.online_fallback_hint() }}</p>
+            <ion-button expand="block" color="primary" (click)="openInNewTab()">
+              <ion-icon slot="start" src="{{ 'open' | svgIcon }}" />
+              {{ i18n.online_open_new_window() }}
+            </ion-button>
+          </ion-card-content>
+        </ion-card>
+      }
       <div #host class="call-host"></div>
     </ion-content>
   `,
@@ -90,6 +111,7 @@ export class OnlineMeetingModal {
     isOnlineMeeting_label: CALEVENT_I18N_KEYS.isOnlineMeeting_label,
     online_open_new_window: CALEVENT_I18N_KEYS.online_open_new_window,
     online_phone_notice: CALEVENT_I18N_KEYS.online_phone_notice,
+    online_fallback_hint: CALEVENT_I18N_KEYS.online_fallback_hint,
   });
 
   public readonly domain = input.required<string>();
@@ -100,6 +122,8 @@ export class OnlineMeetingModal {
   private api: JitsiMeetExternalApi | undefined;
   private joinTimer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
+  /** the in-modal «In neuem Fenster öffnen» hint (see the class comment) */
+  protected readonly showHint = signal(false);
 
   constructor() {
     afterNextRender(() => void this.start());
@@ -116,7 +140,7 @@ export class OnlineMeetingModal {
       Api = await loadExternalApi();
     } catch (err) {
       warn(`OnlineMeetingModal.start: ${err}`);
-      await this.fallBackToNewTab();
+      await this.onScriptError();
       return;
     }
     if (this.closed) return;
@@ -130,19 +154,33 @@ export class OnlineMeetingModal {
     });
     this.api.getIFrame().setAttribute('allow', 'camera; microphone; display-capture; fullscreen; autoplay');
     this.api.addListener('videoConferenceJoined', () => this.clearJoinTimer());
+    // the browser refused the device inside the iframe: a new tab usually gets its own prompt
+    this.api.addListener('cameraError', () => this.showHint.set(true));
+    this.api.addListener('micError', () => this.showHint.set(true));
     this.api.addListener('readyToClose', () => void this.close());
     this.api.addListener('videoConferenceLeft', () => void this.close());
-    this.joinTimer = setTimeout(() => void this.fallBackToNewTab(), JOIN_TIMEOUT_MS);
+    this.joinTimer = setTimeout(() => this.showHint.set(true), JOIN_HINT_AFTER_MS);
   }
 
+  /**
+   * By hand (header action or the hint's button): `openInNewTab` runs its `window.open` synchronously, while
+   * the tap still counts; only then is the modal closed. A blocked tab keeps the call and shows the hint.
+   */
   protected async openInNewTab(): Promise<void> {
-    await this.close();
-    await this.onlineMeetingService.openInNewTab(this.domain(), this.roomName(), this.jwt());
+    const opened = await this.onlineMeetingService.openInNewTab(this.domain(), this.roomName(), this.jwt());
+    if (opened) await this.close();
+    else this.showHint.set(true);
   }
 
-  private async fallBackToNewTab(): Promise<void> {
+  /** No IFrame API: native opens the in-app browser (no tap needed); the web waits for a tap on the hint. */
+  private async onScriptError(): Promise<void> {
     if (this.closed) return;
-    await this.openInNewTab();
+    if (this.onlineMeetingService.isNative()) {
+      await this.onlineMeetingService.openInNewTab(this.domain(), this.roomName(), this.jwt());
+      await this.close();
+      return;
+    }
+    this.showHint.set(true);
   }
 
   private async close(): Promise<void> {

@@ -728,6 +728,7 @@
       "cancelled": "Esta reunión ha sido cancelada.",
       "notMember": "No formas parte de esta reunión.",
       "notOnline": "Esta reunión no es en línea."
-    }
+    },
+    "fallbackHint": "¿La reunión no empieza aquí? Ábrela en una ventana nueva."
   }
 }
