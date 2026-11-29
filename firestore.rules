@@ -343,6 +343,9 @@ service cloud.firestore {
             || (isAdmin() && (tenant in callerTenants())
                 && !appConfigChanged().hasAny([
                      'appDomain', 'emailDomain', 'emailProvider', 'mailtrapPasswordResetTemplate',
+                     // spec 1.186: every tenant's mail hosting sits in ONE bkaiser Infomaniak account, so a
+                     // tenant admin who could set these would drive another tenant's domain with our token.
+                     'mailHostingId', 'domainProviderId',
                      'loginUrl', 'passwordResetUrl', 'logoUrl', 'ownerOrgId', 'ownerUserId',
                      'defaultAccountingTenantId', 'integrations', 'additionalProcessors',
                      'personLookupEnabled', 'listedInPortal', 'weatherIntervalHours', 'gitRepo', 'gitOrg',
