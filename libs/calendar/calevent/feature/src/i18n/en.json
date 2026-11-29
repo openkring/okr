@@ -719,11 +719,13 @@
   "onlineMeeting": {
     "join": "Join online",
     "opensAt": "Opens at {time}",
+    "opensAtDate": "Opens on {date} at {time}",
     "openNewWindow": "Open in a new window",
     "phoneNotice": "On a phone you can watch, but you cannot share your screen.",
     "error": "The meeting could not be opened. Please try again.",
     "refused": {
       "tooEarly": "The meeting opens at {time}.",
+      "tooEarlyDate": "The meeting opens on {date} at {time}.",
       "over": "This meeting is over.",
       "cancelled": "This meeting has been cancelled.",
       "notMember": "You are not part of this meeting.",

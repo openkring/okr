@@ -30,7 +30,12 @@ export class OnlineMeetingButton {
   public readonly join = output<void>();
 
   protected readonly state = computed(() => getOnlineMeetingButtonState(this.window(), this.now()));
+  private opensAtLabel(): string {
+    const { date, time } = this.state().opensAt;
+    return date ? fill(this.i18n().online_opens_at_date(), { date, time }) : fill(this.i18n().online_opens_at(), { time });
+  }
+
   protected readonly label = computed(() => this.state().phase === 'before'
-    ? fill(this.i18n().online_opens_at(), { time: this.state().opensAtLabel })
+    ? this.opensAtLabel()
     : this.i18n().online_join());
 }

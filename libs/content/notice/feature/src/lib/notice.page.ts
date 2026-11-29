@@ -1,5 +1,5 @@
 // libs/content/notice/feature/src/lib/notice.page.ts
-import { Component, ComponentRef, Type, ViewContainerRef, computed, effect, inject, input, inputBinding, signal, untracked, viewChild } from '@angular/core';
+import { Component, ComponentRef, Type, ViewContainerRef, Injector, computed, effect, inject, input, inputBinding, signal, untracked, viewChild } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle,
@@ -134,6 +134,7 @@ export class NoticePage {
   private readonly calEventService = inject(CalEventService);
   private readonly appStore = inject(AppStore);
   private readonly modalController = inject(ModalController);
+  private readonly injector = inject(Injector);
   protected readonly i18n = inject(I18nService).translateAll(NOTICE_I18N_KEYS) as NoticeI18n;
 
   private readonly subscriptionService = inject(NewsletterSubscriptionService);
@@ -258,7 +259,7 @@ export class NoticePage {
 
   /** The event in its view modal, as the invitations section opens it. Loaded lazily: the calevent feature is heavy. */
   protected async openEvent(calevent: CalEventModel): Promise<void> {
-    const { CalEventViewModal } = await import('@okr/calendar-calevent-feature');
+    const { CalEventViewModal, OnlineMeetingLauncher } = await import('@okr/calendar-calevent-feature');
     const modal = await this.modalController.create({
       component: CalEventViewModal,
       componentProps: {
@@ -268,6 +269,8 @@ export class NoticePage {
       },
     });
     await modal.present();
+    const { role } = await modal.onDidDismiss();
+    if (role === 'onlineMeeting' && calevent.okey) await this.injector.get(OnlineMeetingLauncher).join(calevent.okey);
   }
 
   protected async open(notice: NoticeModel, attachment: NoticeAttachment): Promise<void> {

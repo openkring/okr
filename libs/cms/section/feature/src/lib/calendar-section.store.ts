@@ -1,4 +1,4 @@
-import { computed, inject, Signal } from '@angular/core';
+import { computed, inject, Injector, Signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
@@ -41,6 +41,7 @@ export const CalendarStore = signalStore(
     appStore: inject(AppStore),
     membershipService: inject(MembershipService),
     modalController: inject(ModalController),
+    injector: inject(Injector),
     calEventService: inject(CalEventService),
     invitationService: inject(InvitationService),
     alertController: inject(AlertController),
@@ -307,7 +308,7 @@ export const CalendarStore = signalStore(
       async view(calevent: CalEventModel): Promise<void> {
         this.markSeen(calevent);
         // dynamic import: keeps @okr/calendar-calevent-feature (and FullCalendar) out of the eager graph
-        const { CalEventViewModal } = await import('@okr/calendar-calevent-feature');
+        const { CalEventViewModal, OnlineMeetingLauncher } = await import('@okr/calendar-calevent-feature');
         const modal = await store.modalController.create({
           component: CalEventViewModal,
           componentProps: {
@@ -317,6 +318,8 @@ export const CalendarStore = signalStore(
           }
         });
         modal.present();
+        // «Online teilnehmen» closes the view first, then the call opens (spec 1.184)
+        void modal.onDidDismiss().then(({ role }) => (role === 'onlineMeeting' ? store.injector.get(OnlineMeetingLauncher).join(calevent.okey) : undefined));
       },
 
       async subscribe(calEvent: CalEventModel): Promise<void> {

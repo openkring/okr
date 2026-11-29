@@ -153,7 +153,7 @@ export class OnlineMeetingModal {
       configOverwrite: { prejoinConfig: { enabled: false }, disableInviteFunctions: true },
     });
     this.api.getIFrame().setAttribute('allow', 'camera; microphone; display-capture; fullscreen; autoplay');
-    this.api.addListener('videoConferenceJoined', () => this.clearJoinTimer());
+    this.api.addListener('videoConferenceJoined', () => { this.clearJoinTimer(); this.showHint.set(false); });
     // the browser refused the device inside the iframe: a new tab usually gets its own prompt
     this.api.addListener('cameraError', () => this.showHint.set(true));
     this.api.addListener('micError', () => this.showHint.set(true));

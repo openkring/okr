@@ -26,24 +26,26 @@ export function getOfferedOnlineMeetingWindow(ev: OnlineMeetingEvent | undefined
   return window;
 }
 
+export type OnlineMeetingOpensAt = { time: string; date?: string };
+
 /**
- * When the join window opens, for «Öffnet um {time}»: only the time on the same day as `now`,
- * else date and time ('05.12.2026 18:45').
+ * When the join window opens, for «Öffnet um {time}» / «Öffnet am {date} um {time}»: `date` is only set when
+ * the window opens on another day than `now` ('05.12.2026'), so the caller picks the matching key.
  * @param opensAt StoreDateTime of the window start
  * @param now StoreDateTime of the device clock
  */
-export function formatOnlineMeetingOpensAt(opensAt: string, now: string): string {
+export function formatOnlineMeetingOpensAt(opensAt: string, now: string): OnlineMeetingOpensAt {
   const time = convertDateFormatToString(opensAt, DateFormat.StoreDateTime, DateFormat.Time, false);
-  if (opensAt.substring(0, 8) === now.substring(0, 8)) return time;
+  if (opensAt.substring(0, 8) === now.substring(0, 8)) return { time };
   const date = convertDateFormatToString(opensAt.substring(0, 8), DateFormat.StoreDate, DateFormat.ViewDate, false);
-  return `${date} ${time}`;
+  return { date, time };
 }
 
-export type OnlineMeetingButtonState = { phase: OnlineMeetingPhase; opensAtLabel: string };
+export type OnlineMeetingButtonState = { phase: OnlineMeetingPhase; opensAt: OnlineMeetingOpensAt };
 
-/** Phase and opening label of the join button. */
+/** Phase and opening time of the join button. */
 export function getOnlineMeetingButtonState(window: OnlineMeetingWindow, now: string): OnlineMeetingButtonState {
-  return { phase: getOnlineMeetingPhase(window, now), opensAtLabel: formatOnlineMeetingOpensAt(window.opensAt, now) };
+  return { phase: getOnlineMeetingPhase(window, now), opensAt: formatOnlineMeetingOpensAt(window.opensAt, now) };
 }
 
 /**
@@ -55,9 +57,9 @@ export function buildOnlineMeetingUrl(domain: string, roomName: string, jwt: str
 }
 
 /** The i18n key of the toast that explains a refusal of the callable. */
-export function getOnlineMeetingRefusalKey(reason: OnlineMeetingRefusal): string {
+export function getOnlineMeetingRefusalKey(reason: OnlineMeetingRefusal, withDate = false): string {
   switch (reason) {
-    case 'too-early':  return CALEVENT_I18N_KEYS.online_refused_too_early;
+    case 'too-early':  return withDate ? CALEVENT_I18N_KEYS.online_refused_too_early_date : CALEVENT_I18N_KEYS.online_refused_too_early;
     case 'over':       return CALEVENT_I18N_KEYS.online_refused_over;
     case 'cancelled':  return CALEVENT_I18N_KEYS.online_refused_cancelled;
     case 'not-member': return CALEVENT_I18N_KEYS.online_refused_not_member;

@@ -137,6 +137,7 @@ describe('passExpiry', () => {
 
 describe('isValidCalEventKey', () => {
   it('accepts an okey', () => expect(isValidCalEventKey('AbC123_-xyz')).toBe(true));
-  it.each(['', 'a/b', 'evt/comments/c1', 'a'.repeat(129)])('rejects %j', (k) => expect(isValidCalEventKey(k)).toBe(false));
+  it('accepts a dot or colon inside', () => { expect(isValidCalEventKey('a.b:c')).toBe(true); });
+  it.each(['', 'a/b', 'evt/comments/c1', '.', '..', 'a'.repeat(1501)])('rejects %j', (k) => expect(isValidCalEventKey(k)).toBe(false));
   it.each([undefined, null, 5, {}])('rejects non-string %j', (k) => expect(isValidCalEventKey(k)).toBe(false));
 });

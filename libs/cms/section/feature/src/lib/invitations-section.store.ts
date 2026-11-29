@@ -12,7 +12,7 @@ import { notify, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
 import { CalEventService } from '@okr/calendar-calevent-data-access';
-import { CalEventViewModal } from '@okr/calendar-calevent-feature';
+import { CalEventViewModal, OnlineMeetingLauncher } from '@okr/calendar-calevent-feature';
 import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
 import { GrantorAttendanceService, MandateStore } from '@okr/relationship-mandate-feature';
@@ -63,6 +63,7 @@ export const InvitationSectionStore = signalStore(
     appStore: inject(AppStore),
     firestoreService: inject(FirestoreService),
     modalController: inject(ModalController),
+    onlineMeetingLauncher: inject(OnlineMeetingLauncher),
     modelSelectService: inject(ModelSelectService),
     alertController: inject(AlertController),
     i18n: inject(I18nService).translateAll(SECTION_I18N_KEYS),
@@ -254,8 +255,9 @@ export const InvitationSectionStore = signalStore(
           }
         });
         await modal.present();
-        await modal.onDidDismiss();
+        const { role } = await modal.onDidDismiss();
         this.reload();   // the user may have answered the invitation inside the calevent view
+        if (role === 'onlineMeeting') await store.onlineMeetingLauncher.join(calevent.okey);
       },
 
       /**

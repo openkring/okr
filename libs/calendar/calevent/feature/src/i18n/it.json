@@ -719,11 +719,13 @@
   "onlineMeeting": {
     "join": "Partecipa online",
     "opensAt": "Apre alle {time}",
+    "opensAtDate": "Apre il {date} alle {time}",
     "openNewWindow": "Apri in una nuova finestra",
     "phoneNotice": "Sul telefono puoi guardare, ma non puoi condividere il tuo schermo.",
     "error": "Non è stato possibile aprire la riunione. Riprova, per favore.",
     "refused": {
       "tooEarly": "La riunione apre alle {time}.",
+      "tooEarlyDate": "La riunione apre il {date} alle {time}.",
       "over": "Questa riunione è terminata.",
       "cancelled": "Questa riunione è stata annullata.",
       "notMember": "Non fai parte di questa riunione.",

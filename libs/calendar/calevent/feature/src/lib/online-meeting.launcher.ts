@@ -38,22 +38,27 @@ export class OnlineMeetingLauncher {
       return;
     }
     if (!res.ok) {
-      const time = res.opensAt ? formatOnlineMeetingOpensAt(res.opensAt, getTodayStr(DateFormat.StoreDateTime)) : '';
-      await this.toast(getOnlineMeetingRefusalKey(res.reason), { time });
+      const at = res.opensAt ? formatOnlineMeetingOpensAt(res.opensAt, getTodayStr(DateFormat.StoreDateTime)) : { time: '' };
+      await this.toast(getOnlineMeetingRefusalKey(res.reason, !!at.date), { time: at.time, date: at.date ?? '' });
       return;
     }
     const { domain, roomName, jwt } = res;
-    const m = await import('./online-meeting.modal');
-    if (!m.ONLINE_MEETING_EMBED_ON_IOS && Capacitor.getPlatform() === 'ios') {
-      await this.onlineMeetingService.openInNewTab(domain, roomName, jwt);
-      return;
+    try {
+      const m = await import('./online-meeting.modal');
+      if (!m.ONLINE_MEETING_EMBED_ON_IOS && Capacitor.getPlatform() === 'ios') {
+        await this.onlineMeetingService.openInNewTab(domain, roomName, jwt);
+        return;
+      }
+      const modal = await this.modalController.create({
+        component: m.OnlineMeetingModal,
+        cssClass: 'modal-fullscreen',
+        componentProps: { domain, roomName, jwt },
+      });
+      await modal.present();
+    } catch (err) {
+      warn(`OnlineMeetingLauncher.join(${calEventKey}) open: ${err}`);
+      await this.toast(CALEVENT_I18N_KEYS.online_join_error);
     }
-    const modal = await this.modalController.create({
-      component: m.OnlineMeetingModal,
-      cssClass: 'modal-fullscreen',
-      componentProps: { domain, roomName, jwt },
-    });
-    await modal.present();
   }
 
   /** `translate` waits for the scope: from the meetings list the calendar texts may not be loaded yet. */

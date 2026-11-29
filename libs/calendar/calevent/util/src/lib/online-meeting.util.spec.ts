@@ -28,13 +28,13 @@ describe('getOfferedOnlineMeetingWindow', () => {
 
 describe('formatOnlineMeetingOpensAt / getOnlineMeetingButtonState', () => {
   it('shows only the time on the same day, else date and time', () => {
-    expect(formatOnlineMeetingOpensAt('20261205184500', '20261205100000')).toBe('18:45');
-    expect(formatOnlineMeetingOpensAt('20261205184500', '20261204230000')).toBe('05.12.2026 18:45');
+    expect(formatOnlineMeetingOpensAt('20261205184500', '20261205100000')).toEqual({ time: '18:45' });
+    expect(formatOnlineMeetingOpensAt('20261205184500', '20261204230000')).toEqual({ date: '05.12.2026', time: '18:45' });
   });
 
   it('maps the phase', () => {
     const window = { opensAt: '20261205184500', closesAt: '20261205210000' };
-    expect(getOnlineMeetingButtonState(window, '20261205184459')).toEqual({ phase: 'before', opensAtLabel: '18:45' });
+    expect(getOnlineMeetingButtonState(window, '20261205184459')).toEqual({ phase: 'before', opensAt: { time: '18:45' } });
     expect(getOnlineMeetingButtonState(window, '20261205184500').phase).toBe('open');
   });
 });
