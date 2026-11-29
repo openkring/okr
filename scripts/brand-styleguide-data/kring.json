@@ -1,0 +1,81 @@
+{
+  "source": "apps/kring-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "logo-master.png",
+        "url": "https://bkaiser.imgix.net/tenant/kring/logo/logo-master.png"
+      },
+      {
+        "label": "logo-maskable.png",
+        "url": "https://bkaiser.imgix.net/tenant/kring/logo/logo-maskable.png"
+      },
+      {
+        "label": "logo-round.png",
+        "url": "https://bkaiser.imgix.net/tenant/kring/logo/logo-round.png"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Kring Blau",
+      "hex": "#185FA5",
+      "use": "Primär. Logo, Akzente, Buttons."
+    },
+    {
+      "name": "Kring Dunkel",
+      "hex": "#0E3E70",
+      "use": "Druck, Mono-Variante."
+    },
+    {
+      "name": "Kring Mittel",
+      "hex": "#6F95C0",
+      "use": "\"open\"-Wortmarke, Sekundär-Akzent."
+    },
+    {
+      "name": "Kring Hell",
+      "hex": "#7FA8D3",
+      "use": "Inverse-Variante auf dunklem Grund."
+    },
+    {
+      "name": "Kring Tint",
+      "hex": "#E7EEF6",
+      "use": "Hintergrund für Chips, Badges, Highlights."
+    },
+    {
+      "name": "Tiefschwarz",
+      "hex": "#1A1815",
+      "use": "Primär-Text. Nicht reines Schwarz."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Display & Body",
+      "family": "Inter Tight",
+      "weights": "400 / 500"
+    },
+    {
+      "role": "Editorial / Quotes",
+      "family": "IBM Plex Serif",
+      "use": "Für Zitate, Referenzen, redaktionelle Hervorhebungen."
+    },
+    {
+      "role": "Code & Mono",
+      "family": "JetBrains Mono",
+      "use": "Für Codebeispiele, Pfade, Dateinamen."
+    }
+  ],
+  "rules": {
+    "do": [
+      "Auf neutralem, hellem Hintergrund. Freier Schutzraum, originale Farbgebung."
+    ],
+    "dont": [
+      "Nicht auf gesättigten, kontrastreichen Farbflächen. Wenn der Hintergrund nicht neutral ist, Mono- oder Inverse-Variante wählen.",
+      "Nicht verzerren. Wenn das Logo skaliert wird, immer proportional. Höhe und Breite gleichmäßig anpassen.",
+      "Nicht umfärben. Die Logos werden ausschließlich in den vier definierten Blau-Tönen verwendet. Keine Akzentfarben aus anderen Familien.",
+      "Beide Logos nicht ohne Abstand und Klärung nebeneinander stellen. Wenn Co-Branding nötig ist, dann mit Trenner und klarer Beschriftung (\"Kring · basierend auf openkring\").",
+      "Keine zusätzlichen Elemente einfügen, keine Beta- oder Notification-Marker, keine Dekorationen. Die Form bleibt unverändert."
+    ],
+    "clearSpace": "Um beide Logos ist ein freier Raum von mindestens 10 % der Logobreite einzuhalten. In diesem Raum keine weiteren Elemente, kein Text, keine andere Marke."
+  }
+}

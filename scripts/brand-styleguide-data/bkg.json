@@ -1,0 +1,97 @@
+{
+  "source": "apps/bkg-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "Master",
+        "url": "https://bkaiser.imgix.net/tenant/bkg/logo/logo-master.png"
+      },
+      {
+        "label": "Maskable",
+        "url": "https://bkaiser.imgix.net/tenant/bkg/logo/logo-maskable.png"
+      },
+      {
+        "label": "Rund",
+        "url": "https://bkaiser.imgix.net/tenant/bkg/logo/logo-round.png"
+      },
+      {
+        "label": "Wortmarke",
+        "url": "https://bkaiser.imgix.net/tenant/bkg/logo/logo.svg"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Akzent",
+      "hex": "#014DA2",
+      "use": "Buttons, Links, aktive Zustände. 8.1:1 auf Weiss, taugt auch als Textfarbe."
+    },
+    {
+      "name": "Akzent dunkel",
+      "hex": "#013F86",
+      "use": "Links im Fliesstext und Fläche des Primärbuttons."
+    },
+    {
+      "name": "Marken-Navy",
+      "hex": "#002A7E",
+      "use": "Wortmarke im Logo, Hover der Primärbuttons."
+    },
+    {
+      "name": "Logo-Kachel",
+      "hex": "#C2D9E4",
+      "use": "Hellblaue Fläche hinter der Wortmarke, Ränder heller Blöcke."
+    },
+    {
+      "name": "Akzent hell",
+      "hex": "#E7EFF9",
+      "use": "Getönte Flächen, etwa die breite Beratungs-Kachel."
+    },
+    {
+      "name": "Logo-Kontur",
+      "hex": "#073347",
+      "use": "Rahmen der Logo-Kachel. Nur im Logo selbst."
+    },
+    {
+      "name": "Text",
+      "hex": "#0E1B2A",
+      "use": "Fliesstext. Kühles Fast-Schwarz, nie #000000."
+    },
+    {
+      "name": "Fläche hell",
+      "hex": "#F1F5F9",
+      "use": "Abgesetzte Blöcke, Hinweiskästen."
+    },
+    {
+      "name": "Fläche dunkel",
+      "hex": "#0B1420",
+      "use": "Seitengrund im Dark Mode."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Display und Fliesstext",
+      "family": "Inter Tight",
+      "weights": "400 / 500 / 600 / 700"
+    },
+    {
+      "role": "Fakten",
+      "family": "JetBrains Mono",
+      "weights": "400",
+      "use": "Nur für UID, Telefonnummern, Kennzahlen, Labels und Code. Nie für Fliesstext."
+    }
+  ],
+  "rules": {
+    "do": [
+      "Den Master unverändert setzen, Originalfarben, voller Schutzraum. Er bringt seine eigene Kachel mit."
+    ],
+    "dont": [
+      "Das Logo auf gesättigte Farbflächen oder unruhige Fotos setzen.",
+      "Das Logo verzerren, drehen, neu einfärben oder die Wortmarke nachbauen.",
+      "Firmen- und Produktlogo gleich gross nebeneinander. Die Produktmarke führt, siehe Co-Branding oben.",
+      "Eine runde Fassung ins App-Icon geben. Das Betriebssystem maskiert selbst — daraus wird ein Kreis im Kreis. Dort gehört logo-maskable.png hin.",
+      "Eine zweite Akzentfarbe einführen, etwa das Grün, das die App bis 2026-09 aus dem scs-Theme geerbt hatte. Website und App kennen nur Blau.",
+      "Den Firmennamen als Marketing-Absender verwenden. Nach aussen kommunizieren Kring und openkring; die Firma nennt man dort, wo die Rechtsperson gemeint ist."
+    ],
+    "clearSpace": "Rundum mindestens die halbe Höhe des Logos freihalten, gemessen an der Kachel. Bei 40 px Logohöhe sind das 20 px auf jeder Seite. In diesem Bereich stehen weder Text noch Linien noch andere Logos."
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "source": "apps/kwa-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "Master",
+        "url": "https://bkaiser.imgix.net/tenant/kwa/logo/logo-master.png"
+      },
+      {
+        "label": "Maskable",
+        "url": "https://bkaiser.imgix.net/tenant/kwa/logo/logo-maskable.png"
+      },
+      {
+        "label": "Rund",
+        "url": "https://bkaiser.imgix.net/tenant/kwa/logo/logo-round.png"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Grün",
+      "hex": "#8ED698",
+      "use": "Logo-Fläche, Knopf «Anmelden», Hover auf Links, Fokus-Ring. App: primary. 10:1 mit dunkler Schrift."
+    },
+    {
+      "name": "Knopf-Tinte",
+      "hex": "#0D1F10",
+      "use": "Schrift auf dem grünen Knopf. Kontrastfarbe von primary und light."
+    },
+    {
+      "name": "Orange",
+      "hex": "#C67139",
+      "use": "Die Rucksäcke in der Szene. Sparsam, für Warnungen und Hinweise. App: tertiary."
+    },
+    {
+      "name": "Kontur",
+      "hex": "#073347",
+      "use": "1-px-Kontur der Logo-Fläche. Nur im Logo (dieselbe wie im bk-Logo der bkaiser GmbH)."
+    },
+    {
+      "name": "Grün dunkel",
+      "hex": "#7DBC86",
+      "use": "Shade von Grün (Ionic-Generator, 12 % Schwarz). Gedrückter Zustand in der App."
+    },
+    {
+      "name": "Figur",
+      "hex": "#000000",
+      "use": "Der Wanderer im Logo. Einzige Stelle mit reinem Schwarz."
+    },
+    {
+      "name": "Grund",
+      "hex": "#272E1B",
+      "use": "Seitenhintergrund, dunkles Olive. Kein Light-Mode. App: dark."
+    },
+    {
+      "name": "Hügel hinten",
+      "hex": "#333D24",
+      "use": "Hintere Hügelkette. App: light im Dark-Mode."
+    },
+    {
+      "name": "Hügel vorn",
+      "hex": "#3D472B",
+      "use": "Vordere Hügelkette, Fläche der Karten. App: secondary."
+    },
+    {
+      "name": "Text",
+      "hex": "#F0FAE1",
+      "use": "Fliesstext, Titel, Links. App: light. 13:1 auf Grund."
+    },
+    {
+      "name": "Text sanft",
+      "hex": "#CCDBB2",
+      "use": "Lead, Fussnote, die Wanderer und die Seilbahn. 9.6:1 auf Grund."
+    },
+    {
+      "name": "Text gedämpft",
+      "hex": "#AEBF92",
+      "use": "Hinweis unter dem Knopf, Hover des Knopfs, Seil und Gipfel. 7.2:1 auf Grund."
+    },
+    {
+      "name": "Olive hell",
+      "hex": "#8FA073",
+      "use": "Gedrückter Knopf. App: medium."
+    },
+    {
+      "name": "Schnee",
+      "hex": "#E1EECC",
+      "use": "Der höchste Gipfel. Nur in der Szene."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Display (Titel und Knopf)",
+      "family": "Caprasimo",
+      "weights": "400",
+      "use": "Nur 400. Kein Fett, kein Kursiv."
+    },
+    {
+      "role": "Fliesstext",
+      "family": "Figtree",
+      "weights": "400 / 600",
+      "use": "400 für Text, 600 für Hervorhebungen und Zwischentitel."
+    },
+    {
+      "role": "App",
+      "family": "System-Font-Stack"
+    }
+  ],
+  "rules": {
+    "do": [
+      "Logo auf Weiss oder auf dem Olive-Grund mit Schatten, Originalfarben, Figur schwarz auf Grün.",
+      "Runde Flächen mit logo-round.png bedienen. Der Rahmen ist dort als Ring nachgezeichnet, nicht beschnitten.",
+      "Der Name immer ausgeschrieben, in Caprasimo, nie umbrochen. «KWA» ist der Mandanten-Code, kein Markenname."
+    ],
+    "dont": [
+      "Das Logo auf eine grüne Fläche setzen — die Logo-Fläche verschwindet, nur die Kontur bleibt.",
+      "Die gerahmte Fassung ins App-Icon geben. Das Betriebssystem maskiert selbst — daraus wird ein Rahmen im Rahmen. Dort gehört logo-maskable.png hin.",
+      "Verzerren, drehen, die Figur umfärben oder ein anderes Grün nehmen.",
+      "Einen zweiten Knopf, oder Orange als Knopffarbe. Orange gehört den Rucksäcken; in der App ist es tertiary für Hinweise, nicht für Handlungen.",
+      "Caprasimo fett oder kursiv setzen (der Schnitt existiert nicht, der Browser fälscht ihn) oder Caprasimo für Fliesstext verwenden."
+    ],
+    "clearSpace": "Rund um die grüne Fläche bleibt mindestens ein Viertel ihrer Breite frei. Das Logo steht auf Weiss oder auf dem dunklen Olive der Website; dort trägt es einen weichen Schatten, damit es sich von den Hügeln abhebt. Die Figur nie ohne ihre grüne Fläche zeigen."
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "source": "apps/scs-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "Master",
+        "url": "https://bkaiser.imgix.net/tenant/scs/logo/logo-master.png"
+      },
+      {
+        "label": "Maskable",
+        "url": "https://bkaiser.imgix.net/tenant/scs/logo/logo-maskable.png"
+      },
+      {
+        "label": "Rund",
+        "url": "https://bkaiser.imgix.net/tenant/scs/logo/logo-round.png"
+      },
+      {
+        "label": "Wortmarke",
+        "url": "https://bkaiser.imgix.net/tenant/scs/logo/scs-wordmark.svg"
+      },
+      {
+        "label": "Gönnerverein-Variante (nur für Dokumente des Gönnervereins)",
+        "url": "https://bkaiser.imgix.net/tenant/scs/logo/gss.png"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Grün",
+      "hex": "#009D53",
+      "use": "Primär — Buttons, Links, Akzente."
+    },
+    {
+      "name": "Grün dunkel",
+      "hex": "#007A40",
+      "use": "Hover- / Shade-Zustand von Grün."
+    },
+    {
+      "name": "Blau",
+      "hex": "#014DA2",
+      "use": "Sekundär — Header, sekundäre Buttons."
+    },
+    {
+      "name": "Blau dunkel",
+      "hex": "#013A7C",
+      "use": "Hover- / Shade-Zustand von Blau."
+    },
+    {
+      "name": "Weiss",
+      "hex": "#FFFFFF",
+      "use": "Kartenflächen, Hintergrund."
+    },
+    {
+      "name": "Tiefschwarz",
+      "hex": "#16231C",
+      "use": "Primär-Text. Nicht reines Schwarz."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Display & Überschriften",
+      "family": "Plus Jakarta Sans",
+      "weights": "500 / 600 / 700 / 800"
+    },
+    {
+      "role": "Fliesstext",
+      "family": "Inter",
+      "weights": "300 / 400 / 500 / 600 / 700"
+    }
+  ],
+  "rules": {
+    "do": [
+      "Den Master unverändert und randlos setzen, mit Schutzraum. Er bringt seinen eigenen deckenden Grund mit.",
+      "Plus Jakarta Sans für Überschriften, Inter für Fliesstext, Grün als dominanter Akzent, Blau sekundär."
+    ],
+    "dont": [
+      "Das Logo auf unruhige Fotos oder gesättigte Farbflächen setzen — stattdessen eine ruhige Fläche unterlegen.",
+      "Das Logo verzerren, drehen, umfärben oder mit Schatten/Effekten versehen.",
+      "Die runde Fassung ins App-Icon geben. Das Betriebssystem maskiert selbst — daraus wird ein Kreis im Kreis. Dort gehört logo-maskable.png hin.",
+      "Die gss.png-Variante ausserhalb von Gönnerverein-Dokumenten einsetzen, oder fremde Schriften und Farben ausserhalb der Palette verwenden."
+    ],
+    "clearSpace": "Um das Logo ist ein freier Raum von mindestens der Höhe des grünen Ruders freizuhalten. In diesem Raum keine weiteren Elemente, kein Text."
+  }
+}

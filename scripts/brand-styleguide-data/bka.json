@@ -1,0 +1,131 @@
+{
+  "source": "apps/bka-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "Master",
+        "url": "https://bkaiser.imgix.net/tenant/bka/logo/logo-master.png"
+      },
+      {
+        "label": "Maskable",
+        "url": "https://bkaiser.imgix.net/tenant/bka/logo/logo-maskable.png"
+      },
+      {
+        "label": "Rund",
+        "url": "https://bkaiser.imgix.net/tenant/bka/logo/logo-round.png"
+      },
+      {
+        "label": "Wortmarke bkaiser GmbH",
+        "url": "https://bkaiser.imgix.net/tenant/bka/logo/logo.svg"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Blau",
+      "hex": "#0054FD",
+      "use": "Das «b» der Wortmarke. App: primary — Buttons, Links, aktive Elemente. Kontrast 5.7:1 auf Weiss."
+    },
+    {
+      "name": "Nachtblau",
+      "hex": "#002A7E",
+      "use": "Das «bk» des Monogramms. App: secondary — Header, sekundäre Buttons. 12.9:1 auf Weiss."
+    },
+    {
+      "name": "Hellblau",
+      "hex": "#C2D9E4",
+      "use": "Kreis und Quadrat hinter dem Monogramm. Flächen, Banner, nie für Text."
+    },
+    {
+      "name": "Kontur",
+      "hex": "#073347",
+      "use": "1-px-Kontur um Kreis und Quadrat. Nur im Logo."
+    },
+    {
+      "name": "Blau dunkel",
+      "hex": "#004ADF",
+      "use": "Shade von Blau (Ionic-Generator, 12 % Schwarz). Hover, gedrückt."
+    },
+    {
+      "name": "Nachtblau dunkel",
+      "hex": "#00256F",
+      "use": "Shade von Nachtblau. Hover, gedrückt."
+    },
+    {
+      "name": "Grund",
+      "hex": "#05090F",
+      "use": "--ground. Fast schwarzes Blau, Seitenhintergrund. Kein Light-Mode."
+    },
+    {
+      "name": "Fläche",
+      "hex": "#0C1520",
+      "use": "--surface. Leere Kacheln, Hover der Karten. App: dark."
+    },
+    {
+      "name": "Text",
+      "hex": "#EDF2F8",
+      "use": "--ink. Primärtext, Skip-Link-Grund. App: light."
+    },
+    {
+      "name": "Text sanft",
+      "hex": "#9FB0C6",
+      "use": "--ink-soft. Nebentext im Hero. 9.0:1 auf Grund."
+    },
+    {
+      "name": "Text gedämpft",
+      "hex": "#7C8AA0",
+      "use": "--ink-muted. Labels (.lbl), Zähler. 5.7:1 auf Grund. App: medium."
+    },
+    {
+      "name": "Text blass",
+      "hex": "#55647A",
+      "use": "--ink-faint. Nur für Dekoration («Weitere folgen»), nicht für Information."
+    },
+    {
+      "name": "Akzent",
+      "hex": "#7DD3FC",
+      "use": "--accent. Links, Login, Fokus-Ring. Der einzige Akzent. App: tertiary."
+    },
+    {
+      "name": "Akzent hover",
+      "hex": "#BAE6FD",
+      "use": "--accent-hover. Nur als Hover-Zustand des Akzents."
+    },
+    {
+      "name": "Haarlinie",
+      "hex": "rgba(255,255,255,.07)",
+      "use": "--line. Trennlinien in Kopf und Fuss; --line-strong mit .14 für Pillen."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Website (einzige Familie)",
+      "family": "Space Grotesk",
+      "weights": "400 / 500 / 700"
+    },
+    {
+      "role": "App",
+      "family": "System-Font-Stack"
+    },
+    {
+      "role": "Logo-Schrift",
+      "family": "VAG Rounded Bold",
+      "use": "Nur im Monogramm und in der Wortmarke der bkaiser GmbH. Nicht als Webfont vorhanden."
+    }
+  ],
+  "rules": {
+    "do": [
+      "Den Master unverändert und randlos setzen, mit Schutzraum. Er braucht keine Fläche unter sich.",
+      "Runde Flächen mit logo-round.png bedienen — oder in der App mit border-radius: 50% auf dem Master.",
+      "Ein Akzent pro Ansicht. Wer einen zweiten braucht, hat ein Hierarchieproblem, kein Farbproblem."
+    ],
+    "dont": [
+      "Eine runde Fassung ins App-Icon geben. Das Betriebssystem maskiert selbst — daraus wird ein Kreis im Kreis. Dort gehört logo-maskable.png hin.",
+      "Das Logo auf Fotos oder gesättigte Farbflächen legen. Fotos tragen Text nur über einem Scrim, nie ein Logo.",
+      "Verzerren, drehen, umfärben oder freistellen.",
+      "Die Wortmarke «bkaiser GmbH» auf brunokaiser.ch verwenden. Die Website ist eine Person, keine Firma — dort steht «BRUNO KAISER» in Space Grotesk.",
+      "Einen Light-Mode für die Website bauen. Eine Bildwand vor Weiss funktioniert nicht; das Theme ist bewusst fix dunkel. (Die App hat beide Modi.)"
+    ],
+    "clearSpace": "Der Master ist randlos: er bringt seinen eigenen hellen Grund mit und braucht keine Fläche unter sich. Rundherum bleibt mindestens ein Viertel der Kantenlänge frei. Auf dem dunklen Website-Grund steht er als Quadrat oder Kreis — nie freigestellt, denn der helle Grund ist der Kontrast."
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "source": "apps/p13-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "Master",
+        "url": "https://bkaiser.imgix.net/tenant/p13/logo/p13-logo.svg"
+      },
+      {
+        "label": "logo-master.png",
+        "url": "https://bkaiser.imgix.net/tenant/p13/logo/logo-master.png"
+      },
+      {
+        "label": "logo-round.png",
+        "url": "https://bkaiser.imgix.net/tenant/p13/logo/logo-round.png"
+      },
+      {
+        "label": "logo-maskable.png",
+        "url": "https://bkaiser.imgix.net/tenant/p13/logo/logo-maskable.png"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "P-13 Blau",
+      "hex": "#002A7E",
+      "use": "Primär · Logo, Akzente, Links"
+    },
+    {
+      "name": "Tiefblau",
+      "hex": "#001A4F",
+      "use": "Tiefe, Hover-Zustände"
+    },
+    {
+      "name": "Himmelblau",
+      "hex": "#C6D8E3",
+      "use": "Akzent · Flächen, Glow"
+    },
+    {
+      "name": "Dunst",
+      "hex": "#E8EEF8",
+      "use": "Zarte getönte Flächen"
+    },
+    {
+      "name": "Ink",
+      "hex": "#0A0F1E",
+      "use": "Primärer Text. Kein reines Schwarz"
+    },
+    {
+      "name": "Ink gedämpft",
+      "hex": "#4A5570",
+      "use": "Sekundärer Text, Captions"
+    },
+    {
+      "name": "Nebel Soft",
+      "hex": "#F2F5FA",
+      "use": "Hintergrund für Sektionen"
+    },
+    {
+      "name": "Nebel",
+      "hex": "#FAFBFD",
+      "use": "Seitenhintergrund"
+    },
+    {
+      "name": "Primär hell",
+      "hex": "#4A78D6",
+      "use": "Dark Mode"
+    },
+    {
+      "name": "BG",
+      "hex": "#060912",
+      "use": "Dark Mode"
+    },
+    {
+      "name": "BG Soft",
+      "hex": "#0E1426",
+      "use": "Dark Mode"
+    },
+    {
+      "name": "Text",
+      "hex": "#E8EEF8",
+      "use": "Dark Mode"
+    },
+    {
+      "name": "Text gedämpft",
+      "hex": "#8A93AC",
+      "use": "Dark Mode"
+    },
+    {
+      "name": "Akzent",
+      "hex": "#C6D8E3",
+      "use": "Dark Mode"
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Display",
+      "family": "Space Grotesk",
+      "weights": "400–700",
+      "use": "Für Überschriften, Hero-Titel und Eckdaten. Laufweite −0.02 em."
+    },
+    {
+      "role": "Text & UI",
+      "family": "Inter",
+      "weights": "300–700",
+      "use": "Für Fliesstext, Navigation und Beschriftungen."
+    }
+  ],
+  "rules": {
+    "do": [
+      "Logo auf neutralem, ruhigem Grund. Genügend Schutzraum. Originalfarben.",
+      "Space Grotesk für Überschriften, Inter für Fliesstext. P-13 Blau als einziger kräftiger Akzent."
+    ],
+    "dont": [
+      "Das Logo verzerren, drehen, umfärben oder mit Effekten versehen. Es bleibt rund und unverändert.",
+      "Das Logo auf unruhige Fotos oder gesättigte Farbflächen setzen. Bei Bedarf eine ruhige Fläche unterlegen.",
+      "Die runde Fassung ins App-Icon geben. Das Betriebssystem maskiert selbst — daraus wird ein Kreis im Kreis. Dort gehört logo-maskable.png hin.",
+      "Eine Icon-Variante von Hand anlegen oder das Manifest der App editieren. Beides wird beim nächsten logo:gen überschrieben — geändert wird der Master.",
+      "Fremde Schriften oder Farben ausserhalb der Palette verwenden. Kein Militär-Pathos, keine Vintage-Optik."
+    ],
+    "clearSpace": "Im Header erscheint die Bildmarke mit 40 px, im Footer mit 32 px. Minimalgrösse 24 px. Um das Logo bleibt ein freier Schutzraum von mindestens der halben Logobreite — darin kein Text, keine Grafik."
+  }
+}

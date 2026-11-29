@@ -1,0 +1,121 @@
+{
+  "source": "apps/sc7-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "Zeichen",
+        "url": "https://bkaiser.imgix.net/tenant/sc7/logo/sc7-logo.svg"
+      },
+      {
+        "label": "Rund",
+        "url": "https://bkaiser.imgix.net/tenant/sc7/logo/logo_round.svg"
+      },
+      {
+        "label": "Wortmarke",
+        "url": "https://bkaiser.imgix.net/tenant/sc7/logo/sil_crest_7.svg"
+      },
+      {
+        "label": "Einfarbig",
+        "url": "https://bkaiser.imgix.net/tenant/sc7/logo/logo_bw.svg"
+      },
+      {
+        "label": "Master (PNG)",
+        "url": "https://bkaiser.imgix.net/tenant/sc7/logo/logo-master.png"
+      },
+      {
+        "label": "logo-maskable.png",
+        "url": "https://bkaiser.imgix.net/tenant/sc7/logo/logo-maskable.png"
+      },
+      {
+        "label": "logo-round.png",
+        "url": "https://bkaiser.imgix.net/tenant/sc7/logo/logo-round.png"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Primär",
+      "hex": "#0054FD",
+      "use": "Wortmarke «Sil». Buttons, Links. Weiss darauf: Kontrast 5.7 (AA)."
+    },
+    {
+      "name": "Primär dunkel",
+      "hex": "#004ADF",
+      "use": "Shade / Hover."
+    },
+    {
+      "name": "Sekundär",
+      "hex": "#002A7E",
+      "use": "«Crest 7» und Zeichen. Kopfzeile der App. Weiss darauf: 12.9 (AAA)."
+    },
+    {
+      "name": "Sekundär dunkel",
+      "hex": "#00256F",
+      "use": "Shade / Hover."
+    },
+    {
+      "name": "Tertiär",
+      "hex": "#C2D9E4",
+      "use": "Helle Fläche im Zeichen. Schwarz darauf: 14.3 (AAA)."
+    },
+    {
+      "name": "Kontur",
+      "hex": "#073347",
+      "use": "Rahmen des Zeichens."
+    },
+    {
+      "name": "Nachtblau",
+      "hex": "#0B1A2B",
+      "use": "Seitenhintergrund, theme-color."
+    },
+    {
+      "name": "Rot",
+      "hex": "#E2001A",
+      "use": "Login-Button, Standort-Punkt, Fokusrahmen."
+    },
+    {
+      "name": "Rot dunkel",
+      "hex": "#B30015",
+      "use": "Hover."
+    },
+    {
+      "name": "Tinte",
+      "hex": "#14202B",
+      "use": "Fliesstext. Nicht reines Schwarz."
+    },
+    {
+      "name": "Grau",
+      "hex": "#5B6875",
+      "use": "Nebentext, Ortsangabe."
+    },
+    {
+      "name": "Weiss",
+      "hex": "#FFFFFF",
+      "use": "Glasflächen (82 % deckend)."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Website",
+      "family": "Inter",
+      "use": "Wird nicht geladen: angezeigt nur, wo sie installiert ist, sonst die Systemschrift (San Francisco, Segoe UI, Roboto)."
+    },
+    {
+      "role": "App",
+      "family": "Systemschrift",
+      "use": "Ionic-Standard: die Schrift des Betriebssystems."
+    }
+  ],
+  "rules": {
+    "do": [
+      "Zeichen auf ruhigem, hellem Grund, in Originalfarben und mit Schutzraum.",
+      "Auf Fotos und Karten das Zeichen auf eine Glasfläche setzen, wie in der Kopfzeile der Website."
+    ],
+    "dont": [
+      "Das blaue App-Zeichen auf rote Flächen setzen — die beiden Paletten nicht mischen.",
+      "Das Zeichen verzerren, drehen oder umfärben.",
+      "«sc7» kleiner als 24 px als Logo einsetzen — der Text wird unleserlich."
+    ],
+    "clearSpace": "Rund um das Zeichen mindestens ein Viertel seiner Breite frei lassen. Unter 24 px ist «sc7» kaum noch lesbar; dort nur das Favicon verwenden."
+  }
+}

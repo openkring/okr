@@ -1,0 +1,98 @@
+{
+  "source": "apps/la21staefa-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "Primär — Wortmarke + Globus",
+        "url": "https://bkaiser.imgix.net/tenant/la21staefa/logo/la21-logo.png"
+      },
+      {
+        "label": "Bildmarke — Master",
+        "url": "https://bkaiser.imgix.net/tenant/la21staefa/logo/logo.svg"
+      },
+      {
+        "label": "logo-master.png",
+        "url": "https://bkaiser.imgix.net/tenant/la21staefa/logo/logo-master.png"
+      },
+      {
+        "label": "logo-maskable.png",
+        "url": "https://bkaiser.imgix.net/tenant/la21staefa/logo/logo-maskable.png"
+      },
+      {
+        "label": "logo-round.png",
+        "url": "https://bkaiser.imgix.net/tenant/la21staefa/logo/logo-round.png"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Aubergine — Primär",
+      "hex": "#723973",
+      "use": "Buttons, Links, Menü-Hover. Weiss darauf 8.2 : 1."
+    },
+    {
+      "name": "Aubergine dunkel",
+      "hex": "#3C163C",
+      "use": "Hover, Footer, Text auf Grün (7.7 : 1)."
+    },
+    {
+      "name": "Limette — Sekundär",
+      "hex": "#BCBE1F",
+      "use": "Globus im Logo, Akzentflächen. Nie als Textfarbe auf Weiss (2.0 : 1)."
+    },
+    {
+      "name": "Limette dunkel",
+      "hex": "#A5A71B",
+      "use": "Shade (−12 %) für Hover und Ionic -shade."
+    },
+    {
+      "name": "Mauve — Wortmarke",
+      "hex": "#976C8B",
+      "use": "Schriftzug im Logo. Als Text nur gross/fett (4.3 : 1)."
+    },
+    {
+      "name": "Flieder hell",
+      "hex": "#F6F2F6 · #ECE7F0",
+      "use": "Header-Hintergrund, ruhige Flächen."
+    },
+    {
+      "name": "Weiss",
+      "hex": "#FFFFFF",
+      "use": "Seiten- und Kartenhintergrund."
+    },
+    {
+      "name": "Text",
+      "hex": "#3A3A3A",
+      "use": "Fliesstext (11.4 : 1). Nicht reines Schwarz."
+    },
+    {
+      "name": "Blau — nicht übernehmen",
+      "hex": "#075AAE",
+      "use": "Taucht in Inhaltslinks des Editors auf, gehört nicht zur Marke. Links in Aubergine."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Überschriften",
+      "family": "Palanquin",
+      "weights": "600"
+    },
+    {
+      "role": "Fliesstext",
+      "family": "Palanquin",
+      "weights": "400"
+    }
+  ],
+  "rules": {
+    "do": [
+      "Vereinslogo in Originalfarben auf Weiss oder hellem Flieder, mit Schutzraum.",
+      "Projektgruppen-Logos weiss auf Aubergine oder auf einem ruhigen, dunklen Foto."
+    ],
+    "dont": [
+      "Das Vereinslogo auf Limettengrün — der Globus verschwindet in der Fläche.",
+      "Limettengrün als Text- oder Linkfarbe auf Weiss (Kontrast 2 : 1, nicht lesbar).",
+      "Blaue Editor-Links. Links sind Aubergine."
+    ],
+    "clearSpace": "Rundum mindestens die Höhe des Buchstabens «S» aus «STÄFA» frei lassen. Der Globus darf am Rand nicht beschnitten werden — ausser in der Bildmarke, wo der Anschnitt Teil der Gestaltung ist."
+  }
+}

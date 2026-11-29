@@ -1,0 +1,118 @@
+{
+  "source": "apps/okr-website/assets/brand-styleguide.html",
+  "logo": {
+    "images": [
+      {
+        "label": "Master · Bildmarke",
+        "url": "https://bkaiser.imgix.net/tenant/okr/logo/openkring-logo.svg"
+      },
+      {
+        "label": "Quadratisch",
+        "url": "https://bkaiser.imgix.net/tenant/okr/logo/logo-master.png"
+      },
+      {
+        "label": "Maskable",
+        "url": "https://bkaiser.imgix.net/tenant/okr/logo/logo-maskable.png"
+      },
+      {
+        "label": "Rund",
+        "url": "https://bkaiser.imgix.net/tenant/okr/logo/logo-round.png"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "openkring-Blau",
+      "hex": "#185FA5",
+      "use": "--c-accent. Logo-Kontur, Links, Buttons. App: primary. 6.5:1 auf Weiss. Identisch mit dem Kring-Blau."
+    },
+    {
+      "name": "Blau dunkel",
+      "hex": "#0E3E70",
+      "use": "Mono-Logo, Hover auf Links. Kommt aus der Kring-Palette (--c-kring-dark)."
+    },
+    {
+      "name": "Blau mittel",
+      "hex": "#6F95C0",
+      "use": "Das «open» im Schriftzug."
+    },
+    {
+      "name": "Blau hell",
+      "hex": "#7FA8D3",
+      "use": "Kontur des inversen Logos. Nur auf dunklem Grund."
+    },
+    {
+      "name": "Akzentrand",
+      "hex": "#BFD0E4",
+      "use": "--c-accent-border. Ränder getönter Flächen, Unterstreichung von Links. App: tertiary."
+    },
+    {
+      "name": "Akzent weich",
+      "hex": "#E7EEF6",
+      "use": "--c-accent-soft. Hinweiskästen, hervorgehobene Blöcke."
+    },
+    {
+      "name": "Text",
+      "hex": "#1A1815",
+      "use": "--c-text. Warmes Fast-Schwarz, nie #000000. Das «kring» im Schriftzug. App: dark."
+    },
+    {
+      "name": "Text weich",
+      "hex": "#5F5E5A",
+      "use": "--c-text-soft. Fliesstext in Karten, Listen."
+    },
+    {
+      "name": "Text gedämpft",
+      "hex": "#8E8C86",
+      "use": "--c-text-muted. Eyebrows, Bildunterschriften. App: medium."
+    },
+    {
+      "name": "Grund",
+      "hex": "#F3F6FA",
+      "use": "--c-bg. Seitenhintergrund, kühles Fast-Weiss."
+    },
+    {
+      "name": "Fläche",
+      "hex": "#E8EEF6",
+      "use": "--c-bg-soft. Abschnitte, abgesetzte Blöcke. App: light."
+    },
+    {
+      "name": "Dunkel",
+      "hex": "#0F1A2A",
+      "use": "--c-bg-dark. Dunkle Bänder, das Navy der Kring-Website. App: secondary."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Titel",
+      "family": "Inter Tight",
+      "weights": "500",
+      "use": "Nie fett — 500 ist das schwerste Gewicht der Marke."
+    },
+    {
+      "role": "Fliesstext",
+      "family": "Inter Tight",
+      "weights": "400"
+    },
+    {
+      "role": "Eyebrow, Code und Kennungen",
+      "family": "JetBrains Mono",
+      "weights": "400"
+    }
+  ],
+  "rules": {
+    "do": [
+      "Zeichen auf hellem, ruhigem Grund, Originalfarbe, Klammern vollständig sichtbar.",
+      "Auf dunklem Grund die inverse Variante nehmen — nicht die dunkle aufhellen."
+    ],
+    "dont": [
+      "Das Mono-Logo auf Dunkel setzen. #0E3E70 verschwindet im Navy.",
+      "Verzerren, drehen, den Kreis füllen oder die Strichstärke ändern.",
+      "Die runde Fassung ins App-Icon geben. Das Betriebssystem maskiert selbst — daraus wird ein Kreis im Kreis. Dort gehört logo-maskable.png hin.",
+      "«OpenKring», «Openkring» oder «open kring» schreiben. Der Name ist openkring, immer klein, immer ein Wort — auch am Satzanfang.",
+      "Fett setzen. Die Marke kennt nur 400 und 500; ein Browser, der 700 fälscht, sieht nach fremder Software aus.",
+      "Kring und openkring als dasselbe verkaufen. Kring ist der bezahlte Dienst, openkring der Quelltext darunter. Gleiche Farbe, verschiedene Versprechen."
+    ],
+    "clearSpace": "Rund um das Zeichen bleibt mindestens die Höhe einer Klammer frei. Die Klammern dürfen nie angeschnitten werden — sie sind die Aussage, nicht Dekoration. Zwischen Zeichen und Schriftzug liegt in der Wortmarke ein fester Abstand; wer beide einzeln setzt, baut die Wortmarke nach und soll stattdessen die fertige Datei nehmen."
+  }
+}
