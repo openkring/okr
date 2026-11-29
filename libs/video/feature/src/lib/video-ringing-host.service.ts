@@ -1,10 +1,10 @@
 import {
   APP_BOOTSTRAP_LISTENER, ApplicationRef, ComponentRef, computed, createComponent, effect, EnvironmentInjector, inject,
-  Injectable, PLATFORM_ID, Provider, signal, untracked,
+  Injectable, PLATFORM_ID, Provider, signal, Type, untracked,
 } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Capacitor } from '@capacitor/core';
-import { ModalController, ToastController } from '@ionic/angular';
+import { LoadingController, ModalController, ToastController } from '@ionic/angular';
 import { firstValueFrom, of, switchMap, tap } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
@@ -14,8 +14,9 @@ import { showToast } from '@okr/shared-util-angular';
 import { isBrowser, isKioskOnly, warn } from '@okr/shared-util-core';
 import { FeatureStore } from '@okr/tenant-feature';
 import { JITSI_EMBED_ON_IOS, openJitsiInNewTab, VideoCallService } from '@okr/video-data-access';
-import { isVideoEnabledIn, ringingCallToShow, VIDEO_I18N_KEYS, VideoCallPass } from '@okr/video-util';
+import { isVideoEnabledIn, ringingCallToShow, shouldShowRinging, VIDEO_I18N_KEYS, VideoCallPass } from '@okr/video-util';
 
+import type { JitsiCallModal } from './jitsi-call.modal';
 import type { VideoRinging } from './video-ringing';
 import { loadJitsiCallModal } from './video.loader';
 
@@ -41,6 +42,8 @@ function ringId(call: CallModel, myKey: string): string {
  * «Annehmen» → `answerVideoCall(accept)` → the shared call view (`JitsiCallModal`) with the call's origin;
  * a call that is over (`ended`, or `not-participant` when the answer came too late) → «Der Anruf ist vorbei.».
  * «Ablehnen» → `answerVideoCall(decline)`. Both close the screen at the tap, before the call document says so.
+ * While answering, «Verbinde…» shows until the call view opens or the refusal toast shows. While a call view is open on
+ * this device (`VideoCallService.inCall`, ruling R13) no ringing screen shows; the invitee stays ringing and times out.
  */
 @Injectable({ providedIn: 'root' })
 export class VideoRingingHostService {
@@ -51,6 +54,7 @@ export class VideoRingingHostService {
   private readonly appRef = inject(ApplicationRef);
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
+  private readonly loadingController = inject(LoadingController);
   private readonly i18nService = inject(I18nService);
 
   /** The gate (spec 1.187 §6): signed in, features settled, `video` on, not kiosk-only. */
@@ -83,7 +87,8 @@ export class VideoRingingHostService {
     if (!listener) return undefined;
     const handled = this.handled();
     const me = listener.personKey;
-    return ringingCallToShow(this.calls().filter((c) => !handled.has(ringId(c, me))), me, this.now());
+    const call = ringingCallToShow(this.calls().filter((c) => !handled.has(ringId(c, me))), me, this.now());
+    return shouldShowRinging(call, this.videoCallService.inCall());
   });
   private readonly shownId = computed(() => this.shown()?.okey);
 
@@ -146,30 +151,74 @@ export class VideoRingingHostService {
     const ring = ringId(call, this.listener()?.personKey ?? '');
     if (this.handled().has(ring)) return;
     this.handled.update((set) => new Set(set).add(ring));
+    if (!accept) {
+      try {
+        await this.videoCallService.answer(call.okey, false);
+      } catch (err) {
+        warn(`VideoRingingHostService.answer(${call.okey}, false): ${err}`);
+        await this.toast(VIDEO_I18N_KEYS.answer_error);
+      }
+      return;
+    }
+    // the ringing screen is gone at the tap; «Verbinde…» bridges the answer callable and the call view's chunk
+    const loading = await this.showConnecting();
+    let pass: VideoCallPass | undefined;
+    let failure: string | undefined;
+    let modal: Type<JitsiCallModal> | undefined;
     try {
-      const res = await this.videoCallService.answer(call.okey, accept);
+      const res = await this.videoCallService.answer(call.okey, true);
       if (!res.ok) {
         // a late answer while others already talk is no longer a participant: for the callee, too, the call is over
-        if (accept) await this.toast(res.reason === 'ended' || res.reason === 'not-participant'
-          ? VIDEO_I18N_KEYS.answer_ended : VIDEO_I18N_KEYS.answer_error);
-        return;
+        failure = res.reason === 'ended' || res.reason === 'not-participant'
+          ? VIDEO_I18N_KEYS.answer_ended : VIDEO_I18N_KEYS.answer_error;
+      } else if ('jwt' in res) {
+        pass = res;
+        if (JITSI_EMBED_ON_IOS || Capacitor.getPlatform() !== 'ios') modal = await loadJitsiCallModal();
       }
-      if (accept && 'jwt' in res) await this.openCall(call, res);
     } catch (err) {
-      warn(`VideoRingingHostService.answer(${call.okey}, ${accept}): ${err}`);
+      warn(`VideoRingingHostService.answer(${call.okey}, true): ${err}`);
+      failure = VIDEO_I18N_KEYS.answer_error;
+    } finally {
+      await loading?.dismiss().catch(() => undefined);
+    }
+    if (failure) {
+      await this.toast(failure);
+      return;
+    }
+    if (!pass) return;
+    try {
+      await this.openCall(call, pass, modal);
+    } catch (err) {
+      warn(`VideoRingingHostService.openCall(${call.okey}): ${err}`);
       await this.toast(VIDEO_I18N_KEYS.answer_error);
     }
   }
 
-  /** Same path as the event meetings' launcher: the shared call view, or the in-app browser on iOS when embedding is off. */
-  private async openCall(call: CallModel, pass: VideoCallPass): Promise<void> {
+  /** The loading overlay; `undefined` if it cannot be shown — answering goes on without it. */
+  private async showConnecting(): Promise<HTMLIonLoadingElement | undefined> {
+    try {
+      const text = await firstValueFrom(this.i18nService.translate(VIDEO_I18N_KEYS.answer_connecting));
+      const loading = await this.loadingController.create({ message: text });
+      await loading.present();
+      return loading;
+    } catch (err) {
+      warn(`VideoRingingHostService.showConnecting: ${err}`);
+      return undefined;
+    }
+  }
+
+  /**
+   * Same path as the event meetings' launcher: the shared call view (`component` already loaded under «Verbinde…»),
+   * or the in-app browser on iOS when embedding is off.
+   */
+  private async openCall(call: CallModel, pass: VideoCallPass, component: Type<JitsiCallModal> | undefined): Promise<void> {
     const { domain, roomName, jwt } = pass;
-    if (!JITSI_EMBED_ON_IOS && Capacitor.getPlatform() === 'ios') {
+    if (!component) {
       await openJitsiInNewTab(domain, roomName, jwt);
       return;
     }
     const modal = await this.modalController.create({
-      component: await loadJitsiCallModal(),
+      component,
       cssClass: 'modal-fullscreen',
       componentProps: { domain, roomName, jwt, origin: call.origin, callId: call.okey },
     });

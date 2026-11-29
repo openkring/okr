@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { computed, Injectable, inject, signal } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { activeFirebaseApp } from '@okr/shared-config';
@@ -22,6 +22,20 @@ import {
 @Injectable({ providedIn: 'root' })
 export class VideoCallService {
   private readonly firestoreService = inject(FirestoreService);
+
+  /** Call views open on this device (`JitsiCallModal`, every origin); a counter, so an overlap never reads «free». */
+  private readonly openCallViews = signal(0);
+  /** A call view is open on this device: the ringing host shows no ringing screen over it (ruling R13). */
+  public readonly inCall = computed(() => this.openCallViews() > 0);
+
+  /** `JitsiCallModal` opened. Pair every call with exactly one `callViewClosed()`. */
+  public callViewOpened(): void {
+    this.openCallViews.update((n) => n + 1);
+  }
+
+  public callViewClosed(): void {
+    this.openCallViews.update((n) => Math.max(0, n - 1));
+  }
 
   public start(input: StartVideoCallRequest): Promise<StartVideoCallResponse> {
     return this.call<StartVideoCallRequest, StartVideoCallResponse>('startVideoCall', input);

@@ -148,6 +148,8 @@ export class JitsiCallModal {
   protected readonly showHint = signal(false);
 
   constructor() {
+    // no ringing screen over an open call view (ruling R13); released once, in hangUp()
+    this.videoCallService.callViewOpened();
     afterNextRender(() => void this.start());
     inject(DestroyRef).onDestroy(() => this.hangUp(true));
   }
@@ -258,6 +260,7 @@ export class JitsiCallModal {
   private hangUp(leave: boolean): void {
     if (this.closed) return;
     this.closed = true;
+    this.videoCallService.callViewClosed();
     this.clearJoinTimer();
     if (this.clock) clearInterval(this.clock);
     this.clock = undefined;

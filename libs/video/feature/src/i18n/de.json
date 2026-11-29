@@ -29,6 +29,7 @@
   },
   "answer": {
     "ended": "Der Anruf ist vorbei.",
-    "error": "Das hat leider nicht geklappt."
+    "error": "Das hat leider nicht geklappt.",
+    "connecting": "Verbinde…"
   }
 }

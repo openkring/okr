@@ -23,3 +23,11 @@ export function ringingCallToShow(calls: CallModel[], myKey: string, nowIso: str
   }
   return best;
 }
+
+/**
+ * Ruling R13: while a call view is open on this device, no ringing screen covers it (and «Annehmen» could not stack
+ * a second conference). The invitee simply stays ringing and times out to missed — no automatic decline.
+ */
+export function shouldShowRinging(call: CallModel | undefined, inCall: boolean): CallModel | undefined {
+  return inCall ? undefined : call;
+}

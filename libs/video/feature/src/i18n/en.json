@@ -29,6 +29,7 @@
   },
   "answer": {
     "ended": "The call is over.",
-    "error": "Unfortunately, that did not work."
+    "error": "Unfortunately, that did not work.",
+    "connecting": "Connecting…"
   }
 }

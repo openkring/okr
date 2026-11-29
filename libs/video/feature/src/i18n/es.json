@@ -29,6 +29,7 @@
   },
   "answer": {
     "ended": "La llamada ha terminado.",
-    "error": "Lamentablemente, no ha funcionado."
+    "error": "Lamentablemente, no ha funcionado.",
+    "connecting": "Conectando…"
   }
 }

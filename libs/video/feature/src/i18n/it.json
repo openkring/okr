@@ -29,6 +29,7 @@
   },
   "answer": {
     "ended": "La chiamata è terminata.",
-    "error": "Purtroppo non ha funzionato."
+    "error": "Purtroppo non ha funzionato.",
+    "connecting": "Connessione…"
   }
 }

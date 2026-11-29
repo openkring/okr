@@ -29,6 +29,7 @@
   },
   "answer": {
     "ended": "L'appel est terminé.",
-    "error": "Malheureusement, ça n'a pas marché."
+    "error": "Malheureusement, ça n'a pas marché.",
+    "connecting": "Connexion…"
   }
 }

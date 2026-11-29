@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CallInvitee, CallModel } from '@okr/shared-models';
 
-import { ringingCallToShow } from './ringing.util';
+import { ringingCallToShow, shouldShowRinging } from './ringing.util';
 import { VIDEO_RING_TIMEOUT_MS } from './video-gate.util';
 
 const ME = 'me';
@@ -44,5 +44,18 @@ describe('ringingCallToShow', () => {
   it('returns undefined when I am not an invitee or have no key', () => {
     expect(ringingCallToShow([call('a', 'ringing')], 'someone-else', at(1_000))).toBeUndefined();
     expect(ringingCallToShow([call('a', 'ringing')], '', at(1_000))).toBeUndefined();
+  });
+});
+
+describe('shouldShowRinging', () => {
+  it('shows the ringing call while no call view is open on this device', () => {
+    const c = call('a', 'ringing');
+    expect(shouldShowRinging(c, false)).toBe(c);
+  });
+  it('shows nothing while a call view is open on this device', () => {
+    expect(shouldShowRinging(call('a', 'ringing'), true)).toBeUndefined();
+  });
+  it('shows nothing when no call rings', () => {
+    expect(shouldShowRinging(undefined, false)).toBeUndefined();
   });
 });
