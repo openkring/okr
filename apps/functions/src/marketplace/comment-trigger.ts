@@ -35,11 +35,17 @@ export function commentRecipients(listingAuthorKey: string, commenterKey: string
   return { author, commenters };
 }
 
-/** Whether a comment is counted and announced (pure, ruling F14): same tenant, listing open or reserved, not archived. */
+/**
+ * Whether a comment is counted and announced (pure, rulings F14/F15): the comment's tenants equal the listing's
+ * (the same list the rules require on create), listing open or reserved, not archived.
+ */
 export function isCountableListingComment(commentTenants: string[] | undefined, listing: Partial<ListingModel>): boolean {
   const tenant = listingTenantOf({ tenants: listing.tenants ?? [] });
+  const listingTenants = listing.tenants ?? [];
+  const tenants = commentTenants ?? [];
   return !!tenant
-    && (commentTenants ?? []).includes(tenant)
+    && tenants.length === listingTenants.length
+    && tenants.every((t, i) => t === listingTenants[i])
     && (listing.state === 'open' || listing.state === 'reserved')
     && !listing.isArchived;
 }

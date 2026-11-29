@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ListingModel, MarketplaceBoardModel } from '@okr/shared-models';
 
 import { MARKETPLACE_I18N_KEYS, MarketplaceI18n } from './marketplace-i18n';
-import { canContact, getAvailabilityLabel, getListingIndex, getPriceLabel, isBoardAdmin, normalizeListing, parsePriceInput } from './listing.util';
+import { canContact, getAvailabilityLabel, getSenderName, getListingIndex, getPriceLabel, isBoardAdmin, normalizeListing, parsePriceInput } from './listing.util';
 import de from '../i18n/de.json';
 
 function resolve(): MarketplaceI18n {
@@ -102,5 +102,15 @@ describe('canContact / isBoardAdmin / index', () => {
     expect(idx).toContain('Skiff');
     expect(idx).toContain('boote');
     expect(idx).toContain('Männedorf');
+  });
+});
+
+describe('getSenderName', () => {
+  it('uses the person record', () => {
+    expect(getSenderName({ firstName: 'Eva', lastName: 'Muster' }, 'Gelöschtes Mitglied')).toBe('Eva Muster');
+  });
+  it('falls back when the person is gone or has no name', () => {
+    expect(getSenderName(undefined, 'Gelöschtes Mitglied')).toBe('Gelöschtes Mitglied');
+    expect(getSenderName({ firstName: '', lastName: '' }, 'Gelöschtes Mitglied')).toBe('Gelöschtes Mitglied');
   });
 });

@@ -164,6 +164,7 @@
     "no_inquiries": "Noch keine Anfragen",
     "inquiry_by_dm": "per Nachricht",
     "inquiry_by_email": "per E-Mail",
+    "deleted_member": "Gelöschtes Mitglied",
     "inquiry_sent": "Deine Nachricht ist unterwegs.",
     "dm_draft": "Zu deinem Inserat «{title}»: {link}",
     "link_copied": "Link kopiert",

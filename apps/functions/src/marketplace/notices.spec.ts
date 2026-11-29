@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { commentRecipients, isCountableListingComment } from './comment-trigger';
 import { inquiryMismatch } from './inquiry-trigger';
-import { listingNoticeKind } from './listing-triggers';
+import { listingNoticeKind, submittedNoticeBody } from './listing-triggers';
 import { decisionMailContent, inquiryMailContent, inquirySubject, inquiryCopySubject, listingUrl, redactAddresses, rejectedText } from './mail';
 import { listingKeyFromParent, personDisplayName, shortText, UNKNOWN_WRITER } from './shared';
 
@@ -86,6 +86,12 @@ describe('isCountableListingComment (ruling F14)', () => {
     expect(isCountableListingComment(['kwa'], live)).toBe(false);
     expect(isCountableListingComment(undefined, live)).toBe(false);
   });
+  it('refuses a comment whose tenants are not exactly the listing tenants (ruling F15)', () => {
+    const shared = { ...live, tenants: ['scs', 'kwa'] };
+    expect(isCountableListingComment(['scs', 'kwa'], shared)).toBe(true);
+    expect(isCountableListingComment(['scs'], shared)).toBe(false);
+    expect(isCountableListingComment(['scs', 'kwa'], live)).toBe(false);
+  });
   it('refuses closed, draft, submitted and archived listings', () => {
     for (const state of ['closed', 'draft', 'submitted'] as const) expect(isCountableListingComment(['scs'], { ...live, state })).toBe(false);
     expect(isCountableListingComment(['scs'], { ...live, isArchived: true })).toBe(false);
@@ -118,5 +124,15 @@ describe('inquiryMismatch (ruling F14)', () => {
     expect(inquiryMismatch(inquiry, undefined)).toBe('listing not found');
     expect(inquiryMismatch(inquiry, { ...listing, state: 'reserved' })).toBe('listing not open');
     expect(inquiryMismatch(inquiry, { ...listing, isArchived: true })).toBe('listing not open');
+  });
+});
+
+describe('submittedNoticeBody', () => {
+  it('prefixes the server-read author name', () => {
+    expect(submittedNoticeBody('Eva Muster', 'Velo')).toBe('Eva Muster: Velo');
+  });
+  it('shows the title alone for an unknown author', () => {
+    expect(submittedNoticeBody(UNKNOWN_WRITER, 'Velo')).toBe('Velo');
+    expect(submittedNoticeBody('', 'Velo')).toBe('Velo');
   });
 });

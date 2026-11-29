@@ -164,6 +164,7 @@
     "no_inquiries": "Todavía no hay consultas",
     "inquiry_by_dm": "por mensaje",
     "inquiry_by_email": "por correo",
+    "deleted_member": "Miembro eliminado",
     "inquiry_sent": "Tu mensaje está en camino.",
     "dm_draft": "Sobre tu anuncio «{title}»: {link}",
     "link_copied": "Enlace copiado",

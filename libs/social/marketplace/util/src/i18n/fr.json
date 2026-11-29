@@ -164,6 +164,7 @@
     "no_inquiries": "Pas encore de demandes",
     "inquiry_by_dm": "par message",
     "inquiry_by_email": "par e-mail",
+    "deleted_member": "Membre supprimé",
     "inquiry_sent": "Ton message est en route.",
     "dm_draft": "Au sujet de ton annonce «{title}» : {link}",
     "link_copied": "Lien copié",

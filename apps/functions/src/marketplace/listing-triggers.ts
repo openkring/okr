@@ -10,7 +10,7 @@ import { logger } from 'firebase-functions/v2';
 import type { ListingModel } from '@okr/shared-models';
 
 import { createFirestoreDeps } from '../workflow/firestore-deps';
-import { boardAdminKeys, listingTenantOf, pushListingNotice, readBoard, REGION } from './shared';
+import { boardAdminKeys, listingTenantOf, pushListingNotice, readBoard, readPersonName, REGION, UNKNOWN_WRITER } from './shared';
 import { APPROVED_TITLE, approvedText, decisionMailContent, listingUrl, mailContext, REJECTED_TITLE, rejectedText, sendMarketplaceMail } from './mail';
 
 export type ListingNoticeKind = 'submitted' | 'approved' | 'rejected';
@@ -24,6 +24,11 @@ export function listingNoticeKind(before: Partial<ListingModel> | undefined, aft
   if (from === 'submitted' && to === 'open') return 'approved';
   if (from === 'submitted' && to === 'draft') return 'rejected';
   return undefined;
+}
+
+/** Push body of «Neues Inserat zur Prüfung» (pure): «<author>: <title>», the title alone when the author is unknown. */
+export function submittedNoticeBody(authorName: string, title: string): string {
+  return authorName && authorName !== UNKNOWN_WRITER ? `${authorName}: ${title}` : title;
 }
 
 const CONTEXT = 'onListingWritten';
@@ -53,11 +58,11 @@ export const onListingWritten = onDocumentWritten(
         return;
       }
       const admins = (await boardAdminKeys(board, tenantId)).filter((key) => key !== authorKey);
-      const author = after.authorName ?? '';
+      const author = await readPersonName(authorKey, tenantId); // never the client-written after.authorName
       await pushListingNotice({
         personKeys: admins, tenantId, boardKey, listingKey,
         title: 'Neues Inserat zur Prüfung',
-        body: author ? `${author}: ${title}` : title,
+        body: submittedNoticeBody(author, title),
       }, CONTEXT);
       return;
     }

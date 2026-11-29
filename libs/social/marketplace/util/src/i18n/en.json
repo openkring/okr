@@ -164,6 +164,7 @@
     "no_inquiries": "No inquiries yet",
     "inquiry_by_dm": "by message",
     "inquiry_by_email": "by e-mail",
+    "deleted_member": "Deleted member",
     "inquiry_sent": "Your message is on its way.",
     "dm_draft": "About your listing «{title}»: {link}",
     "link_copied": "Link copied",

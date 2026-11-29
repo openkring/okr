@@ -15,7 +15,8 @@ import { listingTenantOf, pushListingNotice, readBoard } from './shared';
 
 const CONTEXT = 'marketplaceExpiry';
 
-export const REMIND_TITLE = 'Noch verfügbar? Verlängere es oder schliesse es ab.';
+// Ruling F18: no extend action in phase A — the reminder only asks to close a listing that is no longer current.
+export const REMIND_TITLE = 'Dein Inserat läuft in 7 Tagen ab. Ist es noch aktuell? Sonst schliesse es ab.';
 export const CLOSED_TITLE = 'Dein Inserat wurde automatisch abgeschlossen.';
 
 /**

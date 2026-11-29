@@ -10,7 +10,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ImgDirective, Spinner } from '@okr/shared-ui';
 import { navigateByUrl } from '@okr/shared-util-angular';
 import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
-import { getListingPath, groupListingsByState } from '@okr/social-marketplace-util';
+import { getListingPath, getSenderName, groupListingsByState } from '@okr/social-marketplace-util';
 
 import { MarketplaceStore } from './marketplace.store';
 
@@ -70,7 +70,7 @@ import { MarketplaceStore } from './marketplace.store';
                   <ion-item class="inquiry" lines="none">
                     <ion-icon slot="start" src="{{ (inquiry.channel === 'dm' ? 'chatbubble' : 'email') | svgIcon }}" />
                     <ion-label class="ion-text-wrap">
-                      <p>{{ inquiry.senderName }} · {{ channelLabel(inquiry) }} · {{ viewDate(inquiry.createdAt) }}</p>
+                      <p>{{ senderName(inquiry) }} · {{ channelLabel(inquiry) }} · {{ viewDate(inquiry.createdAt) }}</p>
                       @if (inquiry.message) {
                         <p>{{ inquiry.message }}</p>
                       }
@@ -121,6 +121,11 @@ export class MyListingsPage {
       closed: i18n.state_closed,
     };
     return labels[state] ?? state;
+  }
+
+  /** From the AppStore persons by senderKey — never the client-written inquiry.senderName. */
+  protected senderName(inquiry: InquiryModel): string {
+    return getSenderName(this.store.appStore.getPerson(inquiry.senderKey), this.i18n().page_deleted_member);
   }
 
   protected channelLabel(inquiry: InquiryModel): string {

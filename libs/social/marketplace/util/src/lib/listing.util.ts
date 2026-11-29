@@ -1,5 +1,5 @@
-import { ListingModel, MarketplaceBoardModel, PricePeriod } from '@okr/shared-models';
-import { addIndexElement, convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
+import { ListingModel, MarketplaceBoardModel, PersonModel, PricePeriod } from '@okr/shared-models';
+import { addIndexElement, convertDateFormatToString, DateFormat, getFullName } from '@okr/shared-util-core';
 
 import { MarketplaceI18n } from './marketplace-i18n';
 
@@ -87,4 +87,13 @@ export function getListingIndex(listing: ListingModel): string {
   index = addIndexElement(index, 'c', listing.categoryKey);
   index = addIndexElement(index, 'l', listing.locationText);
   return index;
+}
+
+/**
+ * Display name of an inquiry's sender, read from the person record — never the client-written `senderName`, which
+ * any sender could set to someone else's name. `fallback` («Gelöschtes Mitglied») when the person is gone.
+ */
+export function getSenderName(person: Pick<PersonModel, 'firstName' | 'lastName'> | undefined, fallback: string): string {
+  const name = person ? getFullName(person.firstName, person.lastName).trim() : '';
+  return name || fallback;
 }
