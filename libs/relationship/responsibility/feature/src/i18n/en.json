@@ -120,9 +120,11 @@
       "reserved": "This address is reserved for the club domain.",
       "taken": "This address is already taken.",
       "noTarget": "{name} has no email address on file.",
+      "noHolder": "Nobody is entered for this office.",
       "provider": "Forwarding could not be set up. We will try again tonight."
     },
     "resend_conf": "Confirmation sent.",
-    "resend_error": "The confirmation could not be sent. Please try again later."
+    "resend_error": "The confirmation could not be sent. Please try again later.",
+    "resend_none": "All recipients have already confirmed."
   }
 }

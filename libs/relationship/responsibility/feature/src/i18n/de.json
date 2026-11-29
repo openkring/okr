@@ -120,9 +120,11 @@
       "reserved": "Diese Adresse ist für die Club-Domain reserviert.",
       "taken": "Diese Adresse ist schon vergeben.",
       "noTarget": "{name} hat keine E-Mail-Adresse hinterlegt.",
+      "noHolder": "Für dieses Amt ist niemand eingetragen.",
       "provider": "Die Weiterleitung konnte nicht eingerichtet werden. Wir versuchen es heute Nacht wieder."
     },
     "resend_conf": "Bestätigung gesendet.",
-    "resend_error": "Die Bestätigung konnte nicht gesendet werden. Versuch es später noch einmal."
+    "resend_error": "Die Bestätigung konnte nicht gesendet werden. Versuch es später noch einmal.",
+    "resend_none": "Alle Empfänger haben schon bestätigt."
   }
 }

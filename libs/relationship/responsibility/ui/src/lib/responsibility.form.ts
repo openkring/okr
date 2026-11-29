@@ -232,7 +232,10 @@ export class ResponsibilityForm {
       case 'active': return i18n.alias_state_active();
       case 'unconfirmed': return fill(i18n.alias_state_unconfirmed(), { name: this.holderName() });
       case 'error':
-        if (row.error === 'no-target') return fill(i18n.alias_error_noTarget(), { name: this.holderName() });
+        if (row.error === 'no-target') {
+          const name = this.holderName();
+          return name ? fill(i18n.alias_error_noTarget(), { name }) : i18n.alias_error_noHolder();
+        }
         if (row.error === 'address-taken') return i18n.alias_error_taken();
         return i18n.alias_error_provider();   // 'provider', 'no-mail-hosting' and any unknown value; errorDetail is never shown
       default: return '';

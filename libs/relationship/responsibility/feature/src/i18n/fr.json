@@ -120,9 +120,11 @@
       "reserved": "Cette adresse est réservée pour le domaine du club.",
       "taken": "Cette adresse est déjà attribuée.",
       "noTarget": "{name} n’a pas indiqué d’adresse e-mail.",
+      "noHolder": "Personne n’est indiqué pour cette fonction.",
       "provider": "La redirection n’a pas pu être configurée. Nous réessayons cette nuit."
     },
     "resend_conf": "Confirmation envoyée.",
-    "resend_error": "La confirmation n’a pas pu être envoyée. Réessaie plus tard."
+    "resend_error": "La confirmation n’a pas pu être envoyée. Réessaie plus tard.",
+    "resend_none": "Tous les destinataires ont déjà confirmé."
   }
 }

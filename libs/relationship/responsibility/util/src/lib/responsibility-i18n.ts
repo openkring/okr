@@ -64,11 +64,13 @@ export const RESPONSIBILITY_I18N_KEYS = {
   alias_resend:                    PFX + 'alias.resend',
   alias_resend_conf:               PFX + 'alias.resend_conf',
   alias_resend_error:              PFX + 'alias.resend_error',
+  alias_resend_none:               PFX + 'alias.resend_none',
   alias_error_domain:              PFX + 'alias.error.domain',
   alias_error_localPart:           PFX + 'alias.error.localPart',
   alias_error_reserved:            PFX + 'alias.error.reserved',
   alias_error_taken:               PFX + 'alias.error.taken',
   alias_error_noTarget:            PFX + 'alias.error.noTarget',
+  alias_error_noHolder:            PFX + 'alias.error.noHolder',
   alias_error_provider:            PFX + 'alias.error.provider',
 
   validFrom_label:               PFX + 'valid.from.label',

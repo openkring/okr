@@ -127,8 +127,8 @@ export const ResponsibilityStore = signalStore(
 
     async resendConfirmation(okey: string): Promise<void> {
       try {
-        await store.responsibilityService.resendMailAliasConfirmation(okey);
-        await showToast(store.toastController, store.i18n.alias_resend_conf());
+        const resent = await store.responsibilityService.resendMailAliasConfirmation(okey);
+        await showToast(store.toastController, resent === 0 ? store.i18n.alias_resend_none() : store.i18n.alias_resend_conf());
       } catch (error) {
         console.error('ResponsibilityStore.resendConfirmation: ', error);
         await showToast(store.toastController, store.i18n.alias_resend_error());
