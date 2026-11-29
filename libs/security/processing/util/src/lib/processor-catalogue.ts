@@ -315,7 +315,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     securityMeasures: [
       'Verschlüsselte Übertragung',
       'Eigene Jitsi-Installation: Zutritt nur mit einem signierten Zutrittsausweis, den die App ausstellt',
-      'Serverstandort: wird bei der Bestellung festgelegt (EU)',
+      'Serverstandort: Deutschland (Frankfurt)',
     ],
     dpaUrl: 'https://www.hostinger.com/legal/dpa',
     privacyUrl: 'https://www.hostinger.com/legal/privacy-policy',
