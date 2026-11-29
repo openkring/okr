@@ -2,9 +2,8 @@ import { Component, computed, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonRow } from '@ionic/angular';
-import { catchError, combineLatest, map, Observable, of } from 'rxjs';
+import { catchError, of } from 'rxjs';
 
-import { DocumentService } from '@okr/content-document-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { ListingModel, MarketplaceBoardModel, MarketplaceConfig, SectionModel } from '@okr/shared-models';
@@ -15,9 +14,7 @@ import { SECTION_I18N_KEYS, SectionI18n } from '@okr/cms-section-util';
 import { ListingService, MarketplaceBoardService } from '@okr/social-marketplace-data-access';
 import { ListingActions } from '@okr/social-marketplace-feature';
 import { ListingCard } from '@okr/social-marketplace-ui';
-import { getListingPath } from '@okr/social-marketplace-util';
-
-const CARD_IMAGE_SIZE = 320;
+import { DEFAULT_LISTING_FILTER, filterListings, getListingPath } from '@okr/social-marketplace-util';
 
 /**
  * Marktplatz (spec 1.183 §11.7): the open listings of one board as cards — newest first, optionally of one
@@ -83,7 +80,6 @@ export class MarketplaceSectionComponent {
   private readonly appStore = inject(AppStore);
   private readonly listingService = inject(ListingService);
   private readonly boardService = inject(MarketplaceBoardService);
-  private readonly documentService = inject(DocumentService);
   private readonly actions = inject(ListingActions);
   private readonly router = inject(Router);
   protected readonly i18n = inject(I18nService).translateAll(SECTION_I18N_KEYS) as SectionI18n;
@@ -120,20 +116,15 @@ export class MarketplaceSectionComponent {
   protected readonly listings = computed(() => {
     const { categoryKey, maxItems } = this.config();
     const all = this.listingsResource.value() ?? [];
-    return (categoryKey ? all.filter((l) => l.categoryKey === categoryKey) : all).slice(0, Math.max(1, maxItems));
+    // a board shows offers and requests alike: no direction restriction
+    return filterListings(all, { ...DEFAULT_LISTING_FILTER, direction: '', categoryKey }).slice(0, Math.max(1, maxItems));
   });
   protected readonly isLoading = computed(() => this.boardResource.isLoading() || this.listingsResource.isLoading());
 
   /** imgix thumbnail of each shown listing's first picture, keyed by listing okey */
   private readonly coverResource = rxResource({
-    params: resourceParams(() => this.listings().filter((l) => l.imageKeys?.length).map((l) => [l.okey, l.imageKeys[0]] as [string, string])),
-    stream: ({ params }): Observable<Record<string, string>> => {
-      if (params.length === 0) return of({});
-      return combineLatest(params.map(([, docKey]) => this.documentService.read(docKey))).pipe(
-        map((docs) => Object.fromEntries(params.map(([listingKey], i) => [listingKey, this.actions.imageUrl(docs[i]?.fullPath, CARD_IMAGE_SIZE)]))),
-        catchError(() => of({} as Record<string, string>)),
-      );
-    },
+    params: resourceParams(() => this.listings().filter((l) => l.imageKeys?.length).map((l) => ({ okey: l.okey, imageKeys: l.imageKeys.slice(0, 1) }))),
+    stream: ({ params }) => this.actions.coverUrls(params).pipe(catchError(() => of({} as Record<string, string>))),
   });
   protected readonly coverUrls = computed(() => this.coverResource.value() ?? {});
 

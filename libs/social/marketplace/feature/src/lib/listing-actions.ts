@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { ActionSheetController, ActionSheetOptions, ModalController, ToastController } from '@ionic/angular';
-import { firstValueFrom } from 'rxjs';
+import { combineLatest, firstValueFrom, map, Observable, of } from 'rxjs';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { ChatStatusService } from '@okr/shared-data-access';
@@ -18,6 +18,9 @@ import {
   applyListingAction, canContact, getListingActions, getListingDmDraft, getListingPath, isBoardAdmin, ListingAction,
   MARKETPLACE_I18N_KEYS, MarketplaceActor, MarketplaceI18n,
 } from '@okr/social-marketplace-util';
+
+/** Card thumbnails: the first image of each shown listing, as a square imgix crop. */
+const CARD_IMAGE_SIZE = 320;
 
 /** What a listing action did, so the page can follow (e.g. leave the detail page after a remove). */
 export type ListingActionOutcome = ListingAction | 'share' | 'cancel';
@@ -107,6 +110,15 @@ export class ListingActions {
     if (!fullPath) return '';
     const params = size ? `auto=format,compress,enhance&fit=crop&w=${size}&h=${size}` : undefined;
     return `${this.imgixBaseUrl}/${getImgixUrlWithAutoParams(fullPath, params)}`;
+  }
+
+  /** The card thumbnail (first picture, square imgix crop) of each listing that has one, keyed by listing okey. */
+  public coverUrls(listings: Pick<ListingModel, 'okey' | 'imageKeys'>[]): Observable<Record<string, string>> {
+    const covers = listings.filter((l) => l.imageKeys?.length).map((l) => [l.okey, l.imageKeys[0]] as [string, string]);
+    if (covers.length === 0) return of({});
+    return combineLatest(covers.map(([, docKey]) => this.documentService.read(docKey))).pipe(
+      map((docs) => Object.fromEntries(covers.map(([listingKey], i) => [listingKey, this.imageUrl(docs[i]?.fullPath, CARD_IMAGE_SIZE)])))
+    );
   }
 
   public listingLink(listing: ListingModel): string {

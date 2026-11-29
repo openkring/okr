@@ -14,9 +14,6 @@ import { countByCategory, filterListings, ListingFilter } from '@okr/social-mark
 
 import { ListingActions } from './listing-actions';
 
-/** Card thumbnails: the first image of each shown listing, as a square imgix crop. */
-const CARD_IMAGE_SIZE = 320;
-
 export type MarketplaceState = {
   boardKey: string;
   searchTerm: string;
@@ -136,16 +133,9 @@ export const MarketplaceStore = signalStore(
   withProps((store) => ({
     /** the first image document of every listing on screen → its square imgix thumbnail, keyed by listing okey */
     coverResource: rxResource({
-      params: resourceParams(() => {
-        const all = [...store.listings(), ...store.submitted(), ...store.myListings()];
-        return all.filter((l) => l.imageKeys?.length).map((l) => [l.okey, l.imageKeys[0]] as [string, string]);
-      }),
-      stream: ({ params }): Observable<Record<string, string>> => {
-        if (params.length === 0) return of({});
-        return combineLatest(params.map(([, docKey]) => store.documentService.read(docKey))).pipe(
-          map((docs) => Object.fromEntries(params.map(([listingKey], i) => [listingKey, store.actions.imageUrl(docs[i]?.fullPath, CARD_IMAGE_SIZE)])))
-        );
-      },
+      params: resourceParams(() => [...store.listings(), ...store.submitted(), ...store.myListings()]
+        .filter((l) => l.imageKeys?.length).map((l) => ({ okey: l.okey, imageKeys: l.imageKeys.slice(0, 1) }))),
+      stream: ({ params }): Observable<Record<string, string>> => store.actions.coverUrls(params),
     }),
     /** «Meine Inserate»: the inquiries received per own listing (drafts never have any, ruling F8) */
     inquiriesResource: rxResource({
