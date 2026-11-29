@@ -1,52 +1,52 @@
 {
   "scs-app": {
-    "dashboardClosureGzipBytes": 1418605,
-    "chunks": 221,
-    "updated": "2026-09-08"
+    "dashboardClosureGzipBytes": 1250306,
+    "chunks": 238,
+    "updated": "2026-11-29"
   },
   "p13-app": {
-    "dashboardClosureGzipBytes": 1486959,
-    "chunks": 220,
-    "updated": "2026-09-07"
+    "dashboardClosureGzipBytes": 1247616,
+    "chunks": 238,
+    "updated": "2026-11-29"
   },
   "kring-app": {
-    "dashboardClosureGzipBytes": 1484106,
-    "chunks": 220,
-    "updated": "2026-09-07"
+    "dashboardClosureGzipBytes": 1251918,
+    "chunks": 238,
+    "updated": "2026-11-29"
   },
   "okr-app": {
-    "dashboardClosureGzipBytes": 1486830,
-    "chunks": 220,
-    "updated": "2026-09-07"
+    "dashboardClosureGzipBytes": 1247574,
+    "chunks": 238,
+    "updated": "2026-11-29"
   },
   "bka-app": {
-    "dashboardClosureGzipBytes": 1486739,
-    "chunks": 220,
-    "updated": "2026-09-07"
+    "dashboardClosureGzipBytes": 1247779,
+    "chunks": 238,
+    "updated": "2026-11-29"
   },
   "bkg-app": {
-    "dashboardClosureGzipBytes": 1486737,
-    "chunks": 220,
-    "updated": "2026-09-07"
+    "dashboardClosureGzipBytes": 1247886,
+    "chunks": 238,
+    "updated": "2026-11-29"
   },
   "kwa-app": {
-    "dashboardClosureGzipBytes": 1419154,
-    "chunks": 220,
-    "updated": "2026-09-09"
+    "dashboardClosureGzipBytes": 1248128,
+    "chunks": 238,
+    "updated": "2026-11-29"
   },
   "elab-app": {
-    "dashboardClosureGzipBytes": 1426635,
-    "chunks": 220,
-    "updated": "2026-09-10"
+    "dashboardClosureGzipBytes": 1248039,
+    "chunks": 238,
+    "updated": "2026-11-29"
   },
   "sc7-app": {
-    "dashboardClosureGzipBytes": 1426562,
-    "chunks": 202,
-    "updated": "2026-11-17"
+    "dashboardClosureGzipBytes": 1247015,
+    "chunks": 237,
+    "updated": "2026-11-29"
   },
   "la21staefa-app": {
-    "dashboardClosureGzipBytes": 1436501,
-    "chunks": 207,
-    "updated": "2026-11-19"
+    "dashboardClosureGzipBytes": 1246894,
+    "chunks": 237,
+    "updated": "2026-11-29"
   }
 }

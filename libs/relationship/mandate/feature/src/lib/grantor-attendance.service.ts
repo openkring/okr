@@ -15,6 +15,7 @@ import { lazyService, notify, resourceParams, showToast } from '@okr/shared-util
 import { fill, getAvatarInfoForCurrentUser, getSystemQuery, newAvatarInfo, warn } from '@okr/shared-util-core';
 
 import { MandateStore } from './mandate.store';
+import { loadTaskService } from '@okr/project-task-data-access';
 
 const NO_ORGS: { key: string; orgKeys: string[] }[] = [];
 const NO_INVITATIONS: InvitationModel[] = [];
@@ -47,8 +48,7 @@ export class GrantorAttendanceService {
   private readonly i18n = inject(I18nService).translateAll(CALEVENT_I18N_KEYS);
   private readonly mandateI18n = inject(I18nService).translateAll(MANDATE_I18N_KEYS);
   // Lazy: the notice is the only use, and only after a delegated change.
-  private readonly taskService = lazyService(inject(Injector), () =>
-    import('@okr/project-task-data-access').then(m => m.TaskService));
+  private readonly taskService = lazyService(inject(Injector), loadTaskService);
 
   /** grantors who gave me `calevent.attend` and whose Vollmacht is active today */
   private readonly grantorKeys: Signal<string[]> = this.mandateStore.grantorKeysFor('calevent.attend');

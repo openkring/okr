@@ -2,7 +2,8 @@ import { Injectable } from '@angular/core';
 
 import { DerivedValue, FormDefinitionModel } from '@okr/shared-models';
 import { FormAvailability, ModelSelectChoice, PublicCourseOption, sanitizeFileName } from '@okr/shared-util-core';
-import { activeFirebaseApp } from '@okr/shared-config';
+import { activeFirebaseApp, uploadToFirebaseStorage } from '@okr/shared-config';
+import { encryptFile } from '@okr/forms-util';
 
 /** What a submitted file becomes once it is in storage — plain, or encrypted at rest. */
 export interface UploadedFileRef {
@@ -182,7 +183,6 @@ export class FormSubmitService {
     const hasFiles = Object.values(values).some(v => v instanceof File || isFileList(v));
     if (!hasFiles) return values;
 
-    const { uploadToFirebaseStorage } = await import('@okr/shared-config');
     const { getDownloadURL } = await import('firebase/storage');
     const result = { ...values };
 
@@ -196,7 +196,6 @@ export class FormSubmitService {
     const uploadOne = async (file: File): Promise<UploadedFileRef> => {
       const path = `forms/${def.formKey}/${crypto.randomUUID()}-${sanitizeFileName(file.name)}`;
       if (opts.encryptFileUpload && def.encryptionSalt && password) {
-        const { encryptFile } = await import('@okr/forms-util');
         const encrypted = await encryptFile(file, password, def.encryptionSalt);
         const encBlob = new File([encrypted.ciphertext], file.name + '.enc', { type: 'application/octet-stream' });
         const url = await this.upload(uploadToFirebaseStorage(path + '.enc', encBlob), getDownloadURL);

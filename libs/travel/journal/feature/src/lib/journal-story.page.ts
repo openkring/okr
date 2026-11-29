@@ -35,6 +35,7 @@ import { routeBaseLayers } from './journal-base-layers';
 import { JournalSection, JournalSectionMap, JournalSectionMapI18n, JournalSectionTrack, JournalTrackPhoto } from './journal-section';
 import { journalSectionPickerInjector, journalTrackPicker } from './journal-section-picker';
 import { JournalStore } from './journal.store';
+import { loadCardSelectModal, loadSectionEditModal } from '@okr/cms-section-feature';
 
 /** One section as the story renders it: the change-log view, the CMS model with resolved urls, and what the page adds. */
 interface StorySection {
@@ -449,7 +450,6 @@ export class JournalStoryPage {
     category.name = 'section_type';
     category.i18n = SECTION_TYPE_I18N;
     category.items = addableSectionTypes(fp.sections).map((type) => new CategoryItemModel(type, type));
-    const { loadCardSelectModal } = await import('@okr/cms-section-feature');
     const CardSelectModal = await loadCardSelectModal();
     const modal = await this.modalController.create({ component: CardSelectModal, cssClass: 'modal-fullscreen', componentProps: { category, slug: 'section' } });
     await modal.present();
@@ -601,7 +601,6 @@ export class JournalStoryPage {
    */
   private async openSectionEditor(section: SectionModel): Promise<SectionModel | undefined> {
     const tenantId = this.appStore.tenantId();
-    const { loadSectionEditModal } = await import('@okr/cms-section-feature');
     const SectionEditModal = await loadSectionEditModal();
     const modal = await this.modalController.create({
       component: SectionEditModal,

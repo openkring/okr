@@ -20,6 +20,7 @@ import { MembershipService } from '@okr/relationship-membership-data-access';
 import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
 import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
+import { loadCalEventEditModal, loadCalEventViewModal, OnlineMeetingLauncher } from '@okr/calendar-calevent-feature';
 
 export type CalendarState = {
   calendarName: string | undefined; // all, my, or specific calendar name
@@ -277,8 +278,8 @@ export const CalendarStore = signalStore(
 
       async edit(calevent: CalEventModel, isNew = false, readOnly = true, initialDirty = false): Promise<boolean> {
         if (!isNew) this.markSeen(calevent);
-        // dynamic import: keeps @okr/calendar-calevent-feature (and FullCalendar) out of the eager graph
-        const { CalEventEditModal } = await import('@okr/calendar-calevent-feature');
+        // loader: a relative import() keeps the modal (and FullCalendar) out of the eager graph
+        const CalEventEditModal = await loadCalEventEditModal();
         const modal = await store.modalController.create({
           component: CalEventEditModal,
           componentProps: {
@@ -307,8 +308,8 @@ export const CalendarStore = signalStore(
 
       async view(calevent: CalEventModel): Promise<void> {
         this.markSeen(calevent);
-        // dynamic import: keeps @okr/calendar-calevent-feature (and FullCalendar) out of the eager graph
-        const { CalEventViewModal, OnlineMeetingLauncher } = await import('@okr/calendar-calevent-feature');
+        // loader: a relative import() keeps the modal (and FullCalendar) out of the eager graph
+        const CalEventViewModal = await loadCalEventViewModal();
         const modal = await store.modalController.create({
           component: CalEventViewModal,
           componentProps: {

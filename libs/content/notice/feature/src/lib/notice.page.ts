@@ -21,6 +21,7 @@ import { NoticeService } from '@okr/content-notice-data-access';
 import { NOTICE_I18N_KEYS, NoticeI18n } from '@okr/content-notice-util';
 import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
 import { isActiveSubscription, NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/relationship-newsletter-util';
+import { loadCalEventViewModal, OnlineMeetingLauncher } from '@okr/calendar-calevent-feature';
 
 /** for every notice, once loaded */
 const articleBlocksType = signal<Type<ArticleBlocks> | undefined>(undefined);
@@ -259,7 +260,7 @@ export class NoticePage {
 
   /** The event in its view modal, as the invitations section opens it. Loaded lazily: the calevent feature is heavy. */
   protected async openEvent(calevent: CalEventModel): Promise<void> {
-    const { CalEventViewModal, OnlineMeetingLauncher } = await import('@okr/calendar-calevent-feature');
+    const CalEventViewModal = await loadCalEventViewModal();
     const modal = await this.modalController.create({
       component: CalEventViewModal,
       componentProps: {

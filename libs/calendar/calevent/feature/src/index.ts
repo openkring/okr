@@ -5,3 +5,4 @@ export * from './lib/calevent-list';
 export * from './lib/calevent.store';
 export * from './lib/yearly-events';
 export * from './lib/online-meeting.launcher';
+export * from './lib/calevent.loader';

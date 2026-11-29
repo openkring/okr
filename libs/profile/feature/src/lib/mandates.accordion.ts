@@ -9,6 +9,7 @@ import { AvatarInfo, MandateModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { confirm } from '@okr/shared-util-angular';
 import { DateFormat, convertDateFormatToString, fill, getFullName, getTodayStr } from '@okr/shared-util-core';
+import { loadMandateStore } from '@okr/relationship-mandate-feature';
 
 type MandateRow = {
   mandate: MandateModel;
@@ -122,7 +123,7 @@ export class MandatesAccordion {
     const loaded = this.store();
     if (loaded) return loaded;
     try {
-      const { MandateStore } = await import('@okr/relationship-mandate-feature');
+      const MandateStore = await loadMandateStore();
       const store = this.injector.get(MandateStore);
       this.store.set(store);
       return store;

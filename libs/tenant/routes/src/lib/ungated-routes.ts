@@ -1,5 +1,6 @@
 import type { Route } from '@angular/router';
 import { isAdminGuard, isAuthenticatedGuard, isTreasurerGuard } from '@okr/auth-feature';
+import { loadFeaturePicker, loadTenantSettingsPage } from '@okr/tenant-feature';
 
 /**
  * Routes that belong to NO feature block and must therefore never pass through
@@ -29,13 +30,13 @@ export const UNGATED_ROUTES: Route[] = [
   {
     path: 'tenant/features',
     canActivate: [isAdminGuard()],
-    loadComponent: () => import('@okr/tenant-feature').then(m => m.FeaturePicker),
+    loadComponent: loadFeaturePicker,
   },
   // App settings (spec 1.174 §9.2): the tenant's own `app-config` fields.
   {
     path: 'tenant/settings',
     canActivate: [isAdminGuard()],
-    loadComponent: () => import('@okr/tenant-feature').then(m => m.TenantSettingsPage),
+    loadComponent: loadTenantSettingsPage,
   },
   // Billing (spec 1.149): how this tenant pays the operator — control plane, never a block a tenant could switch off.
   // Stripe returns to both with `?stripe=done|cancel`; the urls are built by the callables, so keep the paths stable.

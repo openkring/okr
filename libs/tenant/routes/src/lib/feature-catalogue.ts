@@ -6,6 +6,10 @@ import { AppStore } from '@okr/shared-feature';
 import { memberFeesRedirectGuard } from './member-fees-redirect';
 import { userEditRedirect } from './user-edit-redirect';
 import { RESOURCE_EDIT_MODAL } from '@okr/resource-ui';
+import { loadCalEventList, loadYearlyEvents } from '@okr/calendar-calevent-feature';
+import { loadSectionAllList } from '@okr/cms-section-feature';
+import { loadDocumentList, loadDocumentOrphans } from '@okr/content-document-feature';
+import { loadActivityList } from '@okr/activity-feature';
 
 /**
  * A feature block's Angular ROUTE fragment — `canActivate` guards + `loadComponent`. Split
@@ -38,7 +42,7 @@ const calevent: BlockRoutes = {
         // No privileged guard: every authenticated member must reach the event list.
         // CalEventList gates create/edit/delete itself via canChange().
         path: ':listId/:contextMenuName',
-        loadComponent: () => import('@okr/calendar-calevent-feature').then(m => m.CalEventList),
+        loadComponent: loadCalEventList,
         // No `view` here: route `data` outranks query params in Angular's input binder
         // ({...queryParams, ...params, ...data}), so a `data.view` would make menu urls
         // like `/calevent/all/c-calevents?view=list` impossible. 'grid' is the input default.
@@ -56,7 +60,7 @@ const calevent: BlockRoutes = {
       path: 'public',
       children: [{
         path: 'calendar',
-        loadComponent: () => import('@okr/calendar-calevent-feature').then(m => m.CalEventList),
+        loadComponent: loadCalEventList,
         data: { listId: 'public', view: 'list', showMenu: false },
       }],
     },
@@ -74,7 +78,7 @@ const calevent: BlockRoutes = {
       // menu itself (`readOnly`, `addActionSheetButtons`), and the collection is the same
       // `calevents` every member may already read via `CalEventList`. Each menu doc's
       // `roleNeeded` decides who sees the row; the parent's `isAuthenticatedGuard` stays.
-      children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/calendar-calevent-feature').then(m => m.YearlyEvents) }],
+      children: [{ path: ':listId/:contextMenuName', loadComponent: loadYearlyEvents }],
     },
   ],
 };
@@ -376,7 +380,7 @@ const cms: BlockRoutes = {
         // ACCESS REDUCED by owner ruling R-6, 2026-08-05: matches the `section-all` menu doc's
         // `roleNeeded: contentAdmin`, and a `privileged`-only user loses access to the section
         // list. See the `page` fragment above for the full rationale.
-        { path: 'all', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/cms-section-feature').then(m => m.loadSectionAllList()) },
+        { path: 'all', canActivate: [isContentAdminGuard()], loadComponent: loadSectionAllList },
       ],
     },
     {
@@ -1144,7 +1148,7 @@ const documentBlock: BlockRoutes = {
       // Orphaned files (moved from AOC, spec 1.101 phase 2). BEFORE `:listId/:contextMenuName`, which
       // would otherwise swallow `orphans` as a listId. Admin-only: `listTenantStorageFiles` requires
       // `roles.admin` server-side.
-      { path: 'orphans', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/content-document-feature').then(m => m.DocumentOrphans) },
+      { path: 'orphans', canActivate: [isAdminGuard()], loadComponent: loadDocumentOrphans },
       // NO ROLE GUARD, by owner ruling R-7 (2026-08-25), which reverses R-6's
       // `isContentAdminGuard()` here.
       //
@@ -1164,7 +1168,7 @@ const documentBlock: BlockRoutes = {
       // change: a plain member who TYPES `/document/all/c-documents` now reaches the full
       // list, which is why this needed a ruling rather than a bug fix.
       { path: ':listId/:contextMenuName',
-        loadComponent: () => import('@okr/content-document-feature').then(m => m.DocumentList),
+        loadComponent: loadDocumentList,
         data: { color: 'secondary', view: 'list', showMenu: true },
       },
     ],
@@ -1302,7 +1306,7 @@ const activity: BlockRoutes = {
   routes: (): Route[] => [{
     path: 'activity',
     canActivate: [isAdminGuard()],
-    loadComponent: () => import('@okr/activity-feature').then(m => m.ActivityList),
+    loadComponent: loadActivityList,
   }],
 };
 

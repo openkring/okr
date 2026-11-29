@@ -15,6 +15,7 @@ import { ButtonWidget, RequestStatusNote } from '@okr/cms-section-ui';
 import { resolveButtonModal, withLegacyEmergency } from '@okr/cms-section-util';
 import { SectionStore } from './section.store';
 import { activeFirebaseApp } from '@okr/shared-config';
+import { loadFormModal } from '@okr/forms-ui';
 
 /** Result of the `requestContract` callable (spec 1.87); re-declared, the client never imports functions code. */
 type ContractRequestResult =
@@ -313,7 +314,7 @@ export class ButtonSectionComponent {
 
   /** Any form-builder definition, behind any button, with no code per form. */
   private async openFormModal(formKey: string): Promise<void> {
-    const { FormModal } = await import('@okr/forms-ui');
+    const FormModal = await loadFormModal();
     const modal = await this.modalController.create({
       component: FormModal,
       componentProps: {

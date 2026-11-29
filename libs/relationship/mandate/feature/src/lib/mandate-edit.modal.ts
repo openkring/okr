@@ -10,6 +10,7 @@ import { DateFormat, fill, getAvatarInfoForCurrentUser, getFullName, getTodayStr
 import { MandateService, notifyGrantor } from '@okr/relationship-mandate-data-access';
 import { MandateForm } from '@okr/relationship-mandate-ui';
 import { isMeetingOpenForProxies, MANDATE_I18N_KEYS, MandateI18n, mayReceiveProxy, newProxyMandate, proxyReplaces } from '@okr/relationship-mandate-util';
+import { loadTaskService } from '@okr/project-task-data-access';
 
 /**
  * Gives a new family Vollmacht (spec 1.180 §5.1), or records a proxy for a meeting (`mandate.kind === 'proxy'`,
@@ -55,8 +56,7 @@ export class MandateEditModal {
   private readonly mandateService = inject(MandateService);
   protected readonly i18n = inject(I18nService).translateAll(MANDATE_I18N_KEYS) as MandateI18n;
   // Lazy: only a proxy recorded for somebody else needs it, for the notice.
-  private readonly taskService = lazyService(inject(Injector), () =>
-    import('@okr/project-task-data-access').then(m => m.TaskService));
+  private readonly taskService = lazyService(inject(Injector), loadTaskService);
 
   // inputs
   public readonly mandate = input.required<MandateModel>();

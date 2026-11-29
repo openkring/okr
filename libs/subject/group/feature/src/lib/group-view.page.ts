@@ -26,6 +26,7 @@ import { DocumentList } from '@okr/content-document-feature';
 import type { CalEventList } from '@okr/calendar-calevent-feature';
 
 import { GroupStore } from './group.store';
+import { loadCalEventList } from '@okr/calendar-calevent-feature';
 
 @Component({
   selector: 'okr-group-view-page',
@@ -470,7 +471,7 @@ export class GroupViewPage implements ViewWillEnter {
       this.creatingCalevent.set(true);
       void (async () => {
         try {
-          const { CalEventList } = await import('@okr/calendar-calevent-feature');
+          const CalEventList = await loadCalEventList();
           // The host may have left the DOM while the chunk was in flight: a component created in
           // a detached container would never be visible, yet the ref would block a remount.
           if (untracked(() => this.caleventHost()) !== host) return;
