@@ -25,7 +25,7 @@ import {
   chatDeepLink, checkRateLimit, ensureAdminInRoom, getCallerRoles, getJoinedMemberIds, getRoomSummary, getRoomTenantMarker,
   getUserGlobalAccountData, groupKeyFromRoomAlias, MATRIX_HOMESERVER, matrixAdminToken, muteBlocksPush, OKR_MUTE_EVENT,
   putRoomStateContent, requireParam, requireProvisionedUser, requireRoomInTenant, requireUserPersonKey, resolvePersonDisplayName,
-  sendBotNotice, serverHostname,
+  sendBotNotice, serverHostname, personKeysByLocalpart,
 } from './shared';
 
 const REGION = 'europe-west6';
@@ -48,12 +48,6 @@ async function roomIsEncrypted(roomId: string, token: string): Promise<boolean> 
   });
   if (!resp.ok) throw new Error(`roomIsEncrypted ${roomId} → ${resp.status}`);
   return !!((await resp.json()) as { encryption?: string | null }).encryption;
-}
-
-/** The persons of the tenants by Matrix localpart: Matrix ids are lowercased, Firestore keys are not. */
-async function personKeysByLocalpart(db: Firestore, tenants: string[]): Promise<Map<string, string>> {
-  const snaps = await Promise.all(tenants.map((t) => db.collection('persons').where('tenants', 'array-contains', t).select().get()));
-  return new Map(snaps.flatMap((s) => s.docs.map((d) => [d.id.toLowerCase(), d.id] as [string, string])));
 }
 
 const localpartOf = (matrixUserId: string): string => matrixUserId.slice(1).split(':')[0];

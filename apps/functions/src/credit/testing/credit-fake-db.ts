@@ -1,5 +1,5 @@
 // A small in-memory Firestore for the credit, billing, newsletter and mailing specs: doc get/set/create/update, getAll,
-// collection add, simple collection queries (where ==, ranges, array-contains; dotted field paths), delete, batched writes, set with merge, FieldValue.arrayUnion/arrayRemove, and transactions with optimistic
+// collection add, simple collection queries (where ==, ranges, array-contains; dotted field paths; select is a no-op), delete, batched writes, set with merge, FieldValue.arrayUnion/arrayRemove, and transactions with optimistic
 // concurrency like Firestore (versions per document, recorded on get, checked at commit, retried on conflict).
 // Test-only: imported by *.spec.ts, never by production code.
 import type { Firestore } from 'firebase-admin/firestore';
@@ -65,6 +65,7 @@ export function fakeDb(store: Store): Firestore {
   const query = (path: string, filters: Filter[]): unknown => ({
     where: (field: string, op: string, value: unknown) => query(path, [...filters, { field, op, value }]),
     limit: () => query(path, filters), // the specs' result sets are tiny; a limit changes nothing here
+    select: () => query(path, filters), // a field mask changes nothing for the specs
     get: async () => {
       const docs = Object.keys(store)
         .filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/'))

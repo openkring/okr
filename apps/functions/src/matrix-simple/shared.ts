@@ -5,7 +5,7 @@
 
 import { HttpsError } from 'firebase-functions/v2/https';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 
 import { DateFormat, getTodayStr, isActiveMembership, objectsToPhotos, SYSTEM_TENANT } from '@okr/shared-util-core';
@@ -317,6 +317,15 @@ export function requireParam(value: unknown, name: string, maxLen = 512): string
     throw new HttpsError('invalid-argument', `${name} exceeds maximum length of ${maxLen}`);
   }
   return value;
+}
+
+/**
+ * The persons of the tenants by Matrix localpart: Matrix ids are lowercased, Firestore keys are not.
+ * Used wherever a room member must be turned back into the case-sensitive personKey.
+ */
+export async function personKeysByLocalpart(db: Firestore, tenants: string[]): Promise<Map<string, string>> {
+  const snaps = await Promise.all(tenants.map((t) => db.collection('persons').where('tenants', 'array-contains', t).select().get()));
+  return new Map(snaps.flatMap((s) => s.docs.map((d) => [d.id.toLowerCase(), d.id] as [string, string])));
 }
 
 /**

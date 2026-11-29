@@ -122,8 +122,9 @@ export const startVideoCall = onCall(
       if (typeof input.matrixRoomId !== 'string' || !/^![^\s/]{1,255}$/.test(input.matrixRoomId)) return refuse('invalid');
       matrixRoomId = input.matrixRoomId;
       // The invitees come from the server, never from the client's member list.
-      const members = await roomMemberKeys(matrixRoomId);
-      if (!members.includes(caller.personKey.toLowerCase())) return refuse('not-participant');
+      const members = await roomMemberKeys(db, matrixRoomId, caller.tenantId);
+      if (!members) return refuse('invalid');
+      if (!members.includes(caller.personKey)) return refuse('not-participant');
       const others = await callablePersons(db, members, caller.tenantId, caller.personKey);
       if (others.length > VIDEO_CHAT_RING_LIMIT) extraParticipantKeys = others.map((p) => p.key);
       else invitees = others;

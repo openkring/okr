@@ -3,14 +3,15 @@
  * the tenant's `video` gate, who can be rung, the members of a chat room, and the call document's
  * conversion to and from Firestore. No decisions here — those live in `video-call.logic.ts`.
  */
+import { logger } from 'firebase-functions/v2';
 import { Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 import { CallModel, type UserModel } from '@okr/shared-models';
 import { isKioskOnly } from '@okr/shared-util-core';
 import { isVideoEnabledIn } from '@okr/video-util';
 import { accountsInTenant, type UserAccount } from '../srv/push';
-import { checkRateLimit, matrixAdminToken } from '../matrix-simple/shared';
+import { checkRateLimit, matrixAdminToken, personKeysByLocalpart } from '../matrix-simple/shared';
 import { readRoomMemberState, SERVICE_ACCOUNT_LOCALPARTS } from '../matrix-simple/membership-sync';
-import type { CallPerson } from './video-call.logic';
+import { personKeysOfRoomMembers, type CallPerson } from './video-call.logic';
 
 type Doc = Record<string, unknown>;
 
@@ -81,12 +82,21 @@ export async function callablePersons(db: Firestore, personKeys: string[], tenan
 }
 
 /**
- * The joined or invited members of a Matrix room as personKeys (localpart = personKey), service
- * accounts excluded — the same exclusion the membership sync applies.
+ * The joined or invited members of a Matrix room as real (case-sensitive) personKeys of the
+ * tenant, service accounts excluded — the same exclusion the membership sync applies. Matrix
+ * lowercases localparts, so each one is mapped back through the tenant's persons. `undefined`
+ * when Synapse cannot read the room (unknown or purged room id, homeserver failure).
  */
-export async function roomMemberKeys(matrixRoomId: string): Promise<string[]> {
-  const members = await readRoomMemberState(matrixRoomId, matrixAdminToken.value());
-  return [...members.keys()].filter((lp) => !SERVICE_ACCOUNT_LOCALPARTS.has(lp));
+export async function roomMemberKeys(db: Firestore, matrixRoomId: string, tenantId: string): Promise<string[] | undefined> {
+  let localparts: string[];
+  try {
+    const members = await readRoomMemberState(matrixRoomId, matrixAdminToken.value());
+    localparts = [...members.keys()].filter((lp) => !SERVICE_ACCOUNT_LOCALPARTS.has(lp));
+  } catch (err) {
+    logger.warn('videoCall: room state unreadable', { matrixRoomId, err: String(err) });
+    return undefined;
+  }
+  return personKeysOfRoomMembers(localparts, await personKeysByLocalpart(db, [tenantId]));
 }
 
 /** Firestore data → CallModel (okey re-attached, `expireAt` Timestamp → Date). */

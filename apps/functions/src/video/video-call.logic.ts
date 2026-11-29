@@ -97,6 +97,20 @@ export function newCall(input: {
   return withInvitees;
 }
 
+/**
+ * Matrix room members → personKeys. Matrix localparts are lowercased, Firestore person keys are
+ * not, so a localpart is looked up in `byLocalpart` (lowercased key → real key). Unknown
+ * localparts (no person in the tenant) drop out; the order of the room state is kept, no repeats.
+ */
+export function personKeysOfRoomMembers(localparts: string[], byLocalpart: Map<string, string>): string[] {
+  const keys: string[] = [];
+  for (const lp of localparts) {
+    const key = byLocalpart.get(lp.toLowerCase());
+    if (key && !keys.includes(key)) keys.push(key);
+  }
+  return keys;
+}
+
 /** Ended explicitly, or older than the pass lifetime (6 h) — whoever never closed it. */
 export function isCallEnded(call: CallModel, nowIso: string): boolean {
   return call.state === 'ended' || ms(nowIso) - ms(call.createdAt) >= VIDEO_CALL_MAX_MS;

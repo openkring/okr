@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CallModel } from '@okr/shared-models';
 import { onlineMeetingRoomName } from '../calendar/online-meeting.logic';
-import { answer, expireRinging, invite, isCallEnded, leave, newCall, rejoin, videoCallRoomName } from './video-call.logic';
+import { answer, expireRinging, invite, isCallEnded, leave, newCall, personKeysOfRoomMembers, rejoin, videoCallRoomName } from './video-call.logic';
 
 const T0 = '2026-11-29T10:00:00.000Z';
 const T10S = '2026-11-29T10:00:10.000Z';
@@ -277,5 +277,13 @@ describe('videoCallRoomName', () => {
     expect(room.slice(-16)).not.toBe(onlineMeetingRoomName('scs', 'abc', 'secret').slice(-16));
     expect(videoCallRoomName('scs', 'abd', 'secret')).not.toBe(room);
     expect(videoCallRoomName('scs', 'abc', 'other')).not.toBe(room);
+  });
+});
+
+describe('personKeysOfRoomMembers', () => {
+  it('maps lowercased Matrix localparts back to the mixed-case personKeys and drops strangers', () => {
+    const byLocalpart = new Map([['annacaller', 'AnnaCaller'], ['beatxy', 'BeatXy']]);
+    expect(personKeysOfRoomMembers(['annacaller', 'beatxy', 'stranger', 'BeatXy'], byLocalpart)).toEqual(['AnnaCaller', 'BeatXy']);
+    expect(personKeysOfRoomMembers([], byLocalpart)).toEqual([]);
   });
 });
