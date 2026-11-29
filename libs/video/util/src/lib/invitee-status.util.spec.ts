@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CallInvitee } from '@okr/shared-models';
+import { CallInvitee, CallModel } from '@okr/shared-models';
 
-import { inviteeStatus } from './invitee-status.util';
+import { inviteeStatus, nobodyAnswered } from './invitee-status.util';
 import { buildJitsiUrl } from './jitsi-url.util';
 import { VIDEO_RING_TIMEOUT_MS } from './video-gate.util';
 
@@ -35,5 +35,30 @@ describe('buildJitsiUrl', () => {
   it('puts the room and the pass into the address, encoded', () => {
     expect(buildJitsiUrl('meet.kring.ch', 'scs-ab12', 'a.b.c')).toBe('https://meet.kring.ch/scs-ab12?jwt=a.b.c');
     expect(buildJitsiUrl('meet.kring.ch', 'a b', 'x+y')).toBe('https://meet.kring.ch/a%20b?jwt=x%2By');
+  });
+});
+
+describe('nobodyAnswered', () => {
+  const call = (states: Record<string, CallInvitee['state']>): CallModel => Object.assign(new CallModel(), {
+    callerKey: 'A',
+    invitees: Object.fromEntries(Object.entries(states).map(([k, s]) => [k, invitee(s)])),
+  });
+  const late = at(VIDEO_RING_TIMEOUT_MS + 1);
+
+  it('is true for the caller when everybody declined or did not answer', () => {
+    expect(nobodyAnswered(call({ A: 'accepted', B: 'declined', C: 'declined' }), 'A', INVITED)).toBe(true);
+    expect(nobodyAnswered(call({ A: 'accepted', B: 'declined', C: 'ringing' }), 'A', late)).toBe(true);
+  });
+  it('is false for the caller when one invitee accepted', () => {
+    expect(nobodyAnswered(call({ A: 'accepted', B: 'accepted', C: 'declined' }), 'A', INVITED)).toBe(false);
+  });
+  it('is false for a callee who is in the call with the caller', () => {
+    expect(nobodyAnswered(call({ A: 'accepted', B: 'accepted', C: 'declined' }), 'B', INVITED)).toBe(false);
+  });
+  it('is false for the caller while somebody still rings within the ring timeout', () => {
+    expect(nobodyAnswered(call({ A: 'accepted', B: 'declined', C: 'ringing' }), 'A', at(VIDEO_RING_TIMEOUT_MS - 1))).toBe(false);
+  });
+  it('is false when nobody but the caller was invited', () => {
+    expect(nobodyAnswered(call({ A: 'accepted' }), 'A', INVITED)).toBe(false);
   });
 });

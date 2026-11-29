@@ -1,4 +1,4 @@
-import type { CallInvitee } from '@okr/shared-models';
+import type { CallInvitee, CallModel } from '@okr/shared-models';
 
 import { VIDEO_RING_TIMEOUT_MS } from './video-gate.util';
 
@@ -23,4 +23,19 @@ export function inviteeStatus(invitee: CallInvitee, nowIso: string): InviteeStat
     }
     default: return 'noAnswer';   // missed, cancelled
   }
+}
+
+/**
+ * «Niemand hat abgenommen.» with «Auflegen» (spec 1.187 §6, caller side only): true when the viewer is the
+ * caller, somebody was rung, and every invitee other than the caller declined or did not answer — nobody is
+ * in the call, ringing within the timeout, or has been in it. A callee never sees it: being in the call with
+ * the caller means somebody answered.
+ */
+export function nobodyAnswered(call: CallModel, viewerKey: string, nowIso: string): boolean {
+  if (!viewerKey || viewerKey !== call.callerKey) return false;
+  const others = Object.entries(call.invitees ?? {}).filter(([key]) => key !== call.callerKey);
+  return others.length > 0 && others.every(([, invitee]) => {
+    const status = inviteeStatus(invitee, nowIso);
+    return status === 'declined' || status === 'noAnswer';
+  });
 }

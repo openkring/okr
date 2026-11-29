@@ -12,7 +12,7 @@ import { warn } from '@okr/shared-util-core';
 import {
   isJitsiNative, JitsiMeetExternalApi, JitsiMeetExternalApiCtor, loadJitsiExternalApi, openJitsiInNewTab, VideoCallService,
 } from '@okr/video-data-access';
-import { InviteeStatus, inviteeStatus, JitsiCallOrigin, VIDEO_I18N_KEYS, VideoCallRefusal } from '@okr/video-util';
+import { InviteeStatus, inviteeStatus, JitsiCallOrigin, nobodyAnswered, VIDEO_I18N_KEYS, VideoCallRefusal } from '@okr/video-util';
 
 /**
  * Without `videoConferenceJoined` in this time the modal offers the new tab. Only a hint, never a teardown:
@@ -131,10 +131,10 @@ export class JitsiCallModal {
       .sort((a, b) => a.name.localeCompare(b.name));
   });
 
-  /** Everybody rung has declined or not answered: the strip says so and offers «Auflegen» (spec 1.187 §6). */
+  /** Caller only: everybody rung declined or did not answer — the strip says so and offers «Auflegen» (spec 1.187 §6). */
   protected readonly nobodyAnswered = computed(() => {
-    const rows = this.strip();
-    return rows.length > 0 && rows.every((r) => r.status === 'declined' || r.status === 'noAnswer');
+    const call = this.call();
+    return !!call && nobodyAnswered(call, this.appStore.currentUser()?.personKey ?? '', this.now());
   });
 
   protected readonly inviting = signal(false);
