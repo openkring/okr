@@ -1,4 +1,4 @@
-import { IMAGE_LOADER, ImageLoaderConfig, NgOptimizedImage, NgStyle } from '@angular/common';
+import { NgStyle } from '@angular/common';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, resource, signal, viewChild } from '@angular/core';
 import { IonThumbnail, ModalController, ToastController } from '@ionic/angular';
 import { Browser } from '@capacitor/browser';
@@ -13,7 +13,8 @@ import { IMAGE_PRIORITY } from './image-priority';
 import { findImageIndex, showImageSlider, showZoomedImage } from './ui.util';
 
 /**
- * This image loading implementation is based on Angular's NgOptimizedImage together with Imgix CDN to provide optimized images.
+ * Plain img elements with an imgix srcset (no longer NgOptimizedImage, see the template). The notes below on NgOptimizedImage
+ * are kept as background on the techniques it uses.
  * see: https://angular.dev/tutorials/learn-angular/11-optimizing-images
  *      https://angular.dev/guide/image-optimization 
  *      https://www.smashingmagazine.com/2020/03/setting-height-width-images-important-again/
@@ -67,20 +68,8 @@ const PLAIN_SRCSET_WIDTHS = [320, 640, 960, 1280, 1920, 2560];
   selector: 'okr-img',
   standalone: true,
   imports: [
-    NgOptimizedImage, NgStyle,
+    NgStyle,
     IonThumbnail, ImageBadge
-  ],
-  providers: [
-    {
-      provide: IMAGE_LOADER,
-      // ngSrc already contains the full imgix URL with params (e.g. ?ar=...&auto=format).
-      // This loader appends &w=<width> (or ?w=<width> if no params yet) for srcset generation.
-      useValue: (config: ImageLoaderConfig) => {
-        if (!config.width) return config.src;
-        const separator = config.src.includes('?') ? '&' : '?';
-        return `${config.src}${separator}w=${config.width}`;
-      },
-    }
   ],
   styles: [`
       ion-thumbnail { margin: auto; height: 100px; width: 100px; padding: 10px; text-align: right; position: relative;}
@@ -141,7 +130,9 @@ const PLAIN_SRCSET_WIDTHS = [320, 640, 960, 1280, 1920, 2560];
             @if(isLocalImage()) {
               <img [src]="url" [alt]="altText()" loading="lazy" />
             } @else {
-              <img [ngSrc]="thumbnailUrl()" [alt]="altText()" />
+              <!-- a plain img: NgOptimizedImage needs width + height or fill, and without them it throws
+                   'reading toString' in production (SCS-M3); ion-thumbnail sizes it through --size -->
+              <img [src]="thumbnailUrl()" [alt]="altText()" loading="lazy" decoding="async" />
             }
           </ion-thumbnail>
         }
