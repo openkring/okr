@@ -1019,6 +1019,29 @@ service cloud.firestore {
     // resolves the board with ONE get(), handed down as an argument (1000-expression limit); the get()
     // is only reached after the cheaper branches (state, author, isAdmin) have failed, so a query that
     // constrains the state or the author is provable without a boardKey filter.
+    // Hierarchical role check, mirrors hasRole() in @okr/shared-util-core auth.util.ts: admin covers every
+    // role, 'registered' also counts the staff roles plus kiosk/tripAdmin, 'kiosk' also tripAdmin. The flat
+    // hasRole() above stays for the existing rules. Unknown role names are denied (the client dies on them).
+    // userData() is bound once (1000-expression limit).
+    function hasRoleAtLeast(role) {
+      return role == 'public'
+        || (role == 'anonymous' && !signedIn())
+        || (userExists() && roleCovered(userData().roles, role));
+    }
+    function roleCovered(roles, role) {
+      return role in ['registered', 'privileged', 'memberAdmin', 'contentAdmin', 'resourceAdmin', 'eventAdmin',
+                      'treasurer', 'admin', 'groupAdmin', 'kiosk', 'tripAdmin', 'auditor', 'tester']
+        && (roles.get(role, false) == true
+            || roles.get('admin', false) == true
+            || (role == 'registered' && registeredCovered(roles))
+            || (role == 'kiosk' && roles.get('tripAdmin', false) == true));
+    }
+    function registeredCovered(roles) {
+      return roles.get('privileged', false) == true || roles.get('contentAdmin', false) == true
+        || roles.get('resourceAdmin', false) == true || roles.get('eventAdmin', false) == true
+        || roles.get('memberAdmin', false) == true || roles.get('treasurer', false) == true
+        || roles.get('kiosk', false) == true || roles.get('tripAdmin', false) == true;
+    }
     function marketplaceBoard(boardKey) {
       return get(/databases/$(database)/documents/marketplace-boards/$(boardKey)).data;
     }
@@ -1054,7 +1077,7 @@ service cloud.firestore {
     // board, never a commentCount, and a start state the board allows.
     function listingCreateOk(d, board, pk) {
       return pk != '' && d.authorKey == pk
-        && hasRole(board.postingRole)
+        && hasRoleAtLeast(board.postingRole)
         && d.visibility == board.visibility && d.tenants == board.tenants
         && d.get('commentCount', 0) == 0
         && (d.state == 'draft' || d.state == (board.get('requiresApproval', false) == true ? 'submitted' : 'open'));
@@ -1072,17 +1095,20 @@ service cloud.firestore {
     function isListingAuthorOrBoardAdmin(d, pk) {
       return (pk != '' && d.authorKey == pk) || isMarketplaceBoardAdminOf(d.boardKey);
     }
-    // Inquiry create: a registered member as themselves, never on their own listing; the listing author
-    // and board are copied from the listing (the read rule and the author's query rely on them).
+    // Inquiry create: a registered member as themselves, never on their own listing, only on a live open
+    // listing (ruling F8: reserved hides the contact, drafts are never contactable — so a draft never has
+    // an inquiry and ListingService.remove() needs no inquiry query); the listing author and board are
+    // copied from the listing (the read rule and the author's query rely on them).
     function inquiryCreateOk(d, pk) {
-      return hasRole('registered') && pk != '' && d.senderKey == pk
+      return hasRoleAtLeast('registered') && pk != '' && d.senderKey == pk
         && d.senderKey != d.listingAuthorKey
         && d.channel in ['dm', 'email']
         && isDocKey(d.listingKey)
         && inquiryMatchesListing(d, get(/databases/$(database)/documents/marketplace-listings/$(d.listingKey)).data);
     }
     function inquiryMatchesListing(d, listing) {
-      return d.listingAuthorKey == listing.authorKey && d.boardKey == listing.boardKey;
+      return d.listingAuthorKey == listing.authorKey && d.boardKey == listing.boardKey
+        && listing.state == 'open' && listing.get('isArchived', false) == false;
     }
     function inquiryVisible(d, pk) {
       return (pk != '' && (d.senderKey == pk || d.listingAuthorKey == pk))

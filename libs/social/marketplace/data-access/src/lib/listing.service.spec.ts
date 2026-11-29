@@ -62,12 +62,13 @@ describe('ListingService.remove', () => {
     expect(firestore.deleteModel.mock.calls.map((c) => c[1].okey)).toEqual(['d1', 'd2', 'l1']);
     expect(firestore.updateModel).not.toHaveBeenCalled();
     expect('commentCount' in firestore.deleteModel.mock.calls[2][1]).toBe(false);
-    expect(inquiries.listForListing).toHaveBeenCalledWith('scs', 'l1', 'p1');
+    expect(inquiries.listForListing).not.toHaveBeenCalled(); // a draft never has an inquiry (F8)
   });
 
-  it('does not query inquiries for a non-draft or commented listing', async () => {
+  it('never queries inquiries (F8)', async () => {
     await new ListingService().remove(listing('open'));
     await new ListingService().remove(listing('draft', 1));
+    await new ListingService().remove(listing('draft'));
     expect(inquiries.listForListing).not.toHaveBeenCalled();
   });
 
@@ -80,11 +81,6 @@ describe('ListingService.remove', () => {
 
   it('archives a draft that has comments', async () => {
     expect(await new ListingService().remove(listing('draft', 2))).toBe('archived');
-  });
-
-  it('archives a draft that has an inquiry', async () => {
-    inquiries.listForListing.mockReturnValue(of([{ okey: 'q1' }]));
-    expect(await new ListingService().remove(listing('draft'))).toBe('archived');
   });
 });
 

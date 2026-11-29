@@ -1,18 +1,16 @@
 import { inject, Injectable } from '@angular/core';
-import { firstValueFrom, Observable, of } from 'rxjs';
+import { Observable, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { DbQuery, DocumentCollection, DocumentModel, ListingCollection, ListingModel, MarketplaceBoardModel, UserModel } from '@okr/shared-models';
 import { die, zurichStoreDateTime } from '@okr/shared-util-core';
 import { getListingIndex, normalizeListing } from '@okr/social-marketplace-util';
 
-import { InquiryService } from './inquiry.service';
 
 /** Listings (`marketplace-listings`, spec 1.183). */
 @Injectable({ providedIn: 'root' })
 export class ListingService {
   private readonly firestoreService = inject(FirestoreService);
-  private readonly inquiryService = inject(InquiryService);
 
   private scope(tenantId: string): DbQuery[] {
     return [
@@ -69,13 +67,13 @@ export class ListingService {
   }
 
   /**
-   * A draft nobody has touched (no comment, no inquiry) is deleted with its image docs; everything else
-   * is archived (deleting-models skill). A listing has exactly one tenant, so the plain archive flag is right.
+   * A draft without comments is deleted with its image docs; everything else is archived (deleting-models
+   * skill). A draft never has an inquiry: the rules accept inquiries only on open listings, and a draft is
+   * reached only from submitted (ruling F8). A listing has exactly one tenant, so the plain archive flag is right.
    */
   public async remove(listing: ListingModel, currentUser?: UserModel): Promise<'deleted' | 'archived'> {
     if (!listing.okey) die('ListingService.remove: listing.okey is mandatory.');
-    // Cheap checks first: only a comment-free draft can be deleted, so only then ask for inquiries.
-    if (listing.state === 'draft' && (listing.commentCount ?? 0) === 0 && (await this.hasNoInquiry(listing))) {
+    if (listing.state === 'draft' && (listing.commentCount ?? 0) === 0) {
       for (const key of listing.imageKeys ?? []) {
         const image = await this.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, key);
         if (image) await this.firestoreService.deleteModel<DocumentModel>(DocumentCollection, image, undefined, undefined, currentUser);
@@ -92,11 +90,6 @@ export class ListingService {
       currentUser
     );
     return 'archived';
-  }
-
-  private async hasNoInquiry(listing: ListingModel): Promise<boolean> {
-    const inquiries = await firstValueFrom(this.inquiryService.listForListing(listing.tenants[0] ?? '', listing.okey, listing.authorKey));
-    return inquiries.length === 0;
   }
 }
 
