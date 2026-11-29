@@ -15,7 +15,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { DocumentService } from '@okr/content-document-data-access';
 import { canDeleteDocumentDirectly, DOCUMENT_I18N_KEYS, MimeClass, mimeMatches } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
-import { canWriteFolderDirectly, derivePublicFolderKey, FOLDER_I18N_KEYS, FolderI18n, hasPublicFolderTag, newFolderModel } from '@okr/content-folder-util';
+import { canWriteFolderDirectly, derivePublicFolderKey, FOLDER_I18N_KEYS, FolderI18n, hasPublicFolderTag, inheritMembersMayUpload, newFolderModel } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
 
 import { DocumentEditModal } from './document-edit.modal';
@@ -411,7 +411,8 @@ export const DocumentStore = signalStore(
         if (!currentUser) return;
         const parentFolderKey = store.listId().startsWith('f:') ? store.listId().substring(2) : '';
 
-        const folder = newFolderModel(store.tenantId(), '', parentFolderKey ? [parentFolderKey] : [], currentUser.personKey);
+        const folder = newFolderModel(store.tenantId(), '', parentFolderKey ? [parentFolderKey] : [], currentUser.personKey,
+          parentFolderKey ? inheritMembersMayUpload(store.currentFolder()) : false);
         const { FolderEditModal } = await import('@okr/content-folder-feature');
         const modal = await store.modalController.create({
           component: FolderEditModal,
@@ -422,6 +423,8 @@ export const DocumentStore = signalStore(
         if (role !== 'confirm' || !data) return;
 
         if (hasPublicFolderTag(data.tags ?? '')) {
+          // a published gallery never starts open for member uploads (inheritMembersMayUpload)
+          data.membersMayUpload = false;
           data.okey = derivePublicFolderKey(store.tenantId(), data.name);
           // createModel() writes with setDoc: a colliding key would overwrite the existing
           // gallery instead of failing. Derived keys are guessable by construction, so check.

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FolderModel } from '@okr/shared-models';
-import { getFolderIndex, getFolderTitle, newFolderModel } from './folder.util';
+import { getFolderIndex, getFolderTitle, inheritMembersMayUpload, newFolderModel } from './folder.util';
 
 describe('getFolderTitle', () => {
   it('should return the correct translation key for create', () => {
@@ -31,12 +31,29 @@ describe('newFolderModel', () => {
     expect(folder.parents).toEqual([]);
   });
 
-  it('opens a subfolder for member uploads by default', () => {
-    expect(newFolderModel('tenant1', 'Sub', ['parent1']).membersMayUpload).toBe(true);
+  it('keeps member uploads opt-in', () => {
+    expect(newFolderModel('tenant1', 'Sub', ['parent1']).membersMayUpload).toBe(false);
+    expect(newFolderModel('tenant1', 'Sub', ['parent1'], 'p1', true).membersMayUpload).toBe(true);
+  });
+});
+
+describe('inheritMembersMayUpload', () => {
+  const folder = (membersMayUpload: boolean) => Object.assign(new FolderModel('tenant1'), { membersMayUpload });
+
+  it('opens a subfolder of an open folder', () => {
+    expect(inheritMembersMayUpload(folder(true))).toBe(true);
   });
 
-  it('keeps a top-level folder closed for member uploads', () => {
-    expect(newFolderModel('tenant1', 'Top').membersMayUpload).toBe(false);
+  it('keeps a subfolder of a closed folder closed', () => {
+    expect(inheritMembersMayUpload(folder(false))).toBe(false);
+  });
+
+  it('stays closed without a parent', () => {
+    expect(inheritMembersMayUpload(undefined)).toBe(false);
+  });
+
+  it('never opens a published folder', () => {
+    expect(inheritMembersMayUpload(folder(true), 'public')).toBe(false);
   });
 });
 

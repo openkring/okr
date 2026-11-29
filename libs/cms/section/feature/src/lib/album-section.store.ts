@@ -16,7 +16,7 @@ import { UploadService } from '@okr/avatar-data-access';
 import { DocumentService, VideoUrlService } from '@okr/content-document-data-access';
 import { FolderService } from '@okr/content-folder-data-access';
 import { resignDelay, SignedVideo } from '@okr/content-document-util';
-import { newFolderModel } from '@okr/content-folder-util';
+import { inheritMembersMayUpload, newFolderModel } from '@okr/content-folder-util';
 
 import { buildAlbumUploadPath, compareByFileName, isPrivateVideo, isVideoFileName, isVisibleInAlbum, SECTION_I18N_KEYS, toImageConfig } from '@okr/cms-section-util';
 
@@ -385,7 +385,8 @@ export const AlbumStore = signalStore(
       const name: string = data?.values?.name?.trim() ?? '';
       if (!name) return;
 
-      const folder = newFolderModel(store.appStore.tenantId(), name, [parentFolderKey], currentUser.personKey);
+      const folder = newFolderModel(store.appStore.tenantId(), name, [parentFolderKey], currentUser.personKey,
+        inheritMembersMayUpload(store.currentFolder()));
       const newKey = await store.folderService.create(folder, currentUser);
       store.foldersResource.reload();
       if (newKey) this.setFolder(newKey);

@@ -48,6 +48,7 @@ interface FolderDoc {
   tags: string;
   tenants: string[];
   isArchived: boolean;
+  membersMayUpload?: boolean;
   index: number;
 }
 
@@ -83,11 +84,13 @@ function hasPublicTag(tags: string): boolean {
 }
 
 /**
- * Both gates. `folderKey` is the Firestore document id, NOT the `name` slug.
+ * All three gates. `folderKey` is the Firestore document id, NOT the `name` slug. A folder that
+ * admits member uploads is never published: a member's upload would otherwise reach the public
+ * site without anyone having reviewed it (the same rule as the learning-room page, page.ts).
  * Exported for the spec: this predicate is the whole security boundary of the endpoint.
  */
-export function isPublicFolder(folderKey: string, tags: string): boolean {
-  return folderKey.endsWith(PUBLIC_KEY_SUFFIX) && hasPublicTag(tags);
+export function isPublicFolder(folderKey: string, tags: string, membersMayUpload?: boolean): boolean {
+  return folderKey.endsWith(PUBLIC_KEY_SUFFIX) && hasPublicTag(tags) && membersMayUpload !== true;
 }
 
 /** Only real images — a folder may also hold a PDF or a text file. */
@@ -137,7 +140,7 @@ async function findPublicFolder(tenantId: string, slug: string) {
     .where('isArchived', '==', false)
     .get();
 
-  const candidates = snap.docs.filter((doc) => isPublicFolder(doc.id, (doc.data() as FolderDoc).tags ?? ''));
+  const candidates = snap.docs.filter((doc) => isPublicFolder(doc.id, (doc.data() as FolderDoc).tags ?? '', (doc.data() as FolderDoc).membersMayUpload));
   if (candidates.length === 0) {
     // Log WHICH gate a near-miss failed — the caller always gets a bare 404, so the reason
     // has to be recoverable from the logs or a mis-set-up gallery is undebuggable.
@@ -235,7 +238,7 @@ async function respondWithIndex(tenantId: string, res: Response): Promise<void> 
     .where('isArchived', '==', false)
     .get();
 
-  const publicFolders = snap.docs.filter((doc) => isPublicFolder(doc.id, (doc.data() as FolderDoc).tags ?? ''));
+  const publicFolders = snap.docs.filter((doc) => isPublicFolder(doc.id, (doc.data() as FolderDoc).tags ?? '', (doc.data() as FolderDoc).membersMayUpload));
 
   const folders = await Promise.all(publicFolders.map(async (doc) => {
     const f = doc.data() as FolderDoc;

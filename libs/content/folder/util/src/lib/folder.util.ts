@@ -9,18 +9,27 @@ import { addIndexElement, sanitizeFileName } from '@okr/shared-util-core';
  * @param name the display name of the folder
  * @param parentKeys optional list of parent FolderModel okeys for hierarchy nesting
  * @param ownerKey personKey of the creating user — owner may edit/delete the folder
+ * @param membersMayUpload whether registered members may upload; opt-in (see inheritMembersMayUpload)
  */
-export function newFolderModel(tenantId: string, name = DEFAULT_NAME, parentKeys: string[] = [], ownerKey = ''): FolderModel {
+export function newFolderModel(tenantId: string, name = DEFAULT_NAME, parentKeys: string[] = [], ownerKey = '', membersMayUpload = false): FolderModel {
   const folder = new FolderModel(tenantId);
   folder.name = name;
   folder.title = name;
   folder.description = DEFAULT_NOTES;
   folder.parents = parentKeys;
   folder.ownerKey = ownerKey;
-  // A subfolder (album year, event folder) is open for member uploads by default; a top-level folder
-  // (learning room, group files, folder list) keeps the model's opt-in default. Admins can switch it off.
-  folder.membersMayUpload = parentKeys.length > 0;
+  folder.membersMayUpload = membersMayUpload;
   return folder;
+}
+
+/**
+ * Whether a new subfolder admits member uploads: it takes the setting of the folder it is created
+ * in, so a subfolder of an open album is open and one of a closed folder stays closed. A published
+ * folder (public tag) never starts open, since the public gallery would show a member's upload
+ * without anyone having reviewed it.
+ */
+export function inheritMembersMayUpload(parent: FolderModel | undefined, tags = ''): boolean {
+  return parent?.membersMayUpload === true && !hasPublicFolderTag(tags);
 }
 
 /*-------------------------- i18n title --------------------------------*/

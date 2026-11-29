@@ -20,6 +20,11 @@ describe('isPublicFolder', () => {
     expect(isPublicFolder('bka_paris-public', '')).toBe(false);
   });
 
+  it('refuses a published folder that admits member uploads', () => {
+    expect(isPublicFolder('bka_paris-public', 'public', true)).toBe(false);
+    expect(isPublicFolder('bka_paris-public', 'public', false)).toBe(true);
+  });
+
   it('refuses a folder that passes neither gate', () => {
     expect(isPublicFolder('p13_2024', '@tag.important')).toBe(false);
   });
