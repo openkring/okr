@@ -1971,19 +1971,19 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
   {
-    // Marktplatz (spec 1.183 §10): a member's listings. The map has ONE erasure action per row, so the spec's
-    // «drafts deleted, open listings closed + archived» is not expressible: every listing is anonymised
-    // (`authorKey` cleared, `authorName` = the per-tenant pseudonym, not the literal «ehemaliges Mitglied»).
-    // Closing/archiving and draft deletion stay a gap here (see the task-10 report).
+    // Marktplatz (spec 1.183 §10): a member's listings. Deleted outright on erasure: a listing is the
+    // member's own publication (title, description, location, zip, price), so anonymising only
+    // `authorKey`/`authorName` would leave that content published. The map has one erasure action per
+    // row, so the spec's gentler path for non-draft listings («closed, archived, ehemaliges Mitglied»)
+    // is not expressed; deletion is the safe superset. Images: see the `gap: listing-images` line below.
     collection: 'marketplace-listings',
     dataClass: 'content',
     tier: 'T4',
-    onTenantExit: 'anonymize',
+    onTenantExit: 'delete',   // a listing carries exactly one tenant
     find: (c: SubjectCtx) => db().collection('marketplace-listings').where('authorKey', '==', c.personKey),
     tenantScope: 'tenantsArray',
     onExport: 'full',
-    onErasure: 'anonymize',
-    anonymizeFields: ['authorKey', 'authorName'],
+    onErasure: 'delete',
     retention: CLUB_RECORD,
   },
   {
@@ -1997,6 +1997,17 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     onExport: 'full',
     onErasure: 'anonymize',
     anonymizeFields: ['senderKey', 'senderName', 'message'],
+    // The subject as the RECEIVER (`listingAuthorKey`, the lister the inquiry is addressed to). The
+    // inquiry is the sender's: `find` stays senderKey-only because an OR-find would run
+    // `anonymizeFields` over it and wipe the third-party sender's name and message. Only the
+    // subject's own key is cleared (step 2b, as the invitations row does for `actedByKey`).
+    // Open: the data export does not list received inquiries (a `find` OR would over-erase).
+    anonymizeArrayItems: {
+      find: (c: SubjectCtx) => db().collection('marketplace-inquiries').where('listingAuthorKey', '==', c.personKey),
+      arrayField: '',
+      keyProp: 'listingAuthorKey',
+      clearProps: ['listingAuthorKey'],
+    },
     retention: CLUB_RECORD,
   },
 
@@ -2102,6 +2113,10 @@ export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: Subject
 // not personal data: commissionEntries — a ledger line (C3 §7): partnerKey, tenantId, band,
 //   amounts. No natural person appears on it; the contact-of-record stays on the metering
 //   record it was derived from.
+// gap: listing-images — documents with folderKeys `listing.<okey>` (the pictures of a listing, spec 1.183) are
+//   not cleaned up when the listing is erased (phase A): no row reaches them, they stay in the album and storage.
+// gap: marketplace-placement — the private/placement sub-document of a listing (phase C, `takerName`) has no row
+//   yet; phase A writes none. Add one (anonymise `takerName`) with phase C.
 // not personal data: marketplace-boards — a board's name, kinds and settings (1.183); no author or subject field.
 // not personal data: news-channels — a club-curated feed/stream channel (NewsCenter): title, segment, feedUrl,
 //   order, viaRelay. Curated by admins, no natural person's data.
