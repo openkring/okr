@@ -20,12 +20,13 @@ export class ListingService {
   }
 
   /**
-   * Listings of a board, newest opening first. `includeClosed: true` is only ever called for board
-   * admins (the read rule hides closed listings from everybody else); false → `open` and `reserved`.
+   * Listings of a board, newest opening first: `open` and `reserved`. `includeClosed: true` adds `closed` and is
+   * only ever called for board admins (the read rule hides closed listings from everybody else); drafts and
+   * submitted listings never show here (they have their own lists: «Meine Inserate», the review queue).
    */
   public listOpen(tenantId: string, boardKey: string, includeClosed: boolean): Observable<ListingModel[]> {
-    const query = [...this.scope(tenantId), { key: 'boardKey', operator: '==', value: boardKey }];
-    if (!includeClosed) query.push({ key: 'state', operator: 'in', value: ['open', 'reserved'] });
+    const states = includeClosed ? ['open', 'reserved', 'closed'] : ['open', 'reserved'];
+    const query = [...this.scope(tenantId), { key: 'boardKey', operator: '==', value: boardKey }, { key: 'state', operator: 'in', value: states }];
     return this.firestoreService.searchData<ListingModel>(ListingCollection, query, 'openedAt', 'desc');
   }
 

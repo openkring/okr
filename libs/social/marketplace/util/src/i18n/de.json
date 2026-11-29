@@ -172,6 +172,7 @@
     "contact": "Kontakt",
     "chat_blocked_title": "Chat vorübergehend nicht verfügbar",
     "chat_blocked_default": "Der Chat wird gerade gewartet. Er ist bald wieder da.",
-    "chat_failed": "Der Chat konnte nicht geöffnet werden. Versuch es bitte später nochmals."
+    "chat_failed": "Der Chat konnte nicht geöffnet werden. Versuch es bitte später nochmals.",
+    "inquiry_failed": "Deine Nachricht konnte nicht gesendet werden. Versuch es bitte später nochmals."
   }
 }

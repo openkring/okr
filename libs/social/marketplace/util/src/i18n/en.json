@@ -172,6 +172,7 @@
     "contact": "Contact",
     "chat_blocked_title": "Chat temporarily unavailable",
     "chat_blocked_default": "The chat is currently under maintenance. It will be back soon.",
-    "chat_failed": "The chat could not be opened. Please try again later."
+    "chat_failed": "The chat could not be opened. Please try again later.",
+    "inquiry_failed": "Your message could not be sent. Please try again later."
   }
 }

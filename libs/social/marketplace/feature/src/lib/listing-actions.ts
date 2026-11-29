@@ -262,13 +262,18 @@ export class ListingActions {
     return keys;
   }
 
-  /** imgix thumbnails of the listing's image documents, keyed by document okey (for the edit form). */
+  /**
+   * imgix thumbnails of the listing's image documents, keyed by document okey (for the edit form). Read in
+   * parallel; a missing or unreadable document is skipped, so the modal still opens.
+   */
   private async imageUrlsOf(imageKeys: string[]): Promise<Record<string, string>> {
+    const docs = await Promise.all(imageKeys.map((key) =>
+      firstValueFrom(this.documentService.read(key), { defaultValue: undefined }).catch(() => undefined)));
     const urls: Record<string, string> = {};
-    for (const key of imageKeys) {
-      const doc = await firstValueFrom(this.documentService.read(key));
-      if (doc?.fullPath) urls[key] = this.imageUrl(doc.fullPath, 160);
-    }
+    imageKeys.forEach((key, i) => {
+      const fullPath = docs[i]?.fullPath;
+      if (fullPath) urls[key] = this.imageUrl(fullPath, 160);
+    });
     return urls;
   }
 
@@ -303,7 +308,7 @@ export class ListingActions {
       const draft = getListingDmDraft(this.i18n().page_dm_draft, listing.title, this.listingLink(listing));
       try { localStorage.setItem(`chat-draft:${room.roomId}`, draft); } catch { /* private mode: open the DM without a draft */ }
       // statistics only: a failed write must not keep the caller from the chat
-      await this.writeInquiry(listing, 'dm', '').catch((error) => console.error('ListingActions.contactByDm: inquiry not written', error));
+      if (!(await this.writeInquiry(listing, 'dm', ''))) console.error('ListingActions.contactByDm: inquiry not written', listing.okey);
       await navigateByUrl(this.router, '/private/chat/c-contentpage', { selectedRoom: room.roomId });
     } catch (error) {
       if (isChatBlockedError(error, this.chatStatus.isEffectivelyBlocked(this.personKey()))) {
@@ -322,13 +327,14 @@ export class ListingActions {
     await modal.present();
     const { data, role } = await modal.onDidDismiss<string>();
     if (role !== 'confirm' || !data) return;
-    await this.writeInquiry(listing, 'email', data);
-    await showToast(this.toastController, this.i18n().page_inquiry_sent);
+    const written = await this.writeInquiry(listing, 'email', data);
+    await showToast(this.toastController, written ? this.i18n().page_inquiry_sent : this.i18n().page_inquiry_failed);
   }
 
-  private async writeInquiry(listing: ListingModel, channel: 'dm' | 'email', message: string): Promise<void> {
+  /** true when the inquiry was stored (createModel swallows its errors and returns no key). */
+  private async writeInquiry(listing: ListingModel, channel: 'dm' | 'email', message: string): Promise<boolean> {
     const user = this.currentUser();
-    if (!user) return;
+    if (!user) return false;
     const inquiry = new InquiryModel(this.appStore.tenantId());
     inquiry.tenants = [...listing.tenants];
     inquiry.boardKey = listing.boardKey;
@@ -338,7 +344,12 @@ export class ListingActions {
     inquiry.senderName = `${user.firstName} ${user.lastName}`.trim();
     inquiry.message = message;
     inquiry.channel = channel;
-    await this.inquiryService.create(inquiry, user);
+    try {
+      return !!(await this.inquiryService.create(inquiry, user));
+    } catch (error) {
+      console.error('ListingActions.writeInquiry: failed', error);
+      return false;
+    }
   }
 
   private async showChatBlockedNotice(): Promise<void> {

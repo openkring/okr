@@ -1262,6 +1262,20 @@ service cloud.firestore {
       // these rules entirely — no client write path exists.
       allow write: if false;
     }
+    // Listing images (spec 1.183 §12, ruling F11): a doc whose only folder key is 'listing.<okey>' belongs to that
+    // listing. Its author writes them as themselves, a board admin writes any. The listing is read once (get bound
+    // via the parameter); a key that is not 'listing.<okey>' or a missing listing is a clean false, never an error.
+    function listingImageWriteOk(folderKey, docAuthorKey, pk) {
+      return folderKey is string && folderKey.matches('listing[.][^/.]+')
+        && listingImageWriteOkAt(/databases/$(database)/documents/marketplace-listings/$(folderKey.split('[.]')[1]), docAuthorKey, pk);
+    }
+    function listingImageWriteOkAt(path, docAuthorKey, pk) {
+      return exists(path) && listingImageWriteOkFor(get(path).data, docAuthorKey, pk);
+    }
+    function listingImageWriteOkFor(listing, docAuthorKey, pk) {
+      return listing.tenants.hasAny(callerTenants())
+        && ((pk != '' && listing.authorKey == pk && docAuthorKey == pk) || isMarketplaceBoardAdminOf(listing.boardKey));
+    }
     // docs + folders (spec 1.22 — event image folders):
     // members may create docs only into a membersMayUpload folder, as themselves;
     // authors manage their own docs; the folder owner may moderate (delete/update) docs in their folder.
@@ -1269,6 +1283,8 @@ service cloud.firestore {
       allow read: if tenantRead();
       allow create: if tenantCreate() && (
         isContentManager()
+        || (request.resource.data.get('folderKeys', []).size() == 1
+            && listingImageWriteOk(request.resource.data.folderKeys[0], request.resource.data.get('authorKey', ''), callerPersonKey()))
         || (callerPersonKey() != ''
             && request.resource.data.get('authorKey', '') == callerPersonKey()
             && request.resource.data.get('folderKeys', []).size() == 1
@@ -1286,6 +1302,10 @@ service cloud.firestore {
             && resource.data.get('authorKey', '') == callerPersonKey()
             && request.resource.data.get('authorKey', '') == resource.data.get('authorKey', '')
             && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', []))
+        || (resource.data.get('folderKeys', []).size() == 1
+            && request.resource.data.get('authorKey', '') == resource.data.get('authorKey', '')
+            && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', [])
+            && listingImageWriteOk(resource.data.folderKeys[0], resource.data.get('authorKey', ''), callerPersonKey()))
         || (callerPersonKey() != ''
             && resource.data.get('folderKeys', []).size() > 0
             && !inLearningRoom(resource.data.folderKeys)
@@ -1295,6 +1315,8 @@ service cloud.firestore {
             && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', [])));
       allow delete: if tenantDelete() && (
         isAdmin()
+        || (resource.data.get('folderKeys', []).size() == 1
+            && listingImageWriteOk(resource.data.folderKeys[0], resource.data.get('authorKey', ''), callerPersonKey()))
         || (callerPersonKey() != ''
             && !inLearningRoom(resource.data.get('folderKeys', []))
             && resource.data.get('authorKey', '') == callerPersonKey())

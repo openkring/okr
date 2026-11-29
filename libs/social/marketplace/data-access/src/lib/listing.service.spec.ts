@@ -94,11 +94,11 @@ describe('ListingService.update', () => {
 });
 
 describe('ListingService.listOpen', () => {
-  it('limits to open/reserved unless includeClosed', () => {
+  it('limits to open/reserved, and adds closed (never drafts or submitted) with includeClosed', () => {
     new ListingService().listOpen('scs', 'b1', false);
     expect(firestore.searchData.mock.calls[0][1]).toContainEqual({ key: 'state', operator: 'in', value: ['open', 'reserved'] });
     new ListingService().listOpen('scs', 'b1', true);
-    expect(firestore.searchData.mock.calls[1][1].some((q: { key: string }) => q.key === 'state')).toBe(false);
+    expect(firestore.searchData.mock.calls[1][1]).toContainEqual({ key: 'state', operator: 'in', value: ['open', 'reserved', 'closed'] });
   });
 });
 

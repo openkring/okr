@@ -135,6 +135,7 @@ export const MARKETPLACE_I18N_KEYS = {
   page_inquiry_by_dm: PFX + 'page.inquiry_by_dm',
   page_inquiry_by_email: PFX + 'page.inquiry_by_email',
   page_inquiry_sent: PFX + 'page.inquiry_sent',
+  page_inquiry_failed: PFX + 'page.inquiry_failed',
   page_dm_draft: PFX + 'page.dm_draft',
   page_link_copied: PFX + 'page.link_copied',
   page_remove_confirm: PFX + 'page.remove_confirm',
