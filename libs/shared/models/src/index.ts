@@ -39,6 +39,7 @@ export * from './lib/category-list.model';
 export * from './lib/category.model';
 export * from './lib/chat.model';
 export * from './lib/comment.model';
+export * from './lib/marketplace.model';
 export * from './lib/crossword.model';
 export * from './lib/seen.model';
 export * from './lib/competition-level.model';
