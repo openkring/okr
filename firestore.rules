@@ -1012,7 +1012,65 @@ service cloud.firestore {
       allow update: if tenantCreateOrDetach() && caleventCourseUpdateOk();
       allow delete: if tenantDelete() && storedCourseEventWriteOk();
     }
-    match /comments/{id}           { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    // Comments on a marketplace listing (parentKey 'listing.<okey>', ruling F15) have their own branch: the
+    // generic one-liner does not pin authorKey, and CommentService.create writes with a client-generated id, so
+    // a set on an existing id is an update — without listingCommentUpdateOk any member could overwrite another's
+    // question. A write that touches a listing comment on either side (stored or new) never takes the generic
+    // branch, so a generic comment cannot be moved onto a listing either. Read stays tenantRead() in phase A.
+    match /comments/{id} {
+      allow read: if tenantRead();
+      allow create, update: if (!commentOnListing() && tenantCreateOrDetach())
+        || (commentOnListing() && listingCommentWriteOk(callerPersonKey()));
+      allow delete: if tenantDelete()
+        && (!isListingComment(resource.data) || listingCommentDeleteOk(resource.data, callerPersonKey()));
+    }
+    function isListingComment(d) {
+      return d.get('parentKey', '') is string && d.get('parentKey', '').matches('listing[.][^/.]+');
+    }
+    function commentOnListing() {
+      return isListingComment(request.resource.data) || (resource != null && isListingComment(resource.data));
+    }
+    function listingPathOf(parentKey) {
+      return /databases/$(database)/documents/marketplace-listings/$(parentKey.split('[.]')[1]);
+    }
+    function listingCommentWriteOk(pk) {
+      return resource == null
+        ? (tenantCreate() && listingCommentCreateOk(request.resource.data, pk))
+        : (tenantUpdate() && listingCommentUpdateOk(request.resource.data.diff(resource.data).affectedKeys(), pk));
+    }
+    // Create: a registered member as themselves, not archived, tenants copied from the listing, and only
+    // on a live open or reserved listing. The listing is read once (get bound via the parameter).
+    function listingCommentCreateOk(d, pk) {
+      return hasRoleAtLeast('registered') && pk != '' && d.get('authorKey', '') == pk
+        && d.get('isArchived', false) == false
+        && isListingComment(d)
+        && listingCommentCreateOkAt(listingPathOf(d.parentKey), d);
+    }
+    function listingCommentCreateOkAt(path, d) {
+      return exists(path) && listingCommentListingOk(get(path).data, d);
+    }
+    function listingCommentListingOk(listing, d) {
+      return d.tenants == listing.tenants
+        && listing.state in ['open', 'reserved'] && listing.get('isArchived', false) == false;
+    }
+    // Update: parentKey, authorKey and tenants never change; then the comment's author edits their own
+    // (not yet archived — an archive by a board admin is not undone by the author), or a board admin
+    // changes only isArchived.
+    function listingCommentUpdateOk(changed, pk) {
+      return !changed.hasAny(['parentKey', 'authorKey', 'tenants'])
+        && ((pk != '' && resource.data.authorKey == pk && resource.data.get('isArchived', false) == false)
+            || (changed.hasOnly(['isArchived']) && listingCommentBoardAdmin(resource.data.parentKey)));
+    }
+    function listingCommentDeleteOk(d, pk) {
+      return (pk != '' && d.authorKey == pk) || listingCommentBoardAdmin(d.parentKey);
+    }
+    // isAdmin() first: a tenant admin never needs the listing read.
+    function listingCommentBoardAdmin(parentKey) {
+      return isAdmin() || listingCommentBoardAdminAt(listingPathOf(parentKey));
+    }
+    function listingCommentBoardAdminAt(path) {
+      return exists(path) && isMarketplaceBoardAdminOf(get(path).data.boardKey);
+    }
     // ── marketplace (spec 1.183 §9) ──────────────────────────────────────────────────────
     // Boards, listings and inquiries. A board admin is a tenant admin, or — for a board owned by a
     // group ('group.<okey>') — an admin of that group (isAdminOfGroup, the course helper). Each rule
@@ -1084,10 +1142,17 @@ service cloud.firestore {
     }
     // Update: authorKey, boardKey, visibility, tenants and commentCount (trigger-maintained) are immutable
     // for everybody; the author follows §7, a board admin may set any state.
+    // The author may not touch a listing a board admin archived (F1 lets from == to through, so without the
+    // isArchived check the author could undo a removal), and may not rewrite openedAt / createdAt unless the
+    // state changes (publish / approve / reopen stamp openedAt) — else maxDurationDays could be dodged.
     function listingUpdateOk(pk) {
-      return !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['authorKey', 'boardKey', 'visibility', 'tenants', 'commentCount'])
+      return listingUpdateOkFor(request.resource.data.diff(resource.data).affectedKeys(), pk);
+    }
+    function listingUpdateOkFor(changed, pk) {
+      return !changed.hasAny(['authorKey', 'boardKey', 'visibility', 'tenants', 'commentCount'])
         && ((pk != '' && resource.data.authorKey == pk
+             && resource.data.get('isArchived', false) == false
+             && (request.resource.data.state != resource.data.state || !changed.hasAny(['openedAt', 'createdAt']))
              && listingTransitionAllowed(resource.data.state, request.resource.data.state)
              && listingApprovalRespected(resource.data.state, request.resource.data.state, marketplaceBoard(resource.data.boardKey)))
             || isMarketplaceBoardAdminOf(resource.data.boardKey));
@@ -1103,11 +1168,13 @@ service cloud.firestore {
       return hasRoleAtLeast('registered') && pk != '' && d.senderKey == pk
         && d.senderKey != d.listingAuthorKey
         && d.channel in ['dm', 'email']
+        && d.get('message', '') is string && d.get('message', '').size() <= 2000 // INQUIRY_MESSAGE_MAX
         && isDocKey(d.listingKey)
         && inquiryMatchesListing(d, get(/databases/$(database)/documents/marketplace-listings/$(d.listingKey)).data);
     }
     function inquiryMatchesListing(d, listing) {
       return d.listingAuthorKey == listing.authorKey && d.boardKey == listing.boardKey
+        && d.tenants == listing.tenants
         && listing.state == 'open' && listing.get('isArchived', false) == false;
     }
     function inquiryVisible(d, pk) {
@@ -1139,7 +1206,11 @@ service cloud.firestore {
     match /marketplace-inquiries/{id} {
       allow read: if tenantRead() && (resource == null || inquiryVisible(resource.data, callerPersonKey()));
       allow create: if tenantCreate() && inquiryCreateOk(request.resource.data, callerPersonKey());
-      allow update: if tenantUpdate() && isMarketplaceBoardAdminOf(resource.data.boardKey);
+      // A board admin only moves the inquiry along (state, forwardedAt) or archives it; who sent it, to whom
+      // and about which listing never change.
+      allow update: if tenantUpdate()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'forwardedAt', 'isArchived'])
+        && isMarketplaceBoardAdminOf(resource.data.boardKey);
       allow delete: if false;
     }
     // diaries + diaryImports (diary-import feature, 2026-08): a diary entry/run is authored by
