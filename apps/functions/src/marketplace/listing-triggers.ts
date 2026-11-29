@@ -11,7 +11,7 @@ import type { ListingModel } from '@okr/shared-models';
 
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { boardAdminKeys, listingTenantOf, pushListingNotice, readBoard, readPersonName, REGION, UNKNOWN_WRITER } from './shared';
-import { APPROVED_TITLE, approvedText, decisionMailContent, listingUrl, mailContext, REJECTED_TITLE, rejectedText, sendMarketplaceMail } from './mail';
+import { APPROVED_TITLE, approvedText, decisionMailContent, decisionSubject, listingUrl, mailContext, REJECTED_TITLE, rejectedText, sendMarketplaceMail } from './mail';
 
 export type ListingNoticeKind = 'submitted' | 'approved' | 'rejected';
 
@@ -82,7 +82,7 @@ export const onListingWritten = onDocumentWritten(
     const { appDomain, from } = await mailContext(tenantId);
     const sent = await sendMarketplaceMail(tenantId, from, {
       to,
-      subject: approved ? APPROVED_TITLE : REJECTED_TITLE,
+      subject: decisionSubject(approved),
       content: decisionMailContent(approved, title, listingUrl(appDomain, boardKey, listingKey)),
     }, CONTEXT);
     logger.info(`${CONTEXT}: listing ${listingKey} ${kind}, e-mail ${sent ? 'sent' : 'failed'}`);

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { commentRecipients, isCountableListingComment } from './comment-trigger';
-import { inquiryMismatch } from './inquiry-trigger';
+import { emailRelayBlocked, inquiryMismatch } from './inquiry-trigger';
 import { listingNoticeKind, submittedNoticeBody } from './listing-triggers';
-import { decisionMailContent, inquiryMailContent, inquirySubject, inquiryCopySubject, listingUrl, redactAddresses, rejectedText } from './mail';
+import { decisionMailContent, decisionSubject, inquiryMailContent, inquirySubject, inquiryCopySubject, listingUrl, redactAddresses, rejectedText, subjectLine } from './mail';
 import { listingKeyFromParent, personDisplayName, shortText, UNKNOWN_WRITER } from './shared';
 
 describe('listingNoticeKind', () => {
@@ -124,6 +124,31 @@ describe('inquiryMismatch (ruling F14)', () => {
     expect(inquiryMismatch(inquiry, undefined)).toBe('listing not found');
     expect(inquiryMismatch(inquiry, { ...listing, state: 'reserved' })).toBe('listing not open');
     expect(inquiryMismatch(inquiry, { ...listing, isArchived: true })).toBe('listing not open');
+  });
+});
+
+describe('emailRelayBlocked (§8.2)', () => {
+  it('relays on a direct board, a missing field taking the model default', () => {
+    expect(emailRelayBlocked({ contactMode: 'direct', allowEmailContact: true })).toBeUndefined();
+    expect(emailRelayBlocked({})).toBeUndefined();
+  });
+  it('never relays when the board forbids e-mail, is not direct, or is missing', () => {
+    expect(emailRelayBlocked({ contactMode: 'direct', allowEmailContact: false })).toBe('board does not allow e-mail contact');
+    expect(emailRelayBlocked({ contactMode: 'brokered' })).toBe('board not in direct contact mode');
+    expect(emailRelayBlocked(undefined)).toBe('board not found');
+  });
+});
+
+describe('subjectLine', () => {
+  it('folds CR/LF into one trimmed header line', () => {
+    expect(subjectLine('  a\r\nBcc: x@y.ch\nb  ')).toBe('a Bcc: x@y.ch b');
+    expect(subjectLine('plain')).toBe('plain');
+  });
+  it('is applied by every marketplace subject builder', () => {
+    expect(inquirySubject('Ski\r\nff ')).toBe('Anfrage zu deinem Inserat «Ski ff»');
+    expect(inquiryCopySubject('Max\nBcc: x@y.ch')).toBe('Deine Nachricht an Max Bcc: x@y.ch');
+    expect(decisionSubject(true)).toBe('Inserat freigegeben');
+    expect(decisionSubject(false)).toBe('Inserat zurückgeschickt');
   });
 });
 

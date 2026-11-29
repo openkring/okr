@@ -1175,7 +1175,12 @@ service cloud.firestore {
     function inquiryMatchesListing(d, listing) {
       return d.listingAuthorKey == listing.authorKey && d.boardKey == listing.boardKey
         && d.tenants == listing.tenants
-        && listing.state == 'open' && listing.get('isArchived', false) == false;
+        && listing.state == 'open' && listing.get('isArchived', false) == false
+        && (d.channel == 'dm' || emailContactAllowed(marketplaceBoard(listing.boardKey)));
+    }
+    // An e-mail inquiry only on a direct-contact board that offers the relay (model defaults: 'direct', true).
+    function emailContactAllowed(board) {
+      return board.get('contactMode', 'direct') == 'direct' && board.get('allowEmailContact', true) != false;
     }
     function inquiryVisible(d, pk) {
       return (pk != '' && (d.senderKey == pk || d.listingAuthorKey == pk))

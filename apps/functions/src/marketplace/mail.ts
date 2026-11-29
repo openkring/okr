@@ -29,12 +29,22 @@ export function listingUrl(appDomain: string, boardKey: string, listingKey: stri
   return `https://${appDomain}${getListingPath(boardKey, listingKey)}`;
 }
 
+/** A mail subject is one header line: CR/LF (and any other line break) become a space, the ends are trimmed. */
+export function subjectLine(text: string): string {
+  return text.replace(/[\r\n\u0085\u2028\u2029]+/g, ' ').trim();
+}
+
 export function inquirySubject(title: string): string {
-  return `Anfrage zu deinem Inserat «${title}»`;
+  return subjectLine(`Anfrage zu deinem Inserat «${subjectLine(title)}»`);
 }
 
 export function inquiryCopySubject(authorName: string): string {
-  return `Deine Nachricht an ${authorName}`;
+  return subjectLine(`Deine Nachricht an ${subjectLine(authorName)}`);
+}
+
+/** The approved / rejected notice subject. */
+export function decisionSubject(approved: boolean): string {
+  return subjectLine(approved ? APPROVED_TITLE : REJECTED_TITLE);
 }
 
 export interface InquiryMailParams { title: string; senderName: string; authorName: string; message: string; url: string }
@@ -111,7 +121,7 @@ export async function sendMarketplaceMail(tenantId: string, from: string, mail: 
     await sendEmailViaProvider(provider, {
       from,
       to: [mail.to],
-      subject: mail.subject,
+      subject: subjectLine(mail.subject),
       html,
       text,
       ...(mail.replyTo ? { replyTo: mail.replyTo } : {}),

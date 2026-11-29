@@ -8,7 +8,8 @@
 // Without either address: push only, the inquiry stays `new`. `channel: 'dm'` is statistics only.
 //
 // Ruling F14: the inquiry is client-written, so the recipient is the LISTING's author, read here, and
-// the sender's name comes from the person doc, and the relay aborts (keys logged only) when the inquiry does not match its listing — author, board,
+// both names (sender and author) come from the person docs; the relay runs only on a board in direct
+// contact mode that allows e-mail contact (mirrors the create rule), and the relay aborts (keys logged only) when the inquiry does not match its listing — author, board,
 // open state, tenant. Double-delivery guard: right before sending, the inquiry is re-read and the relay
 // skipped unless it is still `new` (a re-read, not a transaction: the model has no «claimed» state, and
 // a transaction cannot hold across the mail send; with retry off the only duplicate is an at-least-once
@@ -17,11 +18,11 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
-import { InquiryCollection, ListingCollection, type InquiryModel, type ListingModel } from '@okr/shared-models';
+import { InquiryCollection, ListingCollection, type InquiryModel, type ListingModel, type MarketplaceBoardModel } from '@okr/shared-models';
 
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { storeDateTimeInZurich } from '../ledger/ledger-balance.util';
-import { listingTenantOf, pushListingNotice, readPersonName, REGION } from './shared';
+import { listingTenantOf, pushListingNotice, readBoard, readPersonName, REGION } from './shared';
 import { inquiryCopyContent, inquiryCopySubject, inquiryMailContent, inquirySubject, listingUrl, mailContext, sendMarketplaceMail } from './mail';
 
 const CONTEXT = 'onInquiryCreated';
@@ -38,6 +39,18 @@ export function inquiryMismatch(inquiry: Partial<InquiryModel>, listing: Partial
   return undefined;
 }
 
+/**
+ * Why the board does not offer the e-mail relay (pure, §8.2); undefined when it does. A missing field
+ * takes the MarketplaceBoardModel default (`contactMode: 'direct'`, `allowEmailContact: true`); a missing
+ * board never relays. Mirrors emailContactAllowed in firestore.rules.
+ */
+export function emailRelayBlocked(board: Partial<MarketplaceBoardModel> | undefined): string | undefined {
+  if (!board) return 'board not found';
+  if ((board.contactMode ?? 'direct') !== 'direct') return 'board not in direct contact mode';
+  if (board.allowEmailContact === false) return 'board does not allow e-mail contact';
+  return undefined;
+}
+
 export const onInquiryCreated = onDocumentCreated(
   { document: 'marketplace-inquiries/{inquiryId}', region: REGION },
   async (event) => {
@@ -49,7 +62,8 @@ export const onInquiryCreated = onDocumentCreated(
     const listingKey = inquiry.listingKey ?? '';
     const listingSnap = listingKey ? await db.collection(ListingCollection).doc(listingKey).get() : undefined;
     const listing = listingSnap?.exists ? (listingSnap.data() as Partial<ListingModel>) : undefined;
-    const mismatch = inquiryMismatch(inquiry, listing);
+    const board = listing ? await readBoard(listing.boardKey ?? '') : undefined;
+    const mismatch = inquiryMismatch(inquiry, listing) ?? emailRelayBlocked(board);
     if (mismatch || !listing) {
       logger.warn(`${CONTEXT}: inquiry ${inquiryKey} on listing ${listingKey} not relayed — ${mismatch}`);
       return;
@@ -59,7 +73,8 @@ export const onInquiryCreated = onDocumentCreated(
     const senderKey = inquiry.senderKey ?? '';
     const boardKey = listing.boardKey ?? '';
     const title = listing.title ?? '';
-    const senderName = await readPersonName(senderKey, tenantId); // never the client-written inquiry.senderName
+    // Both names from the person docs, never the client-written inquiry.senderName / listing.authorName.
+    const [senderName, authorName] = await Promise.all([readPersonName(senderKey, tenantId), readPersonName(authorKey, tenantId)]);
 
     const inquiryRef = db.collection(InquiryCollection).doc(inquiryKey);
     const current = await inquiryRef.get();
@@ -85,7 +100,7 @@ export const onInquiryCreated = onDocumentCreated(
     const params = {
       title,
       senderName,
-      authorName: listing.authorName ?? '',
+      authorName,
       message: inquiry.message ?? '',
       url: listingUrl(appDomain, boardKey, listingKey),
     };
