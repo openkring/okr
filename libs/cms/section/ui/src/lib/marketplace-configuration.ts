@@ -3,8 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonCol, IonGrid, IonRow } from '@ionic/angular';
 import { catchError, of } from 'rxjs';
 
-import { MARKETPLACE_CONFIG_SHAPE, MarketplaceBoardModel, MarketplaceConfig } from '@okr/shared-models';
-import { AppStore } from '@okr/shared-feature';
+import { CategoryListModel, MARKETPLACE_CONFIG_SHAPE, MarketplaceBoardModel, MarketplaceConfig } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n } from '@okr/shared-ui';
 import { MarketplaceBoardService } from '@okr/social-marketplace-data-access';
 
@@ -81,12 +80,14 @@ interface MarketplaceConfigI18n {
   `,
 })
 export class MarketplaceConfiguration {
-  private readonly appStore = inject(AppStore);
   private readonly boardService = inject(MarketplaceBoardService);
 
   public formData = model.required<MarketplaceConfig>();
   public readonly readOnly = input(true);
   public readonly i18n = input.required<MarketplaceConfigI18n>();
+  public readonly tenantId = input.required<string>();
+  /** the tenant's category lists; the picked board's `categoryListKey` names one by okey or by name */
+  public readonly categoryLists = input<CategoryListModel[]>([]);
 
   protected readonly viewValues = ['list', 'grid'];
 
@@ -103,7 +104,7 @@ export class MarketplaceConfiguration {
   });
 
   private readonly boardsResource = rxResource({
-    params: () => ({ tenantId: this.appStore.tenantId() }),
+    params: () => ({ tenantId: this.tenantId() }),
     stream: ({ params }) => this.boardService.list(params.tenantId).pipe(catchError(() => of([] as MarketplaceBoardModel[]))),
   });
   private readonly boards = computed(() => this.boardsResource.value() ?? []);
@@ -114,7 +115,7 @@ export class MarketplaceConfiguration {
   private readonly categoryItems = computed(() => {
     const key = this.boards().find((b) => b.okey === this.config().boardKey)?.categoryListKey;
     if (!key) return [];
-    const list = this.appStore.allCategories().find((c) => c.okey === key) ?? this.appStore.tryGetCategory(key);
+    const list = this.categoryLists().find((c) => c.okey === key) ?? this.categoryLists().find((c) => c.name === key);
     return list?.items ?? [];
   });
   /** '' (all categories) first */

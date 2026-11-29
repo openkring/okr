@@ -139,6 +139,7 @@ import { AppStore } from '@okr/shared-feature';
             [roles]="roles()"
             [states]="states()"
             [albumStyles]="albumStyles()"
+            [categoryLists]="appStore.allCategories()"
             [weatherLocations]="weatherLocations()"
             [energyLocations]="energyLocations()"
             [contracts]="contracts()"

@@ -685,6 +685,8 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
               [formData]="marketplaceConfig" (formDataChange)="onMarketplaceConfigChange($event)"
               [readOnly]="isReadOnly()"
               [i18n]="i18n()"
+              [tenantId]="tenantId()"
+              [categoryLists]="categoryLists()"
             />
           }
         }
@@ -803,6 +805,8 @@ export class SectionForm {
   public readonly states = input.required<CategoryListModel>();
   public readonly albumStyles = input.required<CategoryListModel>();
   public readonly tenantId = input.required<string>();
+  /** all category lists, for the marketplace board's category picker */
+  public readonly categoryLists = input<CategoryListModel[]>([]);
   /** App origins for album video links: [0] builds the shown link, all are accepted when pasted (AppStore.appLinkOrigins). */
   public readonly linkOrigins = input<string[]>([]);
   public readonly readOnly = input(true);
