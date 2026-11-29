@@ -11,6 +11,7 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 vi.mock('./infomaniak-client', async (orig) => ({ ...(await orig<typeof import('./infomaniak-client')>()), createInfomaniakClient: () => h.client }));
 
+import { InfomaniakError } from './infomaniak-client';
 import { resendMailAliasConfirmation } from './resend-confirmation';
 
 const call = (data: unknown, uid = 'u1') =>
@@ -46,5 +47,18 @@ describe('resendMailAliasConfirmation', () => {
   it('makes no provider call when nothing is unconfirmed', async () => {
     await expect(call({ aliasKey: 'responsibility_r2' })).resolves.toEqual({ resent: 0 });
     expect(h.client.listRedirections).not.toHaveBeenCalled();
+  });
+
+  it('answers not-found for an alias row with more than one tenant', async () => {
+    h.docs['mailAliases/responsibility_r1'] = { tenants: ['a', 't'], providerId: '9', unconfirmedCount: 1 };
+    await expect(call({ aliasKey: 'responsibility_r1' })).rejects.toMatchObject({ code: 'not-found' });
+    expect(h.client.listRedirections).not.toHaveBeenCalled();
+  });
+
+  it('does not pass the provider message on to the caller', async () => {
+    h.client.listRedirections.mockRejectedValue(new InfomaniakError('secret@club.ch is bad', 422, false, false));
+    const err = await call({ aliasKey: 'responsibility_r1' }).catch((e) => e);
+    expect(err.code).toBe('unavailable');
+    expect(err.message).not.toContain('secret@club.ch');
   });
 });

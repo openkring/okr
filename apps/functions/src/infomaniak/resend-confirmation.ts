@@ -4,7 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, MailAliasCollection, UserCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
-import { createInfomaniakClient, infomaniakApiToken, InfomaniakError } from './infomaniak-client';
+import { createInfomaniakClient, describeError, infomaniakApiToken, InfomaniakError } from './infomaniak-client';
 
 export interface ResendMailAliasConfirmationRequest { aliasKey: string }
 export interface ResendMailAliasConfirmationResponse { resent: number }
@@ -31,14 +31,16 @@ export const resendMailAliasConfirmation = onCall<ResendMailAliasConfirmationReq
     const alias = (await db.collection(MailAliasCollection).doc(aliasKey).get()).data();
     const callerTenants: string[] = user['tenants'] ?? [];
     const aliasTenants: string[] = alias?.['tenants'] ?? [];
-    if (!alias || !aliasTenants.some((t) => callerTenants.includes(t))) {
+    // a legitimate row has exactly one tenant; anything else is never resent for
+    const tenantId = aliasTenants.length === 1 && callerTenants.includes(aliasTenants[0]) ? aliasTenants[0] : undefined;
+    if (!alias || !tenantId) {
       throw new HttpsError('not-found', 'Mail alias not found.');
     }
     const providerId = String(alias['providerId'] ?? '');
     if (providerId === '') throw new HttpsError('failed-precondition', 'The alias is not set up at the mail provider yet.');
     if (Number(alias['unconfirmedCount'] ?? 0) === 0) return { resent: 0 };
 
-    const config = (await db.collection(AppConfigCollection).doc(String(aliasTenants[0] ?? '')).get()).data();
+    const config = (await db.collection(AppConfigCollection).doc(tenantId).get()).data();
     const mailHostingId = String(config?.['mailHostingId'] ?? '');
     if (mailHostingId === '') throw new HttpsError('failed-precondition', 'The tenant has no mail hosting.');
 
@@ -51,7 +53,7 @@ export const resendMailAliasConfirmation = onCall<ResendMailAliasConfirmationReq
       await client.resendConfirmation(mailHostingId, providerId);
       return { resent: unconfirmed };
     } catch (e) {
-      if (e instanceof InfomaniakError) throw new HttpsError('unavailable', `The mail provider could not resend: ${e.message}`);
+      if (e instanceof InfomaniakError) throw new HttpsError('unavailable', `The mail provider could not resend (${describeError(e)}).`);
       throw e;
     }
   },

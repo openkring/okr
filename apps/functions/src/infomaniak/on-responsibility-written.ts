@@ -3,8 +3,9 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
-import { AppConfigCollection, ResponsibilityCollection, ResponsibilityModel } from '@okr/shared-models';
+import { AppConfigCollection, MailAliasCollection, ResponsibilityCollection, ResponsibilityModel, mailAliasDocId } from '@okr/shared-models';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
+import { syncScope } from './alias-scope';
 import { firestoreAliasStore, syncResponsibilityAlias } from './alias-sync';
 import { firestoreTargetReader } from './alias-targets';
 import { createInfomaniakClient, describeError, infomaniakApiToken } from './infomaniak-client';
@@ -37,10 +38,14 @@ export const onResponsibilityDocWritten = onDocumentWritten(
 
     // a deleted responsibility is synced as an archived one, which removes its redirection
     const r = after ?? Object.assign(before as ResponsibilityModel, { isArchived: true });
-    const tenantId = r.tenants[0] ?? '';
     try {
       const db = getFirestore();
-      const config = (await db.collection(AppConfigCollection).doc(tenantId).get()).data() ?? {};
+      let scope = { responsibility: r, mailTenant: r.tenants[0] as string | undefined };
+      if (r.tenants.length !== 1) {
+        const row = (await db.collection(MailAliasCollection).doc(mailAliasDocId(`responsibility.${r.okey}`)).get()).data();
+        scope = syncScope(r, row ? { tenants: (row['tenants'] ?? []) as string[] } : undefined);
+      }
+      const config = scope.mailTenant ? ((await db.collection(AppConfigCollection).doc(scope.mailTenant).get()).data() ?? {}) : {};
       await syncResponsibilityAlias({
         client: createInfomaniakClient(infomaniakApiToken.value()),
         reader: firestoreTargetReader(db),
@@ -49,9 +54,9 @@ export const onResponsibilityDocWritten = onDocumentWritten(
         emailDomain: String(config['emailDomain'] ?? ''),
         today: getTodayStr(DateFormat.StoreDate),
         now: new Date().toISOString(),
-      }, r);
+      }, scope.responsibility);
     } catch (e) {
-      // no retry: the nightly sweep picks the responsibility up again
+      // no retry: the nightly sweep revisits managed responsibilities and every alias row that is not disabled
       logger.error(`onResponsibilityDocWritten: sync of responsibility ${id} failed`, { error: describeError(e) });
     }
   },
