@@ -144,7 +144,8 @@ export async function callablePersons(db: Firestore, personKeys: string[], tenan
 }
 
 /**
- * The joined or invited members of a Matrix room as real (case-sensitive) personKeys of the
+ * The joined members of a Matrix room (`join` only — an outstanding invite neither makes the caller a
+ * member nor gets rung, spec 1.187 §5) as real (case-sensitive) personKeys of the
  * tenant, service accounts excluded — the same exclusion the membership sync applies. Matrix
  * lowercases localparts, so each one is mapped back through the tenant's accounts (`accounts`,
  * from `tenantCallAccounts`). A member without an account in the tenant drops out. `undefined`
@@ -153,7 +154,7 @@ export async function callablePersons(db: Firestore, personKeys: string[], tenan
 export async function roomMemberKeys(matrixRoomId: string, accounts: CallAccounts): Promise<string[] | undefined> {
   let localparts: string[];
   try {
-    const members = await readRoomMemberState(matrixRoomId, matrixAdminToken.value());
+    const members = await readRoomMemberState(matrixRoomId, matrixAdminToken.value(), ['join']);
     localparts = [...members.keys()].filter((lp) => !SERVICE_ACCOUNT_LOCALPARTS.has(lp));
   } catch (err) {
     logger.warn('videoCall: room state unreadable', { matrixRoomId, err: String(err) });

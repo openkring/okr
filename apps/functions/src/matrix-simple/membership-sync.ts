@@ -248,9 +248,12 @@ export interface GroupRoomDrift {
 
 /**
  * Read a room's `m.room.member` state as `localpart → displayname`, counting `join`
- * and `invite` alike (an outstanding invite is a seat that will be taken).
+ * and `invite` alike (an outstanding invite is a seat that will be taken). `memberships`
+ * narrows that — the video calls count only `join` (spec 1.187 §5).
  */
-export async function readRoomMemberState(roomId: string, adminToken: string): Promise<Map<string, string>> {
+export async function readRoomMemberState(
+  roomId: string, adminToken: string, memberships: readonly string[] = ['join', 'invite'],
+): Promise<Map<string, string>> {
   const resp = await fetch(
     `${MATRIX_HOMESERVER}/_synapse/admin/v1/rooms/${encodeURIComponent(roomId)}/state`,
     { headers: { Authorization: `Bearer ${adminToken}` } }
@@ -260,7 +263,7 @@ export async function readRoomMemberState(roomId: string, adminToken: string): P
   const members = new Map<string, string>();
   for (const e of data.state ?? []) {
     if (e.type !== 'm.room.member') continue;
-    if (!['join', 'invite'].includes(e.content['membership'] as string)) continue;
+    if (!memberships.includes(e.content['membership'] as string)) continue;
     const localpart = e.state_key.split(':')[0].substring(1).toLowerCase();
     members.set(localpart, (e.content['displayname'] as string) ?? '');
   }

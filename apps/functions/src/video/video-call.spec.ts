@@ -5,6 +5,7 @@ const h = vi.hoisted(() => {
   process.env['MATRIX_ADMIN_TOKEN'] = 'test-token';
   return {
     db: undefined as unknown,
+    /** localpart → membership ('join' | 'invite') */
     room: new Map<string, string>() as Map<string, string> | Error,
     rings: [] as { keys: string[]; callId: string }[],
     missed: [] as string[][],
@@ -13,9 +14,9 @@ const h = vi.hoisted(() => {
 vi.mock('firebase-admin/firestore', async (orig) => ({ ...(await orig<object>()), getFirestore: () => h.db }));
 vi.mock('../matrix-simple/membership-sync', async (orig) => ({
   ...(await orig<object>()),
-  readRoomMemberState: async () => {
+  readRoomMemberState: async (_roomId: string, _token: string, memberships: readonly string[] = ['join', 'invite']) => {
     if (h.room instanceof Error) throw h.room;
-    return h.room;
+    return new Map([...h.room].filter(([, membership]) => memberships.includes(membership)));
   },
 }));
 vi.mock('./video-call.push', () => ({
@@ -47,7 +48,7 @@ beforeEach(() => {
   h.missed = [];
 });
 
-const roomOf = (keys: string[]) => new Map(keys.map((k) => [k.toLowerCase(), k] as [string, string]));
+const roomOf = (keys: string[], membership = 'join') => new Map(keys.map((k) => [k.toLowerCase(), membership] as [string, string]));
 
 describe('startVideoCall', () => {
   it("refuses with 'not-enabled' when the tenant has no video block", async () => {
@@ -95,6 +96,14 @@ describe('startVideoCall', () => {
     const out = await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['BeatXy', 'KioskOnly', 'Foreign'] });
     expect(out).toMatchObject({ ok: true, rungKeys: ['BeatXy'] });
     expect(await call(startVideoCall, 'u-AnnaCaller', { origin: 'person', inviteeKeys: ['KioskOnly'] })).toEqual({ ok: false, reason: 'no-account' });
+  });
+
+  it('chat: only joined members count — an invited member is not rung, an invited caller is not a member', async () => {
+    h.room = new Map([...roomOf(['AnnaCaller']), ...roomOf(['BeatXy'], 'invite')]);
+    expect(await call(startVideoCall, 'u-AnnaCaller', { origin: 'chat', matrixRoomId: '!room:kring.ch' })).toEqual({ ok: false, reason: 'no-account' });
+    h.room = new Map([...roomOf(['AnnaCaller'], 'invite'), ...roomOf(['BeatXy'])]);
+    expect(await call(startVideoCall, 'u-AnnaCaller', { origin: 'chat', matrixRoomId: '!room:kring.ch' })).toEqual({ ok: false, reason: 'not-participant' });
+    expect(h.rings).toEqual([]);
   });
 
   it("chat: a caller who is not in the room is refused with 'not-participant'", async () => {
