@@ -1,0 +1,109 @@
+{
+  "title": "Offerte",
+  "filter": {
+    "all": "Tutte",
+    "free": "solo gratuite"
+  },
+  "show_closed": "Mostra concluse",
+  "my_listings": "I miei annunci",
+  "new_listing": "Nuovo annuncio",
+  "empty": "Qui non ci sono ancora annunci.",
+  "state": {
+    "draft": "Bozza",
+    "submitted": "In verifica",
+    "open": "Aperto",
+    "reserved": "riservato",
+    "closed": "Concluso"
+  },
+  "offered_by": "Offerto da",
+  "location": "Luogo",
+  "available": "Disponibile",
+  "handover": {
+    "label": "Consegna",
+    "pickup": "Ritiro",
+    "selfDismantle": "da smontare da sé",
+    "delivery": "Consegna",
+    "shipping": "Spedizione"
+  },
+  "questions": "Domande",
+  "message": "Messaggio",
+  "email": "E-mail",
+  "closed_banner": "Questo annuncio è concluso",
+  "form": {
+    "what_to_offer": "Cosa vuoi offrire?",
+    "title": "Titolo",
+    "description": "Descrizione",
+    "category": "Categoria",
+    "price": "Prezzo",
+    "amount": "Importo (CHF)",
+    "available_from": "Disponibile da",
+    "available_until": "fino al",
+    "location": "Luogo",
+    "location_hint": "Luogo o quartiere, non serve l’indirizzo",
+    "photos": "Foto",
+    "publish": "Pubblica",
+    "save_draft": "Salva come bozza"
+  },
+  "offer_kind": {
+    "sell": "Vendere",
+    "lend": "Prestare",
+    "rent": "Affittare",
+    "giveAway": "Regalare"
+  },
+  "price_kind": {
+    "free": "Gratis",
+    "negotiable": "Trattabile",
+    "fixed": "Prezzo fisso",
+    "onRequest": "Su richiesta"
+  },
+  "price": {
+    "free": "Gratis",
+    "negotiable": "trattabile",
+    "fixed": "prezzo fisso",
+    "on_request": "Prezzo su richiesta"
+  },
+  "price_period": {
+    "hour": "ora",
+    "day": "giorno",
+    "week": "settimana",
+    "month": "mese"
+  },
+  "availability": {
+    "now": "subito",
+    "from": "da",
+    "until": "fino al"
+  },
+  "action": {
+    "edit": "Modifica",
+    "publish": "Pubblica",
+    "submit": "Invia per verifica",
+    "approve": "Approva",
+    "reject": "Rifiuta",
+    "reserve": "Segna come riservato",
+    "unreserve": "Annulla la riserva",
+    "close": "Concludi",
+    "reopen": "Riapri",
+    "remove": "Rimuovi",
+    "share_link": "Condividi il link",
+    "cancel": "Annulla"
+  },
+  "notice": {
+    "new_for_review": "Nuovo annuncio da verificare",
+    "approved": "Il tuo annuncio è stato approvato",
+    "rejected": "Il tuo annuncio è stato rifiutato",
+    "new_inquiry": "Nuova richiesta per il tuo annuncio",
+    "expired": "Il tuo annuncio è scaduto ed è stato concluso"
+  },
+  "validation": {
+    "titleTooShort": "Il titolo deve avere almeno 3 caratteri.",
+    "titleTooLong": "Il titolo può avere al massimo 80 caratteri.",
+    "descriptionTooLong": "La descrizione può avere al massimo 4000 caratteri.",
+    "priceRequired": "Indica un importo.",
+    "untilBeforeFrom": "La data di fine è prima della data di inizio.",
+    "tooManyImages": "Hai scelto più foto di quelle consentite.",
+    "linkNotHttps": "I link devono iniziare con https://.",
+    "nameRequired": "Indica un nome.",
+    "maxImages": "Il numero di foto deve essere tra 0 e 20.",
+    "maxDuration": "La durata non può essere negativa."
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "title": "Angebote",
+  "filter": {
+    "all": "Alle",
+    "free": "nur gratis"
+  },
+  "show_closed": "Abgeschlossene anzeigen",
+  "my_listings": "Meine Inserate",
+  "new_listing": "Neues Inserat",
+  "empty": "Hier gibt es noch keine Inserate.",
+  "state": {
+    "draft": "Entwurf",
+    "submitted": "In Prüfung",
+    "open": "Offen",
+    "reserved": "reserviert",
+    "closed": "Abgeschlossen"
+  },
+  "offered_by": "Angeboten von",
+  "location": "Ort",
+  "available": "Verfügbar",
+  "handover": {
+    "label": "Übergabe",
+    "pickup": "Abholung",
+    "selfDismantle": "selbst demontieren",
+    "delivery": "Lieferung",
+    "shipping": "Versand"
+  },
+  "questions": "Fragen",
+  "message": "Nachricht",
+  "email": "E-Mail",
+  "closed_banner": "Dieses Inserat ist abgeschlossen",
+  "form": {
+    "what_to_offer": "Was möchtest du anbieten?",
+    "title": "Titel",
+    "description": "Beschreibung",
+    "category": "Kategorie",
+    "price": "Preis",
+    "amount": "Betrag (CHF)",
+    "available_from": "Verfügbar ab",
+    "available_until": "bis",
+    "location": "Ort",
+    "location_hint": "Ort oder Quartier, keine Adresse nötig",
+    "photos": "Fotos",
+    "publish": "Veröffentlichen",
+    "save_draft": "Als Entwurf speichern"
+  },
+  "offer_kind": {
+    "sell": "Verkaufen",
+    "lend": "Ausleihen",
+    "rent": "Vermieten",
+    "giveAway": "Verschenken"
+  },
+  "price_kind": {
+    "free": "Gratis",
+    "negotiable": "Verhandlungsbasis",
+    "fixed": "Festpreis",
+    "onRequest": "Auf Anfrage"
+  },
+  "price": {
+    "free": "Gratis",
+    "negotiable": "verhandelbar",
+    "fixed": "Festpreis",
+    "on_request": "Preis auf Anfrage"
+  },
+  "price_period": {
+    "hour": "Stunde",
+    "day": "Tag",
+    "week": "Woche",
+    "month": "Monat"
+  },
+  "availability": {
+    "now": "ab sofort",
+    "from": "ab",
+    "until": "bis"
+  },
+  "action": {
+    "edit": "Bearbeiten",
+    "publish": "Veröffentlichen",
+    "submit": "Zur Prüfung senden",
+    "approve": "Freigeben",
+    "reject": "Zurückweisen",
+    "reserve": "Als reserviert markieren",
+    "unreserve": "Reservierung aufheben",
+    "close": "Abschliessen",
+    "reopen": "Wieder öffnen",
+    "remove": "Entfernen",
+    "share_link": "Link teilen",
+    "cancel": "Abbrechen"
+  },
+  "notice": {
+    "new_for_review": "Neues Inserat zur Prüfung",
+    "approved": "Dein Inserat ist freigegeben",
+    "rejected": "Dein Inserat wurde zurückgewiesen",
+    "new_inquiry": "Neue Anfrage zu deinem Inserat",
+    "expired": "Dein Inserat ist abgelaufen und wurde abgeschlossen"
+  },
+  "validation": {
+    "titleTooShort": "Der Titel braucht mindestens 3 Zeichen.",
+    "titleTooLong": "Der Titel darf höchstens 80 Zeichen lang sein.",
+    "descriptionTooLong": "Die Beschreibung darf höchstens 4000 Zeichen lang sein.",
+    "priceRequired": "Bitte gib einen Betrag an.",
+    "untilBeforeFrom": "Das Enddatum liegt vor dem Startdatum.",
+    "tooManyImages": "Du hast mehr Fotos gewählt als erlaubt.",
+    "linkNotHttps": "Links müssen mit https:// beginnen.",
+    "nameRequired": "Bitte gib einen Namen an.",
+    "maxImages": "Die Zahl der Fotos muss zwischen 0 und 20 liegen.",
+    "maxDuration": "Die Laufzeit darf nicht negativ sein."
+  }
+}

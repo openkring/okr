@@ -1,0 +1,109 @@
+{
+  "title": "Offers",
+  "filter": {
+    "all": "All",
+    "free": "free only"
+  },
+  "show_closed": "Show closed",
+  "my_listings": "My listings",
+  "new_listing": "New listing",
+  "empty": "There are no listings here yet.",
+  "state": {
+    "draft": "Draft",
+    "submitted": "Under review",
+    "open": "Open",
+    "reserved": "reserved",
+    "closed": "Closed"
+  },
+  "offered_by": "Offered by",
+  "location": "Place",
+  "available": "Available",
+  "handover": {
+    "label": "Handover",
+    "pickup": "Pickup",
+    "selfDismantle": "dismantle yourself",
+    "delivery": "Delivery",
+    "shipping": "Shipping"
+  },
+  "questions": "Questions",
+  "message": "Message",
+  "email": "Email",
+  "closed_banner": "This listing is closed",
+  "form": {
+    "what_to_offer": "What would you like to offer?",
+    "title": "Title",
+    "description": "Description",
+    "category": "Category",
+    "price": "Price",
+    "amount": "Amount (CHF)",
+    "available_from": "Available from",
+    "available_until": "until",
+    "location": "Place",
+    "location_hint": "Town or neighbourhood, no address needed",
+    "photos": "Photos",
+    "publish": "Publish",
+    "save_draft": "Save as draft"
+  },
+  "offer_kind": {
+    "sell": "Sell",
+    "lend": "Lend",
+    "rent": "Rent out",
+    "giveAway": "Give away"
+  },
+  "price_kind": {
+    "free": "Free",
+    "negotiable": "Or nearest offer",
+    "fixed": "Fixed price",
+    "onRequest": "On request"
+  },
+  "price": {
+    "free": "Free",
+    "negotiable": "negotiable",
+    "fixed": "fixed price",
+    "on_request": "Price on request"
+  },
+  "price_period": {
+    "hour": "hour",
+    "day": "day",
+    "week": "week",
+    "month": "month"
+  },
+  "availability": {
+    "now": "available now",
+    "from": "from",
+    "until": "until"
+  },
+  "action": {
+    "edit": "Edit",
+    "publish": "Publish",
+    "submit": "Submit for review",
+    "approve": "Approve",
+    "reject": "Reject",
+    "reserve": "Mark as reserved",
+    "unreserve": "Cancel reservation",
+    "close": "Close",
+    "reopen": "Reopen",
+    "remove": "Remove",
+    "share_link": "Share link",
+    "cancel": "Cancel"
+  },
+  "notice": {
+    "new_for_review": "New listing waiting for review",
+    "approved": "Your listing has been approved",
+    "rejected": "Your listing was rejected",
+    "new_inquiry": "New inquiry about your listing",
+    "expired": "Your listing expired and was closed"
+  },
+  "validation": {
+    "titleTooShort": "The title needs at least 3 characters.",
+    "titleTooLong": "The title can be at most 80 characters long.",
+    "descriptionTooLong": "The description can be at most 4000 characters long.",
+    "priceRequired": "Please enter an amount.",
+    "untilBeforeFrom": "The end date is before the start date.",
+    "tooManyImages": "You picked more photos than allowed.",
+    "linkNotHttps": "Links must start with https://.",
+    "nameRequired": "Please enter a name.",
+    "maxImages": "The number of photos must be between 0 and 20.",
+    "maxDuration": "The duration cannot be negative."
+  }
+}
