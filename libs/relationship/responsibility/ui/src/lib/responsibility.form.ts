@@ -59,7 +59,7 @@ import { LowercaseWordMask } from '@okr/shared-config';
                     <ion-item lines="none">
                       <ion-text [color]="aliasStateColor()">{{ stateText }}</ion-text>
                       @if (showResend()) {
-                        <ion-button slot="end" fill="clear" (click)="resendConfirmation.emit()">{{ i18n().alias_resend() }}</ion-button>
+                        <ion-button slot="end" fill="clear" [disabled]="resending()" (click)="resendConfirmation.emit()">{{ i18n().alias_resend() }}</ion-button>
                       }
                     </ion-item>
                   }
@@ -178,6 +178,8 @@ export class ResponsibilityForm {
   public readonly mailAlias = input<MailAliasModel | undefined>();
   /** first name of whoever currently holds the role (delegate while active, else responsible) */
   public readonly holderName = input('');
+  /** true while a resend runs; disables the button */
+  public readonly resending = input(false);
 
   public valid = output<boolean>();
   public dirty = output<boolean>();

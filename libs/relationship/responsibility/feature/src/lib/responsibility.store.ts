@@ -1,11 +1,11 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
-import { AlertController, ModalController } from '@ionic/angular';
+import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { AppStore, MultiSelectModal, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
-import { confirm } from '@okr/shared-util-angular';
+import { confirm, showToast } from '@okr/shared-util-angular';
 import { CategoryListModel, MailAliasModel, PersonModel, ResponsibilityModel } from '@okr/shared-models';
 import { debugListLoaded, isPerson, isValidAt, nameMatches } from '@okr/shared-util-core';
 import { END_FUTURE_DATE_STR } from '@okr/shared-constants';
@@ -37,6 +37,7 @@ export const ResponsibilityStore = signalStore(
     responsibilityService: inject(ResponsibilityService),
     alertController: inject(AlertController),
     modalController: inject(ModalController),
+    toastController: inject(ToastController),
     i18nService: inject(I18nService)
   })),
   withProps((store) => ({
@@ -120,15 +121,17 @@ export const ResponsibilityStore = signalStore(
     /** Addresses already used as managed alias by the tenant's OTHER responsibilities (lower-cased). */
     takenAddresses(okey: string): string[] {
       return store.allResponsibilities()
-        .filter(r => r.hasManagedAlias && r.okey !== okey && !!r.email)
+        .filter(r => r.hasManagedAlias && !r.isArchived && r.okey !== okey && !!r.email)
         .map(r => r.email.trim().toLowerCase());
     },
 
     async resendConfirmation(okey: string): Promise<void> {
       try {
         await store.responsibilityService.resendMailAliasConfirmation(okey);
+        await showToast(store.toastController, store.i18n.alias_resend_conf());
       } catch (error) {
         console.error('ResponsibilityStore.resendConfirmation: ', error);
+        await showToast(store.toastController, store.i18n.alias_resend_error());
       }
     },
 

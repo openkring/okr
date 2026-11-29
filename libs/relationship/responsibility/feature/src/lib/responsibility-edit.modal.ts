@@ -48,7 +48,8 @@ import { ResponsibilityStore } from './responsibility.store';
           [takenAddresses]="takenAddresses()"
           [mailAlias]="mailAlias.value()"
           [holderName]="holderName()"
-          (resendConfirmation)="store.resendConfirmation(responsibility().okey)"
+          [resending]="resending()"
+          (resendConfirmation)="resend()"
           (selectParent)="selectParent()"
           (selectResponsible)="selectResponsibleAvatar()"
           (selectDelegate)="selectDelegateAvatar()"
@@ -91,6 +92,7 @@ export class ResponsibilityEditModal {
     params: () => ({ okey: this.responsibility().okey, domain: this.aliasDomain(), isNew: this.isNew() }),
     stream: ({ params }) => this.store.mailAlias(params.domain && !params.isNew ? params.okey : ''),
   });
+  protected readonly resending = signal(false);
   protected readonly holderName = computed(() => {
     const r = this.formData();
     if (!r) return '';
@@ -129,6 +131,17 @@ export class ResponsibilityEditModal {
     const okey = this.responsibility().okey;
     if (!okey) return;
     await this.avatarService.saveAvatarPhoto(photo, okey, this.tenantId(), ResponsibilityModelName);
+  }
+
+  /** one resend at a time, so repeated clicks do not send repeated mails */
+  protected async resend(): Promise<void> {
+    if (this.resending()) return;
+    this.resending.set(true);
+    try {
+      await this.store.resendConfirmation(this.responsibility().okey);
+    } finally {
+      this.resending.set(false);
+    }
   }
 
   protected onFormDataChange(formData: ResponsibilityModel): void {

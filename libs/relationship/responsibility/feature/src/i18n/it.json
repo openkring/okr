@@ -107,20 +107,22 @@
   },
   "alias": {
     "label": "Inoltro e-mail tramite il dominio del club",
-    "helper": "Le e-mail a questo indirizzo arrivano alla persona che ricopre attualmente l'incarico.",
+    "helper": "Le e-mail a questo indirizzo arrivano alla persona che ricopre attualmente la carica.",
     "state": {
-      "pending": "L'inoltro è in fase di configurazione.",
+      "pending": "L’inoltro è in fase di configurazione.",
       "active": "Inoltro attivo.",
-      "unconfirmed": "L'inoltro è in attesa della conferma di {name}."
+      "unconfirmed": "L’inoltro è in attesa della conferma di {name}."
     },
     "resend": "Invia di nuovo la conferma",
     "error": {
-      "domain": "L'indirizzo deve terminare con {domain}.",
+      "domain": "L’indirizzo deve terminare con {domain}.",
       "localPart": "Indica la parte prima della @ (minuscole, cifre, punto, trattino).",
       "reserved": "Questo indirizzo è riservato al dominio del club.",
       "taken": "Questo indirizzo è già assegnato.",
       "noTarget": "{name} non ha un indirizzo e-mail registrato.",
-      "provider": "Non è stato possibile configurare l'inoltro. Riproviamo questa notte."
-    }
+      "provider": "Non è stato possibile configurare l’inoltro. Riproviamo questa notte."
+    },
+    "resend_conf": "Conferma inviata.",
+    "resend_error": "Non è stato possibile inviare la conferma. Riprova più tardi."
   }
 }

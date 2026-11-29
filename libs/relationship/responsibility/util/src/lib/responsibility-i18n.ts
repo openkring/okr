@@ -62,6 +62,8 @@ export const RESPONSIBILITY_I18N_KEYS = {
   alias_state_active:              PFX + 'alias.state.active',
   alias_state_unconfirmed:         PFX + 'alias.state.unconfirmed',
   alias_resend:                    PFX + 'alias.resend',
+  alias_resend_conf:               PFX + 'alias.resend_conf',
+  alias_resend_error:              PFX + 'alias.resend_error',
   alias_error_domain:              PFX + 'alias.error.domain',
   alias_error_localPart:           PFX + 'alias.error.localPart',
   alias_error_reserved:            PFX + 'alias.error.reserved',

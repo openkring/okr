@@ -115,12 +115,14 @@
     },
     "resend": "Renvoyer la confirmation",
     "error": {
-      "domain": "L'adresse doit se terminer par {domain}.",
+      "domain": "L’adresse doit se terminer par {domain}.",
       "localPart": "Indique la partie avant le @ (minuscules, chiffres, point, tiret).",
       "reserved": "Cette adresse est réservée pour le domaine du club.",
       "taken": "Cette adresse est déjà attribuée.",
-      "noTarget": "{name} n'a pas indiqué d'adresse e-mail.",
-      "provider": "La redirection n'a pas pu être configurée. Nous réessayons cette nuit."
-    }
+      "noTarget": "{name} n’a pas indiqué d’adresse e-mail.",
+      "provider": "La redirection n’a pas pu être configurée. Nous réessayons cette nuit."
+    },
+    "resend_conf": "Confirmation envoyée.",
+    "resend_error": "La confirmation n’a pas pu être envoyée. Réessaie plus tard."
   }
 }

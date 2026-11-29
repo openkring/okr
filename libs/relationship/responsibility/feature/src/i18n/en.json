@@ -121,6 +121,8 @@
       "taken": "This address is already taken.",
       "noTarget": "{name} has no email address on file.",
       "provider": "Forwarding could not be set up. We will try again tonight."
-    }
+    },
+    "resend_conf": "Confirmation sent.",
+    "resend_error": "The confirmation could not be sent. Please try again later."
   }
 }

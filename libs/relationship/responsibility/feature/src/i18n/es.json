@@ -121,6 +121,8 @@
       "taken": "Esta dirección ya está asignada.",
       "noTarget": "{name} no tiene ninguna dirección de correo guardada.",
       "provider": "No se pudo configurar el reenvío. Lo intentamos de nuevo esta noche."
-    }
+    },
+    "resend_conf": "Confirmación enviada.",
+    "resend_error": "No se pudo enviar la confirmación. Inténtalo de nuevo más tarde."
   }
 }
