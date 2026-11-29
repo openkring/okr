@@ -28,6 +28,12 @@ export class ResponsibilityModel implements OkrModel, SearchableModel, NamedMode
   /** public contact address of the role, typically a club alias (e.g. praesident@club.ch); may be published */
   public email = '';
 
+  /**
+   * true ⇒ the sync keeps `email` as a mail alias at the mail provider that forwards to the
+   * responsible (and delegate). `email` stays the published address either way (spec 1.186).
+   */
+  public hasManagedAlias = false;
+
   public parentKey = '';   // "modelType.okey" of the parent org/group/person this responsibility belongs to
 
   public responsibleAvatar: AvatarInfo | undefined;   // Person or Group

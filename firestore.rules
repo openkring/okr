@@ -1725,6 +1725,8 @@ service cloud.firestore {
     // Written only by submitForm (Admin SDK); authors read it for «7 von 8 Antworten». No personal data.
     match /formStats/{id}          { allow read: if isContentManager() && tenantRead(); allow write: if false; }
     match /periods/{id}            { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
+    // Managed mail aliases (spec 1.186): sync state, written by Cloud Functions only.
+    match /mailAliases/{id}        { allow read: if isPrivileged() && tenantRead(); allow write: if false; }
     match /responsibilities/{id}   { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
     match /vat-codes/{id}          { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
     // workflow-rules decide who gets notified about a membership event (spec 1.35).

@@ -94,6 +94,10 @@ export class AppConfig {
    * is visible to the client too (the email composer warns when a sender leaves this domain).
    */
   public emailDomain = '';
+  /** id of this tenant's mail hosting at the mail provider (spec 1.186); `''` ⇒ no managed aliases */
+  public mailHostingId = '';
+  /** id of this tenant's domain at the domain provider (spec 1.186); `''` ⇒ none */
+  public domainProviderId = '';
 
   /**
    * Default sender/recipient the email composer prefills, e.g. `kommunikation@seeclub.org`.

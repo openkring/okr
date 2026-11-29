@@ -106,6 +106,7 @@ export * from './lib/external-report.model';
 export * from './lib/regasoft.model';
 export * from './lib/reservation.model';
 export * from './lib/reservation-apply.model';
+export * from './lib/mail-alias.model';
 export * from './lib/responsibility.model';
 export * from './lib/resource.model';
 export * from './lib/roles';

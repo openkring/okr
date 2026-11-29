@@ -52,6 +52,18 @@ export class GroupModel implements OkrModel, NamedModel, SearchableModel, Tagged
   public hasMembers = true;
 
   /**
+   * Public contact address of the group, typically a club alias (e.g. vorstand@club.ch); may be
+   * published. Absent on legacy docs — read as `email ?? ''` (spec 1.186).
+   */
+  public email = '';
+  /**
+   * true ⇒ the sync keeps `email` as a mail alias at the mail provider that forwards to the group's
+   * members. `email` stays the published address either way. Absent on legacy docs — read as
+   * `hasManagedAlias ?? false` (spec 1.186).
+   */
+  public hasManagedAlias = false;
+
+  /**
    * The Matrix room ID (`!opaque:server`) of this group's chat, persisted the first
    * time the room is resolved or created by a Cloud Function. All Matrix CFs resolve
    * the room by this field first, so every CF agrees on a single room and duplicate
