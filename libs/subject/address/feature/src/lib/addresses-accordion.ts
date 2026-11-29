@@ -20,6 +20,8 @@ import { AddressStore } from "./addresses.store";
     IonAccordion, IonItem, IonLabel, IonButton, IonIcon, IonList
   ],
   styles: [`
+    /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
+    ion-item[slot="header"] ion-button { --color: currentColor; }
     ion-icon {
       padding-right: 5px;
     }
@@ -31,12 +33,12 @@ import { AddressStore } from "./addresses.store";
         <ion-label>{{ title() }}</ion-label>
         @if(canSeeHistory()) {
           <ion-button fill="clear" size="default" [attr.aria-label]="store.i18n.history_title()" (click)="showHistory($event)">
-            <ion-icon color="secondary" slot="icon-only" src="{{ 'archive' | svgIcon }}" />
+            <ion-icon slot="icon-only" src="{{ 'archive' | svgIcon }}" />
           </ion-button>
         }
         @if(!isReadOnly()) {
           <ion-button fill="clear" (click)="add()" size="default">
-            <ion-icon color="secondary" slot="icon-only" src="{{ 'add-circle' | svgIcon }}" />
+            <ion-icon slot="icon-only" src="{{ 'add-circle' | svgIcon }}" />
           </ion-button>
         }
     </ion-item>

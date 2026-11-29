@@ -20,7 +20,9 @@ import { MembershipStore } from './membership.store';
   ],
   providers: [MembershipStore],
   styles: [`
-      ion-avatar { width: 30px; height: 30px;  background-color: var(--ion-color-light);}
+    /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
+    ion-item[slot="header"] ion-button { --color: currentColor; }
+    ion-avatar { width: 30px; height: 30px;  background-color: var(--ion-color-light);}
   `],
   template: `
   <ion-accordion toggle-icon-slot="start" value="memberships">
@@ -28,7 +30,7 @@ import { MembershipStore } from './membership.store';
       <ion-label>{{ accordionTitle() }}</ion-label>
       @if(!isReadOnly()) {
         <ion-button fill="clear" (click)="add()" size="default">
-          <ion-icon color="secondary" slot="icon-only" src="{{'add-circle' | svgIcon }}" />
+          <ion-icon slot="icon-only" src="{{'add-circle' | svgIcon }}" />
         </ion-button>
       }
     </ion-item>

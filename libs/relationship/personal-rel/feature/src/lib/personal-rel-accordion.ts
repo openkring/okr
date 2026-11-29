@@ -23,6 +23,8 @@ import { PersonalRelStore } from './personal-rel.store';
   ],
   providers: [PersonalRelStore],
   styles: [`
+    /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
+    ion-item[slot="header"] ion-button { --color: currentColor; }
     .list-avatar { margin-top: 0px; margin-bottom: 0px; width: 30px; height: 30px; }
   `],
   template: `
@@ -31,7 +33,7 @@ import { PersonalRelStore } from './personal-rel.store';
       <ion-label>{{ accordionTitle() }}</ion-label>
       @if(!isReadOnly()) {
         <ion-button fill="clear" (click)="add()" size="default">
-          <ion-icon color="secondary" slot="icon-only" src="{{'add-circle' | svgIcon }}" />
+          <ion-icon slot="icon-only" src="{{'add-circle' | svgIcon }}" />
         </ion-button>
       }
     </ion-item>

@@ -24,6 +24,8 @@ import { MembershipStore } from './membership.store';
   ],
   providers: [MembershipStore],
   styles: [`
+    /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
+    ion-item[slot="header"] ion-button { --color: currentColor; }
     ion-thumbnail { width: 30px; height: 30px; }
     ion-select { max-width: 120px; }
   `],
@@ -44,7 +46,7 @@ import { MembershipStore } from './membership.store';
       }
       @if(!isReadOnly()) {
         <ion-button fill="clear" slot="end" (click)="add()" size="default">
-          <ion-icon color="secondary" slot="icon-only" src="{{'add-circle' | svgIcon }}" />
+          <ion-icon slot="icon-only" src="{{'add-circle' | svgIcon }}" />
         </ion-button>
       }
     </ion-item>

@@ -15,6 +15,10 @@ import { ResponsibilityStore } from './responsibility.store';
     IonAccordion, IonAccordionGroup, IonList, IonItem, IonLabel, IonButton, IonIcon,
   ],
   providers: [ResponsibilityStore],
+  styles: [`
+    /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
+    ion-item[slot="header"] ion-button { --color: currentColor; }
+  `],
   template: `
     <ion-accordion-group>
       <ion-accordion value="responsibilities">

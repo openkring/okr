@@ -19,6 +19,8 @@ import { DocumentStore } from './document.store';
   ],
   providers: [DocumentStore],
   styles: [`
+    /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
+    ion-item[slot="header"] ion-button { --color: currentColor; }
     .info { font-size: 0.6rem; }
     .fileName { font-size: 0.9rem; }
     .header-icon {
@@ -39,7 +41,7 @@ import { DocumentStore } from './document.store';
       <okr-count-pill slot="end" [count]="documents().length" />
       @if(!isReadOnly()) {
         <ion-button fill="clear" (click)="add()" size="default">
-          <ion-icon color="secondary" slot="icon-only" src="{{'add-circle' | svgIcon }}" />
+          <ion-icon slot="icon-only" src="{{'add-circle' | svgIcon }}" />
         </ion-button>
       }
     </ion-item>

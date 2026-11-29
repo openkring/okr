@@ -18,6 +18,8 @@ import { OwnershipStore } from './ownership.store';
   ],
   providers: [OwnershipStore],
   styles: [`
+    /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
+    ion-item[slot="header"] ion-button { --color: currentColor; }
       ion-avatar { width: 30px; height: 30px;  background-color: var(--ion-color-light);}
     `],
   template: `
@@ -26,7 +28,7 @@ import { OwnershipStore } from './ownership.store';
         <ion-label>{{ accordionTitle() }}</ion-label>
         @if(!readOnly()) {
           <ion-button fill="clear" (click)="add()" size="default">
-            <ion-icon color="secondary" slot="icon-only" src="{{'add-circle' | svgIcon }}" />
+            <ion-icon slot="icon-only" src="{{'add-circle' | svgIcon }}" />
           </ion-button>
         }
       </ion-item>
