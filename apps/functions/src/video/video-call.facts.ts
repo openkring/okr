@@ -8,7 +8,7 @@ import { CallModel, type UserModel } from '@okr/shared-models';
 import { isKioskOnly } from '@okr/shared-util-core';
 import { isVideoEnabledIn } from '@okr/video-util';
 import { accountsInTenant, type UserAccount } from '../srv/push';
-import { matrixAdminToken } from '../matrix-simple/shared';
+import { checkRateLimit, matrixAdminToken } from '../matrix-simple/shared';
 import { readRoomMemberState, SERVICE_ACCOUNT_LOCALPARTS } from '../matrix-simple/membership-sync';
 import type { CallPerson } from './video-call.logic';
 
@@ -52,7 +52,16 @@ export async function isVideoOnFor(db: Firestore, tenantId: string): Promise<boo
   return isVideoEnabledIn(cfg.data()?.['enabledFeatures']);
 }
 
-/** An account that may take part in a video call: anything but a kiosk-only account. */
+/** Rings per uid and window, shared by startVideoCall and inviteToVideoCall (spec 1.187 §5: 30 / hour). */
+export const VIDEO_RING_RATE_LIMIT = 30;
+export const VIDEO_RING_RATE_WINDOW_MS = 3_600_000;
+
+/** Burst brake against ringing spam; throws `resource-exhausted` past 30 rings per hour. */
+export function checkRingRateLimit(uid: string): void {
+  checkRateLimit(uid, 'startVideoCall', VIDEO_RING_RATE_LIMIT, VIDEO_RING_RATE_WINDOW_MS);
+}
+
+/** An account that may take part in a video call — caller or invitee: anything but a kiosk-only account. */
 export function isCallableAccount(account: UserAccount): boolean {
   return !isKioskOnly({ roles: account.roles ?? {} } as unknown as UserModel);
 }

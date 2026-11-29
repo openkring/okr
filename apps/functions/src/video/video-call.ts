@@ -23,18 +23,17 @@ import {
 } from '@okr/video-util';
 import { jitsiAppSecret } from '../calendar/online-meeting';
 import { isValidCalEventKey, signJitsiJwt } from '../calendar/online-meeting.logic';
-import { matrixAdminToken, checkRateLimit } from '../matrix-simple/shared';
+import { matrixAdminToken } from '../matrix-simple/shared';
 import { answer, invite, leave, newCall, rejoin, videoCallRoomName, type CallPerson } from './video-call.logic';
-import { callablePersons, callFromDoc, callToDoc, isVideoOnFor, readCaller, roomMemberKeys, type VideoCaller } from './video-call.facts';
+import {
+  callablePersons, callFromDoc, callToDoc, checkRingRateLimit, isCallableAccount, isVideoOnFor, readCaller, roomMemberKeys, type VideoCaller,
+} from './video-call.facts';
 import { sendMissedPush, sendRingPush } from './video-call.push';
 
 const OPTIONS: CallableOptions = { cors: true, region: 'europe-west6', enforceAppCheck: true, secrets: [jitsiAppSecret] };
 
 /** Upper bound of keys one request may name — the picker never sends more; a guard against fan-out. */
 const MAX_INVITEE_KEYS = 50;
-
-/** Same rate as `sendCallNotification`: a burst brake against ringing spam. */
-const RING_RATE_LIMIT = 30;
 
 const refuse = (reason: VideoCallRefusal): VideoCallRefused => ({ ok: false, reason });
 
@@ -107,7 +106,8 @@ export const startVideoCall = onCall(
     const db = getFirestore();
     const caller = await gate(request, db);
     if (isRefused(caller)) return caller;
-    checkRateLimit(caller.uid, 'startVideoCall', RING_RATE_LIMIT);
+    if (!isCallableAccount(caller.account)) return refuse('no-account');
+    checkRingRateLimit(caller.uid);
 
     const input = (request.data ?? {}) as { inviteeKeys?: unknown; origin?: unknown; matrixRoomId?: unknown };
     const origin = input.origin;
@@ -177,7 +177,8 @@ export const inviteToVideoCall = onCall(OPTIONS, async (request): Promise<Invite
   const db = getFirestore();
   const caller = await gate(request, db);
   if (isRefused(caller)) return caller;
-  checkRateLimit(caller.uid, 'startVideoCall', RING_RATE_LIMIT);
+  if (!isCallableAccount(caller.account)) return refuse('no-account');
+  checkRingRateLimit(caller.uid);
   const { callId, inviteeKeys } = (request.data ?? {}) as { callId?: unknown; inviteeKeys?: unknown };
   if (!isDocId(callId) || !isKeyList(inviteeKeys) || inviteeKeys.length === 0) return refuse('invalid');
 
