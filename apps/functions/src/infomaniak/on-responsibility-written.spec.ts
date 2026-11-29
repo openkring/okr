@@ -84,4 +84,14 @@ describe('onResponsibilityDocWritten', () => {
     expect((h.sync.mock.calls[0] as unknown[])[1]).toMatchObject({ isArchived: true, hasManagedAlias: false });
     expect(h.read.filter((x) => x.startsWith('app-config/'))).toEqual([]);
   });
+
+  it('removes the old alias under the row tenant first when the responsibility moved to another tenant', async () => {
+    h.sync.mockClear();
+    h.docs['mailAliases/responsibility_r1'] = { tenants: ['a'] };
+    await run(role({ tenants: ['b'], email: 'old@b.ch' }), role({ tenants: ['b'] }));
+    const hosts = h.sync.mock.calls.map((c) => (c as unknown[])[0] as { mailHostingId: string }).map((d) => d.mailHostingId);
+    const rs = h.sync.mock.calls.map((c) => (c as unknown[])[1] as ResponsibilityModel);
+    expect(hosts).toEqual(['A-host', 'B-host']);
+    expect(rs.map((r) => r.isArchived)).toEqual([true, false]);
+  });
 });

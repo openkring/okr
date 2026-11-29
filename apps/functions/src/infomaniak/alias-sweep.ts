@@ -4,7 +4,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, MailAliasCollection, ResponsibilityCollection, ResponsibilityModel } from '@okr/shared-models';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
-import { syncScope } from './alias-scope';
+import { syncPlan } from './alias-scope';
 import { firestoreAliasStore, syncResponsibilityAlias } from './alias-sync';
 import { firestoreTargetReader } from './alias-targets';
 import { createInfomaniakClient, describeError, infomaniakApiToken, InfomaniakError } from './infomaniak-client';
@@ -40,7 +40,7 @@ function defaultIo(): SweepIo {
       return snap.docs.map((d) => Object.assign(new ResponsibilityModel(''), d.data(), { okey: d.id }));
     },
     async aliasRows() {
-      // single-field inequality, no composite index; the responsibility prefix is filtered here
+      // the store always writes `state`, so `!=` misses no row; single-field inequality, no composite index; the responsibility prefix is filtered here
       const snap = await db.collection(MailAliasCollection).where('state', '!=', 'disabled').get();
       return snap.docs
         .filter((d) => String(d.data()['sourceKey'] ?? '').startsWith(RESPONSIBILITY_PREFIX))
@@ -89,15 +89,15 @@ export async function runMailAliasSweep(now: Date, io: SweepIo = defaultIo()): P
     let r: ResponsibilityModel | undefined;
     try {
       r = await load();
-      const scope = syncScope(r, rowByOkey.get(r.okey));
-      const tenantId = scope.mailTenant;
-      let mail: TenantMail | undefined = { mailHostingId: '', emailDomain: '' };
-      if (tenantId) {
-        if (!mailByTenant.has(tenantId)) mailByTenant.set(tenantId, await io.tenantMail(tenantId));
-        mail = mailByTenant.get(tenantId);
+      for (const step of syncPlan(r, rowByOkey.get(r.okey))) {
+        let mail: TenantMail | undefined = { mailHostingId: '', emailDomain: '' };
+        if (step.mailTenant) {
+          if (!mailByTenant.has(step.mailTenant)) mailByTenant.set(step.mailTenant, await io.tenantMail(step.mailTenant));
+          mail = mailByTenant.get(step.mailTenant);
+        }
+        if (!mail) continue;
+        await io.sync(step.responsibility, mail, now);
       }
-      if (!mail) continue;
-      await io.sync(scope.responsibility, mail, now);
       synced++;
     } catch (e) {
       if (e instanceof InfomaniakError && e.retryable) {

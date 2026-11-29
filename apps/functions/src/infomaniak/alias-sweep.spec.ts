@@ -116,4 +116,13 @@ describe('runMailAliasSweep', () => {
     await runMailAliasSweep(new Date(), io([Object.assign(role('m'), { tenants: ['b', 'a'] })], sync, () => 0, []));
     expect(sync).not.toHaveBeenCalled();
   });
+
+  it('removes the alias under the row tenant first when the responsibility moved to another tenant', async () => {
+    const moved = role('m', 'b');
+    const seen: string[] = [];
+    const sync = vi.fn(async (_r: ResponsibilityModel, _m: unknown) => undefined);
+    const base = io([moved], sync, () => 0, [row('m', { tenants: ['a'] })]);
+    await runMailAliasSweep(new Date(), { ...base, tenantMail: async (t) => { seen.push(t); return { mailHostingId: `${t}-host`, emailDomain: 'club.ch' }; } });
+    expect(sync.mock.calls.map((c) => [c[0].tenants, (c[1] as { mailHostingId: string }).mailHostingId, c[0].isArchived])).toEqual([[['a'], 'a-host', true], [['b'], 'b-host', false]]);
+  });
 });

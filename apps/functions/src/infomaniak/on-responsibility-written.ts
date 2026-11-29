@@ -5,7 +5,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, MailAliasCollection, ResponsibilityCollection, ResponsibilityModel, mailAliasDocId } from '@okr/shared-models';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
-import { syncScope } from './alias-scope';
+import { syncPlan } from './alias-scope';
 import { firestoreAliasStore, syncResponsibilityAlias } from './alias-sync';
 import { firestoreTargetReader } from './alias-targets';
 import { createInfomaniakClient, describeError, infomaniakApiToken } from './infomaniak-client';
@@ -40,21 +40,19 @@ export const onResponsibilityDocWritten = onDocumentWritten(
     const r = after ?? Object.assign(before as ResponsibilityModel, { isArchived: true });
     try {
       const db = getFirestore();
-      let scope = { responsibility: r, mailTenant: r.tenants[0] as string | undefined };
-      if (r.tenants.length !== 1) {
-        const row = (await db.collection(MailAliasCollection).doc(mailAliasDocId(`responsibility.${r.okey}`)).get()).data();
-        scope = syncScope(r, row ? { tenants: (row['tenants'] ?? []) as string[] } : undefined);
+      const row = (await db.collection(MailAliasCollection).doc(mailAliasDocId(`responsibility.${r.okey}`)).get()).data();
+      for (const step of syncPlan(r, row ? { tenants: (row['tenants'] ?? []) as string[] } : undefined)) {
+        const config = step.mailTenant ? ((await db.collection(AppConfigCollection).doc(step.mailTenant).get()).data() ?? {}) : {};
+        await syncResponsibilityAlias({
+          client: createInfomaniakClient(infomaniakApiToken.value()),
+          reader: firestoreTargetReader(db),
+          store: firestoreAliasStore(db),
+          mailHostingId: String(config['mailHostingId'] ?? ''),
+          emailDomain: String(config['emailDomain'] ?? ''),
+          today: getTodayStr(DateFormat.StoreDate),
+          now: new Date().toISOString(),
+        }, step.responsibility);
       }
-      const config = scope.mailTenant ? ((await db.collection(AppConfigCollection).doc(scope.mailTenant).get()).data() ?? {}) : {};
-      await syncResponsibilityAlias({
-        client: createInfomaniakClient(infomaniakApiToken.value()),
-        reader: firestoreTargetReader(db),
-        store: firestoreAliasStore(db),
-        mailHostingId: String(config['mailHostingId'] ?? ''),
-        emailDomain: String(config['emailDomain'] ?? ''),
-        today: getTodayStr(DateFormat.StoreDate),
-        now: new Date().toISOString(),
-      }, scope.responsibility);
     } catch (e) {
       // no retry: the nightly sweep revisits managed responsibilities and every alias row that is not disabled
       logger.error(`onResponsibilityDocWritten: sync of responsibility ${id} failed`, { error: describeError(e) });

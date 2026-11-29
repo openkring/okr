@@ -127,6 +127,13 @@ describe('syncResponsibilityAlias', () => {
       expect(result).toMatchObject({ state: 'error', error: 'no-mail-hosting', providerId: 'red-1', targetsHash: targetsHash(['anna@x.ch']) });
       expect(writes).toEqual([result]);
     });
+    it('an archived stand-in with no hosting and no providerId writes disabled, not an error', async () => {
+      const { client, calls } = fakeClient();
+      const { store } = fakeStore(row({ providerId: '', state: 'error', error: 'no-mail-hosting' }));
+      const result = await syncResponsibilityAlias(deps(client, store, { mailHostingId: '', emailDomain: '' }), role({ hasManagedAlias: false, isArchived: true }));
+      expect(calls).toEqual([]);
+      expect(result.state).toBe('disabled');
+    });
     it('never-synced responsibility without alias writes nothing', async () => {
       const { client, calls } = fakeClient();
       const { store, writes } = fakeStore();
