@@ -154,3 +154,7 @@ export function createInfomaniakClient(token: string, fetchFn: typeof fetch = fe
     },
   };
 }
+
+/** An error as safe to log: the provider message can echo a target address, so only its kind and status are kept. */
+export const describeError = (e: unknown): string =>
+  e instanceof InfomaniakError ? `InfomaniakError ${e.status}` : e instanceof Error ? e.name : typeof e;

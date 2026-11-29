@@ -36,6 +36,8 @@ import { runPostReconcile } from '../pingen/reconcile';
 import { runContactsDavRebuild } from '../contacts-dav/book';
 import { runResidenceSwitch } from '../address/residence-switch';
 import { isSundayInZurich, runLedgerBalanceWeekly } from '../ledger/ledger-books';
+import { runMailAliasSweep } from '../infomaniak/alias-sweep';
+import { infomaniakApiToken } from '../infomaniak/infomaniak-client';
 import { pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pingen/pingen-client';
 
 const REGION = 'europe-west6';
@@ -63,6 +65,8 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'contactsDavRebuild', run: runContactsDavRebuild },
   // spec 1.177: Sundays, a full rebuild of every set of books with ledger balances (about 34,000 reads for scs)
   { name: 'ledgerBalanceWeekly', run: (now) => runLedgerBalanceWeekly(now), when: isSundayInZurich },
+  // spec 1.186: delegate windows start overnight, after residenceSwitch updated the favourites; sequential, 120 s budget
+  { name: 'mailAliasSweep', run: (now) => runMailAliasSweep(now) },
   // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s), so it
   // can neither starve the jobs above nor be cut off mid-letter by the slot's timeout
   { name: 'postVersandReconcile', run: runPostReconcile },
@@ -97,7 +101,7 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
 
 // 03:15, not 02:00: 02:00-02:59 is skipped/repeated at DST changes; 03:15 was already the old slot of three of these jobs.
 // 512MiB: each job fit 256MiB alone, but six in one instance hit 267MiB on 2026-10-25 (privacyExportReap was lost).
-export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId] };
+export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken] };
 export const MORNING_OPTIONS = { schedule: '0 7 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] };
 export const EVENING_OPTIONS = { schedule: '50 23 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 300 };
 export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const };

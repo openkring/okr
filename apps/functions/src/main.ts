@@ -124,6 +124,8 @@ export const setChatPins = MatrixSimple.setChatPins;
 export const sendChatEmailDigests = MatrixSimple.sendChatEmailDigests;
 // onGroupDocWritten: groups/{groupId}, one trigger fanning out to the seven former group triggers (replication, adminKeys, name, postPolicy, chatMode, chatCleanup, pinboard; 1.118 A3)
 export const onGroupDocWritten = Group.onGroupDocWritten;
+// onResponsibilityDocWritten: responsibilities/{id}, keeps the Infomaniak mail redirection of the role address in line; resendMailAliasConfirmation: callable (spec 1.186)
+export { onResponsibilityDocWritten, resendMailAliasConfirmation } from './infomaniak';
 // onCourseDocWritten: courses/{courseId}, mirrors trainers[]/responsiblePersons[] into trainerKeys/responsibleKeys for firestore.rules (spec 1.132 §6.1)
 export const onCourseDocWritten = Course.onCourseDocWritten;
 // requestCourseCompensation: a responsible person asks for the trainers' compensation of a locked course → forReview bookings + treasurer task (spec 1.132 §7.6)
