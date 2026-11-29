@@ -242,7 +242,10 @@ async function config() {
   const changes = Object.entries(patch).filter(([k, v]) => cur[k] !== v);
   if (!changes.length) return console.log('app-config is up to date.');
   changes.forEach(([k, v]) => console.log(`${k}: ${JSON.stringify(cur[k] ?? '')} -> ${JSON.stringify(v)}`));
-  if (!(await confirm(`Write these to app-config/${tenant}?`, !!flags.yes))) fail('Aborted.');
+  if (changes.some(([k]) => k === 'emailDomain')) {
+    console.log(`WARNING: emailDomain is also the Mailtrap sender domain (password-reset mail). ${domain} must be verified in Mailtrap first (the plan allows 5 domains, see the mailtrap skill), or the tenant's mail stops being delivered.`);
+  }
+  if (!(await confirm(`Write these to app-config/${tenant}? (emailDomain is also the Mailtrap sender domain: verify ${domain} in Mailtrap first)`, !!flags.yes))) fail('Aborted.');
   await ref.update(Object.fromEntries(changes));
   console.log('app-config written. Next: add `app.' + domain + '` as an Auth authorized domain and connect the hosting domains by hand.');
 }
