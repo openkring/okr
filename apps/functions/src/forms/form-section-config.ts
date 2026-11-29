@@ -36,16 +36,18 @@ export interface FormSectionProperties {
 export const DEFAULT_RATE_LIMIT = { limit: 10, periodMinutes: 5 } as const;
 
 /**
- * The rate limit of one submission (§10.4): the verified page's own, else the default. A page cannot switch
- * it off — each value is clamped (limit 1–100, window 1–1440 minutes); a missing or malformed one takes the default.
+ * The rate limit of one submission (§10.4): the default, made stricter by the verified page's own — never looser.
+ * The page is the client's choice (or left out), so a page can only lower the count (to at least 1) and lengthen
+ * the window (to at most a day); a missing, malformed or looser value keeps the default.
  */
 export function sectionRateLimit(section: { props: FormSectionProperties } | undefined): { limit: number; periodMinutes: number } {
   const own = section?.props.rateLimit;
-  const pick = (value: unknown, fallback: number, max: number): number =>
-    typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.min(Math.floor(value), max) : fallback;
+  const valid = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 1;
   return {
-    limit: pick(own?.limit, DEFAULT_RATE_LIMIT.limit, 100),
-    periodMinutes: pick(own?.periodMinutes, DEFAULT_RATE_LIMIT.periodMinutes, 1440),
+    limit: valid(own?.limit) ? Math.min(Math.floor(own.limit), DEFAULT_RATE_LIMIT.limit) : DEFAULT_RATE_LIMIT.limit,
+    periodMinutes: valid(own?.periodMinutes)
+      ? Math.min(Math.max(Math.floor(own.periodMinutes), DEFAULT_RATE_LIMIT.periodMinutes), 1440)
+      : DEFAULT_RATE_LIMIT.periodMinutes,
   };
 }
 

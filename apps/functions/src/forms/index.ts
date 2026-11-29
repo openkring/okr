@@ -230,7 +230,8 @@ async function checkRateLimit(
 ): Promise<{ exceeded: boolean; retryAfterSeconds: number }> {
   const windowSec = periodMinutes * 60;
   const windowStart = Math.floor(Date.now() / (windowSec * 1000));
-  const key = `${ipHash}_${uaHash}_${windowStart}`;
+  // the window length is part of the key: windows of different lengths never share (and mix) a counter
+  const key = `${ipHash}_${uaHash}_${periodMinutes}m_${windowStart}`;
   const ref = db.collection('rateLimits').doc(key);
 
   const result = await db.runTransaction(async tx => {
@@ -584,7 +585,7 @@ export const submitForm = onCall(
     }
 
     // ── 2. Rate limit (§10.4) — respond 429, do NOT store ──
-    // the page's own limit (a client naming no page, or a foreign one, gets the default)
+    // the default, made stricter by the page's own (the page is the client's choice: it can never loosen it)
     const { limit: rateLimit, periodMinutes: ratePeriod } = sectionRateLimit(section);
     // the rightmost public X-Forwarded-For hop: the leftmost is the caller's own choice
     const rawIp = trustedClientIp(request.rawRequest.headers['x-forwarded-for'], request.rawRequest.socket?.remoteAddress);

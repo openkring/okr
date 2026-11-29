@@ -198,14 +198,15 @@ describe('sectionRateLimit', () => {
     expect(sectionRateLimit(page(undefined))).toEqual(DEFAULT_RATE_LIMIT);
   });
 
-  it("takes the page's own limit", () => {
+  it('a page can make it stricter', () => {
     expect(sectionRateLimit(page({ limit: 3, periodMinutes: 60 }))).toEqual({ limit: 3, periodMinutes: 60 });
+    expect(sectionRateLimit(page({ limit: 2.7, periodMinutes: 5 }))).toEqual({ limit: 2, periodMinutes: 5 });
   });
 
-  it('cannot be switched off or made absurd: malformed values default, large ones are capped', () => {
+  it('a page can never loosen it, switch it off or make it absurd', () => {
+    expect(sectionRateLimit(page({ limit: 50, periodMinutes: 1 }))).toEqual(DEFAULT_RATE_LIMIT);
     expect(sectionRateLimit(page({ limit: 0, periodMinutes: -5 }))).toEqual(DEFAULT_RATE_LIMIT);
     expect(sectionRateLimit(page({ limit: 'x', periodMinutes: Number.NaN }))).toEqual(DEFAULT_RATE_LIMIT);
-    expect(sectionRateLimit(page({ limit: 1e9, periodMinutes: 1e9 }))).toEqual({ limit: 100, periodMinutes: 1440 });
-    expect(sectionRateLimit(page({ limit: 2.7, periodMinutes: 5 }))).toEqual({ limit: 2, periodMinutes: 5 });
+    expect(sectionRateLimit(page({ limit: 1e9, periodMinutes: 1e9 }))).toEqual({ limit: 10, periodMinutes: 1440 });
   });
 });
