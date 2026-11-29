@@ -14,6 +14,11 @@ describe('slugLocalPart', () => {
     expect(slugLocalPart(input)).toBe(expected);
   });
 
+  it('handles decomposed umlauts', () => {
+    expect(slugLocalPart('Pra\u0308sident')).toBe('praesident');
+    expect(slugLocalPart('Pr\u00e4sident')).toBe('praesident');
+  });
+
   it('cuts to 64 characters', () => {
     expect(slugLocalPart('a'.repeat(100))).toHaveLength(64);
   });
@@ -29,6 +34,10 @@ describe('isValidLocalPart', () => {
 describe('isReservedLocalPart', () => {
   it('flags info', () => expect(isReservedLocalPart('info')).toBe(true));
   it('passes praesident', () => expect(isReservedLocalPart('praesident')).toBe(false));
+  it.each(['admin', 'Administrator', 'no.reply', 'mailerdaemon', 'ssl-admin', 'support'])('reserves %s', (v) => {
+    expect(isReservedLocalPart(v)).toBe(true);
+  });
+  it('does not reserve administration', () => expect(isReservedLocalPart('administration')).toBe(false));
 });
 
 describe('splitAddress', () => {
