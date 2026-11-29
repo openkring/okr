@@ -23,6 +23,8 @@ const standIn = (r: ResponsibilityModel, tenants: string[]): ResponsibilityModel
  * - several tenants: only an archived stand-in, mail tenant taken from a single-tenant row (R10).
  */
 export function syncPlan(r: ResponsibilityModel, row: { tenants: string[] } | undefined): SyncStep[] {
+  // never had an alias and does not want one: nothing to sync, nothing to warn about
+  if (!r.hasManagedAlias && !row) return [];
   const rowTenant = row?.tenants.length === 1 ? row.tenants[0] : undefined;
   if (r.tenants.length === 1) {
     if (!row || rowTenant === r.tenants[0]) return [{ responsibility: r, mailTenant: r.tenants[0] }];

@@ -14,6 +14,14 @@ describe('syncPlan', () => {
     expect(syncPlan(r, { tenants: ['b'] })).toEqual([{ responsibility: r, mailTenant: 'b' }]);
   });
 
+  it('an unmanaged responsibility without an alias row has nothing to sync (no step, no warning)', () => {
+    const r = Object.assign(role(['a', 'b']), { hasManagedAlias: false });
+    expect(syncPlan(r, undefined)).toEqual([]);
+    expect(syncPlan(Object.assign(role(['b']), { hasManagedAlias: false }), undefined)).toEqual([]);
+    // with a row it still has to be cleaned up
+    expect(syncPlan(Object.assign(role(['b']), { hasManagedAlias: false }), { tenants: ['b'] })).toHaveLength(1);
+  });
+
   it('removes the old alias under the row tenant first, then syncs under the own tenant', () => {
     const r = role(['b']);
     const steps = syncPlan(r, { tenants: ['a'] });

@@ -20,7 +20,7 @@ describe('aliasRelevantChange', () => {
   });
   it.each([
     { email: 'chef@club.ch' }, { hasManagedAlias: false }, { responsibleAvatar: avatar('carl') }, { delegateValidFrom: '20261201' },
-    { delegateValidTo: '20261231' }, { validFrom: '20260101' }, { validTo: '20271231' }, { isArchived: true },
+    { delegateValidTo: '20261231' }, { validFrom: '20260101' }, { validTo: '20271231' }, { isArchived: true }, { tenants: ['t', 'u'] },
   ])('is true for %j', (patch) => {
     expect(aliasRelevantChange(role(), role(patch))).toBe(true);
   });

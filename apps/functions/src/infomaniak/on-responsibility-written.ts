@@ -22,7 +22,8 @@ export function aliasRelevantChange(before?: ResponsibilityModel, after?: Respon
     || before.delegateValidTo !== after.delegateValidTo
     || before.validFrom !== after.validFrom
     || before.validTo !== after.validTo
-    || before.isArchived !== after.isArchived;
+    || before.isArchived !== after.isArchived
+    || [...before.tenants].sort().join(',') !== [...after.tenants].sort().join(',');
 }
 
 const toModel = (id: string, data: Record<string, unknown> | undefined): ResponsibilityModel | undefined =>
