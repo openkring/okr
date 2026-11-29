@@ -12,6 +12,8 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { ListingModel, MarketplaceBoardModel } from '@okr/shared-models';
 
 import { InquiryService } from './inquiry.service';
+import { InquiryModel } from '@okr/shared-models';
+import { InquiryService as RealInquiryService } from './inquiry.service';
 import { ListingService } from './listing.service';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,6 +60,13 @@ describe('ListingService.remove', () => {
     expect(firestore.deleteModel).toHaveBeenCalledTimes(3);
     expect(firestore.deleteModel.mock.calls.map((c) => c[1].okey)).toEqual(['d1', 'd2', 'l1']);
     expect(firestore.updateModel).not.toHaveBeenCalled();
+    expect('commentCount' in firestore.deleteModel.mock.calls[2][1]).toBe(false);
+  });
+
+  it('does not query inquiries for a non-draft or commented listing', async () => {
+    await new ListingService().remove(listing('open'));
+    await new ListingService().remove(listing('draft', 1));
+    expect(inquiries.listForListing).not.toHaveBeenCalled();
   });
 
   it('archives an open listing', async () => {
@@ -92,5 +101,26 @@ describe('ListingService.listOpen', () => {
     expect(firestore.searchData.mock.calls[0][1]).toContainEqual({ key: 'state', operator: 'in', value: ['open', 'reserved'] });
     new ListingService().listOpen('scs', 'b1', true);
     expect(firestore.searchData.mock.calls[1][1].some((q: { key: string }) => q.key === 'state')).toBe(false);
+  });
+});
+
+describe('create stamps createdAt', () => {
+  it('listing: stamps when empty, keeps a given one', async () => {
+    await new ListingService().create(listing('draft'), board());
+    expect(firestore.createModel.mock.calls[0][1].createdAt).toMatch(/^\d{14}$/);
+    const given = listing('draft');
+    given.createdAt = '20260101120000';
+    await new ListingService().create(given, board());
+    expect(firestore.createModel.mock.calls[1][1].createdAt).toBe('20260101120000');
+  });
+
+  it('inquiry: stamps when empty, keeps a given one', async () => {
+    const service = new RealInquiryService();
+    await service.create(new InquiryModel('scs'));
+    expect(firestore.createModel.mock.calls[0][1].createdAt).toMatch(/^\d{14}$/);
+    const given = new InquiryModel('scs');
+    given.createdAt = '20260101120000';
+    await service.create(given);
+    expect(firestore.createModel.mock.calls[1][1].createdAt).toBe('20260101120000');
   });
 });

@@ -3,6 +3,7 @@ import { map, Observable, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { InquiryCollection, InquiryModel, UserModel } from '@okr/shared-models';
+import { zurichStoreDateTime } from '@okr/shared-util-core';
 
 /** Contact inquiries about a listing (`marketplace-inquiries`, spec 1.183). */
 @Injectable({ providedIn: 'root' })
@@ -10,6 +11,7 @@ export class InquiryService {
   private readonly firestoreService = inject(FirestoreService);
 
   public create(inquiry: InquiryModel, currentUser?: UserModel): Promise<string | undefined> {
+    if (!inquiry.createdAt) inquiry.createdAt = zurichStoreDateTime();
     return this.firestoreService.createModel<InquiryModel>(InquiryCollection, inquiry, undefined, undefined, currentUser);
   }
 

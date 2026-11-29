@@ -3,7 +3,7 @@ import { firstValueFrom, Observable, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { DbQuery, DocumentCollection, DocumentModel, ListingCollection, ListingModel, MarketplaceBoardModel, UserModel } from '@okr/shared-models';
-import { die } from '@okr/shared-util-core';
+import { die, zurichStoreDateTime } from '@okr/shared-util-core';
 import { getListingIndex, normalizeListing } from '@okr/social-marketplace-util';
 
 import { InquiryService } from './inquiry.service';
@@ -58,6 +58,7 @@ export class ListingService {
   public create(listing: ListingModel, board: MarketplaceBoardModel, currentUser?: UserModel): Promise<string | undefined> {
     const normalized = normalizeListing(listing, board);
     normalized.index = getListingIndex(normalized);
+    if (!normalized.createdAt) normalized.createdAt = zurichStoreDateTime();
     return this.firestoreService.createModel<ListingModel>(ListingCollection, normalized, undefined, undefined, currentUser);
   }
 
@@ -73,13 +74,13 @@ export class ListingService {
    */
   public async remove(listing: ListingModel, currentUser?: UserModel): Promise<'deleted' | 'archived'> {
     if (!listing.okey) die('ListingService.remove: listing.okey is mandatory.');
-    const inquiries = await firstValueFrom(this.inquiryService.listForListing(listing.tenants[0] ?? '', listing.okey));
-    if (listing.state === 'draft' && (listing.commentCount ?? 0) === 0 && inquiries.length === 0) {
+    // Cheap checks first: only a comment-free draft can be deleted, so only then ask for inquiries.
+    if (listing.state === 'draft' && (listing.commentCount ?? 0) === 0 && (await this.hasNoInquiry(listing))) {
       for (const key of listing.imageKeys ?? []) {
         const image = await this.firestoreService.readModelOnce<DocumentModel>(DocumentCollection, key);
         if (image) await this.firestoreService.deleteModel<DocumentModel>(DocumentCollection, image, undefined, undefined, currentUser);
       }
-      await this.firestoreService.deleteModel<ListingModel>(ListingCollection, listing, undefined, undefined, currentUser);
+      await this.firestoreService.deleteModel<ListingModel>(ListingCollection, withoutCommentCount(listing), undefined, undefined, currentUser);
       return 'deleted';
     }
     await this.firestoreService.updateModel<ListingModel>(
@@ -91,6 +92,11 @@ export class ListingService {
       currentUser
     );
     return 'archived';
+  }
+
+  private async hasNoInquiry(listing: ListingModel): Promise<boolean> {
+    const inquiries = await firstValueFrom(this.inquiryService.listForListing(listing.tenants[0] ?? '', listing.okey));
+    return inquiries.length === 0;
   }
 }
 
