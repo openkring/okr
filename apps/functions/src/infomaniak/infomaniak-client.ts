@@ -6,8 +6,10 @@
 //   - Base https://api.infomaniak.com, header `Authorization: Bearer <token>`, JSON bodies.
 //   - Every response is an envelope { result: 'success' | 'error' | 'asynchronous', data } (error: { result: 'error', error: { code, description } }).
 //   - {service_mail} is the integer id of the mail hosting; {redirection_id} is a string (UUID).
-//   - GET    /1/mail_hostings/{service_mail}/redirections                  list; optional ?search= (min 3 chars), ?page=
-//            data: Redirection[]
+//   - GET    /1/mail_hostings/{service_mail}/redirections                  list; query: search (min 3 chars), page (default 1),
+//            per_page (min 1, no documented maximum; we ask for 100), order_by, order. data: Redirection[]
+//            Paging fields relied on (top level of the envelope, present when paginating): `page` (current), `pages` (total).
+//            The list is read page by page until page >= pages (or `pages` is absent).
 //   - POST   /1/mail_hostings/{service_mail}/redirections                  body { name, targets: string[] (min 1) }; 201, data: true
 //            (the created redirection is NOT returned: it is read back through the list)
 //   - GET    /1/mail_hostings/{service_mail}/redirections/{redirection_id} show; data: Redirection
@@ -32,6 +34,9 @@ export const infomaniakApiToken = defineSecret('INFOMANIAK_API_TOKEN');
 export const infomaniakAccountId = defineSecret('INFOMANIAK_ACCOUNT_ID');
 
 const BASE_URL = 'https://api.infomaniak.com';
+const PER_PAGE = 100;
+/** Safety stop against a paging loop that never ends. */
+const MAX_PAGES = 100;
 
 export class InfomaniakError extends Error {
   constructor(message: string, public readonly status: number, public readonly retryable: boolean, public readonly conflict: boolean) {
@@ -76,19 +81,20 @@ export function createInfomaniakClient(token: string, fetchFn: typeof fetch = fe
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (okOn404 && res.status === 404) return undefined;
-    let parsed: Json = {};
+    let parsed: Json | undefined;
     try {
       parsed = (await res.json()) as Json;
     } catch {
-      /* non-JSON body: handled through the status below */
+      /* non-JSON body: handled below */
     }
-    const detail = String(parsed['error']?.description ?? parsed['error']?.code ?? res.statusText ?? '');
+    if (parsed === null || typeof parsed !== 'object') parsed = undefined;
+    const detail = String(parsed?.['error']?.description ?? parsed?.['error']?.code ?? res.statusText ?? '');
     if (!res.ok) {
       const conflict = res.status === 409 || (res.status === 422 && /already exist/i.test(detail));
       throw new InfomaniakError(`Infomaniak ${method} ${path} -> ${res.status} ${detail}`.trim(), res.status, isRetryable(res.status), conflict);
     }
-    if (parsed['result'] === 'error') {
-      throw new InfomaniakError(`Infomaniak ${method} ${path} -> error ${detail}`.trim(), res.status, false, false);
+    if (parsed?.['result'] !== 'success') {
+      throw new InfomaniakError(`Infomaniak ${method} ${path} -> unexpected body (result ${String(parsed?.['result'])}) ${detail}`.trim(), res.status, false, false);
     }
     return parsed;
   };
@@ -96,8 +102,14 @@ export function createInfomaniakClient(token: string, fetchFn: typeof fetch = fe
   const base = (hostingId: string): string => `/1/mail_hostings/${encodeURIComponent(hostingId)}/redirections`;
 
   const list = async (hostingId: string): Promise<ProviderRedirection[]> => {
-    const res = await request('GET', base(hostingId));
-    return ((res?.['data'] as Json[] | undefined) ?? []).map(toRedirection);
+    const all: ProviderRedirection[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const res = await request('GET', `${base(hostingId)}?page=${page}&per_page=${PER_PAGE}`);
+      all.push(...((res?.['data'] as Json[] | undefined) ?? []).map(toRedirection));
+      const pages = Number(res?.['pages']);
+      if (!Number.isFinite(pages) || page >= pages) return all;
+    }
+    throw new InfomaniakError(`Infomaniak redirection list exceeds ${MAX_PAGES} pages`, 0, false, false);
   };
 
   const putTargets = async (hostingId: string, redirectionId: string, targets: string[]): Promise<void> => {

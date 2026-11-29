@@ -24,7 +24,7 @@ describe('infomaniak client', () => {
     const f = vi.fn().mockResolvedValue(json(200, { result: 'success', data: [redirection('r1', 'praesident', [{ address: 'a@x.ch', opted_in_at: 5 }, { address: 'b@x.ch', opted_in_at: null }])] }));
     const list = await createInfomaniakClient('tok', f).listRedirections('42');
     const c = call(f, 0);
-    expect(c.url).toBe('https://api.infomaniak.com/1/mail_hostings/42/redirections');
+    expect(c.url).toBe('https://api.infomaniak.com/1/mail_hostings/42/redirections?page=1&per_page=100');
     expect(c.method).toBe('GET');
     expect(c.headers.Authorization).toBe('Bearer tok');
     expect(list).toEqual([{ id: 'r1', address: 'praesident@club.ch', targets: [{ email: 'a@x.ch', confirmed: true }, { email: 'b@x.ch', confirmed: false }] }]);
@@ -89,5 +89,39 @@ describe('infomaniak client', () => {
     const f = vi.fn().mockResolvedValue(json(404, { result: 'error', error: { code: 'not_found', description: 'gone' } }));
     await expect(createInfomaniakClient('t', f).deleteRedirection('42', 'r1')).resolves.toBeUndefined();
     expect(call(f, 0)).toMatchObject({ method: 'DELETE', url: 'https://api.infomaniak.com/1/mail_hostings/42/redirections/r1' });
+  });
+
+  it('listRedirections reads every page', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(json(200, { result: 'success', data: [redirection('r1', 'a', [{ address: 'a@x.ch', opted_in_at: 1 }])], total: 2, page: 1, pages: 2 }))
+      .mockResolvedValueOnce(json(200, { result: 'success', data: [redirection('r2', 'b', [{ address: 'b@x.ch', opted_in_at: 1 }])], total: 2, page: 2, pages: 2 }));
+    const list = await createInfomaniakClient('t', f).listRedirections('42');
+    expect(list.map((r) => r.id)).toEqual(['r1', 'r2']);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(call(f, 1).url).toBe('https://api.infomaniak.com/1/mail_hostings/42/redirections?page=2&per_page=100');
+  });
+
+  it('a 200 body that is not JSON throws, not retryable', async () => {
+    const f = vi.fn().mockResolvedValue(new Response('<html>oops</html>', { status: 200 }));
+    await expect(createInfomaniakClient('t', f).listRedirections('42')).rejects.toMatchObject({ retryable: false });
+  });
+
+  it('a 200 body without result success throws, not retryable', async () => {
+    const f = vi.fn().mockResolvedValue(json(200, { data: [] }));
+    await expect(createInfomaniakClient('t', f).listRedirections('42')).rejects.toMatchObject({ retryable: false });
+  });
+
+  it('a 5xx is retryable', async () => {
+    const f = vi.fn().mockResolvedValue(json(503, { result: 'error' }));
+    await expect(createInfomaniakClient('t', f).listRedirections('42')).rejects.toMatchObject({ status: 503, retryable: true });
+  });
+
+  it('createRedirection throws when the read-back does not find it', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(json(201, { result: 'success', data: true }))
+      .mockResolvedValueOnce(json(200, { result: 'success', data: [], page: 1, pages: 1 }));
+    await expect(createInfomaniakClient('t', f).createRedirection('42', 'praesident', ['a@x.ch'])).rejects.toBeInstanceOf(InfomaniakError);
   });
 });
