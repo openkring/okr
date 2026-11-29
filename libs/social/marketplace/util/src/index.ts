@@ -4,3 +4,4 @@ export * from './lib/listing.util';
 export * from './lib/listing.validations';
 export * from './lib/board.validations';
 export * from './lib/inquiry.validations';
+export * from './lib/listing-filter.util';

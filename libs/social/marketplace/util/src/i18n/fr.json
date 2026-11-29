@@ -146,5 +146,32 @@
     "message": "Ton message",
     "note": "Quand la personne répond, elle voit ton adresse e-mail.",
     "send": "Envoyer"
+  },
+  "page": {
+    "as_title": "Annonce",
+    "listings": "Annonces",
+    "boards": "Bourses",
+    "no_boards": "Il n'y a pas encore de bourse ici.",
+    "direction_offer": "Offres",
+    "direction_request": "Demandes",
+    "offer_kind": "Type",
+    "for_review": "À vérifier",
+    "no_review": "Aucune annonce n'attend ta vérification pour le moment.",
+    "board_settings": "Paramètres de la bourse",
+    "not_found": "Cette annonce n'existe plus.",
+    "links": "Liens",
+    "inquiries": "Demandes de contact",
+    "no_inquiries": "Pas encore de demandes",
+    "inquiry_by_dm": "par message",
+    "inquiry_by_email": "par e-mail",
+    "inquiry_sent": "Ton message est en route.",
+    "dm_draft": "Au sujet de ton annonce «{title}» : {link}",
+    "link_copied": "Lien copié",
+    "remove_confirm": "Veux-tu vraiment retirer cette annonce ?",
+    "only_you": "visible uniquement pour toi",
+    "contact": "Contact",
+    "chat_blocked_title": "Chat temporairement indisponible",
+    "chat_blocked_default": "Le chat est en cours de maintenance. Il sera bientôt de retour.",
+    "chat_failed": "Le chat n'a pas pu être ouvert. Réessaie plus tard."
   }
 }

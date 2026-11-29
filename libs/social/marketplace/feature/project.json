@@ -1,0 +1,24 @@
+{
+  "name": "social-marketplace-feature",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/social/marketplace/feature/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:feature", "scope:social", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/social/marketplace/feature",
+        "main": "libs/social/marketplace/feature/src/index.ts",
+        "tsConfig": "libs/social/marketplace/feature/tsconfig.lib.json",
+        "assets": ["libs/social/marketplace/feature/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

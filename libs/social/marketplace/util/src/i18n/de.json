@@ -146,5 +146,32 @@
     "message": "Deine Nachricht",
     "note": "Wenn die Person antwortet, sieht sie deine E-Mail-Adresse.",
     "send": "Senden"
+  },
+  "page": {
+    "as_title": "Inserat",
+    "listings": "Inserate",
+    "boards": "Börsen",
+    "no_boards": "Hier gibt es noch keine Börse.",
+    "direction_offer": "Angebote",
+    "direction_request": "Gesuche",
+    "offer_kind": "Art",
+    "for_review": "Zur Prüfung",
+    "no_review": "Gerade wartet kein Inserat auf deine Prüfung.",
+    "board_settings": "Einstellungen der Börse",
+    "not_found": "Dieses Inserat gibt es nicht mehr.",
+    "links": "Links",
+    "inquiries": "Anfragen",
+    "no_inquiries": "Noch keine Anfragen",
+    "inquiry_by_dm": "per Nachricht",
+    "inquiry_by_email": "per E-Mail",
+    "inquiry_sent": "Deine Nachricht ist unterwegs.",
+    "dm_draft": "Zu deinem Inserat «{title}»: {link}",
+    "link_copied": "Link kopiert",
+    "remove_confirm": "Möchtest du dieses Inserat wirklich entfernen?",
+    "only_you": "nur für dich sichtbar",
+    "contact": "Kontakt",
+    "chat_blocked_title": "Chat vorübergehend nicht verfügbar",
+    "chat_blocked_default": "Der Chat wird gerade gewartet. Er ist bald wieder da.",
+    "chat_failed": "Der Chat konnte nicht geöffnet werden. Versuch es bitte später nochmals."
   }
 }

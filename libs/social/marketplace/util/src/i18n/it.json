@@ -146,5 +146,32 @@
     "message": "Il tuo messaggio",
     "note": "Quando la persona risponde, vede il tuo indirizzo e-mail.",
     "send": "Invia"
+  },
+  "page": {
+    "as_title": "Annuncio",
+    "listings": "Annunci",
+    "boards": "Bacheche",
+    "no_boards": "Qui non c'è ancora nessuna bacheca.",
+    "direction_offer": "Offerte",
+    "direction_request": "Richieste",
+    "offer_kind": "Tipo",
+    "for_review": "Da verificare",
+    "no_review": "Al momento nessun annuncio attende la tua verifica.",
+    "board_settings": "Impostazioni della bacheca",
+    "not_found": "Questo annuncio non esiste più.",
+    "links": "Link",
+    "inquiries": "Richieste di contatto",
+    "no_inquiries": "Ancora nessuna richiesta",
+    "inquiry_by_dm": "via messaggio",
+    "inquiry_by_email": "via e-mail",
+    "inquiry_sent": "Il tuo messaggio è in viaggio.",
+    "dm_draft": "Riguardo al tuo annuncio «{title}»: {link}",
+    "link_copied": "Link copiato",
+    "remove_confirm": "Vuoi davvero rimuovere questo annuncio?",
+    "only_you": "visibile solo a te",
+    "contact": "Contatto",
+    "chat_blocked_title": "Chat temporaneamente non disponibile",
+    "chat_blocked_default": "La chat è in manutenzione. Tornerà presto.",
+    "chat_failed": "Non è stato possibile aprire la chat. Riprova più tardi."
   }
 }

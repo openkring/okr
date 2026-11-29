@@ -146,5 +146,32 @@
     "message": "Tu mensaje",
     "note": "Cuando la persona responda, verá tu dirección de correo electrónico.",
     "send": "Enviar"
+  },
+  "page": {
+    "as_title": "Anuncio",
+    "listings": "Anuncios",
+    "boards": "Tablones",
+    "no_boards": "Aquí todavía no hay ningún tablón.",
+    "direction_offer": "Ofertas",
+    "direction_request": "Solicitudes",
+    "offer_kind": "Tipo",
+    "for_review": "Por revisar",
+    "no_review": "Ahora mismo ningún anuncio espera tu revisión.",
+    "board_settings": "Ajustes del tablón",
+    "not_found": "Este anuncio ya no existe.",
+    "links": "Enlaces",
+    "inquiries": "Consultas",
+    "no_inquiries": "Todavía no hay consultas",
+    "inquiry_by_dm": "por mensaje",
+    "inquiry_by_email": "por correo",
+    "inquiry_sent": "Tu mensaje está en camino.",
+    "dm_draft": "Sobre tu anuncio «{title}»: {link}",
+    "link_copied": "Enlace copiado",
+    "remove_confirm": "¿De verdad quieres quitar este anuncio?",
+    "only_you": "solo visible para ti",
+    "contact": "Contacto",
+    "chat_blocked_title": "Chat no disponible temporalmente",
+    "chat_blocked_default": "El chat está en mantenimiento. Volverá pronto.",
+    "chat_failed": "No se pudo abrir el chat. Inténtalo de nuevo más tarde."
   }
 }

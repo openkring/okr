@@ -146,5 +146,32 @@
     "message": "Your message",
     "note": "When the person replies, they will see your e-mail address.",
     "send": "Send"
+  },
+  "page": {
+    "as_title": "Listing",
+    "listings": "Listings",
+    "boards": "Boards",
+    "no_boards": "There is no board here yet.",
+    "direction_offer": "Offers",
+    "direction_request": "Requests",
+    "offer_kind": "Kind",
+    "for_review": "For review",
+    "no_review": "No listing is waiting for your review right now.",
+    "board_settings": "Board settings",
+    "not_found": "This listing no longer exists.",
+    "links": "Links",
+    "inquiries": "Inquiries",
+    "no_inquiries": "No inquiries yet",
+    "inquiry_by_dm": "by message",
+    "inquiry_by_email": "by e-mail",
+    "inquiry_sent": "Your message is on its way.",
+    "dm_draft": "About your listing «{title}»: {link}",
+    "link_copied": "Link copied",
+    "remove_confirm": "Do you really want to remove this listing?",
+    "only_you": "only visible to you",
+    "contact": "Contact",
+    "chat_blocked_title": "Chat temporarily unavailable",
+    "chat_blocked_default": "The chat is currently under maintenance. It will be back soon.",
+    "chat_failed": "The chat could not be opened. Please try again later."
   }
 }
