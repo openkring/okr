@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createJiti } from 'jiti';
 
 import {
-  APPLY_ORDER, ARCHIVE, LEAVING, RELEASE_FIRST, ROW_OWNERS, TARGET, USAGE, applyInMemory, commonBlocks, parseArgs,
+  APPLY_ORDER, ARCHIVE, LEAVING, RELEASE_FIRST, ROW_OWNERS, TARGET, USAGE, applyInMemory, collectTenants, parseArgs,
   planAll, planArchive, planCmsMenu, planForkMerge, planRootInsert, planRow, tenantTable,
 } from './cms-menu-1185.logic.mjs';
 
@@ -165,24 +165,18 @@ test('parseArgs: dry run by default; --apply needs --released and throws the REL
 const doc = (id) => LIVE_CMS.find((d) => d.id === id);
 
 test('planCmsMenu: scs (every block) gets the eight target rows in spec order', () => {
-  const p = planCmsMenu(doc('cms-menu_scs'), EFF.get('scs'));
+  const p = planCmsMenu(doc('cms-menu_scs'));
   assert.equal(p.write, 'update');
   assert.deepEqual(p.menuItems, TARGET['cms-menu']);
   assert.match(p.reason, /remove \[cms-graph, cms-website-sitemap, document-all/);
 });
 
-test('planCmsMenu: p13 and elab (no forms, no learning) omit forms-all and learning-rooms (Review Focus 4)', () => {
-  const want = TARGET['cms-menu'].filter((n) => n !== 'forms-all' && n !== 'learning-rooms');
-  for (const id of ['cms-menu_p13', 'cms-menu_elab', 'cms-menu_kwa']) {
-    const t = doc(id).tenants[0];
-    const p = planCmsMenu(doc(id), EFF.get(t));
-    assert.deepEqual(p.menuItems, want, id);
-    assert.match(p.reason, /not effective \[forms-all, learning-rooms\]/, id);
-  }
+test('planCmsMenu (R9): every doc gets the full target, also p13/elab/kwa without forms and learning — gate 2 hides those', () => {
+  for (const d of LIVE_CMS) assert.deepEqual(planCmsMenu(d).menuItems, TARGET['cms-menu'], d.id);
 });
 
 test('planCmsMenu: a tenant-authored row (not a target, not a known leaver) is kept after the target rows', () => {
-  const p = planCmsMenu(M('cms-menu_x', ['scs'], ['my-own', 'cms-graph', 'page-all']), EFF.get('scs'));
+  const p = planCmsMenu(M('cms-menu_x', ['scs'], ['my-own', 'cms-graph', 'page-all']));
   assert.deepEqual(p.menuItems, [...TARGET['cms-menu'], 'my-own']);
   assert.match(p.reason, /keep \[my-own\]/);
 });
@@ -193,15 +187,9 @@ test('planCmsMenu: archived fork is skipped, archived shared doc warns, malforme
   assert.deepEqual(planCmsMenu({ id: 'cms-menu_y', name: 'cms-menu', tenants: ['scs'] }, EFF.get('scs')).menuItems, TARGET['cms-menu']);
 });
 
-test('commonBlocks: the shared doc (okr, bka, sc7) runs neither forms nor learning in every tenant → WARN rows', () => {
-  const c = commonBlocks(['okr', 'bka', 'sc7'], EFF);
-  assert.equal(c.blocks.has('forms'), false);
-  assert.equal(c.blocks.has('learning'), false);
-  assert.deepEqual(c.mixed, [
-    { row: 'forms-all', with: ['okr'], without: ['bka', 'sc7'] },
-    { row: 'learning-rooms', with: ['bka'], without: ['okr', 'sc7'] },
-  ]);
-  assert.deepEqual(commonBlocks(['scs'], EFF).mixed, []);
+test('collectTenants (R9): a listed row covers every tenant of every live parent listing it', () => {
+  const docs = [M('a', ['okr', 'bka'], ['forms-all']), M('b', ['p13'], ['forms-all']), M('c', ['scs'], ['forms-all'], { isArchived: true })];
+  assert.deepEqual(collectTenants(docs, 'forms-all'), ['bka', 'okr', 'p13']);
 });
 
 // ---- planRootInsert ----
@@ -293,20 +281,7 @@ test('planRow for a parent: menuItems are set on create and corrected on the sha
 // ---- the whole plan on live data ----
 test('planAll on live data: per-doc cms-menu lists, docs-menu in every root, new parents and rows', () => {
   const plan = run();
-  const cms = Object.fromEntries(plan['cms-menu'].map((p) => [p.id, p.menuItems]));
-  const T = TARGET['cms-menu'];
-  const without = (...n) => T.filter((x) => !n.includes(x));
-  assert.deepEqual(cms, {
-    'cms-menu': without('forms-all', 'learning-rooms'),
-    'cms-menu_bkg': without('learning-rooms'),
-    'cms-menu_elab': without('forms-all', 'learning-rooms'),
-    'cms-menu_kring': T,
-    'cms-menu_kwa': without('forms-all', 'learning-rooms'),
-    'cms-menu_la21staefa': without('learning-rooms'),
-    'cms-menu_p13': without('forms-all', 'learning-rooms'),
-    'cms-menu_scs': T,
-  });
-  assert.ok(plan.warnings.some((w) => /cms-menu: forms-all runs for \[okr\] but not \[bka, sc7\]/.test(w)));
+  for (const p of plan['cms-menu']) assert.deepEqual(p.menuItems, TARGET['cms-menu'], p.id);
   // every tenant runs `document` (directly or as a dependency) → docs-menu after cms-menu everywhere
   for (const r of plan.root) {
     assert.equal(r.write, 'update', r.id);
@@ -317,26 +292,37 @@ test('planAll on live data: per-doc cms-menu lists, docs-menu in every root, new
   assert.deepEqual(parents['docs-menu'].doc.tenants, TENANTS);
   assert.deepEqual(parents['cms-masterdata'].doc.menuItems, TARGET['cms-masterdata']);
   assert.deepEqual(parents['cms-masterdata'].doc.tenants, TENANTS);
+  assert.deepEqual(parents['c-sitemap'].doc.tenants, TENANTS);
   assert.deepEqual(parents['c-sitemap'].doc.menuItems, TARGET['c-sitemap']);
   const rows = Object.fromEntries(plan.rows.map((p) => [p.id, p]));
   assert.equal(rows.sitemap.write, 'create');
   assert.deepEqual(rows.sitemap.doc.tenants, TENANTS);
   assert.deepEqual(rows['test-sections'].writes[0].set.tenants, TENANTS);
-  // templates/esign: only tenants that run the block (p13, elab, kwa do not)
-  assert.equal(rows.templates.write, 'skip');
+  // R9: every row a parent lists covers every tenant of that parent — okr keeps forms-all, bka keeps learning-rooms,
+  // and p13/elab/kwa get a templates doc (gate 2 hides it for them)
+  assert.deepEqual(rows['forms-all'].writes[0].set.tenants, TENANTS);
+  assert.deepEqual(rows['learning-rooms'].writes[0].set.tenants, TENANTS);
+  assert.deepEqual(rows.templates.writes[0].set.tenants, TENANTS);
+  assert.deepEqual(rows['document-all'].write, 'skip');
   assert.deepEqual(plan['c-sections'].map((p) => [p.id, p.write, p.menuItems]), [['c-sections', 'update', ['section-add', 'section-exportraw', 'test-sections']]]);
 });
 
-test('planAll on live data: forks equal to the shared plan merge (elab, kwa, p13); the rest stay forks', () => {
+test('planAll on live data: every fork plans equal to the shared doc and merges back (D1)', () => {
   const plan = run();
   const merge = plan['merge-forks'][0];
   assert.equal(merge.write, 'update');
-  assert.deepEqual(merge.tenants, ['okr', 'bka', 'sc7', 'elab', 'kwa', 'p13']);
-  const lines = Object.fromEntries(plan.mergeLines.map((l) => [l.id, l.write]));
-  assert.deepEqual(lines, {
-    'cms-menu_bkg': 'warn', 'cms-menu_elab': 'archive', 'cms-menu_kring': 'warn', 'cms-menu_kwa': 'archive',
-    'cms-menu_la21staefa': 'warn', 'cms-menu_p13': 'archive', 'cms-menu_scs': 'warn',
-  });
+  assert.deepEqual(merge.tenants, ['okr', 'bka', 'sc7', 'bkg', 'elab', 'kring', 'kwa', 'la21staefa', 'p13', 'scs']);
+  assert.deepEqual(plan.mergeLines.map((l) => l.write), Array(7).fill('archive'));
+});
+
+test('planAll: a fork with a hand-made extra row keeps it, WARNs with the row named, and stays a fork', () => {
+  const docs = LIVE.map((d) => (d.id === 'cms-menu_kwa' ? { ...d, menuItems: [...d.menuItems, 'kwa-wiki'] } : d));
+  const plan = run(docs);
+  assert.deepEqual(plan['cms-menu'].find((p) => p.id === 'cms-menu_kwa').menuItems, [...TARGET['cms-menu'], 'kwa-wiki']);
+  const kwa = plan.mergeLines.find((l) => l.id === 'cms-menu_kwa');
+  assert.equal(kwa.write, 'warn');
+  assert.match(kwa.reason, /hand-made rows \[kwa-wiki\] kept/);
+  assert.equal(plan['merge-forks'][0].tenants.includes('kwa'), false);
 });
 
 test('planAll on live data: archive every cms-graph, cms-website-sitemap and c-graphpage doc; a live referrer blocks it', () => {
@@ -350,17 +336,6 @@ test('planAll on live data: archive every cms-graph, cms-website-sitemap and c-g
   const revived = LIVE.map((d) => (d.id === 'cxr388m8e1e6jakzmgw1' ? { ...d, isArchived: false } : d));
   assert.deepEqual(run(revived).archive.filter((p) => p.write === 'warn').map((p) => p.id),
     ['cms-website-sitemap', 'cms-website-sitemap_kring', 'cms-website-sitemap_la21staefa']);
-});
-
-test('planAll: a cms-menu doc with a tenant that has no app-config, or no tenants at all, is left alone', () => {
-  const odd = [...LIVE, M('cms-menu_ghost', ['ghost'], ['cms-graph', 'page-all']), M('cms-menu_none', [], ['cms-graph'])];
-  const plan = run(odd);
-  const ghost = plan['cms-menu'].find((p) => p.id === 'cms-menu_ghost');
-  assert.equal(ghost.write, 'warn');
-  assert.match(ghost.reason, /no app-config for \[ghost\]; left alone/);
-  assert.equal(plan['cms-menu'].find((p) => p.id === 'cms-menu_none').write, 'skip');
-  // neither takes part in the merge
-  assert.equal(plan.mergeLines.some((l) => l.id === 'cms-menu_none'), false);
 });
 
 test('a second planning pass over the planned output writes nothing (Review Focus 5)', () => {
@@ -378,5 +353,5 @@ test('tenantTable: one line per tenant, cms-menu doc and rows before → after, 
   assert.equal(lines.length, TENANTS.length + 2);
   assert.match(lines[0], /^\| Tenant \| Before \| After \| docs-menu in root \|$/);
   const p13 = lines.find((l) => l.startsWith('| p13 '));
-  assert.equal(p13, '| p13 | cms-menu_p13 (10) | cms-menu (6): sitemap, page-all, section-all, menu-all, cms-masterdata, brand-styleguide | yes |');
+  assert.equal(p13, '| p13 | cms-menu_p13 (10) | cms-menu (8): sitemap, page-all, section-all, menu-all, forms-all, learning-rooms, cms-masterdata, brand-styleguide | yes |');
 });

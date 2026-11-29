@@ -2,16 +2,19 @@
  * ONE-TIME DATA FIX (spec 1.185 §8) — the live `menuItems` to the new CMS tree.
  *
  * 1. rows:      the leaves of the new tree (`sitemap`, `brand-styleguide`, the Stammdaten / Dokumente / c-sitemap
- *               children, `test-sections`) cover every tenant whose post-plan menus list them: created (id = name,
+ *               children, `test-sections`) cover EVERY tenant of every post-plan parent listing them (ruling R9:
+ *               gate 1 never yields «Missing:», gate 2 hides a row whose block is off): created (id = name,
  *               catalogue fields) or extended (tenants only grow). A tenant already covered by a fork is left
- *               alone — the brand-styleguide browse forks are Task 7's (ruling R3) and are only noted.
- * 2. parents:   the shared `cms-masterdata`, `docs-menu` and `c-sitemap` docs are created / extended.
- * 3. cms-menu:  every `cms-menu` doc (shared + forks) becomes the §4.1 rows its tenants run, in CMS_MENU_ORDER. A doc
- *               shared by tenants with different blocks keeps only the rows all of them run (WARN names who loses).
+ *               alone — the brand-styleguide browse forks are Task 7's (rulings R3, R10) and are only noted.
+ * 2. parents:   the shared `cms-masterdata`, `docs-menu` and `c-sitemap` docs are created / extended with their full
+ *               catalogue lists.
+ * 3. cms-menu:  every `cms-menu` doc (shared + forks) becomes the full §4.1 list, in CMS_MENU_ORDER; a hand-made row
+ *               is kept after it, never dropped.
  * 4. root:      `docs-menu` goes into `main_<tid>` right after `cms-menu` when document/pdf-template/esign runs.
  * 5. c-sections: `test-sections` is appended.
  * 6. merge-forks: a fork whose new list equals the shared doc's merges back (D1): its tenants join `cms-menu`, the
- *               fork is archived — one transaction, guarded by both lists. A fork that differs stays (WARN).
+ *               fork is archived — one transaction, guarded by both lists. A fork that still differs (a hand-made
+ *               row) stays a fork; the WARN lists the row.
  * 7. archive:   `cms-graph`, `cms-website-sitemap`, `c-graphpage` (every doc of that name), unless another live
  *               menu still lists the name (WARN).
  *
@@ -25,6 +28,9 @@
  *
  * RELEASE FIRST — see RELEASE_FIRST. --apply is refused without --released and while a new label is not in a live
  * menu bundle (`assertMenuLabelsLive`; --allow-unreleased-labels overrides).
+ *
+ * THEN run `node scripts/brand-styleguide-page-1185.mjs` (Task 7): it archives the brand-styleguide browse forks
+ * and adds their tenants to the new `brand-styleguide` row (R10).
  *
  * Usage:
  *   node scripts/cms-menu-1185.mjs                       # dry run (default)
@@ -93,14 +99,10 @@ for (const step of APPLY_ORDER) {
   }
   if (step === 'merge-forks') for (const l of plan.mergeLines) { line(l); count(l.write === 'archive' ? 'archive (merge)' : l.write); }
 }
-if (plan.warnings.length) {
-  console.log('\n── warnings ──');
-  for (const w of plan.warnings) { console.log(`[WARN] ${w}`); count('warn'); }
-}
 console.log(`\n── summary ── ${Object.entries(counts).map(([k, v]) => `${k.toUpperCase()} ${v}`).join(', ')}`);
 console.log('\nPer tenant (cms-menu before → after):\n');
 console.log(tenantTable(tenants, docs, applyInMemory(docs, plan)).join('\n'));
-console.log('');
+console.log('\nNEXT: run brand-styleguide-page-1185.mjs after this script (it archives the brand-styleguide browse docs and adds their tenants to the new row).\n');
 
 // ── labels: every label a created doc or a newly covered tenant will render ──
 const labelSources = Object.values(plan).flat().filter((p) => p && (p.write === 'create' || p.write === 'extend' || p.write === 'update'))

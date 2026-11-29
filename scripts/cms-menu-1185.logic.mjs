@@ -89,30 +89,14 @@ export function matchesExpect(doc, expect) {
     Array.isArray(v) ? sameList(arr(doc?.[k]), v) : (doc?.[k] ?? false) === v);
 }
 
-/**
- * The blocks every one of `tenants` runs (the planning set of a doc shared by several tenants), plus the cms-menu
- * rows some of them run and others do not (reported WARN: those rows are left out for all of them).
- */
-export function commonBlocks(tenants, effByTenant) {
-  const sets = tenants.map((t) => asSet(effByTenant.get(t)));
-  const blocks = new Set(sets.length ? [...sets[0]].filter((b) => sets.every((s) => s.has(b))) : []);
-  const mixed = [];
-  for (const row of TARGET['cms-menu']) {
-    const withIt = tenants.filter((t, i) => rowRuns(row, sets[i]));
-    const without = tenants.filter((t) => !withIt.includes(t));
-    if (withIt.length && without.length) mixed.push({ row, with: withIt, without });
-  }
-  return { blocks, mixed };
-}
-
 const setWrite = (doc, set) => ({ id: doc.id, expect: Object.fromEntries(Object.keys(set).map((k) => [k, k === 'isArchived' ? doc.isArchived === true : arr(doc[k])])), set });
 
 /**
- * A cms-menu doc becomes the §4.1 rows its tenants run (in CMS_MENU_ORDER), followed by any tenant-authored row it
- * listed (not a target, not a known leaver). An archived fork is skipped (merged earlier); the archived shared doc
- * is reported.
+ * A cms-menu doc becomes the full §4.1 list (CMS_MENU_ORDER, ruling R9: gate 2 hides a row whose block is off),
+ * followed by any tenant-authored row it listed (not a target, not a known leaver) — never dropped. An archived fork
+ * is skipped (merged earlier); the archived shared doc is reported.
  */
-export function planCmsMenu(doc, effectiveBlocks) {
+export function planCmsMenu(doc) {
   const before = arr(doc.menuItems);
   const base = { step: 'cms-menu', id: doc.id, menuItems: before };
   if (!live(doc)) {
@@ -121,8 +105,7 @@ export function planCmsMenu(doc, effectiveBlocks) {
       : { ...base, write: 'skip', reason: 'archived fork' };
   }
   const target = TARGET['cms-menu'];
-  const head = target.filter((n) => rowRuns(n, effectiveBlocks));
-  const notRun = target.filter((n) => !head.includes(n));
+  const head = target;
   const extras = uniq(before.filter((n) => !target.includes(n) && !LEAVING.includes(n)));
   const menuItems = [...head, ...extras];
   if (sameList(menuItems, before)) return { ...base, write: 'skip', reason: 'already migrated' };
@@ -130,7 +113,6 @@ export function planCmsMenu(doc, effectiveBlocks) {
   const reason = [
     removed.length ? `remove ${list(removed)}` : '',
     `rows ${list(head)}`,
-    notRun.length ? `not effective ${list(notRun)}` : '',
     extras.length ? `keep ${list(extras)}` : '',
   ].filter(Boolean).join('; ');
   return { ...base, write: 'update', menuItems, reason, writes: [setWrite(doc, { menuItems })] };
@@ -223,19 +205,17 @@ export function planRow(existing, name, wantTenants, spec, menuItems) {
   return { ...base, write: set.menuItems ? 'update' : 'extend', reason, writes: [setWrite(shared, set)] };
 }
 
-/** Union (sorted) of the tenants of every live doc listing `name` for which `name` runs. */
-export function collectTenants(docs, name, effByTenant) {
+/**
+ * Union (sorted) of the tenants of every live doc listing `name` (ruling R9: a listed row's doc covers every tenant of
+ * the parent, so gate 1 never yields «Missing:»; gate 2 hides it where its block is off).
+ */
+export function collectTenants(docs, name) {
   const out = new Set();
   for (const d of docs) {
     if (!live(d) || !arr(d.menuItems).includes(name)) continue;
-    for (const t of arr(d.tenants)) if (rowRuns(name, effByTenant.get(t))) out.add(t);
+    for (const t of arr(d.tenants)) out.add(t);
   }
   return [...out].sort();
-}
-
-/** A new shared parent lists its target rows that at least one of its tenants runs (gate 2 hides the rest per tenant). */
-export function sharedItems(name, tenants, effByTenant) {
-  return TARGET[name].filter((row) => tenants.some((t) => rowRuns(row, effByTenant.get(t))));
 }
 
 const diff = (a, b) => {
@@ -259,7 +239,9 @@ export function planForkMerge(sharedDoc, forkDocs) {
       merged.push(f);
       lines.push({ step: 'merge-forks', id: f.id, write: 'archive', reason: `equals ${sharedDoc.id}; ${list(arr(f.tenants))} join ${sharedDoc.id}, fork archived` });
     } else {
-      lines.push({ step: 'merge-forks', id: f.id, write: 'warn', reason: `differs from ${sharedDoc.id} (${diff(items, sharedItemsNow)}); stays a fork` });
+      const own = items.filter((n) => !sharedItemsNow.includes(n));
+      const keep = own.length ? `; hand-made rows ${list(own)} kept — merge by hand` : '';
+      lines.push({ step: 'merge-forks', id: f.id, write: 'warn', reason: `differs from ${sharedDoc.id} (${diff(items, sharedItemsNow)}); stays a fork${keep}` });
     }
   }
   const base = { step: 'merge-forks', id: sharedDoc.id, lines };
@@ -298,32 +280,15 @@ export function applyInMemory(docs, plan) {
 }
 
 /**
- * The whole migration as plans, keyed by APPLY_ORDER step (+ `mergeLines`, `warnings`).
+ * The whole migration as plans, keyed by APPLY_ORDER step (+ `mergeLines`).
  * `docs` = the whole `menuItems` collection (`{ id, ...data }`), `tenants` = app-config ids, `effByTenant` =
  * Map tenant → Set of effective blocks, `specs` = catalogue spec by name.
  */
 export function planAll({ docs, tenants, effByTenant, specs }) {
-  const warnings = [];
   const byName = (n) => docs.filter((d) => d.name === n).sort((a, b) => a.id.localeCompare(b.id));
   const eff = (t) => effByTenant.get(t) ?? new Set();
 
-  // A tenant without app-config has no known blocks: planning it would empty the doc for every tenant it serves.
-  const plannable = (d) => arr(d.tenants).length > 0 && arr(d.tenants).every((t) => effByTenant.has(t));
-  const cmsMenu = byName('cms-menu').map((d) => {
-    const ts = arr(d.tenants);
-    if (live(d) && !ts.length) return { step: 'cms-menu', id: d.id, write: 'skip', menuItems: arr(d.menuItems), reason: 'no tenants' };
-    if (live(d) && !plannable(d)) {
-      const unknown = ts.filter((t) => !effByTenant.has(t));
-      return { step: 'cms-menu', id: d.id, write: 'warn', menuItems: arr(d.menuItems), reason: `no app-config for ${list(unknown)}; left alone` };
-    }
-    const c = commonBlocks(ts, effByTenant);
-    if (live(d)) {
-      for (const m of c.mixed) {
-        warnings.push(`${d.id}: ${m.row} runs for ${list(m.with)} but not ${list(m.without)}; left out for all of ${list(ts)}`);
-      }
-    }
-    return planCmsMenu(d, c.blocks);
-  });
+  const cmsMenu = byName('cms-menu').map((d) => planCmsMenu(d));
   const root = tenants.map((t) => {
     const r = docs.find((d) => d.id === `main_${t}`);
     return r ? planRootInsert(r, eff(t)) : { step: 'root', id: `main_${t}`, write: 'warn', reason: 'no root menu' };
@@ -332,16 +297,16 @@ export function planAll({ docs, tenants, effByTenant, specs }) {
   const p1 = applyInMemory(docs, { 'cms-menu': cmsMenu, root, 'c-sections': cSections });
 
   const parentTenants = {
-    'cms-masterdata': collectTenants(p1, 'cms-masterdata', effByTenant),
-    'docs-menu': collectTenants(p1, 'docs-menu', effByTenant),
+    'cms-masterdata': collectTenants(p1, 'cms-masterdata'),
+    'docs-menu': collectTenants(p1, 'docs-menu'),
     // a context menu: reached through its route, listed by no parent
     'c-sitemap': tenants.filter((t) => rowRuns('c-sitemap', eff(t))).sort(),
   };
   const parents = NEW_PARENTS.map((n) =>
-    planRow(byName(n), n, parentTenants[n], specs[n], sharedItems(n, parentTenants[n], effByTenant)));
+    planRow(byName(n), n, parentTenants[n], specs[n], TARGET[n]));
   const p2 = applyInMemory(p1, { parents });
 
-  const rows = LEAVES.map((n) => planRow(byName(n), n, collectTenants(p2, n, effByTenant), specs[n]));
+  const rows = LEAVES.map((n) => planRow(byName(n), n, collectTenants(p2, n), specs[n]));
 
   const shared = p1.find((d) => d.id === SHARED_ID);
   let mergeLines = [];
@@ -349,7 +314,7 @@ export function planAll({ docs, tenants, effByTenant, specs }) {
   if (!shared || !live(shared)) {
     mergeForks = [{ step: 'merge-forks', id: SHARED_ID, write: 'warn', reason: 'no live shared cms-menu; forks not merged' }];
   } else {
-    const forks = p1.filter((d) => d.name === 'cms-menu' && d.id !== SHARED_ID && live(d) && plannable(d));
+    const forks = p1.filter((d) => d.name === 'cms-menu' && d.id !== SHARED_ID && live(d));
     const m = planForkMerge(shared, forks.sort((a, b) => a.id.localeCompare(b.id)));
     mergeLines = m.lines;
     mergeForks = [m];
@@ -359,7 +324,7 @@ export function planAll({ docs, tenants, effByTenant, specs }) {
   const archive = ARCHIVE.flatMap((n) => byName(n).map((d) =>
     planArchive(d, p3.filter((r) => r.id !== d.id && live(r) && arr(r.menuItems).includes(n)))));
 
-  return { rows, parents, 'cms-menu': cmsMenu, root, 'c-sections': cSections, 'merge-forks': mergeForks, archive, mergeLines, warnings };
+  return { rows, parents, 'cms-menu': cmsMenu, root, 'c-sections': cSections, 'merge-forks': mergeForks, archive, mergeLines };
 }
 
 /** Markdown table: per tenant, the cms-menu doc it resolves to before → after, and whether its root lists docs-menu. */
