@@ -83,19 +83,26 @@ export function rowRuns(name, blocks) {
   return !owners || owners.some((b) => asSet(blocks).has(b));
 }
 
+/** A field value for comparing: missing is null, and for `url` and `label` an empty string is missing too. */
+const BLANK_IS_MISSING = ['url', 'label'];
+const fieldValue = (d, k) => {
+  const v = d?.[k] ?? null;
+  return v === '' && BLANK_IS_MISSING.includes(k) ? null : v;
+};
+
 /** Does the live doc still carry the `expect` values? (arrays by order, booleans with a missing field = false,
  * other values with a missing field = null) */
 export function matchesExpect(doc, expect) {
   return Object.entries(expect).every(([k, v]) => {
     if (Array.isArray(v)) return sameList(arr(doc?.[k]), v);
     if (typeof v === 'boolean') return (doc?.[k] ?? false) === v;
-    return (doc?.[k] ?? null) === (v ?? null);
+    return fieldValue(doc, k) === fieldValue({ [k]: v }, k);
   });
 }
 
 /** Per-tenant fields a fork may have changed; a merge that ignored them would silently drop the change. */
 export const MERGE_FIELDS = ['roleNeeded', 'label', 'icon', 'action', 'url'];
-const fieldsOf = (d) => Object.fromEntries(MERGE_FIELDS.map((k) => [k, d[k] ?? null]));
+const fieldsOf = (d) => Object.fromEntries(MERGE_FIELDS.map((k) => [k, fieldValue(d, k)]));
 
 const setWrite = (doc, set) => ({ id: doc.id, expect: Object.fromEntries(Object.keys(set).map((k) => [k, k === 'isArchived' ? doc.isArchived === true : arr(doc[k])])), set });
 
@@ -243,9 +250,9 @@ export function planForkMerge(sharedDoc, forkDocs) {
   const merged = [];
   for (const f of forkDocs) {
     const items = arr(f.menuItems);
-    const fields = MERGE_FIELDS.filter((k) => (f[k] ?? null) !== (sharedDoc[k] ?? null));
+    const fields = MERGE_FIELDS.filter((k) => fieldValue(f, k) !== fieldValue(sharedDoc, k));
     if (fields.length) {
-      const what = fields.map((k) => `${k} ${JSON.stringify(f[k] ?? null)} ≠ ${JSON.stringify(sharedDoc[k] ?? null)}`).join(', ');
+      const what = fields.map((k) => `${k} ${JSON.stringify(fieldValue(f, k))} ≠ ${JSON.stringify(fieldValue(sharedDoc, k))}`).join(', ');
       lines.push({ step: 'merge-forks', id: f.id, write: 'warn', reason: `differs from ${sharedDoc.id} in ${what}; stays a fork — merge by hand` });
     } else if (sameList(items, sharedItemsNow)) {
       merged.push(f);

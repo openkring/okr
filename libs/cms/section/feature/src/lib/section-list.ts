@@ -1,10 +1,11 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonRow, IonTitle, IonToolbar } from '@ionic/angular';
+import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar } from '@ionic/angular';
 import { RoleName, SectionModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { OkrListSkeleton, EmptyList, ErrorBanner, ListFilter } from '@okr/shared-ui';
-import { hasRole } from '@okr/shared-util-core';
-import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
+import { contextMenuId, hasRole } from '@okr/shared-util-core';
+import { AlertService, createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
+import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { sectionSupportsImages } from '@okr/cms-section-util';
 
 import { SectionStore } from './section.store';
@@ -16,10 +17,10 @@ type SectionSortField = 'id' | 'name' | 'type';
   selector: 'okr-section-all-list',
   standalone: true,
   imports: [
-    SvgIconPipe,
+    SvgIconPipe, Menu,
     OkrListSkeleton, EmptyList, ErrorBanner, ListFilter,
     IonToolbar, IonButton, IonIcon, IonLabel, IonHeader, IonButtons,
-    IonTitle, IonMenuButton, IonContent, IonItem, IonGrid, IonRow, IonCol, IonList
+    IonTitle, IonMenuButton, IonPopover, IonContent, IonItem, IonGrid, IonRow, IonCol, IonList
   ],
   styles: [`.clickable { cursor: pointer; user-select: none; }`],
   template: `
@@ -33,6 +34,17 @@ type SectionSortField = 'id' | 'name' | 'type';
           <ion-button (click)="add()">
             <ion-icon slot="icon-only" src="{{'add-circle' | svgIcon }}" />
           </ion-button>
+        }
+        @if (menuItemsStore.canOpen('c-sections')) {
+          <ion-button id="{{ popupId }}">
+            <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
+          </ion-button>
+          <ion-popover trigger="{{ popupId }}" triggerAction="click" [showBackdrop]="true"
+            [dismissOnSelect]="true" (ionPopoverDidDismiss)="onPopoverDismiss($event)">
+            <ng-template>
+              <ion-content><okr-menu [menuName]="'c-sections'" /></ion-content>
+            </ng-template>
+          </ion-popover>
         }
       </ion-buttons>
     </ion-toolbar>
@@ -100,6 +112,9 @@ export class SectionAllList {
   protected store = inject(SectionStore);
   private actionSheetController = inject(ActionSheetController);
   private sectionImageService = inject(SectionImageService);
+  private alertService = inject(AlertService);
+  protected readonly menuItemsStore = inject(MenuItemsStore);
+  protected readonly popupId = contextMenuId('c_sections');
 
   // filters
   protected searchTerm = linkedSignal(() => this.store.searchTerm());
@@ -158,6 +173,17 @@ export class SectionAllList {
   }
 
   /******************************** actions ******************************************* */
+  /** Handles the «…» context menu `c-sections` (navigate rows are handled by the menu itself). */
+  public async onPopoverDismiss($event: CustomEvent): Promise<void> {
+    const selectedMethod = $event.detail.data;
+    if (!selectedMethod) return; // dismissed without choosing an item (backdrop/escape) — not an error
+    switch (selectedMethod) {
+      case 'add': await this.add(); break;
+      case 'exportRaw': await this.store.export('raw'); break;
+      default: this.alertService.error(`SectionAllList.onPopoverDismiss: unknown method ${selectedMethod}`);
+    }
+  }
+
   /**
    * Displays an ActionSheet with all possible actions on a Section. Only actions are shown, that the user has permission for.
    * After user selected an action this action is executed.

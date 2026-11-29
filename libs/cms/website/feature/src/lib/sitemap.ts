@@ -1,5 +1,5 @@
-import { Location } from '@angular/common';
 import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import {
   ActionSheetController, IonButton, IonButtons, IonContent, IonIcon, IonLabel, IonPopover, IonSegment,
   IonSegmentButton, ModalController, ToastController,
@@ -45,7 +45,9 @@ const DEFAULT_CONTEXT_MENU = 'c-sitemap';
     .level { display: flex; align-items: center; gap: 8px; }
   `],
   template: `
-    <okr-header [i18n]="{ title: websiteStore.i18n.sitemap_title() }" [showCloseButton]="false">
+    <okr-header [i18n]="{ title: websiteStore.i18n.sitemap_title() }" [showCloseButton]="false"
+      [actionIcon]="websiteStore.canEdit() ? 'add' : ''" [actionTitle]="websiteStore.i18n.sitemap_add_top()"
+      (actionClicked)="addTop()">
       <ion-buttons okrHeaderEnd slot="end">
         <ion-button (click)="showHelp()">
           <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
@@ -112,7 +114,7 @@ export class Sitemap {
   private readonly menuStore = inject(MenuStore);
   private readonly pageStore = inject(PageStore);
   private readonly appStore = inject(AppStore);
-  private readonly location = inject(Location);
+  private readonly router = inject(Router);
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
   private readonly actionSheetController = inject(ActionSheetController);
@@ -166,8 +168,15 @@ export class Sitemap {
     const target: SitemapTarget = value === 'web' ? 'web' : 'app';
     if (target === this.activeTarget()) return;
     this.selectedTarget.set(target);
-    // keep the url in step (bookmark, reload) without rebuilding the page
-    this.location.replaceState(`/private/sitemap/${target}`);
+    // keep the router and the url in step (bookmark, reload, re-tapping «Sitemap»); the page is reused,
+    // the `target` input follows the route
+    void this.router.navigate(['/private/sitemap', target], { replaceUrl: true });
+  }
+
+  /** The header «+»: the top-level add of the active tab, independent of the «…» menu `c-sitemap`. */
+  protected async addTop(): Promise<void> {
+    if (this.activeTarget() === 'web') await showWebsiteTopActions(this.websiteStore, this.actionSheetController);
+    else await this.menuStore.edit(undefined, false);
   }
 
   protected cycleLevel(): void {

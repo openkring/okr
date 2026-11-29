@@ -23,6 +23,9 @@
       "path": "../../article/feature/tsconfig.lib.json"
     },
     {
+      "path": "../../menu/feature/tsconfig.lib.json"
+    },
+    {
       "path": "../../../shared/models/tsconfig.lib.json"
     },
     {

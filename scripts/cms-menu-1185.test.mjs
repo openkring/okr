@@ -212,7 +212,7 @@ test('planForkMerge: merges only forks whose planned menuItems equal the shared 
   const shared = { ...doc('cms-menu'), menuItems: ['sitemap', 'page-all'] };
   const same = { ...doc('cms-menu_p13'), menuItems: ['sitemap', 'page-all'] };
   const other = { ...doc('cms-menu_scs'), menuItems: ['sitemap', 'page-all', 'forms-all'] };
-  const F = { roleNeeded: 'contentAdmin', label: '@main.cms.title', icon: 'news', action: 'sub', url: '' };
+  const F = { roleNeeded: 'contentAdmin', label: '@main.cms.title', icon: 'news', action: 'sub', url: null };
   const m = planForkMerge(shared, [same, other]);
   assert.equal(m.write, 'update');
   assert.deepEqual(m.tenants, ['okr', 'bka', 'sc7', 'p13']);
@@ -234,6 +234,20 @@ test('planForkMerge: a fork whose roleNeeded (or another per-tenant field) diffe
   assert.equal(m.write, 'skip');
   assert.equal(m.lines[0].write, 'warn');
   assert.equal(m.lines[0].reason, 'differs from cms-menu in roleNeeded "admin" ≠ "contentAdmin", icon "cms" ≠ "news"; stays a fork — merge by hand');
+});
+
+test('planForkMerge: url and label \'\' equal a missing field, so the fork merges back; other fields stay strict', () => {
+  const shared = { ...doc('cms-menu'), menuItems: ['sitemap'] };
+  delete shared.url;
+  const fork = { ...doc('cms-menu_p13'), menuItems: ['sitemap'], url: '', label: '' };
+  delete shared.label;
+  const m = planForkMerge(shared, [fork]);
+  assert.equal(m.lines[0].write, 'archive');
+  assert.equal(m.writes[0].expect.url, null);
+  assert.equal(m.writes[1].expect.label, null);
+  assert.equal(matchesExpect({ url: '' }, { url: null }), true);
+  assert.equal(matchesExpect({}, { label: '' }), true);
+  assert.equal(matchesExpect({ icon: '' }, { icon: null }), false);
 });
 
 test('matchesExpect: arrays by order, booleans default false, other fields default null', () => {
