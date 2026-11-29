@@ -55,6 +55,8 @@
       "@okr/chat-feature": ["libs/chat/feature/src/index.ts"],
       "@okr/chat-ui": ["libs/chat/ui/src/index.ts"],
       "@okr/chat-util": ["libs/chat/util/src/index.ts"],
+      "@okr/video-data-access": ["libs/video/data-access/src/index.ts"],
+      "@okr/video-feature": ["libs/video/feature/src/index.ts"],
       "@okr/video-util": ["libs/video/util/src/index.ts"],
       "@okr/cms-article-feature": ["libs/cms/article/feature/src/index.ts"],
       "@okr/cms-icon-data-access": ["libs/cms/icon/data-access/src/index.ts"],

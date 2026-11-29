@@ -720,8 +720,6 @@
     "join": "Participer en ligne",
     "opensAt": "Ouvre à {time}",
     "opensAtDate": "Ouvre le {date} à {time}",
-    "openNewWindow": "Ouvrir dans une nouvelle fenêtre",
-    "phoneNotice": "Sur ton téléphone, tu peux regarder, mais tu ne peux pas partager ton écran.",
     "error": "La réunion n'a pas pu être ouverte. Réessaie, s'il te plaît.",
     "refused": {
       "tooEarly": "La réunion ouvre à {time}.",
@@ -730,7 +728,6 @@
       "cancelled": "Cette réunion a été annulée.",
       "notMember": "Tu ne fais pas partie de cette réunion.",
       "notOnline": "Cette réunion n'est pas en ligne."
-    },
-    "fallbackHint": "La réunion ne démarre pas ici ? Ouvre-la dans une nouvelle fenêtre."
+    }
   }
 }

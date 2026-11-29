@@ -7,12 +7,15 @@ import { I18nService } from '@okr/shared-i18n';
 import { showToast } from '@okr/shared-util-angular';
 import { fill, getTodayStr, DateFormat, OnlineMeetingTokenResponse, warn } from '@okr/shared-util-core';
 import { OnlineMeetingService } from '@okr/calendar-calevent-data-access';
+import { JITSI_EMBED_ON_IOS, openJitsiInNewTab } from '@okr/video-data-access';
+import { loadJitsiCallModal } from '@okr/video-feature';
 import { CALEVENT_I18N_KEYS, formatOnlineMeetingOpensAt, getOnlineMeetingRefusalKey } from '@okr/calendar-calevent-util';
 
 /**
  * «Online teilnehmen» (spec 1.184 §7), shared by the calendar and the meetings list: fetches the pass on
- * click, explains a refusal in a toast, else opens the call. Small on purpose so a store can import it
- * statically: the call modal itself is a dynamic import and only loads on the first join.
+ * click, explains a refusal in a toast, else opens the shared call view (`JitsiCallModal` from `libs/video`,
+ * `origin: 'event'`). Small on purpose so a store can import it statically: the call modal comes through its
+ * loader and only loads on the first join.
  */
 @Injectable({ providedIn: 'root' })
 export class OnlineMeetingLauncher {
@@ -44,15 +47,14 @@ export class OnlineMeetingLauncher {
     }
     const { domain, roomName, jwt } = res;
     try {
-      const m = await import('./online-meeting.modal');
-      if (!m.ONLINE_MEETING_EMBED_ON_IOS && Capacitor.getPlatform() === 'ios') {
-        await this.onlineMeetingService.openInNewTab(domain, roomName, jwt);
+      if (!JITSI_EMBED_ON_IOS && Capacitor.getPlatform() === 'ios') {
+        await openJitsiInNewTab(domain, roomName, jwt);
         return;
       }
       const modal = await this.modalController.create({
-        component: m.OnlineMeetingModal,
+        component: await loadJitsiCallModal(),
         cssClass: 'modal-fullscreen',
-        componentProps: { domain, roomName, jwt },
+        componentProps: { domain, roomName, jwt, origin: 'event' },
       });
       await modal.present();
     } catch (err) {

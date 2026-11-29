@@ -1,0 +1,25 @@
+{
+  "title": {
+    "event": "Reunión en línea",
+    "call": "Videollamada"
+  },
+  "openNewWindow": "Abrir en una ventana nueva",
+  "phoneNotice": "En el móvil puedes mirar, pero no puedes compartir tu pantalla.",
+  "fallbackHint": "¿La reunión no empieza aquí? Ábrela en una ventana nueva.",
+  "fallbackHintCall": "¿La llamada no empieza aquí? Ábrela en una ventana nueva.",
+  "personAdd": "Añadir persona",
+  "status": {
+    "ringing": "sonando…",
+    "joined": "está dentro",
+    "declined": "rechazada",
+    "noAnswer": "sin respuesta",
+    "left": "ha colgado"
+  },
+  "nobodyAnswered": "Nadie ha contestado.",
+  "hangUp": "Colgar",
+  "invite": {
+    "noAccount": "Solo se puede llamar a personas que tienen una cuenta en la app.",
+    "ended": "La llamada ha terminado.",
+    "error": "No ha funcionado. Inténtalo de nuevo, por favor."
+  }
+}

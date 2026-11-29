@@ -720,8 +720,6 @@
     "join": "Online teilnehmen",
     "opensAt": "Öffnet um {time}",
     "opensAtDate": "Öffnet am {date} um {time}",
-    "openNewWindow": "In neuem Fenster öffnen",
-    "phoneNotice": "Auf dem Handy kannst du zuschauen, aber deinen Bildschirm nicht teilen.",
     "error": "Die Sitzung konnte nicht geöffnet werden. Versuche es bitte noch einmal.",
     "refused": {
       "tooEarly": "Die Sitzung öffnet um {time}.",
@@ -730,7 +728,6 @@
       "cancelled": "Diese Sitzung wurde abgesagt.",
       "notMember": "Du gehörst nicht zu dieser Sitzung.",
       "notOnline": "Diese Sitzung ist nicht online."
-    },
-    "fallbackHint": "Die Sitzung startet hier nicht? Öffne sie in einem neuen Fenster."
+    }
   }
 }

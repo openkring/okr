@@ -27,3 +27,6 @@ export type RejoinVideoCallResponse = ({ ok: true } & VideoCallPass) | VideoCall
 
 export type LeaveVideoCallRequest = { callId: string };
 export type LeaveVideoCallResponse = { ok: true };
+
+/** Where the shared Jitsi view was opened from: an event meeting (1.184) or an ad-hoc call (1.187). */
+export type JitsiCallOrigin = 'event' | 'person' | 'chat';

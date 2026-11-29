@@ -48,14 +48,6 @@ export function getOnlineMeetingButtonState(window: OnlineMeetingWindow, now: st
   return { phase: getOnlineMeetingPhase(window, now), opensAt: formatOnlineMeetingOpensAt(window.opensAt, now) };
 }
 
-/**
- * The new-tab fallback URL `https://<domain>/<room>?jwt=<pass>` (spec 1.184 §7). The pass is visible in
- * the address bar; it works for this one room only and expires with the join window.
- */
-export function buildOnlineMeetingUrl(domain: string, roomName: string, jwt: string): string {
-  return `https://${domain}/${encodeURIComponent(roomName)}?jwt=${encodeURIComponent(jwt)}`;
-}
-
 /** The i18n key of the toast that explains a refusal of the callable. */
 export function getOnlineMeetingRefusalKey(reason: OnlineMeetingRefusal, withDate = false): string {
   switch (reason) {

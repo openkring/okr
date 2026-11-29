@@ -4,7 +4,7 @@
   "sourceRoot": "libs/video/util/src",
   "prefix": "okr",
   "projectType": "library",
-  "tags": ["type:util", "scope:chat", "platform:mobile", "platform:web"],
+  "tags": ["type:util", "scope:video", "platform:mobile", "platform:web"],
   "targets": {
     "build": {
       "executor": "@nx/js:tsc",

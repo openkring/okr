@@ -385,13 +385,10 @@ export const CALEVENT_I18N_KEYS = {
   onWebsite_helper:               PFX + 'onWebsite.helper',
   isOnlineMeeting_label:          PFX + 'isOnlineMeeting.label',
   isOnlineMeeting_helper:         PFX + 'isOnlineMeeting.helper',
-  // spec 1.184 §7: «Online teilnehmen» (join button, ActionSheet, call modal); texts use single-brace params
+  // spec 1.184 §7: «Online teilnehmen» (join button, ActionSheet; the call view's texts live in libs/video); texts use single-brace params
   online_join:                    PFX + 'onlineMeeting.join',
   online_opens_at:                PFX + 'onlineMeeting.opensAt',
   online_opens_at_date:           PFX + 'onlineMeeting.opensAtDate',
-  online_open_new_window:         PFX + 'onlineMeeting.openNewWindow',
-  online_phone_notice:            PFX + 'onlineMeeting.phoneNotice',
-  online_fallback_hint:           PFX + 'onlineMeeting.fallbackHint',
   online_join_error:              PFX + 'onlineMeeting.error',
   online_refused_too_early:       PFX + 'onlineMeeting.refused.tooEarly',
   online_refused_too_early_date:  PFX + 'onlineMeeting.refused.tooEarlyDate',

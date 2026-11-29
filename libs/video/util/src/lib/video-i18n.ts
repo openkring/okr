@@ -1,0 +1,26 @@
+import type { Signal } from '@angular/core';
+
+/** The texts live in `libs/video/feature/src/i18n/<lang>.json` (lazy scope `video/feature`). */
+const PFX = '@video/feature.';
+
+export const VIDEO_I18N_KEYS = {
+  title_event:        PFX + 'title.event',
+  title_call:         PFX + 'title.call',
+  open_new_window:    PFX + 'openNewWindow',
+  phone_notice:       PFX + 'phoneNotice',
+  fallback_hint:      PFX + 'fallbackHint',
+  fallback_hint_call: PFX + 'fallbackHintCall',
+  person_add:         PFX + 'personAdd',
+  status_ringing:     PFX + 'status.ringing',
+  status_joined:      PFX + 'status.joined',
+  status_declined:    PFX + 'status.declined',
+  status_noAnswer:    PFX + 'status.noAnswer',
+  status_left:        PFX + 'status.left',
+  nobody_answered:    PFX + 'nobodyAnswered',
+  hang_up:            PFX + 'hangUp',
+  invite_no_account:  PFX + 'invite.noAccount',
+  invite_ended:       PFX + 'invite.ended',
+  invite_error:       PFX + 'invite.error',
+} satisfies Record<string, string>;
+
+export type VideoI18n = { [K in keyof typeof VIDEO_I18N_KEYS]: Signal<string> };

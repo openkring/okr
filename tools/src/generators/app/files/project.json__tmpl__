@@ -962,6 +962,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/video/feature/src/i18n",
+            "output": "./assets/i18n/video/feature"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/project/task/feature/src/i18n",
             "output": "./assets/i18n/task/feature"
           },

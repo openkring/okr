@@ -1,0 +1,25 @@
+{
+  "title": {
+    "event": "Réunion en ligne",
+    "call": "Appel vidéo"
+  },
+  "openNewWindow": "Ouvrir dans une nouvelle fenêtre",
+  "phoneNotice": "Sur ton téléphone, tu peux regarder, mais tu ne peux pas partager ton écran.",
+  "fallbackHint": "La réunion ne démarre pas ici ? Ouvre-la dans une nouvelle fenêtre.",
+  "fallbackHintCall": "L'appel ne démarre pas ici ? Ouvre-le dans une nouvelle fenêtre.",
+  "personAdd": "Ajouter une personne",
+  "status": {
+    "ringing": "ça sonne…",
+    "joined": "est là",
+    "declined": "a refusé",
+    "noAnswer": "pas de réponse",
+    "left": "a raccroché"
+  },
+  "nobodyAnswered": "Personne n'a répondu.",
+  "hangUp": "Raccrocher",
+  "invite": {
+    "noAccount": "Seules les personnes qui ont un compte dans l'app peuvent être appelées.",
+    "ended": "L'appel est terminé.",
+    "error": "Ça n'a pas marché. Réessaie, s'il te plaît."
+  }
+}

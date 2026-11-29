@@ -282,7 +282,7 @@ const DEFAULT_RECURRING_PERIODICITY = 'weekly';
               </ion-col>
             </ion-row>
           }
-          @if (jitsiEnabled()) {
+          @if (videoEnabled()) {
             <ion-row>
               <ion-col size="12">
                 <!-- spec 1.184: members of the event can join by video from 15 minutes before the start -->
@@ -370,8 +370,8 @@ export class CalEventForm {
   public readonly locale = input.required<string>();
   /** known locations of the tenant, offered as suggestions for the location field */
   public readonly locations = input<LocationModel[]>([]);
-  /** spec 1.184: tenant has Jitsi enabled → the «Online-Sitzung» toggle is offered */
-  public readonly jitsiEnabled = input(false);
+  /** spec 1.184: the tenant has the video block → the «Online-Sitzung» toggle is offered */
+  public readonly videoEnabled = input(false);
   public readonly readOnly = input(true);
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 

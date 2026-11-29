@@ -1,0 +1,25 @@
+{
+  "title": {
+    "event": "Online meeting",
+    "call": "Video call"
+  },
+  "openNewWindow": "Open in a new window",
+  "phoneNotice": "On a phone you can watch, but you cannot share your screen.",
+  "fallbackHint": "The meeting does not start here? Open it in a new window.",
+  "fallbackHintCall": "The call does not start here? Open it in a new window.",
+  "personAdd": "Add person",
+  "status": {
+    "ringing": "ringing…",
+    "joined": "has joined",
+    "declined": "declined",
+    "noAnswer": "no answer",
+    "left": "has hung up"
+  },
+  "nobodyAnswered": "Nobody answered.",
+  "hangUp": "Hang up",
+  "invite": {
+    "noAccount": "Only people with an account in the app can be called.",
+    "ended": "The call is over.",
+    "error": "That did not work. Please try again."
+  }
+}

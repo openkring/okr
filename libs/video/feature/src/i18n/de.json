@@ -1,0 +1,25 @@
+{
+  "title": {
+    "event": "Online-Sitzung",
+    "call": "Video-Anruf"
+  },
+  "openNewWindow": "In neuem Fenster öffnen",
+  "phoneNotice": "Auf dem Handy kannst du zuschauen, aber deinen Bildschirm nicht teilen.",
+  "fallbackHint": "Die Sitzung startet hier nicht? Öffne sie in einem neuen Fenster.",
+  "fallbackHintCall": "Der Anruf startet hier nicht? Öffne ihn in einem neuen Fenster.",
+  "personAdd": "Person hinzufügen",
+  "status": {
+    "ringing": "klingelt…",
+    "joined": "ist dabei",
+    "declined": "abgelehnt",
+    "noAnswer": "keine Antwort",
+    "left": "hat aufgelegt"
+  },
+  "nobodyAnswered": "Niemand hat abgenommen.",
+  "hangUp": "Auflegen",
+  "invite": {
+    "noAccount": "Wer kein Konto in der App hat, kann nicht angerufen werden.",
+    "ended": "Der Anruf ist vorbei.",
+    "error": "Das hat nicht geklappt. Versuche es bitte noch einmal."
+  }
+}

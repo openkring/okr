@@ -1,0 +1,25 @@
+{
+  "title": {
+    "event": "Riunione online",
+    "call": "Videochiamata"
+  },
+  "openNewWindow": "Apri in una nuova finestra",
+  "phoneNotice": "Sul telefono puoi guardare, ma non puoi condividere il tuo schermo.",
+  "fallbackHint": "La riunione non parte qui? Aprila in una nuova finestra.",
+  "fallbackHintCall": "La chiamata non parte qui? Aprila in una nuova finestra.",
+  "personAdd": "Aggiungi persona",
+  "status": {
+    "ringing": "squilla…",
+    "joined": "è presente",
+    "declined": "ha rifiutato",
+    "noAnswer": "nessuna risposta",
+    "left": "ha riattaccato"
+  },
+  "nobodyAnswered": "Nessuno ha risposto.",
+  "hangUp": "Riattacca",
+  "invite": {
+    "noAccount": "Si possono chiamare solo le persone che hanno un account nell'app.",
+    "ended": "La chiamata è terminata.",
+    "error": "Non ha funzionato. Riprova, per favore."
+  }
+}

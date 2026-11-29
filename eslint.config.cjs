@@ -104,7 +104,9 @@ module.exports = [
             // (user data-access), the per-user ledger behind the unread-activity badge.
             // scope:trainer-billing — spec 1.167 §7.3: a calendar event records a trainer's work (TrainerBillingService + WorkEntryEditModal through a
             // DYNAMIC import); only the trainer-billing libs carry this tag, never the ledger/bill libs (scope:finance stays out).
-            { sourceTag: 'scope:calevent', onlyDependOnLibsWithTags: [...SCOPE_BASE('calevent'), 'scope:alias', 'scope:chat', 'scope:course', 'scope:invitation', 'scope:location', 'scope:mandate', 'scope:membership', 'scope:mobility', 'scope:trainer-billing', 'scope:user'] },
+            // scope:video — spec 1.187: the online meeting of an event opens the shared Jitsi call view (libs/video) and reads
+            // the video gate (isVideoEnabledIn) from video-util.
+            { sourceTag: 'scope:calevent', onlyDependOnLibsWithTags: [...SCOPE_BASE('calevent'), 'scope:alias', 'scope:chat', 'scope:course', 'scope:invitation', 'scope:location', 'scope:mandate', 'scope:membership', 'scope:mobility', 'scope:trainer-billing', 'scope:user', 'scope:video'] },
             // Shared scope for cross-domain utilities/models. Deliberately NOT given the
             // cross-cutting set: shared sits below the domains, so what it reaches upward is
             // the interesting part and stays enumerated.

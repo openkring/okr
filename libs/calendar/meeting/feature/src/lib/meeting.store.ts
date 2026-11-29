@@ -117,8 +117,8 @@ export const MeetingStore = signalStore(
     setSelectedTag(selectedTag: string) { patchState(store, { selectedTag }); },
 
     /**
-     * The meeting's event while «Online teilnehmen» is offered for it (spec 1.184 §7): the tenant enabled the
-     * integration, `calEventKey` points at an online event and its join window is not over. Read when the
+     * The meeting's event while «Online teilnehmen» is offered for it (spec 1.184 §7): the tenant has the video
+     * block, `calEventKey` points at an online event and its join window is not over. Read when the
      * ActionSheet opens; a read slower than `waitMs` (offline) offers nothing rather than holding the sheet.
      */
     async onlineMeetingEventOf(meeting: MeetingModel, waitMs = 1500): Promise<CalEventModel | undefined> {

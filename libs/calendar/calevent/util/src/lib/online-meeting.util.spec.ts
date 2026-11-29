@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CALEVENT_I18N_KEYS } from './calevent-i18n';
-import { buildOnlineMeetingUrl, formatOnlineMeetingOpensAt, getOfferedOnlineMeetingWindow, getOnlineMeetingButtonState, getOnlineMeetingRefusalKey, OnlineMeetingEvent } from './online-meeting.util';
+import { formatOnlineMeetingOpensAt, getOfferedOnlineMeetingWindow, getOnlineMeetingButtonState, getOnlineMeetingRefusalKey, OnlineMeetingEvent } from './online-meeting.util';
 
 const ev: OnlineMeetingEvent = { isOnlineMeeting: true, state: 'definitive', startDate: '20261205', startTime: '19:00', durationMinutes: 90, fullDay: false };
 
@@ -36,13 +36,6 @@ describe('formatOnlineMeetingOpensAt / getOnlineMeetingButtonState', () => {
     const window = { opensAt: '20261205184500', closesAt: '20261205210000' };
     expect(getOnlineMeetingButtonState(window, '20261205184459')).toEqual({ phase: 'before', opensAt: { time: '18:45' } });
     expect(getOnlineMeetingButtonState(window, '20261205184500').phase).toBe('open');
-  });
-});
-
-describe('buildOnlineMeetingUrl', () => {
-  it('puts the pass into the query and encodes both parts', () => {
-    expect(buildOnlineMeetingUrl('meet.kring.ch', 'scs-ab12', 'a.b.c')).toBe('https://meet.kring.ch/scs-ab12?jwt=a.b.c');
-    expect(buildOnlineMeetingUrl('meet.kring.ch', 'a b', 'x+y')).toBe('https://meet.kring.ch/a%20b?jwt=x%2By');
   });
 });
 

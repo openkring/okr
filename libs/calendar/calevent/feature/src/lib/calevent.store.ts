@@ -1031,7 +1031,7 @@ export const CalEventStore = signalStore(
         });
       },
 
-      /** spec 1.184 §9: the tenant has the video block (fail-closed) (legacy configs without enabledFeatures stay off) */
+      /** spec 1.184 §9 / 1.187 §9: the tenant has the video block (fail-closed: a legacy config without enabledFeatures stays off) */
       isOnlineMeetingEnabled(): boolean {
         return isVideoEnabledIn(store.appStore.appConfig()?.enabledFeatures);
       },
