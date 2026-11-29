@@ -9,7 +9,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { MailingView, mailingStateColor } from '@okr/content-pdf-template-util';
 import { contextMenuId, prettyFormatDateTime } from '@okr/shared-util-core';
-import { Menu } from '@okr/cms-menu-feature';
+import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 
 import { MailingStore } from './mailing.store';
 import { MailingSegments } from './mailing-segments';
@@ -43,16 +43,18 @@ import { MailingSegments } from './mailing-segments';
         <ion-title>{{ filteredCount() }}/{{ count() }} {{ store.i18n.list_title() }}</ion-title>
         <!-- «Neuen Versand erstellen» (menuItems c-mailings) -->
         <ion-buttons slot="end">
-          <ion-button [id]="popupId">
-            <ion-icon slot="icon-only" [src]="'ellipsis-vertical' | svgIcon" />
-          </ion-button>
-          <ion-popover [trigger]="popupId" triggerAction="click" [showBackdrop]="true" [dismissOnSelect]="true" (ionPopoverDidDismiss)="onPopoverDismiss($event)">
-            <ng-template>
-              <ion-content>
-                <okr-menu [menuName]="contextMenuName" />
-              </ion-content>
-            </ng-template>
-          </ion-popover>
+          @if (menuItemsStore.canOpen(contextMenuName)) {
+            <ion-button [id]="popupId">
+              <ion-icon slot="icon-only" [src]="'ellipsis-vertical' | svgIcon" />
+            </ion-button>
+            <ion-popover [trigger]="popupId" triggerAction="click" [showBackdrop]="true" [dismissOnSelect]="true" (ionPopoverDidDismiss)="onPopoverDismiss($event)">
+              <ng-template>
+                <ion-content>
+                  <okr-menu [menuName]="contextMenuName" />
+                </ion-content>
+              </ng-template>
+            </ion-popover>
+          }
         </ion-buttons>
       </ion-toolbar>
       <!-- the Versände and the status board of all letters sent through the post provider (spec 1.150 §9) -->
@@ -106,6 +108,7 @@ import { MailingSegments } from './mailing-segments';
 export class MailingList {
   protected readonly store = inject(MailingStore);
   private readonly router = inject(Router);
+  protected readonly menuItemsStore = inject(MenuItemsStore);
 
   /** route segment; 'all' until the list gets a partition */
   public readonly listId = input('all');
