@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { reorderMenuChildren } from './menu-reorder.util';
+import type { MenuItemModel } from '@okr/shared-models';
+import { planMenuReorder, reorderMenuChildren } from './menu-reorder.util';
 
 describe('reorderMenuChildren', () => {
   it('reorders a plain list', () => {
@@ -21,5 +22,24 @@ describe('reorderMenuChildren', () => {
     const stored = ['a', 'b', 'c'];
     reorderMenuChildren(stored, ['a', 'b', 'c'], 2, 0);
     expect(stored).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('planMenuReorder', () => {
+  const parent = (menuItems: string[]) => ({ name: 'p', menuItems }) as unknown as MenuItemModel;
+  it('returns the new child list for a real move', () => {
+    expect(planMenuReorder(parent(['a', 'x', 'b']), ['a', 'b'], 1, 0)).toEqual(['b', 'x', 'a']);
+  });
+  it('returns undefined when from equals to', () => {
+    expect(planMenuReorder(parent(['a', 'b']), ['a', 'b'], 1, 1)).toBeUndefined();
+  });
+  it('returns undefined when from is out of range', () => {
+    expect(planMenuReorder(parent(['a', 'b']), ['a', 'b'], 5, 0)).toBeUndefined();
+  });
+  it('returns undefined when the result equals the stored list', () => {
+    expect(planMenuReorder(parent(['a', 'b']), ['a', 'zzz'], 1, 0)).toBeUndefined();
+  });
+  it('treats a parent without menuItems as empty', () => {
+    expect(planMenuReorder({ name: 'p' } as unknown as MenuItemModel, [], 0, 1)).toBeUndefined();
   });
 });

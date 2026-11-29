@@ -23,7 +23,7 @@ import { AuthService } from '@okr/auth-data-access';
 import { ActivityService } from '@okr/activity-data-access';
 
 import { MenuService } from '@okr/cms-menu-data-access';
-import { getTarget, isMenuItem, menuInfoKey, normalizeMenuInfo } from '@okr/cms-menu-util';
+import { getTarget, isMenuItem, menuInfoKey, normalizeMenuInfo, planMenuReorder } from '@okr/cms-menu-util';
 
 import { FeatureStore } from '@okr/tenant-feature';
 import { blockOwnersOfMenuKey, classifyMenuOwnership, FEATURE_BLOCKS } from '@okr/tenant-util';
@@ -304,6 +304,25 @@ export const _MenuStore = signalStore(
         store.clearError();
         try {
           await (isUpdate ? store.menuService.update(data) : store.menuService.create(data, store.currentUser()));
+          store.menuItemsStore.reload();
+        } catch (error) {
+          store.setError(store.i18n.error_save());
+          throw error;
+        }
+      },
+
+      /**
+       * Drag-and-drop reorder of one parent's visible children (sitemap). Hidden children keep
+       * their slots (`planMenuReorder`). A shared parent is forked by `MenuService.update()`, so
+       * the admin confirms that first.
+       */
+      async reorderChildren(parent: MenuItemModel, visibleNames: string[], from: number, to: number): Promise<void> {
+        const menuItems = planMenuReorder(parent, visibleNames, from, to);
+        if (!menuItems) return;
+        if ((parent.tenants?.length ?? 0) > 1 && !await this.confirmFork(parent)) return;
+        store.clearError();
+        try {
+          await store.menuService.update({ ...parent, menuItems }, store.currentUser());
           store.menuItemsStore.reload();
         } catch (error) {
           store.setError(store.i18n.error_save());

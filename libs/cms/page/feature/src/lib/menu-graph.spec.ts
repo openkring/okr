@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MenuItemModel, PageModel, SectionModel, WebsiteModel } from '@okr/shared-models';
 import { buildWebsiteTree, collectIdsUpToLevel, DependencyNode } from './menu-graph.store';
-import { flattenMenuTree } from './menu-tree';
+import { buildAppMenuTree } from './menu-tree';
 
 function node(id: string, children: DependencyNode[] = []): DependencyNode {
   return { id, nodeType: 'menu', name: id, subType: 'sub', color: '', icon: '', state: '', roleNeeded: '', model: {} as never, children, isExpanded: false };
@@ -67,18 +67,19 @@ describe('buildWebsiteTree', () => {
   });
 });
 
-describe('flattenMenuTree', () => {
+describe('buildAppMenuTree', () => {
   const m = (name: string, action: string, menuItems: string[] = []) => ({ okey: name, name, action, menuItems }) as unknown as MenuItemModel;
   const items = [
-    m('main_scs', 'main', ['a', 'cms', 'ctx']),
+    m('main_scs', 'main', ['a', 'gone', 'cms', 'ctx']),
     m('a', 'navigate'),
     m('cms', 'sub', ['b', 'cms']),   // self-reference must not loop
     m('b', 'navigate'),
     m('ctx', 'context', ['b']),
   ];
 
-  it('lists entries in render order with their depth, skipping context menus and cycles', () => {
-    const rows = flattenMenuTree(items[0], items);
-    expect(rows.map(r => `${r.item.name}:${r.depth}`)).toEqual(['a:0', 'cms:0', 'b:1']);
+  it('nests entries in render order with their depth, skipping context menus, unknown names and cycles', () => {
+    const nodes = buildAppMenuTree(items[0], items);
+    expect(nodes.map(n => `${n.item.name}:${n.depth}`)).toEqual(['a:0', 'cms:0']);
+    expect(nodes[1].children.map(n => `${n.item.name}:${n.depth}`)).toEqual(['b:1']);
   });
 });
