@@ -68,18 +68,29 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
     await store.write(docId, row);
     return row;
   };
-  const fail = (error: MailAliasError, errorDetail: string): Promise<MailAliasModel> =>
-    save(Object.assign(base(), { state: 'error' as const, error, errorDetail, unconfirmedCount: 0 }));
+  const fail = (error: MailAliasError, errorDetail: string): Promise<MailAliasModel> => {
+    const row = Object.assign(base(), { state: 'error' as const, error, errorDetail, unconfirmedCount: 0 });
+    if (providerId === '') row.targetsHash = '';
+    return save(row);
+  };
+  /** Written right before a create, so a lost create (it succeeded but its read-back failed) can be adopted later (R8). */
+  const pending = (errorDetail: string): MailAliasModel => {
+    const row = Object.assign(base(), { address, localPart, domain, providerId: '', state: 'pending' as const, targetsHash: '', errorDetail, unconfirmedCount: 0 });
+    delete row.error;
+    return row;
+  };
   const done = (state: 'disabled' | 'active' | 'unconfirmed', hash: string, unconfirmedCount: number): MailAliasModel => {
     const row = Object.assign(base(), { address, localPart, domain, state, targetsHash: hash, errorDetail: '', unconfirmedCount });
     delete row.error;
     return row;
   };
 
+  let creating = false;
   try {
     // rule 1: the source no longer wants an alias (R2)
     const wanted = r.hasManagedAlias && !r.isArchived && isValidAt(r.validFrom, r.validTo, today);
     if (!wanted) {
+      if (existing?.state === 'disabled' && providerId === '') return existing;
       if (providerId !== '') {
         if (!mailHostingId) return await fail('no-mail-hosting', 'no mail hosting to remove the redirection from');
         await client.deleteRedirection(mailHostingId, providerId);
@@ -99,7 +110,6 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
       if (providerId !== '') {
         await client.deleteRedirection(mailHostingId, providerId);
         providerId = '';
-        return await save(Object.assign(base(), { state: 'error' as const, error: 'provider' as const, errorDetail: problem, unconfirmedCount: 0, targetsHash: '' }));
       }
       return await fail('provider', problem);
     }
@@ -128,16 +138,27 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
     }
 
     // rule 7: read the provider state, then create or replace the target list (R4). The redirection is found only by
-    // the stored providerId (R6): one with the same address that this row does not own is never touched.
+    // the stored providerId (R6): one with the same address that this row does not own is never touched, except our
+    // own lost create (R8): a `pending` row without providerId on the same address.
     const listed = await client.listRedirections(mailHostingId);
     let current: ProviderRedirection | undefined = providerId !== '' ? listed.find((x) => x.id === providerId) : undefined;
     let unconfirmed: number;
     if (!current) {
       providerId = '';
-      if (listed.some((x) => x.address.toLowerCase() === address)) {
-        return await fail('address-taken', `${address} already exists at the mail provider and is not managed here`);
+      const sameAddress = listed.find((x) => x.address.toLowerCase() === address);
+      const ownLostCreate = existing?.state === 'pending' && existing.providerId === '' && existing.address === address;
+      if (sameAddress && ownLostCreate) {
+        current = sameAddress;
+        providerId = current.id;
+      } else if (sameAddress) {
+        return await fail('address-taken', `${address} already exists at Infomaniak and is not managed here; delete that redirection at Infomaniak to let the sync create it`);
       }
+    }
+    if (!current) {
+      await store.write(docId, pending(''));
+      creating = true;
       current = await client.createRedirection(mailHostingId, localPart, targets);
+      creating = false;
       providerId = current.id;
       unconfirmed = current.targets.filter((t) => !t.confirmed).length;
     } else {
@@ -152,6 +173,11 @@ export async function syncResponsibilityAlias(deps: SyncDeps, r: ResponsibilityM
     return await save(done(unconfirmed > 0 ? 'unconfirmed' : 'active', hash, unconfirmed));
   } catch (e) {
     if (!(e instanceof InfomaniakError)) throw e;
+    // a create whose outcome is unknown stays `pending`, so the next run can adopt it (R8)
+    if (creating && e.retryable && !e.conflict) {
+      await save(pending(e.message));
+      throw e;
+    }
     // rule 9
     const row = await fail(e.conflict ? 'address-taken' : 'provider', e.message);
     if (e.retryable) throw e;
