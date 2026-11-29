@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { of } from 'rxjs';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return { ...actual, inject: vi.fn() };
+});
+
+import { inject } from '@angular/core';
+
+import { FirestoreService } from '@okr/shared-data-access';
+import { ListingModel, MarketplaceBoardModel } from '@okr/shared-models';
+
+import { InquiryService } from './inquiry.service';
+import { ListingService } from './listing.service';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyFn<R> = (...args: any[]) => R;
+const firestore = {
+  createModel: vi.fn<AnyFn<Promise<string>>>(async () => 'new-key'),
+  updateModel: vi.fn<AnyFn<Promise<string>>>(async () => 'k'),
+  deleteModel: vi.fn<AnyFn<Promise<string>>>(async () => 'k'),
+  readModelOnce: vi.fn<AnyFn<Promise<unknown>>>(async (_c: string, key: string) => ({ okey: key, tenants: ['scs'] })),
+  searchData: vi.fn<AnyFn<unknown>>(() => of([])),
+};
+const inquiries = { listForListing: vi.fn<AnyFn<unknown>>(() => of([])) };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  inquiries.listForListing.mockReturnValue(of([]));
+  vi.mocked(inject).mockImplementation(((token: unknown) => {
+    if (token === FirestoreService) return firestore;
+    if (token === InquiryService) return inquiries;
+    throw new Error('unexpected inject');
+  }) as typeof inject);
+});
+
+function listing(state: ListingModel['state'], commentCount = 0): ListingModel {
+  const l = new ListingModel('scs');
+  l.okey = 'l1';
+  l.title = 'Skiff';
+  l.state = state;
+  l.commentCount = commentCount;
+  l.imageKeys = ['d1', 'd2'];
+  return l;
+}
+
+function board(): MarketplaceBoardModel {
+  const b = new MarketplaceBoardModel('scs');
+  b.okey = 'b1';
+  return b;
+}
+
+describe('ListingService.remove', () => {
+  it('deletes a draft without comments or inquiries together with its image docs', async () => {
+    const result = await new ListingService().remove(listing('draft'));
+    expect(result).toBe('deleted');
+    expect(firestore.deleteModel).toHaveBeenCalledTimes(3);
+    expect(firestore.deleteModel.mock.calls.map((c) => c[1].okey)).toEqual(['d1', 'd2', 'l1']);
+    expect(firestore.updateModel).not.toHaveBeenCalled();
+  });
+
+  it('archives an open listing', async () => {
+    const result = await new ListingService().remove(listing('open'));
+    expect(result).toBe('archived');
+    expect(firestore.deleteModel).not.toHaveBeenCalled();
+    expect(firestore.updateModel.mock.calls[0][1].isArchived).toBe(true);
+  });
+
+  it('archives a draft that has comments', async () => {
+    expect(await new ListingService().remove(listing('draft', 2))).toBe('archived');
+  });
+
+  it('archives a draft that has an inquiry', async () => {
+    inquiries.listForListing.mockReturnValue(of([{ okey: 'q1' }]));
+    expect(await new ListingService().remove(listing('draft'))).toBe('archived');
+  });
+});
+
+describe('ListingService.update', () => {
+  it('never sends commentCount', async () => {
+    await new ListingService().update(listing('open', 5), board());
+    const written = firestore.updateModel.mock.calls[0][1];
+    expect('commentCount' in written).toBe(false);
+    expect(written.index).toContain('Skiff');
+  });
+});
+
+describe('ListingService.listOpen', () => {
+  it('limits to open/reserved unless includeClosed', () => {
+    new ListingService().listOpen('scs', 'b1', false);
+    expect(firestore.searchData.mock.calls[0][1]).toContainEqual({ key: 'state', operator: 'in', value: ['open', 'reserved'] });
+    new ListingService().listOpen('scs', 'b1', true);
+    expect(firestore.searchData.mock.calls[1][1].some((q: { key: string }) => q.key === 'state')).toBe(false);
+  });
+});
