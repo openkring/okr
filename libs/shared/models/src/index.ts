@@ -134,6 +134,7 @@ export * from './lib/project.model';
 export * from './lib/transfer.model';
 export * from './lib/file-transfer.model';
 export * from './lib/trip.model';
+export * from './lib/call.model';
 export * from './lib/journal.model';
 export * from './lib/journal-change.model';
 export * from './lib/reaction.model';

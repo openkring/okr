@@ -1101,6 +1101,20 @@ service cloud.firestore {
                       && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['state']) || request.resource.data.state == 'cancelled');
       allow delete: if false;
     }
+    // calls (spec 1.187 §4): ad-hoc video calls. Written only by the video callables (Admin SDK);
+    // a participant (users/{uid}.personKey in participantKeys) may read. No tenant clause: a person is
+    // global, so a participant may see their own call from either tenant's app — the client filters by
+    // tenant. The ringing listener queries `participantKeys array-contains <me>` + `state in [...]`,
+    // which this rule admits (rules are not filters: a query without the array-contains is denied).
+    // A get of a missing call is denied (resource.data of null). Documents expire by TTL on expireAt.
+    match /calls/{callId} {
+      function isCallParticipant(data) {
+        let me = callerPersonKey();
+        return me != '' && me in data.participantKeys;
+      }
+      allow get, list: if signedIn() && isCallParticipant(resource.data);
+      allow write: if false;
+    }
     // spec 1.77 §12.2: what one owner's diary collects from their other apps. Owner-only like `diaries`, never a
     // field on `users`, which a tenant admin may edit (D-R1). Document id = the owner's uid; the functions read it
     // with the Admin SDK.

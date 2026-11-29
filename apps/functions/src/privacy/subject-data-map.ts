@@ -2105,6 +2105,12 @@ export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: Subject
 //   directly, never through `eraseMyData`. Turning it into a row would require SubjectCtx to
 //   carry an identity that does not exist in this system. Retention and the direct-request path
 //   are C3 §9's open item.
+// gap: calls — an ad-hoc video call (spec 1.187 §4): callerKey, callerName, the invitee map (personKey →
+//   state, name, invitedBy, invitedAt, answeredAt), ringingKeys, participantKeys and the call times. It records
+//   who called whom, so it is personal data. Written only by the video callables; deleted by a Firestore TTL
+//   policy on `expireAt` 30 days after `createdAt`. Not yet a row: export (array-contains on
+//   participantKeys) and erasure (the call is shared by several people — detach or delete) are still to be
+//   decided; the 30-day TTL bounds the exposure meanwhile.
 // gap: webauthn-challenges — a single-use WebAuthn challenge (spec 1.120): purpose, challenge,
 //   rpId, origin, tenantId and, for a registration, the uid. Deleted on first use and by a
 //   Firestore TTL policy on `expireAt` within 5 minutes otherwise; never exported (nothing about
