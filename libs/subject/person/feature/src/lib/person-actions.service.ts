@@ -3,7 +3,7 @@ import { ActionSheetController, ActionSheetOptions } from '@ionic/angular';
 
 import { PersonModel, RoleName } from '@okr/shared-models';
 import { createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
-import { hasRole } from '@okr/shared-util-core';
+import { hasRole, isKioskOnly } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { resolveVcardCapability, VCARD_I18N_KEYS, VcardI18n } from '@okr/vcard-util';
 import { HOUSEHOLD_I18N_KEYS } from '@okr/relationship-household-util';
@@ -70,8 +70,9 @@ export class PersonActionsService {
       // no direct chat to oneself
       if (person.okey !== this.currentUser()?.personKey && isUser) {
         options.buttons.push(createActionSheetButton('person.chat', this.store.i18n.send_message(), this.imgixBaseUrl, 'chatbubbles'));
-        // Video-Anruf (spec 1.187): same condition as the chat, plus the paid `video` block (fail-closed)
-        if (isVideoEnabledIn(this.store.appStore.appConfig()?.enabledFeatures)) {
+        // Video-Anruf (spec 1.187): same condition as the chat, plus the paid `video` block (fail-closed);
+        // a kiosk-only account cannot call (the server refuses it with 'no-account')
+        if (isVideoEnabledIn(this.store.appStore.appConfig()?.enabledFeatures) && !isKioskOnly(this.currentUser())) {
           options.buttons.push(createActionSheetButton('person.videocall', this.store.i18n.send_video_call(), this.imgixBaseUrl, 'videocam'));
         }
       }
