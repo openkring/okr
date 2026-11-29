@@ -475,7 +475,9 @@
       "reject": "Non envoyé (adresse bloquée)",
       "suspension": "Non envoyé (envoi suspendu)",
       "spam": "Marqué comme spam",
-      "unsubscribe": "Désabonné"
+      "unsubscribe": "Désabonné",
+      "copy": "Copier le message d'erreur",
+      "copied": "Le message d'erreur est copié. Tu peux maintenant le coller dans une recherche."
     }
   },
   "sending": {

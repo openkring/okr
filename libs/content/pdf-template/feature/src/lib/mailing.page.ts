@@ -221,7 +221,8 @@ const LETTERS_URL_TTL_MS = 9 * 60 * 1000;
                 <div class="counts">
                   @for (s of statusKinds; track s) {
                     @if (statusCounts()[s] > 0) {
-                      <ion-chip [outline]="true" [color]="statusColor(s)">{{ statusCounts()[s] }} {{ statusLabel(s) }}</ion-chip>
+                      <ion-chip [outline]="statusFilter() !== s" [color]="statusColor(s)" role="button" [attr.aria-pressed]="statusFilter() === s"
+                        (click)="toggleStatusFilter(s)">{{ statusCounts()[s] }} {{ statusLabel(s) }}</ion-chip>
                     }
                   }
                 </div>
@@ -243,7 +244,7 @@ const LETTERS_URL_TTL_MS = 9 * 60 * 1000;
               <ion-note>{{ store.i18n.deliveries_empty() }}</ion-note>
             } @else {
               <ion-list lines="inset">
-                @for (row of channelRows(); track row.personKey) {
+                @for (row of visibleRows(); track row.personKey) {
                   <ion-item [button]="true" [detail]="false" (click)="showActions(row)">
                     @if (row.household) {
                       <ion-icon slot="start" src="{{ 'people' | svgIcon }}" />
@@ -373,12 +374,23 @@ export class MailingPage {
   protected readonly answerKinds: MailingAnswer[] = ['accepted', 'waiting', 'declined', 'open'];
   protected readonly statusKinds: (MailDeliveryStatus | 'pending')[] = ['delivered', 'deferred', 'spam', 'rejected', 'pending'];
   protected readonly channel = signal<string>('email');
+  /** The delivery chip the E-Mail list is filtered by; a second tap on it shows everyone again. */
+  protected readonly statusFilter = signal<MailDeliveryStatus | 'pending' | undefined>(undefined);
   private lettersFetchedAt = 0;
 
   protected readonly mailing = computed(() => this.store.mailing());
   protected readonly channelRows = computed(() => this.store.channels().find((c) => c.channel === this.channel())?.rows ?? []);
   protected readonly attachmentNames = computed(() => (this.mailing()?.attachments ?? []).map((a) => a.filename).join(', '));
   protected readonly hasReports = computed(() => hasDeliveryReports(this.store.deliveries()));
+  /** The rows of the chosen delivery type; on E-Mail with reports narrowed to the chosen delivery chip. */
+  protected readonly visibleRows = computed(() => {
+    const rows = this.channelRows();
+    const filter = this.statusFilter();
+    // a filter whose chip is gone (its count dropped to 0 after a refresh) shows everyone again
+    if (!filter || this.statusCounts()[filter] === 0 || this.channel() !== 'email' || !this.mailing()?.mailJobKey || !this.hasReports()) return rows;
+    const byPerson = this.store.deliveryByPerson();
+    return rows.filter((row) => (byPerson.get(row.personKey)?.status ?? 'pending') === filter);
+  });
   protected readonly statusCounts = computed(() =>
     deliveryStatusCounts(mailingRecipientsFor(this.mailing()?.deliveries, 'email'), this.store.deliveryByPerson()));
   protected readonly readCountLabel = computed(() => {
@@ -597,6 +609,10 @@ export class MailingPage {
       case 'spam': return this.store.i18n.status_spam();
       default: return this.store.i18n.status_pending();
     }
+  }
+
+  protected toggleStatusFilter(status: MailDeliveryStatus | 'pending'): void {
+    this.statusFilter.update((current) => (current === status ? undefined : status));
   }
 
   protected statusColor(status: MailDeliveryStatus | 'pending'): string {

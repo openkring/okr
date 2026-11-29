@@ -475,7 +475,9 @@
       "reject": "Nicht versendet (Adresse gesperrt)",
       "suspension": "Nicht versendet (Versand ausgesetzt)",
       "spam": "Als Spam markiert",
-      "unsubscribe": "Abgemeldet"
+      "unsubscribe": "Abgemeldet",
+      "copy": "Fehlermeldung kopieren",
+      "copied": "Die Fehlermeldung ist kopiert. Du kannst sie jetzt in einer Suche einfügen."
     }
   },
   "sending": {

@@ -391,6 +391,8 @@ export const MAILING_I18N_KEYS = {
   log_suspension:    PFX + 'mailing.log.suspension',
   log_spam:          PFX + 'mailing.log.spam',
   log_unsubscribe:   PFX + 'mailing.log.unsubscribe',
+  log_copy:          PFX + 'mailing.log.copy',
+  log_copied:        PFX + 'mailing.log.copied',
   job_title:         PFX + 'mailing.job.title',
   job_pending:       PFX + 'mailing.job.pending',
   job_sending:       PFX + 'mailing.job.sending',

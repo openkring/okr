@@ -475,7 +475,9 @@
       "reject": "Not sent (address blocked)",
       "suspension": "Not sent (sending suspended)",
       "spam": "Marked as spam",
-      "unsubscribe": "Unsubscribed"
+      "unsubscribe": "Unsubscribed",
+      "copy": "Copy error message",
+      "copied": "The error message has been copied. You can now paste it into a search."
     }
   },
   "sending": {

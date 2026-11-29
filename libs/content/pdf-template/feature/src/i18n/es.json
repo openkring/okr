@@ -475,7 +475,9 @@
       "reject": "No enviado (dirección bloqueada)",
       "suspension": "No enviado (envío suspendido)",
       "spam": "Marcado como spam",
-      "unsubscribe": "Baja"
+      "unsubscribe": "Baja",
+      "copy": "Copiar mensaje de error",
+      "copied": "El mensaje de error se ha copiado. Ahora puedes pegarlo en una búsqueda."
     }
   },
   "sending": {
