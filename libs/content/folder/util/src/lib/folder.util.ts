@@ -17,6 +17,9 @@ export function newFolderModel(tenantId: string, name = DEFAULT_NAME, parentKeys
   folder.description = DEFAULT_NOTES;
   folder.parents = parentKeys;
   folder.ownerKey = ownerKey;
+  // A subfolder (album year, event folder) is open for member uploads by default; a top-level folder
+  // (learning room, group files, folder list) keeps the model's opt-in default. Admins can switch it off.
+  folder.membersMayUpload = parentKeys.length > 0;
   return folder;
 }
 

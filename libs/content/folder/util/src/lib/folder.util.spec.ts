@@ -30,6 +30,14 @@ describe('newFolderModel', () => {
     const folder = newFolderModel('tenant1');
     expect(folder.parents).toEqual([]);
   });
+
+  it('opens a subfolder for member uploads by default', () => {
+    expect(newFolderModel('tenant1', 'Sub', ['parent1']).membersMayUpload).toBe(true);
+  });
+
+  it('keeps a top-level folder closed for member uploads', () => {
+    expect(newFolderModel('tenant1', 'Top').membersMayUpload).toBe(false);
+  });
 });
 
 describe('getFolderIndex', () => {
