@@ -25,9 +25,25 @@ describe('getListingActions', () => {
   it('author on submitted: remove only (no edit while waiting)', () => {
     expect(getListingActions(listing('submitted'), board(true), ['author'])).toEqual(['remove']);
   });
-  it('board admin on submitted: approve, reject (plus the author actions, deduplicated)', () => {
-    expect(getListingActions(listing('submitted'), board(true), ['boardAdmin'])).toEqual(['approve', 'reject', 'remove']);
-    expect(getListingActions(listing('submitted'), board(true), ['author', 'boardAdmin'])).toEqual(['approve', 'reject', 'remove']);
+  it('board admin only, draft: edit, remove (no publish/submit)', () => {
+    expect(getListingActions(listing('draft'), board(), ['boardAdmin'])).toEqual(['edit', 'remove']);
+    expect(getListingActions(listing('draft'), board(true), ['boardAdmin'])).toEqual(['edit', 'remove']);
+  });
+  it('board admin only, submitted: approve, reject, edit, remove', () => {
+    expect(getListingActions(listing('submitted'), board(true), ['boardAdmin'])).toEqual(['approve', 'reject', 'edit', 'remove']);
+  });
+  it('board admin only, open and reserved: close, edit, remove (no reserve/unreserve)', () => {
+    expect(getListingActions(listing('open'), board(), ['boardAdmin'])).toEqual(['close', 'edit', 'remove']);
+    expect(getListingActions(listing('reserved'), board(), ['boardAdmin'])).toEqual(['close', 'edit', 'remove']);
+  });
+  it('board admin only, closed: reopen, edit, remove', () => {
+    expect(getListingActions(listing('closed'), board(), ['boardAdmin'])).toEqual(['reopen', 'edit', 'remove']);
+  });
+  it('author and board admin together on open: deduplicated, fixed order', () => {
+    expect(getListingActions(listing('open'), board(), ['author', 'boardAdmin'])).toEqual(['reserve', 'close', 'edit', 'remove']);
+  });
+  it('author and board admin together on submitted', () => {
+    expect(getListingActions(listing('submitted'), board(true), ['author', 'boardAdmin'])).toEqual(['approve', 'reject', 'edit', 'remove']);
   });
   it('author on open: reserve, close, edit, remove', () => {
     expect(getListingActions(listing('open'), board(), ['author'])).toEqual(['reserve', 'close', 'edit', 'remove']);

@@ -8,30 +8,36 @@ export type ListingAction = (typeof LISTING_ACTIONS)[number];
 
 /**
  * Which actions the caller may take on a listing (spec 1.183 §7, phase A: no `placed` state).
- * A board admin gets the author's actions plus approve/reject on `submitted`.
+ * Built per actor, then unioned in LISTING_ACTIONS order. Publish, submit, reserve and unreserve are author-only.
  */
 export function getListingActions(listing: ListingModel, board: MarketplaceBoardModel, actors: MarketplaceActor[]): ListingAction[] {
-  if (!actors.includes('author') && !actors.includes('boardAdmin')) return [];
   const result = new Set<ListingAction>();
-  switch (listing.state) {
-    case 'draft':
-      result.add(board.requiresApproval ? 'submit' : 'publish').add('edit').add('remove');
-      break;
-    case 'submitted':
-      if (actors.includes('boardAdmin')) result.add('approve').add('reject');
-      result.add('remove');
-      break;
-    case 'open':
-      result.add('reserve').add('close').add('edit').add('remove');
-      break;
-    case 'reserved':
-      result.add('unreserve').add('close').add('edit').add('remove');
-      break;
-    case 'closed':
-      result.add('reopen').add('remove');
-      break;
-    default:
-      break; // 'placed' does not exist in phase A
+  if (actors.includes('author')) {
+    switch (listing.state) {
+      case 'draft':
+        result.add(board.requiresApproval ? 'submit' : 'publish').add('edit').add('remove');
+        break;
+      case 'submitted':
+        result.add('remove'); // no edit while waiting for approval
+        break;
+      case 'open':
+        result.add('reserve').add('close').add('edit').add('remove');
+        break;
+      case 'reserved':
+        result.add('unreserve').add('close').add('edit').add('remove');
+        break;
+      case 'closed':
+        result.add('reopen').add('remove');
+        break;
+      default:
+        break; // 'placed' does not exist in phase A
+    }
+  }
+  if (actors.includes('boardAdmin') && listing.state !== 'placed') {
+    if (listing.state === 'submitted') result.add('approve').add('reject');
+    if (listing.state === 'open' || listing.state === 'reserved') result.add('close');
+    if (listing.state === 'closed') result.add('reopen');
+    result.add('edit').add('remove');
   }
   return LISTING_ACTIONS.filter(a => result.has(a));
 }
