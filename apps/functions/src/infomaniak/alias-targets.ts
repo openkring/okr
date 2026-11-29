@@ -6,7 +6,7 @@ import {
   AddressCollection, type AvatarInfo, GroupCollection, MailAliasCollection, MembershipCollection, PersonCollection,
   PrivacyUsage, type ResponsibilityModel, mailAliasDocId,
 } from '@okr/shared-models';
-import { isValidAt } from '@okr/shared-util-core';
+import { isActiveMembership, isValidAt } from '@okr/shared-util-core';
 
 /** The avatar whose mailbox the role address forwards to on `today`; undefined when the role is archived or not valid. */
 export function currentHolder(r: ResponsibilityModel, today: string): AvatarInfo | undefined {
@@ -16,25 +16,25 @@ export function currentHolder(r: ResponsibilityModel, today: string): AvatarInfo
 }
 
 export interface TargetReader {
-  favouriteEmail(personKey: string): Promise<string | undefined>;
-  groupMembers(groupKey: string, tenantId: string): Promise<{ personKey: string; usageEmail?: PrivacyUsage }[]>;
+  favouriteEmail(personKey: string, tenantId: string): Promise<string | undefined>;
+  groupMembers(groupKey: string, tenantId: string, today: string): Promise<{ personKey: string; usageEmail?: PrivacyUsage }[]>;
   /** The group's own managed alias address, only while it is active or unconfirmed. */
-  groupAlias(groupKey: string): Promise<string | undefined>;
+  groupAlias(groupKey: string, tenantId: string): Promise<string | undefined>;
 }
 
 const normalise = (emails: (string | undefined)[]): string[] =>
   [...new Set(emails.filter((e): e is string => !!e && e.trim() !== '').map((e) => e.trim().toLowerCase()))].sort();
 
-export async function resolveTargets(reader: TargetReader, holder: AvatarInfo | undefined, tenantId: string): Promise<string[]> {
+export async function resolveTargets(reader: TargetReader, holder: AvatarInfo | undefined, tenantId: string, today: string): Promise<string[]> {
   if (!holder) return [];
   if (holder.modelType === 'group') {
-    const alias = await reader.groupAlias(holder.key);
+    const alias = await reader.groupAlias(holder.key, tenantId);
     if (alias) return normalise([alias]);
-    const members = await reader.groupMembers(holder.key, tenantId);
+    const members = await reader.groupMembers(holder.key, tenantId, today);
     const visible = members.filter((m) => (m.usageEmail ?? PrivacyUsage.Restricted) !== PrivacyUsage.Protected);
-    return normalise(await Promise.all(visible.map((m) => reader.favouriteEmail(m.personKey))));
+    return normalise(await Promise.all(visible.map((m) => reader.favouriteEmail(m.personKey, tenantId))));
   }
-  return normalise([await reader.favouriteEmail(holder.key)]);
+  return normalise([await reader.favouriteEmail(holder.key, tenantId)]);
 }
 
 export function targetsHash(targets: string[]): string {
@@ -44,19 +44,20 @@ export function targetsHash(targets: string[]): string {
 
 export function firestoreTargetReader(db: Firestore): TargetReader {
   return {
-    async favouriteEmail(personKey) {
+    async favouriteEmail(personKey, tenantId) {
       const snap = await db.collection(AddressCollection)
         .where('parentKey', '==', `person.${personKey}`)
         .where('addressChannel', '==', 'email')
         .where('isFavorite', '==', true)
         .where('isArchived', '==', false)
-        .limit(1)
+        .limit(20)
         .get();
-      const email = snap.docs[0]?.data()['email'];
+      const own = snap.docs.map((d) => d.data()).find((a) => Array.isArray(a['tenants']) && a['tenants'].includes(tenantId));
+      const email = own?.['email'];
       return typeof email === 'string' && email !== '' ? email : undefined;
     },
 
-    async groupMembers(groupKey, tenantId) {
+    async groupMembers(groupKey, tenantId, today) {
       const snap = await db.collection(MembershipCollection)
         .where('tenants', 'array-contains-any', [tenantId])
         .where('isArchived', '==', false)
@@ -65,20 +66,23 @@ export function firestoreTargetReader(db: Firestore): TargetReader {
         .where('orgModelType', '==', 'group')
         .orderBy('memberName2', 'asc')
         .get();
-      const keys = [...new Set(snap.docs.map((d) => d.data()['memberKey']).filter((k): k is string => typeof k === 'string' && k !== '' && !k.includes('/')))];
+      // memberKey is the raw person okey (the person doc id), no `person.` prefix
+      const active = snap.docs.map((d) => d.data()).filter((m) => isActiveMembership({ isArchived: m['isArchived'], dateOfExit: m['dateOfExit'] }, today));
+      const keys = [...new Set(active.map((m) => m['memberKey']).filter((k): k is string => typeof k === 'string' && k !== '' && !k.includes('/')))];
       const refs = keys.map((k) => db.collection(PersonCollection).doc(k));
       const persons = refs.length > 0 ? await db.getAll(...refs) : [];
       const usage = new Map(persons.map((p) => [p.id, p.data()?.['usageEmail'] as PrivacyUsage | undefined]));
       return keys.map((personKey) => ({ personKey, usageEmail: usage.get(personKey) }));
     },
 
-    async groupAlias(groupKey) {
+    async groupAlias(groupKey, tenantId) {
       const group = (await db.collection(GroupCollection).doc(groupKey).get()).data();
-      if (!group || group['hasManagedAlias'] !== true) return undefined;
-      const row = (await db.collection(MailAliasCollection).doc(mailAliasDocId(`group.${groupKey}`)).get()).data();
-      if (row?.['state'] !== 'active' && row?.['state'] !== 'unconfirmed') return undefined;
-      const email = group['email'];
-      return typeof email === 'string' && email !== '' ? email : undefined;
+      if (!group || group['hasManagedAlias'] !== true || !(group['tenants'] ?? []).includes(tenantId)) return undefined;
+      const sourceKey = `group.${groupKey}`;
+      const row = (await db.collection(MailAliasCollection).doc(mailAliasDocId(sourceKey)).get()).data();
+      if (!row || row['sourceKey'] !== sourceKey || !(row['tenants'] ?? []).includes(tenantId)) return undefined;
+      if (row['state'] !== 'active' && row['state'] !== 'unconfirmed') return undefined;
+      return typeof row['address'] === 'string' && row['address'] !== '' ? row['address'] : undefined;
     },
   };
 }
