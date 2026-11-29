@@ -49,5 +49,9 @@
     "label": "Zeitraum",
     "one": "1 Tag",
     "many": "{n} Tage"
+  },
+  "place": {
+    "add": "Ort hinzufügen",
+    "remove": "Ort entfernen"
   }
 }

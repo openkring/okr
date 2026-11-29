@@ -13,6 +13,7 @@
     "@okr/shared-data-access": "*",
     "@okr/shared-feature": "*",
     "@okr/shared-ui": "*",
+    "@okr/shared-pipes": "*",
     "@okr/shared-util-core": "*",
     "@okr/weather-util": "*",
     "@okr/weather-data-access": "*",

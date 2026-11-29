@@ -1,14 +1,16 @@
 import {
-  Component, ComponentRef, DestroyRef, ViewContainerRef, computed, effect, inject, input,
+  Component, ComponentRef, DestroyRef, ViewContainerRef, computed, effect, inject, input, linkedSignal,
   signal, untracked, viewChild
 } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of, switchMap } from 'rxjs';
-import { IonCard, IonCardContent } from '@ionic/angular';
+import { IonButton, IonCard, IonCardContent, IonChip, IonIcon, IonLabel } from '@ionic/angular';
 
 import { LocationModel, WeatherModel, WeatherSection } from '@okr/shared-models';
 import { OptionalCardHeader, Spinner } from '@okr/shared-ui';
 import { I18nService } from '@okr/shared-i18n';
+import { AppStore, ModelSelectService } from '@okr/shared-feature';
+import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateFormat, convertDateFormatToString } from '@okr/shared-util-core';
 import { LocationService } from '@okr/location-data-access';
 import { WeatherService } from '@okr/weather-data-access';
@@ -36,12 +38,16 @@ import type { WeatherRainRadar } from './weather-rain-radar';
   imports: [
     WeatherDayPill, WeatherDayTile, WeatherForecastOverview, WeatherForecastTable,
     WeatherHourlyDetail, WeatherForecastDetail, WeatherMap,
-    OptionalCardHeader, Spinner, IonCard, IonCardContent
+    OptionalCardHeader, Spinner, IonCard, IonCardContent, IonButton, IonChip, IonIcon, IonLabel, SvgIconPipe
   ],
   styles: [`
     ion-card { margin: 0; padding: 0; border: 0; box-shadow: none !important; }
     ion-card-content { padding: 12px 16px 16px; }
     .place { font-size: 14px; font-weight: 500; color: var(--ion-color-medium, #5f5f5f); margin: -4px 0 12px; }
+    .places { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -8px 0 12px; }
+    .places ion-button { margin: 0; --padding-start: 0; --padding-end: 4px; }
+    .places ion-chip { margin: 0; }
+    .places ion-chip ion-icon { cursor: pointer; }
   `],
   template: `
     @if (section(); as section) {
@@ -49,8 +55,24 @@ import type { WeatherRainRadar } from './weather-rain-radar';
         <okr-optional-card-header [intro]="section.intro" [introPosition]="section.introPosition" [title]="title()" [subTitle]="section.subTitle" />
         <ion-card-content>
           <!-- one header for every widget: card title above, the place below it; a map has many -->
-          @if (section.properties.variant !== 'map' && placeLabel()) {
-            <div class="place">{{ placeLabel() }}</div>
+          @if (section.properties.variant !== 'map') {
+            @if (canPickPlaces()) {
+              <!-- several places: each one a chip, the active one filled; add-circle opens the location selector -->
+              <div class="places">
+                <ion-button fill="clear" size="small" (click)="addPlace()" [attr.aria-label]="i18n.place_add()">
+                  <ion-icon slot="icon-only" color="primary" src="{{ 'add-circle' | svgIcon }}" />
+                </ion-button>
+                @for (place of places(); track place.key) {
+                  <ion-chip color="primary" [outline]="place.key !== activeKey()" (click)="activeKey.set(place.key)">
+                    <ion-label>{{ place.label }}</ion-label>
+                    <ion-icon src="{{ 'cancel' | svgIcon }}" [attr.aria-label]="i18n.place_remove()"
+                      (click)="removePlace(place.key); $event.stopPropagation()" />
+                  </ion-chip>
+                }
+              </div>
+            } @else if (placeLabel()) {
+              <div class="place">{{ placeLabel() }}</div>
+            }
           }
           @switch (section.properties.variant) {
 
@@ -117,6 +139,8 @@ export class WeatherSectionComponent {
   private readonly locationService = inject(LocationService);
   private readonly weatherService = inject(WeatherService);
   private readonly i18nService = inject(I18nService);
+  private readonly appStore = inject(AppStore);
+  private readonly modelSelect = inject(ModelSelectService);
 
   public section = input<WeatherSection>();
   /** The page's location. Used whenever the section does not name one of its own. */
@@ -149,18 +173,63 @@ export class WeatherSectionComponent {
   /** Today as a StoreDate (yyyyMMdd) — the anchor of every query below. */
   private readonly todayKey = toStoreDate(new Date());
 
-  protected effectiveLocationKey = computed(() =>
+  /** The configured place: the section's own, else the page's. */
+  private configuredLocationKey = computed(() =>
     this.section()?.properties?.locationKey || this.pageLocationKey());
+
+  /**
+   * The places the viewer is looking at, as location okeys. Starts with the configured place;
+   * the viewer adds more with add-circle and removes any of them with its chip's cancel icon.
+   * Kept in memory only — a reload shows the configured place again.
+   */
+  protected placeKeys = linkedSignal<string, string[]>({
+    source: this.configuredLocationKey,
+    computation: (key) => (key ? [key] : []),
+  });
+
+  /** The place whose weather is shown; a newly added place becomes active at once. */
+  protected activeKey = linkedSignal<string[], string>({
+    source: this.placeKeys,
+    computation: (keys, previous) =>
+      previous && keys.includes(previous.value) ? previous.value : keys[keys.length - 1] ?? '',
+  });
+
+  protected effectiveLocationKey = computed(() =>
+    this.canPickPlaces() ? this.activeKey() : this.configuredLocationKey());
+
+  /** Picking places needs a signed-in user (the location selector lists the tenant's locations). */
+  protected canPickPlaces = computed(() => !!this.appStore.currentUser());
 
   private locations = toSignal(this.locationService.list(), { initialValue: [] as LocationModel[] });
 
   private location = computed(() => this.locations().find((l) => l.okey === this.effectiveLocationKey()));
 
-  protected placeLabel = computed(() => {
-    const loc = this.locations().find((l) => l.okey === this.effectiveLocationKey());
+  protected placeLabel = computed(() => this.labelOf(this.effectiveLocationKey()));
+
+  protected places = computed(() =>
+    this.placeKeys().map((key) => ({ key, label: this.labelOf(key) || key })));
+
+  private labelOf(key: string): string {
+    const loc = this.locations().find((l) => l.okey === key);
     if (!loc) return '';
     return loc.seaLevel ? `${loc.name} (${loc.seaLevel} ${this.i18n.elevation()})` : loc.name;
-  });
+  }
+
+  protected async addPlace(): Promise<void> {
+    const result = await this.modelSelect.selectLocation('', true, false, false);
+    if (result?.kind !== 'predefined') return;
+    const key = result.location.okey;
+    if (this.placeKeys().includes(key)) {
+      this.activeKey.set(key);
+      return;
+    }
+    this.placeKeys.update((keys) => [...keys, key]);
+    this.activeKey.set(key);
+  }
+
+  protected removePlace(key: string): void {
+    this.placeKeys.update((keys) => keys.filter((k) => k !== key));
+  }
 
   /** The configured days, forecast only — the archive is read by other views, not by a widget. */
   private daysQuery = computed(() => ({
@@ -258,6 +327,15 @@ export class WeatherSectionComponent {
           this.creatingRadar.set(false);
         }
       })();
+    });
+    // the radar is centred once at creation; follow the active place afterwards
+    effect(() => {
+      const ref = this.radarRef();
+      const loc = this.location();
+      if (ref && loc?.latitude && loc?.longitude) {
+        ref.setInput('latitude', loc.latitude);
+        ref.setInput('longitude', loc.longitude);
+      }
     });
     inject(DestroyRef).onDestroy(() => this.radarRef()?.destroy());
   }

@@ -24,6 +24,8 @@ export const WEATHER_I18N_KEYS = {
   precipitation_prob:       PFX + 'precipitation.probability',
   local_forecast:           PFX + 'localForecast',
   elevation:                PFX + 'elevation',
+  place_add:                PFX + 'place.add',
+  place_remove:             PFX + 'place.remove',
 
   radar_measured:           PFX + 'radar.measured',
   radar_forecast:           PFX + 'radar.forecast',

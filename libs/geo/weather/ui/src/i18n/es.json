@@ -49,5 +49,9 @@
     "label": "Periodo",
     "one": "1 día",
     "many": "{n} días"
+  },
+  "place": {
+    "add": "Añadir un lugar",
+    "remove": "Quitar el lugar"
   }
 }
