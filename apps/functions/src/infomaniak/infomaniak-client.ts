@@ -16,13 +16,13 @@
 //   - DELETE /1/mail_hostings/{service_mail}/redirections/{redirection_id} data: boolean
 //   - PUT    .../redirections/{redirection_id}/enable                      (not used here)
 //   - PUT    .../redirections/{redirection_id}/send-confirmation-requests  no body; mails every unconfirmed target
-//   - There are NO per-target endpoints: add/remove a target = read the redirection, PUT the changed full list.
+//   - There are NO per-target endpoints: a target change is one PUT with the full list (setTargets).
 //   - Redirection { id, name (= local part), created_at, updated_at, state,
 //       address { id, address (full 'name@domain'), state }, targets: Target[],
 //       send_confirmation_requests_enabled, send_confirmation_requests_state }
 //     Target { id, address (target email), optin_code, optin_expires_at, opted_in_at (unix seconds once the owner
 //       confirmed), created_at, updated_at, state }. The docs do not enumerate Target.state, so "confirmed" is
-//       derived from `opted_in_at` being set.
+//       derived from `opted_in_at` being set (unverified against the live API).
 //   - Rate limit 60 requests/minute (callers stay sequential).
 import { defineSecret } from 'firebase-functions/params';
 
@@ -50,13 +50,12 @@ export interface ProviderRedirection {
 export interface InfomaniakClient {
   listRedirections(hostingId: string): Promise<ProviderRedirection[]>;
   createRedirection(hostingId: string, localPart: string, targets: string[]): Promise<ProviderRedirection>;
-  addTarget(hostingId: string, redirectionId: string, email: string): Promise<void>;
-  /** Throws when `email` is the only target (the API requires at least one); delete the redirection instead. */
-  removeTarget(hostingId: string, redirectionId: string, email: string): Promise<void>;
+  /** One PUT with the full target list. An empty list throws without calling the API (it needs at least one); delete the redirection instead. */
+  setTargets(hostingId: string, redirectionId: string, targets: string[]): Promise<void>;
   /** A redirection that is already gone (404) counts as deleted. */
   deleteRedirection(hostingId: string, redirectionId: string): Promise<void>;
-  /** The API resends to every unconfirmed target of the redirection; `email` is not sent. */
-  resendConfirmation(hostingId: string, redirectionId: string, email: string): Promise<void>;
+  /** The API resends to every unconfirmed target of the redirection. */
+  resendConfirmation(hostingId: string, redirectionId: string): Promise<void>;
 }
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -101,11 +100,6 @@ export function createInfomaniakClient(token: string, fetchFn: typeof fetch = fe
     return ((res?.['data'] as Json[] | undefined) ?? []).map(toRedirection);
   };
 
-  const show = async (hostingId: string, redirectionId: string): Promise<ProviderRedirection> => {
-    const res = await request('GET', `${base(hostingId)}/${encodeURIComponent(redirectionId)}`);
-    return toRedirection((res?.['data'] as Json) ?? {});
-  };
-
   const putTargets = async (hostingId: string, redirectionId: string, targets: string[]): Promise<void> => {
     await request('PUT', `${base(hostingId)}/${encodeURIComponent(redirectionId)}`, { targets });
   };
@@ -120,20 +114,9 @@ export function createInfomaniakClient(token: string, fetchFn: typeof fetch = fe
       return created;
     },
 
-    async addTarget(hostingId, redirectionId, email) {
-      const current = await show(hostingId, redirectionId);
-      const emails = current.targets.map((t) => t.email);
-      if (emails.some((e) => e.toLowerCase() === email.toLowerCase())) return;
-      await putTargets(hostingId, redirectionId, [...emails, email]);
-    },
-
-    async removeTarget(hostingId, redirectionId, email) {
-      const current = await show(hostingId, redirectionId);
-      const emails = current.targets.map((t) => t.email);
-      const rest = emails.filter((e) => e.toLowerCase() !== email.toLowerCase());
-      if (rest.length === emails.length) return;
-      if (rest.length === 0) throw new InfomaniakError('Infomaniak redirection needs at least one target; delete the redirection instead', 0, false, false);
-      await putTargets(hostingId, redirectionId, rest);
+    async setTargets(hostingId, redirectionId, targets) {
+      if (targets.length === 0) throw new InfomaniakError('Infomaniak redirection needs at least one target; delete the redirection instead', 0, false, false);
+      await putTargets(hostingId, redirectionId, targets);
     },
 
     async deleteRedirection(hostingId, redirectionId) {

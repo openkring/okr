@@ -40,27 +40,24 @@ describe('infomaniak client', () => {
     expect(r).toEqual({ id: 'r9', address: 'praesident@club.ch', targets: [{ email: 'a@x.ch', confirmed: false }] });
   });
 
-  it('addTarget and removeTarget PUT the full target list', async () => {
-    const show = json(200, { result: 'success', data: redirection('r1', 'p', [{ address: 'a@x.ch', opted_in_at: 1 }]) });
-    const f = vi.fn().mockResolvedValueOnce(show).mockResolvedValueOnce(json(200, { result: 'success', data: true }));
-    await createInfomaniakClient('t', f).addTarget('42', 'r1', 'b@x.ch');
-    expect(call(f, 1)).toMatchObject({ method: 'PUT', url: 'https://api.infomaniak.com/1/mail_hostings/42/redirections/r1', body: { targets: ['a@x.ch', 'b@x.ch'] } });
-
-    const show2 = json(200, { result: 'success', data: redirection('r1', 'p', [{ address: 'a@x.ch', opted_in_at: 1 }, { address: 'b@x.ch', opted_in_at: 1 }]) });
-    const g = vi.fn().mockResolvedValueOnce(show2).mockResolvedValueOnce(json(200, { result: 'success', data: true }));
-    await createInfomaniakClient('t', g).removeTarget('42', 'r1', 'A@x.ch');
-    expect(call(g, 1).body).toEqual({ targets: ['b@x.ch'] });
+  it('setTargets sends one PUT with the whole list', async () => {
+    const f = vi.fn().mockResolvedValue(json(200, { result: 'success', data: true }));
+    await createInfomaniakClient('t', f).setTargets('42', 'r1', ['a@x.ch', 'b@x.ch']);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(call(f, 0)).toMatchObject({ method: 'PUT', url: 'https://api.infomaniak.com/1/mail_hostings/42/redirections/r1', body: { targets: ['a@x.ch', 'b@x.ch'] } });
   });
 
-  it('addTarget is a no-op when the target exists', async () => {
-    const f = vi.fn().mockResolvedValueOnce(json(200, { result: 'success', data: redirection('r1', 'p', [{ address: 'a@x.ch', opted_in_at: 1 }]) }));
-    await createInfomaniakClient('t', f).addTarget('42', 'r1', 'a@x.ch');
-    expect(f).toHaveBeenCalledTimes(1);
+  it('setTargets rejects an empty list without calling the API', async () => {
+    const f = vi.fn();
+    const err = await createInfomaniakClient('t', f).setTargets('42', 'r1', []).catch((e) => e);
+    expect(err).toBeInstanceOf(InfomaniakError);
+    expect(err).toMatchObject({ retryable: false });
+    expect(f).not.toHaveBeenCalled();
   });
 
   it('resendConfirmation PUTs send-confirmation-requests', async () => {
     const f = vi.fn().mockResolvedValue(json(200, { result: 'success', data: true }));
-    await createInfomaniakClient('t', f).resendConfirmation('42', 'r1', 'a@x.ch');
+    await createInfomaniakClient('t', f).resendConfirmation('42', 'r1');
     expect(call(f, 0)).toMatchObject({ method: 'PUT', url: 'https://api.infomaniak.com/1/mail_hostings/42/redirections/r1/send-confirmation-requests' });
   });
 
