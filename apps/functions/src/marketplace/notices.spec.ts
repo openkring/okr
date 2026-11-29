@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { commentRecipients } from './comment-trigger';
+import { commentRecipients, isCountableListingComment } from './comment-trigger';
+import { inquiryMismatch } from './inquiry-trigger';
 import { listingNoticeKind } from './listing-triggers';
 import { decisionMailContent, inquiryMailContent, inquirySubject, inquiryCopySubject, listingUrl, redactAddresses, rejectedText } from './mail';
-import { listingKeyFromParent, shortText } from './shared';
+import { listingKeyFromParent, personDisplayName, shortText, UNKNOWN_WRITER } from './shared';
 
 describe('listingNoticeKind', () => {
   it('tells the board admins when a listing is submitted', () => {
@@ -72,5 +73,50 @@ describe('marketplace mails', () => {
   });
   it('never logs an address', () => {
     expect(redactAddresses('Mailtrap API error 422: invalid to eva@example.com, "max@x.ch"')).toBe('Mailtrap API error 422: invalid to <address>, "<address>"');
+  });
+});
+
+describe('isCountableListingComment (ruling F14)', () => {
+  const live = { tenants: ['scs'], state: 'open' as const, isArchived: false };
+  it('counts a comment of the listing tenant on an open or reserved listing', () => {
+    expect(isCountableListingComment(['scs'], live)).toBe(true);
+    expect(isCountableListingComment(['scs'], { ...live, state: 'reserved' })).toBe(true);
+  });
+  it('refuses a comment of another tenant or without tenants', () => {
+    expect(isCountableListingComment(['kwa'], live)).toBe(false);
+    expect(isCountableListingComment(undefined, live)).toBe(false);
+  });
+  it('refuses closed, draft, submitted and archived listings', () => {
+    for (const state of ['closed', 'draft', 'submitted'] as const) expect(isCountableListingComment(['scs'], { ...live, state })).toBe(false);
+    expect(isCountableListingComment(['scs'], { ...live, isArchived: true })).toBe(false);
+  });
+});
+
+describe('personDisplayName (ruling F14)', () => {
+  it('reads the name from the person doc of the tenant', () => {
+    expect(personDisplayName({ firstName: 'Eva', lastName: 'Muster', tenants: ['scs'] }, 'scs')).toBe('Eva Muster');
+  });
+  it('falls back to the neutral word for a missing, foreign or nameless person', () => {
+    expect(personDisplayName(undefined, 'scs')).toBe(UNKNOWN_WRITER);
+    expect(personDisplayName({ firstName: 'Eva', tenants: ['kwa'] }, 'scs')).toBe(UNKNOWN_WRITER);
+    expect(personDisplayName({ tenants: ['scs'] }, 'scs')).toBe(UNKNOWN_WRITER);
+  });
+});
+
+describe('inquiryMismatch (ruling F14)', () => {
+  const listing = { tenants: ['scs'], authorKey: 'A', boardKey: 'b1', state: 'open' as const, isArchived: false };
+  const inquiry = { tenants: ['scs'], listingAuthorKey: 'A', boardKey: 'b1', senderKey: 'S' };
+  it('relays an inquiry that matches its listing', () => expect(inquiryMismatch(inquiry, listing)).toBeUndefined());
+  it('aborts on a forged author, board, tenant or sender', () => {
+    expect(inquiryMismatch({ ...inquiry, listingAuthorKey: 'X' }, listing)).toBe('author differs');
+    expect(inquiryMismatch({ ...inquiry, boardKey: 'b2' }, listing)).toBe('board differs');
+    expect(inquiryMismatch({ ...inquiry, tenants: ['kwa'] }, listing)).toBe('tenant differs');
+    expect(inquiryMismatch({ ...inquiry, senderKey: 'A' }, listing)).toBe('sender invalid');
+    expect(inquiryMismatch({ ...inquiry, senderKey: '' }, listing)).toBe('sender invalid');
+  });
+  it('aborts when the listing is missing, not open or archived', () => {
+    expect(inquiryMismatch(inquiry, undefined)).toBe('listing not found');
+    expect(inquiryMismatch(inquiry, { ...listing, state: 'reserved' })).toBe('listing not open');
+    expect(inquiryMismatch(inquiry, { ...listing, isArchived: true })).toBe('listing not open');
   });
 });

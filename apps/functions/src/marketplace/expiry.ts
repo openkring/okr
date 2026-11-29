@@ -1,8 +1,8 @@
 // apps/functions/src/marketplace/expiry.ts
 //
 // Spec 1.183 §13: the nightly `marketplaceExpiry` job (NIGHTLY_JOBS slot). Every open or reserved
-// listing gets `getExpiryAction` for today (Zurich): `remind` 7 days before its end pushes to the
-// author, `close` on or after the end closes it (`closedAt`) and pushes. One failing listing never
+// listing gets `getExpiryAction` for the day that just ended (Zurich, see expiryDay): `remind` 7 days
+// before its end pushes to the author, `close` once the end day is over closes it (`closedAt`) and pushes. One failing listing never
 // stops the others. Archiving placed listings after 30 days is phase C (`placed` does not exist yet).
 
 import { logger } from 'firebase-functions/v2';
@@ -18,10 +18,21 @@ const CONTEXT = 'marketplaceExpiry';
 export const REMIND_TITLE = 'Noch verfügbar? Verlängere es oder schliesse es ab.';
 export const CLOSED_TITLE = 'Dein Inserat wurde automatisch abgeschlossen.';
 
+/**
+ * The day the job judges (ruling F13): the Zurich date of the day that just ended, i.e. of `now − 24 h`.
+ * The slot runs at 03:15, so a listing «verfügbar bis 10.12.» stays up all of 10.12. and closes in the
+ * night to 11.12. (spec §7: «availableUntil passed»). The reminder moves one night later with it.
+ */
+export function expiryDay(now: Date): string {
+  return storeDateTimeInZurich(new Date(now.getTime() - DAY_MS)).slice(0, 8);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export async function runMarketplaceExpiry(now: Date): Promise<{ reminded: number; closed: number; failed: number }> {
   const db = getFirestore();
   const nowStamp = storeDateTimeInZurich(now);
-  const today = nowStamp.slice(0, 8);
+  const today = expiryDay(now);
   const snap = await db.collection(ListingCollection).where('state', 'in', ['open', 'reserved']).get();
 
   const boards = new Map<string, Promise<MarketplaceBoardModel | undefined>>();

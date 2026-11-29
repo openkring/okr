@@ -41,14 +41,14 @@ vi.mock('../srv/push', () => ({
   },
 }));
 
-import { CLOSED_TITLE, REMIND_TITLE, runMarketplaceExpiry } from './expiry';
+import { CLOSED_TITLE, expiryDay, REMIND_TITLE, runMarketplaceExpiry } from './expiry';
 
 const listing = (extra: Record<string, unknown>) => ({
   tenants: ['scs'], boardKey: 'b1', state: 'open', authorKey: 'P1', title: 'Skiff', availableUntil: '', openedAt: '', isArchived: false, ...extra,
 });
 
-// 2026-11-30 12:00 Zurich
-const NOW = new Date('2026-11-30T11:00:00Z');
+// the 03:15 Zurich slot after 2026-11-30 — the day that just ended is 2026-11-30
+const NOW = new Date('2026-12-01T02:15:00Z');
 
 describe('runMarketplaceExpiry', () => {
   beforeEach(() => {
@@ -64,7 +64,7 @@ describe('runMarketplaceExpiry', () => {
 
     expect(state.stateFilter).toEqual(['open', 'reserved']);
     expect(result).toEqual({ reminded: 0, closed: 1, failed: 0 });
-    expect(state.updates).toEqual([{ id: 'L1', data: { state: 'closed', closedAt: '20261130120000' } }]);
+    expect(state.updates).toEqual([{ id: 'L1', data: { state: 'closed', closedAt: '20261201031500' } }]);
     expect(state.pushes).toHaveLength(1);
     expect(state.pushes[0].personKeys).toEqual(['P1']);
     expect(state.pushes[0].payload.title).toBe(CLOSED_TITLE);
@@ -103,5 +103,23 @@ describe('runMarketplaceExpiry', () => {
     expect(result.closed).toBe(1);
     expect(result.failed).toBe(1);
     expect(state.updates.map((u) => u.id)).toEqual(['OK']);
+  });
+
+  it('keeps a listing up on its availableUntil day and closes it in the following night (ruling F13)', async () => {
+    state.listings = { L3: listing({ availableUntil: '20261210' }) };
+    const onTheDay = await runMarketplaceExpiry(new Date('2026-12-10T02:15:00Z')); // 10.12. 03:15 Zurich
+    expect(onTheDay.closed).toBe(0);
+    expect(state.updates).toEqual([]);
+
+    const nextNight = await runMarketplaceExpiry(new Date('2026-12-11T02:15:00Z')); // 11.12. 03:15 Zurich
+    expect(nextNight.closed).toBe(1);
+    expect(state.updates.map((u) => u.id)).toEqual(['L3']);
+  });
+});
+
+describe('expiryDay', () => {
+  it('is the Zurich date of the day that just ended', () => {
+    expect(expiryDay(new Date('2026-12-10T02:15:00Z'))).toBe('20261209');
+    expect(expiryDay(new Date('2026-03-29T01:15:00Z'))).toBe('20260328'); // 03:15 CEST on the DST switch day
   });
 });

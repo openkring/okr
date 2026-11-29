@@ -6,7 +6,13 @@
 // the sender's address reaches the poster only because the sender chose to write, and the poster's
 // address is never revealed. The sender gets a copy. The author is also told by push.
 // Without either address: push only, the inquiry stays `new`. `channel: 'dm'` is statistics only.
-// Ruling F8: inquiries exist only for open listings (rules) — nothing to check here.
+//
+// Ruling F14: the inquiry is client-written, so the recipient is the LISTING's author, read here, and
+// the sender's name comes from the person doc, and the relay aborts (keys logged only) when the inquiry does not match its listing — author, board,
+// open state, tenant. Double-delivery guard: right before sending, the inquiry is re-read and the relay
+// skipped unless it is still `new` (a re-read, not a transaction: the model has no «claimed» state, and
+// a transaction cannot hold across the mail send; with retry off the only duplicate is an at-least-once
+// redelivery, which the re-read catches once the first run has set `forwarded`).
 
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -15,10 +21,22 @@ import { InquiryCollection, ListingCollection, type InquiryModel, type ListingMo
 
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { storeDateTimeInZurich } from '../ledger/ledger-balance.util';
-import { listingTenantOf, pushListingNotice, REGION } from './shared';
+import { listingTenantOf, pushListingNotice, readPersonName, REGION } from './shared';
 import { inquiryCopyContent, inquiryCopySubject, inquiryMailContent, inquirySubject, listingUrl, mailContext, sendMarketplaceMail } from './mail';
 
 const CONTEXT = 'onInquiryCreated';
+
+/** Why an inquiry must not be relayed (pure, ruling F14); undefined when it matches its listing. */
+export function inquiryMismatch(inquiry: Partial<InquiryModel>, listing: Partial<ListingModel> | undefined): string | undefined {
+  if (!listing) return 'listing not found';
+  const tenantId = listingTenantOf({ tenants: listing.tenants ?? [] });
+  if (!tenantId || !(inquiry.tenants ?? []).includes(tenantId)) return 'tenant differs';
+  if (!listing.authorKey || inquiry.listingAuthorKey !== listing.authorKey) return 'author differs';
+  if (inquiry.boardKey !== listing.boardKey) return 'board differs';
+  if (listing.state !== 'open' || listing.isArchived) return 'listing not open';
+  if (!inquiry.senderKey || inquiry.senderKey === listing.authorKey) return 'sender invalid';
+  return undefined;
+}
 
 export const onInquiryCreated = onDocumentCreated(
   { document: 'marketplace-inquiries/{inquiryId}', region: REGION },
@@ -30,22 +48,30 @@ export const onInquiryCreated = onDocumentCreated(
     const db = getFirestore();
     const listingKey = inquiry.listingKey ?? '';
     const listingSnap = listingKey ? await db.collection(ListingCollection).doc(listingKey).get() : undefined;
-    if (!listingSnap?.exists) {
-      logger.warn(`${CONTEXT}: listing ${listingKey} of inquiry ${inquiryKey} not found — nothing sent`);
+    const listing = listingSnap?.exists ? (listingSnap.data() as Partial<ListingModel>) : undefined;
+    const mismatch = inquiryMismatch(inquiry, listing);
+    if (mismatch || !listing) {
+      logger.warn(`${CONTEXT}: inquiry ${inquiryKey} on listing ${listingKey} not relayed — ${mismatch}`);
       return;
     }
-    const listing = listingSnap.data() as Partial<ListingModel>;
     const tenantId = listingTenantOf({ tenants: listing.tenants ?? [] });
-    const authorKey = inquiry.listingAuthorKey ?? '';
+    const authorKey = listing.authorKey ?? '';
     const senderKey = inquiry.senderKey ?? '';
-    const boardKey = inquiry.boardKey ?? listing.boardKey ?? '';
+    const boardKey = listing.boardKey ?? '';
     const title = listing.title ?? '';
-    const senderName = inquiry.senderName ?? '';
+    const senderName = await readPersonName(senderKey, tenantId); // never the client-written inquiry.senderName
+
+    const inquiryRef = db.collection(InquiryCollection).doc(inquiryKey);
+    const current = await inquiryRef.get();
+    if ((current.data() as Partial<InquiryModel> | undefined)?.state !== 'new') {
+      logger.info(`${CONTEXT}: inquiry ${inquiryKey} is no longer new — skipped (redelivery)`);
+      return;
+    }
 
     await pushListingNotice({
       personKeys: [authorKey], tenantId, boardKey, listingKey,
       title: 'Neue Anfrage zu deinem Inserat',
-      body: senderName ? `${senderName} hat dir zu «${title}» geschrieben.` : `Neue Nachricht zu «${title}».`,
+      body: `${senderName} hat dir zu «${title}» geschrieben.`,
     }, CONTEXT);
 
     const deps = createFirestoreDeps();
@@ -69,7 +95,7 @@ export const onInquiryCreated = onDocumentCreated(
       return;
     }
     const copied = await sendMarketplaceMail(tenantId, from, { to: replyTo, subject: inquiryCopySubject(params.authorName), content: inquiryCopyContent(params) }, CONTEXT);
-    await db.collection(InquiryCollection).doc(inquiryKey).update({ state: 'forwarded', forwardedAt: storeDateTimeInZurich(new Date()) });
+    await inquiryRef.update({ state: 'forwarded', forwardedAt: storeDateTimeInZurich(new Date()) });
     logger.info(`${CONTEXT}: inquiry ${inquiryKey} forwarded (copy ${copied ? 'sent' : 'failed'})`);
   },
 );

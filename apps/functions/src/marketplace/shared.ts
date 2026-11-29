@@ -6,6 +6,7 @@
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { ListingModelName, MarketplaceBoardCollection, type ListingModel, type MarketplaceBoardModel } from '@okr/shared-models';
+import { getFullName } from '@okr/shared-util-core';
 import { getListingPath } from '@okr/social-marketplace-util';
 
 import { pushToPersons } from '../srv/push';
@@ -32,6 +33,27 @@ export function listingTenantOf(listing: Pick<ListingModel, 'tenants'>): string 
 export function shortText(text: string | undefined, max = 120): string {
   const t = (text ?? '').replace(/\s+/g, ' ').trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+/** The neutral name when the person doc gives none. */
+export const UNKNOWN_WRITER = 'Jemand';
+
+interface PersonNameDoc { firstName?: string; lastName?: string; tenants?: string[] }
+
+/** A display name from a person doc of the tenant, or the neutral word (pure). */
+export function personDisplayName(person: PersonNameDoc | undefined, tenantId: string): string {
+  if (!person || !(person.tenants ?? []).includes(tenantId)) return UNKNOWN_WRITER;
+  return getFullName(person.firstName, person.lastName) || UNKNOWN_WRITER;
+}
+
+/**
+ * The name shown for a writer (ruling F14): read from `persons/<personKey>`, never from a client-written
+ * name field on the comment or inquiry.
+ */
+export async function readPersonName(personKey: string, tenantId: string): Promise<string> {
+  if (!personKey) return UNKNOWN_WRITER;
+  const snap = await getFirestore().collection('persons').doc(personKey).get();
+  return personDisplayName(snap.exists ? (snap.data() as PersonNameDoc) : undefined, tenantId);
 }
 
 export async function readBoard(boardKey: string): Promise<MarketplaceBoardModel | undefined> {
