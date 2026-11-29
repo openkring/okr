@@ -297,6 +297,33 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Die Inhalte deiner Chatnachrichten liegen auf dem Chatserver und werden durch diese Löschung nicht entfernt. Wende dich dafür an die Datenschutz-Kontaktstelle des Vereins (siehe Impressum).',
   },
   {
+    key: 'jitsi',
+    name: 'Video-Sitzungen (Jitsi auf eigenem Server bei Hostinger)',
+    legalEntity: 'HOSTINGER, UAB, Švitrigailos str. 34, LT-03230 Vilnius, LT',
+    role: 'processor',
+    category: 'infrastructure',
+    // Vertragspartnerin ist laut Datenschutzerklärung die litauische HOSTINGER, UAB (EWR).
+    // Der Jitsi-Server ist unsere eigene Installation auf einem gemieteten Server.
+    country: 'LT',
+    transferMechanism: 'adequacyDecision',
+    purposes: [
+      'Video-Sitzungen (Bild, Ton, Bildschirmfreigabe)',
+      'Anzeige der Namen der Teilnehmenden',
+    ],
+    dataClasses: ['identity', 'communication'],
+    retentionText: 'Nichts gespeichert; Bild und Ton werden nur weitergeleitet',
+    securityMeasures: [
+      'Verschlüsselte Übertragung',
+      'Eigene Jitsi-Installation: Zutritt nur mit einem signierten Zutrittsausweis, den die App ausstellt',
+      'Serverstandort: wird bei der Bestellung festgelegt (EU)',
+    ],
+    dpaUrl: 'https://www.hostinger.com/legal/dpa',
+    privacyUrl: 'https://www.hostinger.com/legal/privacy-policy',
+    contact: 'gdpr@hostinger.com',
+    enabledWhen: byIntegration('jitsi'),
+    cloudFunctions: ['calendar/online-meeting'],
+  },
+  {
     key: 'gemini',
     name: 'Google Gemini API (Dokumentenauswertung)',
     legalEntity: 'Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, IE',

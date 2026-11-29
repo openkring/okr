@@ -154,6 +154,8 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
     'DeepSign',
     'Swisscom Trust Services',
   ]),
+  // Own Jitsi server on a rented Hostinger VPS (spec 1.184); no status page of its own.
+  linkOnly('jitsi', 'Video-Sitzungen (meet.kring.ch)', '', ['calevent']),
   linkOnly('etke', 'etke.cc', '', ['chat']), // its Matrix server is covered by the kring row
   linkOnly('openMeteo', 'Open-Meteo', 'https://status.open-meteo.com', ['weather']),
   linkOnly('rainViewer', 'RainViewer', 'https://status.rainviewer.com', ['weather']),
