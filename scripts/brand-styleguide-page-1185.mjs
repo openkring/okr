@@ -6,7 +6,9 @@
  *           (transcribed from its static `apps/<tid>-website/assets/brand-styleguide.html`): the fork
  *           `pages/brand-styleguide_<tid>` with four DRAFT articles «Logo», «Farben», «Schrift», «Regeln». A content
  *           admin reviews and publishes them. Docs that exist are never overwritten; only missing ones are created.
- * 2. menu:  the tenant's `brand-styleguide_<tid>` browse doc is archived AND the tenant joins the catalogued
+ * 2. menu:  ONLY once the tenant's fork lists a published section (ruling R14; until then SKIP «publish the styleguide
+ *           first, then re-run» and the old link stays), the tenant's `brand-styleguide_<tid>` browse doc is archived
+ *           AND the tenant joins the catalogued
  *           `brand-styleguide` row — one transaction per browse doc, so a tenant never ends up with neither row.
  *           The row is created by cms-menu-1185.mjs; while it is missing, the browse doc is kept (WARN).
  *
@@ -34,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { assertMenuLabelsLive, menuLabelsOf } from './lib/menu-labels.mjs';
 import { matchesExpect } from './cms-menu-1185.logic.mjs';
 import {
-  APPLY_ORDER, BASE_PAGE_ID, BASE_SECTION_ID, RELEASE_FIRST, ROW_ID, forkPageId, parseArgs, planAll, sectionIds,
+  APPLY_ORDER, BASE_PAGE_ID, BASE_SECTION_ID, RELEASE_FIRST, ROW_ID, forkPageId, parseArgs, planAll, sectionCandidates, sectionIds,
 } from './brand-styleguide-page-1185.logic.mjs';
 
 let cli;
@@ -67,10 +69,14 @@ const candidates = [...new Set([...dataByTenant.keys(), ...browseTenants])].sort
 const pageIds = [BASE_PAGE_ID, ...candidates.map(forkPageId)];
 const sectionKeys = [BASE_SECTION_ID, ...candidates.flatMap(sectionIds)];
 const readAll = async (col, ids) => {
+  if (!ids.length) return new Map();
   const snaps = await db.getAll(...ids.map((id) => db.collection(col).doc(id)));
   return new Map(snaps.filter((s) => s.exists).map((s) => [s.id, { id: s.id, ...s.data() }]));
 };
-const [pages, sections] = await Promise.all([readAll('pages', pageIds), readAll('sections', sectionKeys)]);
+const pages = await readAll('pages', pageIds);
+// R14: the menu step needs the state of every section a live fork lists (as SectionService.read resolves it), read only
+const listed = candidates.flatMap((t) => (pages.get(forkPageId(t))?.sections ?? []).flatMap((id) => sectionCandidates(id, t)));
+const sections = await readAll('sections', [...new Set([...sectionKeys, ...listed])]);
 const now = new Date();
 const date = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
 
@@ -89,6 +95,8 @@ for (const step of APPLY_ORDER) {
         console.log(`    + sections/${w.id}  «${w.create.title}» ${w.create.state}, tenants ${JSON.stringify(w.create.tenants)}, ${blocks.join(', ') || 'no blocks'}`);
       } else if (w.create) {
         console.log(`    + ${w.col}/${w.id}  tenants ${JSON.stringify(w.create.tenants)}, isPrivate ${w.create.isPrivate}, sections ${JSON.stringify(w.create.sections)}`);
+      } else if (!w.set) {
+        console.log(`    = ${w.col}/${w.id}  checked ${JSON.stringify(w.expect)}, not written`);
       } else {
         console.log(`    ~ ${w.col}/${w.id}  ${JSON.stringify(w.set)}`);
       }
@@ -99,7 +107,7 @@ console.log(`\n── summary ── ${Object.entries(counts).map(([k, v]) => `$
 
 // ── labels: the row's label renders for every tenant that joins it ──
 const row = menuDocs.find((d) => d.id === ROW_ID);
-const joining = [...new Set(plan.menu.flatMap((p) => (p.writes ?? []).filter((w) => w.id === ROW_ID).flatMap((w) => w.set.tenants.filter((t) => !(w.expect.tenants ?? []).includes(t)))))];
+const joining = [...new Set(plan.menu.flatMap((p) => (p.writes ?? []).filter((w) => w.id === ROW_ID && w.set).flatMap((w) => w.set.tenants.filter((t) => !(w.expect.tenants ?? []).includes(t)))))];
 if (row && joining.length) await assertMenuLabelsLive(menuLabelsOf([row]), joining, { apply });
 
 if (!apply) process.exit(0);
@@ -118,7 +126,10 @@ async function run(p) {
         return false;
       }
     }
-    p.writes.forEach((w, i) => (w.create ? tx.create(refs[i], w.create) : tx.update(refs[i], w.set)));
+    p.writes.forEach((w, i) => {
+      if (w.create) tx.create(refs[i], w.create);
+      else if (w.set) tx.update(refs[i], w.set); // an expect without set is checked above, never written
+    });
     return true;
   });
 }
@@ -130,7 +141,7 @@ for (const step of APPLY_ORDER) {
       console.error('Stopped: re-run the dry run (the compare-and-set makes the re-run safe).');
       process.exit(2);
     }
-    console.log(`wrote ${p.writes.map((w) => `${w.col}/${w.id}`).join(' + ')} (${p.step})`);
+    console.log(`wrote ${p.writes.filter((w) => w.create || w.set).map((w) => `${w.col}/${w.id}`).join(' + ')} (${p.step})`);
   }
 }
 console.log('\nDone. Re-run without --apply: every line must read SKIP (WARN lines stay for a decision by hand).');

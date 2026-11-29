@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   APPLY_ORDER, BASE_PAGE_ID, BASE_SECTION_ID, BASE_SENTENCE, ROW_ID, STYLEGUIDE_TENANTS, USAGE, applyInMemory, buildArticle,
-  forkPageId, parseArgs, planAll, planBasePage, planMenu, planStyleguidePage, sectionIds,
+  PUBLISH_FIRST, forkPageId, hasPublishedFork, parseArgs, planAll, planBasePage, planMenu, planStyleguidePage, sectionIds,
 } from './brand-styleguide-page-1185.logic.mjs';
 import { matchesExpect } from './cms-menu-1185.logic.mjs';
 
@@ -171,7 +171,7 @@ test('planBasePage: the system page with ONE published article carrying the fall
 
 test('planMenu: archive the browse doc and extend the row, in ONE plan; expects chained per tenant', () => {
   const docs = [row(['elab']), browse('t1'), browse('t2')];
-  const plans = planMenu(docs, ['t1', 't2']);
+  const plans = planMenu(docs, { pageTenants: ['t1', 't2'], publishedTenants: ['t1', 't2'] });
   assert.equal(plans.length, 2);
   const [a, b] = plans;
   assert.equal(a.write, 'update');
@@ -186,14 +186,48 @@ test('planMenu: archive the browse doc and extend the row, in ONE plan; expects 
   assert.ok(!matchesExpect(browse('t1', { isArchived: true }), a.writes[0].expect));
 });
 
-test('planMenu: a tenant already on the row only gets its browse doc archived', () => {
-  const [p] = planMenu([row(['t1']), browse('t1')], ['t1']);
-  assert.deepEqual(p.writes.map((w) => w.id), ['brand-styleguide_t1']);
+test('planMenu: a tenant already on the row: archive the browse doc, the row is checked but not written', () => {
+  const [p] = planMenu([row(['t1']), browse('t1')], { pageTenants: ['t1'], publishedTenants: ['t1'] });
+  assert.deepEqual(p.writes.map((w) => w.id), ['brand-styleguide_t1', ROW_ID]);
+  const check = p.writes[1];
+  assert.deepEqual(check.expect, { tenants: ['t1'], isArchived: false });
+  assert.equal(check.set, undefined);
+  assert.ok(matchesExpect(row(['t1']), check.expect));
+  assert.ok(!matchesExpect(row(['t1'], { isArchived: true }), check.expect));
+  // the in-memory apply leaves the row as it is
+  const after = applyInMemory({ pages: new Map(), sections: new Map(), menuDocs: [row(['t1']), browse('t1')] }, { menu: [p] });
+  assert.deepEqual(byId(after.menuDocs).get(ROW_ID), row(['t1']));
+});
+
+test('planMenu (R14): a fork with drafts only keeps the browse link — SKIP, no menu writes', () => {
+  const [p] = planMenu([row(['elab']), browse('t1')], { pageTenants: ['t1'], publishedTenants: [] });
+  assert.equal(p.write, 'skip');
+  assert.match(p.reason, /publish the styleguide first, then re-run/);
+  assert.ok(p.reason.endsWith(PUBLISH_FIRST));
+  assert.equal(p.writes, undefined);
+});
+
+test('hasPublishedFork: needs the live fork AND one listed live section with state published (tenant fork id preferred)', () => {
+  const ids = sectionIds('t1');
+  const page = { id: forkPageId('t1'), tenants: ['t1'], sections: ids, isArchived: false };
+  const sec = (state, extra = {}) => ids.map((id) => [id, { id, state, isArchived: false, ...extra }]);
+  const st = (pages, sections) => ({ pages: new Map(pages), sections: new Map(sections) });
+  assert.equal(hasPublishedFork(st([], []), 't1'), false);
+  assert.equal(hasPublishedFork(st([[page.id, page]], sec('draft')), 't1'), false);
+  assert.equal(hasPublishedFork(st([[page.id, page]], [...sec('draft'), [ids[2], { id: ids[2], state: 'published' }]]), 't1'), true);
+  assert.equal(hasPublishedFork(st([[page.id, { ...page, isArchived: true }]], sec('published')), 't1'), false);
+  assert.equal(hasPublishedFork(st([[page.id, page]], sec('published', { isArchived: true })), 't1'), false);
+  // a section the fork does not list does not count
+  assert.equal(hasPublishedFork(st([[page.id, { ...page, sections: [ids[0]] }]], [...sec('draft'), [ids[1], { id: ids[1], state: 'published' }]]), 't1'), false);
+  // @TID@ and the <id>_<tid> fork of a listed section, as SectionService.read resolves them
+  const tpl = { ...page, sections: ['own_@TID@'] };
+  assert.equal(hasPublishedFork(st([[page.id, tpl]], [['own_t1', { state: 'published' }]]), 't1'), true);
+  assert.equal(hasPublishedFork(st([[page.id, { ...page, sections: ['shared'] }]], [['shared', { state: 'draft' }], ['shared_t1', { state: 'published' }]]), 't1'), true);
 });
 
 test('planMenu: missing (or archived) brand-styleguide row → WARN, no archive', () => {
   for (const docs of [[browse('t1')], [row(['elab'], { isArchived: true }), browse('t1')]]) {
-    const [p] = planMenu(docs, ['t1']);
+    const [p] = planMenu(docs, { pageTenants: ['t1'], publishedTenants: ['t1'] });
     assert.equal(p.write, 'warn');
     assert.match(p.reason, /run cms-menu-1185\.mjs first/);
     assert.equal(p.writes, undefined);
@@ -201,7 +235,7 @@ test('planMenu: missing (or archived) brand-styleguide row → WARN, no archive'
 });
 
 test('planMenu: a tenant without a styleguide page plan keeps its browse doc; archived browse docs are skipped', () => {
-  const plans = planMenu([row([]), browse('t1'), browse('t2', { isArchived: true })], []);
+  const plans = planMenu([row([]), browse('t1'), browse('t2', { isArchived: true })], { pageTenants: [], publishedTenants: [] });
   const byDoc = Object.fromEntries(plans.map((p) => [p.id, p]));
   assert.equal(byDoc['brand-styleguide_t1'].write, 'warn');
   assert.match(byDoc['brand-styleguide_t1'].reason, /no styleguide page/);
@@ -210,21 +244,42 @@ test('planMenu: a tenant without a styleguide page plan keeps its browse doc; ar
 
 // ── whole run + idempotency ──
 
-test('planAll: second pass over the result is all SKIP', () => {
+test('planAll (R14): seed → SKIP until published → switch in one transaction → converged', () => {
   const dataByTenant = new Map([['t1', DATA], ['t2', DATA]]);
+  const tenants = ['t1', 't2', 't3'];
   const menuDocs = [row(['elab']), browse('t1'), browse('t2'), browse('t3')];
   const state = { pages: new Map(), sections: new Map(), menuDocs };
-  const plan = planAll({ ...state, tenants: ['t1', 't2', 't3'], dataByTenant, date: '20261129' });
   assert.deepEqual(APPLY_ORDER, ['pages', 'menu']);
+
+  // run 1: pages seeded unconditionally; the link stays because every new section is a draft
+  const plan = planAll({ ...state, tenants, dataByTenant, date: '20261129' });
   assert.deepEqual(plan.pages.map((p) => [p.id, p.write]), [[BASE_PAGE_ID, 'create'], ['brand-styleguide_t1', 'create'], ['brand-styleguide_t2', 'create'], ['brand-styleguide_t3', 'warn']]);
-  assert.deepEqual(plan.menu.map((p) => [p.id, p.write]), [['brand-styleguide_t1', 'update'], ['brand-styleguide_t2', 'update'], ['brand-styleguide_t3', 'warn']]);
-  const after = applyInMemory(state, plan);
-  assert.deepEqual(byId(after.menuDocs).get(ROW_ID).tenants, ['elab', 't1', 't2']);
-  assert.equal(byId(after.menuDocs).get('brand-styleguide_t1').isArchived, true);
-  const again = planAll({ ...after, tenants: ['t1', 't2', 't3'], dataByTenant, date: '20261130' });
-  const writes = [...again.pages, ...again.menu].filter((p) => !['skip', 'warn'].includes(p.write));
-  assert.deepEqual(writes, []);
-  assert.ok([...again.pages, ...again.menu].filter((p) => p.id !== 'brand-styleguide_t3').every((p) => p.write === 'skip'));
+  assert.deepEqual(plan.menu.map((p) => [p.id, p.write]), [['brand-styleguide_t1', 'skip'], ['brand-styleguide_t2', 'skip'], ['brand-styleguide_t3', 'warn']]);
+  assert.ok(plan.menu.slice(0, 2).every((p) => p.reason.endsWith(PUBLISH_FIRST) && !p.writes));
+  const seeded = applyInMemory(state, plan);
+  assert.equal(byId(seeded.menuDocs).get('brand-styleguide_t1').isArchived, false);
+
+  // run 2 (nothing published): all SKIP, nothing written
+  const idle = planAll({ ...seeded, tenants, dataByTenant, date: '20261130' });
+  assert.deepEqual([...idle.pages, ...idle.menu].filter((p) => !['skip', 'warn'].includes(p.write)), []);
+
+  // a content admin publishes ONE section of t1: run 3 switches t1 only, archive + extend in one plan
+  const [logoId] = sectionIds('t1');
+  seeded.sections.set(logoId, { ...seeded.sections.get(logoId), state: 'published' });
+  const sw = planAll({ ...seeded, tenants, dataByTenant, date: '20261201' });
+  assert.deepEqual(sw.pages.filter((p) => p.write !== 'skip' && p.write !== 'warn'), []);
+  const [m1, m2] = sw.menu;
+  assert.equal(m1.write, 'update');
+  assert.deepEqual(m1.writes.map((w) => [w.id, w.set]), [['brand-styleguide_t1', { isArchived: true }], [ROW_ID, { tenants: ['elab', 't1'] }]]);
+  assert.equal(m2.write, 'skip');
+  const switched = applyInMemory(seeded, sw);
+  assert.deepEqual(byId(switched.menuDocs).get(ROW_ID).tenants, ['elab', 't1']);
+  assert.equal(byId(switched.menuDocs).get('brand-styleguide_t1').isArchived, true);
+
+  // run 4: converged — no write anywhere
+  const again = planAll({ ...switched, tenants, dataByTenant, date: '20261202' });
+  assert.deepEqual([...again.pages, ...again.menu].filter((p) => !['skip', 'warn'].includes(p.write)), []);
+  assert.equal(again.menu.find((p) => p.id === 'brand-styleguide_t1').reason, 'already archived');
 });
 
 test('planAll with the real data files: nine forks, 36 draft articles', () => {

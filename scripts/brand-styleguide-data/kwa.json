@@ -4,6 +4,10 @@
     "images": [
       {
         "label": "Master",
+        "url": "https://bkaiser.imgix.net/tenant/kwa/logo/logo_square.svg"
+      },
+      {
+        "label": "Quadratisch",
         "url": "https://bkaiser.imgix.net/tenant/kwa/logo/logo-master.png"
       },
       {

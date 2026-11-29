@@ -7,6 +7,7 @@
  * (none). `writes` are compare-and-set operations the runner executes in ONE transaction per plan:
  * `{ col, id, create: doc }` (the doc must not exist) or `{ col, id, expect, set }` (the live doc must still carry
  * `expect` — `matchesExpect` of cms-menu-1185.logic.mjs — else the plan is reported CHANGED and nothing is written).
+ * A write with `expect` and no `set` is only checked, never written.
  *
  * Docs it makes:
  * - `pages/brand-styleguide` (`tenants: ['system']`, public) with ONE published article: the sentence a tenant without
@@ -15,7 +16,8 @@
  *   DRAFT articles «Logo», «Farben», «Schrift», «Regeln» (ruling R12: articles only — kring's website renders no other
  *   type of the ones the spec named). A content admin reviews and publishes them.
  * - `menuItems`: the tenant's `brand-styleguide_<tid>` browse doc is archived and the tenant joins the catalogued
- *   `brand-styleguide` row, in one transaction (ruling R10). The row itself is created by cms-menu-1185.mjs.
+ *   `brand-styleguide` row, in one transaction (ruling R10) — only once the tenant's fork has a published section
+ *   (ruling R14). The row itself is created by cms-menu-1185.mjs.
  */
 
 /** The nine tenants with a static styleguide and a live `brand-styleguide_<tid>` browse doc on 2026-11-29. */
@@ -157,12 +159,35 @@ export function planStyleguidePage(tid, data, state, date) {
 }
 
 /**
- * R10: per browse doc (`name: 'brand-styleguide'`, `action: 'browse'`), archive it and add its tenants to the
- * catalogued row `brand-styleguide` — ONE plan, so a tenant is never left with neither row. Each plan expects the row
- * as the previous plan leaves it (the runner applies them in order). `pageTenants` = tenants whose fork page exists
- * after the pages step; a browse doc of any other tenant is kept.
+ * The section ids a page lists as `SectionService.read` resolves them for `tid`: `@TID@` filled in, the tenant's own
+ * `<id>_<tid>` preferred over `<id>`. The runner reads both candidates.
  */
-export function planMenu(menuDocs, pageTenants) {
+export const sectionCandidates = (id, tid) => {
+  const key = String(id).replace('@TID@', tid);
+  return [`${key}_${tid}`, key];
+};
+
+/** Whether the tenant's fork exists and lists at least one live section with `state: 'published'` (ruling R14). */
+export function hasPublishedFork(state, tid) {
+  const page = state.pages.get(forkPageId(tid));
+  if (!live(page)) return false;
+  return arr(page.sections).some((id) => {
+    const s = sectionCandidates(id, tid).map((k) => state.sections.get(k)).find((d) => d);
+    return live(s) && s.state === 'published';
+  });
+}
+
+export const PUBLISH_FIRST = 'publish the styleguide first, then re-run';
+
+/**
+ * R10 + R14: per browse doc (`name: 'brand-styleguide'`, `action: 'browse'`), archive it and add its tenants to the
+ * catalogued row `brand-styleguide` — ONE plan, so a tenant is never left with neither row. Planned only once every
+ * tenant of the doc has a fork page with a published section (`publishedTenants`); before that the old link stays
+ * (SKIP), so nobody is sent to an empty draft page. Each plan expects the row as the previous plan leaves it (the
+ * runner applies them in order); when nobody joins, the row is still checked (an expect without `set`, no write).
+ * `pageTenants` = tenants whose fork page exists after the pages step; a browse doc of any other tenant is kept (WARN).
+ */
+export function planMenu(menuDocs, { pageTenants, publishedTenants }) {
   const row = menuDocs.find((d) => d.id === ROW_ID);
   const browse = menuDocs.filter((d) => d.name === ROW_ID && d.action === 'browse' && d.id !== ROW_ID).sort((a, b) => a.id.localeCompare(b.id));
   let rowTenants = arr(row?.tenants);
@@ -172,15 +197,22 @@ export function planMenu(menuDocs, pageTenants) {
     if (!live(d)) return { ...base, write: 'skip', reason: 'already archived' };
     const noPage = tenants.filter((t) => !pageTenants.includes(t));
     if (noPage.length) return { ...base, write: 'warn', reason: `no styleguide page for ${list(noPage)}; browse doc kept` };
+    const unpublished = tenants.filter((t) => !publishedTenants.includes(t));
+    if (unpublished.length) {
+      return { ...base, write: 'skip', reason: `pages/${unpublished.map(forkPageId).join(', pages/')} has no published section; ${PUBLISH_FIRST}` };
+    }
     if (!live(row)) return { ...base, write: 'warn', reason: `no live menuItems/${ROW_ID} row; run cms-menu-1185.mjs first — browse doc kept` };
     const joining = tenants.filter((t) => !rowTenants.includes(t));
     const writes = [{ col: 'menuItems', id: d.id, expect: { isArchived: false, action: 'browse' }, set: { isArchived: true } }];
+    const rowExpect = { tenants: rowTenants, isArchived: false };
     if (joining.length) {
       const next = [...rowTenants, ...joining];
-      writes.push({ col: 'menuItems', id: ROW_ID, expect: { tenants: rowTenants, isArchived: false }, set: { tenants: next } });
+      writes.push({ col: 'menuItems', id: ROW_ID, expect: rowExpect, set: { tenants: next } });
       rowTenants = next;
+    } else {
+      writes.push({ col: 'menuItems', id: ROW_ID, expect: rowExpect }); // checked, not written
     }
-    const reason = `archive browse doc${joining.length ? `; ${list(joining)} join menuItems/${ROW_ID}` : `; ${list(tenants)} already on menuItems/${ROW_ID}`}`;
+    const reason = `archive browse doc${joining.length ? `; ${list(joining)} join menuItems/${ROW_ID}` : `; ${list(tenants)} already on menuItems/${ROW_ID} (row checked)`}`;
     return { ...base, write: 'update', reason, writes };
   });
 }
@@ -196,7 +228,7 @@ export function applyInMemory(state, plan) {
       for (const w of p.writes ?? []) {
         const m = cols[w.col];
         if (w.create) m.set(w.id, { id: w.id, ...w.create });
-        else if (m.has(w.id)) m.set(w.id, { ...m.get(w.id), ...w.set });
+        else if (w.set && m.has(w.id)) m.set(w.id, { ...m.get(w.id), ...w.set });
       }
     }
   }
@@ -218,5 +250,7 @@ export function planAll({ pages, sections, menuDocs, tenants, dataByTenant, date
       : { step: 'pages', id: forkPageId(t), write: 'warn', reason: `${t} has no app-config; skipped` }))];
   const after = applyInMemory(state, { pages: pagePlans });
   const pageTenants = candidates.filter((t) => live(after.pages.get(forkPageId(t))));
-  return { pages: pagePlans, menu: planMenu(after.menuDocs, pageTenants) };
+  // `after`: sections created in this run are drafts, so a fork seeded now never switches the link in the same run
+  const publishedTenants = pageTenants.filter((t) => hasPublishedFork(after, t));
+  return { pages: pagePlans, menu: planMenu(after.menuDocs, { pageTenants, publishedTenants }) };
 }
