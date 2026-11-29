@@ -15,9 +15,13 @@ export class InquiryService {
     return this.firestoreService.createModel<InquiryModel>(InquiryCollection, inquiry, undefined, undefined, currentUser);
   }
 
-  /** Newest first (sorted here: no composite index for the order). */
-  public listForListing(tenantId: string, listingKey: string): Observable<InquiryModel[]> {
-    if (!listingKey) return of([]);
+  /**
+   * Newest first (sorted here: no composite index for the order). The `listingAuthorKey` filter makes the
+   * query provable under the inquiry read rule (sender / listing author / board admin), so the caller is the
+   * listing author or a tenant admin.
+   */
+  public listForListing(tenantId: string, listingKey: string, listingAuthorKey: string): Observable<InquiryModel[]> {
+    if (!listingKey || !listingAuthorKey) return of([]);
     return this.firestoreService
       .searchData<InquiryModel>(
         InquiryCollection,
@@ -25,6 +29,7 @@ export class InquiryService {
           { key: 'isArchived', operator: '==', value: false },
           { key: 'tenants', operator: 'array-contains', value: tenantId },
           { key: 'listingKey', operator: '==', value: listingKey },
+          { key: 'listingAuthorKey', operator: '==', value: listingAuthorKey },
         ],
         'none'
       )

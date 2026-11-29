@@ -44,6 +44,7 @@ function listing(state: ListingModel['state'], commentCount = 0): ListingModel {
   l.state = state;
   l.commentCount = commentCount;
   l.imageKeys = ['d1', 'd2'];
+  l.authorKey = 'p1';
   return l;
 }
 
@@ -61,6 +62,7 @@ describe('ListingService.remove', () => {
     expect(firestore.deleteModel.mock.calls.map((c) => c[1].okey)).toEqual(['d1', 'd2', 'l1']);
     expect(firestore.updateModel).not.toHaveBeenCalled();
     expect('commentCount' in firestore.deleteModel.mock.calls[2][1]).toBe(false);
+    expect(inquiries.listForListing).toHaveBeenCalledWith('scs', 'l1', 'p1');
   });
 
   it('does not query inquiries for a non-draft or commented listing', async () => {
@@ -101,6 +103,24 @@ describe('ListingService.listOpen', () => {
     expect(firestore.searchData.mock.calls[0][1]).toContainEqual({ key: 'state', operator: 'in', value: ['open', 'reserved'] });
     new ListingService().listOpen('scs', 'b1', true);
     expect(firestore.searchData.mock.calls[1][1].some((q: { key: string }) => q.key === 'state')).toBe(false);
+  });
+});
+
+describe('InquiryService.listForListing', () => {
+  it('filters on the listing author so the read rule can prove the query', () => {
+    new RealInquiryService().listForListing('scs', 'l1', 'p1');
+    expect(firestore.searchData.mock.calls[0][1]).toEqual([
+      { key: 'isArchived', operator: '==', value: false },
+      { key: 'tenants', operator: 'array-contains', value: 'scs' },
+      { key: 'listingKey', operator: '==', value: 'l1' },
+      { key: 'listingAuthorKey', operator: '==', value: 'p1' },
+    ]);
+  });
+
+  it('does not query without a listing or an author key', () => {
+    new RealInquiryService().listForListing('scs', 'l1', '');
+    new RealInquiryService().listForListing('scs', '', 'p1');
+    expect(firestore.searchData).not.toHaveBeenCalled();
   });
 });
 

@@ -1013,6 +1013,109 @@ service cloud.firestore {
       allow delete: if tenantDelete() && storedCourseEventWriteOk();
     }
     match /comments/{id}           { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    // ── marketplace (spec 1.183 §9) ──────────────────────────────────────────────────────
+    // Boards, listings and inquiries. A board admin is a tenant admin, or — for a board owned by a
+    // group ('group.<okey>') — an admin of that group (isAdminOfGroup, the course helper). Each rule
+    // resolves the board with ONE get(), handed down as an argument (1000-expression limit); the get()
+    // is only reached after the cheaper branches (state, author, isAdmin) have failed, so a query that
+    // constrains the state or the author is provable without a boardKey filter.
+    function marketplaceBoard(boardKey) {
+      return get(/databases/$(database)/documents/marketplace-boards/$(boardKey)).data;
+    }
+    function isMarketplaceBoardAdmin(board) {
+      return isAdmin() || (board.owner.matches('group[.].+') && isAdminOfGroup(board.owner.split('[.]')[1]));
+    }
+    // isAdmin() first: a tenant admin never needs the board, so a query without a boardKey filter
+    // (InquiryService.listForListing) stays provable for them.
+    function isMarketplaceBoardAdminOf(boardKey) {
+      return isAdmin() || (isDocKey(boardKey) && isMarketplaceBoardAdmin(marketplaceBoard(boardKey)));
+    }
+    // Author transitions of §7 without `placed` (phase A); from == to is an edit or an archive (ruling F1).
+    // Mirrors applyListingAction in @okr/social-marketplace-util. Board admins may set any state.
+    function listingTransitionAllowed(from, to) {
+      return from == to
+        || (from == 'draft' && to in ['open', 'submitted'])
+        || (from == 'open' && to in ['reserved', 'closed'])
+        || (from == 'reserved' && to in ['open', 'closed'])
+        || (from == 'closed' && to == 'open');
+    }
+    // Leaving draft: publish (draft → open) without approval, submit (draft → submitted) with approval.
+    function listingApprovalRespected(from, to, board) {
+      return from != 'draft' || to == 'draft'
+        || to == (board.get('requiresApproval', false) == true ? 'submitted' : 'open');
+    }
+    // draft / submitted / closed are visible to the author and board admins only.
+    function listingVisible(d, pk) {
+      return d.state in ['open', 'reserved', 'placed']
+        || (pk != '' && d.authorKey == pk)
+        || isMarketplaceBoardAdminOf(d.boardKey);
+    }
+    // Create: as the caller, with at least the board's postingRole, visibility/tenants copied from the
+    // board, never a commentCount, and a start state the board allows.
+    function listingCreateOk(d, board, pk) {
+      return pk != '' && d.authorKey == pk
+        && hasRole(board.postingRole)
+        && d.visibility == board.visibility && d.tenants == board.tenants
+        && d.get('commentCount', 0) == 0
+        && (d.state == 'draft' || d.state == (board.get('requiresApproval', false) == true ? 'submitted' : 'open'));
+    }
+    // Update: authorKey, boardKey, visibility, tenants and commentCount (trigger-maintained) are immutable
+    // for everybody; the author follows §7, a board admin may set any state.
+    function listingUpdateOk(pk) {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['authorKey', 'boardKey', 'visibility', 'tenants', 'commentCount'])
+        && ((pk != '' && resource.data.authorKey == pk
+             && listingTransitionAllowed(resource.data.state, request.resource.data.state)
+             && listingApprovalRespected(resource.data.state, request.resource.data.state, marketplaceBoard(resource.data.boardKey)))
+            || isMarketplaceBoardAdminOf(resource.data.boardKey));
+    }
+    function isListingAuthorOrBoardAdmin(d, pk) {
+      return (pk != '' && d.authorKey == pk) || isMarketplaceBoardAdminOf(d.boardKey);
+    }
+    // Inquiry create: a registered member as themselves, never on their own listing; the listing author
+    // and board are copied from the listing (the read rule and the author's query rely on them).
+    function inquiryCreateOk(d, pk) {
+      return hasRole('registered') && pk != '' && d.senderKey == pk
+        && d.senderKey != d.listingAuthorKey
+        && d.channel in ['dm', 'email']
+        && isDocKey(d.listingKey)
+        && inquiryMatchesListing(d, get(/databases/$(database)/documents/marketplace-listings/$(d.listingKey)).data);
+    }
+    function inquiryMatchesListing(d, listing) {
+      return d.listingAuthorKey == listing.authorKey && d.boardKey == listing.boardKey;
+    }
+    function inquiryVisible(d, pk) {
+      return (pk != '' && (d.senderKey == pk || d.listingAuthorKey == pk))
+        || isMarketplaceBoardAdminOf(d.boardKey);
+    }
+    match /marketplace-boards/{id} {
+      allow read: if tenantRead();
+      allow create: if tenantCreate() && isMarketplaceBoardAdmin(request.resource.data);
+      // Admin of the stored AND of the new owner: a group admin cannot hand the board to another owner.
+      allow update: if tenantUpdate() && isMarketplaceBoardAdmin(resource.data) && isMarketplaceBoardAdmin(request.resource.data);
+      allow delete: if false; // archived, never deleted
+    }
+    match /marketplace-listings/{id} {
+      allow read: if tenantRead() && (resource == null || listingVisible(resource.data, callerPersonKey()));
+      allow create: if tenantCreate() && isDocKey(request.resource.data.boardKey)
+        && listingCreateOk(request.resource.data, marketplaceBoard(request.resource.data.boardKey), callerPersonKey());
+      allow update: if tenantUpdate() && listingUpdateOk(callerPersonKey());
+      // Only a draft is ever deleted (ListingService.remove); everything else is archived.
+      allow delete: if tenantDelete() && resource.data.state == 'draft' && isListingAuthorOrBoardAdmin(resource.data, callerPersonKey());
+      // The placement names the taker: author and board admins only, never the other readers.
+      match /private/{doc} {
+        allow read, write: if userExists() && listingPrivateOk(get(/databases/$(database)/documents/marketplace-listings/$(id)).data);
+      }
+    }
+    function listingPrivateOk(listing) {
+      return listing.tenants.hasAny(callerTenants()) && isListingAuthorOrBoardAdmin(listing, callerPersonKey());
+    }
+    match /marketplace-inquiries/{id} {
+      allow read: if tenantRead() && (resource == null || inquiryVisible(resource.data, callerPersonKey()));
+      allow create: if tenantCreate() && inquiryCreateOk(request.resource.data, callerPersonKey());
+      allow update: if tenantUpdate() && isMarketplaceBoardAdminOf(resource.data.boardKey);
+      allow delete: if false;
+    }
     // diaries + diaryImports (diary-import feature, 2026-08): a diary entry/run is authored by
     // exactly ONE person, identified by their Firebase Auth uid on `authorKey` — NOT their
     // personKey, unlike `docs.authorKey` above. `apps/functions/src/privacy/subject-data-map.ts`

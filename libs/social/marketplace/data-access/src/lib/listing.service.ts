@@ -95,7 +95,7 @@ export class ListingService {
   }
 
   private async hasNoInquiry(listing: ListingModel): Promise<boolean> {
-    const inquiries = await firstValueFrom(this.inquiryService.listForListing(listing.tenants[0] ?? '', listing.okey));
+    const inquiries = await firstValueFrom(this.inquiryService.listForListing(listing.tenants[0] ?? '', listing.okey, listing.authorKey));
     return inquiries.length === 0;
   }
 }
