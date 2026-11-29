@@ -318,6 +318,14 @@
         "label": "Ajustes de las apps (operador)",
         "effect": "Muestra los ajustes de cada app y cambia los datos de la plataforma."
       },
+      "aliasSpaces": {
+        "label": "Espacios de alias",
+        "effect": "Define bajo qué direcciones se pueden abrir tus enlaces cortos."
+      },
+      "aliases": {
+        "label": "Enlaces cortos",
+        "effect": "Crea y mantiene los enlaces cortos de tu organización."
+      },
       "workflow": {
         "label": "Reglas de flujo de trabajo",
         "effect": "Define qué ocurre automáticamente cuando sucede algo concreto."

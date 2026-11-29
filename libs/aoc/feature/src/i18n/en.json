@@ -318,6 +318,14 @@
         "label": "Settings of the apps (operator)",
         "effect": "Shows the settings of every app and changes the platform details."
       },
+      "aliasSpaces": {
+        "label": "Alias spaces",
+        "effect": "Defines the addresses under which your short links can be reached."
+      },
+      "aliases": {
+        "label": "Short links",
+        "effect": "Creates and maintains your organisation's short links."
+      },
       "workflow": {
         "label": "Workflow rules",
         "effect": "Defines what happens automatically when something specific occurs."

@@ -318,6 +318,14 @@
         "label": "Impostazioni delle app (gestore)",
         "effect": "Mostra le impostazioni di ogni app e modifica i dati della piattaforma."
       },
+      "aliasSpaces": {
+        "label": "Spazi alias",
+        "effect": "Definisce a quali indirizzi sono raggiungibili i tuoi link brevi."
+      },
+      "aliases": {
+        "label": "Link brevi",
+        "effect": "Crea e gestisce i link brevi della tua organizzazione."
+      },
       "workflow": {
         "label": "Regole di workflow",
         "effect": "Definisce cosa succede automaticamente quando accade qualcosa di preciso."

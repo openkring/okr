@@ -318,6 +318,14 @@
         "label": "Réglages des apps (exploitant)",
         "effect": "Montre les réglages de chaque app et modifie les indications sur la plateforme."
       },
+      "aliasSpaces": {
+        "label": "Espaces d'alias",
+        "effect": "Définit les adresses sous lesquelles tes liens courts sont accessibles."
+      },
+      "aliases": {
+        "label": "Liens courts",
+        "effect": "Crée et gère les liens courts de ton organisation."
+      },
       "workflow": {
         "label": "Règles de workflow",
         "effect": "Définit ce qui se passe automatiquement quand un événement précis survient."

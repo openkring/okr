@@ -318,6 +318,14 @@
         "label": "Einstellungen der Apps (Betreiber)",
         "effect": "Zeigt die Einstellungen jeder App und ändert die Angaben zur Plattform."
       },
+      "aliasSpaces": {
+        "label": "Alias-Bereiche",
+        "effect": "Legt fest, unter welchen Adressen deine Kurzlinks erreichbar sind."
+      },
+      "aliases": {
+        "label": "Kurzlinks",
+        "effect": "Erstellt und pflegt die Kurzlinks deiner Organisation."
+      },
       "workflow": {
         "label": "Workflow-Regeln",
         "effect": "Legt fest, was automatisch passiert, wenn etwas Bestimmtes eintrifft."

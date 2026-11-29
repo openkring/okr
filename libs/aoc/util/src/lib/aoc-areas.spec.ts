@@ -14,6 +14,8 @@ const ids = (area: AocArea, c: ReturnType<typeof ctx>) => visibleAocCards(AOC_AR
 /** Every route target, verified against feature-catalogue.ts / the app routes (2026-10-20). */
 const EXPECTED_ROUTES: Record<string, string> = {
   users: '/user/all/c-users',
+  aliasSpaces: '/alias/spaces',
+  aliases: '/alias/all/alias-context',
   sessions: '/aoc/sessions',
   status: '/aoc/status',
   register: '/security/register',
@@ -66,13 +68,26 @@ describe('AOC_AREAS', () => {
 });
 
 describe('visibleAocCards', () => {
+  it('aliasSpaces sits in config, aliases in ops, both gated by the alias block', () => {
+    expect(ids('config', ctx('scs', { enabled: ['aoc', 'alias'] }))).toContain('aliasSpaces');
+    expect(ids('config', ctx('scs', { enabled: ['aoc'] }))).not.toContain('aliasSpaces');
+    expect(ids('ops', ctx('scs', { enabled: ['aoc', 'alias'] }))).toContain('aliases');
+    expect(ids('ops', ctx('scs', { enabled: ['aoc'] }))).not.toContain('aliases');
+  });
+
+  it('alias cards are admin-only', () => {
+    const c = ctx('scs', { roles: ['privileged'] });
+    expect(ids('config', c)).not.toContain('aliasSpaces');
+    expect(ids('ops', c)).not.toContain('aliases');
+  });
+
   it('hides operator cards for scs and shows them for bka', () => {
     expect(ids('ops', ctx('scs'))).not.toContain('emailEvents');
     expect(ids('ops', ctx('scs'))).not.toContain('chatMaintenance');
     expect(ids('access', ctx('scs'))).not.toContain('allocation');
-    expect(ids('config', ctx('scs'))).toEqual(['features', 'settings', 'workflow']);
-    expect(ids('config', ctx('bka'))).toEqual(['features', 'settings', 'operatorSettings', 'workflow']);
-    expect(ids('ops', ctx('bka'))).toEqual(['status', 'activity', 'emailEvents', 'chatMaintenance']);
+    expect(ids('config', ctx('scs'))).toEqual(['features', 'settings', 'aliasSpaces', 'workflow']);
+    expect(ids('config', ctx('bka'))).toEqual(['features', 'settings', 'aliasSpaces', 'operatorSettings', 'workflow']);
+    expect(ids('ops', ctx('bka'))).toEqual(['status', 'activity', 'aliases', 'emailEvents', 'chatMaintenance']);
     expect(ids('access', ctx('bka'))).toEqual(['users', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban', 'allocation']);
     expect(ids('data', ctx('scs'))).toEqual(['validate', 'reindex']);
     expect(ids('data', ctx('bka'))).toEqual(['validate', 'reindex']);
@@ -87,8 +102,8 @@ describe('visibleAocCards', () => {
 
   it('shows all four areas on kring, like on every catalogue-composed app', () => {
     expect(ids('access', ctx('kring'))).toEqual(['users', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban']);
-    expect(ids('ops', ctx('kring'))).toEqual(['status', 'activity', 'escalations']);
-    expect(ids('config', ctx('kring'))).toEqual(['features', 'settings', 'workflow']);
+    expect(ids('ops', ctx('kring'))).toEqual(['status', 'activity', 'aliases', 'escalations']);
+    expect(ids('config', ctx('kring'))).toEqual(['features', 'settings', 'aliasSpaces', 'workflow']);
     expect(ids('data', ctx('kring'))).toEqual(['validate', 'reindex']);
   });
 
