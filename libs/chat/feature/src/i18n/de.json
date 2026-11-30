@@ -442,6 +442,7 @@
     "blockedHeader": "Benachrichtigungen sind ausgeschaltet",
     "blockedIos": "Dein iPhone lässt für diese App keine Benachrichtigungen zu. Du kannst sie in den iPhone-Einstellungen unter «Mitteilungen» bei dieser App einschalten.",
     "blockedAndroid": "Dein Gerät lässt für diese App keine Benachrichtigungen zu. Du kannst sie in den Einstellungen deines Geräts unter «Apps» bei dieser App einschalten.",
+    "blockedMac": "Dein Mac lässt für diese App keine Benachrichtigungen zu. Du kannst sie in den Systemeinstellungen unter «Mitteilungen» einschalten – bei dieser App oder, falls sie dort nicht aufgeführt ist, bei deinem Browser.",
     "blockedOther": "Dein Browser lässt für diese App keine Benachrichtigungen zu. Du kannst sie in den Einstellungen deines Browsers für diese Seite einschalten.",
     "ok": "OK"
   },

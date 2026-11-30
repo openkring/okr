@@ -413,11 +413,15 @@ export const PUSH_PROMPT_I18N_KEYS = {
 
 export type PushPromptI18n = { [K in keyof typeof PUSH_PROMPT_I18N_KEYS]: Signal<string> };
 
-/** Shown after «Erlauben» when the device refuses push (e.g. turned off in the iPhone settings). */
+/**
+ * Shown after «Erlauben» when the device refuses push (e.g. turned off in the iPhone settings).
+ * `mac`: a web app added to the Dock is switched in the macOS System Settings, not the browser (SC7-5).
+ */
 export const PUSH_BLOCKED_HINT_I18N_KEYS = {
   header:  PFX + 'pushPrompt.blockedHeader',
   ios:     PFX + 'pushPrompt.blockedIos',
   android: PFX + 'pushPrompt.blockedAndroid',
+  mac:     PFX + 'pushPrompt.blockedMac',
   other:   PFX + 'pushPrompt.blockedOther',
   ok:      PFX + 'pushPrompt.ok',
 } satisfies Record<string, string>;

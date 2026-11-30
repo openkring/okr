@@ -442,6 +442,7 @@
     "blockedHeader": "Le notifiche sono disattivate",
     "blockedIos": "Il tuo iPhone non consente le notifiche per questa app. Puoi attivarle nelle impostazioni dell’iPhone, in «Notifiche», per questa app.",
     "blockedAndroid": "Il tuo dispositivo non consente le notifiche per questa app. Puoi attivarle nelle impostazioni del dispositivo, in «App», per questa app.",
+    "blockedMac": "Il tuo Mac non consente le notifiche per questa app. Puoi attivarle nelle Impostazioni di Sistema, in «Notifiche», per questa app o, se non è elencata, per il tuo browser.",
     "blockedOther": "Il tuo browser non consente le notifiche per questa app. Puoi attivarle nelle impostazioni del browser per questo sito.",
     "ok": "OK"
   },

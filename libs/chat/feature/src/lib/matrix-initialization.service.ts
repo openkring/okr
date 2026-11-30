@@ -16,7 +16,7 @@ import { allPartsReady, BadgeParts, BadgePartsReady, chatBlockedAlertMessage, co
 import { I18nService } from '@okr/shared-i18n';
 import { CHAT_BLOCKED_ALERT_I18N_KEYS, CHAT_FEATURE_ID, ChatBlockedAlertI18n, ChatGate, chatBadgePartReady, chatGateOf, isChatUnavailable, PUSH_BLOCKED_HINT_I18N_KEYS, PUSH_PROMPT_I18N_KEYS } from '@okr/chat-util';
 import { FeatureStore } from '@okr/tenant-feature';
-import { isAndroid, isIOS } from '@okr/shared-util-angular';
+import { isAndroid, isIOS, isMacOS } from '@okr/shared-util-angular';
 import { AlertController } from '@ionic/angular';
 
 import { KioskCallWindow } from './kiosk-call-window';
@@ -193,13 +193,17 @@ export class MatrixInitializationService {
   /**
    * After a refused «Erlauben»: say where push can still be turned on. iOS may refuse without
    * showing its dialog when notifications for the app are off in the iPhone settings (SCS-JJ) —
-   * neither this prompt nor the profile button gets past that, only the device settings do.
+   * neither this prompt nor the profile button gets past that, only the device settings do. The
+   * same on a Mac: a web app in the Dock is refused by macOS when its notifications are off in the
+   * System Settings (SC7-5), so the browser-settings text would point to the wrong place.
    */
   private async showPushSettingsHint(): Promise<void> {
     try {
-      const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : isIOS() ? 'ios' : isAndroid() ? 'android' : 'other';
+      const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform()
+        : isIOS() ? 'ios' : isAndroid() ? 'android' : isMacOS() ? 'mac' : 'other';
       const messageKey = platform === 'ios' ? PUSH_BLOCKED_HINT_I18N_KEYS.ios
         : platform === 'android' ? PUSH_BLOCKED_HINT_I18N_KEYS.android
+        : platform === 'mac' ? PUSH_BLOCKED_HINT_I18N_KEYS.mac
         : PUSH_BLOCKED_HINT_I18N_KEYS.other;
       const [header, message, ok] = await Promise.all(
         [PUSH_BLOCKED_HINT_I18N_KEYS.header, messageKey, PUSH_BLOCKED_HINT_I18N_KEYS.ok].map(key => this.i18nService.translateOnce(key)),

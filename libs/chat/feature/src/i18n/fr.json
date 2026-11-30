@@ -442,6 +442,7 @@
     "blockedHeader": "Les notifications sont désactivées",
     "blockedIos": "Ton iPhone n’autorise pas les notifications pour cette app. Tu peux les activer dans les réglages de l’iPhone, sous « Notifications », pour cette app.",
     "blockedAndroid": "Ton appareil n’autorise pas les notifications pour cette app. Tu peux les activer dans les paramètres de ton appareil, sous « Applications », pour cette app.",
+    "blockedMac": "Ton Mac n’autorise pas les notifications pour cette app. Tu peux les activer dans les Réglages Système, sous « Notifications » – pour cette app ou, si elle n’y figure pas, pour ton navigateur.",
     "blockedOther": "Ton navigateur n’autorise pas les notifications pour cette app. Tu peux les activer dans les paramètres de ton navigateur pour ce site.",
     "ok": "OK"
   },

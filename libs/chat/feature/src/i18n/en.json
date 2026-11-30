@@ -442,6 +442,7 @@
     "blockedHeader": "Notifications are turned off",
     "blockedIos": "Your iPhone does not allow notifications for this app. You can turn them on in the iPhone settings under “Notifications” for this app.",
     "blockedAndroid": "Your device does not allow notifications for this app. You can turn them on in your device settings under “Apps” for this app.",
+    "blockedMac": "Your Mac does not allow notifications for this app. You can turn them on in System Settings under “Notifications” – for this app or, if it is not listed there, for your browser.",
     "blockedOther": "Your browser does not allow notifications for this app. You can turn them on in your browser settings for this site.",
     "ok": "OK"
   },
