@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
-import { captureMessage } from '@sentry/angular';
+import { addBreadcrumb, captureMessage } from '@sentry/angular';
 import { disableNetwork, doc, enableNetwork, getDocFromServer } from 'firebase/firestore';
 import { firstValueFrom } from 'rxjs';
 
@@ -9,7 +9,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { AppConfigCollection } from '@okr/shared-models';
 
 import { OfflineNoticeService } from './offline-notice.service';
-import { type HealthProbeOutcome, isStuck, sleptDuringCheck } from './wake-watchdog.util';
+import { type HealthProbeOutcome, isStuck, sleptDuringCheck, stuckAction } from './wake-watchdog.util';
 
 const PFX = '@shared/feature.';
 
@@ -50,7 +50,9 @@ const RELOAD_GUARD_KEY = 'okr.wakeWatchdog.lastReload';
  *    Firestore can reconnect on its own; if that fails it resets the Firestore network once and
  *    asks again;
  * 3. if the app is still stuck, reloads it — or, with a modal open (possible unsaved input),
- *    offers the reload in a toast instead.
+ *    offers the reload in a toast instead. A page whose Firestore never reached the server since it
+ *    loaded is left alone: nothing froze during the sleep, and a reload only repeats the failed
+ *    cold start (SC7-4). Until the first healthy read, each heartbeat tries one (a single doc read).
  *
  * Started once from AppStore's onInit (browser only).
  */
@@ -67,12 +69,18 @@ export class WakeWatchdogService {
   private lastAlive = Date.now();
   /** Set by a detected wake; stays set until a check succeeded, so the next trigger retries. */
   private wakePending = false;
+  /** The gap that detected the pending wake — the trigger that starts recovery may report ~0. */
+  private wakeGapMs = 0;
+  /** True once a health read reached the server since this page loaded. */
+  private everHealthy = false;
+  private baselineRunning = false;
   private running = false;
   private started = false;
 
   public start(): void {
     if (this.started || typeof window === 'undefined') return;
     this.started = true;
+    void this.checkBaseline();
     setInterval(() => this.onTrigger('heartbeat'), HEARTBEAT_MS);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') this.onTrigger('visible');
@@ -86,9 +94,27 @@ export class WakeWatchdogService {
     const now = Date.now();
     const gapMs = now - this.lastAlive;
     this.lastAlive = now;
-    if (gapMs >= WAKE_GAP_MS) this.wakePending = true;
-    if (!this.wakePending || this.running || document.visibilityState !== 'visible') return;
-    void this.recover(source, gapMs);
+    if (gapMs >= WAKE_GAP_MS) {
+      this.wakePending = true;
+      this.wakeGapMs = gapMs;
+    }
+    if (document.visibilityState !== 'visible') return;
+    if (this.wakePending) {
+      if (!this.running) void this.recover(source, this.wakeGapMs);
+      return;
+    }
+    if (!this.everHealthy && source === 'heartbeat') void this.checkBaseline();
+  }
+
+  /** One health read, until the first one succeeds: proves the page was healthy before any wake. */
+  private async checkBaseline(): Promise<void> {
+    if (this.everHealthy || this.baselineRunning) return;
+    this.baselineRunning = true;
+    try {
+      await this.firestoreHealthy();
+    } finally {
+      this.baselineRunning = false;
+    }
   }
 
   private async recover(source: string, gapMs: number): Promise<void> {
@@ -162,24 +188,43 @@ export class WakeWatchdogService {
     const read = getDocFromServer(doc(this.firestore, AppConfigCollection, this.env.tenantId))
       .then((): HealthProbeOutcome => ({ kind: 'ok' }), (error: unknown): HealthProbeOutcome => ({ kind: 'error', error }));
     const timeout = new Promise<HealthProbeOutcome>(resolve => setTimeout(() => resolve({ kind: 'timeout' }), HEALTH_TIMEOUT_MS));
-    return !isStuck(await Promise.race([read, timeout]));
+    const healthy = !isStuck(await Promise.race([read, timeout]));
+    if (healthy) this.everHealthy = true;
+    return healthy;
   }
 
   private async reload(source: string, gapMs: number): Promise<void> {
-    const context = { tags: { wakeSource: source }, extra: { gapMinutes: Math.round(gapMs / 60_000) } };
-    if (await this.hasOpenOverlay()) {
-      captureMessage('WakeWatchdog: app stuck after wake, overlay open — offering reload', { level: 'warning', ...context });
-      await this.offerReload();
-      return;
+    const gapMinutes = Math.round(gapMs / 60_000);
+    const context = { tags: { wakeSource: source }, extra: { gapMinutes } };
+    const action = stuckAction({
+      everHealthy: this.everHealthy,
+      overlayOpen: await this.hasOpenOverlay(),
+      reloadedRecently: Date.now() - readLastReload() < RELOAD_GUARD_MS,
+    });
+    switch (action) {
+      case 'skip':
+        // Not a wake problem: the page never worked. Stop re-checking until the next real wake.
+        this.wakePending = false;
+        addBreadcrumb({
+          category: 'wake-watchdog', level: 'warning',
+          message: 'stuck after wake, but never healthy since load — not reloading',
+          data: { wakeSource: source, gapMinutes },
+        });
+        return;
+      case 'offer-overlay':
+        captureMessage('WakeWatchdog: app stuck after wake, overlay open — offering reload', { level: 'warning', ...context });
+        await this.offerReload();
+        return;
+      case 'offer-guard':
+        captureMessage('WakeWatchdog: app stuck after wake, reload guard active — offering reload', { level: 'warning', ...context });
+        await this.offerReload();
+        return;
+      case 'reload':
+        captureMessage('WakeWatchdog: app stuck after wake — reloading', { level: 'warning', ...context });
+        writeLastReload(Date.now());
+        window.location.reload();
+        return;
     }
-    if (Date.now() - readLastReload() < RELOAD_GUARD_MS) {
-      captureMessage('WakeWatchdog: app stuck after wake, reload guard active — offering reload', { level: 'warning', ...context });
-      await this.offerReload();
-      return;
-    }
-    captureMessage('WakeWatchdog: app stuck after wake — reloading', { level: 'warning', ...context });
-    writeLastReload(Date.now());
-    window.location.reload();
   }
 
   private async hasOpenOverlay(): Promise<boolean> {

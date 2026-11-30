@@ -37,3 +37,25 @@ export function isStuck(outcome: HealthProbeOutcome): boolean {
 export function sleptDuringCheck(startedAt: number, now: number, budgetMs: number): boolean {
   return now - startedAt > budgetMs;
 }
+
+/** What to do once a wake check found the app stuck. */
+export type StuckAction = 'skip' | 'offer-overlay' | 'offer-guard' | 'reload';
+
+/**
+ * Decide how a stuck verdict ends.
+ *
+ * A reload heals a stack that froze while the device slept — so it only makes sense when the
+ * stack worked before. SC7-4: on a phone whose browser never completed App Check, Firestore had
+ * not reached the server once since the page loaded; the first wake found it "stuck" and reloaded
+ * the login page while the user was signing in. That reload is a repeat of the cold start that had
+ * already failed, so a page that was never healthy is left alone.
+ *
+ * Otherwise: with an overlay open (possible unsaved input) or a reload moments ago (a reload that
+ * did not heal must not loop), offer the reload instead of doing it.
+ */
+export function stuckAction(state: { everHealthy: boolean; overlayOpen: boolean; reloadedRecently: boolean }): StuckAction {
+  if (!state.everHealthy) return 'skip';
+  if (state.overlayOpen) return 'offer-overlay';
+  if (state.reloadedRecently) return 'offer-guard';
+  return 'reload';
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isStuck, sleptDuringCheck } from './wake-watchdog.util';
+import { isStuck, sleptDuringCheck, stuckAction } from './wake-watchdog.util';
 
 const error = (code: unknown) => ({ kind: 'error' as const, error: { code } });
 
@@ -45,5 +45,28 @@ describe('sleptDuringCheck', () => {
   it('a check far over its budget was interrupted by sleep', () => {
     expect(sleptDuringCheck(1_000, 1_000 + 14 * 60_000, BUDGET_MS)).toBe(true);
     expect(sleptDuringCheck(1_000, 61_001, BUDGET_MS)).toBe(true);
+  });
+});
+
+describe('stuckAction', () => {
+  const healthy = { everHealthy: true, overlayOpen: false, reloadedRecently: false };
+
+  it('reloads a page that worked before the wake', () => {
+    expect(stuckAction(healthy)).toBe('reload');
+  });
+
+  // SC7-4: Firestore never reached the server since load — a reload repeats the failed cold start.
+  it('leaves a page alone that was never healthy since load', () => {
+    expect(stuckAction({ ...healthy, everHealthy: false })).toBe('skip');
+    expect(stuckAction({ everHealthy: false, overlayOpen: true, reloadedRecently: true })).toBe('skip');
+  });
+
+  it('offers the reload while an overlay is open', () => {
+    expect(stuckAction({ ...healthy, overlayOpen: true })).toBe('offer-overlay');
+    expect(stuckAction({ ...healthy, overlayOpen: true, reloadedRecently: true })).toBe('offer-overlay');
+  });
+
+  it('offers the reload when one just happened', () => {
+    expect(stuckAction({ ...healthy, reloadedRecently: true })).toBe('offer-guard');
   });
 });
