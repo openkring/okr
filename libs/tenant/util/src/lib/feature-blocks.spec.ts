@@ -299,9 +299,9 @@ describe('CMS menu 1.185', () => {
     return names;
   };
 
-  it('cms-menu children are the eight target rows in order', () => {
+  it('cms-menu children are the seven target rows in order', () => {
     expect(CMS_MENU_ORDER).toEqual([
-      'sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata', 'brand-styleguide',
+      'sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata',
     ]);
     expect([...mergedChildren('cms-menu')].sort()).toEqual([...CMS_MENU_ORDER].sort());
   });
@@ -321,7 +321,7 @@ describe('CMS menu 1.185', () => {
         }
       }
     }
-    expect([...children].sort()).toEqual(['category-all', 'icon-all', 'location-all', 'tag-all']);
+    expect([...children].sort()).toEqual(['brand-styleguide', 'category-all', 'icon-all', 'location-all', 'tag-all']);
   });
 
   it('docs-menu is a root-level sub owned by document, pdf-template, esign', () => {

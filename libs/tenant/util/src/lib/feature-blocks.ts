@@ -53,7 +53,7 @@ export const FEATURE_BUNDLES: { id: BundleId; label: string; icon: string }[] = 
  * task 6) writes it to the live doc and a spec pins this list to the set of declared children.
  */
 export const CMS_MENU_ORDER: readonly string[] = [
-  'sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata', 'brand-styleguide',
+  'sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata',
 ];
 
 function cmsMenuParent(children: MenuSpec[]): MenuSpec {
@@ -65,8 +65,8 @@ function cmsMenuParent(children: MenuSpec[]): MenuSpec {
 
 /**
  * `cms-masterdata` («Stammdaten») nests INSIDE `cms-menu` and holds the reference data a
- * content editor maintains rarely: categories, tags, icons, locations. Owned by `category`,
- * `aoc` (tags), `cms` (icons) and `geo` (locations); always wrapped in `cmsMenuParent([...])`,
+ * content editor maintains rarely: categories, tags, icons, locations and the brand style guide.
+ * Owned by `category`, `aoc` (tags), `cms` (icons, brand style guide) and `geo` (locations); always wrapped in `cmsMenuParent([...])`,
  * never declared top-level.
  */
 function cmsMasterdataParent(children: MenuSpec[]): MenuSpec {
@@ -591,12 +591,12 @@ const cms: FeatureBlock = {
       { key: 'menu-all', name: 'menu-all', url: '/menu/all', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'menu', label: '@main.cms.menus' },
       { key: 'page-all', name: 'page-all', url: '/page/all/c-pages', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'text', label: '@main.cms.pages' },
       { key: 'section-all', name: 'section-all', url: '/section/all', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'section', label: '@content.section.plural' },
-      // The tenant's brand style guide, a plain CMS page (`pages/brand-styleguide`). Public so the
-      // link can be shared with designers and printers; the row itself only shows to contentAdmin
-      // through its `cms-menu` parent.
-      { key: 'brand-styleguide', name: 'brand-styleguide', url: '/public/brand-styleguide/c-contentpage', action: 'navigate', roleNeeded: 'public', icon: 'color', label: '@item.brand-styleguide' },
       cmsMasterdataParent([
         { key: 'icon-all', name: 'icon-all', url: '/icon/all/c-icon', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'icons', label: '@item.icon-all' },
+        // The tenant's brand style guide, a plain CMS page (`pages/brand-styleguide`). Public so the
+        // link can be shared with designers and printers; the row itself only shows to contentAdmin
+        // through its `cms-menu` → «Stammdaten» parents (moved there from `cms-menu`, 2026-12-01).
+        { key: 'brand-styleguide', name: 'brand-styleguide', url: '/public/brand-styleguide/c-contentpage', action: 'navigate', roleNeeded: 'public', icon: 'color', label: '@item.brand-styleguide' },
       ]),
     ]),
     { key: 'c-icon', name: 'c-icon', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
