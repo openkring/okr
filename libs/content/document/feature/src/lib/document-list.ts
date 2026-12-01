@@ -13,7 +13,7 @@ import { copyToClipboardWithConfirmation, createActionSheetButton, createActionS
 import { TranslatePipe } from '@okr/shared-i18n';
 import { getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
 
-import { Menu } from '@okr/cms-menu-feature';
+import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
 import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, isRootListId, parseFilesConfig, ROOT_LIST_ID, toGalleryImage } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys } from '@okr/content-folder-util';
@@ -101,7 +101,9 @@ const LONG_PRESS_MS = 500;
           <ion-button (click)="toggleView()">
             <ion-icon slot="icon-only" src="{{ viewIcon() | svgIcon }}" />
           </ion-button>
-          @if(canChange()) {
+          <!-- menuExists: a context menu that is not in menuItems (e.g. c-files before its seed) would open
+               a «Missing: …» popover; the role stays decided by canChange(), see forceVisibleSelf below -->
+          @if(canChange() && menuExists()) {
             <ion-button id="{{ popupId }}">
               <ion-icon slot="icon-only" src="{{'ellipsis-vertical' | svgIcon }}" />
             </ion-button>
@@ -294,6 +296,7 @@ export class DocumentList {
   private readonly route = inject(ActivatedRoute);
   private readonly toastController = inject(ToastController);
   private readonly fileViewService = inject(FileViewService);
+  private readonly menuItemsStore = inject(MenuItemsStore);
 
   // inputs
   public readonly listId = input.required<string>();  // preset filter, e.g. p:path (with wildcard), t:tag, k:parentKey
@@ -388,6 +391,8 @@ export class DocumentList {
   /** the browser was opened at the root, so its subfolders get a root crumb to return to it */
   protected readonly startedAtRoot = computed(() => isRootListId(this.listId()));
   protected readonly rootListId = ROOT_LIST_ID;
+  /** the context menu document exists for this tenant (its role is checked by canChange, not here) */
+  protected readonly menuExists = computed(() => (this.menuItemsStore.menuItems() ?? []).some(m => m.name === this.contextMenuName()));
 
   /* ---- sidebar (spec 1.189 §3.4): the folder tree below the start folder, from xl up ---- */
   /** open/closed, remembered per device */
