@@ -1,0 +1,191 @@
+// apps/file-sync/src/remote/firebase.ts
+//
+// One Firebase session per tenant entry (spec 1.190 §5.1, §5.3): its own app instance, Auth with the
+// Keychain persistence, App Check with a custom provider, Firestore, Storage and Functions.
+//
+// App Check and the mint call. The provider gets its tokens from the callable
+// `mintFileSyncAppCheckToken` (`enforceAppCheck: false`), proving the caller with a Firebase ID token.
+// That ID token must NOT come from the session's own Auth: Auth attaches an App Check token to its
+// token-refresh request, App Check is busy waiting for this very provider, and both would wait for
+// each other forever. So the provider copies the signed-in user into a second, App-Check-free app
+// (`sync-<tenantId>-mint`, in-memory persistence) and takes the ID token from there, then calls the
+// callable with a plain HTTPS request (the callable protocol: POST {data}, Bearer ID token).
+import { deleteApp, type FirebaseApp, initializeApp } from 'firebase/app';
+import { CustomProvider, initializeAppCheck } from 'firebase/app-check';
+import {
+  type Auth,
+  connectAuthEmulator,
+  inMemoryPersistence,
+  initializeAuth,
+  type Persistence,
+  signInWithEmailAndPassword,
+  signOut,
+  updateCurrentUser,
+  type User,
+} from 'firebase/auth';
+import { connectFirestoreEmulator, type Firestore, initializeFirestore } from 'firebase/firestore';
+import { connectFunctionsEmulator, type Functions, getFunctions } from 'firebase/functions';
+import { connectStorageEmulator, type FirebaseStorage, getStorage } from 'firebase/storage';
+
+import { type FirebaseWebConfig, keychainAccount, type TenantEntry } from '../config';
+import { DE } from '../i18n/de';
+import { keychainPersistence } from '../auth/keychain-persistence';
+
+/** Region of every callable the sync uses (`mintFileSyncAppCheckToken`, `deleteGroupContent`, `updateGroupFolder`). */
+export const FUNCTIONS_REGION = 'europe-west6';
+export const MINT_FUNCTION = 'mintFileSyncAppCheckToken';
+
+export interface AppCheckTokenResult {
+  token: string;
+  expireTimeMillis: number;
+}
+
+/** Exchanges a Firebase ID token for an App Check token. */
+export type MintFn = (idToken: string) => Promise<AppCheckTokenResult>;
+
+export interface TenantSession {
+  tenantId: string;
+  /** The Keychain account, `<tenantId>:<email>`. */
+  account: string;
+  app: FirebaseApp;
+  auth: Auth;
+  db: Firestore;
+  storage: FirebaseStorage;
+  functions: Functions;
+  /** Releases both app instances. */
+  close(): Promise<void>;
+}
+
+export interface SessionOptions {
+  /** The Auth persistence class; default: the Keychain item of this entry's account. */
+  persistence?: Persistence;
+  /** Whether to initialise App Check; default: only when no emulator host is configured. */
+  appCheck?: boolean;
+  /** The token exchange; default: the `mintFileSyncAppCheckToken` callable over HTTPS. */
+  mint?: MintFn;
+}
+
+/** The HTTPS endpoint of the mint callable (or its emulator twin). */
+export function mintUrl(cfg: FirebaseWebConfig): string {
+  const emulator = cfg.emulator?.functions;
+  return emulator
+    ? `http://${emulator}/${cfg.projectId}/${FUNCTIONS_REGION}/${MINT_FUNCTION}`
+    : `https://${FUNCTIONS_REGION}-${cfg.projectId}.cloudfunctions.net/${MINT_FUNCTION}`;
+}
+
+/** Reads a callable response body: `{ result }` on success, `{ error: { status, message } }` on failure. */
+export function parseMintResponse(body: unknown): AppCheckTokenResult {
+  const record = (typeof body === 'object' && body !== null ? body : {}) as { result?: unknown; error?: { status?: unknown } };
+  if (record.error) throw new Error(DE.remote.appCheckFailed(String(record.error.status ?? 'UNKNOWN')));
+  const result = record.result as Partial<AppCheckTokenResult> | undefined;
+  if (!result || typeof result.token !== 'string' || typeof result.expireTimeMillis !== 'number') {
+    throw new Error(DE.remote.appCheckFailed('MALFORMED'));
+  }
+  return { token: result.token, expireTimeMillis: result.expireTimeMillis };
+}
+
+/** The default token exchange: the callable over HTTPS, without an App Check token of its own. */
+export function httpsMint(cfg: FirebaseWebConfig): MintFn {
+  return async (idToken) => {
+    const response = await fetch(mintUrl(cfg), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ data: {} }),
+    });
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new Error(DE.remote.appCheckFailed(`HTTP ${response.status}`));
+    }
+    return parseMintResponse(body);
+  };
+}
+
+function usesEmulator(cfg: FirebaseWebConfig): boolean {
+  return !!cfg.emulator && Object.values(cfg.emulator).some((host) => !!host);
+}
+
+function webOptions(cfg: FirebaseWebConfig) {
+  return { apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, storageBucket: cfg.storageBucket, appId: cfg.appId };
+}
+
+function splitHost(hostPort: string): [string, number] {
+  const at = hostPort.lastIndexOf(':');
+  return [hostPort.slice(0, at), Number(hostPort.slice(at + 1))];
+}
+
+/** Opens the session of one tenant entry. Call `auth.authStateReady()` before reading `currentUser`. */
+export function openSession(entry: TenantEntry, options: SessionOptions = {}): TenantSession {
+  const cfg = entry.firebase;
+  const account = keychainAccount(entry);
+  const app = initializeApp(webOptions(cfg), `sync-${entry.tenantId}`);
+  const mintApp = initializeApp(webOptions(cfg), `sync-${entry.tenantId}-mint`);
+  const mintAuth = initializeAuth(mintApp, { persistence: inMemoryPersistence });
+
+  const auth = initializeAuth(app, { persistence: options.persistence ?? keychainPersistence(account) });
+
+  // App Check before Firestore and Storage, so they carry a token from their first request (Auth
+  // looks App Check up per request).
+  if (options.appCheck ?? !usesEmulator(cfg)) {
+    const mint = options.mint ?? httpsMint(cfg);
+    initializeAppCheck(app, {
+      provider: new CustomProvider({
+        getToken: async () => {
+          const user = auth.currentUser;
+          if (!user) throw new Error(DE.remote.notSignedIn(entry.tenantId));
+          if (mintAuth.currentUser?.uid !== user.uid) await updateCurrentUser(mintAuth, user);
+          const idToken = await (mintAuth.currentUser as User).getIdToken();
+          return mint(idToken);
+        },
+      }),
+      isTokenAutoRefreshEnabled: true,
+    });
+  }
+
+  const db = initializeFirestore(app, { ignoreUndefinedProperties: true });
+  const storage = getStorage(app);
+  const functions = getFunctions(app, FUNCTIONS_REGION);
+
+  const emulator = cfg.emulator;
+  if (emulator?.auth) {
+    connectAuthEmulator(auth, `http://${emulator.auth}`, { disableWarnings: true });
+    connectAuthEmulator(mintAuth, `http://${emulator.auth}`, { disableWarnings: true });
+  }
+  if (emulator?.firestore) connectFirestoreEmulator(db, ...splitHost(emulator.firestore));
+  if (emulator?.storage) connectStorageEmulator(storage, ...splitHost(emulator.storage));
+  if (emulator?.functions) connectFunctionsEmulator(functions, ...splitHost(emulator.functions));
+
+  return {
+    tenantId: entry.tenantId,
+    account,
+    app,
+    auth,
+    db,
+    storage,
+    functions,
+    close: async () => {
+      await deleteApp(mintApp);
+      await deleteApp(app);
+    },
+  };
+}
+
+/**
+ * Signs in with email and password (spec §5.3: email only). The password is used for this one call
+ * and never stored; the Keychain persistence keeps the resulting session.
+ */
+export async function signIn(session: TenantSession, email: string, password: string): Promise<User> {
+  return (await signInWithEmailAndPassword(session.auth, email, password)).user;
+}
+
+/** The user restored from the Keychain, or undefined when this account is not signed in. */
+export async function restoredUser(session: TenantSession): Promise<User | undefined> {
+  await session.auth.authStateReady();
+  return session.auth.currentUser ?? undefined;
+}
+
+/** Signs out; the Keychain persistence deletes the stored session. */
+export async function signOutSession(session: TenantSession): Promise<void> {
+  await signOut(session.auth);
+}

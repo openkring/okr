@@ -1,0 +1,152 @@
+// apps/file-sync/src/config.ts
+//
+// The configuration file of the macOS file sync (spec 1.190 §5.1): which root folder, which tenants,
+// and for each tenant the person's login email and the Firebase web config of the file-sync Web App.
+// `file-sync login` (Task 9) writes it; everything here only reads and validates.
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, normalize } from 'node:path';
+
+import { DE } from './i18n/de';
+
+/** Where the config lives for the signed-in Mac user. */
+export const DEFAULT_CONFIG_PATH = '~/Library/Application Support/Kring/file-sync.json';
+
+/** The state directory inside every tenant folder (`<root>/<tenantId>/.file-sync/`, spec §5.2). */
+export const STATE_DIR_NAME = '.file-sync';
+
+/** Emulator hosts (`host:port`), for tests only. When any is set, App Check is not used. */
+export interface FirebaseEmulatorHosts {
+  auth?: string;
+  firestore?: string;
+  functions?: string;
+  storage?: string;
+}
+
+/** The Firebase web config of the file-sync Web App for one tenant's project. Not a secret. */
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  appId: string;
+  emulator?: FirebaseEmulatorHosts;
+}
+
+export interface TenantEntry {
+  tenantId: string;
+  /** The login email. Sign-in is by email only (spec §5.3). */
+  email: string;
+  paused?: boolean;
+  firebase: FirebaseWebConfig;
+}
+
+export interface Config {
+  /** Absolute, normalised; `~` expanded. */
+  root: string;
+  tenants: TenantEntry[];
+}
+
+export class ConfigError extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+/** Expands a leading `~` or `~/` to the home directory. `~other` is left alone. */
+export function expandHome(path: string, home = homedir()): string {
+  if (path === '~') return home;
+  if (path.startsWith('~/')) return join(home, path.slice(2));
+  return path;
+}
+
+/** The Keychain account of a tenant entry: `<tenantId>:<email>`. */
+export function keychainAccount(entry: Pick<TenantEntry, 'tenantId' | 'email'>): string {
+  return `${entry.tenantId}:${entry.email}`;
+}
+
+/** Whether `dir` is a tenant folder of some sync, i.e. holds its `.file-sync/` state directory. */
+export function hasStateDir(dir: string): boolean {
+  return existsSync(join(dir, STATE_DIR_NAME));
+}
+
+const FIREBASE_FIELDS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'appId'] as const;
+const EMULATOR_FIELDS = ['auth', 'firestore', 'functions', 'storage'] as const;
+/** A tenant id becomes a folder name: plain characters only, no dot segments, no `.file-sync`. */
+const TENANT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requireText(value: unknown, what: string): string {
+  if (typeof value !== 'string' || value.trim() === '') throw new ConfigError(DE.config.missingField(what));
+  return value.trim();
+}
+
+function parseFirebase(raw: unknown, tenantId: string): FirebaseWebConfig {
+  if (!isRecord(raw)) throw new ConfigError(DE.config.missingField(`${tenantId}.firebase`));
+  const cfg = {} as FirebaseWebConfig;
+  for (const field of FIREBASE_FIELDS) cfg[field] = requireText(raw[field], `${tenantId}.firebase.${field}`);
+  if (raw['emulator'] !== undefined) {
+    if (!isRecord(raw['emulator'])) throw new ConfigError(DE.config.missingField(`${tenantId}.firebase.emulator`));
+    const emulator: FirebaseEmulatorHosts = {};
+    for (const field of EMULATOR_FIELDS) {
+      const host = raw['emulator'][field];
+      if (host !== undefined) emulator[field] = requireText(host, `${tenantId}.firebase.emulator.${field}`);
+    }
+    cfg.emulator = emulator;
+  }
+  return cfg;
+}
+
+/**
+ * Validates a parsed config object.
+ *
+ * @param isTenantFolder decides whether a directory is a tenant folder of a sync (default: it holds
+ *        a `.file-sync/` state directory). A root at or below such a folder is refused: the sync
+ *        would upload its own tree, or another configuration's, into that tenant.
+ */
+export function parseConfig(raw: unknown, home = homedir(), isTenantFolder: (dir: string) => boolean = hasStateDir): Config {
+  if (!isRecord(raw) || !Array.isArray(raw['tenants'])) throw new ConfigError(DE.config.notAConfig);
+  const rootText = requireText(raw['root'], 'root');
+  const expanded = expandHome(rootText, home);
+  if (!isAbsolute(expanded)) throw new ConfigError(DE.config.relativeRoot(rootText));
+  const root = normalize(expanded).replace(/(.)\/+$/, '$1');
+
+  for (let dir = root; ; dir = dirname(dir)) {
+    if (isTenantFolder(dir)) throw new ConfigError(DE.config.rootInsideTenantFolder(root, dir));
+    if (dirname(dir) === dir) break;
+  }
+
+  const seen = new Set<string>();
+  const tenants = raw['tenants'].map((item: unknown): TenantEntry => {
+    if (!isRecord(item)) throw new ConfigError(DE.config.notAConfig);
+    const tenantId = typeof item['tenantId'] === 'string' ? item['tenantId'] : '';
+    if (!TENANT_ID.test(tenantId)) throw new ConfigError(DE.config.badTenantId(tenantId));
+    if (seen.has(tenantId)) throw new ConfigError(DE.config.duplicateTenant(tenantId));
+    seen.add(tenantId);
+    const entry: TenantEntry = {
+      tenantId,
+      email: requireText(item['email'], `${tenantId}.email`),
+      firebase: parseFirebase(item['firebase'], tenantId),
+    };
+    if (item['paused'] === true) entry.paused = true;
+    return entry;
+  });
+
+  return { root, tenants };
+}
+
+/** Reads, parses and validates the config file. `path` may start with `~`. */
+export function loadConfig(path = DEFAULT_CONFIG_PATH, home = homedir()): Config {
+  const file = expandHome(path, home);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new ConfigError(DE.config.unreadable(file, error instanceof Error ? error.message : String(error)));
+  }
+  return parseConfig(raw, home);
+}

@@ -1,0 +1,321 @@
+// apps/file-sync/src/remote/remote-adapter.ts
+//
+// The remote side of the sync (spec 1.190 §5.2–§5.8): what the engine reads from and writes to one
+// tenant. `RemoteAdapter` is an interface so the engine can be tested with a fake; the Firebase
+// implementation below talks to Firestore, Storage and the group-content callables as the signed-in
+// person, so every read and write still goes through the rules.
+//
+// Refusals: every write rejects with `RemoteRefusedError` (code 'permission-denied') when the backend
+// refuses it, never with the raw SDK error. Other failures (offline, quota, …) pass through unchanged
+// so the engine can retry them.
+import { readFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+import {
+  collection,
+  doc,
+  type DocumentData,
+  getDoc,
+  onSnapshot,
+  orderBy,
+  query,
+  type QueryConstraint,
+  setDoc,
+  updateDoc,
+  where,
+  type WhereFilterOp,
+} from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { getDownloadURL, getStream, ref, uploadBytes } from 'firebase/storage';
+
+import { END_FUTURE_DATE_STR } from '@okr/shared-constants';
+import {
+  type DbQuery,
+  DocumentCollection,
+  type DocumentModel,
+  FolderCollection,
+  type FolderModel,
+  MembershipCollection,
+  type MembershipModel,
+  type Roles,
+  UserCollection,
+} from '@okr/shared-models';
+import { getSystemQuery, getTodayStr, isValidAt } from '@okr/shared-util-core';
+
+import { DE } from '../i18n/de';
+import type { TenantSession } from './firebase';
+
+export interface WhoAmI {
+  uid: string;
+  personKey: string;
+  firstName: string;
+  lastName: string;
+  roles: Roles;
+  /** The user's tenant (`users/{uid}.tenants[0]`); the caller compares it with the config entry. */
+  tenantId: string;
+}
+
+export interface GroupRef {
+  okey: string;
+  name: string;
+}
+
+/** Called when a live query fails (e.g. the session expired). Default: written to stderr. */
+export type WatchErrorFn = (error: Error) => void;
+
+export interface RemoteAdapter {
+  whoAmI(): Promise<WhoAmI>;
+  /** Not-archived folders of the tenant (`getSystemQuery`). Returns the unsubscribe function. */
+  watchFolders(cb: (f: FolderModel[]) => void, onError?: WatchErrorFn): () => void;
+  /** Not-archived documents of the tenant (`getSystemQuery`). */
+  watchDocs(cb: (d: DocumentModel[]) => void, onError?: WatchErrorFn): () => void;
+  /** The groups with a current membership of the person (`orgModelType: 'group'`). */
+  watchMyGroups(cb: (g: GroupRef[]) => void, onError?: WatchErrorFn): () => void;
+  /** Writes the Storage object `fullPath` to the local file `dest` (overwriting it). */
+  download(fullPath: string, dest: string): Promise<void>;
+  upload(localPath: string, fullPath: string, mimeType: string): Promise<{ url: string }>;
+  /** undefined = does not exist; 'unreadable' = exists but the rules refuse it (another tenant). */
+  readDocument(okey: string): Promise<DocumentModel | undefined | 'unreadable'>;
+  /** Writes under `doc.okey` (= the content hash, spec §5.5); never a random id. */
+  createDocument(doc: DocumentModel): Promise<string>;
+  patchDocument(okey: string, patch: Partial<DocumentModel>): Promise<void>;
+  /** Writes under `f.okey` when set, else under a new random id. */
+  createFolder(f: FolderModel): Promise<string>;
+  patchFolder(okey: string, patch: Partial<FolderModel>): Promise<void>;
+  /** `deleteGroupContent`: archive or detach a document/folder inside a group's tree, as its group admin. */
+  groupAdminDelete(groupKey: string, okey: string, target: 'document' | 'folder'): Promise<void>;
+  /** `updateGroupFolder`: rename a folder inside a group's tree, as its group admin. */
+  groupAdminRenameFolder(groupKey: string, okey: string, name: string): Promise<void>;
+}
+
+// ─── pure helpers (unit-tested) ─────────────────────────────────────────────────────────────
+
+/** The backend refused a write. The message is the user-facing one, never the SDK's. */
+export class RemoteRefusedError extends Error {
+  public readonly code = 'permission-denied' as const;
+
+  public constructor() {
+    super(DE.remote.refused);
+    this.name = 'RemoteRefusedError';
+  }
+}
+
+/** Firestore, Storage and Functions spell "the rules said no" differently. */
+const REFUSAL_CODES = new Set(['permission-denied', 'storage/unauthorized', 'functions/permission-denied']);
+
+function errorCode(error: unknown): unknown {
+  return (error as { code?: unknown } | undefined)?.code;
+}
+
+/** Maps an SDK refusal to `RemoteRefusedError`; returns every other error unchanged. */
+export function toRemoteError(error: unknown): Error {
+  if (REFUSAL_CODES.has(String(errorCode(error)))) return new RemoteRefusedError();
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+/** Runs a write; a refusal rejects with `RemoteRefusedError`. */
+export async function refusing<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    throw toRemoteError(error);
+  }
+}
+
+/** Runs a read by id; only a Firestore `permission-denied` becomes 'unreadable', anything else throws. */
+export async function readOrUnreadable<T>(read: () => Promise<T>): Promise<T | 'unreadable'> {
+  try {
+    return await read();
+  } catch (error) {
+    if (errorCode(error) === 'permission-denied') return 'unreadable';
+    throw error;
+  }
+}
+
+/** The groups of current group memberships, once each, in input order. */
+export function currentGroups(memberships: readonly MembershipModel[], today: string): GroupRef[] {
+  const seen = new Set<string>();
+  const groups: GroupRef[] = [];
+  for (const m of memberships) {
+    if (m.orgModelType !== 'group' || !m.orgKey || seen.has(m.orgKey)) continue;
+    // Legacy docs skip model defaults: a missing date is an open end.
+    if (!isValidAt(m.dateOfEntry ?? '', m.dateOfExit || END_FUTURE_DATE_STR, today)) continue;
+    seen.add(m.orgKey);
+    groups.push({ okey: m.orgKey, name: m.orgName ?? '' });
+  }
+  return groups;
+}
+
+/** A model read from Firestore: the document id re-attached as `okey`. */
+export function fromSnapshot<T extends { okey: string }>(id: string, data: DocumentData): T {
+  return { ...data, okey: id } as T;
+}
+
+/** The data to write: without `okey` (it is the document id) and without undefined fields. */
+export function toWriteData(model: object): DocumentData {
+  const data: DocumentData = {};
+  for (const [key, value] of Object.entries(model)) {
+    if (key !== 'okey' && value !== undefined) data[key] = value;
+  }
+  return data;
+}
+
+/**
+ * The request of `updateGroupFolder` for a rename. The callable takes title, description, tags and
+ * membersMayUpload from the request and blanks whatever is missing, so they are carried over from
+ * the folder. The displayed name is `title || name` (1.189 browser): when the folder shows its
+ * title, the title is renamed as well, or the rename would not be visible.
+ */
+export function groupFolderRenamePayload(tenantId: string, groupKey: string, folder: FolderModel, name: string) {
+  const title = folder.title ?? '';
+  return {
+    tenantId,
+    groupKey,
+    okey: folder.okey,
+    name,
+    title: title.trim() === '' ? '' : name,
+    description: folder.description ?? '',
+    tags: folder.tags ?? '',
+    membersMayUpload: folder.membersMayUpload === true,
+  };
+}
+
+function toConstraints(dbQuery: readonly DbQuery[]): QueryConstraint[] {
+  return dbQuery.map((q) => where(q.key, q.operator as WhereFilterOp, q.value));
+}
+
+function logWatchError(error: Error): void {
+  console.error(`file-sync: ${error.message}`);
+}
+
+// ─── Firebase implementation ────────────────────────────────────────────────────────────────
+
+export class FirebaseRemoteAdapter implements RemoteAdapter {
+  private me?: Promise<WhoAmI>;
+
+  public constructor(private readonly session: TenantSession) {}
+
+  public whoAmI(): Promise<WhoAmI> {
+    this.me ??= this.loadMe().catch((error: unknown) => {
+      this.me = undefined;
+      throw error;
+    });
+    return this.me;
+  }
+
+  private async loadMe(): Promise<WhoAmI> {
+    await this.session.auth.authStateReady();
+    const user = this.session.auth.currentUser;
+    if (!user) throw new Error(DE.remote.notSignedIn(this.session.tenantId));
+    const snap = await getDoc(doc(this.session.db, UserCollection, user.uid));
+    if (!snap.exists()) throw new Error(DE.remote.noUser(this.session.tenantId));
+    const data = snap.data();
+    return {
+      uid: user.uid,
+      personKey: data['personKey'] ?? '',
+      firstName: data['firstName'] ?? '',
+      lastName: data['lastName'] ?? '',
+      roles: data['roles'] ?? {},
+      tenantId: (data['tenants'] as string[] | undefined)?.[0] ?? '',
+    };
+  }
+
+  public watchFolders(cb: (f: FolderModel[]) => void, onError: WatchErrorFn = logWatchError): () => void {
+    return this.watch<FolderModel>(FolderCollection, toConstraints(getSystemQuery(this.session.tenantId)), cb, onError);
+  }
+
+  public watchDocs(cb: (d: DocumentModel[]) => void, onError: WatchErrorFn = logWatchError): () => void {
+    return this.watch<DocumentModel>(DocumentCollection, toConstraints(getSystemQuery(this.session.tenantId)), cb, onError);
+  }
+
+  public watchMyGroups(cb: (g: GroupRef[]) => void, onError: WatchErrorFn = logWatchError): () => void {
+    let unsubscribe: (() => void) | undefined;
+    let stopped = false;
+    this.whoAmI().then(
+      (me) => {
+        if (stopped) return;
+        // Same clauses and order as MembershipService.listMembershipsOfMember, so the existing
+        // composite index (tenants + isArchived + memberKey + memberModelType + orgModelType + orgKey) serves it.
+        const constraints = [
+          where('memberKey', '==', me.personKey),
+          where('memberModelType', '==', 'person'),
+          where('orgModelType', '==', 'group'),
+          ...toConstraints(getSystemQuery(this.session.tenantId)),
+          orderBy('orgKey', 'asc'),
+        ];
+        unsubscribe = this.watch<MembershipModel>(MembershipCollection, constraints, (memberships) => cb(currentGroups(memberships, getTodayStr())), onError);
+      },
+      (error: unknown) => onError(error instanceof Error ? error : new Error(String(error))),
+    );
+    return () => {
+      stopped = true;
+      unsubscribe?.();
+    };
+  }
+
+  private watch<T extends { okey: string }>(name: string, constraints: QueryConstraint[], cb: (items: T[]) => void, onError: WatchErrorFn): () => void {
+    return onSnapshot(
+      query(collection(this.session.db, name), ...constraints),
+      (snap) => cb(snap.docs.map((d) => fromSnapshot<T>(d.id, d.data()))),
+      (error) => onError(error),
+    );
+  }
+
+  public async download(fullPath: string, dest: string): Promise<void> {
+    const stream = getStream(ref(this.session.storage, fullPath)) as unknown as NodeJS.ReadableStream;
+    await pipeline(stream instanceof Readable ? stream : Readable.from(stream), createWriteStream(dest));
+  }
+
+  public upload(localPath: string, fullPath: string, mimeType: string): Promise<{ url: string }> {
+    return refusing(async () => {
+      const objectRef = ref(this.session.storage, fullPath);
+      await uploadBytes(objectRef, await readFile(localPath), { contentType: mimeType });
+      return { url: await getDownloadURL(objectRef) };
+    });
+  }
+
+  public readDocument(okey: string): Promise<DocumentModel | undefined | 'unreadable'> {
+    return readOrUnreadable(async () => {
+      const snap = await getDoc(doc(this.session.db, DocumentCollection, okey));
+      return snap.exists() ? fromSnapshot<DocumentModel>(snap.id, snap.data()) : undefined;
+    });
+  }
+
+  public async createDocument(model: DocumentModel): Promise<string> {
+    if (!model.okey) throw new Error(DE.remote.missingDocumentKey);
+    await refusing(() => setDoc(doc(this.session.db, DocumentCollection, model.okey), toWriteData(model)));
+    return model.okey;
+  }
+
+  public patchDocument(okey: string, patch: Partial<DocumentModel>): Promise<void> {
+    return refusing(() => updateDoc(doc(this.session.db, DocumentCollection, okey), toWriteData(patch)));
+  }
+
+  public async createFolder(folder: FolderModel): Promise<string> {
+    const folders = collection(this.session.db, FolderCollection);
+    const target = folder.okey ? doc(folders, folder.okey) : doc(folders);
+    await refusing(() => setDoc(target, toWriteData(folder)));
+    return target.id;
+  }
+
+  public patchFolder(okey: string, patch: Partial<FolderModel>): Promise<void> {
+    return refusing(() => updateDoc(doc(this.session.db, FolderCollection, okey), toWriteData(patch)));
+  }
+
+  public groupAdminDelete(groupKey: string, okey: string, target: 'document' | 'folder'): Promise<void> {
+    return refusing(async () => {
+      await httpsCallable(this.session.functions, 'deleteGroupContent')({ tenantId: this.session.tenantId, groupKey, target, okey });
+    });
+  }
+
+  public async groupAdminRenameFolder(groupKey: string, okey: string, name: string): Promise<void> {
+    const snap = await refusing(() => getDoc(doc(this.session.db, FolderCollection, okey)));
+    if (!snap.exists()) throw new Error(DE.remote.folderNotFound(okey));
+    const folder = fromSnapshot<FolderModel>(snap.id, snap.data());
+    await refusing(async () => {
+      await httpsCallable(this.session.functions, 'updateGroupFolder')(groupFolderRenamePayload(this.session.tenantId, groupKey, folder, name));
+    });
+  }
+}
