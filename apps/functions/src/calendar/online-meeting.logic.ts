@@ -63,6 +63,54 @@ export function decideOnlineMeetingAccess(f: OnlineMeetingFacts): OnlineMeetingD
   return { granted: true, moderator, window };
 }
 
+export type GuestMeetingFacts = {
+  invitation: { isArchived?: boolean; tenants?: string[] } | undefined;
+  event:
+    | {
+        tenants: string[];
+        isArchived?: boolean;
+        state?: string;
+        isOnlineMeeting?: boolean;
+        startDate: string;
+        startTime: string;
+        durationMinutes: number;
+        fullDay: boolean;
+      }
+    | undefined;
+  videoOn: boolean;
+  /** StoreDateTime, Europe/Zurich wall clock. */
+  now: string;
+};
+
+export type GuestMeetingDecision = { granted: true; window: OnlineMeetingWindow } | { granted: false; reason: 'gone' | OnlineMeetingRefusal; opensAt?: string };
+
+const refuseGuest = (reason: 'gone' | OnlineMeetingRefusal, opensAt?: string): GuestMeetingDecision => (opensAt ? { granted: false, reason, opensAt } : { granted: false, reason });
+
+/** A guest holds a signed invitation link: the invitation is the membership, so no membership checks here. */
+export function decideGuestMeetingAccess(f: GuestMeetingFacts): GuestMeetingDecision {
+  const inv = f.invitation;
+  if (!inv || inv.isArchived) return refuseGuest('gone');
+  const ev = f.event;
+  if (!ev || ev.isArchived) return refuseGuest('not-found');
+  if (!f.videoOn) return refuseGuest('not-enabled');
+  const tenant = inv.tenants?.[0];
+  if (!tenant || !ev.tenants.includes(tenant)) return refuseGuest('not-found');
+  if (ev.state === 'cancelled') return refuseGuest('cancelled');
+  if (ev.isOnlineMeeting !== true) return refuseGuest('not-online');
+  const window = getOnlineMeetingWindow(ev);
+  if (!window) return refuseGuest('not-online');
+  const phase = getOnlineMeetingPhase(window, f.now);
+  if (phase === 'before') return refuseGuest('too-early', window.opensAt);
+  if (phase === 'over') return refuseGuest('over');
+  return { granted: true, window };
+}
+
+/** Display name on the guest's Jitsi pass. */
+export function guestPassName(firstName: string, lastName: string): string {
+  const name = `${firstName.trim()} ${lastName.trim()}`.trim();
+  return name ? `${name} (Gast)` : 'Gast';
+}
+
 /** Derived, never stored: not guessable without the secret, stable per event. */
 export function onlineMeetingRoomName(tenantId: string, calEventKey: string, secret: string): string {
   return `${tenantId}-${createHmac('sha256', secret).update(`${tenantId}|${calEventKey}`).digest('hex').slice(0, 16)}`;

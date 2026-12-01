@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { decideOnlineMeetingAccess, isValidCalEventKey, onlineMeetingRoomName, passExpiry, signJitsiJwt, type OnlineMeetingFacts } from './online-meeting.logic';
+import { decideGuestMeetingAccess, decideOnlineMeetingAccess, guestPassName, isValidCalEventKey, onlineMeetingRoomName, passExpiry, signJitsiJwt, type GuestMeetingFacts, type OnlineMeetingFacts } from './online-meeting.logic';
 
 const EVENT = {
   tenants: ['scs'],
@@ -140,4 +140,50 @@ describe('isValidCalEventKey', () => {
   it('accepts a dot or colon inside', () => { expect(isValidCalEventKey('a.b:c')).toBe(true); });
   it.each(['', 'a/b', 'evt/comments/c1', '.', '..', 'a'.repeat(1501)])('rejects %j', (k) => expect(isValidCalEventKey(k)).toBe(false));
   it.each([undefined, null, 5, {}])('rejects non-string %j', (k) => expect(isValidCalEventKey(k)).toBe(false));
+});
+
+describe('decideGuestMeetingAccess', () => {
+  const gf = (over: Partial<GuestMeetingFacts> = {}): GuestMeetingFacts => ({
+    invitation: { tenants: ['scs'] },
+    event: { tenants: ['scs'], isOnlineMeeting: true, startDate: '20261201', startTime: '1900', durationMinutes: 60, fullDay: false },
+    videoOn: true,
+    now: '20261201190000',
+    ...over,
+  });
+  const gev = (o: Record<string, unknown>) => ({ ...gf().event, ...o }) as GuestMeetingFacts['event'];
+  const gr = (f: GuestMeetingFacts) => {
+    const r = decideGuestMeetingAccess(f);
+    return r.granted ? 'granted' : r.reason;
+  };
+  it('invitation missing', () => expect(gr(gf({ invitation: undefined }))).toBe('gone'));
+  it('invitation archived', () => expect(gr(gf({ invitation: { tenants: ['scs'], isArchived: true } }))).toBe('gone'));
+  it('gone wins over missing event', () => expect(gr(gf({ invitation: undefined, event: undefined }))).toBe('gone'));
+  it('event missing', () => expect(gr(gf({ event: undefined }))).toBe('not-found'));
+  it('event archived', () => expect(gr(gf({ event: gev({ isArchived: true }) }))).toBe('not-found'));
+  it('event of another tenant', () => expect(gr(gf({ invitation: { tenants: ['kring'] } }))).toBe('not-found'));
+  it('invitation without tenants', () => expect(gr(gf({ invitation: {} }))).toBe('not-found'));
+  it('video off', () => expect(gr(gf({ videoOn: false }))).toBe('not-enabled'));
+  it('cancelled', () => expect(gr(gf({ event: gev({ state: 'cancelled' }) }))).toBe('cancelled'));
+  it('not online', () => expect(gr(gf({ event: gev({ isOnlineMeeting: false }) }))).toBe('not-online'));
+  it('all-day', () => expect(gr(gf({ event: gev({ fullDay: true }) }))).toBe('not-online'));
+  it('too early with opensAt', () => {
+    expect(decideGuestMeetingAccess(gf({ now: '20261201184400' }))).toEqual({ granted: false, reason: 'too-early', opensAt: '20261201184500' });
+  });
+  it('over', () => expect(gr(gf({ now: '20261201203100' }))).toBe('over'));
+  it('inside window: granted with window', () => {
+    const r = decideGuestMeetingAccess(gf());
+    expect(r.granted).toBe(true);
+    if (r.granted) expect(r.window.opensAt).toBe('20261201184500');
+  });
+  it('join inside window on the day after start', () => {
+    const f = gf({ event: gev({ startTime: '2330', durationMinutes: 90 }), now: '20261202003000' });
+    expect(gr(f)).toBe('granted');
+  });
+});
+
+describe('guestPassName', () => {
+  it('full name', () => expect(guestPassName('Anna', 'Muster')).toBe('Anna Muster (Gast)'));
+  it('first only', () => expect(guestPassName('Anna', '')).toBe('Anna (Gast)'));
+  it('empty', () => expect(guestPassName('', '')).toBe('Gast'));
+  it('whitespace', () => expect(guestPassName(' ', '  ')).toBe('Gast'));
 });
