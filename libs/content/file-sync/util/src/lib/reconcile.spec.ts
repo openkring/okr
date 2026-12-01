@@ -26,13 +26,13 @@ describe('reconcile — decision table', () => {
   it('local unchanged, remote changed (new head) → download', () => {
     const v2 = rFile('Vorstand/Budget.xlsx', 'v2', 'f1');
     const r = run([DIR, v2], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')], BASE, hashes('v2'), new Map([['v2', [{ okey: 'v1', hash: 'v1', archived: false }]]]));
-    expect(r.actions).toEqual([{ op: 'download', entry: v2 }]);
+    expect(r.actions).toEqual([{ op: 'download', entry: v2, replace: true }]);
   });
 
   it('local unchanged, remote changed (legacy fingerprint differs) → download', () => {
     const e = rFile('Vorstand/Budget.xlsx', 'v1', 'f1');
     const r = run([DIR, e], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')], BASE, new Map([['v1', 'other']]));
-    expect(r.actions).toEqual([{ op: 'download', entry: e }]);
+    expect(r.actions).toEqual([{ op: 'download', entry: e, replace: true }]);
   });
 
   it('local reverted to an older version of the chain → revertToVersion, no upload', () => {
@@ -259,6 +259,148 @@ describe('reconcile — paths, ordering, edge cases', () => {
   });
 });
 
+// ---- review round 1: data-loss cases ---------------------------------------------------------
+/** Applies the renameLocal actions in order to a path → content map, as the engine would; fails on an occupied target. */
+function applyRenames(files: Record<string, string>, actions: SyncAction[]): Record<string, string> {
+  const fs = { ...files };
+  for (const a of actions) {
+    if (a.op !== 'renameLocal') continue;
+    expect(fs[a.to], `rename target ${a.to} is occupied`).toBeUndefined();
+    fs[a.to] = fs[a.from];
+    delete fs[a.from];
+  }
+  return fs;
+}
+const K = (name: string) => `${name} (Konflikt Anna 2026-12-01)`;
+
+describe('reconcile — a doc replaced remotely at the same path', () => {
+  it('local unchanged: the new doc replaces the file in place, nothing is trashed', () => {
+    const k2 = rFile('Vorstand/Budget.xlsx', 'k2', 'f1');
+    const r = run([DIR, k2], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')]);
+    expect(r.actions).toEqual([{ op: 'download', entry: k2, replace: true }]);
+  });
+
+  it('local changed: the local edit becomes a conflict copy, the new doc is downloaded', () => {
+    const k2 = rFile('Vorstand/Budget.xlsx', 'k2', 'f1');
+    const r = run([DIR, k2], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'mine')]);
+    expect(r.actions).toEqual([
+      { op: 'uploadConflictCopy', relPath: 'Vorstand/Budget.xlsx', conflictName: `${K('Budget')}.xlsx`, folderKey: 'f1' },
+      { op: 'download', entry: k2 },
+    ]);
+  });
+});
+
+describe('reconcile — a local rename never lands on an occupied path', () => {
+  it('remote rename onto a new local file: the local file moves aside and is uploaded from there', () => {
+    const r = run([DIR, rFile('Vorstand/P.xlsx', 'v1', 'f1')], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1'), lFile('Vorstand/P.xlsx', 'mine')]);
+    expect(r.actions).toEqual([
+      { op: 'renameLocal', from: 'Vorstand/P.xlsx', to: `Vorstand/${K('P')}.xlsx` },
+      { op: 'renameLocal', from: 'Vorstand/Budget.xlsx', to: 'Vorstand/P.xlsx' },
+      { op: 'uploadNew', relPath: `Vorstand/${K('P')}.xlsx`, folderKey: 'f1' },
+    ]);
+  });
+
+  it('remote folder rename onto a new local folder: the local folder moves aside and is created from there', () => {
+    const r = run([rDir('Board', 'f1', ''), rFile('Board/Budget.xlsx', 'v1', 'f1')], [
+      lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1'), lDir('Board'), lFile('Board/X.pdf', 'x'),
+    ]);
+    expect(r.actions).toEqual([
+      { op: 'createFolder', relPath: K('Board'), parentKey: '' },
+      { op: 'renameLocal', from: 'Board', to: K('Board') },
+      { op: 'renameLocal', from: 'Vorstand', to: 'Board' },
+      { op: 'uploadNew', relPath: `${K('Board')}/X.pdf`, folderKey: `new:${K('Board')}` },
+    ]);
+  });
+
+  it('a remote name swap A ↔ B goes through a free temporary name', () => {
+    const base = [bDir('Vorstand', 'f1', ''), bFile('Vorstand/A.xlsx', 'a', 'f1'), bFile('Vorstand/B.xlsx', 'b', 'f1')];
+    const r = run([DIR, rFile('Vorstand/A.xlsx', 'b', 'f1'), rFile('Vorstand/B.xlsx', 'a', 'f1')], [lDir('Vorstand'), lFile('Vorstand/A.xlsx', 'a'), lFile('Vorstand/B.xlsx', 'b')], base);
+    expect(r.actions).toEqual([
+      { op: 'renameLocal', from: 'Vorstand/B.xlsx', to: `Vorstand/${K('B')}.xlsx` },
+      { op: 'renameLocal', from: 'Vorstand/A.xlsx', to: 'Vorstand/B.xlsx' },
+      { op: 'renameLocal', from: `Vorstand/${K('B')}.xlsx`, to: 'Vorstand/A.xlsx' },
+    ]);
+    expect(applyRenames({ 'Vorstand/A.xlsx': 'a', 'Vorstand/B.xlsx': 'b' }, r.actions)).toEqual({ 'Vorstand/A.xlsx': 'b', 'Vorstand/B.xlsx': 'a' });
+  });
+
+  it('a remote rename 3-cycle A → B → C → A ends with every file in its place', () => {
+    const base = [bDir('Vorstand', 'f1', ''), bFile('Vorstand/A', 'a', 'f1'), bFile('Vorstand/B', 'b', 'f1'), bFile('Vorstand/C', 'c', 'f1')];
+    const remote = [DIR, rFile('Vorstand/B', 'a', 'f1'), rFile('Vorstand/C', 'b', 'f1'), rFile('Vorstand/A', 'c', 'f1')];
+    const r = run(remote, [lDir('Vorstand'), lFile('Vorstand/A', 'a'), lFile('Vorstand/B', 'b'), lFile('Vorstand/C', 'c')], base);
+    expect(r.actions.every(a => a.op === 'renameLocal')).toBe(true);
+    expect(applyRenames({ 'Vorstand/A': 'a', 'Vorstand/B': 'b', 'Vorstand/C': 'c' }, r.actions)).toEqual({ 'Vorstand/A': 'c', 'Vorstand/B': 'a', 'Vorstand/C': 'b' });
+  });
+
+  it('a conflict copy does not take the name an aside rename took in the same run', () => {
+    const v2 = rFile('Vorstand/P.xlsx', 'v2', 'f1');
+    const r = run([DIR, v2], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'edited'), lFile('Vorstand/P.xlsx', 'mine')], BASE, hashes('v2'), new Map([['v2', [{ okey: 'v1', hash: 'v1', archived: false }]]]));
+    expect(r.actions).toEqual([
+      { op: 'renameLocal', from: 'Vorstand/P.xlsx', to: `Vorstand/${K('P')}.xlsx` },
+      { op: 'renameLocal', from: 'Vorstand/Budget.xlsx', to: 'Vorstand/P.xlsx' },
+      { op: 'uploadConflictCopy', relPath: 'Vorstand/P.xlsx', conflictName: `${K('P')} (2).xlsx`, folderKey: 'f1' },
+      { op: 'uploadNew', relPath: `Vorstand/${K('P')}.xlsx`, folderKey: 'f1' },
+      { op: 'download', entry: v2 },
+    ]);
+  });
+});
+
+describe('reconcile — a folder replaced remotely by a new one with the same name', () => {
+  const f9 = rDir('Vorstand', 'f9', '');
+
+  it('empty: the local folder is adopted, nothing is trashed or created', () => {
+    expect(run([f9], [lDir('Vorstand')], [bDir('Vorstand', 'f1', '')]).actions).toEqual([]);
+  });
+
+  it('with an unchanged old file inside: only that file is trashed', () => {
+    expect(run([f9], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')]).actions).toEqual([{ op: 'trashLocal', relPath: 'Vorstand/Budget.xlsx' }]);
+  });
+
+  it('with children: new remote children are downloaded, local edits upload into the new folder', () => {
+    const n = rFile('Vorstand/Neu.pdf', 'n1', 'f9');
+    const r = run([f9, n], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'mine')]);
+    expect(r.actions).toEqual([
+      { op: 'uploadNew', relPath: 'Vorstand/Budget.xlsx', folderKey: 'f9' },
+      { op: 'download', entry: n },
+    ]);
+  });
+
+  it('with the same doc inside the new folder: nothing to do', () => {
+    expect(run([f9, rFile('Vorstand/Budget.xlsx', 'v1', 'f9')], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')]).actions).toEqual([]);
+  });
+});
+
+describe('reconcile — file vs folder at one path, ambiguous moves', () => {
+  it('a local folder and a remote file at the same path without base: neither side acts, the path is reported', () => {
+    const r = reconcile([rFile('X', 'x1', '')], hashes('x1'), [lDir('X'), lFile('X/a.txt', 'a')], [], ctx());
+    expect(r.actions).toEqual([]);
+    expect(r.conflicts).toEqual(['X']);
+  });
+
+  it('a local file and a remote folder at the same path without base: neither side acts', () => {
+    const r = reconcile([rDir('Y', 'fy', ''), rFile('Y/z.pdf', 'z', 'fy')], hashes('z'), [lFile('Y', 'y')], [], ctx());
+    expect(r.actions).toEqual([]);
+    expect(r.conflicts).toEqual(['Y']);
+  });
+
+  it('two new files with the deleted file\'s content: no move guess, archive + two new uploads', () => {
+    const remote = [DIR, rDir('Trainer', 'f2', ''), rFile('Vorstand/Budget.xlsx', 'v1', 'f1')];
+    const base = [...BASE, bDir('Trainer', 'f2', '')];
+    const r = run(remote, [lDir('Vorstand'), lDir('Trainer'), lFile('Trainer/Budget.xlsx', 'v1'), lFile('Kopie.xlsx', 'v1')], base);
+    expect(r.actions).toEqual([
+      { op: 'uploadNew', relPath: 'Kopie.xlsx', folderKey: '' },
+      { op: 'uploadNew', relPath: 'Trainer/Budget.xlsx', folderKey: 'f2' },
+      { op: 'archiveRemote', okey: 'v1' },
+    ]);
+  });
+
+  it('an empty file is never taken for a move', () => {
+    const empty: LocalFile = { relPath: 'Vorstand/Leer.txt', hash: 'e0', mtimeMs: 1, size: 0, isDir: false };
+    const base = [bDir('Vorstand', 'f1', ''), bFile('Vorstand/Alt.txt', 'e0', 'f1')];
+    const r = run([DIR, rFile('Vorstand/Alt.txt', 'e0', 'f1')], [lDir('Vorstand'), empty], base);
+    expect(r.actions).toEqual([{ op: 'uploadNew', relPath: 'Vorstand/Leer.txt', folderKey: 'f1' }, { op: 'archiveRemote', okey: 'e0' }]);
+  });
+});
+
 describe('conflictName', () => {
   it('numbers the copy when the conflict name is already taken (case-insensitive)', () => {
     const taken = new Set(['Budget (Konflikt Anna 2026-12-01).xlsx', 'budget (konflikt anna 2026-12-01) (2).XLSX']);
@@ -319,6 +461,29 @@ describe('applyBrake', () => {
     const trash: SyncAction[] = Array.from({ length: 21 }, (_, i) => ({ op: 'trashLocal', relPath: `f${i}.pdf` }));
     expect(applyBrake([...trash, download], 1000)).toEqual({ allowed: [download], paused: true });
     expect(applyBrake(trash.slice(1), 1000).paused).toBe(false);
+  });
+
+  it('counts the versions a revert archives: 25 reverts of 1000 → paused, no revert allowed', () => {
+    const reverts: SyncAction[] = Array.from({ length: 25 }, (_, i) => ({ op: 'revertToVersion', okey: `o${i}`, archiveKeys: [`h${i}`], restoreFirst: false }));
+    expect(applyBrake([...reverts, download], 1000)).toEqual({ allowed: [download], paused: true });
+  });
+
+  it('weights a folder trash by the tracked items below it: remote archives a folder with 500 of 1000 → paused', () => {
+    const base: BaseRecord[] = [bDir('V', 'fv', ''), bDir('W', 'fw', '')];
+    const local: LocalFile[] = [lDir('V'), lDir('W')];
+    const remote: TreeEntry[] = [rDir('W', 'fw', '')];
+    for (let i = 0; i < 500; i++) {
+      base.push(bFile(`V/f${i}.pdf`, `v${i}`, 'fv'));
+      local.push(lFile(`V/f${i}.pdf`, `v${i}`));
+    }
+    for (let i = 0; i < 498; i++) {
+      base.push(bFile(`W/f${i}.pdf`, `w${i}`, 'fw'));
+      local.push(lFile(`W/f${i}.pdf`, `w${i}`));
+      remote.push(rFile(`W/f${i}.pdf`, `w${i}`, 'fw'));
+    }
+    const { actions } = reconcile(remote, hashes(...remote.map(e => e.okey)), local, base, ctx());
+    expect(actions).toEqual([{ op: 'trashLocal', relPath: 'V' }]);
+    expect(applyBrake(actions, base.length, base)).toEqual({ allowed: [], paused: true });
   });
 
   it('counts removeFromFolder as a removal', () => {
