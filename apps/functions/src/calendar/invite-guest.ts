@@ -1,0 +1,135 @@
+/**
+ * Callable `inviteGuestByEmail` (spec 1.191 §5): an organiser invites an outside person by name and
+ * email. Finds or creates a lightweight guest person (tag `guest`) with that email, then writes the
+ * invitation exactly as the app does, so `onInvitationCreated` sends the email — no second send path.
+ *
+ * It is a callable because the client may not read other people's email addresses (PII vault) and
+ * so cannot de-duplicate. The answer is the same whether the address was known: no oracle (§10).
+ * Never log the email, the names or the guest's keys.
+ */
+import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { logger } from 'firebase-functions/v2';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { AddressCollection, CalEventCollection, InvitationCollection, PersonCollection, type Attendee, type UserModel } from '@okr/shared-models';
+import { generateRandomString, hasRole, zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
+import { addInvitedAttendee, mayChangeCalevent } from '@okr/calendar-calevent-util';
+
+import { checkRateLimit } from '../matrix-simple/shared';
+import {
+  eventRefusal, guestAddressDoc, guestAvatar, guestInvitationDoc, guestPersonDoc, hasOpenInvitation, normalizeEmail,
+  pickExistingPerson, validateInviteGuestInput, type AddressHit, type InviteGuestResult,
+} from './invite-guest.logic';
+
+const CF_NAME = 'inviteGuestByEmail';
+const RATE_LIMIT_MAX = 50;
+const RATE_LIMIT_WINDOW_MS = 86_400_000;
+
+type Doc = Record<string, any>;
+
+/** Admin of a group owning one of the event's calendars (`calendars/{k}.owner` = `group.<key>`), in the tenant. */
+async function isCalendarGroupAdmin(db: Firestore, calendarKeys: string[], personKey: string, tenantId: string): Promise<boolean> {
+  if (!personKey) return false;
+  for (const calKey of calendarKeys) {
+    if (!calKey || calKey.includes('/')) continue;
+    const cal = (await db.collection('calendars').doc(calKey).get()).data();
+    const owner: string = cal?.['owner'] ?? '';
+    if (!owner.startsWith('group.') || !((cal?.['tenants'] ?? []) as string[]).includes(tenantId)) continue;
+    const groupKey = owner.slice('group.'.length);
+    if (!groupKey || groupKey.includes('/')) continue;
+    const group = (await db.collection('groups').doc(groupKey).get()).data();
+    if (!group || !((group['tenants'] ?? []) as string[]).includes(tenantId)) continue;
+    if (((group['admins'] ?? []) as Doc[]).some((a) => a?.['key'] === personKey)) return true;
+  }
+  return false;
+}
+
+/** Trainer of the event's course (`courses/{courseKey}.trainerKeys`), in the tenant. */
+async function isCourseTrainer(db: Firestore, courseKey: string, personKey: string, tenantId: string): Promise<boolean> {
+  if (!personKey || !courseKey || courseKey.includes('/')) return false;
+  const course = (await db.collection('courses').doc(courseKey).get()).data();
+  if (!course || !((course['tenants'] ?? []) as string[]).includes(tenantId)) return false;
+  return ((course['trainerKeys'] ?? []) as string[]).includes(personKey);
+}
+
+/** Both spellings (normalised and as typed), two single-field equality queries — no composite index. */
+async function findExistingPerson(db: Firestore, typedEmail: string, tenantId: string): Promise<string | undefined> {
+  const spellings = [...new Set([normalizeEmail(typedEmail), typedEmail.trim()])];
+  const snaps = await Promise.all(spellings.map((e) => db.collection(AddressCollection).where('email', '==', e).get()));
+  let hits = snaps.flatMap((s) => s.docs.map((d) => d.data() as AddressHit));
+  // the address row may outlive its person: skip a missing, archived or foreign person and try the next
+  for (let key = pickExistingPerson(hits, tenantId); key; key = pickExistingPerson(hits, tenantId)) {
+    const person = key.includes('/') ? undefined : (await db.collection(PersonCollection).doc(key).get()).data();
+    if (person && person['isArchived'] !== true && ((person['tenants'] ?? []) as string[]).includes(tenantId)) return key;
+    const dead = `person.${key}`;
+    hits = hits.filter((h) => h.parentKey !== dead);
+  }
+  return undefined;
+}
+
+export const inviteGuestByEmail = onCall(
+  { region: 'europe-west6', enforceAppCheck: true, cors: true },
+  async (request): Promise<InviteGuestResult> => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Must be authenticated');
+    const input = validateInviteGuestInput(request.data);
+    if (!input) return { ok: false, reason: 'invalid' };
+    checkRateLimit(uid, CF_NAME, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS);
+
+    const db = getFirestore();
+    const user = (await db.collection('users').doc(uid).get()).data();
+    if (!user || user['isArchived'] === true) return { ok: false, reason: 'not-allowed' };
+    const tenantId: string = ((user['tenants'] ?? []) as string[])[0] ?? '';
+    const personKey: string = user['personKey'] ?? '';
+
+    const eventRef = db.collection(CalEventCollection).doc(input.caleventKey);
+    const ev = (await eventRef.get()).data();
+    const refusal = eventRefusal(ev, tenantId, zurichStoreDate());
+    if (refusal || !ev) return { ok: false, reason: refusal ?? 'not-allowed' };
+
+    // roles live on users/{uid}.roles (role claims are never minted)
+    const roleHolder = { roles: user['roles'] ?? {} } as UserModel;
+    const allowed = mayChangeCalevent({
+      isEventAdmin: hasRole('eventAdmin', roleHolder),
+      isPrivileged: hasRole('privileged', roleHolder),
+      isPageGroupAdmin: false, // no page context on the server
+      isCalendarGroupAdmin: await isCalendarGroupAdmin(db, (ev['calendars'] ?? []) as string[], personKey, tenantId),
+      isCourseTrainer: await isCourseTrainer(db, ev['courseKey'] ?? '', personKey, tenantId),
+      isResponsible: !!personKey && ((ev['responsiblePersons'] ?? []) as Doc[]).some((p) => p?.['key'] === personKey),
+    });
+    if (!allowed) return { ok: false, reason: 'not-allowed' };
+
+    const existingKey = await findExistingPerson(db, input.email, tenantId);
+    if (existingKey) {
+      const invSnap = await db.collection(InvitationCollection)
+        .where('inviteeKey', '==', existingKey)
+        .where('caleventKey', '==', input.caleventKey)
+        .get();
+      if (hasOpenInvitation(invSnap.docs.map((d) => d.data()), tenantId)) return { ok: false, reason: 'already-invited' };
+    }
+
+    const batch = db.batch();
+    let guestKey = existingKey;
+    if (!guestKey) {
+      const personRef = db.collection(PersonCollection).doc();
+      guestKey = personRef.id;
+      batch.create(personRef, guestPersonDoc(input, tenantId));
+      batch.create(db.collection(AddressCollection).doc(), guestAddressDoc(guestKey, input, tenantId));
+    }
+    // same id shape as the app: 18 random characters + a 2-digit index
+    const invitationRef = db.collection(InvitationCollection).doc(`${generateRandomString(18)}00`);
+    batch.create(invitationRef, guestInvitationDoc({
+      personKey: guestKey,
+      i: input,
+      inviter: { key: personKey, firstName: user['firstName'] ?? '', lastName: user['lastName'] ?? '' },
+      event: { okey: input.caleventKey, name: ev['name'] ?? '', startDate: ev['startDate'] ?? '' },
+      tenantId,
+      now: zurichStoreDateTime(),
+    }));
+    const attendees = addInvitedAttendee((ev['attendees'] ?? []) as Attendee[], guestAvatar(guestKey, input));
+    batch.update(eventRef, { attendees });
+    await batch.commit();
+
+    logger.info(CF_NAME, { tenant: tenantId, created: !existingKey });
+    return { ok: true };
+  },
+);
