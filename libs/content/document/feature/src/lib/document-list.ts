@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, linkedSignal, effect, output, signal } from '@angular/core';
+import { Component, DestroyRef, PLATFORM_ID, computed, inject, input, linkedSignal, effect, output, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AsyncPipe } from '@angular/common';
@@ -46,8 +47,12 @@ const LONG_PRESS_MS = 500;
     .droptarget { outline: 2px dashed var(--ion-color-primary); outline-offset: -2px; border-radius: 4px; }
     .dropzone { background: var(--ion-color-primary-tint); }
     .browser { display: flex; align-items: flex-start; min-height: 100%; }
-    .browser > .sidebar { flex: 0 0 220px; width: 220px; min-width: 0; overflow: hidden; position: sticky; top: 0; border-right: 1px solid var(--ion-color-light-shade); }
+    .browser > .sidebar { flex: 0 0 220px; width: 220px; min-width: 0; overflow-x: hidden; border-right: 1px solid var(--ion-color-light-shade); }
     .browser > .main { flex: 1 1 auto; min-width: 0; }
+    /* with the sidebar on screen each pane scrolls on its own (ion-content's scroll is off then): a sidebar
+       inside the one scroll area moved with the files, and the lower part of a long tree was unreachable */
+    .browser.split { height: 100%; }
+    .browser.split > .sidebar, .browser.split > .main { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
     .folder-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .secondary { font-size: 0.8rem; }
     @media (min-width: 1200px) { ion-toolbar.with-sidebar { --padding-start: 220px; } }
@@ -170,9 +175,9 @@ const LONG_PRESS_MS = 500;
   </ion-header>
 
 <!-- list data -->
-<ion-content #content [class.dropzone]="dropUpload()"
+<ion-content #content [scrollY]="!splitPanes()" [class.dropzone]="dropUpload()"
   (dragover)="onContentDragOver($event)" (dragleave)="dropUpload.set(false)" (drop)="onContentDrop($event)">
-  <div class="browser">
+  <div class="browser" [class.split]="splitPanes()">
   @if(showSidebar()) {
     <div class="sidebar ion-hide-lg-down">
       <okr-folder-tree [rows]="sidebarRows()" [selectedKey]="sidebarSelectedKey()"
@@ -433,6 +438,10 @@ export class DocumentList {
   /** a folder browser (root or a folder) in its own screen — not the group view's embedded list */
   protected readonly hasSidebar = computed(() =>
     this.contextMenuName() !== 'disable' && (this.isRoot() || this.folderKey() !== undefined));
+  /** the sidebar is on screen: then sidebar and files scroll separately (see the `.split` styles) */
+  protected readonly splitPanes = computed(() => this.showSidebar() && this.isSidebarWidth());
+  /** xl and up — the width from which the sidebar shows (`ion-hide-lg-down`) */
+  private readonly isSidebarWidth = signal(false);
   protected readonly showSidebar = computed(() => this.hasSidebar() && this.sidebarOpen() && this.sidebarHasTree());
   /**
    * The tree is worth a sidebar only with sub-folders below the start: at the root any folder, below a
@@ -458,6 +467,13 @@ export class DocumentList {
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
   constructor() {
+    if (isPlatformBrowser(inject(PLATFORM_ID))) {
+      const media = window.matchMedia('(min-width: 1200px)');
+      this.isSidebarWidth.set(media.matches);
+      const onChange = (e: MediaQueryListEvent) => this.isSidebarWidth.set(e.matches);
+      media.addEventListener('change', onChange);
+      inject(DestroyRef).onDestroy(() => media.removeEventListener('change', onChange));
+    }
     effect(() => this.store.setListId(this.listId()));
     effect(() => this.store.setGroupKey(this.groupKey()));
     effect(() => this.store.setMimeFilter(this.mimeFilter()));
