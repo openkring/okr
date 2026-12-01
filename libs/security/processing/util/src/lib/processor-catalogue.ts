@@ -309,7 +309,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     purposes: [
       'Video-Sitzungen (Bild, Ton, Bildschirmfreigabe)',
       'Anzeige der Namen der Teilnehmenden',
-      'Teilnahme auch eingeladener Gäste ohne Konto (Name und E-Mail-Adresse für die Einladung)',
+      'Teilnahme auch eingeladener Gäste ohne Konto (Anzeigename im Video-Raum)',
     ],
     dataClasses: ['identity', 'communication'],
     retentionText: 'Nichts gespeichert; Bild und Ton werden nur weitergeleitet',
