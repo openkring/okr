@@ -18,15 +18,25 @@ describe('eventWhen', () => {
 });
 
 describe('invitationEmail', () => {
-  const mail = invitationEmail({ ...base, inviterName: EVIL, note: `${EVIL}\nzweite Zeile`, respondUrl: 'https://f/a?i=1&s=sig' });
+  const mail = invitationEmail({ ...base, inviterName: EVIL, note: `${EVIL}\nzweite Zeile`, respondUrl: 'https://f/a?i=1&s=sig', calendarUrl: 'https://f/a?i=1&s=sig&format=ics', isOnlineMeeting: false });
 
   it('never contains raw user html', () => expect(mail.html).not.toContain('<script>'));
   it('keeps the text, escaped', () => expect(mail.html).toContain('&lt;script&gt;'));
-  it('has one «Antworten» button to the answer page, and no direct answer links', () => {
+  it('has «Antworten» to the answer page, and no direct answer links', () => {
     expect(mail.html).toContain('>Antworten</a>');
     expect(mail.html).toContain('href="https://f/a?i=1&amp;s=sig"');
     expect(mail.html).not.toContain('ich nehme');
-    expect(mail.html.match(/<a /g)).toHaveLength(1);
+    expect(mail.html.match(/<a /g)).toHaveLength(2);
+  });
+  it('has a second, secondary button «In den Kalender» to the calendar file, after «Antworten»', () => {
+    expect(mail.html).toContain('>In den Kalender</a>');
+    expect(mail.html).toContain('href="https://f/a?i=1&amp;s=sig&amp;format=ics"');
+    expect(mail.html.indexOf('>Antworten</a>')).toBeLessThan(mail.html.indexOf('>In den Kalender</a>'));
+  });
+  it('says the meeting is online only for an online meeting', () => {
+    expect(mail.html).not.toContain('findet online statt');
+    const online = invitationEmail({ ...base, inviterName: 'B', note: '', respondUrl: 'https://f', calendarUrl: 'https://f?format=ics', isOnlineMeeting: true });
+    expect(online.html).toContain('Das Treffen findet online statt. Über den Knopf unten kommst du zur Teilnahme und ab 15 Minuten vor Beginn in den Video-Raum.');
   });
   it('opens with the tenant banner: brand colour, logo, app name', () => {
     expect(mail.html).toContain(`bgcolor="${tintOf('#009d53', BANNER_TINT)}"`);
@@ -35,7 +45,7 @@ describe('invitationEmail', () => {
   });
   it('colours the button with the brand', () => expect(mail.html).toContain('background:#009d53;color:#ffffff;'));
   it('omits the logo when there is none', () => {
-    expect(invitationEmail({ ...base, logoUrl: '', inviterName: 'B', note: '', respondUrl: 'https://f' }).html).not.toContain('<img');
+    expect(invitationEmail({ ...base, logoUrl: '', inviterName: 'B', note: '', respondUrl: 'https://f', calendarUrl: 'https://f?format=ics', isOnlineMeeting: false }).html).not.toContain('<img');
   });
   it('keeps line breaks of the note', () => expect(mail.html).toContain('<br>zweite Zeile'));
   it('puts the event into the subject, unescaped (subject is plain text)', () => expect(mail.subject).toBe(`Einladung: ${EVIL}, 01.10.2026, 11:00`));

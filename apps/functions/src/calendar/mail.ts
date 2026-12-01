@@ -106,18 +106,22 @@ export function layout(brand: Brand, body: string): string {
 }
 
 /**
- * One «Antworten» button: a mail link cannot answer by itself (scanners open every link, see
- * answer.ts), so it leads to the answer page, where the invitee says yes or no.
+ * «Antworten» leads to the answer page (a mail link cannot answer by itself: scanners open every
+ * link, see answer.ts); «In den Kalender» serves the event's .ics, for clients that hide the attachment.
  */
-export function invitationEmail(p: EventSummary & { inviterName: string; note: string; respondUrl: string }): { subject: string; html: string } {
+export function invitationEmail(p: EventSummary & { inviterName: string; note: string; respondUrl: string; calendarUrl: string; isOnlineMeeting: boolean }): { subject: string; html: string } {
   const subject = p.when ? `Einladung: ${p.eventName}, ${p.when}` : `Einladung: ${p.eventName}`;
   const note = p.note.trim() ? `<p>${paragraphText(p.note.trim())}</p>` : '';
+  const online = p.isOnlineMeeting
+    ? '<p>Das Treffen findet online statt. Über den Knopf unten kommst du zur Teilnahme und ab 15 Minuten vor Beginn in den Video-Raum.</p>'
+    : '';
   const html = layout(p,
     `<p>${escapeHtml(p.inviterName)} lädt dich ein:</p>`
     + eventBlock(p)
+    + online
     + note
     + `<p>Nimmst du teil?</p>`
-    + `<p>${button(p.respondUrl, 'Antworten', primaryStyle(p))}</p>`);
+    + `<p>${button(p.respondUrl, 'Antworten', primaryStyle(p))}${button(p.calendarUrl, 'In den Kalender', SECONDARY)}</p>`);
   return { subject, html };
 }
 

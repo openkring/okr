@@ -21,6 +21,8 @@ import { getEventLocationName } from '@okr/shared-util-core';
 
 import { setBadgePartForPerson } from '../badge/person-part';
 import { answerFunctionUrl, invitationLinkSecret, respondUrl } from './answer-link';
+import { invitationIcs } from './invitation-ics';
+import { toCalEventDoc } from './index';
 import { brandOf, eventUrl, notifyPersons, tenantLinks } from './deliver';
 import { eventWhen, invitationAnswerEmail, invitationEmail } from './mail';
 import { countOpenInvitations } from './invitation-count';
@@ -200,6 +202,10 @@ export const onInvitationCreated = onDocumentCreated(
     const links = await tenantLinks(tenantId);
     const secret = invitationLinkSecret.value();
     const base = answerFunctionUrl(projectID.value());
+    const personalUrl = respondUrl(base, invitationKey, inviteeKey, secret);
+    const calendarLink = new URL(personalUrl);
+    calendarLink.searchParams.set('format', 'ics');
+    const eventData = eventSnap?.data() ?? {};
 
     await notifyPersons({
       personKeys: [inviteeKey],
@@ -220,14 +226,19 @@ export const onInvitationCreated = onDocumentCreated(
         badgeAdd: 'invitation',
         badgeId: invitationKey,
       },
-      email: () => invitationEmail({
-        ...brandOf(links),
-        eventName: event.name ?? '',
-        when,
-        location: getEventLocationName(event),
-        inviterName,
-        note: inv.notes ?? '',
-        respondUrl: respondUrl(base, invitationKey, inviteeKey, secret),
+      email: () => ({
+        ...invitationEmail({
+          ...brandOf(links),
+          eventName: event.name ?? '',
+          when,
+          location: getEventLocationName(event),
+          inviterName,
+          note: inv.notes ?? '',
+          respondUrl: personalUrl,
+          calendarUrl: calendarLink.toString(),
+          isOnlineMeeting: eventData['isOnlineMeeting'] === true,
+        }),
+        attachment: { ...invitationIcs(toCalEventDoc(eventSnap?.id ?? caleventKey, eventData), personalUrl), contentType: 'text/calendar; charset=utf-8; method=PUBLISH' },
       }),
     });
   },
