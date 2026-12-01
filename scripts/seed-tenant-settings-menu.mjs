@@ -15,8 +15,9 @@
  * (override: --allow-unreleased-labels).
  *
  * Usage:
- *   node scripts/seed-tenant-settings-menu.mjs            # dry run (default)
- *   node scripts/seed-tenant-settings-menu.mjs --apply    # perform the writes
+ *   node scripts/seed-tenant-settings-menu.mjs                      # dry run (default), row `tenant-settings`
+ *   node scripts/seed-tenant-settings-menu.mjs --apply              # perform the writes
+ *   node scripts/seed-tenant-settings-menu.mjs --row billing        # the «Zahlung & Guthaben» row (spec 1.149)
  *
  * Requires: gcloud auth application-default login (or GOOGLE_APPLICATION_CREDENTIALS).
  */
@@ -24,14 +25,15 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { assertMenuLabelsLive } from './lib/menu-labels.mjs';
-import { PARENT_NAME, ROW_NAME, ROW_SPEC, collectTenants, parseArgs, planParent, planRow } from './seed-tenant-settings-menu.logic.mjs';
+import { PARENT_NAME, ROWS, collectTenants, parseArgs, planParent, planRow } from './seed-tenant-settings-menu.logic.mjs';
 
 const cli = parseArgs(process.argv.slice(2));
 if (cli.error) {
   console.error(cli.error);
   process.exit(1);
 }
-const { apply } = cli;
+const { apply, row: ROW_NAME } = cli;
+const ROW_SPEC = ROWS[ROW_NAME];
 
 if (!getApps().length) initializeApp({ projectId: 'bkaiser-org' });
 const db = getFirestore();
@@ -43,10 +45,10 @@ const byName = async (name) => (await col.where('name', '==', name).get()).docs.
 
 const parents = await byName(PARENT_NAME);
 const tenants = collectTenants(parents);
-const row = planRow(await byName(ROW_NAME), tenants);
+const row = planRow(await byName(ROW_NAME), tenants, ROW_NAME);
 line(row);
 if (row.action === 'create') console.log(JSON.stringify(row.doc, null, 2).replace(/^/gm, '    '));
-const parentPlans = parents.map((d) => planParent(d, row.tenants));
+const parentPlans = parents.map((d) => planParent(d, row.tenants, ROW_NAME));
 parentPlans.forEach(line);
 
 await assertMenuLabelsLive([ROW_SPEC.label], tenants, { apply });
@@ -68,7 +70,7 @@ for (const p of parentPlans.filter((x) => x.action === 'update')) {
     const [snap, rowSnap] = [await tx.get(ref), await tx.get(col.doc(ROW_NAME))];
     if (!snap.exists) return { id: p.id, action: 'warn', reason: 'gone' };
     const covered = rowSnap.exists && rowSnap.data().isArchived !== true ? rowSnap.data().tenants ?? [] : [];
-    const plan = planParent({ ...snap.data(), id: snap.id }, covered);
+    const plan = planParent({ ...snap.data(), id: snap.id }, covered, ROW_NAME);
     if (plan.action === 'update') tx.update(ref, { menuItems: plan.menuItems });
     return plan;
   });
