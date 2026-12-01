@@ -13,7 +13,9 @@ export const TARGET = {
   // = CMS_MENU_ORDER: the catalogue co-declares cms-menu from six blocks, so its order is written here (ruling R1).
   'cms-menu': ['sitemap', 'page-all', 'section-all', 'menu-all', 'forms-all', 'learning-rooms', 'cms-masterdata', 'brand-styleguide'],
   'cms-masterdata': ['category-all', 'tag-all', 'icon-all', 'location-all'],
-  'docs-menu': ['document-all', 'folder-all', 'templates', 'esign'],
+  // spec 1.189 phase 4 (2026-12-01): «Alle Dateien» replaced `document-all` and `folder-all` in «Dokumente»; kept
+  // in step with the catalogue so a re-run of this (already applied) migration cannot put the retired rows back
+  'docs-menu': ['document-root', 'templates', 'esign'],
   'c-sitemap': ['menu-add', 'gp-exportraw', 'gp-exportxml', 'website-publish', 'website-rollback'],
 };
 
@@ -27,7 +29,7 @@ export const ROW_OWNERS = {
   'learning-rooms': ['learning'], 'cms-masterdata': ['aoc', 'category', 'cms', 'geo'], 'brand-styleguide': ['cms'],
   'category-all': ['category'], 'tag-all': ['aoc'], 'icon-all': ['cms'], 'location-all': ['geo'],
   'docs-menu': ['document', 'esign', 'pdf-template'],
-  'document-all': ['document'], 'folder-all': ['document'], templates: ['pdf-template'], esign: ['esign'],
+  'document-root': ['document'], templates: ['pdf-template'], esign: ['esign'],
   'c-sitemap': ['cms'], 'menu-add': ['cms'], 'gp-exportraw': ['cms'], 'gp-exportxml': ['cms'],
   'website-publish': ['cms'], 'website-rollback': ['cms'],
   'test-sections': ['cms'],

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
-  NEXT_SIBLING, PARENT_NAME, ROW_LABELS, ROWS, SECTION_TYPE_ITEM,
-  collectTenants, parseArgs, planCategory, planParent, planRow, uncoveredChildren,
+  FOLDER_ADD_INSERTS, NEXT_SIBLING, PARENT_NAME, ROW_LABELS, ROWS, SECTION_TYPE_ITEM,
+  collectTenants, otherRetiredParents, parseArgs, planCategory, planInsertAfter, planParent, planRetire, planRow, rowTenants, uncoveredChildren,
 } from './seed-file-browser-1189.logic.mjs';
 
 const DOCS = ['document-all', 'folder-all', 'templates', 'esign'];
@@ -28,7 +28,8 @@ test('every row equals its catalogue line', () => {
     const [m] = hits;
     assert.deepEqual({ url: m[1], action: m[2], roleNeeded: m[3], icon: m[4], label: m[5] }, r.spec, r.name);
   }
-  assert.ok(catalogue.indexOf(`key: '${ROOT.name}'`) < catalogue.indexOf(`key: '${NEXT_SIBLING}'`));
+  // `document-all` (NEXT_SIBLING) left the catalogue in phase 4; the live submenus still list it until the retire
+  assert.equal(catalogue.includes(`key: '${NEXT_SIBLING}'`), false);
 });
 
 test('c-files lists the catalogue children in catalogue order, its new child is written first', () => {
@@ -107,7 +108,7 @@ test('category: appends the files item once', () => {
   assert.equal(planCategory({ ...doc, isArchived: true }).action, 'warn');
 });
 
-const ALL_PARTS = ['files-view-edit', 'c-files', 'document-root', 'section_type'];
+const ALL_PARTS = ['files-view-edit', 'c-files', 'document-root', 'section_type', 'folder-add', 'retire-old-rows'];
 
 test('args: dry run by default, --apply explicit', () => {
   assert.deepEqual(parseArgs([]), { apply: false, only: ALL_PARTS });
@@ -123,4 +124,31 @@ test('args: --only narrows the parts, a context menu needs its new child', () =>
   assert.match(parseArgs(['--only', 'c-files']).error, /needs files-view-edit/);
   assert.ok(parseArgs(['--only', 'nope']).error);
   assert.ok(parseArgs(['--only']).error);
+});
+
+test('folder-add: follows files-add in c-documents and c-files, as in the catalogue', () => {
+  for (const { parent, child, after } of FOLDER_ADD_INSERTS) {
+    const block = catalogue.slice(catalogue.indexOf(`{ key: '${parent}'`));
+    const names = [...block.slice(0, block.indexOf('] },')).matchAll(/\{ key: '([\w-]+)'/g)].map((m) => m[1]);
+    assert.equal(names[names.indexOf(after) + 1], child, parent);
+  }
+  const c = { id: 'c-documents', tenants: ['scs', 'okr'], menuItems: ['editmode-toggle', 'files-add', 'document-export-raw'] };
+  assert.deepEqual(planInsertAfter(c, 'folder-add', 'files-add', ALL).menuItems, ['editmode-toggle', 'files-add', 'folder-add', 'document-export-raw']);
+  assert.deepEqual(planInsertAfter({ ...c, menuItems: ['x'] }, 'folder-add', 'files-add', ALL).menuItems, ['x', 'folder-add']);
+  assert.equal(planInsertAfter({ ...c, menuItems: ['folder-add'] }, 'folder-add', 'files-add', ALL).action, 'skip');
+  assert.equal(planInsertAfter({ ...c, tenants: ['new'] }, 'folder-add', 'files-add', ALL).action, 'warn');
+  assert.deepEqual(rowTenants([{ tenants: ['b'] }, { tenants: ['a', 'b'] }, { tenants: ['z'], isArchived: true }]), ['a', 'b']);
+});
+
+test('retire: only from a submenu that lists document-root, others reported', () => {
+  const live = P('docs-menu', ALL, ['document-root', 'document-all', 'folder-all', 'templates', 'esign']);
+  assert.deepEqual(planRetire(live).menuItems, ['document-root', 'templates', 'esign']);
+  const noRoot = P('docs-menu', ALL, ['document-all', 'folder-all', 'templates']);
+  assert.equal(planRetire(noRoot).action, 'warn');
+  assert.deepEqual(planRetire(noRoot, true).menuItems, ['templates']);
+  assert.equal(planRetire(P('x', ALL, ['templates'])).action, 'skip');
+  const others = otherRetiredParents([live, { id: 'main_elab', name: 'main_elab', tenants: ['elab'], menuItems: ['login', 'document-all'] },
+    { id: 'cms', name: 'cms', tenants: ['scs'], menuItems: ['document-all'], isArchived: true }]);
+  assert.deepEqual(others, [{ id: 'main_elab', row: 'document-all', tenants: ['elab'] }]);
+  assert.match(parseArgs(['--only', 'retire-old-rows']).only.join(), /retire-old-rows/);
 });

@@ -2079,15 +2079,16 @@ const documentBlock: FeatureBlock = {
       // The file browser at the tenant's VIRTUAL root folder (spec 1.189): the top-level folders
       // plus every file in no existing folder, navigable down the tree with list/grid, breadcrumb
       // and filters. `root` is a listId of the existing `document/:listId/:contextMenuName` route
-      // (no folders document behind it), so no new route and no new guard. Same role as
-      // `document-all`, whose flat list it is meant to replace.
+      // (no folders document behind it), so no new route and no new guard.
+      //
+      // RETIRED here 2026-12-01 (spec 1.189 phase 4, owner decision Q6): `document-all` («Alle Dokumente»,
+      // the flat list, `/document/all/c-documents`) and `folder-all` («Ordner», `/folder/c-folders`). The file
+      // browser covers both: «Ordner ändern» on a folder opens the same FolderEditModal (the only UI for
+      // `membersMayUpload`), and `folder-add` is now in `c-documents` / `c-files`. Their routes stay for old
+      // links and for elab's fork `document-all_elab` (roleNeeded `registered`, in `main_elab`), which is the
+      // tenant's own row. `scripts/seed-file-browser-1189.mjs --only retire-old-rows` takes the two names out
+      // of the live `docs-menu`; the documents themselves stay (the picker never deletes).
       { key: 'document-root', name: 'document-root', url: '/document/root/c-documents', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'folder-open', label: '@item.document-root' },
-      { key: 'document-all', name: 'document-all', url: '/document/all/c-documents', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'documents', label: '@main.cms.documents' },
-      // The folder list. Sits next to `document-all` under the same `docs-menu` parent because
-      // `folders` is this block's second collection. It is the ONLY way to reach the folder
-      // edit form, and therefore the only way to set `membersMayUpload` — the flag the `docs`
-      // create rule gates member uploads on.
-      { key: 'folder-all', name: 'folder-all', url: '/folder/c-folders', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'folder', label: '@item.folder-all' },
     ]),
     // The `:contextMenuName` wrapper `folder-all` points at. Named `c-folders` (plural) — NOT
     // `c-folder`, which is a DIFFERENT live document: the group view's "Dateien" segment hoists
@@ -2118,6 +2119,9 @@ const documentBlock: FeatureBlock = {
       // Its label→input Safari workaround keys off the NAME `files-add` (menu.ts:137), so this
       // must not be renamed. Replaced `document-add` (single doc via the edit modal), 2026-08-18.
       { key: 'files-add', name: 'files-add', url: 'addFiles', action: 'call', roleNeeded: 'registered', icon: 'upload', label: '@item.files-add' },
+      // the shared `folder-add` doc (also in `c-folder`/`c-folders`): with «Ordner» retired (1.189 phase 4)
+      // this is where a folder is created; `DocumentList` dispatches 'addFolder' into the folder on screen
+      { key: 'folder-add', name: 'folder-add', url: 'addFolder', action: 'call', roleNeeded: 'registered', icon: 'folder', label: '@item.folder-add' },
       { key: 'document-export-raw', name: 'document-export-raw', url: 'exportRaw', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.document-export-raw' },
       // Same ACTIVE (non-archived) `filter-toggle` doc the `calevent` block already
       // declares — field-identical here on purpose (two live docs share this name; the
@@ -2135,6 +2139,9 @@ const documentBlock: FeatureBlock = {
       { key: 'files-view-edit', name: 'files-view-edit', url: 'editView', action: 'call', roleNeeded: 'contentAdmin', icon: 'settings', label: '@item.files-view-edit' },
       { key: 'editmode-toggle', name: 'editmode-toggle', url: 'toggleEditMode', action: 'toggle', roleNeeded: 'registered', icon: 'edit', label: '@item.editmode-toggle' },
       { key: 'files-add', name: 'files-add', url: 'addFiles', action: 'call', roleNeeded: 'registered', icon: 'upload', label: '@item.files-add' },
+      // the shared `folder-add` doc (also in `c-folder`/`c-folders`): with «Ordner» retired (1.189 phase 4)
+      // this is where a folder is created; `DocumentList` dispatches 'addFolder' into the folder on screen
+      { key: 'folder-add', name: 'folder-add', url: 'addFolder', action: 'call', roleNeeded: 'registered', icon: 'folder', label: '@item.folder-add' },
       { key: 'document-export-raw', name: 'document-export-raw', url: 'exportRaw', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.document-export-raw' },
       { key: 'filter-toggle', name: 'filter-toggle', url: 'toggleFilter', action: 'toggle', roleNeeded: 'registered', icon: 'eye-on', label: '@item.filter-toggle' },
     ] },

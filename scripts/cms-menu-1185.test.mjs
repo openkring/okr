@@ -109,8 +109,9 @@ const OTHER = [
     .map((n) => ROW(n, n, [...TENANTS], { url: SPECS[n].url, action: SPECS[n].action, label: SPECS[n].label })),
   ROW('forms-all', 'forms-all', ['bkg', 'kring', 'la21staefa', 'okr', 'scs'], { url: SPECS['forms-all'].url, label: SPECS['forms-all'].label }),
   ROW('learning-rooms', 'learning-rooms', ['bka', 'kring', 'scs'], { url: SPECS['learning-rooms'].url, label: SPECS['learning-rooms'].label }),
-  ROW('document-all', 'document-all', [...TENANTS], { url: SPECS['document-all'].url, label: SPECS['document-all'].label }),
-  ROW('folder-all', 'folder-all', [...TENANTS], { url: SPECS['folder-all'].url, label: SPECS['folder-all'].label }),
+  // retired from the catalogue in spec 1.189 phase 4 — live docs, so frozen here as they were read
+  ROW('document-all', 'document-all', [...TENANTS], { url: '/document/all/c-documents', label: '@main.cms.documents' }),
+  ROW('folder-all', 'folder-all', [...TENANTS], { url: '/folder/c-folders', label: '@item.folder-all' }),
   ROW('templates', 'templates', ['bka', 'bkg', 'kring', 'la21staefa', 'okr', 'sc7', 'scs'], { url: SPECS.templates.url, label: SPECS.templates.label }),
   ROW('esign', 'esign', ['bka', 'bkg', 'kring', 'la21staefa', 'okr', 'sc7', 'scs'], { url: SPECS.esign.url, label: SPECS.esign.label }),
 ];
@@ -128,7 +129,7 @@ test('TARGET equals the catalogue: cms-menu is CMS_MENU_ORDER, the other parents
   }
   // Order: spec §4.2 / §4.3 for the co-declared parents, catalogue order for the single c-sitemap declaration.
   assert.deepEqual(TARGET['cms-masterdata'], ['category-all', 'tag-all', 'icon-all', 'location-all']);
-  assert.deepEqual(TARGET['docs-menu'], ['document-all', 'folder-all', 'templates', 'esign']);
+  assert.deepEqual(TARGET['docs-menu'], ['document-root', 'templates', 'esign']);
   assert.deepEqual(TARGET['c-sitemap'], CAT.children.get('c-sitemap'));
   assert.ok(CAT.children.get('c-sections').includes('test-sections'));
 });
@@ -333,7 +334,7 @@ test('planAll on live data: per-doc cms-menu lists, docs-menu in every root, new
   assert.deepEqual(rows['forms-all'].writes[0].set.tenants, TENANTS);
   assert.deepEqual(rows['learning-rooms'].writes[0].set.tenants, TENANTS);
   assert.deepEqual(rows.templates.writes[0].set.tenants, TENANTS);
-  assert.deepEqual(rows['document-all'].write, 'skip');
+  assert.deepEqual(rows['document-root'].write, 'create'); // spec 1.189: not in the 2026-11-29 snapshot
   assert.deepEqual(plan['c-sections'].map((p) => [p.id, p.write, p.menuItems]), [['c-sections', 'update', ['section-add', 'section-exportraw', 'test-sections']]]);
 });
 

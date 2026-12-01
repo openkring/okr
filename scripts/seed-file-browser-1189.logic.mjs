@@ -20,7 +20,7 @@ export const ROWS = [
   {
     name: 'c-files',
     spec: { url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '' },
-    children: ['files-view-edit', 'editmode-toggle', 'files-add', 'document-export-raw', 'filter-toggle'],
+    children: ['files-view-edit', 'editmode-toggle', 'files-add', 'folder-add', 'document-export-raw', 'filter-toggle'],
   },
   {
     name: 'document-root',
@@ -38,7 +38,28 @@ export const SECTION_TYPE_ITEM = { name: 'files', icon: 'folder-open' };
 
 /** What `--only` may name besides the rows: the `section_type` category item. */
 export const CATEGORY_PART = 'section_type';
-const PARTS = [...ROWS.map((r) => r.name), CATEGORY_PART];
+
+/**
+ * Phase 4: the shared `folder-add` row joins the file browser's context menus (it replaces «Ordner»'s own
+ * «Ordner hinzufügen»), right after `files-add`. The row exists already; only the menus are extended.
+ */
+export const FOLDER_ADD_PART = 'folder-add';
+export const FOLDER_ADD_INSERTS = [
+  { parent: 'c-documents', child: 'folder-add', after: 'files-add' },
+  { parent: 'c-files', child: 'folder-add', after: 'files-add' },
+];
+
+/**
+ * Phase 4 (owner decision Q6): «Alle Dokumente» and «Ordner» leave every «Dokumente» submenu — only one that
+ * already lists «Alle Dateien», so no submenu is ever left without a way to the files. The documents stay
+ * (the picker never deletes), and so does every other parent: a tenant's own root menu (elab lists its fork
+ * `document-all_elab` in `main_elab`) is the tenant's choice and is only reported.
+ */
+export const RETIRE_PART = 'retire-old-rows';
+export const RETIRED_ROWS = ['document-all', 'folder-all'];
+export const RETIRE_REQUIRES = 'document-root';
+
+const PARTS = [...ROWS.map((r) => r.name), CATEGORY_PART, FOLDER_ADD_PART, RETIRE_PART];
 
 export const USAGE = `Usage: node scripts/seed-file-browser-1189.mjs [--dry-run | --apply [--allow-unreleased-labels]] [--only <${PARTS.join('|')}>,…]`;
 
@@ -65,7 +86,7 @@ export function parseArgs(args) {
   const apply = rest.includes('--apply');
   if (apply && rest.includes('--dry-run')) return { error: USAGE };
   for (const row of ROWS.filter((r) => only.includes(r.name))) {
-    const ownChildren = (row.children ?? []).filter((c) => PARTS.includes(c));
+    const ownChildren = (row.children ?? []).filter((c) => ROWS.some((r) => r.name === c)); // rows this script creates
     if (ownChildren.some((c) => !only.includes(c))) return { error: `${row.name} needs ${ownChildren.join(', ')} in --only. ${USAGE}` };
   }
   return { apply, only };
@@ -152,4 +173,53 @@ export function planCategory(doc) {
   if (doc.isArchived === true) return { id: doc.id, action: 'warn', items, reason: 'archived; left alone' };
   if (items.some((i) => i?.name === SECTION_TYPE_ITEM.name)) return { id: doc.id, action: 'skip', items, reason: `lists ${SECTION_TYPE_ITEM.name}` };
   return { id: doc.id, action: 'update', items: [...items, { ...SECTION_TYPE_ITEM }], reason: `append item ${SECTION_TYPE_ITEM.name}` };
+}
+
+/**
+ * Insert `child` into a context menu directly after `after` (at the end without it). Listed already: skip. A
+ * menu with a tenant the child does not cover is left alone, or that tenant would see «Missing: <child>».
+ */
+export function planInsertAfter(doc, child, after, childTenants) {
+  const before = arr(doc.menuItems);
+  const base = { id: doc.id, menuItems: before };
+  if (doc.isArchived === true) return { ...base, action: 'warn', reason: 'archived; left alone' };
+  if (before.includes(child)) return { ...base, action: 'skip', reason: `lists ${child}` };
+  const uncovered = arr(doc.tenants).filter((t) => !childTenants.includes(t));
+  if (uncovered.length) return { ...base, action: 'warn', reason: `${child} does not cover [${uncovered.join(', ')}]; not linked` };
+  const at = before.indexOf(after);
+  const pos = at < 0 ? before.length : at + 1;
+  const menuItems = [...before.slice(0, pos), child, ...before.slice(pos)];
+  return { id: doc.id, action: 'update', menuItems, reason: `insert ${child} ${at < 0 ? 'at the end' : `after ${after}`} → [${menuItems.join(', ')}]` };
+}
+
+/** The tenants of every live doc of a row (forks included): who can read it. */
+export function rowTenants(docs) {
+  return [...new Set(docs.filter((d) => d.isArchived !== true).flatMap((d) => arr(d.tenants)))].sort();
+}
+
+/**
+ * Take the retired rows out of a «Dokumente» submenu — only when it lists `document-root` (or `willListRoot`:
+ * the same run inserts it first). Every other entry keeps its place.
+ */
+export function planRetire(doc, willListRoot = false) {
+  const before = arr(doc.menuItems);
+  const base = { id: doc.id, menuItems: before };
+  if (doc.isArchived === true) return { ...base, action: 'warn', reason: 'archived; left alone' };
+  const listed = before.filter((n) => RETIRED_ROWS.includes(n));
+  if (listed.length === 0) return { ...base, action: 'skip', reason: `lists none of ${RETIRED_ROWS.join(', ')}` };
+  if (!before.includes(RETIRE_REQUIRES) && !willListRoot) {
+    return { ...base, action: 'warn', reason: `does not list ${RETIRE_REQUIRES} yet; ${listed.join(', ')} kept` };
+  }
+  const menuItems = before.filter((n) => !RETIRED_ROWS.includes(n));
+  return { id: doc.id, action: 'update', menuItems, reason: `remove ${listed.join(', ')} → [${menuItems.join(', ')}]` };
+}
+
+/**
+ * The other live parents that still list a retired row after the run — reported, never changed: a tenant's
+ * own menu (`main_<tenant>`) or a hand-made submenu.
+ */
+export function otherRetiredParents(allDocs) {
+  return allDocs
+    .filter((d) => d.isArchived !== true && d.name !== PARENT_NAME)
+    .flatMap((d) => arr(d.menuItems).filter((n) => RETIRED_ROWS.includes(n)).map((n) => ({ id: d.id, row: n, tenants: arr(d.tenants) })));
 }

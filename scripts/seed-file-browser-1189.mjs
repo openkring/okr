@@ -8,6 +8,9 @@
  *    Why a script: `docs-menu` is one shared doc. A picker save would append the child for all tenants but give
  *    the row only to the saving tenant: the admins of the others would see «Missing: document-root».
  * 2. The `section_type` category gets the item `files`, so the section picker offers the file view.
+ * 3. Phase 4 (`folder-add`): the shared `folder-add` row joins `c-documents` and `c-files` after `files-add`.
+ * 4. Phase 4 (`retire-old-rows`): `document-all` and `folder-all` leave every «Dokumente» submenu that lists
+ *    «Alle Dateien». The documents stay; other parents (elab's own `main_elab`) are reported, not changed.
  *
  * An archived row, a fork and a duplicate are reported and nothing is written for them. The shared children of
  * `c-files` must already cover every tenant; a gap is reported (WARN), not fixed. Re-running after an apply
@@ -28,7 +31,10 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { assertMenuLabelsLive } from './lib/menu-labels.mjs';
-import { CATEGORY_PART, PARENT_NAME, ROWS, SECTION_TYPE_CATEGORY, collectTenants, parseArgs, planCategory, planParent, planRow, uncoveredChildren } from './seed-file-browser-1189.logic.mjs';
+import {
+  CATEGORY_PART, FOLDER_ADD_INSERTS, FOLDER_ADD_PART, PARENT_NAME, RETIRE_PART, ROWS, SECTION_TYPE_CATEGORY,
+  collectTenants, otherRetiredParents, parseArgs, planCategory, planInsertAfter, planParent, planRetire, planRow, rowTenants, uncoveredChildren,
+} from './seed-file-browser-1189.logic.mjs';
 
 const cli = parseArgs(process.argv.slice(2));
 if (cli.error) {
@@ -66,11 +72,33 @@ for (const row of rows) {
 const root = rowPlans.find((r) => r.row.parent);
 const parentPlans = root ? parents.map((d) => planParent(d, root.row.name, root.plan.tenants)) : [];
 parentPlans.forEach(line);
+// phase 4: folder-add into the file browser's context menus
+const folderAddPlans = [];
+if (only.includes(FOLDER_ADD_PART)) {
+  const covered = rowTenants(await byName('menuItems', 'folder-add'));
+  for (const { parent, child, after } of FOLDER_ADD_INSERTS) {
+    for (const d of await byName('menuItems', parent)) folderAddPlans.push({ ...planInsertAfter(d, child, after, covered), after, child });
+  }
+  folderAddPlans.forEach(line);
+}
+// phase 4: retire document-all / folder-all from «Dokumente» (only where «Alle Dateien» is, or is inserted now)
+// planned on each submenu as it will be after the «Alle Dateien» insert, so the dry run shows the end state
+const afterInsert = new Map(parentPlans.filter((p) => p.action === 'update').map((p) => [p.id, p.menuItems]));
+const retirePlans = only.includes(RETIRE_PART)
+  ? parents.map((d) => planRetire(afterInsert.has(d.id) ? { ...d, menuItems: afterInsert.get(d.id) } : d))
+  : [];
+retirePlans.forEach(line);
+if (only.includes(RETIRE_PART)) {
+  const all = (await col.get()).docs.map((x) => ({ ...x.data(), id: x.id }));
+  for (const o of otherRetiredParents(all)) {
+    console.log(`[INFO] menuItems/${o.id} [${o.tenants.join(', ')}] still lists ${o.row} — not a «Dokumente» submenu, left as it is`);
+  }
+}
 const categoryPlans = only.includes(CATEGORY_PART)
   ? (await byName('categories', SECTION_TYPE_CATEGORY)).map((d) => ({ ...planCategory(d), col: 'categories' }))
   : [];
 categoryPlans.forEach(line);
-if (only.length < ROWS.length + 1) console.log(`  only    ${only.join(', ')} — the other parts are skipped\n`);
+if (only.length < ROWS.length + 3) console.log(`  only    ${only.join(', ')} — the other parts are skipped\n`);
 
 const labels = rows.map((r) => r.spec.label).filter((l) => l.startsWith('@item.'));
 if (labels.length) await assertMenuLabelsLive(labels, tenants, { apply });
@@ -95,6 +123,33 @@ for (const p of parentPlans.filter((x) => x.action === 'update')) {
     if (!snap.exists) return { id: p.id, action: 'warn', reason: 'gone' };
     const covered = rowSnap.exists && rowSnap.data().isArchived !== true ? rowSnap.data().tenants ?? [] : [];
     const plan = planParent({ ...snap.data(), id: snap.id }, root.row.name, covered);
+    if (plan.action === 'update') tx.update(ref, { menuItems: plan.menuItems });
+    return plan;
+  });
+  if (re.action === 'update') console.log(`wrote menuItems/${p.id}`);
+  else line(re);
+}
+
+for (const p of folderAddPlans.filter((x) => x.action === 'update')) {
+  const ref = col.doc(p.id);
+  const re = await db.runTransaction(async (tx) => {
+    const [snap, childDocs] = [await tx.get(ref), await byName('menuItems', p.child)];
+    if (!snap.exists) return { id: p.id, action: 'warn', reason: 'gone' };
+    const plan = planInsertAfter({ ...snap.data(), id: snap.id }, p.child, p.after, rowTenants(childDocs));
+    if (plan.action === 'update') tx.update(ref, { menuItems: plan.menuItems });
+    return plan;
+  });
+  if (re.action === 'update') console.log(`wrote menuItems/${p.id}`);
+  else line(re);
+}
+
+// after the «Alle Dateien» insert above: planRetire re-checks that the submenu lists it now
+for (const p of retirePlans.filter((x) => x.action === 'update')) {
+  const ref = col.doc(p.id);
+  const re = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { id: p.id, action: 'warn', reason: 'gone' };
+    const plan = planRetire({ ...snap.data(), id: snap.id });
     if (plan.action === 'update') tx.update(ref, { menuItems: plan.menuItems });
     return plan;
   });

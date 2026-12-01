@@ -198,15 +198,12 @@ const KNOWN_DEAD_ENDS: readonly string[] = ['addresses'];
 const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // contentAdmin — the four that surfaced alongside the R-5/R-6 work
   'icon-all', 'ownerships-all', 'responsibility-all', 'flighttracker',
-  // contentAdmin, and the one entry here that IS covered by a ruling: R-7 (2026-08-25) took
-  // the role guard off `document/:listId/:contextMenuName` on purpose. `:listId` is `all` or
-  // `f:<folderKey>`, so one guard cannot serve menu docs that legitimately differ — `stuerbord`
-  // (scs) and elab's `document-all` both say `registered` and were dead-ending on the
-  // contentAdmin guard. `docs`/`folders` are `allow read: if tenantRead()` in firestore.rules,
-  // so a member typing `/document/all/c-documents` reads nothing they could not already read.
-  'document-all',
-  // `document-root` (spec 1.189): the same route with `:listId` = `root`, the virtual root folder
-  // of the file browser — same R-7 reasoning, same tenant-readable data.
+  // contentAdmin, covered by ruling R-7 (2026-08-25), which took the role guard off
+  // `document/:listId/:contextMenuName`: `:listId` is `root`, `all` or `f:<folderKey>`, and menu docs
+  // legitimately differ per listId (scs `stuerbord`, elab's `document-all` fork, both `registered`).
+  // `docs`/`folders` are `allow read: if tenantRead()`, so the route exposes nothing a member could not
+  // read anyway. `document-root` (spec 1.189) is the file browser's root; `document-all` left the
+  // catalogue in phase 4 (2026-12-01) — its route and elab's fork stay.
   'document-root',
   // privileged
   // (`person-contacts` was here until 2026-09-02 — see the note below.)
