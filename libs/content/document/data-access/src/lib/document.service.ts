@@ -46,9 +46,9 @@ export class DocumentService {
     document.index = getDocumentIndex(document);
     if (document.okey) {
       // Dedup by hash: skip creation if a doc with this key already exists.
-      // A read of a not-yet-existing, tenant-scoped doc is denied by the rules
-      // (resource is null → tenantRead() fails), which rejects firstValueFrom.
-      // Treat any read failure as "does not exist" and proceed to create.
+      // A read of a missing doc is ALLOWED (tenantRead() admits resource == null) and yields
+      // undefined; a read is denied only when the doc exists in another tenant. Any read failure
+      // (denied, offline) falls through to create — which the rules then refuse for a foreign doc.
       try {
         const existing = await firstValueFrom(this.firestoreService.readModel<DocumentModel>(DocumentCollection, document.okey));
         if (existing) return document.okey;
