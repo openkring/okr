@@ -624,3 +624,6 @@ export { importNewsletterSubscribers } from './newsletter/import';   // admin-on
 export const onListingWritten = Marketplace.onListingWritten;
 export const onListingCommentCreated = Marketplace.onListingCommentCreated;
 export const onInquiryCreated = Marketplace.onInquiryCreated;
+
+// macOS file sync (spec 1.190): App Check token for the Node sync program, which has no reCAPTCHA
+export { mintFileSyncAppCheckToken } from './file-sync/mint-app-check-token';
