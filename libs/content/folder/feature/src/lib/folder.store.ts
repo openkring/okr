@@ -1,5 +1,6 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import { ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { Observable } from 'rxjs';
@@ -9,10 +10,10 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { FolderCollection, FolderModel } from '@okr/shared-models';
 import { debugItemLoaded, debugListLoaded, getSystemQuery, nameMatches } from '@okr/shared-util-core';
-import { AlertService } from '@okr/shared-util-angular';
+import { AlertService, navigateByUrl } from '@okr/shared-util-angular';
 
 import { FolderService } from '@okr/content-folder-data-access';
-import { FOLDER_I18N_KEYS, newFolderModel } from '@okr/content-folder-util';
+import { buildFolderTreeRows, FOLDER_I18N_KEYS, newFolderModel } from '@okr/content-folder-util';
 
 // Inline import to avoid circular dependency (same lib)
 import { FolderEditModal } from './folder-edit.modal';
@@ -36,6 +37,7 @@ export const FolderStore = signalStore(
     alertService: inject(AlertService),
     folderService: inject(FolderService),
     i18nService: inject(I18nService),
+    router: inject(Router),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(FOLDER_I18N_KEYS),
@@ -73,6 +75,10 @@ export const FolderStore = signalStore(
     filteredFolders: computed(() =>
       state.folders().filter(f => nameMatches(f.index, state.searchTerm()))
     ),
+    // Parent-first hierarchy; a matching subfolder keeps its ancestors visible as context.
+    folderRows: computed(() =>
+      buildFolderTreeRows(state.folders(), f => nameMatches(f.index, state.searchTerm()))
+    ),
   })),
 
   withMethods((store) => ({
@@ -82,6 +88,12 @@ export const FolderStore = signalStore(
     reload() {
       store.foldersResource.reload();
       store.folderResource.reload();
+    },
+
+    /** Open the folder in the album page — the same route an event's album link uses. */
+    async open(folder: FolderModel): Promise<void> {
+      if (!folder.okey) return;
+      await navigateByUrl(store.router, `/album/${folder.okey}/c-album`);
     },
 
     async add(): Promise<void> {

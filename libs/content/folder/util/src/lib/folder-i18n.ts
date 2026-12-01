@@ -24,6 +24,7 @@ export const FOLDER_I18N_KEYS = {
   create_label:             '@content/folder/feature.operation.create.label',
   edit_label:               '@content/folder/feature.operation.edit.label',
   view_label:               '@content/folder/feature.operation.view.label',
+  as_open:                  '@content/folder/feature.actionsheet.open',
   as_edit:                  '@content/folder/feature.actionsheet.edit',
   as_delete:                '@content/folder/feature.actionsheet.delete',
   cancel:                   '@cancel',

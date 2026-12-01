@@ -21,6 +21,7 @@
     "label": {
       "choose": "Choisir une action"
     },
+    "open": "Ouvrir le dossier",
     "edit": "Modifier le dossier",
     "delete": "Supprimer le dossier"
   },

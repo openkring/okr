@@ -20,6 +20,10 @@ import { FolderStore } from './folder.store';
     IonContent, IonList, IonItem, IonLabel, IonPopover
   ],
   providers: [FolderStore],
+  styles: [`
+    /* an ancestor shown only because one of its subfolders matches the search */
+    ion-item.context-only ion-label { opacity: 0.6; }
+  `],
   template: `
     <ion-header>
       @if(contextMenuName() !== 'disable') {
@@ -57,8 +61,10 @@ import { FolderStore } from './folder.store';
           <okr-empty-list [message]="store.i18n.empty()" />
         } @else {
           <ion-list>
-            @for(folder of filteredFolders(); track folder.okey) {
-              <ion-item (click)="showActions(folder)">
+            @for(row of folderRows(); track row.folder.okey) {
+              @let folder = row.folder;
+              <ion-item button [detail]="false" (click)="showActions(folder)"
+                [class.context-only]="!row.isMatch" [style.--padding-start]="indent(row.depth)">
                 <ion-icon slot="start" src="{{ 'folder' | svgIcon }}" />
                 <ion-label>
                   <h3>{{ folder.name }}</h3>
@@ -88,6 +94,7 @@ export class FolderList {
 
   // data
   protected readonly filteredFolders = computed(() => this.store.filteredFolders());
+  protected readonly folderRows = computed(() => this.store.folderRows());
   protected readonly foldersCount = computed(() => this.store.folders().length);
   protected readonly filteredFoldersCount = computed(() => this.filteredFolders().length);
   protected readonly isLoading = computed(() => this.store.isLoading());
@@ -116,6 +123,7 @@ export class FolderList {
 
   protected async showActions(folder: FolderModel): Promise<void> {
     const actionSheetOptions = createActionSheetOptions(this.store.i18n.as_title());
+    actionSheetOptions.buttons.push(createActionSheetButton('folder.open', this.store.i18n.as_open(), this.imgixBaseUrl, 'folder'));
     if (hasRole('registered', this.currentUser())) {
       actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
     }
@@ -132,6 +140,7 @@ export class FolderList {
       const { data } = await actionSheet.onDidDismiss();
       if (!data) return;
       switch (data.action) {
+        case 'folder.open': await this.store.open(folder); break;
         case 'folder.edit': await this.store.edit(folder, this.readOnly()); break;
         case 'folder.delete': await this.store.delete(folder); break;
       }
@@ -139,6 +148,11 @@ export class FolderList {
   }
 
   /******************************* helpers *************************************** */
+  /** ion-item start padding: the default 16px plus one step per hierarchy level. */
+  protected indent(depth: number): string {
+    return `${16 + depth * 24}px`;
+  }
+
   protected hasRole(role: RoleName): boolean {
     return hasRole(role, this.currentUser());
   }

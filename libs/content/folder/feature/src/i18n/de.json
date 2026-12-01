@@ -21,6 +21,7 @@
     "label": {
       "choose": "Wähle eine Aktion"
     },
+    "open": "Ordner öffnen",
     "edit": "Ordner ändern",
     "delete": "Ordner löschen"
   },

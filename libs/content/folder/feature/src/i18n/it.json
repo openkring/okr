@@ -21,6 +21,7 @@
     "label": {
       "choose": "Scegliere un'azione"
     },
+    "open": "Aprire cartella",
     "edit": "Modificare cartella",
     "delete": "Eliminare cartella"
   },

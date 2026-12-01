@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { FolderModel } from '@okr/shared-models';
+
+import { buildFolderTreeRows } from './folder-tree.util';
+
+function folder(okey: string, name: string, parents: string[] = []): FolderModel {
+  const f = new FolderModel('scs');
+  f.okey = okey;
+  f.name = name;
+  f.parents = parents;
+  return f;
+}
+
+const shape = (rows: ReturnType<typeof buildFolderTreeRows>) => rows.map(r => `${'-'.repeat(r.depth)}${r.folder.name}${r.isMatch ? '' : '*'}`);
+
+describe('buildFolderTreeRows', () => {
+  const folders = [
+    folder('b', 'Bilder'),
+    folder('b24', '2024', ['b']),
+    folder('b23', '2023', ['b']),
+    folder('b23s', 'Sommer', ['b23']),
+    folder('a', 'Archiv'),
+    folder('d', 'dokumente'),
+  ];
+
+  it('returns an empty list for no folders', () => {
+    expect(buildFolderTreeRows([])).toEqual([]);
+  });
+
+  it('nests subfolders under their parent, siblings sorted by name', () => {
+    expect(shape(buildFolderTreeRows(folders))).toEqual([
+      'Archiv', 'Bilder', '-2023', '--Sommer', '-2024', 'dokumente',
+    ]);
+  });
+
+  it('does not depend on the input order', () => {
+    expect(shape(buildFolderTreeRows([...folders].reverse()))).toEqual(shape(buildFolderTreeRows(folders)));
+  });
+
+  it('shows a folder whose parent is missing as a top-level folder', () => {
+    expect(shape(buildFolderTreeRows([folder('x', 'Verwaist', ['gone']), folder('a', 'Archiv')]))).toEqual(['Archiv', 'Verwaist']);
+  });
+
+  it('places a folder with several parents once, under the first parent', () => {
+    const rows = buildFolderTreeRows([folder('p1', 'Eins'), folder('p2', 'Zwei'), folder('c', 'Kind', ['p2', 'p1'])]);
+    expect(shape(rows)).toEqual(['Eins', 'Zwei', '-Kind']);
+  });
+
+  it('ignores a folder that names itself as parent', () => {
+    expect(shape(buildFolderTreeRows([folder('s', 'Selbst', ['s'])]))).toEqual(['Selbst']);
+  });
+
+  it('shows every folder of a parent cycle exactly once', () => {
+    const rows = buildFolderTreeRows([folder('x', 'X', ['y']), folder('y', 'Y', ['x'])]);
+    expect(rows.map(r => r.folder.okey).sort()).toEqual(['x', 'y']);
+    expect(shape(rows)).toEqual(['X', '-Y']);
+  });
+
+  it('keeps the ancestors of a matching subfolder visible, marked as not matching', () => {
+    const rows = buildFolderTreeRows(folders, f => f.name === 'Sommer');
+    expect(shape(rows)).toEqual(['Bilder*', '-2023*', '--Sommer']);
+  });
+
+  it('does not add the subfolders of a matching folder unless they match', () => {
+    const rows = buildFolderTreeRows(folders, f => f.name === 'Bilder' || f.name === '2024');
+    expect(shape(rows)).toEqual(['Bilder', '-2024']);
+  });
+
+  it('returns nothing when no folder matches', () => {
+    expect(buildFolderTreeRows(folders, () => false)).toEqual([]);
+  });
+});
