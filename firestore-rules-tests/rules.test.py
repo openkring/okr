@@ -226,6 +226,18 @@ seed("folders/fRoomDelOwn",  {"tenants": ["t1"], "isArchived": False, "name": "R
 seed("folders/fRoomDelPriv", {"tenants": ["t1"], "isArchived": False, "name": "RDP", "ownerKey": "pA", "learningRoom": True})
 seed("folders/fRoomDelCA",   {"tenants": ["t1"], "isArchived": False, "name": "RDC", "ownerKey": "pA", "learningRoom": True})
 seed("folders/fT2", {"tenants": ["t2"], "isArchived": False, "name": "T2", "membersMayUpload": True, "ownerKey": "pB"})
+# spec 1.190 §5.5–5.8 (macOS file sync): a member may version, archive, move, add to and restore
+# colleagues' files in folders they may upload into. All docs by pC; caller is plain member userA (pA).
+seed("users/uidG2", {"tenants": ["t2"], "roles": {}, "firstName": "G2", "personKey": "pG2"})
+for _fk, _may in [("fUp", True), ("fUp2", True), ("fUp3", True), ("fUp4", True), ("fNo", False)]:
+    seed(f"folders/{_fk}", {"tenants": ["t1"], "isArchived": False, "name": _fk, "membersMayUpload": _may, "ownerKey": "pC"})
+for _dk, _fks, _arch in [("dCol", ["fUp"], False), ("dColArc", ["fUp"], False), ("dColMv", ["fUp"], False),
+                         ("dColAdd", ["fUp"], False), ("dTwo", ["fUp", "fUp2"], False),
+                         ("dTwoRm", ["fUp", "fUp2"], False), ("dThree", ["fUp", "fUp2", "fUp3"], False),
+                         ("dNo", ["fNo"], False),
+                         ("dFour", ["fUp", "fUp2", "fUp3", "fUp4"], False), ("dGone", ["fUp"], True)]:
+    seed(f"docs/{_dk}", {"tenants": ["t1"], "isArchived": _arch, "authorKey": "pC", "folderKeys": _fks,
+                         "fullPath": _dk, "title": _dk, "priorVersionKey": ""})
 # privacy 1.19 Phase 5B: erasure-log — CF-written evidence, tenant-admin read only.
 seed("erasure-log/elA", {"tenants": ["t1"], "isArchived": False, "tenantId": "t1",
                          "executedAt": "20260729120000", "pseudonym": "Gel\u00f6schtes Mitglied #abc12345",
@@ -987,6 +999,59 @@ single_cases = [
     ("userA(owner) DELETE own learningRoom folder -> DENY", False, DELETE, "folders/fRoomDelOwn", A, None, None),
     ("userP(privileged) DELETE learningRoom folder -> DENY", False, DELETE, "folders/fRoomDelPriv", P, None, None),
     ("userC(contentAdmin, non-owner) DELETE learningRoom folder -> ALLOW", True, DELETE, "folders/fRoomDelCA", C, None, None),
+    # spec 1.190 §5.5–5.8: member sync writes in upload folders. Denies first: the allow cases mutate the docs.
+    ("1.190 userA version of dNo (folder fNo) -> DENY", False, POST, "docs?documentId=vNo", A,
+     body({"tenants": ["t1"], "authorKey": "pA", "folderKeys": ["fNo"], "fullPath": "vNo", "priorVersionKey": "dNo"}), None),
+    ("1.190 userA version whose prior is archived -> DENY", False, POST, "docs?documentId=vGone", A,
+     body({"tenants": ["t1"], "authorKey": "pA", "folderKeys": ["fUp"], "fullPath": "vGone", "priorVersionKey": "dGone"}), None),
+    ("1.190 userA version into fUp whose prior is in fNo -> DENY", False, POST, "docs?documentId=vCross", A,
+     body({"tenants": ["t1"], "authorKey": "pA", "folderKeys": ["fUp"], "fullPath": "vCross", "priorVersionKey": "dNo"}), None),
+    ("1.190 userA version with nonexistent prior -> DENY", False, POST, "docs?documentId=vNope", A,
+     body({"tenants": ["t1"], "authorKey": "pA", "folderKeys": ["fUp"], "fullPath": "vNope", "priorVersionKey": "dNope"}), None),
+    ("1.190 userA version with authorKey pC -> DENY", False, POST, "docs?documentId=vForge", A,
+     body({"tenants": ["t1"], "authorKey": "pC", "folderKeys": ["fUp"], "fullPath": "vForge", "priorVersionKey": "dCol"}), None),
+    ("1.190 userA archive dNo (folder fNo) -> DENY", False, PATCH, "docs/dNo", A,
+     body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userA archive dFour (4 folders) -> DENY", False, PATCH, "docs/dFour", A,
+     body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userA archive dCol while changing title -> DENY", False, PATCH, "docs/dCol", A,
+     body({"isArchived": True, "title": "X"}), ["isArchived", "title"]),
+    ("1.190 userA move dCol fUp -> fNo -> DENY", False, PATCH, "docs/dCol", A,
+     body({"folderKeys": ["fNo"]}), ["folderKeys"]),
+    ("1.190 userA move dCol fUp -> fRoom (learning room) -> DENY", False, PATCH, "docs/dCol", A,
+     body({"folderKeys": ["fRoom"]}), ["folderKeys"]),
+    ("1.190 userA add fRoom (learning room) to dCol -> DENY", False, PATCH, "docs/dCol", A,
+     body({"folderKeys": ["fUp", "fRoom"]}), ["folderKeys"]),
+    ("1.190 userA rename dCol (title only) -> DENY", False, PATCH, "docs/dCol", A,
+     body({"title": "X"}), ["title"]),
+    ("1.190 userG2(t2) version of dCol in fUp -> DENY", False, POST, "docs?documentId=vT2", jwt("uidG2"),
+     body({"tenants": ["t2"], "authorKey": "pG2", "folderKeys": ["fUp"], "fullPath": "vT2", "priorVersionKey": "dCol"}), None),
+    ("1.190 userG2(t2) archive dCol -> DENY", False, PATCH, "docs/dCol", jwt("uidG2"),
+     body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userG2(t2) remove fUp2 from dTwo -> DENY", False, PATCH, "docs/dTwo", jwt("uidG2"),
+     body({"folderKeys": ["fUp"]}), ["folderKeys"]),
+    ("1.190 userG2(t2) move dCol fUp -> fUp2 -> DENY", False, PATCH, "docs/dCol", jwt("uidG2"),
+     body({"folderKeys": ["fUp2"]}), ["folderKeys"]),
+    ("1.190 userG2(t2) add fUp2 to dCol -> DENY", False, PATCH, "docs/dCol", jwt("uidG2"),
+     body({"folderKeys": ["fUp", "fUp2"]}), ["folderKeys"]),
+    ("1.190 userG2(t2) restore dGone into fUp -> DENY", False, PATCH, "docs/dGone", jwt("uidG2"),
+     body({"isArchived": False, "folderKeys": ["fUp"]}), ["isArchived", "folderKeys"]),
+    ("1.190 userA version of dCol in fUp -> ALLOW", True, POST, "docs?documentId=vCol", A,
+     body({"tenants": ["t1"], "authorKey": "pA", "folderKeys": ["fUp"], "fullPath": "vCol", "priorVersionKey": "dCol"}), None),
+    ("1.190 userA archive dColArc -> ALLOW", True, PATCH, "docs/dColArc", A,
+     body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userA archive dTwo (two upload folders) -> ALLOW", True, PATCH, "docs/dTwo", A,
+     body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userA archive dThree (three upload folders, the most supported) -> ALLOW", True, PATCH, "docs/dThree", A,
+     body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userA remove fUp2 from dTwoRm -> ALLOW", True, PATCH, "docs/dTwoRm", A,
+     body({"folderKeys": ["fUp"]}), ["folderKeys"]),
+    ("1.190 userA move dColMv fUp -> fUp2 -> ALLOW", True, PATCH, "docs/dColMv", A,
+     body({"folderKeys": ["fUp2"]}), ["folderKeys"]),
+    ("1.190 userA add fUp2 to dColAdd -> ALLOW", True, PATCH, "docs/dColAdd", A,
+     body({"folderKeys": ["fUp", "fUp2"]}), ["folderKeys"]),
+    ("1.190 userA restore archived dGone into fUp -> ALLOW", True, PATCH, "docs/dGone", A,
+     body({"isArchived": False, "folderKeys": ["fUp"]}), ["isArchived", "folderKeys"]),
     # spec 1.115 §7.2: groups — create by privileged/memberAdmin (no adminKeys); update/detach/delete by
     # privileged, memberAdmin or a person in the STORED adminKeys; no client may change adminKeys.
     ("userA(member) PATCH group name -> DENY", False, PATCH, "groups/gAdm", A,

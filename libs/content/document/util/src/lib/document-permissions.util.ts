@@ -53,3 +53,78 @@ export function canDeleteDocumentDirectly(doc?: DocumentModel, folder?: FolderMo
   return primaryFolderKey !== '' && primaryFolderKey === folder?.okey
     && ownerKey !== '' && ownerKey === currentUser?.personKey;
 }
+
+/**
+ * May the member put files into / take files out of this folder (spec 1.190 §5.5)?
+ * Mirrors `mayUploadInto` in `firestore.rules`: a folder that admits member uploads or that the
+ * caller owns, and no learning room. The tenant check of the rules is implicit — a client only
+ * ever reads folders of its own tenant.
+ *
+ * Keep in sync with firestore.rules.
+ */
+export function mayUploadIntoFolder(folder: FolderModel | undefined, currentUser: UserModel | undefined): boolean {
+  const personKey = currentUser?.personKey ?? '';
+  if (!folder || personKey === '') return false;
+  if (folder.learningRoom === true) return false;
+  return folder.membersMayUpload === true || (folder.ownerKey ?? '') === personKey;
+}
+
+/**
+ * May the user save a new version of `prior` into `folder` (a new doc, authored by the caller,
+ * whose priorVersionKey is `prior`)? The prior must be live and sit in that folder.
+ *
+ * Keep in sync with firestore.rules.
+ */
+export function canSaveNewVersion(prior: DocumentModel, folder: FolderModel | undefined, currentUser?: UserModel): boolean {
+  if (canManageDocuments(currentUser)) return true;
+  return mayUploadIntoFolder(folder, currentUser)
+    && prior.isArchived !== true
+    && (prior.folderKeys ?? []).includes(folder?.okey ?? '');
+}
+
+/**
+ * May the user archive the document? Every folder of `doc.folderKeys` (one to three) must be
+ * among `folders` and pass mayUploadIntoFolder.
+ *
+ * Keep in sync with firestore.rules.
+ */
+export function canArchiveDocument(doc: DocumentModel, folders: FolderModel[], currentUser?: UserModel): boolean {
+  if (canManageDocuments(currentUser)) return true;
+  const keys = doc.folderKeys ?? [];
+  if (keys.length < 1 || keys.length > 3) return false;
+  return keys.every((key) => mayUploadIntoFolder(folders.find((f) => f.okey === key), currentUser));
+}
+
+/**
+ * May the user take the document out of `folder` (its other folders stay)?
+ *
+ * Keep in sync with firestore.rules.
+ */
+export function canRemoveFromFolder(doc: DocumentModel, folder: FolderModel | undefined, currentUser?: UserModel): boolean {
+  if (canManageDocuments(currentUser)) return true;
+  return (doc.folderKeys ?? []).includes(folder?.okey ?? '') && mayUploadIntoFolder(folder, currentUser);
+}
+
+/**
+ * May the user move the document from folder `from` to folder `to` (one key swapped)?
+ *
+ * Keep in sync with firestore.rules.
+ */
+export function canMoveDocument(doc: DocumentModel, from: FolderModel | undefined, to: FolderModel | undefined, currentUser?: UserModel): boolean {
+  if (canManageDocuments(currentUser)) return true;
+  const keys = doc.folderKeys ?? [];
+  return keys.includes(from?.okey ?? '') && !keys.includes(to?.okey ?? '')
+    && mayUploadIntoFolder(from, currentUser) && mayUploadIntoFolder(to, currentUser);
+}
+
+/**
+ * May the user add the document to `folder` (the same content added again)? A live document gains
+ * one folder; an archived one is restored into exactly that folder.
+ *
+ * Keep in sync with firestore.rules.
+ */
+export function canAddToFolder(doc: DocumentModel, folder: FolderModel | undefined, currentUser?: UserModel): boolean {
+  if (canManageDocuments(currentUser)) return true;
+  if (!mayUploadIntoFolder(folder, currentUser)) return false;
+  return doc.isArchived === true || !(doc.folderKeys ?? []).includes(folder?.okey ?? '');
+}

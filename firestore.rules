@@ -288,6 +288,76 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/folders/$(folderKeys[0]))
         && folderData(folderKeys[0]).get('learningRoom', false) == true;
     }
+    // May the caller (a member) put files into / take files out of this folder (spec 1.190 §5.5)?
+    // A folder of their tenant that admits member uploads or that they own, and no learning room.
+    // A missing folder is an evaluation error, which denies — never a silent allow.
+    // Keep in sync with mayUploadIntoFolder in @okr/content-document-util.
+    function mayUploadInto(folderKey) {
+      return mayUploadIntoFor(folderKey, callerTenants(), callerPersonKey());
+    }
+    // `ts` = callerTenants(), `pk` = callerPersonKey() and the folder are bound once: a member write
+    // checks up to four folders, and every unbound call re-runs exists/get (1000-expression limit).
+    // learningRoom is read off the bound folder — the same test as inLearningRoom([folderKey]).
+    function mayUploadIntoFor(folderKey, ts, pk) {
+      let f = folderData(folderKey);
+      return (f.tenants.hasAny(ts) || f.tenants.hasAny(['system']))
+        && (f.get('membersMayUpload', false) == true || (pk != '' && f.get('ownerKey', '') == pk))
+        && f.get('learningRoom', false) != true;
+    }
+    // A new version (spec 1.190 §5.6): its priorVersionKey names a live doc of the tenant that sits
+    // in the folder the version is created in.
+    function priorVersionOk(priorKey, folderKey) {
+      return priorVersionOkAt(/databases/$(database)/documents/docs/$(priorKey), folderKey);
+    }
+    function priorVersionOkAt(path, folderKey) {
+      return exists(path) && priorVersionOkFor(get(path).data, folderKey);
+    }
+    function priorVersionOkFor(prior, folderKey) {
+      return belongsToTenant(prior)
+        && prior.get('isArchived', false) != true
+        && folderKey in prior.get('folderKeys', []);
+    }
+    // Member folder writes on docs of others (spec 1.190 §5.7–5.8): archive, remove one folder,
+    // move (one key swapped), add one folder, restore an archived doc into exactly one folder.
+    // `o` = stored, `n` = new data. Keep in sync with canArchiveDocument / canRemoveFromFolder /
+    // canMoveDocument / canAddToFolder in @okr/content-document-util.
+    function docMemberWriteOk(o, n) {
+      let ts = callerTenants();
+      let pk = callerPersonKey();
+      let keys = n.diff(o).affectedKeys();
+      return pk != ''
+        && (docMemberArchiveOk(o, keys, ts, pk)
+            || docMemberFolderChangeOk(o.get('folderKeys', []), n.get('folderKeys', []), keys, ts, pk)
+            || docMemberRestoreOk(o, n, keys, ts, pk));
+    }
+    // Archive: the keys getDeletePatch writes (tenantUpdate() keeps `tenants` from gaining entries);
+    // every folder of the doc — one to three, more are refused — must pass.
+    function docMemberArchiveOk(o, keys, ts, pk) {
+      let ks = o.get('folderKeys', []);
+      return keys.hasOnly(['isArchived', 'tenants'])
+        && ks.size() >= 1 && ks.size() <= 3
+        && mayUploadIntoFor(ks[0], ts, pk)
+        && (ks.size() < 2 || mayUploadIntoFor(ks[1], ts, pk))
+        && (ks.size() < 3 || mayUploadIntoFor(ks[2], ts, pk));
+    }
+    // Remove one folder / move one key a -> b / add one folder: only folderKeys changes.
+    function docMemberFolderChangeOk(ok, nk, keys, ts, pk) {
+      let gone = ok.removeAll(nk);
+      let added = nk.removeAll(ok);
+      return keys.hasOnly(['folderKeys'])
+        && gone.size() + added.size() >= 1
+        && gone.size() <= 1 && added.size() <= 1
+        && nk.size() == ok.size() - gone.size() + added.size()
+        && (gone.size() == 0 || mayUploadIntoFor(gone[0], ts, pk))
+        && (added.size() == 0 || mayUploadIntoFor(added[0], ts, pk));
+    }
+    // Restore an archived doc (the same content added again): new folderKeys == [k].
+    function docMemberRestoreOk(o, n, keys, ts, pk) {
+      return o.get('isArchived', false) == true
+        && keys.hasOnly(['isArchived', 'folderKeys'])
+        && n.get('folderKeys', []).size() == 1
+        && mayUploadIntoFor(n.folderKeys[0], ts, pk);
+    }
 
     // ============================================================================
     //  Public read — only what an unauthenticated client genuinely renders.
@@ -1361,12 +1431,13 @@ service cloud.firestore {
         isContentManager()
         || (request.resource.data.get('folderKeys', []).size() == 1
             && listingImageWriteOk(request.resource.data.folderKeys[0], request.resource.data.get('authorKey', ''), callerPersonKey()))
+        // member upload as themselves; a new version (spec 1.190) must name a live prior in that folder
         || (callerPersonKey() != ''
             && request.resource.data.get('authorKey', '') == callerPersonKey()
             && request.resource.data.get('folderKeys', []).size() == 1
-            && belongsToTenant(folderData(request.resource.data.folderKeys[0]))
-            && folderData(request.resource.data.folderKeys[0]).get('membersMayUpload', false) == true
-            && !inLearningRoom(request.resource.data.folderKeys)));
+            && mayUploadInto(request.resource.data.folderKeys[0])
+            && (request.resource.data.get('priorVersionKey', '') == ''
+                || priorVersionOk(request.resource.data.priorVersionKey, request.resource.data.folderKeys[0]))));
       // ratingCount/ratingSum are the onRatingWritten aggregate (Admin SDK, bypasses rules): no client
       // path but an admin's may change them (spec 1.115 §7.2). DocumentService.update never sends them.
       allow update: if tenantUpdate()
@@ -1388,7 +1459,9 @@ service cloud.firestore {
             && belongsToTenant(folderData(resource.data.folderKeys[0]))
             && folderData(resource.data.folderKeys[0]).get('ownerKey', '') == callerPersonKey()
             && request.resource.data.get('authorKey', '') == resource.data.get('authorKey', '')
-            && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', [])));
+            && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', []))
+        // spec 1.190: members archive / remove / move / add / restore files in folders they may upload into
+        || docMemberWriteOk(resource.data, request.resource.data));
       allow delete: if tenantDelete() && (
         isAdmin()
         || (resource.data.get('folderKeys', []).size() == 1

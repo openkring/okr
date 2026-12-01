@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DocumentModel, FolderModel, UserModel } from '@okr/shared-models';
-import { canDeleteDocument, canDeleteDocumentDirectly, canEditDocument, canUploadToFolder, isDocumentAuthor } from './document-permissions.util';
+import {
+  canAddToFolder, canArchiveDocument, canDeleteDocument, canDeleteDocumentDirectly, canEditDocument, canMoveDocument,
+  canRemoveFromFolder, canSaveNewVersion, canUploadToFolder, isDocumentAuthor, mayUploadIntoFolder
+} from './document-permissions.util';
 
 function user(roles: Record<string, boolean>, personKey = 'p1'): UserModel {
   return { roles, personKey } as unknown as UserModel;
@@ -82,5 +85,127 @@ describe('canDeleteDocumentDirectly', () => {
   it('denies legacy documents and folders without keys', () => {
     expect(canDeleteDocumentDirectly({} as DocumentModel, {} as FolderModel, user({}))).toBe(false);
     expect(canDeleteDocumentDirectly(undefined, undefined, member())).toBe(false);
+  });
+});
+
+// spec 1.190 §5.5–5.8 (macOS file sync): same scenarios as the firestore-rules-tests cases.
+// The caller is a plain member p1; every doc is by colleague pC.
+describe('member sync writes in upload folders (1.190)', () => {
+  const fUp = { okey: 'fUp', membersMayUpload: true, ownerKey: 'pC' } as FolderModel;
+  const fUp2 = { okey: 'fUp2', membersMayUpload: true, ownerKey: 'pC' } as FolderModel;
+  const fUp3 = { okey: 'fUp3', membersMayUpload: true, ownerKey: 'pC' } as FolderModel;
+  const fUp4 = { okey: 'fUp4', membersMayUpload: true, ownerKey: 'pC' } as FolderModel;
+  const fNo = { okey: 'fNo', membersMayUpload: false, ownerKey: 'pC' } as FolderModel;
+  const fOwn = { okey: 'fOwn', membersMayUpload: false, ownerKey: 'p1' } as FolderModel;
+  const fRoom = { okey: 'fRoom', membersMayUpload: true, ownerKey: 'p1', learningRoom: true } as FolderModel;
+  const doc = (folderKeys: string[], isArchived = false) => ({ authorKey: 'pC', folderKeys, isArchived } as DocumentModel);
+  const dCol = doc(['fUp']);
+  const dTwo = doc(['fUp', 'fUp2']);
+  const dNo = doc(['fNo']);
+  const dGone = doc(['fUp'], true);
+  const contentAdmin = () => user({ contentAdmin: true });
+
+  describe('mayUploadIntoFolder', () => {
+    it('admits upload folders and folders the member owns', () => {
+      expect(mayUploadIntoFolder(fUp, member())).toBe(true);
+      expect(mayUploadIntoFolder(fOwn, member())).toBe(true);
+    });
+    it('refuses closed folders, learning rooms, a missing folder and a caller without personKey', () => {
+      expect(mayUploadIntoFolder(fNo, member())).toBe(false);
+      expect(mayUploadIntoFolder(fRoom, member())).toBe(false);
+      expect(mayUploadIntoFolder(undefined, member())).toBe(false);
+      expect(mayUploadIntoFolder(fUp, user({ registered: true }, ''))).toBe(false);
+      expect(mayUploadIntoFolder(fUp, undefined)).toBe(false);
+    });
+  });
+
+  describe('canSaveNewVersion', () => {
+    it('lets a member save a new version of a colleague file in an upload folder', () => {
+      expect(canSaveNewVersion(dCol, fUp, member())).toBe(true);
+    });
+    it('refuses a version in a closed folder', () => {
+      expect(canSaveNewVersion(dNo, fNo, member())).toBe(false);
+    });
+    it('refuses a version whose prior is archived', () => {
+      expect(canSaveNewVersion(dGone, fUp, member())).toBe(false);
+    });
+    it('refuses a version into a folder the prior is not in', () => {
+      expect(canSaveNewVersion(dNo, fUp, member())).toBe(false);
+    });
+    it('refuses a version in a learning room', () => {
+      expect(canSaveNewVersion(doc(['fRoom']), fRoom, member())).toBe(false);
+    });
+    it('always lets a content admin', () => {
+      expect(canSaveNewVersion(dNo, fNo, contentAdmin())).toBe(true);
+    });
+  });
+
+  describe('canArchiveDocument', () => {
+    it('lets a member archive a file whose folders all admit uploads', () => {
+      expect(canArchiveDocument(dCol, [fUp], member())).toBe(true);
+      expect(canArchiveDocument(dTwo, [fUp, fUp2], member())).toBe(true);
+      expect(canArchiveDocument(doc(['fUp', 'fUp2', 'fUp3']), [fUp, fUp2, fUp3], member())).toBe(true);
+    });
+    it('refuses when one folder is closed or not given', () => {
+      expect(canArchiveDocument(dNo, [fNo], member())).toBe(false);
+      expect(canArchiveDocument(doc(['fUp', 'fNo']), [fUp, fNo], member())).toBe(false);
+      expect(canArchiveDocument(dTwo, [fUp], member())).toBe(false);
+    });
+    it('refuses more than three folders and a file without folder', () => {
+      expect(canArchiveDocument(doc(['fUp', 'fUp2', 'fUp3', 'fUp4']), [fUp, fUp2, fUp3, fUp4], member())).toBe(false);
+      expect(canArchiveDocument(doc([]), [], member())).toBe(false);
+    });
+    it('refuses a learning room and always lets a content admin', () => {
+      expect(canArchiveDocument(doc(['fRoom']), [fRoom], member())).toBe(false);
+      expect(canArchiveDocument(dNo, [], contentAdmin())).toBe(true);
+    });
+  });
+
+  describe('canRemoveFromFolder', () => {
+    it('lets a member take a file out of an upload folder it is in', () => {
+      expect(canRemoveFromFolder(dTwo, fUp2, member())).toBe(true);
+    });
+    it('refuses a closed folder, a folder the file is not in, and a learning room', () => {
+      expect(canRemoveFromFolder(doc(['fUp', 'fNo']), fNo, member())).toBe(false);
+      expect(canRemoveFromFolder(dCol, fUp2, member())).toBe(false);
+      expect(canRemoveFromFolder(doc(['fUp', 'fRoom']), fRoom, member())).toBe(false);
+    });
+    it('always lets a content admin', () => {
+      expect(canRemoveFromFolder(dNo, fNo, contentAdmin())).toBe(true);
+    });
+  });
+
+  describe('canMoveDocument', () => {
+    it('lets a member move a file between upload folders', () => {
+      expect(canMoveDocument(dCol, fUp, fUp2, member())).toBe(true);
+    });
+    it('refuses a closed or learning-room target, a closed source and a target it is already in', () => {
+      expect(canMoveDocument(dCol, fUp, fNo, member())).toBe(false);
+      expect(canMoveDocument(dCol, fUp, fRoom, member())).toBe(false);
+      expect(canMoveDocument(dNo, fNo, fUp, member())).toBe(false);
+      expect(canMoveDocument(dTwo, fUp, fUp2, member())).toBe(false);
+      expect(canMoveDocument(dCol, fUp2, fUp3, member())).toBe(false);
+    });
+    it('always lets a content admin', () => {
+      expect(canMoveDocument(dNo, fNo, fUp, contentAdmin())).toBe(true);
+    });
+  });
+
+  describe('canAddToFolder', () => {
+    it('lets a member add a file to another upload folder', () => {
+      expect(canAddToFolder(dCol, fUp2, member())).toBe(true);
+    });
+    it('lets a member restore an archived file into an upload folder', () => {
+      expect(canAddToFolder(dGone, fUp, member())).toBe(true);
+    });
+    it('refuses a closed folder, a learning room and a folder the file is already in', () => {
+      expect(canAddToFolder(dCol, fNo, member())).toBe(false);
+      expect(canAddToFolder(dCol, fRoom, member())).toBe(false);
+      expect(canAddToFolder(dCol, fUp, member())).toBe(false);
+      expect(canAddToFolder(dGone, fNo, member())).toBe(false);
+    });
+    it('always lets a content admin', () => {
+      expect(canAddToFolder(dCol, fNo, contentAdmin())).toBe(true);
+    });
   });
 });
