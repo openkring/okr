@@ -16,6 +16,7 @@ import { FeatureStore } from '@okr/tenant-feature';
 import { isWidgetVisible } from '@okr/tenant-util';
 
 import { PageStore } from './page.store';
+import { CONTENT_PAGE_ONLY_MENU_ITEMS } from './page-menu';
 
 /**
  * Section types that get a column of their own on the multi-column (lg) dashboard, left to right after
@@ -297,7 +298,7 @@ interface DashboardItem { section: SectionModel; order: number; hidden: boolean;
                   <ion-popover trigger="{{ popupId }}" triggerAction="click" [showBackdrop]="true" [dismissOnSelect]="true"  (ionPopoverDidDismiss)="onPopoverDismiss($event)" >
                     <ng-template>
                       <ion-content>
-                        <okr-menu [menuName]="contextMenuName" [toggleStates]="{ toggleEditMode: editMode() }"/>
+                        <okr-menu [menuName]="contextMenuName" [excludeNames]="hiddenMenuItems" [toggleStates]="{ toggleEditMode: editMode() }"/>
                       </ion-content>
                     </ng-template>
                   </ion-popover>
@@ -371,6 +372,8 @@ export class DashboardPage {
 
   // inputs
   public contextMenuName = input<string>();
+  /** `files-add` / `advent-preview` belong to the content page only; this page handles neither. */
+  protected readonly hiddenMenuItems = [...CONTENT_PAGE_ONLY_MENU_ITEMS];
   public color = input('secondary');
   public showMenu = input(true);
 
