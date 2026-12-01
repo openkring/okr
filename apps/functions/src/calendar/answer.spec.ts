@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FieldValue } from 'firebase-admin/firestore';
 import { Attendee, AvatarInfo } from '@okr/shared-models';
-import { REFUSAL_TEXT, answerCommentDoc, answerResultText, decideAnswer, linkRefusal, responseCommentKey, selfAnswerAttendees, selfAnswerInvitationFields } from './answer';
+import { JITSI_DOMAIN } from '@okr/shared-constants';
+import { decideGuestMeetingAccess, onlineMeetingRoomName, passExpiry, type GuestMeetingDecision } from './online-meeting.logic';
+import { REFUSAL_TEXT, answerModeOf, guestJoinOutcome, joinRefusalText, joinUrlOf, meetingBlockOf, answerCommentDoc, answerResultText, decideAnswer, linkRefusal, responseCommentKey, selfAnswerAttendees, selfAnswerInvitationFields } from './answer';
 
 const inv = { tenants: ['scs'], inviteeKey: 'p', caleventKey: 'e', state: 'pending' };
 const event = { name: 'test2', startDate: '20261001', startTime: '11:00' };
@@ -105,4 +107,106 @@ describe('selfAnswerInvitationFields', () => {
     expect(fields.respondedAt).toBe('20261101120000');
     expect(fields.actedByKey.isEqual(FieldValue.delete())).toBe(true);
   });
+});
+
+describe('answerModeOf', () => {
+  it('format=ics is the calendar download', () => expect(answerModeOf({ format: 'ics' })).toBe('ics'));
+  it('join=1 is the join mode', () => expect(answerModeOf({ join: '1' })).toBe('join'));
+  it('nothing is the page', () => expect(answerModeOf({})).toBe('page'));
+  it('other values are the page', () => {
+    expect(answerModeOf({ format: 'pdf' })).toBe('page');
+    expect(answerModeOf({ join: 'yes' })).toBe('page');
+    expect(answerModeOf({ join: ['1'] })).toBe('page');
+  });
+});
+
+describe('meetingBlockOf', () => {
+  const joinUrl = 'https://f/x?join=1';
+  const refused = (reason: Exclude<GuestMeetingDecision, { granted: true }>['reason']): GuestMeetingDecision => ({ granted: false, reason });
+  it('too-early → before with opensAt', () =>
+    expect(meetingBlockOf({ granted: false, reason: 'too-early', opensAt: '20261201184500' }, joinUrl)).toEqual({ kind: 'before', opensAt: '20261201184500' }));
+  it('granted → open with the join link', () =>
+    expect(meetingBlockOf({ granted: true, window: { opensAt: 'a', closesAt: 'b' } }, joinUrl)).toEqual({ kind: 'open', joinUrl }));
+  it('over → over', () => expect(meetingBlockOf(refused('over'), joinUrl)).toEqual({ kind: 'over' }));
+  it('everything else → no block', () => {
+    for (const reason of ['gone', 'cancelled', 'not-enabled', 'not-online', 'not-found', 'not-member'] as const) {
+      expect(meetingBlockOf(refused(reason), joinUrl)).toBeUndefined();
+    }
+  });
+  it('all-day online meeting shows no meeting block', () => {
+    const d = decideGuestMeetingAccess({
+      invitation: { tenants: ['scs'] },
+      event: { tenants: ['scs'], isOnlineMeeting: true, startDate: '20261201', startTime: '', durationMinutes: 0, fullDay: true },
+      videoOn: true, now: '20261201120000',
+    });
+    expect(d).toMatchObject({ granted: false, reason: 'not-online' });
+    expect(meetingBlockOf(d, joinUrl)).toBeUndefined();
+  });
+});
+
+describe('joinUrlOf', () => {
+  it('adds join=1 to the respond link', () => {
+    const url = new URL(joinUrlOf('https://f/invitationAnswer?i=inv1&s=a-b_c'));
+    expect(url.searchParams.get('join')).toBe('1');
+    expect(url.searchParams.get('i')).toBe('inv1');
+    expect(url.searchParams.get('s')).toBe('a-b_c');
+  });
+});
+
+describe('joinRefusalText', () => {
+  it('too early names the opening', () => expect(joinRefusalText('too-early', '20261201184500').message).toBe('Der Video-Raum öffnet am 01.12.2026 um 18:45.'));
+  it('over', () => expect(joinRefusalText('over').message).toBe('Das Treffen ist vorbei.'));
+  it('cancelled is the cancelled text', () => expect(joinRefusalText('cancelled')).toEqual(REFUSAL_TEXT.cancelled));
+  it('gone is the gone text', () => expect(joinRefusalText('gone')).toEqual(REFUSAL_TEXT.gone));
+  it('no video room otherwise', () => {
+    for (const reason of ['not-enabled', 'not-online', 'not-found', 'not-member'] as const) {
+      expect(joinRefusalText(reason).message).toBe('Für diesen Anlass gibt es keinen Video-Raum.');
+    }
+  });
+});
+
+describe('guestJoinOutcome', () => {
+  const SECRET = 'jitsi-secret';
+  const guestInv = { tenants: ['scs'], inviteeKey: 'p1', caleventKey: 'e1', state: 'pending', inviteeFirstName: 'Anna', inviteeLastName: 'Muster' };
+  const onlineEvent = { tenants: ['scs'], name: 'Vorstand', isOnlineMeeting: true, startDate: '20261201', startTime: '19:00', durationMinutes: 60, fullDay: false };
+  const NOW_EPOCH = 1_800_000_000;
+  const input = (o: Partial<Parameters<typeof guestJoinOutcome>[0]> = {}): Parameters<typeof guestJoinOutcome>[0] => ({
+    inv: guestInv, eventData: onlineEvent, videoOn: true, nowWall: '20261201190000', nowEpoch: NOW_EPOCH, jitsiSecret: SECRET, ...o,
+  });
+  const claims = (location: string): Record<string, any> => {
+    const jwt = new URL(location).searchParams.get('jwt') ?? '';
+    return JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8'));
+  };
+
+  it('inside the window: redirects into the members\' room with a guest pass', () => {
+    const out = guestJoinOutcome(input());
+    if (!('redirect' in out)) throw new Error('expected a redirect');
+    const room = onlineMeetingRoomName('scs', 'e1', SECRET);
+    expect(out.redirect.startsWith(`https://${JITSI_DOMAIN}/${room}?jwt=`)).toBe(true);
+    const c = claims(out.redirect);
+    expect(c['room']).toBe(room);
+    expect(c['context'].user).toEqual({ id: 'p1', name: 'Anna Muster (Gast)', moderator: false });
+    expect(c['nbf']).toBe(NOW_EPOCH - 60);
+    expect(c['exp']).toBe(passExpiry(NOW_EPOCH, '20261201190000', '20261201203000'));
+  });
+  it('does not ask whether the invitation can be answered: locked, declined, past answer cut-off still join', () => {
+    const out = guestJoinOutcome(input({ inv: { ...guestInv, isLocked: true, state: 'declined' }, eventData: { ...onlineEvent, isLocked: true } }));
+    expect('redirect' in out).toBe(true);
+  });
+  it('join inside window on the day after start', () => {
+    const out = guestJoinOutcome(input({ eventData: { ...onlineEvent, startTime: '23:30', durationMinutes: 90 }, nowWall: '20261202003000' }));
+    expect('redirect' in out).toBe(true);
+  });
+  it('too early: the opening time, no redirect', () => {
+    expect(guestJoinOutcome(input({ nowWall: '20261201180000' }))).toEqual(joinRefusalText('too-early', '20261201184500'));
+  });
+  it('over', () => expect(guestJoinOutcome(input({ nowWall: '20261201210000' }))).toEqual(joinRefusalText('over')));
+  it('archived invitation: gone', () => expect(guestJoinOutcome(input({ inv: { ...guestInv, isArchived: true } }))).toEqual(REFUSAL_TEXT.gone));
+  it('event of another tenant: no video room', () =>
+    expect(guestJoinOutcome(input({ eventData: { ...onlineEvent, tenants: ['kring'] } }))).toEqual(joinRefusalText('not-found')));
+  it('invitation with two tenants: no video room', () =>
+    expect(guestJoinOutcome(input({ inv: { ...guestInv, tenants: ['scs', 'kring'] } }))).toEqual(joinRefusalText('not-found')));
+  it('video off: no video room', () => expect(guestJoinOutcome(input({ videoOn: false }))).toEqual(joinRefusalText('not-enabled')));
+  it('cancelled: the cancelled text', () => expect(guestJoinOutcome(input({ eventData: { ...onlineEvent, state: 'cancelled' } }))).toEqual(REFUSAL_TEXT.cancelled));
+  it('missing invitee key: no pass', () => expect('redirect' in guestJoinOutcome(input({ inv: { ...guestInv, inviteeKey: '' } }))).toBe(false));
 });

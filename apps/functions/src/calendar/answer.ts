@@ -7,6 +7,10 @@
 // the signature and writes exactly what InvitationService.respond
 // writes in the app — invitation state + respondedAt, the event's attendee entry
 // (applyInvitationAnswer, in a transaction) and the answer comment on invitation.<okey>.
+//
+// GET has two more modes (spec 1.191 §7, §8; answer-modes.ts): `format=ics` serves the personal
+// calendar file, `join=1` («Beitreten») mints a guest pass and redirects into the members' video room.
+// A bad signature refuses every mode the same way. A POST is always an answer, whatever it carries.
 
 import { onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
@@ -16,7 +20,15 @@ import { applyInvitationAnswer, getEventLocationName } from '@okr/shared-util-co
 import { AvatarInfo, Attendee } from '@okr/shared-models';
 import { splitAttendees, stampActedBy } from '@okr/calendar-calevent-util';
 
-import { allowedAnswers, answerFunctionUrl, invitationLinkSecret, isAnswerChoice } from './answer-link';
+import { isVideoEnabledIn } from '@okr/video-util';
+import { zurichStoreDateTime } from '@okr/shared-util-core';
+
+import { allowedAnswers, answerFunctionUrl, invitationLinkSecret, isAnswerChoice, respondUrl } from './answer-link';
+import { AnswerMode, answerModeOf, calendarUrlOf, guestJoinOutcome, guestMeetingFactsOf, joinUrlOf, meetingBlockOf } from './answer-modes';
+import { toCalEventDoc } from './index';
+import { invitationIcs } from './invitation-ics';
+import { jitsiAppSecret } from './online-meeting';
+import { decideGuestMeetingAccess } from './online-meeting.logic';
 import { brandOf, eventUrl, NO_TENANT_LINKS, tenantLinks } from './deliver';
 import { AnswerableEvent, eventInTenant, InvitationDoc } from './invitation';
 import { answerPage, answerResultPage, Brand, eventWhen } from './mail';
@@ -30,6 +42,8 @@ const CF_NAME = 'invitationAnswer';
 // re-exported so existing importers keep working
 export type { AnswerRefusal };
 export { REFUSAL_TEXT };
+export type { AnswerMode, MeetingBlock } from './answer-modes';
+export { answerModeOf, guestJoinOutcome, joinRefusalText, joinUrlOf, meetingBlockOf } from './answer-modes';
 
 /**
  * Whether the invitation may still be answered (undefined = yes). Signature checking is separate, see linkRefusal.
@@ -138,7 +152,7 @@ async function recordAnswer(invRef: DocumentReference, eventRef: DocumentReferen
 }
 
 export const invitationAnswer = onRequest(
-  { region: REGION, secrets: [invitationLinkSecret], cors: false },
+  { region: REGION, secrets: [invitationLinkSecret, jitsiAppSecret], cors: false },
   async (req, res) => {
     res.set('Content-Type', 'text/html; charset=utf-8');
     res.set('Cache-Control', 'no-store');
@@ -152,6 +166,8 @@ export const invitationAnswer = onRequest(
     let brand: Brand = { appName: '' };
     try {
       const params = { method: req.method, query: req.query as Record<string, unknown>, body: req.body as Record<string, unknown> | undefined };
+      // the new modes are GET only; a POST is always an answer
+      const mode: AnswerMode = req.method === 'GET' ? answerModeOf(params.query) : 'page';
       const invitationKey = param(params, 'i');
       const answer = param(params, 'a');
       const signature = param(params, 's');
@@ -180,9 +196,48 @@ export const invitationAnswer = onRequest(
       const caleventKey = inv.caleventKey ?? '';
       const eventRef = caleventKey ? db.collection('calevents').doc(caleventKey) : undefined;
       const eventSnap = eventRef ? await eventRef.get() : undefined;
-      const event = eventInTenant(eventSnap?.data(), inv.tenants);
+      const eventData = eventSnap?.data();
+      const event = eventInTenant(eventData, inv.tenants);
+
+      // the personal link exactly as the email has it, so download and attachment are the same file
+      const personalUrl = (): string => respondUrl(answerFunctionUrl(projectID.value()), invitationKey, inv.inviteeKey ?? '', invitationLinkSecret.value());
+
+      if (mode === 'ics') {
+        // served whatever the answer state, lock or date — only a withdrawn invitation or a vanished event refuse
+        if (inv.isArchived) { refuse('gone'); return; }
+        if (!event || event.isArchived || !eventSnap) { refuse('eventGone'); return; }
+        const ics = invitationIcs(toCalEventDoc(eventSnap.id, eventData ?? {}), personalUrl());
+        res.set('Content-Type', 'text/calendar; charset=utf-8');
+        res.set('Content-Disposition', `attachment; filename="${ics.filename}"`);
+        res.status(200).send(ics.content);
+        return;
+      }
+
+      // read for GET only: a POST answers exactly as before, without the meeting
+      const videoOn = req.method === 'GET' && tenantId && event ? isVideoEnabledIn((await db.collection('app-config').doc(tenantId).get()).data()?.['enabledFeatures']) : false;
+      const nowWall = zurichStoreDateTime();
+
+      if (mode === 'join') {
+        // decided by the meeting window alone, never by decideAnswer (spec 1.191 §7)
+        const outcome = guestJoinOutcome({
+          inv, eventData: event ? eventData : undefined, videoOn, nowWall,
+          nowEpoch: Math.floor(Date.now() / 1000), jitsiSecret: jitsiAppSecret.value(),
+        });
+        if ('redirect' in outcome) {
+          logger.info(`${CF_NAME}: guest pass issued (tenant ${tenantId})`);
+          res.redirect(302, outcome.redirect);
+          return;
+        }
+        res.status(200).send(answerResultPage({ ...brand, ...outcome }));
+        return;
+      }
+
+      // the meeting block is decided apart from the answer: a closed invitation can still be joined
+      const meeting = req.method === 'GET'
+        ? meetingBlockOf(decideGuestMeetingAccess(guestMeetingFactsOf(inv, event ? eventData : undefined, videoOn, nowWall)), joinUrlOf(personalUrl()))
+        : undefined;
       const refusal = decideAnswer(inv, event, todayStoreDate());
-      if (refusal || !eventRef) { refuse(refusal ?? 'eventGone'); return; }
+      if ((refusal || !eventRef) && !meeting) { refuse(refusal ?? 'eventGone'); return; }
 
       if (req.method === 'GET') {
         res.status(200).send(answerPage({
@@ -190,10 +245,15 @@ export const invitationAnswer = onRequest(
           eventName: event?.name ?? '',
           when: eventWhen(event?.startDate, event?.startTime),
           location: getEventLocationName(event),
-          answers, state: inv.state, postUrl: answerFunctionUrl(projectID.value()), invitationKey, signature,
+          answers: refusal ? [] : answers,
+          answerNote: refusal ? REFUSAL_TEXT[refusal].message : undefined,
+          meeting,
+          calendarUrl: meeting?.kind === 'before' ? calendarUrlOf(personalUrl()) : undefined,
+          state: inv.state, postUrl: answerFunctionUrl(projectID.value()), invitationKey, signature,
         }));
         return;
       }
+      if (refusal || !eventRef) { refuse(refusal ?? 'eventGone'); return; }   // narrowing only, handled above
       if (!isAnswerChoice(answer)) { refuse('invalid', 403); return; }   // narrowing only, see linkRefusal
 
       const state = answer === 'accept' ? 'accepted' : 'declined';

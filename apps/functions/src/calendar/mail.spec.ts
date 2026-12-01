@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerPage, BANNER_TINT, answerResultPage, chatDigestEmail, tintOf, commentEmail, escapeHtml, eventWhen, invitationAnswerEmail, invitationEmail, mailingAnswerPage, PAGE_CONTENT_SLOT } from './mail';
+import { answerPage, meetingOpensText, BANNER_TINT, answerResultPage, chatDigestEmail, tintOf, commentEmail, escapeHtml, eventWhen, invitationAnswerEmail, invitationEmail, mailingAnswerPage, PAGE_CONTENT_SLOT } from './mail';
 
 const EVIL = '<script>alert("x")</script> & co';
 const base = { appName: 'Seeclub', brandColor: '#009D53', logoUrl: 'https://img.x/logo.png?w=96&fm=png', eventName: EVIL, when: '01.10.2026, 11:00', location: EVIL };
@@ -124,6 +124,53 @@ describe('answer pages', () => {
     const html = answerResultPage({ appName: 'Seeclub', brandColor: '#009D53', title: EVIL, message: EVIL });
     expect(html).not.toContain('<script>alert');
     expect(html).toContain(`bgcolor="${tintOf('#009d53', BANNER_TINT)}"`);
+  });
+});
+
+describe('meetingOpensText', () => {
+  it('names date and time of the opening', () => expect(meetingOpensText('20261201184500')).toBe('Der Video-Raum öffnet am 01.12.2026 um 18:45.'));
+});
+
+describe('answer page meeting block', () => {
+  const page = { ...base, postUrl: 'https://f/invitationAnswer', invitationKey: 'inv1', signature: 'sig' };
+  const joinUrl = 'https://f/invitationAnswer?i=inv1&s=sig&join=1';
+
+  it('open: a primary «Beitreten» link to joinUrl above the answer form', () => {
+    const html = answerPage({ ...page, answers: ['accept', 'decline'], meeting: { kind: 'open', joinUrl } });
+    expect(html).toContain('>Beitreten</a>');
+    expect(html).toContain('href="https://f/invitationAnswer?i=inv1&amp;s=sig&amp;join=1"');
+    expect(html.indexOf('Beitreten')).toBeLessThan(html.indexOf('<form'));
+  });
+  it('before: the opening time, and «In den Kalender» when a calendar link is given', () => {
+    const html = answerPage({ ...page, answers: ['accept', 'decline'], meeting: { kind: 'before', opensAt: '20261201184500' }, calendarUrl: 'https://f/a?format=ics' });
+    expect(html).toContain('Der Video-Raum öffnet am 01.12.2026 um 18:45.');
+    expect(html).toContain('>In den Kalender</a>');
+    expect(html).not.toContain('Beitreten');
+  });
+  it('over: the meeting is over', () => {
+    const html = answerPage({ ...page, answers: ['accept', 'decline'], meeting: { kind: 'over' } });
+    expect(html).toContain('Das Treffen ist vorbei.');
+    expect(html).not.toContain('Beitreten');
+  });
+  it('no meeting: no meeting block', () => {
+    const html = answerPage({ ...page, answers: ['accept', 'decline'] });
+    expect(html).not.toContain('Beitreten');
+    expect(html).not.toContain('Video-Raum');
+    expect(html).not.toContain('Treffen ist vorbei');
+  });
+  it('meeting block survives an answer refusal', () => {
+    const note = 'Die Antworten zu diesem Anlass sind geschlossen.';
+    const html = answerPage({ ...page, answers: [], answerNote: note, state: 'accepted', meeting: { kind: 'open', joinUrl } });
+    expect(html).toContain(note);
+    expect(html).toContain('>Beitreten</a>');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<form');
+    expect(html).not.toContain('name="s"');
+    expect(html).not.toContain('Antwort hier ändern');
+  });
+  it('escapes the answer note', () => {
+    const html = answerPage({ ...page, answers: [], answerNote: EVIL, meeting: { kind: 'over' } });
+    expect(html).not.toContain('<script>alert');
   });
 });
 

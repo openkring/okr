@@ -183,27 +183,59 @@ const CURRENT_ANSWER: Record<string, string> = {
   declined: 'Du hast bereits abgesagt. Du kannst deine Antwort hier ändern.',
 };
 
+/** What the answer page says about an online meeting's video room (spec 1.191 §7); none for any other event. */
+export type MeetingBlock = { kind: 'before'; opensAt: string } | { kind: 'open'; joinUrl: string } | { kind: 'over' };
+
+/** «Der Video-Raum öffnet am 01.12.2026 um 18:45.» — `opensAt` is a StoreDateTime, Zurich wall clock. */
+export function meetingOpensText(opensAt: string): string {
+  const date = convertDateFormatToString(opensAt, DateFormat.StoreDateTime, DateFormat.ViewDate, false);
+  const time = convertDateFormatToString(opensAt, DateFormat.StoreDateTime, DateFormat.Time, false);
+  return `Der Video-Raum öffnet am ${date} um ${time}.`;
+}
+
+export const MEETING_OVER_TEXT = 'Das Treffen ist vorbei.';
+
+function meetingBlock(p: Brand & { meeting?: MeetingBlock; calendarUrl?: string }): string {
+  const m = p.meeting;
+  if (!m) return '';
+  if (m.kind === 'open') return `<p>${button(m.joinUrl, 'Beitreten', primaryStyle(p))}</p>`;
+  if (m.kind === 'over') return `<p>${escapeHtml(MEETING_OVER_TEXT)}</p>`;
+  const calendar = p.calendarUrl ? `<p>${button(p.calendarUrl, 'In den Kalender', SECONDARY)}</p>` : '';
+  return `<p>${escapeHtml(meetingOpensText(m.opensAt))} Öffne diesen Link zu dieser Zeit nochmals.</p>${calendar}`;
+}
+
 /**
  * The answer page behind «Antworten». One form, one submit button per allowed answer — the
  * pressed button's name/value carries the answer. `answers` is both for a current link, only the
- * signed one for a legacy link.
+ * signed one for a legacy link. An online meeting adds its block above the form (spec 1.191 §7); an
+ * invitation that can no longer be answered but can still be joined comes with `answers: []` and
+ * `answerNote` (the refusal text) instead of the form.
  */
-export function answerPage(p: EventSummary & { answers: ('accept' | 'decline')[]; state?: string; postUrl: string; invitationKey: string; signature: string }): string {
-  const current = p.state ? CURRENT_ANSWER[p.state] : undefined;
+export function answerPage(p: EventSummary & {
+  answers: ('accept' | 'decline')[]; state?: string; postUrl: string; invitationKey: string; signature: string;
+  meeting?: MeetingBlock; answerNote?: string; calendarUrl?: string;
+}): string {
+  const canAnswer = p.answers.length > 0;
+  const current = canAnswer && p.state ? CURRENT_ANSWER[p.state] : undefined;
   const submit = (answer: 'accept' | 'decline', label: string, style: string): string =>
     p.answers.includes(answer)
       ? `<button type="submit" name="a" value="${answer}" style="${style}border:0;cursor:pointer;font-size:16px;font-family:inherit;">${label}</button>`
       : '';
+  const form = canAnswer
+    ? `<form method="post" action="${escapeHtml(p.postUrl)}">`
+      + `<input type="hidden" name="i" value="${escapeHtml(p.invitationKey)}">`
+      + `<input type="hidden" name="s" value="${escapeHtml(p.signature)}">`
+      + submit('accept', 'Ich nehme teil', primaryStyle(p))
+      + submit('decline', 'Ich nehme nicht teil', SECONDARY)
+      + `</form>`
+    : '';
   return layout(p,
-    `<h1 style="font-size:20px;margin:0 0 8px;">Nimmst du teil?</h1>`
+    `<h1 style="font-size:20px;margin:0 0 8px;">${canAnswer ? 'Nimmst du teil?' : 'Deine Einladung'}</h1>`
     + eventBlock(p)
+    + meetingBlock(p)
+    + (p.answerNote ? `<p style="color:#57606a;">${escapeHtml(p.answerNote)}</p>` : '')
     + (current ? `<p style="color:#57606a;">${current}</p>` : '')
-    + `<form method="post" action="${escapeHtml(p.postUrl)}">`
-    + `<input type="hidden" name="i" value="${escapeHtml(p.invitationKey)}">`
-    + `<input type="hidden" name="s" value="${escapeHtml(p.signature)}">`
-    + submit('accept', 'Ich nehme teil', primaryStyle(p))
-    + submit('decline', 'Ich nehme nicht teil', SECONDARY)
-    + `</form>`);
+    + form);
 }
 
 const MAILING_STATE: Record<'accepted' | 'waiting' | 'declined' | 'open', string> = {
