@@ -1,0 +1,56 @@
+import { describe, it, expect } from 'vitest';
+import { DocumentModel } from '@okr/shared-models';
+import { buildUploadedDocument, contentDocumentPath, planUpload, UploadedDocumentInput } from './document-upload.util';
+
+const HASH = 'a'.repeat(64);
+const input = (over: Partial<UploadedDocumentInput> = {}): UploadedDocumentInput => ({
+  tenantId: 'scs', fullPath: 'p', fileName: 'Bericht.pdf', mimeType: 'application/pdf', size: 12, hash: HASH,
+  url: 'https://x', folderKeys: ['f1'], author: { personKey: 'p1', firstName: 'Ann', lastName: 'Muster' }, today: '20261201', ...over,
+});
+const doc = (over: Partial<DocumentModel> = {}): DocumentModel => Object.assign(new DocumentModel('scs'), { okey: HASH, ...over });
+
+describe('contentDocumentPath', () => {
+  it('sanitises the file name', () => {
+    expect(contentDocumentPath('scs', HASH, 'Bericht Ä.pdf')).toBe(`tenant/scs/document/${HASH}/Bericht-A.pdf`);
+  });
+});
+
+describe('buildUploadedDocument', () => {
+  it('uses the hash as okey and hash, version 1.0 without prior', () => {
+    const d = buildUploadedDocument(input());
+    expect(d.okey).toBe(HASH);
+    expect(d.hash).toBe(HASH);
+    expect(d.version).toBe('1.0');
+    expect(d.priorVersionKey).toBe('');
+    expect(d.title).toBe('Bericht');
+    expect(d.folderKeys).toEqual(['f1']);
+    expect(d.authorName).toBe('Ann Muster');
+    expect(d.tenants).toEqual(['scs']);
+  });
+  it('keeps title and bumps the minor version of a prior, taking folderKeys from the argument', () => {
+    const prior = doc({ okey: 'old', title: 'Mein Titel', description: 'd', altText: 'a', version: '1.0', folderKeys: ['x'] });
+    const d = buildUploadedDocument(input({ prior, folderKeys: ['f2'] }));
+    expect(d.title).toBe('Mein Titel');
+    expect(d.version).toBe('1.1');
+    expect(d.priorVersionKey).toBe('old');
+    expect(d.folderKeys).toEqual(['f2']);
+  });
+  it('falls back to today for an unparseable prior version', () => {
+    expect(buildUploadedDocument(input({ prior: doc({ okey: 'o', version: '20260101' }) })).version).toBe('20261201');
+  });
+  it('resolves a missing mime type from the extension', () => {
+    expect(buildUploadedDocument(input({ fileName: 'IMG_1.heic', mimeType: '' })).mimeType).toBe('image/heic');
+  });
+});
+
+describe('planUpload', () => {
+  it('create when nothing exists', () => expect(planUpload(HASH, undefined, 'f1')).toEqual({ op: 'create' }));
+  it('refused when the read was refused', () => expect(planUpload(HASH, 'unreadable', 'f1')).toEqual({ op: 'refused' }));
+  it('none when already in the folder', () => expect(planUpload(HASH, doc({ folderKeys: ['f1'] }), 'f1')).toEqual({ op: 'none' }));
+  it('addFolder when live and not in the folder', () => expect(planUpload(HASH, doc({ folderKeys: ['f2'] }), 'f1')).toEqual({ op: 'addFolder' }));
+  it('restore when archived', () => expect(planUpload(HASH, doc({ isArchived: true, folderKeys: ['f2'] }), 'f1')).toEqual({ op: 'restore' }));
+  it('create for new and none for existing at the virtual root', () => {
+    expect(planUpload(HASH, undefined, '')).toEqual({ op: 'create' });
+    expect(planUpload(HASH, doc(), '')).toEqual({ op: 'none' });
+  });
+});

@@ -9,12 +9,12 @@ import { NAME_LENGTH } from '@okr/shared-constants';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { CategoryListModel, DocumentCollection, DocumentModel, DocumentModelName, FolderModel } from '@okr/shared-models';
-import { chipMatches, debugItemLoaded, debugListLoaded, fileName, getSystemQuery, nameMatches, sanitizeFileName } from '@okr/shared-util-core';
+import { chipMatches, debugItemLoaded, debugListLoaded, fileName, getFileHash, getSystemQuery, getTodayStr, nameMatches } from '@okr/shared-util-core';
 import { confirm, AppNavigationService, downloadFile, okrPrompt } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
 import { DocumentService } from '@okr/content-document-data-access';
-import { canDeleteDocumentDirectly, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches } from '@okr/content-document-util';
+import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planUpload } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
 import { canWriteFolderDirectly, FOLDER_I18N_KEYS, FolderI18n, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
@@ -378,21 +378,35 @@ export const DocumentStore = signalStore(
         const currentUser = store.currentUser();
         if (!currentUser) return;
         const tenantId = store.tenantId();
-        const folderKey = store.listId().startsWith('f:') ? store.listId().substring(2) : undefined;
-        const basePath = `tenant/${tenantId}/${DocumentModelName}`;
+        const folderKey = store.listId().startsWith('f:') ? store.listId().substring(2) : '';
+        const author = { personKey: currentUser.personKey, firstName: currentUser.firstName, lastName: currentUser.lastName };
 
         for (const file of files) {
-          const fullPath = `${basePath}/${sanitizeFileName(file.name)}`;
-          const downloadUrl = await store.uploadService.uploadFile(file, fullPath, file.name);
-          if (!downloadUrl) continue;
-
-          const doc = await store.documentService.getDocumentFromFile(file, fullPath);
-          doc.folderKeys = folderKey ? [folderKey] : [];
-          doc.authorKey = currentUser.personKey;
-          doc.authorName = `${currentUser.firstName} ${currentUser.lastName}`;
-          doc.priorVersionKey = '';
-          doc.version = '1.0';
-          await store.documentService.create(doc, currentUser);
+          // the content hash is the document's key: the same content is the same document
+          const hash = await getFileHash(file);
+          let existing: DocumentModel | undefined | 'unreadable';
+          try {
+            existing = await firstValueFrom(store.documentService.read(hash));
+          } catch {
+            existing = 'unreadable'; // refused read: the content belongs to another tenant
+          }
+          const plan = planUpload(hash, existing, folderKey);
+          if (plan.op === 'create') {
+            const fullPath = contentDocumentPath(store.tenantId(), hash, file.name);
+            const downloadUrl = await store.uploadService.uploadFile(file, fullPath, file.name);
+            if (!downloadUrl) continue;
+            const doc = buildUploadedDocument({
+              tenantId: store.tenantId(), fullPath, fileName: file.name, mimeType: file.type, size: file.size,
+              hash, url: downloadUrl, folderKeys: folderKey ? [folderKey] : [], author, today: getTodayStr(),
+            });
+            await store.documentService.create(doc, currentUser);
+          } else if (plan.op === 'addFolder' && existing && existing !== 'unreadable') {
+            await store.documentService.update({ ...existing, folderKeys: [...(existing.folderKeys ?? []), folderKey] }, currentUser);
+          } else if (plan.op === 'restore' && existing && existing !== 'unreadable') {
+            await store.documentService.update({ ...existing, isArchived: false, folderKeys: [folderKey] }, currentUser);
+          } else if (plan.op === 'refused') {
+            console.warn(`DocumentStore.addFiles: ${file.name} belongs to another tenant, skipped`);
+          }
         }
         store.documentsResource.reload();
       },
