@@ -24,6 +24,9 @@ import { FileViewService } from './file-view.service';
 /** vtracer takes raster input only — mirrors the guard in the vectorizeDocument CF. */
 const VECTORIZABLE_MIME_TYPES = ['image/jpeg', 'image/png'];
 
+/** md and up: the filter row starts visible there (phones keep the room for the list). */
+const FILTER_VISIBLE_AT_START = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches === true;
+
 /** How long a press must last to count as a long-press (opens the item's actions, spec 1.189 Q5). */
 const LONG_PRESS_MS = 500;
 
@@ -91,7 +94,7 @@ const LONG_PRESS_MS = 500;
       }
       @if(contextMenuName() !== 'disable') {
         <ion-buttons slot="end">
-          @if(hasSidebar()) {
+          @if(hasSidebar() && sidebarHasTree()) {
             <!-- the folder sidebar exists from xl up only (beside the app menu, lg leaves too little room for the files), so its toggle does too -->
             <ion-button class="ion-hide-lg-down" (click)="sidebarOpen.set(!sidebarOpen())">
               <ion-icon slot="icon-only" src="{{ 'menu' | svgIcon }}" />
@@ -122,12 +125,12 @@ const LONG_PRESS_MS = 500;
       }
     </ion-toolbar>
 
-    <!-- search and filters — always visible from md up; on smaller screens hidden by default
-         and toggled via the context-menu 'toggleFilter' action. Hiding clears the filters; the
-         @for over filterResetCount re-creates okr-list-filter so its searchbar text is cleared too. -->
+    <!-- search and filters — toggled by the context-menu 'toggleFilter' action on every width; visible at
+         the start from md up unless the view switched them off (showFilterBar). Hiding clears the
+         filters; the @for over filterResetCount re-creates okr-list-filter so its searchbar is cleared too. -->
     @for(resetCount of [filterResetCount()]; track resetCount) {
-      @if(viewConfig().showFilterBar) {
-      <okr-list-filter [class.ion-hide-sm-down]="!showFilter()"
+      @if(showFilter()) {
+      <okr-list-filter
         (searchTermChanged)="onSearchtermChange($event)"
         (tagChanged)="onTagSelected($event)" [tags]="tags()"
         (typeChanged)="onTypeSelected($event)" [types]="types()"
@@ -373,7 +376,12 @@ export class DocumentList {
   protected readonly currentUser = computed(() => this.store.appStore.currentUser());
   public isListView = linkedSignal(() => (this.config()?.view ?? this.viewParam() ?? this.view()) === 'list');
   // filter row hidden by default; toggled via the context-menu 'toggleFilter' action
-  protected readonly showFilter = signal(false);
+  /**
+   * Whether the filter row shows. Visible at the start from md up unless the view switched it off, hidden on
+   * phones. Until spec 1.189 the row was forced visible from md up, so «Filter ausblenden» did nothing on a
+   * desktop; now the toggle decides on every width.
+   */
+  protected readonly showFilter = linkedSignal(() => this.viewConfig().showFilterBar && FILTER_VISIBLE_AT_START);
   // bumped on every hide, so okr-list-filter is re-created with an empty searchbar
   protected readonly filterResetCount = signal(0);
   // read-only by default: tapping a folder navigates into it, tapping a file opens the viewer overlay.
@@ -400,7 +408,13 @@ export class DocumentList {
   /** a folder browser (root or a folder) in its own screen — not the group view's embedded list */
   protected readonly hasSidebar = computed(() =>
     this.contextMenuName() !== 'disable' && (this.isRoot() || this.folderKey() !== undefined));
-  protected readonly showSidebar = computed(() => this.hasSidebar() && this.sidebarOpen() && this.sidebarRows().length > 0);
+  protected readonly showSidebar = computed(() => this.hasSidebar() && this.sidebarOpen() && this.sidebarHasTree());
+  /**
+   * The tree is worth a sidebar only with sub-folders below the start: at the root any folder, below a
+   * locked start folder more than the start itself (a view of one folder showed a one-row sidebar).
+   */
+  protected readonly sidebarHasTree = computed(() =>
+    this.sidebarRows().length > (this.sidebarStartKey() === ROOT_LIST_ID ? 0 : 1));
   /** the tree starts at the root, or at the start folder of a locked view (which then cannot be left) */
   private readonly sidebarStartKey = computed(() => this.store.lockFolderKey() || (this.startedAtRoot() ? ROOT_LIST_ID : this.listId().substring(2)));
   protected readonly sidebarRows = computed(() => {
