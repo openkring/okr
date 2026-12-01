@@ -368,5 +368,13 @@
       "running": "{done} von {count} angelegt …",
       "conf": "{done} von {count} Dokumenten angelegt."
     }
+  },
+  "viewer": {
+    "open": "Im Browser öffnen",
+    "close": "Schliessen",
+    "linkCopied": "Der Link ist kopiert.",
+    "videoError": "Das Video kann gerade nicht abgespielt werden.",
+    "videoUnavailable": "Das Video ist gerade nicht verfügbar. Versuche es bitte später noch einmal.",
+    "videoPending": "Das Video wird noch aufbereitet. Schau bitte in ein paar Minuten wieder vorbei."
   }
 }

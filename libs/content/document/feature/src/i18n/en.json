@@ -368,5 +368,13 @@
       "running": "{done} of {count} created …",
       "conf": "{done} of {count} documents created."
     }
+  },
+  "viewer": {
+    "open": "Open in browser",
+    "close": "Close",
+    "linkCopied": "The link is copied.",
+    "videoError": "The video can't be played right now.",
+    "videoUnavailable": "The video isn't available right now. Please try again later.",
+    "videoPending": "The video is still being prepared. Please check back in a few minutes."
   }
 }

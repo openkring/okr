@@ -9,15 +9,18 @@ import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCo
 import { DocumentModel, FolderModel, IMAGE_STYLE_SHAPE, ImageConfig, RoleName } from '@okr/shared-models';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
-import { EmptyList, ListFilter, openImageGallery, Spinner } from '@okr/shared-ui';
-import { copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, persistedSignal } from '@okr/shared-util-angular';
+import { EmptyList, ListFilter, openImageGallery, showPdfView, showVideoView, Spinner } from '@okr/shared-ui';
+import { copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, persistedSignal, showToast } from '@okr/shared-util-angular';
 import { TranslatePipe } from '@okr/shared-i18n';
-import { getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
+import { fileName, getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, isRootListId, parseFilesConfig, ROOT_LIST_ID, toGalleryImage } from '@okr/content-document-util';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, hasRendering, isRootListId, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys } from '@okr/content-folder-util';
+
+import { VideoUrlService } from '@okr/content-document-data-access';
+import { isPrivateVideo } from '@okr/cms-section-util';
 
 import { DocumentStore } from './document.store';
 import { FileViewService } from './file-view.service';
@@ -312,6 +315,7 @@ export class DocumentList {
   private readonly route = inject(ActivatedRoute);
   private readonly toastController = inject(ToastController);
   private readonly fileViewService = inject(FileViewService);
+  private readonly videoUrls = inject(VideoUrlService);
   private readonly menuItemsStore = inject(MenuItemsStore);
 
   // inputs
@@ -680,16 +684,52 @@ export class DocumentList {
   }
 
   /**
-   * Read-only tap on a file: show it in the same full-screen overlay the article section uses
-   * (prev/next across the sibling images of this folder, download). Non-image files (pdf, office,
-   * …) have no image rendering — open them in the browser instead.
+   * Read-only tap on a file (spec 1.189): open it in a viewer inside the app — an image in the gallery
+   * overlay (prev/next across the sibling images), a PDF in the PDF viewer, a video in the full-screen
+   * player (as the album plays it). Other files (office, archives, …) have no in-app viewer and open in
+   * the browser as before.
    */
   private async openViewer(document: DocumentModel): Promise<void> {
-    if (!document.mimeType.startsWith('image/')) {
+    const mime = document.mimeType ?? '';
+    if (mime.startsWith('image/')) {
+      await openImageGallery(this.modalController, this.galleryImages(), toGalleryImage(document), IMAGE_STYLE_SHAPE);
+    } else if (mime === 'application/pdf' && document.url) {
+      await showPdfView(this.modalController, document.url, {
+        title: document.title || fileName(document.fullPath), open: this.store.i18n.viewer_open(), download: this.store.i18n.download(),
+      });
+    } else if (mime.startsWith('video/')) {
+      await this.openVideo(document);
+    } else {
       await this.store.preview(document, false);
+    }
+  }
+
+  /** The album's video path: a private video plays from a signed URL, a legacy one from its mp4 rendering. */
+  private async openVideo(document: DocumentModel): Promise<void> {
+    const labels = {
+      title: document.title || fileName(document.fullPath),
+      download: this.store.i18n.download(),
+      close: this.store.i18n.viewer_close(),
+      error: this.store.i18n.viewer_video_error(),
+      copyLink: this.store.i18n.folder_link(),
+      linkCopied: this.store.i18n.viewer_link_copied(),
+    };
+    if (isPrivateVideo(document)) {
+      const signed = await this.videoUrls.forPlayback(document.okey).catch(() => undefined);
+      if (!signed) {
+        await showToast(this.toastController, this.store.i18n.viewer_video_unavailable());
+        return;
+      }
+      // the canonical link, not the signed URL: it outlives the signing window and re-checks access
+      await showVideoView(this.modalController, { playUrl: signed.playback.url }, signed.downloadUrl ?? '', labels,
+        videoLink(this.store.appStore.appOrigin(), document.okey));
       return;
     }
-    await openImageGallery(this.modalController, this.galleryImages(), toGalleryImage(document), IMAGE_STYLE_SHAPE);
+    if (!hasRendering(document, 'mp4')) {
+      await showToast(this.toastController, this.store.i18n.viewer_video_pending());
+      return;
+    }
+    await showVideoView(this.modalController, { storagePath: resolveRendering(document, 'mp4') }, document.url, labels);
   }
 
   /** Every image of the current (filtered) list, in display order — the viewer's prev/next range. */
