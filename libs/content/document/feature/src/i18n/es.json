@@ -1,5 +1,6 @@
 {
   "documents": "Documentos",
+  "root": "Todos los archivos",
   "revisions": "Versiones",
   "empty": "No se encontraron documentos.",
   "name": "Nombre de archivo",

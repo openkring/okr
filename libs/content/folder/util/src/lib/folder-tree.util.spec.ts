@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FolderModel } from '@okr/shared-models';
 
-import { buildFolderTreeRows } from './folder-tree.util';
+import { buildFolderTreeRows, rootFolders } from './folder-tree.util';
 
 function folder(okey: string, name: string, parents: string[] = []): FolderModel {
   const f = new FolderModel('scs');
@@ -68,5 +68,24 @@ describe('buildFolderTreeRows', () => {
 
   it('returns nothing when no folder matches', () => {
     expect(buildFolderTreeRows(folders, () => false)).toEqual([]);
+  });
+});
+
+describe('rootFolders', () => {
+  it('returns the top-level folders sorted by name, without their subfolders', () => {
+    const result = rootFolders([folder('b', 'Bilder'), folder('a', 'Archiv'), folder('c', '2024', ['b'])]);
+    expect(result.map(f => f.okey)).toEqual(['a', 'b']);
+  });
+
+  it('treats a folder whose parent is missing as a root folder', () => {
+    expect(rootFolders([folder('x', 'Verwaist', ['gone'])]).map(f => f.okey)).toEqual(['x']);
+  });
+
+  it('shows a parent cycle once', () => {
+    expect(rootFolders([folder('x', 'X', ['y']), folder('y', 'Y', ['x'])]).map(f => f.okey)).toEqual(['x']);
+  });
+
+  it('returns nothing for no folders', () => {
+    expect(rootFolders([])).toEqual([]);
   });
 });

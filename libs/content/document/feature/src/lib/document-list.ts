@@ -12,8 +12,8 @@ import { createActionSheetButton, createActionSheetOptions, error, keepDefaultTr
 import { hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu } from '@okr/cms-menu-feature';
-import { FolderBreadcrumb } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, parseMimeFilter, toGalleryImage } from '@okr/content-document-util';
+import { FolderBreadcrumb, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, isRootListId, parseMimeFilter, ROOT_LIST_ID, toGalleryImage } from '@okr/content-document-util';
 import { canEditFolder } from '@okr/content-folder-util';
 
 import { DocumentStore } from './document.store';
@@ -61,8 +61,10 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
       <ion-title>
         @if(folderKey(); as fkey) {
           @if(currentUser()) {
-            <okr-folder-breadcrumb [folderKey]="fkey" (folderSelected)="onFolderSelected($event)" />
+            <okr-folder-breadcrumb [folderKey]="fkey" [rootLabel]="startedAtRoot() ? store.i18n.root() : ''" (folderSelected)="onFolderSelected($event)" />
           }
+        } @else if (isRoot()) {
+          {{ store.i18n.root() }}
         } @else {
           {{ filteredDocumentsCount() }}/{{ documentsCount() }} {{ store.i18n.documents() }}
         }
@@ -314,6 +316,10 @@ export class DocumentList {
   protected readonly canUpload = computed(() => canUploadToFolder(this.currentFolder(), this.currentUser(), this.groupAdmin()));
   protected readonly popupId = contextMenuId('c_docs');
   protected readonly folderKey = computed(() => this.getFolderName(this.store.listId()));
+  /** the virtual root folder is on screen (spec 1.189) */
+  protected readonly isRoot = computed(() => isRootListId(this.store.listId()));
+  /** the browser was opened at the root, so its subfolders get a root crumb to return to it */
+  protected readonly startedAtRoot = computed(() => isRootListId(this.listId()));
 
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
@@ -325,7 +331,7 @@ export class DocumentList {
 
   /******************************** setters (filter) ******************************************* */
   protected onFolderSelected(key: string): void {
-    this.store.setListId(`f:${key}`);
+    this.store.setListId(key === ROOT_CRUMB_KEY ? ROOT_LIST_ID : `f:${key}`);
   }
 
   protected onSubfolderClick(key: string): void {

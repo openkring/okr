@@ -5,6 +5,9 @@ import { IonBreadcrumb, IonBreadcrumbs, IonContent, IonItem, IonLabel, IonList, 
 import { FolderModel } from '@okr/shared-models';
 import { FolderService } from '@okr/content-folder-data-access';
 
+/** Emitted by `folderSelected` for the root crumb (see `rootLabel`). No folder has an empty okey. */
+export const ROOT_CRUMB_KEY = '';
+
 /** From this width on the full trail is shown; below it collapses to `… › current folder`. */
 const FULL_TRAIL_MEDIA_QUERY = '(min-width: 992px)';
 
@@ -51,9 +54,24 @@ export class FolderBreadcrumb {
   private readonly folderService = inject(FolderService);
 
   public readonly folderKey = input.required<string>();
+  /**
+   * Label of a leading crumb for the file browser's virtual root folder (spec 1.189), e.g.
+   * «Alle Dateien». Empty (default) = no root crumb. Selecting it emits `ROOT_CRUMB_KEY`.
+   */
+  public readonly rootLabel = input('');
   public readonly folderSelected = output<string>();
 
-  protected readonly breadcrumbs = signal<FolderModel[]>([]);
+  /** the folder trail as loaded, root → … → current */
+  private readonly trail = signal<FolderModel[]>([]);
+  /** the trail plus, when `rootLabel` is set, the root crumb in front */
+  protected readonly breadcrumbs = computed(() => {
+    const label = this.rootLabel();
+    if (!label) return this.trail();
+    const root = new FolderModel('');
+    root.okey = ROOT_CRUMB_KEY;
+    root.name = label;
+    return [root, ...this.trail()];
+  });
   protected readonly popoverEvent = signal<Event | undefined>(undefined);
   private readonly showFullTrail = signal(true);
 
@@ -75,12 +93,12 @@ export class FolderBreadcrumb {
       const key = this.folderKey();
       if (key) {
         this.folderService.loadBreadcrumbTrail(key)
-          .then(trail => this.breadcrumbs.set(trail))
+          .then(trail => this.trail.set(trail))
           // A transient permission denial (auth-restore / reconnect window) must not
           // surface as an uncaught promise rejection; drop to an empty trail instead.
-          .catch(() => this.breadcrumbs.set([]));
+          .catch(() => this.trail.set([]));
       } else {
-        this.breadcrumbs.set([]);
+        this.trail.set([]);
       }
     });
   }

@@ -333,7 +333,7 @@ describe('CMS menu 1.185', () => {
       expect(spec.icon).toBe('documents');
       expect(spec.label).toBe('@item.docs-menu');
     }
-    expect([...mergedChildren('docs-menu')].sort()).toEqual(['document-all', 'esign', 'folder-all', 'templates']);
+    expect([...mergedChildren('docs-menu')].sort()).toEqual(['document-all', 'document-root', 'esign', 'folder-all', 'templates']);
   });
 
   it('no block declares cms-graph, cms-website-sitemap or c-graphpage', () => {

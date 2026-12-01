@@ -2076,6 +2076,12 @@ const documentBlock: FeatureBlock = {
     // Since spec 1.185 `document-all` hangs under the root-level `docs-menu` («Dokumente»)
     // (`docsMenuParent()`), no longer under `cms-menu`.
     docsMenuParent([
+      // The file browser at the tenant's VIRTUAL root folder (spec 1.189): the top-level folders
+      // plus every file in no existing folder, navigable down the tree with list/grid, breadcrumb
+      // and filters. `root` is a listId of the existing `document/:listId/:contextMenuName` route
+      // (no folders document behind it), so no new route and no new guard. Same role as
+      // `document-all`, whose flat list it is meant to replace.
+      { key: 'document-root', name: 'document-root', url: '/document/root/c-documents', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'folder-open', label: '@item.document-root' },
       { key: 'document-all', name: 'document-all', url: '/document/all/c-documents', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'documents', label: '@main.cms.documents' },
       // The folder list. Sits next to `document-all` under the same `docs-menu` parent because
       // `folders` is this block's second collection. It is the ONLY way to reach the folder

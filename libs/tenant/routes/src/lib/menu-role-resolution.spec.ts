@@ -205,6 +205,9 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // contentAdmin guard. `docs`/`folders` are `allow read: if tenantRead()` in firestore.rules,
   // so a member typing `/document/all/c-documents` reads nothing they could not already read.
   'document-all',
+  // `document-root` (spec 1.189): the same route with `:listId` = `root`, the virtual root folder
+  // of the file browser — same R-7 reasoning, same tenant-readable data.
+  'document-root',
   // privileged
   // (`person-contacts` was here until 2026-09-02 — see the note below.)
   // `yearlyevent-all`: R-8 (2026-09-07) took the role guard off `yearlyevents/:listId/

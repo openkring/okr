@@ -13,9 +13,9 @@ import { confirm, AppNavigationService, downloadFile } from '@okr/shared-util-an
 import { I18nService } from '@okr/shared-i18n';
 
 import { DocumentService } from '@okr/content-document-data-access';
-import { canDeleteDocumentDirectly, DOCUMENT_I18N_KEYS, MimeClass, mimeMatches } from '@okr/content-document-util';
+import { canDeleteDocumentDirectly, DOCUMENT_I18N_KEYS, isLooseDocument, isRootListId, MimeClass, mimeMatches } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
-import { canWriteFolderDirectly, derivePublicFolderKey, FOLDER_I18N_KEYS, FolderI18n, hasPublicFolderTag, inheritMembersMayUpload, newFolderModel } from '@okr/content-folder-util';
+import { canWriteFolderDirectly, derivePublicFolderKey, FOLDER_I18N_KEYS, FolderI18n, hasPublicFolderTag, inheritMembersMayUpload, newFolderModel, rootFolders } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
 
 import { DocumentEditModal } from './document-edit.modal';
@@ -100,7 +100,11 @@ export const DocumentStore = signalStore(
       params: () => ({ listId: store.listId(), currentUser: store.appStore.currentUser() }),
       stream: ({ params }) => {
         const listId = params.listId;
-        if (!params.currentUser || !listId.startsWith('f:')) return of<FolderModel[]>([]);
+        if (!params.currentUser) return of<FolderModel[]>([]);
+        // the virtual root (spec 1.189) needs ALL folders: the top-level ones are shown, and the
+        // full key set decides which documents sit in no existing folder (see `subFolders`).
+        if (isRootListId(listId)) return store.folderService.list();
+        if (!listId.startsWith('f:')) return of<FolderModel[]>([]);
         return store.folderService.listByParent(listId.substring(2));
       }
     }),
@@ -118,7 +122,14 @@ export const DocumentStore = signalStore(
  withComputed((state) => {
     return {
       documents: computed(() => state.documentsResource.value() ?? []),
-      subFolders: computed(() => state.subfoldersResource.value() ?? []),
+      subFolders: computed(() => {
+        const folders = state.subfoldersResource.value() ?? [];
+        return isRootListId(state.listId()) ? rootFolders(folders) : folders;
+      }),
+      // root only: the okeys of every existing folder, to find the documents that sit in none of them
+      allFolderKeys: computed(() => isRootListId(state.listId())
+        ? new Set((state.subfoldersResource.value() ?? []).map(f => f.okey))
+        : new Set<string>()),
       currentFolder: computed(() => state.currentFolderResource.value()),
       isLoading: computed(() => state.documentsResource.isLoading() || state.subfoldersResource.isLoading()),
     }
@@ -144,7 +155,10 @@ export const DocumentStore = signalStore(
         let filtered = allDocs;
         const listId = state.listId();
         
-        if (listId && listId !== 'all') {
+        if (isRootListId(listId)) {
+          const folderKeys = state.allFolderKeys();
+          filtered = filtered.filter(d => isLooseDocument(d, folderKeys));
+        } else if (listId && listId !== 'all') {
           const prefix = listId.substring(0,2);
           const value = listId.substring(2);
           

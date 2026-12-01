@@ -86,3 +86,13 @@ function sortFolders(folders: FolderModel[]): FolderModel[] {
   return [...folders].sort((a, b) =>
     (a.name ?? '').localeCompare(b.name ?? '', 'de', { sensitivity: 'base' }) || a.okey.localeCompare(b.okey));
 }
+
+/**
+ * The folders at the top of the tenant's folder tree — what the virtual root folder of the file
+ * browser shows (spec 1.189). Same parent rule as `buildFolderTreeRows`: a folder without a
+ * parent, or whose `parents[0]` is not among `folders` (archived, other tenant, deleted), is a
+ * root folder; a parent cycle shows up once, from its first folder. Sorted by name.
+ */
+export function rootFolders(folders: FolderModel[]): FolderModel[] {
+  return buildFolderTreeRows(folders).filter(row => row.depth === 0).map(row => row.folder);
+}

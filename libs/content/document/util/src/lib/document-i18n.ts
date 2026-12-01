@@ -2,6 +2,7 @@ import { Signal } from '@angular/core';
 
 export const DOCUMENT_I18N_KEYS = {
   documents:        '@content/document/feature.documents',
+  root:             '@content/document/feature.root',
   revisions:        '@content/document/feature.revisions',
   empty:            '@content/document/feature.empty',
   name:             '@content/document/feature.name',
