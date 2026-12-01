@@ -2998,5 +2998,10 @@
     },
     "noBoard": "Scegli un mercato nella configurazione.",
     "boardGone": "Questo mercato non è più disponibile."
+  },
+  "files": {
+    "label": "Vista file",
+    "title": "Vista file",
+    "subtitle": "Mostra i file di una cartella, se vuoi con filtri fissi."
   }
 }

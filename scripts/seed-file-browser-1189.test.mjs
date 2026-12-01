@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  NEXT_SIBLING, PARENT_NAME, ROW_LABELS, ROWS, SECTION_TYPE_ITEM,
+  collectTenants, parseArgs, planCategory, planParent, planRow, uncoveredChildren,
+} from './seed-file-browser-1189.logic.mjs';
+
+const DOCS = ['document-all', 'folder-all', 'templates', 'esign'];
+const P = (id, tenants, menuItems, extra = {}) => ({ id, name: PARENT_NAME, tenants, menuItems, isArchived: false, ...extra });
+const PARENTS = [
+  P('docs-menu', ['okr', 'la21staefa'], DOCS),
+  P('docs-menu_scs', ['scs'], ['stuerbord', 'document-all', 'folder-all'], { forkedFrom: 'docs-menu' }),
+  P('docs-menu_elab', ['elab'], ['templates', 'esign'], { forkedFrom: 'docs-menu' }),
+];
+const ALL = ['elab', 'la21staefa', 'okr', 'scs'];
+const row = (name) => ROWS.find((r) => r.name === name);
+const ROOT = row('document-root');
+
+const catalogue = readFileSync(new URL('../libs/tenant/util/src/lib/feature-blocks.ts', import.meta.url), 'utf8');
+
+test('every row equals its catalogue line', () => {
+  for (const r of ROWS) {
+    const re = new RegExp(`\\{ key: '${r.name}',\\s+name: '${r.name}',\\s+url: '([^']*)',\\s+action: '([^']*)',\\s+roleNeeded: '([^']*)',\\s+icon: '([^']*)',\\s+label: '([^']*)'`, 'g');
+    const hits = [...catalogue.matchAll(re)];
+    assert.equal(hits.length, 1, r.name);
+    const [m] = hits;
+    assert.deepEqual({ url: m[1], action: m[2], roleNeeded: m[3], icon: m[4], label: m[5] }, r.spec, r.name);
+  }
+  assert.ok(catalogue.indexOf(`key: '${ROOT.name}'`) < catalogue.indexOf(`key: '${NEXT_SIBLING}'`));
+});
+
+test('c-files lists the catalogue children in catalogue order, its new child is written first', () => {
+  const block = catalogue.slice(catalogue.indexOf("{ key: 'c-files'"));
+  const end = block.indexOf('] },');
+  const names = [...block.slice(0, end).matchAll(/\{ key: '([\w-]+)'/g)].map((m) => m[1]).slice(1);
+  assert.deepEqual(row('c-files').children, names);
+  assert.ok(ROWS.indexOf(row('files-view-edit')) < ROWS.indexOf(row('c-files')));
+  assert.deepEqual(ROW_LABELS, ['@item.files-view-edit', '@item.document-root']);
+});
+
+test('the tenants are the union of all live submenus, forks included, archived ones not', () => {
+  assert.deepEqual(collectTenants(PARENTS), ALL);
+  assert.deepEqual(collectTenants([...PARENTS, P('old', ['gone'], [], { isArchived: true }), P('x', undefined, undefined)]), ALL);
+});
+
+test('row: create (with its children), extend, skip', () => {
+  const create = planRow(row('c-files'), [], ALL);
+  assert.equal(create.action, 'create');
+  assert.deepEqual(create.doc.tenants, ALL);
+  assert.deepEqual(create.doc.menuItems, row('c-files').children);
+  assert.notEqual(create.doc.menuItems, row('c-files').children);
+  assert.deepEqual(planRow(ROOT, [], ALL).doc.menuItems, []);
+  const extend = planRow(ROOT, [{ id: ROOT.name, name: ROOT.name, tenants: ['kwa', 'okr'] }], ALL);
+  assert.equal(extend.action, 'extend');
+  assert.deepEqual(extend.missing, ['elab', 'la21staefa', 'scs']);
+  assert.equal(planRow(ROOT, [{ id: ROOT.name, tenants: ALL }], ALL).action, 'skip');
+});
+
+test('row: archived, fork, duplicate and no submenu warn and cover nobody new', () => {
+  for (const existing of [[{ id: ROOT.name, tenants: ALL, isArchived: true }], [{ id: ROOT.name, tenants: ALL }, { id: 'x', tenants: ['scs'] }]]) {
+    const p = planRow(ROOT, existing, ALL);
+    assert.equal(p.action, 'warn');
+    assert.deepEqual(p.tenants, []);
+  }
+  const fork = planRow(ROOT, [{ id: 'document-root_scs', tenants: ['scs'] }], ALL);
+  assert.equal(fork.action, 'warn');
+  assert.equal(planRow(ROOT, [], []).action, 'warn');
+});
+
+test('children: reports the tenants a shared child leaves uncovered', () => {
+  const docs = {
+    'files-add': [{ tenants: ALL }],
+    'filter-toggle': [{ tenants: ['scs'], isArchived: true }, { tenants: ['okr', 'elab'] }],
+  };
+  assert.deepEqual(uncoveredChildren(docs, ALL), { 'filter-toggle': ['la21staefa', 'scs'] });
+});
+
+test('submenu: inserted before document-all, first without it, other entries keep their order', () => {
+  const want = [
+    [ROOT.name, ...DOCS],
+    ['stuerbord', ROOT.name, 'document-all', 'folder-all'],
+    [ROOT.name, 'templates', 'esign'],
+  ];
+  PARENTS.forEach((d, i) => {
+    const p = planParent(d, ROOT.name, ALL);
+    assert.equal(p.action, 'update', d.id);
+    assert.deepEqual(p.menuItems, want[i], d.id);
+  });
+  for (const d of PARENTS) assert.equal(planParent({ ...d, menuItems: planParent(d, ROOT.name, ALL).menuItems }, ROOT.name, ALL).action, 'skip');
+});
+
+test('submenu: left alone when archived or when the row does not cover one of its tenants', () => {
+  assert.equal(planParent(P('x', ['scs'], DOCS, { isArchived: true }), ROOT.name, ALL).action, 'warn');
+  const p = planParent(P('x', ['scs', 'new'], DOCS), ROOT.name, ALL);
+  assert.equal(p.action, 'warn');
+  assert.match(p.reason, /\[new\]/);
+});
+
+test('category: appends the files item once', () => {
+  const doc = { id: 'c1', items: [{ name: 'album', icon: 'album' }] };
+  const p = planCategory(doc);
+  assert.equal(p.action, 'update');
+  assert.deepEqual(p.items, [{ name: 'album', icon: 'album' }, SECTION_TYPE_ITEM]);
+  assert.equal(planCategory({ ...doc, items: p.items }).action, 'skip');
+  assert.equal(planCategory({ ...doc, isArchived: true }).action, 'warn');
+});
+
+test('args: dry run by default, --apply explicit', () => {
+  assert.deepEqual(parseArgs([]), { apply: false });
+  assert.deepEqual(parseArgs(['--apply']), { apply: true });
+  assert.deepEqual(parseArgs(['--apply', '--allow-unreleased-labels']), { apply: true });
+  assert.ok(parseArgs(['--apply', '--dry-run']).error);
+  assert.ok(parseArgs(['--aply']).error);
+});

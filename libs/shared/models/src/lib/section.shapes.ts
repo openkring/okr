@@ -8,7 +8,7 @@ import type {
   ChartSection, ChatConfig, ChatSection, ContextDiagramConfig, ContextDiagramSection, CourseConfig, CourseSection, EditorConfig, EventsConfig, EventsSection,
   FormSection, FormSectionConfig,
   HeroConfig, HeroSection, IconConfig, IframeConfig,
-  IframeSection, InvitationsConfig, InvitationsSection, MapConfig, WeatherConfig, WeatherSection, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterColumn, FooterConfig, FooterItem, FooterSection, MapSection, MemberAgeConfig, MemberAgeSection, MemberCatConfig, MemberCatSection, OrgchartConfig, OrgchartSection, PeopleConfig,
+  IframeSection, FilesConfig, FilesSection, InvitationsConfig, InvitationsSection, MapConfig, WeatherConfig, WeatherSection, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterColumn, FooterConfig, FooterItem, FooterSection, MapSection, MemberAgeConfig, MemberAgeSection, MemberCatConfig, MemberCatSection, OrgchartConfig, OrgchartSection, PeopleConfig,
   PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
   TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection
 } from "./section.model";
@@ -596,6 +596,16 @@ export const MARKETPLACE_SECTION_SHAPE = {
   type: 'marketplace' as const,
   properties: MARKETPLACE_CONFIG_SHAPE,
 } as MarketplaceSection;
+/** The defaults of a file view (spec 1.189): the whole tenant, as a list, filters on. */
+export const FILES_CONFIG_SHAPE: FilesConfig = {
+  folder: 'root', lockToFolder: false, recursive: false, types: [], tags: '', namePattern: '', mime: [],
+  view: 'list', sort: 'title', sortAsc: true, showFilterBar: true,
+};
+export const FILES_SECTION_SHAPE = {
+  ...BASE_SECTION_SHAPE,
+  type: 'files' as const,
+  properties: FILES_CONFIG_SHAPE,
+} as FilesSection;
 export const NOTICES_CONFIG_SHAPE: NoticesConfig = { moreUrl: '', maxItems: 5 };
 export const NOTICES_SECTION_SHAPE = {
   ...BASE_SECTION_SHAPE,

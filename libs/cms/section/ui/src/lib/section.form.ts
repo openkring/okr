@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { form } from '@angular/forms/signals';
 
-import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
+import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
 import { Chips, ErrorNote, TextareaInput, TextareaInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, debugFormModel, hasRole, resolveImageStyle } from '@okr/shared-util-core';
 import { DEFAULT_LABEL, DEFAULT_NOTES, DEFAULT_TAGS } from '@okr/shared-constants';
@@ -38,6 +38,7 @@ import { ChartConfiguration } from './chart-configuration';
 import { MemberConfiguration } from './member-configuration';
 import { RagConfiguration } from './rag-configuration';
 import { MapConfiguration } from './map-configuration';
+import { FilesConfiguration } from './files-configuration';
 import { TableGridConfiguration } from './table-grid-configuration';
 import { TableStyleConfiguration } from './table-style-configuration';
 import { TableBody } from './table-body';
@@ -71,7 +72,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
     SectionConfiguration, EditorConfiguration, ImageStyleConfiguration, ArticleImagesConfiguration, AlbumConfiguration,
     IframePanel, WeatherConfiguration, ConnectionsConfiguration, DeparturesConfiguration, EnergyConfiguration, CounterConfiguration, ContactConfiguration, FooterConfiguration, PeopleConfiguration, ResponsibilityConfiguration, VideoPanel,
     ButtonConfiguration, ChatConfiguration,
-    MapConfiguration, TrackerConfiguration, TableGridConfiguration,  TableStyleConfiguration, TableHeader,
+    MapConfiguration, FilesConfiguration, TrackerConfiguration, TableGridConfiguration,  TableStyleConfiguration, TableHeader,
     TableBody, EventsConfiguration, CourseConfiguration, InvitationsConfiguration, ImagesConfiguration, CalendarConfiguration, ChartConfiguration,
     MemberConfiguration, RagConfiguration, FormSectionConfiguration, SankeyConfiguration, SpiderConfiguration, TocConfiguration, TestimonialConfiguration, TimelineConfiguration, AdventConfiguration,
     AccordionConfiguration, TilesConfiguration, NewsConfiguration, MarketplaceConfiguration, CtaConfiguration, HeroConfiguration, HeroLogoConfiguration, FeedbackConfiguration, JournalMapConfiguration, JournalTrackConfiguration
@@ -679,6 +680,16 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
             />
           }
         }
+        @case('files') {
+          @if(filesConfig(); as filesConfig) {
+            <okr-files-config
+              [formData]="filesConfig" (formDataChange)="onFilesConfigChange($event)"
+              [readOnly]="isReadOnly()"
+              [currentUser]="currentUser()"
+              [categoryLists]="categoryLists()"
+            />
+          }
+        }
         @case('marketplace') {
           @if(marketplaceConfig(); as marketplaceConfig) {
             <okr-marketplace-config
@@ -884,6 +895,7 @@ export class SectionForm {
   protected tilesConfig = computed(() => this.getTilesConfig());
   protected newsConfig = computed(() => this.getNewsConfig());
   protected marketplaceConfig = computed(() => this.getMarketplaceConfig());
+  protected filesConfig = computed(() => this.formData().type === 'files' ? (this.formData() as FilesSection).properties : undefined);
   /** the whole hero config, for the overlay / height / focus card */
   protected heroProperties = computed<HeroConfig | undefined>(() => {
     const section = this.formData();
@@ -1516,6 +1528,13 @@ export class SectionForm {
     const section = this.formData();
     if (section.type === 'news') {
       this.formData.set({ ...section, properties: config } as NewsSection);
+    }
+  }
+
+  protected onFilesConfigChange(config: FilesConfig): void {
+    const section = this.formData();
+    if (section.type === 'files') {
+      this.formData.set({ ...section, properties: config } as FilesSection);
     }
   }
 

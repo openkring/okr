@@ -2998,5 +2998,10 @@
     },
     "noBoard": "Choose a marketplace in the configuration.",
     "boardGone": "This marketplace is no longer available."
+  },
+  "files": {
+    "label": "File view",
+    "title": "File view",
+    "subtitle": "Shows the files of a folder, with fixed filters if you like."
   }
 }

@@ -1,55 +1,19 @@
+import { FILES_CONFIG_SHAPE, FilesConfig, FilesSortField } from '@okr/shared-models';
 import { fileName } from '@okr/shared-util-core';
 
-import { MimeClass, parseMimeFilter } from './document.util';
+import { parseMimeFilter } from './document.util';
 import { ROOT_LIST_ID } from './document-root.util';
 
-/** The columns the file browser sorts by. `type` is the `document_type` category item. */
-export type FilesSortField = 'title' | 'type' | 'size' | 'dateOfDocLastUpdate';
+/** The model types, re-exported: the file browser's code reads them from here. */
+export type { FilesConfig, FilesSortField } from '@okr/shared-models';
+
 const SORT_FIELDS: readonly FilesSortField[] = ['title', 'type', 'size', 'dateOfDocLastUpdate'];
 
 /**
- * One view of the file browser (spec 1.189 §3.3): start folder + preset filters + presentation.
- * Phase 2 carries it in the URL (link view); phase 3 stores it on a `files` section (saved view).
- *
- * Preset filters NARROW: they are applied before the filter bar and never shown in it. What the reader
- * picks in the bar can only narrow further. Upload and move rights are not part of a view — they stay
- * with the folder (`membersMayUpload`) and the roles, so a view can never grant a right.
+ * The defaults of a view (spec 1.189 §3.3) — the model's `FILES_CONFIG_SHAPE`: the whole tenant
+ * (`ROOT_LIST_ID`), as a list, filter bar on. See `FilesConfig` in `@okr/shared-models`.
  */
-export interface FilesConfig {
-  /** start folder okey, or `root` (`ROOT_LIST_ID`) for the virtual root */
-  folder: string;
-  /** readers cannot go above `folder`: the breadcrumb starts there */
-  lockToFolder: boolean;
-  /** also list the files of every folder below the current one */
-  recursive: boolean;
-  /** `document_type` items; [] = all */
-  types: string[];
-  /** comma-separated tags; a file matches if it has ANY of them (owner decision Q4); '' = all */
-  tags: string;
-  /** glob on the file name or title, case-insensitive (`Protokoll*`, `*.pdf`); '' = all */
-  namePattern: string;
-  /** coarse file classes; [] = all */
-  mime: MimeClass[];
-  view: 'list' | 'grid';
-  sort: FilesSortField;
-  sortAsc: boolean;
-  /** readers may refine the view in the filter bar */
-  showFilterBar: boolean;
-}
-
-export const FILES_CONFIG_DEFAULTS: Readonly<FilesConfig> = {
-  folder: ROOT_LIST_ID,
-  lockToFolder: false,
-  recursive: false,
-  types: [],
-  tags: '',
-  namePattern: '',
-  mime: [],
-  view: 'list',
-  sort: 'title',
-  sortAsc: true,
-  showFilterBar: true,
-};
+export const FILES_CONFIG_DEFAULTS: Readonly<FilesConfig> = FILES_CONFIG_SHAPE;
 
 /** The `:listId` route segment of a config's start folder. */
 export function filesConfigListId(config: Pick<FilesConfig, 'folder'>): string {

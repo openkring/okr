@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ButtonAction, ButtonSection, ColorIonic, SECTION_TYPES, SectionType, WeatherSection, LearningSection, EnergySection, CounterSection, COUNTER_CONFIG_SHAPE, FooterSection, FOOTER_CONFIG_SHAPE, JOURNAL_TRACK_CONFIG_SHAPE, JournalTrackSection, MarketplaceSection, ViewPosition } from '@okr/shared-models';
+import { ButtonAction, ButtonSection, ColorIonic, SECTION_TYPES, SectionType, WeatherSection, LearningSection, EnergySection, CounterSection, COUNTER_CONFIG_SHAPE, FooterSection, FOOTER_CONFIG_SHAPE, JOURNAL_TRACK_CONFIG_SHAPE, JournalTrackSection, MarketplaceSection, FilesSection, ViewPosition } from '@okr/shared-models';
 
 import { createSection, narrowSection } from './section.util';
 
@@ -60,9 +60,14 @@ describe('narrowSection', () => {
     expect(narrowSection({ type: 'totally-unknown' })).toBeUndefined();
   });
 
-  it('returns undefined for the removed files/links types (§7 regression)', () => {
-    expect(narrowSection({ type: 'files' })).toBeUndefined();
+  it('returns undefined for the removed links type (§7 regression)', () => {
     expect(narrowSection({ type: 'links' })).toBeUndefined();
+  });
+
+  // `files` was a stub removed with `links` (2026-05 cms-improvements §7, no stored data). Spec 1.189 gives
+  // the name to the file view; a live query on 2026-12-01 found no section of either old type.
+  it('narrows the file view type of spec 1.189', () => {
+    expect(narrowSection({ type: 'files' })).toEqual({ type: 'files' });
   });
 });
 
@@ -195,5 +200,24 @@ describe('createSection — marketplace', () => {
     const a = createSection('marketplace', tenantId) as MarketplaceSection;
     const b = createSection('marketplace', tenantId) as MarketplaceSection;
     expect(a.properties).not.toBe(b.properties);
+  });
+});
+
+describe('createSection — files', () => {
+  it('starts at the virtual root as a list, with the filter bar and no preset filters', () => {
+    const section = createSection('files', tenantId) as FilesSection;
+    expect(section.type).toBe('files');
+    expect(section.properties).toEqual({
+      folder: 'root', lockToFolder: false, recursive: false, types: [], tags: '', namePattern: '', mime: [],
+      view: 'list', sort: 'title', sortAsc: true, showFilterBar: true,
+    });
+  });
+
+  it('never shares the property object or its arrays between two sections', () => {
+    const a = createSection('files', tenantId) as FilesSection;
+    const b = createSection('files', tenantId) as FilesSection;
+    expect(a.properties).not.toBe(b.properties);
+    expect(a.properties.types).not.toBe(b.properties.types);
+    expect(a.properties.mime).not.toBe(b.properties.mime);
   });
 });

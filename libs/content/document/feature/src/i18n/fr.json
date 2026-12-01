@@ -29,7 +29,63 @@
   },
   "view": {
     "label": "Afficher les détails du document",
-    "revisions": "Afficher les versions"
+    "revisions": "Afficher les versions",
+    "publish": "Publier comme vue …",
+    "edit": "Modifier la vue",
+    "publishTitle": "Publier la vue",
+    "editTitle": "Modifier la vue",
+    "publishSave": "Publier",
+    "save": "Enregistrer",
+    "title": {
+      "label": "Titre",
+      "helper": "Le nom de la page et de l'entrée de menu."
+    },
+    "folder": {
+      "label": "Dossier de départ",
+      "helper": "La vue commence ici."
+    },
+    "types": {
+      "label": "Types de documents",
+      "helper": "Seulement les fichiers de ces types. Sans choix, tu les vois tous."
+    },
+    "name": {
+      "label": "Nom de fichier",
+      "placeholder": "Procès-verbal*",
+      "helper": "Seulement les fichiers dont le nom ou le titre correspond. * remplace n'importe quels caractères."
+    },
+    "grid": {
+      "label": "Afficher en grille",
+      "helper": "Sinon, les fichiers apparaissent en liste."
+    },
+    "lock": {
+      "label": "Rester dans ce dossier",
+      "helper": "Qui ouvre la vue reste dans ce dossier et ses sous-dossiers."
+    },
+    "recursive": {
+      "label": "Inclure les fichiers des sous-dossiers",
+      "helper": "Affiche tous les fichiers en dessous dans une seule liste."
+    },
+    "filterBar": {
+      "label": "Afficher la recherche et les filtres",
+      "helper": "Qui ouvre la vue peut encore réduire la liste."
+    },
+    "adminOnly": {
+      "label": "Visible seulement pour les admins de contenu",
+      "helper": "Sinon, tous les membres voient l'entrée de menu."
+    },
+    "menu": {
+      "label": "Dans le menu sous",
+      "helper": "La nouvelle entrée apparaît ici."
+    },
+    "mainMenu": "Menu principal",
+    "empty": "Cette page n'affiche encore aucun fichier.",
+    "setup": "Configurer la vue",
+    "error": "La vue n'a pas pu être publiée. Réessaie, s'il te plaît.",
+    "validation": {
+      "titleRequired": "Donne un titre à la vue.",
+      "folderRequired": "Choisis un dossier de départ.",
+      "menuRequired": "Choisis un menu."
+    }
   },
   "update": {
     "label": "Modifier le document",

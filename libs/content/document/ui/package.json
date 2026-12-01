@@ -8,6 +8,8 @@
   "dependencies": {
     "tslib": "^2.8.1",
     "@okr/shared-models": "*",
+    "@okr/shared-i18n": "*",
+    "@okr/shared-constants": "*",
     "@okr/shared-ui": "*",
     "@okr/shared-util-core": "*",
     "@okr/content-document-util": "*",

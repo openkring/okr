@@ -14,6 +14,7 @@ import { ChartSectionComponent } from './chart-section';
 import { HeroSectionComponent } from './hero-section';
 import { IframeSectionComponent } from './iframe-section';
 import { MapSectionComponent } from './map-section';
+import { FilesSectionComponent } from './files-section';
 import { MissingSectionComponent } from './missing-section';
 import { PeopleSectionComponent } from './people-section';
 import { TableSectionComponent } from './table-section';
@@ -68,7 +69,7 @@ import { SectionStore } from './section.store';
     // Eagerly loaded — lightweight sections, needed immediately
     AccordionSectionComponent,
     ArticleSectionComponent, MissingSectionComponent, TableSectionComponent, VideoSectionComponent, EventsSectionComponent, CourseSection,
-    IframeSectionComponent, MapSectionComponent, AlbumSectionComponent, ButtonSectionComponent,
+    IframeSectionComponent, MapSectionComponent, FilesSectionComponent, AlbumSectionComponent, ButtonSectionComponent,
     PeopleSectionComponent, ResponsibilitySectionComponent, TrackerSectionComponent, HeroSectionComponent,
     InvitationsSectionComponent, TasksSectionComponent, ActivitiesSectionComponent, MessagesSectionComponent, NoticesSectionComponent, MarketplaceSectionComponent, NewsSectionComponent, OrgchartSectionComponent, RagSectionComponent, ContextDiagramSectionComponent, MemberAgeSectionComponent, MemberCatSectionComponent, SankeySectionComponent, SpiderSectionComponent, TocSectionComponent, TestimonialSectionComponent, TilesSectionComponent, TimelineSectionComponent, AdventSectionComponent,
     IonItem, IonLabel, Spinner, DeferError,
@@ -139,6 +140,15 @@ import { SectionStore } from './section.store';
           }
           @case('news') {
             <okr-news-section [section]="section" [editMode]="editMode()" />
+          }
+          @case('files') {
+            @defer (on viewport) {
+              <okr-files-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            } @error {
+              <okr-defer-error />
+            }
           }
           @case('marketplace') {
             @defer (on viewport) {

@@ -19,6 +19,8 @@
   "references": [
     { "path": "../../../avatar/data-access/tsconfig.lib.json" },
     { "path": "../util/tsconfig.lib.json" },
+    { "path": "../../../content/document/ui/tsconfig.lib.json" },
+    { "path": "../../../content/document/util/tsconfig.lib.json" },
     { "path": "../../../forms/ui/tsconfig.lib.json" },
     { "path": "../../../forms/util/tsconfig.lib.json" },
     { "path": "../../../geo/location/data-access/tsconfig.lib.json" },
@@ -28,7 +30,6 @@
     { "path": "../../../shared/categories/tsconfig.lib.json" },
     { "path": "../../../shared/config/tsconfig.lib.json" },
     { "path": "../../../shared/constants/tsconfig.lib.json" },
-    { "path": "../../../shared/feature/tsconfig.lib.json" },
     { "path": "../../../shared/i18n/tsconfig.lib.json" },
     { "path": "../../../shared/models/tsconfig.lib.json" },
     { "path": "../../../shared/pipes/tsconfig.lib.json" },

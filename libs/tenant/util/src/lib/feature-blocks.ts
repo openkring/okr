@@ -2127,6 +2127,17 @@ const documentBlock: FeatureBlock = {
       { key: 'maint-divider', name: 'maint-divider', url: '', action: 'divider', roleNeeded: 'admin', icon: 'help-circle', label: '@item.maint-divider' },
       { key: 'document-orphans', name: 'document-orphans', url: '/document/orphans', action: 'navigate', roleNeeded: 'admin', icon: 'document', label: '@item.document-orphans' },
     ] },
+    // The context menu of a saved file view (spec 1.189 §3.6): a page of type `files`, reached by a
+    // tenant-owned row `/private/<page>/c-files` that «Als Ansicht veröffentlichen» writes. Same shared
+    // children as `c-documents` (field-identical), plus `files-view-edit`, which the document list hands up
+    // to `FilesPage` (`hostAction`). Wrapper `contentAdmin`: members read the view, they do not change it.
+    { key: 'c-files', name: 'c-files', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+      { key: 'files-view-edit', name: 'files-view-edit', url: 'editView', action: 'call', roleNeeded: 'contentAdmin', icon: 'settings', label: '@item.files-view-edit' },
+      { key: 'editmode-toggle', name: 'editmode-toggle', url: 'toggleEditMode', action: 'toggle', roleNeeded: 'registered', icon: 'edit', label: '@item.editmode-toggle' },
+      { key: 'files-add', name: 'files-add', url: 'addFiles', action: 'call', roleNeeded: 'registered', icon: 'upload', label: '@item.files-add' },
+      { key: 'document-export-raw', name: 'document-export-raw', url: 'exportRaw', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.document-export-raw' },
+      { key: 'filter-toggle', name: 'filter-toggle', url: 'toggleFilter', action: 'toggle', roleNeeded: 'registered', icon: 'eye-on', label: '@item.filter-toggle' },
+    ] },
     // `c-folder` is catalogued HERE, on `document`, despite its name — and it is catalogued
     // at all despite NO catalogued (or live) `navigate` url pointing at it and no route
     // naming it. Both decisions are evidence-based:

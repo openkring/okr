@@ -29,7 +29,63 @@
   },
   "view": {
     "label": "Dokumenten Details ansehen",
-    "revisions": "Versionen anzeigen"
+    "revisions": "Versionen anzeigen",
+    "publish": "Als Ansicht veröffentlichen …",
+    "edit": "Ansicht bearbeiten",
+    "publishTitle": "Ansicht veröffentlichen",
+    "editTitle": "Ansicht bearbeiten",
+    "publishSave": "Veröffentlichen",
+    "save": "Speichern",
+    "title": {
+      "label": "Titel",
+      "helper": "So heissen die Seite und der Menüeintrag."
+    },
+    "folder": {
+      "label": "Startordner",
+      "helper": "Hier beginnt die Ansicht."
+    },
+    "types": {
+      "label": "Dokumenttypen",
+      "helper": "Nur Dateien dieser Typen. Ohne Auswahl siehst du alle."
+    },
+    "name": {
+      "label": "Dateiname",
+      "placeholder": "Protokoll*",
+      "helper": "Nur Dateien, deren Name oder Titel passt. * steht für beliebige Zeichen."
+    },
+    "grid": {
+      "label": "Als Raster anzeigen",
+      "helper": "Sonst erscheinen die Dateien als Liste."
+    },
+    "lock": {
+      "label": "Ordner nicht verlassen",
+      "helper": "Wer die Ansicht öffnet, bleibt in diesem Ordner und seinen Unterordnern."
+    },
+    "recursive": {
+      "label": "Auch Dateien aus Unterordnern",
+      "helper": "Zeigt alle Dateien darunter in einer Liste."
+    },
+    "filterBar": {
+      "label": "Suche und Filter anzeigen",
+      "helper": "Wer die Ansicht öffnet, kann die Liste weiter eingrenzen."
+    },
+    "adminOnly": {
+      "label": "Nur für Content-Admins sichtbar",
+      "helper": "Sonst sehen alle Mitglieder den Menüeintrag."
+    },
+    "menu": {
+      "label": "Im Menü unter",
+      "helper": "Hier erscheint der neue Eintrag."
+    },
+    "mainMenu": "Hauptmenü",
+    "empty": "Diese Seite zeigt noch keine Dateien.",
+    "setup": "Ansicht einrichten",
+    "error": "Die Ansicht konnte nicht veröffentlicht werden. Versuche es bitte noch einmal.",
+    "validation": {
+      "titleRequired": "Gib der Ansicht einen Titel.",
+      "folderRequired": "Wähle einen Startordner.",
+      "menuRequired": "Wähle ein Menü."
+    }
   },
   "update": {
     "label": "Dokument ändern",

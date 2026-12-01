@@ -29,7 +29,63 @@
   },
   "view": {
     "label": "View document details",
-    "revisions": "Show versions"
+    "revisions": "Show versions",
+    "publish": "Publish as view …",
+    "edit": "Edit view",
+    "publishTitle": "Publish view",
+    "editTitle": "Edit view",
+    "publishSave": "Publish",
+    "save": "Save",
+    "title": {
+      "label": "Title",
+      "helper": "The name of the page and the menu entry."
+    },
+    "folder": {
+      "label": "Start folder",
+      "helper": "The view starts here."
+    },
+    "types": {
+      "label": "Document types",
+      "helper": "Only files of these types. Without a choice you see all."
+    },
+    "name": {
+      "label": "File name",
+      "placeholder": "Minutes*",
+      "helper": "Only files whose name or title matches. * stands for any characters."
+    },
+    "grid": {
+      "label": "Show as grid",
+      "helper": "Otherwise the files appear as a list."
+    },
+    "lock": {
+      "label": "Stay in this folder",
+      "helper": "Whoever opens the view stays in this folder and its subfolders."
+    },
+    "recursive": {
+      "label": "Include files from subfolders",
+      "helper": "Shows all files below in one list."
+    },
+    "filterBar": {
+      "label": "Show search and filters",
+      "helper": "Whoever opens the view can narrow the list further."
+    },
+    "adminOnly": {
+      "label": "Visible to content admins only",
+      "helper": "Otherwise all members see the menu entry."
+    },
+    "menu": {
+      "label": "In the menu under",
+      "helper": "The new entry appears here."
+    },
+    "mainMenu": "Main menu",
+    "empty": "This page shows no files yet.",
+    "setup": "Set up view",
+    "error": "The view could not be published. Please try again.",
+    "validation": {
+      "titleRequired": "Give the view a title.",
+      "folderRequired": "Choose a start folder.",
+      "menuRequired": "Choose a menu."
+    }
   },
   "update": {
     "label": "Edit document",

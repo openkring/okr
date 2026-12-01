@@ -29,7 +29,63 @@
   },
   "view": {
     "label": "Ver detalles del documento",
-    "revisions": "Mostrar versiones"
+    "revisions": "Mostrar versiones",
+    "publish": "Publicar como vista …",
+    "edit": "Editar vista",
+    "publishTitle": "Publicar vista",
+    "editTitle": "Editar vista",
+    "publishSave": "Publicar",
+    "save": "Guardar",
+    "title": {
+      "label": "Título",
+      "helper": "El nombre de la página y de la entrada de menú."
+    },
+    "folder": {
+      "label": "Carpeta inicial",
+      "helper": "La vista empieza aquí."
+    },
+    "types": {
+      "label": "Tipos de documento",
+      "helper": "Solo archivos de estos tipos. Sin elección los ves todos."
+    },
+    "name": {
+      "label": "Nombre de archivo",
+      "placeholder": "Acta*",
+      "helper": "Solo archivos cuyo nombre o título coincide. * representa cualquier carácter."
+    },
+    "grid": {
+      "label": "Mostrar como cuadrícula",
+      "helper": "Si no, los archivos aparecen como lista."
+    },
+    "lock": {
+      "label": "Quedarse en esta carpeta",
+      "helper": "Quien abre la vista se queda en esta carpeta y sus subcarpetas."
+    },
+    "recursive": {
+      "label": "Incluir archivos de subcarpetas",
+      "helper": "Muestra todos los archivos de debajo en una sola lista."
+    },
+    "filterBar": {
+      "label": "Mostrar búsqueda y filtros",
+      "helper": "Quien abre la vista puede acotar más la lista."
+    },
+    "adminOnly": {
+      "label": "Visible solo para admins de contenido",
+      "helper": "Si no, todos los miembros ven la entrada de menú."
+    },
+    "menu": {
+      "label": "En el menú bajo",
+      "helper": "La nueva entrada aparece aquí."
+    },
+    "mainMenu": "Menú principal",
+    "empty": "Esta página aún no muestra archivos.",
+    "setup": "Configurar vista",
+    "error": "No se pudo publicar la vista. Inténtalo de nuevo, por favor.",
+    "validation": {
+      "titleRequired": "Ponle un título a la vista.",
+      "folderRequired": "Elige una carpeta inicial.",
+      "menuRequired": "Elige un menú."
+    }
   },
   "update": {
     "label": "Modificar documento",

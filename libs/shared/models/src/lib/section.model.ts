@@ -26,7 +26,7 @@ export const SECTION_TYPES = [
     'people', 'responsibility', 'table', 'tracker', 'video', 'accordion', 'events', 'invitations', 'tasks',
     'news', 'activities', 'messages', 'rag', 'orgchart', 'context', 'member-age', 'member-cat', 'trip-stats', 'form',
     'sankey', 'spider', 'toc', 'testimonial', 'timeline', 'weather', 'learning', 'advent', 'connections', 'departures', 'energy', 'counter', 'footer', 'notices', 'marketplace', 'tiles',
-    'track', 'course', 'contact',
+    'track', 'course', 'contact', 'files',
 ] as const;
 
 export type SectionType = (typeof SECTION_TYPES)[number];
@@ -36,7 +36,7 @@ export type SectionModel =
     AlbumSection | ArticleSection | ButtonSection | CalendarSection | ChartSection | ChatSection |
     HeroSection | IframeSection | MapSection | PeopleSection | ResponsibilitySection |
     TableSection | TrackerSection | VideoSection | AccordionSection | EventsSection | InvitationsSection | TasksSection |
-    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection;
+    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection | FilesSection;
 
 // --------------------------------------- ABSTRACT BASE SECTION MODELS ----------------------------------------
 // --------------------------------------- ORGCHART ----------------------------------------
@@ -354,7 +354,7 @@ export interface BaseSection {
   content: EditorConfig; // content from rich text editor
   properties?: AccordionConfig | AlbumConfig | ArticleConfig | ButtonConfig | CalendarOptions | EChartsOption | ChatConfig | HeroConfig |
   IframeConfig | MapConfig | OrgchartConfig | ContextDiagramConfig | PeopleConfig | ResponsibilityConfig | TableConfig | TrackerConfig | VideoConfig | EventsConfig | InvitationsConfig |
-  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig;
+  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig | FilesConfig;
   notes: string;
   tags: string;
   tenants: string[]; // list of tenant ids
@@ -855,6 +855,40 @@ export interface MarketplaceConfig {
   maxItems: number; // maximum number of listings to show
   view: 'list' | 'grid';
   showNewButton: boolean; // offer «Neues Inserat» to those who may post on the board
+}
+
+// --------------------------------------- FILES ----------------------------------------
+/**
+ * A view of the document system (spec 1.189): the file browser started at a folder, with preset filters.
+ * A saved view is a page of type `files` holding one such section; the section can also sit on a content
+ * page. The config is the same one a link view carries in its query params (`filesConfigUrl`).
+ *
+ * Preset filters NARROW: they apply before the reader's filter bar. Upload, move and delete rights are not
+ * part of a view — they stay with the folder (`membersMayUpload`) and the roles, so a view never grants one.
+ */
+export interface FilesSection extends BaseSection {
+  type: 'files';
+  properties: FilesConfig;
+}
+
+/** The file classes a view can be narrowed to (mirrors `MimeClass` of `@okr/content-document-util`). */
+export type FilesMimeClass = 'image' | 'pdf' | 'video' | 'audio' | 'doc';
+
+/** The columns the file browser sorts by. `type` is the `document_type` category item. */
+export type FilesSortField = 'title' | 'type' | 'size' | 'dateOfDocLastUpdate';
+
+export interface FilesConfig {
+  folder: string;          // start folder okey, or 'root' for the tenant's virtual root folder
+  lockToFolder: boolean;   // readers cannot go above `folder`
+  recursive: boolean;      // also list the files of every folder below the current one
+  types: string[];         // document_type items; [] = all
+  tags: string;            // comma-separated; a file matches if it has ANY of them; '' = all
+  namePattern: string;     // glob on the file name or title ('Protokoll*', '*.pdf'); '' = all
+  mime: FilesMimeClass[];  // [] = all
+  view: 'list' | 'grid';
+  sort: FilesSortField;
+  sortAsc: boolean;
+  showFilterBar: boolean;  // readers may refine the view in the filter bar
 }
 
 // --------------------------------------- NEWS ----------------------------------------

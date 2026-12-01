@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, effect, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, effect, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AsyncPipe } from '@angular/common';
@@ -9,7 +9,7 @@ import { DocumentModel, FolderModel, IMAGE_STYLE_SHAPE, ImageConfig, RoleName } 
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, openImageGallery, Spinner } from '@okr/shared-ui';
-import { copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, error, keepDefaultTrue, persistedSignal } from '@okr/shared-util-angular';
+import { copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, keepDefaultTrue, persistedSignal } from '@okr/shared-util-angular';
 import { TranslatePipe } from '@okr/shared-i18n';
 import { getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
 
@@ -19,6 +19,7 @@ import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, fil
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys } from '@okr/content-folder-util';
 
 import { DocumentStore } from './document.store';
+import { FileViewService } from './file-view.service';
 
 /** vtracer takes raster input only — mirrors the guard in the vectorizeDocument CF. */
 const VECTORIZABLE_MIME_TYPES = ['image/jpeg', 'image/png'];
@@ -292,6 +293,7 @@ export class DocumentList {
   private readonly modalController = inject(ModalController);
   private readonly route = inject(ActivatedRoute);
   private readonly toastController = inject(ToastController);
+  private readonly fileViewService = inject(FileViewService);
 
   // inputs
   public readonly listId = input.required<string>();  // preset filter, e.g. p:path (with wildcard), t:tag, k:parentKey
@@ -312,6 +314,11 @@ export class DocumentList {
    * what the route's query params say; `listId` still names the folder on screen.
    */
   public config = input<FilesConfig | undefined>(undefined);
+  /**
+   * A context-menu action this list does not handle itself, for the host — e.g. `editView` on a
+   * saved view's page (`c-files`, spec 1.189 §3.6). Without a host listening it is simply dropped.
+   */
+  public readonly hostAction = output<string>();
 
   /* ---- query-param overrides ----
    * Read explicitly, NOT through withComponentInputBinding(): the router merges the three sources
@@ -590,7 +597,7 @@ export class DocumentList {
       case 'exportRaw': await this.store.export('raw'); break;
       case 'toggleFilter': this.toggleFilter(); break;
       case 'toggleEditMode': this.editMode.update(v => !v); break;
-      default: error(undefined, `DocumentList.call: unknown method ${selectedMethod}`);
+      default: this.hostAction.emit(selectedMethod);
     }
   }
 
@@ -643,6 +650,10 @@ export class DocumentList {
     const actionSheetOptions = createActionSheetOptions(this.store.i18n.as_title());
     actionSheetOptions.buttons.push(createActionSheetButton('folder.open', this.store.i18n.folder_open(), this.imgixBaseUrl, 'folder'));
     actionSheetOptions.buttons.push(createActionSheetButton('folder.link', this.store.i18n.folder_link(), this.imgixBaseUrl, 'link'));
+    // a saved view is a page + section + menu row: content admins only, like the CMS editors that write them
+    if (hasRole('contentAdmin', this.currentUser())) {
+      actionSheetOptions.buttons.push(createActionSheetButton('folder.publish', this.store.i18n.view_publish(), this.imgixBaseUrl, 'folder-open'));
+    }
     if (canEdit) {
       actionSheetOptions.buttons.push(createActionSheetButton('folder.edit', this.store.i18n.folder_edit(), this.imgixBaseUrl, 'edit'));
       actionSheetOptions.buttons.push(createActionSheetButton('folder.delete', this.store.i18n.folder_delete(), this.imgixBaseUrl, 'trash'));
@@ -655,6 +666,7 @@ export class DocumentList {
     switch (data.action) {
       case 'folder.open': this.onSubfolderClick(folder.okey); break;
       case 'folder.link': await this.copyFolderLink(folder); break;
+      case 'folder.publish': await this.fileViewService.publish(folder, this.viewConfig()); break;
       case 'folder.edit': await this.store.editFolder(folder); break;
       case 'folder.delete': await this.store.deleteFolder(folder); break;
     }

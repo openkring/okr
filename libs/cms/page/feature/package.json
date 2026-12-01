@@ -29,6 +29,7 @@
     "@okr/content-pdf-template-data-access": "*",
     "@okr/content-document-data-access": "*",
     "@okr/content-document-util": "*",
+    "@okr/content-document-feature": "*",
     "@okr/content-folder-data-access": "*",
     "@okr/shared-constants": "*",
     "@okr/tenant-feature": "*",

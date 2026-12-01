@@ -2998,5 +2998,10 @@
     },
     "noBoard": "Wähle in der Konfiguration einen Marktplatz.",
     "boardGone": "Dieser Marktplatz ist nicht mehr verfügbar."
+  },
+  "files": {
+    "label": "Dateiansicht",
+    "title": "Dateiansicht",
+    "subtitle": "Zeigt die Dateien eines Ordners, auf Wunsch mit festen Filtern."
   }
 }

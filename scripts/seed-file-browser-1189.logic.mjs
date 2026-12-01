@@ -1,0 +1,131 @@
+/**
+ * Planning logic of the spec 1.189 release seed (file browser). Pure: no Firestore, tested by
+ * seed-file-browser-1189.test.mjs, which also pins every row to libs/tenant/util/src/lib/feature-blocks.ts.
+ */
+
+/** The «Dokumente» submenu: its tenants are the tenants every row is seeded for. Forks keep the name. */
+export const PARENT_NAME = 'docs-menu';
+/** `document-root` goes directly before this row, i.e. first in «Dokumente». */
+export const NEXT_SIBLING = 'document-all';
+
+/**
+ * The menu rows, in write order: a context menu only after its own new child, so it never lists a row its
+ * tenants cannot read. `children` = the rows a context menu lists; the shared ones exist already.
+ */
+export const ROWS = [
+  {
+    name: 'files-view-edit',
+    spec: { url: 'editView', action: 'call', roleNeeded: 'contentAdmin', icon: 'settings', label: '@item.files-view-edit' },
+  },
+  {
+    name: 'c-files',
+    spec: { url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '' },
+    children: ['files-view-edit', 'editmode-toggle', 'files-add', 'document-export-raw', 'filter-toggle'],
+  },
+  {
+    name: 'document-root',
+    spec: { url: '/document/root/c-documents', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'folder-open', label: '@item.document-root' },
+    parent: PARENT_NAME,
+  },
+];
+
+/** The labels the rows need in the live menu bundle (release first). */
+export const ROW_LABELS = ROWS.map((r) => r.spec.label).filter((l) => l.startsWith('@item.'));
+
+/** The section-type picker's category and the item the `files` section needs there. */
+export const SECTION_TYPE_CATEGORY = 'section_type';
+export const SECTION_TYPE_ITEM = { name: 'files', icon: 'folder-open' };
+
+export const USAGE = 'Usage: node scripts/seed-file-browser-1189.mjs [--dry-run | --apply [--allow-unreleased-labels]]';
+
+/** CLI args → { apply } or { error }. Dry run is the default. */
+export function parseArgs(args) {
+  const known = ['--apply', '--dry-run', '--allow-unreleased-labels'];
+  if (args.some((a) => !known.includes(a))) return { error: USAGE };
+  const apply = args.includes('--apply');
+  if (apply && args.includes('--dry-run')) return { error: USAGE };
+  return { apply };
+}
+
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+/** Union (sorted) of the tenants of every live «Dokumente» submenu, forks included. */
+export function collectTenants(parentDocs) {
+  return [...new Set(parentDocs.filter((d) => d.isArchived !== true).flatMap((d) => arr(d.tenants)))].sort();
+}
+
+/** The create() doc of a row: the field template of seed-tenant-settings-menu.mjs. */
+function rowDoc(row, tenants) {
+  const s = row.spec;
+  return {
+    name: row.name, url: s.url, action: s.action, roleNeeded: s.roleNeeded, icon: s.icon, label: s.label,
+    tenants, menuItems: [...(row.children ?? [])], data: [], description: '', tags: '', isArchived: false,
+    index: `n:${row.name} a:${s.action} k:${row.name}`,
+  };
+}
+
+/**
+ * `existing` = every doc with the row's name. Create (id = name) / extend tenants / skip. Tenants only ever grow and no
+ * other field is touched. An archived doc, a fork and a duplicate need a decision by hand: warn, and write nothing.
+ */
+export function planRow(row, existing, tenants) {
+  const name = row.name;
+  const want = [...new Set(tenants)].sort();
+  if (want.length === 0) return { id: name, action: 'warn', tenants: [], reason: `no live ${PARENT_NAME} doc; nothing to seed` };
+  if (existing.length > 1) {
+    return { id: name, action: 'warn', tenants: [], reason: `${existing.length} docs named ${name} (${existing.map((d) => d.id).join(', ')}); not guessing` };
+  }
+  if (existing.length === 0) return { id: name, action: 'create', tenants: want, doc: rowDoc(row, want), reason: `create for [${want.join(', ')}]` };
+  const [doc] = existing;
+  const have = arr(doc.tenants);
+  if (doc.isArchived === true) return { id: doc.id, action: 'warn', tenants: [], reason: `archived (${doc.id}); not revived` };
+  if (doc.id !== name) return { id: doc.id, action: 'warn', tenants: have, reason: `only doc is a fork (${doc.id}); left alone` };
+  const missing = want.filter((t) => !have.includes(t));
+  const all = [...have, ...missing].sort();
+  return missing.length === 0
+    ? { id: doc.id, action: 'skip', tenants: have, reason: 'row exists for all tenants' }
+    : { id: doc.id, action: 'extend', tenants: all, missing, reason: `add tenants [${missing.join(', ')}]` };
+}
+
+/**
+ * The tenants a context menu's existing children leave uncovered: per child name, the target tenants for which no live
+ * doc of that name exists. A tenant listed here would see «Missing: <child>» — reported, never fixed by this script.
+ */
+export function uncoveredChildren(childDocs, tenants) {
+  const result = {};
+  for (const [name, docs] of Object.entries(childDocs)) {
+    const covered = new Set(docs.filter((d) => d.isArchived !== true).flatMap((d) => arr(d.tenants)));
+    const missing = tenants.filter((t) => !covered.has(t));
+    if (missing.length) result[name] = missing;
+  }
+  return result;
+}
+
+/**
+ * A «Dokumente» submenu gets `rowName` directly before `document-all`, first when it does not list that row. Listed
+ * already: left as it is, wherever it stands. Every other entry keeps its place. `rowTenants` = the tenants the row has
+ * after the plan: a submenu with a tenant outside it is left alone, or that tenant would see «Missing: <row>».
+ */
+export function planParent(doc, rowName, rowTenants) {
+  const before = arr(doc.menuItems);
+  const base = { id: doc.id, menuItems: before };
+  if (doc.isArchived === true) return { ...base, action: 'warn', reason: 'archived; left alone' };
+  if (before.includes(rowName)) return { ...base, action: 'skip', reason: `lists ${rowName}` };
+  const uncovered = arr(doc.tenants).filter((t) => !rowTenants.includes(t));
+  if (uncovered.length) return { ...base, action: 'warn', reason: `${rowName} does not cover [${uncovered.join(', ')}]; not linked` };
+  const at = before.indexOf(NEXT_SIBLING);
+  const pos = at < 0 ? 0 : at;
+  const menuItems = [...before.slice(0, pos), rowName, ...before.slice(pos)];
+  return { id: doc.id, action: 'update', menuItems, reason: `insert ${at < 0 ? 'first' : `before ${NEXT_SIBLING}`} → [${menuItems.join(', ')}]` };
+}
+
+/**
+ * The `section_type` category: append the `files` item unless an item of that name exists (wherever it stands).
+ * Several live docs of the category (a tenant's own copy) each get it; an archived one is left alone.
+ */
+export function planCategory(doc) {
+  const items = arr(doc.items);
+  if (doc.isArchived === true) return { id: doc.id, action: 'warn', items, reason: 'archived; left alone' };
+  if (items.some((i) => i?.name === SECTION_TYPE_ITEM.name)) return { id: doc.id, action: 'skip', items, reason: `lists ${SECTION_TYPE_ITEM.name}` };
+  return { id: doc.id, action: 'update', items: [...items, { ...SECTION_TYPE_ITEM }], reason: `append item ${SECTION_TYPE_ITEM.name}` };
+}

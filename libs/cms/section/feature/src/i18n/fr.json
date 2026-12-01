@@ -2998,5 +2998,10 @@
     },
     "noBoard": "Choisis un marché dans la configuration.",
     "boardGone": "Ce marché n’est plus disponible."
+  },
+  "files": {
+    "label": "Vue de fichiers",
+    "title": "Vue de fichiers",
+    "subtitle": "Affiche les fichiers d'un dossier, avec des filtres fixes si tu veux."
   }
 }
