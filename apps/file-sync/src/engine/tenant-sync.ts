@@ -91,8 +91,8 @@ export class TenantSync {
   private error?: string;
   private lastReconcileAt?: number;
   private readonly notified = new Set<string>();
-  /** Archived older versions read by key (an archived document does not change while archived). */
-  private readonly archived = new Map<string, DocumentModel | null>();
+  /** Archived older versions read by key (an archived document does not change while archived; misses are not kept). */
+  private readonly archived = new Map<string, DocumentModel>();
 
   private chain: Promise<void> = Promise.resolve();
   private queued?: Promise<void>;
@@ -283,8 +283,9 @@ export class TenantSync {
       return undefined;
     }
     if (this.pause === 'state-corrupt') this.setPause(undefined);
-    // temp files of an interrupted download or upload
+    // temp files of an interrupted download, upload or state write
     await rm(this.local.statePath('tmp'), { recursive: true, force: true });
+    await this.store.removeLeftovers();
     return this.state;
   }
 
@@ -335,7 +336,7 @@ export class TenantSync {
     const folderDepth = new Map(entries.filter((e) => e.kind === 'folder').map((e) => [e.okey, e.relPath.split('/').length]));
     actions = orderActions(actions, sizeOf, folderDepth);
 
-    const env = this.env(state, me, user, scope, folders, docs, entries, scan);
+    const env = this.env(state, me, user, scope, folders, docs, entries, scan, unknown);
     try {
       await new Applier(env).applyAll(actions);
     } finally {
@@ -372,7 +373,10 @@ export class TenantSync {
     }
     const base = state.base.filter((b) => !unknown(b.relPath));
 
-    const { entries, names } = buildTree(folders, docs, groups, scope, state.names);
+    // nothing is decided below a path the scan could not read or a symlink: no download through it either
+    const tree = buildTree(folders, docs, groups, scope, state.names);
+    const entries = tree.entries.filter((e) => !unknown(e.relPath));
+    const names = tree.names;
     const live = new Map(docs.map((d) => [d.okey, d]));
     const remoteHashes = new Map<string, string>();
     const folderCount = new Map<string, number>();
@@ -424,21 +428,21 @@ export class TenantSync {
   }
 
   private async readArchived(okey: string): Promise<DocumentModel | undefined> {
-    if (!this.archived.has(okey)) {
-      const d = await this.remote.readDocument(okey);
-      this.archived.set(okey, d && d !== 'unreadable' && d.isArchived ? d : null);
-      if (d && d !== 'unreadable' && !d.isArchived) return d;
-    }
-    return this.archived.get(okey) ?? undefined;
+    const cached = this.archived.get(okey);
+    if (cached) return cached;
+    const d = await this.remote.readDocument(okey);
+    if (!d || d === 'unreadable') return undefined;
+    if (d.isArchived) this.archived.set(okey, d);
+    return d;
   }
 
-  private env(state: SyncState, me: WhoAmI, user: UserModel, scope: SyncScope, folders: FolderModel[], docs: DocumentModel[], entries: TreeEntry[], scan: Map<string, LocalFile>): ApplyEnv {
+  private env(state: SyncState, me: WhoAmI, user: UserModel, scope: SyncScope, folders: FolderModel[], docs: DocumentModel[], entries: TreeEntry[], scan: Map<string, LocalFile>, unknown: (p: string) => boolean): ApplyEnv {
     let lastSave = this.now();
     const env: ApplyEnv = {
       tenantId: this.tenantId,
       remote: this.remote,
       local: this.local,
-      me, user, scope, entries, scan,
+      me, user, scope, entries, scan, unknown,
       folders: new Map(folders.map((f) => [f.okey, f])),
       docs: new Map(docs.map((d) => [d.okey, d])),
       base: new Map(state.base.map((b) => [b.relPath, b])),
@@ -522,7 +526,7 @@ export class TenantSync {
       const result = reconcile(prepared.entries, prepared.remoteHashes, prepared.local, prepared.base, prepared.ctx);
       const pending = result.actions.filter((a) =>
         (a.op === 'uploadNew' || a.op === 'uploadVersion' || a.op === 'uploadConflictCopy' || a.op === 'createFolder') && inside(a.relPath));
-      const env = this.env(state, me, user, oldScope, folders, docs, prepared.entries, prepared.scan);
+      const env = this.env(state, me, user, oldScope, folders, docs, prepared.entries, prepared.scan, prepared.unknown);
       const applier = new Applier(env);
       try {
         await applier.applyAll(pending);

@@ -32,7 +32,8 @@ import type { DocumentModel, FolderModel, UserModel } from '@okr/shared-models';
 import { getDeletePatch, hasRole, resolveMimeType } from '@okr/shared-util-core';
 
 import { STABLE_MS } from '../local/debounce';
-import { hashFile, type LocalAdapter } from '../local/local-adapter';
+import { isIgnored } from '../local/ignore';
+import { hashFile, type LocalAdapter, PathOutsideRootError } from '../local/local-adapter';
 import { TrashFailedError } from '../local/macos';
 import { DE } from '../i18n/de';
 import { RemoteRefusedError, type RemoteAdapter, type WhoAmI } from '../remote/remote-adapter';
@@ -62,6 +63,8 @@ export interface ApplyEnv {
   /** The working base (relPath → record), updated as actions succeed. */
   base: Map<string, BaseRecord>;
   refused: RefusedFile[];
+  /** Paths the scan could not read (or symlinks) and everything below them: present but unknown. */
+  unknown(relPath: string): boolean;
   /** Paths written by this run (a fresh file has lost its read-only mark). */
   written: Set<string>;
   /** `yyyyMMdd` for new documents. */
@@ -109,11 +112,21 @@ export class Applier {
         this.movesDone.add(action.okey);
         const move = actions.find((a): a is Extract<SyncAction, { op: 'moveRemote' }> => a.op === 'moveRemote' && a.okey === action.okey);
         const rename = actions.find((a): a is Extract<SyncAction, { op: 'renameRemote' }> => a.op === 'renameRemote' && a.okey === action.okey);
-        await this.moveRename(action.okey, move, rename);
+        await this.guarded(() => this.moveRename(action.okey, move, rename));
       } else {
-        await this.apply(action);
+        await this.guarded(() => this.apply(action));
       }
       await this.env.checkpoint();
+    }
+  }
+
+  /** A path that would leave the tenant root is never acted on: skip that action, report it once. */
+  private async guarded(run: () => Promise<void>): Promise<void> {
+    try {
+      await run();
+    } catch (error) {
+      if (!(error instanceof PathOutsideRootError)) throw error;
+      this.env.notify(`unsafe|${error.relPath}`, DE.sync.unsafeName(error.relPath));
     }
   }
 
@@ -306,10 +319,11 @@ export class Applier {
     const doc = this.env.docs.get(entry.okey);
     if (!doc) return 'skipped';
     const target = this.abs(relPath);
-    if (await this.exists(relPath)) {
+    const scanned = this.env.scan.get(relPath);
+    const before = await lstatOrUndefined(target);
+    if (before) {
       // never overwrite without `replace`, and never a file that changed since the scan
-      const scanned = this.env.scan.get(relPath);
-      if (!replace || !scanned || scanned.isDir || (await hashFile(target)) !== scanned.hash) {
+      if (!replace || !scanned || scanned.isDir || !before.isFile() || (await hashFile(target)) !== scanned.hash) {
         // (a conflict copy that waits for its file leaves the file in place: no notice for that)
         if (!replace && !this.deferredPaths.has(relPath)) this.env.notify(`blocked|${relPath}`, DE.sync.downloadBlocked(relPath));
         return 'skipped';
@@ -330,8 +344,20 @@ export class Applier {
         this.env.notify(`download|${relPath}`, DE.sync.downloadFailed(relPath));
         return 'skipped';
       }
-      if (!replace && (await this.exists(relPath))) return 'skipped';
-      await fsp.rename(temp, target);
+      if (before && scanned) {
+        // a save during the transfer wins: look again right before the swap
+        const now = await lstatOrUndefined(target);
+        if (!now || !now.isFile() || now.mtimeMs !== before.mtimeMs || now.size !== before.size || (await hashFile(target)) !== scanned.hash) return 'skipped';
+        await fsp.rename(temp, target);
+      } else {
+        // the path must still be free: placed exclusively, never over a file that appeared meanwhile
+        try {
+          await fsp.link(temp, target);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'EEXIST') return 'skipped';
+          throw error;
+        }
+      }
       const st = await fsp.stat(target);
       this.env.base.set(relPath, { relPath, okey: entry.okey, folderKey: entry.folderKey, remoteHash: remoteFingerprint(doc), localHash: hash, localMtimeMs: st.mtimeMs });
       this.env.scan.set(relPath, { relPath, hash, mtimeMs: st.mtimeMs, size: st.size, isDir: false });
@@ -567,14 +593,19 @@ export class Applier {
       if (Object.keys(patch).length === 0) return this.rollbackDelete(records, false);
       const foldersOf = (version.folderKeys ?? []).map((k) => this.folder(k)).filter((f): f is FolderModel => !!f);
       if (canArchiveDocument(version, foldersOf, this.env.user)) ways.push('direct');
-      else if (await this.isGroupAdmin(this.groupOf(okey, version.folderKeys?.[0]))) ways.push('group');
+      else if (await this.isGroupAdmin(this.groupOfFolder(version.folderKeys?.[0] ?? ''))) ways.push('group');
       else return this.rollbackDelete(records, false);
     }
     for (const [i, version] of chain.entries()) {
       try {
         if (ways[i] === 'direct') await this.patchDoc(version, getDeletePatch(version.tenants, this.env.tenantId));
-        else await this.env.remote.groupAdminDelete(this.groupOf(okey, version.folderKeys?.[0]) as string, version.okey, 'document');
+        else await this.env.remote.groupAdminDelete(this.groupOfFolder(version.folderKeys?.[0] ?? '') as string, version.okey, 'document');
       } catch (error) {
+        if (i > 0 && !(error instanceof RemoteRefusedError)) {
+          // an outage part-way: the older versions stay, and one of them may come back
+          const name = records[0]?.relPath ?? doc.title;
+          this.env.notify(`partial|${okey}`, DE.sync.deletePartial(name));
+        }
         if (!(error instanceof RemoteRefusedError)) throw error;
         if (i === 0) return this.rollbackDelete(records, false);
         // stopped mid-chain: `version` is the head now and comes back where the file was
@@ -589,18 +620,45 @@ export class Applier {
     for (const r of records) this.env.base.delete(r.relPath);
   }
 
-  /** The not-archived older versions of `head`, newest first (archived links are walked through). */
+  /**
+   * The not-archived older versions of `head`, newest first (archived links are walked through).
+   * `priorVersionKey` is only a link anyone could set: the walk stops at the first version of
+   * another tenant or another group (tree) than the head's, so a delete never reaches beyond it.
+   */
   private async olderLiveVersions(head: DocumentModel): Promise<DocumentModel[]> {
     const versions: DocumentModel[] = [];
     const seen = new Set([head.okey]);
+    const headGroup = this.groupOfFolder(head.folderKeys?.[0] ?? '');
     for (let key = head.priorVersionKey; key && !seen.has(key) && seen.size <= MAX_CHAIN;) {
       seen.add(key);
       const version = this.env.docs.get(key) ?? (await this.readDoc(key));
-      if (!version) break;
-      if (version.isArchived !== true && (version.tenants ?? []).includes(this.env.tenantId)) versions.push(version);
+      if (!version || !(version.tenants ?? []).includes(this.env.tenantId)) break;
+      if (version.isArchived !== true) {
+        if (this.groupOfFolder(version.folderKeys?.[0] ?? '') !== headGroup) break;
+        versions.push(version);
+      }
       key = version.priorVersionKey;
     }
     return versions;
+  }
+
+  /**
+   * The tree a folder belongs to: for a member the group whose top folder is an ancestor (by
+   * `parents[0]`), for an admin the top-most ancestor. '' at the root; undefined if unknown.
+   */
+  private groupOfFolder(folderKey: string): string | undefined {
+    if (!folderKey) return '';
+    const groups = this.env.scope.kind === 'member' ? this.env.scope.groupKeys : undefined;
+    let key = folderKey;
+    for (let i = 0; i < MAX_CHAIN; i++) {
+      if (groups?.includes(key)) return key;
+      const folder = this.folder(key);
+      if (!folder) return undefined;
+      const parent = folder.parents?.[0];
+      if (!parent || parent === key || !this.folder(parent)) return groups ? undefined : key;
+      key = parent;
+    }
+    return undefined;
   }
 
   private async archiveFolder(folder: FolderModel): Promise<void> {
@@ -642,6 +700,11 @@ export class Applier {
     if (!scanned) return;
     // a file edited since the scan is not trashed (the next reconcile sees the edit)
     if (!scanned.isDir && (await hashFile(this.abs(relPath)).catch(() => '')) !== scanned.hash) return;
+    // a folder goes only when it holds exactly what the scan saw: nothing unknown, nothing new or changed
+    if (scanned.isDir && !(await this.holdsOnlyScanned(relPath))) {
+      this.env.notify(`trash|${relPath}`, DE.sync.trashKept(relPath));
+      return;
+    }
     try {
       await this.env.local.moveToTrash(relPath);
     } catch (error) {
@@ -651,6 +714,36 @@ export class Applier {
     }
     this.dropPaths(relPath);
     this.dropPaths(basePath);
+  }
+
+  /** Re-reads the directory right before it goes to the Trash (never follows a symlink). */
+  private async holdsOnlyScanned(dir: string): Promise<boolean> {
+    if (this.env.unknown(dir)) return false;
+    let names: string[];
+    try {
+      names = await fsp.readdir(this.abs(dir));
+    } catch {
+      return false;
+    }
+    for (const name of names) {
+      const relPath = joinPath(dir, name);
+      if (isIgnored(relPath)) continue;
+      const scanned = this.env.scan.get(relPath);
+      if (!scanned || this.env.unknown(relPath)) return false;
+      let st;
+      try {
+        st = await fsp.lstat(this.abs(relPath));
+      } catch {
+        return false;
+      }
+      if (st.isSymbolicLink() || st.isDirectory() !== scanned.isDir) return false;
+      if (st.isDirectory()) {
+        if (!(await this.holdsOnlyScanned(relPath))) return false;
+      } else if ((await hashFile(this.abs(relPath)).catch(() => '')) !== scanned.hash) {
+        return false;
+      }
+    }
+    return true;
   }
 
   // ─── folders, moves and renames ─────────────────────────────────────────────────────────
@@ -700,6 +793,7 @@ export class Applier {
     if (!found || found.isDir !== isFolder || (!isFolder && found.hash !== record.localHash)) return;
 
     let placed = record.relPath; // where the remote has the item after the writes that succeeded
+    let placedKey = record.folderKey;
     const refuse = async (): Promise<void> => {
       this.env.notify(`move|${newPath}`, DE.sync.moveRolledBack(newPath));
       if (placed === newPath) return;
@@ -707,14 +801,16 @@ export class Applier {
         await this.renameNoClobber(newPath, placed);
         this.movePaths(newPath, placed);
       } else if (!isFolder) {
-        const doc = this.env.docs.get(okey);
-        await this.refuseLocal(newPath, DE.sync.moveRolledBack(newPath), doc ? { doc, folderKey: toKey } : undefined);
+        // the original place is taken: keep the moved file aside, the remote copy belongs where it was
+        await this.refuseLocal(newPath, DE.sync.moveRolledBack(newPath));
+        await this.download({ relPath: placed, okey, folderKey: placedKey, kind: 'file' }, false);
       }
     };
     try {
       if (move) {
         if (this.outsideGroups(toKey) || !(await this.moveRemote(okey, isFolder, move.from, toKey))) return refuse();
         placed = joinPath(dir, nameOf(record.relPath));
+        placedKey = toKey;
         this.rebase(record.relPath, placed, toKey);
       }
       if (rename) {
@@ -787,6 +883,15 @@ export class Applier {
 }
 
 // ─── path helpers ─────────────────────────────────────────────────────────────────────────
+
+async function lstatOrUndefined(abs: string) {
+  try {
+    return await fsp.lstat(abs);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
 
 export function parentOf(relPath: string): string {
   const i = relPath.lastIndexOf('/');

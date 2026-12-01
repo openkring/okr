@@ -4,6 +4,7 @@
 // Written atomically (temp file in the same directory, fsync, rename), so a crash leaves either the
 // old or the new state, never half of one. A state file that cannot be read as version 1 is CORRUPT
 // and must stop the sync — reading it as «no base» would re-upload or trash everything.
+import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 
@@ -122,7 +123,7 @@ export class StateStore {
   /** Temp file + fsync + rename in `.file-sync/`; the old state stays intact until the rename. */
   public async save(state: SyncState): Promise<void> {
     const target = this.paths.statePath(STATE_FILE);
-    const temp = this.paths.statePath(`${STATE_FILE}.${process.pid}.${Date.now()}.tmp`);
+    const temp = this.paths.statePath(`${STATE_FILE}.${randomUUID()}.tmp`);
     await fsp.mkdir(path.dirname(target), { recursive: true });
     const handle = await fsp.open(temp, 'w', 0o600);
     try {
@@ -136,6 +137,27 @@ export class StateStore {
     } catch (error) {
       await fsp.rm(temp, { force: true });
       throw error;
+    }
+    // the rename itself survives a crash only once the directory is on disk
+    const dir = await fsp.open(path.dirname(target), 'r');
+    try {
+      await dir.sync().catch(() => undefined);
+    } finally {
+      await dir.close();
+    }
+  }
+
+  /** Removes temp files a crash left between write and rename. */
+  public async removeLeftovers(): Promise<void> {
+    const dir = path.dirname(this.paths.statePath(STATE_FILE));
+    let names: string[];
+    try {
+      names = await fsp.readdir(dir);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (name.startsWith(`${STATE_FILE}.`) && name.endsWith('.tmp')) await fsp.rm(this.paths.statePath(name), { force: true });
     }
   }
 }

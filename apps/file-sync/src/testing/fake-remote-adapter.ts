@@ -36,6 +36,10 @@ export class FakeRemoteAdapter implements RemoteAdapter {
   public readonly downloads: string[] = [];
   /** Return true to make the backend refuse that write (RemoteRefusedError). */
   public refuse: (op: WriteOp, key: string) => boolean = () => false;
+  /** Runs before each write (may throw, e.g. RemoteUnavailableError for an outage part-way). */
+  public beforeWrite?: (op: WriteOp, key: string) => void;
+  /** Runs during a download, before the object is written (e.g. the person saves the file meanwhile). */
+  public onDownload?: (fullPath: string) => void | Promise<void>;
   /** While true, every call fails with RemoteUnavailableError (App Check outage). */
   public unavailable = false;
   private folderCbs = new Set<(f: FolderModel[]) => void>();
@@ -86,6 +90,7 @@ export class FakeRemoteAdapter implements RemoteAdapter {
 
   private write(op: WriteOp, key: string, data?: unknown): void {
     this.check();
+    this.beforeWrite?.(op, key);
     if (this.refuse(op, key)) throw new RemoteRefusedError();
     this.writes.push({ op, key, data });
   }
@@ -125,6 +130,7 @@ export class FakeRemoteAdapter implements RemoteAdapter {
     const blob = this.blobs.get(fullPath);
     if (!blob) throw Object.assign(new Error(`no object ${fullPath}`), { code: 'storage/object-not-found' });
     this.downloads.push(fullPath);
+    await this.onDownload?.(fullPath);
     await fsp.writeFile(dest, blob);
   }
 

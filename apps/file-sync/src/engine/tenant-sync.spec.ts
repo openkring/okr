@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -9,7 +9,7 @@ import { DocumentModel, FolderModel } from '@okr/shared-models';
 
 import { createLocalAdapter, type LocalAdapter } from '../local/local-adapter';
 import { osascriptArgs } from '../local/macos';
-import type { WhoAmI } from '../remote/remote-adapter';
+import { RemoteUnavailableError, type WhoAmI } from '../remote/remote-adapter';
 import { FakeRemoteAdapter } from '../testing/fake-remote-adapter';
 import { StateStore } from './state-store';
 import { TenantSync } from './tenant-sync';
@@ -415,6 +415,126 @@ describe('deleting a versioned file', () => {
   });
 });
 
+describe('fix round 1', () => {
+  it('a save during a download wins: the edit survives and the base stays', async () => {
+    const v1 = doc('v1', 'Budget', ['g1']);
+    remote.putDoc(v1, 'v1');
+    const sync = await started();
+    remote.putDoc(doc('v2', 'Budget', ['g1'], { priorVersionKey: v1.okey }), 'v2');
+    remote.onDownload = () => writeFileSync(path.join(root, 'Vorstand/Budget.txt'), 'mine');
+    await sync.reconcileNow();
+    remote.onDownload = undefined;
+    expect(read('Vorstand/Budget.txt')).toBe('mine');
+    const state = await new StateStore(local).load();
+    expect(state?.base.find((b) => b.relPath === 'Vorstand/Budget.txt')).toMatchObject({ okey: v1.okey, localHash: sha('v1') });
+  });
+
+  it('remote items below an unreadable folder are left alone and the run completes', async () => {
+    remote.putDoc(doc('a', 'A', ['f-prot']), 'a');
+    const sync = await started();
+    const downloads = remote.downloads.length;
+    chmodSync(path.join(root, 'Vorstand/Protokolle'), 0o000);
+    remote.putDoc(doc('n', 'Neu', ['f-prot']), 'n');
+    try {
+      await sync.reconcileNow();
+    } finally {
+      chmodSync(path.join(root, 'Vorstand/Protokolle'), 0o755);
+    }
+    expect(remote.downloads).toHaveLength(downloads);
+    expect(remote.writes).toEqual([]);
+    expect(sync.status().error).toBeUndefined();
+  });
+
+  it('never downloads through a symlink inside the root', async () => {
+    remote.putDoc(doc('a', 'A', ['f-prot']), 'a');
+    fillers('g1');
+    const sync = await started();
+    const downloads = remote.downloads.length;
+    rmSync(path.join(root, 'Vorstand/Protokolle'), { recursive: true });
+    symlinkSync(path.join(root, 'Vorstand/Archiv'), path.join(root, 'Vorstand/Protokolle'));
+    remote.putDoc(doc('n', 'Neu', ['f-prot']), 'n');
+    await sync.reconcileNow();
+    expect(remote.downloads).toHaveLength(downloads);
+    expect(has('Vorstand/Archiv/Neu.txt')).toBe(false);
+    expect(remote.writes).toEqual([]);
+    expect(sync.status().error).toBeUndefined();
+  });
+
+  it('a symlink out of the root does not stall the run', async () => {
+    remote.putDoc(doc('a', 'A', ['f-prot']), 'a');
+    fillers('g1');
+    const sync = await started();
+    const outside = path.join(base, 'outside');
+    mkdirSync(outside);
+    rmSync(path.join(root, 'Vorstand/Protokolle'), { recursive: true });
+    symlinkSync(outside, path.join(root, 'Vorstand/Protokolle'));
+    remote.putDoc(doc('n', 'Neu', ['f-prot']), 'n');
+    await sync.reconcileNow();
+    expect(readdirSync(outside)).toEqual([]);
+    expect(remote.writes).toEqual([]);
+    expect(sync.status().error).toBeUndefined();
+  });
+
+  it('a folder deleted in the app stays when it holds something the scan could not read', async () => {
+    remote.putDoc(doc('a', 'A', ['f-prot']), 'a');
+    fillers('g1');
+    const sync = await started();
+    const privat = path.join(root, 'Vorstand/Protokolle/privat');
+    mkdirSync(privat);
+    chmodSync(privat, 0o000);
+    remote.putFolder({ ...(remote.folders.get('f-prot') as FolderModel), isArchived: true });
+    try {
+      await sync.reconcileNow();
+    } finally {
+      chmodSync(privat, 0o755);
+    }
+    expect(trashed).toEqual([]);
+    expect(read('Vorstand/Protokolle/A.txt')).toBe('a');
+    expect(notes).toHaveLength(1);
+  });
+
+  it('a delete never follows the chain into another group', async () => {
+    remote.putFolder(folder('g2', 'Kasse', ['scs-groups']));
+    const v1 = doc('v1', 'Budget', ['g2']);
+    const v2 = doc('v2', 'Budget', ['g1'], { priorVersionKey: v1.okey });
+    const v3 = doc('v3', 'Budget', ['g1'], { priorVersionKey: v2.okey });
+    for (const [d, c] of [[v1, 'v1'], [v2, 'v2'], [v3, 'v3']] as const) remote.putDoc(d, c);
+    fillers();
+    const sync = await started();
+    rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    await sync.reconcileNow();
+    expect(remote.writeOps()).toEqual([`patchDocument:${v3.okey}`, `patchDocument:${v2.okey}`]);
+  });
+
+  it('says so when an outage stops a chain delete part-way', async () => {
+    const v1 = doc('v1', 'Budget', ['g1']);
+    const v2 = doc('v2', 'Budget', ['g1'], { priorVersionKey: v1.okey });
+    remote.putDoc(v1, 'v1');
+    remote.putDoc(v2, 'v2');
+    fillers();
+    const sync = await started();
+    remote.beforeWrite = (_op, key) => {
+      if (key === v1.okey) throw new RemoteUnavailableError();
+    };
+    rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    await sync.reconcileNow();
+    expect(remote.writeOps()).toEqual([`patchDocument:${v2.okey}`]);
+    expect(notes.some((n) => n[1].includes('teilweise'))).toBe(true);
+    expect(sync.status().error).toBeDefined();
+  });
+
+  it('a refused rename puts the file back under its old name', async () => {
+    remote.putDoc(doc('a', 'A', ['g1']), 'a');
+    const sync = await started();
+    renameSync(path.join(root, 'Vorstand/A.txt'), path.join(root, 'Vorstand/B.txt'));
+    await sync.reconcileNow();
+    expect(remote.writes).toEqual([]);
+    expect(read('Vorstand/A.txt')).toBe('a');
+    expect(has('Vorstand/B.txt')).toBe(false);
+    expect(notes).toHaveLength(1);
+  });
+});
+
 describe('read-only marking', () => {
   it('marks files the person may not version read-only, others stay writable', async () => {
     remote.putDoc(doc('c', 'Alt', ['f-closed']), 'c');
@@ -483,6 +603,13 @@ describe('StateStore', () => {
     mkdirSync(path.join(root, '.file-sync'));
     writeFileSync(path.join(root, '.file-sync', 'state.json'), text);
     await expect(new StateStore(local).load()).rejects.toThrow(/state is unreadable/);
+  });
+
+  it('a start removes temp files a crash left behind', async () => {
+    mkdirSync(path.join(root, '.file-sync'));
+    writeFileSync(path.join(root, '.file-sync', 'state.json.dead.tmp'), '{');
+    await started();
+    expect(readdirSync(path.join(root, '.file-sync')).filter((n) => n.endsWith('.tmp'))).toEqual([]);
   });
 
   it('returns undefined when there is no state yet', async () => {

@@ -63,6 +63,10 @@ export const DE = {
     unsafeName: (file: string) => `«${file}» hat einen Namen, den der Abgleich nicht verwenden kann. Benenn es bitte um.`,
     downloadFailed: (file: string) => `«${file}» konnte nicht vollständig heruntergeladen werden. Der Abgleich versucht es später noch einmal.`,
     downloadBlocked: (file: string) => `An der Stelle von «${file}» liegt schon eine andere Datei. Sie bleibt unverändert, bis du sie umbenennst.`,
+    trashKept: (folder: string) =>
+      `Der Ordner «${folder}» wurde in Kring gelöscht, enthält auf deinem Mac aber etwas Neues oder Unlesbares. Er bleibt deshalb liegen.`,
+    deletePartial: (file: string) =>
+      `«${file}» wurde nur teilweise gelöscht, weil Kring nicht erreichbar war. Eine ältere Fassung kann wieder auftauchen; lösch sie dann noch einmal.`,
     trashFailed: (file: string) => `«${file}» konnte nicht in den Papierkorb gelegt werden. Der Abgleich versucht es später noch einmal.`,
     brake: 'Der Abgleich würde auf einmal sehr viele Dateien löschen und ist deshalb angehalten. Prüfe deinen Ordner und starte ihn dann mit «file-sync resume» wieder.',
     rootMissing: (folder: string) => `Der Ordner ${folder} fehlt. Der Abgleich wartet, bis er wieder da ist, und löscht in der Zwischenzeit nichts.`,
