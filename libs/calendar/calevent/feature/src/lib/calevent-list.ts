@@ -19,7 +19,7 @@ import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences } from '@okr/calendar-calevent-util';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences } from '@okr/calendar-calevent-util';
 import { OrganiserContactModal, showCalendarSync } from '@okr/calendar-calevent-ui';
 import { CalendarFeedService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
@@ -1723,31 +1723,31 @@ export class CalEventList implements OnInit {
     // 0) personal calendar: any registered user may create an event there. Per-event rights still
     //    come from step 3 (responsiblePersons), so an invitee stays read-only on someone else's event.
     if (this.isPersonalCalendar() && !calevent) return true;
-    // 1) general roles
-    if (this.hasRole('eventAdmin')) return true;
-    if (this.hasRole('privileged')) return true;
-    if (this.groupAdmin()) return true;
-
     const personKey = this.currentUser()?.personKey;
-    if (!personKey) return false;
 
-    // 1b) course trainer: events of a course the person trains. An event without or with a foreign `courseKey` is
-    //     not covered and falls through to the unchanged rules.
-    if (calevent && isCourseTrainerFor(calevent, this.coursesResource.value() ?? [], personKey)) return true;
-
-    // 2) group calendar: check if currentUser is admin of the owning group
-    if (calevent) {
+    // course trainer (events of a course the person trains; a foreign/missing `courseKey` is not covered),
+    // group calendar admin (owner = `group.<key>`) and responsible person need a personKey
+    let isCourseTrainer = false;
+    let isCalendarGroupAdmin = false;
+    let isResponsible = false;
+    if (personKey && calevent) {
+      isCourseTrainer = isCourseTrainerFor(calevent, this.coursesResource.value() ?? [], personKey);
       const allCalendars = this.store.calendarsResource.value() ?? [];
-      for (const calKey of calevent.calendars) {
+      isCalendarGroupAdmin = calevent.calendars.some(calKey => {
         const cal = allCalendars.find(c => c.okey === calKey);
-        if (cal?.owner?.startsWith('group.') && isAdminMember(this.store.appStore.getGroup(cal.owner.substring(6)), personKey)) return true;
-      }
+        return !!cal?.owner?.startsWith('group.') && isAdminMember(this.store.appStore.getGroup(cal.owner.substring(6)), personKey);
+      });
+      isResponsible = !!calevent.responsiblePersons?.some(p => p.key === personKey);
     }
 
-    // 3) responsible person on the calevent
-    if (calevent?.responsiblePersons?.some(p => p.key === personKey)) return true;
-
-    return false;
+    return mayChangeCalevent({
+      isEventAdmin: this.hasRole('eventAdmin'),
+      isPrivileged: this.hasRole('privileged'),
+      isPageGroupAdmin: !!this.groupAdmin(),
+      isCalendarGroupAdmin,
+      isCourseTrainer,
+      isResponsible,
+    });
   }
 
   /**
