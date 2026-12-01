@@ -34,6 +34,7 @@ import { MembershipEditModal } from './membership-edit.modal';
 import { ActivityService } from '@okr/activity-data-access';
 import { activeFirebaseApp } from '@okr/shared-config';
 import type { MembershipExportKind } from './membership-export.modal';
+import { VideoCallLauncherService } from '@okr/video-feature';
 
 export type MembershipState = {
   orgId: string;  // the organization to which the memberships belong (can be org or group)
@@ -97,9 +98,9 @@ export const _MembershipStore = signalStore(
     // Lazy: a static import here would drag matrix-js-sdk before the LCP (spec 1.49, F1).
     matrixService: lazyService(inject(Injector), () =>
       import('@okr/chat-data-access').then(m => m.MatrixChatService)),
-    // Lazy: the video feature (Jitsi call modal) is only needed once somebody starts a call.
-    videoCallLauncher: lazyService(inject(Injector), () =>
-      import('@okr/video-feature').then(m => m.VideoCallLauncherService)),
+    // Created on the first call only. The import is static: the video-feature barrel is in every start
+    // bundle anyway (person-actions, matrix-chat), so an import() loaded nothing lazily (check-lazy-imports).
+    videoCallLauncher: lazyService(inject(Injector), async () => VideoCallLauncherService),
     activityService: inject(ActivityService),
     vcardExportService: inject(VcardExportService),
     personEditModal: inject(PERSON_EDIT_MODAL, { optional: true }),
