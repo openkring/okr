@@ -195,6 +195,37 @@ describe('member sync writes in upload folders (1.190)', () => {
     });
   });
 
+  // final review C1: a folder the member owns must not become a colleague's (first) folder
+  describe('own folder takeover (C1)', () => {
+    const mine = (folderKeys: string[], isArchived = false) => ({ authorKey: 'p1', folderKeys, isArchived } as DocumentModel);
+    it('refuses to move or add a colleague file into a folder the member owns', () => {
+      expect(canMoveDocument(dCol, fUp, fOwn, member())).toBe(false);
+      expect(canAddToFolder(dCol, fOwn, member())).toBe(false);
+    });
+    it('refuses to restore a colleague file into a folder the member owns', () => {
+      expect(canAddToFolder(dGone, fOwn, member(), [fUp])).toBe(false);
+    });
+    it('lets the author move, add and restore their own file into their own folder', () => {
+      expect(canMoveDocument(mine(['fUp']), fUp, fOwn, member())).toBe(true);
+      expect(canAddToFolder(mine(['fUp']), fOwn, member())).toBe(true);
+      expect(canAddToFolder(mine(['fUp'], true), fOwn, member(), [fUp])).toBe(true);
+    });
+    it('refuses a removal that leaves the member\'s own folder or a learning room first', () => {
+      expect(canRemoveFromFolder(doc(['fUp', 'fOwn']), fUp, member(), fOwn)).toBe(false);
+      expect(canRemoveFromFolder(doc(['fUp', 'fRoom']), fUp, member(), fRoom)).toBe(false);
+      expect(canRemoveFromFolder(mine(['fUp', 'fOwn']), fUp, member(), fOwn)).toBe(true);
+    });
+    it('needs the next first folder when the first folder is taken out', () => {
+      expect(canRemoveFromFolder(dTwo, fUp, member(), fUp2)).toBe(true);
+      expect(canRemoveFromFolder(dTwo, fUp, member())).toBe(false);
+    });
+    it('refuses a move that leaves the member\'s own folder first', () => {
+      expect(canMoveDocument(doc(['fUp', 'fOwn']), fUp, fUp2, member(), fOwn)).toBe(false);
+      expect(canMoveDocument(doc(['fUp', 'fUp2']), fUp, fUp3, member(), fUp2)).toBe(true);
+      expect(canMoveDocument(doc(['fUp', 'fUp2']), fUp, fUp3, member())).toBe(false);
+    });
+  });
+
   describe('canAddToFolder', () => {
     it('lets a member add a file to another upload folder', () => {
       expect(canAddToFolder(dCol, fUp2, member())).toBe(true);

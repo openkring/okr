@@ -99,34 +99,62 @@ export function canArchiveDocument(doc: DocumentModel, folders: FolderModel[], c
   return allFoldersPass(doc.folderKeys ?? [], folders, currentUser);
 }
 
+// The rules' mayPutIntoFor (final review C1): a folder the member puts a document INTO passes
+// mayUploadIntoFolder, and a folder they own only for a document they authored. Otherwise their own
+// folder would become a colleague's first folder and the folder-owner rows would hand them its
+// metadata and a hard delete.
+function mayPutInto(doc: DocumentModel, folder: FolderModel | undefined, currentUser?: UserModel): boolean {
+  return mayUploadIntoFolder(folder, currentUser)
+    && ((folder?.ownerKey ?? '') !== currentUser?.personKey || isDocumentAuthor(doc, currentUser));
+}
+
+// The rules' newFirstFolderOk: a folder that moves to the front without being the one added.
+function newFirstFolderOk(doc: DocumentModel, folder: FolderModel | undefined, currentUser?: UserModel): boolean {
+  if (!folder || folder.learningRoom === true) return false;
+  return (folder.ownerKey ?? '') !== currentUser?.personKey || isDocumentAuthor(doc, currentUser);
+}
+
 /**
  * May the user take the document out of `folder` (its other folders stay)? Never its last folder:
  * a file is archived, not left without a folder.
  *
+ * When `folder` is the document's FIRST folder, the next one (`nextFirst`, the FolderModel of
+ * `doc.folderKeys[1]`) moves to the front and must be no learning room and no folder the member
+ * owns (unless they authored the document). Without it, such a removal is refused.
+ *
  * The rules additionally refuse when the document's FIRST folder is a learning room; this mirror
  * only sees that when that folder is the one passed in.
  *
  * Keep in sync with firestore.rules.
  */
-export function canRemoveFromFolder(doc: DocumentModel, folder: FolderModel | undefined, currentUser?: UserModel): boolean {
+export function canRemoveFromFolder(doc: DocumentModel, folder: FolderModel | undefined, currentUser?: UserModel, nextFirst?: FolderModel): boolean {
   if (canManageDocuments(currentUser)) return true;
   const keys = doc.folderKeys ?? [];
-  return keys.length >= 2 && keys.includes(folder?.okey ?? '') && mayUploadIntoFolder(folder, currentUser);
+  if (keys.length < 2 || !keys.includes(folder?.okey ?? '') || !mayUploadIntoFolder(folder, currentUser)) return false;
+  if (keys[0] !== folder?.okey) return true;
+  return nextFirst?.okey === keys[1] && newFirstFolderOk(doc, nextFirst, currentUser);
 }
 
 /**
  * May the user move the document from folder `from` to folder `to` (one key swapped)?
+ * A folder the member owns is a target only for their own document.
+ *
+ * DocumentStore.moveToFolder drops `from` and appends `to`: when `from` is the first of several
+ * folders, the next one (`nextFirst`, the FolderModel of `doc.folderKeys[1]`) moves to the front
+ * and must pass like a removal's. Without it, such a move is refused.
  *
  * The rules additionally refuse when the document's FIRST folder is a learning room; this mirror
  * only sees that when that folder is the one passed in.
  *
  * Keep in sync with firestore.rules.
  */
-export function canMoveDocument(doc: DocumentModel, from: FolderModel | undefined, to: FolderModel | undefined, currentUser?: UserModel): boolean {
+export function canMoveDocument(doc: DocumentModel, from: FolderModel | undefined, to: FolderModel | undefined, currentUser?: UserModel, nextFirst?: FolderModel): boolean {
   if (canManageDocuments(currentUser)) return true;
   const keys = doc.folderKeys ?? [];
-  return keys.includes(from?.okey ?? '') && !keys.includes(to?.okey ?? '')
-    && mayUploadIntoFolder(from, currentUser) && mayUploadIntoFolder(to, currentUser);
+  if (!keys.includes(from?.okey ?? '') || keys.includes(to?.okey ?? '')
+    || !mayUploadIntoFolder(from, currentUser) || !mayPutInto(doc, to, currentUser)) return false;
+  if (keys.length < 2 || keys[0] !== from?.okey) return true;
+  return nextFirst?.okey === keys[1] && newFirstFolderOk(doc, nextFirst, currentUser);
 }
 
 /**
@@ -134,6 +162,7 @@ export function canMoveDocument(doc: DocumentModel, from: FolderModel | undefine
  * already sits in a folder gains one more; an archived one is restored into exactly that folder,
  * which needs its stored folders (`archivedFolders`, the FolderModels of `doc.folderKeys`) to pass
  * the archive condition — whoever may archive a file may restore it. Without them a restore is refused.
+ * A folder the member owns is a target only for their own document (final review C1).
  *
  * The rules additionally refuse when the document's FIRST folder is a learning room; this mirror
  * only sees that when that folder is among the folders passed in.
@@ -142,7 +171,7 @@ export function canMoveDocument(doc: DocumentModel, from: FolderModel | undefine
  */
 export function canAddToFolder(doc: DocumentModel, folder: FolderModel | undefined, currentUser?: UserModel, archivedFolders: FolderModel[] = []): boolean {
   if (canManageDocuments(currentUser)) return true;
-  if (!mayUploadIntoFolder(folder, currentUser)) return false;
+  if (!mayPutInto(doc, folder, currentUser)) return false;
   const keys = doc.folderKeys ?? [];
   if (doc.isArchived === true) return allFoldersPass(keys, archivedFolders, currentUser);
   return keys.length >= 1 && !keys.includes(folder?.okey ?? '');
