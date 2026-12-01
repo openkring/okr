@@ -15,7 +15,7 @@ export { getOnlineMeetingToken } from './online-meeting';
 // Types (inlined to avoid monorepo cross-bundle imports)
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface CalEventDoc {
+export interface CalEventDoc {
   okey: string;
   name: string;
   description: string;
@@ -34,6 +34,34 @@ interface CalEventDoc {
   seriesId: string;    // gesetzt ⇒ dieses Dokument IST ein materialisiertes Vorkommen
   state: string;       // 'proposed' | 'provisional' | 'definitive' | 'cancelled' (see CalEventModel.state)
   columnLabel: string; // non-empty ⇒ schedule-poll column-header pseudo-event; never shown in a calendar
+  isOnlineMeeting?: boolean;
+}
+
+/** Map the raw data of a Firestore `calevents` snapshot to a CalEventDoc, with safe defaults. */
+export function toCalEventDoc(okey: string, data: Record<string, unknown>): CalEventDoc {
+  const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const strs = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : []);
+  return {
+    okey,
+    name: str(data['name']),
+    description: str(data['description']),
+    startDate: str(data['startDate']),
+    startTime: str(data['startTime']),
+    fullDay: data['fullDay'] === true,
+    durationMinutes: typeof data['durationMinutes'] === 'number' ? (data['durationMinutes'] as number) : 0,
+    endDate: str(data['endDate']),
+    periodicity: str(data['periodicity']),
+    repeatUntilDate: str(data['repeatUntilDate']),
+    locations: Array.isArray(data['locations']) ? (data['locations'] as AvatarInfo[]) : [],
+    url: str(data['url']),
+    isArchived: data['isArchived'] === true,
+    calendars: strs(data['calendars']),
+    tenants: strs(data['tenants']),
+    seriesId: str(data['seriesId']),
+    state: str(data['state']),
+    columnLabel: str(data['columnLabel']),
+    isOnlineMeeting: data['isOnlineMeeting'] === true,
+  };
 }
 
 interface CalendarDoc {
@@ -194,6 +222,8 @@ export interface IcsOptions {
   listIdFor?: (e: CalEventDoc) => string;
   attendee?: { cn: string; email: string };
   partstatFor?: (e: CalEventDoc) => string | undefined;
+  /** Persönlicher Link eines Gastes: ersetzt den App-Deep-Link und hat für `URL` Vorrang. */
+  personalLink?: { url: string; label: string };
 }
 
 /** Deep-Link auf die bestehende Listenroute; `listId` ist NICHT konstant (siehe Spec). */
@@ -230,7 +260,7 @@ export function buildICS(calendarName: string, events: CalEventDoc[], opts: IcsO
     // Serienfelder als Beschreibung der SERIE, nicht dieses Termins. Ein RRULE würde
     // sie ein zweites Mal expandieren.
     const rrule = e.seriesId ? '' : toRRule(e.periodicity, e.repeatUntilDate);
-    const loc = getEventLocationName(e);
+    const loc = getEventLocationName(e) || (e.isOnlineMeeting ? 'Online' : '');
 
     lines.push('BEGIN:VEVENT');
     lines.push(foldLine(`UID:${uid}`));
@@ -249,14 +279,17 @@ export function buildICS(calendarName: string, events: CalEventDoc[], opts: IcsO
     }
 
     const deepLink = appDeepLink(opts, e);
-    const description = deepLink
-      ? (e.description ? `${e.description}\n\nIm App öffnen: ${deepLink}` : `Im App öffnen: ${deepLink}`)
+    const link = opts.personalLink
+      ? { url: opts.personalLink.url, label: opts.personalLink.label }
+      : deepLink ? { url: deepLink, label: 'Im App öffnen' } : undefined;
+    const description = link
+      ? (e.description ? `${e.description}\n\n${link.label}: ${link.url}` : `${link.label}: ${link.url}`)
       : e.description;
     if (description) lines.push(foldLine(`DESCRIPTION:${escapeText(description)}`));
     if (loc)         lines.push(foldLine(`LOCATION:${escapeText(loc)}`));
 
     // Das benutzererfasste `url` hat Vorrang; der Deep-Link springt nur ein, wenn keins da ist.
-    const urlValue = e.url || deepLink;
+    const urlValue = opts.personalLink?.url || e.url || deepLink;
     if (urlValue) lines.push(foldLine(`URL:${urlValue}`));
 
     const partstat = opts.partstatFor?.(e);
