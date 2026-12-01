@@ -57,6 +57,8 @@ export interface ReconcileContext {
  *   directory) and uploads it as a new chain; the `download` that always accompanies it restores the
  *   remote head at `relPath`.
  * - `revertToVersion`: archive `archiveKeys` (head first), restoring `okey` first when `restoreFirst`.
+ * - `trashLocal`: `relPath` is where the item is when the action runs (after this run's renames);
+ *   `basePath` is its path in the base, which `applyBrake` weights by.
  * - `renameLocal`: applied in the order given; a target is always free when its rename runs (an item
  *   in the way is first moved aside by an earlier `renameLocal`).
  * - `folderKey` / `parentKey` / `moveRemote.to` may be `PENDING_FOLDER_PREFIX + relPath` for a folder
@@ -73,7 +75,7 @@ export type SyncAction =
   | { op: 'moveRemote'; okey: string; from: string; to: string }
   | { op: 'renameRemote'; okey: string; kind: 'file' | 'folder'; newName: string }
   | { op: 'createFolder'; relPath: string; parentKey: string }
-  | { op: 'trashLocal'; relPath: string }
+  | { op: 'trashLocal'; relPath: string; basePath: string }
   | { op: 'renameLocal'; from: string; to: string };
 
 export interface ReconcileResult {
@@ -145,7 +147,9 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
   // working copies: renames rewrite relPath in place
   const remote = remoteIn.map(e => ({ ...e })).sort((a, b) => byString(a.relPath, b.relPath));
   const local = localIn.filter(l => isSafeRelPath(l.relPath)).map(l => ({ ...l })).sort((a, b) => byString(a.relPath, b.relPath));
-  const base = baseIn.map(b => ({ ...b })).sort((a, b) => byString(a.relPath, b.relPath));
+  const base = baseIn.map(b => ({ ...b }));
+  const basePath = new Map(base.map(b => [b, b.relPath])); // working copy → path in the base (before any rewrite)
+  base.sort((a, b) => byString(a.relPath, b.relPath));
 
   const out: (() => SyncAction)[] = []; // resolved at the end, when every local path is final
   const emit = (a: SyncAction) => out.push(() => a);
@@ -169,13 +173,17 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
     claimed.add(free);
     return free;
   };
+  /** Moves a local item at `path` (if any) aside to a free conflict name, so `path` is free. */
+  const clearPath = (path: string): void => {
+    if (!localAt(path)) return;
+    const aside = freeConflictPath(path);
+    emit({ op: 'renameLocal', from: path, to: aside });
+    rewritePrefix([...local, ...base], path, aside);
+    localIndex = undefined;
+  };
   /** Renames a local item (and what is below it); an item in the way moves aside first. */
   const moveLocal = (from: string, to: string): void => {
-    if (localAt(to)) {
-      const aside = freeConflictPath(to);
-      emit({ op: 'renameLocal', from: to, to: aside });
-      rewritePrefix([...local, ...base], to, aside);
-    }
+    clearPath(to);
     // base records still at the target belong to items already gone locally: keep them from matching
     for (const x of base) if (x.relPath === to || isInside(x.relPath, to)) x.relPath = GONE_PREFIX + x.relPath;
     emit({ op: 'renameLocal', from, to });
@@ -195,7 +203,7 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
   const baseOkeys = new Set(base.map(b => b.okey));
   const alias = new Map<string, string>(); // folder replaced remotely → the adopted new folder
   const archivedFolders: { paths: string[]; okey: string; entry: TreeEntry }[] = [];
-  const trashedDirs: LocalFile[] = [];
+  const trashedDirs: { l: LocalFile; b: BaseRecord }[] = [];
 
   for (const b of folderBases) {
     const r = remote.find(e => e.kind === 'folder' && e.okey === b.okey);
@@ -225,7 +233,7 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
         matchedRemote.add(successor);
         alias.set(b.okey, successor.okey);
       } else {
-        trashedDirs.push(localDir);
+        trashedDirs.push({ l: localDir, b });
       }
     }
   }
@@ -237,7 +245,7 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
     for (const key of [e.okey, ...(ctx.olderVersions.get(e.okey) ?? []).map(v => v.okey)]) chain.set(`${e.folderKey}|${key}`, e);
   }
   const basedRemote = new Set(fileBases.map(b => chain.get(`${folderOf(b)}|${b.okey}`)).filter((e): e is TreeEntry => !!e));
-  const trashedFiles: LocalFile[] = [];
+  const trashedFiles: { l: LocalFile; b: BaseRecord }[] = [];
   const missing: { b: BaseRecord; r: TreeEntry; remoteChanged: boolean }[] = [];
   const newVersionOf = new Set<string>(); // heads that already get a new version (or revert) this run
 
@@ -258,7 +266,7 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
         if (l.hash === b.localHash) emit({ op: 'download', entry: successor, replace: true });
         else if (l.hash !== hashOf(successor)) conflict(l, successor, successor.folderKey);
       } else if (l.hash === b.localHash) {
-        trashedFiles.push(l);
+        trashedFiles.push({ l, b });
       } else {
         out.push(() => ({ op: 'uploadNew', relPath: l.relPath, folderKey: folderKeyOfDir(parentOf(l.relPath)) }));
       }
@@ -296,6 +304,7 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
   const removedFrom = new Map<string, string[]>(); // head okey → folder keys of the removed copies
   for (const { b, r, remoteChanged } of missing) {
     if (remoteChanged) {
+      clearPath(r.relPath); // a new local item where the edited doc lands moves aside (and is uploaded from there)
       emit({ op: 'download', entry: r });
       continue;
     }
@@ -346,16 +355,18 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
     actions.push(f.paths.some(holdsKept) ? { op: 'download', entry: f.entry } : { op: 'archiveRemote', okey: f.okey });
   }
   const trashed: string[] = [];
-  for (const dir of trashedDirs.map(d => d.relPath).sort(byString)) {
+  for (const { l, b } of [...trashedDirs].sort((x, y) => byString(x.l.relPath, y.l.relPath))) {
+    const dir = l.relPath;
     if (holdsKept(dir)) {
       actions.push({ op: 'createFolder', relPath: dir, parentKey: folderKeyOfDir(parentOf(dir)) });
     } else if (!kept.has(dir) && !trashed.some(t => isInside(dir, t))) {
       trashed.push(dir);
-      actions.push({ op: 'trashLocal', relPath: dir });
+      actions.push({ op: 'trashLocal', relPath: dir, basePath: basePath.get(b) ?? dir });
     }
   }
-  for (const file of trashedFiles.map(f => f.relPath)) {
-    if (!kept.has(file) && !trashed.some(t => isInside(file, t))) actions.push({ op: 'trashLocal', relPath: file });
+  for (const { l, b } of trashedFiles) {
+    const file = l.relPath;
+    if (!kept.has(file) && !trashed.some(t => isInside(file, t))) actions.push({ op: 'trashLocal', relPath: file, basePath: basePath.get(b) ?? file });
   }
 
   const position = new Map(actions.map((a, i) => [a, i]));
@@ -392,7 +403,7 @@ function removalKeys(a: SyncAction, base: BaseRecord[], i: number): string[] {
   switch (a.op) {
     case 'archiveRemote': keys = base.filter(b => b.okey === a.okey).flatMap(b => below(b.relPath)); break;
     case 'removeFromFolder': keys = base.filter(b => b.okey === a.okey && b.folderKey === a.folderKey).map(b => b.relPath); break;
-    case 'trashLocal': keys = below(a.relPath); break;
+    case 'trashLocal': keys = below(a.basePath); break;
     case 'revertToVersion': return a.archiveKeys.map(k => `revert:${k}`);
     default: return [];
   }

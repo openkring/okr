@@ -110,7 +110,7 @@ describe('reconcile — decision table', () => {
 
   it('local unchanged, remote missing → trashLocal', () => {
     const r = run([DIR], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')]);
-    expect(r.actions).toEqual([{ op: 'trashLocal', relPath: 'Vorstand/Budget.xlsx' }]);
+    expect(r.actions).toEqual([{ op: 'trashLocal', relPath: 'Vorstand/Budget.xlsx', basePath: 'Vorstand/Budget.xlsx' }]);
   });
 
   it('local changed, remote missing → uploadNew (edit beats delete)', () => {
@@ -207,7 +207,7 @@ describe('reconcile — paths, ordering, edge cases', () => {
 
   it('a folder deleted remotely is trashed locally as one item', () => {
     const r = run([], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')]);
-    expect(r.actions).toEqual([{ op: 'trashLocal', relPath: 'Vorstand' }]);
+    expect(r.actions).toEqual([{ op: 'trashLocal', relPath: 'Vorstand', basePath: 'Vorstand' }]);
   });
 
   it('keeps a remotely deleted folder whose file was edited locally: recreates it and uploads into it', () => {
@@ -344,6 +344,18 @@ describe('reconcile — a local rename never lands on an occupied path', () => {
   });
 });
 
+describe('reconcile — a download never lands on a new local file', () => {
+  it('a doc deleted locally but edited and renamed remotely onto a new local file: the local file moves aside and is uploaded', () => {
+    const k1 = rFile('B', 'k1', '');
+    const r = reconcile([k1], new Map([['k1', 'new']]), [lFile('B', 'mine')], [bFile('A', 'k1', '', 'old')], ctx());
+    expect(r.actions).toEqual([
+      { op: 'renameLocal', from: 'B', to: K('B') },
+      { op: 'uploadNew', relPath: K('B'), folderKey: '' },
+      { op: 'download', entry: k1 },
+    ]);
+  });
+});
+
 describe('reconcile — a folder replaced remotely by a new one with the same name', () => {
   const f9 = rDir('Vorstand', 'f9', '');
 
@@ -352,7 +364,7 @@ describe('reconcile — a folder replaced remotely by a new one with the same na
   });
 
   it('with an unchanged old file inside: only that file is trashed', () => {
-    expect(run([f9], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')]).actions).toEqual([{ op: 'trashLocal', relPath: 'Vorstand/Budget.xlsx' }]);
+    expect(run([f9], [lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'v1')]).actions).toEqual([{ op: 'trashLocal', relPath: 'Vorstand/Budget.xlsx', basePath: 'Vorstand/Budget.xlsx' }]);
   });
 
   it('with children: new remote children are downloaded, local edits upload into the new folder', () => {
@@ -458,7 +470,7 @@ describe('applyBrake', () => {
   });
 
   it('counts trashLocal as a removal: 21 of 1000 → paused, no trash allowed', () => {
-    const trash: SyncAction[] = Array.from({ length: 21 }, (_, i) => ({ op: 'trashLocal', relPath: `f${i}.pdf` }));
+    const trash: SyncAction[] = Array.from({ length: 21 }, (_, i) => ({ op: 'trashLocal', relPath: `f${i}.pdf`, basePath: `f${i}.pdf` }));
     expect(applyBrake([...trash, download], 1000)).toEqual({ allowed: [download], paused: true });
     expect(applyBrake(trash.slice(1), 1000).paused).toBe(false);
   });
@@ -482,8 +494,38 @@ describe('applyBrake', () => {
       remote.push(rFile(`W/f${i}.pdf`, `w${i}`, 'fw'));
     }
     const { actions } = reconcile(remote, hashes(...remote.map(e => e.okey)), local, base, ctx());
-    expect(actions).toEqual([{ op: 'trashLocal', relPath: 'V' }]);
+    expect(actions).toEqual([{ op: 'trashLocal', relPath: 'V', basePath: 'V' }]);
     expect(applyBrake(actions, base.length, base)).toEqual({ allowed: [], paused: true });
+  });
+
+  describe('a folder trash below a folder renamed in the same run is weighted by its base path', () => {
+    // remote renames P → Q and archives P/V, which holds `files` tracked files of 1000
+    const setup = (files: number, renamed: boolean) => {
+      const base: BaseRecord[] = [bDir('P', 'fp', ''), bDir('P/V', 'fv', 'fp')];
+      const local: LocalFile[] = [lDir('P'), lDir('P/V')];
+      for (let i = 0; i < files; i++) {
+        base.push(bFile(`P/V/f${i}`, `k${i}`, 'fv'));
+        local.push(lFile(`P/V/f${i}`, `k${i}`));
+      }
+      const { actions } = reconcile([rDir(renamed ? 'Q' : 'P', 'fp', '')], new Map(), local, base, ctx());
+      return { actions, paused: applyBrake(actions, 1000, base).paused };
+    };
+
+    it('500 files after the parent rename → trashLocal carries the base path and the brake pauses', () => {
+      const { actions, paused } = setup(500, true);
+      expect(actions).toEqual([{ op: 'renameLocal', from: 'P', to: 'Q' }, { op: 'trashLocal', relPath: 'Q/V', basePath: 'P/V' }]);
+      expect(paused).toBe(true);
+    });
+
+    it('500 files without a parent rename → paused', () => {
+      const { actions, paused } = setup(500, false);
+      expect(actions).toEqual([{ op: 'trashLocal', relPath: 'P/V', basePath: 'P/V' }]);
+      expect(paused).toBe(true);
+    });
+
+    it('5 files after the parent rename → not paused (6 of 1000)', () => {
+      expect(setup(5, true).paused).toBe(false);
+    });
   });
 
   it('counts removeFromFolder as a removal', () => {
