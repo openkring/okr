@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import type { LocalFile } from '@okr/content-file-sync-util';
 
-import { isIgnored } from './ignore';
+import { isIgnored, STATE_DIR } from './ignore';
 import { moveToTrash, notify, type OsascriptRunner, runOsascript } from './macos';
 
 export interface LocalAdapter {
@@ -27,6 +27,13 @@ export interface LocalAdapter {
   moveToTrash(relPath: string): Promise<void>;
   setReadOnly(relPath: string, readOnly: boolean): Promise<void>;
   notify(title: string, body: string): Promise<void>;
+  /**
+   * The absolute path of `relPath` below the root, after the same containment check every method
+   * makes (PathOutsideRootError). For the engine's own file operations (rename, copy, mkdir).
+   */
+  resolve(relPath: string): string;
+  /** The absolute path of `name` inside the program's own `.file-sync/` directory, contained likewise. */
+  statePath(name: string): string;
 }
 
 /** A path points outside the tenant root (`..`, absolute, or through a symlink). */
@@ -95,6 +102,21 @@ export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
       return abs; // the root is missing, so nothing below it can be a symlink
     }
     if (!isInside(realRoot, realpathOfDeepestExisting(abs))) throw new PathOutsideRootError(relPath);
+    return abs;
+  };
+
+  /** Inside `.file-sync/` (never the directory itself), also after resolving symlinks. */
+  const containState = (name: string): string => {
+    const stateDir = path.join(root, STATE_DIR);
+    const abs = path.resolve(stateDir, name);
+    if (!name || path.isAbsolute(name) || !isInside(stateDir, abs) || abs === stateDir) throw new PathOutsideRootError(`${STATE_DIR}/${name}`);
+    let realRoot: string;
+    try {
+      realRoot = realpathSync(root);
+    } catch {
+      return abs;
+    }
+    if (!isInside(path.join(realRoot, STATE_DIR), realpathOfDeepestExisting(abs))) throw new PathOutsideRootError(`${STATE_DIR}/${name}`);
     return abs;
   };
 
@@ -184,5 +206,7 @@ export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
       await fsp.chmod(abs, readOnly ? mode & ~0o222 : mode | 0o200);
     },
     notify: (title, body) => notify(title, body, run),
+    resolve: contain,
+    statePath: containState,
   };
 }

@@ -68,6 +68,21 @@ describe('path containment', () => {
   });
 });
 
+describe('resolve / statePath', () => {
+  it('resolve applies the same containment as every other method', () => {
+    expect(adapter.resolve('Vorstand/a.txt')).toBe(path.join(root, 'Vorstand', 'a.txt'));
+    for (const p of ['../x', '/etc/passwd', '', '.', '.file-sync/state.json']) expect(() => adapter.resolve(p)).toThrow(PathOutsideRootError);
+  });
+
+  it('statePath stays inside .file-sync, also through a symlink', () => {
+    expect(adapter.statePath('state.json')).toBe(path.join(root, '.file-sync', 'state.json'));
+    expect(adapter.statePath('tmp/x')).toBe(path.join(root, '.file-sync', 'tmp', 'x'));
+    for (const p of ['', '.', '..', '../a.txt', '/etc/passwd', 'tmp/../../a.txt']) expect(() => adapter.statePath(p)).toThrow(PathOutsideRootError);
+    symlinkSync(outside, path.join(root, '.file-sync'));
+    expect(() => adapter.statePath('state.json')).toThrow(PathOutsideRootError);
+  });
+});
+
 describe('macOS helpers', () => {
   it('passes the notification text as arguments, not inside the script', async () => {
     await adapter.notify('Titel "x"', 'Text; do shell script "rm -rf ~"');

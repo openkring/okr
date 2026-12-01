@@ -5,6 +5,7 @@ import type { FolderModel, MembershipModel } from '@okr/shared-models';
 import {
   currentGroups,
   fromSnapshot,
+  groupAdminKeys,
   groupFolderRenamePayload,
   readOrUnreadable,
   refusing,
@@ -179,5 +180,17 @@ describe('groupFolderRenamePayload', () => {
       tags: '',
       membersMayUpload: false,
     });
+  });
+});
+
+describe('groupAdminKeys', () => {
+  it('collects admins[].key and the adminKeys mirror once each', () => {
+    const admin = (key: string) => ({ key, name1: '', name2: '', modelType: 'person', type: '', subType: '', label: '' }) as never;
+    expect(groupAdminKeys({ admins: [admin('p1'), admin('')], adminKeys: ['p1', 'p2'] })).toEqual(['p1', 'p2']);
+  });
+
+  it('is empty for a missing group or a legacy group without admins', () => {
+    expect(groupAdminKeys(undefined)).toEqual([]);
+    expect(groupAdminKeys({})).toEqual([]);
   });
 });

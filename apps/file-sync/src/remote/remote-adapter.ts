@@ -42,6 +42,8 @@ import {
   type DocumentModel,
   FolderCollection,
   type FolderModel,
+  GroupCollection,
+  type GroupModel,
   MembershipCollection,
   type MembershipModel,
   type Roles,
@@ -93,6 +95,8 @@ export interface RemoteAdapter {
   groupAdminDelete(groupKey: string, okey: string, target: 'document' | 'folder'): Promise<void>;
   /** `updateGroupFolder`: rename a folder inside a group's tree, as its group admin. */
   groupAdminRenameFolder(groupKey: string, okey: string, name: string): Promise<void>;
+  /** The person keys of the group's admins (`GroupModel.admins[].key`); [] when the group is gone. */
+  readGroupAdmins(groupKey: string): Promise<string[]>;
 }
 
 // ─── pure helpers (unit-tested) ─────────────────────────────────────────────────────────────
@@ -186,6 +190,15 @@ export function currentGroups(memberships: readonly MembershipModel[], today: st
     groups.push({ okey: m.orgKey, name: m.orgName ?? '' });
   }
   return groups;
+}
+
+/**
+ * The admins of a group as the callables check them (`admins[].key`, see assertCallerIsGroupAdmin),
+ * plus the server-maintained mirror `adminKeys`. Empty keys are dropped.
+ */
+export function groupAdminKeys(group: Partial<Pick<GroupModel, 'admins' | 'adminKeys'>> | undefined): string[] {
+  const keys = [...(group?.admins ?? []).map((a) => a?.key ?? ''), ...(group?.adminKeys ?? [])];
+  return [...new Set(keys.filter((k) => k !== ''))];
 }
 
 /** A model read from Firestore: the document id re-attached as `okey`. */
@@ -361,6 +374,16 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
     return refusing(async () => {
       await httpsCallable(this.session.functions, 'deleteGroupContent')({ tenantId: this.session.tenantId, groupKey, target, okey });
     }, this.healthy);
+  }
+
+  public async readGroupAdmins(groupKey: string): Promise<string[]> {
+    let snap;
+    try {
+      snap = await getDoc(doc(this.session.db, GroupCollection, groupKey));
+    } catch (error) {
+      throw toReadError(error, this.healthy);
+    }
+    return snap.exists() ? groupAdminKeys(snap.data() as Partial<GroupModel>) : [];
   }
 
   public async groupAdminRenameFolder(groupKey: string, okey: string, name: string): Promise<void> {
