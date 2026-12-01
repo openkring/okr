@@ -33,8 +33,8 @@ describe('inviteeStatus', () => {
 
 describe('buildJitsiUrl', () => {
   it('puts the room and the pass into the address, encoded', () => {
-    expect(buildJitsiUrl('meet.kring.ch', 'scs-ab12', 'a.b.c')).toBe('https://meet.kring.ch/scs-ab12?jwt=a.b.c');
-    expect(buildJitsiUrl('meet.kring.ch', 'a b', 'x+y')).toBe('https://meet.kring.ch/a%20b?jwt=x%2By');
+    expect(buildJitsiUrl('meet.kring.ch', 'scs-ab12', 'a.b.c')).toBe('https://meet.kring.ch/scs-ab12?jwt=a.b.c#config.disableDeepLinking=true&config.deeplinking.disabled=true');
+    expect(buildJitsiUrl('meet.kring.ch', 'a b', 'x+y')).toBe('https://meet.kring.ch/a%20b?jwt=x%2By#config.disableDeepLinking=true&config.deeplinking.disabled=true');
   });
 });
 

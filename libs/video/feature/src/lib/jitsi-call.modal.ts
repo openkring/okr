@@ -12,7 +12,9 @@ import { warn } from '@okr/shared-util-core';
 import {
   isJitsiNative, JitsiMeetExternalApi, JitsiMeetExternalApiCtor, loadJitsiExternalApi, openJitsiInNewTab, VideoCallService,
 } from '@okr/video-data-access';
-import { InviteeStatus, inviteeStatus, JitsiCallOrigin, nobodyAnswered, VIDEO_I18N_KEYS, VideoCallRefusal } from '@okr/video-util';
+import {
+  InviteeStatus, inviteeStatus, JITSI_NO_DEEP_LINKING, JitsiCallOrigin, nobodyAnswered, VIDEO_I18N_KEYS, VideoCallRefusal,
+} from '@okr/video-util';
 
 /**
  * Without `videoConferenceJoined` in this time the modal offers the new tab. Only a hint, never a teardown:
@@ -175,7 +177,8 @@ export class JitsiCallModal {
       parentNode: this.host().nativeElement,
       width: '100%',
       height: '100%',
-      configOverwrite: { prejoinConfig: { enabled: false }, disableInviteFunctions: true },
+      // no «open in the Jitsi app / continue in the browser» page on phones: the call runs right here
+      configOverwrite: { prejoinConfig: { enabled: false }, disableInviteFunctions: true, ...JITSI_NO_DEEP_LINKING },
     });
     this.api.getIFrame().setAttribute('allow', 'camera; microphone; display-capture; fullscreen; autoplay');
     this.api.addListener('videoConferenceJoined', () => { this.clearJoinTimer(); this.showHint.set(false); });
