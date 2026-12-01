@@ -16,8 +16,8 @@ import { addInvitedAttendee, mayChangeCalevent } from '@okr/calendar-calevent-ut
 
 import { checkRateLimit } from '../matrix-simple/shared';
 import {
-  eventRefusal, guestAddressDoc, guestAvatar, guestInvitationDoc, guestPersonDoc, hasOpenInvitation, normalizeEmail,
-  pickExistingPerson, validateInviteGuestInput, type AddressHit, type InviteGuestResult,
+  alreadyAttending, eventRefusal, guestAddressDoc, guestAvatar, guestInvitationDoc, guestPersonDoc, hasOpenInvitation, mayReuseByEmail,
+  normalizeEmail, pickExistingPerson, validateInviteGuestInput, type AddressHit, type InviteGuestResult,
 } from './invite-guest.logic';
 
 const CF_NAME = 'inviteGuestByEmail';
@@ -98,13 +98,17 @@ export const inviteGuestByEmail = onCall(
     });
     if (!allowed) return { ok: false, reason: 'not-allowed' };
 
-    const existingKey = await findExistingPerson(db, input.email, tenantId);
+    // Only a vault reader may have an existing person found by email; for everybody else no lookup
+    // runs at all and a new guest person is created, so the answer and the data written reveal nothing.
+    const existingKey = mayReuseByEmail(user['roles']) ? await findExistingPerson(db, input.email, tenantId) : undefined;
     if (existingKey) {
       const invSnap = await db.collection(InvitationCollection)
         .where('inviteeKey', '==', existingKey)
         .where('caleventKey', '==', input.caleventKey)
         .get();
       if (hasOpenInvitation(invSnap.docs.map((d) => d.data()), tenantId)) return { ok: false, reason: 'already-invited' };
+      // on the event without a live invitation (joined, answered, withdrawn invitation): nothing to write, no email
+      if (alreadyAttending((ev['attendees'] ?? []) as Attendee[], existingKey)) return { ok: true };
     }
 
     const batch = db.batch();
@@ -129,7 +133,7 @@ export const inviteGuestByEmail = onCall(
     batch.update(eventRef, { attendees });
     await batch.commit();
 
-    logger.info(CF_NAME, { tenant: tenantId, created: !existingKey });
+    logger.info(CF_NAME, { tenant: tenantId });
     return { ok: true };
   },
 );

@@ -5,12 +5,14 @@ import { getPersonIndex } from '@okr/subject-person-util';
 import { getAddressIndex } from '@okr/subject-address-util';
 
 import {
+  alreadyAttending,
   eventRefusal,
   guestAddressDoc,
   guestAvatar,
   guestInvitationDoc,
   guestPersonDoc,
   hasOpenInvitation,
+  mayReuseByEmail,
   normalizeEmail,
   pickExistingPerson,
   validateInviteGuestInput,
@@ -106,8 +108,8 @@ describe('pickExistingPerson', () => {
 describe('guestPersonDoc', () => {
   const doc = guestPersonDoc(input, T);
 
-  it('carries the guest tag, both names and the tenant', () => {
-    expect(doc['tags']).toBe('guest');
+  it('carries the guest tag key, both names and the tenant', () => {
+    expect(doc['tags']).toBe('@tag.guest');
     expect(doc['firstName']).toBe('Anna');
     expect(doc['lastName']).toBe('Muster');
     expect(doc['tenants']).toEqual([T]);
@@ -230,5 +232,35 @@ describe('hasOpenInvitation', () => {
   it('ignores archived invitations and those of another tenant', () => {
     expect(hasOpenInvitation([{ isArchived: true, tenants: [T] }, { tenants: ['other'] }], T)).toBe(false);
     expect(hasOpenInvitation([], T)).toBe(false);
+  });
+});
+
+describe('mayReuseByEmail', () => {
+  it('lets the vault readers reuse a person: privileged, admin, memberAdmin', () => {
+    expect(mayReuseByEmail({ privileged: true })).toBe(true);
+    expect(mayReuseByEmail({ admin: true })).toBe(true);
+    expect(mayReuseByEmail({ memberAdmin: true })).toBe(true);
+  });
+  it('refuses everybody else, including event admins and group admins', () => {
+    expect(mayReuseByEmail({ registered: true, eventAdmin: true, groupAdmin: true })).toBe(false);
+    expect(mayReuseByEmail({})).toBe(false);
+    expect(mayReuseByEmail(undefined)).toBe(false);
+    expect(mayReuseByEmail('admin')).toBe(false);
+  });
+  it('counts only a role that is exactly true', () => {
+    expect(mayReuseByEmail({ privileged: 'true', admin: 1 })).toBe(false);
+  });
+});
+
+describe('alreadyAttending', () => {
+  const attendees = [{ person: { key: 'p1' }, state: 'accepted' }, { person: { key: 'p2' }, state: 'invited' }];
+  it('finds a person already on the event, whatever the state', () => {
+    expect(alreadyAttending(attendees, 'p1')).toBe(true);
+    expect(alreadyAttending(attendees, 'p2')).toBe(true);
+  });
+  it('is false for anybody else and for an empty list', () => {
+    expect(alreadyAttending(attendees, 'p3')).toBe(false);
+    expect(alreadyAttending(undefined, 'p1')).toBe(false);
+    expect(alreadyAttending(attendees, '')).toBe(false);
   });
 });

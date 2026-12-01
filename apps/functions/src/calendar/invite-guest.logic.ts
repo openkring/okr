@@ -13,8 +13,11 @@ export type InviteGuestInput = { caleventKey: string; firstName: string; lastNam
 export type InviteGuestRefusal = 'not-allowed' | 'event-over' | 'already-invited' | 'invalid';
 export type InviteGuestResult = { ok: true } | { ok: false; reason: InviteGuestRefusal };
 
-/** The tag a person gets when this callable creates it (spec §9). A reused person keeps their tags. */
-export const GUEST_TAG = 'guest';
+/**
+ * The tag key a person gets when this callable creates it (spec §9). Tag keys are i18n keys
+ * (`@tag.<name>`, tag-model skill; the definition is seeded by Task 8). A reused person keeps their tags.
+ */
+export const GUEST_TAG = '@tag.guest';
 const PERSON_PREFIX = 'person.';
 /** Same shape as the other server-side email checks (billing/options.ts). */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -175,4 +178,23 @@ export function eventRefusal(event: GuestEventFacts | undefined, tenantId: strin
 /** Whether one of these invitations (same person, same event) is still live in the tenant. */
 export function hasOpenInvitation(invitations: { isArchived?: boolean; tenants?: string[] }[], tenantId: string): boolean {
   return invitations.some((inv) => inv.isArchived !== true && (inv.tenants ?? []).includes(tenantId));
+}
+
+/**
+ * Whether the caller may have an existing person found by email. Only somebody who may already read
+ * the addresses vault of the tenant — `canReadVault` in firestore.rules: privileged, admin or
+ * memberAdmin. For everybody else a reuse would put the owner's person key into `attendees[]` and the
+ * invitation (readable by every member) and so turn the dialog into an email→person lookup that
+ * bypasses the vault; they always get a new guest person instead (spec §10, review finding S2).
+ */
+export function mayReuseByEmail(roles: unknown): boolean {
+  if (!roles || typeof roles !== 'object') return false;
+  const r = roles as Record<string, unknown>;
+  return r['privileged'] === true || r['admin'] === true || r['memberAdmin'] === true;
+}
+
+/** Whether the person is already on the event's attendee list, in any state. */
+export function alreadyAttending(attendees: { person?: { key?: string } }[] | undefined, personKey: string): boolean {
+  if (!personKey) return false;
+  return (attendees ?? []).some((a) => a?.person?.key === personKey);
 }
