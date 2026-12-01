@@ -143,10 +143,12 @@ export class FolderService {
    *   empty array means "no owner policy known" and disables the adoption guard —
    *   pass the group's admin personKeys from the group-view call site; other callers
    *   (EZS/RAG folders) omit it.
+   * @param parentKeys parents of a NEW folder (a group's folder sits below «Gruppen», spec 1.189);
+   *   an existing folder is never moved here — that is the migration's job, a group admin may not own it.
    * @returns true when the folder is present and legitimately owned (safe to use),
    *   false when it was refused (owner conflict) or could not be created.
    */
-  public async ensureGroupFolder(groupKey: string, groupName: string, tenantId: string, currentUser?: UserModel, allowedOwnerKeys: string[] = []): Promise<boolean> {
+  public async ensureGroupFolder(groupKey: string, groupName: string, tenantId: string, currentUser?: UserModel, allowedOwnerKeys: string[] = [], parentKeys: string[] = []): Promise<boolean> {
     // A get() on a not-yet-existent folder can be REJECTED by the tenantRead() rule
     // (it dereferences resource.data.tenants on a null resource → "Missing or
     // insufficient permissions"), so treat any read failure as "does not exist" and
@@ -165,7 +167,7 @@ export class FolderService {
     } catch { /* not readable / does not exist → create below */ }
 
     try {
-      const folder = newFolderModel(tenantId, groupName, [], currentUser?.personKey ?? '');
+      const folder = newFolderModel(tenantId, groupName, parentKeys, currentUser?.personKey ?? '');
       folder.okey = groupKey;
       await this.create(folder, currentUser);
       return true;

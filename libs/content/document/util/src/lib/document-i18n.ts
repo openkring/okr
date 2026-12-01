@@ -3,6 +3,8 @@ import { Signal } from '@angular/core';
 export const DOCUMENT_I18N_KEYS = {
   documents:        '@content/document/feature.documents',
   root:             '@content/document/feature.root',
+  root_denied:      '@content/document/feature.rootDenied',
+  uploaded_by:      '@content/document/feature.uploadedBy',
   revisions:        '@content/document/feature.revisions',
   empty:            '@content/document/feature.empty',
   name:             '@content/document/feature.name',
@@ -64,6 +66,9 @@ export const DOCUMENT_I18N_KEYS = {
   folder_open:           '@content/document/feature.folder.open',
   folder_edit:           '@content/document/feature.folder.edit',
   folder_link:           '@content/document/feature.folder.link',
+  folder_create_title:       '@content/document/feature.folder.create.title',
+  folder_create_placeholder: '@content/document/feature.folder.create.placeholder',
+  folder_create_ok:          '@content/document/feature.folder.create.ok',
   folders_hide_empty:    '@content/document/feature.folder.hideEmpty',
   folders_show_empty:    '@content/document/feature.folder.showEmpty',
   tree_expand:           '@content/document/feature.folder.expand',

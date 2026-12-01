@@ -113,3 +113,14 @@ export function setFolderPublicTag(tags: string, isPublic: boolean): string {
 function splitFolderTags(tags: string): string[] {
   return (tags ?? '').split(',').map((tag) => tag.trim()).filter(Boolean);
 }
+
+/**
+ * The «Gruppen» folder of a tenant (spec 1.189): every group's folder (okey = group key) sits below it, so
+ * the file browser shows the groups' files in one place. Created per tenant by
+ * `scripts/migrate-group-folders-1189.mjs`; a group folder created before it exists points at the key anyway
+ * and shows at the top level until then (a missing parent is treated as no parent).
+ */
+export function groupsFolderKey(tenantId: string): string {
+  return `${tenantId}-groups`;
+}
+export const GROUPS_FOLDER_NAME = 'Gruppen';

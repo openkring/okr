@@ -5,17 +5,18 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { Browser } from '@capacitor/browser';
 import { firstValueFrom, Observable, of } from 'rxjs';
 
+import { NAME_LENGTH } from '@okr/shared-constants';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { CategoryListModel, DocumentCollection, DocumentModel, DocumentModelName, FolderModel } from '@okr/shared-models';
 import { chipMatches, debugItemLoaded, debugListLoaded, fileName, getSystemQuery, nameMatches, sanitizeFileName } from '@okr/shared-util-core';
-import { confirm, AppNavigationService, downloadFile } from '@okr/shared-util-angular';
+import { confirm, AppNavigationService, downloadFile, okrPrompt } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
 import { DocumentService } from '@okr/content-document-data-access';
 import { canDeleteDocumentDirectly, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
-import { canWriteFolderDirectly, derivePublicFolderKey, FOLDER_I18N_KEYS, FolderI18n, hasPublicFolderTag, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
+import { canWriteFolderDirectly, FOLDER_I18N_KEYS, FolderI18n, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
 
 import { DocumentEditModal } from './document-edit.modal';
@@ -479,43 +480,24 @@ export const DocumentStore = signalStore(
        * random key createModel() generates — deriving keys for all of them would make two
        * same-named folders a silent overwrite, since createModel() writes with setDoc().
        */
+      /**
+       * «Neuen Ordner erstellen» (spec 1.189): asks for a name and creates the folder in the folder on screen
+       * (at the root: a top-level folder), owned by the creator. The list stays where it is, the new folder
+       * appears among the sub-folders. Inside a member-upload folder the new one inherits that
+       * (`inheritMembersMayUpload`); everything else — description, tags, publishing — is «Ordner ändern».
+       */
       async addFolder(): Promise<void> {
         const currentUser = store.currentUser();
         if (!currentUser) return;
         const parentFolderKey = store.listId().startsWith('f:') ? store.listId().substring(2) : '';
-
-        const folder = newFolderModel(store.tenantId(), '', parentFolderKey ? [parentFolderKey] : [], currentUser.personKey,
+        const name = (await okrPrompt(store.alertController, store.i18n.folder_create_title(), store.i18n.folder_create_placeholder(),
+          store.i18n.folder_create_ok(), store.i18n.cancel(), '', 'text'))?.trim();
+        if (!name) return;
+        const folder = newFolderModel(store.tenantId(), name.slice(0, NAME_LENGTH), parentFolderKey ? [parentFolderKey] : [], currentUser.personKey,
           parentFolderKey ? inheritMembersMayUpload(store.currentFolder()) : false);
-        const { FolderEditModal } = await import('@okr/content-folder-feature');
-        const modal = await store.modalController.create({
-          component: FolderEditModal,
-          componentProps: { folder, currentUser, readOnly: false }
-        });
-        await modal.present();
-        const { data, role } = await modal.onDidDismiss<FolderModel>();
-        if (role !== 'confirm' || !data) return;
-
-        if (hasPublicFolderTag(data.tags ?? '')) {
-          // a published gallery never starts open for member uploads (inheritMembersMayUpload)
-          data.membersMayUpload = false;
-          data.okey = derivePublicFolderKey(store.tenantId(), data.name);
-          // createModel() writes with setDoc: a colliding key would overwrite the existing
-          // gallery instead of failing. Derived keys are guessable by construction, so check.
-          const existing = await firstValueFrom(store.folderService.read(data.okey));
-          if (existing) {
-            await store.alertController.create({
-              header: store.folderI18n.create_label(),
-              message: store.folderI18n.public_exists(),
-              buttons: [store.folderI18n.cancel()]
-            }).then((alert) => alert.present());
-            return;
-          }
-        }
-
-        const newKey = await store.folderService.create(data, currentUser);
-        if (newKey) {
-          patchState(store, { listId: `f:${newKey}` });
-        }
+        await store.folderService.create(folder, currentUser);
+        store.subfoldersResource.reload();
+        store.allFoldersResource.reload();
       },
 
       /** Open the FolderEditModal for the given folder (rename, membersMayUpload toggle). */

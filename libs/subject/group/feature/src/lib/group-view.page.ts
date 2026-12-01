@@ -10,7 +10,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { resourceParams } from '@okr/shared-util-angular';
 import { hasRole, safeStructuredClone, contextMenuId } from '@okr/shared-util-core';
 import { canAccessGroup, isAdminMember } from '@okr/subject-group-util';
-import { canManageFolders } from '@okr/content-folder-util';
+import { canManageFolders, groupsFolderKey } from '@okr/content-folder-util';
 import { groupFilesSegment, groupLearningPageKey } from '@okr/content-learning-util';
 import { PageService } from '@okr/cms-page-data-access';
 import { DEFAULT_ID, DEFAULT_NAME } from '@okr/shared-constants';
@@ -549,8 +549,10 @@ export class GroupViewPage implements ViewWillEnter {
       const currentGroup = candidateGroup?.okey === targetGroupKey ? candidateGroup : undefined;
       if (currentGroup) {
         const allowedOwnerKeys = (currentGroup.admins ?? []).map(admin => admin.key);
+        // a new group folder goes below the tenant's «Gruppen» folder (spec 1.189)
         const isUsable = await this.folderService.ensureGroupFolder(
-          targetGroupKey, currentGroup.name, this.store.tenantId(), this.currentUser(), allowedOwnerKeys
+          targetGroupKey, currentGroup.name, this.store.tenantId(), this.currentUser(), allowedOwnerKeys,
+          [groupsFolderKey(this.store.tenantId())]
         );
         // The awaited call may resolve after the user has navigated to a different group —
         // only apply the result if it's still the group currently on screen.

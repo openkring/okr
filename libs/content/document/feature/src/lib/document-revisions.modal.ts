@@ -18,7 +18,7 @@ import { DocumentStore } from './document.store';
   ],
   providers: [DocumentStore],
   template: `
-    <okr-header [i18n]="{ title: 'store.i18n.revisions()' }" [isModal]="true" />
+    <okr-header [i18n]="{ title: store.i18n.revisions() }" [isModal]="true" />
     <ion-content>
       <ion-list>
         @for (doc of revisions(); track doc.okey) {
@@ -26,6 +26,10 @@ import { DocumentStore } from './document.store';
             <ion-label>
               <h3>{{ doc.version }}</h3>
               <p>{{ doc.fullPath | fileName }} · {{ doc.dateOfDocLastUpdate | prettyDate }}</p>
+              <!-- the person who uploaded this version: buildDocumentModel stamps authorName from the uploader -->
+              @if (doc.authorName) {
+                <p>{{ store.i18n.uploaded_by() }} {{ doc.authorName }}</p>
+              }
             </ion-label>
           </ion-item>
         }

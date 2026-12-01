@@ -1,6 +1,8 @@
 {
   "documents": "Dokumente",
   "root": "Alle Dateien",
+  "rootDenied": "Für «Alle Dateien» fehlt dir die Berechtigung. Deine Dateien findest du in deinen Gruppen und Ordnern.",
+  "uploadedBy": "Hochgeladen von",
   "revisions": "Versionen",
   "empty": "Keine Dokumente gefunden.",
   "name": "Filename",
@@ -118,7 +120,12 @@
     "hideEmpty": "Leere Ordner ausblenden",
     "showEmpty": "Leere Ordner einblenden",
     "expand": "Unterordner zeigen",
-    "collapse": "Unterordner verbergen"
+    "collapse": "Unterordner verbergen",
+    "create": {
+      "title": "Neuen Ordner erstellen",
+      "placeholder": "Name des Ordners",
+      "ok": "Erstellen"
+    }
   },
   "image": {
     "add": "Bild hinzufügen",

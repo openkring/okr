@@ -1,6 +1,8 @@
 {
   "documents": "Documents",
   "root": "Tous les fichiers",
+  "rootDenied": "Tu n'as pas accès à «Tous les fichiers». Tu trouves tes fichiers dans tes groupes et dossiers.",
+  "uploadedBy": "Téléversé par",
   "revisions": "Versions",
   "empty": "Aucun document trouvé.",
   "name": "Nom de fichier",
@@ -118,7 +120,12 @@
     "hideEmpty": "Masquer les dossiers vides",
     "showEmpty": "Afficher les dossiers vides",
     "expand": "Afficher les sous-dossiers",
-    "collapse": "Masquer les sous-dossiers"
+    "collapse": "Masquer les sous-dossiers",
+    "create": {
+      "title": "Créer un nouveau dossier",
+      "placeholder": "Nom du dossier",
+      "ok": "Créer"
+    }
   },
   "image": {
     "add": "Ajouter une image",

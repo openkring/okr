@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FolderModel } from '@okr/shared-models';
-import { getFolderIndex, getFolderTitle, inheritMembersMayUpload, newFolderModel } from './folder.util';
+import { getFolderIndex, getFolderTitle, inheritMembersMayUpload, newFolderModel, groupsFolderKey } from './folder.util';
 
 describe('getFolderTitle', () => {
   it('should return the correct translation key for create', () => {
@@ -64,5 +64,12 @@ describe('getFolderIndex', () => {
     const index = getFolderIndex(folder);
     expect(index).toContain('n:Reports');
     expect(index).toContain('d:Annual reports');
+  });
+});
+
+describe('groupsFolderKey', () => {
+  it('is per tenant and cannot be a group key of the tenant pattern <tid>_<name>', () => {
+    expect(groupsFolderKey('scs')).toBe('scs-groups');
+    expect(groupsFolderKey('la21staefa')).toBe('la21staefa-groups');
   });
 });

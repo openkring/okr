@@ -1,6 +1,8 @@
 {
   "documents": "Documents",
   "root": "All files",
+  "rootDenied": "You don't have access to «All files». You'll find your files in your groups and folders.",
+  "uploadedBy": "Uploaded by",
   "revisions": "Versions",
   "empty": "No documents found.",
   "name": "Filename",
@@ -118,7 +120,12 @@
     "hideEmpty": "Hide empty folders",
     "showEmpty": "Show empty folders",
     "expand": "Show subfolders",
-    "collapse": "Hide subfolders"
+    "collapse": "Hide subfolders",
+    "create": {
+      "title": "Create new folder",
+      "placeholder": "Folder name",
+      "ok": "Create"
+    }
   },
   "image": {
     "add": "Add image",

@@ -59,7 +59,21 @@ export const RETIRE_PART = 'retire-old-rows';
 export const RETIRED_ROWS = ['document-all', 'folder-all'];
 export const RETIRE_REQUIRES = 'document-root';
 
-const PARTS = [...ROWS.map((r) => r.name), CATEGORY_PART, FOLDER_ADD_PART, RETIRE_PART];
+/**
+ * Who may open the root «Alle Dateien» per tenant (`app-config/{tenant}.documentRootRole`, absent = contentAdmin).
+ * Owner decision 2026-12-01: elab's members browse all files.
+ */
+export const ROOT_ROLE_PART = 'root-role';
+export const ROOT_ROLES = { elab: 'registered' };
+
+/**
+ * Tenant-owned rows that move from the flat list to the file browser. elab's fork of «Alle Dokumente» sits in its
+ * own main menu for members; it keeps its label and role and opens the root instead.
+ */
+export const REPOINT_PART = 'elab-root-row';
+export const REPOINTS = [{ id: 'document-all_elab', from: '/document/all/c-documents', to: '/document/root/c-documents' }];
+
+const PARTS = [...ROWS.map((r) => r.name), CATEGORY_PART, FOLDER_ADD_PART, RETIRE_PART, ROOT_ROLE_PART, REPOINT_PART];
 
 export const USAGE = `Usage: node scripts/seed-file-browser-1189.mjs [--dry-run | --apply [--allow-unreleased-labels]] [--only <${PARTS.join('|')}>,…]`;
 
@@ -222,4 +236,23 @@ export function otherRetiredParents(allDocs) {
   return allDocs
     .filter((d) => d.isArchived !== true && d.name !== PARENT_NAME)
     .flatMap((d) => arr(d.menuItems).filter((n) => RETIRED_ROWS.includes(n)).map((n) => ({ id: d.id, row: n, tenants: arr(d.tenants) })));
+}
+
+/** app-config/{tenant}: set `documentRootRole` when absent; another value already set is a decision by hand. */
+export function planRootRole(tenant, appConfig, role) {
+  const id = tenant;
+  if (!appConfig) return { id, action: 'warn', reason: 'no app-config document' };
+  const current = appConfig.documentRootRole;
+  if (current === role) return { id, action: 'skip', reason: `documentRootRole is ${role}` };
+  if (current !== undefined && current !== '') return { id, action: 'warn', reason: `documentRootRole is ${current}, not ${role}; left as it is` };
+  return { id, action: 'update', set: { documentRootRole: role }, reason: `documentRootRole → ${role}` };
+}
+
+/** A tenant-owned row: change its url from `from` to `to`; anything else (another url, archived, gone) is left. */
+export function planRepoint(doc, { id, from, to }) {
+  if (!doc) return { id, action: 'warn', reason: 'gone' };
+  if (doc.isArchived === true) return { id, action: 'warn', reason: 'archived; left alone' };
+  if (doc.url === to) return { id, action: 'skip', reason: `opens ${to}` };
+  if (doc.url !== from) return { id, action: 'warn', reason: `url is ${doc.url}, not ${from}; left as it is` };
+  return { id, action: 'update', set: { url: to }, reason: `url ${from} → ${to}` };
 }

@@ -6,7 +6,7 @@ import { AsyncPipe } from '@angular/common';
 import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonThumbnail, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 
 
-import { DocumentModel, FolderModel, IMAGE_STYLE_SHAPE, ImageConfig, RoleName } from '@okr/shared-models';
+import { DEFAULT_DOCUMENT_ROOT_ROLE, DocumentModel, FolderModel, IMAGE_STYLE_SHAPE, ImageConfig, RoleName } from '@okr/shared-models';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, openImageGallery, showPdfView, showVideoView, Spinner } from '@okr/shared-ui';
@@ -83,7 +83,7 @@ const LONG_PRESS_MS = 500;
       <ion-title>
         @if(folderKey(); as fkey) {
           @if(currentUser()) {
-            <okr-folder-breadcrumb [folderKey]="fkey" [rootLabel]="startedAtRoot() ? store.i18n.root() : ''" [lockFolderKey]="store.lockFolderKey()" (folderSelected)="onFolderSelected($event)" />
+            <okr-folder-breadcrumb [folderKey]="fkey" [rootLabel]="startedAtRoot() && rootAllowed() ? store.i18n.root() : ''" [lockFolderKey]="store.lockFolderKey()" (folderSelected)="onFolderSelected($event)" />
           }
         } @else if (isRoot()) {
           {{ store.i18n.root() }}
@@ -189,7 +189,10 @@ const LONG_PRESS_MS = 500;
     </div>
   }
   <div class="main">
-  @if(isLoading()) {
+  @if(isRoot() && !rootAllowed()) {
+    <!-- the root needs appConfig.documentRootRole (default contentAdmin, spec 1.189) -->
+    <okr-empty-list [message]="store.i18n.root_denied()" />
+  } @else if(isLoading()) {
     <okr-spinner />
   } @else {
     @if (isEmpty()) {
@@ -433,6 +436,9 @@ export class DocumentList {
   /** the browser was opened at the root, so its subfolders get a root crumb to return to it */
   protected readonly startedAtRoot = computed(() => isRootListId(this.listId()));
   protected readonly rootListId = ROOT_LIST_ID;
+  /** may the user open the root «Alle Dateien»? `appConfig.documentRootRole`, default contentAdmin (spec 1.189) */
+  protected readonly rootAllowed = computed(() =>
+    hasRole(this.store.appStore.appConfig().documentRootRole ?? DEFAULT_DOCUMENT_ROOT_ROLE, this.currentUser()));
   /** the context menu document exists for this tenant (its role is checked by canChange, not here) */
   protected readonly menuExists = computed(() => (this.menuItemsStore.menuItems() ?? []).some(m => m.name === this.contextMenuName()));
 
@@ -441,7 +447,8 @@ export class DocumentList {
   protected readonly sidebarOpen = persistedSignal('okr.files.sidebar', true);
   /** a folder browser (root or a folder) in its own screen — not the group view's embedded list */
   protected readonly hasSidebar = computed(() =>
-    this.contextMenuName() !== 'disable' && (this.isRoot() || this.folderKey() !== undefined));
+    this.contextMenuName() !== 'disable' && (this.isRoot() || this.folderKey() !== undefined)
+    && (!this.startedAtRoot() || this.rootAllowed()));
   /** the sidebar is on screen: then sidebar and files scroll separately (see the `.split` styles) */
   protected readonly splitPanes = computed(() => this.showSidebar() && this.isSidebarWidth());
   /** xl and up — the width from which the sidebar shows (`ion-hide-lg-down`) */
@@ -485,8 +492,10 @@ export class DocumentList {
       const c = this.viewConfig();
       this.store.setPresets({
         presetTypes: c.types, presetTags: c.tags, namePattern: c.namePattern, recursive: c.recursive,
-        // a lock only makes sense below the root: at the root there is nothing above to leave to
-        lockFolderKey: c.lockToFolder && c.folder !== ROOT_LIST_ID ? c.folder : '',
+        // a lock only makes sense below the root: at the root there is nothing above to leave to.
+        // The group view's files segment is always locked to the group's folder: its parent is «Gruppen»
+        // (spec 1.189), which a member of one group has no reason to browse from there.
+        lockFolderKey: this.groupKey() ? this.groupKey() : c.lockToFolder && c.folder !== ROOT_LIST_ID ? c.folder : '',
       });
     });
   }

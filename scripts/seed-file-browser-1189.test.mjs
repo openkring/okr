@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
-  FOLDER_ADD_INSERTS, NEXT_SIBLING, PARENT_NAME, ROW_LABELS, ROWS, SECTION_TYPE_ITEM,
-  collectTenants, otherRetiredParents, parseArgs, planCategory, planInsertAfter, planParent, planRetire, planRow, rowTenants, uncoveredChildren,
+  FOLDER_ADD_INSERTS, NEXT_SIBLING, PARENT_NAME, REPOINTS, ROOT_ROLES, ROW_LABELS, ROWS, SECTION_TYPE_ITEM,
+  collectTenants, otherRetiredParents, parseArgs, planCategory, planInsertAfter, planParent, planRepoint, planRetire, planRootRole, planRow, rowTenants, uncoveredChildren,
 } from './seed-file-browser-1189.logic.mjs';
 
 const DOCS = ['document-all', 'folder-all', 'templates', 'esign'];
@@ -108,7 +108,7 @@ test('category: appends the files item once', () => {
   assert.equal(planCategory({ ...doc, isArchived: true }).action, 'warn');
 });
 
-const ALL_PARTS = ['files-view-edit', 'c-files', 'document-root', 'section_type', 'folder-add', 'retire-old-rows'];
+const ALL_PARTS = ['files-view-edit', 'c-files', 'document-root', 'section_type', 'folder-add', 'retire-old-rows', 'root-role', 'elab-root-row'];
 
 test('args: dry run by default, --apply explicit', () => {
   assert.deepEqual(parseArgs([]), { apply: false, only: ALL_PARTS });
@@ -151,4 +151,23 @@ test('retire: only from a submenu that lists document-root, others reported', ()
     { id: 'cms', name: 'cms', tenants: ['scs'], menuItems: ['document-all'], isArchived: true }]);
   assert.deepEqual(others, [{ id: 'main_elab', row: 'document-all', tenants: ['elab'] }]);
   assert.match(parseArgs(['--only', 'retire-old-rows']).only.join(), /retire-old-rows/);
+});
+
+test('root-role: set when absent, never overwrite another choice', () => {
+  assert.deepEqual(ROOT_ROLES, { elab: 'registered' });
+  assert.deepEqual(planRootRole('elab', {}, 'registered').set, { documentRootRole: 'registered' });
+  assert.equal(planRootRole('elab', { documentRootRole: 'registered' }, 'registered').action, 'skip');
+  assert.equal(planRootRole('elab', { documentRootRole: 'contentAdmin' }, 'registered').action, 'warn');
+  assert.equal(planRootRole('elab', undefined, 'registered').action, 'warn');
+});
+
+test('elab-root-row: repoints only the old url, to the root the catalogue row uses', () => {
+  const [r] = REPOINTS;
+  const root = ROWS.find((x) => x.name === 'document-root').spec.url;
+  assert.equal(r.to, root);
+  assert.deepEqual(planRepoint({ url: r.from }, r).set, { url: root });
+  assert.equal(planRepoint({ url: root }, r).action, 'skip');
+  assert.equal(planRepoint({ url: '/other' }, r).action, 'warn');
+  assert.equal(planRepoint(undefined, r).action, 'warn');
+  assert.equal(planRepoint({ url: r.from, isArchived: true }, r).action, 'warn');
 });

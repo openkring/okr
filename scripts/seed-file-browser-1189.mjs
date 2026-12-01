@@ -11,6 +11,8 @@
  * 3. Phase 4 (`folder-add`): the shared `folder-add` row joins `c-documents` and `c-files` after `files-add`.
  * 4. Phase 4 (`retire-old-rows`): `document-all` and `folder-all` leave every «Dokumente» submenu that lists
  *    «Alle Dateien». The documents stay; other parents (elab's own `main_elab`) are reported, not changed.
+ * 5. `root-role`: `app-config/elab.documentRootRole` = registered (absent elsewhere = contentAdmin).
+ * 6. `elab-root-row`: elab's own member row `document-all_elab` opens the root instead of the flat list.
  *
  * An archived row, a fork and a duplicate are reported and nothing is written for them. The shared children of
  * `c-files` must already cover every tenant; a gap is reported (WARN), not fixed. Re-running after an apply
@@ -32,8 +34,9 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { assertMenuLabelsLive } from './lib/menu-labels.mjs';
 import {
-  CATEGORY_PART, FOLDER_ADD_INSERTS, FOLDER_ADD_PART, PARENT_NAME, RETIRE_PART, ROWS, SECTION_TYPE_CATEGORY,
-  collectTenants, otherRetiredParents, parseArgs, planCategory, planInsertAfter, planParent, planRetire, planRow, rowTenants, uncoveredChildren,
+  CATEGORY_PART, FOLDER_ADD_INSERTS, FOLDER_ADD_PART, PARENT_NAME, REPOINT_PART, REPOINTS, RETIRE_PART, ROOT_ROLE_PART, ROOT_ROLES, ROWS,
+  SECTION_TYPE_CATEGORY, collectTenants, otherRetiredParents, parseArgs, planCategory, planInsertAfter, planParent, planRepoint, planRetire,
+  planRootRole, planRow, rowTenants, uncoveredChildren,
 } from './seed-file-browser-1189.logic.mjs';
 
 const cli = parseArgs(process.argv.slice(2));
@@ -94,11 +97,21 @@ if (only.includes(RETIRE_PART)) {
     console.log(`[INFO] menuItems/${o.id} [${o.tenants.join(', ')}] still lists ${o.row} — not a «Dokumente» submenu, left as it is`);
   }
 }
+// owner decision 2026-12-01: elab's members use the file browser's root
+const rootRolePlans = only.includes(ROOT_ROLE_PART)
+  ? await Promise.all(Object.entries(ROOT_ROLES).map(async ([t, role]) => ({
+    ...planRootRole(t, (await db.collection('app-config').doc(t).get()).data(), role), col: 'app-config' })))
+  : [];
+rootRolePlans.forEach(line);
+const repointPlans = only.includes(REPOINT_PART)
+  ? await Promise.all(REPOINTS.map(async (r) => planRepoint((await col.doc(r.id).get()).data(), r)))
+  : [];
+repointPlans.forEach(line);
 const categoryPlans = only.includes(CATEGORY_PART)
   ? (await byName('categories', SECTION_TYPE_CATEGORY)).map((d) => ({ ...planCategory(d), col: 'categories' }))
   : [];
 categoryPlans.forEach(line);
-if (only.length < ROWS.length + 3) console.log(`  only    ${only.join(', ')} — the other parts are skipped\n`);
+if (only.length < ROWS.length + 5) console.log(`  only    ${only.join(', ')} — the other parts are skipped\n`);
 
 const labels = rows.map((r) => r.spec.label).filter((l) => l.startsWith('@item.'));
 if (labels.length) await assertMenuLabelsLive(labels, tenants, { apply });
@@ -155,6 +168,12 @@ for (const p of retirePlans.filter((x) => x.action === 'update')) {
   });
   if (re.action === 'update') console.log(`wrote menuItems/${p.id}`);
   else line(re);
+}
+
+// the role before the row, so elab's members never land on a root that still turns them away
+for (const p of [...rootRolePlans, ...repointPlans].filter((x) => x.action === 'update')) {
+  await db.collection(p.col ?? 'menuItems').doc(p.id).update(p.set);
+  console.log(`wrote ${p.col ?? 'menuItems'}/${p.id}`);
 }
 
 for (const p of categoryPlans.filter((x) => x.action === 'update')) {

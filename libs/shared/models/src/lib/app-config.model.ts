@@ -9,6 +9,7 @@ import { DEFAULT_DELIVERY_CHANNELS, DeliveryChannel } from "./enums/delivery-typ
 import { AvailableLanguages } from "./enums/language.enum";
 import type { ProcessorEntry } from "./processor-entry.model";
 import type { FileTransferLimits } from "./file-transfer.model";
+import type { RoleName } from "./menu-item.model";
 
 export type PrivacyAccessor = 'admin' | 'privileged' | 'registered' | 'public';
 
@@ -172,6 +173,13 @@ export class AppConfig {
 
   /** Quick file-transfer limits (spec 1.115). Undefined on legacy docs — always coalesce. */
   public fileTransferLimits?: FileTransferLimits;
+
+  /**
+   * Who may open the file browser's root «Alle Dateien» (spec 1.189), i.e. every file of the tenant at once.
+   * Absent ⇒ `contentAdmin` (`DEFAULT_DOCUMENT_ROOT_ROLE`); elab sets `registered`, its members browse all files.
+   * Only the root view: a folder or a saved view keeps its own rules, and reading stays `tenantRead()` in the rules.
+   */
+  public documentRootRole?: RoleName;
 
   /**
    * Catalogue menu keys this tenant suppresses even though the owning block is ENABLED —
@@ -362,3 +370,6 @@ export class AppConfig {
 }
 
 export const AppConfigCollection = 'app-config';
+
+/** The role the file browser's root needs when `AppConfig.documentRootRole` is absent (spec 1.189). */
+export const DEFAULT_DOCUMENT_ROOT_ROLE: RoleName = 'contentAdmin';

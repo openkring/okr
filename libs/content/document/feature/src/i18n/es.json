@@ -1,6 +1,8 @@
 {
   "documents": "Documentos",
   "root": "Todos los archivos",
+  "rootDenied": "No tienes acceso a «Todos los archivos». Encontrarás tus archivos en tus grupos y carpetas.",
+  "uploadedBy": "Subido por",
   "revisions": "Versiones",
   "empty": "No se encontraron documentos.",
   "name": "Nombre de archivo",
@@ -118,7 +120,12 @@
     "hideEmpty": "Ocultar carpetas vacías",
     "showEmpty": "Mostrar carpetas vacías",
     "expand": "Mostrar subcarpetas",
-    "collapse": "Ocultar subcarpetas"
+    "collapse": "Ocultar subcarpetas",
+    "create": {
+      "title": "Crear nueva carpeta",
+      "placeholder": "Nombre de la carpeta",
+      "ok": "Crear"
+    }
   },
   "image": {
     "add": "Añadir imagen",
