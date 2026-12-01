@@ -23,6 +23,7 @@ import {
   doc,
   type DocumentData,
   getDoc,
+  getDocsFromServer,
   onSnapshot,
   orderBy,
   query,
@@ -80,6 +81,8 @@ export interface RemoteAdapter {
   watchDocs(cb: (d: DocumentModel[]) => void, onError?: WatchErrorFn): () => void;
   /** The groups with a current membership of the person (`orgModelType: 'group'`). */
   watchMyGroups(cb: (g: GroupRef[]) => void, onError?: WatchErrorFn): () => void;
+  /** The same groups, read once from the server (never from a cache): confirms a group was left. */
+  readMyGroups(): Promise<GroupRef[]>;
   /** Writes the Storage object `fullPath` to the local file `dest` (overwriting it). */
   download(fullPath: string, dest: string): Promise<void>;
   upload(localPath: string, fullPath: string, mimeType: string): Promise<{ url: string }>;
@@ -298,16 +301,7 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
     this.whoAmI().then(
       (me) => {
         if (stopped) return;
-        // Same clauses and order as MembershipService.listMembershipsOfMember, so the existing
-        // composite index (tenants + isArchived + memberKey + memberModelType + orgModelType + orgKey) serves it.
-        const constraints = [
-          where('memberKey', '==', me.personKey),
-          where('memberModelType', '==', 'person'),
-          where('orgModelType', '==', 'group'),
-          ...toConstraints(getSystemQuery(this.session.tenantId)),
-          orderBy('orgKey', 'asc'),
-        ];
-        unsubscribe = this.watch<MembershipModel>(MembershipCollection, constraints, (memberships) => cb(currentGroups(memberships, getTodayStr())), onError);
+        unsubscribe = this.watch<MembershipModel>(MembershipCollection, this.myGroupConstraints(me), (memberships) => cb(currentGroups(memberships, getTodayStr())), onError);
       },
       (error: unknown) => onError(asError(error)),
     );
@@ -315,6 +309,30 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
       stopped = true;
       unsubscribe?.();
     };
+  }
+
+  public async readMyGroups(): Promise<GroupRef[]> {
+    const me = await this.whoAmI();
+    try {
+      const snap = await getDocsFromServer(query(collection(this.session.db, MembershipCollection), ...this.myGroupConstraints(me)));
+      return currentGroups(snap.docs.map((d) => fromSnapshot<MembershipModel>(d.id, d.data())), getTodayStr());
+    } catch (error) {
+      throw toReadError(error, this.healthy);
+    }
+  }
+
+  /**
+   * Same clauses and order as MembershipService.listMembershipsOfMember, so the existing composite
+   * index (tenants + isArchived + memberKey + memberModelType + orgModelType + orgKey) serves it.
+   */
+  private myGroupConstraints(me: WhoAmI): QueryConstraint[] {
+    return [
+      where('memberKey', '==', me.personKey),
+      where('memberModelType', '==', 'person'),
+      where('orgModelType', '==', 'group'),
+      ...toConstraints(getSystemQuery(this.session.tenantId)),
+      orderBy('orgKey', 'asc'),
+    ];
   }
 
   private watch<T extends { okey: string }>(name: string, constraints: QueryConstraint[], cb: (items: T[]) => void, onError: WatchErrorFn): () => void {

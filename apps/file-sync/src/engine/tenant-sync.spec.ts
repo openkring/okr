@@ -382,6 +382,39 @@ describe('deletes', () => {
   });
 });
 
+describe('deleting a versioned file', () => {
+  it('archives the whole chain head first, and nothing comes back', async () => {
+    const v1 = doc('v1', 'Budget', ['g1']);
+    const v2 = doc('v2', 'Budget', ['g1'], { priorVersionKey: v1.okey });
+    const v3 = doc('v3', 'Budget', ['g1'], { priorVersionKey: v2.okey });
+    for (const [d, c] of [[v1, 'v1'], [v2, 'v2'], [v3, 'v3']] as const) remote.putDoc(d, c);
+    fillers();
+    const sync = await started();
+    const downloads = remote.downloads.length;
+    rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    await sync.reconcileNow();
+    expect(remote.writeOps()).toEqual([`patchDocument:${v3.okey}`, `patchDocument:${v2.okey}`, `patchDocument:${v1.okey}`]);
+    expect(remote.writes.map((w) => w.data)).toEqual([{ isArchived: true }, { isArchived: true }, { isArchived: true }]);
+    await sync.reconcileNow();
+    expect(remote.writes).toHaveLength(3);
+    expect(remote.downloads).toHaveLength(downloads);
+    expect(has('Vorstand/Budget.txt')).toBe(false);
+  });
+
+  it('archives none when one version may not be archived, and the file comes back', async () => {
+    const v1 = doc('v1', 'Budget', ['g1', 'f-closed']);
+    const v2 = doc('v2', 'Budget', ['g1'], { priorVersionKey: v1.okey });
+    remote.putDoc(v1, 'v1');
+    remote.putDoc(v2, 'v2');
+    fillers();
+    const sync = await started();
+    rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    await sync.reconcileNow();
+    expect(remote.writes).toEqual([]);
+    expect(read('Vorstand/Budget.txt')).toBe('v2');
+  });
+});
+
 describe('read-only marking', () => {
   it('marks files the person may not version read-only, others stay writable', async () => {
     remote.putDoc(doc('c', 'Alt', ['f-closed']), 'c');
@@ -411,6 +444,25 @@ describe('leaving a group', () => {
     const writes = remote.writes.length;
     await sync.reconcileNow();
     expect(remote.writes).toHaveLength(writes);
+  });
+
+  it('does not act on a snapshot the server read does not confirm', async () => {
+    remote.groups = [{ okey: 'g1', name: 'Vorstand' }, { okey: 'g2', name: 'Kasse' }];
+    remote.putFolder(folder('g2', 'Kasse', ['scs-groups']));
+    remote.putDoc(doc('k1', 'Kassenbuch', ['g2']), 'k1');
+    const sync = await started();
+    remote.serverGroups = [{ okey: 'g1', name: 'Vorstand' }, { okey: 'g2', name: 'Kasse' }];
+    remote.setGroups([]);
+    await sync.reconcileNow();
+    expect(trashed).toEqual([]);
+    expect(remote.writes).toEqual([]);
+    expect(read('Kasse/Kassenbuch.txt')).toBe('k1');
+    expect(has('Vorstand/Protokolle')).toBe(true);
+    remote.serverGroups = [{ okey: 'g1', name: 'Vorstand' }];
+    remote.setGroups([{ okey: 'g1', name: 'Vorstand' }]);
+    await sync.reconcileNow();
+    expect(trashed).toEqual(['Kasse']);
+    expect(notes.some((n) => n[1].includes('Kasse'))).toBe(true);
   });
 });
 

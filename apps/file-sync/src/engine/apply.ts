@@ -75,6 +75,9 @@ export interface ApplyEnv {
 
 type Outcome = 'done' | 'skipped' | 'deferred' | { refused: 'right' | 'exists' };
 
+/** Longest version chain walked back when a file is deleted. */
+const MAX_CHAIN = 50;
+
 const REMOVALS = new Set<SyncAction['op']>(['archiveRemote', 'removeFromFolder', 'trashLocal', 'revertToVersion']);
 
 /** Whether an action removes something (held back while the safety brake is on). */
@@ -556,19 +559,48 @@ export class Applier {
     const doc = this.env.docs.get(okey);
     if (!doc) return;
     const records = this.goneRecords(okey);
-    const patch = getDeletePatch(doc.tenants, this.env.tenantId);
-    const foldersOf = (doc.folderKeys ?? []).map((k) => this.folder(k)).filter((f): f is FolderModel => !!f);
-    const direct = Object.keys(patch).length > 0 && canArchiveDocument(doc, foldersOf, this.env.user);
-    const group = direct ? undefined : this.groupOf(okey, doc.folderKeys?.[0]);
-    try {
-      if (direct) await this.patchDoc(doc, patch);
-      else if (Object.keys(patch).length > 0 && (await this.isGroupAdmin(group))) await this.env.remote.groupAdminDelete(group as string, okey, 'document');
+    // the whole chain goes (head first), or an older version would become the head and come back
+    const chain = [doc, ...(await this.olderLiveVersions(doc))];
+    const ways: ('direct' | 'group')[] = [];
+    for (const version of chain) {
+      const patch = getDeletePatch(version.tenants, this.env.tenantId);
+      if (Object.keys(patch).length === 0) return this.rollbackDelete(records, false);
+      const foldersOf = (version.folderKeys ?? []).map((k) => this.folder(k)).filter((f): f is FolderModel => !!f);
+      if (canArchiveDocument(version, foldersOf, this.env.user)) ways.push('direct');
+      else if (await this.isGroupAdmin(this.groupOf(okey, version.folderKeys?.[0]))) ways.push('group');
       else return this.rollbackDelete(records, false);
-    } catch (error) {
-      if (!(error instanceof RemoteRefusedError)) throw error;
-      return this.rollbackDelete(records, false);
+    }
+    for (const [i, version] of chain.entries()) {
+      try {
+        if (ways[i] === 'direct') await this.patchDoc(version, getDeletePatch(version.tenants, this.env.tenantId));
+        else await this.env.remote.groupAdminDelete(this.groupOf(okey, version.folderKeys?.[0]) as string, version.okey, 'document');
+      } catch (error) {
+        if (!(error instanceof RemoteRefusedError)) throw error;
+        if (i === 0) return this.rollbackDelete(records, false);
+        // stopped mid-chain: `version` is the head now and comes back where the file was
+        for (const r of records) {
+          this.env.base.delete(r.relPath);
+          await this.download({ relPath: r.relPath, okey: version.okey, folderKey: r.folderKey, kind: 'file' }, false);
+          this.env.notify(`delete|${r.relPath}`, DE.sync.deleteRolledBack(r.relPath));
+        }
+        return;
+      }
     }
     for (const r of records) this.env.base.delete(r.relPath);
+  }
+
+  /** The not-archived older versions of `head`, newest first (archived links are walked through). */
+  private async olderLiveVersions(head: DocumentModel): Promise<DocumentModel[]> {
+    const versions: DocumentModel[] = [];
+    const seen = new Set([head.okey]);
+    for (let key = head.priorVersionKey; key && !seen.has(key) && seen.size <= MAX_CHAIN;) {
+      seen.add(key);
+      const version = this.env.docs.get(key) ?? (await this.readDoc(key));
+      if (!version) break;
+      if (version.isArchived !== true && (version.tenants ?? []).includes(this.env.tenantId)) versions.push(version);
+      key = version.priorVersionKey;
+    }
+    return versions;
   }
 
   private async archiveFolder(folder: FolderModel): Promise<void> {

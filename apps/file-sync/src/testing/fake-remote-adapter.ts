@@ -30,6 +30,8 @@ export class FakeRemoteAdapter implements RemoteAdapter {
   public readonly blobs = new Map<string, Buffer>();
   public readonly groupAdmins = new Map<string, string[]>();
   public groups: GroupRef[] = [];
+  /** What a server read of the memberships returns; defaults to `groups`. */
+  public serverGroups?: GroupRef[];
   public readonly writes: WriteLog[] = [];
   public readonly downloads: string[] = [];
   /** Return true to make the backend refuse that write (RemoteRefusedError). */
@@ -111,6 +113,11 @@ export class FakeRemoteAdapter implements RemoteAdapter {
     this.groupCbs.add(cb);
     cb([...this.groups]);
     return () => this.groupCbs.delete(cb);
+  }
+
+  public async readMyGroups(): Promise<GroupRef[]> {
+    this.check();
+    return [...(this.serverGroups ?? this.groups)];
   }
 
   public async download(fullPath: string, dest: string): Promise<void> {

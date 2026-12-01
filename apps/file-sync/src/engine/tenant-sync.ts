@@ -294,9 +294,15 @@ export class TenantSync {
     const scopeOf = (list: GroupRef[]): SyncScope => (admin ? { kind: 'admin' } : { kind: 'member', groupKeys: list.map((g) => g.okey) });
 
     // leaving a group: upload what is pending there first, then move its folder to the Trash
+    // a group is left only when a server read confirms it (a single snapshot may be a glitch)
     if (!admin && state.groups) {
       const current = new Set(groups.map((g) => g.okey));
-      const left = state.groups.filter((g) => !current.has(g.okey));
+      let left = state.groups.filter((g) => !current.has(g.okey));
+      if (left.length > 0) {
+        const onServer = new Set((await this.remote.readMyGroups()).map((g) => g.okey));
+        groups = [...groups, ...left.filter((g) => onServer.has(g.okey))];
+        left = left.filter((g) => !onServer.has(g.okey));
+      }
       if (left.length > 0 && !(await this.leaveGroups(state, me, user, left, folders, docs, scopeOf(state.groups), state.groups))) return;
     }
     state.groups = admin ? undefined : groups;
