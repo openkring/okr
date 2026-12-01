@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FolderModel } from '@okr/shared-models';
 
-import { buildFolderTreeRows, rootFolders } from './folder-tree.util';
+import { buildFolderTreeRows, descendantFolderKeys, rootFolders } from './folder-tree.util';
 
 function folder(okey: string, name: string, parents: string[] = []): FolderModel {
   const f = new FolderModel('scs');
@@ -87,5 +87,23 @@ describe('rootFolders', () => {
 
   it('returns nothing for no folders', () => {
     expect(rootFolders([])).toEqual([]);
+  });
+});
+
+describe('descendantFolderKeys', () => {
+  const tree = [folder('v', 'Vorstand'), folder('p', 'Protokolle', ['v']), folder('p26', '2026', ['p']), folder('b', 'Budget', ['v']), folder('a', 'Anlässe')];
+
+  it('returns every folder below the start, not the start itself', () => {
+    expect([...descendantFolderKeys(tree, 'v')].sort()).toEqual(['b', 'p', 'p26']);
+    expect([...descendantFolderKeys(tree, 'p')]).toEqual(['p26']);
+    expect([...descendantFolderKeys(tree, 'a')]).toEqual([]);
+  });
+
+  it('returns every folder for the virtual root', () => {
+    expect(descendantFolderKeys(tree, 'root').size).toBe(5);
+  });
+
+  it('terminates on a parent cycle', () => {
+    expect([...descendantFolderKeys([folder('x', 'X', ['y']), folder('y', 'Y', ['x'])], 'x')]).toEqual(['y']);
   });
 });

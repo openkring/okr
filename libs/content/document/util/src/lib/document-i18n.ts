@@ -8,6 +8,7 @@ export const DOCUMENT_I18N_KEYS = {
   name:             '@content/document/feature.name',
   size:             '@content/document/feature.size',
   lastUpdate:       '@content/document/feature.lastUpdate',
+  type:             '@content/document/feature.type',
   revision_list:    '@content/document/feature.revision.list.title',
 
   upload_new:       '@content/document/feature.upload.new',
@@ -30,6 +31,7 @@ export const DOCUMENT_I18N_KEYS = {
 
   folder_open:           '@content/document/feature.folder.open',
   folder_edit:           '@content/document/feature.folder.edit',
+  folder_link:           '@content/document/feature.folder.link',
   folder_delete:         '@content/document/feature.folder.delete.label',
   folder_delete_confirm: '@content/document/feature.folder.delete.confirm',
   folder_not_empty:      '@content/document/feature.folder.notEmpty',

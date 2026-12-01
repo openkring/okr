@@ -6,6 +6,7 @@
   "name": "Filename",
   "size": "Size",
   "lastUpdate": "Last change",
+  "type": "Type",
   "revision": {
     "list": {
       "title": "Version history"
@@ -45,6 +46,7 @@
   "folder": {
     "open": "Open folder",
     "edit": "Edit folder",
+    "link": "Copy link",
     "delete": {
       "label": "Delete folder",
       "confirm": "Do you really want to delete this folder?"

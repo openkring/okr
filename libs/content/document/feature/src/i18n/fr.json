@@ -6,6 +6,7 @@
   "name": "Nom de fichier",
   "size": "Taille",
   "lastUpdate": "Dernière modification",
+  "type": "Type",
   "revision": {
     "list": {
       "title": "Historique des versions"
@@ -45,6 +46,7 @@
   "folder": {
     "open": "Ouvrir le dossier",
     "edit": "Modifier le dossier",
+    "link": "Copier le lien",
     "delete": {
       "label": "Supprimer le dossier",
       "confirm": "Voulez-vous vraiment supprimer ce dossier ?"

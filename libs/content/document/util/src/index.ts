@@ -1,5 +1,6 @@
 export * from './lib/document-i18n';
 export * from './lib/document-root.util';
+export * from './lib/files-config.util';
 export * from './lib/document-permissions.util';
 export * from './lib/dir.validations';
 export * from './lib/document.util';

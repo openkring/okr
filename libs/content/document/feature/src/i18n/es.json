@@ -6,6 +6,7 @@
   "name": "Nombre de archivo",
   "size": "Tamaño",
   "lastUpdate": "Última modificación",
+  "type": "Tipo",
   "revision": {
     "list": {
       "title": "Historial de versiones"
@@ -45,6 +46,7 @@
   "folder": {
     "open": "Abrir carpeta",
     "edit": "Editar carpeta",
+    "link": "Copiar enlace",
     "delete": {
       "label": "Eliminar carpeta",
       "confirm": "¿Realmente quieres eliminar esta carpeta?"

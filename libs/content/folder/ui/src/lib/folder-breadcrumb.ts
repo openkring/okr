@@ -59,12 +59,20 @@ export class FolderBreadcrumb {
    * «Alle Dateien». Empty (default) = no root crumb. Selecting it emits `ROOT_CRUMB_KEY`.
    */
   public readonly rootLabel = input('');
+  /**
+   * A locked view's start folder (spec 1.189 §3.3): the trail starts there, so a reader cannot climb
+   * above it. '' (default) = the full trail. A trail that does not pass through it is left whole.
+   */
+  public readonly lockFolderKey = input('');
   public readonly folderSelected = output<string>();
 
   /** the folder trail as loaded, root → … → current */
   private readonly trail = signal<FolderModel[]>([]);
   /** the trail plus, when `rootLabel` is set, the root crumb in front */
   protected readonly breadcrumbs = computed(() => {
+    const lock = this.lockFolderKey();
+    const at = lock ? this.trail().findIndex(f => f.okey === lock) : -1;
+    if (at >= 0) return this.trail().slice(at); // locked below the root: no root crumb either
     const label = this.rootLabel();
     if (!label) return this.trail();
     const root = new FolderModel('');

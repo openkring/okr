@@ -6,6 +6,7 @@
   "name": "Nome del file",
   "size": "Dimensione",
   "lastUpdate": "Ultima modifica",
+  "type": "Tipo",
   "revision": {
     "list": {
       "title": "Cronologia delle versioni"
@@ -45,6 +46,7 @@
   "folder": {
     "open": "Apri cartella",
     "edit": "Modifica cartella",
+    "link": "Copia link",
     "delete": {
       "label": "Elimina cartella",
       "confirm": "Vuoi davvero eliminare questa cartella?"

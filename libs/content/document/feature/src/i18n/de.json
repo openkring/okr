@@ -6,6 +6,7 @@
   "name": "Filename",
   "size": "Grösse",
   "lastUpdate": "Letzte Änderung",
+  "type": "Typ",
   "revision": {
     "list": {
       "title": "Versionsverlauf"
@@ -45,6 +46,7 @@
   "folder": {
     "open": "Ordner öffnen",
     "edit": "Ordner ändern",
+    "link": "Link kopieren",
     "delete": {
       "label": "Ordner löschen",
       "confirm": "Willst du diesen Ordner wirklich löschen?"

@@ -90,10 +90,13 @@ export const FolderStore = signalStore(
       store.folderResource.reload();
     },
 
-    /** Open the folder in the album page — the same route an event's album link uses. */
+    /**
+     * Open the folder in the file browser (spec 1.189), not the album: the album is a photo
+     * presentation, a folder of protocols or invoices is a list of files.
+     */
     async open(folder: FolderModel): Promise<void> {
       if (!folder.okey) return;
-      await navigateByUrl(store.router, `/album/${folder.okey}/c-album`);
+      await navigateByUrl(store.router, `/document/f:${encodeURIComponent(folder.okey)}/c-documents`);
     },
 
     async add(): Promise<void> {

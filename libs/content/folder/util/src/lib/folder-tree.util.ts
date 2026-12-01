@@ -96,3 +96,27 @@ function sortFolders(folders: FolderModel[]): FolderModel[] {
 export function rootFolders(folders: FolderModel[]): FolderModel[] {
   return buildFolderTreeRows(folders).filter(row => row.depth === 0).map(row => row.folder);
 }
+
+/**
+ * The okeys of every folder below `startKey` (not `startKey` itself), at any depth. Parent rule
+ * as everywhere: a folder sits under `parents[0]`. Cycle-safe: each folder is visited once.
+ * `startKey` = the virtual root (`root`) → every folder.
+ */
+export function descendantFolderKeys(folders: FolderModel[], startKey: string): Set<string> {
+  if (startKey === 'root') return new Set(folders.map(f => f.okey));
+  const children = new Map<string, string[]>();
+  for (const folder of folders) {
+    const parent = folder.parents?.[0];
+    if (!parent || parent === folder.okey) continue;
+    children.set(parent, [...(children.get(parent) ?? []), folder.okey]);
+  }
+  const result = new Set<string>();
+  const stack = [...(children.get(startKey) ?? [])];
+  while (stack.length) {
+    const key = stack.pop() as string;
+    if (result.has(key) || key === startKey) continue;
+    result.add(key);
+    stack.push(...(children.get(key) ?? []));
+  }
+  return result;
+}

@@ -1,34 +1,38 @@
 import { Component, computed, inject, input, linkedSignal, effect, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonThumbnail, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
+import { AsyncPipe } from '@angular/common';
+import { ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonThumbnail, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 
 
 import { DocumentModel, FolderModel, IMAGE_STYLE_SHAPE, ImageConfig, RoleName } from '@okr/shared-models';
 import { DEFAULT_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FileNamePipe, FileSizePipe, PrettyDatePipe, SvgIconPipe, FileLogoPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, openImageGallery, Spinner } from '@okr/shared-ui';
-import { createActionSheetButton, createActionSheetOptions, error, keepDefaultTrue } from '@okr/shared-util-angular';
-import { hasRole, contextMenuId } from '@okr/shared-util-core';
+import { copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetOptions, error, keepDefaultTrue, persistedSignal } from '@okr/shared-util-angular';
+import { TranslatePipe } from '@okr/shared-i18n';
+import { getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu } from '@okr/cms-menu-feature';
-import { FolderBreadcrumb, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, isRootListId, parseMimeFilter, ROOT_LIST_ID, toGalleryImage } from '@okr/content-document-util';
-import { canEditFolder } from '@okr/content-folder-util';
+import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, isRootListId, parseFilesConfig, ROOT_LIST_ID, toGalleryImage } from '@okr/content-document-util';
+import { buildFolderTreeRows, canEditFolder, descendantFolderKeys } from '@okr/content-folder-util';
 
 import { DocumentStore } from './document.store';
 
 /** vtracer takes raster input only — mirrors the guard in the vectorizeDocument CF. */
 const VECTORIZABLE_MIME_TYPES = ['image/jpeg', 'image/png'];
 
-type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
+/** How long a press must last to count as a long-press (opens the item's actions, spec 1.189 Q5). */
+const LONG_PRESS_MS = 500;
 
 @Component({
   selector: 'okr-document-list',
   standalone: true,
   imports: [
     SvgIconPipe, FileNamePipe, FileLogoPipe, FileSizePipe, PrettyDatePipe, ThumbnailUrlPipe,
-    Spinner, ListFilter, EmptyList, Menu, FolderBreadcrumb,
+    AsyncPipe, TranslatePipe,
+    Spinner, ListFilter, EmptyList, Menu, FolderBreadcrumb, FolderTree,
     IonToolbar, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonHeader, IonButtons,
     IonTitle, IonMenuButton, IonContent, IonItem, IonPopover, IonThumbnail
   ],
@@ -37,6 +41,12 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
     .clickable { cursor: pointer; user-select: none; }
     .droptarget { outline: 2px dashed var(--ion-color-primary); outline-offset: -2px; border-radius: 4px; }
     .dropzone { background: var(--ion-color-primary-tint); }
+    .browser { display: flex; align-items: flex-start; min-height: 100%; }
+    .browser > .sidebar { flex: 0 0 220px; width: 220px; min-width: 0; overflow: hidden; position: sticky; top: 0; border-right: 1px solid var(--ion-color-light-shade); }
+    .browser > .main { flex: 1 1 auto; min-width: 0; }
+    .folder-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .secondary { font-size: 0.8rem; }
+    @media (min-width: 1200px) { ion-toolbar.with-sidebar { --padding-start: 220px; } }
   `],
   template: `
   @if(canUpload()) {
@@ -61,7 +71,7 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
       <ion-title>
         @if(folderKey(); as fkey) {
           @if(currentUser()) {
-            <okr-folder-breadcrumb [folderKey]="fkey" [rootLabel]="startedAtRoot() ? store.i18n.root() : ''" (folderSelected)="onFolderSelected($event)" />
+            <okr-folder-breadcrumb [folderKey]="fkey" [rootLabel]="startedAtRoot() ? store.i18n.root() : ''" [lockFolderKey]="store.lockFolderKey()" (folderSelected)="onFolderSelected($event)" />
           }
         } @else if (isRoot()) {
           {{ store.i18n.root() }}
@@ -80,6 +90,12 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
       }
       @if(contextMenuName() !== 'disable') {
         <ion-buttons slot="end">
+          @if(hasSidebar()) {
+            <!-- the folder sidebar exists from xl up only (beside the app menu, lg leaves too little room for the files), so its toggle does too -->
+            <ion-button class="ion-hide-lg-down" (click)="sidebarOpen.set(!sidebarOpen())">
+              <ion-icon slot="icon-only" src="{{ 'menu' | svgIcon }}" />
+            </ion-button>
+          }
           <!-- list/grid view toggle — available to every viewer, left of the context menu -->
           <ion-button (click)="toggleView()">
             <ion-icon slot="icon-only" src="{{ viewIcon() | svgIcon }}" />
@@ -107,20 +123,26 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
          and toggled via the context-menu 'toggleFilter' action. Hiding clears the filters; the
          @for over filterResetCount re-creates okr-list-filter so its searchbar text is cleared too. -->
     @for(resetCount of [filterResetCount()]; track resetCount) {
+      @if(viewConfig().showFilterBar) {
       <okr-list-filter [class.ion-hide-sm-down]="!showFilter()"
         (searchTermChanged)="onSearchtermChange($event)"
         (tagChanged)="onTagSelected($event)" [tags]="tags()"
         (typeChanged)="onTypeSelected($event)" [types]="types()"
       />
+      }
     }
 
     <!-- list header -->
     @if(isListView()) {
-      <ion-toolbar color="primary" class="ion-hide-sm-down">
+      <!-- with-sidebar: the column headers start where the file rows start, right of the sidebar -->
+      <ion-toolbar color="primary" class="ion-hide-sm-down" [class.with-sidebar]="showSidebar()">
         <ion-grid>
           <ion-row>
-            <ion-col size="8" class="clickable" (click)="setSort('title')">
+            <ion-col size="6" class="clickable" (click)="setSort('title')">
               <ion-label><strong>{{ store.i18n.name() }}{{ sortIcon('title') }}</strong></ion-label>
+            </ion-col>
+            <ion-col size="2" class="clickable" (click)="setSort('type')">
+              <ion-label><strong>{{ store.i18n.type() }}{{ sortIcon('type') }}</strong></ion-label>
             </ion-col>
             <ion-col size="2" class="clickable" (click)="setSort('size')">
               <ion-label><strong>{{ store.i18n.size() }}{{ sortIcon('size') }}</strong></ion-label>
@@ -137,6 +159,14 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
 <!-- list data -->
 <ion-content #content [class.dropzone]="dropUpload()"
   (dragover)="onContentDragOver($event)" (dragleave)="dropUpload.set(false)" (drop)="onContentDrop($event)">
+  <div class="browser">
+  @if(showSidebar()) {
+    <div class="sidebar ion-hide-lg-down">
+      <okr-folder-tree [rows]="sidebarRows()" [selectedKey]="sidebarSelectedKey()"
+        [rootLabel]="sidebarRootLabel()" [rootKey]="rootListId" (folderSelected)="onSidebarSelected($event)" />
+    </div>
+  }
+  <div class="main">
   @if(isLoading()) {
     <okr-spinner />
   } @else {
@@ -147,7 +177,8 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
         <ion-grid>
           <!-- subfolders -->
           @for(folder of subFolders(); track folder.okey) {
-            <ion-row (click)="showFolderActions(folder)"
+            <ion-row (click)="onFolderClick(folder)" (contextmenu)="onFolderContextMenu($event, folder)"
+              (pointerdown)="onPressStart($event, folder)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
               [class.droptarget]="dropFolderKey() === folder.okey"
               (dragover)="onFolderDragOver($event, folder)" (dragleave)="dropFolderKey.set(undefined)"
               (drop)="onFolderDrop($event, folder)">
@@ -166,9 +197,10 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
           }
           <!-- don't use 'document' here as it leads to confusions with HTML document -->
           @for(doc of sortedDocuments(); track doc.okey) {
-            <ion-row (click)="showActions(doc)" draggable="true"
+            <ion-row (click)="onDocumentClick(doc)" (contextmenu)="onDocumentContextMenu($event, doc)" draggable="true"
+              (pointerdown)="onPressStart($event, doc)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
               (dragstart)="onDragStart($event, doc)" (dragend)="onDragEnd()">
-              <ion-col size="12" size-sm="8">
+              <ion-col size="12" size-sm="6">
                 <ion-item lines="none">
                   <ion-thumbnail slot="start">
                     @if(doc.mimeType.startsWith('image/') || doc.mimeType === 'application/pdf') {
@@ -180,8 +212,14 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
                   </ion-thumbnail>
                   <ion-label>
                     <h3>{{ doc.title }}</h3>
-                    <p>{{ doc.fullPath | fileName}}</p>
+                    <!-- recursive view: name the folder the file sits in, the list mixes several -->
+                    <p>{{ store.recursive() ? folderNameOf(doc) : (doc.fullPath | fileName) }}</p>
                   </ion-label>
+                </ion-item>
+              </ion-col>
+              <ion-col size="2" class="ion-hide-sm-down">
+                <ion-item lines="none">
+                  <ion-label class="secondary">{{ typeLabel(doc.type) | translate | async }}</ion-label>
                 </ion-item>
               </ion-col>
               <ion-col size="2" class="ion-hide-sm-down" style="font-size:0.8rem;">
@@ -202,21 +240,28 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
           <ion-row>
             <!-- subfolders -->
             @for(folder of subFolders(); track folder.okey) {
-              <ion-col size="6" size-md="4" size-xl="3" (click)="showFolderActions(folder)"
+              <ion-col size="6" size-md="4" size-xl="3" (click)="onFolderClick(folder)" (contextmenu)="onFolderContextMenu($event, folder)"
+                (pointerdown)="onPressStart($event, folder)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
                 [class.droptarget]="dropFolderKey() === folder.okey"
                 (dragover)="onFolderDragOver($event, folder)" (dragleave)="dropFolderKey.set(undefined)"
                 (drop)="onFolderDrop($event, folder)">
                 <div style="position: relative; width: 100%; padding-bottom: 80%; overflow: hidden; border-radius: 4px; background: var(--ion-color-light);">
-                  <ion-thumbnail style="position: absolute; inset: 0; --size: 100%; width: 100%; height: 100%;">
-                    <ion-icon style="width: 60%; height: 60%; margin: 20%;" src="{{ 'folder' | svgIcon }}" />
-                  </ion-thumbnail>
+                  @if(folderCoverPath(folder); as cover) {
+                    <!-- the folder's cover image (FolderModel.coverDocumentKey), as on the album -->
+                    <img class="folder-cover" src="{{ cover | thumbnailUrl }}" alt="" draggable="false" />
+                  } @else {
+                    <ion-thumbnail style="position: absolute; inset: 0; --size: 100%; width: 100%; height: 100%;">
+                      <ion-icon style="width: 60%; height: 60%; margin: 20%;" src="{{ 'folder' | svgIcon }}" />
+                    </ion-thumbnail>
+                  }
                 </div>
                 <p style="font-size: 0.75rem; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ folder.title || folder.name }} ({{ folderDocumentCounts().get(folder.okey) ?? 0 }})</p>
               </ion-col>
             }
             <!-- documents -->
             @for(doc of sortedDocuments(); track doc.okey) {
-              <ion-col size="6" size-md="4" size-xl="3" (click)="showActions(doc)" draggable="true"
+              <ion-col size="6" size-md="4" size-xl="3" (click)="onDocumentClick(doc)" (contextmenu)="onDocumentContextMenu($event, doc)" draggable="true"
+                (pointerdown)="onPressStart($event, doc)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
                 (dragstart)="onDragStart($event, doc)" (dragend)="onDragEnd()">
                 <div style="position: relative; width: 100%; padding-bottom: 80%; overflow: hidden; border-radius: 4px;">
                   <ion-thumbnail style="position: absolute; inset: 0; --size: 100%; width: 100%; height: 100%;">
@@ -236,6 +281,8 @@ type DocumentSortField = 'title' | 'size' | 'dateOfDocLastUpdate';
       }
     }
   }
+  </div>
+  </div>
 </ion-content>
 `
 })
@@ -244,6 +291,7 @@ export class DocumentList {
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly modalController = inject(ModalController);
   private readonly route = inject(ActivatedRoute);
+  private readonly toastController = inject(ToastController);
 
   // inputs
   public readonly listId = input.required<string>();  // preset filter, e.g. p:path (with wildcard), t:tag, k:parentKey
@@ -259,6 +307,11 @@ export class DocumentList {
    * firestore.rules cannot grant deletion on group admin-ship alone.
    */
   public groupKey = input('');
+  /**
+   * A view handed in by a host (phase 3: the `files` section of a saved view). When set it replaces
+   * what the route's query params say; `listId` still names the folder on screen.
+   */
+  public config = input<FilesConfig | undefined>(undefined);
 
   /* ---- query-param overrides ----
    * Read explicitly, NOT through withComponentInputBinding(): the router merges the three sources
@@ -272,7 +325,13 @@ export class DocumentList {
     const view = this.queryParamMap()?.get('view');
     return view === 'grid' || view === 'list' ? view : undefined;
   });
-  protected readonly mimeFilter = computed(() => parseMimeFilter(this.queryParamMap()?.get('mime') ?? undefined));
+  /**
+   * The view (spec 1.189 §3.3): the `config` input, else the route — `:listId` plus the query params
+   *   ?lock=1 ?recursive=1 ?types=a,b ?tags=a,b ?name=*.pdf ?sort=… ?asc=0 ?filters=0 (and ?mime, ?view).
+   */
+  protected readonly viewConfig = computed(() => this.config()
+    ?? parseFilesConfig(this.listId(), name => this.queryParamMap()?.get(name) ?? null));
+  protected readonly mimeFilter = computed(() => this.viewConfig().mime);
 
   // filters
   protected readonly searchTerm = linkedSignal(() => this.store.searchTerm());
@@ -284,8 +343,8 @@ export class DocumentList {
   protected filteredDocuments = computed(() => this.store.filteredDocuments() ?? []);
   protected filteredDocumentsCount = computed(() => this.filteredDocuments().length);
   // sorting (list view header); grid view follows the same order
-  protected readonly sortKey = signal<DocumentSortField>('title');
-  protected readonly sortAsc = signal(true);
+  protected readonly sortKey = linkedSignal<FilesSortField>(() => this.viewConfig().sort);
+  protected readonly sortAsc = linkedSignal(() => this.viewConfig().sortAsc);
   protected readonly sortedDocuments = computed(() => {
     const key = this.sortKey();
     const dir = this.sortAsc() ? 1 : -1;
@@ -293,6 +352,7 @@ export class DocumentList {
       ? (a.size ?? 0) - (b.size ?? 0)
       : String(a[key] ?? '').localeCompare(String(b[key] ?? ''))));
   });
+  private readonly documentTypes = computed(() => this.store.appStore.getCategory('document_type'));
   protected subFolders = computed(() => this.store.subFolders());
   protected folderDocumentCounts = computed(() => this.store.folderDocumentCounts());
   protected isLoading = computed(() => this.store.isLoading());
@@ -301,7 +361,7 @@ export class DocumentList {
   protected types = computed(() => this.store.appStore.getCategory('document_type'));
   protected sources = computed(() => this.store.appStore.getCategory('document_source'));
   protected readonly currentUser = computed(() => this.store.appStore.currentUser());
-  public isListView = linkedSignal(() => (this.viewParam() ?? this.view()) === 'list');
+  public isListView = linkedSignal(() => (this.config()?.view ?? this.viewParam() ?? this.view()) === 'list');
   // filter row hidden by default; toggled via the context-menu 'toggleFilter' action
   protected readonly showFilter = signal(false);
   // bumped on every hide, so okr-list-filter is re-created with an empty searchbar
@@ -320,6 +380,26 @@ export class DocumentList {
   protected readonly isRoot = computed(() => isRootListId(this.store.listId()));
   /** the browser was opened at the root, so its subfolders get a root crumb to return to it */
   protected readonly startedAtRoot = computed(() => isRootListId(this.listId()));
+  protected readonly rootListId = ROOT_LIST_ID;
+
+  /* ---- sidebar (spec 1.189 §3.4): the folder tree below the start folder, from xl up ---- */
+  /** open/closed, remembered per device */
+  protected readonly sidebarOpen = persistedSignal('okr.files.sidebar', true);
+  /** a folder browser (root or a folder) in its own screen — not the group view's embedded list */
+  protected readonly hasSidebar = computed(() =>
+    this.contextMenuName() !== 'disable' && (this.isRoot() || this.folderKey() !== undefined));
+  protected readonly showSidebar = computed(() => this.hasSidebar() && this.sidebarOpen() && this.sidebarRows().length > 0);
+  /** the tree starts at the root, or at the start folder of a locked view (which then cannot be left) */
+  private readonly sidebarStartKey = computed(() => this.store.lockFolderKey() || (this.startedAtRoot() ? ROOT_LIST_ID : this.listId().substring(2)));
+  protected readonly sidebarRows = computed(() => {
+    const folders = this.store.allFolders();
+    const start = this.sidebarStartKey();
+    if (start === ROOT_LIST_ID) return buildFolderTreeRows(folders);
+    const keep = new Set([start, ...descendantFolderKeys(folders, start)]);
+    return buildFolderTreeRows(folders.filter(f => keep.has(f.okey)));
+  });
+  protected readonly sidebarRootLabel = computed(() => this.sidebarStartKey() === ROOT_LIST_ID ? this.store.i18n.root() : '');
+  protected readonly sidebarSelectedKey = computed(() => this.isRoot() ? ROOT_LIST_ID : (this.folderKey() ?? ''));
 
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
@@ -327,6 +407,14 @@ export class DocumentList {
     effect(() => this.store.setListId(this.listId()));
     effect(() => this.store.setGroupKey(this.groupKey()));
     effect(() => this.store.setMimeFilter(this.mimeFilter()));
+    effect(() => {
+      const c = this.viewConfig();
+      this.store.setPresets({
+        presetTypes: c.types, presetTags: c.tags, namePattern: c.namePattern, recursive: c.recursive,
+        // a lock only makes sense below the root: at the root there is nothing above to leave to
+        lockFolderKey: c.lockToFolder && c.folder !== ROOT_LIST_ID ? c.folder : '',
+      });
+    });
   }
 
   /******************************** setters (filter) ******************************************* */
@@ -338,12 +426,16 @@ export class DocumentList {
     this.store.setListId(`f:${key}`);
   }
 
-  protected setSort(key: DocumentSortField): void {
+  protected onSidebarSelected(key: string): void {
+    this.store.setListId(key === ROOT_LIST_ID ? ROOT_LIST_ID : `f:${key}`);
+  }
+
+  protected setSort(key: FilesSortField): void {
     this.sortAsc.set(this.sortKey() === key ? !this.sortAsc() : true);
     this.sortKey.set(key);
   }
 
-  protected sortIcon(key: DocumentSortField): string {
+  protected sortIcon(key: FilesSortField): string {
     if (this.sortKey() !== key) return '';
     return this.sortAsc() ? ' ↑' : ' ↓';
   }
@@ -423,6 +515,70 @@ export class DocumentList {
     await this.store.addFiles(files);
   }
 
+  /******************************* long-press / right-click (spec 1.189 Q5) *************************************** */
+  // A long-press or a right-click opens the item's ActionSheet in every mode, with only the actions the
+  // user may take. A plain tap keeps its read-only meaning (open the folder / the viewer) outside edit mode.
+  private pressTimer: ReturnType<typeof setTimeout> | undefined;
+  /** the click that ends a long-press must not also open the item */
+  private suppressClick = false;
+  /** Android fires `contextmenu` on a long-press too: one sheet per gesture */
+  private sheetOpen = false;
+
+  protected onPressStart(event: PointerEvent, item: DocumentModel | FolderModel): void {
+    if (event.pointerType === 'mouse') return; // a mouse has the right-click
+    this.onPressEnd();
+    this.pressTimer = setTimeout(() => {
+      this.pressTimer = undefined;
+      this.suppressClick = true;
+      void this.openItemSheet(item);
+    }, LONG_PRESS_MS);
+  }
+
+  protected onPressEnd(): void {
+    if (this.pressTimer) clearTimeout(this.pressTimer);
+    this.pressTimer = undefined;
+  }
+
+  protected onDocumentContextMenu(event: Event, doc: DocumentModel): void {
+    event.preventDefault();
+    this.onPressEnd();
+    void this.openItemSheet(doc);
+  }
+
+  protected onFolderContextMenu(event: Event, folder: FolderModel): void {
+    event.preventDefault();
+    this.onPressEnd();
+    void this.openItemSheet(folder);
+  }
+
+  protected async onDocumentClick(doc: DocumentModel): Promise<void> {
+    if (this.consumeSuppressedClick()) return;
+    await this.showActions(doc);
+  }
+
+  protected async onFolderClick(folder: FolderModel): Promise<void> {
+    if (this.consumeSuppressedClick()) return;
+    await this.showFolderActions(folder);
+  }
+
+  private consumeSuppressedClick(): boolean {
+    const suppressed = this.suppressClick;
+    this.suppressClick = false;
+    return suppressed;
+  }
+
+  private async openItemSheet(item: DocumentModel | FolderModel): Promise<void> {
+    if (this.sheetOpen) return;
+    this.sheetOpen = true;
+    try {
+      // Firestore hands back plain objects: tell the two apart by a field only folders have
+      if ('parents' in item) await this.showFolderActions(item as FolderModel, true);
+      else await this.showActions(item, true);
+    } finally {
+      this.sheetOpen = false;
+    }
+  }
+
   /******************************* actions *************************************** */
   public async onPopoverDismiss($event: CustomEvent): Promise<void> {
     const selectedMethod = $event.detail.data;
@@ -443,8 +599,8 @@ export class DocumentList {
    * After user selected an action this action is executed.
    * @param document 
    */
-  protected async showActions(document: DocumentModel): Promise<void> {
-    if (!this.editMode()) {
+  protected async showActions(document: DocumentModel, forceSheet = false): Promise<void> {
+    if (!this.editMode() && !forceSheet) {
       await this.openViewer(document);
       return;
     }
@@ -473,16 +629,24 @@ export class DocumentList {
       .map(toGalleryImage);
   }
 
-  /** Folder tap: outside edit mode (or for plain members) navigate straight in; folder managers get an action sheet. */
-  protected async showFolderActions(folder: FolderModel): Promise<void> {
-    if (!this.editMode() || !canEditFolder(folder, this.currentUser(), this.groupAdmin())) {
+  /**
+   * Folder tap: outside edit mode (or for plain members) navigate straight in; folder managers get an
+   * action sheet. A long-press / right-click (`forceSheet`) always opens the sheet, with the actions the
+   * user may take: open and «Link kopieren» for everybody, edit and delete for folder managers.
+   */
+  protected async showFolderActions(folder: FolderModel, forceSheet = false): Promise<void> {
+    const canEdit = canEditFolder(folder, this.currentUser(), this.groupAdmin());
+    if (!forceSheet && (!this.editMode() || !canEdit)) {
       this.onSubfolderClick(folder.okey);
       return;
     }
     const actionSheetOptions = createActionSheetOptions(this.store.i18n.as_title());
     actionSheetOptions.buttons.push(createActionSheetButton('folder.open', this.store.i18n.folder_open(), this.imgixBaseUrl, 'folder'));
-    actionSheetOptions.buttons.push(createActionSheetButton('folder.edit', this.store.i18n.folder_edit(), this.imgixBaseUrl, 'edit'));
-    actionSheetOptions.buttons.push(createActionSheetButton('folder.delete', this.store.i18n.folder_delete(), this.imgixBaseUrl, 'trash'));
+    actionSheetOptions.buttons.push(createActionSheetButton('folder.link', this.store.i18n.folder_link(), this.imgixBaseUrl, 'link'));
+    if (canEdit) {
+      actionSheetOptions.buttons.push(createActionSheetButton('folder.edit', this.store.i18n.folder_edit(), this.imgixBaseUrl, 'edit'));
+      actionSheetOptions.buttons.push(createActionSheetButton('folder.delete', this.store.i18n.folder_delete(), this.imgixBaseUrl, 'trash'));
+    }
     actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
     const actionSheet = await this.actionSheetController.create(actionSheetOptions);
     await actionSheet.present();
@@ -490,6 +654,7 @@ export class DocumentList {
     if (!data) return;
     switch (data.action) {
       case 'folder.open': this.onSubfolderClick(folder.okey); break;
+      case 'folder.link': await this.copyFolderLink(folder); break;
       case 'folder.edit': await this.store.editFolder(folder); break;
       case 'folder.delete': await this.store.deleteFolder(folder); break;
     }
@@ -595,7 +760,47 @@ export class DocumentList {
     return this.editMode();
   }
 
+  /**
+   * «Link kopieren»: the link view of this folder with the current view's settings (filters, view, lock),
+   * on the origin other people can open (`appOrigin`, not `capacitor://localhost` in the native app).
+   */
+  private async copyFolderLink(folder: FolderModel): Promise<void> {
+    const url = filesConfigUrl({ ...this.viewConfig(), folder: folder.okey, view: this.isListView() ? 'list' : 'grid',
+      sort: this.sortKey(), sortAsc: this.sortAsc() }, this.contextMenuName() === 'disable' ? 'c-documents' : this.contextMenuName());
+    await copyToClipboardWithConfirmation(this.toastController, `${this.store.appStore.appOrigin()}${url}`);
+  }
+
   /******************************* helpers *************************************** */
+  /** i18n key of a document type's label (category `document_type`); '' for none */
+  protected typeLabel(type: string | undefined): string {
+    return getItemLabel(this.documentTypes(), type);
+  }
+
+  /** title of the folder a file sits in, for the recursive view; several folders → the first known one */
+  protected folderNameOf(doc: DocumentModel): string {
+    const names = this.store.folderNames();
+    for (const key of doc.folderKeys ?? []) {
+      const name = names.get(key);
+      if (name) return name;
+    }
+    return '';
+  }
+
+  /** storage path of a folder's cover image, if it has one and the document is loaded */
+  protected folderCoverPath(folder: FolderModel): string | undefined {
+    if (!folder.coverDocumentKey) return undefined;
+    return this.coverPaths().get(folder.coverDocumentKey);
+  }
+  private readonly coverPaths = computed(() => {
+    const wanted = new Set(this.subFolders().map(f => f.coverDocumentKey).filter(k => !!k));
+    const paths = new Map<string, string>();
+    if (wanted.size === 0) return paths;
+    for (const doc of this.store.documents()) {
+      if (wanted.has(doc.okey) && doc.mimeType.startsWith('image/')) paths.set(doc.okey, doc.fullPath);
+    }
+    return paths;
+  });
+
   public canChange(): boolean {
     return !this.readOnly();
   }

@@ -13,9 +13,9 @@ import { confirm, AppNavigationService, downloadFile } from '@okr/shared-util-an
 import { I18nService } from '@okr/shared-i18n';
 
 import { DocumentService } from '@okr/content-document-data-access';
-import { canDeleteDocumentDirectly, DOCUMENT_I18N_KEYS, isLooseDocument, isRootListId, MimeClass, mimeMatches } from '@okr/content-document-util';
+import { canDeleteDocumentDirectly, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
-import { canWriteFolderDirectly, derivePublicFolderKey, FOLDER_I18N_KEYS, FolderI18n, hasPublicFolderTag, inheritMembersMayUpload, newFolderModel, rootFolders } from '@okr/content-folder-util';
+import { canWriteFolderDirectly, derivePublicFolderKey, FOLDER_I18N_KEYS, FolderI18n, hasPublicFolderTag, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
 
 import { DocumentEditModal } from './document-edit.modal';
@@ -37,7 +37,21 @@ export type DocumentState = {
   selectedSource: string;
   /** coarse file-class filter (?mime=image,pdf); empty means "no filter" */
   mimeFilter: MimeClass[];
+
+  // preset filters of a view (spec 1.189 §3.3): applied before the filter bar, never shown in it
+  presetTypes: string[];
+  /** comma-separated; ANY of them matches */
+  presetTags: string;
+  /** glob on file name or title */
+  namePattern: string;
+  /** also list the files of every folder below the current one */
+  recursive: boolean;
+  /** the folder a locked view starts at ('' = not locked); the breadcrumb and sidebar start there */
+  lockFolderKey: string;
 };
+
+/** The preset part of a view, as `setPresets` takes it. */
+export type DocumentPresets = Pick<DocumentState, 'presetTypes' | 'presetTags' | 'namePattern' | 'recursive' | 'lockFolderKey'>;
 
 export const initialState: DocumentState = {
   documentKey: '',
@@ -48,6 +62,11 @@ export const initialState: DocumentState = {
   selectedType: 'all',
   selectedSource: 'all',
   mimeFilter: [],
+  presetTypes: [],
+  presetTags: '',
+  namePattern: '',
+  recursive: false,
+  lockFolderKey: '',
 };
 
 export const DocumentStore = signalStore(
@@ -101,12 +120,17 @@ export const DocumentStore = signalStore(
       stream: ({ params }) => {
         const listId = params.listId;
         if (!params.currentUser) return of<FolderModel[]>([]);
-        // the virtual root (spec 1.189) needs ALL folders: the top-level ones are shown, and the
-        // full key set decides which documents sit in no existing folder (see `subFolders`).
-        if (isRootListId(listId)) return store.folderService.list();
+        // the virtual root (spec 1.189) shows the top-level folders of `allFoldersResource` (see `subFolders`)
         if (!listId.startsWith('f:')) return of<FolderModel[]>([]);
         return store.folderService.listByParent(listId.substring(2));
       }
+    }),
+
+    // Every folder of the tenant: the root view, recursive mode, the sidebar tree and folder names
+    // need the whole tree. `FolderService.list()` is one shared, cached stream.
+    allFoldersResource: rxResource({
+      params: () => ({ currentUser: store.appStore.currentUser() }),
+      stream: ({ params }) => params.currentUser ? store.folderService.list() : of<FolderModel[]>([]),
     }),
 
     // The folder the list is currently filtered on (listId = 'f:<key>'), for permission checks.
@@ -122,16 +146,15 @@ export const DocumentStore = signalStore(
  withComputed((state) => {
     return {
       documents: computed(() => state.documentsResource.value() ?? []),
-      subFolders: computed(() => {
-        const folders = state.subfoldersResource.value() ?? [];
-        return isRootListId(state.listId()) ? rootFolders(folders) : folders;
-      }),
-      // root only: the okeys of every existing folder, to find the documents that sit in none of them
-      allFolderKeys: computed(() => isRootListId(state.listId())
-        ? new Set((state.subfoldersResource.value() ?? []).map(f => f.okey))
-        : new Set<string>()),
+      allFolders: computed(() => state.allFoldersResource.value() ?? []),
+      subFolders: computed(() => isRootListId(state.listId())
+        ? rootFolders(state.allFoldersResource.value() ?? [])
+        : state.subfoldersResource.value() ?? []),
+      // the okeys of every existing folder — at the root, a document in none of them is shown there
+      allFolderKeys: computed(() => new Set((state.allFoldersResource.value() ?? []).map(f => f.okey))),
       currentFolder: computed(() => state.currentFolderResource.value()),
-      isLoading: computed(() => state.documentsResource.isLoading() || state.subfoldersResource.isLoading()),
+      isLoading: computed(() => state.documentsResource.isLoading() || state.subfoldersResource.isLoading()
+        || (isRootListId(state.listId()) && state.allFoldersResource.isLoading())),
     }
   }),
 
@@ -148,6 +171,25 @@ export const DocumentStore = signalStore(
         }
         return counts;
       }),
+      /** folder okey → title or name, e.g. for the folder of a file in recursive mode */
+      folderNames: computed(() => new Map(state.allFolders().map(f => [f.okey, f.title || f.name]))),
+      /**
+       * Recursive mode only: the current folder and every folder below it (all folders at the root).
+       * undefined when not recursive or not inside a folder.
+       */
+      recursiveFolderKeys: computed((): Set<string> | undefined => {
+        if (!state.recursive()) return undefined;
+        const listId = state.listId();
+        if (isRootListId(listId)) return state.allFolderKeys();
+        if (!listId.startsWith('f:')) return undefined;
+        const key = listId.substring(2);
+        return new Set([key, ...descendantFolderKeys(state.allFolders(), key)]);
+      }),
+    };
+  }),
+
+  withComputed((state) => {
+    return {
       filteredDocuments: computed(() => {
         const allDocs = state.documents() ;
 
@@ -155,7 +197,12 @@ export const DocumentStore = signalStore(
         let filtered = allDocs;
         const listId = state.listId();
         
-        if (isRootListId(listId)) {
+        const recursiveKeys = state.recursiveFolderKeys();
+        if (isRootListId(listId) && state.recursive()) {
+          // everything below the root is every file
+        } else if (recursiveKeys) {
+          filtered = filtered.filter(d => (d.folderKeys ?? []).some(k => recursiveKeys.has(k)));
+        } else if (isRootListId(listId)) {
           const folderKeys = state.allFolderKeys();
           filtered = filtered.filter(d => isLooseDocument(d, folderKeys));
         } else if (listId && listId !== 'all') {
@@ -178,8 +225,14 @@ export const DocumentStore = signalStore(
           }
         }
         
-        // Apply other filters
-        return filtered.filter((document: DocumentModel) => 
+        // preset filters of the view, then the filter bar
+        const presetTypes = state.presetTypes();
+        const presetTags = state.presetTags();
+        const namePattern = state.namePattern();
+        return filtered.filter((document: DocumentModel) =>
+          matchesAnyType(document.type, presetTypes) &&
+          matchesAnyTag(document.tags, presetTags) &&
+          documentMatchesNamePattern(document.fullPath, document.title, namePattern) &&
           nameMatches(document.index, state.searchTerm()) &&
           nameMatches(document.type, state.selectedType()) &&
           nameMatches(document.source, state.selectedSource()) &&
@@ -207,6 +260,7 @@ export const DocumentStore = signalStore(
         store.documentsResource.reload();
         store.documentResource.reload();
         store.subfoldersResource.reload();
+        store.allFoldersResource.reload();
       },
  
       /******************************** setters (filter) ******************************************* */
@@ -236,6 +290,11 @@ export const DocumentStore = signalStore(
 
       setSelectedSource(selectedSource: string) {
         patchState(store, { selectedSource });
+      },
+
+      /** The preset filters, recursive mode and folder lock of a view (spec 1.189 §3.3). */
+      setPresets(presets: DocumentPresets) {
+        patchState(store, presets);
       },
 
       /** Restrict the list to the given file classes; an empty array clears the filter. */
