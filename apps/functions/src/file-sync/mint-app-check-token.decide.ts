@@ -15,7 +15,7 @@ export type MintRefusal = 'unauthenticated' | 'permission-denied' | 'failed-prec
  * @param uid               the caller's uid from the callable auth; undefined when not signed in
  * @param userDoc           users/{uid}; undefined when that doc does not exist
  * @param callsLastHour     mints counted in the current window, before this call
- * @param appIdConfigured   the FILE_SYNC_APP_ID param is non-empty
+ * @param appIdConfigured   the FILE_SYNC_APP_ID constant is non-empty
  *
  * A missing `disabled` field (legacy docs skip model defaults) means enabled. The caller is checked
  * before the configuration, so an anonymous request learns nothing about the deployment.

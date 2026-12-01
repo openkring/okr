@@ -9,15 +9,15 @@
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAppCheck } from 'firebase-admin/app-check';
 import { logger } from 'firebase-functions/v2';
-import { defineString } from 'firebase-functions/params';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 
 import { decideMint, MINT_TTL_MILLIS, MINT_WINDOW_MILLIS } from './mint-app-check-token.decide';
 
-// The Web App id is public, not a secret. A string param WITHOUT a default makes `firebase deploy`
-// prompt for it and blocks scripted deploys (see pingen/pingen-client.ts), hence the empty default;
-// the callable then answers failed-precondition until the owner has set it.
-const FILE_SYNC_APP_ID = defineString('FILE_SYNC_APP_ID', { default: '' });
+// The «file-sync» Web App (project bkaiser-org). Its id is public, so it is a code constant: a
+// defineString param has nowhere to live here, because .env files are git-ignored and dist/apps/functions
+// is rebuilt on every deploy (see auth/login-with-login-id.ts). Empty would make the callable answer
+// failed-precondition.
+const FILE_SYNC_APP_ID = '1:502368729998:web:0db18cedfc705b218802df';
 
 /** Rate counter doc: server-only, the collection has no client rule (default deny). */
 const rateDocPath = (uid: string) => `rate-limits/fileSyncMint_${uid}`;
@@ -29,7 +29,7 @@ export const mintFileSyncAppCheckToken = onCall(
   { region: 'europe-west6', enforceAppCheck: false, cors: false },
   async (request): Promise<MintResult> => {
     const uid = request.auth?.uid;
-    const appId = FILE_SYNC_APP_ID.value();
+    const appId = FILE_SYNC_APP_ID;
     const db = getFirestore();
 
     const userSnap = uid ? await db.doc(`users/${uid}`).get() : undefined;
