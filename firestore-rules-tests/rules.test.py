@@ -239,7 +239,9 @@ for _dk, _fks, _arch in [("dCol", ["fUp"], False), ("dColArc", ["fUp"], False), 
                          ("dRoomGone", ["fRoom"], True),
                          ("dFour", ["fUp", "fUp2", "fUp3", "fUp4"], False), ("dGone", ["fUp"], True),
                          ("dGoneTwo", ["fUp", "fUp2"], True), ("dGoneNo", ["fNo"], True),
-                         ("dGoneUp", ["fUp"], True), ("dFolderless", [], False)]:
+                         ("dGoneUp", ["fUp"], True), ("dFolderless", [], False),
+                         ("dIdxRm", ["fUp", "fUp2"], False), ("dIdxMv", ["fUp"], False),
+                         ("dIdxAdd", ["fUp"], False), ("dIdxGone", ["fUp"], True)]:
     seed(f"docs/{_dk}", {"tenants": ["t1"], "isArchived": _arch, "authorKey": "pA" if _dk == "dAVer" else "pC", "folderKeys": _fks,
                          "fullPath": _dk, "title": _dk, "priorVersionKey": ""})
 for _dk in ("dShared", "dSharedDet"):
@@ -1077,6 +1079,19 @@ single_cases = [
      body({"tenants": ["t2"]}), ["tenants"]),
     ("1.190 userA restore dGoneUp (archived from fUp) into fUp2 -> ALLOW", True, PATCH, "docs/dGoneUp", A,
      body({"isArchived": False, "folderKeys": ["fUp2"]}), ["isArchived", "folderKeys"]),
+    # follow-up: the app recomputes `index` with every folderKeys change
+    ("1.190 userA add fUp2 to dCol with index + title -> DENY", False, PATCH, "docs/dCol", A,
+     body({"folderKeys": ["fUp", "fUp2"], "index": "f:fUp f:fUp2", "title": "X"}), ["folderKeys", "index", "title"]),
+    ("1.190 userA change index + title of dCol -> DENY", False, PATCH, "docs/dCol", A,
+     body({"index": "x", "title": "X"}), ["index", "title"]),
+    ("1.190 userA remove fUp2 from dIdxRm with index -> ALLOW", True, PATCH, "docs/dIdxRm", A,
+     body({"folderKeys": ["fUp"], "index": "f:fUp"}), ["folderKeys", "index"]),
+    ("1.190 userA move dIdxMv fUp -> fUp2 with index -> ALLOW", True, PATCH, "docs/dIdxMv", A,
+     body({"folderKeys": ["fUp2"], "index": "f:fUp2"}), ["folderKeys", "index"]),
+    ("1.190 userA add fUp2 to dIdxAdd with index -> ALLOW", True, PATCH, "docs/dIdxAdd", A,
+     body({"folderKeys": ["fUp", "fUp2"], "index": "f:fUp f:fUp2"}), ["folderKeys", "index"]),
+    ("1.190 userA restore dIdxGone into fUp2 with index -> ALLOW", True, PATCH, "docs/dIdxGone", A,
+     body({"isArchived": False, "folderKeys": ["fUp2"], "index": "f:fUp2"}), ["isArchived", "folderKeys", "index"]),
     ("1.190 userA version of dCol in fUp -> ALLOW", True, POST, "docs?documentId=vCol", A,
      body({"tenants": ["t1"], "authorKey": "pA", "folderKeys": ["fUp"], "fullPath": "vCol", "priorVersionKey": "dCol"}), None),
     ("1.190 userA archive dColArc -> ALLOW", True, PATCH, "docs/dColArc", A,
