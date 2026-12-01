@@ -309,6 +309,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     purposes: [
       'Video-Sitzungen (Bild, Ton, Bildschirmfreigabe)',
       'Anzeige der Namen der Teilnehmenden',
+      'Teilnahme auch eingeladener Gäste ohne Konto (Name und E-Mail-Adresse für die Einladung)',
     ],
     dataClasses: ['identity', 'communication'],
     retentionText: 'Nichts gespeichert; Bild und Ton werden nur weitergeleitet',
@@ -321,9 +322,9 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     privacyUrl: 'https://www.hostinger.com/legal/privacy-policy',
     contact: 'gdpr@hostinger.com',
     memberNoticeDe:
-      'Bei Video-Sitzungen wird nichts gespeichert: Bild und Ton werden nur während der Sitzung weitergeleitet. Nach dem Ende einer Sitzung liegen auf dem Server keine Daten von dir, die gelöscht werden müssten.',
+      'Bei Video-Sitzungen wird nichts gespeichert: Bild und Ton werden nur während der Sitzung weitergeleitet. Nach dem Ende einer Sitzung liegen auf dem Server keine Daten von dir, die gelöscht werden müssten. Das gilt auch für eingeladene Gäste ohne Konto.',
     enabledWhen: byFeatureBlock('video'),
-    cloudFunctions: ['calendar/online-meeting', 'video/video-call'],
+    cloudFunctions: ['calendar/online-meeting', 'calendar/invite-guest', 'calendar/answer', 'video/video-call'],
   },
   {
     key: 'gemini',
