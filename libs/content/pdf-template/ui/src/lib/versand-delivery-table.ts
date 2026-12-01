@@ -29,6 +29,8 @@ import {
     tr.total td { font-weight: 500; }
     td small { display: block; color: var(--ion-color-medium); }
     .note { display: block; padding: 8px 12px; }
+    /* a warning note is a filled box (modals.scss): its spacing becomes margin */
+    .note[color='warning'] { padding: 4px 8px; margin: 8px 12px; }
     td ion-button { margin: 4px 0 0; }
   `],
   template: `

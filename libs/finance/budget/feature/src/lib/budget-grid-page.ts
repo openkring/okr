@@ -44,7 +44,7 @@ import { BudgetStore } from './budget.store';
     .footer { border-top: 1px solid var(--ion-color-medium); padding-top: 8px; font-weight: 600; }
     .footer-row { display: flex; justify-content: space-between; gap: 8px; }
     .grand { margin: 16px; }
-    ion-note.frozen { display: block; padding: 8px 16px; }
+    ion-note.frozen { display: block; margin: 8px 16px; } /* warning box: padding from modals.scss */
   `],
   template: `
     <ion-header>

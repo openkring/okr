@@ -141,6 +141,8 @@ interface AddressField {
     @media (width <= 600px) { ion-card { margin: 5px; } }
     .segment { padding: 8px 12px 0; }
     .note { display: block; padding: 0 12px 8px; }
+    /* a warning note is a filled box (modals.scss): its spacing becomes margin */
+    .note[color='warning'] { padding: 4px 8px; margin: 0 12px 8px; }
     .reach-warnings { background: var(--ion-background-color, #ffffff); border-left: 4px solid var(--ion-color-warning); padding: 8px 12px; }
     .reach-warning { display: flex; align-items: flex-start; gap: 8px; color: var(--ion-text-color); font-size: 0.9rem; line-height: 1.4; }
     .reach-warning + .reach-warning { margin-top: 4px; }

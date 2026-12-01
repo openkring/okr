@@ -31,6 +31,25 @@ ion-modal {
 }
 
 /**
+ * Warning messages — in modals AND on pages. `<ion-note color="warning">` paints yellow text on a
+ * white background, which is hardly readable. It takes the change-confirmation bar's look instead:
+ * the warning colour as background, its contrast colour as text. Outer styles beat ion-note's
+ * shadow `:host(.ion-color)` rule, so no per-template change is needed.
+ *
+ * Lives here, not in a stylesheet of its own, because this file is already wired into every app.
+ * A component style on the note (e.g. `.note { padding: … }`) outranks this rule: give its warning
+ * variant `padding: 4px 8px` and move the spacing into `margin` (see email-composer.modal.ts).
+ */
+ion-note[color='warning'] {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--ion-color-warning);
+  color: var(--ion-color-warning-contrast);
+  line-height: 1.4;
+}
+
+/**
  * Content height — the default.
  *
  * Ionic gives both `.ion-page` (`contain: layout size style`) and `ion-content`

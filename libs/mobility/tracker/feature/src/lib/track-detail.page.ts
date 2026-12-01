@@ -51,6 +51,8 @@ import type { TrackSendInput, TrackSendSession } from './track-journal-send';
   styles: [`
     .center { display: flex; justify-content: center; padding: 24px; }
     .note { display: block; padding: 8px 16px; }
+    /* a warning note is a filled box (modals.scss): its spacing becomes margin */
+    .note[color='warning'] { padding: 4px 8px; margin: 8px 16px; }
   `],
   template: `
     <ion-header>

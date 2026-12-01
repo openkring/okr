@@ -26,6 +26,8 @@ export type PostMode = 'pingen' | 'download';
     .option { display: block; padding: 8px 16px 0; }
     .option-label { display: block; font-size: 0.85rem; color: var(--ion-color-medium-shade); margin-bottom: 4px; }
     .note { display: block; padding: 8px 16px 0; }
+    /* a warning note is a filled box (modals.scss): its spacing becomes margin */
+    .note[color='warning'] { padding: 4px 8px; margin: 8px 16px 0; }
     .cost { margin: 12px 16px 0; padding: 12px; border: 1px solid var(--ion-border-color, #d0d7de); border-radius: 8px; }
     .cost-row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
     .cost-row.total { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--ion-border-color, #d0d7de); font-weight: 600; }
