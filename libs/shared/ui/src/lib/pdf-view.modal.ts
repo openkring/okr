@@ -5,7 +5,8 @@ import { IonButton, IonContent, IonIcon, ModalController, ToastController } from
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { downloadToBrowser } from '@okr/shared-util-angular';
-import { isSafeLinkTarget } from '@okr/shared-util-core';
+import { ENV } from '@okr/shared-config';
+import { isOwnStorageUrl, isSafeLinkTarget } from '@okr/shared-util-core';
 
 import { Header } from './header';
 
@@ -14,8 +15,10 @@ import { Header } from './header';
  * viewer renders it in a frame; «Im Browser öffnen» and «Herunterladen» are buttons in the content. On iOS
  * a framed PDF shows its first page only — «Im Browser öffnen» is the way to the rest there.
  *
- * `url` must be an https Firebase Storage download URL (allowed by `frame-src` in firebase.json and in the
- * app's dev CSP); anything else is not framed.
+ * Only a file of the app's own Storage bucket is framed (`isOwnStorageUrl`; `frame-src` in firebase.json allows
+ * the two Storage hosts). No `sandbox` on the frame: Chrome refuses to render a PDF in a sandboxed frame. The
+ * frame is cross-origin to the app, so the PDF cannot reach the app's data; `referrerpolicy` keeps the app's
+ * route out of Storage's logs.
  */
 @Component({
   selector: 'okr-pdf-view-modal',
@@ -40,7 +43,7 @@ import { Header } from './header';
         </ion-button>
       </div>
       @if (safeUrl(); as src) {
-        <iframe class="frame" [src]="src" [title]="title()"></iframe>
+        <iframe class="frame" [src]="src" [title]="title()" referrerpolicy="no-referrer"></iframe>
       }
     </ion-content>
   `,
@@ -49,16 +52,17 @@ export class PdfViewModal {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly toastController = inject(ToastController);
   protected readonly modalController = inject(ModalController);
+  private readonly bucket = inject(ENV).firebase.storageBucket;
 
   public readonly url = input('');
   public readonly title = input('');
   public readonly openLabel = input('');
   public readonly downloadLabel = input('');
 
-  /** framed only for an https URL of the storage hosts the CSP allows */
+  /** framed only for a file of the app's own bucket */
   protected readonly safeUrl = computed(() => {
     const url = this.url();
-    return isFramablePdfUrl(url) ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : null;
+    return isOwnStorageUrl(url, this.bucket) ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : null;
   });
 
   protected async openInBrowser(): Promise<void> {
@@ -67,19 +71,6 @@ export class PdfViewModal {
 
   protected async download(): Promise<void> {
     if (isSafeLinkTarget(this.url())) await downloadToBrowser(this.toastController, this.url());
-  }
-}
-
-/** Hosts whose PDFs the viewer frames — the `frame-src` storage entries of the CSP. */
-const PDF_FRAME_HOSTS = ['firebasestorage.googleapis.com', 'storage.googleapis.com'];
-
-/** May the PDF viewer frame this URL? https and one of the storage hosts the CSP allows. */
-export function isFramablePdfUrl(url: string | undefined): boolean {
-  try {
-    const parsed = new URL(url ?? '');
-    return parsed.protocol === 'https:' && PDF_FRAME_HOSTS.includes(parsed.hostname);
-  } catch {
-    return false;
   }
 }
 

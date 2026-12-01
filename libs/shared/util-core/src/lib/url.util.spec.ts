@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appLinkOrigins, getDeepLinkPath, getSafeEmbedUrl, getSafeLinkUrl, getSafeReturnUrl, isSafeLinkTarget, isWebOrigin, publicAppOrigin, publicWebsiteOrigin, resolveAppOrigin } from './url.util';
+import { appLinkOrigins, getDeepLinkPath, isOwnStorageUrl, getSafeEmbedUrl, getSafeLinkUrl, getSafeReturnUrl, isSafeLinkTarget, isWebOrigin, publicAppOrigin, publicWebsiteOrigin, resolveAppOrigin } from './url.util';
 
 describe('url.util', () => {
   describe('isSafeLinkTarget', () => {
@@ -207,5 +207,29 @@ describe('publicWebsiteOrigin', () => {
   it('falls back to the tenant website site without a domain', () => {
     expect(publicWebsiteOrigin('', 'kwa')).toBe('https://kwa-website-54aef.web.app');
     expect(publicWebsiteOrigin(undefined, 'kwa')).toBe('https://kwa-website-54aef.web.app');
+  });
+});
+
+describe('isOwnStorageUrl', () => {
+  const bucket = 'bkaiser-org.appspot.com';
+
+  it('accepts a download URL or a GCS URL of the own bucket', () => {
+    expect(isOwnStorageUrl(`https://firebasestorage.googleapis.com/v0/b/${bucket}/o/tenant%2Fscs%2Fa.pdf?alt=media&token=x`, bucket)).toBe(true);
+    expect(isOwnStorageUrl(`https://storage.googleapis.com/${bucket}/tenant/scs/a.pdf`, bucket)).toBe(true);
+  });
+
+  it('refuses another bucket, another host, http, credentials and a port', () => {
+    expect(isOwnStorageUrl('https://firebasestorage.googleapis.com/v0/b/evil.appspot.com/o/a.pdf', bucket)).toBe(false);
+    expect(isOwnStorageUrl(`https://storage.googleapis.com/${bucket}-evil/a.pdf`, bucket)).toBe(false);
+    expect(isOwnStorageUrl(`https://evil.example/v0/b/${bucket}/o/a.pdf`, bucket)).toBe(false);
+    expect(isOwnStorageUrl(`http://firebasestorage.googleapis.com/v0/b/${bucket}/o/a.pdf`, bucket)).toBe(false);
+    expect(isOwnStorageUrl(`https://u:p@firebasestorage.googleapis.com/v0/b/${bucket}/o/a.pdf`, bucket)).toBe(false);
+    expect(isOwnStorageUrl(`https://firebasestorage.googleapis.com:8443/v0/b/${bucket}/o/a.pdf`, bucket)).toBe(false);
+  });
+
+  it('refuses empty and malformed input', () => {
+    expect(isOwnStorageUrl('', bucket)).toBe(false);
+    expect(isOwnStorageUrl('not a url', bucket)).toBe(false);
+    expect(isOwnStorageUrl(`https://storage.googleapis.com/${bucket}/a.pdf`, '')).toBe(false);
   });
 });

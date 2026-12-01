@@ -212,3 +212,24 @@ export function resolveAppOrigin(publicOrigin: string, locationOrigin: string | 
 export function appLinkOrigins(publicOrigin: string, locationOrigin: string | undefined | null): string[] {
   return [...new Set([resolveAppOrigin(publicOrigin, locationOrigin), publicOrigin, String(locationOrigin ?? '')].filter(o => o !== ''))];
 }
+
+/**
+ * Is `url` a file of the app's OWN Firebase Storage bucket — the only kind of URL the in-app PDF viewer
+ * frames? https, and either a Firebase download URL (`firebasestorage.googleapis.com/v0/b/<bucket>/o/…`)
+ * or a GCS URL (`storage.googleapis.com/<bucket>/…`). Another bucket on the same hosts is refused, so a
+ * stored url can never frame foreign content.
+ */
+export function isOwnStorageUrl(url: string | undefined | null, bucket: string | undefined | null): boolean {
+  if (!url || !bucket) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return false;
+  const b = encodeURIComponent(bucket);
+  if (parsed.hostname === 'firebasestorage.googleapis.com') return parsed.pathname.startsWith(`/v0/b/${b}/o/`);
+  if (parsed.hostname === 'storage.googleapis.com') return parsed.pathname.startsWith(`/${b}/`);
+  return false;
+}
