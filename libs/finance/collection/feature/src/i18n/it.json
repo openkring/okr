@@ -21,7 +21,25 @@
   },
   "credit": {
     "title": "Credito",
-    "balance": "Credito attuale"
+    "balance": "Credito attuale",
+    "help": {
+      "button": "Come funziona il credito",
+      "title": "Come funziona il credito",
+      "costs_title": "Due tipi di costi",
+      "costs": "L’abbonamento e le opzioni prenotate li paghi con la fattura mensile. I costi di un singolo incarico – per esempio una lettera che spediamo per te per posta – li paghi in anticipo dal tuo credito.",
+      "why_title": "Perché in anticipo",
+      "why": "A seconda della loro entità, questi incarichi possono costare parecchio, e noi paghiamo subito il servizio che li esegue. Con il credito vedi in ogni momento quanto è ancora disponibile, e non nascono costi che non siano già pagati.",
+      "topup_title": "Ricaricare il credito",
+      "topup": "Con «Ricarica il credito» scegli un importo e ricevi una fattura. Se la paghi online, il credito è subito disponibile. Con la polizza di versamento QR viene accreditato appena il tuo pagamento ci arriva.",
+      "auto_title": "Ricarica automatica",
+      "auto": "Se hai salvato un metodo di pagamento, il tuo credito può essere ricaricato automaticamente: quando scende sotto l’importo che fissi, lo ricarichiamo dell’importo scelto. Se una ricarica automatica non riesce, la disattiviamo. Lo vedi qui sotto «Ricarica automatica» e puoi riattivarla.",
+      "deduction_title": "Pagare con il credito",
+      "deduction": "Prima di ogni invio vedi i costi e il tuo credito attuale. L’importo viene scalato solo dopo la tua conferma. Se il credito non basta, non viene inviato nulla e puoi prima ricaricare. Se un incarico viene rifiutato prima di essere eseguito, ti riaccreditiamo l’importo.",
+      "invoice_title": "Sulla fattura mensile",
+      "invoice": "La fattura mensile riporta per informazione i costi degli incarichi del mese precedente, come già pagati con il credito. Quindi non li paghi una seconda volta.",
+      "entries_title": "Tutti i movimenti",
+      "entries": "Sotto «Movimenti» trovi ogni ricarica, ogni addebito e ogni accredito con data e importo. Il tuo credito non cambia mai senza una tale registrazione."
+    }
   },
   "topup": {
     "button": "Ricarica il credito",

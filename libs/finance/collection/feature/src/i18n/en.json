@@ -21,7 +21,25 @@
   },
   "credit": {
     "title": "Credit",
-    "balance": "Current credit"
+    "balance": "Current credit",
+    "help": {
+      "button": "How credit works",
+      "title": "How credit works",
+      "costs_title": "Two kinds of costs",
+      "costs": "You pay the subscription and any options you booked with the monthly invoice. Costs that come with a single order – for example a letter we send by post for you – are paid in advance from your credit.",
+      "why_title": "Why in advance",
+      "why": "Depending on their size, such orders can cost quite a bit, and we pay the service that carries them out right away. With credit you always see how much is still available, and no costs arise that are not already paid.",
+      "topup_title": "Topping up credit",
+      "topup": "With «Top up credit» you choose an amount and receive an invoice for it. If you pay it online, the credit is available immediately. With the QR payment slip it is added as soon as your payment has reached us.",
+      "auto_title": "Automatic top-up",
+      "auto": "If you have saved a payment method, your credit can be topped up automatically: when it falls below the amount you set, we top it up by the amount you chose. If an automatic top-up does not work, we switch it off. You will see this here under «Automatic top-up» and can switch it on again.",
+      "deduction_title": "Paying from credit",
+      "deduction": "Before anything is sent, you see the costs and your current credit. The amount is only deducted once you confirm. If your credit is not enough, nothing is sent and you can top up first. If an order is rejected before it is carried out, we credit the amount back to you.",
+      "invoice_title": "On the monthly invoice",
+      "invoice": "The monthly invoice lists the order costs of the previous month for your overview, marked as already paid from credit. So you do not pay them a second time.",
+      "entries_title": "All transactions",
+      "entries": "Under «Transactions» you find every top-up, every deduction and every credit with its date and amount. Your credit never changes without such an entry."
+    }
   },
   "topup": {
     "button": "Top up credit",

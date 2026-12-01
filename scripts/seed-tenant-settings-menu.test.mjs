@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { CLOSING_DIVIDER, PARENT_NAME, ROW_NAME, ROW_SPEC, collectTenants, parseArgs, planParent, planRow } from './seed-tenant-settings-menu.logic.mjs';
+import { CLOSING_DIVIDER, PARENT_NAME, ROWS, ROW_NAME, ROW_SPEC, collectTenants, parseArgs, planParent, planRow } from './seed-tenant-settings-menu.logic.mjs';
 
 const HUB = ['aoc-access', 'aoc-ops', 'aoc-config', 'aoc-data'];
 const P = (id, tenants, menuItems, extra = {}) => ({ id, name: PARENT_NAME, tenants, menuItems, isArchived: false, ...extra });
@@ -14,14 +14,29 @@ const PARENTS = [
 ];
 const ALL = ['bka', 'elab', 'kring', 'la21staefa', 'okr'];
 
-test('the row equals the catalogue line', () => {
+test('every row equals its catalogue line', () => {
   const catalogue = readFileSync(new URL('../libs/tenant/util/src/lib/feature-blocks.ts', import.meta.url), 'utf8');
-  const re = /\{ key: 'tenant-settings',\s+name: 'tenant-settings',\s+url: '([^']*)',\s+action: '([^']*)',\s+roleNeeded: '([^']*)',\s+icon: '([^']*)',\s+label: '([^']*)'/g;
-  const hits = [...catalogue.matchAll(re)];
-  assert.equal(hits.length, 1);
-  const [m] = hits;
-  assert.deepEqual({ url: m[1], action: m[2], roleNeeded: m[3], icon: m[4], label: m[5] }, ROW_SPEC);
+  assert.equal(ROW_SPEC, ROWS['tenant-settings']);
+  for (const [name, spec] of Object.entries(ROWS)) {
+    const re = new RegExp(`\\{ key: '${name}',\\s+name: '${name}',\\s+url: '([^']*)',\\s+action: '([^']*)',\\s+roleNeeded: '([^']*)',\\s+icon: '([^']*)',\\s+label: '([^']*)'`, 'g');
+    const hits = [...catalogue.matchAll(re)];
+    assert.equal(hits.length, 1, name);
+    const [m] = hits;
+    assert.deepEqual({ url: m[1], action: m[2], roleNeeded: m[3], icon: m[4], label: m[5] }, spec, name);
+  }
   assert.ok(catalogue.includes(`key: '${CLOSING_DIVIDER}'`));
+});
+
+test('billing: the row and its submenu insert use the billing name', () => {
+  const create = planRow([], ALL, 'billing');
+  assert.equal(create.id, 'billing');
+  assert.equal(create.doc.name, 'billing');
+  assert.equal(create.doc.url, '/billing');
+  assert.equal(create.doc.index, 'n:billing a:navigate k:billing');
+  const up = planParent(P('aoc-menu', ['okr'], [...HUB, 'tenant-settings', 'divider_empty']), ['okr'], 'billing');
+  assert.equal(up.action, 'update');
+  assert.deepEqual(up.menuItems, [...HUB, 'tenant-settings', 'billing', 'divider_empty']);
+  assert.equal(planParent(P('aoc-menu', ['okr'], [...HUB, 'billing']), ['okr'], 'billing').action, 'skip');
 });
 
 test('the tenants are the union of all live submenus, forks included, archived ones not', () => {
@@ -86,10 +101,13 @@ test('submenu: left alone when archived or when the row does not cover one of it
 });
 
 test('args: dry run by default, --apply explicit', () => {
-  assert.deepEqual(parseArgs([]), { apply: false });
-  assert.deepEqual(parseArgs(['--dry-run']), { apply: false });
-  assert.deepEqual(parseArgs(['--apply']), { apply: true });
-  assert.deepEqual(parseArgs(['--apply', '--allow-unreleased-labels']), { apply: true });
+  assert.deepEqual(parseArgs([]), { apply: false, row: 'tenant-settings' });
+  assert.deepEqual(parseArgs(['--dry-run']), { apply: false, row: 'tenant-settings' });
+  assert.deepEqual(parseArgs(['--apply']), { apply: true, row: 'tenant-settings' });
+  assert.deepEqual(parseArgs(['--apply', '--allow-unreleased-labels']), { apply: true, row: 'tenant-settings' });
+  assert.deepEqual(parseArgs(['--row', 'billing', '--apply']), { apply: true, row: 'billing' });
+  assert.ok(parseArgs(['--row', 'nope']).error);
+  assert.ok(parseArgs(['--row']).error);
   assert.ok(parseArgs(['--apply', '--dry-run']).error);
   assert.ok(parseArgs(['--aply']).error);
 });

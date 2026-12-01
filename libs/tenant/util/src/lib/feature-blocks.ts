@@ -458,6 +458,10 @@ const aoc: FeatureBlock = {
       // `scripts/seed-tenant-settings-menu.mjs` first; it gives the row to every tenant and then links it.
       { key: 'tenant-settings', name: 'tenant-settings', url: '/tenant/settings', action: 'navigate', roleNeeded: 'admin', icon: 'settings', label: '@item.tenant-settings' },
       { key: 'aoc-data',       name: 'aoc-data',       url: '/aoc/data',       action: 'navigate', roleNeeded: 'admin', icon: 'database', label: '@item.aoc-data' },
+      // «Zahlung & Guthaben» (spec 1.149): the tenant's billing page, top-up of the prepaid credit Pingen letters draw on.
+      // Same shared-doc trap as `tenant-settings`: run `scripts/seed-tenant-settings-menu.mjs --row billing` after the release;
+      // it inserts the row before the closing divider, where it stands here.
+      { key: 'billing',         name: 'billing',         url: '/billing',         action: 'navigate', roleNeeded: 'admin', icon: 'invoice',  label: '@item.billing' },
       // `aoc-kiosk` LEFT the catalogue with spec 1.101 phase 2: the kiosk page is `trip-kiosk` in `c-trips`.
       // `aoc-chat` LEFT the catalogue with spec 1.101 phase 4: Chat-Wartung is `chat-maintenance` in `contextMenuChat`.
       // `aoc-auth` and `aoc-account` LEFT the catalogue with spec 1.101 phase 4: both are «Benutzer & Zugänge» (`user-all`).

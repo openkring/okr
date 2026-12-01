@@ -21,7 +21,25 @@
   },
   "credit": {
     "title": "Saldo",
-    "balance": "Saldo actual"
+    "balance": "Saldo actual",
+    "help": {
+      "button": "Cómo funciona el saldo",
+      "title": "Cómo funciona el saldo",
+      "costs_title": "Dos tipos de costes",
+      "costs": "La suscripción y las opciones contratadas las pagas con la factura mensual. Los costes de un encargo concreto – por ejemplo, una carta que enviamos por correo en tu nombre – los pagas por adelantado con tu saldo.",
+      "why_title": "Por qué por adelantado",
+      "why": "Según su volumen, estos encargos pueden costar bastante, y nosotros pagamos enseguida al servicio que los realiza. Con el saldo ves en todo momento cuánto queda disponible, y no surgen costes que no estén ya pagados.",
+      "topup_title": "Recargar saldo",
+      "topup": "Con «Recargar saldo» eliges un importe y recibes una factura por él. Si la pagas en línea, el saldo está disponible al instante. Con el recibo de pago QR se abona en cuanto tu pago nos llega.",
+      "auto_title": "Recarga automática",
+      "auto": "Si has guardado un método de pago, tu saldo puede recargarse automáticamente: cuando baja del importe que fijas, lo recargamos con el importe elegido. Si una recarga automática no funciona, la desactivamos. Lo ves aquí en «Recarga automática» y puedes volver a activarla.",
+      "deduction_title": "Pagar con el saldo",
+      "deduction": "Antes de enviar nada, ves los costes y tu saldo actual. El importe solo se descuenta cuando lo confirmas. Si el saldo no alcanza, no se envía nada y puedes recargar primero. Si un encargo se rechaza antes de realizarse, te devolvemos el importe al saldo.",
+      "invoice_title": "En la factura mensual",
+      "invoice": "La factura mensual muestra a modo informativo los costes de los encargos del mes anterior, como ya pagados con el saldo. Así no los pagas dos veces.",
+      "entries_title": "Todos los movimientos",
+      "entries": "En «Movimientos» encuentras cada recarga, cada descuento y cada abono con su fecha e importe. Tu saldo nunca cambia sin un movimiento así."
+    }
   },
   "topup": {
     "button": "Recargar saldo",

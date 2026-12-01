@@ -21,7 +21,25 @@
   },
   "credit": {
     "title": "Crédit",
-    "balance": "Crédit actuel"
+    "balance": "Crédit actuel",
+    "help": {
+      "button": "Comment fonctionne le crédit",
+      "title": "Comment fonctionne le crédit",
+      "costs_title": "Deux types de coûts",
+      "costs": "Tu paies l’abonnement et les options réservées avec la facture mensuelle. Les coûts liés à une commande précise – par exemple une lettre que nous envoyons pour toi par la poste – sont payés d’avance avec ton crédit.",
+      "why_title": "Pourquoi d’avance",
+      "why": "Selon leur ampleur, ces commandes peuvent coûter assez cher, et nous payons tout de suite le service qui les exécute. Avec le crédit, tu vois à tout moment combien il reste, et aucun coût n’apparaît qui ne soit pas déjà payé.",
+      "topup_title": "Recharger le crédit",
+      "topup": "Avec «Recharger le crédit», tu choisis un montant et reçois une facture. Si tu la paies en ligne, le crédit est disponible immédiatement. Avec le bulletin de versement QR, il est crédité dès que ton paiement nous est parvenu.",
+      "auto_title": "Recharge automatique",
+      "auto": "Si tu as enregistré un moyen de paiement, ton crédit peut être rechargé automatiquement : quand il passe sous le montant que tu fixes, nous le rechargeons du montant choisi. Si une recharge automatique échoue, nous la désactivons. Tu le vois ici sous «Recharge automatique» et peux la réactiver.",
+      "deduction_title": "Payer avec le crédit",
+      "deduction": "Avant tout envoi, tu vois les coûts et ton crédit actuel. Le montant n’est déduit qu’après ta confirmation. Si le crédit ne suffit pas, rien n’est envoyé et tu peux d’abord recharger. Si une commande est refusée avant d’être exécutée, nous te recréditons le montant.",
+      "invoice_title": "Sur la facture mensuelle",
+      "invoice": "La facture mensuelle indique pour information les coûts des commandes du mois précédent, comme déjà payés avec le crédit. Tu ne les paies donc pas une deuxième fois.",
+      "entries_title": "Tous les mouvements",
+      "entries": "Sous «Mouvements», tu trouves chaque recharge, chaque déduction et chaque remboursement avec sa date et son montant. Ton crédit ne change jamais sans une telle écriture."
+    }
   },
   "topup": {
     "button": "Recharger le crédit",

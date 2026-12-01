@@ -107,6 +107,8 @@ function newField(def: FieldTypeDef, order: number): Field {
     .derived-preview { display: block; padding: 8px 0 0; }
     .link-actions  { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 0 0; }
     .link-note     { display: block; padding: 4px 0 0; }
+    /* a warning note is a filled box (modals.scss): its spacing becomes margin */
+    .link-note[color='warning'] { padding: 4px 8px; margin-top: 4px; }
     .link-text     { display: block; padding: 4px 0 0; word-break: break-all; }
     .source-view   { margin: 8px 16px; padding: 12px; background: var(--ion-color-light); border-radius: 6px; font-family: monospace; font-size: 12px; white-space: pre; overflow: auto; }
   `],

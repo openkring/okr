@@ -17,7 +17,7 @@ import {
 import { parseAmountToMinor } from '@okr/shared-ui';
 import { confirm, okrPrompt, resourceParams, showToast } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
-import { AutoTopUpModal, BillingEmailModal } from '@okr/finance-collection-ui';
+import { AutoTopUpModal, BillingEmailModal, CreditHelpModal } from '@okr/finance-collection-ui';
 import {
   aboStateKey, AutoTopUpFormModel, BillingEmailFormModel, COLLECTION_I18N_KEYS, CollectionI18n, formatChfAmount,
   MyBillingInvoice, nextInvoiceEstimate, optionI18nKey, optionRows, paymentMethodLabel, sameOptions, topUpAmountError,
@@ -186,6 +186,15 @@ export const BillingStore = signalStore(
         }
         const res = await call<{ amount: number }, { invoiceKey: string; payUrl: string }>('createTopUpInvoice', { amount });
         if (res?.invoiceKey) await store.router.navigateByUrl(`/pay/${encodeURIComponent(res.invoiceKey)}`);
+      },
+
+      /** The (i) button in the header: a read-only modal that explains how the prepaid credit works. */
+      async showCreditHelp(): Promise<void> {
+        const modal = await store.modalController.create({
+          component: CreditHelpModal,
+          componentProps: { i18n: store.i18n },
+        });
+        await modal.present();
       },
 
       /** «Automatisch aufladen»: the settings modal; saved through setAutoTopUp. */
