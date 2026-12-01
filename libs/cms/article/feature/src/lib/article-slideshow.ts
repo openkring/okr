@@ -84,8 +84,6 @@ export class ArticleSlideshowComponent {
   public readonly previewDevice = input<ArticlePreviewDevice>('auto');
   /** stands still: it does not advance, and Ken Burns does not run */
   public readonly paused = input(false);
-  /** arrows and dots do nothing */
-  public readonly inert = input(false);
 
   protected readonly sources = computed(() => this.images().map(i => slideshowImageUrl(i.url, this.imgixBaseUrl)));
   protected readonly current = signal(0);
@@ -120,11 +118,11 @@ export class ArticleSlideshowComponent {
   }
 
   protected onNav(direction: 1 | -1): void {
-    if (!this.inert()) this.go(direction);
+    this.go(direction);
   }
 
   protected onDot(index: number): void {
-    if (!this.inert()) this.show(index);
+    this.show(index);
   }
 
   protected go(direction: 1 | -1): void {

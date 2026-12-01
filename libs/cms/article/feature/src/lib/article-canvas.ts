@@ -419,6 +419,8 @@ export class ArticleCanvas extends ArticleCanvasContext {
     if (id === undefined) return;
     // the keys of a text and of the buttons are theirs
     if (inText || target.closest('[data-canvas-tool]')) return;
+    // the arrows and dots of a gallery page through its images, in the editor as for readers
+    if (isGalleryControl(target)) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       return this.open(id);
@@ -661,3 +663,8 @@ function clickedCaret(event: MouseEvent): RichTextCaret | undefined {
 }
 
 function newId(): string { return crypto.randomUUID(); }
+
+/** An arrow or dot of a carousel or slideshow: it keeps its own click and keys on the canvas. */
+function isGalleryControl(target: Element): boolean {
+  return !!target.closest('okr-article-carousel, okr-article-slideshow') && !!target.closest('button, ion-button');
+}

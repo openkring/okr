@@ -14,7 +14,6 @@ import { badgeFor, Img } from '@okr/shared-ui';
   schemas: [
     CUSTOM_ELEMENTS_SCHEMA
   ],
-  host: { '[class.inert]': 'inert()' },
   styles: [`
     :host { display: block; }
     .carousel-container { position: relative; margin: 0.5rem 0; }
@@ -63,7 +62,6 @@ import { badgeFor, Img } from '@okr/shared-ui';
     }
     /* the two loop copies (last image before the first, first image after the last) get no dot */
     .carousel-slide.clone::scroll-marker { content: none; }
-    :host(.inert) .carousel-slide::scroll-marker { pointer-events: none; }
     .carousel-slide::scroll-marker:hover { background: #9ca3af; }
     .carousel-slide::scroll-marker:target-current { background: #3b82f6; transform: scale(1.3); border: 1px solid black; }
     /* prev / next: real buttons (the native ::scroll-button stops at both ends and is Chrome-only);
@@ -113,7 +111,10 @@ export class ArticleCarousel {
   public zoomTitle = input<string>('Zoom');
   public imageSelected = output<ImageConfig>();
   public previewDevice = input<ArticlePreviewDevice>('auto');
-  /** the arrows, the dots and a click on an image do nothing */
+  /**
+   * Drawn in the article editor: a click on an image does nothing (no zoom, no link). The arrows
+   * and dots keep working, so that an editor can page through the images.
+   */
   public inert = input(false);
 
   protected badgeOf(label: string): string | undefined { return badgeFor(this.imageBadges(), label); }
@@ -154,7 +155,6 @@ export class ArticleCarousel {
 
   /** scrolls the carousel one slide back (-1) or forward (1), endlessly in that direction */
   protected step(direction: -1 | 1): void {
-    if (this.inert()) return;
     const el = this.carousel()?.nativeElement;
     if (!el) return;
     const count = el.children.length;

@@ -117,7 +117,7 @@ export const ARTICLE_COLUMNS_STYLES = `
       }
       @case ('slideshow') {
         <div class="block">
-          <okr-article-slideshow [images]="block.images" [settings]="block.settings" [title]="title()" [subTitle]="subTitle()" [previewDevice]="previewDevice()" [paused]="paused()" [inert]="inert()" />
+          <okr-article-slideshow [images]="block.images" [settings]="block.settings" [title]="title()" [subTitle]="subTitle()" [previewDevice]="previewDevice()" [paused]="paused()" />
         </div>
       }
       @case ('callout') {
@@ -162,7 +162,10 @@ export class ArticleBlockComponent {
   public previewDevice = input<ArticlePreviewDevice>('auto');
   /** a slideshow stands still */
   public paused = input(false);
-  /** nothing happens on a click on an image, a button or a link */
+  /**
+   * Drawn in the article editor: nothing happens on a click on an image, a button or a link.
+   * The arrows and dots of a carousel or slideshow still work, so an editor can page through it.
+   */
   public inert = input(false);
   /** both button styles in the one colour of the brand (a mail) */
   public brandButtons = input(false);
