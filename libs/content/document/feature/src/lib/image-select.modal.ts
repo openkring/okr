@@ -8,10 +8,11 @@ import { ChangeConfirmation, ChangeConfirmationI18n, Header, ImageConfigEdit } f
 import { coerceBoolean, getImgixUrlWithAutoParams, sanitizeFileName } from '@okr/shared-util-core';
 
 import { UploadService } from '@okr/avatar-data-access';
-import { getDocumentStoragePath, pickPhoto } from '@okr/content-document-util';
+import { getDocumentStoragePath } from '@okr/content-document-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 import { DocumentStore } from './document.store';
+import { pickPhoto } from './photo-pick.util';
 
 
 /**

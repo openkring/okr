@@ -10,7 +10,6 @@
     "@okr/shared-constants": "*",
     "@okr/shared-categories": "*",
     "@okr/shared-models": "*",
-    "@okr/shared-util-core": "*",
-    "@okr/avatar-util": "*"
+    "@okr/shared-util-core": "*"
   }
 }

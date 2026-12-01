@@ -31,6 +31,7 @@
     "@okr/content-folder-feature": "*",
     "@okr/content-folder-ui": "*",
     "@okr/content-folder-util": "*",
-    "@okr/avatar-data-access": "*"
+    "@okr/avatar-data-access": "*",
+    "@okr/avatar-util": "*"
   }
 }
