@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toCalEventDoc } from './index';
-import { invitationIcs } from './invitation-ics';
+import { gateOnlineMeeting, invitationIcs } from './invitation-ics';
 
 const base = toCalEventDoc('ev1', {
   name: 'Regatta',
@@ -113,5 +113,32 @@ describe('line injection', () => {
     expect(ics).toContain('BEGIN:VCALENDAR');
     expect(ics).toContain('END:VCALENDAR');
     expect(ics).not.toContain('BEGIN:VEVENT');
+  });
+});
+
+describe('gateOnlineMeeting', () => {
+  const online = { ...base, isOnlineMeeting: true };
+
+  it('keeps an online meeting while the video block is on', () => {
+    expect(gateOnlineMeeting(online, true).isOnlineMeeting).toBe(true);
+  });
+
+  it('drops the online wording when the video block is off', () => {
+    const gated = gateOnlineMeeting(online, false);
+    expect(gated.isOnlineMeeting).toBe(false);
+    const ics = unfold(invitationIcs(gated, URL).content);
+    expect(ics).not.toContain('LOCATION:Online');
+    expect(ics).not.toContain('Teilnehmen und Video-Raum');
+    expect(ics).toContain(`Antworten: ${URL}`);
+  });
+
+  it('never turns an ordinary event into an online meeting', () => {
+    expect(gateOnlineMeeting(base, true).isOnlineMeeting).toBe(false);
+  });
+
+  it('gives download and attachment the same file for the same inputs', () => {
+    const a = stripStamp(invitationIcs(gateOnlineMeeting(online, false), URL).content);
+    const b = stripStamp(invitationIcs(gateOnlineMeeting(online, false), URL).content);
+    expect(a).toBe(b);
   });
 });

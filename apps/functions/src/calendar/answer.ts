@@ -26,7 +26,7 @@ import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { allowedAnswers, answerFunctionUrl, invitationLinkSecret, isAnswerChoice } from './answer-link';
 import { AnswerMode, answerModeOf, calendarUrlOf, presentedLinkOf, guestJoinOutcome, guestMeetingFactsOf, joinUrlOf, meetingBlockOf } from './answer-modes';
 import { toCalEventDoc } from './index';
-import { invitationIcs } from './invitation-ics';
+import { gateOnlineMeeting, invitationIcs } from './invitation-ics';
 import { jitsiAppSecret } from './online-meeting';
 import { decideGuestMeetingAccess } from './online-meeting.logic';
 import { brandOf, eventUrl, NO_TENANT_LINKS, tenantLinks } from './deliver';
@@ -75,6 +75,14 @@ export function linkRefusal(hasInvitation: boolean, answerValid: boolean, signat
   }
   if (!answerValid || !signatureValid) return { reason: 'invalid', status: 403 };
   return undefined;
+}
+
+/** What the generic error page says, by what the link was asked to do. A POST is always mode 'page'. */
+export function failureText(mode: AnswerMode): { title: string; message: string } {
+  const title = 'Das hat nicht geklappt';
+  if (mode === 'ics') return { title, message: 'Die Kalenderdatei konnte nicht erstellt werden. Versuch es bitte nochmals.' };
+  if (mode === 'join') return { title, message: 'Der Video-Raum konnte nicht geöffnet werden. Versuch es bitte nochmals.' };
+  return { title, message: 'Deine Antwort konnte nicht gespeichert werden. Versuch es bitte nochmals oder antworte in der App.' };
 }
 
 /** Mirrors getResponseCommentKey in libs/relationship/invitation/util (not importable here). */
@@ -164,10 +172,11 @@ export const invitationAnswer = onRequest(
     // an uncaught throw here would otherwise escape as a raw framework crash page instead of the
     // same branded result page every other outcome gets.
     let brand: Brand = { appName: '' };
+    let mode: AnswerMode = 'page';
     try {
       const params = { method: req.method, query: req.query as Record<string, unknown>, body: req.body as Record<string, unknown> | undefined };
       // the new modes are GET only; a POST is always an answer
-      const mode: AnswerMode = req.method === 'GET' ? answerModeOf(params.query) : 'page';
+      mode = req.method === 'GET' ? answerModeOf(params.query) : 'page';
       const invitationKey = param(params, 'i');
       const answer = param(params, 'a');
       const signature = param(params, 's');
@@ -203,19 +212,20 @@ export const invitationAnswer = onRequest(
       // respond link it is the link the email carries, so download and attachment are the same file
       const personalUrl = (): string => presentedLinkOf(answerFunctionUrl(projectID.value()), invitationKey, signature, answer);
 
+      // read for GET only: a POST answers exactly as before, without the meeting
+      const videoOn = req.method === 'GET' && tenantId && event ? isVideoEnabledIn((await db.collection('app-config').doc(tenantId).get()).data()?.['enabledFeatures']) : false;
+
       if (mode === 'ics') {
         // served whatever the answer state, lock or date — only a withdrawn invitation or a vanished event refuse
         if (inv.isArchived) { refuse('gone'); return; }
         if (!event || event.isArchived || !eventSnap) { refuse('eventGone'); return; }
-        const ics = invitationIcs(toCalEventDoc(eventSnap.id, eventData ?? {}), personalUrl());
+        const ics = invitationIcs(gateOnlineMeeting(toCalEventDoc(eventSnap.id, eventData ?? {}), videoOn), personalUrl());
         res.set('Content-Type', 'text/calendar; charset=utf-8');
         res.set('Content-Disposition', `attachment; filename="${ics.filename}"`);
         res.status(200).send(ics.content);
         return;
       }
 
-      // read for GET only: a POST answers exactly as before, without the meeting
-      const videoOn = req.method === 'GET' && tenantId && event ? isVideoEnabledIn((await db.collection('app-config').doc(tenantId).get()).data()?.['enabledFeatures']) : false;
       const nowWall = zurichStoreDateTime();
 
       if (mode === 'join') {
@@ -271,11 +281,7 @@ export const invitationAnswer = onRequest(
       // Never log the invitation key, signature, or any name/email — only that it failed.
       logger.error(`${CF_NAME}: failed`, err);
       if (res.headersSent) return;
-      res.status(500).send(answerResultPage({
-        ...brand,
-        title: 'Das hat nicht geklappt',
-        message: 'Deine Antwort konnte nicht gespeichert werden. Versuch es bitte nochmals oder antworte in der App.',
-      }));
+      res.status(500).send(answerResultPage({ ...brand, ...failureText(mode) }));
     }
   },
 );

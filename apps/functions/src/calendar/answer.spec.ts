@@ -5,7 +5,7 @@ import { JITSI_DOMAIN } from '@okr/shared-constants';
 import { allowedAnswers, signAnswer, signRespond } from './answer-link';
 import { calendarUrlOf } from './answer-modes';
 import { decideGuestMeetingAccess, onlineMeetingRoomName, passExpiry, type GuestMeetingDecision } from './online-meeting.logic';
-import { REFUSAL_TEXT, presentedLinkOf, answerModeOf, guestJoinOutcome, joinRefusalText, joinUrlOf, meetingBlockOf, answerCommentDoc, answerResultText, decideAnswer, linkRefusal, responseCommentKey, selfAnswerAttendees, selfAnswerInvitationFields } from './answer';
+import { REFUSAL_TEXT, failureText, presentedLinkOf, answerModeOf, guestJoinOutcome, joinRefusalText, joinUrlOf, meetingBlockOf, answerCommentDoc, answerResultText, decideAnswer, linkRefusal, responseCommentKey, selfAnswerAttendees, selfAnswerInvitationFields } from './answer';
 
 const inv = { tenants: ['scs'], inviteeKey: 'p', caleventKey: 'e', state: 'pending' };
 const event = { name: 'test2', startDate: '20261001', startTime: '11:00' };
@@ -260,5 +260,22 @@ describe('presentedLinkOf (page links reuse the presented signature)', () => {
     const ics = params(calendarUrlOf(presentedLinkOf(BASE, 'inv1', sig, 'accept')));
     expect(answerModeOf(Object.fromEntries(ics))).toBe('ics');
     expect(allowedAnswers('inv1', 'p1', ics.get('s')!, SECRET, ics.get('a')!)).toEqual(['accept']);
+  });
+});
+
+describe('failureText', () => {
+  it('keeps the answer wording for the answer page and the POST', () => {
+    expect(failureText('page')).toEqual({
+      title: 'Das hat nicht geklappt',
+      message: 'Deine Antwort konnte nicht gespeichert werden. Versuch es bitte nochmals oder antworte in der App.',
+    });
+  });
+
+  it('speaks of the calendar file for the download', () => {
+    expect(failureText('ics')).toEqual({ title: 'Das hat nicht geklappt', message: 'Die Kalenderdatei konnte nicht erstellt werden. Versuch es bitte nochmals.' });
+  });
+
+  it('speaks of the video room for «Beitreten»', () => {
+    expect(failureText('join')).toEqual({ title: 'Das hat nicht geklappt', message: 'Der Video-Raum konnte nicht geöffnet werden. Versuch es bitte nochmals.' });
   });
 });

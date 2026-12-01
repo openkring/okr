@@ -282,7 +282,10 @@ export function buildICS(calendarName: string, events: CalEventDoc[], opts: IcsO
 
   for (const raw of events) {
     // Malformed dates would put arbitrary text into DTSTART/DTEND: skip the event instead.
-    if (!hasValidDateTime(raw)) continue;
+    if (!hasValidDateTime(raw)) {
+      logger.warn('buildICS: skipped event with malformed date/time', { okey: raw.okey });
+      continue;
+    }
     const e = { ...raw, startTime: normalizeTime(raw.startTime), durationMinutes: Number(raw.durationMinutes) };
     const uid = `${e.okey}@bkaiser.ch`;
     const dtstart = e.fullDay

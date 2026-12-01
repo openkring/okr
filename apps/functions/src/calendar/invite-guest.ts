@@ -111,27 +111,34 @@ export const inviteGuestByEmail = onCall(
       if (alreadyAttending((ev['attendees'] ?? []) as Attendee[], existingKey)) return { ok: true };
     }
 
-    const batch = db.batch();
-    let guestKey = existingKey;
-    if (!guestKey) {
-      const personRef = db.collection(PersonCollection).doc();
-      guestKey = personRef.id;
-      batch.create(personRef, guestPersonDoc(input, tenantId));
-      batch.create(db.collection(AddressCollection).doc(), guestAddressDoc(guestKey, input, tenantId));
-    }
+    // ids are fixed before the transaction, so a retried attempt writes the same documents
+    const personRef = existingKey ? undefined : db.collection(PersonCollection).doc();
+    const guestKey = existingKey ?? personRef?.id ?? '';
+    const addressRef = existingKey ? undefined : db.collection(AddressCollection).doc();
     // same id shape as the app: 18 random characters + a 2-digit index
     const invitationRef = db.collection(InvitationCollection).doc(`${generateRandomString(18)}00`);
-    batch.create(invitationRef, guestInvitationDoc({
+    const invitation = guestInvitationDoc({
       personKey: guestKey,
       i: input,
       inviter: { key: personKey, firstName: user['firstName'] ?? '', lastName: user['lastName'] ?? '' },
       event: { okey: input.caleventKey, name: ev['name'] ?? '', startDate: ev['startDate'] ?? '' },
       tenantId,
       now: zurichStoreDateTime(),
-    }));
-    const attendees = addInvitedAttendee((ev['attendees'] ?? []) as Attendee[], guestAvatar(guestKey, input));
-    batch.update(eventRef, { attendees });
-    await batch.commit();
+    });
+
+    // The attendee list is read and written in one transaction with the invitation, like recordAnswer
+    // in answer.ts: a link answer committed in between makes this attempt retry instead of being overwritten.
+    await db.runTransaction(async (tx) => {
+      const fresh = (await tx.get(eventRef)).data();
+      const current = (fresh?.['attendees'] ?? []) as Attendee[];
+      if (existingKey && alreadyAttending(current, existingKey)) return;
+      if (personRef && addressRef) {
+        tx.create(personRef, guestPersonDoc(input, tenantId));
+        tx.create(addressRef, guestAddressDoc(guestKey, input, tenantId));
+      }
+      tx.create(invitationRef, invitation);
+      tx.update(eventRef, { attendees: addInvitedAttendee(current, guestAvatar(guestKey, input)) });
+    });
 
     logger.info(CF_NAME, { tenant: tenantId });
     return { ok: true };

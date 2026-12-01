@@ -269,6 +269,7 @@ export const CALEVENT_I18N_KEYS = {
   first_name_label:          PFX + 'invite.guest.first_name',
   last_name_label:           PFX + 'invite.guest.last_name',
   email_label:               PFX + 'invite.guest.email',
+  invite_guest_message_helper: PFX + 'invite.guest.message_helper',
   invite_guest_conf:         PFX + 'invite.guest.conf',
   invite_guest_already:      PFX + 'invite.guest.already',
   invite_guest_event_over:   PFX + 'invite.guest.over',

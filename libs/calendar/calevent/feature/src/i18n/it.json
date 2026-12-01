@@ -202,6 +202,7 @@
       "first_name": "Nome",
       "last_name": "Cognome",
       "email": "Indirizzo e-mail",
+      "message_helper": "Questo testo compare nell'invito all'ospite. Scrivi brevemente di cosa si tratta.",
       "conf": "{name} è invitato.",
       "already": "{name} è già invitato.",
       "over": "Questo evento è già finito.",

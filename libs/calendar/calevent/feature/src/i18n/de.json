@@ -202,6 +202,7 @@
       "first_name": "Vorname",
       "last_name": "Nachname",
       "email": "E-Mail-Adresse",
+      "message_helper": "Dieser Text steht in der Einladung an den Gast. Schreib kurz, worum es geht.",
       "conf": "{name} ist eingeladen.",
       "already": "{name} ist schon eingeladen.",
       "over": "Dieser Anlass ist schon vorbei.",

@@ -15,6 +15,15 @@ function slugify(name: string): string {
 }
 
 /**
+ * The event as an invitation shows it: online-meeting wording (mail line, ICS label, `LOCATION:Online`) only
+ * when the tenant's video block is on (spec 1.191 §6). Mail attachment and `?format=ics` download both go
+ * through here, so they stay the same file.
+ */
+export function gateOnlineMeeting(event: CalEventDoc, videoOn: boolean): CalEventDoc {
+  return { ...event, isOnlineMeeting: event.isOnlineMeeting === true && videoOn };
+}
+
+/**
  * Personal single-event calendar file for one invitation. The personal link replaces the
  * in-app deep link; there is no ORGANIZER and no ATTENDEE, so no mail client treats the
  * file as a scheduling request.

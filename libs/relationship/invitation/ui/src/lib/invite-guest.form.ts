@@ -99,7 +99,7 @@ export class InviteGuestForm {
     name: 'message',
     label: this.i18n().invite_message_label(),
     placeholder: this.i18n().invite_message_placeholder(),
-    helper: this.i18n().invite_message_helper(),
+    helper: this.i18n().invite_guest_message_helper(),
   } as TextInputI18n));
 
   constructor() {

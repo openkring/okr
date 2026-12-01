@@ -18,10 +18,11 @@ import { projectID } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AvatarInfo } from '@okr/shared-models';
 import { getEventLocationName } from '@okr/shared-util-core';
+import { isVideoEnabledIn } from '@okr/video-util';
 
 import { setBadgePartForPerson } from '../badge/person-part';
 import { answerFunctionUrl, invitationLinkSecret, respondUrl } from './answer-link';
-import { invitationIcs } from './invitation-ics';
+import { gateOnlineMeeting, invitationIcs } from './invitation-ics';
 import { toCalEventDoc } from './index';
 import { brandOf, eventUrl, notifyPersons, tenantLinks } from './deliver';
 import { eventWhen, invitationAnswerEmail, invitationEmail } from './mail';
@@ -206,6 +207,9 @@ export const onInvitationCreated = onDocumentCreated(
     const calendarLink = new URL(personalUrl);
     calendarLink.searchParams.set('format', 'ics');
     const eventData = eventSnap?.data() ?? {};
+    // online wording only while the tenant's video block is on (same read as answer.ts / online-meeting.ts)
+    const videoOn = isVideoEnabledIn((await getFirestore().collection('app-config').doc(tenantId).get()).data()?.['enabledFeatures']);
+    const icsEvent = gateOnlineMeeting(toCalEventDoc(eventSnap?.id ?? caleventKey, eventData), videoOn);
 
     await notifyPersons({
       personKeys: [inviteeKey],
@@ -236,9 +240,9 @@ export const onInvitationCreated = onDocumentCreated(
           note: inv.notes ?? '',
           respondUrl: personalUrl,
           calendarUrl: calendarLink.toString(),
-          isOnlineMeeting: eventData['isOnlineMeeting'] === true,
+          isOnlineMeeting: icsEvent.isOnlineMeeting === true,
         }),
-        attachment: { ...invitationIcs(toCalEventDoc(eventSnap?.id ?? caleventKey, eventData), personalUrl), contentType: 'text/calendar; charset=utf-8; method=PUBLISH' },
+        attachment: { ...invitationIcs(icsEvent, personalUrl), contentType: 'text/calendar; charset=utf-8; method=PUBLISH' },
       }),
     });
   },
