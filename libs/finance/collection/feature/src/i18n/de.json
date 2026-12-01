@@ -21,7 +21,25 @@
   },
   "credit": {
     "title": "Guthaben",
-    "balance": "Aktuelles Guthaben"
+    "balance": "Aktuelles Guthaben",
+    "help": {
+      "button": "So funktioniert das Guthaben",
+      "title": "So funktioniert das Guthaben",
+      "costs_title": "Zwei Arten von Kosten",
+      "costs": "Das Abo und die gebuchten Optionen bezahlst du mit der Monatsrechnung. Kosten, die bei einem einzelnen Auftrag entstehen – zum Beispiel ein Brief, den wir für dich per Post verschicken –, bezahlst du im Voraus aus deinem Guthaben.",
+      "why_title": "Warum im Voraus",
+      "why": "Solche Aufträge können je nach Umfang einiges kosten, und wir bezahlen sie sofort an den Dienst, der sie ausführt. Mit dem Guthaben siehst du jederzeit, wie viel noch verfügbar ist, und es entstehen keine Kosten, die nicht schon bezahlt sind.",
+      "topup_title": "Guthaben aufladen",
+      "topup": "Mit «Guthaben aufladen» wählst du einen Betrag und bekommst dafür eine Rechnung. Bezahlst du sie online, ist das Guthaben sofort verfügbar. Mit dem QR-Einzahlungsschein wird es gutgeschrieben, sobald deine Zahlung bei uns eingegangen ist.",
+      "auto_title": "Automatisch aufladen",
+      "auto": "Hast du eine Zahlungsart gespeichert, kann dein Guthaben automatisch aufgeladen werden: Fällt es unter den Betrag, den du festlegst, laden wir den gewählten Betrag auf. Klappt eine automatische Aufladung nicht, schalten wir sie aus. Du siehst das hier unter «Automatisch aufladen» und kannst sie wieder einschalten.",
+      "deduction_title": "Bezahlen aus dem Guthaben",
+      "deduction": "Bevor etwas verschickt wird, siehst du die Kosten und dein aktuelles Guthaben. Erst wenn du bestätigst, wird der Betrag abgezogen. Reicht das Guthaben nicht, wird nichts verschickt, und du kannst zuerst aufladen. Wird ein Auftrag abgelehnt, bevor er ausgeführt wird, schreiben wir dir den Betrag wieder gut.",
+      "invoice_title": "Auf der Monatsrechnung",
+      "invoice": "Die Monatsrechnung zeigt dir die Auftragskosten des Vormonats zur Übersicht, als bereits mit dem Guthaben bezahlt. Du bezahlst sie also nicht ein zweites Mal.",
+      "entries_title": "Alle Bewegungen",
+      "entries": "Unter «Bewegungen» findest du jede Aufladung, jeden Abzug und jede Gutschrift mit Datum und Betrag. Dein Guthaben ändert sich nie ohne einen solchen Eintrag."
+    }
   },
   "topup": {
     "button": "Guthaben aufladen",

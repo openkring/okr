@@ -33,7 +33,8 @@ import { BillingStore, CreditEntryRow } from './billing.store';
     .negative { color: var(--ion-color-danger); }
   `],
   template: `
-    <okr-header [i18n]="{ title: i18n.billing_title() }" />
+    <okr-header [i18n]="{ title: i18n.billing_title() }" actionIcon="info-circle" [actionTitle]="i18n.credit_help_button()"
+      (actionClicked)="store.showCreditHelp()" />
     <ion-content>
       @if (store.isLoading()) {
         <ion-item lines="none">
