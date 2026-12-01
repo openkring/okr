@@ -44,4 +44,29 @@ export const DE = {
     missingDocumentKey: 'Das Dokument hat keinen Schlüssel.',
     folderNotFound: (okey: string) => `Den Ordner ${okey} gibt es nicht mehr.`,
   },
+
+  sync: {
+    title: (tenantId: string) => `Kring Dateisync (${tenantId})`,
+    notUploaded: (file: string) =>
+      `«${file}» durftest du hier nicht ändern. Deine Fassung liegt daneben als «(nicht hochgeladen)», die Datei selbst ist wieder wie in Kring.`,
+    alreadyExists: (file: string) =>
+      `«${file}» hat denselben Inhalt wie eine andere Datei in Kring und wurde deshalb nicht als neue Fassung hochgeladen. Deine Fassung liegt daneben als «(nicht hochgeladen)».`,
+    alreadyInFolder: (file: string) => `«${file}» liegt mit genau diesem Inhalt schon in diesem Ordner. Die Kopie bleibt nur auf deinem Mac.`,
+    outsideGroups: (file: string) => `«${file}» liegt ausserhalb deiner Gruppenordner und wird nicht abgeglichen. Leg es in einen Gruppenordner.`,
+    deleteRolledBack: (file: string) => `«${file}» darfst du nicht löschen. Die Datei ist wieder da.`,
+    moveRolledBack: (file: string) => `«${file}» darfst du nicht verschieben oder umbenennen. Es liegt wieder am alten Ort.`,
+    folderRefused: (folder: string) => `Den Ordner «${folder}» konntest du in Kring nicht anlegen. Er bleibt nur auf deinem Mac.`,
+    groupFolderRestored: (folder: string) =>
+      `Den Ordner «${folder}» teilst du mit deiner Gruppe. Er wird nicht gelöscht, sondern wieder auf deinen Mac geholt.`,
+    leftGroup: (group: string) => `Du bist nicht mehr in der Gruppe «${group}». Ihr Ordner liegt jetzt im Papierkorb deines Macs.`,
+    conflict: (file: string) => `Bei «${file}» ist auf beiden Seiten etwas anderes: hier eine Datei, dort ein Ordner. Bitte räum das von Hand auf.`,
+    unsafeName: (file: string) => `«${file}» hat einen Namen, den der Abgleich nicht verwenden kann. Benenn es bitte um.`,
+    downloadFailed: (file: string) => `«${file}» konnte nicht vollständig heruntergeladen werden. Der Abgleich versucht es später noch einmal.`,
+    downloadBlocked: (file: string) => `An der Stelle von «${file}» liegt schon eine andere Datei. Sie bleibt unverändert, bis du sie umbenennst.`,
+    trashFailed: (file: string) => `«${file}» konnte nicht in den Papierkorb gelegt werden. Der Abgleich versucht es später noch einmal.`,
+    brake: 'Der Abgleich würde auf einmal sehr viele Dateien löschen und ist deshalb angehalten. Prüfe deinen Ordner und starte ihn dann mit «file-sync resume» wieder.',
+    rootMissing: (folder: string) => `Der Ordner ${folder} fehlt. Der Abgleich wartet, bis er wieder da ist, und löscht in der Zwischenzeit nichts.`,
+    diskFull: 'Auf deinem Mac ist nicht genug Platz für alle Dateien. Mach etwas Platz frei, dann geht es von selbst weiter.',
+    stateCorrupt: 'Die gespeicherte Übersicht des Abgleichs lässt sich nicht mehr lesen. Der Abgleich ist angehalten, damit nichts verloren geht.',
+  },
 } as const;
