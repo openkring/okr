@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { KEYCHAIN_SERVICE, keychainArgs, keychainDelete, keychainGet, keychainSet, type SecurityRunner } from './keychain';
+import { KEYCHAIN_SERVICE, keychainArgs, keychainDelete, keychainGet, keychainSet, KeychainUnavailableError, type SecurityRunner } from './keychain';
 
 function fakeRunner(result: { stdout?: string; code?: number }) {
   const calls: string[][] = [];
@@ -40,9 +40,12 @@ describe('keychainGet / keychainSet / keychainDelete', () => {
     await expect(keychainGet('a', run)).resolves.toBeUndefined();
   });
 
-  it('rethrows any other failure (e.g. a locked keychain)', async () => {
+  it('reports any other failure (e.g. a locked keychain, exit 51) as KeychainUnavailableError', async () => {
     const { run } = fakeRunner({ code: 51 });
-    await expect(keychainGet('a', run)).rejects.toThrow();
+    const error = await keychainGet('a', run).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(KeychainUnavailableError);
+    expect((error as KeychainUnavailableError).exitCode).toBe(51);
+    expect((error as Error).message).toContain('Schlüsselbund');
   });
 
   it('sets with -U so a second login replaces the item', async () => {

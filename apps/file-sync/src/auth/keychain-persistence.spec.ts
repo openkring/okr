@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { KeychainUnavailableError } from '../keychain';
 import { keychainPersistence, type SecretStore } from './keychain-persistence';
 
 function memoryStore() {
@@ -63,6 +64,29 @@ describe('keychainPersistence', () => {
     items.set('scs:a@b.ch', 'not json');
     const Cls = keychainPersistence('scs:a@b.ch', store) as unknown as new () => Instance;
     await expect(new Cls()._get('k')).resolves.toBeNull();
+  });
+
+  it('surfaces a locked Keychain instead of appearing signed out, and reports it', async () => {
+    const reported: unknown[] = [];
+    const locked: SecretStore = {
+      get: async () => {
+        throw new KeychainUnavailableError(51);
+      },
+      set: async () => undefined,
+      delete: async () => undefined,
+    };
+    const Cls = keychainPersistence('scs:a@b.ch', locked, (e) => reported.push(e)) as unknown as new () => Instance;
+    await expect(new Cls()._get('k')).rejects.toBeInstanceOf(KeychainUnavailableError);
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toBeInstanceOf(KeychainUnavailableError);
+  });
+
+  it('still reads a missing item as signed out without reporting anything', async () => {
+    const reported: unknown[] = [];
+    const { store } = memoryStore();
+    const Cls = keychainPersistence('scs:a@b.ch', store, (e) => reported.push(e)) as unknown as new () => Instance;
+    await expect(new Cls()._get('k')).resolves.toBeNull();
+    expect(reported).toEqual([]);
   });
 
   it('gives each account its own class (the SDK caches instances per class)', () => {

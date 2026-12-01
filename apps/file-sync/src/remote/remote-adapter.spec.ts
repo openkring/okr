@@ -9,6 +9,8 @@ import {
   readOrUnreadable,
   refusing,
   RemoteRefusedError,
+  RemoteUnavailableError,
+  toReadError,
   toRemoteError,
   toWriteData,
 } from './remote-adapter';
@@ -85,6 +87,20 @@ describe('toRemoteError', () => {
 
   it('wraps a thrown non-Error', () => {
     expect(toRemoteError('weird')).toBeInstanceOf(Error);
+  });
+});
+
+describe('toReadError', () => {
+  it('turns a refusal into RemoteUnavailableError only while App Check is unhealthy', () => {
+    const denied = Object.assign(new Error('x'), { code: 'storage/unauthorized' });
+    expect(toReadError(denied, () => false)).toBeInstanceOf(RemoteUnavailableError);
+    expect(toReadError(denied, () => true)).toBe(denied);
+  });
+
+  it('never touches other errors', () => {
+    const offline = Object.assign(new Error('offline'), { code: 'unavailable' });
+    expect(toReadError(offline, () => false)).toBe(offline);
+    expect(toRemoteError(offline, () => false)).toBe(offline);
   });
 });
 

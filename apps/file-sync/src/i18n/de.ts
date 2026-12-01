@@ -31,8 +31,13 @@ export const DE = {
     duplicateTenant: (tenantId: string) => `Der Mandant «${tenantId}» steht zweimal in den Einstellungen. Jeder Mandant darf nur einmal vorkommen.`,
   },
 
+  keychain: {
+    unavailable: 'Der Schlüsselbund ist gesperrt oder nicht erreichbar. Entsperre ihn und versuche es noch einmal.',
+  },
+
   remote: {
     refused: 'Das darfst du hier nicht ändern.',
+    unavailable: 'Kring ist gerade nicht erreichbar. Der Abgleich versucht es später noch einmal.',
     notSignedIn: (tenantId: string) => `Du bist für «${tenantId}» nicht angemeldet. Melde dich mit «file-sync login» an.`,
     noUser: (tenantId: string) => `Zu deiner Anmeldung für «${tenantId}» gibt es kein Benutzerkonto.`,
     appCheckFailed: (status: string) => `Die Verbindung zu Kring konnte nicht bestätigt werden (${status}).`,

@@ -5,6 +5,8 @@
 // Firebase user (it carries the refresh token); never a password.
 import { execFile } from 'node:child_process';
 
+import { DE } from './i18n/de';
+
 export const KEYCHAIN_SERVICE = 'kring-file-sync';
 
 /** `security` exits with 44 when the item does not exist. */
@@ -32,6 +34,19 @@ export const keychainArgs = {
   delete: (account: string): string[] => ['delete-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account],
 };
 
+/**
+ * The Keychain could not be used (locked, access denied, `security` missing, …) — not the same as
+ * «no item», which means «not signed in». The CLI shows it as «Schlüsselbund gesperrt».
+ */
+export class KeychainUnavailableError extends Error {
+  public readonly code = 'keychain-unavailable' as const;
+
+  public constructor(public readonly exitCode?: unknown) {
+    super(DE.keychain.unavailable);
+    this.name = 'KeychainUnavailableError';
+  }
+}
+
 function isNotFound(error: unknown): boolean {
   return (error as { code?: unknown } | undefined)?.code === ITEM_NOT_FOUND;
 }
@@ -41,7 +56,7 @@ export async function keychainGet(account: string, run: SecurityRunner = runSecu
     return (await run(keychainArgs.get(account))).replace(/\n$/, '');
   } catch (error) {
     if (isNotFound(error)) return undefined;
-    throw error;
+    throw new KeychainUnavailableError((error as { code?: unknown } | undefined)?.code);
   }
 }
 

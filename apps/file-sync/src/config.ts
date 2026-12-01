@@ -3,9 +3,9 @@
 // The configuration file of the macOS file sync (spec 1.190 §5.1): which root folder, which tenants,
 // and for each tenant the person's login email and the Firebase web config of the file-sync Web App.
 // `file-sync login` (Task 9) writes it; everything here only reads and validates.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, normalize } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 
 import { DE } from './i18n/de';
 
@@ -71,6 +71,19 @@ export function hasStateDir(dir: string): boolean {
   return existsSync(join(dir, STATE_DIR_NAME));
 }
 
+/**
+ * The path with symlinks resolved: the deepest existing ancestor through `realpathSync`, the
+ * not-yet-existing rest appended as written. A root that does not exist yet stays as it is.
+ */
+export function resolveSymlinks(path: string): string {
+  const rest: string[] = [];
+  for (let dir = path; ; dir = dirname(dir)) {
+    if (existsSync(dir)) return rest.length ? join(realpathSync(dir), ...rest.reverse()) : realpathSync(dir);
+    if (dirname(dir) === dir) return path;
+    rest.push(basename(dir));
+  }
+}
+
 const FIREBASE_FIELDS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'appId'] as const;
 const EMULATOR_FIELDS = ['auth', 'firestore', 'functions', 'storage'] as const;
 /** A tenant id becomes a folder name: plain characters only, no dot segments, no `.file-sync`. */
@@ -107,17 +120,26 @@ function parseFirebase(raw: unknown, tenantId: string): FirebaseWebConfig {
  * @param isTenantFolder decides whether a directory is a tenant folder of a sync (default: it holds
  *        a `.file-sync/` state directory). A root at or below such a folder is refused: the sync
  *        would upload its own tree, or another configuration's, into that tenant.
+ * @param realpath resolves symlinks (default {@link resolveSymlinks}); the check runs on the written
+ *        path and on the resolved one, so a symlink into a tenant folder is refused too.
  */
-export function parseConfig(raw: unknown, home = homedir(), isTenantFolder: (dir: string) => boolean = hasStateDir): Config {
+export function parseConfig(
+  raw: unknown,
+  home = homedir(),
+  isTenantFolder: (dir: string) => boolean = hasStateDir,
+  realpath: (path: string) => string = resolveSymlinks,
+): Config {
   if (!isRecord(raw) || !Array.isArray(raw['tenants'])) throw new ConfigError(DE.config.notAConfig);
   const rootText = requireText(raw['root'], 'root');
   const expanded = expandHome(rootText, home);
   if (!isAbsolute(expanded)) throw new ConfigError(DE.config.relativeRoot(rootText));
   const root = normalize(expanded).replace(/(.)\/+$/, '$1');
 
-  for (let dir = root; ; dir = dirname(dir)) {
-    if (isTenantFolder(dir)) throw new ConfigError(DE.config.rootInsideTenantFolder(root, dir));
-    if (dirname(dir) === dir) break;
+  for (const start of new Set([root, realpath(root)])) {
+    for (let dir = start; ; dir = dirname(dir)) {
+      if (isTenantFolder(dir)) throw new ConfigError(DE.config.rootInsideTenantFolder(root, dir));
+      if (dirname(dir) === dir) break;
+    }
   }
 
   const seen = new Set<string>();

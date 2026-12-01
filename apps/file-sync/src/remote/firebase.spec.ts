@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { mintUrl, parseMintResponse } from './firebase';
+import { readOrUnreadable, refusing, RemoteRefusedError, RemoteUnavailableError } from './remote-adapter';
+import { httpsMint, MintHealth, mintUrl, parseMintResponse, trackMint } from './firebase';
 
 const CFG = { apiKey: 'k', authDomain: 'd', projectId: 'demo', storageBucket: 'b', appId: 'a' };
 
@@ -26,5 +27,63 @@ describe('parseMintResponse', () => {
   it('throws on a malformed result', () => {
     expect(() => parseMintResponse({ result: { token: 1 } })).toThrow();
     expect(() => parseMintResponse(null)).toThrow();
+  });
+});
+
+const denied = () => Promise.reject(Object.assign(new Error('raw'), { code: 'permission-denied' }));
+const TOKEN = { token: 't', expireTimeMillis: 1 };
+
+describe('App Check outage (MintHealth)', () => {
+  it('is healthy before the first mint (and for sessions without App Check)', () => {
+    expect(new MintHealth().healthy()).toBe(true);
+  });
+
+  it('after a failed mint, a denied read is RemoteUnavailableError, not unreadable', async () => {
+    const health = new MintHealth();
+    await expect(trackMint(health, () => Promise.reject(new Error('not deployed')))).rejects.toThrow('not deployed');
+    expect(health.healthy()).toBe(false);
+    expect(health.failure()?.error.message).toBe('not deployed');
+    await expect(readOrUnreadable(denied, () => health.healthy())).rejects.toBeInstanceOf(RemoteUnavailableError);
+  });
+
+  it('after a failed mint, a denied write is RemoteUnavailableError, not RemoteRefusedError', async () => {
+    const health = new MintHealth();
+    await trackMint(health, () => Promise.reject(new Error('disabled'))).catch(() => undefined);
+    const error = await refusing(denied, () => health.healthy()).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RemoteUnavailableError);
+    expect(error).not.toBeInstanceOf(RemoteRefusedError);
+  });
+
+  it('after a successful mint, the normal mapping applies again', async () => {
+    const health = new MintHealth();
+    await trackMint(health, () => Promise.reject(new Error('offline'))).catch(() => undefined);
+    await expect(trackMint(health, async () => TOKEN)).resolves.toEqual(TOKEN);
+    expect(health.healthy()).toBe(true);
+    await expect(readOrUnreadable(denied, () => health.healthy())).resolves.toBe('unreadable');
+    await expect(refusing(denied, () => health.healthy())).rejects.toBeInstanceOf(RemoteRefusedError);
+  });
+});
+
+describe('httpsMint', () => {
+  it('posts the ID token with a timeout signal and returns the token', async () => {
+    let seen: RequestInit | undefined;
+    const fetchFn = (async (_url: string, init: RequestInit) => {
+      seen = init;
+      return new Response(JSON.stringify({ result: TOKEN }));
+    }) as unknown as typeof fetch;
+    await expect(httpsMint(CFG, { fetchFn })('id-token')).resolves.toEqual(TOKEN);
+    expect((seen?.headers as Record<string, string>)['Authorization']).toBe('Bearer id-token');
+    expect(seen?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('a mint that times out counts as a failed mint', async () => {
+    const hanging = ((_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      })) as unknown as typeof fetch;
+    const health = new MintHealth();
+    const mint = httpsMint(CFG, { fetchFn: hanging, timeoutMs: 20 });
+    await expect(trackMint(health, () => mint('id-token'))).rejects.toThrow();
+    expect(health.healthy()).toBe(false);
   });
 });

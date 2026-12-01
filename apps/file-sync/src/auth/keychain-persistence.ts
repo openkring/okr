@@ -14,7 +14,7 @@
 // Node, but the map keeps the contract honest if it ever writes another.
 import type { Persistence } from 'firebase/auth';
 
-import { keychainDelete, keychainGet, keychainSet } from '../keychain';
+import { keychainDelete, keychainGet, keychainSet, KeychainUnavailableError } from '../keychain';
 
 export interface SecretStore {
   get(account: string): Promise<string | undefined>;
@@ -30,14 +30,31 @@ export const keychainStore: SecretStore = {
 
 type StoredMap = Record<string, unknown>;
 
-/** The persistence class for one Keychain account (`<tenantId>:<email>`). */
-export function keychainPersistence(account: string, store: SecretStore = keychainStore): Persistence {
+/**
+ * The persistence class for one Keychain account (`<tenantId>:<email>`).
+ *
+ * «No item» and a damaged item read as signed out. Any other Keychain failure (e.g. locked) is
+ * reported to `onUnavailable` and rethrown: the SDK swallows errors while it restores the user at
+ * start, so the caller records it (TenantSession.keychainError) to explain why nobody is signed in.
+ */
+export function keychainPersistence(
+  account: string,
+  store: SecretStore = keychainStore,
+  onUnavailable: (error: KeychainUnavailableError) => void = () => undefined,
+): Persistence {
   class KeychainPersistence {
     public static readonly type = 'LOCAL' as const;
     public readonly type = 'LOCAL' as const;
 
     private async read(): Promise<StoredMap> {
-      const raw = await store.get(account);
+      let raw: string | undefined;
+      try {
+        raw = await store.get(account);
+      } catch (error) {
+        const unavailable = error instanceof KeychainUnavailableError ? error : new KeychainUnavailableError();
+        onUnavailable(unavailable);
+        throw unavailable;
+      }
       if (!raw) return {};
       try {
         const parsed: unknown = JSON.parse(raw);

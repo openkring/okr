@@ -8,6 +8,11 @@
 // Refusals: every write rejects with `RemoteRefusedError` (code 'permission-denied') when the backend
 // refuses it, never with the raw SDK error. Other failures (offline, quota, …) pass through unchanged
 // so the engine can retry them.
+//
+// Outage: while the latest App Check mint failed, the enforced backend answers EVERYTHING with
+// permission-denied. Such an answer says nothing about the rules, so it becomes
+// `RemoteUnavailableError` — never «refused», never «unreadable» — and the engine must not decide
+// anything about content from it.
 import { readFile } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
@@ -102,6 +107,20 @@ export class RemoteRefusedError extends Error {
   }
 }
 
+/** The backend could not be asked (App Check mint failing): retry later, decide nothing. */
+export class RemoteUnavailableError extends Error {
+  public readonly code = 'unavailable' as const;
+
+  public constructor(public readonly cause?: unknown) {
+    super(DE.remote.unavailable);
+    this.name = 'RemoteUnavailableError';
+  }
+}
+
+/** Whether the session can currently trust a permission-denied (see TenantSession.appCheckHealthy). */
+export type HealthFn = () => boolean;
+const ALWAYS_HEALTHY: HealthFn = () => true;
+
 /** Firestore, Storage and Functions spell "the rules said no" differently. */
 const REFUSAL_CODES = new Set(['permission-denied', 'storage/unauthorized', 'functions/permission-denied']);
 
@@ -109,28 +128,49 @@ function errorCode(error: unknown): unknown {
   return (error as { code?: unknown } | undefined)?.code;
 }
 
-/** Maps an SDK refusal to `RemoteRefusedError`; returns every other error unchanged. */
-export function toRemoteError(error: unknown): Error {
-  if (REFUSAL_CODES.has(String(errorCode(error)))) return new RemoteRefusedError();
+function isRefusal(error: unknown): boolean {
+  return REFUSAL_CODES.has(String(errorCode(error)));
+}
+
+function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/** Runs a write; a refusal rejects with `RemoteRefusedError`. */
-export async function refusing<T>(write: () => Promise<T>): Promise<T> {
+/** For reads: a refusal during an App Check outage becomes `RemoteUnavailableError`; else unchanged. */
+export function toReadError(error: unknown, healthy: HealthFn = ALWAYS_HEALTHY): Error {
+  if (isRefusal(error) && !healthy()) return new RemoteUnavailableError(error);
+  return asError(error);
+}
+
+/**
+ * Maps an SDK refusal to `RemoteRefusedError` (or `RemoteUnavailableError` during an App Check
+ * outage); returns every other error unchanged.
+ */
+export function toRemoteError(error: unknown, healthy: HealthFn = ALWAYS_HEALTHY): Error {
+  if (!isRefusal(error)) return asError(error);
+  return healthy() ? new RemoteRefusedError() : new RemoteUnavailableError(error);
+}
+
+/** Runs a write; a refusal rejects with `RemoteRefusedError` (`RemoteUnavailableError` during an outage). */
+export async function refusing<T>(write: () => Promise<T>, healthy: HealthFn = ALWAYS_HEALTHY): Promise<T> {
   try {
     return await write();
   } catch (error) {
-    throw toRemoteError(error);
+    throw toRemoteError(error, healthy);
   }
 }
 
-/** Runs a read by id; only a Firestore `permission-denied` becomes 'unreadable', anything else throws. */
-export async function readOrUnreadable<T>(read: () => Promise<T>): Promise<T | 'unreadable'> {
+/**
+ * Runs a read by id; only a Firestore `permission-denied` becomes 'unreadable' — and only while App
+ * Check is healthy (else `RemoteUnavailableError`). Anything else throws unchanged.
+ */
+export async function readOrUnreadable<T>(read: () => Promise<T>, healthy: HealthFn = ALWAYS_HEALTHY): Promise<T | 'unreadable'> {
   try {
     return await read();
   } catch (error) {
-    if (errorCode(error) === 'permission-denied') return 'unreadable';
-    throw error;
+    if (errorCode(error) !== 'permission-denied') throw error;
+    if (!healthy()) throw new RemoteUnavailableError(error);
+    return 'unreadable';
   }
 }
 
@@ -195,7 +235,11 @@ function logWatchError(error: Error): void {
 export class FirebaseRemoteAdapter implements RemoteAdapter {
   private me?: Promise<WhoAmI>;
 
-  public constructor(private readonly session: TenantSession) {}
+  private readonly healthy: HealthFn;
+
+  public constructor(private readonly session: TenantSession) {
+    this.healthy = () => session.appCheckHealthy();
+  }
 
   public whoAmI(): Promise<WhoAmI> {
     this.me ??= this.loadMe().catch((error: unknown) => {
@@ -208,8 +252,13 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
   private async loadMe(): Promise<WhoAmI> {
     await this.session.auth.authStateReady();
     const user = this.session.auth.currentUser;
-    if (!user) throw new Error(DE.remote.notSignedIn(this.session.tenantId));
-    const snap = await getDoc(doc(this.session.db, UserCollection, user.uid));
+    if (!user) throw this.session.keychainError() ?? new Error(DE.remote.notSignedIn(this.session.tenantId));
+    let snap;
+    try {
+      snap = await getDoc(doc(this.session.db, UserCollection, user.uid));
+    } catch (error) {
+      throw toReadError(error, this.healthy);
+    }
     if (!snap.exists()) throw new Error(DE.remote.noUser(this.session.tenantId));
     const data = snap.data();
     return {
@@ -247,7 +296,7 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
         ];
         unsubscribe = this.watch<MembershipModel>(MembershipCollection, constraints, (memberships) => cb(currentGroups(memberships, getTodayStr())), onError);
       },
-      (error: unknown) => onError(error instanceof Error ? error : new Error(String(error))),
+      (error: unknown) => onError(asError(error)),
     );
     return () => {
       stopped = true;
@@ -259,13 +308,17 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
     return onSnapshot(
       query(collection(this.session.db, name), ...constraints),
       (snap) => cb(snap.docs.map((d) => fromSnapshot<T>(d.id, d.data()))),
-      (error) => onError(error),
+      (error) => onError(toReadError(error, this.healthy)),
     );
   }
 
   public async download(fullPath: string, dest: string): Promise<void> {
-    const stream = getStream(ref(this.session.storage, fullPath)) as unknown as NodeJS.ReadableStream;
-    await pipeline(stream instanceof Readable ? stream : Readable.from(stream), createWriteStream(dest));
+    try {
+      const stream = getStream(ref(this.session.storage, fullPath)) as unknown as NodeJS.ReadableStream;
+      await pipeline(stream instanceof Readable ? stream : Readable.from(stream), createWriteStream(dest));
+    } catch (error) {
+      throw toReadError(error, this.healthy);
+    }
   }
 
   public upload(localPath: string, fullPath: string, mimeType: string): Promise<{ url: string }> {
@@ -273,49 +326,49 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
       const objectRef = ref(this.session.storage, fullPath);
       await uploadBytes(objectRef, await readFile(localPath), { contentType: mimeType });
       return { url: await getDownloadURL(objectRef) };
-    });
+    }, this.healthy);
   }
 
   public readDocument(okey: string): Promise<DocumentModel | undefined | 'unreadable'> {
     return readOrUnreadable(async () => {
       const snap = await getDoc(doc(this.session.db, DocumentCollection, okey));
       return snap.exists() ? fromSnapshot<DocumentModel>(snap.id, snap.data()) : undefined;
-    });
+    }, this.healthy);
   }
 
   public async createDocument(model: DocumentModel): Promise<string> {
     if (!model.okey) throw new Error(DE.remote.missingDocumentKey);
-    await refusing(() => setDoc(doc(this.session.db, DocumentCollection, model.okey), toWriteData(model)));
+    await refusing(() => setDoc(doc(this.session.db, DocumentCollection, model.okey), toWriteData(model)), this.healthy);
     return model.okey;
   }
 
   public patchDocument(okey: string, patch: Partial<DocumentModel>): Promise<void> {
-    return refusing(() => updateDoc(doc(this.session.db, DocumentCollection, okey), toWriteData(patch)));
+    return refusing(() => updateDoc(doc(this.session.db, DocumentCollection, okey), toWriteData(patch)), this.healthy);
   }
 
   public async createFolder(folder: FolderModel): Promise<string> {
     const folders = collection(this.session.db, FolderCollection);
     const target = folder.okey ? doc(folders, folder.okey) : doc(folders);
-    await refusing(() => setDoc(target, toWriteData(folder)));
+    await refusing(() => setDoc(target, toWriteData(folder)), this.healthy);
     return target.id;
   }
 
   public patchFolder(okey: string, patch: Partial<FolderModel>): Promise<void> {
-    return refusing(() => updateDoc(doc(this.session.db, FolderCollection, okey), toWriteData(patch)));
+    return refusing(() => updateDoc(doc(this.session.db, FolderCollection, okey), toWriteData(patch)), this.healthy);
   }
 
   public groupAdminDelete(groupKey: string, okey: string, target: 'document' | 'folder'): Promise<void> {
     return refusing(async () => {
       await httpsCallable(this.session.functions, 'deleteGroupContent')({ tenantId: this.session.tenantId, groupKey, target, okey });
-    });
+    }, this.healthy);
   }
 
   public async groupAdminRenameFolder(groupKey: string, okey: string, name: string): Promise<void> {
-    const snap = await refusing(() => getDoc(doc(this.session.db, FolderCollection, okey)));
+    const snap = await refusing(() => getDoc(doc(this.session.db, FolderCollection, okey)), this.healthy);
     if (!snap.exists()) throw new Error(DE.remote.folderNotFound(okey));
     const folder = fromSnapshot<FolderModel>(snap.id, snap.data());
     await refusing(async () => {
       await httpsCallable(this.session.functions, 'updateGroupFolder')(groupFolderRenamePayload(this.session.tenantId, groupKey, folder, name));
-    });
+    }, this.healthy);
   }
 }

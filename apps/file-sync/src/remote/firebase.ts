@@ -30,10 +30,13 @@ import { connectStorageEmulator, type FirebaseStorage, getStorage } from 'fireba
 import { type FirebaseWebConfig, keychainAccount, type TenantEntry } from '../config';
 import { DE } from '../i18n/de';
 import { keychainPersistence } from '../auth/keychain-persistence';
+import { KeychainUnavailableError } from '../keychain';
 
 /** Region of every callable the sync uses (`mintFileSyncAppCheckToken`, `deleteGroupContent`, `updateGroupFolder`). */
 export const FUNCTIONS_REGION = 'europe-west6';
 export const MINT_FUNCTION = 'mintFileSyncAppCheckToken';
+/** A mint request that takes longer than this counts as failed. */
+export const MINT_TIMEOUT_MS = 15_000;
 
 export interface AppCheckTokenResult {
   token: string;
@@ -52,6 +55,14 @@ export interface TenantSession {
   db: Firestore;
   storage: FirebaseStorage;
   functions: Functions;
+  /**
+   * False while the latest App Check mint failed. Then the enforced backend answers every request
+   * with permission-denied, which must not be read as «refused» or «other tenant» (see
+   * RemoteUnavailableError). True before the first mint and for sessions without App Check.
+   */
+  appCheckHealthy(): boolean;
+  /** The latest Keychain failure other than «no item» (e.g. a locked Keychain), if any. */
+  keychainError(): KeychainUnavailableError | undefined;
   /** Releases both app instances. */
   close(): Promise<void>;
 }
@@ -84,13 +95,58 @@ export function parseMintResponse(body: unknown): AppCheckTokenResult {
   return { token: result.token, expireTimeMillis: result.expireTimeMillis };
 }
 
+/** Remembers whether the latest mint succeeded. */
+export class MintHealth {
+  private lastError?: Error;
+  private lastAt?: number;
+
+  public healthy(): boolean {
+    return this.lastError === undefined;
+  }
+
+  /** The latest failure and when it happened; undefined while healthy. */
+  public failure(): { error: Error; at: number } | undefined {
+    return this.lastError && this.lastAt !== undefined ? { error: this.lastError, at: this.lastAt } : undefined;
+  }
+
+  public succeeded(): void {
+    this.lastError = undefined;
+    this.lastAt = Date.now();
+  }
+
+  public failed(error: unknown): void {
+    this.lastError = error instanceof Error ? error : new Error(String(error));
+    this.lastAt = Date.now();
+  }
+}
+
+/** Runs one token request and records its outcome on `health` (the error is rethrown). */
+export async function trackMint(health: MintHealth, request: () => Promise<AppCheckTokenResult>): Promise<AppCheckTokenResult> {
+  try {
+    const result = await request();
+    health.succeeded();
+    return result;
+  } catch (error) {
+    health.failed(error);
+    throw error;
+  }
+}
+
+export interface HttpsMintOptions {
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+}
+
 /** The default token exchange: the callable over HTTPS, without an App Check token of its own. */
-export function httpsMint(cfg: FirebaseWebConfig): MintFn {
+export function httpsMint(cfg: FirebaseWebConfig, options: HttpsMintOptions = {}): MintFn {
+  const fetchFn = options.fetchFn ?? fetch;
+  const timeoutMs = options.timeoutMs ?? MINT_TIMEOUT_MS;
   return async (idToken) => {
-    const response = await fetch(mintUrl(cfg), {
+    const response = await fetchFn(mintUrl(cfg), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
       body: JSON.stringify({ data: {} }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     let body: unknown;
     try {
@@ -123,7 +179,14 @@ export function openSession(entry: TenantEntry, options: SessionOptions = {}): T
   const mintApp = initializeApp(webOptions(cfg), `sync-${entry.tenantId}-mint`);
   const mintAuth = initializeAuth(mintApp, { persistence: inMemoryPersistence });
 
-  const auth = initializeAuth(app, { persistence: options.persistence ?? keychainPersistence(account) });
+  let keychainError: KeychainUnavailableError | undefined;
+  const persistence =
+    options.persistence ??
+    keychainPersistence(account, undefined, (error) => {
+      keychainError = error;
+    });
+  const auth = initializeAuth(app, { persistence });
+  const health = new MintHealth();
 
   // App Check before Firestore and Storage, so they carry a token from their first request (Auth
   // looks App Check up per request).
@@ -131,13 +194,14 @@ export function openSession(entry: TenantEntry, options: SessionOptions = {}): T
     const mint = options.mint ?? httpsMint(cfg);
     initializeAppCheck(app, {
       provider: new CustomProvider({
-        getToken: async () => {
-          const user = auth.currentUser;
-          if (!user) throw new Error(DE.remote.notSignedIn(entry.tenantId));
-          if (mintAuth.currentUser?.uid !== user.uid) await updateCurrentUser(mintAuth, user);
-          const idToken = await (mintAuth.currentUser as User).getIdToken();
-          return mint(idToken);
-        },
+        getToken: () =>
+          trackMint(health, async () => {
+            const user = auth.currentUser;
+            if (!user) throw new Error(DE.remote.notSignedIn(entry.tenantId));
+            if (mintAuth.currentUser?.uid !== user.uid) await updateCurrentUser(mintAuth, user);
+            const idToken = await (mintAuth.currentUser as User).getIdToken();
+            return mint(idToken);
+          }),
       }),
       isTokenAutoRefreshEnabled: true,
     });
@@ -164,6 +228,8 @@ export function openSession(entry: TenantEntry, options: SessionOptions = {}): T
     db,
     storage,
     functions,
+    appCheckHealthy: () => health.healthy(),
+    keychainError: () => keychainError,
     close: async () => {
       await deleteApp(mintApp);
       await deleteApp(app);

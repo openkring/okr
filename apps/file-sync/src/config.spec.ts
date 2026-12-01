@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -117,6 +117,27 @@ describe('loadConfig', () => {
     const file = join(dir, 'file-sync.json');
     writeFileSync(file, JSON.stringify({ root: join(dir, 'Kring', 'scs', 'Kring2'), tenants: [entry('bka')] }));
     expect(() => loadConfig(file)).toThrow(ConfigError);
+  });
+
+  it('rejects a root that reaches a tenant folder through a symlink', () => {
+    // The link points BELOW the tenant folder: no ancestor of the written path holds .file-sync.
+    mkdirSync(join(dir, 'Kring', 'scs', '.file-sync'), { recursive: true });
+    mkdirSync(join(dir, 'Kring', 'scs', 'Projekte'), { recursive: true });
+    symlinkSync(join(dir, 'Kring', 'scs', 'Projekte'), join(dir, 'link'));
+    const file = join(dir, 'file-sync.json');
+    writeFileSync(file, JSON.stringify({ root: join(dir, 'link'), tenants: [entry('bka')] }));
+    expect(() => loadConfig(file)).toThrow(ConfigError);
+    // also when the root below the symlink does not exist yet
+    writeFileSync(file, JSON.stringify({ root: join(dir, 'link', 'Neu', 'Kring'), tenants: [entry('bka')] }));
+    expect(() => loadConfig(file)).toThrow(ConfigError);
+  });
+
+  it('accepts a symlinked root that leads somewhere harmless', () => {
+    mkdirSync(join(dir, 'Daten'), { recursive: true });
+    symlinkSync(join(dir, 'Daten'), join(dir, 'link'));
+    const file = join(dir, 'file-sync.json');
+    writeFileSync(file, JSON.stringify({ root: join(dir, 'link'), tenants: [entry('bka')] }));
+    expect(loadConfig(file).root).toBe(join(dir, 'link'));
   });
 
   it('reports a file that is not JSON as a ConfigError', () => {
