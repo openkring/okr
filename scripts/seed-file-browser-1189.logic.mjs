@@ -36,15 +36,39 @@ export const ROW_LABELS = ROWS.map((r) => r.spec.label).filter((l) => l.startsWi
 export const SECTION_TYPE_CATEGORY = 'section_type';
 export const SECTION_TYPE_ITEM = { name: 'files', icon: 'folder-open' };
 
-export const USAGE = 'Usage: node scripts/seed-file-browser-1189.mjs [--dry-run | --apply [--allow-unreleased-labels]]';
+/** What `--only` may name besides the rows: the `section_type` category item. */
+export const CATEGORY_PART = 'section_type';
+const PARTS = [...ROWS.map((r) => r.name), CATEGORY_PART];
 
-/** CLI args → { apply } or { error }. Dry run is the default. */
+export const USAGE = `Usage: node scripts/seed-file-browser-1189.mjs [--dry-run | --apply [--allow-unreleased-labels]] [--only <${PARTS.join('|')}>,…]`;
+
+/**
+ * CLI args → { apply, only } or { error }. Dry run is the default. `only` = the parts to seed (all when absent),
+ * e.g. `--only c-files,files-view-edit` to give saved views their context menu before «Alle Dateien» goes live.
+ * A context menu needs its new children: naming `c-files` without `files-view-edit` is refused.
+ */
 export function parseArgs(args) {
   const known = ['--apply', '--dry-run', '--allow-unreleased-labels'];
-  if (args.some((a) => !known.includes(a))) return { error: USAGE };
-  const apply = args.includes('--apply');
-  if (apply && args.includes('--dry-run')) return { error: USAGE };
-  return { apply };
+  let only = PARTS;
+  const rest = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--only') {
+      const value = args[++i];
+      if (!value) return { error: USAGE };
+      only = value.split(',').map((p) => p.trim()).filter((p) => p.length > 0);
+      if (only.length === 0 || only.some((p) => !PARTS.includes(p))) return { error: USAGE };
+    } else {
+      rest.push(args[i]);
+    }
+  }
+  if (rest.some((a) => !known.includes(a))) return { error: USAGE };
+  const apply = rest.includes('--apply');
+  if (apply && rest.includes('--dry-run')) return { error: USAGE };
+  for (const row of ROWS.filter((r) => only.includes(r.name))) {
+    const ownChildren = (row.children ?? []).filter((c) => PARTS.includes(c));
+    if (ownChildren.some((c) => !only.includes(c))) return { error: `${row.name} needs ${ownChildren.join(', ')} in --only. ${USAGE}` };
+  }
+  return { apply, only };
 }
 
 const arr = (v) => (Array.isArray(v) ? v : []);

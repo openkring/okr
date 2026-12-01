@@ -19,6 +19,8 @@
  * Usage:
  *   node scripts/seed-file-browser-1189.mjs            # dry run (default)
  *   node scripts/seed-file-browser-1189.mjs --apply    # perform the writes
+ *   node scripts/seed-file-browser-1189.mjs --only files-view-edit,c-files   # only these parts (also: document-root,
+ *                                                                         # section_type); everything else is skipped
  *
  * Requires: gcloud auth application-default login (or GOOGLE_APPLICATION_CREDENTIALS).
  */
@@ -26,14 +28,15 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { assertMenuLabelsLive } from './lib/menu-labels.mjs';
-import { PARENT_NAME, ROW_LABELS, ROWS, SECTION_TYPE_CATEGORY, collectTenants, parseArgs, planCategory, planParent, planRow, uncoveredChildren } from './seed-file-browser-1189.logic.mjs';
+import { CATEGORY_PART, PARENT_NAME, ROWS, SECTION_TYPE_CATEGORY, collectTenants, parseArgs, planCategory, planParent, planRow, uncoveredChildren } from './seed-file-browser-1189.logic.mjs';
 
 const cli = parseArgs(process.argv.slice(2));
 if (cli.error) {
   console.error(cli.error);
   process.exit(1);
 }
-const { apply } = cli;
+const { apply, only } = cli;
+const rows = ROWS.filter((r) => only.includes(r.name));
 
 if (!getApps().length) initializeApp({ projectId: 'bkaiser-org' });
 const db = getFirestore();
@@ -47,7 +50,7 @@ const byName = async (c, name) => (await db.collection(c).where('name', '==', na
 const parents = await byName('menuItems', PARENT_NAME);
 const tenants = collectTenants(parents);
 const rowPlans = [];
-for (const row of ROWS) {
+for (const row of rows) {
   const plan = planRow(row, await byName('menuItems', row.name), tenants);
   rowPlans.push({ row, plan });
   line(plan);
@@ -61,12 +64,16 @@ for (const row of ROWS) {
   }
 }
 const root = rowPlans.find((r) => r.row.parent);
-const parentPlans = parents.map((d) => planParent(d, root.row.name, root.plan.tenants));
+const parentPlans = root ? parents.map((d) => planParent(d, root.row.name, root.plan.tenants)) : [];
 parentPlans.forEach(line);
-const categoryPlans = (await byName('categories', SECTION_TYPE_CATEGORY)).map((d) => ({ ...planCategory(d), col: 'categories' }));
+const categoryPlans = only.includes(CATEGORY_PART)
+  ? (await byName('categories', SECTION_TYPE_CATEGORY)).map((d) => ({ ...planCategory(d), col: 'categories' }))
+  : [];
 categoryPlans.forEach(line);
+if (only.length < ROWS.length + 1) console.log(`  only    ${only.join(', ')} — the other parts are skipped\n`);
 
-await assertMenuLabelsLive(ROW_LABELS, tenants, { apply });
+const labels = rows.map((r) => r.spec.label).filter((l) => l.startsWith('@item.'));
+if (labels.length) await assertMenuLabelsLive(labels, tenants, { apply });
 if (!apply) process.exit(0);
 
 // ---- write: rows first (children before the context menu that lists them), then the submenus, then the category

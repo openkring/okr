@@ -107,10 +107,20 @@ test('category: appends the files item once', () => {
   assert.equal(planCategory({ ...doc, isArchived: true }).action, 'warn');
 });
 
+const ALL_PARTS = ['files-view-edit', 'c-files', 'document-root', 'section_type'];
+
 test('args: dry run by default, --apply explicit', () => {
-  assert.deepEqual(parseArgs([]), { apply: false });
-  assert.deepEqual(parseArgs(['--apply']), { apply: true });
-  assert.deepEqual(parseArgs(['--apply', '--allow-unreleased-labels']), { apply: true });
+  assert.deepEqual(parseArgs([]), { apply: false, only: ALL_PARTS });
+  assert.deepEqual(parseArgs(['--apply']), { apply: true, only: ALL_PARTS });
+  assert.deepEqual(parseArgs(['--apply', '--allow-unreleased-labels']), { apply: true, only: ALL_PARTS });
   assert.ok(parseArgs(['--apply', '--dry-run']).error);
   assert.ok(parseArgs(['--aply']).error);
+});
+
+test('args: --only narrows the parts, a context menu needs its new child', () => {
+  assert.deepEqual(parseArgs(['--only', 'files-view-edit,c-files', '--apply']), { apply: true, only: ['files-view-edit', 'c-files'] });
+  assert.deepEqual(parseArgs(['--only', 'section_type']), { apply: false, only: ['section_type'] });
+  assert.match(parseArgs(['--only', 'c-files']).error, /needs files-view-edit/);
+  assert.ok(parseArgs(['--only', 'nope']).error);
+  assert.ok(parseArgs(['--only']).error);
 });
