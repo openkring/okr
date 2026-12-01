@@ -28,6 +28,19 @@ test('groupsFolder: create, skip, warn', () => {
   assert.equal(planGroupsFolder('scs', F('scs-groups', 'Gruppen', ['p13'])).action, 'warn');
 });
 
+test('groupsFolder: a squatted «Gruppen» folder (owned, or open for uploads) is never adopted', () => {
+  const owned = planGroupsFolder('scs', F('scs-groups', 'Gruppen', ['scs'], [], { ownerKey: 'p1' }));
+  assert.equal(owned.action, 'warn');
+  assert.match(owned.reason, /owned by p1/);
+  assert.equal(planGroupsFolder('scs', F('scs-groups', 'Gruppen', ['scs'], [], { membersMayUpload: true })).action, 'warn');
+  assert.equal(planGroupsFolder('scs', F('scs-groups', 'Gruppen', ['scs'], [], { ownerKey: '' })).action, 'skip');
+});
+
+test('the folders create rule reserves *-groups for content managers', () => {
+  const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  assert.match(rules, /!id\.matches\('\.\*-groups\$'\) \|\| isContentManager\(\)/);
+});
+
 test('groupFolder: moves below «Gruppen» and takes the group name', () => {
   const p = planGroupFolder(F('vorstand', 'vorstand', ['scs']), G('vorstand', 'Vorstand', 'scs'));
   assert.equal(p.action, 'update');

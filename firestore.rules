@@ -1512,6 +1512,9 @@ service cloud.firestore {
       allow create: if tenantCreate()
         && (request.resource.data.get('learningRoom', false) != true || isContentAdminOrAdmin())
         && (!id.matches('.*-public$') || isContentManager())
+        // `<tenantId>-groups` is the «Gruppen» folder every group folder sits below (spec 1.189): a member who
+        // created it first would own it. Reserved for content managers, like the '-public' keys above.
+        && (!id.matches('.*-groups$') || isContentManager())
         && (
         isContentManager()
         || (callerPersonKey() != '' && request.resource.data.get('ownerKey', '') == callerPersonKey()));

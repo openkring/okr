@@ -41,7 +41,8 @@ export function groupTenants(groups) {
 
 /**
  * The «Gruppen» folder of a tenant: create it (top level, owned by nobody, no member uploads), or skip when a
- * doc with that key exists. An archived or foreign-tenant doc under the key is a decision by hand: warn.
+ * doc of exactly that shape exists. Archived, foreign-tenant, owned or member-upload docs under the key are a
+ * decision by hand: warn (the `folders` create rule reserves `*-groups` keys for content managers since 1.189).
  */
 export function planGroupsFolder(tenantId, existing) {
   const id = groupsFolderKey(tenantId);
@@ -56,6 +57,10 @@ export function planGroupsFolder(tenantId, existing) {
   }
   if (existing.isArchived === true) return { id, action: 'warn', reason: 'archived; not revived' };
   if (!arr(existing.tenants).includes(tenantId)) return { id, action: 'warn', reason: `belongs to [${arr(existing.tenants).join(', ')}]` };
+  // Adoption guard: an owner of the «Gruppen» folder may edit and delete it, and member uploads would let anyone
+  // drop files at the top of every group's tree. Only the shape this script writes is accepted as «done».
+  if ((existing.ownerKey ?? '') !== '') return { id, action: 'warn', reason: `owned by ${existing.ownerKey}; check by hand before adopting it` };
+  if (existing.membersMayUpload === true) return { id, action: 'warn', reason: 'member uploads are on; check by hand before adopting it' };
   return { id, action: 'skip', reason: 'exists' };
 }
 
