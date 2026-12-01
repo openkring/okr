@@ -4,7 +4,7 @@ import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, 
 
 import { CaseInsensitiveWordMask } from '@okr/shared-config';
 import { CategoryListModel, PageModel, RoleName, UserModel } from '@okr/shared-models';
-import { ButtonCopy, ButtonCopyI18n, CategorySelect, Chips, ErrorNote, ImageUrlInput, ImageUrlInputI18n, TextareaInput, TextareaInputI18n, StringList, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
+import { ButtonCopy, ButtonCopyI18n, CategorySelect, Chips, ErrorNote, ImageUrlInput, ImageUrlInputI18n, TextareaInput, TextareaInputI18n, StringList, StringListLabel, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 import { DEFAULT_BLOG_TYPE, DEFAULT_CONTENT_STATE, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_PAGE_TYPE, DEFAULT_TAGS, DEFAULT_TITLE, DESCRIPTION_LENGTH, NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
@@ -100,6 +100,7 @@ import { PAGE_ABSTRACT_LENGTH, PageI18n, pageValidations } from '@okr/cms-page-u
           [mask]="mask"
           [maxLength]="40"
           [copyable]="true"
+          [labels]="sectionLabels()"
           [readOnly]="isReadOnly()"
           [title]="i18n().section_label()"
           [add]="i18n().section_add()" />
@@ -135,6 +136,8 @@ export class PageForm {
   /** Public website address of the page; shown read-only with a copy button when the sitemap opens the modal. */
   public readonly websiteUrl = input<string | undefined>();
   public readonly readOnly = input(true);
+  /** Rich labels (title/subtitle, type/key) of the page's sections, by section key. */
+  public readonly sectionLabels = input<Record<string, StringListLabel>>({});
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
   // signals

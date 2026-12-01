@@ -1,5 +1,5 @@
 import { Component, computed, inject, linkedSignal } from '@angular/core';
-import { IonContent, IonItem, IonLabel, IonList } from '@ionic/angular';
+import { IonContent, IonItem, IonLabel, IonList, IonNote } from '@ionic/angular';
 
 import { Header, Spinner } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -7,16 +7,19 @@ import { dismissOverlay } from '@okr/shared-util-angular';
 import { SectionStore } from './section.store';
 
 /**
- * Modal to sort the sections of a page.
+ * Modal to select an existing section (to add it to a page).
  */
 @Component({
   selector: 'okr-section-select',
   standalone: true,
   imports: [ 
     Spinner, Header,
-    IonContent, IonItem, IonList, IonLabel
+    IonContent, IonItem, IonList, IonLabel, IonNote
   ],
   providers: [SectionStore],
+  styles: [`
+    .section-meta { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: 0.75rem; }
+  `],
   template: `
     <okr-header
       [searchTerm]="searchTerm()"
@@ -29,15 +32,22 @@ import { SectionStore } from './section.store';
       @if (isLoading()) {
         <okr-spinner />
       } @else {
-        @for (section of filteredSections(); track section.okey) {
-          <ion-list>
-            <ion-item lines="none" (click)="select(section.okey)">
-              <ion-label class="ion-hide-md-down">{{ section.okey }}</ion-label>
-              <ion-label>{{ section.name }}</ion-label>
-              <ion-label>{{ section.type }}</ion-label>
+        <ion-list>
+          @for (section of filteredSections(); track section.okey) {
+            <ion-item button detail="false" (click)="select(section.okey)">
+              <ion-label>
+                <h3>{{ section.title || section.name }}</h3>
+                @if (section.subTitle) {
+                  <p>{{ section.subTitle }}</p>
+                }
+              </ion-label>
+              <ion-note slot="end" class="section-meta">
+                <span>{{ section.type }}</span>
+                <span>{{ section.okey }}</span>
+              </ion-note>
             </ion-item>
-          </ion-list>
-        }
+          }
+        </ion-list>
       }
     </ion-content>
   `

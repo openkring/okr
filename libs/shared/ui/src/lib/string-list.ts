@@ -14,6 +14,16 @@ import { coerceBoolean } from '@okr/shared-util-core';
 import { PFX } from './scope';
 
 /**
+ * Optional rich label for an entry of a StringList: title/subtitle on the left,
+ * meta lines (e.g. type and key) right-aligned on the right.
+ */
+export interface StringListLabel {
+  title: string;
+  subTitle?: string;
+  meta?: string[];
+}
+
+/**
  * Vest updates work by binding to ngModel.
  * In this component, we can not use ngModel to bind the strings to the model, because the strings are stored as an array.
  * That is why we notify the parent component about the changes.
@@ -26,7 +36,7 @@ import { PFX } from './scope';
     SvgIconPipe,
     MaskitoDirective,
     IonList, IonItem,
-    IonLabel, IonInput, IonIcon,
+    IonLabel, IonInput, IonIcon, IonNote,
     IonReorderGroup, IonReorder,
     IonCard, IonCardHeader, IonCardContent, IonCardTitle, IonButton
   ],
@@ -34,6 +44,7 @@ import { PFX } from './scope';
     @media (width <= 600px) { ion-card { margin: 5px;} }
     .title { font-size: 1.25rem; font-weight: 500; margin-left: 0;}
     ion-card-header { padding: 0; }
+    .string-meta { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: 0.75rem; }
   `],
   template: `
     <ion-card>
@@ -59,7 +70,23 @@ import { PFX } from './scope';
             <ion-list>
               @for(text of strings(); track $index) {
                 <ion-item>
-                  <ion-label>{{ text }}</ion-label>
+                  @if (labelOf(text); as label) {
+                    <ion-label>
+                      <h3>{{ label.title }}</h3>
+                      @if (label.subTitle) {
+                        <p>{{ label.subTitle }}</p>
+                      }
+                    </ion-label>
+                    @if (label.meta?.length) {
+                      <ion-note slot="end" class="string-meta">
+                        @for (line of label.meta; track $index) {
+                          <span>{{ line }}</span>
+                        }
+                      </ion-note>
+                    }
+                  } @else {
+                    <ion-label>{{ text }}</ion-label>
+                  }
                   @if (isCopyable()) {
                     <ion-icon slot="end" src="{{'copy' | svgIcon }}" (click)="copy(text)" />
                   }
@@ -91,7 +118,23 @@ import { PFX } from './scope';
                 @for(text of strings; track $index) {
                   <ion-item>
                     <ion-reorder slot="start" />
-                    <ion-label>{{ text }}</ion-label>
+                    @if (labelOf(text); as label) {
+                      <ion-label>
+                        <h3>{{ label.title }}</h3>
+                        @if (label.subTitle) {
+                          <p>{{ label.subTitle }}</p>
+                        }
+                      </ion-label>
+                      @if (label.meta?.length) {
+                        <ion-note slot="end" class="string-meta">
+                          @for (line of label.meta; track $index) {
+                            <span>{{ line }}</span>
+                          }
+                        </ion-note>
+                      }
+                    } @else {
+                      <ion-label>{{ text }}</ion-label>
+                    }
                     <ion-icon src="{{'cancel' | svgIcon }}" (click)="remove($index)" slot="end" />
                     @if (isCopyable()) {
                       <ion-icon slot="end" src="{{'copy' | svgIcon }}" (click)="copy(text)" />
@@ -138,6 +181,11 @@ export class StringList {
    * feature libs that this ui lib must not depend on.
    */
   public quickEntryResolver = input<QuickEntryResolver>();
+  /**
+   * Optional rich labels, looked up by entry. An entry without a label falls back to its plain text.
+   * Used e.g. by the page form to show a section's title/subtitle and type/key instead of its bare key.
+   */
+  public labels = input<Record<string, StringListLabel>>({});
 
   // coerced boolean inputs
   protected isCopyable = computed(() => coerceBoolean(this.copyable()));
@@ -166,6 +214,10 @@ export class StringList {
   // computed
   protected cardTitle = computed(() => this.title() || this.i18n.string_title());
   protected addLabel = computed(() => this.add() || this.i18n.string_add());
+
+  protected labelOf(text: string): StringListLabel | undefined {
+    return this.labels()[text];
+  }
 
   public save($event: CustomEvent): void {
     // Opening a quick-entry picker ('//', '!!', '@') blurs the input, which fires ionChange

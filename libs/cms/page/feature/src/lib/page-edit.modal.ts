@@ -1,12 +1,14 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { IonContent, ModalController } from '@ionic/angular';
 
 import { CategoryListModel, PageModel, UserModel } from '@okr/shared-models';
-import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header } from '@okr/shared-ui';
+import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header, StringListLabel } from '@okr/shared-ui';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
 import { PageForm } from '@okr/cms-page-ui';
-import { dismissOverlay } from '@okr/shared-util-angular';
+import { dismissOverlay, resourceParams } from '@okr/shared-util-angular';
+import { SectionService } from '@okr/cms-section-data-access';
 import { PageStore } from './page.store';
 import { AppStore } from '@okr/shared-feature';
 
@@ -39,6 +41,7 @@ import { AppStore } from '@okr/shared-feature';
             [allTags]="allTags()"
             [tenantId]="store.tenantId()"
             [websiteUrl]="websiteUrl()"
+            [sectionLabels]="sectionLabels()"
             [readOnly]="isReadOnly()"
             (dirty)="formDirty.set($event)"
             (valid)="formValid.set($event)"
@@ -75,6 +78,24 @@ export class PageEditModal {
   public formData = linkedSignal(() => safeStructuredClone(this.page()));
   protected showForm = signal(true);
 
+  // the sections of the page, to show title/subtitle and type/key instead of the bare section key
+  private readonly sectionService = inject(SectionService);
+  private readonly sectionsResource = rxResource({
+    params: resourceParams(() => ({ keys: (this.formData()?.sections ?? []).map(key => this.resolveKey(key)).join(',') })),
+    stream: ({ params }) => this.sectionService.searchByKeys(params.keys ? params.keys.split(',') : [])
+  });
+  protected readonly sectionLabels = computed(() => {
+    const byKey = new Map((this.sectionsResource.value() ?? []).map(section => [section.okey, section]));
+    const labels: Record<string, StringListLabel> = {};
+    for (const key of this.formData()?.sections ?? []) {
+      const section = byKey.get(this.resolveKey(key));
+      if (section) {
+        labels[key] = { title: section.title || section.name, subTitle: section.subTitle, meta: [section.type, key] };
+      }
+    }
+    return labels;
+  });
+
   // derived signals
   protected headerTitle = computed(() => this.store.getTitleLabel(this.isReadOnly(), this.page()?.okey));
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.store.i18n.cancel(), save: this.store.i18n.save()} as ChangeConfirmationI18n));
@@ -90,6 +111,11 @@ export class PageEditModal {
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
+  }
+
+  /** Section keys may carry the @TID@ placeholder for the tenant. */
+  private resolveKey(key: string): string {
+    return key.replace('@TID@', this.store.tenantId());
   }
 
   protected onFormDataChange(formData: PageModel): void {
