@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReceiptAriaLabel, buildReceiptRows, filterRoomsOfTenant, isDirectRoomOfTenant, isBridgedRoom, isForeignRoom, serverNameOf, isRoomClassifiable, findSupportRoom, isBridgeGhost, hashUserIdToColor, formatReceiptTime, isRenderableChatEvent, linkifyText, resolveMatrixDisplayName, canPostWithPower, groupRoomAliasLocalpart, groupKeyFromRoomAlias, isRoomGoneError, isAbortError, isTransportFailure, askRoomAliasLocalpart, shouldDeferAskRoom, findGroupOfRoom, fileTransferKeyOf, isFileTransferCardBody, fileTransferCardOf, isFileTransferBot, fileTransferRoomPreset, isFileReadable, fileTransferCardStatusOf } from './chat.util';
+import { buildReceiptAriaLabel, buildReceiptRows, filterRoomsOfTenant, isDirectRoomOfTenant, shouldClaimDirectRoom, isBridgedRoom, isForeignRoom, serverNameOf, isRoomClassifiable, findSupportRoom, isBridgeGhost, hashUserIdToColor, formatReceiptTime, isRenderableChatEvent, linkifyText, resolveMatrixDisplayName, canPostWithPower, groupRoomAliasLocalpart, groupKeyFromRoomAlias, isRoomGoneError, isAbortError, isTransportFailure, askRoomAliasLocalpart, shouldDeferAskRoom, findGroupOfRoom, fileTransferKeyOf, isFileTransferCardBody, fileTransferCardOf, isFileTransferBot, fileTransferRoomPreset, isFileReadable, fileTransferCardStatusOf } from './chat.util';
 
 describe('buildReceiptAriaLabel', () => {
   it('returns empty string for no receipts', () => {
@@ -747,6 +747,27 @@ describe('isDirectRoomOfTenant', () => {
   it('reuses an unmarked DM, and every DM without a tenant', () => {
     expect(isDirectRoomOfTenant(undefined, 'kwa')).toBe(true);
     expect(isDirectRoomOfTenant(['scs'], undefined)).toBe(true);
+  });
+});
+
+describe('shouldClaimDirectRoom', () => {
+  const base = { isDirect: true, tenants: undefined as unknown, tenantId: 'scs', canSendState: true };
+
+  it('claims an unmarked DM the sender may stamp', () => {
+    expect(shouldClaimDirectRoom(base)).toBe(true);
+  });
+
+  it('leaves a decided marker alone — tenants named, or deliberately none', () => {
+    expect(shouldClaimDirectRoom({ ...base, tenants: ['sc7'] })).toBe(false);
+    expect(shouldClaimDirectRoom({ ...base, tenants: ['scs'] })).toBe(false);
+    expect(shouldClaimDirectRoom({ ...base, tenants: [] })).toBe(false);
+  });
+
+  it('never claims a group room, without a tenant, or without the power to send state', () => {
+    expect(shouldClaimDirectRoom({ ...base, isDirect: false })).toBe(false);
+    expect(shouldClaimDirectRoom({ ...base, tenantId: undefined })).toBe(false);
+    expect(shouldClaimDirectRoom({ ...base, tenantId: '' })).toBe(false);
+    expect(shouldClaimDirectRoom({ ...base, canSendState: false })).toBe(false);
   });
 });
 

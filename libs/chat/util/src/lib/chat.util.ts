@@ -390,6 +390,27 @@ export function isDirectRoomOfTenant(tenants: unknown, tenantId: string | undefi
 }
 
 /**
+ * Whether writing into a DM should bind it to this app's tenant («claim on first write»).
+ *
+ * A DM created before DMs carried a tenant marker has none, so `filterRoomsOfTenant` keeps it in
+ * EVERY tenant whose persons include the counterpart, and `isDirectRoomOfTenant` reuses it
+ * everywhere: a call started in one tenant's app left its notice in the other tenant's app. The
+ * first message or call notice sent into such a DM decides where it lives from then on.
+ *
+ * Only an ABSENT marker (`undefined`) is claimed. An empty marker is a deliberate «no tenant»,
+ * and a marker naming tenants is already decided — neither is touched. `canSendState` is the
+ * sender's own power: a DM is never stamped through the admin bot.
+ */
+export function shouldClaimDirectRoom(room: {
+  isDirect: boolean;
+  tenants: unknown;
+  tenantId: string | undefined;
+  canSendState: boolean;
+}): boolean {
+  return room.isDirect && room.tenants === undefined && !!room.tenantId && room.canSendState;
+}
+
+/**
  * Whether a room can be placed in a tenant YET, i.e. whether `MatrixRoom.stateLoaded` may be
  * reported as `true` for it.
  *

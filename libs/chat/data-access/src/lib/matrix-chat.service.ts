@@ -11,7 +11,7 @@ import { MatrixConfig, MatrixMessage, MatrixReadReceipt, MatrixRoom, TypingNotif
 import { APP_STORE_MIN, ChatStatusService } from '@okr/shared-data-access';
 import { checkVideoLimits, debugData, debugMessage, MAX_CHAT_VIDEO_BYTES } from '@okr/shared-util-core';
 import { OKR_VIDEO_FIELD, videoLink } from '@okr/content-document-util';
-import { convertHeicToJpeg, isHeicFile, materializeFile, resolveFileMimeType, extractVideoPoster, UploadTooLargeError, initMatrixLogLevel, ensurePromiseWithResolvers, buildMentionContent, escapeHtml, MentionRef, OKR_TENANT_EVENT, resolveMatrixDisplayName, canPostWithPower, VideoLimitError, VideoUploadError, buildPollContent, PollAnswerDef, POLL_START_EVENT, PinboardInput, AvailablePinboard, UNREAD_FROM_EVENT, MARKED_UNREAD_EVENT, flaggedUnreadFrom, countUnmutedUnread, filterRoomsOfTenant, serverNameOf, indexBookmarkEntries, bookmarkedMessageIds, PinPreview, pinPreviewOf, storedCredentialsAction, syncStoreDecision, isKioskCallRoom } from '@okr/chat-util';
+import { convertHeicToJpeg, isHeicFile, materializeFile, resolveFileMimeType, extractVideoPoster, UploadTooLargeError, initMatrixLogLevel, ensurePromiseWithResolvers, buildMentionContent, escapeHtml, MentionRef, OKR_TENANT_EVENT, resolveMatrixDisplayName, canPostWithPower, VideoLimitError, VideoUploadError, buildPollContent, PollAnswerDef, POLL_START_EVENT, PinboardInput, AvailablePinboard, UNREAD_FROM_EVENT, MARKED_UNREAD_EVENT, flaggedUnreadFrom, countUnmutedUnread, filterRoomsOfTenant, shouldClaimDirectRoom, serverNameOf, indexBookmarkEntries, bookmarkedMessageIds, PinPreview, pinPreviewOf, storedCredentialsAction, syncStoreDecision, isKioskCallRoom } from '@okr/chat-util';
 
 import { mediaMimeHint, mxcAvatarHttpUrl } from './matrix-helpers';
 import { MatrixMediaService } from './matrix-media.service';
@@ -112,6 +112,8 @@ export class MatrixChatService {
   private maxUploadSize: number | undefined = undefined;
   private readonly calls = inject(MatrixCallService);
   private readonly dm = inject(MatrixDirectRoomService);
+  /** DMs already claimed (or attempted) this session — see `claimDirectRoomForApp`. */
+  private readonly claimedDirectRooms = new Set<string>();
   private readonly roomList = inject(MatrixRoomListService);
   private readonly messages = inject(MatrixMessageService);
   private readonly prefs = inject(MatrixRoomPrefsService);
@@ -1046,6 +1048,7 @@ export class MatrixChatService {
     mentionRoom?: boolean,
   ): Promise<ISendEventResponse> {
     if (!this.client) throw new Error('Client not initialized');
+    this.claimDirectRoomForApp(roomId);
 
     const content: IContent = {
       msgtype: MsgType.Text,
@@ -1078,12 +1081,14 @@ export class MatrixChatService {
   /** Send an `m.room.message` with caller-built content (e.g. a bookmark entry); returns the new event id. */
   async sendCustomMessage(roomId: string, content: Record<string, unknown>): Promise<string> {
     if (!this.client) throw new Error('Client not initialized');
+    this.claimDirectRoomForApp(roomId);
     const res = await this.client.sendEvent(roomId, EventType.RoomMessage, content as any);
     return res.event_id;
   }
 
   async sendHtmlMessage(roomId: string, plainText: string, html: string): Promise<ISendEventResponse> {
     if (!this.client) throw new Error('Client not initialized');
+    this.claimDirectRoomForApp(roomId);
     return this.client.sendEvent(roomId, EventType.RoomMessage, {
       msgtype: MsgType.Text,
       body: plainText,
@@ -1124,6 +1129,7 @@ export class MatrixChatService {
    */
   async sendFile(roomId: string, file: File, threadId?: string): Promise<ISendEventResponse> {
     if (!this.client) throw new Error('Client not initialized');
+    this.claimDirectRoomForApp(roomId);
 
     file = await convertHeicToJpeg(file);
     // Only Safari decodes HEIC; everywhere else it is still HEIC here and would render blank
@@ -1221,6 +1227,7 @@ export class MatrixChatService {
    */
   async sendVideoAsAlbumLink(roomId: string, roomName: string, file: File, threadId?: string, onUploadStart?: () => void): Promise<ISendEventResponse> {
     if (!this.client) throw new Error('Client not initialized');
+    this.claimDirectRoomForApp(roomId);
 
     const check = await checkVideoLimits(file, MAX_CHAT_VIDEO_BYTES);   // the chat cap (100 MB), not the album's
     if (!check.ok) throw new VideoLimitError(check.reason ?? 'size', check.actual ?? 0);
@@ -1306,6 +1313,7 @@ export class MatrixChatService {
    */
   async sendLocation(roomId: string, text: string, latitude: number, longitude: number, threadId?: string): Promise<ISendEventResponse> {
     if (!this.client) throw new Error('Client not initialized');
+    this.claimDirectRoomForApp(roomId);
 
     const mapsLink = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
     const content: IContent = {
@@ -1332,6 +1340,7 @@ export class MatrixChatService {
    */
   async sendPoll(roomId: string, data: MatrixPollData): Promise<void> {
     if (!this.client) throw new Error('Client not initialized');
+    this.claimDirectRoomForApp(roomId);
     const answers = data.answers.map((body, i) => ({ id: String(i + 1), body }));
     await this.client.sendEvent(roomId, POLL_START_EVENT as any, buildPollContent(data.question, answers, data.maxSelections ?? 1) as any);
   }
@@ -1705,6 +1714,29 @@ export class MatrixChatService {
   }
 
   /**
+   * «Claim on first write»: a DM without a tenant marker (created before DMs carried one) shows
+   * in every tenant whose persons include the counterpart. Writing into it from this app binds it
+   * to this app's tenant, with the sender's own power (`shouldClaimDirectRoom`). Fire and forget,
+   * tried once per room and session — the message must never wait for or fail with it, and a
+   * participant without state power (a non-creator in a v12 DM) simply leaves it unmarked.
+   */
+  private claimDirectRoomForApp(roomId: string): void {
+    if (!this.client || this.claimedDirectRooms.has(roomId)) return;
+    const room = this.client.getRoom(roomId);
+    const userId = this.client.getUserId();
+    if (!room || !userId) return;
+    if (!shouldClaimDirectRoom({
+      isDirect: this.dm.isDirectRoom(room),
+      tenants: this.getRoomTenantMarker(roomId),
+      tenantId: this.appStore.tenantId(),
+      canSendState: room.currentState.maySendStateEvent(OKR_TENANT_EVENT, userId),
+    })) return;
+    this.claimedDirectRooms.add(roomId);
+    this.assignDirectRoomToApp(roomId).catch(err =>
+      console.warn('MatrixChatService.claimDirectRoomForApp: stamping the DM failed (non-critical):', err));
+  }
+
+  /**
    * Set the tenant marker of a room (callable `assignMatrixRoomTenants`, admin only). `[]` takes
    * the room out of every app; «Chat archivieren» of an 'other' room removes only the current
    * tenant (spec 1.109 §10.2, ruling R12).
@@ -1914,6 +1946,7 @@ export class MatrixChatService {
     const failed: string[] = [];
     for (const roomId of targetRoomIds) {
       try {
+        this.claimDirectRoomForApp(roomId);
         await this.client.sendEvent(roomId, EventType.RoomMessage, content as any);
         ok.push(roomId);
       } catch (err) {
@@ -1958,6 +1991,7 @@ export class MatrixChatService {
 
   /** A notice in the room (fire-and-forget) — the Jitsi call notices of the chat (spec 1.187 §8). */
   public sendCallNotice(roomId: string, body: string): void {
+    this.claimDirectRoomForApp(roomId);
     this.calls.sendNotice(roomId, body);
   }
 
@@ -1996,6 +2030,7 @@ export class MatrixChatService {
     mentionRoom?: boolean,
   ): Promise<ISendEventResponse> {
     if (!this.client) throw new Error('Client not initialized');
+    this.claimDirectRoomForApp(roomId);
 
     const resolved = (mentions ?? []).map((m) => ({
       display: m.display,
