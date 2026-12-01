@@ -41,6 +41,11 @@ export interface ReconcileContext {
   today: string;
   /** chain-head okey → its older versions, newest first. */
   olderVersions: Map<string, OlderVersion[]>;
+  /**
+   * document okey → length of its full `folderKeys` (including folders outside this person's tree).
+   * A doc missing here falls back to the number of its copies in the tree.
+   */
+  folderCount: Map<string, number>;
 }
 
 /**
@@ -94,11 +99,18 @@ export function remoteFingerprint(doc: Pick<DocumentModel, 'okey' | 'hash' | 'si
   return doc.hash || `legacy:${doc.okey}:${doc.size}:${doc.dateOfDocLastUpdate}`;
 }
 
-/** `Budget.xlsx` → `Budget (Konflikt Anna 2026-12-01).xlsx` (spec §5.11). */
-export function conflictName(name: string, firstName: string, today: string): string {
+/**
+ * `Budget.xlsx` → `Budget (Konflikt Anna 2026-12-01).xlsx` (spec §5.11); when that name is in
+ * `taken` (compared case-insensitively, as on macOS), ` (2)`, ` (3)` … goes before the extension.
+ */
+export function conflictName(name: string, firstName: string, today: string, taken: ReadonlySet<string> = new Set()): string {
   const dot = name.lastIndexOf('.');
   const [stem, ext] = dot > 0 ? [name.substring(0, dot), name.substring(dot)] : [name, ''];
-  return `${stem} (Konflikt ${firstName} ${today})${ext}`;
+  const base = `${stem} (Konflikt ${firstName} ${today})`;
+  const lower = new Set([...taken].map(t => t.toLowerCase()));
+  let candidate = base + ext;
+  for (let n = 2; lower.has(candidate.toLowerCase()); n++) candidate = `${base} (${n})${ext}`;
+  return candidate;
 }
 
 /**
@@ -178,8 +190,13 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
   const missing: { b: BaseRecord; r: TreeEntry; remoteChanged: boolean }[] = [];
   const newVersionOf = new Set<string>(); // heads that already get a new version (or revert) this run
 
+  const conflictNamesTaken = new Set<string>(); // relPaths of conflict copies named this run
   const conflict = (path: string, r: TreeEntry, folderKey: string) => {
-    out.push({ op: 'uploadConflictCopy', relPath: path, conflictName: conflictName(nameOf(path), ctx.firstName, ctx.today), folderKey });
+    const dir = parentOf(path);
+    const taken = new Set([...remote, ...local].map(x => x.relPath).concat([...conflictNamesTaken]).filter(p => parentOf(p) === dir).map(nameOf));
+    const name = conflictName(nameOf(path), ctx.firstName, ctx.today, taken);
+    conflictNamesTaken.add(dir ? `${dir}/${name}` : name);
+    out.push({ op: 'uploadConflictCopy', relPath: path, conflictName: name, folderKey });
     out.push({ op: 'download', entry: r });
   };
 
@@ -246,8 +263,8 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
     removedFrom.set(r.okey, [...(removedFrom.get(r.okey) ?? []), b.folderKey]);
   }
   for (const [okey, folderKeys] of removedFrom) {
-    const copies = remote.filter(e => e.kind === 'file' && e.okey === okey).length;
-    if (folderKeys.length >= copies) out.push({ op: 'archiveRemote', okey });
+    const folders = ctx.folderCount.get(okey) ?? remote.filter(e => e.kind === 'file' && e.okey === okey).length;
+    if (folderKeys.length >= folders) out.push({ op: 'archiveRemote', okey });
     else for (const folderKey of folderKeys) out.push({ op: 'removeFromFolder', okey, folderKey });
   }
 
@@ -292,12 +309,12 @@ export function reconcile(remoteIn: TreeEntry[], remoteHashes: Map<string, strin
 }
 
 /**
- * Holds back every archive and folder removal when one run would remove more than
- * `BRAKE_MAX_REMOVALS` items or more than `BRAKE_MAX_PERCENT` % of `trackedCount` (spec §5.7);
- * everything else still runs. `trashLocal` is not counted: it only moves a local copy to the Trash.
+ * Holds back every removal (`archiveRemote`, `removeFromFolder`, `trashLocal`) when one run would
+ * remove more than `BRAKE_MAX_REMOVALS` items or more than `BRAKE_MAX_PERCENT` % of `trackedCount`
+ * (spec §5.7: an emptied local folder or a remote mass-archive); everything else still runs.
  */
 export function applyBrake(actions: SyncAction[], trackedCount: number): { allowed: SyncAction[]; paused: boolean } {
-  const isRemoval = (a: SyncAction) => a.op === 'archiveRemote' || a.op === 'removeFromFolder';
+  const isRemoval = (a: SyncAction) => a.op === 'archiveRemote' || a.op === 'removeFromFolder' || a.op === 'trashLocal';
   const removals = actions.filter(isRemoval).length;
   const paused = removals > BRAKE_MAX_REMOVALS || (trackedCount > 0 && removals * 100 > trackedCount * BRAKE_MAX_PERCENT);
   return { allowed: paused ? actions.filter(a => !isRemoval(a)) : actions, paused };

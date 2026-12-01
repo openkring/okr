@@ -11,7 +11,7 @@ const lDir = (relPath: string): LocalFile => ({ relPath, hash: '', mtimeMs: 1, s
 const bFile = (relPath: string, okey: string, folderKey: string, hash = okey): BaseRecord => ({ relPath, okey, folderKey, remoteHash: hash, localHash: hash, localMtimeMs: 1 });
 const bDir = (relPath: string, okey: string, folderKey: string): BaseRecord => ({ relPath, okey, folderKey, remoteHash: '', localHash: '', localMtimeMs: 1 });
 const hashes = (...okeys: string[]) => new Map(okeys.map(k => [k, k]));
-const ctx = (olderVersions = new Map<string, OlderVersion[]>()) => ({ firstName: 'Anna', today: '2026-12-01', olderVersions });
+const ctx = (olderVersions = new Map<string, OlderVersion[]>(), folderCount = new Map<string, number>()) => ({ firstName: 'Anna', today: '2026-12-01', olderVersions, folderCount });
 
 // the synced state every row starts from: folder «Vorstand» (f1) with «Budget.xlsx» (v1)
 const DIR = rDir('Vorstand', 'f1', '');
@@ -90,6 +90,16 @@ describe('reconcile — decision table', () => {
       const r = run(remote, [lDir('Vorstand'), lDir('Trainer')], base);
       expect(r.actions).toEqual([{ op: 'archiveRemote', okey: 'v1' }]);
     });
+  });
+
+  it('a member deletes a doc that also sits in a folder outside their tree → removeFromFolder, not archive', () => {
+    const r = reconcile([DIR, rFile('Vorstand/Budget.xlsx', 'v1', 'f1')], hashes('v1'), [lDir('Vorstand')], BASE, ctx(undefined, new Map([['v1', 2]])));
+    expect(r.actions).toEqual([{ op: 'removeFromFolder', okey: 'v1', folderKey: 'f1' }]);
+  });
+
+  it('a doc whose only folder is the deleted copy → archiveRemote (folderCount 1)', () => {
+    const r = reconcile([DIR, rFile('Vorstand/Budget.xlsx', 'v1', 'f1')], hashes('v1'), [lDir('Vorstand')], BASE, ctx(undefined, new Map([['v1', 1]])));
+    expect(r.actions).toEqual([{ op: 'archiveRemote', okey: 'v1' }]);
   });
 
   it('local missing, remote changed → download (edit beats delete)', () => {
@@ -225,6 +235,19 @@ describe('reconcile — paths, ordering, edge cases', () => {
     ]);
   });
 
+  it('a conflict copy does not take a name that already exists in the folder, remote or local', () => {
+    const v2 = rFile('Vorstand/Budget.xlsx', 'v2', 'f1');
+    const old = rFile('Vorstand/Budget (Konflikt Anna 2026-12-01).xlsx', 'c1', 'f1');
+    const base = [...BASE, bFile('Vorstand/Budget (Konflikt Anna 2026-12-01).xlsx', 'c1', 'f1')];
+    const r = run([DIR, v2, old], [
+      lDir('Vorstand'), lFile('Vorstand/Budget.xlsx', 'mine'), lFile('Vorstand/Budget (Konflikt Anna 2026-12-01).xlsx', 'c1'),
+      lFile('Vorstand/Budget (Konflikt Anna 2026-12-01) (2).xlsx', 'n9'),
+    ], base, hashes('v2', 'c1'), new Map([['v2', [{ okey: 'v1', hash: 'v1', archived: false }]]]));
+    expect(r.actions.find(a => a.op === 'uploadConflictCopy')).toEqual(
+      { op: 'uploadConflictCopy', relPath: 'Vorstand/Budget.xlsx', conflictName: 'Budget (Konflikt Anna 2026-12-01) (3).xlsx', folderKey: 'f1' },
+    );
+  });
+
   it('is deterministic: shuffled input gives the same output', () => {
     const remote = [DIR, rDir('Trainer', 'f2', ''), rFile('Vorstand/Budget.xlsx', 'v1', 'f1'), rFile('Trainer/X.pdf', 'x1', 'f2')];
     const base = [...BASE, bDir('Trainer', 'f2', '')];
@@ -237,6 +260,11 @@ describe('reconcile — paths, ordering, edge cases', () => {
 });
 
 describe('conflictName', () => {
+  it('numbers the copy when the conflict name is already taken (case-insensitive)', () => {
+    const taken = new Set(['Budget (Konflikt Anna 2026-12-01).xlsx', 'budget (konflikt anna 2026-12-01) (2).XLSX']);
+    expect(conflictName('Budget.xlsx', 'Anna', '2026-12-01', taken)).toBe('Budget (Konflikt Anna 2026-12-01) (3).xlsx');
+  });
+
   it('puts the marker before the extension', () => {
     expect(conflictName('Budget.xlsx', 'Anna', '2026-12-01')).toBe('Budget (Konflikt Anna 2026-12-01).xlsx');
   });
@@ -285,6 +313,12 @@ describe('applyBrake', () => {
   it('3 of 20 tracked (15 %) → paused; 2 of 20 (10 %) → not paused', () => {
     expect(applyBrake(archives(3), 20).paused).toBe(true);
     expect(applyBrake(archives(2), 20).paused).toBe(false);
+  });
+
+  it('counts trashLocal as a removal: 21 of 1000 → paused, no trash allowed', () => {
+    const trash: SyncAction[] = Array.from({ length: 21 }, (_, i) => ({ op: 'trashLocal', relPath: `f${i}.pdf` }));
+    expect(applyBrake([...trash, download], 1000)).toEqual({ allowed: [download], paused: true });
+    expect(applyBrake(trash.slice(1), 1000).paused).toBe(false);
   });
 
   it('counts removeFromFolder as a removal', () => {
