@@ -133,7 +133,7 @@ describe('prepareChatVideoUpload', () => {
     expect(doc.data).not.toHaveProperty('okey');
     expect(doc.data).toMatchObject({
       title: 'clip.mov', mimeType: 'video/quicktime', size: 1234, folderKeys: [keys.videos],
-      authorKey: 'P1', tenants: ['scs'], tags: '@tag.scs,@tag.album', version: '1.0',
+      authorKey: 'P1', tenants: ['scs'], tags: '@tag.album', version: '1.0',
     });
     const fullPath = String(doc.data['fullPath']);
     expect(fullPath).toMatch(new RegExp(`^tenant/scs/folder/${keys.videos}/album/[^/]+/clip\\.mov$`));
