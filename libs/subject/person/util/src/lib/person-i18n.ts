@@ -135,6 +135,16 @@ export const PERSON_I18N_KEYS = {
     send_message:               PFX + 'send.message',
     send_email:                 PFX + 'send.email',
     send_video_call:            PFX + 'send.videoCall',
+
+    // the two-level ActionSheet of the person list
+    action_contact:             PFX + 'actions.contact',
+    action_video_call:          PFX + 'actions.videoCall',
+    action_copy:                PFX + 'actions.copy',
+    action_copy_email:          PFX + 'actions.email',
+    action_copy_phone:          PFX + 'actions.phone',
+    action_copy_person_key:     PFX + 'actions.personKey',
+    action_copy_person_key_flat: PFX + 'actions.copyPersonKey',
+    action_copy_person_key_conf: PFX + 'actions.personKeyConf',
     show_postal:                PFX + 'show.postal',
     show_no_postal:             PFX + 'show.noPostal',
     show_no_location:           PFX + 'show.noLocation',

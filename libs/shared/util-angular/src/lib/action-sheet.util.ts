@@ -67,6 +67,18 @@ export interface ActionSheetAction {
     action: string;     // [model.]action identifier, returned on selection
     text: string;
     icon?: string;
+    /**
+     * `text` is a complete label (e.g. 'Anrufen' in «Kontaktieren…»): shown as is in the group's sheet
+     * (no «… » prefix) and not combined with the group's noun when it moves up to level 1.
+     */
+    isComplete?: boolean;
+    /** the label when the action moves up to level 1 alone (e.g. 'E-Mail kopieren'); wins over the combiner */
+    flatText?: string;
+    /**
+     * Runs synchronously inside the tap, before the sheet is dismissed. Needed for clipboard writes:
+     * iOS only allows them within the user gesture, not after the sheet's dismiss has been awaited.
+     */
+    handler?: () => void;
 }
 
 /** A level-1 entry that opens a second ActionSheet with its actions (e.g. «Nutzung…» → «… ändern»). */
@@ -76,7 +88,13 @@ export interface ActionSheetGroup {
     actions: ActionSheetAction[];
 }
 
-export type ActionSheetEntry = ActionSheetAction | ActionSheetGroup;
+/** A separator line between level-1 entries; leading, trailing and repeated ones are dropped. */
+export interface ActionSheetDivider {
+    divider: true;
+}
+export const ACTION_SHEET_DIVIDER: ActionSheetDivider = { divider: true };
+
+export type ActionSheetEntry = ActionSheetAction | ActionSheetGroup | ActionSheetDivider;
 
 /** The part of Ionic's ActionSheetController that selectNestedAction needs (keeps this file testable). */
 export interface ActionSheetControllerLike {
@@ -87,6 +105,10 @@ export function isActionSheetGroup(entry: ActionSheetEntry): entry is ActionShee
     return Array.isArray((entry as ActionSheetGroup).actions);
 }
 
+export function isActionSheetDivider(entry: ActionSheetEntry): entry is ActionSheetDivider {
+    return (entry as ActionSheetDivider).divider === true;
+}
+
 /** Builds the label of a group action that is shown directly on level 1, e.g. 'Nutzung' + 'anzeigen'. */
 export type ActionLabelCombiner = (group: string, action: string) => string;
 export const combineActionLabel: ActionLabelCombiner = (group, action) => `${group} ${action}`;
@@ -95,19 +117,26 @@ export const combineActionLabel: ActionLabelCombiner = (group, action) => `${gro
  * Reduces the entries to what level 1 shows: empty groups disappear, and a group with only one
  * accessible action is not worth a second sheet — its action moves up to level 1 with a combined
  * label (e.g. a read-only user sees «Nutzung anzeigen» instead of «Nutzung…» → «… anzeigen»).
+ * Dividers survive only between two shown entries.
  */
 export function flattenActionSheetEntries(entries: ActionSheetEntry[], combine: ActionLabelCombiner = combineActionLabel): ActionSheetEntry[] {
     const result: ActionSheetEntry[] = [];
     for (const entry of entries) {
-        if (!isActionSheetGroup(entry)) {
+        if (isActionSheetDivider(entry)) {
+            if (result.length > 0 && !isActionSheetDivider(result[result.length - 1])) result.push(entry);
+        } else if (!isActionSheetGroup(entry)) {
             result.push(entry);
         } else if (entry.actions.length === 1) {
             const action = entry.actions[0];
-            result.push({ action: action.action, text: combine(entry.text, action.text), icon: action.icon ?? entry.icon });
+            const text = action.flatText ?? (action.isComplete ? action.text : combine(entry.text, action.text));
+            const lifted: ActionSheetAction = { action: action.action, text, icon: action.icon ?? entry.icon };
+            if (action.handler) lifted.handler = action.handler;
+            result.push(lifted);
         } else if (entry.actions.length > 1) {
             result.push(entry);
         }
     }
+    if (result.length > 0 && isActionSheetDivider(result[result.length - 1])) result.pop();
     return result;
 }
 
@@ -115,6 +144,7 @@ export function flattenActionSheetEntries(entries: ActionSheetEntry[], combine: 
  * Shows a two-level ActionSheet and resolves to the selected action identifier, or undefined when
  * the user cancelled (on either level) or there was nothing to offer. A group opens a second sheet
  * with its actions (labelled «… verb»); see flattenActionSheetEntries for the single-action rule.
+ * When level 1 uses dividers, one also separates the cancel button.
  * @param actionSheetController the Ionic controller
  * @param header the header of the first-level sheet
  * @param entries the actions and groups the current user is allowed to use
@@ -134,9 +164,11 @@ export async function selectNestedAction(
     if (level1.length === 0) return undefined;
 
     const options = createActionSheetOptions(header);
-    level1.forEach((entry, i) => options.buttons.push(isActionSheetGroup(entry) ?
-        createActionSheetButton(`group.${i}`, `${entry.text}…`, imgixBaseUrl, entry.icon) :
-        createActionSheetButton(entry.action, entry.text, imgixBaseUrl, entry.icon)));
+    level1.forEach((entry, i) => options.buttons.push(
+        isActionSheetDivider(entry) ? createActionSheetDivider() :
+        isActionSheetGroup(entry) ? createActionSheetButton(`group.${i}`, `${entry.text}…`, imgixBaseUrl, entry.icon) :
+        createActionButton(entry, entry.text, imgixBaseUrl)));
+    if (level1.some(isActionSheetDivider)) options.buttons.push(createActionSheetDivider());
     options.buttons.push(createActionSheetButton('cancel', cancelText, imgixBaseUrl, 'cancel'));
     const selected = await presentActionSheet(actionSheetController, options);
     if (!selected || selected === 'cancel') return undefined;
@@ -146,11 +178,17 @@ export async function selectNestedAction(
     if (!group || !isActionSheetGroup(group)) return undefined;
     const subOptions = createActionSheetOptions(group.text);
     for (const action of group.actions) {
-        subOptions.buttons.push(createActionSheetButton(action.action, `… ${action.text}`, imgixBaseUrl, action.icon));
+        subOptions.buttons.push(createActionButton(action, action.isComplete ? action.text : `… ${action.text}`, imgixBaseUrl));
     }
     subOptions.buttons.push(createActionSheetButton('cancel', cancelText, imgixBaseUrl, 'cancel'));
     const subSelected = await presentActionSheet(actionSheetController, subOptions);
     return !subSelected || subSelected === 'cancel' ? undefined : subSelected;
+}
+
+function createActionButton(action: ActionSheetAction, text: string, imgixBaseUrl: string): ActionSheetButton {
+    const button = createActionSheetButton(action.action, text, imgixBaseUrl, action.icon);
+    if (action.handler) button.handler = action.handler;
+    return button;
 }
 
 async function presentActionSheet(

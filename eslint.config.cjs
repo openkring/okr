@@ -97,7 +97,9 @@ module.exports = [
             // NewsWebcamPanel through a DYNAMIC import, so the news-center feature stays out of this chunk's static graph.
             { sourceTag: 'scope:org', onlyDependOnLibsWithTags: [...SCOPE_BASE('org'), 'scope:address', 'scope:finance', 'scope:membership', 'scope:ownership', 'scope:reservation', 'scope:social', 'scope:swisscities', 'scope:tenant', 'scope:vcard', 'scope:workrel'] },
             { sourceTag: 'scope:resource', onlyDependOnLibsWithTags: [...SCOPE_BASE('resource'), 'scope:reservation', 'scope:ownership'] },
-            { sourceTag: 'scope:membership', onlyDependOnLibsWithTags: [...SCOPE_BASE('membership'), 'scope:address', 'scope:chat', 'scope:finance', 'scope:ownership', 'scope:person', 'scope:swisscities', 'scope:vcard'] },
+            // scope:video — «Kontaktieren… → Video-Anruf starten» in the membership list: the launcher service comes in through
+            // a DYNAMIC import (lazyService), so the video feature stays out of this chunk's static graph.
+            { sourceTag: 'scope:membership', onlyDependOnLibsWithTags: [...SCOPE_BASE('membership'), 'scope:address', 'scope:chat', 'scope:finance', 'scope:ownership', 'scope:person', 'scope:swisscities', 'scope:vcard', 'scope:video'] },
             // scope:course — spec 1.132: the «Kurse» chip of a group calendar asks CourseService (data-access only), through a
             // DYNAMIC import (lazyService), so the course libs stay out of this chunk's static graph.
             // scope:user — the calevent store marks an event's activity as seen through SeenService

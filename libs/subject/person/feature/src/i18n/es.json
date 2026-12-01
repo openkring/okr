@@ -326,5 +326,15 @@
       "person": "Persona",
       "org": "Organización"
     }
+  },
+  "actions": {
+    "contact": "Contactar",
+    "videoCall": "Iniciar videollamada",
+    "copy": "Copiar",
+    "email": "dirección de correo electrónico",
+    "phone": "número de teléfono",
+    "personKey": "clave de la persona",
+    "copyPersonKey": "Copiar clave de la persona",
+    "personKeyConf": "La clave de la persona se ha copiado."
   }
 }

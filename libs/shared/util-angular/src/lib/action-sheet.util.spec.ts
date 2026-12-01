@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ActionSheetOptions } from '@ionic/angular/lazy';
 
-import { ActionSheetControllerLike, ActionSheetEntry, flattenActionSheetEntries, selectNestedAction } from './action-sheet.util';
+import { ACTION_SHEET_DIVIDER, ActionSheetControllerLike, ActionSheetEntry, flattenActionSheetEntries, selectNestedAction } from './action-sheet.util';
 
 vi.mock('@okr/shared-util-core', () => ({
   getSvgIconUrl: (base: string, name: string) => `${base}/${name}.svg`
@@ -45,6 +45,26 @@ describe('flattenActionSheetEntries', () => {
     expect(flattenActionSheetEntries(entries)).toEqual(entries);
   });
 
+  it('uses flatText, or a complete label as is, when an action moves up to level 1', () => {
+    expect(flattenActionSheetEntries([{ text: 'Kopieren', actions: [{ action: 'copy.email', text: 'E-Mail-Adresse', flatText: 'E-Mail kopieren' }] }]))
+      .toMatchObject([{ action: 'copy.email', text: 'E-Mail kopieren' }]);
+    expect(flattenActionSheetEntries([{ text: 'Kontaktieren', actions: [{ action: 'person.call', text: 'Anrufen', isComplete: true }] }]))
+      .toMatchObject([{ action: 'person.call', text: 'Anrufen' }]);
+  });
+
+  it('keeps the handler of an action that moves up to level 1', () => {
+    const handler = vi.fn();
+    const [lifted] = flattenActionSheetEntries([{ text: 'Kopieren', actions: [{ action: 'copy.email', text: 'E-Mail', handler }] }]);
+    expect(lifted).toMatchObject({ handler });
+  });
+
+  it('keeps dividers only between shown entries', () => {
+    const a = { action: 'a', text: 'A' };
+    const b = { action: 'b', text: 'B' };
+    const entries: ActionSheetEntry[] = [ACTION_SHEET_DIVIDER, a, ACTION_SHEET_DIVIDER, { text: 'Leer', actions: [] }, ACTION_SHEET_DIVIDER, b, ACTION_SHEET_DIVIDER];
+    expect(flattenActionSheetEntries(entries)).toEqual([a, ACTION_SHEET_DIVIDER, b]);
+  });
+
   it('uses the given label combiner', () => {
     const result = flattenActionSheetEntries([{ text: 'usage', actions: [view] }], (g, a) => `${a} ${g}`);
     expect(result[0]).toMatchObject({ text: 'anzeigen usage' });
@@ -74,6 +94,21 @@ describe('selectNestedAction', () => {
     expect(controller.shown[0].buttons.map(b => typeof b === 'string' ? b : b.text)).toEqual(['Nutzung…', 'Abbrechen']);
     expect(controller.shown[1].header).toBe('Nutzung');
     expect(controller.shown[1].buttons.map(b => typeof b === 'string' ? b : b.text)).toEqual(['… anzeigen', '… ändern', 'Abbrechen']);
+  });
+
+  it('shows complete labels without «…», separates cancel when dividers are used, and passes handlers on', async () => {
+    const handler = vi.fn();
+    const controller = fakeController(['group.2', 'person.call']);
+    const entries: ActionSheetEntry[] = [
+      { action: 'person.edit', text: 'Person ändern' },
+      ACTION_SHEET_DIVIDER,
+      { text: 'Kontaktieren', actions: [{ action: 'person.call', text: 'Anrufen', isComplete: true }, { action: 'copy.x', text: 'X', handler }] }
+    ];
+    expect(await selectNestedAction(controller, 'Aktionen', entries, 'Abbrechen', 'base')).toBe('person.call');
+    expect(controller.shown[0].buttons.map(b => typeof b === 'string' ? b : b.text)).toEqual(['Person ändern', '', 'Kontaktieren…', '', 'Abbrechen']);
+    expect(controller.shown[1].buttons.map(b => typeof b === 'string' ? b : b.text)).toEqual(['Anrufen', '… X', 'Abbrechen']);
+    const copyButton = controller.shown[1].buttons[1];
+    expect(typeof copyButton === 'string' ? undefined : copyButton.handler).toBe(handler);
   });
 
   it('resolves to undefined when cancelled on either level', async () => {

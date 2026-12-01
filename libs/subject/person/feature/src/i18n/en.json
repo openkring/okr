@@ -326,5 +326,15 @@
       "person": "Person",
       "org": "Organization"
     }
+  },
+  "actions": {
+    "contact": "Contact",
+    "videoCall": "Start video call",
+    "copy": "Copy",
+    "email": "email address",
+    "phone": "phone number",
+    "personKey": "person key",
+    "copyPersonKey": "Copy person key",
+    "personKeyConf": "The person key was copied."
   }
 }

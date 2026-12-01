@@ -41,6 +41,21 @@ export const MEMBERSHIP_I18N_KEYS = {
   send_group_email_error:         PFX + 'send.groupEmailError',
   call_phone:                     PFX + 'call.phone',
 
+  // the two-level ActionSheet of the membership list
+  action_membership:              PFX + 'actions.membership',
+  action_view:                    PFX + 'actions.view',
+  action_edit:                    PFX + 'actions.edit',
+  action_end:                     PFX + 'actions.end',
+  action_delete:                  PFX + 'actions.delete',
+  action_contact:                 PFX + 'actions.contact',
+  action_video_call:              PFX + 'actions.videoCall',
+  action_copy:                    PFX + 'actions.copy',
+  action_copy_email:              PFX + 'actions.email',
+  action_copy_phone:              PFX + 'actions.phone',
+  action_copy_person_key:         PFX + 'actions.personKey',
+  action_copy_person_key_flat:    PFX + 'actions.copyPersonKey',
+  action_copy_person_key_conf:    PFX + 'actions.personKeyConf',
+
   category_label:                 PFX + 'category.label.label',
   category_label_old:             PFX + 'category.label.old',
   category_label_new:             PFX + 'category.label.new',

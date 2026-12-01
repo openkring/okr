@@ -787,5 +787,20 @@
       "label": "Export for Clubdesk",
       "desc": "Members with address, date of birth, entry, category and status, prepared so that Clubdesk can read them in directly."
     }
+  },
+  "actions": {
+    "membership": "Membership",
+    "view": "view",
+    "edit": "edit",
+    "end": "end",
+    "delete": "delete",
+    "contact": "Contact",
+    "videoCall": "Start video call",
+    "copy": "Copy",
+    "email": "email address",
+    "phone": "phone number",
+    "personKey": "person key",
+    "copyPersonKey": "Copy person key",
+    "personKeyConf": "The person key was copied."
   }
 }

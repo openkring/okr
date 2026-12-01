@@ -1,8 +1,8 @@
 import { computed, inject, Injectable, Injector } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions } from '@ionic/angular';
+import { ActionSheetController } from '@ionic/angular';
 
 import { PersonModel, RoleName } from '@okr/shared-models';
-import { createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
+import { ACTION_SHEET_DIVIDER, ActionSheetAction, ActionSheetEntry, selectNestedAction } from '@okr/shared-util-angular';
 import { hasRole, isKioskOnly } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { resolveVcardCapability, VCARD_I18N_KEYS, VcardI18n } from '@okr/vcard-util';
@@ -46,75 +46,101 @@ export class PersonActionsService {
     return this.store.appStore.getDirectoryEntry(`person.${person.okey}`)?.favPhone ?? '';
   }
 
-  /** Shows the ActionSheet with the actions the user may run on the person, and runs the chosen one. */
+  /**
+   * Shows the two-level ActionSheet with the actions the user may run on the person, and runs the chosen one:
+   * «Person ändern/anzeigen», «Person löschen», «Kontaktieren…», «Kopieren…», then account, household, map, vCard.
+   * A group with a single action is shown as that action directly.
+   */
   public async show(person: PersonModel, actionSet: PersonActionSet = 'full'): Promise<void> {
-    const options = createActionSheetOptions(this.store.i18n.as_title());
-    await this.addButtons(options, person, actionSet);
-    await this.execute(options, person);
+    const entries = await this.getEntries(person, actionSet);
+    const action = await selectNestedAction(this.actionSheetController, this.store.i18n.as_title(), entries,
+      this.store.i18n.cancel(), this.imgixBaseUrl);
+    if (action) await this.execute(action, person);
   }
 
-  private async addButtons(options: ActionSheetOptions, person: PersonModel, actionSet: PersonActionSet): Promise<void> {
+  private async getEntries(person: PersonModel, actionSet: PersonActionSet): Promise<ActionSheetEntry[]> {
+    const i18n = this.store.i18n;
     const full = actionSet === 'full';
+    const entries: ActionSheetEntry[] = [];
+
+    // person
     if (!this.readOnly()) {
-      options.buttons.push(createActionSheetButton('person.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit'));
+      entries.push({ action: 'person.edit', text: i18n.update(), icon: 'edit' });
       if (full && this.hasRole('admin')) {
-        options.buttons.push(createActionSheetButton('person.delete', this.store.i18n.delete(), this.imgixBaseUrl, 'trash'));
+        entries.push({ action: 'person.delete', text: i18n.delete(), icon: 'trash' });
       }
     } else {  // registered user
-      options.buttons.push(createActionSheetButton('person.view', this.store.i18n.view(), this.imgixBaseUrl, 'eye-on'));
+      entries.push({ action: 'person.view', text: i18n.view(), icon: 'eye-on' });
     }
-    options.buttons.push(createActionSheetDivider());
+    entries.push(ACTION_SHEET_DIVIDER);
 
-    if (full) {
-      const isUser = await this.store.isPersonUser(person.okey);
-      // no direct chat to oneself
-      if (person.okey !== this.currentUser()?.personKey && isUser) {
-        options.buttons.push(createActionSheetButton('person.chat', this.store.i18n.send_message(), this.imgixBaseUrl, 'chatbubbles'));
-        // Video-Anruf (spec 1.187): same condition as the chat, plus the paid `video` block (fail-closed);
-        // a kiosk-only account cannot call (the server refuses it with 'no-account')
-        if (isVideoEnabledIn(this.store.appStore.appConfig()?.enabledFeatures) && !isKioskOnly(this.currentUser())) {
-          options.buttons.push(createActionSheetButton('person.videocall', this.store.i18n.send_video_call(), this.imgixBaseUrl, 'videocam'));
-        }
+    // Kontaktieren…
+    const email = this.favEmail(person);
+    const phone = this.favPhone(person);
+    const isUser = full ? await this.store.isPersonUser(person.okey) : false;
+    const contactActions: ActionSheetAction[] = [];
+    if (phone) {
+      contactActions.push({ action: 'person.call', text: i18n.call_phone(), isComplete: true, icon: 'tel' });
+    }
+    // no direct chat or call to oneself
+    if (full && isUser && person.okey !== this.currentUser()?.personKey) {
+      contactActions.push({ action: 'person.chat', text: i18n.send_message(), isComplete: true, icon: 'chatbubbles' });
+      // Video-Anruf (spec 1.187): same condition as the chat, plus the paid `video` block (fail-closed);
+      // a kiosk-only account cannot call (the server refuses it with 'no-account')
+      if (isVideoEnabledIn(this.store.appStore.appConfig()?.enabledFeatures) && !isKioskOnly(this.currentUser())) {
+        contactActions.push({ action: 'person.videocall', text: i18n.action_video_call(), isComplete: true, icon: 'videocam' });
       }
+    }
+    if (email) {
+      contactActions.push({ action: 'person.sendemail', text: i18n.send_email(), isComplete: true, icon: 'email' });
+    }
+    entries.push({ text: i18n.action_contact(), icon: 'chatbubbles', actions: contactActions });
+    entries.push(ACTION_SHEET_DIVIDER);
+
+    // Kopieren… — the handlers copy synchronously within the tap gesture (required for iOS clipboard access)
+    const copyActions: ActionSheetAction[] = [];
+    if (email) {
+      copyActions.push({ action: 'person.copyemail', text: i18n.action_copy_email(), flatText: i18n.copy_email(), icon: 'copy',
+        handler: () => { this.store.copy(email, i18n.copy_email_conf()); } });
+    }
+    if (phone) {
+      copyActions.push({ action: 'person.copyphone', text: i18n.action_copy_phone(), flatText: i18n.copy_phone(), icon: 'copy',
+        handler: () => { this.store.copy(phone, i18n.copy_phone_conf()); } });
+    }
+    if (this.hasRole('admin')) {
+      const personKey = person.okey;
+      copyActions.push({ action: 'person.copykey', text: i18n.action_copy_person_key(), flatText: i18n.action_copy_person_key_flat(), icon: 'copy',
+        handler: () => { this.store.copy(personKey, i18n.action_copy_person_key_conf()); } });
+    }
+    entries.push({ text: i18n.action_copy(), icon: 'copy', actions: copyActions });
+    entries.push(ACTION_SHEET_DIVIDER);
+
+    // further actions
+    if (full) {
       // open/close the user account — normally automatic on membership changes in the
       // default org, this is the manual override (spec 2026-08-12-membership-account-sync)
       if (this.hasRole('memberAdmin')) {
-        options.buttons.push(isUser
-          ? createActionSheetButton('person.closeAccount', this.store.i18n.close_account(), this.imgixBaseUrl, 'lock-closed')
-          : createActionSheetButton('person.openAccount', this.store.i18n.open_account(), this.imgixBaseUrl, 'person-add'));
+        entries.push(isUser
+          ? { action: 'person.closeAccount', text: i18n.close_account(), icon: 'lock-closed' }
+          : { action: 'person.openAccount', text: i18n.open_account(), icon: 'person-add' });
       }
       // Haushalte (spec 1.168 §7): create or edit the person's household
       if (this.hasRole('memberAdmin') || this.hasRole('privileged')) {
-        options.buttons.push(createActionSheetButton('person.household', this.householdI18n.action_edit(), this.imgixBaseUrl, 'people'));
+        entries.push({ action: 'person.household', text: this.householdI18n.action_edit(), icon: 'people' });
       }
     }
-    if (this.favEmail(person)) {
-      options.buttons.push(createActionSheetButton('person.copyemail', this.store.i18n.copy_email(), this.imgixBaseUrl, 'copy'));
-      options.buttons.push(createActionSheetButton('person.sendemail', this.store.i18n.send_email(), this.imgixBaseUrl, 'email'));
-    }
-    if (this.favPhone(person)) {
-      options.buttons.push(createActionSheetButton('person.copyphone', this.store.i18n.copy_phone(), this.imgixBaseUrl, 'copy'));
-      options.buttons.push(createActionSheetButton('person.call', this.store.i18n.call_phone(), this.imgixBaseUrl, 'tel'));
-    }
     if (person.favZipCode) {
-      options.buttons.push(createActionSheetButton('person.show', this.store.i18n.show_postal(), this.imgixBaseUrl, 'location'));
+      entries.push({ action: 'person.show', text: i18n.show_postal(), icon: 'location' });
     }
     if (resolveVcardCapability(this.currentUser()?.roles, 1).allowed) {
-      options.buttons.push(createActionSheetButton('person.vcard', this.vcardI18n.action_label(), this.imgixBaseUrl, 'download'));
+      entries.push({ action: 'person.vcard', text: this.vcardI18n.action_label(), icon: 'download' });
     }
-    options.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
-    if (options.buttons.length === 1) { // only cancel button
-      options.buttons = [];
-    }
+    return entries;
   }
 
-  private async execute(options: ActionSheetOptions, person: PersonModel): Promise<void> {
-    if (options.buttons.length === 0) return;
-    const actionSheet = await this.actionSheetController.create(options);
-    await actionSheet.present();
-    const { data } = await actionSheet.onDidDismiss();
-    if (!data) return;
-    switch (data.action) {
+  /** Runs the selected action; the copy actions already ran in their handlers. */
+  private async execute(action: string, person: PersonModel): Promise<void> {
+    switch (action) {
       case 'person.view':
         await this.store.edit(person, true);
         break;
@@ -130,14 +156,8 @@ export class PersonActionsService {
       case 'person.videocall':
         await this.injector.get(VideoCallLauncherService).start({ inviteeKeys: [person.okey], origin: 'person' });
         break;
-      case 'person.copyemail':
-        await this.store.copy(this.favEmail(person), this.store.i18n.copy_email_conf());
-        break;
       case 'person.sendemail':
         await this.store.sendEmail(this.favEmail(person));
-        break;
-      case 'person.copyphone':
-        await this.store.copy(this.favPhone(person), this.store.i18n.copy_phone_conf());
         break;
       case 'person.call':
         await this.store.call(this.favPhone(person));

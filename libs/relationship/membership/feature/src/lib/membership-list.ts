@@ -1,13 +1,14 @@
 import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar, IonBackdrop, IonNote, IonReorder, IonReorderGroup, ItemReorderEventDetail } from '@ionic/angular';
+import { ActionSheetController, IonAvatar, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar, IonBackdrop, IonNote, IonReorder, IonReorderGroup, ItemReorderEventDetail } from '@ionic/angular';
 
 import { TranslatePipe } from '@okr/shared-i18n';
 import { GroupModel, MembershipModel, NameDisplay, PersonModelName, RoleName, UserModel } from '@okr/shared-models';
 import { FullNamePipe, RellogPipe, SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner, ImgDirective } from '@okr/shared-ui';
-import { createActionSheetButton, createActionSheetDivider, createActionSheetOptions, error, keepDefaultTrue } from '@okr/shared-util-angular';
-import { DateFormat, getSvgIconUrl, getTodayStr, getYearList, hasRole, isOngoing, contextMenuId } from '@okr/shared-util-core';
+import { ACTION_SHEET_DIVIDER, ActionSheetAction, ActionSheetEntry, error, keepDefaultTrue, selectNestedAction } from '@okr/shared-util-angular';
+import { DateFormat, getTodayStr, getYearList, hasRole, isKioskOnly, isOngoing, contextMenuId } from '@okr/shared-util-core';
+import { isVideoEnabledIn } from '@okr/video-util';
 import { SIZE_SM } from '@okr/shared-constants';
 
 import { AvatarPipe } from '@okr/avatar-ui';
@@ -371,135 +372,148 @@ export class MembershipList {
   }
 
   /**
-   * Displays an ActionSheet with all possible actions on a Membership. Only actions are shown, that the user has permission for.
-   * After user selected an action this action is executed.
-   * @param membership 
+   * Displays the two-level ActionSheet on a membership: «Person ändern/anzeigen», «Mitgliedschaft…»,
+   * «Kontaktieren…», «Kopieren…». Only actions the user has permission for are shown; a group with a single
+   * action is shown as that action directly. After the user selected an action, it is executed.
+   * @param membership
    */
   protected async showActions(membership: MembershipModel): Promise<void> {
-    const actionSheetOptions = createActionSheetOptions(this.store.i18n.as_title());
-    await this.addActionSheetButtons(actionSheetOptions, membership);
-    await this.executeActions(actionSheetOptions, membership);
+    const entries = this.getActionEntries(membership);
+    const action = await selectNestedAction(this.actionSheetController, this.store.i18n.as_title(), entries,
+      this.store.i18n.cancel(), this.imgixBaseUrl);
+    if (!action) return;
+    await this.executeAction(action, membership);
+    this.cdr.markForCheck();
   }
 
   /**
-   * Fills the ActionSheet with all possible actions, considering the user permissions.
-   * @param membership 
+   * The entries of the ActionSheet, considering the user permissions.
+   * @param membership
    */
-  private async addActionSheetButtons(actionSheetOptions: ActionSheetOptions, membership: MembershipModel): Promise<void> {
-    // view/edit on membership and person
-    if (this.canChange(membership)) {
-      if (!this.group()) { // group memberships can not be edited
-        actionSheetOptions.buttons.push(createActionSheetButton('membership.edit', this.store.i18n.update_label(), this.imgixBaseUrl, 'edit'));
-      }
-      actionSheetOptions.buttons.push(createActionSheetButton('person.edit', this.store.i18n.person_update(), this.imgixBaseUrl, 'edit'));
-    } else { // registered
-      if (!this.group()) { // group memberships can not be viewed
-        actionSheetOptions.buttons.push(createActionSheetButton('membership.view', this.store.i18n.view_label(), this.imgixBaseUrl, 'eye-on'));
-      }
-      actionSheetOptions.buttons.push(createActionSheetButton('person.view', this.store.i18n.person_view(), this.imgixBaseUrl, 'eye-on'));
-    }
-    // no direct chat to oneself
-    if (membership.memberKey !== this.currentUser()?.personKey) {
-      actionSheetOptions.buttons.push(createActionSheetButton('person.chat', this.store.i18n.chat_open(), this.imgixBaseUrl, 'chatbubbles'));
-    }
-    actionSheetOptions.buttons.push(createActionSheetDivider());
+  private getActionEntries(membership: MembershipModel): ActionSheetEntry[] {
+    const i18n = this.store.i18n;
+    const canChange = this.canChange(membership);
+    const canDelete = this.canDelete(membership);
+    const isGroup = !!this.group();   // group memberships can not be edited, viewed, ended or recategorised
+    const isPersonMember = (membership.memberModelType ?? PersonModelName) === PersonModelName;
+    const isSelf = membership.memberKey === this.currentUser()?.personKey;
+    const entries: ActionSheetEntry[] = [];
 
-    // privileged operations on membership
-    if (this.canChange(membership) || this.canDelete(membership)) {
-      if (isOngoing(membership.dateOfExit) && !this.group()) {
-        actionSheetOptions.buttons.push(createActionSheetButton('membership.changecat', this.store.i18n.category_change_label(), this.imgixBaseUrl, 'mcatchange'));
-        actionSheetOptions.buttons.push(createActionSheetButton('membership.end', this.store.i18n.end_label(), this.imgixBaseUrl, 'stop-circle'));
-      }
-      if (this.canDelete(membership)) {
-        actionSheetOptions.buttons.push(createActionSheetButton('membership.delete', this.store.i18n.delete_label(), this.imgixBaseUrl, 'trash'));
-      }
-      actionSheetOptions.buttons.push(createActionSheetDivider());
-    }
+    // person
+    entries.push(canChange
+      ? { action: 'person.edit', text: i18n.person_update(), icon: 'edit' }
+      : { action: 'person.view', text: i18n.person_view(), icon: 'eye-on' });
+    entries.push(ACTION_SHEET_DIVIDER);
 
-    // finance operations
+    // Mitgliedschaft…
+    const membershipActions: ActionSheetAction[] = [];
+    if (!isGroup) {
+      membershipActions.push(canChange
+        ? { action: 'membership.edit', text: i18n.action_edit(), flatText: i18n.update_label(), icon: 'edit' }
+        : { action: 'membership.view', text: i18n.action_view(), flatText: i18n.view_label(), icon: 'eye-on' });
+    }
+    const canEnd = (canChange || canDelete) && isOngoing(membership.dateOfExit) && !isGroup;
+    if (canEnd) {
+      membershipActions.push({ action: 'membership.end', text: i18n.action_end(), flatText: i18n.end_label(), icon: 'stop-circle' });
+    }
+    if (canDelete) {
+      membershipActions.push({ action: 'membership.delete', text: i18n.action_delete(), flatText: i18n.delete_label(), icon: 'trash' });
+    }
+    if (canEnd) {
+      membershipActions.push({ action: 'membership.changecat', text: i18n.category_change_label(), isComplete: true, icon: 'mcatchange' });
+    }
     if (this.hasRole('treasurer')) {
-      actionSheetOptions.buttons.push(createActionSheetButton('invoice.create', this.store.i18n.invoice_create_label(), this.imgixBaseUrl, 'invoice'));
-      actionSheetOptions.buttons.push(createActionSheetDivider());
+      membershipActions.push({ action: 'invoice.create', text: i18n.invoice_create_label(), isComplete: true, icon: 'invoice' });
     }
+    entries.push({ text: i18n.action_membership(), icon: 'people', actions: membershipActions });
+    entries.push(ACTION_SHEET_DIVIDER);
 
-    // contact operations
-    actionSheetOptions.buttons.push(createActionSheetButton('download.vcard', this.store.i18n.download_vcard(), this.imgixBaseUrl, 'download'));
+    // Kontaktieren…
     const email = this.store.getEmail(membership);
-    if (email) {
-      // handler fires synchronously within the tap gesture — required for iOS clipboard access
-      actionSheetOptions.buttons.push({
-        text: this.store.i18n.copy_email_label(),
-        icon: getSvgIconUrl(this.imgixBaseUrl, 'copy'),
-        handler: () => { this.store.copy(email); }
-      });
-      actionSheetOptions.buttons.push(createActionSheetButton('person.sendemail', this.store.i18n.send_email(), this.imgixBaseUrl, 'email'));
-    }
     const phone = this.store.getPhone(membership);
+    const contactActions: ActionSheetAction[] = [];
     if (phone) {
-      // handler fires synchronously within the tap gesture — required for iOS clipboard access
-      actionSheetOptions.buttons.push({
-        text: this.store.i18n.copy_phone_label(),
-        icon: getSvgIconUrl(this.imgixBaseUrl, 'copy'),
-        handler: () => { this.store.copy(phone); }
-      });
-      actionSheetOptions.buttons.push(createActionSheetButton('person.call', this.store.i18n.call_phone(), this.imgixBaseUrl, 'tel'));
+      contactActions.push({ action: 'person.call', text: i18n.call_phone(), isComplete: true, icon: 'tel' });
     }
-    actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
-    if (actionSheetOptions.buttons.length === 1) { // only cancel button
-      actionSheetOptions.buttons = [];
+    if (!isSelf) { // no direct chat or call to oneself
+      contactActions.push({ action: 'person.chat', text: i18n.chat_open(), isComplete: true, icon: 'chatbubbles' });
+      // Video-Anruf (spec 1.187): only with the paid `video` block (fail-closed); a kiosk-only account cannot call
+      if (isPersonMember && isVideoEnabledIn(this.store.appStore.appConfig()?.enabledFeatures) && !isKioskOnly(this.currentUser())) {
+        contactActions.push({ action: 'person.videocall', text: i18n.action_video_call(), isComplete: true, icon: 'videocam' });
+      }
     }
+    if (email) {
+      contactActions.push({ action: 'person.sendemail', text: i18n.send_email(), isComplete: true, icon: 'email' });
+    }
+    entries.push({ text: i18n.action_contact(), icon: 'chatbubbles', actions: contactActions });
+    entries.push(ACTION_SHEET_DIVIDER);
+
+    // Kopieren… — the handlers copy synchronously within the tap gesture (required for iOS clipboard access)
+    const copyActions: ActionSheetAction[] = [];
+    if (email) {
+      copyActions.push({ action: 'copy.email', text: i18n.action_copy_email(), flatText: i18n.copy_email_label(), icon: 'copy',
+        handler: () => { this.store.copy(email, i18n.copy_email_conf()); } });
+    }
+    if (phone) {
+      copyActions.push({ action: 'copy.phone', text: i18n.action_copy_phone(), flatText: i18n.copy_phone_label(), icon: 'copy',
+        handler: () => { this.store.copy(phone, i18n.copy_phone_conf()); } });
+    }
+    if (isPersonMember && this.hasRole('admin')) {
+      const personKey = membership.memberKey;
+      copyActions.push({ action: 'copy.personKey', text: i18n.action_copy_person_key(), flatText: i18n.action_copy_person_key_flat(), icon: 'copy',
+        handler: () => { this.store.copy(personKey, i18n.action_copy_person_key_conf()); } });
+    }
+    copyActions.push({ action: 'download.vcard', text: i18n.download_vcard(), isComplete: true, icon: 'download' });
+    entries.push({ text: i18n.action_copy(), icon: 'copy', actions: copyActions });
+    return entries;
   }
 
   /**
-   * Displays the ActionSheet, waits for the user to select an action and executes the selected action.
-   * @param actionSheetOptions 
-   * @param membership 
+   * Executes the action selected on the ActionSheet. The copy actions already ran in their handlers.
+   * @param action the selected action identifier
+   * @param membership
    */
-  private async executeActions(actionSheetOptions: ActionSheetOptions, membership: MembershipModel): Promise<void> {
-    if (actionSheetOptions.buttons.length > 0) {
-      const actionSheet = await this.actionSheetController.create(actionSheetOptions);
-      await actionSheet.present();
-      const { data } = await actionSheet.onDidDismiss();
-      if (!data) return;
-      switch (data.action) {
-        case 'membership.delete':
-          await this.store.delete(membership, this.readOnly());
-          break;
-        case 'membership.edit':
-          await this.store.edit(membership, this.readOnly());
-          break;
-        case 'membership.view':
-          await this.store.edit(membership, true);
-          break;
-        case 'person.chat':
-          await this.store.chat(membership);
-          break;
-        case 'person.edit':
-          await this.store.editPerson(membership, this.readOnly());
-          break;
-        case 'person.view':
-          await this.store.editPerson(membership, true);
-          break;
-        case 'download.vcard':
-          await this.store.downloadVcard(membership);
-          break;
-        case 'membership.end':
-          await this.store.end(membership, undefined, this.readOnly());
-          break;
-        case 'membership.changecat':
-          await this.store.changeMembershipCategory(membership, this.readOnly());
-          break;
-        case 'invoice.create':
-          await this.store.createInvoice(membership);
-          break;
-        case 'person.sendemail':
-          await this.store.sendEmail(membership);
-          break;
-        case 'person.call':
-          await this.store.call(membership);
-          break;
-      }
-      this.cdr.markForCheck();
+  private async executeAction(action: string, membership: MembershipModel): Promise<void> {
+    switch (action) {
+      case 'membership.delete':
+        await this.store.delete(membership, this.readOnly());
+        break;
+      case 'membership.edit':
+        await this.store.edit(membership, this.readOnly());
+        break;
+      case 'membership.view':
+        await this.store.edit(membership, true);
+        break;
+      case 'person.chat':
+        await this.store.chat(membership);
+        break;
+      case 'person.videocall':
+        await this.store.videoCall(membership);
+        break;
+      case 'person.edit':
+        await this.store.editPerson(membership, this.readOnly());
+        break;
+      case 'person.view':
+        await this.store.editPerson(membership, true);
+        break;
+      case 'download.vcard':
+        await this.store.downloadVcard(membership);
+        break;
+      case 'membership.end':
+        await this.store.end(membership, undefined, this.readOnly());
+        break;
+      case 'membership.changecat':
+        await this.store.changeMembershipCategory(membership, this.readOnly());
+        break;
+      case 'invoice.create':
+        await this.store.createInvoice(membership);
+        break;
+      case 'person.sendemail':
+        await this.store.sendEmail(membership);
+        break;
+      case 'person.call':
+        await this.store.call(membership);
+        break;
     }
   }
 

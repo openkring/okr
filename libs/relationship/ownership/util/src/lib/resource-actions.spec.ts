@@ -14,7 +14,7 @@ const free: ResourceActionTarget = { hasResource: true, hasOwnership: false, isO
 
 /** entries as 'Group: action, action' / 'action' strings for compact assertions */
 function shape(entries: ReturnType<typeof getResourceActionEntries>): string[] {
-  return entries.map(e => 'actions' in e ? `${e.text}: ${e.actions.map(a => a.action).join(', ')}` : e.action);
+  return entries.map(e => 'actions' in e ? `${e.text}: ${e.actions.map(a => a.action).join(', ')}` : 'action' in e ? e.action : '—');
 }
 
 describe('getResourceActionEntries', () => {
@@ -63,7 +63,7 @@ describe('getResourceActionEntries', () => {
   });
 
   it('marks delete actions destructive by name', () => {
-    const all = getResourceActionEntries(admin, owned, labels).flatMap(e => 'actions' in e ? e.actions : [e]);
+    const all = getResourceActionEntries(admin, owned, labels).flatMap(e => 'actions' in e ? e.actions : 'action' in e ? [e] : []);
     expect(all.filter(a => a.action.endsWith('delete')).map(a => a.action)).toEqual(['resource.delete', 'ownership.delete']);
   });
 

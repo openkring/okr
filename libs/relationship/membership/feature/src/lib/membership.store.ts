@@ -97,6 +97,9 @@ export const _MembershipStore = signalStore(
     // Lazy: a static import here would drag matrix-js-sdk before the LCP (spec 1.49, F1).
     matrixService: lazyService(inject(Injector), () =>
       import('@okr/chat-data-access').then(m => m.MatrixChatService)),
+    // Lazy: the video feature (Jitsi call modal) is only needed once somebody starts a call.
+    videoCallLauncher: lazyService(inject(Injector), () =>
+      import('@okr/video-feature').then(m => m.VideoCallLauncherService)),
     activityService: inject(ActivityService),
     vcardExportService: inject(VcardExportService),
     personEditModal: inject(PERSON_EDIT_MODAL, { optional: true }),
@@ -460,6 +463,7 @@ export const _MembershipStore = signalStore(
         const parentKey = `${membership.memberModelType ?? 'person'}.${membership.memberKey}`;
         return store.appStore.getDirectoryEntry(parentKey)?.favPhone;
       },
+
 
       /******************************** actions ******************************************* */
       /**
@@ -1172,6 +1176,12 @@ export const _MembershipStore = signalStore(
         if (email) {
           return await browseUrl(`mailto:${email}`, '');
         }
+      },
+
+      /** Starts a video call with the member (spec 1.187); the launcher shows its own refusal toasts. */
+      async videoCall(membership: MembershipModel): Promise<void> {
+        const launcher = await store.videoCallLauncher();
+        await launcher.start({ inviteeKeys: [membership.memberKey], origin: 'person' });
       },
 
       async call(membership: MembershipModel): Promise<void> {

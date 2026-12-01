@@ -326,5 +326,15 @@
       "person": "Person",
       "org": "Organisation"
     }
+  },
+  "actions": {
+    "contact": "Kontaktieren",
+    "videoCall": "Video-Anruf starten",
+    "copy": "Kopieren",
+    "email": "E-Mail-Adresse",
+    "phone": "Telefonnummer",
+    "personKey": "Person-Key",
+    "copyPersonKey": "Person-Key kopieren",
+    "personKeyConf": "Der Person-Key wurde kopiert."
   }
 }

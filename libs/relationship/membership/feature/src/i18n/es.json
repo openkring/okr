@@ -787,5 +787,20 @@
       "label": "Exportar para Clubdesk",
       "desc": "Los miembros con dirección, fecha de nacimiento, ingreso, categoría y estado, preparados para que Clubdesk los pueda importar directamente."
     }
+  },
+  "actions": {
+    "membership": "Afiliación",
+    "view": "ver",
+    "edit": "editar",
+    "end": "finalizar",
+    "delete": "eliminar",
+    "contact": "Contactar",
+    "videoCall": "Iniciar videollamada",
+    "copy": "Copiar",
+    "email": "dirección de correo electrónico",
+    "phone": "número de teléfono",
+    "personKey": "clave de la persona",
+    "copyPersonKey": "Copiar clave de la persona",
+    "personKeyConf": "La clave de la persona se ha copiado."
   }
 }

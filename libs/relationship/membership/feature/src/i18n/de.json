@@ -787,5 +787,20 @@
       "label": "Export für Clubdesk",
       "desc": "Mitglieder mit Adresse, Geburtsdatum, Eintritt, Kategorie und Status, so aufbereitet, dass Clubdesk sie direkt einlesen kann."
     }
+  },
+  "actions": {
+    "membership": "Mitgliedschaft",
+    "view": "anzeigen",
+    "edit": "ändern",
+    "end": "beenden",
+    "delete": "löschen",
+    "contact": "Kontaktieren",
+    "videoCall": "Video-Anruf starten",
+    "copy": "Kopieren",
+    "email": "E-Mail-Adresse",
+    "phone": "Telefonnummer",
+    "personKey": "Person-Key",
+    "copyPersonKey": "Person-Key kopieren",
+    "personKeyConf": "Der Person-Key wurde kopiert."
   }
 }
