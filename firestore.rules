@@ -340,21 +340,25 @@ service cloud.firestore {
         && (ks.size() < 2 || mayUploadIntoFor(ks[1], ts, pk))
         && (ks.size() < 3 || mayUploadIntoFor(ks[2], ts, pk));
     }
-    // Remove one folder / move one key a -> b / add one folder: only folderKeys changes.
+    // Remove one folder / move one key a -> b / add one folder: only folderKeys changes. A doc in a
+    // learning room (its first folder) stays with content managers, like the other member branches.
     function docMemberFolderChangeOk(ok, nk, keys, ts, pk) {
       let gone = ok.removeAll(nk);
       let added = nk.removeAll(ok);
       return keys.hasOnly(['folderKeys'])
+        && !inLearningRoom(ok)
         && gone.size() + added.size() >= 1
         && gone.size() <= 1 && added.size() <= 1
         && nk.size() == ok.size() - gone.size() + added.size()
         && (gone.size() == 0 || mayUploadIntoFor(gone[0], ts, pk))
         && (added.size() == 0 || mayUploadIntoFor(added[0], ts, pk));
     }
-    // Restore an archived doc (the same content added again): new folderKeys == [k].
+    // Restore an archived doc (the same content added again): new folderKeys == [k]. Not out of a
+    // learning room (the archived doc keeps its folderKeys).
     function docMemberRestoreOk(o, n, keys, ts, pk) {
       return o.get('isArchived', false) == true
         && keys.hasOnly(['isArchived', 'folderKeys'])
+        && !inLearningRoom(o.get('folderKeys', []))
         && n.get('folderKeys', []).size() == 1
         && mayUploadIntoFor(n.folderKeys[0], ts, pk);
     }
