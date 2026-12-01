@@ -147,8 +147,25 @@ describe('withFixedEmergencyLook', () => {
     const disguised = { ...BUTTON_SECTION_SHAPE, name: 'x', content: { htmlContent: '', colSize: 6, position: ViewPosition.None },
       properties: config({ style: { ...config().style, label: 'Download', color: ColorIonic.Primary }, action: { type: ButtonAction.Emergency, url: '', altText: '' } }) } as ButtonSection;
     const shown = withFixedEmergencyLook(disguised);
-    expect(shown.properties.style).toMatchObject({ label: EMERGENCY_BUTTON_LABEL, color: ColorIonic.Danger, shape: 'round' });
+    expect(shown.properties.style).toMatchObject({ label: 'Download', color: ColorIonic.Danger, shape: 'round',
+      width: EMERGENCY_BUTTON_DIAMETER, height: EMERGENCY_BUTTON_DIAMETER });
     expect(shown.properties.icon.name).toBe('');
+  });
+
+  it('keeps the label the editor chose, and falls back to «Hilfe !» only when it is empty', () => {
+    const alarm = (label: string) => ({ ...BUTTON_SECTION_SHAPE, name: 'x', content: { htmlContent: '', colSize: 6, position: ViewPosition.None },
+      properties: config({ style: { ...config().style, label }, action: { type: ButtonAction.Emergency, url: '', altText: '' } }) } as ButtonSection);
+    expect(withFixedEmergencyLook(alarm('SOS')).properties.style.label).toBe('SOS');
+    expect(withFixedEmergencyLook(alarm('  ')).properties.style.label).toBe(EMERGENCY_BUTTON_LABEL);
+  });
+
+  it('keeps a round size the editor chose, and falls back to about 2 cm for any other', () => {
+    const sized = (width: string, height: string) => ({ ...BUTTON_SECTION_SHAPE, name: 'x', content: { htmlContent: '', colSize: 6, position: ViewPosition.None },
+      properties: config({ style: { ...config().style, shape: 'round', width, height }, action: { type: ButtonAction.Emergency, url: '', altText: '' } }) } as ButtonSection);
+    expect(withFixedEmergencyLook(sized('92', '92')).properties.style).toMatchObject({ width: '92', height: '92' });
+    expect(withFixedEmergencyLook(sized('48', '48')).properties.style).toMatchObject({ width: '48', height: '48' });
+    expect(withFixedEmergencyLook(sized('auto', '44')).properties.style).toMatchObject({ width: EMERGENCY_BUTTON_DIAMETER, height: EMERGENCY_BUTTON_DIAMETER });
+    expect(withFixedEmergencyLook(sized('300', '20')).properties.style).toMatchObject({ width: EMERGENCY_BUTTON_DIAMETER, height: EMERGENCY_BUTTON_DIAMETER });
   });
 
   it('leaves any other button as it is', () => {
