@@ -82,6 +82,17 @@ export class DocumentService {
   }
 
   /**
+   * Change ONLY the folder membership of a document (add a folder, or restore an archived one into
+   * a folder) and recompute its search index. Writes just `folderKeys`, `index` and, for a restore,
+   * `isArchived` — the only keys the rules let a member change on a document of someone else
+   * (spec 1.190 §5.7–5.8); update() would re-send the whole model and be refused.
+   */
+  public async updateFolderMembership(document: DocumentModel, patch: { folderKeys: string[]; isArchived?: false }): Promise<string | undefined> {
+    const index = getDocumentIndex({ ...document, ...patch });
+    return await this.firestoreService.updateFields(DocumentCollection, document.okey, { ...patch, index }, this.i18n.update_error(), this.i18n.update_conf());
+  }
+
+  /**
    * Delete an existing document in the database by archiving it.
    * @param document the DocumentModel to be deleted.
    */

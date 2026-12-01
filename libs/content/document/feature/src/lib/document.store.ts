@@ -387,8 +387,14 @@ export const DocumentStore = signalStore(
           let existing: DocumentModel | undefined | 'unreadable';
           try {
             existing = await firstValueFrom(store.documentService.read(hash));
-          } catch {
-            existing = 'unreadable'; // refused read: the content belongs to another tenant
+          } catch (ex) {
+            // permission-denied = the content belongs to another tenant; anything else (offline,
+            // App Check) says nothing about ownership: abort this file rather than guess
+            if ((ex as { code?: string })?.code !== 'permission-denied') {
+              console.error(`DocumentStore.addFiles: could not read ${file.name} (${hash})`, ex);
+              continue;
+            }
+            existing = 'unreadable';
           }
           const plan = planUpload(hash, existing, folderKey);
           if (plan.op === 'create') {
@@ -401,9 +407,9 @@ export const DocumentStore = signalStore(
             });
             await store.documentService.create(doc, currentUser);
           } else if (plan.op === 'addFolder' && existing && existing !== 'unreadable') {
-            await store.documentService.update({ ...existing, folderKeys: [...(existing.folderKeys ?? []), folderKey] }, currentUser);
+            await store.documentService.updateFolderMembership(existing, { folderKeys: [...(existing.folderKeys ?? []), folderKey] });
           } else if (plan.op === 'restore' && existing && existing !== 'unreadable') {
-            await store.documentService.update({ ...existing, isArchived: false, folderKeys: [folderKey] }, currentUser);
+            await store.documentService.updateFolderMembership(existing, { isArchived: false, folderKeys: [folderKey] });
           } else if (plan.op === 'refused') {
             console.warn(`DocumentStore.addFiles: ${file.name} belongs to another tenant, skipped`);
           }
