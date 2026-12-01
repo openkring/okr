@@ -21,6 +21,16 @@
     },
     "multiple": {
       "title": "Subir documentos"
+    },
+    "skip": {
+      "refused": {
+        "one": "No se pudo subir «{file}».",
+        "many": "No se pudieron subir {count} archivos: {files}."
+      },
+      "exists": {
+        "one": "«{file}» ya existe.",
+        "many": "{count} archivos ya existen: {files}."
+      }
     }
   },
   "delete": {

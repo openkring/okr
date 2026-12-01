@@ -1,5 +1,5 @@
 import { DocumentModel } from '@okr/shared-models';
-import { getFullName, resolveMimeType, sanitizeFileName } from '@okr/shared-util-core';
+import { fill, getFullName, resolveMimeType, sanitizeFileName } from '@okr/shared-util-core';
 
 /**
  * The one way an uploaded file becomes a DocumentModel — shared by the app (DocumentStore.addFiles)
@@ -16,17 +16,42 @@ export function contentDocumentPath(tenantId: string, sha256: string, fileName: 
 export type UploadPlan = { op: 'create' } | { op: 'addFolder' } | { op: 'restore' } | { op: 'none' } | { op: 'refused' };
 
 /**
- * What to do with a file whose content hash is `sha256`.
+ * What to do with a file whose content hash is `sha256`, uploaded by a user of `tenantId`.
  * `existing` is the document stored under that key: undefined = none, 'unreadable' = the read was
  * refused (the content belongs to another tenant — never create a second document, never touch it).
- * `folderKey` '' = no folder (virtual root): nothing to add the document to.
+ * A readable document that is not of `tenantId` (a multi-tenant user reading another tenant's doc,
+ * or a `system` doc) is refused the same way.
+ * `folderKey` '' = no folder (virtual root): a live document stays as it is, an archived one is
+ * restored with no folder (only content managers reach the root; the rules admit them).
  */
-export function planUpload(sha256: string, existing: DocumentModel | undefined | 'unreadable', folderKey: string): UploadPlan {
+export function planUpload(sha256: string, existing: DocumentModel | undefined | 'unreadable', folderKey: string, tenantId: string): UploadPlan {
   if (existing === 'unreadable') return { op: 'refused' };
   if (!existing) return { op: 'create' };
-  if (!folderKey) return { op: 'none' };
+  if (!(existing.tenants ?? []).includes(tenantId)) return { op: 'refused' };
   if (existing.isArchived) return { op: 'restore' };
+  if (!folderKey) return { op: 'none' };
   return (existing.folderKeys ?? []).includes(folderKey) ? { op: 'none' } : { op: 'addFolder' };
+}
+
+/** The four (already translated) templates of uploadSkipMessage; `{file}`, `{count}`, `{files}` are filled in. */
+export interface UploadSkipTexts {
+  refusedOne: string;
+  refusedMany: string;
+  existsOne: string;
+  existsMany: string;
+}
+
+/**
+ * One message for a batch of uploads that summarises the skipped files: first the refused ones,
+ * then those that were already there. '' when nothing was skipped.
+ */
+export function uploadSkipMessage(refused: string[], existing: string[], texts: UploadSkipTexts): string {
+  const part = (names: string[], one: string, many: string): string =>
+    names.length === 0 ? ''
+      : names.length === 1 ? fill(one, { file: names[0] })
+        : fill(many, { count: names.length, files: names.join(', ') });
+  return [part(refused, texts.refusedOne, texts.refusedMany), part(existing, texts.existsOne, texts.existsMany)]
+    .filter((p) => p !== '').join(' ');
 }
 
 export interface UploadedDocumentInput {
@@ -49,8 +74,10 @@ function nextVersion(prior: DocumentModel, today: string): string {
   return m ? `${m[1]}.${Number(m[2]) + 1}` : today;
 }
 
+/** Throws when `prior` has the same content (its okey is `input.hash`): a version cannot be its own prior. */
 export function buildUploadedDocument(input: UploadedDocumentInput): DocumentModel {
   const { prior } = input;
+  if (prior?.okey === input.hash) throw new Error(`buildUploadedDocument: ${input.hash} cannot be a new version of itself`);
   const baseName = input.fileName.replace(/\.[^./]+$/, '') || input.fileName;
   const doc = new DocumentModel(input.tenantId);
   doc.okey = input.hash;

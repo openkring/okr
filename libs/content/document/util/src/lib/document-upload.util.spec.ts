@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DocumentModel } from '@okr/shared-models';
-import { buildUploadedDocument, contentDocumentPath, planUpload, UploadedDocumentInput } from './document-upload.util';
+import { buildUploadedDocument, contentDocumentPath, planUpload, UploadedDocumentInput, uploadSkipMessage, UploadSkipTexts } from './document-upload.util';
 
 const HASH = 'a'.repeat(64);
 const input = (over: Partial<UploadedDocumentInput> = {}): UploadedDocumentInput => ({
@@ -44,13 +44,45 @@ describe('buildUploadedDocument', () => {
 });
 
 describe('planUpload', () => {
-  it('create when nothing exists', () => expect(planUpload(HASH, undefined, 'f1')).toEqual({ op: 'create' }));
-  it('refused when the read was refused', () => expect(planUpload(HASH, 'unreadable', 'f1')).toEqual({ op: 'refused' }));
-  it('none when already in the folder', () => expect(planUpload(HASH, doc({ folderKeys: ['f1'] }), 'f1')).toEqual({ op: 'none' }));
-  it('addFolder when live and not in the folder', () => expect(planUpload(HASH, doc({ folderKeys: ['f2'] }), 'f1')).toEqual({ op: 'addFolder' }));
-  it('restore when archived', () => expect(planUpload(HASH, doc({ isArchived: true, folderKeys: ['f2'] }), 'f1')).toEqual({ op: 'restore' }));
-  it('create for new and none for existing at the virtual root', () => {
-    expect(planUpload(HASH, undefined, '')).toEqual({ op: 'create' });
-    expect(planUpload(HASH, doc(), '')).toEqual({ op: 'none' });
+  const T = 'scs';
+  it('create when nothing exists', () => expect(planUpload(HASH, undefined, 'f1', T)).toEqual({ op: 'create' }));
+  it('refused when the read was refused', () => expect(planUpload(HASH, 'unreadable', 'f1', T)).toEqual({ op: 'refused' }));
+  it('none when already in the folder', () => expect(planUpload(HASH, doc({ folderKeys: ['f1'] }), 'f1', T)).toEqual({ op: 'none' }));
+  it('addFolder when live and not in the folder', () => expect(planUpload(HASH, doc({ folderKeys: ['f2'] }), 'f1', T)).toEqual({ op: 'addFolder' }));
+  it('restore when archived', () => expect(planUpload(HASH, doc({ isArchived: true, folderKeys: ['f2'] }), 'f1', T)).toEqual({ op: 'restore' }));
+  it('create for new and none for a live doc at the virtual root', () => {
+    expect(planUpload(HASH, undefined, '', T)).toEqual({ op: 'create' });
+    expect(planUpload(HASH, doc(), '', T)).toEqual({ op: 'none' });
+  });
+  it('restore for an archived doc at the virtual root (I2)', () => {
+    expect(planUpload(HASH, doc({ isArchived: true, folderKeys: ['f2'] }), '', T)).toEqual({ op: 'restore' });
+  });
+  it('refused for a doc of another tenant or a system doc (I3)', () => {
+    expect(planUpload(HASH, doc({ tenants: ['t2'], folderKeys: ['f2'] }), 'f1', T)).toEqual({ op: 'refused' });
+    expect(planUpload(HASH, doc({ tenants: ['system'] }), 'f1', T)).toEqual({ op: 'refused' });
+    expect(planUpload(HASH, doc({ tenants: ['t2'], isArchived: true }), '', T)).toEqual({ op: 'refused' });
+    expect(planUpload(HASH, doc({ tenants: ['t2', 'scs'], folderKeys: ['f2'] }), 'f1', T)).toEqual({ op: 'addFolder' });
+  });
+});
+
+describe('buildUploadedDocument self-loop', () => {
+  it('throws when the prior has the same content (its okey is the hash)', () => {
+    expect(() => buildUploadedDocument(input({ prior: doc({ okey: HASH }) }))).toThrow();
+  });
+});
+
+describe('uploadSkipMessage (I4)', () => {
+  const texts: UploadSkipTexts = {
+    refusedOne: '«{file}» refused.', refusedMany: '{count} refused: {files}.',
+    existsOne: '«{file}» exists.', existsMany: '{count} exist: {files}.',
+  };
+  it('is empty when nothing was skipped', () => expect(uploadSkipMessage([], [], texts)).toBe(''));
+  it('names a single file', () => {
+    expect(uploadSkipMessage(['a.pdf'], [], texts)).toBe('«a.pdf» refused.');
+    expect(uploadSkipMessage([], ['b.pdf'], texts)).toBe('«b.pdf» exists.');
+  });
+  it('counts and lists several files, refused first', () => {
+    expect(uploadSkipMessage(['a.pdf', 'b.pdf'], ['c.pdf', 'd.pdf'], texts))
+      .toBe('2 refused: a.pdf, b.pdf. 2 exist: c.pdf, d.pdf.');
   });
 });

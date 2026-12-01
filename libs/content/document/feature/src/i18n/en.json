@@ -21,6 +21,16 @@
     },
     "multiple": {
       "title": "Upload documents"
+    },
+    "skip": {
+      "refused": {
+        "one": "“{file}” could not be uploaded.",
+        "many": "{count} files could not be uploaded: {files}."
+      },
+      "exists": {
+        "one": "“{file}” already exists.",
+        "many": "{count} files already exist: {files}."
+      }
     }
   },
   "delete": {

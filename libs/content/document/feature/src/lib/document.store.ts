@@ -1,6 +1,6 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { AlertController, ModalController } from '@ionic/angular';
+import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { Browser } from '@capacitor/browser';
 import { firstValueFrom, Observable, of } from 'rxjs';
@@ -10,11 +10,11 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { CategoryListModel, DocumentCollection, DocumentModel, DocumentModelName, FolderModel } from '@okr/shared-models';
 import { chipMatches, debugItemLoaded, debugListLoaded, fileName, getFileHash, getSystemQuery, getTodayStr, nameMatches } from '@okr/shared-util-core';
-import { confirm, AppNavigationService, downloadFile, okrPrompt } from '@okr/shared-util-angular';
+import { confirm, AppNavigationService, downloadFile, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
 import { DocumentService } from '@okr/content-document-data-access';
-import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planUpload } from '@okr/content-document-util';
+import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planUpload, uploadSkipMessage } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
 import { canWriteFolderDirectly, FOLDER_I18N_KEYS, FolderI18n, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
@@ -78,6 +78,7 @@ export const DocumentStore = signalStore(
     appNavigationService: inject(AppNavigationService),
     modalController: inject(ModalController),
     alertController: inject(AlertController),
+    toastController: inject(ToastController),
     documentService: inject(DocumentService),
     folderService: inject(FolderService),
     uploadService: inject(UploadService),
@@ -380,6 +381,9 @@ export const DocumentStore = signalStore(
         const tenantId = store.tenantId();
         const folderKey = store.listId().startsWith('f:') ? store.listId().substring(2) : '';
         const author = { personKey: currentUser.personKey, firstName: currentUser.firstName, lastName: currentUser.lastName };
+        // skipped files, summarised in one toast after the batch
+        const refused: string[] = [];
+        const present: string[] = [];
 
         for (const file of files) {
           // the content hash is the document's key: the same content is the same document
@@ -396,7 +400,7 @@ export const DocumentStore = signalStore(
             }
             existing = 'unreadable';
           }
-          const plan = planUpload(hash, existing, folderKey);
+          const plan = planUpload(hash, existing, folderKey, tenantId);
           if (plan.op === 'create') {
             const fullPath = contentDocumentPath(store.tenantId(), hash, file.name);
             const downloadUrl = await store.uploadService.uploadFile(file, fullPath, file.name);
@@ -409,12 +413,20 @@ export const DocumentStore = signalStore(
           } else if (plan.op === 'addFolder' && existing && existing !== 'unreadable') {
             await store.documentService.updateFolderMembership(existing, { folderKeys: [...(existing.folderKeys ?? []), folderKey] });
           } else if (plan.op === 'restore' && existing && existing !== 'unreadable') {
-            await store.documentService.updateFolderMembership(existing, { isArchived: false, folderKeys: [folderKey] });
+            // at the virtual root (only content managers get there) the document comes back without a folder
+            await store.documentService.updateFolderMembership(existing, { isArchived: false, folderKeys: folderKey ? [folderKey] : [] });
           } else if (plan.op === 'refused') {
-            console.warn(`DocumentStore.addFiles: ${file.name} belongs to another tenant, skipped`);
+            refused.push(file.name);
+          } else if (plan.op === 'none') {
+            present.push(file.name);
           }
         }
         store.documentsResource.reload();
+        const skipped = uploadSkipMessage(refused, present, {
+          refusedOne: store.i18n.upload_skip_refused_one(), refusedMany: store.i18n.upload_skip_refused_many(),
+          existsOne: store.i18n.upload_skip_exists_one(), existsMany: store.i18n.upload_skip_exists_many(),
+        });
+        if (skipped) await showToast(store.toastController, skipped);
       },
 
       /**

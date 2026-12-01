@@ -21,6 +21,16 @@
     },
     "multiple": {
       "title": "Dokumente hochladen"
+    },
+    "skip": {
+      "refused": {
+        "one": "«{file}» konnte nicht hochgeladen werden.",
+        "many": "{count} Dateien konnten nicht hochgeladen werden: {files}."
+      },
+      "exists": {
+        "one": "«{file}» ist bereits vorhanden.",
+        "many": "{count} Dateien sind bereits vorhanden: {files}."
+      }
     }
   },
   "delete": {

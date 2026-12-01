@@ -21,6 +21,16 @@
     },
     "multiple": {
       "title": "Téléverser des documents"
+    },
+    "skip": {
+      "refused": {
+        "one": "« {file} » n’a pas pu être téléversé.",
+        "many": "{count} fichiers n’ont pas pu être téléversés : {files}."
+      },
+      "exists": {
+        "one": "« {file} » existe déjà.",
+        "many": "{count} fichiers existent déjà : {files}."
+      }
     }
   },
   "delete": {

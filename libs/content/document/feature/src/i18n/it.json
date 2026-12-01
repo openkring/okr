@@ -21,6 +21,16 @@
     },
     "multiple": {
       "title": "Carica documenti"
+    },
+    "skip": {
+      "refused": {
+        "one": "Non è stato possibile caricare «{file}».",
+        "many": "Non è stato possibile caricare {count} file: {files}."
+      },
+      "exists": {
+        "one": "«{file}» esiste già.",
+        "many": "{count} file esistono già: {files}."
+      }
     }
   },
   "delete": {
