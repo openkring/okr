@@ -46,7 +46,7 @@ vi.mock('firebase-admin/firestore', () => ({
   }),
 }));
 
-import { blankedBody, dispatch, OutboxDoc } from './outbox';
+import { attachmentPayload, attachmentsOf, blankedBody, dispatch, OutboxDoc } from './outbox';
 
 const PERSON = 'anna';
 
@@ -116,5 +116,22 @@ describe('blankedBody', () => {
   it('blanks only a transient body', () => {
     expect(blankedBody(doc({ body: 'x', transient: '1' }))).toEqual({ 'payload.body': '' });
     expect(blankedBody(doc({ body: 'x' }))).toEqual({});
+  });
+});
+
+describe('mail attachment in the payload', () => {
+  const ics = { filename: 'termin.ics', contentType: 'text/calendar; charset=utf-8', content: 'BEGIN:VCALENDAR\r\nSUMMARY:Rudern äöü\r\nEND:VCALENDAR' };
+
+  it('round-trips the bytes, name and type', () => {
+    const [att] = attachmentsOf(attachmentPayload(ics));
+    expect(attachmentsOf(attachmentPayload(ics))).toHaveLength(1);
+    expect(att.filename).toBe('termin.ics');
+    expect(att.contentType).toBe('text/calendar; charset=utf-8');
+    expect(att.content.toString('utf8')).toBe(ics.content);
+  });
+
+  it('adds nothing without an attachment', () => {
+    expect(attachmentPayload(undefined)).toEqual({});
+    expect(attachmentsOf({})).toEqual([]);
   });
 });

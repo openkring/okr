@@ -21,9 +21,11 @@ import { DateFormat, getTodayStr, toDeliveryChannels } from '@okr/shared-util-co
 
 import { PushPayload, appNameFor, pushToPersons, selectUserDocs } from '../srv/push';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
-import { OutboxDoc, WorkflowOutboxCollection } from '../workflow/outbox';
+import { MailAttachment, OutboxDoc, WorkflowOutboxCollection, attachmentPayload } from '../workflow/outbox';
 import { Brand } from './mail';
 import { caleventDeepLink } from './recipients';
+
+export type { MailAttachment };
 
 export interface ChannelChoice { push: boolean; email: boolean }
 
@@ -93,7 +95,7 @@ export interface NotifyRequest {
   tenantId: string;
   push: PushPayload;
   /** Built per recipient, because the invitation links are personal. */
-  email: (personKey: string) => { subject: string; html: string };
+  email: (personKey: string) => { subject: string; html: string; attachment?: MailAttachment };
   /** Outbox ruleKey, `calevent:<okey>`. */
   ruleKey: string;
   /** true: a person without an account in the tenant is still emailed (invitations only). */
@@ -117,10 +119,10 @@ export async function notifyPersons(req: NotifyRequest): Promise<{ pushed: numbe
       if (!choice.email) return;
       const to = await deps.emailFor(personKey, req.tenantId);
       if (!to) return;
-      const { subject, html } = req.email(personKey);
+      const { subject, html, attachment } = req.email(personKey);
       const doc: OutboxDoc = {
         tenants: [req.tenantId], kind: 'sendEmail', ruleKey: req.ruleKey, day, state: 'pending',
-        payload: { to, subject, body: html, template: '' },
+        payload: { to, subject, body: html, template: '', ...attachmentPayload(attachment) },
       };
       await db.collection(WorkflowOutboxCollection).add(doc);
       mailed += 1;

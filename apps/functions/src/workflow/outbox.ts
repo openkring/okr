@@ -19,7 +19,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 import { getAppEmailConfig, getEmailProvider } from '../auth/email-templates';
-import { sendEmailViaProvider } from '../auth/email-transport';
+import { EmailAttachment, sendEmailViaProvider } from '../auth/email-transport';
 import { activeGroupMemberKeys, ensurePersonInRoom, MATRIX_HOMESERVER, matrixAdminToken, resolveChatRoomForPerson } from '../matrix-simple/shared';
 import { logWorkflowActivity } from './activity';
 import { matrixBotToken, postGroupChatMessage, sendBotDirectMessage } from './matrix-bot';
@@ -42,6 +42,30 @@ export interface OutboxDoc {
   error?: string;
   /** `transient: '1'`: the `body` is blanked once the row is handled (chat content, TOC 1.139). */
   payload: Record<string, string>;
+}
+
+/** One UTF-8 text attachment (e.g. an .ics file) that travels through the outbox. */
+export type MailAttachment = { filename: string; contentType: string; content: string };
+
+/** The outbox payload is Record<string,string>, so the bytes travel as base64. {} without an attachment. */
+export function attachmentPayload(a: MailAttachment | undefined): Record<string, string> {
+  if (!a) return {};
+  return {
+    attachmentName: a.filename,
+    attachmentType: a.contentType,
+    attachmentBase64: Buffer.from(a.content, 'utf8').toString('base64'),
+  };
+}
+
+/** The attachments a payload carries; [] when it has none. */
+export function attachmentsOf(payload: Record<string, string>): EmailAttachment[] {
+  const base64 = payload['attachmentBase64'];
+  if (!base64) return [];
+  return [{
+    filename: payload['attachmentName'] || 'attachment',
+    contentType: payload['attachmentType'] || 'application/octet-stream',
+    content: Buffer.from(base64, 'base64'),
+  }];
 }
 
 const EMAIL_SECRETS = ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS'];
@@ -86,12 +110,14 @@ export async function dispatch(doc: OutboxDoc): Promise<void> {
   switch (doc.kind) {
     case 'sendEmail': {
       const from = (await getAppEmailConfig(tenantId)).from;
+      const attachments = attachmentsOf(p);
       await sendEmailViaProvider(await getEmailProvider(tenantId), {
         from,
         to: [p['to']],
         subject: p['subject'],
         html: p['body'],
         template: p['template'] || undefined,
+        ...(attachments.length > 0 ? { attachments } : {}),
       });
       // Recipient count, not the address — PII (privacy inventory §7.2).
       logger.info(`${CF_NAME}: rule ${doc.ruleKey} mailed 1 recipient (tenant ${tenantId})`);
