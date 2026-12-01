@@ -53,7 +53,7 @@ export function parseFilesConfig(listId: string, get: (name: string) => string |
     recursive: flag(get('recursive'), d.recursive),
     types: csv(get('types')),
     tags: csv(get('tags')).join(','),
-    namePattern: (get('name') ?? '').trim(),
+    namePattern: (get('name') ?? '').trim().slice(0, NAME_PATTERN_MAX_LENGTH),
     mime: parseMimeFilter(get('mime') ?? undefined),
     view: view === 'grid' || view === 'list' ? view : d.view,
     sort: sort && SORT_FIELDS.includes(sort) ? sort : d.sort,
@@ -92,18 +92,32 @@ export function filesConfigUrl(config: FilesConfig, contextMenuName = 'c-documen
   return query ? `${path}?${query}` : path;
 }
 
+/** The longest name pattern a view keeps (as the form enforces); a longer one from a link is cut. */
+export const NAME_PATTERN_MAX_LENGTH = 50;
+
 /**
  * Does a name match the glob? `*` = any run of characters, `?` = one character, case-insensitive,
  * whole name. A pattern without wildcards matches as a substring, the way a search box behaves.
  * An empty pattern matches everything.
+ *
+ * No RegExp: a pattern arrives in a link (`?name=`), and `*a*a*a…` compiled to a regex backtracks
+ * badly. This is the classic two-pointer matcher, at most name × pattern steps, on a pattern cut to
+ * NAME_PATTERN_MAX_LENGTH.
  */
 export function matchesNamePattern(name: string | undefined, pattern: string | undefined): boolean {
-  const glob = (pattern ?? '').trim();
+  const glob = (pattern ?? '').trim().slice(0, NAME_PATTERN_MAX_LENGTH).toLowerCase();
   if (!glob) return true;
   const value = (name ?? '').toLowerCase();
-  if (!/[*?]/.test(glob)) return value.includes(glob.toLowerCase());
-  const source = glob.toLowerCase().split('').map(c => c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&')).join('');
-  return new RegExp(`^${source}$`).test(value);
+  if (!glob.includes('*') && !glob.includes('?')) return value.includes(glob);
+  let v = 0, g = 0, starG = -1, starV = 0;
+  while (v < value.length) {
+    if (g < glob.length && (glob[g] === '?' || glob[g] === value[v])) { v++; g++; }
+    else if (g < glob.length && glob[g] === '*') { starG = g++; starV = v; }
+    else if (starG >= 0) { g = starG + 1; v = ++starV; }
+    else return false;
+  }
+  while (g < glob.length && glob[g] === '*') g++;
+  return g === glob.length;
 }
 
 /** Does the document's file name OR title match the glob (see `matchesNamePattern`)? */

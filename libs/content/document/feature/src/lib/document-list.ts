@@ -705,6 +705,7 @@ export class DocumentList {
     } else if (mime === 'application/pdf' && document.url) {
       await showPdfView(this.modalController, document.url, {
         title: document.title || fileName(document.fullPath), open: this.store.i18n.viewer_open(), download: this.store.i18n.download(),
+        notFramed: this.store.i18n.viewer_not_framed(),
       });
     } else if (mime.startsWith('video/')) {
       await this.openVideo(document);

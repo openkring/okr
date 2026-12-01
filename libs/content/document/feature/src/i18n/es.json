@@ -382,6 +382,7 @@
     "linkCopied": "El enlace está copiado.",
     "videoError": "El vídeo no se puede reproducir ahora mismo.",
     "videoUnavailable": "El vídeo no está disponible ahora mismo. Inténtalo más tarde, por favor.",
-    "videoPending": "El vídeo aún se está preparando. Vuelve a mirar en unos minutos, por favor."
+    "videoPending": "El vídeo aún se está preparando. Vuelve a mirar en unos minutos, por favor.",
+    "notFramed": "Este archivo no se puede mostrar aquí. Ábrelo en el navegador o descárgalo."
   }
 }

@@ -74,6 +74,7 @@ export const DOCUMENT_I18N_KEYS = {
   tree_expand:           '@content/document/feature.folder.expand',
   tree_collapse:         '@content/document/feature.folder.collapse',
   viewer_open:           '@content/document/feature.viewer.open',
+  viewer_not_framed:     '@content/document/feature.viewer.notFramed',
   viewer_close:          '@content/document/feature.viewer.close',
   viewer_link_copied:    '@content/document/feature.viewer.linkCopied',
   viewer_video_error:    '@content/document/feature.viewer.videoError',

@@ -382,6 +382,7 @@
     "linkCopied": "The link is copied.",
     "videoError": "The video can't be played right now.",
     "videoUnavailable": "The video isn't available right now. Please try again later.",
-    "videoPending": "The video is still being prepared. Please check back in a few minutes."
+    "videoPending": "The video is still being prepared. Please check back in a few minutes.",
+    "notFramed": "This file can't be shown here. Open it in the browser or download it."
   }
 }

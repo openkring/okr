@@ -382,6 +382,7 @@
     "linkCopied": "Il link è copiato.",
     "videoError": "Il video non può essere riprodotto al momento.",
     "videoUnavailable": "Il video non è disponibile al momento. Riprova più tardi, per favore.",
-    "videoPending": "Il video è ancora in preparazione. Ricontrolla tra qualche minuto, per favore."
+    "videoPending": "Il video è ancora in preparazione. Ricontrolla tra qualche minuto, per favore.",
+    "notFramed": "Questo file non può essere mostrato qui. Aprilo nel browser o scaricalo."
   }
 }

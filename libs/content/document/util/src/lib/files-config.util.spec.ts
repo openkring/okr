@@ -84,6 +84,22 @@ describe('matchesNamePattern', () => {
     expect(matchesNamePattern('Protokoll-26.pdf', 'Protokoll-202?.pdf')).toBe(false);
   });
 
+  it('handles several and leading/trailing stars, and stays fast on a hostile pattern', () => {
+    expect(matchesNamePattern('a-b-c.pdf', '*b*.pdf')).toBe(true);
+    expect(matchesNamePattern('abc', 'a*')).toBe(true);
+    expect(matchesNamePattern('abc', '*c')).toBe(true);
+    expect(matchesNamePattern('abc', '**')).toBe(true);
+    expect(matchesNamePattern('ab', 'a?b')).toBe(false);
+    const name = 'a'.repeat(5000) + 'b';
+    const start = Date.now();
+    expect(matchesNamePattern(name, '*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*c')).toBe(false);
+    expect(Date.now() - start).toBeLessThan(200);
+  });
+
+  it('cuts a pattern from a link to the length a view keeps', () => {
+    expect(parseFilesConfig('root', params({ name: 'x'.repeat(200) })).namePattern.length).toBe(50);
+  });
+
   it('treats regex characters literally', () => {
     expect(matchesNamePattern('a+b (1).pdf', 'a+b (*).pdf')).toBe(true);
     expect(matchesNamePattern('aab (1).pdf', 'a+b (*).pdf')).toBe(false);
