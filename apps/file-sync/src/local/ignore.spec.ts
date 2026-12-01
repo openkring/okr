@@ -20,6 +20,14 @@ describe('isIgnored', () => {
     '.file-sync',
     '.file-sync/state.json',
     'a/.file-sync/x',
+    '.FILE-SYNC/x',
+    '.ds_store',
+    '~$X.docx',
+    'a.TMP',
+    'B.SWP',
+    '.~LOCK.x#',
+    '.file-sync'.normalize('NFD'),
+    'Icon\r',
   ])('ignores %j', (p) => {
     expect(isIgnored(p)).toBe(true);
   });

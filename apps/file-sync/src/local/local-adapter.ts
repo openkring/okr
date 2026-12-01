@@ -16,7 +16,12 @@ export interface LocalAdapter {
   scan(): Promise<LocalFile[]>;
   /** Symlinks the last scan skipped (relative paths), so the CLI can report them. */
   skippedSymlinks(): string[];
-  watch(onChange: (relPath: string) => void): () => void;
+  /**
+   * Entries the last scan could not read (permission denied, I/O error). Callers must treat them as
+   * present-but-unknown, never as deleted. Entries that vanished mid-scan are not listed.
+   */
+  unreadable(): string[];
+  watch(onChange: (relPath: string) => void, onError?: (error: Error) => void): () => void;
   rootExists(): Promise<boolean>;
   freeBytes(): Promise<number>;
   moveToTrash(relPath: string): Promise<void>;
@@ -75,11 +80,14 @@ export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
   const root = path.resolve(options.tenantRoot);
   const run = options.osascript ?? runOsascript;
   let skipped: string[] = [];
+  let unread: string[] = [];
 
   /** The absolute path of a relative one, or PathOutsideRootError. */
   const contain = (relPath: string): string => {
     const abs = path.resolve(root, relPath);
-    if (!isInside(root, abs)) throw new PathOutsideRootError(relPath);
+    if (!isInside(root, abs) || abs === root) throw new PathOutsideRootError(relPath);
+    const rel = path.relative(root, abs).split(path.sep).join('/');
+    if (isIgnored(rel)) throw new PathOutsideRootError(relPath);
     let realRoot: string;
     try {
       realRoot = realpathSync(root);
@@ -90,19 +98,36 @@ export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
     return abs;
   };
 
-  const walk = async (dir: string, rel: string, out: LocalFile[]): Promise<void> => {
-    for (const entry of await fsp.readdir(dir, { withFileTypes: true })) {
+  /** Vanished mid-scan: skip silently. Anything else: skip and remember as unreadable. */
+  const noteFailure = (error: unknown, relPath: string): void => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') unread.push(relPath);
+  };
+
+  const walk = async (dir: string, rel: string, out: LocalFile[], isRoot: boolean): Promise<void> => {
+    let entries;
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      if (isRoot) throw error;
+      noteFailure(error, rel);
+      return;
+    }
+    for (const entry of entries) {
       const relPath = rel === '' ? entry.name : `${rel}/${entry.name}`;
       if (isIgnored(relPath)) continue;
       const abs = path.join(dir, entry.name);
-      const st = await fsp.lstat(abs);
-      if (st.isSymbolicLink()) {
-        skipped.push(relPath);
-      } else if (st.isDirectory()) {
-        out.push({ relPath, hash: '', mtimeMs: st.mtimeMs, size: 0, isDir: true });
-        await walk(abs, relPath, out);
-      } else if (st.isFile()) {
-        out.push({ relPath, hash: await hashFile(abs), mtimeMs: st.mtimeMs, size: st.size, isDir: false });
+      try {
+        const st = await fsp.lstat(abs);
+        if (st.isSymbolicLink()) {
+          skipped.push(relPath);
+        } else if (st.isDirectory()) {
+          out.push({ relPath, hash: '', mtimeMs: st.mtimeMs, size: 0, isDir: true });
+          await walk(abs, relPath, out, false);
+        } else if (st.isFile()) {
+          out.push({ relPath, hash: await hashFile(abs), mtimeMs: st.mtimeMs, size: st.size, isDir: false });
+        }
+      } catch (error) {
+        noteFailure(error, relPath);
       }
     }
   };
@@ -110,18 +135,27 @@ export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
   return {
     async scan() {
       skipped = [];
+      unread = [];
       const out: LocalFile[] = [];
-      await walk(root, '', out);
+      await walk(root, '', out, true);
       return out;
     },
     skippedSymlinks: () => [...skipped],
-    watch(onChange) {
-      const watcher = fsWatch(root, { recursive: true }, (_event, filename) => {
-        if (!filename) return;
-        const relPath = filename.toString().split(path.sep).join('/');
-        if (!isIgnored(relPath)) onChange(relPath);
-      });
-      return () => watcher.close();
+    unreadable: () => [...unread],
+    watch(onChange, onError) {
+      const fail = (error: unknown) => onError?.(error instanceof Error ? error : new Error(String(error)));
+      try {
+        const watcher = fsWatch(root, { recursive: true }, (_event, filename) => {
+          if (!filename) return;
+          const relPath = filename.toString().split(path.sep).join('/');
+          if (!isIgnored(relPath)) onChange(relPath);
+        });
+        watcher.on('error', fail);
+        return () => watcher.close();
+      } catch (error) {
+        fail(error);
+        return () => undefined;
+      }
     },
     async rootExists() {
       try {
@@ -135,7 +169,14 @@ export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
       return s.bavail * s.bsize;
     },
     async moveToTrash(relPath) {
-      await moveToTrash(contain(relPath), run);
+      const abs = contain(relPath);
+      try {
+        await fsp.lstat(abs);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; // already gone: deleting is idempotent
+        throw error;
+      }
+      await moveToTrash(abs, run);
     },
     async setReadOnly(relPath, readOnly) {
       const abs = contain(relPath);

@@ -47,7 +47,7 @@ export class StableFileQueue {
       }
       entry.size = s.size;
       entry.mtimeMs = s.mtimeMs;
-      if (now - entry.since >= this.stableMs && now - s.mtimeMs >= this.stableMs) {
+      if (now - entry.since >= this.stableMs && now - Math.min(s.mtimeMs, entry.since) >= this.stableMs) {
         this.entries.delete(relPath);
         stable.push(relPath);
       }

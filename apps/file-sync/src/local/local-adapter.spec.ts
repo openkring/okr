@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createLocalAdapter, type LocalAdapter, PathOutsideRootError } from './local-adapter';
-import { osascriptArgs } from './macos';
+import { OsascriptError, osascriptArgs, TrashFailedError } from './macos';
 
 let base: string;
 let root: string;
@@ -44,7 +44,7 @@ describe('scan', () => {
 });
 
 describe('path containment', () => {
-  it.each(['../x', '/etc/passwd', 'a/../../x', '..'])('refuses %j', async (p) => {
+  it.each(['../x', '/etc/passwd', 'a/../../x', '..', '', '.', 'a/..', '.file-sync', '.file-sync/state.json', '.FILE-SYNC'])('refuses %j', async (p) => {
     await expect(adapter.moveToTrash(p)).rejects.toBeInstanceOf(PathOutsideRootError);
     await expect(adapter.setReadOnly(p, true)).rejects.toBeInstanceOf(PathOutsideRootError);
     expect(calls).toEqual([]);
@@ -91,5 +91,94 @@ describe('root', () => {
     expect(await adapter.freeBytes()).toBeGreaterThan(0);
     rmSync(root, { recursive: true });
     expect(await adapter.rootExists()).toBe(false);
+  });
+});
+
+describe('moveToTrash', () => {
+  it('is a no-op for a path that no longer exists', async () => {
+    await adapter.moveToTrash('gone.txt');
+    expect(calls).toEqual([]);
+  });
+
+  it('trashes a directory path', async () => {
+    mkdirSync(path.join(root, 'dir'));
+    await adapter.moveToTrash('dir');
+    expect(calls).toEqual([osascriptArgs.trash(path.join(root, 'dir'))]);
+  });
+
+  it('puts -- before the positional arguments', () => {
+    expect(osascriptArgs.trash('/x').slice(-2)).toEqual(['--', '/x']);
+    expect(osascriptArgs.notify('t', 'b').slice(-3)).toEqual(['--', 't', 'b']);
+  });
+
+  it('wraps an osascript failure in TrashFailedError with the stderr', async () => {
+    writeFileSync(path.join(root, 'a.txt'), 'x');
+    const failing = createLocalAdapter({
+      tenantRoot: root,
+      osascript: async () => {
+        throw new OsascriptError('osascript failed', 'Finder got an error');
+      },
+    });
+    const error = await failing.moveToTrash('a.txt').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TrashFailedError);
+    expect((error as TrashFailedError).stderr).toBe('Finder got an error');
+  });
+});
+
+describe('scan failures', () => {
+  it('collects an unreadable folder and keeps scanning', async () => {
+    mkdirSync(path.join(root, 'locked'));
+    writeFileSync(path.join(root, 'locked', 'x.txt'), 'x');
+    writeFileSync(path.join(root, 'ok.txt'), 'x');
+    chmodSync(path.join(root, 'locked'), 0o000);
+    try {
+      const files = await adapter.scan();
+      expect(files.map((f) => f.relPath).sort()).toEqual(['locked', 'ok.txt']);
+      expect(adapter.unreadable()).toEqual(['locked']);
+    } finally {
+      chmodSync(path.join(root, 'locked'), 0o755);
+    }
+  });
+
+  it('collects an unreadable file', async () => {
+    writeFileSync(path.join(root, 'secret.txt'), 'x');
+    chmodSync(path.join(root, 'secret.txt'), 0o000);
+    const files = await adapter.scan();
+    expect(files).toEqual([]);
+    expect(adapter.unreadable()).toEqual(['secret.txt']);
+  });
+
+  it('skips a file that vanishes mid-scan without listing it', async () => {
+    const f = path.join(root, 'vanish.txt');
+    writeFileSync(f, 'x');
+    const hashing = adapter.scan();
+    rmSync(f);
+    await hashing;
+    expect(adapter.unreadable()).toEqual([]);
+  });
+
+  it('still rejects when the root itself cannot be read', async () => {
+    rmSync(root, { recursive: true });
+    await expect(adapter.scan()).rejects.toThrow();
+  });
+});
+
+describe('watch', () => {
+  it('reports a missing root through onError instead of throwing', () => {
+    rmSync(root, { recursive: true });
+    const errors: Error[] = [];
+    const stop = adapter.watch(() => undefined, (e) => errors.push(e));
+    expect(errors).toHaveLength(1);
+    expect(() => stop()).not.toThrow();
+  });
+
+  it('reports changes of a live root', async () => {
+    const seen: string[] = [];
+    const stop = adapter.watch((p) => seen.push(p), () => undefined);
+    await new Promise((r) => setTimeout(r, 100));
+    writeFileSync(path.join(root, 'new.txt'), 'x');
+    for (let i = 0; i < 40 && !seen.includes('new.txt'); i++) await new Promise((r) => setTimeout(r, 50));
+    stop();
+    expect(seen).toContain('new.txt');
   });
 });

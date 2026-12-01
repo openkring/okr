@@ -21,3 +21,11 @@ Note: nx needed `.nxignore` entries for the two `_producer` dirs (known issue); 
 
 ## Exported interfaces
 `isIgnored(rel): boolean`; `STATE_DIR`; `class StableFileQueue(stableMs, stat, now){touch, takeStable}`; `STABLE_MS`; `interface LocalAdapter {scan, skippedSymlinks, watch, rootExists, freeBytes, moveToTrash, setReadOnly, notify}`; `createLocalAdapter({tenantRoot, osascript?})`; `hashFile(abs)`; `PathOutsideRootError(relPath)`; `osascriptArgs`, `moveToTrash`, `notify`, `runOsascript`.
+
+## Fix round 1
+- I1: `contain()` refuses the root itself and any `isIgnored` path (`''`, `.`, `a/..`, `.file-sync`, `.file-sync/state.json`, `.FILE-SYNC`) with PathOutsideRootError, for moveToTrash and setReadOnly.
+- I2: scan() skips per-entry failures; ENOENT silently, others collected in new `unreadable()` (doc: present-but-unknown, never deleted); root failure still rejects. Tests: chmod 000 dir and file, vanishing file, missing root.
+- I3: moveToTrash lstat-first, silent on ENOENT; osascript `timeout: 30_000`; `OsascriptError`/`TrashFailedError` carry trimmed stderr (timeout reported as "timeout"). Tests with fake runner incl. directory.
+- Security: isIgnored compares NFC + lower-case; tests for `.FILE-SYNC`, `.ds_store`, `~$X`, `*.TMP`, NFD names.
+- Minor 1: `--` before positional argv (verified item 1 stays `-T` for a dash-leading arg; real Trash re-run OK). Minor 2: watch(onChange, onError?) forwards watcher 'error' and a synchronous throw. Minor 5: effective mtime = min(mtime, first-touch time), so a future mtime is stable after stableMs. Tests added.
+- Checks: 126 tests pass, tsc app+spec clean, lint+build pass.

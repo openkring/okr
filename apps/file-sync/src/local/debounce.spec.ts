@@ -55,4 +55,14 @@ describe('StableFileQueue', () => {
     files.set('gone.docx', { size: 1, mtimeMs: 0 });
     expect(await queue.takeStable()).toEqual([]);
   });
+
+  it('treats a future mtime as now, so the file is not stuck', async () => {
+    const { queue, files, at } = setup();
+    at(1000);
+    files.set('future.docx', { size: 1, mtimeMs: 10 * 60 * 1000 });
+    queue.touch('future.docx');
+    expect(await queue.takeStable()).toEqual([]);
+    at(6000);
+    expect(await queue.takeStable()).toEqual(['future.docx']);
+  });
 });

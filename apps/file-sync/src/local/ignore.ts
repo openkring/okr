@@ -7,10 +7,12 @@
 /** Name of the program's own state directory below the tenant root. */
 export const STATE_DIR = '.file-sync';
 
-function isIgnoredName(name: string): boolean {
+function isIgnoredName(rawName: string): boolean {
+  // APFS is case-insensitive and normalises names, so compare NFC and lower-cased.
+  const name = rawName.normalize('NFC').toLowerCase();
   return (
-    name === '.DS_Store' ||
-    name === 'Icon\r' ||
+    name === '.ds_store' ||
+    name === 'icon\r' ||
     name === STATE_DIR ||
     name.startsWith('~$') ||
     name.startsWith('.~lock') ||
