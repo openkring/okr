@@ -173,6 +173,7 @@
       "@okr/mobility-tracker-data-access": ["libs/mobility/tracker/data-access/src/index.ts"],
       "@okr/mobility-tracker-feature": ["libs/mobility/tracker/feature/src/index.ts"],
       "@okr/mobility-flighttracker-feature": ["libs/mobility/flighttracker/feature/src/index.ts"],
+      "@okr/content-file-sync-util": ["libs/content/file-sync/util/src/index.ts"],
       "@okr/content-folder-data-access": ["libs/content/folder/data-access/src/index.ts"],
       "@okr/content-folder-feature": ["libs/content/folder/feature/src/index.ts"],
       "@okr/content-folder-ui": ["libs/content/folder/ui/src/index.ts"],
