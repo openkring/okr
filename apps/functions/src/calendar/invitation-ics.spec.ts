@@ -80,3 +80,38 @@ describe('toCalEventDoc', () => {
     });
   });
 });
+
+describe('line injection', () => {
+  const evil = 'x\r\nATTENDEE:mailto:x@y';
+  const lines = (ics: string): string[] => ics.split('\r\n');
+
+  it('escapes CR/CRLF in name, description and location', async () => {
+    const { buildICS } = await import('./index');
+    const ics = buildICS('Cal', [
+      { ...base, name: evil, description: evil + '\rX-EVIL:1', locations: [{ name: evil }] as never },
+    ]);
+    expect(lines(ics).some(l => l.startsWith('ATTENDEE'))).toBe(false);
+    expect(lines(ics).some(l => l.startsWith('X-EVIL'))).toBe(false);
+    expect(ics.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
+  });
+
+  it('drops a URL carrying CR/LF or a non-http scheme', () => {
+    const a = invitationIcs({ ...base, url: 'https://ok.example\r\nX-EVIL:1' }, 'javascript:alert(1)').content;
+    expect(a).not.toContain('X-EVIL');
+    expect(lines(a).some(l => l.startsWith('URL'))).toBe(false);
+  });
+
+  it('drops a javascript: event url', async () => {
+    const { buildICS } = await import('./index');
+    const ics = buildICS('Cal', [{ ...base, url: 'javascript:alert(1)' }]);
+    expect(lines(ics).some(l => l.startsWith('URL'))).toBe(false);
+  });
+
+  it('skips an event with a malformed date', async () => {
+    const { buildICS } = await import('./index');
+    const ics = buildICS('Cal', [{ ...base, startDate: '2026120A' }]);
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('END:VCALENDAR');
+    expect(ics).not.toContain('BEGIN:VEVENT');
+  });
+});

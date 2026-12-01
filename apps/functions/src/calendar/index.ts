@@ -93,7 +93,12 @@ function foldLine(line: string): string {
 
 /** Escape special chars in ICS text values. */
 function escapeText(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  return s
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
 }
 
 /**
@@ -103,6 +108,7 @@ function escapeText(s: string): string {
  * If the value contains reserved chars or embedded quotes, quote it and strip any embedded double quotes.
  */
 function escapeParamValue(s: string): string {
+  s = s.replace(/[\x00-\x1f\x7f]/g, '');
   const hasReserved = /[;:,]/.test(s);
   const hasQuotes = /"/.test(s);
   if (!hasReserved && !hasQuotes) return s;
@@ -160,6 +166,31 @@ function toIcsDate(storeDate: string): string | undefined {
   return storeDate;
 }
 
+/** A URL may only be written to an ICS line when it is a single-token http(s) URL. */
+function safeUrl(value: string | undefined): string {
+  const v = (value ?? '').trim();
+  if (!v || /[\x00-\x20\x7f]/.test(v) || !/^https?:\/\//i.test(v)) return '';
+  return v;
+}
+
+/** Whether an event's date/time fields are well-formed enough to be written to an ICS line. */
+function hasValidDateTime(e: CalEventDoc): boolean {
+  if (!/^\d{8}$/.test(e.startDate ?? '')) return false;
+  if (e.endDate && !/^\d{8}$/.test(e.endDate)) return false;
+  if (!e.fullDay) {
+    if (e.startTime && !/^\d{1,2}:?\d{2}$/.test(e.startTime)) return false;
+    if (e.durationMinutes != null && !Number.isFinite(Number(e.durationMinutes))) return false;
+  }
+  return true;
+}
+
+/** Normalise a validated StoreTime (`H:mm`, `HH:mm` or `HHmm`) to `HH:mm`. */
+function normalizeTime(t: string): string {
+  if (!t) return '00:00';
+  if (t.includes(':')) return t;
+  return `${t.slice(0, -2)}:${t.slice(-2)}`;
+}
+
 /** Add `durationMinutes` to a StoreDate+StoreTime pair and return a local ICS datetime. */
 function addMinutes(storeDate: string, storeTime: string, minutes: number): string {
   const timeParts = storeTime?.split(':') ?? [];
@@ -209,7 +240,7 @@ function toRRule(periodicity: string, repeatUntilDate: string): string {
   let rule = `FREQ=${freq}`;
   if (interval) rule += `;INTERVAL=${interval}`;
   if (byDay) rule += `;BYDAY=${byDay}`;
-  if (repeatUntilDate && repeatUntilDate.length === 8) {
+  if (/^\d{8}$/.test(repeatUntilDate ?? '')) {
     // Kein `Z`: DTSTART ist zonenbehaftet, ein UTC-UNTIL verschiebt das letzte Vorkommen
     // um 1–2 h und lässt es im Abo flackern.
     rule += `;UNTIL=${repeatUntilDate}T235959`;
@@ -248,7 +279,10 @@ export function buildICS(calendarName: string, events: CalEventDoc[], opts: IcsO
     ...VTIMEZONE,
   ];
 
-  for (const e of events) {
+  for (const raw of events) {
+    // Malformed dates would put arbitrary text into DTSTART/DTEND: skip the event instead.
+    if (!hasValidDateTime(raw)) continue;
+    const e = { ...raw, startTime: normalizeTime(raw.startTime), durationMinutes: Number(raw.durationMinutes) };
     const uid = `${e.okey}@bkaiser.ch`;
     const dtstart = e.fullDay
       ? `DTSTART;VALUE=DATE:${toIcsDate(e.startDate)}`
@@ -263,7 +297,7 @@ export function buildICS(calendarName: string, events: CalEventDoc[], opts: IcsO
     const loc = getEventLocationName(e) || (e.isOnlineMeeting ? 'Online' : '');
 
     lines.push('BEGIN:VEVENT');
-    lines.push(foldLine(`UID:${uid}`));
+    lines.push(foldLine(`UID:${uid.replace(/[\x00-\x20\x7f]/g, '')}`));
     lines.push(`DTSTAMP:${dtstamp}`);
     lines.push(dtstart);
     lines.push(dtend);
@@ -289,13 +323,15 @@ export function buildICS(calendarName: string, events: CalEventDoc[], opts: IcsO
     if (loc)         lines.push(foldLine(`LOCATION:${escapeText(loc)}`));
 
     // Das benutzererfasste `url` hat Vorrang; der Deep-Link springt nur ein, wenn keins da ist.
-    const urlValue = opts.personalLink?.url || e.url || deepLink;
+    const urlValue = opts.personalLink
+      ? safeUrl(opts.personalLink.url)
+      : safeUrl(e.url) || safeUrl(deepLink);
     if (urlValue) lines.push(foldLine(`URL:${urlValue}`));
 
     const partstat = opts.partstatFor?.(e);
     if (opts.attendee && partstat) {
       lines.push(foldLine(
-        `ATTENDEE;CN=${escapeParamValue(opts.attendee.cn)};PARTSTAT=${partstat}:mailto:${opts.attendee.email}`
+        `ATTENDEE;CN=${escapeParamValue(opts.attendee.cn)};PARTSTAT=${partstat}:mailto:${opts.attendee.email.replace(/[\x00-\x20\x7f]/g, '')}`
       ));
     }
 
