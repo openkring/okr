@@ -299,10 +299,28 @@ service cloud.firestore {
     // checks up to four folders, and every unbound call re-runs exists/get (1000-expression limit).
     // learningRoom is read off the bound folder — the same test as inLearningRoom([folderKey]).
     function mayUploadIntoFor(folderKey, ts, pk) {
-      let f = folderData(folderKey);
+      return mayUploadIntoData(folderData(folderKey), ts, pk);
+    }
+    function mayUploadIntoData(f, ts, pk) {
       return (f.tenants.hasAny(ts) || f.tenants.hasAny(['system']))
         && (f.get('membersMayUpload', false) == true || (pk != '' && f.get('ownerKey', '') == pk))
         && f.get('learningRoom', false) != true;
+    }
+    // A folder a member puts a doc of `o` INTO (add, move target, restore target; final review C1):
+    // mayUploadInto, the folder shares a tenant with the doc, and a folder the caller owns only for a
+    // doc they authored. Otherwise a member could make their own folder a colleague's first folder and
+    // the folder-owner rows would hand them its metadata and a hard delete (spec §5.13, §5.7).
+    function mayPutIntoFor(folderKey, o, ts, pk) {
+      let f = folderData(folderKey);
+      return mayUploadIntoData(f, ts, pk)
+        && f.tenants.hasAny(o.tenants)
+        && (f.get('ownerKey', '') != pk || o.get('authorKey', '') == pk);
+    }
+    // A folder that becomes the doc's FIRST folder without being the one added (remove, or a move that
+    // takes out the first key): no learning room, and not the caller's own unless they authored the doc.
+    function newFirstFolderOk(f, o, pk) {
+      return f.get('learningRoom', false) != true
+        && (f.get('ownerKey', '') != pk || o.get('authorKey', '') == pk);
     }
     // A new version (spec 1.190 §5.6): its priorVersionKey names a live doc of the tenant that sits
     // in the folder the version is created in.
@@ -327,7 +345,7 @@ service cloud.firestore {
       let keys = n.diff(o).affectedKeys();
       return pk != ''
         && (docMemberArchiveOk(o, n, keys, ts, pk)
-            || docMemberFolderChangeOk(o.get('folderKeys', []), n.get('folderKeys', []), keys, ts, pk)
+            || docMemberFolderChangeOk(o, o.get('folderKeys', []), n.get('folderKeys', []), keys, ts, pk)
             || docMemberRestoreOk(o, n, keys, ts, pk));
     }
     // The doc sits in one to three folders (more are refused) and every one passes mayUploadInto.
@@ -353,7 +371,9 @@ service cloud.firestore {
     // be in a folder before and after (a folderless doc is nobody's to take over; the last folder is
     // archived, not removed). A doc in a learning room (its first folder) stays with content managers,
     // like the other member branches.
-    function docMemberFolderChangeOk(ok, nk, keys, ts, pk) {
+    // The added folder passes mayPutIntoFor; a first folder that changes to a key that was already
+    // there passes newFirstFolderOk (no own folder, no learning room left in front).
+    function docMemberFolderChangeOk(o, ok, nk, keys, ts, pk) {
       let gone = ok.removeAll(nk);
       let added = nk.removeAll(ok);
       return keys.hasOnly(['folderKeys', 'index'])
@@ -363,9 +383,11 @@ service cloud.firestore {
         && gone.size() <= 1 && added.size() <= 1
         && nk.size() == ok.size() - gone.size() + added.size()
         && (gone.size() == 0 || mayUploadIntoFor(gone[0], ts, pk))
-        && (added.size() == 0 || mayUploadIntoFor(added[0], ts, pk));
+        && (added.size() == 0 || mayPutIntoFor(added[0], o, ts, pk))
+        && (nk[0] == ok[0] || (added.size() == 1 && nk[0] == added[0])
+            || newFirstFolderOk(folderData(nk[0]), o, pk));
     }
-    // Restore an archived doc (the same content added again) into exactly one folder: new
+    // Restore an archived doc (the same content added again) into exactly one folder (mayPutIntoFor): new
     // folderKeys == [k], isArchived becomes false, and the stored folders pass the archive condition
     // (which also refuses a learning room as first folder).
     function docMemberRestoreOk(o, n, keys, ts, pk) {
@@ -374,7 +396,7 @@ service cloud.firestore {
         && n.get('isArchived', false) == false
         && n.get('folderKeys', []).size() == 1
         && docAllFoldersOk(o.get('folderKeys', []), ts, pk)
-        && mayUploadIntoFor(n.folderKeys[0], ts, pk);
+        && mayPutIntoFor(n.folderKeys[0], o, ts, pk);
     }
 
     // ============================================================================

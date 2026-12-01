@@ -247,6 +247,24 @@ for _dk, _fks, _arch in [("dCol", ["fUp"], False), ("dColArc", ["fUp"], False), 
 for _dk in ("dShared", "dSharedDet"):
     seed(f"docs/{_dk}", {"tenants": ["t1", "t2"], "isArchived": False, "authorKey": "pC", "folderKeys": ["fUp"],
                          "fullPath": _dk, "title": _dk, "priorVersionKey": ""})
+# final review C1: a folder the caller owns (no member uploads) must not become the first folder of a
+# colleague's doc — the folder-owner rows would then hand them its metadata and a hard delete.
+seed("folders/fOwnA", {"tenants": ["t1"], "isArchived": False, "name": "fOwnA", "membersMayUpload": False, "ownerKey": "pA"})
+seed("folders/fUpT2", {"tenants": ["t2"], "isArchived": False, "name": "fUpT2", "membersMayUpload": True, "ownerKey": "pB"})
+for _dk, _fks, _arch, _ak, _ts in [("dTakeMv", ["fUp"], False, "pC", ["t1"]), ("dTakeAdd", ["fUp"], False, "pC", ["t1"]),
+                                   ("dTakeRm", ["fUp", "fOwnA"], False, "pC", ["t1"]),
+                                   ("dTakeReorder", ["fUp", "fOwnA"], False, "pC", ["t1"]),
+                                   ("dTakeGone", ["fUp"], True, "pC", ["t1"]),
+                                   ("dMineMv", ["fUp"], False, "pA", ["t1"]),
+                                   ("dFirstRm", ["fUp", "fUp2"], False, "pC", ["t1"]),
+                                   ("dRoomSecond", ["fUp", "fRoom"], False, "pC", ["t1"]),
+                                   ("dT2Only", ["fUpT2"], False, "pC", ["t2"]),
+                                   ("dClosedA", ["fClosed"], False, "pA", ["t1"]),
+                                   ("dClosedDetA", ["fClosed"], False, "pA", ["t1", "t2"]),
+                                   ("dThreeClosedA", ["fUp", "fUp2", "fClosed"], False, "pA", ["t1"]),
+                                   ("dThreeClosedDetA", ["fUp", "fUp2", "fClosed"], False, "pA", ["t1", "t2"])]:
+    seed(f"docs/{_dk}", {"tenants": _ts, "isArchived": _arch, "authorKey": _ak, "folderKeys": _fks,
+                         "fullPath": _dk, "title": _dk, "priorVersionKey": ""})
 # privacy 1.19 Phase 5B: erasure-log — CF-written evidence, tenant-admin read only.
 seed("erasure-log/elA", {"tenants": ["t1"], "isArchived": False, "tenantId": "t1",
                          "executedAt": "20260729120000", "pseudonym": "Gel\u00f6schtes Mitglied #abc12345",
@@ -1108,6 +1126,34 @@ single_cases = [
      body({"folderKeys": ["fUp", "fUp2"]}), ["folderKeys"]),
     ("1.190 userA restore archived dGone into fUp -> ALLOW", True, PATCH, "docs/dGone", A,
      body({"isArchived": False, "folderKeys": ["fUp"]}), ["isArchived", "folderKeys"]),
+    # final review C1: no takeover of a colleague's doc through a folder the caller owns
+    ("1.190 C1 userA move colleague's dTakeMv fUp -> own fOwnA -> DENY", False, PATCH, "docs/dTakeMv", A,
+     body({"folderKeys": ["fOwnA"]}), ["folderKeys"]),
+    ("1.190 C1 userA add own fOwnA to colleague's dTakeAdd -> DENY", False, PATCH, "docs/dTakeAdd", A,
+     body({"folderKeys": ["fUp", "fOwnA"]}), ["folderKeys"]),
+    ("1.190 C1 userA remove fUp from colleague's [fUp, fOwnA] (own folder left first) -> DENY", False, PATCH,
+     "docs/dTakeRm", A, body({"folderKeys": ["fOwnA"]}), ["folderKeys"]),
+    ("1.190 C1 userA move fUp -> fUp2 on [fUp, fOwnA] (own folder moves first) -> DENY", False, PATCH,
+     "docs/dTakeReorder", A, body({"folderKeys": ["fOwnA", "fUp2"]}), ["folderKeys"]),
+    ("1.190 C1 userA restore colleague's dTakeGone into own fOwnA -> DENY", False, PATCH, "docs/dTakeGone", A,
+     body({"isArchived": False, "folderKeys": ["fOwnA"]}), ["isArchived", "folderKeys"]),
+    ("1.190 userA remove fUp from [fUp, fRoom] (learning room left first) -> DENY", False, PATCH,
+     "docs/dRoomSecond", A, body({"folderKeys": ["fRoom"]}), ["folderKeys"]),
+    ("1.190 I3 userW(t1,t2) add t1 folder fUp to t2-only dT2Only -> DENY", False, PATCH, "docs/dT2Only", jwt("uidW"),
+     body({"folderKeys": ["fUpT2", "fUp"]}), ["folderKeys"]),
+    ("1.190 C1 userA(author) move own dMineMv fUp -> own fOwnA -> ALLOW", True, PATCH, "docs/dMineMv", A,
+     body({"folderKeys": ["fOwnA"]}), ["folderKeys"]),
+    ("1.190 userA remove first folder fUp from [fUp, fUp2] -> ALLOW", True, PATCH, "docs/dFirstRm", A,
+     body({"folderKeys": ["fUp2"]}), ["folderKeys"]),
+    # an author's own doc in a folder closed to members: archive (single tenant) and self-detach (shared)
+    ("1.190 userA(author) archive own dClosedA in fClosed -> ALLOW", True, PATCH, "docs/dClosedA", A,
+     body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userA(author) self-detach own shared dClosedDetA in fClosed -> ALLOW", True, PATCH, "docs/dClosedDetA", A,
+     body({"tenants": ["t2"]}), ["tenants"]),
+    ("1.190 userA(author) archive own dThreeClosedA in [fUp, fUp2, fClosed] -> ALLOW (budget)", True, PATCH,
+     "docs/dThreeClosedA", A, body({"isArchived": True}), ["isArchived"]),
+    ("1.190 userA(author) self-detach own dThreeClosedDetA in [fUp, fUp2, fClosed] -> ALLOW (budget)", True, PATCH,
+     "docs/dThreeClosedDetA", A, body({"tenants": ["t2"]}), ["tenants"]),
     # spec 1.115 §7.2: groups — create by privileged/memberAdmin (no adminKeys); update/detach/delete by
     # privileged, memberAdmin or a person in the STORED adminKeys; no client may change adminKeys.
     ("userA(member) PATCH group name -> DENY", False, PATCH, "groups/gAdm", A,
