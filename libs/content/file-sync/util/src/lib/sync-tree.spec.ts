@@ -55,6 +55,24 @@ describe('buildTree', () => {
     expect(paths(r)).toEqual(['D A', 'D C']);
   });
 
+  it('shows a live document whose only folder is archived at the admin root (as the 1.189 browser)', () => {
+    const r = buildTree([folder('a', 'A', [], true)], [doc('d', 'Waise', ['a'])], [], admin, []);
+    expect(paths(r)).toEqual(['F Waise.pdf']);
+  });
+
+  it('does not let a skipped top folder take a name slot', () => {
+    // g2 sits below g1 and is also a member group: it shows once, under g1; "Trainer" stays free at the top
+    const fs = [folder('g1', 'x'), folder('g2', 'x', ['g1']), folder('g3', 'x')];
+    const gs = [{ okey: 'g1', name: 'Vorstand' }, { okey: 'g2', name: 'Trainer' }, { okey: 'g3', name: 'Trainer' }];
+    const r = buildTree(fs, [], gs, { kind: 'member', groupKeys: ['g1', 'g2', 'g3'] }, []);
+    expect(paths(r)).toEqual(['D Vorstand', 'D Vorstand/x', 'D Trainer']);
+  });
+
+  it('does not let a path escape the sync root', () => {
+    const r = buildTree([folder('a', '..'), folder('b', 'b', ['a'])], [doc('d', '../x', ['b'])], [], admin, []);
+    expect(paths(r)).toEqual(['D Ohne Namen', 'D Ohne Namen/b', 'F Ohne Namen/b/_.-x.pdf']);
+  });
+
   it('hides a document that a newer version supersedes', () => {
     const r = buildTree([folder('a', 'A')], [doc('v1', 'Alt', ['a']), doc('v2', 'Neu', ['a'], { prior: 'v1' })], [], admin, []);
     expect(paths(r)).toEqual(['D A', 'F A/Neu.pdf']);

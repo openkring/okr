@@ -13,6 +13,18 @@ function doc(fullPath: string, title = ''): DocumentModel {
 describe('toLocalName', () => {
   it('replaces / and : with -', () => expect(toLocalName('a/b:c')).toBe('a-b-c'));
   it('trims', () => expect(toLocalName('  x  ')).toBe('x'));
+  it.each(['.', '..', '...', ' .. '])('maps %j to Ohne Namen (no path escape)', name => expect(toLocalName(name)).toBe('Ohne Namen'));
+  it('replaces a leading dot', () => expect(toLocalName('.hidden')).toBe('_hidden'));
+  it('replaces a backslash', () => expect(toLocalName('a\\b')).toBe('a-b'));
+  it('drops control characters', () => expect(toLocalName('x\u0000y\u001F\u007Fz')).toBe('xyz'));
+  it('trims trailing dots and spaces', () => expect(toLocalName('Bericht. ')).toBe('Bericht'));
+  it('normalises to NFC', () => expect(toLocalName('Me\u0301nu.pdf')).toBe(toLocalName('M\u00e9nu.pdf')));
+  it('caps at 255 UTF-8 bytes and keeps the extension', () => {
+    const r = toLocalName('ä'.repeat(300) + '.pdf');
+    expect(new TextEncoder().encode(r).length).toBeLessThanOrEqual(255);
+    expect(r.endsWith('.pdf')).toBe(true);
+    expect(r.startsWith('ä')).toBe(true);
+  });
   it('maps an empty name to Ohne Namen', () => {
     expect(toLocalName('')).toBe('Ohne Namen');
     expect(toLocalName('  ')).toBe('Ohne Namen');
@@ -64,6 +76,11 @@ describe('assignNames', () => {
   it('compares names case-insensitively', () => {
     const r = assignNames([item('a', 'a.pdf', '1'), item('b', 'A.PDF', '2')], []);
     expect(r.map(x => x.name)).toEqual(['a.pdf', 'A (2).PDF']);
+  });
+
+  it('treats NFC and NFD spellings as the same name', () => {
+    const r = assignNames([item('a', 'M\u00e9nu.pdf', '1'), item('b', 'Me\u0301nu.pdf', '2')], []);
+    expect(r[1].name).toMatch(/ \(2\)\.pdf$/);
   });
 
   it('suffixes a folder name at the end, also when it contains a dot', () => {

@@ -75,6 +75,9 @@
     },
     {
       "path": "../../folder/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../avatar/util/tsconfig.lib.json"
     }
   ]
 }

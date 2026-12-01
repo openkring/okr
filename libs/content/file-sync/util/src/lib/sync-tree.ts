@@ -57,11 +57,22 @@ export function buildTree(
 
   const entries: TreeEntry[] = [];
   const names: NameAssignment[] = [];
-  const visited = new Set<string>();
+
+  // pass 1: which level each folder is shown on (first visit wins; cycles and doubles are cut), so a
+  // folder that is skipped later does not take a name slot on the level it is skipped on
+  const placedUnder = new Map<string, string>();
+  const place = (parentKey: string, subFolders: FolderModel[]): void => {
+    for (const folder of subFolders) {
+      if (placedUnder.has(folder.okey)) continue;
+      placedUnder.set(folder.okey, parentKey);
+      place(folder.okey, [...(children.get(folder.okey) ?? [])].sort(byName));
+    }
+  };
+  place('', top.map(t => t.folder));
 
   const emitLevel = (parentKey: string, parentPath: string, subFolders: { folder: FolderModel; display: string }[], files: DocumentModel[]): void => {
     const items: NameItem[] = [
-      ...subFolders.filter(s => !visited.has(s.folder.okey)).map(s => ({ okey: s.folder.okey, folderKey: parentKey, name: toLocalName(s.display), kind: 'folder' as const, created: '' })),
+      ...subFolders.filter(s => placedUnder.get(s.folder.okey) === parentKey).map(s => ({ okey: s.folder.okey, folderKey: parentKey, name: toLocalName(s.display), kind: 'folder' as const, created: '' })),
       ...files.map(d => ({ okey: d.okey, folderKey: parentKey, name: toLocalName(displayName(d)), kind: 'file' as const, created: d.dateOfDocCreation ?? '' })),
     ];
     const assigned = assignNames(items, previous);
@@ -69,10 +80,7 @@ export function buildTree(
     const nameOf = new Map(assigned.map((a, i) => [`${items[i].kind}:${a.okey}`, a.name]));
     const path = (name: string) => (parentPath ? `${parentPath}/${name}` : name);
 
-    const walkable = subFolders.filter(s => !visited.has(s.folder.okey));
-    for (const { folder } of walkable) {
-      if (visited.has(folder.okey)) continue; // cycle or duplicate top folder
-      visited.add(folder.okey);
+    for (const { folder } of subFolders.filter(s => placedUnder.get(s.folder.okey) === parentKey)) {
       const relPath = path(nameOf.get(`folder:${folder.okey}`) as string);
       entries.push({ relPath, kind: 'folder', okey: folder.okey, folderKey: parentKey });
       const sub = [...(children.get(folder.okey) ?? [])].sort(byName).map(f => ({ folder: f, display: folderDisplayName(f) }));

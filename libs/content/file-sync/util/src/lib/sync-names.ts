@@ -5,9 +5,37 @@ import { NameAssignment } from './sync.types';
 
 const EMPTY_NAME = 'Ohne Namen';
 
-/** Makes a display name usable as one path segment: `/` and `:` become `-`, trimmed, never empty. */
+const MAX_NAME_BYTES = 255;
+
+/** NFC + lower case: the key under which macOS (APFS, case-insensitive) sees two names as equal. */
+function nameKey(name: string): string {
+  return name.normalize('NFC').toLowerCase();
+}
+
+/** Cuts `name` to at most `max` UTF-8 bytes, keeping the extension and never splitting a character. */
+function capBytes(name: string, max: number): string {
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  if (bytes(name) <= max) return name;
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 && bytes(name.substring(dot)) < max ? name.substring(dot) : '';
+  let base = extension ? name.substring(0, dot) : name;
+  while (base.length > 0 && bytes(base) + bytes(extension) > max) base = Array.from(base).slice(0, -1).join('');
+  return base + extension;
+}
+
+/**
+ * Makes a display name usable as ONE path segment below the sync root. `/`, `:` and `\` become `-`,
+ * control characters are dropped, a leading `.` becomes `_` (no hidden files), trailing dots and
+ * spaces go, the result is NFC and at most 255 UTF-8 bytes (extension kept). A name that is empty or
+ * only dots (`.`, `..`) becomes `Ohne Namen`, so a path can never leave `<root>/<tenantId>`.
+ */
 export function toLocalName(display: string): string {
-  return (display ?? '').replace(/[/:]/g, '-').trim() || EMPTY_NAME;
+  // eslint-disable-next-line no-control-regex
+  let name = (display ?? '').replace(/[\u0000-\u001F\u007F]/g, '').replace(/[/:\\]/g, '-').normalize('NFC').trim();
+  name = name.replace(/[. ]+$/, '');
+  if (!name || /^\.+$/.test(name)) return EMPTY_NAME;
+  if (name.startsWith('.')) name = '_' + name.substring(1);
+  return capBytes(name, MAX_NAME_BYTES).replace(/[. ]+$/, '') || EMPTY_NAME;
 }
 
 /**
@@ -58,18 +86,18 @@ export function assignNames(items: NameItem[], previous: NameAssignment[]): Name
   const taken = new Set<string>();
   const result = new Map<NameItem, string>();
   const claim = (item: NameItem, name: string): void => {
-    taken.add(name.toLowerCase());
+    taken.add(nameKey(name));
     result.set(item, name);
   };
   for (const item of sorted) {
     const kept = prev.get(`${item.folderKey}\u0000${item.okey}`);
-    if (kept === undefined || taken.has(kept.toLowerCase())) continue;
-    if (kept === item.name || withoutSuffix(kept, item.kind) === item.name) claim(item, kept);
+    if (kept === undefined || taken.has(nameKey(kept))) continue;
+    if (nameKey(kept) === nameKey(item.name) || nameKey(withoutSuffix(kept, item.kind)) === nameKey(item.name)) claim(item, kept);
   }
   for (const item of sorted) {
     if (result.has(item)) continue;
     let n = 1;
-    while (taken.has(withSuffix(item, n).toLowerCase())) n++;
+    while (taken.has(nameKey(withSuffix(item, n)))) n++;
     claim(item, withSuffix(item, n));
   }
   return items.map(item => ({ okey: item.okey, folderKey: item.folderKey, name: result.get(item) as string }));
