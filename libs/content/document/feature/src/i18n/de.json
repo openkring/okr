@@ -114,7 +114,11 @@
       "confirm": "Hinzufügen",
       "none": "Es gibt keinen weiteren Ordner, zu dem du diese Datei hinzufügen könntest.",
       "done": "Die Datei ist jetzt auch in diesem Ordner."
-    }
+    },
+    "hideEmpty": "Leere Ordner ausblenden",
+    "showEmpty": "Leere Ordner einblenden",
+    "expand": "Unterordner zeigen",
+    "collapse": "Unterordner verbergen"
   },
   "image": {
     "add": "Bild hinzufügen",

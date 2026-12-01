@@ -114,7 +114,11 @@
       "confirm": "Add",
       "none": "There is no other folder you could add this file to.",
       "done": "The file is now in this folder too."
-    }
+    },
+    "hideEmpty": "Hide empty folders",
+    "showEmpty": "Show empty folders",
+    "expand": "Show subfolders",
+    "collapse": "Hide subfolders"
   },
   "image": {
     "add": "Add image",

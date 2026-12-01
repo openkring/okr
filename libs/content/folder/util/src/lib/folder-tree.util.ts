@@ -120,3 +120,76 @@ export function descendantFolderKeys(folders: FolderModel[], startKey: string): 
   }
   return result;
 }
+
+/**
+ * The okeys of the empty folders: no file in the folder itself and none in any folder below it (parent
+ * rule `parents[0]`, as everywhere). A folder whose only sub-folders are empty is empty too. Cycle-safe.
+ * @param fileCounts files per folder okey (a file in several folders counts in each)
+ */
+export function emptyFolderKeys(folders: FolderModel[], fileCounts: ReadonlyMap<string, number>): Set<string> {
+  const keys = new Set(folders.map(f => f.okey));
+  const children = new Map<string, string[]>();
+  for (const folder of folders) {
+    const parent = folder.parents?.[0];
+    if (!parent || parent === folder.okey || !keys.has(parent)) continue;
+    children.set(parent, [...(children.get(parent) ?? []), folder.okey]);
+  }
+  const hasFiles = new Map<string, boolean>();
+  const visit = (key: string, path: Set<string>): boolean => {
+    const known = hasFiles.get(key);
+    if (known !== undefined) return known;
+    if (path.has(key)) return false; // a cycle adds no files
+    path.add(key);
+    let result = (fileCounts.get(key) ?? 0) > 0;
+    for (const child of children.get(key) ?? []) {
+      if (visit(child, path)) result = true;
+    }
+    path.delete(key);
+    hasFiles.set(key, result);
+    return result;
+  };
+  return new Set([...keys].filter(key => !visit(key, new Set())));
+}
+
+/** A row of the collapsible folder tree: the tree row plus whether it has sub-folders shown below it. */
+export interface CollapsibleTreeRow extends FolderTreeRow {
+  hasChildren: boolean;
+}
+
+/**
+ * The rows of a collapsible tree: every row of `rows` (in `buildFolderTreeRows` order) whose ancestors are
+ * all expanded, each marked whether it has sub-folders. A folder in `collapsed` keeps its row and hides
+ * everything below it.
+ */
+export function visibleTreeRows(rows: FolderTreeRow[], collapsed: ReadonlySet<string>): CollapsibleTreeRow[] {
+  const result: CollapsibleTreeRow[] = [];
+  let hideBelow = Number.POSITIVE_INFINITY; // depth of the collapsed ancestor whose subtree is being skipped
+  rows.forEach((row, i) => {
+    if (row.depth > hideBelow) return;
+    hideBelow = Number.POSITIVE_INFINITY;
+    const hasChildren = (rows[i + 1]?.depth ?? -1) > row.depth;
+    result.push({ ...row, hasChildren });
+    if (hasChildren && collapsed.has(row.folder.okey)) hideBelow = row.depth;
+  });
+  return result;
+}
+
+/**
+ * The folders that start collapsed: every folder with sub-folders, except the ones on the path to
+ * `selectedKey`, so the folder on screen is always visible in the tree.
+ */
+export function initiallyCollapsed(rows: FolderTreeRow[], selectedKey: string): Set<string> {
+  const withChildren = new Set(rows.filter((row, i) => (rows[i + 1]?.depth ?? -1) > row.depth).map(r => r.folder.okey));
+  const index = rows.findIndex(r => r.folder.okey === selectedKey);
+  if (index >= 0) {
+    // walk up: the nearest earlier row with a smaller depth is the parent
+    let depth = rows[index].depth;
+    for (let i = index - 1; i >= 0 && depth > 0; i--) {
+      if (rows[i].depth < depth) {
+        withChildren.delete(rows[i].folder.okey);
+        depth = rows[i].depth;
+      }
+    }
+  }
+  return withChildren;
+}

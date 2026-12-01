@@ -114,7 +114,11 @@
       "confirm": "Aggiungi",
       "none": "Non c'è nessun'altra cartella a cui tu possa aggiungere questo file.",
       "done": "Il file ora si trova anche in questa cartella."
-    }
+    },
+    "hideEmpty": "Nascondi le cartelle vuote",
+    "showEmpty": "Mostra le cartelle vuote",
+    "expand": "Mostra le sottocartelle",
+    "collapse": "Nascondi le sottocartelle"
   },
   "image": {
     "add": "Aggiungi immagine",

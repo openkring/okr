@@ -114,7 +114,11 @@
       "confirm": "Ajouter",
       "none": "Il n'y a aucun autre dossier auquel tu pourrais ajouter ce fichier.",
       "done": "Le fichier se trouve maintenant aussi dans ce dossier."
-    }
+    },
+    "hideEmpty": "Masquer les dossiers vides",
+    "showEmpty": "Afficher les dossiers vides",
+    "expand": "Afficher les sous-dossiers",
+    "collapse": "Masquer les sous-dossiers"
   },
   "image": {
     "add": "Ajouter une image",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FolderModel } from '@okr/shared-models';
 
-import { buildFolderTreeRows, descendantFolderKeys, rootFolders } from './folder-tree.util';
+import { buildFolderTreeRows, descendantFolderKeys, emptyFolderKeys, initiallyCollapsed, rootFolders, visibleTreeRows } from './folder-tree.util';
 
 function folder(okey: string, name: string, parents: string[] = []): FolderModel {
   const f = new FolderModel('scs');
@@ -105,5 +105,42 @@ describe('descendantFolderKeys', () => {
 
   it('terminates on a parent cycle', () => {
     expect([...descendantFolderKeys([folder('x', 'X', ['y']), folder('y', 'Y', ['x'])], 'x')]).toEqual(['y']);
+  });
+});
+
+describe('emptyFolderKeys', () => {
+  const tree = [folder('v', 'Vorstand'), folder('p', 'Protokolle', ['v']), folder('p26', '2026', ['p']), folder('b', 'Budget', ['v']), folder('a', 'Anlässe')];
+
+  it('finds folders without files in them or below them', () => {
+    const counts = new Map([['p26', 3]]);
+    expect([...emptyFolderKeys(tree, counts)].sort()).toEqual(['a', 'b']);
+  });
+
+  it('counts a folder empty when only its sub-folders are, and keeps a folder with own files', () => {
+    expect([...emptyFolderKeys(tree, new Map([['v', 1]]))].sort()).toEqual(['a', 'b', 'p', 'p26']);
+  });
+
+  it('terminates on a parent cycle', () => {
+    expect([...emptyFolderKeys([folder('x', 'X', ['y']), folder('y', 'Y', ['x'])], new Map())].sort()).toEqual(['x', 'y']);
+  });
+});
+
+describe('visibleTreeRows / initiallyCollapsed', () => {
+  const rows = buildFolderTreeRows([folder('v', 'Vorstand'), folder('p', 'Protokolle', ['v']), folder('p26', '2026', ['p']), folder('b', 'Budget', ['v']), folder('a', 'Anlässe')]);
+  const names = (r: ReturnType<typeof visibleTreeRows>) => r.map(x => `${x.folder.name}${x.hasChildren ? '+' : ''}`);
+
+  it('shows everything when nothing is collapsed, marking folders with sub-folders', () => {
+    expect(names(visibleTreeRows(rows, new Set()))).toEqual(['Anlässe', 'Vorstand+', 'Budget', 'Protokolle+', '2026']);
+  });
+
+  it('hides the subtree of a collapsed folder but keeps its row', () => {
+    expect(names(visibleTreeRows(rows, new Set(['v'])))).toEqual(['Anlässe', 'Vorstand+']);
+    expect(names(visibleTreeRows(rows, new Set(['p'])))).toEqual(['Anlässe', 'Vorstand+', 'Budget', 'Protokolle+']);
+  });
+
+  it('collapses every folder with sub-folders except the path to the selected one', () => {
+    expect([...initiallyCollapsed(rows, '')].sort()).toEqual(['p', 'v']);
+    expect([...initiallyCollapsed(rows, 'p26')].sort()).toEqual([]);
+    expect([...initiallyCollapsed(rows, 'b')].sort()).toEqual(['p']);
   });
 });

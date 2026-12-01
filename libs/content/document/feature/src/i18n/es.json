@@ -114,7 +114,11 @@
       "confirm": "Añadir",
       "none": "No hay ninguna otra carpeta a la que puedas añadir este archivo.",
       "done": "El archivo ahora también está en esta carpeta."
-    }
+    },
+    "hideEmpty": "Ocultar carpetas vacías",
+    "showEmpty": "Mostrar carpetas vacías",
+    "expand": "Mostrar subcarpetas",
+    "collapse": "Ocultar subcarpetas"
   },
   "image": {
     "add": "Añadir imagen",

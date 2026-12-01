@@ -16,7 +16,7 @@ import { getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
 import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, isRootListId, parseFilesConfig, ROOT_LIST_ID, toGalleryImage } from '@okr/content-document-util';
-import { buildFolderTreeRows, canEditFolder, descendantFolderKeys } from '@okr/content-folder-util';
+import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys } from '@okr/content-folder-util';
 
 import { DocumentStore } from './document.store';
 import { FileViewService } from './file-view.service';
@@ -100,6 +100,13 @@ const LONG_PRESS_MS = 500;
               <ion-icon slot="icon-only" src="{{ 'menu' | svgIcon }}" />
             </ion-button>
           }
+          @if(hasEmptySubFolders()) {
+            <!-- «Leere Ordner ausblenden»: only offered while the folder on screen has empty sub-folders -->
+            <ion-button (click)="hideEmptyFolders.set(!hideEmptyFolders())"
+              [attr.title]="emptyToggleLabel()" [attr.aria-label]="emptyToggleLabel()">
+              <ion-icon slot="icon-only" src="{{ (hideEmptyFolders() ? 'eye-on' : 'eye-off') | svgIcon }}" />
+            </ion-button>
+          }
           <!-- list/grid view toggle — available to every viewer, left of the context menu -->
           <ion-button (click)="toggleView()">
             <ion-icon slot="icon-only" src="{{ viewIcon() | svgIcon }}" />
@@ -169,6 +176,7 @@ const LONG_PRESS_MS = 500;
   @if(showSidebar()) {
     <div class="sidebar ion-hide-lg-down">
       <okr-folder-tree [rows]="sidebarRows()" [selectedKey]="sidebarSelectedKey()"
+        [expandLabel]="store.i18n.tree_expand()" [collapseLabel]="store.i18n.tree_collapse()"
         [rootLabel]="sidebarRootLabel()" [rootKey]="rootListId" (folderSelected)="onSidebarSelected($event)" />
     </div>
   }
@@ -366,7 +374,24 @@ export class DocumentList {
       : String(a[key] ?? '').localeCompare(String(b[key] ?? ''))));
   });
   private readonly documentTypes = computed(() => this.store.appStore.getCategory('document_type'));
-  protected subFolders = computed(() => this.store.subFolders());
+  /** the sub-folders on screen: without the empty ones while «Leere Ordner ausblenden» is on */
+  protected subFolders = computed(() => {
+    const folders = this.store.subFolders();
+    if (!this.hideEmptyFolders()) return folders;
+    const empty = this.emptyFolders();
+    return folders.filter(f => !empty.has(f.okey));
+  });
+
+  /* ---- «Leere Ordner ausblenden»: off by default, remembered per device ---- */
+  protected readonly hideEmptyFolders = persistedSignal('okr.files.hideEmpty', false);
+  /** folders without a file in them or below them (any file, before the filters) */
+  private readonly emptyFolders = computed(() => emptyFolderKeys(this.store.allFolders(), this.store.folderDocumentCounts()));
+  /** the toggle shows only where it changes something: the folder on screen has an empty sub-folder */
+  protected readonly hasEmptySubFolders = computed(() => {
+    const empty = this.emptyFolders();
+    return this.store.subFolders().some(f => empty.has(f.okey));
+  });
+  protected readonly emptyToggleLabel = computed(() => this.hideEmptyFolders() ? this.store.i18n.folders_show_empty() : this.store.i18n.folders_hide_empty());
   protected folderDocumentCounts = computed(() => this.store.folderDocumentCounts());
   protected isLoading = computed(() => this.store.isLoading());
   protected isEmpty = computed(() => this.filteredDocumentsCount() === 0 && this.subFolders().length === 0);
@@ -418,8 +443,11 @@ export class DocumentList {
   /** the tree starts at the root, or at the start folder of a locked view (which then cannot be left) */
   private readonly sidebarStartKey = computed(() => this.store.lockFolderKey() || (this.startedAtRoot() ? ROOT_LIST_ID : this.listId().substring(2)));
   protected readonly sidebarRows = computed(() => {
-    const folders = this.store.allFolders();
     const start = this.sidebarStartKey();
+    // while empty folders are hidden, the tree drops them too — but never the start or the folder on screen
+    const empty = this.hideEmptyFolders() ? this.emptyFolders() : new Set<string>();
+    const current = this.folderKey();
+    const folders = this.store.allFolders().filter(f => !empty.has(f.okey) || f.okey === start || f.okey === current);
     if (start === ROOT_LIST_ID) return buildFolderTreeRows(folders);
     const keep = new Set([start, ...descendantFolderKeys(folders, start)]);
     return buildFolderTreeRows(folders.filter(f => keep.has(f.okey)));
