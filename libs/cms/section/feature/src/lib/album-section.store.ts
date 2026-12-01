@@ -216,7 +216,9 @@ export const AlbumStore = signalStore(
       const basePath = sectionKey
         ? `tenant/${tenantId}/${SectionModelName}/${sectionKey}/album`
         : `tenant/${tenantId}/${FolderModelName}/${folderKey}/album`;
-      const tags = `@tag.${tenantId},@tag.${SectionModelName},@tag.album`;
+      // No `@tag.<tenantId>`: tenants[] already scopes the doc and the tag definition has no such
+      // value (fix-tag-drift.mjs removed it from 270+ uploads).
+      const tags = `@tag.${SectionModelName},@tag.album`;
 
       // `finally`: whatever made it into Firestore before an unexpected throw (e.g. in the upload
       // itself) still shows up in the album.

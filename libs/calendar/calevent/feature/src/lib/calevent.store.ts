@@ -15,7 +15,7 @@ import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFor
 import { canOpenGroupChat, groupChatRoomParam } from '@okr/subject-group-util';
 import { confirm, copyToClipboardDeferred, error, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
-import type { InvitePersonsFormData, InvitePersonsI18n } from '@okr/relationship-invitation-util';
+import { getInvitationIndex, type InvitePersonsFormData, type InvitePersonsI18n } from '@okr/relationship-invitation-util';
 import { yearMatches } from '@okr/shared-categories';
 import { MAX_DATES_PER_SERIES } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
@@ -1420,7 +1420,7 @@ export const CalEventStore = signalStore(
               inv.name = calevent.name;
               inv.date = calevent.startDate;
               inv.sentAt = getTodayStr(DateFormat.StoreDateTime);   // the batch bypasses InvitationService.create()
-              inv.index = `ik:${inv.inviteeKey}, ck:${inv.caleventKey}, n:${inv.inviteeLastName}, d:${inv.date}`;
+              inv.index = getInvitationIndex(inv);   // same format as InvitationService.create()
               batch.set(doc(store.firestoreService.firestore, `${InvitationCollection}/${key + pad(index, 2)}`),
                 removeKeyFromOkrModel(structuredClone(inv)));
               attendees = addInvitedAttendee(attendees, { ...avatar, key: inv.inviteeKey });
