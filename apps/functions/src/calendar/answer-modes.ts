@@ -6,6 +6,7 @@
 
 import { JITSI_DOMAIN } from '@okr/shared-constants';
 
+import { isAnswerChoice } from './answer-link';
 import { eventInTenant } from './invitation';
 import { MEETING_OVER_TEXT, MeetingBlock, meetingOpensText } from './mail';
 import { decideGuestMeetingAccess, GuestMeetingDecision, GuestMeetingFacts, guestPassName, onlineMeetingRoomName, passExpiry, signJitsiJwt } from './online-meeting.logic';
@@ -30,14 +31,28 @@ export function meetingBlockOf(d: GuestMeetingDecision, joinUrl: string): Meetin
   return undefined;
 }
 
-/** «Beitreten»: the personal respond link with `join=1`. */
+/**
+ * The personal link as the visitor presented it: `i`, the presented `s` and — for a legacy one-answer
+ * link — its `a`, on the answer function URL. Never signs anything: the page's «Beitreten» and «In den
+ * Kalender» links must not upgrade a legacy link to a respond link (which would allow both answers).
+ * For a respond link it is the very link the email carries.
+ */
+export function presentedLinkOf(baseUrl: string, invitationKey: string, signature: string, legacyAnswer: string): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set('i', invitationKey);
+  url.searchParams.set('s', signature);
+  if (isAnswerChoice(legacyAnswer)) url.searchParams.set('a', legacyAnswer);
+  return url.toString();
+}
+
+/** «Beitreten»: the presented personal link with `join=1`. */
 export function joinUrlOf(respondLink: string): string {
   const url = new URL(respondLink);
   url.searchParams.set('join', '1');
   return url.toString();
 }
 
-/** The personal calendar download: the personal respond link with `format=ics` (as in the email). */
+/** The personal calendar download: the presented personal link with `format=ics` (as in the email). */
 export function calendarUrlOf(respondLink: string): string {
   const url = new URL(respondLink);
   url.searchParams.set('format', 'ics');

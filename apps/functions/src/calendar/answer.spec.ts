@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { FieldValue } from 'firebase-admin/firestore';
 import { Attendee, AvatarInfo } from '@okr/shared-models';
 import { JITSI_DOMAIN } from '@okr/shared-constants';
+import { allowedAnswers, signAnswer, signRespond } from './answer-link';
+import { calendarUrlOf } from './answer-modes';
 import { decideGuestMeetingAccess, onlineMeetingRoomName, passExpiry, type GuestMeetingDecision } from './online-meeting.logic';
-import { REFUSAL_TEXT, answerModeOf, guestJoinOutcome, joinRefusalText, joinUrlOf, meetingBlockOf, answerCommentDoc, answerResultText, decideAnswer, linkRefusal, responseCommentKey, selfAnswerAttendees, selfAnswerInvitationFields } from './answer';
+import { REFUSAL_TEXT, presentedLinkOf, answerModeOf, guestJoinOutcome, joinRefusalText, joinUrlOf, meetingBlockOf, answerCommentDoc, answerResultText, decideAnswer, linkRefusal, responseCommentKey, selfAnswerAttendees, selfAnswerInvitationFields } from './answer';
 
 const inv = { tenants: ['scs'], inviteeKey: 'p', caleventKey: 'e', state: 'pending' };
 const event = { name: 'test2', startDate: '20261001', startTime: '11:00' };
@@ -209,4 +211,54 @@ describe('guestJoinOutcome', () => {
   it('video off: no video room', () => expect(guestJoinOutcome(input({ videoOn: false }))).toEqual(joinRefusalText('not-enabled')));
   it('cancelled: the cancelled text', () => expect(guestJoinOutcome(input({ eventData: { ...onlineEvent, state: 'cancelled' } }))).toEqual(REFUSAL_TEXT.cancelled));
   it('missing invitee key: no pass', () => expect('redirect' in guestJoinOutcome(input({ inv: { ...guestInv, inviteeKey: '' } }))).toBe(false));
+});
+
+describe('presentedLinkOf (page links reuse the presented signature)', () => {
+  const BASE = 'https://europe-west6-p.cloudfunctions.net/invitationAnswer';
+  const SECRET = 'link-secret';
+  const params = (url: string) => new URL(url).searchParams;
+
+  it('respond link: keeps i and s, no a', () => {
+    const link = presentedLinkOf(BASE, 'inv1', 'resp-sig', '');
+    expect(params(link).get('i')).toBe('inv1');
+    expect(params(link).get('s')).toBe('resp-sig');
+    expect(params(link).has('a')).toBe(false);
+    expect(params(link).has('format')).toBe(false);
+    expect(params(link).has('join')).toBe(false);
+  });
+  it('respond link equals the link the email embeds when the presented signature is the respond one', () => {
+    const sig = signRespond('inv1', 'p1', SECRET);
+    const email = new URL(BASE); email.searchParams.set('i', 'inv1'); email.searchParams.set('s', sig);
+    expect(presentedLinkOf(BASE, 'inv1', sig, '')).toBe(email.toString());
+  });
+  it('legacy link: keeps its a', () => expect(params(presentedLinkOf(BASE, 'inv1', 'leg-sig', 'decline')).get('a')).toBe('decline'));
+  it('drops an a that is not an answer', () => expect(params(presentedLinkOf(BASE, 'inv1', 'sig', 'x')).has('a')).toBe(false));
+  it('join and calendar links keep i, s, a and only add their switch', () => {
+    const link = presentedLinkOf(BASE, 'inv1', 'leg-sig', 'accept');
+    const join = params(joinUrlOf(link));
+    const ics = params(calendarUrlOf(link));
+    for (const p of [join, ics]) {
+      expect(p.get('i')).toBe('inv1');
+      expect(p.get('s')).toBe('leg-sig');
+      expect(p.get('a')).toBe('accept');
+    }
+    expect(join.get('join')).toBe('1');
+    expect(ics.get('format')).toBe('ics');
+    expect([...join.keys()].sort()).toEqual(['a', 'i', 'join', 's']);
+  });
+  it('a legacy link with join=1 still passes allowedAnswers, and only for its own answer', () => {
+    const sig = signAnswer('inv1', 'p1', 'decline', SECRET);
+    const join = params(joinUrlOf(presentedLinkOf(BASE, 'inv1', sig, 'decline')));
+    expect(answerModeOf(Object.fromEntries(join))).toBe('join');
+    expect(allowedAnswers(join.get('i')!, 'p1', join.get('s')!, SECRET, join.get('a')!)).toEqual(['decline']);
+    // a tampered a fails like any bad link: no answer allowed, so linkRefusal refuses
+    expect(allowedAnswers('inv1', 'p1', sig, SECRET, 'accept')).toEqual([]);
+    expect(allowedAnswers('inv1', 'p1', sig, SECRET, '')).toEqual([]);
+  });
+  it('a legacy link with format=ics is the ics mode and passes allowedAnswers', () => {
+    const sig = signAnswer('inv1', 'p1', 'accept', SECRET);
+    const ics = params(calendarUrlOf(presentedLinkOf(BASE, 'inv1', sig, 'accept')));
+    expect(answerModeOf(Object.fromEntries(ics))).toBe('ics');
+    expect(allowedAnswers('inv1', 'p1', ics.get('s')!, SECRET, ics.get('a')!)).toEqual(['accept']);
+  });
 });

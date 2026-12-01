@@ -23,8 +23,8 @@ import { splitAttendees, stampActedBy } from '@okr/calendar-calevent-util';
 import { isVideoEnabledIn } from '@okr/video-util';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 
-import { allowedAnswers, answerFunctionUrl, invitationLinkSecret, isAnswerChoice, respondUrl } from './answer-link';
-import { AnswerMode, answerModeOf, calendarUrlOf, guestJoinOutcome, guestMeetingFactsOf, joinUrlOf, meetingBlockOf } from './answer-modes';
+import { allowedAnswers, answerFunctionUrl, invitationLinkSecret, isAnswerChoice } from './answer-link';
+import { AnswerMode, answerModeOf, calendarUrlOf, presentedLinkOf, guestJoinOutcome, guestMeetingFactsOf, joinUrlOf, meetingBlockOf } from './answer-modes';
 import { toCalEventDoc } from './index';
 import { invitationIcs } from './invitation-ics';
 import { jitsiAppSecret } from './online-meeting';
@@ -43,7 +43,7 @@ const CF_NAME = 'invitationAnswer';
 export type { AnswerRefusal };
 export { REFUSAL_TEXT };
 export type { AnswerMode, MeetingBlock } from './answer-modes';
-export { answerModeOf, guestJoinOutcome, joinRefusalText, joinUrlOf, meetingBlockOf } from './answer-modes';
+export { answerModeOf, presentedLinkOf, guestJoinOutcome, joinRefusalText, joinUrlOf, meetingBlockOf } from './answer-modes';
 
 /**
  * Whether the invitation may still be answered (undefined = yes). Signature checking is separate, see linkRefusal.
@@ -199,8 +199,9 @@ export const invitationAnswer = onRequest(
       const eventData = eventSnap?.data();
       const event = eventInTenant(eventData, inv.tenants);
 
-      // the personal link exactly as the email has it, so download and attachment are the same file
-      const personalUrl = (): string => respondUrl(answerFunctionUrl(projectID.value()), invitationKey, inv.inviteeKey ?? '', invitationLinkSecret.value());
+      // the personal link as presented (never re-signed: a legacy link stays a legacy link); for a
+      // respond link it is the link the email carries, so download and attachment are the same file
+      const personalUrl = (): string => presentedLinkOf(answerFunctionUrl(projectID.value()), invitationKey, signature, answer);
 
       if (mode === 'ics') {
         // served whatever the answer state, lock or date — only a withdrawn invitation or a vanished event refuse
