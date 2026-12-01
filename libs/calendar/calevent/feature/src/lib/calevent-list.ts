@@ -1098,6 +1098,7 @@ export class CalEventList implements OnInit {
     if (canChange && showAttendance) {
       actionSheetOptions.buttons.push(createActionSheetDivider());
       actionSheetOptions.buttons.push(createActionSheetButton('calevent.invitePersons', this.store.i18n.invite_persons(), this.imgixBaseUrl, 'person-add'));
+      actionSheetOptions.buttons.push(createActionSheetButton('calevent.inviteGuest', this.store.i18n.invite_guest(), this.imgixBaseUrl, 'mail'));
     }
     // freezing the responses stays available after the event too — the organiser usually locks
     // once the headcount is final, which is often on the day itself
@@ -1254,6 +1255,9 @@ export class CalEventList implements OnInit {
           break;
         case 'calevent.invitePersons':
           await this.store.invitePersons(calEvent, false);
+          break;
+        case 'calevent.inviteGuest':
+          await this.store.inviteGuest(calEvent);
           break;
         case 'calevent.viewSchedule':
           await this.openSchedulePoll(calEvent.seriesId);

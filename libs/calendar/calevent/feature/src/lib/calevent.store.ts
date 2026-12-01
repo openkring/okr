@@ -15,7 +15,7 @@ import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFor
 import { canOpenGroupChat, groupChatRoomParam } from '@okr/subject-group-util';
 import { confirm, copyToClipboardDeferred, error, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
-import { getInvitationIndex, type InvitePersonsFormData, type InvitePersonsI18n } from '@okr/relationship-invitation-util';
+import { getInvitationIndex, type InviteGuestFormData, type InviteGuestI18n, type InvitePersonsFormData, type InvitePersonsI18n } from '@okr/relationship-invitation-util';
 import { yearMatches } from '@okr/shared-categories';
 import { MAX_DATES_PER_SERIES } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
@@ -1432,6 +1432,62 @@ export const CalEventStore = signalStore(
         } catch (e) {
           warn(`CalEventStore.invitePersons: ${(e as Error).message}`);
           await showToast(store.toastController, store.i18n.invite_persons_error());
+        }
+      },
+
+      /**
+       * «Gast per E-Mail einladen»: ein Gast ohne Konto bekommt den Link per E-Mail. Den Gast legt
+       * die Funktion `inviteGuestByEmail` an (Spec 1.191 §5); hier wird nur gesammelt, aufgerufen
+       * und das Ergebnis als Hinweis gezeigt.
+       */
+      async inviteGuest(calevent: CalEventModel): Promise<void> {
+        if (!store.currentUser()) return;
+        const { InviteGuestModal } = await import('@okr/relationship-invitation-ui');
+        // typed on purpose, see invitePersons
+        const i18n: InviteGuestI18n = store.i18n;
+        const modal = await store.modalController.create({
+          component: InviteGuestModal,
+          componentProps: { i18n },
+        });
+        modal.present();
+        const { data, role } = await modal.onWillDismiss<InviteGuestFormData>();
+        if (role !== 'confirm' || !data) return;
+
+        const name = `${data.firstName.trim()} ${data.lastName.trim()}`.trim();
+        try {
+          const fn = httpsCallable<
+            { caleventKey: string; firstName: string; lastName: string; email: string; note?: string },
+            { ok: true } | { ok: false; reason: 'not-allowed' | 'event-over' | 'already-invited' | 'invalid' }
+          >(getFunctions(activeFirebaseApp(), 'europe-west6'), 'inviteGuestByEmail');
+          const note = data.message.trim();
+          const { data: result } = await fn({
+            caleventKey: calevent.okey,
+            firstName: data.firstName.trim(),
+            lastName: data.lastName.trim(),
+            email: data.email.trim(),
+            ...(note ? { note } : {}),
+          });
+          if (result.ok) {
+            await showToast(store.toastController, fill(store.i18n.invite_guest_conf(), { name }));
+            return;
+          }
+          switch (result.reason) {
+            case 'already-invited':
+              await showToast(store.toastController, fill(store.i18n.invite_guest_already(), { name }));
+              break;
+            case 'event-over':
+              await showToast(store.toastController, store.i18n.invite_guest_event_over());
+              break;
+            case 'not-allowed':
+              await showToast(store.toastController, store.i18n.invite_guest_not_allowed());
+              break;
+            default:
+              await showToast(store.toastController, store.i18n.invite_guest_error());
+          }
+        } catch (e) {
+          warn(`CalEventStore.inviteGuest: ${(e as { code?: string }).code ?? 'error'}`);
+          const limited = (e as { code?: string }).code === 'functions/resource-exhausted';
+          await showToast(store.toastController, limited ? store.i18n.invite_guest_limit() : store.i18n.invite_guest_error());
         }
       },
 

@@ -193,6 +193,21 @@
       "select": "Choose a person to invite",
       "conf": "{count} invitations sent.",
       "error": "The invitations could not be sent."
+    },
+    "guest": {
+      "label": "Invite a guest by email",
+      "title": "Invite a guest by email",
+      "short_title": "Invite guest",
+      "send": "Invite",
+      "first_name": "First name",
+      "last_name": "Last name",
+      "email": "Email address",
+      "conf": "{name} is invited.",
+      "already": "{name} is already invited.",
+      "over": "This event is already over.",
+      "not_allowed": "You may not invite guests to this event.",
+      "limit": "You have already invited a lot of guests today. Please try again tomorrow.",
+      "error": "The invitation could not be sent."
     }
   },
   "invitation": {

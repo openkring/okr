@@ -193,6 +193,21 @@
       "select": "Choisir une personne à inviter",
       "conf": "{count} invitations envoyées.",
       "error": "Les invitations n'ont pas pu être envoyées."
+    },
+    "guest": {
+      "label": "Inviter un invité par e-mail",
+      "title": "Inviter un invité par e-mail",
+      "short_title": "Inviter un invité",
+      "send": "Inviter",
+      "first_name": "Prénom",
+      "last_name": "Nom",
+      "email": "Adresse e-mail",
+      "conf": "{name} est invité.",
+      "already": "{name} est déjà invité.",
+      "over": "Cet événement est déjà terminé.",
+      "not_allowed": "Tu n'as pas le droit d'inviter des invités à cet événement.",
+      "limit": "Tu as déjà invité beaucoup d'invités aujourd'hui. Réessaie demain, s'il te plaît.",
+      "error": "L'invitation n'a pas pu être envoyée."
     }
   },
   "invitation": {

@@ -193,6 +193,21 @@
       "select": "Scegli una persona da invitare",
       "conf": "{count} inviti inviati.",
       "error": "Non è stato possibile inviare gli inviti."
+    },
+    "guest": {
+      "label": "Invita un ospite per e-mail",
+      "title": "Invita un ospite per e-mail",
+      "short_title": "Invita un ospite",
+      "send": "Invita",
+      "first_name": "Nome",
+      "last_name": "Cognome",
+      "email": "Indirizzo e-mail",
+      "conf": "{name} è invitato.",
+      "already": "{name} è già invitato.",
+      "over": "Questo evento è già finito.",
+      "not_allowed": "Non puoi invitare ospiti a questo evento.",
+      "limit": "Oggi hai già invitato molti ospiti. Riprova domani, per favore.",
+      "error": "Non è stato possibile inviare l'invito."
     }
   },
   "invitation": {

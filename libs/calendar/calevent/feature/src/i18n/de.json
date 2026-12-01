@@ -193,6 +193,21 @@
       "select": "Einzuladende Person wählen",
       "conf": "{count} Einladungen verschickt.",
       "error": "Die Einladungen konnten nicht verschickt werden."
+    },
+    "guest": {
+      "label": "Gast per E-Mail einladen",
+      "title": "Gast per E-Mail einladen",
+      "short_title": "Gast einladen",
+      "send": "Einladen",
+      "first_name": "Vorname",
+      "last_name": "Nachname",
+      "email": "E-Mail-Adresse",
+      "conf": "{name} ist eingeladen.",
+      "already": "{name} ist schon eingeladen.",
+      "over": "Dieser Anlass ist schon vorbei.",
+      "not_allowed": "Du darfst zu diesem Anlass keine Gäste einladen.",
+      "limit": "Du hast heute schon viele Gäste eingeladen. Versuch es bitte morgen wieder.",
+      "error": "Die Einladung konnte nicht verschickt werden."
     }
   },
   "invitation": {

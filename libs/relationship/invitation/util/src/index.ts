@@ -4,3 +4,6 @@ export * from './lib/invitation-i18n';
 export * from './lib/invite-persons.model';
 export * from './lib/invite-persons-i18n';
 export * from './lib/invite-persons.validations';
+export * from './lib/invite-guest.model';
+export * from './lib/invite-guest-i18n';
+export * from './lib/invite-guest.validations';
