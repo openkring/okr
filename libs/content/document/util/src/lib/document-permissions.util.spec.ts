@@ -165,6 +165,9 @@ describe('member sync writes in upload folders (1.190)', () => {
     it('lets a member take a file out of an upload folder it is in', () => {
       expect(canRemoveFromFolder(dTwo, fUp2, member())).toBe(true);
     });
+    it('refuses to take a file out of its last folder', () => {
+      expect(canRemoveFromFolder(dCol, fUp, member())).toBe(false);
+    });
     it('refuses a closed folder, a folder the file is not in, and a learning room', () => {
       expect(canRemoveFromFolder(doc(['fUp', 'fNo']), fNo, member())).toBe(false);
       expect(canRemoveFromFolder(dCol, fUp2, member())).toBe(false);
@@ -185,6 +188,7 @@ describe('member sync writes in upload folders (1.190)', () => {
       expect(canMoveDocument(dNo, fNo, fUp, member())).toBe(false);
       expect(canMoveDocument(dTwo, fUp, fUp2, member())).toBe(false);
       expect(canMoveDocument(dCol, fUp2, fUp3, member())).toBe(false);
+      expect(canMoveDocument(doc([]), undefined, fUp, member())).toBe(false);
     });
     it('always lets a content admin', () => {
       expect(canMoveDocument(dNo, fNo, fUp, contentAdmin())).toBe(true);
@@ -195,8 +199,16 @@ describe('member sync writes in upload folders (1.190)', () => {
     it('lets a member add a file to another upload folder', () => {
       expect(canAddToFolder(dCol, fUp2, member())).toBe(true);
     });
-    it('lets a member restore an archived file into an upload folder', () => {
-      expect(canAddToFolder(dGone, fUp, member())).toBe(true);
+    it('lets a member restore an archived file whose folders all admit uploads', () => {
+      expect(canAddToFolder(dGone, fUp, member(), [fUp])).toBe(true);
+      expect(canAddToFolder(dGone, fUp2, member(), [fUp])).toBe(true);
+    });
+    it('refuses a restore out of a closed folder or without the stored folders', () => {
+      expect(canAddToFolder(doc(['fNo'], true), fUp, member(), [fNo])).toBe(false);
+      expect(canAddToFolder(dGone, fUp, member())).toBe(false);
+    });
+    it('refuses a file without folder', () => {
+      expect(canAddToFolder(doc([]), fUp, member())).toBe(false);
     });
     it('refuses a closed folder, a learning room and a folder the file is already in', () => {
       expect(canAddToFolder(dCol, fNo, member())).toBe(false);

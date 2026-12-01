@@ -237,8 +237,13 @@ for _dk, _fks, _arch in [("dCol", ["fUp"], False), ("dColArc", ["fUp"], False), 
                          ("dNo", ["fNo"], False), ("dAVer", ["fUp"], False),
                          ("dRoomCol", ["fRoom"], False), ("dRoomTwo", ["fRoom", "fUp"], False),
                          ("dRoomGone", ["fRoom"], True),
-                         ("dFour", ["fUp", "fUp2", "fUp3", "fUp4"], False), ("dGone", ["fUp"], True)]:
+                         ("dFour", ["fUp", "fUp2", "fUp3", "fUp4"], False), ("dGone", ["fUp"], True),
+                         ("dGoneTwo", ["fUp", "fUp2"], True), ("dGoneNo", ["fNo"], True),
+                         ("dGoneUp", ["fUp"], True), ("dFolderless", [], False)]:
     seed(f"docs/{_dk}", {"tenants": ["t1"], "isArchived": _arch, "authorKey": "pA" if _dk == "dAVer" else "pC", "folderKeys": _fks,
+                         "fullPath": _dk, "title": _dk, "priorVersionKey": ""})
+for _dk in ("dShared", "dSharedDet"):
+    seed(f"docs/{_dk}", {"tenants": ["t1", "t2"], "isArchived": False, "authorKey": "pC", "folderKeys": ["fUp"],
                          "fullPath": _dk, "title": _dk, "priorVersionKey": ""})
 # privacy 1.19 Phase 5B: erasure-log — CF-written evidence, tenant-admin read only.
 seed("erasure-log/elA", {"tenants": ["t1"], "isArchived": False, "tenantId": "t1",
@@ -1053,6 +1058,25 @@ single_cases = [
      body({"tenants": ["t1"], "authorKey": "pA", "folderKeys": ["fUp"], "fullPath": "vAVer", "priorVersionKey": "dAVer"}), None),
     ("1.190 userC(contentAdmin) version of dCol into fNo (other folder) -> ALLOW", True, POST, "docs?documentId=vCaX", C,
      body({"tenants": ["t1"], "authorKey": "pC", "folderKeys": ["fNo"], "fullPath": "vCaX", "priorVersionKey": "dCol"}), None),
+    # fix round 1: the archive branch may only archive and self-detach; folder changes need a folder
+    ("1.190 userA add tenant t2 to dCol -> DENY", False, PATCH, "docs/dCol", A,
+     body({"tenants": ["t1", "t2"]}), ["tenants"]),
+    ("1.190 userA add foreign tenant t3 to dCol -> DENY", False, PATCH, "docs/dCol", A,
+     body({"tenants": ["t1", "t3"]}), ["tenants"]),
+    ("1.190 userA evict t2 from shared dShared -> DENY", False, PATCH, "docs/dShared", A,
+     body({"tenants": ["t1"]}), ["tenants"]),
+    ("1.190 userA un-archive dGoneTwo (two folders, not a restore) -> DENY", False, PATCH, "docs/dGoneTwo", A,
+     body({"isArchived": False}), ["isArchived"]),
+    ("1.190 userA remove the last folder of dCol -> DENY", False, PATCH, "docs/dCol", A,
+     body({"folderKeys": []}), ["folderKeys"]),
+    ("1.190 userA add fUp to folderless dFolderless -> DENY", False, PATCH, "docs/dFolderless", A,
+     body({"folderKeys": ["fUp"]}), ["folderKeys"]),
+    ("1.190 userA restore dGoneNo (archived from fNo) into fUp -> DENY", False, PATCH, "docs/dGoneNo", A,
+     body({"isArchived": False, "folderKeys": ["fUp"]}), ["isArchived", "folderKeys"]),
+    ("1.190 userA(t1) self-detach shared dSharedDet in fUp -> ALLOW", True, PATCH, "docs/dSharedDet", A,
+     body({"tenants": ["t2"]}), ["tenants"]),
+    ("1.190 userA restore dGoneUp (archived from fUp) into fUp2 -> ALLOW", True, PATCH, "docs/dGoneUp", A,
+     body({"isArchived": False, "folderKeys": ["fUp2"]}), ["isArchived", "folderKeys"]),
     ("1.190 userA version of dCol in fUp -> ALLOW", True, POST, "docs?documentId=vCol", A,
      body({"tenants": ["t1"], "authorKey": "pA", "folderKeys": ["fUp"], "fullPath": "vCol", "priorVersionKey": "dCol"}), None),
     ("1.190 userA archive dColArc -> ALLOW", True, PATCH, "docs/dColArc", A,

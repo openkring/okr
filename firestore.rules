@@ -326,26 +326,36 @@ service cloud.firestore {
       let pk = callerPersonKey();
       let keys = n.diff(o).affectedKeys();
       return pk != ''
-        && (docMemberArchiveOk(o, keys, ts, pk)
+        && (docMemberArchiveOk(o, n, keys, ts, pk)
             || docMemberFolderChangeOk(o.get('folderKeys', []), n.get('folderKeys', []), keys, ts, pk)
             || docMemberRestoreOk(o, n, keys, ts, pk));
     }
-    // Archive: the keys getDeletePatch writes (tenantUpdate() keeps `tenants` from gaining entries);
-    // every folder of the doc — one to three, more are refused — must pass.
-    function docMemberArchiveOk(o, keys, ts, pk) {
-      let ks = o.get('folderKeys', []);
-      return keys.hasOnly(['isArchived', 'tenants'])
-        && ks.size() >= 1 && ks.size() <= 3
+    // The doc sits in one to three folders (more are refused) and every one passes mayUploadInto.
+    // Whoever may archive a doc may also restore it. A learning room as first folder fails here too.
+    function docAllFoldersOk(ks, ts, pk) {
+      return ks.size() >= 1 && ks.size() <= 3
         && mayUploadIntoFor(ks[0], ts, pk)
         && (ks.size() < 2 || mayUploadIntoFor(ks[1], ts, pk))
         && (ks.size() < 3 || mayUploadIntoFor(ks[2], ts, pk));
     }
-    // Remove one folder / move one key a -> b / add one folder: only folderKeys changes. A doc in a
-    // learning room (its first folder) stays with content managers, like the other member branches.
+    // Archive: the keys getDeletePatch writes. isArchived may only become true (no un-archive here),
+    // and `tenants` may only lose the caller's own tenants with one surviving — the self-detach of a
+    // shared doc (selfDetach() shape). tenantUpdate() alone would let a member evict or add tenants.
+    function docMemberArchiveOk(o, n, keys, ts, pk) {
+      return keys.hasOnly(['isArchived', 'tenants'])
+        && (!keys.hasAny(['isArchived']) || n.isArchived == true)
+        && (!keys.hasAny(['tenants']) || (n.tenants == o.tenants.removeAll(ts) && n.tenants.size() > 0))
+        && docAllFoldersOk(o.get('folderKeys', []), ts, pk);
+    }
+    // Remove one folder / move one key a -> b / add one folder: only folderKeys changes. The doc must
+    // be in a folder before and after (a folderless doc is nobody's to take over; the last folder is
+    // archived, not removed). A doc in a learning room (its first folder) stays with content managers,
+    // like the other member branches.
     function docMemberFolderChangeOk(ok, nk, keys, ts, pk) {
       let gone = ok.removeAll(nk);
       let added = nk.removeAll(ok);
       return keys.hasOnly(['folderKeys'])
+        && ok.size() >= 1 && nk.size() >= 1
         && !inLearningRoom(ok)
         && gone.size() + added.size() >= 1
         && gone.size() <= 1 && added.size() <= 1
@@ -353,13 +363,15 @@ service cloud.firestore {
         && (gone.size() == 0 || mayUploadIntoFor(gone[0], ts, pk))
         && (added.size() == 0 || mayUploadIntoFor(added[0], ts, pk));
     }
-    // Restore an archived doc (the same content added again): new folderKeys == [k]. Not out of a
-    // learning room (the archived doc keeps its folderKeys).
+    // Restore an archived doc (the same content added again) into exactly one folder: new
+    // folderKeys == [k], isArchived becomes false, and the stored folders pass the archive condition
+    // (which also refuses a learning room as first folder).
     function docMemberRestoreOk(o, n, keys, ts, pk) {
       return o.get('isArchived', false) == true
         && keys.hasOnly(['isArchived', 'folderKeys'])
-        && !inLearningRoom(o.get('folderKeys', []))
+        && n.get('isArchived', false) == false
         && n.get('folderKeys', []).size() == 1
+        && docAllFoldersOk(o.get('folderKeys', []), ts, pk)
         && mayUploadIntoFor(n.folderKeys[0], ts, pk);
     }
 
@@ -1448,6 +1460,10 @@ service cloud.firestore {
         && (isAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ratingCount', 'ratingSum']))
         && (
         isContentManager()
+        // spec 1.190: members archive / remove / move / add / restore files in folders they may upload
+        // into. Evaluated early on purpose: it fails cheaply on any other diff (affectedKeys first), while
+        // the branches below are costly enough that a self-detach behind them hit the 1000-expression limit.
+        || docMemberWriteOk(resource.data, request.resource.data)
         || (callerPersonKey() != ''
             && !inLearningRoom(resource.data.get('folderKeys', []))
             && resource.data.get('authorKey', '') == callerPersonKey()
@@ -1463,9 +1479,7 @@ service cloud.firestore {
             && belongsToTenant(folderData(resource.data.folderKeys[0]))
             && folderData(resource.data.folderKeys[0]).get('ownerKey', '') == callerPersonKey()
             && request.resource.data.get('authorKey', '') == resource.data.get('authorKey', '')
-            && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', []))
-        // spec 1.190: members archive / remove / move / add / restore files in folders they may upload into
-        || docMemberWriteOk(resource.data, request.resource.data));
+            && request.resource.data.get('folderKeys', []) == resource.data.get('folderKeys', [])));
       allow delete: if tenantDelete() && (
         isAdmin()
         || (resource.data.get('folderKeys', []).size() == 1
