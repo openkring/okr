@@ -13,8 +13,9 @@
 //
 // LOADING. After the build, scripts/split-functions.mjs replaces the one bundle by one file per function module, so an
 // instance loads only what its function needs (115 instead of 220 MB). It compares the endpoints with those of the one
-// bundle, loads every module on its own, and stops the deploy when anything differs. The hashes below are computed from
-// the metafile of the one bundle.
+// bundle, loads every module on its own, and stops the deploy when anything differs. A function's hash covers the files
+// of its import closure (metafile of the one bundle) that put code into what its split module loads (metafile of the
+// split): a model edit redeploys the functions that use the model, not every function importing @okr/shared-models.
 //
 // HOW. Batches (default 20) with a pause in between; after each batch the live functions are read
 // back and only those with a fresh ACTIVE revision count as deployed (the CLI exits 0 even when
@@ -49,8 +50,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import { transformSync } from 'esbuild';
 import { readManifest, splitFunctions } from './split-functions.mjs';
-import { adoptable, batches, closure, deployedSince, functionHash, globalRoots, mainSkeleton, planDeploy, resolveDefinition,
-  resolveSpecifier, runtimeHash, sha, stableStringify, parseExports } from './deploy-functions.logic.mjs';
+import { adoptable, batches, closure, deployedSince, functionHash, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, resolveDefinition,
+  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, parseExports } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist/apps/functions');
@@ -235,7 +236,8 @@ for (const e of mainExports.exports.values()) if (e.kind === 'from') functionMod
 for (const s of mainExports.stars) functionModules.add(resolveSpecifier(MAIN, s, has));
 const projectJson = JSON.parse(readFile('apps/functions/project.json'));
 const shared = closure(inputs, globalRoots(inputs, MAIN, functionModules));
-const globalHash = sha(stableStringify({
+const splitHashes = SPLIT_FILES.map((f) => sha(transformSync(readFile(f), { loader: 'js', minifyWhitespace: true, legalComments: 'none' }).code));
+const globalHashOf = (split) => sha(stableStringify({
   shared: functionHash({ files: shared.files, externals: shared.externals, endpoint: null, globalHash: '', fileHash, versionOf }).src,
   main: sha(mainSkeleton(readFile(MAIN))),
   build: projectJson.targets.build.options,
@@ -243,9 +245,11 @@ const globalHash = sha(stableStringify({
   pin, node: distPkg.engines?.node,
   firebase: JSON.parse(readFile('firebase.json')).functions,
   assets: dirHash(join(repoRoot, 'apps/functions/src/assets')),
-  split: SPLIT_FILES.map((f) => sha(transformSync(readFile(f), { loader: 'js', minifyWhitespace: true, legalComments: 'none' }).code)),
+  split,
   params: manifest.params ?? [], requiredAPIs: manifest.requiredAPIs ?? [],
 }));
+const globalHash = globalHashOf(splitHashes);
+const legacyGlobalHash = globalHashOf(LEGACY.split);
 
 // ---- 2b. One file per function module -----------------------------------------------------------
 console.log('Splitting the bundle and loading every module on its own…');
@@ -254,16 +258,30 @@ try { split = await splitFunctions({ repoRoot, distDir, meta, manifest, project:
 console.log(`  ${split.modules} modules, ${split.files} files, ${(split.bytes / 1048576).toFixed(1)} MB; highest memory after loading: ${split.max.rss} MB (${split.max.file})`);
 
 const local = {};
+const legacy = {};
 const closures = {};
 const unresolved = [];
+const unloaded = [];
+const moduleOf = new Map(split.plan.flatMap((m) => m.names.map(([name]) => [name, m.entry])));
+const loadedByModule = new Map();
+const loadedOf = (entry) => {
+  if (!loadedByModule.has(entry)) loadedByModule.set(entry, loadedFiles(split.outputs, `split:${entry}`));
+  return loadedByModule.get(entry);
+};
 for (const [name, endpoint] of Object.entries(manifest.endpoints)) {
-  const def = resolveDefinition(endpoint.entryPoint ?? name, MAIN, { readFile, has });
+  const id = endpoint.entryPoint ?? name;
+  const def = resolveDefinition(id, MAIN, { readFile, has });
   if (!def) unresolved.push(name);
   const c = closure(inputs, [def ?? MAIN]); // unresolvable → the whole bundle (always safe)
-  closures[name] = c.files;
-  local[name] = functionHash({ files: c.files, externals: c.externals, endpoint, globalHash, fileHash, versionOf });
+  legacy[name] = functionHash({ files: c.files, externals: c.externals, endpoint, globalHash: legacyGlobalHash, fileHash, versionOf, schema: LEGACY.schema });
+  const loaded = moduleOf.has(id) ? loadedOf(moduleOf.get(id)) : null;
+  if (!loaded) unloaded.push(name);
+  const r = loaded ? runtimeClosure(inputs, c.files, loaded) : c; // no split module → the import closure (always safe)
+  closures[name] = r.files;
+  local[name] = functionHash({ files: r.files, externals: r.externals, endpoint, globalHash, fileHash, versionOf });
 }
 if (unresolved.length) console.warn(`  ⚠ ${unresolved.length} function(s) not traced to their file, hashed over the whole bundle: ${unresolved.join(', ')}`);
+if (unloaded.length) console.warn(`  ⚠ ${unloaded.length} function(s) not found in the split, hashed over their whole import closure: ${unloaded.join(', ')}`);
 const unknownNamed = named.filter((n) => !local[n]);
 if (unknownNamed.length) abort(`Nicht im Quellcode: ${unknownNamed.join(', ')}`);
 
@@ -271,7 +289,7 @@ if (unknownNamed.length) abort(`Nicht im Quellcode: ${unknownNamed.join(', ')}`)
 const [live, state] = await Promise.all([listLive(), readState()]);
 const secretNames = new Set(Object.values(live).flatMap((f) => (f.serviceConfig?.secretEnvironmentVariables ?? []).map((s) => s.secret)));
 const latestSecrets = await latestSecretVersions(secretNames);
-const plan = planDeploy({ local, live, state, latestSecrets, forced: named, all: ALL });
+const plan = planDeploy({ local, live, state, latestSecrets, forced: named, all: ALL, legacy });
 // Named functions: deploy exactly those.
 if (named.length) plan.deploy = plan.deploy.filter((d) => named.includes(d.name));
 
@@ -305,6 +323,12 @@ if (ADOPT) {
     return false;
   });
   if (!DRY && Object.keys(adopted).length) await writeState(adopted);
+}
+
+// Records of the hash recipe before v2 (LEGACY) whose function is unchanged: re-record, do not redeploy.
+if (plan.migrate.length) {
+  console.log(`\n${plan.migrate.length} unchanged function(s) recorded under the previous hash recipe — ${DRY ? 'would be re-recorded' : 're-recording'} with the new one.`);
+  if (!DRY) await writeState(Object.fromEntries(plan.migrate.map((n) => [n, record(n, live[n], { migrated: true })])));
 }
 
 // "Why" detail for code changes: files of the closure that changed since the recorded commit.

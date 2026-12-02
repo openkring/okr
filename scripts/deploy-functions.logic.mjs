@@ -2,12 +2,15 @@
 //
 // All functions ship in ONE directory, so firebase-tools' own "skip unchanged" hash (whole
 // packaged source) changes for every function on every edit. Instead we hash, per exported
-// function, only what that function can reach:
+// function, only what that function runs:
 //
 //   - the source closure of the file that DEFINES it (resolved through main.ts and barrel
 //     re-exports), following every import edge in the esbuild metafile — static, require and
-//     dynamic import() alike; bundled node_modules files are hashed by content;
-//   - the exact version of every external package that closure imports;
+//     dynamic import() alike — NARROWED to the files that put code into what its module loads
+//     after the split (runtimeClosure). The import graph alone made 348 of 356 functions depend
+//     on every model, because they import from the @okr/shared-models barrel; esbuild keeps only
+//     the models a module uses. Bundled node_modules files are hashed by content;
+//   - the exact version of every external package those files import;
 //   - its endpoint as the functions SDK reports it (trigger, region, memory, secrets, retry …);
 //   - a global part every function shares (init.ts closure, main.ts outside its export lines,
 //     build options, pnpm pin, assets).
@@ -17,7 +20,17 @@ import { createHash } from 'node:crypto';
 import ts from 'typescript';
 
 /** Bump to force every function to count as changed once (hash recipe changed). */
-export const HASH_SCHEMA = 1;
+export const HASH_SCHEMA = 2;
+
+/**
+ * The recipe before HASH_SCHEMA 2: the whole import closure, and split-functions*.mjs as they were then (their source
+ * is part of the shared hash; 2 only added what the split returns). A record that still matches it is current, and is
+ * re-recorded instead of redeployed. Remove once every function-deploy-state record has v2 hashes.
+ */
+export const LEGACY = {
+  schema: 1,
+  split: ['2b1b79b8dcb35584bbf102ecf341322e0a27de7cb5c3fe273c507894e9376cca', '1793907f0660d89a1ea597ff860fdac5d0cd66f182d0fe30b9d494b2a78e4a40'],
+};
 
 export const sha = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -160,6 +173,38 @@ export function closure(inputs, roots) {
   return { files, externals };
 }
 
+/**
+ * Files that put code into what a split entry loads: its own output and every chunk that output imports, statically or
+ * dynamically, transitively. outputs: metafile.outputs of the split build. null when no output has that entry point.
+ */
+export function loadedFiles(outputs, entryPoint) {
+  const start = Object.keys(outputs).find((o) => outputs[o].entryPoint === entryPoint);
+  if (!start) return null;
+  const files = new Set();
+  const seen = new Set();
+  const queue = [start];
+  while (queue.length) {
+    const o = queue.pop();
+    if (seen.has(o) || !outputs[o]) continue;
+    seen.add(o);
+    for (const [f, i] of Object.entries(outputs[o].inputs ?? {})) if (i.bytesInOutput) files.add(f);
+    for (const imp of outputs[o].imports ?? []) if (!imp.external) queue.push(imp.path);
+  }
+  return files;
+}
+
+/**
+ * What a function runs: the files of its import closure (`importFiles`, from the one-bundle metafile `inputs`) that put
+ * code into what its module loads (`loaded`, see loadedFiles), and the external packages those files import.
+ * Code of a file that esbuild left out cannot run, so leaving the file out of the hash cannot miss a change.
+ */
+export function runtimeClosure(inputs, importFiles, loaded) {
+  const files = new Set([...importFiles].filter((f) => loaded.has(f)));
+  const externals = new Set();
+  for (const f of files) for (const imp of inputs[f]?.imports ?? []) if (imp.external) externals.add(packageName(imp.path));
+  return { files, externals };
+}
+
 /** main.ts without its import and export statements: the code that runs once for every function. */
 export function mainSkeleton(text) {
   const sf = ts.createSourceFile('main.ts', text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
@@ -185,13 +230,13 @@ export function globalRoots(inputs, mainFile, functionModules) {
  * One hash per function plus its parts, so a plan can say WHY it changed.
  * fileHash(path) → content hash, versionOf(pkg) → installed version.
  */
-export function functionHash({ files, externals, endpoint, globalHash, fileHash, versionOf }) {
+export function functionHash({ files, externals, endpoint, globalHash, fileHash, versionOf, schema = HASH_SCHEMA }) {
   const src = sha(stableStringify({
     files: [...files].sort().map((f) => [f, fileHash(f)]),
     externals: [...externals].sort().map((p) => [p, versionOf(p)]),
   }));
   const config = sha(stableStringify(endpoint ?? null));
-  const hash = sha(stableStringify({ v: HASH_SCHEMA, src, config, global: globalHash })).slice(0, 40);
+  const hash = sha(stableStringify({ v: schema, src, config, global: globalHash })).slice(0, 40);
   return { hash, src, config, global: globalHash };
 }
 
@@ -207,10 +252,12 @@ export function pinnedSecrets(liveFn) {
  *   state:   { name: { hash, src, config, global, fbHash } }  — recorded at our last deploy
  *   latestSecrets: { SECRET: '4' } latest enabled version per secret (optional)
  *   forced:  names to deploy regardless; all: deploy everything
+ *   legacy:  { name: { hash } } under the LEGACY recipe; a record that matches it is current → `migrate` (re-record)
  */
-export function planDeploy({ local, live, state, latestSecrets = {}, forced = [], all = false }) {
+export function planDeploy({ local, live, state, latestSecrets = {}, forced = [], all = false, legacy = {} }) {
   const deploy = [];
   const skip = [];
+  const migrate = [];
   for (const name of Object.keys(local).sort()) {
     const want = local[name];
     const have = live[name];
@@ -224,10 +271,13 @@ export function planDeploy({ local, live, state, latestSecrets = {}, forced = []
       if (!rec) reasons.push('no deploy record');
       else {
         if (rec.fbHash !== have.labels?.['firebase-functions-hash']) reasons.push('deployed outside this script since');
-        if (rec.src !== want.src) reasons.push('code');
-        if (rec.config !== want.config) reasons.push('config');
-        if (rec.global !== want.global) reasons.push('shared setup');
-        if (rec.hash !== want.hash && reasons.length === 0) reasons.push('hash schema');
+        if (legacy[name] && rec.hash === legacy[name].hash && rec.hash !== want.hash) migrate.push(name);
+        else {
+          if (rec.src !== want.src) reasons.push('code');
+          if (rec.config !== want.config) reasons.push('config');
+          if (rec.global !== want.global) reasons.push('shared setup');
+          if (rec.hash !== want.hash && reasons.length === 0) reasons.push('hash schema');
+        }
       }
       for (const [secret, version] of Object.entries(pinnedSecrets(have))) {
         const latest = latestSecrets[secret];
@@ -237,7 +287,8 @@ export function planDeploy({ local, live, state, latestSecrets = {}, forced = []
     (reasons.length ? deploy : skip).push({ name, reasons });
   }
   const orphans = Object.keys(live).filter((n) => !local[n]).sort();
-  return { deploy, skip, orphans };
+  const skipped = new Set(skip.map((s) => s.name));
+  return { deploy, skip, orphans, migrate: migrate.filter((n) => skipped.has(n)) };
 }
 
 /**
