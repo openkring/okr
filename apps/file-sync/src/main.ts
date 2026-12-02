@@ -1,17 +1,73 @@
 // apps/file-sync/src/main.ts
 //
-// Entry point of the macOS file sync (spec 1.190). The commands arrive with Task 9; for now the
-// program only prints its usage.
-import { DE } from './i18n/de';
+// Entry point of the macOS file sync (spec 1.190). Wires the real terminal, Keychain, Firebase and
+// launchctl into the commands of cli.ts.
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-function main(argv: string[]): number {
-  const [command] = argv;
-  if (!command || command === '--help' || command === '-h' || command === 'help') {
-    console.log(DE.usage);
-    return 0;
-  }
-  console.error(DE.unknownCommand(command));
-  return 2;
-}
+import { runCli, type CliDeps } from './cli';
+import { DEFAULT_CONFIG_PATH, keychainAccount, type TenantEntry } from './config';
+import { startDaemon } from './daemon';
+import { TenantSync } from './engine/tenant-sync';
+import { keychainDelete, keychainGet, KeychainUnavailableError } from './keychain';
+import { createLocalAdapter } from './local/local-adapter';
+import { createLogger } from './log';
+import { readPassword } from './prompt';
+import { openSession, signIn } from './remote/firebase';
+import { FirebaseRemoteAdapter } from './remote/remote-adapter';
 
-process.exitCode = main(process.argv.slice(2));
+const home = homedir();
+const logger = createLogger();
+
+const deps: CliDeps = {
+  home,
+  configPath: DEFAULT_CONFIG_PATH,
+  out: (line) => console.log(line),
+  err: (line) => console.error(line),
+  readPassword: (prompt) => readPassword(prompt),
+  async signIn(entry: TenantEntry, password: string) {
+    const session = openSession(entry);
+    try {
+      await signIn(session, entry.email, password);
+    } finally {
+      await session.close();
+    }
+  },
+  async keychainState(entry) {
+    try {
+      return (await keychainGet(keychainAccount(entry))) === undefined ? 'not-signed-in' : 'signed-in';
+    } catch (error) {
+      if (error instanceof KeychainUnavailableError) return 'locked';
+      throw error;
+    }
+  },
+  deleteLogin: (entry) => keychainDelete(keychainAccount(entry)),
+  uid: process.getuid?.() ?? 0,
+  nodePath: process.execPath,
+  scriptPath: fileURLToPath(import.meta.url),
+  runDaemon: () =>
+    new Promise<void>((resolve) => {
+      const daemon = startDaemon({
+        configPath: DEFAULT_CONFIG_PATH,
+        home,
+        logger,
+        createSync: (entry, config, log) => {
+          const session = openSession(entry);
+          const sync = new TenantSync({
+            tenantId: entry.tenantId,
+            remote: new FirebaseRemoteAdapter(session),
+            local: createLocalAdapter({ tenantRoot: join(config.root, entry.tenantId) }),
+            log,
+          });
+          return { sync, close: () => session.close() };
+        },
+      });
+      const stop = () => void daemon.stop().then(resolve);
+      process.once('SIGINT', stop);
+      process.once('SIGTERM', stop);
+    }),
+};
+
+const code = await runCli(process.argv.slice(2), deps);
+process.exit(code);

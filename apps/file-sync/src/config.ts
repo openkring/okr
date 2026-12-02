@@ -3,7 +3,7 @@
 // The configuration file of the macOS file sync (spec 1.190 §5.1): which root folder, which tenants,
 // and for each tenant the person's login email and the Firebase web config of the file-sync Web App.
 // `file-sync login` (Task 9) writes it; everything here only reads and validates.
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 
@@ -171,4 +171,14 @@ export function loadConfig(path = DEFAULT_CONFIG_PATH, home = homedir()): Config
     throw new ConfigError(DE.config.unreadable(file, error instanceof Error ? error.message : String(error)));
   }
   return parseConfig(raw, home);
+}
+
+/** Writes the config atomically (temp file, rename). Only `paused: true` is written; the rest is validated on read. */
+export function saveConfig(config: Config, path = DEFAULT_CONFIG_PATH, home = homedir()): void {
+  const file = expandHome(path, home);
+  const tenants = config.tenants.map((t) => ({ ...t, paused: t.paused === true ? true : undefined }));
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify({ root: config.root, tenants }, null, 2)}\n`);
+  renameSync(temp, file);
 }

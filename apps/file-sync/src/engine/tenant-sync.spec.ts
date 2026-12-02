@@ -11,7 +11,7 @@ import { createLocalAdapter, type LocalAdapter } from '../local/local-adapter';
 import { osascriptArgs } from '../local/macos';
 import { RemoteUnavailableError, type WhoAmI } from '../remote/remote-adapter';
 import { FakeRemoteAdapter } from '../testing/fake-remote-adapter';
-import { StateStore } from './state-store';
+import { StateStore, STATE_FILE } from './state-store';
 import { TenantSync } from './tenant-sync';
 
 const TENANT = 'scs';
@@ -339,6 +339,53 @@ describe('safety', () => {
     await sync.reconcileNow();
     expect(remote.writes).toEqual([]);
     expect(read('Vorstand/A.txt')).toBe('a');
+  });
+});
+
+describe('after a repair', () => {
+  it('the first run only adds: an empty base trashes and archives nothing', async () => {
+    remote.putDoc(doc('a', 'Alt', ['g1']), 'a');
+    const sync = await started();
+    // base is gone (repair), the file on the Mac is gone too: with an empty base this must NOT archive anything
+    await sync.stop();
+    rmSync(path.join(root, 'Vorstand/Alt.txt'));
+    writeFileSync(path.join(root, '.file-sync', STATE_FILE), JSON.stringify({ version: 1, base: [], names: [], refused: [], readOnly: [], firstRunAfterRepair: true }));
+    remote.putDoc(doc('b', 'Neu', ['g1']), 'b');
+    const again = await started();
+    expect(read('Vorstand/Alt.txt')).toBe('a');
+    expect(read('Vorstand/Neu.txt')).toBe('b');
+    expect(remote.writes).toEqual([]);
+    expect(trashed).toEqual([]);
+    const state = JSON.parse(readFileSync(path.join(root, '.file-sync', STATE_FILE), 'utf8'));
+    expect(state.firstRunAfterRepair).toBeUndefined();
+    expect(state.base.length).toBeGreaterThan(0);
+    expect(again.status().paused).toBeUndefined();
+  });
+
+  it('reloadState picks up a state file written behind the engine back', async () => {
+    const sync = await started();
+    writeFileSync(path.join(root, '.file-sync', STATE_FILE), '{not json');
+    await sync.reloadState();
+    expect(sync.status().paused).toBe('state-corrupt');
+    writeFileSync(path.join(root, '.file-sync', STATE_FILE), JSON.stringify({ version: 1, base: [], names: [], firstRunAfterRepair: true }));
+    await sync.reloadState();
+    expect(sync.status().paused).toBeUndefined();
+  });
+
+  it('reports conflicts, rejected and refused paths in its status', async () => {
+    remote.putDoc(doc('a', 'Alt', ['g1']), 'a');
+    const sync = await started();
+    expect(sync.status().conflicts).toEqual([]);
+    expect(sync.status().refused).toEqual([]);
+  });
+
+  it('logs one line per action', async () => {
+    const lines: string[] = [];
+    remote.putDoc(doc('a', 'Alt', ['g1']), 'a');
+    const sync = new TenantSync({ tenantId: TENANT, remote, local, log: (l) => lines.push(l) });
+    syncs.push(sync);
+    await sync.start();
+    expect(lines).toContain('download Vorstand/Alt.txt');
   });
 });
 

@@ -31,6 +31,11 @@ export interface SyncState {
   readOnly?: string[];
   /** The member's groups at the last reconcile (leaving one trashes its folder). */
   groups?: GroupRef[];
+  /**
+   * Set by `file-sync repair`: the base was thrown away, so the next run only adds (downloads,
+   * uploads, folders) and removes nothing; the engine clears it after that run.
+   */
+  firstRunAfterRepair?: boolean;
 }
 
 export const STATE_FILE = 'state.json';
@@ -98,6 +103,7 @@ export function parseState(text: string): SyncState {
     refused: list('refused', isRefused, true) ?? [],
     readOnly: list('readOnly', isSafeRelPath, true) ?? [],
     groups: list('groups', isGroupRef, true),
+    ...(raw['firstRunAfterRepair'] === true ? { firstRunAfterRepair: true } : {}),
   };
 }
 

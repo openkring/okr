@@ -42,6 +42,12 @@ export interface TenantSyncStatus {
   /** The last run's error (e.g. Kring not reachable); cleared by the next clean run. */
   error?: string;
   lastReconcileAt?: number;
+  /** Paths that are a file on one side and a folder on the other (left alone), of the last run. */
+  conflicts: string[];
+  /** Local paths with a name the sync cannot use, of the last run. */
+  rejected: string[];
+  /** Local files and folders Kring refused; they stay on the Mac only. */
+  refused: string[];
 }
 
 export interface TenantSyncOptions {
@@ -55,6 +61,8 @@ export interface TenantSyncOptions {
   debounceMs?: number;
   /** How often the stable-file queue is polled (≤ 1 s). */
   pollMs?: number;
+  /** One line per action and per notable event; never file contents. */
+  log?: (line: string) => void;
 }
 
 export const RECONCILE_INTERVAL_MS = 15 * 60_000;
@@ -90,6 +98,8 @@ export class TenantSync {
   private pause?: SyncPause;
   private error?: string;
   private lastReconcileAt?: number;
+  private conflicts: string[] = [];
+  private rejected: string[] = [];
   private readonly notified = new Set<string>();
   /** Archived older versions read by key (an archived document does not change while archived; misses are not kept). */
   private readonly archived = new Map<string, DocumentModel>();
@@ -113,7 +123,14 @@ export class TenantSync {
   }
 
   public status(): TenantSyncStatus {
-    return { paused: this.pause ?? this.state?.paused, error: this.error, lastReconcileAt: this.lastReconcileAt };
+    return {
+      paused: this.pause ?? this.state?.paused,
+      error: this.error,
+      lastReconcileAt: this.lastReconcileAt,
+      conflicts: this.conflicts,
+      rejected: this.rejected,
+      refused: (this.state?.refused ?? []).map((r) => r.relPath),
+    };
   }
 
   public async start(): Promise<void> {
@@ -159,6 +176,16 @@ export class TenantSync {
       await this.store.save(this.state);
     }
     this.notified.delete('pause|brake');
+    await this.reconcileNow();
+  }
+
+  /**
+   * Forgets the state held in memory and reads the file again (after `file-sync repair` replaced
+   * it behind the engine's back), then reconciles.
+   */
+  public async reloadState(): Promise<void> {
+    await this.chain;
+    this.state = undefined;
     await this.reconcileNow();
   }
 
@@ -241,6 +268,7 @@ export class TenantSync {
 
   private setPause(pause: SyncPause | undefined, body?: string): void {
     if (this.pause && this.pause !== pause) this.notified.delete(`pause|${this.pause}`);
+    if (pause && pause !== this.pause) this.options.log?.(`pause ${pause}`);
     this.pause = pause;
     if (pause && body) this.notifyOnce(`pause|${pause}`, body);
   }
@@ -268,6 +296,7 @@ export class TenantSync {
       this.lastReconcileAt = this.now();
     } catch (error) {
       this.error = (error as Error).message;
+      this.options.log?.(`error ${this.error}`);
     } finally {
       this.running = false;
     }
@@ -312,6 +341,8 @@ export class TenantSync {
     const prepared = await this.prepare(state, folders, docs, groups, scope);
     const { entries, local, base, unknown, scan } = prepared;
     const result = reconcile(entries, prepared.remoteHashes, local, base, prepared.ctx);
+    this.rejected = result.rejected;
+    this.conflicts = result.conflicts;
     for (const p of result.rejected) this.notifyOnce(`unsafe|${p}`, DE.sync.unsafeName(p));
     for (const p of result.conflicts) this.notifyOnce(`conflict|${p}`, DE.sync.conflict(p));
 
@@ -321,7 +352,9 @@ export class TenantSync {
       state.paused = 'brake';
       this.notifyOnce('pause|brake', DE.sync.brake);
     }
-    let actions = state.paused === 'brake' ? result.actions.filter((a) => !isRemoval(a)) : result.actions;
+    // after a repair the base is empty: a removal could only be a guess, so that run only adds
+    const addOnly = state.paused === 'brake' || state.firstRunAfterRepair === true;
+    let actions = addOnly ? result.actions.filter((a) => !isRemoval(a)) : result.actions;
 
     // the downloads must fit on the disk
     const docsByKey = new Map(docs.map((d) => [d.okey, d]));
@@ -336,9 +369,11 @@ export class TenantSync {
     const folderDepth = new Map(entries.filter((e) => e.kind === 'folder').map((e) => [e.okey, e.relPath.split('/').length]));
     actions = orderActions(actions, sizeOf, folderDepth);
 
+    for (const a of actions) this.options.log?.(describeAction(a));
     const env = this.env(state, me, user, scope, folders, docs, entries, scan, unknown);
     try {
       await new Applier(env).applyAll(actions);
+      state.firstRunAfterRepair = undefined;
     } finally {
       this.commit(state, env, entries, prepared.remoteHashes, unknown, prepared.names);
       await this.store.save(state);
@@ -548,6 +583,20 @@ export class TenantSync {
       }
     }
     return true;
+  }
+}
+
+/** `<op> <path>` for the log: a path or a document key, never contents. */
+function describeAction(a: SyncAction): string {
+  switch (a.op) {
+    case 'download': return `${a.op} ${a.entry.relPath}`;
+    case 'renameLocal': return `${a.op} ${a.from} -> ${a.to}`;
+    case 'revertToVersion':
+    case 'archiveRemote':
+    case 'removeFromFolder':
+    case 'moveRemote':
+    case 'renameRemote': return `${a.op} ${a.okey}`;
+    default: return `${a.op} ${a.relPath}`;
   }
 }
 

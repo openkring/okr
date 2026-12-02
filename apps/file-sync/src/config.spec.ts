@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ConfigError, expandHome, keychainAccount, loadConfig, parseConfig } from './config';
+import { ConfigError, expandHome, keychainAccount, loadConfig, parseConfig, saveConfig } from './config';
 
 const FIREBASE = {
   apiKey: 'api-key',
@@ -144,5 +144,20 @@ describe('loadConfig', () => {
     const file = join(dir, 'file-sync.json');
     writeFileSync(file, '{ nope');
     expect(() => loadConfig(file)).toThrow(ConfigError);
+  });
+});
+
+describe('saveConfig', () => {
+  it('writes a file that loadConfig reads back, keeping only paused: true', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'file-sync-save-'));
+    try {
+      const file = join(dir, 'sub/file-sync.json');
+      const config = parseConfig({ root: '/Users/anna/Kring', tenants: [entry('scs', { paused: true }), entry('gss', { paused: false })] }, '/Users/anna');
+      saveConfig(config, file, dir);
+      expect(loadConfig(file, dir)).toEqual(config);
+      expect(JSON.parse(readFileSync(file, 'utf8')).tenants[1]).not.toHaveProperty('paused');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

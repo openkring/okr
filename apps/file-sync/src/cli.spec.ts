@@ -1,0 +1,281 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { type CliDeps, type KeychainState, parseArgs, runCli } from './cli';
+import { type TenantEntry } from './config';
+import { statusFilePath } from './daemon';
+import { DE } from './i18n/de';
+
+const FIREBASE = { apiKey: 'k', authDomain: 'a.firebaseapp.com', projectId: 'p', storageBucket: 'b.appspot.com', appId: '1:2:web:3' };
+
+let home: string;
+let out: string[];
+let err: string[];
+let signedIn: { entry: TenantEntry; password: string }[];
+let password: string;
+let keychain: KeychainState;
+let launchctl: string[][];
+let now: number;
+
+const configPath = () => path.join(home, 'cfg/file-sync.json');
+const root = () => path.join(home, 'Kring');
+
+function deps(extra: Partial<CliDeps> = {}): CliDeps {
+  return {
+    home,
+    configPath: configPath(),
+    out: (l) => out.push(l),
+    err: (l) => err.push(l),
+    readPassword: async () => password,
+    signIn: async (entry, pw) => void signedIn.push({ entry, password: pw }),
+    keychainState: async () => keychain,
+    deleteLogin: async () => undefined,
+    runDaemon: async () => undefined,
+    launchctl: async (a) => void launchctl.push(a),
+    uid: 501,
+    nodePath: '/n/node',
+    scriptPath: '/s/main.js',
+    now: () => now,
+    isProcessAlive: () => true,
+    ...extra,
+  };
+}
+
+const writeConfig = (tenants: unknown[]) => {
+  mkdirSync(path.dirname(configPath()), { recursive: true });
+  writeFileSync(configPath(), JSON.stringify({ root: root(), tenants }));
+};
+const tenant = (id: string, extra: object = {}) => ({ tenantId: id, email: `${id}@x.ch`, firebase: FIREBASE, ...extra });
+const readConfig = () => JSON.parse(readFileSync(configPath(), 'utf8'));
+const writeStatus = (tenants: object, extra: object = {}) =>
+  writeFileSync(statusFilePath(configPath(), home), JSON.stringify({ pid: 1, updatedAt: now, tenants, ...extra }));
+
+beforeEach(() => {
+  home = mkdtempSync(path.join(tmpdir(), 'file-sync-cli-'));
+  out = [];
+  err = [];
+  signedIn = [];
+  password = 'geheim';
+  keychain = 'signed-in';
+  launchctl = [];
+  now = 1_000_000_000_000;
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+describe('parseArgs', () => {
+  it('knows every command', () => {
+    expect(parseArgs([])).toEqual({ command: 'help' });
+    expect(parseArgs(['--help'])).toEqual({ command: 'help' });
+    for (const c of ['status', 'install', 'uninstall', 'run'] as const) expect(parseArgs([c])).toEqual({ command: c });
+    for (const c of ['logout', 'pause', 'resume', 'repair'] as const) expect(parseArgs([c, 'scs'])).toEqual({ command: c, tenantId: 'scs' });
+  });
+
+  it('login takes tenant, email, and the web config by flag, with = or a space', () => {
+    expect(parseArgs(['login', 'scs', 'a@x.ch', '--root', '~/K', '--api-key=k', '--project-id', 'p', '--firebase', 'f.json'])).toEqual({
+      command: 'login', tenantId: 'scs', email: 'a@x.ch', flags: { root: '~/K', firebaseFile: 'f.json', firebase: { apiKey: 'k', projectId: 'p' } },
+    });
+  });
+
+  it('refuses missing arguments, unknown flags and unknown commands in plain German', () => {
+    expect(parseArgs(['login', 'scs'])).toEqual({ error: DE.cli.missingArgs('file-sync login <Mandant> <E-Mail>') });
+    expect(parseArgs(['pause'])).toEqual({ error: DE.cli.missingArgs('file-sync pause <Mandant>') });
+    expect(parseArgs(['login', 'scs', 'a@x.ch', '--password', 'x'])).toEqual({ error: DE.cli.unknownFlag('--password') });
+    expect(parseArgs(['login', 'scs', 'a@x.ch', '--root'])).toEqual({ error: DE.cli.flagNeedsValue('--root') });
+    expect(parseArgs(['frobnicate'])).toEqual({ error: DE.unknownCommand('frobnicate') });
+  });
+});
+
+describe('login', () => {
+  const flagList = () => ['--api-key', 'k', '--auth-domain', 'a.firebaseapp.com', '--project-id', 'p', '--storage-bucket', 'b.appspot.com', '--app-id', '1:2:web:3', '--root', root()];
+
+  it('signs in, writes the config entry, creates the tenant folder, and never stores the password', async () => {
+    expect(await runCli(['login', 'scs', 'anna@x.ch', ...flagList()], deps())).toBe(0);
+    expect(signedIn).toHaveLength(1);
+    expect(signedIn[0].password).toBe('geheim');
+    expect(readConfig()).toEqual({ root: root(), tenants: [{ tenantId: 'scs', email: 'anna@x.ch', firebase: FIREBASE }] });
+    expect(existsSync(path.join(root(), 'scs'))).toBe(true);
+    expect(readFileSync(configPath(), 'utf8')).not.toContain('geheim');
+    expect([...out, ...err].join('\n')).not.toContain('geheim');
+  });
+
+  it('reads the web config from a JSON file, emulator hosts included', async () => {
+    const file = path.join(home, 'web.json');
+    writeFileSync(file, JSON.stringify({ ...FIREBASE, emulator: { auth: '127.0.0.1:9099' } }));
+    expect(await runCli(['login', 'scs', 'anna@x.ch', '--firebase', file, '--root', root()], deps())).toBe(0);
+    expect(readConfig().tenants[0].firebase.emulator).toEqual({ auth: '127.0.0.1:9099' });
+  });
+
+  it('a second login reuses the stored web config and keeps the other tenants', async () => {
+    writeConfig([tenant('scs'), tenant('kring')]);
+    expect(await runCli(['login', 'scs', 'neu@x.ch'], deps())).toBe(0);
+    const tenants = readConfig().tenants;
+    expect(tenants.map((t: TenantEntry) => [t.tenantId, t.email])).toEqual([['kring', 'kring@x.ch'], ['scs', 'neu@x.ch']]);
+  });
+
+  it('add-tenant refuses an existing tenant', async () => {
+    writeConfig([tenant('scs')]);
+    expect(await runCli(['add-tenant', 'scs', 'a@x.ch'], deps())).toBe(1);
+    expect(err).toEqual([DE.cli.tenantExists('scs')]);
+  });
+
+  it('writes nothing when the sign-in fails, and says so without the Firebase text', async () => {
+    const failing = deps({ signIn: async () => { throw Object.assign(new Error('boom geheim'), { code: 'auth/invalid-credential' }); } });
+    expect(await runCli(['login', 'scs', 'anna@x.ch', ...flagList()], failing)).toBe(1);
+    expect(err).toEqual([DE.cli.loginWrongCredentials]);
+    expect(existsSync(configPath())).toBe(false);
+    expect(existsSync(path.join(root(), 'scs'))).toBe(false);
+  });
+
+  it('asks for the web config when there is none', async () => {
+    expect(await runCli(['login', 'scs', 'anna@x.ch', '--root', root()], deps())).toBe(1);
+    expect(err).toEqual([DE.cli.needFirebase('scs')]);
+    expect(signedIn).toEqual([]);
+  });
+
+  it('refuses an empty password', async () => {
+    password = '';
+    expect(await runCli(['login', 'scs', 'anna@x.ch', ...flagList()], deps())).toBe(1);
+    expect(err).toEqual([DE.cli.passwordEmpty]);
+  });
+});
+
+describe('pause and resume', () => {
+  it('pause sets the flag, resume clears it and leaves a marker for the running program', async () => {
+    writeConfig([tenant('scs')]);
+    mkdirSync(path.join(root(), 'scs'), { recursive: true });
+    expect(await runCli(['pause', 'scs'], deps())).toBe(0);
+    expect(readConfig().tenants[0].paused).toBe(true);
+    expect(await runCli(['resume', 'scs'], deps())).toBe(0);
+    expect(readConfig().tenants[0].paused).toBeUndefined();
+    expect(existsSync(path.join(root(), 'scs/.file-sync/resume.request'))).toBe(true);
+  });
+
+  it('resume does not recreate a missing tenant folder', async () => {
+    writeConfig([tenant('scs')]);
+    expect(await runCli(['resume', 'scs'], deps())).toBe(0);
+    expect(existsSync(path.join(root(), 'scs'))).toBe(false);
+  });
+
+  it('an unknown tenant is a plain message', async () => {
+    writeConfig([tenant('scs')]);
+    expect(await runCli(['pause', 'xyz'], deps())).toBe(1);
+    expect(err).toEqual([DE.cli.unknownTenant('xyz')]);
+  });
+});
+
+describe('repair', () => {
+  it('moves a corrupt state file aside and starts over with an empty, add-only base', async () => {
+    writeConfig([tenant('scs')]);
+    const dir = path.join(root(), 'scs/.file-sync');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'state.json'), '{broken');
+    expect(await runCli(['repair', 'scs'], deps())).toBe(0);
+    const names = readdirSync(dir);
+    expect(names.filter((n) => n.startsWith('state.json.broken-'))).toHaveLength(1);
+    expect(readFileSync(path.join(dir, names.find((n) => n.startsWith('state.json.broken-')) as string), 'utf8')).toBe('{broken');
+    expect(JSON.parse(readFileSync(path.join(dir, 'state.json'), 'utf8'))).toEqual({ version: 1, base: [], names: [], refused: [], readOnly: [], firstRunAfterRepair: true });
+    expect(names).toContain('reload.request');
+    expect(out).toEqual([DE.cli.repaired('scs', true)]);
+  });
+
+  it('works without a state file, and refuses when the tenant folder is gone', async () => {
+    writeConfig([tenant('scs')]);
+    expect(await runCli(['repair', 'scs'], deps())).toBe(1);
+    expect(err).toEqual([DE.cli.repairNoRoot(path.join(root(), 'scs'))]);
+    mkdirSync(path.join(root(), 'scs'), { recursive: true });
+    expect(await runCli(['repair', 'scs'], deps())).toBe(0);
+    expect(existsSync(path.join(root(), 'scs/.file-sync/state.json'))).toBe(true);
+  });
+});
+
+describe('status', () => {
+  it('says the program is not running when there is no fresh status', async () => {
+    writeConfig([tenant('scs')]);
+    expect(await runCli(['status'], deps())).toBe(0);
+    expect(out).toEqual([DE.status.daemonDown, DE.status.tenant('scs', 'scs@x.ch', DE.status.notRunning)]);
+  });
+
+  it('a stale status or a dead process does not count as running', async () => {
+    writeConfig([tenant('scs')]);
+    writeStatus({ scs: {} }, { updatedAt: now - 120_000 });
+    await runCli(['status'], deps());
+    expect(out[0]).toBe(DE.status.daemonDown);
+    out.length = 0;
+    writeStatus({ scs: {} });
+    await runCli(['status'], deps({ isProcessAlive: () => false }));
+    expect(out[0]).toBe(DE.status.daemonDown);
+  });
+
+  it('shows running, paused by you, and the engine pauses', async () => {
+    writeConfig([tenant('scs'), tenant('kring', { paused: true }), tenant('a'), tenant('b'), tenant('c'), tenant('d')]);
+    writeStatus({
+      scs: { conflicts: [], rejected: [], refused: [] },
+      a: { paused: 'brake', conflicts: [], rejected: [], refused: [] },
+      b: { paused: 'root-missing', conflicts: [], rejected: [], refused: [] },
+      c: { paused: 'disk-full', conflicts: [], rejected: [], refused: [] },
+      d: { paused: 'state-corrupt', conflicts: [], rejected: [], refused: [] },
+    });
+    await runCli(['status'], deps());
+    const line = (id: string) => out.find((l) => l.startsWith(`${id} (`));
+    expect(line('scs')).toContain(DE.status.running);
+    expect(line('kring')).toContain(DE.status.pausedByYou);
+    expect(line('a')).toContain(DE.status.paused.brake);
+    expect(line('b')).toContain(DE.status.paused['root-missing']);
+    expect(line('c')).toContain(DE.status.paused['disk-full']);
+    expect(line('d')).toContain(DE.status.paused['state-corrupt']);
+    expect(out[0]).not.toBe(DE.status.daemonDown);
+  });
+
+  it('shows not signed in and a locked Keychain before anything else', async () => {
+    writeConfig([tenant('scs')]);
+    writeStatus({ scs: { conflicts: [], rejected: [], refused: [] } });
+    keychain = 'not-signed-in';
+    await runCli(['status'], deps());
+    expect(out[0]).toContain(DE.status.notSignedIn);
+    out.length = 0;
+    keychain = 'locked';
+    await runCli(['status'], deps());
+    expect(out[0]).toContain(DE.status.keychainLocked);
+  });
+
+  it('lists conflicts, rejected and refused paths and the last error', async () => {
+    writeConfig([tenant('scs')]);
+    writeStatus({ scs: { error: 'Kring ist gerade nicht erreichbar.', lastReconcileAt: now - 5 * 60_000, conflicts: ['Vorstand/X'], rejected: ['bad/..'], refused: ['Vorstand/Y.txt'] } });
+    await runCli(['status'], deps());
+    const text = out.join('\n');
+    expect(text).toContain(DE.status.problem('Kring ist gerade nicht erreichbar.'));
+    expect(text).toContain(DE.status.lastRun('vor 5 Min.'));
+    for (const heading of [DE.status.conflicts, DE.status.rejected, DE.status.refused]) expect(text).toContain(heading);
+    for (const p of ['Vorstand/X', 'bad/..', 'Vorstand/Y.txt']) expect(text).toContain(DE.status.path(p));
+  });
+});
+
+describe('install and uninstall', () => {
+  it('install writes the agent under the given home and loads it; uninstall removes it', async () => {
+    expect(await runCli(['install'], deps())).toBe(0);
+    const plist = path.join(home, 'Library/LaunchAgents/ch.kring.file-sync.plist');
+    expect(readFileSync(plist, 'utf8')).toContain('/n/node');
+    expect(launchctl.map((c) => c[0])).toEqual(['bootout', 'bootstrap']);
+    launchctl.length = 0;
+    expect(await runCli(['uninstall'], deps())).toBe(0);
+    expect(launchctl).toEqual([['bootout', 'gui/501/ch.kring.file-sync']]);
+    expect(existsSync(plist)).toBe(false);
+  });
+
+  it('a failing launchctl bootstrap is a plain message', async () => {
+    const failing = deps({ launchctl: async (a) => { if (a[0] === 'bootstrap') throw new Error('x'); } });
+    expect(await runCli(['install'], failing)).toBe(1);
+    expect(err).toEqual([DE.cli.launchctlFailed]);
+  });
+});
+
+describe('run', () => {
+  it('hands over to the daemon', async () => {
+    let ran = false;
+    expect(await runCli(['run'], deps({ runDaemon: async () => void (ran = true) }))).toBe(0);
+    expect(ran).toBe(true);
+  });
+});
