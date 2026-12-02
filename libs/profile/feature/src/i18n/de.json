@@ -285,7 +285,13 @@
     "copy": "Befehl kopieren",
     "copied": "Befehl kopiert",
     "failed": "Der Code konnte gerade nicht erzeugt werden. Versuche es gleich noch einmal.",
-    "tooMany": "Du hast in der letzten Stunde schon mehrere Codes geholt. Versuche es später noch einmal."
+    "tooMany": "Du hast in der letzten Stunde schon mehrere Codes geholt. Versuche es später noch einmal.",
+    "installTitle": "Installieren",
+    "installText": "Führ diesen Befehl einmal im Repository aus (Node 22 oder neuer). Er baut das Programm und richtet den Befehl «file-sync» im Terminal ein.",
+    "updateTitle": "Aktualisieren",
+    "updateText": "Hol den neuesten Stand und führ denselben Befehl noch einmal aus, auch nach einem Node-Update. Ein laufender Abgleich startet danach mit der neuen Fassung.",
+    "useTitle": "Benutzen",
+    "useText": "Erzeuge unten einen Code und gib den angezeigten Befehl im Terminal ein. Danach startet «file-sync install» den Abgleich bei jeder Anmeldung am Mac, und «file-sync status» zeigt, was gerade läuft. Deine Dateien liegen unter ~/Kring."
   },
   "maintenance": {
     "title": "Wartung",

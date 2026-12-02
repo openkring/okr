@@ -285,7 +285,13 @@
     "copy": "Copy command",
     "copied": "Command copied",
     "failed": "The code could not be created right now. Please try again in a moment.",
-    "tooMany": "You have already fetched several codes in the last hour. Please try again later."
+    "tooMany": "You have already fetched several codes in the last hour. Please try again later.",
+    "installTitle": "Install",
+    "installText": "Run this once in the repository (Node 22 or newer). It builds the program and sets up the «file-sync» command in the Terminal.",
+    "updateTitle": "Update",
+    "updateText": "Get the latest version and run the same command again, also after a Node update. A running sync then restarts with the new version.",
+    "useTitle": "Use",
+    "useText": "Create a code below and enter the command shown in the Terminal. Then «file-sync install» starts the sync each time you log in to the Mac, and «file-sync status» shows what is going on. Your files are in ~/Kring."
   },
   "maintenance": {
     "title": "Maintenance",

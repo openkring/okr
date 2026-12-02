@@ -12,6 +12,7 @@ interface LoginCode { code: string; expiresAt: number }
  * «Mac verbinden» (spec 1.190 §5.3): the macOS file sync cannot sign in by itself, because
  * Firebase Auth enforces App Check on every sign-in. The person fetches a one-time code here
  * (valid 10 minutes, usable once) and types `file-sync login <tenant> --code <code>` on the Mac.
+ * The panel also explains how to install, update and use the program; admins only (profile-edit.page).
  *
  * A component and not a `menuItems` row, like the maintenance panel: it only makes sense where the
  * bundle has the code behind it.
@@ -35,6 +36,30 @@ interface LoginCode { code: string; expiresAt: number }
           <ion-col>
             <ion-item lines="none">
               <ion-label class="ion-text-wrap">{{ i18n().macConnect_description() }}</ion-label>
+            </ion-item>
+          </ion-col>
+        </ion-row>
+        <ion-row>
+          <ion-col>
+            <ion-item lines="none">
+              <ion-label class="ion-text-wrap">
+                <h3>{{ i18n().macConnect_installTitle() }}</h3>
+                <p>{{ i18n().macConnect_installText() }}</p>
+                <p class="command">{{ installCommand }}</p>
+              </ion-label>
+            </ion-item>
+            <ion-item lines="none">
+              <ion-label class="ion-text-wrap">
+                <h3>{{ i18n().macConnect_updateTitle() }}</h3>
+                <p>{{ i18n().macConnect_updateText() }}</p>
+                <p class="command">{{ updateCommand }}</p>
+              </ion-label>
+            </ion-item>
+            <ion-item lines="none">
+              <ion-label class="ion-text-wrap">
+                <h3>{{ i18n().macConnect_useTitle() }}</h3>
+                <p>{{ i18n().macConnect_useText() }}</p>
+              </ion-label>
             </ion-item>
           </ion-col>
         </ion-row>
@@ -82,6 +107,10 @@ export class MacConnectAccordion {
   public readonly i18n = input.required<ProfileI18n>();
   public readonly tenantId = input.required<string>();
   public readonly color = input('primary');
+
+  // commands are not translated (design 2026-12-02-file-sync-admin-install)
+  protected readonly installCommand = 'pnpm file-sync:install';
+  protected readonly updateCommand = 'git pull && pnpm file-sync:install';
 
   // state
   protected readonly loginCode = signal<LoginCode | undefined>(undefined);

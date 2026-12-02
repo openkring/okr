@@ -285,7 +285,13 @@
     "copy": "Copia comando",
     "copied": "Comando copiato",
     "failed": "Al momento non è stato possibile creare il codice. Riprova tra poco.",
-    "tooMany": "Nell’ultima ora hai già richiesto diversi codici. Riprova più tardi."
+    "tooMany": "Nell’ultima ora hai già richiesto diversi codici. Riprova più tardi.",
+    "installTitle": "Installare",
+    "installText": "Esegui questo una volta nel repository (Node 22 o più recente). Il comando compila il programma e configura il comando «file-sync» nel Terminale.",
+    "updateTitle": "Aggiornare",
+    "updateText": "Scarica la versione più recente ed esegui di nuovo lo stesso comando, anche dopo un aggiornamento di Node. Una sincronizzazione in corso riparte poi con la nuova versione.",
+    "useTitle": "Usare",
+    "useText": "Crea un codice qui sotto e inserisci il comando mostrato nel Terminale. Poi «file-sync install» avvia la sincronizzazione a ogni accesso al Mac, e «file-sync status» mostra cosa sta succedendo. I tuoi file sono in ~/Kring."
   },
   "maintenance": {
     "title": "Manutenzione",

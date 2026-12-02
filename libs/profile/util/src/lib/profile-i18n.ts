@@ -231,6 +231,12 @@ export const PROFILE_I18N_KEYS = {
   macConnect_copied:          PFX + 'macConnect.copied',
   macConnect_failed:          PFX + 'macConnect.failed',
   macConnect_tooMany:         PFX + 'macConnect.tooMany',
+  macConnect_installTitle:    PFX + 'macConnect.installTitle',
+  macConnect_installText:     PFX + 'macConnect.installText',
+  macConnect_updateTitle:     PFX + 'macConnect.updateTitle',
+  macConnect_updateText:      PFX + 'macConnect.updateText',
+  macConnect_useTitle:        PFX + 'macConnect.useTitle',
+  macConnect_useText:         PFX + 'macConnect.useText',
 
   // household block (spec 1.168 §7/§8)
   household_title:            PFX + 'household.title',
