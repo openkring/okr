@@ -33,9 +33,9 @@ describe('admitsUnmarkedRoom', () => {
     expect(admitsUnmarkedRoom({ roomId: '!d:hs', directCounterpart: '@Anna:hs' }, scope)).toBe(true);
     expect(admitsUnmarkedRoom({ roomId: '!d:hs', directCounterpart: '@stranger:hs' }, scope)).toBe(false);
   });
-  it('admits a bridged DM (ghost counterpart)', () => {
-    expect(admitsUnmarkedRoom({ roomId: '!d:hs', directCounterpart: '@signal_123:hs' }, scope)).toBe(true);
-    expect(admitsUnmarkedRoom({ roomId: '!r:hs', creator: '@signalbot:hs', directCounterpart: '@signal_9f3a:hs' }, scope)).toBe(true);
+  it('hides an unmarked bridged DM (ghost counterpart)', () => {
+    expect(admitsUnmarkedRoom({ roomId: '!d:hs', directCounterpart: '@signal_123:hs' }, scope)).toBe(false);
+    expect(admitsUnmarkedRoom({ roomId: '!r:hs', creator: '@signalbot:hs', directCounterpart: '@signal_9f3a:hs' }, scope)).toBe(false);
   });
   it('hides a room created by a bridge bot', () => {
     expect(admitsUnmarkedRoom({ roomId: '!b:hs', creator: '@signalbot:hs' }, scope)).toBe(false);

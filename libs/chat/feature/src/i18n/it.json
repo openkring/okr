@@ -726,6 +726,11 @@
   "hidden": {
     "section": "Nascoste ({n})"
   },
+  "bridged": {
+    "section": "Chat collegate ({n})",
+    "show": "Mostra in questa app",
+    "noPower": "Solo un admin può mostrare questa chat qui."
+  },
   "fileTransfer": {
     "openFailed": "Al momento il file non si può aprire. Riprova più tardi.",
     "expired": "Questo trasferimento è scaduto. I file non sono più disponibili.",

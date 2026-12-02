@@ -170,6 +170,9 @@ export const MATRIX_CHAT_I18N_KEYS = {
   mute_all:                  PFX + 'mute.all',
   mute_unmute:               PFX + 'mute.unmute',
   hidden_section:            PFX + 'hidden.section',
+  bridged_section:           PFX + 'bridged.section',
+  bridged_show:              PFX + 'bridged.show',
+  bridged_no_power:          PFX + 'bridged.noPower',
 
   help_title:                      PFX + 'help.title',
   help_intro:                      PFX + 'help.intro',

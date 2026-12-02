@@ -1704,13 +1704,23 @@ export class MatrixChatService {
   }
 
   /**
-   * Bind a DM to this app. Written with the participant's own power, never through
-   * `assignMatrixRoomTenants`: that would join the admin bot into a private conversation.
-   * Fails for a participant without the power to send state events.
+   * Bind a DM, or a bridged room of the user (`bridgedRoomsToOffer`), to this app. Written with the
+   * participant's own power, never through `assignMatrixRoomTenants`: that would join the admin bot
+   * into a private conversation. Fails for a participant without the power to send state events.
    */
   async assignDirectRoomToApp(roomId: string): Promise<void> {
     if (!this.client) throw new Error('Client not initialized');
     await this.client.sendStateEvent(roomId, OKR_TENANT_EVENT as never, { tenants: [this.appStore.tenantId()] } as never, '');
+  }
+
+  /**
+   * Whether this user may set the tenant marker of a room with their own power. A bridged room
+   * belongs to the bridge bot, so this depends on the power level the bridge grants the user.
+   */
+  canSetRoomTenantMarker(roomId: string): boolean {
+    const room = this.client?.getRoom(roomId);
+    const userId = this.client?.getUserId();
+    return !!room && !!userId && room.currentState.maySendStateEvent(OKR_TENANT_EVENT, userId);
   }
 
   /**

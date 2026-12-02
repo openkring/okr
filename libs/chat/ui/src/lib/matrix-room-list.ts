@@ -94,6 +94,11 @@ import { formatMatrixTimestamp, isMatrixPhotoUrl, isOwnNotesRoom, MatrixChatI18n
       opacity: 0.7;
     }
 
+    ion-button.bridged-show {
+      display: block;
+      margin-inline-start: -8px;
+    }
+
     .typing-indicator {
       font-size: 0.75rem;
       color: var(--ion-color-primary);
@@ -180,6 +185,33 @@ import { formatMatrixTimestamp, isMatrixPhotoUrl, isOwnNotesRoom, MatrixChatI18n
           }
         }
       }
+
+      <!-- «Verbundene Chats (n)»: bridged chats no app shows yet; the user can bring one into this app. -->
+      @if (bridgedRooms().length > 0) {
+        <ion-item-divider class="section hidden-toggle" role="button" tabindex="0" [attr.aria-expanded]="bridgedOpen()"
+          (click)="toggleBridged()" (keydown.enter)="toggleBridged()" (keydown.space)="toggleBridged(); $event.preventDefault()">
+          <ion-icon src="{{ (bridgedOpen() ? 'chevron-down' : 'chevron-forward') | svgIcon }}" />
+          <ion-label>{{ bridgedLabel() }}</ion-label>
+        </ion-item-divider>
+        @if (bridgedOpen()) {
+          @for (offer of bridgedRooms(); track offer.room.roomId) {
+            <ion-item class="room-item hidden-room">
+              <ion-icon slot="start" src="{{ offer.room | multiAvatar | svgIcon }}" />
+              <!-- The action sits under the name: beside it, the long label squeezes the name away in the narrow list. -->
+              <ion-label>
+                {{ offer.room.name }}
+                @if (offer.canShow) {
+                  <ion-button class="bridged-show" fill="clear" size="small" (click)="bridgedRoomShown.emit(offer.room.roomId)">
+                    {{ i18n().bridged_show() }}
+                  </ion-button>
+                } @else {
+                  <p>{{ i18n().bridged_no_power() }}</p>
+                }
+              </ion-label>
+            </ion-item>
+          }
+        }
+      }
     </ion-list>
   `
 })
@@ -198,10 +230,14 @@ export class MatrixRoomList {
   public readonly mutedRoomIds = input<ReadonlySet<string>>(new Set<string>());
   /** Rooms the user hid; listed under «Ausgeblendet (n)». */
   public readonly hiddenRooms = input<MatrixRoom[]>([]);
+  /** Bridged chats no app shows yet; listed under «Verbundene Chats (n)». */
+  public readonly bridgedRooms = input<{ room: MatrixRoom; canShow: boolean }[]>([]);
 
   roomSelected = output<string>();
   /** «Wieder einblenden» on a hidden room. */
   public readonly roomUnhidden = output<string>();
+  /** «In dieser App zeigen» on a bridged chat. */
+  public readonly bridgedRoomShown = output<string>();
   notesPlaceholderSelected = output<void>();
 
   /** Icon of the notes room row. */
@@ -215,6 +251,14 @@ export class MatrixRoomList {
 
   protected toggleHidden(): void {
     this.hiddenOpen.update((open) => !open);
+  }
+
+  /** Whether the «Verbundene Chats» block is open (collapsed by default). */
+  protected readonly bridgedOpen = signal(false);
+  protected readonly bridgedLabel = computed(() => fill(this.i18n().bridged_section(), { n: this.bridgedRooms().length }));
+
+  protected toggleBridged(): void {
+    this.bridgedOpen.update((open) => !open);
   }
 
   protected readonly isNotes = (room: MatrixRoom): boolean => isOwnNotesRoom(room, this.notesOwner());

@@ -445,6 +445,8 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                 [mutedRoomIds]="store.mutedRoomIds()"
                 [hiddenRooms]="store.hiddenRooms()"
                 (roomUnhidden)="store.unhideRoom($event)"
+                [bridgedRooms]="store.bridgedRooms()"
+                (bridgedRoomShown)="store.showBridgedRoomHere($event)"
                 (roomSelected)="onRoomSelected($event)"
                 (notesPlaceholderSelected)="onNotesPlaceholderSelected()"
               />

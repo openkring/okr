@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReceiptAriaLabel, buildReceiptRows, filterRoomsOfTenant, isDirectRoomOfTenant, shouldClaimDirectRoom, isBridgedRoom, isForeignRoom, serverNameOf, isRoomClassifiable, findSupportRoom, isBridgeGhost, hashUserIdToColor, formatReceiptTime, isRenderableChatEvent, linkifyText, resolveMatrixDisplayName, canPostWithPower, groupRoomAliasLocalpart, groupKeyFromRoomAlias, isRoomGoneError, isAbortError, isTransportFailure, askRoomAliasLocalpart, shouldDeferAskRoom, findGroupOfRoom, fileTransferKeyOf, isFileTransferCardBody, fileTransferCardOf, isFileTransferBot, fileTransferRoomPreset, isFileReadable, fileTransferCardStatusOf } from './chat.util';
+import { bridgedRoomsToOffer, buildReceiptAriaLabel, buildReceiptRows, filterRoomsOfTenant, isDirectRoomOfTenant, shouldClaimDirectRoom, isBridgedRoom, isForeignRoom, serverNameOf, isRoomClassifiable, findSupportRoom, isBridgeGhost, hashUserIdToColor, formatReceiptTime, isRenderableChatEvent, linkifyText, resolveMatrixDisplayName, canPostWithPower, groupRoomAliasLocalpart, groupKeyFromRoomAlias, isRoomGoneError, isAbortError, isTransportFailure, askRoomAliasLocalpart, shouldDeferAskRoom, findGroupOfRoom, fileTransferKeyOf, isFileTransferCardBody, fileTransferCardOf, isFileTransferBot, fileTransferRoomPreset, isFileReadable, fileTransferCardStatusOf } from './chat.util';
 
 describe('buildReceiptAriaLabel', () => {
   it('returns empty string for no receipts', () => {
@@ -86,7 +86,7 @@ describe('filterRoomsOfTenant', () => {
     { roomId: '!c:hs', topic: '#group_whatever:hs' },          // matched via matrixRoomId
     { roomId: '!d:hs', directUserId: '@Anna:hs' },             // DM with a person of this tenant
     { roomId: '!e:hs', directUserId: '@zoe:hs' },              // DM with someone from another tenant
-    { roomId: '!j:hs', directUserId: '@signal_9f3a-uuid:hs' }, // bridged DM: ghost is no person -> kept
+    { roomId: '!j:hs', directUserId: '@signal_9f3a-uuid:hs' }, // bridged DM: ghost is no person -> hidden
     { roomId: '!f:hs' },                                        // ad-hoc, unclassifiable -> kept
     { roomId: '!g:hs', tenants: ['p13'] },                      // marked: this tenant
     { roomId: '!h:hs', tenants: ['scs'] },                      // marked: other tenant
@@ -97,12 +97,12 @@ describe('filterRoomsOfTenant', () => {
 
   it('keeps this tenant’s marked, group and DM rooms plus unclassifiable ones', () => {
     expect(filterRoomsOfTenant(rooms, groups, personKeys, 'p13').map(r => r.roomId))
-      .toEqual(['!b:hs', '!c:hs', '!d:hs', '!j:hs', '!f:hs', '!g:hs']);
+      .toEqual(['!b:hs', '!c:hs', '!d:hs', '!f:hs', '!g:hs']);
   });
 
   it('hides every unmarked group room when the tenant has no groups', () => {
     expect(filterRoomsOfTenant(rooms, [], personKeys, 'p13').map(r => r.roomId))
-      .toEqual(['!d:hs', '!j:hs', '!f:hs', '!g:hs']);
+      .toEqual(['!d:hs', '!f:hs', '!g:hs']);
   });
 
   it('holds back a room whose state has not synced yet instead of showing it everywhere', () => {
@@ -176,10 +176,31 @@ describe('filterRoomsOfTenant', () => {
     expect(filterRoomsOfTenant(adhoc, groups, personKeys, 'p13').map(r => r.roomId)).toEqual(['!q:hs']);
   });
 
-  it('keeps a bridged DM, which belongs wherever its two people are', () => {
-    // Rule 3 fires before 4b: the ghost counterpart must not be hidden everywhere.
+  it('hides an unmarked bridged DM in every tenant', () => {
+    // The bridge mirrors the user's private Signal/WhatsApp contacts; none may land in an app unasked.
     const dm = [{ roomId: '!r:hs', creator: '@signalbot:hs', directUserId: '@signal_9f3a:hs' }];
+    expect(filterRoomsOfTenant(dm, groups, personKeys, 'p13')).toEqual([]);
+    expect(filterRoomsOfTenant(dm, groups, personKeys, 'scs')).toEqual([]);
+  });
+
+  it('surfaces a bridged DM once it carries a marker', () => {
+    const dm = [{ roomId: '!r:hs', creator: '@signalbot:hs', directUserId: '@signal_9f3a:hs', tenants: ['p13'] }];
     expect(filterRoomsOfTenant(dm, groups, personKeys, 'p13').map(r => r.roomId)).toEqual(['!r:hs']);
+    expect(filterRoomsOfTenant(dm, groups, personKeys, 'scs')).toEqual([]);
+  });
+});
+
+describe('bridgedRoomsToOffer', () => {
+  it('offers unassigned bridged DMs and bridge-created rooms', () => {
+    const rooms = [
+      { roomId: '!dm:hs', directUserId: '@signal_9f3a:hs' },                  // unmarked bridged DM
+      { roomId: '!grp:hs', creator: '@whatsappbot:hs' },                       // unmarked bridged group
+      { roomId: '!none:hs', creator: '@signalbot:hs', tenants: [] },           // assigned to no app
+      { roomId: '!scs:hs', directUserId: '@signal_1:hs', tenants: ['scs'] },   // already in an app
+      { roomId: '!anna:hs', directUserId: '@anna:hs' },                        // ordinary DM
+      { roomId: '!adhoc:hs', creator: '@bruno:hs' },                           // ordinary room
+    ];
+    expect(bridgedRoomsToOffer(rooms).map(r => r.roomId)).toEqual(['!dm:hs', '!grp:hs', '!none:hs']);
   });
 });
 

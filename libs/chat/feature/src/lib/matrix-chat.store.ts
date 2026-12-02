@@ -36,6 +36,7 @@ import { buildMessageInfoProps } from './message-info.feature';
 import { PIN_CLOCK_MS, pinComputeds, pinMethods, previewOfMessage } from './pins.feature';
 import { roomDetailsComputeds, roomDetailsMethods } from './room-details.feature';
 import { roomMuteComputeds, roomMuteMethods } from './room-mute.feature';
+import { bridgedRoomsComputeds, bridgedRoomsMethods } from './bridged-rooms.feature';
 
 export type { MatrixChatI18n };
 
@@ -451,10 +452,14 @@ export const _MatrixChatStore = signalStore(
   // Pins (spec 1.109 §6): room kind, the «Für alle» right and the active pins — see pins.feature.ts.
   // Chat-Details (spec 1.109 §8): the page's context, sections and mute state — see room-details.feature.ts.
   // Mute and hide in the room list (spec 1.109 §9, §10.1): visible / hidden rooms, 🔕, badge total — see room-mute.feature.ts.
+  // «Verbundene Chats»: the user's bridged chats no app shows yet — see bridged-rooms.feature.ts.
   // One feature with the pins: signalStore takes at most 15 features.
   withComputed((state) => {
     const pins = pinComputeds(state);
-    return { ...pins, ...roomDetailsComputeds({ ...state, ...pins, isServiceAccount }), ...roomMuteComputeds(state) };
+    return {
+      ...pins, ...roomDetailsComputeds({ ...state, ...pins, isServiceAccount }), ...roomMuteComputeds(state),
+      ...bridgedRoomsComputeds(state),
+    };
   }),
   withProps((store) => ({
     /** Sender and snippet of the banner pin when it is not in the loaded timeline. */
@@ -1906,7 +1911,7 @@ export const _MatrixChatStore = signalStore(
   // Pin / unpin / banner menu / pin list (spec 1.109 §6) — see pins.feature.ts.
   // Chat-Details: mute tile, hide / archive / leave, remove members (spec 1.109 §8) — see room-details.feature.ts.
   // «Alle stummschalten» bell and «Wieder einblenden» (spec 1.109 §9, §10.1) — see room-mute.feature.ts.
-  withMethods((store) => ({ ...pinMethods(store), ...roomDetailsMethods(store), ...roomMuteMethods(store) })),
+  withMethods((store) => ({ ...pinMethods(store), ...roomDetailsMethods(store), ...roomMuteMethods(store), ...bridgedRoomsMethods(store) })),
   // Quick file-transfer cards are cached per person: a new login empties the cache (15th feature —
   // signalStore takes at most 15; merge before adding another).
   withHooks((store) => ({

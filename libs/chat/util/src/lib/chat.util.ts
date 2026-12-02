@@ -316,9 +316,11 @@ export function groupKeyFromRoomAlias(alias: string | undefined): string | undef
  *     this rule, and between people who share two tenants they show in both until a participant
  *     assigns them («Nur in dieser App zeigen»). The admin bot never stamps a DM: that would
  *     force-join it into a private two-person conversation.
- *     A bridged counterpart (`@signal_…` and friends) is not an okr person and can never match,
- *     so it is kept rather than hidden everywhere; DMs with a service/bot account never reach
- *     this rule at all, because MatrixChatService leaves `directUserId` unset for them.
+ *     A bridged counterpart (`@signal_…` and friends) is not an okr person: such a DM is
+ *     hidden by default, like a bridged group (rule 4b). The bridge mirrors the user's whole
+ *     private Signal/WhatsApp contact list, which would otherwise land in every tenant app;
+ *     assign a marker (rule 1) to surface one deliberately. DMs with a service/bot account
+ *     never reach this rule at all, because MatrixChatService leaves `directUserId` unset.
  *  4. `stateLoaded === false`: dropped. The room list is emitted during the initial sync, before
  *     room state has arrived, so such an entry has no marker, no alias and no `directUserId` —
  *     not "unclassifiable" but "not classifiable YET". Rule 5 would keep it in every tenant for
@@ -338,7 +340,7 @@ export function groupKeyFromRoomAlias(alias: string | undefined): string | undef
  *     of the user's private Signal/WhatsApp groups into every tenant app they open, and a
  *     one-time cleanup would not hold. Default-hidden rather than default-everywhere; assign a
  *     marker (rule 1) to surface one deliberately. A bridged 1:1 chat never reaches here —
- *     rule 3 keeps it, because a DM belongs wherever its two participants are.
+ *     rule 3 already hides it on the same terms.
  *  5. anything else (ad-hoc room, unresolvable DM counterpart): kept. Hiding a room we cannot
  *     classify would lose a conversation.
  *
@@ -368,13 +370,30 @@ export function filterRoomsOfTenant<T extends {
     if (alias?.startsWith('#group_')) return roomIds.has(r.roomId) || aliases.has(alias.split(':')[0]);
     if (r.directUserId) {
       const localpart = r.directUserId.split(':')[0].replace(/^@/, '').toLowerCase();
-      return isBridgeGhost(localpart) || personKeys.has(localpart);
+      return !isBridgeGhost(localpart) && personKeys.has(localpart);
     }
     // Explicit `false` only: undefined means an entry from a code path that does not track
     // state loading, which must keep the historic "keep" behaviour.
     if (r.stateLoaded === false) return false;
     if (isBridgedRoom(r.creator)) return false;
     return true;
+  });
+}
+
+/**
+ * The user's bridged chats (Signal, WhatsApp, …) that no tenant app shows yet, for the
+ * «Verbundene Chats» block of the room list: the user can bring one into this app.
+ *
+ * Bridged means a DM whose counterpart is a bridge puppet, or a room a bridge bot created.
+ * Offered only while no app shows it: no marker (`undefined`) or an empty one (`[]`). A room
+ * already assigned to some tenant is a decision taken elsewhere and is not offered again, so a
+ * chat never jumps from one app to another by a tap in a list.
+ */
+export function bridgedRoomsToOffer<T extends { tenants?: string[]; directUserId?: string; creator?: string }>(rooms: T[]): T[] {
+  return rooms.filter(r => {
+    if (r.tenants?.length) return false;
+    const counterpart = r.directUserId?.split(':')[0].replace(/^@/, '').toLowerCase();
+    return (!!counterpart && isBridgeGhost(counterpart)) || isBridgedRoom(r.creator);
   });
 }
 

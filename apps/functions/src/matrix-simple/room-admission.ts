@@ -5,8 +5,8 @@
  * (functions cannot import `@okr/chat-util`: its barrel pulls Angular).
  *
  * Marker cases (non-empty, empty) belong to `pusherAdmitsRoom`, not here. Order of rules, as on
- * the client: foreign homeserver -> `#group_` alias / room id -> DM counterpart (bridge ghosts
- * included) -> bridge-bot creator -> admit.
+ * the client: foreign homeserver -> `#group_` alias / room id -> DM counterpart (a person of the
+ * tenant; a bridge ghost is hidden) -> bridge-bot creator -> admit.
  *
  * The client's `stateLoaded === false` rule has NO server equivalent: it guards the window of
  * the initial sync, in which the client has not received room state yet. The server reads
@@ -53,7 +53,7 @@ export function admitsUnmarkedRoom(room: RoomFacts, scope: TenantRoomScope): boo
 
   if (room.directCounterpart) {
     const lp = localpartOf(room.directCounterpart);
-    return BRIDGE_GHOST_PREFIXES.some(p => lp.startsWith(p)) || scope.personKeys.has(lp);
+    return !BRIDGE_GHOST_PREFIXES.some(p => lp.startsWith(p)) && scope.personKeys.has(lp);
   }
 
   if (isBridgeBotId(room.creator)) return false;
