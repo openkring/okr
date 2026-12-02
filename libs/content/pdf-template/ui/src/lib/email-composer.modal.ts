@@ -172,6 +172,11 @@ interface AddressField {
     ion-content.mail-fill form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .mail-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .mail-editor > okr-spinner { padding: 16px; }
+    /* Versand: the preview fills the window below the segments too, the frame (or the html) scrolls on its own */
+    ion-content.mail-fill .preview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    ion-content.mail-fill .preview .preview-card { flex: 1; min-height: 0; display: flex; }
+    ion-content.mail-fill .preview .preview-frame { min-height: 0; height: auto; }
+    ion-content.mail-fill .preview .raw-html { flex: 1; max-height: none; }
     .mail-message { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 12px; }
     .mail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 0 8px 4px; }
     .mail-subject { flex: 1 1 320px; min-width: 0; }
@@ -422,7 +427,7 @@ interface AddressField {
 
           <!-- Preview: the mail as the server renders it, i.e. exactly what the recipient receives. -->
           @if (activeSegment() === 'preview') {
-            <ion-card>
+            <ion-card class="preview">
               <div class="preview-bar">
                 @if (isVersand()) {
                   <ion-segment [value]="previewWidth()" (ionChange)="onPreviewWidth($event.detail.value)" [attr.aria-label]="i18n.preview_width()">
@@ -924,8 +929,9 @@ export class EmailComposerModal {
   /** The editor's chunk could not be loaded (offline, a stale release): a message with «Erneut versuchen»; the draft is untouched. */
   protected readonly mailEditorFailed = signal(false);
   protected readonly mailEditorLoading = signal(false);
-  /** A Versand's editor segment fills the window; every other view scrolls as before. */
-  protected readonly fillWindow = computed(() => this.isVersand() && this.activeSegment() === 'editor');
+  /** A Versand's editor and preview segments fill the window; every other view scrolls as before. */
+  protected readonly fillWindow = computed(() =>
+    this.isVersand() && (this.activeSegment() === 'editor' || this.activeSegment() === 'preview'));
   /** The hint while a block is invalid: how many blocks, or the mail as a whole (too many blocks). */
   protected readonly blockErrorsText = computed(() => {
     if (this.draft.errorCount() > 0) return fill(this.i18n.page_block_errors(), { count: this.draft.errorCount() });
