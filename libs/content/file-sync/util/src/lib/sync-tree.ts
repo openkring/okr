@@ -11,8 +11,9 @@ import { NameAssignment, SyncScope, TreeEntry } from './sync.types';
  * - member: one top folder per group in `scope.groupKeys` that has a folder with `okey = groupKey`
  *   (named by the group), no loose files.
  * - admin: the root folders plus the loose files (in no existing folder).
- * - Only non-archived items; only chain heads (a document that another live document names as its
- *   `priorVersionKey` is hidden); a document appears once per folder of the tree it is in; a folder
+ * - Only non-archived items; only chain heads, per folder: a document that another live document
+ *   names as its `priorVersionKey` is hidden in the folders that successor is in (and at the admin
+ *   root when both are loose); a document appears once per folder of the tree it is in; a folder
  *   sits under `parents[0]` only; a parent cycle is cut at the first repeat.
  * @param previous the name choices of the last run, so suffixes stay stable
  */
@@ -25,8 +26,18 @@ export function buildTree(
 ): { entries: TreeEntry[]; names: NameAssignment[] } {
   const liveFolders = folders.filter(f => !f.isArchived);
   const liveDocs = docs.filter(d => !d.isArchived);
-  const superseded = new Set(liveDocs.map(d => d.priorVersionKey).filter(key => !!key));
-  const heads = liveDocs.filter(d => !superseded.has(d.okey));
+  const folderKeySet = new Set(liveFolders.map(f => f.okey));
+  // supersession is per folder: a member's new version may only name the folder it was saved in,
+  // so the old version stays the one shown in every folder its successor is not in
+  const supersededIn = new Map<string, Set<string>>(); // okey → folder keys ('' = loose) of its successors
+  for (const d of liveDocs) {
+    if (!d.priorVersionKey) continue;
+    const at = supersededIn.get(d.priorVersionKey) ?? new Set<string>();
+    for (const key of d.folderKeys ?? []) at.add(key);
+    if (isLooseDocument(d, folderKeySet)) at.add('');
+    supersededIn.set(d.priorVersionKey, at);
+  }
+  const hiddenIn = (doc: DocumentModel, folderKey: string) => supersededIn.get(doc.okey)?.has(folderKey) === true;
 
   const children = new Map<string, FolderModel[]>();
   for (const folder of liveFolders) {
@@ -35,8 +46,10 @@ export function buildTree(
     children.set(parent, [...(children.get(parent) ?? []), folder]);
   }
   const docsByFolder = new Map<string, DocumentModel[]>();
-  for (const doc of heads) {
-    for (const key of new Set(doc.folderKeys ?? [])) docsByFolder.set(key, [...(docsByFolder.get(key) ?? []), doc]);
+  for (const doc of liveDocs) {
+    for (const key of new Set(doc.folderKeys ?? [])) {
+      if (!hiddenIn(doc, key)) docsByFolder.set(key, [...(docsByFolder.get(key) ?? []), doc]);
+    }
   }
 
   // the top level: folders (with the local name they get) and, for admins, the loose files
@@ -51,8 +64,7 @@ export function buildTree(
       .map(folder => ({ folder, display: groupName.get(folder.okey) ?? folderDisplayName(folder) }));
   } else {
     top = rootFolders(liveFolders).map(folder => ({ folder, display: folderDisplayName(folder) }));
-    const folderKeys = new Set(liveFolders.map(f => f.okey));
-    looseFiles = heads.filter(d => isLooseDocument(d, folderKeys));
+    looseFiles = liveDocs.filter(d => isLooseDocument(d, folderKeySet) && !hiddenIn(d, ''));
   }
 
   const entries: TreeEntry[] = [];

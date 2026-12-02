@@ -87,4 +87,18 @@ describe('assignNames', () => {
     const r = assignNames([item('a', 'v1.2', '', 'folder'), item('b', 'v1.2', '', 'folder')], []);
     expect(r.map(x => x.name)).toEqual(['v1.2', 'v1.2 (2)']);
   });
+
+  it('keeps a suffixed name within 255 UTF-8 bytes (T3)', () => {
+    const long = toLocalName('ä'.repeat(300) + '.pdf');
+    const r = assignNames([item('a', long, '1'), item('b', long, '2')], []);
+    for (const x of r) expect(new TextEncoder().encode(x.name).length).toBeLessThanOrEqual(255);
+    expect(r[1].name.endsWith(' (2).pdf')).toBe(true);
+    expect(r[0].name).not.toBe(r[1].name);
+  });
+
+  it('keeps a suffixed folder name within 255 UTF-8 bytes (T3)', () => {
+    const long = toLocalName('x'.repeat(255));
+    const r = assignNames([item('a', long, '', 'folder'), item('b', long, '', 'folder')], []);
+    expect(r[1].name).toBe('x'.repeat(251) + ' (2)');
+  });
 });

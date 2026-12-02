@@ -12,9 +12,13 @@ function nameKey(name: string): string {
   return name.normalize('NFC').toLowerCase();
 }
 
+function utf8Bytes(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
 /** Cuts `name` to at most `max` UTF-8 bytes, keeping the extension and never splitting a character. */
 function capBytes(name: string, max: number): string {
-  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  const bytes = utf8Bytes;
   if (bytes(name) <= max) return name;
   const dot = name.lastIndexOf('.');
   const extension = dot > 0 && bytes(name.substring(dot)) < max ? name.substring(dot) : '';
@@ -67,11 +71,18 @@ export interface NameItem {
   created: string;
 }
 
-/** `Protokoll.pdf` + 2 → `Protokoll (2).pdf`; a folder gets the suffix at the end. */
+/**
+ * `Protokoll.pdf` + 2 → `Protokoll (2).pdf`; a folder gets the suffix at the end. The base name is
+ * cut so that the result stays within 255 UTF-8 bytes.
+ */
 function withSuffix(item: NameItem, n: number): string {
   if (n === 1) return item.name;
   const dot = item.kind === 'file' ? item.name.lastIndexOf('.') : -1;
-  return dot > 0 ? `${item.name.substring(0, dot)} (${n})${item.name.substring(dot)}` : `${item.name} (${n})`;
+  const extension = dot > 0 ? item.name.substring(dot) : '';
+  let base = dot > 0 ? item.name.substring(0, dot) : item.name;
+  const tail = ` (${n})${extension}`;
+  while (base.length > 0 && utf8Bytes(base) + utf8Bytes(tail) > MAX_NAME_BYTES) base = Array.from(base).slice(0, -1).join('');
+  return base + tail;
 }
 
 /**

@@ -118,4 +118,19 @@ describe('buildTree', () => {
     const r = buildTree([folder('x', 'a/b:c')], [], [], admin, []);
     expect(paths(r)).toEqual(['D a-b-c']);
   });
+
+  it('hides a superseded version only in the folders its successor is in (I2)', () => {
+    // a member's new version only got g1; the copy in g2 is still the version there
+    const old = doc('v1', 'Budget', ['g1', 'g2']);
+    const next = doc('v2', 'Budget', ['g1'], { prior: 'v1' });
+    const r = buildTree([folder('g1', 'g1-intern'), folder('g2', 'g2-intern')], [old, next], groups, { kind: 'member', groupKeys: ['g1', 'g2'] }, []);
+    expect(r.entries.filter(e => e.kind === 'file').map(e => `${e.relPath}=${e.okey}`)).toEqual(['Vorstand/Budget.pdf=v2', 'Trainer/Budget.pdf=v1']);
+  });
+
+  it('hides a superseded loose document only when its successor is loose too (I2)', () => {
+    const r = buildTree([folder('x', 'X')], [doc('v1', 'Lose', []), doc('v2', 'Lose', ['x'], { prior: 'v1' })], [], admin, []);
+    expect(paths(r)).toEqual(['D X', 'F X/Lose.pdf', 'F Lose.pdf']);
+    const both = buildTree([folder('x', 'X')], [doc('v1', 'Lose', []), doc('v2', 'Lose', [], { prior: 'v1' })], [], admin, []);
+    expect(both.entries.filter(e => e.kind === 'file').map(e => e.okey)).toEqual(['v2']);
+  });
 });
