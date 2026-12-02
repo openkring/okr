@@ -22,7 +22,7 @@ import { STATE_FILE } from './engine/state-store';
 import { DE } from './i18n/de';
 import { KeychainUnavailableError } from './keychain';
 import { installAgent, LaunchctlError, type LaunchctlRunner, uninstallAgent } from './launchd';
-import type { LockResult } from './lock';
+import { lockPath, type LockResult } from './lock';
 
 export type KeychainState = 'signed-in' | 'not-signed-in' | 'locked';
 
@@ -239,7 +239,7 @@ async function repair(tenantId: string, deps: CliDeps): Promise<number> {
   // never race a running program: it would overwrite the new state with its own
   const lock = deps.acquireLock();
   if (!lock.ok) {
-    deps.err(DE.cli.repairDaemonRunning(lock.pid));
+    deps.err(DE.cli.repairDaemonRunning());
     return 1;
   }
   let moved: boolean;
@@ -360,7 +360,7 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
       {
         const lock = deps.acquireLock();
         if (!lock.ok) {
-          deps.err(DE.cli.alreadyRunning(lock.pid));
+          deps.err(DE.cli.alreadyRunning(lockPath(deps.configPath, deps.home)));
           return 1;
         }
         try {

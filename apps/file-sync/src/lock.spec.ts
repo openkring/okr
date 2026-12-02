@@ -61,4 +61,20 @@ describe('lock', () => {
     expect(processAlive(process.pid)).toBe(true);
     expect(processAlive(2 ** 22 + 12345)).toBe(false);
   });
+
+  it('a stale lock taken over by two at once ends with exactly one owner (T9)', () => {
+    acquireLock(file, { pid: 111 });
+    let second: ReturnType<typeof acquireLock> | undefined;
+    const first = acquireLock(file, {
+      pid: 222,
+      isAlive: (p) => {
+        // while the first judges the stale lock, the second takes it over completely
+        if (p === 111 && !second) second = acquireLock(file, { pid: 333, isAlive: () => false });
+        return p === 333;
+      },
+    });
+    expect(second?.ok).toBe(true);
+    expect(first).toEqual({ ok: false, pid: 333 });
+    expect(JSON.parse(readFileSync(file, 'utf8')).pid).toBe(333);
+  });
 });

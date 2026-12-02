@@ -40,7 +40,7 @@ export const DE = {
     tenantExists: (tenantId: string) => `Der Mandant «${tenantId}» ist schon eingerichtet. Mit «file-sync login» meldest du dich dort neu an.`,
     needFirebase: (tenantId: string) =>
       `Für «${tenantId}» fehlen die Verbindungsdaten. Gib sie mit --firebase <Datei.json> oder mit --api-key, --auth-domain, --project-id, --storage-bucket und --app-id an.`,
-    firebaseFileUnreadable: (file: string) => `Die Datei ${file} lässt sich nicht lesen oder ist kein gültiges JSON.`,
+    firebaseFileUnreadable: (file: string) => `Die Datei ${file} lässt sich nicht lesen oder hat nicht die erwartete Form.`,
     passwordPrompt: (email: string) => `Passwort für ${email}: `,
     passwordEmpty: 'Ohne Passwort kann ich dich nicht anmelden.',
     loginWrongCredentials: 'E-Mail oder Passwort stimmen nicht.',
@@ -58,11 +58,12 @@ export const DE = {
     repairNoRoot: (folder: string) => `Der Ordner ${folder} fehlt. Leg ihn wieder an oder stell ihn wieder her, bevor du etwas reparierst.`,
     installed: (file: string) => `Der Abgleich startet jetzt bei jeder Anmeldung am Mac. Eingerichtet in ${file}.`,
     uninstalled: 'Der automatische Start ist beendet. Dein Ordner und deine Einstellungen bleiben unverändert.',
-    launchctlFailed: 'Der automatische Start liess sich nicht einrichten. Melde dich am Mac normal an (nicht über SSH) und versuche es noch einmal.',
+    launchctlFailed: 'Der automatische Start liess sich nicht einrichten. Melde dich direkt an diesem Mac an (nicht aus der Ferne) und versuche es noch einmal.',
     noTenants: 'Es ist noch kein Mandant eingerichtet. Richte einen mit «file-sync login <Mandant> <E-Mail>» ein.',
-    alreadyRunning: (pid: number) => `Der Abgleich läuft schon${pid ? ` (Prozess ${pid})` : ''}. Auf diesem Mac darf er nur einmal laufen.`,
-    repairDaemonRunning: (pid: number) =>
-      `Halte die Synchronisierung zuerst an${pid ? ` (Prozess ${pid})` : ''}: Beende «file-sync run» oder, wenn der Abgleich als Dienst läuft, «file-sync uninstall» (oder «launchctl bootout gui/<deine Benutzernummer>/ch.kring.file-sync»). Dann versuche es noch einmal.`,
+    alreadyRunning: (lockFile: string) =>
+      `Der Abgleich läuft schon. Auf diesem Mac darf er nur einmal laufen. Bist du sicher, dass gerade kein Abgleich läuft, lösch die Datei ${lockFile} und versuche es noch einmal.`,
+    repairDaemonRunning: () =>
+      'Die Synchronisierung läuft noch. Beende sie zuerst: Läuft sie in einem Fenster, beende dort «file-sync run»; startet sie automatisch, beende sie mit «file-sync uninstall». Dann versuche es noch einmal.',
     installFailed: (reason: string) => `Der automatische Start konnte nicht eingerichtet werden: ${reason}`,
     unexpected: (reason: string) => `Das hat nicht geklappt: ${reason}`,
     running: (tenantId: string) => `Der Abgleich für «${tenantId}» läuft.`,
@@ -133,11 +134,19 @@ export const DE = {
     conflict: (file: string) => `Bei «${file}» ist auf beiden Seiten etwas anderes: hier eine Datei, dort ein Ordner. Bitte räum das von Hand auf.`,
     unsafeName: (file: string) => `«${file}» hat einen Namen, den der Abgleich nicht verwenden kann. Benenn es bitte um.`,
     downloadFailed: (file: string) => `«${file}» konnte nicht vollständig heruntergeladen werden. Der Abgleich versucht es später noch einmal.`,
+    tooLarge: (file: string) =>
+      `«${file}» ist zu gross, höchstens 25 MB gehen nach Kring. Die Datei liegt daneben als «(nicht hochgeladen)» und bleibt nur auf deinem Mac.`,
+    localWriteFailed: (file: string) =>
+      `«${file}» konnte auf deinem Mac nicht angelegt werden (der Name ist zu lang, oder der Ordner lässt es nicht zu). Der Abgleich versucht es später noch einmal.`,
+    packageSkipped: (file: string) =>
+      `«${file}» ist ein Paket (zum Beispiel ein Pages-Dokument oder eine App) und wird nicht abgeglichen. Pack es in ein ZIP-Archiv, wenn du es teilen möchtest.`,
     downloadBlocked: (file: string) => `An der Stelle von «${file}» liegt schon eine andere Datei. Sie bleibt unverändert, bis du sie umbenennst.`,
     trashKept: (folder: string) =>
       `Der Ordner «${folder}» wurde in Kring gelöscht, enthält auf deinem Mac aber etwas Neues oder Unlesbares. Er bleibt deshalb liegen.`,
     deletePartial: (file: string) =>
       `«${file}» wurde nur teilweise gelöscht, weil Kring nicht erreichbar war. Eine ältere Fassung kann wieder auftauchen; lösch sie dann noch einmal.`,
+    olderVersionKept: (file: string) =>
+      `«${file}» ist gelöscht. Eine ältere Fassung liegt noch in einem anderen Ordner und taucht deshalb hier wieder auf; lösch sie, wenn du sie auch hier nicht mehr brauchst.`,
     trashFailed: (file: string) => `«${file}» konnte nicht in den Papierkorb gelegt werden. Der Abgleich versucht es später noch einmal.`,
     brake: 'Der Abgleich würde auf einmal sehr viele Dateien löschen und ist deshalb angehalten. Prüfe deinen Ordner und starte ihn dann mit «file-sync resume» wieder.',
     rootMissing: (folder: string) => `Der Ordner ${folder} fehlt. Der Abgleich wartet, bis er wieder da ist, und löscht in der Zwischenzeit nichts.`,

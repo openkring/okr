@@ -196,7 +196,7 @@ describe('repair', () => {
     writeFileSync(path.join(dir, 'state.json'), '{broken');
     holdLock(LIVE_PID);
     expect(await runCli(['repair', 'scs'], deps())).toBe(1);
-    expect(err).toEqual([DE.cli.repairDaemonRunning(LIVE_PID)]);
+    expect(err).toEqual([DE.cli.repairDaemonRunning()]);
     expect(readFileSync(path.join(dir, 'state.json'), 'utf8')).toBe('{broken');
   });
 
@@ -346,7 +346,8 @@ describe('run', () => {
     let ran = false;
     expect(await runCli(['run'], deps({ runDaemon: async () => void (ran = true) }))).toBe(1);
     expect(ran).toBe(false);
-    expect(err).toEqual([DE.cli.alreadyRunning(LIVE_PID)]);
+    expect(err).toEqual([DE.cli.alreadyRunning(lockPath(configPath(), home))]);
+    expect(err[0]).toContain(lockPath(configPath(), home));
   });
 
   it('takes over the lock of a process that is gone', async () => {
@@ -354,5 +355,23 @@ describe('run', () => {
     let ran = false;
     expect(await runCli(['run'], deps({ runDaemon: async () => void (ran = true) }))).toBe(0);
     expect(ran).toBe(true);
+  });
+});
+
+describe('texts (M6)', () => {
+  /** Every user-visible string of DE, functions called with sample arguments. */
+  function leaves(value: unknown): string[] {
+    if (typeof value === 'string') return [value];
+    if (typeof value === 'function') return [String((value as (...a: unknown[]) => unknown)('/x/file-sync.lock', 'x', 'y'))];
+    if (value && typeof value === 'object') return Object.values(value).flatMap(leaves);
+    return [];
+  }
+
+  it('use no technical jargon', () => {
+    for (const text of leaves(DE)) expect(text).not.toMatch(/Prozess|launchctl|Token|Keychain|JSON|SSH|bootout/);
+  });
+
+  it('tell how to stop the sync before a repair in plain words', () => {
+    expect(DE.cli.repairDaemonRunning()).toContain('file-sync uninstall');
   });
 });

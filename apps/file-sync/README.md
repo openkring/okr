@@ -37,7 +37,9 @@ alias file-sync='node /voller/Pfad/zu/dist/apps/file-sync/main.js'
 ```
 
 Der Abgleich läuft pro Mac-Benutzer nur einmal (Sperrdatei `file-sync.lock` neben den Einstellungen). Ein zweites
-`file-sync run` wird abgelehnt.
+`file-sync run` wird abgelehnt. Meldet `file-sync run` «Der Abgleich läuft schon», obwohl sicher kein Abgleich läuft
+(weder im Terminal noch automatisch gestartet), lösch die Sperrdatei
+`~/Library/Application Support/Kring/file-sync.lock` und starte noch einmal.
 
 ## Anmelden
 
@@ -92,6 +94,16 @@ löscht und archiviert aber nichts. Nutze es, wenn `status` «Übersicht beschä
   zusätzlich `run`.
 
 Eine Entwicklerin kann den Dienst auch mit `launchctl bootout gui/$(id -u)/ch.kring.file-sync` stoppen.
+
+## Was nicht abgeglichen wird
+
+- Dateien ab 25 MB: Kring nimmt sie nicht an. Sie bleiben als «(nicht hochgeladen)» nur auf dem Mac, mit einer Mitteilung.
+- Pakete wie `.rtfd`, `.pages`, `.key`, `.numbers`, `.app`, `.bundle`, `.photoslibrary`, `.fcpbundle`, `.logicx`:
+  Der Finder zeigt sie als ein Dokument, darin liegen aber viele Dateien. Sie bleiben, wie sie sind (nie gelöscht,
+  nie hochgeladen), mit einer Mitteilung. Wer so etwas teilen will, packt es in ein ZIP-Archiv.
+- Verknüpfungen (Symlinks) und Einträge, die der Abgleich nicht lesen darf: Sie bleiben unangetastet.
+- Ein Löschen, Verschieben oder Umbenennen wird erst übernommen, wenn sich im Ordner 5 Sekunden lang nichts
+  mehr getan hat (Word und Excel benennen beim Speichern das Original kurz um).
 
 ## Erster echter Test (gegen `scs`, durch die Eigentümerin)
 
