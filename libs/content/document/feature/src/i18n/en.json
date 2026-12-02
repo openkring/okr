@@ -129,6 +129,8 @@
     },
     "hideEmpty": "Hide empty folders",
     "showEmpty": "Show empty folders",
+    "sortDesc": "Sort folders Z to A",
+    "sortAsc": "Sort folders A to Z",
     "expand": "Show subfolders",
     "collapse": "Hide subfolders",
     "create": {

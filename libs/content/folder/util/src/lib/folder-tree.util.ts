@@ -26,7 +26,7 @@ export interface FolderTreeRow {
  * @param folders all folders to show
  * @param isMatch predicate for the current filter; default: every folder matches
  */
-export function buildFolderTreeRows(folders: FolderModel[], isMatch: (folder: FolderModel) => boolean = () => true): FolderTreeRow[] {
+export function buildFolderTreeRows(folders: FolderModel[], isMatch: (folder: FolderModel) => boolean = () => true, ascending = true): FolderTreeRow[] {
   const byKey = new Map<string, FolderModel>();
   for (const folder of folders) {
     if (!byKey.has(folder.okey)) byKey.set(folder.okey, folder);
@@ -72,19 +72,24 @@ export function buildFolderTreeRows(folders: FolderModel[], isMatch: (folder: Fo
     emitted.add(folder.okey);
     if (!visible.has(folder.okey)) return; // its descendants can't be visible either
     rows.push({ folder, depth, isMatch: matches.has(folder.okey) });
-    for (const child of sortFolders(children.get(folder.okey) ?? [])) walk(child, depth + 1);
+    for (const child of sortFoldersByName(children.get(folder.okey) ?? [], ascending)) walk(child, depth + 1);
   };
 
-  for (const root of sortFolders(roots)) walk(root, 0);
+  for (const root of sortFoldersByName(roots, ascending)) walk(root, 0);
   // folders caught in a parent cycle have no root above them — show each cycle from its first folder
-  for (const folder of sortFolders(unique)) walk(folder, 0);
+  for (const folder of sortFoldersByName(unique, ascending)) walk(folder, 0);
   return rows;
 }
 
-/** Stable sibling order: by name (German collation, case-insensitive), then by key. */
-function sortFolders(folders: FolderModel[]): FolderModel[] {
-  return [...folders].sort((a, b) =>
-    (a.name ?? '').localeCompare(b.name ?? '', 'de', { sensitivity: 'base' }) || a.okey.localeCompare(b.okey));
+/**
+ * Stable sibling order: by name (German collation, case-insensitive, numeric so «9» precedes «10»), then by
+ * key. `ascending = false` reverses it — FolderModel has no date, so «newest first» for folders named by
+ * year or date («2025», «2026-05 Regatta») is the descending name order.
+ */
+export function sortFoldersByName(folders: FolderModel[], ascending = true): FolderModel[] {
+  const dir = ascending ? 1 : -1;
+  return [...folders].sort((a, b) => dir * (
+    (a.name ?? '').localeCompare(b.name ?? '', 'de', { sensitivity: 'base', numeric: true }) || a.okey.localeCompare(b.okey)));
 }
 
 /**

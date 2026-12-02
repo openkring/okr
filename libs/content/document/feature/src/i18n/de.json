@@ -129,6 +129,8 @@
     },
     "hideEmpty": "Leere Ordner ausblenden",
     "showEmpty": "Leere Ordner einblenden",
+    "sortDesc": "Ordner von Z bis A sortieren",
+    "sortAsc": "Ordner von A bis Z sortieren",
     "expand": "Unterordner zeigen",
     "collapse": "Unterordner verbergen",
     "create": {

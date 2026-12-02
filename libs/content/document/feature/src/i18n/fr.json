@@ -129,6 +129,8 @@
     },
     "hideEmpty": "Masquer les dossiers vides",
     "showEmpty": "Afficher les dossiers vides",
+    "sortDesc": "Trier les dossiers de Z à A",
+    "sortAsc": "Trier les dossiers de A à Z",
     "expand": "Afficher les sous-dossiers",
     "collapse": "Masquer les sous-dossiers",
     "create": {

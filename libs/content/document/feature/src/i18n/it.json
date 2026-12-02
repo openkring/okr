@@ -129,6 +129,8 @@
     },
     "hideEmpty": "Nascondi le cartelle vuote",
     "showEmpty": "Mostra le cartelle vuote",
+    "sortDesc": "Ordina le cartelle dalla Z alla A",
+    "sortAsc": "Ordina le cartelle dalla A alla Z",
     "expand": "Mostra le sottocartelle",
     "collapse": "Nascondi le sottocartelle",
     "create": {

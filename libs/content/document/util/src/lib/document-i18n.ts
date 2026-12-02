@@ -75,6 +75,8 @@ export const DOCUMENT_I18N_KEYS = {
   folder_create_ok:          '@content/document/feature.folder.create.ok',
   folders_hide_empty:    '@content/document/feature.folder.hideEmpty',
   folders_show_empty:    '@content/document/feature.folder.showEmpty',
+  folders_sort_desc:     '@content/document/feature.folder.sortDesc',
+  folders_sort_asc:      '@content/document/feature.folder.sortAsc',
   tree_expand:           '@content/document/feature.folder.expand',
   tree_collapse:         '@content/document/feature.folder.collapse',
   viewer_open:           '@content/document/feature.viewer.open',

@@ -129,6 +129,8 @@
     },
     "hideEmpty": "Ocultar carpetas vacías",
     "showEmpty": "Mostrar carpetas vacías",
+    "sortDesc": "Ordenar carpetas de la Z a la A",
+    "sortAsc": "Ordenar carpetas de la A a la Z",
     "expand": "Mostrar subcarpetas",
     "collapse": "Ocultar subcarpetas",
     "create": {

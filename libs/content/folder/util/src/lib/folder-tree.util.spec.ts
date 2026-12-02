@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FolderModel } from '@okr/shared-models';
 
-import { buildFolderTreeRows, descendantFolderKeys, emptyFolderKeys, initiallyCollapsed, rootFolders, visibleTreeRows } from './folder-tree.util';
+import { buildFolderTreeRows, descendantFolderKeys, emptyFolderKeys, initiallyCollapsed, rootFolders, sortFoldersByName, visibleTreeRows } from './folder-tree.util';
 
 function folder(okey: string, name: string, parents: string[] = []): FolderModel {
   const f = new FolderModel('scs');
@@ -142,5 +142,25 @@ describe('visibleTreeRows / initiallyCollapsed', () => {
     expect([...initiallyCollapsed(rows, '')].sort()).toEqual(['p', 'v']);
     expect([...initiallyCollapsed(rows, 'p26')].sort()).toEqual([]);
     expect([...initiallyCollapsed(rows, 'b')].sort()).toEqual(['p']);
+  });
+});
+
+describe('sortFoldersByName', () => {
+  const folders = [folder('m', 'Mai 9'), folder('n', 'Mai 10'), folder('a', 'archiv'), folder('b', 'Bilder')];
+
+  it('sorts by name A→Z, case-insensitive and numeric («9» before «10»), without changing the input', () => {
+    expect(sortFoldersByName(folders).map(f => f.okey)).toEqual(['a', 'b', 'm', 'n']);
+    expect(folders.map(f => f.okey)).toEqual(['m', 'n', 'a', 'b']);
+  });
+
+  it('reverses the order when ascending is false', () => {
+    expect(sortFoldersByName(folders, false).map(f => f.okey)).toEqual(['n', 'm', 'b', 'a']);
+  });
+});
+
+describe('buildFolderTreeRows descending', () => {
+  it('orders the siblings on every level Z→A, children still under their parent', () => {
+    const folders = [folder('b', 'Bilder'), folder('b24', '2024', ['b']), folder('b23', '2023', ['b']), folder('a', 'Archiv')];
+    expect(shape(buildFolderTreeRows(folders, undefined, false))).toEqual(['Bilder', '-2024', '-2023', 'Archiv']);
   });
 });

@@ -28,7 +28,10 @@ import { PageStore } from './page.store';
   ],
   styles: [`
     :host { display: flex; flex-direction: column; height: 100%; width: 100%; }
-    okr-document-list { display: block; height: 100%; }
+    /* a flex column, like the ion-page a routed DocumentList gets: its ion-content takes the height
+       left below the header. As a block of height 100%, ion-content was 100% tall UNDER the header and
+       ran off the bottom by the header's height — the last entries could not be scrolled into view. */
+    okr-document-list { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
   `],
   template: `
     @if (section(); as section) {

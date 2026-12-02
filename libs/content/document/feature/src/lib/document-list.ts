@@ -17,7 +17,7 @@ import { fileName, getItemLabel, hasRole, contextMenuId } from '@okr/shared-util
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
 import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, hasRendering, isRootListId, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, videoLink } from '@okr/content-document-util';
-import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys } from '@okr/content-folder-util';
+import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys, sortFoldersByName } from '@okr/content-folder-util';
 
 import { VideoUrlService } from '@okr/content-document-data-access';
 import { isPrivateVideo } from '@okr/cms-section-util';
@@ -113,6 +113,13 @@ const LONG_PRESS_MS = 500;
             <ion-button (click)="hideEmptyFolders.set(!hideEmptyFolders())"
               [attr.title]="emptyToggleLabel()" [attr.aria-label]="emptyToggleLabel()">
               <ion-icon slot="icon-only" src="{{ (hideEmptyFolders() ? 'eye-on' : 'eye-off') | svgIcon }}" />
+            </ion-button>
+          }
+          @if(subFolders().length > 1 || sidebarHasTree()) {
+            <!-- folder order A→Z / Z→A (newest first for folders named by year or date): only where there are folders to order -->
+            <ion-button (click)="foldersAsc.set(!foldersAsc())"
+              [attr.title]="folderSortLabel()" [attr.aria-label]="folderSortLabel()">
+              <ion-icon slot="icon-only" src="{{ (foldersAsc() ? 'arrow-up' : 'arrow-down') | svgIcon }}" />
             </ion-button>
           }
           <!-- list/grid view toggle — available to every viewer, left of the context menu -->
@@ -388,11 +395,16 @@ export class DocumentList {
   private readonly documentTypes = computed(() => this.store.appStore.getCategory('document_type'));
   /** the sub-folders on screen: without the empty ones while «Leere Ordner ausblenden» is on */
   protected subFolders = computed(() => {
-    const folders = this.store.subFolders();
+    const folders = sortFoldersByName(this.store.subFolders(), this.foldersAsc());
     if (!this.hideEmptyFolders()) return folders;
     const empty = this.emptyFolders();
     return folders.filter(f => !empty.has(f.okey));
   });
+
+  /* ---- folder order: by name, A→Z (default) or Z→A, remembered per device; the sidebar tree follows it ---- */
+  protected readonly foldersAsc = persistedSignal('okr.files.foldersAsc', true);
+  /** names what a click does */
+  protected readonly folderSortLabel = computed(() => this.foldersAsc() ? this.store.i18n.folders_sort_desc() : this.store.i18n.folders_sort_asc());
 
   /* ---- «Leere Ordner ausblenden»: off by default, remembered per device ---- */
   protected readonly hideEmptyFolders = persistedSignal('okr.files.hideEmpty', false);
@@ -468,9 +480,10 @@ export class DocumentList {
     const empty = this.hideEmptyFolders() ? this.emptyFolders() : new Set<string>();
     const current = this.folderKey();
     const folders = this.store.allFolders().filter(f => !empty.has(f.okey) || f.okey === start || f.okey === current);
-    if (start === ROOT_LIST_ID) return buildFolderTreeRows(folders);
+    const asc = this.foldersAsc();
+    if (start === ROOT_LIST_ID) return buildFolderTreeRows(folders, undefined, asc);
     const keep = new Set([start, ...descendantFolderKeys(folders, start)]);
-    return buildFolderTreeRows(folders.filter(f => keep.has(f.okey)));
+    return buildFolderTreeRows(folders.filter(f => keep.has(f.okey)), undefined, asc);
   });
   protected readonly sidebarRootLabel = computed(() => this.sidebarStartKey() === ROOT_LIST_ID ? this.store.i18n.root() : '');
   protected readonly sidebarSelectedKey = computed(() => this.isRoot() ? ROOT_LIST_ID : (this.folderKey() ?? ''));
