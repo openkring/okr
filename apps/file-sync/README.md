@@ -3,37 +3,26 @@
 Hält die Dateien deiner Gruppen als Ordner auf dem Mac aktuell, in beide Richtungen (Spec 1.190).
 Ein Ordner pro Mandant unter `~/Kring/<Mandant>/`, eine Anmeldung pro Mandant.
 
-## Installieren
+## Installieren und aktualisieren
 
-Voraussetzung: Node 22 oder neuer.
+Voraussetzung: Node 22 oder neuer und dieses Repository. Die Mac-Verbindung ist vorerst ein Werkzeug für
+Admins: Nur sie sehen in der App «Mac verbinden».
 
 ```sh
-pnpm nx build file-sync --configuration production
-node dist/apps/file-sync/main.js --help
+pnpm file-sync:install
 ```
+
+Der Befehl baut das Programm, legt es nach `~/Library/Application Support/Kring/bin/` und richtet den Befehl
+`file-sync` in `~/.local/bin` ein. Fehlt dieser Ordner in deinem `PATH`, zeigt er dir die Zeile für `~/.zshrc`.
+Läuft der Abgleich schon automatisch, stellt er ihn auf die neue Fassung um und startet ihn neu.
+
+Zum Aktualisieren holst du den neuesten Stand von `main` und rufst denselben Befehl noch einmal auf. Auch
+nach einem Wechsel der Node-Version (Update, nvm) rufst du ihn einmal auf, damit der Dienst sein Programm findet.
 
 Damit der Abgleich bei jeder Anmeldung am Mac von selbst startet:
 
 ```sh
-node dist/apps/file-sync/main.js install      # schreibt ~/Library/LaunchAgents/ch.kring.file-sync.plist
-```
-
-`install` trägt den Pfad zu `node` und zu `main.js` fest in die Datei ein. Führe `install` noch einmal aus,
-wenn du `dist/` verschiebst oder die Node-Version wechselst (Update, nvm). Sonst findet der Dienst sein
-Programm nicht mehr.
-
-## Aufrufen
-
-Die Befehle unten heißen kurz `file-sync …`. Auf deinem Mac rufst du sie so auf:
-
-```sh
-node /voller/Pfad/zu/dist/apps/file-sync/main.js status
-```
-
-oder du legst einmal einen Alias an (in `~/.zshrc`):
-
-```sh
-alias file-sync='node /voller/Pfad/zu/dist/apps/file-sync/main.js'
+file-sync install      # schreibt ~/Library/LaunchAgents/ch.kring.file-sync.plist
 ```
 
 Der Abgleich läuft pro Mac-Benutzer nur einmal (Sperrdatei `file-sync.lock` neben den Einstellungen). Ein zweites
@@ -49,7 +38,7 @@ Den Mac verbindest du mit einem Code aus der App:
 2. Auf dem Mac:
 
 ```sh
-file-sync login <Mandant> --code <Code> --firebase <Datei.json> [--root ~/Kring]
+file-sync login <Mandant> --code <Code> [--root ~/Kring]
 ```
 
 Ein Passwort gibst du auf dem Mac nie ein. Gemerkt wird nur die Anmeldung selbst, im Schlüsselbund (Eintrag
@@ -57,11 +46,10 @@ Ein Passwort gibst du auf dem Mac nie ein. Gemerkt wird nur die Anmeldung selbst
 `file-sync logout <Mandant>` aufrufst. Dann zeigt `file-sync status` «nicht angemeldet», und du holst dir einen
 neuen Code.
 
-Die Verbindungsdaten (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `appId`) sind die der
-Web-App «file-sync». Sie sind kein Geheimnis. Du gibst sie beim ersten `login` einer Datei
-(`--firebase`) oder einzeln an (`--api-key`, `--auth-domain`, `--project-id`, `--storage-bucket`, `--app-id`).
-Bei weiteren `login`s desselben Mandanten merkt sich das Programm sie. Gelesen werden nur diese Angaben:
-`.env`-Dateien öffnet das Programm nie.
+Die Verbindungsdaten der Web-App «file-sync» (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `appId`) sind
+eingebaut; sie sind kein Geheimnis. Schon gespeicherte Angaben eines Mandanten gelten weiter. Nur für die
+Emulatoren gibst du andere an, als Datei (`--firebase <Datei.json>`) oder einzeln (`--api-key`, `--auth-domain`,
+`--project-id`, `--storage-bucket`, `--app-id`). `.env`-Dateien öffnet das Programm nie.
 
 Weitere Mandanten kommen mit `file-sync add-tenant <Mandant> --code <Code>` dazu.
 
@@ -118,10 +106,11 @@ Eine Entwicklerin kann den Dienst auch mit `launchctl bootout gui/$(id -u)/ch.kr
 
 Voraussetzung: `firestore.rules`, `storage.rules` und die Funktion `mintFileSyncAppCheckToken` sind
 deployt (Reihenfolge: `firebase-deploy`-Skill), und die Web-App «file-sync» ist registriert. Ein Testmitglied
-ist in genau einer Gruppe, ein Testadmin sieht alles. Pro Schritt das Ergebnis notieren.
+ist in genau einer Gruppe, ein Testadmin sieht alles. Einen Code erzeugen seit 2026-12-02 nur Admins: Schritte
+mit dem Testmitglied entfallen, bis Mitglieder Zugang bekommen. Pro Schritt das Ergebnis notieren.
 
-1. In der App als Testmitglied Profil › Mac verbinden, dann `file-sync login scs --code <Code> --firebase <web-config.json>`, dann `file-sync run`. Erwartet: Die
-   Ordner der Gruppe erscheinen unter `~/Kring/scs/`, jede Datei ist heruntergeladen. `file-sync status`
+1. In der App als Admin Profil › Mac verbinden, dann `file-sync login scs --code <Code>`, dann `file-sync run`. Erwartet: Die
+   Ordner deiner Gruppen erscheinen unter `~/Kring/scs/`, jede Datei ist heruntergeladen. `file-sync status`
    zeigt «läuft».
 2. Eine Datei in Word öffnen, ändern, speichern. Erwartet: in der App genau **eine** neue Version.
 3. Eine Datei löschen. Erwartet: in der App archiviert, über die Versionsliste wiederherstellbar.

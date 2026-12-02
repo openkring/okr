@@ -22,6 +22,7 @@ import { STATE_FILE } from './engine/state-store';
 import { DE } from './i18n/de';
 import { KeychainUnavailableError } from './keychain';
 import { installAgent, LaunchctlError, type LaunchctlRunner, uninstallAgent } from './launchd';
+import { DEFAULT_WEB_CONFIG } from './web-config';
 import { lockPath, type LockResult } from './lock';
 
 export type KeychainState = 'signed-in' | 'not-signed-in' | 'locked';
@@ -165,7 +166,8 @@ function firebaseFromFlags(flags: Flags, existing: FirebaseWebConfig | undefined
       throw new ConfigError(DE.cli.firebaseFileUnreadable(flags.firebaseFile));
     }
   }
-  const merged = { ...existing, ...fromFile, ...flags.firebase } as Partial<FirebaseWebConfig>;
+  // built-in default < stored tenant config < --firebase file < single flags
+  const merged = { ...DEFAULT_WEB_CONFIG, ...existing, ...fromFile, ...flags.firebase } as Partial<FirebaseWebConfig>;
   if (!merged.apiKey || !merged.authDomain || !merged.projectId || !merged.storageBucket || !merged.appId) {
     throw new ConfigError(DE.cli.needFirebase(tenantId));
   }

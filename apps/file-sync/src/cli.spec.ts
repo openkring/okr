@@ -10,6 +10,7 @@ import { statusFilePath } from './daemon';
 import { KeychainUnavailableError } from './keychain';
 import { acquireLock, lockPath } from './lock';
 import { DE } from './i18n/de';
+import { DEFAULT_WEB_CONFIG } from './web-config';
 
 const FIREBASE = { apiKey: 'k', authDomain: 'a.firebaseapp.com', projectId: 'p', storageBucket: 'b.appspot.com', appId: '1:2:web:3' };
 
@@ -121,6 +122,23 @@ describe('login with a code from the app', () => {
     expect(existsSync(path.join(root(), 'scs'))).toBe(true);
   });
 
+  it('login without --firebase uses the built-in config', async () => {
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT-P9WA', '--root', root()], deps())).toBe(0);
+    expect(codesUsed).toEqual([{ entry: { tenantId: 'scs', firebase: DEFAULT_WEB_CONFIG }, code: 'K7QM-3XRT-P9WA' }]);
+    expect(readConfig().tenants[0].firebase).toEqual(DEFAULT_WEB_CONFIG);
+  });
+
+  it('stored config wins over the built-in one', async () => {
+    writeConfig([tenant('scs', { firebase: { ...FIREBASE, apiKey: 'stored' } })]);
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT-P9WA'], deps())).toBe(0);
+    expect(readConfig().tenants[0].firebase).toEqual({ ...FIREBASE, apiKey: 'stored' });
+  });
+
+  it('flags win over the built-in config, the rest comes from it', async () => {
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT-P9WA', '--api-key', 'k', '--project-id', 'p', '--root', root()], deps())).toBe(0);
+    expect(readConfig().tenants[0].firebase).toEqual({ ...DEFAULT_WEB_CONFIG, apiKey: 'k', projectId: 'p' });
+  });
+
   it('checks the settings before the code is used up', async () => {
     expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT-P9WA', '--root', 'relativ/pfad'], deps())).toBe(1);
     expect(codesUsed).toEqual([]);
@@ -191,10 +209,9 @@ describe('login', () => {
     expect(existsSync(path.join(root(), 'scs'))).toBe(false);
   });
 
-  it('asks for the web config when there is none', async () => {
-    expect(await runCli(['login', 'scs', 'anna@x.ch', '--root', root()], deps())).toBe(1);
-    expect(err).toEqual([DE.cli.needFirebase('scs')]);
-    expect(signedIn).toEqual([]);
+  it('a password login without web config uses the built-in one', async () => {
+    expect(await runCli(['login', 'scs', 'anna@x.ch', '--root', root()], deps())).toBe(0);
+    expect(signedIn).toEqual([{ entry: { tenantId: 'scs', email: 'anna@x.ch', firebase: DEFAULT_WEB_CONFIG }, password: 'geheim' }]);
   });
 
   it('refuses an empty password', async () => {

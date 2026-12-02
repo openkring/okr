@@ -22,7 +22,7 @@ export const DE = {
     '  run                        Führt den Abgleich im Vordergrund aus. «install» richtet das für dich dauerhaft ein.',
     '  --help                     Zeigt diese Hilfe.',
     '',
-    'Beim ersten «login» für einen Mandanten gibst du die Verbindungsdaten mit an, entweder als Datei',
+    'Die Verbindungsdaten sind eingebaut. Nur für die Emulatoren gibst du andere an, als Datei',
     '(--firebase <Datei.json>) oder einzeln (--api-key, --auth-domain, --project-id, --storage-bucket, --app-id).',
     'Mit --root <Ordner> legst du fest, wo die Dateien liegen (Voreinstellung: ~/Kring).',
     '',
