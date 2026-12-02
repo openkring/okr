@@ -1706,6 +1706,16 @@
           "source": "/web/:path*",
           "destination": "/:path",
           "type": 301
+        },
+        {
+          "source": "/wp",
+          "destination": "/",
+          "type": 301
+        },
+        {
+          "source": "/wp/**",
+          "destination": "/",
+          "type": 301
         }
       ],
       "rewrites": [
