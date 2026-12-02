@@ -33,7 +33,7 @@ export const mintFileSyncAppCheckToken = onCall(
     const db = getFirestore();
 
     const userSnap = uid ? await db.doc(`users/${uid}`).get() : undefined;
-    const userDoc = userSnap?.exists ? (userSnap.data() as { tenants?: string[]; disabled?: boolean }) : undefined;
+    const userDoc = userSnap?.exists ? (userSnap.data() as Parameters<typeof decideMint>[0]['userDoc']) : undefined;
     const base = { uid, userDoc, appIdConfigured: !!appId };
 
     const pre = decideMint({ ...base, callsLastHour: 0 });

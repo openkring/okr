@@ -71,7 +71,12 @@ describe('decideCreate', () => {
 });
 
 describe('decideRedeem', () => {
-  const user = { tenants: ['scs'] };
+  const user = { tenants: ['scs'], roles: { admin: true } };
+  it('refuses a code whose owner is not (or no longer) admin', () => {
+    for (const userDoc of [{ tenants: ['scs'] }, { tenants: ['scs'], roles: { admin: false } }]) {
+      expect(decideRedeem({ stored: stored(), tenantId: 'scs', now: NOW, userDoc })).toEqual({ ok: false, code: 'permission-denied' });
+    }
+  });
   it('hands out the uid of a fresh code for its tenant', () => {
     expect(decideRedeem({ stored: stored(), tenantId: 'scs', now: NOW, userDoc: user })).toEqual({ ok: true, uid: 'u1' });
   });

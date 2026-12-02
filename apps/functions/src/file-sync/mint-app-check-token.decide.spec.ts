@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { decideMint, MINT_LIMIT_PER_HOUR } from './mint-app-check-token.decide';
 
-const USER = { tenants: ['scs'] };
+const USER = { tenants: ['scs'], roles: { admin: true } };
 
 describe('decideMint', () => {
   it('refuses a caller without a uid', () => {
@@ -18,7 +18,13 @@ describe('decideMint', () => {
   });
 
   it('treats a missing disabled field (legacy doc) as enabled', () => {
-    expect(decideMint({ uid: 'u1', userDoc: {}, callsLastHour: 0, appIdConfigured: true })).toEqual({ ok: true });
+    expect(decideMint({ uid: 'u1', userDoc: { roles: { admin: true } }, callsLastHour: 0, appIdConfigured: true })).toEqual({ ok: true });
+  });
+
+  it('refuses a member who is not admin, so an earlier Mac session stops syncing', () => {
+    for (const userDoc of [{ tenants: ['scs'] }, { tenants: ['scs'], roles: {} }, { tenants: ['scs'], roles: { registered: true, privileged: true } }, { tenants: ['scs'], roles: { admin: false } }]) {
+      expect(decideMint({ uid: 'u1', userDoc, callsLastHour: 0, appIdConfigured: true })).toEqual({ ok: false, code: 'permission-denied' });
+    }
   });
 
   it('refuses at the hourly limit', () => {

@@ -98,6 +98,8 @@ export function decideRedeem(input: { stored?: LoginCodeDoc; tenantId: unknown; 
   if (input.now >= stored.expiresAt) return { ok: false, code: 'deadline-exceeded' };
   if (!input.userDoc || input.userDoc.disabled === true || input.authDisabled === true) return { ok: false, code: 'permission-denied' };
   if (!(input.userDoc.tenants ?? []).includes(input.tenantId)) return { ok: false, code: 'permission-denied' };
+  // a code created before the admin gate, or by someone no longer admin, is refused too
+  if (input.userDoc.roles?.admin !== true) return { ok: false, code: 'permission-denied' };
   return { ok: true, uid: stored.uid };
 }
 
