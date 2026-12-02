@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { COMMENT_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
-import { AddressModel, PersonModel, PrivacyUsage } from '@okr/shared-models';
+import { AddressModel, InvitationModel, PersonModel, PrivacyUsage } from '@okr/shared-models';
 import { getPersonIndex } from '@okr/subject-person-util';
 import { getAddressIndex } from '@okr/subject-address-util';
+import { getInvitationIndex } from '@okr/relationship-invitation-util';
 
 import {
   alreadyAttending,
@@ -183,7 +184,12 @@ describe('guestInvitationDoc', () => {
     });
   });
   it('uses the same index format', () => {
-    expect(doc['index']).toBe('ik:p9, ck:ev1, n:Muster, d:20261210');
+    const expected = new InvitationModel(T);
+    expected.inviteeFirstName = doc['inviteeFirstName'] as string;
+    expected.inviteeLastName = doc['inviteeLastName'] as string;
+    expected.date = doc['date'] as string;
+    expected.name = doc['name'] as string;
+    expect(doc['index']).toBe(getInvitationIndex(expected));
   });
   it('has no okey field and no undefined values', () => {
     expect('okey' in doc).toBe(false);

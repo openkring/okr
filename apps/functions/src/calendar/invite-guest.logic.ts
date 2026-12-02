@@ -145,7 +145,12 @@ export function guestInvitationDoc(args: {
   inv.date = args.event.startDate;
   inv.state = 'pending';
   inv.sentAt = args.now;
-  inv.index = `ik:${inv.inviteeKey}, ck:${inv.caleventKey}, n:${inv.inviteeLastName}, d:${inv.date}`;
+  // Same elements, same order as getInvitationIndex (@okr/relationship-invitation-util, Angular-bound).
+  let index = '';
+  index = addIndexElement(index, 'i', `${inv.inviteeFirstName} ${inv.inviteeLastName}`.trim());
+  index = addIndexElement(index, 'd', inv.date);
+  index = addIndexElement(index, 'n', inv.name);
+  inv.index = index;
   return toDoc(inv);
 }
 
