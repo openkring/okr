@@ -2,13 +2,15 @@
 // pnpm file-sync:install — builds the Mac file sync (apps/file-sync) and installs it for this Mac user.
 // Running it again is the update. Design: planning/specs/2026-12-02-file-sync-admin-install-design.md
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { installPaths, pathHint, shimText, shouldReinstallAgent } from './file-sync-install.logic.mjs';
+import { buildEnv, installPaths, isFreshBuild, pathHint, shimText, shouldReinstallAgent } from './file-sync-install.logic.mjs';
 
-const DIST = join('dist', 'apps', 'file-sync');
+const REPO = fileURLToPath(new URL('..', import.meta.url));
+const DIST = join(REPO, 'dist', 'apps', 'file-sync');
 
 if (process.platform !== 'darwin') {
   console.error('file-sync läuft nur auf dem Mac.');
@@ -17,17 +19,24 @@ if (process.platform !== 'darwin') {
 
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: 'inherit' });
 
+const buildStarted = Date.now();
 try {
-  run('pnpm', ['nx', 'build', 'file-sync', '--configuration', 'production', '--skip-nx-cache']);
+  execFileSync('pnpm', ['nx', 'build', 'file-sync', '--configuration', 'production', '--skip-nx-cache'],
+    { stdio: 'inherit', cwd: REPO, env: buildEnv(process.env) });
 } catch {
   console.error('\nDer Build ist fehlgeschlagen; installiert wurde nichts.');
+  process.exit(1);
+}
+const built = join(DIST, 'main.js');
+if (!isFreshBuild(existsSync(built) ? statSync(built).mtimeMs : undefined, buildStarted)) {
+  console.error(`\n${built} stammt nicht aus diesem Build; installiert wurde nichts.`);
   process.exit(1);
 }
 
 const paths = installPaths(homedir());
 mkdirSync(paths.binDir, { recursive: true });
 mkdirSync(paths.shimDir, { recursive: true });
-copyFileSync(join(DIST, 'main.js'), paths.mainJs);
+copyFileSync(built, paths.mainJs);
 copyFileSync(join(DIST, 'package.json'), join(paths.binDir, 'package.json'));
 writeFileSync(paths.shim, shimText(process.execPath, paths.mainJs));
 chmodSync(paths.shim, 0o755);
@@ -39,7 +48,7 @@ if (shouldReinstallAgent(existsSync(paths.plist))) {
 
 let version = '';
 try {
-  version = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+  version = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8', cwd: REPO }).trim();
 } catch { /* not a git checkout */ }
 
 console.log(`\n✔ file-sync${version ? ` (${version})` : ''} ist installiert: ${paths.shim}`);

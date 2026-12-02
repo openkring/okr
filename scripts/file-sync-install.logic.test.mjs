@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { installPaths, pathHint, shimText, shouldReinstallAgent } from './file-sync-install.logic.mjs';
+import { buildEnv, installPaths, isFreshBuild, pathHint, shimText, shouldReinstallAgent } from './file-sync-install.logic.mjs';
 
 test('installPaths puts the program next to the Kring settings and the shim in ~/.local/bin', () => {
   assert.deepEqual(installPaths('/Users/x'), {
@@ -33,4 +33,16 @@ test('pathHint gives the line for ~/.zshrc when the shim folder is missing from 
 test('shouldReinstallAgent only when the launchd agent is installed', () => {
   assert.equal(shouldReinstallAgent(false), false);
   assert.equal(shouldReinstallAgent(true), true);
+});
+
+test('buildEnv drops NX_WORKSPACE_ROOT_PATH so nx builds this checkout, and keeps the rest', () => {
+  const env = buildEnv({ PATH: '/usr/bin', NX_WORKSPACE_ROOT_PATH: '/other/checkout' });
+  assert.equal('NX_WORKSPACE_ROOT_PATH' in env, false);
+  assert.equal(env.PATH, '/usr/bin');
+});
+
+test('isFreshBuild accepts only a main.js written after the build started', () => {
+  assert.equal(isFreshBuild(2000, 1000), true);
+  assert.equal(isFreshBuild(999, 1000), false);
+  assert.equal(isFreshBuild(undefined, 1000), false);
 });
