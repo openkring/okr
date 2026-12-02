@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentModel, FolderModel } from '@okr/shared-models';
 
+import { DE } from '../i18n/de';
 import { createLocalAdapter, type LocalAdapter } from '../local/local-adapter';
 import { osascriptArgs } from '../local/macos';
 import { RemoteUnavailableError, type WhoAmI } from '../remote/remote-adapter';
@@ -141,6 +142,23 @@ describe('first run', () => {
     expect(read('Vorstand/Protokolle/Klein.txt')).toBe('s');
     expect(remote.writes).toEqual([]);
     expect(readdirNoState()).toEqual(['Vorstand']);
+  });
+
+  // first real run (scs, 2026-12-02): one document whose file Storage refuses stopped every round
+  it('a file Storage refuses is skipped with a notice; the other downloads go on', async () => {
+    const big = doc('b'.repeat(300), 'Gross', ['g1']);
+    const small = doc('s', 'Klein', ['f-prot']);
+    const mid = doc('m'.repeat(40), 'Mittel', ['g1']);
+    for (const [d, c] of [[big, 'b'.repeat(300)], [small, 's'], [mid, 'm'.repeat(40)]] as const) remote.putDoc(d, c);
+    remote.onDownload = (fullPath) => {
+      if (fullPath === mid.fullPath) throw Object.assign(new Error('User does not have permission'), { code: 'storage/unauthorized' });
+    };
+    await started();
+    expect(read('Vorstand/Protokolle/Klein.txt')).toBe('s');
+    expect(read('Vorstand/Gross.txt')).toBe('b'.repeat(300));
+    expect(existsSync(path.join(root, 'Vorstand/Mittel.txt'))).toBe(false);
+    expect(notes.some((n) => n[1] === DE.sync.downloadRefused('Vorstand/Mittel.txt'))).toBe(true);
+    expect(remote.writes).toEqual([]);
   });
 
   it('pauses with a notification when the files would not fit on the disk', async () => {

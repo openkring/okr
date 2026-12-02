@@ -142,6 +142,7 @@ export const DE = {
     conflict: (file: string) => `Bei «${file}» ist auf beiden Seiten etwas anderes: hier eine Datei, dort ein Ordner. Bitte räum das von Hand auf.`,
     unsafeName: (file: string) => `«${file}» hat einen Namen, den der Abgleich nicht verwenden kann. Benenn es bitte um.`,
     downloadFailed: (file: string) => `«${file}» konnte nicht vollständig heruntergeladen werden. Der Abgleich versucht es später noch einmal.`,
+    downloadRefused: (file: string) => `«${file}» darfst du nicht herunterladen. Der Abgleich lässt die Datei aus und macht mit den anderen weiter.`,
     tooLarge: (file: string) =>
       `«${file}» ist zu gross, höchstens 25 MB gehen nach Kring. Die Datei liegt daneben als «(nicht hochgeladen)» und bleibt nur auf deinem Mac.`,
     localWriteFailed: (file: string) =>

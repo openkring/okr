@@ -405,7 +405,14 @@ export class Applier {
       try {
         await this.env.remote.download(doc.fullPath, temp);
       } catch (error) {
-        if ((error as { code?: unknown }).code !== 'storage/object-not-found') throw error;
+        const code = (error as { code?: unknown }).code;
+        // one file Storage refuses (a stray fullPath) must not stop the round; during an App Check
+        // outage the adapter throws RemoteUnavailableError instead, which still ends the round
+        if (code === 'storage/unauthorized') {
+          this.env.notify(`download|${relPath}`, DE.sync.downloadRefused(relPath));
+          return 'skipped';
+        }
+        if (code !== 'storage/object-not-found') throw error;
         this.env.notify(`download|${relPath}`, DE.sync.downloadFailed(relPath));
         return 'skipped';
       }
