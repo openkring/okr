@@ -105,6 +105,7 @@ export const DE = {
 
   keychain: {
     unavailable: 'Der Schlüsselbund ist gesperrt oder nicht erreichbar. Entsperre ihn und versuche es noch einmal.',
+    tooLarge: 'Die Anmeldung ist zu gross für den Schlüsselbund und wurde nicht gespeichert. Melde dich noch einmal an.',
   },
 
   remote: {
