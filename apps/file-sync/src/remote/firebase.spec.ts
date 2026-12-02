@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { readOrUnreadable, refusing, RemoteRefusedError, RemoteUnavailableError } from './remote-adapter';
-import { callableUrl, httpsMint, MintHealth, mintUrl, parseMintResponse, redeemLoginCode, trackMint } from './firebase';
+import { bootstrapIdToken, callableUrl, httpsMint, MintHealth, mintUrl, parseMintResponse, redeemLoginCode, refreshIdToken, storedAuthUser, trackMint } from './firebase';
 
 const CFG = { apiKey: 'k', authDomain: 'd', projectId: 'demo', storageBucket: 'b', appId: 'a' };
 
@@ -122,5 +122,66 @@ describe('redeemLoginCode', () => {
     await expect(redeemLoginCode(CFG, 'scs', 'c', down)).rejects.toMatchObject({ code: 'code/unreachable' });
     const { fetchFn } = reply({ result: { customToken: 'ct' } });
     await expect(redeemLoginCode(CFG, 'scs', 'c', fetchFn)).rejects.toMatchObject({ code: 'code/malformed' });
+  });
+});
+
+// Firebase Auth reloads the stored user at start (accounts:lookup), which Auth enforces App Check on; the
+// App Check provider therefore needs an ID token before Auth has a current user (2026-12-02, scs).
+describe('storedAuthUser', () => {
+  it('finds the persisted user of this app in the Keychain map', () => {
+    const user = { uid: 'u1' };
+    expect(storedAuthUser(JSON.stringify({ 'firebase:authUser:k:sync-scs': user, other: 1 }), 'k', 'sync-scs')).toEqual(user);
+  });
+  it('is undefined for another app, no item, or a damaged item', () => {
+    expect(storedAuthUser(JSON.stringify({ 'firebase:authUser:k:sync-bka': {} }), 'k', 'sync-scs')).toBeUndefined();
+    expect(storedAuthUser(undefined, 'k', 'sync-scs')).toBeUndefined();
+    expect(storedAuthUser('{broken', 'k', 'sync-scs')).toBeUndefined();
+  });
+});
+
+describe('bootstrapIdToken', () => {
+  const NOW = 1_000_000;
+  const user = (expirationTime: number) => ({ stsTokenManager: { accessToken: 'stored-id', refreshToken: 'rt', expirationTime } });
+  const never = async (): Promise<string> => { throw new Error('no refresh expected'); };
+
+  it('uses the stored ID token while it is valid for more than five minutes', async () => {
+    await expect(bootstrapIdToken(user(NOW + 6 * 60_000), NOW, never)).resolves.toBe('stored-id');
+  });
+  it('refreshes a token that expires within five minutes or has expired', async () => {
+    const seen: string[] = [];
+    const refresh = async (rt: string) => { seen.push(rt); return 'fresh-id'; };
+    await expect(bootstrapIdToken(user(NOW + 4 * 60_000), NOW, refresh)).resolves.toBe('fresh-id');
+    await expect(bootstrapIdToken(user(NOW - 1), NOW, refresh)).resolves.toBe('fresh-id');
+    expect(seen).toEqual(['rt', 'rt']);
+  });
+  it('is undefined without a stored user or tokens', async () => {
+    await expect(bootstrapIdToken(undefined, NOW, never)).resolves.toBeUndefined();
+    await expect(bootstrapIdToken({ stsTokenManager: {} }, NOW, never)).resolves.toBeUndefined();
+  });
+});
+
+describe('refreshIdToken', () => {
+  it('posts the refresh token to securetoken with the API key and returns the new ID token', async () => {
+    let url = '';
+    let body = '';
+    const fetchFn = (async (u: string, init: RequestInit) => {
+      url = u;
+      body = String(init.body);
+      return new Response(JSON.stringify({ id_token: 'new-id', refresh_token: 'rt2' }));
+    }) as unknown as typeof fetch;
+    await expect(refreshIdToken(CFG, 'rt', fetchFn)).resolves.toBe('new-id');
+    expect(url).toBe('https://securetoken.googleapis.com/v1/token?key=k');
+    expect(new URLSearchParams(body).get('grant_type')).toBe('refresh_token');
+    expect(new URLSearchParams(body).get('refresh_token')).toBe('rt');
+  });
+  it('targets the Auth emulator when configured', async () => {
+    let url = '';
+    const fetchFn = (async (u: string) => { url = u; return new Response(JSON.stringify({ id_token: 'x' })); }) as unknown as typeof fetch;
+    await refreshIdToken({ ...CFG, emulator: { auth: '127.0.0.1:9099' } }, 'rt', fetchFn);
+    expect(url).toBe('http://127.0.0.1:9099/securetoken.googleapis.com/v1/token?key=k');
+  });
+  it('throws when the refresh is refused', async () => {
+    const fetchFn = (async () => new Response(JSON.stringify({ error: { message: 'TOKEN_EXPIRED' } }), { status: 400 })) as unknown as typeof fetch;
+    await expect(refreshIdToken(CFG, 'rt', fetchFn)).rejects.toThrow('TOKEN_EXPIRED');
   });
 });

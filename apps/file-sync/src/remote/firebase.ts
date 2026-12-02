@@ -31,7 +31,7 @@ import { connectStorageEmulator, type FirebaseStorage, getStorage } from 'fireba
 import { type FirebaseWebConfig, keychainAccount, type TenantEntry } from '../config';
 import { DE } from '../i18n/de';
 import { keychainPersistence } from '../auth/keychain-persistence';
-import { KeychainUnavailableError } from '../keychain';
+import { keychainGet, KeychainUnavailableError } from '../keychain';
 
 /** Region of every callable the sync uses (`mintFileSyncAppCheckToken`, `deleteGroupContent`, `updateGroupFolder`). */
 export const FUNCTIONS_REGION = 'europe-west6';
@@ -95,6 +95,49 @@ export function callableUrl(cfg: FirebaseWebConfig, name: string): string {
 /** The HTTPS endpoint of the mint callable (or its emulator twin). */
 export function mintUrl(cfg: FirebaseWebConfig): string {
   return callableUrl(cfg, MINT_FUNCTION);
+}
+
+// ── Start-up App Check (2026-12-02, first real run against scs) ──────────────────────────────────
+// At start Firebase Auth reloads the stored user (accounts:lookup), and Auth enforces App Check on that
+// call. Our provider mints with the signed-in user's ID token, but Auth has no current user until the
+// reload succeeded — and on any non-network failure Auth deletes the stored session. So before Auth has
+// a user, the provider mints with the ID token of the session stored in the Keychain.
+
+/** Refresh a stored ID token this long before it expires. */
+const BOOTSTRAP_MIN_VALIDITY_MS = 5 * 60 * 1000;
+
+/** The user Firebase Auth persisted for this app, read from the raw Keychain map; undefined if none. */
+export function storedAuthUser(rawMap: string | undefined, apiKey: string, appName: string): unknown {
+  if (!rawMap) return undefined;
+  try {
+    const map = JSON.parse(rawMap) as Record<string, unknown>;
+    return map?.[`firebase:authUser:${apiKey}:${appName}`] ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** An ID token of the stored user: its own while valid for five more minutes, else a refreshed one. */
+export async function bootstrapIdToken(stored: unknown, now: number, refresh: (refreshToken: string) => Promise<string>): Promise<string | undefined> {
+  const sts = (stored as { stsTokenManager?: { accessToken?: unknown; refreshToken?: unknown; expirationTime?: unknown } } | undefined)?.stsTokenManager;
+  if (typeof sts?.accessToken === 'string' && typeof sts.expirationTime === 'number' && sts.expirationTime - now > BOOTSTRAP_MIN_VALIDITY_MS) {
+    return sts.accessToken;
+  }
+  return typeof sts?.refreshToken === 'string' ? refresh(sts.refreshToken) : undefined;
+}
+
+/** Exchanges a refresh token for a new ID token (securetoken REST, or the Auth emulator). */
+export async function refreshIdToken(cfg: FirebaseWebConfig, refreshToken: string, fetchFn: typeof fetch = fetch): Promise<string> {
+  const host = cfg.emulator?.auth ? `http://${cfg.emulator.auth}/securetoken.googleapis.com` : 'https://securetoken.googleapis.com';
+  const response = await fetchFn(`${host}/v1/token?key=${encodeURIComponent(cfg.apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken }).toString(),
+    signal: AbortSignal.timeout(MINT_TIMEOUT_MS),
+  });
+  const body = (await response.json().catch(() => undefined)) as { id_token?: unknown; error?: { message?: unknown } } | undefined;
+  if (!response.ok || typeof body?.id_token !== 'string') throw new Error(`token refresh failed: ${String(body?.error?.message ?? response.status)}`);
+  return body.id_token;
 }
 
 /** What `redeemFileSyncLoginCode` hands out for a valid code. */
@@ -252,6 +295,12 @@ export function openSession(entry: TenantEntry, options: SessionOptions = {}): T
           trackMint(health, async () => {
             const user = auth.currentUser;
             if (!user && options.bootstrapAppCheck) return options.bootstrapAppCheck;
+            if (!user && !options.persistence) {
+              // Auth's start-up reload needs App Check before Auth has a user: use the stored session
+              const stored = storedAuthUser(await keychainGet(account), cfg.apiKey, app.name);
+              const idToken = await bootstrapIdToken(stored, Date.now(), (rt) => refreshIdToken(cfg, rt));
+              if (idToken) return mint(idToken);
+            }
             if (!user) throw new Error(DE.remote.notSignedIn(entry.tenantId));
             if (mintAuth.currentUser?.uid !== user.uid) await updateCurrentUser(mintAuth, user);
             const idToken = await (mintAuth.currentUser as User).getIdToken();
