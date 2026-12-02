@@ -109,17 +109,24 @@ export interface RedeemedLogin {
  * `code/not-found`, `code/deadline-exceeded`) or `code/unreachable`. The code is used up either way.
  */
 export async function redeemLoginCode(cfg: FirebaseWebConfig, tenantId: string, code: string, fetchFn: typeof fetch = fetch): Promise<RedeemedLogin> {
-  let body: unknown;
+  let response: Response;
   try {
-    const response = await fetchFn(callableUrl(cfg, REDEEM_FUNCTION), {
+    response = await fetchFn(callableUrl(cfg, REDEEM_FUNCTION), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data: { code, tenantId } }),
       signal: AbortSignal.timeout(MINT_TIMEOUT_MS),
     });
+  } catch {
+    // the request never arrived: the code is still good
+    throw Object.assign(new Error('redeem failed'), { code: 'code/unreachable' });
+  }
+  let body: unknown;
+  try {
     body = await response.json();
   } catch {
-    throw Object.assign(new Error('redeem failed'), { code: 'code/unreachable' });
+    // the server answered, but not as the callable (e.g. an overload page): the code may be used up
+    throw Object.assign(new Error('redeem failed'), { code: 'code/server-error' });
   }
   const record = (typeof body === 'object' && body !== null ? body : {}) as { result?: Record<string, unknown>; error?: { status?: unknown } };
   if (record.error) throw Object.assign(new Error('redeem refused'), { code: `code/${String(record.error.status ?? 'unknown').toLowerCase().replace(/_/g, '-')}` });

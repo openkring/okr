@@ -281,7 +281,7 @@
     "create": "Code erzeugen",
     "code": "Dein Code",
     "command": "Gib auf dem Mac im Terminal ein:",
-    "validity": "Der Code gilt 10 Minuten und nur einmal. Danach bleibt dein Mac verbunden, bis du dein Passwort änderst oder dich dort abmeldest.",
+    "validity": "Der Code gilt 10 Minuten und nur einmal. Danach bleibt dein Mac verbunden, bis du dein Passwort änderst oder dich dort abmeldest. Gib den Code nie weiter: Wer ihn hat, kann deine Dateien abgleichen.",
     "copy": "Befehl kopieren",
     "copied": "Befehl kopiert",
     "failed": "Der Code konnte gerade nicht erzeugt werden. Versuche es gleich noch einmal.",

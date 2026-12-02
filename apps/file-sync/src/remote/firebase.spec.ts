@@ -112,6 +112,11 @@ describe('redeemLoginCode', () => {
     await expect(redeemLoginCode(CFG, 'scs', 'c', fetchFn)).rejects.toMatchObject({ code: 'code/deadline-exceeded' });
   });
 
+  it('an answer that is not JSON (an overload page) is code/server-error, not a network problem', async () => {
+    const html = (async () => ({ json: async () => { throw new SyntaxError('<html>'); } }) as unknown as Response) as unknown as typeof fetch;
+    await expect(redeemLoginCode(CFG, 'scs', 'c', html)).rejects.toMatchObject({ code: 'code/server-error' });
+  });
+
   it('a network failure is code/unreachable, an odd answer code/malformed', async () => {
     const down = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     await expect(redeemLoginCode(CFG, 'scs', 'c', down)).rejects.toMatchObject({ code: 'code/unreachable' });

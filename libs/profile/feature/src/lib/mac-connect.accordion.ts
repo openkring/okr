@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { IonAccordion, IonButton, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow, ToastController } from '@ionic/angular';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
@@ -72,6 +72,11 @@ interface LoginCode { code: string; expiresAt: number }
 })
 export class MacConnectAccordion {
   private readonly toastController = inject(ToastController);
+  private expiryTimer?: ReturnType<typeof setTimeout>;
+
+  public constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.expiryTimer));
+  }
 
   // inputs
   public readonly i18n = input.required<ProfileI18n>();
@@ -88,15 +93,23 @@ export class MacConnectAccordion {
 
   protected async createCode(): Promise<void> {
     this.busy.set(true);
+    this.clearCode(); // a code on screen is always one that still works
     try {
       const fn = httpsCallable<{ tenantId: string }, LoginCode>(getFunctions(activeFirebaseApp(), 'europe-west6'), 'createFileSyncLoginCode');
-      this.loginCode.set((await fn({ tenantId: this.tenantId() })).data);
+      const lc = (await fn({ tenantId: this.tenantId() })).data;
+      this.loginCode.set(lc);
+      this.expiryTimer = setTimeout(() => this.clearCode(), Math.max(0, lc.expiresAt - Date.now()));
     } catch (error) {
       const tooMany = (error as { code?: string } | undefined)?.code === 'functions/resource-exhausted';
       await showToast(this.toastController, tooMany ? this.i18n().macConnect_tooMany() : this.i18n().macConnect_failed());
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private clearCode(): void {
+    clearTimeout(this.expiryTimer);
+    this.loginCode.set(undefined);
   }
 
   protected async copy(code: string): Promise<void> {

@@ -281,7 +281,7 @@
     "create": "Create code",
     "code": "Your code",
     "command": "Enter this in the Terminal on your Mac:",
-    "validity": "The code is valid for 10 minutes and works once. After that your Mac stays connected until you change your password or sign out there.",
+    "validity": "The code is valid for 10 minutes and works once. After that your Mac stays connected until you change your password or sign out there. Never pass the code on: whoever has it can sync your files.",
     "copy": "Copy command",
     "copied": "Command copied",
     "failed": "The code could not be created right now. Please try again in a moment.",

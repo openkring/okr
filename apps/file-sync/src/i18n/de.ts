@@ -49,6 +49,8 @@ export const DE = {
     codeUnknown: 'Diesen Code kenne ich nicht, oder er wurde schon benutzt. Hol dir in der App unter Profil › Mac verbinden einen neuen.',
     codeExpired: 'Der Code ist abgelaufen (er gilt 10 Minuten). Hol dir in der App unter Profil › Mac verbinden einen neuen.',
     codeNotAllowed: 'Mit diesem Konto kannst du diesen Mandanten nicht abgleichen.',
+    codeServerError: 'Kring konnte die Anmeldung gerade nicht abschliessen. Hol dir in der App unter Profil › Mac verbinden einen neuen Code und versuche es gleich noch einmal.',
+    codeNoEmail: 'Dein Konto hat keine E-Mail-Adresse. Der Abgleich braucht eine. Wende dich an deine Administration.',
     loginNeedsCode: 'Mit dem Passwort geht die Anmeldung hier nicht. Hol dir in der App unter Profil › Mac verbinden einen Code und melde dich mit «file-sync login <Mandant> --code <Code>» an.',
     loggedIn: (tenantId: string, folder: string) => `Angemeldet. Die Dateien von «${tenantId}» liegen in ${folder}.`,
     nextStepInstall: 'Mit «file-sync install» startet der Abgleich ab jetzt bei jeder Anmeldung am Mac von selbst.',

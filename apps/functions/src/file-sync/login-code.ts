@@ -68,7 +68,8 @@ export const redeemFileSyncLoginCode = onCall(
   async (request): Promise<RedeemLoginCodeResult> => {
     const data = request.data as { code?: unknown; tenantId?: unknown } | undefined;
     const normalized = normalizeCode(data?.code);
-    if (!normalized) throw new HttpsError('invalid-argument', 'invalid-argument');
+    // a malformed request never burns a valid code: everything checkable without the code comes first
+    if (!normalized || typeof data?.tenantId !== 'string' || data.tenantId === '') throw new HttpsError('invalid-argument', 'invalid-argument');
     const db = getFirestore();
     const ref = db.doc(`${LOGIN_CODE_COLLECTION}/${codeId(normalized)}`);
 
@@ -82,16 +83,26 @@ export const redeemFileSyncLoginCode = onCall(
 
     const userSnap = stored ? await db.doc(`users/${stored.uid}`).get() : undefined;
     const userDoc = userSnap?.exists ? (userSnap.data() as UserDoc) : undefined;
-    const authUser = stored && userDoc ? await getAuth().getUser(stored.uid).catch(() => undefined) : undefined;
-    const decision = decideRedeem({ stored, tenantId: data?.tenantId, now: Date.now(), userDoc, authDisabled: authUser ? authUser.disabled : true });
+    let authUser: Awaited<ReturnType<ReturnType<typeof getAuth>['getUser']>> | undefined;
+    if (stored && userDoc) {
+      try {
+        authUser = await getAuth().getUser(stored.uid);
+      } catch (error) {
+        // only a missing account means «not allowed»; anything else is an outage, not a verdict
+        if ((error as { code?: string }).code !== 'auth/user-not-found') throw new HttpsError('unavailable', 'unavailable');
+      }
+    }
+    const decision = decideRedeem({ stored, tenantId: data.tenantId, now: Date.now(), userDoc, authDisabled: authUser ? authUser.disabled : true });
     if (!decision.ok) {
       logger.warn('redeemFileSyncLoginCode refused', { reason: decision.code });
       throw new HttpsError(decision.code, decision.code);
     }
 
+    // the Mac keys its Keychain entry by email: an account without one cannot be connected
+    if (!authUser?.email) throw new HttpsError('failed-precondition', 'failed-precondition');
     const customToken = await getAuth().createCustomToken(decision.uid);
     const { token, ttlMillis } = await getAppCheck().createToken(FILE_SYNC_APP_ID, { ttlMillis: LOGIN_APP_CHECK_TTL_MILLIS });
     logger.info('redeemFileSyncLoginCode', { uid: decision.uid, tenantId: stored?.tenantId });
-    return { customToken, appCheckToken: token, appCheckExpireTimeMillis: Date.now() + ttlMillis, email: authUser?.email ?? '' };
+    return { customToken, appCheckToken: token, appCheckExpireTimeMillis: Date.now() + ttlMillis, email: authUser.email };
   },
 );

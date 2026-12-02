@@ -281,7 +281,7 @@
     "create": "Crear código",
     "code": "Tu código",
     "command": "Escribe esto en el Terminal de tu Mac:",
-    "validity": "El código es válido durante 10 minutos y una sola vez. Después, tu Mac sigue conectado hasta que cambies tu contraseña o cierres sesión allí.",
+    "validity": "El código es válido durante 10 minutos y una sola vez. Después, tu Mac sigue conectado hasta que cambies tu contraseña o cierres sesión allí. No compartas nunca el código: quien lo tenga puede sincronizar tus archivos.",
     "copy": "Copiar comando",
     "copied": "Comando copiado",
     "failed": "No se ha podido crear el código en este momento. Vuelve a intentarlo enseguida.",

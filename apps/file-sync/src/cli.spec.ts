@@ -132,6 +132,9 @@ describe('login with a code from the app', () => {
     ['code/deadline-exceeded', DE.cli.codeExpired],
     ['code/permission-denied', DE.cli.codeNotAllowed],
     ['code/unreachable', DE.cli.loginUnreachable],
+    ['code/server-error', DE.cli.codeServerError],
+    ['code/unavailable', DE.cli.codeServerError],
+    ['code/failed-precondition', DE.cli.codeNoEmail],
   ])('%s: says so in plain words and writes nothing', async (code, text) => {
     const failing = deps({ signInWithCode: async () => { throw Object.assign(new Error('x'), { code }); } });
     expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT', ...flags()], failing)).toBe(1);

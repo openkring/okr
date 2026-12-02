@@ -178,6 +178,8 @@ function loginErrorText(error: unknown): string {
   if (code === 'code/deadline-exceeded') return DE.cli.codeExpired;
   if (code === 'code/permission-denied') return DE.cli.codeNotAllowed;
   if (code === 'code/unreachable') return DE.cli.loginUnreachable;
+  if (code === 'code/server-error' || code === 'code/unavailable') return DE.cli.codeServerError;
+  if (code === 'code/failed-precondition') return DE.cli.codeNoEmail;
   if (/app-check/.test(code)) return DE.cli.loginNeedsCode;
   if (/invalid-credential|wrong-password|user-not-found|invalid-email|user-disabled/.test(code)) return DE.cli.loginWrongCredentials;
   if (/network|unavailable|timeout/.test(code)) return DE.cli.loginUnreachable;
