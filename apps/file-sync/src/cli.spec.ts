@@ -48,7 +48,11 @@ function deps(extra: Partial<CliDeps> = {}): CliDeps {
     deleteLogin: async () => undefined,
     runDaemon: async () => undefined,
     acquireLock: () => acquireLock(lockPath(configPath(), home), { isAlive: (pid) => pid === LIVE_PID }),
-    launchctl: async (a) => void launchctl.push(a),
+    launchctl: async (a) => {
+      launchctl.push(a);
+      if (a[0] === 'print') throw new Error('not loaded'); // the old agent is gone at once
+    },
+    sleep: async () => undefined,
     uid: 501,
     nodePath: '/n/node',
     scriptPath: '/s/main.js',
@@ -390,7 +394,7 @@ describe('install and uninstall', () => {
     expect(await runCli(['install'], deps())).toBe(0);
     const plist = path.join(home, 'Library/LaunchAgents/ch.kring.file-sync.plist');
     expect(readFileSync(plist, 'utf8')).toContain('/n/node');
-    expect(launchctl.map((c) => c[0])).toEqual(['bootout', 'bootstrap']);
+    expect(launchctl.map((c) => c[0])).toEqual(['bootout', 'print', 'bootstrap']);
     launchctl.length = 0;
     expect(await runCli(['uninstall'], deps())).toBe(0);
     expect(launchctl).toEqual([['bootout', 'gui/501/ch.kring.file-sync']]);
@@ -398,7 +402,7 @@ describe('install and uninstall', () => {
   });
 
   it('a failing launchctl bootstrap is a plain message', async () => {
-    const failing = deps({ launchctl: async (a) => { if (a[0] === 'bootstrap') throw new Error('x'); } });
+    const failing = deps({ launchctl: async (a) => { if (a[0] === 'bootstrap' || a[0] === 'print') throw new Error('x'); } });
     expect(await runCli(['install'], failing)).toBe(1);
     expect(err).toEqual([DE.cli.launchctlFailed]);
   });

@@ -50,6 +50,8 @@ export interface CliDeps {
   launchctl?: LaunchctlRunner;
   uid: number;
   nodePath: string;
+  /** Pause used while replacing a running launchd agent; tests pass a no-op. */
+  sleep?: (ms: number) => Promise<void>;
   scriptPath: string;
   now?: () => number;
   isProcessAlive?: (pid: number) => boolean;
@@ -356,7 +358,7 @@ async function status(deps: CliDeps): Promise<number> {
 
 async function install(deps: CliDeps): Promise<number> {
   try {
-    const file = await installAgent({ home: deps.home, uid: deps.uid, launchctl: deps.launchctl, nodePath: deps.nodePath, scriptPath: deps.scriptPath });
+    const file = await installAgent({ home: deps.home, uid: deps.uid, launchctl: deps.launchctl, nodePath: deps.nodePath, scriptPath: deps.scriptPath, sleep: deps.sleep });
     deps.out(DE.cli.installed(file));
     return 0;
   } catch (error) {

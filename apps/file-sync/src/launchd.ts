@@ -80,7 +80,22 @@ export interface LaunchdEnv {
   launchctl?: LaunchctlRunner;
   nodePath: string;
   scriptPath: string;
+  /** Pause between polls and retries; tests pass a no-op. */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+/**
+ * A running agent needs a moment to stop after `bootout`; a `bootstrap` right away fails with
+ * «5: Input/output error» (seen 2026-12-02 when updating a running sync). So wait until
+ * `launchctl print` no longer finds it (at most BOOTOUT_MAX_POLLS × BOOTOUT_POLL_MS), then
+ * bootstrap, retrying while launchd is still busy.
+ */
+export const BOOTOUT_POLL_MS = 250;
+export const BOOTOUT_MAX_POLLS = 40;
+export const BOOTSTRAP_ATTEMPTS = 4;
+export const BOOTSTRAP_RETRY_MS = 1000;
+
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Writes the plist and loads it. An agent that is already loaded is replaced. */
 export async function installAgent(env: LaunchdEnv): Promise<string> {
@@ -91,11 +106,23 @@ export async function installAgent(env: LaunchdEnv): Promise<string> {
   mkdirSync(join(home, 'Library', 'LaunchAgents'), { recursive: true });
   mkdirSync(logs, { recursive: true });
   writeFileSync(file, plistText({ nodePath: env.nodePath, scriptPath: env.scriptPath, logDir: logs }));
-  await launchctl(['bootout', `gui/${env.uid}/${AGENT_LABEL}`]).catch(() => undefined); // not loaded yet
-  await launchctl(['bootstrap', `gui/${env.uid}`, file]).catch(() => {
-    throw new LaunchctlError();
-  });
-  return file;
+  const sleep = env.sleep ?? realSleep;
+  const service = `gui/${env.uid}/${AGENT_LABEL}`;
+  await launchctl(['bootout', service]).catch(() => undefined); // not loaded yet
+  for (let poll = 1; poll <= BOOTOUT_MAX_POLLS; poll++) {
+    const stillLoaded = await launchctl(['print', service]).then(() => true, () => false);
+    if (!stillLoaded) break;
+    if (poll < BOOTOUT_MAX_POLLS) await sleep(BOOTOUT_POLL_MS);
+  }
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await launchctl(['bootstrap', `gui/${env.uid}`, file]);
+      return file;
+    } catch {
+      if (attempt >= BOOTSTRAP_ATTEMPTS) throw new LaunchctlError();
+      await sleep(BOOTSTRAP_RETRY_MS);
+    }
+  }
 }
 
 /** Unloads the agent and removes the plist. Works when it is not loaded or not installed. */

@@ -43,7 +43,13 @@ chmodSync(paths.shim, 0o755);
 
 if (shouldReinstallAgent(existsSync(paths.plist))) {
   // re-points the launchd agent at this main.js and this node, and restarts it
-  run(process.execPath, [paths.mainJs, 'install']);
+  try {
+    run(process.execPath, [paths.mainJs, 'install']);
+  } catch {
+    console.error('\nDas Programm ist aktualisiert, aber der automatische Abgleich liess sich nicht neu starten.');
+    console.error('Ruf «file-sync install» gleich noch einmal auf.');
+    process.exit(1);
+  }
 }
 
 let version = '';
