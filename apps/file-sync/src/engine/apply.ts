@@ -10,7 +10,7 @@
 // `RemoteUnavailableError` above all — propagates and stops the run, so nothing is decided on an
 // outage. A failed local rename stops the run too (later actions assume it happened).
 import { randomUUID } from 'node:crypto';
-import { promises as fsp } from 'node:fs';
+import { constants as fsConstants, promises as fsp } from 'node:fs';
 import path from 'node:path';
 
 import {
@@ -37,7 +37,7 @@ import { hashFile, type LocalAdapter, PathOutsideRootError } from '../local/loca
 import { TrashFailedError } from '../local/macos';
 import { DE } from '../i18n/de';
 import { RemoteRefusedError, type RemoteAdapter, type WhoAmI } from '../remote/remote-adapter';
-import type { RefusedFile } from './state-store';
+import { ensureInsideRoot, type RefusedFile } from './state-store';
 
 /** A local rename failed: the actions after it assume it happened, so the run stops. */
 export class StopRunError extends Error {
@@ -72,14 +72,30 @@ export interface ApplyEnv {
   now(): number;
   /** Notifies once per key (cause + path). */
   notify(key: string, body: string): void;
+  /** Whether the watcher reported a change at or below `dir` ('' = root) less than STABLE_MS ago. */
+  recentlyTouched(dir: string): boolean;
   /** Called after each change of the base, so a long first run can be resumed. */
   checkpoint(): Promise<void>;
 }
 
-type Outcome = 'done' | 'skipped' | 'deferred' | { refused: 'right' | 'exists' };
+type Outcome = 'done' | 'skipped' | 'deferred' | { refused: 'right' | 'exists' | 'tooLarge' };
 
 /** Longest version chain walked back when a file is deleted. */
 const MAX_CHAIN = 50;
+
+/** Storage takes files below 25 MB (storage.rules `sizeOk()`); keep in sync with storage.rules. */
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+/** `link` is not possible on this volume (no hard links, e.g. exFAT or some network shares). */
+const NO_HARD_LINK = new Set(['EPERM', 'ENOTSUP', 'EXDEV', 'EOPNOTSUPP']);
+
+/** A local error that concerns only the one item (its name, its place): skip it, the run goes on. */
+const ITEM_ERRORS = new Set(['ENAMETOOLONG', 'ENOTDIR', 'EPERM', 'EACCES']);
+
+function codeOf(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' ? code : undefined;
+}
 
 const REMOVALS = new Set<SyncAction['op']>(['archiveRemote', 'removeFromFolder', 'trashLocal', 'revertToVersion']);
 
@@ -165,8 +181,48 @@ export class Applier {
 
   private async tempFile(): Promise<string> {
     const temp = this.env.local.statePath(`tmp/${randomUUID()}`);
-    await fsp.mkdir(path.dirname(temp), { recursive: true });
+    // never recreates a vanished tenant root (RootMissingError stops the run)
+    await ensureInsideRoot(this.rootAbs(), path.dirname(temp));
     return temp;
+  }
+
+  /** The absolute tenant root (the parent of `.file-sync/`). */
+  private rootAbs(): string {
+    return path.dirname(path.dirname(this.env.local.statePath('tmp')));
+  }
+
+  /**
+   * Safe-save guard (Word, Excel …: the original is renamed away for a moment). The person's change
+   * around `paths` is not settled yet when their directory (or, if gone, its nearest existing
+   * ancestor) changed less than STABLE_MS ago, or the watcher reported a change below it.
+   */
+  private async unsettled(paths: string[]): Promise<boolean> {
+    for (const dir of new Set(paths.map(parentOf))) {
+      if (this.env.recentlyTouched(dir)) return true;
+      for (let at = dir; ; at = parentOf(at)) {
+        const st = await lstatOrUndefined(at ? this.abs(at) : this.rootAbs());
+        if (st) {
+          if (this.env.now() - st.mtimeMs < STABLE_MS) return true;
+          break;
+        }
+        if (!at) break;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Right before a remote removal: the local copies at `paths` must still be absent and the change
+   * settled. Unsettled → the action waits for a later run (deferred); a copy that is back → skipped.
+   * Either way nothing is written and the base stays.
+   */
+  private async mayRemove(paths: string[]): Promise<boolean> {
+    if (await this.unsettled(paths)) {
+      for (const p of paths) this.deferredPaths.add(p);
+      return false;
+    }
+    for (const p of paths) if (await this.exists(p)) return false;
+    return true;
   }
 
   /** Moves the base records and scan entries at or below `from` to `to`. */
@@ -300,8 +356,22 @@ export class Applier {
 
   // ─── downloads ──────────────────────────────────────────────────────────────────────────
 
-  /** Downloads to a temp file, verifies the hash, then renames into place. 'done' or 'skipped'. */
+  /**
+   * Downloads to a temp file, verifies the hash, then renames into place. 'done' or 'skipped'. A
+   * local error that concerns only this item (name too long, no permission, a file where a folder
+   * should be) skips it with one notice; the run goes on.
+   */
   private async download(entry: TreeEntry, replace: boolean): Promise<'done' | 'skipped'> {
+    try {
+      return await this.downloadItem(entry, replace);
+    } catch (error) {
+      if (!ITEM_ERRORS.has(codeOf(error) ?? '')) throw error;
+      this.env.notify(`local|${entry.relPath}`, DE.sync.localWriteFailed(entry.relPath));
+      return 'skipped';
+    }
+  }
+
+  private async downloadItem(entry: TreeEntry, replace: boolean): Promise<'done' | 'skipped'> {
     const { relPath } = entry;
     if (entry.kind === 'folder') {
       const target = this.abs(relPath);
@@ -354,8 +424,15 @@ export class Applier {
         try {
           await fsp.link(temp, target);
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'EEXIST') return 'skipped';
-          throw error;
+          if (codeOf(error) === 'EEXIST') return 'skipped';
+          if (!NO_HARD_LINK.has(codeOf(error) ?? '')) throw error;
+          // a volume without hard links: an exclusive copy, never over a file that appeared meanwhile
+          try {
+            await fsp.copyFile(temp, target, fsConstants.COPYFILE_EXCL);
+          } catch (copyError) {
+            if (codeOf(copyError) === 'EEXIST') return 'skipped';
+            throw copyError;
+          }
         }
       }
       const st = await fsp.stat(target);
@@ -386,6 +463,8 @@ export class Applier {
     const scanned = this.env.scan.get(relPath);
     if (!scanned || scanned.isDir) return 'skipped';
     if (!this.isStable(relPath)) return 'deferred';
+    // refused before a single byte is read: Storage would refuse it after the whole upload
+    if (scanned.size >= MAX_UPLOAD_BYTES) return { refused: 'tooLarge' };
     const folder = this.folder(folderKey);
     const temp = await this.tempFile();
     try {
@@ -411,6 +490,8 @@ export class Applier {
           case 'refused':
             return { refused: 'right' };
           case 'none':
+            // kept like a refused file: not looked up again while its content stays
+            this.env.refused.push({ relPath, hash });
             this.env.notify(`exists|${relPath}`, DE.sync.alreadyInFolder(relPath));
             return 'skipped';
           case 'addFolder': {
@@ -486,17 +567,14 @@ export class Applier {
       return;
     }
     const outcome = await this.uploadFile(relPath, key);
-    if (typeof outcome === 'object') await this.refuseLocal(relPath, DE.sync.notUploaded(relPath));
+    if (typeof outcome === 'object') await this.refuseLocal(relPath, refusalText(outcome.refused, relPath));
   }
 
   private async uploadVersion(relPath: string, priorKey: string, folderKey: string): Promise<void> {
     const prior = this.env.docs.get(priorKey);
     if (!prior) return;
     const outcome = await this.uploadFile(relPath, folderKey, prior);
-    if (typeof outcome === 'object') {
-      const body = outcome.refused === 'exists' ? DE.sync.alreadyExists(relPath) : DE.sync.notUploaded(relPath);
-      await this.refuseLocal(relPath, body, { doc: prior, folderKey });
-    }
+    if (typeof outcome === 'object') await this.refuseLocal(relPath, refusalText(outcome.refused, relPath), { doc: prior, folderKey });
   }
 
   private async uploadConflictCopy(relPath: string, conflictName: string, folderKey: string): Promise<void> {
@@ -509,7 +587,7 @@ export class Applier {
     const key = this.resolveKey(folderKey);
     if (key === undefined || this.outsideGroups(key)) return;
     const outcome = await this.uploadFile(copy, key);
-    if (typeof outcome === 'object') await this.refuseLocal(copy, DE.sync.notUploaded(copy));
+    if (typeof outcome === 'object') await this.refuseLocal(copy, refusalText(outcome.refused, copy));
   }
 
   // ─── revert ─────────────────────────────────────────────────────────────────────────────
@@ -585,8 +663,10 @@ export class Applier {
     const doc = this.env.docs.get(okey);
     if (!doc) return;
     const records = this.goneRecords(okey);
+    if (!(await this.mayRemove(records.map((r) => r.relPath)))) return;
     // the whole chain goes (head first), or an older version would become the head and come back
-    const chain = [doc, ...(await this.olderLiveVersions(doc))];
+    const { versions, keptElsewhere } = await this.olderLiveVersions(doc);
+    const chain = [doc, ...versions];
     const ways: ('direct' | 'group')[] = [];
     for (const version of chain) {
       const patch = getDeletePatch(version.tenants, this.env.tenantId);
@@ -618,14 +698,20 @@ export class Applier {
       }
     }
     for (const r of records) this.env.base.delete(r.relPath);
+    // an older version still shown in another folder stays, and is the version here again
+    if (keptElsewhere) this.env.notify(`kept|${okey}`, DE.sync.olderVersionKept(records[0]?.relPath ?? doc.title));
   }
 
   /**
    * The not-archived older versions of `head`, newest first (archived links are walked through).
    * `priorVersionKey` is only a link anyone could set: the walk stops at the first version of
    * another tenant or another group (tree) than the head's, so a delete never reaches beyond it.
+   * It also stops at a version that is still in a folder the head is not in: that folder still
+   * shows it (a member's new version names only its own folder), so it is not archived for them;
+   * `keptElsewhere` = it shares a folder with the head and becomes the version there again.
    */
-  private async olderLiveVersions(head: DocumentModel): Promise<DocumentModel[]> {
+  private async olderLiveVersions(head: DocumentModel): Promise<{ versions: DocumentModel[]; keptElsewhere: boolean }> {
+    const headFolders = head.folderKeys ?? [];
     const versions: DocumentModel[] = [];
     const seen = new Set([head.okey]);
     const headGroup = this.groupOfFolder(head.folderKeys?.[0] ?? '');
@@ -635,11 +721,15 @@ export class Applier {
       if (!version || !(version.tenants ?? []).includes(this.env.tenantId)) break;
       if (version.isArchived !== true) {
         if (this.groupOfFolder(version.folderKeys?.[0] ?? '') !== headGroup) break;
+        const folders = version.folderKeys ?? [];
+        if (folders.some((k) => !headFolders.includes(k))) {
+          return { versions, keptElsewhere: folders.some((k) => headFolders.includes(k)) };
+        }
         versions.push(version);
       }
       key = version.priorVersionKey;
     }
-    return versions;
+    return { versions, keptElsewhere: false };
   }
 
   /**
@@ -663,6 +753,7 @@ export class Applier {
 
   private async archiveFolder(folder: FolderModel): Promise<void> {
     const records = this.goneRecords(folder.okey);
+    if (!(await this.mayRemove(records.map((r) => r.relPath)))) return;
     if (this.env.scope.kind === 'member' && this.env.scope.groupKeys.includes(folder.okey)) return this.rollbackDelete(records, true);
     const patch = getDeletePatch(folder.tenants, this.env.tenantId);
     const direct = Object.keys(patch).length > 0 && canWriteFolderDirectly(folder, this.env.user);
@@ -682,6 +773,7 @@ export class Applier {
     const doc = this.env.docs.get(okey);
     if (!doc) return;
     const records = this.goneRecords(okey, folderKey);
+    if (!(await this.mayRemove(records.map((r) => r.relPath)))) return;
     const keys = doc.folderKeys ?? [];
     const nextFirst = keys[0] === folderKey ? this.folder(keys[1] ?? '') : undefined;
     if (!canRemoveFromFolder(doc, this.folder(folderKey), this.env.user, nextFirst)) return this.rollbackDelete(records, false);
@@ -791,6 +883,15 @@ export class Applier {
     const newPath = joinPath(dir, rename?.newName ?? nameOf(record.relPath));
     const found = this.env.scan.get(newPath);
     if (!found || found.isDir !== isFolder || (!isFolder && found.hash !== record.localHash)) return;
+    // safe-save guard: the source must still be gone and the target still there with that content
+    if (await this.unsettled([record.relPath, newPath])) {
+      this.deferredPaths.add(newPath);
+      return;
+    }
+    if (await this.exists(record.relPath)) return;
+    const now = await lstatOrUndefined(this.abs(newPath));
+    if (!now || now.isSymbolicLink() || now.isDirectory() !== isFolder) return;
+    if (!isFolder && (await hashFile(this.abs(newPath)).catch(() => '')) !== record.localHash) return;
 
     let placed = record.relPath; // where the remote has the item after the writes that succeeded
     let placedKey = record.folderKey;
@@ -883,6 +984,13 @@ export class Applier {
 }
 
 // ─── path helpers ─────────────────────────────────────────────────────────────────────────
+
+/** The notice for a refused upload. */
+function refusalText(reason: 'right' | 'exists' | 'tooLarge', relPath: string): string {
+  if (reason === 'exists') return DE.sync.alreadyExists(relPath);
+  if (reason === 'tooLarge') return DE.sync.tooLarge(relPath);
+  return DE.sync.notUploaded(relPath);
+}
 
 async function lstatOrUndefined(abs: string) {
   try {

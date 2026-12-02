@@ -33,7 +33,7 @@ import { STABLE_MS, StableFileQueue } from '../local/debounce';
 import type { LocalAdapter } from '../local/local-adapter';
 import type { GroupRef, RemoteAdapter, WhoAmI } from '../remote/remote-adapter';
 import { Applier, type ApplyEnv, isRemoval } from './apply';
-import { emptyState, type PersistedPause, StateCorruptError, StateStore, type SyncState } from './state-store';
+import { emptyState, type PersistedPause, RootMissingError, StateCorruptError, StateStore, type SyncState } from './state-store';
 
 export type SyncPause = PersistedPause | 'disk-full' | 'state-corrupt';
 
@@ -103,6 +103,10 @@ export class TenantSync {
   private readonly notified = new Set<string>();
   /** Archived older versions read by key (an archived document does not change while archived; misses are not kept). */
   private readonly archived = new Map<string, DocumentModel>();
+  /** The last scan: unchanged files (size, mtime, inode) keep their hash and are not read again. */
+  private lastScan: LocalFile[] = [];
+  /** A retry after actions waited for a change to settle. */
+  private retry?: ReturnType<typeof setTimeout>;
 
   private chain: Promise<void> = Promise.resolve();
   private queued?: Promise<void>;
@@ -149,6 +153,7 @@ export class TenantSync {
   public async stop(): Promise<void> {
     this.started = false;
     clearTimeout(this.debounce);
+    clearTimeout(this.retry);
     clearInterval(this.poller);
     clearInterval(this.interval);
     this.disconnect();
@@ -195,6 +200,12 @@ export class TenantSync {
     if (!this.started) return;
     clearTimeout(this.debounce);
     this.debounce = setTimeout(() => void this.reconcileNow(), this.options.debounceMs ?? DEBOUNCE_MS);
+  }
+
+  private retryLater(): void {
+    if (!this.started) return;
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => void this.reconcileNow(), STABLE_MS + 500);
   }
 
   private async tick(): Promise<void> {
@@ -246,6 +257,8 @@ export class TenantSync {
     for (const off of this.listeners) off();
     this.listeners = [];
     this.me = undefined;
+    // a reconnect asks who is signed in again (roles or the person may have changed meanwhile)
+    this.remote.reset();
     this.folders = this.docs = this.groups = undefined;
   }
 
@@ -295,6 +308,12 @@ export class TenantSync {
       this.error = undefined;
       this.lastReconcileAt = this.now();
     } catch (error) {
+      if (error instanceof RootMissingError) {
+        // the root went away during the run: nothing was saved and nothing recreated it
+        this.state = undefined;
+        this.setPause('root-missing', DE.sync.rootMissing(this.tenantId));
+        return;
+      }
       this.error = (error as Error).message;
       this.options.log?.(`error ${this.error}`);
     } finally {
@@ -371,10 +390,13 @@ export class TenantSync {
 
     for (const a of actions) this.options.log?.(describeAction(a));
     const env = this.env(state, me, user, scope, folders, docs, entries, scan, unknown);
+    const applier = new Applier(env);
     try {
-      await new Applier(env).applyAll(actions);
+      await applier.applyAll(actions);
       state.firstRunAfterRepair = undefined;
     } finally {
+      // something waited for a change to settle: look again once it has
+      if (applier.deferred) this.retryLater();
       this.commit(state, env, entries, prepared.remoteHashes, unknown, prepared.names);
       await this.store.save(state);
     }
@@ -384,8 +406,11 @@ export class TenantSync {
 
   /** Scan, tree, base and context of one reconcile. */
   private async prepare(state: SyncState, folders: FolderModel[], docs: DocumentModel[], groups: GroupRef[], scope: SyncScope) {
-    const scanned = await this.local.scan();
-    const unknownRoots = [...this.local.unreadable(), ...this.local.skippedSymlinks()];
+    const scanned = await this.local.scan(this.lastScan);
+    this.lastScan = scanned;
+    const packages = this.local.packages();
+    for (const p of packages) this.notifyOnce(`package|${p}`, DE.sync.packageSkipped(p));
+    const unknownRoots = [...this.local.unreadable(), ...this.local.skippedSymlinks(), ...packages];
     const unknown = (p: string) => unknownRoots.some((u) => p === u || p.startsWith(u + '/'));
 
     // refused files stay out while their content is unchanged; refused folders keep their subtree out
@@ -486,6 +511,7 @@ export class TenantSync {
       today: getTodayStr(),
       now: this.now,
       notify: (key, body) => this.notifyOnce(key, body),
+      recentlyTouched: (dir) => this.queue.touchedRecently(dir),
       checkpoint: async () => {
         if (this.now() - lastSave < CHECKPOINT_MS) return;
         lastSave = this.now();

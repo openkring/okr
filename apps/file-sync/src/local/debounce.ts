@@ -19,6 +19,8 @@ interface Entry {
 
 export class StableFileQueue {
   private readonly entries = new Map<string, Entry>();
+  /** When each path was last reported changed (kept for `stableMs`, also after the path vanished). */
+  private readonly lastTouch = new Map<string, number>();
 
   public constructor(
     private readonly stableMs: number,
@@ -28,8 +30,26 @@ export class StableFileQueue {
 
   /** Records that something happened to the path. Ignored paths never enter the queue. */
   public touch(relPath: string): void {
-    if (isIgnored(relPath) || this.entries.has(relPath)) return;
+    if (isIgnored(relPath)) return;
+    this.lastTouch.set(relPath, this.now());
+    if (this.entries.has(relPath)) return;
     this.entries.set(relPath, { since: this.now() });
+  }
+
+  /**
+   * Whether something at or below `dir` ('' = the whole root) was reported changed less than
+   * `stableMs` ago: a save may be half-way (an editor's safe-save renames the original away).
+   */
+  public touchedRecently(dir: string): boolean {
+    const now = this.now();
+    for (const [relPath, at] of [...this.lastTouch]) {
+      if (now - at >= this.stableMs) {
+        this.lastTouch.delete(relPath);
+        continue;
+      }
+      if (dir === '' || relPath === dir || relPath.startsWith(dir + '/')) return true;
+    }
+    return false;
   }
 
   /** The paths unchanged for `stableMs`, each handed out once; paths that vanished are dropped. */

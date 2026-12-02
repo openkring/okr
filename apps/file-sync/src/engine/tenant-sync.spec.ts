@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, promises as fsp, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DocumentModel, FolderModel } from '@okr/shared-models';
 
@@ -27,6 +27,17 @@ let trashed: string[];
 let remote: FakeRemoteAdapter;
 let local: LocalAdapter;
 let syncs: TenantSync[];
+/** Added to Date.now() for the engine: `settle()` lets the person's last change age past STABLE_MS. */
+let clock: number;
+/** The engine's watcher callback (driven by hand, so a test decides which paths were touched). */
+let touch: (relPath: string) => void;
+/** Runs right after each scan (e.g. a file reappears between scan and apply). */
+let afterScan: (() => void) | undefined;
+
+/** The person's change is older than the stable time (5 s) when the engine looks next. */
+const settle = () => {
+  clock += 10_000;
+};
 
 function folder(okey: string, name: string, parents: string[], membersMayUpload = true, ownerKey = 'p-other'): FolderModel {
   return Object.assign(new FolderModel(TENANT), { okey, name, title: '', parents, membersMayUpload, ownerKey });
@@ -58,7 +69,7 @@ const read = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
 const has = (rel: string) => existsSync(path.join(root, rel));
 
 function newSync(): TenantSync {
-  const sync = new TenantSync({ tenantId: TENANT, remote, local });
+  const sync = new TenantSync({ tenantId: TENANT, remote, local, now: () => Date.now() + clock });
   syncs.push(sync);
   return sync;
 }
@@ -79,7 +90,10 @@ beforeEach(() => {
   notes = [];
   trashed = [];
   syncs = [];
-  local = createLocalAdapter({
+  clock = 0;
+  touch = () => undefined;
+  afterScan = undefined;
+  const real = createLocalAdapter({
     tenantRoot: root,
     osascript: async (args) => {
       if (args.includes(osascriptArgs.trash('x')[3])) {
@@ -91,6 +105,18 @@ beforeEach(() => {
       }
     },
   });
+  local = {
+    ...real,
+    async scan(cache) {
+      const files = await real.scan(cache);
+      afterScan?.();
+      return files;
+    },
+    watch(onChange) {
+      touch = onChange;
+      return () => undefined;
+    },
+  };
   remote = new FakeRemoteAdapter(ANNA, TENANT);
   remote.groups = [{ okey: 'g1', name: 'Vorstand' }];
   remote.putFolder(folder('g1', 'Vorstand', ['scs-groups']));
@@ -287,6 +313,7 @@ describe('safety', () => {
     expect(has('Vorstand/A (nicht hochgeladen).txt')).toBe(false);
     expect(trashed).toEqual([]);
     remote.unavailable = false;
+    settle();
     await sync.reconcileNow();
     expect(remote.writeOps()).toContain(`createDocument:${sha('a2')}`);
     expect(remote.writeOps()).toContain(`patchDocument:${sha('b')}`);
@@ -398,6 +425,7 @@ describe('deletes', () => {
     fillers();
     const sync = await started();
     rmSync(path.join(root, 'Vorstand/A.txt'));
+    settle();
     await sync.reconcileNow();
     expect(remote.writes).toEqual([{ op: 'patchDocument', key: a.okey, data: { isArchived: true } }]);
     remote.putDoc({ ...b, isArchived: true });
@@ -413,6 +441,7 @@ describe('deletes', () => {
     remote.groupAdmins.set('g1', ['p-anna']);
     const sync = await started();
     rmSync(path.join(root, 'Vorstand/Archiv/Alt.txt'));
+    settle();
     await sync.reconcileNow();
     expect(remote.writes).toEqual([{ op: 'groupAdminDelete', key: closed.okey, data: { groupKey: 'g1', target: 'document' } }]);
   });
@@ -422,6 +451,7 @@ describe('deletes', () => {
     fillers();
     const sync = await started();
     rmSync(path.join(root, 'Vorstand/Archiv/Alt.txt'), { force: true });
+    settle();
     await sync.reconcileNow();
     expect(remote.writes).toEqual([]);
     expect(read('Vorstand/Archiv/Alt.txt')).toBe('c');
@@ -439,6 +469,7 @@ describe('deleting a versioned file', () => {
     const sync = await started();
     const downloads = remote.downloads.length;
     rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    settle();
     await sync.reconcileNow();
     expect(remote.writeOps()).toEqual([`patchDocument:${v3.okey}`, `patchDocument:${v2.okey}`, `patchDocument:${v1.okey}`]);
     expect(remote.writes.map((w) => w.data)).toEqual([{ isArchived: true }, { isArchived: true }, { isArchived: true }]);
@@ -449,13 +480,15 @@ describe('deleting a versioned file', () => {
   });
 
   it('archives none when one version may not be archived, and the file comes back', async () => {
-    const v1 = doc('v1', 'Budget', ['g1', 'f-closed']);
+    // a system document can never be archived from a tenant (getDeletePatch is empty)
+    const v1 = doc('v1', 'Budget', ['g1'], { tenants: [TENANT, 'system'] });
     const v2 = doc('v2', 'Budget', ['g1'], { priorVersionKey: v1.okey });
     remote.putDoc(v1, 'v1');
     remote.putDoc(v2, 'v2');
     fillers();
     const sync = await started();
     rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    settle();
     await sync.reconcileNow();
     expect(remote.writes).toEqual([]);
     expect(read('Vorstand/Budget.txt')).toBe('v2');
@@ -549,6 +582,7 @@ describe('fix round 1', () => {
     fillers();
     const sync = await started();
     rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    settle();
     await sync.reconcileNow();
     expect(remote.writeOps()).toEqual([`patchDocument:${v3.okey}`, `patchDocument:${v2.okey}`]);
   });
@@ -564,6 +598,7 @@ describe('fix round 1', () => {
       if (key === v1.okey) throw new RemoteUnavailableError();
     };
     rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    settle();
     await sync.reconcileNow();
     expect(remote.writeOps()).toEqual([`patchDocument:${v2.okey}`]);
     expect(notes.some((n) => n[1].includes('teilweise'))).toBe(true);
@@ -574,6 +609,7 @@ describe('fix round 1', () => {
     remote.putDoc(doc('a', 'A', ['g1']), 'a');
     const sync = await started();
     renameSync(path.join(root, 'Vorstand/A.txt'), path.join(root, 'Vorstand/B.txt'));
+    settle();
     await sync.reconcileNow();
     expect(remote.writes).toEqual([]);
     expect(read('Vorstand/A.txt')).toBe('a');
@@ -661,5 +697,225 @@ describe('StateStore', () => {
 
   it('returns undefined when there is no state yet', async () => {
     expect(await new StateStore(local).load()).toBeUndefined();
+  });
+});
+
+describe('final fix wave 2', () => {
+  describe('I1 safe-save', () => {
+    it('the atomic-save window (original renamed away to a temp name) writes nothing remotely', async () => {
+      remote.putDoc(doc('v1', 'Budget', ['g1']), 'v1');
+      fillers();
+      const sync = await started();
+      renameSync(path.join(root, 'Vorstand/Budget.txt'), path.join(root, 'Vorstand/~$Budget.txt'));
+      await sync.reconcileNow();
+      expect(remote.writes).toEqual([]);
+    });
+
+    it('a rename to a temp name that is not ignored waits too; once settled it is a real rename', async () => {
+      const a = doc('v1', 'Budget', ['g1'], { authorKey: 'p-anna' });
+      remote.putDoc(a, 'v1');
+      fillers();
+      const sync = await started();
+      renameSync(path.join(root, 'Vorstand/Budget.txt'), path.join(root, 'Vorstand/Budget Kopie.txt'));
+      await sync.reconcileNow();
+      expect(remote.writes).toEqual([]);
+      settle();
+      await sync.reconcileNow();
+      expect(remote.writeOps()).toEqual([`patchDocument:${a.okey}`]);
+      expect(remote.writes[0].data).toMatchObject({ title: 'Budget Kopie' });
+    });
+
+    it('after the save settles it is a normal new version, no archive', async () => {
+      const v1 = doc('v1', 'Budget', ['g1']);
+      remote.putDoc(v1, 'v1');
+      fillers();
+      const sync = await started();
+      renameSync(path.join(root, 'Vorstand/Budget.txt'), path.join(root, 'Vorstand/~$Budget.txt'));
+      await sync.reconcileNow();
+      write('Vorstand/Budget.txt', 'v2');
+      rmSync(path.join(root, 'Vorstand/~$Budget.txt'));
+      settle();
+      await sync.reconcileNow();
+      expect(remote.writeOps()).toEqual([`upload:tenant/${TENANT}/document/${sha('v2')}/Budget.txt`, `createDocument:${sha('v2')}`]);
+      expect(remote.docs.get(v1.okey)?.isArchived).not.toBe(true);
+    });
+
+    it('a recent change reported by the watcher below the folder defers a delete', async () => {
+      const a = doc('a', 'A', ['g1']);
+      remote.putDoc(a, 'a');
+      fillers();
+      const sync = await started();
+      rmSync(path.join(root, 'Vorstand/A.txt'));
+      settle();
+      touch('Vorstand/A.txt');
+      await sync.reconcileNow();
+      expect(remote.writes).toEqual([]);
+      settle();
+      await sync.reconcileNow();
+      expect(remote.writeOps()).toEqual([`patchDocument:${a.okey}`]);
+    });
+
+    it('a file that is back right before the archive is not archived', async () => {
+      remote.putDoc(doc('a', 'A', ['g1']), 'a');
+      fillers();
+      const sync = await started();
+      rmSync(path.join(root, 'Vorstand/A.txt'));
+      settle();
+      afterScan = () => writeFileSync(path.join(root, 'Vorstand/A.txt'), 'a');
+      await sync.reconcileNow();
+      expect(remote.writes).toEqual([]);
+    });
+  });
+
+  it('I2: a version a member cannot add to a second group leaves that group its copy', async () => {
+    remote.groups = [{ okey: 'g1', name: 'Vorstand' }, { okey: 'g2', name: 'Kasse' }];
+    remote.putFolder(folder('g2', 'Kasse', ['scs-groups'], false));
+    const v1 = doc('v1', 'Budget', ['g1', 'g2']);
+    remote.putDoc(v1, 'v1');
+    fillers();
+    const sync = await started();
+    write('Vorstand/Budget.txt', 'v2');
+    await sync.reconcileNow();
+    expect(remote.docs.get(sha('v2'))?.folderKeys).toEqual(['g1']);
+    await sync.reconcileNow();
+    expect(trashed).toEqual([]);
+    expect(read('Kasse/Budget.txt')).toBe('v1');
+    expect(read('Vorstand/Budget.txt')).toBe('v2');
+  });
+
+  it('I2: deleting the new version never archives the older one still shown in another folder', async () => {
+    remote.groups = [{ okey: 'g1', name: 'Vorstand' }, { okey: 'g2', name: 'Kasse' }];
+    remote.putFolder(folder('g2', 'Kasse', ['scs-groups'], false));
+    const v1 = doc('v1', 'Budget', ['g1', 'g2']);
+    remote.putDoc(v1, 'v1');
+    fillers();
+    const sync = await started();
+    write('Vorstand/Budget.txt', 'v2');
+    await sync.reconcileNow();
+    rmSync(path.join(root, 'Vorstand/Budget.txt'));
+    settle();
+    await sync.reconcileNow();
+    expect(remote.docs.get(sha('v2'))?.isArchived).toBe(true);
+    expect(remote.docs.get(v1.okey)?.isArchived).not.toBe(true);
+    expect(read('Kasse/Budget.txt')).toBe('v1');
+    expect(trashed).toEqual([]);
+    expect(notes.some((n) => n[1].includes('anderen Ordner'))).toBe(true);
+  });
+
+  it('I3: a file of 25 MB or more is refused before it is read or uploaded, and not retried', async () => {
+    const sync = await started();
+    write('Vorstand/Gross.bin', '');
+    truncateSync(path.join(root, 'Vorstand/Gross.bin'), 25 * 1024 * 1024);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(path.join(root, 'Vorstand/Gross.bin'), old, old);
+    const reads = vi.spyOn(remote, 'readDocument');
+    await sync.reconcileNow();
+    expect(remote.writes).toEqual([]);
+    expect(reads).not.toHaveBeenCalled();
+    expect(notes).toHaveLength(1);
+    expect(notes[0][1]).toContain('25 MB');
+    expect(has('Vorstand/Gross (nicht hochgeladen).bin')).toBe(true);
+    await sync.reconcileNow();
+    expect(remote.writes).toEqual([]);
+    expect(notes).toHaveLength(1);
+  });
+
+  it('I4: a volume without hard links still gets its downloads (copy instead)', async () => {
+    remote.putDoc(doc('a', 'A', ['g1']), 'a');
+    const link = vi.spyOn(fsp, 'link').mockRejectedValue(Object.assign(new Error('not supported'), { code: 'ENOTSUP' }));
+    try {
+      const sync = await started();
+      expect(read('Vorstand/A.txt')).toBe('a');
+      expect(sync.status().error).toBeUndefined();
+    } finally {
+      link.mockRestore();
+    }
+  });
+
+  it('a local write error on one item skips it with one notice and the run goes on', async () => {
+    const sync = await started();
+    chmodSync(path.join(root, 'Vorstand/Archiv'), 0o555);
+    try {
+      remote.putFolder(folder('f-sub', 'Unter', ['f-closed']));
+      remote.putDoc(doc('n', 'Neu', ['f-closed']), 'n');
+      remote.putDoc(doc('ok', 'Gut', ['g1']), 'ok');
+      await sync.reconcileNow();
+      expect(sync.status().error).toBeUndefined();
+      expect(read('Vorstand/Gut.txt')).toBe('ok');
+      expect(notes.length).toBeGreaterThan(0);
+      const count = notes.length;
+      await sync.reconcileNow();
+      expect(notes).toHaveLength(count);
+    } finally {
+      chmodSync(path.join(root, 'Vorstand/Archiv'), 0o755);
+    }
+  });
+
+  it('I5: an unchanged tenant is not hashed again', async () => {
+    remote.putDoc(doc('a', 'A', ['g1']), 'a');
+    remote.putDoc(doc('b', 'B', ['f-prot']), 'b');
+    const hashed: string[] = [];
+    const counting = createLocalAdapter({
+      tenantRoot: root,
+      hash: async (abs) => {
+        hashed.push(path.relative(root, abs));
+        return createHash('sha256').update(readFileSync(abs)).digest('hex');
+      },
+      osascript: async (args) => void notes.push(args.slice(-2)),
+    });
+    const sync = new TenantSync({ tenantId: TENANT, remote, local: { ...counting, watch: () => () => undefined } });
+    syncs.push(sync);
+    await sync.start();
+    await sync.reconcileNow();
+    hashed.length = 0;
+    await sync.reconcileNow();
+    expect(hashed).toEqual([]);
+    write('Vorstand/A.txt', 'a2');
+    await sync.reconcileNow();
+    expect(hashed).toContain('Vorstand/A.txt');
+    expect(hashed).not.toContain('Vorstand/Protokolle/B.txt');
+  });
+
+  it('I6: a macOS package (.rtfd) is left alone: no folder, no upload, one notice', async () => {
+    const sync = await started();
+    mkdirSync(path.join(root, 'Vorstand/Notiz.rtfd'));
+    write('Vorstand/Notiz.rtfd/TXT.rtf', 'rtf');
+    await sync.reconcileNow();
+    await sync.reconcileNow();
+    expect(remote.writes).toEqual([]);
+    expect(notes).toHaveLength(1);
+    expect(has('Vorstand/Notiz.rtfd/TXT.rtf')).toBe(true);
+  });
+
+  it('I7: a dead listener drops the remembered sign-in, so a reconnect asks again', async () => {
+    const sync = await started();
+    expect(remote.resets).toBe(0);
+    remote.failListeners(new Error('gone'));
+    expect(remote.resets).toBe(1);
+    expect(sync.status().error).toBe('gone');
+  });
+
+  it('M1: a save never creates the tenant root again', async () => {
+    const sync = await started();
+    rmSync(root, { recursive: true, force: true });
+    await expect(new StateStore(local).save({ version: 1, base: [], names: [] })).rejects.toThrow();
+    expect(existsSync(root)).toBe(false);
+    await sync.reconcileNow();
+    expect(existsSync(root)).toBe(false);
+    expect(sync.status().paused).toBe('root-missing');
+  });
+
+  it('M3: the same content twice in one folder is noted once and not looked up again', async () => {
+    remote.putDoc(doc('a', 'A', ['g1']), 'a');
+    const sync = await started();
+    write('Vorstand/A Kopie.txt', 'a');
+    await sync.reconcileNow();
+    expect(notes).toHaveLength(1);
+    const reads = vi.spyOn(remote, 'readDocument');
+    await sync.reconcileNow();
+    expect(reads).not.toHaveBeenCalled();
+    expect(notes).toHaveLength(1);
+    expect(remote.writes).toEqual([]);
+    expect(read('Vorstand/A Kopie.txt')).toBe('a');
   });
 });

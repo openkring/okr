@@ -52,6 +52,28 @@ export class StateCorruptError extends Error {
   }
 }
 
+/** The tenant root is gone: nothing is saved (the engine pauses «root-missing»), and the root is never recreated. */
+export class RootMissingError extends Error {
+  public constructor() {
+    super('file-sync: the tenant folder is missing');
+    this.name = 'RootMissingError';
+  }
+}
+
+/**
+ * Creates `dir` (the program's own `.file-sync/` or a directory inside it) when its tenant root
+ * `root` exists; never the root itself. RootMissingError when the root is gone.
+ */
+export async function ensureInsideRoot(root: string, dir: string): Promise<void> {
+  try {
+    if (!(await fsp.stat(root)).isDirectory()) throw new RootMissingError();
+  } catch (error) {
+    if (error instanceof RootMissingError || (error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR') throw new RootMissingError();
+    throw error;
+  }
+  await fsp.mkdir(dir, { recursive: true });
+}
+
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -130,7 +152,8 @@ export class StateStore {
   public async save(state: SyncState): Promise<void> {
     const target = this.paths.statePath(STATE_FILE);
     const temp = this.paths.statePath(`${STATE_FILE}.${randomUUID()}.tmp`);
-    await fsp.mkdir(path.dirname(target), { recursive: true });
+    // `.file-sync/` only: a vanished root is never recreated (the next run pauses root-missing)
+    await ensureInsideRoot(path.dirname(path.dirname(target)), path.dirname(target));
     const handle = await fsp.open(temp, 'w', 0o600);
     try {
       await handle.writeFile(JSON.stringify(state));
