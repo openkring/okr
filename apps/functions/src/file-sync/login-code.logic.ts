@@ -1,11 +1,13 @@
 // apps/functions/src/file-sync/login-code.logic.ts
 //
 // Connecting a Mac to the file sync (spec 1.190 §5.3): Firebase Auth enforces App Check on every
-// sign-in, so the Mac program cannot sign in on its own. The person fetches a one-time code in the
-// app (createFileSyncLoginCode, App Check enforced) and the program trades it for a custom token
+// sign-in, so the Mac program cannot sign in on its own. An admin fetches a one-time code in the
+// app (createFileSyncLoginCode, App Check enforced, admins only) and the program trades it for a custom token
 // plus an App Check token (redeemFileSyncLoginCode). The pure parts live here — no Firebase.
 
 import { createHash, randomInt } from 'node:crypto';
+
+import type { Roles } from '@okr/shared-models';
 
 /** 31 characters, without 0/O and 1/I/L: a code read off a screen is typed without guessing. */
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -35,7 +37,8 @@ export interface LoginCodeDoc {
   expiresAt: number;
 }
 
-export type UserDoc = { tenants?: string[]; disabled?: boolean };
+/** The fields of `users/{uid}` the decisions read; roles come from the doc, never from claims. */
+export type UserDoc = { tenants?: string[]; disabled?: boolean; roles?: Roles };
 
 /** A new code, e.g. `K7QM-3XRT-P9WA` (shown and typed with dashes; any dash/space is ignored when redeemed). */
 export function generateCode(rand: (max: number) => number = randomInt): string {
@@ -76,6 +79,8 @@ export function decideCreate(input: { uid?: string; tenantId: unknown; userDoc?:
   if (typeof input.tenantId !== 'string' || input.tenantId === '') return { ok: false, code: 'invalid-argument' };
   if (!input.userDoc || input.userDoc.disabled === true) return { ok: false, code: 'permission-denied' };
   if (!(input.userDoc.tenants ?? []).includes(input.tenantId)) return { ok: false, code: 'permission-denied' };
+  // owner/admin tool for now (2026-12-02 design): members get no code
+  if (input.userDoc.roles?.admin !== true) return { ok: false, code: 'permission-denied' };
   if (input.codesLastHour >= CODE_LIMIT_PER_HOUR) return { ok: false, code: 'resource-exhausted' };
   return { ok: true, tenantId: input.tenantId };
 }

@@ -51,8 +51,8 @@ describe('generateCode / normalizeCode / codeId', () => {
 });
 
 describe('decideCreate', () => {
-  const user = { tenants: ['scs'] };
-  it('allows a signed-in member of the tenant', () => {
+  const user = { tenants: ['scs'], roles: { admin: true } };
+  it('allows a signed-in admin of the tenant', () => {
     expect(decideCreate({ uid: 'u1', tenantId: 'scs', userDoc: user, codesLastHour: 0 })).toEqual({ ok: true, tenantId: 'scs' });
   });
   it('refuses without sign-in, tenant, user doc, membership, or over the limit', () => {
@@ -62,6 +62,11 @@ describe('decideCreate', () => {
     expect(decideCreate({ uid: 'u1', tenantId: 'scs', userDoc: { tenants: ['scs'], disabled: true }, codesLastHour: 0 })).toEqual({ ok: false, code: 'permission-denied' });
     expect(decideCreate({ uid: 'u1', tenantId: 'bka', userDoc: user, codesLastHour: 0 })).toEqual({ ok: false, code: 'permission-denied' });
     expect(decideCreate({ uid: 'u1', tenantId: 'scs', userDoc: user, codesLastHour: CODE_LIMIT_PER_HOUR })).toEqual({ ok: false, code: 'resource-exhausted' });
+  });
+  it('refuses a member who is not admin', () => {
+    for (const userDoc of [{ tenants: ['scs'] }, { tenants: ['scs'], roles: {} }, { tenants: ['scs'], roles: { registered: true, privileged: true } }, { tenants: ['scs'], roles: { admin: false } }]) {
+      expect(decideCreate({ uid: 'u1', tenantId: 'scs', userDoc, codesLastHour: 0 })).toEqual({ ok: false, code: 'permission-denied' });
+    }
   });
 });
 

@@ -3,7 +3,7 @@ import { Photo } from '@capacitor/camera';
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonItem, IonLabel } from '@ionic/angular';
 
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
-import { safeStructuredClone } from '@okr/shared-util-core';
+import { hasRole, safeStructuredClone } from '@okr/shared-util-core';
 import { DiarySourceModel, PersonModelName, UserModel } from '@okr/shared-models';
 import { Languages } from '@okr/shared-categories';
 
@@ -140,7 +140,10 @@ import { MyNewsletters } from '@okr/relationship-newsletter-feature';
             <!-- privacy 1.19 Phase 5A/5B: policy acceptance, data export, data erasure -->
             <okr-data-rights-accordion [i18n]="store.i18n" />
             <okr-email-signature-accordion [i18n]="store.i18n" />
-            <okr-mac-connect-accordion [i18n]="store.i18n" [tenantId]="tenantId()" />
+            <!-- the Mac file sync is an admin tool for now (2026-12-02 design); the callable refuses others too -->
+            @if (isAdmin()) {
+              <okr-mac-connect-accordion [i18n]="store.i18n" [tenantId]="tenantId()" />
+            }
             <!-- Last panel on purpose: the escape hatch out of a stale cached build is the one
                  thing a member only ever opens when told to, never while editing their profile. -->
             <okr-maintenance-accordion [i18n]="store.i18n" />
@@ -175,6 +178,7 @@ export class ProfileEditPage {
   // derived signals
   protected headerTitle = computed(() => this.store.getTitleLabel(false, this.currentUser()?.okey));
   protected currentUser = computed(() => this.store.currentUser());
+  protected isAdmin = computed(() => hasRole('admin', this.currentUser()));
   // person + vault ssn/dob (spec 1.19 Phase 4) — undefined until both are loaded
   protected currentPerson = computed(() => this.store.personForm());
   protected personKey = computed(() => this.currentUser()?.personKey || '');
