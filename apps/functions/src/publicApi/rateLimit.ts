@@ -8,8 +8,9 @@
 // if the per-IP key is spoofed via X-Forwarded-For).
 //
 // Counters live in `_rateLimits` (Admin-SDK only; client read/write denied in
-// firestore.rules). Each doc carries `expiresAt` — configure a Firestore TTL
-// policy on `_rateLimits.expiresAt` to auto-purge stale buckets.
+// firestore.rules). Each doc carries `expiresAt` (the window's end); the Firestore
+// TTL policy on `_rateLimits.expiresAt` (ACTIVE since 2026-12-02) purges stale buckets.
+// Docs without `expiresAt` (e.g. pdf/rate-limiter's `docGen_*`) are never purged.
 
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import type { DocumentReference } from 'firebase-admin/firestore';
