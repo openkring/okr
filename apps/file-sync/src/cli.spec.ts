@@ -95,7 +95,7 @@ describe('parseArgs', () => {
 
   it('refuses missing arguments, unknown flags and unknown commands in plain German', () => {
     expect(parseArgs(['login', 'scs'])).toEqual({ error: DE.cli.missingArgs('file-sync login <Mandant> --code <Code>') });
-    expect(parseArgs(['login', 'scs', 'a@x.ch', '--code', 'K7QM-3XRT'])).toEqual({ error: DE.cli.missingArgs('file-sync login <Mandant> --code <Code>') });
+    expect(parseArgs(['login', 'scs', 'a@x.ch', '--code', 'K7QM-3XRT-P9WA'])).toEqual({ error: DE.cli.missingArgs('file-sync login <Mandant> --code <Code>') });
     expect(parseArgs(['pause'])).toEqual({ error: DE.cli.missingArgs('file-sync pause <Mandant>') });
     expect(parseArgs(['login', 'scs', 'a@x.ch', '--password', 'x'])).toEqual({ error: DE.cli.unknownFlag('--password') });
     expect(parseArgs(['login', 'scs', 'a@x.ch', '--root'])).toEqual({ error: DE.cli.flagNeedsValue('--root') });
@@ -107,22 +107,22 @@ describe('login with a code from the app', () => {
   const flags = () => ['--api-key', 'k', '--auth-domain', 'a.firebaseapp.com', '--project-id', 'p', '--storage-bucket', 'b.appspot.com', '--app-id', '1:2:web:3', '--root', root()];
 
   it('takes the tenant and the code, no email and no password', () => {
-    expect(parseArgs(['login', 'scs', '--code', 'K7QM-3XRT'])).toEqual({
-      command: 'login', tenantId: 'scs', email: '', flags: { root: undefined, firebaseFile: undefined, code: 'K7QM-3XRT', firebase: {} },
+    expect(parseArgs(['login', 'scs', '--code', 'K7QM-3XRT-P9WA'])).toEqual({
+      command: 'login', tenantId: 'scs', email: '', flags: { root: undefined, firebaseFile: undefined, code: 'K7QM-3XRT-P9WA', firebase: {} },
     });
   });
 
   it('signs in with the code, stores the email the code belongs to, and never asks for a password', async () => {
     password = '';
-    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT', ...flags()], deps())).toBe(0);
-    expect(codesUsed).toEqual([{ entry: { tenantId: 'scs', firebase: FIREBASE }, code: 'K7QM-3XRT' }]);
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT-P9WA', ...flags()], deps())).toBe(0);
+    expect(codesUsed).toEqual([{ entry: { tenantId: 'scs', firebase: FIREBASE }, code: 'K7QM-3XRT-P9WA' }]);
     expect(signedIn).toEqual([]);
     expect(readConfig()).toEqual({ root: root(), tenants: [{ tenantId: 'scs', email: 'hans@x.ch', firebase: FIREBASE }] });
     expect(existsSync(path.join(root(), 'scs'))).toBe(true);
   });
 
   it('checks the settings before the code is used up', async () => {
-    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT', '--root', 'relativ/pfad'], deps())).toBe(1);
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT-P9WA', '--root', 'relativ/pfad'], deps())).toBe(1);
     expect(codesUsed).toEqual([]);
   });
 
@@ -135,9 +135,10 @@ describe('login with a code from the app', () => {
     ['code/server-error', DE.cli.codeServerError],
     ['code/unavailable', DE.cli.codeServerError],
     ['code/failed-precondition', DE.cli.codeNoEmail],
+    ['code/resource-exhausted', DE.cli.codeThrottled],
   ])('%s: says so in plain words and writes nothing', async (code, text) => {
     const failing = deps({ signInWithCode: async () => { throw Object.assign(new Error('x'), { code }); } });
-    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT', ...flags()], failing)).toBe(1);
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT-P9WA', ...flags()], failing)).toBe(1);
     expect(err).toEqual([text]);
     expect(existsSync(configPath())).toBe(false);
   });

@@ -21,7 +21,7 @@ interface LoginCode { code: string; expiresAt: number }
   standalone: true,
   imports: [IonAccordion, IonItem, IonLabel, IonGrid, IonRow, IonCol, IonNote, IonButton],
   styles: [`
-    .code { font-family: monospace; font-size: 1.6em; letter-spacing: 0.1em; }
+    .code { font-family: monospace; font-size: 1.3em; letter-spacing: 0.05em; white-space: nowrap; }
     .command { font-family: monospace; user-select: all; word-break: break-all; }
   `],
   template: `

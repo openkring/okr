@@ -100,10 +100,10 @@ describe('redeemLoginCode', () => {
 
   it('posts the code and tenant without any credentials and returns the sign-in', async () => {
     const { fetchFn, calls } = reply({ result: { customToken: 'ct', appCheckToken: 'ac', appCheckExpireTimeMillis: 5, email: 'hans@x.ch' } });
-    await expect(redeemLoginCode(CFG, 'scs', 'K7QM-3XRT', fetchFn)).resolves.toEqual({ customToken: 'ct', appCheck: { token: 'ac', expireTimeMillis: 5 }, email: 'hans@x.ch' });
+    await expect(redeemLoginCode(CFG, 'scs', 'K7QM-3XRT-P9WA', fetchFn)).resolves.toEqual({ customToken: 'ct', appCheck: { token: 'ac', expireTimeMillis: 5 }, email: 'hans@x.ch' });
     expect(calls[0].url).toBe(callableUrl(CFG, 'redeemFileSyncLoginCode'));
     expect(calls[0].url).toBe('https://europe-west6-demo.cloudfunctions.net/redeemFileSyncLoginCode');
-    expect(JSON.parse(String(calls[0].init.body))).toEqual({ data: { code: 'K7QM-3XRT', tenantId: 'scs' } });
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ data: { code: 'K7QM-3XRT-P9WA', tenantId: 'scs' } });
     expect(JSON.stringify(calls[0].init.headers)).not.toMatch(/Authorization|AppCheck/i);
   });
 
