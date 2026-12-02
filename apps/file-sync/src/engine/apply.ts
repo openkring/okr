@@ -490,6 +490,9 @@ export class Applier {
           case 'refused':
             return { refused: 'right' };
           case 'none':
+            // a synced path is refused like any other, so its base record goes with it: a kept base would
+            // read as a local delete on every run once its document is back (phantom removal, brake)
+            if (this.env.base.has(relPath)) return { refused: 'exists' };
             // kept like a refused file: not looked up again while its content stays
             this.env.refused.push({ relPath, hash });
             this.env.notify(`exists|${relPath}`, DE.sync.alreadyInFolder(relPath));

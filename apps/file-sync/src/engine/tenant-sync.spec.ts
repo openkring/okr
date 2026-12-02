@@ -262,6 +262,58 @@ describe('refusals (Review-Focus 5)', () => {
   });
 });
 
+describe('same content as another file in the folder (M3)', () => {
+  it('a synced file overwritten with a neighbour\'s content plans no removal, never brakes, and takes remote edits', async () => {
+    const budget = doc('v1', 'Budget', ['g1']);
+    const other = doc('o', 'Andere', ['g1']);
+    remote.putDoc(budget, 'v1');
+    remote.putDoc(other, 'o');
+    const sync = await started();
+    write('Vorstand/Budget.txt', 'o');
+    for (let i = 0; i < 3; i++) await sync.reconcileNow();
+    expect(sync.status().paused).toBeUndefined();
+    expect(remote.writes).toEqual([]);
+    expect(read('Vorstand/Andere.txt')).toBe('o');
+    const edited = doc('v2', 'Budget', ['g1'], { priorVersionKey: budget.okey });
+    remote.putDoc(edited, 'v2');
+    remote.putDoc({ ...budget, isArchived: true }, 'v1');
+    await sync.reconcileNow();
+    expect(sync.status().paused).toBeUndefined();
+    expect(read('Vorstand/Budget.txt')).toBe('v2');
+  });
+
+  it('a synced file whose document was archived elsewhere, then given a neighbour\'s content, never brakes once the document is restored', async () => {
+    const budget = doc('v1', 'Budget', ['g1']);
+    const other = doc('o', 'Andere', ['g1']);
+    remote.putDoc(budget, 'v1');
+    remote.putDoc(other, 'o');
+    const sync = await started();
+    remote.putDoc({ ...budget, isArchived: true }, 'v1');
+    write('Vorstand/Budget.txt', 'o');
+    await sync.reconcileNow();
+    remote.putDoc({ ...budget, isArchived: false }, 'v1');
+    for (let i = 0; i < 3; i++) await sync.reconcileNow();
+    expect(sync.status().paused).toBeUndefined();
+    expect(remote.writes).toEqual([]);
+    expect(read('Vorstand/Budget.txt')).toBe('v1');
+  });
+
+  it('an admin\'s synced top-level file overwritten with another top-level file\'s content plans no removal', async () => {
+    remote.me = { ...ANNA, roles: { registered: true, admin: true, privileged: true, contentAdmin: true } };
+    const a = doc('a1', 'A', []);
+    const b = doc('b1', 'B', []);
+    remote.putDoc(a, 'a1');
+    remote.putDoc(b, 'b1');
+    const sync = await started();
+    expect(read('A.txt')).toBe('a1');
+    write('A.txt', 'b1');
+    for (let i = 0; i < 3; i++) await sync.reconcileNow();
+    expect(sync.status().paused).toBeUndefined();
+    expect(remote.writeOps().filter((w) => w.startsWith('archive') || w.includes('folderKeys'))).toEqual([]);
+    expect(remote.writes.filter((w) => (w.data as { isArchived?: boolean } | undefined)?.isArchived === true)).toEqual([]);
+  });
+});
+
 describe('safety', () => {
   it('Review-Focus 1: a deleted root pauses root-missing with zero remote writes', async () => {
     remote.putDoc(doc('a', 'A', ['g1']), 'a');
