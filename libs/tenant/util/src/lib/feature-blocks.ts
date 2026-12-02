@@ -187,7 +187,7 @@ function financeMenuParent(children: MenuSpec[]): MenuSpec {
  * «Termine und Aufgaben» (owner ruling 2026-11-21, first on la21staefa): one main-menu accordion
  * for the calendar and to-do rows instead of four flat rows. A SHARED parent, same pattern as
  * `cmsMenuParent`: its children belong to three independently switchable blocks — `task`
- * (`task-all`, `task-my`), `relationship` (`invitation-all`) and `calevent` (`calevent-all`) —
+ * (`task-all`, `task-my`), `relationship` (`invitation-all`) and `calevent` (`my-calendar`, `calevent-all`) —
  * and each redeclares this node field-identically with only its own slice. `rootNavKeys`
  * attaches only the parent; `nestedMenuKeys` then stops a picker save from appending the four
  * rows to the root again. `MenuStore.isVisible` hides the accordion when none of its children
@@ -253,6 +253,13 @@ const calevent: FeatureBlock = {
   menu: [
     // Nested under «Termine und Aufgaben» since 2026-11-21 — see `calendarTasksMenuParent`.
     calendarTasksMenuParent([
+      // «Mein Kalender» (2026-12-02): the personal calendar of every member. Was a scs-only row in
+      // the hand-made `event-menu-scs`; catalogued so every calendar tenant gets it. Values match
+      // the live doc (`menuItems/4hal0lhuo4bw3inbyqn8`), which becomes the shared doc.
+      {
+        key: 'my-calendar', name: 'my-calendar', url: '/calevent/my/c-calevents',
+        action: 'navigate', roleNeeded: 'registered', icon: 'calendar', label: '@item.my-calendar',
+      },
       {
         key: 'calevent-all', name: 'calevent-all', url: '/calevent/all/c-calevents',
         // Fix round 1: label corrected to the live value. Was '@main.calevent.all' (an i18n
