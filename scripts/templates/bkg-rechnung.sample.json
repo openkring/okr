@@ -1,0 +1,52 @@
+{
+  "_meta": {
+    "name": "Rechnung bkaiser GmbH",
+    "description": "Rechnung der bkaiser GmbH an einen Mandanten (Kring-Abo, Guthaben-Aufladung) mit Positionen und QR-Einzahlungsschein.",
+    "category": "invoice",
+    "language": "de",
+    "defaultOutputFormat": "pdf",
+    "defaultFormat": "A4",
+    "defaultOrientation": "portrait",
+    "attachQrSlip": true,
+    "qrSlipWithAmount": true,
+    "tenants": [
+      "bkg"
+    ],
+    "tenant": "bkg"
+  },
+  "invoiceNumber": "REA-260001",
+  "title": "Guthaben-Aufladung Seeclub Stäfa",
+  "date": "01.10.2026",
+  "dueDate": "31.10.2026",
+  "firstName": "Seeclub Stäfa",
+  "lastName": "",
+  "greeting": "Guten Tag",
+  "streetName": "Seestrasse",
+  "streetNumber": "12",
+  "zipCode": "8712",
+  "city": "Stäfa",
+  "countryCode": "CH",
+  "amount": "100.00",
+  "positions": [
+    {
+      "kind": "position",
+      "name": "Guthaben-Aufladung",
+      "amount": "100.00"
+    }
+  ],
+  "qrMessage": "Rechnung REA-260501",
+  "payee": {
+    "name": "Seeclub Stäfa",
+    "iban": "CH00 0000 0000 0000 0000 0",
+    "street": "Seestrasse",
+    "buildingNumber": "1",
+    "zip": "8712",
+    "city": "Stäfa",
+    "country": "CH"
+  },
+  "contact": {
+    "name": "Bruno Kaiser",
+    "phone": "079 790 8929",
+    "email": "bruno@seeclub.org"
+  }
+}
