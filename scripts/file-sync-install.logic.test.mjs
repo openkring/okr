@@ -41,6 +41,11 @@ test('buildEnv drops NX_WORKSPACE_ROOT_PATH so nx builds this checkout, and keep
   assert.equal(env.PATH, '/usr/bin');
 });
 
+test('buildEnv turns the nx daemon off: a stale shared daemon fails the project graph', () => {
+  assert.equal(buildEnv({ PATH: '/usr/bin' }).NX_DAEMON, 'false');
+  assert.equal(buildEnv({ NX_DAEMON: 'true' }).NX_DAEMON, 'false');
+});
+
 test('isFreshBuild accepts only a main.js written after the build started', () => {
   assert.equal(isFreshBuild(2000, 1000), true);
   assert.equal(isFreshBuild(999, 1000), false);

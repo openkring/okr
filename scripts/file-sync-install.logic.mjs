@@ -39,11 +39,13 @@ export function shouldReinstallAgent(plistExists) {
 
 /**
  * The environment for `nx build`: without NX_WORKSPACE_ROOT_PATH, which some shells export and which makes
- * nx build another checkout while this script copies from this one (a stale or missing main.js).
+ * nx build another checkout while this script copies from this one (a stale or missing main.js), and without
+ * the nx daemon, whose shared state in a checkout used by several sessions can fail the project graph
+ * («Plugin worker … exited before the connection was established»).
  */
 export function buildEnv(env) {
   const { NX_WORKSPACE_ROOT_PATH: _ignored, ...rest } = env;
-  return rest;
+  return { ...rest, NX_DAEMON: 'false' };
 }
 
 /** The copied main.js must come from this run's build, not from an older one left in dist. */
