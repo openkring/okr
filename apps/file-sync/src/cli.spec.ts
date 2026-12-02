@@ -18,6 +18,7 @@ let out: string[];
 let err: string[];
 let signedIn: { entry: TenantEntry; password: string }[];
 let password: string;
+let codesUsed: { entry: Omit<TenantEntry, 'email'>; code: string }[];
 let keychain: KeychainState;
 let launchctl: string[][];
 let now: number;
@@ -38,6 +39,10 @@ function deps(extra: Partial<CliDeps> = {}): CliDeps {
     err: (l) => err.push(l),
     readPassword: async () => password,
     signIn: async (entry, pw) => void signedIn.push({ entry, password: pw }),
+    signInWithCode: async (entry, code) => {
+      codesUsed.push({ entry, code });
+      return 'hans@x.ch';
+    },
     keychainState: async () => keychain,
     deleteLogin: async () => undefined,
     runDaemon: async () => undefined,
@@ -66,6 +71,7 @@ beforeEach(() => {
   out = [];
   err = [];
   signedIn = [];
+  codesUsed = [];
   password = 'geheim';
   keychain = 'signed-in';
   launchctl = [];
@@ -88,11 +94,55 @@ describe('parseArgs', () => {
   });
 
   it('refuses missing arguments, unknown flags and unknown commands in plain German', () => {
-    expect(parseArgs(['login', 'scs'])).toEqual({ error: DE.cli.missingArgs('file-sync login <Mandant> <E-Mail>') });
+    expect(parseArgs(['login', 'scs'])).toEqual({ error: DE.cli.missingArgs('file-sync login <Mandant> --code <Code>') });
+    expect(parseArgs(['login', 'scs', 'a@x.ch', '--code', 'K7QM-3XRT'])).toEqual({ error: DE.cli.missingArgs('file-sync login <Mandant> --code <Code>') });
     expect(parseArgs(['pause'])).toEqual({ error: DE.cli.missingArgs('file-sync pause <Mandant>') });
     expect(parseArgs(['login', 'scs', 'a@x.ch', '--password', 'x'])).toEqual({ error: DE.cli.unknownFlag('--password') });
     expect(parseArgs(['login', 'scs', 'a@x.ch', '--root'])).toEqual({ error: DE.cli.flagNeedsValue('--root') });
     expect(parseArgs(['frobnicate'])).toEqual({ error: DE.unknownCommand('frobnicate') });
+  });
+});
+
+describe('login with a code from the app', () => {
+  const flags = () => ['--api-key', 'k', '--auth-domain', 'a.firebaseapp.com', '--project-id', 'p', '--storage-bucket', 'b.appspot.com', '--app-id', '1:2:web:3', '--root', root()];
+
+  it('takes the tenant and the code, no email and no password', () => {
+    expect(parseArgs(['login', 'scs', '--code', 'K7QM-3XRT'])).toEqual({
+      command: 'login', tenantId: 'scs', email: '', flags: { root: undefined, firebaseFile: undefined, code: 'K7QM-3XRT', firebase: {} },
+    });
+  });
+
+  it('signs in with the code, stores the email the code belongs to, and never asks for a password', async () => {
+    password = '';
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT', ...flags()], deps())).toBe(0);
+    expect(codesUsed).toEqual([{ entry: { tenantId: 'scs', firebase: FIREBASE }, code: 'K7QM-3XRT' }]);
+    expect(signedIn).toEqual([]);
+    expect(readConfig()).toEqual({ root: root(), tenants: [{ tenantId: 'scs', email: 'hans@x.ch', firebase: FIREBASE }] });
+    expect(existsSync(path.join(root(), 'scs'))).toBe(true);
+  });
+
+  it('checks the settings before the code is used up', async () => {
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT', '--root', 'relativ/pfad'], deps())).toBe(1);
+    expect(codesUsed).toEqual([]);
+  });
+
+  it.each([
+    ['code/not-found', DE.cli.codeUnknown],
+    ['code/invalid-argument', DE.cli.codeUnknown],
+    ['code/deadline-exceeded', DE.cli.codeExpired],
+    ['code/permission-denied', DE.cli.codeNotAllowed],
+    ['code/unreachable', DE.cli.loginUnreachable],
+  ])('%s: says so in plain words and writes nothing', async (code, text) => {
+    const failing = deps({ signInWithCode: async () => { throw Object.assign(new Error('x'), { code }); } });
+    expect(await runCli(['login', 'scs', '--code', 'K7QM-3XRT', ...flags()], failing)).toBe(1);
+    expect(err).toEqual([text]);
+    expect(existsSync(configPath())).toBe(false);
+  });
+
+  it('a password login refused by App Check points to the code', async () => {
+    const failing = deps({ signIn: async () => { throw Object.assign(new Error('x'), { code: 'auth/firebase-app-check-token-is-invalid.' }); } });
+    expect(await runCli(['login', 'scs', 'anna@x.ch', ...flags()], failing)).toBe(1);
+    expect(err).toEqual([DE.cli.loginNeedsCode]);
   });
 });
 

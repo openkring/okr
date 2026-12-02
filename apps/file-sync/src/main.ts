@@ -15,7 +15,7 @@ import { createLocalAdapter } from './local/local-adapter';
 import { acquireLock, lockPath } from './lock';
 import { createLogger } from './log';
 import { readPassword } from './prompt';
-import { openSession, signIn } from './remote/firebase';
+import { openSession, redeemLoginCode, signIn, signInWithLoginToken } from './remote/firebase';
 import { FirebaseRemoteAdapter } from './remote/remote-adapter';
 
 const home = homedir();
@@ -34,6 +34,16 @@ const deps: CliDeps = {
     } finally {
       await session.close();
     }
+  },
+  async signInWithCode(entry, code) {
+    const redeemed = await redeemLoginCode(entry.firebase, entry.tenantId, code);
+    const session = openSession({ ...entry, email: redeemed.email }, { bootstrapAppCheck: redeemed.appCheck });
+    try {
+      await signInWithLoginToken(session, redeemed.customToken);
+    } finally {
+      await session.close();
+    }
+    return redeemed.email;
   },
   async keychainState(entry) {
     return (await keychainGet(keychainAccount(entry))) === undefined ? 'not-signed-in' : 'signed-in';

@@ -34,6 +34,7 @@
     "@okr/relationship-newsletter-feature": "*",
     "@okr/relationship-mandate-feature": "*",
     "@okr/relationship-mandate-util": "*",
-    "@okr/shared-pipes": "*"
+    "@okr/shared-pipes": "*",
+    "@okr/shared-config": "*"
   }
 }

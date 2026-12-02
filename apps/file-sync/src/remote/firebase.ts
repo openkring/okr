@@ -18,6 +18,7 @@ import {
   inMemoryPersistence,
   initializeAuth,
   type Persistence,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signOut,
   updateCurrentUser,
@@ -35,6 +36,8 @@ import { KeychainUnavailableError } from '../keychain';
 /** Region of every callable the sync uses (`mintFileSyncAppCheckToken`, `deleteGroupContent`, `updateGroupFolder`). */
 export const FUNCTIONS_REGION = 'europe-west6';
 export const MINT_FUNCTION = 'mintFileSyncAppCheckToken';
+/** Trades a one-time code from the app («Mac verbinden») for a sign-in (spec §5.3). */
+export const REDEEM_FUNCTION = 'redeemFileSyncLoginCode';
 /** A mint request that takes longer than this counts as failed. */
 export const MINT_TIMEOUT_MS = 15_000;
 
@@ -74,14 +77,57 @@ export interface SessionOptions {
   appCheck?: boolean;
   /** The token exchange; default: the `mintFileSyncAppCheckToken` callable over HTTPS. */
   mint?: MintFn;
+  /**
+   * The App Check token handed out with a login code. Auth enforces App Check on the sign-in itself,
+   * before anybody is signed in to mint with; this token covers exactly that first request.
+   */
+  bootstrapAppCheck?: AppCheckTokenResult;
+}
+
+/** The HTTPS endpoint of a callable (or its emulator twin). */
+export function callableUrl(cfg: FirebaseWebConfig, name: string): string {
+  const emulator = cfg.emulator?.functions;
+  return emulator
+    ? `http://${emulator}/${cfg.projectId}/${FUNCTIONS_REGION}/${name}`
+    : `https://${FUNCTIONS_REGION}-${cfg.projectId}.cloudfunctions.net/${name}`;
 }
 
 /** The HTTPS endpoint of the mint callable (or its emulator twin). */
 export function mintUrl(cfg: FirebaseWebConfig): string {
-  const emulator = cfg.emulator?.functions;
-  return emulator
-    ? `http://${emulator}/${cfg.projectId}/${FUNCTIONS_REGION}/${MINT_FUNCTION}`
-    : `https://${FUNCTIONS_REGION}-${cfg.projectId}.cloudfunctions.net/${MINT_FUNCTION}`;
+  return callableUrl(cfg, MINT_FUNCTION);
+}
+
+/** What `redeemFileSyncLoginCode` hands out for a valid code. */
+export interface RedeemedLogin {
+  customToken: string;
+  appCheck: AppCheckTokenResult;
+  email: string;
+}
+
+/**
+ * Trades a login code for a sign-in. Rejects with an Error whose `code` is `code/<status>` (e.g.
+ * `code/not-found`, `code/deadline-exceeded`) or `code/unreachable`. The code is used up either way.
+ */
+export async function redeemLoginCode(cfg: FirebaseWebConfig, tenantId: string, code: string, fetchFn: typeof fetch = fetch): Promise<RedeemedLogin> {
+  let body: unknown;
+  try {
+    const response = await fetchFn(callableUrl(cfg, REDEEM_FUNCTION), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: { code, tenantId } }),
+      signal: AbortSignal.timeout(MINT_TIMEOUT_MS),
+    });
+    body = await response.json();
+  } catch {
+    throw Object.assign(new Error('redeem failed'), { code: 'code/unreachable' });
+  }
+  const record = (typeof body === 'object' && body !== null ? body : {}) as { result?: Record<string, unknown>; error?: { status?: unknown } };
+  if (record.error) throw Object.assign(new Error('redeem refused'), { code: `code/${String(record.error.status ?? 'unknown').toLowerCase().replace(/_/g, '-')}` });
+  const r = record.result ?? {};
+  if (typeof r['customToken'] !== 'string' || typeof r['appCheckToken'] !== 'string' || typeof r['appCheckExpireTimeMillis'] !== 'number' || typeof r['email'] !== 'string' || r['email'] === '') {
+    throw Object.assign(new Error('redeem malformed'), { code: 'code/malformed' });
+  }
+  return { customToken: r['customToken'], appCheck: { token: r['appCheckToken'], expireTimeMillis: r['appCheckExpireTimeMillis'] }, email: r['email'] };
 }
 
 /** Reads a callable response body: `{ result }` on success, `{ error: { status, message } }` on failure. */
@@ -197,6 +243,7 @@ export function openSession(entry: TenantEntry, options: SessionOptions = {}): T
         getToken: () =>
           trackMint(health, async () => {
             const user = auth.currentUser;
+            if (!user && options.bootstrapAppCheck) return options.bootstrapAppCheck;
             if (!user) throw new Error(DE.remote.notSignedIn(entry.tenantId));
             if (mintAuth.currentUser?.uid !== user.uid) await updateCurrentUser(mintAuth, user);
             const idToken = await (mintAuth.currentUser as User).getIdToken();
@@ -243,6 +290,11 @@ export function openSession(entry: TenantEntry, options: SessionOptions = {}): T
  */
 export async function signIn(session: TenantSession, email: string, password: string): Promise<User> {
   return (await signInWithEmailAndPassword(session.auth, email, password)).user;
+}
+
+/** Signs in with the custom token of a redeemed login code; the Keychain persistence keeps the session. */
+export async function signInWithLoginToken(session: TenantSession, customToken: string): Promise<User> {
+  return (await signInWithCustomToken(session.auth, customToken)).user;
 }
 
 /** The user restored from the Keychain, or undefined when this account is not signed in. */

@@ -275,6 +275,18 @@
     "installIos": "Auf dem iPhone und iPad bekommst du Mitteilungen nur in der installierten App. So legst du sie auf den Home-Bildschirm.",
     "installIosLink": "So geht's"
   },
+  "macConnect": {
+    "title": "Mac verbinden",
+    "description": "Mit dem Kring-Dateiabgleich hast du die Dateien deiner Gruppen als Ordner auf deinem Mac. Hol dir hier einen Code und gib ihn auf dem Mac ein, um ihn mit deinem Konto zu verbinden.",
+    "create": "Code erzeugen",
+    "code": "Dein Code",
+    "command": "Gib auf dem Mac im Terminal ein:",
+    "validity": "Der Code gilt 10 Minuten und nur einmal. Danach bleibt dein Mac verbunden, bis du dein Passwort änderst oder dich dort abmeldest.",
+    "copy": "Befehl kopieren",
+    "copied": "Befehl kopiert",
+    "failed": "Der Code konnte gerade nicht erzeugt werden. Versuche es gleich noch einmal.",
+    "tooMany": "Du hast in der letzten Stunde schon mehrere Codes geholt. Versuche es später noch einmal."
+  },
   "maintenance": {
     "title": "Wartung",
     "description": "Wenn die App nicht mehr richtig lädt oder noch eine alte Version zeigt, kannst du sie hier zurücksetzen. Deine Daten bleiben erhalten und du bleibst angemeldet.",

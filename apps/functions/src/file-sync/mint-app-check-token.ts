@@ -17,7 +17,7 @@ import { decideMint, MINT_TTL_MILLIS, MINT_WINDOW_MILLIS } from './mint-app-chec
 // defineString param has nowhere to live here, because .env files are git-ignored and dist/apps/functions
 // is rebuilt on every deploy (see auth/login-with-login-id.ts). Empty would make the callable answer
 // failed-precondition.
-const FILE_SYNC_APP_ID = '1:502368729998:web:0db18cedfc705b218802df';
+export const FILE_SYNC_APP_ID = '1:502368729998:web:0db18cedfc705b218802df';
 
 /** Rate counter doc: server-only, the collection has no client rule (default deny). */
 const rateDocPath = (uid: string) => `rate-limits/fileSyncMint_${uid}`;

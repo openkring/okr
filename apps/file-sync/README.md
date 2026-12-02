@@ -43,20 +43,29 @@ Der Abgleich läuft pro Mac-Benutzer nur einmal (Sperrdatei `file-sync.lock` neb
 
 ## Anmelden
 
+Den Mac verbindest du mit einem Code aus der App:
+
+1. In der App: Profil › **Mac verbinden** › «Code erzeugen». Der Code gilt 10 Minuten und nur einmal.
+2. Auf dem Mac:
+
 ```sh
-file-sync login <Mandant> <E-Mail> --firebase <Datei.json> [--root ~/Kring]
+file-sync login <Mandant> --code <Code> --firebase <Datei.json> [--root ~/Kring]
 ```
 
-Das Passwort fragt das Programm im Terminal ab (ohne Anzeige). Es wird nirgends gespeichert, auch nicht im
-Protokoll. Gemerkt wird nur die Anmeldung selbst, im Schlüsselbund (Eintrag «kring-file-sync»).
+Ein Passwort gibst du auf dem Mac nie ein. Gemerkt wird nur die Anmeldung selbst, im Schlüsselbund (Eintrag
+«kring-file-sync»). Sie bleibt gültig, bis du dein Passwort änderst, das Konto gesperrt wird oder du
+`file-sync logout <Mandant>` aufrufst. Dann zeigt `file-sync status` «nicht angemeldet», und du holst dir einen
+neuen Code.
 
 Die Verbindungsdaten (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `appId`) sind die der
-Web-App «file-sync» des Mandanten. Sie sind kein Geheimnis. Du gibst sie beim ersten `login` einer Datei
+Web-App «file-sync». Sie sind kein Geheimnis. Du gibst sie beim ersten `login` einer Datei
 (`--firebase`) oder einzeln an (`--api-key`, `--auth-domain`, `--project-id`, `--storage-bucket`, `--app-id`).
 Bei weiteren `login`s desselben Mandanten merkt sich das Programm sie. Gelesen werden nur diese Angaben:
 `.env`-Dateien öffnet das Programm nie.
 
-Weitere Mandanten kommen mit `file-sync add-tenant <Mandant> <E-Mail>` dazu.
+Weitere Mandanten kommen mit `file-sync add-tenant <Mandant> --code <Code>` dazu.
+
+Nur gegen die Emulatoren (sie prüfen kein App Check) geht auch `file-sync login <Mandant> <E-Mail>` mit Passwort.
 
 ## Wo was liegt
 
@@ -111,7 +120,7 @@ Voraussetzung: `firestore.rules`, `storage.rules` und die Funktion `mintFileSync
 deployt (Reihenfolge: `firebase-deploy`-Skill), und die Web-App «file-sync» ist registriert. Ein Testmitglied
 ist in genau einer Gruppe, ein Testadmin sieht alles. Pro Schritt das Ergebnis notieren.
 
-1. `file-sync login scs <testmitglied@…> --firebase <web-config.json>`, dann `file-sync run`. Erwartet: Die
+1. In der App als Testmitglied Profil › Mac verbinden, dann `file-sync login scs --code <Code> --firebase <web-config.json>`, dann `file-sync run`. Erwartet: Die
    Ordner der Gruppe erscheinen unter `~/Kring/scs/`, jede Datei ist heruntergeladen. `file-sync status`
    zeigt «läuft».
 2. Eine Datei in Word öffnen, ändern, speichern. Erwartet: in der App genau **eine** neue Version.
@@ -124,7 +133,7 @@ ist in genau einer Gruppe, ein Testadmin sieht alles. Pro Schritt das Ergebnis n
 7. Etwa 25 Dateien in einem Ordner löschen. Erwartet: «angehalten: Sicherheitsbremse» in `file-sync status`,
    in der App nichts archiviert; nach dem Prüfen `file-sync resume scs`.
 8. `file-sync install`, neu am Mac anmelden. Erwartet: der Dienst läuft von selbst (`file-sync status`).
-9. Mit dem Testadmin wiederholen: `file-sync logout scs`, dann `file-sync login scs <admin@…>`. Erwartet: der
+9. Mit dem Testadmin wiederholen: `file-sync logout scs`, dann mit einem Code des Testadmins `file-sync login scs --code <Code>`. Erwartet: der
    Admin bekommt den ganzen Mandanten.
 
 Der Test gegen die Emulatoren (ohne Konto in der echten Umgebung) steht im Bericht zu Aufgabe 9.

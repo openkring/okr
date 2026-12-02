@@ -34,6 +34,11 @@ export interface CliDeps {
   readPassword(prompt: string): Promise<string>;
   /** Signs in for one tenant entry (the session lands in the Keychain). Rejects with an Error whose `code` is the Firebase code. */
   signIn(entry: TenantEntry, password: string): Promise<void>;
+  /**
+   * Trades a login code from the app («Mac verbinden») for a sign-in and resolves with the account's
+   * email. Rejects with an Error whose `code` is `code/<status>` or a Firebase code.
+   */
+  signInWithCode(entry: Omit<TenantEntry, 'email'>, code: string): Promise<string>;
   /** Throws KeychainUnavailableError when the Keychain cannot be used. */
   keychainState(entry: TenantEntry): Promise<KeychainState>;
   deleteLogin(entry: TenantEntry): Promise<void>;
@@ -51,6 +56,7 @@ export interface CliDeps {
 
 export type Parsed =
   | { command: 'help' }
+  /** `email` is '' when signing in with `--code` (the code names the account). */
   | { command: 'login' | 'add-tenant'; tenantId: string; email: string; flags: Flags }
   | { command: 'logout' | 'pause' | 'resume' | 'repair'; tenantId: string }
   | { command: 'status' | 'install' | 'uninstall' | 'run' }
@@ -59,6 +65,8 @@ export type Parsed =
 export interface Flags {
   root?: string;
   firebaseFile?: string;
+  /** A one-time code from the app; replaces email and password (spec §5.3). */
+  code?: string;
   firebase: Partial<Record<'apiKey' | 'authDomain' | 'projectId' | 'storageBucket' | 'appId', string>>;
 }
 
@@ -71,8 +79,8 @@ const FLAG_FIELDS: Record<string, keyof Flags['firebase']> = {
 };
 
 const USAGE = {
-  login: 'file-sync login <Mandant> <E-Mail>',
-  'add-tenant': 'file-sync add-tenant <Mandant> <E-Mail>',
+  login: 'file-sync login <Mandant> --code <Code>',
+  'add-tenant': 'file-sync add-tenant <Mandant> --code <Code>',
   tenant: (name: string) => `file-sync ${name} <Mandant>`,
 };
 
@@ -102,11 +110,14 @@ export function parseArgs(argv: string[]): Parsed {
   switch (command) {
     case 'login':
     case 'add-tenant': {
-      const split = splitArgs(rest, ['--root', '--firebase', ...Object.keys(FLAG_FIELDS)]);
+      const split = splitArgs(rest, ['--root', '--firebase', '--code', ...Object.keys(FLAG_FIELDS)]);
       if ('error' in split) return split;
-      const [tenantId, email] = split.positional;
-      if (!tenantId || !email || split.positional.length > 2) return { error: DE.cli.missingArgs(USAGE[command]) };
-      const flags: Flags = { root: split.flags.get('--root'), firebaseFile: split.flags.get('--firebase'), firebase: {} };
+      const code = split.flags.get('--code');
+      const [tenantId, email = ''] = split.positional;
+      // with a code: the tenant only; without: tenant and email (the password login, emulators only)
+      const shapeOk = code !== undefined ? split.positional.length === 1 : split.positional.length === 2;
+      if (!tenantId || !shapeOk || (code === undefined && !email)) return { error: DE.cli.missingArgs(USAGE[command]) };
+      const flags: Flags = { root: split.flags.get('--root'), firebaseFile: split.flags.get('--firebase'), code, firebase: {} };
       for (const [flag, field] of Object.entries(FLAG_FIELDS)) {
         const value = split.flags.get(flag);
         if (value !== undefined) flags.firebase[field] = value;
@@ -163,6 +174,11 @@ function firebaseFromFlags(flags: Flags, existing: FirebaseWebConfig | undefined
 
 function loginErrorText(error: unknown): string {
   const code = String((error as { code?: unknown } | undefined)?.code ?? 'unbekannt');
+  if (/^code\/(not-found|invalid-argument)$/.test(code)) return DE.cli.codeUnknown;
+  if (code === 'code/deadline-exceeded') return DE.cli.codeExpired;
+  if (code === 'code/permission-denied') return DE.cli.codeNotAllowed;
+  if (code === 'code/unreachable') return DE.cli.loginUnreachable;
+  if (/app-check/.test(code)) return DE.cli.loginNeedsCode;
   if (/invalid-credential|wrong-password|user-not-found|invalid-email|user-disabled/.test(code)) return DE.cli.loginWrongCredentials;
   if (/network|unavailable|timeout/.test(code)) return DE.cli.loginUnreachable;
   return DE.cli.loginFailed(code);
@@ -173,11 +189,26 @@ async function login(parsed: Extract<Parsed, { command: 'login' | 'add-tenant' }
   const config = readConfig(deps);
   const existing = config?.tenants.find((t) => t.tenantId === tenantId);
   if (parsed.command === 'add-tenant' && existing) throw new ConfigError(DE.cli.tenantExists(tenantId));
-  const entry: TenantEntry = { tenantId, email, firebase: firebaseFromFlags(flags, existing?.firebase, tenantId) };
+  const firebase = firebaseFromFlags(flags, existing?.firebase, tenantId);
   const root = flags.root ?? config?.root ?? '~/Kring';
-  // validates root, tenant id and the web config before anybody types a password
-  const next = parseConfig({ root, tenants: [...(config?.tenants ?? []).filter((t) => t.tenantId !== tenantId), entry] }, deps.home);
+  const others = (config?.tenants ?? []).filter((t) => t.tenantId !== tenantId);
+  // validates root, tenant id and the web config before a code is used up or a password typed
+  const validate = (entry: TenantEntry) => parseConfig({ root, tenants: [...others, entry] }, deps.home);
 
+  if (flags.code !== undefined) {
+    validate({ tenantId, email: 'code@pending.invalid', firebase });
+    let signedInAs: string;
+    try {
+      signedInAs = await deps.signInWithCode({ tenantId, firebase }, flags.code);
+    } catch (error) {
+      deps.err(loginErrorText(error));
+      return 1;
+    }
+    return finishLogin(validate({ tenantId, email: signedInAs, firebase }), tenantId, deps);
+  }
+
+  const entry: TenantEntry = { tenantId, email, firebase };
+  const next = validate(entry);
   const password = await deps.readPassword(DE.cli.passwordPrompt(email));
   if (!password) {
     deps.err(DE.cli.passwordEmpty);
@@ -189,6 +220,10 @@ async function login(parsed: Extract<Parsed, { command: 'login' | 'add-tenant' }
     deps.err(loginErrorText(error));
     return 1;
   }
+  return finishLogin(next, tenantId, deps);
+}
+
+function finishLogin(next: Config, tenantId: string, deps: CliDeps): number {
   saveConfig(next, deps.configPath, deps.home);
   const folder = tenantRoot(next, tenantId);
   mkdirSync(folder, { recursive: true });

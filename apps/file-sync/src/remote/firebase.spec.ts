@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { readOrUnreadable, refusing, RemoteRefusedError, RemoteUnavailableError } from './remote-adapter';
-import { httpsMint, MintHealth, mintUrl, parseMintResponse, trackMint } from './firebase';
+import { callableUrl, httpsMint, MintHealth, mintUrl, parseMintResponse, redeemLoginCode, trackMint } from './firebase';
 
 const CFG = { apiKey: 'k', authDomain: 'd', projectId: 'demo', storageBucket: 'b', appId: 'a' };
 
@@ -85,5 +85,37 @@ describe('httpsMint', () => {
     const mint = httpsMint(CFG, { fetchFn: hanging, timeoutMs: 20 });
     await expect(trackMint(health, () => mint('id-token'))).rejects.toThrow();
     expect(health.healthy()).toBe(false);
+  });
+});
+
+describe('redeemLoginCode', () => {
+  const reply = (body: unknown) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetchFn = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return { json: async () => body } as Response;
+    }) as unknown as typeof fetch;
+    return { fetchFn, calls };
+  };
+
+  it('posts the code and tenant without any credentials and returns the sign-in', async () => {
+    const { fetchFn, calls } = reply({ result: { customToken: 'ct', appCheckToken: 'ac', appCheckExpireTimeMillis: 5, email: 'hans@x.ch' } });
+    await expect(redeemLoginCode(CFG, 'scs', 'K7QM-3XRT', fetchFn)).resolves.toEqual({ customToken: 'ct', appCheck: { token: 'ac', expireTimeMillis: 5 }, email: 'hans@x.ch' });
+    expect(calls[0].url).toBe(callableUrl(CFG, 'redeemFileSyncLoginCode'));
+    expect(calls[0].url).toBe('https://europe-west6-demo.cloudfunctions.net/redeemFileSyncLoginCode');
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ data: { code: 'K7QM-3XRT', tenantId: 'scs' } });
+    expect(JSON.stringify(calls[0].init.headers)).not.toMatch(/Authorization|AppCheck/i);
+  });
+
+  it('turns a refusal into code/<status>', async () => {
+    const { fetchFn } = reply({ error: { status: 'DEADLINE_EXCEEDED', message: 'x' } });
+    await expect(redeemLoginCode(CFG, 'scs', 'c', fetchFn)).rejects.toMatchObject({ code: 'code/deadline-exceeded' });
+  });
+
+  it('a network failure is code/unreachable, an odd answer code/malformed', async () => {
+    const down = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
+    await expect(redeemLoginCode(CFG, 'scs', 'c', down)).rejects.toMatchObject({ code: 'code/unreachable' });
+    const { fetchFn } = reply({ result: { customToken: 'ct' } });
+    await expect(redeemLoginCode(CFG, 'scs', 'c', fetchFn)).rejects.toMatchObject({ code: 'code/malformed' });
   });
 });

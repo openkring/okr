@@ -16,6 +16,7 @@ import { ProfileStore } from './profile.store';
 import { EmailSignatureAccordion } from './email-signature.accordion';
 import { DataRightsAccordion } from './data-rights.accordion';
 import { PasskeysAccordion } from '@okr/auth-feature';
+import { MacConnectAccordion } from './mac-connect.accordion';
 import { MaintenanceAccordion } from './maintenance.accordion';
 import { HouseholdAccordion } from './household.accordion';
 import { MandatesAccordion } from './mandates.accordion';
@@ -27,7 +28,7 @@ import { MyNewsletters } from '@okr/relationship-newsletter-feature';
   imports: [
     AvatarToolbar, Header, AddressesAccordion, ProfileDataAccordion,
     ChangeConfirmation, ProfileSettingsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
-    DataRightsAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, MyNewsletters, PasskeysAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
+    DataRightsAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, MyNewsletters, PasskeysAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
     IonContent, IonItem, IonAccordionGroup, IonLabel, IonCard, IonCardContent
   ],
   providers: [ProfileStore],
@@ -139,6 +140,7 @@ import { MyNewsletters } from '@okr/relationship-newsletter-feature';
             <!-- privacy 1.19 Phase 5A/5B: policy acceptance, data export, data erasure -->
             <okr-data-rights-accordion [i18n]="store.i18n" />
             <okr-email-signature-accordion [i18n]="store.i18n" />
+            <okr-mac-connect-accordion [i18n]="store.i18n" [tenantId]="tenantId()" />
             <!-- Last panel on purpose: the escape hatch out of a stale cached build is the one
                  thing a member only ever opens when told to, never while editing their profile. -->
             <okr-maintenance-accordion [i18n]="store.i18n" />

@@ -275,6 +275,18 @@
     "installIos": "En iPhone y iPad solo recibes notificaciones en la app instalada. Así la añades a tu pantalla de inicio.",
     "installIosLink": "Cómo hacerlo"
   },
+  "macConnect": {
+    "title": "Conectar un Mac",
+    "description": "Con la sincronización de archivos de Kring, los archivos de tus grupos aparecen como carpetas en tu Mac. Obtén aquí un código e introdúcelo en tu Mac para conectarlo con tu cuenta.",
+    "create": "Crear código",
+    "code": "Tu código",
+    "command": "Escribe esto en el Terminal de tu Mac:",
+    "validity": "El código es válido durante 10 minutos y una sola vez. Después, tu Mac sigue conectado hasta que cambies tu contraseña o cierres sesión allí.",
+    "copy": "Copiar comando",
+    "copied": "Comando copiado",
+    "failed": "No se ha podido crear el código en este momento. Vuelve a intentarlo enseguida.",
+    "tooMany": "Ya has pedido varios códigos en la última hora. Vuelve a intentarlo más tarde."
+  },
   "maintenance": {
     "title": "Mantenimiento",
     "description": "Si la aplicación ya no carga bien o sigue mostrando una versión antigua, puedes restablecerla aquí. Tus datos se conservan y sigues con la sesión iniciada.",

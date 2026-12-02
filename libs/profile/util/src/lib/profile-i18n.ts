@@ -220,6 +220,18 @@ export const PROFILE_I18N_KEYS = {
   maint_confirm_header:       PFX + 'maintenance.confirm.header',
   maint_confirm_message:      PFX + 'maintenance.confirm.message',
 
+  // connect a Mac to the file sync (spec 1.190 §5.3)
+  macConnect_title:           PFX + 'macConnect.title',
+  macConnect_description:     PFX + 'macConnect.description',
+  macConnect_create:          PFX + 'macConnect.create',
+  macConnect_code:            PFX + 'macConnect.code',
+  macConnect_command:         PFX + 'macConnect.command',
+  macConnect_validity:        PFX + 'macConnect.validity',
+  macConnect_copy:            PFX + 'macConnect.copy',
+  macConnect_copied:          PFX + 'macConnect.copied',
+  macConnect_failed:          PFX + 'macConnect.failed',
+  macConnect_tooMany:         PFX + 'macConnect.tooMany',
+
   // household block (spec 1.168 §7/§8)
   household_title:            PFX + 'household.title',
   household_members:          PFX + 'household.members',

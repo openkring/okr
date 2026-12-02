@@ -1,0 +1,97 @@
+// apps/functions/src/file-sync/login-code.ts
+//
+// Connecting a Mac to the file sync (spec 1.190 §5.3). Firebase Auth enforces App Check on every
+// sign-in, so the Mac program cannot sign in by itself:
+// - createFileSyncLoginCode: the person, signed in to the app (App Check enforced), gets a one-time
+//   code, valid 10 minutes. Only its SHA-256 is stored (server-only collection, default deny).
+// - redeemFileSyncLoginCode: the Mac program (no App Check, no auth) trades the code for a custom
+//   token, an App Check token of the «file-sync» Web App and the email. The code is gone afterwards,
+//   whatever the outcome.
+
+import { getAppCheck } from 'firebase-admin/app-check';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions/v2';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
+
+import {
+  CODE_TTL_MILLIS, CODE_WINDOW_MILLIS, codeId, decideCreate, decideRedeem, generateCode, LOGIN_APP_CHECK_TTL_MILLIS, LOGIN_CODE_COLLECTION,
+  normalizeCode, type LoginCodeDoc, type UserDoc,
+} from './login-code.logic';
+import { FILE_SYNC_APP_ID } from './mint-app-check-token';
+
+const rateDocPath = (uid: string) => `rate-limits/fileSyncLoginCode_${uid}`;
+
+export interface CreateLoginCodeResult { code: string; expiresAt: number }
+
+export const createFileSyncLoginCode = onCall(
+  { region: 'europe-west6', enforceAppCheck: true, cors: true },
+  async (request): Promise<CreateLoginCodeResult> => {
+    const uid = request.auth?.uid;
+    const tenantId = (request.data as { tenantId?: unknown } | undefined)?.tenantId;
+    const db = getFirestore();
+    const userSnap = uid ? await db.doc(`users/${uid}`).get() : undefined;
+    const userDoc = userSnap?.exists ? (userSnap.data() as UserDoc) : undefined;
+
+    const pre = decideCreate({ uid, tenantId, userDoc, codesLastHour: 0 });
+    if (!pre.ok) throw new HttpsError(pre.code, pre.code);
+
+    const code = generateCode();
+    const now = Date.now();
+    const doc: LoginCodeDoc = { uid: uid as string, tenantId: pre.tenantId, createdAt: now, expiresAt: now + CODE_TTL_MILLIS };
+    await db.runTransaction(async (tx) => {
+      const rateRef = db.doc(rateDocPath(uid as string));
+      const snap = await tx.get(rateRef);
+      const state = snap.exists ? (snap.data() as { windowStart: number; count: number }) : undefined;
+      const fresh = !state || now - state.windowStart >= CODE_WINDOW_MILLIS;
+      const count = fresh ? 0 : state.count;
+      const decision = decideCreate({ uid, tenantId, userDoc, codesLastHour: count });
+      if (!decision.ok) throw new HttpsError(decision.code, decision.code);
+      tx.set(rateRef, { windowStart: fresh ? now : state.windowStart, count: count + 1 });
+      tx.set(db.doc(`${LOGIN_CODE_COLLECTION}/${codeId(normalizeCode(code) as string)}`), doc);
+    });
+    logger.info('createFileSyncLoginCode', { uid, tenantId: pre.tenantId });
+    return { code, expiresAt: doc.expiresAt };
+  },
+);
+
+export interface RedeemLoginCodeResult {
+  customToken: string;
+  appCheckToken: string;
+  appCheckExpireTimeMillis: number;
+  email: string;
+}
+
+export const redeemFileSyncLoginCode = onCall(
+  // No App Check and no auth: the caller is the Mac program that has neither yet. The code is the proof.
+  { region: 'europe-west6', enforceAppCheck: false, cors: false },
+  async (request): Promise<RedeemLoginCodeResult> => {
+    const data = request.data as { code?: unknown; tenantId?: unknown } | undefined;
+    const normalized = normalizeCode(data?.code);
+    if (!normalized) throw new HttpsError('invalid-argument', 'invalid-argument');
+    const db = getFirestore();
+    const ref = db.doc(`${LOGIN_CODE_COLLECTION}/${codeId(normalized)}`);
+
+    // single use: the code is deleted in the same transaction that reads it, whatever comes next
+    const stored = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return undefined;
+      tx.delete(ref);
+      return snap.data() as LoginCodeDoc;
+    });
+
+    const userSnap = stored ? await db.doc(`users/${stored.uid}`).get() : undefined;
+    const userDoc = userSnap?.exists ? (userSnap.data() as UserDoc) : undefined;
+    const authUser = stored && userDoc ? await getAuth().getUser(stored.uid).catch(() => undefined) : undefined;
+    const decision = decideRedeem({ stored, tenantId: data?.tenantId, now: Date.now(), userDoc, authDisabled: authUser ? authUser.disabled : true });
+    if (!decision.ok) {
+      logger.warn('redeemFileSyncLoginCode refused', { reason: decision.code });
+      throw new HttpsError(decision.code, decision.code);
+    }
+
+    const customToken = await getAuth().createCustomToken(decision.uid);
+    const { token, ttlMillis } = await getAppCheck().createToken(FILE_SYNC_APP_ID, { ttlMillis: LOGIN_APP_CHECK_TTL_MILLIS });
+    logger.info('redeemFileSyncLoginCode', { uid: decision.uid, tenantId: stored?.tenantId });
+    return { customToken, appCheckToken: token, appCheckExpireTimeMillis: Date.now() + ttlMillis, email: authUser?.email ?? '' };
+  },
+);
