@@ -144,6 +144,22 @@ describe('first run', () => {
     expect(readdirNoState()).toEqual(['Vorstand']);
   });
 
+  // first real run (scs, 2026-12-02): older documents store Storage's MD5 (base64) as `hash`, not a SHA-256
+  it('a legacy document whose hash is an MD5 (base64) is downloaded when the MD5 matches', async () => {
+    const legacy = doc('l'.repeat(50), 'Alt', ['g1'], { hash: createHash('md5').update('l'.repeat(50)).digest('base64') });
+    remote.putDoc(legacy, 'l'.repeat(50));
+    await started();
+    expect(read('Vorstand/Alt.txt')).toBe('l'.repeat(50));
+  });
+
+  it('a legacy MD5 that does not match the file is still refused', async () => {
+    const legacy = doc('w'.repeat(50), 'Falsch', ['g1'], { hash: createHash('md5').update('other').digest('base64') });
+    remote.putDoc(legacy, 'w'.repeat(50));
+    await started();
+    expect(existsSync(path.join(root, 'Vorstand/Falsch.txt'))).toBe(false);
+    expect(notes.some((n) => n[1] === DE.sync.downloadFailed('Vorstand/Falsch.txt'))).toBe(true);
+  });
+
   // first real run (scs, 2026-12-02): one document whose file Storage refuses stopped every round
   it('a file Storage refuses is skipped with a notice; the other downloads go on', async () => {
     const big = doc('b'.repeat(300), 'Gross', ['g1']);

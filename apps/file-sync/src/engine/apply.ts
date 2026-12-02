@@ -9,8 +9,8 @@
 // Error policy: `RemoteRefusedError` is handled here (refusal flow). Every other remote error —
 // `RemoteUnavailableError` above all — propagates and stops the run, so nothing is decided on an
 // outage. A failed local rename stops the run too (later actions assume it happened).
-import { randomUUID } from 'node:crypto';
-import { constants as fsConstants, promises as fsp } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { constants as fsConstants, createReadStream, promises as fsp } from 'node:fs';
 import path from 'node:path';
 
 import {
@@ -417,7 +417,7 @@ export class Applier {
         return 'skipped';
       }
       const hash = await hashFile(temp);
-      if (doc.hash && hash !== doc.hash) {
+      if (doc.hash && hash !== doc.hash && !(LEGACY_MD5.test(doc.hash) && (await md5Base64(temp)) === doc.hash)) {
         this.env.notify(`download|${relPath}`, DE.sync.downloadFailed(relPath));
         return 'skipped';
       }
@@ -991,6 +991,18 @@ export class Applier {
     await this.patchDoc(doc, { title, index: getDocumentIndex({ ...doc, title }) });
     return true;
   }
+}
+
+/**
+ * Storage's MD5 in base64 (22 characters + `==`): older documents keep it as `hash`, current ones a
+ * SHA-256 (hex) — first real run against scs, 2026-12-02. A download matches either.
+ */
+const LEGACY_MD5 = /^[A-Za-z0-9+/]{22}==$/;
+
+async function md5Base64(file: string): Promise<string> {
+  const md5 = createHash('md5');
+  for await (const chunk of createReadStream(file)) md5.update(chunk as Buffer);
+  return md5.digest('base64');
 }
 
 // ─── path helpers ─────────────────────────────────────────────────────────────────────────
