@@ -29,7 +29,7 @@ import type { FieldPath } from 'firebase/firestore';
 import { collectionData, docData, fromRef } from 'rxfire/firestore';
 import { catchError, concat, defer, delay, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, ReplaySubject, retry, share, switchMap, tap, timer } from 'rxjs';
 
-import { attestAppCheck, AUTH, ENV, FIRESTORE, isAttested, isFirestoreInitializedCheck, type AppCheckOutcome } from '@okr/shared-config';
+import { attestAppCheck, AUTH, ENV, FIRESTORE, isAttested, isFirestoreInitializedCheck, requestFirestoreStreamRestartInOtherTabs, type AppCheckOutcome } from '@okr/shared-config';
 import { OkrModel, CommentCollection, CommentModel, DbQuery, PersonCollection, PersonModel, UserModel } from "@okr/shared-models";
 import { type BadgeSourceMeta, canWriteTenant, debugData, debugMessage, generateRandomString, getDeletePatch, getFullName, getQuery, isBrowser, removeKeyFromOkrModel, removeUndefinedFields, SYSTEM_TENANT } from '@okr/shared-util-core';
 import { TOAST_LENGTH } from '@okr/shared-constants';
@@ -230,6 +230,10 @@ export class FirestoreService {
             // rejected — and the retry goes out with it unchanged. The cache is valid by the
             // client's own clock (or the SDK would have refreshed it), so only a forced
             // attestation can actually change the outcome.
+            // In a secondary tab of the multi-tab cache that changes nothing: the listener rides on
+            // the PRIMARY tab's stream and its token, so that tab has to restart (throttled, see
+            // firestore-tab-recovery.ts in @okr/shared-config).
+            requestFirestoreStreamRestartInOtherTabs(context);
             return from(attestAppCheck(undefined, true)).pipe(
               tap((outcome) => {
                 if (isAttested(outcome)) {

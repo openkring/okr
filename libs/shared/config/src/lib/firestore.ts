@@ -11,6 +11,7 @@ import {
   persistentMultipleTabManager,
 } from "firebase/firestore";
 import { ENV } from "./env";
+import { registerFirestoreTabRecovery } from "./firestore-tab-recovery";
 
 export const FIRESTORE_EMULATOR_PORT = 8080;
 let isFirestoreInitialized = false;
@@ -227,6 +228,10 @@ export const FIRESTORE = new InjectionToken<Firestore>('Firebase Firestore', {
       mockUserToken: mockUserToken ? 'configured' : 'undefined',
       timestamp: new Date().toISOString(),
     });
+
+    // Only the primary tab of a multi-tab cache holds a stream; a denial seen in another tab can
+    // only be healed there (see firestore-tab-recovery.ts).
+    if (cacheMode === 'persistent-multi-tab') registerFirestoreTabRecovery(firestore);
 
     isFirestoreInitialized = true;
     return firestore;

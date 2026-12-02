@@ -69,12 +69,15 @@ vi.mock('@sentry/angular', () => ({ captureMessage: captureMessageMock }));
 // denied listener, so the tests drive it directly. It answers with an AppCheckOutcome — which of
 // the five the attestation was decides both the retry and whether the failure is worth a ticket.
 const attestAppCheckMock = vi.hoisted(() => vi.fn(async (): Promise<string> => 'refreshed'));
+// The cross-tab nudge to the primary tab (firestore-tab-recovery.ts) — a BroadcastChannel post.
+const requestRestartMock = vi.hoisted(() => vi.fn());
 
 // Keep the real ENV/FIRESTORE injection tokens (and the real `isAttested`, which is a pure
 // projection of the outcome); only force the init guard true.
 vi.mock('@okr/shared-config', async (orig) => {
   const actual = await (orig() as Promise<Record<string, unknown>>);
-  return { ...actual, isFirestoreInitializedCheck: () => true, attestAppCheck: attestAppCheckMock };
+  return { ...actual, isFirestoreInitializedCheck: () => true, attestAppCheck: attestAppCheckMock,
+    requestFirestoreStreamRestartInOtherTabs: requestRestartMock };
 });
 
 import { doc, runTransaction, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
@@ -277,6 +280,17 @@ describe('FirestoreService.searchData', () => {
     expect(attestAppCheckMock).toHaveBeenCalledTimes(1);
     expect(error).not.toHaveBeenCalled();   // recovered, so nothing to report
     error.mockRestore();
+  });
+
+  // 2026-12-02: a new tab's listeners ride on the PRIMARY tab's stream (multi-tab cache), so a
+  // token refreshed here cannot heal them — the denied tab must ask the others to restart.
+  it('asks the other tabs to restart their streams when a listener is denied', async () => {
+    collectionDataMock.mockReturnValue(failsThenEmits(1, [{ okey: 's1' }]));
+    const svc = makeService({ uid: 'u1' });
+
+    await firstValueFrom(svc.searchData('sessions', QUERY, 'startedAt', 'desc'));
+
+    expect(requestRestartMock).toHaveBeenCalledWith(expect.stringContaining('sessions'));
   });
 
   // The budget is bounded: a denial that outlives it is not about the token.
