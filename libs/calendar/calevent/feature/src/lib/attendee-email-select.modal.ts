@@ -1,10 +1,10 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { IonAccordion, IonAccordionGroup, IonAvatar, IonCheckbox, IonContent, IonItem, IonLabel, IonList, IonNote, ModalController } from '@ionic/angular';
+import { IonAccordion, IonAccordionGroup, IonAvatar, IonCheckbox, IonContent, IonItem, IonLabel, IonList, IonNote, ModalController, ToastController } from '@ionic/angular';
 
 import { AvatarInfo } from '@okr/shared-models';
 import { FullNamePipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, Header, ImgDirective } from '@okr/shared-ui';
-import { dismissOverlay } from '@okr/shared-util-angular';
+import { copyToClipboardWithConfirmation, dismissOverlay, showToast } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { AvatarPipe } from '@okr/avatar-ui';
 import { AttendeeEmailCategory } from '@okr/calendar-calevent-util';
@@ -12,14 +12,17 @@ import { AttendeeEmailCategory } from '@okr/calendar-calevent-util';
 /** One accordion of the picker: a non-empty attendee category with its translated name. */
 export type AttendeeEmailGroup = { key: AttendeeEmailCategory; label: string; persons: AvatarInfo[] };
 
-export type AttendeeEmailSelectI18n = { title: string; intro: string; next: string; cancel: string };
+export type AttendeeEmailSelectI18n = { title: string; intro: string; copy: string; conf: string; noEmail: string; cancel: string };
 
 /**
- * Picker for «Email Adressen kopieren»: whose addresses to copy. One accordion per non-empty
- * attendee category (participants, waiting list, undecided, declined); the checkbox in a header
- * selects or clears the whole category, the opened accordion shows its people with avatars to pick
- * one by one. Confirming dismisses with the chosen person keys (role `confirm`). The modal does not
- * inject the store; the caller hands in the groups and the labels.
+ * «Email Adressen kopieren»: whose addresses to copy. One accordion per non-empty attendee
+ * category (participants, waiting list, undecided, declined); the checkbox in a header selects or
+ * clears the whole category, the opened accordion shows its people with avatars to pick one by one.
+ * «Kopieren (n)» copies the main email of every selected person straight to the clipboard and
+ * closes the modal — n counts the distinct addresses, so people without one do not inflate it.
+ * The copy runs inside the click handler: the clipboard needs the user gesture, which an await on
+ * the modal's dismissal would use up. The modal does not inject the store; the caller hands in the
+ * groups, the emails (person key → main email) and the labels.
  */
 @Component({
   selector: 'okr-attendee-email-select-modal',
@@ -35,8 +38,8 @@ export type AttendeeEmailSelectI18n = { title: string; intro: string; next: stri
   template: `
     <okr-header [i18n]="{ title: i18n().title }" [isModal]="true" />
     @if (selected().size > 0) {
-      <okr-change-confirmation [i18n]="{ cancel: i18n().cancel, save: nextLabel() }"
-        (saveClicked)="confirm()" (cancelClicked)="resetSelection()" />
+      <okr-change-confirmation [i18n]="{ cancel: i18n().cancel, save: copyLabel() }"
+        (saveClicked)="copy()" (cancelClicked)="resetSelection()" />
     }
     <ion-content>
       <ion-item lines="none">
@@ -73,13 +76,21 @@ export type AttendeeEmailSelectI18n = { title: string; intro: string; next: stri
 })
 export class AttendeeEmailSelectModal {
   private readonly modalController = inject(ModalController);
+  private readonly toastController = inject(ToastController);
 
   /** The non-empty categories, in display order. */
   public readonly groups = input.required<AttendeeEmailGroup[]>();
+  /** person key → main email; people without an address are missing */
+  public readonly emails = input.required<Record<string, string>>();
   public readonly i18n = input.required<AttendeeEmailSelectI18n>();
 
   protected readonly selected = signal<ReadonlySet<string>>(new Set<string>());
-  protected readonly nextLabel = computed(() => fill(this.i18n().next, { n: this.selected().size }));
+  /** the distinct addresses of the selected people, in selection order */
+  private readonly selectedEmails = computed(() => {
+    const emails = this.emails();
+    return [...new Set([...this.selected()].map(key => emails[key]).filter((e): e is string => !!e))];
+  });
+  protected readonly copyLabel = computed(() => fill(this.i18n().copy, { n: this.selectedEmails().length }));
 
   protected countOf(group: AttendeeEmailGroup): number {
     return group.persons.filter(p => this.selected().has(p.key)).length;
@@ -111,8 +122,13 @@ export class AttendeeEmailSelectModal {
     this.selected.set(new Set<string>());
   }
 
-  protected async confirm(): Promise<void> {
-    if (this.selected().size === 0) return;
-    await dismissOverlay(this.modalController, [...this.selected()], 'confirm');
+  protected async copy(): Promise<void> {
+    const emails = this.selectedEmails();
+    if (emails.length === 0) {
+      await showToast(this.toastController, this.i18n().noEmail);
+      return;
+    }
+    await copyToClipboardWithConfirmation(this.toastController, emails.join(', '), this.i18n().conf);
+    await dismissOverlay(this.modalController, emails, 'confirm');
   }
 }

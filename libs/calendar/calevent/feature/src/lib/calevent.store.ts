@@ -13,7 +13,7 @@ import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, Attendee, AvatarInfo, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, CategoryListModel, CourseModel, GroupModel, InvitationCollection, InvitationModel, TrainerAgreementModel, WorkEntryModel } from '@okr/shared-models';
 import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterDate, isAfterOrEqualDate, isInRollingWindow, nameMatches, pad, prettyFormatDate, publicAppOrigin, removeKeyFromOkrModel, warn, YEAR_ROLLING_WINDOW, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
 import { canOpenGroupChat, groupChatRoomParam } from '@okr/subject-group-util';
-import { confirm, copyToClipboardDeferred, EmailEntry, error, getCcEmailAddresses, getMainEmailAddresses, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
+import { confirm, copyToClipboardDeferred, error, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
 import { getInvitationIndex, type InviteGuestFormData, type InviteGuestI18n, type InvitePersonsFormData, type InvitePersonsI18n } from '@okr/relationship-invitation-util';
 import { yearMatches } from '@okr/shared-categories';
@@ -31,7 +31,7 @@ import { RegressionSelectionModal, showCalEventInfo } from '@okr/calendar-caleve
 import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
 import { createComment } from '@okr/comment-util';
-import { EmailAddressesModal, openReport } from '@okr/shared-ui';
+import { openReport } from '@okr/shared-ui';
 import { isVideoEnabledIn } from '@okr/video-util';
 import { activeFirebaseApp } from '@okr/shared-config';
 import { OnlineMeetingLauncher } from './online-meeting.launcher';
@@ -990,11 +990,13 @@ export const CalEventStore = signalStore(
       },
 
       /**
-       * «Email Adressen kopieren»: first asks whose addresses (AttendeeEmailSelectModal — participants,
-       * waiting list, undecided, declined, each down to single people), then opens the shared
-       * email-address modal (the one of the membership list) with their main email from the address
-       * directory. The cc addresses live in the address vault, which only privileged users may list —
-       * an organiser without that role gets the main addresses only. The caller gates who sees the action.
+       * «Email Adressen kopieren»: asks whose addresses (AttendeeEmailSelectModal — participants,
+       * waiting list, undecided, declined, each down to single people) and copies their main email
+       * right there with «Kopieren (n)». The emails are looked up before the picker opens, because the
+       * clipboard write must happen inside the click. The source is the address directory; a person
+       * whose email is hidden there (a guest invited by email, `usageEmail: Protected`) is read from the
+       * address vault instead — only privileged users may read it, so everybody else gets the directory
+       * emails only. The caller gates who sees the action.
        */
       async copyAttendeeEmails(calevent: CalEventModel): Promise<void> {
         const grouped = groupAttendeesForEmail(calevent);
@@ -1009,40 +1011,43 @@ export const CalEventStore = signalStore(
           await showToast(store.toastController, store.i18n.copy_emails_none());
           return;
         }
+        const emails: Record<string, string> = {};
+        for (const person of groups.flatMap(g => g.persons)) {
+          const email = store.appStore.getDirectoryEntry(`person.${person.key}`)?.favEmail;
+          if (email) emails[person.key] = email;
+        }
+        const missing = [...new Set(groups.flatMap(g => g.persons.map(p => p.key)))].filter(key => !emails[key]);
+        if (missing.length > 0 && hasRole('privileged', store.currentUser())) {
+          try {
+            // 15 keys × 2 tenant values stay within Firestore's 30 disjunctions per query
+            for (let i = 0; i < missing.length; i += 15) {
+              const query = getSystemQuery(store.tenantId());
+              query.push({ key: 'addressChannel', operator: '==', value: 'email' });
+              query.push({ key: 'parentKey', operator: 'in', value: missing.slice(i, i + 15).map(key => `person.${key}`) });
+              const rows = await store.firestoreService.getDataOnce<AddressModel>(AddressCollection, query, 'none');
+              // the favourite row wins; otherwise the first email row of the person
+              for (const row of [...rows].sort((a, b) => Number(!!b.isFavorite) - Number(!!a.isFavorite))) {
+                const key = row.parentKey?.replace(/^person\./, '');
+                if (key && row.email && !emails[key]) emails[key] = row.email;
+              }
+            }
+          } catch (ex) {
+            warn(`CalEventStore.copyAttendeeEmails -> vault: ${ex}`);
+          }
+        }
         const picker = await store.modalController.create({
           component: AttendeeEmailSelectModal,
           componentProps: {
             groups,
+            emails,
             i18n: {
               title: store.i18n.copy_emails_title(), intro: store.i18n.copy_emails_intro(),
-              next: store.i18n.copy_emails_next(), cancel: store.i18n.cancel(),
+              copy: store.i18n.copy_emails_copy(), conf: store.i18n.copy_emails_conf(),
+              noEmail: store.i18n.copy_emails_no_email(), cancel: store.i18n.cancel(),
             },
           },
         });
         await picker.present();
-        const { data, role } = await picker.onWillDismiss<string[]>();
-        if (role !== 'confirm' || !data?.length) return;
-
-        const keys = new Set(data);
-        const persons = store.appStore.allPersons().filter(p => !!p.okey && keys.has(p.okey));
-        const mainEmails = getMainEmailAddresses(persons, p => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
-        let ccEmails: EmailEntry[] = [];
-        if (hasRole('privileged', store.currentUser())) {
-          try {
-            const ccQuery = getSystemQuery(store.tenantId());
-            ccQuery.push({ key: 'addressChannel', operator: '==', value: 'email' });
-            ccQuery.push({ key: 'isCc', operator: '==', value: true });
-            const allCc = await store.firestoreService.getDataOnce<AddressModel>(AddressCollection, ccQuery, 'none');
-            ccEmails = getCcEmailAddresses(persons, allCc);
-          } catch (ex) {
-            warn(`CalEventStore.copyAttendeeEmails -> cc: ${ex}`);
-          }
-        }
-        const modal = await store.modalController.create({
-          component: EmailAddressesModal,
-          componentProps: { mainEmails, ccEmails, canChange: false },
-        });
-        await modal.present();
       },
 
       /** Comments/documents on the event the user has not looked at yet — the list badge. */
