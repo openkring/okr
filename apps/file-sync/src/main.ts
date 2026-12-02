@@ -10,8 +10,9 @@ import { runCli, type CliDeps } from './cli';
 import { DEFAULT_CONFIG_PATH, keychainAccount, type TenantEntry } from './config';
 import { startDaemon } from './daemon';
 import { TenantSync } from './engine/tenant-sync';
-import { keychainDelete, keychainGet, KeychainUnavailableError } from './keychain';
+import { keychainDelete, keychainGet } from './keychain';
 import { createLocalAdapter } from './local/local-adapter';
+import { acquireLock, lockPath } from './lock';
 import { createLogger } from './log';
 import { readPassword } from './prompt';
 import { openSession, signIn } from './remote/firebase';
@@ -35,12 +36,12 @@ const deps: CliDeps = {
     }
   },
   async keychainState(entry) {
-    try {
-      return (await keychainGet(keychainAccount(entry))) === undefined ? 'not-signed-in' : 'signed-in';
-    } catch (error) {
-      if (error instanceof KeychainUnavailableError) return 'locked';
-      throw error;
-    }
+    return (await keychainGet(keychainAccount(entry))) === undefined ? 'not-signed-in' : 'signed-in';
+  },
+  acquireLock() {
+    const lock = acquireLock(lockPath(DEFAULT_CONFIG_PATH, home));
+    if (lock.ok) process.once('exit', lock.release);
+    return lock;
   },
   deleteLogin: (entry) => keychainDelete(keychainAccount(entry)),
   uid: process.getuid?.() ?? 0,

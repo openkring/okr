@@ -22,6 +22,13 @@ describe('plistText', () => {
     expect(text).toMatch(/<key>KeepAlive<\/key>\s*<true\/>/);
   });
 
+  it('escapes < and " in paths', () => {
+    const t = plistText({ nodePath: '/a<b/node', scriptPath: '/c"d/main.js', logDir: '/l' });
+    expect(t).toContain('/a&lt;b/node');
+    expect(t).toContain('/c&quot;d/main.js');
+    expect(t).not.toContain('/a<b');
+  });
+
   it('sends stdout and stderr into the log directory', () => {
     expect(text).toContain('<key>StandardOutPath</key>');
     expect(text).toContain('/Users/x/Library/Logs/Kring/file-sync.out.log');

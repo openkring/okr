@@ -55,14 +55,38 @@ afterEach(async () => {
 });
 
 describe('daemon', () => {
-  it('creates the tenant folder at setup, starts the tenants that are not paused, and writes the status file', async () => {
+  it('starts the tenants that are not paused and writes the status file', async () => {
     config([tenant('scs'), tenant('kring', { paused: true })]);
     const d = start();
     await d.tick();
     expect(events.filter((e) => !e.startsWith('log'))).toEqual(['start scs']);
-    expect(existsSync(path.join(root(), 'scs'))).toBe(true);
     expect(existsSync(path.join(root(), 'kring'))).toBe(false);
     expect(readStatusFile(configPath(), home)).toEqual({ pid: 4242, updatedAt: 777, tenants: { scs: { conflicts: ['c'], rejected: [], refused: [] } } });
+  });
+
+  it('does not create a missing tenant folder: the real engine pauses with root-missing', async () => {
+    const { createLocalAdapter } = await import('./local/local-adapter');
+    const { TenantSync } = await import('./engine/tenant-sync');
+    const { FakeRemoteAdapter } = await import('./testing/fake-remote-adapter');
+    config([tenant('scs')]);
+    const engines: InstanceType<typeof TenantSync>[] = [];
+    const d = startDaemon({
+      configPath: configPath(), home, pollMs: 3_600_000, logger: { line: () => undefined },
+      createSync: (entry, cfg) => {
+        const sync = new TenantSync({
+          tenantId: entry.tenantId,
+          remote: new FakeRemoteAdapter({ uid: 'u', personKey: 'p', firstName: 'A', lastName: 'B', roles: { registered: true }, tenantId: 'scs' }, 'scs'),
+          local: createLocalAdapter({ tenantRoot: path.join(cfg.root, entry.tenantId), osascript: async () => undefined }),
+        });
+        engines.push(sync);
+        return { sync, close: async () => undefined };
+      },
+    });
+    daemons.push(d);
+    await d.tick();
+    await engines[0].reconcileNow();
+    expect(engines[0].status().paused).toBe('root-missing');
+    expect(existsSync(path.join(root(), 'scs'))).toBe(false);
   });
 
   it('follows the config: pause stops a tenant, resume starts it again, a removed tenant stops', async () => {
@@ -81,6 +105,7 @@ describe('daemon', () => {
 
   it('does not recreate a tenant folder that vanished while running', async () => {
     config([tenant('scs')]);
+    mkdirSync(path.join(root(), 'scs'), { recursive: true });
     const d = start();
     await d.tick();
     rmSync(path.join(root(), 'scs'), { recursive: true });

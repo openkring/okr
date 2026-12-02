@@ -17,10 +17,12 @@ import {
   STATE_DIR_NAME,
   type TenantEntry,
 } from './config';
-import { readStatusFile, RELOAD_MARKER, RESUME_MARKER, STATUS_FRESH_MS, tenantRoot, writeMarker } from './daemon';
+import { readStatusFile, RESUME_MARKER, STATUS_FRESH_MS, type TenantStatusEntry, tenantRoot, writeMarker } from './daemon';
 import { STATE_FILE } from './engine/state-store';
 import { DE } from './i18n/de';
-import { installAgent, type LaunchctlRunner, uninstallAgent } from './launchd';
+import { KeychainUnavailableError } from './keychain';
+import { installAgent, LaunchctlError, type LaunchctlRunner, uninstallAgent } from './launchd';
+import type { LockResult } from './lock';
 
 export type KeychainState = 'signed-in' | 'not-signed-in' | 'locked';
 
@@ -32,10 +34,13 @@ export interface CliDeps {
   readPassword(prompt: string): Promise<string>;
   /** Signs in for one tenant entry (the session lands in the Keychain). Rejects with an Error whose `code` is the Firebase code. */
   signIn(entry: TenantEntry, password: string): Promise<void>;
+  /** Throws KeychainUnavailableError when the Keychain cannot be used. */
   keychainState(entry: TenantEntry): Promise<KeychainState>;
   deleteLogin(entry: TenantEntry): Promise<void>;
   /** The long-running part of `run`; resolves when the program is told to stop. */
   runDaemon(): Promise<void>;
+  /** Takes the single-instance lock of this macOS user (`run` and `repair` need it). */
+  acquireLock(): LockResult;
   launchctl?: LaunchctlRunner;
   uid: number;
   nodePath: string;
@@ -215,7 +220,8 @@ async function resume(tenantId: string, deps: CliDeps): Promise<number> {
   const config = readConfig(deps);
   requireTenant(config, tenantId);
   setPaused(config as Config, tenantId, false, deps);
-  // a running program also clears a safety brake; without one, the next start reads the state itself
+  // the marker is how a running program learns of it (it then also clears a safety brake); if none
+  // runs, the marker waits and the next `run` acts on it right after it starts
   writeMarker(config as Config, tenantId, RESUME_MARKER);
   deps.out(DE.cli.resumed(tenantId));
   return 0;
@@ -230,16 +236,28 @@ async function repair(tenantId: string, deps: CliDeps): Promise<number> {
     deps.err(DE.cli.repairNoRoot(folder));
     return 1;
   }
-  const dir = join(folder, STATE_DIR_NAME);
-  const state = join(dir, STATE_FILE);
-  const moved = existsSync(state);
-  mkdirSync(dir, { recursive: true });
-  if (moved) {
-    const stamp = new Date((deps.now ?? Date.now)()).toISOString().replace(/[:.]/g, '-');
-    renameSync(state, `${state}.broken-${stamp}`);
+  // never race a running program: it would overwrite the new state with its own
+  const lock = deps.acquireLock();
+  if (!lock.ok) {
+    deps.err(DE.cli.repairDaemonRunning(lock.pid));
+    return 1;
   }
-  writeFileSync(state, JSON.stringify({ version: 1, base: [], names: [], refused: [], readOnly: [], firstRunAfterRepair: true }), { mode: 0o600 });
-  writeMarker(config as Config, tenantId, RELOAD_MARKER);
+  let moved: boolean;
+  try {
+    const dir = join(folder, STATE_DIR_NAME);
+    const state = join(dir, STATE_FILE);
+    moved = existsSync(state);
+    mkdirSync(dir, { recursive: true });
+    if (moved) {
+      const stamp = new Date((deps.now ?? Date.now)()).toISOString().replace(/[:.]/g, '-');
+      renameSync(state, `${state}.broken-${stamp}`);
+    }
+    const temp = `${state}.${process.pid}.tmp`;
+    writeFileSync(temp, JSON.stringify({ version: 1, base: [], names: [], refused: [], readOnly: [], firstRunAfterRepair: true }), { mode: 0o600 });
+    renameSync(temp, state);
+  } finally {
+    lock.release();
+  }
   deps.out(DE.cli.repaired(tenantId, moved));
   return 0;
 }
@@ -247,6 +265,31 @@ async function repair(tenantId: string, deps: CliDeps): Promise<number> {
 function formatWhen(ms: number, now: number): string {
   const minutes = Math.round((now - ms) / 60_000);
   return minutes < 1 ? 'gerade eben' : `vor ${minutes} Min.`;
+}
+
+async function statusOfTenant(entry: TenantEntry, live: TenantStatusEntry | undefined, now: number, deps: CliDeps): Promise<void> {
+  let keychain: KeychainState;
+  try {
+    keychain = await deps.keychainState(entry);
+  } catch (error) {
+    if (!(error instanceof KeychainUnavailableError)) throw error;
+    keychain = 'locked';
+  }
+  let state: string;
+  if (keychain === 'locked') state = DE.status.keychainLocked;
+  else if (keychain === 'not-signed-in') state = DE.status.notSignedIn;
+  else if (entry.paused) state = DE.status.pausedByYou;
+  else if (!live) state = DE.status.notRunning;
+  else if (live.paused) state = DE.status.paused[live.paused];
+  else state = DE.status.running;
+  deps.out(DE.status.tenant(entry.tenantId, entry.email, state));
+  if (live?.error) deps.out(`  ${DE.status.problem(live.error)}`);
+  if (live?.lastReconcileAt) deps.out(`  ${DE.status.lastRun(formatWhen(live.lastReconcileAt, now))}`);
+  for (const [heading, paths] of [[DE.status.conflicts, live?.conflicts], [DE.status.rejected, live?.rejected], [DE.status.refused, live?.refused]] as const) {
+    if (!paths?.length) continue;
+    deps.out(`  ${heading}`);
+    for (const p of paths) deps.out(DE.status.path(p));
+  }
 }
 
 async function status(deps: CliDeps): Promise<number> {
@@ -262,22 +305,10 @@ async function status(deps: CliDeps): Promise<number> {
   if (!daemonUp) deps.out(DE.status.daemonDown);
 
   for (const entry of config.tenants) {
-    const keychain = await deps.keychainState(entry);
-    const live = daemonUp ? file?.tenants[entry.tenantId] : undefined;
-    let state: string;
-    if (keychain === 'locked') state = DE.status.keychainLocked;
-    else if (keychain === 'not-signed-in') state = DE.status.notSignedIn;
-    else if (entry.paused) state = DE.status.pausedByYou;
-    else if (!live) state = DE.status.notRunning;
-    else if (live.paused) state = DE.status.paused[live.paused];
-    else state = DE.status.running;
-    deps.out(DE.status.tenant(entry.tenantId, entry.email, state));
-    if (live?.error) deps.out(`  ${DE.status.problem(live.error)}`);
-    if (live?.lastReconcileAt) deps.out(`  ${DE.status.lastRun(formatWhen(live.lastReconcileAt, now))}`);
-    for (const [heading, paths] of [[DE.status.conflicts, live?.conflicts], [DE.status.rejected, live?.rejected], [DE.status.refused, live?.refused]] as const) {
-      if (!paths?.length) continue;
-      deps.out(`  ${heading}`);
-      for (const p of paths) deps.out(DE.status.path(p));
+    try {
+      await statusOfTenant(entry, daemonUp ? file?.tenants[entry.tenantId] : undefined, now, deps);
+    } catch (error) {
+      deps.out(DE.status.tenant(entry.tenantId, entry.email, DE.status.unknown(error instanceof Error ? error.message : String(error))));
     }
   }
   return 0;
@@ -288,8 +319,8 @@ async function install(deps: CliDeps): Promise<number> {
     const file = await installAgent({ home: deps.home, uid: deps.uid, launchctl: deps.launchctl, nodePath: deps.nodePath, scriptPath: deps.scriptPath });
     deps.out(DE.cli.installed(file));
     return 0;
-  } catch {
-    deps.err(DE.cli.launchctlFailed);
+  } catch (error) {
+    deps.err(error instanceof LaunchctlError ? DE.cli.launchctlFailed : DE.cli.installFailed(error instanceof Error ? error.message : String(error)));
     return 1;
   }
 }
@@ -326,14 +357,27 @@ export async function runCli(argv: string[], deps: CliDeps): Promise<number> {
         deps.out(DE.cli.uninstalled);
         return 0;
       case 'run':
-        await deps.runDaemon();
+      {
+        const lock = deps.acquireLock();
+        if (!lock.ok) {
+          deps.err(DE.cli.alreadyRunning(lock.pid));
+          return 1;
+        }
+        try {
+          await deps.runDaemon();
+        } finally {
+          lock.release();
+        }
         return 0;
+      }
     }
   } catch (error) {
     if (error instanceof ConfigError) {
       deps.err(error.message);
       return 1;
     }
-    throw error;
+    // never a stack trace on the terminal
+    deps.err(DE.cli.unexpected(error instanceof Error ? error.message : String(error)));
+    return 1;
   }
 }

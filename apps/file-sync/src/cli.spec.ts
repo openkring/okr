@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type CliDeps, type KeychainState, parseArgs, runCli } from './cli';
 import { type TenantEntry } from './config';
 import { statusFilePath } from './daemon';
+import { KeychainUnavailableError } from './keychain';
+import { acquireLock, lockPath } from './lock';
 import { DE } from './i18n/de';
 
 const FIREBASE = { apiKey: 'k', authDomain: 'a.firebaseapp.com', projectId: 'p', storageBucket: 'b.appspot.com', appId: '1:2:web:3' };
@@ -19,6 +21,11 @@ let password: string;
 let keychain: KeychainState;
 let launchctl: string[][];
 let now: number;
+const LIVE_PID = 99999;
+const holdLock = (pid: number) => {
+  mkdirSync(path.dirname(lockPath(configPath(), home)), { recursive: true });
+  writeFileSync(lockPath(configPath(), home), JSON.stringify({ pid, startedAt: 1 }));
+};
 
 const configPath = () => path.join(home, 'cfg/file-sync.json');
 const root = () => path.join(home, 'Kring');
@@ -34,6 +41,7 @@ function deps(extra: Partial<CliDeps> = {}): CliDeps {
     keychainState: async () => keychain,
     deleteLogin: async () => undefined,
     runDaemon: async () => undefined,
+    acquireLock: () => acquireLock(lockPath(configPath(), home), { isAlive: (pid) => pid === LIVE_PID }),
     launchctl: async (a) => void launchctl.push(a),
     uid: 501,
     nodePath: '/n/node',
@@ -177,8 +185,27 @@ describe('repair', () => {
     expect(names.filter((n) => n.startsWith('state.json.broken-'))).toHaveLength(1);
     expect(readFileSync(path.join(dir, names.find((n) => n.startsWith('state.json.broken-')) as string), 'utf8')).toBe('{broken');
     expect(JSON.parse(readFileSync(path.join(dir, 'state.json'), 'utf8'))).toEqual({ version: 1, base: [], names: [], refused: [], readOnly: [], firstRunAfterRepair: true });
-    expect(names).toContain('reload.request');
+    expect(existsSync(lockPath(configPath(), home))).toBe(false);
     expect(out).toEqual([DE.cli.repaired('scs', true)]);
+  });
+
+  it('refuses while a live program holds the lock, and touches nothing', async () => {
+    writeConfig([tenant('scs')]);
+    const dir = path.join(root(), 'scs/.file-sync');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'state.json'), '{broken');
+    holdLock(LIVE_PID);
+    expect(await runCli(['repair', 'scs'], deps())).toBe(1);
+    expect(err).toEqual([DE.cli.repairDaemonRunning(LIVE_PID)]);
+    expect(readFileSync(path.join(dir, 'state.json'), 'utf8')).toBe('{broken');
+  });
+
+  it('works over a stale lock and releases the lock afterwards', async () => {
+    writeConfig([tenant('scs')]);
+    mkdirSync(path.join(root(), 'scs'), { recursive: true });
+    holdLock(12345);
+    expect(await runCli(['repair', 'scs'], deps())).toBe(0);
+    expect(existsSync(lockPath(configPath(), home))).toBe(false);
   });
 
   it('works without a state file, and refuses when the tenant folder is gone', async () => {
@@ -253,7 +280,41 @@ describe('status', () => {
   });
 });
 
+describe('status robustness', () => {
+  it('a locked Keychain shows as such', async () => {
+    writeConfig([tenant('scs')]);
+    await runCli(['status'], deps({ keychainState: async () => { throw new KeychainUnavailableError(); } }));
+    expect(out.join('\n')).toContain(DE.status.keychainLocked);
+  });
+
+  it('an unexpected error for one tenant becomes «unbekannt», the others are still shown', async () => {
+    writeConfig([tenant('scs'), tenant('kring')]);
+    const code = await runCli(['status'], deps({ keychainState: async (e) => { if (e.tenantId === 'scs') throw new Error('kaputt'); return 'signed-in'; } }));
+    expect(code).toBe(0);
+    expect(out).toContain(DE.status.tenant('scs', 'scs@x.ch', DE.status.unknown('kaputt')));
+    expect(out.some((l) => l.startsWith('kring ('))).toBe(true);
+  });
+
+  it('an unexpected top-level error is one German line and exit 1, never a stack', async () => {
+    writeConfig([tenant('scs')]);
+    writeFileSync(statusFilePath(configPath(), home), '{}');
+    const code = await runCli(['pause', 'scs'], deps({ configPath: path.join(home, 'cfg') })); // a directory: unreadable as a file
+    expect(code).toBe(1);
+    expect(err).toHaveLength(1);
+    expect(err[0]).not.toContain('\n');
+  });
+});
+
 describe('install and uninstall', () => {
+  it('a plist that cannot be written has its own message, not the launchctl one', async () => {
+    const blocked = path.join(home, 'blocked');
+    writeFileSync(blocked, 'x');
+    expect(await runCli(['install'], deps({ home: blocked }))).toBe(1);
+    expect(err).toHaveLength(1);
+    expect(err[0]).toContain(DE.cli.installFailed('').trim());
+    expect(err[0]).not.toBe(DE.cli.launchctlFailed);
+  });
+
   it('install writes the agent under the given home and loads it; uninstall removes it', async () => {
     expect(await runCli(['install'], deps())).toBe(0);
     const plist = path.join(home, 'Library/LaunchAgents/ch.kring.file-sync.plist');
@@ -273,7 +334,23 @@ describe('install and uninstall', () => {
 });
 
 describe('run', () => {
-  it('hands over to the daemon', async () => {
+  it('hands over to the daemon and releases the lock afterwards', async () => {
+    let ran = false;
+    expect(await runCli(['run'], deps({ runDaemon: async () => { ran = true; expect(existsSync(lockPath(configPath(), home))).toBe(true); } }))).toBe(0);
+    expect(ran).toBe(true);
+    expect(existsSync(lockPath(configPath(), home))).toBe(false);
+  });
+
+  it('refuses a second instance', async () => {
+    holdLock(LIVE_PID);
+    let ran = false;
+    expect(await runCli(['run'], deps({ runDaemon: async () => void (ran = true) }))).toBe(1);
+    expect(ran).toBe(false);
+    expect(err).toEqual([DE.cli.alreadyRunning(LIVE_PID)]);
+  });
+
+  it('takes over the lock of a process that is gone', async () => {
+    holdLock(12345);
     let ran = false;
     expect(await runCli(['run'], deps({ runDaemon: async () => void (ran = true) }))).toBe(0);
     expect(ran).toBe(true);

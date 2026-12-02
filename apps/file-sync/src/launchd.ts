@@ -20,6 +20,14 @@ export const runLaunchctl: LaunchctlRunner = (args) =>
     execFile('/bin/launchctl', args, (error) => (error ? reject(new Error(`launchctl ${args[0]} failed`)) : resolve()));
   });
 
+/** The `launchctl` call itself failed (as opposed to writing the plist). */
+export class LaunchctlError extends Error {
+  public constructor() {
+    super('launchctl failed');
+    this.name = 'LaunchctlError';
+  }
+}
+
 export function plistPath(home = homedir()): string {
   return join(home, 'Library', 'LaunchAgents', `${AGENT_LABEL}.plist`);
 }
@@ -84,7 +92,9 @@ export async function installAgent(env: LaunchdEnv): Promise<string> {
   mkdirSync(logs, { recursive: true });
   writeFileSync(file, plistText({ nodePath: env.nodePath, scriptPath: env.scriptPath, logDir: logs }));
   await launchctl(['bootout', `gui/${env.uid}/${AGENT_LABEL}`]).catch(() => undefined); // not loaded yet
-  await launchctl(['bootstrap', `gui/${env.uid}`, file]);
+  await launchctl(['bootstrap', `gui/${env.uid}`, file]).catch(() => {
+    throw new LaunchctlError();
+  });
   return file;
 }
 

@@ -53,13 +53,18 @@ export const DE = {
     resumed: (tenantId: string) => `Der Abgleich für «${tenantId}» läuft weiter.`,
     repaired: (tenantId: string, moved: boolean) =>
       moved
-        ? `Die beschädigte Übersicht von «${tenantId}» liegt jetzt beiseite. Der nächste Lauf gleicht nur ab: Er lädt und lädt hoch, löscht aber nichts.`
+        ? `Die beschädigte Übersicht von «${tenantId}» liegt jetzt beiseite. Der nächste Start gleicht nur ab: Er lädt und lädt hoch, löscht aber nichts.`
         : `Für «${tenantId}» gab es keine Übersicht. Der nächste Lauf gleicht nur ab und löscht nichts.`,
     repairNoRoot: (folder: string) => `Der Ordner ${folder} fehlt. Leg ihn wieder an oder stell ihn wieder her, bevor du etwas reparierst.`,
     installed: (file: string) => `Der Abgleich startet jetzt bei jeder Anmeldung am Mac. Eingerichtet in ${file}.`,
     uninstalled: 'Der automatische Start ist beendet. Dein Ordner und deine Einstellungen bleiben unverändert.',
     launchctlFailed: 'Der automatische Start liess sich nicht einrichten. Melde dich am Mac normal an (nicht über SSH) und versuche es noch einmal.',
     noTenants: 'Es ist noch kein Mandant eingerichtet. Richte einen mit «file-sync login <Mandant> <E-Mail>» ein.',
+    alreadyRunning: (pid: number) => `Der Abgleich läuft schon${pid ? ` (Prozess ${pid})` : ''}. Auf diesem Mac darf er nur einmal laufen.`,
+    repairDaemonRunning: (pid: number) =>
+      `Halte die Synchronisierung zuerst an${pid ? ` (Prozess ${pid})` : ''}: Beende «file-sync run» oder, wenn der Abgleich als Dienst läuft, «file-sync uninstall» (oder «launchctl bootout gui/<deine Benutzernummer>/ch.kring.file-sync»). Dann versuche es noch einmal.`,
+    installFailed: (reason: string) => `Der automatische Start konnte nicht eingerichtet werden: ${reason}`,
+    unexpected: (reason: string) => `Das hat nicht geklappt: ${reason}`,
     running: (tenantId: string) => `Der Abgleich für «${tenantId}» läuft.`,
   },
 
@@ -71,6 +76,7 @@ export const DE = {
     notSignedIn: 'nicht angemeldet (melde dich mit «file-sync login» an)',
     keychainLocked: 'Schlüsselbund gesperrt (entsperre ihn)',
     notRunning: 'läuft gerade nicht',
+    unknown: (reason: string) => `unbekannt (${reason})`,
     paused: {
       brake: 'angehalten: Sicherheitsbremse, es wären sehr viele Dateien gelöscht worden (prüfe den Ordner, dann «file-sync resume»)',
       'root-missing': 'angehalten: der Ordner fehlt',

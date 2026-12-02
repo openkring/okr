@@ -18,8 +18,26 @@ Damit der Abgleich bei jeder Anmeldung am Mac von selbst startet:
 node dist/apps/file-sync/main.js install      # schreibt ~/Library/LaunchAgents/ch.kring.file-sync.plist
 ```
 
-`install` richtet den Pfad zu `node` und zu `main.js` fest ein. Wenn du den Ordner `dist/` verschiebst,
-führe `install` noch einmal aus.
+`install` trägt den Pfad zu `node` und zu `main.js` fest in die Datei ein. Führe `install` noch einmal aus,
+wenn du `dist/` verschiebst oder die Node-Version wechselst (Update, nvm). Sonst findet der Dienst sein
+Programm nicht mehr.
+
+## Aufrufen
+
+Die Befehle unten heißen kurz `file-sync …`. Auf deinem Mac rufst du sie so auf:
+
+```sh
+node /voller/Pfad/zu/dist/apps/file-sync/main.js status
+```
+
+oder du legst einmal einen Alias an (in `~/.zshrc`):
+
+```sh
+alias file-sync='node /voller/Pfad/zu/dist/apps/file-sync/main.js'
+```
+
+Der Abgleich läuft pro Mac-Benutzer nur einmal (Sperrdatei `file-sync.lock` neben den Einstellungen). Ein zweites
+`file-sync run` wird abgelehnt.
 
 ## Anmelden
 
@@ -46,6 +64,7 @@ Weitere Mandanten kommen mit `file-sync add-tenant <Mandant> <E-Mail>` dazu.
 | Protokoll (eine Zeile pro Aktion, ab 5 MB `file-sync.log.1`) | `~/Library/Logs/Kring/file-sync.log` |
 | Ausgabe des Hintergrunddienstes | `~/Library/Logs/Kring/file-sync.out.log`, `file-sync.err.log` |
 | Dateien | `<root>/<Mandant>/` |
+| Sperrdatei (ein Abgleich pro Benutzer) | `~/Library/Application Support/Kring/file-sync.lock` |
 | Übersicht des Abgleichs | `<root>/<Mandant>/.file-sync/` (nicht anfassen) |
 
 Im Protokoll stehen Pfade und Aktionen, nie Dateiinhalte, Anmeldungen oder Passwörter.
@@ -60,7 +79,8 @@ file-sync repair <Mandant>  # legt eine beschädigte Übersicht beiseite (state.
 file-sync logout <Mandant>  # löscht die gespeicherte Anmeldung
 ```
 
-`repair` startet den nächsten Lauf mit einer leeren Übersicht, die nur hinzufügt: Es lädt herunter und lädt hoch,
+`repair` verweigert die Arbeit, solange der Abgleich läuft. Halte ihn zuerst an (`file-sync uninstall` oder Ctrl-C in
+`file-sync run`). `repair` startet den nächsten Lauf mit einer leeren Übersicht, die nur hinzufügt: Es lädt herunter und lädt hoch,
 löscht und archiviert aber nichts. Nutze es, wenn `status` «Übersicht beschädigt» meldet.
 
 ## Anhalten und beenden

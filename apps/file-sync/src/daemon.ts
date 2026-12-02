@@ -133,8 +133,7 @@ export function startDaemon(options: DaemonOptions): Daemon {
       }
       for (const [tenantId, entry] of wanted) {
         if (active.has(tenantId)) continue;
-        // setup, not recovery: a tenant folder that disappears later is the engine's «root-missing»
-        mkdirSync(tenantRoot(config, tenantId), { recursive: true });
+        // never creates the tenant folder: only login/add-tenant do. A missing one is the engine's «root-missing».
         const running = options.createSync(entry, config, (line) => options.logger.line(tenantId, line));
         const starting = running.sync.start().catch((error: unknown) => options.logger.line(tenantId, `error ${(error as Error).message}`));
         active.set(tenantId, { entry: JSON.stringify(entry), running, starting });
