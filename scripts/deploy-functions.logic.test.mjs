@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, mainSkeleton, packageName, parseExports, planDeploy,
-  resolveDefinition, resolveSpecifier, stableStringify } from './deploy-functions.logic.mjs';
+import { runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy,
+  resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
 
@@ -68,6 +68,38 @@ test('closure follows static, require and dynamic imports and collects externals
   const { files, externals } = closure(inputs, ['fn.ts']);
   assert.deepEqual([...files].sort(), ['fn.ts', 'heavy.ts', 'node_modules/x/index.js', 'util.ts']);
   assert.deepEqual([...externals].sort(), ['@sparticuz/chromium', 'firebase-admin']);
+});
+
+// A split metafile: module m1 loads its entry, a static chunk and a dynamic chunk; m2 loads its entry only.
+const splitOutputs = {
+  'dist/fn-m1.js': { entryPoint: 'split:fn-m1', imports: [{ path: 'dist/fn-chunk-A.js', kind: 'import-statement' }, { path: 'pdfkit', kind: 'require-call', external: true }],
+    inputs: { 'split:fn-m1': { bytesInOutput: 40 }, 'm1.ts': { bytesInOutput: 300 }, 'models/index.ts': { bytesInOutput: 0 } } },
+  'dist/fn-chunk-A.js': { imports: [{ path: 'dist/fn-chunk-B.js', kind: 'dynamic-import' }], inputs: { 'models/person.ts': { bytesInOutput: 120 } } },
+  'dist/fn-chunk-B.js': { imports: [], inputs: { 'heavy.ts': { bytesInOutput: 900 } } },
+  'dist/fn-m2.js': { entryPoint: 'split:fn-m2', imports: [], inputs: { 'm2.ts': { bytesInOutput: 50 }, 'models/account.ts': { bytesInOutput: 80 } } },
+};
+
+test('loadedFiles collects the code-emitting files of an entry and every chunk it reaches, static or dynamic', () => {
+  assert.deepEqual([...loadedFiles(splitOutputs, 'split:fn-m1')].sort(), ['heavy.ts', 'm1.ts', 'models/person.ts', 'split:fn-m1']);
+  assert.deepEqual([...loadedFiles(splitOutputs, 'split:fn-m2')].sort(), ['m2.ts', 'models/account.ts']);
+  assert.equal(loadedFiles(splitOutputs, 'split:fn-none'), null);
+});
+
+test('runtimeClosure drops barrel-reachable models that esbuild left out, and their externals', () => {
+  const inputs = {
+    'm1.ts': { imports: [{ path: 'models/index.ts' }, { path: 'heavy.ts' }] },
+    'models/index.ts': { imports: [{ path: 'models/person.ts' }, { path: 'models/account.ts' }] },
+    'models/person.ts': { imports: [] },
+    'models/account.ts': { imports: [{ path: 'decimal.js/x', external: true }] },
+    'heavy.ts': { imports: [{ path: '@sparticuz/chromium', external: true }] },
+  };
+  const imported = closure(inputs, ['m1.ts']).files;
+  assert.ok(imported.has('models/account.ts'), 'the import graph reaches every model');
+  const { files, externals } = runtimeClosure(inputs, imported, loadedFiles(splitOutputs, 'split:fn-m1'));
+  assert.deepEqual([...files].sort(), ['heavy.ts', 'm1.ts', 'models/person.ts']);
+  assert.deepEqual([...externals], ['@sparticuz/chromium']);
+  // a file m2 loads but m1 cannot reach stays out of m1, and vice versa
+  assert.deepEqual([...runtimeClosure(inputs, new Set(['m2.ts', 'models/person.ts']), loadedFiles(splitOutputs, 'split:fn-m2')).files], ['m2.ts']);
 });
 
 test('packageName keeps the scope', () => {
@@ -140,6 +172,21 @@ test('planDeploy redeploys a function whose pinned secret has a newer version', 
 test('planDeploy honours named functions and --all', () => {
   assert.deepEqual(planDeploy({ local: { f: want }, live: { f: live() }, state: { f: rec }, forced: ['f'] }).deploy[0].reasons, ['named']);
   assert.deepEqual(planDeploy({ local: { f: want }, live: { f: live() }, state: { f: rec }, all: true }).deploy[0].reasons, ['--all']);
+});
+
+test('planDeploy re-records a function whose record matches the legacy recipe instead of deploying it', () => {
+  const v2 = { ...want, hash: 'n1', src: 'ns1', global: 'ng1' };
+  const plan = planDeploy({
+    local: { same: v2, changed: v2, foreign: v2, current: v2 },
+    live: { same: live(), changed: live(), foreign: live({ labels: { 'firebase-functions-hash': 'other' } }), current: live() },
+    state: { same: rec, changed: rec, foreign: rec, current: { ...v2, fbHash: 'fb1' } }, // current: already recorded under v2
+    legacy: { same: { hash: 'h1' }, changed: { hash: 'h-other' }, foreign: { hash: 'h1' }, current: { hash: 'h1' } },
+  });
+  assert.deepEqual(plan.migrate, ['same']);
+  assert.deepEqual(plan.skip.map((s) => s.name).sort(), ['current', 'same']);
+  const why = Object.fromEntries(plan.deploy.map((d) => [d.name, d.reasons]));
+  assert.deepEqual(why.changed, ['code', 'shared setup']);
+  assert.deepEqual(why.foreign, ['deployed outside this script since']);
 });
 
 test('adoptable needs a live revision newer than every source change and a clean tree', () => {

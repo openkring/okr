@@ -120,7 +120,8 @@ async function split({ repoRoot, distDir, meta, manifest, project }) {
   if (problems.length) throw new Error(`Modules that do not load on their own:\n  ${problems.join('\n  ')}`);
 
   const bytes = files.reduce((sum, f) => sum + statSync(join(distDir, f)).size, 0);
-  return { modules: modules.length, files: files.length, bytes, max };
+  // plan + outputs: which files each module loads, for the change detection (deploy-functions.logic.mjs loadedFiles).
+  return { modules: modules.length, files: files.length, bytes, max, plan: modules, outputs: result.metafile.outputs };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
