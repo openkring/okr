@@ -2162,6 +2162,10 @@
     "marketplace": {
       "label": "Marktplatz",
       "description": "Die offenen Inserate eines Marktplatzes als Karten, mit Button für ein neues Inserat"
+    },
+    "files": {
+      "label": "Dateien",
+      "description": "Eine gespeicherte Dateiansicht eines Ordners"
     }
   },
   "sankey": {

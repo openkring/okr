@@ -2162,6 +2162,10 @@
     "marketplace": {
       "label": "Marché",
       "description": "Les annonces ouvertes d’un marché sous forme de cartes, avec un bouton pour une nouvelle annonce"
+    },
+    "files": {
+      "label": "Fichiers",
+      "description": "Une vue enregistrée des fichiers d’un dossier"
     }
   },
   "sankey": {

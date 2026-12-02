@@ -2162,6 +2162,10 @@
     "marketplace": {
       "label": "Mercato",
       "description": "Gli annunci aperti di un mercato come schede, con un pulsante per un nuovo annuncio"
+    },
+    "files": {
+      "label": "File",
+      "description": "Una vista salvata dei file di una cartella"
     }
   },
   "sankey": {

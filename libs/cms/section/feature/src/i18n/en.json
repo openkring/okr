@@ -2162,6 +2162,10 @@
     "marketplace": {
       "label": "Marketplace",
       "description": "The open listings of a marketplace as cards, with a button for a new listing"
+    },
+    "files": {
+      "label": "Files",
+      "description": "A saved file view of a folder"
     }
   },
   "sankey": {
