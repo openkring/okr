@@ -143,28 +143,28 @@ export function placeAndDate(senderZipCity: string, now: Date): string {
 }
 
 /**
- * One letter as HTML, A4 with no page margin: every position in mm. The address sits where a Swiss
- * right-window envelope shows it (left 118 mm, top 52 mm), with the sender's return line above it.
+ * One letter as HTML, A4, every position in mm. The address sits inside Pingen's Adressbereich for a Swiss
+ * right-window letter (x 118–203.5 mm, y 60–85.5 mm; here 2 mm inside it). No return line: the rest of the
+ * Frankierbereich (x 116–205.5 mm, y 40–87.5 mm) must stay empty, or Pingen holds the letter. The bottom page
+ * margin keeps the 5 mm edge zone and page 1's DMC (15×15 mm, bottom left) clear.
  */
 export function buildLetterHtml(c: LetterContent): string {
   const lines = (p: LetterParty) => [p.name, p.street, p.zipCity].filter(Boolean).map(escapeHtml).join('<br>');
-  const returnLine = [c.sender.name, c.sender.street, c.sender.zipCity].filter(Boolean).map(escapeHtml).join(', ');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-    @page { size: A4; margin: 15mm 0 15mm 0; }
+    @page { size: A4; margin: 15mm 0 18mm 0; }
     /* page 1 keeps its top at the paper edge: the window positions below are measured from it */
-    @page :first { margin: 0 0 15mm 0; }
+    @page :first { margin: 0 0 18mm 0; }
     html, body { margin: 0; font-family: Helvetica, Arial, sans-serif; font-size: 11pt; color: #000; }
     .sender { position: absolute; left: 20mm; top: 15mm; font-size: 9pt; line-height: 1.35; }
-    .window { position: absolute; left: 118mm; top: 52mm; width: 80mm; }
-    .return { font-size: 7pt; border-bottom: 0.3pt solid #000; padding-bottom: 1mm; margin-bottom: 2mm; }
-    .address { line-height: 1.35; }
+    .window { position: absolute; left: 120mm; top: 62mm; width: 81mm; max-height: 21.5mm; overflow: hidden; }
+    .address { line-height: 1.3; }
     .content { margin: 105mm 20mm 20mm 20mm; }
     .date { margin-bottom: 10mm; }
     .subject { font-weight: bold; margin-bottom: 6mm; }
     .body p { margin: 0 0 3mm; }
   </style></head><body>
     <div class="sender">${lines(c.sender)}</div>
-    <div class="window"><div class="return">${returnLine}</div><div class="address">${lines(c.recipient)}</div></div>
+    <div class="window"><div class="address">${lines(c.recipient)}</div></div>
     <div class="content">
       <div class="date">${escapeHtml(c.placeAndDate)}</div>
       <div class="subject">${escapeHtml(c.subject)}</div>

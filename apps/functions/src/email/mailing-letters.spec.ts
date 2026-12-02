@@ -82,6 +82,18 @@ describe('buildLetterHtml', () => {
   it('keeps the sanitised body as HTML', () => {
     expect(html).toContain('<div class="body"><p>Liebe Mitglieder</p></div>');
   });
+
+  // Pingen holds a letter with anything in its Frankierbereich besides the address (Pingen staging test 2026-12-02)
+  it('has no return line and places the address inside Pingen\'s Adressbereich', () => {
+    expect(html).not.toContain('class="return"');
+    expect(html).toContain('<div class="window"><div class="address">');
+    expect(html).toMatch(/\.window \{ position: absolute; left: 120mm; top: 62mm; width: 81mm; max-height: 21\.5mm;/);
+  });
+
+  it('keeps every page clear of the 5 mm edge zone and the DMC', () => {
+    expect(html).toContain('@page { size: A4; margin: 15mm 0 18mm 0; }');
+    expect(html).toContain('@page :first { margin: 0 0 18mm 0; }');
+  });
 });
 
 describe('placeAndDate', () => {
