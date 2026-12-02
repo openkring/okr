@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CODE_ALPHABET, CODE_LENGTH, CODE_LIMIT_PER_HOUR, codeId, decideCreate, decideRedeem, formatCode, generateCode, isRedeemBurst, keepsRedeemReservation,
-  normalizeCode, REDEEM_LIMIT_GLOBAL, REDEEM_LIMIT_PER_IP, REDEEM_WINDOW_MILLIS, type LoginCodeDoc,
+  normalizeCode, REDEEM_LIMIT_PER_IP, REDEEM_LIMIT_PER_TENANT, redeemIpKey, REDEEM_WINDOW_MILLIS, type LoginCodeDoc,
 } from './login-code.logic';
 
 const NOW = 1_800_000_000_000;
@@ -96,22 +96,37 @@ describe('redeem throttle', () => {
     }
   });
 
-  it('reports a burst exactly on the reservation that takes the last global slot', () => {
+  it('reports a burst exactly on the reservation that takes the last slot of a tenant', () => {
     expect(isRedeemBurst({ allowed: true, remaining: 1 })).toBe(false);
     expect(isRedeemBurst({ allowed: true, remaining: 0 })).toBe(true);
     expect(isRedeemBurst({ allowed: false, remaining: 0 })).toBe(false);
   });
 
-  it('fails closed, and the global backstop sits well above the per-IP limit', () => {
+  it('fails closed, and the tenant backstop sits well above the per-IP limit', () => {
     expect(REDEEM_LIMIT_PER_IP.failClosed).toBe(true);
-    expect(REDEEM_LIMIT_GLOBAL.failClosed).toBe(true);
+    expect(REDEEM_LIMIT_PER_TENANT.failClosed).toBe(true);
     expect(REDEEM_LIMIT_PER_IP.windowMs).toBe(REDEEM_WINDOW_MILLIS);
-    expect(REDEEM_LIMIT_GLOBAL.windowMs).toBe(REDEEM_WINDOW_MILLIS);
-    expect(REDEEM_LIMIT_GLOBAL.limit).toBeGreaterThanOrEqual(10 * REDEEM_LIMIT_PER_IP.limit);
+    expect(REDEEM_LIMIT_PER_TENANT.windowMs).toBe(REDEEM_WINDOW_MILLIS);
+    expect(REDEEM_LIMIT_PER_TENANT.limit).toBeGreaterThanOrEqual(10 * REDEEM_LIMIT_PER_IP.limit);
   });
 
-  it('keeps a valid code safe: a day at the global limit is far below what guessing a 12-character code needs', () => {
-    const guessesPerDay = REDEEM_LIMIT_GLOBAL.limit * (24 * 60 * 60 * 1000 / REDEEM_WINDOW_MILLIS);
+  it('keeps a valid code safe: a day at the tenant limit is far below what guessing a 12-character code needs', () => {
+    const guessesPerDay = REDEEM_LIMIT_PER_TENANT.limit * (24 * 60 * 60 * 1000 / REDEEM_WINDOW_MILLIS);
     expect(guessesPerDay / CODE_ALPHABET.length ** CODE_LENGTH).toBeLessThan(1e-13);
+  });
+
+  it('keys an IPv6 caller by its /64, so one customer block cannot rotate addresses', () => {
+    expect(redeemIpKey('2001:db8:aa:bb:1:2:3:4')).toBe('2001:db8:aa:bb::/64');
+    expect(redeemIpKey('2001:0db8:00aa:00bb:ffff:0:0:1')).toBe('2001:db8:aa:bb::/64');
+    expect(redeemIpKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(redeemIpKey('2001:DB8:AA:BB::9')).toBe('2001:db8:aa:bb::/64');
+    expect(redeemIpKey('2001:db8:aa:bb::1')).toBe(redeemIpKey('2001:db8:aa:bb:dead:beef:1:2'));
+  });
+
+  it('keeps IPv4, IPv4-mapped IPv6 and unparsable keys as the address', () => {
+    expect(redeemIpKey('203.0.113.7')).toBe('203.0.113.7');
+    expect(redeemIpKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(redeemIpKey('unknown')).toBe('unknown');
+    expect(redeemIpKey('1:2:3')).toBe('1:2:3');
   });
 });

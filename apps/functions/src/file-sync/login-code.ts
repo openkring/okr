@@ -6,7 +6,7 @@
 //   code, valid 10 minutes. Only its SHA-256 is stored (server-only collection, default deny).
 // - redeemFileSyncLoginCode: the Mac program (no App Check, no auth) trades the code for a custom
 //   token, an App Check token of the «file-sync» Web App and the email. The code is gone afterwards,
-//   whatever the outcome. Wrong codes are limited per client IP and globally (`_rateLimits`); past a
+//   whatever the outcome. Wrong codes are limited per client IP (/64) and per tenant (`_rateLimits`); past a
 //   limit the redeem is refused with `resource-exhausted` before the code is read.
 
 import { getAppCheck } from 'firebase-admin/app-check';
@@ -17,7 +17,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 import {
   CODE_TTL_MILLIS, CODE_WINDOW_MILLIS, codeId, decideCreate, decideRedeem, generateCode, isRedeemBurst, keepsRedeemReservation,
-  LOGIN_APP_CHECK_TTL_MILLIS, LOGIN_CODE_COLLECTION, normalizeCode, REDEEM_LIMIT_GLOBAL, REDEEM_LIMIT_PER_IP, type LoginCodeDoc, type UserDoc,
+  LOGIN_APP_CHECK_TTL_MILLIS, LOGIN_CODE_COLLECTION, normalizeCode, REDEEM_LIMIT_PER_IP, REDEEM_LIMIT_PER_TENANT, redeemIpKey, type LoginCodeDoc, type UserDoc,
 } from './login-code.logic';
 import { trustedClientIp } from '../forms/client-ip';
 import { checkRateLimit, refundRateLimit } from '../publicApi/rateLimit';
@@ -73,45 +73,46 @@ export const redeemFileSyncLoginCode = onCall(
     const normalized = normalizeCode(data?.code);
     // a malformed request never burns a valid code: everything checkable without the code comes first
     if (!normalized || typeof data?.tenantId !== 'string' || data.tenantId === '') throw new HttpsError('invalid-argument', 'invalid-argument');
-    const ip = trustedClientIp(request.rawRequest.headers['x-forwarded-for'], request.rawRequest.socket?.remoteAddress);
+    const ip = redeemIpKey(trustedClientIp(request.rawRequest.headers['x-forwarded-for'], request.rawRequest.socket?.remoteAddress));
+    const tenantId = data.tenantId;
     // reserve before the code is read: a refused redeem never burns a valid code
-    await reserveRedeem(ip);
+    await reserveRedeem(ip, tenantId);
     let outcome: Parameters<typeof keepsRedeemReservation>[0] = 'unavailable';
     try {
-      const result = await redeem(normalized, data.tenantId);
+      const result = await redeem(normalized, tenantId);
       outcome = 'ok';
       return result;
     } catch (error) {
       outcome = error instanceof HttpsError ? (error.code as typeof outcome) : 'unavailable';
       throw error;
     } finally {
-      if (!keepsRedeemReservation(outcome)) await refundRedeem(ip);
+      if (!keepsRedeemReservation(outcome)) await refundRedeem(ip, tenantId);
     }
   },
 );
 
-/** Reserves one slot per IP, then one globally; throws `resource-exhausted` / `unavailable` when refused. */
-async function reserveRedeem(ip: string): Promise<void> {
+/** Reserves one slot per IP, then one for the tenant; throws `resource-exhausted` / `unavailable` when refused. */
+async function reserveRedeem(ip: string, tenantId: string): Promise<void> {
   const perIp = await checkRateLimit(REDEEM_LIMIT_PER_IP.bucket, ip, REDEEM_LIMIT_PER_IP);
   if (perIp.unavailable) throw new HttpsError('unavailable', 'unavailable');
   if (!perIp.allowed) {
     logger.warn('redeemFileSyncLoginCode throttled', { scope: 'ip' });
     throw new HttpsError('resource-exhausted', 'resource-exhausted');
   }
-  const global = await checkRateLimit(REDEEM_LIMIT_GLOBAL.bucket, REDEEM_LIMIT_GLOBAL.key, REDEEM_LIMIT_GLOBAL);
-  if (!global.allowed) {
+  const perTenant = await checkRateLimit(REDEEM_LIMIT_PER_TENANT.bucket, tenantId, REDEEM_LIMIT_PER_TENANT);
+  if (!perTenant.allowed) {
     await refundRateLimit(REDEEM_LIMIT_PER_IP.bucket, ip);
-    if (global.unavailable) throw new HttpsError('unavailable', 'unavailable');
-    logger.warn('redeemFileSyncLoginCode throttled', { scope: 'global' });
+    if (perTenant.unavailable) throw new HttpsError('unavailable', 'unavailable');
+    logger.warn('redeemFileSyncLoginCode throttled', { scope: 'tenant', tenantId });
     throw new HttpsError('resource-exhausted', 'resource-exhausted');
   }
-  // one alertable error per burst: the reservation that took the last global slot
-  if (isRedeemBurst(global)) logger.error('redeemFileSyncLoginCode burst', { limit: REDEEM_LIMIT_GLOBAL.limit, windowMinutes: REDEEM_LIMIT_GLOBAL.windowMs / 60_000 });
+  // one alertable error per burst: the reservation that took the tenant's last slot
+  if (isRedeemBurst(perTenant)) logger.error('redeemFileSyncLoginCode burst', { tenantId, limit: REDEEM_LIMIT_PER_TENANT.limit, windowMinutes: REDEEM_LIMIT_PER_TENANT.windowMs / 60_000 });
 }
 
 /** Gives the reserved slots back: the outcome was not a guess. */
-async function refundRedeem(ip: string): Promise<void> {
-  await Promise.all([refundRateLimit(REDEEM_LIMIT_PER_IP.bucket, ip), refundRateLimit(REDEEM_LIMIT_GLOBAL.bucket, REDEEM_LIMIT_GLOBAL.key)]);
+async function refundRedeem(ip: string, tenantId: string): Promise<void> {
+  await Promise.all([refundRateLimit(REDEEM_LIMIT_PER_IP.bucket, ip), refundRateLimit(REDEEM_LIMIT_PER_TENANT.bucket, tenantId)]);
 }
 
 /** The redeem proper, once the slots are reserved. */

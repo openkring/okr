@@ -102,15 +102,34 @@ export function decideRedeem(input: { stored?: LoginCodeDoc; tenantId: unknown; 
 // gives it back unless the outcome was `not-found`, the only outcome a guess produces. So only wrong
 // codes use up the limits, and concurrent guesses cannot slip past a check-then-count gap. The
 // reservation comes before the code is read, so a refused redeem never burns a valid code.
-// The per-IP limit stops one caller; the global one bounds guesses spread over many IPs. Reaching the
-// global limit pauses every Mac for at most one window — kept high, so only an attack trips it.
+// The per-IP limit stops one caller (an IPv6 caller by its /64, the block one customer holds); the
+// backstop per tenant bounds guesses spread over many IPs. A guess can only match a code issued for
+// the tenant it names, so counting per tenant still bounds guessing, and an attack on one tenant
+// pauses only that tenant's Macs, for at most one window — kept high, so only an attack trips it.
 
 /** Fixed window of both redeem limits (`_rateLimits`, Admin SDK only). */
 export const REDEEM_WINDOW_MILLIS = 15 * 60 * 1000;
 /** Wrong codes per client IP per window: plenty for typos. */
 export const REDEEM_LIMIT_PER_IP = { bucket: 'fileSyncRedeemIp', limit: 10, windowMs: REDEEM_WINDOW_MILLIS, failClosed: true as const };
-/** Wrong codes across all callers per window: a backstop, far above honest use. */
-export const REDEEM_LIMIT_GLOBAL = { bucket: 'fileSyncRedeemAll', key: 'global', limit: 200, windowMs: REDEEM_WINDOW_MILLIS, failClosed: true as const };
+/** Wrong codes per tenant across all callers per window: a backstop, far above honest use. */
+export const REDEEM_LIMIT_PER_TENANT = { bucket: 'fileSyncRedeemTenant', limit: 200, windowMs: REDEEM_WINDOW_MILLIS, failClosed: true as const };
+
+/**
+ * The per-IP limit key: an IPv4 address as is, an IPv6 address by its /64 prefix (one customer
+ * usually holds a whole /64, so the full address would hand a caller 2^64 keys). IPv4-mapped IPv6
+ * counts as IPv4; anything else (e.g. 'unknown') is used as is.
+ */
+export function redeemIpKey(ip: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail !== undefined && tail !== '' ? tail.split(':') : [];
+  const hextets = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  if (hextets.length !== 8 || hextets.some((h) => !/^[0-9a-f]{1,4}$/.test(h))) return ip;
+  return `${hextets.slice(0, 4).map((h) => h.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
 
 /** Does this redeem outcome keep its reserved slots? Only an unknown code (a possible guess) does. */
 export function keepsRedeemReservation(outcome: RedeemRefusal | 'ok' | 'failed-precondition' | 'unavailable'): boolean {
@@ -118,7 +137,7 @@ export function keepsRedeemReservation(outcome: RedeemRefusal | 'ok' | 'failed-p
 }
 
 /**
- * The reservation that used the last slot of the global window: log one alertable error per burst
+ * The reservation that used the last slot of a tenant's window: log one alertable error per burst
  * there, not one per guess.
  */
 export function isRedeemBurst(reservation: { allowed: boolean; remaining: number }): boolean {
