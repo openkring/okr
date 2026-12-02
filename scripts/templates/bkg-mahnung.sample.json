@@ -1,0 +1,56 @@
+{
+  "_meta": {
+    "name": "Mahnung",
+    "description": "Formelle Mahnung der bkaiser GmbH an einen Mandanten mit QR-Einzahlungsschein über den offenen Betrag.",
+    "category": "dunning",
+    "language": "de",
+    "defaultOutputFormat": "pdf",
+    "defaultFormat": "A4",
+    "defaultOrientation": "portrait",
+    "attachQrSlip": true,
+    "qrSlipWithAmount": true,
+    "tenants": [
+      "bkg"
+    ],
+    "tenant": "bkg"
+  },
+  "templateName": "Mahnung",
+  "level": 2,
+  "heading": "Mahnung",
+  "invoiceId": "202600007",
+  "invoiceTitle": "Guthaben-Aufladung Seeclub Stäfa",
+  "invoiceDate": "01.09.2026",
+  "reminderDate": "05.11.2026",
+  "dueDate": "19.11.2026",
+  "firstName": "Seeclub Stäfa",
+  "lastName": "",
+  "greeting": "Guten Tag",
+  "streetName": "Seestrasse",
+  "streetNumber": "12",
+  "zipCode": "8712",
+  "city": "Stäfa",
+  "countryCode": "CH",
+  "totalAmount": "300.00",
+  "feesTotal": "20.00",
+  "paidTotal": "100.00",
+  "amountDue": "220.00",
+  "amount": "220.00",
+  "qrSlipWithAmount": true,
+  "qrAmount": 220,
+  "qrMessage": "Rechnung 202600007",
+  "payee": {
+    "name": "bkaiser GmbH",
+    "iban": "CH00 0000 0000 0000 0000 0",
+    "regularIban": "CH00 0000 0000 0000 0000 0",
+    "street": "Seestrasse",
+    "buildingNumber": "1",
+    "zip": "8712",
+    "city": "Stäfa",
+    "country": "CH"
+  },
+  "contact": {
+    "name": "Bruno Kaiser",
+    "phone": "079 790 8929",
+    "email": "bruno@seeclub.org"
+  }
+}

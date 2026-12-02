@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+{{!--
+  Mahnung (bkg-mahnung) – bkaiser GmbH, the operator books: reminders for unpaid Kring invoices to tenants.
+  A copy of scs-mahnung with the bkaiser logo, no «Kassier» role and the UID/MWST number
+  (orgs/DIVsVOA0fXfrLDLY3m5y.taxId), both fixed.
+  Formal-friendly reminder with fees; the QR-bill slip over the amount due (payload.amount) is appended as page 2.
+  Layout, logo and typography follow the Zahlungsbestätigung. Context (buildReminderPayload in
+  apps/functions/src/invoice/reminder-payload.logic.ts): heading (= template name), invoiceId, invoiceTitle,
+  invoiceDate, reminderDate, dueDate (DD.MM.YYYY), greeting, firstName, lastName, streetName, streetNumber,
+  zipCode, city, totalAmount, feesTotal, paidTotal, amountDue, qrMessage, plus payee.* resolved server-side.
+  payee.iban may be the QR-IBAN (QR reference only); a plain transfer goes to payee.regularIban.
+--}}
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  :root {
+    --ink: #1a1a1a;
+    --muted: #555555;
+    --accent: #1d70b8;      /* title blue */
+    --margin: 25mm;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    font-size: 11pt;
+    line-height: 1.45;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .page {
+    position: relative;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 20mm var(--margin) 28mm var(--margin);
+  }
+
+  /* ---- Header: logo left, sender block right ---- */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .logo {
+    width: 42mm;
+    height: auto;
+  }
+
+  .sender-block {
+    text-align: right;
+    font-size: 11pt;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  /* ---- Recipient address (window position) ---- */
+  .address {
+    margin-top: 22mm;
+    margin-left: 95mm;
+  }
+
+  .address .return-line {
+    font-size: 7.5pt;
+    text-decoration: underline;
+    margin-bottom: 6mm;
+  }
+
+  .address .recipient div {
+    line-height: 1.45;
+  }
+
+  /* ---- Body ---- */
+  .title {
+    color: var(--accent);
+    font-size: 17pt;
+    font-weight: 400;
+    line-height: 1.3;
+    margin-top: 18mm;
+    margin-bottom: 7mm;
+  }
+
+  p {
+    margin: 0 0 4mm 0;
+  }
+
+  .greeting {
+    margin-bottom: 5mm;
+  }
+
+  /* ---- Label / value rows ---- */
+  .field {
+    display: flex;
+    margin-bottom: 2mm;
+  }
+
+  .field .label {
+    width: 42mm;
+    flex: 0 0 42mm;
+  }
+
+  .fields {
+    margin-bottom: 5mm;
+  }
+
+  /* ---- Positions ---- */
+  .positions {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 6mm;
+  }
+
+  .positions td { padding: 1.2mm 0; vertical-align: top; }
+  .positions .pos-desc { font-size: 8.5pt; color: var(--muted); margin-top: 0.5mm; }
+  .positions td.amount { text-align: right; white-space: nowrap; padding-left: 6mm; width: 35mm; }
+  .positions tr.total td { border-top: 0.3mm solid var(--ink); font-weight: 700; }
+  .positions tr.subtotal td { border-top: 0.2mm solid var(--ink); font-weight: 700; }
+  .positions tr.page-break { break-after: page; }
+  .positions tr.page-break td { padding: 0; }
+  .positions tr { break-inside: avoid; }
+
+  .closing {
+    margin-top: 7mm;
+  }
+
+  .signature {
+    margin-top: 5mm;
+  }
+
+  /* ---- Footer pinned to bottom margin ---- */
+  .footer {
+    position: absolute;
+    left: var(--margin);
+    right: var(--margin);
+    bottom: 12mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 9pt;
+    line-height: 1.4;
+  }
+
+  .footer .right {
+    text-align: right;
+  }
+
+  .footer a {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+
+    <header class="header">
+      <img class="logo" src="https://bkaiser.imgix.net/tenant/bkg/logo/logo-master.png" alt="bkaiser GmbH">
+      <div class="sender-block">
+        {{payee.name}}<br>
+        {{payee.zip}} {{payee.city}}
+      </div>
+    </header>
+
+    <section class="address">
+      <div class="return-line">{{payee.name}}, {{payee.zip}} {{payee.city}}</div>
+      <div class="recipient">
+        <div>{{firstName}} {{lastName}}</div>
+        <div>{{streetName}} {{streetNumber}}</div>
+        <div>{{zipCode}} {{city}}</div>
+      </div>
+    </section>
+
+    <h1 class="title">
+      {{heading}}<br>
+      Rechnung {{invoiceId}}
+    </h1>
+
+    <p class="greeting">{{greeting}},</p>
+
+    <p>Leider haben wir deine Zahlung noch nicht erhalten. Wir bitten dich, den offenen Betrag inklusive Mahngebühren bis zum {{dueDate}} zu begleichen.</p>
+
+    <div class="fields">
+      <div class="field">
+        <div class="label">Datum:</div>
+        <div class="value">{{reminderDate}}</div>
+      </div>
+      <div class="field">
+        <div class="label">Zahlbar bis:</div>
+        <div class="value">{{dueDate}}</div>
+      </div>
+    </div>
+
+    <table class="positions">
+      <tr><td>Rechnung {{invoiceId}} vom {{invoiceDate}}<div class="pos-desc">{{invoiceTitle}}</div></td><td class="amount">CHF {{totalAmount}}</td></tr>
+      <tr><td>Mahngebühren</td><td class="amount">CHF {{feesTotal}}</td></tr>
+      <tr><td>bereits bezahlt</td><td class="amount">CHF {{paidTotal}}</td></tr>
+      <tr class="total"><td>Offener Betrag</td><td class="amount">CHF {{amountDue}}</td></tr>
+    </table>
+
+    <p>Bitte bezahle den offenen Betrag von CHF {{amountDue}} bis zum {{dueDate}} mit dem QR-Einzahlungsschein auf der nächsten Seite{{#if payee.regularIban}} oder überweise ihn auf das Konto von {{payee.name}}, IBAN {{formatIban payee.regularIban}}{{/if}}. Falls du inzwischen bezahlt hast, betrachte dieses Schreiben als gegenstandslos.</p>
+
+    <p class="closing">Herzlichen Dank und freundliche Grüsse</p>
+
+    <div class="signature">
+      {{#if contact.name}}<div>{{contact.name}}</div>{{/if}}
+      <div>{{payee.name}}</div>
+    </div>
+
+    <footer class="footer">
+      <div class="left">{{formatIban payee.regularIban}}<br>UID CHE-298.021.021 MWST</div>
+      <div class="right">
+        {{#if contact.phone}}{{contact.phone}}<br>{{/if}}
+        {{#if contact.email}}<a href="mailto:{{contact.email}}">{{contact.email}}</a>{{/if}}
+      </div>
+    </footer>
+
+  </div>
+</body>
+</html>
