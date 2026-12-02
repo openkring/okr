@@ -97,32 +97,30 @@ export function decideRedeem(input: { stored?: LoginCodeDoc; tenantId: unknown; 
 }
 
 // ── Redeem throttle ──────────────────────────────────────────────────────────────────────────────
-// The redeem is unauthenticated, so there is no uid to throttle by. A single global counter of
-// `not-found` refusals (the only outcome a guess produces) pauses every redeem once it is exceeded
-// within the window. Under attack this also pauses honest Macs for a few minutes — an accepted
-// trade-off: the person simply tries again, and the code is not burned while paused.
+// The redeem is unauthenticated, so there is no uid to throttle by. Every redeem first reserves a
+// slot — per client IP, then in a global backstop — atomically (`checkRateLimit`, fail closed), and
+// gives it back unless the outcome was `not-found`, the only outcome a guess produces. So only wrong
+// codes use up the limits, and concurrent guesses cannot slip past a check-then-count gap. The
+// reservation comes before the code is read, so a refused redeem never burns a valid code.
+// The per-IP limit stops one caller; the global one bounds guesses spread over many IPs. Reaching the
+// global limit pauses every Mac for at most one window — kept high, so only an attack trips it.
 
-/** Server-only doc (no client rule = default deny). */
-export const REDEEM_THROTTLE_DOC = 'rate-limits/fileSyncLoginRedeemFailures';
-/** Unknown-code refusals allowed per window, across all callers. */
-export const REDEEM_FAIL_LIMIT = 30;
-/** Length of the redeem failure window; also how long a pause lasts at most. */
-export const REDEEM_FAIL_WINDOW_MILLIS = 15 * 60 * 1000;
+/** Fixed window of both redeem limits (`_rateLimits`, Admin SDK only). */
+export const REDEEM_WINDOW_MILLIS = 15 * 60 * 1000;
+/** Wrong codes per client IP per window: plenty for typos. */
+export const REDEEM_LIMIT_PER_IP = { bucket: 'fileSyncRedeemIp', limit: 10, windowMs: REDEEM_WINDOW_MILLIS, failClosed: true as const };
+/** Wrong codes across all callers per window: a backstop, far above honest use. */
+export const REDEEM_LIMIT_GLOBAL = { bucket: 'fileSyncRedeemAll', key: 'global', limit: 200, windowMs: REDEEM_WINDOW_MILLIS, failClosed: true as const };
 
-export interface RedeemThrottleState { windowStart: number; count: number }
-
-/** Is redeeming paused right now? Only a window that has not ended yet counts. */
-export function isRedeemThrottled(state: RedeemThrottleState | undefined, now: number): boolean {
-  if (!state || now - state.windowStart >= REDEEM_FAIL_WINDOW_MILLIS) return false;
-  return state.count >= REDEEM_FAIL_LIMIT;
+/** Does this redeem outcome keep its reserved slots? Only an unknown code (a possible guess) does. */
+export function keepsRedeemReservation(outcome: RedeemRefusal | 'ok' | 'failed-precondition' | 'unavailable'): boolean {
+  return outcome === 'not-found';
 }
 
 /**
- * The state after one more unknown-code refusal. `tripped` is true exactly once per window — on the
- * refusal that reaches the limit — so the caller logs one alertable error per burst, not one per guess.
+ * The reservation that used the last slot of the global window: log one alertable error per burst
+ * there, not one per guess.
  */
-export function recordRedeemFailure(state: RedeemThrottleState | undefined, now: number): { next: RedeemThrottleState; tripped: boolean } {
-  const fresh = !state || now - state.windowStart >= REDEEM_FAIL_WINDOW_MILLIS;
-  const next = fresh ? { windowStart: now, count: 1 } : { windowStart: state.windowStart, count: state.count + 1 };
-  return { next, tripped: next.count === REDEEM_FAIL_LIMIT };
+export function isRedeemBurst(reservation: { allowed: boolean; remaining: number }): boolean {
+  return reservation.allowed && reservation.remaining === 0;
 }

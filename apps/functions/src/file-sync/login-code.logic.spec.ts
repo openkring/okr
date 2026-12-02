@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  CODE_ALPHABET, CODE_LENGTH, CODE_LIMIT_PER_HOUR, codeId, decideCreate, decideRedeem, formatCode, generateCode, isRedeemThrottled, normalizeCode,
-  recordRedeemFailure, REDEEM_FAIL_LIMIT, REDEEM_FAIL_WINDOW_MILLIS, type LoginCodeDoc, type RedeemThrottleState,
+  CODE_ALPHABET, CODE_LENGTH, CODE_LIMIT_PER_HOUR, codeId, decideCreate, decideRedeem, formatCode, generateCode, isRedeemBurst, keepsRedeemReservation,
+  normalizeCode, REDEEM_LIMIT_GLOBAL, REDEEM_LIMIT_PER_IP, REDEEM_WINDOW_MILLIS, type LoginCodeDoc,
 } from './login-code.logic';
 
 const NOW = 1_800_000_000_000;
@@ -89,44 +89,29 @@ describe('decideRedeem', () => {
 });
 
 describe('redeem throttle', () => {
-  const W = REDEEM_FAIL_WINDOW_MILLIS;
-  const at = (count: number, windowStart = NOW): RedeemThrottleState => ({ windowStart, count });
-
-  it('is open without a state and below the limit', () => {
-    expect(isRedeemThrottled(undefined, NOW)).toBe(false);
-    expect(isRedeemThrottled(at(REDEEM_FAIL_LIMIT - 1), NOW + 1)).toBe(false);
-  });
-
-  it('pauses every redeem once the limit is reached within the window', () => {
-    expect(isRedeemThrottled(at(REDEEM_FAIL_LIMIT), NOW + 1)).toBe(true);
-    expect(isRedeemThrottled(at(REDEEM_FAIL_LIMIT + 5), NOW + W - 1)).toBe(true);
-  });
-
-  it('opens again when the window has ended', () => {
-    expect(isRedeemThrottled(at(REDEEM_FAIL_LIMIT + 5), NOW + W)).toBe(false);
-  });
-
-  it('starts a fresh window on the first failure and after an ended one', () => {
-    expect(recordRedeemFailure(undefined, NOW)).toEqual({ next: at(1), tripped: false });
-    expect(recordRedeemFailure(at(REDEEM_FAIL_LIMIT + 3, NOW - W), NOW)).toEqual({ next: at(1), tripped: false });
-  });
-
-  it('counts within the window and trips exactly once, on the failure that reaches the limit', () => {
-    let state: RedeemThrottleState | undefined;
-    const trips: number[] = [];
-    for (let i = 1; i <= REDEEM_FAIL_LIMIT + 2; i++) {
-      const r = recordRedeemFailure(state, NOW + i);
-      state = r.next;
-      if (r.tripped) trips.push(i);
+  it('keeps the reserved slots only for an unknown code, the outcome of a guess', () => {
+    expect(keepsRedeemReservation('not-found')).toBe(true);
+    for (const o of ['ok', 'invalid-argument', 'deadline-exceeded', 'permission-denied', 'failed-precondition', 'unavailable'] as const) {
+      expect(keepsRedeemReservation(o)).toBe(false);
     }
-    expect(state).toEqual(at(REDEEM_FAIL_LIMIT + 2, NOW + 1));
-    expect(trips).toEqual([REDEEM_FAIL_LIMIT]);
-    expect(isRedeemThrottled(state, NOW + REDEEM_FAIL_LIMIT + 3)).toBe(true);
   });
 
-  it('keeps a valid code safe: the limit is far below what guessing a 12-character code needs', () => {
-    // at most this many guesses per day, against 31^12 possible codes
-    const guessesPerDay = REDEEM_FAIL_LIMIT * (24 * 60 * 60 * 1000 / W);
-    expect(guessesPerDay / CODE_ALPHABET.length ** CODE_LENGTH).toBeLessThan(1e-14);
+  it('reports a burst exactly on the reservation that takes the last global slot', () => {
+    expect(isRedeemBurst({ allowed: true, remaining: 1 })).toBe(false);
+    expect(isRedeemBurst({ allowed: true, remaining: 0 })).toBe(true);
+    expect(isRedeemBurst({ allowed: false, remaining: 0 })).toBe(false);
+  });
+
+  it('fails closed, and the global backstop sits well above the per-IP limit', () => {
+    expect(REDEEM_LIMIT_PER_IP.failClosed).toBe(true);
+    expect(REDEEM_LIMIT_GLOBAL.failClosed).toBe(true);
+    expect(REDEEM_LIMIT_PER_IP.windowMs).toBe(REDEEM_WINDOW_MILLIS);
+    expect(REDEEM_LIMIT_GLOBAL.windowMs).toBe(REDEEM_WINDOW_MILLIS);
+    expect(REDEEM_LIMIT_GLOBAL.limit).toBeGreaterThanOrEqual(10 * REDEEM_LIMIT_PER_IP.limit);
+  });
+
+  it('keeps a valid code safe: a day at the global limit is far below what guessing a 12-character code needs', () => {
+    const guessesPerDay = REDEEM_LIMIT_GLOBAL.limit * (24 * 60 * 60 * 1000 / REDEEM_WINDOW_MILLIS);
+    expect(guessesPerDay / CODE_ALPHABET.length ** CODE_LENGTH).toBeLessThan(1e-13);
   });
 });
