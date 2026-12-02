@@ -197,3 +197,35 @@ describe('watch', () => {
     expect(seen).toContain('new.txt');
   });
 });
+
+describe('scan cache (I5) and packages (I6)', () => {
+  it('reuses the hash of a file whose size, mtime and inode are unchanged', async () => {
+    const hashed: string[] = [];
+    const counting = createLocalAdapter({
+      tenantRoot: root,
+      osascript: async () => undefined,
+      hash: async (abs) => {
+        hashed.push(path.relative(root, abs));
+        return 'h-' + path.basename(abs);
+      },
+    });
+    writeFileSync(path.join(root, 'a.txt'), 'a');
+    writeFileSync(path.join(root, 'b.txt'), 'b');
+    const first = await counting.scan();
+    expect(hashed.sort()).toEqual(['a.txt', 'b.txt']);
+    hashed.length = 0;
+    writeFileSync(path.join(root, 'b.txt'), 'bb');
+    const second = await counting.scan(first);
+    expect(hashed).toEqual(['b.txt']);
+    expect(second.find((f) => f.relPath === 'a.txt')?.hash).toBe('h-a.txt');
+  });
+
+  it('treats a package directory (.rtfd, any case) as present but unknown, never as a folder', async () => {
+    mkdirSync(path.join(root, 'Notiz.RTFD'));
+    writeFileSync(path.join(root, 'Notiz.RTFD', 'TXT.rtf'), 'x');
+    mkdirSync(path.join(root, 'Ordner'));
+    const files = await adapter.scan();
+    expect(files.map((f) => f.relPath)).toEqual(['Ordner']);
+    expect(adapter.packages()).toEqual(['Notiz.RTFD']);
+  });
+});

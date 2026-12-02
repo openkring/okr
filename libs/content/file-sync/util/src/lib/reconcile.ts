@@ -24,6 +24,8 @@ export interface LocalFile {
   mtimeMs: number;
   size: number;
   isDir: boolean;
+  /** Inode number at scan time (lets the next scan reuse an unchanged file's hash). */
+  ino?: number;
 }
 
 /** An older version of a chain (not the head). */

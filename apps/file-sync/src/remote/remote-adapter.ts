@@ -75,7 +75,12 @@ export type WatchErrorFn = (error: Error) => void;
 
 export interface RemoteAdapter {
   whoAmI(): Promise<WhoAmI>;
-  /** Not-archived folders of the tenant (`getSystemQuery`). Returns the unsubscribe function. */
+  /** Forgets the remembered `whoAmI()` (the engine calls it on disconnect, so a reconnect asks again). */
+  reset(): void;
+  /**
+   * Not-archived folders of the tenant (`getSystemQuery`). Returns the unsubscribe function. The
+   * watchers deliver only snapshots confirmed by the server, never one served from the local cache.
+   */
   watchFolders(cb: (f: FolderModel[]) => void, onError?: WatchErrorFn): () => void;
   /** Not-archived documents of the tenant (`getSystemQuery`). */
   watchDocs(cb: (d: DocumentModel[]) => void, onError?: WatchErrorFn): () => void;
@@ -204,6 +209,24 @@ export function groupAdminKeys(group: Partial<Pick<GroupModel, 'admins' | 'admin
   return [...new Set(keys.filter((k) => k !== ''))];
 }
 
+/** The parts of a query snapshot `serverSnapshots` reads. */
+export interface SnapshotLike {
+  metadata: { fromCache: boolean };
+  docs: { id: string; data(): DocumentData }[];
+}
+
+/**
+ * A snapshot listener that passes on only snapshots the server confirmed. A cached one (offline,
+ * or the first one after a reconnect) may be stale or partial, and the engine must never take
+ * it for the remote truth; with `includeMetadataChanges` the confirmed one follows.
+ */
+export function serverSnapshots<T extends { okey: string }>(cb: (items: T[]) => void): (snap: SnapshotLike) => void {
+  return (snap) => {
+    if (snap.metadata.fromCache) return;
+    cb(snap.docs.map((d) => fromSnapshot<T>(d.id, d.data())));
+  };
+}
+
 /** A model read from Firestore: the document id re-attached as `okey`. */
 export function fromSnapshot<T extends { okey: string }>(id: string, data: DocumentData): T {
   return { ...data, okey: id } as T;
@@ -263,6 +286,10 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
       throw error;
     });
     return this.me;
+  }
+
+  public reset(): void {
+    this.me = undefined;
   }
 
   private async loadMe(): Promise<WhoAmI> {
@@ -338,7 +365,8 @@ export class FirebaseRemoteAdapter implements RemoteAdapter {
   private watch<T extends { okey: string }>(name: string, constraints: QueryConstraint[], cb: (items: T[]) => void, onError: WatchErrorFn): () => void {
     return onSnapshot(
       query(collection(this.session.db, name), ...constraints),
-      (snap) => cb(snap.docs.map((d) => fromSnapshot<T>(d.id, d.data()))),
+      { includeMetadataChanges: true },
+      serverSnapshots<T>(cb),
       (error) => onError(toReadError(error, this.healthy)),
     );
   }

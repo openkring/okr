@@ -46,6 +46,9 @@ export class FakeRemoteAdapter implements RemoteAdapter {
   private docCbs = new Set<(d: DocumentModel[]) => void>();
   private groupCbs = new Set<(g: GroupRef[]) => void>();
   private nextFolderId = 1;
+  private errorCbs = new Set<(error: Error) => void>();
+  /** How often the engine dropped the remembered sign-in (`reset`). */
+  public resets = 0;
 
   public constructor(
     public me: WhoAmI,
@@ -68,6 +71,11 @@ export class FakeRemoteAdapter implements RemoteAdapter {
   public setGroups(groups: GroupRef[]): void {
     this.groups = groups;
     for (const cb of this.groupCbs) cb([...groups]);
+  }
+
+  /** Every live listener fails (e.g. the session expired). */
+  public failListeners(error: Error): void {
+    for (const cb of [...this.errorCbs]) cb(error);
   }
 
   public writeOps(): string[] {
@@ -102,22 +110,38 @@ export class FakeRemoteAdapter implements RemoteAdapter {
     return this.me;
   }
 
-  public watchFolders(cb: (f: FolderModel[]) => void): () => void {
+  public reset(): void {
+    this.resets++;
+  }
+
+  public watchFolders(cb: (f: FolderModel[]) => void, onError?: (error: Error) => void): () => void {
     this.folderCbs.add(cb);
+    if (onError) this.errorCbs.add(onError);
     this.emitFolders();
-    return () => this.folderCbs.delete(cb);
+    return () => {
+      this.folderCbs.delete(cb);
+      if (onError) this.errorCbs.delete(onError);
+    };
   }
 
-  public watchDocs(cb: (d: DocumentModel[]) => void): () => void {
+  public watchDocs(cb: (d: DocumentModel[]) => void, onError?: (error: Error) => void): () => void {
     this.docCbs.add(cb);
+    if (onError) this.errorCbs.add(onError);
     this.emitDocs();
-    return () => this.docCbs.delete(cb);
+    return () => {
+      this.docCbs.delete(cb);
+      if (onError) this.errorCbs.delete(onError);
+    };
   }
 
-  public watchMyGroups(cb: (g: GroupRef[]) => void): () => void {
+  public watchMyGroups(cb: (g: GroupRef[]) => void, onError?: (error: Error) => void): () => void {
     this.groupCbs.add(cb);
+    if (onError) this.errorCbs.add(onError);
     cb([...this.groups]);
-    return () => this.groupCbs.delete(cb);
+    return () => {
+      this.groupCbs.delete(cb);
+      if (onError) this.errorCbs.delete(onError);
+    };
   }
 
   public async readMyGroups(): Promise<GroupRef[]> {

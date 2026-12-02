@@ -11,6 +11,7 @@ import {
   refusing,
   RemoteRefusedError,
   RemoteUnavailableError,
+  serverSnapshots,
   toReadError,
   toRemoteError,
   toWriteData,
@@ -192,5 +193,21 @@ describe('groupAdminKeys', () => {
   it('is empty for a missing group or a legacy group without admins', () => {
     expect(groupAdminKeys(undefined)).toEqual([]);
     expect(groupAdminKeys({})).toEqual([]);
+  });
+});
+
+describe('serverSnapshots (I7)', () => {
+  const snap = (fromCache: boolean) => ({ metadata: { fromCache }, docs: [{ id: 'a', data: () => ({ name: 'A' }) }] });
+
+  it('ignores a snapshot served from the local cache', () => {
+    const seen: unknown[] = [];
+    serverSnapshots<{ okey: string; name: string }>((items) => seen.push(items))(snap(true));
+    expect(seen).toEqual([]);
+  });
+
+  it('passes a server snapshot on, with okey', () => {
+    const seen: unknown[] = [];
+    serverSnapshots<{ okey: string; name: string }>((items) => seen.push(items))(snap(false));
+    expect(seen).toEqual([[{ okey: 'a', name: 'A' }]]);
   });
 });

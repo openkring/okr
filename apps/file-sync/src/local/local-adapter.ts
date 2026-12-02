@@ -12,8 +12,12 @@ import { isIgnored, STATE_DIR } from './ignore';
 import { moveToTrash, notify, type OsascriptRunner, runOsascript } from './macos';
 
 export interface LocalAdapter {
-  /** Every file and folder below the root, with SHA-256 hashes; skips ignored paths and symlinks. */
-  scan(): Promise<LocalFile[]>;
+  /**
+   * Every file and folder below the root, with SHA-256 hashes; skips ignored paths, symlinks and
+   * macOS packages. A file whose size, mtime and inode match its entry in `cache` (the previous
+   * scan) keeps that hash and is not read again.
+   */
+  scan(cache?: readonly LocalFile[]): Promise<LocalFile[]>;
   /** Symlinks the last scan skipped (relative paths), so the CLI can report them. */
   skippedSymlinks(): string[];
   /**
@@ -21,6 +25,11 @@ export interface LocalAdapter {
    * present-but-unknown, never as deleted. Entries that vanished mid-scan are not listed.
    */
   unreadable(): string[];
+  /**
+   * macOS package directories (`.rtfd`, `.pages`, `.app` …) the last scan found: one document to
+   * the Finder, so neither a folder nor a file here. Present-but-unknown, like `unreadable()`.
+   */
+  packages(): string[];
   watch(onChange: (relPath: string) => void, onError?: (error: Error) => void): () => void;
   rootExists(): Promise<boolean>;
   freeBytes(): Promise<number>;
@@ -81,13 +90,27 @@ export interface LocalAdapterOptions {
   tenantRoot: string;
   /** Test seam for osascript. */
   osascript?: OsascriptRunner;
+  /** Test seam for hashing a file (default `hashFile`). */
+  hash?: (absPath: string) => Promise<string>;
+}
+
+/** Directory extensions macOS shows as one document (a package); compared lower-case. */
+export const PACKAGE_EXTENSIONS = ['.rtfd', '.pages', '.key', '.numbers', '.app', '.bundle', '.photoslibrary', '.fcpbundle', '.logicx'];
+
+/** Whether a directory named `name` is a macOS package. */
+export function isPackageName(name: string): boolean {
+  const lower = name.normalize('NFC').toLowerCase();
+  return PACKAGE_EXTENSIONS.some((ext) => lower.endsWith(ext) && lower.length > ext.length);
 }
 
 export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
   const root = path.resolve(options.tenantRoot);
   const run = options.osascript ?? runOsascript;
+  const hash = options.hash ?? hashFile;
   let skipped: string[] = [];
   let unread: string[] = [];
+  let pkgs: string[] = [];
+  let cached = new Map<string, LocalFile>();
 
   /** The absolute path of a relative one, or PathOutsideRootError. */
   const contain = (relPath: string): string => {
@@ -142,11 +165,15 @@ export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
         const st = await fsp.lstat(abs);
         if (st.isSymbolicLink()) {
           skipped.push(relPath);
+        } else if (st.isDirectory() && isPackageName(entry.name)) {
+          pkgs.push(relPath);
         } else if (st.isDirectory()) {
           out.push({ relPath, hash: '', mtimeMs: st.mtimeMs, size: 0, isDir: true });
           await walk(abs, relPath, out, false);
         } else if (st.isFile()) {
-          out.push({ relPath, hash: await hashFile(abs), mtimeMs: st.mtimeMs, size: st.size, isDir: false });
+          const before = cached.get(relPath);
+          const same = before && !before.isDir && before.hash !== '' && before.size === st.size && before.mtimeMs === st.mtimeMs && before.ino === st.ino;
+          out.push({ relPath, hash: same ? before.hash : await hash(abs), mtimeMs: st.mtimeMs, size: st.size, isDir: false, ino: st.ino });
         }
       } catch (error) {
         noteFailure(error, relPath);
@@ -155,15 +182,22 @@ export function createLocalAdapter(options: LocalAdapterOptions): LocalAdapter {
   };
 
   return {
-    async scan() {
+    async scan(cache) {
       skipped = [];
       unread = [];
+      pkgs = [];
+      cached = new Map((cache ?? []).map((l) => [l.relPath, l]));
       const out: LocalFile[] = [];
-      await walk(root, '', out, true);
+      try {
+        await walk(root, '', out, true);
+      } finally {
+        cached = new Map();
+      }
       return out;
     },
     skippedSymlinks: () => [...skipped],
     unreadable: () => [...unread],
+    packages: () => [...pkgs],
     watch(onChange, onError) {
       const fail = (error: unknown) => onError?.(error instanceof Error ? error : new Error(String(error)));
       try {
