@@ -167,6 +167,7 @@ const MODAL_ALLOWLIST = {
   'libs/chat/feature/src/lib/forward-message.modal.ts': 'picker: choose target chats for forwarding',
   'libs/chat/feature/src/lib/pin-message.modal.ts': 'picker: pin duration and scope',
   'libs/calendar/calevent/ui/src/lib/organiser-contact.modal.ts': 'action picker: whom to contact and how',
+  'libs/calendar/calevent/feature/src/lib/attendee-email-select.modal.ts': 'picker: whose email addresses to copy, by attendee category or person',
   'libs/calendar/calevent/ui/src/lib/calendar-sync.modal.ts': 'tool: shows / copies / resets a subscription link',
   'libs/vcard/feature/src/lib/vcard-import-review.modal.ts': 'wizard step: review parsed cards before import',
   'libs/vcard/feature/src/lib/vcard-export-scope.modal.ts': 'picker: export scope toggles',

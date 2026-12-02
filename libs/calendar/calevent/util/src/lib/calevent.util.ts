@@ -525,6 +525,31 @@ export function splitAttendees(attendees: Attendee[] | undefined, maxAttendees: 
   return { confirmed: accepted.slice(0, cap), waiting: accepted.slice(cap), others };
 }
 
+/** The attendee categories «Email Adressen kopieren» offers, in display order. */
+export const ATTENDEE_EMAIL_CATEGORIES = ['confirmed', 'waiting', 'invited', 'declined'] as const;
+export type AttendeeEmailCategory = typeof ATTENDEE_EMAIL_CATEGORIES[number];
+
+/**
+ * The event's attendees grouped for «Email Adressen kopieren»: participants (accepted, within the
+ * cap), waiting list (accepted beyond the cap), undecided ('invited') and declined. Persons only —
+ * an org or resource attendee has no person email. A person is listed once, in their first category.
+ * @param calevent the event
+ */
+export function groupAttendeesForEmail(calevent: Pick<CalEventModel, 'attendees' | 'maxAttendees'>): Record<AttendeeEmailCategory, AvatarInfo[]> {
+  const { confirmed, waiting, others } = splitAttendees(calevent.attendees, calevent.maxAttendees);
+  const seen = new Set<string>();
+  const persons = (list: Attendee[]): AvatarInfo[] => list
+    .filter(a => (a.person.modelType ?? 'person') === 'person' && !!a.person.key)
+    .filter(a => !seen.has(a.person.key) && !!seen.add(a.person.key))
+    .map(a => a.person);
+  return {
+    confirmed: persons(confirmed),
+    waiting: persons(waiting),
+    invited: persons(others.filter(a => a.state === 'invited')),
+    declined: persons(others.filter(a => a.state === 'declined')),
+  };
+}
+
 /**
  * Whether the event has reached its participant cap — the moment a further sign-up lands on the
  * waiting list rather than in the event. An uncapped event is never full.

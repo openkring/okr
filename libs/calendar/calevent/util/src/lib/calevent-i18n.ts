@@ -79,6 +79,17 @@ export const CALEVENT_I18N_KEYS = {
   copy_link_conf:             PFX + 'copyLink.conf',
   copy_link_error:            PFX + 'copyLink.error',
 
+  // 'Email Adressen kopieren' — organisers, eventAdmin, privileged; picks the attendee categories first
+  copy_emails:                PFX + 'copyEmails.label',
+  copy_emails_none:           PFX + 'copyEmails.none',
+  copy_emails_title:          PFX + 'copyEmails.title',
+  copy_emails_intro:          PFX + 'copyEmails.intro',
+  copy_emails_next:           PFX + 'copyEmails.next',
+  copy_emails_confirmed:      PFX + 'copyEmails.confirmed',
+  copy_emails_waiting:        PFX + 'copyEmails.waiting',
+  copy_emails_invited:        PFX + 'copyEmails.invited',
+  copy_emails_declined:       PFX + 'copyEmails.declined',
+
   filter_all:                 PFX + 'filter.all',
 
   // the form's structure: the toolbar toggle for the advanced fields and the section headings

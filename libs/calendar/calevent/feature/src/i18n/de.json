@@ -78,6 +78,17 @@
     "conf": "Der Link zum Termin wurde kopiert.",
     "error": "Der Link zum Termin konnte nicht erstellt werden."
   },
+  "copyEmails": {
+    "label": "Email Adressen kopieren",
+    "none": "Bei diesem Termin ist noch niemand eingetragen.",
+    "title": "Email Adressen kopieren",
+    "intro": "Wähle aus, wessen Adressen du kopieren möchtest. Öffne eine Gruppe, um einzelne Personen auszuwählen.",
+    "next": "Weiter ({n})",
+    "confirmed": "Teilnehmende",
+    "waiting": "Warteliste",
+    "invited": "Noch unentschlossen",
+    "declined": "Abgesagt"
+  },
   "filter": {
     "all": "Alle",
     "showArchived": "Archivierte anzeigen"

@@ -78,6 +78,17 @@
     "conf": "Le lien vers l’événement a été copié.",
     "error": "Le lien vers l’événement n’a pas pu être créé."
   },
+  "copyEmails": {
+    "label": "Copier les adresses e-mail",
+    "none": "Personne n'est encore inscrit à cet événement.",
+    "title": "Copier les adresses e-mail",
+    "intro": "Choisis les personnes dont tu veux copier les adresses. Ouvre un groupe pour choisir des personnes une à une.",
+    "next": "Suivant ({n})",
+    "confirmed": "Participants",
+    "waiting": "Liste d'attente",
+    "invited": "Pas encore décidé",
+    "declined": "Ont refusé"
+  },
   "filter": {
     "all": "Tous",
     "showArchived": "Afficher les archivés"

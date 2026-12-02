@@ -78,6 +78,17 @@
     "conf": "El enlace al evento se ha copiado.",
     "error": "No se ha podido crear el enlace al evento."
   },
+  "copyEmails": {
+    "label": "Copiar direcciones de correo",
+    "none": "Todavía no hay nadie inscrito en este evento.",
+    "title": "Copiar direcciones de correo",
+    "intro": "Elige de quién quieres copiar las direcciones. Abre un grupo para elegir personas una a una.",
+    "next": "Siguiente ({n})",
+    "confirmed": "Participantes",
+    "waiting": "Lista de espera",
+    "invited": "Aún sin decidir",
+    "declined": "Han cancelado"
+  },
   "filter": {
     "all": "Todos",
     "showArchived": "Mostrar archivados"

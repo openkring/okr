@@ -1,7 +1,7 @@
 import { AttendanceEntry, Attendee, AvatarInfo, CalEventModel, CategoryItemModel, CategoryListModel, InvitationState } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyAttendanceFor, ATTENDANCE_FIELDS, grantorAttendOptions, newCalEvent, stampActedBy, isTripCalevent, confirmedOccurrences, resetAttendance, withoutAttendance, withoutCourseFields, addInvitedAttendee, removeInvitedAttendee, bestScheduleColumn, buildCalEventLink, canAttendCalevent, isCaleventAttendee, buildSchedulePollLink, convertCalEventToFullCalendar, formatDurationLabel, formatScheduleCloseMessage, formatSchedulePollInviteMessage, getCalEventCssClass, getCaleventGroupKey, getCaleventIndex, getPublicCaleventIndex, getSeriesUpdateFields, isCaleventInView, isCalEvent, isFullDayEvent, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, isCaleventFull, isSchedulePoll, resolveCalendars, mayJoinOpenCalevent, mergeAttendee, nextInvitationState, planSeriesReconcile, splitAttendees, toInvitationState } from './calevent.util';
+import { applyAttendanceFor, ATTENDANCE_FIELDS, grantorAttendOptions, newCalEvent, stampActedBy, isTripCalevent, confirmedOccurrences, resetAttendance, withoutAttendance, withoutCourseFields, addInvitedAttendee, removeInvitedAttendee, bestScheduleColumn, buildCalEventLink, canAttendCalevent, isCaleventAttendee, buildSchedulePollLink, convertCalEventToFullCalendar, formatDurationLabel, formatScheduleCloseMessage, formatSchedulePollInviteMessage, getCalEventCssClass, getCaleventGroupKey, getCaleventIndex, getPublicCaleventIndex, getSeriesUpdateFields, isCaleventInView, isCalEvent, isFullDayEvent, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, isCaleventFull, groupAttendeesForEmail, isSchedulePoll, resolveCalendars, mayJoinOpenCalevent, mergeAttendee, nextInvitationState, planSeriesReconcile, splitAttendees, toInvitationState } from './calevent.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -957,5 +957,34 @@ describe('grantorAttendOptions', () => {
 
   it('offers nothing on a closed event', () => {
     expect(grantorAttendOptions(groupEvent({ state: 'cancelled' }), [grantor('anna', { hasInvitation: true })])).toEqual([]);
+  });
+});
+
+describe('groupAttendeesForEmail', () => {
+  const att = (key: string, state: Attendee['state'], modelType: AvatarInfo['modelType'] = 'person'): Attendee =>
+    ({ person: { key, name1: '', name2: '', modelType, type: '', subType: '', label: '' }, state });
+  const keys = (g: ReturnType<typeof groupAttendeesForEmail>) =>
+    ({ confirmed: g.confirmed.map(p => p.key), waiting: g.waiting.map(p => p.key), invited: g.invited.map(p => p.key), declined: g.declined.map(p => p.key) });
+
+  it('splits an uncapped event into participants, undecided and declined', () => {
+    const attendees = [att('a', 'accepted'), att('b', 'invited'), att('c', 'declined'), att('d', 'accepted')];
+    expect(keys(groupAttendeesForEmail({ attendees, maxAttendees: 0 })))
+      .toEqual({ confirmed: ['a', 'd'], waiting: [], invited: ['b'], declined: ['c'] });
+  });
+
+  it('puts the accepted beyond the cap on the waiting list', () => {
+    const attendees = [att('a', 'accepted'), att('b', 'accepted'), att('c', 'accepted')];
+    expect(keys(groupAttendeesForEmail({ attendees, maxAttendees: 2 })))
+      .toEqual({ confirmed: ['a', 'b'], waiting: ['c'], invited: [], declined: [] });
+  });
+
+  it('leaves out non-person attendees and duplicates', () => {
+    const attendees = [att('a', 'accepted'), att('o', 'accepted', 'org'), att('a', 'accepted')];
+    expect(keys(groupAttendeesForEmail({ attendees, maxAttendees: undefined })).confirmed).toEqual(['a']);
+  });
+
+  it('copes with a legacy document without attendees', () => {
+    expect(keys(groupAttendeesForEmail({ attendees: undefined as unknown as Attendee[], maxAttendees: 0 })))
+      .toEqual({ confirmed: [], waiting: [], invited: [], declined: [] });
   });
 });

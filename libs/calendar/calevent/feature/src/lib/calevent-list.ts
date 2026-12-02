@@ -19,7 +19,7 @@ import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences } from '@okr/calendar-calevent-util';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences } from '@okr/calendar-calevent-util';
 import { OrganiserContactModal, showCalendarSync } from '@okr/calendar-calevent-ui';
 import { CalendarFeedService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
@@ -1107,6 +1107,10 @@ export class CalEventList implements OnInit {
         ? createActionSheetButton('calevent.unlockInvitations', this.store.i18n.invitation_unlock(), this.imgixBaseUrl, 'lock-open')
         : createActionSheetButton('calevent.lockInvitations', this.store.i18n.invitation_lock(), this.imgixBaseUrl, 'lock-closed'));
     }
+    // «Email Adressen kopieren»: organisers, eventAdmin, privileged only (see canCopyAttendeeEmails)
+    if (this.canCopyAttendeeEmails(calevent) && Object.values(groupAttendeesForEmail(calevent)).some(g => g.length > 0)) {
+      actionSheetOptions.buttons.push(createActionSheetButton('calevent.copyAttendeeEmails', this.store.i18n.copy_emails(), this.imgixBaseUrl, 'email'));
+    }
     // Show schedule-poll buttons for proposed events
     if (calevent.state === 'proposed') {
       actionSheetOptions.buttons.push(
@@ -1207,6 +1211,9 @@ export class CalEventList implements OnInit {
         case 'calevent.copyLink':
           await this.store.copyLink(calEvent);
           break;
+        case 'calevent.copyAttendeeEmails':
+          await this.store.copyAttendeeEmails(calEvent);
+          break;
         case 'calevent.delete': {
           const isGrid = !this.isListView();
           const viewType = this.currentViewType();
@@ -1301,6 +1308,17 @@ export class CalEventList implements OnInit {
     const personKey = this.currentUser()?.personKey;
     if (personKey && calevent.responsiblePersons?.some(p => p.key === personKey)) return true;
     return this.hasRole('eventAdmin') || this.hasRole('privileged') || this.hasRole('admin');
+  }
+
+  /**
+   * Who may copy the attendees' email addresses: the event's organisers (responsiblePersons),
+   * eventAdmin and privileged. Deliberately not group admins or course trainers (unlike canChange):
+   * a list of addresses leaves the app with the clipboard.
+   */
+  private canCopyAttendeeEmails(calevent: CalEventModel): boolean {
+    if (this.hasRole('eventAdmin') || this.hasRole('privileged')) return true;
+    const personKey = this.currentUser()?.personKey;
+    return !!personKey && (calevent.responsiblePersons?.some(p => p.key === personKey) ?? false);
   }
 
   private async cancelEvent(calevent: CalEventModel): Promise<void> {

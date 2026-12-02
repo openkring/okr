@@ -78,6 +78,17 @@
     "conf": "The link to the event was copied.",
     "error": "The link to the event could not be created."
   },
+  "copyEmails": {
+    "label": "Copy email addresses",
+    "none": "Nobody has signed up for this event yet.",
+    "title": "Copy email addresses",
+    "intro": "Choose whose addresses you want to copy. Open a group to pick single people.",
+    "next": "Next ({n})",
+    "confirmed": "Participants",
+    "waiting": "Waiting list",
+    "invited": "Undecided",
+    "declined": "Declined"
+  },
   "filter": {
     "all": "All",
     "showArchived": "Show archived"
