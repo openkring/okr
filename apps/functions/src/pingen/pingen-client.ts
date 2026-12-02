@@ -54,6 +54,8 @@ export interface PingenLetter {
 
 export interface PingenClient {
   createLetter(input: { pdf: Buffer; fileName: string; options: PostOptions; idempotencyKey: string }): Promise<PingenLetter>;
+  /** One letter as it is now: Pingen prices a held or auto_send letter only after its creation (price_value null until then). */
+  getLetter(letterId: string): Promise<PingenLetter>;
   /** billingBalance and missingCredits are decimals in `currency` (CHF) as Pingen returns them, not Rappen. */
   readOrganisation(): Promise<{ billingBalance: number; missingCredits: number; currency: string }>;
 }
@@ -148,6 +150,18 @@ export function makePingenClient(deps: PingenClientDeps): PingenClient {
     return a as Json;
   };
 
+  const letterOf = (body: Json): PingenLetter => {
+    const a = attributes(body);
+    const d = body['data'] as Json;
+    return {
+      id: String(d['id']),
+      status: String(a['status']),
+      filePages: numberOrNaN(a['file_pages']),
+      priceValue: numberOrNaN(a['price_value']),
+      priceCurrency: typeof a['price_currency'] === 'string' ? a['price_currency'] : '',
+    };
+  };
+
   return {
     async createLetter({ pdf, fileName, options, idempotencyKey }) {
       const upload = attributes(await api('/file-upload'));
@@ -174,15 +188,11 @@ export function makePingenClient(deps: PingenClientDeps): PingenClient {
         },
         { 'Content-Type': 'application/vnd.api+json', 'Idempotency-Key': idempotencyKey }
       );
-      const a = attributes(body);
-      const d = body['data'] as Json;
-      return {
-        id: String(d['id']),
-        status: String(a['status']),
-        filePages: numberOrNaN(a['file_pages']),
-        priceValue: numberOrNaN(a['price_value']),
-        priceCurrency: typeof a['price_currency'] === 'string' ? a['price_currency'] : '',
-      };
+      return letterOf(body);
+    },
+
+    async getLetter(letterId) {
+      return letterOf(await api(`/organisations/${encodeURIComponent(deps.organisationId)}/deliveries/letters/${encodeURIComponent(letterId)}`));
     },
 
     async readOrganisation() {

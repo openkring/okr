@@ -223,6 +223,23 @@ describe('letter created before Pingen priced it (auto_send)', () => {
   });
 });
 
+describe('getLetter', () => {
+  it('reads one letter of the organisation and parses it like createLetter', async () => {
+    const body = { data: { id: 'L3', attributes: { status: 'sent', file_pages: 4, price_value: 2.23, price_currency: 'CHF' } } };
+    const { client, calls } = setup({ 'GET /organisations/org1/deliveries/letters/L3': () => json(200, body) });
+    expect(await client.getLetter('L3')).toEqual({ id: 'L3', status: 'sent', filePages: 4, priceValue: 2.23, priceCurrency: 'CHF' });
+    const get = calls.find(c => c.url.endsWith('/organisations/org1/deliveries/letters/L3'))!;
+    expect(get.url.startsWith('https://api-staging.pingen.com/')).toBe(true);
+    expect((get.init.headers as Record<string, string>)['Authorization']).toBe('Bearer TOK');
+  });
+
+  it('a letter Pingen has not priced yet keeps NaN', async () => {
+    const body = { data: { id: 'L4', attributes: { status: 'action_required', file_pages: 4, price_value: null, price_currency: null } } };
+    const { client } = setup({ 'GET /organisations/org1/deliveries/letters/L4': () => json(200, body) });
+    expect(Number.isNaN((await client.getLetter('L4')).priceValue)).toBe(true);
+  });
+});
+
 describe('deploy parameters', () => {
   it('the organisation id is a secret (no un-defaulted param blocks a scripted deploy) and the env is staging in code', () => {
     expect(pingenOrganisationId.constructor.name).toBe('SecretParam');

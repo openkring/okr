@@ -34,7 +34,7 @@ const row = (id: string, over: Partial<SendingRow> = {}): SendingRow => ({
   history: [{ state: 'queued', at: ago(3) }], trackingNumber: '', createdAt: ago(3), updatedAt: ago(3), ...over,
 });
 
-function setup(rows: SendingRow[], mailings: ReconMailing[] = [], createLetter?: PingenClient['createLetter'], orderList: PendingPostOrder[] = []) {
+function setup(rows: SendingRow[], mailings: ReconMailing[] = [], createLetter?: PingenClient['createLetter'], orderList: PendingPostOrder[] = [], getLetter?: PingenClient['getLetter']) {
   const store = new Map(rows.map((r) => [r.id, r]));
   const tasks: Array<{ name: string; relatedKey: string }> = [];
   const closedTasks = new Set<string>();
@@ -48,8 +48,10 @@ function setup(rows: SendingRow[], mailings: ReconMailing[] = [], createLetter?:
   const orders = new Map(orderList.map((o) => [o.id, { ...o, state: 'pending' as 'pending' | 'done' | 'failed' }]));
   const storedMailings = new Set<string>();
   const letter = createLetter ?? vi.fn(async () => ({ id: 'pg1', status: 'valid', filePages: 2, priceValue: 1, priceCurrency: 'CHF' }));
+  const read = getLetter ?? vi.fn(async (id: string) => ({ id, status: 'sent', filePages: 2, priceValue: NaN, priceCurrency: '' }));
+  const costs = new Map<string, { providerPrice: number; currency: string }>();
   const deps: ReconcileDeps = {
-    client: { createLetter: letter, readOrganisation: vi.fn() } as unknown as PingenClient,
+    client: { createLetter: letter, getLetter: read, readOrganisation: vi.fn() } as unknown as PingenClient,
     env: 'production',
     readPdf: vi.fn(async () => Buffer.from('pdf')),
     getSending: async (id) => store.get(id),
@@ -59,7 +61,7 @@ function setup(rows: SendingRow[], mailings: ReconMailing[] = [], createLetter?:
       store.set(id, { ...cur, ...patch } as SendingRow);
       return true;
     },
-    writeCost: async () => undefined,
+    writeCost: async (id, cost) => { costs.set(id, cost as { providerPrice: number; currency: string }); },
     setProviderId: async (id, providerId) => { const cur = store.get(id); if (!cur) return false; store.set(id, { ...cur, providerId }); return true; },
     closeOpenTask: async () => undefined,
     loadMailing: async () => ({ senderKey: 'pe1', senderName: 'Sandra', subject: 'Einladung', creditEntryId: 'e1', pagesPerLetter: 2 }),
@@ -78,6 +80,7 @@ function setup(rows: SendingRow[], mailings: ReconMailing[] = [], createLetter?:
     setPostOrderState: async (id, state) => { const o = orders.get(id); if (o) o.state = state; },
     listByState: async (state) => [...store.values()].filter((r) => r.state === state),
     hasAnyTask: async (relatedKey) => tasks.some((t) => t.relatedKey === relatedKey),
+    hasCost: async (id) => costs.has(id),
     fanOut: {
       savePdf: async () => undefined,
       exists: async (id) => store.has(id),
@@ -85,7 +88,7 @@ function setup(rows: SendingRow[], mailings: ReconMailing[] = [], createLetter?:
       reverseShare,
     },
   };
-  return { deps: deps as ReconcileDeps & SubmitDeps, store, tasks, reverseShare, letter, closedTasks, orders, storedMailings, reversalKeys };
+  return { deps: deps as ReconcileDeps & SubmitDeps, store, tasks, reverseShare, letter, closedTasks, orders, storedMailings, reversalKeys, read, costs };
 }
 
 describe('reconcilePostVersand - incomplete fan-out', () => {
@@ -374,5 +377,54 @@ describe('reconcilePostVersand - time budget', () => {
   it('a run inside the budget leaves nothing', async () => {
     const { deps } = setup([row('m1_p1')]);
     expect((await reconcilePostVersand(deps)).leftForNextRun).toBe(0);
+  });
+});
+
+describe('reconcilePostVersand - late cost (part 6)', () => {
+  const priced = (price: number) => vi.fn(async (id: string) => ({ id, status: 'sent', filePages: 4, priceValue: price, priceCurrency: 'CHF' }));
+
+  it('stores Pingen\'s price, in Rappen, for a sent letter without a cost record', async () => {
+    const read = priced(2.23);
+    const { deps, costs } = setup([row('m1_person.p1', { state: 'sent', providerId: 'pgA', createdAt: ago(48), updatedAt: ago(1) })], [], undefined, [], read);
+    const counts = await reconcilePostVersand(deps);
+    expect(read).toHaveBeenCalledWith('pgA');
+    expect(costs.get('m1_person.p1')).toEqual({ providerPrice: 223, currency: 'CHF' });
+    expect(counts.costsRecorded).toBe(1);
+  });
+
+  it('a letter Pingen has not priced yet stays without a cost, for the next night', async () => {
+    const { deps, costs, read } = setup([row('m1_person.p1', { state: 'submitted', providerId: 'pgA', createdAt: ago(5), updatedAt: ago(5) })]);
+    const counts = await reconcilePostVersand(deps);
+    expect(read).toHaveBeenCalledWith('pgA');
+    expect(costs.size).toBe(0);
+    expect(counts.costsRecorded).toBe(0);
+  });
+
+  it('skips letters with a cost, without a Pingen id, failed ones and those older than the window', async () => {
+    const read = priced(1);
+    const { deps, costs } = setup([
+      row('a', { state: 'sent', providerId: '', createdAt: ago(5) }),
+      row('b', { state: 'failed', providerId: 'pgB', createdAt: ago(5) }),
+      row('c', { state: 'delivered', providerId: 'pgC', createdAt: ago(31 * 24) }),
+      row('d', { state: 'sent', providerId: 'pgD', createdAt: ago(5) }),
+    ], [], undefined, [], read);
+    costs.set('d', { providerPrice: 100, currency: 'CHF' });
+    await reconcilePostVersand(deps);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('a Pingen failure is logged and the other letters still get their price', async () => {
+    const read = vi.fn(async (id: string) => {
+      if (id === 'pgA') throw new Error('Pingen GET -> 503');
+      return { id, status: 'delivered', filePages: 2, priceValue: 1.5, priceCurrency: 'CHF' };
+    });
+    const { deps, costs } = setup([
+      row('x', { state: 'sent', providerId: 'pgA', createdAt: ago(5) }),
+      row('y', { state: 'delivered', providerId: 'pgB', createdAt: ago(5) }),
+    ], [], undefined, [], read);
+    const counts = await reconcilePostVersand(deps);
+    expect(costs.get('y')).toEqual({ providerPrice: 150, currency: 'CHF' });
+    expect(counts.costsRecorded).toBe(1);
+    expect(logger.warn).toHaveBeenCalledWith('post-reconcile: cost of letter x not read', expect.objectContaining({ error: 'Pingen GET -> 503' }));
   });
 });

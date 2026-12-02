@@ -55,6 +55,8 @@ export interface ReconcileDeps extends SubmitDeps {
   listByState(state: SendingRow['state'], limit: number): Promise<SendingRow[]>;
   /** a task of that key in ANY state: a closed one must not be reopened every night */
   hasAnyTask(relatedKey: string, tenantId: string): Promise<boolean>;
+  /** whether `sendings/{id}/private/cost` exists (Pingen's price of the letter) */
+  hasCost(sendingId: string): Promise<boolean>;
   fanOut: PostFanOutDeps;
 }
 
@@ -82,6 +84,8 @@ export interface ReconcileCounts {
   staleTasks: number;
   /** tombstones whose lost reversal was booked now (the ledger did not answer duplicate) */
   tombstonesRefunded: number;
+  /** Pingen's price stored for letters Pingen priced only after their creation (part 6) */
+  costsRecorded: number;
   /** items not started because the time budget was used up; the next run takes them */
   leftForNextRun: number;
 }
@@ -349,14 +353,49 @@ export async function flagSilentSubmitted(deps: ReconcileDeps, run: ReconcileRun
   }
 }
 
+/** The states of a letter Pingen holds or held: its price (our cost) can be read from Pingen. */
+export const COST_STATES: ReadonlyArray<SendingRow['state']> = ['submitted', 'sent', 'delivered', 'undeliverable'];
+
 /**
- * Runs the five parts in order; one part's failure is logged and the rest still run. Past RECONCILE_BUDGET_MS (by
+ * Part 6. Pingen prices a letter only after its creation when it is held (an issue to correct) or not yet processed:
+ * `submitSending` then stores no cost. Letters of the last MAILING_WINDOW_MS with a Pingen id and no cost record are
+ * read from Pingen once a night until the price is there. Nothing is charged or refunded here: the cost record is
+ * what the letter cost US (the margin), the tenant paid the accepted quote.
+ */
+export async function recordLateCosts(deps: ReconcileDeps, run: ReconcileRun): Promise<void> {
+  const { counts } = run;
+  const nowMs = deps.now().getTime();
+  const recent: SendingRow[] = [];
+  for (const state of COST_STATES) {
+    recent.push(...(await listState(deps, state)).filter((r) => !!r.providerId && !olderThan(r.createdAt, MAILING_WINDOW_MS, nowMs)));
+  }
+  // checked lazily: at most MAX_PER_PART letters without a cost are taken per night
+  const due: SendingRow[] = [];
+  for (const r of recent) {
+    if (due.length >= MAX_PER_PART) break;
+    if (!(await deps.hasCost(r.id))) due.push(r);
+  }
+  for (const [i, r] of due.entries()) {
+    if (run.over()) { run.leave('costs', due.length - i); break; }
+    try {
+      const letter = await deps.client.getLetter(r.providerId);
+      if (!Number.isFinite(letter.priceValue)) continue; // not priced yet: the next night
+      await deps.writeCost(r.id, { providerPrice: Math.round(letter.priceValue * 100), currency: letter.priceCurrency });
+      counts.costsRecorded++;
+    } catch (err) {
+      logger.warn(`post-reconcile: cost of letter ${r.id} not read`, { tenantId: r.tenants[0], error: msg(err) });
+    }
+  }
+}
+
+/**
+ * Runs the six parts in order; one part's failure is logged and the rest still run. Past RECONCILE_BUDGET_MS (by
  * the injected clock) no part starts a new item; what was left is logged and taken by the next night.
  */
 export async function reconcilePostVersand(deps: ReconcileDeps): Promise<ReconcileCounts> {
   const counts: ReconcileCounts = {
     ordersReversed: 0, ordersFailed: 0, ordersDone: 0, mailingsChecked: 0, mailingsRepaired: 0, lettersReversed: 0, queuedResubmitted: 0,
-    submittingResubmitted: 0, submittingFlagged: 0, staleTasks: 0, tombstonesRefunded: 0, leftForNextRun: 0,
+    submittingResubmitted: 0, submittingFlagged: 0, staleTasks: 0, tombstonesRefunded: 0, costsRecorded: 0, leftForNextRun: 0,
   };
   const startMs = deps.now().getTime();
   const left: Record<string, number> = {};
@@ -367,6 +406,7 @@ export async function reconcilePostVersand(deps: ReconcileDeps): Promise<Reconci
   };
   for (const [name, part] of [
     ['orders', settleStalePostOrders], ['fan-outs', repairIncompleteFanOuts], ['queued', resubmitQueued], ['submitting', flagStuckSubmitting], ['silent', flagSilentSubmitted],
+    ['costs', recordLateCosts],
   ] as const) {
     try {
       await part(deps, run);

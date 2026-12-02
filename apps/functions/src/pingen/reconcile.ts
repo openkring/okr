@@ -43,6 +43,7 @@ export function reconcileDeps(): ReconcileDeps {
     setPostOrderState: async (key, state) => { await db.collection(PostOrderCollection).doc(key).update({ state }); },
     listByState: async (state, limit) =>
       (await col().where('state', '==', state).limit(limit).get()).docs.map((d) => ({ ...(d.data() as Omit<SendingRow, 'id'>), id: d.id })),
+    hasCost: async (id) => (await col().doc(id).collection('private').doc('cost').get()).exists,
     hasAnyTask: async (relatedKey, tenantId) => {
       const snap = await db.collection('tasks').where('relatedKey', '==', relatedKey).get();
       return snap.docs.some((d) => ((d.get('tenants') as string[] | undefined) ?? []).includes(tenantId));
