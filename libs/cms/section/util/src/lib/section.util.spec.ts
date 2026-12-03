@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ButtonAction, ButtonSection, ColorIonic, SECTION_TYPES, SectionType, WeatherSection, LearningSection, EnergySection, CounterSection, COUNTER_CONFIG_SHAPE, FooterSection, FOOTER_CONFIG_SHAPE, JOURNAL_TRACK_CONFIG_SHAPE, JournalTrackSection, MarketplaceSection, FilesSection, ViewPosition } from '@okr/shared-models';
+import { AccordionSection, ButtonAction, ButtonSection, ColorIonic, SECTION_TYPES, SectionType, WeatherSection, LearningSection, EnergySection, CounterSection, COUNTER_CONFIG_SHAPE, FooterSection, FOOTER_CONFIG_SHAPE, JOURNAL_TRACK_CONFIG_SHAPE, JournalTrackSection, MarketplaceSection, FilesSection, ViewPosition } from '@okr/shared-models';
 
 import { createSection, narrowSection } from './section.util';
 
@@ -91,7 +91,7 @@ describe('createSection — completeness over every SectionType', () => {
   // listed, not fixed: each needs its own shape and default, which is not this change's job.
   // Removing one from the list is how you retire it.
   const WITHOUT_FACTORY: SectionType[] = [
-    'emergency', 'accordion', 'orgchart',
+    'emergency', 'orgchart',
   ];
 
   const creatable = SECTION_TYPES.filter((t) => !WITHOUT_FACTORY.includes(t));
@@ -107,6 +107,13 @@ describe('createSection — completeness over every SectionType', () => {
     for (const type of WITHOUT_FACTORY) {
       expect(() => createSection(type, tenantId), type).toThrow();
     }
+  });
+
+  it('gives every accordion its own items array', () => {
+    const a = createSection('accordion', tenantId) as AccordionSection;
+    const b = createSection('accordion', tenantId) as AccordionSection;
+    a.properties.items.push({ key: 'x', label: 'x' } as never);
+    expect(b.properties.items).toEqual([]);
   });
 
   it('never shares a mutable property object between two sections', () => {
@@ -173,7 +180,7 @@ describe('narrowSection — completeness over every SectionType', () => {
   //
   // WITHOUT_NARROW documents the types that predate weather and still return undefined.
   const WITHOUT_NARROW: SectionType[] = [
-    'emergency', 'accordion', 'orgchart',
+    'emergency', 'orgchart',
   ];
 
   const narrowable = SECTION_TYPES.filter((t) => !WITHOUT_NARROW.includes(t));
