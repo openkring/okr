@@ -1,0 +1,24 @@
+{
+  "name": "social-uhu-ui",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/social/uhu/ui/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:ui", "scope:social", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/social/uhu/ui",
+        "main": "libs/social/uhu/ui/src/index.ts",
+        "tsConfig": "libs/social/uhu/ui/tsconfig.lib.json",
+        "assets": ["libs/social/uhu/ui/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

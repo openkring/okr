@@ -124,6 +124,23 @@
     "thanksTooLong": "Die Nachricht darf höchstens 200 Zeichen lang sein.",
     "starsRange": "Vergib 1 bis 5 Sterne.",
     "ratingTextTooLong": "Der Kommentar darf höchstens 500 Zeichen lang sein.",
-    "reportTextTooLong": "Die Beschreibung darf höchstens 500 Zeichen lang sein."
-  }
+    "reportTextTooLong": "Die Beschreibung darf höchstens 500 Zeichen lang sein.",
+    "contactRequired": "Gib an, wie dich die Person erreichen kann.",
+    "contactTooLong": "Die Kontaktangabe darf höchstens 200 Zeichen lang sein.",
+    "contactLabelTooLong": "Der Name darf höchstens 50 Zeichen lang sein."
+  },
+  "language": {
+    "de": "Deutsch",
+    "fr": "Französisch",
+    "it": "Italienisch",
+    "en": "Englisch",
+    "es": "Spanisch"
+  },
+  "contact": {
+    "text": "Kontaktangabe",
+    "label": "Name des Messengers (z. B. Signal)",
+    "channel": "Kanal",
+    "hint": "Nur ihr beiden seht diese Angabe. Sie wird gelöscht, sobald die Anfrage abgeschlossen ist."
+  },
+  "ratings": "Bewertungen"
 }

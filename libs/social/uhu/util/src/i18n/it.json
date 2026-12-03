@@ -124,6 +124,23 @@
     "thanksTooLong": "Il messaggio può avere al massimo 200 caratteri.",
     "starsRange": "Assegna da 1 a 5 stelle.",
     "ratingTextTooLong": "Il commento può avere al massimo 500 caratteri.",
-    "reportTextTooLong": "La descrizione può avere al massimo 500 caratteri."
-  }
+    "reportTextTooLong": "La descrizione può avere al massimo 500 caratteri.",
+    "contactRequired": "Indica come la persona può contattarti.",
+    "contactTooLong": "I dati di contatto possono avere al massimo 200 caratteri.",
+    "contactLabelTooLong": "Il nome può avere al massimo 50 caratteri."
+  },
+  "language": {
+    "de": "Tedesco",
+    "fr": "Francese",
+    "it": "Italiano",
+    "en": "Inglese",
+    "es": "Spagnolo"
+  },
+  "contact": {
+    "text": "Dati di contatto",
+    "label": "Nome del messenger (ad es. Signal)",
+    "channel": "Canale",
+    "hint": "Solo voi due vedete questa indicazione. Viene eliminata non appena la richiesta è chiusa."
+  },
+  "ratings": "Valutazioni"
 }

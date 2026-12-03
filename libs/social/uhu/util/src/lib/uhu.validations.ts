@@ -1,5 +1,5 @@
 import { enforce, staticSuite, test } from 'vest';
-import { UhuHelperModel, UhuReportModel, UhuRequestModel } from '@okr/shared-models';
+import { UhuHelperModel, UhuReportModel, UhuRequestContact, UhuRequestModel } from '@okr/shared-models';
 import { PFX } from './uhu-i18n';
 
 export const UHU_TITLE_MIN = 3;
@@ -9,6 +9,8 @@ export const UHU_INTRO_MAX = 500;
 export const UHU_THANKS_MAX = 200;
 export const UHU_RATING_TEXT_MAX = 500;
 export const UHU_REPORT_TEXT_MAX = 500;
+export const UHU_CONTACT_MAX = 200;
+export const UHU_CONTACT_LABEL_MAX = 50;
 
 const V = PFX + 'validation.';
 
@@ -54,5 +56,17 @@ export const uhuRatingValidations = staticSuite((r: { stars: number; text: strin
 export const uhuReportValidations = staticSuite((model: UhuReportModel) => {
   test('text', V + 'reportTextTooLong', () => {
     enforce(model.text.length).lessThanOrEquals(UHU_REPORT_TEXT_MAX);
+  });
+});
+
+export const uhuContactValidations = staticSuite((c: UhuRequestContact) => {
+  test('helperContact', V + 'contactRequired', () => {
+    enforce(c.helperContact.trim()).isNotEmpty();
+  });
+  test('helperContact', V + 'contactTooLong', () => {
+    enforce(c.helperContact.length).lessThanOrEquals(UHU_CONTACT_MAX);
+  });
+  test('label', V + 'contactLabelTooLong', () => {
+    enforce(c.label.length).lessThanOrEquals(UHU_CONTACT_LABEL_MAX);
   });
 });

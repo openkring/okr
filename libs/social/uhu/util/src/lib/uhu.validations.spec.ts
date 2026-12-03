@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UhuHelperModel, UhuReportModel, UhuRequestModel } from '@okr/shared-models';
 import {
   UHU_DESCRIPTION_MAX, UHU_INTRO_MAX, UHU_RATING_TEXT_MAX, UHU_THANKS_MAX, UHU_TITLE_MAX, UHU_TITLE_MIN,
+  UHU_CONTACT_LABEL_MAX, UHU_CONTACT_MAX, uhuContactValidations,
   uhuHelperValidations, uhuRatingValidations, uhuReportValidations, uhuRequestValidations, uhuThanksValidations,
 } from './uhu.validations';
 
@@ -59,5 +60,14 @@ describe('uhuReportValidations', () => {
   it('caps the text', () => {
     expect(uhuReportValidations(Object.assign(new UhuReportModel(), { text: 'x'.repeat(500) })).isValid()).toBe(true);
     expect(uhuReportValidations(Object.assign(new UhuReportModel(), { text: 'x'.repeat(501) })).hasErrors('text')).toBe(true);
+  });
+});
+
+describe('uhuContactValidations', () => {
+  it('requires a contact and caps contact and label', () => {
+    expect(uhuContactValidations({ helperContact: 'a@b.ch', channel: 'email', label: '' }).isValid()).toBe(true);
+    expect(uhuContactValidations({ helperContact: '  ', channel: 'email', label: '' }).hasErrors('helperContact')).toBe(true);
+    expect(uhuContactValidations({ helperContact: 'x'.repeat(UHU_CONTACT_MAX + 1), channel: 'email', label: '' }).hasErrors('helperContact')).toBe(true);
+    expect(uhuContactValidations({ helperContact: 'x', channel: 'external', label: 'y'.repeat(UHU_CONTACT_LABEL_MAX + 1) }).hasErrors('label')).toBe(true);
   });
 });

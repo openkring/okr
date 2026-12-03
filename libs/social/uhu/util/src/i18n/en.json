@@ -124,6 +124,23 @@
     "thanksTooLong": "The message may have at most 200 characters.",
     "starsRange": "Give 1 to 5 stars.",
     "ratingTextTooLong": "The comment may have at most 500 characters.",
-    "reportTextTooLong": "The description may have at most 500 characters."
-  }
+    "reportTextTooLong": "The description may have at most 500 characters.",
+    "contactRequired": "Say how the person can reach you.",
+    "contactTooLong": "The contact details may be at most 200 characters long.",
+    "contactLabelTooLong": "The name may be at most 50 characters long."
+  },
+  "language": {
+    "de": "German",
+    "fr": "French",
+    "it": "Italian",
+    "en": "English",
+    "es": "Spanish"
+  },
+  "contact": {
+    "text": "Contact details",
+    "label": "Messenger name (e.g. Signal)",
+    "channel": "Channel",
+    "hint": "Only the two of you see this. It is deleted as soon as the request is closed."
+  },
+  "ratings": "Ratings"
 }

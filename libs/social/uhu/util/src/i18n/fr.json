@@ -124,6 +124,23 @@
     "thanksTooLong": "Le message ne peut pas dépasser 200 caractères.",
     "starsRange": "Donne de 1 à 5 étoiles.",
     "ratingTextTooLong": "Le commentaire ne peut pas dépasser 500 caractères.",
-    "reportTextTooLong": "La description ne peut pas dépasser 500 caractères."
-  }
+    "reportTextTooLong": "La description ne peut pas dépasser 500 caractères.",
+    "contactRequired": "Indique comment la personne peut te joindre.",
+    "contactTooLong": "Les coordonnées ne peuvent pas dépasser 200 caractères.",
+    "contactLabelTooLong": "Le nom ne peut pas dépasser 50 caractères."
+  },
+  "language": {
+    "de": "Allemand",
+    "fr": "Français",
+    "it": "Italien",
+    "en": "Anglais",
+    "es": "Espagnol"
+  },
+  "contact": {
+    "text": "Coordonnées",
+    "label": "Nom de la messagerie (p. ex. Signal)",
+    "channel": "Canal",
+    "hint": "Vous êtes les seuls à voir cette indication. Elle est supprimée dès que la demande est clôturée."
+  },
+  "ratings": "Évaluations"
 }
