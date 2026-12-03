@@ -2046,11 +2046,10 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
   {
-    // A help request. One row only (the map forbids two per collection): the subject as REQUESTER is the
-    // `find` (name, tenant and free-text description cleared; the title stays, it is part of the helper's
-    // record of what was asked), the subject as HELPER is `anonymizeArrayItems` (only their own key and name
-    // go, so the requester's data is not touched). The name becomes the erasure pseudonym, not the spec's
-    // «ehemaliges Mitglied». The private/contact sub-document has its own row, `uhu-requests/contact`.
+    // A help request, the subject as REQUESTER (name, tenant and free-text description cleared; the title stays,
+    // it is part of the helper's record of what was asked). The subject as HELPER is the next row,
+    // `uhu-requests/helper`. The name becomes the erasure pseudonym, not the spec's «ehemaliges Mitglied».
+    // The private/contact sub-document has its own row, `uhu-requests/contact`.
     collection: 'uhu-requests',
     dataClass: 'communication',
     tier: 'T4',
@@ -2061,12 +2060,23 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     onExport: 'full',
     onErasure: 'anonymize',
     anonymizeFields: ['requesterPersonKey', 'requesterName', 'requesterTenant', 'description'],
-    anonymizeArrayItems: {
-      find: (c: SubjectCtx) => db().collection('uhu-requests').where('helperPersonKey', '==', c.personKey),
-      arrayField: '',
-      keyProp: 'helperPersonKey',
-      clearProps: ['helperPersonKey', 'helperName'],
-    },
+    retention: CLUB_RECORD,
+  },
+  {
+    // A help request, the subject as HELPER (label-only collection name, cf. `trainer-invoices/rejectedBy`; the
+    // documents live in `uhu-requests`). Exported in full: the request is the helper's record of the help they
+    // gave, and they could read all of it already. On erasure only the helper's own key and name go, so the
+    // requester's data is not touched.
+    collection: 'uhu-requests/helper',
+    dataClass: 'communication',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-requests').where('helperPersonKey', '==', c.personKey),
+    tenantScope: 'none',
+    matches: (doc, c) => ((doc.get('tenants') as string[] | undefined) ?? []).some((t) => t === 'uhu' || t === c.tenantId),
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['helperPersonKey', 'helperName'],
     retention: CLUB_RECORD,
   },
   {

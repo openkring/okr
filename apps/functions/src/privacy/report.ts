@@ -167,6 +167,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   'marketplace-inquiries': 'Marktplatz-Anfragen',
   'uhu-helpers': 'UHU-Helferprofil', // spec 1.188
   'uhu-requests': 'UHU-Hilfsanfragen',
+  'uhu-requests/helper': 'UHU-Hilfsanfragen, bei denen du hilfst',
   'uhu-reports': 'UHU-Meldungen',
   'uhu-requests/contact': 'UHU-Kontaktangaben',
   'uhu-ratings': 'UHU-Bewertungen',

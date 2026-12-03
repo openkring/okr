@@ -59,4 +59,20 @@ describe('UHU rows', () => {
     // r1 once (requester and helper), r3 (own tenant); r2 is another tenant, r4 has no contact
     expect(docs.map((d) => d.ref.path).sort()).toEqual(['uhu-requests/r1/private/contact', 'uhu-requests/r3/private/contact']);
   });
+
+  it('exports the requests where the subject is the HELPER, and anonymizes only the helper side (final review item 10)', async () => {
+    const e = row('uhu-requests/helper');
+    expect(e).toBeDefined();
+    expect(e?.onExport).toBe('full');
+    expect(e?.onErasure).toBe('anonymize');
+    expect(e?.anonymizeFields).toEqual(['helperPersonKey', 'helperName']);
+    const q = e?.find(CTX) as unknown as { preds: unknown[][] };
+    expect(q.preds[0]).toEqual(['helperPersonKey', '==', 'PK']);
+    const docs = await resolveDocs(e!, CTX);
+    expect(docs.map((d) => d.id).sort()).toEqual(['r1', 'r3', 'r4']);
+    // the requester row no longer carries the helper side, so nothing is anonymized twice
+    expect(row('uhu-requests')?.anonymizeArrayItems).toBeUndefined();
+    expect(row('uhu-requests')?.anonymizeFields).toEqual(['requesterPersonKey', 'requesterName', 'requesterTenant', 'description']);
+  });
 });
+
