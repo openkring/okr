@@ -286,6 +286,7 @@
       "@okr/content-notice-util": ["libs/content/notice/util/src/index.ts"],
       "@okr/social-news-center-data-access": ["libs/social/news-center/data-access/src/index.ts"],
       "@okr/social-news-center-util": ["libs/social/news-center/util/src/index.ts"],
+      "@okr/social-uhu-util": ["libs/social/uhu/util/src/index.ts"],
       "@okr/social-marketplace-util": ["libs/social/marketplace/util/src/index.ts"],
       "@okr/social-marketplace-data-access": ["libs/social/marketplace/data-access/src/index.ts"],
       "@okr/social-marketplace-ui": ["libs/social/marketplace/ui/src/index.ts"],

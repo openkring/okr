@@ -1,0 +1,129 @@
+{
+  "title": "UHU — Hilfe unter Vereinsleuten",
+  "home_line": "Hier helfen sich Leute aus Kring-Vereinen gegenseitig — meistens gratis.",
+  "find_help": "Hilfe finden",
+  "library": "Bibliothek",
+  "my_requests": "Meine Anfragen",
+  "my_profile": "Mein Helferprofil",
+  "segment": {
+    "general": "Allgemein",
+    "club": "In unserem Verein",
+    "asking": "Ich frage",
+    "helping": "Ich helfe"
+  },
+  "filter": {
+    "topic": "Thema",
+    "language": "Sprache",
+    "call": "Anruf möglich"
+  },
+  "paused": "pausiert",
+  "helper_full": "zurzeit ausgebucht",
+  "few_ratings": "noch zu wenige Bewertungen",
+  "thanks_received": "Dank erhalten",
+  "send_request": "Anfrage senden",
+  "compensation_note": "Diese Person nimmt eine Entschädigung. Bezahlt wird erst nach der Hilfe.",
+  "request": {
+    "title": "Anfrage",
+    "topic": "Thema",
+    "summary": "Titel",
+    "description": "Beschreibung",
+    "channels": "Bevorzugter Kanal",
+    "allow_screen_sharing": "Ich bin einverstanden, meinen Bildschirm zu teilen",
+    "show_club": "Meinen Verein anzeigen",
+    "names_notice": "Im Chat seht ihr gegenseitig euren vollen Namen und euer Profilbild."
+  },
+  "channel": {
+    "chat": "Chat",
+    "call": "Anruf",
+    "email": "E-Mail",
+    "external": "Anderer Messenger"
+  },
+  "state": {
+    "requested": "Angefragt",
+    "accepted": "Angenommen",
+    "declined": "Abgelehnt",
+    "cancelled": "Zurückgezogen",
+    "done": "Erledigt",
+    "awaiting_payment": "Zahlung offen",
+    "paid": "Bezahlt",
+    "closed": "Abgeschlossen",
+    "expired": "Abgelaufen"
+  },
+  "action": {
+    "accept": "Annehmen",
+    "decline": "Ablehnen",
+    "cancel": "Zurückziehen",
+    "done": "Erledigt",
+    "thank": "Danke sagen",
+    "rate": "Bewerten",
+    "report": "Melden",
+    "open_chat": "Chat öffnen",
+    "call": "Anrufen",
+    "give_contact": "Kontakt angeben",
+    "pay": "Bezahlen"
+  },
+  "call_reminder": "Teile nur, was für die Frage nötig ist. Schliesse Listen mit Personendaten, bevor du deinen Bildschirm teilst.",
+  "rating": {
+    "hint": "Bei wenigen Anfragen kann die Person erraten, von wem die Bewertung stammt.",
+    "stars": "Sterne",
+    "text": "Kommentar (freiwillig)"
+  },
+  "thanks": {
+    "note": "Nachricht (freiwillig)"
+  },
+  "profile": {
+    "display_name": "Anzeigename",
+    "intro": "Über mich",
+    "topics": "Themen",
+    "languages": "Sprachen",
+    "channels": "Angebotene Kanäle",
+    "external_label": "Name des Messengers",
+    "availability": "Wann bist du erreichbar?",
+    "pause": "Ferienpause",
+    "show_club": "Meinen Verein anzeigen",
+    "compensation": "Entschädigung (optional)",
+    "opt_out": "Ich möchte nicht als Helfer:in angezeigt werden"
+  },
+  "rules": {
+    "title": "Regeln für die Hilfe unter Vereinsleuten",
+    "confidential": "Was du im Gespräch oder beim Teilen des Bildschirms siehst, bleibt vertraulich.",
+    "no_recording": "Du machst keine Screenshots und keine Aufnahmen.",
+    "no_passwords": "Du fragst nie nach Passwörtern.",
+    "no_guarantee": "Die Hilfe wird ohne Garantie gegeben.",
+    "accept": "Ich habe die Regeln gelesen und bin einverstanden."
+  },
+  "report": {
+    "title": "Melden",
+    "reason": "Grund",
+    "reason_spam": "Spam",
+    "reason_rude": "Unhöflich",
+    "reason_wrong": "Falsche Angaben",
+    "reason_other": "Anderes",
+    "text": "Was ist passiert?"
+  },
+  "notice": {
+    "sent": "Deine Anfrage ist unterwegs.",
+    "thanked": "Danke, die Person freut sich.",
+    "rated": "Danke für deine Bewertung. Sie erscheint in den nächsten Tagen."
+  },
+  "error": {
+    "self": "Du kannst dir nicht selbst eine Anfrage schicken.",
+    "paused": "Diese Person macht gerade Pause.",
+    "other_tenant": "Diese Person hilft nur im eigenen Verein.",
+    "too_many_open": "Du hast schon mehrere offene Anfragen. Warte, bis eine beantwortet ist.",
+    "helper_full": "Diese Person ist zurzeit ausgebucht.",
+    "unknown": "Das hat gerade nicht geklappt. Versuche es später noch einmal."
+  },
+  "validation": {
+    "titleTooShort": "Der Titel braucht mindestens 3 Zeichen.",
+    "titleTooLong": "Der Titel darf höchstens 80 Zeichen lang sein.",
+    "descriptionTooLong": "Die Beschreibung darf höchstens 2000 Zeichen lang sein.",
+    "introTooLong": "Der Text über dich darf höchstens 500 Zeichen lang sein.",
+    "topicRequired": "Wähle mindestens ein Thema aus.",
+    "conductRequired": "Bitte bestätige zuerst die Regeln.",
+    "thanksTooLong": "Die Nachricht darf höchstens 200 Zeichen lang sein.",
+    "starsRange": "Vergib 1 bis 5 Sterne.",
+    "ratingTextTooLong": "Der Kommentar darf höchstens 500 Zeichen lang sein.",
+    "reportTextTooLong": "Die Beschreibung darf höchstens 500 Zeichen lang sein."
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "title": "UHU — Members helping members",
+  "home_line": "People from Kring clubs help each other here — mostly for free.",
+  "find_help": "Find help",
+  "library": "Library",
+  "my_requests": "My requests",
+  "my_profile": "My helper profile",
+  "segment": {
+    "general": "General",
+    "club": "In our club",
+    "asking": "I ask",
+    "helping": "I help"
+  },
+  "filter": {
+    "topic": "Topic",
+    "language": "Language",
+    "call": "Calls possible"
+  },
+  "paused": "paused",
+  "helper_full": "fully booked at the moment",
+  "few_ratings": "not enough ratings yet",
+  "thanks_received": "Thanks received",
+  "send_request": "Send request",
+  "compensation_note": "This person asks for a payment. You only pay after you have been helped.",
+  "request": {
+    "title": "Request",
+    "topic": "Topic",
+    "summary": "Title",
+    "description": "Description",
+    "channels": "Preferred channel",
+    "allow_screen_sharing": "I agree to share my screen",
+    "show_club": "Show my club",
+    "names_notice": "In the chat you both see each other's full name and profile picture."
+  },
+  "channel": {
+    "chat": "Chat",
+    "call": "Call",
+    "email": "Email",
+    "external": "Other messenger"
+  },
+  "state": {
+    "requested": "Requested",
+    "accepted": "Accepted",
+    "declined": "Declined",
+    "cancelled": "Withdrawn",
+    "done": "Done",
+    "awaiting_payment": "Payment due",
+    "paid": "Paid",
+    "closed": "Closed",
+    "expired": "Expired"
+  },
+  "action": {
+    "accept": "Accept",
+    "decline": "Decline",
+    "cancel": "Withdraw",
+    "done": "Mark as done",
+    "thank": "Say thanks",
+    "rate": "Rate",
+    "report": "Report",
+    "open_chat": "Open chat",
+    "call": "Call",
+    "give_contact": "Share contact details",
+    "pay": "Pay"
+  },
+  "call_reminder": "Share only what the question needs. Close lists with personal data before you share your screen.",
+  "rating": {
+    "hint": "With few requests the person may be able to guess who left the rating.",
+    "stars": "Stars",
+    "text": "Comment (optional)"
+  },
+  "thanks": {
+    "note": "Message (optional)"
+  },
+  "profile": {
+    "display_name": "Display name",
+    "intro": "About me",
+    "topics": "Topics",
+    "languages": "Languages",
+    "channels": "Channels I offer",
+    "external_label": "Name of the messenger",
+    "availability": "When are you available?",
+    "pause": "Holiday break",
+    "show_club": "Show my club",
+    "compensation": "Payment (optional)",
+    "opt_out": "I do not want to be listed as a helper"
+  },
+  "rules": {
+    "title": "Rules for helping each other",
+    "confidential": "What you see in a conversation or while a screen is shared stays confidential.",
+    "no_recording": "You take no screenshots and make no recordings.",
+    "no_passwords": "You never ask for passwords.",
+    "no_guarantee": "Help is given without any guarantee.",
+    "accept": "I have read the rules and agree."
+  },
+  "report": {
+    "title": "Report",
+    "reason": "Reason",
+    "reason_spam": "Spam",
+    "reason_rude": "Rude",
+    "reason_wrong": "Wrong information",
+    "reason_other": "Other",
+    "text": "What happened?"
+  },
+  "notice": {
+    "sent": "Your request is on its way.",
+    "thanked": "Thank you, the person will be glad.",
+    "rated": "Thank you for your rating. It will appear in the next few days."
+  },
+  "error": {
+    "self": "You cannot send a request to yourself.",
+    "paused": "This person is taking a break right now.",
+    "other_tenant": "This person only helps within their own club.",
+    "too_many_open": "You already have several open requests. Wait until one has been answered.",
+    "helper_full": "This person is fully booked at the moment.",
+    "unknown": "That did not work just now. Please try again later."
+  },
+  "validation": {
+    "titleTooShort": "The title needs at least 3 characters.",
+    "titleTooLong": "The title may have at most 80 characters.",
+    "descriptionTooLong": "The description may have at most 2000 characters.",
+    "introTooLong": "The text about you may have at most 500 characters.",
+    "topicRequired": "Pick at least one topic.",
+    "conductRequired": "Please confirm the rules first.",
+    "thanksTooLong": "The message may have at most 200 characters.",
+    "starsRange": "Give 1 to 5 stars.",
+    "ratingTextTooLong": "The comment may have at most 500 characters.",
+    "reportTextTooLong": "The description may have at most 500 characters."
+  }
+}

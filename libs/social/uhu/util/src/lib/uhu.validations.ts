@@ -1,0 +1,58 @@
+import { enforce, staticSuite, test } from 'vest';
+import { UhuHelperModel, UhuReportModel, UhuRequestModel } from '@okr/shared-models';
+import { PFX } from './uhu-i18n';
+
+export const UHU_TITLE_MIN = 3;
+export const UHU_TITLE_MAX = 80;
+export const UHU_DESCRIPTION_MAX = 2000;
+export const UHU_INTRO_MAX = 500;
+export const UHU_THANKS_MAX = 200;
+export const UHU_RATING_TEXT_MAX = 500;
+export const UHU_REPORT_TEXT_MAX = 500;
+
+const V = PFX + 'validation.';
+
+export const uhuHelperValidations = staticSuite((model: UhuHelperModel) => {
+  test('intro', V + 'introTooLong', () => {
+    enforce(model.intro.length).lessThanOrEquals(UHU_INTRO_MAX);
+  });
+  test('topicKeys', V + 'topicRequired', () => {
+    if (model.level === '1ls') enforce(model.topicKeys.length).greaterThan(0);
+  });
+  test('conductAcceptedAt', V + 'conductRequired', () => {
+    if (model.level === '1ls') enforce(model.conductAcceptedAt).isNotEmpty();
+  });
+});
+
+export const uhuRequestValidations = staticSuite((model: UhuRequestModel) => {
+  test('title', V + 'titleTooShort', () => {
+    enforce(model.title.trim().length).greaterThanOrEquals(UHU_TITLE_MIN);
+  });
+  test('title', V + 'titleTooLong', () => {
+    enforce(model.title.length).lessThanOrEquals(UHU_TITLE_MAX);
+  });
+  test('description', V + 'descriptionTooLong', () => {
+    enforce(model.description.length).lessThanOrEquals(UHU_DESCRIPTION_MAX);
+  });
+});
+
+export const uhuThanksValidations = staticSuite((note: string) => {
+  test('note', V + 'thanksTooLong', () => {
+    enforce(note.length).lessThanOrEquals(UHU_THANKS_MAX);
+  });
+});
+
+export const uhuRatingValidations = staticSuite((r: { stars: number; text: string }) => {
+  test('stars', V + 'starsRange', () => {
+    enforce(Number.isInteger(r.stars) && r.stars >= 1 && r.stars <= 5).isTruthy();
+  });
+  test('text', V + 'ratingTextTooLong', () => {
+    enforce(r.text.length).lessThanOrEquals(UHU_RATING_TEXT_MAX);
+  });
+});
+
+export const uhuReportValidations = staticSuite((model: UhuReportModel) => {
+  test('text', V + 'reportTextTooLong', () => {
+    enforce(model.text.length).lessThanOrEquals(UHU_REPORT_TEXT_MAX);
+  });
+});

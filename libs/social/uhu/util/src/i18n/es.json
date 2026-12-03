@@ -1,0 +1,129 @@
+{
+  "title": "UHU — Ayuda entre socios",
+  "home_line": "Aquí se ayudan personas de clubes Kring — casi siempre gratis.",
+  "find_help": "Encontrar ayuda",
+  "library": "Biblioteca",
+  "my_requests": "Mis solicitudes",
+  "my_profile": "Mi perfil de ayuda",
+  "segment": {
+    "general": "General",
+    "club": "En nuestro club",
+    "asking": "Yo pregunto",
+    "helping": "Yo ayudo"
+  },
+  "filter": {
+    "topic": "Tema",
+    "language": "Idioma",
+    "call": "Llamada posible"
+  },
+  "paused": "en pausa",
+  "helper_full": "completo por ahora",
+  "few_ratings": "aún muy pocas valoraciones",
+  "thanks_received": "Agradecimientos recibidos",
+  "send_request": "Enviar solicitud",
+  "compensation_note": "Esta persona pide una compensación. Solo pagas después de recibir la ayuda.",
+  "request": {
+    "title": "Solicitud",
+    "topic": "Tema",
+    "summary": "Título",
+    "description": "Descripción",
+    "channels": "Canal preferido",
+    "allow_screen_sharing": "Acepto compartir mi pantalla",
+    "show_club": "Mostrar mi club",
+    "names_notice": "En el chat os veis mutuamente el nombre completo y la foto de perfil."
+  },
+  "channel": {
+    "chat": "Chat",
+    "call": "Llamada",
+    "email": "Correo electrónico",
+    "external": "Otro mensajero"
+  },
+  "state": {
+    "requested": "Solicitada",
+    "accepted": "Aceptada",
+    "declined": "Rechazada",
+    "cancelled": "Retirada",
+    "done": "Terminada",
+    "awaiting_payment": "Pago pendiente",
+    "paid": "Pagada",
+    "closed": "Cerrada",
+    "expired": "Caducada"
+  },
+  "action": {
+    "accept": "Aceptar",
+    "decline": "Rechazar",
+    "cancel": "Retirar",
+    "done": "Terminada",
+    "thank": "Dar las gracias",
+    "rate": "Valorar",
+    "report": "Denunciar",
+    "open_chat": "Abrir el chat",
+    "call": "Llamar",
+    "give_contact": "Indicar contacto",
+    "pay": "Pagar"
+  },
+  "call_reminder": "Comparte solo lo necesario para la consulta. Cierra las listas con datos personales antes de compartir tu pantalla.",
+  "rating": {
+    "hint": "Con pocas solicitudes, la persona puede adivinar quién dejó la valoración.",
+    "stars": "Estrellas",
+    "text": "Comentario (opcional)"
+  },
+  "thanks": {
+    "note": "Mensaje (opcional)"
+  },
+  "profile": {
+    "display_name": "Nombre visible",
+    "intro": "Sobre mí",
+    "topics": "Temas",
+    "languages": "Idiomas",
+    "channels": "Canales que ofrezco",
+    "external_label": "Nombre del mensajero",
+    "availability": "¿Cuándo estás disponible?",
+    "pause": "Pausa de vacaciones",
+    "show_club": "Mostrar mi club",
+    "compensation": "Compensación (opcional)",
+    "opt_out": "No quiero aparecer como ayudante"
+  },
+  "rules": {
+    "title": "Reglas para la ayuda entre socios",
+    "confidential": "Lo que ves en una conversación o al compartir la pantalla es confidencial.",
+    "no_recording": "No haces capturas de pantalla ni grabaciones.",
+    "no_passwords": "Nunca pides contraseñas.",
+    "no_guarantee": "La ayuda se ofrece sin garantía.",
+    "accept": "He leído las reglas y estoy de acuerdo."
+  },
+  "report": {
+    "title": "Denunciar",
+    "reason": "Motivo",
+    "reason_spam": "Spam",
+    "reason_rude": "Descortés",
+    "reason_wrong": "Información falsa",
+    "reason_other": "Otro",
+    "text": "¿Qué ha pasado?"
+  },
+  "notice": {
+    "sent": "Tu solicitud va en camino.",
+    "thanked": "Gracias, la persona se alegrará.",
+    "rated": "Gracias por tu valoración. Aparecerá en los próximos días."
+  },
+  "error": {
+    "self": "No puedes enviarte una solicitud a ti mismo.",
+    "paused": "Esta persona está en pausa ahora mismo.",
+    "other_tenant": "Esta persona solo ayuda dentro de su propio club.",
+    "too_many_open": "Ya tienes varias solicitudes abiertas. Espera a que respondan a una.",
+    "helper_full": "Esta persona está completa por ahora.",
+    "unknown": "Eso no ha funcionado. Inténtalo de nuevo más tarde."
+  },
+  "validation": {
+    "titleTooShort": "El título necesita al menos 3 caracteres.",
+    "titleTooLong": "El título puede tener como máximo 80 caracteres.",
+    "descriptionTooLong": "La descripción puede tener como máximo 2000 caracteres.",
+    "introTooLong": "El texto sobre ti puede tener como máximo 500 caracteres.",
+    "topicRequired": "Elige al menos un tema.",
+    "conductRequired": "Confirma primero las reglas.",
+    "thanksTooLong": "El mensaje puede tener como máximo 200 caracteres.",
+    "starsRange": "Da de 1 a 5 estrellas.",
+    "ratingTextTooLong": "El comentario puede tener como máximo 500 caracteres.",
+    "reportTextTooLong": "La descripción puede tener como máximo 500 caracteres."
+  }
+}
