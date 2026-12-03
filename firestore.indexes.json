@@ -5911,6 +5911,10 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
+          "fieldPath": "tenants",
+          "arrayConfig": "CONTAINS"
+        },
+        {
           "fieldPath": "helperKey",
           "order": "ASCENDING"
         },

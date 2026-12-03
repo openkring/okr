@@ -1902,10 +1902,10 @@ service cloud.firestore {
         allow delete: if callerPersonKey() != '' && uhuRequestData(requestId).helperPersonKey == callerPersonKey();
       }
     }
-    // Ratings: written only by the nightly job. Read by any UHU reader; the rule does not depend on the
-    // doc, so listForHelper (helperKey + isArchived) is provable without a tenants filter.
+    // Ratings: written only by the nightly job. Read by any UHU reader, marker docs only; listForHelper
+    // carries `tenants array-contains 'uhu'`, which proves the doc check for the list.
     match /uhu-ratings/{id} {
-      allow read: if uhuReaderOk();
+      allow read: if uhuReaderOk() && resource.data.tenants.hasAny(['uhu']);
       allow write: if false;
     }
     // Reports: a UHU caller reports as themselves; only moderators (operator) read them.

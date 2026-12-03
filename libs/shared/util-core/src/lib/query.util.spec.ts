@@ -7,6 +7,7 @@ import {
   getRangeQuery,
   getSystemQuery,
   SYSTEM_TENANT,
+  UHU_TENANT,
   isOwnedBy,
   pickForTenant,
   dedupeForTenant,
@@ -340,6 +341,22 @@ describe('query.util', () => {
       expect(canWriteTenant(undefined, 'scs')).toBe(false);
       expect(belongsToTenant({}, 'scs')).toBe(false);
       expect(canWriteTenant({}, 'scs')).toBe(false);
+    });
+  });
+
+  // The UHU marker (spec 1.188 §12): no generic write may carry it, mirroring canWriteTenantFor in firestore.rules.
+  describe('UHU_TENANT — never writable through the generic path', () => {
+    it('denies a club document that also carries the marker', () => {
+      expect(canWriteTenant({ tenants: ['scs', UHU_TENANT] }, 'scs')).toBe(false);
+    });
+
+    it('denies a marker-only document, operator included', () => {
+      expect(canWriteTenant({ tenants: [UHU_TENANT] }, UHU_TENANT)).toBe(false);
+      expect(canWriteTenant({ tenants: [UHU_TENANT, SYSTEM_TENANT] }, 'bka', true)).toBe(false);
+    });
+
+    it('leaves a plain club document writable', () => {
+      expect(canWriteTenant({ tenants: ['scs'] }, 'scs')).toBe(true);
     });
   });
 

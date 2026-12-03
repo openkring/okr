@@ -122,6 +122,9 @@ export function belongsToTenant(
  * one exists so the UI can hide or disable the action rather than let the user hit a raw
  * PERMISSION_DENIED.
  *
+ * A document carrying the {@link UHU_TENANT} marker is never writable through this generic path
+ * (the uhu-* collections have their own rules), mirroring `canWriteTenantFor` in `firestore.rules`.
+ *
  * @param operator whether the caller is the operator (admin of exactly ['bka']), who may also
  *        write {@link SYSTEM_TENANT} documents
  */
@@ -131,6 +134,7 @@ export function canWriteTenant(
   operator = false
 ): boolean {
   return !!doc && Array.isArray(doc.tenants)
+    && !doc.tenants.includes(UHU_TENANT)
     && (doc.tenants.includes(tenantId) || (operator && doc.tenants.includes(SYSTEM_TENANT)));
 }
 
