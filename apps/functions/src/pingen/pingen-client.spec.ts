@@ -241,9 +241,9 @@ describe('getLetter', () => {
 });
 
 describe('deploy parameters', () => {
-  it('the organisation id is a secret (no un-defaulted param blocks a scripted deploy) and the env is staging in code', () => {
+  it('the organisation id is a secret (no un-defaulted param blocks a scripted deploy) and the env is production in code', () => {
     expect(pingenOrganisationId.constructor.name).toBe('SecretParam');
     expect(pingenOrganisationId.name).toBe('PINGEN_ORGANISATION_ID');
-    expect(PINGEN_ENV).toBe('staging');
+    expect(PINGEN_ENV).toBe('production');
   });
 });

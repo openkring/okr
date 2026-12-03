@@ -25,7 +25,7 @@ export const pingenOrganisationId = defineSecret('PINGEN_ORGANISATION_ID');
  * on by a deliberate commit (this line -> 'production', with the production secrets set) after the staging run of
  * spec 1.150, never by a value someone types at deploy time.
  */
-export const PINGEN_ENV: 'staging' | 'production' = 'staging';
+export const PINGEN_ENV: 'staging' | 'production' = 'production';
 
 const HOSTS = {
   staging: { api: 'https://api-staging.pingen.com', identity: 'https://identity-staging.pingen.com' },
