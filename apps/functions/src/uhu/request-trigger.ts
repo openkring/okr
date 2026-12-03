@@ -24,9 +24,10 @@ export const UHU_CONTACT_DELETE_STATES: readonly string[] = ['declined', 'cancel
 
 export type UhuRequestWrittenEvent = FirestoreAuthEvent<Change<DocumentSnapshot> | undefined, { id: string }>;
 
-/** Who wrote the change: the requester, the helper, or unknown (not a user, no id, or neither party). */
+/** Who wrote the change: the requester, the helper, or unknown (no auth id, no users doc or personKey, or neither party).
+ *  authType is not checked: an end user arrives as 'unknown' in the typings. */
 async function actorOf(event: UhuRequestWrittenEvent, request: UhuRequestModel): Promise<'requester' | 'helper' | 'unknown'> {
-  if (event.authType !== 'user' || !event.authId) return 'unknown';
+  if (!event.authId) return 'unknown';
   const personKey = (await getFirestore().collection('users').doc(event.authId).get()).data()?.['personKey'];
   if (typeof personKey !== 'string' || !personKey) return 'unknown';
   if (personKey === request.requesterPersonKey) return 'requester';

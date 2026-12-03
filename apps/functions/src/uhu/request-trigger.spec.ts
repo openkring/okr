@@ -52,23 +52,24 @@ describe('onUhuRequestWritten', () => {
   });
 
   it('pushes only the requester when the helper marks done', async () => {
-    await write('accepted', 'done', { authType: 'user', authId: 'uHelp' });
+    await write('accepted', 'done', { authType: 'unknown', authId: 'uHelp' });
     expect(vi.mocked(pushToPersons).mock.calls.map((c) => c[0])).toEqual([['rP']]);
     expect(vi.mocked(pushToPersons).mock.calls[0][1].body).toContain('Hans K. hat');
   });
 
   it('pushes only the helper when the requester marks done', async () => {
-    await write('accepted', 'done', { authType: 'user', authId: 'uReq' });
+    await write('accepted', 'done', { authType: 'unknown', authId: 'uReq' });
     expect(vi.mocked(pushToPersons).mock.calls.map((c) => c[0])).toEqual([['hP']]);
     expect(vi.mocked(pushToPersons).mock.calls[0][1].body).toContain('Rita M. hat');
   });
 
   it('pushes both parties with a neutral text for an unknown actor', async () => {
-    await write('accepted', 'done', { authType: 'user', authId: 'uOther' });
+    await write('accepted', 'done', { authType: 'unknown', authId: 'uOther' });
+    await write('accepted', 'done', { authType: 'unknown', authId: 'nobody' });
     await write('accepted', 'done', { authType: 'unauthenticated' });
     await write('accepted', 'done');
     const calls = vi.mocked(pushToPersons).mock.calls;
-    expect(calls.map((c) => c[0])).toEqual([['hP'], ['rP'], ['hP'], ['rP'], ['hP'], ['rP']]);
+    expect(calls.map((c) => c[0])).toEqual([['hP'], ['rP'], ['hP'], ['rP'], ['hP'], ['rP'], ['hP'], ['rP']]);
     expect(calls[0][1].body).not.toContain('Hans K.');
   });
 
