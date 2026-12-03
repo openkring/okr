@@ -83,7 +83,7 @@ describe('route.util', () => {
       it('loads the target on the current build instead of swallowing the failure', async () => {
         const router = { url: '/private/dashboard/c-contentpage', navigateByUrl: vi.fn().mockRejectedValue(new TypeError('Importing a module script failed.')) };
         await navigateByUrl(router as any, '/calevent/my/c-calevents');
-        expect(assign).toHaveBeenCalledWith('/calevent/my/c-calevents');
+        expect(assign).toHaveBeenCalledWith(`${original.origin}/calevent/my/c-calevents`);
         expect(reload).not.toHaveBeenCalled();
       });
 
@@ -99,6 +99,13 @@ describe('route.util', () => {
         await navigateByUrl(router as any, target);
         expect(assign).not.toHaveBeenCalled();
         expect(reload).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps a dot-segment path that normalises to //host on this origin', async () => {
+        const router = { url: '/current', navigateByUrl: vi.fn().mockRejectedValue(new TypeError('Importing a module script failed.')) };
+        await navigateByUrl(router as any, '/.//evil.example/x');
+        expect(assign).toHaveBeenCalledTimes(1);
+        expect(new URL(assign.mock.calls[0][0]).origin).toBe(original.origin);
       });
 
       it('leaves an unrelated navigation error alone', async () => {

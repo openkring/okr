@@ -108,7 +108,7 @@ export function recoverFromStaleChunk(error: unknown, targetUrl?: string): boole
 }
 
 /**
- * `targetUrl` as a same-origin path, or undefined. Menu urls come from Firestore, and the router accepts
+ * `targetUrl` as an absolute same-origin url, or undefined. Menu urls come from Firestore, and the router accepts
  * anything as a path — `javascript:…` or `//other.host` must never reach `location.assign`.
  */
 export function sameOriginPath(targetUrl: string | undefined): string | undefined {
@@ -117,7 +117,9 @@ export function sameOriginPath(targetUrl: string | undefined): string | undefine
     const origin = window.location.origin;
     const parsed = new URL(targetUrl, origin);
     if (parsed.origin !== origin || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return undefined;
-    return parsed.pathname + parsed.search + parsed.hash;
+    // The absolute href, never pathname+search: URL normalises '/.//evil.example' to the path '//evil.example',
+    // which location.assign would read as protocol-relative.
+    return parsed.href;
   } catch { return undefined; }
 }
 
