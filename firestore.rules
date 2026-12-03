@@ -1709,7 +1709,8 @@ service cloud.firestore {
     // members can tick at once. groupKey '' = open to every member of the tenant; otherwise only the
     // persons in the STORED, server-maintained groups/{groupKey}.memberKeys (Cloud Functions write it,
     // see the groups match above; a group without members may lack the field) and the group's admins.
-    // listKey and groupKey are fixed at create, so an entry cannot move into a foreign list. The client
+    // listKey, groupKey, tenants and the creator's key are fixed at create, so an entry cannot move
+    // into a foreign list or tenant, and nobody can claim or disown having added it. The client
     // list query pins listKey, groupKey and tenants: the rule reads groups/$(groupKey), so a query
     // without the groupKey filter is unprovable. A content manager may delete (the section delete
     // cascades to its entries) but not edit.
@@ -1739,6 +1740,8 @@ service cloud.firestore {
       allow update: if tenantUpdate() && listMember(resource.data)
         && request.resource.data.listKey == resource.data.listKey
         && request.resource.data.groupKey == resource.data.groupKey
+        && request.resource.data.tenants == resource.data.tenants
+        && request.resource.data.get('createdBy', {}).get('key', '') == resource.data.get('createdBy', {}).get('key', '')
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 200;
       allow delete: if tenantDelete() && (listMember(resource.data) || isContentManager());

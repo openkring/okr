@@ -440,6 +440,10 @@ seed("listItems/liDelA", list_item("Brot"))
 seed("listItems/liDelC", list_item("Eier"))
 seed("listItems/liOpen", list_item("Offen", list_key="sOpen", group_key=""))
 seed("listItems/liT2",   list_item("Fremd", list_key="sT2", group_key="", tenants=("t2",)))
+# groupKey naming a group that does not exist, and a t2-only group whose memberKeys lists pA (a t1 user)
+seed("groups/gListT2", {"tenants": ["t2"], "name": "Liste t2", "memberKeys": ["pA"], "adminKeys": []})
+seed("listItems/liGone", list_item("Weg", list_key="sGone", group_key="gMissing"))
+seed("listItems/liFgn",  list_item("Fremdgruppe", list_key="sFgn", group_key="gListT2"))
 # training courses (spec 1.132 §6.1): pE is admin of the course group gCourse; pT2 trains c1, pR is
 # responsible for c1. trainerKeys/responsibleKeys are the server-maintained mirrors (Task 8 trigger).
 # uidCT, not uidT2: that uid is the tracker-trip user further down.
@@ -1229,6 +1233,14 @@ single_cases = [
      body({"completedAt": "2026-12-04T10:00:00Z", "completedBy": {"key": "pA", "name1": "A"}}),
      ["completedAt", "completedBy"]),
     ("1.195 member A DELETE liDelA -> ALLOW", True, DELETE, "listItems/liDelA", A, None, None),
+    ("1.195 member A PATCH liA tenants -> [t1, t2] -> DENY", False, PATCH, "listItems/liA", A,
+     body({"tenants": ["t1", "t2"]}), ["tenants"]),
+    ("1.195 member A PATCH liA createdBy -> other person -> DENY", False, PATCH, "listItems/liA", A,
+     body({"createdBy": {"key": "pE", "name1": "E"}}), ["createdBy"]),
+    ("1.195 member A PATCH liA completedAt again (createdBy, tenants untouched) -> ALLOW", True, PATCH, "listItems/liA", A,
+     body({"completedAt": ""}), ["completedAt"]),
+    ("1.195 member A GET liGone (groupKey names no group) -> DENY", False, GET, "listItems/liGone", A, None, None),
+    ("1.195 member A GET liFgn (t2 group lists pA in memberKeys) -> DENY", False, GET, "listItems/liFgn", A, None, None),
     ("1.195 member A GET listItems/none (read-then-create) -> ALLOW(404)", True, GET, "listItems/none", A, None, None),
     # group admin E is not in memberKeys but administers the group
     ("1.195 group admin E GET liA -> ALLOW", True, GET, "listItems/liA", E, None, None),
