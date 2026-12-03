@@ -191,6 +191,15 @@ describe('UHU calls across clubs (spec 1.188 §8, O12)', () => {
     expect(h.rings).toEqual([]);
   });
 
+  it('refuses the key with any origin but person: it is no club-wide add-on bypass', async () => {
+    uhuSeed();
+    h.room = roomOf(['RitaReq', 'CharlieThird']);
+    const chat = await call(startVideoCall, 'u-RitaReq', { origin: 'chat', matrixRoomId: '!room:kring.ch', uhuRequestKey: 'r1' });
+    expect(chat).toEqual({ ok: false, reason: 'invalid' });
+    expect(await call(startVideoCall, 'u-RitaReq', { uhuRequestKey: 'r1' })).toEqual({ ok: false, reason: 'invalid' });
+    expect(h.rings).toEqual([]);
+  });
+
   it('keeps refusing a cross-club call without the key: no add-on, and no callee in another club', async () => {
     uhuSeed();
     expect(await call(startVideoCall, 'u-RitaReq', { origin: 'person', inviteeKeys: ['HansHelper'] })).toEqual({ ok: false, reason: 'not-enabled' });

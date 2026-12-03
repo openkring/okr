@@ -128,7 +128,8 @@ export const startVideoCall = onCall(
     const db = getFirestore();
     const input = (request.data ?? {}) as { inviteeKeys?: unknown; origin?: unknown; matrixRoomId?: unknown; uhuRequestKey?: unknown };
     const uhuRequestKey = input.uhuRequestKey;
-    if (uhuRequestKey !== undefined && !isDocId(uhuRequestKey)) return refuse('invalid');
+    // The UHU key swaps the `video` gate for the party check, so it only ever goes with a person call.
+    if (uhuRequestKey !== undefined && (!isDocId(uhuRequestKey) || input.origin !== 'person')) return refuse('invalid');
     const caller = await gate(request, db, uhuRequestKey === undefined ? undefined : { requestKey: uhuRequestKey });
     if (isRefused(caller)) return caller;
     if (!isCallableAccount(caller.account)) return refuse('no-account');
