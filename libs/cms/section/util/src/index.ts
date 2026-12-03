@@ -103,5 +103,3 @@ export * from './lib/people-editor-entry.util';
 export * from './lib/people-editor.util';
 export * from './lib/list-section.util';
 export * from './lib/list-item.validations';
-export * from './lib/list-section.util';
-export * from './lib/list-item.validations';

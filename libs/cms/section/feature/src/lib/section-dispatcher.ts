@@ -45,6 +45,7 @@ import { AdventSectionComponent } from './advent-section';
 import { TripStatsSectionComponent } from './trip-stats-section';
 import { FormSectionComponent } from './form-section';
 import { CounterSectionComponent } from './counter-section';
+import { ListSectionComponent } from './list-section';
 import { ContactSectionComponent } from './contact-section';
 import { FooterSectionComponent } from './footer-section';
 import { WeatherSectionComponent } from '@okr/weather-feature';
@@ -76,7 +77,7 @@ import { SectionStore } from './section.store';
     CalendarSectionComponent, ChartSectionComponent,
     TripStatsSectionComponent,
     FormSectionComponent,
-    CounterSectionComponent,
+    CounterSectionComponent, ListSectionComponent,
     ContactSectionComponent,
     FooterSectionComponent,
     WeatherSectionComponent,
@@ -209,6 +210,9 @@ import { SectionStore } from './section.store';
           }
           @case('contact') {
             <okr-contact-section [section]="section" />
+          }
+          @case('list') {
+            <okr-list-section [section]="section" [editMode]="editMode()" />
           }
           @case('counter') {
             <okr-counter-section [section]="section" />

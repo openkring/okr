@@ -2014,7 +2014,7 @@
     "list": {
       "label": "Lista",
       "edit": "Modificar la configuración de la lista",
-      "description": "Una presentación en lista de objetos BOM (p. ej. personas, barcos, eventos)"
+      "description": "Una lista compartida para ir marcando, p. ej. una lista de la compra para un grupo"
     },
     "map": {
       "label": "Mapa",
@@ -3007,5 +3007,28 @@
     "label": "Vista de archivos",
     "title": "Vista de archivos",
     "subtitle": "Muestra los archivos de una carpeta, si quieres con filtros fijos."
+  },
+  "list": {
+    "add": {
+      "name": "newItem",
+      "label": "Nueva entrada",
+      "placeholder": "¿Qué quieres añadir a la lista?",
+      "helper": "Pulsa Intro para añadir la entrada.",
+      "button": "Añadir"
+    },
+    "empty": "La lista todavía está vacía.",
+    "membersOnly": "Esta lista solo es visible para los miembros del grupo.",
+    "doneHeader": "Hecho",
+    "clear": {
+      "label": "Quitar las entradas hechas",
+      "confirm": "¿Quieres quitar de la lista todas las entradas hechas?"
+    },
+    "rename": {
+      "label": "Renombrar",
+      "placeholder": "Nuevo texto"
+    },
+    "delete": "Quitar",
+    "toggle": "Marcar o volver a abrir",
+    "more": "Más acciones"
   }
 }

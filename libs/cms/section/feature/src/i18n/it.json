@@ -2013,8 +2013,8 @@
     },
     "list": {
       "label": "Elenco",
-      "edit": "Modificare la configurazione dell'elenco",
-      "description": "Una presentazione a elenco di oggetti BOM (ad es. persone, barche, eventi)"
+      "edit": "Modifica la configurazione dell'elenco",
+      "description": "Un elenco condiviso da spuntare, ad es. una lista della spesa per un gruppo"
     },
     "map": {
       "label": "Mappa",
@@ -3007,5 +3007,28 @@
     "label": "Vista file",
     "title": "Vista file",
     "subtitle": "Mostra i file di una cartella, se vuoi con filtri fissi."
+  },
+  "list": {
+    "add": {
+      "name": "newItem",
+      "label": "Nuova voce",
+      "placeholder": "Cosa vuoi aggiungere all'elenco?",
+      "helper": "Premi Invio per aggiungere la voce.",
+      "button": "Aggiungi"
+    },
+    "empty": "L'elenco è ancora vuoto.",
+    "membersOnly": "Questo elenco è visibile solo ai membri del gruppo.",
+    "doneHeader": "Completato",
+    "clear": {
+      "label": "Rimuovi le voci completate",
+      "confirm": "Vuoi rimuovere dall'elenco tutte le voci completate?"
+    },
+    "rename": {
+      "label": "Rinomina",
+      "placeholder": "Nuovo testo"
+    },
+    "delete": "Rimuovi",
+    "toggle": "Spunta o riapri",
+    "more": "Altre azioni"
   }
 }

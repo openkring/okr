@@ -2014,7 +2014,7 @@
     "list": {
       "label": "Liste",
       "edit": "Modifier la configuration de la liste",
-      "description": "Une présentation en liste d'objets BOM (p. ex. personnes, bateaux, événements)"
+      "description": "Une liste partagée à cocher, p. ex. une liste de courses pour un groupe"
     },
     "map": {
       "label": "Carte",
@@ -3007,5 +3007,28 @@
     "label": "Vue de fichiers",
     "title": "Vue de fichiers",
     "subtitle": "Affiche les fichiers d'un dossier, avec des filtres fixes si tu veux."
+  },
+  "list": {
+    "add": {
+      "name": "newItem",
+      "label": "Nouvelle entrée",
+      "placeholder": "Que faut-il ajouter à la liste ?",
+      "helper": "Appuie sur Entrée pour ajouter l'entrée.",
+      "button": "Ajouter"
+    },
+    "empty": "La liste est encore vide.",
+    "membersOnly": "Cette liste n'est visible que pour les membres du groupe.",
+    "doneHeader": "Terminé",
+    "clear": {
+      "label": "Retirer les entrées terminées",
+      "confirm": "Veux-tu retirer toutes les entrées terminées de la liste ?"
+    },
+    "rename": {
+      "label": "Renommer",
+      "placeholder": "Nouveau texte"
+    },
+    "delete": "Retirer",
+    "toggle": "Cocher ou rouvrir",
+    "more": "Plus d'actions"
   }
 }

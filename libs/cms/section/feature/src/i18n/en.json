@@ -2014,7 +2014,7 @@
     "list": {
       "label": "List",
       "edit": "Change list configuration",
-      "description": "A list presentation of BOM objects (e.g. people, boats, events)"
+      "description": "A shared list to tick off, e.g. a shopping list for a group"
     },
     "map": {
       "label": "Map",
@@ -3007,5 +3007,28 @@
     "label": "File view",
     "title": "File view",
     "subtitle": "Shows the files of a folder, with fixed filters if you like."
+  },
+  "list": {
+    "add": {
+      "name": "newItem",
+      "label": "New entry",
+      "placeholder": "What should go on the list?",
+      "helper": "Press Enter to add the entry.",
+      "button": "Add"
+    },
+    "empty": "The list is still empty.",
+    "membersOnly": "This list is only visible to members of the group.",
+    "doneHeader": "Done",
+    "clear": {
+      "label": "Remove completed",
+      "confirm": "Do you want to remove all completed entries from the list?"
+    },
+    "rename": {
+      "label": "Rename",
+      "placeholder": "New text"
+    },
+    "delete": "Remove",
+    "toggle": "Tick off or reopen",
+    "more": "More actions"
   }
 }

@@ -2014,7 +2014,7 @@
     "list": {
       "label": "Liste",
       "edit": "Listen-Konfiguration ändern",
-      "description": "Eine Listendarstellung von BOM-Objekten (z.B. Personen, Boote, Events)"
+      "description": "Eine gemeinsame Liste zum Abhaken, z.B. eine Einkaufsliste für eine Gruppe"
     },
     "map": {
       "label": "Karte",
@@ -3007,5 +3007,28 @@
     "label": "Dateiansicht",
     "title": "Dateiansicht",
     "subtitle": "Zeigt die Dateien eines Ordners, auf Wunsch mit festen Filtern."
+  },
+  "list": {
+    "add": {
+      "name": "newItem",
+      "label": "Neuer Eintrag",
+      "placeholder": "Was soll auf die Liste?",
+      "helper": "Mit der Eingabetaste fügst du den Eintrag hinzu.",
+      "button": "Hinzufügen"
+    },
+    "empty": "Die Liste ist noch leer.",
+    "membersOnly": "Diese Liste ist nur für Mitglieder der Gruppe sichtbar.",
+    "doneHeader": "Erledigt",
+    "clear": {
+      "label": "Erledigte entfernen",
+      "confirm": "Sollen alle erledigten Einträge von der Liste entfernt werden?"
+    },
+    "rename": {
+      "label": "Umbenennen",
+      "placeholder": "Neuer Text"
+    },
+    "delete": "Entfernen",
+    "toggle": "Abhaken oder wieder öffnen",
+    "more": "Weitere Aktionen"
   }
 }
