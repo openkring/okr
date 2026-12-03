@@ -17,6 +17,7 @@
     "locationDenied": "Senza la tua posizione non si può registrare nessun percorso. Puoi cambiarlo nelle Impostazioni.",
     "motionDenied": "Senza «Movimento e fitness» l’app non riconosce il mezzo di trasporto. Puoi sceglierlo tu.",
     "notNative": "Puoi registrare percorsi solo nell’app sul tuo iPhone.",
+    "notAvailable": "Questa versione dell’app non può ancora registrare percorsi. Installa la versione più recente.",
     "startFailed": "Non è stato possibile avviare la registrazione. Riprova, per favore.",
     "open_settings": "Apri Impostazioni: Privacy e sicurezza › Localizzazione › questa app."
   },

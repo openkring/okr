@@ -135,7 +135,7 @@ export const TrackerStore = signalStore(
           p = undefined;
         }
       }
-      patchState(store, { warning: startWarning(p) });
+      patchState(store, { warning: startWarning(p, Capacitor.isNativePlatform()) });
       return p;
     }
 
@@ -745,7 +745,7 @@ export const TrackerStore = signalStore(
           }
           await refreshWarning();
         }
-        if (store.warning() === 'notNative' || store.warning() === 'locationDenied') return;
+        if (store.warning() === 'notNative' || store.warning() === 'notAvailable' || store.warning() === 'locationDenied') return;
         const begin = async (): Promise<void> => {
           const busy = store.active();
           if (busy && busy.state !== 'done') return;

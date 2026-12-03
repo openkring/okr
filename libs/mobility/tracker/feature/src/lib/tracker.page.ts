@@ -104,7 +104,7 @@ type ModeChoice = TransportMode | typeof AUTO;
                 <ion-icon src="{{ 'cancel' | svgIcon }}" />
               </ion-chip>
             }
-            <ion-button expand="block" [disabled]="starting() || store.warning() === 'notNative'" (click)="start()">
+            <ion-button expand="block" [disabled]="starting() || store.warning() === 'notNative' || store.warning() === 'notAvailable'" (click)="start()">
               <ion-icon slot="start" src="{{ 'recording' | svgIcon }}" />{{ i18n.start_start() }}
             </ion-button>
             @if (warningText(); as warning) {

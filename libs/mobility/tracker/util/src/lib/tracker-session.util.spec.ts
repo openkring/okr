@@ -18,6 +18,8 @@ describe('startWarning', () => {
   it('all granted', () => expect(startWarning({ location: 'always', motion: 'granted' })).toBe('none'));
   it('not determined yet is no warning', () => expect(startWarning({ location: 'notDetermined', motion: 'notDetermined' })).toBe('none'));
   it('no plugin answer → notNative', () => expect(startWarning(undefined)).toBe('notNative'));
+  it('no plugin answer in the native app → notAvailable', () => expect(startWarning(undefined, true)).toBe('notAvailable'));
+  it('native app with an answer ignores the flag', () => expect(startWarning({ location: 'always', motion: 'granted' }, true)).toBe('none'));
 });
 
 describe('resumeDecision', () => {

@@ -6,11 +6,15 @@ import { distanceM } from './track-summary.util';
 
 /** Pure decisions of a recording session; TrackerStore stays a thin orchestration over them. */
 /** `startFailed` is set by the store when the native plugin refuses to start on a device (not a permission answer). */
-export type StartWarning = 'none' | 'whenInUseOnly' | 'locationDenied' | 'motionDenied' | 'notNative' | 'startFailed';
+export type StartWarning = 'none' | 'whenInUseOnly' | 'locationDenied' | 'motionDenied' | 'notNative' | 'notAvailable' | 'startFailed';
 
-/** The permission answer of the native plugin; undefined when there is no plugin (web, or the call failed). */
-export function startWarning(p: { location: string; motion: string } | undefined): StartWarning {
-  if (!p) return 'notNative';
+/**
+ * The permission answer of the native plugin; undefined when there is no plugin (web, or the call failed).
+ * `native`: running in the native app. There a missing answer means this app's build lacks the plugin
+ * (`notAvailable`), not that the user is on the web (`notNative`).
+ */
+export function startWarning(p: { location: string; motion: string } | undefined, native = false): StartWarning {
+  if (!p) return native ? 'notAvailable' : 'notNative';
   if (p.location === 'denied') return 'locationDenied';
   if (p.location === 'whenInUse') return 'whenInUseOnly';
   if (p.motion === 'denied') return 'motionDenied';

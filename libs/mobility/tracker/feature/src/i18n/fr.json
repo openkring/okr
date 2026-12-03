@@ -17,6 +17,7 @@
     "locationDenied": "Sans ta position, aucun parcours ne peut être enregistré. Tu peux changer cela dans les réglages.",
     "motionDenied": "Sans «Mouvements et forme», l’app ne reconnaît pas le moyen de transport. Tu peux le choisir toi-même.",
     "notNative": "Tu peux enregistrer des parcours uniquement dans l’app sur ton iPhone.",
+    "notAvailable": "Cette version de l’app ne peut pas encore enregistrer de parcours. Installe la dernière version.",
     "startFailed": "L’enregistrement n’a pas pu démarrer. Réessaie, s’il te plaît.",
     "open_settings": "Ouvre les Réglages : Confidentialité et sécurité › Service de localisation › cette app."
   },

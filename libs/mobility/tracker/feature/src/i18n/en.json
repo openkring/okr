@@ -17,6 +17,7 @@
     "locationDenied": "Without your location no track can be recorded. You can change this in Settings.",
     "motionDenied": "Without «Motion & Fitness» the app cannot tell how you travel. You can choose it yourself.",
     "notNative": "You can record tracks only in the app on your iPhone.",
+    "notAvailable": "This version of the app cannot record tracks yet. Please install the latest version.",
     "startFailed": "Recording could not start. Please try again.",
     "open_settings": "Open in Settings: Privacy & Security › Location Services › this app."
   },
