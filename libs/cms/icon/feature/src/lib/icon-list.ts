@@ -71,7 +71,7 @@ import { ICON_SETS, IconStore } from './icon.store';
                 <ng-template>
                   <ion-content>
                     <ion-list>
-                      <ion-item button (click)="dismissPopover('add')">
+                      <ion-item button (click)="addIcon()">
                         <ion-label>{{ store.i18n.create() }}</ion-label>
                       </ion-item>
                       <ion-item button (click)="dismissPopover('exportRaw')">
@@ -201,11 +201,20 @@ export class IconList {
     await dismissOverlay(this.popoverController, action);
   }
 
+  /**
+   * Opens the file dialog straight from the click, not from `ionPopoverDidDismiss`: Safari opens a
+   * file dialog only inside the tap that asked for it, and the dismiss animation outlives that tap,
+   * so the dialog silently never appeared. `store.add` reaches `pickFile` without an await before it.
+   */
+  protected addIcon(): void {
+    void this.store.add(this.readOnly());
+    void this.dismissPopover('');
+  }
+
   public async onPopoverDismiss($event: CustomEvent): Promise<void> {
     const selectedMethod = $event.detail.data;
     if (!selectedMethod) return; // dismissed without choosing an item (backdrop/escape) — not an error
     switch (selectedMethod) {
-      case 'add': await this.store.add(this.readOnly()); break;
       case 'exportRaw': await this.store.export('raw'); break;
       case 'sync': await this.store.sync(); break;
       default: error(undefined, `IconList.onPopoverDismiss: unknown method ${selectedMethod}`);
