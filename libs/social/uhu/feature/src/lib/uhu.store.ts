@@ -296,7 +296,7 @@ export const UhuStore = signalStore(
       },
 
       /** Tap on a helper: the profile modal; its «Anfrage senden» continues in `sendRequestTo`. */
-      async openHelper(helper: UhuHelperModel): Promise<void> {
+      async openHelper(helper: UhuHelperModel, topicKey = ''): Promise<void> {
         let ratings: UhuRatingModel[] = [];
         try {
           ratings = await firstValueFrom(store.ratingService.listForHelper(helper.okey));
@@ -310,7 +310,7 @@ export const UhuStore = signalStore(
         });
         await modal.present();
         const { role } = await modal.onWillDismiss<UhuHelperModalResult>();
-        if (role === 'request') await this.sendRequestTo(helper);
+        if (role === 'request') await this.sendRequestTo(helper, topicKey);
       },
 
       /** The request form, the pre-checks of `checkSendRequest`, then the `sendUhuRequest` callable. */

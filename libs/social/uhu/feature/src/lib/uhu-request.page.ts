@@ -88,7 +88,7 @@ import { UhuRowAction, UhuStore, uhuActionLabel, uhuStateLabel } from './uhu.sto
             <ion-card-content><strong>{{ store.i18n.suggest_others() }}</strong></ion-card-content>
           </ion-card>
           @for (helper of others(); track helper.okey) {
-            <okr-uhu-helper-card [helper]="helper" [i18n]="store.i18n" [topicLabels]="store.topicLabelMap()" (click)="store.openHelper(helper)" />
+            <okr-uhu-helper-card [helper]="helper" [i18n]="store.i18n" [topicLabels]="store.topicLabelMap()" (click)="store.openHelper(helper, request.topicKey)" />
           }
         }
       } @else {
@@ -125,7 +125,7 @@ export class UhuRequestPage {
     loader: ({ params }) => this.store.actionsFor(params.request, params.actor),
   });
   /** the chat is its own button above; «Kontakt angeben» and the lifecycle actions follow */
-  protected readonly buttonActions = computed<UhuRowAction[]>(() => (this.actionsResource.value() ?? []).filter((a) => a !== 'open_chat'));
+  protected readonly buttonActions = computed<UhuRowAction[]>(() => (this.actionsResource.value() ?? []).filter((a) => a !== 'open_chat' && !(a === 'rate' && this.isRated())));
   protected readonly isRated = computed(() => {
     const request = this.request();
     return !!request && this.actor() === 'requester' && this.store.rated()[request.okey] === true;
