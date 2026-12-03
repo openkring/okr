@@ -1,6 +1,6 @@
 import { die } from '@okr/shared-util-core';
 import { Subscription } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     closeSubscription,
     getDefaultValue,
@@ -64,6 +64,45 @@ describe('route.util', () => {
         expect.any(Error)
       ); */
       spy.mockRestore();
+    });
+
+    describe('stale lazy chunk', () => {
+      const assign = vi.fn();
+      const reload = vi.fn();
+      const original = window.location;
+      beforeEach(() => {
+        sessionStorage.clear();
+        assign.mockClear();
+        reload.mockClear();
+        Object.defineProperty(window, 'location', { value: { assign, reload, origin: original.origin }, writable: true, configurable: true });
+      });
+      afterEach(() => {
+        Object.defineProperty(window, 'location', { value: original, writable: true, configurable: true });
+      });
+
+      it('loads the target on the current build instead of swallowing the failure', async () => {
+        const router = { url: '/private/dashboard/c-contentpage', navigateByUrl: vi.fn().mockRejectedValue(new TypeError('Importing a module script failed.')) };
+        await navigateByUrl(router as any, '/calevent/my/c-calevents');
+        expect(assign).toHaveBeenCalledWith('/calevent/my/c-calevents');
+        expect(reload).not.toHaveBeenCalled();
+      });
+
+      it('reloads the current page when the target carries query params', async () => {
+        const router = { url: '/current', navigate: vi.fn().mockRejectedValue(new TypeError('Failed to fetch dynamically imported module: https://x/chunk-AB12.js')) };
+        await navigateByUrl(router as any, '/calevent/x/c-calevents', { poll: 'abc' });
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(assign).not.toHaveBeenCalled();
+      });
+
+      it('leaves an unrelated navigation error alone', async () => {
+        const router = { url: '/current', navigateByUrl: vi.fn().mockRejectedValue(new Error('fail')) };
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        await navigateByUrl(router as any, '/fail');
+        expect(assign).not.toHaveBeenCalled();
+        expect(reload).not.toHaveBeenCalled();
+        expect(spy).toHaveBeenCalled();
+        spy.mockRestore();
+      });
     });
   });
 

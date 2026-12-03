@@ -74,8 +74,12 @@ export function isStaleChunkRecoveryInFlight(): boolean {
  * VersionCheckService already reloads when the *service worker* declares its state
  * unrecoverable, but that path can't fire before the SW takes control
  * (registerWhenStable:30000) or when the SW is disabled.
+ *
+ * @param targetUrl  an in-app url the user was navigating to when the chunk failed: the
+ *                   recovery loads it instead of reloading the page they are leaving, so a
+ *                   tap on «Mein Kalender» ends on the calendar, not back on the dashboard.
  */
-export function recoverFromStaleChunk(error: unknown): boolean {
+export function recoverFromStaleChunk(error: unknown, targetUrl?: string): boolean {
   if (!isStaleChunkError(error)) return false;
   if (typeof window === 'undefined') return false;
   const now = Date.now();
@@ -97,7 +101,8 @@ export function recoverFromStaleChunk(error: unknown): boolean {
     }
   } catch { return false; }
   recoveryInFlight = true;
-  window.location.reload();
+  if (targetUrl) window.location.assign(targetUrl);
+  else window.location.reload();
   return true;
 }
 

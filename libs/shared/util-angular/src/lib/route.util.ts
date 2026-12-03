@@ -1,6 +1,7 @@
 import { Params, Router } from '@angular/router';
 import { die, safeRootUrl } from '@okr/shared-util-core';
 import { Subscription } from 'rxjs';
+import { recoverFromStaleChunk } from './chunk-load-error-handler';
 
 /************************************** routing helpers ********************************** */
 /**
@@ -39,6 +40,11 @@ export async function navigateByUrl(router: Router, url: string | undefined, que
       }
     }
     catch (ex: unknown) {
+        // A lazy route whose chunk is gone (a client still on an older build after a deploy) rejects HERE. Swallowing it
+        // left the user where they were with no reload and no Sentry event — the dashboard's «Zu Mein Kalender» did
+        // nothing and the menu row fell back to the dashboard for a member on 7.66.0 after 7.66.3 shipped. Hand it to
+        // the stale-chunk recovery, which loads the target on the current build (or tears down a pinned service worker).
+        if (recoverFromStaleChunk(ex, hasParams ? undefined : url)) return;
         // Pass url/queryParams as arguments, not interpolated into the format string (CodeQL js/tainted-format-string).
         console.error('route.util.navigateByUrl() -> FAILED', url, queryParams, ex);
     }
