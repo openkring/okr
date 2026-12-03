@@ -72,13 +72,16 @@ import { ICON_SETS, IconStore } from './icon.store';
                   <ion-content>
                     <ion-list>
                       <ion-item button (click)="addIcon()">
+                        <ion-icon slot="start" src="{{ 'add-circle' | svgIcon }}" />
                         <ion-label>{{ store.i18n.create() }}</ion-label>
                       </ion-item>
                       <ion-item button (click)="dismissPopover('exportRaw')">
+                        <ion-icon slot="start" src="{{ 'download' | svgIcon }}" />
                         <ion-label>{{ store.i18n.exportRaw() }}</ion-label>
                       </ion-item>
                       @if(hasRole('admin')) {
                         <ion-item button (click)="dismissPopover('sync')">
+                          <ion-icon slot="start" src="{{ 'sync' | svgIcon }}" />
                           <ion-label>{{ store.i18n.sync() }}</ion-label>
                         </ion-item>
                       }
