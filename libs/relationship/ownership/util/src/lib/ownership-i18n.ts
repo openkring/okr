@@ -55,6 +55,7 @@ export const OWNERSHIP_I18N_KEYS = {
   action_combine:                   PFX + 'action.combine',           // {group} {action}
   action_lock:                      PFX + 'action.lock',
   action_unlock:                    PFX + 'action.unlock',
+  action_reportDamage:              PFX + 'action.reportDamage',
   lock_header:                      PFX + 'lock.header',
   lock_placeholder:                 PFX + 'lock.placeholder',
   archive_confirm:                  PFX + 'archive.confirm',

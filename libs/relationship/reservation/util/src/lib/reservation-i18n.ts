@@ -145,6 +145,7 @@ export const RESERVATION_I18N_KEYS = {
 
   // Schadensliste (damage-list.ts)
   damage_title:                   PFX + 'damage.title',
+  damage_log:                     PFX + 'damage.log',
   damage_empty:                   PFX + 'damage.empty',
   damage_boat:                    PFX + 'damage.boat',
   damage_boatType:                PFX + 'damage.boatType',

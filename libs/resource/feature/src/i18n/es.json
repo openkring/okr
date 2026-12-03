@@ -542,6 +542,9 @@
     },
     "view": {
       "label": "Mostrar los datos del bote de remo"
+    },
+    "viewEdit": {
+      "label": "Ver/modificar el bote de remo"
     }
   },
   "rboat_type": {

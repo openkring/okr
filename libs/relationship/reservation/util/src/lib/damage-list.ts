@@ -89,6 +89,22 @@ export function filterDamages(reservations: ReservationModel[], year: number, bo
     .sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''));
 }
 
+/**
+ * The damage history of one boat (Schadens-Log in the resource modal), newest first. Every damage
+ * and lock, whatever its year — the counterpart of `withoutDamages`.
+ */
+export function getResourceDamages(reservations: ReservationModel[], resourceKey: string): ReservationModel[] {
+  if (!resourceKey) return [];
+  return reservations
+    .filter(r => isDamageReservation(r) && r.resource?.key === resourceKey)
+    .sort((a, b) => (b.startDate ?? '').localeCompare(a.startDate ?? ''));
+}
+
+/** The normal reservations only: damage reports and locks removed (they have their own Schadens-Log). */
+export function withoutDamages(reservations: ReservationModel[]): ReservationModel[] {
+  return reservations.filter(r => !isDamageReservation(r));
+}
+
 /** Label of the entry kind, from the reservation's reason. */
 export function getDamageKindLabel(reservation: ReservationModel, i18n: ReservationI18n): string {
   switch (reservation.reason) {

@@ -290,6 +290,7 @@
     "open": "offen",
     "days": "Tage gesperrt",
     "reason": "Grund",
-    "reporter": "Gemeldet von"
+    "reporter": "Gemeldet von",
+    "log": "Schadens-Log"
   }
 }

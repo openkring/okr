@@ -290,6 +290,7 @@
     "open": "aperto",
     "days": "Giorni bloccata",
     "reason": "Motivo",
-    "reporter": "Segnalato da"
+    "reporter": "Segnalato da",
+    "log": "Registro dei danni"
   }
 }

@@ -542,6 +542,9 @@
     },
     "view": {
       "label": "Daten des Ruderboots anzeigen"
+    },
+    "viewEdit": {
+      "label": "Ruderboot anzeigen/ändern"
     }
   },
   "rboat_type": {

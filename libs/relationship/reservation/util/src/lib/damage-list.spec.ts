@@ -5,7 +5,7 @@ import { AvatarInfo, ReservationModel } from '@okr/shared-models';
 
 import {
   damageInYear, filterDamages, getDamageEndDate, getDamageExportColumns, getDamageKindLabel, getLockedDays,
-  isDamageReservation, isOpenLock, newDamageRecord,
+  getResourceDamages, isDamageReservation, isOpenLock, newDamageRecord, withoutDamages,
 } from './damage-list';
 import { findActiveLockReservations } from './reservation.util';
 import { ReservationI18n } from './reservation-i18n';
@@ -91,6 +91,23 @@ describe('filterDamages', () => {
 
   it('filters by year', () => {
     expect(filterDamages(all, 2025, 'all', '20261027')).toEqual([]);
+  });
+});
+
+describe('getResourceDamages / withoutDamages', () => {
+  const all = [course, endedLock, damage, openLock, room];
+
+  it('returns every damage and lock of one boat, newest first', () => {
+    expect(getResourceDamages(all, 'boat1').map(r => r.okey)).toEqual(['open', 'ended', 'room']);
+    expect(getResourceDamages(all, 'boat2').map(r => r.okey)).toEqual(['dmg']);
+  });
+
+  it('returns nothing without a resource key', () => {
+    expect(getResourceDamages(all, '')).toEqual([]);
+  });
+
+  it('keeps only the normal reservations', () => {
+    expect(withoutDamages(all).map(r => r.okey)).toEqual(['course']);
   });
 });
 

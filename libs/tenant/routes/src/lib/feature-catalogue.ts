@@ -6,7 +6,7 @@ import { loadMenuList } from '@okr/cms-menu-feature';
 import { AppStore } from '@okr/shared-feature';
 import { memberFeesRedirectGuard } from './member-fees-redirect';
 import { userEditRedirect } from './user-edit-redirect';
-import { RESOURCE_EDIT_MODAL } from '@okr/resource-ui';
+import { BOAT_DAMAGE_REPORTER, RESOURCE_EDIT_MODAL } from '@okr/resource-ui';
 import { loadCalEventList, loadYearlyEvents } from '@okr/calendar-calevent-feature';
 import { loadSectionAllList } from '@okr/cms-section-feature';
 import { loadDocumentList, loadDocumentOrphans } from '@okr/content-document-feature';
@@ -714,7 +714,11 @@ const relationship: BlockRoutes = {
       path: 'ownership',
       canActivate: [isAuthenticatedGuard],
       // the ownership ActionSheet opens the resource modal; resource-feature depends on ownership-feature, hence the loader
-      providers: [{ provide: RESOURCE_EDIT_MODAL, useValue: () => import('@okr/resource-feature').then(m => m.ResourceEditModal) }],
+      // «Schaden melden» on a boat row is the Logbuch's report flow (trip-feature), loaded on demand
+      providers: [
+        { provide: RESOURCE_EDIT_MODAL, useValue: () => import('@okr/resource-feature').then(m => m.ResourceEditModal) },
+        { provide: BOAT_DAMAGE_REPORTER, useValue: () => import('@okr/trip-feature').then(m => m.reportBoatDamage) },
+      ],
       children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/relationship-ownership-feature').then(m => m.OwnershipList) }],
     },
     {
@@ -774,6 +778,8 @@ const resource: BlockRoutes = {
     {
       path: 'rboat',
       canActivate: [isAuthenticatedGuard],
+      // «Schaden melden» in the boat ActionSheet is the Logbuch's report flow (trip-feature), loaded on demand
+      providers: [{ provide: BOAT_DAMAGE_REPORTER, useValue: () => import('@okr/trip-feature').then(m => m.reportBoatDamage) }],
       children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/resource-feature').then(m => m.RowingBoatList) }],
     },
     {

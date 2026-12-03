@@ -290,6 +290,7 @@
     "open": "open",
     "days": "Days locked",
     "reason": "Reason",
-    "reporter": "Reported by"
+    "reporter": "Reported by",
+    "log": "Damage log"
   }
 }

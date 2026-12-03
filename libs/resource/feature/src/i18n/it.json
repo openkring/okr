@@ -542,6 +542,9 @@
     },
     "view": {
       "label": "Mostrare i dati della barca a remi"
+    },
+    "viewEdit": {
+      "label": "Visualizza/modifica la barca a remi"
     }
   },
   "rboat_type": {

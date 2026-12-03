@@ -7,7 +7,7 @@ import { EmptyList, ImgDirective } from '@okr/shared-ui';
 import { coerceBoolean, getCategoryIcon, hasRole, isOngoing } from '@okr/shared-util-core';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 
-import { isDamageReservation } from '@okr/relationship-reservation-util';
+import { isDamageReservation, withoutDamages } from '@okr/relationship-reservation-util';
 
 import { ReservationStore } from './reservation.store';
 
@@ -65,12 +65,14 @@ export class ReservationsAccordion {
   public color = input('primary');
   public title = input<string | undefined>();
   public readOnly = input(true); 
+  /** false: damage reports and locks are left out (the resource modal shows them in its Schadens-Log) */
+  public withDamages = input(true);
 
   // coerced boolean inputs
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
   // derived fields
-  protected reservations = computed(() => this.store.filteredReservations());
+  protected reservations = computed(() => this.withDamages() ? this.store.filteredReservations() : withoutDamages(this.store.filteredReservations()));
   private currentUser = computed(() => this.store.currentUser());
   protected accordionTitle = computed(() => this.title() ?? this.store.i18n.reservations());
 

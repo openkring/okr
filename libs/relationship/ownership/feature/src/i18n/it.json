@@ -299,7 +299,8 @@
     "ownerView": "Visualizza utente",
     "combine": "{action} {group}",
     "lock": "bloccare",
-    "unlock": "sbloccare"
+    "unlock": "sbloccare",
+    "reportDamage": "Segnala danno"
   },
   "archive": {
     "confirm": "Normalmente un utilizzo viene terminato. Vuoi davvero archiviare questo utilizzo?"

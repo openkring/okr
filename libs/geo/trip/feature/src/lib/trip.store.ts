@@ -428,13 +428,13 @@ export const TripStore = signalStore(
      * started on; the reporter is prefilled with the current user unless this is the kiosk, where
      * the account is shared and only the person standing there knows who is reporting.
      */
-    async openReportModal(reportType: 'damage' | 'bug', currentUser?: UserModel, trip?: TripModel): Promise<TripReport | undefined> {
+    async openReportModal(reportType: 'damage' | 'bug', currentUser?: UserModel, trip?: TripModel, boat?: AvatarInfo): Promise<TripReport | undefined> {
       const { TripReportModal } = await import('./trip-report.modal');
       const modal = await store.modalController.create({
         component: TripReportModal,
         componentProps: {
           reportType,
-          boat: trip?.resource,
+          boat: boat ?? trip?.resource,
           person: currentUser && !isKioskOnly(currentUser) ? getAvatarInfoForCurrentUser(currentUser) : undefined,
         },
       });
@@ -443,8 +443,12 @@ export const TripStore = signalStore(
       return role === 'confirm' ? data as TripReport : undefined;
     },
 
-    async reportDamage(currentUser?: UserModel, trip?: TripModel): Promise<void> {
-      await this.report('damage', currentUser, trip);
+    /**
+     * «Schaden melden». `boat` prefills the boat when the report is not started on a trip — the
+     * boat lists (rboat/all, ownership/scsBoats) reach this through reportBoatDamage.
+     */
+    async reportDamage(currentUser?: UserModel, trip?: TripModel, boat?: AvatarInfo): Promise<void> {
+      await this.report('damage', currentUser, trip, boat);
     },
 
     /**
@@ -458,8 +462,8 @@ export const TripStore = signalStore(
      * 'bug' kind remains plumbed through the modal, the callable and its workflow rule; only
      * the entry point in the trip list is gone.
      */
-    async report(kind: 'damage' | 'bug', currentUser?: UserModel, trip?: TripModel): Promise<void> {
-      const report = await this.openReportModal(kind, currentUser, trip);
+    async report(kind: 'damage' | 'bug', currentUser?: UserModel, trip?: TripModel, boat?: AvatarInfo): Promise<void> {
+      const report = await this.openReportModal(kind, currentUser, trip, boat);
       if (!report) return;
       try {
         await store.tripService.reportIncidentViaFunction({

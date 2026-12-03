@@ -542,6 +542,9 @@
     },
     "view": {
       "label": "Show rowing boat data"
+    },
+    "viewEdit": {
+      "label": "View/edit rowing boat"
     }
   },
   "rboat_type": {

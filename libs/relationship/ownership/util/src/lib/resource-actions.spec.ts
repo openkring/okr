@@ -82,4 +82,21 @@ describe('getResourceActionEntries', () => {
     expect(shape(getResourceActionEntries(resourceAdmin, { ...free, isLockable: true }, labels))[0]).toBe('Ruderboot: resource.view, resource.edit');
     expect(shape(getResourceActionEntries({ ...resourceAdmin, canLock: true }, free, labels))[0]).toBe('Ruderboot: resource.view, resource.edit');
   });
+
+  it('offers «Schaden melden» last, on a rowing boat only', () => {
+    const reporter = { ...registered, canReportDamage: true };
+    expect(shape(getResourceActionEntries(reporter, { ...owned, isLockable: true }, labels))).toEqual([
+      'Ruderboot: resource.view',
+      'owner.view',
+      'Nutzung: ownership.view',
+      'resource.reportDamage',
+    ]);
+    expect(shape(getResourceActionEntries(reporter, owned, labels))).not.toContain('resource.reportDamage');
+  });
+
+  it('offers no «Schaden melden» without the permission or without the resource group', () => {
+    expect(shape(getResourceActionEntries(registered, { ...owned, isLockable: true }, labels))).not.toContain('resource.reportDamage');
+    const inModal = { ...owned, hasResource: false, isLockable: true };
+    expect(shape(getResourceActionEntries({ ...registered, canReportDamage: true }, inModal, labels))).not.toContain('resource.reportDamage');
+  });
 });

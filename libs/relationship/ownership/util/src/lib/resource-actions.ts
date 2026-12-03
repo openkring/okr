@@ -7,6 +7,7 @@ import type { ActionSheetAction, ActionSheetEntry } from '@okr/shared-util-angul
  *   «<resource type>…»  → … anzeigen | … ändern | … archivieren | … löschen
  *   «Nutzer/in anzeigen»
  *   «Nutzung…»          → … hinzufügen | … anzeigen | … ändern | … beenden | … archivieren | … löschen
+ *   «Schaden melden»    (rowing boats only, when a damage reporter is available)
  *
  * registered = read only, resourceAdmin = write (ändern, hinzufügen, beenden),
  * admin = archivieren (isArchived) and löschen (physical delete).
@@ -18,6 +19,7 @@ export const RESOURCE_ACTION = {
   resourceDelete:   'resource.delete',
   resourceLock:     'resource.lock',
   resourceUnlock:   'resource.unlock',
+  resourceReportDamage: 'resource.reportDamage',
   ownerView:        'owner.view',
   ownershipAdd:     'ownership.add',
   ownershipView:    'ownership.view',
@@ -34,6 +36,7 @@ export interface ResourceActionPermissions {
   canWrite: boolean;    // resourceAdmin
   isAdmin: boolean;     // admin
   canLock?: boolean;    // privileged or resourceAdmin: may lock / unlock a rowing boat
+  canReportDamage?: boolean; // registered and a damage reporter is wired up: «Schaden melden» on a rowing boat
 }
 
 export interface ResourceActionTarget {
@@ -58,6 +61,7 @@ export interface ResourceActionLabels {
   delete: string;
   lock?: string;          // 'sperren'
   unlock?: string;        // 'Sperrung aufheben'
+  reportDamage?: string;  // 'Schaden melden'
 }
 
 export function getResourceActionEntries(perm: ResourceActionPermissions, target: ResourceActionTarget, labels: ResourceActionLabels): ActionSheetEntry[] {
@@ -98,6 +102,11 @@ export function getResourceActionEntries(perm: ResourceActionPermissions, target
     }
   }
   entries.push({ text: labels.ownership, icon: 'link', actions: ownershipActions });
+
+  // last, like in the Logbuch sheet: the same report flow, prefilled with this boat
+  if (perm.canReportDamage && target.hasResource && target.isLockable) {
+    entries.push({ action: RESOURCE_ACTION.resourceReportDamage, text: labels.reportDamage ?? '', icon: 'warning' });
+  }
 
   return entries;
 }

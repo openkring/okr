@@ -114,6 +114,7 @@ All resource lists (`resource/all`, `rboat/all`, `locker`, `key`) and all owners
 | «resource type…» (label of the `resource_type` category item) | anzeigen · ändern · archivieren · löschen |
 | «Nutzer/in anzeigen» | – |
 | «Nutzung…» | hinzufügen · anzeigen · ändern · beenden · archivieren · löschen |
+| «Schaden melden» | rowing boats only, last entry — the Logbuch's report flow, prefilled with the boat |
 
 `registered` reads, `resourceAdmin` writes (ändern, hinzufügen, beenden), `admin` archives (`isArchived`) and
 deletes physically. A group with only one action is shown on level 1 directly (e.g. «Nutzung anzeigen»).
@@ -121,6 +122,11 @@ deletes physically. A group with only one action is shown on level 1 directly (e
 `@okr/resource-feature` depends on this lib, not the other way round. The resource edit modal is therefore
 resolved through the `RESOURCE_EDIT_MODAL` token (`@okr/resource-ui`): the resource lists provide it at
 component level, the `ownership` route in `@okr/tenant-routes` provides it at route level.
+
+«Schaden melden» works the same way: `BOAT_DAMAGE_REPORTER` (`@okr/resource-ui`) loads `reportBoatDamage`
+from `@okr/trip-feature`, which runs `TripStore.reportDamage` in a short-lived TripStore (report modal,
+`reportIncident` callable, optional lock). The `ownership` and `rboat` routes provide the token; without it
+the entry is not offered. Any `registered` user may report, as in the Logbuch.
 
 ### `ResourceOwnersAccordion`
 

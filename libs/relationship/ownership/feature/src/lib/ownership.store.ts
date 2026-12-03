@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ActionSheetController, AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
@@ -17,7 +17,7 @@ import { OwnershipService } from '@okr/relationship-ownership-data-access';
 import { ReservationService } from '@okr/relationship-reservation-data-access';
 import { findActiveLockReservations, LOCK_REASONS, isReservationActiveNow } from '@okr/relationship-reservation-util';
 import { ResourceService } from '@okr/resource-data-access';
-import { RESOURCE_EDIT_MODAL } from '@okr/resource-ui';
+import { BOAT_DAMAGE_REPORTER, RESOURCE_EDIT_MODAL } from '@okr/resource-ui';
 import { ORG_EDIT_MODAL } from '@okr/subject-org-ui';
 import { PERSON_EDIT_MODAL } from '@okr/subject-person-ui';
 import { getOwnershipExportColumns, getOwnershipExportFileName, getResourceActionEntries, newOwnership, OWNERSHIP_I18N_KEYS, RESOURCE_ACTION } from '@okr/relationship-ownership-util';
@@ -76,6 +76,9 @@ export const OwnershipStore = signalStore(
     i18nService: inject(I18nService),
     // optional: only needed by the resource actions; provided by the route/list that offers them
     resourceEditModal: inject(RESOURCE_EDIT_MODAL, { optional: true }),
+    // optional: «Schaden melden» on a rowing boat; provided by the routes of the boat lists (trips lib)
+    boatDamageReporter: inject(BOAT_DAMAGE_REPORTER, { optional: true }),
+    injector: inject(Injector),
     // provided by every app (app.config.ts)
     personEditModal: inject(PERSON_EDIT_MODAL, { optional: true }),
     orgEditModal: inject(ORG_EDIT_MODAL, { optional: true }),
@@ -523,7 +526,7 @@ export const OwnershipStore = signalStore(
         const typeLabel = resourceTypes ? getItemLabel(resourceTypes, resourceType) : resourceType;
         const entries = getResourceActionEntries(
           { canRead: hasRole('registered', user), canWrite: writable, isAdmin: hasRole('admin', user),
-            canLock: hasRole('privileged', user) || writable },
+            canLock: hasRole('privileged', user) || writable, canReportDamage: !!store.boatDamageReporter },
           { hasResource: withResource && resourceKey.length > 0, hasOwnership: !!ownership, isOngoing: !!ownership && isOngoing(ownership.validTo),
             isLockable: resourceType === 'rboat', isLocked: this.isLocked(resourceKey) },
           {
@@ -532,7 +535,7 @@ export const OwnershipStore = signalStore(
             ownership: i18n.ownership(), ownerView: i18n.action_ownerView(),
             add: i18n.action_add(), view: i18n.action_view(), edit: i18n.action_edit(), end: i18n.action_end(),
             archive: i18n.action_archive(), delete: i18n.action_delete(),
-            lock: i18n.action_lock(), unlock: i18n.action_unlock()
+            lock: i18n.action_lock(), unlock: i18n.action_unlock(), reportDamage: i18n.action_reportDamage()
           });
         const combine = (group: string, action: string): string => {
           const text = fill(i18n.action_combine() || '{group} {action}', { group, action });
@@ -558,6 +561,11 @@ export const OwnershipStore = signalStore(
           case RESOURCE_ACTION.resourceUnlock: {
             const res = await loadResource();
             if (res) await this.unlockResource(res);
+            break;
+          }
+          case RESOURCE_ACTION.resourceReportDamage: {
+            const res = await loadResource();
+            if (res) await this.reportDamage(res);
             break;
           }
           case RESOURCE_ACTION.resourceArchive: {
@@ -615,6 +623,20 @@ export const OwnershipStore = signalStore(
           await store.resourceService.update({ ...resource, tripAlert: reason.trim() }, user);
           store.appStore.reloadResources();
         }
+        store.reservationsResource.reload();
+      },
+
+      /**
+       * «Schaden melden»: the Logbuch's report flow (boat, reporter, description, optional lock), prefilled
+       * with this boat. Any registered user, like in the Logbuch. Reloads the locks afterwards, so a boat
+       * locked by the report turns red in the list.
+       */
+      async reportDamage(resource: ResourceModel): Promise<void> {
+        if (!store.boatDamageReporter) return;
+        const avatar = getAvatarInfo(resource, 'resource');
+        if (!avatar) return;
+        const report = await store.boatDamageReporter();
+        await report(store.injector, avatar);
         store.reservationsResource.reload();
       },
 

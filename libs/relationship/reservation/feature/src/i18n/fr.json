@@ -290,6 +290,7 @@
     "open": "ouvert",
     "days": "Jours bloqué",
     "reason": "Raison",
-    "reporter": "Signalé par"
+    "reporter": "Signalé par",
+    "log": "Historique des dommages"
   }
 }

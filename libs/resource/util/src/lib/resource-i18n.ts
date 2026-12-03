@@ -93,6 +93,7 @@ export const RESOURCE_I18N_KEYS = {
   rboat_create:             PFX + 'rboat.create.label',
   rboat_view:               PFX + 'rboat.view.label',
   rboat_update:             PFX + 'rboat.update.label',
+  rboat_viewEdit:           PFX + 'rboat.viewEdit.label',
   rboat_delete:             PFX + 'rboat.delete.label',
   rboat_name:               PFX + 'type.rboat.name',
   rboat_empty:              PFX + 'type.rboat.empty',

@@ -542,6 +542,9 @@
     },
     "view": {
       "label": "Afficher les données du bateau d'aviron"
+    },
+    "viewEdit": {
+      "label": "Afficher/modifier le bateau d'aviron"
     }
   },
   "rboat_type": {

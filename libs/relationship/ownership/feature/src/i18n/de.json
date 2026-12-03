@@ -299,7 +299,8 @@
     "ownerView": "Nutzer/in anzeigen",
     "combine": "{group} {action}",
     "lock": "sperren",
-    "unlock": "Sperrung aufheben"
+    "unlock": "Sperrung aufheben",
+    "reportDamage": "Schaden melden"
   },
   "archive": {
     "confirm": "Normalerweise wird eine Nutzung beendet. Möchtest du diese Nutzung wirklich archivieren?"

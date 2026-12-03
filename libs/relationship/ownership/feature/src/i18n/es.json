@@ -299,7 +299,8 @@
     "ownerView": "Ver usuario/a",
     "combine": "{action} {group}",
     "lock": "bloquear",
-    "unlock": "desbloquear"
+    "unlock": "desbloquear",
+    "reportDamage": "Notificar daño"
   },
   "archive": {
     "confirm": "Normalmente un uso se finaliza. ¿De verdad quieres archivar este uso?"

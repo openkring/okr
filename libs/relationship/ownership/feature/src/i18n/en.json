@@ -299,7 +299,8 @@
     "ownerView": "View user",
     "combine": "{action} {group}",
     "lock": "lock",
-    "unlock": "unlock"
+    "unlock": "unlock",
+    "reportDamage": "Report damage"
   },
   "archive": {
     "confirm": "Normally a usage is ended. Do you really want to archive this usage?"

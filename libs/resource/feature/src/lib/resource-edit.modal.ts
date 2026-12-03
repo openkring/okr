@@ -9,8 +9,8 @@ import { DEFAULT_RESOURCE_TYPE } from '@okr/shared-constants';
 
 import { CommentsAccordion } from '@okr/comment-feature';
 import { ReservationService } from '@okr/relationship-reservation-data-access';
-import { ReservationsAccordion } from '@okr/relationship-reservation-feature';
-import { findActiveLockReservations } from '@okr/relationship-reservation-util';
+import { DamagesAccordion, ReservationsAccordion } from '@okr/relationship-reservation-feature';
+import { findActiveLockReservations, getResourceDamages } from '@okr/relationship-reservation-util';
 import { ResourceOwnersAccordion } from '@okr/relationship-ownership-feature';
 
 import { ResourceForm, ResourceLockedBanner } from '@okr/resource-ui';
@@ -22,7 +22,7 @@ import { ResourceStore } from './resource.store';
   selector: 'okr-resource-edit-modal',
   standalone: true,
   imports: [
-    Header, ChangeConfirmation, ReservationsAccordion, ResourceOwnersAccordion,
+    Header, ChangeConfirmation, ReservationsAccordion, DamagesAccordion, ResourceOwnersAccordion,
     ResourceForm, ResourceLockedBanner, IconToolbar, CommentsAccordion, CategorySelect,
     IonContent, IonAccordionGroup, IonGrid, IonRow, IonCol
   ],
@@ -73,7 +73,10 @@ import { ResourceStore } from './resource.store';
             <okr-resource-owners-accordion [resource]="resource" [readOnly]="!hasRole('resourceAdmin')" />
           }
           @if (isReservable(resource.type)) {
-            <okr-reservations-accordion [listId]="listId()" [readOnly]="isReadOnly()" />
+            <okr-reservations-accordion [listId]="listId()" [readOnly]="isReadOnly()" [withDamages]="!isRowingBoat()" />
+          }
+          @if(isRowingBoat() && damages().length > 0) {
+            <okr-damages-accordion [damages]="damages()" />
           }
           @if(hasRole('privileged') || hasRole('resourceAdmin')) {
               <okr-comments-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()" />
@@ -127,6 +130,9 @@ export class ResourceEditModal {
   });
   private readonly activeLocks = computed(() => findActiveLockReservations(this.reservationsResource.value() ?? [], this.resourceKey()));
   protected readonly isLocked = computed(() => this.activeLocks().length > 0);
+  /** Schadens-Log: every damage report and lock this boat ever had (newest first) */
+  protected readonly damages = computed(() => getResourceDamages(this.reservationsResource.value() ?? [], this.resourceKey()));
+  protected readonly isRowingBoat = computed(() => this.type() === 'rboat');
   /** the stored tripAlert; the reservation text for a lock without one (damage report) */
   protected readonly lockReason = computed(() => (this.resource()?.tripAlert ?? '').trim() || this.activeLocks()[0]?.description || '');
   /**
@@ -205,6 +211,10 @@ export class ResourceEditModal {
   }
 
   protected getTitleLabel(readOnly: boolean, key: string): string {
+    // an existing rowing boat: one title for both modes
+    if (this.isRowingBoat() && key.length > 0) {
+      return this.store.i18n.rboat_viewEdit();
+    }
     if (this.readOnly()) {
       return this.store.i18n.view();
     }
