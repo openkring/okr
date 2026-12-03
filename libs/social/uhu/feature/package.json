@@ -16,6 +16,7 @@
     "@okr/shared-util-core": "*",
     "@okr/social-uhu-data-access": "*",
     "@okr/social-uhu-ui": "*",
-    "@okr/social-uhu-util": "*"
+    "@okr/social-uhu-util": "*",
+    "@okr/video-feature": "*"
   }
 }

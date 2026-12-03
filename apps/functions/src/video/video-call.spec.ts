@@ -8,6 +8,8 @@ const h = vi.hoisted(() => {
     /** localpart → membership ('join' | 'invite') */
     room: new Map<string, string>() as Map<string, string> | Error,
     rings: [] as { keys: string[]; callId: string }[],
+    ringTenants: [] as string[],
+    missedTenants: [] as string[],
     missed: [] as string[][],
   };
 });
@@ -20,12 +22,12 @@ vi.mock('../matrix-simple/membership-sync', async (orig) => ({
   },
 }));
 vi.mock('./video-call.push', () => ({
-  sendRingPush: async (keys: string[], _t: string, _n: string, callId: string) => { h.rings.push({ keys, callId }); },
-  sendMissedPush: async (keys: string[]) => { if (keys.length) h.missed.push(keys); },
+  sendRingPush: async (keys: string[], tenantId: string, _n: string, callId: string) => { h.rings.push({ keys, callId }); h.ringTenants.push(tenantId); },
+  sendMissedPush: async (keys: string[], tenantId: string) => { if (keys.length) { h.missed.push(keys); h.missedTenants.push(tenantId); } },
 }));
 
 import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
-import { answerVideoCall, startVideoCall } from './video-call';
+import { answerVideoCall, inviteToVideoCall, rejoinVideoCall, startVideoCall } from './video-call';
 
 type Result = Record<string, unknown>;
 const call = (fn: unknown, uid: string, data: unknown) =>
@@ -45,7 +47,9 @@ beforeEach(() => {
   h.db = fakeDb(store);
   h.room = new Map();
   h.rings = [];
+  h.ringTenants = [];
   h.missed = [];
+  h.missedTenants = [];
 });
 
 const roomOf = (keys: string[], membership = 'join') => new Map(keys.map((k) => [k.toLowerCase(), membership] as [string, string]));
@@ -131,5 +135,88 @@ describe('answerVideoCall', () => {
     expect(await call(answerVideoCall, 'u-BeatXy', { callId: 'c1', accept: true })).toEqual({ ok: false, reason: 'ended' });
     expect(h.missed).toEqual([['BeatXy']]);
     expect((store['calls/c1']['invitees'] as Record<string, { state: string }>)['BeatXy'].state).toBe('missed');
+  });
+});
+
+describe('UHU calls across clubs (spec 1.188 §8, O12)', () => {
+  /** Rita (scs) asked Hans (p13) for help; neither club has the `video` add-on. */
+  function uhuSeed(state = 'accepted'): void {
+    store['app-config/scs'] = { enabledFeatures: ['chat'] };
+    store['app-config/p13'] = { enabledFeatures: ['chat'] };
+    store['persons/RitaReq'] = { firstName: 'Rita', lastName: 'Req' };
+    store['persons/HansHelper'] = { firstName: 'Hans', lastName: 'Helper' };
+    store['persons/CharlieThird'] = { firstName: 'Charlie', lastName: 'Third' };
+    store['users/u-RitaReq'] = { personKey: 'RitaReq', tenants: ['scs'], roles: { registered: true } };
+    store['users/u-HansHelper'] = { personKey: 'HansHelper', tenants: ['p13'], roles: { registered: true } };
+    store['users/u-CharlieThird'] = { personKey: 'CharlieThird', tenants: ['scs'], roles: { registered: true } };
+    store['uhu-requests/r1'] = {
+      tenants: ['uhu'], level: '1ls', requesterPersonKey: 'RitaReq', helperPersonKey: 'HansHelper', requesterTenant: '', state,
+    };
+  }
+  const startUhu = (uid: string, inviteeKeys: string[], key = 'r1') =>
+    call(startVideoCall, uid, { origin: 'person', inviteeKeys, uhuRequestKey: key });
+
+  it('lets the requester call the helper in another club, without video in either club, in room uhu-<key>', async () => {
+    uhuSeed();
+    const out = await startUhu('u-RitaReq', ['HansHelper']);
+    expect(out).toMatchObject({ ok: true, roomName: 'uhu-r1', rungKeys: ['HansHelper'] });
+    const doc = store[`calls/${out['callId']}`];
+    expect(doc['tenants']).toEqual(['scs', 'p13']);
+    expect(doc['uhuRequestKey']).toBe('r1');
+    expect(h.ringTenants).toEqual(['p13']); // the callee is rung in their own club
+  });
+
+  it('lets the helper call the requester', async () => {
+    uhuSeed();
+    expect(await startUhu('u-HansHelper', ['RitaReq'])).toMatchObject({ ok: true, roomName: 'uhu-r1', rungKeys: ['RitaReq'] });
+    expect(h.ringTenants).toEqual(['scs']);
+  });
+
+  it('refuses a request that is not accepted', async () => {
+    for (const state of ['requested', 'done', 'declined', 'closed']) {
+      uhuSeed(state);
+      expect(await startUhu('u-RitaReq', ['HansHelper'])).toEqual({ ok: false, reason: 'ended' });
+    }
+    expect(h.rings).toEqual([]);
+  });
+
+  it('refuses a third person holding the key, and a party who names a third person', async () => {
+    uhuSeed();
+    expect(await startUhu('u-CharlieThird', ['HansHelper'])).toEqual({ ok: false, reason: 'not-participant' });
+    expect(await startUhu('u-CharlieThird', ['RitaReq'])).toEqual({ ok: false, reason: 'not-participant' });
+    expect(await startUhu('u-RitaReq', ['CharlieThird'])).toEqual({ ok: false, reason: 'not-participant' });
+    expect(await startUhu('u-RitaReq', ['HansHelper', 'CharlieThird'])).toEqual({ ok: false, reason: 'not-participant' });
+    expect(await startUhu('u-RitaReq', [])).toEqual({ ok: false, reason: 'invalid' });
+    expect(await startUhu('u-RitaReq', ['HansHelper'], 'nope')).toEqual({ ok: false, reason: 'invalid' });
+    expect(h.rings).toEqual([]);
+  });
+
+  it('keeps refusing a cross-club call without the key: no add-on, and no callee in another club', async () => {
+    uhuSeed();
+    expect(await call(startVideoCall, 'u-RitaReq', { origin: 'person', inviteeKeys: ['HansHelper'] })).toEqual({ ok: false, reason: 'not-enabled' });
+    store['app-config/scs'] = { enabledFeatures: ['video'] };
+    expect(await call(startVideoCall, 'u-RitaReq', { origin: 'person', inviteeKeys: ['HansHelper'] })).toEqual({ ok: false, reason: 'no-account' });
+  });
+
+  it('lets the callee answer in a club without video; a third person and a finished request are refused', async () => {
+    uhuSeed();
+    const started = await startUhu('u-RitaReq', ['HansHelper']);
+    const callId = started['callId'] as string;
+    expect(await call(answerVideoCall, 'u-CharlieThird', { callId, accept: true })).toEqual({ ok: false, reason: 'not-participant' });
+    store['uhu-requests/r1']['state'] = 'done';
+    expect(await call(answerVideoCall, 'u-HansHelper', { callId, accept: true })).toEqual({ ok: false, reason: 'ended' });
+    store['uhu-requests/r1']['state'] = 'accepted';
+    expect(await call(answerVideoCall, 'u-HansHelper', { callId, accept: true })).toMatchObject({ ok: true, roomName: 'uhu-r1' });
+  });
+
+  it('lets a party rejoin while accepted, and never adds a third person to the call', async () => {
+    uhuSeed();
+    const started = await startUhu('u-RitaReq', ['HansHelper']);
+    const callId = started['callId'] as string;
+    expect(await call(rejoinVideoCall, 'u-RitaReq', { callId })).toMatchObject({ ok: true, roomName: 'uhu-r1' });
+    expect(await call(rejoinVideoCall, 'u-CharlieThird', { callId })).toEqual({ ok: false, reason: 'not-participant' });
+    expect(await call(inviteToVideoCall, 'u-RitaReq', { callId, inviteeKeys: ['CharlieThird'] })).toEqual({ ok: false, reason: 'not-participant' });
+    store['uhu-requests/r1']['state'] = 'done';
+    expect(await call(rejoinVideoCall, 'u-RitaReq', { callId })).toEqual({ ok: false, reason: 'ended' });
   });
 });

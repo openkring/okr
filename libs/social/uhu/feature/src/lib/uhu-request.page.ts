@@ -15,7 +15,7 @@ import { UhuRowAction, UhuStore, uhuActionLabel, uhuStateLabel } from './uhu.sto
 /**
  * Request detail — route `uhu/requests/:key` (spec 1.188 §14.5): title, topic, description, state, the other
  * person, the channels (chat, the contact details once given) and, after `done`, the thanks and rating area.
- * «Anrufen» is not shown yet.
+ * «Anrufen» shows while the request is accepted; the call reminder comes before the call starts.
  */
 @Component({
   selector: 'okr-uhu-request-page',
@@ -65,6 +65,12 @@ import { UhuRowAction, UhuStore, uhuActionLabel, uhuStateLabel } from './uhu.sto
                 <ion-button (click)="store.openChat(request.matrixRoomId)">
                   <ion-icon slot="start" src="{{ 'chatbubbles' | svgIcon }}" />
                   <ion-label>{{ store.i18n.action_open_chat() }}</ion-label>
+                </ion-button>
+              }
+              @if (request.state === 'accepted') {
+                <ion-button (click)="store.startCall(request)">
+                  <ion-icon slot="start" src="{{ 'video' | svgIcon }}" />
+                  <ion-label>{{ store.i18n.action_call() }}</ion-label>
                 </ion-button>
               }
               @for (action of buttonActions(); track action) {

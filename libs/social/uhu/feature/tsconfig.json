@@ -60,6 +60,9 @@
     },
     {
       "path": "../util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../video/feature/tsconfig.lib.json"
     }
   ]
 }

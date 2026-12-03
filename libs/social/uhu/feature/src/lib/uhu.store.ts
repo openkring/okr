@@ -1,7 +1,7 @@
 import { computed, effect, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { ModalController, ToastController } from '@ionic/angular';
+import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { firstValueFrom, of } from 'rxjs';
 
@@ -23,6 +23,7 @@ import {
 import {
   UhuContactModal, UhuHelperEditModal, UhuRatingModal, UhuReportModal, UhuRequestEditModal, UhuThanksModal,
 } from '@okr/social-uhu-ui';
+import { VideoCallLauncherService } from '@okr/video-feature';
 import type { UhuHelperModalResult } from './uhu-helper-profile.modal';
 
 export const UHU_TOPICS_CATEGORY = 'uhu-topics';
@@ -122,6 +123,7 @@ export const UhuStore = signalStore(
     reportService: inject(UhuReportService),
     callables: inject(UhuCallablesService),
     modalController: inject(ModalController),
+    alertController: inject(AlertController),
     toastController: inject(ToastController),
     router: inject(Router),
     injector: inject(Injector),
@@ -497,6 +499,23 @@ export const UhuStore = signalStore(
       async openChat(matrixRoomId: string): Promise<void> {
         if (!matrixRoomId) return;
         await navigateByUrl(store.router, '/private/chat/c-contentpage', { selectedRoom: matrixRoomId });
+      },
+
+      /**
+       * «Anrufen» (spec 1.188 §8): the reminder first — the call only starts on its button, a tap outside cancels —
+       * then the Jitsi call of 1.187 with the request's key (no `video` add-on needed in either club).
+       */
+      async startCall(request: UhuRequestModel): Promise<void> {
+        const otherKey = request.requesterPersonKey === store.personKey() ? request.helperPersonKey : request.requesterPersonKey;
+        if (request.state !== 'accepted' || !otherKey) return;
+        const alert = await store.alertController.create({
+          message: store.i18n.call_reminder(),
+          buttons: [{ text: store.i18n.action_call(), role: 'confirm' }],
+        });
+        await alert.present();
+        const { role } = await alert.onDidDismiss();
+        if (role !== 'confirm') return;
+        await store.injector.get(VideoCallLauncherService).start({ origin: 'person', inviteeKeys: [otherKey], uhuRequestKey: request.okey });
       },
 
       async giveContact(request: UhuRequestModel): Promise<void> {
