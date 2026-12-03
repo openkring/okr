@@ -6,7 +6,8 @@ import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
 import type { MembershipWrittenEvent } from '../membership/membership-written-event';
 import { adminKeysNeedUpdate } from './group-admin-keys';
-import { affectedGroupKeys, groupMemberKeys, groupsToReconcile, reconcileWindowStart, type MemberKeySource } from './group-member-keys';
+import { affectedGroupKeys, groupMemberKeys, groupsToReconcile, groupTenantsChanged, reconcileWindowStart, type MemberKeySource } from './group-member-keys';
+import type { GroupWrittenEvent } from './group-written-event';
 
 /**
  * Recomputes groups/{groupKey}.memberKeys from `memberships where orgKey == groupKey` (spec 1.195 §4.3),
@@ -43,6 +44,18 @@ export async function handleGroupMemberKeys(event: MembershipWrittenEvent): Prom
   for (const groupKey of groupKeys) {
     await recomputeGroupMemberKeys(groupKey, today);
   }
+}
+
+/**
+ * Group trigger handler (onGroupDocWritten): memberKeys keeps only memberships that share a tenant with
+ * the group, so a change of the group's `tenants` (detach, shared to another tenant) recomputes it.
+ * Every other group write — the mirror's own memberKeys write included — is a no-op.
+ */
+export async function handleGroupTenantsMemberKeys(event: GroupWrittenEvent): Promise<void> {
+  const before = event.data?.before?.exists ? event.data.before.data() : undefined;
+  const after = event.data?.after?.exists ? event.data.after.data() : undefined;
+  if (!groupTenantsChanged(before, after)) return;
+  await recomputeGroupMemberKeys(event.params.groupId, getTodayStr(DateFormat.StoreDate));
 }
 
 /**

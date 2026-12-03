@@ -43,6 +43,20 @@ function groupKeyOf(m: Partial<MembershipModel> | undefined): string | undefined
   return typeof key === 'string' && key !== '' ? key : undefined;
 }
 
+/**
+ * True when a group write changed the group's tenants (order-insensitive, duplicates ignored), so
+ * memberKeys — which counts only memberships sharing a tenant with the group — must be recomputed.
+ * A create (no `before`) or a delete (no `after`) is false: a new group has no memberships yet, a
+ * deleted one has no mirror. The mirror's own `memberKeys` write leaves `tenants` alone, so it is false.
+ */
+export function groupTenantsChanged(before: { tenants?: unknown } | undefined, after: { tenants?: unknown } | undefined): boolean {
+  if (!before || !after) return false;
+  const set = (v: unknown) => new Set(Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string') : []);
+  const a = set(before.tenants);
+  const b = set(after.tenants);
+  return a.size !== b.size || [...a].some((t) => !b.has(t));
+}
+
 /** The groups a membership write touches: before's and/or after's group, deduped (a moved membership touches two). */
 export function affectedGroupKeys(before: Partial<MembershipModel> | undefined, after: Partial<MembershipModel> | undefined): string[] {
   const keys: string[] = [];

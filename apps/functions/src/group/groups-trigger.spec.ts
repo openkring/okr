@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const names = ['handleGroupChange', 'handleGroupAdminKeys', 'handleGroupName', 'handleGroupPostPolicy', 'handleGroupChatMode', 'handleGroupChatCleanup', 'handlePinboard'];
+const names = ['handleGroupChange', 'handleGroupAdminKeys', 'handleGroupTenantsMemberKeys', 'handleGroupName', 'handleGroupPostPolicy', 'handleGroupChatMode', 'handleGroupChatCleanup', 'handlePinboard'];
 const calls = vi.hoisted(() => ({ fns: {} as Record<string, ReturnType<typeof vi.fn>> }));
 
 vi.mock('firebase-functions/v2/firestore', () => ({
@@ -11,6 +11,7 @@ vi.mock('firebase-functions/v2', () => ({ logger: { error: vi.fn(), info: vi.fn(
 vi.mock('../matrix-simple/shared', () => ({ matrixAdminToken: { value: () => 'tok' } }));
 vi.mock('../replication', () => ({ handleGroupChange: (e: unknown) => calls.fns['handleGroupChange'](e) }));
 vi.mock('./on-group-written', () => ({ handleGroupAdminKeys: (e: unknown) => calls.fns['handleGroupAdminKeys'](e) }));
+vi.mock('./group-member-keys.handler', () => ({ handleGroupTenantsMemberKeys: (e: unknown) => calls.fns['handleGroupTenantsMemberKeys'](e) }));
 vi.mock('../matrix-simple/group-name-sync', () => ({ handleGroupName: (e: unknown) => calls.fns['handleGroupName'](e) }));
 vi.mock('../matrix-simple/post-policy-sync', () => ({ handleGroupPostPolicy: (e: unknown) => calls.fns['handleGroupPostPolicy'](e) }));
 vi.mock('../matrix-simple/chat-mode-sync', () => ({ handleGroupChatMode: (e: unknown) => calls.fns['handleGroupChatMode'](e) }));
@@ -24,8 +25,8 @@ describe('groups trigger', () => {
     for (const n of names) calls.fns[n] = vi.fn().mockResolvedValue(undefined);
   });
 
-  it('lists exactly the seven handlers in order', () => {
-    expect(GROUP_HANDLERS.map((h) => h.name)).toEqual(['replication', 'adminKeys', 'name', 'postPolicy', 'chatMode', 'chatCleanup', 'pinboard']);
+  it('lists exactly the eight handlers in order', () => {
+    expect(GROUP_HANDLERS.map((h) => h.name)).toEqual(['replication', 'adminKeys', 'memberKeys', 'name', 'postPolicy', 'chatMode', 'chatCleanup', 'pinboard']);
   });
 
   it('passes the same event object to every handler', async () => {

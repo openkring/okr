@@ -50,7 +50,7 @@ vi.mock('firebase-admin/firestore', () => {
   return { getFirestore: () => db };
 });
 
-import { handleGroupMemberKeys, recomputeGroupMemberKeys, runGroupMemberKeysReconcile } from './group-member-keys.handler';
+import { handleGroupMemberKeys, handleGroupTenantsMemberKeys, recomputeGroupMemberKeys, runGroupMemberKeysReconcile } from './group-member-keys.handler';
 import { DateFormat, addDuration, getTodayStr } from '@okr/shared-util-core';
 
 const TODAY = '20261203';
@@ -138,5 +138,37 @@ describe('runGroupMemberKeysReconcile', () => {
       { id: 'g1', data: { memberKeys: [] } },
       { id: 'g2', data: { memberKeys: [] } },
     ]);
+  });
+});
+
+describe('handleGroupTenantsMemberKeys', () => {
+  const groupEvent = (before: Doc | undefined, after: Doc | undefined) => ({
+    params: { groupId: 'g1' },
+    data: {
+      before: { exists: before !== undefined, data: () => before },
+      after: { exists: after !== undefined, data: () => after },
+    },
+  }) as unknown as Parameters<typeof handleGroupTenantsMemberKeys>[0];
+
+  it('recomputes memberKeys when the group tenants change', async () => {
+    state.groups['g1'] = { tenants: ['t2'], memberKeys: ['pA'] };
+    state.memberships = [member('pA', 'g1'), member('pB', 'g1', { tenants: ['t2'] })];
+    await handleGroupTenantsMemberKeys(groupEvent({ tenants: ['t1'] }, { tenants: ['t2'] }));
+    expect(state.updates).toEqual([{ id: 'g1', data: { memberKeys: ['pB'] } }]);
+  });
+
+  it('does nothing on the mirror\'s own write (tenants unchanged)', async () => {
+    state.groups['g1'] = { tenants: ['t1'], memberKeys: [] };
+    state.memberships = [member('pA', 'g1')];
+    await handleGroupTenantsMemberKeys(groupEvent({ tenants: ['t1'], memberKeys: [] }, { tenants: ['t1'], memberKeys: ['pX'] }));
+    expect(state.updates).toEqual([]);
+  });
+
+  it('does nothing on create or delete', async () => {
+    state.groups['g1'] = { tenants: ['t1'] };
+    state.memberships = [member('pA', 'g1')];
+    await handleGroupTenantsMemberKeys(groupEvent(undefined, { tenants: ['t1'] }));
+    await handleGroupTenantsMemberKeys(groupEvent({ tenants: ['t1'] }, undefined));
+    expect(state.updates).toEqual([]);
   });
 });

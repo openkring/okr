@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { affectedGroupKeys, groupMemberKeys, groupsToReconcile, reconcileWindowStart } from './group-member-keys';
+import { affectedGroupKeys, groupMemberKeys, groupsToReconcile, groupTenantsChanged, reconcileWindowStart } from './group-member-keys';
 
 const TODAY = '20261203';
 const T1 = ['t1'];
@@ -107,5 +107,28 @@ describe('groupsToReconcile', () => {
         TODAY,
       ),
     ).toEqual(['g1']);
+  });
+});
+
+describe('groupTenantsChanged', () => {
+  it('is true when a tenant is added, removed or replaced', () => {
+    expect(groupTenantsChanged({ tenants: ['t1'] }, { tenants: ['t1', 't2'] })).toBe(true);
+    expect(groupTenantsChanged({ tenants: ['t1', 't2'] }, { tenants: ['t2'] })).toBe(true);
+    expect(groupTenantsChanged({ tenants: ['t1'] }, { tenants: ['t2'] })).toBe(true);
+    expect(groupTenantsChanged({}, { tenants: ['t1'] })).toBe(true);
+  });
+
+  it('ignores order and duplicates', () => {
+    expect(groupTenantsChanged({ tenants: ['t1', 't2'] }, { tenants: ['t2', 't1'] })).toBe(false);
+    expect(groupTenantsChanged({ tenants: ['t1', 't1'] }, { tenants: ['t1'] })).toBe(false);
+  });
+
+  it('is false for the mirror\'s own write (tenants unchanged)', () => {
+    expect(groupTenantsChanged({ tenants: ['t1'], memberKeys: [] }, { tenants: ['t1'], memberKeys: ['pA'] })).toBe(false);
+  });
+
+  it('is false on create and delete', () => {
+    expect(groupTenantsChanged(undefined, { tenants: ['t1'] })).toBe(false);
+    expect(groupTenantsChanged({ tenants: ['t1'] }, undefined)).toBe(false);
   });
 });
