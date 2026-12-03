@@ -3,7 +3,7 @@ import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent } from '@ionic/angular';
 
 import { UhuReportModel } from '@okr/shared-models';
-import { ErrorNote, RadioGroup, TextareaInput } from '@okr/shared-ui';
+import { RadioGroup, TextareaInput } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 import { UHU_REPORT_TEXT_MAX, UhuI18n, uhuReportValidations } from '@okr/social-uhu-util';
@@ -12,7 +12,7 @@ import { UHU_REPORT_TEXT_MAX, UhuI18n, uhuReportValidations } from '@okr/social-
 @Component({
   selector: 'okr-uhu-report-form',
   standalone: true,
-  imports: [TextareaInput, RadioGroup, ErrorNote, IonCard, IonCardContent],
+  imports: [TextareaInput, RadioGroup, IonCard, IonCardContent],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
   template: `
     @if (showForm()) {

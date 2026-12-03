@@ -165,6 +165,9 @@ export const COLLECTION_LABELS: Record<string, string> = {
   'news-channel-requests': 'NewsCenter-Kanalwünsche',
   'marketplace-listings': 'Marktplatz-Inserate',
   'marketplace-inquiries': 'Marktplatz-Anfragen',
+  'uhu-helpers': 'UHU-Helferprofil', // spec 1.188
+  'uhu-requests': 'UHU-Hilfsanfragen',
+  'uhu-reports': 'UHU-Meldungen',
   'file-transfer-events': 'Dateitransfer-Protokoll',
   // Learning-room ratings (libs/content/learning/util/src/i18n/de.json: "Bewertung"); «Lernräume»
   // keeps them apart from the other rating-like rows of the export.

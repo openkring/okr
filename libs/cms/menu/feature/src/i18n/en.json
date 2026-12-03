@@ -840,7 +840,11 @@
     "mailing-new": "Create new mailing",
     "application-all": "Applications",
     "application-add": "New application",
-    "application-export": "Export"
+    "application-export": "Export",
+    "uhu": "UHU — members helping members",
+    "uhu-requests": "My requests",
+    "uhu-profile": "My helper profile",
+    "uhu-moderation": "Review reports"
   },
   "ownership": {
     "fork_confirm": "«{name}» belongs to the feature catalogue ({blocks}).\n\nSaving creates a tenant-private copy «{forkKey}» and detaches this tenant from the shared original. Future catalogue corrections (url, action, role) will no longer reach this entry.\n\nSave anyway?",

@@ -1,6 +1,6 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, input, untracked } from '@angular/core';
 import {
-  IonButton, IonButtons, IonChip, IonContent, IonHeader, IonLabel, IonMenuButton, IonSegment, IonSegmentButton, IonTitle, IonToolbar,
+  IonButtons, IonChip, IonContent, IonHeader, IonLabel, IonMenuButton, IonSegment, IonSegmentButton, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
@@ -20,7 +20,7 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'] as const;
   standalone: true,
   imports: [
     Spinner, EmptyList, ListFilter, UhuHelperCard,
-    IonHeader, IonToolbar, IonButtons, IonButton, IonMenuButton, IonTitle, IonContent, IonSegment, IonSegmentButton, IonLabel, IonChip,
+    IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonContent, IonSegment, IonSegmentButton, IonLabel, IonChip,
   ],
   providers: [UhuStore],
   styles: [`.chips { display: flex; flex-wrap: wrap; padding: 4px 8px 0; } .card { cursor: pointer; }`],
@@ -66,6 +66,19 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'] as const;
 export class UhuHelperList {
   protected readonly store = inject(UhuStore);
   protected readonly allKey = UHU_ALL;
+
+  /**
+   * `?topic=<key>` — the initial topic filter (the decline/expiry pushes link to `/private/uhu/helpers?topic=<key>`).
+   * Route input; withComponentInputBinding writes `undefined` when the param is absent, hence no default and the guard.
+   */
+  public readonly topic = input<string | undefined>(undefined);
+
+  constructor() {
+    effect(() => {
+      const topic = this.topic();
+      if (topic) untracked(() => this.store.setTopicFilter(topic));
+    });
+  }
 
   protected readonly topicOptions = computed(() => (this.store.topicKeys().length > 0 ? [UHU_ALL, ...this.store.topicKeys()] : []));
   protected readonly topicOptionLabels = computed(() => [this.store.i18n.filter_all(), ...this.store.topicLabelList()]);

@@ -1992,8 +1992,33 @@ const marketplace: BlockRoutes = {
   ],
 };
 
+/**
+ * `uhu` — «Users help users» (spec 1.188 phase A), every signed-in member.
+ *
+ * ORDER IN `FEATURE_ROUTES` IS LOAD-BEARING: the block sits before `cms`, else `private/uhu/helpers` would match
+ * `cms`'s `private/:id/:contextMenuName`. `uhu/requests/:key` follows `uhu/requests` (both `full`/exact, no clash).
+ * `uhu/moderation` is the operator's report queue: `isAdminGuard()` lets an admin in, the page itself (and the
+ * rules and the `moderateUhu` callable) admit only the operator (admin of exactly ['bka']).
+ */
+const uhu: BlockRoutes = {
+  id: 'uhu',
+  routes: (): Route[] => [
+    {
+      path: 'private',
+      canActivate: [isAuthenticatedGuard],
+      children: [
+        { path: 'uhu', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuHomePage) },
+        { path: 'uhu/helpers', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuHelperList) },
+        { path: 'uhu/requests', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestList) },
+        { path: 'uhu/requests/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestPage) },
+        { path: 'uhu/moderation', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationList) },
+      ],
+    },
+  ],
+};
+
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, learning, newsCenter, marketplace, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learning, newsCenter, marketplace, uhu, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

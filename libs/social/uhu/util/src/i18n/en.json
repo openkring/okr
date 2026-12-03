@@ -154,5 +154,40 @@
   "filter_all": "All",
   "contact_from_helper": "Contact of the helper",
   "notice_hidden": "Hidden",
-  "notice_dismissed": "Dismissed"
+  "notice_dismissed": "Dismissed",
+  "uhu-topics": {
+    "accounting": {
+      "label": "Accounting"
+    },
+    "invoices": {
+      "label": "Invoices"
+    },
+    "member-fees": {
+      "label": "Member fees"
+    },
+    "website": {
+      "label": "Website"
+    },
+    "cms": {
+      "label": "Pages and content"
+    },
+    "forms": {
+      "label": "Forms"
+    },
+    "chat": {
+      "label": "Chat"
+    },
+    "calendar": {
+      "label": "Calendar"
+    },
+    "groups": {
+      "label": "Groups"
+    },
+    "persons": {
+      "label": "Persons"
+    },
+    "app-installation": {
+      "label": "Installing the app"
+    }
+  }
 }

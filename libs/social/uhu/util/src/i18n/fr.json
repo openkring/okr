@@ -154,5 +154,40 @@
   "filter_all": "Tous",
   "contact_from_helper": "Coordonnées de la personne qui t'aide",
   "notice_hidden": "Masqué",
-  "notice_dismissed": "Rejeté"
+  "notice_dismissed": "Rejeté",
+  "uhu-topics": {
+    "accounting": {
+      "label": "Comptabilité"
+    },
+    "invoices": {
+      "label": "Factures"
+    },
+    "member-fees": {
+      "label": "Cotisations des membres"
+    },
+    "website": {
+      "label": "Site web"
+    },
+    "cms": {
+      "label": "Pages et contenus"
+    },
+    "forms": {
+      "label": "Formulaires"
+    },
+    "chat": {
+      "label": "Chat"
+    },
+    "calendar": {
+      "label": "Calendrier"
+    },
+    "groups": {
+      "label": "Groupes"
+    },
+    "persons": {
+      "label": "Personnes"
+    },
+    "app-installation": {
+      "label": "Installer l'application"
+    }
+  }
 }

@@ -53,6 +53,8 @@ describe('one owning block per menu url', () => {
     '/private/news-center/video': 'news-center',
     '/private/marketplace': 'marketplace',
     '/private/marketplace/mine': 'marketplace',
+    '/private/uhu': 'uhu',
+    '/private/uhu/requests': 'uhu',
     // subject's `person/:personKey` also matches; `profile` owns its own child of the shared `person` path.
     '/person/profile': 'profile',
   };

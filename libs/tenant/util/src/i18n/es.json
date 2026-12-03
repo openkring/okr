@@ -239,6 +239,9 @@
     },
     "course": {
       "label": "Cursos"
+    },
+    "uhu": {
+      "label": "UHU — ayuda entre socios"
     }
   },
   "picker": {

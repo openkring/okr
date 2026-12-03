@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output } from '@angular/core
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent } from '@ionic/angular';
 
-import { ErrorNote, TextareaInput } from '@okr/shared-ui';
+import { TextareaInput } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 import { UHU_THANKS_MAX, UhuI18n, uhuThanksValidations } from '@okr/social-uhu-util';
@@ -15,7 +15,7 @@ export interface UhuThanksFormModel {
 @Component({
   selector: 'okr-uhu-thanks-form',
   standalone: true,
-  imports: [TextareaInput, ErrorNote, IonCard, IonCardContent],
+  imports: [TextareaInput, IonCard, IonCardContent],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
   template: `
     @if (showForm()) {

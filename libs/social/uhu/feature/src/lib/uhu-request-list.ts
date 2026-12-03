@@ -12,7 +12,7 @@ import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-u
 import { UhuRequestSegment, UhuRowAction, UhuStore, uhuActionLabel, uhuStateLabel } from './uhu.store';
 
 const ACTION_ICONS: Record<UhuRowAction, string> = {
-  accept: 'checkmark-circle', decline: 'close-circle', cancel: 'arrow-undo', done: 'checkmark-done', thank: 'heart',
+  accept: 'checkbox-circle', decline: 'remove-circle', cancel: 'undo', done: 'checkbox-circle-double', thank: 'heart',
   rate: 'star', report: 'flag', open_chat: 'chatbubbles', give_contact: 'mail',
 };
 

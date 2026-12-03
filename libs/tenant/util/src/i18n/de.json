@@ -239,6 +239,9 @@
     },
     "course": {
       "label": "Kurse"
+    },
+    "uhu": {
+      "label": "UHU — Hilfe unter Vereinsleuten"
     }
   },
   "picker": {
