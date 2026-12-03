@@ -9,6 +9,7 @@ export const ALLOWED_EMBED_HOSTS: readonly string[] = [
   'www.youtube-nocookie.com', 'youtube-nocookie.com',
   'player.vimeo.com', 'vimeo.com',
   'www.openstreetmap.org', 'openstreetmap.org',
+  'live.andermatt-sedrun-disentis.ch', // sc7 Ski Dashboard
 ];
 
 /**
