@@ -4,6 +4,18 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { UhuReportTarget, UhuRequestModel } from '@okr/shared-models';
 
+/**
+ * `sendUhuRequest` refuses with `HttpsError('failed-precondition', <code>)` (`self`, `paused`, `otherTenant`,
+ * `tooManyOpen`, `helperFull`); the client SDK raises it as a FirebaseError with code
+ * `functions/failed-precondition` and the code as message. That refusal becomes `{ error: code }` for the
+ * store's toast mapping; every other error is rethrown.
+ */
+export function sendRefusalOf(error: unknown): { error: string } | undefined {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  if (e?.code !== 'functions/failed-precondition') return undefined;
+  return { error: typeof e.message === 'string' ? e.message : '' };
+}
+
 /** `httpsCallable` wrappers of the UHU functions. Errors (HttpsError) propagate to the caller. */
 @Injectable({ providedIn: 'root' })
 export class UhuCallablesService {
@@ -22,8 +34,14 @@ export class UhuCallablesService {
     return data;
   }
 
-  public sendRequest(request: UhuRequestModel): Promise<{ key: string } | { error: string }> {
-    return this.call('sendUhuRequest', { ...request });
+  public async sendRequest(request: UhuRequestModel): Promise<{ key: string } | { error: string }> {
+    try {
+      return await this.call<UhuRequestModel, { key: string }>('sendUhuRequest', { ...request });
+    } catch (error) {
+      const refusal = sendRefusalOf(error);
+      if (refusal) return refusal;
+      throw error;
+    }
   }
 
   public accept(key: string): Promise<{ matrixRoomId: string }> {

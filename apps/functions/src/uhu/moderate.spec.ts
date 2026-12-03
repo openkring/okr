@@ -23,9 +23,10 @@ import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
 import { handleModerateUhu } from './moderate';
 
 const seed = (): Store => ({
-  'users/op': { tenants: ['bka'], personKey: 'opP', roles: { admin: true } },
+  // the operator tenant does not enable UHU and the operator has no personKey: moderation still works
+  'users/op': { tenants: ['bka'], roles: { admin: true } },
   'users/member': { tenants: ['scs'], personKey: 'memP', roles: { admin: true } },
-  'app-config/bka': {},
+  'app-config/bka': { enabledFeatures: ['cms'] },
   'app-config/scs': {},
   'uhu-helpers/helperP': { tenants: ['uhu'], personKey: 'helperP', ratingCount: 3, ratingSum: 12, isArchived: false },
   'uhu-ratings/rt1': { tenants: ['uhu'], helperKey: 'helperP', stars: 2, isArchived: false },
@@ -70,7 +71,12 @@ describe('moderateUhu', () => {
     expect(await refusal(moderate('op', { reportKey: 'rep3', target: 'helper', targetKey: 'other', action: 'hide' }))).toMatchObject({ code: 'invalid-argument' });
   });
 
-  it('refuses a non-operator', async () => {
+  it('lets an operator whose tenant lacks uhu moderate', async () => {
+    expect(await moderate('op', { reportKey: 'rep3', target: 'helper', targetKey: 'helperP', action: 'dismiss' })).toEqual({ ok: true });
+    expect(store['uhu-reports/rep3']['state']).toBe('resolved');
+  });
+
+  it('refuses a non-operator, even one whose club has UHU on', async () => {
     expect(await refusal(moderate('member', { reportKey: 'rep1', target: 'rating', targetKey: 'rt1', action: 'hide' }))).toMatchObject({ code: 'permission-denied' });
     expect(store['uhu-reports/rep1']['state']).toBe('open');
   });

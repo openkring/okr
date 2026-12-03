@@ -1,0 +1,56 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return { ...actual, inject: vi.fn(() => ({ useEmulators: false })) };
+});
+vi.mock('@okr/shared-config', () => ({ ENV: {}, activeFirebaseApp: vi.fn(() => ({})) }));
+const callable = vi.fn();
+vi.mock('firebase/functions', () => ({
+  getFunctions: vi.fn(() => ({})),
+  connectFunctionsEmulator: vi.fn(),
+  httpsCallable: vi.fn(() => callable),
+}));
+
+import { FirebaseError } from 'firebase/app';
+import { UhuRequestModel } from '@okr/shared-models';
+
+import { sendRefusalOf, UhuCallablesService } from './uhu-callables.service';
+
+describe('sendRefusalOf', () => {
+  it('turns a failed-precondition refusal into { error: code }', () => {
+    for (const code of ['self', 'paused', 'otherTenant', 'tooManyOpen', 'helperFull']) {
+      expect(sendRefusalOf(new FirebaseError('functions/failed-precondition', code))).toEqual({ error: code });
+    }
+  });
+  it('leaves every other error alone', () => {
+    expect(sendRefusalOf(new FirebaseError('functions/permission-denied', 'x'))).toBeUndefined();
+    expect(sendRefusalOf(new FirebaseError('functions/internal', 'tooManyOpen'))).toBeUndefined();
+    expect(sendRefusalOf(new Error('network'))).toBeUndefined();
+    expect(sendRefusalOf(undefined)).toBeUndefined();
+  });
+});
+
+describe('UhuCallablesService.sendRequest', () => {
+  let service: UhuCallablesService;
+  beforeEach(() => {
+    callable.mockReset();
+    service = new UhuCallablesService();
+  });
+
+  it('returns the key of a sent request', async () => {
+    callable.mockResolvedValue({ data: { key: 'r1' } });
+    expect(await service.sendRequest(new UhuRequestModel())).toEqual({ key: 'r1' });
+  });
+
+  it('returns { error } for a refusal, so the store shows the specific toast', async () => {
+    callable.mockRejectedValue(new FirebaseError('functions/failed-precondition', 'tooManyOpen'));
+    expect(await service.sendRequest(new UhuRequestModel())).toEqual({ error: 'tooManyOpen' });
+  });
+
+  it('rethrows any other error', async () => {
+    const denied = new FirebaseError('functions/permission-denied', 'UHU is not enabled for this club.');
+    callable.mockRejectedValue(denied);
+    await expect(service.sendRequest(new UhuRequestModel())).rejects.toBe(denied);
+  });
+});

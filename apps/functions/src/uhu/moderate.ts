@@ -5,6 +5,8 @@
 // in the same transaction, and only when the rating was still visible (a second report on the same rating
 // changes no counter). `dismiss` only resolves. The target is the REPORT's, read here; a client that names
 // another target is refused. An already resolved report is a no-op.
+// Authorization is `checkOperatorTenant` only — no `requireUhuCaller`: moderation is an operator duty and
+// must not depend on the operator tenant enabling UHU or on the operator having a personKey.
 
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -15,7 +17,7 @@ import {
 } from '@okr/shared-models';
 
 import { checkRateLimit } from '../matrix-simple/shared';
-import { readKey, REGION, requireAuthUid, requireUhuCaller } from './shared';
+import { readKey, REGION, requireAuthUid } from './shared';
 
 const FN = 'moderateUhu';
 const COLLECTION_OF: Record<UhuReportTarget, string> = {
@@ -26,7 +28,6 @@ const COLLECTION_OF: Record<UhuReportTarget, string> = {
 
 export async function handleModerateUhu(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
   const uid = requireAuthUid(request);
-  await requireUhuCaller(uid);
   await checkOperatorTenant(request, FN);
   checkRateLimit(uid, FN, 30);
 
