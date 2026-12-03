@@ -9,7 +9,7 @@
 
 import { logger } from 'firebase-functions/v2';
 import type { Change } from 'firebase-functions/v2';
-import { onDocumentWritten, type DocumentSnapshot, type FirestoreEvent } from 'firebase-functions/v2/firestore';
+import { onDocumentWrittenWithAuthContext, type DocumentSnapshot, type FirestoreAuthEvent } from 'firebase-functions/v2/firestore';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { UhuRequestContactPath, UhuRequestCollection, type UhuRequestModel } from '@okr/shared-models';
@@ -22,7 +22,17 @@ const FN = 'onUhuRequestWritten';
 /** States whose contact must not outlive the transition into them. */
 export const UHU_CONTACT_DELETE_STATES: readonly string[] = ['declined', 'cancelled', 'expired', 'closed'];
 
-export type UhuRequestWrittenEvent = FirestoreEvent<Change<DocumentSnapshot> | undefined, { id: string }>;
+export type UhuRequestWrittenEvent = FirestoreAuthEvent<Change<DocumentSnapshot> | undefined, { id: string }>;
+
+/** Who wrote the change: the requester, the helper, or unknown (not a user, no id, or neither party). */
+async function actorOf(event: UhuRequestWrittenEvent, request: UhuRequestModel): Promise<'requester' | 'helper' | 'unknown'> {
+  if (event.authType !== 'user' || !event.authId) return 'unknown';
+  const personKey = (await getFirestore().collection('users').doc(event.authId).get()).data()?.['personKey'];
+  if (typeof personKey !== 'string' || !personKey) return 'unknown';
+  if (personKey === request.requesterPersonKey) return 'requester';
+  if (personKey === request.helperPersonKey) return 'helper';
+  return 'unknown';
+}
 
 /** In-app list of helpers, filtered by the request's topic. */
 export function uhuHelpersPath(topicKey: string): string {
@@ -52,7 +62,7 @@ export async function handleUhuRequestWritten(event: UhuRequestWrittenEvent): Pr
         type: 'uhu',
         tenantId: await requesterTenantOf(request),
         title: 'Anfrage abgelehnt',
-        body: `${request.helperName || 'Die Helferin'} kann dir diesmal nicht helfen. ${OTHER_HELPERS}`,
+        body: `${request.helperName || 'Deine Helferperson'} kann dir diesmal nicht helfen. ${OTHER_HELPERS}`,
         url: uhuHelpersPath(request.topicKey),
         channelId: `uhu-${key}`,
       }, FN));
@@ -77,20 +87,36 @@ export async function handleUhuRequestWritten(event: UhuRequestWrittenEvent): Pr
         channelId: `uhu-${key}`,
       }, FN));
       break;
-    case 'done':
-      await bestEffort(FN, 'push requester', async () => pushToPersons([request.requesterPersonKey], {
-        type: 'uhu',
-        tenantId: await requesterTenantOf(request),
-        title: 'Hilfe erledigt',
-        body: `${request.helperName || 'Die Helferin'} hat «${request.title}» als erledigt markiert. Du kannst jetzt danken und bewerten.`,
-        url: uhuRequestPath(key),
-        channelId: `uhu-${key}`,
-      }, FN));
+    case 'done': {
+      const actor = await actorOf(event, request).catch((err) => {
+        logger.warn(`${FN}: actor of ${key} not resolved`, err);
+        return 'unknown' as const;
+      });
+      const base = { type: 'uhu', title: 'Hilfe erledigt', url: uhuRequestPath(key), channelId: `uhu-${key}` };
+      if (actor !== 'helper') {
+        await bestEffort(FN, 'push helper', async () => pushToPersons([request.helperPersonKey], {
+          ...base,
+          tenantId: await helperTenantOf(request),
+          body: actor === 'requester'
+            ? `${request.requesterName || 'Die anfragende Person'} hat «${request.title}» als erledigt markiert.`
+            : `«${request.title}» wurde als erledigt markiert.`,
+        }, FN));
+      }
+      if (actor !== 'requester') {
+        await bestEffort(FN, 'push requester', async () => pushToPersons([request.requesterPersonKey], {
+          ...base,
+          tenantId: await requesterTenantOf(request),
+          body: actor === 'helper'
+            ? `${request.helperName || 'Deine Helferperson'} hat «${request.title}» als erledigt markiert. Du kannst jetzt danken und bewerten.`
+            : `«${request.title}» wurde als erledigt markiert. Du kannst jetzt danken und bewerten.`,
+        }, FN));
+      }
       break;
+    }
     default:
       break;
   }
   logger.info(`${FN}: ${key} ${String(beforeState ?? 'new')} -> ${afterState}`);
 }
 
-export const onUhuRequestWritten = onDocumentWritten({ document: 'uhu-requests/{id}', region: REGION }, handleUhuRequestWritten);
+export const onUhuRequestWritten = onDocumentWrittenWithAuthContext({ document: 'uhu-requests/{id}', region: REGION }, handleUhuRequestWritten);

@@ -15,14 +15,17 @@ const req = (state: string) => ({
   title: 'Chat', topicKey: 'login',
 });
 const snap = (data?: Record<string, unknown>) => ({ exists: data !== undefined, data: () => data });
-const write = (before: string | undefined, after: string) => handleUhuRequestWritten({
-  params: { id: 'r1' }, data: { before: snap(before ? req(before) : undefined), after: snap(req(after)) },
+const write = (before: string | undefined, after: string, actor: { authType?: string; authId?: string } = {}) => handleUhuRequestWritten({
+  params: { id: 'r1' }, data: { before: snap(before ? req(before) : undefined), after: snap(req(after)) }, ...actor,
 } as never);
 
 describe('onUhuRequestWritten', () => {
   let store: Store;
   beforeEach(() => {
-    store = { 'uhu-requests/r1/private/contact': { helperContact: 'x' } };
+    store = {
+      'uhu-requests/r1/private/contact': { helperContact: 'x' },
+      'users/uReq': { personKey: 'rP' }, 'users/uHelp': { personKey: 'hP' }, 'users/uOther': { personKey: 'zP' },
+    };
     vi.mocked(getFirestore).mockReturnValue(fakeDb(store));
     vi.mocked(pushToPersons).mockClear();
   });
@@ -48,10 +51,30 @@ describe('onUhuRequestWritten', () => {
     expect(vi.mocked(pushToPersons).mock.calls[1][0]).toEqual(['hP']);
   });
 
-  it('pushes the requester on done and on expired, nobody on accepted', async () => {
+  it('pushes only the requester when the helper marks done', async () => {
+    await write('accepted', 'done', { authType: 'user', authId: 'uHelp' });
+    expect(vi.mocked(pushToPersons).mock.calls.map((c) => c[0])).toEqual([['rP']]);
+    expect(vi.mocked(pushToPersons).mock.calls[0][1].body).toContain('Hans K. hat');
+  });
+
+  it('pushes only the helper when the requester marks done', async () => {
+    await write('accepted', 'done', { authType: 'user', authId: 'uReq' });
+    expect(vi.mocked(pushToPersons).mock.calls.map((c) => c[0])).toEqual([['hP']]);
+    expect(vi.mocked(pushToPersons).mock.calls[0][1].body).toContain('Rita M. hat');
+  });
+
+  it('pushes both parties with a neutral text for an unknown actor', async () => {
+    await write('accepted', 'done', { authType: 'user', authId: 'uOther' });
+    await write('accepted', 'done', { authType: 'unauthenticated' });
     await write('accepted', 'done');
+    const calls = vi.mocked(pushToPersons).mock.calls;
+    expect(calls.map((c) => c[0])).toEqual([['hP'], ['rP'], ['hP'], ['rP'], ['hP'], ['rP']]);
+    expect(calls[0][1].body).not.toContain('Hans K.');
+  });
+
+  it('pushes the requester on expired, nobody on accepted', async () => {
     await write('requested', 'expired');
     await write('requested', 'accepted');
-    expect(vi.mocked(pushToPersons).mock.calls.map((c) => c[0])).toEqual([['rP'], ['rP']]);
+    expect(vi.mocked(pushToPersons).mock.calls.map((c) => c[0])).toEqual([['rP']]);
   });
 });
