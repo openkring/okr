@@ -101,9 +101,24 @@ export function recoverFromStaleChunk(error: unknown, targetUrl?: string): boole
     }
   } catch { return false; }
   recoveryInFlight = true;
-  if (targetUrl) window.location.assign(targetUrl);
+  const target = sameOriginPath(targetUrl);
+  if (target) window.location.assign(target);
   else window.location.reload();
   return true;
+}
+
+/**
+ * `targetUrl` as a same-origin path, or undefined. Menu urls come from Firestore, and the router accepts
+ * anything as a path — `javascript:…` or `//other.host` must never reach `location.assign`.
+ */
+export function sameOriginPath(targetUrl: string | undefined): string | undefined {
+  if (!targetUrl || !targetUrl.startsWith('/') || targetUrl.startsWith('//') || targetUrl.startsWith('/\\')) return undefined;
+  try {
+    const origin = window.location.origin;
+    const parsed = new URL(targetUrl, origin);
+    if (parsed.origin !== origin || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) return undefined;
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch { return undefined; }
 }
 
 /**

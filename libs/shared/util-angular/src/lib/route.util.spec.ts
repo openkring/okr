@@ -94,6 +94,13 @@ describe('route.util', () => {
         expect(assign).not.toHaveBeenCalled();
       });
 
+      it.each(['javascript:alert(1)', '//evil.example/x', '/\\evil.example'])('never assigns a non-path target (%s), reloads instead', async (target) => {
+        const router = { url: '/current', navigateByUrl: vi.fn().mockRejectedValue(new TypeError('Importing a module script failed.')) };
+        await navigateByUrl(router as any, target);
+        expect(assign).not.toHaveBeenCalled();
+        expect(reload).toHaveBeenCalledTimes(1);
+      });
+
       it('leaves an unrelated navigation error alone', async () => {
         const router = { url: '/current', navigateByUrl: vi.fn().mockRejectedValue(new Error('fail')) };
         const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
