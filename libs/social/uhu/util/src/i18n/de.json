@@ -142,5 +142,17 @@
     "channel": "Kanal",
     "hint": "Nur ihr beiden seht diese Angabe. Sie wird gelöscht, sobald die Anfrage abgeschlossen ist."
   },
-  "ratings": "Bewertungen"
+  "ratings": "Bewertungen",
+  "empty_helpers": "Keine passenden Helferinnen und Helfer gefunden.",
+  "empty_requests": "Keine Anfragen vorhanden.",
+  "empty_reports": "Keine offenen Meldungen.",
+  "moderation_title": "Meldungen prüfen",
+  "action_hide": "Ausblenden",
+  "action_dismiss": "Verwerfen",
+  "suggest_others": "Das haben diese Personen auch im Angebot",
+  "not_enabled": "Diese Funktion ist in deinem Verein nicht aktiviert.",
+  "filter_all": "Alle",
+  "contact_from_helper": "Kontakt der helfenden Person",
+  "notice_hidden": "Ausgeblendet",
+  "notice_dismissed": "Verworfen"
 }

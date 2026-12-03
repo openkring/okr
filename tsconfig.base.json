@@ -289,6 +289,7 @@
       "@okr/social-uhu-data-access": ["libs/social/uhu/data-access/src/index.ts"],
       "@okr/social-uhu-util": ["libs/social/uhu/util/src/index.ts"],
       "@okr/social-uhu-ui": ["libs/social/uhu/ui/src/index.ts"],
+      "@okr/social-uhu-feature": ["libs/social/uhu/feature/src/index.ts"],
       "@okr/social-marketplace-util": ["libs/social/marketplace/util/src/index.ts"],
       "@okr/social-marketplace-data-access": ["libs/social/marketplace/data-access/src/index.ts"],
       "@okr/social-marketplace-ui": ["libs/social/marketplace/ui/src/index.ts"],

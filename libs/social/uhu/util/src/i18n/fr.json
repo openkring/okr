@@ -142,5 +142,17 @@
     "channel": "Canal",
     "hint": "Vous êtes les seuls à voir cette indication. Elle est supprimée dès que la demande est clôturée."
   },
-  "ratings": "Évaluations"
+  "ratings": "Évaluations",
+  "empty_helpers": "Aucune personne disponible trouvée.",
+  "empty_requests": "Aucune demande pour le moment.",
+  "empty_reports": "Aucun signalement ouvert.",
+  "moderation_title": "Examiner les signalements",
+  "action_hide": "Masquer",
+  "action_dismiss": "Rejeter",
+  "suggest_others": "Ces personnes aident aussi sur ce sujet",
+  "not_enabled": "Cette fonction n'est pas activée pour ton club.",
+  "filter_all": "Tous",
+  "contact_from_helper": "Coordonnées de la personne qui t'aide",
+  "notice_hidden": "Masqué",
+  "notice_dismissed": "Rejeté"
 }

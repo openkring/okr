@@ -142,5 +142,17 @@
     "channel": "Channel",
     "hint": "Only the two of you see this. It is deleted as soon as the request is closed."
   },
-  "ratings": "Ratings"
+  "ratings": "Ratings",
+  "empty_helpers": "No matching helpers found.",
+  "empty_requests": "No requests yet.",
+  "empty_reports": "No open reports.",
+  "moderation_title": "Review reports",
+  "action_hide": "Hide",
+  "action_dismiss": "Dismiss",
+  "suggest_others": "These people offer help on this topic too",
+  "not_enabled": "This feature is not turned on for your club.",
+  "filter_all": "All",
+  "contact_from_helper": "Contact of the helper",
+  "notice_hidden": "Hidden",
+  "notice_dismissed": "Dismissed"
 }

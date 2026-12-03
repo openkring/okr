@@ -142,5 +142,17 @@
     "channel": "Canal",
     "hint": "Solo vosotros dos veis este dato. Se borra en cuanto se cierra la solicitud."
   },
-  "ratings": "Valoraciones"
+  "ratings": "Valoraciones",
+  "empty_helpers": "No se han encontrado personas que ayuden.",
+  "empty_requests": "Todavía no hay solicitudes.",
+  "empty_reports": "No hay denuncias abiertas.",
+  "moderation_title": "Revisar denuncias",
+  "action_hide": "Ocultar",
+  "action_dismiss": "Descartar",
+  "suggest_others": "Estas personas también ayudan con este tema",
+  "not_enabled": "Esta función no está activada en tu club.",
+  "filter_all": "Todos",
+  "contact_from_helper": "Contacto de quien te ayuda",
+  "notice_hidden": "Oculto",
+  "notice_dismissed": "Descartado"
 }
