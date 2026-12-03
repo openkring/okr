@@ -428,6 +428,18 @@ seed("groups/gShared", {"tenants": ["t1", "t2"], "name": "Shared", "admins": [{"
 seed("groups/gBlank",  {"tenants": ["t1"], "name": "Blank", "admins": [{"key": ""}], "adminKeys": [""]})
 seed("users/uidN",  {"tenants": ["t1"], "roles": {}, "firstName": "N"})
 seed("users/uidN2", {"tenants": ["t1"], "roles": {}, "firstName": "N2", "personKey": ""})
+# list section (spec 1.195 §5): memberKeys is the server-maintained mirror of the active memberships.
+# pA is a member of gList, pE its admin (not a member); pM (memberAdmin, not privileged) is neither.
+# liDelA / liDelC are separate docs so the two DELETE cases do not depend on each other.
+seed("groups/gList", {"tenants": ["t1"], "name": "Liste", "memberKeys": ["pA"], "adminKeys": ["pE"]})
+def list_item(name, list_key="sL", group_key="gList", tenants=("t1",)):
+    return {"tenants": list(tenants), "isArchived": False, "name": name, "index": "", "listKey": list_key,
+            "groupKey": group_key, "completedAt": "", "createdBy": {"key": "pA", "name1": "A"}}
+seed("listItems/liA",    list_item("Milch"))
+seed("listItems/liDelA", list_item("Brot"))
+seed("listItems/liDelC", list_item("Eier"))
+seed("listItems/liOpen", list_item("Offen", list_key="sOpen", group_key=""))
+seed("listItems/liT2",   list_item("Fremd", list_key="sT2", group_key="", tenants=("t2",)))
 # training courses (spec 1.132 §6.1): pE is admin of the course group gCourse; pT2 trains c1, pR is
 # responsible for c1. trainerKeys/responsibleKeys are the server-maintained mirrors (Task 8 trigger).
 # uidCT, not uidT2: that uid is the tracker-trip user further down.
@@ -1195,6 +1207,67 @@ single_cases = [
     ("userE(adminKeys) removes self from admins[] -> ALLOW (stored adminKeys)", True, PATCH, "groups/gAdm", E,
      body({"admins": [{"key": "pA"}]}), ["admins"]),
     ("userE(adminKeys) DELETE group -> ALLOW", True, DELETE, "groups/gAdm", E, None, None),
+    # ── list section (spec 1.195 §5) ──────────────────────────────────────────────
+    # memberKeys joins adminKeys as a server-only mirror: no client creates or changes it.
+    ("1.195 userE(group admin) PATCH gList memberKeys -> DENY", False, PATCH, "groups/gList", E,
+     body({"memberKeys": ["pA", "pE"]}), ["memberKeys"]),
+    ("1.195 userM(memberAdmin) PATCH gList memberKeys -> DENY", False, PATCH, "groups/gList", M,
+     body({"memberKeys": ["pM"]}), ["memberKeys"]),
+    ("1.195 userD(admin) PATCH gList memberKeys -> DENY", False, PATCH, "groups/gList", D,
+     body({"memberKeys": []}), ["memberKeys"]),
+    ("1.195 userM(memberAdmin) create group with memberKeys ['pX'] -> DENY", False, POST, "groups?documentId=gNewMk", M,
+     body({"tenants": ["t1"], "name": "NewMk", "memberKeys": ["pX"]}), None),
+    ("1.195 userM(memberAdmin) create group with memberKeys [] -> ALLOW", True, POST, "groups?documentId=gNewMk0", M,
+     body({"tenants": ["t1"], "name": "NewMk0", "memberKeys": []}), None),
+    ("1.195 userE(group admin) PATCH gList name -> ALLOW (memberKeys untouched)", True, PATCH, "groups/gList", E,
+     body({"name": "Liste 2"}), ["name"]),
+    # listItems: group member A reads, adds, ticks and deletes
+    ("1.195 member A GET liA -> ALLOW", True, GET, "listItems/liA", A, None, None),
+    ("1.195 member A CREATE item, name 200 chars -> ALLOW", True, POST, "listItems?documentId=liNewA", A,
+     body(list_item("x" * 200)), None),
+    ("1.195 member A PATCH liA completedAt (tick) -> ALLOW", True, PATCH, "listItems/liA", A,
+     body({"completedAt": "2026-12-04T10:00:00Z", "completedBy": {"key": "pA", "name1": "A"}}),
+     ["completedAt", "completedBy"]),
+    ("1.195 member A DELETE liDelA -> ALLOW", True, DELETE, "listItems/liDelA", A, None, None),
+    ("1.195 member A GET listItems/none (read-then-create) -> ALLOW(404)", True, GET, "listItems/none", A, None, None),
+    # group admin E is not in memberKeys but administers the group
+    ("1.195 group admin E GET liA -> ALLOW", True, GET, "listItems/liA", E, None, None),
+    ("1.195 group admin E PATCH liA name -> ALLOW", True, PATCH, "listItems/liA", E,
+     body({"name": "Milch 2"}), ["name"]),
+    # empty personKey, and a tenant member who is not a group member (memberAdmin is not privileged)
+    ("1.195 userN2(personKey '') GET liA -> DENY", False, GET, "listItems/liA", N2, None, None),
+    ("1.195 userN2(personKey '') PATCH liA -> DENY", False, PATCH, "listItems/liA", N2,
+     body({"completedAt": "x"}), ["completedAt"]),
+    ("1.195 userM(not member) GET liA -> DENY", False, GET, "listItems/liA", M, None, None),
+    ("1.195 userM(not member) PATCH liA -> DENY", False, PATCH, "listItems/liA", M,
+     body({"completedAt": "x"}), ["completedAt"]),
+    ("1.195 userM(not member) CREATE item in gList -> DENY", False, POST, "listItems?documentId=liNewM", M,
+     body(list_item("M")), None),
+    ("1.195 userM(not member) DELETE liA -> DENY", False, DELETE, "listItems/liA", M, None, None),
+    # validation and immutable keys
+    ("1.195 member A CREATE item, name 201 chars -> DENY", False, POST, "listItems?documentId=liLongA", A,
+     body(list_item("x" * 201)), None),
+    ("1.195 member A CREATE item without listKey -> DENY", False, POST, "listItems?documentId=liNoKeyA", A,
+     body({k: v for k, v in list_item("ohne").items() if k != "listKey"}), None),
+    ("1.195 member A PATCH liA groupKey -> gOpen -> DENY", False, PATCH, "listItems/liA", A,
+     body({"groupKey": "gOpen"}), ["groupKey"]),
+    ("1.195 member A PATCH liA groupKey -> '' -> DENY", False, PATCH, "listItems/liA", A,
+     body({"groupKey": ""}), ["groupKey"]),
+    ("1.195 member A PATCH liA listKey -> DENY", False, PATCH, "listItems/liA", A,
+     body({"listKey": "sOther"}), ["listKey"]),
+    # content admin: may delete (section delete cascade), may not edit
+    ("1.195 contentAdmin C DELETE liDelC -> ALLOW", True, DELETE, "listItems/liDelC", C, None, None),
+    ("1.195 contentAdmin C PATCH liA -> DENY", False, PATCH, "listItems/liA", C,
+     body({"name": "C"}), ["name"]),
+    ("1.195 privileged P PATCH liA -> ALLOW", True, PATCH, "listItems/liA", P,
+     body({"name": "Milch 3"}), ["name"]),
+    # groupKey '' is open to the tenant; tenant isolation holds
+    ("1.195 userL(t1, no role) GET liOpen -> ALLOW", True, GET, "listItems/liOpen", jwt("uidL"), None, None),
+    ("1.195 userL(t1, no role) CREATE open item -> ALLOW", True, POST, "listItems?documentId=liNewOpen", jwt("uidL"),
+     body(list_item("L", list_key="sOpen", group_key="")), None),
+    ("1.195 userG2(t2) GET liOpen (t1) -> DENY", False, GET, "listItems/liOpen", jwt("uidG2"), None, None),
+    ("1.195 member A(t1) GET liT2 -> DENY", False, GET, "listItems/liT2", A, None, None),
+    ("1.195 anon GET liOpen -> DENY", False, GET, "listItems/liOpen", None, None, None),
     # ── training courses (spec 1.132 §6.1) ────────────────────────────────────────
     # calevents: attendance / confirmation fields and courseKey are course-editor territory
     # (trainerKeys, responsibleKeys, admin of the course group, eventAdmin, privileged) on a
@@ -1866,6 +1939,21 @@ field_cases = [
      [("tenants", "ARRAY_CONTAINS", "t1"), ("personKey", "EQUAL", "pTr")], TR),
     ("member A LIST trainer-invoices tenants t1 -> DENY", False, "trainer-invoices",
      [("tenants", "ARRAY_CONTAINS", "t1")], A),
+    # list section (spec 1.195 §5): the client query pins listKey, groupKey and tenants; the rule reads
+    # groups/$(groupKey), so a query without the groupKey filter is unprovable.
+    ("1.195 member A LIST listItems listKey sL + groupKey gList + tenants t1 -> ALLOW", True, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t1")], A),
+    ("1.195 userM(not member) LIST listItems listKey sL + groupKey gList + tenants t1 -> DENY", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t1")], M),
+    ("1.195 member A LIST listItems listKey sL + tenants t1 (no groupKey) -> DENY", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("tenants", "ARRAY_CONTAINS", "t1")], A),
+    # regression: with data.get('groupKey', '') in the rule this query returned gList's entries to M
+    ("1.195 userM(not member) LIST listItems listKey sL + tenants t1 (no groupKey) -> DENY (leak)", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("tenants", "ARRAY_CONTAINS", "t1")], M),
+    ("1.195 userL(t1) LIST listItems listKey sOpen + groupKey '' + tenants t1 -> ALLOW", True, "listItems",
+     [("listKey", "EQUAL", "sOpen"), ("groupKey", "EQUAL", ""), ("tenants", "ARRAY_CONTAINS", "t1")], jwt("uidL")),
+    ("1.195 member A LIST listItems groupKey gList, tenants t2 -> DENY", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t2")], A),
 ]
 
 

@@ -1698,11 +1698,50 @@ service cloud.firestore {
       allow read: if tenantRead();
       allow create: if tenantCreate()
         && (isPrivileged() || hasRole('memberAdmin'))
-        && request.resource.data.get('adminKeys', []) == [];
+        && request.resource.data.get('adminKeys', []) == []
+        && request.resource.data.get('memberKeys', []) == [];
       allow update: if tenantUpdate()
         && isGroupManager()
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminKeys']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminKeys', 'memberKeys']);
       allow delete: if tenantDelete() && isGroupManager();
+    }
+    // List section (spec 1.195 §5): entries of a shared list live in their own collection so several
+    // members can tick at once. groupKey '' = open to every member of the tenant; otherwise only the
+    // persons in the STORED, server-maintained groups/{groupKey}.memberKeys (Cloud Functions write it,
+    // see the groups match above; a group without members may lack the field) and the group's admins.
+    // listKey and groupKey are fixed at create, so an entry cannot move into a foreign list. The client
+    // list query pins listKey, groupKey and tenants: the rule reads groups/$(groupKey), so a query
+    // without the groupKey filter is unprovable. A content manager may delete (the section delete
+    // cascades to its entries) but not edit.
+    match /listItems/{id} {
+      // `data.groupKey`, NOT `data.get('groupKey', '')`: in a list query whose filters leave groupKey
+      // open, the default made `g == ''` provable, and every tenant member could list every entry of
+      // any list by leaving out the groupKey filter (emulator, 2026-12-04). Create requires the field.
+      function listMember(data) {
+        let g = data.groupKey;
+        let pk = callerPersonKey();
+        return g == ''
+          || isPrivileged()
+          || (isDocKey(g) && pk != '' && listGroupMember(/databases/$(database)/documents/groups/$(g), pk));
+      }
+      // One get() for both checks; the group must belong to one of the caller's tenants.
+      function listGroupMember(path, pk) {
+        let grp = get(path).data;
+        return grp.tenants.hasAny(callerTenants())
+          && (pk in grp.get('memberKeys', []) || pk in grp.get('adminKeys', []));
+      }
+      allow read: if tenantRead() && (resource == null || listMember(resource.data));
+      allow create: if tenantCreate() && listMember(request.resource.data)
+        && request.resource.data.get('listKey', null) is string
+        && request.resource.data.get('groupKey', null) is string
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 200;
+      allow update: if tenantUpdate() && listMember(resource.data)
+        && request.resource.data.listKey == resource.data.listKey
+        && request.resource.data.groupKey == resource.data.groupKey
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 200;
+      allow delete: if tenantDelete() && (listMember(resource.data) || isContentManager());
     }
     match /i18nTenantOverride/{id} { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
     match /icons/{id}              { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
