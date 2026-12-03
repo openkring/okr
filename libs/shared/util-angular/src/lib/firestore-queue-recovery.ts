@@ -12,7 +12,7 @@ import { captureMessage, flush } from '@sentry/angular';
  * enqueue too, so they fail as well. Only a page reload builds a fresh queue.
  *
  * The b815 assertion is therefore never the bug, only the flood. The original fault is
- * carried in its `CONTEXT.el` payload, and we have hit two of them:
+ * carried in its `CONTEXT.el` payload, and we have hit three of them:
  *
  * - Single-tab manager: a second tab could not take the exclusive IndexedDB lock, which
  *   failed the queue on startup. Fixed in 2026-08 by moving to the multi-tab manager
@@ -25,8 +25,14 @@ import { captureMessage, flush } from '@sentry/angular';
  *   `targetIsPipelineTarget(null)` in the SDK's core/target.ts and throws. Still unguarded
  *   on firebase-js-sdk main as of @firebase/firestore 4.17.x, so no upgrade fixes it, and
  *   4.15.0 has the same latent null with a different message.
+ * - Multi-tab manager: "Cannot read properties of undefined (reading 'query')" (SCS-N8,
+ *   @firebase/firestore 4.16.0). Same handover, other path: when a tab becomes primary,
+ *   `syncEngineApplyPrimaryState` → `synchronizeViewAndComputeSnapshot` dereferences a
+ *   `queryView` that this tab's sync engine never registered. It surfaces as an unhandled
+ *   rejection of its own, then as the b815 flood that triggers this recovery — so expect
+ *   one such event per recovery, in the same trace as the "auto-reloading" report.
  *
- * Both are SDK-internal and neither tab manager is safe, so recovery — not configuration —
+ * All are SDK-internal and neither tab manager is safe, so recovery — not configuration —
  * is what actually protects the user. Matching the assertion itself covers whatever the
  * next underlying fault turns out to be.
  */
