@@ -10,7 +10,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { I18nService } from '@okr/shared-i18n';
 import { Header, ImgDirective } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
-import { sortByLabel } from '@okr/cms-section-util';
+import { getCardIcon, sortByLabel } from '@okr/cms-section-util';
 import { patchState, signalStore, withMethods, withProps, withState } from '@ngrx/signals';
 
 const PFX = '@cms/section/feature.';
@@ -52,6 +52,8 @@ const CardSelectStore = signalStore(
     ion-card { padding: 0px; margin: 0px; }
     ion-card.disabled { opacity: 0.45; cursor: not-allowed; }
     .hint { display: block; padding: 0px 16px 8px 16px; font-size: 0.8rem; }
+    /* every picture in the box of a section picture (201.5 × 141), so a normal icon (or the 'other' fallback) has the same size */
+    .card-icon { display: block; width: 100%; aspect-ratio: 201.5 / 141; object-fit: contain; }
   `],
   template: `
     @if(slug()) {
@@ -69,7 +71,8 @@ const CardSelectStore = signalStore(
                   </ion-card-header>
                   @if (isDisabled(item)) { <ion-note class="hint">{{ notOnWebsite() }}</ion-note> }
                   <ion-card-content>
-                    <img okrImg src="{{ item.name | svgIcon:'section' }}" alt="{{ item.name }}" />
+                    @let icon = cardIcon(item);
+                    <img okrImg class="card-icon" src="{{ icon.name | svgIcon:icon.set }}" alt="{{ item.name }}" />
                   </ion-card-content>
                 </ion-card>
               </ion-col>
@@ -115,6 +118,10 @@ export class CardSelectModal {
 
   protected getName(item: CategoryItemModel): string {
     return this.category().i18n + '.' + item.name + '.label';
+  }
+
+  protected cardIcon(item: CategoryItemModel): { name: string; set: string } {
+    return getCardIcon(item.name, 'section');
   }
 
   protected isDisabled(item: CategoryItemModel): boolean {
