@@ -1,6 +1,8 @@
 import { inject, Injectable, PLATFORM_ID, computed, signal } from '@angular/core';
-import { isBrowser } from './platform.util';
+import { isBrowser, isNativePlatform } from './platform.util';
 import { AlertController } from '@ionic/angular';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
 import { SwUpdate } from '@angular/service-worker';
 import { doc, onSnapshot } from 'firebase/firestore';
 
@@ -11,7 +13,7 @@ import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-co
 // The one place that reads the monorepo version; everything else imports CURRENT_APP_VERSION.
 // eslint-disable-next-line @nx/enforce-module-boundaries -- root package.json is data, not the root project's code
 import packageJson from '../../../../../package.json';
-import { compareAppVersions } from './app-version.util';
+import { compareAppVersions, NativeVersionMap, nativeUpdateRequired } from './app-version.util';
 
 /** The version of this build (the monorepo version). */
 export const CURRENT_APP_VERSION: string = packageJson.version;
@@ -34,6 +36,12 @@ export interface AppVersionConfig {
   deployed?: Record<string, string>;
   /** Journal writes need at least this app version; older builds may still read (spec 1.126 §6.4). */
   journalWriteMinVersion?: string;
+  /**
+   * Native force-update floor per app and platform (spec 1.194). Native apps never see the service
+   * worker, so `minVersion`/`forceUpdate` above cannot reach them; this can. Only raise a floor to a
+   * build that is live on that store track for every member — above it, members are locked out.
+   */
+  native?: NativeVersionMap;
 }
 
 /**
@@ -75,6 +83,8 @@ export class VersionCheckService {
     messageWithVersion: '@appUpdate.messageWithVersion', now: '@appUpdate.now', later: '@appUpdate.later',
     menuReady: '@appUpdate.menuReady', menuReadyNoVersion: '@appUpdate.menuReadyNoVersion',
     menuDownloading: '@appUpdate.menuDownloading', menuRetry: '@appUpdate.menuRetry',
+    nativeHeader: '@appUpdate.nativeHeader', nativeMessage: '@appUpdate.nativeMessage',
+    nativeMessageNoLink: '@appUpdate.nativeMessageNoLink', nativeButton: '@appUpdate.nativeButton',
   });
   private readonly platformId = inject(PLATFORM_ID);
   private readonly swUpdate = inject(SwUpdate);
@@ -87,6 +97,8 @@ export class VersionCheckService {
   private readonly currentVersion = CURRENT_APP_VERSION;
   private versionConfig: AppVersionConfig | undefined;
   private alertShown = false;
+  /** The blocking native update alert while it is up (or being created), so it is never stacked. */
+  private nativeAlert: HTMLIonAlertElement | 'creating' | undefined;
   private lastCheckAt = 0;
   /** The last i18n skew check, shared by every missing key within I18N_SKEW_CHECK_INTERVAL_MS. */
   private skewCheck: { at: number; result: Promise<boolean> } | undefined;
@@ -144,6 +156,7 @@ export class VersionCheckService {
     if (!isBrowser(this.platformId)) return;
 
     this.listenToVersionConfig();
+    this.listenForNativeResume();
     this.listenForServiceWorkerUpdates();
     setI18nSkewCheck(() => this.recoverFromI18nSkew());
   }
@@ -213,9 +226,64 @@ export class VersionCheckService {
     onSnapshot(configDoc, (snapshot) => {
       const config = snapshot.data() as AppVersionConfig | undefined;
       if (config) this.versionConfig = config;
+      void this.checkNativeFloor();
     }, (error) => {
       console.error('VersionCheckService: Firestore listener error:', error);
     });
+  }
+
+  /** Native only: re-check the floor whenever the app returns, e.g. from the store (spec 1.194 §4). */
+  private listenForNativeResume(): void {
+    if (!isNativePlatform()) return;
+    void App.addListener('resume', () => void this.checkNativeFloor());
+  }
+
+  /**
+   * Native only (spec 1.194): block a store build below its app's floor in `app-version.native`.
+   * The alert cannot be dismissed; its button opens the store and leaves the alert up. It goes away
+   * only when the floor no longer applies — removing the floor in Firestore unblocks live, and a
+   * newer build passes on its next start.
+   */
+  private async checkNativeFloor(): Promise<void> {
+    if (!isNativePlatform()) return;
+    const platform = Capacitor.getPlatform();
+    if (platform !== 'android' && platform !== 'ios') return;
+    const policy = nativeUpdateRequired(this.versionConfig, this.appId, platform, this.currentVersion);
+
+    if (!policy) {
+      const open = this.nativeAlert;
+      this.nativeAlert = undefined;
+      if (open && open !== 'creating') await open.dismiss();
+      return;
+    }
+    if (this.nativeAlert) return;
+    this.nativeAlert = 'creating';
+
+    const i18n = this.updateI18n;
+    const storeUrl = policy.storeUrl;
+    const alert = await this.alertController.create({
+      header: i18n.nativeHeader(),
+      message: fill(storeUrl ? i18n.nativeMessage() : i18n.nativeMessageNoLink(), { current: this.currentVersion }),
+      backdropDismiss: false,
+      keyboardClose: false,
+      buttons: storeUrl ? [{
+        text: i18n.nativeButton(),
+        // false keeps the alert up: the member comes back from the store to the same block until
+        // a newer build is installed.
+        handler: () => { this.openStore(storeUrl); return false; },
+      }] : [],
+    });
+    // the floor may have been lifted while the alert was being created
+    if (this.nativeAlert !== 'creating') return;
+    this.nativeAlert = alert;
+    // A lifted floor clears nativeAlert before dismissing. Any other dismissal (an overlay sweep,
+    // a navigation) must not unblock the app, so put the alert straight back.
+    void alert.onDidDismiss().then(() => {
+      if (this.nativeAlert !== alert) return;
+      this.nativeAlert = undefined;
+      void this.checkNativeFloor();
+    });
+    await alert.present();
   }
 
   /** Prompt when the service worker has a new version downloaded and ready. */
@@ -317,6 +385,15 @@ export class VersionCheckService {
     if (Date.now() - lastReloadAt < UNRECOVERABLE_RELOAD_MIN_INTERVAL_MS) return false;
     sessionStorage.setItem(UNRECOVERABLE_RELOAD_KEY, String(Date.now()));
     return true;
+  }
+
+  /**
+   * Open the store listing. A navigation to a host outside the app is handed to the OS by
+   * Capacitor, so the Play Store / App Store / TestFlight app opens — not the WebView, and not the
+   * in-app browser `Browser.open` would use. A wrapper so tests can intercept it.
+   */
+  protected openStore(url: string): void {
+    window.location.href = url;
   }
 
   /** Wrapper around location.reload so tests can intercept the reload. */

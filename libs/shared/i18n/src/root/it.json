@@ -563,7 +563,11 @@
     "menuReady": "Versione v{current} → v{latest} pronta",
     "menuReadyNoVersion": "Versione v{current} → aggiornamento pronto",
     "menuDownloading": "Download della nuova versione in corso",
-    "menuRetry": "Non è stato possibile caricare la nuova versione. Tocca qui per riprovare."
+    "menuRetry": "Non è stato possibile caricare la nuova versione. Tocca qui per riprovare.",
+    "nativeHeader": "Aggiornamento necessario",
+    "nativeMessage": "Questa versione dell’app ({current}) non è più supportata. Installa la versione più recente per continuare.",
+    "nativeMessageNoLink": "Questa versione dell’app ({current}) non è più supportata. Installa la versione più recente per continuare. La trovi nell’App Store o su Google Play.",
+    "nativeButton": "Aggiorna"
   },
   "boot": {
     "degraded1": "Non è stato possibile avviare completamente l’app.",

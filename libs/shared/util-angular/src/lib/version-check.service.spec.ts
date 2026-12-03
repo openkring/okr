@@ -31,6 +31,15 @@ vi.mock('@okr/shared-config', () => ({
 
 vi.mock('./platform.util', () => ({
   isBrowser: vi.fn(() => true),
+  isNativePlatform: vi.fn(() => false),
+}));
+
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { getPlatform: vi.fn(() => 'web') },
+}));
+
+vi.mock('@capacitor/app', () => ({
+  App: { addListener: vi.fn() },
 }));
 
 import { inject, PLATFORM_ID } from '@angular/core';
@@ -38,6 +47,10 @@ import { AlertController } from '@ionic/angular';
 import { SwUpdate } from '@angular/service-worker';
 import { ENV, FIRESTORE } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
+import { onSnapshot } from 'firebase/firestore';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
+import { isNativePlatform } from './platform.util';
 
 import type { AppVersionConfig } from './version-check.service';
 import { CURRENT_APP_VERSION, UNRECOVERABLE_RELOAD_KEY, VersionCheckService } from './version-check.service';
@@ -306,6 +319,95 @@ describe('VersionCheckService unrecoverable-state handling', () => {
       const { service, reloadSpy } = makeService();
       await expect(service.recoverFromI18nSkew()).resolves.toBe(false);
       expect(reloadSpy).not.toHaveBeenCalled();
+    });
+  });
+  // Spec 1.194: store builds never see the service worker, so they read the `native` floor instead.
+  describe('native force-update', () => {
+    type Alert = { present: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn>; onDidDismiss: ReturnType<typeof vi.fn> };
+    let alerts: Alert[];
+    let pushConfig: (config: AppVersionConfig) => void;
+    const below = (extra: Partial<{ storeUrl: string }> = {}): AppVersionConfig => ({
+      minVersion: '1.0.0', latestVersion: '1.0.0', native: { p13: { android: { minVersion: '999.0.0', ...extra } } },
+    });
+
+    beforeEach(() => {
+      vi.mocked(isNativePlatform).mockReturnValue(true);
+      vi.mocked(Capacitor.getPlatform).mockReturnValue('android');
+      mockSwUpdate.isEnabled = false;               // ngsw is off on native
+      alerts = [];
+      mockAlertController.create.mockImplementation(async () => {
+        const alert: Alert = { present: vi.fn(), dismiss: vi.fn(), onDidDismiss: vi.fn(() => new Promise(() => undefined)) };
+        alerts.push(alert);
+        return alert;
+      });
+      vi.mocked(onSnapshot).mockImplementation(((_ref: unknown, next: (snap: { data(): unknown }) => void) => {
+        pushConfig = (config) => next({ data: () => config });
+        return () => undefined;
+      }) as unknown as typeof onSnapshot);
+    });
+
+    afterEach(() => {
+      vi.mocked(isNativePlatform).mockReturnValue(false);
+      vi.mocked(Capacitor.getPlatform).mockReturnValue('web');
+    });
+
+    it('shows a blocking alert with a store button when the build is below the floor', async () => {
+      const { service } = makeService();
+      const openStore = vi.spyOn(service as unknown as { openStore(url: string): void }, 'openStore')
+        .mockImplementation(() => undefined);
+      pushConfig(below({ storeUrl: 'https://play.google.com/store/apps/details?id=org.bkaiser.p13' }));
+      await vi.waitFor(() => expect(alerts[0]?.present).toHaveBeenCalled());
+      const options = mockAlertController.create.mock.calls[0][0];
+      expect(options.backdropDismiss).toBe(false);
+      expect(options.message).toBe('nativeMessage');
+      expect(options.buttons).toHaveLength(1);
+      expect(options.buttons[0].handler()).toBe(false);   // the alert stays up after opening the store
+      expect(openStore).toHaveBeenCalledWith('https://play.google.com/store/apps/details?id=org.bkaiser.p13');
+    });
+
+    it('shows the no-link text and no button when the floor has no store url', async () => {
+      makeService();
+      pushConfig(below());
+      await vi.waitFor(() => expect(alerts[0]?.present).toHaveBeenCalled());
+      const options = mockAlertController.create.mock.calls[0][0];
+      expect(options.message).toBe('nativeMessageNoLink');
+      expect(options.buttons).toEqual([]);
+    });
+
+    it('does not stack a second alert on the next snapshot or resume', async () => {
+      makeService();
+      pushConfig(below());
+      pushConfig(below());
+      await vi.waitFor(() => expect(alerts[0]?.present).toHaveBeenCalled());
+      const calls = vi.mocked(App.addListener).mock.calls as unknown as [string, () => void][];
+      const resume = calls.find(([event]) => event === 'resume')?.[1] as () => void;
+      resume();
+      await Promise.resolve();
+      expect(mockAlertController.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('dismisses the alert live when the floor is lifted', async () => {
+      makeService();
+      pushConfig(below());
+      await vi.waitFor(() => expect(alerts[0]?.present).toHaveBeenCalled());
+      pushConfig({ minVersion: '1.0.0', latestVersion: '1.0.0' });
+      await vi.waitFor(() => expect(alerts[0].dismiss).toHaveBeenCalled());
+    });
+
+    it('does nothing at or above the floor, or on another platform', async () => {
+      makeService();
+      pushConfig({ minVersion: '1.0.0', latestVersion: '1.0.0', native: { p13: { android: { minVersion: '1.0.0' }, ios: { minVersion: '999.0.0' } } } });
+      await Promise.resolve();
+      expect(mockAlertController.create).not.toHaveBeenCalled();
+    });
+
+    it('does nothing in a browser whatever the floor says', async () => {
+      vi.mocked(isNativePlatform).mockReturnValue(false);
+      makeService();
+      pushConfig(below());
+      await Promise.resolve();
+      expect(mockAlertController.create).not.toHaveBeenCalled();
+      expect(App.addListener).not.toHaveBeenCalled();
     });
   });
 });

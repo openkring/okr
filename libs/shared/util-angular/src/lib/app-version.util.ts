@@ -13,3 +13,36 @@ export function compareAppVersions(a: string, b: string): number {
 
   return 0;
 }
+
+/** Native force-update policy of one app on one platform (spec 1.194 §3). */
+export interface NativeVersionPolicy {
+  /** Oldest native build that may still run, e.g. '7.62.3'. */
+  minVersion?: string;
+  /** Where the update dialog sends the member: Play listing, App Store page or TestFlight link. */
+  storeUrl?: string;
+}
+
+export type NativePlatform = 'android' | 'ios';
+
+/** `app-version/app-version` → `native`: keyed by appId (`buildId ?? appId`), then platform. */
+export type NativeVersionMap = Record<string, Partial<Record<NativePlatform, NativeVersionPolicy>>>;
+
+/** A floor must be exactly `major.minor.patch`; anything else is ignored rather than guessed at. */
+const PLAIN_VERSION_RE = /^\d+\.\d+\.\d+$/;
+
+/**
+ * The native policy that blocks this build, or undefined when it may run (spec 1.194 §4).
+ * Fails open: a missing doc, app, platform or floor, or a floor that is not a plain version
+ * number, never locks members out.
+ */
+export function nativeUpdateRequired(
+  config: { native?: NativeVersionMap } | undefined,
+  appId: string,
+  platform: NativePlatform,
+  current: string,
+): NativeVersionPolicy | undefined {
+  const policy = config?.native?.[appId]?.[platform];
+  const minVersion = policy?.minVersion;
+  if (typeof minVersion !== 'string' || !PLAIN_VERSION_RE.test(minVersion)) return undefined;
+  return compareAppVersions(current, minVersion) < 0 ? policy : undefined;
+}
