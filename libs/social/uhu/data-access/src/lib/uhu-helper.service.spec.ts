@@ -1,0 +1,69 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return { ...actual, inject: vi.fn() };
+});
+
+import { inject } from '@angular/core';
+import { of } from 'rxjs';
+
+import { FirestoreService } from '@okr/shared-data-access';
+import { UhuHelperModel } from '@okr/shared-models';
+
+import { UhuHelperService } from './uhu-helper.service';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyFn<R> = (...args: any[]) => R;
+const firestore = {
+  createObject: vi.fn<AnyFn<Promise<string>>>(async (_c, key) => key),
+  updateObject: vi.fn<AnyFn<Promise<string>>>(async (_c, key) => key),
+  updateFields: vi.fn<AnyFn<Promise<string>>>(async () => 'k'),
+  readModel: vi.fn<AnyFn<unknown>>(() => of(undefined)),
+  readModelOnce: vi.fn<AnyFn<Promise<unknown>>>(async () => undefined),
+  searchData: vi.fn<AnyFn<unknown>>(() => of([])),
+};
+
+function helper(level: '1ls' | '2ls', tenants: string[]): UhuHelperModel {
+  return Object.assign(new UhuHelperModel(), { level, personKey: 'p1', tenants, thanksCount: 5, ratingCount: 2, ratingSum: 9 });
+}
+
+describe('UhuHelperService.save', () => {
+  let service: UhuHelperService;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(inject).mockImplementation(((token: unknown) => (token === FirestoreService ? firestore : undefined)) as typeof inject);
+    service = new UhuHelperService();
+  });
+
+  it('writes a 2LS profile under scs.p1 with tenants [scs]', async () => {
+    await service.save(helper('2ls', ['scs']), undefined);
+    const [collection, key, data] = firestore.createObject.mock.calls[0];
+    expect(collection).toBe('uhu-helpers');
+    expect(key).toBe('scs.p1');
+    expect(data.tenants).toEqual(['scs']);
+  });
+
+  it('writes a 1LS profile under p1 with tenants [uhu]', async () => {
+    await service.save(helper('1ls', []), undefined);
+    const [, key, data] = firestore.createObject.mock.calls[0];
+    expect(key).toBe('p1');
+    expect(data.tenants).toEqual(['uhu']);
+  });
+
+  it('never sends the counters or okey', async () => {
+    await service.save(helper('1ls', []), undefined);
+    const data = firestore.createObject.mock.calls[0][2];
+    expect(data).not.toHaveProperty('thanksCount');
+    expect(data).not.toHaveProperty('ratingCount');
+    expect(data).not.toHaveProperty('ratingSum');
+    expect(data).not.toHaveProperty('okey');
+  });
+
+  it('updates an existing profile instead of overwriting it', async () => {
+    firestore.readModelOnce.mockResolvedValueOnce(helper('1ls', ['uhu']));
+    await service.save(helper('1ls', []), undefined);
+    expect(firestore.createObject).not.toHaveBeenCalled();
+    expect(firestore.updateObject.mock.calls[0][1]).toBe('p1');
+  });
+});
