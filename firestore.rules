@@ -170,9 +170,13 @@ service cloud.firestore {
       return canWriteTenantFor(data, callerTenants());
     }
     // `ts` = callerTenants(), passed in so a caller checking two docs evaluates it once.
+    // The UHU marker tenant 'uhu' (spec 1.188 §12) never passes: hasAny(ts) alone would let a member
+    // of 'scs' write `tenants: ['scs', 'uhu']` on any tenant collection. The uhu-* collections have
+    // their own match blocks and never call this.
     function canWriteTenantFor(data, ts) {
-      return data.tenants.hasAny(ts)
-             || (data.tenants.hasAny(['system']) && isOperator());
+      return !data.tenants.hasAny(['uhu'])
+             && (data.tenants.hasAny(ts)
+                 || (data.tenants.hasAny(['system']) && isOperator()));
     }
     // A get() on a NON-EXISTENT document evaluates rules with resource == null.
     // Dereferencing resource.data.tenants there raises an error → the client sees
@@ -1793,6 +1797,132 @@ service cloud.firestore {
                                && tenantCreateOrDetach();
       allow delete: if !isRegisterLocation(resource.data) && tenantDelete();
     }
+    // ── Users help users (UHU, spec 1.188 §6, §12; matrix planning/reference/uhu-rules-matrix.md) ──
+    // The shared first-level scope (1LS) lives in the marker tenant 'uhu', which no user belongs to:
+    // a 1LS doc carries exactly ['uhu'] and is gated by the caller's own club having the feature on.
+    // A second-level (2LS) helper is a plain doc of the club (tenants == [clubTenant]). No client may
+    // put the marker on any other collection (canWriteTenantFor), and a caller whose own tenants
+    // include it is refused (uhuCallerFor). `ts` = callerTenants() and `pk` = callerPersonKey() are
+    // bound once per rule (1000-expression limit).
+    function uhuCallerFor(ts) {
+      return userExists() && !ts.hasAny(['uhu']);
+    }
+    // Catalogue semantics (D-BB-10): a missing `enabledFeatures` means every block is on.
+    function uhuEnabledFor(ts) {
+      let cfg = get(/databases/$(database)/documents/app-config/$(ts[0])).data;
+      return !('enabledFeatures' in cfg) || 'uhu' in cfg.enabledFeatures;
+    }
+    // Reader of the shared scope (1LS helpers, ratings): uhuCaller() && uhuEnabled() of the brief, with
+    // callerTenants() bound once. Only the `*For(ts)` forms exist; unbound wrappers would be unused.
+    function uhuReaderOk() {
+      let ts = callerTenants();
+      return uhuCallerFor(ts) && uhuEnabledFor(ts);
+    }
+    function isUhuShared(data) {
+      return data.tenants == ['uhu'];
+    }
+    // Trigger-maintained counters: absent or 0 on create (UhuHelperService.save strips them).
+    function uhuCountersZero(d) {
+      return d.get('thanksCount', 0) == 0 && d.get('ratingCount', 0) == 0 && d.get('ratingSum', 0) == 0;
+    }
+    // Create own profile under its deterministic id (helperDocId): 1LS `<pk>`, tenants ['uhu'], UHU rules
+    // accepted, feature on; 2LS `<tenant>.<pk>`, tenants [own club]. No compensation in phase A (2LS never).
+    function uhuHelperCreateOk(id) {
+      let ts = callerTenants();
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return uhuCallerFor(ts) && pk != '' && d.personKey == pk
+             && uhuCountersZero(d) && !('compensation' in d)
+             && d.get('isDefault2ls', false) == false && d.get('isArchived', false) == false
+             && ((d.level == '1ls' && isUhuShared(d) && id == pk
+                  && d.get('conductAcceptedAt', '') is string && d.get('conductAcceptedAt', '') != ''
+                  && uhuEnabledFor(ts))
+                 || (d.level == '2ls' && d.tenants == [ts[0]] && id == ts[0] + '.' + pk));
+    }
+    // Update own profile: identity, scope, counters and the moderation/admin flags stay as stored
+    // (diff, so resending an unchanged value is fine — save() sends the whole model minus counters).
+    function uhuHelperUpdateOk() {
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return pk != '' && resource.data.personKey == pk
+             && !d.diff(resource.data).affectedKeys().hasAny(['tenants', 'level', 'personKey', 'thanksCount',
+                  'ratingCount', 'ratingSum', 'isDefault2ls', 'isArchived'])
+             && !('compensation' in d)
+             && (d.level != '1ls' || d.get('conductAcceptedAt', '') != '');
+    }
+    match /uhu-helpers/{id} {
+      allow read: if userExists()
+                    && (resource == null
+                        || (resource.data.tenants.hasAny(['uhu']) && uhuReaderOk())
+                        || belongsToTenant(resource.data));
+      allow create: if uhuHelperCreateOk(id);
+      allow update: if uhuHelperUpdateOk();
+      allow delete: if callerPersonKey() != '' && resource.data.personKey == callerPersonKey();
+    }
+    // Requests: created and accepted only by callables (sendUhuRequest / acceptUhuRequest). Lists always
+    // filter by requesterPersonKey or helperPersonKey == the caller, which this rule proves.
+    function uhuRequestParty(data) {
+      let pk = callerPersonKey();
+      return pk != '' && (data.requesterPersonKey == pk || data.helperPersonKey == pk);
+    }
+    function uhuRequestData(requestId) {
+      return get(/databases/$(database)/documents/uhu-requests/$(requestId)).data;
+    }
+    // The client transitions of isClientTransition (@okr/social-uhu-util): requested → declined (helper),
+    // requested|accepted → cancelled (requester), accepted → done (either). Only state/answeredAt/doneAt change.
+    function uhuTransitionAllowed(before, after) {
+      let pk = callerPersonKey();
+      let isRequester = pk != '' && before.requesterPersonKey == pk;
+      let isHelper = pk != '' && before.helperPersonKey == pk;
+      let from = before.state;
+      let to = after.state;
+      return after.diff(before).affectedKeys().hasOnly(['state', 'answeredAt', 'doneAt'])
+             && ((from == 'requested' && to == 'declined' && isHelper)
+                 || (from in ['requested', 'accepted'] && to == 'cancelled' && isRequester)
+                 || (from == 'accepted' && to == 'done' && (isRequester || isHelper)));
+    }
+    // `private/contact`: how the requester reaches the helper off-platform. Written by the helper,
+    // first only once the request is accepted; read by both parties.
+    function uhuContactWriteOk(requestId, isCreate) {
+      let r = uhuRequestData(requestId);
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return pk != '' && r.helperPersonKey == pk && (!isCreate || r.state == 'accepted')
+             && d.keys().hasOnly(['helperContact', 'channel', 'label'])
+             && d.get('channel', '') in ['email', 'external'];
+    }
+    match /uhu-requests/{requestId} {
+      allow read: if uhuRequestParty(resource.data) || isOperator();
+      allow create, delete: if false;
+      allow update: if uhuTransitionAllowed(resource.data, request.resource.data);
+      match /private/contact {
+        allow read: if uhuRequestParty(uhuRequestData(requestId));
+        allow create: if uhuContactWriteOk(requestId, true);
+        allow update: if uhuContactWriteOk(requestId, false);
+        allow delete: if callerPersonKey() != '' && uhuRequestData(requestId).helperPersonKey == callerPersonKey();
+      }
+    }
+    // Ratings: written only by the nightly job. Read by any UHU reader; the rule does not depend on the
+    // doc, so listForHelper (helperKey + isArchived) is provable without a tenants filter.
+    match /uhu-ratings/{id} {
+      allow read: if uhuReaderOk();
+      allow write: if false;
+    }
+    // Reports: a UHU caller reports as themselves; only moderators (operator) read them.
+    function uhuReportCreateOk() {
+      let ts = callerTenants();
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return uhuCallerFor(ts) && pk != '' && d.reporterPersonKey == pk && d.state == 'open' && isUhuShared(d);
+    }
+    match /uhu-reports/{id} {
+      allow read: if isOperator();
+      allow create: if uhuReportCreateOk();
+      allow update, delete: if false;
+    }
+    // Functions-only (Admin SDK): pending ratings and the «already rated» marks.
+    match /uhu-rating-queue/{id} { allow read, write: if false; }
+    match /uhu-rated/{id}        { allow read, write: if false; }
     // weather: written ONLY by the scheduled Cloud Function, which uses the Admin SDK and
     // bypasses these rules. No client may write — a forged forecast is not worth the attack
     // surface, and nothing in the app has a reason to.
