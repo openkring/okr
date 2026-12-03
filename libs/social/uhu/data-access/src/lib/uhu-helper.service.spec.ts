@@ -20,7 +20,7 @@ const firestore = {
   updateObject: vi.fn<AnyFn<Promise<string>>>(async (_c, key) => key),
   updateFields: vi.fn<AnyFn<Promise<string>>>(async () => 'k'),
   readModel: vi.fn<AnyFn<unknown>>(() => of(undefined)),
-  readModelOnce: vi.fn<AnyFn<Promise<unknown>>>(async () => undefined),
+  readObjectStrict: vi.fn<AnyFn<Promise<unknown>>>(async () => null),
   searchData: vi.fn<AnyFn<unknown>>(() => of([])),
 };
 
@@ -60,10 +60,29 @@ describe('UhuHelperService.save', () => {
     expect(data).not.toHaveProperty('okey');
   });
 
-  it('updates an existing profile instead of overwriting it', async () => {
-    firestore.readModelOnce.mockResolvedValueOnce(helper('1ls', ['uhu']));
+  it('updates an existing profile instead of overwriting it, without counters', async () => {
+    firestore.readObjectStrict.mockResolvedValueOnce(helper('1ls', ['uhu']));
     await service.save(helper('1ls', []), undefined);
     expect(firestore.createObject).not.toHaveBeenCalled();
-    expect(firestore.updateObject.mock.calls[0][1]).toBe('p1');
+    const [, key, data] = firestore.updateObject.mock.calls[0];
+    expect(key).toBe('p1');
+    expect(data).not.toHaveProperty('thanksCount');
+    expect(data).not.toHaveProperty('ratingCount');
+    expect(data).not.toHaveProperty('ratingSum');
+  });
+
+  it('creates only on a confirmed missing profile', async () => {
+    firestore.readObjectStrict.mockResolvedValueOnce(null);
+    await service.save(helper('1ls', []), undefined);
+    expect(firestore.readObjectStrict).toHaveBeenCalledWith('uhu-helpers/p1');
+    expect(firestore.createObject).toHaveBeenCalledTimes(1);
+    expect(firestore.updateObject).not.toHaveBeenCalled();
+  });
+
+  it('aborts without any write when the read fails', async () => {
+    firestore.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
+    await expect(service.save(helper('1ls', []), undefined)).rejects.toThrow('offline');
+    expect(firestore.createObject).not.toHaveBeenCalled();
+    expect(firestore.updateObject).not.toHaveBeenCalled();
   });
 });

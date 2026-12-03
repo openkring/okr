@@ -58,7 +58,9 @@ export class UhuHelperService {
     const normalized = normalizeHelper({ ...helper, tenants: [helper.level === '2ls' ? tenantId : UHU_TENANT] });
     const { okey: _okey, thanksCount: _t, ratingCount: _c, ratingSum: _s, ...data } = normalized;
     void _okey; void _t; void _c; void _s;
-    const existing = await this.firestoreService.readModelOnce<UhuHelperModel>(UhuHelperCollection, docId);
+    // Strict server read: null = confirmed missing; a failed read rejects and nothing is written
+    // (a setDoc on an unreadable-but-existing profile would wipe the trigger-maintained counters).
+    const existing = await this.firestoreService.readObjectStrict<UhuHelperModel>(`${UhuHelperCollection}/${docId}`);
     if (existing) return this.firestoreService.updateObject(UhuHelperCollection, docId, data, false, undefined, currentUser);
     return this.firestoreService.createObject(UhuHelperCollection, docId, { ...data, createdAt: data.createdAt || zurichStoreDateTime() });
   }
