@@ -13,7 +13,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { showToast } from '@okr/shared-util-angular';
 import { chatBlockedSince, fill, getFullName, hasRole, OPERATOR_TENANT_ID } from '@okr/shared-util-core';
 import { auditGroupRooms } from '@okr/subject-group-data-access';
-import { stripAdminKeys, type GroupRoomDrift } from '@okr/subject-group-util';
+import { stripServerKeys, type GroupRoomDrift } from '@okr/subject-group-util';
 import { CHAT_MAINTENANCE_I18N_KEYS, findGroupOfRoom, getMatrixLogLevel, groupKeyForRoom, setMatrixLogLevel, MatrixLogLevel } from '@okr/chat-util';
 import { ArticleBlocksGate } from '@okr/cms-section-data-access';
 import { articlesToWrite } from '@okr/cms-section-util';
@@ -644,8 +644,8 @@ export const ChatMaintenanceStore = signalStore(
           hasTasks: picked.has('hasTasks'),
           filesFolder: hasFiles ? `f_${group.okey}` : group.filesFolder,
         } as GroupModel;
-        // adminKeys is server-maintained (onGroupDocWritten); the rules refuse a client write that changes it.
-        await store.firestoreService.updateModel<GroupModel>(GroupCollection, stripAdminKeys(converted), false, undefined, undefined, user);
+        // adminKeys/memberKeys are server-maintained mirrors; the rules refuse a client write that changes them.
+        await store.firestoreService.updateModel<GroupModel>(GroupCollection, stripServerKeys(converted), false, undefined, undefined, user);
 
         await showToast(store.toastController, `${store.i18n.chat_convert_conf()}: ${group.name}`);
       } catch (e) {
