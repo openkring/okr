@@ -11,7 +11,10 @@
       "os": "OS",
       "started": "Gestartet",
       "duration": "Dauer",
-      "status": "Status"
+      "status": "Status",
+      "platform": "OS / Browser",
+      "time": "Start · Dauer",
+      "version": "Version"
     },
     "status": {
       "all": "Alle",
@@ -58,6 +61,14 @@
       "title": "Zeitraum wählen",
       "from": "Von",
       "to": "Bis"
+    },
+    "info": {
+      "title": "Was bedeutet der Status?",
+      "intro": "Jede Session ist ein geöffnetes App-Fenster. Solange es offen ist, meldet sich die App alle fünf Minuten. Daraus ergibt sich der Status:",
+      "active": "Die App ist offen und hat sich in den letzten 10 Minuten gemeldet.",
+      "stale": "Seit 10 bis 30 Minuten keine Meldung mehr, zum Beispiel weil das Gerät schläft oder keine Verbindung hat. Meldet sich die App wieder, ist die Session erneut aktiv.",
+      "orphaned": "Seit über 30 Minuten keine Meldung, ohne dass die Session ordentlich beendet wurde, etwa weil der Browser abgestürzt ist oder das Gerät ausgeschaltet wurde. Solche Sessions werden alle 30 Minuten automatisch beendet.",
+      "ended": "Die Session ist abgeschlossen: Die App wurde geschlossen, in den Hintergrund gelegt oder automatisch beendet. Erst jetzt ist ihre Dauer bekannt."
     }
   },
   "tag": {

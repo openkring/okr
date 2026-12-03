@@ -11,7 +11,10 @@
       "os": "OS",
       "started": "Started",
       "duration": "Duration",
-      "status": "Status"
+      "status": "Status",
+      "platform": "OS / Browser",
+      "time": "Start · Duration",
+      "version": "Version"
     },
     "status": {
       "all": "All",
@@ -58,6 +61,14 @@
       "title": "Select period",
       "from": "From",
       "to": "To"
+    },
+    "info": {
+      "title": "What does the status mean?",
+      "intro": "Each session is an open app window. While it is open, the app checks in every five minutes. The status follows from that:",
+      "active": "The app is open and checked in within the last 10 minutes.",
+      "stale": "No check-in for 10 to 30 minutes, for example because the device is asleep or offline. If the app checks in again, the session is active again.",
+      "orphaned": "No check-in for more than 30 minutes and the session was not closed properly, for example because the browser crashed or the device was switched off. Such sessions are closed automatically every 30 minutes.",
+      "ended": "The session is over: the app was closed, moved to the background or closed automatically. Only now is its duration known."
     }
   },
   "tag": {

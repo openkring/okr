@@ -3,7 +3,7 @@ import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { ensureAppCheckToken, ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { OsName, SessionCollection, SessionModel, UserModel } from '@okr/shared-models';
-import { getBrowser, isBrowser, isIOS, isAndroid, isMacOS, isSafari } from '@okr/shared-util-angular';
+import { CURRENT_APP_VERSION, getBrowser, isBrowser, isIOS, isAndroid, isMacOS, isSafari } from '@okr/shared-util-angular';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 import { getSessionIndex } from '@okr/session-util';
 
@@ -35,6 +35,7 @@ export class SessionService {
       session.isActive = true;
       session.browser = getBrowser();
       session.os = this.detectOs();
+      session.appVersion = CURRENT_APP_VERSION;
 
       // App Check is ENFORCED on Firestore and its token is refreshed by a timer that a
       // backgrounded tab does not get — Safari suspends timers in hidden tabs. startSession() is

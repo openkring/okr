@@ -11,7 +11,10 @@
       "os": "OS",
       "started": "Démarrée",
       "duration": "Durée",
-      "status": "Statut"
+      "status": "Statut",
+      "platform": "OS / Navigateur",
+      "time": "Début · Durée",
+      "version": "Version"
     },
     "status": {
       "all": "Toutes",
@@ -58,6 +61,14 @@
       "title": "Choisir la période",
       "from": "Du",
       "to": "Au"
+    },
+    "info": {
+      "title": "Que signifie le statut ?",
+      "intro": "Chaque session est une fenêtre de l’app ouverte. Tant qu’elle est ouverte, l’app se signale toutes les cinq minutes. Le statut en découle :",
+      "active": "L’app est ouverte et s’est signalée au cours des 10 dernières minutes.",
+      "stale": "Aucun signal depuis 10 à 30 minutes, par exemple parce que l’appareil est en veille ou hors ligne. Si l’app se signale à nouveau, la session redevient active.",
+      "orphaned": "Aucun signal depuis plus de 30 minutes, sans que la session ait été fermée correctement, par exemple parce que le navigateur a planté ou que l’appareil a été éteint. Ces sessions sont fermées automatiquement toutes les 30 minutes.",
+      "ended": "La session est terminée : l’app a été fermée, mise en arrière-plan ou fermée automatiquement. Sa durée n’est connue qu’à ce moment."
     }
   },
   "tag": {

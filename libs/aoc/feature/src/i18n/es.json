@@ -11,7 +11,10 @@
       "os": "OS",
       "started": "Iniciada",
       "duration": "Duración",
-      "status": "Estado"
+      "status": "Estado",
+      "platform": "SO / Navegador",
+      "time": "Inicio · Duración",
+      "version": "Versión"
     },
     "status": {
       "all": "Todas",
@@ -58,6 +61,14 @@
       "title": "Seleccionar período",
       "from": "Desde",
       "to": "Hasta"
+    },
+    "info": {
+      "title": "¿Qué significa el estado?",
+      "intro": "Cada sesión es una ventana abierta de la app. Mientras está abierta, la app da señal de vida cada cinco minutos. De ahí resulta el estado:",
+      "active": "La app está abierta y ha dado señal en los últimos 10 minutos.",
+      "stale": "Sin señal desde hace 10 a 30 minutos, por ejemplo porque el dispositivo está en reposo o sin conexión. Si la app vuelve a dar señal, la sesión vuelve a estar activa.",
+      "orphaned": "Sin señal desde hace más de 30 minutos y sin que la sesión se cerrara correctamente, por ejemplo porque el navegador falló o el dispositivo se apagó. Estas sesiones se cierran automáticamente cada 30 minutos.",
+      "ended": "La sesión ha terminado: la app se cerró, pasó a segundo plano o se cerró automáticamente. Solo entonces se conoce su duración."
     }
   },
   "tag": {

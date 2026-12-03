@@ -22,6 +22,7 @@ export class SessionModel implements OkrModel {
 
   public browser: BrowserName = 'other';
   public os: OsName = 'other';
+  public appVersion = '';       // monorepo version of the client bundle (CURRENT_APP_VERSION); '' on sessions before 2026-12
 
   public index = '';            // search index: lowercased "userEmail browser os"
 

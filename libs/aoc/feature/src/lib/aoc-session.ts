@@ -7,7 +7,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions, dismissOverlay } from '@okr/shared-util-angular';
 import { DateFormat, convertDateFormatToString, contextMenuId } from '@okr/shared-util-core';
-import { getSessionStatus, getSessionStatusColor } from '@okr/session-util';
+import { SESSION_STATUS_ORDER, SessionSortField, SessionStatus, getSessionStatus, getSessionStatusColor } from '@okr/session-util';
 
 import { AocSessionStore } from './aoc-session.store';
 
@@ -28,6 +28,9 @@ import { AocSessionStore } from './aoc-session.store';
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>{{ filteredCount() }}/{{ totalCount() }} {{ store.i18n.session_title() }}</ion-title>
         <ion-buttons slot="end">
+          <ion-button (click)="store.showStatusInfo()" [attr.aria-label]="store.i18n.session_info_title()">
+            <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+          </ion-button>
           <ion-button id="{{ popupId }}">
             <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
           </ion-button>
@@ -63,15 +66,19 @@ import { AocSessionStore } from './aoc-session.store';
         (stringsChanged)="onStatusChange($event)"
       />
 
-      <!-- list header -->
+      <!-- list header: click a column to sort, click again to flip the direction -->
       <ion-toolbar color="primary">
         <ion-item lines="none" color="primary">
-          <ion-label><strong>{{ store.i18n.session_col_user() }}</strong></ion-label>
-          <ion-label><strong>{{ store.i18n.session_col_browser() }}</strong></ion-label>
-          <ion-label><strong>{{ store.i18n.session_col_os() }}</strong></ion-label>
-          <ion-label><strong>{{ store.i18n.session_col_started() }}</strong></ion-label>
-          <ion-label><strong>{{ store.i18n.session_col_duration() }}</strong></ion-label>
-          <ion-label><strong>{{ store.i18n.session_col_status() }}</strong></ion-label>
+          <div class="cols">
+            @for (col of columns(); track col.field) {
+              <button type="button" class="col-head c-{{ col.field }}" (click)="store.setSort(col.field)">
+                <strong>{{ col.label }}</strong>
+                @if (store.sortField() === col.field) {
+                  <ion-icon src="{{ (store.sortAscending() ? 'arrow-up' : 'arrow-down') | svgIcon }}" />
+                }
+              </button>
+            }
+          </div>
         </ion-item>
       </ion-toolbar>
     </ion-header>
@@ -88,6 +95,22 @@ import { AocSessionStore } from './aoc-session.store';
               {{ store.activeCount() }} active
             </ion-card-title>
           </ion-card-header>
+
+          <!-- sessions per status: click a chip to filter the list below, click again to show all -->
+          <ion-card-content>
+            <ion-label color="medium">{{ store.i18n.session_col_status() }}</ion-label>
+            <div class="chips">
+              @for (status of statusOrder; track status) {
+                <ion-chip
+                  [color]="colorOf(status)"
+                  [outline]="store.selectedStatus() !== status"
+                  (click)="store.toggleStatusFilter(status)"
+                >
+                  <ion-label>{{ statusLabels()[status] }} ({{ store.statusCounts()[status] }})</ion-label>
+                </ion-chip>
+              }
+            </div>
+          </ion-card-content>
 
           <!-- currently logged-in users: click a chip to filter the list below -->
           @if (loggedInUsers().length > 0) {
@@ -114,15 +137,22 @@ import { AocSessionStore } from './aoc-session.store';
         } @else {
           <ion-list lines="inset">
             @for (session of sessions(); track session.okey) {
+              @let status = statusOf(session);
               <ion-item button (click)="showActions(session)">
-                <ion-label>{{ session.userEmail || store.i18n.session_anonymous() }}</ion-label>
-                <ion-label>{{ session.browser }}</ion-label>
-                <ion-label>{{ session.os }}</ion-label>
-                <ion-label>{{ formatDate(session.startedAt) }}</ion-label>
-                <ion-label>{{ formatDuration(session) }}</ion-label>
-                <ion-label>
-                  <ion-badge [color]="statusColor(session)">{{ statusLabel(session) }}</ion-badge>
-                </ion-label>
+                <div class="cols">
+                  <div class="c-status">
+                    <!-- the badge filters by its status instead of opening the actions -->
+                    <ion-badge
+                      class="filter-badge"
+                      [color]="colorOf(status)"
+                      (click)="$event.stopPropagation(); store.toggleStatusFilter(status)"
+                    >{{ statusLabels()[status] }}</ion-badge>
+                  </div>
+                  <div class="c-platform">{{ session.os }} / {{ session.browser }}</div>
+                  <div class="c-user">{{ session.userEmail || store.i18n.session_anonymous() }}</div>
+                  <div class="c-started">{{ formatTime(session) }}</div>
+                  <div class="c-version">{{ session.appVersion || '—' }}</div>
+                </div>
               </ion-item>
             }
           </ion-list>
@@ -131,6 +161,32 @@ import { AocSessionStore } from './aoc-session.store';
     </ion-content>
   `,
   styles: `
+    .cols {
+      display: grid;
+      grid-template-columns: 6.5rem 9rem minmax(0, 1fr) 12rem 5rem;
+      gap: 8px;
+      align-items: center;
+      width: 100%;
+      padding: 6px 0;
+    }
+    .cols > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .col-head {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0;
+      background: none;
+      border: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .filter-badge { cursor: pointer; }
+    @media (max-width: 767px) {
+      .cols { grid-template-columns: 5.5rem minmax(0, 1fr) 9rem; }
+      .c-platform, .c-version { display: none !important; }
+    }
     .chips {
       display: flex;
       flex-wrap: wrap;
@@ -161,6 +217,14 @@ export class AocSession {
     orphaned: this.store.i18n.session_status_orphaned(),
     ended: this.store.i18n.session_status_ended(),
   }));
+  protected readonly statusOrder = SESSION_STATUS_ORDER;
+  protected readonly columns = computed<{ field: SessionSortField; label: string }[]>(() => [
+    { field: 'status', label: this.store.i18n.session_col_status() },
+    { field: 'platform', label: this.store.i18n.session_col_platform() },
+    { field: 'user', label: this.store.i18n.session_col_user() },
+    { field: 'started', label: this.store.i18n.session_col_time() },
+    { field: 'version', label: this.store.i18n.session_col_version() },
+  ]);
   protected readonly statusOptions = computed(() => this.statusValues.map(v => this.statusLabels()[v]));
   protected readonly selectedStatusLabel = computed(() => this.statusLabels()[this.store.selectedStatus()]);
   protected onStatusChange(label: string): void {
@@ -211,24 +275,24 @@ export class AocSession {
   }
 
   /* ---------------- formatting ---------------- */
-  protected formatDate(sdt: string): string {
-    if (!sdt) return '—';
-    return convertDateFormatToString(sdt, DateFormat.StoreDateTime, DateFormat.ViewDateTime);
+  /** Start date/time plus duration in one field; a running session has no duration yet. */
+  protected formatTime(session: SessionModel): string {
+    if (!session.startedAt) return '—';
+    const started = convertDateFormatToString(session.startedAt, DateFormat.StoreDateTime, DateFormat.ViewDateTime);
+    return session.isActive ? started : `${started} · ${this.formatDuration(session.durationSeconds)}`;
   }
 
-  protected formatDuration(session: SessionModel): string {
-    if (session.isActive) return '—';
-    const s = session.durationSeconds;
+  private formatDuration(s: number): string {
     if (s < 60) return `${s}s`;
     if (s < 3600) return `${Math.floor(s / 60)}m`;
     return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
   }
 
-  protected statusLabel(session: SessionModel): string {
-    return this.statusLabels()[getSessionStatus(session, Date.now())];
+  protected statusOf(session: SessionModel): SessionStatus {
+    return getSessionStatus(session, Date.now());
   }
 
-  protected statusColor(session: SessionModel): string {
-    return getSessionStatusColor(getSessionStatus(session, Date.now()));
+  protected colorOf(status: SessionStatus): string {
+    return getSessionStatusColor(status);
   }
 }

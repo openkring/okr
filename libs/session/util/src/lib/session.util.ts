@@ -77,3 +77,43 @@ export function getSessionStatusColor(status: SessionStatus): string {
     case 'ended': return 'medium';
   }
 }
+
+/*-------------------------- sorting -------------------------------------*/
+export type SessionSortField = 'status' | 'platform' | 'user' | 'started' | 'version';
+
+/** Status order used for sorting: most alive first. */
+export const SESSION_STATUS_ORDER: readonly SessionStatus[] = ['active', 'stale', 'orphaned', 'ended'];
+
+/** Compare dotted version strings numerically ('1.9.0' < '1.10.0'); '' sorts before any version. */
+export function compareSessionVersions(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a) return -1;
+  if (!b) return 1;
+  const pa = a.split('.'), pb = b.split('.');
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (parseInt(pa[i] ?? '0', 10) || 0) - (parseInt(pb[i] ?? '0', 10) || 0);
+    if (diff !== 0) return diff;
+  }
+  return a.localeCompare(b);
+}
+
+/**
+ * Return a sorted copy of the sessions. Ties fall back to startedAt descending (newest first),
+ * so the order stays stable and meaningful within a group.
+ * @param nowMs current time in millis (status is derived from it; injected for testability)
+ */
+export function sortSessions(sessions: SessionModel[], field: SessionSortField, ascending: boolean, nowMs: number): SessionModel[] {
+  const dir = ascending ? 1 : -1;
+  const statusRank = (s: SessionModel) => SESSION_STATUS_ORDER.indexOf(getSessionStatus(s, nowMs));
+  const compare = (a: SessionModel, b: SessionModel): number => {
+    switch (field) {
+      case 'status': return statusRank(a) - statusRank(b);
+      case 'platform': return `${a.os} ${a.browser}`.localeCompare(`${b.os} ${b.browser}`);
+      // anonymous sessions (no email) sort after named users when ascending
+      case 'user': return (a.userEmail || '￿').localeCompare(b.userEmail || '￿');
+      case 'started': return a.startedAt.localeCompare(b.startedAt);
+      case 'version': return compareSessionVersions(a.appVersion ?? '', b.appVersion ?? '');
+    }
+  };
+  return [...sessions].sort((a, b) => (compare(a, b) * dir) || b.startedAt.localeCompare(a.startedAt));
+}

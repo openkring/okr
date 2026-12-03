@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SessionModel } from '@okr/shared-models';
-import { getLoggedInUsers, getSessionIndex, getSessionIndexInfo, getSessionStatus, getSessionStatusColor } from './session.util';
+import { compareSessionVersions, getLoggedInUsers, getSessionIndex, getSessionIndexInfo, getSessionStatus, getSessionStatusColor, sortSessions } from './session.util';
 
 function makeSession(partial: Partial<SessionModel>): SessionModel {
   const s = new SessionModel('t1');
@@ -106,5 +106,56 @@ describe('getSessionStatusColor', () => {
     expect(getSessionStatusColor('stale')).toBe('tertiary');
     expect(getSessionStatusColor('orphaned')).toBe('warning');
     expect(getSessionStatusColor('ended')).toBe('medium');
+  });
+});
+
+describe('compareSessionVersions', () => {
+  it('compares numerically, not lexically', () => {
+    expect(compareSessionVersions('1.9.0', '1.10.0')).toBeLessThan(0);
+    expect(compareSessionVersions('1.180.2', '1.180.10')).toBeLessThan(0);
+    expect(compareSessionVersions('2.0.0', '1.999.0')).toBeGreaterThan(0);
+    expect(compareSessionVersions('1.2.3', '1.2.3')).toBe(0);
+  });
+
+  it('sorts an unknown (empty) version before any version', () => {
+    expect(compareSessionVersions('', '1.0.0')).toBeLessThan(0);
+    expect(compareSessionVersions('1.0.0', '')).toBeGreaterThan(0);
+  });
+});
+
+describe('sortSessions', () => {
+  const now = new Date(2026, 11, 3, 12, 0, 0).getTime();
+  const a = makeSession({ okey: 'a', isActive: true, lastSeenAt: sdtMinutesBefore(now, 1), startedAt: '20261203100000', userEmail: 'zoe@x.ch', os: 'macos', browser: 'safari', appVersion: '1.10.0' });
+  const b = makeSession({ okey: 'b', isActive: false, lastSeenAt: sdtMinutesBefore(now, 1), startedAt: '20261203110000', userEmail: '', os: 'android', browser: 'chrome', appVersion: '1.9.0' });
+  const c = makeSession({ okey: 'c', isActive: true, lastSeenAt: sdtMinutesBefore(now, 20), startedAt: '20261203090000', userEmail: 'anna@x.ch', os: 'ios', browser: 'safari', appVersion: '' });
+  const keys = (list: SessionModel[]) => list.map(s => s.okey);
+
+  it('sorts by status from active to ended', () => {
+    expect(keys(sortSessions([b, c, a], 'status', true, now))).toEqual(['a', 'c', 'b']);
+    expect(keys(sortSessions([b, c, a], 'status', false, now))).toEqual(['b', 'c', 'a']);
+  });
+
+  it('sorts by os, then browser', () => {
+    expect(keys(sortSessions([a, b, c], 'platform', true, now))).toEqual(['b', 'c', 'a']);
+  });
+
+  it('sorts by user email, anonymous last when ascending', () => {
+    expect(keys(sortSessions([a, b, c], 'user', true, now))).toEqual(['c', 'a', 'b']);
+  });
+
+  it('sorts by start time', () => {
+    expect(keys(sortSessions([a, b, c], 'started', false, now))).toEqual(['b', 'a', 'c']);
+  });
+
+  it('sorts by version numerically', () => {
+    expect(keys(sortSessions([a, b, c], 'version', true, now))).toEqual(['c', 'b', 'a']);
+  });
+
+  it('breaks ties by newest start first and does not mutate the input', () => {
+    const x = makeSession({ okey: 'x', isActive: false, startedAt: '20261201000000' });
+    const y = makeSession({ okey: 'y', isActive: false, startedAt: '20261202000000' });
+    const input = [x, y];
+    expect(keys(sortSessions(input, 'status', true, now))).toEqual(['y', 'x']);
+    expect(keys(input)).toEqual(['x', 'y']);
   });
 });

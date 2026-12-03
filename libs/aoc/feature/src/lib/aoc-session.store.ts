@@ -14,7 +14,7 @@ import { PersonEditModal } from '@okr/subject-person-feature';
 import { DurationPickerModal } from '@okr/shared-ui';
 import { DateFormat, convertDateFormatToString, getTodayStr, subDuration } from '@okr/shared-util-core';
 import { exportCsv, getExportFileName, navigateByUrl, showToast } from '@okr/shared-util-angular';
-import { getLoggedInUsers, getSessionStatus, SessionStatus } from '@okr/session-util';
+import { getLoggedInUsers, getSessionStatus, SessionSortField, SessionStatus, sortSessions } from '@okr/session-util';
 import { AOC_I18N_KEYS } from '@okr/aoc-util';
 import { UserService } from '@okr/user-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
@@ -29,6 +29,8 @@ export type AocSessionState = {
   toDateTime: string;     // StoreDateTime upper bound; '' = open-ended (live "now"), so newly started sessions keep streaming in
   hiddenUserKeys: string[];
   hiddenAnonymous: boolean;   // hide all sessions without a userKey
+  sortField: SessionSortField;
+  sortAscending: boolean;
 };
 
 function lastWeekFrom(): string {
@@ -47,6 +49,8 @@ const initialState: AocSessionState = {
   toDateTime: '',
   hiddenUserKeys: [],
   hiddenAnonymous: false,
+  sortField: 'started',
+  sortAscending: false,   // newest first, as the query delivers them
 };
 
 export const AocSessionStore = signalStore(
@@ -95,7 +99,7 @@ export const AocSessionStore = signalStore(
       const hidden = new Set(state.hiddenUserKeys());
       const hideAnon = state.hiddenAnonymous();
       const userKey = state.selectedUserKey();
-      return state.allSessions().filter(s => {
+      const filtered = state.allSessions().filter(s => {
         if (!s.userKey && hideAnon) return false;
         if (s.userKey && hidden.has(s.userKey)) return false;
         if (userKey && s.userKey !== userKey) return false;
@@ -106,6 +110,14 @@ export const AocSessionStore = signalStore(
         }
         return true;
       });
+      return sortSessions(filtered, state.sortField(), state.sortAscending(), now);
+    }),
+    /** Number of sessions per status (over all loaded sessions), for the status filter chips. */
+    statusCounts: computed(() => {
+      const now = Date.now();
+      const counts: Record<SessionStatus, number> = { active: 0, stale: 0, orphaned: 0, ended: 0 };
+      for (const s of state.allSessions()) counts[getSessionStatus(s, now)]++;
+      return counts;
     }),
     activeCount: computed(() => state.allSessions().filter(s => s.isActive).length),
     uniqueUserCount: computed(() => new Set(state.allSessions().filter(s => s.userKey).map(s => s.userKey)).size),
@@ -126,6 +138,19 @@ export const AocSessionStore = signalStore(
     },
     setDuration(from: string, to: string): void {
       patchState(store, { fromDateTime: from, toDateTime: to });
+    },
+    /** Toggle the status filter; clicking the selected status again shows all statuses. */
+    toggleStatusFilter(status: SessionStatus): void {
+      patchState(store, { selectedStatus: store.selectedStatus() === status ? 'all' : status });
+    },
+    /** Sort by the given column; clicking the current sort column again flips the direction. */
+    setSort(field: SessionSortField): void {
+      if (store.sortField() === field) {
+        patchState(store, { sortAscending: !store.sortAscending() });
+      } else {
+        // time and version read naturally newest-first; text columns A→Z; status from active to ended
+        patchState(store, { sortField: field, sortAscending: !(field === 'started' || field === 'version') });
+      }
     },
     /** Toggle the list filter for a single user; clicking the selected chip again clears it. */
     toggleUserFilter(userKey: string): void {
@@ -160,10 +185,10 @@ export const AocSessionStore = signalStore(
         return;
       }
       const fmt = (sdt: string) => sdt ? convertDateFormatToString(sdt, DateFormat.StoreDateTime, DateFormat.ViewDateTime) : '';
-      const header = ['userEmail', 'browser', 'os', 'status', 'startedAt', 'endedAt', 'lastSeenAt', 'durationSeconds', 'userKey', 'okey'];
+      const header = ['userEmail', 'browser', 'os', 'appVersion', 'status', 'startedAt', 'endedAt', 'lastSeenAt', 'durationSeconds', 'userKey', 'okey'];
       const now = Date.now();
       const rows = sessions.map(s => [
-        s.userEmail, s.browser, s.os, getSessionStatus(s, now),
+        s.userEmail, s.browser, s.os, s.appVersion ?? '', getSessionStatus(s, now),
         fmt(s.startedAt), fmt(s.endedAt), fmt(s.lastSeenAt),
         String(s.durationSeconds), s.userKey, s.okey,
       ]);
@@ -176,6 +201,15 @@ export const AocSessionStore = signalStore(
       const modal = await store.modalController.create({
         component: SessionStatisticsModal,
         componentProps: { sessions: store.filteredSessions(), title: store.i18n.session_stats_title(), i18n: store.i18n },
+      });
+      await modal.present();
+    },
+
+    async showStatusInfo(): Promise<void> {
+      const { SessionStatusInfoModal } = await import('./session-status-info.modal');
+      const modal = await store.modalController.create({
+        component: SessionStatusInfoModal,
+        componentProps: { i18n: store.i18n },
       });
       await modal.present();
     },

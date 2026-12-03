@@ -50,6 +50,7 @@ export class SessionDetailModal {
       { label: i.session_col_user(), value: s.userEmail || i.session_anonymous() },
       { label: i.session_col_browser(), value: s.browser },
       { label: i.session_col_os(), value: s.os },
+      { label: i.session_col_version(), value: s.appVersion ?? '' },
       { label: i.session_col_status(), value: statusLabel },
       { label: i.session_col_started(), value: fmt(s.startedAt) },
       { label: 'Last seen', value: fmt(s.lastSeenAt) },

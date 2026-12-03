@@ -11,7 +11,10 @@
       "os": "OS",
       "started": "Avviata",
       "duration": "Durata",
-      "status": "Stato"
+      "status": "Stato",
+      "platform": "SO / Browser",
+      "time": "Inizio · Durata",
+      "version": "Versione"
     },
     "status": {
       "all": "Tutte",
@@ -58,6 +61,14 @@
       "title": "Scegliere il periodo",
       "from": "Da",
       "to": "A"
+    },
+    "info": {
+      "title": "Cosa significa lo stato?",
+      "intro": "Ogni sessione è una finestra dell’app aperta. Finché è aperta, l’app si fa viva ogni cinque minuti. Da qui deriva lo stato:",
+      "active": "L’app è aperta e si è fatta viva negli ultimi 10 minuti.",
+      "stale": "Nessun segnale da 10 a 30 minuti, ad esempio perché il dispositivo è in standby o senza connessione. Se l’app si fa di nuovo viva, la sessione torna attiva.",
+      "orphaned": "Nessun segnale da oltre 30 minuti senza che la sessione sia stata chiusa correttamente, ad esempio perché il browser si è bloccato o il dispositivo è stato spento. Queste sessioni vengono chiuse automaticamente ogni 30 minuti.",
+      "ended": "La sessione è conclusa: l’app è stata chiusa, messa in background o chiusa automaticamente. Solo ora se ne conosce la durata."
     }
   },
   "tag": {
