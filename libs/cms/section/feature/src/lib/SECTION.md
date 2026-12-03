@@ -71,6 +71,7 @@ Collection name: `sections`
 | (`slider`) | — | Not a section type since spec 1.182: the picker entry «Slider» is a preset (`createPickedSection`, `section-presets.util.ts`) that creates an article with one gallery block in the carousel layout. |
 | `table` | `TableConfig` | HTML table with an optional header row; stacks or scrolls in a narrow container; edited in the table editor (see Table Editor) |
 | `tasks` | `TasksConfig` | Task list for the current user |
+| `list` | `ListConfig` | Shared live checklist (entries in `listItems`, identity = section okey) |
 | `tracker` | `TrackerConfig` | GPS location tracker with configurable interval |
 | `video` | `VideoConfig` | YouTube or Vimeo player, or an album video; `aspectRatio` (absent = 16:9) |
 

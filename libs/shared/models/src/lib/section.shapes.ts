@@ -9,7 +9,7 @@ import type {
   FormSection, FormSectionConfig,
   HeroConfig, HeroSection, IconConfig, IframeConfig,
   IframeSection, FilesConfig, FilesSection, InvitationsConfig, InvitationsSection, MapConfig, WeatherConfig, WeatherSection, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterColumn, FooterConfig, FooterItem, FooterSection, MapSection, MemberAgeConfig, MemberAgeSection, MemberCatConfig, MemberCatSection, OrgchartConfig, OrgchartSection, PeopleConfig,
-  PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
+  PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ListConfig, ListSection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
   TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection
 } from "./section.model";
 import { ButtonAction } from './enums/button-action.enum';
@@ -575,6 +575,13 @@ export const TASKS_SECTION_SHAPE = {
   type: 'tasks' as const,
   properties: TASKS_CONFIG_SHAPE,
 } as TasksSection;
+
+export const LIST_CONFIG_SHAPE: ListConfig = { groupKey: '', showCompleted: true, allowClear: true };
+export const LIST_SECTION_SHAPE = {
+  ...BASE_SECTION_SHAPE,
+  type: 'list' as const,
+  properties: LIST_CONFIG_SHAPE,
+} as ListSection;
 
 export const ACTIVITIES_CONFIG_SHAPE: ActivitiesConfig = { moreUrl: '', maxItems: 5 };
 export const ACTIVITIES_SECTION_SHAPE = {
