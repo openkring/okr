@@ -7,14 +7,14 @@ Pages and store of the first-level (1LS, all clubs) and second-level (2LS, one c
 
 | Route | Component | What it does |
 | --- | --- | --- |
-| `uhu` | `UhuHomePage` | «Hilfe finden», «Meine Anfragen», the one-line intro; context menu «Mein Helferprofil» (operator: «Meldungen prüfen»). The library entry stays hidden until phase B. |
+| `uhu` | `UhuHomePage` | «Hilfe finden», «Meine Anfragen», the one-line intro; context menu with one profile entry per level, «Allgemein (alle Vereine)» (1LS) and «In unserem Verein» (2LS) (operator: «Meldungen prüfen»). The library entry stays hidden until phase B. |
 | `uhu/helpers` | `UhuHelperList` | Segment «Allgemein» (1LS) or «In unserem Verein» (2LS, admins first); filters topic, language, «Anruf möglich». A tap opens the profile; «Anfrage senden» opens the request form. |
 | `uhu/requests` | `UhuRequestList` | Segments «Ich frage» and «Ich helfe», grouped by state; per request an ActionSheet. |
 | `uhu/requests/:key` | `UhuRequestPage` | Detail: state, other person, channels, contact details once given, thanks and rating, two other helpers after a decline or expiry. |
-| `uhu/moderation` | `UhuModerationList` | Operator only: open reports, «Ausblenden» or «Verwerfen». |
+| `/aoc/uhu-moderation` | `UhuModerationList` | Operator only (`isOperator()`, not the block toggle): open reports with the reported profile, request or rating, «Ausblenden» or «Verwerfen». Route and AOC «Betrieb» card belong to the `aoc` block — the operator tenant does not enable UHU; there is no menu row. |
 
 Every page provides its own `UhuStore`. When the tenant does not list `uhu` in `enabledFeatures`, the pages show a
-note and nothing else.
+note and nothing else — except the moderation page, which is gated on `isOperator()` alone.
 
 ## Store
 
@@ -29,4 +29,10 @@ note and nothing else.
 - A request is checked with `checkSendRequest` first; its codes become toasts.
 - The modals of `@okr/social-uhu-ui` are imported statically (they inject no store). The profile host modal of this
   lib is loaded with `await import()`.
+- `editProfile(level)` loads the profile of that level, or builds a fresh one with `newHelperProfile` (offer fields
+  copied from the other level, never `isDefault2ls`). `UhuHelperService.save` applies `applyClubVisibility`: a 1LS
+  profile carries `homeTenant`/`homeTenantName` only with «Meinen Verein anzeigen».
+- Ratings are read in the helper's scope (`listForHelper`): 1LS under `uhu`, 2LS in the helper's club.
+- The profile modal dismisses with role `report` or `reportRating`; the store opens the report form.
+- `reportTargets` holds, per open report, what the moderator sees of the target (`describeReportTarget`).
 - «Chat öffnen» goes to `/private/chat/c-contentpage` with `selectedRoom` set to `matrixRoomId`.

@@ -282,6 +282,8 @@ export const AOC_HUB_I18N_KEYS = {
   card_emailEvents_effect: PFX + 'hub.card.emailEvents.effect',
   card_chatMaintenance_label: PFX + 'hub.card.chatMaintenance.label',
   card_chatMaintenance_effect: PFX + 'hub.card.chatMaintenance.effect',
+  card_uhuModeration_label: PFX + 'hub.card.uhuModeration.label',
+  card_uhuModeration_effect: PFX + 'hub.card.uhuModeration.effect',
   card_escalations_label: PFX + 'hub.card.escalations.label',
   card_escalations_effect: PFX + 'hub.card.escalations.effect',
   card_features_label: PFX + 'hub.card.features.label',

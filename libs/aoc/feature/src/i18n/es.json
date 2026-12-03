@@ -313,6 +313,10 @@
         "label": "Mantenimiento del chat (operador)",
         "effect": "Ordena las salas de chat y comprueba en qué app se ven."
       },
+      "uhuModeration": {
+        "label": "Denuncias «Users help users» (operador)",
+        "effect": "Muestra perfiles, solicitudes y valoraciones denunciados; puedes ocultarlos o descartar la denuncia."
+      },
       "escalations": {
         "label": "Escalaciones",
         "effect": "Muestra los avisos que alguien debe revisar con más detalle."

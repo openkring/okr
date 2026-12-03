@@ -313,6 +313,10 @@
         "label": "Chat maintenance (operator)",
         "effect": "Tidies up chat rooms and checks which app they are visible in."
       },
+      "uhuModeration": {
+        "label": "\"Users help users\" reports (operator)",
+        "effect": "Shows reported profiles, requests and ratings; you can hide them or dismiss the report."
+      },
       "escalations": {
         "label": "Escalations",
         "effect": "Shows reports that someone needs to look at more closely."

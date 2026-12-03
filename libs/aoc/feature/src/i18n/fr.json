@@ -313,6 +313,10 @@
         "label": "Maintenance du chat (opérateur)",
         "effect": "Range les salons de discussion et vérifie dans quelle app ils sont visibles."
       },
+      "uhuModeration": {
+        "label": "Signalements «Users help users» (exploitant)",
+        "effect": "Affiche les profils, demandes et évaluations signalés ; tu peux les masquer ou écarter le signalement."
+      },
       "escalations": {
         "label": "Escalades",
         "effect": "Montre les signalements que quelqu'un doit examiner de plus près."

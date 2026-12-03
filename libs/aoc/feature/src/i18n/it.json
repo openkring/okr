@@ -313,6 +313,10 @@
         "label": "Manutenzione chat (operatore)",
         "effect": "Riordina le stanze chat e controlla in quale app sono visibili."
       },
+      "uhuModeration": {
+        "label": "Segnalazioni «Users help users» (gestore)",
+        "effect": "Mostra profili, richieste e valutazioni segnalati; puoi nasconderli o archiviare la segnalazione."
+      },
       "escalations": {
         "label": "Escalation",
         "effect": "Mostra le segnalazioni che qualcuno deve esaminare più da vicino."

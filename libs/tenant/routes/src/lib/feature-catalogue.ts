@@ -196,6 +196,10 @@ const aoc: BlockRoutes = {
       { path: 'email',      canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocEmail) },
       { path: 'sessions',   canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocSession) },
       { path: 'status',     canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocStatus) },
+      // the UHU report queue (spec 1.188 §16), reached from the operator's «Betrieb» card. Here and not in the
+      // `uhu` block because the operator tenant does not enable UHU. `isAdminGuard()` lets an admin in; the page
+      // (and the rules and the `moderateUhu` callable) admit only the operator (admin of exactly ['bka']).
+      { path: 'uhu-moderation', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationList) },
       // `website` (`aoc-website`, «Website editieren») retired 2026-11-16 (spec 1.153 plan part 3, Task 11):
       // the published website is edited in the CMS sitemap; `websiteContent` is archived.
     ],
@@ -1997,8 +2001,8 @@ const marketplace: BlockRoutes = {
  *
  * ORDER IN `FEATURE_ROUTES` IS LOAD-BEARING: the block sits before `cms`, else `private/uhu/helpers` would match
  * `cms`'s `private/:id/:contextMenuName`. `uhu/requests/:key` follows `uhu/requests` (both `full`/exact, no clash).
- * `uhu/moderation` is the operator's report queue: `isAdminGuard()` lets an admin in, the page itself (and the
- * rules and the `moderateUhu` callable) admit only the operator (admin of exactly ['bka']).
+ * The operator's report queue is not here: it is the `aoc` block's `/aoc/uhu-moderation`, because the operator
+ * tenant does not enable UHU.
  */
 const uhu: BlockRoutes = {
   id: 'uhu',
@@ -2011,7 +2015,6 @@ const uhu: BlockRoutes = {
         { path: 'uhu/helpers', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuHelperList) },
         { path: 'uhu/requests', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestList) },
         { path: 'uhu/requests/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestPage) },
-        { path: 'uhu/moderation', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationList) },
       ],
     },
   ],

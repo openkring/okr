@@ -11,6 +11,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 
 import { OPERATOR_TENANT_ID } from '@okr/shared-util-core';
 import { isOperatorUserData } from '@okr/shared-util-functions';
+import { UHU_MODERATION_URL } from '@okr/social-uhu-util';
 
 import { mailContext, sendMarketplaceMail, subjectLine } from '../marketplace/mail';
 import { pushToPersons } from '../srv/push';
@@ -18,7 +19,7 @@ import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { bestEffort, MAIL_SECRETS, REGION } from './shared';
 
 const FN = 'onUhuReportCreated';
-const MODERATION_PATH = '/private/uhu/moderation';
+const MODERATION_PATH = UHU_MODERATION_URL;
 
 const TARGET_LABEL: Record<string, string> = { helper: 'ein Profil', request: 'eine Anfrage', rating: 'eine Bewertung' };
 

@@ -3737,9 +3737,9 @@ const marketplace: FeatureBlock = {
  * tenant admin ticks it at `/tenant/features`. `dependsOn: ['chat']` — accepting a request opens a DM.
  *
  * Menu: «UHU» and «Meine Anfragen» for every registered member under «Tools»; the page's context menu `c-uhu`
- * (`uhu-profile` «Mein Helferprofil», and `uhu-moderation` «Meldungen prüfen», the operator's report queue —
- * admin-gated, the page admits only the operator; the page builds its own action sheet today). The moderation row
- * is not under `aoc-menu`: that parent is owned by the `aoc` block alone (feature-blocks.spec).
+ * (`uhu-profile` «Mein Helferprofil»; the page builds its own action sheet today). The operator's report queue has
+ * no menu row — a menu row cannot be gated to the operator alone; it is the AOC hub's «Betrieb» card
+ * (`/aoc/uhu-moderation`, operator tenant only) and the operator-only entry in the page's action sheet.
  */
 const uhu: FeatureBlock = {
   id: 'uhu',
@@ -3756,7 +3756,6 @@ const uhu: FeatureBlock = {
     ]),
     { key: 'c-uhu', name: 'c-uhu', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'uhu-profile', name: 'uhu-profile', url: 'profile', action: 'call', roleNeeded: 'registered', icon: 'person', label: '@item.uhu-profile' },
-      { key: 'uhu-moderation', name: 'uhu-moderation', url: 'moderation', action: 'call', roleNeeded: 'admin', icon: 'flag', label: '@item.uhu-moderation' },
     ] },
   ],
 };

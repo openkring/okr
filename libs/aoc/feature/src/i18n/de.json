@@ -313,6 +313,10 @@
         "label": "Chat-Wartung (Betreiber)",
         "effect": "Räumt Chat-Räume auf und prüft, in welcher App sie sichtbar sind."
       },
+      "uhuModeration": {
+        "label": "Meldungen «Users help users» (Betreiber)",
+        "effect": "Zeigt gemeldete Profile, Anfragen und Bewertungen; du kannst sie ausblenden oder die Meldung verwerfen."
+      },
       "escalations": {
         "label": "Eskalationen",
         "effect": "Zeigt Meldungen, die jemand genauer anschauen muss."
