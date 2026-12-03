@@ -3466,6 +3466,9 @@ seed("users/uidUB2", {"tenants": ["ub"], "roles": {}, "firstName": "UB2", "perso
 seed("users/uidUC", {"tenants": ["ua"], "roles": {}, "firstName": "UC", "personKey": "pUC"})          # third person
 seed("users/uidUN", {"tenants": ["un"], "roles": {}, "firstName": "UN", "personKey": "pUN"})          # club with UHU off
 seed("users/uidUM", {"tenants": ["ua", "uhu"], "roles": {}, "firstName": "UM", "personKey": "pUM"})   # carries the marker
+# the clubs' default orgs (orgs/{tenantId}): the name a 1LS helper shows with showClub (final review item 12)
+seed("orgs/ua", {"tenants": ["ua"], "isArchived": False, "name": "Club A"})
+seed("orgs/ub", {"tenants": ["ub"], "isArchived": False, "name": "Club B"})
 UA, UB, UB2, UC, UN, UM = (jwt(u) for u in ("uidUA", "uidUB", "uidUB2", "uidUC", "uidUN", "uidUM"))
 OP = jwt("uidO")   # operator: admin of exactly ['bka'] (seeded above); bka has no app-config here
 
@@ -3555,6 +3558,24 @@ def test_uhu_1ls_create_with_club_needs_show_club():
     seed_free = req(DELETE, "uhu-helpers/pUC", token=OWNER)   # the R3 case created it
     return (seed_free in (200, 204)
             and not _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club A"), UC)
+            and _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club A", showClub=True), UC))
+# final review item 12: with showClub the club is one of the caller's, and its name is that club's default org name
+def test_uhu_1ls_show_club_cannot_claim_a_foreign_club():
+    return (not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ub", "homeTenantName": "Club B", "showClub": True}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "uhu", "homeTenantName": "Club A", "showClub": True}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "", "homeTenantName": "", "showClub": True}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Club A", "showClub": True}, UA))
+def test_uhu_1ls_show_club_name_cannot_be_forged():
+    return (not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Der beste Verein", "showClub": True}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"homeTenantName": "Der beste Verein"}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Club A", "showClub": True}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"isPaused": True}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"isPaused": False}, UA))
+def test_uhu_1ls_create_with_foreign_club_denied():
+    seed_free = req(DELETE, "uhu-helpers/pUC", token=OWNER)
+    return (seed_free in (200, 204)
+            and not _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ub", homeTenantName="Club B", showClub=True), UC)
+            and not _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club B", showClub=True), UC)
             and _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club A", showClub=True), UC))
 # R6 / R7: requests are written by callables and read by the two parties
 def test_uhu_r6_client_never_creates_a_request():

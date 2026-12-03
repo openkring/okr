@@ -1835,10 +1835,22 @@ service cloud.firestore {
       return data.tenants == ['uhu'];
     }
     // A 1LS profile is readable by every UHU club: it names the helper's club only with the opt-in showClub
-    // (spec 1.188 §13). A 2LS profile is a plain club document and keeps it.
-    function uhuHelperClubOk(d) {
-      return d.level != '1ls' || d.get('showClub', false) == true
-             || (d.get('homeTenant', '') == '' && d.get('homeTenantName', '') == '');
+    // (spec 1.188 §13). A 2LS profile is a plain club document and keeps it. With showClub the club is one of the
+    // caller's own (never the marker) and its name is that club's default org name (orgs/{tenantId}.name, what
+    // AppStore.defaultOrg shows) — no helper can claim a foreign club or a made-up name (final review item 12).
+    // `ts` is the caller's tenants, bound once by the caller of this function.
+    function uhuHelperClubOk(d, ts) {
+      return d.level != '1ls'
+             || (d.get('showClub', false) == true
+                 && d.get('homeTenant', '') in ts && d.homeTenant != 'uhu'
+                 && d.get('homeTenantName', '') == get(/databases/$(database)/documents/orgs/$(d.homeTenant)).data.get('name', ''))
+             || (d.get('showClub', false) != true && d.get('homeTenant', '') == '' && d.get('homeTenantName', '') == '');
+    }
+    // On update the club is checked only when showClub or the club fields change, so a later rename of the org
+    // does not block an unrelated update (pause, intro) of a profile that named the club correctly when it was set.
+    function uhuHelperClubUpdateOk(d, ts) {
+      return !d.diff(resource.data).affectedKeys().hasAny(['showClub', 'homeTenant', 'homeTenantName'])
+             || uhuHelperClubOk(d, ts);
     }
     // Trigger-maintained counters: absent or 0 on create (UhuHelperService.save strips them).
     function uhuCountersZero(d) {
@@ -1851,7 +1863,7 @@ service cloud.firestore {
       let pk = callerPersonKey();
       let d = request.resource.data;
       return uhuCallerFor(ts) && pk != '' && d.personKey == pk
-             && uhuCountersZero(d) && !('compensation' in d) && uhuHelperClubOk(d)
+             && uhuCountersZero(d) && !('compensation' in d) && uhuHelperClubOk(d, ts)
              && d.get('isDefault2ls', false) == false && d.get('isArchived', false) == false
              && ((d.level == '1ls' && isUhuShared(d) && id == pk
                   && d.get('conductAcceptedAt', '') is string && d.get('conductAcceptedAt', '') != ''
@@ -1861,12 +1873,13 @@ service cloud.firestore {
     // Update own profile: identity, scope, counters and the moderation/admin flags stay as stored
     // (diff, so resending an unchanged value is fine — save() sends the whole model minus counters).
     function uhuHelperUpdateOk() {
+      let ts = callerTenants();
       let pk = callerPersonKey();
       let d = request.resource.data;
       return pk != '' && resource.data.personKey == pk
              && !d.diff(resource.data).affectedKeys().hasAny(['tenants', 'level', 'personKey', 'thanksCount',
                   'ratingCount', 'ratingSum', 'isDefault2ls', 'isArchived'])
-             && !('compensation' in d) && uhuHelperClubOk(d)
+             && !('compensation' in d) && uhuHelperClubUpdateOk(d, ts)
              && (d.level != '1ls' || d.get('conductAcceptedAt', '') != '');
     }
     // The operator (moderator) reads any profile to judge a report on it (§16).
