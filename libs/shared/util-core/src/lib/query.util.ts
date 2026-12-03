@@ -26,6 +26,12 @@ import { DbQuery } from "@okr/shared-models";
  */
 export const SYSTEM_TENANT = 'system';
 
+/**
+ * Marker tenant of the cross-club «Users help users» scope (spec 1.188 §5). First-level helpers, requests,
+ * ratings and library entries carry `tenants: ['uhu']`; no real tenant has this id.
+ */
+export const UHU_TENANT = 'uhu';
+
 export function getRangeQuery(key: string, lowValue: number | string, highValue: number | string, isArchived = false): DbQuery[] {
   return [
     { key: 'isArchived', operator: '==', value: isArchived },
