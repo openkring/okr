@@ -24,14 +24,16 @@ import { iframeHeightCss } from '@okr/cms-section-util';
       <ion-card>
         <okr-optional-card-header [intro]="section()?.intro" [introPosition]="section()?.introPosition"  [title]="title()" [subTitle]="subTitle()" />
         <ion-card-content>
-          <iframe
-            [src]="url()"
-            [style.height]="height()"
-            [title]="title()"
-            allow="autoplay;fullscreen"
-            allowfullscreen
-            frameborder="0">
-          </iframe>
+          @if(url(); as url) {
+            <iframe
+              [src]="url"
+              [style.height]="height()"
+              [title]="title()"
+              allow="autoplay;fullscreen"
+              allowfullscreen
+              frameborder="0">
+            </iframe>
+          }
         </ion-card-content>
       </ion-card>
 
@@ -51,10 +53,11 @@ export class IframeSectionComponent {
   protected subTitle = computed(() => this.section()?.subTitle);
   // Only trust the editor-supplied URL after validating it against the embed
   // host allowlist (H-3) — otherwise a javascript:/data: or foreign-host URL
-  // would be stored XSS. An invalid URL renders an empty iframe.
+  // would be stored XSS. An invalid URL renders no iframe at all: binding a
+  // plain string to [src] makes Angular throw NG0904 on every CD pass (SC7-6).
   protected url = computed(() => {
     const safe = getSafeEmbedUrl(this.section()?.properties?.url);
-    return safe ? this.sanitizer.bypassSecurityTrustResourceUrl(safe) : '';
+    return safe ? this.sanitizer.bypassSecurityTrustResourceUrl(safe) : null;
   });
 }
 
