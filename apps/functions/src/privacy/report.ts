@@ -168,6 +168,9 @@ export const COLLECTION_LABELS: Record<string, string> = {
   'uhu-helpers': 'UHU-Helferprofil', // spec 1.188
   'uhu-requests': 'UHU-Hilfsanfragen',
   'uhu-reports': 'UHU-Meldungen',
+  'uhu-requests/contact': 'UHU-Kontaktangaben',
+  'uhu-ratings': 'UHU-Bewertungen',
+  'uhu-rating-queue': 'UHU-Bewertungen (noch nicht veröffentlicht)',
   'file-transfer-events': 'Dateitransfer-Protokoll',
   // Learning-room ratings (libs/content/learning/util/src/i18n/de.json: "Bewertung"); «Lernräume»
   // keeps them apart from the other rating-like rows of the export.

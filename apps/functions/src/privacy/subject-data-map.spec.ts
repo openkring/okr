@@ -746,6 +746,7 @@ describe('subject-data-map — collection names are constants, not literals', ()
     'websites/publishes', // websites/{siteId}/publishes, the publish log subcollection (no model, Admin SDK only)
     'carddavTokens', // contacts mirror app passwords (spec 1.159), Admin SDK only, no model class
     'contactsDavBooks/cards', // contactsDavBooks/{tenantId}/cards/{uid}, the rendered CardDAV book (spec 1.159), no model class
+    'uhu-requests/contact', // uhu-requests/{id}/private/contact (UhuRequestContact), a sub-document of a request
     'newsletterSignups', // pending double-opt-in sign-ups (spec 1.169), Admin SDK only; its type lives in functions, not shared-models
   ]);
 

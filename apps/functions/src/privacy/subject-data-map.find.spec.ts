@@ -303,6 +303,7 @@ describe('find() query shapes', () => {
       'courses/finance': 'courses', // finance/settings is reached through the tenant's courses
       esignAudit: 'deletions',
       'websites/publishes': 'publishes', // collection group of the websites publish log
+      'uhu-requests/contact': 'uhu-requests', // private/contact of a request, reached through the subject's requests (spec 1.188)
       'contactsDavBooks/cards': 'contactsDavBooks', // contactsDavBooks/{tenantId}/cards, reached through the tenant's book (spec 1.159)
     };
     for (const e of SUBJECT_DATA_MAP) {

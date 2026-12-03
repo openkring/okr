@@ -2050,8 +2050,7 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     // `find` (name, tenant and free-text description cleared; the title stays, it is part of the helper's
     // record of what was asked), the subject as HELPER is `anonymizeArrayItems` (only their own key and name
     // go, so the requester's data is not touched). The name becomes the erasure pseudonym, not the spec's
-    // «ehemaliges Mitglied». The private/contact sub-document is deleted by onUhuRequestWritten when the
-    // request closes; see the `gap: uhu-request-contact` line below for the window before that.
+    // «ehemaliges Mitglied». The private/contact sub-document has its own row, `uhu-requests/contact`.
     collection: 'uhu-requests',
     dataClass: 'communication',
     tier: 'T4',
@@ -2081,6 +2080,64 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     onExport: 'full',
     onErasure: 'anonymize',
     anonymizeFields: ['reporterPersonKey'],
+    retention: CLUB_RECORD,
+  },
+  {
+    // The contact sub-document `uhu-requests/{id}/private/contact` (`helperContact`: the helper's e-mail or phone,
+    // given to the requester). Reached through the requests the subject is in, as requester OR helper, because the
+    // contact carries no person key of its own. Deleted on either party's erasure: onUhuRequestWritten only deletes
+    // it when a request ends, so an open or accepted request would otherwise keep an erased helper's address
+    // readable. The request's tenants decide the scope (the shared `uhu` scope or the caller's tenant).
+    collection: 'uhu-requests/contact',
+    dataClass: 'contact',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-requests').where('requesterPersonKey', '==', c.personKey),   // the requests; `resolve` reaches their contacts
+    resolve: async (c: SubjectCtx) => {
+      const requests = db().collection('uhu-requests');
+      const [asRequester, asHelper] = await Promise.all([
+        requests.where('requesterPersonKey', '==', c.personKey).get(),
+        requests.where('helperPersonKey', '==', c.personKey).get(),
+      ]);
+      const own = new Map<string, QueryDocumentSnapshot>();
+      for (const doc of [...asRequester.docs, ...asHelper.docs]) {
+        const tenants = (doc.get('tenants') as string[] | undefined) ?? [];
+        if (tenants.some((t) => t === 'uhu' || t === c.tenantId)) own.set(doc.id, doc);
+      }
+      const contacts = await Promise.all([...own.values()].map((doc) => doc.ref.collection('private').doc('contact').get()));
+      return contacts.filter((snap) => snap.exists) as unknown as QueryDocumentSnapshot[];
+    },
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: CLUB_RECORD,
+  },
+  {
+    // Ratings are ABOUT the helper (`helperKey` = the helper document id: `<personKey>` for the 1LS profile,
+    // `<tenantId>.<personKey>` for the 2LS one, see helperDocId). The text is the helper's own reputation data;
+    // on the helper's erasure the published ratings and anything still queued are deleted, and exported in full.
+    // Nothing here names the rater: the queue carries no request key and no requester (rate.ts), so the
+    // requester's side has nothing to erase.
+    collection: 'uhu-ratings',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-ratings').where('helperKey', 'in', [c.personKey, `${c.tenantId}.${c.personKey}`]),
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: CLUB_RECORD,
+  },
+  {
+    // Functions-only queue of ratings not yet published; same helper link and same handling as `uhu-ratings`.
+    collection: 'uhu-rating-queue',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-rating-queue').where('helperKey', 'in', [c.personKey, `${c.tenantId}.${c.personKey}`]),
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'delete',
     retention: CLUB_RECORD,
   },
 
@@ -2188,18 +2245,10 @@ export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: Subject
 //   record it was derived from.
 // gap: listing-images — documents with folderKeys `listing.<okey>` (the pictures of a listing, spec 1.183) are
 //   not cleaned up when the listing is erased (phase A): no row reaches them, they stay in the album and storage.
-// not personal data: uhu-ratings — a published rating (1.188 §9): helperKey, stars, text, month, topic. Written only
-//   by the nightly job from the queue, in batches, with a random id and no request key, requester or time of day, so
-//   it cannot be linked to the person who rated.
-// not personal data: uhu-rating-queue — functions-only queue of ratings not yet published (helper, stars, text,
-//   topic, month, queue date). Deliberately carries no request key and no requester, so no subject lookup exists.
 // not personal data: uhu-rated — functions-only «already rated» markers: an empty document under
-//   sha256(requestKey + secret). No time, no key, no person.
+//   sha256(requestKey + secret). No time, no key, no person: nobody without the secret can tell which request it marks.
 // gap: uhu-library — the library of videos and guides (phase B, 1.188): `authorPersonKey` / `authorName` name the
 //   author. Phase A writes none; add a row (anonymise the author fields) with phase B.
-// gap: uhu-request-contact — the private/contact sub-document of a UHU request (`helperContact`, the helper's
-//   off-platform contact) is deleted by onUhuRequestWritten when the request ends (declined, cancelled, expired,
-//   closed) but no row reaches it while the request is still open.
 // gap: marketplace-placement — the private/placement sub-document of a listing (phase C, `takerName`) has no row
 //   yet; phase A writes none. Add one (anonymise `takerName`) with phase C.
 // not personal data: marketplace-boards — a board's name, kinds and settings (1.183); no author or subject field.

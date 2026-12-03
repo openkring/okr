@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from 'vitest';
+import { SUBJECT_DATA_MAP, resolveDocs } from './subject-data-map';
+import { NON_PERSONAL_COLLECTIONS } from './audit/allowlist';
+
+// Users help users (spec 1.188 §13/§14): the rows beyond the three main collections.
+const REQUESTS: Record<string, { id: string; tenants: string[]; contact: boolean }[]> = {
+  requesterPersonKey: [{ id: 'r1', tenants: ['uhu'], contact: true }, { id: 'r2', tenants: ['other'], contact: true }],
+  helperPersonKey: [{ id: 'r3', tenants: ['TENANT-1'], contact: true }, { id: 'r1', tenants: ['uhu'], contact: true }, { id: 'r4', tenants: ['uhu'], contact: false }],
+};
+
+vi.mock('firebase-admin/firestore', () => {
+  const requestDoc = (r: { id: string; tenants: string[]; contact: boolean }) => ({
+    id: r.id,
+    get: (f: string) => (f === 'tenants' ? r.tenants : undefined),
+    ref: { collection: (sub: string) => ({ doc: (d: string) => ({ get: async () => ({ exists: r.contact, id: d, ref: { path: `uhu-requests/${r.id}/${sub}/${d}` } }) }) }) },
+  });
+  class Q {
+    constructor(public name: string, public preds: unknown[][] = []) {}
+    where(...a: unknown[]) { return new Q(this.name, [...this.preds, a]); }
+    async get() {
+      const field = this.preds[0]?.[0] as string;
+      return { docs: (REQUESTS[field] ?? []).map(requestDoc) };
+    }
+  }
+  return {
+    getFirestore: () => ({ collection: (n: string) => new Q(n), collectionGroup: (n: string) => new Q(n) }),
+    FieldPath: { documentId: () => '__name__' },
+    Filter: { where: (f: string, op: string, v: unknown) => ({ t: 'where', f, op, v }), or: (...c: unknown[]) => ({ t: 'or', c }), and: (...c: unknown[]) => ({ t: 'and', c }) },
+  };
+});
+
+const CTX = { uid: 'U', personKey: 'PK', parentKey: 'person.PK', tenantId: 'TENANT-1', email: 'a@b.ch' };
+const row = (name: string) => SUBJECT_DATA_MAP.find((e) => e.collection === name);
+
+describe('UHU rows', () => {
+  it('deletes and exports the ratings about the helper, queue included', () => {
+    for (const name of ['uhu-ratings', 'uhu-rating-queue']) {
+      const e = row(name);
+      expect(e, name).toBeDefined();
+      expect(e?.onErasure).toBe('delete');
+      expect(e?.onExport).toBe('full');
+      const q = e?.find(CTX) as unknown as { preds: unknown[][] };
+      expect(q.preds[0]).toEqual(['helperKey', 'in', ['PK', 'TENANT-1.PK']]);
+      expect(NON_PERSONAL_COLLECTIONS.has(name), `${name} must not be exempt`).toBe(false);
+    }
+  });
+
+  it('keeps uhu-rated non-personal: an empty marker under a salted hash of the request key', () => {
+    expect(row('uhu-rated')).toBeUndefined();
+    expect(NON_PERSONAL_COLLECTIONS.has('uhu-rated')).toBe(true);
+  });
+
+  it('deletes and exports the contact of every request the subject is in, as requester or helper', async () => {
+    const e = row('uhu-requests/contact');
+    expect(e).toBeDefined();
+    expect(e?.onErasure).toBe('delete');
+    expect(e?.onExport).toBe('full');
+    const docs = await resolveDocs(e!, CTX);
+    // r1 once (requester and helper), r3 (own tenant); r2 is another tenant, r4 has no contact
+    expect(docs.map((d) => d.ref.path).sort()).toEqual(['uhu-requests/r1/private/contact', 'uhu-requests/r3/private/contact']);
+  });
+});
