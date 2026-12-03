@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const names = ['handleMembershipMatrixSync', 'handlePinboardSourceMembership', 'handleMembershipAccountSync', 'handleMembershipExit'];
+const names = ['handleMembershipMatrixSync', 'handlePinboardSourceMembership', 'handleMembershipAccountSync', 'handleMembershipExit', 'handleGroupMemberKeys'];
 const calls = vi.hoisted(() => ({ fns: {} as Record<string, ReturnType<typeof vi.fn>> }));
 
 vi.mock('firebase-functions/v2/firestore', () => ({
@@ -13,6 +13,7 @@ vi.mock('../matrix-simple/membership-sync', () => ({ handleMembershipMatrixSync:
 vi.mock('../matrix-simple/pinboard', () => ({ handlePinboardSourceMembership: (e: unknown) => calls.fns['handlePinboardSourceMembership'](e) }));
 vi.mock('../auth/account-sync', () => ({ handleMembershipAccountSync: (e: unknown) => calls.fns['handleMembershipAccountSync'](e) }));
 vi.mock('../member-fee/exit-settlement.trigger', () => ({ handleMembershipExit: (e: unknown) => calls.fns['handleMembershipExit'](e) }));
+vi.mock('../group/group-member-keys.handler', () => ({ handleGroupMemberKeys: (e: unknown) => calls.fns['handleGroupMemberKeys'](e) }));
 
 import { MEMBERSHIP_HANDLERS, onMembershipDocWritten } from './on-membership-doc-written';
 
@@ -24,7 +25,7 @@ describe('memberships trigger', () => {
   });
 
   it('lists exactly the four handlers in order', () => {
-    expect(MEMBERSHIP_HANDLERS.map((h) => h.name)).toEqual(['matrixSync', 'pinboardSource', 'accountSync', 'exitSettlement']);
+    expect(MEMBERSHIP_HANDLERS.map((h) => h.name)).toEqual(['matrixSync', 'pinboardSource', 'accountSync', 'exitSettlement', 'groupMemberKeys']);
   });
 
   it('passes the same event object to every handler', async () => {

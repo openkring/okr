@@ -9,6 +9,7 @@ import { runDepartureCleanup } from '../trip/departure';
 import { runTrackerExpiry } from '../trip/tracker-expiry';
 import { runRoomPostPolicySweep } from '../matrix-simple/post-policy-sync';
 import { runExpiredMembershipSweep } from '../auth/account-sync';
+import { runGroupMemberKeysReconcile } from '../group/group-member-keys.handler';
 import { runPinboardSweep } from '../matrix-simple/pinboard';
 import { runBillScanReap } from '../ocr/reap-bill-scans';
 import { runPrivacyExportReap } from '../privacy/reap-exports';
@@ -51,6 +52,8 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'departureCleanup', run: runDepartureCleanup }, // spec 1.158: stale activeTripKey safety net
   { name: 'roomPostPolicySweep', run: runRoomPostPolicySweep },
   { name: 'expiredMembershipSweep', run: runExpiredMembershipSweep },
+  // spec 1.195: memberships that ended yesterday leave groups.memberKeys without any write
+  { name: 'groupMemberKeysReconcile', run: runGroupMemberKeysReconcile },
   { name: 'pinboardSweep', run: runPinboardSweep },
   { name: 'billScanReap', run: runBillScanReap },
   { name: 'privacyExportReap', run: runPrivacyExportReap },
