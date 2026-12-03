@@ -3,8 +3,9 @@
 // rateUhuHelp (spec 1.188 §9): the requester rates a finished request once. Anonymous by construction:
 //   - «already rated» is the functions-only document `uhu-rated/{sha256(requestKey + UHU_RATING_SECRET)}`, an
 //     empty document — no time, no key, no person; without the secret nobody can tell which request it marks;
-//   - the rating goes to the functions-only queue `uhu-rating-queue` with helper, stars, text, topic, month and
-//     the queue date only — never the request key, the requester or a time of day. The nightly job publishes
+//   - the rating goes to the functions-only queue `uhu-rating-queue` with helper, scope, stars, text, topic, month
+//     and the queue date only — never the request key, the requester or a time of day. The scope (`tenants`) is
+//     `['uhu']` for a 1LS request and the club for a 2LS one: a 2LS rating stays inside its club (§13). The nightly job publishes
 //     the queue in batches (uhuMaintenance), so neither counters nor createTime line up with one request;
 //   - nothing is written to the request, which the helper can read.
 // getUhuRequestState tells the requester (only) whether their request is rated, for the «Bewerten» action.
@@ -15,7 +16,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 import { UhuRatedCollection, UhuRatingQueueCollection, UhuRequestCollection, type UhuRequestModel } from '@okr/shared-models';
-import { ratingMonth, UHU_RATING_TEXT_MAX } from '@okr/social-uhu-util';
+import { ratingMonth, UHU_RATING_TEXT_MAX, uhuRatingScope } from '@okr/social-uhu-util';
 
 import { checkRateLimit } from '../matrix-simple/shared';
 import { readKey, readText, REGION, requireAuthUid, requireUhuCaller, toRequest, UHU_FINISHED_STATES, uhuRatingSecret, type UhuCaller } from './shared';
@@ -50,6 +51,12 @@ export async function handleRateUhuHelp(request: CallableRequest<Record<string, 
 
   const r = await requesterOnly(key, caller);
   if (!(UHU_FINISHED_STATES as readonly string[]).includes(r.state)) throw new HttpsError('failed-precondition', 'notFinished');
+  let tenants: string[];
+  try {
+    tenants = uhuRatingScope(r.level, r.tenants?.[0] ?? '');
+  } catch {
+    throw new HttpsError('failed-precondition', 'Request has no club.');
+  }
 
   const db = getFirestore();
   const markerRef = db.collection(UhuRatedCollection).doc(ratedMarkerId(key, uhuRatingSecret.value()));
@@ -59,6 +66,7 @@ export async function handleRateUhuHelp(request: CallableRequest<Record<string, 
     tx.create(markerRef, {});
     tx.create(queueRef, {
       helperKey: r.helperKey,
+      tenants,
       stars,
       text,
       topicKey: r.topicKey,

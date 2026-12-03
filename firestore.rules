@@ -1825,8 +1825,20 @@ service cloud.firestore {
       let ts = callerTenants();
       return uhuCallerFor(ts) && uhuEnabledFor(ts);
     }
+    // A 2LS doc (helper, rating) read like a plain club doc; a caller carrying the marker never passes
+    // (belongsToTenant alone would let a ['scs', 'uhu'] caller read every 1LS doc).
+    function uhuClubReadOk(data) {
+      let ts = callerTenants();
+      return !ts.hasAny(['uhu']) && data.tenants.hasAny(ts);
+    }
     function isUhuShared(data) {
       return data.tenants == ['uhu'];
+    }
+    // A 1LS profile is readable by every UHU club: it names the helper's club only with the opt-in showClub
+    // (spec 1.188 §13). A 2LS profile is a plain club document and keeps it.
+    function uhuHelperClubOk(d) {
+      return d.level != '1ls' || d.get('showClub', false) == true
+             || (d.get('homeTenant', '') == '' && d.get('homeTenantName', '') == '');
     }
     // Trigger-maintained counters: absent or 0 on create (UhuHelperService.save strips them).
     function uhuCountersZero(d) {
@@ -1839,7 +1851,7 @@ service cloud.firestore {
       let pk = callerPersonKey();
       let d = request.resource.data;
       return uhuCallerFor(ts) && pk != '' && d.personKey == pk
-             && uhuCountersZero(d) && !('compensation' in d)
+             && uhuCountersZero(d) && !('compensation' in d) && uhuHelperClubOk(d)
              && d.get('isDefault2ls', false) == false && d.get('isArchived', false) == false
              && ((d.level == '1ls' && isUhuShared(d) && id == pk
                   && d.get('conductAcceptedAt', '') is string && d.get('conductAcceptedAt', '') != ''
@@ -1854,14 +1866,16 @@ service cloud.firestore {
       return pk != '' && resource.data.personKey == pk
              && !d.diff(resource.data).affectedKeys().hasAny(['tenants', 'level', 'personKey', 'thanksCount',
                   'ratingCount', 'ratingSum', 'isDefault2ls', 'isArchived'])
-             && !('compensation' in d)
+             && !('compensation' in d) && uhuHelperClubOk(d)
              && (d.level != '1ls' || d.get('conductAcceptedAt', '') != '');
     }
+    // The operator (moderator) reads any profile to judge a report on it (§16).
     match /uhu-helpers/{id} {
       allow read: if userExists()
                     && (resource == null
                         || (resource.data.tenants.hasAny(['uhu']) && uhuReaderOk())
-                        || belongsToTenant(resource.data));
+                        || uhuClubReadOk(resource.data)
+                        || isOperator());
       allow create: if uhuHelperCreateOk(id);
       allow update: if uhuHelperUpdateOk();
       allow delete: if callerPersonKey() != '' && resource.data.personKey == callerPersonKey();
@@ -1875,6 +1889,11 @@ service cloud.firestore {
     function uhuRequestData(requestId) {
       return get(/databases/$(database)/documents/uhu-requests/$(requestId)).data;
     }
+    // answeredAt / doneAt: unchanged, or a StoreDateTime (yyyyMMddHHmmss, 14 digits) — the nightly job reads doneAt.
+    function uhuStampOk(before, after, f) {
+      let v = after.get(f, '');
+      return v == before.get(f, '') || (v is string && v.matches('[0-9]{14}'));
+    }
     // The client transitions of isClientTransition (@okr/social-uhu-util): requested → declined (helper),
     // requested|accepted → cancelled (requester), accepted → done (either). Only state/answeredAt/doneAt change.
     function uhuTransitionAllowed(before, after) {
@@ -1884,6 +1903,7 @@ service cloud.firestore {
       let from = before.state;
       let to = after.state;
       return after.diff(before).affectedKeys().hasOnly(['state', 'answeredAt', 'doneAt'])
+             && uhuStampOk(before, after, 'answeredAt') && uhuStampOk(before, after, 'doneAt')
              && ((from == 'requested' && to == 'declined' && isHelper)
                  || (from in ['requested', 'accepted'] && to == 'cancelled' && isRequester)
                  || (from == 'accepted' && to == 'done' && (isRequester || isHelper)));
@@ -1909,10 +1929,14 @@ service cloud.firestore {
         allow delete: if callerPersonKey() != '' && uhuRequestData(requestId).helperPersonKey == callerPersonKey();
       }
     }
-    // Ratings: written only by the nightly job. Read by any UHU reader, marker docs only; listForHelper
-    // carries `tenants array-contains 'uhu'`, which proves the doc check for the list.
+    // Ratings: written only by the nightly job. A 1LS rating (['uhu']) is read by any UHU reader; a 2LS rating
+    // carries its club and stays inside it (§13), read like a plain club doc. listForHelper carries
+    // `tenants array-contains <scope>`, which proves the doc check for the list. The operator reads any rating
+    // to judge a report on it (§16).
     match /uhu-ratings/{id} {
-      allow read: if uhuReaderOk() && resource.data.tenants.hasAny(['uhu']);
+      allow read: if (resource.data.tenants.hasAny(['uhu']) && uhuReaderOk())
+                    || uhuClubReadOk(resource.data)
+                    || isOperator();
       allow write: if false;
     }
     // Reports: a UHU caller reports as themselves; only moderators (operator) read them.

@@ -9,6 +9,9 @@
 //      days). Per such helper ONE batch writes every rating to `uhu-ratings` (random id, no request, no
 //      requester, no time), increments ratingCount/ratingSum once and deletes the queue items, so a crash
 //      cannot publish twice. Items of an archived or missing helper are deleted without publishing.
+//      The rating's tenants come from the HELPER doc (immutable level and tenants): `['uhu']` for a 1LS helper,
+//      the club for a 2LS one, so a 2LS rating never reaches the shared scope (§13), whatever the queue item's
+//      own `tenants` say.
 // A failing request or helper never stops the others.
 
 import { logger } from 'firebase-functions/v2';
@@ -17,7 +20,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import {
   UhuHelperCollection, UhuRatingCollection, UhuRatingQueueCollection, UhuRatingModel, UhuRequestCollection, type UhuRequestModel,
 } from '@okr/shared-models';
-import { getMaintenanceAction, selectRatingsToPublish } from '@okr/social-uhu-util';
+import { getMaintenanceAction, selectRatingsToPublish, uhuRatingScope } from '@okr/social-uhu-util';
 
 import { storeDateTimeInZurich } from '../ledger/ledger-balance.util';
 import { pushToPersons } from '../srv/push';
@@ -28,7 +31,8 @@ const CONTEXT = 'uhuMaintenance';
 /** Queue items published per helper and night; a longer queue continues the next night. */
 export const UHU_RATING_BATCH_MAX = 150;
 
-interface QueueItem { helperKey: string; stars: number; text: string; month: string; topicKey: string; queuedAt: string }
+/** A pending rating (functions-only `uhu-rating-queue`, written by rateUhuHelp). `tenants` is the scope it was rated in. */
+interface QueueItem { helperKey: string; tenants?: string[]; stars: number; text: string; month: string; topicKey: string; queuedAt: string }
 
 export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; expired: number; closed: number; published: number; discarded: number; failed: number }> {
   const db = getFirestore();
@@ -84,9 +88,12 @@ export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; 
         continue;
       }
       if (!due.has(helperKey)) continue;
+      const level = helper['level'] === '2ls' ? '2ls' : '1ls';
+      const helperTenants = Array.isArray(helper['tenants']) ? (helper['tenants'] as string[]) : [];
+      const tenants = uhuRatingScope(level, helperTenants[0] ?? '');
       const slice = entries.slice(0, UHU_RATING_BATCH_MAX);
       for (const e of slice) {
-        const rating = Object.assign(new UhuRatingModel(), { helperKey, stars: e.stars, text: e.text, month: e.month, topicKey: e.topicKey }) as unknown as Record<string, unknown>;
+        const rating = Object.assign(new UhuRatingModel(), { helperKey, tenants, stars: e.stars, text: e.text, month: e.month, topicKey: e.topicKey }) as unknown as Record<string, unknown>;
         delete rating['okey'];
         batch.set(db.collection(UhuRatingCollection).doc(), rating);
         batch.delete(e.ref);

@@ -3453,5 +3453,177 @@ for fn in mandate_tests:
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
 
+# ------------------------------- users help users (spec 1.188 §6, §12, §13, §16) ---
+# The rows of planning/reference/uhu-rules-matrix.md (R1–R12) plus the final-review fixes: 2LS ratings stay in
+# their club, a 1LS profile names the club only with showClub, the operator reads every target, request
+# stamps are StoreDateTimes. Clubs: ua (no enabledFeatures = on), ub (lists uhu), un (UHU off).
+seed("app-config/ua", {"tenantId": "ua", "appTitle": "UA"})
+seed("app-config/ub", {"tenantId": "ub", "appTitle": "UB", "enabledFeatures": ["uhu", "chat"]})
+seed("app-config/un", {"tenantId": "un", "appTitle": "UN", "enabledFeatures": ["calevent"]})
+seed("users/uidUA", {"tenants": ["ua"], "roles": {}, "firstName": "UA", "personKey": "pUA"})          # 1LS helper
+seed("users/uidUB", {"tenants": ["ub"], "roles": {"admin": True}, "firstName": "UB", "personKey": "pUB"})  # requester, 2LS helper
+seed("users/uidUB2", {"tenants": ["ub"], "roles": {}, "firstName": "UB2", "personKey": "pUB2"})       # member of ub
+seed("users/uidUC", {"tenants": ["ua"], "roles": {}, "firstName": "UC", "personKey": "pUC"})          # third person
+seed("users/uidUN", {"tenants": ["un"], "roles": {}, "firstName": "UN", "personKey": "pUN"})          # club with UHU off
+seed("users/uidUM", {"tenants": ["ua", "uhu"], "roles": {}, "firstName": "UM", "personKey": "pUM"})   # carries the marker
+UA, UB, UB2, UC, UN, UM = (jwt(u) for u in ("uidUA", "uidUB", "uidUB2", "uidUC", "uidUN", "uidUM"))
+OP = jwt("uidO")   # operator: admin of exactly ['bka'] (seeded above); bka has no app-config here
+
+def uhu_helper(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "index": "", "level": "1ls", "personKey": "pUC", "displayName": "U C.",
+         "homeTenant": "", "homeTenantName": "", "showClub": False, "avatarKey": "", "intro": "", "topicKeys": ["cms"],
+         "languages": ["de"], "channels": ["chat"], "externalChannelLabel": "", "availability": "", "isPaused": False,
+         "isDefault2ls": False, "conductAcceptedAt": "20261201120000", "createdAt": "20261201120000"}
+    d.update(extra)
+    return d
+def uhu_request(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "level": "1ls", "helperKey": "pUA", "helperPersonKey": "pUA", "helperName": "U A.",
+         "requesterPersonKey": "pUB", "requesterName": "U B", "requesterTenant": "", "topicKey": "cms", "title": "Kalender",
+         "description": "Serie", "preferredChannels": ["chat"], "allowsScreenSharing": False, "state": "requested",
+         "matrixRoomId": "", "hours": 0, "amountDue": 0, "paymentKey": "", "thankedAt": "", "createdAt": "20261201120000",
+         "answeredAt": "", "doneAt": ""}
+    d.update(extra)
+    return d
+def uhu_rating(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "helperKey": "pUA", "stars": 4, "text": "gut", "month": "2026-11", "topicKey": "cms"}
+    d.update(extra)
+    return d
+def uhu_report(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "target": "helper", "targetKey": "pUA", "reason": "spam", "text": "",
+         "reporterPersonKey": "pUA", "state": "open", "createdAt": "20261201120000"}
+    d.update(extra)
+    return d
+
+seed("uhu-helpers/pUA", uhu_helper(personKey="pUA", displayName="U A."))
+seed("uhu-helpers/ub.pUB", uhu_helper(tenants=["ub"], level="2ls", personKey="pUB", isDefault2ls=True, homeTenant="ub",
+                                      homeTenantName="Club B", conductAcceptedAt=""))
+seed("uhu-requests/rq1", uhu_request())
+seed("uhu-requests/rqDecline", uhu_request())
+seed("uhu-requests/rqDone", uhu_request(state="accepted"))
+seed("uhu-requests/rq1/private/contact", {"helperContact": "a@b.ch", "channel": "email", "label": ""})
+seed("uhu-ratings/rt1", uhu_rating())
+seed("uhu-ratings/rt2", uhu_rating(tenants=["ub"], helperKey="ub.pUB", text="hilft im Club B"))
+seed("uhu-reports/rp1", uhu_report())
+
+def _ok(code, method=GET):
+    return code in (200, 201) or (method == GET and code == 404)
+def _uhu_get(path, token):
+    return _ok(req(GET, path, token=token))
+def _uhu_create(coll, doc_id, d, token):
+    return _ok(req(POST, f"{coll}?documentId={doc_id}", token=token, data=body(d)), POST)
+def _uhu_patch(path, fields, token):
+    return _ok(req(PATCH, path, token=token, data=body(fields), mask=list(fields)), PATCH)
+def _uhu_list(coll, filters, token, order_by=None):
+    return field_query(coll, filters, token=token, order_by=order_by) == 200
+LIST_1LS = [("tenants", "ARRAY_CONTAINS", "uhu"), ("level", "EQUAL", "1ls"), ("isPaused", "EQUAL", False), ("isArchived", "EQUAL", False)]
+
+# R1 / R2: the feature gate (field absent = on) and the marker caller
+def test_uhu_r1_reader_with_feature_on_reads_1ls():
+    return (_uhu_get("uhu-helpers/pUA", UC) and _uhu_list("uhu-helpers", LIST_1LS, UC)
+            and _uhu_get("uhu-helpers/pUA", UB) and _uhu_list("uhu-helpers", LIST_1LS, UB))
+def test_uhu_r2_club_with_feature_off_denied():
+    return (not _uhu_get("uhu-helpers/pUA", UN) and not _uhu_list("uhu-helpers", LIST_1LS, UN)
+            and not _uhu_get("uhu-ratings/rt1", UN))
+def test_uhu_marker_caller_refused():
+    return (not _uhu_get("uhu-helpers/pUA", UM) and not _uhu_get("uhu-ratings/rt1", UM)
+            and not _uhu_create("uhu-helpers", "pUM", uhu_helper(personKey="pUM"), UM))
+# R3 / R5: own profile under its deterministic id
+def test_uhu_r3_create_own_1ls_only():
+    return (_uhu_create("uhu-helpers", "pUC", uhu_helper(), UC)
+            and not _uhu_create("uhu-helpers", "pUN", uhu_helper(personKey="pUN"), UC)
+            and not _uhu_create("uhu-helpers", "pUN", uhu_helper(personKey="pUN"), UN))   # club with UHU off
+def test_uhu_r5_2ls_only_in_own_club():
+    two = dict(level="2ls", personKey="pUB2", conductAcceptedAt="")
+    return (_uhu_create("uhu-helpers", "ub.pUB2", uhu_helper(tenants=["ub"], homeTenant="ub", **two), UB2)
+            and not _uhu_create("uhu-helpers", "ua.pUB2", uhu_helper(tenants=["ua"], **two), UB2)
+            and not _uhu_create("uhu-helpers", "ua.pUB2b", uhu_helper(tenants=["ub"], **two), UB2))
+def test_uhu_create_never_default_2ls_or_counters():
+    return (not _uhu_create("uhu-helpers", "ua.pUA", uhu_helper(tenants=["ua"], level="2ls", personKey="pUA", isDefault2ls=True), UA)
+            and not _uhu_create("uhu-helpers", "ua.pUA", uhu_helper(tenants=["ua"], level="2ls", personKey="pUA", thanksCount=3), UA))
+# R4: counters are function-only
+def test_uhu_r4_counters_function_only():
+    return (not _uhu_patch("uhu-helpers/pUA", {"thanksCount": 5}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"ratingCount": 1, "ratingSum": 5}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"intro": "Ich helfe gern."}, UA))
+# final review item 2: a 1LS profile names the club only with showClub
+def test_uhu_1ls_club_only_with_show_club():
+    return (not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Club A"}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Club A", "showClub": True}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"showClub": False}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"showClub": False, "homeTenant": "", "homeTenantName": ""}, UA))
+def test_uhu_1ls_create_with_club_needs_show_club():
+    seed_free = req(DELETE, "uhu-helpers/pUC", token=OWNER)   # the R3 case created it
+    return (seed_free in (200, 204)
+            and not _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club A"), UC)
+            and _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club A", showClub=True), UC))
+# R6 / R7: requests are written by callables and read by the two parties
+def test_uhu_r6_client_never_creates_a_request():
+    return not _uhu_create("uhu-requests", "rqNew", uhu_request(), UB)
+def test_uhu_r7_foreign_request_unreadable():
+    return (not _uhu_get("uhu-requests/rq1", UC)
+            and not _uhu_list("uhu-requests", [("requesterPersonKey", "EQUAL", "pUB")], UC)
+            and _uhu_get("uhu-requests/rq1", UB) and _uhu_get("uhu-requests/rq1", UA)
+            and _uhu_list("uhu-requests", [("requesterPersonKey", "EQUAL", "pUB")], UB)
+            and _uhu_list("uhu-requests", [("helperPersonKey", "EQUAL", "pUA")], UA))
+# R8 and final review item 11: the client transitions, with StoreDateTime stamps
+def test_uhu_r8_no_client_accept():
+    return not _uhu_patch("uhu-requests/rq1", {"state": "accepted"}, UA)
+def test_uhu_stamps_are_store_date_times():
+    return (not _uhu_patch("uhu-requests/rqDecline", {"state": "declined", "answeredAt": "gestern"}, UA)
+            and not _uhu_patch("uhu-requests/rqDone", {"state": "done", "doneAt": 20261201}, UB)
+            and not _uhu_patch("uhu-requests/rqDone", {"state": "done", "doneAt": "2026120112"}, UB)
+            and _uhu_patch("uhu-requests/rqDone", {"state": "done", "doneAt": "20261201130000"}, UB)
+            and _uhu_patch("uhu-requests/rqDecline", {"state": "declined", "answeredAt": "20261201130000"}, UA))
+# R9: the marker on any other collection
+def test_uhu_r9_marker_refused_elsewhere():
+    task = {"isArchived": False, "shareKey": "", "name": "N", "author": {"key": "pE", "name1": "E"}, "state": "planned", "completionDate": ""}
+    return (not _uhu_create("tasks", "uhuMarkerTask", {**task, "tenants": ["t1", "uhu"]}, E)
+            and not _uhu_create("kiosk-status", "uidUA", {"uid": "uidUA", "tenants": ["ua", "uhu"]}, UA)
+            and _uhu_create("kiosk-status", "uidUC", {"uid": "uidUC", "tenants": ["ua"]}, UC))
+# R10: the contact sub-document
+def test_uhu_r10_contact_two_parties_only():
+    return (_uhu_get("uhu-requests/rq1/private/contact", UB) and _uhu_get("uhu-requests/rq1/private/contact", UA)
+            and not _uhu_get("uhu-requests/rq1/private/contact", UC))
+# R11: ratings are written by the nightly job only
+def test_uhu_r11_client_never_writes_ratings():
+    return (not _uhu_create("uhu-ratings", "rtNew", uhu_rating(), UB)
+            and not _uhu_patch("uhu-ratings/rt1", {"stars": 1}, UA)
+            and not _uhu_create("uhu-ratings", "rtNew2", uhu_rating(), OP))
+# final review item 1: a 2LS rating stays inside its club
+def test_uhu_2ls_rating_stays_in_its_club():
+    list_2ls = [("tenants", "ARRAY_CONTAINS", "ub"), ("helperKey", "EQUAL", "ub.pUB"), ("isArchived", "EQUAL", False)]
+    list_1ls = [("tenants", "ARRAY_CONTAINS", "uhu"), ("helperKey", "EQUAL", "pUA"), ("isArchived", "EQUAL", False)]
+    return (_uhu_get("uhu-ratings/rt2", UB2) and _uhu_list("uhu-ratings", list_2ls, UB2)
+            and not _uhu_get("uhu-ratings/rt2", UA) and not _uhu_list("uhu-ratings", list_2ls, UA)
+            and _uhu_get("uhu-ratings/rt1", UA) and _uhu_list("uhu-ratings", list_1ls, UB))
+def test_uhu_2ls_profile_stays_in_its_club():
+    return _uhu_get("uhu-helpers/ub.pUB", UB2) and not _uhu_get("uhu-helpers/ub.pUB", UA)
+# R12 and reports: create as oneself in the marker scope, read by the operator only
+def test_uhu_r12_reports_operator_only():
+    open_list = [("state", "EQUAL", "open")]
+    return (not _uhu_list("uhu-reports", open_list, UA) and not _uhu_get("uhu-reports/rp1", UA)
+            and not _uhu_list("uhu-reports", open_list, D)          # a tenant admin is not the operator
+            and _uhu_list("uhu-reports", open_list, OP) and _uhu_get("uhu-reports/rp1", OP))
+def test_uhu_report_shape():
+    return (_uhu_create("uhu-reports", "rpA", uhu_report(), UA)
+            and not _uhu_create("uhu-reports", "rpB", uhu_report(reporterPersonKey="pUC"), UA)
+            and not _uhu_create("uhu-reports", "rpC", uhu_report(tenants=["ua"]), UA)
+            and not _uhu_create("uhu-reports", "rpD", uhu_report(state="resolved"), UA)
+            and not _uhu_patch("uhu-reports/rp1", {"state": "resolved"}, UA))
+# final review item 5: the operator reads every reported target, also without UHU in bka
+def test_uhu_operator_reads_reported_targets():
+    return (_uhu_get("uhu-helpers/pUA", OP) and _uhu_get("uhu-helpers/ub.pUB", OP)
+            and _uhu_get("uhu-requests/rq1", OP) and _uhu_get("uhu-ratings/rt1", OP) and _uhu_get("uhu-ratings/rt2", OP))
+# functions-only collections
+def test_uhu_functions_only_collections():
+    return (not _uhu_get("uhu-rating-queue/x", UA) and not _uhu_create("uhu-rating-queue", "x", {"helperKey": "pUA"}, UA)
+            and not _uhu_get("uhu-rated/x", UA) and not _uhu_create("uhu-rated", "x", {}, UA))
+
+uhu_tests = [v for k, v in list(globals().items()) if k.startswith("test_uhu_") and callable(v)]
+for fn in uhu_tests:
+    ok = bool(fn())
+    passed += ok; failed += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
+
 print(f"\n{passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

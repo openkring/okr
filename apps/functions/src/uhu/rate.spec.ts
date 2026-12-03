@@ -49,10 +49,16 @@ describe('rateUhuHelp', () => {
     expect(store[`uhu-rated/${marker}`]).toEqual({});
     expect(queue()).toHaveLength(1);
     const item = queue()[0][1];
-    expect(item).toEqual({ helperKey: 'helperP', stars: 4, text: 'Sehr hilfreich', topicKey: 'chat', month: '2026-11', queuedAt: '20261115' });
+    expect(item).toEqual({ helperKey: 'helperP', tenants: ['uhu'], stars: 4, text: 'Sehr hilfreich', topicKey: 'chat', month: '2026-11', queuedAt: '20261115' });
     expect(item).not.toHaveProperty('requestKey');
     expect(item).not.toHaveProperty('requesterPersonKey');
     expect(store['uhu-requests/r1']).toEqual(before);
+  });
+
+  it('queues the rating of a 2LS request inside its club, never in the shared scope (final review item 1)', async () => {
+    store['uhu-requests/r1'] = { ...request, tenants: ['scs'], level: '2ls', helperKey: 'scs.helperP' };
+    await rate('req');
+    expect(queue()[0][1]).toMatchObject({ helperKey: 'scs.helperP', tenants: ['scs'] });
   });
 
   it('refuses a second rating', async () => {

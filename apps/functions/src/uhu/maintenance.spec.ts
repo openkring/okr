@@ -98,4 +98,21 @@ describe('runUhuMaintenance', () => {
     expect(Object.keys(store).filter((k) => k.startsWith('uhu-rating'))).toHaveLength(0);
     expect(store['uhu-helpers/arch']).toMatchObject({ ratingCount: 0, ratingSum: 0 });
   });
+
+  it('publishes the ratings of a 2LS helper inside the club (final review item 1)', async () => {
+    store['uhu-helpers/scs.helperP'] = { tenants: ['scs'], level: '2ls', personKey: 'helperP', isArchived: false, ratingCount: 0, ratingSum: 0 };
+    store['uhu-rating-queue/c1'] = { ...queued('scs.helperP', 5, '20261210'), tenants: ['scs'] };
+    store['uhu-rating-queue/c2'] = queued('scs.helperP', 2, '20261210'); // an item without tenants: the helper doc decides
+    expect(await runUhuMaintenance(NOW)).toMatchObject({ published: 2 });
+    const ratings = Object.entries(store).filter(([k]) => k.startsWith('uhu-ratings/')).map(([, v]) => v);
+    expect(ratings.map((r) => r['tenants'])).toEqual([['scs'], ['scs']]);
+  });
+
+  it('never publishes a rating of a 2LS helper into the shared scope, whatever the queue item says', async () => {
+    store['uhu-helpers/scs.helperP'] = { tenants: ['scs'], level: '2ls', personKey: 'helperP', isArchived: false, ratingCount: 0, ratingSum: 0 };
+    store['uhu-rating-queue/c1'] = { ...queued('scs.helperP', 5, '20261126'), tenants: ['uhu'] };
+    await runUhuMaintenance(NOW);
+    const ratings = Object.entries(store).filter(([k]) => k.startsWith('uhu-ratings/')).map(([, v]) => v);
+    expect(ratings.map((r) => r['tenants'])).toEqual([['scs']]);
+  });
 });

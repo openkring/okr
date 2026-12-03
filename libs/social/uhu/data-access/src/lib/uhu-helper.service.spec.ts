@@ -85,4 +85,29 @@ describe('UhuHelperService.save', () => {
     expect(firestore.createObject).not.toHaveBeenCalled();
     expect(firestore.updateObject).not.toHaveBeenCalled();
   });
+
+  it('stores no club on a 1LS profile without showClub (final review item 2)', async () => {
+    const h = Object.assign(helper('1ls', []), { homeTenant: 'scs', homeTenantName: 'Seeclub', showClub: false });
+    await service.save(h, { tenants: ['scs'] } as never, 'Seeclub');
+    const data = firestore.createObject.mock.calls[0][2];
+    expect(data.homeTenant).toBe('');
+    expect(data.homeTenantName).toBe('');
+  });
+
+  it('stores the own club on a 1LS profile with showClub', async () => {
+    const h = Object.assign(helper('1ls', []), { showClub: true });
+    await service.save(h, { tenants: ['scs'] } as never, 'Seeclub Stäfa');
+    const data = firestore.createObject.mock.calls[0][2];
+    expect(data.homeTenant).toBe('scs');
+    expect(data.homeTenantName).toBe('Seeclub Stäfa');
+  });
+
+  it('clears the club on an update that turns showClub off', async () => {
+    firestore.readObjectStrict.mockResolvedValueOnce(helper('1ls', ['uhu']));
+    const h = Object.assign(helper('1ls', ['uhu']), { homeTenant: 'scs', homeTenantName: 'Seeclub', showClub: false });
+    await service.save(h, { tenants: ['scs'] } as never, 'Seeclub');
+    const data = firestore.updateObject.mock.calls[0][2];
+    expect(data.homeTenant).toBe('');
+    expect(data.homeTenantName).toBe('');
+  });
 });

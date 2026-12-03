@@ -4,7 +4,7 @@ import { combineLatest, map, Observable } from 'rxjs';
 import { FirestoreService } from '@okr/shared-data-access';
 import { UhuHelperCollection, UhuHelperModel, UserModel } from '@okr/shared-models';
 import { UHU_TENANT, zurichStoreDateTime } from '@okr/shared-util-core';
-import { helperDocId, normalizeHelper } from '@okr/social-uhu-util';
+import { applyClubVisibility, helperDocId, normalizeHelper } from '@okr/social-uhu-util';
 
 /** Helper profiles (`uhu-helpers`): 1LS in the marker tenant `uhu`, 2LS in the club tenant. */
 @Injectable({ providedIn: 'root' })
@@ -51,11 +51,16 @@ export class UhuHelperService {
    * Create or update a profile under its deterministic document id. The tenants are set here (the
    * model defaults to `[]`): 1LS `['uhu']`, 2LS `[tenantId]`. The counters are trigger-maintained and
    * never written by the client; an existing profile is updated, so its counters survive.
+   * A 1LS profile is readable by every UHU club: it names the helper's club (`clubName`, the default org's name)
+   * only with the opt-in `showClub`, else `homeTenant`/`homeTenantName` are '' (applyClubVisibility; the rules
+   * deny anything else).
    */
-  public async save(helper: UhuHelperModel, currentUser: UserModel | undefined): Promise<string | undefined> {
+  public async save(helper: UhuHelperModel, currentUser: UserModel | undefined, clubName = ''): Promise<string | undefined> {
     const tenantId = helper.level === '2ls' ? (helper.tenants[0] ?? currentUser?.tenants?.[0] ?? '') : UHU_TENANT;
     const docId = helperDocId(helper.level, helper.personKey, tenantId);
-    const normalized = normalizeHelper({ ...helper, tenants: [helper.level === '2ls' ? tenantId : UHU_TENANT] });
+    const club = helper.level === '2ls' ? tenantId : (currentUser?.tenants?.[0] ?? '');
+    const normalized = applyClubVisibility(
+      normalizeHelper({ ...helper, tenants: [helper.level === '2ls' ? tenantId : UHU_TENANT] }), club, clubName);
     const { okey: _okey, thanksCount: _t, ratingCount: _c, ratingSum: _s, ...data } = normalized;
     void _okey; void _t; void _c; void _s;
     // Strict server read: null = confirmed missing; a failed read rejects and nothing is written
