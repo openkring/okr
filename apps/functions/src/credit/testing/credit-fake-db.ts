@@ -1,5 +1,5 @@
 // A small in-memory Firestore for the credit, billing, newsletter and mailing specs: doc get/set/create/update, getAll,
-// collection add, simple collection queries (where ==, ranges, array-contains; dotted field paths; select is a no-op), delete, batched writes, set with merge, FieldValue.arrayUnion/arrayRemove, and transactions with optimistic
+// collection add, simple collection queries (where ==, in, ranges, array-contains; dotted field paths; select is a no-op), delete, batched writes, set with merge, FieldValue.arrayUnion/arrayRemove/increment, and transactions with optimistic
 // concurrency like Firestore (versions per document, recorded on get, checked at commit, retried on conflict).
 // Test-only: imported by *.spec.ts, never by production code.
 import type { Firestore } from 'firebase-admin/firestore';
@@ -15,6 +15,7 @@ function merged(prev: Doc | undefined, patch: Doc): Doc {
     const current = Array.isArray(out[key]) ? (out[key] as unknown[]) : [];
     if (t?.methodName === 'FieldValue.arrayUnion') out[key] = [...current, ...(t.elements ?? []).filter((e) => !current.includes(e))];
     else if (t?.methodName === 'FieldValue.arrayRemove') out[key] = current.filter((e) => !(t.elements ?? []).includes(e));
+    else if (t?.methodName === 'FieldValue.increment') out[key] = (Number(out[key]) || 0) + Number((t as { operand?: number }).operand ?? 0);
     else out[key] = value;
   }
   return out;

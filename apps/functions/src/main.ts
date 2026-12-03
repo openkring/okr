@@ -63,6 +63,7 @@ import * as Content from './content';
 import * as Contract from './contract';
 import * as Journal from './journal';
 import * as Marketplace from './marketplace';
+import * as uhu from './uhu';
 
 // For local development: firebase emulators:start --only functions
 
@@ -625,6 +626,14 @@ export { importNewsletterSubscribers } from './newsletter/import';   // admin-on
 export const onListingWritten = Marketplace.onListingWritten;
 export const onListingCommentCreated = Marketplace.onListingCommentCreated;
 export const onInquiryCreated = Marketplace.onInquiryCreated;
+
+// Users help users (UHU, spec 1.188 phase A): the only writers of requests, the thanks counter, the rating queue and moderation
+export const sendUhuRequest = uhu.sendUhuRequest;   // new request: server-set tenants/names/channels, open limits in one transaction, push + mail the helper
+export const acceptUhuRequest = uhu.acceptUhuRequest;   // helper accepts: bot-created DM with both clubs in the marker, then state accepted
+export const thankUhuHelp = uhu.thankUhuHelp;   // requester thanks once: thankedAt + thanksCount, note into the DM, push
+export const rateUhuHelp = uhu.rateUhuHelp;   // requester rates once: empty uhu-rated marker + anonymous uhu-rating-queue item
+export const getUhuRequestState = uhu.getUhuRequestState;   // requester only: is the request rated (the «Bewerten» action)
+export const moderateUhu = uhu.moderateUhu;   // operator: hide (archive; rating counters back) or dismiss a report
 
 // macOS file sync (spec 1.190): App Check token for the Node sync program, which has no reCAPTCHA
 export { mintFileSyncAppCheckToken } from './file-sync/mint-app-check-token';
