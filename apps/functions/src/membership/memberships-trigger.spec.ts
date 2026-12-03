@@ -24,7 +24,7 @@ describe('memberships trigger', () => {
     for (const n of names) calls.fns[n] = vi.fn().mockResolvedValue(undefined);
   });
 
-  it('lists exactly the four handlers in order', () => {
+  it('lists exactly the five handlers in order', () => {
     expect(MEMBERSHIP_HANDLERS.map((h) => h.name)).toEqual(['matrixSync', 'pinboardSource', 'accountSync', 'exitSettlement', 'groupMemberKeys']);
   });
 

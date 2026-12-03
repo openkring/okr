@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { affectedGroupKeys, groupMemberKeys, groupsToReconcile } from './group-member-keys';
+import { affectedGroupKeys, groupMemberKeys, groupsToReconcile, reconcileWindowStart } from './group-member-keys';
 
 const TODAY = '20261203';
-const person = { orgModelType: 'group', memberModelType: 'person', isArchived: false, dateOfExit: '' } as const;
+const T1 = ['t1'];
+const person = { orgModelType: 'group', memberModelType: 'person', isArchived: false, dateOfExit: '', tenants: T1 } as const;
 
 describe('groupMemberKeys', () => {
   it('keeps active members only, drops empty and duplicate keys, sorts', () => {
@@ -18,20 +19,38 @@ describe('groupMemberKeys', () => {
         { ...person, memberKey: 'pA' },
       ],
       TODAY,
+      T1,
     );
     expect(keys).toEqual(['pA', 'pB']);
   });
 
   it('keeps the exact case (two keys differing in case stay two keys)', () => {
-    expect(groupMemberKeys([{ ...person, memberKey: 'pab' }, { ...person, memberKey: 'PaB' }], TODAY)).toEqual(['PaB', 'pab']);
+    expect(groupMemberKeys([{ ...person, memberKey: 'pab' }, { ...person, memberKey: 'PaB' }], TODAY, T1)).toEqual(['PaB', 'pab']);
   });
 
   it('treats a missing dateOfExit as no exit', () => {
-    expect(groupMemberKeys([{ ...person, memberKey: 'pA', dateOfExit: undefined as never }], TODAY)).toEqual(['pA']);
+    expect(groupMemberKeys([{ ...person, memberKey: 'pA', dateOfExit: undefined as never }], TODAY, T1)).toEqual(['pA']);
   });
 
   it('returns [] for no memberships', () => {
-    expect(groupMemberKeys([], TODAY)).toEqual([]);
+    expect(groupMemberKeys([], TODAY, T1)).toEqual([]);
+  });
+
+  it('drops a membership of another tenant', () => {
+    expect(groupMemberKeys([{ ...person, memberKey: 'pX', tenants: ['t2'] }], TODAY, T1)).toEqual([]);
+  });
+
+  it('keeps a membership that shares one of its tenants with the group', () => {
+    expect(groupMemberKeys([{ ...person, memberKey: 'pA', tenants: ['t1', 't2'] }], TODAY, T1)).toEqual(['pA']);
+  });
+
+  it('drops a membership without tenants', () => {
+    expect(groupMemberKeys([{ ...person, memberKey: 'pA', tenants: undefined as never }], TODAY, T1)).toEqual([]);
+    expect(groupMemberKeys([{ ...person, memberKey: 'pA', tenants: [] }], TODAY, T1)).toEqual([]);
+  });
+
+  it('counts nobody when the group has no tenants', () => {
+    expect(groupMemberKeys([{ ...person, memberKey: 'pA' }], TODAY, undefined)).toEqual([]);
   });
 });
 
@@ -56,14 +75,37 @@ describe('affectedGroupKeys', () => {
   });
 });
 
+describe('reconcileWindowStart', () => {
+  it('is today minus 7 days, across a month boundary', () => {
+    expect(reconcileWindowStart('20261203')).toBe('20261126');
+  });
+});
+
 describe('groupsToReconcile', () => {
   it('returns the distinct group keys, skipping orgs', () => {
     expect(
-      groupsToReconcile([
-        { orgKey: 'g1', orgModelType: 'group' },
-        { orgKey: 'g1', orgModelType: 'group' },
-        { orgKey: 'o1', orgModelType: 'org' },
-      ]),
+      groupsToReconcile(
+        [
+          { orgKey: 'g1', orgModelType: 'group', dateOfExit: '20261202' },
+          { orgKey: 'g1', orgModelType: 'group', dateOfExit: '20261201' },
+          { orgKey: 'o1', orgModelType: 'org', dateOfExit: '20261202' },
+        ],
+        TODAY,
+      ),
+    ).toEqual(['g1']);
+  });
+
+  it('catches up on exits up to 7 days back (missed nightly runs)', () => {
+    expect(
+      groupsToReconcile(
+        [
+          { orgKey: 'g1', orgModelType: 'group', dateOfExit: '20261126' }, // window start: included
+          { orgKey: 'g2', orgModelType: 'group', dateOfExit: '20261125' }, // before the window
+          { orgKey: 'g3', orgModelType: 'group', dateOfExit: TODAY }, // still active today
+          { orgKey: 'g4', orgModelType: 'group', dateOfExit: '' },
+        ],
+        TODAY,
+      ),
     ).toEqual(['g1']);
   });
 });

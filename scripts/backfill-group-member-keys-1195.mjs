@@ -1,8 +1,8 @@
 /**
  * ONE-TIME BACKFILL (spec 1.195 §4.3, §8) — sets `memberKeys` on every `groups` doc: the exact-case
  * `memberKey`s of the group's active person memberships (not archived, orgModelType 'group',
- * memberModelType 'person', no dateOfExit or dateOfExit >= today), empty and duplicate keys
- * dropped, sorted.
+ * memberModelType 'person', no dateOfExit or dateOfExit >= today) that share a tenant with the
+ * group, empty and duplicate keys dropped, sorted.
  *
  * WHY: firestore.rules grant list access to callers whose person key is in `groups/{key}.memberKeys`.
  * The `groupMemberKeys` handler of `onMembershipDocWritten` plus the nightly
@@ -23,14 +23,24 @@
 
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { format } from 'date-fns';
 
 const apply = process.argv.includes('--apply');
 const BATCH_SIZE = 400;
 
-/** StoreDate (yyyyMMdd) in Europe/Zurich, the club's calendar day. */
+/**
+ * Today as StoreDate (yyyyMMdd) on the local clock — the same semantics as
+ * getTodayStr(DateFormat.StoreDate) in @okr/shared-util-core (date-fns format of new Date()), which
+ * the Cloud Functions use. A .mjs script cannot import the TS lib, so it calls date-fns directly.
+ */
 function todayStoreDate() {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  return parts.replaceAll('-', '');
+  return format(new Date(), 'yyyyMMdd');
+}
+
+/** True when the membership shares at least one tenant with the group; missing tenants never match. */
+function sharesTenant(membershipTenants, groupTenants) {
+  if (!Array.isArray(membershipTenants) || !Array.isArray(groupTenants)) return false;
+  return membershipTenants.some((t) => typeof t === 'string' && t !== '' && groupTenants.includes(t));
 }
 
 function isActiveGroupMembership(m, today) {
@@ -39,11 +49,13 @@ function isActiveGroupMembership(m, today) {
   return exit === '' || exit >= today;
 }
 
-function groupMemberKeys(memberships, today) {
+function groupMemberKeys(memberships, today, groupTenants) {
   const keys = new Set();
   for (const m of memberships) {
     const key = m.memberKey;
-    if (typeof key === 'string' && key !== '' && isActiveGroupMembership(m, today)) keys.add(key);
+    if (typeof key !== 'string' || key === '') continue;
+    if (!sharesTenant(m.tenants, groupTenants)) continue;
+    if (isActiveGroupMembership(m, today)) keys.add(key);
   }
   return [...keys].sort();
 }
@@ -73,7 +85,7 @@ async function main() {
   const todo = [];
   for (const doc of groups.docs) {
     const current = doc.get('memberKeys');
-    const next = groupMemberKeys(byGroup.get(doc.id) ?? [], today);
+    const next = groupMemberKeys(byGroup.get(doc.id) ?? [], today, doc.get('tenants'));
     if (needsUpdate(current, next)) {
       todo.push({ ref: doc.ref, next });
       console.log(`  UPDATE ${doc.id} (${current === undefined ? 'absent' : current.length} → ${next.length})`);
