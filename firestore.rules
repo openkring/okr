@@ -977,7 +977,8 @@ service cloud.firestore {
       allow create: if tenantCreate()
                      || (request.resource.data.scope == 'auth'
                           && request.resource.data.author.key == ''
-                          && request.resource.data.tenants.size() == 1);
+                          && request.resource.data.tenants.size() == 1
+                          && !request.resource.data.tenants.hasAny(['uhu']));
       allow update: if tenantUpdate();
       allow delete: if tenantDelete();
     }
@@ -1353,7 +1354,8 @@ service cloud.firestore {
       allow read: if userExists() && (resource == null || isDiaryOwner(resource.data));
       allow create: if userExists() && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
       allow update: if userExists() && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
-                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data);
+                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
+                      && !request.resource.data.tenants.hasAny(['uhu']);
       allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
     }
     // A non-existent album may be read (createModel's existence check, the archived-album
@@ -1364,7 +1366,8 @@ service cloud.firestore {
                       || isDiaryOwner(resource.data));
       allow create: if userExists() && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
       allow update: if userExists() && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
-                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data);
+                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
+                      && !request.resource.data.tenants.hasAny(['uhu']);
       allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
     }
     // Hörtraining (spec 2026-09-28-hearing-quiz-spec.md). The content tree is authored in the
@@ -1443,7 +1446,8 @@ service cloud.firestore {
                       && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
       allow update: if userExists() && uid == request.auth.uid
                       && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
-                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data);
+                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
+                      && !request.resource.data.tenants.hasAny(['uhu']);
       allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
     }
     match /diaryImports/{id} {
@@ -1801,8 +1805,11 @@ service cloud.firestore {
     // The shared first-level scope (1LS) lives in the marker tenant 'uhu', which no user belongs to:
     // a 1LS doc carries exactly ['uhu'] and is gated by the caller's own club having the feature on.
     // A second-level (2LS) helper is a plain doc of the club (tenants == [clubTenant]). No client may
-    // put the marker on any other collection (canWriteTenantFor), and a caller whose own tenants
-    // include it is refused (uhuCallerFor). `ts` = callerTenants() and `pk` = callerPersonKey() are
+    // put the marker on any other collection: canWriteTenantFor refuses it, and the writes that check
+    // tenants without it (diaries, diaryAlbums, diarySources updates, track-points, kiosk-status, the
+    // anonymous applications/sessions/activities creates) carry `!request.resource.data.tenants.hasAny(['uhu'])`.
+    // A new such write rule needs the same guard. A caller whose own tenants include the marker is
+    // refused (uhuCallerFor). `ts` = callerTenants() and `pk` = callerPersonKey() are
     // bound once per rule (1000-expression limit).
     function uhuCallerFor(ts) {
       return userExists() && !ts.hasAny(['uhu']);
@@ -2056,7 +2063,8 @@ service cloud.firestore {
         allow delete: if isTrackOwnerOf(getAfter(/databases/$(database)/documents/trips/$(tripId)).data);
         // getAfter: trip and points are written in one batch, so the trip may not exist yet before the commit
         allow create, update: if isTrackOwnerOf(getAfter(/databases/$(database)/documents/trips/$(tripId)).data)
-                              && request.resource.data.tenants.hasAny(callerTenants());
+                              && request.resource.data.tenants.hasAny(callerTenants())
+                              && !request.resource.data.tenants.hasAny(['uhu']);
       }
     }
     match /workrels/{id}           { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
@@ -2070,7 +2078,8 @@ service cloud.firestore {
       // `reloadAt` (the remote "reload yourself" command the kiosk listens for)
       allow create, update: if signedIn()
                             && (isAdmin() || (request.auth.uid == uid && request.resource.data.uid == uid))
-                            && belongsToTenant(request.resource.data);
+                            && belongsToTenant(request.resource.data)
+                            && !request.resource.data.tenants.hasAny(['uhu']);
       allow delete: if isAdmin() && canWriteTenant(resource.data);
     }
 
@@ -2650,6 +2659,7 @@ service cloud.firestore {
                      && request.resource.data.taskKey == ''
                      && request.resource.data.personKey == ''
                      && request.resource.data.tenants.size() == 1
+                     && !request.resource.data.tenants.hasAny(['uhu'])
                      && request.resource.data.get('courseKey', '') == ''
                      && request.resource.data.get('courseState', '') == ''
                      && request.resource.data.get('invitedAt', '') == ''
@@ -2670,7 +2680,8 @@ service cloud.firestore {
       // Anonymous create: inactive userKey, single tenant.
       allow create: if request.resource.data.isActive == true
                      && request.resource.data.userKey == ''
-                     && request.resource.data.tenants.size() == 1;
+                     && request.resource.data.tenants.size() == 1
+                     && !request.resource.data.tenants.hasAny(['uhu']);
       // Update must not change the tenant, and must NOT forge userKey:
       // either userKey is unchanged (heartbeat / end-session) or it is being set
       // to the authenticated caller's own uid (login upgrade). (M-8)
