@@ -3029,6 +3029,7 @@
     },
     "delete": "Rimuovi",
     "toggle": "Spunta o riapri",
-    "more": "Altre azioni"
+    "more": "Altre azioni",
+    "error": "Non ha funzionato. Forse la voce nel frattempo è stata modificata. Riprova."
   }
 }

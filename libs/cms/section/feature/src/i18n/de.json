@@ -3029,6 +3029,7 @@
     },
     "delete": "Entfernen",
     "toggle": "Abhaken oder wieder öffnen",
-    "more": "Weitere Aktionen"
+    "more": "Weitere Aktionen",
+    "error": "Das hat leider nicht geklappt. Vielleicht wurde der Eintrag inzwischen geändert. Versuche es bitte noch einmal."
   }
 }

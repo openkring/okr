@@ -30,16 +30,20 @@ import { ListStore } from './list-section.store';
     ion-item ion-icon.check { font-size: 24px; margin-inline-end: 12px; cursor: pointer; }
     ion-item.done ion-label .name { text-decoration: line-through; color: var(--ion-color-medium); }
     ion-item.done ion-note, .by { font-size: 0.8em; color: var(--ion-color-medium); }
+    .count { padding: 8px 16px 0; text-align: end; font-size: 0.9em; font-variant-numeric: tabular-nums; color: var(--ion-color-medium); }
     .clear { display: flex; justify-content: center; }
   `],
   template: `
     @if (section(); as section) {
       <ion-card>
-        <okr-optional-card-header [intro]="section.intro" [introPosition]="section.introPosition" [title]="section.title" [subTitle]="section.subTitle" [count]="store.total() > 0 ? store.total() : undefined" />
+        <okr-optional-card-header [intro]="section.intro" [introPosition]="section.introPosition" [title]="section.title" [subTitle]="section.subTitle" />
         <ion-card-content>
           @if (!store.canUse()) {
             <okr-empty-list [message]="store.i18n.list_members_only()" />
           } @else {
+            @if (store.total() > 0) {
+              <div class="count" aria-live="polite">{{ store.doneCount() }} / {{ store.total() }}</div>
+            }
             <div class="add-row">
               <okr-text-input
                 [(value)]="newName"
@@ -117,7 +121,7 @@ export class ListSectionComponent {
 
   protected readonly newName = signal('');
   protected readonly addI18n = computed(() => ({
-    name: 'newItem',
+    name: this.store.i18n.list_add_name(),
     label: this.store.i18n.list_add_label(),
     placeholder: this.store.i18n.list_add_placeholder(),
     helper: this.store.i18n.list_add_helper(),
@@ -135,10 +139,9 @@ export class ListSectionComponent {
 
   protected async add(): Promise<void> {
     if (!this.canAdd()) return;
-    // clear first: the field is ready for the next entry while the write is in flight
+    // keep the text until the write succeeded, so a failed add loses nothing
     const name = this.newName();
-    this.newName.set('');
-    if (!await this.store.add(name)) this.newName.set(name);
+    if (await this.store.add(name) && this.newName() === name) this.newName.set('');
   }
 
   protected async toggle(item: ListItemModel): Promise<void> {

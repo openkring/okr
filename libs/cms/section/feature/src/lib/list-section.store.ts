@@ -84,10 +84,21 @@ export const ListStore = signalStore(
       };
     };
     const writable = () => !store.editMode() && store.canUse();
+    /** Runs a write; a rejection (e.g. the entry was deleted meanwhile) becomes a friendly toast. */
+    const attempt = async (write: () => Promise<void>): Promise<boolean> => {
+      try {
+        await write();
+        return true;
+      } catch (e) {
+        console.warn('ListStore: write failed', e);
+        await store.alertService.showToast(store.i18n.list_error());
+        return false;
+      }
+    };
     const rename = async (item: ListItemModel, name: string): Promise<void> => {
       const text = name.trim();
       if (!writable() || text === '' || text === item.name || listItemValidations({ name: text }).hasErrors('name')) return;
-      await store.itemService.rename(item, text);
+      await attempt(() => store.itemService.rename(item, text));
     };
 
     return {
@@ -103,20 +114,19 @@ export const ListStore = signalStore(
       async add(name: string): Promise<boolean> {
         const text = name.trim();
         if (!writable() || text === '' || listItemValidations({ name: text }).hasErrors('name')) return false;
-        await store.itemService.add(store.listKey(), store.config().groupKey ?? '', text, nextListIndex(store.items()), me());
-        return true;
+        return attempt(() => store.itemService.add(store.listKey(), store.config().groupKey ?? '', text, nextListIndex(store.items()), me()));
       },
 
       async toggle(item: ListItemModel): Promise<void> {
         if (!writable()) return;
-        await store.itemService.toggle(item, me());
+        await attempt(() => store.itemService.toggle(item, me()));
       },
 
       rename,
 
       async remove(item: ListItemModel): Promise<void> {
         if (!writable()) return;
-        await store.itemService.remove(item);
+        await attempt(() => store.itemService.remove(item));
       },
 
       /** Removes all ticked entries after a confirmation. */
@@ -125,7 +135,7 @@ export const ListStore = signalStore(
         const done = store.items().filter(i => !!i.completedAt);
         if (done.length === 0) return;
         if (!await store.alertService.confirm(store.i18n.list_clear_confirm(), true)) return;
-        await store.itemService.clearCompleted(done);
+        await attempt(() => store.itemService.clearCompleted(done));
       },
 
       /** Asks for a new text and renames. */

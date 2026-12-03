@@ -3029,6 +3029,7 @@
     },
     "delete": "Remove",
     "toggle": "Tick off or reopen",
-    "more": "More actions"
+    "more": "More actions",
+    "error": "That did not work. The entry may have been changed in the meantime. Please try again."
   }
 }

@@ -3029,6 +3029,7 @@
     },
     "delete": "Quitar",
     "toggle": "Marcar o volver a abrir",
-    "more": "Más acciones"
+    "more": "Más acciones",
+    "error": "No ha funcionado. Puede que la entrada se haya modificado entretanto. Inténtalo de nuevo."
   }
 }

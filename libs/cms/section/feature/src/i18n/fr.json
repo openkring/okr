@@ -3029,6 +3029,7 @@
     },
     "delete": "Retirer",
     "toggle": "Cocher ou rouvrir",
-    "more": "Plus d'actions"
+    "more": "Plus d'actions",
+    "error": "Cela n'a pas fonctionné. L'entrée a peut-être été modifiée entre-temps. Essaie encore une fois."
   }
 }

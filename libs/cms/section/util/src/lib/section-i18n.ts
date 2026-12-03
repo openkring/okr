@@ -1441,6 +1441,7 @@ export const SECTION_I18N_KEYS = {
   list_rename_placeholder:                  PFX + 'list.rename.placeholder',
   list_delete:                              PFX + 'list.delete',
   list_toggle:                              PFX + 'list.toggle',
+  list_error:                               PFX + 'list.error',
   list_more:                                PFX + 'list.more',
   as_title:                                 '@actionsheet.title',
   copy_conf:                                '@copy.conf',
