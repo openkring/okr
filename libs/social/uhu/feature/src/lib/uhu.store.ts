@@ -3,12 +3,12 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import { firstValueFrom, of } from 'rxjs';
+import { combineLatest, firstValueFrom, map, of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
-  UhuChannel, UhuHelperModel, UhuRatingModel, UhuReportModel, UhuRequestContact, UhuRequestModel, UhuRequestState,
+  UhuChannel, UhuHelperModel, UhuLevel, UhuRatingModel, UhuReportModel, UhuRequestContact, UhuRequestModel, UhuRequestState,
 } from '@okr/shared-models';
 import { navigateByUrl, resourceParams, showToast } from '@okr/shared-util-angular';
 import { generateRandomString, getFullName, getItemLabel, isOperator, zurichStoreDateTime } from '@okr/shared-util-core';
@@ -16,7 +16,8 @@ import {
   UhuCallablesService, UhuHelperService, UhuRatingService, UhuReportService, UhuRequestService,
 } from '@okr/social-uhu-data-access';
 import {
-  checkSendRequest, defaultDisplayName, getUhuRequestActions, isUhuEnabled, sortHelpers, UHU_I18N_KEYS, UhuI18n, UhuRequestAction, UhuSendCheck,
+  checkSendRequest, defaultDisplayName, describeReportTarget, getUhuRequestActions, isUhuEnabled, newHelperProfile, sortHelpers, UHU_I18N_KEYS,
+  UhuI18n, UhuReportTargetView, UhuRequestAction, UhuSendCheck,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe. The one host modal of this lib is loaded
 // with `await import()`; only its type is imported here (memory: store <-> modal import cycle).
@@ -189,9 +190,26 @@ export const UhuStore = signalStore(
       params: resourceParams(() => ({ personKey: store.enabled() ? store.personKey() : '' })),
       stream: ({ params }) => (params.personKey ? store.requestService.listAsHelper(params.personKey) : of([] as UhuRequestModel[])),
     }),
+    // The moderator's queue: gated on the operator alone, not on UHU being on in the operator's own tenant
+    // (the rules and the moderateUhu callable are operator-only, too).
     openReportsResource: rxResource({
-      params: resourceParams(() => ({ on: store.enabled() && store.isOperator(), reload: store.reloadCounter() })),
+      params: resourceParams(() => ({ on: store.isOperator(), reload: store.reloadCounter() })),
       stream: ({ params }) => (params.on ? store.reportService.listOpen() : of([] as UhuReportModel[])),
+    }),
+  })),
+
+  withProps((store) => ({
+    /** report okey -> what the moderator sees of the reported profile, request or rating (spec §16) */
+    reportTargetsResource: rxResource({
+      params: resourceParams(() => ({
+        reports: (store.openReportsResource.value() ?? []).map((r) => ({ okey: r.okey, target: r.target, targetKey: r.targetKey })),
+      })),
+      stream: ({ params }) => {
+        if (params.reports.length === 0) return of({} as Record<string, UhuReportTargetView>);
+        return combineLatest(params.reports.map((r) => store.reportService.readTarget(r.target, r.targetKey).pipe(
+          map((doc) => [r.okey, describeReportTarget(r.target, doc)] as const)))).pipe(
+          map((pairs) => Object.fromEntries(pairs) as Record<string, UhuReportTargetView>));
+      },
     }),
   })),
 
@@ -242,6 +260,7 @@ export const UhuStore = signalStore(
       requestGroups,
       openAsRequesterCount: computed(() => asRequester().filter((r) => r.state === 'requested' || r.state === 'accepted').length),
       openReports: computed(() => store.openReportsResource.value() ?? []),
+      reportTargets: computed(() => store.reportTargetsResource.value() ?? {}),
       isLoadingHelpers: computed(() => {
         const res = store.helperSegment() === 'club' ? store.helpers2lsResource : store.helpers1lsResource;
         return res.isLoading() && res.value() === undefined;
@@ -297,11 +316,11 @@ export const UhuStore = signalStore(
         return sortHelpers(sameTopic, request.topicKey, '').slice(0, 2);
       },
 
-      /** Tap on a helper: the profile modal; its «Anfrage senden» continues in `sendRequestTo`. */
+      /** Tap on a helper: the profile modal; «Anfrage senden» continues in `sendRequestTo`, «Melden» in `report`. */
       async openHelper(helper: UhuHelperModel, topicKey = ''): Promise<void> {
         let ratings: UhuRatingModel[] = [];
         try {
-          ratings = await firstValueFrom(store.ratingService.listForHelper(helper.okey));
+          ratings = await firstValueFrom(store.ratingService.listForHelper(helper));
         } catch {
           ratings = []; // the profile still shows; the ratings area says «noch zu wenige»
         }
@@ -311,8 +330,10 @@ export const UhuStore = signalStore(
           componentProps: { helper, ratings },
         });
         await modal.present();
-        const { role } = await modal.onWillDismiss<UhuHelperModalResult>();
+        const { data, role } = await modal.onWillDismiss<UhuHelperModalResult>();
         if (role === 'request') await this.sendRequestTo(helper, topicKey);
+        else if (role === 'report') await this.report('helper', helper.okey);
+        else if (role === 'reportRating' && data) await this.report('rating', data);
       },
 
       /** The request form, the pre-checks of `checkSendRequest`, then the `sendUhuRequest` callable. */
@@ -365,32 +386,32 @@ export const UhuStore = signalStore(
         }
       },
 
-      /** «Mein Helferprofil»: the own 1LS profile (or the 2LS one when that is all there is), else a new 1LS profile. */
-      async editProfile(): Promise<void> {
+      /**
+       * «Mein Helferprofil», one level at a time (spec 1.188 §5, §12): «Allgemein (alle Vereine)» is the 1LS profile,
+       * «In unserem Verein» the 2LS one (an admin's default profile, or a member's opt-in). A missing profile is
+       * built fresh — from the other level's offer when there is one, never with its admin flag or counters.
+       */
+      async editProfile(level: UhuLevel): Promise<void> {
         if (!store.personKey()) return;
         const { ls1, ls2 } = store.mine();
-        const existing = ls1 ?? ls2;
-        let helper: UhuHelperModel;
-        if (existing) {
-          helper = existing;
-        } else {
-          const user = store.currentUser();
-          helper = new UhuHelperModel();
-          helper.level = '1ls';
-          helper.personKey = store.personKey();
-          helper.displayName = defaultDisplayName(user?.firstName ?? '', user?.lastName ?? '');
-          helper.homeTenant = store.tenantId();
-          helper.homeTenantName = store.appStore.defaultOrg()?.name ?? '';
-        }
+        const existing = level === '1ls' ? ls1 : ls2;
+        const user = store.currentUser();
+        const helper = existing ?? newHelperProfile(level, store.personKey(), store.tenantId(),
+          defaultDisplayName(user?.firstName ?? '', user?.lastName ?? ''), level === '1ls' ? ls2 : ls1);
         const modal = await store.modalController.create({
           component: UhuHelperEditModal,
-          componentProps: { helper, topics: store.topicKeys(), topicLabels: store.topicLabelList() },
+          componentProps: {
+            helper,
+            title: level === '1ls' ? store.i18n.profile_general() : store.i18n.profile_club(),
+            topics: store.topicKeys(),
+            topicLabels: store.topicLabelList(),
+          },
         });
         await modal.present();
         const { data, role } = await modal.onWillDismiss<UhuHelperModel>();
         if (role !== 'confirm' || !data) return;
         try {
-          const saved = await store.helperService.save(data, store.currentUser());
+          const saved = await store.helperService.save(data, store.currentUser(), store.appStore.defaultOrg()?.name ?? '');
           if (!saved) { await toastError(); return; }
           reload();
         } catch {
@@ -502,7 +523,7 @@ export const UhuStore = signalStore(
       },
 
       /**
-       * «Anrufen» (spec 1.188 §8): the reminder first — the call only starts on its button, a tap outside cancels —
+       * «Anrufen» (spec 1.188 §8): the reminder first — the call only starts on its button; «Abbrechen» or a tap outside cancels —
        * then the Jitsi call of 1.187 with the request's key (no `video` add-on needed in either club).
        */
       async startCall(request: UhuRequestModel): Promise<void> {
@@ -510,7 +531,7 @@ export const UhuStore = signalStore(
         if (request.state !== 'accepted' || !otherKey) return;
         const alert = await store.alertController.create({
           message: store.i18n.call_reminder(),
-          buttons: [{ text: store.i18n.action_call(), role: 'confirm' }],
+          buttons: [{ text: store.i18n.cancel(), role: 'cancel' }, { text: store.i18n.action_call(), role: 'confirm' }],
         });
         await alert.present();
         const { role } = await alert.onDidDismiss();

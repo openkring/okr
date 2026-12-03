@@ -8,7 +8,8 @@ import { UHU_I18N_KEYS, UhuI18n } from '@okr/social-uhu-util';
 
 import { UhuRatingForm, UhuRatingFormModel } from './uhu-rating.form';
 
-const newRating = (): UhuRatingFormModel => ({ stars: 5, text: '' });
+/** No stars preselected: the requester picks a value (the suite requires 1..5), so the bar shows only then. */
+const newRating = (): UhuRatingFormModel => ({ stars: 0, text: '' });
 
 /** Rates a helper: stars and an optional comment, the anonymity hint above. Dismisses with `{ stars, text }` and role 'confirm'. */
 @Component({
@@ -19,7 +20,7 @@ const newRating = (): UhuRatingFormModel => ({ stars: 5, text: '' });
   template: `
     <okr-header [i18n]="{ title: i18n.action_rate() }" [isModal]="true" />
     @if (showConfirmation()) {
-      <okr-change-confirmation [i18n]="changeConfirmationI18n()" [showCancel]="formDirty()" (cancelClicked)="cancel()" (saveClicked)="save()" />
+      <okr-change-confirmation [i18n]="changeConfirmationI18n()" (cancelClicked)="cancel()" (saveClicked)="save()" />
     }
     <ion-content class="ion-no-padding">
       <okr-uhu-rating-form
@@ -42,8 +43,7 @@ export class UhuRatingModal {
   protected readonly formData = signal<UhuRatingFormModel>(newRating());
   protected showForm = signal(true);
 
-  // opens prefilled with a valid choice (5 stars), so the bar shows from the start
-  protected showConfirmation = computed(() => this.formValid());
+  protected showConfirmation = computed(() => this.formValid() && this.formDirty());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.i18n.cancel(), save: this.i18n.action_rate() } as ChangeConfirmationI18n));
 
   public async save(): Promise<void> {

@@ -9,14 +9,14 @@ import { normalizeHelper, UHU_I18N_KEYS, UhuI18n } from '@okr/social-uhu-util';
 
 import { UhuHelperForm } from './uhu-helper.form';
 
-/** «Mein Helferprofil» (spec 1.188 §14.6). Dismisses with the edited `UhuHelperModel` and role 'confirm'. */
+/** «Mein Helferprofil» (spec 1.188 §14.6), one level at a time. Dismisses with the edited `UhuHelperModel` and role 'confirm'. */
 @Component({
   selector: 'okr-uhu-helper-edit-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Header, ChangeConfirmation, UhuHelperForm, IonContent],
   template: `
-    <okr-header [i18n]="{ title: i18n.my_profile() }" [isModal]="true" />
+    <okr-header [i18n]="{ title: title() || i18n.my_profile() }" [isModal]="true" />
     @if (showConfirmation()) {
       <okr-change-confirmation [i18n]="changeConfirmationI18n()" (cancelClicked)="cancel()" (saveClicked)="save()" />
     }
@@ -41,6 +41,8 @@ export class UhuHelperEditModal {
   protected readonly i18n = inject(I18nService).translateAll(UHU_I18N_KEYS) as UhuI18n;
 
   public readonly helper = input.required<UhuHelperModel>();
+  /** which profile this is: «Allgemein (alle Vereine)» or «In unserem Verein»; '' = «Mein Helferprofil» */
+  public readonly title = input('');
   public readonly topics = input<string[]>([]);
   public readonly topicLabels = input<string[]>([]);
 

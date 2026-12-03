@@ -7,6 +7,7 @@ import {
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
+import { UHU_MODERATION_URL } from '@okr/social-uhu-util';
 
 import { UhuStore } from './uhu.store';
 
@@ -64,10 +65,14 @@ export class UhuHomePage {
     await this.router.navigateByUrl(`/private/uhu/${page}`);
   }
 
-  /** the context menu: «Mein Helferprofil», and for the operator «Meldungen prüfen» */
+  /**
+   * the context menu: one profile entry per level — «Allgemein (alle Vereine)» (1LS) and «In unserem Verein» (2LS:
+   * an admin's default profile or a member's opt-in) — and for the operator «Meldungen prüfen»
+   */
   protected async showMenu(): Promise<void> {
-    const options = createActionSheetOptions(this.store.i18n.title());
-    options.buttons.push(createActionSheetButton('uhu.profile', this.store.i18n.my_profile(), this.imgixBaseUrl, 'person'));
+    const options = createActionSheetOptions(this.store.i18n.my_profile());
+    options.buttons.push(createActionSheetButton('uhu.profile.1ls', this.store.i18n.profile_general(), this.imgixBaseUrl, 'person'));
+    options.buttons.push(createActionSheetButton('uhu.profile.2ls', this.store.i18n.profile_club(), this.imgixBaseUrl, 'people'));
     if (this.store.isOperator()) {
       options.buttons.push(createActionSheetButton('uhu.moderation', this.store.i18n.moderation_title(), this.imgixBaseUrl, 'flag'));
     }
@@ -76,8 +81,9 @@ export class UhuHomePage {
     await actionSheet.present();
     const { data } = await actionSheet.onDidDismiss();
     switch (data?.action) {
-      case 'uhu.profile': await this.store.editProfile(); break;
-      case 'uhu.moderation': await this.router.navigateByUrl('/private/uhu/moderation'); break;
+      case 'uhu.profile.1ls': await this.store.editProfile('1ls'); break;
+      case 'uhu.profile.2ls': await this.store.editProfile('2ls'); break;
+      case 'uhu.moderation': await this.router.navigateByUrl(UHU_MODERATION_URL); break;
     }
   }
 }

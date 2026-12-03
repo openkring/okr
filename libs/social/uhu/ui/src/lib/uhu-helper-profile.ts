@@ -3,11 +3,11 @@ import { IonButton, IonCard, IonCardContent, IonChip, IonIcon, IonLabel, IonNote
 
 import { UhuChannel, UhuHelperModel, UhuRatingModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { getRatingSummary, UhuI18n } from '@okr/social-uhu-util';
+import { getRatingSummary, monthLabel, UhuI18n } from '@okr/social-uhu-util';
 
 /**
  * A helper's profile (spec 1.188 §14.2): intro, availability, channels, rating texts by month — never by day —
- * and «Anfrage senden». No compensation line in phase A.
+ * and «Anfrage senden». «Melden» on the profile and on each rating (§16). No compensation line in phase A.
  */
 @Component({
   selector: 'okr-uhu-helper-profile',
@@ -21,6 +21,7 @@ import { getRatingSummary, UhuI18n } from '@okr/social-uhu-util';
     .stars ion-icon { font-size: 16px; color: var(--ion-color-warning); }
     .rating { padding: 8px 0; border-bottom: 1px solid var(--ion-color-light-shade); }
     .month { color: var(--ion-color-medium); font-size: 0.8rem; margin-left: 8px; }
+    .report { float: right; margin: -6px 0 0; }
   `],
   template: `
     <ion-card>
@@ -49,6 +50,10 @@ import { getRatingSummary, UhuI18n } from '@okr/social-uhu-util';
             <ion-label>{{ i18n().send_request() }}</ion-label>
           </ion-button>
         }
+        <ion-button fill="clear" color="medium" (click)="report.emit()">
+          <ion-icon slot="start" src="{{ 'flag' | svgIcon }}" />
+          <ion-label>{{ i18n().action_report() }}</ion-label>
+        </ion-button>
       </ion-card-content>
     </ion-card>
 
@@ -67,6 +72,10 @@ import { getRatingSummary, UhuI18n } from '@okr/social-uhu-util';
                 }
               </span>
               <span class="month">{{ r.monthLabel }}</span>
+              <ion-button class="report" fill="clear" size="small" color="medium" (click)="reportRating.emit(r.okey)"
+                [attr.aria-label]="i18n().action_report()">
+                <ion-icon slot="icon-only" src="{{ 'flag' | svgIcon }}" />
+              </ion-button>
               @if (r.text) {
                 <p>{{ r.text }}</p>
               }
@@ -85,6 +94,10 @@ export class UhuHelperProfile {
 
   // outputs
   public readonly request = output<void>();
+  /** «Melden» of the profile (spec 1.188 §16) */
+  public readonly report = output<void>();
+  /** «Melden» of one rating: its okey */
+  public readonly reportRating = output<string>();
 
   protected readonly starValues = [1, 2, 3, 4, 5];
   protected readonly rating = computed(() => getRatingSummary(this.helper()));
@@ -108,10 +121,4 @@ export class UhuHelperProfile {
       .filter((r) => !r.isArchived)
       .sort((a, b) => b.month.localeCompare(a.month))
       .map((r) => ({ okey: r.okey, stars: r.stars, text: r.text, monthLabel: monthLabel(r.month) })));
-}
-
-/** 'yyyy-mm' -> 'mm.yyyy' */
-function monthLabel(month: string): string {
-  const [year, mm] = month.split('-');
-  return year && mm ? `${mm}.${year}` : month;
 }

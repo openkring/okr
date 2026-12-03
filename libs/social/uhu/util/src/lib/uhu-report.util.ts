@@ -1,0 +1,48 @@
+import { UhuHelperModel, UhuRatingModel, UhuReportTarget, UhuRequestModel } from '@okr/shared-models';
+
+/**
+ * The operator's report queue (spec 1.188 §16, final review item 9): an `/aoc` child, reached from the AOC hub
+ * «Betrieb» card, because the operator tenant does not enable the UHU feature block.
+ */
+export const UHU_MODERATION_URL = '/aoc/uhu-moderation';
+
+/** What the moderator sees of a reported profile, request or rating (spec 1.188 §16, final review item 5). */
+export interface UhuReportTargetView {
+  /** false when the target is gone or cannot be read */
+  found: boolean;
+  /** profile: display name; request: title; rating: its month as `mm.yyyy` */
+  title: string;
+  /** profile: intro; request: description; rating: text */
+  text: string;
+  /** rating only, else 0 */
+  stars: number;
+  /** already archived (hidden) */
+  isHidden: boolean;
+}
+
+export type UhuReportTargetDoc = UhuHelperModel | UhuRequestModel | UhuRatingModel;
+
+export function describeReportTarget(target: UhuReportTarget, doc: UhuReportTargetDoc | undefined): UhuReportTargetView {
+  if (!doc) return { found: false, title: '', text: '', stars: 0, isHidden: false };
+  const isHidden = doc.isArchived === true;
+  switch (target) {
+    case 'helper': {
+      const h = doc as UhuHelperModel;
+      return { found: true, title: h.displayName ?? '', text: h.intro ?? '', stars: 0, isHidden };
+    }
+    case 'request': {
+      const r = doc as UhuRequestModel;
+      return { found: true, title: r.title ?? '', text: r.description ?? '', stars: 0, isHidden };
+    }
+    default: {
+      const r = doc as UhuRatingModel;
+      return { found: true, title: monthLabel(r.month ?? ''), text: r.text ?? '', stars: r.stars ?? 0, isHidden };
+    }
+  }
+}
+
+/** 'yyyy-mm' -> 'mm.yyyy' */
+export function monthLabel(month: string): string {
+  const [year, mm] = month.split('-');
+  return year && mm ? `${mm}.${year}` : month;
+}

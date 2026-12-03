@@ -1,9 +1,18 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
-import { UhuReportCollection, UhuReportModel } from '@okr/shared-models';
+import {
+  UhuHelperCollection, UhuRatingCollection, UhuReportCollection, UhuReportModel, UhuReportTarget, UhuRequestCollection,
+} from '@okr/shared-models';
+import type { UhuReportTargetDoc } from '@okr/social-uhu-util';
 import { generateRandomString, UHU_TENANT, zurichStoreDateTime } from '@okr/shared-util-core';
+
+const TARGET_COLLECTION: Record<UhuReportTarget, string> = {
+  helper: UhuHelperCollection,
+  request: UhuRequestCollection,
+  rating: UhuRatingCollection,
+};
 
 @Injectable({ providedIn: 'root' })
 export class UhuReportService {
@@ -32,5 +41,14 @@ export class UhuReportService {
       'createdAt',
       'desc',
     );
+  }
+
+  /**
+   * The reported profile, request or rating, for the moderator (final review item 5). The rules let the operator
+   * read every `uhu-helpers`, `uhu-requests` and `uhu-ratings` doc; anybody else gets `undefined`.
+   */
+  public readTarget(target: UhuReportTarget, targetKey: string): Observable<UhuReportTargetDoc | undefined> {
+    if (!targetKey || targetKey.includes('/')) return of(undefined);
+    return this.firestoreService.readObjectQuiet<UhuReportTargetDoc>(`${TARGET_COLLECTION[target]}/${targetKey}`);
   }
 }
