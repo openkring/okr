@@ -94,6 +94,8 @@ export function fakeDb(store: Store): Firestore {
       const ops: (() => void)[] = [];
       const batch = {
         delete: (r: unknown) => { ops.push(() => { delete store[pathOf(r)]; bump(pathOf(r)); }); return batch; },
+        set: (r: unknown, d: Doc, opts?: { merge?: boolean }) => { ops.push(() => { store[pathOf(r)] = opts?.merge ? merged(store[pathOf(r)], d) : d; bump(pathOf(r)); }); return batch; },
+        update: (r: unknown, d: Doc) => { ops.push(() => { if (!store[pathOf(r)]) throw new Error(`no document ${pathOf(r)}`); store[pathOf(r)] = merged(store[pathOf(r)], d); bump(pathOf(r)); }); return batch; },
         commit: async () => { ops.forEach((op) => op()); },
       };
       return batch;

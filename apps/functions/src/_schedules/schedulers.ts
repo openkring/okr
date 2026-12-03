@@ -27,6 +27,7 @@ import { runRegasoftApiWatch } from '../srv/api-watch';
 import { SRV_SECRETS } from '../_gateway/adapters/srv';
 import { runCourseEndTasks } from '../course/course-end-tasks';
 import { runMarketplaceExpiry } from '../marketplace/expiry';
+import { runUhuMaintenance } from '../uhu/maintenance';
 import { runWebhookStuckCheck } from '../_webhooks/stuck-check';
 import { runMailingLettersReap } from '../email/mailing-letters';
 import { runMailPageDraftReap } from '../email/mail-page/mail-page';
@@ -62,6 +63,7 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'newsletterSignupReap', run: runNewsletterSignupReap }, // spec 1.169: expired and confirmed sign-up docs
   { name: 'courseEndTasks', run: runCourseEndTasks },
   { name: 'marketplaceExpiry', run: runMarketplaceExpiry }, // spec 1.183 §13: reminder 7 days before the end, auto-close at it
+  { name: 'uhuMaintenance', run: runUhuMaintenance }, // spec 1.188: expire/close requests, reminder on day 5, publish the rating queue in batches
   { name: 'energyFiguresFetch', run: runEnergyFiguresFetch },
   { name: 'webhookStuckCheck', run: runWebhookStuckCheck },
   // spec 1.164: the new address becomes the favorite on its moving date — before the CardDAV rebuild

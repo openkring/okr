@@ -1,6 +1,10 @@
-// apps/functions/src/uhu/index.ts — «Users help users» (spec 1.188) callables, phase A.
+// apps/functions/src/uhu/index.ts — «Users help users» (spec 1.188) callables and triggers, phase A.
 export { sendUhuRequest } from './send-request';
 export { acceptUhuRequest } from './accept-request';
 export { thankUhuHelp } from './thank';
 export { rateUhuHelp, getUhuRequestState } from './rate';
 export { moderateUhu } from './moderate';
+export { onUhuRequestWritten } from './request-trigger';
+export { onUhuReportCreated } from './report-trigger';
+export { ensureUhuAdminHelpers, ensureUhuAdminHelpersOnConfig } from './admin-helpers';
+export { runUhuMaintenance } from './maintenance';
