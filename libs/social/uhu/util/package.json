@@ -7,7 +7,7 @@
   "private": true,
   "dependencies": {
     "tslib": "^2.8.1",
-    "@okr/cms-section-util": "*",
+    "@okr/content-document-util": "*",
     "@okr/shared-models": "*",
     "@okr/shared-util-core": "*"
   }

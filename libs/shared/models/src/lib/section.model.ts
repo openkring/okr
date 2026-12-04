@@ -1258,7 +1258,7 @@ export const VIDEO_ASPECT_RATIOS: readonly VideoAspectRatio[] = ['16:9', '4:3', 
 
 /**
  * A video: an embedded YouTube/Vimeo player (`baseUrl` + `url`) or an album video (`documentKey`). The editor takes the link as
- * pasted and writes these fields (`parseVideoSource` in @okr/cms-section-util). The player always fills the width; its height
+ * pasted and writes these fields (`parseVideoSource` in @okr/content-document-util). The player always fills the width; its height
  * follows `aspectRatio`. (Before 2026-11-27 also `width`, `height`, `frameborder`: no reader used them, old documents still carry them.)
  */
 export interface VideoConfig {

@@ -26,7 +26,7 @@
   ],
   "references": [
     {
-      "path": "../../../cms/section/util/tsconfig.lib.json"
+      "path": "../../../content/document/util/tsconfig.lib.json"
     },
     {
       "path": "../../../shared/models/tsconfig.lib.json"

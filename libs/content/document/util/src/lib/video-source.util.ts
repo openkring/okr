@@ -1,4 +1,4 @@
-import { isVideoDocKey, parseVideoLink, videoLink } from '@okr/content-document-util';
+import { isVideoDocKey, parseVideoLink, videoLink } from './video-link.util';
 import { VIDEO_ASPECT_RATIOS, VideoAspectRatio, VideoConfig } from '@okr/shared-models';
 
 /** The players a video section embeds; YouTube without cookies (as the website does, spec 1.165 §12). */

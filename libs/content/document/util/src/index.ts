@@ -11,3 +11,4 @@ export * from './lib/rendering.util';
 export * from './lib/storage-document.util';
 export * from './lib/video-url.util';
 export * from './lib/video-link.util';
+export * from './lib/video-source.util';

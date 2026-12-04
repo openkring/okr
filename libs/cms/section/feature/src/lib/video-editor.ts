@@ -6,8 +6,9 @@ import { ArticleHeaderEdit, historyKey, type ArticleHeaderChange } from '@okr/cm
 import { SECTION_PANEL_FIELDS, SectionPanel, VideoPanel } from '@okr/cms-section-ui';
 import {
   ARTICLE_EDITOR_I18N_KEYS, createHistory, record, redo, restErrors, SECTION_I18N_KEYS, undo, VIDEO_EDITOR_I18N_KEYS,
-  videoAspectRatioCss, videoSectionValidations, videoSourceOf, type ArticlePreviewDevice, type EditorHistory, type SectionErrors, type VideoEditorI18n,
+  videoSectionValidations, type ArticlePreviewDevice, type EditorHistory, type SectionErrors, type VideoEditorI18n,
 } from '@okr/cms-section-util';
+import { videoAspectRatioCss, videoSourceOf } from '@okr/content-document-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { CategoryListModel, SectionModel, UserModel, VIDEO_CONFIG_SHAPE, VideoConfig, VideoSection } from '@okr/shared-models';

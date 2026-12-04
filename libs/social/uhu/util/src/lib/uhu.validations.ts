@@ -1,5 +1,5 @@
 import { enforce, staticSuite, test } from 'vest';
-import { parseVideoSource } from '@okr/cms-section-util';
+import { parseVideoSource } from '@okr/content-document-util';
 import { UhuHelperModel, UhuLibraryEntryModel, UhuReportModel, UhuRequestContact, UhuRequestModel } from '@okr/shared-models';
 import { PFX } from './uhu-i18n';
 

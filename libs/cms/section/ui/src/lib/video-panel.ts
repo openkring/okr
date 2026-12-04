@@ -6,9 +6,10 @@ import { VIDEO_ASPECT_RATIOS, VIDEO_CONFIG_SHAPE, VideoAspectRatio, VideoConfig 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { coerceBoolean } from '@okr/shared-util-core';
+import { getFieldErrors, SectionErrors, SectionI18n } from '@okr/cms-section-util';
 import {
-  applyVideoSource, getFieldErrors, parseVideoSource, SectionErrors, SectionI18n, videoAspectRatioOf, videoSourceLink, videoSourceOf, type VideoSource,
-} from '@okr/cms-section-util';
+  applyVideoSource, parseVideoSource, videoAspectRatioOf, videoSourceLink, videoSourceOf, type VideoSource,
+} from '@okr/content-document-util';
 
 const RATIO_LABELS: Record<VideoAspectRatio, 'video_ratio_wide' | 'video_ratio_classic' | 'video_ratio_square' | 'video_ratio_portrait'> = {
   '16:9': 'video_ratio_wide', '4:3': 'video_ratio_classic', '1:1': 'video_ratio_square', '9:16': 'video_ratio_portrait',

@@ -2,7 +2,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { Browser } from '@capacitor/browser';
 import { IonButton, IonChip, IonIcon, IonNote } from '@ionic/angular';
 
-import { parseVideoSource, VIMEO_EMBED_BASE, videoSourceLink, YOUTUBE_EMBED_BASE } from '@okr/cms-section-util';
+import { parseVideoSource, VIMEO_EMBED_BASE, videoSourceLink, YOUTUBE_EMBED_BASE } from '@okr/content-document-util';
 import { UhuLibraryEntryModel, UhuRatingModel } from '@okr/shared-models';
 import { SafePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { RichTextView } from '@okr/shared-ui-editor';

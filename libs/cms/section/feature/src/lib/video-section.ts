@@ -7,9 +7,9 @@ import { VideoSection } from '@okr/shared-models';
 import { OptionalCardHeader, showVideoView, Spinner, VideoCard } from '@okr/shared-ui';
 import { getSafeEmbedUrl, warn } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
-import { videoLink } from '@okr/content-document-util';
+import { videoAspectRatioCss, videoLink, YOUTUBE_EMBED_BASE } from '@okr/content-document-util';
 import { VideoUrlService } from '@okr/content-document-data-access';
-import { SECTION_I18N_KEYS, videoAspectRatioCss, YOUTUBE_EMBED_BASE } from '@okr/cms-section-util';
+import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
 
 /**
  * A section that plays a video: the YouTube or Vimeo player (`baseUrl` + `url`), or an album video as a card (`documentKey`).

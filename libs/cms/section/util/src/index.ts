@@ -49,7 +49,6 @@ export * from './lib/table-layout.util';
 export * from './lib/table-editor-i18n';
 export * from './lib/tracker-section.validations';
 export * from './lib/video-section.validations';
-export * from './lib/video-source.util';
 export * from './lib/video-editor-i18n';
 export * from './lib/section-i18n';
 export * from './lib/image-slots';
