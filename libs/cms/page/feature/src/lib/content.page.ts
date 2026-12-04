@@ -419,7 +419,7 @@ export class ContentPage {
 
   protected async addSection(): Promise<void> {
     const allowedTypes = await this.sectionStore.allowedTypesForPage(this.page()?.okey);
-    const sectionId = await this.sectionStore.add(false, allowedTypes);
+    const sectionId = await this.sectionStore.add(false, allowedTypes, this.page()?.okey);
     if (sectionId) {
       this.store.addSectionById(sectionId);
     }

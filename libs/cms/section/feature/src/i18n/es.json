@@ -3009,6 +3009,7 @@
     "subtitle": "Muestra los archivos de una carpeta, si quieres con filtros fijos."
   },
   "list": {
+    "label": "Lista",
     "add": {
       "name": "newItem",
       "label": "Nueva entrada",
@@ -3030,6 +3031,26 @@
     "delete": "Quitar",
     "toggle": "Marcar o volver a abrir",
     "more": "Más acciones",
-    "error": "No ha funcionado. Puede que la entrada se haya modificado entretanto. Inténtalo de nuevo."
+    "error": "No ha funcionado. Puede que la entrada se haya modificado entretanto. Inténtalo de nuevo.",
+    "config": {
+      "title": "Ajustes de la lista",
+      "subtitle": "Quién ve la lista y qué pueden hacer los miembros con ella.",
+      "group": {
+        "label": "Grupo",
+        "select": "Elegir un grupo",
+        "all": "Todos los miembros",
+        "helper": "Solo los miembros de este grupo ven y editan la lista. Sin grupo, pueden participar todos los miembros con sesión iniciada.",
+        "clear": "Todos los miembros"
+      },
+      "showCompleted": {
+        "label": "Mostrar las entradas completadas",
+        "helper": "Las entradas marcadas siguen visibles en una sección aparte."
+      },
+      "allowClear": {
+        "label": "Permitir quitar las entradas completadas",
+        "helper": "Los miembros pueden quitar de la lista todas las entradas completadas con un clic."
+      },
+      "changeGroup": "Si cambias de grupo, se borrarán las entradas actuales. ¿Quieres continuar?"
+    }
   }
 }

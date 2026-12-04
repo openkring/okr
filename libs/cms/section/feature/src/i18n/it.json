@@ -3009,6 +3009,7 @@
     "subtitle": "Mostra i file di una cartella, se vuoi con filtri fissi."
   },
   "list": {
+    "label": "Lista",
     "add": {
       "name": "newItem",
       "label": "Nuova voce",
@@ -3030,6 +3031,26 @@
     "delete": "Rimuovi",
     "toggle": "Spunta o riapri",
     "more": "Altre azioni",
-    "error": "Non ha funzionato. Forse la voce nel frattempo è stata modificata. Riprova."
+    "error": "Non ha funzionato. Forse la voce nel frattempo è stata modificata. Riprova.",
+    "config": {
+      "title": "Impostazioni della lista",
+      "subtitle": "Chi vede la lista e cosa possono farne i membri.",
+      "group": {
+        "label": "Gruppo",
+        "select": "Scegli un gruppo",
+        "all": "Tutti i membri",
+        "helper": "Solo i membri di questo gruppo vedono e modificano la lista. Senza gruppo possono partecipare tutti i membri connessi.",
+        "clear": "Tutti i membri"
+      },
+      "showCompleted": {
+        "label": "Mostra le voci completate",
+        "helper": "Le voci spuntate restano visibili in una sezione a parte."
+      },
+      "allowClear": {
+        "label": "Consenti di rimuovere le voci completate",
+        "helper": "I membri possono togliere dalla lista tutte le voci completate con un clic."
+      },
+      "changeGroup": "Se cambi gruppo, le voci attuali verranno eliminate. Vuoi continuare?"
+    }
   }
 }

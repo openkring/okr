@@ -8,7 +8,7 @@ import { Geolocation, Position } from '@capacitor/geolocation';
 import { catchError, firstValueFrom, of } from 'rxjs';
 
 import { AppStore, PersonSelectModal, type PersonSelectResult, withErrorState } from '@okr/shared-feature';
-import { ArticleSection, ButtonAction, ButtonSection, CategoryItemModel, CategoryListModel, IMAGE_CONFIG_SHAPE, ImageActionType, PeopleSection, SectionModel, WebsiteCollection, WebsiteModel, articleBlocksOf } from '@okr/shared-models';
+import { ArticleSection, ButtonAction, ButtonSection, CategoryItemModel, CategoryListModel, IMAGE_CONFIG_SHAPE, ImageActionType, ListSection, PeopleSection, SectionModel, WebsiteCollection, WebsiteModel, articleBlocksOf } from '@okr/shared-models';
 import { getSystemQuery, chipMatches, generateRandomString, debugData, debugItemLoaded, debugMessage, fill, nameMatches, sanitizeFileName, chatBlockedAlertMessage, isChatBlockedError, EMERGENCY_GROUP_KEY } from '@okr/shared-util-core';
 import { DEFAULT_MIMETYPES, IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { confirm, downloadTextFile, exportCsv, getExportFileName, lazyService, showToast, resourceParams, notify } from '@okr/shared-util-angular';
@@ -16,7 +16,7 @@ import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 
 import { UploadService } from '@okr/avatar-data-access';
-import { ArticleBlocksGate, PeopleEditorGate, SectionService } from '@okr/cms-section-data-access';
+import { ArticleBlocksGate, ListItemService, PeopleEditorGate, SectionService } from '@okr/cms-section-data-access';
 import { createPickedSection, mailBlocksFromArticle, narrowSection, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor } from '@okr/cms-section-util';
 import { allowedSectionTypesForPage } from '@okr/cms-website-render';
 
@@ -48,11 +48,23 @@ export const initialState: SectionState = {
   selectedState: 'all',
 };
 
+/**
+ * A list section created on a group's content page (`<groupKey>_content`) starts with that group (spec 1.195 §4.1),
+ * provided the prefix really is a group; any other section or page is left as it is.
+ */
+function withPageGroup(section: SectionModel, pageKey: string | undefined, isGroup: (key: string) => boolean): SectionModel {
+  const groupKey = pageKey?.endsWith('_content') ? pageKey.slice(0, -'_content'.length) : '';
+  if (section.type !== 'list' || !groupKey || !isGroup(groupKey)) return section;
+  const list = section as ListSection;
+  return { ...list, properties: { ...list.properties, groupKey } } as ListSection;
+}
+
 export const _SectionStore = signalStore(
   withState(initialState),
   withErrorState(),
   withProps(() => ({
     sectionService: inject(SectionService),
+    listItemService: inject(ListItemService),
     articleBlocksGate: inject(ArticleBlocksGate),
     peopleEditorGate: inject(PeopleEditorGate),
     uploadService: inject(UploadService),
@@ -195,7 +207,7 @@ export const _SectionStore = signalStore(
        * Adds a new section. `allowedTypes` (spec 1.165 §7.5): on a page that is shown on a website only these
        * types are selectable, the others are shown disabled; undefined = all types.
        */
-      async add(readOnly = true, allowedTypes?: string[]): Promise<string | undefined> {
+      async add(readOnly = true, allowedTypes?: string[], pageKey?: string): Promise<string | undefined> {
         if (readOnly) return;
         // dynamic: a static import here puts the editor on the dashboard (see section-editor.loader.ts)
         const { CardSelectModal } = await import('./card-select.modal');
@@ -212,7 +224,7 @@ export const _SectionStore = signalStore(
         const { data, role } = await modal.onWillDismiss();
         if (role === 'confirm' && data) { // data = selected CategoryItemModel
           const item = data as CategoryItemModel;
-          const section = createPickedSection(item.name, store.tenantId());
+          const section = withPageGroup(createPickedSection(item.name, store.tenantId()), pageKey, (key) => !!store.appStore.getGroup(key));
           const sectionId = await this.edit(section, readOnly);
           this.reload();
           return sectionId;
@@ -229,6 +241,7 @@ export const _SectionStore = signalStore(
 
       async edit(section?: SectionModel, readOnly = true): Promise<string | undefined> {
         if (!section || opening) return;
+        const original = section;
         const roles = this.getRoles();
         const states = store.appStore.getCategory('content_state');
         opening = true;
@@ -279,6 +292,15 @@ export const _SectionStore = signalStore(
           if (section) {
             store.clearError();
             try {
+              // a saved list that moves to another group loses its entries: they belong to the old group's members
+              if (section.okey?.length > 0 && section.type === 'list' && original.type === 'list') {
+                const oldGroupKey = (original as ListSection).properties?.groupKey ?? '';
+                if (((section as ListSection).properties?.groupKey ?? '') !== oldGroupKey) {
+                  const go = await confirm(store.alertController, store.i18n.list_config_changeGroup(), store.i18n.ok(), store.i18n.cancel(), true);
+                  if (go !== true) return;
+                  await store.listItemService.removeAll(section.okey, oldGroupKey, store.tenantId());
+                }
+              }
               const sectionId = section.okey?.length === 0 ?
                 await store.sectionService.create(section, store.currentUser()) :
                 await store.sectionService.update(data, store.currentUser());

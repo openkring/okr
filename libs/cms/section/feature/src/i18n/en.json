@@ -3009,6 +3009,7 @@
     "subtitle": "Shows the files of a folder, with fixed filters if you like."
   },
   "list": {
+    "label": "List",
     "add": {
       "name": "newItem",
       "label": "New entry",
@@ -3030,6 +3031,26 @@
     "delete": "Remove",
     "toggle": "Tick off or reopen",
     "more": "More actions",
-    "error": "That did not work. The entry may have been changed in the meantime. Please try again."
+    "error": "That did not work. The entry may have been changed in the meantime. Please try again.",
+    "config": {
+      "title": "List settings",
+      "subtitle": "Who sees the list and what members can do with it.",
+      "group": {
+        "label": "Group",
+        "select": "Choose a group",
+        "all": "All members",
+        "helper": "Only members of this group see and edit the list. Without a group, every signed-in member can take part.",
+        "clear": "All members"
+      },
+      "showCompleted": {
+        "label": "Show completed entries",
+        "helper": "Ticked entries stay visible in a section of their own."
+      },
+      "allowClear": {
+        "label": "Allow removing completed entries",
+        "helper": "Members can take all completed entries off the list with one click."
+      },
+      "changeGroup": "If you change the group, the existing entries will be deleted. Do you want to continue?"
+    }
   }
 }

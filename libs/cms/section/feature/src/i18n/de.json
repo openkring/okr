@@ -3009,6 +3009,7 @@
     "subtitle": "Zeigt die Dateien eines Ordners, auf Wunsch mit festen Filtern."
   },
   "list": {
+    "label": "Liste",
     "add": {
       "name": "newItem",
       "label": "Neuer Eintrag",
@@ -3030,6 +3031,26 @@
     "delete": "Entfernen",
     "toggle": "Abhaken oder wieder öffnen",
     "more": "Weitere Aktionen",
-    "error": "Das hat leider nicht geklappt. Vielleicht wurde der Eintrag inzwischen geändert. Versuche es bitte noch einmal."
+    "error": "Das hat leider nicht geklappt. Vielleicht wurde der Eintrag inzwischen geändert. Versuche es bitte noch einmal.",
+    "config": {
+      "title": "Listen-Konfiguration",
+      "subtitle": "Wer die Liste sieht und was die Mitglieder damit tun können.",
+      "group": {
+        "label": "Gruppe",
+        "select": "Gruppe auswählen",
+        "all": "Alle Mitglieder",
+        "helper": "Nur Mitglieder dieser Gruppe sehen und bearbeiten die Liste. Ohne Gruppe dürfen alle angemeldeten Mitglieder mitmachen.",
+        "clear": "Alle Mitglieder"
+      },
+      "showCompleted": {
+        "label": "Erledigte Einträge anzeigen",
+        "helper": "Abgehakte Einträge bleiben in einem eigenen Abschnitt sichtbar."
+      },
+      "allowClear": {
+        "label": "Erledigte entfernen erlauben",
+        "helper": "Mitglieder können alle erledigten Einträge mit einem Klick von der Liste nehmen."
+      },
+      "changeGroup": "Wenn du die Gruppe wechselst, werden die bisherigen Einträge gelöscht. Möchtest du fortfahren?"
+    }
   }
 }

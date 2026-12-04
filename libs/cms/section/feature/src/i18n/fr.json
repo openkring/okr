@@ -3009,6 +3009,7 @@
     "subtitle": "Affiche les fichiers d'un dossier, avec des filtres fixes si tu veux."
   },
   "list": {
+    "label": "Liste",
     "add": {
       "name": "newItem",
       "label": "Nouvelle entrée",
@@ -3030,6 +3031,26 @@
     "delete": "Retirer",
     "toggle": "Cocher ou rouvrir",
     "more": "Plus d'actions",
-    "error": "Cela n'a pas fonctionné. L'entrée a peut-être été modifiée entre-temps. Essaie encore une fois."
+    "error": "Cela n'a pas fonctionné. L'entrée a peut-être été modifiée entre-temps. Essaie encore une fois.",
+    "config": {
+      "title": "Réglages de la liste",
+      "subtitle": "Qui voit la liste et ce que les membres peuvent en faire.",
+      "group": {
+        "label": "Groupe",
+        "select": "Choisir un groupe",
+        "all": "Tous les membres",
+        "helper": "Seuls les membres de ce groupe voient et modifient la liste. Sans groupe, tous les membres connectés peuvent y participer.",
+        "clear": "Tous les membres"
+      },
+      "showCompleted": {
+        "label": "Afficher les entrées terminées",
+        "helper": "Les entrées cochées restent visibles dans une section à part."
+      },
+      "allowClear": {
+        "label": "Autoriser la suppression des entrées terminées",
+        "helper": "Les membres peuvent retirer toutes les entrées terminées de la liste en un clic."
+      },
+      "changeGroup": "Si tu changes de groupe, les entrées actuelles seront supprimées. Veux-tu continuer ?"
+    }
   }
 }
