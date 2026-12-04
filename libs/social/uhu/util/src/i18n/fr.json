@@ -62,7 +62,9 @@
     "give_contact": "Indiquer un contact",
     "pay": "Payer",
     "publish": "Publier",
-    "unpublish": "Retirer"
+    "unpublish": "Retirer",
+    "edit": "Modifier",
+    "archive": "Supprimer"
   },
   "call_reminder": "Ne partage que ce qui est nécessaire pour la question. Ferme les listes contenant des données personnelles avant de partager ton écran.",
   "rating": {
@@ -242,7 +244,10 @@
     "stale_hint": "Cette contribution a été écrite pour une ancienne version de l'app. Certaines choses peuvent être différentes aujourd'hui.",
     "video_play": "Charger la vidéo",
     "video_notice": "La vidéo vient de YouTube ou de Vimeo et ne se charge que lorsque tu appuies dessus.",
-    "video_open": "Ouvrir dans le navigateur"
+    "video_open": "Ouvrir dans le navigateur",
+    "write": "Écrire une contribution",
+    "missing": "Cette contribution n'est plus disponible.",
+    "archive_confirm": "Veux-tu supprimer cette contribution ? Ensuite, plus personne ne la verra."
   },
   "target_entry": "Contribution"
 }

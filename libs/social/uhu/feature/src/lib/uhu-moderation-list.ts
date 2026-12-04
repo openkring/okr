@@ -9,7 +9,7 @@ import { UhuStore } from './uhu.store';
 
 /**
  * Moderation — route `/aoc/uhu-moderation`, operator only (spec 1.188 §16): the open reports, each with the
- * reported profile, request or rating itself, and «Ausblenden» (hide the target) and «Verwerfen» (close the
+ * reported profile, request, rating or library entry itself, and «Ausblenden» (hide the target) and «Verwerfen» (close the
  * report). `isAdminGuard()` lets an admin in; the page is gated on `isOperator()` alone — the operator tenant does
  * not enable the UHU feature block, so the block toggle must not hide the queue.
  */
@@ -74,6 +74,7 @@ export class UhuModerationList {
     switch (report.target) {
       case 'helper': return i18n.target_helper();
       case 'request': return i18n.target_request();
+      case 'entry': return i18n.target_entry();
       default: return i18n.target_rating();
     }
   }

@@ -97,7 +97,8 @@ export const uhuLibraryEntryValidations = staticSuite((model: UhuLibraryEntryMod
     if (model.kind === 'guide') enforce(model.body.trim()).isNotEmpty();
   });
   test('body', V + 'bodyTooLong', () => {
-    enforce(model.body.length).lessThanOrEquals(UHU_BODY_MAX);
+    // a video entry keeps no body (the store blanks it before save): a leftover from switching the kind never blocks it
+    if (model.kind === 'guide') enforce(model.body.length).lessThanOrEquals(UHU_BODY_MAX);
   });
   test('videoUrl', V + 'videoLinkInvalid', () => {
     if (model.kind === 'video') enforce(isHostedVideoLink(model.videoUrl)).isTruthy();

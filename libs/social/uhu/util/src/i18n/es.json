@@ -62,7 +62,9 @@
     "give_contact": "Indicar contacto",
     "pay": "Pagar",
     "publish": "Publicar",
-    "unpublish": "Retirar"
+    "unpublish": "Retirar",
+    "edit": "Editar",
+    "archive": "Eliminar"
   },
   "call_reminder": "Comparte solo lo necesario para la consulta. Cierra las listas con datos personales antes de compartir tu pantalla.",
   "rating": {
@@ -242,7 +244,10 @@
     "stale_hint": "Esta entrada se escribió para una versión anterior de la app. Algunas cosas pueden verse distintas hoy.",
     "video_play": "Cargar el vídeo",
     "video_notice": "El vídeo viene de YouTube o Vimeo y solo se carga cuando lo tocas.",
-    "video_open": "Abrir en el navegador"
+    "video_open": "Abrir en el navegador",
+    "write": "Escribir una aportación",
+    "missing": "Esta aportación ya no está disponible.",
+    "archive_confirm": "¿Quieres eliminar esta aportación? Después nadie podrá verla."
   },
   "target_entry": "Aportación"
 }

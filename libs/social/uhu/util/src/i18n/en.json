@@ -62,7 +62,9 @@
     "give_contact": "Share contact details",
     "pay": "Pay",
     "publish": "Publish",
-    "unpublish": "Withdraw"
+    "unpublish": "Withdraw",
+    "edit": "Edit",
+    "archive": "Remove"
   },
   "call_reminder": "Share only what the question needs. Close lists with personal data before you share your screen.",
   "rating": {
@@ -242,7 +244,10 @@
     "stale_hint": "This entry was written for an older version of the app. Some things may look different today.",
     "video_play": "Load video",
     "video_notice": "The video comes from YouTube or Vimeo and only loads when you tap it.",
-    "video_open": "Open in browser"
+    "video_open": "Open in browser",
+    "write": "Write an entry",
+    "missing": "This entry is no longer available.",
+    "archive_confirm": "Do you want to remove this entry? Nobody will see it afterwards."
   },
   "target_entry": "Entry"
 }

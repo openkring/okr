@@ -85,6 +85,9 @@ describe('uhuLibraryEntryValidations', () => {
     expect(uhuLibraryEntryValidations({ ...guide, body: '' }).hasErrors('body')).toBe(true);
     expect(uhuLibraryEntryValidations({ ...guide, body: 'x'.repeat(UHU_BODY_MAX + 1) }).hasErrors('body')).toBe(true);
   });
+  it('ignores a leftover body on a video entry', () => {
+    expect(uhuLibraryEntryValidations({ ...video, body: 'x'.repeat(UHU_BODY_MAX + 1) }).hasErrors('body')).toBe(false);
+  });
   it('requires a YouTube or Vimeo link for a video', () => {
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'https://example.com/x' }).hasErrors('videoUrl')).toBe(true);
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: '' }).hasErrors('videoUrl')).toBe(true);

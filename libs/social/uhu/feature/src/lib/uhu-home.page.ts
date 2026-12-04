@@ -12,8 +12,8 @@ import { UHU_MODERATION_URL } from '@okr/social-uhu-util';
 import { UhuStore } from './uhu.store';
 
 /**
- * UHU home — route `uhu` (spec 1.188 §14.1): «Hilfe finden» and «Meine Anfragen», the one line that explains
- * the feature, and «Mein Helferprofil» in the context menu. The library entry stays hidden until phase B.
+ * UHU home — route `uhu` (spec 1.188 §14.1): «Hilfe finden», «Meine Anfragen», the one line that explains
+ * the feature, «Bibliothek» (the help library) and «Mein Helferprofil» in the context menu.
  */
 @Component({
   selector: 'okr-uhu-home-page',
@@ -49,7 +49,10 @@ import { UhuStore } from './uhu.store';
             <ion-icon slot="start" src="{{ 'chatbubbles' | svgIcon }}" />
             <ion-label>{{ store.i18n.my_requests() }}</ion-label>
           </ion-item>
-          <!-- «Bibliothek» (store.i18n.library) joins here in phase B -->
+          <ion-item button [detail]="true" (click)="go('library')">
+            <ion-icon slot="start" src="{{ 'document' | svgIcon }}" />
+            <ion-label>{{ store.i18n.library() }}</ion-label>
+          </ion-item>
         </ion-list>
       }
     </ion-content>
@@ -61,7 +64,7 @@ export class UhuHomePage {
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
-  protected async go(page: 'helpers' | 'requests'): Promise<void> {
+  protected async go(page: 'helpers' | 'requests' | 'library'): Promise<void> {
     await this.router.navigateByUrl(`/private/uhu/${page}`);
   }
 

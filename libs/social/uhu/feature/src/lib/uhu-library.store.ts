@@ -1,0 +1,357 @@
+import { computed, effect, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
+import { AlertController, ModalController, ToastController } from '@ionic/angular';
+import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
+import { firstValueFrom, map, of } from 'rxjs';
+
+import { AppStore } from '@okr/shared-feature';
+import { I18nService } from '@okr/shared-i18n';
+import { UhuEntryKind, UhuHelperModel, UhuLibraryEntryModel, UhuReportModel } from '@okr/shared-models';
+import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util-angular';
+import { generateRandomString, getItemLabel, zurichStoreDateTime } from '@okr/shared-util-core';
+import { UhuCallablesService, UhuHelperService, UhuLibraryService, UhuReportService } from '@okr/social-uhu-data-access';
+import {
+  canPublishEntry, entryAverage, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UhuI18n,
+} from '@okr/social-uhu-util';
+// The modals of the ui lib inject no store, so a static import is safe (memory: store <-> modal import cycle).
+import { UhuLibraryEntryEditModal, UhuRatingModal, UhuReportModal, UhuThanksModal } from '@okr/social-uhu-ui';
+
+import { UHU_ALL, UHU_TOPICS_CATEGORY } from './uhu.store';
+
+/** The list route; the entry page is `${UHU_LIBRARY_URL}/<key>`. */
+export const UHU_LIBRARY_URL = '/private/uhu/library';
+
+export type UhuLibrarySegment = 'all' | 'mine';
+export type UhuLibrarySort = 'newest' | 'best';
+
+/** What the reader already did with an entry; only the `getUhuEntryState` callable knows it. */
+export interface UhuEntryReaderState {
+  isRated: boolean;
+  isThanked: boolean;
+}
+
+export type UhuLibraryState = {
+  segment: UhuLibrarySegment;
+  searchTerm: string;
+  topicFilter: string;
+  languageFilter: string;
+  kindFilter: UhuEntryKind | '';
+  sort: UhuLibrarySort;
+  /** entry okey -> what the reader already did */
+  readerStates: Record<string, UhuEntryReaderState>;
+  /** topic key -> resolved label (only for categories with translated items) */
+  resolvedTopicLabels: Record<string, string>;
+};
+
+const initialState: UhuLibraryState = {
+  segment: 'all',
+  searchTerm: '',
+  topicFilter: '',
+  languageFilter: '',
+  kindFilter: '',
+  sort: 'newest',
+  readerStates: {},
+  resolvedTopicLabels: {},
+};
+
+/** Firestore reads skip the model defaults (memory: reads skip defaults): coalesce what the screens rely on. */
+function normalize(e: UhuLibraryEntryModel): UhuLibraryEntryModel {
+  return {
+    ...e,
+    topicKeys: e.topicKeys ?? [], title: e.title ?? '', summary: e.summary ?? '', body: e.body ?? '', videoUrl: e.videoUrl ?? '',
+    publishedAt: e.publishedAt ?? '', thanksCount: e.thanksCount ?? 0, ratingCount: e.ratingCount ?? 0, ratingSum: e.ratingSum ?? 0,
+  };
+}
+
+/**
+ * UHU help library (spec 1.188 §10): the published entries, the person's own entries, the filters of the list and
+ * every action of the list and the entry page. Provided by each page, so the listeners live exactly as long as the page.
+ *
+ * Publishing needs a 1LS helper profile that moderation did not hide (`canPublishEntry`). The author's name on an
+ * entry is that profile's `displayName`, copied again on every save (the rules compare the two).
+ */
+export const UhuLibraryStore = signalStore(
+  withState(initialState),
+
+  withProps(() => ({
+    appStore: inject(AppStore),
+    libraryService: inject(UhuLibraryService),
+    helperService: inject(UhuHelperService),
+    reportService: inject(UhuReportService),
+    callables: inject(UhuCallablesService),
+    versionCheck: inject(VersionCheckService),
+    modalController: inject(ModalController),
+    alertController: inject(AlertController),
+    toastController: inject(ToastController),
+    router: inject(Router),
+    i18nService: inject(I18nService),
+  })),
+
+  withProps((store) => ({
+    i18n: store.i18nService.translateAll(UHU_I18N_KEYS) as UhuI18n,
+  })),
+
+  withComputed((store) => {
+    const tenantId = computed(() => store.appStore.tenantId());
+    const personKey = computed(() => store.appStore.currentUser()?.personKey ?? '');
+    const enabled = computed(() => isUhuEnabled(store.appStore.appConfig().enabledFeatures));
+    const topicCategory = computed(() => store.appStore.tryGetCategory(UHU_TOPICS_CATEGORY));
+    /** an empty or missing list (before it is seeded) is no error: no chips, no options */
+    const topicKeys = computed(() => (topicCategory()?.items ?? []).map((i) => i.name));
+    const topicLabelMap = computed(() => {
+      const category = topicCategory();
+      const out: Record<string, string> = {};
+      for (const key of topicKeys()) {
+        const label = getItemLabel(category, key);
+        out[key] = store.resolvedTopicLabels()[key] ?? (label.startsWith('@') ? key : label);
+      }
+      return out;
+    });
+    return {
+      tenantId,
+      personKey,
+      enabled,
+      topicCategory,
+      topicKeys,
+      topicLabelMap,
+      /** parallel to `topicKeys`, for the form */
+      topicLabelList: computed(() => topicKeys().map((k) => topicLabelMap()[k] ?? k)),
+      currentVersion: computed(() => store.versionCheck.getCurrentVersion()),
+    };
+  }),
+
+  withProps((store) => ({
+    publishedResource: rxResource({
+      params: resourceParams(() => ({ on: store.enabled() && !!store.personKey() })),
+      stream: ({ params }) => (params.on ? store.libraryService.listPublished() : of([] as UhuLibraryEntryModel[])),
+    }),
+    mineResource: rxResource({
+      params: resourceParams(() => ({ personKey: store.enabled() ? store.personKey() : '' })),
+      stream: ({ params }) => (params.personKey ? store.libraryService.listMine(params.personKey) : of([] as UhuLibraryEntryModel[])),
+    }),
+    /** the person's 1LS helper profile: the publish right and the author name */
+    ownHelperResource: rxResource({
+      params: resourceParams(() => ({ personKey: store.enabled() ? store.personKey() : '', tenantId: store.tenantId() })),
+      stream: ({ params }) =>
+        params.personKey && params.tenantId
+          ? store.helperService.readMine(params.personKey, params.tenantId).pipe(map((mine) => mine.ls1))
+          : of(undefined as UhuHelperModel | undefined),
+    }),
+  })),
+
+  withComputed((store) => {
+    const published = computed(() => (store.publishedResource.value() ?? []).map(normalize));
+    /** the author's own entries without the removed (archived) ones */
+    const mine = computed(() => (store.mineResource.value() ?? []).filter((e) => e.isArchived !== true).map(normalize));
+    const ownHelper = computed(() => store.ownHelperResource.value());
+    const entriesOfSegment = computed(() => (store.segment() === 'mine' ? mine() : published()));
+    const visibleEntries = computed(() => sortEntries(
+      filterEntries(entriesOfSegment(), {
+        topic: store.topicFilter() || undefined,
+        language: store.languageFilter() || undefined,
+        kind: store.kindFilter() || undefined,
+        text: store.searchTerm(),
+      }),
+      store.sort(),
+    ));
+    return {
+      published,
+      mine,
+      ownHelper,
+      entriesOfSegment,
+      visibleEntries,
+      canPublish: computed(() => store.enabled() && canPublishEntry(ownHelper())),
+      isLoading: computed(() => {
+        const res = store.segment() === 'mine' ? store.mineResource : store.publishedResource;
+        return res.isLoading() && res.value() === undefined;
+      }),
+    };
+  }),
+
+  withMethods((store) => {
+    const toast = async (message: string): Promise<void> => showToast(store.toastController, message);
+    const toastError = (): Promise<void> => toast(store.i18n.error_unknown());
+    const setReaderState = (key: string, patch: Partial<UhuEntryReaderState>): void =>
+      patchState(store, (s) => ({
+        readerStates: { ...s.readerStates, [key]: { ...(s.readerStates[key] ?? { isRated: false, isThanked: false }), ...patch } },
+      }));
+
+    /** Opens the edit modal and saves its result; returns the saved key, or undefined when nothing was saved. */
+    const editAndSave = async (entry: UhuLibraryEntryModel): Promise<string | undefined> => {
+      const helper = store.ownHelper();
+      if (!store.canPublish() || !helper) return undefined;
+      const modal = await store.modalController.create({
+        component: UhuLibraryEntryEditModal,
+        componentProps: { entry, topics: store.topicKeys(), topicLabels: store.topicLabelList() },
+      });
+      await modal.present();
+      const { data, role } = await modal.onWillDismiss<UhuLibraryEntryModel>();
+      if (role !== 'confirm' || !data) return undefined;
+      // only the field of the chosen kind is kept: a leftover from switching the kind is never stored
+      const outgoing: UhuLibraryEntryModel = data.kind === 'video' ? { ...data, body: '' } : { ...data, videoUrl: '' };
+      try {
+        const key = await store.libraryService.save(outgoing, { personKey: store.personKey(), name: helper.displayName }, store.currentVersion());
+        if (!key) await toastError();
+        return key;
+      } catch {
+        await toastError();
+        return undefined;
+      }
+    };
+
+    return {
+      /*---------------- filters ----------------*/
+      setSegment(segment: UhuLibrarySegment): void { patchState(store, { segment }); },
+      setSearchTerm(searchTerm: string): void { patchState(store, { searchTerm }); },
+      setTopicFilter(topic: string): void { patchState(store, { topicFilter: topic === UHU_ALL ? '' : topic }); },
+      setLanguageFilter(language: string): void { patchState(store, { languageFilter: store.languageFilter() === language ? '' : language }); },
+      setKindFilter(kind: UhuEntryKind): void { patchState(store, { kindFilter: store.kindFilter() === kind ? '' : kind }); },
+      setSort(sort: UhuLibrarySort): void { patchState(store, { sort }); },
+      setResolvedTopicLabels(resolvedTopicLabels: Record<string, string>): void { patchState(store, { resolvedTopicLabels }); },
+
+      /*---------------- reading ----------------*/
+      isStale(entry: UhuLibraryEntryModel): boolean {
+        return isEntryStale(entry.kringVersion, store.currentVersion());
+      },
+
+      average(entry: UhuLibraryEntryModel): number | undefined {
+        return entryAverage(entry);
+      },
+
+      isAuthor(entry: UhuLibraryEntryModel | undefined): boolean {
+        return !!entry && !!store.personKey() && entry.authorPersonKey === store.personKey();
+      },
+
+      /** The author edits while the entry is not hidden by moderation and not removed, and they may publish. */
+      canEdit(entry: UhuLibraryEntryModel | undefined): boolean {
+        return !!entry && this.isAuthor(entry) && entry.state !== 'hidden' && entry.isArchived !== true && store.canPublish();
+      },
+
+      readEntry(key: string) {
+        return store.libraryService.read(key).pipe(map((e) => (e ? normalize(e) : undefined)));
+      },
+
+      async openEntry(entry: UhuLibraryEntryModel): Promise<void> {
+        await store.router.navigateByUrl(`${UHU_LIBRARY_URL}/${entry.okey}`);
+      },
+
+      /** Who rated or thanked an entry is unreadable for clients: ask the callable once per entry. */
+      async loadReaderState(entry: UhuLibraryEntryModel): Promise<UhuEntryReaderState> {
+        const known = store.readerStates()[entry.okey];
+        if (known) return known;
+        let state: UhuEntryReaderState = { isRated: false, isThanked: false };
+        try {
+          state = await store.callables.getEntryState(entry.okey);
+        } catch {
+          // unknown: offer the actions, the functions refuse a second thanks or rating
+        }
+        setReaderState(entry.okey, state);
+        return state;
+      },
+
+      /*---------------- writing ----------------*/
+      /** «Beitrag schreiben»: a new draft in the current topic filter; afterwards «Meine Beiträge» shows it. */
+      async add(): Promise<void> {
+        if (!store.canPublish()) return;
+        const entry = new UhuLibraryEntryModel();
+        entry.topicKeys = store.topicFilter() ? [store.topicFilter()] : [];
+        entry.language = store.languageFilter() || 'de';
+        const key = await editAndSave(entry);
+        if (key) patchState(store, { segment: 'mine' });
+      },
+
+      async edit(entry: UhuLibraryEntryModel): Promise<void> {
+        if (!this.canEdit(entry)) return;
+        await editAndSave(entry);
+      },
+
+      /** «Entfernen»: the author archives the entry (no hard delete); true when it was removed. */
+      async archive(entry: UhuLibraryEntryModel): Promise<boolean> {
+        if (!this.isAuthor(entry) || entry.isArchived) return false;
+        const alert = await store.alertController.create({
+          message: store.i18n.entry_archive_confirm(),
+          buttons: [{ text: store.i18n.cancel(), role: 'cancel' }, { text: store.i18n.action_archive(), role: 'confirm' }],
+        });
+        await alert.present();
+        const { role } = await alert.onDidDismiss();
+        if (role !== 'confirm') return false;
+        try {
+          await store.libraryService.archive(entry);
+          return true;
+        } catch {
+          await toastError();
+          return false;
+        }
+      },
+
+      async thank(entry: UhuLibraryEntryModel): Promise<void> {
+        if (this.isAuthor(entry)) return;
+        const modal = await store.modalController.create({ component: UhuThanksModal });
+        await modal.present();
+        const { data, role } = await modal.onWillDismiss<string>();
+        if (role !== 'confirm' || data === undefined) return;
+        try {
+          const result = await store.callables.thankEntry(entry.okey, data);
+          if (result.ok) setReaderState(entry.okey, { isThanked: true });
+          await toast(result.ok ? store.i18n.notice_thanked() : store.i18n.error_unknown());
+        } catch {
+          await toastError();
+        }
+      },
+
+      async rate(entry: UhuLibraryEntryModel): Promise<void> {
+        if (this.isAuthor(entry)) return;
+        const modal = await store.modalController.create({ component: UhuRatingModal });
+        await modal.present();
+        const { data, role } = await modal.onWillDismiss<{ stars: number; text: string }>();
+        if (role !== 'confirm' || !data) return;
+        try {
+          const result = await store.callables.rateEntry(entry.okey, data.stars, data.text);
+          if (result.ok) setReaderState(entry.okey, { isRated: true });
+          await toast(result.ok ? store.i18n.notice_rated() : store.i18n.error_unknown());
+        } catch {
+          await toastError();
+        }
+      },
+
+      async report(entry: UhuLibraryEntryModel): Promise<void> {
+        const modal = await store.modalController.create({ component: UhuReportModal, componentProps: { target: 'entry', targetKey: entry.okey } });
+        await modal.present();
+        const { data, role } = await modal.onWillDismiss<{ reason: UhuReportModel['reason']; text: string }>();
+        if (role !== 'confirm' || !data) return;
+        const report = new UhuReportModel();
+        report.okey = generateRandomString(20);
+        report.target = 'entry';
+        report.targetKey = entry.okey;
+        report.reason = data.reason;
+        report.text = data.text;
+        report.reporterPersonKey = store.personKey();
+        report.createdAt = zurichStoreDateTime();
+        try {
+          const saved = await store.reportService.create(report);
+          if (saved === undefined) await toastError();
+        } catch {
+          await toastError();
+        }
+      },
+    };
+  }),
+
+  withHooks({
+    onInit(store) {
+      // Categories whose items carry translation keys: resolve each label once the category is there.
+      effect(() => {
+        const category = store.topicCategory();
+        const keys = store.topicKeys();
+        const labels = keys.map((k) => ({ key: k, ref: getItemLabel(category, k) })).filter((l) => l.ref.startsWith('@'));
+        if (labels.length === 0) return;
+        void Promise.all(labels.map(async (l) => [l.key, await firstValueFrom(store.i18nService.translate(l.ref))] as const)).then((pairs) => {
+          store.setResolvedTopicLabels(Object.fromEntries(pairs));
+        });
+      });
+    },
+  }),
+);
+
+export type UhuLibraryStoreType = InstanceType<typeof UhuLibraryStore>;

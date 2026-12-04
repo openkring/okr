@@ -1,0 +1,135 @@
+import { Component, computed, inject, input, resource } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { of } from 'rxjs';
+import {
+  IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonContent, IonHeader, IonIcon, IonLabel, IonNote, IonTitle, IonToolbar,
+} from '@ionic/angular';
+
+import { SvgIconPipe } from '@okr/shared-pipes';
+import { EmptyList, Spinner } from '@okr/shared-ui';
+import { resourceParams } from '@okr/shared-util-angular';
+import { UhuLibraryEntryView } from '@okr/social-uhu-ui';
+
+import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
+
+/**
+ * One library entry — route `uhu/library/:key` (spec 1.188 §10): the entry view and its actions. A reader of a
+ * published entry may say thanks and rate it once each, and report it; the author edits («Bearbeiten», not while
+ * moderation hides it) and removes it («Entfernen» archives it, no hard delete).
+ */
+@Component({
+  selector: 'okr-uhu-library-entry-page',
+  standalone: true,
+  imports: [
+    Spinner, EmptyList, UhuLibraryEntryView, SvgIconPipe,
+    IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonCard, IonCardContent, IonButton, IonIcon, IonLabel, IonNote,
+  ],
+  providers: [UhuLibraryStore],
+  styles: [`
+    ion-card { margin: 8px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .state { display: block; padding: 8px 16px 0; }
+  `],
+  template: `
+    <ion-header>
+      <ion-toolbar color="secondary">
+        <ion-buttons slot="start"><ion-back-button [defaultHref]="listUrl" /></ion-buttons>
+        <ion-title>{{ store.i18n.entry_list_title() }}</ion-title>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      @if (!store.enabled()) {
+        <okr-empty-list [message]="store.i18n.not_enabled()" />
+      } @else if (entryResource.isLoading() && !entry()) {
+        <okr-spinner />
+      } @else if (entry(); as entry) {
+        @if (isAuthor() && entry.state !== 'published') {
+          <ion-note class="state">{{ stateLabel() }}</ion-note>
+        }
+        <okr-uhu-library-entry-view [entry]="entry" [i18n]="store.i18n" [topicLabels]="store.topicLabelMap()" [isStale]="store.isStale(entry)" />
+        <ion-card>
+          <ion-card-content class="actions">
+            @if (isAuthor()) {
+              @if (store.canEdit(entry)) {
+                <ion-button (click)="store.edit(entry)">
+                  <ion-icon slot="start" src="{{ 'edit' | svgIcon }}" />
+                  <ion-label>{{ store.i18n.action_edit() }}</ion-label>
+                </ion-button>
+              }
+              <ion-button fill="outline" color="danger" (click)="archive()">
+                <ion-icon slot="start" src="{{ 'trash' | svgIcon }}" />
+                <ion-label>{{ store.i18n.action_archive() }}</ion-label>
+              </ion-button>
+            } @else if (entry.state === 'published') {
+              @if (!readerState()?.isThanked) {
+                <ion-button (click)="store.thank(entry)">
+                  <ion-icon slot="start" src="{{ 'heart' | svgIcon }}" />
+                  <ion-label>{{ store.i18n.action_thank() }}</ion-label>
+                </ion-button>
+              }
+              @if (!readerState()?.isRated) {
+                <ion-button fill="outline" (click)="store.rate(entry)">
+                  <ion-icon slot="start" src="{{ 'star' | svgIcon }}" />
+                  <ion-label>{{ store.i18n.action_rate() }}</ion-label>
+                </ion-button>
+              }
+              <ion-button fill="clear" (click)="store.report(entry)">
+                <ion-icon slot="start" src="{{ 'flag' | svgIcon }}" />
+                <ion-label>{{ store.i18n.action_report() }}</ion-label>
+              </ion-button>
+            }
+          </ion-card-content>
+        </ion-card>
+      } @else {
+        <okr-empty-list [message]="store.i18n.entry_missing()" />
+      }
+    </ion-content>
+  `,
+})
+export class UhuLibraryEntryPage {
+  protected readonly store = inject(UhuLibraryStore);
+  protected readonly listUrl = UHU_LIBRARY_URL;
+
+  /** route param (withComponentInputBinding) */
+  public readonly key = input<string>();
+
+  protected readonly entryResource = rxResource({
+    params: resourceParams(() => ({ key: this.store.enabled() ? this.key() : undefined })),
+    stream: ({ params }) => (params.key ? this.store.readEntry(params.key) : of(undefined)),
+  });
+  /** a removed entry is gone for everybody, the author included */
+  protected readonly entry = computed(() => {
+    const entry = this.entryResource.value();
+    return entry && entry.isArchived !== true ? entry : undefined;
+  });
+  protected readonly isAuthor = computed(() => this.store.isAuthor(this.entry()));
+
+  /** what the reader already did; asked only for someone else's published entry */
+  private readonly readerStateResource = resource({
+    params: () => {
+      const entry = this.entry();
+      return entry && entry.state === 'published' && !this.isAuthor() ? { entry } : undefined;
+    },
+    loader: ({ params }) => this.store.loadReaderState(params.entry),
+  });
+  /** the store's copy follows a thanks or rating given on this page */
+  protected readonly readerState = computed(() => {
+    const entry = this.entry();
+    return entry ? (this.store.readerStates()[entry.okey] ?? this.readerStateResource.value()) : undefined;
+  });
+
+  protected readonly stateLabel = computed(() => {
+    const i18n = this.store.i18n;
+    switch (this.entry()?.state) {
+      case 'published': return i18n.entry_state_published();
+      case 'hidden': return i18n.entry_state_hidden();
+      default: return i18n.entry_state_draft();
+    }
+  });
+
+  protected async archive(): Promise<void> {
+    const entry = this.entry();
+    if (!entry) return;
+    if (await this.store.archive(entry)) await this.store.router.navigateByUrl(this.listUrl);
+  }
+}

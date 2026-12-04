@@ -62,7 +62,9 @@
     "give_contact": "Kontakt angeben",
     "pay": "Bezahlen",
     "publish": "Veröffentlichen",
-    "unpublish": "Zurückziehen"
+    "unpublish": "Zurückziehen",
+    "edit": "Bearbeiten",
+    "archive": "Entfernen"
   },
   "call_reminder": "Teile nur, was für die Frage nötig ist. Schliesse Listen mit Personendaten, bevor du deinen Bildschirm teilst.",
   "rating": {
@@ -242,7 +244,10 @@
     "stale_hint": "Dieser Beitrag wurde für eine ältere Version der App geschrieben. Manches sieht heute vielleicht anders aus.",
     "video_play": "Video laden",
     "video_notice": "Das Video kommt von YouTube oder Vimeo und wird erst geladen, wenn du darauf tippst.",
-    "video_open": "Im Browser öffnen"
+    "video_open": "Im Browser öffnen",
+    "write": "Beitrag schreiben",
+    "missing": "Diesen Beitrag gibt es nicht mehr.",
+    "archive_confirm": "Willst du diesen Beitrag entfernen? Danach sieht ihn niemand mehr."
   },
   "target_entry": "Beitrag"
 }
