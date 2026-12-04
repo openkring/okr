@@ -881,19 +881,53 @@ export async function getRoomTenantMarker(
     return undefined;
   }
   const body = await resp.json() as { state?: RoomStateEvent[] };
-  return markerFromRoomState(body.state);
+  // The bot's id is needed only to vet a `uhu` entry (R12); a whoami failure trusts no `uhu`, or throws when strict.
+  let botUserId: string | undefined;
+  if (rawMarker(body.state)?.tenants?.includes(UHU_TENANT)) {
+    botUserId = await fetchBotUserId(adminToken).catch((e: unknown) => { if (opts.strict) throw e; return undefined; });
+  }
+  return markerFromRoomState(body.state, botUserId);
 }
 
 interface RoomStateEvent { type?: string; state_key?: string; content?: unknown; sender?: string }
 
+/** The marker event's tenants (unvetted) and sender; `tenants` is undefined when absent or malformed. */
+function rawMarker(state: RoomStateEvent[] | undefined): { tenants?: string[]; sender?: string } | undefined {
+  const event = state?.find(e => e.type === OKR_TENANT_EVENT && (e.state_key ?? '') === '');
+  if (!event) return undefined;
+  const tenants = (event.content as { tenants?: unknown } | undefined)?.tenants;
+  return { tenants: Array.isArray(tenants) ? tenants as string[] : undefined, sender: event.sender };
+}
+
 /**
  * The tenants marker within a room's full state (`undefined` = no marker); see `getRoomTenantMarker`.
- * A `uhu` entry counts only when @bk2-bot wrote the marker (`trustUhuMarker`, ruling R12).
+ * A `uhu` entry counts only when the bot (`botUserId`, from the admin token's whoami) wrote the marker
+ * (`trustUhuMarker`, ruling R12); without a bot id no `uhu` entry counts.
  */
-export function markerFromRoomState(state: RoomStateEvent[] | undefined): string[] | undefined {
-  const event = state?.find(e => e.type === OKR_TENANT_EVENT && (e.state_key ?? '') === '');
-  const tenants = (event?.content as { tenants?: unknown } | undefined)?.tenants;
-  return Array.isArray(tenants) ? trustUhuMarker(tenants as string[], event?.sender, serverHostname()) : undefined;
+export function markerFromRoomState(state: RoomStateEvent[] | undefined, botUserId?: string): string[] | undefined {
+  const raw = rawMarker(state);
+  return raw?.tenants ? trustUhuMarker(raw.tenants, raw.sender, botUserId) : undefined;
+}
+
+/** Per-instance cache of the admin token's Matrix id (keyed by token, so a rotated secret re-asks). */
+const botUserIds = new Map<string, Promise<string>>();
+
+/** The Matrix id of the admin-token account (@bk2-bot), cached per token. Throws when whoami fails (not cached). */
+export function fetchBotUserId(adminToken: string): Promise<string> {
+  let cached = botUserIds.get(adminToken);
+  if (!cached) {
+    cached = (async () => {
+      const who = await fetch(`${MATRIX_HOMESERVER}/_matrix/client/v3/account/whoami`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const userId = who.ok ? ((await who.json()) as { user_id?: string }).user_id : undefined;
+      if (!userId) throw new Error(`whoami → ${who.status}`);
+      return userId;
+    })();
+    botUserIds.set(adminToken, cached);
+    cached.catch(() => botUserIds.delete(adminToken));
+  }
+  return cached;
 }
 
 /**

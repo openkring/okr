@@ -8,6 +8,7 @@ import {
   getSystemQuery,
   SYSTEM_TENANT,
   UHU_TENANT,
+  matrixBotUserId,
   trustUhuMarker,
   isOwnedBy,
   pickForTenant,
@@ -347,19 +348,28 @@ describe('query.util', () => {
 
   describe('trustUhuMarker — a uhu room marker counts only from our bot (ruling R12)', () => {
     const hs = 'bkchat.etke.host';
+    const bot = matrixBotUserId(hs);
+    it('builds the bot id from the server name, none without one', () => {
+      expect(bot).toBe('@bk2-bot:bkchat.etke.host');
+      expect(matrixBotUserId('')).toBe('');
+    });
+    it('trusts no uhu marker without a bot id', () => {
+      expect(trustUhuMarker(['uhu'], '@bk2-bot:bkchat.etke.host', undefined)).toEqual([]);
+      expect(trustUhuMarker(['scs', 'uhu'], '@bk2-bot:bkchat.etke.host', '')).toEqual(['scs']);
+    });
     it('keeps uhu when @bk2-bot of our server wrote the marker', () => {
-      expect(trustUhuMarker(['uhu'], `@bk2-bot:${hs}`, hs)).toEqual(['uhu']);
+      expect(trustUhuMarker(['uhu'], `@bk2-bot:${hs}`, bot)).toEqual(['uhu']);
     });
     it('drops a uhu a person set themselves, or a bot of another server', () => {
-      expect(trustUhuMarker(['uhu'], `@anna:${hs}`, hs)).toEqual([]);
-      expect(trustUhuMarker(['scs', 'uhu'], `@anna:${hs}`, hs)).toEqual(['scs']);
-      expect(trustUhuMarker(['uhu'], '@bk2-bot:evil.example', hs)).toEqual([]);
-      expect(trustUhuMarker(['uhu'], undefined, hs)).toEqual([]);
-      expect(trustUhuMarker(['uhu'], '@bk2-bot:', '')).toEqual([]);
+      expect(trustUhuMarker(['uhu'], `@anna:${hs}`, bot)).toEqual([]);
+      expect(trustUhuMarker(['scs', 'uhu'], `@anna:${hs}`, bot)).toEqual(['scs']);
+      expect(trustUhuMarker(['uhu'], '@bk2-bot:evil.example', bot)).toEqual([]);
+      expect(trustUhuMarker(['uhu'], undefined, bot)).toEqual([]);
+      expect(trustUhuMarker(['uhu'], '@bk2-bot:', matrixBotUserId(''))).toEqual([]);
     });
     it('leaves every other marker unchanged, whoever wrote it', () => {
-      expect(trustUhuMarker(['scs'], `@anna:${hs}`, hs)).toEqual(['scs']);
-      expect(trustUhuMarker([], undefined, hs)).toEqual([]);
+      expect(trustUhuMarker(['scs'], `@anna:${hs}`, bot)).toEqual(['scs']);
+      expect(trustUhuMarker([], undefined, bot)).toEqual([]);
     });
   });
 

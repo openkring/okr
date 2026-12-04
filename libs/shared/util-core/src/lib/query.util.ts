@@ -35,14 +35,21 @@ export const UHU_TENANT = 'uhu';
 /** Localpart of the Matrix service account (`@bk2-bot:<server>`) that alone writes a UHU room's marker. */
 export const MATRIX_BOT_LOCALPART = 'bk2-bot';
 
+/** The bot's Matrix id on `serverName` ('' without a server name, which trusts no `uhu` marker). App side only:
+ *  Cloud Functions take the id from the admin token's whoami (`fetchBotUserId`). */
+export function matrixBotUserId(serverName: string): string {
+  return serverName ? `@${MATRIX_BOT_LOCALPART}:${serverName}` : '';
+}
+
 /**
  * A room's `org.okr.tenant` marker with `uhu` honoured only when our bot wrote it (spec 1.188, ruling R12).
  * A `uhu` marker shows a room in every app of its members and lets all their pushers through, so a person
  * who sets it on a room they created must not get that: their `uhu` is dropped, which leaves the rest of the
  * marker (often `[]` = hidden everywhere). Every other marker is returned unchanged.
+ * `botUserId` is the bot's full Matrix id; an empty or missing one trusts no `uhu` marker (fail closed).
  */
-export function trustUhuMarker(tenants: string[], sender: string | undefined, serverName: string): string[] {
-  if (!tenants.includes(UHU_TENANT) || (!!serverName && sender === `@${MATRIX_BOT_LOCALPART}:${serverName}`)) return tenants;
+export function trustUhuMarker(tenants: string[], sender: string | undefined, botUserId: string | undefined): string[] {
+  if (!tenants.includes(UHU_TENANT) || (!!botUserId && sender === botUserId)) return tenants;
   return tenants.filter((t) => t !== UHU_TENANT);
 }
 

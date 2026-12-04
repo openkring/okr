@@ -134,8 +134,11 @@ describe('markerFromRoomState', () => {
 
   it('honours a uhu marker only when @bk2-bot wrote it (ruling R12)', () => {
     const uhu = (sender: string) => ({ ...marker({ tenants: ['uhu'] }), sender });
-    expect(markerFromRoomState([uhu(`@bk2-bot:${serverHostname()}`)])).toEqual(['uhu']);
-    expect(markerFromRoomState([uhu(`@anna:${serverHostname()}`)])).toEqual([]);
+    const bot = `@bk2-bot:${serverHostname()}`;
+    expect(markerFromRoomState([uhu(bot)], bot)).toEqual(['uhu']);
+    expect(markerFromRoomState([uhu(`@anna:${serverHostname()}`)], bot)).toEqual([]);
+    // no bot id (whoami failed or not asked): no uhu entry counts
+    expect(markerFromRoomState([uhu(bot)])).toEqual([]);
   });
 
   it('reads the tenants of the marker event', () => {
