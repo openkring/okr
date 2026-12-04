@@ -28,7 +28,8 @@
     "summarize": "Riassumere",
     "follow_up": "Scrivere un follow-up",
     "website": "Leggere il sito web",
-    "add": "Nuovo potenziale cliente"
+    "add": "Nuovo potenziale cliente",
+    "newsletter": "Invita alla newsletter"
   },
   "revoke": {
     "confirm": "Revocare davvero il consenso? La voce esce subito dal pool e ogni riserva in corso viene terminata.",
@@ -65,7 +66,8 @@
     "agent_other": "Non ha funzionato. Riprova più tardi.",
     "save": "Non è stato possibile salvare.",
     "activity": "Non è stato possibile salvare la voce.",
-    "contact": "Non è stato possibile salvare il dato di contatto."
+    "contact": "Non è stato possibile salvare il dato di contatto.",
+    "newsletter_no_group": "Questa newsletter non è più disponibile."
   },
   "form": {
     "title_new": "Nuovo interessato",
@@ -152,6 +154,18 @@
       "demo": "Registrare una demo",
       "placeholder": "Cosa è successo?",
       "ok": "Registrare"
-    }
+    },
+    "newsletter": "Newsletter",
+    "newsletter_active": "iscritto",
+    "newsletter_ended": "terminata",
+    "newsletter_none": "–"
+  },
+  "newsletter": {
+    "title": "Scegli una newsletter",
+    "no_group": "Non c'è ancora nessuna newsletter. Creane prima una.",
+    "confirm": "Invieremo un'e-mail a {email} per far confermare l'iscrizione alla newsletter «{group}». Vuoi continuare?",
+    "invited": "L'invito è in viaggio. Appena viene confermato, il contatto risulta iscritto.",
+    "already": "Questo contatto è già iscritto a questa newsletter.",
+    "recently": "Questo contatto ha già ricevuto un invito nelle ultime 24 ore."
   }
 }

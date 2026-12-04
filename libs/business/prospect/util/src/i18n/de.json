@@ -28,7 +28,8 @@
     "summarize": "Zusammenfassen",
     "follow_up": "Follow-up entwerfen",
     "website": "Website auslesen",
-    "add": "Neuer Interessent"
+    "add": "Neuer Interessent",
+    "newsletter": "Zum Newsletter einladen"
   },
   "revoke": {
     "confirm": "Einwilligung wirklich widerrufen? Der Eintrag verlässt den Pool sofort und eine laufende Reservation wird beendet.",
@@ -65,7 +66,8 @@
     "agent_other": "Das hat nicht geklappt. Versuch es später nochmals.",
     "save": "Das konnte nicht gespeichert werden.",
     "activity": "Der Eintrag konnte nicht gespeichert werden.",
-    "contact": "Die Kontaktangabe konnte nicht gespeichert werden."
+    "contact": "Die Kontaktangabe konnte nicht gespeichert werden.",
+    "newsletter_no_group": "Dieser Newsletter ist nicht mehr verfügbar."
   },
   "form": {
     "title_new": "Neuer Interessent",
@@ -152,6 +154,18 @@
       "demo": "Demo erfassen",
       "placeholder": "Was ist passiert?",
       "ok": "Erfassen"
-    }
+    },
+    "newsletter": "Newsletter",
+    "newsletter_active": "abonniert",
+    "newsletter_ended": "beendet",
+    "newsletter_none": "–"
+  },
+  "newsletter": {
+    "title": "Newsletter wählen",
+    "no_group": "Es gibt noch keinen Newsletter. Lege zuerst einen an.",
+    "confirm": "Wir schicken {email} eine E-Mail, um die Anmeldung zum Newsletter «{group}» bestätigen zu lassen. Möchtest du fortfahren?",
+    "invited": "Die Einladung ist unterwegs. Sobald sie bestätigt wird, ist der Kontakt angemeldet.",
+    "already": "Dieser Kontakt ist bereits für diesen Newsletter angemeldet.",
+    "recently": "Dieser Kontakt hat in den letzten 24 Stunden schon eine Einladung bekommen."
   }
 }

@@ -1,10 +1,11 @@
 // apps/functions/src/marketing/index.ts
 //
-// marketingAgent — the marketing agent callable (spec 1.192 §6). One op router, three ops:
+// marketingAgent — the marketing agent callable (spec 1.192 §6). One op router, four ops:
 //  - summarize          { prospectKey }                         → { summary }
 //  - draftFollowUp      { prospectKey, kind, hint? }            → { subject, body }   (body: <p> html)
 //  - enrichFromWebsite  { prospectKey, url }                    → { fields, email?, phone? }
-// Admins of the prospect's tenant only; drafts only — nothing is written to the prospect or sent.
+//  - inviteToNewsletter { prospectKey, groupKey }               → { state }   (stores a pending double-opt-in signup; no Gemini, no quota)
+// Admins of the prospect's tenant only; the three drafting ops write nothing to the prospect and send nothing.
 import { defineSecret } from 'firebase-functions/params';
 import { makeOpRouter } from '../_router';
 import { makeMarketingOps, makeRealDeps } from './ops';

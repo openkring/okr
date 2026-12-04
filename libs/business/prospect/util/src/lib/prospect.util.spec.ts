@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
+import { NewsletterSubscriptionModel, ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
 import {
   CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isStageChangeable, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
-  agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep,
+  agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep, newsletterState,
 } from './prospect.util';
 
 const TODAY = '20260807';
@@ -273,5 +273,29 @@ describe('marketing agent helpers (spec 1.192 §6)', () => {
     const ps = [prospect({ okey: 'a', name: 'B', nextStepDate: '' }), prospect({ okey: 'b', name: 'A', nextStepDate: '20260901' }),
       prospect({ okey: 'c', name: 'C', nextStepDate: '20260801' })];
     expect(sortByNextStep(ps).map(p => p.okey)).toEqual(['c', 'b', 'a']);
+  });
+});
+
+describe('newsletterState', () => {
+  const sub = (over: Partial<NewsletterSubscriptionModel> = {}) =>
+    Object.assign(new NewsletterSubscriptionModel('kring'), { groupKey: 'nl1', dateOfExit: '' }, over);
+
+  it('none without a subscription', () => expect(newsletterState([])).toBe('none'));
+  it('active while a subscription has no exit date', () => expect(newsletterState([sub()])).toBe('active'));
+  it('ended when every subscription has an exit date', () => {
+    expect(newsletterState([sub({ dateOfExit: '20261101' }), sub({ dateOfExit: '20261102' })])).toBe('ended');
+  });
+  it('active beats ended', () => expect(newsletterState([sub({ dateOfExit: '20261101' }), sub()])).toBe('active'));
+  it('an archived subscription counts as ended, not active', () => expect(newsletterState([sub({ isArchived: true })])).toBe('ended'));
+  it('reads a legacy doc without dateOfExit as active', () => {
+    expect(newsletterState([{ groupKey: 'nl1' } as unknown as NewsletterSubscriptionModel])).toBe('active');
+  });
+});
+
+describe('agentErrorKind — newsletter invitation', () => {
+  it('names the missing address and the unusable newsletter', () => {
+    expect(agentErrorKind('functions/failed-precondition', 'inviteToNewsletter', 'no-email')).toBe('no_email');
+    expect(agentErrorKind('failed-precondition', 'inviteToNewsletter', 'no-group')).toBe('no_group');
+    expect(agentErrorKind('failed-precondition', 'inviteToNewsletter')).toBe('not_allowed');
   });
 });

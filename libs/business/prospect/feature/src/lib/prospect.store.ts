@@ -8,9 +8,9 @@ import { of } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
-  ActivityType, AddressCollection, AddressModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
+  ActivityType, AddressCollection, AddressModel, NewsletterSubscriptionCollection, NewsletterSubscriptionModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
 } from '@okr/shared-models';
-import { DateFormat, debugListLoaded, getSystemQuery, getTodayStr, nameMatches, safeStructuredClone } from '@okr/shared-util-core';
+import { DateFormat, debugListLoaded, fill, getSystemQuery, getTodayStr, nameMatches, safeStructuredClone } from '@okr/shared-util-core';
 import {
   AlertService, createActionSheetButton, createActionSheetOptions, navigateByUrl, okrPrompt,
 } from '@okr/shared-util-angular';
@@ -19,7 +19,7 @@ import { PartnerService } from '@okr/business-partner-data-access';
 import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
 import {
   AgentDraft, AgentErrorKind, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
-  isInPool, prospectStage, sortByNextStep, stageChangeText,
+  isInPool, newsletterState, prospectStage, sortByNextStep, stageChangeText,
 } from '@okr/business-prospect-util';
 import { AddressService } from '@okr/subject-address-data-access';
 
@@ -75,6 +75,16 @@ export const ProspectStore = signalStore(
       params: () => ({ key: store.prospectKey(), currentUser: store.appStore.currentUser() }),
       stream: ({ params }) => params.key && params.currentUser ? store.prospectService.read(params.key) : of(undefined),
     }),
+    // the detail page's newsletter line: subscriptions that came from this prospect's invitation
+    subscriptionsResource: rxResource({
+      params: () => ({ key: store.prospectKey(), tenantId: store.appStore.tenantId(), currentUser: store.appStore.currentUser() }),
+      stream: ({ params }) => params.key && params.currentUser && params.tenantId
+        ? store.appStore.firestoreService.searchData<NewsletterSubscriptionModel>(NewsletterSubscriptionCollection, [
+          { key: 'tenants', operator: 'array-contains', value: params.tenantId },
+          { key: 'prospectKey', operator: '==', value: params.key },
+        ], 'none')
+        : of([] as NewsletterSubscriptionModel[]),
+    }),
     partnersResource: rxResource({
       params: () => ({ currentUser: store.appStore.currentUser() }),
       stream: () => store.partnerService.list(),
@@ -86,6 +96,7 @@ export const ProspectStore = signalStore(
     isLoading: computed(() => state.prospectsResource.isLoading()),
     prospect: computed(() => state.prospectResource.value()),
     isProspectLoading: computed(() => state.prospectResource.isLoading()),
+    newsletterState: computed(() => newsletterState(state.subscriptionsResource.value() ?? [])),
     currentUser: computed(() => state.appStore.currentUser()),
     partnerNames: computed(() => new Map(
       (state.partnersResource.value() ?? []).map(p => [p.okey, p.name]))),
@@ -296,6 +307,11 @@ export const ProspectStore = signalStore(
       { subject, blocks: [{ id: crypto.randomUUID(), type: 'text', html: body }] });
     };
 
+    /** The live newsletter groups of the tenant (`kind 'newsletter'`), by name. */
+    const newsletterGroups = () => store.appStore.allGroupsAndChats()
+      .filter(g => g.kind === 'newsletter' && !g.isArchived)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
     return {
       /**
        * Edit (or, with an empty okey, create) a prospect in the edit modal and save the result.
@@ -411,6 +427,43 @@ export const ProspectStore = signalStore(
         });
         if (role !== 'confirm' || !data) return;
         await openFollowUpEditor(p, emails[0], data.subject ?? '', data.body ?? '');
+      },
+
+      /**
+       * «Zum Newsletter einladen»: pick a newsletter, confirm the address, then the server stores a pending sign-up
+       * and mails the double-opt-in link. The address is read from `addresses` (admins may), like the follow-up
+       * does; the server picks it again itself, so the dialog only names it.
+       */
+      async inviteToNewsletter(p: ProspectModel): Promise<void> {
+        if (!isAgentAllowed(p)) return;
+        const { emails } = await loadContacts(p);
+        if (emails.length === 0) {
+          await store.alertService.notify(store.i18n.as_newsletter(), store.i18n.agent_no_email());
+          return;
+        }
+        const groups = newsletterGroups();
+        if (groups.length === 0) {
+          await store.alertService.notify(store.i18n.as_newsletter(), store.i18n.newsletter_no_group());
+          return;
+        }
+        const groupKey = await pickFromSheet<string>(store.i18n.newsletter_title(),
+          groups.map(g => ({ value: g.okey, label: g.name, icon: 'mail' })));
+        if (!groupKey) return;
+        const group = groups.find(g => g.okey === groupKey);
+        const ok = await store.alertService.confirm(
+          fill(store.i18n.newsletter_confirm(), { email: emails[0], group: group?.name ?? '' }), true);
+        if (ok !== true) return;
+        try {
+          const { state } = await store.marketingAgentService.inviteToNewsletter(p.okey, groupKey);
+          const message = state === 'already-subscribed' ? store.i18n.newsletter_already()
+            : state === 'recently-invited' ? store.i18n.newsletter_recently() : store.i18n.newsletter_invited();
+          await store.alertService.showToast(message);
+        } catch (error) {
+          console.error('ProspectStore.inviteToNewsletter failed', error);
+          const kind = error instanceof MarketingAgentError ? error.kind : 'other';
+          store.alertService.error(kind === 'no_group' ? store.i18n.newsletter_error_no_group()
+            : kind === 'no_email' ? store.i18n.agent_no_email() : agentMessage(kind));
+        }
       },
 
       async enrichFromWebsite(p: ProspectModel): Promise<void> {

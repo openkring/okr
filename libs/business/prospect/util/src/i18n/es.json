@@ -28,7 +28,8 @@
     "summarize": "Resumir",
     "follow_up": "Redactar seguimiento",
     "website": "Leer sitio web",
-    "add": "Nuevo interesado"
+    "add": "Nuevo interesado",
+    "newsletter": "Invitar al boletín"
   },
   "revoke": {
     "confirm": "¿Revocar realmente el consentimiento? La entrada sale del pool de inmediato y se termina cualquier reserva en curso.",
@@ -65,7 +66,8 @@
     "agent_other": "No ha funcionado. Inténtalo más tarde.",
     "save": "No se pudo guardar.",
     "activity": "No se pudo guardar la entrada.",
-    "contact": "No se pudo guardar el dato de contacto."
+    "contact": "No se pudo guardar el dato de contacto.",
+    "newsletter_no_group": "Este boletín ya no está disponible."
   },
   "form": {
     "title_new": "Nuevo interesado",
@@ -152,6 +154,18 @@
       "demo": "Registrar demo",
       "placeholder": "¿Qué ha pasado?",
       "ok": "Registrar"
-    }
+    },
+    "newsletter": "Boletín",
+    "newsletter_active": "suscrito",
+    "newsletter_ended": "terminado",
+    "newsletter_none": "–"
+  },
+  "newsletter": {
+    "title": "Elegir un boletín",
+    "no_group": "Todavía no hay ningún boletín. Crea uno primero.",
+    "confirm": "Enviaremos un correo a {email} para que confirme la suscripción al boletín «{group}». ¿Quieres continuar?",
+    "invited": "La invitación está en camino. En cuanto se confirme, el contacto quedará suscrito.",
+    "already": "Este contacto ya está suscrito a este boletín.",
+    "recently": "Este contacto ya recibió una invitación en las últimas 24 horas."
   }
 }

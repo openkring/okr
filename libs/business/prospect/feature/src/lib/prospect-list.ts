@@ -202,6 +202,7 @@ export class ProspectList {
       options.buttons.push(createActionSheetDivider());
       options.buttons.push(createActionSheetButton('prospect.summarize', this.store.i18n.as_summarize(), this.imgixBaseUrl, 'sparkles'));
       options.buttons.push(createActionSheetButton('prospect.followUp', this.store.i18n.as_follow_up(), this.imgixBaseUrl, 'mail'));
+      options.buttons.push(createActionSheetButton('prospect.newsletter', this.store.i18n.as_newsletter(), this.imgixBaseUrl, 'mail'));
       options.buttons.push(createActionSheetButton('prospect.website', this.store.i18n.as_website(), this.imgixBaseUrl, 'globe'));
       options.buttons.push(createActionSheetDivider());
       options.buttons.push(createActionSheetButton('prospect.edit', this.store.i18n.as_edit(), this.imgixBaseUrl, 'edit'));
@@ -223,6 +224,7 @@ export class ProspectList {
       case 'prospect.nextStep':  await this.store.edit(prospect); break;
       case 'prospect.summarize': await this.store.summarize(prospect); break;
       case 'prospect.followUp':  await this.store.draftFollowUp(prospect); break;
+      case 'prospect.newsletter': await this.store.inviteToNewsletter(prospect); break;
       case 'prospect.website':   await this.store.enrichFromWebsite(prospect); break;
       case 'prospect.edit':      await this.store.edit(prospect); break;
       case 'prospect.revoke':    await this.store.revoke(prospect); break;

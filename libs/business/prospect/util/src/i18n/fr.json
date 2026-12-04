@@ -28,7 +28,8 @@
     "summarize": "Résumer",
     "follow_up": "Rédiger un suivi",
     "website": "Lire le site web",
-    "add": "Nouveau prospect"
+    "add": "Nouveau prospect",
+    "newsletter": "Inviter à la newsletter"
   },
   "revoke": {
     "confirm": "Révoquer vraiment le consentement ? L'entrée quitte immédiatement le pool et toute réservation en cours prend fin.",
@@ -65,7 +66,8 @@
     "agent_other": "Cela n’a pas fonctionné. Réessaie plus tard.",
     "save": "Impossible d’enregistrer.",
     "activity": "L’entrée n’a pas pu être enregistrée.",
-    "contact": "La coordonnée n’a pas pu être enregistrée."
+    "contact": "La coordonnée n’a pas pu être enregistrée.",
+    "newsletter_no_group": "Cette newsletter n'est plus disponible."
   },
   "form": {
     "title_new": "Nouveau prospect",
@@ -152,6 +154,18 @@
       "demo": "Saisir une démo",
       "placeholder": "Que s’est-il passé ?",
       "ok": "Saisir"
-    }
+    },
+    "newsletter": "Newsletter",
+    "newsletter_active": "abonné",
+    "newsletter_ended": "terminé",
+    "newsletter_none": "–"
+  },
+  "newsletter": {
+    "title": "Choisir une newsletter",
+    "no_group": "Il n'y a pas encore de newsletter. Crée-en une d'abord.",
+    "confirm": "Nous envoyons un e-mail à {email} pour faire confirmer l'inscription à la newsletter « {group} ». Veux-tu continuer ?",
+    "invited": "L'invitation est en route. Dès qu'elle est confirmée, le contact est inscrit.",
+    "already": "Ce contact est déjà inscrit à cette newsletter.",
+    "recently": "Ce contact a déjà reçu une invitation au cours des dernières 24 heures."
   }
 }

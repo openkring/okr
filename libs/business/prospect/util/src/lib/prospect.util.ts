@@ -1,4 +1,4 @@
-import { ProspectModel, ProspectStage, ProspectStatus, PROSPECT_STAGES } from '@okr/shared-models';
+import { NewsletterSubscriptionModel, ProspectModel, ProspectStage, ProspectStatus, PROSPECT_STAGES } from '@okr/shared-models';
 import { addDuration, getTodayStr, isAfterOrEqualDate } from '@okr/shared-util-core';
 
 /**
@@ -284,7 +284,7 @@ export function enrichmentChoice(rows: EnrichmentRow[]): EnrichmentChoice {
 }
 
 /** Which plain message a failed agent call gets. */
-export type AgentErrorKind = 'quota' | 'not_allowed' | 'website' | 'url' | 'other';
+export type AgentErrorKind = 'quota' | 'not_allowed' | 'website' | 'url' | 'no_email' | 'no_group' | 'other';
 
 /**
  * Maps a callable error (code with or without the `functions/` prefix, plus `details.reason`) to a
@@ -295,13 +295,16 @@ export type AgentErrorKind = 'quota' | 'not_allowed' | 'website' | 'url' | 'othe
  * - website op, `failed-precondition` **with** a reason (blocked, too-large, content-type, robots) or
  *   `unavailable` with one (unreachable): the site could not be read (website.ts);
  * - website op, `invalid-argument`: the address is missing or not valid;
- * - `unavailable` without a reason is the assistant itself being down (ops.ts), never the website.
+ * - `unavailable` without a reason is the assistant itself being down (ops.ts), never the website;
+ * - newsletter invitation, `failed-precondition` with reason `no-email` / `no-group` (invite.ts).
  */
 export function agentErrorKind(code: string | undefined, op?: string, reason?: string): AgentErrorKind {
   const c = (code ?? '').replace(/^functions\//, '');
   const website = op === 'enrichFromWebsite';
   if (c === 'resource-exhausted') return 'quota';
   if (c === 'permission-denied') return 'not_allowed';
+  if (c === 'failed-precondition' && reason === 'no-email') return 'no_email';
+  if (c === 'failed-precondition' && reason === 'no-group') return 'no_group';
   if (c === 'failed-precondition') return website && !!reason ? 'website' : 'not_allowed';
   if (c === 'unavailable') return website && !!reason ? 'website' : 'other';
   if (c === 'invalid-argument' && website) return 'url';
@@ -313,3 +316,18 @@ export function sortByNextStep(ps: ProspectModel[]): ProspectModel[] {
   return [...ps].sort((a, b) =>
     (a.nextStepDate || '99999999').localeCompare(b.nextStepDate || '99999999') || a.name.localeCompare(b.name));
 }
+
+/** The prospect's newsletter line: no subscription, at least one active, or only ended ones. */
+export type NewsletterState = 'none' | 'active' | 'ended';
+
+/**
+ * State of a prospect's subscriptions (`newsletterSubscriptions` with `prospectKey`). A subscription is active
+ * while it is not archived and has no `dateOfExit`; legacy docs may lack the field, so it is read as ''.
+ */
+export function newsletterState(subs: NewsletterSubscriptionModel[]): NewsletterState {
+  if (subs.length === 0) return 'none';
+  return subs.some((s) => !s.isArchived && (s.dateOfExit ?? '') === '') ? 'active' : 'ended';
+}
+
+/** What the `inviteToNewsletter` op answers. */
+export type NewsletterInviteState = 'invited' | 'already-subscribed' | 'recently-invited';

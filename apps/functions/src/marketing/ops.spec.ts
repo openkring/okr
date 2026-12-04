@@ -2,9 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { ProspectModel } from '@okr/shared-models';
 
+import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
 import { makeMarketingOps, MARKETING_MONTHLY_CAP, MARKETING_PROVIDER_ID, monthlyQuotaId, type MarketingDeps } from './ops';
 
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: vi.fn(), FieldValue: { serverTimestamp: () => 'ts' } }));
+// inviteToNewsletter reaches the signup module, which defines secrets and a Firestore trigger on import
+vi.mock('firebase-functions/v2/firestore', () => ({ onDocumentCreated: (_o: unknown, fn: unknown) => fn }));
+vi.mock('firebase-functions/params', () => ({ defineSecret: () => ({ value: () => 'secret' }), projectID: { value: () => 'proj' } }));
+vi.mock('../calendar/answer-link', () => ({ invitationLinkSecret: { value: () => 'secret' } }));
+vi.mock('../auth/email-transport', () => ({ sendEmailViaProvider: vi.fn() }));
+vi.mock('../auth/email-templates', () => ({ getAppEmailConfig: async () => ({ from: 'x' }) }));
+vi.mock('../email/render-email', () => ({ renderEmail: async () => ({ html: '' }) }));
+vi.mock('../publicApi/rateLimit', () => ({ checkRateLimit: vi.fn() }));
 
 const ADMIN = { tenants: ['kring'], roles: { admin: true }, personKey: 'pers1', firstName: 'Bruno', lastName: 'K' };
 
@@ -12,7 +21,7 @@ function prospect(patch: Partial<ProspectModel> = {}): ProspectModel {
   return Object.assign(new ProspectModel('kring'), { okey: 'p1', name: 'Ruderclub Muster', contactName: 'Anna', ...patch });
 }
 
-function setup(opts: { user?: Record<string, unknown>; prospect?: ProspectModel; count?: number | Record<string, number>; gemini?: string; website?: () => Promise<unknown> } = {}) {
+function setup(opts: { store?: Store; user?: Record<string, unknown>; prospect?: ProspectModel; count?: number | Record<string, number>; gemini?: string; website?: () => Promise<unknown> } = {}) {
   const deps = {
     readUser: vi.fn(async () => opts.user ?? ADMIN),
     readProspect: vi.fn(async () => opts.prospect ?? prospect()),
@@ -24,6 +33,7 @@ function setup(opts: { user?: Record<string, unknown>; prospect?: ProspectModel;
     readWebsite: vi.fn(opts.website ?? (async () => [{ url: 'https://verein.ch/', text: 'Ruderclub' }])),
     writeActivity: vi.fn(async () => undefined),
     now: () => Date.UTC(2026, 11, 4, 10),
+    db: () => fakeDb(opts.store ?? {}),
   };
   const ops = makeMarketingOps(deps as unknown as MarketingDeps);
   return { deps, ops };
@@ -159,5 +169,95 @@ describe('marketingAgent ops — work', () => {
   it('enrichFromWebsite: an url is required', async () => {
     const { ops } = setup();
     await expect(ops['enrichFromWebsite'](req({ prospectKey: 'p1' }))).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+});
+
+describe('marketingAgent op inviteToNewsletter', () => {
+  const T = 'kring';
+  const base = (): Store => ({
+    'groups/nl1': { name: 'Kring News', kind: 'newsletter', isArchived: false, tenants: [T] },
+    'groups/old': { name: 'Alt', kind: 'newsletter', isArchived: true, tenants: [T] },
+    'groups/other': { name: 'Fremd', kind: 'newsletter', isArchived: false, tenants: ['scs'] },
+    'addresses/a1': { parentKey: 'prospect.p1', addressChannel: 'email', email: 'anna@verein.ch', isFavorite: true, isArchived: false, tenants: [T] },
+  });
+  const signups = (store: Store) => Object.entries(store).filter(([k]) => k.startsWith('newsletterSignups/'));
+
+  it('a withdrawn prospect is refused by the caller gate', async () => {
+    const { ops } = setup({ store: base(), prospect: prospect({ status: 'withdrawn' }) });
+    await expect(ops['inviteToNewsletter'](req({ prospectKey: 'p1', groupKey: 'nl1' }))).rejects.toMatchObject({ code: 'failed-precondition' });
+  });
+
+  it('no e-mail address → failed-precondition no-email', async () => {
+    const store = base();
+    delete store['addresses/a1'];
+    const { ops } = setup({ store });
+    const err = await ops['inviteToNewsletter'](req({ prospectKey: 'p1', groupKey: 'nl1' })).catch((e) => e);
+    expect(err).toMatchObject({ code: 'failed-precondition', details: { reason: 'no-email' } });
+    expect(signups(store)).toHaveLength(0);
+  });
+
+  it.each(['old', 'other', 'missing', ''])('group "%s" (archived, foreign, unknown, empty) → no-group', async (groupKey) => {
+    const store = base();
+    const { ops } = setup({ store });
+    const err = await ops['inviteToNewsletter'](req({ prospectKey: 'p1', groupKey })).catch((e) => e);
+    expect(err).toMatchObject({ code: 'failed-precondition', details: { reason: 'no-group' } });
+    expect(signups(store)).toHaveLength(0);
+  });
+
+  it('an active subscription of that address in that group → already-subscribed, no signup', async () => {
+    const store = base();
+    store['addresses/pa'] = { parentKey: 'person.pe1', addressChannel: 'email', email: 'anna@verein.ch', isArchived: false, tenants: [T] };
+    store['newsletterSubscriptions/s1'] = { tenants: [T], personKey: 'pe1', groupKey: 'nl1', dateOfExit: '', isArchived: false };
+    const { ops } = setup({ store });
+    await expect(ops['inviteToNewsletter'](req({ prospectKey: 'p1', groupKey: 'nl1' }))).resolves.toEqual({ state: 'already-subscribed' });
+    expect(signups(store)).toHaveLength(0);
+  });
+
+  it('an ended subscription does not count: a signup is created', async () => {
+    const store = base();
+    store['addresses/pa'] = { parentKey: 'person.pe1', addressChannel: 'email', email: 'anna@verein.ch', isArchived: false, tenants: [T] };
+    store['newsletterSubscriptions/s1'] = { tenants: [T], personKey: 'pe1', groupKey: 'nl1', dateOfExit: '20260101', isArchived: false };
+    const { ops } = setup({ store });
+    await expect(ops['inviteToNewsletter'](req({ prospectKey: 'p1', groupKey: 'nl1' }))).resolves.toEqual({ state: 'invited' });
+  });
+
+  it('a pending signup of the same mailbox mailed in the last 24 h → recently-invited, no second signup', async () => {
+    const store = base();
+    // NOW = 2026-12-04 10:00 UTC = 11:00 Zurich wall clock (the store dates)
+    store['newsletterSignups/x1'] = {
+      tenants: [T], groupKey: 'nl1', email: 'anna+news@verein.ch', mailboxKey: 'anna@verein.ch', state: 'pending',
+      createdAt: '20261204080000', mailedAt: '20261204080000', expiresAt: '20261211080000',
+    };
+    const { ops } = setup({ store });
+    await expect(ops['inviteToNewsletter'](req({ prospectKey: 'p1', groupKey: 'nl1' }))).resolves.toEqual({ state: 'recently-invited' });
+    expect(signups(store)).toHaveLength(1);
+  });
+
+  it('an old pending signup (mailed two days ago) does not block a new one', async () => {
+    const store = base();
+    store['newsletterSignups/x1'] = {
+      tenants: [T], groupKey: 'nl1', email: 'anna@verein.ch', mailboxKey: 'anna@verein.ch', state: 'pending',
+      createdAt: '20261202080000', mailedAt: '20261202080000', expiresAt: '20261209080000',
+    };
+    const { ops } = setup({ store });
+    await expect(ops['inviteToNewsletter'](req({ prospectKey: 'p1', groupKey: 'nl1' }))).resolves.toEqual({ state: 'invited' });
+    expect(signups(store)).toHaveLength(2);
+  });
+
+  it('otherwise: one signup with prospectKey, names from the contact, formKey empty; no quota, no activity, no Gemini', async () => {
+    const store = base();
+    const { ops, deps } = setup({ store, prospect: prospect({ contactName: 'Anna Maria Muster' }) });
+    await expect(ops['inviteToNewsletter'](req({ prospectKey: 'p1', groupKey: 'nl1' }))).resolves.toEqual({ state: 'invited' });
+    const created = signups(store);
+    expect(created).toHaveLength(1);
+    expect(created[0][1]).toMatchObject({
+      tenants: [T], groupKey: 'nl1', formKey: '', prospectKey: 'p1', firstName: 'Anna', lastName: 'Maria Muster',
+      email: 'anna@verein.ch', state: 'pending',
+    });
+    expect(deps.checkWindow).not.toHaveBeenCalled();
+    expect(deps.getMonthlyCount).not.toHaveBeenCalled();
+    expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+    expect(deps.writeActivity).not.toHaveBeenCalled();
+    expect(deps.generate).not.toHaveBeenCalled();
   });
 });

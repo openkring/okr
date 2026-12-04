@@ -62,6 +62,7 @@ import { ProspectStore } from './prospect.store';
             } @else {
               <ion-chip color="primary">{{ stageLabel() }}</ion-chip>
             }
+            <p>{{ store.i18n.page_newsletter() }}: {{ newsletterLabel() }}</p>
             @if(p.contactName) { <p>{{ store.i18n.form_contact_name() }}: {{ p.contactName }}</p> }
             @if(p.website) {
               <p>{{ store.i18n.page_website() }}: <a [href]="p.website" target="_blank" rel="noopener noreferrer">{{ p.website }}</a></p>
@@ -82,6 +83,9 @@ import { ProspectStore } from './prospect.store';
               </ion-button>
               <ion-button size="small" fill="outline" (click)="store.draftFollowUp(p)">
                 <ion-icon slot="start" src="{{ 'mail' | svgIcon }}" />{{ store.i18n.as_follow_up() }}
+              </ion-button>
+              <ion-button size="small" fill="outline" (click)="store.inviteToNewsletter(p)">
+                <ion-icon slot="start" src="{{ 'mail' | svgIcon }}" />{{ store.i18n.as_newsletter() }}
               </ion-button>
               <ion-button size="small" fill="outline" (click)="store.enrichFromWebsite(p)">
                 <ion-icon slot="start" src="{{ 'globe' | svgIcon }}" />{{ store.i18n.as_website() }}
@@ -165,6 +169,13 @@ export class ProspectPage {
   protected readonly due = computed(() => {
     const p = this.prospect();
     return !!p && isDue(p);
+  });
+  protected readonly newsletterLabel = computed(() => {
+    switch (this.store.newsletterState()) {
+      case 'active': return this.store.i18n.page_newsletter_active();
+      case 'ended': return this.store.i18n.page_newsletter_ended();
+      default: return this.store.i18n.page_newsletter_none();
+    }
   });
   protected readonly title = computed(() => this.prospect()?.name || this.store.i18n.as_title());
 

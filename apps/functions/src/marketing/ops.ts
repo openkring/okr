@@ -1,6 +1,6 @@
 // apps/functions/src/marketing/ops.ts
 //
-// The three ops of `marketingAgent` (spec 1.192 §6.1–§6.2). Each returns a DRAFT; nothing is written
+// The four ops of `marketingAgent` (spec 1.192 §6.1–§6.2). Each returns a DRAFT; nothing is written
 // to the prospect or sent. Order per call:
 //   caller check (admin of the prospect's tenant, prospect not withdrawn/archived) → argument check
 //   → window quota (5 per 10 min per caller) → monthly count < 10 else resource-exhausted
@@ -12,6 +12,7 @@ import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { GoogleGenAI, type Schema } from '@google/genai';
+import type { Firestore } from 'firebase-admin/firestore';
 import { ActivityCollection } from '@okr/shared-models';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
@@ -25,6 +26,7 @@ import {
   parseEnrichResponse, parseFollowUpResponse, type EnrichDraft, type FollowUpDraft, type FollowUpKind,
   type TimelineEntry, type WebsitePage,
 } from './prompts';
+import { inviteProspectToNewsletter, type InviteState } from './invite';
 import { normaliseUrl, readWebsite } from './website';
 
 export const MARKETING_PROVIDER_ID = 'marketing-agent';
@@ -52,6 +54,7 @@ export interface MarketingDeps extends CallerDeps {
   readWebsite: (url: string, ctx: GatewayContext) => Promise<WebsitePage[]>;
   writeActivity: (doc: Record<string, unknown>) => Promise<void>;
   now: () => number;
+  db: () => Firestore;
 }
 
 /** The last 20 timeline entries of a prospect, newest first (index: tenants, isArchived, parentKey, creationDateTime desc). */
@@ -91,10 +94,11 @@ export function makeRealDeps(apiKey: () => string): MarketingDeps {
       await getFirestore().collection(ActivityCollection).add({ ...doc, createdAt: FieldValue.serverTimestamp() });
     },
     now: () => Date.now(),
+    db: () => getFirestore(),
   };
 }
 
-type Op = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite';
+type Op = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite' | 'inviteToNewsletter';
 
 /** Every op response carries the calls left this month for the caller's tenant (after this call). */
 export interface QuotaLeft {
@@ -187,6 +191,12 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
       const draft = parseEnrichResponse(raw, url);
       const quotaLeft = await finish(caller, 'enrichFromWebsite', used);
       return { ...draft, quotaLeft };
+    },
+
+    // no Gemini, no window or monthly quota and no activity row: it only stores a pending sign-up (invite.ts)
+    inviteToNewsletter: async (request: CallableRequest<{ prospectKey?: unknown; groupKey?: unknown }>): Promise<{ state: InviteState }> => {
+      const caller = await loadAgentCaller(request, request.data?.prospectKey, deps);
+      return inviteProspectToNewsletter(deps.db(), caller, request.data?.groupKey, new Date(deps.now()));
     },
   };
 }

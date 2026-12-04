@@ -4,10 +4,10 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp } from '@okr/shared-config';
 
 import {
-  AgentEnrichment, AgentErrorKind, AgentFollowUp, AgentSummary, FollowUpKind, agentErrorKind,
+  AgentEnrichment, AgentErrorKind, AgentFollowUp, AgentSummary, FollowUpKind, NewsletterInviteState, agentErrorKind,
 } from '@okr/business-prospect-util';
 
-type AgentOp = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite';
+type AgentOp = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite' | 'inviteToNewsletter';
 
 /**
  * A failed agent call. `kind` picks the plain message the ui shows (`agentErrorKind`); the server's
@@ -45,6 +45,14 @@ export class MarketingAgentService {
 
   public enrichFromWebsite(prospectKey: string, url: string): Promise<AgentEnrichment> {
     return this.call<AgentEnrichment>('enrichFromWebsite', { prospectKey, url });
+  }
+
+  /**
+   * Invites the prospect to a newsletter: the server stores a pending sign-up and mails the double-opt-in link.
+   * No draft and no quota; the answer says what happened.
+   */
+  public inviteToNewsletter(prospectKey: string, groupKey: string): Promise<{ state: NewsletterInviteState }> {
+    return this.call<{ state: NewsletterInviteState }>('inviteToNewsletter', { prospectKey, groupKey });
   }
 
   private async call<Res>(op: AgentOp, data: Record<string, unknown>): Promise<Res> {
