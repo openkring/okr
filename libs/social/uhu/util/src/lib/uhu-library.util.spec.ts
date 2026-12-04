@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UhuHelperModel, UhuLibraryEntryModel } from '@okr/shared-models';
-import { canSubmitEntry, clampSectionMax, getUhuLibraryEntryPath, entryAverage, filterEntries, isEntryStale, kringMinor, selectSectionEntries, sortEntries, UHU_LIBRARY_SECTION_MAX_DEFAULT, UHU_LIBRARY_SECTION_MAX_LIMIT } from './uhu-library.util';
+import { canSubmitEntry, normalizeLibraryEntry, uhuEntryStatus, clampSectionMax, getUhuLibraryEntryPath, entryAverage, filterEntries, isEntryStale, kringMinor, selectSectionEntries, sortEntries, UHU_LIBRARY_SECTION_MAX_DEFAULT, UHU_LIBRARY_SECTION_MAX_LIMIT } from './uhu-library.util';
 
 function entry(over: Partial<UhuLibraryEntryModel>): UhuLibraryEntryModel {
   return Object.assign(new UhuLibraryEntryModel(), over);
@@ -127,5 +127,29 @@ describe('selectSectionEntries', () => {
 describe('getUhuLibraryEntryPath', () => {
   it('is the entry page under the library route', () => {
     expect(getUhuLibraryEntryPath('e1')).toBe('/private/uhu/library/e1');
+  });
+});
+
+describe('uhuEntryStatus', () => {
+  it('maps the state; a draft with a note is rejected', () => {
+    expect(uhuEntryStatus({ state: 'draft', reviewNote: '' })).toBe('draft');
+    expect(uhuEntryStatus({ state: 'draft', reviewNote: 'Bitte Titel ändern' })).toBe('rejected');
+    expect(uhuEntryStatus({ state: 'review', reviewNote: '' })).toBe('review');
+    expect(uhuEntryStatus({ state: 'published', reviewNote: '' })).toBe('published');
+    expect(uhuEntryStatus({ state: 'hidden', reviewNote: 'x' })).toBe('hidden');
+  });
+  it('treats a missing or blank note as a plain draft', () => {
+    expect(uhuEntryStatus({ state: 'draft', reviewNote: undefined as unknown as string })).toBe('draft');
+    expect(uhuEntryStatus({ state: 'draft', reviewNote: '  ' })).toBe('draft');
+  });
+});
+
+describe('normalizeLibraryEntry', () => {
+  it('coalesces fields a legacy doc lacks', () => {
+    const e = normalizeLibraryEntry({ okey: 'e1', state: 'review' } as UhuLibraryEntryModel);
+    expect(e.topicKeys).toEqual([]);
+    expect(e.reviewNote).toBe('');
+    expect(e.ratingCount).toBe(0);
+    expect(e.state).toBe('review');
   });
 });

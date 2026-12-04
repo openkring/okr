@@ -16,3 +16,5 @@ export * from './lib/uhu-library-card';
 export * from './lib/uhu-library-entry.form';
 export * from './lib/uhu-library-entry-edit.modal';
 export * from './lib/uhu-library-entry-view';
+export * from './lib/uhu-reject.form';
+export * from './lib/uhu-reject.modal';

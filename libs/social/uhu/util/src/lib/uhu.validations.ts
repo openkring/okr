@@ -21,6 +21,11 @@ export const UHU_VIDEO_URL_MAX = 500;
 
 const V = PFX + 'validation.';
 
+/** The moderator's reason when returning a submitted entry to its author (the reject note modal). */
+export interface UhuReviewNote {
+  note: string;
+}
+
 export const uhuHelperValidations = staticSuite((model: UhuHelperModel) => {
   test('intro', V + 'introTooLong', () => {
     enforce(model.intro.length).lessThanOrEquals(UHU_INTRO_MAX);
@@ -116,5 +121,15 @@ export const uhuLibraryEntryValidations = staticSuite((model: UhuLibraryEntryMod
   });
   test('price', V + 'priceFreeOnly', () => {
     enforce(model.price).equals(0);
+  });
+});
+
+/** The reject note: required (the author needs to know what to change), at most `UHU_REVIEW_NOTE_MAX` characters. */
+export const uhuReviewNoteValidations = staticSuite((model: UhuReviewNote) => {
+  test('note', V + 'reviewNoteRequired', () => {
+    enforce((model.note ?? '').trim()).isNotEmpty();
+  });
+  test('note', V + 'reviewNoteTooLong', () => {
+    enforce((model.note ?? '').length).lessThanOrEquals(UHU_REVIEW_NOTE_MAX);
   });
 });

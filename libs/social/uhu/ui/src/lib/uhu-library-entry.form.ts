@@ -1,19 +1,21 @@
-import { Component, computed, effect, input, model, output } from '@angular/core';
+import { Component, computed, effect, input, linkedSignal, model, output, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent, IonCol, IonGrid, IonLabel, IonRow, IonSegment, IonSegmentButton } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCol, IonGrid, IonLabel, IonNote, IonRow, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { UhuEntryKind, UhuEntryState, UhuLibraryEntryModel } from '@okr/shared-models';
 import { Checkbox, CheckboxGroup, ErrorNote, StringSelect, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { RichTextInput } from '@okr/shared-ui-editor';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
-import { UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_TITLE_MAX, UHU_VIDEO_URL_MAX, UhuI18n, uhuLibraryEntryValidations } from '@okr/social-uhu-util';
+import {
+  UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_TITLE_MAX, UHU_VIDEO_URL_MAX, UhuEntryStatus, uhuEntryStatus, UhuI18n, uhuLibraryEntryValidations,
+} from '@okr/social-uhu-util';
 
 const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
 
 /**
  * A library entry (spec 1.188 §10): kind (guide or video), title, summary, topics, language, the guide body as rich text
- * or the video link, the Kring reuse opt-in and the choice «Veröffentlichen» / «Entwurf». A hidden entry is never edited
+ * or the video link, the Kring reuse opt-in and the choice «Entwurf» / «Zur Prüfung einreichen». A hidden entry is never edited
  * here (the feature layer does not open it), so `hidden` is not offered. No price: entries are free.
  */
 @Component({
@@ -21,11 +23,14 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
   standalone: true,
   imports: [
     TextInput, TextareaInput, RichTextInput, Checkbox, CheckboxGroup, StringSelect, ErrorNote,
-    IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonSegment, IonSegmentButton, IonLabel,
+    IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonSegment, IonSegmentButton, IonLabel, IonNote,
   ],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
     .segment-label { display: block; padding: 8px 0 4px; font-size: 0.85rem; color: var(--ion-color-medium); }
+    .status { display: block; padding: 4px 0; }
+    .status-text { display: block; margin-top: 2px; white-space: pre-line; overflow-wrap: anywhere; }
+    .note { font-style: italic; }
   `],
   template: `
     @if (showForm()) {
@@ -44,11 +49,31 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
                 <ion-col size="12" size-md="6">
                   <ion-label class="segment-label">{{ i18n().entry_state_label() }}</ion-label>
                   <ion-segment [value]="state()" [disabled]="isReadOnly()" (ionChange)="onStateChange($any($event).detail.value)">
-                    <ion-segment-button value="published">{{ i18n().action_publish() }}</ion-segment-button>
                     <ion-segment-button value="draft">{{ i18n().entry_state_draft() }}</ion-segment-button>
+                    <ion-segment-button value="review">{{ i18n().entry_submit() }}</ion-segment-button>
                   </ion-segment>
                 </ion-col>
               </ion-row>
+              @if (storedStatus() === 'review') {
+                <ion-row>
+                  <ion-col size="12">
+                    <ion-note class="status">
+                      <strong>{{ i18n().entry_in_review() }}</strong>
+                      <span class="status-text">{{ i18n().entry_in_review_hint() }}</span>
+                    </ion-note>
+                  </ion-col>
+                </ion-row>
+              } @else if (storedStatus() === 'rejected') {
+                <ion-row>
+                  <ion-col size="12">
+                    <ion-note class="status" color="warning">
+                      <strong>{{ i18n().entry_rejected() }}</strong>
+                      <span class="status-text">{{ i18n().entry_rejected_hint() }}</span>
+                      <span class="status-text note">{{ reviewNote() }}</span>
+                    </ion-note>
+                  </ion-col>
+                </ion-row>
+              }
               <ion-row>
                 <ion-col size="12">
                   <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
@@ -135,8 +160,20 @@ export class UhuLibraryEntryForm {
 
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected readonly kind = computed<UhuEntryKind>(() => this.formData()?.kind ?? 'guide');
-  /** `hidden` is never offered; anything but `published` shows as draft */
-  protected readonly state = computed<UhuEntryState>(() => (this.formData()?.state === 'published' ? 'published' : 'draft'));
+  /**
+   * The author chooses «Entwurf» or «Zur Prüfung einreichen» (spec 1.188 Q4): only a moderator publishes. A published
+   * entry shows as `review`, because a content edit sends it back to review (the service saves it so).
+   */
+  protected readonly state = computed<UhuEntryState>(() => (this.formData()?.state === 'draft' ? 'draft' : 'review'));
+  /**
+   * the status the entry had when the form opened («Wird geprüft», or «Zurückgegeben» with the moderator's note);
+   * a fresh form (`showForm`) takes it again, a segment change in between does not
+   */
+  protected readonly storedStatus = linkedSignal<UhuEntryStatus>(() => {
+    this.showForm();
+    return untracked(() => uhuEntryStatus({ state: this.formData()?.state ?? 'draft', reviewNote: this.formData()?.reviewNote ?? '' }));
+  });
+  protected readonly reviewNote = computed(() => this.formData()?.reviewNote ?? '');
   protected readonly title = computed(() => this.formData()?.title ?? '');
   protected readonly summary = computed(() => this.formData()?.summary ?? '');
   protected readonly body = computed(() => this.formData()?.body ?? '');
@@ -170,6 +207,6 @@ export class UhuLibraryEntryForm {
   }
 
   protected onStateChange(state: UhuEntryState): void {
-    if (state === 'draft' || state === 'published') this.onFieldChange('state', state);
+    if (state === 'draft' || state === 'review') this.onFieldChange('state', state);
   }
 }

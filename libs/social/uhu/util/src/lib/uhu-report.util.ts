@@ -1,10 +1,10 @@
 import { UhuHelperModel, UhuLibraryEntryModel, UhuRatingModel, UhuReportTarget, UhuRequestModel } from '@okr/shared-models';
 
 /**
- * The operator's report queue (spec 1.188 §16, final review item 9): an `/aoc` child, reached from the AOC hub
- * «Betrieb» card, because the operator tenant does not enable the UHU feature block.
+ * The moderation page (spec 1.188 §16, Q5): reports, review queue and, for the operator, the moderators. A route of the
+ * `uhu` block; the former `/aoc/uhu-moderation` redirects here, and the AOC hub «Betrieb» card points here.
  */
-export const UHU_MODERATION_URL = '/aoc/uhu-moderation';
+export const UHU_MODERATION_URL = '/private/uhu/moderation';
 
 /** What the moderator sees of a reported profile, request, rating or library entry (spec 1.188 §16, final review item 5). */
 export interface UhuReportTargetView {

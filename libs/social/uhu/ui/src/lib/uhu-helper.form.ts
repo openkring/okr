@@ -89,6 +89,7 @@ const CHANNELS: UhuChannel[] = ['chat', 'call', 'email', 'external'];
                       <p>{{ i18n().rules_no_recording() }}</p>
                       <p>{{ i18n().rules_no_passwords() }}</p>
                       <p>{{ i18n().rules_no_guarantee() }}</p>
+                      <p>{{ i18n().conduct_no_ads() }}</p>
                     </ion-note>
                     <okr-checkbox [i18n]="{ name: 'conductAcceptedAt', label: i18n().rules_accept(), helper: '' }" [checked]="conductAccepted()"
                       (checkedChange)="onConductChange($event)" [readOnly]="isReadOnly()" />

@@ -154,6 +154,13 @@ describe('accountCheckFindings', () => {
       .find(f => f.id === 'roles');
     expect(roles).toEqual({ id: 'roles', title: 'Rollen', chips: { name: 'role', value: 'registered,admin', all: 'registered,admin,treasurer' } });
   });
+
+  it('leaves uhuModerator out of the editable chips (only the operator grants it)', () => {
+    const u = user('u1', { personKey: 'p1', tenants: ['scs'], roles: { registered: true, uhuModerator: true } });
+    const roles = accountCheckFindings({ personKey: 'p1', personTenants: ['scs'], favEmail: 'a@x.ch', user: u, login: { uid: 'u1' }, allRoles: 'registered,admin' }, texts)
+      .find(f => f.id === 'roles');
+    expect(roles).toEqual({ id: 'roles', title: 'Rollen', chips: { name: 'role', value: 'registered', all: 'registered,admin' } });
+  });
 });
 
 describe('isAuthUserNotFound', () => {

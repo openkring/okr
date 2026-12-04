@@ -24,7 +24,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   activity: '/activity',
   emailEvents: '/aoc/email',
   chatMaintenance: '/operator/chat',
-  uhuModeration: '/aoc/uhu-moderation',
+  uhuModeration: '/private/uhu/moderation',
   escalations: '/ticket/all',
   features: '/tenant/features',
   settings: '/tenant/settings',

@@ -32,7 +32,7 @@ describe('onUhuReportCreated', () => {
     await handleUhuReportCreated({ params: { id: 'r1' }, data: { data: () => ({ target: 'entry' }) } });
     const byTenant = Object.fromEntries(vi.mocked(pushToPersons).mock.calls.map((c) => [c[1].tenantId, c[0]]));
     expect(byTenant).toEqual({ bka: ['opP'], scs: ['m1P'] });
-    expect(vi.mocked(pushToPersons).mock.calls[0][1]).toMatchObject({ type: 'uhu', url: '/aoc/uhu-moderation', channelId: 'uhu-report-r1' });
+    expect(vi.mocked(pushToPersons).mock.calls[0][1]).toMatchObject({ type: 'uhu', url: '/private/uhu/moderation', channelId: 'uhu-report-r1' });
   });
 
   it('pushes a moderator even when no operator admin exists', async () => {

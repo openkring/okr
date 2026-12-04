@@ -108,7 +108,13 @@
   "notice": {
     "sent": "La tua richiesta è in viaggio.",
     "thanked": "Grazie, la persona ne sarà contenta.",
-    "rated": "Grazie per la valutazione. Apparirà nei prossimi giorni."
+    "rated": "Grazie per la valutazione. Apparirà nei prossimi giorni.",
+    "submitted": "Inviato per la verifica",
+    "approved": "Contributo approvato",
+    "rejected": "Contributo restituito",
+    "moderator_added": "Aggiunto alla moderazione",
+    "moderator_removed": "Tolto dalla moderazione",
+    "partner_saved": "Partner salvato"
   },
   "error": {
     "self": "Non puoi inviare una richiesta a te stesso.",
@@ -138,7 +144,8 @@
     "videoLinkInvalid": "Inserisci un link a un video YouTube o Vimeo.",
     "videoLinkTooLong": "Il link può contenere al massimo 500 caratteri.",
     "priceFreeOnly": "I contributi della biblioteca sono gratuiti.",
-    "reviewNoteTooLong": "Il motivo può avere al massimo 500 caratteri."
+    "reviewNoteTooLong": "Il motivo può avere al massimo 500 caratteri.",
+    "reviewNoteRequired": "Scrivi in breve che cosa deve cambiare la persona."
   },
   "language": {
     "de": "Tedesco",
@@ -158,7 +165,7 @@
   "empty_requests": "Ancora nessuna richiesta.",
   "empty_reports": "Nessuna segnalazione aperta.",
   "moderation_title": "Verifica le segnalazioni",
-  "moderation_only_operator": "Questa pagina è riservata al team Kring.",
+  "moderation_only_operator": "Questa pagina è riservata alla moderazione UHU.",
   "profile_general": "Generale (tutti i club)",
   "profile_club": "Nel nostro club",
   "target_helper": "Profilo",
@@ -252,7 +259,9 @@
     "archive_confirm": "Vuoi rimuovere questo contributo? Dopo nessuno lo vedrà più.",
     "submit": "Invia per la verifica",
     "in_review": "In verifica",
-    "rejected": "Restituito"
+    "rejected": "Restituito",
+    "in_review_hint": "Non appena qualcuno della moderazione approva il tuo contributo, appare nella biblioteca.",
+    "rejected_hint": "La moderazione ti ha restituito il contributo. Modificalo e invialo di nuovo."
   },
   "target_entry": "Contributo",
   "moderation": {
@@ -260,7 +269,22 @@
     "reports": "Segnalazioni",
     "moderators": "Moderazione",
     "approve": "Approva",
-    "reject": "Restituisci"
+    "reject": "Restituisci",
+    "page_title": "Moderazione UHU",
+    "review_empty": "Nessun contributo da verificare.",
+    "reject_title": "Restituisci il contributo",
+    "reject_note": "Che cosa deve cambiare la persona?",
+    "operator_note": "Il team Kring modera sempre anch'esso e per questo non è in questo elenco.",
+    "moderators_empty": "Per ora nessuno modera oltre al team Kring.",
+    "add_moderator": "Aggiungi persona",
+    "pick_moderator": "Chi deve aiutare a moderare?",
+    "remove_moderator": "Togli",
+    "remove_confirm": "{name} non deve più moderare?",
+    "no_candidates": "Nessun profilo di aiuto trovato.",
+    "partners": "Indicazione partner",
+    "partners_hint": "Tocca un profilo di aiuto per impostare o togliere il partner.",
+    "pick_partner": "Scegli il partner",
+    "partner_key": "Identificativo del partner (lascia vuoto per nessun partner)"
   },
   "helper": {
     "partner": "Partner: {name}"

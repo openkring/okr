@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonList, IonNote, IonTitle, IonToolbar } from '@ionic/angular';
+import { IonButton, IonItem, IonLabel, IonList, IonNote } from '@ionic/angular';
 
 import { UhuReportModel } from '@okr/shared-models';
 import { EmptyList, Spinner } from '@okr/shared-ui';
@@ -8,30 +8,20 @@ import { UhuReportTargetView } from '@okr/social-uhu-util';
 import { UhuStore } from './uhu.store';
 
 /**
- * Moderation — route `/aoc/uhu-moderation`, operator only (spec 1.188 §16): the open reports, each with the
- * reported profile, request, rating or library entry itself, and «Ausblenden» (hide the target) and «Verwerfen» (close the
- * report). `isAdminGuard()` lets an admin in; the page is gated on `isOperator()` alone — the operator tenant does
- * not enable the UHU feature block, so the block toggle must not hide the queue.
+ * «Meldungen», the first segment of the moderation page `UhuModerationPage` (spec 1.188 §16, Q5): the open reports,
+ * each with the reported profile, request, rating or library entry itself, and «Ausblenden» (hide the target) and
+ * «Verwerfen» (close the report). No header and no store of its own: it reads the page's `UhuStore`, and the page
+ * shows it to moderators only (`isModerator`: the operator or a user with `roles.uhuModerator`).
  */
 @Component({
   selector: 'okr-uhu-moderation-list',
   standalone: true,
-  imports: [Spinner, EmptyList, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonList, IonItem, IonLabel, IonNote, IonButton],
-  providers: [UhuStore],
+  imports: [Spinner, EmptyList, IonList, IonItem, IonLabel, IonNote, IonButton],
   styles: [`
     .target { margin: 8px 0; padding-left: 8px; border-left: 3px solid var(--ion-color-medium); }
   `],
   template: `
-    <ion-header>
-      <ion-toolbar color="secondary">
-        <ion-buttons slot="start"><ion-back-button defaultHref="/aoc/ops" /></ion-buttons>
-        <ion-title>{{ store.openReports().length }} {{ store.i18n.moderation_title() }}</ion-title>
-      </ion-toolbar>
-    </ion-header>
-    <ion-content>
-      @if (!store.isOperator()) {
-        <okr-empty-list [message]="store.i18n.moderation_only_operator()" />
-      } @else if (store.openReportsResource.isLoading() && store.openReportsResource.value() === undefined) {
+      @if (store.openReportsResource.isLoading() && store.openReportsResource.value() === undefined) {
         <okr-spinner />
       } @else if (store.openReports().length === 0) {
         <okr-empty-list [message]="store.i18n.empty_reports()" />
@@ -63,7 +53,6 @@ import { UhuStore } from './uhu.store';
           }
         </ion-list>
       }
-    </ion-content>
   `,
 })
 export class UhuModerationList {

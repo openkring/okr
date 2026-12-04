@@ -7,14 +7,14 @@ Pages and store of the first-level (1LS, all clubs) and second-level (2LS, one c
 
 | Route | Component | What it does |
 | --- | --- | --- |
-| `uhu` | `UhuHomePage` | «Hilfe finden», «Meine Anfragen», the one-line intro; context menu with one profile entry per level, «Allgemein (alle Vereine)» (1LS) and «In unserem Verein» (2LS) (operator: «Meldungen prüfen»). The library entry stays hidden until phase B. |
+| `uhu` | `UhuHomePage` | «Hilfe finden», «Meine Anfragen», the one-line intro; context menu with one profile entry per level, «Allgemein (alle Vereine)» (1LS) and «In unserem Verein» (2LS) (moderators: «UHU-Moderation»); the header shows the `owl` icon. The library entry stays hidden until phase B. |
 | `uhu/helpers` | `UhuHelperList` | Segment «Allgemein» (1LS) or «In unserem Verein» (2LS, admins first); filters topic, language, «Anruf möglich». A tap opens the profile; «Anfrage senden» opens the request form. |
 | `uhu/requests` | `UhuRequestList` | Segments «Ich frage» and «Ich helfe», grouped by state; per request an ActionSheet. |
 | `uhu/requests/:key` | `UhuRequestPage` | Detail: state, other person, channels, contact details once given, thanks and rating, two other helpers after a decline or expiry. |
-| `/aoc/uhu-moderation` | `UhuModerationList` | Operator only (`isOperator()`, not the block toggle): open reports with the reported profile, request or rating, «Ausblenden» or «Verwerfen». Route and AOC «Betrieb» card belong to the `aoc` block — the operator tenant does not enable UHU; there is no menu row. |
+| `uhu/moderation` | `UhuModerationPage` | Moderators only (`isModerator()`: the operator or `roles.uhuModerator`; not the block toggle). Segments «Meldungen» (`UhuModerationList`: open reports, «Ausblenden» / «Verwerfen»), «Zur Prüfung» (submitted library entries, «Freigeben» / «Zurückgeben» with a note, `UhuRejectModal`) and, for the operator only, «Moderation» (moderators of every club: add from the 1LS helpers, remove; partner mark of a helper). The operator moderates implicitly and is not in the moderator list. Menu row `uhu-moderation` (`roleNeeded: 'uhuModerator'`); the AOC «Betrieb» card points here; `/aoc/uhu-moderation` redirects here. |
 
 Every page provides its own `UhuStore`. When the tenant does not list `uhu` in `enabledFeatures`, the pages show a
-note and nothing else — except the moderation page, which is gated on `isOperator()` alone.
+note and nothing else — except the moderation page, which is gated on `isModerator()` alone.
 
 ## Store
 

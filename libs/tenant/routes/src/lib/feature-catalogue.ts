@@ -196,10 +196,9 @@ const aoc: BlockRoutes = {
       { path: 'email',      canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocEmail) },
       { path: 'sessions',   canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocSession) },
       { path: 'status',     canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocStatus) },
-      // the UHU report queue (spec 1.188 §16), reached from the operator's «Betrieb» card. Here and not in the
-      // `uhu` block because the operator tenant does not enable UHU. `isAdminGuard()` lets an admin in; the page
-      // (and the rules and the `moderateUhu` callable) admit only the operator (admin of exactly ['bka']).
-      { path: 'uhu-moderation', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationList) },
+      // the former UHU report queue (spec 1.188 §16): since the owner decisions (Q5) the moderation page is the `uhu`
+      // block's `private/uhu/moderation`; this path only redirects there (old bookmarks and push links)
+      { path: 'uhu-moderation', redirectTo: '/private/uhu/moderation', pathMatch: 'full' },
       // `website` (`aoc-website`, «Website editieren») retired 2026-11-16 (spec 1.153 plan part 3, Task 11):
       // the published website is edited in the CMS sitemap; `websiteContent` is archived.
     ],
@@ -2005,8 +2004,9 @@ const marketplace: BlockRoutes = {
  *
  * ORDER IN `FEATURE_ROUTES` IS LOAD-BEARING: the block sits before `cms`, else `private/uhu/helpers` would match
  * `cms`'s `private/:id/:contextMenuName`. `uhu/requests/:key` follows `uhu/requests` (both `full`/exact, no clash).
- * The operator's report queue is not here: it is the `aoc` block's `/aoc/uhu-moderation`, because the operator
- * tenant does not enable UHU.
+ * `uhu/moderation` is the moderation page (reports, review queue; moderators and partner marks for the operator). It is
+ * reachable for every signed-in member; the page shows its content to moderators only (`isModerator`), everybody else
+ * reads `moderation_only_operator`. `/aoc/uhu-moderation` redirects here.
  */
 const uhu: BlockRoutes = {
   id: 'uhu',
@@ -2021,6 +2021,7 @@ const uhu: BlockRoutes = {
         { path: 'uhu/requests/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestPage) },
         { path: 'uhu/library', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryList) },
         { path: 'uhu/library/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryEntryPage) },
+        { path: 'uhu/moderation', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationPage) },
       ],
     },
   ],

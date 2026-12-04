@@ -20,7 +20,7 @@ import {
 } from '@okr/user-data-access';
 import {
   AccountCheckFix, accountCheckFindings, accountRowOfPerson, actionGroup, actionsForRow, findLoginEmailHolder, isMinorAge, isPlausibleEmail, isSyntheticLoginEmail,
-  isValidLoginId, normalizeLoginIdInput, personKeysWithAccount, structureRoles, UserAccountAction, UserAccountRow
+  isValidLoginId, normalizeLoginIdInput, mergeLockedRoles, personKeysWithAccount, structureRoles, UserAccountAction, UserAccountRow
 } from '@okr/user-util';
 
 import { UserStore } from './user.store';
@@ -427,10 +427,13 @@ export class UserAccountActions {
     return email;
   }
 
-  /** Saves the roles chips (comma-separated) onto the user; the list reloads to show them. */
+  /**
+   * Saves the roles chips (comma-separated) onto the user; the list reloads to show them. The chips never show
+   * `uhuModerator` (LOCKED_ROLES): its stored value is merged back, so this editor never changes it.
+   */
   private async saveRoles(row: UserAccountRow, value: string): Promise<void> {
     if (!row.user) return;
-    const user = { ...row.user, roles: structureRoles(value) };
+    const user = { ...row.user, roles: mergeLockedRoles(structureRoles(value), row.user.roles) };
     if (await this.userService.update(user, this.appStore.currentUser())) {
       row.user = user;
       this.store.reload();

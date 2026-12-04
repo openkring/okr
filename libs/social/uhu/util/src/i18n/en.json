@@ -108,7 +108,13 @@
   "notice": {
     "sent": "Your request is on its way.",
     "thanked": "Thank you, the person will be glad.",
-    "rated": "Thank you for your rating. It will appear in the next few days."
+    "rated": "Thank you for your rating. It will appear in the next few days.",
+    "submitted": "Submitted for review",
+    "approved": "Post approved",
+    "rejected": "Post returned",
+    "moderator_added": "Added to moderation",
+    "moderator_removed": "Removed from moderation",
+    "partner_saved": "Partner saved"
   },
   "error": {
     "self": "You cannot send a request to yourself.",
@@ -138,7 +144,8 @@
     "videoLinkInvalid": "Enter a link to a YouTube or Vimeo video.",
     "videoLinkTooLong": "The link can be at most 500 characters long.",
     "priceFreeOnly": "Entries in the library are free.",
-    "reviewNoteTooLong": "The reason may have at most 500 characters."
+    "reviewNoteTooLong": "The reason may have at most 500 characters.",
+    "reviewNoteRequired": "Briefly write what the person should change."
   },
   "language": {
     "de": "German",
@@ -158,7 +165,7 @@
   "empty_requests": "No requests yet.",
   "empty_reports": "No open reports.",
   "moderation_title": "Review reports",
-  "moderation_only_operator": "This page is reserved for the Kring team.",
+  "moderation_only_operator": "This page is reserved for UHU moderation.",
   "profile_general": "General (all clubs)",
   "profile_club": "In our club",
   "target_helper": "Profile",
@@ -252,7 +259,9 @@
     "archive_confirm": "Do you want to remove this entry? Nobody will see it afterwards.",
     "submit": "Submit for review",
     "in_review": "Under review",
-    "rejected": "Returned"
+    "rejected": "Returned",
+    "in_review_hint": "As soon as someone from moderation approves your post, it appears in the library.",
+    "rejected_hint": "Moderation returned your post. Adjust it and submit it again."
   },
   "target_entry": "Entry",
   "moderation": {
@@ -260,7 +269,22 @@
     "reports": "Reports",
     "moderators": "Moderation",
     "approve": "Approve",
-    "reject": "Return"
+    "reject": "Return",
+    "page_title": "UHU moderation",
+    "review_empty": "No posts waiting for review.",
+    "reject_title": "Return post",
+    "reject_note": "What should the person change?",
+    "operator_note": "The Kring team always moderates too, so it is not in this list.",
+    "moderators_empty": "Nobody moderates yet apart from the Kring team.",
+    "add_moderator": "Add person",
+    "pick_moderator": "Who should help moderate?",
+    "remove_moderator": "Remove",
+    "remove_confirm": "Should {name} stop moderating?",
+    "no_candidates": "No helper profiles found.",
+    "partners": "Partner mark",
+    "partners_hint": "Tap a helper profile to set or remove its partner.",
+    "pick_partner": "Choose partner",
+    "partner_key": "Partner ID (leave empty for no partner)"
   },
   "helper": {
     "partner": "Partner: {name}"

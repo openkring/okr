@@ -4,6 +4,7 @@ export * from './lib/uhu-helper-list';
 export * from './lib/uhu-request-list';
 export * from './lib/uhu-request.page';
 export * from './lib/uhu-moderation-list';
+export * from './lib/uhu-moderation.page';
 export * from './lib/uhu-library.store';
 export * from './lib/uhu-library-list';
 export * from './lib/uhu-library-entry.page';

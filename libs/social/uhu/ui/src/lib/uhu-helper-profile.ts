@@ -3,6 +3,7 @@ import { IonButton, IonCard, IonCardContent, IonChip, IonIcon, IonLabel, IonNote
 
 import { UhuChannel, UhuHelperModel, UhuRatingModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { fill } from '@okr/shared-util-core';
 import { getRatingSummary, monthLabel, UhuI18n } from '@okr/social-uhu-util';
 
 /**
@@ -29,6 +30,14 @@ import { getRatingSummary, monthLabel, UhuI18n } from '@okr/social-uhu-util';
         <h2>{{ helper().displayName }}</h2>
         @if (helper().showClub && helper().homeTenantName) {
           <ion-note>{{ helper().homeTenantName }}</ion-note>
+        }
+        @if (partnerLabel(); as partner) {
+          <div>
+            <ion-chip color="tertiary">
+              <ion-icon src="{{ 'handshake' | svgIcon }}" />
+              <ion-label>{{ partner }}</ion-label>
+            </ion-chip>
+          </div>
         }
         @if (helper().isPaused) {
           <p><ion-note color="warning">{{ i18n().paused() }}</ion-note></p>
@@ -101,6 +110,11 @@ export class UhuHelperProfile {
 
   protected readonly starValues = [1, 2, 3, 4, 5];
   protected readonly rating = computed(() => getRatingSummary(this.helper()));
+  /** «Partner: <name>» when the operator marked the helper (spec 1.188 Q6; legacy docs lack the field) */
+  protected readonly partnerLabel = computed(() => {
+    const h = this.helper();
+    return (h.partnerKey ?? '') !== '' ? fill(this.i18n().helper_partner(), { name: h.partnerName ?? '' }) : '';
+  });
 
   protected readonly channelNames = computed(() => {
     const i18n = this.i18n();

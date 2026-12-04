@@ -20,13 +20,18 @@ import { UhuStore } from './uhu.store';
   standalone: true,
   imports: [IonHeader, IonToolbar, IonButtons, IonMenuButton, IonButton, IonTitle, IonIcon, IonContent, IonList, IonItem, IonLabel, IonNote, SvgIconPipe],
   providers: [UhuStore],
-  styles: [`.line { display: block; padding: 16px; }`],
+  styles: [`
+    .line { display: block; padding: 16px; }
+    .title { display: inline-flex; align-items: center; gap: 8px; }
+  `],
   template: `
     <ion-header>
       <ion-toolbar color="secondary">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-        <ion-title>{{ store.i18n.title() }}</ion-title>
-        @if (store.enabled()) {
+        <ion-title>
+          <span class="title"><ion-icon src="{{ 'owl' | svgIcon }}" aria-hidden="true" />{{ store.i18n.title() }}</span>
+        </ion-title>
+        @if (store.enabled() || store.isModerator()) {
           <ion-buttons slot="end">
             <ion-button (click)="showMenu()">
               <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
@@ -70,14 +75,17 @@ export class UhuHomePage {
 
   /**
    * the context menu: one profile entry per level — «Allgemein (alle Vereine)» (1LS) and «In unserem Verein» (2LS:
-   * an admin's default profile or a member's opt-in) — and for the operator «Meldungen prüfen»
+   * an admin's default profile or a member's opt-in) — and for a moderator (the operator or `roles.uhuModerator`) the
+   * moderation page
    */
   protected async showMenu(): Promise<void> {
     const options = createActionSheetOptions(this.store.i18n.my_profile());
-    options.buttons.push(createActionSheetButton('uhu.profile.1ls', this.store.i18n.profile_general(), this.imgixBaseUrl, 'person'));
-    options.buttons.push(createActionSheetButton('uhu.profile.2ls', this.store.i18n.profile_club(), this.imgixBaseUrl, 'people'));
-    if (this.store.isOperator()) {
-      options.buttons.push(createActionSheetButton('uhu.moderation', this.store.i18n.moderation_title(), this.imgixBaseUrl, 'flag'));
+    if (this.store.enabled()) {
+      options.buttons.push(createActionSheetButton('uhu.profile.1ls', this.store.i18n.profile_general(), this.imgixBaseUrl, 'person'));
+      options.buttons.push(createActionSheetButton('uhu.profile.2ls', this.store.i18n.profile_club(), this.imgixBaseUrl, 'people'));
+    }
+    if (this.store.isModerator()) {
+      options.buttons.push(createActionSheetButton('uhu.moderation', this.store.i18n.moderation_page_title(), this.imgixBaseUrl, 'flag'));
     }
     options.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
     const actionSheet = await this.actionSheetController.create(options);

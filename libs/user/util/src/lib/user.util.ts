@@ -33,6 +33,33 @@ export function structureRoles(roles: string): Roles {
   return structuredRoles;
 }
 
+/**
+ * Roles the user editors never change (spec 1.188 Q4): `uhuModerator` is granted only by the operator through the
+ * callable `setUhuModerator`, and the users rules deny any client write of it. The editors leave these out of their
+ * chips and merge the stored value back on save, so a tenant admin can neither see a removable chip nor trip the rules.
+ */
+export const LOCKED_ROLES: readonly (keyof Roles)[] = ['uhuModerator'];
+
+/** Like `flattenRoles`, without the `LOCKED_ROLES`: the value of an editable roles chip list. */
+export function flattenEditableRoles(roles: Roles): string {
+  return flattenRoles(roles).split(',').filter((role) => role !== '' && !LOCKED_ROLES.includes(role as keyof Roles)).join(',');
+}
+
+/**
+ * The roles to store after an edit: the edited roles without any `LOCKED_ROLES`, plus the locked roles exactly as
+ * they were stored. Returns a new object.
+ * @param edited the roles from the editor (e.g. `structureRoles` of the chips)
+ * @param stored the roles currently stored on the user
+ */
+export function mergeLockedRoles(edited: Roles, stored: Roles | undefined): Roles {
+  const merged = { ...edited } as Record<string, boolean | undefined>;
+  for (const role of LOCKED_ROLES) {
+    delete merged[role];
+    if (stored?.[role] === true) merged[role] = true;
+  }
+  return merged as Roles;
+}
+
 export function convertUserToAuthForm(user: UserModel): UserAuthFormModel {
   return {
     roles: user.roles,
@@ -103,7 +130,7 @@ export function convertFormsToUser(
 
 export function convertAuthFormToUser(vm: UserAuthFormModel, user?: UserModel): UserModel {
   if (!user) die('user.util.convertAuthFormToUser: User is mandatory.');
-  user.roles = vm.roles ?? user.roles;
+  user.roles = vm.roles ? mergeLockedRoles(vm.roles, user.roles) : user.roles;
   return user;
 }
 export function convertDisplayFormToUser(vm: UserDisplayFormModel, user?: UserModel): UserModel {

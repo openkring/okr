@@ -12,7 +12,7 @@ import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util
 import { generateRandomString, getItemLabel, zurichStoreDateTime } from '@okr/shared-util-core';
 import { UhuCallablesService, UhuHelperService, UhuLibraryService, UhuRatingService, UhuReportService } from '@okr/social-uhu-data-access';
 import {
-  canSubmitEntry, entryAverage, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
+  canSubmitEntry, entryAverage, normalizeLibraryEntry, uhuEntryStatus, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe (memory: store <-> modal import cycle).
 import { UhuLibraryEntryEditModal, UhuRatingModal, UhuReportModal, UhuThanksModal } from '@okr/social-uhu-ui';
@@ -55,13 +55,16 @@ const initialState: UhuLibraryState = {
   resolvedTopicLabels: {},
 };
 
-/** Firestore reads skip the model defaults (memory: reads skip defaults): coalesce what the screens rely on. */
-function normalize(e: UhuLibraryEntryModel): UhuLibraryEntryModel {
-  return {
-    ...e,
-    topicKeys: e.topicKeys ?? [], title: e.title ?? '', summary: e.summary ?? '', body: e.body ?? '', videoUrl: e.videoUrl ?? '',
-    publishedAt: e.publishedAt ?? '', reviewNote: e.reviewNote ?? '', thanksCount: e.thanksCount ?? 0, ratingCount: e.ratingCount ?? 0, ratingSum: e.ratingSum ?? 0,
-  };
+
+/** The author's label of an own entry: «Entwurf», «Wird geprüft», «Zurückgegeben», «Veröffentlicht» or «Ausgeblendet». */
+export function uhuEntryStatusLabel(i18n: UhuI18n, entry: Pick<UhuLibraryEntryModel, 'state' | 'reviewNote'>): string {
+  switch (uhuEntryStatus(entry)) {
+    case 'review': return i18n.entry_in_review();
+    case 'rejected': return i18n.entry_rejected();
+    case 'published': return i18n.entry_state_published();
+    case 'hidden': return i18n.entry_state_hidden();
+    default: return i18n.entry_state_draft();
+  }
 }
 
 /**
@@ -144,9 +147,9 @@ export const UhuLibraryStore = signalStore(
   })),
 
   withComputed((store) => {
-    const published = computed(() => (store.publishedResource.value() ?? []).map(normalize));
+    const published = computed(() => (store.publishedResource.value() ?? []).map(normalizeLibraryEntry));
     /** the author's own entries without the removed (archived) ones */
-    const mine = computed(() => (store.mineResource.value() ?? []).filter((e) => e.isArchived !== true).map(normalize));
+    const mine = computed(() => (store.mineResource.value() ?? []).filter((e) => e.isArchived !== true).map(normalizeLibraryEntry));
     const ownHelper = computed(() => store.ownHelperResource.value());
     /** submitted, waiting for a moderator (not yet in the lists) */
     const inReview = computed(() => mine().filter((e) => e.state === 'review'));
@@ -268,7 +271,7 @@ export const UhuLibraryStore = signalStore(
       },
 
       readEntry(key: string) {
-        return store.libraryService.read(key).pipe(map((e) => (e ? normalize(e) : undefined)));
+        return store.libraryService.read(key).pipe(map((e) => (e ? normalizeLibraryEntry(e) : undefined)));
       },
 
       async openEntry(entry: UhuLibraryEntryModel): Promise<void> {
@@ -307,7 +310,7 @@ export const UhuLibraryStore = signalStore(
         if (!helper) return;
         try {
           const key = await store.libraryService.save({ ...entry, state: 'review' }, { personKey: store.personKey(), name: helper.displayName }, store.currentVersion());
-          await toast(key ? store.i18n.entry_in_review() : store.i18n.error_unknown());
+          await toast(key ? store.i18n.notice_submitted() : store.i18n.error_unknown());
         } catch {
           await toastError();
         }

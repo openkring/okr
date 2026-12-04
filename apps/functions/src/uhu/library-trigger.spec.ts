@@ -34,7 +34,7 @@ describe('onUhuLibraryWritten', () => {
     const calls = vi.mocked(pushToPersons).mock.calls;
     const byTenant = Object.fromEntries(calls.map((c) => [c[1].tenantId, c[0]]));
     expect(byTenant).toEqual({ bka: ['opP'], scs: ['m1P'], kring: ['m2P'] });
-    expect(calls[0][1]).toMatchObject({ type: 'uhu', title: 'Neuer Beitrag zur Prüfung', url: '/aoc/uhu-moderation' });
+    expect(calls[0][1]).toMatchObject({ type: 'uhu', title: 'Neuer Beitrag zur Prüfung', url: '/private/uhu/moderation' });
   });
 
   it('does nothing when the entry stays in review, leaves it, or is deleted', async () => {

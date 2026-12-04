@@ -3,7 +3,9 @@ import { UserModel, NameDisplay, PersonSortCriteria, DeliveryChannel, AvatarUsag
 import * as coreUtils from '@okr/shared-util-core';
 import {
   isPlausibleEmail,
+  flattenEditableRoles,
   flattenRoles,
+  mergeLockedRoles,
   structureRoles,
   convertUserToAuthForm,
   convertUserToDisplayForm,
@@ -76,6 +78,20 @@ describe('User Utils', () => {
     it('structureRoles should return an empty Roles object for an empty string', () => {
       expect(structureRoles('')).toEqual({});
     });
+
+    it('flattenEditableRoles leaves out uhuModerator', () => {
+      expect(flattenEditableRoles({ registered: true, uhuModerator: true, admin: true })).toBe('registered,admin');
+      expect(flattenEditableRoles({ uhuModerator: true })).toBe('');
+    });
+
+    it('mergeLockedRoles keeps a stored uhuModerator the editor did not show', () => {
+      expect(mergeLockedRoles({ registered: true }, { registered: true, admin: true, uhuModerator: true })).toEqual({ registered: true, uhuModerator: true });
+    });
+
+    it('mergeLockedRoles never grants uhuModerator from the editor', () => {
+      expect(mergeLockedRoles({ registered: true, uhuModerator: true }, { registered: true })).toEqual({ registered: true });
+      expect(mergeLockedRoles({ registered: true, uhuModerator: true }, undefined)).toEqual({ registered: true });
+    });
   });
 
   describe('Form Conversion functions', () => {
@@ -111,6 +127,11 @@ describe('User Utils', () => {
       const form: UserAuthFormModel = { roles: { admin: true } };
       const updatedUser = convertAuthFormToUser(form, user);
       expect(updatedUser.roles).toEqual({ admin: true });
+    });
+
+    it('convertAuthFormToUser keeps the stored uhuModerator role', () => {
+      const moderator = { ...user, roles: { registered: true, uhuModerator: true } } as UserModel;
+      expect(convertAuthFormToUser({ roles: { admin: true } }, moderator).roles).toEqual({ admin: true, uhuModerator: true });
     });
 
     it('convertDisplayFormToUser should update user from display form model', () => {

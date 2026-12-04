@@ -1,19 +1,21 @@
 import { Component, computed, input, signal } from '@angular/core';
-import { IonAvatar, IonCard, IonCardContent, IonChip, IonIcon } from '@ionic/angular';
+import { IonAvatar, IonCard, IonCardContent, IonChip, IonIcon, IonLabel } from '@ionic/angular';
 
 import { UhuHelperModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ImgDirective } from '@okr/shared-ui';
+import { fill } from '@okr/shared-util-core';
 import { getRatingSummary, UhuI18n } from '@okr/social-uhu-util';
 
 /**
  * One helper in the «Hilfe finden» list (spec 1.188 §14.2): avatar or initials, display name, the club name
- * only when `showClub`, topics, languages, thanks count and stars (from 3 ratings on). No compensation here.
+ * only when `showClub`, topics, languages, thanks count and stars (from 3 ratings on), and the partner chip when the
+ * operator marked the helper (spec 1.188 Q6). No compensation here.
  */
 @Component({
   selector: 'okr-uhu-helper-card',
   standalone: true,
-  imports: [IonCard, IonCardContent, IonAvatar, IonChip, IonIcon, SvgIconPipe, ImgDirective],
+  imports: [IonCard, IonCardContent, IonAvatar, IonChip, IonIcon, IonLabel, SvgIconPipe, ImgDirective],
   styles: [`
     :host { display: block; }
     ion-card { margin: 8px; }
@@ -28,6 +30,7 @@ import { getRatingSummary, UhuI18n } from '@okr/social-uhu-util';
     .stars ion-icon { font-size: 14px; color: var(--ion-color-warning); }
     .paused { color: var(--ion-color-warning-shade); font-size: 0.85rem; }
     .chips { display: flex; flex-wrap: wrap; margin-top: 4px; }
+    .partner { margin: 4px 0 0; }
   `],
   template: `
     <ion-card>
@@ -63,6 +66,12 @@ import { getRatingSummary, UhuI18n } from '@okr/social-uhu-util';
             @if (helper().isPaused) {
               <div class="paused">{{ i18n().paused() }}</div>
             }
+            @if (partnerLabel(); as partner) {
+              <ion-chip class="partner" color="tertiary">
+                <ion-icon src="{{ 'handshake' | svgIcon }}" />
+                <ion-label>{{ partner }}</ion-label>
+              </ion-chip>
+            }
           </div>
         </div>
         @if (topicNames().length > 0 || languageNames().length > 0) {
@@ -91,6 +100,11 @@ export class UhuHelperCard {
   protected readonly starValues = [1, 2, 3, 4, 5];
 
   protected readonly rating = computed(() => getRatingSummary(this.helper()));
+  /** «Partner: <name>» when the operator marked the helper (`partnerKey`; legacy docs lack the field) */
+  protected readonly partnerLabel = computed(() => {
+    const h = this.helper();
+    return (h.partnerKey ?? '') !== '' ? fill(this.i18n().helper_partner(), { name: h.partnerName ?? '' }) : '';
+  });
   protected readonly roundedAverage = computed(() => Math.round(this.rating().average));
   protected readonly initials = computed(() =>
     this.helper().displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join(''));

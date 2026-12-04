@@ -3,7 +3,7 @@ import { UhuHelperModel, UhuLibraryEntryModel, UhuReportModel, UhuRequestModel }
 import {
   UHU_BODY_MAX, UHU_REVIEW_NOTE_MAX, UHU_SUMMARY_MAX, UHU_VIDEO_URL_MAX, uhuLibraryEntryValidations, UHU_DESCRIPTION_MAX, UHU_INTRO_MAX, UHU_RATING_TEXT_MAX, UHU_THANKS_MAX, UHU_TITLE_MAX, UHU_TITLE_MIN,
   UHU_CONTACT_LABEL_MAX, UHU_CONTACT_MAX, uhuContactValidations,
-  uhuHelperValidations, uhuRatingValidations, uhuReportValidations, uhuRequestValidations, uhuThanksValidations,
+  uhuHelperValidations, uhuRatingValidations, uhuReviewNoteValidations, uhuReportValidations, uhuRequestValidations, uhuThanksValidations,
 } from './uhu.validations';
 
 const helper = (p: Partial<UhuHelperModel> = {}) =>
@@ -115,5 +115,14 @@ describe('uhuLibraryEntryValidations', () => {
   });
   it('allows free entries only', () => {
     expect(uhuLibraryEntryValidations({ ...guide, price: 500 }).hasErrors('price')).toBe(true);
+  });
+});
+
+describe('uhuReviewNoteValidations', () => {
+  it('requires a note and caps it', () => {
+    expect(uhuReviewNoteValidations({ note: 'Bitte die Schritte nummerieren.' }).isValid()).toBe(true);
+    expect(uhuReviewNoteValidations({ note: 'x'.repeat(UHU_REVIEW_NOTE_MAX) }).isValid()).toBe(true);
+    expect(uhuReviewNoteValidations({ note: '  ' }).hasErrors('note')).toBe(true);
+    expect(uhuReviewNoteValidations({ note: 'x'.repeat(UHU_REVIEW_NOTE_MAX + 1) }).hasErrors('note')).toBe(true);
   });
 });

@@ -46,7 +46,7 @@ writes each run to `activities` (`scope: 'aoc'`), and the card shows the last ru
 | System-Aktivitäten | `/activity` | The activity log (`@okr/activity-feature`) |
 | E-Mail-Ereignisse | `/aoc/email` | Delivery, open and bounce events of outgoing mail (`AocEmail`), operator only |
 | Chat-Wartung (Betreiber) | `/operator/chat` | Operator only (bka) |
-| Meldungen «Users help users» (Betreiber) | `/aoc/uhu-moderation` | Reported UHU profiles, requests and ratings: «Ausblenden» or «Verwerfen» (`UhuModerationList`, spec 1.188 §16), operator only (bka) |
+| UHU-Moderation (Betreiber) | `/private/uhu/moderation` | Reports, review queue, moderators and partner marks (`UhuModerationPage`, spec 1.188 §16, Q4–Q6); a route of the `uhu` block, the card is shown to the operator (bka). `/aoc/uhu-moderation` redirects there |
 | Eskalationen | `/ticket/all` | The 3LS escalation queue, kring only |
 
 ### Konfiguration
@@ -106,7 +106,7 @@ The operator is a caller whose `users` doc has tenants exactly `['bka']` and `ro
 
 - Mandanten-Zuteilung (`/operator/allocation`, bka-app only; `allocateTenant`, `getAllocationEmails`)
 - Chat-Wartung (Betreiber) (`/operator/chat`, bka-app only)
-- Meldungen «Users help users» (`/aoc/uhu-moderation`; the page, the rules and `moderateUhu` admit only the operator)
+- UHU-Moderation (`/private/uhu/moderation`; the page, the rules and `moderateUhu` / `reviewUhuEntry` admit moderators — the operator or `roles.uhuModerator`)
 - E-Mail-Ereignisse (the `emailEvents` read rule)
 - the callables `backfillAccountTenants` and `backfillMatrixRoomTenants` (no UI any more; called by script)
 - «Adressverzeichnis neu aufbauen» on the Privacy Audit page (`rebuildAddressDirectory`; the button

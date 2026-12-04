@@ -3739,7 +3739,7 @@ const marketplace: FeatureBlock = {
  * Menu: «UHU (Users Help Users)» and «Meine Anfragen» for every registered member under «Tools»; the page's
  * context menu `c-uhu` (`uhu-profile` «Mein Helferprofil»; the page builds its own action sheet today).
  * `uhu-moderation` (`/private/uhu/moderation`) is gated `roleNeeded: 'uhuModerator'`: only a user with that role
- * sees it (the operator reaches the queues via the AOC hub's «Betrieb» card `/aoc/uhu-moderation`); the page
+ * sees it (the operator also reaches the page via the AOC hub's «Betrieb» card, which points to the same URL); the page
  * itself checks `isUhuModerator`. `defaultOn: true` — a tenant's first feature save switches the block on.
  */
 const uhu: FeatureBlock = {

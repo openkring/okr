@@ -108,7 +108,13 @@
   "notice": {
     "sent": "Deine Anfrage ist unterwegs.",
     "thanked": "Danke, die Person freut sich.",
-    "rated": "Danke für deine Bewertung. Sie erscheint in den nächsten Tagen."
+    "rated": "Danke für deine Bewertung. Sie erscheint in den nächsten Tagen.",
+    "submitted": "Zur Prüfung eingereicht",
+    "approved": "Beitrag freigegeben",
+    "rejected": "Beitrag zurückgegeben",
+    "moderator_added": "Zur Moderation hinzugefügt",
+    "moderator_removed": "Aus der Moderation entfernt",
+    "partner_saved": "Partner gespeichert"
   },
   "error": {
     "self": "Du kannst dir nicht selbst eine Anfrage schicken.",
@@ -138,7 +144,8 @@
     "videoLinkInvalid": "Gib einen Link zu einem YouTube- oder Vimeo-Video ein.",
     "videoLinkTooLong": "Der Link darf höchstens 500 Zeichen lang sein.",
     "priceFreeOnly": "Beiträge sind in der Bibliothek gratis.",
-    "reviewNoteTooLong": "Die Begründung darf höchstens 500 Zeichen lang sein."
+    "reviewNoteTooLong": "Die Begründung darf höchstens 500 Zeichen lang sein.",
+    "reviewNoteRequired": "Schreib kurz, was die Person ändern soll."
   },
   "language": {
     "de": "Deutsch",
@@ -158,7 +165,7 @@
   "empty_requests": "Keine Anfragen vorhanden.",
   "empty_reports": "Keine offenen Meldungen.",
   "moderation_title": "Meldungen prüfen",
-  "moderation_only_operator": "Diese Seite ist dem Kring-Team vorbehalten.",
+  "moderation_only_operator": "Diese Seite ist der UHU-Moderation vorbehalten.",
   "profile_general": "Allgemein (alle Vereine)",
   "profile_club": "In unserem Verein",
   "target_helper": "Profil",
@@ -252,7 +259,9 @@
     "archive_confirm": "Willst du diesen Beitrag entfernen? Danach sieht ihn niemand mehr.",
     "submit": "Zur Prüfung einreichen",
     "in_review": "Wird geprüft",
-    "rejected": "Zurückgegeben"
+    "rejected": "Zurückgegeben",
+    "in_review_hint": "Sobald jemand aus der Moderation deinen Beitrag freigibt, erscheint er in der Bibliothek.",
+    "rejected_hint": "Die Moderation hat deinen Beitrag zurückgegeben. Passe ihn an und reiche ihn wieder ein."
   },
   "target_entry": "Beitrag",
   "moderation": {
@@ -260,7 +269,22 @@
     "reports": "Meldungen",
     "moderators": "Moderation",
     "approve": "Freigeben",
-    "reject": "Zurückgeben"
+    "reject": "Zurückgeben",
+    "page_title": "UHU-Moderation",
+    "review_empty": "Keine Beiträge zur Prüfung.",
+    "reject_title": "Beitrag zurückgeben",
+    "reject_note": "Was soll die Person ändern?",
+    "operator_note": "Das Kring-Team moderiert immer mit und steht deshalb nicht in dieser Liste.",
+    "moderators_empty": "Noch niemand moderiert ausser dem Kring-Team.",
+    "add_moderator": "Person hinzufügen",
+    "pick_moderator": "Wer soll mitmoderieren?",
+    "remove_moderator": "Entfernen",
+    "remove_confirm": "Soll {name} nicht mehr moderieren?",
+    "no_candidates": "Keine Helferprofile gefunden.",
+    "partners": "Partner-Kennzeichnung",
+    "partners_hint": "Tippe auf ein Helferprofil, um den Partner zu setzen oder zu entfernen.",
+    "pick_partner": "Partner wählen",
+    "partner_key": "Kennung des Partners (leer lassen für keinen Partner)"
   },
   "helper": {
     "partner": "Partner: {name}"

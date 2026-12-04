@@ -16,7 +16,7 @@ import {
   UhuCallablesService, UhuHelperService, UhuLibraryService, UhuModeratorView, UhuRatingService, UhuReportService, UhuRequestService,
 } from '@okr/social-uhu-data-access';
 import {
-  checkSendRequest, defaultDisplayName, describeReportTarget, getUhuRequestActions, isUhuEnabled, newHelperProfile, sortHelpers, UHU_I18N_KEYS, UHU_TOPICS_CATEGORY,
+  checkSendRequest, defaultDisplayName, describeReportTarget, getUhuRequestActions, isUhuEnabled, newHelperProfile, normalizeLibraryEntry, sortHelpers, UHU_I18N_KEYS, UHU_TOPICS_CATEGORY,
   UHU_REVIEW_NOTE_MAX, UhuI18n, UhuReportTargetView, UhuRequestAction, UhuSendCheck,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe. The one host modal of this lib is loaded
@@ -209,6 +209,14 @@ export const UhuStore = signalStore(
       params: resourceParams(() => ({ on: store.isOperator(), reload: store.reloadCounter() })),
       stream: ({ params }) => (params.on ? from(store.callables.listModerators()) : of([] as UhuModeratorView[])),
     }),
+    /**
+     * the 1LS helpers for the operator's «Moderation» segment, read regardless of UHU being on in the operator's
+     * own tenant (helpers1lsResource follows `enabled`); `reload` refreshes the partner chips after a mark
+     */
+    operatorHelpersResource: rxResource({
+      params: resourceParams(() => ({ on: store.isOperator(), reload: store.reloadCounter() })),
+      stream: ({ params }) => (params.on ? store.helperService.list1ls() : of([] as UhuHelperModel[])),
+    }),
   })),
 
   withProps((store) => ({
@@ -273,7 +281,9 @@ export const UhuStore = signalStore(
       requestGroups,
       openAsRequesterCount: computed(() => asRequester().filter((r) => r.state === 'requested' || r.state === 'accepted').length),
       openReports: computed(() => store.openReportsResource.value() ?? []),
-      reviewQueue: computed(() => store.reviewQueueResource.value() ?? []),
+      reviewQueue: computed(() => (store.reviewQueueResource.value() ?? []).map(normalizeLibraryEntry)),
+      /** the 1LS helpers, for the operator's moderator picker and partner marks (paused profiles are not listed) */
+      operatorHelpers: computed(() => store.operatorHelpersResource.value() ?? []),
       moderators: computed(() => store.moderatorsResource.value() ?? []),
       reportTargets: computed(() => store.reportTargetsResource.value() ?? {}),
       isLoadingHelpers: computed(() => {
@@ -593,7 +603,7 @@ export const UhuStore = signalStore(
         if (!store.isModerator()) return;
         try {
           const result = await store.callables.reviewEntry({ key: entry.okey, action: 'approve' });
-          if (result.ok) { await toast(store.i18n.moderation_approve()); reload(); } else { await toastError(); }
+          if (result.ok) { await toast(store.i18n.notice_approved()); reload(); } else { await toastError(); }
         } catch {
           await toastError();
         }
@@ -605,7 +615,7 @@ export const UhuStore = signalStore(
         if (note.length > UHU_REVIEW_NOTE_MAX) { await toast(store.i18n.validation_review_note_too_long()); return; }
         try {
           const result = await store.callables.reviewEntry({ key: entry.okey, action: 'reject', note });
-          if (result.ok) { await toast(store.i18n.moderation_reject()); reload(); } else { await toastError(); }
+          if (result.ok) { await toast(store.i18n.notice_rejected()); reload(); } else { await toastError(); }
         } catch {
           await toastError();
         }
@@ -625,6 +635,7 @@ export const UhuStore = signalStore(
         try {
           const result = await store.callables.setModerator(personKey, on);
           if (!result.ok) { await toastError(); return false; }
+          await toast(on ? store.i18n.notice_moderator_added() : store.i18n.notice_moderator_removed());
           reload();
           return true;
         } catch {
@@ -639,6 +650,7 @@ export const UhuStore = signalStore(
         try {
           const result = await store.callables.setHelperPartner(helper.okey, partnerKey);
           if (!result.ok) { await toastError(); return false; }
+          await toast(store.i18n.notice_partner_saved());
           reload();
           return true;
         } catch {

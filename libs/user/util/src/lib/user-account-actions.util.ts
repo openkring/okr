@@ -3,6 +3,7 @@ import type { ReportFinding } from '@okr/shared-util-core';
 
 import { isSyntheticLoginEmail } from './login-id.util';
 import { UserAccountRow } from './user-account-rows.util';
+import { flattenEditableRoles } from './user.util';
 
 /**
  * What the «Benutzer & Zugänge» row ActionSheet can offer (spec 1.101 phase 4). The account tools
@@ -157,8 +158,9 @@ export function accountCheckFindings(input: AccountCheckInput, texts: AccountChe
   } else {
     findings.push({ id: 'user', title: texts.user, detail: joinParts(user.okey, user.loginEmail, (user.tenants ?? []).join(', '), user.isArchived ? texts.archived : undefined) });
     const roles = Object.entries(user.roles ?? {}).filter(([, on]) => on === true).map(([role]) => role).join(',');
+    // the chips leave out the roles only the operator grants (LOCKED_ROLES); saveRoles merges them back
     findings.push(input.allRoles !== undefined
-      ? { id: 'roles', title: texts.roles, chips: { name: 'role', value: roles, all: input.allRoles } }
+      ? { id: 'roles', title: texts.roles, chips: { name: 'role', value: flattenEditableRoles(user.roles ?? {}), all: input.allRoles } }
       : { id: 'roles', title: texts.roles, detail: roles.split(',').join(', ') });
     findings.push({ id: 'user-person', title: texts.linkPerson, detail: user.personKey === input.personKey ? texts.ok : `${user.personKey} ≠ ${input.personKey}` });
   }

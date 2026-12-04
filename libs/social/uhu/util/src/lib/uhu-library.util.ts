@@ -67,6 +67,31 @@ export function sortEntries(entries: UhuLibraryEntryModel[], by: 'newest' | 'bes
   });
 }
 
+/** Firestore reads skip the model defaults (memory: reads skip defaults): coalesce what the screens rely on. Returns a new object. */
+export function normalizeLibraryEntry(e: UhuLibraryEntryModel): UhuLibraryEntryModel {
+  return {
+    ...e,
+    topicKeys: e.topicKeys ?? [], title: e.title ?? '', summary: e.summary ?? '', body: e.body ?? '', videoUrl: e.videoUrl ?? '',
+    publishedAt: e.publishedAt ?? '', reviewNote: e.reviewNote ?? '', thanksCount: e.thanksCount ?? 0, ratingCount: e.ratingCount ?? 0, ratingSum: e.ratingSum ?? 0,
+  };
+}
+
+/** What the author sees of an own entry: `rejected` is a `draft` a moderator returned with a note (spec 1.188 Q4). */
+export type UhuEntryStatus = 'draft' | 'review' | 'rejected' | 'published' | 'hidden';
+
+/**
+ * The status of an entry for its author. Judged by `state` alone, never by `publishedAt` (a rejected entry keeps its
+ * old stamp); a `draft` with a non-empty `reviewNote` is `rejected`.
+ */
+export function uhuEntryStatus(entry: Pick<UhuLibraryEntryModel, 'state' | 'reviewNote'>): UhuEntryStatus {
+  switch (entry.state) {
+    case 'review': return 'review';
+    case 'published': return 'published';
+    case 'hidden': return 'hidden';
+    default: return (entry.reviewNote ?? '').trim() !== '' ? 'rejected' : 'draft';
+  }
+}
+
 /** Every helper with a 1LS profile that is not hidden by moderation may submit an entry for review (spec 1.188 §10). */
 export function canSubmitEntry(helper: UhuHelperModel | undefined): boolean {
   return !!helper && helper.level === '1ls' && helper.isArchived !== true;

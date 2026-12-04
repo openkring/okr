@@ -6,7 +6,7 @@ import { Chips } from "@okr/shared-ui";
 import { validateVestTree } from "@okr/shared-util-angular";
 import { coerceBoolean, getCategoryItemNames } from "@okr/shared-util-core";
 
-import { flattenRoles, structureRoles, UserAuthFormModel, userAuthFormValidations, UserI18n } from "@okr/user-util";
+import { flattenEditableRoles, mergeLockedRoles, structureRoles, UserAuthFormModel, userAuthFormValidations, UserI18n } from "@okr/user-util";
 
 @Component({
   selector: 'okr-user-auth-form',
@@ -39,7 +39,8 @@ export class UserAuthForm {
   protected readonly authForm = form(this.formData, (path) => validateVestTree(path, userAuthFormValidations as any));
 
   // fields
-  protected readonly roles = computed(() => flattenRoles(this.formData().roles ?? { 'registered': true }));
+  // `uhuModerator` is never a chip here (only the operator grants it); onFieldChange merges the stored value back
+  protected readonly roles = computed(() => flattenEditableRoles(this.formData().roles ?? { 'registered': true }));
   protected allRoleNames = computed(() => getCategoryItemNames(this.allRoles()));
 
   constructor() {
@@ -50,7 +51,9 @@ export class UserAuthForm {
   protected onFieldChange(fieldName: string, fieldValue: string | number | boolean): void {
     this.dirty.emit(true);
     // the chips component emits a comma-separated string; roles are stored as a Roles object
-    const value = fieldName === 'roles' ? structureRoles(fieldValue as string) : fieldValue;
-    this.formData.update((vm) => ({ ...vm, [fieldName]: value }));
+    this.formData.update((vm) => ({
+      ...vm,
+      [fieldName]: fieldName === 'roles' ? mergeLockedRoles(structureRoles(fieldValue as string), vm.roles) : fieldValue,
+    }));
   }
 }

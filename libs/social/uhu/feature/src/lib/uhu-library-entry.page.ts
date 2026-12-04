@@ -10,13 +10,16 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Spinner } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { UhuLibraryEntryView } from '@okr/social-uhu-ui';
+import { uhuEntryStatus } from '@okr/social-uhu-util';
 
-import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
+import { UHU_LIBRARY_URL, uhuEntryStatusLabel, UhuLibraryStore } from './uhu-library.store';
 
 /**
  * One library entry — route `uhu/library/:key` (spec 1.188 §10): the entry view and its actions. A reader of a
  * published entry may say thanks and rate it once each, and report it; the author edits («Bearbeiten», not while
- * moderation hides it) and removes it («Entfernen» archives it, no hard delete; a failed removal stays on the page).
+ * moderation hides it), submits a draft for review («Zur Prüfung einreichen»; a moderator publishes it) and removes it
+ * («Entfernen» archives it, no hard delete; a failed removal stays on the page). The author sees «Wird geprüft», or
+ * «Zurückgegeben» with the moderator's note.
  * Thanks, average and the published ratings show as on the list card and a helper's profile.
  */
 @Component({
@@ -31,6 +34,8 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
     ion-card { margin: 8px; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .state { display: block; padding: 8px 16px 0; }
+    .state-text { display: block; margin-top: 2px; white-space: pre-line; overflow-wrap: anywhere; }
+    .note { font-style: italic; }
   `],
   template: `
     <ion-header>
@@ -46,7 +51,15 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
         <okr-spinner />
       } @else if (entry(); as entry) {
         @if (isAuthor() && entry.state !== 'published') {
-          <ion-note class="state">{{ stateLabel() }}</ion-note>
+          <ion-note class="state" [color]="status() === 'rejected' ? 'warning' : undefined">
+            <strong>{{ stateLabel() }}</strong>
+            @if (status() === 'review') {
+              <span class="state-text">{{ store.i18n.entry_in_review_hint() }}</span>
+            } @else if (status() === 'rejected') {
+              <span class="state-text">{{ store.i18n.entry_rejected_hint() }}</span>
+              <span class="state-text note">{{ entry.reviewNote }}</span>
+            }
+          </ion-note>
         }
         <okr-uhu-library-entry-view [entry]="entry" [i18n]="store.i18n" [topicLabels]="store.topicLabelMap()" [isStale]="store.isStale(entry)"
           [average]="store.average(entry)" [ratings]="ratings()" (reportRating)="store.reportRating($event)" />
@@ -58,6 +71,12 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
                   <ion-icon slot="start" src="{{ 'edit' | svgIcon }}" />
                   <ion-label>{{ store.i18n.action_edit() }}</ion-label>
                 </ion-button>
+                @if (entry.state === 'draft') {
+                  <ion-button fill="outline" (click)="store.submit(entry)">
+                    <ion-icon slot="start" src="{{ 'send' | svgIcon }}" />
+                    <ion-label>{{ store.i18n.entry_submit() }}</ion-label>
+                  </ion-button>
+                }
               }
               <ion-button fill="outline" color="danger" (click)="archive()">
                 <ion-icon slot="start" src="{{ 'trash' | svgIcon }}" />
@@ -132,12 +151,13 @@ export class UhuLibraryEntryPage {
   });
 
   protected readonly stateLabel = computed(() => {
-    const i18n = this.store.i18n;
-    switch (this.entry()?.state) {
-      case 'published': return i18n.entry_state_published();
-      case 'hidden': return i18n.entry_state_hidden();
-      default: return i18n.entry_state_draft();
-    }
+    const entry = this.entry();
+    return entry ? uhuEntryStatusLabel(this.store.i18n, entry) : '';
+  });
+  /** what the author sees beside the label: «Wird geprüft» or «Zurückgegeben» with the moderator's note */
+  protected readonly status = computed(() => {
+    const entry = this.entry();
+    return entry ? uhuEntryStatus(entry) : 'draft';
   });
 
   protected async archive(): Promise<void> {
