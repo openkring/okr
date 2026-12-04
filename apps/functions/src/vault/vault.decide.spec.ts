@@ -4,6 +4,7 @@ import type { WrappedKey } from '@okr/shared-models';
 
 import {
   distinctApprovers,
+  deleteFileRefusal,
   endHandoverRefusal,
   fileUrlRefusal,
   handoverExpired,
@@ -211,6 +212,32 @@ describe('fileUrl guard', () => {
   });
   it('lets a member read without a size', () => {
     expect(fileUrlRefusal(caller(), { vaultKey: 'v1', fileId: 'f1', mode: 'get' }, v)).toBeUndefined();
+  });
+});
+
+describe('deleteFile guard (R24(3))', () => {
+  const v = vault({ memberPersonKeys: ['alice'] });
+  const del = { vaultKey: 'v1', fileId: 'f1' };
+
+  it('lets a member of the vault delete one of its files', () => {
+    expect(deleteFileRefusal(caller(), del, v)).toBeUndefined();
+  });
+  it('refuses an impersonated session', () => {
+    expect(deleteFileRefusal(caller({ impersonated: true }), del, v)).toEqual({ code: 'failed-precondition', message: 'impersonated' });
+  });
+  it('refuses a non-member and another tenant', () => {
+    expect(deleteFileRefusal(caller({ personKey: 'mallory' }), del, v)?.code).toBe('permission-denied');
+    expect(deleteFileRefusal(caller({ tenantId: 'other' }), del, v)?.code).toBe('permission-denied');
+  });
+  it('refuses a fileId or vaultKey that could leave the vault folder', () => {
+    expect(deleteFileRefusal(caller(), { ...del, fileId: '../x' }, v)?.code).toBe('invalid-argument');
+    expect(deleteFileRefusal(caller(), { ...del, fileId: 'a/b' }, v)?.code).toBe('invalid-argument');
+    expect(deleteFileRefusal(caller(), { ...del, fileId: '' }, v)?.code).toBe('invalid-argument');
+    expect(deleteFileRefusal(caller(), { vaultKey: 'v1' }, v)?.code).toBe('invalid-argument');
+    expect(deleteFileRefusal(caller(), { ...del, vaultKey: '../v2' }, v)?.code).toBe('invalid-argument');
+  });
+  it('refuses a missing vault', () => {
+    expect(deleteFileRefusal(caller(), del, undefined)?.code).toBe('not-found');
   });
 });
 

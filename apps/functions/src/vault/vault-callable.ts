@@ -5,6 +5,7 @@
 // - fileUrl          a member gets a 5-min signed PUT (≤ 25 MB) or GET URL of one encrypted file
 // - endHandover      a member other than the outgoing holder confirms the handover (6.4)
 // - recoveryShare    the requesting trustee writes the target's share and closes the recovery (7.2 step 4)
+// - deleteFile       a member deletes one encrypted file of the vault (R24(3)), path-confined
 // - replaceBackupKey a trustee replaces the backup key and its trustee list (7.3), proven by the old key
 // No op ever receives key material: shares are ciphertext, and nothing here logs them.
 import { getFirestore } from 'firebase-admin/firestore';
@@ -22,7 +23,7 @@ import { isImpersonated } from '../_shared/impersonation';
 import { privateBucket } from '../_storage/private-bucket';
 import { toVault } from './vault-membership';
 import {
-  endHandoverRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare, recoveryShareRefusal, replaceBackupKeyRefusal,
+  deleteFileRefusal, endHandoverRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare, recoveryShareRefusal, replaceBackupKeyRefusal,
   VAULT_FILE_CONTENT_TYPE, VAULT_FILE_MAX_BYTES, VAULT_FILE_URL_TTL_MS, vaultFilePath, type ParsedShare, type Refusal, type VaultCaller,
 } from './vault.decide';
 
@@ -104,6 +105,16 @@ async function fileUrl(caller: VaultCaller, data: VaultRequest): Promise<{ url: 
   }
   const [url] = await file.getSignedUrl({ version: 'v4', action: 'read', expires });
   return { url, expiresAt: new Date(expires).toISOString() };
+}
+
+/** Deletes `tenant/{t}/vault/{v}/{fileId}` in the private bucket — never anything outside that vault's folder. */
+async function deleteFileOp(caller: VaultCaller, data: VaultRequest): Promise<{ ok: true }> {
+  const vault = isDocKey(data.vaultKey) ? toVault(await getFirestore().collection(VaultCollection).doc(data.vaultKey).get()) : undefined;
+  fail(deleteFileRefusal(caller, data, vault), 'deleteFile', caller);
+  const path = vaultFilePath(caller.tenantId, data.vaultKey as string, data.fileId as string);
+  await privateBucket().file(path).delete({ ignoreNotFound: true });
+  logger.info(`${CF_NAME}.deleteFile: vault ${String(data.vaultKey)}: file ${String(data.fileId)} deleted by ${caller.personKey}`);
+  return { ok: true };
 }
 
 async function endHandoverOp(caller: VaultCaller, data: VaultRequest): Promise<{ ok: true }> {
@@ -255,6 +266,7 @@ export const vault = onCall(
     const caller = await callerOf(request);
     switch (data.op) {
       case 'fileUrl': return fileUrl(caller, data);
+      case 'deleteFile': return deleteFileOp(caller, data);
       case 'endHandover': return endHandoverOp(caller, data);
       case 'recoveryShare': return recoveryShareOp(caller, data);
       case 'replaceBackupKey': return replaceBackupKeyOp(caller, data);
