@@ -198,7 +198,9 @@ describe('CRM helpers (1.192)', () => {
   });
 
   it('CRM_EDITABLE_FIELDS is the agreed list', () => {
-    expect(CRM_EDITABLE_FIELDS).toHaveLength(16);
-    expect(CRM_EDITABLE_FIELDS).toContain('nextStepDate');
+    expect(CRM_EDITABLE_FIELDS).toEqual([
+      'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
+      'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
+    ]);
   });
 });

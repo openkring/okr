@@ -3692,5 +3692,89 @@ for fn in uhu_tests:
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
 
+# ------------------------------------------- prospect CRM + prospect comments (spec 1.192) ---
+# D = admin of t1, A = plain member of t1, B = admin of t2. Pool / claim / conversion fields stay
+# Admin-SDK-only; an admin edits only CRM_EDITABLE_FIELDS and cannot set stage 'customer'.
+def prospect_doc(**extra):
+    d = {"tenants": ["t1"], "isArchived": False, "name": "Turnverein X", "status": "open", "source": "cold",
+         "stage": "new", "claimedByPartnerKey": ""}
+    d.update(extra)
+    return d
+seed("prospects/pCrm", prospect_doc())
+seed("prospects/pConv", prospect_doc(status="converted", stage="customer", convertedTenantId="tX"))
+seed("comments/cmProspect", {"tenants": ["t1"], "isArchived": False, "parentKey": "prospect.pCrm",
+                             "authorKey": "pD", "text": "Anruf"})
+seed("comments/cmNormal", {"tenants": ["t1"], "isArchived": False, "parentKey": "page.x",
+                           "authorKey": "pA", "text": "hallo"})
+def _pp(doc_id, fields, token):
+    return _allowed(req(PATCH, f"prospects/{doc_id}", token=token, data=body(fields), mask=list(fields)))
+def _pc(doc_id, d, token):
+    return _allowed(req(POST, f"prospects?documentId={doc_id}", token=token, data=body(d)))
+def _cget(doc_id, token):
+    return _allowed(req(GET, f"comments/{doc_id}", token=token))
+def _ccreate(doc_id, d, token):
+    return _allowed(req(POST, f"comments?documentId={doc_id}", token=token, data=body(d)))
+
+def test_prospect_admin_updates_crm_fields():
+    return _pp("pCrm", {"stage": "demo", "nextStep": "Demo vereinbaren"}, D)
+def test_prospect_admin_cannot_update_status():
+    return not _pp("pCrm", {"status": "converted"}, D)
+def test_prospect_admin_cannot_update_claim_fields():
+    return (not _pp("pCrm", {"claimedByPartnerKey": "pr1"}, D)
+            and not _pp("pCrm", {"convertedTenantId": "tX"}, D)
+            and not _pp("pCrm", {"consentAt": "20261201"}, D))
+def test_prospect_admin_cannot_set_stage_customer():
+    return not _pp("pCrm", {"stage": "customer"}, D)
+def test_prospect_admin_updates_converted_prospect_note():
+    return _pp("pConv", {"nextStep": "Onboarding-Call"}, D)
+def test_prospect_member_cannot_update():
+    return not _pp("pCrm", {"nextStep": "x"}, A)
+def test_prospect_foreign_admin_cannot_update():
+    return not _pp("pCrm", {"nextStep": "x"}, B)
+def test_prospect_admin_creates_manual_prospect():
+    return _pc("pNew1", prospect_doc(source="cold"), D) and _pc("pNew2", prospect_doc(source="manual", stage="contacted"), D)
+def test_prospect_admin_create_with_status_claimed_denied():
+    return not _pc("pNewBad1", prospect_doc(status="claimed"), D)
+def test_prospect_admin_create_with_claim_fields_denied():
+    return (not _pc("pNewBad2", prospect_doc(claimedByPartnerKey="pr1"), D)
+            and not _pc("pNewBad3", prospect_doc(convertedAt="20261201"), D))
+def test_prospect_admin_create_bad_source_or_stage_denied():
+    return (not _pc("pNewBad4", prospect_doc(source="partner"), D)
+            and not _pc("pNewBad5", prospect_doc(stage="customer"), D))
+def test_prospect_admin_create_foreign_tenant_denied():
+    return not _pc("pNewBad6", prospect_doc(tenants=["t2"]), D)
+def test_prospect_member_cannot_create():
+    return not _pc("pNewBad7", prospect_doc(), A)
+def test_prospect_delete_denied():
+    return req(DELETE, "prospects/pCrm", token=D) == 403
+def test_prospect_comment_member_cannot_read():
+    return not _cget("cmProspect", A)
+def test_prospect_comment_admin_reads():
+    return _cget("cmProspect", D)
+def test_prospect_comment_member_cannot_create():
+    return not _ccreate("cmP2", {"tenants": ["t1"], "isArchived": False, "parentKey": "prospect.pCrm",
+                                 "authorKey": "pA", "text": "x"}, A)
+def test_prospect_comment_admin_creates_and_updates():
+    return (_ccreate("cmP3", {"tenants": ["t1"], "isArchived": False, "parentKey": "prospect.pCrm",
+                              "authorKey": "pD", "text": "x"}, D)
+            and _allowed(req(PATCH, "comments/cmP3", token=D, data=body({"text": "y"}), mask=["text"])))
+def test_prospect_comment_foreign_admin_denied():
+    return not _cget("cmProspect", B)
+def test_prospect_comment_admin_deletes():
+    return req(DELETE, "comments/cmP3", token=D) in (200, 204)
+def test_prospect_comment_member_cannot_move_normal_comment_onto_prospect():
+    return not _allowed(req(PATCH, "comments/cmNormal", token=A, data=body({"parentKey": "prospect.pCrm"}), mask=["parentKey"]))
+def test_prospect_comment_queries():
+    f = lambda pk, tok: field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", pk)], token=tok)
+    return f("page.x", A) == 200 and f("prospect.pCrm", A) != 200 and f("prospect.pCrm", D) == 200
+def test_prospect_normal_comment_still_readable():
+    return _cget("cmNormal", A)
+
+prospect_tests = [v for k, v in list(globals().items()) if k.startswith("test_prospect_") and callable(v)]
+for fn in prospect_tests:
+    ok = bool(fn())
+    passed += ok; failed += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
+
 print(f"\n{passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

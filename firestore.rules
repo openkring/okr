@@ -1132,12 +1132,24 @@ service cloud.firestore {
     // a set on an existing id is an update — without listingCommentUpdateOk any member could overwrite another's
     // question. A write that touches a listing comment on either side (stored or new) never takes the generic
     // branch, so a generic comment cannot be moved onto a listing either. Read stays tenantRead() in phase A.
+    // Prospect timeline comments (parentKey 'prospect.<okey>', spec 1.192) are admin-only on every operation
+    // (stored or new side, so a normal comment cannot be moved onto a prospect either). isAdmin() is ahead of
+    // tenantRead()/tenantCreateOrDetach(), which still pin the tenant.
     match /comments/{id} {
-      allow read: if tenantRead();
-      allow create, update: if (!commentOnListing() && tenantCreateOrDetach())
-        || (commentOnListing() && listingCommentWriteOk(callerPersonKey()));
+      allow read: if tenantRead() && (isAdmin() || resource == null || !isProspectComment(resource.data));
+      allow create, update: if (commentOnProspect()
+          && isAdmin() && tenantCreateOrDetach() && !commentOnListing())
+        || (!commentOnProspect() && !commentOnListing() && tenantCreateOrDetach())
+        || (!commentOnProspect() && commentOnListing() && listingCommentWriteOk(callerPersonKey()));
       allow delete: if tenantDelete()
+        && (!isProspectComment(resource.data) || isAdmin())
         && (!isListingComment(resource.data) || listingCommentDeleteOk(resource.data, callerPersonKey()));
+    }
+    function isProspectComment(d) {
+      return d.get('parentKey', '') is string && d.get('parentKey', '').matches('prospect[.][^/.]+');
+    }
+    function commentOnProspect() {
+      return isProspectComment(request.resource.data) || (resource != null && isProspectComment(resource.data));
     }
     function isListingComment(d) {
       return d.get('parentKey', '') is string && d.get('parentKey', '').matches('listing[.][^/.]+');
@@ -2801,9 +2813,36 @@ service cloud.firestore {
     // Writes are the Admin SDK's alone: `submitProspect` creates the record, `pushMetering`
     // observes the conversion (C5 §7 — never self-declared), and `revokeProspect` terminates
     // a claim. An admin who could edit a claim here could also register a conversion by hand.
+    //
+    // Spec 1.192 (marketing agent): the one exception is the CRM side of the record. A tenant admin may
+    // create a manual / cold prospect (open, empty claim / conversion / consent fields, stage new or
+    // contacted) and edit exactly the CRM_EDITABLE_FIELDS of one (mirror: prospect.util.ts). The pool
+    // fields stay out of reach, and a client can never SET stage 'customer' — only pushMetering does.
+    // Delete stays denied.
     match /prospects/{prospectId} {
       allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
-      allow write: if false;
+      allow create: if isAdmin() && canWriteTenant(request.resource.data) && prospectCreateOk(request.resource.data);
+      allow update: if isAdmin() && belongsToTenant(resource.data)
+        && prospectUpdateOk(request.resource.data.diff(resource.data).affectedKeys());
+      allow delete: if false;
+    }
+    function prospectUpdateOk(changed) {
+      return changed.hasOnly(['stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize',
+                              'enrichedAt', 'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName',
+                              'segment', 'index'])
+        && (!('stage' in changed) || request.resource.data.stage != 'customer');
+    }
+    function prospectCreateOk(d) {
+      return d.get('status', '') == 'open'
+        && d.get('source', '') in ['manual', 'cold']
+        && d.get('stage', 'new') in ['new', 'contacted']
+        && d.get('claimedByPartnerKey', '') in ['', null]
+        && d.get('claimedAt', '') in ['', null]
+        && d.get('claimExpiresAt', '') in ['', null]
+        && d.get('convertedTenantId', '') in ['', null]
+        && d.get('convertedAt', '') in ['', null]
+        && d.get('consentAt', '') in ['', null]
+        && d.get('revokedAt', '') in ['', null];
     }
 
     // Newsletter (spec 1.169). A subscription is one person's membership of one newsletter group
