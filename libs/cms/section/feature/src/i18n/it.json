@@ -3036,8 +3036,6 @@
       "title": "Impostazioni della lista",
       "subtitle": "Chi vede la lista e cosa possono farne i membri.",
       "group": {
-        "label": "Gruppo",
-        "select": "Scegli un gruppo",
         "all": "Tutti i membri",
         "helper": "Solo i membri di questo gruppo vedono e modificano la lista. Senza gruppo possono partecipare tutti i membri connessi.",
         "clear": "Tutti i membri"

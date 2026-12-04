@@ -8,8 +8,6 @@ import { Checkbox, CheckboxI18n } from '@okr/shared-ui';
 interface ListConfigI18n {
   list_config_title:                Signal<string>;
   list_config_subtitle:             Signal<string>;
-  list_config_group_label:          Signal<string>;
-  list_config_group_select:         Signal<string>;
   list_config_group_all:            Signal<string>;
   list_config_group_helper:         Signal<string>;
   list_config_group_clear:          Signal<string>;

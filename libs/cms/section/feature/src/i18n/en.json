@@ -3036,8 +3036,6 @@
       "title": "List settings",
       "subtitle": "Who sees the list and what members can do with it.",
       "group": {
-        "label": "Group",
-        "select": "Choose a group",
         "all": "All members",
         "helper": "Only members of this group see and edit the list. Without a group, every signed-in member can take part.",
         "clear": "All members"

@@ -3036,8 +3036,6 @@
       "title": "Listen-Konfiguration",
       "subtitle": "Wer die Liste sieht und was die Mitglieder damit tun können.",
       "group": {
-        "label": "Gruppe",
-        "select": "Gruppe auswählen",
         "all": "Alle Mitglieder",
         "helper": "Nur Mitglieder dieser Gruppe sehen und bearbeiten die Liste. Ohne Gruppe dürfen alle angemeldeten Mitglieder mitmachen.",
         "clear": "Alle Mitglieder"

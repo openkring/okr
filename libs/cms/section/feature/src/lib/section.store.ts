@@ -292,18 +292,29 @@ export const _SectionStore = signalStore(
           if (section) {
             store.clearError();
             try {
-              // a saved list that moves to another group loses its entries: they belong to the old group's members
+              // a saved list that moves to another group loses its entries: they belong to the old group's members.
+              // Confirmed first, but deleted only after the section is saved (see below).
+              let clearGroupKey: string | undefined;
               if (section.okey?.length > 0 && section.type === 'list' && original.type === 'list') {
                 const oldGroupKey = (original as ListSection).properties?.groupKey ?? '';
                 if (((section as ListSection).properties?.groupKey ?? '') !== oldGroupKey) {
                   const go = await confirm(store.alertController, store.i18n.list_config_changeGroup(), store.i18n.ok(), store.i18n.cancel(), true);
                   if (go !== true) return;
-                  await store.listItemService.removeAll(section.okey, oldGroupKey, store.tenantId());
+                  clearGroupKey = oldGroupKey;
                 }
               }
               const sectionId = section.okey?.length === 0 ?
                 await store.sectionService.create(section, store.currentUser()) :
                 await store.sectionService.update(data, store.currentUser());
+              if (clearGroupKey !== undefined) {
+                // orphaned old-group entries are invisible to the new group and harmless; a failure here must not undo the save
+                try {
+                  await store.listItemService.removeAll(section.okey, clearGroupKey, store.tenantId());
+                } catch (error) {
+                  store.errorHandler.handleError(error);
+                  store.setError(store.i18n.error_save());
+                }
+              }
               this.reload();
               return sectionId;
             } catch (error) {

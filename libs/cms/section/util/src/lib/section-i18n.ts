@@ -1445,8 +1445,6 @@ export const SECTION_I18N_KEYS = {
   list_more:                                PFX + 'list.more',
   list_config_title:                        PFX + 'list.config.title',
   list_config_subtitle:                     PFX + 'list.config.subtitle',
-  list_config_group_label:                  PFX + 'list.config.group.label',
-  list_config_group_select:                 PFX + 'list.config.group.select',
   list_config_group_all:                    PFX + 'list.config.group.all',
   list_config_group_helper:                 PFX + 'list.config.group.helper',
   list_config_group_clear:                  PFX + 'list.config.group.clear',
