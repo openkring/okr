@@ -1,4 +1,205 @@
 {
-  "title": "Tresor",
-  "lockedDiscarded": "The vault was locked. Unsaved changes were discarded."
+  "title": "Vault",
+  "lockedDiscarded": "The vault was locked. Unsaved changes were discarded.",
+  "cancel": "Cancel",
+  "save": "Save",
+  "delete": "Delete",
+  "back": "Back",
+  "next": "Next",
+  "unavailable": "The vault is not available in this session.",
+  "type": {
+    "login": "Login",
+    "note": "Secure note",
+    "creditCard": "Credit card",
+    "identity": "Identity",
+    "apiCredentials": "API access",
+    "document": "Document",
+    "pickerTitle": "What would you like to store?"
+  },
+  "field": {
+    "username": "Username",
+    "password": "Password",
+    "urls": "Website",
+    "totp": "One-time code (key)",
+    "cardholder": "Cardholder",
+    "number": "Card number",
+    "expiry": "Valid until",
+    "cvc": "Security code",
+    "pin": "PIN",
+    "brand": "Card type",
+    "name": "Name",
+    "dob": "Date of birth",
+    "address": "Address",
+    "phone": "Phone",
+    "email": "Email",
+    "ahv": "AHV number",
+    "passportNo": "Passport number",
+    "passportExpiry": "Passport valid until",
+    "service": "Service",
+    "baseUrl": "Address of the service",
+    "keyId": "Key name",
+    "secret": "Secret key",
+    "scheme": "Sign-in method",
+    "text": "Text",
+    "description": "Description"
+  },
+  "form": {
+    "title": "Title",
+    "titlePlaceholder": "e.g. club account e-banking",
+    "favorite": "Favourite",
+    "tags": "Categories",
+    "tagsPlaceholder": "separated by commas, e.g. bank, association",
+    "notes": "Notes",
+    "file": "File",
+    "filePick": "Choose file",
+    "fileHelper": "At most 25 MB. The file is encrypted on your device.",
+    "newTitle": "New entry",
+    "editTitle": "Edit entry"
+  },
+  "generator": {
+    "title": "Generate password",
+    "length": "Length",
+    "digits": "Digits",
+    "symbols": "Symbols",
+    "words": "Pronounceable",
+    "regenerate": "Generate again",
+    "use": "Use"
+  },
+  "strength": {
+    "label": "Strength",
+    "s0": "very weak",
+    "s1": "weak",
+    "s2": "fair",
+    "s3": "strong",
+    "s4": "very strong"
+  },
+  "sidebar": {
+    "all": "All entries",
+    "favorites": "Favourites",
+    "personal": "Personal",
+    "offices": "Offices",
+    "categories": "Categories",
+    "lock": "Lock",
+    "newVault": "New vault"
+  },
+  "list": {
+    "search": "Search",
+    "new": "New",
+    "empty": "Nothing is stored here yet.",
+    "noMatch": "No entry matches your search."
+  },
+  "detail": {
+    "none": "Choose an entry on the left.",
+    "reveal": "Show",
+    "hide": "Hide",
+    "copy": "Copy",
+    "copied": "Copied. The clipboard is cleared after 90 seconds.",
+    "open": "Open website",
+    "edit": "Edit",
+    "download": "Download",
+    "deleteConfirm": "Do you want to delete this entry? This cannot be undone.",
+    "vault": "Vault",
+    "lastChange": "Last changed",
+    "notes": "Notes",
+    "custom": "More fields",
+    "cardWarning": "This card number does not seem right. Please check it."
+  },
+  "item": {
+    "stale": "being updated",
+    "broken": "Entry damaged"
+  },
+  "access": {
+    "loading": "loading",
+    "pending": "waiting for access",
+    "stale": "being updated",
+    "broken": "access damaged",
+    "unavailable": "no connection"
+  },
+  "banner": {
+    "pending": "You are still waiting for access to this vault. As soon as a member confirms you, you will see its content.",
+    "rotation": "The keys of this vault will be renewed as soon as a member opens it.",
+    "noBackup": "No backup key – cannot be restored if lost",
+    "handover": "The handover runs until {date}."
+  },
+  "lock": {
+    "title": "Your vault is locked",
+    "text": "Unlock it to see your entries. It locks again when you do not use it for a while.",
+    "passkey": "Unlock with passkey",
+    "password": "With password",
+    "recovery": "Use emergency kit",
+    "unlock": "Unlock",
+    "passwordLabel": "Vault password",
+    "recoveryLabel": "Code from your emergency kit",
+    "recoveryPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X",
+    "otherMethod": "Choose another way",
+    "noKeys": "You have not set up a vault yet.",
+    "setup": "Set up vault"
+  },
+  "setup": {
+    "title": "Set up vault",
+    "intro": "In the vault you keep passwords, accounts and documents safe. Everything is encrypted on your device before it is stored. Nobody else can read it, not even the people who run the app.",
+    "promiseTitle": "If you lose all your keys",
+    "promise": "Two board members together can restore your vault if you lose all your keys.",
+    "promiseCheck": "I understand",
+    "passwordTitle": "Choose a vault password",
+    "passwordText": "At least 12 characters. It is separate from your login password and stays the same when you reset your login password.",
+    "passwordLabel": "Vault password",
+    "password2Label": "Repeat password",
+    "kitTitle": "Your emergency kit",
+    "kitText": "With this code you open your vault if you forget your password. Print it or write it down and keep it safe. It is shown only now.",
+    "kitPrint": "Print emergency kit",
+    "kitCheckTitle": "Confirm the code",
+    "kitCheckText": "Enter the characters of your code at these positions:",
+    "kitPosition": "Character {n}",
+    "create": "Set up vault",
+    "doneTitle": "Your vault is ready",
+    "passkeyText": "With a passkey you unlock the vault faster. You can also do this later in your profile.",
+    "passkeyAdd": "Add passkey",
+    "passkeyLater": "Later",
+    "passkeyAdded": "The passkey has been added.",
+    "open": "Go to vault"
+  },
+  "kit": {
+    "docTitle": "Emergency kit for your vault",
+    "codeLabel": "Code",
+    "docText": "With this code you open your vault if you have forgotten your password. Keep this sheet in a safe place and do not give it to anyone.",
+    "created": "Created on {date}"
+  },
+  "vault": {
+    "personalName": "My vault",
+    "created": "Your vault has been created.",
+    "exists": "You already have a personal vault."
+  },
+  "autoLock": {
+    "label": "Lock the vault automatically after",
+    "minutes": "{n} minutes",
+    "helper": "The vault also locks when the app is not in the foreground for more than a minute."
+  },
+  "validation": {
+    "passwordShort": "The password needs at least 12 characters.",
+    "passwordWeak": "This password is easy to guess. Use a longer one or mix letters, digits and symbols.",
+    "passwordMismatch": "The two passwords do not match.",
+    "promise": "Please confirm the note.",
+    "kitMismatch": "The characters do not match your code.",
+    "fileRequired": "Please choose a file.",
+    "fileTooLarge": "The file is larger than 25 MB.",
+    "cardNumber": "This card number does not seem right. Please check it."
+  },
+  "error": {
+    "password": "Wrong password. Check it and try again.",
+    "noKeys": "You have not set up a vault yet.",
+    "noMethod": "This way of unlocking is not set up for your vault yet.",
+    "noPrf": "This passkey cannot unlock the vault. Use your vault password.",
+    "cancelled": "Cancelled.",
+    "conflict": "The vault was renewed in the meantime. Your change was not saved, please try again.",
+    "notUnlocked": "The vault is locked. Unlock it first.",
+    "offline": "The vault needs an internet connection. Check your connection and try again.",
+    "keysExist": "A vault is already set up for you. Unlock it with your password or your emergency kit.",
+    "vaultExists": "You already have a personal vault.",
+    "noBackupKey": "An office vault needs a backup key first. Ask an administrator to set it up.",
+    "membersTimeout": "The vault has been created, but its members are not listed yet. Try again in a minute.",
+    "fileTooLarge": "The file is larger than 25 MB.",
+    "broken": "Entry damaged. It cannot be opened.",
+    "failed": "That did not work. Please try again."
+  }
 }

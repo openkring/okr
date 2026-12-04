@@ -120,3 +120,19 @@ describe('VaultService epoch guards', () => {
     expect(svc.txWrites[0]).toMatchObject({ op: 'set', path: 'vaults/v1/items/i9', data: { keyEpoch: 3, updatedBy: 'p1', tenants: ['scs'] } });
   });
 });
+
+describe('VaultService.readBackupKey', () => {
+  it('returns the tenant backup key with okey = tenantId, undefined when there is none', async () => {
+    const { service, fs } = makeService({ vaultDocs: [{ backupKeyId: 'b1', threshold: 2 }] });
+    expect(await service.readBackupKey('scs')).toMatchObject({ okey: 'scs', backupKeyId: 'b1' });
+    expect(fs.readObjectStrict).toHaveBeenCalledWith('vaultBackupKeys/scs');
+    const none = makeService({ vaultDocs: [null] });
+    expect(await none.service.readBackupKey('scs')).toBeUndefined();
+  });
+
+  it('rejects on a read error instead of answering «no backup key»', async () => {
+    const { service, fs } = makeService();
+    fs.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
+    await expect(service.readBackupKey('scs')).rejects.toThrow('offline');
+  });
+});

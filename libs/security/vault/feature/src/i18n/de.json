@@ -1,4 +1,205 @@
 {
   "title": "Tresor",
-  "lockedDiscarded": "Der Tresor wurde gesperrt. Nicht gespeicherte Änderungen wurden verworfen."
+  "lockedDiscarded": "Der Tresor wurde gesperrt. Nicht gespeicherte Änderungen wurden verworfen.",
+  "cancel": "Abbrechen",
+  "save": "Speichern",
+  "delete": "Löschen",
+  "back": "Zurück",
+  "next": "Weiter",
+  "unavailable": "Der Tresor ist in dieser Sitzung nicht verfügbar.",
+  "type": {
+    "login": "Login",
+    "note": "Sichere Notiz",
+    "creditCard": "Kreditkarte",
+    "identity": "Identität",
+    "apiCredentials": "API-Zugang",
+    "document": "Dokument",
+    "pickerTitle": "Was möchtest du ablegen?"
+  },
+  "field": {
+    "username": "Benutzername",
+    "password": "Passwort",
+    "urls": "Website",
+    "totp": "Einmal-Code (Schlüssel)",
+    "cardholder": "Karteninhaber",
+    "number": "Kartennummer",
+    "expiry": "Gültig bis",
+    "cvc": "Prüfnummer",
+    "pin": "PIN",
+    "brand": "Kartenart",
+    "name": "Name",
+    "dob": "Geburtsdatum",
+    "address": "Adresse",
+    "phone": "Telefon",
+    "email": "E-Mail",
+    "ahv": "AHV-Nummer",
+    "passportNo": "Passnummer",
+    "passportExpiry": "Pass gültig bis",
+    "service": "Dienst",
+    "baseUrl": "Adresse des Dienstes",
+    "keyId": "Schlüssel-Name",
+    "secret": "Geheimer Schlüssel",
+    "scheme": "Art der Anmeldung",
+    "text": "Text",
+    "description": "Beschreibung"
+  },
+  "form": {
+    "title": "Titel",
+    "titlePlaceholder": "z. B. E-Banking Vereinskonto",
+    "favorite": "Favorit",
+    "tags": "Kategorien",
+    "tagsPlaceholder": "durch Komma getrennt, z. B. Bank, Verband",
+    "notes": "Notizen",
+    "file": "Datei",
+    "filePick": "Datei wählen",
+    "fileHelper": "Höchstens 25 MB. Die Datei wird auf deinem Gerät verschlüsselt.",
+    "newTitle": "Neuer Eintrag",
+    "editTitle": "Eintrag bearbeiten"
+  },
+  "generator": {
+    "title": "Passwort erzeugen",
+    "length": "Länge",
+    "digits": "Ziffern",
+    "symbols": "Sonderzeichen",
+    "words": "Aussprechbar",
+    "regenerate": "Neu erzeugen",
+    "use": "Übernehmen"
+  },
+  "strength": {
+    "label": "Stärke",
+    "s0": "sehr schwach",
+    "s1": "schwach",
+    "s2": "mittel",
+    "s3": "stark",
+    "s4": "sehr stark"
+  },
+  "sidebar": {
+    "all": "Alle Einträge",
+    "favorites": "Favoriten",
+    "personal": "Persönlich",
+    "offices": "Ämter",
+    "categories": "Kategorien",
+    "lock": "Sperren",
+    "newVault": "Neuer Tresor"
+  },
+  "list": {
+    "search": "Suchen",
+    "new": "Neu",
+    "empty": "Hier ist noch nichts abgelegt.",
+    "noMatch": "Kein Eintrag passt zu deiner Suche."
+  },
+  "detail": {
+    "none": "Wähle links einen Eintrag aus.",
+    "reveal": "Anzeigen",
+    "hide": "Verbergen",
+    "copy": "Kopieren",
+    "copied": "Kopiert. Die Zwischenablage wird nach 90 Sekunden geleert.",
+    "open": "Website öffnen",
+    "edit": "Bearbeiten",
+    "download": "Herunterladen",
+    "deleteConfirm": "Möchtest du diesen Eintrag löschen? Das lässt sich nicht rückgängig machen.",
+    "vault": "Tresor",
+    "lastChange": "Zuletzt geändert",
+    "notes": "Notizen",
+    "custom": "Weitere Felder",
+    "cardWarning": "Diese Kartennummer scheint nicht zu stimmen. Prüfe sie bitte."
+  },
+  "item": {
+    "stale": "wird aktualisiert",
+    "broken": "Eintrag beschädigt"
+  },
+  "access": {
+    "loading": "wird geladen",
+    "pending": "wartet auf Zugang",
+    "stale": "wird aktualisiert",
+    "broken": "Zugang beschädigt",
+    "unavailable": "keine Verbindung"
+  },
+  "banner": {
+    "pending": "Du wartest noch auf Zugang zu diesem Tresor. Sobald ein Mitglied dich bestätigt, siehst du seinen Inhalt.",
+    "rotation": "Die Schlüssel dieses Tresors werden erneuert, sobald ein Mitglied ihn öffnet.",
+    "noBackup": "Kein Backup-Schlüssel – bei Verlust nicht wiederherstellbar",
+    "handover": "Die Übergabe läuft bis {date}."
+  },
+  "lock": {
+    "title": "Dein Tresor ist gesperrt",
+    "text": "Entsperre ihn, um deine Einträge zu sehen. Er sperrt sich wieder, wenn du ihn eine Weile nicht benutzt.",
+    "passkey": "Mit Passkey entsperren",
+    "password": "Mit Passwort",
+    "recovery": "Notfall-Kit verwenden",
+    "unlock": "Entsperren",
+    "passwordLabel": "Tresor-Passwort",
+    "recoveryLabel": "Code aus deinem Notfall-Kit",
+    "recoveryPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X",
+    "otherMethod": "Andere Möglichkeit wählen",
+    "noKeys": "Du hast noch keinen Tresor eingerichtet.",
+    "setup": "Tresor einrichten"
+  },
+  "setup": {
+    "title": "Tresor einrichten",
+    "intro": "Im Tresor legst du Passwörter, Zugänge und Dokumente sicher ab. Alles wird auf deinem Gerät verschlüsselt, bevor es gespeichert wird. Niemand sonst kann es lesen, auch nicht die Leute, die die App betreiben.",
+    "promiseTitle": "Wenn du alle Schlüssel verlierst",
+    "promise": "Der Vorstand kann deinen Tresor zu zweit wiederherstellen, wenn du alle Schlüssel verlierst.",
+    "promiseCheck": "Ich habe das verstanden",
+    "passwordTitle": "Tresor-Passwort festlegen",
+    "passwordText": "Mindestens 12 Zeichen. Es ist unabhängig von deinem Login-Passwort und bleibt gleich, wenn du dein Login-Passwort zurücksetzt.",
+    "passwordLabel": "Tresor-Passwort",
+    "password2Label": "Passwort wiederholen",
+    "kitTitle": "Dein Notfall-Kit",
+    "kitText": "Mit diesem Code öffnest du deinen Tresor, wenn du dein Passwort vergisst. Drucke ihn aus oder schreib ihn auf und bewahre ihn sicher auf. Er wird nur jetzt angezeigt.",
+    "kitPrint": "Notfall-Kit drucken",
+    "kitCheckTitle": "Code bestätigen",
+    "kitCheckText": "Gib die Zeichen deines Codes an diesen Stellen ein:",
+    "kitPosition": "Zeichen {n}",
+    "create": "Tresor einrichten",
+    "doneTitle": "Dein Tresor ist bereit",
+    "passkeyText": "Mit einem Passkey entsperrst du den Tresor schneller. Du kannst das auch später im Profil tun.",
+    "passkeyAdd": "Passkey hinzufügen",
+    "passkeyLater": "Später",
+    "passkeyAdded": "Der Passkey ist hinzugefügt.",
+    "open": "Zum Tresor"
+  },
+  "kit": {
+    "docTitle": "Notfall-Kit für deinen Tresor",
+    "codeLabel": "Code",
+    "docText": "Mit diesem Code öffnest du deinen Tresor, wenn du dein Passwort vergessen hast. Bewahre dieses Blatt an einem sicheren Ort auf und gib es niemandem weiter.",
+    "created": "Erstellt am {date}"
+  },
+  "vault": {
+    "personalName": "Mein Tresor",
+    "created": "Dein Tresor ist angelegt.",
+    "exists": "Du hast schon einen persönlichen Tresor."
+  },
+  "autoLock": {
+    "label": "Tresor automatisch sperren nach",
+    "minutes": "{n} Minuten",
+    "helper": "Der Tresor sperrt sich auch, wenn du die App länger als eine Minute nicht im Vordergrund hast."
+  },
+  "validation": {
+    "passwordShort": "Das Passwort braucht mindestens 12 Zeichen.",
+    "passwordWeak": "Dieses Passwort ist leicht zu erraten. Nimm ein längeres oder mische Buchstaben, Ziffern und Zeichen.",
+    "passwordMismatch": "Die beiden Passwörter stimmen nicht überein.",
+    "promise": "Bitte bestätige den Hinweis.",
+    "kitMismatch": "Die Zeichen stimmen nicht mit deinem Code überein.",
+    "fileRequired": "Bitte wähle eine Datei.",
+    "fileTooLarge": "Die Datei ist grösser als 25 MB.",
+    "cardNumber": "Diese Kartennummer scheint nicht zu stimmen. Prüfe sie bitte."
+  },
+  "error": {
+    "password": "Passwort falsch. Prüfe es und versuche es nochmals.",
+    "noKeys": "Du hast noch keinen Tresor eingerichtet.",
+    "noMethod": "Diese Möglichkeit ist für deinen Tresor noch nicht eingerichtet.",
+    "noPrf": "Mit diesem Passkey lässt sich der Tresor nicht entsperren. Nimm dein Tresor-Passwort.",
+    "cancelled": "Abgebrochen.",
+    "conflict": "Der Tresor wurde inzwischen erneuert. Deine Änderung ist nicht gespeichert, bitte versuche es nochmals.",
+    "notUnlocked": "Der Tresor ist gesperrt. Entsperre ihn zuerst.",
+    "offline": "Der Tresor braucht eine Internetverbindung. Prüfe deine Verbindung und versuche es nochmals.",
+    "keysExist": "Für dich ist schon ein Tresor eingerichtet. Entsperre ihn mit deinem Passwort oder deinem Notfall-Kit.",
+    "vaultExists": "Du hast schon einen persönlichen Tresor.",
+    "noBackupKey": "Für einen Amts-Tresor braucht es zuerst einen Backup-Schlüssel. Frag eine Person mit Administrationsrechten, ihn einzurichten.",
+    "membersTimeout": "Der Tresor ist angelegt, aber die Mitglieder sind noch nicht eingetragen. Versuche es in einer Minute nochmals.",
+    "fileTooLarge": "Die Datei ist grösser als 25 MB.",
+    "broken": "Eintrag beschädigt. Er lässt sich nicht öffnen.",
+    "failed": "Das hat nicht geklappt. Bitte versuche es nochmals."
+  }
 }

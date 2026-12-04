@@ -1,4 +1,205 @@
 {
-  "title": "Tresor",
-  "lockedDiscarded": "Le coffre a été verrouillé. Les modifications non enregistrées ont été abandonnées."
+  "title": "Coffre-fort",
+  "lockedDiscarded": "Le coffre-fort a été verrouillé. Les modifications non enregistrées ont été abandonnées.",
+  "cancel": "Annuler",
+  "save": "Enregistrer",
+  "delete": "Supprimer",
+  "back": "Retour",
+  "next": "Suivant",
+  "unavailable": "Le coffre-fort n'est pas disponible dans cette session.",
+  "type": {
+    "login": "Identifiant",
+    "note": "Note sécurisée",
+    "creditCard": "Carte de crédit",
+    "identity": "Identité",
+    "apiCredentials": "Accès API",
+    "document": "Document",
+    "pickerTitle": "Que veux-tu ranger ?"
+  },
+  "field": {
+    "username": "Nom d'utilisateur",
+    "password": "Mot de passe",
+    "urls": "Site web",
+    "totp": "Code à usage unique (clé)",
+    "cardholder": "Titulaire",
+    "number": "Numéro de carte",
+    "expiry": "Valable jusqu'au",
+    "cvc": "Code de sécurité",
+    "pin": "NIP",
+    "brand": "Type de carte",
+    "name": "Nom",
+    "dob": "Date de naissance",
+    "address": "Adresse",
+    "phone": "Téléphone",
+    "email": "E-mail",
+    "ahv": "Numéro AVS",
+    "passportNo": "Numéro de passeport",
+    "passportExpiry": "Passeport valable jusqu'au",
+    "service": "Service",
+    "baseUrl": "Adresse du service",
+    "keyId": "Nom de la clé",
+    "secret": "Clé secrète",
+    "scheme": "Mode de connexion",
+    "text": "Texte",
+    "description": "Description"
+  },
+  "form": {
+    "title": "Titre",
+    "titlePlaceholder": "p. ex. e-banking du compte du club",
+    "favorite": "Favori",
+    "tags": "Catégories",
+    "tagsPlaceholder": "séparées par des virgules, p. ex. banque, fédération",
+    "notes": "Notes",
+    "file": "Fichier",
+    "filePick": "Choisir un fichier",
+    "fileHelper": "25 Mo au maximum. Le fichier est chiffré sur ton appareil.",
+    "newTitle": "Nouvel élément",
+    "editTitle": "Modifier l'élément"
+  },
+  "generator": {
+    "title": "Générer un mot de passe",
+    "length": "Longueur",
+    "digits": "Chiffres",
+    "symbols": "Caractères spéciaux",
+    "words": "Prononçable",
+    "regenerate": "Générer à nouveau",
+    "use": "Utiliser"
+  },
+  "strength": {
+    "label": "Robustesse",
+    "s0": "très faible",
+    "s1": "faible",
+    "s2": "moyenne",
+    "s3": "forte",
+    "s4": "très forte"
+  },
+  "sidebar": {
+    "all": "Tous les éléments",
+    "favorites": "Favoris",
+    "personal": "Personnel",
+    "offices": "Fonctions",
+    "categories": "Catégories",
+    "lock": "Verrouiller",
+    "newVault": "Nouveau coffre-fort"
+  },
+  "list": {
+    "search": "Rechercher",
+    "new": "Nouveau",
+    "empty": "Rien n'est encore rangé ici.",
+    "noMatch": "Aucun élément ne correspond à ta recherche."
+  },
+  "detail": {
+    "none": "Choisis un élément à gauche.",
+    "reveal": "Afficher",
+    "hide": "Masquer",
+    "copy": "Copier",
+    "copied": "Copié. Le presse-papiers est vidé après 90 secondes.",
+    "open": "Ouvrir le site web",
+    "edit": "Modifier",
+    "download": "Télécharger",
+    "deleteConfirm": "Veux-tu supprimer cet élément ? Cette action est définitive.",
+    "vault": "Coffre-fort",
+    "lastChange": "Dernière modification",
+    "notes": "Notes",
+    "custom": "Autres champs",
+    "cardWarning": "Ce numéro de carte ne semble pas correct. Vérifie-le s'il te plaît."
+  },
+  "item": {
+    "stale": "en cours de mise à jour",
+    "broken": "Élément endommagé"
+  },
+  "access": {
+    "loading": "chargement",
+    "pending": "en attente d'accès",
+    "stale": "en cours de mise à jour",
+    "broken": "accès endommagé",
+    "unavailable": "pas de connexion"
+  },
+  "banner": {
+    "pending": "Tu attends encore l'accès à ce coffre-fort. Dès qu'un membre t'aura confirmé, tu verras son contenu.",
+    "rotation": "Les clés de ce coffre-fort seront renouvelées dès qu'un membre l'ouvrira.",
+    "noBackup": "Pas de clé de secours – impossible à restaurer en cas de perte",
+    "handover": "La transmission dure jusqu'au {date}."
+  },
+  "lock": {
+    "title": "Ton coffre-fort est verrouillé",
+    "text": "Déverrouille-le pour voir tes éléments. Il se verrouille à nouveau si tu ne l'utilises pas pendant un moment.",
+    "passkey": "Déverrouiller avec une clé d'accès",
+    "password": "Avec le mot de passe",
+    "recovery": "Utiliser le kit d'urgence",
+    "unlock": "Déverrouiller",
+    "passwordLabel": "Mot de passe du coffre-fort",
+    "recoveryLabel": "Code de ton kit d'urgence",
+    "recoveryPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X",
+    "otherMethod": "Choisir une autre possibilité",
+    "noKeys": "Tu n'as pas encore configuré de coffre-fort.",
+    "setup": "Configurer le coffre-fort"
+  },
+  "setup": {
+    "title": "Configurer le coffre-fort",
+    "intro": "Dans le coffre-fort, tu ranges en sécurité mots de passe, accès et documents. Tout est chiffré sur ton appareil avant d'être enregistré. Personne d'autre ne peut le lire, pas même les personnes qui exploitent l'application.",
+    "promiseTitle": "Si tu perds toutes tes clés",
+    "promise": "Le comité peut restaurer ton coffre-fort à deux si tu perds toutes tes clés.",
+    "promiseCheck": "J'ai compris",
+    "passwordTitle": "Choisir le mot de passe du coffre-fort",
+    "passwordText": "Au moins 12 caractères. Il est indépendant de ton mot de passe de connexion et reste le même si tu réinitialises celui-ci.",
+    "passwordLabel": "Mot de passe du coffre-fort",
+    "password2Label": "Répéter le mot de passe",
+    "kitTitle": "Ton kit d'urgence",
+    "kitText": "Avec ce code, tu ouvres ton coffre-fort si tu oublies ton mot de passe. Imprime-le ou note-le et garde-le en lieu sûr. Il n'est affiché que maintenant.",
+    "kitPrint": "Imprimer le kit d'urgence",
+    "kitCheckTitle": "Confirmer le code",
+    "kitCheckText": "Saisis les caractères de ton code à ces positions :",
+    "kitPosition": "Caractère {n}",
+    "create": "Configurer le coffre-fort",
+    "doneTitle": "Ton coffre-fort est prêt",
+    "passkeyText": "Avec une clé d'accès, tu déverrouilles le coffre-fort plus vite. Tu peux aussi le faire plus tard dans ton profil.",
+    "passkeyAdd": "Ajouter une clé d'accès",
+    "passkeyLater": "Plus tard",
+    "passkeyAdded": "La clé d'accès a été ajoutée.",
+    "open": "Vers le coffre-fort"
+  },
+  "kit": {
+    "docTitle": "Kit d'urgence de ton coffre-fort",
+    "codeLabel": "Code",
+    "docText": "Avec ce code, tu ouvres ton coffre-fort si tu as oublié ton mot de passe. Garde cette feuille en lieu sûr et ne la donne à personne.",
+    "created": "Créé le {date}"
+  },
+  "vault": {
+    "personalName": "Mon coffre-fort",
+    "created": "Ton coffre-fort a été créé.",
+    "exists": "Tu as déjà un coffre-fort personnel."
+  },
+  "autoLock": {
+    "label": "Verrouiller automatiquement le coffre-fort après",
+    "minutes": "{n} minutes",
+    "helper": "Le coffre-fort se verrouille aussi si l'application n'est pas au premier plan pendant plus d'une minute."
+  },
+  "validation": {
+    "passwordShort": "Le mot de passe doit compter au moins 12 caractères.",
+    "passwordWeak": "Ce mot de passe est facile à deviner. Prends-en un plus long ou mélange lettres, chiffres et caractères spéciaux.",
+    "passwordMismatch": "Les deux mots de passe ne correspondent pas.",
+    "promise": "Confirme la remarque s'il te plaît.",
+    "kitMismatch": "Les caractères ne correspondent pas à ton code.",
+    "fileRequired": "Choisis un fichier s'il te plaît.",
+    "fileTooLarge": "Le fichier dépasse 25 Mo.",
+    "cardNumber": "Ce numéro de carte ne semble pas correct. Vérifie-le s'il te plaît."
+  },
+  "error": {
+    "password": "Mot de passe incorrect. Vérifie-le et réessaie.",
+    "noKeys": "Tu n'as pas encore configuré de coffre-fort.",
+    "noMethod": "Cette possibilité n'est pas encore configurée pour ton coffre-fort.",
+    "noPrf": "Cette clé d'accès ne peut pas déverrouiller le coffre-fort. Utilise le mot de passe du coffre-fort.",
+    "cancelled": "Annulé.",
+    "conflict": "Le coffre-fort a été renouvelé entre-temps. Ta modification n'a pas été enregistrée, réessaie s'il te plaît.",
+    "notUnlocked": "Le coffre-fort est verrouillé. Déverrouille-le d'abord.",
+    "offline": "Le coffre-fort a besoin d'une connexion Internet. Vérifie ta connexion et réessaie.",
+    "keysExist": "Un coffre-fort est déjà configuré pour toi. Déverrouille-le avec ton mot de passe ou ton kit d'urgence.",
+    "vaultExists": "Tu as déjà un coffre-fort personnel.",
+    "noBackupKey": "Un coffre-fort de fonction a d'abord besoin d'une clé de secours. Demande à un administrateur de la configurer.",
+    "membersTimeout": "Le coffre-fort a été créé, mais ses membres ne sont pas encore inscrits. Réessaie dans une minute.",
+    "fileTooLarge": "Le fichier dépasse 25 Mo.",
+    "broken": "Élément endommagé. Il ne peut pas être ouvert.",
+    "failed": "Cela n'a pas fonctionné. Réessaie s'il te plaît."
+  }
 }

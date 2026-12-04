@@ -1,4 +1,205 @@
 {
-  "title": "Tresor",
-  "lockedDiscarded": "La caja fuerte se ha bloqueado. Los cambios sin guardar se han descartado."
+  "title": "Caja fuerte",
+  "lockedDiscarded": "La caja fuerte se ha bloqueado. Los cambios sin guardar se han descartado.",
+  "cancel": "Cancelar",
+  "save": "Guardar",
+  "delete": "Eliminar",
+  "back": "Atrás",
+  "next": "Siguiente",
+  "unavailable": "La caja fuerte no está disponible en esta sesión.",
+  "type": {
+    "login": "Login",
+    "note": "Nota segura",
+    "creditCard": "Tarjeta de crédito",
+    "identity": "Identidad",
+    "apiCredentials": "Acceso API",
+    "document": "Documento",
+    "pickerTitle": "¿Qué quieres guardar?"
+  },
+  "field": {
+    "username": "Nombre de usuario",
+    "password": "Contraseña",
+    "urls": "Sitio web",
+    "totp": "Código de un solo uso (clave)",
+    "cardholder": "Titular",
+    "number": "Número de tarjeta",
+    "expiry": "Válida hasta",
+    "cvc": "Código de seguridad",
+    "pin": "PIN",
+    "brand": "Tipo de tarjeta",
+    "name": "Nombre",
+    "dob": "Fecha de nacimiento",
+    "address": "Dirección",
+    "phone": "Teléfono",
+    "email": "Correo electrónico",
+    "ahv": "Número AVS",
+    "passportNo": "Número de pasaporte",
+    "passportExpiry": "Pasaporte válido hasta",
+    "service": "Servicio",
+    "baseUrl": "Dirección del servicio",
+    "keyId": "Nombre de la clave",
+    "secret": "Clave secreta",
+    "scheme": "Forma de acceso",
+    "text": "Texto",
+    "description": "Descripción"
+  },
+  "form": {
+    "title": "Título",
+    "titlePlaceholder": "p. ej. banca en línea de la cuenta del club",
+    "favorite": "Favorito",
+    "tags": "Categorías",
+    "tagsPlaceholder": "separadas por comas, p. ej. banco, federación",
+    "notes": "Notas",
+    "file": "Archivo",
+    "filePick": "Elegir archivo",
+    "fileHelper": "Como máximo 25 MB. El archivo se cifra en tu dispositivo.",
+    "newTitle": "Nueva entrada",
+    "editTitle": "Editar la entrada"
+  },
+  "generator": {
+    "title": "Generar contraseña",
+    "length": "Longitud",
+    "digits": "Cifras",
+    "symbols": "Caracteres especiales",
+    "words": "Pronunciable",
+    "regenerate": "Generar de nuevo",
+    "use": "Usar"
+  },
+  "strength": {
+    "label": "Seguridad",
+    "s0": "muy débil",
+    "s1": "débil",
+    "s2": "media",
+    "s3": "fuerte",
+    "s4": "muy fuerte"
+  },
+  "sidebar": {
+    "all": "Todas las entradas",
+    "favorites": "Favoritos",
+    "personal": "Personal",
+    "offices": "Cargos",
+    "categories": "Categorías",
+    "lock": "Bloquear",
+    "newVault": "Nueva caja fuerte"
+  },
+  "list": {
+    "search": "Buscar",
+    "new": "Nuevo",
+    "empty": "Aquí todavía no hay nada guardado.",
+    "noMatch": "Ninguna entrada coincide con tu búsqueda."
+  },
+  "detail": {
+    "none": "Elige una entrada a la izquierda.",
+    "reveal": "Mostrar",
+    "hide": "Ocultar",
+    "copy": "Copiar",
+    "copied": "Copiado. El portapapeles se vacía después de 90 segundos.",
+    "open": "Abrir el sitio web",
+    "edit": "Editar",
+    "download": "Descargar",
+    "deleteConfirm": "¿Quieres eliminar esta entrada? No se puede deshacer.",
+    "vault": "Caja fuerte",
+    "lastChange": "Último cambio",
+    "notes": "Notas",
+    "custom": "Otros campos",
+    "cardWarning": "Este número de tarjeta no parece correcto. Revísalo, por favor."
+  },
+  "item": {
+    "stale": "actualizándose",
+    "broken": "Entrada dañada"
+  },
+  "access": {
+    "loading": "cargando",
+    "pending": "esperando acceso",
+    "stale": "actualizándose",
+    "broken": "acceso dañado",
+    "unavailable": "sin conexión"
+  },
+  "banner": {
+    "pending": "Todavía esperas el acceso a esta caja fuerte. En cuanto un miembro te confirme, verás su contenido.",
+    "rotation": "Las claves de esta caja fuerte se renovarán en cuanto un miembro la abra.",
+    "noBackup": "Sin clave de respaldo – no se puede recuperar si se pierde",
+    "handover": "El traspaso dura hasta el {date}."
+  },
+  "lock": {
+    "title": "Tu caja fuerte está bloqueada",
+    "text": "Desbloquéala para ver tus entradas. Se vuelve a bloquear si no la usas durante un rato.",
+    "passkey": "Desbloquear con llave de acceso",
+    "password": "Con contraseña",
+    "recovery": "Usar el kit de emergencia",
+    "unlock": "Desbloquear",
+    "passwordLabel": "Contraseña de la caja fuerte",
+    "recoveryLabel": "Código de tu kit de emergencia",
+    "recoveryPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X",
+    "otherMethod": "Elegir otra forma",
+    "noKeys": "Todavía no has configurado una caja fuerte.",
+    "setup": "Configurar la caja fuerte"
+  },
+  "setup": {
+    "title": "Configurar la caja fuerte",
+    "intro": "En la caja fuerte guardas de forma segura contraseñas, accesos y documentos. Todo se cifra en tu dispositivo antes de guardarse. Nadie más puede leerlo, ni siquiera quienes gestionan la aplicación.",
+    "promiseTitle": "Si pierdes todas tus claves",
+    "promise": "La junta directiva puede recuperar tu caja fuerte entre dos personas si pierdes todas tus claves.",
+    "promiseCheck": "Lo he entendido",
+    "passwordTitle": "Elegir la contraseña de la caja fuerte",
+    "passwordText": "Al menos 12 caracteres. Es independiente de tu contraseña de acceso y no cambia si la restableces.",
+    "passwordLabel": "Contraseña de la caja fuerte",
+    "password2Label": "Repetir la contraseña",
+    "kitTitle": "Tu kit de emergencia",
+    "kitText": "Con este código abres tu caja fuerte si olvidas la contraseña. Imprímelo o anótalo y guárdalo en un lugar seguro. Solo se muestra ahora.",
+    "kitPrint": "Imprimir el kit de emergencia",
+    "kitCheckTitle": "Confirmar el código",
+    "kitCheckText": "Escribe los caracteres de tu código en estas posiciones:",
+    "kitPosition": "Carácter {n}",
+    "create": "Configurar la caja fuerte",
+    "doneTitle": "Tu caja fuerte está lista",
+    "passkeyText": "Con una llave de acceso desbloqueas la caja fuerte más rápido. También puedes hacerlo más tarde en tu perfil.",
+    "passkeyAdd": "Añadir llave de acceso",
+    "passkeyLater": "Más tarde",
+    "passkeyAdded": "La llave de acceso se ha añadido.",
+    "open": "Ir a la caja fuerte"
+  },
+  "kit": {
+    "docTitle": "Kit de emergencia de tu caja fuerte",
+    "codeLabel": "Código",
+    "docText": "Con este código abres tu caja fuerte si has olvidado la contraseña. Guarda esta hoja en un lugar seguro y no se la des a nadie.",
+    "created": "Creado el {date}"
+  },
+  "vault": {
+    "personalName": "Mi caja fuerte",
+    "created": "Tu caja fuerte se ha creado.",
+    "exists": "Ya tienes una caja fuerte personal."
+  },
+  "autoLock": {
+    "label": "Bloquear la caja fuerte automáticamente después de",
+    "minutes": "{n} minutos",
+    "helper": "La caja fuerte también se bloquea si la aplicación no está en primer plano durante más de un minuto."
+  },
+  "validation": {
+    "passwordShort": "La contraseña necesita al menos 12 caracteres.",
+    "passwordWeak": "Esta contraseña es fácil de adivinar. Usa una más larga o mezcla letras, cifras y caracteres especiales.",
+    "passwordMismatch": "Las dos contraseñas no coinciden.",
+    "promise": "Confirma el aviso, por favor.",
+    "kitMismatch": "Los caracteres no coinciden con tu código.",
+    "fileRequired": "Elige un archivo, por favor.",
+    "fileTooLarge": "El archivo supera los 25 MB.",
+    "cardNumber": "Este número de tarjeta no parece correcto. Revísalo, por favor."
+  },
+  "error": {
+    "password": "Contraseña incorrecta. Revísala y vuelve a intentarlo.",
+    "noKeys": "Todavía no has configurado una caja fuerte.",
+    "noMethod": "Esta forma de desbloqueo aún no está configurada para tu caja fuerte.",
+    "noPrf": "Con esta llave de acceso no se puede desbloquear la caja fuerte. Usa la contraseña de la caja fuerte.",
+    "cancelled": "Cancelado.",
+    "conflict": "La caja fuerte se ha renovado mientras tanto. Tu cambio no se ha guardado, vuelve a intentarlo, por favor.",
+    "notUnlocked": "La caja fuerte está bloqueada. Desbloquéala primero.",
+    "offline": "La caja fuerte necesita conexión a Internet. Revisa tu conexión y vuelve a intentarlo.",
+    "keysExist": "Ya tienes una caja fuerte configurada. Desbloquéala con tu contraseña o tu kit de emergencia.",
+    "vaultExists": "Ya tienes una caja fuerte personal.",
+    "noBackupKey": "Una caja fuerte de cargo necesita primero una clave de respaldo. Pide a un administrador que la configure.",
+    "membersTimeout": "La caja fuerte se ha creado, pero sus miembros todavía no están registrados. Vuelve a intentarlo en un minuto.",
+    "fileTooLarge": "El archivo supera los 25 MB.",
+    "broken": "Entrada dañada. No se puede abrir.",
+    "failed": "No ha funcionado. Vuelve a intentarlo, por favor."
+  }
 }

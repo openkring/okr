@@ -1,4 +1,205 @@
 {
-  "title": "Tresor",
-  "lockedDiscarded": "La cassaforte è stata bloccata. Le modifiche non salvate sono state scartate."
+  "title": "Cassaforte",
+  "lockedDiscarded": "La cassaforte è stata bloccata. Le modifiche non salvate sono state scartate.",
+  "cancel": "Annulla",
+  "save": "Salva",
+  "delete": "Elimina",
+  "back": "Indietro",
+  "next": "Avanti",
+  "unavailable": "La cassaforte non è disponibile in questa sessione.",
+  "type": {
+    "login": "Login",
+    "note": "Nota sicura",
+    "creditCard": "Carta di credito",
+    "identity": "Identità",
+    "apiCredentials": "Accesso API",
+    "document": "Documento",
+    "pickerTitle": "Che cosa vuoi conservare?"
+  },
+  "field": {
+    "username": "Nome utente",
+    "password": "Password",
+    "urls": "Sito web",
+    "totp": "Codice monouso (chiave)",
+    "cardholder": "Titolare",
+    "number": "Numero della carta",
+    "expiry": "Valida fino al",
+    "cvc": "Codice di sicurezza",
+    "pin": "PIN",
+    "brand": "Tipo di carta",
+    "name": "Nome",
+    "dob": "Data di nascita",
+    "address": "Indirizzo",
+    "phone": "Telefono",
+    "email": "E-mail",
+    "ahv": "Numero AVS",
+    "passportNo": "Numero del passaporto",
+    "passportExpiry": "Passaporto valido fino al",
+    "service": "Servizio",
+    "baseUrl": "Indirizzo del servizio",
+    "keyId": "Nome della chiave",
+    "secret": "Chiave segreta",
+    "scheme": "Modo di accesso",
+    "text": "Testo",
+    "description": "Descrizione"
+  },
+  "form": {
+    "title": "Titolo",
+    "titlePlaceholder": "p. es. e-banking del conto del club",
+    "favorite": "Preferito",
+    "tags": "Categorie",
+    "tagsPlaceholder": "separate da virgole, p. es. banca, federazione",
+    "notes": "Note",
+    "file": "File",
+    "filePick": "Scegli un file",
+    "fileHelper": "Al massimo 25 MB. Il file viene cifrato sul tuo dispositivo.",
+    "newTitle": "Nuova voce",
+    "editTitle": "Modifica la voce"
+  },
+  "generator": {
+    "title": "Genera una password",
+    "length": "Lunghezza",
+    "digits": "Cifre",
+    "symbols": "Caratteri speciali",
+    "words": "Pronunciabile",
+    "regenerate": "Genera di nuovo",
+    "use": "Usa"
+  },
+  "strength": {
+    "label": "Robustezza",
+    "s0": "molto debole",
+    "s1": "debole",
+    "s2": "media",
+    "s3": "forte",
+    "s4": "molto forte"
+  },
+  "sidebar": {
+    "all": "Tutte le voci",
+    "favorites": "Preferiti",
+    "personal": "Personale",
+    "offices": "Cariche",
+    "categories": "Categorie",
+    "lock": "Blocca",
+    "newVault": "Nuova cassaforte"
+  },
+  "list": {
+    "search": "Cerca",
+    "new": "Nuovo",
+    "empty": "Qui non è ancora conservato nulla.",
+    "noMatch": "Nessuna voce corrisponde alla tua ricerca."
+  },
+  "detail": {
+    "none": "Scegli una voce a sinistra.",
+    "reveal": "Mostra",
+    "hide": "Nascondi",
+    "copy": "Copia",
+    "copied": "Copiato. Gli appunti vengono svuotati dopo 90 secondi.",
+    "open": "Apri il sito web",
+    "edit": "Modifica",
+    "download": "Scarica",
+    "deleteConfirm": "Vuoi eliminare questa voce? Non si potrà annullare.",
+    "vault": "Cassaforte",
+    "lastChange": "Ultima modifica",
+    "notes": "Note",
+    "custom": "Altri campi",
+    "cardWarning": "Questo numero di carta non sembra corretto. Controllalo per favore."
+  },
+  "item": {
+    "stale": "in aggiornamento",
+    "broken": "Voce danneggiata"
+  },
+  "access": {
+    "loading": "caricamento",
+    "pending": "in attesa di accesso",
+    "stale": "in aggiornamento",
+    "broken": "accesso danneggiato",
+    "unavailable": "nessuna connessione"
+  },
+  "banner": {
+    "pending": "Stai ancora aspettando l'accesso a questa cassaforte. Appena un membro ti conferma, ne vedrai il contenuto.",
+    "rotation": "Le chiavi di questa cassaforte verranno rinnovate appena un membro la apre.",
+    "noBackup": "Nessuna chiave di backup – in caso di perdita non ripristinabile",
+    "handover": "Il passaggio di consegne dura fino al {date}."
+  },
+  "lock": {
+    "title": "La tua cassaforte è bloccata",
+    "text": "Sbloccala per vedere le tue voci. Si blocca di nuovo se non la usi per un po'.",
+    "passkey": "Sblocca con passkey",
+    "password": "Con la password",
+    "recovery": "Usa il kit di emergenza",
+    "unlock": "Sblocca",
+    "passwordLabel": "Password della cassaforte",
+    "recoveryLabel": "Codice del tuo kit di emergenza",
+    "recoveryPlaceholder": "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X",
+    "otherMethod": "Scegli un'altra possibilità",
+    "noKeys": "Non hai ancora configurato una cassaforte.",
+    "setup": "Configura la cassaforte"
+  },
+  "setup": {
+    "title": "Configura la cassaforte",
+    "intro": "Nella cassaforte conservi in modo sicuro password, accessi e documenti. Tutto viene cifrato sul tuo dispositivo prima di essere salvato. Nessun altro può leggerlo, nemmeno chi gestisce l'app.",
+    "promiseTitle": "Se perdi tutte le chiavi",
+    "promise": "Il comitato può ripristinare la tua cassaforte in due persone, se perdi tutte le chiavi.",
+    "promiseCheck": "Ho capito",
+    "passwordTitle": "Scegli la password della cassaforte",
+    "passwordText": "Almeno 12 caratteri. È indipendente dalla tua password di accesso e resta uguale se reimposti quest'ultima.",
+    "passwordLabel": "Password della cassaforte",
+    "password2Label": "Ripeti la password",
+    "kitTitle": "Il tuo kit di emergenza",
+    "kitText": "Con questo codice apri la cassaforte se dimentichi la password. Stampalo o annotalo e conservalo in un luogo sicuro. Viene mostrato solo ora.",
+    "kitPrint": "Stampa il kit di emergenza",
+    "kitCheckTitle": "Conferma il codice",
+    "kitCheckText": "Inserisci i caratteri del tuo codice in queste posizioni:",
+    "kitPosition": "Carattere {n}",
+    "create": "Configura la cassaforte",
+    "doneTitle": "La tua cassaforte è pronta",
+    "passkeyText": "Con una passkey sblocchi la cassaforte più in fretta. Puoi farlo anche più tardi nel profilo.",
+    "passkeyAdd": "Aggiungi una passkey",
+    "passkeyLater": "Più tardi",
+    "passkeyAdded": "La passkey è stata aggiunta.",
+    "open": "Alla cassaforte"
+  },
+  "kit": {
+    "docTitle": "Kit di emergenza della tua cassaforte",
+    "codeLabel": "Codice",
+    "docText": "Con questo codice apri la cassaforte se hai dimenticato la password. Conserva questo foglio in un luogo sicuro e non darlo a nessuno.",
+    "created": "Creato il {date}"
+  },
+  "vault": {
+    "personalName": "La mia cassaforte",
+    "created": "La tua cassaforte è stata creata.",
+    "exists": "Hai già una cassaforte personale."
+  },
+  "autoLock": {
+    "label": "Blocca automaticamente la cassaforte dopo",
+    "minutes": "{n} minuti",
+    "helper": "La cassaforte si blocca anche se l'app non è in primo piano per più di un minuto."
+  },
+  "validation": {
+    "passwordShort": "La password deve avere almeno 12 caratteri.",
+    "passwordWeak": "Questa password è facile da indovinare. Usane una più lunga o mescola lettere, cifre e caratteri speciali.",
+    "passwordMismatch": "Le due password non coincidono.",
+    "promise": "Conferma l'avviso per favore.",
+    "kitMismatch": "I caratteri non corrispondono al tuo codice.",
+    "fileRequired": "Scegli un file per favore.",
+    "fileTooLarge": "Il file supera i 25 MB.",
+    "cardNumber": "Questo numero di carta non sembra corretto. Controllalo per favore."
+  },
+  "error": {
+    "password": "Password errata. Controllala e riprova.",
+    "noKeys": "Non hai ancora configurato una cassaforte.",
+    "noMethod": "Questa possibilità non è ancora configurata per la tua cassaforte.",
+    "noPrf": "Con questa passkey non si può sbloccare la cassaforte. Usa la password della cassaforte.",
+    "cancelled": "Annullato.",
+    "conflict": "La cassaforte è stata rinnovata nel frattempo. La tua modifica non è stata salvata, riprova per favore.",
+    "notUnlocked": "La cassaforte è bloccata. Sbloccala prima.",
+    "offline": "La cassaforte ha bisogno di una connessione Internet. Controlla la connessione e riprova.",
+    "keysExist": "Per te è già configurata una cassaforte. Sbloccala con la password o il kit di emergenza.",
+    "vaultExists": "Hai già una cassaforte personale.",
+    "noBackupKey": "Una cassaforte di carica ha bisogno prima di una chiave di backup. Chiedi a un amministratore di configurarla.",
+    "membersTimeout": "La cassaforte è stata creata, ma i membri non sono ancora registrati. Riprova tra un minuto.",
+    "fileTooLarge": "Il file supera i 25 MB.",
+    "broken": "Voce danneggiata. Non si può aprire.",
+    "failed": "Non ha funzionato. Riprova per favore."
+  }
 }

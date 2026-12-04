@@ -17,3 +17,6 @@ export * from './lib/vault/vault-keys';
 export * from './lib/backup/backup-key';
 export * from './lib/membership/membership';
 export * from './lib/lock/auto-lock';
+export * from './lib/vault/files';
+export * from './lib/vault-item.validations';
+export * from './lib/vault-setup.validations';

@@ -6,15 +6,20 @@ import type { Subscription } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UserKeysModel, VaultModel } from '@okr/shared-models';
+import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, VaultOwnerKind, VaultShareModel } from '@okr/shared-models';
 import { copyToClipboardDeferred } from '@okr/shared-util-angular';
-import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultService, type VaultItemDoc } from '@okr/security-vault-data-access';
 import {
-  clampAutoLockMinutes, createAccountKeys, createAutoLock, decryptItem, encryptItem, openKeyset, openShare, sealKeyset, unwrapAukWithPassword,
+  PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultMembersTimeoutError, VaultService, type VaultItemDoc,
+} from '@okr/security-vault-data-access';
+import {
+  clampAutoLockMinutes, createAccountKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
+  openKeyset, openShare, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
-  type AutoLock, type UnlockedKeyset, type VaultItemPayload,
+  type AutoLock, type UnlockedKeyset, type VaultItemFormModel, type VaultItemPayload,
 } from '@okr/security-vault-util';
+
+import { VAULT_ERROR_I18N } from './vault-error';
 
 export type VaultStatus = 'noKeys' | 'locked' | 'unlocked';
 /** A decrypted item, or why it is not: `stale` = other keyEpoch, being re-read; `broken` = fails to decrypt. */
@@ -31,7 +36,33 @@ export type VaultError =
   | 'notUnlocked'
   | 'offline' // keys could not be read (offline, App Check): nothing is decided from a failed read
   | 'keysExist' // setup refused: this person already has account keys
+  | 'vaultExists' // one vault per owner (phase 1)
+  | 'noBackupKey' // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
+  | 'membersTimeout' // the office vault exists, but its members were not listed in time
+  | 'fileTooLarge' // a document file over the 25 MB cap
+  | 'broken' // an item or file does not decrypt
   | 'failed';
+
+/** What `createVault` needs; a personal vault's owner is the caller, an office vault's the responsibility. */
+export interface NewVault {
+  ownerKind: Extract<VaultOwnerKind, 'person' | 'responsibility'>;
+  /** personKey for 'person' (must be the caller), responsibility okey for 'responsibility' */
+  ownerKey: string;
+  name: string;
+  icon?: string;
+  color?: string;
+  /** office vault: the current holders who get a share now (persons without account keys stay pending) */
+  holderPersonKeys?: string[];
+}
+
+/** localStorage key of the person's auto-lock minutes — a number only, never anything secret (R24(5)). */
+export const vaultAutoLockStorageKey = (personKey: string) => `okr.vault.autoLockMinutes.${personKey}`;
+
+function readAutoLockMinutes(personKey: string): number {
+  if (!personKey || typeof localStorage === 'undefined') return VAULT_AUTO_LOCK_DEFAULT_MINUTES;
+  const raw = Number(localStorage.getItem(vaultAutoLockStorageKey(personKey)));
+  return raw ? clampAutoLockMinutes(raw) : VAULT_AUTO_LOCK_DEFAULT_MINUTES;
+}
 
 export interface VaultItemMeta {
   vaultKey: string;
@@ -81,7 +112,11 @@ class VaultRefusal extends Error {
 function errorKind(e: unknown): VaultError {
   if (e instanceof VaultRefusal) return e.kind;
   if (e instanceof VaultEpochConflictError) return 'conflict';
-  if (e instanceof VaultCryptoError) return e.kind === 'password' ? 'password' : 'failed';
+  if (e instanceof VaultMembersTimeoutError) return 'membersTimeout';
+  // Firestore / callable / fetch failures without a connection: say that the vault needs one
+  const code = (e as { code?: unknown } | null)?.code;
+  if (code === 'unavailable' || code === 'functions/unavailable' || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'offline';
+  if (e instanceof VaultCryptoError) return e.kind === 'password' ? 'password' : e.kind === 'decrypt' || e.kind === 'verify' ? 'broken' : 'failed';
   if (e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return 'cancelled';
   return 'failed';
 }
@@ -126,6 +161,7 @@ export const VaultStore = signalStore(
   withProps(() => ({
     appStore: inject(AppStore),
     vaultService: inject(VaultService),
+    vaultFileService: inject(VaultFileService),
     userKeysService: inject(UserKeysService),
     prfService: inject(PasskeyPrfService),
     modalController: inject(ModalController),
@@ -137,6 +173,16 @@ export const VaultStore = signalStore(
   })),
   withComputed((store) => ({
     isUnlocked: computed(() => store.status() === 'unlocked'),
+    /** the friendly text of lastError, in the user's language ('' when there is none) */
+    lastErrorText: computed(() => {
+      const e = store.lastError();
+      return e ? store.i18n[VAULT_ERROR_I18N[e]]() : '';
+    }),
+    /** the caller's personal vault, if any (one per owner in phase 1) */
+    personalVault: computed(() => {
+      const pk = store.appStore.currentUser()?.personKey ?? '';
+      return store.vaults().find((v) => v.ownerKind === 'person' && v.ownerKey === pk);
+    }),
     selectedVault: computed(() => store.vaults().find((v) => v.okey === store.selectedVaultKey())),
     /** items of the selected vault (all vaults when none is selected), filtered by the search term */
     visibleItemKeys: computed(() => {
@@ -530,7 +576,165 @@ export const VaultStore = signalStore(
       }
     }
 
+    /**
+     * Encrypts and uploads the file the member picked for a document item; returns the payload with its
+     * new file reference (the DEK sits only inside the encrypted payload). Undefined = refused / locked.
+     */
+    async function uploadFile(vaultKey: string, upload: File, gen: number): Promise<VaultItemPayload['file'] | undefined> {
+      if (upload.size > VAULT_FILE_PLAINTEXT_MAX_BYTES) throw new VaultRefusal('fileTooLarge');
+      const fileId = store.vaultService.newItemKey();
+      const plain = new Uint8Array(await upload.arrayBuffer());
+      if (gen !== s.generation) return undefined;
+      const { dek, cipher } = await encryptFile(plain, { tenantId: s.tenantId, vaultDocKey: vaultKey, fileId });
+      plain.fill(0);
+      if (gen !== s.generation) return undefined; // locked while encrypting: nothing leaves the device
+      await store.vaultFileService.upload(vaultKey, fileId, new Blob([cipher as unknown as BlobPart], { type: 'application/octet-stream' }));
+      return { fileId, name: upload.name, mimeType: upload.type || 'application/octet-stream', size: upload.size, dek };
+    }
+
+    /** Removes a document's encrypted file; a failure leaves an unreadable orphan (purged with the vault), never blocks. */
+    function dropFile(vaultKey: string, fileId: string | undefined): void {
+      if (!fileId) return;
+      void store.vaultService.deleteFile(vaultKey, fileId).catch(() => undefined);
+    }
+
+    /** Saves the result of the edit modal: uploads a picked file first, then the encrypted payload. */
+    async function saveFormModel(vaultKey: string, itemKey: string | undefined, data: VaultItemFormModel): Promise<string | undefined> {
+      const gen = s.generation;
+      const { upload, ...payload } = data;
+      const previous = itemKey ? store.items().get(itemKey) : undefined;
+      const oldFileId = previous && typeof previous !== 'string' ? previous.file?.fileId : undefined;
+      let p: VaultItemPayload = payload;
+      if (upload) {
+        try {
+          const file = await uploadFile(vaultKey, upload, gen);
+          if (!file) return undefined;
+          p = { ...payload, file };
+        } catch (e) {
+          patchState(store, { lastError: errorKind(e) });
+          return undefined;
+        }
+      }
+      if (p.type !== 'document') delete p.file;
+      const ik = await saveItem(vaultKey, itemKey, p);
+      if (!ik) {
+        if (upload) dropFile(vaultKey, p.file?.fileId); // the new file belongs to nothing
+        return undefined;
+      }
+      if (oldFileId && oldFileId !== p.file?.fileId) dropFile(vaultKey, oldFileId);
+      return ik;
+    }
+
+    /**
+     * Creates a personal or office vault (§6.5, R24(4)): reads the tenant's backup key, generates the
+     * vault key, seals and signs the shares (the creator's when they are a member, the holders' who have
+     * account keys) and — when a backup key exists — the `_recovery` share. The vault doc is written
+     * first and the shares after (VaultService.createVault; for an office vault it waits for the members).
+     * The vault key is forgotten afterwards: members open it through their share like any other vault.
+     */
+    async function createVault(n: NewVault): Promise<string | undefined> {
+      const gen = s.generation;
+      const keyset = s.keyset;
+      if (store.status() !== 'unlocked' || !keyset) {
+        patchState(store, { lastError: 'notUnlocked' });
+        return undefined;
+      }
+      const me = s.personKey;
+      const tenantId = s.tenantId;
+      const isPersonal = n.ownerKind === 'person';
+      if ((isPersonal && n.ownerKey !== me) || !n.ownerKey) {
+        patchState(store, { lastError: 'failed' });
+        return undefined;
+      }
+      if (store.vaults().some((v) => v.ownerKind === n.ownerKind && v.ownerKey === n.ownerKey)) {
+        patchState(store, { lastError: 'vaultExists' });
+        return undefined;
+      }
+      const recipients = isPersonal ? [me] : [...new Set(n.holderPersonKeys ?? [])];
+      const creatorIsMember = recipients.includes(me);
+      patchState(store, { isBusy: true, lastError: undefined });
+      const vaultKey = createVaultKey();
+      try {
+        let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
+        let keys: Record<string, UserKeysModel>;
+        try {
+          [backup, keys] = await Promise.all([
+            store.vaultService.readBackupKey(tenantId),
+            store.userKeysService.of(recipients.filter((k) => k !== me)),
+          ]);
+        } catch {
+          throw new VaultRefusal('offline');
+        }
+        // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
+        if (!isPersonal && !creatorIsMember && !backup) throw new VaultRefusal('noBackupKey');
+        if (gen !== s.generation) return undefined;
+        const vaultDocKey = store.vaultService.newItemKey();
+        const common = { vaultKey, granter: keyset, granterPersonKey: me, tenantId, vaultDocKey, keyEpoch: 1 };
+        const shares: Record<string, VaultShareModel> = {};
+        for (const pk of recipients) {
+          if (pk === me) {
+            shares[pk] = await grantShare({ ...common, recipient: keyset.publicKeys, recipientPersonKey: pk });
+          } else if (keys[pk]) {
+            shares[pk] = await grantShare({ ...common, recipient: { identity: keys[pk].identityPublicKey, signing: keys[pk].signingPublicKey }, recipientPersonKey: pk });
+          } // a holder without account keys stays pending (§6.2)
+        }
+        if (backup) {
+          shares[VAULT_RECOVERY_SHARE_ID] = await grantRecoveryShare({ ...common, backupPublicKey: backup.publicKey, backupKeyId: backup.backupKeyId });
+        }
+        if (gen !== s.generation) return undefined;
+        const v = new VaultModel(tenantId);
+        v.okey = vaultDocKey;
+        v.ownerKind = n.ownerKind;
+        v.ownerKey = n.ownerKey;
+        v.name = n.name;
+        v.icon = n.icon ?? (isPersonal ? 'person' : 'people');
+        v.color = n.color ?? '';
+        v.createdBy = me;
+        return await store.vaultService.createVault(v, shares);
+      } catch (e) {
+        patchState(store, { lastError: errorKind(e) });
+        return undefined;
+      } finally {
+        vaultKey.fill(0);
+        if (gen === s.generation) patchState(store, { isBusy: false });
+      }
+    }
+
     return {
+      createVault,
+
+      /**
+       * Decrypts a document item's file on the device. Undefined (with lastError) when it cannot be read
+       * or does not decrypt; the plaintext Blob is the caller's to hand to the browser and drop.
+       */
+      async downloadFile(itemKey: string): Promise<Blob | undefined> {
+        const gen = s.generation;
+        const p = store.items().get(itemKey);
+        const meta = store.itemMeta()[itemKey];
+        if (store.status() !== 'unlocked' || !p || typeof p === 'string' || !p.file || !meta) {
+          patchState(store, { lastError: 'notUnlocked' });
+          return undefined;
+        }
+        const f = p.file;
+        try {
+          const cipher = new Uint8Array(await (await store.vaultFileService.download(meta.vaultKey, f.fileId)).arrayBuffer());
+          if (gen !== s.generation) return undefined;
+          const plain = await decryptFile(f.dek, cipher, { tenantId: s.tenantId, vaultDocKey: meta.vaultKey, fileId: f.fileId });
+          if (gen !== s.generation) {
+            plain.fill(0);
+            return undefined;
+          }
+          return new Blob([plain as unknown as BlobPart], { type: f.mimeType || 'application/octet-stream' });
+        } catch (e) {
+          patchState(store, { lastError: errorKind(e) });
+          return undefined;
+        }
+      },
+
+      clearError(): void {
+        patchState(store, { lastError: undefined });
+      },
+
       unlockWithPassword: (pw: string) => unlock((k) => unwrapAukWithPassword(wrapOf(k, PASSWORD_WRAP, 'password'), pw)),
 
       unlockWithRecovery: (code: string) => unlock((k) => unwrapAukWithRecovery(wrapOf(k, RECOVERY_WRAP, 'recovery'), code)),
@@ -664,8 +868,18 @@ export const VaultStore = signalStore(
         s.autoLock?.touch();
       },
 
+      /** Sets and remembers (per person, on this device) the auto-lock time; 1–60 minutes. */
       setAutoLockMinutes(minutes: number): void {
-        patchState(store, { autoLockMinutes: clampAutoLockMinutes(minutes) });
+        const m = clampAutoLockMinutes(minutes);
+        patchState(store, { autoLockMinutes: m });
+        const pk = context().personKey;
+        if (pk && typeof localStorage !== 'undefined') {
+          try {
+            localStorage.setItem(vaultAutoLockStorageKey(pk), String(m));
+          } catch {
+            // storage full or blocked: the setting holds for this session only
+          }
+        }
         if (store.status() === 'unlocked') startAutoLock();
       },
 
@@ -685,12 +899,16 @@ export const VaultStore = signalStore(
 
       async deleteItem(vaultKey: string, itemKey: string): Promise<boolean> {
         if (store.status() !== 'unlocked') return false;
+        const current = store.items().get(itemKey);
+        const fileId = current && typeof current !== 'string' ? current.file?.fileId : undefined;
         try {
           await store.vaultService.deleteItem(vaultKey, itemKey);
         } catch (e) {
           patchState(store, { lastError: errorKind(e) });
           return false;
         }
+        // the item doc is gone; its encrypted file goes after it (R24(3))
+        dropFile(vaultKey, fileId);
         s.decrypted.delete(itemKey);
         const items = new Map(store.items());
         items.delete(itemKey);
@@ -706,6 +924,8 @@ export const VaultStore = signalStore(
         if (s.clipboardTimer !== undefined) clearTimeout(s.clipboardTimer);
         s.clipboardValue = value;
         s.clipboardTimer = setTimeout(() => void clearClipboard(), VAULT_CLIPBOARD_CLEAR_MS);
+        const toast = await store.toastController.create({ message: store.i18n.detail_copied(), duration: 3000, position: 'bottom' });
+        await toast.present();
       },
 
       presentVaultModal,
@@ -714,19 +934,21 @@ export const VaultStore = signalStore(
        * Opens the edit modal for a new (`itemKey` undefined) or existing item and saves what it returns
        * on role `confirm`. When the vault locks meanwhile the modal is dismissed with role `locked`, the
        * unsaved plaintext is discarded (never written) and a toast says why (Review Focus 2).
-       * @param component the edit modal; it receives `vaultKey` and `payload` and returns a VaultItemPayload
+       * @param component the edit modal; it receives `vaultKey` and `payload` and returns a VaultItemFormModel
+       *   (a VaultItemPayload plus, for a document, the picked `upload` that is encrypted and uploaded here)
+       * @param newPayload for a new item: the empty payload of the chosen type (from the type picker)
        */
-      async editItem(vaultKey: string, itemKey: string | undefined, component: ModalOptions['component']): Promise<string | undefined> {
-        const current = itemKey ? store.items().get(itemKey) : undefined;
+      async editItem(vaultKey: string, itemKey: string | undefined, component: ModalOptions['component'], newPayload?: VaultItemPayload): Promise<string | undefined> {
+        const current = itemKey ? store.items().get(itemKey) : newPayload;
         if (itemKey && (current === undefined || typeof current === 'string')) return undefined;
-        const r = await presentVaultModal<VaultItemPayload>({ component, componentProps: { vaultKey, payload: current } });
+        const r = await presentVaultModal<VaultItemFormModel>({ component, componentProps: { vaultKey, payload: current } });
         if (r.role === VAULT_LOCKED_ROLE) {
           const toast = await store.toastController.create({ message: store.i18n.lockedDiscarded(), duration: 4000, position: 'middle' });
           await toast.present();
           return undefined;
         }
         if (r.role !== 'confirm' || !r.data || store.status() !== 'unlocked') return undefined;
-        return saveItem(vaultKey, itemKey, r.data);
+        return saveFormModel(vaultKey, itemKey, r.data);
       },
     };
   }),
@@ -741,6 +963,7 @@ export const VaultStore = signalStore(
           const changed = lastPersonKey !== undefined;
           lastPersonKey = personKey;
           if (changed) store.lock();
+          patchState(store, { autoLockMinutes: readAutoLockMinutes(personKey) });
           if (personKey) void store.refreshKeyStatus();
         });
       });

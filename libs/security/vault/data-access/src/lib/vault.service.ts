@@ -4,7 +4,7 @@ import { firstValueFrom, Observable } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import {
-  VAULT_RECOVERY_SHARE_ID, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultShareModel, VaultShareSubcollection,
+  VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection, VaultBackupKeyModel, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultShareModel, VaultShareSubcollection,
 } from '@okr/shared-models';
 import { DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
 import type { EncryptedItem } from '@okr/security-vault-util';
@@ -98,6 +98,16 @@ export class VaultService {
   /** The tenant recovery share (`_recovery`), readable by members and trustees. */
   public recoveryShare(vaultKey: string): Promise<VaultShareModel | undefined> {
     return this.readShare(vaultKey, VAULT_RECOVERY_SHARE_ID);
+  }
+
+  /**
+   * The tenant's backup key (`vaultBackupKeys/{tenantId}`), a strict server read: undefined = the tenant
+   * has none yet; a read error rejects (it must not look like «no backup key»).
+   */
+  public async readBackupKey(tenantId: string): Promise<VaultBackupKeyModel | undefined> {
+    if (!tenantId) return undefined;
+    const b = await this.firestoreService.readObjectStrict<VaultBackupKeyModel>(`${VaultBackupKeyCollection}/${tenantId}`);
+    return b ? { ...b, okey: tenantId } : undefined;
   }
 
   /** Server read; offline it falls back to the local cache (a stale share fails its epoch check later). */
@@ -251,6 +261,11 @@ export class VaultService {
   /** A 5-minute signed URL for one encrypted file; a PUT must send exactly the returned headers. */
   public fileUrl(vaultKey: string, fileId: string, mode: 'put' | 'get', size?: number): Promise<VaultFileUrl> {
     return callVault<VaultFileUrl>('fileUrl', { vaultKey, fileId, mode, ...(size !== undefined ? { size } : {}) });
+  }
+
+  /** Deletes the encrypted file of a document item from the private bucket (member only, R24(3)). */
+  public deleteFile(vaultKey: string, fileId: string): Promise<{ ok: true }> {
+    return callVault<{ ok: true }>('deleteFile', { vaultKey, fileId });
   }
 
   /** A member other than the outgoing holder confirms the handover (§6.4). */
