@@ -12,7 +12,7 @@ import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util
 import { generateRandomString, getItemLabel, zurichStoreDateTime } from '@okr/shared-util-core';
 import { UhuCallablesService, UhuHelperService, UhuLibraryService, UhuRatingService, UhuReportService } from '@okr/social-uhu-data-access';
 import {
-  canPublishEntry, entryAverage, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
+  canSubmitEntry, entryAverage, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe (memory: store <-> modal import cycle).
 import { UhuLibraryEntryEditModal, UhuRatingModal, UhuReportModal, UhuThanksModal } from '@okr/social-uhu-ui';
@@ -68,7 +68,7 @@ function normalize(e: UhuLibraryEntryModel): UhuLibraryEntryModel {
  * UHU help library (spec 1.188 §10): the published entries, the person's own entries, the filters of the list and
  * every action of the list and the entry page. Provided by each page, so the listeners live exactly as long as the page.
  *
- * Publishing needs a 1LS helper profile that moderation did not hide (`canPublishEntry`). The author's name on an
+ * Publishing needs a 1LS helper profile that moderation did not hide (`canSubmitEntry`). The author's name on an
  * entry is that profile's `displayName`, copied again on every save (the rules compare the two).
  */
 export const UhuLibraryStore = signalStore(
@@ -162,7 +162,7 @@ export const UhuLibraryStore = signalStore(
       ownHelper,
       entriesOfSegment,
       visibleEntries,
-      canPublish: computed(() => store.enabled() && canPublishEntry(ownHelper())),
+      canPublish: computed(() => store.enabled() && canSubmitEntry(ownHelper())),
       isLoading: computed(() => {
         const res = store.segment() === 'mine' ? store.mineResource : store.publishedResource;
         return res.isLoading() && res.value() === undefined;

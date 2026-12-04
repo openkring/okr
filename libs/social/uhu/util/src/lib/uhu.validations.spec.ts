@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { UhuHelperModel, UhuLibraryEntryModel, UhuReportModel, UhuRequestModel } from '@okr/shared-models';
 import {
-  UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_VIDEO_URL_MAX, uhuLibraryEntryValidations, UHU_DESCRIPTION_MAX, UHU_INTRO_MAX, UHU_RATING_TEXT_MAX, UHU_THANKS_MAX, UHU_TITLE_MAX, UHU_TITLE_MIN,
+  UHU_BODY_MAX, UHU_REVIEW_NOTE_MAX, UHU_SUMMARY_MAX, UHU_VIDEO_URL_MAX, uhuLibraryEntryValidations, UHU_DESCRIPTION_MAX, UHU_INTRO_MAX, UHU_RATING_TEXT_MAX, UHU_THANKS_MAX, UHU_TITLE_MAX, UHU_TITLE_MIN,
   UHU_CONTACT_LABEL_MAX, UHU_CONTACT_MAX, uhuContactValidations,
   uhuHelperValidations, uhuRatingValidations, uhuReportValidations, uhuRequestValidations, uhuThanksValidations,
 } from './uhu.validations';
@@ -80,6 +80,12 @@ describe('uhuLibraryEntryValidations', () => {
     expect(uhuLibraryEntryValidations(guide).hasErrors()).toBe(false);
     expect(uhuLibraryEntryValidations(video).hasErrors()).toBe(false);
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'https://vimeo.com/123456789' }).hasErrors()).toBe(false);
+  });
+  it('caps the review note at 500 characters', () => {
+    expect(UHU_REVIEW_NOTE_MAX).toBe(500);
+    expect(uhuLibraryEntryValidations({ ...guide, reviewNote: 'x'.repeat(UHU_REVIEW_NOTE_MAX) }).hasErrors('reviewNote')).toBe(false);
+    const tooLong = uhuLibraryEntryValidations({ ...guide, reviewNote: 'x'.repeat(UHU_REVIEW_NOTE_MAX + 1) });
+    expect(tooLong.getErrors('reviewNote').some((e) => e.endsWith('reviewNoteTooLong'))).toBe(true);
   });
   it('requires a guide body within the limit', () => {
     expect(uhuLibraryEntryValidations({ ...guide, body: '' }).hasErrors('body')).toBe(true);

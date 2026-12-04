@@ -67,8 +67,8 @@ export function sortEntries(entries: UhuLibraryEntryModel[], by: 'newest' | 'bes
   });
 }
 
-/** Every helper with a 1LS profile that is not hidden by moderation may publish (spec 1.188 §10). */
-export function canPublishEntry(helper: UhuHelperModel | undefined): boolean {
+/** Every helper with a 1LS profile that is not hidden by moderation may submit an entry for review (spec 1.188 §10). */
+export function canSubmitEntry(helper: UhuHelperModel | undefined): boolean {
   return !!helper && helper.level === '1ls' && helper.isArchived !== true;
 }
 

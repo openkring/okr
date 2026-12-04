@@ -314,7 +314,7 @@
         "effect": "Räumt Chat-Räume auf und prüft, in welcher App sie sichtbar sind."
       },
       "uhuModeration": {
-        "label": "Meldungen «Users help users» (Betreiber)",
+        "label": "Meldungen UHU (Users Help Users)",
         "effect": "Zeigt gemeldete Profile, Anfragen und Bewertungen; du kannst sie ausblenden oder die Meldung verwerfen."
       },
       "escalations": {

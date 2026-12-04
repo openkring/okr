@@ -104,6 +104,10 @@
     "tester": {
       "label": "tester",
       "description": "Tester"
+    },
+    "uhuModerator": {
+      "label": "Moderazione UHU",
+      "description": "Verifica i contributi e le segnalazioni in UHU (Users Help Users)."
     }
   },
   "background": {

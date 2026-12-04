@@ -1,5 +1,5 @@
 {
-  "title": "UHU — Hilfe unter Vereinsleuten",
+  "title": "UHU (Users Help Users)",
   "home_line": "Hier helfen sich Leute aus Kring-Vereinen gegenseitig — meistens gratis.",
   "find_help": "Hilfe finden",
   "library": "Bibliothek",
@@ -137,7 +137,8 @@
     "bodyTooLong": "Die Anleitung ist zu lang.",
     "videoLinkInvalid": "Gib einen Link zu einem YouTube- oder Vimeo-Video ein.",
     "videoLinkTooLong": "Der Link darf höchstens 500 Zeichen lang sein.",
-    "priceFreeOnly": "Beiträge sind in der Bibliothek gratis."
+    "priceFreeOnly": "Beiträge sind in der Bibliothek gratis.",
+    "reviewNoteTooLong": "Die Begründung darf höchstens 500 Zeichen lang sein."
   },
   "language": {
     "de": "Deutsch",
@@ -248,7 +249,23 @@
     "video_open": "Im Browser öffnen",
     "write": "Beitrag schreiben",
     "missing": "Diesen Beitrag gibt es nicht mehr.",
-    "archive_confirm": "Willst du diesen Beitrag entfernen? Danach sieht ihn niemand mehr."
+    "archive_confirm": "Willst du diesen Beitrag entfernen? Danach sieht ihn niemand mehr.",
+    "submit": "Zur Prüfung einreichen",
+    "in_review": "Wird geprüft",
+    "rejected": "Zurückgegeben"
   },
-  "target_entry": "Beitrag"
+  "target_entry": "Beitrag",
+  "moderation": {
+    "review_queue": "Zur Prüfung",
+    "reports": "Meldungen",
+    "moderators": "Moderation",
+    "approve": "Freigeben",
+    "reject": "Zurückgeben"
+  },
+  "helper": {
+    "partner": "Partner: {name}"
+  },
+  "conduct": {
+    "no_ads": "Du wirbst hier nicht für bezahlte Angebote."
+  }
 }

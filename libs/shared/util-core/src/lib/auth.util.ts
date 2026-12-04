@@ -59,6 +59,8 @@ export function hasRole(role: RoleName | undefined, currentUser?: UserModel): bo
     case 'tripAdmin': roles = ['tripAdmin', 'admin']; break;
     case 'auditor': roles = ['auditor', 'admin']; break;
     case 'tester': roles = ['tester', 'admin']; break;
+    // moderating UHU grants nothing else, and admin does NOT imply it: a tenant admin must not moderate other clubs' content
+    case 'uhuModerator': roles = ['uhuModerator']; break;
     default: die('AuthUtil.hasRole: unknown role claimed: ' + role);
   }
   return checkAuthorization(roles, currentUser);
@@ -77,6 +79,14 @@ export function isOperator(currentUser?: UserModel): boolean {
   const tenants = currentUser?.tenants;
   return currentUser?.roles?.admin === true
     && Array.isArray(tenants) && tenants.length === 1 && tenants[0] === OPERATOR_TENANT_ID;
+}
+
+/**
+ * A UHU (Users Help Users) moderator: the operator, or a user with `roles.uhuModerator` (set only by the
+ * operator). Mirrors `isUhuModerator()` in `firestore.rules`.
+ */
+export function isUhuModerator(currentUser?: UserModel): boolean {
+  return isOperator(currentUser) || hasRole('uhuModerator', currentUser);
 }
 
 export function isPrivileged(currentUser?: UserModel): boolean {

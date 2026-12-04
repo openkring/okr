@@ -6,6 +6,7 @@ import {
   isAdmin,
   isKioskOnly,
   isOperator,
+  isUhuModerator,
   shouldRedirectKiosk,
   isPrivileged,
   isPrivilegedOr,
@@ -267,6 +268,36 @@ describe('auth.util', () => {
 
     it('is false without a user', () => {
       expect(isOperator()).toBe(false);
+    });
+  });
+
+  describe('isUhuModerator', () => {
+    it('is true for the operator', () => {
+      expect(isUhuModerator({ ...createUserWithRoles({ admin: true }), tenants: ['bka'] })).toBe(true);
+    });
+
+    it('is true for a user with the uhuModerator role', () => {
+      expect(isUhuModerator({ ...createUserWithRoles({ uhuModerator: true }), tenants: ['scs'] })).toBe(true);
+    });
+
+    it('is false for an admin of a club tenant', () => {
+      expect(isUhuModerator({ ...createUserWithRoles({ admin: true }), tenants: ['scs'] })).toBe(false);
+    });
+
+    it('is false without a user or a role', () => {
+      expect(isUhuModerator()).toBe(false);
+      expect(isUhuModerator(createUserWithRoles({ registered: true }))).toBe(false);
+    });
+
+    it('hasRole(uhuModerator) covers only the role itself, not admin', () => {
+      expect(hasRole('uhuModerator', createUserWithRoles({ admin: true }))).toBe(false);
+      expect(hasRole('uhuModerator', createUserWithRoles({ uhuModerator: true }))).toBe(true);
+    });
+
+    it('the uhuModerator role grants no other role', () => {
+      const user = createUserWithRoles({ uhuModerator: true });
+      expect(hasRole('admin', user)).toBe(false);
+      expect(hasRole('registered', user)).toBe(false);
     });
   });
 

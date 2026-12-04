@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UhuHelperModel, UhuLibraryEntryModel } from '@okr/shared-models';
-import { canPublishEntry, clampSectionMax, getUhuLibraryEntryPath, entryAverage, filterEntries, isEntryStale, kringMinor, selectSectionEntries, sortEntries, UHU_LIBRARY_SECTION_MAX_DEFAULT, UHU_LIBRARY_SECTION_MAX_LIMIT } from './uhu-library.util';
+import { canSubmitEntry, clampSectionMax, getUhuLibraryEntryPath, entryAverage, filterEntries, isEntryStale, kringMinor, selectSectionEntries, sortEntries, UHU_LIBRARY_SECTION_MAX_DEFAULT, UHU_LIBRARY_SECTION_MAX_LIMIT } from './uhu-library.util';
 
 function entry(over: Partial<UhuLibraryEntryModel>): UhuLibraryEntryModel {
   return Object.assign(new UhuLibraryEntryModel(), over);
@@ -69,11 +69,11 @@ describe('filterEntries / sortEntries', () => {
   });
 });
 
-describe('canPublishEntry', () => {
+describe('canSubmitEntry', () => {
   it('needs a 1LS profile that is not archived', () => {
-    expect(canPublishEntry(undefined)).toBe(false);
-    expect(canPublishEntry(Object.assign(new UhuHelperModel(), { level: '1ls', isArchived: false }))).toBe(true);
-    expect(canPublishEntry(Object.assign(new UhuHelperModel(), { level: '1ls', isArchived: true }))).toBe(false);
+    expect(canSubmitEntry(undefined)).toBe(false);
+    expect(canSubmitEntry(Object.assign(new UhuHelperModel(), { level: '1ls', isArchived: false }))).toBe(true);
+    expect(canSubmitEntry(Object.assign(new UhuHelperModel(), { level: '1ls', isArchived: true }))).toBe(false);
   });
 });
 

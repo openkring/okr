@@ -1,5 +1,5 @@
 {
-  "title": "UHU — Members helping members",
+  "title": "UHU (Users Help Users)",
   "home_line": "People from Kring clubs help each other here — mostly for free.",
   "find_help": "Find help",
   "library": "Library",
@@ -137,7 +137,8 @@
     "bodyTooLong": "The guide is too long.",
     "videoLinkInvalid": "Enter a link to a YouTube or Vimeo video.",
     "videoLinkTooLong": "The link can be at most 500 characters long.",
-    "priceFreeOnly": "Entries in the library are free."
+    "priceFreeOnly": "Entries in the library are free.",
+    "reviewNoteTooLong": "The reason may have at most 500 characters."
   },
   "language": {
     "de": "German",
@@ -248,7 +249,23 @@
     "video_open": "Open in browser",
     "write": "Write an entry",
     "missing": "This entry is no longer available.",
-    "archive_confirm": "Do you want to remove this entry? Nobody will see it afterwards."
+    "archive_confirm": "Do you want to remove this entry? Nobody will see it afterwards.",
+    "submit": "Submit for review",
+    "in_review": "Under review",
+    "rejected": "Returned"
   },
-  "target_entry": "Entry"
+  "target_entry": "Entry",
+  "moderation": {
+    "review_queue": "For review",
+    "reports": "Reports",
+    "moderators": "Moderation",
+    "approve": "Approve",
+    "reject": "Return"
+  },
+  "helper": {
+    "partner": "Partner: {name}"
+  },
+  "conduct": {
+    "no_ads": "You don't advertise paid services here."
+  }
 }

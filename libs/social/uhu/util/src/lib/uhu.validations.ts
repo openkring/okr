@@ -14,6 +14,8 @@ export const UHU_CONTACT_MAX = 200;
 export const UHU_CONTACT_LABEL_MAX = 50;
 export const UHU_SUMMARY_MAX = 300;
 export const UHU_BODY_MAX = 20000;
+/** the moderator's reason when a submitted entry is returned to draft */
+export const UHU_REVIEW_NOTE_MAX = 500;
 /** the rules cap `videoUrl` at 500 characters (firestore.rules, uhuLibraryAuthorOk) */
 export const UHU_VIDEO_URL_MAX = 500;
 
@@ -108,6 +110,9 @@ export const uhuLibraryEntryValidations = staticSuite((model: UhuLibraryEntryMod
   test('videoUrl', V + 'videoLinkTooLong', () => {
     // a guide keeps no video link (the store blanks it before save): a leftover never blocks it
     if (model.kind === 'video') enforce(model.videoUrl.length).lessThanOrEquals(UHU_VIDEO_URL_MAX);
+  });
+  test('reviewNote', V + 'reviewNoteTooLong', () => {
+    enforce(model.reviewNote.length).lessThanOrEquals(UHU_REVIEW_NOTE_MAX);
   });
   test('price', V + 'priceFreeOnly', () => {
     enforce(model.price).equals(0);

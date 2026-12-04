@@ -3736,22 +3736,25 @@ const marketplace: FeatureBlock = {
  * `defaultAvailability: 'ga'` and free (not in `ADD_ON_BLOCKS`): offered to every tenant, nothing shows until a
  * tenant admin ticks it at `/tenant/features`. `dependsOn: ['chat']` — accepting a request opens a DM.
  *
- * Menu: «UHU» and «Meine Anfragen» for every registered member under «Tools»; the page's context menu `c-uhu`
- * (`uhu-profile` «Mein Helferprofil»; the page builds its own action sheet today). The operator's report queue has
- * no menu row — a menu row cannot be gated to the operator alone; it is the AOC hub's «Betrieb» card
- * (`/aoc/uhu-moderation`, operator tenant only) and the operator-only entry in the page's action sheet.
+ * Menu: «UHU (Users Help Users)» and «Meine Anfragen» for every registered member under «Tools»; the page's
+ * context menu `c-uhu` (`uhu-profile` «Mein Helferprofil»; the page builds its own action sheet today).
+ * `uhu-moderation` (`/private/uhu/moderation`) is gated `roleNeeded: 'uhuModerator'`: only a user with that role
+ * sees it (the operator reaches the queues via the AOC hub's «Betrieb» card `/aoc/uhu-moderation`); the page
+ * itself checks `isUhuModerator`. `defaultOn: true` — a tenant's first feature save switches the block on.
  */
 const uhu: FeatureBlock = {
   id: 'uhu',
   bundle: 'communication',
   label: '@tenant/util.feature.uhu.label',
-  icon: 'help',
+  icon: 'owl',
   defaultAvailability: 'ga',
+  defaultOn: true,
   dependsOn: ['chat'],
   collections: ['uhu-helpers', 'uhu-requests', 'uhu-ratings', 'uhu-reports'],
   menu: [
     toolsMenuParent([
-      { key: 'uhu', name: 'uhu', url: '/private/uhu', action: 'navigate', roleNeeded: 'registered', icon: 'help', label: '@item.uhu' },
+      { key: 'uhu', name: 'uhu', url: '/private/uhu', action: 'navigate', roleNeeded: 'registered', icon: 'owl', label: '@item.uhu' },
+      { key: 'uhu-moderation', name: 'uhu-moderation', url: '/private/uhu/moderation', action: 'navigate', roleNeeded: 'uhuModerator', icon: 'flag', label: '@item.uhu-moderation' },
       { key: 'uhu-requests', name: 'uhu-requests', url: '/private/uhu/requests', action: 'navigate', roleNeeded: 'registered', icon: 'chatbubbles', label: '@item.uhu-requests' },
       { key: 'uhu-library', name: 'uhu-library', url: '/private/uhu/library', action: 'navigate', roleNeeded: 'registered', icon: 'library', label: '@item.uhu-library' },
     ]),

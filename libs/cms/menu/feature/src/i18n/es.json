@@ -842,10 +842,11 @@
     "application-all": "Inscripciones",
     "application-add": "Nueva inscripción",
     "application-export": "Exportar",
-    "uhu": "UHU — ayuda entre socios",
+    "uhu": "UHU (Users Help Users)",
     "uhu-requests": "Mis solicitudes",
     "uhu-library": "Biblioteca",
-    "uhu-profile": "Mi perfil de ayuda"
+    "uhu-profile": "Mi perfil de ayuda",
+    "uhu-moderation": "Moderación UHU"
   },
   "ownership": {
     "fork_confirm": "«{name}» pertenece al catálogo de funciones ({blocks}).\n\nAl guardar se crea una copia propia del inquilino «{forkKey}» y se desvincula este inquilino del original compartido. Las futuras correcciones del catálogo (URL, acción, rol) ya no llegarán a esta entrada.\n\n¿Guardar de todos modos?",

@@ -314,7 +314,7 @@
         "effect": "Ordena las salas de chat y comprueba en qué app se ven."
       },
       "uhuModeration": {
-        "label": "Denuncias «Users help users» (operador)",
+        "label": "Avisos UHU (Users Help Users)",
         "effect": "Muestra perfiles, solicitudes y valoraciones denunciados; puedes ocultarlos o descartar la denuncia."
       },
       "escalations": {

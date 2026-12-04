@@ -314,7 +314,7 @@
         "effect": "Riordina le stanze chat e controlla in quale app sono visibili."
       },
       "uhuModeration": {
-        "label": "Segnalazioni «Users help users» (gestore)",
+        "label": "Segnalazioni UHU (Users Help Users)",
         "effect": "Mostra profili, richieste e valutazioni segnalati; puoi nasconderli o archiviare la segnalazione."
       },
       "escalations": {

@@ -314,7 +314,7 @@
         "effect": "Tidies up chat rooms and checks which app they are visible in."
       },
       "uhuModeration": {
-        "label": "\"Users help users\" reports (operator)",
+        "label": "Reports UHU (Users Help Users)",
         "effect": "Shows reported profiles, requests and ratings; you can hide them or dismiss the report."
       },
       "escalations": {

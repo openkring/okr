@@ -1,5 +1,5 @@
 {
-  "title": "UHU — Aiuto tra soci",
+  "title": "UHU (Users Help Users)",
   "home_line": "Qui le persone dei club Kring si aiutano a vicenda — per lo più gratis.",
   "find_help": "Trovare aiuto",
   "library": "Biblioteca",
@@ -137,7 +137,8 @@
     "bodyTooLong": "La guida è troppo lunga.",
     "videoLinkInvalid": "Inserisci un link a un video YouTube o Vimeo.",
     "videoLinkTooLong": "Il link può contenere al massimo 500 caratteri.",
-    "priceFreeOnly": "I contributi della biblioteca sono gratuiti."
+    "priceFreeOnly": "I contributi della biblioteca sono gratuiti.",
+    "reviewNoteTooLong": "Il motivo può avere al massimo 500 caratteri."
   },
   "language": {
     "de": "Tedesco",
@@ -248,7 +249,23 @@
     "video_open": "Apri nel browser",
     "write": "Scrivi un contributo",
     "missing": "Questo contributo non è più disponibile.",
-    "archive_confirm": "Vuoi rimuovere questo contributo? Dopo nessuno lo vedrà più."
+    "archive_confirm": "Vuoi rimuovere questo contributo? Dopo nessuno lo vedrà più.",
+    "submit": "Invia per la verifica",
+    "in_review": "In verifica",
+    "rejected": "Restituito"
   },
-  "target_entry": "Contributo"
+  "target_entry": "Contributo",
+  "moderation": {
+    "review_queue": "Da verificare",
+    "reports": "Segnalazioni",
+    "moderators": "Moderazione",
+    "approve": "Approva",
+    "reject": "Restituisci"
+  },
+  "helper": {
+    "partner": "Partner: {name}"
+  },
+  "conduct": {
+    "no_ads": "Qui non fai pubblicità a offerte a pagamento."
+  }
 }

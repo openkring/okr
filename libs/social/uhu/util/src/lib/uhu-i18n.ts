@@ -185,6 +185,18 @@ export const UHU_I18N_KEYS = {
   validation_video_link_invalid: PFX + 'validation.videoLinkInvalid',
   validation_video_link_too_long: PFX + 'validation.videoLinkTooLong',
   validation_price_free_only: PFX + 'validation.priceFreeOnly',
+  entry_submit: PFX + 'entry.submit',
+  entry_in_review: PFX + 'entry.in_review',
+  entry_rejected: PFX + 'entry.rejected',
+  moderation_review_queue: PFX + 'moderation.review_queue',
+  moderation_reports: PFX + 'moderation.reports',
+  moderation_moderators: PFX + 'moderation.moderators',
+  moderation_approve: PFX + 'moderation.approve',
+  moderation_reject: PFX + 'moderation.reject',
+  /** `{name}` — fill() it */
+  helper_partner: PFX + 'helper.partner',
+  conduct_no_ads: PFX + 'conduct.no_ads',
+  validation_review_note_too_long: PFX + 'validation.reviewNoteTooLong',
   cancel: '@cancel',
   save: '@save.label',
 } satisfies Record<string, string>;
