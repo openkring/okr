@@ -11,6 +11,7 @@ import {
   isProtectedRoomAlias,
   loadRoomFacts,
   markerFromRoomState,
+  serverHostname,
   mayPinForAll,
   muteBlocksPush,
   needsScopeRefresh,
@@ -130,6 +131,12 @@ describe('askRoomsToLeave', () => {
 
 describe('markerFromRoomState', () => {
   const marker = (content: unknown, state_key = '') => ({ type: 'org.okr.tenant', state_key, content });
+
+  it('honours a uhu marker only when @bk2-bot wrote it (ruling R12)', () => {
+    const uhu = (sender: string) => ({ ...marker({ tenants: ['uhu'] }), sender });
+    expect(markerFromRoomState([uhu(`@bk2-bot:${serverHostname()}`)])).toEqual(['uhu']);
+    expect(markerFromRoomState([uhu(`@anna:${serverHostname()}`)])).toEqual([]);
+  });
 
   it('reads the tenants of the marker event', () => {
     expect(markerFromRoomState([{ type: 'm.room.create', state_key: '', content: {} }, marker({ tenants: ['elab'] })]))

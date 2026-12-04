@@ -8,7 +8,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 
-import { DateFormat, getTodayStr, isActiveMembership, objectsToPhotos, SYSTEM_TENANT, UHU_TENANT } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, isActiveMembership, objectsToPhotos, SYSTEM_TENANT, trustUhuMarker, UHU_TENANT } from '@okr/shared-util-core';
 
 // Type-only: room-admission.ts imports this module at runtime, so a value import would be a cycle.
 import type { RoomFacts, TenantRoomScope } from './room-admission';
@@ -884,13 +884,16 @@ export async function getRoomTenantMarker(
   return markerFromRoomState(body.state);
 }
 
-interface RoomStateEvent { type?: string; state_key?: string; content?: unknown }
+interface RoomStateEvent { type?: string; state_key?: string; content?: unknown; sender?: string }
 
-/** The tenants marker within a room's full state (`undefined` = no marker); see `getRoomTenantMarker`. */
+/**
+ * The tenants marker within a room's full state (`undefined` = no marker); see `getRoomTenantMarker`.
+ * A `uhu` entry counts only when @bk2-bot wrote the marker (`trustUhuMarker`, ruling R12).
+ */
 export function markerFromRoomState(state: RoomStateEvent[] | undefined): string[] | undefined {
   const event = state?.find(e => e.type === OKR_TENANT_EVENT && (e.state_key ?? '') === '');
   const tenants = (event?.content as { tenants?: unknown } | undefined)?.tenants;
-  return Array.isArray(tenants) ? tenants as string[] : undefined;
+  return Array.isArray(tenants) ? trustUhuMarker(tenants as string[], event?.sender, serverHostname()) : undefined;
 }
 
 /**

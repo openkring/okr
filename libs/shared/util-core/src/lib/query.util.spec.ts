@@ -8,6 +8,7 @@ import {
   getSystemQuery,
   SYSTEM_TENANT,
   UHU_TENANT,
+  trustUhuMarker,
   isOwnedBy,
   pickForTenant,
   dedupeForTenant,
@@ -341,6 +342,24 @@ describe('query.util', () => {
       expect(canWriteTenant(undefined, 'scs')).toBe(false);
       expect(belongsToTenant({}, 'scs')).toBe(false);
       expect(canWriteTenant({}, 'scs')).toBe(false);
+    });
+  });
+
+  describe('trustUhuMarker — a uhu room marker counts only from our bot (ruling R12)', () => {
+    const hs = 'bkchat.etke.host';
+    it('keeps uhu when @bk2-bot of our server wrote the marker', () => {
+      expect(trustUhuMarker(['uhu'], `@bk2-bot:${hs}`, hs)).toEqual(['uhu']);
+    });
+    it('drops a uhu a person set themselves, or a bot of another server', () => {
+      expect(trustUhuMarker(['uhu'], `@anna:${hs}`, hs)).toEqual([]);
+      expect(trustUhuMarker(['scs', 'uhu'], `@anna:${hs}`, hs)).toEqual(['scs']);
+      expect(trustUhuMarker(['uhu'], '@bk2-bot:evil.example', hs)).toEqual([]);
+      expect(trustUhuMarker(['uhu'], undefined, hs)).toEqual([]);
+      expect(trustUhuMarker(['uhu'], '@bk2-bot:', '')).toEqual([]);
+    });
+    it('leaves every other marker unchanged, whoever wrote it', () => {
+      expect(trustUhuMarker(['scs'], `@anna:${hs}`, hs)).toEqual(['scs']);
+      expect(trustUhuMarker([], undefined, hs)).toEqual([]);
     });
   });
 
