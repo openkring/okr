@@ -1,0 +1,116 @@
+import { TestBed } from '@angular/core/testing';
+import { arrayRemove } from 'firebase/firestore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ActivityService } from '@okr/activity-data-access';
+import { ENV } from '@okr/shared-config';
+import { FirestoreService } from '@okr/shared-data-access';
+import { I18nService } from '@okr/shared-i18n';
+import { AddressModel } from '@okr/shared-models';
+import { AlertService } from '@okr/shared-util-angular';
+
+import { AddressService } from './address.service';
+
+/** Spec 1.193 I2: every non-postal write decides on the STORED row, never on the client copy. */
+describe('AddressService (shared rows)', () => {
+  let service: AddressService;
+  const firestore = {
+    readModelOnce: vi.fn(),
+    updateModel: vi.fn(async (_c: string, m: AddressModel) => m.okey),
+    updateFields: vi.fn(async (_c: string, key: string) => key),
+    createModel: vi.fn<(collection: string, model: AddressModel) => Promise<string>>(async () => 'copy'),
+    deleteModel: vi.fn(async () => 'x'),
+    getDataOnce: vi.fn(async () => []),
+  };
+  const alert = { error: vi.fn() };
+  const i18n = { translateAll: (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => k])) };
+
+  const email = (over: Partial<AddressModel> = {}): AddressModel => Object.assign(new AddressModel('scs'), {
+    okey: 'a1', parentKey: 'person.p2', addressChannel: 'email', email: 'a@x.ch', tenants: ['scs'], ...over,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ENV, useValue: { tenantId: 'scs' } },
+        { provide: FirestoreService, useValue: firestore },
+        { provide: ActivityService, useValue: { log: vi.fn() } },
+        { provide: I18nService, useValue: i18n },
+        { provide: AlertService, useValue: alert },
+      ],
+    });
+    service = TestBed.inject(AddressService);
+  });
+
+  describe('update', () => {
+    it('writes in place with the stored tenants and provenance, not the stale copy', async () => {
+      firestore.readModelOnce.mockResolvedValue(email({ tenants: ['scs', 'kring'], collectedBy: ['kring'] }));
+      await service.update(email({ isFavorite: true }), { personKey: 'p2' } as never);
+      const written = firestore.updateModel.mock.calls[0][1] as AddressModel;
+      expect(written.tenants).toEqual(['scs', 'kring']);
+      expect(written.collectedBy).toEqual(['kring']);
+      expect(firestore.createModel).not.toHaveBeenCalled();
+    });
+
+    it('forks when the stored row became shared and the value changes', async () => {
+      firestore.readModelOnce.mockResolvedValue(email({ tenants: ['scs', 'kring'] }));
+      const key = await service.update(email({ email: 'b@x.ch' }), { personKey: 'p1' } as never);
+      expect(key).toBe('copy');
+      const copy = firestore.createModel.mock.calls[0][1] as AddressModel;
+      expect(copy.tenants).toEqual(['scs']);
+      expect(firestore.updateFields).toHaveBeenCalledWith('addresses', 'a1', { tenants: arrayRemove('scs') }, 'update_error');
+      expect(firestore.updateModel).not.toHaveBeenCalled();
+    });
+
+    it('does not write when the stored row cannot be read', async () => {
+      firestore.readModelOnce.mockResolvedValue(undefined);
+      expect(await service.update(email({ email: 'b@x.ch' }))).toBeUndefined();
+      expect(firestore.updateModel).not.toHaveBeenCalled();
+      expect(alert.error).toHaveBeenCalledWith('update_error');
+    });
+
+    it('writes a postal row as before, without a stored read', async () => {
+      await service.update(email({ addressChannel: 'postal', email: '', tenants: ['scs', 'kring'] }));
+      expect(firestore.readModelOnce).not.toHaveBeenCalled();
+      expect(firestore.updateModel).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('toggleFavorite', () => {
+    it('writes only the flag', async () => {
+      await service.toggleFavorite(email({ isFavorite: false, tenants: ['scs'] }));
+      expect(firestore.updateFields).toHaveBeenCalledWith('addresses', 'a1', { isFavorite: true }, 'favorite_enable_error', 'favorite_enable_conf');
+      expect(firestore.updateModel).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('delete', () => {
+    it('detaches this tenant when the stored row has another one, even if the copy does not', async () => {
+      firestore.readModelOnce.mockResolvedValue(email({ tenants: ['scs', 'kring'] }));
+      await service.delete(email({ tenants: ['scs'] }));
+      expect(firestore.updateFields).toHaveBeenCalledWith('addresses', 'a1', { tenants: arrayRemove('scs') }, 'delete_error', 'delete_conf');
+      expect(firestore.deleteModel).not.toHaveBeenCalled();
+    });
+
+    it('archives the stored row when this tenant is its last one', async () => {
+      firestore.readModelOnce.mockResolvedValue(email({ tenants: ['scs'] }));
+      await service.delete(email({ tenants: ['scs', 'kring'] }));
+      expect(firestore.updateFields).toHaveBeenCalledWith('addresses', 'a1', { isArchived: true }, 'delete_error', 'delete_conf');
+    });
+
+    it('writes nothing when the stored row is gone', async () => {
+      firestore.readModelOnce.mockResolvedValue(undefined);
+      await service.delete(email());
+      expect(firestore.updateFields).not.toHaveBeenCalled();
+      expect(alert.error).toHaveBeenCalledWith('delete_error');
+    });
+
+    it('archives a postal row for every tenant, as before', async () => {
+      await service.delete(email({ addressChannel: 'postal', tenants: ['scs', 'kring'] }));
+      expect(firestore.readModelOnce).not.toHaveBeenCalled();
+      const archived = firestore.updateModel.mock.calls[0][1] as AddressModel;
+      expect(archived).toMatchObject({ isArchived: true, isFavorite: false, tenants: ['scs', 'kring'] });
+    });
+  });
+});
