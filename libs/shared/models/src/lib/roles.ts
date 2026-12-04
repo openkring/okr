@@ -15,6 +15,7 @@ export type Roles = {
   admin?: boolean;
   kiosk?: boolean;
   tripAdmin?: boolean;         // adds, corrects and backdates Logbuch trips (no 15-min window)
+  uhuModerator?: boolean;     // moderates UHU (Users Help Users) across clubs; set only by the operator
   auditor?: boolean;          // read-only access to closed accounting periods (Revisor)
 };
 

@@ -44,6 +44,8 @@ export class UhuHelperModel implements OkrModel, SearchableModel {
   public ratingCount = 0; // trigger-maintained
   public ratingSum = 0; // trigger-maintained; average shown from 3 ratings on
   public conductAcceptedAt = ''; // StoreDateTime of accepting the UHU rules
+  public partnerKey = ''; // FK -> partners doc; set only by the operator (setUhuHelperPartner), '' = no partner
+  public partnerName = ''; // display copy of the partner's name, set together with partnerKey
   public createdAt = '';
 }
 
@@ -113,7 +115,7 @@ export const UhuRatingQueueCollection = 'uhu-rating-queue'; // functions only: p
 export const UhuRatedCollection = 'uhu-rated'; // functions only: marks requests already rated
 
 export type UhuEntryKind = 'video' | 'guide';
-export type UhuEntryState = 'draft' | 'published' | 'hidden';
+export type UhuEntryState = 'draft' | 'review' | 'published' | 'hidden';
 
 export class UhuLibraryEntryModel implements OkrModel, SearchableModel, TaggedModel {
   public okey = DEFAULT_KEY;
@@ -141,6 +143,7 @@ export class UhuLibraryEntryModel implements OkrModel, SearchableModel, TaggedMo
   public createdAt = '';
   public publishedAt = '';
   public updatedAt = '';
+  public reviewNote = ''; // moderator's reason when a submitted entry is returned to draft; up to 500 characters
 }
 
 export const UhuLibraryCollection = 'uhu-library';

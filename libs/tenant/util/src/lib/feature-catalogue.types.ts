@@ -101,6 +101,11 @@ export interface FeatureBlock {
    * confirmation when the block is switched ON. Switching off never asks.
    */
   remarks?: string;
+  /**
+   * true ⇒ a tenant's first feature save switches this block on (with its `dependsOn`). A tenant
+   * admin may still switch it off afterwards.
+   */
+  defaultOn?: boolean;
 }
 
 /** Per-block rollout document, `feature-rollout/{blockId}`. */

@@ -6,7 +6,7 @@ import { BaseProperty, OkrModel, NamedModel, SearchableModel, TaggedModel } from
  * is NOT logged in. The former 'none' meant the same as 'public' and was merged into it on 2026-11-22 (all
  * sections and menu items migrated); readers still treat a stray legacy 'none' as 'public' (see hasRole).
  */
-export type RoleName = 'anonymous' | 'registered' | 'privileged' | 'contentAdmin' | 'resourceAdmin' | 'memberAdmin' | 'eventAdmin' | 'treasurer' | 'admin' | 'public' | 'groupAdmin' | 'kiosk' | 'tripAdmin' | 'auditor' | 'tester';
+export type RoleName = 'anonymous' | 'registered' | 'privileged' | 'contentAdmin' | 'resourceAdmin' | 'memberAdmin' | 'eventAdmin' | 'treasurer' | 'admin' | 'public' | 'groupAdmin' | 'kiosk' | 'tripAdmin' | 'auditor' | 'tester' | 'uhuModerator';
 
 /** How a tenant's main menu is laid out; absent on the root document means 'left'. */
 export type MenuType = 'left' | 'right' | 'top' | 'segmented' | 'static';
