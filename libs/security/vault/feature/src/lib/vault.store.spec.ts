@@ -4,12 +4,25 @@ import { ModalController, ToastController } from '@ionic/angular';
 import { BehaviorSubject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
+/** When set, every decryptItem waits for this promise first (to hold a decryption «in flight»). */
+const gate = vi.hoisted(() => ({ decrypt: undefined as Promise<void> | undefined }));
+vi.mock('@okr/security-vault-util', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@okr/security-vault-util')>();
+  return {
+    ...actual,
+    decryptItem: async (...a: Parameters<typeof actual.decryptItem>) => {
+      if (gate.decrypt) await gate.decrypt;
+      return actual.decryptItem(...a);
+    },
+  };
+});
+
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { UserKeysModel, VaultModel, type VaultShareModel } from '@okr/shared-models';
 import { PasskeyPrfService, UserKeysService, VaultService, type VaultItemDoc } from '@okr/security-vault-data-access';
 import {
-  createAccountKeys, createVaultKey, encryptItem, grantShare, sealKeyset, wrapAukWithPassword, type VaultItemPayload,
+  createAccountKeys, createVaultKey, encryptItem, grantShare, sealKeyset, wrapAukWithPassword, wrapAukWithPrf, type VaultItemPayload,
 } from '@okr/security-vault-util';
 
 import { VAULT_LOCKED_ROLE, VaultStore } from './vault.store';
@@ -31,7 +44,11 @@ async function fixture() {
   keys.identityPublicKey = keyset.publicKeys.identity;
   keys.signingPublicKey = keyset.publicKeys.signing;
   keys.keyset = await sealKeyset(keyset, auk);
-  keys.aukWraps = { password: await wrapAukWithPassword(auk, PASSWORD, FAST) };
+  const prfOutput = crypto.getRandomValues(new Uint8Array(32)).buffer;
+  keys.aukWraps = {
+    password: await wrapAukWithPassword(auk, PASSWORD, FAST),
+    'passkey:cred1': await wrapAukWithPrf(auk, prfOutput.slice(0), 'cred1'),
+  };
 
   const vault = Object.assign(new VaultModel(TENANT), { okey: VK, keyEpoch: 2, memberPersonKeys: [ME], ownerKey: ME, createdBy: ME });
   const vaultKey = createVaultKey();
@@ -48,7 +65,7 @@ async function fixture() {
   const freshI2 = await item('i2', vaultKey, 2); // what the server holds
   const good3 = await item('i3', vaultKey, 2);
   const tampered: VaultItemDoc = { ...good3, ciphertext: (good3.ciphertext[0] === 'A' ? 'B' : 'A') + good3.ciphertext.slice(1) };
-  return { keys, vault, share, docs: [current, stale, tampered], freshI2 };
+  return { keys, vault, share, docs: [current, stale, tampered], freshI2, prfOutput };
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -81,9 +98,11 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     newItemKey: vi.fn(() => 'new1'),
   };
   const userKeysService = {
-    mine: vi.fn(async () => f.keys),
-    of: vi.fn(async () => ({ [ME]: f.keys })),
+    mine: vi.fn(async (): Promise<UserKeysModel | undefined> => f.keys),
+    of: vi.fn(async (): Promise<Record<string, UserKeysModel>> => ({ [ME]: f.keys })),
+    create: vi.fn(async () => undefined),
   };
+  const prfService = { evaluate: vi.fn(), isAvailable: vi.fn(async () => false) };
   const modalController = { create: vi.fn(async () => modal) };
   const toastController = { create: vi.fn(async () => toast) };
   const app = await createApplication({
@@ -92,13 +111,17 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
       { provide: AppStore, useValue: { currentUser: signal({ personKey: ME }), tenantId: signal(TENANT) } },
       { provide: VaultService, useValue: vaultService },
       { provide: UserKeysService, useValue: userKeysService },
-      { provide: PasskeyPrfService, useValue: { evaluate: vi.fn(), isAvailable: vi.fn(async () => false) } },
+      { provide: PasskeyPrfService, useValue: prfService },
       { provide: ModalController, useValue: modalController },
       { provide: ToastController, useValue: toastController },
       { provide: I18nService, useValue: { translateAll: (k: Record<string, string>) => Object.fromEntries(Object.keys(k).map((n) => [n, () => `t:${n}`])) } },
     ],
   });
-  return { store: app.injector.get(VaultStore), vaultService, userKeysService, modal, modalController, toastController, toast };
+  const store = app.injector.get(VaultStore);
+  // the sign-in effect reads the key status once; wait for it so per-test mocks are not consumed by it
+  await vi.waitFor(() => expect(userKeysService.mine).toHaveBeenCalled());
+  await vi.waitFor(() => expect(store.status()).toBe('locked'));
+  return { store, vaultService, userKeysService, prfService, modal, modalController, toastController, toast };
 }
 
 describe('VaultStore', () => {
@@ -124,6 +147,95 @@ describe('VaultStore', () => {
     expect(await store.unlockWithPassword(PASSWORD)).toBe(false);
     expect(store.status()).toBe('noKeys');
     expect(store.lastError()).toBe('noKeys');
+  });
+
+  it('lock() during an unlock that has not resolved yet: stays locked, nothing opened, no key kept', async () => {
+    const f = await fixture();
+    const { store, vaultService, userKeysService } = await setup(f);
+    let release!: (k: UserKeysModel) => void;
+    userKeysService.mine.mockImplementationOnce(() => new Promise<UserKeysModel>((r) => (release = r)));
+
+    const unlocking = store.unlockWithPassword(PASSWORD);
+    store.lock(); // e.g. sign-out while Argon2 runs
+    release(f.keys);
+
+    expect(await unlocking).toBe(false);
+    expect(store.status()).toBe('locked');
+    expect(vaultService.listMyVaults).not.toHaveBeenCalled();
+    expect(store.heldSecrets()).toEqual({ decrypted: 0, vaultKeys: 0, auk: false, keyset: false, modals: 0 });
+  });
+
+  it('a late passkey unlock after a password unlock is discarded and does not close an open modal', async () => {
+    const f = await fixture();
+    const { store, prfService, vaultService, modal } = await setup(f);
+    let answer!: (r: { credentialId: string; output: ArrayBuffer }) => void;
+    prfService.evaluate.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+
+    const passkey = store.unlockWithPasskey();
+    await vi.waitFor(() => expect(prfService.evaluate).toHaveBeenCalled());
+    expect(await store.unlockWithPassword(PASSWORD)).toBe(true);
+    void store.editItem(VK, undefined, class FakeEditModal {});
+    await vi.waitFor(() => expect(modal.present).toHaveBeenCalled());
+
+    answer({ credentialId: 'cred1', output: f.prfOutput.slice(0) });
+    expect(await passkey).toBe(false);
+    expect(store.status()).toBe('unlocked');
+    expect(modal.dismiss).not.toHaveBeenCalled();
+    expect(vaultService.listMyVaults).toHaveBeenCalledTimes(1);
+  });
+
+  it('a key read error leaves the status unchanged and sets lastError «offline» (never a false «noKeys»)', async () => {
+    const f = await fixture();
+    const { store, userKeysService } = await setup(f);
+    userKeysService.mine.mockRejectedValue(new Error('unavailable'));
+
+    expect(await store.unlockWithPassword(PASSWORD)).toBe(false);
+    expect(store.status()).toBe('locked');
+    expect(store.lastError()).toBe('offline');
+
+    await store.refreshKeyStatus();
+    expect(store.status()).toBe('locked');
+    expect(store.lastError()).toBe('offline');
+  });
+
+  it('setupKeys refuses when the person already has keys, and when the keys cannot be read', async () => {
+    const f = await fixture();
+    const { store, userKeysService } = await setup(f);
+    expect(await store.setupKeys(PASSWORD, 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z')).toBe(false);
+    expect(store.lastError()).toBe('keysExist');
+
+    userKeysService.mine.mockRejectedValueOnce(new Error('unavailable'));
+    expect(await store.setupKeys(PASSWORD, 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z')).toBe(false);
+    expect(store.lastError()).toBe('offline');
+    expect(userKeysService.create).not.toHaveBeenCalled();
+    expect(store.status()).toBe('locked');
+  });
+
+  it('a failed read of the granter key marks the vault «unavailable», not «broken»', async () => {
+    const f = await fixture();
+    const { store, userKeysService } = await setup(f);
+    userKeysService.of.mockRejectedValue(new Error('unavailable'));
+    await store.unlockWithPassword(PASSWORD);
+    await vi.waitFor(() => expect(store.vaultAccess()[VK]).toBe('unavailable'));
+    expect(store.items().size).toBe(0);
+  });
+
+  it('lock() while a decryption is in flight: no plaintext is cached or shown afterwards', async () => {
+    const f = await fixture();
+    const { store, vaultService } = await setup(f);
+    let open!: () => void;
+    gate.decrypt = new Promise<void>((r) => (open = r));
+    try {
+      await store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(vaultService.items).toHaveBeenCalled());
+      store.lock();
+      open();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(store.heldSecrets().decrypted).toBe(0);
+      expect(store.items().size).toBe(0);
+    } finally {
+      gate.decrypt = undefined;
+    }
   });
 
   it('an item at an older epoch is «stale» and re-read from the server; a tampered item is «broken», the rest decrypt', async () => {

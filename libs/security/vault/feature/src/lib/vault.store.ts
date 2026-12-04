@@ -20,7 +20,7 @@ export type VaultStatus = 'noKeys' | 'locked' | 'unlocked';
 /** A decrypted item, or why it is not: `stale` = other keyEpoch, being re-read; `broken` = fails to decrypt. */
 export type VaultItemValue = VaultItemPayload | 'stale' | 'broken';
 /** Per vault: `pending` = no share for me yet (§6.2), `stale` = share of another epoch, `broken` = share does not verify. */
-export type VaultAccess = 'loading' | 'ok' | 'pending' | 'stale' | 'broken';
+export type VaultAccess = 'loading' | 'ok' | 'pending' | 'stale' | 'broken' | 'unavailable';
 export type VaultError =
   | 'password' // wrong password or recovery code (Review Focus 1)
   | 'noKeys' // no account keys yet: set up first
@@ -29,6 +29,8 @@ export type VaultError =
   | 'cancelled' // the passkey ceremony was cancelled
   | 'conflict' // the vault was rotated meanwhile; the save was refused
   | 'notUnlocked'
+  | 'offline' // keys could not be read (offline, App Check): nothing is decided from a failed read
+  | 'keysExist' // setup refused: this person already has account keys
   | 'failed';
 
 export interface VaultItemMeta {
@@ -265,7 +267,7 @@ export const VaultStore = signalStore(
       patchState(store, { items, itemMeta });
     }
 
-    async function decryptOne(vaultKey: string, doc: VaultItemDoc, key: { key: Uint8Array; epoch: number }): Promise<VaultItemValue> {
+    async function decryptOne(vaultKey: string, doc: VaultItemDoc, key: { key: Uint8Array; epoch: number }, gen: number): Promise<VaultItemValue> {
       const cached = s.decrypted.get(doc.okey);
       if (cached && cached.ct === doc.ciphertext && cached.iv === doc.iv && cached.epoch === doc.keyEpoch && doc.keyEpoch === key.epoch) return cached.value;
       if (doc.keyEpoch !== key.epoch) return 'stale';
@@ -275,6 +277,8 @@ export const VaultStore = signalStore(
       } catch {
         value = 'broken';
       }
+      // locked while decrypting: the plaintext is neither cached nor returned
+      if (gen !== s.generation) return 'broken';
       s.decrypted.set(doc.okey, { ct: doc.ciphertext, iv: doc.iv, epoch: doc.keyEpoch, value });
       return value;
     }
@@ -287,7 +291,7 @@ export const VaultStore = signalStore(
       const meta: Record<string, VaultItemMeta> = {};
       await Promise.all(
         docs.map(async (d) => {
-          values.set(d.okey, await decryptOne(vaultKey, d, key));
+          values.set(d.okey, await decryptOne(vaultKey, d, key, gen));
           meta[d.okey] = { vaultKey, keyEpoch: d.keyEpoch, updatedAt: d.updatedAt, updatedBy: d.updatedBy };
         }),
       );
@@ -338,7 +342,13 @@ export const VaultStore = signalStore(
         if (!share) access = 'pending';
         else if (share.keyEpoch !== vault.keyEpoch) access = 'stale';
         else {
-          const granter = (await store.userKeysService.of([share.grantedBy]))[share.grantedBy];
+          let granters: Record<string, UserKeysModel>;
+          try {
+            granters = await store.userKeysService.of([share.grantedBy]);
+          } catch {
+            throw new VaultRefusal('offline');
+          }
+          const granter = granters[share.grantedBy];
           if (granter && s.keyset && gen === s.generation) {
             key = await openShare({
               share, me: s.keyset, myPersonKey: s.personKey, granterSigningKey: granter.signingPublicKey,
@@ -347,8 +357,9 @@ export const VaultStore = signalStore(
             access = 'ok';
           }
         }
-      } catch {
-        access = 'broken';
+      } catch (e) {
+        // a failed read is not a broken share: shown as unavailable, retried on the next vault snapshot or unlock
+        access = e instanceof VaultRefusal && e.kind === 'offline' ? 'unavailable' : 'broken';
       } finally {
         if (s.opening.get(vk) === vault.keyEpoch) s.opening.delete(vk);
       }
@@ -405,13 +416,32 @@ export const VaultStore = signalStore(
 
     // ---------- unlock ----------
 
+    /** Thrown when a lock or another person's sign-in overtook a running unlock / setup. */
+    class Superseded extends Error {}
+
+    /** Reads the person's keys strictly; a read error becomes the refusal 'offline'. */
+    async function readMine(personKey: string): Promise<UserKeysModel | undefined> {
+      try {
+        return await store.userKeysService.mine(personKey);
+      } catch {
+        throw new VaultRefusal('offline');
+      }
+    }
+
     async function unlock(getAuk: (k: UserKeysModel, tenantId: string) => Promise<Uint8Array>): Promise<boolean> {
       if (store.status() === 'unlocked') return true;
+      const gen = s.generation;
       const { personKey, tenantId } = context();
+      // a lock (sign-out, auto-lock, another unlock that won) or a person change since the start voids this unlock
+      const check = () => {
+        if (gen !== s.generation || context().personKey !== personKey) throw new Superseded();
+      };
       patchState(store, { isBusy: true, lastError: undefined });
+      let superseded = false;
       try {
         if (!personKey) throw new VaultRefusal('noKeys');
-        const keys = await store.userKeysService.mine(personKey);
+        const keys = await readMine(personKey);
+        check();
         if (!keys) {
           patchState(store, { status: 'noKeys' });
           throw new VaultRefusal('noKeys');
@@ -419,7 +449,9 @@ export const VaultStore = signalStore(
         const auk = await getAuk(keys, tenantId);
         let keyset: UnlockedKeyset;
         try {
+          check();
           keyset = await openKeyset(keys.keyset, auk, publicKeysOf(keys));
+          check();
         } catch (e) {
           auk.fill(0);
           throw e;
@@ -427,11 +459,15 @@ export const VaultStore = signalStore(
         enterUnlocked(keyset, auk, personKey, tenantId);
         return true;
       } catch (e) {
+        if (e instanceof Superseded) {
+          superseded = true;
+          return false;
+        }
         // never log the error object of a crypto failure in detail: it is enough to know the kind
         patchState(store, { lastError: errorKind(e) });
         return false;
       } finally {
-        patchState(store, { isBusy: false });
+        if (!superseded) patchState(store, { isBusy: false });
       }
     }
 
@@ -519,11 +555,22 @@ export const VaultStore = signalStore(
        * code, written to userKeys; the vault is unlocked afterwards. The caller validated both secrets.
        */
       async setupKeys(password: string, recoveryCode: string): Promise<boolean> {
+        const gen = s.generation;
         const { personKey, tenantId } = context();
         if (!personKey) return false;
+        const check = () => {
+          if (gen !== s.generation || context().personKey !== personKey) throw new Superseded();
+        };
         patchState(store, { isBusy: true, lastError: undefined });
         let auk: Uint8Array | undefined;
+        let superseded = false;
         try {
+          // never overwrite existing keys: every share wrapped to them would become unopenable
+          if (await readMine(personKey)) {
+            patchState(store, { status: store.status() === 'unlocked' ? 'unlocked' : 'locked' });
+            throw new VaultRefusal('keysExist');
+          }
+          check();
           const created = await createAccountKeys();
           auk = created.auk;
           const [keyset, pw, rc] = await Promise.all([
@@ -531,6 +578,7 @@ export const VaultStore = signalStore(
             wrapAukWithPassword(auk, password),
             wrapAukWithRecovery(auk, recoveryCode),
           ]);
+          check();
           const k = new UserKeysModel(tenantId);
           k.okey = personKey;
           k.identityPublicKey = created.keyset.publicKeys.identity;
@@ -538,14 +586,19 @@ export const VaultStore = signalStore(
           k.keyset = keyset;
           k.aukWraps = { [PASSWORD_WRAP]: pw, [RECOVERY_WRAP]: rc };
           await store.userKeysService.create(k);
+          check();
           enterUnlocked(created.keyset, auk, personKey, tenantId);
           return true;
         } catch (e) {
           auk?.fill(0);
+          if (e instanceof Superseded) {
+            superseded = true;
+            return false;
+          }
           patchState(store, { lastError: errorKind(e) });
           return false;
         } finally {
-          patchState(store, { isBusy: false });
+          if (!superseded) patchState(store, { isBusy: false });
         }
       },
 
@@ -555,11 +608,13 @@ export const VaultStore = signalStore(
           patchState(store, { lastError: 'notUnlocked' });
           return false;
         }
+        const gen = s.generation;
         try {
           const r = await store.prfService.evaluate(undefined, await VAULT_PRF_SALT(s.tenantId));
           if (!r) throw new VaultRefusal('noPrf');
           try {
-            if (!s.auk) throw new VaultRefusal('notUnlocked');
+            // locked during the ceremony: wrap nothing
+            if (gen !== s.generation || !s.auk) throw new VaultRefusal('notUnlocked');
             const w = await wrapAukWithPrf(s.auk, r.output, r.credentialId);
             await store.userKeysService.addWrap(s.personKey, passkeyWrapId(r.credentialId), w);
           } finally {
@@ -574,10 +629,32 @@ export const VaultStore = signalStore(
 
       /** Reads whether the person has account keys yet (`noKeys` vs `locked`); no effect while unlocked. */
       async refreshKeyStatus(): Promise<void> {
+        const gen = s.generation;
         const { personKey } = context();
         if (store.status() === 'unlocked') return;
-        const keys = personKey ? await store.userKeysService.mine(personKey).catch(() => undefined) : undefined;
-        if (store.status() !== 'unlocked') patchState(store, { status: keys ? 'locked' : 'noKeys' });
+        if (!personKey) {
+          patchState(store, { status: 'noKeys' });
+          return;
+        }
+        let keys: UserKeysModel | undefined;
+        try {
+          keys = await store.userKeysService.mine(personKey);
+        } catch {
+          // a failed read decides nothing: the status stays as it is
+          patchState(store, { lastError: 'offline' });
+          return;
+        }
+        if (gen === s.generation && context().personKey === personKey && store.status() !== 'unlocked') {
+          patchState(store, { status: keys ? 'locked' : 'noKeys' });
+        }
+      },
+
+      /**
+       * How many secrets the store still holds — counts only, never values. For tests and diagnostics:
+       * after lock() everything is 0 / false.
+       */
+      heldSecrets(): { decrypted: number; vaultKeys: number; auk: boolean; keyset: boolean; modals: number } {
+        return { decrypted: s.decrypted.size, vaultKeys: s.vaultKeys.size, auk: !!s.auk, keyset: !!s.keyset, modals: s.modals.size };
       },
 
       lock,

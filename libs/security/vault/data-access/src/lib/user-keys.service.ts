@@ -18,21 +18,33 @@ export class UserKeysService {
   private readonly firestoreService = inject(FirestoreService);
   private readonly env = inject(ENV);
 
-  /** The person's own keys, read from the server when online; undefined when there are none yet. */
+  /**
+   * The person's own keys, a strict SERVER read: undefined = the server says there are none; a read
+   * error (offline, cold cache, App Check denial) REJECTS — it must never look like «no keys», or the
+   * UI would offer a setup that overwrites the real keys.
+   */
   public async mine(personKey: string): Promise<UserKeysModel | undefined> {
     if (!personKey) return undefined;
-    return this.firestoreService.readModelOnce<UserKeysModel>(UserKeysCollection, personKey);
+    return this.readStrict(personKey);
   }
 
-  /** Other people's keys (public parts are what callers use), keyed by personKey; missing persons are left out. */
+  /**
+   * Other people's keys (callers use the public parts), keyed by personKey; persons without keys are
+   * left out. Strict like {@link mine}: a read error rejects instead of dropping the person.
+   */
   public async of(personKeys: string[]): Promise<Record<string, UserKeysModel>> {
     const unique = [...new Set(personKeys.filter((k) => !!k))];
-    const read = await Promise.all(unique.map((k) => this.firestoreService.readModelOnce<UserKeysModel>(UserKeysCollection, k)));
+    const read = await Promise.all(unique.map((k) => this.readStrict(k)));
     const out: Record<string, UserKeysModel> = {};
     read.forEach((m, i) => {
       if (m) out[unique[i]] = m;
     });
     return out;
+  }
+
+  private async readStrict(personKey: string): Promise<UserKeysModel | undefined> {
+    const k = await this.firestoreService.readObjectStrict<UserKeysModel>(`${UserKeysCollection}/${personKey}`);
+    return k ? { ...k, okey: personKey } : undefined;
   }
 
   /**
