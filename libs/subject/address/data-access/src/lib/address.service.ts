@@ -59,16 +59,22 @@ export class AddressService {
    * @returns an Observable of the new or existing address or undefined if the operation failed
    */
   public async create(address: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
+    const key = await this.insert(address, currentUser);
+    // the new doc's key is only known now — demote against it, not against the empty okey
+    if (key) await this.demoteOtherFavorites({ ...address, okey: key }, currentUser);
+    return key;
+  }
+
+  /** Writes a new address row without touching other rows' favorites (the fork must not demote). */
+  private async insert(address: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
     normalizeAddressValue(address);
     address.index = getAddressIndex(address);
     const key = await this.firestoreService.createModel<AddressModel>(AddressCollection, address,
       this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${address.addressChannel}/${getAddressValueByChannel(address)}`;
     void this.activityService.log('address', 'create', currentUser, payload);
-    // the new doc's key is only known now — demote against it, not against the empty okey
-    if (key) await this.demoteOtherFavorites({ ...address, okey: key }, currentUser);
     return key;
-}
+  }
 
  /**
    * Return an Observable of an Address by uid from the database.
@@ -90,9 +96,7 @@ export class AddressService {
     address.index = getAddressIndex(address);
     // A row other tenants also hold must not change for them (spec 1.193): this tenant gets its own
     // copy and the stored row loses only this tenant. The owner of the data edits the shared row itself.
-    if (address.okey && isSharedRow(address, this.env.tenantId) && !isOwnAddress(address, currentUser)) {
-      return this.forkSharedRow(address, currentUser);
-    }
+    if (this.mustFork(address, currentUser)) return this.forkSharedRow(address, currentUser);
     const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, address, false, 
       this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const value = getAddressValueByChannel(address);
@@ -102,22 +106,31 @@ export class AddressService {
     return key;
   }
 
+  /** A row other tenants hold, edited by someone who is not its owner: it must fork, not change in place. */
+  private mustFork(address: AddressModel, currentUser?: UserModel): boolean {
+    return !!address.okey && isSharedRow(address, this.env.tenantId) && !isOwnAddress(address, currentUser);
+  }
+
   /**
-   * Gives this tenant its own copy of a shared row and detaches it from the stored one.
-   * The detach runs on the row as stored (not the edited model), so the write changes only `tenants`
-   * and the `selfDetach()` rule admits it. The server trigger may merge the copy into an equal row.
+   * The single fork path (update, toggleFavorite, demoteOtherFavorites). Gives this tenant its own copy of a
+   * shared row and detaches it from the stored one. Order: copy first (a failure loses nothing), then the
+   * detach on the row as stored (so only `tenants` changes and the `selfDetach()` rule admits it), then — only
+   * if the copy is a favorite — demote this tenant's other favorites, when the stored row is already out of
+   * the tenant's query. The copy is written without demoting: demoting before the detach would hit the shared row.
+   * The server trigger may merge the copy into an equal row.
    */
   private async forkSharedRow(edited: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
     const stored = await firstValueFrom(this.read(edited.okey));
     const copy: AddressModel = { ...edited, okey: '', tenants: [this.env.tenantId], collectedBy: [this.env.tenantId] };
-    const key = await this.create(copy, currentUser);
+    const key = await this.insert(copy, currentUser);
     if (!key) return undefined;
-    if (stored) {
-      await this.firestoreService.deleteModel<AddressModel>(AddressCollection, stored,
-        undefined, this.i18n.delete_error(), currentUser);
-    }
+    if (!stored) return key;
+    const detached = await this.firestoreService.deleteModel<AddressModel>(AddressCollection, stored,
+      undefined, this.i18n.delete_error(), currentUser);
+    if (!detached) return key;
     void this.activityService.log('address', 'update', currentUser,
-      `${edited.okey}: forked to ${key} (${edited.addressChannel} = ${getAddressValueByChannel(edited)})`);
+      `${edited.okey}: forked to ${key} (${edited.addressChannel})`);
+    if (copy.isFavorite) await this.demoteOtherFavorites({ ...copy, okey: key }, currentUser);
     return key;
   }
 
@@ -163,6 +176,7 @@ export class AddressService {
       payload = `${address.okey}: ${address.addressChannel} = fav enabled`;
     }
     address.isFavorite = !address.isFavorite; // toggle
+    if (this.mustFork(address, currentUser)) return this.forkSharedRow(address, currentUser);
     const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, address, false, conf, error, currentUser);
     void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
@@ -194,6 +208,10 @@ export class AddressService {
     const favorites = await this.firestoreService.getDataOnce<AddressModel>(AddressCollection, query, 'none');
     for (const other of favorites.filter((favorite) => favorite.okey !== address.okey)) {
       other.isFavorite = false;
+      if (this.mustFork(other, currentUser)) {   // a shared row never changes for the other tenants
+        await this.forkSharedRow(other, currentUser);
+        continue;
+      }
       await this.firestoreService.updateModel<AddressModel>(AddressCollection, other, false, undefined, undefined, currentUser);
       void this.activityService.log('address', 'update', currentUser,
         `${other.okey}: ${other.addressChannel} = fav disabled (superseded by ${address.okey})`);
