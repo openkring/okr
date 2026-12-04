@@ -1990,7 +1990,24 @@ service cloud.firestore {
     // number, written ONLY by the scheduled job (Admin SDK). `tenants` is the union of the tenants
     // with a city location for that municipality, so tenantRead() lets exactly those read it.
     match /energy-figures/{id}     { allow read: if tenantRead(); allow write: if false; }
-    match /memberships/{id}        { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    // memberships (1.195): a membership in a GROUP feeds groups.memberKeys (onMembershipDocWritten),
+    // which grants access to the group's shared list. So only a memberAdmin, a privileged user or
+    // one of the group's admins (groups.adminKeys) may create or change one — checked on both the
+    // stored and the new doc, so nobody turns an org membership into a group one or back. Org
+    // memberships (orgModelType absent or 'org') keep the plain tenant rule.
+    match /memberships/{id} {
+      function groupMembershipWriter(data) {
+        return data.get('orgModelType', 'org') != 'group'
+               || isPrivileged() || hasRole('memberAdmin')
+               || (callerPersonKey() != ''
+                   && callerPersonKey() in get(/databases/$(database)/documents/groups/$(data.get('orgKey', '-'))).data.get('adminKeys', []));
+      }
+      allow read: if tenantRead();
+      allow create, update: if tenantCreateOrDetach()
+                               && groupMembershipWriter(request.resource.data)
+                               && (resource == null || groupMembershipWriter(resource.data));
+      allow delete: if tenantDelete();
+    }
     match /ownerships/{id}         { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
     match /personal-rels/{id}      { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
     // persons: resurrection guard (spec 1.19 Phase 4) — the stripped PII fields

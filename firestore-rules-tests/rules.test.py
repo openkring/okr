@@ -441,6 +441,12 @@ seed("listItems/liDelC", list_item("Eier"))
 seed("listItems/liOpen", list_item("Offen", list_key="sOpen", group_key=""))
 seed("listItems/liT2",   list_item("Fremd", list_key="sT2", group_key="", tenants=("t2",)))
 # groupKey naming a group that does not exist, and a t2-only group whose memberKeys lists pA (a t1 user)
+# group memberships feed memberKeys (spec 1.195 §5): only memberAdmin / privileged / group admin write them
+def group_membership(member="pA", org="gList", org_type="group"):
+    return {"tenants": ["t1"], "isArchived": False, "memberKey": member, "memberModelType": "person",
+            "orgKey": org, "orgModelType": org_type, "memberName2": "x"}
+seed("memberships/mgA", group_membership())
+seed("memberships/moA", group_membership(org="o1", org_type="org"))
 seed("groups/gListT2", {"tenants": ["t2"], "name": "Liste t2", "memberKeys": ["pA"], "adminKeys": []})
 seed("listItems/liGone", list_item("Weg", list_key="sGone", group_key="gMissing"))
 seed("listItems/liFgn",  list_item("Fremdgruppe", list_key="sFgn", group_key="gListT2"))
@@ -1298,6 +1304,29 @@ single_cases = [
     ("1.195 userG2(t2) GET liOpen (t1) -> DENY", False, GET, "listItems/liOpen", jwt("uidG2"), None, None),
     ("1.195 member A(t1) GET liT2 -> DENY", False, GET, "listItems/liT2", A, None, None),
     ("1.195 anon GET liOpen -> DENY", False, GET, "listItems/liOpen", None, None, None),
+    # group memberships (memberKeys source): plain members may not join or edit; org memberships unchanged
+    ("1.195 member A CREATE own membership in gList -> DENY", False, POST, "memberships?documentId=mgNewA", A,
+     body(group_membership("pA")), None),
+    ("1.195 userL(no role) CREATE own membership in gList -> DENY", False, POST, "memberships?documentId=mgNewL",
+     jwt("uidL"), body(group_membership("pL")), None),
+    ("1.195 userL(no role) CREATE membership in a missing group -> DENY", False, POST, "memberships?documentId=mgNewX",
+     jwt("uidL"), body(group_membership("pL", org="gMissing")), None),
+    ("1.195 group admin E CREATE membership pL in gList -> ALLOW", True, POST, "memberships?documentId=mgNewE", E,
+     body(group_membership("pL")), None),
+    ("1.195 memberAdmin M CREATE membership pL in gList -> ALLOW", True, POST, "memberships?documentId=mgNewM", M,
+     body(group_membership("pL")), None),
+    ("1.195 privileged P CREATE membership pL in gList -> ALLOW", True, POST, "memberships?documentId=mgNewP", P,
+     body(group_membership("pL")), None),
+    ("1.195 member A CREATE org membership -> ALLOW (unchanged)", True, POST, "memberships?documentId=moNewA", A,
+     body(group_membership("pA", org="o1", org_type="org")), None),
+    ("1.195 member A PATCH mgA memberName2 -> DENY", False, PATCH, "memberships/mgA", A,
+     body({"memberName2": "y"}), ["memberName2"]),
+    ("1.195 member A PATCH moA (org) -> group gList -> DENY", False, PATCH, "memberships/moA", A,
+     body({"orgKey": "gList", "orgModelType": "group"}), ["orgKey", "orgModelType"]),
+    ("1.195 group admin E PATCH mgA memberName2 -> ALLOW", True, PATCH, "memberships/mgA", E,
+     body({"memberName2": "z"}), ["memberName2"]),
+    ("1.195 memberAdmin M PATCH mgA -> org o1 -> ALLOW", True, PATCH, "memberships/mgA", M,
+     body({"orgKey": "o1", "orgModelType": "org"}), ["orgKey", "orgModelType"]),
     # ── training courses (spec 1.132 §6.1) ────────────────────────────────────────
     # calevents: attendance / confirmation fields and courseKey are course-editor territory
     # (trainerKeys, responsibleKeys, admin of the course group, eventAdmin, privileged) on a
