@@ -272,8 +272,19 @@ export interface FileUrlInput {
   size?: unknown;
 }
 
-/** `fileUrl`: a member asks for a 5-min PUT (size ≤ 25 MB) or GET URL of one encrypted file. */
-export function fileUrlRefusal(c: VaultCaller, input: FileUrlInput, vault: VaultModel | undefined): Refusal | undefined {
+/**
+ * C1 (R35): a confirmed member — listed in memberPersonKeys AND holding a share at the vault's current keyEpoch.
+ * A pending person (listed by the trigger, no share yet) is not; nor is a member whose share is outdated.
+ */
+export function isConfirmedMember(c: VaultCaller, vault: VaultModel, callerShare: CallerShareInfo | undefined): boolean {
+  return (vault.memberPersonKeys ?? []).includes(c.personKey) && !!callerShare && callerShare.keyEpoch === vault.keyEpoch;
+}
+
+/**
+ * `fileUrl`: a member asks for a 5-min PUT (size ≤ 25 MB) or GET URL of one encrypted file. A PUT writes into the
+ * vault, so it needs a confirmed member (C1: `callerShare` = the caller's own share doc, undefined = none).
+ */
+export function fileUrlRefusal(c: VaultCaller, input: FileUrlInput, vault: VaultModel | undefined, callerShare?: CallerShareInfo): Refusal | undefined {
   if (c.impersonated) return refuse('failed-precondition', 'impersonated');
   if (!isDocKey(input.vaultKey) || !isDocKey(input.fileId)) return refuse('invalid-argument', 'vaultKey and fileId are required');
   if (input.mode !== 'put' && input.mode !== 'get') return refuse('invalid-argument', "mode must be 'put' or 'get'");
@@ -286,28 +297,39 @@ export function fileUrlRefusal(c: VaultCaller, input: FileUrlInput, vault: Vault
   const base = callerRefusal(c, vault.tenants);
   if (base) return base;
   if (!(vault.memberPersonKeys ?? []).includes(c.personKey)) return refuse('permission-denied', 'not a member');
+  if (input.mode === 'put' && !isConfirmedMember(c, vault, callerShare)) return refuse('permission-denied', 'no share at the current key');
   return undefined;
 }
 
-/** `deleteFile` (R24(3)): a member of the vault, in the caller's tenant, removes one encrypted file of that vault. */
-export function deleteFileRefusal(c: VaultCaller, input: Pick<FileUrlInput, 'vaultKey' | 'fileId'>, vault: VaultModel | undefined): Refusal | undefined {
+/**
+ * `deleteFile` (R24(3)): a confirmed member of the vault (C1), in the caller's tenant, removes one encrypted file of
+ * that vault. `callerShare` = the caller's own share doc (undefined = none).
+ */
+export function deleteFileRefusal(c: VaultCaller, input: Pick<FileUrlInput, 'vaultKey' | 'fileId'>, vault: VaultModel | undefined, callerShare?: CallerShareInfo): Refusal | undefined {
   if (c.impersonated) return refuse('failed-precondition', 'impersonated');
   if (!isDocKey(input.vaultKey) || !isDocKey(input.fileId)) return refuse('invalid-argument', 'vaultKey and fileId are required');
   if (!vault) return refuse('not-found', 'vault not found');
   const base = callerRefusal(c, vault.tenants);
   if (base) return base;
   if (!(vault.memberPersonKeys ?? []).includes(c.personKey)) return refuse('permission-denied', 'not a member');
+  if (!isConfirmedMember(c, vault, callerShare)) return refuse('permission-denied', 'no share at the current key');
   return undefined;
 }
 
-/** `pendingMembers` (§6.2): only a member of the vault, in the caller's tenant, learns who is waiting for access. */
+/**
+ * `pendingMembers` (§6.2): only a member of the vault, in the caller's tenant, learns who is waiting for access.
+ * I2: also the creator of a vault still at its first key — an admin who created an office vault is no member, and
+ * needs to know that no holder holds a share yet before finishing the vault with a fresh key.
+ */
 export function pendingMembersRefusal(c: VaultCaller, input: Pick<FileUrlInput, 'vaultKey'>, vault: VaultModel | undefined): Refusal | undefined {
   if (c.impersonated) return refuse('failed-precondition', 'impersonated');
   if (!isDocKey(input.vaultKey)) return refuse('invalid-argument', 'vaultKey is required');
   if (!vault) return refuse('not-found', 'vault not found');
   const base = callerRefusal(c, vault.tenants);
   if (base) return base;
-  if (!(vault.memberPersonKeys ?? []).includes(c.personKey)) return refuse('permission-denied', 'not a member');
+  // I2: the creator of a still unfinished vault (epoch 1, no recovery flag) checks which shares are missing
+  const isCreatorAtFirstKey = !!c.personKey && vault.createdBy === c.personKey && vault.keyEpoch === 1 && vault.hasRecoveryShare !== true;
+  if (!(vault.memberPersonKeys ?? []).includes(c.personKey) && !isCreatorAtFirstKey) return refuse('permission-denied', 'not a member');
   return undefined;
 }
 

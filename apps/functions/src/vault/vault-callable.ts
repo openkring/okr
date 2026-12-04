@@ -90,9 +90,18 @@ function shareDoc(s: ParsedShare, grantedBy: string, tenants: string[]): Record<
 
 // ---------------------------------------------------------------------------------------------
 
+/** The caller's own share doc in a vault (C1: confirmed member = share at the current keyEpoch); undefined = none. */
+async function callerShareOf(caller: VaultCaller, vaultKey: unknown): Promise<Record<string, unknown> | undefined> {
+  if (!caller.personKey || !isDocKey(vaultKey)) return undefined;
+  const s = await getFirestore().collection(VaultCollection).doc(vaultKey).collection(VaultShareSubcollection).doc(caller.personKey).get();
+  return s.exists ? s.data() : undefined;
+}
+
 async function fileUrl(caller: VaultCaller, data: VaultRequest): Promise<{ url: string; expiresAt: string; headers?: Record<string, string> }> {
   const vault = isDocKey(data.vaultKey) ? toVault(await getFirestore().collection(VaultCollection).doc(data.vaultKey).get()) : undefined;
-  fail(fileUrlRefusal(caller, data, vault), 'fileUrl', caller);
+  // a PUT writes into the vault: only a confirmed member (C1); a GET stays with every member
+  const share = data.mode === 'put' ? await callerShareOf(caller, data.vaultKey) : undefined;
+  fail(fileUrlRefusal(caller, data, vault, share), 'fileUrl', caller);
   const path = vaultFilePath(caller.tenantId, data.vaultKey as string, data.fileId as string);
   const expires = Date.now() + VAULT_FILE_URL_TTL_MS;
   const file = privateBucket().file(path);
@@ -111,7 +120,7 @@ async function fileUrl(caller: VaultCaller, data: VaultRequest): Promise<{ url: 
 /** Deletes `tenant/{t}/vault/{v}/{fileId}` in the private bucket — never anything outside that vault's folder. */
 async function deleteFileOp(caller: VaultCaller, data: VaultRequest): Promise<{ ok: true }> {
   const vault = isDocKey(data.vaultKey) ? toVault(await getFirestore().collection(VaultCollection).doc(data.vaultKey).get()) : undefined;
-  fail(deleteFileRefusal(caller, data, vault), 'deleteFile', caller);
+  fail(deleteFileRefusal(caller, data, vault, await callerShareOf(caller, data.vaultKey)), 'deleteFile', caller);
   const path = vaultFilePath(caller.tenantId, data.vaultKey as string, data.fileId as string);
   await privateBucket().file(path).delete({ ignoreNotFound: true });
   logger.info(`${CF_NAME}.deleteFile: vault ${String(data.vaultKey)}: file ${String(data.fileId)} deleted by ${caller.personKey}`);

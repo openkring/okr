@@ -2125,6 +2125,23 @@ service cloud.firestore {
     function isVaultMember(v) {
       return isVaultMemberOf(v, callerPersonKey());
     }
+    // C1 (R35): a CONFIRMED member is listed AND holds a share at the vault's current keyEpoch. A pending person
+    // (listed by the trigger, no share yet — e.g. a privileged user who made themselves a delegate) is not: they
+    // may neither read items nor write shares, items or the vault doc. get() sees the state BEFORE the request,
+    // so a rotating member (share at the old epoch, vault at the old epoch) is confirmed for the whole rotation.
+    function vaultSharePath(vk, sid) {
+      return /databases/$(database)/documents/vaults/$(vk)/shares/$(sid);
+    }
+    function isConfirmedMemberOf(vk, v, pk) {
+      return isVaultMemberOf(v, pk) && exists(vaultSharePath(vk, pk))
+        && get(vaultSharePath(vk, pk)).data.get('keyEpoch', 0) == v.keyEpoch;
+    }
+    // A share is written at the vault's current epoch, or at the next one only in the same write that raises the
+    // vault to it (rotation). A share at any other epoch would be a key the vault doc does not know.
+    function shareEpochOk(vk, v, d) {
+      return d.keyEpoch == v.keyEpoch
+        || (d.keyEpoch == v.keyEpoch + 1 && getAfter(vaultPath(vk)).data.keyEpoch == d.keyEpoch);
+    }
     // Trustee of the tenant: listed in vaultBackupKeys/{tenant}.trusteePersonKeys, and the caller's own tenant.
     function isTrusteeOf(tenantId, pk) {
       return pk != '' && tenantId in callerTenants() && exists(vaultBackupPath(tenantId))
@@ -2150,6 +2167,8 @@ service cloud.firestore {
     // Phase 1 office vaults have person holders only; the vault has no members until a function sets them.
     // An office vault's id is fixed, office_<responsibilityKey> (R32): one vault per office (6.5). A second create
     // then meets the existing doc, becomes an update and is denied (a non-member cannot update it).
+    // A personal vault's id is fixed too, person_<personKey> (I3): no personal vault can squat office_<k>, and a
+    // second personal vault of the same owner meets the first.
     function vaultCreateOk(vk, d) {
       let pk = callerPersonKey();
       return userExists() && pk != ''
@@ -2157,7 +2176,7 @@ service cloud.firestore {
         && d.createdBy == pk
         && d.get('handoverFrom', '') == '' && d.get('handoverUntil', '') == ''
         && (d.ownerKind == 'person'
-              ? d.ownerKey == pk && d.get('memberPersonKeys', []) == [pk]
+              ? d.ownerKey == pk && d.get('memberPersonKeys', []) == [pk] && vk == 'person_' + pk
               : d.ownerKind == 'responsibility' && d.get('memberPersonKeys', []).size() == 0
                 && isDocKey(d.ownerKey) && vk == 'office_' + d.ownerKey
                 && (holdsResponsibility(d.ownerKey, pk, d.tenants)
@@ -2165,11 +2184,19 @@ service cloud.firestore {
     }
     // A member edits the descriptive fields and rotates (keyEpoch only goes up); the server-only fields,
     // the owner and the tenants stay as they are.
-    function vaultUpdateOk(before, after) {
-      return isVaultMember(before)
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['name', 'icon', 'color', 'keyEpoch', 'needsRotation', 'hasRecoveryShare', 'updatedAt', 'isArchived', 'index', 'notes'])
-        && after.keyEpoch >= before.keyEpoch;
+    // needsRotation is cleared only by a rotation, i.e. together with a keyEpoch raise (C1: a member cannot just
+    // switch the flag off and keep a leaver's key alive).
+    // The creator of a vault who is no member (an admin creating an office vault, 6.5) may only flag the recovery
+    // share it has written (I2: hasRecoveryShare is claimed after the `_recovery` write, never up front).
+    function vaultUpdateOk(vk, before, after) {
+      let changed = after.diff(before).affectedKeys();
+      return (isConfirmedMemberOf(vk, before, callerPersonKey())
+          && changed.hasOnly(['name', 'icon', 'color', 'keyEpoch', 'needsRotation', 'hasRecoveryShare', 'updatedAt', 'isArchived', 'index', 'notes'])
+          && after.keyEpoch >= before.keyEpoch
+          && (before.needsRotation != true || after.needsRotation == true || after.keyEpoch > before.keyEpoch))
+        || (callerPersonKey() != '' && before.createdBy == callerPersonKey() && before.keyEpoch == 1
+          && changed.hasOnly(['hasRecoveryShare', 'updatedAt']) && after.hasRecoveryShare == true
+          && exists(vaultSharePath(vk, '_recovery')));
     }
     // Share target: a person in memberPersonKeys, or the tenant's recovery share.
     function shareTargetOk(v, sid) {
@@ -2183,15 +2210,25 @@ service cloud.firestore {
     }
     // Create: a member, or the vault's creator for the first key (an admin creating an office vault is not a member
     // and writes the recovery share and the holders' shares, 6.5). Update: members only.
+    // C1: a confirmed member only (a pending person cannot hand out a key of their own making), at the current or
+    // the rotation's new epoch (shareEpochOk). The creator's first-key path holds only while the vault is
+    // unfinished: epoch 1 and hasRecoveryShare not yet claimed (I2: the flag is set once every first share is in).
+    function creatorFirstKeyOk(v, pk, d) {
+      return pk != '' && v.createdBy == pk && v.keyEpoch == 1 && d.keyEpoch == 1 && v.get('hasRecoveryShare', false) != true;
+    }
     function shareCreateOk(vk, sid, d) {
       let v = get(vaultPath(vk)).data;
       let pk = callerPersonKey();
       return userExists() && shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d)
-        && (isVaultMemberOf(v, pk) || (pk != '' && v.createdBy == pk && v.keyEpoch == 1 && d.keyEpoch == 1));
+        && ((isConfirmedMemberOf(vk, v, pk) && shareEpochOk(vk, v, d)) || creatorFirstKeyOk(v, pk, d));
     }
+    // Update: confirmed members; the creator of an unfinished vault may replace only the `_recovery` share (I2: its
+    // re-entry seals a fresh key, the old one is gone).
     function shareUpdateOk(vk, sid, d) {
       let v = get(vaultPath(vk)).data;
-      return shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d) && isVaultMember(v);
+      let pk = callerPersonKey();
+      return shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d)
+        && ((isConfirmedMemberOf(vk, v, pk) && shareEpochOk(vk, v, d)) || (sid == '_recovery' && creatorFirstKeyOk(v, pk, d)));
     }
     function userKeysCreateOk(pk) {
       let d = request.resource.data;
@@ -2252,10 +2289,14 @@ service cloud.firestore {
     }
 
     match /vaults/{vk} {
+      // I2: the creator also reads an unfinished vault (epoch 1, no recovery flag yet) to finish it after a
+      // failed share write — the doc holds no secret, and the path closes once the flag is set.
       allow read: if notImpersonated() && userExists()
-        && (resource == null || isVaultMember(resource.data) || isVaultTrustee(resource.data));
+        && (resource == null || isVaultMember(resource.data) || isVaultTrustee(resource.data)
+            || (callerPersonKey() != '' && resource.data.createdBy == callerPersonKey() && resource.data.keyEpoch == 1
+                && resource.data.get('hasRecoveryShare', false) != true));
       allow create: if notImpersonated() && vaultCreateOk(vk, request.resource.data);
-      allow update: if notImpersonated() && vaultUpdateOk(resource.data, request.resource.data);
+      allow update: if notImpersonated() && vaultUpdateOk(vk, resource.data, request.resource.data);
       allow delete: if false;
 
       // The person's own share; the recovery share is also readable by members and trustees. Rows are
@@ -2270,11 +2311,12 @@ service cloud.firestore {
         allow update: if notImpersonated() && shareUpdateOk(vk, sid, request.resource.data);
         allow delete: if false;
       }
+      // C1: confirmed members only (listed AND a share at the current keyEpoch).
       match /items/{ik} {
-        allow read: if notImpersonated() && userExists() && isVaultMember(get(vaultPath(vk)).data);
-        allow create, update: if notImpersonated() && isVaultMember(get(vaultPath(vk)).data)
+        allow read: if notImpersonated() && userExists() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey());
+        allow create, update: if notImpersonated() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey())
           && request.resource.data.tenants == get(vaultPath(vk)).data.tenants;
-        allow delete: if notImpersonated() && isVaultMember(get(vaultPath(vk)).data);
+        allow delete: if notImpersonated() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey());
       }
     }
 
@@ -2292,10 +2334,17 @@ service cloud.firestore {
       allow update, delete: if false;
 
       // A trustee share is readable by its trustee only — not by the admin who wrote it.
+      // I5: written only in the very batch that creates the backup key (no backup key before the write, and the
+      // key after it names the caller as its dealer and carries the same backupKeyId); never updated or deleted
+      // by a client — an admin who could would hold or destroy the trustees' parts. Trustee changes go through the
+      // `replaceBackupKey` op (Admin SDK).
       match /trusteeShares/{pk} {
         allow read: if notImpersonated() && userExists() && pk == callerPersonKey() && isOwnTenantKey(tenantId);
-        allow create, update: if notImpersonated() && backupWriteOk(tenantId);
-        allow delete: if notImpersonated() && isAdmin() && isOwnTenantKey(tenantId);
+        allow create: if notImpersonated() && backupWriteOk(tenantId) && !exists(vaultBackupPath(tenantId))
+          && getAfter(vaultBackupPath(tenantId)).data.dealerPersonKey == callerPersonKey()
+          && getAfter(vaultBackupPath(tenantId)).data.backupKeyId == request.resource.data.backupKeyId
+          && pk in getAfter(vaultBackupPath(tenantId)).data.trusteePersonKeys;
+        allow update, delete: if false;
       }
     }
 

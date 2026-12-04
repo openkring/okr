@@ -195,6 +195,7 @@ describe('initialMembers (R20)', () => {
 describe('fileUrl guard', () => {
   const v = vault({ memberPersonKeys: ['alice'] });
   const put = { vaultKey: 'v1', fileId: 'f1', mode: 'put', size: 1000 };
+  const mine = { keyEpoch: 3, grantedBy: 'bob' };
 
   it('refuses an impersonated session', () => {
     expect(fileUrlRefusal(caller({ impersonated: true }), put, v)).toEqual({ code: 'failed-precondition', message: 'impersonated' });
@@ -204,7 +205,7 @@ describe('fileUrl guard', () => {
   });
   it('refuses a 26 MB upload', () => {
     expect(fileUrlRefusal(caller(), { ...put, size: 26 * 1024 * 1024 }, v)?.code).toBe('invalid-argument');
-    expect(fileUrlRefusal(caller(), { ...put, size: VAULT_FILE_MAX_BYTES }, v)).toBeUndefined();
+    expect(fileUrlRefusal(caller(), { ...put, size: VAULT_FILE_MAX_BYTES }, v, mine)).toBeUndefined();
   });
   it('refuses another tenant, a bad path segment and a missing size', () => {
     expect(fileUrlRefusal(caller({ tenantId: 'other' }), put, v)?.code).toBe('permission-denied');
@@ -214,12 +215,25 @@ describe('fileUrl guard', () => {
   it('lets a member read without a size', () => {
     expect(fileUrlRefusal(caller(), { vaultKey: 'v1', fileId: 'f1', mode: 'get' }, v)).toBeUndefined();
   });
+  it('C1: a PUT needs a confirmed member — a share at the vault\'s current keyEpoch', () => {
+    expect(fileUrlRefusal(caller(), put, v, mine)).toBeUndefined();
+    expect(fileUrlRefusal(caller(), put, v, undefined)?.code).toBe('permission-denied'); // pending: listed, no share
+    expect(fileUrlRefusal(caller(), put, vault({ memberPersonKeys: ['alice'], keyEpoch: 4 }), mine)?.code).toBe('permission-denied'); // outdated share
+  });
+  it('C1: a GET stays open to a listed member without a share', () => {
+    expect(fileUrlRefusal(caller(), { vaultKey: 'v1', fileId: 'f1', mode: 'get' }, v, undefined)).toBeUndefined();
+  });
 });
 
 describe('pendingMembers guard (§6.2)', () => {
   const v = vault({ memberPersonKeys: ['alice', 'bob'] });
   it('lets a member ask', () => {
     expect(pendingMembersRefusal(caller(), { vaultKey: 'v1' }, v)).toBeUndefined();
+  });
+  it('I2: lets the creator (no member) of a vault at its first key ask, never later', () => {
+    expect(pendingMembersRefusal(caller({ personKey: 'adm' }), { vaultKey: 'v1' }, vault({ memberPersonKeys: ['bob'], createdBy: 'adm', keyEpoch: 1 }))).toBeUndefined();
+    expect(pendingMembersRefusal(caller({ personKey: 'adm' }), { vaultKey: 'v1' }, vault({ memberPersonKeys: ['bob'], createdBy: 'adm', keyEpoch: 2 }))?.code).toBe('permission-denied');
+    expect(pendingMembersRefusal(caller({ personKey: 'adm' }), { vaultKey: 'v1' }, vault({ memberPersonKeys: ['bob'], createdBy: 'adm', keyEpoch: 1, hasRecoveryShare: true }))?.code).toBe('permission-denied');
   });
   it('refuses an impersonated session, a non-member, another tenant, a bad key and a missing vault', () => {
     expect(pendingMembersRefusal(caller({ impersonated: true }), { vaultKey: 'v1' }, v)?.code).toBe('failed-precondition');
@@ -234,8 +248,14 @@ describe('deleteFile guard (R24(3))', () => {
   const v = vault({ memberPersonKeys: ['alice'] });
   const del = { vaultKey: 'v1', fileId: 'f1' };
 
-  it('lets a member of the vault delete one of its files', () => {
-    expect(deleteFileRefusal(caller(), del, v)).toBeUndefined();
+  const mine = { keyEpoch: 3, grantedBy: 'bob' };
+  it('lets a confirmed member of the vault delete one of its files', () => {
+    expect(deleteFileRefusal(caller(), del, v, mine)).toBeUndefined();
+  });
+  it('C1: refuses a pending member (no share) and one with an outdated share', () => {
+    expect(deleteFileRefusal(caller(), del, v, undefined)?.code).toBe('permission-denied');
+    expect(deleteFileRefusal(caller(), del, v)?.code).toBe('permission-denied');
+    expect(deleteFileRefusal(caller(), del, vault({ memberPersonKeys: ['alice'], keyEpoch: 4 }), mine)?.code).toBe('permission-denied');
   });
   it('refuses an impersonated session', () => {
     expect(deleteFileRefusal(caller({ impersonated: true }), del, v)).toEqual({ code: 'failed-precondition', message: 'impersonated' });

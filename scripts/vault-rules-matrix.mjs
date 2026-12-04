@@ -68,12 +68,24 @@ async function commitTs(uid, path, data, tsFields, mustNotExist) {
   return { status: r.status, text: await r.text() };
 }
 
+// several writes in ONE request (a batch): rules see get() before and getAfter() after the whole batch
+// w = { path, data, mustNotExist? } | { del: path }
+async function commit(uid, writes) {
+  const body = {
+    writes: writes.map((w) => (w.del
+      ? { delete: `${DOCS}/${w.del}` }
+      : { update: { name: `${DOCS}/${w.path}`, fields: fields(w.data) }, ...(w.mustNotExist ? { currentDocument: { exists: false } } : {}) })),
+  };
+  const r = await fetch(`${BASE}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth(uid) }, body: JSON.stringify(body) });
+  return { status: r.status, text: await r.text() };
+}
+
 // ---- seed ----------------------------------------------------------------------------------
 const T = ['scs'];
 const K = ['kring'];
 const user = (pk, roles = { registered: true }, tenants = T) => ({ tenants, roles, personKey: pk });
 const vault = (o) => ({
-  ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', icon: 'key', color: '', memberPersonKeys: ['pM', 'pM2'],
+  ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', icon: 'key', color: '', memberPersonKeys: ['pM', 'pM2', 'pP'],
   keyEpoch: 1, needsRotation: false, hasRecoveryShare: true, createdBy: 'pAd', createdAt: '20261201', updatedAt: '20261201',
   tenants: T, isArchived: false, ...o,
 });
@@ -92,11 +104,17 @@ const SEED = {
   'users/uHolder': user('pH'), 'users/uTrustee': user('pT1'), 'users/uTrustee2': user('pT2'),
   'users/uAdmin': user('pAd', { admin: true }), 'users/uAdminK': user('pAdK', { admin: true }, K),
   'users/uKringer': user('pKr', { registered: true }, K),
+  'users/uPending': user('pP', { registered: true, privileged: true }),
   'responsibilities/r1': { name: 'Kassier', tenants: T, responsibleAvatar: { key: 'pH', modelType: 'person' } },
   'vaults/v1': vault({}),
   'vaults/vP': vault({ ownerKind: 'person', ownerKey: 'pM', memberPersonKeys: ['pM'], createdBy: 'pM' }),
   'vaults/v1/shares/pM': share({}), 'vaults/v1/shares/pM2': share({}), 'vaults/v1/shares/_recovery': share({ backupKeyId: 'b1' }),
   'vaults/v1/items/i1': item({}),
+  // v2: rotated to epoch 2; pM's share is at 2 (confirmed), pM2's still at 1 (stale = not confirmed)
+  'vaults/v2': vault({ ownerKey: 'r2', memberPersonKeys: ['pM', 'pM2'], keyEpoch: 2 }),
+  'vaults/v2/shares/pM': share({ keyEpoch: 2 }), 'vaults/v2/shares/pM2': share({ keyEpoch: 1 }),
+  'vaults/v2/shares/_recovery': share({ keyEpoch: 2, backupKeyId: 'b1' }),
+  'vaults/v2/items/i2': item({ keyEpoch: 2 }),
   'userKeys/pM': keys({ keysReplacedAt: '20261101' }), 'userKeys/pM2': keys({}),
   'vaultBackupKeys/scs': {
     backupKeyId: 'b1', publicKey: {}, threshold: 2, trusteePersonKeys: ['pT1', 'pT2'], dealerPersonKey: 'pAd',
@@ -122,6 +140,12 @@ const S = (p) => SEED[p];
 const I = 'vaults/v1/items/';
 const SH = 'vaults/v1/shares/';
 const newVault = (o) => vault({ memberPersonKeys: [], hasRecoveryShare: false, ...o });
+const personal = (o) => newVault({ ownerKind: 'person', ownerKey: 'pO', memberPersonKeys: ['pO'], createdBy: 'pO', ...o });
+const TS = 'vaultBackupKeys/scs/trusteeShares/';
+// v1 before its creator (pAd, no member) has claimed hasRecoveryShare: the first shares are still being written
+const unfinished = () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false }));
+const noBackup = () => del('owner', TS + 'pT1').then(() => del('owner', TS + 'pT2')).then(() => del('owner', 'vaultBackupKeys/scs'));
+const V2I = 'vaults/v2/items/';
 const C = [
   // items: members only, never admin, never in an impersonation session
   ['V1c', 'member reads item (control)', 'allow', () => get('uMember', I + 'i1')],
@@ -139,6 +163,12 @@ const C = [
   ['V8t', 'trustee reads vault document', 'allow', () => get('uTrustee', 'vaults/v1')],
   ['V8x', 'member in an impersonation session reads vault document', 'deny', () => get('imp:uMember', 'vaults/v1')],
   ['V8m', 'read of a missing vault (null resource) does not error', 'allow', () => get('uMember', 'vaults/missing')],
+  // I2: the creator (no member) may read an unfinished vault to finish it, never once it is finished
+  ['V8u', 'creator (admin, not a member) reads an unfinished vault (I2)', 'allow', () => unfinished().then(() => get('uAdmin', 'vaults/v1'))],
+  ['V8f', 'creator (admin, not a member) reads the vault once hasRecoveryShare is claimed', 'deny', () => get('uAdmin', 'vaults/v1')],
+  ['V8e', 'creator reads an unfinished vault at epoch 2', 'deny', () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false, keyEpoch: 2 })).then(() => get('uAdmin', 'vaults/v1'))],
+  ['V8o', 'non-creator outsider reads an unfinished vault', 'deny', () => unfinished().then(() => get('uOther', 'vaults/v1'))],
+  ['V8i', 'creator reads an unfinished vault in an impersonation session', 'deny', () => unfinished().then(() => get('imp:uAdmin', 'vaults/v1'))],
   // shares
   ['S1c', 'share read by its own person (control)', 'allow', () => get('uMember', SH + 'pM')],
   ['S1', 'share read by another member', 'deny', () => get('uMember2', SH + 'pM')],
@@ -152,16 +182,31 @@ const C = [
   ['S3', 'member creates share for an outsider', 'deny', () => create('uMember', SH + 'pO', share({ grantedBy: 'pM' }))],
   ['S3i', 'member in an impersonation session creates share', 'deny', () => set('owner', 'vaults/v1', vault({ memberPersonKeys: ['pM', 'pM2', 'pH'] })).then(() => create('imp:uMember', SH + 'pH', share({ grantedBy: 'pM' })))],
   ['S3n', 'outsider creates share for a member', 'deny', () => set('uOther', SH + 'pM2', share({ keyEpoch: 2 }))],
-  ['S4c', 'vault creator (admin, not a member) writes holder share at epoch 1', 'allow', () => del('owner', SH + 'pM').then(() => create('uAdmin', SH + 'pM', share({ keyEpoch: 1 })))],
-  ['S4r', 'vault creator (admin) writes the recovery share', 'allow', () => del('owner', SH + '_recovery').then(() => create('uAdmin', SH + '_recovery', share({ backupKeyId: 'b1' })))],
+  ['S4c', 'vault creator (admin, not a member) writes holder share at epoch 1 (vault unfinished)', 'allow', () => unfinished().then(() => del('owner', SH + 'pM')).then(() => create('uAdmin', SH + 'pM', share({ keyEpoch: 1 })))],
+  ['S4r', 'vault creator (admin) writes the recovery share (vault unfinished)', 'allow', () => unfinished().then(() => del('owner', SH + '_recovery')).then(() => create('uAdmin', SH + '_recovery', share({ backupKeyId: 'b1' })))],
+  ['S4f', 'vault creator (admin) writes a holder share once hasRecoveryShare is claimed (vault finished)', 'deny', () => del('owner', SH + 'pM').then(() => create('uAdmin', SH + 'pM', share({ keyEpoch: 1 })))],
+  ['S4u', 'creator of an unfinished vault replaces the _recovery share (I2 re-entry)', 'allow', () => unfinished().then(() => set('uAdmin', SH + '_recovery', share({ backupKeyId: 'b1', grantedBy: 'pAd' })))],
+  ['S4v', 'creator of an unfinished vault overwrites a holder share', 'deny', () => unfinished().then(() => set('uAdmin', SH + 'pM', share({ grantedBy: 'pAd' })))],
+  ['S4w', 'creator replaces the _recovery share once the vault is finished', 'deny', () => set('uAdmin', SH + '_recovery', share({ backupKeyId: 'b1', grantedBy: 'pAd' }))],
   ['S4', 'vault creator writes a share for an outsider', 'deny', () => create('uAdmin', SH + 'pO', share({}))],
-  ['S5', 'share with foreign tenants', 'deny', () => set('uMember', SH + 'pM2', share({ keyEpoch: 2, tenants: ['scs', 'kring'] }))],
-  ['S5c', 'member re-wraps another member share at the new epoch (control)', 'allow', () => set('uMember', SH + 'pM2', share({ keyEpoch: 2, grantedBy: 'pM' }))],
+  ['S5', 'share with foreign tenants', 'deny', () => set('uMember', SH + 'pM2', share({ tenants: ['scs', 'kring'] }))],
+  ['S5c', 'member re-wraps another member share at the current epoch (control)', 'allow', () => set('uMember', SH + 'pM2', share({ grantedBy: 'pM' }))],
+  ['S5e', 'member writes a share at the next epoch without raising the vault', 'deny', () => set('uMember', SH + 'pM2', share({ keyEpoch: 2, grantedBy: 'pM' }))],
+  ['S5r', 'rotation: vault to epoch 2 + new shares + item in one batch (control)', 'allow', () => commit('uMember', [
+    { path: 'vaults/v1', data: { ...S('vaults/v1'), keyEpoch: 2, updatedAt: '20261205' } },
+    { path: SH + 'pM', data: share({ keyEpoch: 2, grantedBy: 'pM' }) }, { path: SH + 'pM2', data: share({ keyEpoch: 2, grantedBy: 'pM' }) },
+    { path: SH + '_recovery', data: share({ keyEpoch: 2, grantedBy: 'pM', backupKeyId: 'b1' }) },
+    { path: I + 'i1', data: item({ keyEpoch: 2, ciphertext: 'bmV3' }) },
+  ])],
+  ['S5j', 'rotation batch that skips an epoch (vault 1 → 3)', 'deny', () => commit('uMember', [
+    { path: 'vaults/v1', data: { ...S('vaults/v1'), keyEpoch: 3 } }, { path: SH + 'pM2', data: share({ keyEpoch: 3, grantedBy: 'pM' }) },
+  ])],
+  ['S5o', 'member writes a share at an older epoch than the vault (v2)', 'deny', () => set('uMember', 'vaults/v2/shares/pM2', share({ keyEpoch: 1, grantedBy: 'pM' }))],
   ['S7', 'trustee (not a member) rewrites a member share directly (goes through the recoveryShare op)', 'deny', () => set('uTrustee', SH + 'pM2', share({ grantedBy: 'pT1', keyEpoch: 2 }))],
   ['S7r', 'trustee writes the _recovery share directly', 'deny', () => set('uTrustee', SH + '_recovery', share({ backupKeyId: 'b1', keyEpoch: 2 }))],
-  ['S8c', 'member re-wraps the _recovery share to the current backup key (control)', 'allow', () => set('uMember', SH + '_recovery', share({ backupKeyId: 'b1', keyEpoch: 2, grantedBy: 'pM' }))],
-  ['S8', 'member writes the _recovery share for a replaced (stale) backup key', 'deny', () => set('uMember', SH + '_recovery', share({ backupKeyId: 'b0', keyEpoch: 2, grantedBy: 'pM' }))],
-  ['S8n', 'member writes the _recovery share without a backupKeyId', 'deny', () => set('uMember', SH + '_recovery', share({ keyEpoch: 2, grantedBy: 'pM' }))],
+  ['S8c', 'member re-wraps the _recovery share to the current backup key (control)', 'allow', () => set('uMember', SH + '_recovery', share({ backupKeyId: 'b1', grantedBy: 'pM' }))],
+  ['S8', 'member writes the _recovery share for a replaced (stale) backup key', 'deny', () => set('uMember', SH + '_recovery', share({ backupKeyId: 'b0', grantedBy: 'pM' }))],
+  ['S8n', 'member writes the _recovery share without a backupKeyId', 'deny', () => set('uMember', SH + '_recovery', share({ grantedBy: 'pM' }))],
   ['S8r', 'vault creator (admin) writes the recovery share for a stale backup key', 'deny', () => del('owner', SH + '_recovery').then(() => create('uAdmin', SH + '_recovery', share({ backupKeyId: 'b0' })))],
   ['S6', 'member deletes a share', 'deny', () => del('uMember', SH + 'pM2')],
   // vaults: server-only fields and creation
@@ -185,9 +230,51 @@ const C = [
   ['V14a', 'admin creates office vault under another responsibility\'s id', 'deny', () => create('uAdmin', 'vaults/office_r2', newVault({ createdBy: 'pAd' }))],
   ['V14', 'non-member admin creates the office vault a second time (set over the existing one)', 'deny', () => set('owner', 'vaults/office_r1', vault({ createdBy: 'pH' })).then(() => set('uAdmin', 'vaults/office_r1', newVault({ createdBy: 'pAd' })))],
   ['V14h', 'holder (not a member) creates the office vault a second time', 'deny', () => set('owner', 'vaults/office_r1', vault({ createdBy: 'pAd' })).then(() => set('uHolder', 'vaults/office_r1', newVault({ createdBy: 'pH' })))],
-  ['V12c', 'person creates own personal vault', 'allow', () => create('uOther', 'vaults/new1', newVault({ ownerKind: 'person', ownerKey: 'pO', memberPersonKeys: ['pO'], createdBy: 'pO' }))],
-  ['V12', 'person creates a personal vault for someone else', 'deny', () => create('uOther', 'vaults/new1', newVault({ ownerKind: 'person', ownerKey: 'pM', memberPersonKeys: ['pO'], createdBy: 'pO' }))],
-  ['V12m', 'person creates personal vault with extra members', 'deny', () => create('uOther', 'vaults/new1', newVault({ ownerKind: 'person', ownerKey: 'pO', memberPersonKeys: ['pO', 'pM'], createdBy: 'pO' }))],
+  // C1: a pending member (listed in memberPersonKeys by the trigger, no share) has no read or write power
+  ['P1', 'pending member reads an item', 'deny', () => get('uPending', I + 'i1')],
+  ['P2', 'pending member overwrites an item', 'deny', () => set('uPending', I + 'i1', { ...S(I + 'i1'), ciphertext: 'bmV3' })],
+  ['P3', 'pending member creates an item', 'deny', () => create('uPending', I + 'n1', item({ updatedBy: 'pP' }))],
+  ['P4', 'pending member deletes an item', 'deny', () => del('uPending', I + 'i1')],
+  ['P5', 'pending member overwrites a member share with their own key', 'deny', () => set('uPending', SH + 'pM', share({ grantedBy: 'pP' }))],
+  ['P6', 'pending member creates their own share', 'deny', () => create('uPending', SH + 'pP', share({ grantedBy: 'pP' }))],
+  ['P7', 'pending member overwrites the _recovery share', 'deny', () => set('uPending', SH + '_recovery', share({ grantedBy: 'pP', backupKeyId: 'b1' }))],
+  ['P8', 'pending member raises keyEpoch', 'deny', () => set('uPending', 'vaults/v1', { ...S('vaults/v1'), keyEpoch: 2 })],
+  ['P9', 'pending member clears needsRotation', 'deny', () => set('owner', 'vaults/v1', vault({ needsRotation: true })).then(() => set('uPending', 'vaults/v1', vault({ needsRotation: false })))],
+  ['P10', 'pending member runs a whole rotation batch (vault + every share + item)', 'deny', () => commit('uPending', [
+    { path: 'vaults/v1', data: { ...S('vaults/v1'), keyEpoch: 2 } },
+    { path: SH + 'pM', data: share({ keyEpoch: 2, grantedBy: 'pP' }) }, { path: SH + 'pM2', data: share({ keyEpoch: 2, grantedBy: 'pP' }) },
+    { path: SH + 'pP', data: share({ keyEpoch: 2, grantedBy: 'pP' }) },
+  ])],
+  ['P11', 'pending member adds the recovery share (addRecoveryShare)', 'deny', () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false })).then(() => del('owner', SH + '_recovery')).then(() => commit('uPending', [
+    { path: SH + '_recovery', data: share({ grantedBy: 'pP', backupKeyId: 'b1' }) },
+    { path: 'vaults/v1', data: vault({ hasRecoveryShare: true, updatedAt: '20261205' }) },
+  ]))],
+  ['P11c', 'member adds the recovery share and the flag in one batch (addRecoveryShare, control)', 'allow', () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false })).then(() => del('owner', SH + '_recovery')).then(() => commit('uMember', [
+    { path: SH + '_recovery', data: share({ grantedBy: 'pM', backupKeyId: 'b1' }) },
+    { path: 'vaults/v1', data: vault({ hasRecoveryShare: true, updatedAt: '20261205' }) },
+  ]))],
+  ['P12', 'member clears needsRotation without raising keyEpoch', 'deny', () => set('owner', 'vaults/v1', vault({ needsRotation: true })).then(() => set('uMember', 'vaults/v1', vault({ needsRotation: false })))],
+  ['P12c', 'member clears needsRotation together with a keyEpoch raise (control)', 'allow', () => set('owner', 'vaults/v1', vault({ needsRotation: true })).then(() => set('uMember', 'vaults/v1', vault({ needsRotation: false, keyEpoch: 2 })))],
+  // epoch 2: a member whose share is still at epoch 1 is not confirmed
+  ['E1c', 'member with a share at the current epoch 2 reads an item (control)', 'allow', () => get('uMember', V2I + 'i2')],
+  ['E1', 'member with a share at an old epoch reads an item', 'deny', () => get('uMember2', V2I + 'i2')],
+  ['E2', 'member with a share at an old epoch writes an item', 'deny', () => set('uMember2', V2I + 'i2', item({ keyEpoch: 2, ciphertext: 'bmV3' }))],
+  ['E3', 'member with a share at an old epoch writes their own share at epoch 2', 'deny', () => set('uMember2', 'vaults/v2/shares/pM2', share({ keyEpoch: 2, grantedBy: 'pM2' }))],
+  ['E3c', 'confirmed member re-shares to the stale member at epoch 2 (confirm, control)', 'allow', () => set('uMember', 'vaults/v2/shares/pM2', share({ keyEpoch: 2, grantedBy: 'pM' }))],
+  ['E4', 'member with a share at an old epoch renames the vault', 'deny', () => set('uMember2', 'vaults/v2', { ...S('vaults/v2'), name: 'x' })],
+  ['E5', 'member with a share at an old epoch writes the _recovery share', 'deny', () => set('uMember2', 'vaults/v2/shares/_recovery', share({ keyEpoch: 2, grantedBy: 'pM2', backupKeyId: 'b1' }))],
+  // I2: the creator who is no member claims hasRecoveryShare only once `_recovery` is written
+  ['C2c', 'creator (admin, no member) sets hasRecoveryShare after writing _recovery', 'allow', () => unfinished().then(() => set('uAdmin', 'vaults/v1', vault({ hasRecoveryShare: true, updatedAt: '20261205' })))],
+  ['C2', 'creator (admin, no member) sets hasRecoveryShare with no _recovery share', 'deny', () => unfinished().then(() => del('owner', SH + '_recovery')).then(() => set('uAdmin', 'vaults/v1', vault({ hasRecoveryShare: true, updatedAt: '20261205' })))],
+  ['C2n', 'creator (admin, no member) renames the vault', 'deny', () => set('uAdmin', 'vaults/v1', { ...S('vaults/v1'), name: 'x' })],
+  ['V12c', 'person creates own personal vault under person_<personKey>', 'allow', () => create('uOther', 'vaults/person_pO', personal())],
+  ['V12', 'person creates a personal vault for someone else', 'deny', () => create('uOther', 'vaults/person_pM', personal({ ownerKey: 'pM' }))],
+  ['V12m', 'person creates personal vault with extra members', 'deny', () => create('uOther', 'vaults/person_pO', personal({ memberPersonKeys: ['pO', 'pM'] }))],
+  // I3: the personal id is bound to the owner
+  ['V12w', 'person creates own personal vault under a random id', 'deny', () => create('uOther', 'vaults/new1', personal())],
+  ['V12s', 'person squats office_r1 with a personal vault', 'deny', () => create('uOther', 'vaults/office_r1', personal())],
+  ['V12a', 'person creates own personal vault under another person\'s id', 'deny', () => create('uOther', 'vaults/person_pM', personal())],
+  ['V12d', 'second personal vault of the same owner (set over the first)', 'deny', () => set('owner', 'vaults/person_pO', personal({ name: 'erster' })).then(() => set('uOther', 'vaults/person_pO', personal({ createdAt: '20261205', updatedAt: '20261205' })))],
   ['V13', 'member deletes the vault', 'deny', () => del('uMember', 'vaults/v1')],
   // userKeys
   ['K1c', 'own create with request.time', 'allow', () => commitTs('uOther', 'userKeys/pO', keys({}), ['createdAt'], true)],
@@ -219,8 +306,23 @@ const C = [
   ['B3', 'trustee reads another trustee share', 'deny', () => get('uTrustee', 'vaultBackupKeys/scs/trusteeShares/pT2')],
   ['B3a', 'admin reads a trustee share', 'deny', () => get('uAdmin', 'vaultBackupKeys/scs/trusteeShares/pT1')],
   ['B3i', 'trustee reads own trustee share in an impersonation session', 'deny', () => get('imp:uTrustee', 'vaultBackupKeys/scs/trusteeShares/pT1')],
-  ['B4c', 'admin writes a trustee share', 'allow', () => set('uAdmin', 'vaultBackupKeys/scs/trusteeShares/pT1', share({ backupKeyId: 'b2' }))],
-  ['B4', 'trustee writes own trustee share', 'deny', () => set('uTrustee', 'vaultBackupKeys/scs/trusteeShares/pT1', share({ backupKeyId: 'b2' }))],
+  // I5: trustee shares are created only in the batch that creates the backup key; never updated or deleted
+  ['B4c', 'admin creates the backup key and its trustee shares in one batch', 'allow', () => noBackup().then(() => commit('uAdmin', [
+    { path: 'vaultBackupKeys/scs', data: { ...S('vaultBackupKeys/scs'), backupKeyId: 'b2' }, mustNotExist: true },
+    { path: TS + 'pT1', data: share({ backupKeyId: 'b2' }) }, { path: TS + 'pT2', data: share({ backupKeyId: 'b2' }) },
+  ]))],
+  ['B4', 'trustee writes own trustee share', 'deny', () => set('uTrustee', TS + 'pT1', share({ backupKeyId: 'b2' }))],
+  ['B4u', 'admin overwrites a trustee share', 'deny', () => set('uAdmin', TS + 'pT1', share({ backupKeyId: 'b1', grantedBy: 'pAd' }))],
+  ['B4d', 'admin deletes a trustee share', 'deny', () => del('uAdmin', TS + 'pT1')],
+  ['B4n', 'admin creates a trustee share while the backup key exists', 'deny', () => del('owner', TS + 'pT1').then(() => create('uAdmin', TS + 'pT1', share({ backupKeyId: 'b1' })))],
+  ['B4k', 'backup batch with a trustee share of another backupKeyId', 'deny', () => noBackup().then(() => commit('uAdmin', [
+    { path: 'vaultBackupKeys/scs', data: { ...S('vaultBackupKeys/scs'), backupKeyId: 'b2' }, mustNotExist: true },
+    { path: TS + 'pT1', data: share({ backupKeyId: 'b9' }) },
+  ]))],
+  ['B4t', 'backup batch with a trustee share for a non-trustee', 'deny', () => noBackup().then(() => commit('uAdmin', [
+    { path: 'vaultBackupKeys/scs', data: { ...S('vaultBackupKeys/scs'), backupKeyId: 'b2' }, mustNotExist: true },
+    { path: TS + 'pAd', data: share({ backupKeyId: 'b2' }) },
+  ]))],
   // recoveries
   ['R1c', 'trustee creates a recovery', 'allow', () => create('uTrustee', 'vaultRecoveries/new1', recovery({}))],
   ['R1', 'non-trustee creates a recovery', 'deny', () => create('uMember', 'vaultRecoveries/new1', recovery({ requestedBy: 'pM' }))],
@@ -272,14 +374,16 @@ async function runQuery(uid, parent, coll, filters) {
   return r.ok ? `allow (${t.filter((x) => x.document).length} docs)` : `deny ${r.status}`;
 }
 const Q = [
-  ['my vaults (array-contains personKey)', 'uMember', '', 'vaults', [f('memberPersonKeys', 'ARRAY_CONTAINS', 'pM')], 'allow (2 docs)'],
+  ['my vaults (array-contains personKey)', 'uMember', '', 'vaults', [f('memberPersonKeys', 'ARRAY_CONTAINS', 'pM')], 'allow (3 docs)'],
+  ['my vaults, pending member (they see the vault doc, not its items)', 'uPending', '', 'vaults', [f('memberPersonKeys', 'ARRAY_CONTAINS', 'pP')], 'allow (1 docs)'],
+  ['items of a vault, pending member (control)', 'uPending', '/vaults/v1', 'items', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
   ['vaults of another person (control)', 'uOther', '', 'vaults', [f('memberPersonKeys', 'ARRAY_CONTAINS', 'pM')], 'deny'],
   ['all vaults, no filter (control)', 'uMember', '', 'vaults', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
   ['items of a vault, member', 'uMember', '/vaults/v1', 'items', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (1 docs)'],
   ['items of a vault, admin (control)', 'uAdmin', '/vaults/v1', 'items', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
   ['recoveries of a vault, member (vaultKey + tenant)', 'uMember', '', 'vaultRecoveries', [f('vaultKey', 'EQUAL', 'v1'), f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (3 docs)'],
   ['recoveries of a vault, outsider (control)', 'uOther', '', 'vaultRecoveries', [f('vaultKey', 'EQUAL', 'v1'), f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
-  ['tenant vaults, trustee', 'uTrustee', '', 'vaults', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (2 docs)'],
+  ['tenant vaults, trustee', 'uTrustee', '', 'vaults', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (3 docs)'],
   ['tenant vaults, non-trustee non-member (control)', 'uOther', '', 'vaults', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
   ['recoveries of a vault, trustee', 'uTrustee', '', 'vaultRecoveries', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (3 docs)'],
 ];
