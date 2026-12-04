@@ -42,7 +42,7 @@ const h = vi.hoisted(() => {
 
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => h.db }));
 vi.mock('./vault-notify', () => ({
-  NOTICE: { handoverExpired: { title: 't', body: 'b' } },
+  NOTICE: { handoverExpired: { title: 't', body: 'b' }, handoverOpened: { title: 'o', body: 'b' }, handoverSuccessor: { title: 's', body: 'b' } },
   sendVaultNotice: h.notice,
   trusteesOf: async () => ['tina'],
 }));
@@ -91,6 +91,23 @@ describe('handleVaultMembership', () => {
     expect(h.updates).toHaveLength(1);
     expect(h.updates[0]?.data).toMatchObject({ memberPersonKeys: [], handoverFrom: '', handoverUntil: '', needsRotation: true });
     expect(h.deletes).toEqual(['vaults/v1/shares/alice']);
+  });
+
+  it('I4: a window that opens tells the outgoing holder (confirm) and the successor', async () => {
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['alice'] }));
+    h.store.set('vaults/v1/shares/alice', { keyEpoch: 2 });
+    await handleVaultMembership(event(office('alice'), office('bob')));
+    expect(h.updates[0]?.data).toMatchObject({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice' });
+    expect(h.notice).toHaveBeenCalledTimes(2);
+    expect(h.notice.mock.calls[0]?.slice(0, 3)).toEqual([['alice'], 'scs', { title: 'o', body: 'b' }]);
+    expect(h.notice.mock.calls[1]?.slice(0, 3)).toEqual([['bob'], 'scs', { title: 's', body: 'b' }]);
+  });
+
+  it('I4: a window that was already open is not announced again', async () => {
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice', handoverUntil: '20261218' }));
+    h.store.set('vaults/v1/shares/alice', { keyEpoch: 2 });
+    await handleVaultMembership(event(office('alice'), { ...office('bob'), delegateAvatar: person('carl') }));
+    expect(h.notice.mock.calls.every((c) => (c[0] as string[]).length === 0)).toBe(true);
   });
 
   it('ignores a change that cannot move membership', async () => {

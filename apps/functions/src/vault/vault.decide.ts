@@ -117,6 +117,21 @@ export interface VaultMembershipWrite {
   deleteShares: string[];
 }
 
+/**
+ * I4 (§6.4): who is told that a handover window just opened — `handoverFrom` went from empty to set. The outgoing
+ * holder is asked to confirm their successor; the successor (the office's new responsible holder, when the
+ * write lists them) learns that they wait for that confirm. Nobody when no window opened.
+ */
+export function handoverOpenedRecipients(
+  before: Pick<VaultModel, 'handoverFrom'>,
+  written: Pick<VaultMembershipWrite, 'handoverFrom' | 'memberPersonKeys'>,
+  successor: string | undefined,
+): { outgoing: string[]; successor: string[] } {
+  if (before.handoverFrom || !written.handoverFrom) return { outgoing: [], successor: [] };
+  const s = successor && successor !== written.handoverFrom && written.memberPersonKeys.includes(successor) ? [successor] : [];
+  return { outgoing: [written.handoverFrom], successor: s };
+}
+
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
 
 export function membershipWrite(vault: VaultModel, plan: Pick<MembershipPlan, 'memberPersonKeys' | 'deleteShares' | 'handoverFrom' | 'handoverUntil'>): VaultMembershipWrite | undefined {

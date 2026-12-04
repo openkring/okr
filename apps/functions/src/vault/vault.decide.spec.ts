@@ -8,6 +8,7 @@ import {
   endHandoverRefusal,
   fileUrlRefusal,
   handoverExpired,
+  handoverOpenedRecipients,
   initialMembers,
   isStoreDate,
   membershipPlanFor,
@@ -420,5 +421,21 @@ describe('notices', () => {
     const a = { trustees: ['alice', 'tina'], members: ['bob', 'tina'], requestedBy: 'alice' };
     expect(recoveryRecipients({ ...a, state: 'open' })).toEqual(['tina', 'bob']);
     expect(recoveryRecipients({ ...a, state: 'expired' })).toEqual(['alice', 'tina', 'bob']);
+  });
+});
+
+describe('handoverOpenedRecipients (I4)', () => {
+  const w = (handoverFrom: string, memberPersonKeys: string[]) => ({ handoverFrom, memberPersonKeys });
+  it('a window that opens: the outgoing holder and a listed successor', () => {
+    expect(handoverOpenedRecipients({ handoverFrom: '' }, w('alice', ['bob', 'alice']), 'bob')).toEqual({ outgoing: ['alice'], successor: ['bob'] });
+  });
+  it('no successor when they are not listed or are the outgoing holder', () => {
+    expect(handoverOpenedRecipients({ handoverFrom: '' }, w('alice', ['alice']), 'bob').successor).toEqual([]);
+    expect(handoverOpenedRecipients({ handoverFrom: '' }, w('alice', ['alice']), 'alice').successor).toEqual([]);
+    expect(handoverOpenedRecipients({ handoverFrom: '' }, w('alice', ['alice']), undefined).successor).toEqual([]);
+  });
+  it('nobody when no window opened (already open, or none)', () => {
+    expect(handoverOpenedRecipients({ handoverFrom: 'alice' }, w('alice', ['bob', 'alice']), 'bob')).toEqual({ outgoing: [], successor: [] });
+    expect(handoverOpenedRecipients({ handoverFrom: '' }, w('', ['bob']), 'bob')).toEqual({ outgoing: [], successor: [] });
   });
 });

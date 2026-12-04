@@ -11,7 +11,8 @@ import { ResponsibilityCollection, ResponsibilityModel, VaultCollection, VaultMo
 import { zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
 
 import type { ResponsibilityWrittenEvent } from '../responsibility/responsibility-written-event';
-import { membershipPlanFor, membershipRelevantChange, membershipWrite, type VaultMembershipWrite } from './vault.decide';
+import { handoverOpenedRecipients, membershipPlanFor, membershipRelevantChange, membershipWrite, type VaultMembershipWrite } from './vault.decide';
+import { NOTICE, sendVaultNotice } from './vault-notify';
 
 const CTX = 'vaultMembership';
 
@@ -72,6 +73,12 @@ export async function handleVaultMembership(event: ResponsibilityWrittenEvent): 
     if (result) {
       logger.info(`${CTX}: vault ${doc.id}: ${result.memberPersonKeys.length} member(s), ${result.deleted.length} share(s) deleted`
         + (result.handoverFrom ? `, handover until ${result.handoverUntil}` : ''));
+      // I4 (§6.4): a window just opened — ask the outgoing holder to confirm, tell the successor
+      const a = after?.responsibleAvatar;
+      const to = handoverOpenedRecipients(result.vault, result, a?.modelType === 'person' ? a.key : undefined);
+      const tenantId = result.vault.tenants?.[0] ?? '';
+      await sendVaultNotice(to.outgoing, tenantId, NOTICE.handoverOpened, `vault:${doc.id}`, CTX);
+      await sendVaultNotice(to.successor, tenantId, NOTICE.handoverSuccessor, `vault:${doc.id}`, CTX);
     }
   }
 }

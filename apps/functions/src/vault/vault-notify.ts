@@ -45,6 +45,18 @@ export const NOTICE = {
     title: 'Wiederherstellung zurückgezogen',
     body: 'Eine beantragte Tresor-Wiederherstellung wurde zurückgezogen.',
   },
+  // I4 (§6.4): the window opened — the outgoing holder confirms the successor, the successor waits for it.
+  // Security notices: access to the office's secrets changes hands (mailed even with email turned off).
+  handoverOpened: {
+    security: true,
+    title: 'Tresor übergeben',
+    body: 'Dein Amt hat eine Nachfolge. Bitte bestätige deine Nachfolge im Tresor innert 14 Tagen, damit sie Zugang zu den Einträgen des Amts bekommt.',
+  },
+  handoverSuccessor: {
+    security: true,
+    title: 'Tresor des Amts',
+    body: 'Du übernimmst ein Amt mit einem Tresor. Sobald deine Vorgängerin oder dein Vorgänger dich im Tresor bestätigt, bekommst du Zugang.',
+  },
   handoverExpired: {
     title: 'Tresor-Übergabe abgelaufen',
     body: 'Die Übergabe eines Tresors wurde nicht rechtzeitig bestätigt. Damit die neuen Verantwortlichen Zugang bekommen, braucht es eine Wiederherstellung durch die Treuhänder.',
