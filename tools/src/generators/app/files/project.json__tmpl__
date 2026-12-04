@@ -837,6 +837,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/security/vault/feature/src/i18n",
+            "output": "./assets/i18n/security/vault/feature"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/shared/categories/src/i18n",
             "output": "./assets/i18n/shared/categories"
           },

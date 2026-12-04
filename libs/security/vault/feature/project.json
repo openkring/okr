@@ -1,0 +1,22 @@
+{
+  "name": "security-vault-feature",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/security/vault/feature/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:feature", "scope:security", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/security/vault/feature",
+        "main": "libs/security/vault/feature/src/index.ts",
+        "tsConfig": "libs/security/vault/feature/tsconfig.lib.json",
+        "assets": ["libs/security/vault/feature/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": { "executor": "@nx/eslint:lint" }
+  }
+}
