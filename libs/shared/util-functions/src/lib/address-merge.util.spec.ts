@@ -66,6 +66,14 @@ describe('restrictMergePatch', () => {
 describe('hasAllowedTenant', () => {
   it('is false when the row has no tenant of the parent (no merge)', () => {
     expect(hasAllowedTenant({ tenants: ['x'] }, ['y'])).toBe(false);
-    expect(hasAllowedTenant({ tenants: ['x', 'y'] }, ['y'])).toBe(true);
+  });
+  it('is false when the row also names a foreign tenant', () => {
+    expect(hasAllowedTenant({ tenants: ['x', 'y'] }, ['y'])).toBe(false);
+  });
+  it('is false for empty tenants', () => {
+    expect(hasAllowedTenant({ tenants: [] }, ['y'])).toBe(false);
+  });
+  it('is true when all tenants belong to the parent', () => {
+    expect(hasAllowedTenant({ tenants: ['y'] }, ['y', 'z'])).toBe(true);
   });
 });

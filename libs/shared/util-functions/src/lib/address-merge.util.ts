@@ -20,9 +20,14 @@ export function shouldMergeOnWrite(before: AddressModel | undefined, after: Addr
   return addressIdentity(before) !== identity;
 }
 
-/** True when the row carries at least one of the parent's tenants. */
+/**
+ * True when the row's tenants are non-empty and ALL belong to the parent. A row that also names a
+ * foreign tenant (a caller may create one carrying its own tenant) must never take part: as survivor
+ * it would pull the parent's metadata over to that tenant, as loser its deletion would confirm the value.
+ */
 export function hasAllowedTenant(row: Partial<AddressModel>, allowed: readonly string[]): boolean {
-  return (row.tenants ?? []).some((t) => allowed.includes(t));
+  const tenants = row.tenants ?? [];
+  return tenants.length > 0 && tenants.every((t) => allowed.includes(t));
 }
 
 /**
