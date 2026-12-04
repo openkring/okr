@@ -8,8 +8,10 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
+import type { CallableRequest } from 'firebase-functions/v2/https';
 
 import { UHU_TENANT } from '@okr/shared-util-core';
+import { isOperatorUserData } from '@okr/shared-util-functions';
 import { UhuHelperModel, UhuRequestModel, type UhuChannel } from '@okr/shared-models';
 import { isUhuEnabled } from '@okr/social-uhu-util';
 
@@ -33,6 +35,27 @@ export interface UhuCaller {
   uid: string;
   personKey: string;
   tenantId: string;
+}
+
+/**
+ * A UHU moderator (spec 1.188): the operator (`isOperatorUserData`) or a user whose `users` doc carries
+ * `roles.uhuModerator === true`. `roles.admin` of a club does NOT imply it. Read from the doc, never from claims.
+ */
+export function isUhuModeratorUserData(userData: Record<string, unknown> | undefined): boolean {
+  if (isOperatorUserData(userData)) return true;
+  const roles = userData?.['roles'];
+  return typeof roles === 'object' && roles !== null && !Array.isArray(roles) && (roles as Record<string, unknown>)['uhuModerator'] === true;
+}
+
+/** Authorizes a moderator callable (moderateUhu, reviewUhuEntry): `unauthenticated` / `permission-denied`. Returns the uid. */
+export async function checkUhuModerator(request: Pick<CallableRequest, 'auth'>, fn: string): Promise<string> {
+  const uid = requireAuthUid(request);
+  const user = (await getFirestore().collection('users').doc(uid).get()).data();
+  if (!isUhuModeratorUserData(user)) {
+    console.warn(`${fn}: user ${uid} is not a UHU moderator`);
+    throw new HttpsError('permission-denied', 'Nur für die Moderation.');
+  }
+  return uid;
 }
 
 /** The authenticated uid, or `unauthenticated`. */

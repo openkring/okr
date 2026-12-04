@@ -10,6 +10,7 @@ vi.mock('@okr/shared-util-functions', async () => {
   const { HttpsError } = await import('firebase-functions/v2/https');
   const { getFirestore } = await import('firebase-admin/firestore');
   return {
+    isOperatorUserData: (u?: Record<string, unknown>) => (u?.['tenants'] as string[] | undefined)?.length === 1 && (u?.['tenants'] as string[])[0] === 'bka' && (u?.['roles'] as Record<string, unknown> | undefined)?.['admin'] === true,
     checkOperatorTenant: async (request: { auth?: { uid?: string } }) => {
       const user = (await getFirestore().collection('users').doc(request.auth?.uid ?? '-').get()).data();
       if (user?.['tenants']?.[0] !== 'bka' || user?.['roles']?.['admin'] !== true) throw new HttpsError('permission-denied', 'operator only');
@@ -25,6 +26,7 @@ import { handleModerateUhu } from './moderate';
 const seed = (): Store => ({
   // the operator tenant does not enable UHU and the operator has no personKey: moderation still works
   'users/op': { tenants: ['bka'], roles: { admin: true } },
+  'users/mod': { tenants: ['scs'], personKey: 'modP', roles: { uhuModerator: true } },
   'users/member': { tenants: ['scs'], personKey: 'memP', roles: { admin: true } },
   'app-config/bka': { enabledFeatures: ['cms'] },
   'app-config/scs': {},
@@ -50,6 +52,13 @@ describe('moderateUhu', () => {
   beforeEach(() => {
     store = seed();
     vi.mocked(getFirestore).mockReturnValue(fakeDb(store));
+  });
+
+  it('lets a non-operator moderator resolve a report, but not a tenant admin', async () => {
+    expect(await moderate('mod', { reportKey: 'rep3', action: 'hide' })).toEqual({ ok: true });
+    expect(store['uhu-helpers/helperP']['isArchived']).toBe(true);
+    expect((await refusal(moderate('member', { reportKey: 'rep1', action: 'hide' }))).code).toBe('permission-denied');
+    expect(store['uhu-reports/rep1']['state']).toBe('open');
   });
 
   it('hides a rating once and takes it out of the helper counters, resolving the report', async () => {

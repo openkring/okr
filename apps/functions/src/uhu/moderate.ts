@@ -1,6 +1,6 @@
 // apps/functions/src/uhu/moderate.ts
 //
-// moderateUhu (spec 1.188 §16): the operator resolves a report. `hide` archives the reported helper profile,
+// moderateUhu (spec 1.188 §16): a moderator (the operator or a `roles.uhuModerator` user) resolves a report. `hide` archives the reported helper profile,
 // request or rating; hiding a rating also takes it out of the helper's (or, for a library entry rating, the entry's)
 // `ratingCount` / `ratingSum` — once,
 // in the same transaction, and only when the rating was still visible (a second report on the same rating
@@ -8,19 +8,18 @@
 // another target is refused. An already resolved report is a no-op.
 // A library entry (target 'entry', phase B) is hidden by `state: 'hidden'`, not archived: the author can still
 // see it, cannot set it back to published (rules), and its thanks / rating counters stay untouched.
-// Authorization is `checkOperatorTenant` only — no `requireUhuCaller`: moderation is an operator duty and
-// must not depend on the operator tenant enabling UHU or on the operator having a personKey.
+// Authorization is `checkUhuModerator` only — no `requireUhuCaller`: moderation must not depend on the
+// caller's tenant enabling UHU or on a personKey.
 
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
-import { checkOperatorTenant } from '@okr/shared-util-functions';
 import {
   UhuHelperCollection, UhuLibraryCollection, UhuRatingCollection, UhuReportCollection, UhuRequestCollection, type UhuReportTarget,
 } from '@okr/shared-models';
 
 import { checkRateLimit } from '../matrix-simple/shared';
-import { readKey, REGION, requireAuthUid } from './shared';
+import { checkUhuModerator, readKey, REGION } from './shared';
 
 const FN = 'moderateUhu';
 const COLLECTION_OF: Record<UhuReportTarget, string> = {
@@ -31,8 +30,7 @@ const COLLECTION_OF: Record<UhuReportTarget, string> = {
 };
 
 export async function handleModerateUhu(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
-  const uid = requireAuthUid(request);
-  await checkOperatorTenant(request, FN);
+  const uid = await checkUhuModerator(request, FN);
   checkRateLimit(uid, FN, 30);
 
   const data = (request.data ?? {}) as Record<string, unknown>;

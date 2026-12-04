@@ -12,8 +12,22 @@ function merged(prev: Doc | undefined, patch: Doc): Doc {
   const out: Doc = { ...(prev ?? {}) };
   for (const [key, value] of Object.entries(patch)) {
     const t = value as { methodName?: string; elements?: unknown[] } | null;
+    if (key.includes('.')) {
+      // a dotted update path ('roles.uhuModerator') writes / deletes the nested field, like Firestore's update()
+      const parts = key.split('.');
+      let node = out as Doc;
+      for (const part of parts.slice(0, -1)) {
+        node[part] = { ...((node[part] as Doc | undefined) ?? {}) };
+        node = node[part] as Doc;
+      }
+      const leaf = parts[parts.length - 1];
+      if (t?.methodName === 'FieldValue.delete') delete node[leaf];
+      else node[leaf] = value;
+      continue;
+    }
     const current = Array.isArray(out[key]) ? (out[key] as unknown[]) : [];
-    if (t?.methodName === 'FieldValue.arrayUnion') out[key] = [...current, ...(t.elements ?? []).filter((e) => !current.includes(e))];
+    if (t?.methodName === 'FieldValue.delete') delete out[key];
+    else if (t?.methodName === 'FieldValue.arrayUnion') out[key] = [...current, ...(t.elements ?? []).filter((e) => !current.includes(e))];
     else if (t?.methodName === 'FieldValue.arrayRemove') out[key] = current.filter((e) => !(t.elements ?? []).includes(e));
     else if (t?.methodName === 'FieldValue.increment') out[key] = (Number(out[key]) || 0) + Number((t as { operand?: number }).operand ?? 0);
     else out[key] = value;

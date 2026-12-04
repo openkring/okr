@@ -1,7 +1,7 @@
 // apps/functions/src/uhu/report-trigger.ts
 //
 // onUhuReportCreated (spec 1.188 §16): a new report pushes and mails the operator admins (`users` whose tenants
-// are exactly ['bka'] and `roles.admin`). Admins come from the `users` docs, never from claims. Best effort:
+// are exactly ['bka'] and `roles.admin`) by mail, and those admins plus every `roles.uhuModerator` user by push. Users come from the `users` docs, never from claims. Best effort:
 // a failed push or mail is logged without address and never fails the trigger. The report's free text and the
 // reporter are not put into the push or the mail; the moderator reads them in the moderation page.
 
@@ -14,7 +14,7 @@ import { isOperatorUserData } from '@okr/shared-util-functions';
 import { UHU_MODERATION_URL } from '@okr/social-uhu-util';
 
 import { mailContext, sendMarketplaceMail, subjectLine } from '../marketplace/mail';
-import { pushToPersons } from '../srv/push';
+import { pushToUhuModerators } from './moderator-notify';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { bestEffort, MAIL_SECRETS, REGION } from './shared';
 
@@ -39,18 +39,19 @@ export async function handleUhuReportCreated(event: { params: { id: string }; da
   if (!report) return;
   const what = TARGET_LABEL[String(report['target'])] ?? 'einen Inhalt';
   const personKeys = await operatorAdminPersonKeys();
-  if (personKeys.length === 0) {
-    logger.warn(`${FN}: no operator admin with a linked person to notify`);
-    return;
-  }
-  await bestEffort(FN, 'push', () => pushToPersons(personKeys, {
-    type: 'uhu',
-    tenantId: OPERATOR_TENANT_ID,
-    title: 'Neue Meldung bei «Nutzer helfen Nutzern»',
-    body: `Es wurde ${what} gemeldet.`,
-    url: MODERATION_PATH,
-    channelId: `uhu-report-${event.params.id}`,
-  }, FN));
+  // the moderators (operator admins and `roles.uhuModerator` users, each in their own tenant) get the push
+  let pushed = 0;
+  await bestEffort(FN, 'push', async () => {
+    pushed = await pushToUhuModerators({
+      type: 'uhu',
+      title: 'Neue Meldung bei «Nutzer helfen Nutzern»',
+      body: `Es wurde ${what} gemeldet.`,
+      url: MODERATION_PATH,
+      channelId: `uhu-report-${event.params.id}`,
+    }, FN);
+  });
+  if (pushed === 0) logger.warn(`${FN}: no moderator with a linked person to notify`);
+  if (personKeys.length === 0) return;
   await bestEffort(FN, 'mail', async () => {
     const { appDomain, from } = await mailContext(OPERATOR_TENANT_ID);
     const deps = createFirestoreDeps();

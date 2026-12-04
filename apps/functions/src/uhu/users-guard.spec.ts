@@ -36,6 +36,13 @@ describe('uhu functions stay inside their own collections', () => {
   it.each(sources)('%s sets no claims and writes no roles', (file) => {
     const text = readFileSync(join(dir, file), 'utf8');
     expect(text).not.toMatch(/setCustomUserClaims|updateUser\s*\(/);
-    expect(text).not.toMatch(/['"`]roles(\.[a-zA-Z]+)?['"`]\s*:/);
+    // the one exception (Q4): setUhuModerator, the operator-only writer of `roles.uhuModerator` — and of nothing else
+    const stripped = file === 'moderators.ts' ? text.replace(/'roles\.uhuModerator'\s*:/g, '') : text;
+    expect(stripped).not.toMatch(/['"`]roles(\.[a-zA-Z]+)?['"`]\s*:/);
+  });
+
+  it('moderators.ts writes only roles.uhuModerator on users', () => {
+    const text = readFileSync(join(dir, 'moderators.ts'), 'utf8');
+    expect(text.match(/'roles\.[a-zA-Z]+'/g)).toEqual(["'roles.uhuModerator'"]);
   });
 });

@@ -649,7 +649,11 @@ export const onUhuRequestWritten = uhu.onUhuRequestWritten;   // state change: p
 export const onUhuReportCreated = uhu.onUhuReportCreated;   // new report: push + mail the operator admins
 export const ensureUhuAdminHelpers = uhu.ensureUhuAdminHelpers;   // users/{uid}: default 2LS profile for a club admin (pause on role removal)
 export const ensureUhuAdminHelpersOnConfig = uhu.ensureUhuAdminHelpersOnConfig;   // app-config/{tenantId}: profiles for all admins when UHU is switched on
-export const moderateUhu = uhu.moderateUhu;   // operator: hide (archive; rating counters back; a library entry → state hidden) or dismiss a report
+export const reviewUhuEntry = uhu.reviewUhuEntry;   // moderator: approve (published + publishedAt) or return (draft + reviewNote) an entry in review; push the author
+export const setUhuModerator = uhu.setUhuModerator;   // operator only: set / delete roles.uhuModerator on the person's users doc
+export const setUhuHelperPartner = uhu.setUhuHelperPartner;   // operator only: partner mark on a helper (active partner only; '' clears)
+export const onUhuLibraryWritten = uhu.onUhuLibraryWritten;   // entry enters review: push every moderator
+export const moderateUhu = uhu.moderateUhu;   // moderator (operator or roles.uhuModerator): hide (archive; rating counters back; a library entry → state hidden) or dismiss a report
 
 // macOS file sync (spec 1.190): App Check token for the Node sync program, which has no reCAPTCHA
 export { mintFileSyncAppCheckToken } from './file-sync/mint-app-check-token';
