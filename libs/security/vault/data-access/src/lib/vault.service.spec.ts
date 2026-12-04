@@ -46,13 +46,47 @@ function makeService(opts: { vaultDocs?: (Record<string, unknown> | null)[]; txV
 const share = (epoch = 1): VaultShareModel => Object.assign(new VaultShareModel('scs'), { keyEpoch: epoch, grantedBy: 'p1', signature: 'sig' });
 
 describe('VaultService.createVault', () => {
+  it('a failed share write rejects, and the vault doc never claims a recovery share it does not have', async () => {
+    const { service, commits, fs } = makeService();
+    fs.commitBatch.mockImplementationOnce(async (_ctx: string, build: (b: unknown) => void) => {
+      const writes: Write[] = [];
+      build({ set: (path: string, data: Record<string, unknown>) => writes.push({ op: 'set', path, data }) });
+      commits.push(writes);
+    }).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+    const v = Object.assign(new VaultModel('scs'), { okey: 'v9', ownerKind: 'person', ownerKey: 'p1', createdBy: 'p1' });
+    await expect(service.createVault(v, { p1: share(), _recovery: share() })).rejects.toThrow('denied');
+    expect(commits).toHaveLength(1);
+    expect(commits[0][0].data?.['hasRecoveryShare']).toBe(false);
+  });
+
+  it('completeVault: re-writes the shares of an existing personal vault and then sets hasRecoveryShare', async () => {
+    const { service, commits } = makeService();
+    const v = Object.assign(new VaultModel('scs'), { okey: 'v8', ownerKind: 'person', ownerKey: 'p1', createdBy: 'p1' });
+    await service.completeVault(v, { p1: share(), _recovery: share() }, false);
+    expect(commits.map((c) => c[0].path)).toEqual(['vaults/v8/shares/_recovery', 'vaults/v8/shares/p1', 'vaults/v8']);
+    // already true: no extra update
+    await service.completeVault(v, { p1: share(), _recovery: share() }, true);
+    expect(commits).toHaveLength(5);
+  });
+
+  it('office vault created by an admin who is no holder: the flag goes in with the doc (the admin cannot update it later)', async () => {
+    const { service, commits } = makeService();
+    const v = Object.assign(new VaultModel('scs'), { okey: 'v7', ownerKind: 'responsibility', ownerKey: 'r1', createdBy: 'admin' });
+    await service.createVault(v, { _recovery: share() });
+    expect(commits.map((c) => c[0].path)).toEqual(['vaults/v7', 'vaults/v7/shares/_recovery']);
+    expect(commits[0][0].data?.['hasRecoveryShare']).toBe(true);
+  });
+
   it('personal vault: writes the vault doc first (members = [creator]), then each share in its own commit, recovery share first', async () => {
     const { service, commits } = makeService();
     const v = Object.assign(new VaultModel('scs'), { okey: 'v1', ownerKind: 'person', ownerKey: 'p1', createdBy: 'p1', memberPersonKeys: ['x'] });
     expect(await service.createVault(v, { p1: share(), _recovery: share() })).toBe('v1');
-    expect(commits.map((c) => c.map((w) => w.path))).toEqual([['vaults/v1'], ['vaults/v1/shares/_recovery'], ['vaults/v1/shares/p1']]);
+    expect(commits.map((c) => c.map((w) => w.path))).toEqual([['vaults/v1'], ['vaults/v1/shares/_recovery'], ['vaults/v1/shares/p1'], ['vaults/v1']]);
     const vaultDoc = commits[0][0].data ?? {};
     expect(vaultDoc['memberPersonKeys']).toEqual(['p1']);
+    // hasRecoveryShare is only claimed once the recovery share is written
+    expect(vaultDoc['hasRecoveryShare']).toBe(false);
+    expect(commits[3][0]).toMatchObject({ op: 'update', data: { hasRecoveryShare: true } });
     expect(vaultDoc['keyEpoch']).toBe(1);
     expect('handoverFrom' in vaultDoc || 'handoverUntil' in vaultDoc).toBe(false);
   });

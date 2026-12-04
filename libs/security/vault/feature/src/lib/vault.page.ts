@@ -66,7 +66,7 @@ interface Banner {
           <div class="panes" [attr.data-pane]="pane()">
             <aside class="pane sidebar">
               <okr-vault-sidebar [vaults]="store.vaults()" [access]="store.vaultAccess()" [filter]="filter()" [tags]="tags()"
-                [canCreatePersonal]="!store.personalVault()" [i18n]="i18n"
+                [canCreatePersonal]="!store.personalVault()" [newVaultDisabled]="store.isBusy() || !store.vaultsLoaded()" [i18n]="i18n"
                 (filterChange)="setFilter($event)" (newVault)="createPersonalVault()" (lock)="store.lock()" />
             </aside>
             <section class="pane list">
@@ -188,7 +188,8 @@ export class VaultPage {
     const out: Banner[] = [];
     if (this.store.vaultAccess()[v.okey] === 'pending') out.push({ key: 'pending', icon: 'timer', color: 'medium', text: i.banner_pending() });
     if (v.needsRotation) out.push({ key: 'rotation', icon: 'sync', color: 'medium', text: i.banner_rotation() });
-    if (!v.hasRecoveryShare) out.push({ key: 'noBackup', icon: 'warning', color: 'warning', text: i.banner_noBackup() });
+    // §7.1: only a shared (office) vault warns about a missing backup key; a personal vault has the kit
+    if (v.ownerKind !== 'person' && !v.hasRecoveryShare) out.push({ key: 'noBackup', icon: 'warning', color: 'warning', text: i.banner_noBackup() });
     if (v.handoverFrom && v.handoverUntil) {
       const date = convertDateFormatToString(v.handoverUntil, DateFormat.StoreDate, DateFormat.ViewDate, false);
       out.push({ key: 'handover', icon: 'people', color: 'medium', text: fill(i.banner_handover(), { date }) });

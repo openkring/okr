@@ -99,6 +99,7 @@
     "download": "Descargar",
     "deleteConfirm": "¿Quieres eliminar esta entrada? No se puede deshacer.",
     "vault": "Caja fuerte",
+    "owner": "Pertenece a",
     "lastChange": "Último cambio",
     "notes": "Notas",
     "custom": "Otros campos",
@@ -157,7 +158,8 @@
     "passkeyAdd": "Añadir llave de acceso",
     "passkeyLater": "Más tarde",
     "passkeyAdded": "La llave de acceso se ha añadido.",
-    "open": "Ir a la caja fuerte"
+    "open": "Ir a la caja fuerte",
+    "retry": "Volver a intentarlo"
   },
   "kit": {
     "docTitle": "Kit de emergencia de tu caja fuerte",

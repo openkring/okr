@@ -99,6 +99,7 @@
     "download": "Télécharger",
     "deleteConfirm": "Veux-tu supprimer cet élément ? Cette action est définitive.",
     "vault": "Coffre-fort",
+    "owner": "Appartient à",
     "lastChange": "Dernière modification",
     "notes": "Notes",
     "custom": "Autres champs",
@@ -157,7 +158,8 @@
     "passkeyAdd": "Ajouter une clé d'accès",
     "passkeyLater": "Plus tard",
     "passkeyAdded": "La clé d'accès a été ajoutée.",
-    "open": "Vers le coffre-fort"
+    "open": "Vers le coffre-fort",
+    "retry": "Réessayer"
   },
   "kit": {
     "docTitle": "Kit d'urgence de ton coffre-fort",

@@ -99,6 +99,7 @@
     "download": "Herunterladen",
     "deleteConfirm": "Möchtest du diesen Eintrag löschen? Das lässt sich nicht rückgängig machen.",
     "vault": "Tresor",
+    "owner": "Gehört",
     "lastChange": "Zuletzt geändert",
     "notes": "Notizen",
     "custom": "Weitere Felder",
@@ -157,7 +158,8 @@
     "passkeyAdd": "Passkey hinzufügen",
     "passkeyLater": "Später",
     "passkeyAdded": "Der Passkey ist hinzugefügt.",
-    "open": "Zum Tresor"
+    "open": "Zum Tresor",
+    "retry": "Erneut versuchen"
   },
   "kit": {
     "docTitle": "Notfall-Kit für deinen Tresor",

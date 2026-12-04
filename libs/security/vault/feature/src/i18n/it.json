@@ -99,6 +99,7 @@
     "download": "Scarica",
     "deleteConfirm": "Vuoi eliminare questa voce? Non si potrà annullare.",
     "vault": "Cassaforte",
+    "owner": "Appartiene a",
     "lastChange": "Ultima modifica",
     "notes": "Note",
     "custom": "Altri campi",
@@ -157,7 +158,8 @@
     "passkeyAdd": "Aggiungi una passkey",
     "passkeyLater": "Più tardi",
     "passkeyAdded": "La passkey è stata aggiunta.",
-    "open": "Alla cassaforte"
+    "open": "Alla cassaforte",
+    "retry": "Riprova"
   },
   "kit": {
     "docTitle": "Kit di emergenza della tua cassaforte",

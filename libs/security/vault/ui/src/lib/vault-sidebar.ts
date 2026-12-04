@@ -39,7 +39,7 @@ export type VaultSidebarAccess = 'loading' | 'ok' | 'pending' | 'stale' | 'broke
         </ion-item>
       }
       @if (canCreatePersonal()) {
-        <ion-item button [detail]="false" (click)="newVault.emit()">
+        <ion-item button [detail]="false" [disabled]="newVaultDisabled()" (click)="newVault.emit()">
           <ion-icon slot="start" src="{{ 'add-circle' | svgIcon }}" />
           <ion-label>{{ i18n().sidebar_newVault() }}</ion-label>
         </ion-item>
@@ -84,6 +84,8 @@ export class VaultSidebar {
   public readonly tags = input<string[]>([]);
   /** «Neuer Tresor» for the member's personal vault, while there is none */
   public readonly canCreatePersonal = input(false);
+  /** while a vault is being created, and until the vault list has arrived after the unlock */
+  public readonly newVaultDisabled = input(false);
   public readonly i18n = input.required<VaultI18n>();
 
   public readonly filterChange = output<VaultFilter>();

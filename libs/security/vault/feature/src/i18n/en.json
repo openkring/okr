@@ -99,6 +99,7 @@
     "download": "Download",
     "deleteConfirm": "Do you want to delete this entry? This cannot be undone.",
     "vault": "Vault",
+    "owner": "Belongs to",
     "lastChange": "Last changed",
     "notes": "Notes",
     "custom": "More fields",
@@ -157,7 +158,8 @@
     "passkeyAdd": "Add passkey",
     "passkeyLater": "Later",
     "passkeyAdded": "The passkey has been added.",
-    "open": "Go to vault"
+    "open": "Go to vault",
+    "retry": "Try again"
   },
   "kit": {
     "docTitle": "Emergency kit for your vault",

@@ -55,6 +55,9 @@ export interface NewVault {
   holderPersonKeys?: string[];
 }
 
+/** How long `createVault` waits for the first vault list after the unlock. */
+const VAULTS_LOADED_WAIT_MS = 10_000;
+
 /** localStorage key of the person's auto-lock minutes — a number only, never anything secret (R24(5)). */
 export const vaultAutoLockStorageKey = (personKey: string) => `okr.vault.autoLockMinutes.${personKey}`;
 
@@ -77,6 +80,10 @@ export type VaultState = {
   isBusy: boolean;
   lastError: VaultError | undefined;
   vaults: VaultModel[];
+  /** the vault list has arrived at least once since the unlock (until then «I have no vault» is unknown) */
+  vaultsLoaded: boolean;
+  /** names of the offices that own vaults, by responsibility key (no secret; read once) */
+  ownerNames: Record<string, string>;
   vaultAccess: Record<string, VaultAccess>;
   items: Map<string, VaultItemValue>;
   itemMeta: Record<string, VaultItemMeta>;
@@ -91,6 +98,8 @@ const initialState: VaultState = {
   isBusy: false,
   lastError: undefined,
   vaults: [],
+  vaultsLoaded: false,
+  ownerNames: {},
   vaultAccess: {},
   items: new Map(),
   itemMeta: {},
@@ -285,6 +294,7 @@ export const VaultStore = signalStore(
         status: store.status() === 'noKeys' ? 'noKeys' : 'locked',
         isBusy: false,
         vaults: [],
+        vaultsLoaded: false,
         vaultAccess: {},
         items: new Map(),
         itemMeta: {},
@@ -431,6 +441,8 @@ export const VaultStore = signalStore(
       }
     }
 
+    const ownerNameRequests = new Set<string>();
+
     function onVaults(vaults: VaultModel[], gen: number): void {
       if (gen !== s.generation) return;
       const keys = new Set(vaults.map((v) => v.okey));
@@ -445,8 +457,18 @@ export const VaultStore = signalStore(
         applyItems(vk, new Map(), {});
       }
       const access = Object.fromEntries(Object.entries(store.vaultAccess()).filter(([k]) => keys.has(k)));
-      patchState(store, { vaults, vaultAccess: access });
+      patchState(store, { vaults, vaultsLoaded: true, vaultAccess: access });
       for (const v of vaults) void openVault(v, gen);
+      for (const v of vaults) if (v.ownerKind === 'responsibility') void loadOwnerName(v.ownerKey);
+    }
+
+    /** the office name of an office vault, for the item detail (§10.2) */
+    async function loadOwnerName(responsibilityKey: string): Promise<void> {
+      if (!responsibilityKey || ownerNameRequests.has(responsibilityKey)) return;
+      ownerNameRequests.add(responsibilityKey);
+      const name = await store.vaultService.readResponsibilityName(responsibilityKey);
+      if (name) patchState(store, { ownerNames: { ...store.ownerNames(), [responsibilityKey]: name } });
+      else ownerNameRequests.delete(responsibilityKey); // try again with the next vault snapshot
     }
 
     function enterUnlocked(keyset: UnlockedKeyset, auk: Uint8Array, personKey: string, tenantId: string): void {
@@ -626,6 +648,16 @@ export const VaultStore = signalStore(
       return ik;
     }
 
+    /** Waits (bounded) until the vault list has arrived once since the unlock; false on a timeout or a lock. */
+    async function vaultsArrived(gen: number): Promise<boolean> {
+      const deadline = Date.now() + VAULTS_LOADED_WAIT_MS;
+      while (!store.vaultsLoaded()) {
+        if (gen !== s.generation || Date.now() >= deadline) return false;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return gen === s.generation;
+    }
+
     /**
      * Creates a personal or office vault (§6.5, R24(4)): reads the tenant's backup key, generates the
      * vault key, seals and signs the shares (the creator's when they are a member, the holders' who have
@@ -634,6 +666,8 @@ export const VaultStore = signalStore(
      * The vault key is forgotten afterwards: members open it through their share like any other vault.
      */
     async function createVault(n: NewVault): Promise<string | undefined> {
+      // a second call while one runs (double tap) is refused quietly: isBusy is set before the first await
+      if (store.isBusy()) return undefined;
       const gen = s.generation;
       const keyset = s.keyset;
       if (store.status() !== 'unlocked' || !keyset) {
@@ -647,15 +681,22 @@ export const VaultStore = signalStore(
         patchState(store, { lastError: 'failed' });
         return undefined;
       }
-      if (store.vaults().some((v) => v.ownerKind === n.ownerKind && v.ownerKey === n.ownerKey)) {
-        patchState(store, { lastError: 'vaultExists' });
-        return undefined;
-      }
       const recipients = isPersonal ? [me] : [...new Set(n.holderPersonKeys ?? [])];
       const creatorIsMember = recipients.includes(me);
       patchState(store, { isBusy: true, lastError: undefined });
       const vaultKey = createVaultKey();
       try {
+        // «no vault yet» is only known once the vault list has arrived (a tap right after the unlock)
+        if (!(await vaultsArrived(gen))) {
+          if (gen !== s.generation) return undefined;
+          throw new VaultRefusal('offline');
+        }
+        const existing = store.vaults().find((v) => v.ownerKind === n.ownerKind && v.ownerKey === n.ownerKey);
+        // A personal vault whose first share write failed is re-created in place: still at epoch 1, no share
+        // for me (so no one holds its key and no item can exist), no items seen. The rules deny deleting it.
+        const redo = existing && isPersonal && existing.keyEpoch === 1 && store.vaultAccess()[existing.okey] === 'pending'
+          && !Object.values(store.itemMeta()).some((m) => m.vaultKey === existing.okey) ? existing : undefined;
+        if (existing && !redo) throw new VaultRefusal('vaultExists');
         let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
         let keys: Record<string, UserKeysModel>;
         try {
@@ -669,7 +710,7 @@ export const VaultStore = signalStore(
         // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
         if (!isPersonal && !creatorIsMember && !backup) throw new VaultRefusal('noBackupKey');
         if (gen !== s.generation) return undefined;
-        const vaultDocKey = store.vaultService.newItemKey();
+        const vaultDocKey = redo?.okey ?? store.vaultService.newItemKey();
         const common = { vaultKey, granter: keyset, granterPersonKey: me, tenantId, vaultDocKey, keyEpoch: 1 };
         const shares: Record<string, VaultShareModel> = {};
         for (const pk of recipients) {
@@ -683,15 +724,25 @@ export const VaultStore = signalStore(
           shares[VAULT_RECOVERY_SHARE_ID] = await grantRecoveryShare({ ...common, backupPublicKey: backup.publicKey, backupKeyId: backup.backupKeyId });
         }
         if (gen !== s.generation) return undefined;
-        const v = new VaultModel(tenantId);
-        v.okey = vaultDocKey;
-        v.ownerKind = n.ownerKind;
-        v.ownerKey = n.ownerKey;
-        v.name = n.name;
-        v.icon = n.icon ?? (isPersonal ? 'person' : 'people');
-        v.color = n.color ?? '';
-        v.createdBy = me;
-        return await store.vaultService.createVault(v, shares);
+        let key: string;
+        if (redo) {
+          await store.vaultService.completeVault(redo, shares, redo.hasRecoveryShare);
+          key = redo.okey;
+        } else {
+          const v = new VaultModel(tenantId);
+          v.okey = vaultDocKey;
+          v.ownerKind = n.ownerKind;
+          v.ownerKey = n.ownerKey;
+          v.name = n.name;
+          v.icon = n.icon ?? (isPersonal ? 'person' : 'people');
+          v.color = n.color ?? '';
+          v.createdBy = me;
+          key = await store.vaultService.createVault(v, shares);
+        }
+        // the vault snapshot may have arrived before my share was written: open it again now
+        const created = store.vaults().find((v) => v.okey === key);
+        if (created && gen === s.generation && store.vaultAccess()[key] !== 'ok') void openVault(created, gen);
+        return key;
       } catch (e) {
         patchState(store, { lastError: errorKind(e) });
         return undefined;

@@ -39,7 +39,14 @@ import { VaultStore } from './vault.store';
     <okr-header [i18n]="{ title: i18n.setup_title() }" />
     <ion-content class="ion-padding">
       <div class="wrap">
-        @if (done()) {
+        @if (vaultFailed()) {
+          <ion-card>
+            <ion-card-content>
+              <ion-text color="danger" class="error" role="alert">{{ store.lastErrorText() || i18n.error_failed() }}</ion-text>
+              <ion-button expand="block" (click)="createPersonalVault()" [disabled]="store.isBusy()">{{ i18n.setup_retry() }}</ion-button>
+            </ion-card-content>
+          </ion-card>
+        } @else if (done()) {
           <ion-card>
             <ion-card-header><ion-card-title>{{ i18n.setup_doneTitle() }}</ion-card-title></ion-card-header>
             <ion-card-content>
@@ -179,6 +186,8 @@ export class VaultSetupPage {
   protected readonly step = computed(() => this.formData().step);
   protected readonly touched = signal(false);
   protected readonly done = signal(false);
+  /** the keys exist, but writing the personal vault failed: the error and a retry instead of «bereit» */
+  protected readonly vaultFailed = signal(false);
   /** keys are being created on this page: the status turns 'unlocked' before the vault exists */
   protected readonly creating = signal(false);
   protected readonly passkeyAdded = signal(false);
@@ -241,11 +250,20 @@ export class VaultSetupPage {
     }
     // the secrets served: drop them from the page
     this.formData.update((m) => ({ ...m, password: '', password2: '', recoveryCode: '', kitAnswer: m.kitAnswer.map(() => '') }));
-    if (!this.store.personalVault()) {
-      const personKey = this.store.appStore.currentUser()?.personKey ?? '';
-      await this.store.createVault({ ownerKind: 'person', ownerKey: personKey, name: this.store.i18n.vault_personalName() });
-    }
-    this.done.set(true);
+    await this.createPersonalVault();
+  }
+
+  /**
+   * The personal vault after the keys: success only when it was written (an existing one counts, e.g.
+   * after replaced keys). Otherwise the error stays on screen with «Erneut versuchen».
+   */
+  protected async createPersonalVault(): Promise<void> {
+    const personKey = this.store.appStore.currentUser()?.personKey ?? '';
+    const key = await this.store.createVault({ ownerKind: 'person', ownerKey: personKey, name: this.store.i18n.vault_personalName() });
+    const exists = !key && this.store.lastError() === 'vaultExists';
+    if (exists) this.store.clearError();
+    this.vaultFailed.set(!key && !exists);
+    this.done.set(!!key || exists);
   }
 
   protected async addPasskey(): Promise<void> {

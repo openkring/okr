@@ -4,7 +4,7 @@ import { firstValueFrom, Observable } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import {
-  VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection, VaultBackupKeyModel, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultShareModel, VaultShareSubcollection,
+  ResponsibilityCollection, ResponsibilityModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection, VaultBackupKeyModel, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultShareModel, VaultShareSubcollection,
 } from '@okr/shared-models';
 import { DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
 import type { EncryptedItem } from '@okr/security-vault-util';
@@ -50,6 +50,8 @@ export interface VaultFileUrl {
 
 const nowStr = () => getTodayStr(DateFormat.StoreDateTime);
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+/** The vault rules let only a member update the vault doc: the creator of a personal vault, or a holder of an office vault. */
+const canMarkRecoveryLater = (v: VaultModel, shares: Record<string, VaultShareModel>) => v.ownerKind === 'person' || v.createdBy in shares;
 
 /**
  * Firestore access of the vault (spec 1.196 §5.3–§5.4, §8): vault docs, shares and encrypted items.
@@ -120,14 +122,26 @@ export class VaultService {
     }
   }
 
+  /** The name of an office (responsibility) that owns a vault; '' when it cannot be read. */
+  public async readResponsibilityName(responsibilityKey: string): Promise<string> {
+    if (!responsibilityKey) return '';
+    try {
+      const r = await this.firestoreService.readObjectStrict<ResponsibilityModel>(`${ResponsibilityCollection}/${responsibilityKey}`);
+      return r?.name ?? '';
+    } catch {
+      return '';
+    }
+  }
+
   // ---------- writes ----------
 
   /**
    * Creates a vault and its first shares. The rules evaluate get() against the state before a batch,
-   * so the vault doc is written FIRST and the shares AFTER, one by one. A personal vault is created
-   * with `memberPersonKeys == [creator]`, an office vault with `[]`; for an office vault the holders'
-   * shares can only be written once `onVaultWritten` has filled the members — so when the creator
-   * is among the share recipients, this waits (bounded) until the vault lists them.
+   * so the vault doc is written FIRST and the shares AFTER, one by one ({@link completeVault}). A personal
+   * vault is created with `memberPersonKeys == [creator]`, an office vault with `[]`; for an office vault
+   * the holders' shares can only be written once `onVaultWritten` has filled the members — so when the
+   * creator is among the share recipients, this waits (bounded) until the vault lists them.
+   * `hasRecoveryShare` is only claimed once the `_recovery` share is written (see completeVault).
    * @param v the vault (okey optional; a random key is used when empty)
    * @param shares share id (personKey or `_recovery`) → share at keyEpoch 1
    * @returns the vault key
@@ -135,6 +149,9 @@ export class VaultService {
   public async createVault(v: VaultModel, shares: Record<string, VaultShareModel>): Promise<string> {
     const vaultKey = v.okey || generateRandomString(20);
     const now = nowStr();
+    // a creator who is (or becomes) a member sets the flag after the share; an admin who is no member cannot
+    // update the vault doc, so for them the flag goes in up front (the recovery share is written first)
+    const flagUpFront = VAULT_RECOVERY_SHARE_ID in shares && !canMarkRecoveryLater(v, shares);
     const data: Record<string, unknown> = {
       tenants: v.tenants,
       isArchived: false,
@@ -148,7 +165,7 @@ export class VaultService {
       memberPersonKeys: v.ownerKind === 'person' ? [v.createdBy] : [],
       keyEpoch: 1,
       needsRotation: false,
-      hasRecoveryShare: VAULT_RECOVERY_SHARE_ID in shares,
+      hasRecoveryShare: flagUpFront,
       createdBy: v.createdBy,
       createdAt: now,
       updatedAt: now,
@@ -156,7 +173,20 @@ export class VaultService {
     await this.firestoreService.commitBatch(`VaultService.createVault(${vaultKey})`, (batch) => {
       batch.set(this.ref(`${VaultCollection}/${vaultKey}`), data);
     });
+    await this.completeVault({ ...v, okey: vaultKey } as VaultModel, shares, flagUpFront);
+    return vaultKey;
+  }
 
+  /**
+   * Writes the epoch-1 shares of a vault whose doc exists — right after {@link createVault}, or again for
+   * a personal vault whose first share write failed (the store re-creates it with a fresh key). The
+   * recovery share goes first; once all shares are in, `hasRecoveryShare` is set to whether a `_recovery`
+   * share was written (when the caller may update the vault doc).
+   * @param v the vault (okey, ownerKind, createdBy)
+   * @param hasRecoveryShareNow what the vault doc says right now
+   */
+  public async completeVault(v: VaultModel, shares: Record<string, VaultShareModel>, hasRecoveryShareNow: boolean): Promise<void> {
+    const vaultKey = v.okey;
     // An office vault: shares to persons need them in memberPersonKeys (the creator's own epoch-1 path
     // covers the admin who is no member, but the share target must still be a member).
     const personShares = Object.keys(shares).filter((id) => id !== VAULT_RECOVERY_SHARE_ID);
@@ -168,7 +198,12 @@ export class VaultService {
     for (const id of order) {
       await this.writeShare(vaultKey, id, shares[id]);
     }
-    return vaultKey;
+    const hasRecovery = VAULT_RECOVERY_SHARE_ID in shares;
+    if (hasRecovery !== hasRecoveryShareNow && canMarkRecoveryLater(v, shares)) {
+      await this.firestoreService.commitBatch(`VaultService.completeVault(${vaultKey})`, (batch) => {
+        batch.update(this.ref(`${VaultCollection}/${vaultKey}`), { hasRecoveryShare: hasRecovery, updatedAt: nowStr() });
+      });
+    }
   }
 
   /** Polls the vault doc from the server until every person in `personKeys` is a member. */

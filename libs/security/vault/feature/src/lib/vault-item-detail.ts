@@ -100,6 +100,9 @@ import { VaultStore } from './vault.store';
               @if (p.tags.length) {
                 <ion-item><ion-label><p>{{ i18n.form_tags() }}</p><h3>{{ p.tags.join(', ') }}</h3></ion-label></ion-item>
               }
+              @if (ownerName()) {
+                <ion-item><ion-label><p>{{ i18n.detail_owner() }}</p><h3>{{ ownerName() }}</h3></ion-label></ion-item>
+              }
               <ion-item><ion-label><p>{{ i18n.detail_vault() }}</p><h3>{{ vaultName() }}</h3></ion-label></ion-item>
               @if (lastChange()) {
                 <ion-item><ion-label><p>{{ i18n.detail_lastChange() }}</p><h3>{{ lastChange() }}</h3></ion-label></ion-item>
@@ -156,9 +159,20 @@ export class VaultItemDetail {
     if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
     return `${Math.max(1, Math.round(size / 1024))} KB`;
   });
-  protected readonly vaultName = computed(() => {
+  private readonly vault = computed(() => {
     const vk = this.meta()?.vaultKey;
-    return this.store.vaults().find((v) => v.okey === vk)?.name ?? '';
+    return this.store.vaults().find((v) => v.okey === vk);
+  });
+  protected readonly vaultName = computed(() => this.vault()?.name ?? '');
+  /** §10.2: the owner — the person of a personal vault, the office of an office vault */
+  protected readonly ownerName = computed(() => {
+    const v = this.vault();
+    if (!v) return '';
+    if (v.ownerKind === 'person') {
+      const person = this.store.appStore.getPerson(v.ownerKey);
+      return person ? getFullName(person.firstName, person.lastName) : '';
+    }
+    return this.store.ownerNames()[v.ownerKey] ?? '';
   });
   protected readonly lastChange = computed(() => {
     const m = this.meta();
