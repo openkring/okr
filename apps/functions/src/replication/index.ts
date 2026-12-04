@@ -171,9 +171,10 @@ export const onAddressChange = onDocumentWritten(
         await syncAddressOwnerName(db(), addressId, after);
       }
       // …and skip the rest on the invocation that write-back caused: no replication
-      // target derives from `index`, so there is nothing left to sync.
+      // target derives from `index` (nor from `collectedBy`, which the provenance
+      // backfill writes), so there is nothing left to sync.
       if (before && after && isIndexOnlyChange(before, after)) {
-        logger.debug(`address ${addressId}: index-only change, skipping replication`);
+        logger.debug(`address ${addressId}: index/collectedBy-only change, skipping replication`);
         return;
       }
 

@@ -107,5 +107,17 @@ describe('Address index owner segment', () => {
       const after = { email: 'a@b.ch', index: 'y', parentKey: 'person.p1' } as unknown as AddressModel;
       expect(isIndexOnlyChange(before, after)).toBe(true);
     });
+
+    it('treats a collectedBy-only change (provenance backfill) as nothing to replicate', () => {
+      const before = address({ email: 'a@b.ch', tenants: ['scs'] });
+      const after = address({ email: 'a@b.ch', tenants: ['scs'], collectedBy: ['scs'] });
+      expect(isIndexOnlyChange(before, after)).toBe(true);
+    });
+
+    it('does not swallow a tenants change that comes with a collectedBy change', () => {
+      const before = address({ email: 'a@b.ch', tenants: ['scs'], collectedBy: ['scs'] });
+      const after = address({ email: 'a@b.ch', tenants: ['scs', 'kring'], collectedBy: ['kring', 'scs'] });
+      expect(isIndexOnlyChange(before, after)).toBe(false);
+    });
   });
 });
