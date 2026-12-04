@@ -486,11 +486,22 @@ export const ProspectStore = signalStore(
         if (!group) return;
         const tenantId = store.appStore.tenantId();
         const sections = await store.appStore.firestoreService.getDataOnce<SectionModel>(SectionCollection, getSystemQuery(tenantId), 'none');
-        const articles = newsletterArticleOptions(articlesToInsert(sections, currentUser(), tenantId));
+        // published articles of this tenant only: `articlesToInsert` also admits `system` ones, which the server refuses
+        const articles = newsletterArticleOptions(articlesToInsert(sections, currentUser(), tenantId)
+          .filter(s => s.state === 'published' && (s.tenants ?? []).includes(tenantId)));
         const { data, role } = await openAgentSheet({
           mode: 'newsletter', articles, groupName: group.name,
-          runNewsletter: (articleKeys: string[], hint: string) =>
-            runAgent(() => store.marketingAgentService.draftNewsletter(group.okey, articleKeys, hint))(),
+          runNewsletter: async (articleKeys: string[], hint: string) => {
+            try {
+              return await store.marketingAgentService.draftNewsletter(group.okey, articleKeys, hint);
+            } catch (error) {
+              console.error('ProspectStore.draftNewsletter: marketing agent call failed', error);
+              // the newsletter's own texts: there is no prospect here
+              const kind = error instanceof MarketingAgentError ? error.kind : 'other';
+              throw new Error(kind === 'not_allowed' ? store.i18n.newsletter_error_article()
+                : kind === 'no_group' ? store.i18n.newsletter_error_no_group() : agentMessage(kind));
+            }
+          },
         });
         if (role !== 'confirm' || !data) return;
         const blocks = newsletterMailBlocks((data.blocks ?? []) as AgentNewsletterBlock[], () => crypto.randomUUID());

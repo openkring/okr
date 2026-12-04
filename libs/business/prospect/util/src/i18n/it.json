@@ -68,7 +68,8 @@
     "save": "Non è stato possibile salvare.",
     "activity": "Non è stato possibile salvare la voce.",
     "contact": "Non è stato possibile salvare il dato di contatto.",
-    "newsletter_no_group": "Questa newsletter non è più disponibile."
+    "newsletter_no_group": "Questa newsletter non è più disponibile.",
+    "newsletter_article": "Uno degli articoli scelti non è più disponibile. Deselezionalo e riprova."
   },
   "form": {
     "title_new": "Nuovo interessato",
@@ -169,7 +170,6 @@
     "invited": "L'invito è in viaggio. Appena viene confermato, il contatto risulta iscritto.",
     "already": "Questo contatto è già iscritto a questa newsletter.",
     "recently": "Questo contatto ha già ricevuto un invito nelle ultime 24 ore.",
-    "articles": "Articoli",
     "articles_hint": "Scegli fino a {n} articoli di cui la newsletter deve parlare.",
     "articles_empty": "Non ci sono ancora articoli pubblicati. Basta anche un’indicazione.",
     "hint_label": "Indicazione per l’assistente",

@@ -68,7 +68,8 @@
     "save": "Das konnte nicht gespeichert werden.",
     "activity": "Der Eintrag konnte nicht gespeichert werden.",
     "contact": "Die Kontaktangabe konnte nicht gespeichert werden.",
-    "newsletter_no_group": "Dieser Newsletter ist nicht mehr verfügbar."
+    "newsletter_no_group": "Dieser Newsletter ist nicht mehr verfügbar.",
+    "newsletter_article": "Ein gewählter Artikel ist nicht mehr verfügbar. Wähle ihn ab und versuch es nochmals."
   },
   "form": {
     "title_new": "Neuer Interessent",
@@ -169,7 +170,6 @@
     "invited": "Die Einladung ist unterwegs. Sobald sie bestätigt wird, ist der Kontakt angemeldet.",
     "already": "Dieser Kontakt ist bereits für diesen Newsletter angemeldet.",
     "recently": "Dieser Kontakt hat in den letzten 24 Stunden schon eine Einladung bekommen.",
-    "articles": "Artikel",
     "articles_hint": "Wähle bis zu {n} Artikel, über die der Newsletter berichten soll.",
     "articles_empty": "Es gibt noch keine veröffentlichten Artikel. Ein Hinweis genügt auch.",
     "hint_label": "Hinweis für den Assistenten",

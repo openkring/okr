@@ -276,6 +276,7 @@ describe('marketingAgent op draftNewsletter', () => {
     },
     'sections/foreign': { type: 'article', tenants: ['scs'], isArchived: false, title: 'Fremd', content: { htmlContent: '<p>x</p>' } },
     'sections/hero': { type: 'hero', tenants: [T], isArchived: false, title: 'Kein Artikel', content: { htmlContent: '' } },
+    'sections/draft': { type: 'article', tenants: [T], isArchived: false, state: 'draft', title: 'Entwurf', content: { htmlContent: '<p>y</p>' } },
   });
   const GEMINI = JSON.stringify({ subject: 'Neu bei Kring', blocks: [{ title: 'Agenda', body: 'Kurse\n\nund mehr' }] });
 
@@ -312,7 +313,7 @@ describe('marketingAgent op draftNewsletter', () => {
     expect(deps.checkWindow).not.toHaveBeenCalled();
   });
 
-  it.each(['foreign', 'hero', 'missing'])('article "%s" (foreign tenant, not an article, unknown) → permission-denied, no quota', async (key) => {
+  it.each(['foreign', 'hero', 'missing', 'draft'])('article "%s" (foreign tenant, not an article, unknown, unpublished) → permission-denied, no quota', async (key) => {
     const { ops, deps } = setup({ store: base() });
     await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1', key] }))).rejects.toMatchObject({ code: 'permission-denied' });
     expect(deps.checkWindow).not.toHaveBeenCalled();

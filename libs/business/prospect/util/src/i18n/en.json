@@ -68,7 +68,8 @@
     "save": "This could not be saved.",
     "activity": "The entry could not be saved.",
     "contact": "The contact detail could not be saved.",
-    "newsletter_no_group": "This newsletter is no longer available."
+    "newsletter_no_group": "This newsletter is no longer available.",
+    "newsletter_article": "One of the chosen articles is no longer available. Untick it and try again."
   },
   "form": {
     "title_new": "New prospect",
@@ -169,7 +170,6 @@
     "invited": "The invitation is on its way. Once it is confirmed, the contact is subscribed.",
     "already": "This contact is already subscribed to this newsletter.",
     "recently": "This contact already received an invitation in the last 24 hours.",
-    "articles": "Articles",
     "articles_hint": "Choose up to {n} articles for the newsletter to cover.",
     "articles_empty": "There are no published articles yet. A note is enough too.",
     "hint_label": "Note for the assistant",

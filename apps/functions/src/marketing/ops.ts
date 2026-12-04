@@ -105,15 +105,17 @@ export function makeRealDeps(apiKey: () => string): MarketingDeps {
 type Op = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite' | 'inviteToNewsletter' | 'draftNewsletter';
 
 /**
- * The ticked articles of a newsletter draft: `sections` of type `article` of the caller's tenant. A missing key,
- * another type and another tenant's article read the same (permission-denied), so the op reveals nothing.
+ * The ticked articles of a newsletter draft: published `sections` of type `article` of the caller's tenant (the
+ * picker offers no other). A missing key, another type, an unpublished or another tenant's article read the same
+ * (permission-denied), so the op reveals nothing.
  */
 async function readNewsletterSources(db: Firestore, tenantId: string, keys: string[]): Promise<NewsletterSource[]> {
   const snaps = await Promise.all(keys.map((key) => db.collection(SectionCollection).doc(key).get()));
   return snaps.map((snap) => {
     const data = snap.exists ? snap.data() : undefined;
     const tenants = data?.['tenants'];
-    if (!data || data['type'] !== 'article' || data['isArchived'] === true || !Array.isArray(tenants) || !tenants.includes(tenantId)) {
+    if (!data || data['type'] !== 'article' || data['state'] !== 'published' || data['isArchived'] === true
+      || !Array.isArray(tenants) || !tenants.includes(tenantId)) {
       throw new HttpsError('permission-denied', 'Dieser Artikel ist nicht verfügbar.');
     }
     return articleSource(data);

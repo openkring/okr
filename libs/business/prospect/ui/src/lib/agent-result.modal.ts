@@ -25,6 +25,7 @@ export type AgentResultMode = 'summary' | 'followUp' | 'website' | 'newsletter';
  *
  * Newsletter (no prospect): the sheet first lists the tenant's latest articles to tick and a hint; «Entwurf
  * erstellen» runs `runNewsletter`, which spends a request; the draft then shows with «Im Mail-Editor öffnen».
+ * A failed draft keeps the picker and its selection, with the error above it, so the user can try again.
  *
  * Model text is never trusted as markup: the summary renders as text, the follow-up body (escaped
  * `<p>` html from the server) goes through Angular's sanitising `[innerHTML]`.
@@ -83,6 +84,9 @@ export type AgentResultMode = 'summary' | 'followUp' | 'website' | 'newsletter';
               </ion-card>
               <ion-note class="quota">{{ recipientsText() }}</ion-note>
             } @else {
+              @if (newsletterError()) {
+                <ion-card><ion-card-content><p class="error">{{ newsletterError() }}</p></ion-card-content></ion-card>
+              }
               <ion-card>
                 <ion-card-header><ion-card-subtitle>{{ articlesHint() }}</ion-card-subtitle></ion-card-header>
                 <ion-card-content class="ion-no-padding">
@@ -163,6 +167,8 @@ export class AgentResultModal implements OnInit {
   protected readonly hintMax = NEWSLETTER_HINT_MAX;
   protected readonly pickedArticles = signal<ReadonlySet<string>>(new Set());
   protected readonly hint = signal('');
+  /** newsletter: the last failed draft; the picker stays, with the selection, so the user can try again */
+  protected readonly newsletterError = signal('');
 
   protected readonly isLoading = signal(true);
   protected readonly errorMessage = signal('');
@@ -250,10 +256,11 @@ export class AgentResultModal implements OnInit {
     const articleKeys = [...this.pickedArticles()];
     if (!canDraftNewsletter(articleKeys, this.hint())) return;
     this.isLoading.set(true);
+    this.newsletterError.set('');
     try {
       this.draft.set(await this.runNewsletter()(articleKeys, this.hint()));
     } catch (error) {
-      this.errorMessage.set(error instanceof Error ? error.message : String(error));
+      this.newsletterError.set(error instanceof Error ? error.message : String(error));
     } finally {
       this.isLoading.set(false);
     }

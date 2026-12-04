@@ -68,7 +68,8 @@
     "save": "Impossible d’enregistrer.",
     "activity": "L’entrée n’a pas pu être enregistrée.",
     "contact": "La coordonnée n’a pas pu être enregistrée.",
-    "newsletter_no_group": "Cette newsletter n'est plus disponible."
+    "newsletter_no_group": "Cette newsletter n'est plus disponible.",
+    "newsletter_article": "Un des articles choisis n’est plus disponible. Décoche-le et réessaie."
   },
   "form": {
     "title_new": "Nouveau prospect",
@@ -169,7 +170,6 @@
     "invited": "L'invitation est en route. Dès qu'elle est confirmée, le contact est inscrit.",
     "already": "Ce contact est déjà inscrit à cette newsletter.",
     "recently": "Ce contact a déjà reçu une invitation au cours des dernières 24 heures.",
-    "articles": "Articles",
     "articles_hint": "Choisis jusqu’à {n} articles dont la newsletter doit parler.",
     "articles_empty": "Il n’y a pas encore d’articles publiés. Une indication suffit aussi.",
     "hint_label": "Indication pour l’assistant",
