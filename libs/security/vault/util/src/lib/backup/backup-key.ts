@@ -1,0 +1,193 @@
+import type { RecoveryApproval, TrusteeShareModel, VaultShareModel, WrappedKey } from '@okr/shared-models';
+import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
+import { unwrapWith, wrapTo } from '../crypto/ecies';
+import { fromB64, toB64, utf8, vaultAad } from '../crypto/encoding';
+import { VaultCryptoError } from '../crypto/errors';
+import { signBytes, verifyBytes } from '../crypto/sign';
+import type { PublicKeys, UnlockedKeyset } from '../keys/account-keys';
+import { grantRecoveryShare } from '../vault/vault-keys';
+
+const ECDH = { name: 'ECDH', namedCurve: 'P-256' } as const;
+
+export interface BackupTrustee {
+  personKey: string;
+  publicKeys: PublicKeys;
+}
+
+export interface BackupKeyMaterial {
+  backupKeyId: string;
+  publicKey: JsonWebKey;
+  trusteeShares: Record<string, TrusteeShareModel>;
+}
+
+function noPipe(...parts: string[]): void {
+  for (const p of parts) if (p.includes('|')) throw new VaultCryptoError('format', 'signing parts must not contain "|"');
+}
+
+const trusteeAad = (tenantId: string, backupKeyId: string, trusteePersonKey: string) =>
+  vaultAad({ tenantId, vaultKey: 'backup:' + backupKeyId, slot: 'trustee:' + trusteePersonKey, keyEpoch: 0 });
+
+const approvalAad = (tenantId: string, requestKey: string, trusteePersonKey: string) =>
+  vaultAad({ tenantId, vaultKey: 'recovery:' + requestKey, slot: 'approval:' + trusteePersonKey, keyEpoch: 0 });
+
+function trusteeSigningBytes(tenantId: string, backupKeyId: string, trusteePersonKey: string, w: WrappedKey): Uint8Array {
+  noPipe(tenantId, backupKeyId, trusteePersonKey);
+  return utf8(['vault:v1:trustee', tenantId, backupKeyId, trusteePersonKey, w.epk.crv, w.epk.x, w.epk.y, w.iv, w.ct].join('|'));
+}
+
+function approvalSigningBytes(tenantId: string, requestKey: string, trusteePersonKey: string, w: WrappedKey): Uint8Array {
+  noPipe(tenantId, requestKey, trusteePersonKey);
+  return utf8(['vault:v1:approval', tenantId, requestKey, trusteePersonKey, w.epk.crv, w.epk.x, w.epk.y, w.iv, w.ct].join('|'));
+}
+
+/**
+ * Creates a fresh backup ECDH key, splits its private scalar with Shamir (threshold of n) and wraps one
+ * share to each trustee, signed by the dealer. The whole private key is never returned or stored.
+ */
+export async function createBackupKey(a: {
+  trustees: BackupTrustee[];
+  threshold: number;
+  dealer: UnlockedKeyset;
+  dealerPersonKey: string;
+  tenantId: string;
+}): Promise<BackupKeyMaterial> {
+  const n = a.trustees.length;
+  if (!Number.isInteger(a.threshold) || a.threshold < 2 || a.threshold > n) {
+    throw new VaultCryptoError('format', 'threshold must be between 2 and the number of trustees');
+  }
+  if (new Set(a.trustees.map((t) => t.personKey)).size !== n) throw new VaultCryptoError('format', 'duplicate trustee');
+
+  const pair = await crypto.subtle.generateKey(ECDH, true, ['deriveBits']);
+  const priv = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const pub = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  const publicKey: JsonWebKey = { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y };
+  const d = fromB64(priv.d as string);
+  const backupKeyId = toB64(crypto.getRandomValues(new Uint8Array(16)));
+
+  const { split } = await import('shamir-secret-sharing');
+  const parts = await split(d, n, a.threshold);
+
+  const trusteeShares: Record<string, TrusteeShareModel> = {};
+  for (let i = 0; i < n; i++) {
+    const t = a.trustees[i];
+    const wrapped = await wrapTo(t.publicKeys.identity, parts[i], trusteeAad(a.tenantId, backupKeyId, t.personKey));
+    const signature = await signBytes(a.dealer.signing.privateKey, trusteeSigningBytes(a.tenantId, backupKeyId, t.personKey, wrapped));
+    trusteeShares[t.personKey] = { wrapped, signature, backupKeyId, tenants: [a.tenantId], isArchived: false } as TrusteeShareModel;
+  }
+  return { backupKeyId, publicKey, trusteeShares };
+}
+
+/**
+ * A trustee verifies the dealer's signature, unwraps their share and re-wraps it to the requester's
+ * identity key, signed with the trustee's signing key.
+ */
+export async function releaseShareTo(a: {
+  myShare: TrusteeShareModel;
+  me: UnlockedKeyset;
+  myPersonKey: string;
+  requester: PublicKeys;
+  dealerSigningKey: JsonWebKey;
+  tenantId: string;
+  requestKey: string;
+}): Promise<RecoveryApproval> {
+  const { myShare } = a;
+  const ok = await verifyBytes(
+    a.dealerSigningKey,
+    trusteeSigningBytes(a.tenantId, myShare.backupKeyId, a.myPersonKey, myShare.wrapped),
+    myShare.signature,
+  );
+  if (!ok) throw new VaultCryptoError('verify', 'trustee share signature invalid');
+  const raw = await unwrapWith(a.me.identity.privateKey, myShare.wrapped, trusteeAad(a.tenantId, myShare.backupKeyId, a.myPersonKey));
+  const wrapped = await wrapTo(a.requester.identity, raw, approvalAad(a.tenantId, a.requestKey, a.myPersonKey));
+  const signature = await signBytes(a.me.signing.privateKey, approvalSigningBytes(a.tenantId, a.requestKey, a.myPersonKey, wrapped));
+  return { trusteePersonKey: a.myPersonKey, wrapped, signature, at: new Date().toISOString() };
+}
+
+/** The requester verifies the trustee's signature, then unwraps the raw Shamir share. */
+export async function openRecoveryApproval(a: {
+  approval: RecoveryApproval;
+  me: UnlockedKeyset;
+  requestKey: string;
+  tenantId: string;
+  trusteeSigningKey: JsonWebKey;
+}): Promise<Uint8Array> {
+  const { approval } = a;
+  const ok = await verifyBytes(
+    a.trusteeSigningKey,
+    approvalSigningBytes(a.tenantId, a.requestKey, approval.trusteePersonKey, approval.wrapped),
+    approval.signature,
+  );
+  if (!ok) throw new VaultCryptoError('verify', 'approval signature invalid');
+  return unwrapWith(a.me.identity.privateKey, approval.wrapped, approvalAad(a.tenantId, a.requestKey, approval.trusteePersonKey));
+}
+
+/**
+ * Rebuilds the backup private key (extractable ECDH, `deriveBits`) from enough shares. A wrong or
+ * insufficient combination is proven by an ECIES round trip against the stored public key and fails
+ * with `VaultCryptoError('verify')`.
+ */
+export async function combineBackupKey(a: { shares: Uint8Array[]; publicKey: JsonWebKey }): Promise<CryptoKey> {
+  let d: Uint8Array;
+  try {
+    const { combine } = await import('shamir-secret-sharing');
+    d = await combine(a.shares);
+  } catch {
+    throw new VaultCryptoError('verify', 'cannot combine shares');
+  }
+  let key: CryptoKey;
+  try {
+    if (d.length !== 32) throw new Error('bad length');
+    key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: a.publicKey.x, y: a.publicKey.y, d: toB64(d) }, ECDH, true, ['deriveBits']);
+    const probe = crypto.getRandomValues(new Uint8Array(32));
+    const aad = utf8('vault:v1|backup-probe');
+    const back = await unwrapWith(key, await wrapTo(a.publicKey, probe, aad), aad);
+    if (back.length !== probe.length || back.some((b, i) => b !== probe[i])) throw new Error('mismatch');
+  } catch {
+    throw new VaultCryptoError('verify', 'shares do not rebuild the backup key');
+  }
+  return key;
+}
+
+/**
+ * Moves every recovery share to a brand-new backup key (new id, new trustees). Each share is opened
+ * with the old private key and re-granted at its own epoch.
+ */
+export async function reshareBackupKey(a: {
+  oldPrivate: CryptoKey;
+  recoveryShares: { vaultDocKey: string; share: VaultShareModel }[];
+  newTrustees: BackupTrustee[];
+  threshold: number;
+  dealer: UnlockedKeyset;
+  dealerPersonKey: string;
+  tenantId: string;
+}): Promise<{ next: BackupKeyMaterial; rewrapped: { vaultDocKey: string; share: VaultShareModel }[] }> {
+  const next = await createBackupKey({
+    trustees: a.newTrustees,
+    threshold: a.threshold,
+    dealer: a.dealer,
+    dealerPersonKey: a.dealerPersonKey,
+    tenantId: a.tenantId,
+  });
+  const rewrapped: { vaultDocKey: string; share: VaultShareModel }[] = [];
+  for (const { vaultDocKey, share } of a.recoveryShares) {
+    const vaultKey = await unwrapWith(
+      a.oldPrivate,
+      share.wrapped,
+      vaultAad({ tenantId: a.tenantId, vaultKey: vaultDocKey, slot: 'share:' + VAULT_RECOVERY_SHARE_ID, keyEpoch: share.keyEpoch }),
+    );
+    rewrapped.push({
+      vaultDocKey,
+      share: await grantRecoveryShare({
+        vaultKey,
+        backupPublicKey: next.publicKey,
+        backupKeyId: next.backupKeyId,
+        granter: a.dealer,
+        granterPersonKey: a.dealerPersonKey,
+        tenantId: a.tenantId,
+        vaultDocKey,
+        keyEpoch: share.keyEpoch,
+      }),
+    });
+  }
+  return { next, rewrapped };
+}
