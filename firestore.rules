@@ -2201,11 +2201,31 @@ service cloud.firestore {
     function backupWriteOk(tenantId) {
       return isAdmin() && isOwnTenantKey(tenantId) && request.resource.data.tenants == [tenantId];
     }
+    // The backup key is created once, by the admin who is its dealer (the device that split it). It is never
+    // updated or deleted by a client: a changed trustee list or public key would let an admin swap the key the
+    // vaults are recoverable with. Trustee changes go through a function op (Task 13).
+    function backupCreateOk(tenantId) {
+      return backupWriteOk(tenantId) && request.resource.data.dealerPersonKey == callerPersonKey();
+    }
     function recoveryCreateOk(d) {
       let pk = callerPersonKey();
       return d.tenants.size() == 1 && isOwnTenantKey(d.tenants[0]) && isTrusteeOf(d.tenants[0], pk)
-        && d.requestedBy == pk && d.state == 'open' && isDocKey(d.vaultKey)
-        && exists(vaultPath(d.vaultKey)) && get(vaultPath(d.vaultKey)).data.tenants == d.tenants;
+        && d.requestedBy == pk && d.state == 'open' && d.approvals == [] && isDocKey(d.vaultKey)
+        && exists(vaultPath(d.vaultKey)) && get(vaultPath(d.vaultKey)).data.tenants == d.tenants
+        && d.targetPersonKey in get(vaultPath(d.vaultKey)).data.get('memberPersonKeys', []);
+    }
+    // A trustee appends exactly one approval of their own (never the requester's), only while the request is
+    // open, everything else unchanged. The requester may cancel an open request. done / expired are set by
+    // functions only; done, expired and cancelled are final.
+    function recoveryUpdateOk(before, after) {
+      let pk = callerPersonKey();
+      let n = before.approvals.size();
+      let changed = after.diff(before).affectedKeys();
+      return before.state == 'open' && isVaultTrustee(before)
+        && ((changed.hasOnly(['approvals']) && pk != before.requestedBy
+              && after.approvals.size() == n + 1 && (n == 0 || after.approvals[0:n] == before.approvals)
+              && after.approvals[n].trusteePersonKey == pk)
+            || (changed.hasOnly(['state']) && pk == before.requestedBy && after.state == 'cancelled'));
     }
     function recoveryReadOk(d) {
       return isVaultTrustee(d)
@@ -2220,7 +2240,9 @@ service cloud.firestore {
       allow delete: if false;
 
       // The person's own share; the recovery share is also readable by members and trustees. Rows are
-      // deleted by the Cloud Functions only (leaver, handover end).
+      // deleted by the Cloud Functions only (leaver, handover end). A trustee's recovery share (spec 7.2 step 4)
+      // is written by the `vault` callable op `recoveryShare`, never directly: a trustee is no member, so the
+      // create / update rules below deny it on purpose.
       match /shares/{sid} {
         allow read: if notImpersonated() && userExists()
           && ((sid != '_recovery' && sid == callerPersonKey())
@@ -2247,8 +2269,8 @@ service cloud.firestore {
 
     match /vaultBackupKeys/{tenantId} {
       allow read: if notImpersonated() && tenantRead();
-      allow create, update: if notImpersonated() && backupWriteOk(tenantId);
-      allow delete: if false;
+      allow create: if notImpersonated() && resource == null && backupCreateOk(tenantId);
+      allow update, delete: if false;
 
       // A trustee share is readable by its trustee only — not by the admin who wrote it.
       match /trusteeShares/{pk} {
@@ -2261,8 +2283,7 @@ service cloud.firestore {
     match /vaultRecoveries/{rk} {
       allow read: if notImpersonated() && userExists() && (resource == null || recoveryReadOk(resource.data));
       allow create: if notImpersonated() && recoveryCreateOk(request.resource.data);
-      allow update: if notImpersonated() && isTrustee(resource.data.tenants[0])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvals', 'state']);
+      allow update: if notImpersonated() && recoveryUpdateOk(resource.data, request.resource.data);
       allow delete: if false;
     }
     match /vat-codes/{id}          { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
