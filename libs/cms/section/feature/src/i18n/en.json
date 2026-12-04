@@ -3048,7 +3048,8 @@
         "label": "Allow removing completed entries",
         "helper": "Members can take all completed entries off the list with one click."
       },
-      "changeGroup": "If you change the group, the existing entries will be deleted. Do you want to continue?"
+      "changeGroup": "If you change the group, the existing entries will be deleted. Do you want to continue?",
+      "clearFailed": "The list has been saved, but the entries of the previous group could not be removed. The new group does not see them."
     }
   }
 }

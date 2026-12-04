@@ -6,7 +6,7 @@ import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
 import type { MembershipWrittenEvent } from '../membership/membership-written-event';
 import { adminKeysNeedUpdate } from './group-admin-keys';
-import { affectedGroupKeys, groupMemberKeys, groupsToReconcile, groupTenantsChanged, reconcileWindowStart, type MemberKeySource } from './group-member-keys';
+import { affectedGroupKeys, groupMemberKeys, groupMemberKeysChanged, groupsToReconcile, groupTenantsChanged, reconcileWindowStart, type MemberKeySource } from './group-member-keys';
 import type { GroupWrittenEvent } from './group-written-event';
 
 /**
@@ -47,14 +47,18 @@ export async function handleGroupMemberKeys(event: MembershipWrittenEvent): Prom
 }
 
 /**
- * Group trigger handler (onGroupDocWritten): memberKeys keeps only memberships that share a tenant with
- * the group, so a change of the group's `tenants` (detach, shared to another tenant) recomputes it.
- * Every other group write — the mirror's own memberKeys write included — is a no-op.
+ * Group trigger handler (onGroupDocWritten): recomputes memberKeys when a group write changed
+ * - the group's `tenants` (detach, shared to another tenant): memberKeys keeps only memberships that
+ *   share a tenant with the group;
+ * - `memberKeys` itself: an app released before 1.195 merges the memberKeys it loaded back on save,
+ *   which would silently revert the mirror (final review I3). The mirror's own write also lands here;
+ *   the recompute then finds the value current and writes nothing, so it cannot loop.
+ * Every other group write is a no-op.
  */
-export async function handleGroupTenantsMemberKeys(event: GroupWrittenEvent): Promise<void> {
+export async function handleGroupWriteMemberKeys(event: GroupWrittenEvent): Promise<void> {
   const before = event.data?.before?.exists ? event.data.before.data() : undefined;
   const after = event.data?.after?.exists ? event.data.after.data() : undefined;
-  if (!groupTenantsChanged(before, after)) return;
+  if (!groupTenantsChanged(before, after) && !groupMemberKeysChanged(before, after)) return;
   await recomputeGroupMemberKeys(event.params.groupId, getTodayStr(DateFormat.StoreDate));
 }
 

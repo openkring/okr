@@ -1712,8 +1712,8 @@ service cloud.firestore {
     // listKey, groupKey, tenants and the creator's key are fixed at create, so an entry cannot move
     // into a foreign list or tenant, and nobody can claim or disown having added it. The client
     // list query pins listKey, groupKey and tenants: the rule reads groups/$(groupKey), so a query
-    // without the groupKey filter is unprovable. A content manager may delete (the section delete
-    // cascades to its entries) but not edit.
+    // without the groupKey filter is unprovable. A content manager may read and delete (the section
+    // delete / regroup cascade lists and deletes its entries) but not edit.
     match /listItems/{id} {
       // `data.groupKey`, NOT `data.get('groupKey', '')`: in a list query whose filters leave groupKey
       // open, the default made `g == ''` provable, and every tenant member could list every entry of
@@ -1731,7 +1731,9 @@ service cloud.firestore {
         return grp.tenants.hasAny(callerTenants())
           && (pk in grp.get('memberKeys', []) || pk in grp.get('adminKeys', []));
       }
-      allow read: if tenantRead() && (resource == null || listMember(resource.data));
+      // A content manager may also read: the section delete / regroup cascade lists the entries
+      // before deleting them, and a content admin who places the section is often no group member.
+      allow read: if tenantRead() && (resource == null || listMember(resource.data) || isContentManager());
       allow create: if tenantCreate() && listMember(request.resource.data)
         && request.resource.data.get('listKey', null) is string
         && request.resource.data.get('groupKey', null) is string

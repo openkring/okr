@@ -312,7 +312,7 @@ export const _SectionStore = signalStore(
                   await store.listItemService.removeAll(section.okey, clearGroupKey, store.tenantId());
                 } catch (error) {
                   store.errorHandler.handleError(error);
-                  store.setError(store.i18n.error_save());
+                  store.setError(store.i18n.list_config_clearFailed());
                 }
               }
               this.reload();

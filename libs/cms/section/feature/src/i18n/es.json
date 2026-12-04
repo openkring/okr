@@ -3048,7 +3048,8 @@
         "label": "Permitir quitar las entradas completadas",
         "helper": "Los miembros pueden quitar de la lista todas las entradas completadas con un clic."
       },
-      "changeGroup": "Si cambias de grupo, se borrarán las entradas actuales. ¿Quieres continuar?"
+      "changeGroup": "Si cambias de grupo, se borrarán las entradas actuales. ¿Quieres continuar?",
+      "clearFailed": "La lista se ha guardado, pero no se pudieron quitar las entradas del grupo anterior. El nuevo grupo no las ve."
     }
   }
 }

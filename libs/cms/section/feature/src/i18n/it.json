@@ -3048,7 +3048,8 @@
         "label": "Consenti di rimuovere le voci completate",
         "helper": "I membri possono togliere dalla lista tutte le voci completate con un clic."
       },
-      "changeGroup": "Se cambi gruppo, le voci attuali verranno eliminate. Vuoi continuare?"
+      "changeGroup": "Se cambi gruppo, le voci attuali verranno eliminate. Vuoi continuare?",
+      "clearFailed": "La lista è stata salvata, ma non è stato possibile rimuovere le voci del gruppo precedente. Il nuovo gruppo non le vede."
     }
   }
 }

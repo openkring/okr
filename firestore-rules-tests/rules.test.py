@@ -1268,6 +1268,7 @@ single_cases = [
     ("1.195 member A PATCH liA listKey -> DENY", False, PATCH, "listItems/liA", A,
      body({"listKey": "sOther"}), ["listKey"]),
     # content admin: may delete (section delete cascade), may not edit
+    ("1.195 contentAdmin C(not member) GET liA -> ALLOW", True, GET, "listItems/liA", C, None, None),
     ("1.195 contentAdmin C DELETE liDelC -> ALLOW", True, DELETE, "listItems/liDelC", C, None, None),
     ("1.195 contentAdmin C PATCH liA -> DENY", False, PATCH, "listItems/liA", C,
      body({"name": "C"}), ["name"]),
@@ -1966,6 +1967,12 @@ field_cases = [
      [("listKey", "EQUAL", "sOpen"), ("groupKey", "EQUAL", ""), ("tenants", "ARRAY_CONTAINS", "t1")], jwt("uidL")),
     ("1.195 member A LIST listItems groupKey gList, tenants t2 -> DENY", False, "listItems",
      [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t2")], A),
+    # final review I1: the section delete / regroup cascade (ListItemService.removeAll) lists the entries
+    # first; a content admin who is not a group member (pC) must pass that query.
+    ("1.195 contentAdmin C(not member) LIST listItems listKey sL + groupKey gList + tenants t1 -> ALLOW", True, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t1")], C),
+    ("1.195 contentAdmin C LIST listItems listKey sL + groupKey gList + tenants t2 -> DENY", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t2")], C),
 ]
 
 

@@ -38,6 +38,13 @@ export class ListItemService {
     return this.firestoreService.searchData<ListItemModel>(ListItemCollection, this.listQuery(listKey, groupKey, tenantId), 'none');
   }
 
+  /**
+   * Every write below REJECTS on failure and shows no toast of its own: `ListStore.attempt` catches
+   * the error and shows the friendly `list_error` (and `add` keeps the typed text). FirestoreService's
+   * createModel / updateFields / deleteObject swallow errors (English toast, resolve undefined), so
+   * create runs with the toast suppressed and a falsy result is turned into an error, and update /
+   * delete go through `commitBatch`, which throws and retries a stale App Check token once.
+   */
   public async add(listKey: string, groupKey: string, name: string, index: number, by: AvatarInfo): Promise<void> {
     const item = new ListItemModel(this.env.tenantId);
     item.listKey = listKey;
@@ -45,24 +52,26 @@ export class ListItemService {
     item.name = name.trim();
     item.index = String(index);   // the model types index as string; sortListItems compares numerically
     item.createdBy = by;
-    await this.firestoreService.createModel<ListItemModel>(ListItemCollection, item);
+    const key = await this.firestoreService.createModel<ListItemModel>(
+      ListItemCollection, item, undefined, undefined, undefined, /* suppressErrorToast */ true);
+    if (!key) throw new Error(`ListItemService.add(${listKey}): the entry could not be created.`);
   }
 
   /** Ticks or unticks an entry: writes only completedAt and completedBy (the field is removed on untick). */
   public async toggle(item: ListItemModel, by: AvatarInfo): Promise<void> {
     const patch = toggleListItemPatch(item, by, new Date().toISOString());
-    await this.firestoreService.updateFields(ListItemCollection, item.okey, {
+    await this.updateItem(item.okey, 'ListItemService.toggle', {
       completedAt: patch.completedAt,
       completedBy: patch.completedBy ?? deleteField(),
     });
   }
 
   public async rename(item: ListItemModel, name: string): Promise<void> {
-    await this.firestoreService.updateFields(ListItemCollection, item.okey, { name: name.trim() });
+    await this.updateItem(item.okey, 'ListItemService.rename', { name: name.trim() });
   }
 
   public async remove(item: ListItemModel): Promise<void> {
-    await this.firestoreService.deleteObject(ListItemCollection, item.okey);
+    await this.deleteAll([item.okey], 'ListItemService.remove');
   }
 
   /** Deletes the given (ticked) entries. */
@@ -75,6 +84,13 @@ export class ListItemService {
     const items = await this.firestoreService.getDataOnceStrict<ListItemModel>(
       ListItemCollection, this.listQuery(listKey, groupKey, tenantId), 'none');
     await this.deleteAll(items.map(i => i.okey), 'ListItemService.removeAll');
+  }
+
+  private async updateItem(key: string, context: string, fields: Record<string, unknown>): Promise<void> {
+    if (!key) throw new Error(`${context}: the entry has no key.`);
+    await this.firestoreService.commitBatch(context, batch => {
+      batch.update(doc(this.firestoreService.firestore, `${ListItemCollection}/${key}`), fields);
+    });
   }
 
   private async deleteAll(keys: string[], context: string): Promise<void> {

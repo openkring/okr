@@ -3048,7 +3048,8 @@
         "label": "Erledigte entfernen erlauben",
         "helper": "Mitglieder können alle erledigten Einträge mit einem Klick von der Liste nehmen."
       },
-      "changeGroup": "Wenn du die Gruppe wechselst, werden die bisherigen Einträge gelöscht. Möchtest du fortfahren?"
+      "changeGroup": "Wenn du die Gruppe wechselst, werden die bisherigen Einträge gelöscht. Möchtest du fortfahren?",
+      "clearFailed": "Die Liste ist gespeichert, aber die Einträge der bisherigen Gruppe konnten nicht entfernt werden. Die neue Gruppe sieht sie nicht."
     }
   }
 }

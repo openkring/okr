@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { affectedGroupKeys, groupMemberKeys, groupsToReconcile, groupTenantsChanged, reconcileWindowStart } from './group-member-keys';
+import { affectedGroupKeys, groupMemberKeys, groupMemberKeysChanged, groupsToReconcile, groupTenantsChanged, reconcileWindowStart } from './group-member-keys';
 
 const TODAY = '20261203';
 const T1 = ['t1'];
@@ -130,5 +130,24 @@ describe('groupTenantsChanged', () => {
   it('is false on create and delete', () => {
     expect(groupTenantsChanged(undefined, { tenants: ['t1'] })).toBe(false);
     expect(groupTenantsChanged({ tenants: ['t1'] }, undefined)).toBe(false);
+  });
+});
+
+describe('groupMemberKeysChanged', () => {
+  it('is true when a key is added, removed or replaced', () => {
+    expect(groupMemberKeysChanged({ memberKeys: ['pA'] }, { memberKeys: ['pA', 'pB'] })).toBe(true);
+    expect(groupMemberKeysChanged({ memberKeys: ['pA', 'pB'] }, { memberKeys: ['pB'] })).toBe(true);
+    expect(groupMemberKeysChanged({}, { memberKeys: ['pA'] })).toBe(true);
+  });
+
+  it('ignores order, duplicates and other fields', () => {
+    expect(groupMemberKeysChanged({ memberKeys: ['pA', 'pB'] }, { memberKeys: ['pB', 'pA'] })).toBe(false);
+    expect(groupMemberKeysChanged({ memberKeys: ['pA'], name: 'a' }, { memberKeys: ['pA', 'pA'], name: 'b' })).toBe(false);
+    expect(groupMemberKeysChanged({}, { memberKeys: [] })).toBe(false);
+  });
+
+  it('is false on create and delete', () => {
+    expect(groupMemberKeysChanged(undefined, { memberKeys: ['pA'] })).toBe(false);
+    expect(groupMemberKeysChanged({ memberKeys: ['pA'] }, undefined)).toBe(false);
   });
 });

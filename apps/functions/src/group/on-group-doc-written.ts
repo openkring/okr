@@ -9,18 +9,18 @@ import { handleGroupPostPolicy } from '../matrix-simple/post-policy-sync';
 import { matrixAdminToken } from '../matrix-simple/shared';
 import { handleGroupChange } from '../replication';
 import { handleGroupAdminKeys } from './on-group-written';
-import { handleGroupTenantsMemberKeys } from './group-member-keys.handler';
+import { handleGroupWriteMemberKeys } from './group-member-keys.handler';
 import type { GroupWrittenEvent } from './group-written-event';
 
 /**
  * The seven former `groups/{groupId}` triggers, one handler each, plus the memberKeys recompute on a
- * tenants change (spec 1.195). Every handler gets the same event and keeps its own early returns and
+ * tenants or memberKeys change (spec 1.195). Every handler gets the same event and keeps its own early returns and
  * error handling; runHandlers isolates a throwing one.
  */
 export const GROUP_HANDLERS: NamedHandler<GroupWrittenEvent>[] = [
   { name: 'replication', run: handleGroupChange },
   { name: 'adminKeys', run: handleGroupAdminKeys },
-  { name: 'memberKeys', run: handleGroupTenantsMemberKeys },
+  { name: 'memberKeys', run: handleGroupWriteMemberKeys },
   { name: 'name', run: handleGroupName },
   { name: 'postPolicy', run: handleGroupPostPolicy },
   { name: 'chatMode', run: handleGroupChatMode },

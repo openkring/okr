@@ -57,6 +57,21 @@ export function groupTenantsChanged(before: { tenants?: unknown } | undefined, a
   return a.size !== b.size || [...a].some((t) => !b.has(t));
 }
 
+/**
+ * True when a group write changed `memberKeys` itself (order-insensitive, duplicates ignored). The
+ * mirror's own write is one, and so is a stale value written back by a client that does not strip the
+ * field (an app released before 1.195 merges the memberKeys it loaded). Recomputing then repairs the
+ * stale value; after the mirror's own write the recompute finds nothing to change and writes nothing,
+ * so there is no loop. Create and delete are false, as in groupTenantsChanged.
+ */
+export function groupMemberKeysChanged(before: { memberKeys?: unknown } | undefined, after: { memberKeys?: unknown } | undefined): boolean {
+  if (!before || !after) return false;
+  const set = (v: unknown) => new Set(Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []);
+  const a = set(before.memberKeys);
+  const b = set(after.memberKeys);
+  return a.size !== b.size || [...a].some((k) => !b.has(k));
+}
+
 /** The groups a membership write touches: before's and/or after's group, deduped (a moved membership touches two). */
 export function affectedGroupKeys(before: Partial<MembershipModel> | undefined, after: Partial<MembershipModel> | undefined): string[] {
   const keys: string[] = [];

@@ -1453,6 +1453,7 @@ export const SECTION_I18N_KEYS = {
   list_config_allowClear_label:             PFX + 'list.config.allowClear.label',
   list_config_allowClear_helper:            PFX + 'list.config.allowClear.helper',
   list_config_changeGroup:                  PFX + 'list.config.changeGroup',
+  list_config_clearFailed:                  PFX + 'list.config.clearFailed',
   as_title:                                 '@actionsheet.title',
   copy_conf:                                '@copy.conf',
   ok:                                       '@ok',

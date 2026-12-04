@@ -3048,7 +3048,8 @@
         "label": "Autoriser la suppression des entrées terminées",
         "helper": "Les membres peuvent retirer toutes les entrées terminées de la liste en un clic."
       },
-      "changeGroup": "Si tu changes de groupe, les entrées actuelles seront supprimées. Veux-tu continuer ?"
+      "changeGroup": "Si tu changes de groupe, les entrées actuelles seront supprimées. Veux-tu continuer ?",
+      "clearFailed": "La liste est enregistrée, mais les entrées de l'ancien groupe n'ont pas pu être supprimées. Le nouveau groupe ne les voit pas."
     }
   }
 }
