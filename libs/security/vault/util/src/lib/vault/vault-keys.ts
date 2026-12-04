@@ -26,6 +26,9 @@ export interface ShareSigningInput {
  * `vault:v1:share|tenant|vault|recipient|epoch|epk.crv|epk.x|epk.y|iv|ct|backupKeyId-or-empty`.
  */
 export function shareSigningBytes(a: ShareSigningInput): Uint8Array {
+  for (const part of [a.tenantId, a.vaultDocKey, a.recipientPersonKey, a.backupKeyId ?? '']) {
+    if (part.includes('|')) throw new VaultCryptoError('format', 'share signing parts must not contain "|"');
+  }
   const { epk, iv, ct } = a.wrapped;
   return utf8(
     ['vault:v1:share', a.tenantId, a.vaultDocKey, a.recipientPersonKey, a.keyEpoch, epk.crv, epk.x, epk.y, iv, ct, a.backupKeyId ?? ''].join('|'),
@@ -78,8 +81,11 @@ export async function openShare(a: {
   granterSigningKey: JsonWebKey;
   tenantId: string;
   vaultDocKey: string;
+  /** the vault's current keyEpoch; a share of any other epoch is refused */
+  expectedEpoch: number;
 }): Promise<Uint8Array> {
   const { share } = a;
+  if (share.keyEpoch !== a.expectedEpoch) throw new VaultCryptoError('verify', 'share epoch mismatch');
   const ok = await verifyBytes(
     a.granterSigningKey,
     shareSigningBytes({

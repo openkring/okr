@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { VaultItemModel, VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
 import { generateIdentityKeyPair, unwrapWith } from '../crypto/ecies';
-import { vaultAad } from '../crypto/encoding';
+import { importAesKey, seal } from '../crypto/aead';
+import { utf8, vaultAad } from '../crypto/encoding';
 import { VaultCryptoError } from '../crypto/errors';
 import { createAccountKeys } from '../keys/account-keys';
 import { ITEM_FIELDS, type VaultItemPayload, type VaultItemType } from './item-types';
 import { decryptItem, encryptItem } from './items';
 import { rotateItems } from './rotation';
-import { createVaultKey, grantRecoveryShare, grantShare, openShare } from './vault-keys';
+import { createVaultKey, grantRecoveryShare, grantShare, openShare, shareSigningBytes } from './vault-keys';
 
 const T = 't1';
 const V = 'v1';
@@ -35,10 +36,10 @@ describe('shares', () => {
     const vk = createVaultKey();
     const share = await grantShare({ vaultKey: vk, recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 1, ...base });
     expect(share.grantedBy).toBe('g');
-    const opened = await openShare({ share, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base });
+    const opened = await openShare({ share, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 1 });
     expect(Array.from(opened)).toEqual(Array.from(vk));
-    await expect(openShare({ share, me: bob, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base })).rejects.toBeInstanceOf(VaultCryptoError);
-    await expectKind(openShare({ share, me: alice, myPersonKey: 'alice', granterSigningKey: alice.publicKeys.signing, ...base }), 'verify');
+    await expectKind(openShare({ share, me: bob, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 1 }), 'decrypt');
+    await expectKind(openShare({ share, me: alice, myPersonKey: 'alice', granterSigningKey: alice.publicKeys.signing, ...base, expectedEpoch: 1 }), 'verify');
   });
 
   it('rejects a share whose wrapped.ct was swapped', async () => {
@@ -47,15 +48,30 @@ describe('shares', () => {
     const mk = () => grantShare({ vaultKey: createVaultKey(), recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 1, ...base });
     const [s1, s2] = await Promise.all([mk(), mk()]);
     s1.wrapped = { ...s1.wrapped, ct: s2.wrapped.ct };
-    await expectKind(openShare({ share: s1, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base }), 'verify');
+    await expectKind(openShare({ share: s1, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 1 }), 'verify');
   });
 
   it('rejects a share replayed for another recipient or epoch', async () => {
     const granter = (await createAccountKeys()).keyset;
     const alice = (await createAccountKeys()).keyset;
     const share = await grantShare({ vaultKey: createVaultKey(), recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 1, ...base });
-    await expectKind(openShare({ share, me: alice, myPersonKey: 'mallory', granterSigningKey: granter.publicKeys.signing, ...base }), 'verify');
-    await expectKind(openShare({ share: { ...share, keyEpoch: 2 }, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base }), 'verify');
+    await expectKind(openShare({ share, me: alice, myPersonKey: 'mallory', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 1 }), 'verify');
+    await expectKind(openShare({ share: { ...share, keyEpoch: 2 }, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 2 }), 'verify');
+  });
+
+  it('refuses a validly signed share of another epoch than expected', async () => {
+    const granter = (await createAccountKeys()).keyset;
+    const alice = (await createAccountKeys()).keyset;
+    const share = await grantShare({ vaultKey: createVaultKey(), recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 1, ...base });
+    await expectKind(openShare({ share, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 2 }), 'verify');
+  });
+
+  it('shareSigningBytes rejects pipes in its parts', () => {
+    const ok = { tenantId: 't', vaultDocKey: 'v', recipientPersonKey: 'p', keyEpoch: 1, wrapped: { epk: { crv: 'P-256', x: 'x', y: 'y' }, iv: 'i', ct: 'c' } };
+    expect(() => shareSigningBytes(ok)).not.toThrow();
+    for (const k of ['tenantId', 'vaultDocKey', 'recipientPersonKey', 'backupKeyId'] as const) {
+      expect(() => shareSigningBytes({ ...ok, [k]: 'a|b' })).toThrow(VaultCryptoError);
+    }
   });
 
   it('recovery share opens with the backup private key', async () => {
@@ -99,6 +115,29 @@ describe('items', () => {
     const enc = await encryptItem(oldKey, payload('login'), ctx('i1', 1));
     await expectKind(decryptItem(createVaultKey(), enc, ctx('i1', 2)), 'decrypt');
     await expectKind(decryptItem(oldKey, enc, ctx('i1', 2)), 'decrypt');
+  });
+});
+
+describe('item payload validation', () => {
+  const ctx = { ...base, itemKey: 'i1', keyEpoch: 1 };
+  const sealRaw = async (vk: Uint8Array, v: unknown) => {
+    const box = await seal(await importAesKey(vk), utf8(JSON.stringify(v)), vaultAad({ tenantId: T, vaultKey: V, slot: 'i1', keyEpoch: 1 }));
+    return { ciphertext: box.ct, iv: box.iv };
+  };
+  it.each([
+    ['null payload', null],
+    ['unknown type', { ...payload('note'), type: 'bogus' }],
+    ['non-array custom', { ...payload('note'), custom: 'x' }],
+    ['non-string field', { ...payload('note'), fields: { text: 1 } }],
+    ['bad file', { ...payload('document'), file: { fileId: 'f' } }],
+  ])('rejects %s as format', async (_n, v) => {
+    const vk = createVaultKey();
+    await expectKind(decryptItem(vk, await sealRaw(vk, v), ctx), 'format');
+  });
+  it('accepts a valid file ref', async () => {
+    const vk = createVaultKey();
+    const p = { ...payload('document'), file: { fileId: 'f', name: 'n', mimeType: 'a/b', size: 1, dek: 'd' } };
+    expect(await decryptItem(vk, await sealRaw(vk, p), ctx)).toEqual(p);
   });
 });
 
