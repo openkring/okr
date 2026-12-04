@@ -1,4 +1,5 @@
 import { AllocationDirection, AllocationSubjectType, allocationSubjectKey } from '@okr/shared-models';
+import { collectedTenants } from '@okr/shared-util-core';
 
 /** The slice of a Firestore document the plan builder needs. Kept structural so the builder
  * is testable without Firestore, exactly like `ErasureOps`. */
@@ -9,6 +10,8 @@ export interface AllocationDoc {
   readonly parentKey: string;
   /** `addressChannel`, for the log. Absent on the subject and on avatars. */
   readonly channel?: string;
+  /** Tenants that entered an address themselves (spec 1.193). Absent on legacy rows and on non-address docs. */
+  readonly collectedBy?: string[];
 }
 
 export type AllocationCollection = 'persons' | 'orgs' | 'resources' | 'addresses' | 'avatars';
@@ -28,6 +31,7 @@ export interface AllocationWrite {
 
 export type AllocationRejectionReason =
   | 'targetIsActor'       // D-TA-4 — the acting tenant may not be its own target
+  | 'collectedByTarget'   // a revoke would take away an address the target entered itself (spec 1.193)
   | 'notVisibleToActor'   // the actor tenant does not carry it (grant), or actor+target do not (revoke)
   | 'foreignParent'       // the address belongs to a different record than the one named
   | 'notFound';           // a selected key that was never loaded
@@ -108,6 +112,12 @@ export function buildAllocationPlan(req: AllocationRequest): AllocationPlan {
   }
 
   const push = (collection: AllocationCollection, doc: AllocationDoc): void => {
+    // Only addresses carry provenance. A legacy row without `collectedBy` counts as collected
+    // by all its tenants, so a revoke leaves it alone (conservative, D-TA-3).
+    if (req.direction === 'revoke' && doc.parentKey !== '' && collectedTenants(doc).includes(req.targetTenantId)) {
+      rejections.push({ okey: doc.okey, reason: 'collectedByTarget' });
+      return;
+    }
     if (!isActionable(doc, req) || wouldEmpty(doc, req)) {
       rejections.push({ okey: doc.okey, reason: 'notVisibleToActor' });
       return;

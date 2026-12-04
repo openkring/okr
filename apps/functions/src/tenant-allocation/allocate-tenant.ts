@@ -134,6 +134,7 @@ export const allocateTenant = onCall(
     tenants: (docData?.['tenants'] as string[] | undefined) ?? [],
     parentKey: (docData?.['parentKey'] as string | undefined) ?? '',
     channel: docData?.['addressChannel'] as string | undefined,
+    collectedBy: docData?.['collectedBy'] as string[] | undefined,
   });
 
   // `person.<okey>` / `org.<okey>` — the same shape identifies the addresses AND the avatar.

@@ -196,6 +196,12 @@ describe('eligibleAddresses', () => {
     expect(eligibleAddresses([carried, missing], 'bka', 'revoke').map(a => a.okey)).toEqual(['a1']);
   });
 
+  it('omits on a revoke what the target entered itself (spec 1.193)', () => {
+    const own = address('a3', 'email', { email: 'c@d.ch', tenants: ['scs', 'bka'], collectedBy: ['scs', 'bka'] });
+    const granted = address('a4', 'phone', { phone: '+41', tenants: ['scs', 'bka'], collectedBy: ['scs'] });
+    expect(eligibleAddresses([own, granted], 'bka', 'revoke').map(a => a.okey)).toEqual(['a4']);
+  });
+
   it('offers nothing when a top-up has no gap left', () => {
     expect(eligibleAddresses([carried], 'bka', 'grant')).toEqual([]);
   });
