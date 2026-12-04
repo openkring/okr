@@ -70,7 +70,7 @@ import { mailingCategory } from './mailing-deliveries.logic';
 import { noticeSenderOf } from './notice-sender.logic';
 import { lettersResult, makePostFanOut, postFanOutDeps } from './mailing-sendings';
 import { assertVersandSender } from './versand-sender';
-import { assertProspectRecipients, emailOnlyForProspects, prospectEmailsByKey, recordProspectMails } from './prospect-recipient';
+import { assertProspectRecipients, emailOnlyForProspects, prospectEmailsByKey, recordProspectMails, redactProspectAddresses } from './prospect-recipient';
 import { toStoreDateTime } from '../srv/zurich-time';
 import { getCreditPort } from '../pingen/credit-port';
 import '../pingen/credit-binding'; // binds the port: each function loads only its own modules
@@ -637,7 +637,7 @@ export const sendMailing = onCall(
           cc,
           attachmentName: attachments.map((a) => a.filename).join(', '),
           attachments,
-          deliveries,
+          deliveries: redactProspectAddresses(deliveries),
           createdAt: getTodayStr(DateFormat.StoreDateTime),
           state: 'pending',
           ...(caleventKeys.length > 0 ? { caleventKeys, ...(validUntil ? { validUntil } : {}) } : {}),
@@ -806,6 +806,8 @@ export const onMailing = onDocumentCreated(
           state: 'pending',
           // every mail of the job carries it, so its Mailtrap events can be told apart (getMailingDeliveries)
           category: mailingCategory(snap.id),
+          // the prospect's address is cleared from the job once it is final (F2)
+          ...(emailKeys.some(isProspectRecipient) ? { hasProspect: true } : {}),
         });
         const attachmentName = mailing.attachmentName ? { attachmentName: mailing.attachmentName } : {};
         // the prospects whose own address went into a written mail job: only they get the timeline entry

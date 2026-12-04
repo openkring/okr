@@ -71,6 +71,20 @@ export interface MailJobDoc {
   errorCode?: string;
   /** The Mailtrap category every mail of the job carries; a Versand sets `mailing.<mailingKey>` (getMailingDeliveries). */
   category?: string;
+  /** Set when the Versand had a prospect: its address is cleared from the job once the job is final (F2, spec 1.192). */
+  hasProspect?: boolean;
+  /** Left of `bcc` / `personal` after the clearing: how many there were. */
+  bccCount?: number;
+}
+
+/**
+ * The update that removes the addresses from a job of a Versand with a prospect, once it reached a final state:
+ * `bcc` and the personal entries are emptied, their number kept in `bccCount`. Null for any other job.
+ */
+export function prospectScrubPatch(job: MailJobDoc): { bcc: string[]; personal?: PersonalEntry[]; bccCount: number } | null {
+  if (job.hasProspect !== true) return null;
+  const personal = job.personal ?? [];
+  return { bcc: [], ...(personal.length > 0 ? { personal: [] } : {}), bccCount: (job.bcc?.length ?? 0) + personal.length };
 }
 
 /** The shape of a Versand category: `mailing.<firestore id>`. */
@@ -257,6 +271,17 @@ export const onMailJob = onDocumentCreated(
     let blocksTotal = 1;
     let sent = 0;
     try {
+      await processJob();
+    } finally {
+      // final state reached (sent or failed): no prospect address stays in the job
+      const scrub = prospectScrubPatch(job);
+      if (scrub) {
+        await snap.ref.update(scrub).catch((error: unknown) => logger.error(`${CF_NAME}: job ${snap.id}: addresses not cleared`, { error: String((error as Error)?.message ?? error) }));
+      }
+    }
+
+    async function processJob(): Promise<void> {
+    try {
       // The sender must be on the tenant's domain; a job from a tampered client falls back to the tenant sender.
       const from = effectiveSender(job.from, await getAppEmailConfig(tenantId));
       const category = await trustedCategory(job, tenantId, async (key) =>
@@ -305,6 +330,7 @@ export const onMailJob = onDocumentCreated(
       // Not rethrown: a retry would re-send every block that already went out.
       logger.error(`${CF_NAME}: failed after ${sent}/${blocksTotal} block(s) (tenant ${tenantId}): ${message}`);
       await snap.ref.update({ state: 'failed', blocksSent: sent, blocksTotal, error: message });
+    }
     }
   },
 );

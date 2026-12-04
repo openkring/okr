@@ -94,6 +94,22 @@ export function emailOnlyForProspects<T extends { personKey: string; channels: s
     .filter((d) => d.channels.length > 0);
 }
 
+/** The address fields a delivery row may carry; a prospect row has them blanked before it is stored. */
+const DELIVERY_ADDRESS_FIELDS = ['email', 'address', 'to', 'street', 'zip', 'city', 'phone'];
+
+/**
+ * The deliveries as they may be stored: a `prospect.*` row keeps `personKey`, name and state (the anonymisation finds it
+ * by key) but never its address (F2, spec 1.192): every address field it carries is set to ''. Person rows are unchanged.
+ */
+export function redactProspectAddresses<T extends { personKey: string }>(deliveries: T[]): T[] {
+  return deliveries.map((d) => {
+    if (!isProspectRecipient(d.personKey)) return d;
+    const row = { ...d } as Record<string, unknown>;
+    for (const field of DELIVERY_ADDRESS_FIELDS) if (field in row) row[field] = '';
+    return row as T;
+  });
+}
+
 /**
  * After a Versand's mail to a prospect was handed to the provider: a `mail` comment on its timeline, and `stage` from
  * `new` to `contacted`. Once per Versand and prospect: the comment's id names both, so a second run writes nothing.

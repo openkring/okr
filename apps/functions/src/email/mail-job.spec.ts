@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { mailJobBlocks, MailJobDoc, mailJobTenant, personalBlocks, resolveJobContent, sendPersonal, trustedCategory } from './mail-job';
+import { mailJobBlocks, MailJobDoc, mailJobTenant, personalBlocks, prospectScrubPatch, resolveJobContent, sendPersonal, trustedCategory } from './mail-job';
 import { ANSWER_URL_PLACEHOLDER, answerBlockHtml, UNSUBSCRIBE_URL_PLACEHOLDER, unsubscribeBlockHtml } from './personal-mail.logic';
 
 const job = (bcc: string[]): MailJobDoc => ({
@@ -269,5 +269,21 @@ describe('personalBlocks', () => {
   it('refuses an empty list or an unknown block', () => {
     expect(() => personalBlocks({ blocks: [] })).toThrow();
     expect(() => personalBlocks({ blocks: ['footer'] as never })).toThrow();
+  });
+});
+
+describe('prospectScrubPatch', () => {
+  const base = { tenants: ['kring'], to: ['sender@kring.ch'], subject: 'Hallo' } as MailJobDoc;
+
+  it('clears bcc and keeps its size for a job of a Versand with a prospect', () => {
+    expect(prospectScrubPatch({ ...base, hasProspect: true, bcc: ['a@x.ch', 'b@x.ch'] })).toEqual({ bcc: [], bccCount: 2 });
+  });
+
+  it('clears the personal entries too', () => {
+    expect(prospectScrubPatch({ ...base, hasProspect: true, personal: [{ to: 'p@x.ch' }] })).toEqual({ bcc: [], personal: [], bccCount: 1 });
+  });
+
+  it('leaves any other job alone', () => {
+    expect(prospectScrubPatch({ ...base, bcc: ['a@x.ch'] })).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), error: vi.fn(
 import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
 import { addressParentKeyOf } from './household-recipient.logic';
 import {
-  assertProspectRecipients, emailOnlyForProspects, isProspectRecipient, prospectEmailsByKey, recordProspectMail,
+  assertProspectRecipients, emailOnlyForProspects, isProspectRecipient, prospectEmailsByKey, recordProspectMail, redactProspectAddresses,
 } from './prospect-recipient';
 
 const T = 'kring';
@@ -144,5 +144,23 @@ describe('recordProspectMail', () => {
     await recordProspectMail(fakeDb(store), { tenantId: T, mailingKey: 'm1', prospectKey: 'other', subject: 'S', now: '20261204120000' });
     expect(comments()).toHaveLength(0);
     expect(store['prospects/other']['stage']).toBe('new');
+  });
+});
+
+describe('redactProspectAddresses', () => {
+  it('keeps person rows and blanks only the address of prospect rows', () => {
+    const rows = [
+      { personKey: 'p1', name: 'Anna', email: 'anna@example.org', state: 'sent' },
+      { personKey: 'prospect.x', name: 'Pia', email: 'pia@example.org', address: 'Weg 1', state: 'sent' },
+    ];
+    expect(redactProspectAddresses(rows)).toEqual([
+      rows[0],
+      { personKey: 'prospect.x', name: 'Pia', email: '', address: '', state: 'sent' },
+    ]);
+    expect(rows[1].email).toBe('pia@example.org');
+  });
+
+  it('leaves a row without address fields alone', () => {
+    expect(redactProspectAddresses([{ personKey: 'prospect.x', channels: ['email'] }])).toEqual([{ personKey: 'prospect.x', channels: ['email'] }]);
   });
 });
