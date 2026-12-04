@@ -5,3 +5,8 @@ export * from './lib/crypto/encoding';
 export * from './lib/crypto/errors';
 export * from './lib/crypto/fingerprint';
 export * from './lib/crypto/sign';
+export * from './lib/keys/account-keys';
+export * from './lib/keys/argon2';
+export * from './lib/keys/password-strength';
+export * from './lib/keys/prf';
+export * from './lib/keys/recovery-code';
