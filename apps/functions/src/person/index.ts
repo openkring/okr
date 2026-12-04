@@ -6,6 +6,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { AddressCollection, PersonCollection, UserCollection } from '@okr/shared-models';
 import { addIndexElement } from '@okr/shared-util-core';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
+import { upsertTenantContact } from './contact-upsert';
 import type {
   FindPersonDuplicatesRequest,
   FindPersonDuplicatesResponse,
@@ -32,58 +33,6 @@ export async function requireMemberAdmin(uid: string | undefined, fnName: string
     throw new HttpsError('permission-denied', `Requires one of roles: ${ALLOWED_ROLES.join(', ')}.`);
   }
   return Array.isArray(data.tenants) ? data.tenants : [];
-}
-
-/**
- * Upsert a sensitive scalar-channel address (ssn/dob) for a person (spec 1.19 Phase 3).
- * Idempotent; skips when the vault value already matches. Admin SDK, bypasses rules.
- */
-async function upsertVaultScalar(
-  db: FirebaseFirestore.Firestore,
-  personId: string,
-  channel: 'ssn' | 'dob' | 'dod',
-  value: string,
-  tenants: string[],
-): Promise<void> {
-  if (!value) return;
-  const parentKey = `person.${personId}`;
-  const existing = await db.collection(AddressCollection)
-    .where('parentKey', '==', parentKey).where('addressChannel', '==', channel).limit(1).get();
-  if (!existing.empty) {
-    if (existing.docs[0].data()[channel] !== value) await existing.docs[0].ref.update({ [channel]: value });
-    return;
-  }
-  await db.collection(AddressCollection).add({
-    addressChannel: channel, [channel]: value, parentKey, isFavorite: false, isArchived: false,
-    tenants: Array.isArray(tenants) && tenants.length ? tenants : ['system'], index: '',
-  });
-}
-
-/**
- * Upsert the favorite contact address (email/phone) of a person — the reconcile
- * flow resolves these onto address docs since person.favEmail/favPhone were
- * stripped (spec 1.19 Phase 4). Idempotent.
- */
-async function upsertFavoriteContact(
-  db: FirebaseFirestore.Firestore,
-  personId: string,
-  channel: 'email' | 'phone',
-  value: string,
-  tenants: string[],
-): Promise<void> {
-  if (!value) return;
-  const parentKey = `person.${personId}`;
-  const existing = await db.collection(AddressCollection)
-    .where('parentKey', '==', parentKey).where('addressChannel', '==', channel)
-    .where('isFavorite', '==', true).limit(1).get();
-  if (!existing.empty) {
-    if (existing.docs[0].data()[channel] !== value) await existing.docs[0].ref.update({ [channel]: value });
-    return;
-  }
-  await db.collection(AddressCollection).add({
-    addressChannel: channel, [channel]: value, parentKey, isFavorite: true, isArchived: false,
-    tenants: Array.isArray(tenants) && tenants.length ? tenants : ['system'], index: '',
-  });
 }
 
 /**
@@ -253,13 +202,11 @@ export const mergePersonIntoTenant = onCall(
 
     // Write the resolved sensitive/contact fields into the vault and favorites
     // (spec 1.19 Phase 4: they no longer exist on the person doc).
-    const mergedTenants: string[] = Array.isArray(merged.tenants)
-      ? Array.from(new Set([...merged.tenants, tenantId])) : [tenantId];
-    if ('ssnId' in addressFields) await upsertVaultScalar(db, personKey, 'ssn', addressFields.ssnId, mergedTenants);
-    if ('dateOfBirth' in addressFields) await upsertVaultScalar(db, personKey, 'dob', addressFields.dateOfBirth, mergedTenants);
-    if ('dateOfDeath' in addressFields) await upsertVaultScalar(db, personKey, 'dod', addressFields.dateOfDeath, mergedTenants);
-    if ('favEmail' in addressFields) await upsertFavoriteContact(db, personKey, 'email', addressFields.favEmail, mergedTenants);
-    if ('favPhone' in addressFields) await upsertFavoriteContact(db, personKey, 'phone', addressFields.favPhone, mergedTenants);
+    if ('ssnId' in addressFields) await upsertTenantContact(db, personKey, 'ssn', addressFields.ssnId, tenantId);
+    if ('dateOfBirth' in addressFields) await upsertTenantContact(db, personKey, 'dob', addressFields.dateOfBirth, tenantId);
+    if ('dateOfDeath' in addressFields) await upsertTenantContact(db, personKey, 'dod', addressFields.dateOfDeath, tenantId);
+    if ('favEmail' in addressFields) await upsertTenantContact(db, personKey, 'email', addressFields.favEmail, tenantId);
+    if ('favPhone' in addressFields) await upsertTenantContact(db, personKey, 'phone', addressFields.favPhone, tenantId);
     return { okey: personKey };
   },
 );
