@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fingerprint } from './fingerprint';
+import type { WrappedKey } from '@okr/shared-models';
 import { importAesKey, open, randomKey, seal } from './aead';
 import { fromB64, fromUtf8, toB64, utf8, vaultAad } from './encoding';
 import { generateIdentityKeyPair, unwrapWith, wrapTo } from './ecies';
@@ -103,11 +104,74 @@ describe('sign', () => {
 });
 
 describe('fingerprint', () => {
-  it('is order independent and well formed', async () => {
-    const a = await crypto.subtle.exportKey('jwk', (await generateIdentityKeyPair()).publicKey);
-    const b = await crypto.subtle.exportKey('jwk', (await generateIdentityKeyPair()).publicKey);
-    const f = await fingerprint(a, b);
-    expect(f).toBe(await fingerprint(b, a));
-    expect(f).toMatch(/^\d{4} \d{4} \d{4}$/);
+  const idPub: JsonWebKey = { kty: 'EC', crv: 'P-256', x: '_SXkgNfL_5iojxJJlwbh0WZGaXMptUaNhiB-o42SSOU', y: 'WY9IoKc2V5nrw4ss-V8Dr-I-GSCcgwsXtplZlEiB37U' };
+  const sgPub: JsonWebKey = { kty: 'EC', crv: 'P-256', x: 'XSyZx0-fbWjuuTueIuWbIWnvg60ANOn6bMfkBwRAoZA', y: 'SWS_fTKdoM9KfFeQ6J2b4eh5nH_K4FGF1PUdFIwHFOw' };
+
+  it('matches the pinned vector (verified independently with node:crypto)', async () => {
+    expect(await fingerprint('p1', idPub, sgPub)).toBe('48328 07956 74835 48057 64540 05545');
+  });
+  it('has six groups of five digits', async () => {
+    expect(await fingerprint('p1', idPub, sgPub)).toMatch(/^\d{5}( \d{5}){5}$/);
+  });
+  it('differs by personKey and by key order', async () => {
+    const f = await fingerprint('p1', idPub, sgPub);
+    expect(await fingerprint('p2', idPub, sgPub)).not.toBe(f);
+    expect(await fingerprint('p1', sgPub, idPub)).not.toBe(f);
+  });
+  it('validates input', async () => {
+    await expect(fingerprint('', idPub, sgPub)).rejects.toMatchObject({ kind: 'format' });
+    await expect(fingerprint('a|b', idPub, sgPub)).rejects.toMatchObject({ kind: 'format' });
+    await expect(fingerprint('p1', { kty: 'EC', crv: 'P-256', x: 'a' }, sgPub)).rejects.toMatchObject({ kind: 'format' });
+    await expect(fingerprint('p1', idPub, { kty: 'EC' })).rejects.toMatchObject({ kind: 'format' });
+  });
+});
+
+describe('hardening', () => {
+  const ID_PRIV: JsonWebKey = { kty: 'EC', crv: 'P-256', ext: true, key_ops: ['deriveBits'], x: '_SXkgNfL_5iojxJJlwbh0WZGaXMptUaNhiB-o42SSOU', y: 'WY9IoKc2V5nrw4ss-V8Dr-I-GSCcgwsXtplZlEiB37U', d: 'CXjmWC6kU5TZRx2tLYv_sTolnRhFYoAq6CFVsgPLIa8' };
+  const WRAP: WrappedKey = {
+    epk: { kty: 'EC', crv: 'P-256', x: 'UDMKBGeS6mhKSo8B8COXT2q0uiTpGWUAYfflXm8iidc', y: 'ECA9NK_bs3oAQc3sOWrcMvKE6TdSp-zdxhYUSdYdnf0' },
+    iv: 'rhqILkveOA1zIMOa',
+    ct: 'kWwh9odJNMK9ydCPtXWwlLZ426JrkBhVZHsskHL2MJQpEBICKq6pzqUs5_28p9l-',
+  };
+  const importPriv = () => crypto.subtle.importKey('jwk', ID_PRIV, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+
+  it('pins the AAD byte string', () => {
+    expect(Array.from(vaultAad({ tenantId: 't', vaultKey: 'v', slot: 's', keyEpoch: 1 }))).toEqual(Array.from(utf8('vault:v1|t|v|s|1')));
+    expect(Array.from(vaultAad({ tenantId: 't', vaultKey: 'v', slot: 's', keyEpoch: 1 }).slice(0, 9))).toEqual([118, 97, 117, 108, 116, 58, 118, 49, 124]);
+  });
+  it('unwraps the pinned ECIES vector (salt, info and KDF parameters are frozen)', async () => {
+    const out = await unwrapWith(await importPriv(), WRAP, utf8('vault:v1|t|v|s|1'));
+    expect(fromUtf8(out)).toBe('0123456789abcdef0123456789abcdef');
+  });
+  it('rejects a substituted epk', async () => {
+    const other = await generateIdentityKeyPair();
+    const epk = await crypto.subtle.exportKey('jwk', other.publicKey);
+    await expect(unwrapWith(await importPriv(), { ...WRAP, epk: { kty: epk.kty, crv: epk.crv, x: epk.x, y: epk.y } }, utf8('vault:v1|t|v|s|1'))).rejects.toMatchObject({ kind: 'decrypt' });
+  });
+  it('rejects a malformed epk as format', async () => {
+    await expect(unwrapWith(await importPriv(), { ...WRAP, epk: { kty: 'EC' } }, utf8('vault:v1|t|v|s|1'))).rejects.toMatchObject({ kind: 'format' });
+  });
+  it('importAesKey requires 32 bytes', async () => {
+    await expect(importAesKey(new Uint8Array(16))).rejects.toMatchObject({ kind: 'format' });
+  });
+  it('flipped iv in open is decrypt', async () => {
+    const key = await importAesKey(randomKey());
+    const box = await seal(key, utf8('x'), aad());
+    const iv = fromB64(box.iv);
+    iv[0] ^= 1;
+    await expect(open(key, { iv: toB64(iv), ct: box.ct }, aad())).rejects.toMatchObject({ kind: 'decrypt' });
+  });
+  it('flipped signature byte fails verification', async () => {
+    const kp = await generateSigningKeyPair();
+    const pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    const sig = fromB64(await signBytes(kp.privateKey, utf8('m')));
+    sig[10] ^= 1;
+    expect(await verifyBytes(pub, utf8('m'), toB64(sig))).toBe(false);
+  });
+  it('non-OperationError is not mapped to decrypt', async () => {
+    const wrongKind = await crypto.subtle.generateKey({ name: 'AES-CBC', length: 256 }, false, ['encrypt', 'decrypt']);
+    const err = await open(wrongKind, { iv: toB64(new Uint8Array(12)), ct: toB64(new Uint8Array(32)) }, aad()).catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as VaultCryptoError).kind).toBeUndefined();
   });
 });
