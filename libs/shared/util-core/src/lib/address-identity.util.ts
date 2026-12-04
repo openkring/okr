@@ -33,7 +33,7 @@ function postalKey(a: Partial<AddressModel>): string {
     .replace(/strasse/g, 'str')
     .replace(/[\s.]/g, '');
   const parts = [street, (a.streetNumber ?? '').toLowerCase().replace(/\s/g, ''), (a.zipCode ?? '').trim(), (a.countryCode ?? '').trim().toLowerCase()];
-  return parts.every((p) => !p) ? '' : parts.join('|');
+  return street ? parts.join('|') : '';
 }
 
 /**
@@ -58,10 +58,10 @@ export function addressIdentity(address: Partial<AddressModel> | undefined): str
       key = (address.ssn ?? '').replace(/\D/g, '');
       break;
     case 'dob':
-      key = address.dob;
+      key = address.dob?.trim();
       break;
     case 'dod':
-      key = address.dod;
+      key = address.dod?.trim();
       break;
     case 'postal':
       key = address.locationKey || postalKey(address);
@@ -76,5 +76,6 @@ export function addressIdentity(address: Partial<AddressModel> | undefined): str
 /** The tenants that entered this value themselves: `collectedBy ∩ tenants`; legacy rows (no `collectedBy`) count as collected by all their tenants. */
 export function collectedTenants(address: Pick<AddressModel, 'tenants'> & { collectedBy?: string[] }): string[] {
   const tenants = address.tenants ?? [];
-  return address.collectedBy ? tenants.filter((t) => address.collectedBy!.includes(t)) : tenants;
+  const collectedBy = address.collectedBy;
+  return collectedBy ? tenants.filter((t) => collectedBy.includes(t)) : tenants;
 }

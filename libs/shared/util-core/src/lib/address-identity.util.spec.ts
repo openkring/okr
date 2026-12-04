@@ -30,6 +30,14 @@ describe('addressIdentity', () => {
       addressIdentity({ addressChannel: 'postal', streetName: 'Frohbergstr.', streetNumber: '91', zipCode: '8645', countryCode: 'ch' }),
     );
   });
+  it('is undefined for a street-less postal row', () => {
+    expect(addressIdentity({ addressChannel: 'postal', countryCode: 'CH' })).toBeUndefined();
+    expect(addressIdentity({ addressChannel: 'postal', zipCode: '8645' })).toBeUndefined();
+  });
+  it('trims dob/dod and ignores whitespace-only', () => {
+    expect(addressIdentity({ addressChannel: 'dob', dob: ' 19800101 ' })).toBe('dob|19800101');
+    expect(addressIdentity({ addressChannel: 'dod', dod: '  ' })).toBeUndefined();
+  });
   it('is undefined for an empty value', () => {
     expect(addressIdentity({ addressChannel: 'email', email: '' })).toBeUndefined();
     expect(addressIdentity(undefined)).toBeUndefined();
