@@ -418,6 +418,7 @@ export const MAILING_I18N_KEYS = {
   delivery_post:     PFX + 'composer.delivery.post',
   unknown_person:    PFX + 'mailing.deliveries.unknown_person',
   household:         PFX + 'mailing.deliveries.household',
+  prospect:          PFX + 'mailing.deliveries.prospect',
   // the mail server's reports per E-Mail recipient (getMailingDeliveries)
   status_delivered:  PFX + 'mailing.status.delivered',
   status_deferred:   PFX + 'mailing.status.deferred',

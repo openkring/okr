@@ -4,6 +4,7 @@ import {
   CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
+  agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep,
 } from './prospect.util';
 
 const TODAY = '20260807';
@@ -202,5 +203,47 @@ describe('CRM helpers (1.192)', () => {
       'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
       'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
     ]);
+  });
+});
+
+describe('marketing agent helpers (spec 1.192 §6)', () => {
+  it('maps callable error codes to message kinds', () => {
+    expect(agentErrorKind('functions/resource-exhausted')).toBe('quota');
+    expect(agentErrorKind('failed-precondition')).toBe('not_allowed');
+    expect(agentErrorKind('functions/permission-denied')).toBe('not_allowed');
+    expect(agentErrorKind('functions/unavailable', 'enrichFromWebsite')).toBe('website');
+    expect(agentErrorKind('functions/unavailable', 'summarize')).toBe('other');
+    expect(agentErrorKind(undefined)).toBe('other');
+  });
+
+  it('offers only new, non-empty suggestions', () => {
+    const p = prospect({ city: 'Stäfa', website: '' });
+    const rows = enrichmentRows(p, { fields: { name: 'Turnverein Musterhausen', city: 'Uster', website: 'https://tv.ch', orgSize: ' ' } });
+    expect(rows).toEqual([
+      { field: 'city', oldValue: 'Stäfa', newValue: 'Uster' },
+      { field: 'website', oldValue: '', newValue: 'https://tv.ch' },
+    ]);
+  });
+
+  it('skips an e-mail or phone the prospect already has', () => {
+    const p = prospect();
+    expect(enrichmentRows(p, { fields: {}, email: 'Info@TV.ch', phone: '044 123 45 67' }, ['info@tv.ch'], ['0441234567'])).toEqual([]);
+    expect(enrichmentRows(p, { fields: {}, email: 'praesi@tv.ch' }, ['info@tv.ch'])).toEqual([
+      { field: 'email', oldValue: 'info@tv.ch', newValue: 'praesi@tv.ch' },
+    ]);
+  });
+
+  it('splits accepted rows into fields and contact data', () => {
+    expect(enrichmentChoice([
+      { field: 'city', oldValue: '', newValue: 'Uster' },
+      { field: 'email', oldValue: '', newValue: 'a@b.ch' },
+      { field: 'phone', oldValue: '', newValue: '044' },
+    ])).toEqual({ fields: { city: 'Uster' }, email: 'a@b.ch', phone: '044' });
+  });
+
+  it('sorts by next step date, overdue first, undated last', () => {
+    const ps = [prospect({ okey: 'a', name: 'B', nextStepDate: '' }), prospect({ okey: 'b', name: 'A', nextStepDate: '20260901' }),
+      prospect({ okey: 'c', name: 'C', nextStepDate: '20260801' })];
+    expect(sortByNextStep(ps).map(p => p.okey)).toEqual(['c', 'b', 'a']);
   });
 });

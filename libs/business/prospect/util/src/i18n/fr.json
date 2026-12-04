@@ -6,7 +6,9 @@
     "segment": "Segment",
     "status": "Statut",
     "partner": "Partenaire",
-    "expires": "Réservé jusqu'au"
+    "expires": "Réservé jusqu'au",
+    "stage": "Étape",
+    "next_step": "Prochaine étape"
   },
   "status": {
     "open": "Ouvert",
@@ -22,7 +24,11 @@
     "edit": "Modifier",
     "open": "Ouvrir",
     "stage": "Changer l'étape",
-    "next_step": "Définir la prochaine étape"
+    "next_step": "Définir la prochaine étape",
+    "summarize": "Résumer",
+    "follow_up": "Rédiger un suivi",
+    "website": "Lire le site web",
+    "add": "Nouveau prospect"
   },
   "revoke": {
     "confirm": "Révoquer vraiment le consentement ? L'entrée quitte immédiatement le pool et toute réservation en cours prend fin.",
@@ -41,7 +47,8 @@
   "filter": {
     "all": "Tous",
     "due": "À faire",
-    "withdrawn": "Retiré"
+    "withdrawn": "Retiré",
+    "segment_all": "Tous les segments"
   },
   "due": {
     "header": "Prochaines étapes à faire"
@@ -50,7 +57,14 @@
     "stage": "L'étape n'a pas pu être modifiée.",
     "stage_customer": "L'étape « Client » est définie automatiquement dès que le prospect utilise la plateforme.",
     "next_step": "La prochaine étape n'a pas pu être enregistrée.",
-    "timeline": "L'étape a été enregistrée, mais pas l'entrée dans l'historique."
+    "timeline": "L'étape a été enregistrée, mais pas l'entrée dans l'historique.",
+    "agent_quota": "Contingent épuisé pour ce mois.",
+    "agent_not_allowed": "Impossible pour ce contact.",
+    "agent_website": "Le site web n’a pas pu être lu.",
+    "agent_other": "Cela n’a pas fonctionné. Réessaie plus tard.",
+    "save": "Impossible d’enregistrer.",
+    "activity": "L’entrée n’a pas pu être enregistrée.",
+    "contact": "La coordonnée n’a pas pu être enregistrée."
   },
   "form": {
     "title_new": "Nouveau prospect",
@@ -90,5 +104,53 @@
     "lostReasonRequired": "Indique pourquoi le prospect a été perdu.",
     "nextStepDate": "Saisis une date valide.",
     "website": "Saisis une adresse qui commence par http:// ou https://."
+  },
+  "agent": {
+    "kind_title": "Quel suivi ?",
+    "kind": {
+      "after_demo": "Après la démo",
+      "after_call": "Après l’appel",
+      "reminder": "Rappel"
+    },
+    "title": {
+      "summary": "Résumé",
+      "follow_up": "Brouillon de suivi",
+      "website": "Informations du site web"
+    },
+    "loading": "L’assistant travaille. Cela peut prendre un moment.",
+    "accept": "Reprendre",
+    "discard": "Rejeter",
+    "open_editor": "Ouvrir dans l’éditeur de mail",
+    "no_email": "Aucune adresse e-mail n’est saisie pour ce prospect. Ajoute-la d’abord dans les coordonnées.",
+    "quota_left": "Encore {n} demandes ce mois-ci",
+    "subject": "Objet",
+    "old": "Actuel",
+    "new": "Proposition",
+    "nothing_new": "Le site web ne contient pas de nouvelles informations.",
+    "url_title": "Adresse du site web",
+    "url_placeholder": "https://…",
+    "continue": "Continuer",
+    "hint": "Choisis ce que tu veux reprendre.",
+    "field": {
+      "email": "E-mail",
+      "phone": "Téléphone"
+    }
+  },
+  "page": {
+    "contact": "Contact",
+    "website": "Site web",
+    "summary": "Résumé",
+    "summary_empty": "Pas encore de résumé.",
+    "next_step": "Prochaine étape",
+    "next_step_empty": "Aucune prochaine étape définie.",
+    "not_found": "Ce prospect n’existe pas.",
+    "withdrawn": "Le consentement a été révoqué. Ce contact n’est plus traité.",
+    "record": {
+      "note": "Saisir une note",
+      "call": "Saisir un appel",
+      "demo": "Saisir une démo",
+      "placeholder": "Que s’est-il passé ?",
+      "ok": "Saisir"
+    }
   }
 }

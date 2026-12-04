@@ -423,7 +423,8 @@
       "title": "Distribution",
       "empty": "Personne par ce canal.",
       "unknown_person": "Personne inconnue",
-      "household": "Foyer"
+      "household": "Foyer",
+      "prospect": "Prospect"
     },
     "events": {
       "title": "Réponses",

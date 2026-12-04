@@ -15,7 +15,7 @@ import {
   deliveryByPerson, MAILING_I18N_KEYS, MAILING_VIEW_CHANNELS, MailingAnswer, mailingAnswerCounts, mailingAnswerOf, MailingDeliveries,
   MailingI18n, mailingRecipientsFor, MailingView, recipientPersonKey, SENDING_I18N_KEYS, SendingI18n, summarizeSendings,
 } from '@okr/content-pdf-template-util';
-import { getFullName, isHouseholdRecipient, isOrgRecipient, nameMatches } from '@okr/shared-util-core';
+import { getFullName, isHouseholdRecipient, isOrgRecipient, isProspectRecipient, nameMatches } from '@okr/shared-util-core';
 
 /** One recipient row of the detail view: a name, never an address (privacy-model skill). */
 export interface MailingRecipientRow {
@@ -138,6 +138,8 @@ export const MailingStore = signalStore(
     const rowOf = (personKey: string): MailingRecipientRow => {
       const readKey = recipientPersonKey(personKey, store.mailingResource.value()?.householdContacts);
       if (isHouseholdRecipient(personKey)) return { personKey, name: householdName(personKey), household: true, ...(readKey ? { readKey } : {}) };
+      // a prospect (spec 1.192 §6.4) is no person of the tenant and its name is not stored on the Versand: a neutral label
+      if (isProspectRecipient(personKey)) return { personKey, name: store.i18n.prospect() };
       return { personKey, readKey: personKey, name: names().get(personKey) ?? (isOrgRecipient(personKey) ? personKey : store.i18n.unknown_person()) };
     };
     return {

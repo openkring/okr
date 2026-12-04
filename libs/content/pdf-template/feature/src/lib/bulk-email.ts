@@ -8,7 +8,8 @@ import {
   MembershipCollection, MembershipModel, OrgModel, PersonModel, SectionCollection, SectionModel, WebsiteCollection, WebsiteModel,
 } from '@okr/shared-models';
 import {
-  addDuration, getFullName, getSystemQuery, getTodayStr, hasRole, isActiveMembership, isOrgRecipient, MAX_MAIL_EVENTS, orgRecipientKey, upcomingEventLines,
+  addDuration, getFullName, getSystemQuery, getTodayStr, hasRole, isActiveMembership, isOrgRecipient, isProspectRecipient, MAX_MAIL_EVENTS, orgRecipientKey,
+  upcomingEventLines,
 } from '@okr/shared-util-core';
 import { articlesToInsert, type MailEditorContext } from '@okr/cms-section-util';
 import { loadMailEditor } from '@okr/cms-article-feature';
@@ -78,8 +79,8 @@ export async function openBulkEmailFlow(
   // The tenant's configured Versand address (`mailFrom`, e.g. kommunikation@seeclub.org) wins over the org's favourite.
   const to = (ctx.appStore.appConfig().mailFrom ?? '').trim() || favOrgEmail;
   // A group admin's Versand never carries answer links (the server refuses them), and neither does one
-  // to an org, which cannot answer: no events to load.
-  const noEvents = !!groupKey || recipients.some((r) => isOrgRecipient(r.personKey));
+  // to an org or a prospect (spec 1.192 §6.4), which cannot answer: no events to load.
+  const noEvents = !!groupKey || recipients.some((r) => isOrgRecipient(r.personKey) || isProspectRecipient(r.personKey));
   const { events, membersByGroup } = noEvents ? { events: [], membersByGroup: {} } : await loadVersandEvents(ctx);
   const composer = await ctx.modalController.create({
     component: EmailComposerModal,

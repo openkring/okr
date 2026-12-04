@@ -423,7 +423,8 @@
       "title": "Entrega",
       "empty": "Nadie por este canal.",
       "unknown_person": "Persona desconocida",
-      "household": "Hogar"
+      "household": "Hogar",
+      "prospect": "Interesado"
     },
     "events": {
       "title": "Respuestas",

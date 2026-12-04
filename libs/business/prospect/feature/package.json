@@ -18,6 +18,14 @@
     "@okr/shared-util-core": "*",
     "@angular/core": "*",
     "@ionic/angular": "*",
-    "@ngrx/signals": "*"
+    "@ngrx/signals": "*",
+    "@okr/business-prospect-ui": "*",
+    "@okr/comment-feature": "*",
+    "@okr/content-pdf-template-feature": "*",
+    "@okr/shared-pipes": "*",
+    "@okr/subject-address-data-access": "*",
+    "@okr/subject-address-feature": "*",
+    "@angular/router": "*",
+    "rxjs": "*"
   }
 }

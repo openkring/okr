@@ -423,7 +423,8 @@
       "title": "Zustellung",
       "empty": "Niemand auf diesem Weg.",
       "unknown_person": "Unbekannte Person",
-      "household": "Haushalt"
+      "household": "Haushalt",
+      "prospect": "Interessent"
     },
     "events": {
       "title": "Antworten",
