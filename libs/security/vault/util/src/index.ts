@@ -15,3 +15,4 @@ export * from './lib/vault/items';
 export * from './lib/vault/rotation';
 export * from './lib/vault/vault-keys';
 export * from './lib/backup/backup-key';
+export * from './lib/membership/membership';
