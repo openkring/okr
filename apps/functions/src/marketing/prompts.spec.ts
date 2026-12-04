@@ -3,8 +3,8 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { ProspectModel } from '@okr/shared-models';
 
 import {
-  buildEnrichPrompt, buildFollowUpPrompt, buildSummaryPrompt, paragraphsToHtml, parseEnrichResponse,
-  parseFollowUpResponse, stripContactData, type TimelineEntry,
+  articleSource, buildEnrichPrompt, buildFollowUpPrompt, buildNewsletterPrompt, buildSummaryPrompt, paragraphsToHtml, parseEnrichResponse,
+  parseFollowUpResponse, parseNewsletterResponse, stripContactData, type TimelineEntry,
 } from './prompts';
 import { pricingTable } from './marketing-facts';
 
@@ -130,5 +130,55 @@ describe('parseEnrichResponse', () => {
 
   it('refuses invalid json', () => {
     expect(() => parseEnrichResponse('{', 'https://x.ch/')).toThrow(HttpsError);
+  });
+});
+
+describe('articleSource', () => {
+  it('reads the title and the text of a classic and of a block article, without markup', () => {
+    expect(articleSource({ title: 'A', content: { htmlContent: '<p>Eins &amp; <b>zwei</b></p>' } })).toEqual({ title: 'A', text: 'Eins & zwei' });
+    const blocks = articleSource({
+      title: 'B', subTitle: 'Sub', content: { htmlContent: '' },
+      properties: { blocks: [
+        { type: 'text', html: '<p>Text</p>' },
+        { type: 'callout', html: '<p>Hinweis</p>' },
+        { type: 'columns', columns: [{ size: 6, blocks: [{ type: 'text', html: '<p>Links</p>' }] }] },
+        { type: 'image', image: {} },
+      ] },
+    });
+    expect(blocks.title).toBe('B');
+    expect(blocks.text).toBe('Sub\nText\nHinweis\nLinks');
+  });
+});
+
+describe('buildNewsletterPrompt', () => {
+  const articles = [{ title: 'Neue Agenda', text: 'Kurse sind da. Schreib an hallo@kring.ch oder ruf 044 123 45 67 an.' }];
+
+  it('carries the article texts, the hint and the prices, without contact data', () => {
+    const prompt = buildNewsletterPrompt(articles, 'Fokus auf Vereine, Kopie an chef@kring.ch', 'Kring News');
+    expect(prompt).toContain('Neue Agenda');
+    expect(prompt).toContain('Kurse sind da.');
+    expect(prompt).toContain('Fokus auf Vereine');
+    expect(prompt).toContain('Kring News');
+    expect(prompt).toContain(pricingTable());
+    expect(prompt).not.toMatch(/\S+@\S+/);
+    expect(prompt).not.toContain('044 123 45 67');
+  });
+
+  it('works with a hint alone', () => {
+    const prompt = buildNewsletterPrompt([], 'Sommerpause');
+    expect(prompt).toContain('Sommerpause');
+  });
+});
+
+describe('parseNewsletterResponse', () => {
+  it('turns every block body into escaped html', () => {
+    const res = parseNewsletterResponse(JSON.stringify({ subject: ' Neu ', blocks: [{ title: ' A ', body: 'x <y>\n\nz' }, { title: '', body: '' }] }));
+    expect(res).toEqual({ subject: 'Neu', blocks: [{ title: 'A', html: '<p>x &lt;y&gt;</p><p>z</p>' }] });
+  });
+
+  it('refuses a draft without subject or blocks', () => {
+    expect(() => parseNewsletterResponse(JSON.stringify({ subject: 'x', blocks: [] }))).toThrow(HttpsError);
+    expect(() => parseNewsletterResponse(JSON.stringify({ subject: '', blocks: [{ title: 'a', body: 'b' }] }))).toThrow(HttpsError);
+    expect(() => parseNewsletterResponse('nope')).toThrow(HttpsError);
   });
 });

@@ -261,3 +261,101 @@ describe('marketingAgent op inviteToNewsletter', () => {
     expect(deps.generate).not.toHaveBeenCalled();
   });
 });
+
+describe('marketingAgent op draftNewsletter', () => {
+  const T = 'kring';
+  const base = (): Store => ({
+    'groups/nl1': { name: 'Kring News', kind: 'newsletter', isArchived: false, tenants: [T] },
+    'sections/a1': {
+      type: 'article', tenants: [T], isArchived: false, state: 'published', title: 'Neue Agenda',
+      content: { htmlContent: '<p>Die Agenda kann jetzt Kurse. Fragen an support@kring.ch</p>' }, properties: { datePublished: '20261201' },
+    },
+    'sections/a2': {
+      type: 'article', tenants: [T], isArchived: false, state: 'published', title: 'Logbuch',
+      content: { htmlContent: '' }, properties: { blocks: [{ id: 'b1', type: 'text', html: '<p>Das Logbuch zählt Kilometer.</p>' }] },
+    },
+    'sections/foreign': { type: 'article', tenants: ['scs'], isArchived: false, title: 'Fremd', content: { htmlContent: '<p>x</p>' } },
+    'sections/hero': { type: 'hero', tenants: [T], isArchived: false, title: 'Kein Artikel', content: { htmlContent: '' } },
+  });
+  const GEMINI = JSON.stringify({ subject: 'Neu bei Kring', blocks: [{ title: 'Agenda', body: 'Kurse\n\nund mehr' }] });
+
+  it('refuses a non-admin, nothing counted', async () => {
+    const { ops, deps } = setup({ store: base(), user: { ...ADMIN, roles: { privileged: true } } });
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'] }))).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(deps.checkWindow).not.toHaveBeenCalled();
+    expect(deps.generate).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unauthenticated call', async () => {
+    const { ops } = setup({ store: base() });
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'] }, null))).rejects.toMatchObject({ code: 'unauthenticated' });
+  });
+
+  it.each([
+    ['no articles and an empty hint', { groupKey: 'nl1', articleKeys: [], hint: '  ' }],
+    ['no articles and no hint', { groupKey: 'nl1' }],
+    ['more than five articles', { groupKey: 'nl1', articleKeys: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'] }],
+    ['an article key that is not text', { groupKey: 'nl1', articleKeys: [7] }],
+    ['a hint that is not text', { groupKey: 'nl1', articleKeys: ['a1'], hint: 3 }],
+  ])('%s → invalid-argument before the quota check', async (_label, data) => {
+    const { ops, deps } = setup({ store: base() });
+    await expect(ops['draftNewsletter'](req(data))).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(deps.checkWindow).not.toHaveBeenCalled();
+    expect(deps.getMonthlyCount).not.toHaveBeenCalled();
+    expect(deps.generate).not.toHaveBeenCalled();
+  });
+
+  it('an unknown or foreign newsletter group → failed-precondition no-group, no quota', async () => {
+    const { ops, deps } = setup({ store: base() });
+    const err = await ops['draftNewsletter'](req({ groupKey: 'nope', articleKeys: ['a1'] })).catch((e) => e);
+    expect(err).toMatchObject({ code: 'failed-precondition', details: { reason: 'no-group' } });
+    expect(deps.checkWindow).not.toHaveBeenCalled();
+  });
+
+  it.each(['foreign', 'hero', 'missing'])('article "%s" (foreign tenant, not an article, unknown) → permission-denied, no quota', async (key) => {
+    const { ops, deps } = setup({ store: base() });
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1', key] }))).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(deps.checkWindow).not.toHaveBeenCalled();
+    expect(deps.generate).not.toHaveBeenCalled();
+  });
+
+  it(`monthly count ${MARKETING_MONTHLY_CAP} → resource-exhausted, Gemini not called`, async () => {
+    const { ops, deps } = setup({ store: base(), count: MARKETING_MONTHLY_CAP });
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'] }))).rejects.toMatchObject({ code: 'resource-exhausted' });
+    expect(deps.getMonthlyCount).toHaveBeenCalledWith('marketing-agent:kring', expect.any(Number));
+    expect(deps.generate).not.toHaveBeenCalled();
+    expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+  });
+
+  it('success: one count, parsed html blocks, an audit row without a prospect key', async () => {
+    const { ops, deps } = setup({ store: base(), gemini: GEMINI });
+    const res = await ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1', 'a2'], hint: 'Kurz halten, an info@x.ch' }));
+    expect(res).toEqual({
+      subject: 'Neu bei Kring', blocks: [{ title: 'Agenda', html: '<p>Kurse</p><p>und mehr</p>' }], quotaLeft: MARKETING_MONTHLY_CAP - 1,
+    });
+    expect(deps.incrementMonthlyCount).toHaveBeenCalledTimes(1);
+    expect(deps.writeActivity).toHaveBeenCalledTimes(1);
+    expect(deps.writeActivity.mock.calls[0][0]).toMatchObject({
+      tenants: [T], scope: 'marketing-agent', action: 'draftNewsletter', payload: 'newsletter:nl1', roleNeeded: 'admin',
+    });
+    const prompt = deps.generate.mock.calls[0][0] as string;
+    expect(prompt).toContain('Die Agenda kann jetzt Kurse.');
+    expect(prompt).toContain('Das Logbuch zählt Kilometer.');
+    expect(prompt).toContain('Kurz halten');
+    expect(prompt).not.toMatch(/\S+@\S+/);
+    expect(deps.readProspect).not.toHaveBeenCalled();
+  });
+
+  it('a hint alone is enough', async () => {
+    const { ops, deps } = setup({ store: base(), gemini: GEMINI });
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', hint: 'Sommerpause' }))).resolves.toMatchObject({ subject: 'Neu bei Kring' });
+    expect(deps.incrementMonthlyCount).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalid Gemini JSON → internal, not counted', async () => {
+    const { ops, deps } = setup({ store: base(), gemini: '{"subject":"x","blocks":[]}' });
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'] }))).rejects.toMatchObject({ code: 'internal' });
+    expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+    expect(deps.writeActivity).not.toHaveBeenCalled();
+  });
+});

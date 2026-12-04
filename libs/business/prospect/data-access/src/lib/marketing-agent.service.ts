@@ -4,10 +4,10 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp } from '@okr/shared-config';
 
 import {
-  AgentEnrichment, AgentErrorKind, AgentFollowUp, AgentSummary, FollowUpKind, NewsletterInviteState, agentErrorKind,
+  AgentEnrichment, AgentErrorKind, AgentFollowUp, AgentNewsletter, AgentSummary, FollowUpKind, NewsletterInviteState, agentErrorKind,
 } from '@okr/business-prospect-util';
 
-type AgentOp = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite' | 'inviteToNewsletter';
+type AgentOp = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite' | 'inviteToNewsletter' | 'draftNewsletter';
 
 /**
  * A failed agent call. `kind` picks the plain message the ui shows (`agentErrorKind`); the server's
@@ -53,6 +53,15 @@ export class MarketingAgentService {
    */
   public inviteToNewsletter(prospectKey: string, groupKey: string): Promise<{ state: NewsletterInviteState }> {
     return this.call<{ state: NewsletterInviteState }>('inviteToNewsletter', { prospectKey, groupKey });
+  }
+
+  /**
+   * Drafts one issue of a newsletter from the ticked articles of the tenant (at most 5) and/or a hint: subject and
+   * article blocks for the Versand editor. Counts against the monthly quota; nothing is sent.
+   */
+  public draftNewsletter(groupKey: string, articleKeys: string[], hint: string): Promise<AgentNewsletter> {
+    const trimmed = hint.trim();
+    return this.call<AgentNewsletter>('draftNewsletter', trimmed ? { groupKey, articleKeys, hint: trimmed } : { groupKey, articleKeys });
   }
 
   private async call<Res>(op: AgentOp, data: Record<string, unknown>): Promise<Res> {

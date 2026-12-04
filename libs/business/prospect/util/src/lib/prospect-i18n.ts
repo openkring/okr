@@ -103,6 +103,17 @@ export const PROSPECT_I18N_KEYS = {
   newsletter_already: PFX + 'newsletter.already',
   newsletter_recently: PFX + 'newsletter.recently',
   newsletter_error_no_group: PFX + 'error.newsletter_no_group',
+  as_draft_newsletter: PFX + 'as.draft_newsletter',
+  agent_title_newsletter: PFX + 'agent.title.newsletter',
+  newsletter_articles: PFX + 'newsletter.articles',
+  /** single braces: filled with `fill()`, `{n}` = most articles */
+  newsletter_articles_hint: PFX + 'newsletter.articles_hint',
+  newsletter_articles_empty: PFX + 'newsletter.articles_empty',
+  newsletter_hint_label: PFX + 'newsletter.hint_label',
+  newsletter_hint_placeholder: PFX + 'newsletter.hint_placeholder',
+  newsletter_create: PFX + 'newsletter.create',
+  /** single braces: filled with `fill()`, `{group}` = the newsletter's name */
+  newsletter_recipients: PFX + 'newsletter.recipients',
   page_newsletter: PFX + 'page.newsletter',
   page_newsletter_active: PFX + 'page.newsletter_active',
   page_newsletter_ended: PFX + 'page.newsletter_ended',

@@ -29,7 +29,8 @@
     "follow_up": "Redactar seguimiento",
     "website": "Leer sitio web",
     "add": "Nuevo interesado",
-    "newsletter": "Invitar al boletín"
+    "newsletter": "Invitar al boletín",
+    "draft_newsletter": "Redactar un boletín"
   },
   "revoke": {
     "confirm": "¿Revocar realmente el consentimiento? La entrada sale del pool de inmediato y se termina cualquier reserva en curso.",
@@ -118,7 +119,8 @@
     "title": {
       "summary": "Resumen",
       "follow_up": "Borrador de seguimiento",
-      "website": "Datos del sitio web"
+      "website": "Datos del sitio web",
+      "newsletter": "Borrador del boletín"
     },
     "loading": "El asistente está trabajando. Puede tardar un momento.",
     "accept": "Aceptar",
@@ -166,6 +168,13 @@
     "confirm": "Enviaremos un correo a {email} para que confirme la suscripción al boletín «{group}». ¿Quieres continuar?",
     "invited": "La invitación está en camino. En cuanto se confirme, el contacto quedará suscrito.",
     "already": "Este contacto ya está suscrito a este boletín.",
-    "recently": "Este contacto ya recibió una invitación en las últimas 24 horas."
+    "recently": "Este contacto ya recibió una invitación en las últimas 24 horas.",
+    "articles": "Artículos",
+    "articles_hint": "Elige hasta {n} artículos sobre los que debe tratar el boletín.",
+    "articles_empty": "Todavía no hay artículos publicados. Una indicación también basta.",
+    "hint_label": "Indicación para el asistente",
+    "hint_placeholder": "Tema, ocasión o lo que hay que destacar",
+    "create": "Crear borrador",
+    "recipients": "El borrador es para el boletín «{group}». En el editor de correo puedes ajustarlo, probarlo y luego enviarlo."
   }
 }

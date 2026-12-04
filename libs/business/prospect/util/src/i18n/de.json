@@ -29,7 +29,8 @@
     "follow_up": "Follow-up entwerfen",
     "website": "Website auslesen",
     "add": "Neuer Interessent",
-    "newsletter": "Zum Newsletter einladen"
+    "newsletter": "Zum Newsletter einladen",
+    "draft_newsletter": "Newsletter entwerfen"
   },
   "revoke": {
     "confirm": "Einwilligung wirklich widerrufen? Der Eintrag verlässt den Pool sofort und eine laufende Reservation wird beendet.",
@@ -118,7 +119,8 @@
     "title": {
       "summary": "Zusammenfassung",
       "follow_up": "Follow-up-Entwurf",
-      "website": "Angaben von der Website"
+      "website": "Angaben von der Website",
+      "newsletter": "Newsletter-Entwurf"
     },
     "loading": "Der Assistent arbeitet. Das kann einen Moment dauern.",
     "accept": "Übernehmen",
@@ -166,6 +168,13 @@
     "confirm": "Wir schicken {email} eine E-Mail, um die Anmeldung zum Newsletter «{group}» bestätigen zu lassen. Möchtest du fortfahren?",
     "invited": "Die Einladung ist unterwegs. Sobald sie bestätigt wird, ist der Kontakt angemeldet.",
     "already": "Dieser Kontakt ist bereits für diesen Newsletter angemeldet.",
-    "recently": "Dieser Kontakt hat in den letzten 24 Stunden schon eine Einladung bekommen."
+    "recently": "Dieser Kontakt hat in den letzten 24 Stunden schon eine Einladung bekommen.",
+    "articles": "Artikel",
+    "articles_hint": "Wähle bis zu {n} Artikel, über die der Newsletter berichten soll.",
+    "articles_empty": "Es gibt noch keine veröffentlichten Artikel. Ein Hinweis genügt auch.",
+    "hint_label": "Hinweis für den Assistenten",
+    "hint_placeholder": "Thema, Anlass oder was betont werden soll",
+    "create": "Entwurf erstellen",
+    "recipients": "Der Entwurf ist für den Newsletter «{group}». Im Mail-Editor kannst du ihn anpassen, testen und dann versenden."
   }
 }

@@ -5,6 +5,7 @@ import {
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
   agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep, newsletterState,
+  canDraftNewsletter, newsletterArticleOptions, newsletterMailBlocks, NEWSLETTER_MAX_ARTICLES,
 } from './prospect.util';
 
 const TODAY = '20260807';
@@ -297,5 +298,37 @@ describe('agentErrorKind — newsletter invitation', () => {
     expect(agentErrorKind('functions/failed-precondition', 'inviteToNewsletter', 'no-email')).toBe('no_email');
     expect(agentErrorKind('failed-precondition', 'inviteToNewsletter', 'no-group')).toBe('no_group');
     expect(agentErrorKind('failed-precondition', 'inviteToNewsletter')).toBe('not_allowed');
+  });
+});
+
+describe('newsletter draft (draftNewsletter)', () => {
+  it('canDraftNewsletter: an article or a hint, at most five articles', () => {
+    expect(canDraftNewsletter([], '')).toBe(false);
+    expect(canDraftNewsletter([], '   ')).toBe(false);
+    expect(canDraftNewsletter([], 'Sommerpause')).toBe(true);
+    expect(canDraftNewsletter(['a1'], '')).toBe(true);
+    expect(canDraftNewsletter(['1', '2', '3', '4', '5', '6'], 'x')).toBe(false);
+    expect(NEWSLETTER_MAX_ARTICLES).toBe(5);
+  });
+
+  it('newsletterArticleOptions: the first ten as key, title and publication date', () => {
+    const articles = Array.from({ length: 12 }, (_, i) => ({ okey: `a${i}`, title: `T${i}`, properties: { datePublished: `202612${String(i + 1).padStart(2, '0')}` } }));
+    const options = newsletterArticleOptions(articles);
+    expect(options).toHaveLength(10);
+    expect(options[0]).toEqual({ key: 'a0', title: 'T0', date: '20261201' });
+    expect(newsletterArticleOptions([{ okey: 'x', title: '', properties: undefined }])).toEqual([{ key: 'x', title: 'x', date: '' }]);
+  });
+
+  it('newsletterMailBlocks: one text block per drafted block, the title escaped as a heading', () => {
+    let n = 0;
+    const blocks = newsletterMailBlocks([{ title: 'A & <b>', html: '<p>x</p>' }, { title: '', html: '<p>y</p>' }], () => `id${++n}`);
+    expect(blocks).toEqual([
+      { id: 'id1', type: 'text', html: '<h2>A &amp; &lt;b&gt;</h2><p>x</p>' },
+      { id: 'id2', type: 'text', html: '<p>y</p>' },
+    ]);
+  });
+
+  it('agentErrorKind: a missing newsletter group of the draft', () => {
+    expect(agentErrorKind('functions/failed-precondition', 'draftNewsletter', 'no-group')).toBe('no_group');
   });
 });

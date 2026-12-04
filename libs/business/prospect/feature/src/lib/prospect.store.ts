@@ -9,6 +9,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
   ActivityType, AddressCollection, AddressModel, NewsletterSubscriptionCollection, NewsletterSubscriptionModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
+  SectionCollection, SectionModel,
 } from '@okr/shared-models';
 import { DateFormat, debugListLoaded, fill, getSystemQuery, getTodayStr, nameMatches, safeStructuredClone } from '@okr/shared-util-core';
 import {
@@ -18,9 +19,11 @@ import {
 import { PartnerService } from '@okr/business-partner-data-access';
 import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
 import {
-  AgentDraft, AgentErrorKind, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
-  isInPool, newsletterState, prospectStage, sortByNextStep, stageChangeText,
+  AgentDraft, AgentErrorKind, AgentNewsletterBlock, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
+  isInPool, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
 } from '@okr/business-prospect-util';
+import { articlesToInsert } from '@okr/cms-section-util';
+import { activeSubscribers } from '@okr/relationship-newsletter-util';
 import { AddressService } from '@okr/subject-address-data-access';
 
 export type ProspectState = {
@@ -464,6 +467,50 @@ export const ProspectStore = signalStore(
           store.alertService.error(kind === 'no_group' ? store.i18n.newsletter_error_no_group()
             : kind === 'no_email' ? store.i18n.agent_no_email() : agentMessage(kind));
         }
+      },
+
+      /**
+       * «Newsletter entwerfen» (list header): pick a newsletter, then the sheet offers the tenant's latest articles and a
+       * hint; the agent drafts subject + blocks. Accepted, the Versand editor opens on the newsletter's active subscribers
+       * with `groupKey` + `newsletter` (the server admits subscribers only and adds the unsubscribe link). Nothing is sent here.
+       */
+      async draftNewsletter(): Promise<void> {
+        const groups = newsletterGroups();
+        if (groups.length === 0) {
+          await store.alertService.notify(store.i18n.as_draft_newsletter(), store.i18n.newsletter_no_group());
+          return;
+        }
+        const groupKey = groups.length === 1 ? groups[0].okey : await pickFromSheet<string>(store.i18n.newsletter_title(),
+          groups.map(g => ({ value: g.okey, label: g.name, icon: 'mail' })));
+        const group = groups.find(g => g.okey === groupKey);
+        if (!group) return;
+        const tenantId = store.appStore.tenantId();
+        const sections = await store.appStore.firestoreService.getDataOnce<SectionModel>(SectionCollection, getSystemQuery(tenantId), 'none');
+        const articles = newsletterArticleOptions(articlesToInsert(sections, currentUser(), tenantId));
+        const { data, role } = await openAgentSheet({
+          mode: 'newsletter', articles, groupName: group.name,
+          runNewsletter: (articleKeys: string[], hint: string) =>
+            runAgent(() => store.marketingAgentService.draftNewsletter(group.okey, articleKeys, hint))(),
+        });
+        if (role !== 'confirm' || !data) return;
+        const blocks = newsletterMailBlocks((data.blocks ?? []) as AgentNewsletterBlock[], () => crypto.randomUUID());
+        // the read rule needs `tenants array-contains` + `groupKey` (as NewsletterSubscriptionService.listByGroup)
+        const subscriptions = await store.appStore.firestoreService.getDataOnce<NewsletterSubscriptionModel>(NewsletterSubscriptionCollection, [
+          { key: 'tenants', operator: 'array-contains', value: tenantId },
+          { key: 'groupKey', operator: '==', value: group.okey },
+        ], 'none');
+        const recipients = activeSubscribers(subscriptions).map(s => ({
+          personKey: s.personKey,
+          name: s.personName,
+          email: store.appStore.getDirectoryEntry(`person.${s.personKey}`)?.favEmail ?? '',
+        }));
+        const { openBulkEmailFlow } = await import('@okr/content-pdf-template-feature');
+        await openBulkEmailFlow({
+          modalController: store.modalController,
+          firestoreService: store.appStore.firestoreService,
+          appStore: store.appStore,
+          tenantId,
+        }, recipients, undefined, undefined, group.okey, { newsletter: true, subject: data.subject ?? '', blocks });
       },
 
       async enrichFromWebsite(p: ProspectModel): Promise<void> {

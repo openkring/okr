@@ -3,16 +3,16 @@ import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonContent, Io
 
 import { I18nService } from '@okr/shared-i18n';
 import { ProspectModel } from '@okr/shared-models';
-import { ChangeConfirmation, ChangeConfirmationI18n, Checkbox, Header, Spinner } from '@okr/shared-ui';
+import { ChangeConfirmation, ChangeConfirmationI18n, Checkbox, Header, Spinner, TextareaInput } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 
 import {
-  AgentDraft, AgentEnrichment, AgentFollowUp, AgentSummary, EnrichmentRow, PROSPECT_I18N_KEYS, ProspectI18n,
-  enrichmentChoice, enrichmentRows,
+  AgentDraft, AgentEnrichment, AgentFollowUp, AgentNewsletter, AgentSummary, EnrichmentRow, NEWSLETTER_HINT_MAX, NEWSLETTER_MAX_ARTICLES,
+  NewsletterArticleOption, PROSPECT_I18N_KEYS, ProspectI18n, canDraftNewsletter, enrichmentChoice, enrichmentRows,
 } from '@okr/business-prospect-util';
 
-export type AgentResultMode = 'summary' | 'followUp' | 'website';
+export type AgentResultMode = 'summary' | 'followUp' | 'website' | 'newsletter';
 
 /**
  * The sheet of one marketing-agent action (spec 1.192 §6.5): a spinner while the callable runs,
@@ -23,6 +23,9 @@ export type AgentResultMode = 'summary' | 'followUp' | 'website';
  * Not an edit modal: it changes no record by itself and has no form — a review step for a draft.
  * `run` must reject with an `Error` whose message is already the plain text to show.
  *
+ * Newsletter (no prospect): the sheet first lists the tenant's latest articles to tick and a hint; «Entwurf
+ * erstellen» runs `runNewsletter`, which spends a request; the draft then shows with «Im Mail-Editor öffnen».
+ *
  * Model text is never trusted as markup: the summary renders as text, the follow-up body (escaped
  * `<p>` html from the server) goes through Angular's sanitising `[innerHTML]`.
  */
@@ -30,7 +33,7 @@ export type AgentResultMode = 'summary' | 'followUp' | 'website';
   selector: 'okr-agent-result-modal',
   standalone: true,
   imports: [
-    Header, ChangeConfirmation, Spinner, Checkbox,
+    Header, ChangeConfirmation, Spinner, Checkbox, TextareaInput,
     IonContent, IonCard, IonCardHeader, IonCardSubtitle, IonCardContent, IonList, IonItem, IonLabel, IonNote,
   ],
   styles: [`
@@ -65,6 +68,43 @@ export type AgentResultMode = 'summary' | 'followUp' | 'website';
             </ion-card>
             @if (!hasEmail()) {
               <ion-note class="quota" color="warning">{{ i18n.agent_no_email() }}</ion-note>
+            }
+          }
+          @case ('newsletter') {
+            @if (newsletter(); as draft) {
+              <ion-card>
+                <ion-card-header><ion-card-subtitle>{{ i18n.agent_subject() }}: {{ draft.subject }}</ion-card-subtitle></ion-card-header>
+                <ion-card-content>
+                  @for (block of draft.blocks; track $index) {
+                    @if (block.title) { <h2>{{ block.title }}</h2> }
+                    <div [innerHTML]="block.html"></div>
+                  }
+                </ion-card-content>
+              </ion-card>
+              <ion-note class="quota">{{ recipientsText() }}</ion-note>
+            } @else {
+              <ion-card>
+                <ion-card-header><ion-card-subtitle>{{ articlesHint() }}</ion-card-subtitle></ion-card-header>
+                <ion-card-content class="ion-no-padding">
+                  @if (articles().length === 0) {
+                    <p class="error">{{ i18n.newsletter_articles_empty() }}</p>
+                  } @else {
+                    <ion-list lines="inset">
+                      @for (article of articles(); track article.key) {
+                        <okr-checkbox [checked]="pickedArticles().has(article.key)" (checkedChange)="toggleArticle(article.key, $event)"
+                          [i18n]="{ name: article.key, label: article.title, helper: '' }"
+                          [readOnly]="!pickedArticles().has(article.key) && pickedArticles().size >= maxArticles" />
+                      }
+                    </ion-list>
+                  }
+                </ion-card-content>
+              </ion-card>
+              <ion-card>
+                <ion-card-content>
+                  <okr-textarea-input [(value)]="hint" [maxLength]="hintMax" [readOnly]="false"
+                    [i18n]="{ name: 'hint', label: i18n.newsletter_hint_label(), placeholder: i18n.newsletter_hint_placeholder() }" />
+                </ion-card-content>
+              </ion-card>
             }
           }
           @case ('website') {
@@ -104,14 +144,25 @@ export class AgentResultModal implements OnInit {
   protected readonly i18n = inject(I18nService).translateAll(PROSPECT_I18N_KEYS) as ProspectI18n;
 
   public readonly mode = input.required<AgentResultMode>();
-  public readonly prospect = input.required<ProspectModel>();
-  /** Runs the callable; rejects with an Error carrying the plain message to show. */
-  public readonly run = input.required<() => Promise<AgentDraft>>();
+  /** the lead of the action; absent for a newsletter */
+  public readonly prospect = input<ProspectModel | undefined>(undefined);
+  /** Runs the callable; rejects with an Error carrying the plain message to show. Not used by a newsletter. */
+  public readonly run = input<() => Promise<AgentDraft>>(() => Promise.reject(new Error('')));
   /** website: the prospect's stored e-mails / phones, so a known one is not offered again */
   public readonly knownEmails = input<string[]>([]);
   public readonly knownPhones = input<string[]>([]);
   /** followUp: the editor can only be opened when the prospect has an e-mail */
   public readonly hasEmail = input(false);
+  /** newsletter: the tenant's latest articles to pick from, its name, and the op (articles, hint) */
+  public readonly articles = input<NewsletterArticleOption[]>([]);
+  public readonly groupName = input('');
+  public readonly runNewsletter = input<(articleKeys: string[], hint: string) => Promise<AgentNewsletter>>(
+    () => Promise.reject(new Error('')));
+
+  protected readonly maxArticles = NEWSLETTER_MAX_ARTICLES;
+  protected readonly hintMax = NEWSLETTER_HINT_MAX;
+  protected readonly pickedArticles = signal<ReadonlySet<string>>(new Set());
+  protected readonly hint = signal('');
 
   protected readonly isLoading = signal(true);
   protected readonly errorMessage = signal('');
@@ -121,6 +172,9 @@ export class AgentResultModal implements OnInit {
 
   protected readonly summary = computed(() => (this.draft() as AgentSummary | undefined)?.summary ?? '');
   protected readonly followUp = computed(() => this.mode() === 'followUp' ? this.draft() as AgentFollowUp | undefined : undefined);
+  protected readonly newsletter = computed(() => this.mode() === 'newsletter' ? this.draft() as AgentNewsletter | undefined : undefined);
+  protected readonly articlesHint = computed(() => fill(this.i18n.newsletter_articles_hint(), { n: this.maxArticles }));
+  protected readonly recipientsText = computed(() => fill(this.i18n.newsletter_recipients(), { group: this.groupName() }));
   protected readonly quotaLeft = computed(() => this.draft()?.quotaLeft);
   protected readonly quotaText = computed(() => fill(this.i18n.agent_quota_left(), { n: this.quotaLeft() ?? 0 }));
 
@@ -128,31 +182,47 @@ export class AgentResultModal implements OnInit {
     switch (this.mode()) {
       case 'followUp': return this.i18n.agent_title_follow_up();
       case 'website': return this.i18n.agent_title_website();
+      case 'newsletter': return this.i18n.agent_title_newsletter();
       default: return this.i18n.agent_title_summary();
     }
   });
 
   /** Prefilled with a draft: the bar shows as soon as there is something to accept. */
   protected readonly showConfirmation = computed(() => {
-    if (this.isLoading() || this.errorMessage() || !this.draft()) return false;
+    if (this.isLoading() || this.errorMessage()) return false;
+    // newsletter before its draft: «Entwurf erstellen» as soon as an article is ticked or a hint is written
+    if (this.mode() === 'newsletter' && !this.draft()) return canDraftNewsletter([...this.pickedArticles()], this.hint());
+    if (!this.draft()) return false;
     switch (this.mode()) {
       case 'followUp': return this.hasEmail();
       case 'website': return this.selected().size > 0;
+      case 'newsletter': return true;
       default: return this.summary().length > 0;
     }
   });
 
   protected readonly changeConfirmationI18n = computed(() => ({
     cancel: this.i18n.agent_discard(),
-    save: this.mode() === 'followUp' ? this.i18n.agent_open_editor() : this.i18n.agent_accept(),
+    save: this.saveLabel(),
   } as ChangeConfirmationI18n));
 
+  private saveLabel(): string {
+    if (this.mode() === 'newsletter') return this.draft() ? this.i18n.agent_open_editor() : this.i18n.newsletter_create();
+    return this.mode() === 'followUp' ? this.i18n.agent_open_editor() : this.i18n.agent_accept();
+  }
+
   public async ngOnInit(): Promise<void> {
+    // a newsletter is drafted only once the articles and the hint are chosen (`accept`)
+    if (this.mode() === 'newsletter') {
+      this.isLoading.set(false);
+      return;
+    }
     try {
       const draft = await this.run()();
       this.draft.set(draft);
-      if (this.mode() === 'website') {
-        const rows = enrichmentRows(this.prospect(), draft as AgentEnrichment, this.knownEmails(), this.knownPhones());
+      const prospect = this.prospect();
+      if (this.mode() === 'website' && prospect) {
+        const rows = enrichmentRows(prospect, draft as AgentEnrichment, this.knownEmails(), this.knownPhones());
         this.rows.set(rows);
         this.selected.set(new Set(rows.map(r => r.field)));
       }
@@ -167,6 +237,26 @@ export class AgentResultModal implements OnInit {
     const next = new Set(this.selected());
     if (checked) next.add(field); else next.delete(field);
     this.selected.set(next);
+  }
+
+  protected toggleArticle(key: string, checked: boolean): void {
+    const next = new Set(this.pickedArticles());
+    if (checked) next.add(key); else next.delete(key);
+    this.pickedArticles.set(next);
+  }
+
+  /** Newsletter: runs the op with the ticked articles and the hint; the sheet then shows the draft. */
+  private async draftNewsletter(): Promise<void> {
+    const articleKeys = [...this.pickedArticles()];
+    if (!canDraftNewsletter(articleKeys, this.hint())) return;
+    this.isLoading.set(true);
+    try {
+      this.draft.set(await this.runNewsletter()(articleKeys, this.hint()));
+    } catch (error) {
+      this.errorMessage.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      this.isLoading.set(false);
+    }
   }
 
   protected fieldLabel(field: EnrichmentRow['field']): string {
@@ -192,6 +282,10 @@ export class AgentResultModal implements OnInit {
 
   public async accept(): Promise<void> {
     const draft = this.draft();
+    if (this.mode() === 'newsletter' && !draft) {
+      await this.draftNewsletter();
+      return;
+    }
     if (!draft) return;
     switch (this.mode()) {
       case 'summary':
@@ -206,6 +300,11 @@ export class AgentResultModal implements OnInit {
         await dismissOverlay(this.modalController,
           enrichmentChoice(this.rows().filter(r => this.selected().has(r.field))), 'confirm');
         break;
+      case 'newsletter': {
+        const n = draft as AgentNewsletter;
+        await dismissOverlay(this.modalController, { subject: n.subject, blocks: n.blocks }, 'confirm');
+        break;
+      }
     }
   }
 

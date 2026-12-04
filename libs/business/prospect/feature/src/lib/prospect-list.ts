@@ -28,8 +28,8 @@ const SEGMENTS: PartnerSegment[] = ['club', 'alumni', 'steg', 'coop', 'kmu'];
  * action on a withdrawn lead's neighbours: a withdrawn lead gets no action at all, and an archived
  * or withdrawn one never reaches the agent (`isAgentAllowed`).
  *
- * No `:contextMenuName`: the one list-level action (a new lead) is a toolbar button. A context menu
- * would mean a menu document in Firestore per tenant for a single entry.
+ * No `:contextMenuName`: the two list-level actions (a new lead, «Newsletter entwerfen») are toolbar
+ * buttons. A context menu would mean a menu document in Firestore per tenant for two entries.
  *
  * The contact details are **not** on this screen. They live in `addresses` under
  * `parentKey = 'prospect.<okey>'` and show on the prospect page only.
@@ -56,6 +56,9 @@ const SEGMENTS: PartnerSegment[] = ['club', 'alumni', 'steg', 'coop', 'kmu'];
         <ion-title>{{ filteredCount() }}/{{ prospectsCount() }} {{ store.i18n.plural() }}</ion-title>
         @if(!readOnly()) {
           <ion-buttons slot="end">
+            <ion-button (click)="store.draftNewsletter()" [title]="store.i18n.as_draft_newsletter()" [attr.aria-label]="store.i18n.as_draft_newsletter()">
+              <ion-icon slot="icon-only" src="{{ 'sparkles' | svgIcon }}" />
+            </ion-button>
             <ion-button (click)="store.add()" [title]="store.i18n.add()">
               <ion-icon slot="icon-only" src="{{ 'add' | svgIcon }}" />
             </ion-button>

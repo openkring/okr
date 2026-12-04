@@ -29,7 +29,8 @@
     "follow_up": "Rédiger un suivi",
     "website": "Lire le site web",
     "add": "Nouveau prospect",
-    "newsletter": "Inviter à la newsletter"
+    "newsletter": "Inviter à la newsletter",
+    "draft_newsletter": "Rédiger une newsletter"
   },
   "revoke": {
     "confirm": "Révoquer vraiment le consentement ? L'entrée quitte immédiatement le pool et toute réservation en cours prend fin.",
@@ -118,7 +119,8 @@
     "title": {
       "summary": "Résumé",
       "follow_up": "Brouillon de suivi",
-      "website": "Informations du site web"
+      "website": "Informations du site web",
+      "newsletter": "Brouillon de newsletter"
     },
     "loading": "L’assistant travaille. Cela peut prendre un moment.",
     "accept": "Reprendre",
@@ -166,6 +168,13 @@
     "confirm": "Nous envoyons un e-mail à {email} pour faire confirmer l'inscription à la newsletter « {group} ». Veux-tu continuer ?",
     "invited": "L'invitation est en route. Dès qu'elle est confirmée, le contact est inscrit.",
     "already": "Ce contact est déjà inscrit à cette newsletter.",
-    "recently": "Ce contact a déjà reçu une invitation au cours des dernières 24 heures."
+    "recently": "Ce contact a déjà reçu une invitation au cours des dernières 24 heures.",
+    "articles": "Articles",
+    "articles_hint": "Choisis jusqu’à {n} articles dont la newsletter doit parler.",
+    "articles_empty": "Il n’y a pas encore d’articles publiés. Une indication suffit aussi.",
+    "hint_label": "Indication pour l’assistant",
+    "hint_placeholder": "Thème, occasion ou ce qu’il faut souligner",
+    "create": "Créer le brouillon",
+    "recipients": "Le brouillon est destiné à la newsletter «{group}». Dans l’éditeur de mail, tu peux l’adapter, le tester puis l’envoyer."
   }
 }

@@ -29,7 +29,8 @@
     "follow_up": "Draft follow-up",
     "website": "Read website",
     "add": "New prospect",
-    "newsletter": "Invite to newsletter"
+    "newsletter": "Invite to newsletter",
+    "draft_newsletter": "Draft a newsletter"
   },
   "revoke": {
     "confirm": "Really withdraw consent? The entry leaves the pool immediately and any running claim is terminated.",
@@ -118,7 +119,8 @@
     "title": {
       "summary": "Summary",
       "follow_up": "Follow-up draft",
-      "website": "Details from the website"
+      "website": "Details from the website",
+      "newsletter": "Newsletter draft"
     },
     "loading": "The assistant is working. This can take a moment.",
     "accept": "Accept",
@@ -166,6 +168,13 @@
     "confirm": "We will send an email to {email} asking to confirm the sign-up for the newsletter “{group}”. Do you want to continue?",
     "invited": "The invitation is on its way. Once it is confirmed, the contact is subscribed.",
     "already": "This contact is already subscribed to this newsletter.",
-    "recently": "This contact already received an invitation in the last 24 hours."
+    "recently": "This contact already received an invitation in the last 24 hours.",
+    "articles": "Articles",
+    "articles_hint": "Choose up to {n} articles for the newsletter to cover.",
+    "articles_empty": "There are no published articles yet. A note is enough too.",
+    "hint_label": "Note for the assistant",
+    "hint_placeholder": "Topic, occasion or what to highlight",
+    "create": "Create draft",
+    "recipients": "The draft is for the newsletter “{group}”. In the mail editor you can adjust it, test it and then send it."
   }
 }

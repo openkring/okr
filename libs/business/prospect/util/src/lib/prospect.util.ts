@@ -1,4 +1,4 @@
-import { NewsletterSubscriptionModel, ProspectModel, ProspectStage, ProspectStatus, PROSPECT_STAGES } from '@okr/shared-models';
+import { NewsletterSubscriptionModel, ProspectModel, ProspectStage, ProspectStatus, PROSPECT_STAGES, type TextBlock } from '@okr/shared-models';
 import { addDuration, getTodayStr, isAfterOrEqualDate } from '@okr/shared-util-core';
 
 /**
@@ -228,7 +228,10 @@ export interface AgentEnrichment extends AgentQuota {
   email?: string;
   phone?: string;
 }
-export type AgentDraft = AgentSummary | AgentFollowUp | AgentEnrichment;
+/** One drafted article block of a newsletter; `html` is escaped `<p>` html from the server. */
+export interface AgentNewsletterBlock { title: string; html: string }
+export interface AgentNewsletter extends AgentQuota { subject: string; blocks: AgentNewsletterBlock[] }
+export type AgentDraft = AgentSummary | AgentFollowUp | AgentEnrichment | AgentNewsletter;
 
 /** One line of the website diff: the stored value and the suggestion. */
 export interface EnrichmentRow {
@@ -331,3 +334,45 @@ export function newsletterState(subs: NewsletterSubscriptionModel[]): Newsletter
 
 /** What the `inviteToNewsletter` op answers. */
 export type NewsletterInviteState = 'invited' | 'already-subscribed' | 'recently-invited';
+
+// --- newsletter draft (op `draftNewsletter`, spec 1.192 phase 2) ---
+
+/** At most this many articles go into one draft (the server refuses more). */
+export const NEWSLETTER_MAX_ARTICLES = 5;
+/** The picker offers the latest this many articles of the tenant. */
+export const NEWSLETTER_ARTICLE_CHOICES = 10;
+/** The hint is cut to this length by the server. */
+export const NEWSLETTER_HINT_MAX = 500;
+
+/** One article the newsletter picker offers. `date` is the StoreDate it was published, or ''. */
+export interface NewsletterArticleOption { key: string; title: string; date: string }
+
+/** A draft needs a ticked article or a hint, and at most `NEWSLETTER_MAX_ARTICLES` articles. */
+export function canDraftNewsletter(articleKeys: readonly string[], hint: string): boolean {
+  if (articleKeys.length > NEWSLETTER_MAX_ARTICLES) return false;
+  return articleKeys.length > 0 || hint.trim() !== '';
+}
+
+/**
+ * The picker's rows from the tenant's articles, already sorted newest first (`articlesToInsert`): the first
+ * `max`, titled by their title or else their key.
+ */
+export function newsletterArticleOptions(
+  articles: readonly { okey: string; title?: string; properties?: object }[], max = NEWSLETTER_ARTICLE_CHOICES,
+): NewsletterArticleOption[] {
+  return articles.slice(0, max).map(a => {
+    const date = (a.properties as { datePublished?: unknown } | undefined)?.datePublished;
+    return { key: a.okey, title: (a.title ?? '').trim() || a.okey, date: typeof date === 'string' ? date : '' };
+  });
+}
+
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** The drafted blocks as text blocks of the Versand editor: the title (escaped) as a heading over its html. */
+export function newsletterMailBlocks(blocks: readonly AgentNewsletterBlock[], newId: () => string): TextBlock[] {
+  return blocks.map(b => {
+    const title = b.title.trim();
+    return { id: newId(), type: 'text', html: `${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${b.html}` };
+  });
+}

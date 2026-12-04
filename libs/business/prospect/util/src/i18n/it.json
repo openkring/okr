@@ -29,7 +29,8 @@
     "follow_up": "Scrivere un follow-up",
     "website": "Leggere il sito web",
     "add": "Nuovo potenziale cliente",
-    "newsletter": "Invita alla newsletter"
+    "newsletter": "Invita alla newsletter",
+    "draft_newsletter": "Scrivere una newsletter"
   },
   "revoke": {
     "confirm": "Revocare davvero il consenso? La voce esce subito dal pool e ogni riserva in corso viene terminata.",
@@ -118,7 +119,8 @@
     "title": {
       "summary": "Riassunto",
       "follow_up": "Bozza di follow-up",
-      "website": "Dati dal sito web"
+      "website": "Dati dal sito web",
+      "newsletter": "Bozza della newsletter"
     },
     "loading": "L’assistente sta lavorando. Può volerci un momento.",
     "accept": "Riprendere",
@@ -166,6 +168,13 @@
     "confirm": "Invieremo un'e-mail a {email} per far confermare l'iscrizione alla newsletter «{group}». Vuoi continuare?",
     "invited": "L'invito è in viaggio. Appena viene confermato, il contatto risulta iscritto.",
     "already": "Questo contatto è già iscritto a questa newsletter.",
-    "recently": "Questo contatto ha già ricevuto un invito nelle ultime 24 ore."
+    "recently": "Questo contatto ha già ricevuto un invito nelle ultime 24 ore.",
+    "articles": "Articoli",
+    "articles_hint": "Scegli fino a {n} articoli di cui la newsletter deve parlare.",
+    "articles_empty": "Non ci sono ancora articoli pubblicati. Basta anche un’indicazione.",
+    "hint_label": "Indicazione per l’assistente",
+    "hint_placeholder": "Tema, occasione o cosa mettere in evidenza",
+    "create": "Crea bozza",
+    "recipients": "La bozza è per la newsletter «{group}». Nell’editor delle e-mail puoi adattarla, provarla e poi inviarla."
   }
 }

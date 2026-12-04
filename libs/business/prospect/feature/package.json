@@ -26,6 +26,8 @@
     "@okr/subject-address-data-access": "*",
     "@okr/subject-address-feature": "*",
     "@angular/router": "*",
-    "rxjs": "*"
+    "rxjs": "*",
+    "@okr/cms-section-util": "*",
+    "@okr/relationship-newsletter-util": "*"
   }
 }
