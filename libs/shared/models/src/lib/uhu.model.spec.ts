@@ -51,6 +51,10 @@ describe('UhuRatingModel', () => {
     expect(rating.stars).toBe(5);
   });
 
+  it('rates a helper by default, not a library entry', () => {
+    expect(new UhuRatingModel().entryKey).toBe('');
+  });
+
   it('names neither the requester nor the request', () => {
     const rating = new UhuRatingModel();
     expect('requesterPersonKey' in rating).toBe(false);
@@ -67,6 +71,7 @@ describe('UhuLibraryEntryModel', () => {
     expect(entry.state).toBe('draft');
     expect(entry.language).toBe('de');
     expect(entry.price).toBe(0);
+    expect(entry.allowKringReuse).toBe(false);
   });
 });
 

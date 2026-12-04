@@ -101,6 +101,7 @@ export class UhuRatingModel implements OkrModel {
   public tenants: string[] = ['uhu'];
   public isArchived = false; // a moderator hides a rating by archiving it
   public helperKey = '';
+  public entryKey = ''; // '' = rates a helper; set = rates a library entry
   public stars = 5; // 1..5
   public text = ''; // up to 500 characters
   public month = ''; // 'yyyy-mm' — no day, no time
@@ -133,6 +134,7 @@ export class UhuLibraryEntryModel implements OkrModel, SearchableModel, TaggedMo
   public authorName = '';
   public state: UhuEntryState = 'draft';
   public price = 0; // minor units, 0 = free
+  public allowKringReuse = false; // author opt-in: Kring may reuse the entry as app help
   public thanksCount = 0;
   public ratingCount = 0;
   public ratingSum = 0;
@@ -143,7 +145,7 @@ export class UhuLibraryEntryModel implements OkrModel, SearchableModel, TaggedMo
 
 export const UhuLibraryCollection = 'uhu-library';
 
-export type UhuReportTarget = 'helper' | 'request' | 'rating';
+export type UhuReportTarget = 'helper' | 'request' | 'rating' | 'entry';
 
 /** A user's report of a profile, request or rating (spec §16). Written via function; read by moderators. */
 export class UhuReportModel implements OkrModel {
