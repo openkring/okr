@@ -87,7 +87,7 @@ async function mailTopUpInvoice(
     }
     const invoice = (await db.collection('invoices').doc(input.invoiceKey).get()).data() ?? {};
     const href = input.payUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const extraHtml = TOPUP_QR_MAIL_HTML.replace('{payLink}', `<a href="${href}">${href}</a>`);
+    const extraHtml = TOPUP_QR_MAIL_HTML.replace('{payLink}', () => `<a href="${href}">${href}</a>`);
     await sendInvoiceMail(db, input.operatorTenantId,
       { invoiceKey: input.invoiceKey, documentKey: String(invoice['documentKey'] ?? '') }, { uid: 'system', to: [to], extraHtml });
     return true;
