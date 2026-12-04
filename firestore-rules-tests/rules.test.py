@@ -3811,11 +3811,12 @@ def lib_mine(pk):
     return [("tenants", "ARRAY_CONTAINS", "uhu"), ("authorPersonKey", "EQUAL", pk)]
 
 # L1: an author with a 1LS profile creates a draft, publishes it, or creates it published
+# (1.188 Q4: an author submits for review; only reviewUhuEntry publishes — see test_uhu_m2_*)
 def test_uhu_library_author_creates_and_publishes():
     return (_uhu_create("uhu-library", "eNew1", uhu_entry(), UA)
-            and _uhu_patch("uhu-library/eNew1", {"state": "published", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
-            and _uhu_create("uhu-library", "eNew2", uhu_entry(state="published", publishedAt=LIB_STAMP, allowKringReuse=True), UA)
-            and _uhu_patch("uhu-library/eNew2", {"state": "draft", "updatedAt": LIB_STAMP}, UA)      # unpublish
+            and _uhu_patch("uhu-library/eNew1", {"state": "review", "updatedAt": LIB_STAMP}, UA)
+            and _uhu_create("uhu-library", "eNew2", uhu_entry(state="review", allowKringReuse=True), UA)
+            and _uhu_patch("uhu-library/eNew2", {"state": "draft", "updatedAt": LIB_STAMP}, UA)      # withdraw
             and not _uhu_create("uhu-library", "eNew3", uhu_entry(authorPersonKey="pUC"), UA))     # as somebody else
 # L2: a draft is readable by its author (and the operator) only, also through a list query
 def test_uhu_library_draft_private():
@@ -3845,7 +3846,7 @@ def test_uhu_library_counters_function_only():
             and not _uhu_patch("uhu-library/ePub", {"createdAt": "20200101000000"}, UA)
             and not _uhu_create("uhu-library", "eCnt", uhu_entry(thanksCount=3), UA)
             and not _uhu_patch("uhu-library/ePub", {"title": "Fremd"}, UC)                         # not the author
-            and _uhu_patch("uhu-library/ePub", {"title": "Serien im Kalender anlegen", "updatedAt": LIB_STAMP}, UA))
+            and _uhu_patch("uhu-library/ePub", {"title": "Serien im Kalender anlegen", "state": "review", "updatedAt": LIB_STAMP}, UA))
 # L6: moderation's 'hidden' is set by functions only and stays
 def test_uhu_library_hidden_stays_hidden():
     return (not _uhu_patch("uhu-library/eHidden", {"state": "published"}, UA)
@@ -3879,7 +3880,8 @@ def test_uhu_library_published_at_not_gameable():
     return (not _uhu_create("uhu-library", "eFut", uhu_entry(state="published", publishedAt=LIB_FUTURE), UA)
             and not _uhu_patch("uhu-library/eDraft2", {"state": "published", "publishedAt": LIB_FUTURE, "updatedAt": LIB_STAMP}, UA)
             and not _uhu_patch("uhu-library/ePub", {"publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)   # bump
-            and _uhu_patch("uhu-library/eDraft2", {"state": "published", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eDraft2", {"state": "published", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eDraft2", {"state": "review", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
             and not _uhu_patch("uhu-library/eDraft2", {"publishedAt": "20261201120000"}, UA))
 # authorName is the author's 1LS profile displayName (no impersonation on the shared list)
 def test_uhu_library_author_name_from_profile():
@@ -3925,6 +3927,89 @@ def test_uhu_library_shape():
 def test_uhu_functions_only_collections():
     return (not _uhu_get("uhu-rating-queue/x", UA) and not _uhu_create("uhu-rating-queue", "x", {"helperKey": "pUA"}, UA)
             and not _uhu_get("uhu-rated/x", UA) and not _uhu_create("uhu-rated", "x", {}, UA))
+
+# ---- 1.188 owner decisions Q2, Q4–Q7 (matrix rows M1–M6) ----
+# uidUMod: a UHU moderator who is not the operator (roles.uhuModerator in a club). uidUB3 / uidUBMod: members of
+# ub, whose admin is uidUB. Only the operator's callables write roles.uhuModerator and the partner mark.
+seed("users/uidUMod", {"tenants": ["ua"], "roles": {"uhuModerator": True}, "firstName": "UMod", "personKey": "pUMod"})
+seed("users/uidUB3", {"tenants": ["ub"], "roles": {}, "firstName": "UB3", "personKey": "pUB3"})
+seed("users/uidUBMod", {"tenants": ["ub"], "roles": {"uhuModerator": True}, "firstName": "UBMod", "personKey": "pUBMod"})
+UMOD, UB3 = jwt("uidUMod"), jwt("uidUB3")
+def _roles(path, roles, token):
+    return _ok(req(PATCH, path, token=token, data=body({"roles": roles}), mask=["roles"]), PATCH)
+seed("uhu-library/eMPub", uhu_entry(state="published", publishedAt="20261201120000"))
+seed("uhu-library/eMRev", uhu_entry(state="review"))
+seed("uhu-library/eMRev2", uhu_entry(state="review"))
+seed("uhu-library/eMNote", uhu_entry(reviewNote="Bitte ergänze ein Beispiel."))
+seed("uhu-helpers/pUMod", uhu_helper(personKey="pUMod", displayName="U Mod."))
+seed("uhu-helpers/pUMP", uhu_helper(personKey="pUMP", displayName="U MP.", partnerKey="prt1", partnerName="Partner AG"))
+seed("users/uidUMP", {"tenants": ["ua"], "roles": {}, "firstName": "UMP", "personKey": "pUMP"})
+UMP = jwt("uidUMP")
+LIB_REVIEW = [("tenants", "ARRAY_CONTAINS", "uhu"), ("state", "EQUAL", "review")]
+
+# M1 (Review Focus 1): no client adds, changes or removes roles.uhuModerator — not the user, not a tenant admin,
+# not on create; other role edits by a tenant admin stay allowed (also next to a stored uhuModerator).
+def test_uhu_m1_moderator_role_function_only():
+    return (not _roles("users/uidUB3", {"uhuModerator": True}, UB)                          # tenant admin grants
+            and not _roles("users/uidUB3", {"uhuModerator": False}, UB)                     # adds the key
+            and not _roles("users/uidUBMod", {}, UB)                                       # tenant admin revokes
+            and not _roles("users/uidUBMod", {"uhuModerator": False}, UB)
+            and not _roles("users/uidUB3", {"uhuModerator": True}, UB3)                     # self-grant
+            and not _roles("users/uidUMod", {"uhuModerator": False}, UMOD)                  # self-revoke
+            and not _roles("users/uidUB3", {"uhuModerator": True}, OP)                      # operator, from the client
+            and not _ok(req(POST, "users?documentId=uidUBNew", token=UB,
+                            data=body({"tenants": ["ub"], "roles": {"uhuModerator": True}, "firstName": "N"})), POST)
+            and _ok(req(POST, "users?documentId=uidUBNew2", token=UB,
+                        data=body({"tenants": ["ub"], "roles": {"privileged": True}, "firstName": "N"})), POST)  # control
+            and _roles("users/uidUB3", {"privileged": True}, UB)                            # other roles: still fine
+            and _roles("users/uidUBMod", {"uhuModerator": True, "privileged": True}, UB))   # keeps the stored flag
+# M2 (Review Focus 2): an author never publishes — not on create, not review → published, not draft → published
+def test_uhu_m2_author_never_publishes():
+    return (not _uhu_create("uhu-library", "eM2a", uhu_entry(state="published", publishedAt=LIB_STAMP), UA)
+            and not _uhu_create("uhu-library", "eM2b", uhu_entry(state="review", publishedAt=LIB_STAMP), UA)
+            and not _uhu_patch("uhu-library/eMRev", {"state": "published", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eMRev", {"state": "published", "updatedAt": LIB_STAMP}, UA)
+            and _uhu_create("uhu-library", "eM2c", uhu_entry(state="review"), UA))
+# M3 (Review Focus 3): a content edit of a published entry goes back to review; saving it published is denied
+def test_uhu_m3_published_edit_returns_to_review():
+    return (not _uhu_patch("uhu-library/eMPub", {"title": "Neuer Titel", "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eMPub", {"title": "Neuer Titel", "state": "published", "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eMPub", {"title": "Neuer Titel", "state": "draft", "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eMPub", {"title": "Neuer Titel", "state": "review", "publishedAt": "", "updatedAt": LIB_STAMP}, UA)
+            and _uhu_patch("uhu-library/eMPub", {"title": "Neuer Titel", "state": "review", "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_get("uhu-library/eMPub", UC))                                   # left the lists
+# M4: reviewNote and publishedAt are the moderator's; the author withdraws (review → draft) any time
+def test_uhu_m4_review_note_and_withdraw():
+    return (not _uhu_create("uhu-library", "eM4a", uhu_entry(reviewNote="selbst gelobt"), UA)
+            and _uhu_create("uhu-library", "eM4b", uhu_entry(reviewNote=""), UA)
+            and not _uhu_patch("uhu-library/eMNote", {"reviewNote": "", "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eMNote", {"reviewNote": "", "state": "review", "updatedAt": LIB_STAMP}, UA)
+            and _uhu_patch("uhu-library/eMNote", {"body": "<p>Mit Beispiel</p>", "state": "review", "updatedAt": LIB_STAMP}, UA)
+            and _uhu_patch("uhu-library/eMRev2", {"state": "draft", "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eLAArc", {"state": "review", "updatedAt": LIB_STAMP}, LA))   # archived profile
+# M5 (Review Focus 4, rules part): a moderator who is not the operator reads hidden and in-review entries, the
+# review queue, the reports and every reported target; a tenant admin or a plain user does not
+def test_uhu_m5_moderator_reads():
+    return (_uhu_get("uhu-library/eHidden", UMOD) and _uhu_get("uhu-library/eMRev2", UMOD)
+            and _uhu_list("uhu-library", LIB_REVIEW, UMOD)
+            and _uhu_list("uhu-reports", [("state", "EQUAL", "open")], UMOD) and _uhu_get("uhu-reports/rp1", UMOD)
+            and _uhu_get("uhu-helpers/ub.pUB", UMOD) and _uhu_get("uhu-requests/rq1", UMOD)
+            and _uhu_get("uhu-ratings/rt2", UMOD)
+            and not _uhu_get("uhu-library/eHidden", UB) and not _uhu_get("uhu-library/eHidden", UC)
+            and not _uhu_list("uhu-library", LIB_REVIEW, UB) and not _uhu_list("uhu-library", LIB_REVIEW, UC)
+            and not _uhu_get("uhu-reports/rp1", UB) and not _uhu_get("uhu-requests/rq1", UB3)
+            and _uhu_get("uhu-library/eHidden", OP) and _uhu_list("uhu-library", LIB_REVIEW, OP))
+# M6: the partner mark is the operator's — pinned to '' on create, unchanged on update
+def test_uhu_m6_partner_mark_function_only():
+    return (not _uhu_create("uhu-helpers", "pUB3", uhu_helper(personKey="pUB3", partnerKey="prt1"), UB3)
+            and not _uhu_create("uhu-helpers", "pUB3", uhu_helper(personKey="pUB3", partnerName="Partner AG"), UB3)
+            and _uhu_create("uhu-helpers", "pUB3", uhu_helper(personKey="pUB3", partnerKey="", partnerName=""), UB3)
+            and not _uhu_patch("uhu-helpers/pUB3", {"partnerKey": "prt1"}, UB3)
+            and not _uhu_patch("uhu-helpers/pUB3", {"partnerName": "Partner AG"}, UB3)
+            and not _uhu_patch("uhu-helpers/pUMP", {"partnerKey": ""}, UMP)
+            and not _uhu_patch("uhu-helpers/pUMP", {"partnerName": "Andere AG"}, UMP)
+            and _uhu_patch("uhu-helpers/pUMP", {"intro": "Ich helfe gern.", "partnerKey": "prt1", "partnerName": "Partner AG"}, UMP)
+            and _uhu_patch("uhu-helpers/pUA", {"intro": "Ich helfe gern, ohne Partner."}, UA))    # legacy doc without the fields
 
 uhu_tests = [v for k, v in list(globals().items()) if k.startswith("test_uhu_") and callable(v)]
 for fn in uhu_tests:
