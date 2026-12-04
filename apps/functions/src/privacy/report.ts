@@ -160,6 +160,8 @@ export const COLLECTION_LABELS: Record<string, string> = {
   esignList: 'Unterschriebene Dokumente',
   esignAudit: 'Unterschriften-Protokoll',
   aliases: 'Kurzlinks', // libs/system/alias — der Code auf Plakat, Bootsmarke oder Ausweis
+  listItems: 'Listeneinträge', // preexisting gap: the row exports in full but had no label
+  emailEvents: 'Zustellprotokoll von E-Mails', // spec 1.192 F1: Anbieter-Ereignisse zur eigenen Adresse, 30 Tage
   aliasEvents: 'Kurzlink-Zugriffe', // nur bei trackingLevel 'detailed'; das Aggregat traegt keinen Personenbezug
   // spec 1.115: the shipped list title is «Meine Transfers» (libs/content/file-transfer/util/src/i18n/de.json);
   // «Datei-» keeps them apart from the ownership `transfers` row just above.

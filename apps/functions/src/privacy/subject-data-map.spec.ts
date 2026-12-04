@@ -749,6 +749,8 @@ describe('subject-data-map — collection names are constants, not literals', ()
     'contactsDavBooks/cards', // contactsDavBooks/{tenantId}/cards/{uid}, the rendered CardDAV book (spec 1.159), no model class
     'uhu-requests/contact', // uhu-requests/{id}/private/contact (UhuRequestContact), a sub-document of a request
     'uhu-requests/helper', // second row on the uhu-requests collection: the subject as the request's helper
+    'emailEvents', // Mailtrap webhook rows (spec 1.142), Admin SDK only; the type lives in functions, not shared-models
+    'mailings', // Versand docs (spec 1.145); the type MailingDoc lives in functions, not shared-models
     'newsletterSignups', // pending double-opt-in sign-ups (spec 1.169), Admin SDK only; its type lives in functions, not shared-models
     'vaults/shares', // vaults/{vaultKey}/shares/{personKey}, the subject's key to an office vault (spec 1.196); VaultShareSubcollection
     'vaultBackupKeys/trusteeShares', // vaultBackupKeys/{tenantId}/trusteeShares/{personKey} (spec 1.196); TrusteeShareSubcollection

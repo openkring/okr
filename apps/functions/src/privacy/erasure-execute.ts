@@ -287,6 +287,7 @@ export function arrayItemsPatch(
   entry: SubjectDataEntry,
   doc: DocumentSnapshot,
   ctx: SubjectCtx,
+  extraKeys: readonly string[] = [],
 ): Record<string, unknown> | undefined {
   const spec = entry.anonymizeArrayItems;
   if (!spec || !ctx.personKey) return undefined;
@@ -306,7 +307,7 @@ export function arrayItemsPatch(
   const next = value.map((el) => {
     if (el === null || typeof el !== 'object') return el;
     const rec = el as Record<string, unknown>;
-    if (rec[spec.keyProp] !== ctx.personKey) return el;
+    if (rec[spec.keyProp] !== ctx.personKey && !extraKeys.includes(rec[spec.keyProp] as string)) return el;
     const cleared = { ...rec };
     for (const prop of spec.clearProps) {
       if (prop in cleared && cleared[prop] !== '') {
@@ -484,8 +485,9 @@ export async function executeErasure(
   // 2b — the subject as an element of someone else's document (a recipient of another
   //      member's file transfer): clear the element's identity props, keep everything else.
   for (const entry of entries.filter((e) => e.anonymizeArrayItems)) {
+    const extraKeys = (await entry.anonymizeArrayItems?.extraKeys?.(ctx)) ?? [];
     const patches = (await ops.resolveArrayItems(entry, ctx))
-      .map((doc) => ({ doc, patch: arrayItemsPatch(entry, doc, ctx) }))
+      .map((doc) => ({ doc, patch: arrayItemsPatch(entry, doc, ctx, extraKeys) }))
       .filter((p): p is DocPatch => !!p.patch);
     if (patches.length === 0) continue;
     counts[entry.collection] = (counts[entry.collection] ?? 0) + await ops.patchAll(patches);

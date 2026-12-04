@@ -76,6 +76,7 @@ const CONSENT_UNTIL_WITHDRAWN = {
   legalBasis: 'Einwilligung (Newsletter), bis zum Widerruf; danach als Nachweis der Einwilligung aufbewahrt',
 } as const;
 const LOG_12M = { months: 12, legalBasis: 'Betriebssicherheit und Missbrauchserkennung — 12 Monate' } as const;
+const LOG_30D = { months: 1, legalBasis: 'Zustellprotokoll des E-Mail-Anbieters — 30 Tage (TTL)' } as const;
 const LOG_24M = { months: 24, legalBasis: 'Nachvollziehbarkeit von Datenänderungen — 24 Monate' } as const;
 /**
  * Device push tokens (spec 1.127, `pruneStalePushTokens`): deleted 60 days after the last refresh
@@ -244,6 +245,22 @@ async function prospectParentKeys(ctx: SubjectCtx): Promise<string[]> {
   return [...new Set(snap.docs
     .map((d) => (d.get('parentKey') as string | undefined) ?? '')
     .filter((k) => k.startsWith(prefix)))];
+}
+
+/** The `activities.scope` values that log something ABOUT a prospect (`AddressService`, marketing agent). */
+const PROSPECT_ACTIVITY_SCOPES = ['address', 'marketing-agent'] as const;
+
+/** The prospect keys `activities.resolve` found for a subject, read back by its `matches` (same ctx object). */
+const PROSPECT_KEYS_BY_CTX = new WeakMap<SubjectCtx, string[]>();
+
+/**
+ * Whether an activity payload is about one of these prospects: `prospect.<okey>` followed by nothing or
+ * `:` (the address log), or the bare okey as the whole payload (the marketing agent's audit row). An exact
+ * comparison, never `includes` — a longer okey must not match a shorter one.
+ */
+export function payloadNamesProspect(payload: string, prospectKeys: readonly string[]): boolean {
+  const prefix = `${PROSPECT_PARENT_PREFIX}.`;
+  return prospectKeys.some((key) => payload === key || payload === key.slice(prefix.length) || payload.startsWith(`${key}:`));
 }
 
 /** The `household.<okey>` recipient keys of these household okeys, each once (spec 1.168). */
@@ -1200,6 +1217,31 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
   {
+    // Versand (spec 1.145): the mailing is the association's own communication and is never exported or erased
+    // with a member. The one exception is the `deliveries[]` element of a PROSPECT (`personKey 'prospect.<okey>'`,
+    // spec 1.192 F1): it is kept for the Versandprotokoll with its address already blanked (F2) and is anonymised
+    // here for the subject's prospect keys as well as their person key. `find`/`matches` therefore reach no
+    // document of their own (nothing exported, nothing deleted); only `anonymizeArrayItems` acts. Firestore cannot
+    // query an element of an array of maps, so it reads the tenant's mailings and the patch picks the elements.
+    collection: 'mailings',
+    dataClass: 'communication',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('mailings').where('tenants', 'array-contains', c.tenantId),
+    tenantScope: 'tenantsArray',
+    matches: () => false,
+    onExport: 'none',
+    onErasure: 'retain',
+    anonymizeArrayItems: {
+      find: (c: SubjectCtx) => db().collection('mailings').where('tenants', 'array-contains', c.tenantId),
+      arrayField: 'deliveries',
+      keyProp: 'personKey',
+      extraKeys: (c: SubjectCtx) => prospectParentKeys(c),
+      clearProps: ['name', 'email', 'address', 'to', 'street', 'zip', 'city', 'phone'],
+    },
+    retention: CLUB_RECORD,
+  },
+  {
     // ORDER MATTERS: this row must stay ABOVE the households row. The executors run the anonymize rows in map
     // order and `resolve` reads live; once the households row has removed the subject from `memberKeys`, the
     // household lookup below finds nothing and the household letters would be left untouched
@@ -1684,15 +1726,55 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
         Filter.where('author.key', '==', c.personKey),
         Filter.where('scope', '==', 'auth'),
       )),
+    // Spec 1.192 F1: a third leg, the traces ABOUT a prospect of the subject's e-mail. They are written
+    // by an admin (author = the admin, so no author leg reaches them): the address log (scope 'address',
+    // payload `prospect.<okey>: <channel>`) and the marketing agent's audit row (scope 'marketing-agent',
+    // payload = the bare prospect okey). The union is read here; `matches` below keeps the subject's own
+    // legs exact and, for the extra scopes, asks `prospectKeysOf(ctx)` (set by this resolver for the same
+    // ctx object). Both extra queries use the existing tenants + scope index and pin the tenant.
+    resolve: async (c: SubjectCtx) => {
+      const own = (await db().collection('activities')
+        .where('tenants', 'array-contains', c.tenantId)
+        .where(Filter.or(
+          Filter.where('author.key', '==', c.personKey),
+          Filter.where('scope', '==', 'auth'),
+        )).get()).docs;
+      const prospectKeys = await prospectParentKeys(c);
+      PROSPECT_KEYS_BY_CTX.set(c, prospectKeys);
+      if (prospectKeys.length === 0) return own;
+      const legs = await Promise.all(PROSPECT_ACTIVITY_SCOPES.map((scope) => db().collection('activities')
+        .where('tenants', 'array-contains', c.tenantId)
+        .where('scope', '==', scope)
+        .get()));
+      return dedupeById([...own, ...legs.flatMap((s) => s.docs)]);
+    },
     tenantScope: 'inQuery',
     // payloadNamesEmail, not `includes`: the payload is free text and a substring test
     // makes 'johans@scs.ch' match 'hans@scs.ch' — on a row that exports in full and
     // then deletes, that is one member's login history handed to another and erased.
     matches: (doc, c) => (!!c.personKey && doc.get('author.key') === c.personKey)
-      || (doc.get('scope') === 'auth' && payloadNamesEmail(String(doc.get('payload') ?? ''), c.email)),
+      || (doc.get('scope') === 'auth' && payloadNamesEmail(String(doc.get('payload') ?? ''), c.email))
+      || (PROSPECT_ACTIVITY_SCOPES.some((scope) => scope === doc.get('scope'))
+        && payloadNamesProspect(String(doc.get('payload') ?? ''), PROSPECT_KEYS_BY_CTX.get(c) ?? [])),
     onExport: 'full',
     onErasure: 'delete',
     retention: LOG_24M,
+  },
+  {
+    // The provider's delivery events (Mailtrap webhook → `emailEvents`, spec 1.142): one flat row per event,
+    // the recipient in `email`, no tenant and no person key — so the e-mail address is the only handle, which
+    // is also how a prospect (identified by e-mail alone, spec 1.192 F1) is reached. A 30-day TTL on `expiresAt`
+    // is the upper bound; erasure does not wait for it. The mail provider's events are sent for every tenant
+    // under one provider account, hence `tenantScope: 'none'`: the address is the subject's wherever it was used.
+    collection: 'emailEvents',
+    dataClass: 'contact',
+    tier: 'T4',
+    onTenantExit: 'retain',   // no tenant dimension; the 30-day TTL ends it
+    find: (c: SubjectCtx) => db().collection('emailEvents').where('email', '==', c.email || '\u0000'),
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: LOG_30D,
   },
   {
     collection: 'docGenerations',

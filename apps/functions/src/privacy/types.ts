@@ -211,6 +211,11 @@ export interface ArrayItemAnonymization {
   readonly arrayField: string;
   /** The element property holding the RAW person key, e.g. `'personKey'`. */
   readonly keyProp: string;
+  /**
+   * Further values of `keyProp` that are also the subject (the `prospect.<okey>` keys of their e-mail,
+   * spec 1.192 F1). They are added to `ctx.personKey`; absent = the person key alone.
+   */
+  readonly extraKeys?: (ctx: SubjectCtx) => Promise<string[]>;
   /** Element properties set to `''` — the identity, never the join keys. */
   readonly clearProps: readonly string[];
 }
