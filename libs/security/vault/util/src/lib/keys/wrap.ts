@@ -16,7 +16,7 @@ export async function hkdfAesKey(ikm: Uint8Array, info: string): Promise<CryptoK
   return importAesKey(new Uint8Array(raw));
 }
 
-export function sealAuk(key: CryptoKey, auk: Uint8Array, method: AukWrap['method']): Promise<SealedBox> {
+export async function sealAuk(key: CryptoKey, auk: Uint8Array, method: AukWrap['method']): Promise<SealedBox> {
   if (auk.length !== 32) throw new VaultCryptoError('format', 'AUK must be 32 bytes');
   return seal(key, auk, aukAad(method));
 }

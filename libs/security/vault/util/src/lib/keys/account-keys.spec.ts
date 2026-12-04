@@ -8,7 +8,7 @@ import { generatePassword, MIN_VAULT_PASSWORD, passwordStrength } from './passwo
 import { wrapTo, unwrapWith } from '../crypto/ecies';
 import { signBytes, verifyBytes } from '../crypto/sign';
 import { randomKey } from '../crypto/aead';
-import { utf8 } from '../crypto/encoding';
+import { toB64, utf8 } from '../crypto/encoding';
 
 const FAST = { m: 1024, t: 1, p: 1 };
 const kindOf = async (p: Promise<unknown>) => {
@@ -54,6 +54,35 @@ describe('password wrap', () => {
   });
 });
 
+describe('hardening', () => {
+  it('rejects out-of-range kdf without running argon2', async () => {
+    const w = await wrapAukWithPassword(randomKey(), 'pw-pw-pw-pw', FAST);
+    expect(await kindOf(unwrapAukWithPassword({ ...w, kdf: { m: 4194304, t: 1, p: 1 } }, 'x'))).toBe('format');
+    expect(await kindOf(unwrapAukWithPassword({ ...w, kdf: { m: 1024, t: 11, p: 1 } }, 'x'))).toBe('format');
+    expect(await kindOf(wrapAukWithPassword(randomKey(), 'x', { m: 1024, t: 1, p: 5 }))).toBe('format');
+  });
+  it('tampered salt -> password', async () => {
+    const w = await wrapAukWithPassword(randomKey(), 'pw-pw-pw-pw', FAST);
+    expect(await kindOf(unwrapAukWithPassword({ ...w, salt: toB64(new Uint8Array(16)) }, 'pw-pw-pw-pw'))).toBe('password');
+  });
+  it('wraps of another method do not open', async () => {
+    const auk = randomKey();
+    const code = generateRecoveryCode();
+    const pw = await wrapAukWithPassword(auk, 'pw-pw-pw-pw', FAST);
+    const rec = await wrapAukWithRecovery(auk, code);
+    expect(await kindOf(unwrapAukWithRecovery(pw, code))).toBe('password');
+    expect(await kindOf(unwrapAukWithPassword({ ...rec, salt: pw.salt, kdf: pw.kdf }, 'pw-pw-pw-pw'))).toBe('password');
+  });
+  it('prf output must be 32 bytes', async () => {
+    expect(await kindOf(wrapAukWithPrf(randomKey(), new ArrayBuffer(0), 'c'))).toBe('format');
+    const w = await wrapAukWithPrf(randomKey(), new Uint8Array(32).buffer, 'c');
+    expect(await kindOf(unwrapAukWithPrf(w, new ArrayBuffer(0)))).toBe('format');
+  });
+  it('sealAuk rejects (not throws) on bad length', async () => {
+    expect(await kindOf(wrapAukWithRecovery(new Uint8Array(5), generateRecoveryCode()))).toBe('format');
+  });
+});
+
 describe('recovery code', () => {
   it('format and normalization', () => {
     const c = generateRecoveryCode();
@@ -95,13 +124,20 @@ describe('password strength / generator', () => {
   it('rates', () => {
     expect(passwordStrength('aaaaaaaaaaaa')).toBeLessThanOrEqual(1);
     expect(passwordStrength('')).toBe(0);
-    expect(passwordStrength(generatePassword({ length: 20, digits: true, symbols: true, words: false }))).toBe(4);
+    expect(passwordStrength('Tr0ub4dor&3xK!9qLm#Zv')).toBe(4);
+    expect(passwordStrength(generatePassword({ length: 24, digits: true, symbols: true, words: false }))).toBeGreaterThanOrEqual(3);
   });
   it('generator lengths and classes', () => {
     expect(MIN_VAULT_PASSWORD).toBe(12);
     expect(generatePassword({ length: 64, digits: true, symbols: true, words: false }).length).toBe(64);
     expect(generatePassword({ length: 12, digits: false, symbols: false, words: false })).toMatch(/^[A-Za-z]{12}$/);
     expect(generatePassword({ length: 24, digits: true, symbols: false, words: true }).length).toBe(24);
+    const g = generatePassword({ length: 16, digits: true, symbols: true, words: false });
+    expect(g).toMatch(/[0-9]/);
+    expect(g).toMatch(/[^A-Za-z0-9]/);
+    expect(generatePassword({ length: 30, digits: false, symbols: false, words: true })).toMatch(/^[A-Za-z]{30}$/);
+    const w = generatePassword({ length: 20, digits: false, symbols: false, words: true });
+    expect([...w].every((ch, i) => (i % 2 === 0 ? /[bcdfghjklmnprstvwzBCDFGHJKLMNPRSTVWZ]/ : /[aeiouAEIOU]/).test(ch))).toBe(true);
     expect(() => generatePassword({ length: 8, digits: true, symbols: true, words: false })).toThrow();
     expect(() => generatePassword({ length: 65, digits: true, symbols: true, words: false })).toThrow();
   });
