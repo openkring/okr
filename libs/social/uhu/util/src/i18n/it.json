@@ -60,7 +60,9 @@
     "open_chat": "Apri la chat",
     "call": "Chiama",
     "give_contact": "Indica un contatto",
-    "pay": "Paga"
+    "pay": "Paga",
+    "publish": "Pubblica",
+    "unpublish": "Ritira"
   },
   "call_reminder": "Condividi solo ciò che serve per la domanda. Chiudi gli elenchi con dati personali prima di condividere lo schermo.",
   "rating": {
@@ -127,7 +129,12 @@
     "reportTextTooLong": "La descrizione può avere al massimo 500 caratteri.",
     "contactRequired": "Indica come la persona può contattarti.",
     "contactTooLong": "I dati di contatto possono avere al massimo 200 caratteri.",
-    "contactLabelTooLong": "Il nome può avere al massimo 50 caratteri."
+    "contactLabelTooLong": "Il nome può avere al massimo 50 caratteri.",
+    "summaryTooLong": "La breve descrizione può contenere al massimo 300 caratteri.",
+    "bodyRequired": "Scrivi una guida.",
+    "bodyTooLong": "La guida è troppo lunga.",
+    "videoLinkInvalid": "Inserisci un link a un video YouTube o Vimeo.",
+    "priceFreeOnly": "I contributi della biblioteca sono gratuiti."
   },
   "language": {
     "de": "Tedesco",
@@ -197,5 +204,36 @@
     "app-installation": {
       "label": "Installare l'app"
     }
-  }
+  },
+  "entry": {
+    "list_title": "Biblioteca",
+    "intro": "Guide e video di persone dei club Kring.",
+    "filter_topic": "Argomento",
+    "filter_language": "Lingua",
+    "filter_kind": "Tipo",
+    "filter_search": "Cerca",
+    "sort": "Ordine",
+    "sort_newest": "Prima i più recenti",
+    "sort_best": "Prima i meglio valutati",
+    "kind": {
+      "guide": "Guida",
+      "video": "Video",
+      "all": "Tutti"
+    },
+    "stale": "forse obsoleto",
+    "state": {
+      "draft": "Bozza",
+      "published": "Pubblicato",
+      "hidden": "Nascosto"
+    },
+    "reuse": "Kring può riutilizzare questo contributo come aiuto nell’app",
+    "empty": "Ancora nessun contributo.",
+    "mine": "I miei contributi",
+    "new": "Nuovo contributo",
+    "title": "Titolo",
+    "summary": "Breve descrizione",
+    "body": "Guida",
+    "video_url": "Link al video (YouTube o Vimeo)"
+  },
+  "target_entry": "Contributo"
 }

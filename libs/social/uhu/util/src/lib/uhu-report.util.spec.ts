@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UhuHelperModel, UhuRatingModel, UhuRequestModel } from '@okr/shared-models';
+import { UhuHelperModel, UhuLibraryEntryModel, UhuRatingModel, UhuRequestModel } from '@okr/shared-models';
 import { describeReportTarget } from './uhu-report.util';
 
 describe('describeReportTarget (final review item 5)', () => {
@@ -20,5 +20,16 @@ describe('describeReportTarget (final review item 5)', () => {
 
   it('says so when the target is gone or unreadable', () => {
     expect(describeReportTarget('helper', undefined)).toEqual({ found: false, title: '', text: '', stars: 0, isHidden: false });
+  });
+});
+
+describe('describeReportTarget for a library entry', () => {
+  it('shows an entry by its title and summary', () => {
+    const entry = Object.assign(new UhuLibraryEntryModel(), { title: 'Serie anlegen', summary: 'So geht es', state: 'published' });
+    expect(describeReportTarget('entry', entry)).toEqual({ found: true, title: 'Serie anlegen', text: 'So geht es', stars: 0, isHidden: false });
+  });
+  it('marks a hidden entry', () => {
+    const entry = Object.assign(new UhuLibraryEntryModel(), { title: 'X', summary: '', state: 'hidden' });
+    expect(describeReportTarget('entry', entry).isHidden).toBe(true);
   });
 });

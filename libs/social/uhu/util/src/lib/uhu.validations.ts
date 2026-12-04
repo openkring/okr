@@ -1,5 +1,6 @@
 import { enforce, staticSuite, test } from 'vest';
-import { UhuHelperModel, UhuReportModel, UhuRequestContact, UhuRequestModel } from '@okr/shared-models';
+import { parseVideoSource } from '@okr/cms-section-util';
+import { UhuHelperModel, UhuLibraryEntryModel, UhuReportModel, UhuRequestContact, UhuRequestModel } from '@okr/shared-models';
 import { PFX } from './uhu-i18n';
 
 export const UHU_TITLE_MIN = 3;
@@ -11,6 +12,8 @@ export const UHU_RATING_TEXT_MAX = 500;
 export const UHU_REPORT_TEXT_MAX = 500;
 export const UHU_CONTACT_MAX = 200;
 export const UHU_CONTACT_LABEL_MAX = 50;
+export const UHU_SUMMARY_MAX = 300;
+export const UHU_BODY_MAX = 20000;
 
 const V = PFX + 'validation.';
 
@@ -68,5 +71,38 @@ export const uhuContactValidations = staticSuite((c: UhuRequestContact) => {
   });
   test('label', V + 'contactLabelTooLong', () => {
     enforce(c.label.length).lessThanOrEquals(UHU_CONTACT_LABEL_MAX);
+  });
+});
+
+/** A video link is a YouTube or Vimeo link; an album key or video id of another kind does not count (spec 1.188 §10). */
+function isHostedVideoLink(url: string): boolean {
+  const source = parseVideoSource(url);
+  return source?.kind === 'youtube' || source?.kind === 'vimeo';
+}
+
+export const uhuLibraryEntryValidations = staticSuite((model: UhuLibraryEntryModel) => {
+  test('title', V + 'titleTooShort', () => {
+    enforce(model.title.trim().length).greaterThanOrEquals(UHU_TITLE_MIN);
+  });
+  test('title', V + 'titleTooLong', () => {
+    enforce(model.title.length).lessThanOrEquals(UHU_TITLE_MAX);
+  });
+  test('summary', V + 'summaryTooLong', () => {
+    enforce(model.summary.length).lessThanOrEquals(UHU_SUMMARY_MAX);
+  });
+  test('topicKeys', V + 'topicRequired', () => {
+    enforce(model.topicKeys.length).greaterThan(0);
+  });
+  test('body', V + 'bodyRequired', () => {
+    if (model.kind === 'guide') enforce(model.body.trim()).isNotEmpty();
+  });
+  test('body', V + 'bodyTooLong', () => {
+    enforce(model.body.length).lessThanOrEquals(UHU_BODY_MAX);
+  });
+  test('videoUrl', V + 'videoLinkInvalid', () => {
+    if (model.kind === 'video') enforce(isHostedVideoLink(model.videoUrl)).isTruthy();
+  });
+  test('price', V + 'priceFreeOnly', () => {
+    enforce(model.price).equals(0);
   });
 });

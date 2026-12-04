@@ -60,7 +60,9 @@
     "open_chat": "Chat öffnen",
     "call": "Anrufen",
     "give_contact": "Kontakt angeben",
-    "pay": "Bezahlen"
+    "pay": "Bezahlen",
+    "publish": "Veröffentlichen",
+    "unpublish": "Zurückziehen"
   },
   "call_reminder": "Teile nur, was für die Frage nötig ist. Schliesse Listen mit Personendaten, bevor du deinen Bildschirm teilst.",
   "rating": {
@@ -127,7 +129,12 @@
     "reportTextTooLong": "Die Beschreibung darf höchstens 500 Zeichen lang sein.",
     "contactRequired": "Gib an, wie dich die Person erreichen kann.",
     "contactTooLong": "Die Kontaktangabe darf höchstens 200 Zeichen lang sein.",
-    "contactLabelTooLong": "Der Name darf höchstens 50 Zeichen lang sein."
+    "contactLabelTooLong": "Der Name darf höchstens 50 Zeichen lang sein.",
+    "summaryTooLong": "Die Kurzbeschreibung darf höchstens 300 Zeichen lang sein.",
+    "bodyRequired": "Schreibe eine Anleitung.",
+    "bodyTooLong": "Die Anleitung ist zu lang.",
+    "videoLinkInvalid": "Gib einen Link zu einem YouTube- oder Vimeo-Video ein.",
+    "priceFreeOnly": "Beiträge sind in der Bibliothek gratis."
   },
   "language": {
     "de": "Deutsch",
@@ -197,5 +204,36 @@
     "app-installation": {
       "label": "App installieren"
     }
-  }
+  },
+  "entry": {
+    "list_title": "Bibliothek",
+    "intro": "Anleitungen und Videos von Leuten aus Kring-Vereinen.",
+    "filter_topic": "Thema",
+    "filter_language": "Sprache",
+    "filter_kind": "Art",
+    "filter_search": "Suchen",
+    "sort": "Sortierung",
+    "sort_newest": "Neueste zuerst",
+    "sort_best": "Beste zuerst",
+    "kind": {
+      "guide": "Anleitung",
+      "video": "Video",
+      "all": "Alle"
+    },
+    "stale": "möglicherweise veraltet",
+    "state": {
+      "draft": "Entwurf",
+      "published": "Veröffentlicht",
+      "hidden": "Ausgeblendet"
+    },
+    "reuse": "Kring darf diesen Beitrag als Hilfe in der App weiterverwenden",
+    "empty": "Noch keine Beiträge vorhanden.",
+    "mine": "Meine Beiträge",
+    "new": "Neuer Beitrag",
+    "title": "Titel",
+    "summary": "Kurzbeschreibung",
+    "body": "Anleitung",
+    "video_url": "Link zum Video (YouTube oder Vimeo)"
+  },
+  "target_entry": "Beitrag"
 }

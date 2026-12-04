@@ -60,7 +60,9 @@
     "open_chat": "Ouvrir le chat",
     "call": "Appeler",
     "give_contact": "Indiquer un contact",
-    "pay": "Payer"
+    "pay": "Payer",
+    "publish": "Publier",
+    "unpublish": "Retirer"
   },
   "call_reminder": "Ne partage que ce qui est nécessaire pour la question. Ferme les listes contenant des données personnelles avant de partager ton écran.",
   "rating": {
@@ -127,7 +129,12 @@
     "reportTextTooLong": "La description ne peut pas dépasser 500 caractères.",
     "contactRequired": "Indique comment la personne peut te joindre.",
     "contactTooLong": "Les coordonnées ne peuvent pas dépasser 200 caractères.",
-    "contactLabelTooLong": "Le nom ne peut pas dépasser 50 caractères."
+    "contactLabelTooLong": "Le nom ne peut pas dépasser 50 caractères.",
+    "summaryTooLong": "La courte description peut compter 300 caractères au maximum.",
+    "bodyRequired": "Écris un guide.",
+    "bodyTooLong": "Le guide est trop long.",
+    "videoLinkInvalid": "Saisis un lien vers une vidéo YouTube ou Vimeo.",
+    "priceFreeOnly": "Les contributions de la bibliothèque sont gratuites."
   },
   "language": {
     "de": "Allemand",
@@ -197,5 +204,36 @@
     "app-installation": {
       "label": "Installer l'application"
     }
-  }
+  },
+  "entry": {
+    "list_title": "Bibliothèque",
+    "intro": "Des guides et des vidéos de personnes des clubs Kring.",
+    "filter_topic": "Thème",
+    "filter_language": "Langue",
+    "filter_kind": "Type",
+    "filter_search": "Rechercher",
+    "sort": "Tri",
+    "sort_newest": "Les plus récents d’abord",
+    "sort_best": "Les mieux notés d’abord",
+    "kind": {
+      "guide": "Guide",
+      "video": "Vidéo",
+      "all": "Tous"
+    },
+    "stale": "peut-être dépassé",
+    "state": {
+      "draft": "Brouillon",
+      "published": "Publié",
+      "hidden": "Masqué"
+    },
+    "reuse": "Kring peut réutiliser cette contribution comme aide dans l’app",
+    "empty": "Aucune contribution pour le moment.",
+    "mine": "Mes contributions",
+    "new": "Nouvelle contribution",
+    "title": "Titre",
+    "summary": "Courte description",
+    "body": "Guide",
+    "video_url": "Lien vers la vidéo (YouTube ou Vimeo)"
+  },
+  "target_entry": "Contribution"
 }

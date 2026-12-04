@@ -33,3 +33,13 @@ describe('selectRatingsToPublish', () => {
     expect(selectRatingsToPublish([], getTodayStr())).toEqual([]);
   });
 });
+
+describe('selectRatingsToPublish for library entries', () => {
+  const T = '20261129100000';
+  it('groups by entryKey when present', () => {
+    expect(selectRatingsToPublish([{ helperKey: '', entryKey: 'e1', queuedAt: T }, { helperKey: '', entryKey: 'e1', queuedAt: T }], today)).toEqual(['e1']);
+  });
+  it('keeps two entries apart', () => {
+    expect(selectRatingsToPublish([{ helperKey: '', entryKey: 'e1', queuedAt: T }, { helperKey: '', entryKey: 'e2', queuedAt: T }], today)).toEqual([]);
+  });
+});

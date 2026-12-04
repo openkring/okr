@@ -1,4 +1,4 @@
-import { UhuHelperModel, UhuRatingModel, UhuReportTarget, UhuRequestModel } from '@okr/shared-models';
+import { UhuHelperModel, UhuLibraryEntryModel, UhuRatingModel, UhuReportTarget, UhuRequestModel } from '@okr/shared-models';
 
 /**
  * The operator's report queue (spec 1.188 §16, final review item 9): an `/aoc` child, reached from the AOC hub
@@ -6,13 +6,13 @@ import { UhuHelperModel, UhuRatingModel, UhuReportTarget, UhuRequestModel } from
  */
 export const UHU_MODERATION_URL = '/aoc/uhu-moderation';
 
-/** What the moderator sees of a reported profile, request or rating (spec 1.188 §16, final review item 5). */
+/** What the moderator sees of a reported profile, request, rating or library entry (spec 1.188 §16, final review item 5). */
 export interface UhuReportTargetView {
   /** false when the target is gone or cannot be read */
   found: boolean;
-  /** profile: display name; request: title; rating: its month as `mm.yyyy` */
+  /** profile: display name; request/entry: title; rating: its month as `mm.yyyy` */
   title: string;
-  /** profile: intro; request: description; rating: text */
+  /** profile: intro; request: description; entry: summary; rating: text */
   text: string;
   /** rating only, else 0 */
   stars: number;
@@ -20,7 +20,7 @@ export interface UhuReportTargetView {
   isHidden: boolean;
 }
 
-export type UhuReportTargetDoc = UhuHelperModel | UhuRequestModel | UhuRatingModel;
+export type UhuReportTargetDoc = UhuHelperModel | UhuRequestModel | UhuRatingModel | UhuLibraryEntryModel;
 
 export function describeReportTarget(target: UhuReportTarget, doc: UhuReportTargetDoc | undefined): UhuReportTargetView {
   if (!doc) return { found: false, title: '', text: '', stars: 0, isHidden: false };
@@ -33,6 +33,10 @@ export function describeReportTarget(target: UhuReportTarget, doc: UhuReportTarg
     case 'request': {
       const r = doc as UhuRequestModel;
       return { found: true, title: r.title ?? '', text: r.description ?? '', stars: 0, isHidden };
+    }
+    case 'entry': {
+      const e = doc as UhuLibraryEntryModel;
+      return { found: true, title: e.title ?? '', text: e.summary ?? '', stars: 0, isHidden: isHidden || e.state === 'hidden' };
     }
     default: {
       const r = doc as UhuRatingModel;

@@ -60,7 +60,9 @@
     "open_chat": "Open chat",
     "call": "Call",
     "give_contact": "Share contact details",
-    "pay": "Pay"
+    "pay": "Pay",
+    "publish": "Publish",
+    "unpublish": "Withdraw"
   },
   "call_reminder": "Share only what the question needs. Close lists with personal data before you share your screen.",
   "rating": {
@@ -127,7 +129,12 @@
     "reportTextTooLong": "The description may have at most 500 characters.",
     "contactRequired": "Say how the person can reach you.",
     "contactTooLong": "The contact details may be at most 200 characters long.",
-    "contactLabelTooLong": "The name may be at most 50 characters long."
+    "contactLabelTooLong": "The name may be at most 50 characters long.",
+    "summaryTooLong": "The short description can be at most 300 characters long.",
+    "bodyRequired": "Write a guide.",
+    "bodyTooLong": "The guide is too long.",
+    "videoLinkInvalid": "Enter a link to a YouTube or Vimeo video.",
+    "priceFreeOnly": "Entries in the library are free."
   },
   "language": {
     "de": "German",
@@ -197,5 +204,36 @@
     "app-installation": {
       "label": "Installing the app"
     }
-  }
+  },
+  "entry": {
+    "list_title": "Library",
+    "intro": "Guides and videos from people in Kring clubs.",
+    "filter_topic": "Topic",
+    "filter_language": "Language",
+    "filter_kind": "Type",
+    "filter_search": "Search",
+    "sort": "Sort by",
+    "sort_newest": "Newest first",
+    "sort_best": "Best first",
+    "kind": {
+      "guide": "Guide",
+      "video": "Video",
+      "all": "All"
+    },
+    "stale": "may be out of date",
+    "state": {
+      "draft": "Draft",
+      "published": "Published",
+      "hidden": "Hidden"
+    },
+    "reuse": "Kring may reuse this entry as help in the app",
+    "empty": "No entries yet.",
+    "mine": "My entries",
+    "new": "New entry",
+    "title": "Title",
+    "summary": "Short description",
+    "body": "Guide",
+    "video_url": "Video link (YouTube or Vimeo)"
+  },
+  "target_entry": "Entry"
 }

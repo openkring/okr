@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { UhuHelperModel, UhuReportModel, UhuRequestModel } from '@okr/shared-models';
+import { UhuHelperModel, UhuLibraryEntryModel, UhuReportModel, UhuRequestModel } from '@okr/shared-models';
 import {
-  UHU_DESCRIPTION_MAX, UHU_INTRO_MAX, UHU_RATING_TEXT_MAX, UHU_THANKS_MAX, UHU_TITLE_MAX, UHU_TITLE_MIN,
+  UHU_BODY_MAX, UHU_SUMMARY_MAX, uhuLibraryEntryValidations, UHU_DESCRIPTION_MAX, UHU_INTRO_MAX, UHU_RATING_TEXT_MAX, UHU_THANKS_MAX, UHU_TITLE_MAX, UHU_TITLE_MIN,
   UHU_CONTACT_LABEL_MAX, UHU_CONTACT_MAX, uhuContactValidations,
   uhuHelperValidations, uhuRatingValidations, uhuReportValidations, uhuRequestValidations, uhuThanksValidations,
 } from './uhu.validations';
@@ -69,5 +69,34 @@ describe('uhuContactValidations', () => {
     expect(uhuContactValidations({ helperContact: '  ', channel: 'email', label: '' }).hasErrors('helperContact')).toBe(true);
     expect(uhuContactValidations({ helperContact: 'x'.repeat(UHU_CONTACT_MAX + 1), channel: 'email', label: '' }).hasErrors('helperContact')).toBe(true);
     expect(uhuContactValidations({ helperContact: 'x', channel: 'external', label: 'y'.repeat(UHU_CONTACT_LABEL_MAX + 1) }).hasErrors('label')).toBe(true);
+  });
+});
+
+describe('uhuLibraryEntryValidations', () => {
+  const guide = Object.assign(new UhuLibraryEntryModel(), { kind: 'guide', title: 'Serie anlegen', body: '<p>Schritt 1</p>', topicKeys: ['calendar'] });
+  const video = Object.assign(new UhuLibraryEntryModel(), { kind: 'video', title: 'Serie anlegen', videoUrl: 'https://youtu.be/dQw4w9WgXcQ', topicKeys: ['calendar'] });
+
+  it('accepts a valid guide and a valid video', () => {
+    expect(uhuLibraryEntryValidations(guide).hasErrors()).toBe(false);
+    expect(uhuLibraryEntryValidations(video).hasErrors()).toBe(false);
+    expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'https://vimeo.com/123456789' }).hasErrors()).toBe(false);
+  });
+  it('requires a guide body within the limit', () => {
+    expect(uhuLibraryEntryValidations({ ...guide, body: '' }).hasErrors('body')).toBe(true);
+    expect(uhuLibraryEntryValidations({ ...guide, body: 'x'.repeat(UHU_BODY_MAX + 1) }).hasErrors('body')).toBe(true);
+  });
+  it('requires a YouTube or Vimeo link for a video', () => {
+    expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'https://example.com/x' }).hasErrors('videoUrl')).toBe(true);
+    expect(uhuLibraryEntryValidations({ ...video, videoUrl: '' }).hasErrors('videoUrl')).toBe(true);
+    expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'video-doc-key-1' }).hasErrors('videoUrl')).toBe(true);
+  });
+  it('checks title, summary and topics', () => {
+    expect(uhuLibraryEntryValidations({ ...guide, title: 'ab' }).hasErrors('title')).toBe(true);
+    expect(uhuLibraryEntryValidations({ ...guide, title: 'x'.repeat(81) }).hasErrors('title')).toBe(true);
+    expect(uhuLibraryEntryValidations({ ...guide, summary: 'x'.repeat(UHU_SUMMARY_MAX + 1) }).hasErrors('summary')).toBe(true);
+    expect(uhuLibraryEntryValidations({ ...guide, topicKeys: [] }).hasErrors('topicKeys')).toBe(true);
+  });
+  it('allows free entries only', () => {
+    expect(uhuLibraryEntryValidations({ ...guide, price: 500 }).hasErrors('price')).toBe(true);
   });
 });
