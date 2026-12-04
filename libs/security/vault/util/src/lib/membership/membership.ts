@@ -1,6 +1,5 @@
 import { ResponsibilityModel, UserKeysModel, VaultModel } from '@okr/shared-models';
-import { isDelegateActive } from '@okr/relationship-responsibility-util';
-import { DateFormat, isValidAt, subDuration } from '@okr/shared-util-core';
+import { DateFormat, isAfterDate, subDuration } from '@okr/shared-util-core';
 
 /** Target membership of an office vault after a change, plus what must happen to shares and the key. */
 export interface MembershipPlan {
@@ -21,6 +20,13 @@ function personKeyOf(r: ResponsibilityModel | undefined): string | undefined {
   return a && a.modelType === 'person' && a.key ? a.key : undefined;
 }
 
+/** Empty from/to = open on that side; both ends inclusive (valid from the `from` day through the `to` day). */
+function validOn(from: string, to: string, today: string): boolean {
+  if (from && isAfterDate(from, today)) return false;
+  if (to && isAfterDate(today, to)) return false;
+  return true;
+}
+
 /** Phase 1 supports person holders only (§6.1). */
 export function vaultGroupHolderUnsupported(r: ResponsibilityModel): boolean {
   return r.responsibleAvatar?.modelType === 'group';
@@ -28,12 +34,12 @@ export function vaultGroupHolderUnsupported(r: ResponsibilityModel): boolean {
 
 /** Person keys of the responsible and an active delegate; [] outside validFrom … validTo (empty = open). */
 export function vaultMembersOfResponsibility(r: ResponsibilityModel, today: string): string[] {
-  if (!isValidAt(r.validFrom, r.validTo, today)) return [];
+  if (!validOn(r.validFrom, r.validTo, today)) return [];
   const members: string[] = [];
   const responsible = personKeyOf(r);
   if (responsible) members.push(responsible);
   const d = r.delegateAvatar;
-  if (d && d.modelType === 'person' && d.key && isDelegateActive(r, today) && !members.includes(d.key)) members.push(d.key);
+  if (d && d.modelType === 'person' && d.key && validOn(r.delegateValidFrom, r.delegateValidTo, today) && !members.includes(d.key)) members.push(d.key);
   return members;
 }
 
@@ -51,17 +57,17 @@ export function planMembershipChange(a: {
   const { vault, before, after, today } = a;
   const afterMembers = after ? vaultMembersOfResponsibility(after, today) : [];
   const beforeMembers = before ? vaultMembersOfResponsibility(before, today) : [];
-  const afterResponsible = after && afterMembers.length > 0 ? personKeyOf(after) : undefined;
-  const beforeResponsible = before && beforeMembers.length > 0 ? personKeyOf(before) : undefined;
+  const namedSuccessor = personKeyOf(after); // a named successor counts even if their office starts later
+  const outgoing = beforeMembers.includes(personKeyOf(before) ?? '') ? personKeyOf(before) : undefined;
 
   let handoverFrom = vault.handoverFrom;
   let handoverUntil = vault.handoverUntil;
-  if (handoverFrom && (afterResponsible === handoverFrom || !afterResponsible)) {
-    // the outgoing person is responsible again, or there is no successor any more: no window
+  if (handoverFrom && (afterMembers.includes(handoverFrom) || !namedSuccessor)) {
+    // the outgoing person is entitled again (responsible or delegate), or there is no successor any more
     handoverFrom = '';
     handoverUntil = '';
-  } else if (!handoverFrom && beforeResponsible && afterResponsible && beforeResponsible !== afterResponsible && !afterMembers.includes(beforeResponsible)) {
-    handoverFrom = beforeResponsible;
+  } else if (!handoverFrom && outgoing && namedSuccessor && outgoing !== namedSuccessor && !afterMembers.includes(outgoing)) {
+    handoverFrom = outgoing;
     handoverUntil = a.addDays(today, HANDOVER_DAYS);
   }
   if (!handoverFrom) handoverUntil = '';
