@@ -5,7 +5,7 @@ import { ToastController } from '@ionic/angular/lazy';
 import { AddressModel, DirectoryEntry, isSensitiveScalarChannel, UserModel } from '@okr/shared-models';
 import { copyToClipboard, formatIban, formatPhoneNumber, IbanFormat, showToast } from '@okr/shared-util-angular';
 import { isSyntheticLoginEmail } from '@okr/user-util';
-import { die, getCountryName, isType, pickCurrentFavoritePostal, replaceEndingSlash, replaceSubstring } from '@okr/shared-util-core';
+import { addressIdentity, die, getCountryName, isType, pickCurrentFavoritePostal, replaceEndingSlash, replaceSubstring } from '@okr/shared-util-core';
 
 /*-------------------------- address visibility ------------------------------*/
 
@@ -31,6 +31,21 @@ export function readsAddressVault(user: UserModel | undefined, parentKey: string
 export function isSharedRow(address: Pick<AddressModel, 'addressChannel' | 'tenants'>, tenantId: string): boolean {
   if (address.addressChannel === 'postal') return false;
   return (address.tenants ?? []).some((tenant) => tenant !== tenantId);
+}
+
+/**
+ * Whether an edit must fork the shared row (spec 1.193, D-AD-6). Only a changed VALUE forks: equal
+ * values converge into one row by the merge trigger, so a fork that keeps the value would be merged
+ * straight back. Compared against the freshly read stored row. The owner edits the shared row itself.
+ */
+export function mustForkOnEdit(
+  stored: Pick<AddressModel, 'addressChannel' | 'tenants' | 'parentKey'> & Partial<AddressModel>,
+  edited: Partial<AddressModel>,
+  tenantId: string,
+  currentUser?: Pick<UserModel, 'personKey'>,
+): boolean {
+  if (!isSharedRow(stored, tenantId) || isOwnAddress(stored, currentUser)) return false;
+  return addressIdentity(stored) !== addressIdentity(edited);
 }
 
 /** Whether the address belongs to the signed-in user's own person. */

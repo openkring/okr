@@ -3,7 +3,7 @@ import { AddressModel, DirectoryEntry, UserModel } from '@okr/shared-models';
 import { getCountryName } from '@okr/shared-util-core';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
-import { browseUrl, createFavoriteEmailAddress, createFavoritePhoneAddress, createFavoriteWebAddress, createPostalAddress, createFavoritePostalAddress, directoryEntryToAddress, isOwnAddress, isSharedRow, getAddressIndex, getDirectoryPostalAddress, getWebUrl, loginEmailDivergence, normalizeAddressValue, openExternalUrl, readsAddressVault, shouldBecomeFavorite, stringifyAddress, stringifyPostalAddress } from './address.util';
+import { browseUrl, createFavoriteEmailAddress, createFavoritePhoneAddress, createFavoriteWebAddress, createPostalAddress, createFavoritePostalAddress, directoryEntryToAddress, isOwnAddress, isSharedRow, mustForkOnEdit, getAddressIndex, getDirectoryPostalAddress, getWebUrl, loginEmailDivergence, normalizeAddressValue, openExternalUrl, readsAddressVault, shouldBecomeFavorite, stringifyAddress, stringifyPostalAddress } from './address.util';
 
 // Mock all external dependencies
 vi.mock('@capacitor/browser', () => ({ Browser: { open: vi.fn() } }));
@@ -521,5 +521,22 @@ describe('isOwnAddress', () => {
   it('is false for an empty personKey or no user', () => {
     expect(isOwnAddress({ parentKey: 'person.' }, { personKey: '' })).toBe(false);
     expect(isOwnAddress({ parentKey: 'person.p1' }, undefined)).toBe(false);
+  });
+});
+
+describe('mustForkOnEdit', () => {
+  const stored = { addressChannel: 'email', tenants: ['scs', 'la21staefa'], parentKey: 'person.p2', email: 'a@x.ch' } as AddressModel;
+  it('forks a shared row whose value changes', () => {
+    expect(mustForkOnEdit(stored, { ...stored, email: 'b@x.ch' }, 'scs', { personKey: 'p1' })).toBe(true);
+  });
+  it('does not fork when only the label or favorite changes', () => {
+    expect(mustForkOnEdit(stored, { ...stored, isFavorite: true, tags: 'x' }, 'scs', { personKey: 'p1' })).toBe(false);
+  });
+  it('does not fork when the value differs only by case', () => {
+    expect(mustForkOnEdit(stored, { ...stored, email: 'A@X.ch' }, 'scs', { personKey: 'p1' })).toBe(false);
+  });
+  it('does not fork for the owner or an unshared row', () => {
+    expect(mustForkOnEdit(stored, { ...stored, email: 'b@x.ch' }, 'scs', { personKey: 'p2' })).toBe(false);
+    expect(mustForkOnEdit({ ...stored, tenants: ['scs'] }, { ...stored, email: 'b@x.ch' }, 'scs', { personKey: 'p1' })).toBe(false);
   });
 });
