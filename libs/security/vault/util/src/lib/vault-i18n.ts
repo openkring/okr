@@ -175,6 +175,7 @@ export const VAULT_I18N_KEYS = {
   error_offline: PFX + 'error.offline',
   error_keysExist: PFX + 'error.keysExist',
   error_vaultExists: PFX + 'error.vaultExists',
+  error_officeVaultExists: PFX + 'error.officeVaultExists',
   error_vaultInSetup: PFX + 'error.vaultInSetup',
   error_noBackupKey: PFX + 'error.noBackupKey',
   error_membersTimeout: PFX + 'error.membersTimeout',

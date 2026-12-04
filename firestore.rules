@@ -2148,7 +2148,9 @@ service cloud.firestore {
         && get(rp).data.get('responsibleAvatar', {}).get('key', '') == pk;
     }
     // Phase 1 office vaults have person holders only; the vault has no members until a function sets them.
-    function vaultCreateOk(d) {
+    // An office vault's id is fixed, office_<responsibilityKey> (R32): one vault per office (6.5). A second create
+    // then meets the existing doc, becomes an update and is denied (a non-member cannot update it).
+    function vaultCreateOk(vk, d) {
       let pk = callerPersonKey();
       return userExists() && pk != ''
         && d.tenants.size() == 1 && isOwnTenantKey(d.tenants[0])
@@ -2157,7 +2159,7 @@ service cloud.firestore {
         && (d.ownerKind == 'person'
               ? d.ownerKey == pk && d.get('memberPersonKeys', []) == [pk]
               : d.ownerKind == 'responsibility' && d.get('memberPersonKeys', []).size() == 0
-                && isDocKey(d.ownerKey)
+                && isDocKey(d.ownerKey) && vk == 'office_' + d.ownerKey
                 && (holdsResponsibility(d.ownerKey, pk, d.tenants)
                     || (isAdmin() && exists(vaultBackupPath(d.tenants[0])))));
     }
@@ -2252,7 +2254,7 @@ service cloud.firestore {
     match /vaults/{vk} {
       allow read: if notImpersonated() && userExists()
         && (resource == null || isVaultMember(resource.data) || isVaultTrustee(resource.data));
-      allow create: if notImpersonated() && vaultCreateOk(request.resource.data);
+      allow create: if notImpersonated() && vaultCreateOk(vk, request.resource.data);
       allow update: if notImpersonated() && vaultUpdateOk(resource.data, request.resource.data);
       allow delete: if false;
 

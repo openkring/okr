@@ -209,6 +209,7 @@
     "offline": "La cassaforte ha bisogno di una connessione Internet. Controlla la connessione e riprova.",
     "keysExist": "Per te è già configurata una cassaforte. Sbloccala con la password o il kit di emergenza.",
     "vaultExists": "Hai già una cassaforte personale.",
+    "officeVaultExists": "Questa carica ha già una cassaforte. Chiedi alla persona che ricopre la carica se può darti accesso.",
     "vaultInSetup": "La tua cassaforte è in fase di configurazione, forse su un altro dispositivo. Riprova tra qualche minuto.",
     "noBackupKey": "Una cassaforte di carica ha bisogno prima di una chiave di backup. Chiedi a un amministratore di configurarla.",
     "membersTimeout": "La cassaforte è stata creata, ma i membri non sono ancora registrati. Riprova tra un minuto.",

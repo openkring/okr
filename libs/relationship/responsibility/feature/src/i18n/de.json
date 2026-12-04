@@ -36,7 +36,8 @@
     "label": "Verantwortlichkeitsdetails anzeigen"
   },
   "vault": {
-    "label": "Tresor"
+    "label": "Tresor",
+    "loadError": "Der Tresor konnte nicht geladen werden. Lade die Seite neu und versuch es noch einmal."
   },
   "list": {
     "title": "Verantwortlichkeiten",

@@ -14,7 +14,7 @@ import {
   type VaultItemDoc, type VaultRecoveryDoc,
 } from '@okr/security-vault-data-access';
 import {
-  clampAutoLockMinutes, confirmNeedsFingerprint, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
+  clampAutoLockMinutes, confirmNeedsFingerprint, officeVaultKey, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
   newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
@@ -41,6 +41,7 @@ export type VaultError =
   | 'offline' // keys could not be read (offline, App Check): nothing is decided from a failed read
   | 'keysExist' // setup refused: this person already has account keys
   | 'vaultExists' // one vault per owner (phase 1)
+  | 'officeVaultExists' // the office already has a vault, maybe one I cannot see (R32: fixed id office_<key>)
   | 'vaultInSetup' // an unfinished personal vault younger than VAULT_UNFINISHED_AFTER_MS (maybe mid-setup elsewhere)
   | 'noBackupKey' // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
   | 'membersTimeout' // the office vault exists, but its members were not listed in time
@@ -183,6 +184,12 @@ const initialState: VaultState = {
 
 /** Role a vault modal is dismissed with when the vault locks underneath it (Review Focus 2). */
 export const VAULT_LOCKED_ROLE = 'locked';
+
+/** A Firestore / callable permission denial. */
+function isDenied(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === 'permission-denied' || code === 'firestore/permission-denied';
+}
 
 function errorKind(e: unknown): VaultError {
   if (e instanceof VaultRefusal) return e.kind;
@@ -856,6 +863,16 @@ export const VaultStore = signalStore(
      * first and the shares after (VaultService.createVault; for an office vault it waits for the members).
      * The vault key is forgotten afterwards: members open it through their share like any other vault.
      */
+    /** After a denied create: whether someone else's office vault now holds that id (unreadable = not mine). */
+    async function officeVaultTaken(officeKey: string, me: string): Promise<boolean> {
+      try {
+        const v = await store.vaultService.readVault(officeKey);
+        return !!v && v.createdBy !== me;
+      } catch (e) {
+        return isDenied(e);
+      }
+    }
+
     async function createVault(n: NewVault): Promise<string | undefined> {
       // a second call while one runs (double tap) is refused quietly: isBusy is set before the first await
       if (store.isBusy()) return undefined;
@@ -869,6 +886,12 @@ export const VaultStore = signalStore(
       const tenantId = s.tenantId;
       const isPersonal = n.ownerKind === 'person';
       if ((isPersonal && n.ownerKey !== me) || !n.ownerKey) {
+        patchState(store, { lastError: 'failed' });
+        return undefined;
+      }
+      // an office vault has the fixed id office_<responsibilityKey> (R32): a second create is denied by the rules
+      const officeKey = isPersonal ? '' : officeVaultKey(n.ownerKey);
+      if (!isPersonal && !officeKey) {
         patchState(store, { lastError: 'failed' });
         return undefined;
       }
@@ -896,7 +919,18 @@ export const VaultStore = signalStore(
         // deny deleting it) — only after strict server checks (checkUnfinished).
         const ownFailed = !!existing && existing.okey === failedKey;
         const candidate = existing && isPersonal && existing.keyEpoch === 1 && (ownFailed || store.vaultAccess()[existing.okey] === 'pending') ? existing : undefined;
-        if (existing && !candidate) throw new VaultRefusal('vaultExists');
+        if (existing && !candidate) throw new VaultRefusal(isPersonal ? 'vaultExists' : 'officeVaultExists');
+        if (!isPersonal) {
+          // the office may already have a vault I am no member of: the read rule lets a missing doc through,
+          // an existing one only for its members, so «denied» means «exists»
+          let other: VaultModel | null;
+          try {
+            other = await store.vaultService.readVault(officeKey);
+          } catch (e) {
+            throw new VaultRefusal(isDenied(e) ? 'officeVaultExists' : 'offline');
+          }
+          if (other) throw new VaultRefusal('officeVaultExists');
+        }
         const redo = candidate ? await checkUnfinished(candidate, me, ownFailed) : undefined;
         if (gen !== s.generation) return undefined;
         let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
@@ -912,7 +946,7 @@ export const VaultStore = signalStore(
         // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
         if (!isPersonal && !creatorIsMember && !backup) throw new VaultRefusal('noBackupKey');
         if (gen !== s.generation) return undefined;
-        const vaultDocKey = redo?.okey ?? store.vaultService.newItemKey();
+        const vaultDocKey = redo?.okey ?? (isPersonal ? store.vaultService.newItemKey() : officeKey);
         const common = { vaultKey, granter: keyset, granterPersonKey: me, tenantId, vaultDocKey, keyEpoch: 1 };
         const shares: Record<string, VaultShareModel> = {};
         for (const pk of recipients) {
@@ -944,6 +978,8 @@ export const VaultStore = signalStore(
           } catch (e) {
             // this device's own attempt is over: its retry need not wait out VAULT_UNFINISHED_AFTER_MS
             if (isPersonal) ownFailedVaults.set(n.ownerKey, vaultDocKey);
+            // the doc was created meanwhile by someone else: the set became an update, which the rules deny
+            if (!isPersonal && isDenied(e) && (await officeVaultTaken(officeKey, me))) throw new VaultRefusal('officeVaultExists');
             throw e;
           }
         }

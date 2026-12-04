@@ -36,7 +36,8 @@
     "label": "Afficher les détails de la responsabilité"
   },
   "vault": {
-    "label": "Coffre-fort"
+    "label": "Coffre-fort",
+    "loadError": "Le coffre-fort n’a pas pu être chargé. Recharge la page et réessaie."
   },
   "list": {
     "title": "Responsabilités",

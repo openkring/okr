@@ -24,3 +24,18 @@ export function officeVaultAction(r: ResponsibilityModel, me: string, isAdmin: b
   if (hasVault) return 'open';
   return isAdmin || responsibleKey(r) === me ? 'create' : 'none';
 }
+
+/** Prefix of an office vault's doc id; see {@link officeVaultKey}. */
+export const OFFICE_VAULT_KEY_PREFIX = 'office_';
+
+/**
+ * The fixed doc id of a responsibility's office vault (ruling R32, §6.5 «one vault per owner»):
+ * `office_<responsibilityKey>`. A second create then hits the existing doc and the rules deny it (the
+ * create rule binds the id to `ownerKey`). '' when the key cannot be part of a doc id or of the AAD
+ * (empty, `/`, `|`, `.`/`..`, or too long).
+ */
+export function officeVaultKey(responsibilityKey: string): string {
+  const k = responsibilityKey ?? '';
+  if (!k || k === '.' || k === '..' || k.includes('/') || k.includes('|') || k.length > 200) return '';
+  return OFFICE_VAULT_KEY_PREFIX + k;
+}

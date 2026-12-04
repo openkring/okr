@@ -209,6 +209,7 @@
     "offline": "The vault needs an internet connection. Check your connection and try again.",
     "keysExist": "A vault is already set up for you. Unlock it with your password or your emergency kit.",
     "vaultExists": "You already have a personal vault.",
+    "officeVaultExists": "This office already has a vault. Ask the person who holds the office whether they can give you access.",
     "vaultInSetup": "Your vault is being set up right now, perhaps on another device. Please try again in a few minutes.",
     "noBackupKey": "An office vault needs a backup key first. Ask an administrator to set it up.",
     "membersTimeout": "The vault has been created, but its members are not listed yet. Try again in a minute.",

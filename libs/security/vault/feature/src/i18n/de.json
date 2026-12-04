@@ -209,6 +209,7 @@
     "offline": "Der Tresor braucht eine Internetverbindung. Prüfe deine Verbindung und versuche es nochmals.",
     "keysExist": "Für dich ist schon ein Tresor eingerichtet. Entsperre ihn mit deinem Passwort oder deinem Notfall-Kit.",
     "vaultExists": "Du hast schon einen persönlichen Tresor.",
+    "officeVaultExists": "Für dieses Amt gibt es schon einen Tresor. Frag die Person, die das Amt innehat, ob sie dir Zugang geben kann.",
     "vaultInSetup": "Dein Tresor wird gerade eingerichtet, vielleicht auf einem anderen Gerät. Versuch es in ein paar Minuten noch einmal.",
     "noBackupKey": "Für einen Amts-Tresor braucht es zuerst einen Backup-Schlüssel. Frag eine Person mit Administrationsrechten, ihn einzurichten.",
     "membersTimeout": "Der Tresor ist angelegt, aber die Mitglieder sind noch nicht eingetragen. Versuche es in einer Minute nochmals.",

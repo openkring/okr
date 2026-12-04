@@ -209,6 +209,7 @@
     "offline": "La caja fuerte necesita conexión a Internet. Revisa tu conexión y vuelve a intentarlo.",
     "keysExist": "Ya tienes una caja fuerte configurada. Desbloquéala con tu contraseña o tu kit de emergencia.",
     "vaultExists": "Ya tienes una caja fuerte personal.",
+    "officeVaultExists": "Este cargo ya tiene una caja fuerte. Pregunta a la persona que ocupa el cargo si puede darte acceso.",
     "vaultInSetup": "Tu caja fuerte se está configurando ahora mismo, quizá en otro dispositivo. Vuelve a intentarlo en unos minutos.",
     "noBackupKey": "Una caja fuerte de cargo necesita primero una clave de respaldo. Pide a un administrador que la configure.",
     "membersTimeout": "La caja fuerte se ha creado, pero sus miembros todavía no están registrados. Vuelve a intentarlo en un minuto.",

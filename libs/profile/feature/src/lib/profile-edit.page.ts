@@ -207,6 +207,8 @@ export class ProfileEditPage {
   private readonly vaultHost = viewChild('vaultHost', { read: ViewContainerRef });
   private readonly vaultRef = signal<ComponentRef<VaultProfileAccordion> | undefined>(undefined);
   private readonly vaultLoading = signal(false);
+  // a failed import stops further attempts while the page is open (no retry loop)
+  protected readonly vaultLoadFailed = signal(false);
   private readonly vaultEnabled = computed(() => this.store.featureStore.isEnabled()('vault'));
 
   constructor() {
@@ -219,7 +221,7 @@ export class ProfileEditPage {
         this.vaultRef.set(undefined);
         return;
       }
-      if (!host || !enabled || ref || this.vaultLoading()) return;
+      if (!host || !enabled || ref || this.vaultLoading() || this.vaultLoadFailed()) return;
       this.vaultLoading.set(true);
       void (async () => {
         try {
@@ -228,6 +230,9 @@ export class ProfileEditPage {
           const created = host.createComponent(VaultProfileAccordion);
           created.changeDetectorRef.detectChanges();
           this.vaultRef.set(created);
+        } catch (error) {
+          console.error('ProfileEditPage: vault panel could not be loaded', error);
+          this.vaultLoadFailed.set(true);
         } finally {
           this.vaultLoading.set(false);
         }

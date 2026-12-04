@@ -33,6 +33,7 @@ export const RESPONSIBILITY_I18N_KEYS = {
 
   view:                           PFX + 'view.label',
   vault:                          PFX + 'vault.label',
+  vault_load_error:               PFX + 'vault.loadError',
 
   list_title:                     PFX + 'list.title',
   list_header_responsible:        PFX + 'list.header.responsible',

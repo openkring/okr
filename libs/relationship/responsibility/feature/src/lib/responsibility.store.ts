@@ -210,7 +210,15 @@ export const ResponsibilityStore = signalStore(
 
     /** Opens the office vault, or offers to create it (R25(7)); the vault feature is loaded on the tap. */
     async openVault(r: ResponsibilityModel): Promise<void> {
-      const m = await import('@okr/security-vault-feature');
+      // a failed chunk load (offline, stale deployment) must not become an unhandled rejection
+      let m: typeof import('@okr/security-vault-feature');
+      try {
+        m = await import('@okr/security-vault-feature');
+      } catch (error) {
+        console.error('ResponsibilityStore.openVault: ', error);
+        await showToast(store.toastController, store.i18n.vault_load_error());
+        return;
+      }
       await runInInjectionContext(store.injector, () => m.openOfficeVault(r));
     },
 

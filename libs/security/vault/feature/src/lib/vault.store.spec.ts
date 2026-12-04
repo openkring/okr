@@ -510,9 +510,56 @@ describe('VaultStore', () => {
     const f = await fixture();
     const { store, vaultService } = await setup(f);
     await store.unlockWithPassword(PASSWORD);
+    (vaultService.readVault as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null); // the office has no vault yet
     expect(await store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: ['p2'] })).toBeUndefined();
     expect(store.lastError()).toBe('noBackupKey');
     expect(vaultService.createVault).not.toHaveBeenCalled();
+  });
+
+  describe('office vault: one per responsibility (R32)', () => {
+    const denied = () => Object.assign(new Error('denied'), { code: 'permission-denied' });
+
+    it('is created under the fixed doc id office_<responsibilityKey>', async () => {
+      const f = await fixture();
+      const { store, vaultService } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      (vaultService.readVault as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null);
+      expect(await store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: [ME] })).toBe('office_r1');
+      expect(vaultService.readVault).toHaveBeenCalledWith('office_r1');
+      const [v] = vaultService.createVault.mock.calls[0] as unknown as [VaultModel];
+      expect(v.okey).toBe('office_r1');
+      expect(vaultService.newItemKey).not.toHaveBeenCalled();
+    });
+
+    it('an office vault I cannot read (it exists, I am no member) is refused as officeVaultExists, nothing is written', async () => {
+      const f = await fixture();
+      const { store, vaultService } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      (vaultService.readVault as ReturnType<typeof vi.fn>).mockRejectedValueOnce(denied());
+      expect(await store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: [ME] })).toBeUndefined();
+      expect(store.lastError()).toBe('officeVaultExists');
+      expect(store.lastErrorText()).not.toBe('');
+      expect(vaultService.createVault).not.toHaveBeenCalled();
+    });
+
+    it('a create denied by the rules (another one won the race) is shown as officeVaultExists', async () => {
+      const f = await fixture();
+      const { store, vaultService } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      (vaultService.readVault as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null).mockRejectedValueOnce(denied());
+      vaultService.createVault.mockRejectedValueOnce(denied());
+      expect(await store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: [ME] })).toBeUndefined();
+      expect(store.lastError()).toBe('officeVaultExists');
+    });
+
+    it('a responsibility key that cannot form a vault id is refused before anything is read', async () => {
+      const f = await fixture();
+      const { store, vaultService } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      expect(await store.createVault({ ownerKind: 'responsibility', ownerKey: 'a|b', name: 'Kasse', holderPersonKeys: [ME] })).toBeUndefined();
+      expect(store.lastError()).toBe('failed');
+      expect(vaultService.createVault).not.toHaveBeenCalled();
+    });
   });
 
   it('deleting a document item deletes its encrypted file after the item', async () => {

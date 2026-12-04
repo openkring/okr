@@ -36,7 +36,8 @@
     "label": "Visualizza dettagli della responsabilità"
   },
   "vault": {
-    "label": "Cassaforte"
+    "label": "Cassaforte",
+    "loadError": "Non è stato possibile caricare la cassaforte. Ricarica la pagina e riprova."
   },
   "list": {
     "title": "Responsabilità",

@@ -36,7 +36,8 @@
     "label": "Ver detalles de la responsabilidad"
   },
   "vault": {
-    "label": "Caja fuerte"
+    "label": "Caja fuerte",
+    "loadError": "No se pudo cargar la caja fuerte. Recarga la página e inténtalo de nuevo."
   },
   "list": {
     "title": "Responsabilidades",

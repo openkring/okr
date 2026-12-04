@@ -209,6 +209,7 @@
     "offline": "Le coffre-fort a besoin d'une connexion Internet. Vérifie ta connexion et réessaie.",
     "keysExist": "Un coffre-fort est déjà configuré pour toi. Déverrouille-le avec ton mot de passe ou ton kit d'urgence.",
     "vaultExists": "Tu as déjà un coffre-fort personnel.",
+    "officeVaultExists": "Cette fonction a déjà un coffre-fort. Demande à la personne qui exerce la fonction si elle peut te donner accès.",
     "vaultInSetup": "Ton coffre est en cours de configuration, peut-être sur un autre appareil. Réessaie dans quelques minutes.",
     "noBackupKey": "Un coffre-fort de fonction a d'abord besoin d'une clé de secours. Demande à un administrateur de la configurer.",
     "membersTimeout": "Le coffre-fort a été créé, mais ses membres ne sont pas encore inscrits. Réessaie dans une minute.",
