@@ -745,7 +745,14 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       const parentKeys = await prospectParentKeys(c);
       if (parentKeys.length === 0) return [];
       const prefix = `${PROSPECT_PARENT_PREFIX}.`;
-      return await docsByIds('prospects', parentKeys.map((k) => k.slice(prefix.length)));
+      const prospects = await docsByIds('prospects', parentKeys.map((k) => k.slice(prefix.length)));
+      // Spec 1.192 §9 — the CRM timeline (comments on `parentKey = 'prospect.<okey>'`) is part of the
+      // lead's record: exported with it, deleted with it. The `comments` row finds comments by AUTHOR
+      // and never reaches these (system entries have an empty `authorKey`), and the map allows one row
+      // per collection, so they ride along on this row. Executors act on `doc.ref`, not the row name.
+      const comments = await Promise.all(chunk(parentKeys).map((keys) =>
+        db().collection('comments').where('parentKey', 'in', keys).get()));
+      return [...prospects, ...comments.flatMap((s) => s.docs)];
     },
     tenantScope: 'tenantsArray',
     // The lead's own record — name of the Verein, segment, source, and who holds the claim. It
