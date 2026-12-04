@@ -331,6 +331,10 @@ export const _SectionStore = signalStore(
         if (result === true) {
           store.clearError();
           try {
+            // a list's entries go first: if that fails the section stays, so the user can retry and no orphaned list remains
+            if (section.type === 'list') {
+              await store.listItemService.removeAll(section.okey, (section as ListSection).properties?.groupKey ?? '', store.tenantId());
+            }
             await store.sectionService.delete(section, store.currentUser());
             this.reset();
           } catch (error) {

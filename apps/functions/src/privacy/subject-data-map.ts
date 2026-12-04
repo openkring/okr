@@ -1070,6 +1070,23 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
   {
+    // spec 1.195: one entry of a list section; its only person links are the two flat avatars.
+    collection: 'listItems',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection('listItems').where(Filter.or(
+      Filter.where('createdBy.key', '==', c.personKey),
+      Filter.where('completedBy.key', '==', c.personKey),
+    )),
+    tenantScope: 'tenantsArray',
+    onExport: 'index',
+    indexFields: { title: 'name', date: 'completedAt', route: '/section' },   // a list lives in a section on a page; no own route
+    onErasure: 'anonymize',       // the entry stays, who wrote or ticked it does not
+    anonymizeFields: ['createdBy.key', 'createdBy.name1', 'createdBy.name2', 'completedBy.key', 'completedBy.name1', 'completedBy.name2'],
+    retention: CLUB_RECORD,
+  },
+  {
     // spec 3.14: a project groups tasks; its only person link is the flat `projectManager` avatar.
     collection: 'projects',
     dataClass: 'content',
