@@ -11,7 +11,7 @@ import { ChatBlockedError } from '@okr/shared-models';
 import { I18nService } from '@okr/shared-i18n';
 import { UploadService } from '@okr/avatar-data-access';
 import { MatrixChatService } from '@okr/chat-data-access';
-import { ArticleBlocksGate, SectionService } from '@okr/cms-section-data-access';
+import { ArticleBlocksGate, ListItemService, SectionService } from '@okr/cms-section-data-access';
 import type { SectionModel } from '@okr/shared-models';
 
 import { openArticleEditor } from './article-editor.loader';
@@ -65,6 +65,7 @@ interface StoreDeps {
   currentUser?: unknown;
   gate?: ReturnType<typeof gateMock>;
   modalController?: { create: ReturnType<typeof vi.fn> };
+  listItemService?: { removeAll: ReturnType<typeof vi.fn> };
 }
 
 function gateMock(open: boolean) {
@@ -80,6 +81,7 @@ function makeStore(sectionService = sectionServiceMock(), deps: StoreDeps = {}):
       SectionStore,
       { provide: AppStore, useValue: appStore },
       { provide: SectionService, useValue: sectionService },
+      { provide: ListItemService, useValue: deps.listItemService ?? { removeAll: vi.fn().mockResolvedValue(undefined) } },
       { provide: UploadService, useValue: {} },
       { provide: MatrixChatService, useValue: deps.chat ?? { isInitialized: false } },
       { provide: ChatStatusService, useValue: deps.chatStatus ?? chatStatusMock() },
@@ -88,7 +90,7 @@ function makeStore(sectionService = sectionServiceMock(), deps: StoreDeps = {}):
       { provide: AlertController, useValue: deps.alertController ?? {} },
       { provide: ToastController, useValue: deps.toastController ?? {} },
       { provide: FirestoreService, useValue: {} },
-      { provide: I18nService, useValue: { translateAll: () => new Proxy({}, { get: (target, key) => (target as Record<PropertyKey, unknown>)[key] ?? (() => 'x') }) } }
+      { provide: I18nService, useValue: { translateAll: () => new Proxy({}, { get: (target, key) => (target as Record<PropertyKey, unknown>)[key] ?? (() => typeof key === 'string' && key.startsWith('list_') ? key : 'x') }) } }
     ]
   });
   return TestBed.inject(SectionStore);
@@ -360,5 +362,70 @@ describe('SectionStore.edit of an article (1.175)', () => {
     await store.edit(article({ journalKey: 'j' }), false);
     expect(openArticleEditor).not.toHaveBeenCalled();
     expect(modalController.create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SectionStore list cascade (1.195)', () => {
+  const list = (groupKey: string, o: object = {}): SectionModel =>
+    ({ okey: 'sL', type: 'list', title: 'L', properties: { groupKey, showCompleted: true, allowClear: true }, ...o }) as unknown as SectionModel;
+
+  /** an alert that is answered with `role` (the confirm helper reads onWillDismiss().role) */
+  function alertAnswering(role: string) {
+    return { create: vi.fn().mockResolvedValue({ present: vi.fn().mockResolvedValue(undefined), onWillDismiss: vi.fn().mockResolvedValue({ role }) }) };
+  }
+  function formController(data: unknown) {
+    return { create: vi.fn().mockResolvedValue({ present: vi.fn(), onWillDismiss: vi.fn().mockResolvedValue({ data, role: 'confirm' }) }) };
+  }
+  function setup(opts: { removeAll?: ReturnType<typeof vi.fn>; data?: unknown } = {}) {
+    const sectionService = sectionServiceMock();
+    const listItemService = { removeAll: opts.removeAll ?? vi.fn().mockResolvedValue(undefined) };
+    const store = makeStore(sectionService, {
+      listItemService,
+      alertController: alertAnswering('confirm'),
+      modalController: opts.data ? formController(opts.data) : undefined,
+      currentUser: { okey: 'u1' },
+    });
+    vi.spyOn(store, 'reload').mockImplementation(() => undefined);
+    vi.spyOn(store, 'reset').mockImplementation(() => undefined);
+    return { store, sectionService, listItemService };
+  }
+
+  it('delete removes the entries of the list first, then the section', async () => {
+    const { store, sectionService, listItemService } = setup();
+    await store.delete(list('gList'), false);
+    expect(listItemService.removeAll).toHaveBeenCalledWith('sL', 'gList', 'p13');
+    expect(sectionService.delete).toHaveBeenCalledTimes(1);
+    expect(listItemService.removeAll.mock.invocationCallOrder[0]).toBeLessThan(sectionService.delete.mock.invocationCallOrder[0]);
+  });
+
+  it('delete keeps the section when the entries cannot be removed', async () => {
+    const { store, sectionService } = setup({ removeAll: vi.fn().mockRejectedValue(new Error('permission-denied')) });
+    await expect(store.delete(list('gList'), false)).rejects.toThrow('permission-denied');
+    expect(sectionService.delete).not.toHaveBeenCalled();
+  });
+
+  it('delete of a non-list section does not touch list entries', async () => {
+    const { store, listItemService } = setup();
+    await store.delete({ okey: 'a1', type: 'article', properties: {} } as unknown as SectionModel, false);
+    expect(listItemService.removeAll).not.toHaveBeenCalled();
+  });
+
+  it('a group change saves the section, then removes the old group\'s entries', async () => {
+    const { store, sectionService, listItemService } = setup({ data: list('gNew') });
+    expect(await store.edit(list('gOld'), false)).toBe('updated-id');
+    expect(listItemService.removeAll).toHaveBeenCalledWith('sL', 'gOld', 'p13');
+    expect(sectionService.update.mock.invocationCallOrder[0]).toBeLessThan(listItemService.removeAll.mock.invocationCallOrder[0]);
+  });
+
+  it('a failed cleanup after a group change keeps the save and shows the specific message', async () => {
+    const { store } = setup({ data: list('gNew'), removeAll: vi.fn().mockRejectedValue(new Error('permission-denied')) });
+    expect(await store.edit(list('gOld'), false)).toBe('updated-id');
+    expect(store.error()).toBe('list_config_clearFailed');
+  });
+
+  it('an unchanged group does not remove entries', async () => {
+    const { store, listItemService } = setup({ data: list('gOld') });
+    await store.edit(list('gOld'), false);
+    expect(listItemService.removeAll).not.toHaveBeenCalled();
   });
 });

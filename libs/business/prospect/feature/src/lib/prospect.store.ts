@@ -1,25 +1,46 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
+import { ActionSheetController, AlertController, ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
+import { of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { ProspectModel, ProspectStatus } from '@okr/shared-models';
-import { debugListLoaded, nameMatches } from '@okr/shared-util-core';
-import { AlertService } from '@okr/shared-util-angular';
+import {
+  ActivityType, AddressCollection, AddressModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
+} from '@okr/shared-models';
+import { DateFormat, debugListLoaded, getSystemQuery, getTodayStr, nameMatches, safeStructuredClone } from '@okr/shared-util-core';
+import {
+  AlertService, createActionSheetButton, createActionSheetOptions, navigateByUrl, okrPrompt,
+} from '@okr/shared-util-angular';
 
 import { PartnerService } from '@okr/business-partner-data-access';
-import { ProspectService } from '@okr/business-prospect-data-access';
-import { PROSPECT_I18N_KEYS, isInPool } from '@okr/business-prospect-util';
+import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
+import {
+  AgentDraft, AgentErrorKind, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
+  isInPool, prospectStage, sortByNextStep, stageChangeText,
+} from '@okr/business-prospect-util';
+import { AddressService } from '@okr/subject-address-data-access';
 
 export type ProspectState = {
   searchTerm: string;
   isRevoking: boolean;
+  stageFilter: ProspectStage | 'all' | 'due' | 'withdrawn';
+  segmentFilter: PartnerSegment | 'all';
+  /** the prospect of the detail page (`prospect/:prospectKey`); '' on the list */
+  prospectKey: string;
 };
+
+/** The prospect's contact data as the agent sheets need it (admins read the vault directly). */
+interface ProspectContacts { emails: string[]; phones: string[] }
 
 const initialState: ProspectState = {
   searchTerm: '',
   isRevoking: false,
+  stageFilter: 'all',
+  segmentFilter: 'all',
+  prospectKey: '',
 };
 
 export const ProspectStore = signalStore(
@@ -29,7 +50,13 @@ export const ProspectStore = signalStore(
     alertService: inject(AlertService),
     prospectService: inject(ProspectService),
     partnerService: inject(PartnerService),
+    marketingAgentService: inject(MarketingAgentService),
+    addressService: inject(AddressService),
     i18nService: inject(I18nService),
+    modalController: inject(ModalController),
+    actionSheetController: inject(ActionSheetController),
+    alertController: inject(AlertController),
+    router: inject(Router),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(PROSPECT_I18N_KEYS),
@@ -43,6 +70,11 @@ export const ProspectStore = signalStore(
     }),
     // Same lookup as the metering ledger: a claim stores a `partnerKey`, and a key is not a
     // name anyone can act on.
+    // the detail page's prospect, live — '' on the list
+    prospectResource: rxResource({
+      params: () => ({ key: store.prospectKey(), currentUser: store.appStore.currentUser() }),
+      stream: ({ params }) => params.key && params.currentUser ? store.prospectService.read(params.key) : of(undefined),
+    }),
     partnersResource: rxResource({
       params: () => ({ currentUser: store.appStore.currentUser() }),
       stream: () => store.partnerService.list(),
@@ -52,14 +84,32 @@ export const ProspectStore = signalStore(
   withComputed((state) => ({
     prospects: computed(() => state.prospectsResource.value() ?? []),
     isLoading: computed(() => state.prospectsResource.isLoading()),
+    prospect: computed(() => state.prospectResource.value()),
+    isProspectLoading: computed(() => state.prospectResource.isLoading()),
     currentUser: computed(() => state.appStore.currentUser()),
     partnerNames: computed(() => new Map(
       (state.partnersResource.value() ?? []).map(p => [p.okey, p.name]))),
   })),
 
   withComputed((state) => ({
-    filteredProspects: computed(() =>
-      state.prospects().filter(p => nameMatches(p.index, state.searchTerm()))),
+    // Withdrawn leads are hidden everywhere except in their own filter.
+    filteredProspects: computed(() => {
+      const filter = state.stageFilter();
+      const segment = state.segmentFilter();
+      const matching = state.prospects().filter(p => {
+        if (!nameMatches(p.index, state.searchTerm())) return false;
+        if (segment !== 'all' && p.segment !== segment) return false;
+        if (filter === 'withdrawn') return p.status === 'withdrawn';
+        if (p.status === 'withdrawn') return false;
+        if (filter === 'all') return true;
+        if (filter === 'due') return isDue(p);
+        return prospectStage(p) === filter;
+      });
+      // «Fällig» is worked from the oldest due date down
+      return filter === 'due' ? sortByNextStep(matching) : matching;
+    }),
+    stageCounts: computed(() => countByStage(state.prospects().filter(p => p.status !== 'withdrawn'))),
+    dueCount: computed(() => state.prospects().filter(p => isDue(p)).length),
     // Not `status === 'open'`: a claim whose three months have elapsed is back in the pool the
     // moment it expires, whether or not anything has rewritten its status (C5 §3). The count in
     // the header has to agree with what a partner's `listProspects` actually returns.
@@ -68,6 +118,10 @@ export const ProspectStore = signalStore(
 
   withMethods((store) => ({
     setSearchTerm(searchTerm: string) { patchState(store, { searchTerm }); },
+
+    setStageFilter(stageFilter: ProspectState['stageFilter']) { patchState(store, { stageFilter }); },
+    setSegmentFilter(segmentFilter: ProspectState['segmentFilter']) { patchState(store, { segmentFilter }); },
+    setProspectKey(prospectKey: string) { patchState(store, { prospectKey }); },
 
     reload() { store.prospectsResource.reload(); },
 
@@ -82,6 +136,64 @@ export const ProspectStore = signalStore(
         case 'expired':   return store.i18n.status_expired();
         case 'withdrawn': return store.i18n.status_withdrawn();
         default:          return store.i18n.status_open();
+      }
+    },
+
+    segmentLabel(segment: PartnerSegment): string {
+      switch (segment) {
+        case 'alumni': return store.i18n.segment_alumni();
+        case 'steg':   return store.i18n.segment_steg();
+        case 'coop':   return store.i18n.segment_coop();
+        case 'kmu':    return store.i18n.segment_kmu();
+        default:       return store.i18n.segment_club();
+      }
+    },
+
+    stageLabels(): Record<ProspectStage, string> {
+      return {
+        new: store.i18n.stage_new(),
+        contacted: store.i18n.stage_contacted(),
+        demo: store.i18n.stage_demo(),
+        trial: store.i18n.stage_trial(),
+        customer: store.i18n.stage_customer(),
+        lost: store.i18n.stage_lost(),
+      };
+    },
+
+    /**
+     * Move a lead to another stage and record it as a `system` entry on its timeline.
+     * `customer` is never client-settable (the rules deny it; it follows an observed conversion).
+     */
+    async setStage(p: ProspectModel, stage: ProspectStage): Promise<void> {
+      if (!isStageChangeable(p)) return;   // converted (or withdrawn): the stage is fixed
+      const from = prospectStage(p);
+      if (from === stage) return;
+      if (stage === 'customer') {
+        store.alertService.error(store.i18n.stage_customer_error());
+        return;
+      }
+      try {
+        await store.prospectService.updateCrm(p, { stage });
+      } catch (error) {
+        console.error('ProspectStore.setStage: stage write failed', error);
+        store.alertService.error(store.i18n.stage_error());
+        return;
+      }
+      // The stage is saved; a missing timeline entry is a separate, lesser failure.
+      const commentKey = await store.prospectService.addActivity(
+        p.okey, 'system', stageChangeText(from, stage, this.stageLabels()), store.appStore.currentUser());
+      if (!commentKey) {
+        console.error(`ProspectStore.setStage: timeline entry for ${p.okey} was not saved`);
+        store.alertService.error(store.i18n.timeline_error());
+      }
+    },
+
+    async setNextStep(p: ProspectModel, text: string, date: string): Promise<void> {
+      try {
+        await store.prospectService.updateCrm(p, { nextStep: text, nextStepDate: date });
+      } catch (error) {
+        console.error('ProspectStore.setNextStep failed', error);
+        store.alertService.error(store.i18n.next_step_error());
       }
     },
 
@@ -112,4 +224,231 @@ export const ProspectStore = signalStore(
       }
     },
   })),
+
+  // spec 1.192 §5.5 / §6.5: create, edit, page and the agent actions
+  withMethods((store) => {
+    const currentUser = () => store.appStore.currentUser();
+
+    /** The plain message of a failed agent call (never the server's technical text). */
+    const agentMessage = (kind: AgentErrorKind): string => {
+      switch (kind) {
+        case 'quota': return store.i18n.agent_error_quota();
+        case 'not_allowed': return store.i18n.agent_error_not_allowed();
+        case 'website': return store.i18n.agent_error_website();
+        case 'url': return store.i18n.agent_error_url();
+        default: return store.i18n.agent_error_other();
+      }
+    };
+
+    /** Wraps a callable so the sheet gets an Error with the plain message. */
+    const runAgent = <T extends AgentDraft>(call: () => Promise<T>) => async (): Promise<T> => {
+      try {
+        return await call();
+      } catch (error) {
+        console.error('ProspectStore: marketing agent call failed', error);
+        throw new Error(agentMessage(error instanceof MarketingAgentError ? error.kind : 'other'));
+      }
+    };
+
+    /** The prospect's live e-mails and phones, favourite first. Admins read `addresses` directly. */
+    const loadContacts = async (p: ProspectModel): Promise<ProspectContacts> => {
+      const query = getSystemQuery(p.tenants[0] ?? store.appStore.tenantId());
+      query.push({ key: 'parentKey', operator: '==', value: `prospect.${p.okey}` });
+      const addresses = await store.appStore.firestoreService.getDataOnce<AddressModel>(AddressCollection, query, 'none');
+      const sorted = [...addresses].sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite));
+      return {
+        emails: sorted.filter(a => a.addressChannel === 'email' && a.email).map(a => a.email),
+        phones: sorted.filter(a => a.addressChannel === 'phone' && a.phone).map(a => a.phone),
+      };
+    };
+
+    const openAgentSheet = async (componentProps: Record<string, unknown>) => {
+      // dynamic: the modal lib is only needed when a sheet opens (and keeps the store ↔ modal edge one-way)
+      const { AgentResultModal } = await import('@okr/business-prospect-ui');
+      const modal = await store.modalController.create({ component: AgentResultModal, componentProps });
+      await modal.present();
+      return modal.onWillDismiss();
+    };
+
+    const pickFromSheet = async <T extends string>(title: string, items: { value: T; label: string; icon: string }[]): Promise<T | undefined> => {
+      const options = createActionSheetOptions(title);
+      const imgixBaseUrl = store.appStore.env.services.imgixBaseUrl;
+      for (const item of items) options.buttons.push(createActionSheetButton(item.value, item.label, imgixBaseUrl, item.icon));
+      options.buttons.push(createActionSheetButton('cancel', store.i18n.cancel(), imgixBaseUrl, 'cancel'));
+      const sheet = await store.actionSheetController.create(options);
+      await sheet.present();
+      const { data } = await sheet.onDidDismiss();
+      const action = data?.action as string | undefined;
+      return action && action !== 'cancel' ? action as T : undefined;
+    };
+
+    /** Opens the Versand composer with the draft, addressed to this prospect alone (spec 1.192 §6.4). */
+    const openFollowUpEditor = async (p: ProspectModel, email: string, subject: string, body: string): Promise<void> => {
+      // the Versand lib is loaded only when a Versand starts: it carries the composer and its editor
+      const { openBulkEmailFlow } = await import('@okr/content-pdf-template-feature');
+      await openBulkEmailFlow({
+        modalController: store.modalController,
+        firestoreService: store.appStore.firestoreService,
+        appStore: store.appStore,
+        tenantId: store.appStore.tenantId(),
+      }, [{ personKey: `prospect.${p.okey}`, name: p.contactName || p.name, email }],
+      undefined, undefined, undefined,
+      { subject, blocks: [{ id: crypto.randomUUID(), type: 'text', html: body }] });
+    };
+
+    return {
+      /**
+       * Edit (or, with an empty okey, create) a prospect in the edit modal and save the result.
+       * `preset` opens the form with some fields already changed (e.g. stage `lost`, which needs a reason).
+       */
+      async edit(p: ProspectModel, readOnly = false, preset: Partial<ProspectModel> = {}): Promise<void> {
+        const { ProspectEditModal } = await import('@okr/business-prospect-ui');
+        const modal = await store.modalController.create({
+          component: ProspectEditModal,
+          componentProps: {
+            prospect: safeStructuredClone({ ...p, ...preset }),
+            tenantId: store.appStore.tenantId(),
+            currentUser: currentUser(),
+            allTags: store.appStore.getTags('prospect'),
+            readOnly,
+          },
+        });
+        await modal.present();
+        const { data, role } = await modal.onWillDismiss<ProspectModel>();
+        if (role !== 'confirm' || !data || readOnly) return;
+        if (!data.okey) {
+          const key = await store.prospectService.createManual(data);
+          if (key) store.prospectsResource.reload();
+          return;
+        }
+        const from = prospectStage(p);
+        try {
+          await store.prospectService.updateCrm(p, data);
+        } catch (error) {
+          console.error('ProspectStore.edit: save failed', error);
+          store.alertService.error(store.i18n.save_error());
+          return;
+        }
+        const to = prospectStage(data);
+        if (from !== to) {
+          const commentKey = await store.prospectService.addActivity(
+            p.okey, 'system', stageChangeText(from, to, store.stageLabels()), currentUser());
+          if (!commentKey) store.alertService.error(store.i18n.timeline_error());
+        }
+      },
+
+      /** A new lead entered by hand (spec 1.192 §5.5): `manual`, stage `new`. */
+      async add(): Promise<void> {
+        const p = new ProspectModel(store.appStore.tenantId());
+        p.okey = '';
+        p.source = 'manual';
+        await this.edit(p);
+      },
+
+      async openPage(p: ProspectModel): Promise<void> {
+        await navigateByUrl(store.router, `/prospect/${p.okey}`);
+      },
+
+      /** Stage picker. `lost` needs a reason, so it goes through the edit modal with the stage preset. */
+      async chooseStage(p: ProspectModel): Promise<void> {
+        if (!isStageChangeable(p)) return;
+        const labels = store.stageLabels();
+        const current = prospectStage(p);
+        const stage = await pickFromSheet<ProspectStage>(store.i18n.as_stage(),
+          PROSPECT_STAGES.filter(s => s !== 'customer' && s !== current).map(s => ({ value: s, label: labels[s], icon: 'flag' })));
+        if (!stage) return;
+        if (stage === 'lost') {
+          await this.edit(p, false, { stage: 'lost' });
+          return;
+        }
+        await store.setStage(p, stage);
+      },
+
+      /** «Notiz / Anruf / Demo erfassen»: one line of text onto the timeline. */
+      async recordActivity(p: ProspectModel, type: Extract<ActivityType, 'note' | 'call' | 'demo'>): Promise<void> {
+        const header = type === 'call' ? store.i18n.record_call() : type === 'demo' ? store.i18n.record_demo() : store.i18n.record_note();
+        const text = (await okrPrompt(store.alertController, header, store.i18n.record_placeholder(),
+          store.i18n.record_ok(), store.i18n.cancel()))?.trim();
+        if (!text) return;
+        const key = await store.prospectService.addActivity(p.okey, type, text, currentUser());
+        if (!key) store.alertService.error(store.i18n.activity_error());
+      },
+
+      async summarize(p: ProspectModel): Promise<void> {
+        if (!isAgentAllowed(p)) return;
+        const { data, role } = await openAgentSheet({
+          mode: 'summary', prospect: p,
+          run: runAgent(() => store.marketingAgentService.summarize(p.okey)),
+        });
+        if (role !== 'confirm' || !data?.summary) return;
+        try {
+          await store.prospectService.updateCrm(p, { summary: data.summary, summaryAt: getTodayStr(DateFormat.StoreDateTime) });
+        } catch (error) {
+          console.error('ProspectStore.summarize: save failed', error);
+          store.alertService.error(store.i18n.save_error());
+        }
+      },
+
+      async draftFollowUp(p: ProspectModel): Promise<void> {
+        if (!isAgentAllowed(p)) return;
+        const { emails } = await loadContacts(p);
+        // without an e-mail the draft could not be sent: do not spend agent quota on it
+        if (emails.length === 0) {
+          await store.alertService.notify(store.i18n.agent_title_follow_up(), store.i18n.agent_no_email());
+          return;
+        }
+        const kindLabels: Record<FollowUpKind, string> = {
+          'after-demo': store.i18n.kind_after_demo(),
+          'after-call': store.i18n.kind_after_call(),
+          'reminder': store.i18n.kind_reminder(),
+        };
+        const kind = await pickFromSheet<FollowUpKind>(store.i18n.kind_title(),
+          FOLLOW_UP_KINDS.map(k => ({ value: k, label: kindLabels[k], icon: 'mail' })));
+        if (!kind) return;
+        const { data, role } = await openAgentSheet({
+          mode: 'followUp', prospect: p, hasEmail: true,
+          run: runAgent(() => store.marketingAgentService.draftFollowUp(p.okey, kind)),
+        });
+        if (role !== 'confirm' || !data) return;
+        await openFollowUpEditor(p, emails[0], data.subject ?? '', data.body ?? '');
+      },
+
+      async enrichFromWebsite(p: ProspectModel): Promise<void> {
+        if (!isAgentAllowed(p)) return;
+        const url = (await okrPrompt(store.alertController, store.i18n.agent_url_title(), store.i18n.agent_url_placeholder(),
+          store.i18n.agent_continue(), store.i18n.cancel(), p.website, 'text'))?.trim();
+        if (!url) return;
+        const contacts = await loadContacts(p);
+        const { data, role } = await openAgentSheet({
+          mode: 'website', prospect: p, knownEmails: contacts.emails, knownPhones: contacts.phones,
+          run: runAgent(() => store.marketingAgentService.enrichFromWebsite(p.okey, url)),
+        });
+        if (role !== 'confirm' || !data) return;
+        const choice = data as EnrichmentChoice;
+        if (Object.keys(choice.fields).length > 0) {
+          try {
+            await store.prospectService.updateCrm(p, { ...choice.fields, enrichedAt: getTodayStr(DateFormat.StoreDateTime) } as Partial<ProspectModel>);
+          } catch (error) {
+            console.error('ProspectStore.enrichFromWebsite: save failed', error);
+            store.alertService.error(store.i18n.save_error());
+          }
+        }
+        // contact data goes through AddressService (favourite handling, index), parentKey `prospect.<okey>`
+        const tenantId = p.tenants[0] ?? store.appStore.tenantId();
+        const newContacts: { channel: 'email' | 'phone'; value: string; first: boolean }[] = [];
+        if (choice.email) newContacts.push({ channel: 'email', value: choice.email, first: contacts.emails.length === 0 });
+        if (choice.phone) newContacts.push({ channel: 'phone', value: choice.phone, first: contacts.phones.length === 0 });
+        for (const c of newContacts) {
+          const address = new AddressModel(tenantId);
+          address.parentKey = `prospect.${p.okey}`;
+          address.addressChannel = c.channel;
+          if (c.channel === 'email') address.email = c.value; else address.phone = c.value;
+          address.isFavorite = c.first;
+          address.isArchived = false;
+          const key = await store.addressService.create(address, currentUser());
+          if (!key) store.alertService.error(store.i18n.contact_error());
+        }
+      },
+    };
+  }),
 );

@@ -16,6 +16,7 @@ import { BexioIndex, PERSON_I18N_KEYS } from '@okr/subject-person-util';
 import { ORG_EDIT_MODAL } from '@okr/subject-org-ui';
 import { createFavoriteAddress } from '@okr/subject-address-util';
 import { PersonService } from '@okr/subject-person-data-access';
+import { AddressService } from '@okr/subject-address-data-access';
 import { PersonEditModal } from './person-edit.modal';
 import { OrgService } from '@okr/subject-org-data-access';
 import { MembershipService } from '@okr/relationship-membership-data-access';
@@ -55,6 +56,7 @@ export const PersonBexioStore = signalStore(
     toastController: inject(ToastController),
     i18nService: inject(I18nService),
     personService: inject(PersonService),
+    addressService: inject(AddressService),
     orgService: inject(OrgService),
     membershipService: inject(MembershipService),
     orgEditModal: inject(ORG_EDIT_MODAL, { optional: true }),
@@ -551,7 +553,8 @@ export const PersonBexioStore = signalStore(
       if (item.bx_email) {
         const email = addresses.find(a => a.addressChannel === 'email' && a.isFavorite);
         if (email) {
-          await store.firestoreService.updateModel<AddressModel>(AddressCollection, { ...email, email: item.bx_email }, false, undefined, undefined, currentUser);
+          // via AddressService: a row shared with another tenant forks instead of changing for it (spec 1.193)
+          await store.addressService.update({ ...email, email: item.bx_email }, currentUser);
         } else {
           await this.saveAddress(createFavoriteAddress('email', usage, item.bx_email, store.tenantId()), avatarKey);
         }

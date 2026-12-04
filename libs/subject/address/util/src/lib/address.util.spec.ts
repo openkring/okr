@@ -3,7 +3,7 @@ import { AddressModel, DirectoryEntry, UserModel } from '@okr/shared-models';
 import { getCountryName } from '@okr/shared-util-core';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
-import { browseUrl, createFavoriteEmailAddress, createFavoritePhoneAddress, createFavoriteWebAddress, createPostalAddress, createFavoritePostalAddress, directoryEntryToAddress, getAddressIndex, getDirectoryPostalAddress, getWebUrl, loginEmailDivergence, normalizeAddressValue, openExternalUrl, readsAddressVault, shouldBecomeFavorite, stringifyAddress, stringifyPostalAddress } from './address.util';
+import { browseUrl, createFavoriteEmailAddress, createFavoritePhoneAddress, createFavoriteWebAddress, createPostalAddress, createFavoritePostalAddress, directoryEntryToAddress, isOwnAddress, isSharedRow, mustForkOnEdit, getAddressIndex, getDirectoryPostalAddress, getWebUrl, loginEmailDivergence, normalizeAddressValue, openExternalUrl, readsAddressVault, shouldBecomeFavorite, stringifyAddress, stringifyPostalAddress } from './address.util';
 
 // Mock all external dependencies
 vi.mock('@capacitor/browser', () => ({ Browser: { open: vi.fn() } }));
@@ -496,5 +496,72 @@ describe('loginEmailDivergence', () => {
     expect(loginEmailDivergence(fav(), undefined, 'old@b.ch')).toBeUndefined();
     expect(loginEmailDivergence(fav(), 'p1', undefined)).toBeUndefined();
     expect(loginEmailDivergence(fav({ email: '' }), 'p1', 'old@b.ch')).toBeUndefined();
+  });
+});
+
+describe('isSharedRow', () => {
+  it('is true when another tenant holds the row', () => {
+    expect(isSharedRow({ addressChannel: 'email', tenants: ['scs', 'la21staefa'] }, 'scs')).toBe(true);
+  });
+  it('is false for a row of one tenant', () => {
+    expect(isSharedRow({ addressChannel: 'email', tenants: ['scs'] }, 'scs')).toBe(false);
+  });
+  it('is false for a postal row', () => {
+    expect(isSharedRow({ addressChannel: 'postal', tenants: ['scs', 'la21staefa'] }, 'scs')).toBe(false);
+  });
+});
+
+describe('isOwnAddress', () => {
+  it('matches the user\'s own person', () => {
+    expect(isOwnAddress({ parentKey: 'person.p1' }, { personKey: 'p1' })).toBe(true);
+  });
+  it('is false for another person', () => {
+    expect(isOwnAddress({ parentKey: 'person.p2' }, { personKey: 'p1' })).toBe(false);
+  });
+  it('is false for an empty personKey or no user', () => {
+    expect(isOwnAddress({ parentKey: 'person.' }, { personKey: '' })).toBe(false);
+    expect(isOwnAddress({ parentKey: 'person.p1' }, undefined)).toBe(false);
+  });
+});
+
+describe('mustForkOnEdit', () => {
+  const stored = { addressChannel: 'email', tenants: ['scs', 'la21staefa'], parentKey: 'person.p2', email: 'a@x.ch' } as AddressModel;
+  it('forks a shared row whose value changes', () => {
+    expect(mustForkOnEdit(stored, { ...stored, email: 'b@x.ch' }, 'scs', { personKey: 'p1' })).toBe(true);
+  });
+  it('does not fork when only the label or favorite changes', () => {
+    expect(mustForkOnEdit(stored, { ...stored, isFavorite: true, tags: 'x' }, 'scs', { personKey: 'p1' })).toBe(false);
+  });
+  it('does not fork when the value differs only by case', () => {
+    expect(mustForkOnEdit(stored, { ...stored, email: 'A@X.ch' }, 'scs', { personKey: 'p1' })).toBe(false);
+  });
+  it('does not fork for the owner or an unshared row', () => {
+    expect(mustForkOnEdit(stored, { ...stored, email: 'b@x.ch' }, 'scs', { personKey: 'p2' })).toBe(false);
+    expect(mustForkOnEdit({ ...stored, tenants: ['scs'] }, { ...stored, email: 'b@x.ch' }, 'scs', { personKey: 'p1' })).toBe(false);
+  });
+  it('forks when the value is cleared', () => {
+    expect(mustForkOnEdit(stored, { ...stored, email: '' }, 'scs', { personKey: 'p1' })).toBe(true);
+  });
+  describe('phone', () => {
+    const phone = { addressChannel: 'phone', tenants: ['scs', 'la21staefa'], parentKey: 'person.p2', phone: '079 123 45 67' } as AddressModel;
+    it('does not fork on a formatting-only change', () => {
+      expect(mustForkOnEdit(phone, { ...phone, phone: '+41791234567' }, 'scs', { personKey: 'p1' })).toBe(false);
+    });
+    it('forks when an identity-less fragment changes', () => {
+      const fragment = { ...phone, phone: '1234' };
+      expect(mustForkOnEdit(fragment, { ...fragment, phone: '1235' }, 'scs', { personKey: 'p1' })).toBe(true);
+    });
+    it('does not fork when an identity-less fragment only changes spacing', () => {
+      const fragment = { ...phone, phone: '1234' };
+      expect(mustForkOnEdit(fragment, { ...fragment, phone: '12 34' }, 'scs', { personKey: 'p1' })).toBe(false);
+    });
+    it('forks when a fragment becomes a full number', () => {
+      const fragment = { ...phone, phone: '1234' };
+      expect(mustForkOnEdit(fragment, { ...fragment, phone: '079 123 45 67' }, 'scs', { personKey: 'p1' })).toBe(true);
+    });
+  });
+  it('never forks a postal row, even when its value changes', () => {
+    const postal = { addressChannel: 'postal', tenants: ['scs', 'la21staefa'], parentKey: 'person.p2', zipCode: '8712', city: 'Stäfa' } as AddressModel;
+    expect(mustForkOnEdit(postal, { ...postal, city: 'Uerikon' }, 'scs', { personKey: 'p1' })).toBe(false);
   });
 });

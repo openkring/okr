@@ -7,7 +7,7 @@ import { coerceBoolean, safeStructuredClone } from "@okr/shared-util-core";
 import { I18nService } from "@okr/shared-i18n";
 
 import { AddressForm } from "@okr/subject-address-ui";
-import { ADDRESSES_I18N_KEYS, AddressesI18n } from "@okr/subject-address-util";
+import { ADDRESSES_I18N_KEYS, AddressesI18n, isOwnAddress, isSharedRow } from "@okr/subject-address-util";
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { AppStore } from '@okr/shared-feature';
 
@@ -37,6 +37,7 @@ import { AppStore } from '@okr/shared-feature';
             [addressChannels]="addressChannels()"
             [addressUsages]="addressUsages()"
             [tenantId]="tenantId()"
+            [sharedHint]="sharedHint()"
             (dirty)="formDirty.set($event)"
             (valid)="formValid.set($event)"
           />
@@ -71,6 +72,11 @@ export class AddressEditModal {
 
   // derived signals
   protected readonly headerTitle = computed(() => this.getTitleLabel(this.isReadOnly(), this.address().okey));
+  /** Shown when other tenants hold this row too: an edit or delete forks it for this tenant only. */
+  protected readonly sharedHint = computed(() => {
+    const address = this.address();
+    return isSharedRow(address, this.tenantId()) && !isOwnAddress(address, this.currentUser()) ? this.i18n.shared_row_hint() : '';
+  });
   protected showConfirmation = computed(() => this.formValid() && this.formDirty());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.i18n.cancel(), save: this.i18n.save()} as ChangeConfirmationI18n));
 

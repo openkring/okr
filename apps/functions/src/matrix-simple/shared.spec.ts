@@ -11,6 +11,7 @@ import {
   isProtectedRoomAlias,
   loadRoomFacts,
   markerFromRoomState,
+  serverHostname,
   mayPinForAll,
   muteBlocksPush,
   needsScopeRefresh,
@@ -131,6 +132,15 @@ describe('askRoomsToLeave', () => {
 describe('markerFromRoomState', () => {
   const marker = (content: unknown, state_key = '') => ({ type: 'org.okr.tenant', state_key, content });
 
+  it('honours a uhu marker only when @bk2-bot wrote it (ruling R12)', () => {
+    const uhu = (sender: string) => ({ ...marker({ tenants: ['uhu'] }), sender });
+    const bot = `@bk2-bot:${serverHostname()}`;
+    expect(markerFromRoomState([uhu(bot)], bot)).toEqual(['uhu']);
+    expect(markerFromRoomState([uhu(`@anna:${serverHostname()}`)], bot)).toEqual([]);
+    // no bot id (whoami failed or not asked): no uhu entry counts
+    expect(markerFromRoomState([uhu(bot)])).toEqual([]);
+  });
+
   it('reads the tenants of the marker event', () => {
     expect(markerFromRoomState([{ type: 'm.room.create', state_key: '', content: {} }, marker({ tenants: ['elab'] })]))
       .toEqual(['elab']);
@@ -153,6 +163,15 @@ describe('pusherAdmitsRoom', () => {
     expect(pusherAdmitsRoom(['scs'], 'scs')).toBe(true);
     expect(pusherAdmitsRoom(['scs', 'kring'], 'kring')).toBe(true);
     expect(pusherAdmitsRoom(['scs'], 'kwa')).toBe(false);
+  });
+
+  it('delivers a UHU DM (marker `uhu`) to every app of its members (ruling R12)', () => {
+    expect(pusherAdmitsRoom(['uhu'], 'scs')).toBe(true);
+    expect(pusherAdmitsRoom(['uhu'], 'p13')).toBe(true);
+  });
+
+  it('keeps a UHU DM out of every tenant admin\'s reach', () => {
+    expect(roomAdmitsTenant(['uhu'], ['scs', 'p13'])).toBe(false);
   });
 
   it('delivers to nobody when the marker is deliberately empty', () => {

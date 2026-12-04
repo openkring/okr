@@ -195,10 +195,8 @@
       "skipped": "Nicht im Brief, weil kein PDF:"
     },
     "events": {
-      "label": "Anlässe",
-      "placeholder": "Wähle Anlässe, zu denen sich die Empfänger anmelden können",
-      "reach_warning": "{count} Empfänger sind nicht in der Gruppe von «{eventName}» und können sich über den Link trotzdem anmelden.",
-      "remove": "Anlass entfernen"
+      "gone": "Eine Anmeldung fragt nach einem Anlass, der nicht mehr zur Anmeldung offen ist. Wähle im Block einen anderen.",
+      "reach_warning": "{count} Empfänger sind nicht in der Gruppe von «{eventName}» und können sich über den Link trotzdem anmelden."
     },
     "post": {
       "title": "Post",
@@ -423,7 +421,8 @@
       "title": "Zustellung",
       "empty": "Niemand auf diesem Weg.",
       "unknown_person": "Unbekannte Person",
-      "household": "Haushalt"
+      "household": "Haushalt",
+      "prospect": "Interessent"
     },
     "events": {
       "title": "Antworten",
@@ -458,6 +457,7 @@
     },
     "action": {
       "person": "Person anzeigen",
+      "prospect": "Interessent öffnen",
       "call": "Anrufen",
       "email": "E-Mail schreiben",
       "log": "Versandprotokoll",

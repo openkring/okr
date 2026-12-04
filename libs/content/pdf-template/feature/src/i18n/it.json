@@ -195,10 +195,8 @@
       "skipped": "Non nella lettera, perché non è un PDF:"
     },
     "events": {
-      "label": "Eventi",
-      "placeholder": "Scegli gli eventi a cui i destinatari possono iscriversi",
-      "reach_warning": "{count} destinatari non fanno parte del gruppo di «{eventName}» e possono comunque iscriversi tramite il link.",
-      "remove": "Rimuovi l'evento"
+      "gone": "Un blocco di iscrizione riguarda un evento che non è più aperto alle iscrizioni. Scegline un altro nel blocco.",
+      "reach_warning": "{count} destinatari non fanno parte del gruppo di «{eventName}» e possono comunque iscriversi tramite il link."
     },
     "post": {
       "title": "Posta",
@@ -423,7 +421,8 @@
       "title": "Consegna",
       "empty": "Nessuno su questo canale.",
       "unknown_person": "Persona sconosciuta",
-      "household": "Nucleo familiare"
+      "household": "Nucleo familiare",
+      "prospect": "Potenziale cliente"
     },
     "events": {
       "title": "Risposte",
@@ -458,6 +457,7 @@
     },
     "action": {
       "person": "Mostra persona",
+      "prospect": "Apri il potenziale cliente",
       "call": "Chiama",
       "email": "Scrivi e-mail",
       "log": "Registro d'invio",

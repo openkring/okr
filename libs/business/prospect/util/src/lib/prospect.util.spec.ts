@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ProspectModel } from '@okr/shared-models';
+import { ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
 import {
+  CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isStageChangeable, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
+  agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep,
 } from './prospect.util';
 
 const TODAY = '20260807';
@@ -147,5 +149,129 @@ describe('row-level visibility (§5)', () => {
 describe('retention (§7) — 24 months from last contact', () => {
   it('is two years out', () => {
     expect(retentionDueDate('20260807')).toBe('20280807');
+  });
+});
+
+describe('CRM helpers (1.192)', () => {
+  it('prospectStage: legacy doc without stage is new; converted is customer', () => {
+    const legacy = prospect();
+    delete (legacy as Partial<ProspectModel>).stage;
+    expect(prospectStage(legacy)).toBe('new');
+    expect(prospectStage(prospect({ status: 'converted', stage: 'demo' }))).toBe('customer');
+    expect(prospectStage(prospect({ stage: 'trial' }))).toBe('trial');
+  });
+
+  it('isDue', () => {
+    const today = '20260807';
+    expect(isDue(prospect({ nextStepDate: '20260806' }), today)).toBe(true);
+    expect(isDue(prospect({ nextStepDate: today }), today)).toBe(true);
+    expect(isDue(prospect({ nextStepDate: '20260808' }), today)).toBe(false);
+    expect(isDue(prospect({ nextStepDate: '' }), today)).toBe(false);
+    expect(isDue(prospect({ nextStepDate: '20260806', status: 'withdrawn' }), today)).toBe(false);
+    expect(isDue(prospect({ nextStepDate: '20260806', stage: 'lost' }), today)).toBe(false);
+    expect(isDue(prospect({ nextStepDate: '20260806', isArchived: true }), today)).toBe(false);
+  });
+
+  it('isAgentAllowed', () => {
+    expect(isAgentAllowed(prospect({ status: 'withdrawn' }))).toBe(false);
+    expect(isAgentAllowed(prospect({ isArchived: true }))).toBe(false);
+    expect(isAgentAllowed(prospect())).toBe(true);
+  });
+
+  it('isStageChangeable: a converted lead keeps its stage', () => {
+    expect(isStageChangeable(prospect())).toBe(true);
+    expect(isStageChangeable(prospect({ stage: 'demo' }))).toBe(true);
+    expect(isStageChangeable(prospect({ status: 'converted' }))).toBe(false);
+    expect(isStageChangeable(prospect({ status: 'converted', stage: 'trial' }))).toBe(false);
+    expect(isStageChangeable(prospect({ status: 'withdrawn' }))).toBe(false);
+    expect(isStageChangeable(prospect({ isArchived: true }))).toBe(false);
+  });
+
+  it('countByStage', () => {
+    const counts = countByStage([
+      prospect(), prospect({ stage: 'demo' }), prospect({ stage: 'demo' }),
+      prospect({ status: 'converted' }), prospect({ stage: 'lost' }),
+    ]);
+    expect(counts.new).toBe(1);
+    expect(counts.demo).toBe(2);
+    expect(counts.customer).toBe(1);
+    expect(counts.lost).toBe(1);
+    expect(counts.trial).toBe(0);
+    expect(Object.keys(counts)).toEqual([...PROSPECT_STAGES]);
+  });
+
+  it('stageChangeText', () => {
+    const labels: Record<ProspectStage, string> = {
+      new: 'Neu', contacted: 'Kontaktiert', demo: 'Demo', trial: 'Trial', customer: 'Kunde', lost: 'Verloren',
+    };
+    expect(stageChangeText('demo', 'trial', labels)).toBe('Stufe: Demo → Trial');
+  });
+
+  it('CRM_EDITABLE_FIELDS is the agreed list', () => {
+    expect(CRM_EDITABLE_FIELDS).toEqual([
+      'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
+      'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
+    ]);
+  });
+});
+
+describe('marketing agent helpers (spec 1.192 §6)', () => {
+  it('maps callable error codes to message kinds', () => {
+    expect(agentErrorKind('functions/resource-exhausted')).toBe('quota');
+    expect(agentErrorKind('failed-precondition')).toBe('not_allowed');
+    expect(agentErrorKind('functions/permission-denied')).toBe('not_allowed');
+    expect(agentErrorKind('functions/unavailable', 'summarize')).toBe('other');
+    expect(agentErrorKind(undefined)).toBe('other');
+  });
+
+  it('reads an unreadable website as a website error, never as «nicht möglich»', () => {
+    for (const reason of ['blocked', 'too-large', 'content-type', 'robots']) {
+      expect(agentErrorKind('functions/failed-precondition', 'enrichFromWebsite', reason)).toBe('website');
+    }
+    expect(agentErrorKind('functions/unavailable', 'enrichFromWebsite', 'unreachable')).toBe('website');
+  });
+
+  it('keeps the caller gate and an assistant outage apart from the website', () => {
+    // caller.ts: withdrawn or archived lead, no reason
+    expect(agentErrorKind('functions/failed-precondition', 'enrichFromWebsite')).toBe('not_allowed');
+    // ops.ts: Gemini down, no reason
+    expect(agentErrorKind('functions/unavailable', 'enrichFromWebsite')).toBe('other');
+    expect(agentErrorKind('functions/failed-precondition', 'summarize', 'blocked')).toBe('not_allowed');
+  });
+
+  it('maps an invalid website address to its own message', () => {
+    expect(agentErrorKind('functions/invalid-argument', 'enrichFromWebsite')).toBe('url');
+    expect(agentErrorKind('functions/invalid-argument', 'draftFollowUp')).toBe('other');
+  });
+
+  it('offers only new, non-empty suggestions', () => {
+    const p = prospect({ city: 'Stäfa', website: '' });
+    const rows = enrichmentRows(p, { fields: { name: 'Turnverein Musterhausen', city: 'Uster', website: 'https://tv.ch', orgSize: ' ' } });
+    expect(rows).toEqual([
+      { field: 'city', oldValue: 'Stäfa', newValue: 'Uster' },
+      { field: 'website', oldValue: '', newValue: 'https://tv.ch' },
+    ]);
+  });
+
+  it('skips an e-mail or phone the prospect already has', () => {
+    const p = prospect();
+    expect(enrichmentRows(p, { fields: {}, email: 'Info@TV.ch', phone: '044 123 45 67' }, ['info@tv.ch'], ['0441234567'])).toEqual([]);
+    expect(enrichmentRows(p, { fields: {}, email: 'praesi@tv.ch' }, ['info@tv.ch'])).toEqual([
+      { field: 'email', oldValue: 'info@tv.ch', newValue: 'praesi@tv.ch' },
+    ]);
+  });
+
+  it('splits accepted rows into fields and contact data', () => {
+    expect(enrichmentChoice([
+      { field: 'city', oldValue: '', newValue: 'Uster' },
+      { field: 'email', oldValue: '', newValue: 'a@b.ch' },
+      { field: 'phone', oldValue: '', newValue: '044' },
+    ])).toEqual({ fields: { city: 'Uster' }, email: 'a@b.ch', phone: '044' });
+  });
+
+  it('sorts by next step date, overdue first, undated last', () => {
+    const ps = [prospect({ okey: 'a', name: 'B', nextStepDate: '' }), prospect({ okey: 'b', name: 'A', nextStepDate: '20260901' }),
+      prospect({ okey: 'c', name: 'C', nextStepDate: '20260801' })];
+    expect(sortByNextStep(ps).map(p => p.okey)).toEqual(['c', 'b', 'a']);
   });
 });

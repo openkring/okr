@@ -4,7 +4,7 @@ import { BehaviorSubject, Observable, Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 
 import { MatrixMessage, MatrixRoom, TypingNotification } from '@okr/shared-models';
-import { debugMessage } from '@okr/shared-util-core';
+import { debugMessage, matrixBotUserId, trustUhuMarker } from '@okr/shared-util-core';
 import { effectiveUnreadCount, flaggedUnreadFrom, isRoomClassifiable, MATRIX_FAVOURITE_TAG, MARKED_UNREAD_EVENT, OKR_TENANT_EVENT, UNREAD_FROM_EVENT } from '@okr/chat-util';
 import { AvatarService } from '@okr/avatar-data-access';
 
@@ -381,7 +381,8 @@ export class MatrixRoomListService {
     const marker = state?.getStateEvents(OKR_TENANT_EVENT, '');
     if (!marker) return undefined;
     const tenants = marker.getContent()?.['tenants'];
-    return Array.isArray(tenants) ? tenants as string[] : undefined;
+    // A `uhu` entry counts only when @bk2-bot wrote the marker (ruling R12): a self-set `uhu` is dropped.
+    return Array.isArray(tenants) ? trustUhuMarker(tenants as string[], marker.getSender() ?? undefined, matrixBotUserId(this.client?.getDomain() ?? '')) : undefined;
   }
 
   /** Matrix user id that created the room (`m.room.create` sender); undefined before state arrives. */

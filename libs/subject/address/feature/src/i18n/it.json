@@ -401,5 +401,6 @@
       "past": "Indirizzo precedente",
       "archived": "Rimosso"
     }
-  }
+  },
+  "shared_row_hint": "Anche altri club usano questo dato. Se cambi il valore o lo elimini, vale solo per il tuo club. Tutte le altre modifiche le vedono anche gli altri club."
 }

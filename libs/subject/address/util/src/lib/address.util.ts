@@ -5,7 +5,7 @@ import { ToastController } from '@ionic/angular/lazy';
 import { AddressModel, DirectoryEntry, isSensitiveScalarChannel, UserModel } from '@okr/shared-models';
 import { copyToClipboard, formatIban, formatPhoneNumber, IbanFormat, showToast } from '@okr/shared-util-angular';
 import { isSyntheticLoginEmail } from '@okr/user-util';
-import { die, getCountryName, isType, pickCurrentFavoritePostal, replaceEndingSlash, replaceSubstring } from '@okr/shared-util-core';
+import { addressIdentity, addressValueKey, die, getCountryName, isType, pickCurrentFavoritePostal, replaceEndingSlash, replaceSubstring } from '@okr/shared-util-core';
 
 /*-------------------------- address visibility ------------------------------*/
 
@@ -22,6 +22,42 @@ export function readsAddressVault(user: UserModel | undefined, parentKey: string
     || user?.roles?.['admin'] === true
     || user?.roles?.['memberAdmin'] === true;
   return isOwner || isPrivileged;
+}
+
+/**
+ * Whether the row is also held by another tenant (spec 1.193). Postal rows never count: they carry
+ * all clubs of their person and are archived, not forked.
+ */
+export function isSharedRow(address: Pick<AddressModel, 'addressChannel' | 'tenants'>, tenantId: string): boolean {
+  if (address.addressChannel === 'postal') return false;
+  return (address.tenants ?? []).some((tenant) => tenant !== tenantId);
+}
+
+/**
+ * Whether an edit must fork the shared row (spec 1.193, D-AD-6). Only a changed VALUE forks: equal
+ * values converge into one row by the merge trigger, so a fork that keeps the value would be merged
+ * straight back. Compared against the freshly read stored row; where either side has no identity, the raw value
+ * fields decide (`addressValueKey`). The owner edits the shared row itself.
+ */
+export function mustForkOnEdit(
+  stored: Pick<AddressModel, 'addressChannel' | 'tenants' | 'parentKey'> & Partial<AddressModel>,
+  edited: Partial<AddressModel>,
+  tenantId: string,
+  currentUser?: Pick<UserModel, 'personKey'>,
+): boolean {
+  if (!isSharedRow(stored, tenantId) || isOwnAddress(stored, currentUser)) return false;
+  const before = addressIdentity(stored);
+  const after = addressIdentity(edited);
+  // no identity on either side (a phone fragment, a cleared value): compare what the fields carry,
+  // so a value edit on such a row still forks instead of reaching every tenant
+  if (before === undefined || after === undefined) return addressValueKey(stored) !== addressValueKey(edited);
+  return before !== after;
+}
+
+/** Whether the address belongs to the signed-in user's own person. */
+export function isOwnAddress(address: Pick<AddressModel, 'parentKey'>, currentUser?: Pick<UserModel, 'personKey'>): boolean {
+  const personKey = currentUser?.personKey;
+  return !!personKey && address.parentKey === `person.${personKey}`;
 }
 
 /**

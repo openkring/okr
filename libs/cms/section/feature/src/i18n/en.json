@@ -184,6 +184,7 @@
         "divider": "Divider",
         "space": "Space",
         "events": "Events",
+        "registration": "Registration",
         "unknown": "Unknown block"
       },
       "library": {
@@ -407,6 +408,18 @@
           "choose": "No calendar chosen yet",
           "later": "The next events appear here.",
           "none": "There are no upcoming events in this calendar at the moment. Without events this block is left out of the email."
+        },
+        "registration": {
+          "helper": "Every person gets their own button in their email to sign up for this event or decline.",
+          "event": "Event",
+          "eventMissing": "Choose an event. Without one you cannot send the email.",
+          "eventGone": "This event is no longer open for registration. Choose another one.",
+          "text": {
+            "label": "Text above the event",
+            "helper": "Leave empty if nothing should appear above the event."
+          },
+          "choose": "No event chosen yet",
+          "button": "Sign up or decline"
         }
       },
       "button": {
@@ -2014,7 +2027,7 @@
     "list": {
       "label": "List",
       "edit": "Change list configuration",
-      "description": "A list presentation of BOM objects (e.g. people, boats, events)"
+      "description": "A shared list to tick off, e.g. a shopping list for a group"
     },
     "map": {
       "label": "Map",
@@ -2166,6 +2179,10 @@
     "files": {
       "label": "Files",
       "description": "A saved file view of a folder"
+    },
+    "uhu-library": {
+      "label": "Help library (UHU)",
+      "description": "Guides and videos from the «Users help users» help library, as cards"
     }
   },
   "sankey": {
@@ -2450,7 +2467,8 @@
     "iframeHostNotAllowed": "The app cannot show this page. OpenStreetMap, YouTube and Vimeo are allowed.",
     "iframeHeightInvalid": "Choose one of the heights.",
     "locationKeys": "Choose the places from the list.",
-    "pinFields": "Choose what the pins show."
+    "pinFields": "Choose what the pins show.",
+    "mailRegistrations": "An email can ask about at most 20 events."
   },
   "advent": {
     "label": "Advent calendar",
@@ -3007,5 +3025,70 @@
     "label": "File view",
     "title": "File view",
     "subtitle": "Shows the files of a folder, with fixed filters if you like."
+  },
+  "list": {
+    "label": "List",
+    "add": {
+      "name": "newItem",
+      "label": "New entry",
+      "placeholder": "What should go on the list?",
+      "helper": "Press Enter to add the entry.",
+      "button": "Add"
+    },
+    "empty": "The list is still empty.",
+    "membersOnly": "This list is only visible to members of the group.",
+    "doneHeader": "Done",
+    "clear": {
+      "label": "Remove completed",
+      "confirm": "Do you want to remove all completed entries from the list?"
+    },
+    "rename": {
+      "label": "Rename",
+      "placeholder": "New text"
+    },
+    "delete": "Remove",
+    "toggle": "Tick off or reopen",
+    "more": "More actions",
+    "error": "That did not work. The entry may have been changed in the meantime. Please try again.",
+    "config": {
+      "title": "List settings",
+      "subtitle": "Who sees the list and what members can do with it.",
+      "group": {
+        "all": "All members",
+        "helper": "Only members of this group see and edit the list. Without a group, every signed-in member can take part.",
+        "clear": "All members"
+      },
+      "showCompleted": {
+        "label": "Show completed entries",
+        "helper": "Ticked entries stay visible in a section of their own."
+      },
+      "allowClear": {
+        "label": "Allow removing completed entries",
+        "helper": "Members can take all completed entries off the list with one click."
+      },
+      "changeGroup": "If you change the group, the existing entries will be deleted. Do you want to continue?",
+      "clearFailed": "The list has been saved, but the entries of the previous group could not be removed. The new group does not see them."
+    }
+  },
+  "uhu-library": {
+    "label": "Help library (UHU)",
+    "title": "Help library configuration",
+    "subtitle": "Shows entries from the «Users help users» help library.",
+    "topics": {
+      "label": "Topics",
+      "helper": "Shows only entries on these topics. With none selected, all topics appear."
+    },
+    "sort": {
+      "label": "Order",
+      "helper": "Which entries come first.",
+      "newest": "Newest first",
+      "best": "Best rated first"
+    },
+    "max": {
+      "label": "Number of entries",
+      "placeholder": "6",
+      "helper": "At most this many entries are shown."
+    },
+    "off": "The help library is not switched on in this app, so this section stays empty for everyone."
   }
 }

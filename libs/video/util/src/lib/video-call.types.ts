@@ -11,7 +11,11 @@ export type VideoCallRefused = { ok: false; reason: VideoCallRefusal };
 /** A Jitsi pass for one participant of one call. */
 export type VideoCallPass = { domain: string; roomName: string; jwt: string };
 
-export type StartVideoCallRequest = { inviteeKeys?: string[]; origin: 'person' | 'chat'; matrixRoomId?: string };
+/**
+ * `uhuRequestKey` (spec 1.188, O12): a call between the two parties of an accepted «Users help users» request —
+ * `inviteeKeys` is exactly the other party; no `video` add-on is needed in either club.
+ */
+export type StartVideoCallRequest = { inviteeKeys?: string[]; origin: 'person' | 'chat'; matrixRoomId?: string; uhuRequestKey?: string };
 export type StartVideoCallResponse =
   | ({ ok: true; callId: string; rungKeys: string[]; ringLimitExceeded: boolean } & VideoCallPass)
   | VideoCallRefused;

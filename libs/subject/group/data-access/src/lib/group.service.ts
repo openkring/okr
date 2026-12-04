@@ -7,7 +7,7 @@ import { DbQuery, GroupCollection, GroupModel, OrgCollection, OrgModel, UserMode
 import { getSystemQuery } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
-import { getGroupIndex, stripAdminKeys } from '@okr/subject-group-util';
+import { getGroupIndex, stripServerKeys } from '@okr/subject-group-util';
 import { ActivityService } from '@okr/activity-data-access';
 import { PFX } from './scope';
 
@@ -31,8 +31,8 @@ export class GroupService  {
   });
 
   /*-------------------------- CRUD operations --------------------------------*/
-  // Every write sends the group WITHOUT `adminKeys` (stripAdminKeys): the field is server-maintained
-  // (onGroupDocWritten) and firestore.rules refuse a client write that changes it.
+  // Every write sends the group WITHOUT `adminKeys` and `memberKeys` (stripServerKeys): both are
+  // server-maintained mirrors and firestore.rules refuse a client write that changes them.
   /**
    * Create a new Group in the database.
    * @param group the GroupModel to store in the database
@@ -41,7 +41,7 @@ export class GroupService  {
    */ 
   public async create(group: GroupModel, currentUser?: UserModel): Promise<string | undefined> {
     group.index = getGroupIndex(group);
-    const key = await this.firestoreService.createModel<GroupModel>(GroupCollection, stripAdminKeys(group), this.i18n.create_conf(), this.i18n.create_error(), currentUser);
+    const key = await this.firestoreService.createModel<GroupModel>(GroupCollection, stripServerKeys(group), this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${group.name}`;
     void this.activityService.log('group', 'create', currentUser, payload);
     return key;
@@ -64,7 +64,7 @@ export class GroupService  {
    */
   public async update(group: GroupModel, currentUser?: UserModel): Promise<string | undefined > {
     group.index = getGroupIndex(group);
-    const key = await this.firestoreService.updateModel<GroupModel>(GroupCollection, stripAdminKeys(group), false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
+    const key = await this.firestoreService.updateModel<GroupModel>(GroupCollection, stripServerKeys(group), false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const payload = `${key}: ${group.name}`;
     void this.activityService.log('group', 'update', currentUser, payload);
     return key;
@@ -73,7 +73,7 @@ export class GroupService  {
   /**
    * Delete an existing group (archive, or detach this tenant from a shared group — see getDeletePatch).
    * Unlike a bare `FirestoreService.deleteModel`, the caller's `group` object is NOT patched: the
-   * archive/detach patch is applied to a copy without `adminKeys` (stripAdminKeys). Reload the group
+   * archive/detach patch is applied to a copy without `adminKeys`/`memberKeys` (stripServerKeys). Reload the group
    * (or the list) to see `isArchived`/`tenants` change.
    * @param group the GroupModel to delete
    * @param currentUser the current user who performs the operation
@@ -81,7 +81,7 @@ export class GroupService  {
    */
   public async delete(group: GroupModel, currentUser?: UserModel): Promise<void> {
     const payload = `${group.okey}: ${group.name}`;
-    await this.firestoreService.deleteModel<GroupModel>(GroupCollection, stripAdminKeys(group), this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    await this.firestoreService.deleteModel<GroupModel>(GroupCollection, stripServerKeys(group), this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
     void this.activityService.log('group', 'delete', currentUser, payload);
   }
 

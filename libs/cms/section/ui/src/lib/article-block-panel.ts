@@ -13,10 +13,11 @@ import { UploadService } from '@okr/avatar-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Checkbox, CheckboxI18n, ErrorNote, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { compactImageStyle, fill, MAX_MAIL_EVENTS, resolveImageStyle } from '@okr/shared-util-core';
+import { compactImageStyle, fill, MAIL_REGISTRATION_TEXT, MAIL_REGISTRATION_TEXT_LENGTH, MAX_MAIL_EVENTS, resolveImageStyle } from '@okr/shared-util-core';
 import {
   ARTICLE_BLOCK_ICONS, ARTICLE_PROFILE, ArticleEditorI18n, ArticleUpload, BLOCK_ALIGNS, blockTypeLabel, COLUMN_PRESETS,
-  drawableImages, EditorProfile, galleryErrors, getFieldErrors, IMAGE_CAPTION_LENGTH, IMAGE_CREDIT_LENGTH, ImageUploadTarget, isEventsShown, isMailCaptionHidden, isPictureMissing, MAIL_CAPTION_POSITIONS, MAIL_IMAGE_WIDTHS,
+  drawableImages, EditorProfile, galleryErrors, getFieldErrors, IMAGE_CAPTION_LENGTH, IMAGE_CREDIT_LENGTH, ImageUploadTarget, isEventsShown, isMailCaptionHidden, isPictureMissing,
+  isRegistrationShown, MAIL_CAPTION_POSITIONS, MAIL_IMAGE_WIDTHS, MailRegistrationEvent, registrationEventLabel,
   MAIL_TEXT_PICTURE_MESSAGE, mailImageWidth, mailStyleCaptionPosition, mailToneOf, resizeColumn, restErrors, SectionErrors, setColumnCount, setColumnSizes, shownBlockFields, SPACE_SIZES, withMailLinks
 } from '@okr/cms-section-util';
 
@@ -353,6 +354,33 @@ const filled = (value: unknown): boolean => typeof value === 'string' && value.t
           }
         }
 
+        @case ('registration') {
+          @if (registrationShown()) {
+            <ion-note class="note">{{ i18n().article_editor_mail_registration_helper() }}</ion-note>
+            <ion-card>
+              <ion-card-content class="ion-no-padding">
+                <ion-grid>
+                  <ion-row>
+                    <ion-col size="12">
+                      <okr-string-select [i18n]="registrationEventI18n()" [selectedString]="caleventKey()" (selectedStringChange)="patch({ caleventKey: $event })"
+                        [stringList]="registrationKeys()" [labels]="registrationLabels()" [readOnly]="false" />
+                      @if (errorsFor('caleventKey').length > 0) { <ion-note class="note" color="danger">{{ i18n().article_editor_mail_registration_eventMissing() }}</ion-note> }
+                      @else if (registrationGone()) { <ion-note class="note" color="warning">{{ i18n().article_editor_mail_registration_eventGone() }}</ion-note> }
+                    </ion-col>
+                    <ion-col size="12">
+                      <okr-text-input [i18n]="registrationTextI18n()" [value]="registrationText()" (valueChange)="patch({ text: $event })"
+                        [maxLength]="registrationTextLength" [showHelper]="true" [readOnly]="false" />
+                      <okr-error-note [errors]="errorsFor('text')" />
+                    </ion-col>
+                  </ion-row>
+                </ion-grid>
+              </ion-card-content>
+            </ion-card>
+          } @else {
+            <ion-note class="note">{{ i18n().article_editor_panel_unknown() }}</ion-note>
+          }
+        }
+
         @case ('divider') { <ion-note class="note">{{ i18n().article_editor_panel_nothing() }}</ion-note> }
         @default { <ion-note class="note">{{ i18n().article_editor_panel_unknown() }}</ion-note> }
       }
@@ -379,6 +407,8 @@ export class ArticleBlockPanel {
   public readonly outdated = input<string[]>([]);
   /** of a mail: the calendars that an events block can list */
   public readonly calendars = input<readonly { key: string; name: string }[]>([]);
+  /** of a mail: the events that an Anmeldung block can ask about */
+  public readonly registrationEvents = input<readonly MailRegistrationEvent[]>([]);
   /** «Aus diesem Artikel»: `articleImageChoices(section)` */
   public readonly articleImages = input<ImageConfig[]>([]);
   /** false in trial mode: no file is uploaded */
@@ -403,11 +433,14 @@ export class ArticleBlockPanel {
   protected readonly urlLength = URL_LENGTH;
   protected readonly captionPositions = [...MAIL_CAPTION_POSITIONS] as string[];
   protected readonly maxEventsMax = MAX_MAIL_EVENTS;
+  protected readonly registrationTextLength = MAIL_REGISTRATION_TEXT_LENGTH;
 
   // head
   protected readonly eventsShown = computed(() => isEventsShown(this.profile(), this.column() !== undefined));
-  /** events where they cannot stand */
-  private readonly isUnknown = computed(() => this.block().type === 'events' && !this.eventsShown());
+  protected readonly registrationShown = computed(() => isRegistrationShown(this.profile(), this.column() !== undefined));
+  /** events or an Anmeldung where they cannot stand */
+  private readonly isUnknown = computed(() =>
+    (this.block().type === 'events' && !this.eventsShown()) || (this.block().type === 'registration' && !this.registrationShown()));
   protected readonly typeLabel = computed(() => blockTypeLabel(this.i18n(), this.isUnknown() ? '' : this.block().type, this.profile()));
   protected readonly panelLabel = computed(() => fill(this.i18n().article_editor_panel_label(), { block: this.typeLabel() }));
   protected readonly icon = computed<string | undefined>(() => this.isUnknown() ? undefined : ARTICLE_BLOCK_ICONS[this.block().type]);
@@ -546,6 +579,25 @@ export class ArticleBlockPanel {
   protected readonly maxEvents = computed(() => { const block = this.block(); return block.type === 'events' ? block.maxEvents : EVENTS_CONFIG_SHAPE.maxEvents; });
   protected readonly maxEventsI18n = computed<NumberInputI18n>(() => ({
     name: 'maxEvents', label: this.i18n().article_editor_mail_events_max_label(), placeholder: '', helper: fill(this.i18n().article_editor_mail_events_max_helper(), { max: MAX_MAIL_EVENTS }),
+  }));
+
+  // Anmeldung
+  protected readonly caleventKey = computed(() => { const block = this.block(); return block.type === 'registration' && typeof block.caleventKey === 'string' ? block.caleventKey : ''; });
+  /** a chosen event that is no longer offered (past, closed, cancelled …): it stays chosen, with a note */
+  protected readonly registrationGone = computed(() => {
+    const key = this.caleventKey();
+    return key !== '' && !this.registrationEvents().some((event) => event.key === key);
+  });
+  private readonly registrationOffered = computed(() => this.registrationGone()
+    ? [...this.registrationEvents().map((event) => ({ key: event.key, label: registrationEventLabel(event.line) })), { key: this.caleventKey(), label: this.caleventKey() }]
+    : this.registrationEvents().map((event) => ({ key: event.key, label: registrationEventLabel(event.line) })));
+  protected readonly registrationKeys = computed(() => this.registrationOffered().map((event) => event.key));
+  protected readonly registrationLabels = computed(() => this.registrationOffered().map((event) => event.label));
+  protected readonly registrationEventI18n = computed<StringSelectI18n>(() => ({ name: 'caleventKey', label: this.i18n().article_editor_mail_registration_event() }));
+  /** absent = the default text; '' = none */
+  protected readonly registrationText = computed(() => { const block = this.block(); return block.type === 'registration' && typeof block.text === 'string' ? block.text : MAIL_REGISTRATION_TEXT; });
+  protected readonly registrationTextI18n = computed<TextInputI18n>(() => ({
+    name: 'registrationText', label: this.i18n().article_editor_mail_registration_text_label(), placeholder: '', helper: this.i18n().article_editor_mail_registration_text_helper(),
   }));
 
   // errors

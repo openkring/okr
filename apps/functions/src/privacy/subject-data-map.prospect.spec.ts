@@ -31,6 +31,11 @@ const DATA: Record<string, Doc[]> = {
     // somebody else entirely — must never appear
     { id: 'A4', data: { parentKey: 'prospect.P9', addressChannel: 'email', email: 'other@b.ch', tenants: ['TENANT-1'] } },
   ],
+  comments: [
+    { id: 'C1', data: { parentKey: 'prospect.P1', tags: 'system', tenants: ['TENANT-1'] } },
+    { id: 'C2', data: { parentKey: 'prospect.P9', tags: '', tenants: ['TENANT-1'] } },
+    { id: 'C3', data: { parentKey: 'person.PK-1', authorKey: 'PK-1', tenants: ['TENANT-1'] } },
+  ],
   prospects: [
     { id: 'P1', data: { name: 'Turnverein Musterhausen', status: 'claimed', tenants: ['TENANT-1'] } },
     { id: 'P9', data: { name: 'Nicht dieser Verein', status: 'open', tenants: ['TENANT-1'] } },
@@ -82,7 +87,7 @@ describe('prospects — the addresses → parentKey → prospect resolver (C5 §
   it('reaches the prospect through its signup address', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const docs = await resolveDocs(row('prospects'), CTX) as any[];
-    expect(ids(docs)).toEqual(['P1']);
+    expect(ids(docs.filter((d) => d.id.startsWith('P')))).toEqual(['P1']);
   });
 
   it('returns nothing for an e-mail that never signed up', async () => {
@@ -109,5 +114,21 @@ describe('prospects — the addresses → parentKey → prospect resolver (C5 §
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const docs = await resolveDocs(row('addresses'), { ...CTX, email: 'nobody@b.ch' }) as any[];
     expect(ids(docs)).toEqual(['A1']);
+  });
+});
+
+describe('prospect timeline comments (spec 1.192 §9)', () => {
+  it('rides along on the prospects row: the own lead timeline, never another lead or an author comment', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const docs = await resolveDocs(row('prospects'), CTX) as any[];
+    expect(ids(docs)).toContain('C1');
+    expect(ids(docs)).not.toContain('C2');   // P9's timeline
+    expect(ids(docs)).not.toContain('C3');   // a person comment, found by the comments row
+  });
+
+  it('returns no comments for an e-mail that never signed up', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const docs = await resolveDocs(row('prospects'), { ...CTX, email: 'nobody@b.ch' }) as any[];
+    expect(docs).toEqual([]);
   });
 });

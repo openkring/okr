@@ -1,0 +1,18 @@
+{
+  "name": "@okr/business-prospect-ui",
+  "version": "0.0.1",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "sideEffects": false,
+  "private": true,
+  "dependencies": {
+    "tslib": "^2.8.1",
+    "@okr/shared-models": "*",
+    "@okr/shared-constants": "*",
+    "@okr/shared-i18n": "*",
+    "@okr/shared-ui": "*",
+    "@okr/shared-util-angular": "*",
+    "@okr/shared-util-core": "*",
+    "@okr/business-prospect-util": "*"
+  }
+}

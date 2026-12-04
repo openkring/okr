@@ -5,6 +5,7 @@
 // another's endpoint file for it.
 
 import type { AnswerableEvent } from './invitation';
+import { getCaleventLastDay } from '@okr/shared-util-core';
 
 export type AnswerRefusal = 'invalid' | 'gone' | 'locked' | 'eventGone' | 'past' | 'cancelled';
 
@@ -20,7 +21,7 @@ export const REFUSAL_TEXT: Record<AnswerRefusal, { title: string; message: strin
 /** The event half of every answer check (undefined = the event may still be answered). */
 export function eventRefusalOf(event: AnswerableEvent | undefined, today: string): AnswerRefusal | undefined {
   if (!event || event.isArchived) return 'eventGone';
-  if ((event.endDate || event.startDate || '') < today) return 'past';
+  if (getCaleventLastDay({ startDate: event.startDate ?? '', endDate: event.endDate }) < today) return 'past';
   if (event.state === 'cancelled') return 'cancelled';
   if (event.isLocked) return 'locked';
   return undefined;

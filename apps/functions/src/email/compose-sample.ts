@@ -5,7 +5,7 @@
 import type { EmailLayoutChoice } from '@okr/shared-models';
 
 import { WEB_LINK_LABEL, withWebLink } from './mail-page/web-version.logic';
-import { ANSWER_LINK_LABEL, answerBlockHtml, type AnswerEventLine, UNSUBSCRIBE_LINK_LABEL, unsubscribeBlockHtml } from './personal-mail.logic';
+import { ANSWER_LINK_LABEL, ANSWER_URL_PLACEHOLDER, appendedAnswerHtml, type AnswerEventLine, UNSUBSCRIBE_LINK_LABEL, unsubscribeBlockHtml } from './personal-mail.logic';
 import { composeBody, firestoreTemplateReader, type RenderedEmail, type TemplateReader } from './render-email';
 
 /** Where the sample links lead: nowhere, so a test mail can never answer or unsubscribe for somebody. */
@@ -16,8 +16,10 @@ export async function composeSample(
   args: { content: string; layout: EmailLayoutChoice; attachmentName?: string; answerEvents: AnswerEventLine[]; newsletter: boolean; webLink: boolean },
   read: TemplateReader = firestoreTemplateReader,
 ): Promise<RenderedEmail> {
-  const body = (args.webLink ? withWebLink(args.content, SAMPLE_URL, WEB_LINK_LABEL) : args.content)
-    + (args.answerEvents.length > 0 ? answerBlockHtml(SAMPLE_URL, args.answerEvents) : '')
+  // the links of Anmeldung blocks stand in the content itself: they become samples, too
+  const content = args.content.split(ANSWER_URL_PLACEHOLDER).join(SAMPLE_URL);
+  const body = (args.webLink ? withWebLink(content, SAMPLE_URL, WEB_LINK_LABEL) : content)
+    + appendedAnswerHtml(args.content, SAMPLE_URL, args.answerEvents)
     + (args.newsletter ? unsubscribeBlockHtml(SAMPLE_URL) : '');
   const rendered = await composeBody(tenantId, { body, layout: args.layout, attachmentName: args.attachmentName }, read);
   // the text half names a link's address in brackets; a sample has none to show. Found by label and `(#)`, since the text has

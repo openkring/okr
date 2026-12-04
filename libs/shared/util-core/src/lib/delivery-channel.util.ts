@@ -76,12 +76,24 @@ export function isOrgRecipient(key: string): boolean {
 }
 
 /**
+ * A prospect (spec 1.192 §6.4) as a Versand recipient: `prospect.<okey>`. A prospect is no member: it has no account
+ * and no `address-directory` entry, so the server reaches it by e-mail only, read from its `addresses`.
+ */
+export const PROSPECT_RECIPIENT_PREFIX = 'prospect.';
+
+/** Whether a recipient key names a prospect. */
+export function isProspectRecipient(key: string): boolean {
+  return key.startsWith(PROSPECT_RECIPIENT_PREFIX);
+}
+
+/**
  * The address `parentKey` of a recipient: `org.<okey>` as it is, a bare person okey as `person.<okey>`. A
  * `household.<okey>` stays as it is: a household has no address of its own (spec 1.168 Q2), its letter uses the
- * contact's, so the key is never mistaken for a person's.
+ * contact's, so the key is never mistaken for a person's. A `prospect.<okey>` stays as it is too: its addresses hang
+ * on exactly that parentKey (spec 1.192).
  */
 export function recipientParentKey(key: string): string {
-  return isOrgRecipient(key) || key.startsWith(HOUSEHOLD_RECIPIENT_PREFIX) ? key : `person.${key}`;
+  return isOrgRecipient(key) || key.startsWith(HOUSEHOLD_RECIPIENT_PREFIX) || isProspectRecipient(key) ? key : `person.${key}`;
 }
 
 /** What the server knows about one Versand recipient — never an address value (privacy-model skill). */

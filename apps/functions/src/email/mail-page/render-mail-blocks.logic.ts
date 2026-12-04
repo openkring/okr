@@ -8,10 +8,11 @@ import {
   type ArticleBlock, type ArticleSlideshow, type BlockAlign, type CalloutTone, type ColumnContentBlock, type ImageConfig, type ImageStyle, type MailBlockType, type SpaceSize,
 } from '@okr/shared-models';
 import {
-  MAIL_CONTENT_WIDTH, buildImageCaption, isSafeLinkTarget, mailCaptionPosition, mailEventLimit, mailPictureWidth, mailTargetUrl, type MailEventLine,
+  MAIL_CONTENT_WIDTH, buildImageCaption, isSafeLinkTarget, mailCaptionPosition, mailEventLimit, mailPictureWidth, mailRegistrationText, mailTargetUrl, type MailEventLine,
 } from '@okr/shared-util-core';
 
 import { mailColorOf, textColorOn, tintOf } from '../../_shared/brand-color';
+import { ANSWER_LINK_LABEL, ANSWER_URL_PLACEHOLDER } from '../personal-mail.logic';
 import { MAIL_BLOCK_TEMPLATES } from './mail-block-templates';
 import { pictureUrl, storedPictureUrl } from './mail-picture.logic';
 import { mailTextHtml } from './mail-text.logic';
@@ -25,6 +26,8 @@ export interface MailBlockContext {
   sanitize: (html: string) => Promise<string>;
   /** the upcoming event lines per calendar key, at least MAX_MAIL_EVENTS when there are */
   events: Record<string, MailEventLine[]>;
+  /** the event of each Anmeldung block, by calevent key; a key without one draws the block without its event line */
+  registrations?: Record<string, MailEventLine>;
   /** the tenant app's public origin (`publicAppOrigin`): it makes an app path absolute */
   appOrigin: string;
   /** the brand colour; anything but `#rrggbb` is the dark grey */
@@ -142,6 +145,10 @@ function checkContent(block: CheckedBlock): void {
     case 'events':
       if (!str(block['calendarKey'])) throw invalid('events without a calendar', block.id);
       break;
+    case 'registration':
+      if (!str(block['caleventKey'])) throw invalid('an Anmeldung without an event', block.id);
+      if (block['text'] !== undefined && typeof block['text'] !== 'string') throw invalid('an Anmeldung whose text is no text', block.id);
+      break;
     case 'columns': {
       const columns: unknown[] = Array.isArray(block['columns']) ? block['columns'] : [];
       const areColumns = columns.every((column) => isObject(column) && Array.isArray(column['blocks']));
@@ -240,6 +247,7 @@ class BlockRenderer {
       case 'divider': return this.draw('divider', {}, false);
       case 'space': return this.draw('space', { height: SPACES[oneOf(block['size'], Object.keys(SPACES) as SpaceSize[], 'medium')] }, false);
       case 'events': return this.events(block);
+      case 'registration': return this.registration(block);
     }
   }
 
@@ -333,12 +341,27 @@ class BlockRenderer {
     const lines = linesOf(block, this.ctx.events);
     return lines.length > 0 ? this.draw('events', { title: str(block['title']), lines }, false) : NOTHING;
   }
+
+  /** In a mail the link leads to `ANSWER_URL_PLACEHOLDER`, which each reader's mail replaces by their own answer link. */
+  private registration(block: Loose): Part {
+    const onColor = textColorOn(this.color);
+    return this.draw('registration', {
+      text: mailRegistrationText(block), line: registrationLineOf(block, this.ctx.registrations),
+      url: ANSWER_URL_PLACEHOLDER, label: ANSWER_LINK_LABEL, color: this.color, textColor: onColor,
+    });
+  }
+}
+
+/** The event of an Anmeldung block, when it was loaded. */
+function registrationLineOf(block: Loose, registrations: Record<string, MailEventLine> | undefined): MailEventLine | undefined {
+  const key = str(block['caleventKey']);
+  return registrations && Object.prototype.hasOwnProperty.call(registrations, key) ? registrations[key] : undefined;
 }
 
 /**
  * The HTML of the blocks in their order. Refuses (`MailPageError`, with the block's id where there is one) a type without a
  * template (`unknown-block-type`) and everything else that cannot be rendered (`invalid-block`). `hasContent`: a text, a
- * picture, a gallery, a button or a callout shows something (§8.1); events, lines and spaces alone do not count.
+ * picture, a gallery, a button, a callout or an Anmeldung shows something (§8.1); events, lines and spaces alone do not count.
  */
 export async function renderMailBlocks(blocks: unknown, ctx: MailBlockContext): Promise<{ html: string; hasContent: boolean }> {
   const checked = checkBlocks(blocks);
@@ -419,7 +442,16 @@ async function noticeHtml(html: string, ctx: Pick<MailBlockContext, 'sanitize'>)
   return (await ctx.sanitize(text)).replace(P_MARGIN_REPEAT, '');
 }
 
-async function noticeBlock(block: CheckedBlock, ctx: Pick<MailBlockContext, 'sanitize' | 'events'>): Promise<ArticleBlock | undefined> {
+/** An Anmeldung as the Mitteilung shows it: its text and its event, without the link (the reader answers in the app). */
+function registrationHtml(text: string, line: MailEventLine | undefined): string {
+  const intro = text ? `<p>${escapeHtml(text)}</p>` : '';
+  if (!line) return intro;
+  const when = escapeHtml([line.date, line.time].filter((s) => s).join(' '));
+  const place = line.place ? `<br />${escapeHtml(line.place)}` : '';
+  return `${intro}<p>${[when, line.title ? `<strong>${escapeHtml(line.title)}</strong>` : ''].filter((s) => s).join(' · ')}${place}</p>`;
+}
+
+async function noticeBlock(block: CheckedBlock, ctx: Pick<MailBlockContext, 'sanitize' | 'events' | 'registrations'>): Promise<ArticleBlock | undefined> {
   const id = block.id;
   const align = block['align'] === undefined ? {} : { align: alignOf(block) };
   switch (block.type) {
@@ -454,6 +486,10 @@ async function noticeBlock(block: CheckedBlock, ctx: Pick<MailBlockContext, 'san
       const lines = linesOf(block, ctx.events);
       return lines.length > 0 ? { id, type: 'text', html: await ctx.sanitize(eventsHtml(str(block['title']), lines)) } : undefined;
     }
+    case 'registration': {
+      const html = registrationHtml(mailRegistrationText(block), registrationLineOf(block, ctx.registrations));
+      return html ? { id, type: 'text', html: await ctx.sanitize(html) } : undefined;
+    }
   }
 }
 
@@ -461,7 +497,7 @@ async function noticeBlock(block: CheckedBlock, ctx: Pick<MailBlockContext, 'san
  * The blocks of the Mitteilung: html sanitized, the events block as a text with its lines as sent (left out without any),
  * app paths kept as paths, tones as stored, ids kept. Only known fields are taken over. Refuses what `renderMailBlocks` refuses.
  */
-export async function noticeBlocks(blocks: unknown, ctx: Pick<MailBlockContext, 'sanitize' | 'events'>): Promise<ArticleBlock[]> {
+export async function noticeBlocks(blocks: unknown, ctx: Pick<MailBlockContext, 'sanitize' | 'events' | 'registrations'>): Promise<ArticleBlock[]> {
   const result: ArticleBlock[] = [];
   for (const block of checkBlocks(blocks)) {
     const made = await noticeBlock(block, ctx);

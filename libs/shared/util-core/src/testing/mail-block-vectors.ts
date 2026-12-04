@@ -24,6 +24,7 @@ const image = (id: string, url: string, extra: Record<string, unknown> = {}) => 
 const gallery = (id: string, images: unknown[]) => ({ id, type: 'gallery', images });
 const button = (id: string, url: unknown, label = 'Anmelden') => ({ id, type: 'button', cta: { label, url, style: 'primary' } });
 const events = (id: string, extra: Record<string, unknown> = {}) => ({ id, type: 'events', calendarKey: VECTOR_CALENDAR, maxEvents: 3, ...extra });
+const registration = (id: string, extra: Record<string, unknown> = {}) => ({ id, type: 'registration', caleventKey: 'ev1', ...extra });
 const columns = (id: string, sizes: number[], blocks: unknown[][]) => ({ id, type: 'columns', columns: sizes.map((size, i) => ({ size, blocks: blocks[i] ?? [] })) });
 const many = (n: number) => Array.from({ length: n }, (_, i) => text(`t${i}`, `<p>Absatz ${i}</p>`));
 
@@ -113,6 +114,13 @@ export const MAIL_BLOCK_VECTORS: readonly MailBlockVector[] = [
   v('a gallery in a column', [columns('c', [6, 6], [[gallery('cg', [picture('tenant/scs/a.jpg')])], []])], false, true),
   v('a column without a list', [{ id: 'c', type: 'columns', columns: [{ size: 6 }, { size: 6, blocks: [] }] }], false, false),
 
+  // Anmeldung: its button is content, with or without a text; the event need not be loaded for the renderer
+  v('an Anmeldung only', [registration('r')], true, true),
+  v('an Anmeldung without text', [registration('r', { text: '' })], true, true),
+  v('an Anmeldung with its own text', [registration('r', { text: 'Kommst du mit?' })], true, true),
+  v('an Anmeldung without event', [registration('r', { caleventKey: '' }), text('t', '<p>Hallo</p>')], false, true),
+  v('an Anmeldung whose text is no text', [registration('r', { text: 5 }), text('t', '<p>Hallo</p>')], false, true),
+  v('an Anmeldung in a column', [columns('c', [6, 6], [[registration('cr')], [text('c1', '<p>a</p>')]])], false, true),
   // events
   v('events and a text', [events('e', { title: 'Anlässe' }), text('t', '<p>Hallo</p>')], true, true),
   v('events without calendar', [events('e', { calendarKey: '' }), text('t', '<p>Hallo</p>')], false, true),

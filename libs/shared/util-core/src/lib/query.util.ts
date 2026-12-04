@@ -26,6 +26,33 @@ import { DbQuery } from "@okr/shared-models";
  */
 export const SYSTEM_TENANT = 'system';
 
+/**
+ * Marker tenant of the cross-club «Users help users» scope (spec 1.188 §5). First-level helpers, requests,
+ * ratings and library entries carry `tenants: ['uhu']`; no real tenant has this id.
+ */
+export const UHU_TENANT = 'uhu';
+
+/** Localpart of the Matrix service account (`@bk2-bot:<server>`) that alone writes a UHU room's marker. */
+export const MATRIX_BOT_LOCALPART = 'bk2-bot';
+
+/** The bot's Matrix id on `serverName` ('' without a server name, which trusts no `uhu` marker). App side only:
+ *  Cloud Functions take the id from the admin token's whoami (`fetchBotUserId`). */
+export function matrixBotUserId(serverName: string): string {
+  return serverName ? `@${MATRIX_BOT_LOCALPART}:${serverName}` : '';
+}
+
+/**
+ * A room's `org.okr.tenant` marker with `uhu` honoured only when our bot wrote it (spec 1.188, ruling R12).
+ * A `uhu` marker shows a room in every app of its members and lets all their pushers through, so a person
+ * who sets it on a room they created must not get that: their `uhu` is dropped, which leaves the rest of the
+ * marker (often `[]` = hidden everywhere). Every other marker is returned unchanged.
+ * `botUserId` is the bot's full Matrix id; an empty or missing one trusts no `uhu` marker (fail closed).
+ */
+export function trustUhuMarker(tenants: string[], sender: string | undefined, botUserId: string | undefined): string[] {
+  if (!tenants.includes(UHU_TENANT) || (!!botUserId && sender === botUserId)) return tenants;
+  return tenants.filter((t) => t !== UHU_TENANT);
+}
+
 export function getRangeQuery(key: string, lowValue: number | string, highValue: number | string, isArchived = false): DbQuery[] {
   return [
     { key: 'isArchived', operator: '==', value: isArchived },
@@ -116,6 +143,9 @@ export function belongsToTenant(
  * one exists so the UI can hide or disable the action rather than let the user hit a raw
  * PERMISSION_DENIED.
  *
+ * A document carrying the {@link UHU_TENANT} marker is never writable through this generic path
+ * (the uhu-* collections have their own rules), mirroring `canWriteTenantFor` in `firestore.rules`.
+ *
  * @param operator whether the caller is the operator (admin of exactly ['bka']), who may also
  *        write {@link SYSTEM_TENANT} documents
  */
@@ -125,6 +155,7 @@ export function canWriteTenant(
   operator = false
 ): boolean {
   return !!doc && Array.isArray(doc.tenants)
+    && !doc.tenants.includes(UHU_TENANT)
     && (doc.tenants.includes(tenantId) || (operator && doc.tenants.includes(SYSTEM_TENANT)));
 }
 

@@ -110,6 +110,39 @@ service cloud.firestore {
     function isGuardedChannel(data) {
       return isSensitiveChannel(data) || isPostal(data);
     }
+    // Spec 1.193 §10 (owner decision 2026-12-04): rows of a PERSON are created only by the owner,
+    // privileged or memberAdmin, on every channel. The onAddressChange merge folds an equal value
+    // into the existing row, so a plain member who could create a row for someone else could learn
+    // from a clean not-found that another club already stores that value (existence oracle).
+    // Org and other parent types keep the normal tenant create.
+    function isPersonAddress(data) {
+      return data.get('parentKey', '') is string && data.get('parentKey', '').matches('person[.].*');
+    }
+    // Spec 1.193 D-AD-6 enforced: a row shared with a tenant the caller is not in keeps its value for that
+    // tenant. Only the owner changes the value (or the channel / parent) of such a row; everyone else
+    // forks — creates their own copy and detaches (selfDetach) from the shared row, which is what
+    // AddressService.update does. Guarded channels (sensitive + postal) are a single fact of the person
+    // and keep their own gate (canWriteSensitiveUpdate). `ts` = callerTenants(), bound by the caller.
+    function sharedValueKept(before, after, ts) {
+      return isGuardedChannel(before)
+             || before.tenants.removeAll(ts).size() == 0
+             || (ownsParent(before) && ownsParent(after))
+             || !after.diff(before).affectedKeys().hasAny(['email', 'phone', 'url', 'iban', 'ssn', 'dob', 'dod',
+                  'streetName', 'streetNumber', 'zipCode', 'city', 'countryCode', 'addressChannel', 'parentKey']);
+    }
+    // Provenance (spec 1.193 D-AD-4) is server-maintained: the onAddressChange merge and
+    // mergePersonIntoTenant write it with the Admin SDK, and the allocation revoke decides on it. A client
+    // may only stamp a new row with its own tenants and never change it afterwards.
+    function collectedByCreateOk(d) {
+      return !('collectedBy' in d) || d.collectedBy.hasOnly(callerTenants());
+    }
+    function collectedByKept(before, after) {
+      return !after.diff(before).affectedKeys().hasAny(['collectedBy']);
+    }
+    function addressUpdateOk(before, after) {
+      let ts = callerTenants();
+      return collectedByKept(before, after) && sharedValueKept(before, after, ts);
+    }
     // Update of a guarded row: an owner must own the row before AND after, so neither repointing
     // parentKey to another person nor turning an own row into another person's postal row passes.
     function canWriteSensitiveUpdate(before, after) {
@@ -170,9 +203,13 @@ service cloud.firestore {
       return canWriteTenantFor(data, callerTenants());
     }
     // `ts` = callerTenants(), passed in so a caller checking two docs evaluates it once.
+    // The UHU marker tenant 'uhu' (spec 1.188 §12) never passes: hasAny(ts) alone would let a member
+    // of 'scs' write `tenants: ['scs', 'uhu']` on any tenant collection. The uhu-* collections have
+    // their own match blocks and never call this.
     function canWriteTenantFor(data, ts) {
-      return data.tenants.hasAny(ts)
-             || (data.tenants.hasAny(['system']) && isOperator());
+      return !data.tenants.hasAny(['uhu'])
+             && (data.tenants.hasAny(ts)
+                 || (data.tenants.hasAny(['system']) && isOperator()));
     }
     // A get() on a NON-EXISTENT document evaluates rules with resource == null.
     // Dereferencing resource.data.tenants there raises an error → the client sees
@@ -973,7 +1010,8 @@ service cloud.firestore {
       allow create: if tenantCreate()
                      || (request.resource.data.scope == 'auth'
                           && request.resource.data.author.key == ''
-                          && request.resource.data.tenants.size() == 1);
+                          && request.resource.data.tenants.size() == 1
+                          && !request.resource.data.tenants.hasAny(['uhu']));
       allow update: if tenantUpdate();
       allow delete: if tenantDelete();
     }
@@ -987,10 +1025,13 @@ service cloud.firestore {
       // (same rationale as tenantRead(); list results always have a concrete resource).
       allow read:   if userExists() && (resource == null || canReadVault(resource.data));
       allow create: if tenantCreate()
-                     && (!isGuardedChannel(request.resource.data) || canWriteSensitive(request.resource.data));
+                     && (!(isGuardedChannel(request.resource.data) || isPersonAddress(request.resource.data))
+                         || canWriteSensitive(request.resource.data))
+                     && collectedByCreateOk(request.resource.data);
       allow update: if tenantUpdate()
                      && (!(isGuardedChannel(resource.data) || isGuardedChannel(request.resource.data))
-                         || canWriteSensitiveUpdate(resource.data, request.resource.data));
+                         || canWriteSensitiveUpdate(resource.data, request.resource.data))
+                     && addressUpdateOk(resource.data, request.resource.data);
       allow delete: if tenantDelete()
                      && (!isGuardedChannel(resource.data) || canWriteSensitive(resource.data));
     }
@@ -1127,12 +1168,27 @@ service cloud.firestore {
     // a set on an existing id is an update — without listingCommentUpdateOk any member could overwrite another's
     // question. A write that touches a listing comment on either side (stored or new) never takes the generic
     // branch, so a generic comment cannot be moved onto a listing either. Read stays tenantRead() in phase A.
+    // Prospect timeline comments (parentKey 'prospect.<okey>', spec 1.192) are admin-only on every operation
+    // (stored or new side, so a normal comment cannot be moved onto a prospect either). isAdmin() is ahead of
+    // tenantRead()/tenantCreateOrDetach(), which still pin the tenant.
     match /comments/{id} {
-      allow read: if tenantRead();
-      allow create, update: if (!commentOnListing() && tenantCreateOrDetach())
-        || (commentOnListing() && listingCommentWriteOk(callerPersonKey()));
+      // Read uses direct field access, not get(): with get('parentKey', '') a list query that does not filter
+      // on parentKey takes the default '' and passes, so a member would list prospect comments (F-C1).
+      allow read: if tenantRead() && (isAdmin() || resource == null
+        || !(resource.data.parentKey is string && resource.data.parentKey.matches('prospect[.][^/.]+')));
+      allow create, update: if (commentOnProspect()
+          && isAdmin() && tenantCreateOrDetach() && !commentOnListing())
+        || (!commentOnProspect() && !commentOnListing() && tenantCreateOrDetach())
+        || (!commentOnProspect() && commentOnListing() && listingCommentWriteOk(callerPersonKey()));
       allow delete: if tenantDelete()
+        && (!isProspectComment(resource.data) || isAdmin())
         && (!isListingComment(resource.data) || listingCommentDeleteOk(resource.data, callerPersonKey()));
+    }
+    function isProspectComment(d) {
+      return d.get('parentKey', '') is string && d.get('parentKey', '').matches('prospect[.][^/.]+');
+    }
+    function commentOnProspect() {
+      return isProspectComment(request.resource.data) || (resource != null && isProspectComment(resource.data));
     }
     function isListingComment(d) {
       return d.get('parentKey', '') is string && d.get('parentKey', '').matches('listing[.][^/.]+');
@@ -1349,7 +1405,8 @@ service cloud.firestore {
       allow read: if userExists() && (resource == null || isDiaryOwner(resource.data));
       allow create: if userExists() && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
       allow update: if userExists() && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
-                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data);
+                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
+                      && !request.resource.data.tenants.hasAny(['uhu']);
       allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
     }
     // A non-existent album may be read (createModel's existence check, the archived-album
@@ -1360,7 +1417,8 @@ service cloud.firestore {
                       || isDiaryOwner(resource.data));
       allow create: if userExists() && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
       allow update: if userExists() && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
-                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data);
+                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
+                      && !request.resource.data.tenants.hasAny(['uhu']);
       allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
     }
     // Hörtraining (spec 2026-09-28-hearing-quiz-spec.md). The content tree is authored in the
@@ -1439,7 +1497,8 @@ service cloud.firestore {
                       && isDiaryOwner(request.resource.data) && canWriteTenant(request.resource.data);
       allow update: if userExists() && uid == request.auth.uid
                       && isDiaryOwner(resource.data) && isDiaryOwner(request.resource.data)
-                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data);
+                      && belongsToTenant(resource.data) && belongsToTenant(request.resource.data)
+                      && !request.resource.data.tenants.hasAny(['uhu']);
       allow delete: if userExists() && isDiaryOwner(resource.data) && canWriteTenant(resource.data);
     }
     match /diaryImports/{id} {
@@ -1698,11 +1757,65 @@ service cloud.firestore {
       allow read: if tenantRead();
       allow create: if tenantCreate()
         && (isPrivileged() || hasRole('memberAdmin'))
-        && request.resource.data.get('adminKeys', []) == [];
+        && request.resource.data.get('adminKeys', []) == []
+        && request.resource.data.get('memberKeys', []) == [];
       allow update: if tenantUpdate()
         && isGroupManager()
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminKeys']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminKeys', 'memberKeys']);
       allow delete: if tenantDelete() && isGroupManager();
+    }
+    // List section (spec 1.195 §5): entries of a shared list live in their own collection so several
+    // members can tick at once. groupKey '' = open to every member of the tenant; otherwise only the
+    // persons in the STORED, server-maintained groups/{groupKey}.memberKeys (Cloud Functions write it,
+    // see the groups match above; a group without members may lack the field) and the group's admins.
+    // listKey, groupKey, tenants and the creator's key are fixed at create, so an entry cannot move
+    // into a foreign list or tenant, and nobody can claim or disown having added it. createdBy and a
+    // newly set completedBy must name the caller (no adding or ticking in another person's name). The client
+    // list query pins listKey, groupKey and tenants: the rule reads groups/$(groupKey), so a query
+    // without the groupKey filter is unprovable. A content manager may read and delete (the section
+    // delete / regroup cascade lists and deletes its entries) but not edit.
+    match /listItems/{id} {
+      // `data.groupKey`, NOT `data.get('groupKey', '')`: in a list query whose filters leave groupKey
+      // open, the default made `g == ''` provable, and every tenant member could list every entry of
+      // any list by leaving out the groupKey filter (emulator, 2026-12-04). Create requires the field.
+      function listMember(data) {
+        let g = data.groupKey;
+        let pk = callerPersonKey();
+        return g == ''
+          || isPrivileged()
+          || (isDocKey(g) && pk != '' && listGroupMember(/databases/$(database)/documents/groups/$(g), pk));
+      }
+      // One get() for both checks; the group must belong to one of the caller's tenants.
+      function listGroupMember(path, pk) {
+        let grp = get(path).data;
+        return grp.tenants.hasAny(callerTenants())
+          && (pk in grp.get('memberKeys', []) || pk in grp.get('adminKeys', []));
+      }
+      // createdBy / completedBy name the caller, never somebody else: nobody can add or tick an entry
+      // in another person's name. completedBy may be absent (open entry; untick deletes the field).
+      function avatarIsCallerOrAbsent(data, field) {
+        return data.get(field, null) == null || data.get(field, null).get('key', '') == callerPersonKey();
+      }
+      // A content manager may also read: the section delete / regroup cascade lists the entries
+      // before deleting them, and a content admin who places the section is often no group member.
+      allow read: if tenantRead() && (resource == null || listMember(resource.data) || isContentManager());
+      allow create: if tenantCreate() && listMember(request.resource.data)
+        && request.resource.data.get('listKey', null) is string
+        && request.resource.data.get('groupKey', null) is string
+        && request.resource.data.get('createdBy', {}).get('key', '') == callerPersonKey()
+        && avatarIsCallerOrAbsent(request.resource.data, 'completedBy')
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 200;
+      allow update: if tenantUpdate() && listMember(resource.data)
+        && request.resource.data.listKey == resource.data.listKey
+        && request.resource.data.groupKey == resource.data.groupKey
+        && request.resource.data.tenants == resource.data.tenants
+        && request.resource.data.get('createdBy', {}).get('key', '') == resource.data.get('createdBy', {}).get('key', '')
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['completedBy'])
+            || avatarIsCallerOrAbsent(request.resource.data, 'completedBy'))
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 200;
+      allow delete: if tenantDelete() && (listMember(resource.data) || isContentManager());
     }
     match /i18nTenantOverride/{id} { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
     match /icons/{id}              { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
@@ -1749,6 +1862,255 @@ service cloud.firestore {
                                && tenantCreateOrDetach();
       allow delete: if !isRegisterLocation(resource.data) && tenantDelete();
     }
+    // ── Users help users (UHU, spec 1.188 §6, §12; matrix planning/reference/uhu-rules-matrix.md) ──
+    // The shared first-level scope (1LS) lives in the marker tenant 'uhu', which no user belongs to:
+    // a 1LS doc carries exactly ['uhu'] and is gated by the caller's own club having the feature on.
+    // A second-level (2LS) helper is a plain doc of the club (tenants == [clubTenant]). No client may
+    // put the marker on any other collection: canWriteTenantFor refuses it, and the writes that check
+    // tenants without it (diaries, diaryAlbums, diarySources updates, track-points, kiosk-status, the
+    // anonymous applications/sessions/activities creates) carry `!request.resource.data.tenants.hasAny(['uhu'])`.
+    // A new such write rule needs the same guard. A caller whose own tenants include the marker is
+    // refused (uhuCallerFor). `ts` = callerTenants() and `pk` = callerPersonKey() are
+    // bound once per rule (1000-expression limit).
+    function uhuCallerFor(ts) {
+      return userExists() && !ts.hasAny(['uhu']);
+    }
+    // Catalogue semantics (D-BB-10): a missing `enabledFeatures` means every block is on.
+    function uhuEnabledFor(ts) {
+      let cfg = get(/databases/$(database)/documents/app-config/$(ts[0])).data;
+      return !('enabledFeatures' in cfg) || 'uhu' in cfg.enabledFeatures;
+    }
+    // Reader of the shared scope (1LS helpers, ratings): uhuCaller() && uhuEnabled() of the brief, with
+    // callerTenants() bound once. Only the `*For(ts)` forms exist; unbound wrappers would be unused.
+    function uhuReaderOk() {
+      let ts = callerTenants();
+      return uhuCallerFor(ts) && uhuEnabledFor(ts);
+    }
+    // A 2LS doc (helper, rating) read like a plain club doc; a caller carrying the marker never passes
+    // (belongsToTenant alone would let a ['scs', 'uhu'] caller read every 1LS doc).
+    function uhuClubReadOk(data) {
+      let ts = callerTenants();
+      return !ts.hasAny(['uhu']) && data.tenants.hasAny(ts);
+    }
+    function isUhuShared(data) {
+      return data.tenants == ['uhu'];
+    }
+    // A 1LS profile is readable by every UHU club: it names the helper's club only with the opt-in showClub
+    // (spec 1.188 §13). A 2LS profile is a plain club document and keeps it. With showClub the club is one of the
+    // caller's own (never the marker) and its name is that club's default org name (orgs/{tenantId}.name, what
+    // AppStore.defaultOrg shows) — no helper can claim a foreign club or a made-up name (final review item 12).
+    // `ts` is the caller's tenants, bound once by the caller of this function.
+    function uhuHelperClubOk(d, ts) {
+      return d.level != '1ls'
+             || (d.get('showClub', false) == true
+                 && d.get('homeTenant', '') in ts && d.homeTenant != 'uhu'
+                 && d.get('homeTenantName', '') == get(/databases/$(database)/documents/orgs/$(d.homeTenant)).data.get('name', ''))
+             || (d.get('showClub', false) != true && d.get('homeTenant', '') == '' && d.get('homeTenantName', '') == '');
+    }
+    // On update the club is checked only when showClub or the club fields change, so a later rename of the org
+    // does not block an unrelated update (pause, intro) of a profile that named the club correctly when it was set.
+    function uhuHelperClubUpdateOk(d, ts) {
+      return !d.diff(resource.data).affectedKeys().hasAny(['showClub', 'homeTenant', 'homeTenantName'])
+             || uhuHelperClubOk(d, ts);
+    }
+    // Trigger-maintained counters: absent or 0 on create (UhuHelperService.save strips them).
+    function uhuCountersZero(d) {
+      return d.get('thanksCount', 0) == 0 && d.get('ratingCount', 0) == 0 && d.get('ratingSum', 0) == 0;
+    }
+    // Create own profile under its deterministic id (helperDocId): 1LS `<pk>`, tenants ['uhu'], UHU rules
+    // accepted, feature on; 2LS `<tenant>.<pk>`, tenants [own club]. No compensation in phase A (2LS never).
+    function uhuHelperCreateOk(id) {
+      let ts = callerTenants();
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return uhuCallerFor(ts) && pk != '' && d.personKey == pk
+             && uhuCountersZero(d) && !('compensation' in d) && uhuHelperClubOk(d, ts)
+             && d.get('isDefault2ls', false) == false && d.get('isArchived', false) == false
+             && ((d.level == '1ls' && isUhuShared(d) && id == pk
+                  && d.get('conductAcceptedAt', '') is string && d.get('conductAcceptedAt', '') != ''
+                  && uhuEnabledFor(ts))
+                 || (d.level == '2ls' && d.tenants == [ts[0]] && id == ts[0] + '.' + pk));
+    }
+    // Update own profile: identity, scope, counters and the moderation/admin flags stay as stored
+    // (diff, so resending an unchanged value is fine — save() sends the whole model minus counters).
+    function uhuHelperUpdateOk() {
+      let ts = callerTenants();
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return pk != '' && resource.data.personKey == pk
+             && !d.diff(resource.data).affectedKeys().hasAny(['tenants', 'level', 'personKey', 'thanksCount',
+                  'ratingCount', 'ratingSum', 'isDefault2ls', 'isArchived'])
+             && !('compensation' in d) && uhuHelperClubUpdateOk(d, ts)
+             && (d.level != '1ls' || d.get('conductAcceptedAt', '') != '');
+    }
+    // The operator (moderator) reads any profile to judge a report on it (§16).
+    match /uhu-helpers/{id} {
+      allow read: if userExists()
+                    && (resource == null
+                        || (resource.data.tenants.hasAny(['uhu']) && uhuReaderOk())
+                        || uhuClubReadOk(resource.data)
+                        || isOperator());
+      allow create: if uhuHelperCreateOk(id);
+      allow update: if uhuHelperUpdateOk();
+      // Not while archived by moderation: delete + re-create would shed the archive (and re-open the library).
+      allow delete: if callerPersonKey() != '' && resource.data.personKey == callerPersonKey()
+                      && resource.data.get('isArchived', false) == false;
+    }
+    // Requests: created and accepted only by callables (sendUhuRequest / acceptUhuRequest). Lists always
+    // filter by requesterPersonKey or helperPersonKey == the caller, which this rule proves.
+    function uhuRequestParty(data) {
+      let pk = callerPersonKey();
+      return pk != '' && (data.requesterPersonKey == pk || data.helperPersonKey == pk);
+    }
+    function uhuRequestData(requestId) {
+      return get(/databases/$(database)/documents/uhu-requests/$(requestId)).data;
+    }
+    // answeredAt / doneAt: unchanged, or a StoreDateTime (yyyyMMddHHmmss, 14 digits) — the nightly job reads doneAt.
+    function uhuStampOk(before, after, f) {
+      let v = after.get(f, '');
+      return v == before.get(f, '') || (v is string && v.matches('[0-9]{14}'));
+    }
+    // The client transitions of isClientTransition (@okr/social-uhu-util): requested → declined (helper),
+    // requested|accepted → cancelled (requester), accepted → done (either). Only state/answeredAt/doneAt change.
+    function uhuTransitionAllowed(before, after) {
+      let pk = callerPersonKey();
+      let isRequester = pk != '' && before.requesterPersonKey == pk;
+      let isHelper = pk != '' && before.helperPersonKey == pk;
+      let from = before.state;
+      let to = after.state;
+      return after.diff(before).affectedKeys().hasOnly(['state', 'answeredAt', 'doneAt'])
+             && uhuStampOk(before, after, 'answeredAt') && uhuStampOk(before, after, 'doneAt')
+             && ((from == 'requested' && to == 'declined' && isHelper)
+                 || (from in ['requested', 'accepted'] && to == 'cancelled' && isRequester)
+                 || (from == 'accepted' && to == 'done' && (isRequester || isHelper)));
+    }
+    // `private/contact`: how the requester reaches the helper off-platform. Written by the helper,
+    // first only once the request is accepted; read by both parties.
+    function uhuContactWriteOk(requestId, isCreate) {
+      let r = uhuRequestData(requestId);
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return pk != '' && r.helperPersonKey == pk && (!isCreate || r.state == 'accepted')
+             && d.keys().hasOnly(['helperContact', 'channel', 'label'])
+             && d.get('channel', '') in ['email', 'external'];
+    }
+    match /uhu-requests/{requestId} {
+      allow read: if uhuRequestParty(resource.data) || isOperator();
+      allow create, delete: if false;
+      allow update: if uhuTransitionAllowed(resource.data, request.resource.data);
+      match /private/contact {
+        allow read: if uhuRequestParty(uhuRequestData(requestId));
+        allow create: if uhuContactWriteOk(requestId, true);
+        allow update: if uhuContactWriteOk(requestId, false);
+        allow delete: if callerPersonKey() != '' && uhuRequestData(requestId).helperPersonKey == callerPersonKey();
+      }
+    }
+    // Ratings: written only by the nightly job. A 1LS rating (['uhu']) is read by any UHU reader; a 2LS rating
+    // carries its club and stays inside it (§13), read like a plain club doc. listForHelper carries
+    // `tenants array-contains <scope>`, which proves the doc check for the list. The operator reads any rating
+    // to judge a report on it (§16).
+    match /uhu-ratings/{id} {
+      allow read: if (resource.data.tenants.hasAny(['uhu']) && uhuReaderOk())
+                    || uhuClubReadOk(resource.data)
+                    || isOperator();
+      allow write: if false;
+    }
+    // Reports: a UHU caller reports as themselves; only moderators (operator) read them.
+    function uhuReportCreateOk() {
+      let ts = callerTenants();
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return uhuCallerFor(ts) && uhuEnabledFor(ts) && pk != '' && d.reporterPersonKey == pk && d.state == 'open'
+             && isUhuShared(d);
+    }
+    match /uhu-reports/{id} {
+      allow read: if isOperator();
+      allow create: if uhuReportCreateOk();
+      allow update, delete: if false;
+    }
+    // Help library (phase B, spec 1.188 §6.4, §10; matrix rows L1–L11). An entry is a 1LS doc (tenants exactly
+    // ['uhu']) written by its author, who must hold a non-archived 1LS profile (uhu-helpers/<pk>, helperDocId) and
+    // carries that profile's displayName as authorName. Free only (price 0). Counters (thanks, ratings) and the
+    // moderation state 'hidden' are set by functions (Admin SDK) only. Stamps are StoreDateTimes
+    // (zurichStoreDateTime, yyyyMMddHHmmss); publishedAt is '' only on a draft, set once and never later than one
+    // day after request.time (no pinning atop listPublished). The author archives (isArchived false → true)
+    // instead of deleting, and may always withdraw (uhuLibraryWithdrawOk).
+    function uhuIsStamp(v) {
+      return v is string && v.matches('[0-9]{14}');
+    }
+    // request.time + 1 day as a yyyyMMddHHmmss number (UTC; a Zurich wall-clock stamp is at most 2 h ahead).
+    function uhuStampBound() {
+      let t = request.time + duration.value(1, 'd');
+      return t.year() * 10000000000 + t.month() * 100000000 + t.day() * 1000000 + t.hours() * 10000
+             + t.minutes() * 100 + t.seconds();
+    }
+    // publishedAt: once stored non-empty it stays; otherwise '' on a draft, or a stamp not past the bound.
+    function uhuLibraryPublishedAtOk(d, before) {
+      return (before != '' && d.publishedAt == before)
+             || (before == '' && ((d.publishedAt == '' && d.state == 'draft')
+                                  || (uhuIsStamp(d.publishedAt) && int(d.publishedAt) <= uhuStampBound())));
+    }
+    // The checks create and update share on the new doc; `ts` / `pk` are bound once by the caller.
+    function uhuLibraryAuthorOk(d, ts, pk) {
+      let h = get(/databases/$(database)/documents/uhu-helpers/$(pk)).data;
+      return uhuCallerFor(ts) && uhuEnabledFor(ts) && pk != '' && d.authorPersonKey == pk
+             && h.level == '1ls' && h.get('isArchived', false) == false && d.authorName == h.displayName
+             && d.keys().hasOnly(['tenants', 'isArchived', 'index', 'tags', 'kind', 'title', 'summary', 'body',
+                  'videoUrl', 'videoDocumentKey', 'topicKeys', 'language', 'kringVersion', 'authorPersonKey',
+                  'authorName', 'state', 'price', 'allowKringReuse', 'thanksCount', 'ratingCount', 'ratingSum',
+                  'createdAt', 'publishedAt', 'updatedAt'])
+             && isUhuShared(d) && d.state in ['draft', 'published'] && d.price == 0
+             && d.allowKringReuse is bool && uhuIsStamp(d.createdAt) && uhuIsStamp(d.updatedAt)
+             && d.title is string && d.title.size() <= 80 && d.summary is string && d.summary.size() <= 300
+             && d.body is string && d.body.size() <= 20000 && d.videoUrl is string && d.videoUrl.size() <= 500;
+    }
+    function uhuLibraryCreateOk() {
+      let d = request.resource.data;
+      return uhuLibraryAuthorOk(d, callerTenants(), callerPersonKey()) && uhuCountersZero(d)
+             && d.isArchived == false && uhuLibraryPublishedAtOk(d, '');
+    }
+    // Full edit: neither side 'hidden'; author, createdAt and counters as stored; isArchived unchanged or
+    // false → true; publishedAt per uhuLibraryPublishedAtOk. `pk` is the caller, bound by uhuLibraryEditOk.
+    function uhuLibraryUpdateOk(pk) {
+      let d = request.resource.data;
+      return resource.data.state != 'hidden'
+             && uhuLibraryAuthorOk(d, callerTenants(), pk)
+             && !d.diff(resource.data).affectedKeys().hasAny(['authorPersonKey', 'createdAt', 'thanksCount',
+                  'ratingCount', 'ratingSum'])
+             && (d.isArchived == resource.data.isArchived || d.isArchived == true)
+             && uhuLibraryPublishedAtOk(d, resource.data.publishedAt);
+    }
+    // Withdraw (revDSG: a person can always take down their own content): archive and/or published → draft,
+    // also with an archived profile or UHU switched off. A hidden entry stays hidden but may be archived.
+    function uhuLibraryWithdrawOk() {
+      let d = request.resource.data;
+      let before = resource.data;
+      return d.diff(before).affectedKeys().hasOnly(['isArchived', 'state', 'updatedAt'])
+             && (d.isArchived == before.isArchived || d.isArchived == true)
+             && (d.state == before.state || (before.state == 'published' && d.state == 'draft'))
+             && uhuIsStamp(d.updatedAt);
+    }
+    // Every update is by the stored author: a withdraw, or a full edit under the create checks.
+    function uhuLibraryEditOk() {
+      let pk = callerPersonKey();
+      return pk != '' && resource.data.authorPersonKey == pk && (uhuLibraryWithdrawOk() || uhuLibraryUpdateOk(pk));
+    }
+    // Read: a published, non-archived entry by every UHU reader; anything else by its author only; any entry by
+    // the operator (moderation, §16). `hasAny(['uhu'])` rather than isUhuShared so that `tenants array-contains
+    // 'uhu'` proves it for a list (writes keep tenants exactly ['uhu']). listPublished carries
+    // `state == 'published'` and `isArchived == false`, listMine `authorPersonKey == me`.
+    match /uhu-library/{id} {
+      allow read: if (uhuReaderOk() && resource.data.tenants.hasAny(['uhu'])
+                      && ((resource.data.state == 'published' && resource.data.isArchived == false)
+                          || resource.data.authorPersonKey == callerPersonKey()))
+                    || isOperator();
+      allow create: if uhuLibraryCreateOk();
+      allow update: if uhuLibraryEditOk();
+      allow delete: if false;
+    }
+    // Functions-only (Admin SDK): pending ratings and the «already rated» marks.
+    match /uhu-rating-queue/{id} { allow read, write: if false; }
+    match /uhu-rated/{id}        { allow read, write: if false; }
     // weather: written ONLY by the scheduled Cloud Function, which uses the Admin SDK and
     // bypasses these rules. No client may write — a forged forecast is not worth the attack
     // surface, and nothing in the app has a reason to.
@@ -1762,7 +2124,24 @@ service cloud.firestore {
     // number, written ONLY by the scheduled job (Admin SDK). `tenants` is the union of the tenants
     // with a city location for that municipality, so tenantRead() lets exactly those read it.
     match /energy-figures/{id}     { allow read: if tenantRead(); allow write: if false; }
-    match /memberships/{id}        { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    // memberships (1.195): a membership in a GROUP feeds groups.memberKeys (onMembershipDocWritten),
+    // which grants access to the group's shared list. So only a memberAdmin, a privileged user or
+    // one of the group's admins (groups.adminKeys) may create or change one — checked on both the
+    // stored and the new doc, so nobody turns an org membership into a group one or back. Org
+    // memberships (orgModelType absent or 'org') keep the plain tenant rule.
+    match /memberships/{id} {
+      function groupMembershipWriter(data) {
+        return data.get('orgModelType', 'org') != 'group'
+               || isPrivileged() || hasRole('memberAdmin')
+               || (callerPersonKey() != ''
+                   && callerPersonKey() in get(/databases/$(database)/documents/groups/$(data.get('orgKey', '-'))).data.get('adminKeys', []));
+      }
+      allow read: if tenantRead();
+      allow create, update: if tenantCreateOrDetach()
+                               && groupMembershipWriter(request.resource.data)
+                               && (resource == null || groupMembershipWriter(resource.data));
+      allow delete: if tenantDelete();
+    }
     match /ownerships/{id}         { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
     match /personal-rels/{id}      { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
     // persons: resurrection guard (spec 1.19 Phase 4) — the stripped PII fields
@@ -1882,7 +2261,8 @@ service cloud.firestore {
         allow delete: if isTrackOwnerOf(getAfter(/databases/$(database)/documents/trips/$(tripId)).data);
         // getAfter: trip and points are written in one batch, so the trip may not exist yet before the commit
         allow create, update: if isTrackOwnerOf(getAfter(/databases/$(database)/documents/trips/$(tripId)).data)
-                              && request.resource.data.tenants.hasAny(callerTenants());
+                              && request.resource.data.tenants.hasAny(callerTenants())
+                              && !request.resource.data.tenants.hasAny(['uhu']);
       }
     }
     match /workrels/{id}           { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
@@ -1896,7 +2276,8 @@ service cloud.firestore {
       // `reloadAt` (the remote "reload yourself" command the kiosk listens for)
       allow create, update: if signedIn()
                             && (isAdmin() || (request.auth.uid == uid && request.resource.data.uid == uid))
-                            && belongsToTenant(request.resource.data);
+                            && belongsToTenant(request.resource.data)
+                            && !request.resource.data.tenants.hasAny(['uhu']);
       allow delete: if isAdmin() && canWriteTenant(resource.data);
     }
 
@@ -2736,6 +3117,7 @@ service cloud.firestore {
                      && request.resource.data.taskKey == ''
                      && request.resource.data.personKey == ''
                      && request.resource.data.tenants.size() == 1
+                     && !request.resource.data.tenants.hasAny(['uhu'])
                      && request.resource.data.get('courseKey', '') == ''
                      && request.resource.data.get('courseState', '') == ''
                      && request.resource.data.get('invitedAt', '') == ''
@@ -2756,7 +3138,8 @@ service cloud.firestore {
       // Anonymous create: inactive userKey, single tenant.
       allow create: if request.resource.data.isActive == true
                      && request.resource.data.userKey == ''
-                     && request.resource.data.tenants.size() == 1;
+                     && request.resource.data.tenants.size() == 1
+                     && !request.resource.data.tenants.hasAny(['uhu']);
       // Update must not change the tenant, and must NOT forge userKey:
       // either userKey is unchanged (heartbeat / end-session) or it is being set
       // to the authenticated caller's own uid (login upgrade). (M-8)
@@ -2812,9 +3195,36 @@ service cloud.firestore {
     // Writes are the Admin SDK's alone: `submitProspect` creates the record, `pushMetering`
     // observes the conversion (C5 §7 — never self-declared), and `revokeProspect` terminates
     // a claim. An admin who could edit a claim here could also register a conversion by hand.
+    //
+    // Spec 1.192 (marketing agent): the one exception is the CRM side of the record. A tenant admin may
+    // create a manual / cold prospect (open, empty claim / conversion / consent fields, stage new or
+    // contacted) and edit exactly the CRM_EDITABLE_FIELDS of one (mirror: prospect.util.ts). The pool
+    // fields stay out of reach, and a client can never SET stage 'customer' — only pushMetering does.
+    // Delete stays denied.
     match /prospects/{prospectId} {
       allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
-      allow write: if false;
+      allow create: if isAdmin() && canWriteTenant(request.resource.data) && prospectCreateOk(request.resource.data);
+      allow update: if isAdmin() && belongsToTenant(resource.data)
+        && prospectUpdateOk(request.resource.data.diff(resource.data).affectedKeys());
+      allow delete: if false;
+    }
+    function prospectUpdateOk(changed) {
+      return changed.hasOnly(['stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize',
+                              'enrichedAt', 'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName',
+                              'segment', 'index'])
+        && (!('stage' in changed) || request.resource.data.stage != 'customer');
+    }
+    function prospectCreateOk(d) {
+      return d.get('status', '') == 'open'
+        && d.get('source', '') in ['manual', 'cold']
+        && d.get('stage', 'new') in ['new', 'contacted']
+        && d.get('claimedByPartnerKey', '') in ['', null]
+        && d.get('claimedAt', '') in ['', null]
+        && d.get('claimExpiresAt', '') in ['', null]
+        && d.get('convertedTenantId', '') in ['', null]
+        && d.get('convertedAt', '') in ['', null]
+        && d.get('consentAt', '') in ['', null]
+        && d.get('revokedAt', '') in ['', null];
     }
 
     // Newsletter (spec 1.169). A subscription is one person's membership of one newsletter group

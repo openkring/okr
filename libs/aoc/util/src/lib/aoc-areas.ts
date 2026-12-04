@@ -82,6 +82,8 @@ export const AOC_AREAS: readonly AocCard[] = [
   card('aliases', 'ops', 'operation', { route: '/alias/all/alias-context' }, 'alias'),
   card('emailEvents', 'ops', 'report', { route: '/aoc/email' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
   card('chatMaintenance', 'ops', 'operation', { route: '/operator/chat' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
+  // the UHU report queue (spec 1.188 §16): owned by `aoc`, not `uhu`, because the operator tenant does not enable UHU
+  card('uhuModeration', 'ops', 'report', { route: '/aoc/uhu-moderation' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
   card('escalations', 'ops', 'report', { route: '/ticket/all' }, 'business', { tenants: [KRING_TENANT_ID] }),
   card('features', 'config', 'operation', { route: '/tenant/features' }, 'aoc'),
   card('settings', 'config', 'operation', { route: '/tenant/settings' }, 'aoc'),

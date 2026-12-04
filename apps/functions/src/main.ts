@@ -63,6 +63,7 @@ import * as Content from './content';
 import * as Contract from './contract';
 import * as Journal from './journal';
 import * as Marketplace from './marketplace';
+import * as uhu from './uhu';
 
 // For local development: firebase emulators:start --only functions
 
@@ -621,6 +622,9 @@ export { webhookSelftestScheduled, runWebhookSelftestNow } from './_webhooks/run
 // newsCenter: NewsCenter relay — feed text of a configured channel, relayed webcam stills, admin link resolver (design 2026-11-08 §7)
 export { newsCenter } from './news';
 
+// marketingAgent: Marketing Agent phase 1 — summary, follow-up draft and website reading for a prospect via Gemini, drafts only (spec 1.192 §6)
+export { marketingAgent } from './marketing';
+
 // Newsletter (spec 1.169)
 export { onNewsletterSignupCreated } from './newsletter/signup';   // double-opt-in mail for a fresh sign-up
 export { newsletterConfirm } from './newsletter/confirm';   // the link of the double-opt-in mail
@@ -631,6 +635,21 @@ export { importNewsletterSubscribers } from './newsletter/import';   // admin-on
 export const onListingWritten = Marketplace.onListingWritten;
 export const onListingCommentCreated = Marketplace.onListingCommentCreated;
 export const onInquiryCreated = Marketplace.onInquiryCreated;
+
+// Users help users (UHU, spec 1.188 phase A): the only writers of requests, the thanks counter, the rating queue and moderation
+export const sendUhuRequest = uhu.sendUhuRequest;   // new request: server-set tenants/names/channels, open limits in one transaction, push + mail the helper
+export const acceptUhuRequest = uhu.acceptUhuRequest;   // helper accepts: bot-created DM with both clubs in the marker, then state accepted
+export const thankUhuHelp = uhu.thankUhuHelp;   // requester thanks once: thankedAt + thanksCount, note into the DM, push
+export const rateUhuHelp = uhu.rateUhuHelp;   // requester rates once: empty uhu-rated marker + anonymous uhu-rating-queue item
+export const getUhuRequestState = uhu.getUhuRequestState;   // requester only: is the request rated (the «Bewerten» action)
+export const thankUhuEntry = uhu.thankUhuEntry;   // library reader thanks an entry once: uhu-rated marker + thanksCount, push the author
+export const rateUhuEntry = uhu.rateUhuEntry;   // library reader rates an entry once: uhu-rated marker + anonymous uhu-rating-queue item (entryKey)
+export const getUhuEntryState = uhu.getUhuEntryState;   // library reader: has the caller rated / thanked the entry
+export const onUhuRequestWritten = uhu.onUhuRequestWritten;   // state change: push the other party, delete private/contact on declined/cancelled/expired/closed
+export const onUhuReportCreated = uhu.onUhuReportCreated;   // new report: push + mail the operator admins
+export const ensureUhuAdminHelpers = uhu.ensureUhuAdminHelpers;   // users/{uid}: default 2LS profile for a club admin (pause on role removal)
+export const ensureUhuAdminHelpersOnConfig = uhu.ensureUhuAdminHelpersOnConfig;   // app-config/{tenantId}: profiles for all admins when UHU is switched on
+export const moderateUhu = uhu.moderateUhu;   // operator: hide (archive; rating counters back; a library entry → state hidden) or dismiss a report
 
 // macOS file sync (spec 1.190): App Check token for the Node sync program, which has no reCAPTCHA
 export { mintFileSyncAppCheckToken } from './file-sync/mint-app-check-token';

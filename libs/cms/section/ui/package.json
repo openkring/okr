@@ -23,6 +23,7 @@
     "@okr/content-document-ui": "*",
     "@okr/shared-feature": "*",
     "@okr/social-marketplace-data-access": "*",
+    "@okr/social-uhu-util": "*",
     "@okr/forms-ui": "*",
     "@okr/forms-util": "*",
     "@okr/location-data-access": "*",

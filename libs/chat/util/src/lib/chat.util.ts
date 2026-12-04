@@ -1,3 +1,5 @@
+import { UHU_TENANT } from '@okr/shared-util-core';
+
 import { viewDateTimeOfMs } from './message-info.util';
 /** Single locale for all chat timestamp rendering (i18n consolidation, design review #5). */
 export const CHAT_LOCALE = 'de-DE';
@@ -301,6 +303,9 @@ export function groupKeyFromRoomAlias(alias: string | undefined): string | undef
  * Per room, in order:
  *  1. `tenants` — the `org.okr.tenant` marker written at room creation (and backfilled onto
  *     existing group rooms). Authoritative.
+ *  1a. a marker naming `uhu`: a «Users help users» DM (spec 1.188, ruling R12). It carries no club
+ *     id on purpose, so it is kept in every app of its two members — the list only ever holds
+ *     rooms the user is in, so this shows nobody a room that is not theirs.
  *  1b. marker PRESENT but EMPTY (`tenants: []`): hidden in every tenant. This is the only way
  *     to say "this room belongs to no okr app", and it is a deliberate statement rather than
  *     the absence of one — an unmarked room (rule 5) means "not classified", an empty marker
@@ -359,7 +364,7 @@ export function filterRoomsOfTenant<T extends {
   const roomIds = new Set(groups.map(g => g.matrixRoomId).filter(Boolean));
   const aliases = new Set(groups.map(g => `#${groupRoomAliasLocalpart(g.okey)}`));
   return rooms.filter(r => {
-    if (r.tenants?.length) return r.tenants.includes(tenantId);
+    if (r.tenants?.length) return r.tenants.includes(tenantId) || r.tenants.includes(UHU_TENANT);
     // An empty marker is a statement, not a gap: the room was explicitly assigned to no
     // tenant. `undefined` (never marked) falls through to the classification rules below.
     if (r.tenants) return false;

@@ -28,6 +28,7 @@ import { ActivitiesSectionComponent } from './activities-section';
 import { MessagesSectionComponent } from './messages-section';
 import { NoticesSectionComponent } from './notices-section';
 import { MarketplaceSectionComponent } from './marketplace-section';
+import { UhuLibrarySectionComponent } from './uhu-library-section';
 import { NewsSectionComponent } from './news-section';
 import { OrgchartSectionComponent } from './orgchart-section';
 import { RagSectionComponent } from './rag-section';
@@ -45,6 +46,7 @@ import { AdventSectionComponent } from './advent-section';
 import { TripStatsSectionComponent } from './trip-stats-section';
 import { FormSectionComponent } from './form-section';
 import { CounterSectionComponent } from './counter-section';
+import { ListSectionComponent } from './list-section';
 import { ContactSectionComponent } from './contact-section';
 import { FooterSectionComponent } from './footer-section';
 import { WeatherSectionComponent } from '@okr/weather-feature';
@@ -71,12 +73,12 @@ import { SectionStore } from './section.store';
     ArticleSectionComponent, MissingSectionComponent, TableSectionComponent, VideoSectionComponent, EventsSectionComponent, CourseSection,
     IframeSectionComponent, MapSectionComponent, FilesSectionComponent, AlbumSectionComponent, ButtonSectionComponent,
     PeopleSectionComponent, ResponsibilitySectionComponent, TrackerSectionComponent, HeroSectionComponent,
-    InvitationsSectionComponent, TasksSectionComponent, ActivitiesSectionComponent, MessagesSectionComponent, NoticesSectionComponent, MarketplaceSectionComponent, NewsSectionComponent, OrgchartSectionComponent, RagSectionComponent, ContextDiagramSectionComponent, MemberAgeSectionComponent, MemberCatSectionComponent, SankeySectionComponent, SpiderSectionComponent, TocSectionComponent, TestimonialSectionComponent, TilesSectionComponent, TimelineSectionComponent, AdventSectionComponent,
+    InvitationsSectionComponent, TasksSectionComponent, ActivitiesSectionComponent, MessagesSectionComponent, NoticesSectionComponent, MarketplaceSectionComponent, UhuLibrarySectionComponent, NewsSectionComponent, OrgchartSectionComponent, RagSectionComponent, ContextDiagramSectionComponent, MemberAgeSectionComponent, MemberCatSectionComponent, SankeySectionComponent, SpiderSectionComponent, TocSectionComponent, TestimonialSectionComponent, TilesSectionComponent, TimelineSectionComponent, AdventSectionComponent,
     IonItem, IonLabel, Spinner, DeferError,
     CalendarSectionComponent, ChartSectionComponent,
     TripStatsSectionComponent,
     FormSectionComponent,
-    CounterSectionComponent,
+    CounterSectionComponent, ListSectionComponent,
     ContactSectionComponent,
     FooterSectionComponent,
     WeatherSectionComponent,
@@ -159,6 +161,15 @@ import { SectionStore } from './section.store';
               <okr-defer-error />
             }
           }
+          @case('uhu-library') {
+            @defer (on viewport) {
+              <okr-uhu-library-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            } @error {
+              <okr-defer-error />
+            }
+          }
           @case('notices') {
             <okr-notices-section [section]="section" [editMode]="editMode()" />
           }
@@ -209,6 +220,9 @@ import { SectionStore } from './section.store';
           }
           @case('contact') {
             <okr-contact-section [section]="section" />
+          }
+          @case('list') {
+            <okr-list-section [section]="section" [editMode]="editMode()" />
           }
           @case('counter') {
             <okr-counter-section [section]="section" />

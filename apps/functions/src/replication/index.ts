@@ -15,9 +15,11 @@ import {
   healDecision,
   healResidence,
   isIndexOnlyChange,
+  mergeDuplicateAddresses,
   parseParentKey,
   reapDeletedPerson,
   rebuildDirectoryForTenant,
+  shouldMergeOnWrite,
   syncAddressOwnerName,
   syncBirthYearReplicas,
   syncDateOfDeathReplicas,
@@ -26,7 +28,7 @@ import {
   updateFavoriteZipCode,
   writeAddressDirectory
 } from "@okr/shared-util-functions";
-import { getStoreDateYear } from "@okr/shared-util-core";
+import { addressIdentity, getStoreDateYear } from "@okr/shared-util-core";
 
 import type { GroupWrittenEvent } from "../group/group-written-event";
 
@@ -169,10 +171,29 @@ export const onAddressChange = onDocumentWritten(
         await syncAddressOwnerName(db(), addressId, after);
       }
       // …and skip the rest on the invocation that write-back caused: no replication
-      // target derives from `index`, so there is nothing left to sync.
+      // target derives from `index` (nor from `collectedBy`, which the provenance
+      // backfill writes), so there is nothing left to sync.
       if (before && after && isIndexOnlyChange(before, after)) {
-        logger.debug(`address ${addressId}: index-only change, skipping replication`);
+        logger.debug(`address ${addressId}: index/collectedBy-only change, skipping replication`);
         return;
+      }
+
+      // spec 1.193 §5.2: a tenant that saved a value this person already has reuses the existing
+      // row: merge the duplicates (tenants/collectedBy union, losers deleted). The deletes
+      // re-trigger this function for the losers; the replica loop below still runs for this
+      // event. A failure is logged and must not stop the replication.
+      let preferredOkey = addressId;
+      let ownRowDeleted = false;
+      if (shouldMergeOnWrite(before, after) && after) {
+        try {
+          const merged = await mergeDuplicateAddresses(db(), after.parentKey, addressIdentity(after)!, addressId);
+          if (merged?.deleted.includes(addressId)) {
+            preferredOkey = merged.survivorKey;
+            ownRowDeleted = true;
+          }
+        } catch (error) {
+          logger.error(`Error merging duplicates of address ${addressId}:`, { error });
+        }
       }
 
       // spec 1.164 §7.4: heal a postal row written by an old client (link it to the address
@@ -180,7 +201,7 @@ export const onAddressChange = onDocumentWritten(
       // Runs before the replica derivation so getActiveAddresses below reads the healed row.
       // The heal write re-triggers this function; healDecision then answers 'none'.
       // A failure is logged and must not stop the replication below.
-      if (after?.addressChannel === 'postal' && event.data?.after) {
+      if (!ownRowDeleted && after?.addressChannel === 'postal' && event.data?.after) {
         try {
           const parentTenants = await getParentTenants(after.parentKey) ?? after.tenants ?? [];
           const row = { ...after, okey: addressId } as AddressModel;
@@ -196,7 +217,7 @@ export const onAddressChange = onDocumentWritten(
         // enforce ONE favorite per channel before anything derives from the list:
         // demoteFavorites mutates `addresses`, so the zip code and the projection below
         // are both computed from the corrected state in this same pass.
-        await demoteFavorites(db(), addresses, addressId);
+        await demoteFavorites(db(), addresses, preferredOkey);
         await updateFavoriteZipCode(db(), parentKey, addresses);
         // spec 1.19 Phase 4: keep the address-directory projection in sync.
         // Writes only address-directory (no trigger on it) — no recursion.

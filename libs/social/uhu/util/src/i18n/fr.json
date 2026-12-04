@@ -1,0 +1,254 @@
+{
+  "title": "UHU — L'entraide entre membres",
+  "home_line": "Ici, des membres de clubs Kring s'entraident — le plus souvent gratuitement.",
+  "find_help": "Trouver de l'aide",
+  "library": "Bibliothèque",
+  "my_requests": "Mes demandes",
+  "my_profile": "Mon profil d'aide",
+  "segment": {
+    "general": "Général",
+    "club": "Dans notre club",
+    "asking": "Je demande",
+    "helping": "J'aide"
+  },
+  "filter": {
+    "topic": "Thème",
+    "language": "Langue",
+    "call": "Appel possible"
+  },
+  "paused": "en pause",
+  "helper_full": "actuellement complet",
+  "few_ratings": "pas encore assez d'évaluations",
+  "thanks_received": "Remerciements reçus",
+  "send_request": "Envoyer la demande",
+  "compensation_note": "Cette personne demande une indemnité. Tu ne paies qu'après l'aide.",
+  "request": {
+    "title": "Demande",
+    "topic": "Thème",
+    "summary": "Titre",
+    "description": "Description",
+    "channels": "Canal préféré",
+    "allow_screen_sharing": "J'accepte de partager mon écran",
+    "show_club": "Afficher mon club",
+    "names_notice": "Dans le chat, vous voyez mutuellement votre nom complet et votre photo de profil."
+  },
+  "channel": {
+    "chat": "Chat",
+    "call": "Appel",
+    "email": "E-mail",
+    "external": "Autre messagerie"
+  },
+  "state": {
+    "requested": "Demandée",
+    "accepted": "Acceptée",
+    "declined": "Refusée",
+    "cancelled": "Retirée",
+    "done": "Terminée",
+    "awaiting_payment": "Paiement en attente",
+    "paid": "Payée",
+    "closed": "Clôturée",
+    "expired": "Expirée"
+  },
+  "action": {
+    "accept": "Accepter",
+    "decline": "Refuser",
+    "cancel": "Retirer",
+    "done": "Terminée",
+    "thank": "Remercier",
+    "rate": "Évaluer",
+    "report": "Signaler",
+    "open_chat": "Ouvrir le chat",
+    "call": "Appeler",
+    "give_contact": "Indiquer un contact",
+    "pay": "Payer",
+    "publish": "Publier",
+    "unpublish": "Retirer",
+    "edit": "Modifier",
+    "archive": "Supprimer"
+  },
+  "call_reminder": "Ne partage que ce qui est nécessaire pour la question. Ferme les listes contenant des données personnelles avant de partager ton écran.",
+  "rating": {
+    "hint": "Avec peu de demandes, la personne peut deviner qui a laissé l'évaluation.",
+    "stars": "Étoiles",
+    "text": "Commentaire (facultatif)"
+  },
+  "thanks": {
+    "note": "Message (facultatif)"
+  },
+  "profile": {
+    "display_name": "Nom affiché",
+    "intro": "À propos de moi",
+    "topics": "Thèmes",
+    "languages": "Langues",
+    "channels": "Canaux proposés",
+    "external_label": "Nom de la messagerie",
+    "availability": "Quand es-tu disponible ?",
+    "pause": "Pause vacances",
+    "show_club": "Afficher mon club",
+    "compensation": "Indemnité (facultatif)",
+    "opt_out": "Je ne souhaite pas être affiché·e comme aidant·e"
+  },
+  "rules": {
+    "title": "Règles pour l'entraide entre membres",
+    "confidential": "Ce que tu vois lors d'une conversation ou d'un partage d'écran reste confidentiel.",
+    "no_recording": "Tu ne fais ni capture d'écran ni enregistrement.",
+    "no_passwords": "Tu ne demandes jamais de mots de passe.",
+    "no_guarantee": "L'aide est donnée sans garantie.",
+    "accept": "J'ai lu les règles et je suis d'accord."
+  },
+  "report": {
+    "title": "Signaler",
+    "reason": "Motif",
+    "reason_spam": "Spam",
+    "reason_rude": "Impoli",
+    "reason_wrong": "Informations erronées",
+    "reason_other": "Autre",
+    "text": "Que s'est-il passé ?"
+  },
+  "notice": {
+    "sent": "Ta demande est envoyée.",
+    "thanked": "Merci, la personne sera contente.",
+    "rated": "Merci pour ton évaluation. Elle apparaîtra dans les prochains jours."
+  },
+  "error": {
+    "self": "Tu ne peux pas t'envoyer une demande à toi-même.",
+    "paused": "Cette personne fait une pause en ce moment.",
+    "other_tenant": "Cette personne n'aide que dans son propre club.",
+    "too_many_open": "Tu as déjà plusieurs demandes ouvertes. Attends qu'une d'entre elles ait reçu une réponse.",
+    "helper_full": "Cette personne est actuellement complète.",
+    "unknown": "Cela n'a pas fonctionné. Réessaie plus tard."
+  },
+  "validation": {
+    "titleTooShort": "Le titre doit contenir au moins 3 caractères.",
+    "titleTooLong": "Le titre ne peut pas dépasser 80 caractères.",
+    "descriptionTooLong": "La description ne peut pas dépasser 2000 caractères.",
+    "introTooLong": "Le texte à ton sujet ne peut pas dépasser 500 caractères.",
+    "topicRequired": "Choisis au moins un thème.",
+    "conductRequired": "Merci de confirmer d'abord les règles.",
+    "thanksTooLong": "Le message ne peut pas dépasser 200 caractères.",
+    "starsRange": "Donne de 1 à 5 étoiles.",
+    "ratingTextTooLong": "Le commentaire ne peut pas dépasser 500 caractères.",
+    "reportTextTooLong": "La description ne peut pas dépasser 500 caractères.",
+    "contactRequired": "Indique comment la personne peut te joindre.",
+    "contactTooLong": "Les coordonnées ne peuvent pas dépasser 200 caractères.",
+    "contactLabelTooLong": "Le nom ne peut pas dépasser 50 caractères.",
+    "summaryTooLong": "La courte description peut compter 300 caractères au maximum.",
+    "bodyRequired": "Écris un guide.",
+    "bodyTooLong": "Le guide est trop long.",
+    "videoLinkInvalid": "Saisis un lien vers une vidéo YouTube ou Vimeo.",
+    "videoLinkTooLong": "Le lien peut compter 500 caractères au maximum.",
+    "priceFreeOnly": "Les contributions de la bibliothèque sont gratuites."
+  },
+  "language": {
+    "de": "Allemand",
+    "fr": "Français",
+    "it": "Italien",
+    "en": "Anglais",
+    "es": "Espagnol"
+  },
+  "contact": {
+    "text": "Coordonnées",
+    "label": "Nom de la messagerie (p. ex. Signal)",
+    "channel": "Canal",
+    "hint": "Vous êtes les seuls à voir cette indication. Elle est supprimée dès que la demande est clôturée."
+  },
+  "ratings": "Évaluations",
+  "empty_helpers": "Aucune personne disponible trouvée.",
+  "empty_requests": "Aucune demande pour le moment.",
+  "empty_reports": "Aucun signalement ouvert.",
+  "moderation_title": "Examiner les signalements",
+  "moderation_only_operator": "Cette page est réservée à l'équipe Kring.",
+  "profile_general": "Général (tous les clubs)",
+  "profile_club": "Dans notre club",
+  "target_helper": "Profil",
+  "target_request": "Demande",
+  "target_rating": "Évaluation",
+  "target_missing": "N'existe plus",
+  "target_hidden": "Déjà masqué",
+  "action_hide": "Masquer",
+  "action_dismiss": "Rejeter",
+  "suggest_others": "Ces personnes aident aussi sur ce sujet",
+  "not_enabled": "Cette fonction n'est pas activée pour ton club.",
+  "filter_all": "Tous",
+  "contact_from_helper": "Coordonnées de la personne qui t'aide",
+  "notice_hidden": "Masqué",
+  "notice_dismissed": "Rejeté",
+  "uhu-topics": {
+    "accounting": {
+      "label": "Comptabilité"
+    },
+    "invoices": {
+      "label": "Factures"
+    },
+    "member-fees": {
+      "label": "Cotisations des membres"
+    },
+    "website": {
+      "label": "Site web"
+    },
+    "cms": {
+      "label": "Pages et contenus"
+    },
+    "forms": {
+      "label": "Formulaires"
+    },
+    "chat": {
+      "label": "Chat"
+    },
+    "calendar": {
+      "label": "Calendrier"
+    },
+    "groups": {
+      "label": "Groupes"
+    },
+    "persons": {
+      "label": "Personnes"
+    },
+    "app-installation": {
+      "label": "Installer l'application"
+    }
+  },
+  "entry": {
+    "list_title": "Bibliothèque",
+    "intro": "Des guides et des vidéos de personnes des clubs Kring.",
+    "filter_topic": "Thème",
+    "filter_language": "Langue",
+    "filter_kind": "Type",
+    "filter_search": "Rechercher",
+    "sort": "Tri",
+    "sort_newest": "Les plus récents d’abord",
+    "sort_best": "Les mieux notés d’abord",
+    "kind": {
+      "guide": "Guide",
+      "video": "Vidéo",
+      "all": "Tous"
+    },
+    "stale": "peut-être dépassé",
+    "state": {
+      "draft": "Brouillon",
+      "published": "Publié",
+      "hidden": "Masqué"
+    },
+    "reuse": "Kring peut réutiliser cette contribution comme aide dans l’app",
+    "empty": "Aucune contribution pour le moment.",
+    "mine": "Mes contributions",
+    "new": "Nouvelle contribution",
+    "title": "Titre",
+    "summary": "Courte description",
+    "body": "Guide",
+    "video_url": "Lien vers la vidéo (YouTube ou Vimeo)",
+    "kind_label": "Type",
+    "language": "Langue",
+    "state_label": "Visibilité",
+    "by": "par {name}",
+    "version": "Écrit pour la version {version}",
+    "stale_hint": "Cette contribution a été écrite pour une ancienne version de l'app. Certaines choses peuvent être différentes aujourd'hui.",
+    "video_play": "Charger la vidéo",
+    "video_notice": "La vidéo vient de YouTube ou de Vimeo et ne se charge que lorsque tu appuies dessus.",
+    "video_open": "Ouvrir dans le navigateur",
+    "write": "Écrire une contribution",
+    "missing": "Cette contribution n'est plus disponible.",
+    "archive_confirm": "Veux-tu supprimer cette contribution ? Ensuite, plus personne ne la verra."
+  },
+  "target_entry": "Contribution"
+}

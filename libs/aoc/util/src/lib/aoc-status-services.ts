@@ -147,7 +147,7 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   // Block 'auth' is a core block, so the row shows for every tenant (mailtrap precedent).
   linkOnly('stripe', 'Stripe', 'https://status.stripe.com', ['auth']),
   linkOnly('googleAnalytics', 'Google Analytics', '', ['consent']),
-  linkOnly('gemini', 'Gemini', 'https://aistudio.google.com/status', ['cms', 'finance', 'contracts']),
+  linkOnly('gemini', 'Gemini', 'https://aistudio.google.com/status', ['cms', 'finance', 'contracts', 'business']),
   linkOnly('swisstopo', 'swisstopo', 'https://docs.geo.admin.ch/page/status-page.html', ['geo', 'subject']),
   linkOnly('openStreetMap', 'OpenStreetMap', '', ['geo']),
   linkOnly('what3words', 'what3words', '', ['geo']),

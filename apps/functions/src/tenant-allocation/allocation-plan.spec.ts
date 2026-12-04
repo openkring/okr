@@ -5,8 +5,8 @@ import { AllocationDoc, buildAllocationPlan } from './allocation-plan';
 const ACTOR = 'scs';
 const TARGET = 'gss';
 
-function doc(okey: string, tenants: string[], parentKey = 'person.p1'): AllocationDoc {
-  return { okey, tenants, parentKey };
+function doc(okey: string, tenants: string[], parentKey = 'person.p1', collectedBy?: string[]): AllocationDoc {
+  return collectedBy ? { okey, tenants, parentKey, collectedBy } : { okey, tenants, parentKey };
 }
 
 const base = {
@@ -92,12 +92,53 @@ describe('buildAllocationPlan — grant', () => {
   });
 });
 
+describe('buildAllocationPlan — revoke respects collectedBy (spec 1.193)', () => {
+  const revoke = (address: AllocationDoc) => buildAllocationPlan({
+    ...base, direction: 'revoke', includeSubject: false,
+    subject: doc('p1', [ACTOR, TARGET], ''),
+    addresses: [address], avatars: [], selectedAddressKeys: [address.okey],
+  });
+
+  it('refuses an address the target entered itself', () => {
+    const plan = revoke(doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR, TARGET]));
+    expect(plan.writes).toEqual([]);
+    expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'collectedByTarget' }]);
+  });
+
+  it('does not reveal provenance of a row the actor cannot see', () => {
+    const plan = revoke(doc('a1', ['kring', TARGET], 'person.p1', [TARGET]));
+    expect(plan.writes).toEqual([]);
+    expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'notVisibleToActor' }]);
+  });
+
+  it('removes an address that was only granted to the target', () => {
+    const plan = revoke(doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR]));
+    expect(plan.rejections).toEqual([]);
+    expect(plan.writes).toEqual([{ collection: 'addresses', okey: 'a1', operation: 'remove' }]);
+  });
+
+  it('treats a legacy row without collectedBy as collected by all its tenants', () => {
+    const plan = revoke(doc('a1', [ACTOR, TARGET]));
+    expect(plan.writes).toEqual([]);
+    expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'collectedByTarget' }]);
+  });
+
+  it('does not apply to the subject document', () => {
+    const plan = buildAllocationPlan({
+      ...base, direction: 'revoke', includeSubject: true,
+      subject: { okey: 'p1', tenants: [ACTOR, TARGET], parentKey: '', collectedBy: [ACTOR, TARGET] },
+      addresses: [], avatars: [], selectedAddressKeys: [],
+    });
+    expect(plan.writes.map(w => w.okey)).toEqual(['p1']);
+  });
+});
+
 describe('buildAllocationPlan — revoke', () => {
   it('removes the target tenant from documents carrying BOTH tenants (D-TA-3)', () => {
     const plan = buildAllocationPlan({
       ...base, direction: 'revoke',
       subject: doc('p1', [ACTOR, TARGET], ''),
-      addresses: [doc('a1', [ACTOR, TARGET])],
+      addresses: [doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR])],
       avatars: [],
       selectedAddressKeys: ['a1'],
     });
@@ -110,7 +151,7 @@ describe('buildAllocationPlan — revoke', () => {
     const plan = buildAllocationPlan({
       ...base, direction: 'revoke',
       subject: doc('p1', [ACTOR, TARGET], ''),
-      addresses: [doc('a1', [TARGET])],
+      addresses: [doc('a1', [TARGET], 'person.p1', [TARGET])],
       avatars: [],
       selectedAddressKeys: ['a1'],
     });
@@ -134,7 +175,7 @@ describe('buildAllocationPlan — revoke', () => {
     const plan = buildAllocationPlan({
       ...base, direction: 'revoke', includeSubject: false,
       subject: doc('p1', [ACTOR, TARGET], ''),
-      addresses: [doc('a1', [ACTOR, TARGET])],
+      addresses: [doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR])],
       avatars: [],
       selectedAddressKeys: ['a1'],
     });
@@ -147,8 +188,8 @@ describe('buildAllocationPlan — revoke', () => {
       ...base, direction: 'revoke',
       subject: doc('p1', [ACTOR, TARGET], ''),
       addresses: [
-        { ...doc('a1', [ACTOR, TARGET]), channel: 'email' },
-        { ...doc('a2', [ACTOR, TARGET]), channel: 'dob' },
+        { ...doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR]), channel: 'email' },
+        { ...doc('a2', [ACTOR, TARGET], 'person.p1', [ACTOR]), channel: 'dob' },
       ],
       avatars: [],
       selectedAddressKeys: ['a1', 'a2'],

@@ -6,7 +6,9 @@
     "segment": "Segment",
     "status": "Status",
     "partner": "Partner",
-    "expires": "Held until"
+    "expires": "Held until",
+    "stage": "Stage",
+    "next_step": "Next step"
   },
   "status": {
     "open": "Open",
@@ -18,12 +20,138 @@
   "as": {
     "title": "Prospect",
     "revoke": "Withdraw consent",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "open": "Open",
+    "stage": "Change stage",
+    "next_step": "Set next step",
+    "summarize": "Summarise",
+    "follow_up": "Draft follow-up",
+    "website": "Read website",
+    "add": "New prospect"
   },
   "revoke": {
     "confirm": "Really withdraw consent? The entry leaves the pool immediately and any running claim is terminated.",
     "conf": "Consent has been withdrawn.",
     "error": "Consent could not be withdrawn.",
     "notify": "Please tell this partner at once that contact must stop. They are responsible for their own copy:"
+  },
+  "stage": {
+    "new": "New",
+    "contacted": "Contacted",
+    "demo": "Demo",
+    "trial": "Trial",
+    "customer": "Customer",
+    "lost": "Lost"
+  },
+  "filter": {
+    "all": "All",
+    "due": "Due",
+    "withdrawn": "Withdrawn",
+    "segment_all": "All segments"
+  },
+  "due": {
+    "header": "Next steps due"
+  },
+  "error": {
+    "stage": "The stage could not be changed.",
+    "stage_customer": "The stage \"Customer\" is set automatically once the prospect uses the platform.",
+    "next_step": "The next step could not be saved.",
+    "timeline": "The stage was saved, but the timeline entry was not.",
+    "agent_quota": "Quota for this month used up.",
+    "agent_not_allowed": "Not possible for this contact.",
+    "agent_website": "The website could not be read.",
+    "agent_url": "The website address is not valid.",
+    "agent_other": "That did not work. Please try again later.",
+    "save": "This could not be saved.",
+    "activity": "The entry could not be saved.",
+    "contact": "The contact detail could not be saved."
+  },
+  "form": {
+    "title_new": "New prospect",
+    "title_edit": "Edit prospect",
+    "name": "Club / organisation",
+    "segment": "Segment",
+    "contact_name": "Contact person",
+    "source": "Source",
+    "stage": "Stage",
+    "lost_reason": "Reason for losing",
+    "lost_reason_helper": "Why did the prospect drop out?",
+    "next_step": "Next step",
+    "next_step_date": "Due on",
+    "website": "Website",
+    "website_helper": "Starts with http:// or https://",
+    "city": "City",
+    "org_size": "Size",
+    "notes": "Notes"
+  },
+  "segment": {
+    "club": "Club",
+    "alumni": "Alumni",
+    "steg": "Condominium",
+    "coop": "Cooperative",
+    "kmu": "SME"
+  },
+  "source": {
+    "manual": "Entered by hand",
+    "cold": "Cold outreach",
+    "self_signup": "Signed up on their own"
+  },
+  "changeConfirmation": {
+    "cancel": "Discard",
+    "ok": "Save"
+  },
+  "validation": {
+    "lostReasonRequired": "Please say why the prospect was lost.",
+    "nextStepDate": "Please enter a valid date.",
+    "website": "Please enter an address that starts with http:// or https://."
+  },
+  "agent": {
+    "kind_title": "Which follow-up?",
+    "kind": {
+      "after_demo": "After the demo",
+      "after_call": "After the call",
+      "reminder": "Reminder"
+    },
+    "title": {
+      "summary": "Summary",
+      "follow_up": "Follow-up draft",
+      "website": "Details from the website"
+    },
+    "loading": "The assistant is working. This can take a moment.",
+    "accept": "Accept",
+    "discard": "Discard",
+    "open_editor": "Open in mail editor",
+    "no_email": "This prospect has no e-mail address yet. Add one in the contact details first.",
+    "quota_left": "{n} requests left this month",
+    "subject": "Subject",
+    "old": "Current",
+    "new": "Suggestion",
+    "nothing_new": "The website has no new details.",
+    "url_title": "Website address",
+    "url_placeholder": "https://…",
+    "continue": "Continue",
+    "hint": "Choose what you want to accept.",
+    "field": {
+      "email": "E-mail",
+      "phone": "Phone"
+    }
+  },
+  "page": {
+    "contact": "Contact",
+    "website": "Website",
+    "summary": "Summary",
+    "summary_empty": "No summary yet.",
+    "next_step": "Next step",
+    "next_step_empty": "No next step set.",
+    "not_found": "This prospect does not exist.",
+    "withdrawn": "Consent was revoked. This contact is no longer worked on.",
+    "record": {
+      "note": "Add note",
+      "call": "Log call",
+      "demo": "Log demo",
+      "placeholder": "What happened?",
+      "ok": "Save"
+    }
   }
 }

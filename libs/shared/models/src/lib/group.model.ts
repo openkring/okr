@@ -76,6 +76,10 @@ export class GroupModel implements OkrModel, NamedModel, SearchableModel, Tagged
   public admins: AvatarInfo[] = [];
   // Server-maintained mirror of admins[].key (exact case) by the onGroupDocWritten trigger, so firestore.rules can test adminship with `in`. Never write from the client.
   public adminKeys: string[] = [];
+  // Server-maintained mirror of the person keys with an active membership in this group
+  // (memberships with orgKey == group okey, active today). Never write from the client.
+  // Legacy groups read it as undefined — coalesce `?? []`.
+  public memberKeys: string[] = [];
 
   // hierarchy
   public parentKey = DEFAULT_KEY;

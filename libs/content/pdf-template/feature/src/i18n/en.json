@@ -195,10 +195,8 @@
       "skipped": "Not in the letter, because not a PDF:"
     },
     "events": {
-      "label": "Events",
-      "placeholder": "Choose events the recipients can sign up for",
-      "reach_warning": "{count} recipients are not in the group of «{eventName}» and can still sign up through the link.",
-      "remove": "Remove event"
+      "gone": "A registration block asks about an event that is no longer open for registration. Choose another one in the block.",
+      "reach_warning": "{count} recipients are not in the group of «{eventName}» and can still sign up through the link."
     },
     "post": {
       "title": "Post",
@@ -423,7 +421,8 @@
       "title": "Delivery",
       "empty": "Nobody on this channel.",
       "unknown_person": "Unknown person",
-      "household": "Household"
+      "household": "Household",
+      "prospect": "Prospect"
     },
     "events": {
       "title": "Answers",
@@ -458,6 +457,7 @@
     },
     "action": {
       "person": "Show person",
+      "prospect": "Open prospect",
       "call": "Call",
       "email": "Write email",
       "log": "Delivery log",

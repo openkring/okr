@@ -401,5 +401,6 @@
       "past": "Frühere Adresse",
       "archived": "Entfernt"
     }
-  }
+  },
+  "shared_row_hint": "Diese Angabe nutzen auch andere Vereine. Änderst du den Wert oder löschst du sie, gilt das nur für deinen Verein. Alle anderen Änderungen sehen auch die anderen Vereine."
 }

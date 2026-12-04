@@ -198,6 +198,13 @@ seed("addresses/adrO_dod",   {"tenants": ["t1"], "isArchived": False, "isFavorit
                               "parentKey": "person.pO", "addressChannel": "dod", "dod": "20240115"})
 seed("addresses/adrX_email", {"tenants": ["t2"], "isArchived": False, "isFavorite": True,
                               "parentKey": "person.pX", "addressChannel": "email", "email": "x@t2.ch"})
+# spec 1.193: rows shared with a foreign tenant (t2) after the duplicate merge
+seed("addresses/adrS_email",  {"tenants": ["t1", "t2"], "collectedBy": ["t2"], "isArchived": False, "isFavorite": True,
+                               "parentKey": "person.pO", "addressChannel": "email", "email": "s@x.ch"})
+seed("addresses/adrS2_email", {"tenants": ["t1", "t2"], "collectedBy": ["t2"], "isArchived": False, "isFavorite": True,
+                               "parentKey": "person.pO", "addressChannel": "email", "email": "s2@x.ch"})
+seed("addresses/adrAS_email", {"tenants": ["t1", "t2"], "isArchived": False, "isFavorite": True,
+                               "parentKey": "person.pA", "addressChannel": "email", "email": "as@x.ch"})
 # D-P4-3: competition-levels keep full dateOfBirth — privileged-only read
 seed("competition-levels/clA", {"tenants": ["t1"], "isArchived": False,
                                 "personKey": "pA", "dateOfBirth": "20000101"})
@@ -428,6 +435,28 @@ seed("groups/gShared", {"tenants": ["t1", "t2"], "name": "Shared", "admins": [{"
 seed("groups/gBlank",  {"tenants": ["t1"], "name": "Blank", "admins": [{"key": ""}], "adminKeys": [""]})
 seed("users/uidN",  {"tenants": ["t1"], "roles": {}, "firstName": "N"})
 seed("users/uidN2", {"tenants": ["t1"], "roles": {}, "firstName": "N2", "personKey": ""})
+# list section (spec 1.195 §5): memberKeys is the server-maintained mirror of the active memberships.
+# pA is a member of gList, pE its admin (not a member); pM (memberAdmin, not privileged) is neither.
+# liDelA / liDelC are separate docs so the two DELETE cases do not depend on each other.
+seed("groups/gList", {"tenants": ["t1"], "name": "Liste", "memberKeys": ["pA"], "adminKeys": ["pE"]})
+def list_item(name, list_key="sL", group_key="gList", tenants=("t1",), creator="pA"):
+    return {"tenants": list(tenants), "isArchived": False, "name": name, "index": "", "listKey": list_key,
+            "groupKey": group_key, "completedAt": "", "createdBy": {"key": creator, "name1": creator}}
+seed("listItems/liA",    list_item("Milch"))
+seed("listItems/liDelA", list_item("Brot"))
+seed("listItems/liDelC", list_item("Eier"))
+seed("listItems/liOpen", list_item("Offen", list_key="sOpen", group_key=""))
+seed("listItems/liT2",   list_item("Fremd", list_key="sT2", group_key="", tenants=("t2",)))
+# groupKey naming a group that does not exist, and a t2-only group whose memberKeys lists pA (a t1 user)
+# group memberships feed memberKeys (spec 1.195 §5): only memberAdmin / privileged / group admin write them
+def group_membership(member="pA", org="gList", org_type="group"):
+    return {"tenants": ["t1"], "isArchived": False, "memberKey": member, "memberModelType": "person",
+            "orgKey": org, "orgModelType": org_type, "memberName2": "x"}
+seed("memberships/mgA", group_membership())
+seed("memberships/moA", group_membership(org="o1", org_type="org"))
+seed("groups/gListT2", {"tenants": ["t2"], "name": "Liste t2", "memberKeys": ["pA"], "adminKeys": []})
+seed("listItems/liGone", list_item("Weg", list_key="sGone", group_key="gMissing"))
+seed("listItems/liFgn",  list_item("Fremdgruppe", list_key="sFgn", group_key="gListT2"))
 # training courses (spec 1.132 §6.1): pE is admin of the course group gCourse; pT2 trains c1, pR is
 # responsible for c1. trainerKeys/responsibleKeys are the server-maintained mirrors (Task 8 trigger).
 # uidCT, not uidT2: that uid is the tracker-trip user further down.
@@ -866,6 +895,26 @@ single_cases = [
     ("userE(plain) create dod for another person -> DENY", False, POST, "addresses?documentId=adrNew4", E,
      body({"tenants": ["t1"], "isArchived": False, "isFavorite": False,
            "parentKey": "person.pO", "addressChannel": "dod", "dod": "20240117"}), None),
+    # spec 1.193 D-AD-6: a row shared with a foreign tenant keeps its value; non-owners fork
+    ("userP(privileged) change value of a row shared with t2 -> DENY", False, PATCH, "addresses/adrS_email", P,
+     body({"email": "changed@x.ch"}), ["email"]),
+    ("userP(privileged) relabel a row shared with t2 -> ALLOW", True, PATCH, "addresses/adrS_email", P,
+     body({"addressChannelLabel": "Büro"}), ["addressChannelLabel"]),
+    ("userP(privileged) detach t1 from a shared row (fork) -> ALLOW", True, PATCH, "addresses/adrS2_email", P,
+     body({"tenants": ["t2"]}), ["tenants"]),
+    ("userA(owner) change value of own row shared with t2 -> ALLOW", True, PATCH, "addresses/adrAS_email", A,
+     body({"email": "as2@x.ch"}), ["email"]),
+    ("userP(privileged) change value of a t1-only row -> ALLOW", True, PATCH, "addresses/adrO_email", P,
+     body({"email": "o2@t1.ch"}), ["email"]),
+    # spec 1.193 D-AD-4: provenance is server-maintained
+    ("userP(privileged) create with own collectedBy -> ALLOW", True, POST, "addresses?documentId=adrNew5", P,
+     body({"tenants": ["t1"], "collectedBy": ["t1"], "isArchived": False, "isFavorite": False,
+           "parentKey": "person.pO", "addressChannel": "email", "email": "n5@t1.ch"}), None),
+    ("userP(privileged) create with foreign collectedBy -> DENY", False, POST, "addresses?documentId=adrNew6", P,
+     body({"tenants": ["t1"], "collectedBy": ["t1", "t2"], "isArchived": False, "isFavorite": False,
+           "parentKey": "person.pO", "addressChannel": "email", "email": "n6@t1.ch"}), None),
+    ("userP(privileged) change collectedBy -> DENY", False, PATCH, "addresses/adrS_email", P,
+     body({"collectedBy": ["t1", "t2"]}), ["collectedBy"]),
     # resurrection guards: stripped fields must never reappear
     ("userD(admin) PATCH persons carrying ssnId -> DENY", False, PATCH, "persons/pA", D,
      body({"tenants": ["t1"], "isArchived": False, "lastName": "AA", "ssnId": "756"}), ["ssnId"]),
@@ -1195,6 +1244,116 @@ single_cases = [
     ("userE(adminKeys) removes self from admins[] -> ALLOW (stored adminKeys)", True, PATCH, "groups/gAdm", E,
      body({"admins": [{"key": "pA"}]}), ["admins"]),
     ("userE(adminKeys) DELETE group -> ALLOW", True, DELETE, "groups/gAdm", E, None, None),
+    # ── list section (spec 1.195 §5) ──────────────────────────────────────────────
+    # memberKeys joins adminKeys as a server-only mirror: no client creates or changes it.
+    ("1.195 userE(group admin) PATCH gList memberKeys -> DENY", False, PATCH, "groups/gList", E,
+     body({"memberKeys": ["pA", "pE"]}), ["memberKeys"]),
+    ("1.195 userM(memberAdmin) PATCH gList memberKeys -> DENY", False, PATCH, "groups/gList", M,
+     body({"memberKeys": ["pM"]}), ["memberKeys"]),
+    ("1.195 userD(admin) PATCH gList memberKeys -> DENY", False, PATCH, "groups/gList", D,
+     body({"memberKeys": []}), ["memberKeys"]),
+    ("1.195 userM(memberAdmin) create group with memberKeys ['pX'] -> DENY", False, POST, "groups?documentId=gNewMk", M,
+     body({"tenants": ["t1"], "name": "NewMk", "memberKeys": ["pX"]}), None),
+    ("1.195 userM(memberAdmin) create group with memberKeys [] -> ALLOW", True, POST, "groups?documentId=gNewMk0", M,
+     body({"tenants": ["t1"], "name": "NewMk0", "memberKeys": []}), None),
+    ("1.195 userE(group admin) PATCH gList name -> ALLOW (memberKeys untouched)", True, PATCH, "groups/gList", E,
+     body({"name": "Liste 2"}), ["name"]),
+    # listItems: group member A reads, adds, ticks and deletes
+    ("1.195 member A GET liA -> ALLOW", True, GET, "listItems/liA", A, None, None),
+    ("1.195 member A CREATE item, name 200 chars -> ALLOW", True, POST, "listItems?documentId=liNewA", A,
+     body(list_item("x" * 200)), None),
+    ("1.195 member A PATCH liA completedAt (tick) -> ALLOW", True, PATCH, "listItems/liA", A,
+     body({"completedAt": "2026-12-04T10:00:00Z", "completedBy": {"key": "pA", "name1": "A"}}),
+     ["completedAt", "completedBy"]),
+    ("1.195 member A DELETE liDelA -> ALLOW", True, DELETE, "listItems/liDelA", A, None, None),
+    ("1.195 member A PATCH liA tenants -> [t1, t2] -> DENY", False, PATCH, "listItems/liA", A,
+     body({"tenants": ["t1", "t2"]}), ["tenants"]),
+    ("1.195 member A PATCH liA createdBy -> other person -> DENY", False, PATCH, "listItems/liA", A,
+     body({"createdBy": {"key": "pE", "name1": "E"}}), ["createdBy"]),
+    ("1.195 member A PATCH liA completedAt again (createdBy, tenants untouched) -> ALLOW", True, PATCH, "listItems/liA", A,
+     body({"completedAt": ""}), ["completedAt"]),
+    # createdBy / completedBy must name the caller (no adding or ticking in another person's name)
+    ("1.195 member A CREATE item createdBy pE -> DENY", False, POST, "listItems?documentId=liSpoofA", A,
+     body(list_item("Spoof", creator="pE")), None),
+    ("1.195 member A CREATE item without createdBy -> DENY", False, POST, "listItems?documentId=liNoByA", A,
+     body({k: v for k, v in list_item("ohne").items() if k != "createdBy"}), None),
+    ("1.195 member A CREATE item completedBy pE -> DENY", False, POST, "listItems?documentId=liSpoofDoneA", A,
+     body({**list_item("Spoof"), "completedAt": "2026-12-04T10:00:00Z", "completedBy": {"key": "pE", "name1": "E"}}), None),
+    ("1.195 group admin E CREATE item createdBy pE -> ALLOW", True, POST, "listItems?documentId=liNewE", E,
+     body(list_item("E", creator="pE")), None),
+    ("1.195 member A PATCH liA tick as pE -> DENY", False, PATCH, "listItems/liA", A,
+     body({"completedAt": "2026-12-04T10:00:00Z", "completedBy": {"key": "pE", "name1": "E"}}),
+     ["completedAt", "completedBy"]),
+    ("1.195 group admin E PATCH liA tick as pE -> ALLOW", True, PATCH, "listItems/liA", E,
+     body({"completedAt": "2026-12-04T10:05:00Z", "completedBy": {"key": "pE", "name1": "E"}}),
+     ["completedAt", "completedBy"]),
+    ("1.195 member A PATCH liA untick (completedBy removed) -> ALLOW", True, PATCH, "listItems/liA", A,
+     body({"completedAt": ""}), ["completedAt", "completedBy"]),
+    ("1.195 member A GET liGone (groupKey names no group) -> DENY", False, GET, "listItems/liGone", A, None, None),
+    ("1.195 member A GET liFgn (t2 group lists pA in memberKeys) -> DENY", False, GET, "listItems/liFgn", A, None, None),
+    ("1.195 member A GET listItems/none (read-then-create) -> ALLOW(404)", True, GET, "listItems/none", A, None, None),
+    # group admin E is not in memberKeys but administers the group
+    ("1.195 group admin E GET liA -> ALLOW", True, GET, "listItems/liA", E, None, None),
+    ("1.195 group admin E PATCH liA name -> ALLOW", True, PATCH, "listItems/liA", E,
+     body({"name": "Milch 2"}), ["name"]),
+    # empty personKey, and a tenant member who is not a group member (memberAdmin is not privileged)
+    ("1.195 userN2(personKey '') GET liA -> DENY", False, GET, "listItems/liA", N2, None, None),
+    ("1.195 userN2(personKey '') PATCH liA -> DENY", False, PATCH, "listItems/liA", N2,
+     body({"completedAt": "x"}), ["completedAt"]),
+    ("1.195 userM(not member) GET liA -> DENY", False, GET, "listItems/liA", M, None, None),
+    ("1.195 userM(not member) PATCH liA -> DENY", False, PATCH, "listItems/liA", M,
+     body({"completedAt": "x"}), ["completedAt"]),
+    ("1.195 userM(not member) CREATE item in gList -> DENY", False, POST, "listItems?documentId=liNewM", M,
+     body(list_item("M", creator="pM")), None),
+    ("1.195 userM(not member) DELETE liA -> DENY", False, DELETE, "listItems/liA", M, None, None),
+    # validation and immutable keys
+    ("1.195 member A CREATE item, name 201 chars -> DENY", False, POST, "listItems?documentId=liLongA", A,
+     body(list_item("x" * 201)), None),
+    ("1.195 member A CREATE item without listKey -> DENY", False, POST, "listItems?documentId=liNoKeyA", A,
+     body({k: v for k, v in list_item("ohne").items() if k != "listKey"}), None),
+    ("1.195 member A PATCH liA groupKey -> gOpen -> DENY", False, PATCH, "listItems/liA", A,
+     body({"groupKey": "gOpen"}), ["groupKey"]),
+    ("1.195 member A PATCH liA groupKey -> '' -> DENY", False, PATCH, "listItems/liA", A,
+     body({"groupKey": ""}), ["groupKey"]),
+    ("1.195 member A PATCH liA listKey -> DENY", False, PATCH, "listItems/liA", A,
+     body({"listKey": "sOther"}), ["listKey"]),
+    # content admin: may delete (section delete cascade), may not edit
+    ("1.195 contentAdmin C(not member) GET liA -> ALLOW", True, GET, "listItems/liA", C, None, None),
+    ("1.195 contentAdmin C DELETE liDelC -> ALLOW", True, DELETE, "listItems/liDelC", C, None, None),
+    ("1.195 contentAdmin C PATCH liA -> DENY", False, PATCH, "listItems/liA", C,
+     body({"name": "C"}), ["name"]),
+    ("1.195 privileged P PATCH liA -> ALLOW", True, PATCH, "listItems/liA", P,
+     body({"name": "Milch 3"}), ["name"]),
+    # groupKey '' is open to the tenant; tenant isolation holds
+    ("1.195 userL(t1, no role) GET liOpen -> ALLOW", True, GET, "listItems/liOpen", jwt("uidL"), None, None),
+    ("1.195 userL(t1, no role) CREATE open item -> ALLOW", True, POST, "listItems?documentId=liNewOpen", jwt("uidL"),
+     body(list_item("L", list_key="sOpen", group_key="", creator="pL")), None),
+    ("1.195 userG2(t2) GET liOpen (t1) -> DENY", False, GET, "listItems/liOpen", jwt("uidG2"), None, None),
+    ("1.195 member A(t1) GET liT2 -> DENY", False, GET, "listItems/liT2", A, None, None),
+    ("1.195 anon GET liOpen -> DENY", False, GET, "listItems/liOpen", None, None, None),
+    # group memberships (memberKeys source): plain members may not join or edit; org memberships unchanged
+    ("1.195 member A CREATE own membership in gList -> DENY", False, POST, "memberships?documentId=mgNewA", A,
+     body(group_membership("pA")), None),
+    ("1.195 userL(no role) CREATE own membership in gList -> DENY", False, POST, "memberships?documentId=mgNewL",
+     jwt("uidL"), body(group_membership("pL")), None),
+    ("1.195 userL(no role) CREATE membership in a missing group -> DENY", False, POST, "memberships?documentId=mgNewX",
+     jwt("uidL"), body(group_membership("pL", org="gMissing")), None),
+    ("1.195 group admin E CREATE membership pL in gList -> ALLOW", True, POST, "memberships?documentId=mgNewE", E,
+     body(group_membership("pL")), None),
+    ("1.195 memberAdmin M CREATE membership pL in gList -> ALLOW", True, POST, "memberships?documentId=mgNewM", M,
+     body(group_membership("pL")), None),
+    ("1.195 privileged P CREATE membership pL in gList -> ALLOW", True, POST, "memberships?documentId=mgNewP", P,
+     body(group_membership("pL")), None),
+    ("1.195 member A CREATE org membership -> ALLOW (unchanged)", True, POST, "memberships?documentId=moNewA", A,
+     body(group_membership("pA", org="o1", org_type="org")), None),
+    ("1.195 member A PATCH mgA memberName2 -> DENY", False, PATCH, "memberships/mgA", A,
+     body({"memberName2": "y"}), ["memberName2"]),
+    ("1.195 member A PATCH moA (org) -> group gList -> DENY", False, PATCH, "memberships/moA", A,
+     body({"orgKey": "gList", "orgModelType": "group"}), ["orgKey", "orgModelType"]),
+    ("1.195 group admin E PATCH mgA memberName2 -> ALLOW", True, PATCH, "memberships/mgA", E,
+     body({"memberName2": "z"}), ["memberName2"]),
+    ("1.195 memberAdmin M PATCH mgA -> org o1 -> ALLOW", True, PATCH, "memberships/mgA", M,
+     body({"orgKey": "o1", "orgModelType": "org"}), ["orgKey", "orgModelType"]),
     # ── training courses (spec 1.132 §6.1) ────────────────────────────────────────
     # calevents: attendance / confirmation fields and courseKey are course-editor territory
     # (trainerKeys, responsibleKeys, admin of the course group, eventAdmin, privileged) on a
@@ -1866,6 +2025,27 @@ field_cases = [
      [("tenants", "ARRAY_CONTAINS", "t1"), ("personKey", "EQUAL", "pTr")], TR),
     ("member A LIST trainer-invoices tenants t1 -> DENY", False, "trainer-invoices",
      [("tenants", "ARRAY_CONTAINS", "t1")], A),
+    # list section (spec 1.195 §5): the client query pins listKey, groupKey and tenants; the rule reads
+    # groups/$(groupKey), so a query without the groupKey filter is unprovable.
+    ("1.195 member A LIST listItems listKey sL + groupKey gList + tenants t1 -> ALLOW", True, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t1")], A),
+    ("1.195 userM(not member) LIST listItems listKey sL + groupKey gList + tenants t1 -> DENY", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t1")], M),
+    ("1.195 member A LIST listItems listKey sL + tenants t1 (no groupKey) -> DENY", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("tenants", "ARRAY_CONTAINS", "t1")], A),
+    # regression: with data.get('groupKey', '') in the rule this query returned gList's entries to M
+    ("1.195 userM(not member) LIST listItems listKey sL + tenants t1 (no groupKey) -> DENY (leak)", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("tenants", "ARRAY_CONTAINS", "t1")], M),
+    ("1.195 userL(t1) LIST listItems listKey sOpen + groupKey '' + tenants t1 -> ALLOW", True, "listItems",
+     [("listKey", "EQUAL", "sOpen"), ("groupKey", "EQUAL", ""), ("tenants", "ARRAY_CONTAINS", "t1")], jwt("uidL")),
+    ("1.195 member A LIST listItems groupKey gList, tenants t2 -> DENY", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t2")], A),
+    # final review I1: the section delete / regroup cascade (ListItemService.removeAll) lists the entries
+    # first; a content admin who is not a group member (pC) must pass that query.
+    ("1.195 contentAdmin C(not member) LIST listItems listKey sL + groupKey gList + tenants t1 -> ALLOW", True, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t1")], C),
+    ("1.195 contentAdmin C LIST listItems listKey sL + groupKey gList + tenants t2 -> DENY", False, "listItems",
+     [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t2")], C),
 ]
 
 
@@ -3342,6 +3522,491 @@ def test_mandate_proxy_on_legacy_meeting_without_state_allowed():
 
 mandate_tests = [v for k, v in list(globals().items()) if k.startswith("test_mandate_") and callable(v)]
 for fn in mandate_tests:
+    ok = bool(fn())
+    passed += ok; failed += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
+
+# ------------------------------- users help users (spec 1.188 §6, §12, §13, §16) ---
+# The rows of planning/reference/uhu-rules-matrix.md (R1–R12) plus the final-review fixes: 2LS ratings stay in
+# their club, a 1LS profile names the club only with showClub, the operator reads every target, request
+# stamps are StoreDateTimes. Clubs: ua (no enabledFeatures = on), ub (lists uhu), un (UHU off).
+seed("app-config/ua", {"tenantId": "ua", "appTitle": "UA"})
+seed("app-config/ub", {"tenantId": "ub", "appTitle": "UB", "enabledFeatures": ["uhu", "chat"]})
+seed("app-config/un", {"tenantId": "un", "appTitle": "UN", "enabledFeatures": ["calevent"]})
+seed("users/uidUA", {"tenants": ["ua"], "roles": {}, "firstName": "UA", "personKey": "pUA"})          # 1LS helper
+seed("users/uidUB", {"tenants": ["ub"], "roles": {"admin": True}, "firstName": "UB", "personKey": "pUB"})  # requester, 2LS helper
+seed("users/uidUB2", {"tenants": ["ub"], "roles": {}, "firstName": "UB2", "personKey": "pUB2"})       # member of ub
+seed("users/uidUC", {"tenants": ["ua"], "roles": {}, "firstName": "UC", "personKey": "pUC"})          # third person
+seed("users/uidUN", {"tenants": ["un"], "roles": {}, "firstName": "UN", "personKey": "pUN"})          # club with UHU off
+seed("users/uidUM", {"tenants": ["ua", "uhu"], "roles": {}, "firstName": "UM", "personKey": "pUM"})   # carries the marker
+# the clubs' default orgs (orgs/{tenantId}): the name a 1LS helper shows with showClub (final review item 12)
+seed("orgs/ua", {"tenants": ["ua"], "isArchived": False, "name": "Club A"})
+seed("orgs/ub", {"tenants": ["ub"], "isArchived": False, "name": "Club B"})
+UA, UB, UB2, UC, UN, UM = (jwt(u) for u in ("uidUA", "uidUB", "uidUB2", "uidUC", "uidUN", "uidUM"))
+OP = jwt("uidO")   # operator: admin of exactly ['bka'] (seeded above); bka has no app-config here
+
+def uhu_helper(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "index": "", "level": "1ls", "personKey": "pUC", "displayName": "U C.",
+         "homeTenant": "", "homeTenantName": "", "showClub": False, "avatarKey": "", "intro": "", "topicKeys": ["cms"],
+         "languages": ["de"], "channels": ["chat"], "externalChannelLabel": "", "availability": "", "isPaused": False,
+         "isDefault2ls": False, "conductAcceptedAt": "20261201120000", "createdAt": "20261201120000"}
+    d.update(extra)
+    return d
+def uhu_request(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "level": "1ls", "helperKey": "pUA", "helperPersonKey": "pUA", "helperName": "U A.",
+         "requesterPersonKey": "pUB", "requesterName": "U B", "requesterTenant": "", "topicKey": "cms", "title": "Kalender",
+         "description": "Serie", "preferredChannels": ["chat"], "allowsScreenSharing": False, "state": "requested",
+         "matrixRoomId": "", "hours": 0, "amountDue": 0, "paymentKey": "", "thankedAt": "", "createdAt": "20261201120000",
+         "answeredAt": "", "doneAt": ""}
+    d.update(extra)
+    return d
+def uhu_rating(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "helperKey": "pUA", "stars": 4, "text": "gut", "month": "2026-11", "topicKey": "cms"}
+    d.update(extra)
+    return d
+def uhu_report(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "target": "helper", "targetKey": "pUA", "reason": "spam", "text": "",
+         "reporterPersonKey": "pUA", "state": "open", "createdAt": "20261201120000"}
+    d.update(extra)
+    return d
+
+seed("uhu-helpers/pUA", uhu_helper(personKey="pUA", displayName="U A."))
+seed("uhu-helpers/ub.pUB", uhu_helper(tenants=["ub"], level="2ls", personKey="pUB", isDefault2ls=True, homeTenant="ub",
+                                      homeTenantName="Club B", conductAcceptedAt=""))
+seed("uhu-requests/rq1", uhu_request())
+seed("uhu-requests/rqDecline", uhu_request())
+seed("uhu-requests/rqDone", uhu_request(state="accepted"))
+seed("uhu-requests/rq1/private/contact", {"helperContact": "a@b.ch", "channel": "email", "label": ""})
+seed("uhu-ratings/rt1", uhu_rating())
+seed("uhu-ratings/rt2", uhu_rating(tenants=["ub"], helperKey="ub.pUB", text="hilft im Club B"))
+seed("uhu-reports/rp1", uhu_report())
+
+def _ok(code, method=GET):
+    return code in (200, 201) or (method == GET and code == 404)
+def _uhu_get(path, token):
+    return _ok(req(GET, path, token=token))
+def _uhu_create(coll, doc_id, d, token):
+    return _ok(req(POST, f"{coll}?documentId={doc_id}", token=token, data=body(d)), POST)
+def _uhu_patch(path, fields, token):
+    return _ok(req(PATCH, path, token=token, data=body(fields), mask=list(fields)), PATCH)
+def _uhu_list(coll, filters, token, order_by=None):
+    return field_query(coll, filters, token=token, order_by=order_by) == 200
+LIST_1LS = [("tenants", "ARRAY_CONTAINS", "uhu"), ("level", "EQUAL", "1ls"), ("isPaused", "EQUAL", False), ("isArchived", "EQUAL", False)]
+
+# R1 / R2: the feature gate (field absent = on) and the marker caller
+def test_uhu_r1_reader_with_feature_on_reads_1ls():
+    return (_uhu_get("uhu-helpers/pUA", UC) and _uhu_list("uhu-helpers", LIST_1LS, UC)
+            and _uhu_get("uhu-helpers/pUA", UB) and _uhu_list("uhu-helpers", LIST_1LS, UB))
+def test_uhu_r2_club_with_feature_off_denied():
+    return (not _uhu_get("uhu-helpers/pUA", UN) and not _uhu_list("uhu-helpers", LIST_1LS, UN)
+            and not _uhu_get("uhu-ratings/rt1", UN))
+def test_uhu_marker_caller_refused():
+    return (not _uhu_get("uhu-helpers/pUA", UM) and not _uhu_get("uhu-ratings/rt1", UM)
+            and not _uhu_create("uhu-helpers", "pUM", uhu_helper(personKey="pUM"), UM))
+# R3 / R5: own profile under its deterministic id
+def test_uhu_r3_create_own_1ls_only():
+    return (_uhu_create("uhu-helpers", "pUC", uhu_helper(), UC)
+            and not _uhu_create("uhu-helpers", "pUN", uhu_helper(personKey="pUN"), UC)
+            and not _uhu_create("uhu-helpers", "pUN", uhu_helper(personKey="pUN"), UN))   # club with UHU off
+def test_uhu_r5_2ls_only_in_own_club():
+    two = dict(level="2ls", personKey="pUB2", conductAcceptedAt="")
+    return (_uhu_create("uhu-helpers", "ub.pUB2", uhu_helper(tenants=["ub"], homeTenant="ub", **two), UB2)
+            and not _uhu_create("uhu-helpers", "ua.pUB2", uhu_helper(tenants=["ua"], **two), UB2)
+            and not _uhu_create("uhu-helpers", "ua.pUB2b", uhu_helper(tenants=["ub"], **two), UB2))
+def test_uhu_create_never_default_2ls_or_counters():
+    return (not _uhu_create("uhu-helpers", "ua.pUA", uhu_helper(tenants=["ua"], level="2ls", personKey="pUA", isDefault2ls=True), UA)
+            and not _uhu_create("uhu-helpers", "ua.pUA", uhu_helper(tenants=["ua"], level="2ls", personKey="pUA", thanksCount=3), UA))
+# R4: counters are function-only
+def test_uhu_r4_counters_function_only():
+    return (not _uhu_patch("uhu-helpers/pUA", {"thanksCount": 5}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"ratingCount": 1, "ratingSum": 5}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"intro": "Ich helfe gern."}, UA))
+# final review item 2: a 1LS profile names the club only with showClub
+def test_uhu_1ls_club_only_with_show_club():
+    return (not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Club A"}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Club A", "showClub": True}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"showClub": False}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"showClub": False, "homeTenant": "", "homeTenantName": ""}, UA))
+def test_uhu_1ls_create_with_club_needs_show_club():
+    seed_free = req(DELETE, "uhu-helpers/pUC", token=OWNER)   # the R3 case created it
+    return (seed_free in (200, 204)
+            and not _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club A"), UC)
+            and _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club A", showClub=True), UC))
+# final review item 12: with showClub the club is one of the caller's, and its name is that club's default org name
+def test_uhu_1ls_show_club_cannot_claim_a_foreign_club():
+    return (not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ub", "homeTenantName": "Club B", "showClub": True}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "uhu", "homeTenantName": "Club A", "showClub": True}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "", "homeTenantName": "", "showClub": True}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Club A", "showClub": True}, UA))
+def test_uhu_1ls_show_club_name_cannot_be_forged():
+    return (not _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Der beste Verein", "showClub": True}, UA)
+            and not _uhu_patch("uhu-helpers/pUA", {"homeTenantName": "Der beste Verein"}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"homeTenant": "ua", "homeTenantName": "Club A", "showClub": True}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"isPaused": True}, UA)
+            and _uhu_patch("uhu-helpers/pUA", {"isPaused": False}, UA))
+def test_uhu_1ls_create_with_foreign_club_denied():
+    seed_free = req(DELETE, "uhu-helpers/pUC", token=OWNER)
+    return (seed_free in (200, 204)
+            and not _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ub", homeTenantName="Club B", showClub=True), UC)
+            and not _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club B", showClub=True), UC)
+            and _uhu_create("uhu-helpers", "pUC", uhu_helper(homeTenant="ua", homeTenantName="Club A", showClub=True), UC))
+# R6 / R7: requests are written by callables and read by the two parties
+def test_uhu_r6_client_never_creates_a_request():
+    return not _uhu_create("uhu-requests", "rqNew", uhu_request(), UB)
+def test_uhu_r7_foreign_request_unreadable():
+    return (not _uhu_get("uhu-requests/rq1", UC)
+            and not _uhu_list("uhu-requests", [("requesterPersonKey", "EQUAL", "pUB")], UC)
+            and _uhu_get("uhu-requests/rq1", UB) and _uhu_get("uhu-requests/rq1", UA)
+            and _uhu_list("uhu-requests", [("requesterPersonKey", "EQUAL", "pUB")], UB)
+            and _uhu_list("uhu-requests", [("helperPersonKey", "EQUAL", "pUA")], UA))
+# R8 and final review item 11: the client transitions, with StoreDateTime stamps
+def test_uhu_r8_no_client_accept():
+    return not _uhu_patch("uhu-requests/rq1", {"state": "accepted"}, UA)
+def test_uhu_stamps_are_store_date_times():
+    return (not _uhu_patch("uhu-requests/rqDecline", {"state": "declined", "answeredAt": "gestern"}, UA)
+            and not _uhu_patch("uhu-requests/rqDone", {"state": "done", "doneAt": 20261201}, UB)
+            and not _uhu_patch("uhu-requests/rqDone", {"state": "done", "doneAt": "2026120112"}, UB)
+            and _uhu_patch("uhu-requests/rqDone", {"state": "done", "doneAt": "20261201130000"}, UB)
+            and _uhu_patch("uhu-requests/rqDecline", {"state": "declined", "answeredAt": "20261201130000"}, UA))
+# R9: the marker on any other collection
+def test_uhu_r9_marker_refused_elsewhere():
+    task = {"isArchived": False, "shareKey": "", "name": "N", "author": {"key": "pE", "name1": "E"}, "state": "planned", "completionDate": ""}
+    return (not _uhu_create("tasks", "uhuMarkerTask", {**task, "tenants": ["t1", "uhu"]}, E)
+            and not _uhu_create("kiosk-status", "uidUA", {"uid": "uidUA", "tenants": ["ua", "uhu"]}, UA)
+            and _uhu_create("kiosk-status", "uidUC", {"uid": "uidUC", "tenants": ["ua"]}, UC))
+# R10: the contact sub-document
+def test_uhu_r10_contact_two_parties_only():
+    return (_uhu_get("uhu-requests/rq1/private/contact", UB) and _uhu_get("uhu-requests/rq1/private/contact", UA)
+            and not _uhu_get("uhu-requests/rq1/private/contact", UC))
+# R11: ratings are written by the nightly job only
+def test_uhu_r11_client_never_writes_ratings():
+    return (not _uhu_create("uhu-ratings", "rtNew", uhu_rating(), UB)
+            and not _uhu_patch("uhu-ratings/rt1", {"stars": 1}, UA)
+            and not _uhu_create("uhu-ratings", "rtNew2", uhu_rating(), OP))
+# final review item 1: a 2LS rating stays inside its club
+def test_uhu_2ls_rating_stays_in_its_club():
+    list_2ls = [("tenants", "ARRAY_CONTAINS", "ub"), ("helperKey", "EQUAL", "ub.pUB"), ("isArchived", "EQUAL", False)]
+    list_1ls = [("tenants", "ARRAY_CONTAINS", "uhu"), ("helperKey", "EQUAL", "pUA"), ("isArchived", "EQUAL", False)]
+    return (_uhu_get("uhu-ratings/rt2", UB2) and _uhu_list("uhu-ratings", list_2ls, UB2)
+            and not _uhu_get("uhu-ratings/rt2", UA) and not _uhu_list("uhu-ratings", list_2ls, UA)
+            and _uhu_get("uhu-ratings/rt1", UA) and _uhu_list("uhu-ratings", list_1ls, UB))
+def test_uhu_2ls_profile_stays_in_its_club():
+    return _uhu_get("uhu-helpers/ub.pUB", UB2) and not _uhu_get("uhu-helpers/ub.pUB", UA)
+# R12 and reports: create as oneself in the marker scope, read by the operator only
+def test_uhu_r12_reports_operator_only():
+    open_list = [("state", "EQUAL", "open")]
+    return (not _uhu_list("uhu-reports", open_list, UA) and not _uhu_get("uhu-reports/rp1", UA)
+            and not _uhu_list("uhu-reports", open_list, D)          # a tenant admin is not the operator
+            and _uhu_list("uhu-reports", open_list, OP) and _uhu_get("uhu-reports/rp1", OP))
+def test_uhu_report_shape():
+    return (_uhu_create("uhu-reports", "rpA", uhu_report(), UA)
+            and not _uhu_create("uhu-reports", "rpB", uhu_report(reporterPersonKey="pUC"), UA)
+            and not _uhu_create("uhu-reports", "rpC", uhu_report(tenants=["ua"]), UA)
+            and not _uhu_create("uhu-reports", "rpD", uhu_report(state="resolved"), UA)
+            and not _uhu_patch("uhu-reports/rp1", {"state": "resolved"}, UA))
+# final review item 5: the operator reads every reported target, also without UHU in bka
+def test_uhu_operator_reads_reported_targets():
+    return (_uhu_get("uhu-helpers/pUA", OP) and _uhu_get("uhu-helpers/ub.pUB", OP)
+            and _uhu_get("uhu-requests/rq1", OP) and _uhu_get("uhu-ratings/rt1", OP) and _uhu_get("uhu-ratings/rt2", OP))
+# spec §19: payment and thanks fields are function-only, also next to an allowed transition
+seed("uhu-requests/rqPay", uhu_request(state="accepted"))
+def test_uhu_payment_fields_function_only():
+    stamp = "20261201130000"
+    return (not _uhu_patch("uhu-requests/rqPay", {"amountDue": 10}, UB)
+            and not _uhu_patch("uhu-requests/rqPay", {"hours": 2}, UA)
+            and not _uhu_patch("uhu-requests/rqPay", {"paymentKey": "pay1"}, UB)
+            and not _uhu_patch("uhu-requests/rqPay", {"thankedAt": stamp}, UB)
+            and not _uhu_patch("uhu-requests/rqPay", {"state": "done", "doneAt": stamp, "amountDue": 5}, UB)
+            and not _uhu_patch("uhu-requests/rqPay", {"state": "done", "doneAt": stamp, "matrixRoomId": "!x:y"}, UA))
+# spec §7: each client transition belongs to one party; a third person makes none
+seed("uhu-requests/rqParty", uhu_request())
+seed("uhu-requests/rqPartyAcc", uhu_request(state="accepted"))
+def test_uhu_transitions_by_the_right_party_only():
+    stamp = "20261201130000"
+    return (not _uhu_patch("uhu-requests/rqParty", {"state": "declined", "answeredAt": stamp}, UB)   # requester declines
+            and not _uhu_patch("uhu-requests/rqParty", {"state": "cancelled"}, UA)                   # helper cancels
+            and not _uhu_patch("uhu-requests/rqParty", {"state": "cancelled"}, UC)                   # third person
+            and not _uhu_patch("uhu-requests/rqParty", {"state": "done", "doneAt": stamp}, UB)        # skips accepted
+            and not _uhu_patch("uhu-requests/rqPartyAcc", {"state": "done", "doneAt": stamp}, UC)
+            and not _uhu_patch("uhu-requests/rqPartyAcc", {"state": "requested"}, UA)                 # no way back
+            and _uhu_patch("uhu-requests/rqParty", {"state": "cancelled"}, UB)
+            and _uhu_patch("uhu-requests/rqPartyAcc", {"state": "done", "doneAt": stamp}, UA))
+# a party cannot re-point a request at other people or move it into a club
+seed("uhu-requests/rqRewrite", uhu_request())
+def test_uhu_party_cannot_rewrite_request():
+    return (not _uhu_patch("uhu-requests/rqRewrite", {"helperPersonKey": "pUC", "helperKey": "pUC"}, UB)
+            and not _uhu_patch("uhu-requests/rqRewrite", {"requesterPersonKey": "pUC"}, UA)
+            and not _uhu_patch("uhu-requests/rqRewrite", {"tenants": ["ua"]}, UA)
+            and not _uhu_patch("uhu-requests/rqRewrite", {"level": "2ls"}, UB))
+# spec §6.6: the 2LS helper search lists only the caller's own club
+def test_uhu_2ls_helper_list_own_club_only():
+    list_ub = [("tenants", "ARRAY_CONTAINS", "ub"), ("level", "EQUAL", "2ls"), ("isPaused", "EQUAL", False), ("isArchived", "EQUAL", False)]
+    return _uhu_list("uhu-helpers", list_ub, UB2) and not _uhu_list("uhu-helpers", list_ub, UA)
+# reports: a club with UHU off and a marker caller cannot report
+def test_uhu_report_needs_uhu_caller():
+    return (not _uhu_create("uhu-reports", "rpUN", uhu_report(reporterPersonKey="pUN"), UN)
+            and not _uhu_create("uhu-reports", "rpUM", uhu_report(reporterPersonKey="pUM"), UM))
+# spec §18 phase C: payouts, payments and purchases have no client rules yet (default deny), so paid content
+# cannot be read without a purchase while that phase is unbuilt
+for _c in ("uhu-payouts", "uhu-payments", "uhu-purchases"):
+    seed(f"{_c}/x1", {"tenants": ["uhu"], "isArchived": False})
+def test_uhu_phase_bc_collections_closed():
+    return all(not _uhu_get(f"{c}/x1", t) and not _uhu_create(c, "x2", {"tenants": ["uhu"], "isArchived": False}, t)
+               for c in ("uhu-payouts", "uhu-payments", "uhu-purchases") for t in (UA, UB, OP))
+# ---- phase B: the help library (spec 1.188 §6.4, §10; matrix rows L1–L8) ----
+# Authors: pUA (1LS helper), pLA (1LS profile archived by moderation), pLN (no profile), pUB (2LS profile only),
+# pLO (1LS profile, club un with UHU off). Stamps are StoreDateTimes (zurichStoreDateTime, 14 digits).
+seed("users/uidLA", {"tenants": ["ua"], "roles": {}, "firstName": "LA", "personKey": "pLA"})
+seed("users/uidLN", {"tenants": ["ua"], "roles": {}, "firstName": "LN", "personKey": "pLN"})
+seed("users/uidLO", {"tenants": ["un"], "roles": {}, "firstName": "LO", "personKey": "pLO"})
+seed("uhu-helpers/pLA", uhu_helper(personKey="pLA", displayName="L A.", isArchived=True))
+seed("uhu-helpers/pLO", uhu_helper(personKey="pLO", displayName="L O."))
+LA, LN, LO = (jwt(u) for u in ("uidLA", "uidLN", "uidLO"))
+# a stamp of "now" (UTC; never past the request.time + 1 day bound of the rules)
+import datetime as _dt
+LIB_STAMP = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%d%H%M%S")
+LIB_FUTURE = "99991231235959"
+def uhu_entry(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "index": "", "tags": "", "kind": "guide", "title": "Serien im Kalender",
+         "summary": "So legst du eine Serie an.", "body": "<p>Text</p>", "videoUrl": "", "videoDocumentKey": "",
+         "topicKeys": ["cms"], "language": "de", "kringVersion": "7.65", "authorPersonKey": "pUA", "authorName": "U A.",
+         "state": "draft", "price": 0, "allowKringReuse": False, "thanksCount": 0, "ratingCount": 0, "ratingSum": 0,
+         "createdAt": "20261201120000", "publishedAt": "", "updatedAt": "20261201120000"}
+    d.update(extra)
+    return d
+seed("uhu-library/eDraft", uhu_entry())
+seed("uhu-library/ePub", uhu_entry(state="published", publishedAt="20261201120000"))
+seed("uhu-library/ePub2", uhu_entry(state="published", publishedAt="20261201120000"))
+seed("uhu-library/eHidden", uhu_entry(state="hidden", publishedAt="20261201120000"))
+seed("uhu-library/eArch", uhu_entry(state="published", publishedAt="20261201120000"))
+seed("uhu-library/eLA", uhu_entry(authorPersonKey="pLA", authorName="L A."))
+seed("uhu-library/eLO", uhu_entry(authorPersonKey="pLO", authorName="L O."))
+seed("uhu-library/eDraft2", uhu_entry())
+seed("uhu-library/eArchPub", uhu_entry(state="published", publishedAt="20261201120000", isArchived=True))
+seed("uhu-library/eHidden2", uhu_entry(state="hidden", publishedAt="20261201120000"))
+seed("uhu-library/eLAPub", uhu_entry(authorPersonKey="pLA", authorName="L A.", state="published", publishedAt="20261201120000"))
+seed("uhu-library/eLAArc", uhu_entry(authorPersonKey="pLA", authorName="L A."))
+seed("uhu-library/eLOPub", uhu_entry(authorPersonKey="pLO", authorName="L O.", state="published", publishedAt="20261201120000"))
+seed("users/uidLD", {"tenants": ["ua"], "roles": {}, "firstName": "LD", "personKey": "pLD"})
+seed("uhu-helpers/pLD", uhu_helper(personKey="pLD", displayName="L D."))
+LD = jwt("uidLD")
+# the two queries of UhuLibraryService: listPublished() and listMine(personKey)
+LIB_PUBLISHED = [("tenants", "ARRAY_CONTAINS", "uhu"), ("state", "EQUAL", "published"), ("isArchived", "EQUAL", False)]
+def lib_mine(pk):
+    return [("tenants", "ARRAY_CONTAINS", "uhu"), ("authorPersonKey", "EQUAL", pk)]
+
+# L1: an author with a 1LS profile creates a draft, publishes it, or creates it published
+def test_uhu_library_author_creates_and_publishes():
+    return (_uhu_create("uhu-library", "eNew1", uhu_entry(), UA)
+            and _uhu_patch("uhu-library/eNew1", {"state": "published", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
+            and _uhu_create("uhu-library", "eNew2", uhu_entry(state="published", publishedAt=LIB_STAMP, allowKringReuse=True), UA)
+            and _uhu_patch("uhu-library/eNew2", {"state": "draft", "updatedAt": LIB_STAMP}, UA)      # unpublish
+            and not _uhu_create("uhu-library", "eNew3", uhu_entry(authorPersonKey="pUC"), UA))     # as somebody else
+# L2: a draft is readable by its author (and the operator) only, also through a list query
+def test_uhu_library_draft_private():
+    return (not _uhu_get("uhu-library/eDraft", UC) and not _uhu_get("uhu-library/eDraft", UB)
+            and not _uhu_list("uhu-library", lib_mine("pUA"), UC)
+            and not _uhu_list("uhu-library", [("tenants", "ARRAY_CONTAINS", "uhu"), ("isArchived", "EQUAL", False)], UC)
+            and _uhu_list("uhu-library", LIB_PUBLISHED, UC, order_by="publishedAt")
+            and _uhu_get("uhu-library/ePub", UC) and _uhu_get("uhu-library/ePub", UB)
+            and _uhu_get("uhu-library/eDraft", UA) and _uhu_list("uhu-library", lib_mine("pUA"), UA, order_by="updatedAt")
+            and _uhu_get("uhu-library/eDraft", OP) and not _uhu_get("uhu-library/ePub", UM))
+# L3: publishing needs a 1LS profile — a 2LS-only helper and a member without a profile cannot write
+def test_uhu_library_needs_1ls_profile():
+    return (not _uhu_create("uhu-library", "eUB", uhu_entry(authorPersonKey="pUB"), UB)
+            and not _uhu_create("uhu-library", "eLN", uhu_entry(authorPersonKey="pLN"), LN)
+            and not _uhu_create("uhu-library", "eLN2", uhu_entry(authorPersonKey="pLN", state="published",
+                                                                 publishedAt=LIB_STAMP), LN))
+# L4: an author whose 1LS profile was archived (hidden by moderation) can neither publish nor edit
+def test_uhu_library_archived_helper_cannot_publish():
+    return (not _uhu_create("uhu-library", "eLA2", uhu_entry(authorPersonKey="pLA"), LA)
+            and not _uhu_patch("uhu-library/eLA", {"state": "published", "publishedAt": LIB_STAMP}, LA)
+            and not _uhu_patch("uhu-library/eLA", {"title": "Neuer Titel"}, LA))
+# L5: counters, author and createdAt are function-only / fixed
+def test_uhu_library_counters_function_only():
+    return (not _uhu_patch("uhu-library/ePub", {"thanksCount": 5}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"ratingCount": 1, "ratingSum": 5}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"authorPersonKey": "pUC"}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"createdAt": "20200101000000"}, UA)
+            and not _uhu_create("uhu-library", "eCnt", uhu_entry(thanksCount=3), UA)
+            and not _uhu_patch("uhu-library/ePub", {"title": "Fremd"}, UC)                         # not the author
+            and _uhu_patch("uhu-library/ePub", {"title": "Serien im Kalender anlegen", "updatedAt": LIB_STAMP}, UA))
+# L6: moderation's 'hidden' is set by functions only and stays
+def test_uhu_library_hidden_stays_hidden():
+    return (not _uhu_patch("uhu-library/eHidden", {"state": "published"}, UA)
+            and not _uhu_patch("uhu-library/eHidden", {"state": "draft"}, UA)
+            and not _uhu_patch("uhu-library/eHidden", {"title": "Neu"}, UA)
+            and not _uhu_patch("uhu-library/ePub2", {"state": "hidden"}, UA)
+            and not _uhu_create("uhu-library", "eHid", uhu_entry(state="hidden"), UA))
+# L7: free only (phase B) — any price is refused
+def test_uhu_library_free_only():
+    return (not _uhu_create("uhu-library", "ePrice", uhu_entry(price=500), UA)
+            and not _uhu_patch("uhu-library/ePub", {"price": 500}, UA))
+# L8: a club with UHU off (or a marker caller) neither reads nor writes, even with a 1LS profile
+def test_uhu_library_club_off_denied():
+    return (not _uhu_get("uhu-library/ePub", LO) and not _uhu_get("uhu-library/ePub", UN)
+            and not _uhu_list("uhu-library", LIB_PUBLISHED, LO)
+            and not _uhu_create("uhu-library", "eLO2", uhu_entry(authorPersonKey="pLO"), LO)
+            and not _uhu_patch("uhu-library/eLO", {"title": "Neu"}, LO)
+            and not _uhu_create("uhu-library", "eUM", uhu_entry(authorPersonKey="pUM"), UM))
+# the author archives instead of deleting; un-archiving and deleting are refused
+def test_uhu_library_archive_not_delete():
+    return (not req(DELETE, "uhu-library/eArch", token=UA) in (200, 204)
+            and _uhu_patch("uhu-library/eArch", {"isArchived": True, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eArch", {"isArchived": False}, UA)
+            and not _uhu_create("uhu-library", "eArc", uhu_entry(isArchived=True), UA))
+# fix round 1 — a moderation-archived helper cannot delete the profile (and re-create a fresh one to publish again)
+def test_uhu_library_archived_helper_cannot_delete_profile():
+    return (not req(DELETE, "uhu-helpers/pLA", token=LA) in (200, 204)
+            and req(DELETE, "uhu-helpers/pLD", token=LD) in (200, 204))       # a non-archived helper still can
+# publishedAt cannot pin an entry atop listPublished: bounded by request.time + 1 day, then fixed
+def test_uhu_library_published_at_not_gameable():
+    return (not _uhu_create("uhu-library", "eFut", uhu_entry(state="published", publishedAt=LIB_FUTURE), UA)
+            and not _uhu_patch("uhu-library/eDraft2", {"state": "published", "publishedAt": LIB_FUTURE, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)   # bump
+            and _uhu_patch("uhu-library/eDraft2", {"state": "published", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eDraft2", {"publishedAt": "20261201120000"}, UA))
+# authorName is the author's 1LS profile displayName (no impersonation on the shared list)
+def test_uhu_library_author_name_from_profile():
+    return (not _uhu_create("uhu-library", "eName", uhu_entry(authorName="Kring Team"), UA)
+            and not _uhu_patch("uhu-library/ePub", {"authorName": "Kring Team"}, UA))
+# an archived entry is the author's (and the operator's) only, and stays archived
+def test_uhu_library_archived_entry_private():
+    return (not _uhu_get("uhu-library/eArchPub", UC) and _uhu_get("uhu-library/eArchPub", UA)
+            and _uhu_get("uhu-library/eArchPub", OP)
+            and not _uhu_patch("uhu-library/eArchPub", {"isArchived": False, "updatedAt": LIB_STAMP}, UA))
+# withdraw (revDSG) is always open to the author: archived profile, UHU off, hidden entry — never to published
+def test_uhu_library_withdraw_always_allowed():
+    return (_uhu_patch("uhu-library/eLAPub", {"state": "draft", "updatedAt": LIB_STAMP}, LA)
+            and _uhu_patch("uhu-library/eLAArc", {"isArchived": True, "updatedAt": LIB_STAMP}, LA)
+            and _uhu_patch("uhu-library/eLOPub", {"isArchived": True, "state": "draft", "updatedAt": LIB_STAMP}, LO)
+            and _uhu_patch("uhu-library/eHidden2", {"isArchived": True, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eHidden2", {"state": "draft", "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eLAPub", {"state": "published", "updatedAt": LIB_STAMP}, LA)
+            and not _uhu_patch("uhu-library/eLOPub", {"isArchived": False, "updatedAt": LIB_STAMP}, LO)
+            and not _uhu_patch("uhu-library/eLAPub", {"state": "draft", "title": "Neu", "updatedAt": LIB_STAMP}, LA)
+            and not _uhu_patch("uhu-library/ePub2", {"isArchived": True, "updatedAt": LIB_STAMP}, UC))   # not the author
+# sizes, types and the field list
+def test_uhu_library_sizes_and_fields():
+    return (not _uhu_create("uhu-library", "eBig", uhu_entry(body="x" * 20001), UA)
+            and not _uhu_create("uhu-library", "eTit", uhu_entry(title="x" * 81), UA)
+            and not _uhu_create("uhu-library", "eSum", uhu_entry(summary="x" * 301), UA)
+            and not _uhu_create("uhu-library", "eVid", uhu_entry(videoUrl="x" * 501), UA)
+            and not _uhu_create("uhu-library", "eTyp", uhu_entry(title=5), UA)
+            and not _uhu_create("uhu-library", "eExtra", uhu_entry(isFeatured=True), UA)
+            and not _uhu_patch("uhu-library/ePub", {"body": "x" * 20001}, UA)
+            and _uhu_create("uhu-library", "eMax", uhu_entry(body="x" * 20000, title="x" * 80, summary="x" * 300), UA))
+# shape: tenants exactly ['uhu'], StoreDateTime stamps, publishedAt set once published, allowKringReuse a bool
+def test_uhu_library_shape():
+    return (not _uhu_create("uhu-library", "eS1", uhu_entry(tenants=["uhu", "ua"]), UA)
+            and not _uhu_create("uhu-library", "eS2", uhu_entry(tenants=["ua"]), UA)
+            and not _uhu_create("uhu-library", "eS3", uhu_entry(createdAt="gestern"), UA)
+            and not _uhu_create("uhu-library", "eS4", uhu_entry(updatedAt="2026120412"), UA)
+            and not _uhu_create("uhu-library", "eS5", uhu_entry(state="published"), UA)          # publishedAt ''
+            and not _uhu_create("uhu-library", "eS6", uhu_entry(allowKringReuse="ja"), UA)
+            and not _uhu_patch("uhu-library/ePub", {"updatedAt": 20261204}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"tenants": ["uhu", "ua"]}, UA))
+# functions-only collections
+def test_uhu_functions_only_collections():
+    return (not _uhu_get("uhu-rating-queue/x", UA) and not _uhu_create("uhu-rating-queue", "x", {"helperKey": "pUA"}, UA)
+            and not _uhu_get("uhu-rated/x", UA) and not _uhu_create("uhu-rated", "x", {}, UA))
+
+uhu_tests = [v for k, v in list(globals().items()) if k.startswith("test_uhu_") and callable(v)]
+for fn in uhu_tests:
+    ok = bool(fn())
+    passed += ok; failed += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
+
+# ------------------------------------------- prospect CRM + prospect comments (spec 1.192) ---
+# D = admin of t1, A = plain member of t1, B = admin of t2. Pool / claim / conversion fields stay
+# Admin-SDK-only; an admin edits only CRM_EDITABLE_FIELDS and cannot set stage 'customer'.
+def prospect_doc(**extra):
+    d = {"tenants": ["t1"], "isArchived": False, "name": "Turnverein X", "status": "open", "source": "cold",
+         "stage": "new", "claimedByPartnerKey": ""}
+    d.update(extra)
+    return d
+seed("prospects/pCrm", prospect_doc())
+seed("prospects/pConv", prospect_doc(status="converted", stage="customer", convertedTenantId="tX"))
+seed("comments/cmProspect", {"tenants": ["t1"], "isArchived": False, "parentKey": "prospect.pCrm",
+                             "authorKey": "pD", "text": "Anruf"})
+seed("comments/cmNormal", {"tenants": ["t1"], "isArchived": False, "parentKey": "page.x",
+                           "authorKey": "pA", "text": "hallo"})
+def _pp(doc_id, fields, token):
+    return _allowed(req(PATCH, f"prospects/{doc_id}", token=token, data=body(fields), mask=list(fields)))
+def _pc(doc_id, d, token):
+    return _allowed(req(POST, f"prospects?documentId={doc_id}", token=token, data=body(d)))
+def _cget(doc_id, token):
+    return _allowed(req(GET, f"comments/{doc_id}", token=token))
+def _ccreate(doc_id, d, token):
+    return _allowed(req(POST, f"comments?documentId={doc_id}", token=token, data=body(d)))
+
+def test_prospect_admin_updates_crm_fields():
+    return _pp("pCrm", {"stage": "demo", "nextStep": "Demo vereinbaren"}, D)
+def test_prospect_admin_cannot_update_status():
+    return not _pp("pCrm", {"status": "converted"}, D)
+def test_prospect_admin_cannot_update_claim_fields():
+    return (not _pp("pCrm", {"claimedByPartnerKey": "pr1"}, D)
+            and not _pp("pCrm", {"convertedTenantId": "tX"}, D)
+            and not _pp("pCrm", {"consentAt": "20261201"}, D))
+def test_prospect_admin_cannot_set_stage_customer():
+    return not _pp("pCrm", {"stage": "customer"}, D)
+def test_prospect_admin_updates_converted_prospect_note():
+    return _pp("pConv", {"nextStep": "Onboarding-Call"}, D)
+def test_prospect_member_cannot_update():
+    return not _pp("pCrm", {"nextStep": "x"}, A)
+def test_prospect_foreign_admin_cannot_update():
+    return not _pp("pCrm", {"nextStep": "x"}, B)
+def test_prospect_admin_creates_manual_prospect():
+    return _pc("pNew1", prospect_doc(source="cold"), D) and _pc("pNew2", prospect_doc(source="manual", stage="contacted"), D)
+def test_prospect_admin_create_with_status_claimed_denied():
+    return not _pc("pNewBad1", prospect_doc(status="claimed"), D)
+def test_prospect_admin_create_with_claim_fields_denied():
+    return (not _pc("pNewBad2", prospect_doc(claimedByPartnerKey="pr1"), D)
+            and not _pc("pNewBad3", prospect_doc(convertedAt="20261201"), D))
+def test_prospect_admin_create_bad_source_or_stage_denied():
+    return (not _pc("pNewBad4", prospect_doc(source="partner"), D)
+            and not _pc("pNewBad5", prospect_doc(stage="customer"), D))
+def test_prospect_admin_create_foreign_tenant_denied():
+    return not _pc("pNewBad6", prospect_doc(tenants=["t2"]), D)
+def test_prospect_member_cannot_create():
+    return not _pc("pNewBad7", prospect_doc(), A)
+def test_prospect_delete_denied():
+    return req(DELETE, "prospects/pCrm", token=D) == 403
+def test_prospect_comment_member_cannot_read():
+    return not _cget("cmProspect", A)
+def test_prospect_comment_admin_reads():
+    return _cget("cmProspect", D)
+def test_prospect_comment_member_cannot_create():
+    return not _ccreate("cmP2", {"tenants": ["t1"], "isArchived": False, "parentKey": "prospect.pCrm",
+                                 "authorKey": "pA", "text": "x"}, A)
+def test_prospect_comment_admin_creates_and_updates():
+    return (_ccreate("cmP3", {"tenants": ["t1"], "isArchived": False, "parentKey": "prospect.pCrm",
+                              "authorKey": "pD", "text": "x"}, D)
+            and _allowed(req(PATCH, "comments/cmP3", token=D, data=body({"text": "y"}), mask=["text"])))
+def test_prospect_comment_foreign_admin_denied():
+    return not _cget("cmProspect", B)
+def test_prospect_comment_admin_deletes():
+    return req(DELETE, "comments/cmP3", token=D) in (200, 204)
+def test_prospect_comment_member_cannot_move_normal_comment_onto_prospect():
+    return not _allowed(req(PATCH, "comments/cmNormal", token=A, data=body({"parentKey": "prospect.pCrm"}), mask=["parentKey"]))
+def test_prospect_comment_queries():
+    f = lambda pk, tok: field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", pk)], token=tok)
+    return f("page.x", A) == 200 and f("prospect.pCrm", A) != 200 and f("prospect.pCrm", D) == 200
+def test_prospect_normal_comment_still_readable():
+    return _cget("cmNormal", A)
+# F-C1: a list query that does not filter on parentKey must not let a member list prospect comments.
+def test_prospect_comment_member_tenant_only_query_denied():
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("isArchived", "EQUAL", False)], token=A) != 200
+def test_prospect_comment_member_parentkey_in_documents_allowed():
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"),
+                                    ("parentKey", "IN", ["document.d1", "document.d2"])], token=A) == 200
+def test_prospect_comment_member_parentkey_person_query_allowed():
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", "person.x")], token=A) == 200
+def test_prospect_comment_admin_tenant_only_query_allowed():
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("isArchived", "EQUAL", False)], token=D) == 200
+
+prospect_tests = [v for k, v in list(globals().items()) if k.startswith("test_prospect_") and callable(v)]
+for fn in prospect_tests:
     ok = bool(fn())
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")

@@ -7,6 +7,33 @@ import { formatExportTime } from './export.util';
 /** One calendar event as an events block lists it; the strings are already formatted for the reader. */
 export interface MailEventLine { date: string; time: string; title: string; place: string }
 
+/** What an Anmeldung block says above its event when its `text` is absent (`RegistrationBlock`). */
+export const MAIL_REGISTRATION_TEXT = 'Melde dich für den Anlass an oder ab:';
+/** The longest text of an Anmeldung block. */
+export const MAIL_REGISTRATION_TEXT_LENGTH = 300;
+/** The most different events the Anmeldung blocks of one mail ask about (the server's `MAX_ANSWER_EVENTS`). */
+export const MAX_MAIL_REGISTRATIONS = 20;
+
+/** The text an Anmeldung block shows above its event: its own, trimmed ('' = none), else the default. */
+export function mailRegistrationText(block: unknown): string {
+  const text: unknown = typeof block === 'object' && block !== null ? (block as { text?: unknown }).text : undefined;
+  return typeof text === 'string' ? text.trim() : MAIL_REGISTRATION_TEXT;
+}
+
+/**
+ * The events the Anmeldung blocks of a mail ask about, each once, in reading order: their `caleventKey` (trimmed), top level only
+ * (a column cannot hold one). Anything that is no Anmeldung block, or has no key, is skipped.
+ */
+export function mailRegistrationKeys(blocks: unknown): string[] {
+  const keys = new Set<string>();
+  for (const block of Array.isArray(blocks) ? blocks : []) {
+    const b = block as { type?: unknown; caleventKey?: unknown } | null;
+    const key = b?.type === 'registration' && typeof b.caleventKey === 'string' ? b.caleventKey.trim() : '';
+    if (key) keys.add(key);
+  }
+  return [...keys];
+}
+
 /** The most events one events section or block lists in a mail, whatever its `maxEvents` says. */
 export const MAX_MAIL_EVENTS = 10;
 
@@ -30,13 +57,16 @@ export function upcomingEventLines(events: CalEventModel[], today: string, max: 
     .filter((e) => !e.isArchived && e.startDate >= today)
     .sort((a, b) => `${a.startDate}${a.startTime}`.localeCompare(`${b.startDate}${b.startTime}`))
     .slice(0, Math.max(0, max))
-    .map((e) => {
-      const loc = e.locations?.[0];
-      return {
-        date: convertDateFormatToString(e.startDate, DateFormat.StoreDate, DateFormat.ViewDate, false),
-        time: formatExportTime(e.startTime),
-        title: e.name,
-        place: loc ? (loc.label || loc.name1 || loc.name2 || '') : '',
-      };
-    });
+    .map(mailEventLine);
+}
+
+/** One event as a mail lists it: date `dd.MM.yyyy`, time `HH:mm`, the place the first location's label, else its name. */
+export function mailEventLine(e: Pick<CalEventModel, 'name' | 'startDate' | 'startTime' | 'locations'>): MailEventLine {
+  const loc = e.locations?.[0];
+  return {
+    date: convertDateFormatToString(e.startDate, DateFormat.StoreDate, DateFormat.ViewDate, false),
+    time: formatExportTime(e.startTime),
+    title: e.name,
+    place: loc ? (loc.label || loc.name1 || loc.name2 || '') : '',
+  };
 }

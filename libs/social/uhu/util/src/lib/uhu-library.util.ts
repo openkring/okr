@@ -1,0 +1,108 @@
+import { UhuEntryKind, UhuHelperModel, UhuLibraryEntryModel } from '@okr/shared-models';
+
+/** An entry is «möglicherweise veraltet» when it is more than this many minor versions behind the app. */
+export const UHU_STALE_MINOR_GAP = 2;
+/** The average of an entry shows from its third rating. */
+export const UHU_ENTRY_AVERAGE_MIN_RATINGS = 3;
+
+interface MajorMinor {
+  major: number;
+  minor: number;
+}
+
+function parseMajorMinor(version: string): MajorMinor | undefined {
+  const m = /^(\d+)\.(\d+)(?:\.\d+)*$/.exec((version ?? '').trim());
+  return m ? { major: Number(m[1]), minor: Number(m[2]) } : undefined;
+}
+
+/** `'7.66.3'` -> `'7.66'`; '' for anything unparsable. */
+export function kringMinor(version: string): string {
+  const v = parseMajorMinor(version);
+  return v ? `${v.major}.${v.minor}` : '';
+}
+
+/** More than 2 minor versions behind, or another major. An unknown version gives no warning. */
+export function isEntryStale(kringVersion: string, currentVersion: string): boolean {
+  const entry = parseMajorMinor(kringVersion);
+  const current = parseMajorMinor(currentVersion);
+  if (!entry || !current) return false;
+  if (entry.major !== current.major) return true;
+  return current.minor - entry.minor > UHU_STALE_MINOR_GAP;
+}
+
+/** The average rating, or undefined below 3 ratings. */
+export function entryAverage(entry: Pick<UhuLibraryEntryModel, 'ratingCount' | 'ratingSum'>): number | undefined {
+  return entry.ratingCount >= UHU_ENTRY_AVERAGE_MIN_RATINGS ? entry.ratingSum / entry.ratingCount : undefined;
+}
+
+export interface UhuEntryFilter {
+  topic?: string;
+  language?: string;
+  kind?: UhuEntryKind;
+  text?: string;
+}
+
+export function filterEntries(entries: UhuLibraryEntryModel[], f: UhuEntryFilter): UhuLibraryEntryModel[] {
+  const text = (f.text ?? '').trim().toLowerCase();
+  return entries.filter(
+    (e) =>
+      (!f.topic || e.topicKeys.includes(f.topic)) &&
+      (!f.language || e.language === f.language) &&
+      (!f.kind || e.kind === f.kind) &&
+      (!text || e.title.toLowerCase().includes(text) || e.summary.toLowerCase().includes(text)),
+  );
+}
+
+/** `best` puts entries without an average last; ties by `publishedAt` descending. Returns a new array. */
+export function sortEntries(entries: UhuLibraryEntryModel[], by: 'newest' | 'best'): UhuLibraryEntryModel[] {
+  const newest = (a: UhuLibraryEntryModel, b: UhuLibraryEntryModel) => b.publishedAt.localeCompare(a.publishedAt);
+  return [...entries].sort((a, b) => {
+    if (by === 'newest') return newest(a, b);
+    const x = entryAverage(a);
+    const y = entryAverage(b);
+    if (x === undefined && y === undefined) return newest(a, b);
+    if (x === undefined) return 1;
+    if (y === undefined) return -1;
+    return y - x || newest(a, b);
+  });
+}
+
+/** Every helper with a 1LS profile that is not hidden by moderation may publish (spec 1.188 §10). */
+export function canPublishEntry(helper: UhuHelperModel | undefined): boolean {
+  return !!helper && helper.level === '1ls' && helper.isArchived !== true;
+}
+
+/** The library list route; an entry page is `getUhuLibraryEntryPath(key)` (the functions' push links use the same). */
+export const UHU_LIBRARY_PATH = '/private/uhu/library';
+
+export function getUhuLibraryEntryPath(key: string): string {
+  return `${UHU_LIBRARY_PATH}/${encodeURIComponent(key)}`;
+}
+
+/** What a CMS section of the library shows by default, and at most. */
+export const UHU_LIBRARY_SECTION_MAX_DEFAULT = 6;
+export const UHU_LIBRARY_SECTION_MAX_LIMIT = 50;
+
+/** The configured count as a whole number from 1 to the limit; anything unusable gives the default. */
+export function clampSectionMax(max: unknown): number {
+  const n = typeof max === 'number' ? max : Number(max);
+  if (!Number.isFinite(n) || n < 1) return UHU_LIBRARY_SECTION_MAX_DEFAULT;
+  return Math.min(Math.floor(n), UHU_LIBRARY_SECTION_MAX_LIMIT);
+}
+
+export interface UhuLibrarySectionOptions {
+  /** an entry of any of these topics is shown; [] = every topic */
+  topicKeys?: string[];
+  sort?: 'newest' | 'best';
+  max?: unknown;
+}
+
+/**
+ * The entries of a library section (spec 1.188 §14.8): of any configured topic, sorted, at most `max` of them.
+ * An unknown sort falls back to `newest`. Returns a new array.
+ */
+export function selectSectionEntries(entries: UhuLibraryEntryModel[], options: UhuLibrarySectionOptions): UhuLibraryEntryModel[] {
+  const topics = options.topicKeys ?? [];
+  const ofTopics = topics.length === 0 ? entries : entries.filter((e) => (e.topicKeys ?? []).some((t) => topics.includes(t)));
+  return sortEntries(ofTopics, options.sort === 'best' ? 'best' : 'newest').slice(0, clampSectionMax(options.max));
+}

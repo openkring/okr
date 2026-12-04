@@ -8,7 +8,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 
-import { DateFormat, getTodayStr, isActiveMembership, objectsToPhotos, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, isActiveMembership, objectsToPhotos, SYSTEM_TENANT, trustUhuMarker, UHU_TENANT } from '@okr/shared-util-core';
 
 // Type-only: room-admission.ts imports this module at runtime, so a value import would be a cycle.
 import type { RoomFacts, TenantRoomScope } from './room-admission';
@@ -881,16 +881,53 @@ export async function getRoomTenantMarker(
     return undefined;
   }
   const body = await resp.json() as { state?: RoomStateEvent[] };
-  return markerFromRoomState(body.state);
+  // The bot's id is needed only to vet a `uhu` entry (R12); a whoami failure trusts no `uhu`, or throws when strict.
+  let botUserId: string | undefined;
+  if (rawMarker(body.state)?.tenants?.includes(UHU_TENANT)) {
+    botUserId = await fetchBotUserId(adminToken).catch((e: unknown) => { if (opts.strict) throw e; return undefined; });
+  }
+  return markerFromRoomState(body.state, botUserId);
 }
 
-interface RoomStateEvent { type?: string; state_key?: string; content?: unknown }
+interface RoomStateEvent { type?: string; state_key?: string; content?: unknown; sender?: string }
 
-/** The tenants marker within a room's full state (`undefined` = no marker); see `getRoomTenantMarker`. */
-export function markerFromRoomState(state: RoomStateEvent[] | undefined): string[] | undefined {
+/** The marker event's tenants (unvetted) and sender; `tenants` is undefined when absent or malformed. */
+function rawMarker(state: RoomStateEvent[] | undefined): { tenants?: string[]; sender?: string } | undefined {
   const event = state?.find(e => e.type === OKR_TENANT_EVENT && (e.state_key ?? '') === '');
-  const tenants = (event?.content as { tenants?: unknown } | undefined)?.tenants;
-  return Array.isArray(tenants) ? tenants as string[] : undefined;
+  if (!event) return undefined;
+  const tenants = (event.content as { tenants?: unknown } | undefined)?.tenants;
+  return { tenants: Array.isArray(tenants) ? tenants as string[] : undefined, sender: event.sender };
+}
+
+/**
+ * The tenants marker within a room's full state (`undefined` = no marker); see `getRoomTenantMarker`.
+ * A `uhu` entry counts only when the bot (`botUserId`, from the admin token's whoami) wrote the marker
+ * (`trustUhuMarker`, ruling R12); without a bot id no `uhu` entry counts.
+ */
+export function markerFromRoomState(state: RoomStateEvent[] | undefined, botUserId?: string): string[] | undefined {
+  const raw = rawMarker(state);
+  return raw?.tenants ? trustUhuMarker(raw.tenants, raw.sender, botUserId) : undefined;
+}
+
+/** Per-instance cache of the admin token's Matrix id (keyed by token, so a rotated secret re-asks). */
+const botUserIds = new Map<string, Promise<string>>();
+
+/** The Matrix id of the admin-token account (@bk2-bot), cached per token. Throws when whoami fails (not cached). */
+export function fetchBotUserId(adminToken: string): Promise<string> {
+  let cached = botUserIds.get(adminToken);
+  if (!cached) {
+    cached = (async () => {
+      const who = await fetch(`${MATRIX_HOMESERVER}/_matrix/client/v3/account/whoami`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const userId = who.ok ? ((await who.json()) as { user_id?: string }).user_id : undefined;
+      if (!userId) throw new Error(`whoami → ${who.status}`);
+      return userId;
+    })();
+    botUserIds.set(adminToken, cached);
+    cached.catch(() => botUserIds.delete(adminToken));
+  }
+  return cached;
 }
 
 /**
@@ -965,14 +1002,16 @@ export function roomAdmitsTenant(roomTenants: string[], callerTenants: string[])
  *
  *  - no marker (`undefined`: unclassified, or the read failed) → deliver, as before;
  *  - marker `[]` (deliberately assigned to no app)               → deliver to nobody;
- *  - marker `[...]`                                              → only those tenants' apps.
+ *  - marker `[...]`                                              → only those tenants' apps;
+ *  - marker naming `uhu` (a UHU DM, spec 1.188, ruling R12)      → every app: the room has
+ *    exactly two members and Synapse pushes only to them, so each gets it in all their apps.
  *
  * A pusher registered before the tenant was put into its `data` carries none → deliver; every
  * app start re-registers its pusher, so this case dies out without a migration.
  */
 export function pusherAdmitsRoom(roomMarker: string[] | undefined, pusherTenant: string | undefined): boolean {
   if (roomMarker === undefined || !pusherTenant) return true;
-  return roomMarker.includes(pusherTenant);
+  return roomMarker.includes(pusherTenant) || roomMarker.includes(UHU_TENANT);
 }
 
 /**

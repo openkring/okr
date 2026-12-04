@@ -77,6 +77,10 @@ describe('households of a Versand', () => {
   it('leaves org keys out of the household lookup', () => {
     expect(householdLookupKeys(['org.x', 'kid'])).toEqual(['kid']);
   });
+
+  it('leaves prospect keys out of the household lookup (spec 1.192)', () => {
+    expect(householdLookupKeys(['prospect.p1', 'kid'])).toEqual(['kid']);
+  });
 });
 
 describe('householdsForCaller', () => {

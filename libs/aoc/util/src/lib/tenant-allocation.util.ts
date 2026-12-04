@@ -1,4 +1,5 @@
 import { AddressModel, AllocationDirection, AllocationSubjectType } from '@okr/shared-models';
+import { collectedTenants } from '@okr/shared-util-core';
 
 import { TenantConfigMeta } from './tenant-switcher.util';
 
@@ -144,8 +145,9 @@ export function groupAddressesForConsent(addresses: readonly AddressModel[]): Al
  * the gap — offering a checkbox for something the target already holds would promise a
  * transfer the server correctly skips as a no-op.
  *
- * A REVOKE offers only what the target DOES carry (D-TA-3): tenant A must not appear to be
- * able to take away what tenant B collected itself.
+ * A REVOKE offers only what the target DOES carry but did not enter itself (D-TA-3, spec
+ * 1.193): tenant A must not appear to be able to take away what tenant B collected itself.
+ * Mirrors `buildAllocationPlan`'s `collectedByTarget` rejection.
  *
  * The caller passes its own active, actor-visible addresses; this function only applies the
  * target-side half of the filter.
@@ -157,7 +159,7 @@ export function eligibleAddresses(
 ): AddressModel[] {
   return direction === 'grant'
     ? addresses.filter((a) => !a.tenants.includes(targetTenantId))
-    : addresses.filter((a) => a.tenants.includes(targetTenantId));
+    : addresses.filter((a) => a.tenants.includes(targetTenantId) && !collectedTenants(a).includes(targetTenantId));
 }
 
 /** Whether a tile may be dropped in the given direction. Grants are always fine; only the

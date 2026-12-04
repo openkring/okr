@@ -37,6 +37,8 @@ import {
   ImportNotes,
   appendImportNotes,
   buildDecisions,
+  dedupeAddresses,
+  missingAddresses,
   detachPhoto,
   fill,
   importNotesHeader,
@@ -104,14 +106,6 @@ function batchNamesOf(firstName: string, lastName: string, displayName: string):
   // registered as well when it differs, so both spellings resolve.
   const names = [normalizeName(`${firstName} ${lastName}`), normalizeName(displayName)];
   return [...new Set(names.filter(Boolean))];
-}
-
-/** Identity of an address for the merge-dedupe: channel plus its normalized carrying value. */
-function addressIdentity(a: AddressModel): string {
-  const value = [a.email, a.phone, a.url, a.streetName, a.streetNumber, a.zipCode, a.city, a.countryCode]
-    .filter(Boolean)
-    .join(' ');
-  return `${a.addressChannel}|${value.toLowerCase().replace(/\s+/g, '')}`;
 }
 
 /** Split a free-form related name into first/last name — the last token is the last name. */
@@ -549,7 +543,7 @@ export class VcardImportService {
   }
 
   private async writeAddresses(addresses: AddressModel[], parentKey: string, currentUser: UserModel | undefined): Promise<void> {
-    for (const address of addresses) {
+    for (const address of dedupeAddresses(addresses)) {
       address.parentKey = parentKey; // the PREFIXED form, 'person.<okey>' / 'org.<okey>'
       await this.addressService.create(address, currentUser);
     }
@@ -607,13 +601,10 @@ export class VcardImportService {
       [...getSystemQuery(tenantId), { key: 'parentKey', operator: '==', value: parentKey }],
       'none',
     );
-    const known = new Set((current ?? []).map((a) => addressIdentity(a)));
-    for (const address of draft.addresses) {
-      if (known.has(addressIdentity(address))) continue;
+    for (const address of missingAddresses(current ?? [], draft.addresses)) {
       address.parentKey = parentKey;
       address.isFavorite = false; // never displace the existing favorite of a channel
       await this.addressService.create(address, currentUser);
-      known.add(addressIdentity(address));
     }
     return current ?? [];
   }

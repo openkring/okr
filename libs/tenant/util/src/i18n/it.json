@@ -242,6 +242,9 @@
     },
     "course": {
       "label": "Corsi"
+    },
+    "uhu": {
+      "label": "UHU — aiuto tra soci"
     }
   },
   "picker": {

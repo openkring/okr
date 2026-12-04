@@ -23,6 +23,10 @@
 // caller: it stamps `newsletterGroupKey` and refuses any recipient without an active subscription, so a send to
 // a newsletter can never reach a non-subscriber nor go out without the personal unsubscribe link (§5.4).
 //
+// A prospect (spec 1.192 §6.4): `prospect.<okey>` is reached by E-Mail only, its address read from `addresses`
+// (prospect-recipient.ts). Only an admin of the tenant, one prospect alone per Versand; after the mail job is written its
+// timeline gets a `mail` comment and a `new` prospect becomes `contacted`.
+//
 // A page with blocks (spec 1.176 §9): the mail, the letter and the Mitteilung are rendered from one read of the page by
 // `sendMailing`. `body` holds the mail; letter and Mitteilung stand in `mailings/{key}/content/sent`, which is written with
 // the mailing and read by `onMailing`. Server only, and not on the mailing, which the Versand list downloads whole.
@@ -33,7 +37,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { DeliveryChannel, type EmailLayoutChoice, MailingWebCollection, MailPageCollection, type MailPageModel, NoticeAttachment, NoticeCollection, type NoticeModel, type PostOptions } from '@okr/shared-models';
-import { DateFormat, getEventLocationName, getTodayStr, isOrgRecipient, recipientParentKey } from '@okr/shared-util-core';
+import { DateFormat, getEventLocationName, getTodayStr, isOrgRecipient, isProspectRecipient, recipientParentKey } from '@okr/shared-util-core';
 import { projectID } from 'firebase-functions/params';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 
@@ -50,7 +54,7 @@ import { htmlToText } from './html-to-text';
 import { MailJobCollection, MailJobDoc } from './mail-job';
 import { lastEventDate } from './mailing-answer.logic';
 import { chunk } from './mailing-recipients';
-import { type AnswerEventLine, chunkPersonal, MAX_PERSONAL_RECIPIENTS, parseCaleventKeys, PersonalBlock, personalEntries, refusedEventMessage, sendableEventRefusal } from './personal-mail.logic';
+import { type AnswerEventLine, chunkPersonal, MAX_PERSONAL_RECIPIENTS, parseCaleventKeys, PersonalBlock, personalEntries, refusedEventMessage, sendableEventRefusal, withoutAnswerButtons } from './personal-mail.logic';
 import { newsletterFunctionUrl, newsletterUnsubscribeUrl } from '../newsletter/newsletter-link';
 import { activeSubscriberKeys } from '../newsletter/subscribers';
 import { asLayoutChoice } from './render-email.logic';
@@ -66,6 +70,8 @@ import { mailingCategory } from './mailing-deliveries.logic';
 import { noticeSenderOf } from './notice-sender.logic';
 import { lettersResult, makePostFanOut, postFanOutDeps } from './mailing-sendings';
 import { assertVersandSender } from './versand-sender';
+import { assertProspectRecipients, emailOnlyForProspects, prospectEmailsByKey, recordProspectMails } from './prospect-recipient';
+import { toStoreDateTime } from '../srv/zurich-time';
 import { getCreditPort } from '../pingen/credit-port';
 import '../pingen/credit-binding'; // binds the port: each function loads only its own modules
 import { answerEventsOf, type MailingPost, type PostLock, type PostOrderDoc, PostOrderCollection, parsePostRequest, postMailingKey, quoteTokenSecret, readCountryCodes, type QuoteEnv, withPostOrder } from '../pingen/post-order';
@@ -91,7 +97,7 @@ export function isTenantDocumentPath(path: string, tenantId: string): boolean {
 const SENDABLE: string[] = [DeliveryChannel.Email, DeliveryChannel.Chat, DeliveryChannel.Post];
 
 export interface MailingDelivery {
-  /** a bare person okey, `org.<okey>` or `household.<okey>` (resolved by onMailing, spec 1.168) */
+  /** a bare person okey, `org.<okey>`, `household.<okey>` (resolved by onMailing, spec 1.168) or `prospect.<okey>` (E-Mail only, spec 1.192) */
   personKey: string;
   channels: string[];
 }
@@ -233,7 +239,8 @@ export async function directoryEmailsByKey(
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const parentOf = (key: string): string | undefined => addressParentKeyOf(key, households);
-  const personKeys = keys.filter((key) => parentOf(key) !== undefined);
+  // a prospect has no directory entry: prospectEmailsByKey reads its address (recipientEmailsByKey)
+  const personKeys = keys.filter((key) => !isProspectRecipient(key) && parentOf(key) !== undefined);
   if (personKeys.length === 0) return out;
   const snaps = await db.getAll(...personKeys.map((key) => db.collection('address-directory').doc(`${tenantId}_${parentOf(key)}`)));
   snaps.forEach((snap, i) => {
@@ -241,6 +248,14 @@ export async function directoryEmailsByKey(
     if (email) out.set(personKeys[i], email);
   });
   return out;
+}
+
+/** The e-mail per recipient key as a send reaches it: the directory's favourite, and a prospect's own address. */
+export async function recipientEmailsByKey(
+  db: Firestore, tenantId: string, keys: string[], households: Map<string, HouseholdRecipient> = new Map(),
+): Promise<Map<string, string>> {
+  const [directory, prospects] = await Promise.all([directoryEmailsByKey(db, tenantId, keys, households), prospectEmailsByKey(db, tenantId, keys)]);
+  return new Map([...directory, ...prospects]);
 }
 
 async function directoryEmails(db: Firestore, tenantId: string, parentKeys: string[]): Promise<string[]> {
@@ -497,7 +512,8 @@ export const sendMailing = onCall(
     if (!pageKey && typeof data.body !== 'string') throw new HttpsError('invalid-argument', 'body is required.');
     const to = stringList(data.to, 'to');
     const cc = stringList(data.cc, 'cc');
-    let deliveries = parseDeliveries(data.deliveries);
+    // a prospect is reached by E-Mail only (spec 1.192 §6.4): its other channels are dropped here
+    let deliveries = emailOnlyForProspects(parseDeliveries(data.deliveries));
     const postRequest = parsePostRequest(data.post);
     const caleventKeys = parseCaleventKeys(data.caleventKeys);
     if (deliveries.length === 0) throw new HttpsError('invalid-argument', 'Nobody receives this Versand.');
@@ -507,8 +523,8 @@ export const sendMailing = onCall(
     }
 
     if (caleventKeys.length > 0) {
-      // an answer records a person's attendance: an org cannot answer
-      if (deliveries.some((d) => isOrgRecipient(d.personKey))) {
+      // an answer records a person's attendance: an org or a prospect cannot answer
+      if (deliveries.some((d) => isOrgRecipient(d.personKey) || isProspectRecipient(d.personKey))) {
         throw new HttpsError('invalid-argument', 'Answer links go to persons only.');
       }
       // an answer through a household would count for its contact only (ruling 15): the composer combines nothing
@@ -526,6 +542,8 @@ export const sendMailing = onCall(
     const { elevated, newsletterGroupKey, caller } = await assertVersandSender(db, {
       uid, tenantId, groupKey, hasStoragePath: !!data.storagePath, hasEvents: caleventKeys.length > 0,
     });
+    // a prospect: only an admin of the tenant, alone on the Versand, live, with an e-mail (spec 1.192 §6.4)
+    await assertProspectRecipients(db, tenantId, uid, deliveries.map((d) => d.personKey));
     // a group admin's Versand leaves under the tenant's sender
     const from = elevated && typeof data.from === 'string' ? data.from : '';
     if (!elevated) {
@@ -576,6 +594,9 @@ export const sendMailing = onCall(
       }
       // rendered after every other check and before any money moves or file is stored
       const content = await mailPageContent(tenantId, pageKey, uid, layout);
+      // the Anmeldung blocks decide which events are asked about: the request must name exactly theirs, so that a mail with
+      // answer links always goes out as personal mails, and the events checked above are the ones the mail shows
+      if (!sameRegistrationEvents(content.caleventKeys ?? [], caleventKeys)) throw new HttpsError('failed-precondition', 'events-changed');
       body = content.html;
       letterBody = letterBodyOf(content);
       sent = sentContentOf(content);
@@ -594,7 +615,7 @@ export const sendMailing = onCall(
       // E-Mails carry the link, so a send without any E-Mail delivery stores no web version
       const requested = typeof data.webVersion === 'boolean' ? data.webVersion : undefined;
       if (createsWebVersion(requested, !!newsletterGroupKey, emails)) {
-        web = { token: newWebToken(), html: await webSnapshotHtml(tenantId, layout, body) };
+        web = { token: newWebToken(), html: await webSnapshotHtml(tenantId, layout, withoutAnswerButtons(body)) };
       }
     }
     const resolved = await resolveAttachmentBytes(data, tenantId);
@@ -669,6 +690,17 @@ export function privateRefs(attachments: NoticeAttachment[]): MailJobDoc['attach
   return attachments.map((a) => ({ privatePath: a.storagePath, filename: a.filename, contentType: a.contentType }));
 }
 
+/**
+ * Whether a send names the events its page asks about: a page with Anmeldung blocks needs exactly their events (in any order); a page
+ * without any keeps the events of the request (an app from before the Anmeldung blocks), which get the answer block below the body.
+ */
+export function sameRegistrationEvents(pageKeys: string[], requestKeys: string[]): boolean {
+  if (pageKeys.length === 0) return true;
+  const page = new Set(pageKeys);
+  const request = new Set(requestKeys);
+  return page.size === request.size && [...page].every((key) => request.has(key));
+}
+
 /** Events as a mail lists them above the answer button. */
 export function answerEventLines(events: Pick<AnswerableEvent, 'name' | 'startDate' | 'startTime'>[]): AnswerEventLine[] {
   return events.map((e) => ({ name: String(e.name ?? ''), when: eventWhen(e.startDate, e.startTime) }));
@@ -723,6 +755,8 @@ export const onMailing = onDocumentCreated(
     mailing.deliveries = householdsDroppedForAnswers(mailing.deliveries ?? [], mailing.caleventKeys, `mailing ${snap.id}`);
     // a newsletter send is never combined per household (spec 1.169 §6.4; sendMailing refuses it): drop any household key
     mailing.deliveries = householdsDroppedForNewsletter(mailing.deliveries, mailing.newsletterGroupKey, `mailing ${snap.id}`);
+    // a prospect is reached by E-Mail only (sendMailing drops the rest already)
+    mailing.deliveries = emailOnlyForProspects(mailing.deliveries);
     const tenantId = mailing.tenants?.length === 1 ? mailing.tenants[0] : '';
     if (!tenantId) {
       await snap.ref.update({ state: 'failed', error: 'A Versand must name exactly one tenant.' });
@@ -758,13 +792,15 @@ export const onMailing = onDocumentCreated(
       const emailKeys = contactKeysFor(mailing.deliveries, DeliveryChannel.Email, households);
       if (emailKeys.length > 0) {
         // read only when a job is written: the tenant's sender config is not needed for an empty list
+        // the answer links of Anmeldung blocks go out in personal mails only: without events nobody gets one
+        const mailBody = mailing.caleventKeys?.length ? mailing.body : withoutAnswerButtons(mailing.body);
         // «Im Browser ansehen» goes into the E-Mails only: the notice and the letters keep `mailing.body`
         const base = async (): Promise<MailJobDoc> => ({
           tenants: [tenantId],
           to: mailing.to,
           from: mailing.from || (await getAppEmailConfig(tenantId)).from,
           subject: mailing.subject,
-          body: mailing.webToken ? withWebLink(mailing.body, webLinkOf(mailing.webToken), WEB_LINK_LABEL) : mailing.body,
+          body: mailing.webToken ? withWebLink(mailBody, webLinkOf(mailing.webToken), WEB_LINK_LABEL) : mailBody,
           layout: mailing.layout,
           attachments: privateRefs(mailing.attachments),
           state: 'pending',
@@ -772,10 +808,13 @@ export const onMailing = onDocumentCreated(
           category: mailingCategory(snap.id),
         });
         const attachmentName = mailing.attachmentName ? { attachmentName: mailing.attachmentName } : {};
+        // the prospects whose own address went into a written mail job: only they get the timeline entry
+        let mailedProspects: string[] = [];
+        const prospectsIn = (emailByKey: Map<string, string>): string[] => [...emailByKey.keys()].filter(isProspectRecipient);
         if (unsubscribeUrl) {
           // a newsletter: one mail per subscriber with their own unsubscribe link and headers (and answer link with
           // events), in jobs of at most MAX_PERSONAL_RECIPIENTS
-          const emailByKey = await directoryEmailsByKey(db, tenantId, emailKeys);
+          const emailByKey = await recipientEmailsByKey(db, tenantId, emailKeys);
           const events = mailing.caleventKeys?.length ? await mailAnswerEvents(db, mailing.caleventKeys) : undefined;
           const answerUrl = events ? mailAnswerUrlOf(snap.id) : undefined;
           const personal = personalEntries(emailKeys, emailByKey, answerUrl, unsubscribeUrl);
@@ -791,10 +830,11 @@ export const onMailing = onDocumentCreated(
             result.mailJobKey = keys[0];
             result.mailJobKeys = keys;
             result.emails = personal.length;
+            mailedProspects = prospectsIn(emailByKey);
           }
         } else if (mailing.caleventKeys?.length) {
           // one mail per person, each with that person's own signed link; no Bcc, no dedupe by address
-          const emailByKey = await directoryEmailsByKey(db, tenantId, emailKeys);
+          const emailByKey = await recipientEmailsByKey(db, tenantId, emailKeys);
           const secret = invitationLinkSecret.value();
           const answerBase = mailingAnswerFunctionUrl(projectID.value());
           const personal = personalEntries(emailKeys, emailByKey, (personKey) => mailingAnswerUrl(answerBase, snap.id, personKey, secret));
@@ -803,22 +843,32 @@ export const onMailing = onDocumentCreated(
             const job: MailJobDoc = { ...(await base()), ...attachmentName, personal, answerEvents };
             result.mailJobKey = (await db.collection(MailJobCollection).add(job)).id;
             result.emails = personal.length;
+            mailedProspects = prospectsIn(emailByKey);
           }
         } else {
-          const bcc = [...new Set(await directoryEmails(db, tenantId, emailKeys.map(recipientParentKey)))];
+          // a prospect has no directory entry: its own address (spec 1.192 §6.4)
+          const prospects = await prospectEmailsByKey(db, tenantId, emailKeys);
+          const members = await directoryEmails(db, tenantId, emailKeys.filter((key) => !isProspectRecipient(key)).map(recipientParentKey));
+          const bcc = [...new Set([...members, ...prospects.values()])];
           if (bcc.length > 0) {
             const job: MailJobDoc = { ...(await base()), cc: mailing.cc, bcc, ...attachmentName };
             result.mailJobKey = (await db.collection(MailJobCollection).add(job)).id;
             result.emails = bcc.length;
+            mailedProspects = prospectsIn(prospects);
           }
+        }
+        // the mail is with the sender now: the prospect's timeline records it (best effort, never fails the Versand)
+        if (mailedProspects.length > 0) {
+          await recordProspectMails(db, { tenantId, mailingKey: snap.id, subject: mailing.subject, keys: mailedProspects, now: toStoreDateTime(new Date()) });
         }
       }
 
-      // an org has no account: In-App is for persons only
-      const chatKeys = await keysWithAccount(db, tenantId, contactKeysFor(mailing.deliveries, DeliveryChannel.Chat, households).filter((key) => !isOrgRecipient(key)));
+      // an org or a prospect has no account: In-App is for persons only
+      const isPerson = (key: string) => !isOrgRecipient(key) && !isProspectRecipient(key);
+      const chatKeys = await keysWithAccount(db, tenantId, contactKeysFor(mailing.deliveries, DeliveryChannel.Chat, households).filter(isPerson));
       // «Anzeige im Dashboard»: the E-Mail recipients with an account get the notice too, but no push (the mail reached them)
       const dashboardKeys = mailing.dashboard
-        ? (await keysWithAccount(db, tenantId, emailKeys.filter((key) => !isOrgRecipient(key)))).filter((key) => !chatKeys.includes(key))
+        ? (await keysWithAccount(db, tenantId, emailKeys.filter(isPerson))).filter((key) => !chatKeys.includes(key))
         : [];
       const noticeKeys = [...chatKeys, ...dashboardKeys];
       if (noticeKeys.length > 0) {
@@ -827,7 +877,7 @@ export const onMailing = onDocumentCreated(
           tenants: [tenantId],
           isArchived: false,
           subject: mailing.subject,
-          body: await sanitizeEmailBody(mailing.body),
+          body: await sanitizeEmailBody(withoutAnswerButtons(mailing.body)),
           ...(sent ? { blocks: sent.noticeBlocks } : {}),
           attachments: mailing.attachments,
           recipients: noticeKeys,

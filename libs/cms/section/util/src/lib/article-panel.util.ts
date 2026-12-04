@@ -18,7 +18,7 @@ export { BLOCK_ALIGNS, CALLOUT_TONES, SPACE_SIZES } from './article-block.util';
 /** The icon of each block type of an article or a mail, for `svgIcon`. */
 export const ARTICLE_BLOCK_ICONS: Record<MailBlockType, string> = {
   text: 'text', image: 'image', gallery: 'images', button: 'button', columns: 'grid', callout: 'info-circle', divider: 'remove', space: 'swap-vertical',
-  events: 'calendar',
+  events: 'calendar', registration: 'checkbox-circle',
 };
 
 // ------------------------------------------------------- pictures -------------------------------------------------------
@@ -206,8 +206,14 @@ export function shownBlockFields(block: MailBlock, profile: EditorProfile = ARTI
       return ['images', 'images[', 'imageLayout', ...slideshow, ...shownStyleFields(block.imageStyle)];
     }
     case 'events': return isEventsShown(profile, inColumn) ? ['calendarKey', 'title', 'maxEvents'] : [];
+    case 'registration': return isRegistrationShown(profile, inColumn) ? ['caleventKey', 'text'] : [];
     default: return [];
   }
+}
+
+/** An Anmeldung is a block of a mail's top level that may ask about events; anywhere else it is unknown. */
+export function isRegistrationShown(profile: EditorProfile, inColumn: boolean): boolean {
+  return (inColumn ? profile.columnTypes as readonly string[] : profile.types).includes('registration');
 }
 
 /** Events are a block of a mail's top level; anywhere else they are unknown. */

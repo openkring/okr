@@ -3730,6 +3730,38 @@ const marketplace: FeatureBlock = {
 };
 
 /**
+ * `libs/social/uhu/*` — «Users help users» (spec 1.188 phase A): members of different clubs help each other with
+ * the app; helper profiles, requests with a Matrix DM on accept, thanks and anonymous ratings.
+ *
+ * `defaultAvailability: 'ga'` and free (not in `ADD_ON_BLOCKS`): offered to every tenant, nothing shows until a
+ * tenant admin ticks it at `/tenant/features`. `dependsOn: ['chat']` — accepting a request opens a DM.
+ *
+ * Menu: «UHU» and «Meine Anfragen» for every registered member under «Tools»; the page's context menu `c-uhu`
+ * (`uhu-profile` «Mein Helferprofil»; the page builds its own action sheet today). The operator's report queue has
+ * no menu row — a menu row cannot be gated to the operator alone; it is the AOC hub's «Betrieb» card
+ * (`/aoc/uhu-moderation`, operator tenant only) and the operator-only entry in the page's action sheet.
+ */
+const uhu: FeatureBlock = {
+  id: 'uhu',
+  bundle: 'communication',
+  label: '@tenant/util.feature.uhu.label',
+  icon: 'help',
+  defaultAvailability: 'ga',
+  dependsOn: ['chat'],
+  collections: ['uhu-helpers', 'uhu-requests', 'uhu-ratings', 'uhu-reports'],
+  menu: [
+    toolsMenuParent([
+      { key: 'uhu', name: 'uhu', url: '/private/uhu', action: 'navigate', roleNeeded: 'registered', icon: 'help', label: '@item.uhu' },
+      { key: 'uhu-requests', name: 'uhu-requests', url: '/private/uhu/requests', action: 'navigate', roleNeeded: 'registered', icon: 'chatbubbles', label: '@item.uhu-requests' },
+      { key: 'uhu-library', name: 'uhu-library', url: '/private/uhu/library', action: 'navigate', roleNeeded: 'registered', icon: 'library', label: '@item.uhu-library' },
+    ]),
+    { key: 'c-uhu', name: 'c-uhu', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
+      { key: 'uhu-profile', name: 'uhu-profile', url: 'profile', action: 'call', roleNeeded: 'registered', icon: 'person', label: '@item.uhu-profile' },
+    ] },
+  ],
+};
+
+/**
  * `libs/security/vault/*` — Tresor (spec 1.196): an end-to-end encrypted store for passwords, notes and
  * documents, personal and per office (responsibility).
  *
@@ -3763,7 +3795,7 @@ const vault: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, learningBlock, newsCenter, marketplace, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learningBlock, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

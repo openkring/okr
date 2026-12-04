@@ -5,7 +5,7 @@ import { IonButton, IonIcon, ModalController, ToastController } from '@ionic/ang
 
 import {
   ARTICLE_BLOCKS_MAX, ARTICLE_EDITOR_I18N_KEYS, MAIL_PROFILE, SECTION_I18N_KEYS, mailProfileOf, articleImageChoices, findBlock, firstTextId, mailBlocksFromArticle, teaserBlocks,
-  type ArticleEditorI18n, type ArticleUpload, type EditorHistory, type EditorState, type MailEditorContext, type MailEditorDraft,
+  type ArticleEditorI18n, type ArticleUpload, type EditorHistory, type EditorState, type MailEditorContext, type MailEditorDraft, type MailRegistrationEvent,
 } from '@okr/cms-section-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
@@ -46,7 +46,7 @@ type History = EditorHistory<EditorState>;
     }
     <okr-article-editor-surface [profile]="profile()" [history]="draft().history()" (historyChange)="onHistory($event)" [errors]="draft().errors()"
       [articleImages]="articleImages()" [onUpload]="onUpload()" [storagePath]="storagePath()" [currentUser]="currentUser()"
-      [eventLines]="eventLines()" [calendars]="calendars()" [mailTop]="layoutTop()" [mailFoot]="layoutFoot()" [active]="active()" [i18n]="i18n"
+      [eventLines]="eventLines()" [calendars]="calendars()" [registrationEvents]="registrationEvents()" [mailTop]="layoutTop()" [mailFoot]="layoutFoot()" [active]="active()" [i18n]="i18n"
       [attr.inert]="draft().readOnly() ? '' : null" [attr.aria-busy]="draft().readOnly() ? 'true' : null">
       <ion-button barEnd fill="clear" size="small" [title]="i18n.article_editor_mail_insert_button()" (click)="insertArticle()">
         <ion-icon slot="start" src="{{ 'add' | svgIcon }}" aria-hidden="true" />
@@ -79,7 +79,9 @@ export class MailEditorHost {
 
   /** the width of the mail's Vorlage on a desktop (`mailWidth`): the canvas is as wide as the mail */
   public readonly mailWidth = input(MAIL_PROFILE.width.desktop ?? 500);
-  protected readonly profile = computed(() => mailProfileOf(this.mailWidth()));
+  /** an Anmeldung block is offered when the Versand may ask about events; one already there stays editable */
+  protected readonly profile = computed(() => mailProfileOf(this.mailWidth(),
+    this.registrationEvents().length > 0 || this.blocks().some((block) => block?.type === 'registration')));
   protected readonly i18n = inject(I18nService).translateAll({ ...SECTION_I18N_KEYS, ...ARTICLE_EDITOR_I18N_KEYS }) as ArticleEditorI18n;
   private readonly surface = viewChild(ArticleEditorSurface);
   private readonly modalController = inject(ModalController);
@@ -92,6 +94,8 @@ export class MailEditorHost {
   // events: read once per calendar while the host is there, as the server lists them when it sends
   protected readonly calendars = signal<{ key: string; name: string }[]>([]);
   protected readonly eventLines = signal<Record<string, MailEventLine[]>>({});
+  /** the events an Anmeldung block may ask about */
+  protected readonly registrationEvents = signal<MailRegistrationEvent[]>([]);
   private readonly requested = new Set<string>();
   private readonly calendarKeys = computed(() => [...new Set(this.blocks()
     .filter((block) => block?.type === 'events' && typeof block.calendarKey === 'string' && block.calendarKey !== '')
@@ -108,7 +112,10 @@ export class MailEditorHost {
     inject(DestroyRef).onDestroy(() => { this.destroyed = true; });
     effect(() => {
       const context = this.context();
-      untracked(() => void context.calendars().then((calendars) => { if (!this.destroyed) this.calendars.set(calendars); }, () => undefined));
+      untracked(() => {
+        void context.calendars().then((calendars) => { if (!this.destroyed) this.calendars.set(calendars); }, () => undefined);
+        void context.registrationEvents().then((events) => { if (!this.destroyed) this.registrationEvents.set(events); }, () => undefined);
+      });
     });
     effect(() => {
       const keys = this.calendarKeys();

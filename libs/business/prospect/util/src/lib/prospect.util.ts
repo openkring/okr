@@ -1,4 +1,4 @@
-import { ProspectModel, ProspectStatus } from '@okr/shared-models';
+import { ProspectModel, ProspectStage, ProspectStatus, PROSPECT_STAGES } from '@okr/shared-models';
 import { addDuration, getTodayStr, isAfterOrEqualDate } from '@okr/shared-util-core';
 
 /**
@@ -163,3 +163,153 @@ export function retentionDueDate(lastContactAt: string): string {
 
 /** Statuses that keep a lead out of the pool for good — useful for list filters and counts. */
 export const TERMINAL_STATUSES: readonly ProspectStatus[] = ['converted', 'withdrawn'];
+
+/** Fields a CRM write (rules, Task 2) may touch. */
+export const CRM_EDITABLE_FIELDS: readonly string[] = [
+  'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
+  'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
+];
+
+/** Effective stage: a converted lead is a customer; a legacy doc without `stage` is new. */
+export function prospectStage(p: ProspectModel): ProspectStage {
+  if (p.status === 'converted') return 'customer';
+  return p.stage || 'new';
+}
+
+/** True when the next step is due (today or earlier) and the lead is not in a terminal state. */
+export function isDue(p: ProspectModel, today = getTodayStr()): boolean {
+  if (!p.nextStepDate) return false;
+  if (p.status === 'withdrawn' || p.isArchived) return false;
+  const stage = prospectStage(p);
+  if (stage === 'customer' || stage === 'lost') return false;
+  return p.nextStepDate <= today;
+}
+
+/** The agent must never act on a withdrawn or archived lead. */
+export function isAgentAllowed(p: ProspectModel): boolean {
+  return p.status !== 'withdrawn' && !p.isArchived;
+}
+
+/** A live lead may change its stage; a converted one is a customer for good (its stage follows the conversion). */
+export function isStageChangeable(p: ProspectModel): boolean {
+  return isAgentAllowed(p) && p.status !== 'converted';
+}
+
+/** Text of the system comment written on a stage change, e.g. `Stufe: Demo → Trial`. */
+export function stageChangeText(
+  from: ProspectStage, to: ProspectStage, labels: Record<ProspectStage, string>,
+): string {
+  return `Stufe: ${labels[from]} → ${labels[to]}`;
+}
+
+export function countByStage(ps: ProspectModel[]): Record<ProspectStage, number> {
+  const counts = Object.fromEntries(PROSPECT_STAGES.map(s => [s, 0])) as Record<ProspectStage, number>;
+  for (const p of ps) counts[prospectStage(p)]++;
+  return counts;
+}
+
+// --- marketing agent (spec 1.192 §6) ---
+
+/** The three kinds of follow-up the agent drafts (`marketingAgent` op `draftFollowUp`). */
+export type FollowUpKind = 'after-demo' | 'after-call' | 'reminder';
+export const FOLLOW_UP_KINDS: readonly FollowUpKind[] = ['after-demo', 'after-call', 'reminder'];
+
+/** The prospect fields «Website auslesen» may suggest. */
+export type EnrichableField = 'name' | 'segment' | 'city' | 'orgSize' | 'website';
+export const ENRICHABLE_FIELDS: readonly EnrichableField[] = ['name', 'segment', 'city', 'orgSize', 'website'];
+
+/** What the callable returns besides the draft: the requests left this month. */
+export interface AgentQuota { quotaLeft: number }
+export interface AgentSummary extends AgentQuota { summary: string }
+/** `body` is simple `<p>` html, escaped by the server. */
+export interface AgentFollowUp extends AgentQuota { subject: string; body: string }
+export interface AgentEnrichment extends AgentQuota {
+  fields: Partial<Record<EnrichableField, string>>;
+  email?: string;
+  phone?: string;
+}
+export type AgentDraft = AgentSummary | AgentFollowUp | AgentEnrichment;
+
+/** One line of the website diff: the stored value and the suggestion. */
+export interface EnrichmentRow {
+  field: EnrichableField | 'email' | 'phone';
+  oldValue: string;
+  newValue: string;
+}
+
+/** What the user accepted from a website diff. */
+export interface EnrichmentChoice {
+  fields: Partial<Record<EnrichableField, string>>;
+  email?: string;
+  phone?: string;
+}
+
+const digitsOf = (s: string): string => s.replace(/\D/g, '');
+
+/**
+ * The rows worth asking about: a suggestion that is not empty and differs from what is stored.
+ * An e-mail or phone already among the prospect's addresses is not offered again; `oldValue` of
+ * those rows is the first known one, for orientation only (a new one is added, never replaced).
+ */
+export function enrichmentRows(
+  p: ProspectModel, draft: Pick<AgentEnrichment, 'fields' | 'email' | 'phone'>,
+  knownEmails: string[] = [], knownPhones: string[] = [],
+): EnrichmentRow[] {
+  const rows: EnrichmentRow[] = [];
+  for (const field of ENRICHABLE_FIELDS) {
+    const newValue = String(draft.fields?.[field] ?? '').trim();
+    const oldValue = String(p[field] ?? '');
+    if (newValue && newValue !== oldValue) rows.push({ field, oldValue, newValue });
+  }
+  const email = (draft.email ?? '').trim();
+  if (email && !knownEmails.some(e => e.trim().toLowerCase() === email.toLowerCase())) {
+    rows.push({ field: 'email', oldValue: knownEmails[0] ?? '', newValue: email });
+  }
+  const phone = (draft.phone ?? '').trim();
+  if (phone && !knownPhones.some(t => digitsOf(t) === digitsOf(phone))) {
+    rows.push({ field: 'phone', oldValue: knownPhones[0] ?? '', newValue: phone });
+  }
+  return rows;
+}
+
+/** The accepted rows as a choice: prospect fields apart from the contact data. */
+export function enrichmentChoice(rows: EnrichmentRow[]): EnrichmentChoice {
+  const choice: EnrichmentChoice = { fields: {} };
+  for (const row of rows) {
+    if (row.field === 'email') choice.email = row.newValue;
+    else if (row.field === 'phone') choice.phone = row.newValue;
+    else choice.fields[row.field] = row.newValue;
+  }
+  return choice;
+}
+
+/** Which plain message a failed agent call gets. */
+export type AgentErrorKind = 'quota' | 'not_allowed' | 'website' | 'url' | 'other';
+
+/**
+ * Maps a callable error (code with or without the `functions/` prefix, plus `details.reason`) to a
+ * message kind. The server's codes (apps/functions/src/marketing):
+ * - `resource-exhausted`: the monthly quota or the rate window;
+ * - `permission-denied`, and `failed-precondition` **without** a reason: not an admin, or the lead is
+ *   withdrawn / archived (caller.ts);
+ * - website op, `failed-precondition` **with** a reason (blocked, too-large, content-type, robots) or
+ *   `unavailable` with one (unreachable): the site could not be read (website.ts);
+ * - website op, `invalid-argument`: the address is missing or not valid;
+ * - `unavailable` without a reason is the assistant itself being down (ops.ts), never the website.
+ */
+export function agentErrorKind(code: string | undefined, op?: string, reason?: string): AgentErrorKind {
+  const c = (code ?? '').replace(/^functions\//, '');
+  const website = op === 'enrichFromWebsite';
+  if (c === 'resource-exhausted') return 'quota';
+  if (c === 'permission-denied') return 'not_allowed';
+  if (c === 'failed-precondition') return website && !!reason ? 'website' : 'not_allowed';
+  if (c === 'unavailable') return website && !!reason ? 'website' : 'other';
+  if (c === 'invalid-argument' && website) return 'url';
+  return 'other';
+}
+
+/** Overdue first: the due list sorted by `nextStepDate`, then by name. */
+export function sortByNextStep(ps: ProspectModel[]): ProspectModel[] {
+  return [...ps].sort((a, b) =>
+    (a.nextStepDate || '99999999').localeCompare(b.nextStepDate || '99999999') || a.name.localeCompare(b.name));
+}

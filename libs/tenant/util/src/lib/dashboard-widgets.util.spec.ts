@@ -15,8 +15,8 @@ describe('WIDGET_BLOCKS', () => {
     }
   });
 
-  it('maps the types of spec §8.2 and nothing else', () => {
-    expect(WIDGET_BLOCKS).toEqual({ events: 'calevent', invitations: 'calevent', tasks: 'task', messages: 'chat' });
+  it('maps the types of spec §8.2 (and the UHU library, spec 1.188) and nothing else', () => {
+    expect(WIDGET_BLOCKS).toEqual({ events: 'calevent', invitations: 'calevent', tasks: 'task', messages: 'chat', 'uhu-library': 'uhu' });
   });
 });
 

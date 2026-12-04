@@ -24,6 +24,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   activity: '/activity',
   emailEvents: '/aoc/email',
   chatMaintenance: '/operator/chat',
+  uhuModeration: '/aoc/uhu-moderation',
   escalations: '/ticket/all',
   features: '/tenant/features',
   settings: '/tenant/settings',
@@ -84,10 +85,11 @@ describe('visibleAocCards', () => {
   it('hides operator cards for scs and shows them for bka', () => {
     expect(ids('ops', ctx('scs'))).not.toContain('emailEvents');
     expect(ids('ops', ctx('scs'))).not.toContain('chatMaintenance');
+    expect(ids('ops', ctx('scs'))).not.toContain('uhuModeration');
     expect(ids('access', ctx('scs'))).not.toContain('allocation');
     expect(ids('config', ctx('scs'))).toEqual(['features', 'settings', 'aliasSpaces', 'workflow']);
     expect(ids('config', ctx('bka'))).toEqual(['features', 'settings', 'aliasSpaces', 'operatorSettings', 'workflow']);
-    expect(ids('ops', ctx('bka'))).toEqual(['status', 'activity', 'aliases', 'emailEvents', 'chatMaintenance']);
+    expect(ids('ops', ctx('bka'))).toEqual(['status', 'activity', 'aliases', 'emailEvents', 'chatMaintenance', 'uhuModeration']);
     expect(ids('access', ctx('bka'))).toEqual(['users', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban', 'allocation']);
     expect(ids('data', ctx('scs'))).toEqual(['validate', 'reindex']);
     expect(ids('data', ctx('bka'))).toEqual(['validate', 'reindex']);

@@ -179,11 +179,9 @@ export const EMAIL_COMPOSER_I18N_KEYS = {
   attachment_label: PFX + 'composer.attachment.label',
 
   // Versand with answer links: the «Anlässe» field and its notes
-  events_label:        PFX + 'composer.events.label',
-  events_placeholder:  PFX + 'composer.events.placeholder',
+  events_gone:         PFX + 'composer.events.gone',
   /** single braces: `{count}`, `{eventName}`, filled with `fill()` */
   events_reach_warning: PFX + 'composer.events.reach_warning',
-  events_remove:       PFX + 'composer.events.remove',
   list_personal:       PFX + 'composer.list.personal',
   to_reply_label:      PFX + 'composer.to.reply_label',
 
@@ -375,6 +373,7 @@ export const MAILING_I18N_KEYS = {
   read_count:        PFX + 'mailing.read.count',
   read_hint:         PFX + 'mailing.read.hint',
   action_person:     PFX + 'mailing.action.person',
+  action_prospect:   PFX + 'mailing.action.prospect',
   action_call:       PFX + 'mailing.action.call',
   action_email:      PFX + 'mailing.action.email',
   action_log:        PFX + 'mailing.action.log',
@@ -418,6 +417,7 @@ export const MAILING_I18N_KEYS = {
   delivery_post:     PFX + 'composer.delivery.post',
   unknown_person:    PFX + 'mailing.deliveries.unknown_person',
   household:         PFX + 'mailing.deliveries.household',
+  prospect:          PFX + 'mailing.deliveries.prospect',
   // the mail server's reports per E-Mail recipient (getMailingDeliveries)
   status_delivered:  PFX + 'mailing.status.delivered',
   status_deferred:   PFX + 'mailing.status.deferred',

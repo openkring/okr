@@ -6,7 +6,9 @@
     "segment": "Segment",
     "status": "Status",
     "partner": "Partner",
-    "expires": "Reserviert bis"
+    "expires": "Reserviert bis",
+    "stage": "Stufe",
+    "next_step": "Nächster Schritt"
   },
   "status": {
     "open": "Offen",
@@ -18,12 +20,138 @@
   "as": {
     "title": "Interessent",
     "revoke": "Einwilligung widerrufen",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "edit": "Bearbeiten",
+    "open": "Öffnen",
+    "stage": "Stufe ändern",
+    "next_step": "Nächsten Schritt festlegen",
+    "summarize": "Zusammenfassen",
+    "follow_up": "Follow-up entwerfen",
+    "website": "Website auslesen",
+    "add": "Neuer Interessent"
   },
   "revoke": {
     "confirm": "Einwilligung wirklich widerrufen? Der Eintrag verlässt den Pool sofort und eine laufende Reservation wird beendet.",
     "conf": "Die Einwilligung wurde widerrufen.",
     "error": "Die Einwilligung konnte nicht widerrufen werden.",
     "notify": "Bitte diesen Partner umgehend informieren, dass der Kontakt einzustellen ist. Für die eigene Kopie ist der Partner selbst verantwortlich:"
+  },
+  "stage": {
+    "new": "Neu",
+    "contacted": "Kontaktiert",
+    "demo": "Demo",
+    "trial": "Trial",
+    "customer": "Kunde",
+    "lost": "Verloren"
+  },
+  "filter": {
+    "all": "Alle",
+    "due": "Fällig",
+    "withdrawn": "Widerrufen",
+    "segment_all": "Alle Segmente"
+  },
+  "due": {
+    "header": "Fällige nächste Schritte"
+  },
+  "error": {
+    "stage": "Die Stufe konnte nicht geändert werden.",
+    "stage_customer": "Die Stufe «Kunde» wird automatisch gesetzt, sobald der Interessent die Plattform nutzt.",
+    "next_step": "Der nächste Schritt konnte nicht gespeichert werden.",
+    "timeline": "Die Stufe wurde gespeichert, der Eintrag im Verlauf aber nicht.",
+    "agent_quota": "Kontingent für diesen Monat aufgebraucht.",
+    "agent_not_allowed": "Für diesen Kontakt nicht möglich.",
+    "agent_website": "Die Website konnte nicht gelesen werden.",
+    "agent_url": "Die Website-Adresse ist ungültig.",
+    "agent_other": "Das hat nicht geklappt. Versuch es später nochmals.",
+    "save": "Das konnte nicht gespeichert werden.",
+    "activity": "Der Eintrag konnte nicht gespeichert werden.",
+    "contact": "Die Kontaktangabe konnte nicht gespeichert werden."
+  },
+  "form": {
+    "title_new": "Neuer Interessent",
+    "title_edit": "Interessent bearbeiten",
+    "name": "Verein / Organisation",
+    "segment": "Segment",
+    "contact_name": "Kontaktperson",
+    "source": "Herkunft",
+    "stage": "Stufe",
+    "lost_reason": "Grund für den Verlust",
+    "lost_reason_helper": "Warum ist der Interessent abgesprungen?",
+    "next_step": "Nächster Schritt",
+    "next_step_date": "Fällig am",
+    "website": "Website",
+    "website_helper": "Beginnt mit http:// oder https://",
+    "city": "Ort",
+    "org_size": "Grösse",
+    "notes": "Notizen"
+  },
+  "segment": {
+    "club": "Verein",
+    "alumni": "Alumni",
+    "steg": "Stockwerkeigentum",
+    "coop": "Genossenschaft",
+    "kmu": "KMU"
+  },
+  "source": {
+    "manual": "Von Hand erfasst",
+    "cold": "Kaltakquise",
+    "self_signup": "Selbst angemeldet"
+  },
+  "changeConfirmation": {
+    "cancel": "Verwerfen",
+    "ok": "Speichern"
+  },
+  "validation": {
+    "lostReasonRequired": "Bitte gib an, warum der Interessent verloren ging.",
+    "nextStepDate": "Bitte gib ein gültiges Datum ein.",
+    "website": "Bitte gib eine Adresse an, die mit http:// oder https:// beginnt."
+  },
+  "agent": {
+    "kind_title": "Welches Follow-up?",
+    "kind": {
+      "after_demo": "Nach der Demo",
+      "after_call": "Nach dem Anruf",
+      "reminder": "Erinnerung"
+    },
+    "title": {
+      "summary": "Zusammenfassung",
+      "follow_up": "Follow-up-Entwurf",
+      "website": "Angaben von der Website"
+    },
+    "loading": "Der Assistent arbeitet. Das kann einen Moment dauern.",
+    "accept": "Übernehmen",
+    "discard": "Verwerfen",
+    "open_editor": "Im Mail-Editor öffnen",
+    "no_email": "Für diesen Interessenten ist keine E-Mail-Adresse erfasst. Ergänze sie zuerst bei den Kontaktangaben.",
+    "quota_left": "Noch {n} Anfragen diesen Monat",
+    "subject": "Betreff",
+    "old": "Bisher",
+    "new": "Vorschlag",
+    "nothing_new": "Die Website enthält keine neuen Angaben.",
+    "url_title": "Adresse der Website",
+    "url_placeholder": "https://…",
+    "continue": "Weiter",
+    "hint": "Wähle aus, was du übernehmen möchtest.",
+    "field": {
+      "email": "E-Mail",
+      "phone": "Telefon"
+    }
+  },
+  "page": {
+    "contact": "Kontakt",
+    "website": "Website",
+    "summary": "Zusammenfassung",
+    "summary_empty": "Noch keine Zusammenfassung.",
+    "next_step": "Nächster Schritt",
+    "next_step_empty": "Kein nächster Schritt festgelegt.",
+    "not_found": "Diesen Interessenten gibt es nicht.",
+    "withdrawn": "Die Einwilligung wurde widerrufen. Dieser Kontakt wird nicht mehr bearbeitet.",
+    "record": {
+      "note": "Notiz erfassen",
+      "call": "Anruf erfassen",
+      "demo": "Demo erfassen",
+      "placeholder": "Was ist passiert?",
+      "ok": "Erfassen"
+    }
   }
 }

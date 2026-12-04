@@ -1,7 +1,7 @@
 import { SectionType } from '@okr/shared-models';
 
 /** Section types that cannot be meaningfully rendered into a static PDF. */
-export const PRINT_SKIP_SECTION_TYPES: SectionType[] = ['chat', 'rag', 'form', 'tracker'];
+export const PRINT_SKIP_SECTION_TYPES: SectionType[] = ['chat', 'rag', 'form', 'tracker', 'list'];
 
 export function isPrintableSectionType(type: SectionType): boolean {
   return !PRINT_SKIP_SECTION_TYPES.includes(type);

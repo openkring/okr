@@ -25,6 +25,8 @@ function hasContent(block: Loose): boolean {
     case 'image': return isPicture(block['image']);
     case 'gallery': return Array.isArray(block['images']) && block['images'].some(isPicture);
     case 'button': return hasCta(block['cta']);
+    // its button always stands in the mail, as the server draws it
+    case 'registration': return true;
     default: return false;
   }
 }

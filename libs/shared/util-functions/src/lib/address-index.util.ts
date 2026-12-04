@@ -20,8 +20,11 @@ import { parseParentKey } from './address.util';
  * `@okr/shared-util-angular` and would drag Angular into the functions bundle.
  */
 
+/** Fields no replica derives from: a write that moves only these has nothing to replicate. */
+const NON_REPLICATED_FIELDS: readonly string[] = ['index', 'collectedBy'];
+
 /**
- * Whether a write moved nothing but the `index` field.
+ * Whether a write moved nothing but the `index` and/or `collectedBy` fields.
  *
  * `syncAddressOwnerName` writes back into the collection whose trigger called it,
  * so every client address write now produces a second invocation. Nothing
@@ -29,13 +32,16 @@ import { parseParentKey } from './address.util';
  * year replicas) derives from `index`, so that second pass has no work to do —
  * this lets `onAddressChange` return before redoing all of it.
  *
+ * `collectedBy` (spec 1.193 provenance) feeds no projection either, so a provenance
+ * backfill that writes it on every row does not fan out into a replication burst.
+ *
  * Compares field-by-field on sorted keys rather than raw JSON: address documents
  * are flat scalars, but Firestore gives no key-order guarantee between the before
  * and after snapshots.
  */
 export function isIndexOnlyChange(before: AddressModel, after: AddressModel): boolean {
   const normalize = (a: Record<string, unknown>) => JSON.stringify(
-    Object.keys(a).filter((k) => k !== 'index').sort().map((k) => [k, a[k]]));
+    Object.keys(a).filter((k) => !NON_REPLICATED_FIELDS.includes(k)).sort().map((k) => [k, a[k]]));
   return normalize(before as unknown as Record<string, unknown>)
       === normalize(after as unknown as Record<string, unknown>);
 }
@@ -71,7 +77,13 @@ export async function syncAddressOwnerName(
   const name = ownerName ?? await getOwnerName(firestore, address.parentKey);
   const index = setIndexOwnerName(address.index ?? '', name);
   if (index === address.index) return false;
-  await firestore.collection(AddressCollection).doc(addressOkey).update({ index });
+  try {
+    await firestore.collection(AddressCollection).doc(addressOkey).update({ index });
+  } catch (error) {
+    // gRPC NOT_FOUND: the row was deleted meanwhile (e.g. merged into a duplicate on a retry)
+    if ((error as { code?: number | string }).code === 5) return false;
+    throw error;
+  }
   logger.info(`address ${addressOkey}: index owner segment -> "${name}"`);
   return true;
 }

@@ -242,6 +242,9 @@
     },
     "course": {
       "label": "Courses"
+    },
+    "uhu": {
+      "label": "UHU — members helping members"
     }
   },
   "picker": {

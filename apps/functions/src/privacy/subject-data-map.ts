@@ -750,7 +750,14 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       const parentKeys = await prospectParentKeys(c);
       if (parentKeys.length === 0) return [];
       const prefix = `${PROSPECT_PARENT_PREFIX}.`;
-      return await docsByIds('prospects', parentKeys.map((k) => k.slice(prefix.length)));
+      const prospects = await docsByIds('prospects', parentKeys.map((k) => k.slice(prefix.length)));
+      // Spec 1.192 §9 — the CRM timeline (comments on `parentKey = 'prospect.<okey>'`) is part of the
+      // lead's record: exported with it, deleted with it. The `comments` row finds comments by AUTHOR
+      // and never reaches these (system entries have an empty `authorKey`), and the map allows one row
+      // per collection, so they ride along on this row. Executors act on `doc.ref`, not the row name.
+      const comments = await Promise.all(chunk(parentKeys).map((keys) =>
+        db().collection('comments').where('parentKey', 'in', keys).get()));
+      return [...prospects, ...comments.flatMap((s) => s.docs)];
     },
     tenantScope: 'tenantsArray',
     // The lead's own record — name of the Verein, segment, source, and who holds the claim. It
@@ -1072,6 +1079,23 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     indexFields: { title: 'name', date: 'dueDate', route: '/task' },
     onErasure: 'anonymize',       // the task stays, the name does not
     anonymizeFields: ['author.key', 'author.name1', 'author.name2', 'assignee.key', 'assignee.name1', 'assignee.name2'],
+    retention: CLUB_RECORD,
+  },
+  {
+    // spec 1.195: one entry of a list section; its only person links are the two flat avatars.
+    collection: 'listItems',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection('listItems').where(Filter.or(
+      Filter.where('createdBy.key', '==', c.personKey),
+      Filter.where('completedBy.key', '==', c.personKey),
+    )),
+    tenantScope: 'tenantsArray',
+    onExport: 'index',
+    indexFields: { title: 'name', date: 'completedAt', route: '/section' },   // a list lives in a section on a page; no own route
+    onErasure: 'anonymize',       // the entry stays, who wrote or ticked it does not
+    anonymizeFields: ['createdBy.key', 'createdBy.name1', 'createdBy.name2', 'completedBy.key', 'completedBy.name1', 'completedBy.name2'],
     retention: CLUB_RECORD,
   },
   {
@@ -2016,6 +2040,149 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
 
+  // ─────────────────────────── Users help users (spec 1.188 §13/§14) ───────────────────────────
+  {
+    // A helper profile: the member's own offer (display name, intro, topics, availability). Deleted outright.
+    // Document id = `<personKey>` (1LS, tenants ['uhu']) or `<tenantId>.<personKey>` (2LS), so `tenants` never
+    // names the subject's club for a 1LS profile: `find` is the personKey equality and `matches` keeps the
+    // shared `uhu` scope plus this tenant's own 2LS profile.
+    collection: 'uhu-helpers',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',   // the 1LS profile is the member's own, not the club's; erasure deletes it
+    find: (c: SubjectCtx) => db().collection('uhu-helpers').where('personKey', '==', c.personKey),
+    tenantScope: 'none',
+    matches: (doc, c) => ((doc.get('tenants') as string[] | undefined) ?? []).some((t) => t === 'uhu' || t === c.tenantId),
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: CLUB_RECORD,
+  },
+  {
+    // A help request, the subject as REQUESTER (name, tenant and free-text description cleared; the title stays,
+    // it is part of the helper's record of what was asked). The subject as HELPER is the next row,
+    // `uhu-requests/helper`. The name becomes the erasure pseudonym, not the spec's «ehemaliges Mitglied».
+    // The private/contact sub-document has its own row, `uhu-requests/contact`.
+    collection: 'uhu-requests',
+    dataClass: 'communication',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-requests').where('requesterPersonKey', '==', c.personKey),
+    tenantScope: 'none',
+    matches: (doc, c) => ((doc.get('tenants') as string[] | undefined) ?? []).some((t) => t === 'uhu' || t === c.tenantId),
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['requesterPersonKey', 'requesterName', 'requesterTenant', 'description'],
+    retention: CLUB_RECORD,
+  },
+  {
+    // A help request, the subject as HELPER (label-only collection name, cf. `trainer-invoices/rejectedBy`; the
+    // documents live in `uhu-requests`). Exported in full: the request is the helper's record of the help they
+    // gave, and they could read all of it already. On erasure only the helper's own key and name go, so the
+    // requester's data is not touched.
+    collection: 'uhu-requests/helper',
+    dataClass: 'communication',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-requests').where('helperPersonKey', '==', c.personKey),
+    tenantScope: 'none',
+    matches: (doc, c) => ((doc.get('tenants') as string[] | undefined) ?? []).some((t) => t === 'uhu' || t === c.tenantId),
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['helperPersonKey', 'helperName'],
+    retention: CLUB_RECORD,
+  },
+  {
+    // A report the subject filed. The reported target stays for the moderator; the reporter's key is cleared.
+    collection: 'uhu-reports',
+    dataClass: 'communication',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-reports').where('reporterPersonKey', '==', c.personKey),
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['reporterPersonKey'],
+    retention: CLUB_RECORD,
+  },
+  {
+    // The contact sub-document `uhu-requests/{id}/private/contact` (`helperContact`: the helper's e-mail or phone,
+    // given to the requester). Reached through the requests the subject is in, as requester OR helper, because the
+    // contact carries no person key of its own. Deleted on either party's erasure: onUhuRequestWritten only deletes
+    // it when a request ends, so an open or accepted request would otherwise keep an erased helper's address
+    // readable. The request's tenants decide the scope (the shared `uhu` scope or the caller's tenant).
+    collection: 'uhu-requests/contact',
+    dataClass: 'contact',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-requests').where('requesterPersonKey', '==', c.personKey),   // the requests; `resolve` reaches their contacts
+    resolve: async (c: SubjectCtx) => {
+      const requests = db().collection('uhu-requests');
+      const [asRequester, asHelper] = await Promise.all([
+        requests.where('requesterPersonKey', '==', c.personKey).get(),
+        requests.where('helperPersonKey', '==', c.personKey).get(),
+      ]);
+      const own = new Map<string, QueryDocumentSnapshot>();
+      for (const doc of [...asRequester.docs, ...asHelper.docs]) {
+        const tenants = (doc.get('tenants') as string[] | undefined) ?? [];
+        if (tenants.some((t) => t === 'uhu' || t === c.tenantId)) own.set(doc.id, doc);
+      }
+      const contacts = await Promise.all([...own.values()].map((doc) => doc.ref.collection('private').doc('contact').get()));
+      return contacts.filter((snap) => snap.exists) as unknown as QueryDocumentSnapshot[];
+    },
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: CLUB_RECORD,
+  },
+  {
+    // Ratings are ABOUT the helper (`helperKey` = the helper document id: `<personKey>` for the 1LS profile,
+    // `<tenantId>.<personKey>` for the 2LS one, see helperDocId). The text is the helper's own reputation data;
+    // on the helper's erasure the published ratings and anything still queued are deleted, and exported in full.
+    // Nothing here names the rater: the queue carries no request key and no requester (rate.ts), so the
+    // requester's side has nothing to erase.
+    collection: 'uhu-ratings',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-ratings').where('helperKey', 'in', [c.personKey, `${c.tenantId}.${c.personKey}`]),
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: CLUB_RECORD,
+  },
+  {
+    // Functions-only queue of ratings not yet published; same helper link and same handling as `uhu-ratings`.
+    collection: 'uhu-rating-queue',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-rating-queue').where('helperKey', 'in', [c.personKey, `${c.tenantId}.${c.personKey}`]),
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: CLUB_RECORD,
+  },
+
+  {
+    // A library entry (video or guide, phase B of spec 1.188 §10) the subject wrote: `authorPersonKey` /
+    // `authorName` name the author. Exported in full (it is the author's own work). On erasure the entry is
+    // archived (out of every list), `authorName` becomes the erasure pseudonym and `authorPersonKey` is cleared —
+    // the readers' thanks and ratings stay with the archived entry, they name nobody. Entries are 1LS
+    // (tenants exactly ['uhu']); `matches` keeps the shared scope like the other UHU rows.
+    collection: 'uhu-library',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',   // the author's own contribution to the shared library, not the club's
+    find: (c: SubjectCtx) => db().collection('uhu-library').where('authorPersonKey', '==', c.personKey),
+    tenantScope: 'none',
+    matches: (doc, c) => ((doc.get('tenants') as string[] | undefined) ?? []).some((t) => t === 'uhu' || t === c.tenantId),
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['authorPersonKey', 'authorName'],
+    recomputeDerived: () => ({ isArchived: true }),
+    retention: CLUB_RECORD,
+  },
+
   // ─────────────────────────── contacts mirror (spec 1.159) ───────────────────────────
   {
     // the admin's app password for the CardDAV book: doc id = sha256(token), never the token
@@ -2205,6 +2372,8 @@ export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: Subject
 //   record it was derived from.
 // gap: listing-images — documents with folderKeys `listing.<okey>` (the pictures of a listing, spec 1.183) are
 //   not cleaned up when the listing is erased (phase A): no row reaches them, they stay in the album and storage.
+// not personal data: uhu-rated — functions-only «already rated» markers: an empty document under
+//   sha256(requestKey + secret). No time, no key, no person: nobody without the secret can tell which request it marks.
 // gap: marketplace-placement — the private/placement sub-document of a listing (phase C, `takerName`) has no row
 //   yet; phase A writes none. Add one (anonymise `takerName`) with phase C.
 // not personal data: marketplace-boards — a board's name, kinds and settings (1.183); no author or subject field.

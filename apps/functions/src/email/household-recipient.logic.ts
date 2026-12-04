@@ -10,7 +10,7 @@
 
 import type { Firestore } from 'firebase-admin/firestore';
 import { HOUSEHOLD_RECIPIENT_PREFIX, HouseholdCollection, type HouseholdModel } from '@okr/shared-models';
-import { isHouseholdRecipient, recipientParentKey } from '@okr/shared-util-core';
+import { isHouseholdRecipient, isProspectRecipient, recipientParentKey } from '@okr/shared-util-core';
 
 /** What a Versand needs of a household: who receives it, and the name it is addressed to. No address. */
 export interface HouseholdRecipient {
@@ -120,6 +120,15 @@ export function addressParentKeyOf(key: string, households: Map<string, Househol
   if (!isHouseholdRecipient(key)) return recipientParentKey(key);
   const contactKey = households.get(key)?.contactKey;
   return contactKey ? `person.${contactKey}` : undefined;
+}
+
+/**
+ * The address `parentKey` a letter to a delivery key goes to: as `addressParentKeyOf`, but never a prospect's. A prospect
+ * is reached by E-Mail only (spec 1.192 §6.4), and the keys of a letter quote come from the client, so its postal address
+ * is never read (counted as missing).
+ */
+export function letterParentKeyOf(key: string, households: Map<string, HouseholdRecipient>): string | undefined {
+  return isProspectRecipient(key) ? undefined : addressParentKeyOf(key, households);
 }
 
 /**

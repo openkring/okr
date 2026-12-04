@@ -6,7 +6,7 @@ import { sanitizeEmailBody } from '../../pdf/sanitize';
 import { mailingAnswerFunctionUrl, mailingAnswerUrl } from '../../calendar/answer-link';
 import { sampleUnsubscribeUrl } from '../../newsletter/newsletter-link';
 import { MAX_PERSONAL_RECIPIENTS, personalEntries } from '../personal-mail.logic';
-import { fitsDocuments, letterBodyOf, MAX_CONTENT_BYTES, MAX_DOCUMENT_BYTES, mailCalendarKeys, personalEntryBytes, renderMailContent, sentContentOf, type MailContent } from './mail-content';
+import { fitsDocuments, letterBodyOf, mailRegistrationKeysOf, MAX_CONTENT_BYTES, MAX_DOCUMENT_BYTES, mailCalendarKeys, personalEntryBytes, renderMailContent, sentContentOf, type MailContent } from './mail-content';
 import { noticeBlocks, renderMailBlocks, type MailBlockContext } from './render-mail-blocks.logic';
 import { MailPageError, renderMailPageContent, type MailRenderContext, type MailSection } from './render-mail-page.logic';
 
@@ -51,6 +51,7 @@ describe('renderMailContent: an article with blocks', () => {
       html: (await renderMailBlocks(blocks, await blockContext('mail'))).html,
       letterHtml: (await renderMailBlocks(blocks, await blockContext('print'))).html,
       notice: await noticeBlocks(blocks, await contextOf()),
+      caleventKeys: [],
     });
   });
 
@@ -266,5 +267,26 @@ describe('fitsDocuments', () => {
       expect(personalEntryBytes({ answer, unsubscribe })).toBeGreaterThanOrEqual(real);
       expect(personalEntryBytes({ answer, unsubscribe })).toBeLessThan(real * 1.4);
     }
+  });
+});
+
+describe('the Anmeldung blocks of a page', () => {
+  const registration = (id: string, caleventKey: unknown) => ({ id, type: 'registration', caleventKey });
+
+  it('name their events once each, in reading order, and only those of blocks', () => {
+    expect(mailRegistrationKeysOf([
+      blockArticle('a', [registration('r1', ' ev2 '), text('t', '<p>x</p>'), registration('r2', 'ev1')]),
+      oldArticle('o', '<p>alt</p>'),
+      blockArticle('b', [registration('r3', 'ev2'), registration('r4', ''), registration('r5', 7)]),
+    ])).toEqual(['ev2', 'ev1']);
+    expect(mailRegistrationKeysOf([oldEvents('e')])).toEqual([]);
+  });
+
+  it('are what the rendered content asks about; its mail carries the answer placeholder', async () => {
+    const content = await render(['a'], [blockArticle('a', [text('t', '<p>Hallo</p>'), registration('r', 'ev1')])]);
+    expect(content.caleventKeys).toEqual(['ev1']);
+    expect(content.html).toContain('https://answer.invalid/__OKR_ANSWER_URL__');
+    expect(content.letterHtml).not.toContain('answer.invalid');
+    expect(JSON.stringify(content.notice)).not.toContain('answer.invalid');
   });
 });

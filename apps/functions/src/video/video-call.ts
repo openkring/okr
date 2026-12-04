@@ -30,6 +30,7 @@ import {
   tenantCallAccounts, withNames, type VideoCaller,
 } from './video-call.facts';
 import { sendMissedPush, sendRingPush } from './video-call.push';
+import { calleeTenantOf, checkUhuParty, uhuRequestKeyOf, uhuRoomName, type UhuCall } from './video-call.uhu';
 
 const OPTIONS: CallableOptions = { cors: true, region: 'europe-west6', enforceAppCheck: true, secrets: [jitsiAppSecret] };
 
@@ -45,14 +46,31 @@ function isKeyList(v: unknown): v is string[] {
   return Array.isArray(v) && v.length <= MAX_INVITEE_KEYS && v.every(isDocId);
 }
 
-/** auth → users/{uid} → video gate. Returns the caller, or a refusal. */
-async function gate(request: CallableRequest<unknown>, db: Firestore): Promise<VideoCaller | VideoCallRefused> {
+/**
+ * auth → users/{uid} → video gate. Returns the caller, or a refusal. `uhu` (1.188, O12) names the UHU
+ * request a call belongs to: that call needs no `video` add-on, only a request that is `accepted` with the
+ * caller as one of its two parties.
+ */
+async function gate(
+  request: CallableRequest<unknown>, db: Firestore, uhu?: { requestKey: string },
+): Promise<VideoCaller | VideoCallRefused> {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Must be authenticated');
   const caller = await readCaller(db, uid);
   if (!caller) return refuse('no-account');
+  if (uhu) {
+    const party = await checkUhuParty(db, uhu.requestKey, caller.personKey);
+    return party.ok ? caller : refuse(party.reason);
+  }
   if (!(await isVideoOnFor(db, caller.tenantId))) return refuse('not-enabled');
   return caller;
+}
+
+/** The UHU request key of an existing call (read outside the transaction, to pick the gate); undefined for any other call. */
+async function uhuKeyOfCallId(db: Firestore, callId: unknown): Promise<string | undefined> {
+  if (!isDocId(callId)) return undefined;
+  const snap = await db.collection(CallCollection).doc(callId).get();
+  return snap.exists ? uhuRequestKeyOf(snap.data() as unknown as CallModel) : undefined;
 }
 
 const isRefused = (v: VideoCaller | VideoCallRefused): v is VideoCallRefused => 'ok' in v;
@@ -63,7 +81,8 @@ function passFor(call: CallModel, caller: VideoCaller): VideoCallPass {
   const maxSeconds = VIDEO_CALL_MAX_MS / 1000;
   const now = Math.floor(Date.now() / 1000);
   const exp = Math.min(now + maxSeconds, Math.floor(Date.parse(call.createdAt) / 1000) + maxSeconds);
-  const roomName = videoCallRoomName(call.tenants[0], call.okey, secret);
+  const uhuKey = uhuRequestKeyOf(call);
+  const roomName = uhuKey ? uhuRoomName(uhuKey) : videoCallRoomName(call.tenants[0], call.okey, secret);
   const jwt = signJitsiJwt({ room: roomName, personKey: caller.personKey, name: caller.name, moderator: true, nbf: now - 60, exp }, secret);
   return { domain: JITSI_DOMAIN, roomName, jwt };
 }
@@ -87,7 +106,8 @@ async function updateCall<R>(
     const snap = await tx.get(ref);
     if (!snap.exists) return 'gone' as const;
     const call = callFromDoc(snap.id, snap.data() ?? {});
-    if (call.tenants[0] !== tenantId) return 'gone' as const;
+    // a UHU call lists both clubs (the callee's app finds it by its own tenant); any other call has exactly one
+    if (!call.tenants.includes(tenantId)) return 'gone' as const;
     const out = step(call, new Date().toISOString());
     tx.set(ref, callToDoc(out.call));
     return out;
@@ -96,7 +116,8 @@ async function updateCall<R>(
 
 /** After the commit: the missed-call notice for everyone whose ring just timed out or was cancelled. */
 async function notifyMissed(call: CallModel, missedKeys: string[]): Promise<void> {
-  await sendMissedPush(missedKeys, call.tenants[0], call.callerName, call.okey);
+  // a UHU call rings the other club (tenants[1]); everyone else's call rings its own
+  await sendMissedPush(missedKeys, uhuRequestKeyOf(call) ? call.tenants[1] : call.tenants[0], call.callerName, call.okey);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -105,18 +126,34 @@ export const startVideoCall = onCall(
   { ...OPTIONS, secrets: [jitsiAppSecret, matrixAdminToken] },
   async (request): Promise<StartVideoCallResponse> => {
     const db = getFirestore();
-    const caller = await gate(request, db);
+    const input = (request.data ?? {}) as { inviteeKeys?: unknown; origin?: unknown; matrixRoomId?: unknown; uhuRequestKey?: unknown };
+    const uhuRequestKey = input.uhuRequestKey;
+    // The UHU key swaps the `video` gate for the party check, so it only ever goes with a person call.
+    if (uhuRequestKey !== undefined && (!isDocId(uhuRequestKey) || input.origin !== 'person')) return refuse('invalid');
+    const caller = await gate(request, db, uhuRequestKey === undefined ? undefined : { requestKey: uhuRequestKey });
     if (isRefused(caller)) return caller;
     if (!isCallableAccount(caller.account)) return refuse('no-account');
     checkRingRateLimit(caller.uid);
 
-    const input = (request.data ?? {}) as { inviteeKeys?: unknown; origin?: unknown; matrixRoomId?: unknown };
     const origin = input.origin;
+    let callTenants: string[] | undefined;
+    let ringTenantId = caller.tenantId;
     let invitees: CallPerson[] = [];
     let extraParticipantKeys: string[] = [];
     let matrixRoomId: string | undefined;
 
-    if (origin === 'person') {
+    if (origin === 'person' && uhuRequestKey !== undefined) {
+      // UHU (1.188): the callee is the request's other party, named exactly — in THEIR club, which needs no `video` block.
+      if (!isKeyList(input.inviteeKeys) || input.inviteeKeys.length === 0) return refuse('invalid');
+      const party = await checkUhuParty(db, uhuRequestKey as string, caller.personKey);
+      if (!party.ok) return refuse(party.reason);
+      if (input.inviteeKeys.length !== 1 || input.inviteeKeys[0] !== party.otherPersonKey) return refuse('not-participant');
+      const calleeTenant = await calleeTenantOf(party.request, caller.personKey);
+      if (!calleeTenant) return refuse('no-account');
+      invitees = await callablePersons(db, [party.otherPersonKey], calleeTenant, caller.personKey);
+      callTenants = [caller.tenantId, calleeTenant];
+      ringTenantId = calleeTenant;
+    } else if (origin === 'person') {
       if (!isKeyList(input.inviteeKeys) || input.inviteeKeys.length === 0) return refuse('invalid');
       invitees = await callablePersons(db, input.inviteeKeys, caller.tenantId, caller.personKey);
     } else if (origin === 'chat') {
@@ -138,7 +175,7 @@ export const startVideoCall = onCall(
     if (invitees.length === 0 && extraParticipantKeys.length === 0) return refuse('no-account');
 
     const ref = db.collection(CallCollection).doc();
-    const call = newCall({
+    const newCallDoc = newCall({
       callId: ref.id,
       tenantId: caller.tenantId,
       caller: { key: caller.personKey, name: caller.name },
@@ -148,10 +185,13 @@ export const startVideoCall = onCall(
       extraParticipantKeys,
       nowIso: new Date().toISOString(),
     });
+    const call: UhuCall = callTenants
+      ? { ...newCallDoc, tenants: callTenants, uhuRequestKey: uhuRequestKey as string }
+      : newCallDoc;
     await ref.create(callToDoc(call));
 
     const rungKeys = call.ringingKeys;
-    await sendRingPush(rungKeys, caller.tenantId, caller.name, call.okey);
+    await sendRingPush(rungKeys, ringTenantId, caller.name, call.okey);
     const ringLimitExceeded = extraParticipantKeys.length > 0;
     logger.info('startVideoCall', { uid: caller.uid, callId: call.okey, origin: call.origin, rung: rungKeys.length, ringLimitExceeded });
     return { ok: true, callId: call.okey, ...passFor(call, caller), rungKeys, ringLimitExceeded };
@@ -160,9 +200,10 @@ export const startVideoCall = onCall(
 
 export const answerVideoCall = onCall(OPTIONS, async (request): Promise<AnswerVideoCallResponse> => {
   const db = getFirestore();
-  const caller = await gate(request, db);
-  if (isRefused(caller)) return caller;
   const { callId, accept } = (request.data ?? {}) as { callId?: unknown; accept?: unknown };
+  const uhuKey = await uhuKeyOfCallId(db, callId);
+  const caller = await gate(request, db, uhuKey === undefined ? undefined : { requestKey: uhuKey });
+  if (isRefused(caller)) return caller;
   if (!isDocId(callId) || typeof accept !== 'boolean') return refuse('invalid');
 
   const out = await updateCall(db, callId, caller.tenantId, (call, now) => answer(call, caller.personKey, accept, now));
@@ -180,11 +221,13 @@ export const answerVideoCall = onCall(OPTIONS, async (request): Promise<AnswerVi
 
 export const inviteToVideoCall = onCall(OPTIONS, async (request): Promise<InviteToVideoCallResponse> => {
   const db = getFirestore();
+  const { callId, inviteeKeys } = (request.data ?? {}) as { callId?: unknown; inviteeKeys?: unknown };
+  // A UHU call is between the two parties of the request; nobody is added to it.
+  if (await uhuKeyOfCallId(db, callId)) return refuse('not-participant');
   const caller = await gate(request, db);
   if (isRefused(caller)) return caller;
   if (!isCallableAccount(caller.account)) return refuse('no-account');
   checkRingRateLimit(caller.uid);
-  const { callId, inviteeKeys } = (request.data ?? {}) as { callId?: unknown; inviteeKeys?: unknown };
   if (!isDocId(callId) || !isKeyList(inviteeKeys) || inviteeKeys.length === 0) return refuse('invalid');
 
   const persons = await callablePersons(db, inviteeKeys, caller.tenantId, caller.personKey);
@@ -203,9 +246,10 @@ export const inviteToVideoCall = onCall(OPTIONS, async (request): Promise<Invite
 
 export const rejoinVideoCall = onCall(OPTIONS, async (request): Promise<RejoinVideoCallResponse> => {
   const db = getFirestore();
-  const caller = await gate(request, db);
-  if (isRefused(caller)) return caller;
   const { callId } = (request.data ?? {}) as { callId?: unknown };
+  const uhuKey = await uhuKeyOfCallId(db, callId);
+  const caller = await gate(request, db, uhuKey === undefined ? undefined : { requestKey: uhuKey });
+  if (isRefused(caller)) return caller;
   if (!isDocId(callId)) return refuse('invalid');
 
   const out = await updateCall(db, callId, caller.tenantId, (call, now) => rejoin(call, caller.personKey, now, caller.name));

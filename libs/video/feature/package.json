@@ -14,6 +14,7 @@
     "@okr/shared-ui": "*",
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
+    "@okr/social-uhu-util": "*",
     "@okr/video-data-access": "*",
     "@okr/video-util": "*",
     "@okr/tenant-feature": "*",

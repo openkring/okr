@@ -877,6 +877,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/social/uhu/util/src/i18n",
+            "output": "./assets/i18n/social/uhu/util"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/subject/address/data-access/src/i18n",
             "output": "./assets/i18n/subject/address/data-access"
           },

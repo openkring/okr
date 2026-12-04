@@ -10,6 +10,7 @@ import { runDepartureCleanup } from '../trip/departure';
 import { runTrackerExpiry } from '../trip/tracker-expiry';
 import { runRoomPostPolicySweep } from '../matrix-simple/post-policy-sync';
 import { runExpiredMembershipSweep } from '../auth/account-sync';
+import { runGroupMemberKeysReconcile } from '../group/group-member-keys.handler';
 import { runPinboardSweep } from '../matrix-simple/pinboard';
 import { runBillScanReap } from '../ocr/reap-bill-scans';
 import { runPrivacyExportReap } from '../privacy/reap-exports';
@@ -27,6 +28,7 @@ import { runRegasoftApiWatch } from '../srv/api-watch';
 import { SRV_SECRETS } from '../_gateway/adapters/srv';
 import { runCourseEndTasks } from '../course/course-end-tasks';
 import { runMarketplaceExpiry } from '../marketplace/expiry';
+import { runUhuMaintenance } from '../uhu/maintenance';
 import { runWebhookStuckCheck } from '../_webhooks/stuck-check';
 import { runMailingLettersReap } from '../email/mailing-letters';
 import { runMailPageDraftReap } from '../email/mail-page/mail-page';
@@ -53,6 +55,8 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'departureCleanup', run: runDepartureCleanup }, // spec 1.158: stale activeTripKey safety net
   { name: 'roomPostPolicySweep', run: runRoomPostPolicySweep },
   { name: 'expiredMembershipSweep', run: runExpiredMembershipSweep },
+  // spec 1.195: memberships that ended yesterday leave groups.memberKeys without any write
+  { name: 'groupMemberKeysReconcile', run: runGroupMemberKeysReconcile },
   { name: 'pinboardSweep', run: runPinboardSweep },
   { name: 'billScanReap', run: runBillScanReap },
   { name: 'privacyExportReap', run: runPrivacyExportReap },
@@ -61,6 +65,7 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'newsletterSignupReap', run: runNewsletterSignupReap }, // spec 1.169: expired and confirmed sign-up docs
   { name: 'courseEndTasks', run: runCourseEndTasks },
   { name: 'marketplaceExpiry', run: runMarketplaceExpiry }, // spec 1.183 §13: reminder 7 days before the end, auto-close at it
+  { name: 'uhuMaintenance', run: runUhuMaintenance }, // spec 1.188: expire/close requests, reminder on day 5, publish the rating queue in batches
   { name: 'energyFiguresFetch', run: runEnergyFiguresFetch },
   { name: 'webhookStuckCheck', run: runWebhookStuckCheck },
   // spec 1.164: the new address becomes the favorite on its moving date — before the CardDAV rebuild

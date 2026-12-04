@@ -195,10 +195,8 @@
       "skipped": "Pas dans la lettre, car ce n’est pas un PDF :"
     },
     "events": {
-      "label": "Événements",
-      "placeholder": "Choisis des événements auxquels les destinataires peuvent s'inscrire",
-      "reach_warning": "{count} destinataires ne font pas partie du groupe de «{eventName}» et peuvent quand même s'inscrire via le lien.",
-      "remove": "Retirer l'événement"
+      "gone": "Un bloc d'inscription concerne un événement qui n'est plus ouvert aux inscriptions. Choisis-en un autre dans le bloc.",
+      "reach_warning": "{count} destinataires ne font pas partie du groupe de «{eventName}» et peuvent quand même s'inscrire via le lien."
     },
     "post": {
       "title": "Courrier",
@@ -423,7 +421,8 @@
       "title": "Distribution",
       "empty": "Personne par ce canal.",
       "unknown_person": "Personne inconnue",
-      "household": "Foyer"
+      "household": "Foyer",
+      "prospect": "Prospect"
     },
     "events": {
       "title": "Réponses",
@@ -458,6 +457,7 @@
     },
     "action": {
       "person": "Afficher la personne",
+      "prospect": "Ouvrir le prospect",
       "call": "Appeler",
       "email": "Écrire un e-mail",
       "log": "Journal d'envoi",

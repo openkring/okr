@@ -60,7 +60,7 @@ import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
 import { MailPageError } from './mail-page/render-mail-page.logic';
 import { verifyNewsletterUnsubscribe } from '../newsletter/newsletter-link';
 import type { MailJobDoc } from './mail-job';
-import { isTenantDocumentPath, keysFor, mailPageContent, type MailingDoc, noticeExcerpt, onMailing, parseDeliveries, privateRefs, safeFilename, sendMailing } from './mailing';
+import { isTenantDocumentPath, keysFor, mailPageContent, type MailingDoc, noticeExcerpt, onMailing, parseDeliveries, privateRefs, safeFilename, sameRegistrationEvents, sendMailing } from './mailing';
 import { unsubscribeHeaders } from './personal-mail.logic';
 
 describe('mailPageContent', () => {
@@ -104,6 +104,20 @@ describe('mailPageContent', () => {
     expect(err).toBeInstanceOf(HttpsError);
     expect((err as HttpsError).code).toBe('internal');
     expect((err as HttpsError).message).not.toContain('Firestore');
+  });
+});
+
+describe('sameRegistrationEvents', () => {
+  it('requires the events of the Anmeldung blocks, in any order, each once', () => {
+    expect(sameRegistrationEvents(['a', 'b'], ['b', 'a'])).toBe(true);
+    expect(sameRegistrationEvents(['a', 'b'], ['a'])).toBe(false);
+    expect(sameRegistrationEvents(['a'], ['a', 'c'])).toBe(false);
+    expect(sameRegistrationEvents(['a'], [])).toBe(false);
+  });
+
+  it('leaves a page without Anmeldung blocks to the request (an old client)', () => {
+    expect(sameRegistrationEvents([], ['a'])).toBe(true);
+    expect(sameRegistrationEvents([], [])).toBe(true);
   });
 });
 

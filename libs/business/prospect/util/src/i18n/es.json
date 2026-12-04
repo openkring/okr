@@ -6,7 +6,9 @@
     "segment": "Segmento",
     "status": "Estado",
     "partner": "Socio",
-    "expires": "Reservado hasta"
+    "expires": "Reservado hasta",
+    "stage": "Etapa",
+    "next_step": "Próximo paso"
   },
   "status": {
     "open": "Abierto",
@@ -18,12 +20,138 @@
   "as": {
     "title": "Cliente potencial",
     "revoke": "Revocar el consentimiento",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "edit": "Editar",
+    "open": "Abrir",
+    "stage": "Cambiar etapa",
+    "next_step": "Definir el próximo paso",
+    "summarize": "Resumir",
+    "follow_up": "Redactar seguimiento",
+    "website": "Leer sitio web",
+    "add": "Nuevo interesado"
   },
   "revoke": {
     "confirm": "¿Revocar realmente el consentimiento? La entrada sale del pool de inmediato y se termina cualquier reserva en curso.",
     "conf": "El consentimiento ha sido revocado.",
     "error": "No se ha podido revocar el consentimiento.",
     "notify": "Informa de inmediato a este socio de que debe cesar el contacto. De su propia copia responde el socio mismo:"
+  },
+  "stage": {
+    "new": "Nuevo",
+    "contacted": "Contactado",
+    "demo": "Demo",
+    "trial": "Prueba",
+    "customer": "Cliente",
+    "lost": "Perdido"
+  },
+  "filter": {
+    "all": "Todos",
+    "due": "Pendientes",
+    "withdrawn": "Retirado",
+    "segment_all": "Todos los segmentos"
+  },
+  "due": {
+    "header": "Próximos pasos pendientes"
+  },
+  "error": {
+    "stage": "No se pudo cambiar la etapa.",
+    "stage_customer": "La etapa «Cliente» se establece automáticamente cuando el interesado usa la plataforma.",
+    "next_step": "No se pudo guardar el próximo paso.",
+    "timeline": "La etapa se guardó, pero la entrada en el historial no.",
+    "agent_quota": "Cuota de este mes agotada.",
+    "agent_not_allowed": "No es posible para este contacto.",
+    "agent_website": "No se pudo leer el sitio web.",
+    "agent_url": "La dirección del sitio web no es válida.",
+    "agent_other": "No ha funcionado. Inténtalo más tarde.",
+    "save": "No se pudo guardar.",
+    "activity": "No se pudo guardar la entrada.",
+    "contact": "No se pudo guardar el dato de contacto."
+  },
+  "form": {
+    "title_new": "Nuevo interesado",
+    "title_edit": "Editar interesado",
+    "name": "Asociación / organización",
+    "segment": "Segmento",
+    "contact_name": "Persona de contacto",
+    "source": "Origen",
+    "stage": "Etapa",
+    "lost_reason": "Motivo de la pérdida",
+    "lost_reason_helper": "¿Por qué abandonó el interesado?",
+    "next_step": "Próximo paso",
+    "next_step_date": "Vence el",
+    "website": "Sitio web",
+    "website_helper": "Empieza por http:// o https://",
+    "city": "Localidad",
+    "org_size": "Tamaño",
+    "notes": "Notas"
+  },
+  "segment": {
+    "club": "Asociación",
+    "alumni": "Alumni",
+    "steg": "Propiedad horizontal",
+    "coop": "Cooperativa",
+    "kmu": "PYME"
+  },
+  "source": {
+    "manual": "Introducido a mano",
+    "cold": "Captación en frío",
+    "self_signup": "Se registró por su cuenta"
+  },
+  "changeConfirmation": {
+    "cancel": "Descartar",
+    "ok": "Guardar"
+  },
+  "validation": {
+    "lostReasonRequired": "Indica por qué se perdió el interesado.",
+    "nextStepDate": "Introduce una fecha válida.",
+    "website": "Introduce una dirección que empiece por http:// o https://."
+  },
+  "agent": {
+    "kind_title": "¿Qué seguimiento?",
+    "kind": {
+      "after_demo": "Después de la demo",
+      "after_call": "Después de la llamada",
+      "reminder": "Recordatorio"
+    },
+    "title": {
+      "summary": "Resumen",
+      "follow_up": "Borrador de seguimiento",
+      "website": "Datos del sitio web"
+    },
+    "loading": "El asistente está trabajando. Puede tardar un momento.",
+    "accept": "Aceptar",
+    "discard": "Descartar",
+    "open_editor": "Abrir en el editor de correo",
+    "no_email": "Este interesado no tiene ninguna dirección de correo. Añádela primero en los datos de contacto.",
+    "quota_left": "Quedan {n} solicitudes este mes",
+    "subject": "Asunto",
+    "old": "Actual",
+    "new": "Propuesta",
+    "nothing_new": "El sitio web no contiene datos nuevos.",
+    "url_title": "Dirección del sitio web",
+    "url_placeholder": "https://…",
+    "continue": "Continuar",
+    "hint": "Elige lo que quieres aceptar.",
+    "field": {
+      "email": "Correo",
+      "phone": "Teléfono"
+    }
+  },
+  "page": {
+    "contact": "Contacto",
+    "website": "Sitio web",
+    "summary": "Resumen",
+    "summary_empty": "Todavía no hay resumen.",
+    "next_step": "Próximo paso",
+    "next_step_empty": "No hay próximo paso definido.",
+    "not_found": "Este interesado no existe.",
+    "withdrawn": "Se revocó el consentimiento. Este contacto ya no se trabaja.",
+    "record": {
+      "note": "Añadir nota",
+      "call": "Registrar llamada",
+      "demo": "Registrar demo",
+      "placeholder": "¿Qué ha pasado?",
+      "ok": "Registrar"
+    }
   }
 }

@@ -19,7 +19,7 @@ import {
   sendingStatusColor, sendingStatusLabelKey, sendingStatusOf, SendingStatus, summaryParts, noticeReadCount,
 } from '@okr/content-pdf-template-util';
 import { SendingModel } from '@okr/shared-models';
-import { fill, hasRole, isOrgRecipient, prettyFormatDate, prettyFormatDateTime } from '@okr/shared-util-core';
+import { fill, hasRole, isOrgRecipient, isProspectRecipient, PROSPECT_RECIPIENT_PREFIX, prettyFormatDate, prettyFormatDateTime } from '@okr/shared-util-core';
 
 import { MailingRecipientRow, MailingStore } from './mailing.store';
 
@@ -501,9 +501,12 @@ export class MailingPage {
     return sendingHasTask(s.state);
   }
 
-  /** `person.<okey>` for the avatar; an org recipient's key is already `org.<okey>`. */
+  /**
+   * `person.<okey>` for the avatar; an org recipient's key is already `org.<okey>`, and a prospect's
+   * `prospect.<okey>` (no avatar: the pipe shows its generic icon, and there is no directory entry).
+   */
   protected avatarKey(row: MailingRecipientRow): string {
-    return isOrgRecipient(row.personKey) ? row.personKey : `person.${row.personKey}`;
+    return isOrgRecipient(row.personKey) || isProspectRecipient(row.personKey) ? row.personKey : `person.${row.personKey}`;
   }
 
   /** An ISO time of the mail server, in the reader's locale. */
@@ -520,11 +523,16 @@ export class MailingPage {
   protected async showActions(row: MailingRecipientRow): Promise<void> {
     const i18n = this.store.i18n;
     const isOrg = isOrgRecipient(row.personKey);
+    // a prospect (spec 1.192) has no person page: admins open its prospect page instead
+    const isProspect = isProspectRecipient(row.personKey);
     // a household has no directory entry and no person page (spec 1.168): only the send log is offered
     const entry = row.household ? undefined : this.store.appStore.getDirectoryEntry(this.avatarKey(row));
     const delivery = this.store.deliveryByPerson().get(row.personKey);
     const options = createActionSheetOptions(row.name);
-    if (!isOrg && !row.household) options.buttons.push(createActionSheetButton('person.view', i18n.action_person(), this.imgixBaseUrl, 'person'));
+    if (!isOrg && !isProspect && !row.household) options.buttons.push(createActionSheetButton('person.view', i18n.action_person(), this.imgixBaseUrl, 'person'));
+    if (isProspect && hasRole('admin', this.store.appStore.currentUser())) {
+      options.buttons.push(createActionSheetButton('prospect.view', i18n.action_prospect(), this.imgixBaseUrl, 'eye-on'));
+    }
     if (entry?.favPhone) options.buttons.push(createActionSheetButton('person.call', i18n.action_call(), this.imgixBaseUrl, 'tel'));
     if (entry?.favEmail) options.buttons.push(createActionSheetButton('person.email', i18n.action_email(), this.imgixBaseUrl, 'email'));
     if (this.channel() === 'email' && !!this.mailing()?.mailJobKey) {
@@ -537,6 +545,7 @@ export class MailingPage {
     const { data } = await sheet.onDidDismiss();
     switch (data?.action) {
       case 'person.view': return this.showPerson(row.personKey);
+      case 'prospect.view': return this.showLink(`/prospect/${row.personKey.slice(PROSPECT_RECIPIENT_PREFIX.length)}`);
       case 'person.call': return browseUrl(`tel:${entry?.favPhone ?? ''}`);
       case 'person.email': return browseUrl(`mailto:${entry?.favEmail ?? ''}`);
       case 'mailing.log': return this.showLog(row.name, delivery?.log ?? []);
@@ -548,10 +557,14 @@ export class MailingPage {
    * modal: @okr/subject-person-feature imports this lib (the Versand flow), the other way round is a cycle.
    */
   private async showPerson(personKey: string): Promise<void> {
-    // the person page's close button goes back through the link history: seed it with this Versand
+    await this.showLink(`/person/${personKey}`);
+  }
+
+  /** Navigates to `url`; its page's close button goes back through the link history, seeded with this Versand. */
+  private async showLink(url: string): Promise<void> {
     this.appNavigationService.resetLinkHistory(this.router.url);
-    this.appNavigationService.pushLink(`/person/${personKey}`);
-    await navigateByUrl(this.router, `/person/${personKey}`);
+    this.appNavigationService.pushLink(url);
+    await navigateByUrl(this.router, url);
   }
 
   private async showLog(name: string, log: { event: string; at?: string; reason?: string }[]): Promise<void> {

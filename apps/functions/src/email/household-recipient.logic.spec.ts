@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { HouseholdModel } from '@okr/shared-models';
 
 import {
-  addressParentKeyOf, answerKeyOf, contactKeysFor, householdFieldsOf, householdIdOf, householdWithAnswers, dropHouseholdKeys, householdInNewsletter, householdsDroppedForAnswers, householdsDroppedForNewsletter, type HouseholdRecipient, loadHouseholdRecipients, postKeysFor, resolveHouseholdRecipient,
+  addressParentKeyOf, answerKeyOf, letterParentKeyOf, contactKeysFor, householdFieldsOf, householdIdOf, householdWithAnswers, dropHouseholdKeys, householdInNewsletter, householdsDroppedForAnswers, householdsDroppedForNewsletter, type HouseholdRecipient, loadHouseholdRecipients, postKeysFor, resolveHouseholdRecipient,
 } from './household-recipient.logic';
 
 const household = (over: Partial<HouseholdModel> = {}): HouseholdModel => ({
@@ -86,6 +86,19 @@ describe('addressParentKeyOf', () => {
     expect(addressParentKeyOf('household.gone', H)).toBeUndefined();
     expect(addressParentKeyOf('p3', H)).toBe('person.p3');
     expect(addressParentKeyOf('org.o1', H)).toBe('org.o1');
+  });
+});
+
+describe('letterParentKeyOf', () => {
+  it('reads a letter address like addressParentKeyOf', () => {
+    expect(letterParentKeyOf('household.h1', H)).toBe('person.p1');
+    expect(letterParentKeyOf('household.gone', H)).toBeUndefined();
+    expect(letterParentKeyOf('p3', H)).toBe('person.p3');
+    expect(letterParentKeyOf('org.o1', H)).toBe('org.o1');
+  });
+
+  it('never reads a prospect\'s postal address: a prospect gets no letter (spec 1.192)', () => {
+    expect(letterParentKeyOf('prospect.x', H)).toBeUndefined();
   });
 });
 

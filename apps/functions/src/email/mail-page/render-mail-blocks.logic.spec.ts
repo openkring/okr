@@ -6,6 +6,7 @@ import { mailTargetUrl, type MailEventLine } from '@okr/shared-util-core';
 import { tintOf } from '../../_shared/brand-color';
 import { sanitizeEmailBody } from '../../pdf/sanitize';
 import { htmlToText } from '../html-to-text';
+import { withoutAnswerButtons } from '../personal-mail.logic';
 import { MAIL_BLOCK_TEMPLATES } from './mail-block-templates';
 import { noticeBlocks, renderMailBlocks, type MailBlockContext } from './render-mail-blocks.logic';
 import { mailButtonUrl, MailPageError, P_MARGIN_REPEAT } from './render-mail-page.logic';
@@ -53,6 +54,8 @@ const columns = (id: string, sizes: number[], blocks?: unknown[][], extra: Recor
 const callout = (id: string, html: string, tone: unknown = 'primary') => ({ id, type: 'callout', html, tone });
 const events = (id: string, extra: Record<string, unknown> = {}) => ({ id, type: 'events', calendarKey: 'club', maxEvents: 5, ...extra });
 const divider = (id: string) => ({ id, type: 'divider' });
+const registration = (id: string, extra: Record<string, unknown> = {}) => ({ id, type: 'registration', caleventKey: 'ev1', ...extra });
+const REGISTRATIONS: Record<string, MailEventLine> = { ev1: { date: 'Sa, 12.12.2026', time: '19:30', title: 'Chlaushöck <im> Bootshaus', place: 'Bootshaus' } };
 const space = (id: string, size: unknown = 'medium') => ({ id, type: 'space', size });
 
 const tagsOf = (html: string, name: string): string[] => html.match(new RegExp(`<${name}\\b[^>]*>`, 'g')) ?? [];
@@ -607,6 +610,58 @@ describe('renderMailBlocks: callout, line, space, events', () => {
   });
 });
 
+describe('renderMailBlocks: Anmeldung', () => {
+  const ANSWER = 'https://answer.invalid/__OKR_ANSWER_URL__';
+
+  it('draws the default text, the event and a button to the answer placeholder in the brand colour', async () => {
+    const { html, hasContent } = await full([registration('r')], { registrations: REGISTRATIONS });
+    expect(hasContent).toBe(true);
+    expect(html).toContain('Melde dich für den Anlass an oder ab:');
+    expect(html).toContain('Sa, 12.12.2026 19:30 · <strong>Chlaushöck &lt;im&gt; Bootshaus</strong>');
+    expect(html).toContain('Bootshaus');
+    const [link] = tagsOf(html, 'a');
+    expect(attrOf(link, 'href')).toBe(ANSWER);
+    expect(link).toContain('background-color:#014da2');
+    expect(htmlToText(html)).toContain('An- oder abmelden');
+  });
+
+  it('takes its own text, escaped, and none when it is empty', async () => {
+    expect(await render([registration('r', { text: ' Kommst <du>? ' })], { registrations: REGISTRATIONS })).toContain('Kommst &lt;du&gt;?');
+    const bare = await render([registration('r', { text: '' })], { registrations: REGISTRATIONS });
+    expect(bare).not.toContain('Melde dich');
+    expect(bare).toContain(ANSWER);
+  });
+
+  it('without its event loaded it still asks, with the button only', async () => {
+    const html = await render([registration('r', { caleventKey: 'gone' })], { registrations: REGISTRATIONS });
+    expect(html).not.toContain('Chlaushöck');
+    expect(html).toContain(ANSWER);
+  });
+
+  it('its button is taken out of the copies without personal links, sanitized again or not', async () => {
+    const html = await render([text('t', '<p>Hallo</p>'), registration('r'), registration('s', { caleventKey: 'ev2', text: '' })], { registrations: REGISTRATIONS });
+    for (const body of [html, await sanitizeEmailBody(html)]) {
+      const out = withoutAnswerButtons(body);
+      expect(out).not.toContain('answer.invalid');
+      expect(out).toContain('Chlaushöck');
+      expect(out).toContain('Hallo');
+    }
+  });
+
+  it('a letter shows text and event, but no link', async () => {
+    const html = await render([registration('r')], { registrations: REGISTRATIONS, target: 'print' });
+    expect(html).toContain('Chlaushöck');
+    expect(html).not.toContain(ANSWER);
+    expect(tagsOf(html, 'a')).toEqual([]);
+  });
+
+  it('refuses one without an event, with a text that is none, and one in a column', async () => {
+    expect(await refusal([registration('r', { caleventKey: ' ' })])).toBe('invalid-block r');
+    expect(await refusal([registration('r', { text: 5 })])).toBe('invalid-block r');
+    expect(await refusal([columns('c', [6, 6], [[registration('cr')], [text('x', '<p>x</p>')]])])).toBe('invalid-block cr');
+  });
+});
+
 describe('renderMailBlocks: structure', () => {
   it('has a template for every block type', () => {
     expect(Object.keys(MAIL_BLOCK_TEMPLATES).sort()).toEqual([...MAIL_BLOCK_TYPES].sort());
@@ -758,6 +813,14 @@ describe('noticeBlocks', () => {
     const [block] = await notice([events('e', { title: 'Anlässe <x>', maxEvents: 2 })]) as { id: string; type: string; html: string }[];
     expect(block).toMatchObject({ id: 'e', type: 'text' });
     expect(htmlToText(block.html)).toBe(['Anlässe <x>', '', '04.12.2026 19:00 Höck & <Fondue>', 'Clubhaus', '', '12.12.2026 Samichlaus'].join('\n'));
+  });
+
+  it('an Anmeldung becomes a text with its text and event, without the link', async () => {
+    const [block] = await noticeBlocks([registration('r')], { sanitize: sanitizeEmailBody, events: EVENTS, registrations: REGISTRATIONS }) as { id: string; type: string; html: string }[];
+    expect(block).toMatchObject({ id: 'r', type: 'text' });
+    expect(block.html).not.toContain('answer.invalid');
+    expect(htmlToText(block.html)).toBe(['Melde dich für den Anlass an oder ab:', '', 'Sa, 12.12.2026 19:30 · Chlaushöck <im> Bootshaus', 'Bootshaus'].join('\n'));
+    expect(await noticeBlocks([registration('r', { text: '', caleventKey: 'gone' })], { sanitize: sanitizeEmailBody, events: EVENTS })).toEqual([]);
   });
 
   it('events without upcoming ones are left out', async () => {

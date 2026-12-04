@@ -10,6 +10,7 @@ export const ADDRESSES_I18N_KEYS = {
   currency:                        PFX + 'currency',
   qrinvoice:                       PFX + 'qrinvoice',
   description:                     PFX + 'description',
+  shared_row_hint:                 PFX + 'shared_row_hint',
 
   browse_label:                    PFX + 'browse.label',
   browse_description:              PFX + 'browse.description',

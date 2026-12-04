@@ -6,7 +6,9 @@
     "segment": "Segmento",
     "status": "Stato",
     "partner": "Partner",
-    "expires": "Riservato fino al"
+    "expires": "Riservato fino al",
+    "stage": "Fase",
+    "next_step": "Prossimo passo"
   },
   "status": {
     "open": "Aperto",
@@ -18,12 +20,138 @@
   "as": {
     "title": "Potenziale cliente",
     "revoke": "Revocare il consenso",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "edit": "Modifica",
+    "open": "Apri",
+    "stage": "Cambia fase",
+    "next_step": "Imposta il prossimo passo",
+    "summarize": "Riassumere",
+    "follow_up": "Scrivere un follow-up",
+    "website": "Leggere il sito web",
+    "add": "Nuovo potenziale cliente"
   },
   "revoke": {
     "confirm": "Revocare davvero il consenso? La voce esce subito dal pool e ogni riserva in corso viene terminata.",
     "conf": "Il consenso è stato revocato.",
     "error": "Non è stato possibile revocare il consenso.",
     "notify": "Informare subito questo partner che il contatto deve cessare. Della propria copia risponde il partner stesso:"
+  },
+  "stage": {
+    "new": "Nuovo",
+    "contacted": "Contattato",
+    "demo": "Demo",
+    "trial": "Prova",
+    "customer": "Cliente",
+    "lost": "Perso"
+  },
+  "filter": {
+    "all": "Tutti",
+    "due": "In scadenza",
+    "withdrawn": "Revocato",
+    "segment_all": "Tutti i segmenti"
+  },
+  "due": {
+    "header": "Prossimi passi in scadenza"
+  },
+  "error": {
+    "stage": "Non è stato possibile cambiare la fase.",
+    "stage_customer": "La fase «Cliente» viene impostata automaticamente quando il potenziale cliente usa la piattaforma.",
+    "next_step": "Non è stato possibile salvare il prossimo passo.",
+    "timeline": "La fase è stata salvata, ma la voce nella cronologia no.",
+    "agent_quota": "Contingente esaurito per questo mese.",
+    "agent_not_allowed": "Non possibile per questo contatto.",
+    "agent_website": "Non è stato possibile leggere il sito web.",
+    "agent_url": "L’indirizzo del sito web non è valido.",
+    "agent_other": "Non ha funzionato. Riprova più tardi.",
+    "save": "Non è stato possibile salvare.",
+    "activity": "Non è stato possibile salvare la voce.",
+    "contact": "Non è stato possibile salvare il dato di contatto."
+  },
+  "form": {
+    "title_new": "Nuovo interessato",
+    "title_edit": "Modifica interessato",
+    "name": "Associazione / organizzazione",
+    "segment": "Segmento",
+    "contact_name": "Persona di contatto",
+    "source": "Provenienza",
+    "stage": "Fase",
+    "lost_reason": "Motivo della perdita",
+    "lost_reason_helper": "Perché l'interessato ha rinunciato?",
+    "next_step": "Prossimo passo",
+    "next_step_date": "Scadenza",
+    "website": "Sito web",
+    "website_helper": "Inizia con http:// o https://",
+    "city": "Località",
+    "org_size": "Dimensione",
+    "notes": "Note"
+  },
+  "segment": {
+    "club": "Associazione",
+    "alumni": "Alumni",
+    "steg": "Proprietà per piani",
+    "coop": "Cooperativa",
+    "kmu": "PMI"
+  },
+  "source": {
+    "manual": "Inserito a mano",
+    "cold": "Contatto a freddo",
+    "self_signup": "Iscritto da solo"
+  },
+  "changeConfirmation": {
+    "cancel": "Scarta",
+    "ok": "Salva"
+  },
+  "validation": {
+    "lostReasonRequired": "Indica perché l'interessato è andato perso.",
+    "nextStepDate": "Inserisci una data valida.",
+    "website": "Inserisci un indirizzo che inizia con http:// o https://."
+  },
+  "agent": {
+    "kind_title": "Quale follow-up?",
+    "kind": {
+      "after_demo": "Dopo la demo",
+      "after_call": "Dopo la chiamata",
+      "reminder": "Promemoria"
+    },
+    "title": {
+      "summary": "Riassunto",
+      "follow_up": "Bozza di follow-up",
+      "website": "Dati dal sito web"
+    },
+    "loading": "L’assistente sta lavorando. Può volerci un momento.",
+    "accept": "Riprendere",
+    "discard": "Scartare",
+    "open_editor": "Apri nell’editor di posta",
+    "no_email": "Per questo contatto non è registrato nessun indirizzo e-mail. Aggiungilo prima nei dati di contatto.",
+    "quota_left": "Ancora {n} richieste questo mese",
+    "subject": "Oggetto",
+    "old": "Attuale",
+    "new": "Proposta",
+    "nothing_new": "Il sito web non contiene nuovi dati.",
+    "url_title": "Indirizzo del sito web",
+    "url_placeholder": "https://…",
+    "continue": "Avanti",
+    "hint": "Scegli cosa vuoi riprendere.",
+    "field": {
+      "email": "E-mail",
+      "phone": "Telefono"
+    }
+  },
+  "page": {
+    "contact": "Contatto",
+    "website": "Sito web",
+    "summary": "Riassunto",
+    "summary_empty": "Ancora nessun riassunto.",
+    "next_step": "Prossimo passo",
+    "next_step_empty": "Nessun prossimo passo definito.",
+    "not_found": "Questo contatto non esiste.",
+    "withdrawn": "Il consenso è stato revocato. Questo contatto non viene più seguito.",
+    "record": {
+      "note": "Registrare una nota",
+      "call": "Registrare una chiamata",
+      "demo": "Registrare una demo",
+      "placeholder": "Cosa è successo?",
+      "ok": "Registrare"
+    }
   }
 }

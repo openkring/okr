@@ -242,6 +242,9 @@
     },
     "course": {
       "label": "Cours"
+    },
+    "uhu": {
+      "label": "UHU — l'entraide entre membres"
     }
   },
   "picker": {

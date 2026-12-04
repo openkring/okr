@@ -184,6 +184,7 @@
         "divider": "Linea divisoria",
         "space": "Spazio",
         "events": "Eventi",
+        "registration": "Iscrizione",
         "unknown": "Blocco sconosciuto"
       },
       "library": {
@@ -407,6 +408,18 @@
           "choose": "Nessun calendario scelto",
           "later": "Qui appaiono i prossimi eventi.",
           "none": "Al momento non ci sono eventi in programma in questo calendario. Senza eventi questo blocco non compare nell'e-mail."
+        },
+        "registration": {
+          "helper": "Ogni persona riceve nella sua e-mail un pulsante personale per iscriversi a questo evento o cancellarsi.",
+          "event": "Evento",
+          "eventMissing": "Scegli un evento. Senza evento non puoi inviare l’e-mail.",
+          "eventGone": "Questo evento non è più aperto alle iscrizioni. Scegline un altro.",
+          "text": {
+            "label": "Testo sopra l’evento",
+            "helper": "Lascia vuoto se sopra l’evento non deve comparire nulla."
+          },
+          "choose": "Nessun evento scelto",
+          "button": "Iscriversi o cancellarsi"
         }
       },
       "button": {
@@ -2013,8 +2026,8 @@
     },
     "list": {
       "label": "Elenco",
-      "edit": "Modificare la configurazione dell'elenco",
-      "description": "Una presentazione a elenco di oggetti BOM (ad es. persone, barche, eventi)"
+      "edit": "Modifica la configurazione dell'elenco",
+      "description": "Un elenco condiviso da spuntare, ad es. una lista della spesa per un gruppo"
     },
     "map": {
       "label": "Mappa",
@@ -2166,6 +2179,10 @@
     "files": {
       "label": "File",
       "description": "Una vista salvata dei file di una cartella"
+    },
+    "uhu-library": {
+      "label": "Biblioteca di aiuto (UHU)",
+      "description": "Guide e video dalla biblioteca di aiuto di «Users help users», come schede"
     }
   },
   "sankey": {
@@ -2450,7 +2467,8 @@
     "iframeHostNotAllowed": "L'app non può mostrare questa pagina. Sono ammessi OpenStreetMap, YouTube e Vimeo.",
     "iframeHeightInvalid": "Scegli una delle altezze.",
     "locationKeys": "Scegli i luoghi dalla lista.",
-    "pinFields": "Scegli cosa mostrano gli spilli."
+    "pinFields": "Scegli cosa mostrano gli spilli.",
+    "mailRegistrations": "Un’e-mail può chiedere al massimo di 20 eventi."
   },
   "advent": {
     "label": "Calendario dell'Avvento",
@@ -3007,5 +3025,70 @@
     "label": "Vista file",
     "title": "Vista file",
     "subtitle": "Mostra i file di una cartella, se vuoi con filtri fissi."
+  },
+  "list": {
+    "label": "Lista",
+    "add": {
+      "name": "newItem",
+      "label": "Nuova voce",
+      "placeholder": "Cosa vuoi aggiungere all'elenco?",
+      "helper": "Premi Invio per aggiungere la voce.",
+      "button": "Aggiungi"
+    },
+    "empty": "L'elenco è ancora vuoto.",
+    "membersOnly": "Questo elenco è visibile solo ai membri del gruppo.",
+    "doneHeader": "Completato",
+    "clear": {
+      "label": "Rimuovi le voci completate",
+      "confirm": "Vuoi rimuovere dall'elenco tutte le voci completate?"
+    },
+    "rename": {
+      "label": "Rinomina",
+      "placeholder": "Nuovo testo"
+    },
+    "delete": "Rimuovi",
+    "toggle": "Spunta o riapri",
+    "more": "Altre azioni",
+    "error": "Non ha funzionato. Forse la voce nel frattempo è stata modificata. Riprova.",
+    "config": {
+      "title": "Impostazioni della lista",
+      "subtitle": "Chi vede la lista e cosa possono farne i membri.",
+      "group": {
+        "all": "Tutti i membri",
+        "helper": "Solo i membri di questo gruppo vedono e modificano la lista. Senza gruppo possono partecipare tutti i membri connessi.",
+        "clear": "Tutti i membri"
+      },
+      "showCompleted": {
+        "label": "Mostra le voci completate",
+        "helper": "Le voci spuntate restano visibili in una sezione a parte."
+      },
+      "allowClear": {
+        "label": "Consenti di rimuovere le voci completate",
+        "helper": "I membri possono togliere dalla lista tutte le voci completate con un clic."
+      },
+      "changeGroup": "Se cambi gruppo, le voci attuali verranno eliminate. Vuoi continuare?",
+      "clearFailed": "La lista è stata salvata, ma non è stato possibile rimuovere le voci del gruppo precedente. Il nuovo gruppo non le vede."
+    }
+  },
+  "uhu-library": {
+    "label": "Biblioteca di aiuto (UHU)",
+    "title": "Configurazione della biblioteca di aiuto",
+    "subtitle": "Mostra contributi dalla biblioteca di aiuto di «Users help users».",
+    "topics": {
+      "label": "Temi",
+      "helper": "Mostra solo i contributi su questi temi. Senza selezione compaiono tutti i temi."
+    },
+    "sort": {
+      "label": "Ordine",
+      "helper": "Quali contributi vengono per primi.",
+      "newest": "Prima i più recenti",
+      "best": "Prima i meglio valutati"
+    },
+    "max": {
+      "label": "Numero di contributi",
+      "placeholder": "6",
+      "helper": "Al massimo vengono mostrati tanti contributi."
+    },
+    "off": "La biblioteca di aiuto non è attivata in questa app, quindi la sezione resta vuota per tutti."
   }
 }

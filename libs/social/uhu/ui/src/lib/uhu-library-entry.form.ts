@@ -1,0 +1,175 @@
+import { Component, computed, effect, input, model, output } from '@angular/core';
+import { form } from '@angular/forms/signals';
+import { IonCard, IonCardContent, IonCol, IonGrid, IonLabel, IonRow, IonSegment, IonSegmentButton } from '@ionic/angular';
+
+import { UhuEntryKind, UhuEntryState, UhuLibraryEntryModel } from '@okr/shared-models';
+import { Checkbox, CheckboxGroup, ErrorNote, StringSelect, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
+import { RichTextInput } from '@okr/shared-ui-editor';
+import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
+import { coerceBoolean } from '@okr/shared-util-core';
+import { UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_TITLE_MAX, UHU_VIDEO_URL_MAX, UhuI18n, uhuLibraryEntryValidations } from '@okr/social-uhu-util';
+
+const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
+
+/**
+ * A library entry (spec 1.188 §10): kind (guide or video), title, summary, topics, language, the guide body as rich text
+ * or the video link, the Kring reuse opt-in and the choice «Veröffentlichen» / «Entwurf». A hidden entry is never edited
+ * here (the feature layer does not open it), so `hidden` is not offered. No price: entries are free.
+ */
+@Component({
+  selector: 'okr-uhu-library-entry-form',
+  standalone: true,
+  imports: [
+    TextInput, TextareaInput, RichTextInput, Checkbox, CheckboxGroup, StringSelect, ErrorNote,
+    IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonSegment, IonSegmentButton, IonLabel,
+  ],
+  styles: [`
+    @media (width <= 600px) { ion-card { margin: 5px;} }
+    .segment-label { display: block; padding: 8px 0 4px; font-size: 0.85rem; color: var(--ion-color-medium); }
+  `],
+  template: `
+    @if (showForm()) {
+      <form novalidate>
+        <ion-card>
+          <ion-card-content class="ion-no-padding">
+            <ion-grid>
+              <ion-row>
+                <ion-col size="12" size-md="6">
+                  <ion-label class="segment-label">{{ i18n().entry_kind_label() }}</ion-label>
+                  <ion-segment [value]="kind()" [disabled]="isReadOnly()" (ionChange)="onKindChange($any($event).detail.value)">
+                    <ion-segment-button value="guide">{{ i18n().entry_kind_guide() }}</ion-segment-button>
+                    <ion-segment-button value="video">{{ i18n().entry_kind_video() }}</ion-segment-button>
+                  </ion-segment>
+                </ion-col>
+                <ion-col size="12" size-md="6">
+                  <ion-label class="segment-label">{{ i18n().entry_state_label() }}</ion-label>
+                  <ion-segment [value]="state()" [disabled]="isReadOnly()" (ionChange)="onStateChange($any($event).detail.value)">
+                    <ion-segment-button value="published">{{ i18n().action_publish() }}</ion-segment-button>
+                    <ion-segment-button value="draft">{{ i18n().entry_state_draft() }}</ion-segment-button>
+                  </ion-segment>
+                </ion-col>
+              </ion-row>
+              <ion-row>
+                <ion-col size="12">
+                  <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
+                    [autofocus]="true" [maxLength]="titleLength" [readOnly]="isReadOnly()" />
+                  <okr-error-note [errors]="titleErrors()" />
+                </ion-col>
+              </ion-row>
+              <ion-row>
+                <ion-col size="12">
+                  <okr-textarea-input [i18n]="summaryI18n()" [value]="summary()" (valueChange)="onFieldChange('summary', $event)"
+                    [errors]="summaryErrors()" [maxLength]="summaryLength" [rows]="3" [readOnly]="isReadOnly()" />
+                </ion-col>
+              </ion-row>
+              <ion-row>
+                <ion-col size="12" size-md="6">
+                  <okr-checkbox-group [i18n]="{ name: 'topicKeys', label: i18n().profile_topics() }" [stringList]="topics()"
+                    [labels]="topicLabels()" [selectedStrings]="topicKeys()" (selectedStringsChange)="onFieldChange('topicKeys', $event)"
+                    [readOnly]="isReadOnly()" />
+                  <okr-error-note [errors]="topicKeysErrors()" />
+                </ion-col>
+                <ion-col size="12" size-md="6">
+                  <okr-string-select [i18n]="{ name: 'language', label: i18n().entry_language() }" [stringList]="languageList"
+                    [labels]="languageLabels()" [selectedString]="language()" (selectedStringChange)="onFieldChange('language', $event)"
+                    [readOnly]="isReadOnly()" />
+                </ion-col>
+              </ion-row>
+              @if (kind() === 'guide') {
+                <ion-row>
+                  <ion-col size="12">
+                    <okr-rich-text-input [i18n]="bodyI18n()" [value]="body()" (valueChange)="onFieldChange('body', $event)"
+                      [errors]="bodyErrors()" [maxLength]="bodyLength" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                </ion-row>
+              } @else {
+                <ion-row>
+                  <ion-col size="12">
+                    <okr-text-input [i18n]="videoUrlI18n()" [value]="videoUrl()" (valueChange)="onFieldChange('videoUrl', $event)"
+                      [maxLength]="videoUrlLength" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="videoUrlErrors()" />
+                  </ion-col>
+                </ion-row>
+              }
+              <ion-row>
+                <ion-col size="12">
+                  <okr-checkbox [i18n]="{ name: 'allowKringReuse', label: i18n().entry_reuse(), helper: '' }" [checked]="allowKringReuse()"
+                    (checkedChange)="onFieldChange('allowKringReuse', $event)" [readOnly]="isReadOnly()" />
+                </ion-col>
+              </ion-row>
+            </ion-grid>
+          </ion-card-content>
+        </ion-card>
+      </form>
+    }
+  `,
+})
+export class UhuLibraryEntryForm {
+  // inputs
+  public readonly i18n = input.required<UhuI18n>();
+  public formData = model.required<UhuLibraryEntryModel>();
+  /** topic keys and their labels (parallel arrays) the author can choose from */
+  public readonly topics = input<string[]>([]);
+  public readonly topicLabels = input<string[]>([]);
+  public readonly readOnly = input(false);
+  public readonly showForm = input(true);
+
+  // outputs
+  public readonly dirty = output<boolean>();
+  public readonly valid = output<boolean>();
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  protected readonly entryForm = form(this.formData, (path) => validateVestTree(path, uhuLibraryEntryValidations as any));
+  private readonly validationResult = vestErrors(this.entryForm);
+
+  constructor() {
+    effect(() => this.valid.emit(this.entryForm().valid()));
+  }
+
+  /** kept in step with the caps the Vest suite enforces */
+  protected readonly titleLength = UHU_TITLE_MAX;
+  protected readonly summaryLength = UHU_SUMMARY_MAX;
+  protected readonly bodyLength = UHU_BODY_MAX;
+  protected readonly videoUrlLength = UHU_VIDEO_URL_MAX;
+  protected readonly languageList = LANGUAGES;
+
+  protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
+  protected readonly kind = computed<UhuEntryKind>(() => this.formData()?.kind ?? 'guide');
+  /** `hidden` is never offered; anything but `published` shows as draft */
+  protected readonly state = computed<UhuEntryState>(() => (this.formData()?.state === 'published' ? 'published' : 'draft'));
+  protected readonly title = computed(() => this.formData()?.title ?? '');
+  protected readonly summary = computed(() => this.formData()?.summary ?? '');
+  protected readonly body = computed(() => this.formData()?.body ?? '');
+  protected readonly videoUrl = computed(() => this.formData()?.videoUrl ?? '');
+  protected readonly topicKeys = computed(() => this.formData()?.topicKeys ?? []);
+  protected readonly language = computed(() => this.formData()?.language ?? 'de');
+  protected readonly allowKringReuse = computed(() => this.formData()?.allowKringReuse ?? false);
+
+  protected readonly languageLabels = computed(() => [
+    this.i18n().language_de(), this.i18n().language_fr(), this.i18n().language_it(), this.i18n().language_en(), this.i18n().language_es(),
+  ]);
+
+  protected readonly titleErrors = computed(() => this.validationResult().getErrors('title'));
+  protected readonly summaryErrors = computed(() => this.validationResult().getErrors('summary'));
+  protected readonly topicKeysErrors = computed(() => this.validationResult().getErrors('topicKeys'));
+  protected readonly bodyErrors = computed(() => this.validationResult().getErrors('body'));
+  protected readonly videoUrlErrors = computed(() => this.validationResult().getErrors('videoUrl'));
+
+  protected readonly titleI18n = computed(() => ({ name: 'title', label: this.i18n().entry_title(), placeholder: '', helper: '' } as TextInputI18n));
+  protected readonly summaryI18n = computed(() => ({ name: 'summary', label: this.i18n().entry_summary(), placeholder: '' }));
+  protected readonly bodyI18n = computed(() => ({ name: 'body', label: this.i18n().entry_body(), placeholder: '' }));
+  protected readonly videoUrlI18n = computed(() => ({ name: 'videoUrl', label: this.i18n().entry_video_url(), placeholder: '', helper: '' } as TextInputI18n));
+
+  protected onFieldChange(fieldName: keyof UhuLibraryEntryModel, fieldValue: string | string[] | boolean): void {
+    this.dirty.emit(true);
+    this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue }));
+  }
+
+  protected onKindChange(kind: UhuEntryKind): void {
+    if (kind === 'guide' || kind === 'video') this.onFieldChange('kind', kind);
+  }
+
+  protected onStateChange(state: UhuEntryState): void {
+    if (state === 'draft' || state === 'published') this.onFieldChange('state', state);
+  }
+}

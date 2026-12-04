@@ -37,6 +37,7 @@
     { "path": "../../../shared/ui-editor/tsconfig.lib.json" },
     { "path": "../../../shared/util-angular/tsconfig.lib.json" },
     { "path": "../../../shared/util-core/tsconfig.lib.json" },
-    { "path": "../../../social/marketplace/data-access/tsconfig.lib.json" }
+    { "path": "../../../social/marketplace/data-access/tsconfig.lib.json" },
+    { "path": "../../../social/uhu/util/tsconfig.lib.json" }
   ]
 }

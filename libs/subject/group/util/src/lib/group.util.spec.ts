@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { AVATAR_INFO_SHAPE, AvatarInfo, GroupModel, UserModel } from '@okr/shared-models';
-import { asNewsletterGroup, canAccessGroup, canOpenGroupChat, filterAccessibleGroups, findConflictingGroups, findDuplicateGroups, findGroupKeyIssues, getGroupKeyFromName, getMainContact, getUniqueGroupKey, getVisibilityRoles, getVisibleGroupKeys, groupChatRoomParam, isNewsletterGroup, shouldNotifyUser, stripAdminKeys, userMatchesGroupVisibility, withCreatorAsAdmin } from './group.util';
+import { asNewsletterGroup, canAccessGroup, canOpenGroupChat, filterAccessibleGroups, findConflictingGroups, findDuplicateGroups, findGroupKeyIssues, getGroupKeyFromName, getMainContact, getUniqueGroupKey, getVisibilityRoles, getVisibleGroupKeys, groupChatRoomParam, isNewsletterGroup, shouldNotifyUser, stripServerKeys, userMatchesGroupVisibility, withCreatorAsAdmin } from './group.util';
 
 describe('Group Utils', () => {
   const tenantId = 'tenant-1';
@@ -330,19 +330,22 @@ describe('Group key hygiene', () => {
   });
 });
 
-describe('stripAdminKeys', () => {
-  it('removes adminKeys and keeps every other field, without mutating the input', () => {
+describe('stripServerKeys', () => {
+  it('removes adminKeys and memberKeys and keeps every other field, without mutating the input', () => {
     const group = new GroupModel('tenant-1');
     group.okey = 'g1';
     group.name = 'Crew';
     group.admins = [{ key: 'P_Abc' } as AvatarInfo];
     group.adminKeys = ['P_Abc'];
-    const stripped = stripAdminKeys(group);
+    group.memberKeys = ['P_Abc', 'P_Def'];
+    const stripped = stripServerKeys(group);
     expect('adminKeys' in stripped).toBe(false);
+    expect('memberKeys' in stripped).toBe(false);
     expect(stripped.admins).toEqual(group.admins);
     expect(stripped.name).toBe('Crew');
     expect(stripped.okey).toBe('g1');
     expect(group.adminKeys).toEqual(['P_Abc']);
+    expect(group.memberKeys).toEqual(['P_Abc', 'P_Def']);
   });
 });
 

@@ -23,6 +23,9 @@
       "path": "../../../social/marketplace/data-access/tsconfig.lib.json"
     },
     {
+      "path": "../../../social/uhu/util/tsconfig.lib.json"
+    },
+    {
       "path": "../../../mobility/transit/util/tsconfig.lib.json"
     },
     {

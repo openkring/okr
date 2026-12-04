@@ -13,7 +13,7 @@ import { ModelSelectService } from '@okr/shared-feature';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateTimeSelectModal, EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AppNavigationService, confirm, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, error, isBrowser, keepDefaultTrue, lazyService, navigateByUrl, okrPrompt, QuickEntryService, resourceParams } from '@okr/shared-util-angular';
-import { convertDateFormatToString, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, getYear, getYearList, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, warn, YEAR_ROLLING_WINDOW, isChatBlockedError, contextMenuId } from '@okr/shared-util-core';
+import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, getYear, getYearList, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, warn, YEAR_ROLLING_WINDOW, isChatBlockedError, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
@@ -555,7 +555,7 @@ export class CalEventList implements OnInit {
       if (isFullDay) {
         const toIsoDate = (d: string) => `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
         const startIso = toIsoDate(event.startDate);
-        const endDate = event.endDate || event.startDate;
+        const endDate = getCaleventLastDay(event);
         // FullCalendar end is exclusive — add 1 calendar day using local-time constructor (timezone-safe)
         const ed = new Date(+endDate.slice(0,4), +endDate.slice(4,6) - 1, +endDate.slice(6,8) + 1);
         const endIso = `${ed.getFullYear()}-${String(ed.getMonth()+1).padStart(2,'0')}-${String(ed.getDate()).padStart(2,'0')}`;
@@ -569,7 +569,7 @@ export class CalEventList implements OnInit {
       return {
         ...commonProps,
         start: getIsoDateTime(event.startDate, event.startTime),
-        end: getIsoDateTime(event.endDate || event.startDate, addTime(event.startTime, 0, event.durationMinutes)),
+        end: getIsoDateTime(getCaleventLastDay(event), addTime(event.startTime, 0, event.durationMinutes)),
       } as EventInput;
     });
   });
@@ -1589,7 +1589,7 @@ export class CalEventList implements OnInit {
     if (!calevent) { arg.revert(); return; }
     const start = arg.event.start as Date;
     const newStartDate = format(start, DateFormat.StoreDate);
-    const updated: CalEventModel = { ...calevent, startDate: newStartDate, startTime: format(start, 'HH:mm') };
+    const updated: CalEventModel = { ...calevent, startDate: newStartDate, endDate: shiftCaleventEndDate(calevent, newStartDate), startTime: format(start, 'HH:mm') };
     const saved = await this.store.update(updated, false);
     if (!saved) arg.revert();
     else this.navigateCalendarTo(newStartDate);

@@ -196,6 +196,10 @@ const aoc: BlockRoutes = {
       { path: 'email',      canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocEmail) },
       { path: 'sessions',   canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocSession) },
       { path: 'status',     canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocStatus) },
+      // the UHU report queue (spec 1.188 §16), reached from the operator's «Betrieb» card. Here and not in the
+      // `uhu` block because the operator tenant does not enable UHU. `isAdminGuard()` lets an admin in; the page
+      // (and the rules and the `moderateUhu` callable) admit only the operator (admin of exactly ['bka']).
+      { path: 'uhu-moderation', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationList) },
       // `website` (`aoc-website`, «Website editieren») retired 2026-11-16 (spec 1.153 plan part 3, Task 11):
       // the published website is edited in the CMS sitemap; `websiteContent` is archived.
     ],
@@ -1703,8 +1707,8 @@ const hearingQuiz: BlockRoutes = {
 /**
  * The partner channel (spec 1.25 / C3 §5). `isAdminGuard` because the registry carries each
  * partner's contractual status and the `serviceUid` their installation reports with — an
- * operator-grade screen, not a member-facing one. `kring-app` also declares this route by hand
- * (it does not compose the catalogue yet); the two must stay identical.
+ * operator-grade screen, not a member-facing one. Every app, `kring-app` included, gets these
+ * routes from the catalogue (`composeGatedFeatureRoutes`); none declares them by hand.
  */
 const business: BlockRoutes = {
   id: 'business',
@@ -1723,13 +1727,17 @@ const business: BlockRoutes = {
       canActivate: [isAdminGuard()],
       loadComponent: () => import('@okr/business-metering-feature').then(m => m.MeteringList),
     },
-    // The lead pool (spec 1.30 / C5). Same block, not a second one: it is the same back office,
-    // and a partner reaches the pool through callables rather than through any route here.
-    // No `:contextMenuName` either — one action (revoke consent), reached from the row.
+    // The lead pool (spec 1.30 / C5) and its sales pipeline (spec 1.192). Same block, not a second
+    // one: it is the same back office, and a partner reaches the pool through callables rather than
+    // through any route here. No `:contextMenuName` either — the one list-level action (a new lead)
+    // is a toolbar button. The detail view is a page: a lead is worked over weeks and linked to by URL.
     {
       path: 'prospect',
       canActivate: [isAdminGuard()],
-      loadComponent: () => import('@okr/business-prospect-feature').then(m => m.ProspectList),
+      children: [
+        { path: '', pathMatch: 'full', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/business-prospect-feature').then(m => m.ProspectList) },
+        { path: ':prospectKey', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/business-prospect-feature').then(m => m.ProspectPage) },
+      ],
     },
     // The 3LS escalation queue (spec 1.29 / C4). Still the same block: it is the same back office,
     // and a partner reaches the queue through callables rather than through any route here.
@@ -1993,6 +2001,32 @@ const marketplace: BlockRoutes = {
 };
 
 /**
+ * `uhu` — «Users help users» (spec 1.188 phase A), every signed-in member.
+ *
+ * ORDER IN `FEATURE_ROUTES` IS LOAD-BEARING: the block sits before `cms`, else `private/uhu/helpers` would match
+ * `cms`'s `private/:id/:contextMenuName`. `uhu/requests/:key` follows `uhu/requests` (both `full`/exact, no clash).
+ * The operator's report queue is not here: it is the `aoc` block's `/aoc/uhu-moderation`, because the operator
+ * tenant does not enable UHU.
+ */
+const uhu: BlockRoutes = {
+  id: 'uhu',
+  routes: (): Route[] => [
+    {
+      path: 'private',
+      canActivate: [isAuthenticatedGuard],
+      children: [
+        { path: 'uhu', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuHomePage) },
+        { path: 'uhu/helpers', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuHelperList) },
+        { path: 'uhu/requests', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestList) },
+        { path: 'uhu/requests/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestPage) },
+        { path: 'uhu/library', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryList) },
+        { path: 'uhu/library/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryEntryPage) },
+      ],
+    },
+  ],
+};
+
+/**
  * `vault` — Tresor (spec 1.196), every signed-in member; the trustees page is admin-only.
  *
  * The fixed paths (`setup`, `trustees`, `recovery`) come before `:vaultKey`, so «setup» is never read as a
@@ -2017,7 +2051,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, learning, newsCenter, marketplace, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

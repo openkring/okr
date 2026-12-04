@@ -184,6 +184,7 @@
         "divider": "Ligne de séparation",
         "space": "Espace",
         "events": "Événements",
+        "registration": "Inscription",
         "unknown": "Bloc inconnu"
       },
       "library": {
@@ -407,6 +408,18 @@
           "choose": "Aucun calendrier choisi",
           "later": "Les prochains événements apparaissent ici.",
           "none": "Il n'y a pas d'événements à venir dans ce calendrier pour le moment. Sans événements, ce bloc n'apparaît pas dans l'e-mail."
+        },
+        "registration": {
+          "helper": "Chaque personne reçoit dans son e-mail son propre bouton pour s’inscrire à cet événement ou se désinscrire.",
+          "event": "Événement",
+          "eventMissing": "Choisis un événement. Sans événement, tu ne peux pas envoyer l’e-mail.",
+          "eventGone": "Cet événement n’est plus ouvert aux inscriptions. Choisis-en un autre.",
+          "text": {
+            "label": "Texte au-dessus de l’événement",
+            "helper": "Laisse vide si rien ne doit figurer au-dessus de l’événement."
+          },
+          "choose": "Aucun événement choisi",
+          "button": "S’inscrire ou se désinscrire"
         }
       },
       "button": {
@@ -2014,7 +2027,7 @@
     "list": {
       "label": "Liste",
       "edit": "Modifier la configuration de la liste",
-      "description": "Une présentation en liste d'objets BOM (p. ex. personnes, bateaux, événements)"
+      "description": "Une liste partagée à cocher, p. ex. une liste de courses pour un groupe"
     },
     "map": {
       "label": "Carte",
@@ -2166,6 +2179,10 @@
     "files": {
       "label": "Fichiers",
       "description": "Une vue enregistrée des fichiers d’un dossier"
+    },
+    "uhu-library": {
+      "label": "Bibliothèque d’aide (UHU)",
+      "description": "Guides et vidéos de la bibliothèque d’aide de «Users help users», sous forme de cartes"
     }
   },
   "sankey": {
@@ -2450,7 +2467,8 @@
     "iframeHostNotAllowed": "L'app ne peut pas afficher cette page. OpenStreetMap, YouTube et Vimeo sont autorisés.",
     "iframeHeightInvalid": "Choisis une des hauteurs.",
     "locationKeys": "Choisis les lieux dans la liste.",
-    "pinFields": "Choisis ce que montrent les épingles."
+    "pinFields": "Choisis ce que montrent les épingles.",
+    "mailRegistrations": "Un e-mail peut porter sur 20 événements au maximum."
   },
   "advent": {
     "label": "Calendrier de l'Avent",
@@ -3007,5 +3025,70 @@
     "label": "Vue de fichiers",
     "title": "Vue de fichiers",
     "subtitle": "Affiche les fichiers d'un dossier, avec des filtres fixes si tu veux."
+  },
+  "list": {
+    "label": "Liste",
+    "add": {
+      "name": "newItem",
+      "label": "Nouvelle entrée",
+      "placeholder": "Que faut-il ajouter à la liste ?",
+      "helper": "Appuie sur Entrée pour ajouter l'entrée.",
+      "button": "Ajouter"
+    },
+    "empty": "La liste est encore vide.",
+    "membersOnly": "Cette liste n'est visible que pour les membres du groupe.",
+    "doneHeader": "Terminé",
+    "clear": {
+      "label": "Retirer les entrées terminées",
+      "confirm": "Veux-tu retirer toutes les entrées terminées de la liste ?"
+    },
+    "rename": {
+      "label": "Renommer",
+      "placeholder": "Nouveau texte"
+    },
+    "delete": "Retirer",
+    "toggle": "Cocher ou rouvrir",
+    "more": "Plus d'actions",
+    "error": "Cela n'a pas fonctionné. L'entrée a peut-être été modifiée entre-temps. Essaie encore une fois.",
+    "config": {
+      "title": "Réglages de la liste",
+      "subtitle": "Qui voit la liste et ce que les membres peuvent en faire.",
+      "group": {
+        "all": "Tous les membres",
+        "helper": "Seuls les membres de ce groupe voient et modifient la liste. Sans groupe, tous les membres connectés peuvent y participer.",
+        "clear": "Tous les membres"
+      },
+      "showCompleted": {
+        "label": "Afficher les entrées terminées",
+        "helper": "Les entrées cochées restent visibles dans une section à part."
+      },
+      "allowClear": {
+        "label": "Autoriser la suppression des entrées terminées",
+        "helper": "Les membres peuvent retirer toutes les entrées terminées de la liste en un clic."
+      },
+      "changeGroup": "Si tu changes de groupe, les entrées actuelles seront supprimées. Veux-tu continuer ?",
+      "clearFailed": "La liste est enregistrée, mais les entrées de l'ancien groupe n'ont pas pu être supprimées. Le nouveau groupe ne les voit pas."
+    }
+  },
+  "uhu-library": {
+    "label": "Bibliothèque d’aide (UHU)",
+    "title": "Configuration de la bibliothèque d’aide",
+    "subtitle": "Affiche des contributions de la bibliothèque d’aide de «Users help users».",
+    "topics": {
+      "label": "Thèmes",
+      "helper": "N’affiche que les contributions sur ces thèmes. Sans sélection, tous les thèmes apparaissent."
+    },
+    "sort": {
+      "label": "Ordre",
+      "helper": "Quelles contributions viennent en premier.",
+      "newest": "Les plus récentes d’abord",
+      "best": "Les mieux notées d’abord"
+    },
+    "max": {
+      "label": "Nombre de contributions",
+      "placeholder": "6",
+      "helper": "Au maximum, ce nombre de contributions est affiché."
+    },
+    "off": "La bibliothèque d’aide n’est pas activée dans cette app. La section reste donc vide pour tout le monde."
   }
 }

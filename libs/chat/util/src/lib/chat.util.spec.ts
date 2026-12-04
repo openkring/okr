@@ -100,6 +100,12 @@ describe('filterRoomsOfTenant', () => {
       .toEqual(['!b:hs', '!c:hs', '!d:hs', '!f:hs', '!g:hs']);
   });
 
+  it('keeps a UHU DM (marker `uhu`, no club id) in every app of its members (ruling R12)', () => {
+    const uhu = [{ roomId: '!u:hs', tenants: ['uhu'] }];
+    expect(filterRoomsOfTenant(uhu, [], personKeys, 'p13').map(r => r.roomId)).toEqual(['!u:hs']);
+    expect(filterRoomsOfTenant(uhu, [], personKeys, 'scs').map(r => r.roomId)).toEqual(['!u:hs']);
+  });
+
   it('hides every unmarked group room when the tenant has no groups', () => {
     expect(filterRoomsOfTenant(rooms, [], personKeys, 'p13').map(r => r.roomId))
       .toEqual(['!d:hs', '!f:hs', '!g:hs']);

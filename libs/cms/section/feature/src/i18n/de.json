@@ -184,6 +184,7 @@
         "divider": "Trennlinie",
         "space": "Abstand",
         "events": "Anlässe",
+        "registration": "Anmeldung",
         "unknown": "Unbekannter Block"
       },
       "library": {
@@ -407,6 +408,18 @@
           "choose": "Noch kein Kalender gewählt",
           "later": "Hier stehen die nächsten Anlässe.",
           "none": "In diesem Kalender stehen zurzeit keine Anlässe an. Ohne Anlässe fehlt dieser Block in der E-Mail."
+        },
+        "registration": {
+          "helper": "Jede Person bekommt in ihrer E-Mail einen eigenen Knopf, mit dem sie sich für diesen Anlass an- oder abmeldet.",
+          "event": "Anlass",
+          "eventMissing": "Wähle einen Anlass. Ohne Anlass kannst du die E-Mail nicht senden.",
+          "eventGone": "Dieser Anlass steht nicht mehr zur Anmeldung offen. Wähle einen anderen.",
+          "text": {
+            "label": "Text über dem Anlass",
+            "helper": "Leer lassen, wenn über dem Anlass nichts stehen soll."
+          },
+          "choose": "Noch kein Anlass gewählt",
+          "button": "An- oder abmelden"
         }
       },
       "button": {
@@ -2014,7 +2027,7 @@
     "list": {
       "label": "Liste",
       "edit": "Listen-Konfiguration ändern",
-      "description": "Eine Listendarstellung von BOM-Objekten (z.B. Personen, Boote, Events)"
+      "description": "Eine gemeinsame Liste zum Abhaken, z.B. eine Einkaufsliste für eine Gruppe"
     },
     "map": {
       "label": "Karte",
@@ -2166,6 +2179,10 @@
     "files": {
       "label": "Dateien",
       "description": "Eine gespeicherte Dateiansicht eines Ordners"
+    },
+    "uhu-library": {
+      "label": "Hilfe-Bibliothek (UHU)",
+      "description": "Anleitungen und Videos aus der Hilfe-Bibliothek von «Users help users», als Karten"
     }
   },
   "sankey": {
@@ -2450,7 +2467,8 @@
     "iframeHostNotAllowed": "Diese Seite kann die App nicht anzeigen. Erlaubt sind OpenStreetMap, YouTube und Vimeo.",
     "iframeHeightInvalid": "Wähle eine der Höhen.",
     "locationKeys": "Wähle die Orte aus der Liste aus.",
-    "pinFields": "Wähle aus, was die Stecknadeln zeigen."
+    "pinFields": "Wähle aus, was die Stecknadeln zeigen.",
+    "mailRegistrations": "Eine E-Mail kann nach höchstens 20 Anlässen fragen."
   },
   "advent": {
     "label": "Adventskalender",
@@ -3007,5 +3025,70 @@
     "label": "Dateiansicht",
     "title": "Dateiansicht",
     "subtitle": "Zeigt die Dateien eines Ordners, auf Wunsch mit festen Filtern."
+  },
+  "list": {
+    "label": "Liste",
+    "add": {
+      "name": "newItem",
+      "label": "Neuer Eintrag",
+      "placeholder": "Was soll auf die Liste?",
+      "helper": "Mit der Eingabetaste fügst du den Eintrag hinzu.",
+      "button": "Hinzufügen"
+    },
+    "empty": "Die Liste ist noch leer.",
+    "membersOnly": "Diese Liste ist nur für Mitglieder der Gruppe sichtbar.",
+    "doneHeader": "Erledigt",
+    "clear": {
+      "label": "Erledigte entfernen",
+      "confirm": "Sollen alle erledigten Einträge von der Liste entfernt werden?"
+    },
+    "rename": {
+      "label": "Umbenennen",
+      "placeholder": "Neuer Text"
+    },
+    "delete": "Entfernen",
+    "toggle": "Abhaken oder wieder öffnen",
+    "more": "Weitere Aktionen",
+    "error": "Das hat leider nicht geklappt. Vielleicht wurde der Eintrag inzwischen geändert. Versuche es bitte noch einmal.",
+    "config": {
+      "title": "Listen-Konfiguration",
+      "subtitle": "Wer die Liste sieht und was die Mitglieder damit tun können.",
+      "group": {
+        "all": "Alle Mitglieder",
+        "helper": "Nur Mitglieder dieser Gruppe sehen und bearbeiten die Liste. Ohne Gruppe dürfen alle angemeldeten Mitglieder mitmachen.",
+        "clear": "Alle Mitglieder"
+      },
+      "showCompleted": {
+        "label": "Erledigte Einträge anzeigen",
+        "helper": "Abgehakte Einträge bleiben in einem eigenen Abschnitt sichtbar."
+      },
+      "allowClear": {
+        "label": "Erledigte entfernen erlauben",
+        "helper": "Mitglieder können alle erledigten Einträge mit einem Klick von der Liste nehmen."
+      },
+      "changeGroup": "Wenn du die Gruppe wechselst, werden die bisherigen Einträge gelöscht. Möchtest du fortfahren?",
+      "clearFailed": "Die Liste ist gespeichert, aber die Einträge der bisherigen Gruppe konnten nicht entfernt werden. Die neue Gruppe sieht sie nicht."
+    }
+  },
+  "uhu-library": {
+    "label": "Hilfe-Bibliothek (UHU)",
+    "title": "Hilfe-Bibliothek-Konfiguration",
+    "subtitle": "Zeigt Beiträge aus der Hilfe-Bibliothek von «Users help users».",
+    "topics": {
+      "label": "Themen",
+      "helper": "Zeigt nur Beiträge zu diesen Themen. Ohne Auswahl erscheinen alle Themen."
+    },
+    "sort": {
+      "label": "Reihenfolge",
+      "helper": "Welche Beiträge zuerst kommen.",
+      "newest": "Neueste zuerst",
+      "best": "Am besten bewertete zuerst"
+    },
+    "max": {
+      "label": "Anzahl Beiträge",
+      "placeholder": "6",
+      "helper": "So viele Beiträge werden höchstens gezeigt."
+    },
+    "off": "Die Hilfe-Bibliothek ist in dieser App nicht eingeschaltet. Die Sektion bleibt deshalb für alle leer."
   }
 }

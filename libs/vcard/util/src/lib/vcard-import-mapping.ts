@@ -8,6 +8,7 @@ import esCountries from 'i18n-iso-countries/langs/es.json';
 import { DEFAULT_COUNTRY } from '@okr/shared-constants';
 import { createFavoriteAddress } from '@okr/subject-address-util';
 import { AddressModel, OrgModel, PersonModel } from '@okr/shared-models';
+import { addressIdentity, addressValueKey } from '@okr/shared-util-core';
 
 import { DEFAULT_VCARD_IMPORT_TEXTS, fill, VcardImportTexts } from './vcard-i18n';
 import { composeImportNotes } from './vcard-import-notes';
@@ -196,4 +197,57 @@ export function toImportDraft(
     displayName: parsed.displayName,
     warnings,
   };
+}
+
+/**
+ * Drops address rows that carry the same channel value (spec 1.193): a card listing one number
+ * twice must not create two rows. Keeps input order and the first row per identity; if a dropped
+ * twin was a favourite, the kept row becomes one (on a copy, the input is never mutated). Rows
+ * without a usable identity are always kept.
+ */
+export function dedupeAddresses(addresses: readonly AddressModel[]): AddressModel[] {
+  const out: AddressModel[] = [];
+  const index = new Map<string, number>();
+  for (const address of addresses) {
+    const id = addressIdentity(address);
+    if (id === undefined) {
+      out.push(address);
+      continue;
+    }
+    const at = index.get(id);
+    if (at === undefined) {
+      index.set(id, out.length);
+      out.push(address);
+    } else if (address.isFavorite && !out[at].isFavorite) {
+      out[at] = { ...out[at], isFavorite: true };
+    }
+  }
+  return out;
+}
+
+/**
+ * The draft addresses a merged subject does not carry yet (spec 1.193 §6.1), in input order. A
+ * stored row matches on its identity, on its snapshot identity (a postal row linked to the register
+ * carries a `locationKey` the draft never has), and, for a draft without an identity (a city-only
+ * postal row, a phone fragment), on the strict value key. Duplicates within the draft count too.
+ */
+export function missingAddresses(current: readonly AddressModel[], drafts: readonly AddressModel[]): AddressModel[] {
+  const known = new Set<string>();
+  const knownValues = new Set<string>();
+  const remember = (a: AddressModel): void => {
+    for (const id of [addressIdentity(a), addressIdentity({ ...a, locationKey: '' })]) {
+      if (id !== undefined) known.add(id);
+    }
+    knownValues.add(addressValueKey(a));
+  };
+  current.forEach(remember);
+  const out: AddressModel[] = [];
+  for (const draft of drafts) {
+    const identity = addressIdentity(draft);
+    const isKnown = identity !== undefined ? known.has(identity) : knownValues.has(addressValueKey(draft));
+    if (isKnown) continue;
+    out.push(draft);
+    remember(draft);
+  }
+  return out;
 }

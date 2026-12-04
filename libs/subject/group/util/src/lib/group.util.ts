@@ -61,16 +61,19 @@ export function isAdminMember(group?: GroupModel, personKey?: string): boolean {
 }
 
 /**
- * A shallow copy of `group` without `adminKeys`, for every client write of a group document.
- * `adminKeys` is maintained only by the onGroupDocWritten trigger (Admin SDK) and firestore.rules
- * refuse any client update that changes it. A client copy can be stale (the trigger rewrote the
- * field after the doc was loaded), so the field is never sent: an `updateDoc` then leaves the
- * stored value untouched, and a create stores none (the trigger fills it).
+ * A shallow copy of `group` without the server-maintained mirrors `adminKeys` and `memberKeys`, for
+ * every client write of a group document. Both are written only by Cloud Functions (Admin SDK):
+ * `adminKeys` by the onGroupDocWritten trigger, `memberKeys` by the membership trigger and backfill
+ * (spec 1.195). firestore.rules refuse any client create that sets them and any client update that
+ * changes them. A client copy can be stale (a function rewrote the field after the doc was loaded),
+ * so the fields are never sent: an `updateDoc` then leaves the stored values untouched, and a create
+ * stores none (the functions fill them).
  * The input is not mutated.
  */
-export function stripAdminKeys(group: GroupModel): GroupModel {
+export function stripServerKeys(group: GroupModel): GroupModel {
   const copy: Partial<GroupModel> = { ...group };
   delete copy.adminKeys;
+  delete copy.memberKeys;
   return copy as GroupModel;
 }
 

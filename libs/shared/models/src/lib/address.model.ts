@@ -39,11 +39,13 @@ export class AddressModel implements OkrModel, TaggedModel {
   public notes = DEFAULT_NOTES;
 
   public tenants: string[] = DEFAULT_TENANTS;
+  public collectedBy: string[] = DEFAULT_TENANTS; // tenants that entered this value themselves (spec 1.193 D-AD-4); effective value = collectedBy ∩ tenants
   public index = DEFAULT_INDEX; // for search
   public parentKey = DEFAULT_KEY; // modelType.key, e.g. org.key for orgs or person.key for persons
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];
+    this.collectedBy = [tenantId];
   }
 }
 

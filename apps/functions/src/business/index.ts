@@ -23,6 +23,7 @@ export { listProspects, claimProspect, releaseProspect, revokeProspect } from '.
 export { submitTicket, listTickets, commentTicket, classifyTicket, triageTicket } from './ticket';
 export { submitSupportTicket, listSupportTickets, commentSupportTicket } from './ticket-client';
 import { createProspect } from './prospect';
+import { addSystemComment } from './prospect-timeline';
 
 /**
  * C3 §6 — the metering ingest. Push, never pull: a pull would mean every partner exposing an
@@ -83,9 +84,17 @@ export const pushMetering = onCall(
         continue;
       }
       await ref.update({
-        status: next.status, convertedTenantId: next.convertedTenantId, convertedAt: next.convertedAt,
+        status: next.status, stage: 'customer', convertedTenantId: next.convertedTenantId, convertedAt: next.convertedAt,
       });
       converted.push(row.prospectKey as string);
+      // Only reached on the claimed -> converted transition (`convertProspect` refuses anything else),
+      // so an idempotent re-push writes no second entry. A side write: a failure is logged and must
+      // not fail the metering call, whose data is already stored.
+      try {
+        await addSystemComment(db, PLATFORM_TENANT, snap.id, 'Tenant bezahlt');
+      } catch (err) {
+        logger.error(`pushMetering: timeline comment for prospect ${snap.id} failed`, err);
+      }
     }
 
     // 1.26 §6 follow-up (c): nothing stops a `bkg` user dropping `kring` from the partner org's

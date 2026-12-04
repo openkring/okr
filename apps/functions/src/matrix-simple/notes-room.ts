@@ -24,6 +24,7 @@ import {
   notesRoomAliasLocalpart,
   serverHostname,
   getRoomSummary,
+  fetchBotUserId,
 } from './shared';
 
 /**
@@ -89,15 +90,8 @@ export function assertNotKioskOnly(roles: Record<string, unknown> | undefined): 
   }
 }
 
-/** The Matrix id of the admin-token account (@bk2-bot). Throws when whoami fails. */
-export async function fetchBotUserId(adminToken: string): Promise<string> {
-  const who = await fetch(`${MATRIX_HOMESERVER}/_matrix/client/v3/account/whoami`, {
-    headers: { Authorization: `Bearer ${adminToken}` },
-  });
-  const userId = who.ok ? ((await who.json()) as { user_id?: string }).user_id : undefined;
-  if (!userId) throw new Error(`whoami → ${who.status}`);
-  return userId;
-}
+/** The Matrix id of the admin-token account (@bk2-bot); lives in shared.ts (cached), re-exported here. */
+export { fetchBotUserId };
 
 /** Idempotent: provision the person's account and force-join them (repairs a half-created or left room). */
 async function joinPerson(roomId: string, matrixUserId: string, personKey: string, adminToken: string): Promise<void> {

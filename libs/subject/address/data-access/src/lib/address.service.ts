@@ -1,13 +1,15 @@
 import { Injectable, inject } from "@angular/core";
+import { arrayRemove } from "firebase/firestore";
 import { Observable, map, of } from "rxjs";
 
 import { ENV } from "@okr/shared-config";
 import { FirestoreService } from "@okr/shared-data-access";
 import { AddressCollection, AddressModel, UserModel } from "@okr/shared-models";
-import { die, getSystemQuery, pickCurrentFavoritePostal } from "@okr/shared-util-core";
+import { ADDRESS_VALUE_FIELDS, die, getDeletePatch, getSystemQuery, pickCurrentFavoritePostal } from "@okr/shared-util-core";
+import { AlertService } from "@okr/shared-util-angular";
 import { I18nService } from "@okr/shared-i18n";
 
-import { getAddressIndex, getAddressValueByChannel, ManualAddressInput, normalizeAddressValue, SwissAddressHit } from "@okr/subject-address-util";
+import { getAddressIndex, getAddressValueByChannel, isOwnAddress, isSharedRow, ManualAddressInput, mustForkOnEdit, normalizeAddressValue, SwissAddressHit } from "@okr/subject-address-util";
 import { ActivityService } from '@okr/activity-data-access';
 
 import { PFX } from "./scope";
@@ -32,6 +34,7 @@ export interface RecordPostalMoveRequest {
 export class AddressService {
   private readonly env = inject(ENV);
   private readonly activityService = inject(ActivityService);
+  private readonly alertService = inject(AlertService);
   private readonly firestoreService = inject(FirestoreService);
   private readonly i18nService = inject(I18nService);
 
@@ -59,16 +62,22 @@ export class AddressService {
    * @returns an Observable of the new or existing address or undefined if the operation failed
    */
   public async create(address: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
+    const key = await this.insert(address, currentUser);
+    // the new doc's key is only known now — demote against it, not against the empty okey
+    if (key) await this.demoteOtherFavorites({ ...address, okey: key }, currentUser);
+    return key;
+  }
+
+  /** Writes a new address row without touching other rows' favorites (the fork must not demote). */
+  private async insert(address: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
     normalizeAddressValue(address);
     address.index = getAddressIndex(address);
     const key = await this.firestoreService.createModel<AddressModel>(AddressCollection, address,
       this.i18n.create_conf(), this.i18n.create_error(), currentUser);
     const payload = `${key}: ${address.addressChannel}/${getAddressValueByChannel(address)}`;
     void this.activityService.log('address', 'create', currentUser, payload);
-    // the new doc's key is only known now — demote against it, not against the empty okey
-    if (key) await this.demoteOtherFavorites({ ...address, okey: key }, currentUser);
     return key;
-}
+  }
 
  /**
    * Return an Observable of an Address by uid from the database.
@@ -88,12 +97,59 @@ export class AddressService {
   public async update(address: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
     normalizeAddressValue(address);
     address.index = getAddressIndex(address);
-    const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, address, false, 
+    // A shared row whose VALUE changes must not change for the other tenants (spec 1.193): this tenant
+    // gets its own copy and the stored row loses only this tenant. Any other edit (label, usage, tags,
+    // favorite) keeps the value, which the merge trigger would converge again, so it writes in place.
+    // The owner of the data edits the shared row itself. The decision is taken on the STORED row: the
+    // client copy may predate a merge that added another tenant. Postal rows are never forked.
+    if (address.okey && address.addressChannel !== 'postal') {
+      const stored = await this.readStored(address.okey, this.i18n.update_error());
+      // unreadable: never fall through to an in-place write, a value change would reach every tenant
+      if (!stored) return undefined;
+      if (mustForkOnEdit(stored, address, this.env.tenantId, currentUser)) {
+        return this.forkSharedRow(address, stored, currentUser);
+      }
+      // an in-place write never changes tenants: a stale copy would drop a tenant the merge trigger
+      // just added
+      address.tenants = stored.tenants;
+      // A shared row that does not fork keeps its value as stored: the identity is equal, but the
+      // normalized spelling may differ, and the rules deny a non-owner any value change on it.
+      if (isSharedRow(stored, this.env.tenantId) && !isOwnAddress(stored, currentUser)) {
+        for (const field of ADDRESS_VALUE_FIELDS) {
+          (address as unknown as Record<string, unknown>)[field] = stored[field];
+        }
+        address.index = getAddressIndex(address);
+      }
+    }
+    // provenance is server-maintained (the rules deny a client change): the merge write leaves it as stored
+    const write = { ...address, collectedBy: undefined } as unknown as AddressModel;
+    const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, write, false, 
       this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const value = getAddressValueByChannel(address);
     const payload = `${address.okey}: ${address.addressChannel} = ${value}`;
     void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
+    return key;
+  }
+
+  /**
+   * Gives this tenant its own copy of a shared row and detaches it from the stored one. Order: copy first
+   * (a failure loses nothing), then a `{ tenants }`-only patch on the stored row (no stale full-model
+   * write, which `selfDetach()` would deny), then, if the copy is a favorite, demote this tenant's other
+   * favorites (the stored row is out of the tenant's query by then). The copy is written without
+   * demoting: demoting before the detach would hit the shared row. If the detach fails the copy stays
+   * and the caller sees a failure.
+   */
+  private async forkSharedRow(edited: AddressModel, stored: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
+    const copy: AddressModel = { ...edited, okey: '', tenants: [this.env.tenantId], collectedBy: [this.env.tenantId] };
+    const key = await this.insert(copy, currentUser);
+    if (!key) return undefined;
+    const detached = await this.firestoreService.updateFields(AddressCollection, stored.okey,
+      { tenants: arrayRemove(this.env.tenantId) }, this.i18n.update_error());
+    if (!detached) return undefined;
+    void this.activityService.log('address', 'update', currentUser,
+      `${stored.okey}: forked to ${key} (${edited.addressChannel})`);
+    if (copy.isFavorite) await this.demoteOtherFavorites({ ...copy, okey: key }, currentUser);
     return key;
   }
 
@@ -112,6 +168,18 @@ export class AddressService {
       const archived = { ...address, isArchived: true, isFavorite: false };
       await this.firestoreService.updateModel<AddressModel>(AddressCollection, archived, false,
         this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    } else if (address.okey) {
+      // Detach or archive on the STORED tenants (spec 1.193): the client copy may predate a merge
+      // that added another tenant, and archiving it would hide the row from that tenant too.
+      const stored = await this.readStored(address.okey, this.i18n.delete_error());
+      if (!stored) return;
+      const patch = getDeletePatch(stored.tenants, this.env.tenantId);
+      // a system row is never deleted from a tenant (empty patch)
+      if (Object.keys(patch).length === 0) return;
+      const fields = 'tenants' in patch ? { tenants: arrayRemove(this.env.tenantId) } : patch;
+      const key = await this.firestoreService.updateFields(AddressCollection, address.okey, fields,
+        this.i18n.delete_error(), this.i18n.delete_conf());
+      if (!key) return;
     } else {
       await this.firestoreService.deleteModel<AddressModel>(AddressCollection, address,
         this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
@@ -139,10 +207,22 @@ export class AddressService {
       payload = `${address.okey}: ${address.addressChannel} = fav enabled`;
     }
     address.isFavorite = !address.isFavorite; // toggle
-    const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, address, false, conf, error, currentUser);
+    // only the flag: a full-model write of a stale copy could drop a tenant the merge trigger added
+    const key = await this.firestoreService.updateFields(AddressCollection, address.okey, { isFavorite: address.isFavorite }, error, conf);
     void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
     return key;
+  }
+
+  /**
+   * One fresh read of a row before a write that decides on it (spec 1.193). Not `read()`: its cached
+   * stream may replay a copy that predates a server-side merge. Shows `errorMessage` when the row is
+   * gone or unreadable (e.g. merged into a twin meanwhile).
+   */
+  private async readStored(okey: string, errorMessage: string): Promise<AddressModel | undefined> {
+    const stored = await this.firestoreService.readModelOnce<AddressModel>(AddressCollection, okey);
+    if (!stored) this.alertService.error(errorMessage);
+    return stored;
   }
 
   /***************************  favorite address  *************************** */

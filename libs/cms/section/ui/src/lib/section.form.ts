@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { form } from '@angular/forms/signals';
 
-import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
+import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
 import { Chips, ErrorNote, TextareaInput, TextareaInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, debugFormModel, hasRole, resolveImageStyle } from '@okr/shared-util-core';
 import { DEFAULT_LABEL, DEFAULT_NOTES, DEFAULT_TAGS } from '@okr/shared-constants';
@@ -25,6 +25,7 @@ import { ConnectionsConfiguration } from './connections-configuration';
 import { DeparturesConfiguration } from './departures-configuration';
 import { EnergyConfiguration } from './energy-configuration';
 import { CounterConfiguration } from './counter-configuration';
+import { ListConfiguration } from './list-configuration';
 import { ContactConfiguration } from './contact-configuration';
 import { FooterConfiguration } from './footer-configuration';
 import { ContractOption } from './button-action-configuration';
@@ -56,6 +57,7 @@ import { TestimonialConfiguration } from './testimonial-configuration';
 import { TilesConfiguration } from './tiles-configuration';
 import { NewsConfiguration } from './news-configuration';
 import { MarketplaceConfiguration } from './marketplace-configuration';
+import { UhuLibraryConfiguration } from './uhu-library-configuration';
 import { CtaConfiguration } from './cta-configuration';
 import { HeroLogoConfiguration } from './hero-logo-configuration';
 import { HeroConfiguration } from './hero-configuration';
@@ -70,12 +72,12 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
     IonItem, IonToggle, IonSegment, IonSegmentButton, IonLabel, IonNote, SectionAddChips,
     Chips, TextareaInput, ErrorNote,
     SectionConfiguration, EditorConfiguration, ImageStyleConfiguration, ArticleImagesConfiguration, AlbumConfiguration,
-    IframePanel, WeatherConfiguration, ConnectionsConfiguration, DeparturesConfiguration, EnergyConfiguration, CounterConfiguration, ContactConfiguration, FooterConfiguration, PeopleConfiguration, ResponsibilityConfiguration, VideoPanel,
+    IframePanel, WeatherConfiguration, ConnectionsConfiguration, DeparturesConfiguration, EnergyConfiguration, CounterConfiguration, ListConfiguration, ContactConfiguration, FooterConfiguration, PeopleConfiguration, ResponsibilityConfiguration, VideoPanel,
     ButtonConfiguration, ChatConfiguration,
     MapConfiguration, FilesConfiguration, TrackerConfiguration, TableGridConfiguration,  TableStyleConfiguration, TableHeader,
     TableBody, EventsConfiguration, CourseConfiguration, InvitationsConfiguration, ImagesConfiguration, CalendarConfiguration, ChartConfiguration,
     MemberConfiguration, RagConfiguration, FormSectionConfiguration, SankeyConfiguration, SpiderConfiguration, TocConfiguration, TestimonialConfiguration, TimelineConfiguration, AdventConfiguration,
-    AccordionConfiguration, TilesConfiguration, NewsConfiguration, MarketplaceConfiguration, CtaConfiguration, HeroConfiguration, HeroLogoConfiguration, FeedbackConfiguration, JournalMapConfiguration, JournalTrackConfiguration
+    AccordionConfiguration, TilesConfiguration, NewsConfiguration, MarketplaceConfiguration, UhuLibraryConfiguration, CtaConfiguration, HeroConfiguration, HeroLogoConfiguration, FeedbackConfiguration, JournalMapConfiguration, JournalTrackConfiguration
 ],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
@@ -499,6 +501,27 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
             />
           }
         }
+        @case('list') {
+          @if(listConfig(); as listConfig) {
+            <okr-list-config
+              [formData]="listConfig" (formDataChange)="onListConfigChange($event)"
+              [readOnly]="isReadOnly()"
+              [i18n]="i18n()"
+              [groupName]="listGroupLabel()"
+              (groupSelectClicked)="selectListGroup()"
+            />
+          }
+        }
+        @case('uhu-library') {
+          @if(uhuLibraryConfig(); as uhuLibraryConfig) {
+            <okr-uhu-library-config
+              [formData]="uhuLibraryConfig" (formDataChange)="onUhuLibraryConfigChange($event)"
+              [readOnly]="isReadOnly()"
+              [i18n]="i18n()"
+              [categoryLists]="categoryLists()"
+            />
+          }
+        }
         @case('footer') {
           @if(footerConfig(); as footerConfig) {
             <okr-footer-config
@@ -845,6 +868,14 @@ export class SectionForm {
   public readonly journalMode = input(false);
   /** contact section: the chosen organization and person, resolved from the address book by the feature layer */
   public readonly contactDetails = input<ContactDetails>({});
+  /** list section: the name of the configured group, resolved by the host from the group directory; '' = unknown */
+  public readonly listGroupName = input('');
+  /** names of groups picked in this session, so the button shows the name at once */
+  private readonly listGroupNames = signal<Record<string, string>>({});
+  protected readonly listGroupLabel = computed(() => {
+    const key = this.listConfig()?.groupKey ?? '';
+    return this.listGroupNames()[key] ?? this.listGroupName();
+  });
 
   // The per-type suite is picked at runtime from formData().type (validateSection), so the
   // bridge calls the registry through a closure; validateSection takes no field argument.
@@ -941,6 +972,8 @@ export class SectionForm {
   protected departuresConfig = computed(() => this.getDeparturesConfig());
   protected energyConfig = computed(() => this.getEnergyConfig());
   protected counterConfig = computed(() => this.getCounterConfig());
+  protected listConfig = computed(() => this.formData().type === 'list' ? (this.formData() as ListSection).properties : undefined);
+  protected uhuLibraryConfig = computed(() => this.formData().type === 'uhu-library' ? (this.formData() as UhuLibrarySection).properties : undefined);
   protected contactConfig = computed(() => this.formData().type === 'contact' ? (this.formData() as ContactSection).properties : undefined);
   protected footerConfig = computed(() => this.getFooterConfig());
   protected mapConfig = computed(() => this.getMapConfig());
@@ -1662,6 +1695,20 @@ export class SectionForm {
     }
   }
 
+  protected onListConfigChange(config: ListConfig): void {
+    const section = this.formData();
+    if (section.type === 'list') {
+      this.formData.set({ ...section, properties: config } as ListSection);
+    }
+  }
+
+  protected onUhuLibraryConfigChange(config: UhuLibraryConfig): void {
+    const section = this.formData();
+    if (section.type === 'uhu-library') {
+      this.formData.set({ ...section, properties: config } as UhuLibrarySection);
+    }
+  }
+
   protected onFooterConfigChange(config: FooterConfig): void {
     const section = this.formData();
     if (section.type === 'footer') {
@@ -1808,6 +1855,16 @@ export class SectionForm {
     const avatar = await this.modelSelectService.selectPersonAvatar('', DEFAULT_LABEL);
     const current = this.peopleConfig();
     if (avatar && current) this.onPeopleConfigChange(addPeoplePerson(current, avatar));
+  }
+
+  /** list section: the group whose members share the list */
+  public async selectListGroup(): Promise<void> {
+    const group = await this.modelSelectService.selectGroup();
+    const current = this.listConfig();
+    if (group && current) {
+      this.listGroupNames.update((names) => ({ ...names, [group.okey]: group.name }));
+      this.onListConfigChange({ ...current, groupKey: group.okey });
+    }
   }
 
   public async selectGroup(): Promise<void> {

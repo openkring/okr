@@ -7,6 +7,9 @@ import {
   getRangeQuery,
   getSystemQuery,
   SYSTEM_TENANT,
+  UHU_TENANT,
+  matrixBotUserId,
+  trustUhuMarker,
   isOwnedBy,
   pickForTenant,
   dedupeForTenant,
@@ -340,6 +343,49 @@ describe('query.util', () => {
       expect(canWriteTenant(undefined, 'scs')).toBe(false);
       expect(belongsToTenant({}, 'scs')).toBe(false);
       expect(canWriteTenant({}, 'scs')).toBe(false);
+    });
+  });
+
+  describe('trustUhuMarker — a uhu room marker counts only from our bot (ruling R12)', () => {
+    const hs = 'bkchat.etke.host';
+    const bot = matrixBotUserId(hs);
+    it('builds the bot id from the server name, none without one', () => {
+      expect(bot).toBe('@bk2-bot:bkchat.etke.host');
+      expect(matrixBotUserId('')).toBe('');
+    });
+    it('trusts no uhu marker without a bot id', () => {
+      expect(trustUhuMarker(['uhu'], '@bk2-bot:bkchat.etke.host', undefined)).toEqual([]);
+      expect(trustUhuMarker(['scs', 'uhu'], '@bk2-bot:bkchat.etke.host', '')).toEqual(['scs']);
+    });
+    it('keeps uhu when @bk2-bot of our server wrote the marker', () => {
+      expect(trustUhuMarker(['uhu'], `@bk2-bot:${hs}`, bot)).toEqual(['uhu']);
+    });
+    it('drops a uhu a person set themselves, or a bot of another server', () => {
+      expect(trustUhuMarker(['uhu'], `@anna:${hs}`, bot)).toEqual([]);
+      expect(trustUhuMarker(['scs', 'uhu'], `@anna:${hs}`, bot)).toEqual(['scs']);
+      expect(trustUhuMarker(['uhu'], '@bk2-bot:evil.example', bot)).toEqual([]);
+      expect(trustUhuMarker(['uhu'], undefined, bot)).toEqual([]);
+      expect(trustUhuMarker(['uhu'], '@bk2-bot:', matrixBotUserId(''))).toEqual([]);
+    });
+    it('leaves every other marker unchanged, whoever wrote it', () => {
+      expect(trustUhuMarker(['scs'], `@anna:${hs}`, bot)).toEqual(['scs']);
+      expect(trustUhuMarker([], undefined, bot)).toEqual([]);
+    });
+  });
+
+  // The UHU marker (spec 1.188 §12): no generic write may carry it, mirroring canWriteTenantFor in firestore.rules.
+  describe('UHU_TENANT — never writable through the generic path', () => {
+    it('denies a club document that also carries the marker', () => {
+      expect(canWriteTenant({ tenants: ['scs', UHU_TENANT] }, 'scs')).toBe(false);
+    });
+
+    it('denies a marker-only document, operator included', () => {
+      expect(canWriteTenant({ tenants: [UHU_TENANT] }, UHU_TENANT)).toBe(false);
+      expect(canWriteTenant({ tenants: [UHU_TENANT, SYSTEM_TENANT] }, 'bka', true)).toBe(false);
+    });
+
+    it('leaves a plain club document writable', () => {
+      expect(canWriteTenant({ tenants: ['scs'] }, 'scs')).toBe(true);
     });
   });
 

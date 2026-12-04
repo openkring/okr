@@ -3,7 +3,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, firstValueFrom, from, map, of, switchMap } from 'rxjs';
 import { IonContent, ModalController } from '@ionic/angular';
 
-import { ButtonSection, CategoryListModel, ContactSection, FormSection, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
+import { ButtonSection, CategoryListModel, ContactSection, FormSection, ListSection, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header} from '@okr/shared-ui';
 import { coerceBoolean, deepEqual, effectiveAcceptance, hasRole, safeStructuredClone } from '@okr/shared-util-core';
 import { ChoiceFieldOption, CourseOption, FormOption, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
@@ -155,6 +155,7 @@ import { AppStore } from '@okr/shared-feature';
             [readOnly]="isReadOnly()"
             [journalMode]="journalMode()"
             [contactDetails]="contactDetails()"
+            [listGroupName]="listGroupName()"
             (valid)="formValid.set($event)"
           />
         }
@@ -339,6 +340,11 @@ export class SectionEditModal {
     if (section?.type !== 'contact') return {};
     const config = (section as ContactSection).properties;
     return this.contactDetailsService.resolve(config?.orgKey, config?.personKey);
+  });
+  /** list section: the configured group's name, so the form shows it instead of the key */
+  protected readonly listGroupName = computed(() => {
+    const section = this.formData();
+    return section?.type === 'list' ? this.appStore.getGroup((section as ListSection).properties?.groupKey ?? '')?.name ?? '' : '';
   });
   protected formValid = signal(true);
   protected showForm = signal(true);

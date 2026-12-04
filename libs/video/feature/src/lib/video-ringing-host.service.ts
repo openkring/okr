@@ -12,6 +12,7 @@ import { recoverFromStaleChunk } from '@okr/shared-util-angular';
 import { isBrowser, isKioskOnly, warn } from '@okr/shared-util-core';
 import { FeatureStore } from '@okr/tenant-feature';
 import { VideoCallService } from '@okr/video-data-access';
+import { isUhuEnabled } from '@okr/social-uhu-util';
 import { isVideoEnabledIn, ringingCallToShow, shouldShowRinging, VIDEO_I18N_KEYS, VideoCallPass } from '@okr/video-util';
 
 import type { JitsiCallModal } from './jitsi-call.modal';
@@ -65,7 +66,10 @@ export class VideoRingingHostService {
   private readonly listener = computed<Listener | undefined>(() => {
     const user = this.appStore.currentUser();
     if (!this.appStore.fbUser() || !user?.personKey || isKioskOnly(user)) return undefined;
-    if (!this.featureStore.settled() || !isVideoEnabledIn(this.appStore.appConfig()?.enabledFeatures)) return undefined;
+    // `video` on, or `uhu` on: a UHU call (spec 1.188, O12) rings in a club without the video add-on. A club with
+    // neither is never rung — the server only starts such calls between the two parties of a UHU request.
+    const enabled = this.appStore.appConfig()?.enabledFeatures;
+    if (!this.featureStore.settled() || !(isVideoEnabledIn(enabled) || isUhuEnabled(Array.isArray(enabled) ? enabled : undefined))) return undefined;
     const tenantId = this.appStore.tenantId();
     return tenantId ? { personKey: user.personKey, tenantId } : undefined;
   }, { equal: (a, b) => a?.personKey === b?.personKey && a?.tenantId === b?.tenantId });

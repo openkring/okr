@@ -1,6 +1,6 @@
 import { Component, computed, effect, input, model, output, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCol, IonGrid, IonNote, IonRow } from '@ionic/angular';
 
 import { AddressModel, CategoryListModel, City, RoleName, UserModel } from '@okr/shared-models';
 import { CategorySelect, Checkbox, CheckboxI18n, Chips, CountrySelect, CountrySelectI18n, EmailInput, EmailInputI18n, ErrorNote, IbanInput, IbanInputI18n, TextareaInput, TextareaInputI18n, PhoneInput, PhoneInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
@@ -17,7 +17,7 @@ import { addressValidations, AddressesI18n } from '@okr/subject-address-util';
   imports: [
     CategorySelect, TextInput, CitySearch, TextareaInput, Checkbox, CountrySelect,
     EmailInput, PhoneInput, IbanInput, ErrorNote, Chips,
-    IonGrid, IonRow, IonCol, IonCard, IonCardContent
+    IonGrid, IonRow, IonCol, IonCard, IonCardContent, IonNote
   ],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
   template: `
@@ -27,6 +27,13 @@ import { addressValidations, AddressesI18n } from '@okr/subject-address-util';
     <ion-card>
       <ion-card-content class="ion-no-padding">
         <ion-grid>
+          @if (sharedHint()) {
+            <ion-row>
+              <ion-col size="12">
+                <ion-note color="medium">{{ sharedHint() }}</ion-note>
+              </ion-col>
+            </ion-row>
+          }
           @if(hasRole('admin')) {
             <ion-row>
               <ion-col size="12" size-md="6">
@@ -215,6 +222,8 @@ export class AddressForm {
   public readonly i18n = input.required<AddressesI18n>();
   public readonly formData = model.required<AddressModel>();  
   public readonly currentUser = input<UserModel>();
+  /** Set by the host when the row is shared with other tenants and not the user's own (spec 1.193). */
+  public readonly sharedHint = input('');
   public showForm = input(true);   // used for initializing the form and resetting vest validations
   public readonly allTags = input.required<string>();
   public readonly addressChannels = input.required<CategoryListModel>();

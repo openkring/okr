@@ -33,4 +33,12 @@ describe('mailProfileOf', () => {
     expect(mailProfileOf(500)).toBe(MAIL_PROFILE);
     expect(mailProfileOf(0)).toBe(MAIL_PROFILE);
   });
+
+  it('offers the Anmeldung only when the Versand may ask about events', () => {
+    expect(MAIL_PROFILE.types).toContain('registration');
+    expect(MAIL_PROFILE.columnTypes).not.toContain('registration');
+    const without = mailProfileOf(500, false);
+    expect(without.types).toEqual(MAIL_PROFILE.types.filter((type) => type !== 'registration'));
+    expect(mailProfileOf(700, false).width).toEqual({ mobile: 390, desktop: 700 });
+  });
 });

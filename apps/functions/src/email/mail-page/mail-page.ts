@@ -7,13 +7,13 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
 import { CalEventCollection, MailPageCollection, MailPageSectionCollection } from '@okr/shared-models';
 import type { CalEventModel, EmailLayoutChoice, MailPageModel } from '@okr/shared-models';
-import { DateFormat, getTodayStr, mailContentWidth, MAX_MAIL_EVENTS, publicAppOrigin, upcomingEventLines, type MailEventLine } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, mailContentWidth, mailEventLine, MAX_MAIL_EVENTS, publicAppOrigin, upcomingEventLines, type MailEventLine } from '@okr/shared-util-core';
 
 import { mailColorOf } from '../../_shared/brand-color';
 import { sanitizeEmailBody } from '../../pdf/sanitize';
 import { layoutMailWidth } from '../render-email';
 import { asLayoutChoice } from '../render-email.logic';
-import { mailCalendarKeys, renderMailContent, type MailContent } from './mail-content';
+import { mailCalendarKeys, mailRegistrationKeysOf, renderMailContent, type MailContent } from './mail-content';
 import { isReapableDraft, MAIL_PAGE_DRAFT_DAYS, mailPageRefusal } from './mail-page.logic';
 import { MailPageError, orderedMailSections, type MailSection } from './render-mail-page.logic';
 
@@ -51,7 +51,9 @@ export async function renderMailPage(tenantId: string, pageKey: string, uid: str
     return [calendarKey, upcomingEventLines(rows, today, MAX_MAIL_EVENTS)];
   };
   // only of what the page shows
-  const events = await Promise.all(mailCalendarKeys(orderedMailSections(page.sections ?? [], sections)).map(loadLines));
+  const shown = orderedMailSections(page.sections ?? [], sections);
+  const events = await Promise.all(mailCalendarKeys(shown).map(loadLines));
+  const registrations = await loadRegistrations(db, tenantId, mailRegistrationKeysOf(shown));
 
   const appConfig = (await db.collection('app-config').doc(tenantId).get()).data();
   const appOrigin = publicAppOrigin(appConfig?.['appDomain'] as string | undefined, tenantId);
@@ -59,9 +61,24 @@ export async function renderMailPage(tenantId: string, pageKey: string, uid: str
   const contentWidth = mailContentWidth(await layoutMailWidth(tenantId, layout ?? asLayoutChoice(page.layout)));
   const { default: hb } = await import('handlebars');
   const content = await renderMailContent(page.sections ?? [], sections, {
-    hb, sanitize: sanitizeEmailBody, events: Object.fromEntries(events), appOrigin, color: mailColorOf(appConfig?.['brandColor']), contentWidth,
+    hb, sanitize: sanitizeEmailBody, events: Object.fromEntries(events), registrations, appOrigin, color: mailColorOf(appConfig?.['brandColor']), contentWidth,
   });
   return { ...content, page };
+}
+
+/**
+ * The events of the Anmeldung blocks as a mail lists them, by key: only those of this tenant. One that is gone or foreign is left
+ * out (its block then shows no event); whether an event may still be answered is `sendMailing`'s check, not the renderer's.
+ */
+async function loadRegistrations(db: Firestore, tenantId: string, keys: string[]): Promise<Record<string, MailEventLine>> {
+  if (keys.length === 0) return {};
+  const snaps = await db.getAll(...keys.map((key) => db.collection(CalEventCollection).doc(key)));
+  const out: Record<string, MailEventLine> = {};
+  for (const snap of snaps) {
+    const event = snap.data() as CalEventModel | undefined;
+    if (event?.tenants?.includes(tenantId)) out[snap.id] = mailEventLine(event);
+  }
+  return out;
 }
 
 /** Nightly: deletes drafts that were never sent and not edited for 30 days (`changedAt`, else `createdAt`). */

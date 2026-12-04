@@ -195,10 +195,8 @@
       "skipped": "No va en la carta, porque no es un PDF:"
     },
     "events": {
-      "label": "Eventos",
-      "placeholder": "Elige eventos a los que los destinatarios pueden apuntarse",
-      "reach_warning": "{count} destinatarios no están en el grupo de «{eventName}» y aun así pueden apuntarse con el enlace.",
-      "remove": "Quitar el evento"
+      "gone": "Un bloque de inscripción pregunta por un evento que ya no admite inscripciones. Elige otro en el bloque.",
+      "reach_warning": "{count} destinatarios no están en el grupo de «{eventName}» y aun así pueden apuntarse con el enlace."
     },
     "post": {
       "title": "Correo postal",
@@ -423,7 +421,8 @@
       "title": "Entrega",
       "empty": "Nadie por este canal.",
       "unknown_person": "Persona desconocida",
-      "household": "Hogar"
+      "household": "Hogar",
+      "prospect": "Interesado"
     },
     "events": {
       "title": "Respuestas",
@@ -458,6 +457,7 @@
     },
     "action": {
       "person": "Ver persona",
+      "prospect": "Abrir interesado",
       "call": "Llamar",
       "email": "Escribir correo",
       "log": "Registro de envío",
