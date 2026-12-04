@@ -3762,7 +3762,10 @@ seed("users/uidLO", {"tenants": ["un"], "roles": {}, "firstName": "LO", "personK
 seed("uhu-helpers/pLA", uhu_helper(personKey="pLA", displayName="L A.", isArchived=True))
 seed("uhu-helpers/pLO", uhu_helper(personKey="pLO", displayName="L O."))
 LA, LN, LO = (jwt(u) for u in ("uidLA", "uidLN", "uidLO"))
-LIB_STAMP = "20261204100000"
+# a stamp of "now" (UTC; never past the request.time + 1 day bound of the rules)
+import datetime as _dt
+LIB_STAMP = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%d%H%M%S")
+LIB_FUTURE = "99991231235959"
 def uhu_entry(**extra):
     d = {"tenants": ["uhu"], "isArchived": False, "index": "", "tags": "", "kind": "guide", "title": "Serien im Kalender",
          "summary": "So legst du eine Serie an.", "body": "<p>Text</p>", "videoUrl": "", "videoDocumentKey": "",
@@ -3778,6 +3781,15 @@ seed("uhu-library/eHidden", uhu_entry(state="hidden", publishedAt="2026120112000
 seed("uhu-library/eArch", uhu_entry(state="published", publishedAt="20261201120000"))
 seed("uhu-library/eLA", uhu_entry(authorPersonKey="pLA", authorName="L A."))
 seed("uhu-library/eLO", uhu_entry(authorPersonKey="pLO", authorName="L O."))
+seed("uhu-library/eDraft2", uhu_entry())
+seed("uhu-library/eArchPub", uhu_entry(state="published", publishedAt="20261201120000", isArchived=True))
+seed("uhu-library/eHidden2", uhu_entry(state="hidden", publishedAt="20261201120000"))
+seed("uhu-library/eLAPub", uhu_entry(authorPersonKey="pLA", authorName="L A.", state="published", publishedAt="20261201120000"))
+seed("uhu-library/eLAArc", uhu_entry(authorPersonKey="pLA", authorName="L A."))
+seed("uhu-library/eLOPub", uhu_entry(authorPersonKey="pLO", authorName="L O.", state="published", publishedAt="20261201120000"))
+seed("users/uidLD", {"tenants": ["ua"], "roles": {}, "firstName": "LD", "personKey": "pLD"})
+seed("uhu-helpers/pLD", uhu_helper(personKey="pLD", displayName="L D."))
+LD = jwt("uidLD")
 # the two queries of UhuLibraryService: listPublished() and listMine(personKey)
 LIB_PUBLISHED = [("tenants", "ARRAY_CONTAINS", "uhu"), ("state", "EQUAL", "published"), ("isArchived", "EQUAL", False)]
 def lib_mine(pk):
@@ -3843,6 +3855,47 @@ def test_uhu_library_archive_not_delete():
             and _uhu_patch("uhu-library/eArch", {"isArchived": True, "updatedAt": LIB_STAMP}, UA)
             and not _uhu_patch("uhu-library/eArch", {"isArchived": False}, UA)
             and not _uhu_create("uhu-library", "eArc", uhu_entry(isArchived=True), UA))
+# fix round 1 — a moderation-archived helper cannot delete the profile (and re-create a fresh one to publish again)
+def test_uhu_library_archived_helper_cannot_delete_profile():
+    return (not req(DELETE, "uhu-helpers/pLA", token=LA) in (200, 204)
+            and req(DELETE, "uhu-helpers/pLD", token=LD) in (200, 204))       # a non-archived helper still can
+# publishedAt cannot pin an entry atop listPublished: bounded by request.time + 1 day, then fixed
+def test_uhu_library_published_at_not_gameable():
+    return (not _uhu_create("uhu-library", "eFut", uhu_entry(state="published", publishedAt=LIB_FUTURE), UA)
+            and not _uhu_patch("uhu-library/eDraft2", {"state": "published", "publishedAt": LIB_FUTURE, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)   # bump
+            and _uhu_patch("uhu-library/eDraft2", {"state": "published", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eDraft2", {"publishedAt": "20261201120000"}, UA))
+# authorName is the author's 1LS profile displayName (no impersonation on the shared list)
+def test_uhu_library_author_name_from_profile():
+    return (not _uhu_create("uhu-library", "eName", uhu_entry(authorName="Kring Team"), UA)
+            and not _uhu_patch("uhu-library/ePub", {"authorName": "Kring Team"}, UA))
+# an archived entry is the author's (and the operator's) only, and stays archived
+def test_uhu_library_archived_entry_private():
+    return (not _uhu_get("uhu-library/eArchPub", UC) and _uhu_get("uhu-library/eArchPub", UA)
+            and _uhu_get("uhu-library/eArchPub", OP)
+            and not _uhu_patch("uhu-library/eArchPub", {"isArchived": False, "updatedAt": LIB_STAMP}, UA))
+# withdraw (revDSG) is always open to the author: archived profile, UHU off, hidden entry — never to published
+def test_uhu_library_withdraw_always_allowed():
+    return (_uhu_patch("uhu-library/eLAPub", {"state": "draft", "updatedAt": LIB_STAMP}, LA)
+            and _uhu_patch("uhu-library/eLAArc", {"isArchived": True, "updatedAt": LIB_STAMP}, LA)
+            and _uhu_patch("uhu-library/eLOPub", {"isArchived": True, "state": "draft", "updatedAt": LIB_STAMP}, LO)
+            and _uhu_patch("uhu-library/eHidden2", {"isArchived": True, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eHidden2", {"state": "draft", "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eLAPub", {"state": "published", "updatedAt": LIB_STAMP}, LA)
+            and not _uhu_patch("uhu-library/eLOPub", {"isArchived": False, "updatedAt": LIB_STAMP}, LO)
+            and not _uhu_patch("uhu-library/eLAPub", {"state": "draft", "title": "Neu", "updatedAt": LIB_STAMP}, LA)
+            and not _uhu_patch("uhu-library/ePub2", {"isArchived": True, "updatedAt": LIB_STAMP}, UC))   # not the author
+# sizes, types and the field list
+def test_uhu_library_sizes_and_fields():
+    return (not _uhu_create("uhu-library", "eBig", uhu_entry(body="x" * 20001), UA)
+            and not _uhu_create("uhu-library", "eTit", uhu_entry(title="x" * 81), UA)
+            and not _uhu_create("uhu-library", "eSum", uhu_entry(summary="x" * 301), UA)
+            and not _uhu_create("uhu-library", "eVid", uhu_entry(videoUrl="x" * 501), UA)
+            and not _uhu_create("uhu-library", "eTyp", uhu_entry(title=5), UA)
+            and not _uhu_create("uhu-library", "eExtra", uhu_entry(isFeatured=True), UA)
+            and not _uhu_patch("uhu-library/ePub", {"body": "x" * 20001}, UA)
+            and _uhu_create("uhu-library", "eMax", uhu_entry(body="x" * 20000, title="x" * 80, summary="x" * 300), UA))
 # shape: tenants exactly ['uhu'], StoreDateTime stamps, publishedAt set once published, allowKringReuse a bool
 def test_uhu_library_shape():
     return (not _uhu_create("uhu-library", "eS1", uhu_entry(tenants=["uhu", "ua"]), UA)

@@ -1952,7 +1952,9 @@ service cloud.firestore {
                         || isOperator());
       allow create: if uhuHelperCreateOk(id);
       allow update: if uhuHelperUpdateOk();
-      allow delete: if callerPersonKey() != '' && resource.data.personKey == callerPersonKey();
+      // Not while archived by moderation: delete + re-create would shed the archive (and re-open the library).
+      allow delete: if callerPersonKey() != '' && resource.data.personKey == callerPersonKey()
+                      && resource.data.get('isArchived', false) == false;
     }
     // Requests: created and accepted only by callables (sendUhuRequest / acceptUhuRequest). Lists always
     // filter by requesterPersonKey or helperPersonKey == the caller, which this rule proves.
@@ -2026,48 +2028,84 @@ service cloud.firestore {
       allow create: if uhuReportCreateOk();
       allow update, delete: if false;
     }
-    // Help library (phase B, spec 1.188 §6.4, §10; matrix rows L1–L8). An entry is a 1LS doc (tenants exactly
-    // ['uhu']) written by its author, who must hold a non-archived 1LS profile (uhu-helpers/<pk>, helperDocId).
-    // Free only (price 0). Counters (thanks, ratings) and the moderation state 'hidden' are set by functions
-    // (Admin SDK) only. Stamps are StoreDateTimes (zurichStoreDateTime, yyyyMMddHHmmss); publishedAt may be ''
-    // only on a draft. The author archives (isArchived false → true) instead of deleting.
+    // Help library (phase B, spec 1.188 §6.4, §10; matrix rows L1–L11). An entry is a 1LS doc (tenants exactly
+    // ['uhu']) written by its author, who must hold a non-archived 1LS profile (uhu-helpers/<pk>, helperDocId) and
+    // carries that profile's displayName as authorName. Free only (price 0). Counters (thanks, ratings) and the
+    // moderation state 'hidden' are set by functions (Admin SDK) only. Stamps are StoreDateTimes
+    // (zurichStoreDateTime, yyyyMMddHHmmss); publishedAt is '' only on a draft, set once and never later than one
+    // day after request.time (no pinning atop listPublished). The author archives (isArchived false → true)
+    // instead of deleting, and may always withdraw (uhuLibraryWithdrawOk).
     function uhuIsStamp(v) {
       return v is string && v.matches('[0-9]{14}');
+    }
+    // request.time + 1 day as a yyyyMMddHHmmss number (UTC; a Zurich wall-clock stamp is at most 2 h ahead).
+    function uhuStampBound() {
+      let t = request.time + duration.value(1, 'd');
+      return t.year() * 10000000000 + t.month() * 100000000 + t.day() * 1000000 + t.hours() * 10000
+             + t.minutes() * 100 + t.seconds();
+    }
+    // publishedAt: once stored non-empty it stays; otherwise '' on a draft, or a stamp not past the bound.
+    function uhuLibraryPublishedAtOk(d, before) {
+      return (before != '' && d.publishedAt == before)
+             || (before == '' && ((d.publishedAt == '' && d.state == 'draft')
+                                  || (uhuIsStamp(d.publishedAt) && int(d.publishedAt) <= uhuStampBound())));
     }
     // The checks create and update share on the new doc; `ts` / `pk` are bound once by the caller.
     function uhuLibraryAuthorOk(d, ts, pk) {
       let h = get(/databases/$(database)/documents/uhu-helpers/$(pk)).data;
       return uhuCallerFor(ts) && uhuEnabledFor(ts) && pk != '' && d.authorPersonKey == pk
-             && h.level == '1ls' && h.get('isArchived', false) == false
+             && h.level == '1ls' && h.get('isArchived', false) == false && d.authorName == h.displayName
+             && d.keys().hasOnly(['tenants', 'isArchived', 'index', 'tags', 'kind', 'title', 'summary', 'body',
+                  'videoUrl', 'videoDocumentKey', 'topicKeys', 'language', 'kringVersion', 'authorPersonKey',
+                  'authorName', 'state', 'price', 'allowKringReuse', 'thanksCount', 'ratingCount', 'ratingSum',
+                  'createdAt', 'publishedAt', 'updatedAt'])
              && isUhuShared(d) && d.state in ['draft', 'published'] && d.price == 0
              && d.allowKringReuse is bool && uhuIsStamp(d.createdAt) && uhuIsStamp(d.updatedAt)
-             && (uhuIsStamp(d.publishedAt) || (d.publishedAt == '' && d.state == 'draft'));
+             && d.title is string && d.title.size() <= 80 && d.summary is string && d.summary.size() <= 300
+             && d.body is string && d.body.size() <= 20000 && d.videoUrl is string && d.videoUrl.size() <= 500;
     }
     function uhuLibraryCreateOk() {
       let d = request.resource.data;
       return uhuLibraryAuthorOk(d, callerTenants(), callerPersonKey()) && uhuCountersZero(d)
-             && d.isArchived == false;
+             && d.isArchived == false && uhuLibraryPublishedAtOk(d, '');
     }
-    // Neither side 'hidden'; author, createdAt and counters as stored; isArchived unchanged or false → true.
-    function uhuLibraryUpdateOk() {
+    // Full edit: neither side 'hidden'; author, createdAt and counters as stored; isArchived unchanged or
+    // false → true; publishedAt per uhuLibraryPublishedAtOk. `pk` is the caller, bound by uhuLibraryEditOk.
+    function uhuLibraryUpdateOk(pk) {
       let d = request.resource.data;
-      let pk = callerPersonKey();
-      return resource.data.authorPersonKey == pk && resource.data.state != 'hidden'
+      return resource.data.state != 'hidden'
              && uhuLibraryAuthorOk(d, callerTenants(), pk)
              && !d.diff(resource.data).affectedKeys().hasAny(['authorPersonKey', 'createdAt', 'thanksCount',
                   'ratingCount', 'ratingSum'])
-             && (d.isArchived == resource.data.isArchived || d.isArchived == true);
+             && (d.isArchived == resource.data.isArchived || d.isArchived == true)
+             && uhuLibraryPublishedAtOk(d, resource.data.publishedAt);
     }
-    // Read: a published entry by every UHU reader, a draft or hidden entry by its author only, any entry by the
-    // operator (moderation, §16). `hasAny(['uhu'])` rather than isUhuShared so that `tenants array-contains 'uhu'`
-    // proves it for a list (writes keep tenants exactly ['uhu']). listPublished carries `state == 'published'`,
-    // listMine `authorPersonKey == me`.
+    // Withdraw (revDSG: a person can always take down their own content): archive and/or published → draft,
+    // also with an archived profile or UHU switched off. A hidden entry stays hidden but may be archived.
+    function uhuLibraryWithdrawOk() {
+      let d = request.resource.data;
+      let before = resource.data;
+      return d.diff(before).affectedKeys().hasOnly(['isArchived', 'state', 'updatedAt'])
+             && (d.isArchived == before.isArchived || d.isArchived == true)
+             && (d.state == before.state || (before.state == 'published' && d.state == 'draft'))
+             && uhuIsStamp(d.updatedAt);
+    }
+    // Every update is by the stored author: a withdraw, or a full edit under the create checks.
+    function uhuLibraryEditOk() {
+      let pk = callerPersonKey();
+      return pk != '' && resource.data.authorPersonKey == pk && (uhuLibraryWithdrawOk() || uhuLibraryUpdateOk(pk));
+    }
+    // Read: a published, non-archived entry by every UHU reader; anything else by its author only; any entry by
+    // the operator (moderation, §16). `hasAny(['uhu'])` rather than isUhuShared so that `tenants array-contains
+    // 'uhu'` proves it for a list (writes keep tenants exactly ['uhu']). listPublished carries
+    // `state == 'published'` and `isArchived == false`, listMine `authorPersonKey == me`.
     match /uhu-library/{id} {
       allow read: if (uhuReaderOk() && resource.data.tenants.hasAny(['uhu'])
-                      && (resource.data.state == 'published' || resource.data.authorPersonKey == callerPersonKey()))
+                      && ((resource.data.state == 'published' && resource.data.isArchived == false)
+                          || resource.data.authorPersonKey == callerPersonKey()))
                     || isOperator();
       allow create: if uhuLibraryCreateOk();
-      allow update: if uhuLibraryUpdateOk();
+      allow update: if uhuLibraryEditOk();
       allow delete: if false;
     }
     // Functions-only (Admin SDK): pending ratings and the «already rated» marks.
