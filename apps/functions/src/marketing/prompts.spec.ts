@@ -48,6 +48,14 @@ describe('buildSummaryPrompt', () => {
   });
 });
 
+describe('contact data in name, tags and source', () => {
+  it('is stripped too', () => {
+    const prompt = buildSummaryPrompt(prospect({ name: 'Club info@club.ch', tags: 'tel 044 111 22 33', source: 'mail von x@y.ch' }), []);
+    expect(prompt).not.toMatch(/\S+@\S+/);
+    expect(prompt).not.toContain('044 111 22 33');
+  });
+});
+
 describe('buildFollowUpPrompt', () => {
   it('uses «Sie» for a kmu prospect', () => {
     const prompt = buildFollowUpPrompt(prospect({ segment: 'kmu' }), [], 'after-demo');

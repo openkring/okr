@@ -32,6 +32,7 @@ const USER_AGENT = 'openkring-marketing-agent/1.0';
 /** Product token matched against `User-agent:` lines in robots.txt. */
 const ROBOTS_TOKEN = 'openkring';
 export const READ_ERROR = 'Die Website konnte nicht gelesen werden.';
+export const TOO_LARGE_ERROR = 'Die Seite ist zu gross, um gelesen zu werden.';
 
 export interface WebsiteDeps {
   fetch: typeof gatewayFetch;
@@ -144,16 +145,33 @@ export function isAllowedByRobots(robotsTxt: string, path: string, agent = ROBOT
   return best ? best.allow : true;
 }
 
+/** True when `err` or one of its causes is axios aborting on `maxContentLength`. */
+function isTooLarge(err: unknown): boolean {
+  let cur: unknown = err;
+  for (let i = 0; i < 4 && cur; i++) {
+    if (/maxContentLength/i.test(String((cur as { message?: unknown }).message ?? ''))) return true;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 function readError(err: unknown): HttpsError {
   const reason = (err as HttpsError | undefined)?.details as { reason?: string } | undefined;
   if (err instanceof HttpsError && reason?.reason === 'blocked') {
     return new HttpsError('failed-precondition', READ_ERROR, { reason: 'blocked' });
   }
+  if (isTooLarge(err)) return new HttpsError('failed-precondition', TOO_LARGE_ERROR, { reason: 'too-large' });
   return new HttpsError('unavailable', READ_ERROR, { reason: 'unreachable' });
 }
 
-/** The html of one page under the guards; a body over 1 MB is cut. */
-export async function fetchPage(url: string, deps: Pick<WebsiteDeps, 'fetch' | 'lookup'>): Promise<string> {
+export interface FetchedPage {
+  html: string;
+  /** The URL actually served, after redirects. */
+  finalUrl: string;
+}
+
+/** The html of one page under the guards (a body over 1 MB is cut) and the URL served after redirects. */
+export async function fetchPage(url: string, deps: Pick<WebsiteDeps, 'fetch' | 'lookup'>): Promise<FetchedPage> {
   let res: Awaited<ReturnType<typeof relayFetch>>;
   try {
     res = await relayFetch(url, {
@@ -173,7 +191,7 @@ export async function fetchPage(url: string, deps: Pick<WebsiteDeps, 'fetch' | '
     throw new HttpsError('failed-precondition', READ_ERROR, { reason: 'content-type' });
   }
   const body = typeof res.data === 'string' ? res.data : String(res.data ?? '');
-  return body.length > WEB_PAGE_MAX_BYTES ? body.slice(0, WEB_PAGE_MAX_BYTES) : body;
+  return { html: body.length > WEB_PAGE_MAX_BYTES ? body.slice(0, WEB_PAGE_MAX_BYTES) : body, finalUrl: res.finalUrl || url };
 }
 
 /** The site's robots.txt, or '' when there is none or it cannot be read (= everything allowed). */
@@ -210,12 +228,16 @@ export async function readWebsite(rawUrl: string, ctx: GatewayContext, deps: Web
   if (!isAllowedByRobots(robots, pathOf(url))) {
     throw new HttpsError('failed-precondition', READ_ERROR, { reason: 'robots' });
   }
-  const html = await fetchPage(url, deps);
+  const { html, finalUrl } = await fetchPage(url, deps);
   const pages: WebsitePage[] = [{ url, text: pageText(html) }];
-  for (const sub of pickSubpages(html, url)) {
-    if (!isAllowedByRobots(robots, pathOf(sub))) continue;
+  // after a redirect (verein.ch → www.verein.ch, http → https) links resolve against the page served,
+  // and the subpages answer to that host's robots.txt
+  const servedOrigin = new URL(finalUrl).origin;
+  const subRobots = servedOrigin === new URL(url).origin ? robots : await fetchRobots(servedOrigin, deps);
+  for (const sub of pickSubpages(html, finalUrl)) {
+    if (!isAllowedByRobots(subRobots, pathOf(sub))) continue;
     try {
-      pages.push({ url: sub, text: pageText(await fetchPage(sub, deps)) });
+      pages.push({ url: sub, text: pageText((await fetchPage(sub, deps)).html) });
     } catch {
       // a missing «Kontakt» page is no reason to fail the whole read
       logger.info('marketingAgent: subpage skipped', { host: new URL(sub).hostname });

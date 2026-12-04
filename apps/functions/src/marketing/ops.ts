@@ -28,7 +28,15 @@ import {
 import { normaliseUrl, readWebsite } from './website';
 
 export const MARKETING_PROVIDER_ID = 'marketing-agent';
-/** D12: 5–10 calls per month for `kring`; the cap is 10. Per provider = per tenant while only `kring` uses it. */
+
+/**
+ * Monthly counter id per tenant (`_apiQuota/marketing-agent:<tenantId>_<month>`): any tenant admin can
+ * create a prospect, so a provider-wide counter would let one tenant use up another's calls.
+ */
+export function monthlyQuotaId(tenantId: string): string {
+  return `${MARKETING_PROVIDER_ID}:${tenantId}`;
+}
+/** D12: 5–10 calls per month for `kring`; the cap is 10 per tenant and month. */
 export const MARKETING_MONTHLY_CAP = 10;
 export const MARKETING_WINDOW: WindowLimit = { limit: 5, windowMs: 10 * 60_000 };
 export const TIMELINE_LIMIT = 20;
@@ -88,18 +96,23 @@ export function makeRealDeps(apiKey: () => string): MarketingDeps {
 
 type Op = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite';
 
+/** Every op response carries the calls left this month for the caller's tenant (after this call). */
+export interface QuotaLeft {
+  quotaLeft: number;
+}
+
 export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
-  /** Window, then the monthly cap; both before any upstream work. */
-  async function checkQuota(caller: AgentCaller): Promise<GatewayContext> {
+  /** Window, then the tenant's monthly cap; both before any upstream work. Returns the count used so far. */
+  async function checkQuota(caller: AgentCaller): Promise<{ ctx: GatewayContext; used: number }> {
     const ctx: GatewayContext = { tenantId: caller.tenantId, uid: caller.uid, isAdmin: true };
     await deps.checkWindow(MARKETING_PROVIDER_ID, ctx, MARKETING_WINDOW);
-    const used = await deps.getMonthlyCount(MARKETING_PROVIDER_ID, deps.now());
+    const used = await deps.getMonthlyCount(monthlyQuotaId(caller.tenantId), deps.now());
     if (used >= MARKETING_MONTHLY_CAP) {
       throw new HttpsError('resource-exhausted', 'Das Kontingent des Assistenten für diesen Monat ist aufgebraucht.', {
         used, cap: MARKETING_MONTHLY_CAP,
       });
     }
-    return ctx;
+    return { ctx, used };
   }
 
   async function generate(prompt: string, schema?: Schema): Promise<string> {
@@ -111,10 +124,10 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
     }
   }
 
-  /** After a successful op: count it, then write the audit row (best-effort). */
-  async function finish(caller: AgentCaller, op: Op): Promise<void> {
+  /** After a successful op: count it, write the audit row (best-effort); returns the calls left this month. */
+  async function finish(caller: AgentCaller, op: Op, used: number): Promise<number> {
     const nowMs = deps.now();
-    await deps.incrementMonthlyCount(MARKETING_PROVIDER_ID, nowMs);
+    await deps.incrementMonthlyCount(monthlyQuotaId(caller.tenantId), nowMs);
     const timestamp = getTodayStr(DateFormat.StoreDateTime);
     try {
       await deps.writeActivity({
@@ -131,20 +144,21 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
     } catch (err) {
       logger.error('marketingAgent: could not write activity', err);
     }
+    return Math.max(0, MARKETING_MONTHLY_CAP - (used + 1));
   }
 
   return {
-    summarize: async (request: CallableRequest<{ prospectKey?: unknown }>): Promise<{ summary: string }> => {
+    summarize: async (request: CallableRequest<{ prospectKey?: unknown }>): Promise<{ summary: string } & QuotaLeft> => {
       const caller = await loadAgentCaller(request, request.data?.prospectKey, deps);
-      await checkQuota(caller);
+      const { used } = await checkQuota(caller);
       const timeline = await deps.readTimeline(caller.tenantId, caller.prospect.okey);
       const summary = (await generate(buildSummaryPrompt(caller.prospect, timeline))).trim();
       if (!summary) throw new HttpsError('internal', 'Die Antwort des Assistenten war leer. Versuch es nochmals.');
-      await finish(caller, 'summarize');
-      return { summary };
+      const quotaLeft = await finish(caller, 'summarize', used);
+      return { summary, quotaLeft };
     },
 
-    draftFollowUp: async (request: CallableRequest<{ prospectKey?: unknown; kind?: unknown; hint?: unknown }>): Promise<FollowUpDraft> => {
+    draftFollowUp: async (request: CallableRequest<{ prospectKey?: unknown; kind?: unknown; hint?: unknown }>): Promise<FollowUpDraft & QuotaLeft> => {
       const caller = await loadAgentCaller(request, request.data?.prospectKey, deps);
       const kind = request.data?.kind;
       if (typeof kind !== 'string' || !FOLLOW_UP_KINDS.includes(kind as FollowUpKind)) {
@@ -153,26 +167,26 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
       const rawHint = request.data?.hint;
       if (rawHint !== undefined && rawHint !== null && typeof rawHint !== 'string') throw new HttpsError('invalid-argument', 'hint: text');
       const hint = typeof rawHint === 'string' ? rawHint.slice(0, HINT_MAX) : undefined;
-      await checkQuota(caller);
+      const { used } = await checkQuota(caller);
       const timeline = await deps.readTimeline(caller.tenantId, caller.prospect.okey);
       const raw = await generate(buildFollowUpPrompt(caller.prospect, timeline, kind as FollowUpKind, hint), FOLLOW_UP_SCHEMA);
       const draft = parseFollowUpResponse(raw);
-      await finish(caller, 'draftFollowUp');
-      return draft;
+      const quotaLeft = await finish(caller, 'draftFollowUp', used);
+      return { ...draft, quotaLeft };
     },
 
-    enrichFromWebsite: async (request: CallableRequest<{ prospectKey?: unknown; url?: unknown }>): Promise<EnrichDraft> => {
+    enrichFromWebsite: async (request: CallableRequest<{ prospectKey?: unknown; url?: unknown }>): Promise<EnrichDraft & QuotaLeft> => {
       const caller = await loadAgentCaller(request, request.data?.prospectKey, deps);
       if (typeof request.data?.url !== 'string' || request.data.url.trim() === '') {
         throw new HttpsError('invalid-argument', 'Bitte gib eine Website-Adresse an.');
       }
       const url = normaliseUrl(request.data.url);
-      const ctx = await checkQuota(caller);
+      const { ctx, used } = await checkQuota(caller);
       const pages = await deps.readWebsite(url, ctx);
       const raw = await generate(buildEnrichPrompt(caller.prospect, pages), ENRICH_SCHEMA);
       const draft = parseEnrichResponse(raw, url);
-      await finish(caller, 'enrichFromWebsite');
-      return draft;
+      const quotaLeft = await finish(caller, 'enrichFromWebsite', used);
+      return { ...draft, quotaLeft };
     },
   };
 }

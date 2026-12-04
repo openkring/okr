@@ -179,7 +179,8 @@ export async function relayFetch(url: string, opts: RelayFetchOptions): Promise<
     }
     const status = axios.isAxiosError(err) ? err.response?.status : (err as { response?: { status?: number } })?.response?.status;
     logger.warn('newsCenter: upstream failed', { host, status: status ?? null });
-    throw new Error(`newsCenter upstream ${status ?? 'unreachable'}`);
+    // the axios error rides along as `cause` (e.g. maxContentLength) without changing the message
+    throw Object.assign(new Error(`newsCenter upstream ${status ?? 'unreachable'}`), { cause: err });
   }
 }
 

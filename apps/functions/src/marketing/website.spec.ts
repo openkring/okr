@@ -10,14 +10,17 @@ vi.mock('firebase-admin/firestore', () => ({ getFirestore: vi.fn() }));
 const publicDns = async () => ['93.184.216.34'];
 const ctx = { tenantId: 'kring', uid: 'u1', isAdmin: true };
 
-type Page = { data: string; contentType?: string; status?: number };
+type Page = { data: string; contentType?: string; status?: number; finalUrl?: string };
 
 function deps(pages: Record<string, Page | Error>, cached: unknown = null) {
   const fetch = vi.fn(async (url: string) => {
     const page = pages[url];
     if (!page) throw Object.assign(new Error('404'), { response: { status: 404 } });
     if (page instanceof Error) throw page;
-    return { data: page.data, headers: { 'content-type': page.contentType ?? 'text/html; charset=utf-8' }, status: page.status ?? 200 };
+    return {
+      data: page.data, headers: { 'content-type': page.contentType ?? 'text/html; charset=utf-8' }, status: page.status ?? 200,
+      request: page.finalUrl ? { res: { responseUrl: page.finalUrl } } : undefined,
+    };
   });
   const readCache = vi.fn(async () => cached);
   const writeCache = vi.fn(async () => undefined);
@@ -92,8 +95,20 @@ describe('fetchPage', () => {
   it('cuts a body over 1 MB', async () => {
     const big = '<p>' + 'a'.repeat(WEB_PAGE_MAX_BYTES + 5000) + '</p>';
     const { d } = deps({ 'https://verein.ch/': { data: big } });
-    const html = await fetchPage('https://verein.ch/', d);
+    const { html } = await fetchPage('https://verein.ch/', d);
     expect(html.length).toBe(WEB_PAGE_MAX_BYTES);
+  });
+
+  it('maps an axios maxContentLength abort to a «too large» reason', async () => {
+    const { d } = deps({ 'https://verein.ch/': new Error('maxContentLength size of 2097152 exceeded') });
+    await expect(fetchPage('https://verein.ch/', d)).rejects.toMatchObject({
+      code: 'failed-precondition', message: 'Die Seite ist zu gross, um gelesen zu werden.', details: { reason: 'too-large' },
+    });
+  });
+
+  it('reports the URL served after redirects', async () => {
+    const { d } = deps({ 'https://verein.ch/': { data: '<p>x</p>', finalUrl: 'https://www.verein.ch/home' } });
+    expect((await fetchPage('https://verein.ch/', d)).finalUrl).toBe('https://www.verein.ch/home');
   });
 });
 
@@ -128,6 +143,19 @@ describe('readWebsite', () => {
       'https://verein.ch/': { data: main },
     });
     await expect(readWebsite('https://verein.ch/', ctx, d)).rejects.toMatchObject({ details: { reason: 'robots' } });
+  });
+
+  it('resolves subpages against the redirected base and its robots.txt', async () => {
+    // /impressum is picked first and refused by the served host's robots.txt; https://verein.ch/kontakt is another host now
+    const page = '<a href="/impressum">I</a><a href="https://verein.ch/kontakt">alt</a><a href="kontakt">Kontakt</a>';
+    const { d, fetch } = deps({
+      'https://verein.ch/': { data: page, finalUrl: 'https://club.example.ch/de/' },
+      'https://club.example.ch/robots.txt': { data: 'User-agent: *\nDisallow: /impressum', contentType: 'text/plain' },
+      'https://club.example.ch/de/kontakt': { data: '<p>Kontakt</p>' },
+    });
+    const pages = await readWebsite('https://verein.ch/', ctx, d);
+    expect(pages.map((p) => p.url)).toEqual(['https://verein.ch/', 'https://club.example.ch/de/kontakt']);
+    expect(fetch).toHaveBeenCalledWith('https://club.example.ch/robots.txt', expect.anything());
   });
 
   it('skips a subpage that fails and keeps the rest', async () => {

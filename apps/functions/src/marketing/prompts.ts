@@ -82,7 +82,7 @@ function displayDate(storeDate: string): string {
 
 function prospectBlock(p: ProspectModel): string {
   const lines = [
-    `Organisation: ${p.name}`,
+    `Organisation: ${stripContactData(p.name)}`,
     `Segment: ${p.segment}`,
     `Kontaktperson: ${p.contactName || '(unbekannt)'}`,
     `Stufe: ${STAGE_LABEL[prospectStage(p)] ?? prospectStage(p)}`,
@@ -90,10 +90,10 @@ function prospectBlock(p: ProspectModel): string {
   if (p.city) lines.push(`Ort: ${p.city}`);
   if (p.orgSize) lines.push(`Grösse: ${p.orgSize}`);
   if (p.website) lines.push(`Website: ${p.website}`);
-  if (p.source) lines.push(`Herkunft: ${p.source}`);
+  if (p.source) lines.push(`Herkunft: ${stripContactData(p.source)}`);
   if (p.nextStep) lines.push(`Nächster Schritt: ${stripContactData(clip(p.nextStep, ENTRY_MAX))}${p.nextStepDate ? ` (bis ${displayDate(p.nextStepDate)})` : ''}`);
   if (p.lostReason) lines.push(`Grund für Verlust: ${stripContactData(clip(p.lostReason, ENTRY_MAX))}`);
-  if (p.tags) lines.push(`Stichworte: ${p.tags}`);
+  if (p.tags) lines.push(`Stichworte: ${stripContactData(p.tags)}`);
   if (p.notes) lines.push(`Notizen: ${stripContactData(clip(p.notes, NOTES_MAX))}`);
   return lines.join('\n');
 }
@@ -164,7 +164,7 @@ export function buildEnrichPrompt(p: ProspectModel, pages: WebsitePage[]): strin
     `Felder: «name» (Name der Organisation), «segment» (genau einer von: ${SEGMENTS.join(', ')}; club = Sport-, Kultur- oder Musikverein, alumni = Jahrgang/Klasse/Verbindung, steg = Stockwerkeigentum, coop = Genossenschaft/Quartierverein/Partei, kmu = Betrieb), «city» (Ort), «orgSize» (Grösse, z. B. Anzahl Mitglieder, wie im Text), «email» und «phone» (allgemeine Kontaktadresse der Organisation von der Kontaktseite).`,
     'Antworte als JSON mit genau diesen Feldern.',
     '',
-    `Bisher erfasst: Organisation ${p.name}, Segment ${p.segment}${p.city ? `, Ort ${p.city}` : ''}.`,
+    `Bisher erfasst: Organisation ${stripContactData(p.name)}, Segment ${p.segment}${p.city ? `, Ort ${p.city}` : ''}.`,
     '',
     ...pages.flatMap((page) => [`--- Seite ${page.url} ---`, clip(page.text, PAGE_TEXT_MAX), '']),
   ].join('\n');

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { ProspectModel } from '@okr/shared-models';
 
-import { makeMarketingOps, MARKETING_MONTHLY_CAP, MARKETING_PROVIDER_ID, type MarketingDeps } from './ops';
+import { makeMarketingOps, MARKETING_MONTHLY_CAP, MARKETING_PROVIDER_ID, monthlyQuotaId, type MarketingDeps } from './ops';
 
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: vi.fn(), FieldValue: { serverTimestamp: () => 'ts' } }));
 
@@ -12,12 +12,12 @@ function prospect(patch: Partial<ProspectModel> = {}): ProspectModel {
   return Object.assign(new ProspectModel('kring'), { okey: 'p1', name: 'Ruderclub Muster', contactName: 'Anna', ...patch });
 }
 
-function setup(opts: { user?: Record<string, unknown>; prospect?: ProspectModel; count?: number; gemini?: string; website?: () => Promise<unknown> } = {}) {
+function setup(opts: { user?: Record<string, unknown>; prospect?: ProspectModel; count?: number | Record<string, number>; gemini?: string; website?: () => Promise<unknown> } = {}) {
   const deps = {
     readUser: vi.fn(async () => opts.user ?? ADMIN),
     readProspect: vi.fn(async () => opts.prospect ?? prospect()),
     checkWindow: vi.fn(async () => undefined),
-    getMonthlyCount: vi.fn(async () => opts.count ?? 0),
+    getMonthlyCount: vi.fn(async (id: string) => (typeof opts.count === 'object' ? (opts.count[id] ?? 0) : (opts.count ?? 0))),
     incrementMonthlyCount: vi.fn(async () => undefined),
     readTimeline: vi.fn(async () => []),
     generate: vi.fn(async () => opts.gemini ?? 'Zusammenfassung'),
@@ -68,9 +68,23 @@ describe('marketingAgent ops — guards', () => {
   it(`monthly count ${MARKETING_MONTHLY_CAP} → resource-exhausted and Gemini not called`, async () => {
     const { ops, deps } = setup({ count: MARKETING_MONTHLY_CAP });
     await expect(ops['summarize'](req({ prospectKey: 'p1' }))).rejects.toMatchObject({ code: 'resource-exhausted' });
-    expect(deps.getMonthlyCount).toHaveBeenCalledWith(MARKETING_PROVIDER_ID, expect.any(Number));
+    expect(deps.getMonthlyCount).toHaveBeenCalledWith('marketing-agent:kring', expect.any(Number));
     expect(deps.generate).not.toHaveBeenCalled();
     expect(deps.incrementMonthlyCount).not.toHaveBeenCalled();
+  });
+
+  it('counts per tenant: tenant A at the cap does not block tenant B', async () => {
+    const count = { [monthlyQuotaId('scs')]: MARKETING_MONTHLY_CAP, [monthlyQuotaId('kring')]: 3 };
+    const b = setup({ count, user: { ...ADMIN, tenants: ['kring'] } });
+    await expect(b.ops['summarize'](req({ prospectKey: 'p1' }))).resolves.toMatchObject({ quotaLeft: MARKETING_MONTHLY_CAP - 4 });
+    expect(b.deps.incrementMonthlyCount).toHaveBeenCalledWith('marketing-agent:kring', expect.any(Number));
+    const a = setup({ count, user: { ...ADMIN, tenants: ['scs'] }, prospect: prospect({ tenants: ['scs'] }) });
+    await expect(a.ops['summarize'](req({ prospectKey: 'p1' }))).rejects.toMatchObject({ code: 'resource-exhausted' });
+  });
+
+  it('quotaLeft never goes below 0', async () => {
+    const { ops } = setup({ count: MARKETING_MONTHLY_CAP - 1 });
+    await expect(ops['summarize'](req({ prospectKey: 'p1' }))).resolves.toMatchObject({ quotaLeft: 0 });
   });
 
   it('checks the window quota per caller before the monthly count', async () => {
@@ -94,7 +108,7 @@ describe('marketingAgent ops — work', () => {
   it('summarize: success counts once and writes one audit doc without prompt text', async () => {
     const { ops, deps } = setup({ gemini: '  Kurz: alles gut.  ' });
     const res = await ops['summarize'](req({ prospectKey: 'p1' }));
-    expect(res).toEqual({ summary: 'Kurz: alles gut.' });
+    expect(res).toEqual({ summary: 'Kurz: alles gut.', quotaLeft: MARKETING_MONTHLY_CAP - 1 });
     expect(deps.incrementMonthlyCount).toHaveBeenCalledTimes(1);
     expect(deps.writeActivity).toHaveBeenCalledTimes(1);
     const doc = deps.writeActivity.mock.calls[0][0] as Record<string, unknown>;
@@ -105,7 +119,7 @@ describe('marketingAgent ops — work', () => {
   it('draftFollowUp: returns subject and html body', async () => {
     const { ops, deps } = setup({ gemini: JSON.stringify({ subject: 'Danke', body: 'Hallo Anna\n\nBis bald' }) });
     const res = await ops['draftFollowUp'](req({ prospectKey: 'p1', kind: 'after-demo', hint: 'Preise nennen' }));
-    expect(res).toEqual({ subject: 'Danke', body: '<p>Hallo Anna</p><p>Bis bald</p>' });
+    expect(res).toEqual({ subject: 'Danke', body: '<p>Hallo Anna</p><p>Bis bald</p>', quotaLeft: MARKETING_MONTHLY_CAP - 1 });
     expect(deps.incrementMonthlyCount).toHaveBeenCalledTimes(1);
   });
 
@@ -136,7 +150,7 @@ describe('marketingAgent ops — work', () => {
   it('enrichFromWebsite: success returns the suggested fields, counts once, one audit doc', async () => {
     const { ops, deps } = setup({ gemini: JSON.stringify({ name: 'Ruderclub X', segment: 'club', city: 'Meilen', email: 'info@rcx.ch' }) });
     const res = await ops['enrichFromWebsite'](req({ prospectKey: 'p1', url: 'rcx.ch' }));
-    expect(res).toEqual({ fields: { name: 'Ruderclub X', segment: 'club', city: 'Meilen', website: 'https://rcx.ch/' }, email: 'info@rcx.ch' });
+    expect(res).toEqual({ fields: { name: 'Ruderclub X', segment: 'club', city: 'Meilen', website: 'https://rcx.ch/' }, email: 'info@rcx.ch', quotaLeft: MARKETING_MONTHLY_CAP - 1 });
     expect(deps.readWebsite).toHaveBeenCalledWith('https://rcx.ch/', { tenantId: 'kring', uid: 'u1', isAdmin: true });
     expect(deps.incrementMonthlyCount).toHaveBeenCalledTimes(1);
     expect(deps.writeActivity).toHaveBeenCalledTimes(1);
