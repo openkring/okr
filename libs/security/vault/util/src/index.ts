@@ -10,3 +10,7 @@ export * from './lib/keys/argon2';
 export * from './lib/keys/password-strength';
 export * from './lib/keys/prf';
 export * from './lib/keys/recovery-code';
+export * from './lib/vault/item-types';
+export * from './lib/vault/items';
+export * from './lib/vault/rotation';
+export * from './lib/vault/vault-keys';

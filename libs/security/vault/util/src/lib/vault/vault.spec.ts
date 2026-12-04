@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { VaultItemModel, VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
+import { generateIdentityKeyPair, unwrapWith } from '../crypto/ecies';
+import { vaultAad } from '../crypto/encoding';
+import { VaultCryptoError } from '../crypto/errors';
+import { createAccountKeys } from '../keys/account-keys';
+import { ITEM_FIELDS, type VaultItemPayload, type VaultItemType } from './item-types';
+import { decryptItem, encryptItem } from './items';
+import { rotateItems } from './rotation';
+import { createVaultKey, grantRecoveryShare, grantShare, openShare } from './vault-keys';
+
+const T = 't1';
+const V = 'v1';
+const base = { tenantId: T, vaultDocKey: V };
+
+const payload = (type: VaultItemType): VaultItemPayload => ({
+  title: 'Titel ' + type,
+  type,
+  favorite: false,
+  tags: ['a'],
+  notes: 'Käse',
+  fields: Object.fromEntries(ITEM_FIELDS[type].map((f) => [f.key, 'x-' + f.key])),
+  custom: [{ label: 'l', value: 'v', concealed: true }],
+});
+
+async function expectKind(p: Promise<unknown>, kind: string) {
+  await expect(p).rejects.toSatisfy((e: unknown) => e instanceof VaultCryptoError && e.kind === kind);
+}
+
+describe('shares', () => {
+  it('round trips for the recipient and rejects others', async () => {
+    const granter = (await createAccountKeys()).keyset;
+    const alice = (await createAccountKeys()).keyset;
+    const bob = (await createAccountKeys()).keyset;
+    const vk = createVaultKey();
+    const share = await grantShare({ vaultKey: vk, recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 1, ...base });
+    expect(share.grantedBy).toBe('g');
+    const opened = await openShare({ share, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base });
+    expect(Array.from(opened)).toEqual(Array.from(vk));
+    await expect(openShare({ share, me: bob, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base })).rejects.toBeInstanceOf(VaultCryptoError);
+    await expectKind(openShare({ share, me: alice, myPersonKey: 'alice', granterSigningKey: alice.publicKeys.signing, ...base }), 'verify');
+  });
+
+  it('rejects a share whose wrapped.ct was swapped', async () => {
+    const granter = (await createAccountKeys()).keyset;
+    const alice = (await createAccountKeys()).keyset;
+    const mk = () => grantShare({ vaultKey: createVaultKey(), recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 1, ...base });
+    const [s1, s2] = await Promise.all([mk(), mk()]);
+    s1.wrapped = { ...s1.wrapped, ct: s2.wrapped.ct };
+    await expectKind(openShare({ share: s1, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base }), 'verify');
+  });
+
+  it('rejects a share replayed for another recipient or epoch', async () => {
+    const granter = (await createAccountKeys()).keyset;
+    const alice = (await createAccountKeys()).keyset;
+    const share = await grantShare({ vaultKey: createVaultKey(), recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 1, ...base });
+    await expectKind(openShare({ share, me: alice, myPersonKey: 'mallory', granterSigningKey: granter.publicKeys.signing, ...base }), 'verify');
+    await expectKind(openShare({ share: { ...share, keyEpoch: 2 }, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base }), 'verify');
+  });
+
+  it('recovery share opens with the backup private key', async () => {
+    const granter = (await createAccountKeys()).keyset;
+    const backup = await generateIdentityKeyPair();
+    const vk = createVaultKey();
+    const share = await grantRecoveryShare({
+      vaultKey: vk,
+      backupPublicKey: await crypto.subtle.exportKey('jwk', backup.publicKey),
+      backupKeyId: 'bk1',
+      granter,
+      granterPersonKey: 'g',
+      keyEpoch: 2,
+      ...base,
+    });
+    expect(share.backupKeyId).toBe('bk1');
+    const aad = vaultAad({ tenantId: T, vaultKey: V, slot: 'share:' + VAULT_RECOVERY_SHARE_ID, keyEpoch: 2 });
+    expect(Array.from(await unwrapWith(backup.privateKey, share.wrapped, aad))).toEqual(Array.from(vk));
+  });
+});
+
+describe('items', () => {
+  const ctx = (itemKey = 'i1', keyEpoch = 1) => ({ ...base, itemKey, keyEpoch });
+
+  it.each(Object.keys(ITEM_FIELDS) as VaultItemType[])('round trips %s', async (type) => {
+    const vk = createVaultKey();
+    const p = payload(type);
+    const enc = await encryptItem(vk, p, ctx());
+    expect(enc.keyEpoch).toBe(1);
+    expect(await decryptItem(vk, enc, ctx())).toEqual(p);
+  });
+
+  it('fails when moved to another itemKey', async () => {
+    const vk = createVaultKey();
+    const enc = await encryptItem(vk, payload('note'), ctx('i1'));
+    await expectKind(decryptItem(vk, enc, ctx('i2')), 'decrypt');
+  });
+
+  it('fails when an older-epoch item is read with the new key/epoch', async () => {
+    const oldKey = createVaultKey();
+    const enc = await encryptItem(oldKey, payload('login'), ctx('i1', 1));
+    await expectKind(decryptItem(createVaultKey(), enc, ctx('i1', 2)), 'decrypt');
+    await expectKind(decryptItem(oldKey, enc, ctx('i1', 2)), 'decrypt');
+  });
+});
+
+describe('rotateItems', () => {
+  it('re-encrypts under the new key and epoch only', async () => {
+    const oldKey = createVaultKey();
+    const newKey = createVaultKey();
+    const items = await Promise.all(
+      (['login', 'note'] as const).map(async (t, n) => ({
+        ...new VaultItemModel(T),
+        ...(await encryptItem(oldKey, payload(t), { ...base, itemKey: 'i' + n, keyEpoch: 1 })),
+        okey: 'i' + n,
+      })),
+    );
+    const out = await rotateItems({ oldKey, newKey, items, ...base, oldEpoch: 1, newEpoch: 2 });
+    expect(out.map((o) => o.okey)).toEqual(['i0', 'i1']);
+    for (const o of out) {
+      expect(o.update.keyEpoch).toBe(2);
+      const c = { ...base, itemKey: o.okey, keyEpoch: 2 };
+      expect((await decryptItem(newKey, o.update, c)).notes).toBe('Käse');
+      await expectKind(decryptItem(oldKey, o.update, c), 'decrypt');
+    }
+  });
+
+  it('throws when an item cannot be decrypted', async () => {
+    const oldKey = createVaultKey();
+    const enc = await encryptItem(oldKey, payload('note'), { ...base, itemKey: 'i0', keyEpoch: 1 });
+    const items = [{ ...new VaultItemModel(T), ...enc, okey: 'other' }];
+    await expectKind(rotateItems({ oldKey, newKey: createVaultKey(), items, ...base, oldEpoch: 1, newEpoch: 2 }), 'decrypt');
+  });
+});
+
+describe('ITEM_FIELDS', () => {
+  it('marks exactly the sensitive fields concealed', () => {
+    const concealed = Object.values(ITEM_FIELDS).flatMap((fs) => fs.filter((f) => f.concealed).map((f) => f.key));
+    expect(concealed.sort()).toEqual(['ahv', 'cvc', 'number', 'passportNo', 'password', 'pin', 'secret', 'totp']);
+  });
+});
