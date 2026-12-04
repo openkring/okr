@@ -134,6 +134,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Versand von Transaktions-E-Mails (Registrierung, Passwort-Zurücksetzung samt Benutzername, Benachrichtigungen)',
       'Versand von Dokumenten als E-Mail-Anhang',
       'Zustellung von Chat-Nachrichten per E-Mail in Chats, die das eingeschaltet haben',
+      'Versand von Einzel-Mails an Interessenten (Versand mit einem Interessenten als Empfänger, nur durch Administratoren)',
     ],
     // Der Benutzername (loginId, spec 1.71) steht in der Passwort-Zurücksetzen-Mail und zählt zur
     // Klasse 'identity'; eine eigene DataClass gibt es nicht.
@@ -338,6 +339,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Automatisches Auslesen von Belegen und Rechnungen (OCR)',
       'Beantwortung von Fragen zu Vereinsdokumenten',
       'Zusammenfassung von Verträgen auf Anfrage (nie für streng vertrauliche Verträge)',
+      'Marketing-Entwürfe zu Interessenten (ohne Kontaktdaten)',
     ],
     dataClasses: ['identity', 'financial', 'content'],
     retentionText: 'Anfragen und Antworten werden vom Anbieter nicht zur Produktverbesserung genutzt (kostenpflichtige Nutzung)',
@@ -353,7 +355,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     privacyUrl: 'https://policies.google.com/privacy',
     contact: 'legal-notices@google.com',
     enabledWhen: byIntegration('gemini'),
-    cloudFunctions: ['ocr/*', 'rag/*', 'contract/summarizeContract'],
+    cloudFunctions: ['ocr/*', 'rag/*', 'contract/summarizeContract', 'marketing/marketingAgent'],
     memberNoticeDe:
       'Belege und Dokumente, die du hochgeladen hast, wurden zur automatischen Auswertung an den Dienst übermittelt. Der Anbieter verwendet sie vertraglich nicht zur Produktverbesserung.',
   },
