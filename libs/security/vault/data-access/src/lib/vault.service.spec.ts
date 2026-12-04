@@ -10,6 +10,7 @@ vi.mock('firebase/firestore', () => ({
   collection: (_db: unknown, path: string) => path,
   limit: (n: number) => ({ limit: n }),
   query: (path: string, ...c: unknown[]) => ({ path, c }),
+  where: (f: string, op: string, v: unknown) => ({ where: [f, op, v] }),
   getDocsFromServer: (q: unknown) => getDocsFromServer(q),
 }));
 vi.mock('firebase/functions', () => ({ getFunctions: vi.fn(), httpsCallable: vi.fn() }));
@@ -18,11 +19,13 @@ vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
 
 import { inject } from '@angular/core';
 import { VaultModel, VaultShareModel } from '@okr/shared-models';
-import { VaultEpochConflictError, VaultMembersTimeoutError, VaultService, VAULT_MEMBERS_WAIT_MS } from './vault.service';
+import {
+  VaultEpochConflictError, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService, VAULT_MEMBERS_WAIT_MS, VAULT_ROTATION_MAX_WRITES,
+} from './vault.service';
 
 type Write = { op: 'set' | 'update' | 'delete'; path: string; data?: Record<string, unknown> };
 
-function makeService(opts: { vaultDocs?: (Record<string, unknown> | null)[]; txVault?: Record<string, unknown> } = {}) {
+function makeService(opts: { vaultDocs?: (Record<string, unknown> | null)[]; txVault?: Record<string, unknown>; txDocs?: Record<string, Record<string, unknown>> } = {}) {
   const commits: Write[][] = [];
   const txWrites: Write[] = [];
   const reads = [...(opts.vaultDocs ?? [])];
@@ -39,7 +42,7 @@ function makeService(opts: { vaultDocs?: (Record<string, unknown> | null)[]; txV
     }),
     runTransactionWithRetry: vi.fn(async (_ctx: string, fn: (tx: unknown) => Promise<void>) => {
       await fn({
-        get: async () => ({ data: () => opts.txVault }),
+        get: async (path: string) => ({ data: () => (opts.txDocs && path in opts.txDocs ? opts.txDocs[path] : opts.txVault) }),
         set: (path: string, data: Record<string, unknown>) => txWrites.push({ op: 'set', path, data }),
         update: (path: string, data: Record<string, unknown>) => txWrites.push({ op: 'update', path, data }),
       });
@@ -133,18 +136,19 @@ describe('VaultService.createVault', () => {
 describe('VaultService epoch guards', () => {
   let svc: ReturnType<typeof makeService>;
   beforeEach(() => {
-    svc = makeService({ txVault: { keyEpoch: 3, tenants: ['scs'] } });
+    svc = makeService({ txVault: { keyEpoch: 3, tenants: ['scs'] }, txDocs: { 'vaults/v1/items/i1': { ciphertext: 'old', keyEpoch: 3 } } });
   });
   afterEach(() => vi.clearAllMocks());
 
   it('rotate aborts when the vault is no longer at expectedEpoch', async () => {
-    await expect(svc.service.rotate('v1', 2, { items: [], shares: { p1: share(3) }, hasRecoveryShare: false })).rejects.toBeInstanceOf(VaultEpochConflictError);
+    await expect(svc.service.rotate('v1', 2, { items: [], readCiphertexts: {}, shares: { p1: share(3) }, hasRecoveryShare: false })).rejects.toBeInstanceOf(VaultEpochConflictError);
     expect(svc.txWrites).toEqual([]);
   });
 
   it('rotate raises the epoch, writes the shares and the items in one transaction', async () => {
     await svc.service.rotate('v1', 3, {
       items: [{ okey: 'i1', update: { ciphertext: 'c', iv: 'i', keyEpoch: 4 } }],
+      readCiphertexts: { i1: 'old' },
       shares: { p1: share(4), _recovery: share(4) },
       hasRecoveryShare: true,
     });
@@ -152,6 +156,23 @@ describe('VaultService epoch guards', () => {
       ['update', 'vaults/v1'], ['set', 'vaults/v1/shares/p1'], ['set', 'vaults/v1/shares/_recovery'], ['update', 'vaults/v1/items/i1'],
     ]);
     expect(svc.txWrites[0].data).toMatchObject({ keyEpoch: 4, needsRotation: false, hasRecoveryShare: true });
+  });
+
+  it('rotate aborts without a write when an item changed, vanished or was written at the old epoch after it was read', async () => {
+    const rot = (read: string) => ({ items: [{ okey: 'i1', update: { ciphertext: 'c', iv: 'i', keyEpoch: 4 } }], readCiphertexts: { i1: read }, shares: { p1: share(4) }, hasRecoveryShare: false });
+    await expect(svc.service.rotate('v1', 3, rot('older'))).rejects.toBeInstanceOf(VaultItemsChangedError);
+    const gone = makeService({ txVault: { keyEpoch: 3 }, txDocs: { 'vaults/v1/items/i1': undefined as unknown as Record<string, unknown> } });
+    await expect(gone.service.rotate('v1', 3, rot('old'))).rejects.toBeInstanceOf(VaultItemsChangedError);
+    expect(svc.txWrites).toEqual([]);
+    expect(gone.txWrites).toEqual([]);
+  });
+
+  it('rotate refuses up front when it does not fit into one transaction, and when a read item is left out', async () => {
+    const items = Array.from({ length: VAULT_ROTATION_MAX_WRITES }, (_, i) => ({ okey: `i${i}`, update: { ciphertext: 'c', iv: 'i', keyEpoch: 4 } }));
+    const readCiphertexts = Object.fromEntries(items.map((it) => [it.okey, 'old']));
+    await expect(svc.service.rotate('v1', 3, { items, readCiphertexts, shares: { p1: share(4) }, hasRecoveryShare: false })).rejects.toBeInstanceOf(VaultRotationTooLargeError);
+    await expect(svc.service.rotate('v1', 3, { items: [], readCiphertexts: { i1: 'old' }, shares: { p1: share(4) }, hasRecoveryShare: false })).rejects.toThrow('every read item');
+    expect(svc.fs.runTransactionWithRetry).not.toHaveBeenCalled();
   });
 
   it('saveItem refuses ciphertext at an epoch the vault has left', async () => {
@@ -175,6 +196,37 @@ describe('VaultService.readBackupKey', () => {
     const { service, fs } = makeService();
     fs.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
     await expect(service.readBackupKey('scs')).rejects.toThrow('offline');
+  });
+});
+
+describe('VaultService reads for rotation and handover', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it('itemsStrict reads every item from the server and rejects on a read error', async () => {
+    const { service } = makeService();
+    getDocsFromServer.mockResolvedValueOnce({ docs: [{ id: 'i1', data: () => ({ ciphertext: 'c', keyEpoch: 2 }) }] }).mockRejectedValueOnce(new Error('unavailable'));
+    expect(await service.itemsStrict('v1')).toEqual([{ okey: 'i1', ciphertext: 'c', keyEpoch: 2 }]);
+    expect(getDocsFromServer).toHaveBeenLastCalledWith('vaults/v1/items');
+    await expect(service.itemsStrict('v1')).rejects.toThrow('unavailable');
+  });
+
+  it('myVaultsOnce queries the vaults by membership from the server', async () => {
+    const { service } = makeService();
+    getDocsFromServer.mockResolvedValueOnce({ docs: [{ id: 'v1', data: () => ({ ownerKind: 'responsibility', ownerKey: 'r1' }) }] });
+    expect(await service.myVaultsOnce('p1')).toEqual([{ okey: 'v1', ownerKind: 'responsibility', ownerKey: 'r1' }]);
+    expect(getDocsFromServer).toHaveBeenLastCalledWith({ path: 'vaults', c: [{ where: ['memberPersonKeys', 'array-contains', 'p1'] }] });
+    expect(await service.myVaultsOnce('')).toEqual([]);
+  });
+
+  it('readResponsibleHolder: the person holder, else \'\' (group holder, missing office, read error)', async () => {
+    const { service, fs } = makeService();
+    fs.readObjectStrict.mockResolvedValueOnce({ responsibleAvatar: { key: 'p2', modelType: 'person' } });
+    expect(await service.readResponsibleHolder('r1')).toBe('p2');
+    expect(fs.readObjectStrict).toHaveBeenLastCalledWith('responsibilities/r1');
+    fs.readObjectStrict.mockResolvedValueOnce({ responsibleAvatar: { key: 'g1', modelType: 'group' } });
+    expect(await service.readResponsibleHolder('r1')).toBe('');
+    fs.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
+    expect(await service.readResponsibleHolder('r1')).toBe('');
   });
 });
 

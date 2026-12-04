@@ -20,10 +20,10 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
-import { PasskeyPrfService, UserKeysService, VaultService, type VaultItemDoc } from '@okr/security-vault-data-access';
+import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultService, type VaultItemDoc, type VaultRotation } from '@okr/security-vault-data-access';
 import {
-  createAccountKeys, createVaultKey, encryptItem, generateIdentityKeyPair, grantShare, sealKeyset, wrapAukWithPassword, wrapAukWithPrf,
-  type VaultItemPayload,
+  createAccountKeys, createVaultKey, decryptItem, encryptItem, generateIdentityKeyPair, grantShare, newVaultConfirmFormModel, openShare, sealKeyset,
+  vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, type UnlockedKeyset, type VaultItemPayload,
 } from '@okr/security-vault-util';
 
 import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultStore } from './vault.store';
@@ -66,7 +66,7 @@ async function fixture() {
   const freshI2 = await item('i2', vaultKey, 2); // what the server holds
   const good3 = await item('i3', vaultKey, 2);
   const tampered: VaultItemDoc = { ...good3, ciphertext: (good3.ciphertext[0] === 'A' ? 'B' : 'A') + good3.ciphertext.slice(1) };
-  return { keys, vault, share, docs: [current, stale, tampered], freshI2, prfOutput };
+  return { keys, keyset, vault, vaultKey, share, docs: [current, stale, tampered], current, freshI2, prfOutput };
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -104,10 +104,16 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     hasItemsStrict: vi.fn(async () => false),
     readResponsibilityName: vi.fn(async () => 'Kasse'),
     deleteFile: vi.fn(async () => ({ ok: true })),
+    pendingMembers: vi.fn(async (): Promise<{ personKey: string; lastShareAt: string }[]> => []),
+    writeShare: vi.fn(async () => undefined),
+    rotate: vi.fn<(vaultKey: string, expectedEpoch: number, r: VaultRotation) => Promise<void>>(async () => undefined),
+    itemsStrict: vi.fn(async (): Promise<VaultItemDoc[]> => []),
+    endHandover: vi.fn(async () => ({ ok: true })),
+    readResponsibleHolder: vi.fn(async () => ''),
   };
   const userKeysService = {
     mine: vi.fn(async (): Promise<UserKeysModel | undefined> => f.keys),
-    of: vi.fn(async (): Promise<Record<string, UserKeysModel>> => ({ [ME]: f.keys })),
+    of: vi.fn<(personKeys: string[]) => Promise<Record<string, UserKeysModel>>>(async () => ({ [ME]: f.keys })),
     create: vi.fn(async () => undefined),
   };
   const prfService = { evaluate: vi.fn(), isAvailable: vi.fn(async () => false) };
@@ -116,7 +122,7 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
   const app = await createApplication({
     providers: [
       provideZonelessChangeDetection(),
-      { provide: AppStore, useValue: { currentUser: signal({ personKey: ME }), tenantId: signal(TENANT) } },
+      { provide: AppStore, useValue: { currentUser: signal({ personKey: ME }), tenantId: signal(TENANT), getPerson: () => undefined } },
       { provide: VaultService, useValue: vaultService },
       { provide: UserKeysService, useValue: userKeysService },
       { provide: PasskeyPrfService, useValue: prfService },
@@ -496,5 +502,227 @@ describe('VaultStore', () => {
     expect(store.autoLockMinutes()).toBe(60);
     expect(readAutoLockMinutes('someone-else')).toBe(10);
     localStorage.removeItem(vaultAutoLockStorageKey(ME));
+  });
+  describe('pending members, confirm, handover and rotation (§6.2–§6.4)', () => {
+    const P2 = 'p2';
+    const OUT = 'p0';
+
+    /** another person with account keys */
+    async function person(personKey: string, keysReplacedAt = '') {
+      const { keyset } = await createAccountKeys();
+      const k = Object.assign(new UserKeysModel(TENANT), {
+        okey: personKey, identityPublicKey: keyset.publicKeys.identity, signingPublicKey: keyset.publicKeys.signing, keysReplacedAt,
+      });
+      return { keyset, keys: k };
+    }
+
+    /** userKeysService.of over a registry of persons */
+    function keysOf(registry: Record<string, UserKeysModel>) {
+      return async (pks: string[]) => Object.fromEntries(pks.filter((pk) => registry[pk]).map((pk) => [pk, registry[pk]]));
+    }
+
+    const nowDateTime = () => {
+      const d = new Date();
+      const p = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    };
+
+    async function openShareAs(share: VaultShareModel, me: UnlockedKeyset, myPersonKey: string, granter: UserKeysModel, epoch: number) {
+      return openShare({ share, me, myPersonKey, granterSigningKey: granter.signingPublicKey, tenantId: TENANT, vaultDocKey: VK, expectedEpoch: epoch });
+    }
+
+    it('confirmMember writes one signed share for the pending person that opens with their keys', async () => {
+      const f = await fixture();
+      f.vault.memberPersonKeys = [ME, P2];
+      const p2 = await person(P2);
+      const t = await setup(f);
+      t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
+      t.vaultService.pendingMembers.mockResolvedValue([{ personKey: P2, lastShareAt: '' }]);
+
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.pending()[VK]?.map((p) => p.personKey)).toEqual([P2]));
+      expect(t.store.pending()[VK][0]).toMatchObject({ hasKeys: true, needsFingerprint: false });
+
+      expect(await t.store.confirmMember(VK, P2)).toBe(true);
+      expect(t.vaultService.writeShare).toHaveBeenCalledTimes(1);
+      const [vk, shareId, share] = t.vaultService.writeShare.mock.calls[0] as unknown as [string, string, VaultShareModel];
+      expect([vk, shareId, share.keyEpoch, share.grantedBy]).toEqual([VK, P2, 2, ME]);
+      expect(await openShareAs(share, p2.keyset, P2, f.keys, 2)).toEqual(f.vaultKey);
+      expect(t.vaultService.endHandover).not.toHaveBeenCalled();
+    });
+
+    it('new keys: the confirm needs «Ich habe den Code verglichen» — in the store and in the dialog', async () => {
+      const f = await fixture();
+      f.vault.memberPersonKeys = [ME, P2];
+      const p2 = await person(P2, nowDateTime());
+      const t = await setup(f);
+      t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
+      t.vaultService.pendingMembers.mockResolvedValue([{ personKey: P2, lastShareAt: '' }]);
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.pending()[VK]?.[0]?.needsFingerprint).toBe(true));
+
+      // the store refuses without the comparison
+      expect(await t.store.confirmMember(VK, P2)).toBe(false);
+      expect(t.store.lastError()).toBe('noFingerprint');
+      expect(t.vaultService.writeShare).not.toHaveBeenCalled();
+
+      // the dialog shows the fingerprint (6 × 5 digits) and is valid only with the checkbox ticked
+      const opening = t.store.openConfirmMember(VK, P2);
+      await vi.waitFor(() => expect(t.modal.present).toHaveBeenCalled());
+      const props = (t.modalController.create.mock.calls.at(-1) as unknown as [{ componentProps: { model: ReturnType<typeof newVaultConfirmFormModel> } }])[0].componentProps.model;
+      expect(props.needsFingerprint).toBe(true);
+      expect(props.fingerprint).toMatch(/^\d{5}( \d{5}){5}$/);
+      expect(vaultConfirmValidations(props).hasErrors('compared')).toBe(true);
+      expect(vaultConfirmValidations({ ...props, compared: true }).hasErrors()).toBe(false);
+      await t.modal.dismiss({ ...props, compared: true }, 'confirm');
+      expect(await opening).toBe(true);
+      expect(t.vaultService.writeShare).toHaveBeenCalledTimes(1);
+    }, 30_000);
+
+    it('confirming the successor while a handover window is open ends it (endHandover); the outgoing holder does not', async () => {
+      const f = await fixture();
+      Object.assign(f.vault, { ownerKind: 'responsibility', ownerKey: 'r1', memberPersonKeys: [ME, P2, OUT], handoverFrom: OUT, handoverUntil: '20991231' });
+      const p2 = await person(P2);
+      const t = await setup(f);
+      t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
+      t.vaultService.readResponsibleHolder.mockResolvedValue(P2);
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.vaultAccess()[VK]).toBe('ok'));
+
+      expect(await t.store.confirmMember(VK, P2)).toBe(true);
+      expect(t.vaultService.endHandover).toHaveBeenCalledExactlyOnceWith(VK);
+    });
+
+    it('the outgoing holder confirming the successor leaves the end to the successor’s client', async () => {
+      const f = await fixture();
+      Object.assign(f.vault, { ownerKind: 'responsibility', ownerKey: 'r1', memberPersonKeys: [ME, P2], handoverFrom: ME, handoverUntil: '20991231' });
+      const p2 = await person(P2);
+      const t = await setup(f);
+      t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
+      t.vaultService.readResponsibleHolder.mockResolvedValue(P2);
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.vaultAccess()[VK]).toBe('ok'));
+
+      expect(await t.store.confirmMember(VK, P2)).toBe(true);
+      expect(t.vaultService.endHandover).not.toHaveBeenCalled();
+    });
+
+    it('the successor’s client ends the handover after the unlock once another member confirmed it', async () => {
+      const f = await fixture();
+      const out = await person(OUT);
+      Object.assign(f.vault, { ownerKind: 'responsibility', ownerKey: 'r1', memberPersonKeys: [ME, OUT], handoverFrom: OUT, handoverUntil: '20991231' });
+      const t = await setup(f);
+      t.vaultService.myShare.mockResolvedValue(await grantShare({
+        vaultKey: f.vaultKey, granter: out.keyset, granterPersonKey: OUT, tenantId: TENANT, vaultDocKey: VK, keyEpoch: 2,
+        recipient: f.keyset.publicKeys, recipientPersonKey: ME,
+      }));
+      t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [OUT]: out.keys }));
+      t.vaultService.readResponsibleHolder.mockResolvedValue(ME);
+
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.vaultService.endHandover).toHaveBeenCalledExactlyOnceWith(VK));
+    });
+
+    it('a share I granted myself never ends a handover (no member confirmed me)', async () => {
+      const f = await fixture();
+      Object.assign(f.vault, { ownerKind: 'responsibility', ownerKey: 'r1', memberPersonKeys: [ME, OUT], handoverFrom: OUT, handoverUntil: '20991231' });
+      const t = await setup(f);
+      t.vaultService.readResponsibleHolder.mockResolvedValue(ME);
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.vaultAccess()[VK]).toBe('ok'));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(t.vaultService.endHandover).not.toHaveBeenCalled();
+    });
+
+    it('rotation re-encrypts every item and rewrites the members’ shares plus the recovery share in one call', async () => {
+      const f = await fixture();
+      Object.assign(f.vault, { memberPersonKeys: [ME, P2], needsRotation: true });
+      const p2 = await person(P2);
+      const backup = await generateIdentityKeyPair();
+      const t = await setup(f);
+      t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
+      t.vaultService.itemsStrict.mockResolvedValueOnce([f.current, f.freshI2]);
+      t.vaultService.readBackupKey.mockResolvedValue({
+        okey: TENANT, backupKeyId: 'bk1', publicKey: await crypto.subtle.exportKey('jwk', backup.publicKey),
+      } as VaultBackupKeyModel);
+
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.vaultService.rotate).toHaveBeenCalledTimes(1));
+      const [vk, expected, r] = t.vaultService.rotate.mock.calls[0];
+      expect([vk, expected, r.hasRecoveryShare]).toEqual([VK, 2, true]);
+      expect(Object.keys(r.shares).sort()).toEqual([VAULT_RECOVERY_SHARE_ID, ME, P2].sort());
+      expect(r.shares[VAULT_RECOVERY_SHARE_ID].backupKeyId).toBe('bk1');
+      expect(r.readCiphertexts).toEqual({ i1: f.current.ciphertext, i2: f.freshI2.ciphertext });
+      // the new key opens from both member shares and decrypts every re-encrypted item at epoch 3
+      const newKey = await openShareAs(r.shares[ME], f.keyset, ME, f.keys, 3);
+      expect(await openShareAs(r.shares[P2], p2.keyset, P2, f.keys, 3)).toEqual(newKey);
+      expect(newKey).not.toEqual(f.vaultKey);
+      const titles = await Promise.all(r.items.map((it) => decryptItem(newKey, it.update, { tenantId: TENANT, vaultDocKey: VK, itemKey: it.okey, keyEpoch: 3 }).then((p) => p.title)));
+      expect(titles.sort()).toEqual(['i1', 'i2']);
+      await vi.waitFor(() => expect(t.store.leaverHints()[VK]?.itemKeys.sort()).toEqual(['i1', 'i2']));
+      expect(t.store.lastError()).toBeUndefined();
+    });
+
+    it('rotation: one item that does not decrypt aborts before anything is written', async () => {
+      const f = await fixture();
+      Object.assign(f.vault, { needsRotation: true });
+      const t = await setup(f);
+      t.vaultService.itemsStrict.mockResolvedValue(f.docs.filter((d) => d.keyEpoch === 2)); // i1 and the tampered i3
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.lastError()).toBe('broken'));
+      expect(t.vaultService.rotate).not.toHaveBeenCalled();
+      expect(t.vaultService.writeShare).not.toHaveBeenCalled();
+      expect(t.store.rotation()).toEqual({});
+    });
+
+    it('R3: two devices rotate at the same epoch — one wins, the other aborts, reloads and writes nothing', async () => {
+      const f = await fixture();
+      Object.assign(f.vault, { needsRotation: true });
+      const backend = { epoch: 2, written: [] as VaultRotation[] };
+      let release!: () => void;
+      const barrier = new Promise<void>((r) => (release = r));
+      const fakeRotate = async (vk: string, expected: number, r: VaultRotation) => {
+        await barrier;
+        if (backend.epoch !== expected) throw new VaultEpochConflictError(vk, expected, backend.epoch);
+        backend.epoch++;
+        backend.written.push(r);
+      };
+      const a = await setup(f);
+      const b = await setup(f);
+      for (const d of [a, b]) {
+        d.vaultService.rotate.mockImplementation(fakeRotate);
+        d.vaultService.itemsStrict.mockResolvedValueOnce([f.current]);
+      }
+
+      await a.store.unlockWithPassword(PASSWORD);
+      await b.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => {
+        expect(a.vaultService.rotate).toHaveBeenCalledTimes(1);
+        expect(b.vaultService.rotate).toHaveBeenCalledTimes(1);
+      });
+      const readsBefore = a.vaultService.readVault.mock.calls.length + b.vaultService.readVault.mock.calls.length;
+      release();
+      await vi.waitFor(() => expect(a.store.rotation()).toEqual({}));
+      await vi.waitFor(() => expect(b.store.rotation()).toEqual({}));
+
+      expect(backend.epoch).toBe(3);
+      expect(backend.written).toHaveLength(1); // only one new key was ever written
+      expect(a.vaultService.readVault.mock.calls.length + b.vaultService.readVault.mock.calls.length).toBe(readsBefore + 1); // the loser reloaded
+      expect(a.store.lastError()).toBeUndefined();
+      expect(b.store.lastError()).toBeUndefined();
+    });
+
+    it('lock() clears pending lists, rotation progress and leaver hints', async () => {
+      const f = await fixture();
+      f.vault.memberPersonKeys = [ME, P2];
+      const p2 = await person(P2);
+      const t = await setup(f);
+      t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
+      t.vaultService.pendingMembers.mockResolvedValue([{ personKey: P2, lastShareAt: '' }]);
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.pending()[VK]).toHaveLength(1));
+      t.store.lock();
+      expect([t.store.pending(), t.store.rotation(), t.store.leaverHints()]).toEqual([{}, {}, {}]);
+    });
   });
 });

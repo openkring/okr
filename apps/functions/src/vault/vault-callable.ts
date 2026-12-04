@@ -7,6 +7,7 @@
 // - recoveryShare    the requesting trustee writes the target's share and closes the recovery (7.2 step 4)
 // - deleteFile       a member deletes one encrypted file of the vault (R24(3)), path-confined
 // - replaceBackupKey a trustee replaces the backup key and its trustee list (7.3), proven by the old key
+// - pendingMembers  a member learns which members have no usable share (6.2); shares stay unreadable to others
 // No op ever receives key material: shares are ciphertext, and nothing here logs them.
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -17,13 +18,13 @@ import {
 } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
-import { verifyBackupKeyProof, endHandover } from '@okr/security-vault-util';
+import { endHandover, pendingMembersOf, verifyBackupKeyProof, type VaultPendingMember, type VaultShareStamp } from '@okr/security-vault-util';
 
 import { isImpersonated } from '../_shared/impersonation';
 import { privateBucket } from '../_storage/private-bucket';
 import { toVault } from './vault-membership';
 import {
-  deleteFileRefusal, endHandoverRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare, recoveryShareRefusal, replaceBackupKeyRefusal,
+  deleteFileRefusal, endHandoverRefusal, pendingMembersRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare, recoveryShareRefusal, replaceBackupKeyRefusal,
   VAULT_FILE_CONTENT_TYPE, VAULT_FILE_MAX_BYTES, VAULT_FILE_URL_TTL_MS, vaultFilePath, type ParsedShare, type Refusal, type VaultCaller,
 } from './vault.decide';
 
@@ -152,6 +153,34 @@ async function endHandoverOp(caller: VaultCaller, data: VaultRequest): Promise<{
   return { ok: true };
 }
 
+/**
+ * Members without a usable share (§6.2): none at the current keyEpoch, or one written before their keys
+ * were replaced. The rules let a member read only their own share, so the confirming member asks here;
+ * the answer holds person keys and timestamps only, never a share.
+ */
+async function pendingMembersOp(caller: VaultCaller, data: VaultRequest): Promise<{ pending: VaultPendingMember[] }> {
+  const db = getFirestore();
+  const ref = isDocKey(data.vaultKey) ? db.collection(VaultCollection).doc(data.vaultKey) : undefined;
+  const vault = ref ? toVault(await ref.get()) : undefined;
+  fail(pendingMembersRefusal(caller, data, vault), 'pendingMembers', caller);
+  const v = vault as NonNullable<typeof vault>;
+  const members = [...new Set(v.memberPersonKeys ?? [])];
+  if (members.length === 0 || !ref) return { pending: [] };
+  const [shareSnaps, keySnaps] = await Promise.all([
+    db.getAll(...members.map((k) => ref.collection(VaultShareSubcollection).doc(k))),
+    db.getAll(...members.map((k) => db.collection(UserKeysCollection).doc(k))),
+  ]);
+  const shares: Record<string, VaultShareStamp | undefined> = {};
+  const replaced: Record<string, string | undefined> = {};
+  members.forEach((k, i) => {
+    const s = shareSnaps[i];
+    if (s.exists) shares[k] = { keyEpoch: Number(s.get('keyEpoch')), at: zurichStoreDateTime((s.updateTime ?? s.createTime)?.toDate() ?? new Date(0)) };
+    const r = keySnaps[i].exists ? keySnaps[i].get('keysReplacedAt') : '';
+    replaced[k] = typeof r === 'string' ? r : '';
+  });
+  return { pending: pendingMembersOf(v, shares, replaced) };
+}
+
 async function recoveryShareOp(caller: VaultCaller, data: VaultRequest): Promise<{ ok: true }> {
   if (caller.impersonated) fail({ code: 'failed-precondition', message: 'impersonated' }, 'recoveryShare');
   if (!isDocKey(data.recoveryKey)) fail({ code: 'invalid-argument', message: 'recoveryKey is required' }, 'recoveryShare', caller);
@@ -270,6 +299,7 @@ export const vault = onCall(
       case 'endHandover': return endHandoverOp(caller, data);
       case 'recoveryShare': return recoveryShareOp(caller, data);
       case 'replaceBackupKey': return replaceBackupKeyOp(caller, data);
+      case 'pendingMembers': return pendingMembersOp(caller, data);
       default: throw new HttpsError('invalid-argument', 'unknown op');
     }
   },

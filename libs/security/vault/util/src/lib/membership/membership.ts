@@ -104,3 +104,71 @@ export function isNewKeys(k: UserKeysModel, lastShareAt: string | undefined, tod
   const since = subDuration(today, { days: NEW_KEYS_DAYS }, DateFormat.StoreDate);
   return replaced.slice(0, 8) >= since;
 }
+
+/**
+ * Whether the confirm of a pending person must show the fingerprint and ask «Ich habe den Code
+ * verglichen» (§6.2): their keys are «new» by {@link isNewKeys}, or they were replaced after the last
+ * share this vault held for them (a share wrapped to keys the person no longer has).
+ */
+export function confirmNeedsFingerprint(k: UserKeysModel, lastShareAt: string | undefined, today: string): boolean {
+  if (isNewKeys(k, lastShareAt, today)) return true;
+  return !!lastShareAt && !!k.keysReplacedAt && k.keysReplacedAt > lastShareAt;
+}
+
+/** A member of a vault who has no usable share (§6.2), as the `vault` callable op `pendingMembers` lists them. */
+export interface VaultPendingMember {
+  personKey: string;
+  /** StoreDateTime of the person's share in this vault when one exists but is outdated; '' = none */
+  lastShareAt: string;
+}
+
+/** What the server knows about one member's share in a vault. */
+export interface VaultShareStamp {
+  keyEpoch: number;
+  /** StoreDateTime of the share's last write */
+  at: string;
+}
+
+/**
+ * The pending members of a vault (§6.2): members without a share at the current keyEpoch, or whose
+ * share was written before their keys were replaced (it is wrapped to keys they no longer hold).
+ * @param shares personKey → stamp of the share doc (absent = no share)
+ * @param keysReplacedAt personKey → `userKeys.keysReplacedAt` ('' or absent = never replaced)
+ */
+export function pendingMembersOf(
+  vault: Pick<VaultModel, 'memberPersonKeys' | 'keyEpoch'>,
+  shares: Record<string, VaultShareStamp | undefined>,
+  keysReplacedAt: Record<string, string | undefined>,
+): VaultPendingMember[] {
+  const out: VaultPendingMember[] = [];
+  for (const personKey of unique(vault.memberPersonKeys ?? [])) {
+    const s = shares[personKey];
+    const replaced = keysReplacedAt[personKey] ?? '';
+    if (!s) out.push({ personKey, lastShareAt: '' });
+    else if (s.keyEpoch !== vault.keyEpoch || (replaced && s.at < replaced)) out.push({ personKey, lastShareAt: s.at });
+  }
+  return out;
+}
+
+/** The handover window is over: `handoverUntil` (StoreDate, inclusive) lies before today, or is malformed. */
+export function handoverWindowEnded(vault: Pick<VaultModel, 'handoverFrom' | 'handoverUntil'>, today: string): boolean {
+  if (!vault.handoverFrom) return false;
+  if (!/^\d{8}$/.test(vault.handoverUntil ?? '')) return true;
+  return today > vault.handoverUntil;
+}
+
+/**
+ * Who gets a share of the new key in a rotation (§5.3): the current members who held a usable share,
+ * never a pending person (they still need a member's confirm, with the fingerprint when their keys are
+ * new — a rotation must not grant access on the side), and not the outgoing holder once the handover
+ * window has ended.
+ */
+export function rotationRecipients(vault: Pick<VaultModel, 'memberPersonKeys' | 'handoverFrom' | 'handoverUntil'>, pendingPersonKeys: string[], today: string): string[] {
+  const ended = handoverWindowEnded(vault, today);
+  return unique(vault.memberPersonKeys ?? []).filter((k) => !pendingPersonKeys.includes(k) && !(ended && k === vault.handoverFrom));
+}
+
+/** The persons in `before` who are no longer in `after` (for «Passwörter ändern, die X kannte», §6.3). */
+export function leaversBetween(before: string[], after: string[]): string[] {
+  return unique(before).filter((k) => !after.includes(k));
+}

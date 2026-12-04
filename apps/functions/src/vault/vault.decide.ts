@@ -300,6 +300,17 @@ export function deleteFileRefusal(c: VaultCaller, input: Pick<FileUrlInput, 'vau
   return undefined;
 }
 
+/** `pendingMembers` (§6.2): only a member of the vault, in the caller's tenant, learns who is waiting for access. */
+export function pendingMembersRefusal(c: VaultCaller, input: Pick<FileUrlInput, 'vaultKey'>, vault: VaultModel | undefined): Refusal | undefined {
+  if (c.impersonated) return refuse('failed-precondition', 'impersonated');
+  if (!isDocKey(input.vaultKey)) return refuse('invalid-argument', 'vaultKey is required');
+  if (!vault) return refuse('not-found', 'vault not found');
+  const base = callerRefusal(c, vault.tenants);
+  if (base) return base;
+  if (!(vault.memberPersonKeys ?? []).includes(c.personKey)) return refuse('permission-denied', 'not a member');
+  return undefined;
+}
+
 /** Private bucket path of a vault file (§5.4). */
 export function vaultFilePath(tenantId: string, vaultKey: string, fileId: string): string {
   return `tenant/${tenantId}/vault/${vaultKey}/${fileId}`;

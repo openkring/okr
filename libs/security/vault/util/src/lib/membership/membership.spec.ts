@@ -2,7 +2,10 @@ import '@angular/compiler'; // @okr/shared-util-core's barrel still loads Angula
 import { describe, expect, it } from 'vitest';
 import { ResponsibilityModel, UserKeysModel, VaultModel, AvatarInfo } from '@okr/shared-models';
 import { addDuration } from '@okr/shared-util-core';
-import { endHandover, isNewKeys, planMembershipChange, vaultGroupHolderUnsupported, vaultMembersOfResponsibility } from './membership';
+import {
+  confirmNeedsFingerprint, endHandover, handoverWindowEnded, isNewKeys, leaversBetween, pendingMembersOf, planMembershipChange, rotationRecipients, vaultGroupHolderUnsupported,
+  vaultMembersOfResponsibility,
+} from './membership';
 
 const TODAY = '20261204';
 const addDays = (d: string, n: number): string => addDuration(d, { days: n });
@@ -162,5 +165,56 @@ describe('isNewKeys', () => {
     expect(isNewKeys(keys(''), undefined, TODAY)).toBe(false);
     expect(isNewKeys(keys('20261203101500'), '20261203120000', TODAY)).toBe(false);
     expect(isNewKeys(keys('20261120101500'), undefined, TODAY)).toBe(false);
+  });
+});
+
+describe('confirmNeedsFingerprint', () => {
+  const keys = (at: string): UserKeysModel => Object.assign(new UserKeysModel('scs'), { keysReplacedAt: at });
+  it('true for new keys (within 7 days) and for keys replaced after the last share, however long ago', () => {
+    expect(confirmNeedsFingerprint(keys('20261203101500'), undefined, TODAY)).toBe(true);
+    expect(confirmNeedsFingerprint(keys('20261001101500'), '20260901090000', TODAY)).toBe(true);
+  });
+  it('false for keys never replaced, or replaced long ago before the last share / with no share', () => {
+    expect(confirmNeedsFingerprint(keys(''), '20260901090000', TODAY)).toBe(false);
+    expect(confirmNeedsFingerprint(keys('20261001101500'), undefined, TODAY)).toBe(false);
+    expect(confirmNeedsFingerprint(keys('20261001101500'), '20261101090000', TODAY)).toBe(false);
+  });
+});
+
+describe('pendingMembersOf', () => {
+  const v = vault({ memberPersonKeys: ['A', 'B', 'C', 'D', 'A'], keyEpoch: 3 });
+  it('lists members without a share, with a share of another epoch, or with a share older than their new keys', () => {
+    const pending = pendingMembersOf(
+      v,
+      { A: { keyEpoch: 3, at: '20261201000000' }, C: { keyEpoch: 2, at: '20261101000000' }, D: { keyEpoch: 3, at: '20261101000000' } },
+      { D: '20261102000000' },
+    );
+    expect(pending).toEqual([
+      { personKey: 'B', lastShareAt: '' },
+      { personKey: 'C', lastShareAt: '20261101000000' },
+      { personKey: 'D', lastShareAt: '20261101000000' },
+    ]);
+  });
+  it('a member whose share is newer than their keys is not pending', () => {
+    expect(pendingMembersOf(vault({ memberPersonKeys: ['A'], keyEpoch: 1 }), { A: { keyEpoch: 1, at: '20261201000000' } }, { A: '20261101000000' })).toEqual([]);
+  });
+});
+
+describe('handoverWindowEnded / rotationRecipients / leaversBetween', () => {
+  it('the window includes its last day; a malformed end counts as ended; no handover never ends', () => {
+    expect(handoverWindowEnded(vault({ handoverFrom: 'A', handoverUntil: TODAY }), TODAY)).toBe(false);
+    expect(handoverWindowEnded(vault({ handoverFrom: 'A', handoverUntil: '20261203' }), TODAY)).toBe(true);
+    expect(handoverWindowEnded(vault({ handoverFrom: 'A', handoverUntil: 'x' }), TODAY)).toBe(true);
+    expect(handoverWindowEnded(vault({ handoverFrom: '', handoverUntil: '' }), TODAY)).toBe(false);
+  });
+  it('rotation shares go to members with a usable share; never to pending persons; the outgoing holder only while the window is open', () => {
+    const open = vault({ memberPersonKeys: ['B', 'A', 'C'], handoverFrom: 'A', handoverUntil: '20261210' });
+    expect(rotationRecipients(open, ['C'], TODAY)).toEqual(['B', 'A']);
+    const ended = vault({ memberPersonKeys: ['B', 'A', 'C'], handoverFrom: 'A', handoverUntil: '20261201' });
+    expect(rotationRecipients(ended, ['C'], TODAY)).toEqual(['B']);
+  });
+  it('leaversBetween lists who dropped out', () => {
+    expect(leaversBetween(['A', 'B', 'C'], ['B'])).toEqual(['A', 'C']);
+    expect(leaversBetween(['A'], ['A', 'B'])).toEqual([]);
   });
 });

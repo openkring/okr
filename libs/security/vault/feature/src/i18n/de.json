@@ -188,7 +188,10 @@
     "kitMismatch": "Die Zeichen stimmen nicht mit deinem Code überein.",
     "fileRequired": "Bitte wähle eine Datei.",
     "fileTooLarge": "Die Datei ist grösser als 25 MB.",
-    "cardNumber": "Diese Kartennummer scheint nicht zu stimmen. Prüfe sie bitte."
+    "cardNumber": "Diese Kartennummer scheint nicht zu stimmen. Prüfe sie bitte.",
+    "confirmNoKeys": "Diese Person hat noch keinen Tresor eingerichtet.",
+    "confirmCompare": "Vergleiche zuerst den Sicherheitscode.",
+    "confirmFingerprint": "Der Sicherheitscode wird noch berechnet."
   },
   "error": {
     "password": "Passwort falsch. Prüfe es und versuche es nochmals.",
@@ -206,6 +209,47 @@
     "membersTimeout": "Der Tresor ist angelegt, aber die Mitglieder sind noch nicht eingetragen. Versuche es in einer Minute nochmals.",
     "fileTooLarge": "Die Datei ist grösser als 25 MB.",
     "broken": "Eintrag beschädigt. Er lässt sich nicht öffnen.",
-    "failed": "Das hat nicht geklappt. Bitte versuche es nochmals."
+    "failed": "Das hat nicht geklappt. Bitte versuche es nochmals.",
+    "rotationTooLarge": "Dieser Tresor hat zu viele Einträge, um seine Schlüssel in einem Schritt zu erneuern. Bitte melde dich beim Support.",
+    "noFingerprint": "Vergleiche zuerst den Sicherheitscode mit der Person.",
+    "memberNoKeys": "Diese Person hat noch keinen Tresor eingerichtet."
+  },
+  "pending": {
+    "bannerOne": "1 Person wartet auf Zugang zu «{vault}».",
+    "bannerMany": "{count} Personen warten auf Zugang zu «{vault}».",
+    "show": "Anzeigen",
+    "hide": "Ausblenden",
+    "newKeys": "Hat neue Schlüssel erstellt – bestätige nur, wenn du mit der Person gesprochen hast.",
+    "noKeys": "Hat noch keinen Tresor eingerichtet. Du kannst später bestätigen.",
+    "confirm": "Bestätigen"
+  },
+  "confirm": {
+    "title": "Zugang bestätigen",
+    "text": "{name} bekommt Zugang zu allen Einträgen dieses Tresors.",
+    "fingerprintLabel": "Sicherheitscode von {name}",
+    "fingerprintText": "Vergleiche diesen Code mit dem Code, den {name} auf dem eigenen Gerät sieht – persönlich oder am Telefon. Stimmt er nicht genau überein, gib keinen Zugang.",
+    "compared": "Ich habe den Code verglichen",
+    "save": "Zugang geben",
+    "done": "{name} hat jetzt Zugang.",
+    "noKeysText": "{name} hat noch keinen Tresor eingerichtet. Sobald das geschehen ist, kannst du den Zugang geben."
+  },
+  "rotation": {
+    "reading": "Die Schlüssel dieses Tresors werden erneuert: Einträge werden gelesen …",
+    "encrypting": "Die Schlüssel dieses Tresors werden erneuert: {count} Einträge werden neu verschlüsselt …",
+    "writing": "Die Schlüssel dieses Tresors werden erneuert: wird gespeichert …",
+    "done": "Die Schlüssel des Tresors sind erneuert."
+  },
+  "leaver": {
+    "title": "Passwörter ändern, die {names} kannte",
+    "titleUnknown": "Passwörter ändern, die ein früheres Mitglied kannte",
+    "text": "Der Tresor hat neue Schlüssel, die Passwörter selbst sind aber unverändert. Ändere sie dort, wo sie gelten.",
+    "dismiss": "Erledigt"
+  },
+  "handover": {
+    "title": "Tresor übergeben",
+    "text": "Du hast das Amt «{office}» abgegeben. Öffne den Tresor und bestätige deine Nachfolge, damit sie Zugang bekommt.",
+    "open": "Zum Tresor",
+    "later": "Später",
+    "done": "Die Übergabe des Tresors ist abgeschlossen."
   }
 }

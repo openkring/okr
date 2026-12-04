@@ -8,16 +8,17 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, VaultOwnerKind, VaultShareModel } from '@okr/shared-models';
 import { copyToClipboardDeferred } from '@okr/shared-util-angular';
-import { DateFormat, parseDate } from '@okr/shared-util-core';
+import { DateFormat, fill, getTodayStr, parseDate } from '@okr/shared-util-core';
 import {
-  PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultMembersTimeoutError, VaultService, type VaultItemDoc,
+  PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService,
+  type VaultItemDoc,
 } from '@okr/security-vault-data-access';
 import {
-  clampAutoLockMinutes, createAccountKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
+  clampAutoLockMinutes, confirmNeedsFingerprint, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
   openKeyset, openShare, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
-  type AutoLock, type UnlockedKeyset, type VaultItemFormModel, type VaultItemPayload,
+  type AutoLock, type UnlockedKeyset, type VaultConfirmFormModel, type VaultItemFormModel, type VaultItemPayload,
 } from '@okr/security-vault-util';
 
 import { VAULT_ERROR_I18N } from './vault-error';
@@ -43,7 +44,34 @@ export type VaultError =
   | 'membersTimeout' // the office vault exists, but its members were not listed in time
   | 'fileTooLarge' // a document file over the 25 MB cap
   | 'broken' // an item or file does not decrypt
+  | 'rotationTooLarge' // the rotation does not fit into one Firestore transaction (nothing was written)
+  | 'noFingerprint' // a confirm of a person with new keys without «Ich habe den Code verglichen»
+  | 'memberNoKeys' // a confirm of a person who has no account keys yet
   | 'failed';
+
+/** A member waiting for access (§6.2), as the pending banner shows them. */
+export interface VaultPendingView {
+  personKey: string;
+  name: string;
+  /** the person has account keys (without them nothing can be confirmed yet) */
+  hasKeys: boolean;
+  /** their keys are new: the confirm shows the fingerprint and needs «Ich habe den Code verglichen» */
+  needsFingerprint: boolean;
+  /** StoreDateTime of their outdated share in this vault, '' = none */
+  lastShareAt: string;
+}
+
+/** A running rotation (§6.3 «with a progress line»). */
+export interface VaultRotationProgress {
+  phase: 'reading' | 'encrypting' | 'writing';
+  count: number;
+}
+
+/** «Passwörter ändern, die X kannte» (§6.3): who left (names, may be empty = unknown) and the entries they could see. */
+export interface VaultLeaverHintView {
+  names: string[];
+  itemKeys: string[];
+}
 
 /** What `createVault` needs; a personal vault's owner is the caller, an office vault's the responsibility. */
 export interface NewVault {
@@ -99,6 +127,12 @@ export type VaultState = {
   selectedItemKey: string | undefined;
   search: string;
   autoLockMinutes: number;
+  /** vaultKey → members waiting for access, for the vaults I can open (R25) */
+  pending: Record<string, VaultPendingView[]>;
+  /** vaultKey → the rotation this device is running */
+  rotation: Record<string, VaultRotationProgress>;
+  /** vaultKey → the leaver hint after a rotation this device ran (until dismissed or locked) */
+  leaverHints: Record<string, VaultLeaverHintView>;
 };
 
 const initialState: VaultState = {
@@ -115,6 +149,9 @@ const initialState: VaultState = {
   selectedItemKey: undefined,
   search: '',
   autoLockMinutes: VAULT_AUTO_LOCK_DEFAULT_MINUTES,
+  pending: {},
+  rotation: {},
+  leaverHints: {},
 };
 
 /** Role a vault modal is dismissed with when the vault locks underneath it (Review Focus 2). */
@@ -129,7 +166,8 @@ class VaultRefusal extends Error {
 
 function errorKind(e: unknown): VaultError {
   if (e instanceof VaultRefusal) return e.kind;
-  if (e instanceof VaultEpochConflictError) return 'conflict';
+  if (e instanceof VaultEpochConflictError || e instanceof VaultItemsChangedError) return 'conflict';
+  if (e instanceof VaultRotationTooLargeError) return 'rotationTooLarge';
   if (e instanceof VaultMembersTimeoutError) return 'membersTimeout';
   // Firestore / callable / fetch failures without a connection: say that the vault needs one
   const code = (e as { code?: unknown } | null)?.code;
@@ -171,6 +209,20 @@ interface Secrets {
   modals: Set<HTMLIonModalElement>;
   clipboardValue: string | undefined;
   clipboardTimer: ReturnType<typeof setTimeout> | undefined;
+  /** vaultKey → who granted my share at the opened epoch (decides whether I may end a handover) */
+  shareGranters: Map<string, string>;
+  /** vaultKey → `keyEpoch|members` the pending list was loaded for */
+  pendingLoadedFor: Map<string, string>;
+  /** vaultKeys with a rotation running on this device */
+  rotating: Set<string>;
+  /** `vaultKey|handoverFrom` for which this session already tried to end the handover */
+  handoverTried: Set<string>;
+  /** vaultKey → the member list of the last snapshot (to learn who left, for the leaver hint) */
+  lastMembers: Map<string, string[]>;
+  /** vaultKey → persons seen leaving during this session */
+  leavers: Map<string, Set<string>>;
+  /** `vaultKey/personKey` confirms in flight (double tap) */
+  confirming: Set<string>;
 }
 
 export const VaultStore = signalStore(
@@ -241,6 +293,13 @@ export const VaultStore = signalStore(
       modals: new Set(),
       clipboardValue: undefined,
       clipboardTimer: undefined,
+      shareGranters: new Map(),
+      pendingLoadedFor: new Map(),
+      rotating: new Set(),
+      handoverTried: new Set(),
+      lastMembers: new Map(),
+      leavers: new Map(),
+      confirming: new Set(),
     };
 
     const context = (): { personKey: string; tenantId: string } => ({
@@ -303,6 +362,13 @@ export const VaultStore = signalStore(
       s.lastDocs.clear();
       s.decrypted.clear();
       s.rereads.clear();
+      s.shareGranters.clear();
+      s.pendingLoadedFor.clear();
+      s.rotating.clear();
+      s.handoverTried.clear();
+      s.lastMembers.clear();
+      s.leavers.clear();
+      s.confirming.clear();
       const modals = [...s.modals];
       s.modals.clear();
       for (const m of modals) void m.dismiss(undefined, VAULT_LOCKED_ROLE).catch(() => undefined);
@@ -316,6 +382,9 @@ export const VaultStore = signalStore(
         items: new Map(),
         itemMeta: {},
         selectedItemKey: undefined,
+        pending: {},
+        rotation: {},
+        leaverHints: {},
       });
     }
 
@@ -429,6 +498,7 @@ export const VaultStore = signalStore(
               tenantId: s.tenantId, vaultDocKey: vk, expectedEpoch: vault.keyEpoch,
             });
             access = 'ok';
+            s.shareGranters.set(vk, share.grantedBy);
           }
         }
       } catch (e) {
@@ -476,8 +546,15 @@ export const VaultStore = signalStore(
         applyItems(vk, new Map(), {});
       }
       const access = Object.fromEntries(Object.entries(store.vaultAccess()).filter(([k]) => keys.has(k)));
+      // who left since the last snapshot (for the leaver hint after the rotation, §6.3)
+      for (const v of vaults) {
+        const before = s.lastMembers.get(v.okey);
+        const now = v.memberPersonKeys ?? [];
+        if (before) for (const k of leaversBetween(before, now)) s.leavers.set(v.okey, (s.leavers.get(v.okey) ?? new Set()).add(k));
+        s.lastMembers.set(v.okey, [...now]);
+      }
       patchState(store, { vaults, vaultsLoaded: true, vaultAccess: access });
-      for (const v of vaults) void openVault(v, gen);
+      for (const v of vaults) void openVault(v, gen).then(() => afterOpen(v.okey, gen)).catch(() => undefined);
       for (const v of vaults) if (v.ownerKind === 'responsibility') void loadOwnerName(v.ownerKey);
     }
 
@@ -816,8 +893,339 @@ export const VaultStore = signalStore(
       }
     }
 
+    // ---------- pending members, confirm, handover (§6.2, §6.4) ----------
+
+    function personName(personKey: string): string {
+      const p = store.appStore.getPerson(personKey);
+      const name = p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() : '';
+      return name || personKey;
+    }
+
+    const freshVault = (vaultKey: string) => store.vaults().find((v) => v.okey === vaultKey);
+
+    function setPending(vaultKey: string, list: VaultPendingView[]): void {
+      patchState(store, { pending: { ...store.pending(), [vaultKey]: list } });
+    }
+
+    /**
+     * Loads the members of a vault I can open who are waiting for access (R25), through the callable op
+     * `pendingMembers` (members cannot read each other's shares). Once per keyEpoch and member list unless
+     * `force`; a failed read leaves the list as it was and is retried with the next snapshot.
+     */
+    async function loadPending(vault: VaultModel, gen: number, force = false): Promise<void> {
+      const vk = vault.okey;
+      const tag = `${vault.keyEpoch}|${[...(vault.memberPersonKeys ?? [])].sort().join(',')}`;
+      if (!force && s.pendingLoadedFor.get(vk) === tag) return;
+      s.pendingLoadedFor.set(vk, tag);
+      const me = s.personKey;
+      if (!(vault.memberPersonKeys ?? []).some((k) => k !== me)) {
+        setPending(vk, []);
+        return;
+      }
+      let list: Awaited<ReturnType<VaultService['pendingMembers']>>;
+      let keys: Record<string, UserKeysModel>;
+      try {
+        list = (await store.vaultService.pendingMembers(vk)).filter((p) => p.personKey !== me);
+        keys = list.length ? await store.userKeysService.of(list.map((p) => p.personKey)) : {};
+      } catch {
+        if (gen === s.generation && s.pendingLoadedFor.get(vk) === tag) s.pendingLoadedFor.delete(vk);
+        return;
+      }
+      if (gen !== s.generation) return;
+      const today = getTodayStr(DateFormat.StoreDate);
+      setPending(vk, list.map((p) => ({
+        personKey: p.personKey,
+        name: personName(p.personKey),
+        hasKeys: !!keys[p.personKey],
+        needsFingerprint: keys[p.personKey] ? confirmNeedsFingerprint(keys[p.personKey], p.lastShareAt || undefined, today) : false,
+        lastShareAt: p.lastShareAt,
+      })));
+    }
+
+    /**
+     * Ends an open handover window with the callable op `endHandover` (rules forbid clients writing
+     * handoverFrom/handoverUntil/memberPersonKeys). Called by the successor's client after its unlock:
+     * only when I am not the outgoing holder, I am the office's responsible holder now, and my share at
+     * the current epoch was granted by someone else — i.e. a member confirmed me. A delegate never ends
+     * the window on their own, so the outgoing holder keeps access until the successor is in. Tried once
+     * per session and window; the op re-checks every condition (R23).
+     */
+    async function finishHandover(vault: VaultModel, gen: number): Promise<void> {
+      const vk = vault.okey;
+      const me = s.personKey;
+      if (!vault.handoverFrom || vault.handoverFrom === me || vault.ownerKind !== 'responsibility') return;
+      const tag = `${vk}|${vault.handoverFrom}`;
+      const granter = s.shareGranters.get(vk);
+      if (s.handoverTried.has(tag) || !granter || granter === me) return;
+      s.handoverTried.add(tag);
+      const holder = await store.vaultService.readResponsibleHolder(vault.ownerKey);
+      if (gen !== s.generation || holder !== me) return;
+      await store.vaultService.endHandover(vk).catch(() => undefined); // retried after the next unlock
+    }
+
+    /** After a vault opened (or its snapshot changed): rotation, pending list, handover — for a vault I can open only. */
+    async function afterOpen(vaultKey: string, gen: number): Promise<void> {
+      const v = freshVault(vaultKey);
+      if (gen !== s.generation || !v || store.vaultAccess()[vaultKey] !== 'ok') return;
+      if (v.needsRotation) await rotateIfNeeded(vaultKey);
+      const latest = freshVault(vaultKey);
+      if (gen !== s.generation || !latest || store.vaultAccess()[vaultKey] !== 'ok') return;
+      await loadPending(latest, gen);
+      if (gen !== s.generation) return;
+      await finishHandover(latest, gen);
+    }
+
+    /**
+     * Writes one signed share of the current vault key for a pending member (§6.2). Their keys are read
+     * strictly; when they are new (confirmNeedsFingerprint) the confirm is refused unless the fingerprint
+     * was compared. Confirming the office's new responsible holder while a handover window is open ends
+     * the window (endHandover) — unless I am the outgoing holder myself: then the successor's client
+     * ends it after their next unlock (finishHandover).
+     * @returns true when the share was written
+     */
+    async function confirmMember(vaultKey: string, personKey: string, fingerprintCompared = false): Promise<boolean> {
+      const gen = s.generation;
+      const keyset = s.keyset;
+      const vault = freshVault(vaultKey);
+      const me = s.personKey;
+      if (store.status() !== 'unlocked' || !keyset || !s.vaultKeys.get(vaultKey) || !vault) {
+        patchState(store, { lastError: 'notUnlocked' });
+        return false;
+      }
+      if (!personKey || personKey === me || !(vault.memberPersonKeys ?? []).includes(personKey)) {
+        patchState(store, { lastError: 'failed' });
+        return false;
+      }
+      const tag = `${vaultKey}/${personKey}`;
+      if (s.confirming.has(tag)) return false;
+      s.confirming.add(tag);
+      try {
+        let keys: Record<string, UserKeysModel>;
+        try {
+          keys = await store.userKeysService.of([personKey]);
+        } catch {
+          throw new VaultRefusal('offline');
+        }
+        if (gen !== s.generation) return false;
+        const k = keys[personKey];
+        if (!k) throw new VaultRefusal('memberNoKeys');
+        const lastShareAt = store.pending()[vaultKey]?.find((p) => p.personKey === personKey)?.lastShareAt || undefined;
+        if (confirmNeedsFingerprint(k, lastShareAt, getTodayStr(DateFormat.StoreDate)) && !fingerprintCompared) throw new VaultRefusal('noFingerprint');
+        const key = s.vaultKeys.get(vaultKey);
+        if (!key) throw new VaultRefusal('notUnlocked');
+        const share = await grantShare({
+          vaultKey: key.key, granter: keyset, granterPersonKey: me, tenantId: s.tenantId, vaultDocKey: vaultKey,
+          keyEpoch: key.epoch, recipient: publicKeysOf(k), recipientPersonKey: personKey,
+        });
+        if (gen !== s.generation) return false;
+        await store.vaultService.writeShare(vaultKey, personKey, share);
+        if (gen !== s.generation) return true;
+        patchState(store, { lastError: undefined, pending: { ...store.pending(), [vaultKey]: (store.pending()[vaultKey] ?? []).filter((p) => p.personKey !== personKey) } });
+        const latest = freshVault(vaultKey) ?? vault;
+        void loadPending(latest, gen, true);
+        if (latest.handoverFrom && latest.handoverFrom !== me && latest.handoverFrom !== personKey && latest.ownerKind === 'responsibility') {
+          const holder = await store.vaultService.readResponsibleHolder(latest.ownerKey);
+          if (gen === s.generation && holder === personKey) await store.vaultService.endHandover(vaultKey).catch(() => undefined);
+        }
+        return true;
+      } catch (e) {
+        if (gen === s.generation) patchState(store, { lastError: errorKind(e) });
+        return false;
+      } finally {
+        s.confirming.delete(tag);
+      }
+    }
+
+    /** Opens the confirm dialog for a pending member (fingerprint, checkbox) and confirms on role 'confirm'. */
+    async function openConfirmMember(vaultKey: string, personKey: string): Promise<boolean> {
+      const gen = s.generation;
+      if (store.status() !== 'unlocked') return false;
+      const view = store.pending()[vaultKey]?.find((p) => p.personKey === personKey);
+      const name = view?.name ?? personName(personKey);
+      let k: UserKeysModel | undefined;
+      try {
+        k = (await store.userKeysService.of([personKey]))[personKey];
+      } catch {
+        patchState(store, { lastError: 'offline' });
+        return false;
+      }
+      const needs = k ? confirmNeedsFingerprint(k, view?.lastShareAt || undefined, getTodayStr(DateFormat.StoreDate)) : false;
+      const fp = k ? await fingerprint(personKey, k.identityPublicKey, k.signingPublicKey) : '';
+      if (gen !== s.generation) return false;
+      const { VaultConfirmModal } = await import('./vault-confirm.modal');
+      const r = await presentVaultModal<VaultConfirmFormModel>({
+        component: VaultConfirmModal,
+        componentProps: { model: newVaultConfirmFormModel(name, !!k, needs, fp) },
+      });
+      if (r.role !== 'confirm' || !r.data || gen !== s.generation) return false;
+      const ok = await confirmMember(vaultKey, personKey, r.data.compared === true);
+      if (ok && gen === s.generation) {
+        const toast = await store.toastController.create({ message: fill(store.i18n.confirm_done(), { name }), duration: 3000, position: 'bottom' });
+        await toast.present();
+      }
+      return ok;
+    }
+
+    // ---------- key rotation (§5.3, §6.3) ----------
+
+    function setRotation(vaultKey: string, p: VaultRotationProgress | undefined): void {
+      const rotation = { ...store.rotation() };
+      if (p) rotation[vaultKey] = p;
+      else delete rotation[vaultKey];
+      patchState(store, { rotation });
+    }
+
+    /** Re-encrypts items another device added at the old epoch while the rotation ran (they were not in its read set). */
+    async function sweepOldEpoch(vaultKey: string, oldKey: Uint8Array, newKey: Uint8Array, oldEpoch: number, newEpoch: number, gen: number): Promise<void> {
+      const after = await store.vaultService.itemsStrict(vaultKey);
+      for (const d of after.filter((x) => x.keyEpoch === oldEpoch)) {
+        if (gen !== s.generation) return;
+        const aad = { tenantId: s.tenantId, vaultDocKey: vaultKey, itemKey: d.okey };
+        const payload = await decryptItem(oldKey, d, { ...aad, keyEpoch: oldEpoch });
+        const enc = await encryptItem(newKey, payload, { ...aad, keyEpoch: newEpoch });
+        if (gen !== s.generation) return;
+        await store.vaultService.saveItem(vaultKey, d.okey, enc, s.personKey, false);
+      }
+    }
+
+    type RotationOutcome = 'done' | 'noop' | 'retry';
+
+    async function rotateOnce(vaultKey: string, gen: number): Promise<RotationOutcome> {
+      const keyset = s.keyset;
+      const me = s.personKey;
+      const tenantId = s.tenantId;
+      if (!keyset) throw new VaultRefusal('notUnlocked');
+      setRotation(vaultKey, { phase: 'reading', count: 0 });
+      // strict reads: a cached «no item», «no pending member» or «no backup key» would lose data or access
+      let vault: VaultModel | null;
+      let docs: VaultItemDoc[];
+      let pending: Awaited<ReturnType<VaultService['pendingMembers']>>;
+      let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
+      try {
+        [vault, docs, pending, backup] = await Promise.all([
+          store.vaultService.readVault(vaultKey),
+          store.vaultService.itemsStrict(vaultKey),
+          store.vaultService.pendingMembers(vaultKey),
+          store.vaultService.readBackupKey(tenantId),
+        ]);
+      } catch {
+        throw new VaultRefusal('offline');
+      }
+      if (gen !== s.generation || !vault?.needsRotation) return 'noop';
+      const held = s.vaultKeys.get(vaultKey);
+      if (!held || held.epoch !== vault.keyEpoch) return 'noop'; // my key is outdated: the next snapshot opens the new one
+      const recipients = rotationRecipients(vault, pending.map((p) => p.personKey), getTodayStr(DateFormat.StoreDate));
+      if (!recipients.includes(me)) return 'noop'; // I would lock myself out (outgoing holder after the window)
+      let keys: Record<string, UserKeysModel>;
+      try {
+        keys = await store.userKeysService.of(recipients.filter((k) => k !== me));
+      } catch {
+        throw new VaultRefusal('offline');
+      }
+      if (gen !== s.generation) return 'noop';
+      const oldEpoch = vault.keyEpoch;
+      const newEpoch = oldEpoch + 1;
+      // own copies: openVault may replace (and zero) the key in s.vaultKeys while this runs
+      const oldKey = held.key.slice();
+      const newKey = createVaultKey();
+      try {
+        setRotation(vaultKey, { phase: 'encrypting', count: docs.length });
+        const items = await rotateItems({ oldKey, newKey, items: docs, tenantId, vaultDocKey: vaultKey, oldEpoch, newEpoch });
+        if (gen !== s.generation) return 'noop';
+        const common = { vaultKey: newKey, granter: keyset, granterPersonKey: me, tenantId, vaultDocKey: vaultKey, keyEpoch: newEpoch };
+        const shares: Record<string, VaultShareModel> = {};
+        for (const pk of recipients) {
+          const recipient = pk === me ? keyset.publicKeys : keys[pk] ? publicKeysOf(keys[pk]) : undefined;
+          if (recipient) shares[pk] = await grantShare({ ...common, recipient, recipientPersonKey: pk });
+        }
+        if (backup) shares[VAULT_RECOVERY_SHARE_ID] = await grantRecoveryShare({ ...common, backupPublicKey: backup.publicKey, backupKeyId: backup.backupKeyId });
+        if (gen !== s.generation) return 'noop';
+        setRotation(vaultKey, { phase: 'writing', count: docs.length });
+        try {
+          await store.vaultService.rotate(vaultKey, oldEpoch, {
+            items,
+            readCiphertexts: Object.fromEntries(docs.map((d) => [d.okey, d.ciphertext])),
+            shares,
+            hasRecoveryShare: !!backup,
+          });
+        } catch (e) {
+          if (e instanceof VaultItemsChangedError) return 'retry';
+          if (e instanceof VaultEpochConflictError) {
+            // another member rotated first (R3): nothing of mine was written; open their new key
+            const fresh = await store.vaultService.readVault(vaultKey).catch(() => null);
+            if (fresh && gen === s.generation) await openVault(fresh, gen);
+            return 'noop';
+          }
+          throw e;
+        }
+        if (gen !== s.generation) return 'done';
+        // install the new key before the snapshot does, so nothing shows as «wird aktualisiert»
+        if (s.vaultKeys.get(vaultKey)?.epoch !== newEpoch) {
+          s.vaultKeys.get(vaultKey)?.key.fill(0);
+          s.vaultKeys.set(vaultKey, { key: newKey.slice(), epoch: newEpoch });
+        }
+        await sweepOldEpoch(vaultKey, oldKey, newKey, oldEpoch, newEpoch, gen).catch(() => undefined);
+        if (gen !== s.generation) return 'done';
+        const leavers = new Set(s.leavers.get(vaultKey) ?? []);
+        if (handoverWindowEnded(vault, getTodayStr(DateFormat.StoreDate))) leavers.add(vault.handoverFrom);
+        leavers.delete(me);
+        s.leavers.delete(vaultKey);
+        if (docs.length) {
+          patchState(store, {
+            leaverHints: { ...store.leaverHints(), [vaultKey]: { names: [...leavers].map(personName), itemKeys: docs.map((d) => d.okey) } },
+          });
+        }
+        return 'done';
+      } finally {
+        oldKey.fill(0);
+        newKey.fill(0);
+      }
+    }
+
+    /**
+     * Rotates the vault key when the vault is marked needsRotation (§5.3): every item re-encrypted, new
+     * signed shares for the members who held one (rotationRecipients), a new `_recovery` share when the
+     * tenant has a backup key — all in one transaction (VaultService.rotate) with the epoch raise and the
+     * cleared flag. A concurrent rotation by another member wins (R3): this one is aborted, nothing is
+     * written, the new key is opened. An item changed meanwhile restarts the rotation (at most twice).
+     * Runs once per vault at a time on this device; called after the vault opened.
+     * @returns true when this device rotated the vault
+     */
+    async function rotateIfNeeded(vaultKey: string): Promise<boolean> {
+      const gen = s.generation;
+      if (store.status() !== 'unlocked' || !s.keyset || s.rotating.has(vaultKey)) return false;
+      s.rotating.add(vaultKey);
+      try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const outcome = await rotateOnce(vaultKey, gen);
+          if (outcome !== 'retry') return outcome === 'done';
+          if (gen !== s.generation) return false;
+        }
+        throw new VaultItemsChangedError(vaultKey, '');
+      } catch (e) {
+        if (gen === s.generation) patchState(store, { lastError: errorKind(e) });
+        return false;
+      } finally {
+        if (gen === s.generation) {
+          s.rotating.delete(vaultKey);
+          setRotation(vaultKey, undefined);
+        }
+      }
+    }
+
+
     return {
       createVault,
+      confirmMember,
+      openConfirmMember,
+      rotateIfNeeded,
+
+      /** Hides the «Passwörter ändern» hint of a vault. */
+      dismissLeaverHint(vaultKey: string): void {
+        const leaverHints = { ...store.leaverHints() };
+        delete leaverHints[vaultKey];
+        patchState(store, { leaverHints });
+      },
 
       /** «Tresor fertig einrichten»: finishes my unfinished personal vault (see checkUnfinished). */
       async finishPersonalVault(): Promise<string | undefined> {

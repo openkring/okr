@@ -188,7 +188,10 @@
     "kitMismatch": "Los caracteres no coinciden con tu código.",
     "fileRequired": "Elige un archivo, por favor.",
     "fileTooLarge": "El archivo supera los 25 MB.",
-    "cardNumber": "Este número de tarjeta no parece correcto. Revísalo, por favor."
+    "cardNumber": "Este número de tarjeta no parece correcto. Revísalo, por favor.",
+    "confirmNoKeys": "Esta persona aún no ha configurado una caja fuerte.",
+    "confirmCompare": "Compara primero el código de seguridad.",
+    "confirmFingerprint": "El código de seguridad aún se está calculando."
   },
   "error": {
     "password": "Contraseña incorrecta. Revísala y vuelve a intentarlo.",
@@ -206,6 +209,47 @@
     "membersTimeout": "La caja fuerte se ha creado, pero sus miembros todavía no están registrados. Vuelve a intentarlo en un minuto.",
     "fileTooLarge": "El archivo supera los 25 MB.",
     "broken": "Entrada dañada. No se puede abrir.",
-    "failed": "No ha funcionado. Vuelve a intentarlo, por favor."
+    "failed": "No ha funcionado. Vuelve a intentarlo, por favor.",
+    "rotationTooLarge": "Esta caja fuerte tiene demasiadas entradas para renovar sus claves en un solo paso. Ponte en contacto con el soporte.",
+    "noFingerprint": "Compara primero el código de seguridad con la persona.",
+    "memberNoKeys": "Esta persona aún no ha configurado una caja fuerte."
+  },
+  "pending": {
+    "bannerOne": "1 persona espera acceso a «{vault}».",
+    "bannerMany": "{count} personas esperan acceso a «{vault}».",
+    "show": "Mostrar",
+    "hide": "Ocultar",
+    "newKeys": "Ha creado claves nuevas – confirma solo si has hablado con esta persona.",
+    "noKeys": "Aún no ha configurado una caja fuerte. Puedes confirmar más tarde.",
+    "confirm": "Confirmar"
+  },
+  "confirm": {
+    "title": "Confirmar acceso",
+    "text": "{name} tendrá acceso a todas las entradas de esta caja fuerte.",
+    "fingerprintLabel": "Código de seguridad de {name}",
+    "fingerprintText": "Compara este código con el que {name} ve en su propio dispositivo – en persona o por teléfono. Si no coincide exactamente, no des acceso.",
+    "compared": "He comparado el código",
+    "save": "Dar acceso",
+    "done": "{name} ya tiene acceso.",
+    "noKeysText": "{name} aún no ha configurado una caja fuerte. Cuando lo haga, podrás dar acceso."
+  },
+  "rotation": {
+    "reading": "Se renuevan las claves de esta caja fuerte: leyendo entradas …",
+    "encrypting": "Se renuevan las claves de esta caja fuerte: cifrando de nuevo {count} entradas …",
+    "writing": "Se renuevan las claves de esta caja fuerte: guardando …",
+    "done": "Las claves de la caja fuerte se han renovado."
+  },
+  "leaver": {
+    "title": "Cambia las contraseñas que conocía {names}",
+    "titleUnknown": "Cambia las contraseñas que conocía un antiguo miembro",
+    "text": "La caja fuerte tiene claves nuevas, pero las contraseñas siguen siendo las mismas. Cámbialas donde se usan.",
+    "dismiss": "Hecho"
+  },
+  "handover": {
+    "title": "Entregar la caja fuerte",
+    "text": "Has dejado el cargo «{office}». Abre la caja fuerte y confirma a quien te sucede para que tenga acceso.",
+    "open": "Abrir caja fuerte",
+    "later": "Más tarde",
+    "done": "La entrega de la caja fuerte ha terminado."
   }
 }

@@ -9,7 +9,10 @@ import { VaultFilter, VaultItemList, VaultListEntry, VaultSidebar } from '@okr/s
 
 import { VaultItemDetail } from './vault-item-detail';
 import { VaultItemEditModal } from './vault-item-edit.modal';
+import { VaultLeaverHint } from './vault-leaver-hint';
 import { VaultLock } from './vault-lock';
+import { VaultPendingBanner } from './vault-pending-banner';
+import { VaultRotation } from './vault-rotation';
 import { VaultTypePickerModal } from './vault-type-picker.modal';
 import { VaultStore } from './vault.store';
 
@@ -31,7 +34,7 @@ interface Banner {
 @Component({
   selector: 'okr-vault-page',
   standalone: true,
-  imports: [SvgIconPipe, Header, ErrorBanner, VaultLock, VaultSidebar, VaultItemList, VaultItemDetail, IonContent, IonToolbar, IonButtons, IonButton, IonIcon, IonItem, IonLabel],
+  imports: [SvgIconPipe, Header, ErrorBanner, VaultLock, VaultPendingBanner, VaultRotation, VaultLeaverHint, VaultSidebar, VaultItemList, VaultItemDetail, IonContent, IonToolbar, IonButtons, IonButton, IonIcon, IonItem, IonLabel],
   styles: [`
     .panes { display: grid; grid-template-columns: 260px minmax(260px, 360px) 1fr; height: 100%; }
     .pane { overflow-y: auto; min-height: 0; }
@@ -63,6 +66,17 @@ interface Banner {
               <ion-label class="ion-text-wrap">{{ i18n.banner_unfinished() }}</ion-label>
               <ion-button slot="end" (click)="finishPersonalVault()" [disabled]="store.isBusy()">{{ i18n.sidebar_finishVault() }}</ion-button>
             </ion-item>
+          }
+          @for (r of rotations(); track r.vaultKey) {
+            <okr-vault-rotation [i18n]="i18n" [progress]="r.progress" />
+          }
+          @for (h of leaverHints(); track h.vaultKey) {
+            <okr-vault-leaver-hint [i18n]="i18n" [hint]="h.hint" [titles]="titles()"
+              (dismiss)="store.dismissLeaverHint(h.vaultKey)" (open)="openItem(h.vaultKey, $event)" />
+          }
+          @for (p of pendingBanners(); track p.vaultKey) {
+            <okr-vault-pending-banner [i18n]="i18n" [vaultName]="p.name" [pending]="p.pending" [busy]="store.isBusy()"
+              (confirm)="store.openConfirmMember(p.vaultKey, $event)" />
           }
           @for (b of banners(); track b.key) {
             <ion-item lines="none" [color]="b.color">
@@ -195,7 +209,7 @@ export class VaultPage {
     const out: Banner[] = [];
     // an unfinished personal vault has its own banner with the action above
     if (this.store.vaultAccess()[v.okey] === 'pending' && v.okey !== this.store.unfinishedPersonalVault()?.okey) out.push({ key: 'pending', icon: 'timer', color: 'medium', text: i.banner_pending() });
-    if (v.needsRotation) out.push({ key: 'rotation', icon: 'sync', color: 'medium', text: i.banner_rotation() });
+    if (v.needsRotation && !this.store.rotation()[v.okey]) out.push({ key: 'rotation', icon: 'sync', color: 'medium', text: i.banner_rotation() });
     // §7.1: only a shared (office) vault warns about a missing backup key; a personal vault has the kit
     if (v.ownerKind !== 'person' && !v.hasRecoveryShare) out.push({ key: 'noBackup', icon: 'warning', color: 'warning', text: i.banner_noBackup() });
     if (v.handoverFrom && v.handoverUntil) {
@@ -204,6 +218,27 @@ export class VaultPage {
     }
     return out;
   });
+
+  private readonly vaultName = (vaultKey: string) => this.store.vaults().find((v) => v.okey === vaultKey)?.name ?? '';
+
+  /** R25: for every vault I can open, the members waiting for access */
+  protected readonly pendingBanners = computed(() => {
+    const access = this.store.vaultAccess();
+    return Object.entries(this.store.pending())
+      .filter(([vk, list]) => list.length > 0 && access[vk] === 'ok')
+      .map(([vaultKey, pending]) => ({ vaultKey, name: this.vaultName(vaultKey), pending }));
+  });
+
+  protected readonly rotations = computed(() => Object.entries(this.store.rotation()).map(([vaultKey, progress]) => ({ vaultKey, progress })));
+
+  protected readonly leaverHints = computed(() => Object.entries(this.store.leaverHints()).map(([vaultKey, hint]) => ({ vaultKey, hint })));
+
+  protected readonly titles = computed(() => Object.fromEntries([...this.payloads()].map(([k, p]) => [k, p.title])));
+
+  protected openItem(vaultKey: string, itemKey: string): void {
+    this.setFilter({ kind: 'vault', vaultKey });
+    this.store.selectItem(itemKey);
+  }
 
   protected setFilter(f: VaultFilter): void {
     this.filter.set(f);

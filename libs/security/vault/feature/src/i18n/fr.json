@@ -188,7 +188,10 @@
     "kitMismatch": "Les caractères ne correspondent pas à ton code.",
     "fileRequired": "Choisis un fichier s'il te plaît.",
     "fileTooLarge": "Le fichier dépasse 25 Mo.",
-    "cardNumber": "Ce numéro de carte ne semble pas correct. Vérifie-le s'il te plaît."
+    "cardNumber": "Ce numéro de carte ne semble pas correct. Vérifie-le s'il te plaît.",
+    "confirmNoKeys": "Cette personne n'a pas encore configuré de coffre-fort.",
+    "confirmCompare": "Compare d'abord le code de sécurité.",
+    "confirmFingerprint": "Le code de sécurité est encore en cours de calcul."
   },
   "error": {
     "password": "Mot de passe incorrect. Vérifie-le et réessaie.",
@@ -206,6 +209,47 @@
     "membersTimeout": "Le coffre-fort a été créé, mais ses membres ne sont pas encore inscrits. Réessaie dans une minute.",
     "fileTooLarge": "Le fichier dépasse 25 Mo.",
     "broken": "Élément endommagé. Il ne peut pas être ouvert.",
-    "failed": "Cela n'a pas fonctionné. Réessaie s'il te plaît."
+    "failed": "Cela n'a pas fonctionné. Réessaie s'il te plaît.",
+    "rotationTooLarge": "Ce coffre-fort contient trop d'entrées pour renouveler ses clés en une seule étape. Merci de contacter le support.",
+    "noFingerprint": "Compare d'abord le code de sécurité avec la personne.",
+    "memberNoKeys": "Cette personne n'a pas encore configuré de coffre-fort."
+  },
+  "pending": {
+    "bannerOne": "1 personne attend l'accès à «{vault}».",
+    "bannerMany": "{count} personnes attendent l'accès à «{vault}».",
+    "show": "Afficher",
+    "hide": "Masquer",
+    "newKeys": "A créé de nouvelles clés – ne confirme que si tu as parlé avec cette personne.",
+    "noKeys": "N'a pas encore configuré de coffre-fort. Tu pourras confirmer plus tard.",
+    "confirm": "Confirmer"
+  },
+  "confirm": {
+    "title": "Confirmer l'accès",
+    "text": "{name} aura accès à toutes les entrées de ce coffre-fort.",
+    "fingerprintLabel": "Code de sécurité de {name}",
+    "fingerprintText": "Compare ce code avec celui que {name} voit sur son propre appareil – en personne ou par téléphone. S'il ne correspond pas exactement, ne donne pas l'accès.",
+    "compared": "J'ai comparé le code",
+    "save": "Donner l'accès",
+    "done": "{name} a maintenant accès.",
+    "noKeysText": "{name} n'a pas encore configuré de coffre-fort. Dès que ce sera fait, tu pourras donner l'accès."
+  },
+  "rotation": {
+    "reading": "Les clés de ce coffre-fort sont renouvelées : lecture des entrées …",
+    "encrypting": "Les clés de ce coffre-fort sont renouvelées : {count} entrées sont chiffrées à nouveau …",
+    "writing": "Les clés de ce coffre-fort sont renouvelées : enregistrement …",
+    "done": "Les clés du coffre-fort sont renouvelées."
+  },
+  "leaver": {
+    "title": "Changer les mots de passe que {names} connaissait",
+    "titleUnknown": "Changer les mots de passe connus par un ancien membre",
+    "text": "Le coffre-fort a de nouvelles clés, mais les mots de passe eux-mêmes n'ont pas changé. Change-les là où ils sont utilisés.",
+    "dismiss": "Fait"
+  },
+  "handover": {
+    "title": "Remettre le coffre-fort",
+    "text": "Tu as remis la fonction «{office}». Ouvre le coffre-fort et confirme la personne qui te succède pour qu'elle obtienne l'accès.",
+    "open": "Ouvrir le coffre-fort",
+    "later": "Plus tard",
+    "done": "La remise du coffre-fort est terminée."
   }
 }

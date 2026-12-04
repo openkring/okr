@@ -188,7 +188,10 @@
     "kitMismatch": "The characters do not match your code.",
     "fileRequired": "Please choose a file.",
     "fileTooLarge": "The file is larger than 25 MB.",
-    "cardNumber": "This card number does not seem right. Please check it."
+    "cardNumber": "This card number does not seem right. Please check it.",
+    "confirmNoKeys": "This person has not set up a vault yet.",
+    "confirmCompare": "Compare the security code first.",
+    "confirmFingerprint": "The security code is still being calculated."
   },
   "error": {
     "password": "Wrong password. Check it and try again.",
@@ -206,6 +209,47 @@
     "membersTimeout": "The vault has been created, but its members are not listed yet. Try again in a minute.",
     "fileTooLarge": "The file is larger than 25 MB.",
     "broken": "Entry damaged. It cannot be opened.",
-    "failed": "That did not work. Please try again."
+    "failed": "That did not work. Please try again.",
+    "rotationTooLarge": "This vault has too many entries to renew its keys in one step. Please contact support.",
+    "noFingerprint": "First compare the security code with the person.",
+    "memberNoKeys": "This person has not set up a vault yet."
+  },
+  "pending": {
+    "bannerOne": "1 person is waiting for access to «{vault}».",
+    "bannerMany": "{count} people are waiting for access to «{vault}».",
+    "show": "Show",
+    "hide": "Hide",
+    "newKeys": "Created new keys – only confirm if you have spoken to this person.",
+    "noKeys": "Has not set up a vault yet. You can confirm later.",
+    "confirm": "Confirm"
+  },
+  "confirm": {
+    "title": "Confirm access",
+    "text": "{name} gets access to all entries of this vault.",
+    "fingerprintLabel": "Security code of {name}",
+    "fingerprintText": "Compare this code with the code {name} sees on their own device – in person or by phone. If it does not match exactly, do not give access.",
+    "compared": "I have compared the code",
+    "save": "Give access",
+    "done": "{name} now has access.",
+    "noKeysText": "{name} has not set up a vault yet. Once they have, you can give access."
+  },
+  "rotation": {
+    "reading": "Renewing the keys of this vault: reading entries …",
+    "encrypting": "Renewing the keys of this vault: re-encrypting {count} entries …",
+    "writing": "Renewing the keys of this vault: saving …",
+    "done": "The keys of the vault have been renewed."
+  },
+  "leaver": {
+    "title": "Change the passwords {names} knew",
+    "titleUnknown": "Change the passwords a former member knew",
+    "text": "The vault has new keys, but the passwords themselves are unchanged. Change them where they are used.",
+    "dismiss": "Done"
+  },
+  "handover": {
+    "title": "Hand over the vault",
+    "text": "You have handed over the office «{office}». Open the vault and confirm your successor so they get access.",
+    "open": "Open vault",
+    "later": "Later",
+    "done": "The vault handover is complete."
   }
 }

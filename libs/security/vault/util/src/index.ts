@@ -20,3 +20,4 @@ export * from './lib/lock/auto-lock';
 export * from './lib/vault/files';
 export * from './lib/vault-item.validations';
 export * from './lib/vault-setup.validations';
+export * from './lib/vault-confirm.validations';

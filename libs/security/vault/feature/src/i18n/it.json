@@ -188,7 +188,10 @@
     "kitMismatch": "I caratteri non corrispondono al tuo codice.",
     "fileRequired": "Scegli un file per favore.",
     "fileTooLarge": "Il file supera i 25 MB.",
-    "cardNumber": "Questo numero di carta non sembra corretto. Controllalo per favore."
+    "cardNumber": "Questo numero di carta non sembra corretto. Controllalo per favore.",
+    "confirmNoKeys": "Questa persona non ha ancora configurato una cassaforte.",
+    "confirmCompare": "Confronta prima il codice di sicurezza.",
+    "confirmFingerprint": "Il codice di sicurezza è ancora in calcolo."
   },
   "error": {
     "password": "Password errata. Controllala e riprova.",
@@ -206,6 +209,47 @@
     "membersTimeout": "La cassaforte è stata creata, ma i membri non sono ancora registrati. Riprova tra un minuto.",
     "fileTooLarge": "Il file supera i 25 MB.",
     "broken": "Voce danneggiata. Non si può aprire.",
-    "failed": "Non ha funzionato. Riprova per favore."
+    "failed": "Non ha funzionato. Riprova per favore.",
+    "rotationTooLarge": "Questa cassaforte ha troppe voci per rinnovare le chiavi in un solo passo. Contatta il supporto.",
+    "noFingerprint": "Confronta prima il codice di sicurezza con la persona.",
+    "memberNoKeys": "Questa persona non ha ancora configurato una cassaforte."
+  },
+  "pending": {
+    "bannerOne": "1 persona attende l’accesso a «{vault}».",
+    "bannerMany": "{count} persone attendono l’accesso a «{vault}».",
+    "show": "Mostra",
+    "hide": "Nascondi",
+    "newKeys": "Ha creato nuove chiavi – conferma solo se hai parlato con questa persona.",
+    "noKeys": "Non ha ancora configurato una cassaforte. Puoi confermare più tardi.",
+    "confirm": "Conferma"
+  },
+  "confirm": {
+    "title": "Conferma l’accesso",
+    "text": "{name} avrà accesso a tutte le voci di questa cassaforte.",
+    "fingerprintLabel": "Codice di sicurezza di {name}",
+    "fingerprintText": "Confronta questo codice con quello che {name} vede sul proprio dispositivo – di persona o al telefono. Se non corrisponde esattamente, non dare l’accesso.",
+    "compared": "Ho confrontato il codice",
+    "save": "Dai accesso",
+    "done": "{name} ora ha accesso.",
+    "noKeysText": "{name} non ha ancora configurato una cassaforte. Appena lo avrà fatto, potrai dare l’accesso."
+  },
+  "rotation": {
+    "reading": "Le chiavi di questa cassaforte vengono rinnovate: lettura delle voci …",
+    "encrypting": "Le chiavi di questa cassaforte vengono rinnovate: {count} voci vengono cifrate di nuovo …",
+    "writing": "Le chiavi di questa cassaforte vengono rinnovate: salvataggio …",
+    "done": "Le chiavi della cassaforte sono state rinnovate."
+  },
+  "leaver": {
+    "title": "Cambia le password che {names} conosceva",
+    "titleUnknown": "Cambia le password che conosceva un ex membro",
+    "text": "La cassaforte ha nuove chiavi, ma le password stesse sono invariate. Cambiale dove vengono usate.",
+    "dismiss": "Fatto"
+  },
+  "handover": {
+    "title": "Consegna la cassaforte",
+    "text": "Hai lasciato la carica «{office}». Apri la cassaforte e conferma chi ti succede, così riceve l’accesso.",
+    "open": "Apri cassaforte",
+    "later": "Più tardi",
+    "done": "La consegna della cassaforte è conclusa."
   }
 }

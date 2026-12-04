@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { collection, doc, getDocsFromServer, limit, query, Transaction } from 'firebase/firestore';
+import { collection, doc, getDocsFromServer, limit, query, Transaction, where } from 'firebase/firestore';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
@@ -7,7 +7,7 @@ import {
   ResponsibilityCollection, ResponsibilityModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection, VaultBackupKeyModel, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultShareModel, VaultShareSubcollection,
 } from '@okr/shared-models';
 import { DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
-import type { EncryptedItem } from '@okr/security-vault-util';
+import type { EncryptedItem, VaultPendingMember } from '@okr/security-vault-util';
 
 import { callVault } from './vault-callable';
 
@@ -33,9 +33,37 @@ export class VaultMembersTimeoutError extends Error {
   }
 }
 
+/**
+ * A rotation read the items, and before it committed one of them changed, was deleted or was written
+ * at the old epoch: nothing was written, the caller reads again and retries.
+ */
+export class VaultItemsChangedError extends Error {
+  constructor(public readonly vaultKey: string, public readonly itemKey: string) {
+    super(`vault ${vaultKey}: item ${itemKey} changed during the rotation`);
+    this.name = 'VaultItemsChangedError';
+  }
+}
+
+/** A rotation does not fit into one transaction (writes or request size); nothing was written. */
+export class VaultRotationTooLargeError extends Error {
+  constructor(public readonly vaultKey: string) {
+    super(`vault ${vaultKey}: the rotation does not fit into one transaction`);
+    this.name = 'VaultRotationTooLargeError';
+  }
+}
+
+/** Firestore: at most 500 writes per transaction, and a request of at most 10 MiB (we keep 1 MiB headroom). */
+export const VAULT_ROTATION_MAX_WRITES = 500;
+export const VAULT_ROTATION_MAX_BYTES = 9 * 1024 * 1024;
+
 export interface VaultRotation {
   /** re-encrypted items (from rotateItems) */
   items: { okey: string; update: EncryptedItem }[];
+  /**
+   * itemKey → the ciphertext each item had when the rotation read it. Every item is read again inside
+   * the transaction; a changed or missing one aborts it (VaultItemsChangedError).
+   */
+  readCiphertexts: Record<string, string>;
   /** the new shares by share id (personKey or `_recovery`), all at `expectedEpoch + 1` */
   shares: Record<string, VaultShareModel>;
   /** whether a `_recovery` share is part of `shares` */
@@ -108,6 +136,26 @@ export class VaultService {
     return !(await getDocsFromServer(q)).empty;
   }
 
+  /**
+   * Every encrypted item of a vault, from the server only (a rotation must not miss an item the local
+   * cache lacks, or that item would stay at the old key forever); any read error rejects.
+   */
+  public async itemsStrict(vaultKey: string): Promise<VaultItemDoc[]> {
+    const snap = await getDocsFromServer(collection(this.firestoreService.firestore, `${VaultCollection}/${vaultKey}/${VaultItemSubcollection}`));
+    return snap.docs.map((d) => ({ ...(d.data() as VaultItemModel), okey: d.id }));
+  }
+
+  /**
+   * The vaults the person is a member of, once and from the server (for `offerVaultHandover` while the
+   * vault is locked); any read error rejects.
+   */
+  public async myVaultsOnce(personKey: string): Promise<VaultModel[]> {
+    if (!personKey) return [];
+    const q = query(collection(this.firestoreService.firestore, VaultCollection), where('memberPersonKeys', 'array-contains', personKey));
+    const snap = await getDocsFromServer(q);
+    return snap.docs.map((d) => ({ ...(d.data() as VaultModel), okey: d.id }));
+  }
+
   /** The tenant recovery share (`_recovery`), readable by members and trustees. */
   public recoveryShare(vaultKey: string): Promise<VaultShareModel | undefined> {
     return this.readShare(vaultKey, VAULT_RECOVERY_SHARE_ID);
@@ -139,6 +187,21 @@ export class VaultService {
     try {
       const r = await this.firestoreService.readObjectStrict<ResponsibilityModel>(`${ResponsibilityCollection}/${responsibilityKey}`);
       return r?.name ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * The person key of an office's responsible holder ('' when there is none, it is a group, or the read
+   * fails). Used only to decide who ends a handover; the `endHandover` op checks everything again.
+   */
+  public async readResponsibleHolder(responsibilityKey: string): Promise<string> {
+    if (!responsibilityKey) return '';
+    try {
+      const r = await this.firestoreService.readObjectStrict<ResponsibilityModel>(`${ResponsibilityCollection}/${responsibilityKey}`);
+      const a = r?.responsibleAvatar;
+      return a?.modelType === 'person' ? a.key ?? '' : '';
     } catch {
       return '';
     }
@@ -272,9 +335,12 @@ export class VaultService {
 
   /**
    * Rotates a vault in ONE transaction: aborts with VaultEpochConflictError when the vault's keyEpoch
-   * is no longer `expectedEpoch` (another member rotated first, ruling R3); otherwise raises the epoch,
-   * clears needsRotation, writes the new shares and the re-encrypted items. Old shares of leavers are
-   * deleted by the Cloud Function, never here. Firestore caps a transaction at 500 writes.
+   * is no longer `expectedEpoch` (another member rotated first, ruling R3), and with
+   * VaultItemsChangedError when an item changed since the caller read it; otherwise raises the epoch,
+   * clears needsRotation, writes the new shares and the re-encrypted items. All or nothing: an
+   * interrupted rotation leaves the vault at its old epoch, still readable with the old shares. Old
+   * shares of leavers are deleted by the Cloud Function, never here. A rotation larger than one
+   * transaction (500 writes, 10 MiB) is refused up front with VaultRotationTooLargeError.
    */
   public async rotate(vaultKey: string, expectedEpoch: number, r: VaultRotation): Promise<void> {
     const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
@@ -284,11 +350,22 @@ export class VaultService {
     }
     for (const it of r.items) {
       if (it.update.keyEpoch !== newEpoch) throw new Error(`VaultService.rotate: item ${it.okey} is not at epoch ${newEpoch}`);
+      if (r.readCiphertexts[it.okey] === undefined) throw new Error(`VaultService.rotate: item ${it.okey} has no read ciphertext`);
     }
+    if (Object.keys(r.readCiphertexts).length !== r.items.length) throw new Error('VaultService.rotate: every read item must be rotated');
+    const writes = 1 + Object.keys(r.shares).length + r.items.length;
+    const bytes = JSON.stringify(r.shares).length + r.items.reduce((n, it) => n + it.update.ciphertext.length + it.update.iv.length + 200, 0);
+    if (writes > VAULT_ROTATION_MAX_WRITES || bytes > VAULT_ROTATION_MAX_BYTES) throw new VaultRotationTooLargeError(vaultKey);
     await this.firestoreService.runTransactionWithRetry(`VaultService.rotate(${vaultKey})`, async (tx: Transaction) => {
+      // all reads first (a Firestore transaction must read before it writes)
       const v = await tx.get(vaultRef);
       const actual = (v.data() as VaultModel | undefined)?.keyEpoch;
       if (actual !== expectedEpoch) throw new VaultEpochConflictError(vaultKey, expectedEpoch, actual);
+      const current = await Promise.all(r.items.map((it) => tx.get(this.ref(`${VaultCollection}/${vaultKey}/${VaultItemSubcollection}/${it.okey}`))));
+      r.items.forEach((it, i) => {
+        const cur = current[i].data() as VaultItemModel | undefined;
+        if (!cur || cur.ciphertext !== r.readCiphertexts[it.okey] || cur.keyEpoch !== expectedEpoch) throw new VaultItemsChangedError(vaultKey, it.okey);
+      });
       const now = nowStr();
       tx.update(vaultRef, { keyEpoch: newEpoch, needsRotation: false, hasRecoveryShare: r.hasRecoveryShare, updatedAt: now });
       for (const [id, s] of Object.entries(r.shares)) {
@@ -317,6 +394,15 @@ export class VaultService {
   /** A member other than the outgoing holder confirms the handover (§6.4). */
   public endHandover(vaultKey: string): Promise<{ ok: true }> {
     return callVault<{ ok: true }>('endHandover', { vaultKey });
+  }
+
+  /**
+   * The members of a vault who have no usable share (§6.2): no share at the current epoch, or one older
+   * than their replaced keys. Only a member may ask; the shares themselves stay unreadable to others.
+   */
+  public async pendingMembers(vaultKey: string): Promise<VaultPendingMember[]> {
+    const r = await callVault<{ pending: VaultPendingMember[] }>('pendingMembers', { vaultKey });
+    return Array.isArray(r?.pending) ? r.pending : [];
   }
 
   /** The requesting trustee writes the recovered share and closes the recovery (§7.2 step 4, R17). */

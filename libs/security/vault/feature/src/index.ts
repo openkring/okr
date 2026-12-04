@@ -8,3 +8,8 @@ export * from './lib/vault-item-edit.modal';
 export * from './lib/vault-type-picker.modal';
 export * from './lib/vault-auto-lock';
 export * from './lib/recovery-kit.pdf';
+export * from './lib/vault-confirm.modal';
+export * from './lib/vault-pending-banner';
+export * from './lib/vault-rotation';
+export * from './lib/vault-leaver-hint';
+export * from './lib/vault-handover';

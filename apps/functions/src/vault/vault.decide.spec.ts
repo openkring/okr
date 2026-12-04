@@ -15,6 +15,7 @@ import {
   membershipWrite,
   nightlyVaultPlan,
   parseShare,
+  pendingMembersRefusal,
   publicKeysChanged,
   recoveryRecipients,
   recoveryShareRefusal,
@@ -212,6 +213,20 @@ describe('fileUrl guard', () => {
   });
   it('lets a member read without a size', () => {
     expect(fileUrlRefusal(caller(), { vaultKey: 'v1', fileId: 'f1', mode: 'get' }, v)).toBeUndefined();
+  });
+});
+
+describe('pendingMembers guard (§6.2)', () => {
+  const v = vault({ memberPersonKeys: ['alice', 'bob'] });
+  it('lets a member ask', () => {
+    expect(pendingMembersRefusal(caller(), { vaultKey: 'v1' }, v)).toBeUndefined();
+  });
+  it('refuses an impersonated session, a non-member, another tenant, a bad key and a missing vault', () => {
+    expect(pendingMembersRefusal(caller({ impersonated: true }), { vaultKey: 'v1' }, v)?.code).toBe('failed-precondition');
+    expect(pendingMembersRefusal(caller({ personKey: 'mallory' }), { vaultKey: 'v1' }, v)?.code).toBe('permission-denied');
+    expect(pendingMembersRefusal(caller({ tenantId: 'other' }), { vaultKey: 'v1' }, v)?.code).toBe('permission-denied');
+    expect(pendingMembersRefusal(caller(), { vaultKey: '../v1' }, v)?.code).toBe('invalid-argument');
+    expect(pendingMembersRefusal(caller(), { vaultKey: 'v1' }, undefined)?.code).toBe('not-found');
   });
 });
 
