@@ -3746,13 +3746,113 @@ def test_uhu_2ls_helper_list_own_club_only():
 def test_uhu_report_needs_uhu_caller():
     return (not _uhu_create("uhu-reports", "rpUN", uhu_report(reporterPersonKey="pUN"), UN)
             and not _uhu_create("uhu-reports", "rpUM", uhu_report(reporterPersonKey="pUM"), UM))
-# spec §18 phases B and C: library, payouts, payments and purchases have no client rules yet (default deny),
-# so paid content cannot be read without a purchase while those phases are unbuilt
-for _c in ("uhu-library", "uhu-payouts", "uhu-payments", "uhu-purchases"):
+# spec §18 phase C: payouts, payments and purchases have no client rules yet (default deny), so paid content
+# cannot be read without a purchase while that phase is unbuilt
+for _c in ("uhu-payouts", "uhu-payments", "uhu-purchases"):
     seed(f"{_c}/x1", {"tenants": ["uhu"], "isArchived": False})
 def test_uhu_phase_bc_collections_closed():
     return all(not _uhu_get(f"{c}/x1", t) and not _uhu_create(c, "x2", {"tenants": ["uhu"], "isArchived": False}, t)
-               for c in ("uhu-library", "uhu-payouts", "uhu-payments", "uhu-purchases") for t in (UA, UB, OP))
+               for c in ("uhu-payouts", "uhu-payments", "uhu-purchases") for t in (UA, UB, OP))
+# ---- phase B: the help library (spec 1.188 §6.4, §10; matrix rows L1–L8) ----
+# Authors: pUA (1LS helper), pLA (1LS profile archived by moderation), pLN (no profile), pUB (2LS profile only),
+# pLO (1LS profile, club un with UHU off). Stamps are StoreDateTimes (zurichStoreDateTime, 14 digits).
+seed("users/uidLA", {"tenants": ["ua"], "roles": {}, "firstName": "LA", "personKey": "pLA"})
+seed("users/uidLN", {"tenants": ["ua"], "roles": {}, "firstName": "LN", "personKey": "pLN"})
+seed("users/uidLO", {"tenants": ["un"], "roles": {}, "firstName": "LO", "personKey": "pLO"})
+seed("uhu-helpers/pLA", uhu_helper(personKey="pLA", displayName="L A.", isArchived=True))
+seed("uhu-helpers/pLO", uhu_helper(personKey="pLO", displayName="L O."))
+LA, LN, LO = (jwt(u) for u in ("uidLA", "uidLN", "uidLO"))
+LIB_STAMP = "20261204100000"
+def uhu_entry(**extra):
+    d = {"tenants": ["uhu"], "isArchived": False, "index": "", "tags": "", "kind": "guide", "title": "Serien im Kalender",
+         "summary": "So legst du eine Serie an.", "body": "<p>Text</p>", "videoUrl": "", "videoDocumentKey": "",
+         "topicKeys": ["cms"], "language": "de", "kringVersion": "7.65", "authorPersonKey": "pUA", "authorName": "U A.",
+         "state": "draft", "price": 0, "allowKringReuse": False, "thanksCount": 0, "ratingCount": 0, "ratingSum": 0,
+         "createdAt": "20261201120000", "publishedAt": "", "updatedAt": "20261201120000"}
+    d.update(extra)
+    return d
+seed("uhu-library/eDraft", uhu_entry())
+seed("uhu-library/ePub", uhu_entry(state="published", publishedAt="20261201120000"))
+seed("uhu-library/ePub2", uhu_entry(state="published", publishedAt="20261201120000"))
+seed("uhu-library/eHidden", uhu_entry(state="hidden", publishedAt="20261201120000"))
+seed("uhu-library/eArch", uhu_entry(state="published", publishedAt="20261201120000"))
+seed("uhu-library/eLA", uhu_entry(authorPersonKey="pLA", authorName="L A."))
+seed("uhu-library/eLO", uhu_entry(authorPersonKey="pLO", authorName="L O."))
+# the two queries of UhuLibraryService: listPublished() and listMine(personKey)
+LIB_PUBLISHED = [("tenants", "ARRAY_CONTAINS", "uhu"), ("state", "EQUAL", "published"), ("isArchived", "EQUAL", False)]
+def lib_mine(pk):
+    return [("tenants", "ARRAY_CONTAINS", "uhu"), ("authorPersonKey", "EQUAL", pk)]
+
+# L1: an author with a 1LS profile creates a draft, publishes it, or creates it published
+def test_uhu_library_author_creates_and_publishes():
+    return (_uhu_create("uhu-library", "eNew1", uhu_entry(), UA)
+            and _uhu_patch("uhu-library/eNew1", {"state": "published", "publishedAt": LIB_STAMP, "updatedAt": LIB_STAMP}, UA)
+            and _uhu_create("uhu-library", "eNew2", uhu_entry(state="published", publishedAt=LIB_STAMP, allowKringReuse=True), UA)
+            and _uhu_patch("uhu-library/eNew2", {"state": "draft", "updatedAt": LIB_STAMP}, UA)      # unpublish
+            and not _uhu_create("uhu-library", "eNew3", uhu_entry(authorPersonKey="pUC"), UA))     # as somebody else
+# L2: a draft is readable by its author (and the operator) only, also through a list query
+def test_uhu_library_draft_private():
+    return (not _uhu_get("uhu-library/eDraft", UC) and not _uhu_get("uhu-library/eDraft", UB)
+            and not _uhu_list("uhu-library", lib_mine("pUA"), UC)
+            and not _uhu_list("uhu-library", [("tenants", "ARRAY_CONTAINS", "uhu"), ("isArchived", "EQUAL", False)], UC)
+            and _uhu_list("uhu-library", LIB_PUBLISHED, UC, order_by="publishedAt")
+            and _uhu_get("uhu-library/ePub", UC) and _uhu_get("uhu-library/ePub", UB)
+            and _uhu_get("uhu-library/eDraft", UA) and _uhu_list("uhu-library", lib_mine("pUA"), UA, order_by="updatedAt")
+            and _uhu_get("uhu-library/eDraft", OP) and not _uhu_get("uhu-library/ePub", UM))
+# L3: publishing needs a 1LS profile — a 2LS-only helper and a member without a profile cannot write
+def test_uhu_library_needs_1ls_profile():
+    return (not _uhu_create("uhu-library", "eUB", uhu_entry(authorPersonKey="pUB"), UB)
+            and not _uhu_create("uhu-library", "eLN", uhu_entry(authorPersonKey="pLN"), LN)
+            and not _uhu_create("uhu-library", "eLN2", uhu_entry(authorPersonKey="pLN", state="published",
+                                                                 publishedAt=LIB_STAMP), LN))
+# L4: an author whose 1LS profile was archived (hidden by moderation) can neither publish nor edit
+def test_uhu_library_archived_helper_cannot_publish():
+    return (not _uhu_create("uhu-library", "eLA2", uhu_entry(authorPersonKey="pLA"), LA)
+            and not _uhu_patch("uhu-library/eLA", {"state": "published", "publishedAt": LIB_STAMP}, LA)
+            and not _uhu_patch("uhu-library/eLA", {"title": "Neuer Titel"}, LA))
+# L5: counters, author and createdAt are function-only / fixed
+def test_uhu_library_counters_function_only():
+    return (not _uhu_patch("uhu-library/ePub", {"thanksCount": 5}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"ratingCount": 1, "ratingSum": 5}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"authorPersonKey": "pUC"}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"createdAt": "20200101000000"}, UA)
+            and not _uhu_create("uhu-library", "eCnt", uhu_entry(thanksCount=3), UA)
+            and not _uhu_patch("uhu-library/ePub", {"title": "Fremd"}, UC)                         # not the author
+            and _uhu_patch("uhu-library/ePub", {"title": "Serien im Kalender anlegen", "updatedAt": LIB_STAMP}, UA))
+# L6: moderation's 'hidden' is set by functions only and stays
+def test_uhu_library_hidden_stays_hidden():
+    return (not _uhu_patch("uhu-library/eHidden", {"state": "published"}, UA)
+            and not _uhu_patch("uhu-library/eHidden", {"state": "draft"}, UA)
+            and not _uhu_patch("uhu-library/eHidden", {"title": "Neu"}, UA)
+            and not _uhu_patch("uhu-library/ePub2", {"state": "hidden"}, UA)
+            and not _uhu_create("uhu-library", "eHid", uhu_entry(state="hidden"), UA))
+# L7: free only (phase B) — any price is refused
+def test_uhu_library_free_only():
+    return (not _uhu_create("uhu-library", "ePrice", uhu_entry(price=500), UA)
+            and not _uhu_patch("uhu-library/ePub", {"price": 500}, UA))
+# L8: a club with UHU off (or a marker caller) neither reads nor writes, even with a 1LS profile
+def test_uhu_library_club_off_denied():
+    return (not _uhu_get("uhu-library/ePub", LO) and not _uhu_get("uhu-library/ePub", UN)
+            and not _uhu_list("uhu-library", LIB_PUBLISHED, LO)
+            and not _uhu_create("uhu-library", "eLO2", uhu_entry(authorPersonKey="pLO"), LO)
+            and not _uhu_patch("uhu-library/eLO", {"title": "Neu"}, LO)
+            and not _uhu_create("uhu-library", "eUM", uhu_entry(authorPersonKey="pUM"), UM))
+# the author archives instead of deleting; un-archiving and deleting are refused
+def test_uhu_library_archive_not_delete():
+    return (not req(DELETE, "uhu-library/eArch", token=UA) in (200, 204)
+            and _uhu_patch("uhu-library/eArch", {"isArchived": True, "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eArch", {"isArchived": False}, UA)
+            and not _uhu_create("uhu-library", "eArc", uhu_entry(isArchived=True), UA))
+# shape: tenants exactly ['uhu'], StoreDateTime stamps, publishedAt set once published, allowKringReuse a bool
+def test_uhu_library_shape():
+    return (not _uhu_create("uhu-library", "eS1", uhu_entry(tenants=["uhu", "ua"]), UA)
+            and not _uhu_create("uhu-library", "eS2", uhu_entry(tenants=["ua"]), UA)
+            and not _uhu_create("uhu-library", "eS3", uhu_entry(createdAt="gestern"), UA)
+            and not _uhu_create("uhu-library", "eS4", uhu_entry(updatedAt="2026120412"), UA)
+            and not _uhu_create("uhu-library", "eS5", uhu_entry(state="published"), UA)          # publishedAt ''
+            and not _uhu_create("uhu-library", "eS6", uhu_entry(allowKringReuse="ja"), UA)
+            and not _uhu_patch("uhu-library/ePub", {"updatedAt": 20261204}, UA)
+            and not _uhu_patch("uhu-library/ePub", {"tenants": ["uhu", "ua"]}, UA))
 # functions-only collections
 def test_uhu_functions_only_collections():
     return (not _uhu_get("uhu-rating-queue/x", UA) and not _uhu_create("uhu-rating-queue", "x", {"helperKey": "pUA"}, UA)
