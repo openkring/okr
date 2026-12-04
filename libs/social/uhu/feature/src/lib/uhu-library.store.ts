@@ -60,7 +60,7 @@ function normalize(e: UhuLibraryEntryModel): UhuLibraryEntryModel {
   return {
     ...e,
     topicKeys: e.topicKeys ?? [], title: e.title ?? '', summary: e.summary ?? '', body: e.body ?? '', videoUrl: e.videoUrl ?? '',
-    publishedAt: e.publishedAt ?? '', thanksCount: e.thanksCount ?? 0, ratingCount: e.ratingCount ?? 0, ratingSum: e.ratingSum ?? 0,
+    publishedAt: e.publishedAt ?? '', reviewNote: e.reviewNote ?? '', thanksCount: e.thanksCount ?? 0, ratingCount: e.ratingCount ?? 0, ratingSum: e.ratingSum ?? 0,
   };
 }
 
@@ -68,7 +68,9 @@ function normalize(e: UhuLibraryEntryModel): UhuLibraryEntryModel {
  * UHU help library (spec 1.188 §10): the published entries, the person's own entries, the filters of the list and
  * every action of the list and the entry page. Provided by each page, so the listeners live exactly as long as the page.
  *
- * Publishing needs a 1LS helper profile that moderation did not hide (`canSubmitEntry`). The author's name on an
+ * Submitting needs a 1LS helper profile that moderation did not hide (`canSubmitEntry`). «Einreichen» saves the entry
+ * as `review`; only a moderator publishes it (reviewUhuEntry), and a content edit of a published entry returns it to
+ * `review` (the service does that). The author's name on an
  * entry is that profile's `displayName`, copied again on every save (the rules compare the two).
  */
 export const UhuLibraryStore = signalStore(
@@ -146,6 +148,13 @@ export const UhuLibraryStore = signalStore(
     /** the author's own entries without the removed (archived) ones */
     const mine = computed(() => (store.mineResource.value() ?? []).filter((e) => e.isArchived !== true).map(normalize));
     const ownHelper = computed(() => store.ownHelperResource.value());
+    /** submitted, waiting for a moderator (not yet in the lists) */
+    const inReview = computed(() => mine().filter((e) => e.state === 'review'));
+    /**
+     * returned by a moderator: back to `draft` with the reason in `reviewNote`. Judged by `state`, never by a
+     * non-empty `publishedAt` (a rejected entry keeps its old stamp).
+     */
+    const rejected = computed(() => mine().filter((e) => e.state === 'draft' && e.reviewNote !== ''));
     const entriesOfSegment = computed(() => (store.segment() === 'mine' ? mine() : published()));
     const visibleEntries = computed(() => sortEntries(
       filterEntries(entriesOfSegment(), {
@@ -160,9 +169,11 @@ export const UhuLibraryStore = signalStore(
       published,
       mine,
       ownHelper,
+      inReview,
+      rejected,
       entriesOfSegment,
       visibleEntries,
-      canPublish: computed(() => store.enabled() && canSubmitEntry(ownHelper())),
+      canSubmit: computed(() => store.enabled() && canSubmitEntry(ownHelper())),
       isLoading: computed(() => {
         const res = store.segment() === 'mine' ? store.mineResource : store.publishedResource;
         return res.isLoading() && res.value() === undefined;
@@ -181,7 +192,7 @@ export const UhuLibraryStore = signalStore(
     /** Opens the edit modal and saves its result; returns the saved key, or undefined when nothing was saved. */
     const editAndSave = async (entry: UhuLibraryEntryModel): Promise<string | undefined> => {
       const helper = store.ownHelper();
-      if (!store.canPublish() || !helper) return undefined;
+      if (!store.canSubmit() || !helper) return undefined;
       const modal = await store.modalController.create({
         component: UhuLibraryEntryEditModal,
         componentProps: { entry, topics: store.topicKeys(), topicLabels: store.topicLabelList() },
@@ -248,7 +259,7 @@ export const UhuLibraryStore = signalStore(
 
       /** The author edits while the entry is not hidden by moderation and not removed, and they may publish. */
       canEdit(entry: UhuLibraryEntryModel | undefined): boolean {
-        return !!entry && this.isAuthor(entry) && entry.state !== 'hidden' && entry.isArchived !== true && store.canPublish();
+        return !!entry && this.isAuthor(entry) && entry.state !== 'hidden' && entry.isArchived !== true && store.canSubmit();
       },
 
       /** The published ratings of an entry, as the helper profile lists them (phase A); the view sorts them by month. */
@@ -281,12 +292,25 @@ export const UhuLibraryStore = signalStore(
       /*---------------- writing ----------------*/
       /** «Beitrag schreiben»: a new draft in the current topic filter; afterwards «Meine Beiträge» shows it. */
       async add(): Promise<void> {
-        if (!store.canPublish()) return;
+        if (!store.canSubmit()) return;
         const entry = new UhuLibraryEntryModel();
         entry.topicKeys = store.topicFilter() ? [store.topicFilter()] : [];
         entry.language = store.languageFilter() || 'de';
         const key = await editAndSave(entry);
         if (key) patchState(store, { segment: 'mine' });
+      },
+
+      /** «Einreichen»: saves the entry as `review`; a moderator approves it, and only then it appears in the lists. */
+      async submit(entry: UhuLibraryEntryModel): Promise<void> {
+        if (!this.canEdit(entry) || entry.state === 'review') return;
+        const helper = store.ownHelper();
+        if (!helper) return;
+        try {
+          const key = await store.libraryService.save({ ...entry, state: 'review' }, { personKey: store.personKey(), name: helper.displayName }, store.currentVersion());
+          await toast(key ? store.i18n.entry_in_review() : store.i18n.error_unknown());
+        } catch {
+          await toastError();
+        }
       },
 
       async edit(entry: UhuLibraryEntryModel): Promise<void> {

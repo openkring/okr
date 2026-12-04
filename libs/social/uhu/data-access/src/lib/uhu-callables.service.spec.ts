@@ -75,3 +75,26 @@ describe('UhuCallablesService library entries', () => {
     expect(names).toEqual(['thankUhuEntry', 'rateUhuEntry', 'getUhuEntryState']);
   });
 });
+
+describe('UhuCallablesService review and moderator callables', () => {
+  let service: UhuCallablesService;
+  beforeEach(() => {
+    callable.mockReset();
+    service = new UhuCallablesService();
+  });
+
+  it('reviewEntry, setModerator, setHelperPartner and listModerators call their functions with the payloads', async () => {
+    const { httpsCallable } = await import('firebase/functions');
+    callable.mockResolvedValue({ data: { ok: true } });
+    expect(await service.reviewEntry({ key: 'e1', action: 'reject', note: 'bitte kürzen' })).toEqual({ ok: true });
+    expect(await service.setModerator('p1', true)).toEqual({ ok: true });
+    expect(await service.setHelperPartner('h1', '')).toEqual({ ok: true });
+    callable.mockResolvedValue({ data: { moderators: [{ personKey: 'p1', name: 'Anna', tenantId: 'scs' }] } });
+    expect(await service.listModerators()).toEqual([{ personKey: 'p1', name: 'Anna', tenantId: 'scs' }]);
+    expect(callable).toHaveBeenNthCalledWith(1, { key: 'e1', action: 'reject', note: 'bitte kürzen' });
+    expect(callable).toHaveBeenNthCalledWith(2, { personKey: 'p1', on: true });
+    expect(callable).toHaveBeenNthCalledWith(3, { helperKey: 'h1', partnerKey: '' });
+    const names = vi.mocked(httpsCallable).mock.calls.map((c) => c[1]).slice(-4);
+    expect(names).toEqual(['reviewUhuEntry', 'setUhuModerator', 'setUhuHelperPartner', 'listUhuModerators']);
+  });
+});

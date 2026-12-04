@@ -51,6 +51,14 @@ describe('UhuLibraryService', () => {
     ], 'publishedAt', 'desc');
   });
 
+  it('listInReview queries the review queue by updatedAt desc', () => {
+    service.listInReview();
+    expect(firestore.searchData).toHaveBeenCalledWith('uhu-library', [
+      { key: 'tenants', operator: 'array-contains', value: 'uhu' },
+      { key: 'state', operator: '==', value: 'review' },
+    ], 'updatedAt', 'desc');
+  });
+
   it('listMine queries the author by updatedAt desc', () => {
     service.listMine('p1');
     expect(firestore.searchData).toHaveBeenCalledWith('uhu-library', [
@@ -74,9 +82,14 @@ describe('UhuLibraryService', () => {
       expect(data.updatedAt).toMatch(STAMP);
     });
 
-    it('stamps publishedAt only when published', async () => {
+    it('never publishes on create: a published state is written as review, with no publishedAt', async () => {
       await service.save(entry({ state: 'published' }), author, '7.66');
-      expect(firestore.createObject.mock.calls[0][2].publishedAt).toMatch(STAMP);
+      expect(firestore.createObject.mock.calls[0][2]).toMatchObject({ state: 'review', publishedAt: '' });
+    });
+
+    it('keeps review as review', async () => {
+      await service.save(entry({ state: 'review' }), author, '7.66');
+      expect(firestore.createObject.mock.calls[0][2]).toMatchObject({ state: 'review', publishedAt: '' });
     });
 
     it('overrides a foreign tenant, price and author', async () => {
@@ -107,16 +120,34 @@ describe('UhuLibraryService', () => {
       expect(firestore.updateObject.mock.calls[0][2].kringVersion).toBe('7.66');
     });
 
-    it('stamps publishedAt at the first publish', async () => {
-      firestore.readObjectStrict.mockResolvedValueOnce(stored());
-      await service.save(stored({ state: 'published' }), author, '7.66');
-      expect(firestore.updateObject.mock.calls[0][2].publishedAt).toMatch(STAMP);
+    it('never stamps publishedAt: the stored value is kept as it is', async () => {
+      firestore.readObjectStrict.mockResolvedValueOnce(stored({ state: 'draft', publishedAt: '' }));
+      await service.save(stored({ state: 'review' }), author, '7.66');
+      expect(firestore.updateObject.mock.calls[0][2]).toMatchObject({ state: 'review', publishedAt: '' });
     });
 
-    it('keeps the stored publishedAt after the first publish', async () => {
+    it('keeps the stored publishedAt of a rejected entry (state draft) that is sent again', async () => {
+      firestore.readObjectStrict.mockResolvedValueOnce(stored({ state: 'draft', publishedAt: '20261102090000', reviewNote: 'kürzen' }));
+      await service.save(stored({ state: 'review', publishedAt: '20990101000000' }), author, '7.66');
+      expect(firestore.updateObject.mock.calls[0][2]).toMatchObject({ state: 'review', publishedAt: '20261102090000' });
+    });
+
+    it('a content edit of a published entry is saved as review', async () => {
       firestore.readObjectStrict.mockResolvedValueOnce(stored({ state: 'published', publishedAt: '20261102090000' }));
-      await service.save(stored({ state: 'published', publishedAt: '20990101000000' }), author, '7.66');
-      expect(firestore.updateObject.mock.calls[0][2].publishedAt).toBe('20261102090000');
+      await service.save(stored({ state: 'published', body: '<p>neu</p>' }), author, '7.66');
+      expect(firestore.updateObject.mock.calls[0][2]).toMatchObject({ state: 'review', publishedAt: '20261102090000' });
+    });
+
+    it('any full edit of a published entry is saved as review (the rules require it), even with a draft state', async () => {
+      firestore.readObjectStrict.mockResolvedValueOnce(stored({ state: 'published', publishedAt: '20261102090000' }));
+      await service.save(stored({ state: 'draft', topicKeys: ['t9'] }), author, '7.66');
+      expect(firestore.updateObject.mock.calls[0][2]).toMatchObject({ state: 'review' });
+    });
+
+    it('never sends reviewNote', async () => {
+      firestore.readObjectStrict.mockResolvedValueOnce(stored({ state: 'draft', reviewNote: 'kürzen' }));
+      await service.save(stored({ state: 'draft', reviewNote: 'kürzen' }), author, '7.66');
+      expect(firestore.updateObject.mock.calls[0][2]).not.toHaveProperty('reviewNote');
     });
 
     it('writes nothing when the strict read fails', async () => {

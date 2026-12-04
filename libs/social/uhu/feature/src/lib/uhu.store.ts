@@ -3,21 +3,21 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import { combineLatest, firstValueFrom, map, of } from 'rxjs';
+import { combineLatest, firstValueFrom, from, map, of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
-  UhuChannel, UhuHelperModel, UhuLevel, UhuRatingModel, UhuReportModel, UhuRequestContact, UhuRequestModel, UhuRequestState,
+  UhuChannel, UhuHelperModel, UhuLevel, UhuLibraryEntryModel, UhuRatingModel, UhuReportModel, UhuRequestContact, UhuRequestModel, UhuRequestState,
 } from '@okr/shared-models';
 import { navigateByUrl, resourceParams, showToast } from '@okr/shared-util-angular';
-import { generateRandomString, getFullName, getItemLabel, isOperator, zurichStoreDateTime } from '@okr/shared-util-core';
+import { generateRandomString, getFullName, getItemLabel, isOperator, isUhuModerator, zurichStoreDateTime } from '@okr/shared-util-core';
 import {
-  UhuCallablesService, UhuHelperService, UhuRatingService, UhuReportService, UhuRequestService,
+  UhuCallablesService, UhuHelperService, UhuLibraryService, UhuModeratorView, UhuRatingService, UhuReportService, UhuRequestService,
 } from '@okr/social-uhu-data-access';
 import {
   checkSendRequest, defaultDisplayName, describeReportTarget, getUhuRequestActions, isUhuEnabled, newHelperProfile, sortHelpers, UHU_I18N_KEYS, UHU_TOPICS_CATEGORY,
-  UhuI18n, UhuReportTargetView, UhuRequestAction, UhuSendCheck,
+  UHU_REVIEW_NOTE_MAX, UhuI18n, UhuReportTargetView, UhuRequestAction, UhuSendCheck,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe. The one host modal of this lib is loaded
 // with `await import()`; only its type is imported here (memory: store <-> modal import cycle).
@@ -118,6 +118,7 @@ export const UhuStore = signalStore(
   withProps(() => ({
     appStore: inject(AppStore),
     helperService: inject(UhuHelperService),
+    libraryService: inject(UhuLibraryService),
     requestService: inject(UhuRequestService),
     ratingService: inject(UhuRatingService),
     reportService: inject(UhuReportService),
@@ -161,7 +162,10 @@ export const UhuStore = signalStore(
       topicLabelMap,
       /** parallel to `topicKeys`, for the forms */
       topicLabelList: computed(() => topicKeys().map((k) => topicLabelMap()[k] ?? k)),
+      /** the operator alone: the moderator list, the role and the partner mark (their callables are operator-only) */
       isOperator: computed(() => isOperator(currentUser())),
+      /** the operator or a user with `roles.uhuModerator`: the report and review queues, `moderateUhu`, `reviewUhuEntry` */
+      isModerator: computed(() => isUhuModerator(currentUser())),
     };
   }),
 
@@ -189,11 +193,21 @@ export const UhuStore = signalStore(
       params: resourceParams(() => ({ personKey: store.enabled() ? store.personKey() : '' })),
       stream: ({ params }) => (params.personKey ? store.requestService.listAsHelper(params.personKey) : of([] as UhuRequestModel[])),
     }),
-    // The moderator's queue: gated on the operator alone, not on UHU being on in the operator's own tenant
-    // (the rules and the moderateUhu callable are operator-only, too).
+    // The moderator's queues: gated on moderator status alone, not on UHU being on in the moderator's own tenant
+    // (the rules and the moderateUhu / reviewUhuEntry callables are moderator-gated, too).
     openReportsResource: rxResource({
-      params: resourceParams(() => ({ on: store.isOperator(), reload: store.reloadCounter() })),
+      params: resourceParams(() => ({ on: store.isModerator(), reload: store.reloadCounter() })),
       stream: ({ params }) => (params.on ? store.reportService.listOpen() : of([] as UhuReportModel[])),
+    }),
+    /** entries submitted for review, for the moderation page (moderators only) */
+    reviewQueueResource: rxResource({
+      params: resourceParams(() => ({ on: store.isModerator(), reload: store.reloadCounter() })),
+      stream: ({ params }) => (params.on ? store.libraryService.listInReview() : of([] as UhuLibraryEntryModel[])),
+    }),
+    /** the moderators of every club (operator only; the users rules hide other clubs' users, so a callable reads them) */
+    moderatorsResource: rxResource({
+      params: resourceParams(() => ({ on: store.isOperator(), reload: store.reloadCounter() })),
+      stream: ({ params }) => (params.on ? from(store.callables.listModerators()) : of([] as UhuModeratorView[])),
     }),
   })),
 
@@ -259,6 +273,8 @@ export const UhuStore = signalStore(
       requestGroups,
       openAsRequesterCount: computed(() => asRequester().filter((r) => r.state === 'requested' || r.state === 'accepted').length),
       openReports: computed(() => store.openReportsResource.value() ?? []),
+      reviewQueue: computed(() => store.reviewQueueResource.value() ?? []),
+      moderators: computed(() => store.moderatorsResource.value() ?? []),
       reportTargets: computed(() => store.reportTargetsResource.value() ?? {}),
       isLoadingHelpers: computed(() => {
         const res = store.helperSegment() === 'club' ? store.helpers2lsResource : store.helpers1lsResource;
@@ -558,7 +574,7 @@ export const UhuStore = signalStore(
 
       /*---------------- moderation ----------------*/
       async moderate(report: UhuReportModel, action: 'hide' | 'dismiss'): Promise<void> {
-        if (!store.isOperator()) return;
+        if (!store.isModerator()) return;
         try {
           const result = await store.callables.moderate({ target: report.target, targetKey: report.targetKey, reportKey: report.okey, action });
           if (result.ok) {
@@ -569,6 +585,65 @@ export const UhuStore = signalStore(
           }
         } catch {
           await toastError();
+        }
+      },
+
+      /** Approve an entry in the review queue: it is published (the callable stamps `publishedAt`). */
+      async approve(entry: UhuLibraryEntryModel): Promise<void> {
+        if (!store.isModerator()) return;
+        try {
+          const result = await store.callables.reviewEntry({ key: entry.okey, action: 'approve' });
+          if (result.ok) { await toast(store.i18n.moderation_approve()); reload(); } else { await toastError(); }
+        } catch {
+          await toastError();
+        }
+      },
+
+      /** Return an entry to its author as `draft` with the reason (`note`, at most `UHU_REVIEW_NOTE_MAX` characters). */
+      async reject(entry: UhuLibraryEntryModel, note: string): Promise<void> {
+        if (!store.isModerator()) return;
+        if (note.length > UHU_REVIEW_NOTE_MAX) { await toast(store.i18n.validation_review_note_too_long()); return; }
+        try {
+          const result = await store.callables.reviewEntry({ key: entry.okey, action: 'reject', note });
+          if (result.ok) { await toast(store.i18n.moderation_reject()); reload(); } else { await toastError(); }
+        } catch {
+          await toastError();
+        }
+      },
+
+      /*---------------- operator only ----------------*/
+      async addModerator(person: { personKey: string }): Promise<boolean> {
+        return this.setModerator(person.personKey, true);
+      },
+
+      async removeModerator(person: { personKey: string }): Promise<boolean> {
+        return this.setModerator(person.personKey, false);
+      },
+
+      async setModerator(personKey: string, on: boolean): Promise<boolean> {
+        if (!store.isOperator() || !personKey) return false;
+        try {
+          const result = await store.callables.setModerator(personKey, on);
+          if (!result.ok) { await toastError(); return false; }
+          reload();
+          return true;
+        } catch {
+          await toastError();
+          return false;
+        }
+      },
+
+      /** The partner mark of a helper (`partnerKey` '' clears it). */
+      async setPartner(helper: UhuHelperModel, partnerKey: string): Promise<boolean> {
+        if (!store.isOperator()) return false;
+        try {
+          const result = await store.callables.setHelperPartner(helper.okey, partnerKey);
+          if (!result.ok) { await toastError(); return false; }
+          reload();
+          return true;
+        } catch {
+          await toastError();
+          return false;
         }
       },
     };

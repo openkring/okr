@@ -16,6 +16,13 @@ export function sendRefusalOf(error: unknown): { error: string } | undefined {
   return { error: typeof e.message === 'string' ? e.message : '' };
 }
 
+/** A person with `roles.uhuModerator`, as the operator's list shows them. */
+export interface UhuModeratorView {
+  personKey: string;
+  name: string;
+  tenantId: string;
+}
+
 /** `httpsCallable` wrappers of the UHU functions. Errors (HttpsError) propagate to the caller. */
 @Injectable({ providedIn: 'root' })
 export class UhuCallablesService {
@@ -75,5 +82,29 @@ export class UhuCallablesService {
 
   public getEntryState(key: string): Promise<{ isRated: boolean; isThanked: boolean }> {
     return this.call('getUhuEntryState', { key });
+  }
+
+  /** Moderator: approve an entry in review (published) or return it (draft + `note`, up to `UHU_REVIEW_NOTE_MAX`). */
+  public reviewEntry(input: { key: string; action: 'approve' | 'reject'; note?: string }): Promise<{ ok: boolean }> {
+    return this.call('reviewUhuEntry', input);
+  }
+
+  /** Operator only: grant or take away `roles.uhuModerator` of a person. */
+  public setModerator(personKey: string, on: boolean): Promise<{ ok: boolean }> {
+    return this.call('setUhuModerator', { personKey, on });
+  }
+
+  /** Operator only: the partner mark of a helper; `partnerKey` '' clears it. */
+  public setHelperPartner(helperKey: string, partnerKey: string): Promise<{ ok: boolean }> {
+    return this.call('setUhuHelperPartner', { helperKey, partnerKey });
+  }
+
+  /**
+   * Operator only: the moderators of every club. The users rules let an admin list only the users of their own
+   * tenant, so a moderator of another club is unreadable for a client; the function reads them (Admin SDK).
+   */
+  public async listModerators(): Promise<UhuModeratorView[]> {
+    const result = await this.call<Record<string, never>, { moderators: UhuModeratorView[] }>('listUhuModerators', {});
+    return result.moderators;
   }
 }

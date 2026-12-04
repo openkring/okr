@@ -31,6 +31,27 @@ export async function handleSetUhuModerator(request: CallableRequest<Record<stri
   return { ok: true };
 }
 
+/**
+ * The moderators of every club, for the operator's list. A client cannot read them: the users rules let an admin
+ * list only the users of their own tenant, and a moderator may sit in any club.
+ */
+export async function handleListUhuModerators(request: CallableRequest<Record<string, unknown>>): Promise<{ moderators: { personKey: string; name: string; tenantId: string }[] }> {
+  const uid = requireAuthUid(request);
+  await checkOperatorTenant(request, 'listUhuModerators');
+  checkRateLimit(uid, 'listUhuModerators', 60);
+  const snap = await getFirestore().collection('users').where('roles.uhuModerator', '==', true).get();
+  const moderators = snap.docs.map((d) => {
+    const u = d.data() as Record<string, unknown>;
+    const tenants = Array.isArray(u['tenants']) ? (u['tenants'] as unknown[]) : [];
+    return {
+      personKey: String(u['personKey'] ?? ''),
+      name: `${String(u['firstName'] ?? '')} ${String(u['lastName'] ?? '')}`.trim(),
+      tenantId: String(tenants[0] ?? ''),
+    };
+  }).filter((m) => m.personKey);
+  return { moderators };
+}
+
 /** The partner mark of a helper: `''` clears; otherwise the partner must exist and be `active`. */
 export async function handleSetUhuHelperPartner(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
   const uid = requireAuthUid(request);
@@ -59,3 +80,4 @@ export async function handleSetUhuHelperPartner(request: CallableRequest<Record<
 
 export const setUhuModerator = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleSetUhuModerator);
 export const setUhuHelperPartner = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleSetUhuHelperPartner);
+export const listUhuModerators = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleListUhuModerators);

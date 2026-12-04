@@ -652,6 +652,7 @@ export const ensureUhuAdminHelpersOnConfig = uhu.ensureUhuAdminHelpersOnConfig; 
 export const reviewUhuEntry = uhu.reviewUhuEntry;   // moderator: approve (published + publishedAt) or return (draft + reviewNote) an entry in review; push the author
 export const setUhuModerator = uhu.setUhuModerator;   // operator only: set / delete roles.uhuModerator on the person's users doc
 export const setUhuHelperPartner = uhu.setUhuHelperPartner;   // operator only: partner mark on a helper (active partner only; '' clears)
+export const listUhuModerators = uhu.listUhuModerators;   // operator only: every user with roles.uhuModerator (name, club) — the users rules hide other clubs' users
 export const onUhuLibraryWritten = uhu.onUhuLibraryWritten;   // entry enters review: push every moderator
 export const moderateUhu = uhu.moderateUhu;   // moderator (operator or roles.uhuModerator): hide (archive; rating counters back; a library entry → state hidden) or dismiss a report
 

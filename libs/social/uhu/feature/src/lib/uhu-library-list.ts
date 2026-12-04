@@ -41,7 +41,7 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
       <ion-toolbar color="secondary">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>{{ store.visibleEntries().length }}/{{ store.entriesOfSegment().length }} {{ store.i18n.entry_list_title() }}</ion-title>
-        @if (store.canPublish()) {
+        @if (store.canSubmit()) {
           <ion-buttons slot="end">
             <ion-button (click)="store.add()">
               <ion-icon slot="start" src="{{ 'add-circle' | svgIcon }}" />

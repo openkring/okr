@@ -21,7 +21,7 @@ vi.mock('@okr/shared-util-functions', async () => {
 
 import { getFirestore } from 'firebase-admin/firestore';
 import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
-import { handleSetUhuHelperPartner, handleSetUhuModerator } from './moderators';
+import { handleListUhuModerators, handleSetUhuHelperPartner, handleSetUhuModerator } from './moderators';
 
 const seed = (): Store => ({
   'users/op': { tenants: ['bka'], roles: { admin: true } },
@@ -106,5 +106,28 @@ describe('setUhuHelperPartner', () => {
   it('refuses a moderator who is not the operator', async () => {
     expect((await refusal(setPartner('mod', { helperKey: 'h1', partnerKey: 'pa' }))).code).toBe('permission-denied');
     expect(store['uhu-helpers/h1']['partnerKey']).toBe('');
+  });
+});
+
+describe('listUhuModerators', () => {
+  beforeEach(() => {
+    vi.mocked(getFirestore).mockReturnValue(fakeDb(seed()));
+  });
+
+  it('the operator gets every user with roles.uhuModerator, from any club', async () => {
+    const store = seed();
+    store['users/mod2'] = { tenants: ['kwa'], personKey: 'mod2P', firstName: 'Eva', lastName: 'Frei', roles: { uhuModerator: true } };
+    store['users/mod'] = { ...store['users/mod'], firstName: 'Max', lastName: 'Muster' };
+    vi.mocked(getFirestore).mockReturnValue(fakeDb(store));
+    const result = await handleListUhuModerators({ auth: { uid: 'op' }, data: {} } as never);
+    expect(result.moderators).toEqual(expect.arrayContaining([
+      { personKey: 'modP', name: 'Max Muster', tenantId: 'scs' },
+      { personKey: 'mod2P', name: 'Eva Frei', tenantId: 'kwa' },
+    ]));
+    expect(result.moderators).toHaveLength(2);
+  });
+
+  it('refuses a moderator who is not the operator', async () => {
+    expect((await refusal(handleListUhuModerators({ auth: { uid: 'mod' }, data: {} } as never))).code).toBe('permission-denied');
   });
 });
