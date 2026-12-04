@@ -175,7 +175,13 @@ const course: BlockRoutes = {
  */
 const aoc: BlockRoutes = {
   id: 'aoc',
-  routes: (): Route[] => [{
+  routes: (): Route[] => [
+  // The former UHU report queue `/aoc/uhu-moderation` (spec 1.188 §16): since the owner decisions (Q5) the moderation
+  // page is `private/uhu/moderation` (below); this redirect keeps old bookmarks and push links working. A top-level
+  // fragment ahead of `aoc`, NOT an `/aoc` child: the children carry no redirects (guards spec) and every one its own
+  // role guard. Angular backtracks out of `aoc` when no child matches, so the fragment's place is not load-bearing.
+  { path: 'aoc/uhu-moderation', redirectTo: '/private/uhu/moderation', pathMatch: 'full' },
+  {
     path: 'aoc',
     // The FLOOR every `/aoc` screen shares — the union of the children's own requirements, NOT
     // the admin gate. The admin gate lives on the admin-only children below (the ones the
@@ -196,9 +202,6 @@ const aoc: BlockRoutes = {
       { path: 'email',      canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocEmail) },
       { path: 'sessions',   canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocSession) },
       { path: 'status',     canActivate: [isAdminGuard()], loadComponent: () => import('@okr/aoc-feature').then(m => m.AocStatus) },
-      // the former UHU report queue (spec 1.188 §16): since the owner decisions (Q5) the moderation page is the `uhu`
-      // block's `private/uhu/moderation`; this path only redirects there (old bookmarks and push links)
-      { path: 'uhu-moderation', redirectTo: '/private/uhu/moderation', pathMatch: 'full' },
       // `website` (`aoc-website`, «Website editieren») retired 2026-11-16 (spec 1.153 plan part 3, Task 11):
       // the published website is edited in the CMS sitemap; `websiteContent` is archived.
     ],
@@ -222,6 +225,17 @@ const aoc: BlockRoutes = {
     path: 'approval/:listId',
     canActivate: [isAuthenticatedGuard],
     loadComponent: () => import('@okr/system-workflow-feature').then(m => m.ApprovalList),
+  },
+  // UHU moderation (spec 1.188, owner decisions Q5; controller ruling in Task 7). Contributed by THIS core block, not by
+  // `uhu`, so it exists whether or not the tenant has UHU on: the operator (bka) moderates every club's UHU, and the
+  // AOC card, the `/aoc/uhu-moderation` redirect and the moderation push links all land here. Same owner-vs-target
+  // split as the workflow route above. Only `isAuthenticatedGuard`: moderators are ordinary members of any tenant, and
+  // the page shows `moderation_only_operator` to everybody else; the callables are the authorisation boundary. Must
+  // stay before `cms` in `FEATURE_ROUTES` (it would otherwise match `private/:id/:contextMenuName`).
+  {
+    path: 'private/uhu/moderation',
+    canActivate: [isAuthenticatedGuard],
+    loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationPage),
   }],
 };
 
@@ -2004,9 +2018,8 @@ const marketplace: BlockRoutes = {
  *
  * ORDER IN `FEATURE_ROUTES` IS LOAD-BEARING: the block sits before `cms`, else `private/uhu/helpers` would match
  * `cms`'s `private/:id/:contextMenuName`. `uhu/requests/:key` follows `uhu/requests` (both `full`/exact, no clash).
- * `uhu/moderation` is the moderation page (reports, review queue; moderators and partner marks for the operator). It is
- * reachable for every signed-in member; the page shows its content to moderators only (`isModerator`), everybody else
- * reads `moderation_only_operator`. `/aoc/uhu-moderation` redirects here.
+ * The moderation page `private/uhu/moderation` is NOT in this block: it lives in the core `aoc` block so it exists even
+ * where UHU is off (the operator moderates every club). The page shows its content to moderators only (`isModerator`).
  */
 const uhu: BlockRoutes = {
   id: 'uhu',
@@ -2021,7 +2034,6 @@ const uhu: BlockRoutes = {
         { path: 'uhu/requests/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestPage) },
         { path: 'uhu/library', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryList) },
         { path: 'uhu/library/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryEntryPage) },
-        { path: 'uhu/moderation', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationPage) },
       ],
     },
   ],

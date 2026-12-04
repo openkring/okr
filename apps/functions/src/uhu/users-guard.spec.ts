@@ -43,6 +43,9 @@ describe('uhu functions stay inside their own collections', () => {
 
   it('moderators.ts writes only roles.uhuModerator on users', () => {
     const text = readFileSync(join(dir, 'moderators.ts'), 'utf8');
-    expect(text.match(/'roles\.[a-zA-Z]+'/g)).toEqual(["'roles.uhuModerator'"]);
+    // only write contexts (`'roles.X':`) count; a read such as `.where('roles.uhuModerator', ...)` is fine
+    expect(text.match(/['"`]roles\.[a-zA-Z]+['"`]\s*:/g)).toEqual(["'roles.uhuModerator':"]);
+    // no write of the whole roles map or of a nested roles object either
+    expect(text).not.toMatch(/['"`]?roles['"`]?\s*:\s*\{/);
   });
 });

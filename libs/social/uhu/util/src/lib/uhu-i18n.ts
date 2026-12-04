@@ -119,7 +119,6 @@ export const UHU_I18N_KEYS = {
   empty_helpers: PFX + 'empty_helpers',
   empty_requests: PFX + 'empty_requests',
   empty_reports: PFX + 'empty_reports',
-  moderation_title: PFX + 'moderation_title',
   moderation_only_operator: PFX + 'moderation_only_operator',
   profile_general: PFX + 'profile_general',
   profile_club: PFX + 'profile_club',

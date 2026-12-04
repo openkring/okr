@@ -215,7 +215,7 @@ export const UhuStore = signalStore(
      */
     operatorHelpersResource: rxResource({
       params: resourceParams(() => ({ on: store.isOperator(), reload: store.reloadCounter() })),
-      stream: ({ params }) => (params.on ? store.helperService.list1ls() : of([] as UhuHelperModel[])),
+      stream: ({ params }) => (params.on ? store.helperService.list1lsAll() : of([] as UhuHelperModel[])),
     }),
   })),
 
@@ -282,7 +282,7 @@ export const UhuStore = signalStore(
       openAsRequesterCount: computed(() => asRequester().filter((r) => r.state === 'requested' || r.state === 'accepted').length),
       openReports: computed(() => store.openReportsResource.value() ?? []),
       reviewQueue: computed(() => (store.reviewQueueResource.value() ?? []).map(normalizeLibraryEntry)),
-      /** the 1LS helpers, for the operator's moderator picker and partner marks (paused profiles are not listed) */
+      /** the 1LS helpers, for the operator's moderator picker and partner marks (paused profiles included) */
       operatorHelpers: computed(() => store.operatorHelpersResource.value() ?? []),
       moderators: computed(() => store.moderatorsResource.value() ?? []),
       reportTargets: computed(() => store.reportTargetsResource.value() ?? {}),

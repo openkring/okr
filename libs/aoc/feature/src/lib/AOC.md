@@ -46,7 +46,7 @@ writes each run to `activities` (`scope: 'aoc'`), and the card shows the last ru
 | System-Aktivitäten | `/activity` | The activity log (`@okr/activity-feature`) |
 | E-Mail-Ereignisse | `/aoc/email` | Delivery, open and bounce events of outgoing mail (`AocEmail`), operator only |
 | Chat-Wartung (Betreiber) | `/operator/chat` | Operator only (bka) |
-| UHU-Moderation (Betreiber) | `/private/uhu/moderation` | Reports, review queue, moderators and partner marks (`UhuModerationPage`, spec 1.188 §16, Q4–Q6); a route of the `uhu` block, the card is shown to the operator (bka). `/aoc/uhu-moderation` redirects there |
+| UHU-Moderation (Betreiber) | `/private/uhu/moderation` | Reports, review queue, moderators and partner marks (`UhuModerationPage`, spec 1.188 §16, Q4–Q6); a route of the core `aoc` block, so it exists where UHU is off; the card is shown to the operator (bka). `/aoc/uhu-moderation` redirects there |
 | Eskalationen | `/ticket/all` | The 3LS escalation queue, kring only |
 
 ### Konfiguration

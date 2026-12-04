@@ -141,6 +141,7 @@ export type UhuModerationSegment = 'reports' | 'review' | 'moderation';
                       <ion-label>
                         <h3>{{ helper.displayName }}</h3>
                         @if (helper.homeTenantName) { <p class="meta">{{ helper.homeTenantName }}</p> }
+                        @if (helper.isPaused) { <p class="meta">{{ store.i18n.paused() }}</p> }
                       </ion-label>
                       @if (helper.partnerKey) {
                         <ion-chip slot="end" color="tertiary">{{ partnerLabel(helper) }}</ion-chip>
@@ -195,7 +196,7 @@ export class UhuModerationPage {
       header: i18n.moderation_pick_moderator(),
       inputs: candidates.map((h, index) => ({
         type: 'radio' as const,
-        label: h.homeTenantName ? `${h.displayName} (${h.homeTenantName})` : h.displayName,
+        label: [h.displayName, h.homeTenantName ? `(${h.homeTenantName})` : '', h.isPaused ? `· ${i18n.paused()}` : ''].filter(Boolean).join(' '),
         value: h.personKey,
         checked: index === 0,
       })),

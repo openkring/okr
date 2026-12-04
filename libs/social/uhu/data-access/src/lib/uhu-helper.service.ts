@@ -25,6 +25,17 @@ export class UhuHelperService {
     );
   }
 
+  /**
+   * All non-archived first-level helpers, paused ones included — the operator's moderator picker and partner marks
+   * (a paused helper may be a moderator, and its partner mark must stay clearable). Filters on `tenants` only, so no
+   * composite index is needed (every `uhu`-tenant profile is 1LS); level and archive are filtered here.
+   */
+  public list1lsAll(): Observable<UhuHelperModel[]> {
+    return this.firestoreService
+      .searchData<UhuHelperModel>(UhuHelperCollection, [{ key: 'tenants', operator: 'array-contains', value: UHU_TENANT }], 'none')
+      .pipe(map((helpers) => helpers.filter((h) => h.level === '1ls' && !h.isArchived)));
+  }
+
   /** Visible second-level helpers of one club. */
   public list2ls(tenantId: string): Observable<UhuHelperModel[]> {
     return this.firestoreService.searchData<UhuHelperModel>(

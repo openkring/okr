@@ -12,7 +12,7 @@ import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util
 import { generateRandomString, getItemLabel, zurichStoreDateTime } from '@okr/shared-util-core';
 import { UhuCallablesService, UhuHelperService, UhuLibraryService, UhuRatingService, UhuReportService } from '@okr/social-uhu-data-access';
 import {
-  canSubmitEntry, entryAverage, normalizeLibraryEntry, uhuEntryStatus, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
+  canSubmitEntry, entryAverage, normalizeLibraryEntry, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe (memory: store <-> modal import cycle).
 import { UhuLibraryEntryEditModal, UhuRatingModal, UhuReportModal, UhuThanksModal } from '@okr/social-uhu-ui';
@@ -54,18 +54,6 @@ const initialState: UhuLibraryState = {
   readerStates: {},
   resolvedTopicLabels: {},
 };
-
-
-/** The author's label of an own entry: «Entwurf», «Wird geprüft», «Zurückgegeben», «Veröffentlicht» or «Ausgeblendet». */
-export function uhuEntryStatusLabel(i18n: UhuI18n, entry: Pick<UhuLibraryEntryModel, 'state' | 'reviewNote'>): string {
-  switch (uhuEntryStatus(entry)) {
-    case 'review': return i18n.entry_in_review();
-    case 'rejected': return i18n.entry_rejected();
-    case 'published': return i18n.entry_state_published();
-    case 'hidden': return i18n.entry_state_hidden();
-    default: return i18n.entry_state_draft();
-  }
-}
 
 /**
  * UHU help library (spec 1.188 §10): the published entries, the person's own entries, the filters of the list and

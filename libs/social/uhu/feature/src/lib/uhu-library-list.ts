@@ -8,8 +8,9 @@ import { UhuEntryKind, UhuLibraryEntryModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { UhuLibraryCard } from '@okr/social-uhu-ui';
+import { uhuEntryStatusLabel } from '@okr/social-uhu-util';
 
-import { UhuLibrarySegment, UhuLibrarySort, UhuLibraryStore, uhuEntryStatusLabel } from './uhu-library.store';
+import { UhuLibrarySegment, UhuLibrarySort, UhuLibraryStore } from './uhu-library.store';
 import { UHU_ALL } from './uhu.store';
 
 const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'] as const;

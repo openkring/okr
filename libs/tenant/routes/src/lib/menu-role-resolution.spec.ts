@@ -237,6 +237,11 @@ const KNOWN_WEAKER_THAN_MENU: readonly string[] = [
   // `cms-graph` left with spec 1.185: its successor `sitemap` points at `/private/sitemap`, a real
   // route behind `isContentAdminGuard`, so it is no longer weaker than its menu row.)
   'test-sections',
+  // uhuModerator on the row, authenticated route — BY DESIGN (spec 1.188 Q5, controller ruling of Task 7 fix round 1).
+  // Moderators are ordinary members of any tenant and the role is not a route guard; the page shows its content to
+  // `isModerator` only (everybody else reads `moderation_only_operator`), and the moderation callables and the
+  // `uhu-reports` / review rules are the data boundary.
+  'uhu-moderation',
 ];
 
 describe('menu roleNeeded vs. the route it navigates to', () => {

@@ -10,9 +10,9 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Spinner } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { UhuLibraryEntryView } from '@okr/social-uhu-ui';
-import { uhuEntryStatus } from '@okr/social-uhu-util';
+import { uhuEntryStatus, uhuEntryStatusLabel } from '@okr/social-uhu-util';
 
-import { UHU_LIBRARY_URL, uhuEntryStatusLabel, UhuLibraryStore } from './uhu-library.store';
+import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
 
 /**
  * One library entry — route `uhu/library/:key` (spec 1.188 §10): the entry view and its actions. A reader of a

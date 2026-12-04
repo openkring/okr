@@ -1,5 +1,7 @@
 import { UhuEntryKind, UhuHelperModel, UhuLibraryEntryModel } from '@okr/shared-models';
 
+import type { UhuI18n } from './uhu-i18n';
+
 /** An entry is «möglicherweise veraltet» when it is more than this many minor versions behind the app. */
 export const UHU_STALE_MINOR_GAP = 2;
 /** The average of an entry shows from its third rating. */
@@ -89,6 +91,20 @@ export function uhuEntryStatus(entry: Pick<UhuLibraryEntryModel, 'state' | 'revi
     case 'published': return 'published';
     case 'hidden': return 'hidden';
     default: return (entry.reviewNote ?? '').trim() !== '' ? 'rejected' : 'draft';
+  }
+}
+
+/** The labels `uhuEntryStatusLabel` reads (the store's resolved `UhuI18n`). */
+export type UhuEntryStatusLabels = Pick<UhuI18n, 'entry_in_review' | 'entry_rejected' | 'entry_state_published' | 'entry_state_hidden' | 'entry_state_draft'>;
+
+/** The author's label of an own entry: «Entwurf», «Wird geprüft», «Zurückgegeben», «Veröffentlicht» or «Ausgeblendet». */
+export function uhuEntryStatusLabel(i18n: UhuEntryStatusLabels, entry: Pick<UhuLibraryEntryModel, 'state' | 'reviewNote'>): string {
+  switch (uhuEntryStatus(entry)) {
+    case 'review': return i18n.entry_in_review();
+    case 'rejected': return i18n.entry_rejected();
+    case 'published': return i18n.entry_state_published();
+    case 'hidden': return i18n.entry_state_hidden();
+    default: return i18n.entry_state_draft();
   }
 }
 

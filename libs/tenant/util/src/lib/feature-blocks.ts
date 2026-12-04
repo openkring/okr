@@ -3740,7 +3740,7 @@ const marketplace: FeatureBlock = {
  * context menu `c-uhu` (`uhu-profile` «Mein Helferprofil»; the page builds its own action sheet today).
  * `uhu-moderation` (`/private/uhu/moderation`) is gated `roleNeeded: 'uhuModerator'`: only a user with that role
  * sees it (the operator also reaches the page via the AOC hub's «Betrieb» card, which points to the same URL); the page
- * itself checks `isUhuModerator`. `defaultOn: true` — a tenant's first feature save switches the block on.
+ * itself checks `isUhuModerator`. The route itself belongs to the core `aoc` block, so it exists where UHU is off. `defaultOn: true` — a tenant's first feature save switches the block on.
  */
 const uhu: FeatureBlock = {
   id: 'uhu',

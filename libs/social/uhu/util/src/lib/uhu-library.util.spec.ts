@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UhuHelperModel, UhuLibraryEntryModel } from '@okr/shared-models';
-import { canSubmitEntry, normalizeLibraryEntry, uhuEntryStatus, clampSectionMax, getUhuLibraryEntryPath, entryAverage, filterEntries, isEntryStale, kringMinor, selectSectionEntries, sortEntries, UHU_LIBRARY_SECTION_MAX_DEFAULT, UHU_LIBRARY_SECTION_MAX_LIMIT } from './uhu-library.util';
+import { canSubmitEntry, normalizeLibraryEntry, uhuEntryStatus, uhuEntryStatusLabel, UhuEntryStatusLabels, clampSectionMax, getUhuLibraryEntryPath, entryAverage, filterEntries, isEntryStale, kringMinor, selectSectionEntries, sortEntries, UHU_LIBRARY_SECTION_MAX_DEFAULT, UHU_LIBRARY_SECTION_MAX_LIMIT } from './uhu-library.util';
 
 function entry(over: Partial<UhuLibraryEntryModel>): UhuLibraryEntryModel {
   return Object.assign(new UhuLibraryEntryModel(), over);
@@ -141,6 +141,23 @@ describe('uhuEntryStatus', () => {
   it('treats a missing or blank note as a plain draft', () => {
     expect(uhuEntryStatus({ state: 'draft', reviewNote: undefined as unknown as string })).toBe('draft');
     expect(uhuEntryStatus({ state: 'draft', reviewNote: '  ' })).toBe('draft');
+  });
+});
+
+describe('uhuEntryStatusLabel', () => {
+  const labels = {
+    entry_in_review: () => 'Wird geprüft',
+    entry_rejected: () => 'Zurückgegeben',
+    entry_state_published: () => 'Veröffentlicht',
+    entry_state_hidden: () => 'Ausgeblendet',
+    entry_state_draft: () => 'Entwurf',
+  } as unknown as UhuEntryStatusLabels;
+  it('labels each status', () => {
+    expect(uhuEntryStatusLabel(labels, { state: 'draft', reviewNote: '' })).toBe('Entwurf');
+    expect(uhuEntryStatusLabel(labels, { state: 'draft', reviewNote: 'Bitte kürzen' })).toBe('Zurückgegeben');
+    expect(uhuEntryStatusLabel(labels, { state: 'review', reviewNote: '' })).toBe('Wird geprüft');
+    expect(uhuEntryStatusLabel(labels, { state: 'published', reviewNote: '' })).toBe('Veröffentlicht');
+    expect(uhuEntryStatusLabel(labels, { state: 'hidden', reviewNote: '' })).toBe('Ausgeblendet');
   });
 });
 

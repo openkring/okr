@@ -2,7 +2,7 @@ import { UhuHelperModel, UhuLibraryEntryModel, UhuRatingModel, UhuReportTarget, 
 
 /**
  * The moderation page (spec 1.188 §16, Q5): reports, review queue and, for the operator, the moderators. A route of the
- * `uhu` block; the former `/aoc/uhu-moderation` redirects here, and the AOC hub «Betrieb» card points here.
+ * core `aoc` block, so it exists where UHU is off; the former `/aoc/uhu-moderation` redirects here, and the AOC hub «Betrieb» card points here.
  */
 export const UHU_MODERATION_URL = '/private/uhu/moderation';
 
