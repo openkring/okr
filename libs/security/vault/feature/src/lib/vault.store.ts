@@ -58,7 +58,8 @@ export interface NewVault {
 /** localStorage key of the person's auto-lock minutes — a number only, never anything secret (R24(5)). */
 export const vaultAutoLockStorageKey = (personKey: string) => `okr.vault.autoLockMinutes.${personKey}`;
 
-function readAutoLockMinutes(personKey: string): number {
+/** The remembered auto-lock time of a person on this device (the default when none is stored). */
+export function readAutoLockMinutes(personKey: string): number {
   if (!personKey || typeof localStorage === 'undefined') return VAULT_AUTO_LOCK_DEFAULT_MINUTES;
   const raw = Number(localStorage.getItem(vaultAutoLockStorageKey(personKey)));
   return raw ? clampAutoLockMinutes(raw) : VAULT_AUTO_LOCK_DEFAULT_MINUTES;

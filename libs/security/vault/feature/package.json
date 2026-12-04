@@ -13,6 +13,9 @@
     "@okr/security-vault-ui": "*",
     "@okr/shared-feature": "*",
     "@okr/shared-i18n": "*",
-    "@okr/shared-util-angular": "*"
+    "@okr/shared-util-angular": "*",
+    "@okr/shared-pipes": "*",
+    "@okr/shared-ui": "*",
+    "@okr/shared-util-core": "*"
   }
 }

@@ -19,13 +19,14 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UserKeysModel, VaultModel, type VaultShareModel } from '@okr/shared-models';
+import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
 import { PasskeyPrfService, UserKeysService, VaultService, type VaultItemDoc } from '@okr/security-vault-data-access';
 import {
-  createAccountKeys, createVaultKey, encryptItem, grantShare, sealKeyset, wrapAukWithPassword, wrapAukWithPrf, type VaultItemPayload,
+  createAccountKeys, createVaultKey, encryptItem, generateIdentityKeyPair, grantShare, sealKeyset, wrapAukWithPassword, wrapAukWithPrf,
+  type VaultItemPayload,
 } from '@okr/security-vault-util';
 
-import { VAULT_LOCKED_ROLE, VaultStore } from './vault.store';
+import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultStore } from './vault.store';
 
 const TENANT = 'scs';
 const ME = 'p1';
@@ -96,6 +97,9 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     saveItem: vi.fn(async () => undefined),
     deleteItem: vi.fn(async () => undefined),
     newItemKey: vi.fn(() => 'new1'),
+    readBackupKey: vi.fn(async (): Promise<VaultBackupKeyModel | undefined> => undefined),
+    createVault: vi.fn(async (v: VaultModel) => v.okey),
+    deleteFile: vi.fn(async () => ({ ok: true })),
   };
   const userKeysService = {
     mine: vi.fn(async (): Promise<UserKeysModel | undefined> => f.keys),
@@ -298,5 +302,64 @@ describe('VaultStore', () => {
     expect(enc.keyEpoch).toBe(2);
     expect(enc.ciphertext).not.toContain('neu');
     expect(store.items().get('new1')).toEqual(payload('neu'));
+  });
+
+  it('createVault (personal): seals my share and, with a backup key, the recovery share; refuses a second one', async () => {
+    const f = await fixture();
+    f.vault.ownerKind = 'responsibility'; // the fixture vault is no personal vault here
+    const { store, vaultService } = await setup(f);
+    await store.unlockWithPassword(PASSWORD);
+    const backup = await generateIdentityKeyPair();
+    vaultService.readBackupKey.mockResolvedValueOnce({
+      okey: TENANT, backupKeyId: 'bk1', publicKey: await crypto.subtle.exportKey('jwk', backup.publicKey),
+    } as unknown as VaultBackupKeyModel);
+    vaultService.newItemKey.mockReturnValueOnce('pv1');
+
+    expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' })).toBe('pv1');
+    const [v, shares] = vaultService.createVault.mock.calls[0] as unknown as [VaultModel, Record<string, VaultShareModel>];
+    expect([v.okey, v.ownerKind, v.ownerKey, v.name, v.icon, v.createdBy]).toEqual(['pv1', 'person', ME, 'Mein Tresor', 'person', ME]);
+    expect(Object.keys(shares).sort()).toEqual([VAULT_RECOVERY_SHARE_ID, ME].sort());
+    expect(JSON.stringify(shares)).not.toContain('Mein Tresor');
+
+    // someone else's personal vault is refused without a write
+    expect(await store.createVault({ ownerKind: 'person', ownerKey: 'p2', name: 'x' })).toBeUndefined();
+    expect(store.lastError()).toBe('failed');
+    expect(vaultService.createVault).toHaveBeenCalledTimes(1);
+  });
+
+  it('createVault (office): without the creator as holder and without a backup key it is refused', async () => {
+    const f = await fixture();
+    const { store, vaultService } = await setup(f);
+    await store.unlockWithPassword(PASSWORD);
+    expect(await store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: ['p2'] })).toBeUndefined();
+    expect(store.lastError()).toBe('noBackupKey');
+    expect(vaultService.createVault).not.toHaveBeenCalled();
+  });
+
+  it('deleting a document item deletes its encrypted file after the item', async () => {
+    const f = await fixture();
+    const { store, vaultService } = await setup(f);
+    await store.unlockWithPassword(PASSWORD);
+    await vi.waitFor(() => expect(store.vaultAccess()[VK]).toBe('ok'));
+    const doc: VaultItemPayload = { ...payload('Vertrag'), type: 'document', fields: { description: '' },
+      file: { fileId: 'f1', name: 'v.pdf', mimeType: 'application/pdf', size: 10, dek: 'AAAA' } };
+    await store.saveItem(VK, undefined, doc);
+
+    expect(await store.deleteItem(VK, 'new1')).toBe(true);
+    expect(vaultService.deleteItem).toHaveBeenCalledWith(VK, 'new1');
+    expect(vaultService.deleteFile).toHaveBeenCalledWith(VK, 'f1');
+    expect(store.items().has('new1')).toBe(false);
+  });
+
+  it('the auto-lock time is remembered per person on this device, clamped to 1–60 minutes', async () => {
+    const f = await fixture();
+    const { store } = await setup(f);
+    store.setAutoLockMinutes(5);
+    expect(localStorage.getItem(vaultAutoLockStorageKey(ME))).toBe('5');
+    expect(readAutoLockMinutes(ME)).toBe(5);
+    store.setAutoLockMinutes(500);
+    expect(store.autoLockMinutes()).toBe(60);
+    expect(readAutoLockMinutes('someone-else')).toBe(10);
+    localStorage.removeItem(vaultAutoLockStorageKey(ME));
   });
 });

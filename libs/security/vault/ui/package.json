@@ -7,9 +7,13 @@
   "private": true,
   "dependencies": {
     "tslib": "^2.8.1",
-    "@okr/shared-models": "*",
     "@okr/security-vault-util": "*",
+    "@okr/shared-constants": "*",
     "@okr/shared-i18n": "*",
+    "@okr/shared-models": "*",
+    "@okr/shared-pipes": "*",
+    "@okr/shared-ui": "*",
+    "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*"
   }
 }
