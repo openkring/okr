@@ -2,7 +2,7 @@ import '@angular/compiler'; // @okr/shared-util-core's barrel still loads Angula
 import { describe, expect, it } from 'vitest';
 import { AvatarInfo, ResponsibilityModel } from '@okr/shared-models';
 
-import { officeVaultAction, officeVaultKey, officeVaultOffered } from './office-vault';
+import { officeVaultAction, officeVaultKey, officeVaultOffered, personalVaultKey } from './office-vault';
 
 const TODAY = '20261204';
 const avatar = (key: string, modelType: 'person' | 'group' = 'person'): AvatarInfo =>
@@ -66,5 +66,15 @@ describe('officeVaultKey (R32)', () => {
   });
   it('refuses a key that cannot be a doc id or part of the AAD', () => {
     for (const k of ['', '.', '..', 'a/b', 'a|b', 'x'.repeat(201)]) expect(officeVaultKey(k)).toBe('');
+  });
+});
+
+describe('personalVaultKey (I3)', () => {
+  it('is person_<personKey>, never an office id', () => {
+    expect(personalVaultKey('p1')).toBe('person_p1');
+    expect(personalVaultKey('p1').startsWith('office_')).toBe(false);
+  });
+  it('refuses a key that cannot be a doc id or part of the AAD', () => {
+    for (const k of ['', '.', '..', 'a/b', 'a|b', 'x'.repeat(201)]) expect(personalVaultKey(k)).toBe('');
   });
 });

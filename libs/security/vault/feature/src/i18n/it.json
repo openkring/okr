@@ -196,7 +196,8 @@
     "threshold": "Ne servono almeno 2 e al massimo quante le persone scelte.",
     "recoveryVault": "Scegli una cassaforte.",
     "recoveryTarget": "Scegli chi riottiene l’accesso.",
-    "spokeInPerson": "Conferma di aver parlato con la persona."
+    "spokeInPerson": "Conferma di aver parlato con la persona.",
+    "passwordLong": "La password può avere al massimo 256 caratteri."
   },
   "error": {
     "password": "Password errata. Controllala e riprova.",
@@ -301,7 +302,8 @@
     "approvals": "{n} approvazioni su {t}",
     "line": "«{vault}» per {target}, richiesto da {requester}",
     "empty": "Nessun ripristino aperto.",
-    "banner": "Ripristino in corso: {requester} vuole che {target} riottenga l’accesso a questa cassaforte."
+    "banner": "Ripristino in corso: {requester} vuole che {target} riottenga l’accesso a questa cassaforte.",
+    "requesterNewKeys": "La persona che chiede ha nuove chiavi. Confronta con lei il suo codice di sicurezza prima di approvare."
   },
   "profile": {
     "intro": "La cassaforte conserva password, note e documenti cifrati. Possono leggerli solo tu e le persone con cui condividi una cassaforte.",
@@ -315,13 +317,20 @@
     "passkeyAdded": "Ora puoi sbloccare la cassaforte con questa passkey.",
     "newKit": "Crea un nuovo kit di emergenza",
     "trustees": "Fiduciari della cassaforte",
-    "recovery": "Ripristini (per i fiduciari)"
+    "recovery": "Ripristini (per i fiduciari)",
+    "changePassword": "Cambia la password della cassaforte"
   },
   "newKit": {
     "title": "Nuovo kit di emergenza",
     "text": "Questo è il tuo nuovo kit di emergenza. Stampalo o copia il codice e conservalo in un luogo sicuro. Appena lo salvi, il kit precedente non funziona più.",
     "save": "Salva il nuovo kit",
     "done": "Il tuo nuovo kit di emergenza vale da adesso."
+  },
+  "password": {
+    "title": "Cambia la password della cassaforte",
+    "text": "Da adesso sblocchi la tua cassaforte con la nuova password. Il tuo kit di emergenza e le tue passkey restano validi. La password della cassaforte è indipendente dalla tua password di accesso.",
+    "save": "Cambia password",
+    "done": "La tua nuova password della cassaforte vale da adesso."
   },
   "office": {
     "createTitle": "Crea una cassaforte per la carica",

@@ -44,7 +44,10 @@ export const vaultRecoveryRequestValidations = staticSuite((model: VaultRecovery
   });
 });
 
-/** A trustee approves a recovery (§7.2 step 3): what the dialog shows and «Ich habe mit der Person gesprochen». */
+/**
+ * A trustee approves a recovery (§7.2 step 3): what the dialog shows, «Ich habe mit der Person gesprochen» and —
+ * when the requester's keys are new (I6) — their fingerprint with «Ich habe den Code verglichen».
+ */
 export interface VaultRecoveryApproveFormModel {
   vaultName: string;
   targetName: string;
@@ -52,16 +55,32 @@ export interface VaultRecoveryApproveFormModel {
   /** a personal vault: the approval needs «Ich habe mit der Person gesprochen» */
   isPersonal: boolean;
   spokeInPerson: boolean;
+  /** the requester's keys are new (recoveryRequesterNewKeys): the fingerprint must be compared */
+  requesterNewKeys: boolean;
+  /** the fingerprint of the requester's keys the approval is bound to ('' when they have none) */
+  requesterFingerprint: string;
+  /** «Ich habe den Code verglichen» */
+  compared: boolean;
 }
 
-export function newVaultRecoveryApproveFormModel(vaultName: string, targetName: string, requesterName: string, isPersonal: boolean): VaultRecoveryApproveFormModel {
-  return { vaultName, targetName, requesterName, isPersonal, spokeInPerson: false };
+export function newVaultRecoveryApproveFormModel(
+  vaultName: string, targetName: string, requesterName: string, isPersonal: boolean, requesterNewKeys = false, requesterFingerprint = '',
+): VaultRecoveryApproveFormModel {
+  return { vaultName, targetName, requesterName, isPersonal, spokeInPerson: false, requesterNewKeys, requesterFingerprint, compared: false };
 }
 
 export const vaultRecoveryApproveValidations = staticSuite((model: VaultRecoveryApproveFormModel) => {
   omitWhen(!model.isPersonal, () => {
     test('spokeInPerson', PFX + 'validation.spokeInPerson', () => {
       enforce(model.spokeInPerson).equals(true);
+    });
+  });
+  omitWhen(!model.requesterNewKeys, () => {
+    test('compared', PFX + 'validation.confirmCompare', () => {
+      enforce(model.compared).equals(true);
+    });
+    test('requesterFingerprint', PFX + 'validation.confirmFingerprint', () => {
+      enforce(model.requesterFingerprint ?? '').isNotEmpty();
     });
   });
 });

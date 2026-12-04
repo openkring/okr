@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ResponsibilityModel, UserKeysModel, VaultModel, AvatarInfo } from '@okr/shared-models';
 import { addDuration } from '@okr/shared-util-core';
 import {
-  confirmNeedsFingerprint, endHandover, handoverWindowEnded, isNewKeys, leaversBetween, pendingMembersOf, planMembershipChange, rotationRecipients, vaultGroupHolderUnsupported,
+  confirmNeedsFingerprint, endHandover, handoverWindowEnded, isNewKeys, leaversBetween, pendingMembersOf, planMembershipChange, recoveryRequesterNewKeys, rotationRecipients, shareGranterAllowed, shareGranterNeedsTrustees, vaultGroupHolderUnsupported,
   vaultMembersOfResponsibility,
 } from './membership';
 
@@ -226,5 +226,49 @@ describe('handoverWindowEnded / rotationRecipients / leaversBetween', () => {
   it('leaversBetween lists who dropped out', () => {
     expect(leaversBetween(['A', 'B', 'C'], ['B'])).toEqual(['A', 'C']);
     expect(leaversBetween(['A'], ['A', 'B'])).toEqual([]);
+  });
+});
+
+describe('shareGranterAllowed (C1: who may hand me this vault\'s key)', () => {
+  const vault = { memberPersonKeys: ['me', 'm2'], handoverFrom: 'old', createdBy: 'adm' };
+  const ok = (granter: string, shareEpoch = 2, trustees: string[] = []) => shareGranterAllowed({ granter, me: 'me', vault, shareEpoch, trustees });
+
+  it('accepts myself, a current member and the outgoing holder of an open handover', () => {
+    expect(ok('me')).toBe(true);
+    expect(ok('m2')).toBe(true);
+    expect(ok('old')).toBe(true);
+  });
+
+  it('accepts the creator only for the first key (epoch 1)', () => {
+    expect(ok('adm', 1)).toBe(true);
+    expect(ok('adm', 2)).toBe(false);
+  });
+
+  it('accepts a current trustee (the recoveryShare op writes in the requester\'s name)', () => {
+    expect(ok('t1', 3, ['t1', 't2'])).toBe(true);
+  });
+
+  it('refuses any other signer of the tenant, and an empty granter', () => {
+    expect(ok('mallory', 2, ['t1'])).toBe(false);
+    expect(ok('')).toBe(false);
+    expect(shareGranterAllowed({ granter: 'old', me: 'me', vault: { ...vault, handoverFrom: '' }, shareEpoch: 2, trustees: [] })).toBe(false);
+  });
+
+  it('needs the trustee list only for a granter it cannot place from the vault', () => {
+    expect(shareGranterNeedsTrustees({ granter: 'm2', me: 'me', vault, shareEpoch: 2 })).toBe(false);
+    expect(shareGranterNeedsTrustees({ granter: 't1', me: 'me', vault, shareEpoch: 2 })).toBe(true);
+  });
+});
+
+describe('recoveryRequesterNewKeys (I6)', () => {
+  const k = (keysReplacedAt: string) => Object.assign(new UserKeysModel('scs'), { keysReplacedAt });
+  it('keys replaced after the request was opened, or within 7 days, are new', () => {
+    expect(recoveryRequesterNewKeys(k('20261204100000'), '20261204090000', '20261204')).toBe(true);
+    expect(recoveryRequesterNewKeys(k('20261201100000'), '20261204090000', '20261204')).toBe(true);
+  });
+  it('old keys, first keys and no keys are not', () => {
+    expect(recoveryRequesterNewKeys(k('20261001100000'), '20261204090000', '20261204')).toBe(false);
+    expect(recoveryRequesterNewKeys(k(''), '20261204090000', '20261204')).toBe(false);
+    expect(recoveryRequesterNewKeys(undefined, '20261204090000', '20261204')).toBe(false);
   });
 });

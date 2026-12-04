@@ -196,7 +196,8 @@
     "threshold": "It takes at least 2 and at most as many as the people you picked.",
     "recoveryVault": "Pick a vault.",
     "recoveryTarget": "Pick who gets access again.",
-    "spokeInPerson": "Confirm that you spoke with the person."
+    "spokeInPerson": "Confirm that you spoke with the person.",
+    "passwordLong": "The password can have at most 256 characters."
   },
   "error": {
     "password": "Wrong password. Check it and try again.",
@@ -301,7 +302,8 @@
     "approvals": "{n} of {t} approvals",
     "line": "«{vault}» for {target}, requested by {requester}",
     "empty": "No open recoveries.",
-    "banner": "Recovery in progress: {requester} wants {target} to get access to this vault again."
+    "banner": "Recovery in progress: {requester} wants {target} to get access to this vault again.",
+    "requesterNewKeys": "The person asking has new keys. Compare their security code with them before you approve."
   },
   "profile": {
     "intro": "The vault keeps your passwords, notes and documents encrypted. Only you and the people you share a vault with can read them.",
@@ -315,13 +317,20 @@
     "passkeyAdded": "You can now unlock your vault with this passkey.",
     "newKit": "Create a new recovery kit",
     "trustees": "Vault trustees",
-    "recovery": "Recoveries (for trustees)"
+    "recovery": "Recoveries (for trustees)",
+    "changePassword": "Change vault password"
   },
   "newKit": {
     "title": "New recovery kit",
     "text": "This is your new recovery kit. Print it or write the code down and keep it somewhere safe. As soon as you save it, your previous kit no longer works.",
     "save": "Save new kit",
     "done": "Your new recovery kit is valid from now on."
+  },
+  "password": {
+    "title": "Change vault password",
+    "text": "From now on you unlock your vault with the new password. Your recovery kit and your passkeys stay valid. The vault password is separate from your login password.",
+    "save": "Change password",
+    "done": "Your new vault password is valid from now on."
   },
   "office": {
     "createTitle": "Create a vault for the office",

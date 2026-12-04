@@ -79,12 +79,34 @@ describe('VaultService.createVault', () => {
     expect(commits).toHaveLength(5);
   });
 
-  it('office vault created by an admin who is no holder: the flag goes in with the doc (the admin cannot update it later)', async () => {
-    const { service, commits } = makeService();
+  it('I2: office vault created by an admin who is no holder — recovery share, holder shares, and the flag last', async () => {
+    const { service, commits } = makeService({ vaultDocs: [{ memberPersonKeys: ['p1'] }] });
     const v = Object.assign(new VaultModel('scs'), { okey: 'v7', ownerKind: 'responsibility', ownerKey: 'r1', createdBy: 'admin' });
-    await service.createVault(v, { _recovery: share() });
-    expect(commits.map((c) => c[0].path)).toEqual(['vaults/v7', 'vaults/v7/shares/_recovery']);
-    expect(commits[0][0].data?.['hasRecoveryShare']).toBe(true);
+    await service.createVault(v, { _recovery: share(), p1: share() });
+    expect(commits.map((c) => c[0].path)).toEqual(['vaults/v7', 'vaults/v7/shares/_recovery', 'vaults/v7/shares/p1', 'vaults/v7']);
+    expect(commits[0][0].data?.['hasRecoveryShare']).toBe(false);
+    expect(commits[3][0]).toMatchObject({ op: 'update', data: { hasRecoveryShare: true } });
+  });
+
+  it('I2: the recovery share is written before waiting for members (a timeout leaves the vault recoverable, flag unset)', async () => {
+    const { service, commits } = makeService({ vaultDocs: [{ memberPersonKeys: [] }] });
+    vi.useFakeTimers();
+    try {
+      const v = Object.assign(new VaultModel('scs'), { okey: 'v6', ownerKind: 'responsibility', ownerKey: 'r1', createdBy: 'admin' });
+      const done = service.completeVault(v, { _recovery: share(), p1: share() }, false).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await done).toBeInstanceOf(Error);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(commits.map((c) => c[0].path)).toEqual(['vaults/v6/shares/_recovery']);
+  });
+
+  it('a vault without a recovery share never claims one', async () => {
+    const { service, commits } = makeService();
+    const v = Object.assign(new VaultModel('scs'), { okey: 'v5', ownerKind: 'person', ownerKey: 'p1', createdBy: 'p1' });
+    await service.completeVault(v, { p1: share() }, false);
+    expect(commits.map((c) => c[0].path)).toEqual(['vaults/v5/shares/p1']);
   });
 
   it('personal vault: writes the vault doc first (members = [creator]), then each share in its own commit, recovery share first', async () => {

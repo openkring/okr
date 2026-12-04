@@ -196,7 +196,8 @@
     "threshold": "Il en faut au moins 2 et au plus autant que de personnes choisies.",
     "recoveryVault": "Choisis un coffre.",
     "recoveryTarget": "Choisis qui retrouve l’accès.",
-    "spokeInPerson": "Confirme que tu as parlé avec la personne."
+    "spokeInPerson": "Confirme que tu as parlé avec la personne.",
+    "passwordLong": "Le mot de passe peut compter au plus 256 caractères."
   },
   "error": {
     "password": "Mot de passe incorrect. Vérifie-le et réessaie.",
@@ -301,7 +302,8 @@
     "approvals": "{n} approbations sur {t}",
     "line": "«{vault}» pour {target}, demandé par {requester}",
     "empty": "Aucune restauration en cours.",
-    "banner": "Restauration en cours : {requester} souhaite que {target} retrouve l’accès à ce coffre."
+    "banner": "Restauration en cours : {requester} souhaite que {target} retrouve l’accès à ce coffre.",
+    "requesterNewKeys": "La personne qui demande a de nouvelles clés. Compare son code de sécurité avec elle avant de valider."
   },
   "profile": {
     "intro": "Le coffre-fort garde tes mots de passe, notes et documents chiffrés. Seuls toi et les personnes avec qui tu partages un coffre-fort peuvent les lire.",
@@ -315,13 +317,20 @@
     "passkeyAdded": "Tu peux maintenant déverrouiller ton coffre-fort avec cette clé d’accès.",
     "newKit": "Créer un nouveau kit de secours",
     "trustees": "Fiduciaires du coffre-fort",
-    "recovery": "Restaurations (pour les fiduciaires)"
+    "recovery": "Restaurations (pour les fiduciaires)",
+    "changePassword": "Changer le mot de passe du coffre-fort"
   },
   "newKit": {
     "title": "Nouveau kit de secours",
     "text": "Voici ton nouveau kit de secours. Imprime-le ou recopie le code et garde-le en lieu sûr. Dès que tu l’enregistres, ton ancien kit ne fonctionne plus.",
     "save": "Enregistrer le nouveau kit",
     "done": "Ton nouveau kit de secours est valable dès maintenant."
+  },
+  "password": {
+    "title": "Changer le mot de passe du coffre-fort",
+    "text": "Dès maintenant, tu déverrouilles ton coffre-fort avec le nouveau mot de passe. Ton kit de secours et tes passkeys restent valables. Le mot de passe du coffre-fort est indépendant de ton mot de passe de connexion.",
+    "save": "Changer le mot de passe",
+    "done": "Ton nouveau mot de passe du coffre-fort est valable dès maintenant."
   },
   "office": {
     "createTitle": "Créer un coffre-fort pour la fonction",

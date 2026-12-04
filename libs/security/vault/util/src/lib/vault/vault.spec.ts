@@ -8,7 +8,7 @@ import { createAccountKeys } from '../keys/account-keys';
 import { ITEM_FIELDS, type VaultItemPayload, type VaultItemType } from './item-types';
 import { decryptItem, encryptItem } from './items';
 import { rotateItems } from './rotation';
-import { createVaultKey, grantRecoveryShare, grantShare, openShare, shareSigningBytes } from './vault-keys';
+import { createVaultKey, grantRecoveryShare, grantShare, openShare, shareSigningBytes, vaultKeyConfirmedByItems } from './vault-keys';
 
 const T = 't1';
 const V = 'v1';
@@ -27,6 +27,41 @@ const payload = (type: VaultItemType): VaultItemPayload => ({
 async function expectKind(p: Promise<unknown>, kind: string) {
   await expect(p).rejects.toSatisfy((e: unknown) => e instanceof VaultCryptoError && e.kind === kind);
 }
+
+describe('I1 — a member share from a granter who replaced their keys', () => {
+  it('a failed signature is accepted only when confirmUnsigned confirms the key', async () => {
+    const oldGranter = (await createAccountKeys()).keyset;
+    const newGranter = (await createAccountKeys()).keyset; // the granter's keys after recovery
+    const alice = (await createAccountKeys()).keyset;
+    const vk = createVaultKey();
+    const share = await grantShare({ vaultKey: vk, recipient: alice.publicKeys, recipientPersonKey: 'alice', granter: oldGranter, granterPersonKey: 'g', keyEpoch: 1, ...base });
+    const a = { share, me: alice, myPersonKey: 'alice', granterSigningKey: newGranter.publicKeys.signing, ...base, expectedEpoch: 1 };
+    await expectKind(openShare(a), 'verify');
+    await expectKind(openShare({ ...a, confirmUnsigned: async () => false }), 'verify');
+    const opened = await openShare({ ...a, confirmUnsigned: async (k) => Array.from(k).join() === Array.from(vk).join() });
+    expect(Array.from(opened)).toEqual(Array.from(vk));
+  });
+
+  it('a valid signature never asks confirmUnsigned', async () => {
+    const granter = (await createAccountKeys()).keyset;
+    const alice = (await createAccountKeys()).keyset;
+    const share = await grantShare({ vaultKey: createVaultKey(), recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 1, ...base });
+    let asked = false;
+    await openShare({ share, me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 1, confirmUnsigned: async () => (asked = true) });
+    expect(asked).toBe(false);
+  });
+
+  it('vaultKeyConfirmedByItems: the key must open an item at that epoch; no item there confirms nothing', async () => {
+    const vk = createVaultKey();
+    const other = createVaultKey();
+    const it1 = { okey: 'i1', ...(await encryptItem(vk, payload('login'), { ...base, itemKey: 'i1', keyEpoch: 2 })) };
+    const ctx = { ...base, keyEpoch: 2 };
+    expect(await vaultKeyConfirmedByItems(vk, [it1], ctx)).toBe(true);
+    expect(await vaultKeyConfirmedByItems(other, [it1], ctx)).toBe(false);
+    expect(await vaultKeyConfirmedByItems(vk, [], ctx)).toBe(false);
+    expect(await vaultKeyConfirmedByItems(vk, [it1], { ...base, keyEpoch: 3 })).toBe(false);
+  });
+});
 
 describe('shares', () => {
   it('round trips for the recipient and rejects others', async () => {

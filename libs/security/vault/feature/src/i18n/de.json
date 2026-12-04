@@ -196,7 +196,8 @@
     "threshold": "Es braucht mindestens 2 und höchstens so viele, wie du Personen gewählt hast.",
     "recoveryVault": "Wähle einen Tresor.",
     "recoveryTarget": "Wähle, wer wieder Zugang bekommt.",
-    "spokeInPerson": "Bestätige, dass du mit der Person gesprochen hast."
+    "spokeInPerson": "Bestätige, dass du mit der Person gesprochen hast.",
+    "passwordLong": "Das Passwort darf höchstens 256 Zeichen haben."
   },
   "error": {
     "password": "Passwort falsch. Prüfe es und versuche es nochmals.",
@@ -301,7 +302,8 @@
     "approvals": "{n} von {t} Freigaben",
     "line": "«{vault}» für {target}, angefragt von {requester}",
     "empty": "Keine offenen Wiederherstellungen.",
-    "banner": "Wiederherstellung läuft: {requester} möchte, dass {target} wieder Zugang zu diesem Tresor bekommt."
+    "banner": "Wiederherstellung läuft: {requester} möchte, dass {target} wieder Zugang zu diesem Tresor bekommt.",
+    "requesterNewKeys": "Die anfragende Person hat neue Schlüssel. Vergleiche vor der Freigabe ihren Sicherheitscode mit ihr."
   },
   "profile": {
     "intro": "Im Tresor bewahrst du Passwörter, Notizen und Dokumente verschlüsselt auf. Lesen können sie nur du und die Personen, mit denen du einen Tresor teilst.",
@@ -315,13 +317,20 @@
     "passkeyAdded": "Mit diesem Passkey kannst du deinen Tresor jetzt entsperren.",
     "newKit": "Neues Notfall-Kit erstellen",
     "trustees": "Tresor-Treuhänder",
-    "recovery": "Wiederherstellungen (für Treuhänder)"
+    "recovery": "Wiederherstellungen (für Treuhänder)",
+    "changePassword": "Tresor-Passwort ändern"
   },
   "newKit": {
     "title": "Neues Notfall-Kit",
     "text": "Das ist dein neues Notfall-Kit. Drucke es aus oder schreib den Code ab und bewahre ihn sicher auf. Sobald du es speicherst, gilt dein bisheriges Kit nicht mehr.",
     "save": "Neues Kit speichern",
     "done": "Dein neues Notfall-Kit gilt ab jetzt."
+  },
+  "password": {
+    "title": "Tresor-Passwort ändern",
+    "text": "Mit dem neuen Passwort entsperrst du deinen Tresor ab sofort. Dein Notfall-Kit und deine Passkeys bleiben gültig. Das Tresor-Passwort ist unabhängig von deinem Login-Passwort.",
+    "save": "Passwort ändern",
+    "done": "Dein neues Tresor-Passwort gilt ab jetzt."
   },
   "office": {
     "createTitle": "Tresor für das Amt anlegen",

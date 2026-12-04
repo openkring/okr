@@ -6,6 +6,7 @@ import { utf8, vaultAad } from '../crypto/encoding';
 import { VaultCryptoError } from '../crypto/errors';
 import { signBytes, verifyBytes } from '../crypto/sign';
 import type { PublicKeys, UnlockedKeyset } from '../keys/account-keys';
+import { vaultKeyOpensAnItem, type EncryptedItem } from './items';
 
 /** A fresh 32-byte vault key. */
 export function createVaultKey(): Uint8Array {
@@ -73,7 +74,11 @@ export function grantRecoveryShare(a: GrantCommon & { backupPublicKey: JsonWebKe
   return buildShare(a, a.backupPublicKey, VAULT_RECOVERY_SHARE_ID, a.backupKeyId);
 }
 
-/** Verifies the granter's signature first (bad → 'verify'), then unwraps the vault key. */
+/**
+ * Verifies the granter's signature first (bad → 'verify'), then unwraps the vault key. With `confirmUnsigned`
+ * (I1, R28(a) applied to member shares: the granter replaced their keys after granting), a share whose
+ * signature fails is unwrapped anyway and accepted only if the callback confirms the key — else 'verify'.
+ */
 export async function openShare(a: {
   share: VaultShareModel;
   me: UnlockedKeyset;
@@ -83,6 +88,8 @@ export async function openShare(a: {
   vaultDocKey: string;
   /** the vault's current keyEpoch; a share of any other epoch is refused */
   expectedEpoch: number;
+  /** only for a granter with replaced keys: confirms an unsigned key (e.g. it authenticates an item) */
+  confirmUnsigned?: (vaultKey: Uint8Array) => Promise<boolean>;
 }): Promise<Uint8Array> {
   const { share } = a;
   if (share.keyEpoch !== a.expectedEpoch) throw new VaultCryptoError('verify', 'share epoch mismatch');
@@ -98,6 +105,25 @@ export async function openShare(a: {
     }),
     share.signature,
   );
-  if (!ok) throw new VaultCryptoError('verify', 'share signature invalid');
-  return unwrapWith(a.me.identity.privateKey, share.wrapped, shareAad(a.tenantId, a.vaultDocKey, a.myPersonKey, share.keyEpoch));
+  if (!ok && !a.confirmUnsigned) throw new VaultCryptoError('verify', 'share signature invalid');
+  const vaultKey = await unwrapWith(a.me.identity.privateKey, share.wrapped, shareAad(a.tenantId, a.vaultDocKey, a.myPersonKey, share.keyEpoch));
+  if (!ok && !(await a.confirmUnsigned?.(vaultKey))) {
+    vaultKey.fill(0);
+    throw new VaultCryptoError('verify', 'unsigned share not confirmed by the vault items');
+  }
+  return vaultKey;
+}
+
+/**
+ * I1: the strict item confirmation for a member share from a granter with replaced keys — the key must
+ * authenticate (AES-GCM) at least one item at `keyEpoch`. Unlike `vaultKeyOpensAnItem`, a vault without items at
+ * that epoch confirms nothing (the writers of member shares are a wider set than those of `_recovery`).
+ */
+export async function vaultKeyConfirmedByItems(
+  vaultKey: Uint8Array,
+  items: (EncryptedItem & { okey: string })[],
+  ctx: { tenantId: string; vaultDocKey: string; keyEpoch: number },
+): Promise<boolean> {
+  if (!items.some((it) => it.keyEpoch === ctx.keyEpoch)) return false;
+  return vaultKeyOpensAnItem(vaultKey, items, ctx);
 }

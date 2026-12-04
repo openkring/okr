@@ -39,3 +39,18 @@ export function officeVaultKey(responsibilityKey: string): string {
   if (!k || k === '.' || k === '..' || k.includes('/') || k.includes('|') || k.length > 200) return '';
   return OFFICE_VAULT_KEY_PREFIX + k;
 }
+
+/** Prefix of a personal vault's doc id; see {@link personalVaultKey}. */
+export const PERSONAL_VAULT_KEY_PREFIX = 'person_';
+
+/**
+ * The fixed doc id of a person's own vault (I3, §6.5 «one vault per owner»): `person_<personKey>`. The create
+ * rule binds the id to `ownerKey`, so a person cannot squat `office_<k>` with a personal vault and a second
+ * personal vault (two tabs, a failed list read) meets the first and is denied. '' for a key that cannot be part
+ * of a doc id or of the AAD.
+ */
+export function personalVaultKey(personKey: string): string {
+  const k = personKey ?? '';
+  if (!k || k === '.' || k === '..' || k.includes('/') || k.includes('|') || k.length > 200) return '';
+  return PERSONAL_VAULT_KEY_PREFIX + k;
+}

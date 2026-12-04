@@ -103,9 +103,6 @@ export function nextUpdatedAt(prev: string | undefined, now = nowStr()): string 
   return addDuration(prev, { seconds: 1 }, DateFormat.StoreDateTime);
 }
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-/** The vault rules let only a member update the vault doc: the creator of a personal vault, or a holder of an office vault. */
-const canMarkRecoveryLater = (v: VaultModel, shares: Record<string, VaultShareModel>) => v.ownerKind === 'person' || v.createdBy in shares;
-
 /**
  * Firestore access of the vault (spec 1.196 §5.3–§5.4, §8): vault docs, shares and encrypted items.
  * Only ciphertext and public data pass through here. Writes reject on failure (no toast).
@@ -282,9 +279,6 @@ export class VaultService {
   public async createVault(v: VaultModel, shares: Record<string, VaultShareModel>): Promise<string> {
     const vaultKey = v.okey || generateRandomString(20);
     const now = nowStr();
-    // a creator who is (or becomes) a member sets the flag after the share; an admin who is no member cannot
-    // update the vault doc, so for them the flag goes in up front (the recovery share is written first)
-    const flagUpFront = VAULT_RECOVERY_SHARE_ID in shares && !canMarkRecoveryLater(v, shares);
     const data: Record<string, unknown> = {
       tenants: v.tenants,
       isArchived: false,
@@ -298,7 +292,8 @@ export class VaultService {
       memberPersonKeys: v.ownerKind === 'person' ? [v.createdBy] : [],
       keyEpoch: 1,
       needsRotation: false,
-      hasRecoveryShare: flagUpFront,
+      // claimed only at the end (completeVault): the creator path of the rules stays open until then (I2)
+      hasRecoveryShare: false,
       createdBy: v.createdBy,
       createdAt: now,
       updatedAt: now,
@@ -306,35 +301,35 @@ export class VaultService {
     await this.firestoreService.commitBatch(`VaultService.createVault(${vaultKey})`, (batch) => {
       batch.set(this.ref(`${VaultCollection}/${vaultKey}`), data);
     });
-    await this.completeVault({ ...v, okey: vaultKey } as VaultModel, shares, flagUpFront);
+    await this.completeVault({ ...v, okey: vaultKey } as VaultModel, shares, false);
     return vaultKey;
   }
 
   /**
    * Writes the epoch-1 shares of a vault whose doc exists — right after {@link createVault}, or again for
-   * a personal vault whose first share write failed (the store re-creates it with a fresh key). The
-   * recovery share goes first; once all shares are in, `hasRecoveryShare` is set to whether a `_recovery`
-   * share was written (when the caller may update the vault doc).
+   * a vault whose first share writes failed (the store finishes it with a fresh key, I2). Order: the
+   * recovery share first (it makes the vault recoverable and needs no member), then — for an office vault —
+   * wait until the function lists the holders, then their shares, and last `hasRecoveryShare`. The rules keep
+   * the creator's epoch-1 path open only while that flag is false, so it is set once everything is in (by
+   * the creator, a member or not); a vault without a `_recovery` share never claims one.
    * @param v the vault (okey, ownerKind, createdBy)
    * @param hasRecoveryShareNow what the vault doc says right now
    */
   public async completeVault(v: VaultModel, shares: Record<string, VaultShareModel>, hasRecoveryShareNow: boolean): Promise<void> {
     const vaultKey = v.okey;
-    // An office vault: shares to persons need them in memberPersonKeys (the creator's own epoch-1 path
-    // covers the admin who is no member, but the share target must still be a member).
+    const hasRecovery = VAULT_RECOVERY_SHARE_ID in shares;
+    if (hasRecovery) await this.writeShare(vaultKey, VAULT_RECOVERY_SHARE_ID, shares[VAULT_RECOVERY_SHARE_ID]);
+    // shares to persons need them in memberPersonKeys (filled by onVaultWritten for an office vault)
     const personShares = Object.keys(shares).filter((id) => id !== VAULT_RECOVERY_SHARE_ID);
     if (v.ownerKind !== 'person' && personShares.length > 0) {
       await this.waitForMembers(vaultKey, personShares);
     }
-    // recovery share first: it is the one that makes the vault recoverable
-    const order = [...Object.keys(shares)].sort((a, b) => (a === VAULT_RECOVERY_SHARE_ID ? -1 : b === VAULT_RECOVERY_SHARE_ID ? 1 : 0));
-    for (const id of order) {
+    for (const id of personShares) {
       await this.writeShare(vaultKey, id, shares[id]);
     }
-    const hasRecovery = VAULT_RECOVERY_SHARE_ID in shares;
-    if (hasRecovery !== hasRecoveryShareNow && canMarkRecoveryLater(v, shares)) {
+    if (hasRecovery && !hasRecoveryShareNow) {
       await this.firestoreService.commitBatch(`VaultService.completeVault(${vaultKey})`, (batch) => {
-        batch.update(this.ref(`${VaultCollection}/${vaultKey}`), { hasRecoveryShare: hasRecovery, updatedAt: nowStr() });
+        batch.update(this.ref(`${VaultCollection}/${vaultKey}`), { hasRecoveryShare: true, updatedAt: nowStr() });
       });
     }
   }

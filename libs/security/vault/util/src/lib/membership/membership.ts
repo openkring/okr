@@ -172,3 +172,41 @@ export function rotationRecipients(vault: Pick<VaultModel, 'memberPersonKeys' | 
 export function leaversBetween(before: string[], after: string[]): string[] {
   return unique(before).filter((k) => !after.includes(k));
 }
+
+/**
+ * C1 (R35), defence in depth behind the rules: whether a member share at `shareEpoch` may come from `granter`.
+ * Accepted granters: myself (a rotation I ran), a current member, the outgoing holder of an open handover,
+ * the vault's creator for the first key (epoch 1), and — for the recovery path, where the `recoveryShare` op
+ * writes the share in the requesting trustee's name — a current trustee of the tenant. Anyone else in the
+ * tenant may have a signing key, but no right to hand out this vault's key.
+ */
+export function shareGranterAllowed(a: {
+  granter: string;
+  me: string;
+  vault: Pick<VaultModel, 'memberPersonKeys' | 'handoverFrom' | 'createdBy'>;
+  shareEpoch: number;
+  trustees: string[];
+}): boolean {
+  const g = a.granter;
+  if (!g) return false;
+  if (g === a.me) return true;
+  if ((a.vault.memberPersonKeys ?? []).includes(g)) return true;
+  if (a.vault.handoverFrom && g === a.vault.handoverFrom) return true;
+  if (a.shareEpoch === 1 && g === a.vault.createdBy) return true;
+  return a.trustees.includes(g);
+}
+
+/** Whether {@link shareGranterAllowed} could need the tenant's trustee list (all other granters are known from the vault). */
+export function shareGranterNeedsTrustees(a: Omit<Parameters<typeof shareGranterAllowed>[0], 'trustees'>): boolean {
+  return !shareGranterAllowed({ ...a, trustees: [] });
+}
+
+/**
+ * I6: whether a recovery approval would seal the backup part to a requester's freshly replaced keys — keys
+ * replaced after the request was opened, or within the last 7 days ({@link isNewKeys} with the request's
+ * `createdAt` standing in for the share date). The approval then shows the fingerprint and needs «Ich habe den
+ * Code verglichen»; the request is marked red. No keys: false (the approval is refused anyway).
+ */
+export function recoveryRequesterNewKeys(k: UserKeysModel | undefined, requestCreatedAt: string | undefined, today: string): boolean {
+  return !!k && isNewKeys(k, requestCreatedAt || undefined, today);
+}
