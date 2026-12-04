@@ -11,7 +11,7 @@ import {
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 
-import { ProspectI18n, prospectValidations } from '@okr/business-prospect-util';
+import { ProspectI18n, prospectStage, prospectValidations } from '@okr/business-prospect-util';
 
 /**
  * The editable half of a prospect (spec 1.192 §5).
@@ -60,7 +60,7 @@ import { ProspectI18n, prospectValidations } from '@okr/business-prospect-util';
                       [readOnly]="isReadOnly()" />
                   } @else {
                     <!-- written by a function (e.g. the self-signup): shown, never changed -->
-                    <okr-text-input [i18n]="sourceI18n()" [value]="sourceText()" [readOnly]="true" />
+                    <okr-text-input [i18n]="sourceTextI18n()" [value]="sourceText()" [readOnly]="true" />
                   }
                 </ion-col>
               </ion-row>
@@ -72,7 +72,7 @@ import { ProspectI18n, prospectValidations } from '@okr/business-prospect-util';
                       [readOnly]="isReadOnly()" />
                   } @else {
                     <!-- converted: the stage is derived from the conversion, not editable -->
-                    <okr-text-input [i18n]="stageI18n()" [value]="stageText()" [readOnly]="true" />
+                    <okr-text-input [i18n]="stageTextI18n()" [value]="stageText()" [readOnly]="true" />
                   }
                 </ion-col>
                 @if (stage() === 'lost') {
@@ -182,7 +182,11 @@ export class ProspectForm {
   protected readonly segment = computed(() => this.formData()?.segment ?? 'club');
   protected readonly contactName = computed(() => this.formData()?.contactName ?? '');
   protected readonly source = computed(() => this.formData()?.source ?? '');
-  protected readonly stage = computed<ProspectStage>(() => this.formData()?.stage ?? 'new');
+  /** effective stage: a converted lead (also a legacy doc without `stage: 'customer'`) shows «Kunde» */
+  protected readonly stage = computed<ProspectStage>(() => {
+    const p = this.formData();
+    return p ? prospectStage(p) : 'new';
+  });
   protected readonly lostReason = computed(() => this.formData()?.lostReason ?? '');
   protected readonly nextStep = computed(() => this.formData()?.nextStep ?? '');
   protected readonly nextStepDate = computed(() => this.formData()?.nextStepDate ?? '');
@@ -243,6 +247,9 @@ export class ProspectForm {
   protected segmentI18n = computed(() => ({ name: 'segment', label: this.i18n().form_segment() } as StringSelectI18n));
   protected sourceI18n = computed(() => ({ name: 'source', label: this.i18n().form_source() } as StringSelectI18n));
   protected stageI18n = computed(() => ({ name: 'stage', label: this.i18n().form_stage() } as StringSelectI18n));
+  /** the read-only text-input variants of source and stage need a TextInputI18n */
+  protected sourceTextI18n = computed(() => this.text('source', this.i18n().form_source()));
+  protected stageTextI18n = computed(() => this.text('stage', this.i18n().form_stage()));
 
   protected nextStepDateI18n = computed(() => ({
     name: 'nextStepDate',

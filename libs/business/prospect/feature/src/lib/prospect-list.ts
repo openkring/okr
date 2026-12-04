@@ -10,7 +10,7 @@ import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AlertService, createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
 import { hasRole } from '@okr/shared-util-core';
 
-import { isAgentAllowed, isDue, prospectStage } from '@okr/business-prospect-util';
+import { isAgentAllowed, isDue, isStageChangeable, prospectStage } from '@okr/business-prospect-util';
 
 import { ProspectState, ProspectStore } from './prospect.store';
 
@@ -194,7 +194,10 @@ export class ProspectList {
     options.buttons.push(createActionSheetButton('prospect.open', this.store.i18n.as_open(), this.imgixBaseUrl, 'eye-on'));
     const live = isAgentAllowed(prospect);
     if (live) {
-      options.buttons.push(createActionSheetButton('prospect.stage', this.store.i18n.as_stage(), this.imgixBaseUrl, 'flag'));
+      // a converted lead is a customer for good: no stage change
+      if (isStageChangeable(prospect)) {
+        options.buttons.push(createActionSheetButton('prospect.stage', this.store.i18n.as_stage(), this.imgixBaseUrl, 'flag'));
+      }
       options.buttons.push(createActionSheetButton('prospect.nextStep', this.store.i18n.as_next_step(), this.imgixBaseUrl, 'alarm'));
       options.buttons.push(createActionSheetDivider());
       options.buttons.push(createActionSheetButton('prospect.summarize', this.store.i18n.as_summarize(), this.imgixBaseUrl, 'sparkles'));

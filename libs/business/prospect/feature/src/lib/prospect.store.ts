@@ -18,7 +18,7 @@ import {
 import { PartnerService } from '@okr/business-partner-data-access';
 import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
 import {
-  AgentDraft, AgentErrorKind, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue,
+  AgentDraft, AgentErrorKind, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
   isInPool, prospectStage, sortByNextStep, stageChangeText,
 } from '@okr/business-prospect-util';
 import { AddressService } from '@okr/subject-address-data-access';
@@ -165,6 +165,7 @@ export const ProspectStore = signalStore(
      * `customer` is never client-settable (the rules deny it; it follows an observed conversion).
      */
     async setStage(p: ProspectModel, stage: ProspectStage): Promise<void> {
+      if (!isStageChangeable(p)) return;   // converted (or withdrawn): the stage is fixed
       const from = prospectStage(p);
       if (from === stage) return;
       if (stage === 'customer') {
@@ -316,7 +317,7 @@ export const ProspectStore = signalStore(
         const { data, role } = await modal.onWillDismiss<ProspectModel>();
         if (role !== 'confirm' || !data || readOnly) return;
         if (!data.okey) {
-          const key = await store.prospectService.createManual(data, currentUser());
+          const key = await store.prospectService.createManual(data);
           if (key) store.prospectsResource.reload();
           return;
         }
@@ -350,6 +351,7 @@ export const ProspectStore = signalStore(
 
       /** Stage picker. `lost` needs a reason, so it goes through the edit modal with the stage preset. */
       async chooseStage(p: ProspectModel): Promise<void> {
+        if (!isStageChangeable(p)) return;
         const labels = store.stageLabels();
         const current = prospectStage(p);
         const stage = await pickFromSheet<ProspectStage>(store.i18n.as_stage(),
@@ -389,6 +391,12 @@ export const ProspectStore = signalStore(
 
       async draftFollowUp(p: ProspectModel): Promise<void> {
         if (!isAgentAllowed(p)) return;
+        const { emails } = await loadContacts(p);
+        // without an e-mail the draft could not be sent: do not spend agent quota on it
+        if (emails.length === 0) {
+          await store.alertService.notify(store.i18n.agent_title_follow_up(), store.i18n.agent_no_email());
+          return;
+        }
         const kindLabels: Record<FollowUpKind, string> = {
           'after-demo': store.i18n.kind_after_demo(),
           'after-call': store.i18n.kind_after_call(),
@@ -397,12 +405,11 @@ export const ProspectStore = signalStore(
         const kind = await pickFromSheet<FollowUpKind>(store.i18n.kind_title(),
           FOLLOW_UP_KINDS.map(k => ({ value: k, label: kindLabels[k], icon: 'mail' })));
         if (!kind) return;
-        const { emails } = await loadContacts(p);
         const { data, role } = await openAgentSheet({
-          mode: 'followUp', prospect: p, hasEmail: emails.length > 0,
+          mode: 'followUp', prospect: p, hasEmail: true,
           run: runAgent(() => store.marketingAgentService.draftFollowUp(p.okey, kind)),
         });
-        if (role !== 'confirm' || !data || emails.length === 0) return;
+        if (role !== 'confirm' || !data) return;
         await openFollowUpEditor(p, emails[0], data.subject ?? '', data.body ?? '');
       },
 

@@ -9,7 +9,7 @@ import { hasRole } from '@okr/shared-util-core';
 
 import { CommentsCard } from '@okr/comment-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
-import { isAgentAllowed, isDue, prospectStage } from '@okr/business-prospect-util';
+import { isAgentAllowed, isDue, isStageChangeable, prospectStage } from '@okr/business-prospect-util';
 
 import { ProspectStore } from './prospect.store';
 
@@ -72,9 +72,11 @@ import { ProspectStore } from './prospect.store';
               <ion-button size="small" fill="outline" (click)="store.edit(p)">
                 <ion-icon slot="start" src="{{ 'edit' | svgIcon }}" />{{ store.i18n.as_edit() }}
               </ion-button>
-              <ion-button size="small" fill="outline" (click)="store.chooseStage(p)">
-                <ion-icon slot="start" src="{{ 'flag' | svgIcon }}" />{{ store.i18n.as_stage() }}
-              </ion-button>
+              @if(canChangeStage()) {
+                <ion-button size="small" fill="outline" (click)="store.chooseStage(p)">
+                  <ion-icon slot="start" src="{{ 'flag' | svgIcon }}" />{{ store.i18n.as_stage() }}
+                </ion-button>
+              }
               <ion-button size="small" fill="outline" (click)="store.summarize(p)">
                 <ion-icon slot="start" src="{{ 'sparkles' | svgIcon }}" />{{ store.i18n.as_summarize() }}
               </ion-button>
@@ -150,6 +152,11 @@ export class ProspectPage {
   protected readonly isLive = computed(() => {
     const p = this.prospect();
     return !!p && this.isAdmin() && isAgentAllowed(p);
+  });
+  /** a converted lead is a customer for good: no «Stufe» button */
+  protected readonly canChangeStage = computed(() => {
+    const p = this.prospect();
+    return !!p && isStageChangeable(p);
   });
   protected readonly stageLabel = computed(() => {
     const p = this.prospect();

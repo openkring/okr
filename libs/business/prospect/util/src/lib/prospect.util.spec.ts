@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
 import {
-  CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, prospectStage, stageChangeText,
+  CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isStageChangeable, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
   agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep,
@@ -176,6 +176,15 @@ describe('CRM helpers (1.192)', () => {
     expect(isAgentAllowed(prospect({ status: 'withdrawn' }))).toBe(false);
     expect(isAgentAllowed(prospect({ isArchived: true }))).toBe(false);
     expect(isAgentAllowed(prospect())).toBe(true);
+  });
+
+  it('isStageChangeable: a converted lead keeps its stage', () => {
+    expect(isStageChangeable(prospect())).toBe(true);
+    expect(isStageChangeable(prospect({ stage: 'demo' }))).toBe(true);
+    expect(isStageChangeable(prospect({ status: 'converted' }))).toBe(false);
+    expect(isStageChangeable(prospect({ status: 'converted', stage: 'trial' }))).toBe(false);
+    expect(isStageChangeable(prospect({ status: 'withdrawn' }))).toBe(false);
+    expect(isStageChangeable(prospect({ isArchived: true }))).toBe(false);
   });
 
   it('countByStage', () => {

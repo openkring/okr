@@ -27,12 +27,14 @@ function prospectIndex(name: string): string {
  * Read side of the prospect pool (C5), bkaiser-side in tenant `kring`, plus the CRM writes of
  * spec 1.192 (`updateCrm`, `createManual`, `addActivity`).
  *
- * **There is no write path to the pool fields here.** A prospect is created by `submitProspect` from the
- * public signup, claimed and released by the partner-facing callables, and converted only by an
- * observed metering push (C5 §7 — never self-declared). `firestore.rules` matches that: the
- * collection is admin-**read**, `allow write: if false`. An admin who could edit a claim from this
- * screen could also register a conversion by hand, which is the one thing the observed definition
- * of "converted" exists to make impossible.
+ * **There is no write path to the pool fields here.** A prospect from the public signup is created by
+ * `submitProspect`, claimed and released by the partner-facing callables, and converted only by an
+ * observed metering push (C5 §7 — never self-declared). `firestore.rules` matches that: an admin may
+ * create a lead by hand (`open`, source manual|cold, stage new|contacted, pool fields empty) and update
+ * only `CRM_EDITABLE_FIELDS` (never stage `customer`); `status`, the claim and the conversion fields stay
+ * Admin-SDK-only, and delete is denied. An admin who could edit a claim from this screen could also
+ * register a conversion by hand, which is the one thing the observed definition of "converted" exists
+ * to make impossible.
  *
  * The single mutation offered is the revocation, and that goes through a callable too — because it
  * has to report back which partner must now be told to stop (C5 §7).
@@ -75,8 +77,12 @@ export class ProspectService {
   /**
    * Create a lead by hand (or from a cold list). Produces exactly what the create rule allows:
    * `open`, source manual|cold, stage new|contacted, pool fields empty.
+   *
+   * No `currentUser` goes to `createModel`: it would write an initial-confirmation comment on
+   * `prospects.<okey>` (plural), which the admin-only rule for `prospect.<okey>` does not match, so
+   * every member could read it.
    */
-  public async createManual(p: ProspectModel, currentUser?: UserModel): Promise<string | undefined> {
+  public async createManual(p: ProspectModel): Promise<string | undefined> {
     const model: ProspectModel = {
       ...p,
       status: 'open',
@@ -91,8 +97,7 @@ export class ProspectService {
       revokedAt: '',
       index: prospectIndex(p.name),
     };
-    return this.firestoreService.createModel<ProspectModel>(
-      ProspectCollection, model, undefined, undefined, currentUser);
+    return this.firestoreService.createModel<ProspectModel>(ProspectCollection, model);
   }
 
   /** Add an activity entry (comment tagged with its type) to the lead's timeline. */

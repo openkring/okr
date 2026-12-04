@@ -190,6 +190,11 @@ export function isAgentAllowed(p: ProspectModel): boolean {
   return p.status !== 'withdrawn' && !p.isArchived;
 }
 
+/** A live lead may change its stage; a converted one is a customer for good (its stage follows the conversion). */
+export function isStageChangeable(p: ProspectModel): boolean {
+  return isAgentAllowed(p) && p.status !== 'converted';
+}
+
 /** Text of the system comment written on a stage change, e.g. `Stufe: Demo → Trial`. */
 export function stageChangeText(
   from: ProspectStage, to: ProspectStage, labels: Record<ProspectStage, string>,
