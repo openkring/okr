@@ -13,7 +13,7 @@ import { VaultStore } from './vault.store';
 
 /**
  * «Tresor» panel of Profil › Sicherheit (spec 1.196, Task 14): setting the vault up or unlocking it, the
- * unlock methods (add a passkey, a new recovery kit), the auto-lock time and the way to «Mein Tresor».
+ * unlock methods (add a passkey, change the vault password, a new recovery kit), the auto-lock time and the way to «Mein Tresor».
  * Admins also reach «Tresor-Treuhänder»; trustees reach their recovery list.
  *
  * Created lazily by the profile page (`import('@okr/security-vault-feature')`, Pattern A), so no vault
@@ -70,6 +70,10 @@ import { VaultStore } from './vault.store';
               <ion-item button [disabled]="store.isBusy()" (click)="addPasskey()">
                 <ion-icon slot="start" src="{{ 'key' | svgIcon }}" />
                 <ion-label>{{ i18n.profile_addPasskey() }}</ion-label>
+              </ion-item>
+              <ion-item button [disabled]="store.isBusy()" (click)="store.openChangePassword()">
+                <ion-icon slot="start" src="{{ 'key' | svgIcon }}" />
+                <ion-label>{{ i18n.profile_changePassword() }}</ion-label>
               </ion-item>
               <ion-item button [disabled]="store.isBusy() || !!kitCode()" (click)="startKit()">
                 <ion-icon slot="start" src="{{ 'document' | svgIcon }}" />

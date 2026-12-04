@@ -14,6 +14,8 @@ interface RecoveryRow {
   mine: boolean;
   canApprove: boolean;
   canComplete: boolean;
+  /** I6: the requester's keys are new — marked red, the approval asks for the fingerprint */
+  newKeys: boolean;
 }
 
 /**
@@ -37,10 +39,16 @@ interface RecoveryRow {
           </ion-button>
         </ion-item>
         @for (r of rows(); track r.key) {
-          <ion-item>
+          <ion-item [color]="r.newKeys ? 'danger' : undefined">
+            @if (r.newKeys) {
+              <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
+            }
             <ion-label class="ion-text-wrap">
               <h3>{{ r.text }}</h3>
               <ion-note>{{ r.approvals }}</ion-note>
+              @if (r.newKeys) {
+                <p>{{ i18n.recovery_requesterNewKeys() }}</p>
+              }
             </ion-label>
             @if (r.canApprove) {
               <ion-button slot="end" [disabled]="store.isBusy()" (click)="store.openApproveRecovery(r.key)">{{ i18n.recovery_approveSave() }}</ion-button>
@@ -74,6 +82,7 @@ export class VaultRecoveryList implements OnInit {
     const now = getTodayStr(DateFormat.StoreDateTime);
     const vaults = this.store.tenantVaults();
     const i18n = this.store.i18n;
+    const newKeys = this.store.newKeyRequests();
     return this.store.trusteeRecoveries().filter((r) => recoveryIsOpen(r, now)).map((r) => {
       const n = this.store.approvalCount(r);
       const mine = r.requestedBy === me;
@@ -86,6 +95,7 @@ export class VaultRecoveryList implements OnInit {
         mine,
         canApprove: !mine && !(r.approvals ?? []).some((a) => a.trusteePersonKey === me),
         canComplete: mine && n >= t - 1,
+        newKeys: newKeys[r.okey] === true,
       };
     });
   });

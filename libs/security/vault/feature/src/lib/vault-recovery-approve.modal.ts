@@ -12,7 +12,8 @@ import { VaultRecoveryApproveForm } from '@okr/security-vault-ui';
  * store); dismisses with the form model and role 'confirm'.
  *
  * Prefilled-valid exception (building-forms): an office vault needs no input, so the bar shows as soon as
- * the form is valid; a personal vault is valid only once «Ich habe mit der Person gesprochen» is ticked.
+ * the form is valid; a personal vault is valid only once «Ich habe mit der Person gesprochen» is ticked, and a
+ * requester with new keys only once «Ich habe den Code verglichen» is ticked (I6).
  */
 @Component({
   selector: 'okr-vault-recovery-approve-modal',

@@ -8,3 +8,4 @@ export * from './lib/vault-confirm.form';
 export * from './lib/vault-trustees.form';
 export * from './lib/vault-recovery-request.form';
 export * from './lib/vault-recovery-approve.form';
+export * from './lib/vault-password.form';

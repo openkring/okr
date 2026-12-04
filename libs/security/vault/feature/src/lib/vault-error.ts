@@ -15,6 +15,7 @@ export const VAULT_ERROR_I18N = {
   conflict: 'error_conflict',
   notUnlocked: 'error_notUnlocked',
   offline: 'error_offline',
+  unavailable: 'unavailable',
   keysExist: 'error_keysExist',
   vaultExists: 'error_vaultExists',
   officeVaultExists: 'error_officeVaultExists',

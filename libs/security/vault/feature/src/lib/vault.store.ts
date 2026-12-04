@@ -14,12 +14,12 @@ import {
   type VaultItemDoc, type VaultRecoveryDoc,
 } from '@okr/security-vault-data-access';
 import {
-  clampAutoLockMinutes, confirmNeedsFingerprint, officeVaultKey, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
+  clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
   newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
   type AutoLock, type UnlockedKeyset, type VaultConfirmFormModel, type VaultItemFormModel, type VaultItemPayload,
-  type VaultRecoveryApproveFormModel, type VaultRecoveryRequestFormModel,
+  type VaultPasswordFormModel, type VaultRecoveryApproveFormModel, type VaultRecoveryRequestFormModel,
 } from '@okr/security-vault-util';
 
 import { approveRecoveryRequest, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, type VaultBackupContext } from './vault-backup';
@@ -39,6 +39,7 @@ export type VaultError =
   | 'conflict' // the vault was rotated meanwhile; the save was refused
   | 'notUnlocked'
   | 'offline' // keys could not be read (offline, App Check): nothing is decided from a failed read
+  | 'unavailable' // the keys read was denied (an impersonated session, §11): «in dieser Sitzung nicht verfügbar»
   | 'keysExist' // setup refused: this person already has account keys
   | 'vaultExists' // one vault per owner (phase 1)
   | 'officeVaultExists' // the office already has a vault, maybe one I cannot see (R32: fixed id office_<key>)
@@ -154,6 +155,8 @@ export type VaultState = {
   recoveries: Record<string, VaultRecoveryDoc[]>;
   /** every recovery request of the tenant (trustee view, watchTrusteeView) */
   trusteeRecoveries: VaultRecoveryDoc[];
+  /** requestKey → true when the requester's keys are new (I6): the request is marked red */
+  newKeyRequests: Record<string, boolean>;
   /** every vault of the tenant (trustee view: names and members for the request dialog) */
   tenantVaults: VaultModel[];
 };
@@ -179,6 +182,7 @@ const initialState: VaultState = {
   backupKeyLoaded: false,
   recoveries: {},
   trusteeRecoveries: [],
+  newKeyRequests: {},
   tenantVaults: [],
 };
 
@@ -442,6 +446,7 @@ export const VaultStore = signalStore(
         leaverHints: {},
         recoveries: {},
         trusteeRecoveries: [],
+        newKeyRequests: {},
         tenantVaults: [],
       });
     }
@@ -550,10 +555,31 @@ export const VaultStore = signalStore(
             throw new VaultRefusal('offline');
           }
           const granter = granters[share.grantedBy];
+          // C1: a share counts only from someone who may grant it — me, a member, the outgoing holder of a
+          // handover, the creator of epoch 1, or a trustee (recovery). Anyone else: broken, never opened.
+          const who = { granter: share.grantedBy, me: s.personKey, vault, shareEpoch: share.keyEpoch };
+          let trustees: string[] = [];
+          if (shareGranterNeedsTrustees(who)) {
+            try {
+              trustees = (await store.vaultService.readBackupKey(s.tenantId))?.trusteePersonKeys ?? [];
+            } catch {
+              throw new VaultRefusal('offline');
+            }
+          }
+          if (!shareGranterAllowed({ ...who, trustees })) throw new VaultRefusal('broken');
           if (granter && s.keyset && gen === s.generation) {
+            // I1 (R28 for member shares): a granter who replaced their keys after the vault was created can no
+            // longer have signed with the key we read now; such a share counts when its key opens an item at
+            // this epoch (a failed read or an empty vault confirms nothing).
+            const confirmUnsigned = keysReplacedSince(granter, vault.createdAt)
+              ? async (k: Uint8Array) => {
+                  const items = await store.vaultService.itemsStrict(vk).catch(() => []);
+                  return vaultKeyConfirmedByItems(k, items, { tenantId: s.tenantId, vaultDocKey: vk, keyEpoch: vault.keyEpoch });
+                }
+              : undefined;
             key = await openShare({
               share, me: s.keyset, myPersonKey: s.personKey, granterSigningKey: granter.signingPublicKey,
-              tenantId: s.tenantId, vaultDocKey: vk, expectedEpoch: vault.keyEpoch,
+              tenantId: s.tenantId, vaultDocKey: vk, expectedEpoch: vault.keyEpoch, confirmUnsigned,
             });
             access = 'ok';
             s.shareGranters.set(vk, share.grantedBy);
@@ -587,8 +613,8 @@ export const VaultStore = signalStore(
     }
 
     const ownerNameRequests = new Set<string>();
-    /** owner personKey → the personal vault doc this device wrote whose share writes then failed (ids only, no secret) */
-    const ownFailedVaults = new Map<string, string>();
+    /** vault doc keys this device wrote whose share writes then failed (ids only, no secret) */
+    const ownFailedVaults = new Set<string>();
 
     function onVaults(vaults: VaultModel[], gen: number): void {
       if (gen !== s.generation) return;
@@ -659,12 +685,15 @@ export const VaultStore = signalStore(
     /** Thrown when a lock or another person's sign-in overtook a running unlock / setup. */
     const Superseded = VaultSuperseded;
 
-    /** Reads the person's keys strictly; a read error becomes the refusal 'offline'. */
+    /**
+     * Reads the person's keys strictly; a denied read becomes the refusal 'unavailable' (an impersonated
+     * session, §11: the rules deny it on purpose), any other read error 'offline'.
+     */
     async function readMine(personKey: string): Promise<UserKeysModel | undefined> {
       try {
         return await store.userKeysService.mine(personKey);
-      } catch {
-        throw new VaultRefusal('offline');
+      } catch (e) {
+        throw new VaultRefusal(isDenied(e) ? 'unavailable' : 'offline');
       }
     }
 
@@ -718,6 +747,32 @@ export const VaultStore = signalStore(
     };
 
     // ---------- modals ----------
+
+    /**
+     * «Tresor-Passwort ändern» (§5.2, §10.1): wraps the account key for the new password (Argon2id, like the
+     * setup) and replaces the `password` wrap — from then on only the new password unlocks with a password.
+     * The recovery kit, the passkeys and every share stay as they are.
+     */
+    async function changePassword(password: string): Promise<boolean> {
+      if (store.status() !== 'unlocked' || !s.auk) {
+        patchState(store, { lastError: 'notUnlocked' });
+        return false;
+      }
+      const gen = s.generation;
+      const personKey = s.personKey;
+      patchState(store, { isBusy: true, lastError: undefined });
+      try {
+        const w = await wrapAukWithPassword(s.auk, password);
+        if (gen !== s.generation) throw new VaultRefusal('notUnlocked');
+        await store.userKeysService.addWrap(personKey, PASSWORD_WRAP, w);
+        return true;
+      } catch (e) {
+        patchState(store, { lastError: errorKind(e) });
+        return false;
+      } finally {
+        if (gen === s.generation) patchState(store, { isBusy: false });
+      }
+    }
 
     /**
      * Presents a vault modal so that `lock()` can dismiss it with role {@link VAULT_LOCKED_ROLE}. Every
@@ -822,7 +877,7 @@ export const VaultStore = signalStore(
     /**
      * Confirms on the server that a personal vault is unfinished, else refuses: it is at least
      * VAULT_UNFINISHED_AFTER_MS old (its own `createdAt`, a client StoreDateTime), my share does not
-     * exist, it is still at epoch 1 and it holds no item. The age check is skipped for a vault whose
+     * exist and it is still at epoch 1 (so it holds no item: items need a confirmed member). The age check is skipped for a vault whose
      * creation failed on this very device (`ownFailed`): no other attempt can be running for it. Any read error refuses with 'offline' — a
      * cached or failed read must never let a healthy vault's share be overwritten.
      * @returns the fresh vault doc
@@ -832,17 +887,41 @@ export const VaultStore = signalStore(
       if (!ownFailed && (!created || Date.now() - created.getTime() < VAULT_UNFINISHED_AFTER_MS)) throw new VaultRefusal('vaultInSetup');
       let share: VaultShareModel | null;
       let fresh: VaultModel | null;
-      let hasItems: boolean;
       try {
-        [share, fresh, hasItems] = await Promise.all([
+        [share, fresh] = await Promise.all([
           store.vaultService.myShareStrict(v.okey, me),
           store.vaultService.readVault(v.okey),
-          store.vaultService.hasItemsStrict(v.okey),
         ]);
       } catch {
         throw new VaultRefusal('offline');
       }
-      if (share || !fresh || fresh.keyEpoch !== 1 || hasItems) throw new VaultRefusal('vaultExists');
+      // no item check: items need a confirmed member (C1), and without my share the only member has none —
+      // the items read would be denied, and no item can exist
+      // the recovery flag closes the rules' creator path: it is set only once every share is in (I2)
+      if (share || !fresh || fresh.keyEpoch !== 1 || fresh.hasRecoveryShare) throw new VaultRefusal('vaultExists');
+      return fresh;
+    }
+
+    /**
+     * I2: the same for an office vault whose first share writes failed. Only its creator finishes it, and only
+     * while it is at epoch 1 without the recovery flag (the rules' creator path) and NO member holds a share
+     * (so no item can exist: items need a confirmed member). The members are asked through `pendingMembers`
+     * (the creator may ask while the vault is unfinished). Any read error refuses with 'offline'.
+     */
+    async function checkUnfinishedOffice(v: VaultModel, me: string, ownFailed: boolean): Promise<VaultModel> {
+      const created = parseDate(v.createdAt, DateFormat.StoreDateTime, false);
+      if (!ownFailed && (!created || Date.now() - created.getTime() < VAULT_UNFINISHED_AFTER_MS)) throw new VaultRefusal('vaultInSetup');
+      let fresh: VaultModel | null;
+      let pending: { personKey: string; lastShareAt: string }[];
+      try {
+        [fresh, pending] = await Promise.all([store.vaultService.readVault(v.okey), store.vaultService.pendingMembers(v.okey)]);
+      } catch {
+        throw new VaultRefusal('offline');
+      }
+      if (!fresh || fresh.createdBy !== me || fresh.keyEpoch !== 1 || fresh.hasRecoveryShare) throw new VaultRefusal('officeVaultExists');
+      const members = [...new Set(fresh.memberPersonKeys ?? [])];
+      const without = new Set(pending.filter((p) => p.lastShareAt === '').map((p) => p.personKey));
+      if (!members.every((k) => without.has(k))) throw new VaultRefusal('officeVaultExists');
       return fresh;
     }
 
@@ -889,9 +968,9 @@ export const VaultStore = signalStore(
         patchState(store, { lastError: 'failed' });
         return undefined;
       }
-      // an office vault has the fixed id office_<responsibilityKey> (R32): a second create is denied by the rules
-      const officeKey = isPersonal ? '' : officeVaultKey(n.ownerKey);
-      if (!isPersonal && !officeKey) {
+      // fixed ids (R32, I3): office_<responsibilityKey> and person_<personKey> — a second create is denied by the rules
+      const docKey = isPersonal ? personalVaultKey(me) : officeVaultKey(n.ownerKey);
+      if (!docKey) {
         patchState(store, { lastError: 'failed' });
         return undefined;
       }
@@ -906,32 +985,24 @@ export const VaultStore = signalStore(
           throw new VaultRefusal('offline');
         }
         let existing = store.vaults().find((v) => v.ownerKind === n.ownerKind && v.ownerKey === n.ownerKey);
-        // a retry right after this device's own failed attempt: its vault doc may not be in the list yet
-        const failedKey = isPersonal ? ownFailedVaults.get(n.ownerKey) : undefined;
-        if (!existing && failedKey) {
+        if (!existing) {
+          // not in my list: read the fixed id. The read rule lets a missing doc through and an existing one only
+          // for its members, trustees and its creator while unfinished — so «denied» means «exists, not mine».
           try {
-            existing = (await store.vaultService.readVault(failedKey)) ?? undefined;
-          } catch {
-            throw new VaultRefusal('offline');
-          }
-        }
-        // A personal vault whose first share write failed is finished in place with a fresh key (the rules
-        // deny deleting it) — only after strict server checks (checkUnfinished).
-        const ownFailed = !!existing && existing.okey === failedKey;
-        const candidate = existing && isPersonal && existing.keyEpoch === 1 && (ownFailed || store.vaultAccess()[existing.okey] === 'pending') ? existing : undefined;
-        if (existing && !candidate) throw new VaultRefusal(isPersonal ? 'vaultExists' : 'officeVaultExists');
-        if (!isPersonal) {
-          // the office may already have a vault I am no member of: the read rule lets a missing doc through,
-          // an existing one only for its members, so «denied» means «exists»
-          let other: VaultModel | null;
-          try {
-            other = await store.vaultService.readVault(officeKey);
+            existing = (await store.vaultService.readVault(docKey)) ?? undefined;
           } catch (e) {
-            throw new VaultRefusal(isDenied(e) ? 'officeVaultExists' : 'offline');
+            throw new VaultRefusal(isDenied(e) ? (isPersonal ? 'vaultExists' : 'officeVaultExists') : 'offline');
           }
-          if (other) throw new VaultRefusal('officeVaultExists');
         }
-        const redo = candidate ? await checkUnfinished(candidate, me, ownFailed) : undefined;
+        // A vault whose first share writes failed is finished in place with a fresh key (the rules deny deleting
+        // it) — only after strict server checks (checkUnfinished / checkUnfinishedOffice, I2).
+        const ownFailed = !!existing && ownFailedVaults.has(existing.okey);
+        const candidate = !existing || existing.keyEpoch !== 1 ? undefined
+          : isPersonal ? (ownFailed || store.vaultAccess()[existing.okey] === 'pending' ? existing : undefined)
+          : existing.createdBy === me && !existing.hasRecoveryShare ? existing : undefined;
+        if (existing && !candidate) throw new VaultRefusal(isPersonal ? 'vaultExists' : 'officeVaultExists');
+        const redo = !candidate ? undefined
+          : isPersonal ? await checkUnfinished(candidate, me, ownFailed) : await checkUnfinishedOffice(candidate, me, ownFailed);
         if (gen !== s.generation) return undefined;
         let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
         let keys: Record<string, UserKeysModel>;
@@ -946,7 +1017,7 @@ export const VaultStore = signalStore(
         // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
         if (!isPersonal && !creatorIsMember && !backup) throw new VaultRefusal('noBackupKey');
         if (gen !== s.generation) return undefined;
-        const vaultDocKey = redo?.okey ?? (isPersonal ? store.vaultService.newItemKey() : officeKey);
+        const vaultDocKey = redo?.okey ?? docKey;
         const common = { vaultKey, granter: keyset, granterPersonKey: me, tenantId, vaultDocKey, keyEpoch: 1 };
         const shares: Record<string, VaultShareModel> = {};
         for (const pk of recipients) {
@@ -962,7 +1033,12 @@ export const VaultStore = signalStore(
         if (gen !== s.generation) return undefined;
         let key: string;
         if (redo) {
-          await store.vaultService.completeVault(redo, shares, redo.hasRecoveryShare);
+          try {
+            await store.vaultService.completeVault(redo, shares, redo.hasRecoveryShare);
+          } catch (e) {
+            ownFailedVaults.add(redo.okey);
+            throw e;
+          }
           key = redo.okey;
         } else {
           const v = new VaultModel(tenantId);
@@ -977,16 +1053,16 @@ export const VaultStore = signalStore(
             key = await store.vaultService.createVault(v, shares);
           } catch (e) {
             // this device's own attempt is over: its retry need not wait out VAULT_UNFINISHED_AFTER_MS
-            if (isPersonal) ownFailedVaults.set(n.ownerKey, vaultDocKey);
+            ownFailedVaults.add(vaultDocKey);
             // the doc was created meanwhile by someone else: the set became an update, which the rules deny
-            if (!isPersonal && isDenied(e) && (await officeVaultTaken(officeKey, me))) throw new VaultRefusal('officeVaultExists');
+            if (isDenied(e) && (await officeVaultTaken(vaultDocKey, me))) throw new VaultRefusal(isPersonal ? 'vaultExists' : 'officeVaultExists');
             throw e;
           }
         }
         // the vault snapshot may have arrived before my share was written: open it again now
         const created = store.vaults().find((v) => v.okey === key);
         if (created && gen === s.generation && store.vaultAccess()[key] !== 'ok') void openVault(created, gen);
-        if (isPersonal) ownFailedVaults.delete(n.ownerKey);
+        ownFailedVaults.delete(key);
         return key;
       } catch (e) {
         patchState(store, { lastError: errorKind(e) });
@@ -1006,6 +1082,24 @@ export const VaultStore = signalStore(
     }
 
     const freshVault = (vaultKey: string) => store.vaults().find((v) => v.okey === vaultKey);
+
+    /** I6: marks the requests whose requester has new keys (red in the trustee list); a failed read marks nothing. */
+    async function markNewKeyRequests(rs: VaultRecoveryDoc[], gen: number): Promise<void> {
+      const requesters = [...new Set(rs.map((r) => r.requestedBy).filter(Boolean))];
+      if (requesters.length === 0) {
+        patchState(store, { newKeyRequests: {} });
+        return;
+      }
+      let keys: Record<string, UserKeysModel>;
+      try {
+        keys = await store.userKeysService.of(requesters);
+      } catch {
+        return;
+      }
+      if (gen !== s.generation) return;
+      const today = getTodayStr(DateFormat.StoreDate);
+      patchState(store, { newKeyRequests: Object.fromEntries(rs.map((r) => [r.okey, recoveryRequesterNewKeys(keys[r.requestedBy], r.createdAt, today)])) });
+    }
 
     function setPending(vaultKey: string, list: VaultPendingView[]): void {
       patchState(store, { pending: { ...store.pending(), [vaultKey]: list } });
@@ -1449,11 +1543,12 @@ export const VaultStore = signalStore(
 
       /**
        * A trustee approves a request (§7.2 step 3). Never their own; for a personal vault only with
-       * `spokeInPerson` («Ich habe mit der Person gesprochen») — refused before anything is written.
+       * `spokeInPerson` («Ich habe mit der Person gesprochen») — refused before anything is written. A requester
+       * with new keys needs `compared` and the `shownFingerprint` the approval is bound to (I6).
        */
-      async approveRecovery(requestKey: string, spokeInPerson: boolean): Promise<boolean> {
+      async approveRecovery(requestKey: string, spokeInPerson: boolean, compared = false, shownFingerprint?: string): Promise<boolean> {
         const r = await runBackupFlow(async (ctx) => {
-          await approveRecoveryRequest(ctx, requestKey, spokeInPerson);
+          await approveRecoveryRequest(ctx, requestKey, spokeInPerson, compared, shownFingerprint);
           return true;
         }, () => store.i18n.recovery_approveDone());
         return r === true;
@@ -1513,7 +1608,9 @@ export const VaultStore = signalStore(
         if (gen !== s.generation || !backup?.trusteePersonKeys.includes(s.personKey)) return;
         if (!s.trusteeSub) {
           s.trusteeSub = store.vaultService.tenantRecoveries(s.tenantId).subscribe((rs) => {
-            if (gen === s.generation) patchState(store, { trusteeRecoveries: [...rs].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')) });
+            if (gen !== s.generation) return;
+            patchState(store, { trusteeRecoveries: [...rs].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')) });
+            void markNewKeyRequests(rs, gen);
           });
         }
         try {
@@ -1548,7 +1645,11 @@ export const VaultStore = signalStore(
         return runBackupFlow((ctx) => openRecoveryRequest(ctx, vaultKey, targetPersonKey), () => store.i18n.recovery_requestDone());
       },
 
-      /** Opens the approval dialog of a request and approves on role 'confirm'. */
+      /**
+       * Opens the approval dialog of a request and approves on role 'confirm'. I6: the dialog shows the
+       * requester's fingerprint (red, with «Ich habe den Code verglichen», when their keys are new) and the
+       * approval is bound to exactly that fingerprint.
+       */
       async openApproveRecovery(requestKey: string): Promise<boolean> {
         const gen = s.generation;
         const rec = store.trusteeRecoveries().find((x) => x.okey === requestKey);
@@ -1557,18 +1658,31 @@ export const VaultStore = signalStore(
           patchState(store, { lastError: 'ownRequest' });
           return false;
         }
+        let k: UserKeysModel | undefined;
+        try {
+          k = (await store.userKeysService.of([rec.requestedBy]))[rec.requestedBy];
+        } catch {
+          patchState(store, { lastError: 'offline' });
+          return false;
+        }
+        const newKeys = recoveryRequesterNewKeys(k, rec.createdAt, getTodayStr(DateFormat.StoreDate));
+        const fp = k ? await fingerprint(rec.requestedBy, k.identityPublicKey, k.signingPublicKey) : '';
+        if (gen !== s.generation) return false;
         const v = store.tenantVaults().find((x) => x.okey === rec.vaultKey);
         const { VaultRecoveryApproveModal } = await import('./vault-recovery-approve.modal');
         const r = await presentVaultModal<VaultRecoveryApproveFormModel>({
           component: VaultRecoveryApproveModal,
           componentProps: {
-            model: newVaultRecoveryApproveFormModel(v?.name ?? rec.vaultKey, personName(rec.targetPersonKey), personName(rec.requestedBy), v?.ownerKind === 'person'),
+            model: newVaultRecoveryApproveFormModel(
+              v?.name ?? rec.vaultKey, personName(rec.targetPersonKey), personName(rec.requestedBy), v?.ownerKind === 'person', newKeys, fp,
+            ),
           },
         });
         if (r.role !== 'confirm' || !r.data || gen !== s.generation) return false;
         const spoke = r.data.spokeInPerson === true;
+        const compared = r.data.compared === true;
         const ok = await runBackupFlow(async (ctx) => {
-          await approveRecoveryRequest(ctx, requestKey, spoke);
+          await approveRecoveryRequest(ctx, requestKey, spoke, compared, fp || undefined);
           return true;
         }, () => store.i18n.recovery_approveDone());
         return ok === true;
@@ -1734,6 +1848,26 @@ export const VaultStore = signalStore(
         }
       },
 
+      changePassword,
+
+      /** Opens «Tresor-Passwort ändern» and changes the password on role 'confirm'; a toast confirms it. */
+      async openChangePassword(): Promise<boolean> {
+        const gen = s.generation;
+        if (store.status() !== 'unlocked') {
+          patchState(store, { lastError: 'notUnlocked' });
+          return false;
+        }
+        const { VaultPasswordModal } = await import('./vault-password.modal');
+        const r = await presentVaultModal<VaultPasswordFormModel>({ component: VaultPasswordModal });
+        if (r.role !== 'confirm' || !r.data?.password || gen !== s.generation) return false;
+        const ok = await changePassword(r.data.password);
+        if (ok && gen === s.generation) {
+          const toast = await store.toastController.create({ message: store.i18n.password_done(), duration: 3000, position: 'bottom' });
+          await toast.present();
+        }
+        return ok;
+      },
+
       /** Reads whether the person has account keys yet (`noKeys` vs `locked`); no effect while unlocked. */
       async refreshKeyStatus(): Promise<void> {
         const gen = s.generation;
@@ -1746,9 +1880,9 @@ export const VaultStore = signalStore(
         let keys: UserKeysModel | undefined;
         try {
           keys = await store.userKeysService.mine(personKey);
-        } catch {
+        } catch (e) {
           // a failed read decides nothing: the status stays as it is
-          patchState(store, { lastError: 'offline' });
+          patchState(store, { lastError: isDenied(e) ? 'unavailable' : 'offline' });
           return;
         }
         if (gen === s.generation && context().personKey === personKey && store.status() !== 'unlocked') {

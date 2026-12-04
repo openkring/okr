@@ -23,8 +23,8 @@ import { getState } from '@ngrx/signals';
 import { type AukWrap, UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultItemModel, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
 import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultItemDoc, type VaultRecoveryDoc, type VaultRotation } from '@okr/security-vault-data-access';
 import {
-  createAccountKeys, createBackupKey, createVaultKey, decryptItem, encryptItem, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare,
-  openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload,
+  createAccountKeys, createBackupKey, createVaultKey, decryptItem, encryptItem, fingerprint, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare,
+  openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel,
 } from '@okr/security-vault-util';
 
 import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultStore } from './vault.store';
@@ -32,6 +32,7 @@ import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultS
 const TENANT = 'scs';
 const ME = 'p1';
 const VK = 'v1';
+const PV = `person_${'p1'}`; // the fixed id of my personal vault (I3)
 const PASSWORD = 'correct horse battery staple';
 /** cheap Argon2 for tests; production uses ARGON2_DEFAULT */
 const FAST = { m: 1024, t: 1, p: 1 };
@@ -167,6 +168,37 @@ describe('VaultStore', () => {
     expect(await store.unlockWithPassword(PASSWORD)).toBe(true);
     expect(store.status()).toBe('unlocked');
     expect(store.lastError()).toBeUndefined();
+  });
+
+  it('an impersonated session (the keys read is denied) says «nicht verfügbar», not «offline»', async () => {
+    const f = await fixture();
+    const { store, userKeysService } = await setup(f);
+    userKeysService.mine.mockRejectedValue(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+    expect(await store.unlockWithPassword(PASSWORD)).toBe(false);
+    expect(store.lastError()).toBe('unavailable');
+    expect(store.lastErrorText()).toBe('t:unavailable');
+    await store.refreshKeyStatus();
+    expect(store.lastError()).toBe('unavailable');
+    userKeysService.mine.mockRejectedValue(Object.assign(new Error('gone'), { code: 'unavailable' }));
+    await store.refreshKeyStatus();
+    expect(store.lastError()).toBe('offline');
+  });
+
+  it('«Tresor-Passwort ändern»: replaces the password wrap; the new password unlocks, the old one no longer', async () => {
+    const f = await fixture();
+    const { store, userKeysService, toast } = await setup(f);
+    expect(await store.changePassword('Neues-Tresor-Passwort-2026')).toBe(false);
+    expect(store.lastError()).toBe('notUnlocked');
+    await store.unlockWithPassword(PASSWORD);
+    expect(await store.changePassword('Neues-Tresor-Passwort-2026')).toBe(true);
+    const [pk, id, wrap] = userKeysService.addWrap.mock.calls[0];
+    expect([pk, id]).toEqual([ME, 'password']);
+    store.lock();
+    f.keys.aukWraps = { ...f.keys.aukWraps, password: wrap };
+    expect(await store.unlockWithPassword(PASSWORD)).toBe(false);
+    expect(store.lastError()).toBe('password');
+    expect(await store.unlockWithPassword('Neues-Tresor-Passwort-2026')).toBe(true);
+    expect(toast.present).not.toHaveBeenCalled();
   });
 
   it('without account keys: status «noKeys»', async () => {
@@ -361,11 +393,14 @@ describe('VaultStore', () => {
     vaultService.readBackupKey.mockResolvedValue({
       okey: TENANT, backupKeyId: 'bk1', publicKey: await crypto.subtle.exportKey('jwk', backup.publicKey),
     } as unknown as VaultBackupKeyModel);
-    vaultService.newItemKey.mockReturnValueOnce('pv1');
+    (vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === PV ? null : f.vault));
 
-    expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' })).toBe('pv1');
+    // I3: the fixed id person_<personKey>, read first (a vault missing from my list is still found)
+    expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' })).toBe(PV);
+    expect(vaultService.readVault).toHaveBeenCalledWith(PV);
+    expect(vaultService.newItemKey).not.toHaveBeenCalled();
     const [v, shares] = vaultService.createVault.mock.calls[0] as unknown as [VaultModel, Record<string, VaultShareModel>];
-    expect([v.okey, v.ownerKind, v.ownerKey, v.name, v.icon, v.createdBy]).toEqual(['pv1', 'person', ME, 'Mein Tresor', 'person', ME]);
+    expect([v.okey, v.ownerKind, v.ownerKey, v.name, v.icon, v.createdBy]).toEqual([PV, 'person', ME, 'Mein Tresor', 'person', ME]);
     expect(Object.keys(shares).sort()).toEqual([VAULT_RECOVERY_SHARE_ID, ME].sort());
     expect(JSON.stringify(shares)).not.toContain('Mein Tresor');
 
@@ -385,13 +420,13 @@ describe('VaultStore', () => {
       await new Promise<void>((r) => (release = r));
       return v.okey;
     });
-    vaultService.newItemKey.mockReturnValueOnce('pv1');
+    (vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === PV ? null : f.vault));
     const first = store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' });
     const second = store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' });
     expect(await second).toBeUndefined();
     await vi.waitFor(() => expect(release).toBeTypeOf('function'));
     release();
-    expect(await first).toBe('pv1');
+    expect(await first).toBe(PV);
     expect(vaultService.createVault).toHaveBeenCalledTimes(1);
   });
 
@@ -415,28 +450,27 @@ describe('VaultStore', () => {
     const { store, vaultService } = await setup(f);
     const vaults$ = new BehaviorSubject<VaultModel[]>([f.vault]);
     vaultService.listMyVaults.mockReturnValue(vaults$);
-    (vaultService.myShare as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === 'pv1' ? undefined : f.share));
+    (vaultService.myShare as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === PV ? undefined : f.share));
+    (vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === PV ? null : f.vault));
     await store.unlockWithPassword(PASSWORD);
-    vaultService.newItemKey.mockReturnValueOnce('pv1');
     vaultService.createVault.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
 
     expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' })).toBeUndefined();
     expect(store.lastError()).toBe('failed');
 
     // the vault doc was written, my share was not: it shows up as «pending» at epoch 1
-    const orphan = Object.assign(new VaultModel(TENANT), { okey: 'pv1', ownerKind: 'person', ownerKey: ME, createdBy: ME, keyEpoch: 1, memberPersonKeys: [ME], hasRecoveryShare: false });
-    (vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === 'pv1' ? orphan : f.vault));
+    const orphan = Object.assign(new VaultModel(TENANT), { okey: PV, ownerKind: 'person', ownerKey: ME, createdBy: ME, keyEpoch: 1, memberPersonKeys: [ME], hasRecoveryShare: false });
+    (vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === PV ? orphan : f.vault));
     vaults$.next([f.vault, orphan]);
-    await vi.waitFor(() => expect(store.vaultAccess()['pv1']).toBe('pending'));
+    await vi.waitFor(() => expect(store.vaultAccess()[PV]).toBe('pending'));
 
     // this device's own failed attempt: the retry need not wait two minutes, but the server is still asked
-    expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' })).toBe('pv1');
+    expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' })).toBe(PV);
     expect(store.lastError()).toBeUndefined();
-    expect(vaultService.myShareStrict).toHaveBeenCalledWith('pv1', ME);
-    expect(vaultService.hasItemsStrict).toHaveBeenCalledWith('pv1');
+    expect(vaultService.myShareStrict).toHaveBeenCalledWith(PV, ME);
     expect(vaultService.createVault).toHaveBeenCalledTimes(1);
     const [v, shares, flag] = vaultService.completeVault.mock.calls[0] as unknown as [VaultModel, Record<string, VaultShareModel>, boolean];
-    expect([v.okey, Object.keys(shares), flag]).toEqual(['pv1', [ME], false]);
+    expect([v.okey, Object.keys(shares), flag]).toEqual([PV, [ME], false]);
 
     // a personal vault that is in use (my share opens it) is never re-created
     (vaultService.myShare as ReturnType<typeof vi.fn>).mockImplementation(async () => f.share);
@@ -450,7 +484,7 @@ describe('VaultStore', () => {
     const pad = (n: number) => String(n).padStart(2, '0');
     const storeDateTime = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
     const dead = (minutesAgo: number) => Object.assign(new VaultModel(TENANT), {
-      okey: 'pv1', ownerKind: 'person', ownerKey: ME, createdBy: ME, keyEpoch: 1, memberPersonKeys: [ME], hasRecoveryShare: true, name: 'Mein Tresor',
+      okey: PV, ownerKind: 'person', ownerKey: ME, createdBy: ME, keyEpoch: 1, memberPersonKeys: [ME], hasRecoveryShare: false, name: 'Mein Tresor',
       createdAt: storeDateTime(new Date(Date.now() - minutesAgo * 60_000)),
     });
 
@@ -459,20 +493,20 @@ describe('VaultStore', () => {
       f.vault.ownerKind = 'responsibility';
       const ctx = await setup(f);
       ctx.vaultService.listMyVaults.mockReturnValue(new BehaviorSubject([f.vault, v]));
-      (ctx.vaultService.myShare as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === 'pv1' ? undefined : f.share));
-      (ctx.vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === 'pv1' ? v : f.vault));
+      (ctx.vaultService.myShare as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === PV ? undefined : f.share));
+      (ctx.vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === PV ? v : f.vault));
       await ctx.store.unlockWithPassword(PASSWORD);
-      await vi.waitFor(() => expect(ctx.store.vaultAccess()['pv1']).toBe('pending'));
+      await vi.waitFor(() => expect(ctx.store.vaultAccess()[PV]).toBe('pending'));
       return ctx;
     }
 
     it('after a reload, «Tresor fertig einrichten» is offered and completes the vault in place', async () => {
       const { store, vaultService } = await reloaded(dead(10));
-      expect(store.unfinishedPersonalVault()?.okey).toBe('pv1');
-      expect(await store.finishPersonalVault()).toBe('pv1');
+      expect(store.unfinishedPersonalVault()?.okey).toBe(PV);
+      expect(await store.finishPersonalVault()).toBe(PV);
       expect(vaultService.createVault).not.toHaveBeenCalled();
       const [v, shares, flag] = vaultService.completeVault.mock.calls[0] as unknown as [VaultModel, Record<string, VaultShareModel>, boolean];
-      expect([v.okey, Object.keys(shares), flag]).toEqual(['pv1', [ME], true]);
+      expect([v.okey, Object.keys(shares), flag]).toEqual([PV, [ME], false]);
     });
 
     it('a pending vault younger than two minutes is not completed (another device may still be writing its shares)', async () => {
@@ -485,15 +519,15 @@ describe('VaultStore', () => {
 
     it('a server read error aborts with «offline» and writes nothing', async () => {
       const { store, vaultService } = await reloaded(dead(10));
-      vaultService.hasItemsStrict.mockRejectedValueOnce(new Error('unavailable'));
+      vaultService.myShareStrict.mockRejectedValueOnce(new Error('unavailable'));
       expect(await store.finishPersonalVault()).toBeUndefined();
       expect(store.lastError()).toBe('offline');
       expect(vaultService.completeVault).not.toHaveBeenCalled();
     });
 
-    it('an existing item, my share on the server or a later epoch aborts: the vault is in use', async () => {
+    it('my share on the server, a later epoch or a set recovery flag aborts: the vault is in use', async () => {
       const { store, vaultService } = await reloaded(dead(10));
-      vaultService.hasItemsStrict.mockResolvedValueOnce(true);
+      (vaultService.readVault as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ...dead(10), hasRecoveryShare: true });
       expect(await store.finishPersonalVault()).toBeUndefined();
       expect(store.lastError()).toBe('vaultExists');
       vaultService.myShareStrict.mockResolvedValueOnce({ keyEpoch: 1 } as VaultShareModel);
@@ -552,6 +586,66 @@ describe('VaultStore', () => {
       expect(store.lastError()).toBe('officeVaultExists');
     });
 
+    it('I3: a personal vault that exists but is missing from my list is not created twice', async () => {
+      const f = await fixture();
+      f.vault.ownerKind = 'responsibility';
+      const { store, vaultService } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      const mine = Object.assign(new VaultModel(TENANT), { okey: PV, ownerKind: 'person', ownerKey: ME, createdBy: ME, keyEpoch: 2, memberPersonKeys: [ME] });
+      (vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === PV ? mine : f.vault));
+      expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'x' })).toBeUndefined();
+      expect(store.lastError()).toBe('vaultExists');
+      expect(vaultService.createVault).not.toHaveBeenCalled();
+    });
+
+    describe('I2: an office vault whose first share writes failed', () => {
+      const ago = (m: number) => {
+        const d = new Date(Date.now() - m * 60_000);
+        const p = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+      };
+      const unfinished = (p: Partial<VaultModel> = {}) => Object.assign(new VaultModel(TENANT), {
+        okey: 'office_r1', ownerKind: 'responsibility', ownerKey: 'r1', createdBy: ME, keyEpoch: 1, memberPersonKeys: ['p2'], hasRecoveryShare: false, createdAt: ago(10), ...p,
+      });
+      async function admin(v: VaultModel) {
+        const f = await fixture();
+        const ctx = await setup(f);
+        const backup = await generateIdentityKeyPair();
+        ctx.vaultService.readBackupKey.mockResolvedValue({
+          okey: TENANT, backupKeyId: 'bk1', publicKey: await crypto.subtle.exportKey('jwk', backup.publicKey),
+        } as unknown as VaultBackupKeyModel);
+        await ctx.store.unlockWithPassword(PASSWORD);
+        (ctx.vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === 'office_r1' ? v : f.vault));
+        return ctx;
+      }
+
+      it('its creator (an admin, no member) finishes it in place with a fresh key once no member holds a share', async () => {
+        const { store, vaultService } = await admin(unfinished());
+        vaultService.pendingMembers.mockResolvedValue([{ personKey: 'p2', lastShareAt: '' }]);
+        expect(await store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: ['p2'] })).toBe('office_r1');
+        expect(vaultService.createVault).not.toHaveBeenCalled();
+        const [v, shares, flag] = vaultService.completeVault.mock.calls[0] as unknown as [VaultModel, Record<string, VaultShareModel>, boolean];
+        expect([v.okey, flag]).toEqual(['office_r1', false]);
+        expect(Object.keys(shares)).toContain(VAULT_RECOVERY_SHARE_ID);
+      });
+
+      it('refused when a member already holds a share, when the flag is set, when another person created it, or when it is too young', async () => {
+        let ctx = await admin(unfinished());
+        ctx.vaultService.pendingMembers.mockResolvedValue([]);
+        expect(await ctx.store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: ['p2'] })).toBeUndefined();
+        expect(ctx.store.lastError()).toBe('officeVaultExists');
+        for (const v of [unfinished({ hasRecoveryShare: true }), unfinished({ createdBy: 'p9' })]) {
+          ctx = await admin(v);
+          expect(await ctx.store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: ['p2'] })).toBeUndefined();
+          expect(ctx.store.lastError()).toBe('officeVaultExists');
+        }
+        ctx = await admin(unfinished({ createdAt: ago(0.5) }));
+        expect(await ctx.store.createVault({ ownerKind: 'responsibility', ownerKey: 'r1', name: 'Kasse', holderPersonKeys: ['p2'] })).toBeUndefined();
+        expect(ctx.store.lastError()).toBe('vaultInSetup');
+        expect(ctx.vaultService.completeVault).not.toHaveBeenCalled();
+      });
+    });
+
     it('a responsibility key that cannot form a vault id is refused before anything is read', async () => {
       const f = await fixture();
       const { store, vaultService } = await setup(f);
@@ -559,6 +653,62 @@ describe('VaultStore', () => {
       expect(await store.createVault({ ownerKind: 'responsibility', ownerKey: 'a|b', name: 'Kasse', holderPersonKeys: [ME] })).toBeUndefined();
       expect(store.lastError()).toBe('failed');
       expect(vaultService.createVault).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('opening my share: who granted it (C1) and a granter with replaced keys (I1)', () => {
+    /** my share at epoch 2 granted by p7 (with p7's keys at the time), p7's current keys as `now` */
+    async function grantedByP7(opts: { member?: boolean; replaced?: boolean } = {}) {
+      const f = await fixture();
+      const old = await createAccountKeys();
+      const now = opts.replaced ? await createAccountKeys() : old;
+      f.share = await grantShare({
+        vaultKey: f.vaultKey, granter: old.keyset, granterPersonKey: 'p7', tenantId: TENANT, vaultDocKey: VK, keyEpoch: 2,
+        recipient: f.keyset.publicKeys, recipientPersonKey: ME,
+      });
+      if (opts.member) f.vault.memberPersonKeys = [ME, 'p7'];
+      f.vault.createdAt = '20260101000000';
+      const p7 = Object.assign(new UserKeysModel(TENANT), {
+        okey: 'p7', identityPublicKey: now.keyset.publicKeys.identity, signingPublicKey: now.keyset.publicKeys.signing,
+        keysReplacedAt: opts.replaced ? '20261201000000' : '',
+      });
+      const ctx = await setup(f);
+      ctx.userKeysService.of.mockImplementation(async () => ({ p7 }));
+      return { f, ...ctx };
+    }
+
+    it('C1: a share from someone who is no member, outgoing holder, creator or trustee is never opened', async () => {
+      const { store, vaultService } = await grantedByP7();
+      await store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(store.vaultAccess()[VK]).toBe('broken'));
+      expect(vaultService.readBackupKey).toHaveBeenCalled();
+      expect(store.heldSecrets().vaultKeys).toBe(0);
+    });
+
+    it('C1: the same share opens when its granter is a member, or a trustee (recovery)', async () => {
+      const a = await grantedByP7({ member: true });
+      await a.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(a.store.vaultAccess()[VK]).toBe('ok'));
+      const b = await grantedByP7();
+      b.vaultService.readBackupKey.mockResolvedValue({ okey: TENANT, trusteePersonKeys: ['p7'] } as unknown as VaultBackupKeyModel);
+      await b.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(b.store.vaultAccess()[VK]).toBe('ok'));
+    });
+
+    it('I1: a member who replaced their keys later — the share opens when its key decrypts an item of this epoch', async () => {
+      const { store, vaultService, f } = await grantedByP7({ member: true, replaced: true });
+      vaultService.itemsStrict.mockResolvedValue([f.current]);
+      await store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(store.vaultAccess()[VK]).toBe('ok'));
+      expect(vaultService.itemsStrict).toHaveBeenCalledWith(VK);
+    });
+
+    it('I1: without an item that confirms the key (empty vault, failed read) the share stays broken', async () => {
+      const { store, vaultService } = await grantedByP7({ member: true, replaced: true });
+      vaultService.itemsStrict.mockRejectedValue(new Error('unavailable'));
+      await store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(store.vaultAccess()[VK]).toBe('broken'));
+      expect(store.heldSecrets().vaultKeys).toBe(0);
     });
   });
 
@@ -973,6 +1123,45 @@ describe('VaultStore', () => {
       expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
       const [key, approval] = t.vaultService.appendApproval.mock.calls[0];
       expect([key, approval.trusteePersonKey]).toEqual(['r1', ME]);
+    });
+
+    it('I6: a requester with new keys — no approval without the compared fingerprint, and none for keys that changed', async () => {
+      const f = await fixture();
+      const w = await world(f, 2);
+      const t = await ready(f, w);
+      const p2 = w.registry['p2'];
+      w.registry['p2'] = Object.assign(new UserKeysModel(TENANT), { ...p2, keysReplacedAt: '20261204130000' }); // after the request
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery('p2'));
+      const fp = await fingerprint('p2', p2.identityPublicKey, p2.signingPublicKey);
+
+      expect(await t.store.approveRecovery('r1', true)).toBe(false);
+      expect(t.store.lastError()).toBe('noFingerprint');
+      expect(await t.store.approveRecovery('r1', true, true, '11111 22222 33333 44444 55555 66666')).toBe(false);
+      expect(t.store.lastError()).toBe('conflict');
+      expect(t.vaultService.appendApproval).not.toHaveBeenCalled();
+
+      expect(await t.store.approveRecovery('r1', true, true, fp)).toBe(true);
+      expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
+    });
+
+    it('I6: the approval dialog shows the requester\'s fingerprint, marked as new keys, and binds the approval to it', async () => {
+      const f = await fixture();
+      const w = await world(f, 2);
+      const t = await ready(f, w);
+      w.registry['p2'] = Object.assign(new UserKeysModel(TENANT), { ...w.registry['p2'], keysReplacedAt: '20261204130000' });
+      const rec = w.recovery('p2');
+      t.vaultService.tenantRecoveries.mockReturnValue(of([rec]));
+      t.vaultService.readRecovery.mockResolvedValue(rec);
+      await t.store.watchTrusteeView();
+      await vi.waitFor(() => expect(t.store.newKeyRequests()['r1']).toBe(true));
+      const opening = t.store.openApproveRecovery('r1');
+      await vi.waitFor(() => expect(t.modal.present).toHaveBeenCalled());
+      const props = (t.modalController.create.mock.calls.at(-1) as unknown as [{ componentProps: { model: VaultRecoveryApproveFormModel } }])[0].componentProps.model;
+      expect(props.requesterNewKeys).toBe(true);
+      expect(props.requesterFingerprint).toMatch(/^\d{5}( \d{5}){5}$/);
+      await t.modal.dismiss({ ...props, spokeInPerson: true, compared: true }, 'confirm');
+      expect(await opening).toBe(true);
+      expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
     });
 
     it('a personal vault goes back to its owner only: another member as target is refused without a write', async () => {

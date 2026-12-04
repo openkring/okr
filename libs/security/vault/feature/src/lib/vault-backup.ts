@@ -1,8 +1,8 @@
 import { UserKeysModel, VaultBackupKeyModel, VaultRecoveryModel } from '@okr/shared-models';
-import { addDuration, DateFormat } from '@okr/shared-util-core';
+import { addDuration, DateFormat, getTodayStr } from '@okr/shared-util-core';
 import type { UserKeysService, VaultRecoveryDoc, VaultService } from '@okr/security-vault-data-access';
 import {
-  combineBackupKey, createBackupKey, grantShare, keysReplacedSince, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryApprovers, recoveryIsOpen,
+  combineBackupKey, createBackupKey, fingerprint, grantShare, keysReplacedSince, recoveryRequesterNewKeys, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryApprovers, recoveryIsOpen,
   recoveryTargetRefusal, releaseShareTo, trusteeSelectionRefusal, VAULT_RECOVERY_DAYS, vaultKeyOpensAnItem, type UnlockedKeyset,
 } from '@okr/security-vault-util';
 
@@ -118,9 +118,14 @@ async function openRequest(ctx: VaultBackupContext, requestKey: string): Promise
 /**
  * A trustee approves (§7.2 step 3): never their own request, once, and for a personal vault only after
  * «Ich habe mit der Person gesprochen» — all refused before anything is written. Their trustee share is
- * checked against the dealer's signing key (`dealerPersonKey`) and re-wrapped to the requester, signed.
+ * checked against the dealer's signing key (`dealerPersonKey`) and re-wrapped to the requester, signed. I6: when the requester's keys are new
+ * (recoveryRequesterNewKeys) the approval needs `compared` («Ich habe den Code verglichen»); and when the dialog
+ * showed a fingerprint (`shownFingerprint`), the requester's fresh keys must still have exactly that one — else
+ * 'conflict' (the keys changed while the dialog was open). New keys without a shown fingerprint: 'noFingerprint'.
  */
-export async function approveRecoveryRequest(ctx: VaultBackupContext, requestKey: string, spokeInPerson: boolean): Promise<void> {
+export async function approveRecoveryRequest(
+  ctx: VaultBackupContext, requestKey: string, spokeInPerson: boolean, compared = false, shownFingerprint?: string,
+): Promise<void> {
   const rec = await openRequest(ctx, requestKey);
   if (rec.requestedBy === ctx.me) throw new VaultRefusal('ownRequest');
   if ((rec.approvals ?? []).some((a) => a.trusteePersonKey === ctx.me)) throw new VaultRefusal('alreadyApproved');
@@ -140,6 +145,14 @@ export async function approveRecoveryRequest(ctx: VaultBackupContext, requestKey
   if (!myShare || myShare.backupKeyId !== backup.backupKeyId || !dealer) throw new VaultRefusal('broken');
   const requester = keys[rec.requestedBy];
   if (!requester) throw new VaultRefusal('memberNoKeys');
+  const newKeys = recoveryRequesterNewKeys(requester, rec.createdAt, getTodayStr(DateFormat.StoreDate));
+  if (newKeys && !compared) throw new VaultRefusal('noFingerprint');
+  // what was compared must be what gets the part: refuse keys that changed since the dialog showed them
+  if (newKeys || shownFingerprint !== undefined) {
+    const fp = await fingerprint(rec.requestedBy, requester.identityPublicKey, requester.signingPublicKey);
+    ctx.check();
+    if (fp !== shownFingerprint) throw new VaultRefusal(shownFingerprint === undefined ? 'noFingerprint' : 'conflict');
+  }
   const approval = await releaseShareTo({
     myShare, me: ctx.keyset, myPersonKey: ctx.me, requester: publicKeysOf(requester),
     dealerSigningKey: dealer.signingPublicKey, tenantId: ctx.tenantId, requestKey,
