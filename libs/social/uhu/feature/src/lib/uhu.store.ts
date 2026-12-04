@@ -411,7 +411,8 @@ export const UhuStore = signalStore(
         const { data, role } = await modal.onWillDismiss<UhuHelperModel>();
         if (role !== 'confirm' || !data) return;
         try {
-          const saved = await store.helperService.save(data, store.currentUser(), store.appStore.defaultOrg()?.name ?? '');
+          const saved = await store.helperService.save(data, store.currentUser(), store.appStore.defaultOrg()?.name ?? '',
+            store.tenantId());
           if (!saved) { await toastError(); return; }
           reload();
         } catch {

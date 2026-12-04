@@ -53,12 +53,13 @@ export class UhuHelperService {
    * never written by the client; an existing profile is updated, so its counters survive.
    * A 1LS profile is readable by every UHU club: it names the helper's club (`clubName`, the default org's name)
    * only with the opt-in `showClub`, else `homeTenant`/`homeTenantName` are '' (applyClubVisibility; the rules
-   * deny anything else).
+   * deny anything else). `clubTenant` is the app tenant the profile is edited in (the club `clubName` belongs
+   * to); without it the user's first tenant is taken, which differs from the app tenant for a multi-club person.
    */
-  public async save(helper: UhuHelperModel, currentUser: UserModel | undefined, clubName = ''): Promise<string | undefined> {
+  public async save(helper: UhuHelperModel, currentUser: UserModel | undefined, clubName = '', clubTenant?: string): Promise<string | undefined> {
     const tenantId = helper.level === '2ls' ? (helper.tenants[0] ?? currentUser?.tenants?.[0] ?? '') : UHU_TENANT;
     const docId = helperDocId(helper.level, helper.personKey, tenantId);
-    const club = helper.level === '2ls' ? tenantId : (currentUser?.tenants?.[0] ?? '');
+    const club = helper.level === '2ls' ? tenantId : (clubTenant || currentUser?.tenants?.[0] || '');
     const normalized = applyClubVisibility(
       normalizeHelper({ ...helper, tenants: [helper.level === '2ls' ? tenantId : UHU_TENANT] }), club, clubName);
     const { okey: _okey, thanksCount: _t, ratingCount: _c, ratingSum: _s, ...data } = normalized;

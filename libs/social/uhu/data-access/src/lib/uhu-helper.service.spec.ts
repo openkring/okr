@@ -102,6 +102,14 @@ describe('UhuHelperService.save', () => {
     expect(data.homeTenantName).toBe('Seeclub Stäfa');
   });
 
+  it('names the app tenant, not the first tenant, for a multi-club person', async () => {
+    const h = Object.assign(helper('1ls', []), { showClub: true });
+    await service.save(h, { tenants: ['scs', 'kwa'] } as never, 'Kanu Wädenswil', 'kwa');
+    const data = firestore.createObject.mock.calls[0][2];
+    expect(data.homeTenant).toBe('kwa');
+    expect(data.homeTenantName).toBe('Kanu Wädenswil');
+  });
+
   it('clears the club on an update that turns showClub off', async () => {
     firestore.readObjectStrict.mockResolvedValueOnce(helper('1ls', ['uhu']));
     const h = Object.assign(helper('1ls', ['uhu']), { homeTenant: 'scs', homeTenantName: 'Seeclub', showClub: false });
