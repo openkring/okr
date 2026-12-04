@@ -101,7 +101,9 @@ export class AddressService {
     // The owner of the data edits the shared row itself.
     if (address.okey && isSharedRow(address, this.env.tenantId)) {
       const stored = await firstValueFrom(this.read(address.okey));
-      if (stored && mustForkOnEdit(stored, address, this.env.tenantId, currentUser)) {
+      // unreadable: never fall through to an in-place write, a value change would reach every tenant
+      if (!stored) return undefined;
+      if (mustForkOnEdit(stored, address, this.env.tenantId, currentUser)) {
         return this.forkSharedRow(address, stored, currentUser);
       }
     }

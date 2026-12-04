@@ -402,5 +402,5 @@
       "archived": "Eliminada"
     }
   },
-  "shared_row_hint": "Otros clubes también usan este dato. Si lo cambias o lo eliminas, solo se aplica a tu club."
+  "shared_row_hint": "Otros clubes también usan este dato. Si cambias el valor o lo eliminas, solo se aplica a tu club. Todos los demás cambios también los ven los otros clubes."
 }

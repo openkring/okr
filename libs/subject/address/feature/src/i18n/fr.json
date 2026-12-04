@@ -402,5 +402,5 @@
       "archived": "Supprimée"
     }
   },
-  "shared_row_hint": "D'autres clubs utilisent aussi cette information. Si tu la modifies ou la supprimes, cela ne vaut que pour ton club."
+  "shared_row_hint": "D'autres clubs utilisent aussi cette information. Si tu changes la valeur ou si tu la supprimes, cela ne vaut que pour ton club. Toutes les autres modifications sont aussi visibles par les autres clubs."
 }
