@@ -44,3 +44,24 @@ describe('UhuRatingService.listForHelper (final review item 1)', () => {
     expect(query).toContainEqual({ key: 'helperKey', operator: '==', value: 'scs.p1' });
   });
 });
+
+describe('UhuRatingService.listForEntry', () => {
+  let service: UhuRatingService;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(inject).mockImplementation(((token: unknown) => (token === FirestoreService ? firestore : undefined)) as typeof inject);
+    service = new UhuRatingService();
+  });
+
+  it('lists the published ratings of an entry in the shared scope, without an order (no composite index)', () => {
+    service.listForEntry('e1');
+    const [collection, query, order] = firestore.searchData.mock.calls[0];
+    expect(collection).toBe('uhu-ratings');
+    expect(query).toEqual([
+      { key: 'tenants', operator: 'array-contains', value: 'uhu' },
+      { key: 'entryKey', operator: '==', value: 'e1' },
+      { key: 'isArchived', operator: '==', value: false },
+    ]);
+    expect(order).toBe('none');
+  });
+});

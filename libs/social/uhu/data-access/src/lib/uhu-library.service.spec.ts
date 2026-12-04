@@ -135,4 +135,9 @@ describe('UhuLibraryService', () => {
     expect(fields.isArchived).toBe(true);
     expect(fields.updatedAt).toMatch(STAMP);
   });
+
+  it('archive throws when the write was refused', async () => {
+    firestore.updateFields.mockResolvedValueOnce(undefined as unknown as string);
+    await expect(service.archive(entry({ okey: 'e1' }))).rejects.toThrow();
+  });
 });

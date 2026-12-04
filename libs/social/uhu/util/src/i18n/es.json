@@ -136,6 +136,7 @@
     "bodyRequired": "Escribe una guía.",
     "bodyTooLong": "La guía es demasiado larga.",
     "videoLinkInvalid": "Introduce un enlace a un vídeo de YouTube o Vimeo.",
+    "videoLinkTooLong": "El enlace puede tener como máximo 500 caracteres.",
     "priceFreeOnly": "Las aportaciones de la biblioteca son gratuitas."
   },
   "language": {

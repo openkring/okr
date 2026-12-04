@@ -94,9 +94,14 @@ export class UhuLibraryService {
 
   /**
    * Withdraw (take down). `updateFields` is a plain `updateDoc` of exactly the given fields, so only
-   * `isArchived` and `updatedAt` are sent, which the rules' withdraw branch allows.
+   * `isArchived` and `updatedAt` are sent, which the rules' withdraw branch allows. `updateFields` swallows a
+   * denial (showing `errorMessage` as its toast) and returns undefined; that is thrown here, so the caller knows
+   * the entry is still there and stays on the page.
+   * @param errorMessage an already resolved, friendly message for the failure toast
    */
-  public async archive(entry: UhuLibraryEntryModel): Promise<void> {
-    await this.firestoreService.updateFields(UhuLibraryCollection, entry.okey, { isArchived: true, updatedAt: zurichStoreDateTime() });
+  public async archive(entry: UhuLibraryEntryModel, errorMessage?: string): Promise<void> {
+    const key = await this.firestoreService.updateFields(UhuLibraryCollection, entry.okey,
+      { isArchived: true, updatedAt: zurichStoreDateTime() }, errorMessage);
+    if (key === undefined) throw new Error(`UhuLibraryService.archive: ${entry.okey} was not removed`);
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { UhuHelperModel, UhuLibraryEntryModel, UhuReportModel, UhuRequestModel } from '@okr/shared-models';
 import {
-  UHU_BODY_MAX, UHU_SUMMARY_MAX, uhuLibraryEntryValidations, UHU_DESCRIPTION_MAX, UHU_INTRO_MAX, UHU_RATING_TEXT_MAX, UHU_THANKS_MAX, UHU_TITLE_MAX, UHU_TITLE_MIN,
+  UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_VIDEO_URL_MAX, uhuLibraryEntryValidations, UHU_DESCRIPTION_MAX, UHU_INTRO_MAX, UHU_RATING_TEXT_MAX, UHU_THANKS_MAX, UHU_TITLE_MAX, UHU_TITLE_MIN,
   UHU_CONTACT_LABEL_MAX, UHU_CONTACT_MAX, uhuContactValidations,
   uhuHelperValidations, uhuRatingValidations, uhuReportValidations, uhuRequestValidations, uhuThanksValidations,
 } from './uhu.validations';
@@ -92,6 +92,14 @@ describe('uhuLibraryEntryValidations', () => {
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'https://example.com/x' }).hasErrors('videoUrl')).toBe(true);
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: '' }).hasErrors('videoUrl')).toBe(true);
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'video-doc-key-1' }).hasErrors('videoUrl')).toBe(true);
+  });
+  it('caps a video link at the length the rules allow', () => {
+    const base = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=';
+    const atMax = base + '1'.repeat(UHU_VIDEO_URL_MAX - base.length);
+    expect(uhuLibraryEntryValidations({ ...video, videoUrl: atMax }).hasErrors('videoUrl')).toBe(false);
+    const tooLong = uhuLibraryEntryValidations({ ...video, videoUrl: atMax + '1' });
+    expect(tooLong.getErrors('videoUrl').some((e) => e.endsWith('videoLinkTooLong'))).toBe(true);
+    expect(uhuLibraryEntryValidations({ ...guide, videoUrl: atMax + '1' }).hasErrors('videoUrl')).toBe(false);
   });
   it('checks title, summary and topics', () => {
     expect(uhuLibraryEntryValidations({ ...guide, title: 'ab' }).hasErrors('title')).toBe(true);

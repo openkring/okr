@@ -183,6 +183,7 @@ export const UHU_I18N_KEYS = {
   validation_body_required: PFX + 'validation.bodyRequired',
   validation_body_too_long: PFX + 'validation.bodyTooLong',
   validation_video_link_invalid: PFX + 'validation.videoLinkInvalid',
+  validation_video_link_too_long: PFX + 'validation.videoLinkTooLong',
   validation_price_free_only: PFX + 'validation.priceFreeOnly',
   cancel: '@cancel',
   save: '@save.label',

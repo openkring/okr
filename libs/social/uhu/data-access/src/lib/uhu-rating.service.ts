@@ -26,4 +26,21 @@ export class UhuRatingService {
       'desc',
     );
   }
+
+  /**
+   * The published ratings of a library entry (spec 1.188 §10). Entries are 1LS only, so their ratings carry `['uhu']`
+   * and the read rule's `tenants.hasAny(['uhu'])` is provable from the query. Equality filters only and no order, so
+   * Firestore merges the automatic single-field indexes and no composite index is needed; the caller sorts by month.
+   */
+  public listForEntry(entryKey: string): Observable<UhuRatingModel[]> {
+    return this.firestoreService.searchData<UhuRatingModel>(
+      UhuRatingCollection,
+      [
+        { key: 'tenants', operator: 'array-contains', value: UHU_TENANT },
+        { key: 'entryKey', operator: '==', value: entryKey },
+        { key: 'isArchived', operator: '==', value: false },
+      ],
+      'none',
+    );
+  }
 }

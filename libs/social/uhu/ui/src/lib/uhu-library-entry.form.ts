@@ -7,7 +7,7 @@ import { Checkbox, CheckboxGroup, ErrorNote, StringSelect, TextareaInput, TextIn
 import { RichTextInput } from '@okr/shared-ui-editor';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
-import { UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_TITLE_MAX, UhuI18n, uhuLibraryEntryValidations } from '@okr/social-uhu-util';
+import { UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_TITLE_MAX, UHU_VIDEO_URL_MAX, UhuI18n, uhuLibraryEntryValidations } from '@okr/social-uhu-util';
 
 const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
 
@@ -86,7 +86,7 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
                 <ion-row>
                   <ion-col size="12">
                     <okr-text-input [i18n]="videoUrlI18n()" [value]="videoUrl()" (valueChange)="onFieldChange('videoUrl', $event)"
-                      [readOnly]="isReadOnly()" />
+                      [maxLength]="videoUrlLength" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="videoUrlErrors()" />
                   </ion-col>
                 </ion-row>
@@ -130,6 +130,7 @@ export class UhuLibraryEntryForm {
   protected readonly titleLength = UHU_TITLE_MAX;
   protected readonly summaryLength = UHU_SUMMARY_MAX;
   protected readonly bodyLength = UHU_BODY_MAX;
+  protected readonly videoUrlLength = UHU_VIDEO_URL_MAX;
   protected readonly languageList = LANGUAGES;
 
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));

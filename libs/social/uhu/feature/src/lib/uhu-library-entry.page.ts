@@ -5,6 +5,7 @@ import {
   IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonContent, IonHeader, IonIcon, IonLabel, IonNote, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
+import { UhuRatingModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Spinner } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
@@ -15,7 +16,8 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
 /**
  * One library entry — route `uhu/library/:key` (spec 1.188 §10): the entry view and its actions. A reader of a
  * published entry may say thanks and rate it once each, and report it; the author edits («Bearbeiten», not while
- * moderation hides it) and removes it («Entfernen» archives it, no hard delete).
+ * moderation hides it) and removes it («Entfernen» archives it, no hard delete; a failed removal stays on the page).
+ * Thanks, average and the published ratings show as on the list card and a helper's profile.
  */
 @Component({
   selector: 'okr-uhu-library-entry-page',
@@ -46,7 +48,8 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
         @if (isAuthor() && entry.state !== 'published') {
           <ion-note class="state">{{ stateLabel() }}</ion-note>
         }
-        <okr-uhu-library-entry-view [entry]="entry" [i18n]="store.i18n" [topicLabels]="store.topicLabelMap()" [isStale]="store.isStale(entry)" />
+        <okr-uhu-library-entry-view [entry]="entry" [i18n]="store.i18n" [topicLabels]="store.topicLabelMap()" [isStale]="store.isStale(entry)"
+          [average]="store.average(entry)" [ratings]="ratings()" (reportRating)="store.reportRating($event)" />
         <ion-card>
           <ion-card-content class="actions">
             @if (isAuthor()) {
@@ -103,6 +106,16 @@ export class UhuLibraryEntryPage {
     return entry && entry.isArchived !== true ? entry : undefined;
   });
   protected readonly isAuthor = computed(() => this.store.isAuthor(this.entry()));
+
+  /** the published ratings, only for a published entry (no rating exists before) */
+  private readonly ratingsResource = rxResource({
+    params: resourceParams(() => {
+      const entry = this.entry();
+      return { key: entry && entry.state === 'published' ? entry.okey : undefined };
+    }),
+    stream: ({ params }) => (params.key ? this.store.ratingsFor(params.key) : of([] as UhuRatingModel[])),
+  });
+  protected readonly ratings = computed(() => this.ratingsResource.value() ?? []);
 
   /** what the reader already did; asked only for someone else's published entry */
   private readonly readerStateResource = resource({

@@ -3,14 +3,14 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import { firstValueFrom, map, of } from 'rxjs';
+import { firstValueFrom, map, Observable, of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UhuEntryKind, UhuHelperModel, UhuLibraryEntryModel, UhuReportModel } from '@okr/shared-models';
+import { UhuEntryKind, UhuHelperModel, UhuLibraryEntryModel, UhuRatingModel, UhuReportModel } from '@okr/shared-models';
 import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util-angular';
 import { generateRandomString, getItemLabel, zurichStoreDateTime } from '@okr/shared-util-core';
-import { UhuCallablesService, UhuHelperService, UhuLibraryService, UhuReportService } from '@okr/social-uhu-data-access';
+import { UhuCallablesService, UhuHelperService, UhuLibraryService, UhuRatingService, UhuReportService } from '@okr/social-uhu-data-access';
 import {
   canPublishEntry, entryAverage, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
 } from '@okr/social-uhu-util';
@@ -79,6 +79,7 @@ export const UhuLibraryStore = signalStore(
     libraryService: inject(UhuLibraryService),
     helperService: inject(UhuHelperService),
     reportService: inject(UhuReportService),
+    ratingService: inject(UhuRatingService),
     callables: inject(UhuCallablesService),
     versionCheck: inject(VersionCheckService),
     modalController: inject(ModalController),
@@ -200,6 +201,28 @@ export const UhuLibraryStore = signalStore(
       }
     };
 
+    /** «Melden» of an entry or of one of its ratings: the report modal, then the report (spec §16). */
+    const reportTarget = async (target: UhuReportModel['target'], targetKey: string): Promise<void> => {
+      const modal = await store.modalController.create({ component: UhuReportModal, componentProps: { target, targetKey } });
+      await modal.present();
+      const { data, role } = await modal.onWillDismiss<{ reason: UhuReportModel['reason']; text: string }>();
+      if (role !== 'confirm' || !data) return;
+      const report = new UhuReportModel();
+      report.okey = generateRandomString(20);
+      report.target = target;
+      report.targetKey = targetKey;
+      report.reason = data.reason;
+      report.text = data.text;
+      report.reporterPersonKey = store.personKey();
+      report.createdAt = zurichStoreDateTime();
+      try {
+        const saved = await store.reportService.create(report);
+        if (saved === undefined) await toastError();
+      } catch {
+        await toastError();
+      }
+    };
+
     return {
       /*---------------- filters ----------------*/
       setSegment(segment: UhuLibrarySegment): void { patchState(store, { segment }); },
@@ -226,6 +249,11 @@ export const UhuLibraryStore = signalStore(
       /** The author edits while the entry is not hidden by moderation and not removed, and they may publish. */
       canEdit(entry: UhuLibraryEntryModel | undefined): boolean {
         return !!entry && this.isAuthor(entry) && entry.state !== 'hidden' && entry.isArchived !== true && store.canPublish();
+      },
+
+      /** The published ratings of an entry, as the helper profile lists them (phase A); the view sorts them by month. */
+      ratingsFor(entryKey: string): Observable<UhuRatingModel[]> {
+        return store.ratingService.listForEntry(entryKey);
       },
 
       readEntry(key: string) {
@@ -266,7 +294,10 @@ export const UhuLibraryStore = signalStore(
         await editAndSave(entry);
       },
 
-      /** «Entfernen»: the author archives the entry (no hard delete); true when it was removed. */
+      /**
+       * «Entfernen»: the author archives the entry (no hard delete); true only when it was removed. A refused or failed
+       * write shows the friendly error (the service hands it to the write as its toast) and returns false.
+       */
       async archive(entry: UhuLibraryEntryModel): Promise<boolean> {
         if (!this.isAuthor(entry) || entry.isArchived) return false;
         const alert = await store.alertController.create({
@@ -277,11 +308,10 @@ export const UhuLibraryStore = signalStore(
         const { role } = await alert.onDidDismiss();
         if (role !== 'confirm') return false;
         try {
-          await store.libraryService.archive(entry);
+          await store.libraryService.archive(entry, store.i18n.error_unknown());
           return true;
         } catch {
-          await toastError();
-          return false;
+          return false; // the write already showed error_unknown
         }
       },
 
@@ -316,24 +346,12 @@ export const UhuLibraryStore = signalStore(
       },
 
       async report(entry: UhuLibraryEntryModel): Promise<void> {
-        const modal = await store.modalController.create({ component: UhuReportModal, componentProps: { target: 'entry', targetKey: entry.okey } });
-        await modal.present();
-        const { data, role } = await modal.onWillDismiss<{ reason: UhuReportModel['reason']; text: string }>();
-        if (role !== 'confirm' || !data) return;
-        const report = new UhuReportModel();
-        report.okey = generateRandomString(20);
-        report.target = 'entry';
-        report.targetKey = entry.okey;
-        report.reason = data.reason;
-        report.text = data.text;
-        report.reporterPersonKey = store.personKey();
-        report.createdAt = zurichStoreDateTime();
-        try {
-          const saved = await store.reportService.create(report);
-          if (saved === undefined) await toastError();
-        } catch {
-          await toastError();
-        }
+        await reportTarget('entry', entry.okey);
+      },
+
+      /** «Melden» on one of an entry's ratings (spec §16, as on a helper's profile); moderation then moves the entry's counters. */
+      async reportRating(ratingKey: string): Promise<void> {
+        await reportTarget('rating', ratingKey);
       },
     };
   }),

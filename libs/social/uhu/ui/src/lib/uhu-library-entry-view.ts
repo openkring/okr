@@ -1,14 +1,14 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { Browser } from '@capacitor/browser';
 import { IonButton, IonChip, IonIcon, IonNote } from '@ionic/angular';
 
 import { parseVideoSource, VIMEO_EMBED_BASE, videoSourceLink, YOUTUBE_EMBED_BASE } from '@okr/cms-section-util';
-import { UhuLibraryEntryModel } from '@okr/shared-models';
+import { UhuLibraryEntryModel, UhuRatingModel } from '@okr/shared-models';
 import { SafePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { RichTextView } from '@okr/shared-ui-editor';
 import { isNativePlatform } from '@okr/shared-util-angular';
 import { fill, getSafeEmbedUrl } from '@okr/shared-util-core';
-import { UhuI18n } from '@okr/social-uhu-util';
+import { monthLabel, UhuI18n } from '@okr/social-uhu-util';
 
 /**
  * Reading one library entry (spec 1.188 §10). The guide body goes only through `okr-rich-text-view` (Angular's
@@ -16,6 +16,10 @@ import { UhuI18n } from '@okr/social-uhu-util';
  * `okr-news-video-view` pattern): before that no request reaches YouTube or Vimeo. The player URL is built from the id
  * `parseVideoSource` recognised, never from the stored link, and checked against the embed allowlist. On a native shell
  * the embed is refused by the platform, so the click opens the video in the in-app browser instead.
+ *
+ * Thanks count and average (the caller passes it only from the third rating, `entryAverage`, as on the list card),
+ * and below the content the published ratings by month — never by day — with «Melden» on each, as a helper's profile
+ * shows them (phase A, spec §14.2, §16).
  */
 @Component({
   selector: 'okr-uhu-library-entry-view',
@@ -35,6 +39,14 @@ import { UhuI18n } from '@okr/social-uhu-util';
     .play { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%;
       background: rgba(255, 255, 255, 0.2); font-size: 32px; }
     .notice { font-size: 0.85rem; max-width: 420px; text-align: center; }
+    .stars { display: inline-flex; align-items: center; gap: 2px; }
+    .stars ion-icon { font-size: 14px; color: var(--ion-color-warning); }
+    .ratings { margin-top: 24px; }
+    .ratings h3 { margin: 0 0 4px; font-size: 1rem; }
+    .rating { padding: 8px 0; border-bottom: 1px solid var(--ion-color-light-shade); }
+    .rating p { margin: 4px 0; overflow-wrap: anywhere; white-space: pre-line; }
+    .month { color: var(--ion-color-medium); font-size: 0.8rem; margin-left: 8px; }
+    .report { float: right; margin: -6px 0 0; }
   `],
   template: `
     <h2>{{ entry().title }}</h2>
@@ -46,6 +58,17 @@ import { UhuI18n } from '@okr/social-uhu-util';
       }
       @if (entry().kringVersion) {
         <span>{{ versionLabel() }}</span>
+      }
+      @if (entry().thanksCount > 0) {
+        <span>{{ entry().thanksCount }} {{ i18n().thanks_received() }}</span>
+      }
+      @if (average() !== undefined) {
+        <span class="stars">
+          @for (n of starValues; track n) {
+            <ion-icon src="{{ (n <= roundedAverage() ? 'star' : 'star-outline') | svgIcon }}" />
+          }
+          {{ avgText() }} ({{ entry().ratingCount }})
+        </span>
       }
     </div>
     @if (isStale()) {
@@ -94,6 +117,32 @@ import { UhuI18n } from '@okr/social-uhu-util';
     } @else {
       <okr-rich-text-view [value]="entry().body" />
     }
+    @if (entry().state === 'published') {
+      <div class="ratings">
+        <h3>{{ i18n().ratings_title() }}</h3>
+        @if (average() === undefined) {
+          <ion-note>{{ i18n().few_ratings() }}</ion-note>
+        } @else {
+          @for (r of ratingList(); track r.okey) {
+            <div class="rating">
+              <span class="stars">
+                @for (n of starValues; track n) {
+                  <ion-icon src="{{ (n <= r.stars ? 'star' : 'star-outline') | svgIcon }}" />
+                }
+              </span>
+              <span class="month">{{ r.monthLabel }}</span>
+              <ion-button class="report" fill="clear" size="small" color="medium" (click)="reportRating.emit(r.okey)"
+                [attr.aria-label]="i18n().action_report()">
+                <ion-icon slot="icon-only" src="{{ 'flag' | svgIcon }}" />
+              </ion-button>
+              @if (r.text) {
+                <p>{{ r.text }}</p>
+              }
+            </div>
+          }
+        }
+      </div>
+    }
   `,
 })
 export class UhuLibraryEntryView {
@@ -103,6 +152,24 @@ export class UhuLibraryEntryView {
   /** topic key -> label; a key without label shows the key */
   public readonly topicLabels = input<Record<string, string>>({});
   public readonly isStale = input(false);
+  /** the average rating, or undefined below three ratings (`entryAverage`) */
+  public readonly average = input<number | undefined>(undefined);
+  /** the entry's published ratings */
+  public readonly ratings = input<UhuRatingModel[]>([]);
+
+  // outputs
+  /** «Melden» of one rating: its okey */
+  public readonly reportRating = output<string>();
+
+  protected readonly starValues = [1, 2, 3, 4, 5];
+  protected readonly roundedAverage = computed(() => Math.round(this.average() ?? 0));
+  protected readonly avgText = computed(() => (this.average() ?? 0).toFixed(1));
+  /** newest month first; the rating carries no day, the label shows month and year only */
+  protected readonly ratingList = computed(() =>
+    [...this.ratings()]
+      .filter((r) => !r.isArchived)
+      .sort((a, b) => b.month.localeCompare(a.month))
+      .map((r) => ({ okey: r.okey, stars: r.stars, text: r.text, monthLabel: monthLabel(r.month) })));
 
   /** Native shells refuse many embeds (e.g. YouTube error 153) without any event, so the click opens the browser there. */
   protected readonly isNative = isNativePlatform();

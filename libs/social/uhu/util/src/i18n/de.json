@@ -136,6 +136,7 @@
     "bodyRequired": "Schreibe eine Anleitung.",
     "bodyTooLong": "Die Anleitung ist zu lang.",
     "videoLinkInvalid": "Gib einen Link zu einem YouTube- oder Vimeo-Video ein.",
+    "videoLinkTooLong": "Der Link darf höchstens 500 Zeichen lang sein.",
     "priceFreeOnly": "Beiträge sind in der Bibliothek gratis."
   },
   "language": {
