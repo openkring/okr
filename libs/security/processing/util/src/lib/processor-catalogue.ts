@@ -340,6 +340,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Beantwortung von Fragen zu Vereinsdokumenten',
       'Zusammenfassung von Verträgen auf Anfrage (nie für streng vertrauliche Verträge)',
       'Marketing-Entwürfe zu Interessenten (ohne Kontaktdaten)',
+      'Newsletter-Entwürfe aus Kring-Artikeln (ohne Personendaten)',
     ],
     dataClasses: ['identity', 'financial', 'content'],
     retentionText: 'Anfragen und Antworten werden vom Anbieter nicht zur Produktverbesserung genutzt (kostenpflichtige Nutzung)',
