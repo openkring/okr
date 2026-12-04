@@ -258,6 +258,27 @@ describe('subscribePerson', () => {
     });
   });
 
+  it('writes the prospectKey on a new subscription; none given: empty', async () => {
+    await subscribePerson(fakeDb(store), { ...input, prospectKey: 'pr1' });
+    expect(docsIn(store, 'newsletterSubscriptions')[0]).toMatchObject({ prospectKey: 'pr1' });
+  });
+
+  it('no prospectKey: the subscription carries an empty one', async () => {
+    await subscribePerson(fakeDb(store), input);
+    expect(docsIn(store, 'newsletterSubscriptions')[0]).toMatchObject({ prospectKey: '' });
+  });
+
+  it('an active subscription without a prospectKey gets it; one that has it keeps it', async () => {
+    store['persons/p1'] = { firstName: 'Anna', lastName: 'Muster', tenants: [T] };
+    store['addresses/a1'] = email('p1', 'anna@example.ch', { isFavorite: true });
+    store['newsletterSubscriptions/s1'] = { tenants: [T], personKey: 'p1', groupKey: 'nl1', dateOfExit: '', isArchived: false };
+    expect((await subscribePerson(fakeDb(store), { ...input, prospectKey: 'pr1' })).outcome).toBe('alreadySubscribed');
+    expect(store['newsletterSubscriptions/s1']).toMatchObject({ prospectKey: 'pr1' });
+    await subscribePerson(fakeDb(store), { ...input, prospectKey: 'pr2' });
+    expect(store['newsletterSubscriptions/s1']).toMatchObject({ prospectKey: 'pr1' });
+    expect(docsIn(store, 'newsletterSubscriptions')).toHaveLength(1);
+  });
+
   it('rejects an empty email', async () => {
     await expect(subscribePerson(fakeDb(store), { ...input, email: '  ' })).rejects.toThrow();
   });

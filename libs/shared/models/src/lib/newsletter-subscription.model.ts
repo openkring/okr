@@ -39,6 +39,8 @@ export class NewsletterSubscriptionModel implements OkrModel {
   /** Mailchimp OPTIN_TIME / CONFIRM_TIME as given by the export; '' unless source is 'import' */
   public importOptinAt = '';
   public importConfirmAt = '';
+  /** FK -> prospects; '' unless the invitation came from the marketing agent. Legacy docs have none: read `?? ''`. */
+  public prospectKey = '';
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

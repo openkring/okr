@@ -23,6 +23,8 @@ export interface NewsletterSignupDoc {
   mailboxKey?: string;
   /** StoreDateTime the confirmation mail went out */
   mailedAt?: string;
+  /** FK -> prospects: set when the sign-up came from a marketing invitation; carried onto the subscription */
+  prospectKey?: string;
 }
 
 export const NewsletterSignupCollection = 'newsletterSignups';

@@ -70,6 +70,22 @@ describe('createNewsletterSignup', () => {
   });
 });
 
+describe('createNewsletterSignup prospectKey', () => {
+  it('carries the prospectKey on the pending doc', async () => {
+    const key = await createNewsletterSignup(fakeDb(store), {
+      tenantId: T, formKey: 'f1', now: NOW, prospectKey: 'pr1', values: { groupKey: 'nl1', email: 'a@b.ch' },
+    });
+    expect(store[`newsletterSignups/${key}`]).toMatchObject({ prospectKey: 'pr1' });
+  });
+  it('an invitation signup for the same mailbox is still limited to one mail per 24 h', async () => {
+    const first = signup({ prospectKey: 'pr1' });
+    store['newsletterSignups/s1'] = { ...first, mailboxKey: 'anna@example.ch', mailedAt: '20261121100000' };
+    store['newsletterSignups/s2'] = { ...signup({ prospectKey: 'pr1' }) };
+    await sendSignupConfirmation(fakeDb(store), 's2', signup({ prospectKey: 'pr1' }), { ...ctx, now: NOW });
+    expect(h.send).not.toHaveBeenCalled();
+  });
+});
+
 describe('createNewsletterSignup email shape', () => {
   it.each(['', 'nope', 'a@b', 'a b@c.ch'])('refuses %j', async (email) => {
     await expect(createNewsletterSignup(fakeDb(store), { tenantId: T, formKey: 'f1', now: NOW, values: { groupKey: 'nl1', email } }))

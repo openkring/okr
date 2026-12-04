@@ -41,6 +41,8 @@ export interface SubscribeInput {
   importConfirmAt?: string;
   /** StoreDate */
   dateOfEntry: string;
+  /** FK -> prospects; written on a new subscription, and set on an active one that has none */
+  prospectKey?: string;
   /**
    * The sign-up being confirmed (`newsletterSignups/{key}`). Read first in the transaction: when its
    * `state` is already 'confirmed' nothing is written; otherwise it is set to 'confirmed' in the same
@@ -127,12 +129,13 @@ async function readCandidates(db: Firestore, tx: Transaction, tenantId: string, 
   });
 }
 
-async function hasActiveSubscription(db: Firestore, tx: Transaction, tenantId: string, personKey: string, groupKey: string): Promise<boolean> {
+async function activeSubscription(db: Firestore, tx: Transaction, tenantId: string, personKey: string, groupKey: string): Promise<{ ref: DocumentReference; prospectKey: string } | undefined> {
   const snap = await tx.get(db.collection(NewsletterSubscriptionCollection)
     .where('tenants', 'array-contains', tenantId)
     .where('personKey', '==', personKey)
     .where('groupKey', '==', groupKey));
-  return snap.docs.some((d) => d.data()['isArchived'] !== true && (d.data()['dateOfExit'] ?? '') === '');
+  const d = snap.docs.find((x) => x.data()['isArchived'] !== true && (x.data()['dateOfExit'] ?? '') === '');
+  return d ? { ref: d.ref, prospectKey: String(d.data()['prospectKey'] ?? '') } : undefined;
 }
 
 function subscriptionDoc(input: SubscribeInput, personKey: string, personName: string): DocumentData {
@@ -147,6 +150,7 @@ function subscriptionDoc(input: SubscribeInput, personKey: string, personName: s
   s.confirmedAt = input.confirmedAt ?? '';
   s.importOptinAt = input.importOptinAt ?? '';
   s.importConfirmAt = input.importConfirmAt ?? '';
+  s.prospectKey = input.prospectKey ?? '';
   s.index = addIndexElement(addIndexElement('', 'n', personName), 'g', input.groupName);
   return toDoc(s);
 }
@@ -183,8 +187,11 @@ export async function subscribePerson(db: Firestore, input: SubscribeInput): Pro
       const c = candidates.find((x) => x.personKey === decision.personKey);
       const personName = getFullName(c?.firstName, c?.lastName);
       const nameDiffers = decision.nameDiffers ? { personKey: decision.personKey, personName } : undefined;
-      if (await hasActiveSubscription(db, tx, input.tenantId, decision.personKey, input.groupKey)) {
+      const active = await activeSubscription(db, tx, input.tenantId, decision.personKey, input.groupKey);
+      if (active) {
         markClaimed();
+        // an existing subscription keeps its own prospectKey; one without gets this one, so a later revoke finds it
+        if (input.prospectKey && active.prospectKey === '') tx.update(active.ref, { prospectKey: input.prospectKey });
         // nothing changed for an existing subscriber, so no name or duplicates task either
         return { outcome: 'alreadySubscribed', matchedExisting: true };
       }

@@ -46,6 +46,8 @@ export interface CreateNewsletterSignupInput {
   /** the submitted values; `groupKey` is the section's implicit value */
   values: Record<string, unknown>;
   now: Date;
+  /** FK -> prospects: an invitation from the marketing agent; carried through the double opt-in */
+  prospectKey?: string;
 }
 
 /** Stores the pending sign-up and returns its key (the signed confirm link carries it). */
@@ -64,6 +66,7 @@ export async function createNewsletterSignup(db: Firestore, input: CreateNewslet
     createdAt: toStoreDateTime(now),
     expiresAt: toStoreDateTime(new Date(now.getTime() + SIGNUP_VALID_DAYS * DAY_MS)),
     state: 'pending',
+    ...(text(input.prospectKey) !== '' ? { prospectKey: text(input.prospectKey) } : {}),
   };
   const ref = db.collection(NewsletterSignupCollection).doc();
   await ref.set(doc);

@@ -75,6 +75,7 @@ export const newsletterConfirm = onRequest(
         firstName: signup.firstName, lastName: signup.lastName, email: signup.email, city: signup.city,
         source: 'form', formKey: signup.formKey,
         confirmedAt: toStoreDateTime(now), dateOfEntry: toStoreDate(now), claimRef: ref,
+        prospectKey: signup.prospectKey ?? '',
       });
       logger.info(`${CF_NAME}: confirmed one sign-up (tenant ${tenantId}, ${result.outcome})`);
       show(thanks);

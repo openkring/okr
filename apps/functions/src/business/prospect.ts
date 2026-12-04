@@ -9,6 +9,8 @@ import {
   claimProspect as applyClaim, isVisibleToPartner, releaseClaim, revokeConsent,
 } from '@okr/business-prospect-util';
 
+import { endProspectSubscriptions } from '../marketing/prospect-newsletter';
+import { toStoreDate } from '../srv/zurich-time';
 import { PLATFORM_TENANT, REGION, nowStamp, requireAdmin, requirePartner } from './shared';
 
 /**
@@ -320,6 +322,9 @@ export const revokeProspect = onCall(
 
     const prospect = await loadProspect(okey);
     const { prospect: next, partnerToNotify } = revokeConsent(prospect);
+    // The newsletter the marketing agent invited this prospect to stops first: a failure here leaves the
+    // prospect untouched, so the admin's retry still learns the partner to notify.
+    await endProspectSubscriptions(db(), prospect.tenants?.[0] ?? PLATFORM_TENANT, okey, toStoreDate(new Date()));
     await db().collection(ProspectCollection).doc(okey).update({
       status: next.status,
       revokedAt: next.revokedAt,
