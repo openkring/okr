@@ -15,9 +15,11 @@ import {
   healDecision,
   healResidence,
   isIndexOnlyChange,
+  mergeDuplicateAddresses,
   parseParentKey,
   reapDeletedPerson,
   rebuildDirectoryForTenant,
+  shouldMergeOnWrite,
   syncAddressOwnerName,
   syncBirthYearReplicas,
   syncDateOfDeathReplicas,
@@ -26,7 +28,7 @@ import {
   updateFavoriteZipCode,
   writeAddressDirectory
 } from "@okr/shared-util-functions";
-import { getStoreDateYear } from "@okr/shared-util-core";
+import { addressIdentity, getStoreDateYear } from "@okr/shared-util-core";
 
 import type { GroupWrittenEvent } from "../group/group-written-event";
 
@@ -173,6 +175,18 @@ export const onAddressChange = onDocumentWritten(
       if (before && after && isIndexOnlyChange(before, after)) {
         logger.debug(`address ${addressId}: index-only change, skipping replication`);
         return;
+      }
+
+      // spec 1.193 §5.2: a tenant that saved a value this person already has reuses the existing
+      // row: merge the duplicates (tenants/collectedBy union, losers deleted). The deletes
+      // re-trigger this function for the losers; the replica loop below still runs for this
+      // event. A failure is logged and must not stop the replication.
+      if (shouldMergeOnWrite(before, after) && after) {
+        try {
+          await mergeDuplicateAddresses(db(), after.parentKey, addressIdentity(after)!, addressId);
+        } catch (error) {
+          logger.error(`Error merging duplicates of address ${addressId}:`, { error });
+        }
       }
 
       // spec 1.164 §7.4: heal a postal row written by an old client (link it to the address
