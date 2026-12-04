@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CalEventModel } from '@okr/shared-models';
 
-import { isCaleventAttendanceClosed } from './calevent-attendance.util';
+import { getCaleventLastDay, isCaleventAttendanceClosed, shiftCaleventEndDate } from './calevent-attendance.util';
 import { DateFormat, getTodayStr } from './date.util';
 
 const TODAY = getTodayStr(DateFormat.StoreDate);
@@ -53,5 +53,36 @@ describe('isCaleventAttendanceClosed with an explicit today', () => {
     expect(isCaleventAttendanceClosed(event({ startDate: '20261031' }), '20261101')).toBe(true);
     expect(isCaleventAttendanceClosed(event({ startDate: '20261031' }), '20261031')).toBe(false);
     expect(isCaleventAttendanceClosed(event({ startDate: '20261028', endDate: '20261101' }), '20261101')).toBe(false);
+  });
+});
+
+describe('getCaleventLastDay', () => {
+  it('is the start date when there is no end date', () => {
+    expect(getCaleventLastDay({ startDate: '20261207', endDate: '' })).toBe('20261207');
+  });
+  it('is the end date of a multi-day event', () => {
+    expect(getCaleventLastDay({ startDate: '20261207', endDate: '20261209' })).toBe('20261209');
+  });
+  it('ignores an end date before the start (a series occurrence that copied the first date)', () => {
+    expect(getCaleventLastDay({ startDate: '20261207', endDate: '20261130' })).toBe('20261207');
+  });
+});
+
+describe('isCaleventAttendanceClosed with a stale end date', () => {
+  it('is open for a future occurrence whose endDate lies before its start', () => {
+    expect(isCaleventAttendanceClosed(event({ startDate: FUTURE, endDate: PAST }))).toBe(false);
+  });
+});
+
+describe('shiftCaleventEndDate', () => {
+  it('moves a single-day end date along with the start', () => {
+    expect(shiftCaleventEndDate({ startDate: '20261130', endDate: '20261130' }, '20261207')).toBe('20261207');
+  });
+  it('keeps the span of a multi-day event', () => {
+    expect(shiftCaleventEndDate({ startDate: '20261130', endDate: '20261202' }, '20261207')).toBe('20261209');
+  });
+  it('treats a missing or stale end date as a single day', () => {
+    expect(shiftCaleventEndDate({ startDate: '20261130', endDate: '' }, '20261207')).toBe('20261207');
+    expect(shiftCaleventEndDate({ startDate: '20261214', endDate: '20261130' }, '20261221')).toBe('20261221');
   });
 });

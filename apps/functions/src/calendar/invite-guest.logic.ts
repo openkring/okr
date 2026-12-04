@@ -5,7 +5,7 @@
  */
 import { COMMENT_LENGTH, EMAIL_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { AddressModel, AvatarInfo, InvitationModel, PersonModel, PrivacyUsage } from '@okr/shared-models';
-import { addIndexElement, getFullName } from '@okr/shared-util-core';
+import { addIndexElement, getFullName, getCaleventLastDay } from '@okr/shared-util-core';
 
 import { isValidCalEventKey } from './online-meeting.logic';
 
@@ -176,7 +176,7 @@ export type GuestEventFacts = {
 export function eventRefusal(event: GuestEventFacts | undefined, tenantId: string, today: string): 'not-allowed' | 'event-over' | undefined {
   if (!event || !tenantId || !(event.tenants ?? []).includes(tenantId)) return 'not-allowed';
   if (event.isArchived === true || event.isLocked === true || event.state === 'cancelled') return 'not-allowed';
-  if ((event.endDate || event.startDate || '') < today) return 'event-over';
+  if (getCaleventLastDay({ startDate: event.startDate ?? '', endDate: event.endDate }) < today) return 'event-over';
   return undefined;
 }
 

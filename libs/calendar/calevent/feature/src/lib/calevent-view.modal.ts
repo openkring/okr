@@ -6,7 +6,7 @@ import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonIcon, IonIte
 import { CalEventModel, CalEventModelName, CategoryListModel, LocationModel } from '@okr/shared-models';
 import { Header } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { addTime, convertDateFormatToString, DateFormat, getTodayStr, getEventLocationKey, getEventLocationName, getWeekdayI18nKey, getSafeLinkUrl, hasRole } from '@okr/shared-util-core';
+import { addTime, convertDateFormatToString, DateFormat, getTodayStr, getEventLocationKey, getEventLocationName, getWeekdayI18nKey, getSafeLinkUrl, hasRole, getCaleventLastDay } from '@okr/shared-util-core';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -292,7 +292,8 @@ export class CalEventViewModal {
     const startView = storeToView(e.startDate);
 
     if (e.fullDay) {
-      const endView = e.endDate && e.endDate !== e.startDate ? ` - ${storeToView(e.endDate)}` : '';
+      const lastDay = getCaleventLastDay(e);
+      const endView = lastDay !== e.startDate ? ` - ${storeToView(lastDay)}` : '';
       return `${wd} ${startView}${endView}`;
     }
 

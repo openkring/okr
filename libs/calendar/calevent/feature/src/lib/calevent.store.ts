@@ -11,7 +11,7 @@ import { from, firstValueFrom, map, of } from 'rxjs';
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, Attendee, AvatarInfo, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, CategoryListModel, CourseModel, GroupModel, InvitationCollection, InvitationModel, TrainerAgreementModel, WorkEntryModel } from '@okr/shared-models';
-import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterDate, isAfterOrEqualDate, isInRollingWindow, nameMatches, pad, prettyFormatDate, publicAppOrigin, removeKeyFromOkrModel, warn, YEAR_ROLLING_WINDOW, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
+import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterDate, isAfterOrEqualDate, isInRollingWindow, nameMatches, pad, prettyFormatDate, getCaleventLastDay, shiftCaleventEndDate, publicAppOrigin, removeKeyFromOkrModel, warn, YEAR_ROLLING_WINDOW, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
 import { canOpenGroupChat, groupChatRoomParam } from '@okr/subject-group-util';
 import { confirm, copyToClipboardDeferred, error, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
@@ -270,7 +270,7 @@ export const CalEventStore = signalStore(
               }
               // Rolling window (98): applied here, before maxEvents counts, because yearMatches()
               // lets every sentinel below 1000 pass.
-              if (rollingWindow && !isInRollingWindow(e.startDate, e.endDate)) {
+              if (rollingWindow && !isInRollingWindow(e.startDate, getCaleventLastDay(e))) {
                 continue;
               }
               // Filter by showPastEvents/showUpcomingEvents for all calendar types.
@@ -1272,7 +1272,7 @@ export const CalEventStore = signalStore(
         let index = 0;
         for (const date of dates) {
           const okey = calevent.seriesId + pad(index, 2);
-          const inst = { ...structuredClone(calevent), startDate: date, okey, attendees: [], ...resetActivity(), ...resetAttendance() };
+          const inst = { ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() };
           await store.calEventService.create(inst, store.currentUser());
           index++;
         }
@@ -1295,7 +1295,7 @@ export const CalEventStore = signalStore(
         let index = 1;
         for (const date of dates.slice(1)) { // dates[0] is the original event's own date
           const okey = calevent.seriesId + pad(index, 2);
-          await store.calEventService.create({ ...structuredClone(calevent), startDate: date, okey, attendees: [], ...resetActivity(), ...resetAttendance() }, store.currentUser());
+          await store.calEventService.create({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() }, store.currentUser());
           index++;
         }
         store.calEventService.logSeriesActivity('series-create',
@@ -1378,7 +1378,7 @@ export const CalEventStore = signalStore(
           while (taken.has(calevent.seriesId + pad(index, 2))) index++;
           const okey = calevent.seriesId + pad(index, 2);
           taken.add(okey);
-          await store.calEventService.create({ ...structuredClone(calevent), startDate: date, okey, attendees: [], ...resetActivity(), ...resetAttendance(), isArchived: false }, store.currentUser());
+          await store.calEventService.create({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance(), isArchived: false }, store.currentUser());
         }
       },
 

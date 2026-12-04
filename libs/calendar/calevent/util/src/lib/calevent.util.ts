@@ -2,7 +2,7 @@ import type { EventInput } from '@fullcalendar/core';
 
 import { DEFAULT_CALEVENT_TYPE, PERSONAL_CALENDAR_KEY, TRIP_CALEVENT_TYPE } from '@okr/shared-constants';
 import { Attendee, AvatarInfo, CalendarModel, CalEventModel, CategoryListModel, InvitationModel, InvitationState } from '@okr/shared-models';
-import { addTime, applyInvitationAnswer, defaultItemName, convertDateFormatToString, DateFormat, getAttendanceState, getAttendee, getEventLocationName, getIsoDateTime, isCaleventAttendanceClosed, isPastDate, isType, toAttendeeState } from '@okr/shared-util-core';
+import { addTime, applyInvitationAnswer, defaultItemName, convertDateFormatToString, DateFormat, getAttendanceState, getAttendee, getEventLocationName, getIsoDateTime, getCaleventLastDay, isCaleventAttendanceClosed, isPastDate, isType, shiftCaleventEndDate, toAttendeeState } from '@okr/shared-util-core';
 
 export { applyInvitationAnswer, toAttendeeState };
 
@@ -33,7 +33,7 @@ export function isFullDayEvent(calevent: CalEventModel): boolean {
  * @param calevent
  */
 export function isPastCalevent(calevent: CalEventModel): boolean {
-  return isPastDate(calevent.endDate || calevent.startDate);
+  return isPastDate(getCaleventLastDay(calevent));
 }
 
 /**
@@ -241,7 +241,7 @@ export function getSeriesUpdateFields(edited: CalEventModel, startDate: string, 
     startTime: target.startTime,
     fullDay: target.fullDay,
     durationMinutes: target.durationMinutes,
-    endDate: target.endDate,
+    endDate: shiftCaleventEndDate(edited, startDate),
     periodicity: target.periodicity,
     repeatUntilDate: target.repeatUntilDate,
     seriesId: target.seriesId,

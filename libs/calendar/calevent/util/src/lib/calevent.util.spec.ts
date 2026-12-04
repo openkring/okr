@@ -461,6 +461,13 @@ describe('series reconcile', () => {
     expect(fields).not.toHaveProperty('tenants');
   });
 
+  it('getSeriesUpdateFields moves endDate with each occurrence instead of copying the edited one', () => {
+    const edited = Object.assign(new CalEventModel('scs'), { startDate: '20261130', endDate: '20261130', startTime: '07:30', durationMinutes: 120 });
+    expect(getSeriesUpdateFields(edited, '20261207', false)['endDate']).toBe('20261207');
+    const multiDay = Object.assign(new CalEventModel('scs'), { startDate: '20261130', endDate: '20261202', fullDay: true });
+    expect(getSeriesUpdateFields(multiDay, '20261207', false)['endDate']).toBe('20261209');
+  });
+
   it('getSeriesUpdateFields carries isOnlineMeeting', () => {
     const edited: CalEventModel = { ...new CalEventModel('t1'), okey: 's100', name: 'Sitzung', startDate: '20260601', isOnlineMeeting: true };
     expect(getSeriesUpdateFields(edited, '20260608', false)['isOnlineMeeting']).toBe(true);
