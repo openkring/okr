@@ -1,4 +1,4 @@
-import { ProspectModel, ProspectStatus } from '@okr/shared-models';
+import { ProspectModel, ProspectStage, ProspectStatus, PROSPECT_STAGES } from '@okr/shared-models';
 import { addDuration, getTodayStr, isAfterOrEqualDate } from '@okr/shared-util-core';
 
 /**
@@ -163,3 +163,42 @@ export function retentionDueDate(lastContactAt: string): string {
 
 /** Statuses that keep a lead out of the pool for good — useful for list filters and counts. */
 export const TERMINAL_STATUSES: readonly ProspectStatus[] = ['converted', 'withdrawn'];
+
+/** Fields a CRM write (rules, Task 2) may touch. */
+export const CRM_EDITABLE_FIELDS: readonly string[] = [
+  'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
+  'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
+];
+
+/** Effective stage: a converted lead is a customer; a legacy doc without `stage` is new. */
+export function prospectStage(p: ProspectModel): ProspectStage {
+  if (p.status === 'converted') return 'customer';
+  return p.stage || 'new';
+}
+
+/** True when the next step is due (today or earlier) and the lead is not in a terminal state. */
+export function isDue(p: ProspectModel, today = getTodayStr()): boolean {
+  if (!p.nextStepDate) return false;
+  if (p.status === 'withdrawn' || p.isArchived) return false;
+  const stage = prospectStage(p);
+  if (stage === 'customer' || stage === 'lost') return false;
+  return p.nextStepDate <= today;
+}
+
+/** The agent must never act on a withdrawn or archived lead. */
+export function isAgentAllowed(p: ProspectModel): boolean {
+  return p.status !== 'withdrawn' && !p.isArchived;
+}
+
+/** Text of the system comment written on a stage change, e.g. `Stufe: Demo → Trial`. */
+export function stageChangeText(
+  from: ProspectStage, to: ProspectStage, labels: Record<ProspectStage, string>,
+): string {
+  return `Stufe: ${labels[from]} → ${labels[to]}`;
+}
+
+export function countByStage(ps: ProspectModel[]): Record<ProspectStage, number> {
+  const counts = Object.fromEntries(PROSPECT_STAGES.map(s => [s, 0])) as Record<ProspectStage, number>;
+  for (const p of ps) counts[prospectStage(p)]++;
+  return counts;
+}

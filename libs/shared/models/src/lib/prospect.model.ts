@@ -12,6 +12,16 @@ import { PartnerSegment } from './metering.model';
  */
 export type ProspectStatus = 'open' | 'claimed' | 'converted' | 'expired' | 'withdrawn';
 
+/** CRM pipeline stage (spec 1.192). `customer` is derived from `status: 'converted'`. */
+export type ProspectStage = 'new' | 'contacted' | 'demo' | 'trial' | 'customer' | 'lost';
+export const PROSPECT_STAGES: readonly ProspectStage[] = ['new', 'contacted', 'demo', 'trial', 'customer', 'lost'];
+
+/** Type of a CRM activity entry (spec 1.192). */
+export type ActivityType = 'call' | 'mail' | 'demo' | 'note' | 'system';
+
+/** Values of `ProspectModel.source` that the CRM itself writes. */
+export const PROSPECT_SOURCE = { selfSignup: 'self-signup', manual: 'manual', cold: 'cold' } as const;
+
 /**
  * `prospects/{okey}` — one lead from kring.ch or the `okr` demo signup, in tenant `kring` (C5).
  *
@@ -70,6 +80,21 @@ export class ProspectModel implements OkrModel, NamedModel, SearchableModel, Tag
    */
   public consentAt = '';
   public revokedAt = '';
+
+  // --- CRM fields (spec 1.192) ---
+  public stage: ProspectStage = 'new';
+  public lostReason = '';
+  public nextStep = '';
+  /** StoreDate. */
+  public nextStepDate = '';
+  public website = '';
+  public city = '';
+  public orgSize = '';
+  /** StoreDateTime. */
+  public enrichedAt = '';
+  public summary = '';
+  /** StoreDateTime. */
+  public summaryAt = '';
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

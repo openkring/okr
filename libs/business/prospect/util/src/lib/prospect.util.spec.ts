@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ProspectModel } from '@okr/shared-models';
+import { ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
 import {
+  CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
 } from './prospect.util';
@@ -147,5 +148,57 @@ describe('row-level visibility (§5)', () => {
 describe('retention (§7) — 24 months from last contact', () => {
   it('is two years out', () => {
     expect(retentionDueDate('20260807')).toBe('20280807');
+  });
+});
+
+describe('CRM helpers (1.192)', () => {
+  it('prospectStage: legacy doc without stage is new; converted is customer', () => {
+    const legacy = prospect();
+    delete (legacy as Partial<ProspectModel>).stage;
+    expect(prospectStage(legacy)).toBe('new');
+    expect(prospectStage(prospect({ status: 'converted', stage: 'demo' }))).toBe('customer');
+    expect(prospectStage(prospect({ stage: 'trial' }))).toBe('trial');
+  });
+
+  it('isDue', () => {
+    const today = '20260807';
+    expect(isDue(prospect({ nextStepDate: '20260806' }), today)).toBe(true);
+    expect(isDue(prospect({ nextStepDate: today }), today)).toBe(true);
+    expect(isDue(prospect({ nextStepDate: '20260808' }), today)).toBe(false);
+    expect(isDue(prospect({ nextStepDate: '' }), today)).toBe(false);
+    expect(isDue(prospect({ nextStepDate: '20260806', status: 'withdrawn' }), today)).toBe(false);
+    expect(isDue(prospect({ nextStepDate: '20260806', stage: 'lost' }), today)).toBe(false);
+    expect(isDue(prospect({ nextStepDate: '20260806', isArchived: true }), today)).toBe(false);
+  });
+
+  it('isAgentAllowed', () => {
+    expect(isAgentAllowed(prospect({ status: 'withdrawn' }))).toBe(false);
+    expect(isAgentAllowed(prospect({ isArchived: true }))).toBe(false);
+    expect(isAgentAllowed(prospect())).toBe(true);
+  });
+
+  it('countByStage', () => {
+    const counts = countByStage([
+      prospect(), prospect({ stage: 'demo' }), prospect({ stage: 'demo' }),
+      prospect({ status: 'converted' }), prospect({ stage: 'lost' }),
+    ]);
+    expect(counts.new).toBe(1);
+    expect(counts.demo).toBe(2);
+    expect(counts.customer).toBe(1);
+    expect(counts.lost).toBe(1);
+    expect(counts.trial).toBe(0);
+    expect(Object.keys(counts)).toEqual([...PROSPECT_STAGES]);
+  });
+
+  it('stageChangeText', () => {
+    const labels: Record<ProspectStage, string> = {
+      new: 'Neu', contacted: 'Kontaktiert', demo: 'Demo', trial: 'Trial', customer: 'Kunde', lost: 'Verloren',
+    };
+    expect(stageChangeText('demo', 'trial', labels)).toBe('Stufe: Demo → Trial');
+  });
+
+  it('CRM_EDITABLE_FIELDS is the agreed list', () => {
+    expect(CRM_EDITABLE_FIELDS).toHaveLength(16);
+    expect(CRM_EDITABLE_FIELDS).toContain('nextStepDate');
   });
 });
