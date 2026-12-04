@@ -8,6 +8,7 @@ import esCountries from 'i18n-iso-countries/langs/es.json';
 import { DEFAULT_COUNTRY } from '@okr/shared-constants';
 import { createFavoriteAddress } from '@okr/subject-address-util';
 import { AddressModel, OrgModel, PersonModel } from '@okr/shared-models';
+import { addressIdentity } from '@okr/shared-util-core';
 
 import { DEFAULT_VCARD_IMPORT_TEXTS, fill, VcardImportTexts } from './vcard-i18n';
 import { composeImportNotes } from './vcard-import-notes';
@@ -196,4 +197,30 @@ export function toImportDraft(
     displayName: parsed.displayName,
     warnings,
   };
+}
+
+/**
+ * Drops address rows that carry the same channel value (spec 1.193): a card listing one number
+ * twice must not create two rows. Keeps input order and the first row per identity; if a dropped
+ * twin was a favourite, the kept row becomes one (on a copy, the input is never mutated). Rows
+ * without a usable identity are always kept.
+ */
+export function dedupeAddresses(addresses: readonly AddressModel[]): AddressModel[] {
+  const out: AddressModel[] = [];
+  const index = new Map<string, number>();
+  for (const address of addresses) {
+    const id = addressIdentity(address);
+    if (id === undefined) {
+      out.push(address);
+      continue;
+    }
+    const at = index.get(id);
+    if (at === undefined) {
+      index.set(id, out.length);
+      out.push(address);
+    } else if (address.isFavorite && !out[at].isFavorite) {
+      out[at] = { ...out[at], isFavorite: true };
+    }
+  }
+  return out;
 }

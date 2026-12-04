@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_COUNTRY } from '@okr/shared-constants';
-import { mapVcardType, splitStreet, toImportDraft } from './vcard-import-mapping';
+import { AddressModel } from '@okr/shared-models';
+import { dedupeAddresses, mapVcardType, splitStreet, toImportDraft } from './vcard-import-mapping';
 import { ParsedVcard } from './vcard-parser';
 
 const USAGES = ['home', 'work', 'mobile', 'fax'];
@@ -177,5 +178,43 @@ describe('toImportDraft', () => {
     ] }), TENANT, USAGES, '09.09.2026');
     expect(d.addresses.some((a) => a.addressChannel === 'ssn' || a.addressChannel === 'bankaccount')).toBe(false);
     expect(d.notes).not.toContain('756.1234.5678.90');
+  });
+});
+
+describe('dedupeAddresses', () => {
+  const phone = (value: string, isFavorite = false) =>
+    ({ addressChannel: 'phone', phone: value, isFavorite } as AddressModel);
+
+  it('collapses the same number written two ways into one row', () => {
+    const d = toImportDraft(parsed({ channels: [
+      { channel: 'phone', type: 'HOME', value: '079 123 45 67' },
+      { channel: 'phone', type: 'CELL', value: '+41791234567' },
+    ] }), TENANT, USAGES, '09.09.2026');
+    expect(dedupeAddresses(d.addresses)).toHaveLength(1);
+  });
+
+  it('keeps two different numbers', () => {
+    const d = toImportDraft(parsed({ channels: [
+      { channel: 'phone', type: 'HOME', value: '079 123 45 67' },
+      { channel: 'phone', type: 'CELL', value: '079 765 43 21' },
+    ] }), TENANT, USAGES, '09.09.2026');
+    expect(dedupeAddresses(d.addresses)).toHaveLength(2);
+  });
+
+  it('keeps the first row, keeps order and carries the favourite flag over without mutating', () => {
+    const a = phone('079 123 45 67');
+    const b = phone('+41791234567', true);
+    const c = phone('044 111 22 33');
+    const out = dedupeAddresses([a, b, c]);
+    expect(out).toHaveLength(2);
+    expect(out[0].phone).toBe('079 123 45 67');
+    expect(out[0].isFavorite).toBe(true);
+    expect(out[1]).toBe(c);
+    expect(a.isFavorite).toBe(false);
+  });
+
+  it('always keeps rows without a usable identity', () => {
+    const x = { addressChannel: 'phone' } as AddressModel;
+    expect(dedupeAddresses([x, { ...x }])).toHaveLength(2);
   });
 });
