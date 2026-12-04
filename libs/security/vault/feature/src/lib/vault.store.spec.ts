@@ -703,6 +703,29 @@ describe('VaultStore', () => {
       expect(vaultService.itemsStrict).toHaveBeenCalledWith(VK);
     });
 
+    it('R36: the successor unlocks after endHandover (outgoing holder p7 gone, rotation pending) — opens and rotates', async () => {
+      const { store, vaultService, userKeysService, f } = await grantedByP7();
+      Object.assign(f.vault, { memberPersonKeys: [ME], handoverFrom: '', needsRotation: true });
+      const p7 = (await userKeysService.of(['p7']))['p7'];
+      userKeysService.of.mockImplementation(async (keys: string[]) => Object.fromEntries(
+        keys.map((k) => [k, k === 'p7' ? p7 : f.keys] as const)));
+      await store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(store.vaultAccess()[VK]).toBe('ok'));
+      await vi.waitFor(() => expect(vaultService.rotate).toHaveBeenCalledTimes(1));
+    });
+
+    it('R36: a member whose share came from a leaver opens while the rotation is pending, and stays broken once it is not', async () => {
+      const a = await grantedByP7();
+      Object.assign(a.f.vault, { memberPersonKeys: [ME, 'p2'], handoverFrom: '', needsRotation: true });
+      await a.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(a.store.vaultAccess()[VK]).toBe('ok'));
+      const b = await grantedByP7();
+      Object.assign(b.f.vault, { memberPersonKeys: [ME, 'p2'], handoverFrom: '', needsRotation: false });
+      await b.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(b.store.vaultAccess()[VK]).toBe('broken'));
+      expect(b.store.heldSecrets().vaultKeys).toBe(0);
+    });
+
     it('I1: without an item that confirms the key (empty vault, failed read) the share stays broken', async () => {
       const { store, vaultService } = await grantedByP7({ member: true, replaced: true });
       vaultService.itemsStrict.mockRejectedValue(new Error('unavailable'));

@@ -556,7 +556,9 @@ export const VaultStore = signalStore(
           }
           const granter = granters[share.grantedBy];
           // C1: a share counts only from someone who may grant it — me, a member, the outgoing holder of a
-          // handover, the creator of epoch 1, or a trustee (recovery). Anyone else: broken, never opened.
+          // handover, the creator of epoch 1 while nobody left (R37), or a trustee (recovery). While the vault awaits
+          // its rotation, a share at the current epoch from a leaver counts too (R36: the successor of an ended
+          // handover must open it to rotate; the rules let only confirmed members write shares). Else: broken.
           const who = { granter: share.grantedBy, me: s.personKey, vault, shareEpoch: share.keyEpoch };
           let trustees: string[] = [];
           if (shareGranterNeedsTrustees(who)) {

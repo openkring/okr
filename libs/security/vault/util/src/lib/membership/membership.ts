@@ -179,11 +179,21 @@ export function leaversBetween(before: string[], after: string[]): string[] {
  * the vault's creator for the first key (epoch 1), and — for the recovery path, where the `recoveryShare` op
  * writes the share in the requesting trustee's name — a current trustee of the tenant. Anyone else in the
  * tenant may have a signing key, but no right to hand out this vault's key.
+ *
+ * R36: while the vault awaits its rotation (`needsRotation`) a share at the vault's CURRENT epoch also counts from a
+ * granter who is no longer a member — the outgoing holder after `endHandover`, or any leaver. Without it the
+ * successor (and every member the leaver granted) is locked out until someone rotates, and nobody may be left who
+ * can. This is sound because the rules let only a confirmed member (or the creator of a still unfinished vault, R37)
+ * write a share: a share at the current epoch was written while its granter held that very key. The signature is
+ * still checked against the granter's keys by `openShare` (with the R28/I1 replaced-keys fallback).
+ *
+ * R37: the creator's first-key exception holds only while nobody left (`needsRotation` false) or the creator is
+ * still a member (then the member rule above already accepts them).
  */
 export function shareGranterAllowed(a: {
   granter: string;
   me: string;
-  vault: Pick<VaultModel, 'memberPersonKeys' | 'handoverFrom' | 'createdBy'>;
+  vault: Pick<VaultModel, 'memberPersonKeys' | 'handoverFrom' | 'createdBy'> & Partial<Pick<VaultModel, 'needsRotation' | 'keyEpoch'>>;
   shareEpoch: number;
   trustees: string[];
 }): boolean {
@@ -192,7 +202,8 @@ export function shareGranterAllowed(a: {
   if (g === a.me) return true;
   if ((a.vault.memberPersonKeys ?? []).includes(g)) return true;
   if (a.vault.handoverFrom && g === a.vault.handoverFrom) return true;
-  if (a.shareEpoch === 1 && g === a.vault.createdBy) return true;
+  if (a.vault.needsRotation === true && a.shareEpoch === a.vault.keyEpoch) return true;
+  if (a.shareEpoch === 1 && g === a.vault.createdBy && a.vault.needsRotation !== true) return true;
   return a.trustees.includes(g);
 }
 

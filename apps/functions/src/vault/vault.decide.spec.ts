@@ -235,6 +235,8 @@ describe('pendingMembers guard (§6.2)', () => {
     expect(pendingMembersRefusal(caller({ personKey: 'adm' }), { vaultKey: 'v1' }, vault({ memberPersonKeys: ['bob'], createdBy: 'adm', keyEpoch: 1 }))).toBeUndefined();
     expect(pendingMembersRefusal(caller({ personKey: 'adm' }), { vaultKey: 'v1' }, vault({ memberPersonKeys: ['bob'], createdBy: 'adm', keyEpoch: 2 }))?.code).toBe('permission-denied');
     expect(pendingMembersRefusal(caller({ personKey: 'adm' }), { vaultKey: 'v1' }, vault({ memberPersonKeys: ['bob'], createdBy: 'adm', keyEpoch: 1, hasRecoveryShare: true }))?.code).toBe('permission-denied');
+    // R37: an ex-creator once a member left
+    expect(pendingMembersRefusal(caller({ personKey: 'adm' }), { vaultKey: 'v1' }, vault({ memberPersonKeys: ['bob'], createdBy: 'adm', keyEpoch: 1, needsRotation: true }))?.code).toBe('permission-denied');
   });
   it('refuses an impersonated session, a non-member, another tenant, a bad key and a missing vault', () => {
     expect(pendingMembersRefusal(caller({ impersonated: true }), { vaultKey: 'v1' }, v)?.code).toBe('failed-precondition');

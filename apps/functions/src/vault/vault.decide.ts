@@ -343,7 +343,8 @@ export function pendingMembersRefusal(c: VaultCaller, input: Pick<FileUrlInput, 
   const base = callerRefusal(c, vault.tenants);
   if (base) return base;
   // I2: the creator of a still unfinished vault (epoch 1, no recovery flag) checks which shares are missing
-  const isCreatorAtFirstKey = !!c.personKey && vault.createdBy === c.personKey && vault.keyEpoch === 1 && vault.hasRecoveryShare !== true;
+  const isCreatorAtFirstKey = !!c.personKey && vault.createdBy === c.personKey && vault.keyEpoch === 1 && vault.hasRecoveryShare !== true
+    && vault.needsRotation !== true; // R37: closed once a member left, like the rules
   if (!(vault.memberPersonKeys ?? []).includes(c.personKey) && !isCreatorAtFirstKey) return refuse('permission-denied', 'not a member');
   return undefined;
 }

@@ -2213,8 +2213,11 @@ service cloud.firestore {
     // C1: a confirmed member only (a pending person cannot hand out a key of their own making), at the current or
     // the rotation's new epoch (shareEpochOk). The creator's first-key path holds only while the vault is
     // unfinished: epoch 1 and hasRecoveryShare not yet claimed (I2: the flag is set once every first share is in).
+    // R37: and never once a member left (needsRotation) — a vault without a backup key never claims the flag, so a
+    // creator who left would otherwise keep handing out epoch-1 shares of a key of their own.
     function creatorFirstKeyOk(v, pk, d) {
-      return pk != '' && v.createdBy == pk && v.keyEpoch == 1 && d.keyEpoch == 1 && v.get('hasRecoveryShare', false) != true;
+      return pk != '' && v.createdBy == pk && v.keyEpoch == 1 && d.keyEpoch == 1 && v.get('hasRecoveryShare', false) != true
+        && v.get('needsRotation', false) != true;
     }
     function shareCreateOk(vk, sid, d) {
       let v = get(vaultPath(vk)).data;
@@ -2290,11 +2293,11 @@ service cloud.firestore {
 
     match /vaults/{vk} {
       // I2: the creator also reads an unfinished vault (epoch 1, no recovery flag yet) to finish it after a
-      // failed share write — the doc holds no secret, and the path closes once the flag is set.
+      // failed share write — the doc holds no secret, and the path closes once the flag is set or a member left (R37).
       allow read: if notImpersonated() && userExists()
         && (resource == null || isVaultMember(resource.data) || isVaultTrustee(resource.data)
             || (callerPersonKey() != '' && resource.data.createdBy == callerPersonKey() && resource.data.keyEpoch == 1
-                && resource.data.get('hasRecoveryShare', false) != true));
+                && resource.data.get('hasRecoveryShare', false) != true && resource.data.get('needsRotation', false) != true));
       allow create: if notImpersonated() && vaultCreateOk(vk, request.resource.data);
       allow update: if notImpersonated() && vaultUpdateOk(vk, resource.data, request.resource.data);
       allow delete: if false;

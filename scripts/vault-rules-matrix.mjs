@@ -169,6 +169,9 @@ const C = [
   ['V8e', 'creator reads an unfinished vault at epoch 2', 'deny', () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false, keyEpoch: 2 })).then(() => get('uAdmin', 'vaults/v1'))],
   ['V8o', 'non-creator outsider reads an unfinished vault', 'deny', () => unfinished().then(() => get('uOther', 'vaults/v1'))],
   ['V8i', 'creator reads an unfinished vault in an impersonation session', 'deny', () => unfinished().then(() => get('imp:uAdmin', 'vaults/v1'))],
+  // R37: a creator who left (needsRotation set, no longer listed) loses the unfinished-vault read
+  ['V8r', 'ex-creator reads an unfinished vault after leaving (needsRotation)', 'deny', () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false, createdBy: 'pL', needsRotation: true })).then(() => get('uLeaver', 'vaults/v1'))],
+  ['V8rc', 'creator (not listed) reads the same unfinished vault before anyone left (control)', 'allow', () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false, createdBy: 'pL' })).then(() => get('uLeaver', 'vaults/v1'))],
   // shares
   ['S1c', 'share read by its own person (control)', 'allow', () => get('uMember', SH + 'pM')],
   ['S1', 'share read by another member', 'deny', () => get('uMember2', SH + 'pM')],
@@ -183,6 +186,9 @@ const C = [
   ['S3i', 'member in an impersonation session creates share', 'deny', () => set('owner', 'vaults/v1', vault({ memberPersonKeys: ['pM', 'pM2', 'pH'] })).then(() => create('imp:uMember', SH + 'pH', share({ grantedBy: 'pM' })))],
   ['S3n', 'outsider creates share for a member', 'deny', () => set('uOther', SH + 'pM2', share({ keyEpoch: 2 }))],
   ['S4c', 'vault creator (admin, not a member) writes holder share at epoch 1 (vault unfinished)', 'allow', () => unfinished().then(() => del('owner', SH + 'pM')).then(() => create('uAdmin', SH + 'pM', share({ keyEpoch: 1 })))],
+  // R37: an ex-creator never hands a shareless listed delegate an epoch-1 key of their own once a member left
+  ['S4x', 'ex-creator writes an epoch-1 share for a shareless listed delegate on a needsRotation vault', 'deny', () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false, createdBy: 'pL', needsRotation: true })).then(() => create('uLeaver', SH + 'pP', share({ keyEpoch: 1, grantedBy: 'pL' })))],
+  ['S4xc', 'creator writes the same share while the vault is unfinished and nobody left (control)', 'allow', () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false, createdBy: 'pL' })).then(() => create('uLeaver', SH + 'pP', share({ keyEpoch: 1, grantedBy: 'pL' })))],
   ['S4r', 'vault creator (admin) writes the recovery share (vault unfinished)', 'allow', () => unfinished().then(() => del('owner', SH + '_recovery')).then(() => create('uAdmin', SH + '_recovery', share({ backupKeyId: 'b1' })))],
   ['S4f', 'vault creator (admin) writes a holder share once hasRecoveryShare is claimed (vault finished)', 'deny', () => del('owner', SH + 'pM').then(() => create('uAdmin', SH + 'pM', share({ keyEpoch: 1 })))],
   ['S4u', 'creator of an unfinished vault replaces the _recovery share (I2 re-entry)', 'allow', () => unfinished().then(() => set('uAdmin', SH + '_recovery', share({ backupKeyId: 'b1', grantedBy: 'pAd' })))],

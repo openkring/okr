@@ -258,6 +258,22 @@ describe('shareGranterAllowed (C1: who may hand me this vault\'s key)', () => {
     expect(shareGranterNeedsTrustees({ granter: 'm2', me: 'me', vault, shareEpoch: 2 })).toBe(false);
     expect(shareGranterNeedsTrustees({ granter: 't1', me: 'me', vault, shareEpoch: 2 })).toBe(true);
   });
+
+  it('R36: while the vault awaits its rotation, a share at the current epoch from a leaver counts', () => {
+    const v = { memberPersonKeys: ['me', 'm2'], handoverFrom: '', createdBy: 'adm', keyEpoch: 2 };
+    const at = (needsRotation: boolean, shareEpoch: number) =>
+      shareGranterAllowed({ granter: 'leaver', me: 'me', vault: { ...v, needsRotation }, shareEpoch, trustees: [] });
+    expect(at(true, 2)).toBe(true);
+    expect(at(false, 2)).toBe(false);
+    expect(at(true, 1)).toBe(false);
+  });
+
+  it('R37: the creator\'s first-key exception ends once a member left, unless the creator is still a member', () => {
+    const v = { memberPersonKeys: ['me', 'm2'], handoverFrom: '', createdBy: 'adm', keyEpoch: 2 };
+    expect(shareGranterAllowed({ granter: 'adm', me: 'me', vault: { ...v, needsRotation: false }, shareEpoch: 1, trustees: [] })).toBe(true);
+    expect(shareGranterAllowed({ granter: 'adm', me: 'me', vault: { ...v, needsRotation: true }, shareEpoch: 1, trustees: [] })).toBe(false);
+    expect(shareGranterAllowed({ granter: 'adm', me: 'me', vault: { ...v, memberPersonKeys: ['me', 'adm'], needsRotation: true }, shareEpoch: 1, trustees: [] })).toBe(true);
+  });
 });
 
 describe('recoveryRequesterNewKeys (I6)', () => {
