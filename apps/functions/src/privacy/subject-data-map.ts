@@ -265,6 +265,18 @@ export function payloadNamesProspect(payload: string, prospectKeys: readonly str
   return prospectKeys.some((key) => payload === key || payload === key.slice(prefix.length) || payload.startsWith(`${key}:`));
 }
 
+/**
+ * Whether a legacy address-log payload names this e-mail as its value. The phase-1 / old-client formats of
+ * `AddressService` are `<okey>: <channel>/<value>` (create, delete) and `<okey>: <channel> = <value>` (update);
+ * EMAIL_TOKEN would read `email/anna@x.ch` as one token, so the value is cut out and compared whole,
+ * case-insensitively — exact, never a substring test (final review 1.192 I1).
+ */
+export function addressPayloadNamesEmail(payload: string, email: string): boolean {
+  if (!email) return false;
+  const value = /^[^:]*: [a-z]+(?:\/| = )(.*)$/i.exec(payload)?.[1];
+  return !!value && value.trim().toLowerCase() === email.toLowerCase();
+}
+
 /** The `household.<okey>` recipient keys of these household okeys, each once (spec 1.168). */
 export function householdRecipientKeysOf(okeys: string[]): string[] {
   return [...new Set(okeys.filter((okey) => okey !== ''))].map(householdRecipientKey);
@@ -1240,10 +1252,12 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
   },
   {
     // Versand (spec 1.145): the mailing is the association's own communication and is never exported or erased
-    // with a member. The one exception is the `deliveries[]` element of a PROSPECT (`personKey 'prospect.<okey>'`,
-    // spec 1.192 F1): it is kept for the Versandprotokoll with its address already blanked (F2) and is anonymised
-    // here for the subject's prospect keys as well as their person key. `find`/`matches` therefore reach no
-    // document of their own (nothing exported, nothing deleted); only `anonymizeArrayItems` acts. Firestore cannot
+    // with a member. What IS touched is the subject's own `deliveries[]` element: `arrayItemsPatch` matches the
+    // element whose `personKey` is the subject's person key (a member: name and contact fields blanked on erasure,
+    // the delivery row itself stays for the Versandprotokoll) and, via `extraKeys`, every element of the subject's
+    // prospect keys (`personKey 'prospect.<okey>'`, spec 1.192 F1; kept with its address already blanked, F2).
+    // `find`/`matches` therefore reach no document of their own (nothing exported, nothing deleted); only
+    // `anonymizeArrayItems` acts. Firestore cannot
     // query an element of an array of maps, so it reads the tenant's mailings and the patch picks the elements.
     collection: 'mailings',
     dataClass: 'communication',
@@ -1763,8 +1777,12 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
         )).get()).docs;
       const prospectKeys = await prospectParentKeys(c);
       PROSPECT_KEYS_BY_CTX.set(c, prospectKeys);
-      if (prospectKeys.length === 0) return own;
-      const legs = await Promise.all(PROSPECT_ACTIVITY_SCOPES.map((scope) => db().collection('activities')
+      // The address leg is read for every subject with an e-mail, not only for a known prospect: the
+      // phase-1 / old-client address log (`<addressOkey>: email/<value>`, final review I1) names the e-mail
+      // in clear, and its address doc may already be gone, so no prospect key leads to it.
+      const scopes = PROSPECT_ACTIVITY_SCOPES.filter((scope) => prospectKeys.length > 0 || (scope === 'address' && !!c.email));
+      if (scopes.length === 0) return own;
+      const legs = await Promise.all(scopes.map((scope) => db().collection('activities')
         .where('tenants', 'array-contains', c.tenantId)
         .where('scope', '==', scope)
         .get()));
@@ -1777,7 +1795,9 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     matches: (doc, c) => (!!c.personKey && doc.get('author.key') === c.personKey)
       || (doc.get('scope') === 'auth' && payloadNamesEmail(String(doc.get('payload') ?? ''), c.email))
       || (PROSPECT_ACTIVITY_SCOPES.some((scope) => scope === doc.get('scope'))
-        && payloadNamesProspect(String(doc.get('payload') ?? ''), PROSPECT_KEYS_BY_CTX.get(c) ?? [])),
+        && payloadNamesProspect(String(doc.get('payload') ?? ''), PROSPECT_KEYS_BY_CTX.get(c) ?? []))
+      // the legacy address log `<addressOkey>: email/<value>` (phase 1, old clients): anchored e-mail match
+      || (doc.get('scope') === 'address' && addressPayloadNamesEmail(String(doc.get('payload') ?? ''), c.email)),
     onExport: 'full',
     onErasure: 'delete',
     retention: LOG_24M,

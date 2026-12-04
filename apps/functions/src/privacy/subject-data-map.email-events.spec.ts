@@ -34,6 +34,13 @@ const DATA: Record<string, Doc[]> = {
     { id: 'X5', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'A9: email/x', author: { key: 'PK-1' } } },
     { id: 'X7', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'prospect.P50: email', author: { key: 'ADMIN' } } },
     { id: 'X6', data: { tenants: ['TENANT-2'], scope: 'address', payload: 'prospect.P1: email', author: { key: 'ADMIN' } } },
+    // phase-1 / old-client format (final review I1): `<addressOkey>: <channel>/<value>` — the e-mail in clear
+    { id: 'X8', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'A2: email/a@b.ch', author: { key: 'ADMIN' } } },
+    { id: 'X9', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'A4: email/other@b.ch', author: { key: 'ADMIN' } } },
+    { id: 'X10', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'A3: email = xa@b.ch', author: { key: 'ADMIN' } } },
+    // the address doc is already gone, so no prospect key leads here — only the e-mail does
+    { id: 'X11', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'A88: email/gone@b.ch', author: { key: 'ADMIN' } } },
+    { id: 'X12', data: { tenants: ['TENANT-2'], scope: 'address', payload: 'A88: email/gone@b.ch', author: { key: 'ADMIN' } } },
   ],
   mailings: [
     { id: 'M1', data: { tenants: ['TENANT-1'], deliveries: [{ personKey: 'prospect.P1', channels: ['email'], email: '' }, { personKey: 'PK-7', channels: ['email'] }] } },
@@ -107,6 +114,15 @@ describe('activities — prospect traces (F1)', () => {
   });
   it('keeps the activities the subject authored', async () => {
     expect(ids(await resolveDocs(row('activities'), CTX))).toContain('X5');
+  });
+  it('finds the legacy address log rows that hold the subject e-mail in clear (final review I1)', async () => {
+    const found = ids(await resolveDocs(row('activities'), CTX));
+    expect(found).toContain('X8');
+    expect(found).not.toContain('X9');    // another lead
+    expect(found).not.toContain('X10');   // xa@b.ch is not a@b.ch: anchored, never a substring test
+  });
+  it('finds a legacy row even when the prospect address is already gone, in the own tenant only', async () => {
+    expect(ids(await resolveDocs(row('activities'), { ...CTX, personKey: '', email: 'gone@b.ch' }))).toEqual(['X11']);
   });
   it('adds nothing for an e-mail without a prospect record', async () => {
     expect(ids(await resolveDocs(row('activities'), { ...CTX, email: 'nobody@b.ch' }))).toEqual(['X5']);

@@ -39,4 +39,12 @@ describe('confirmOutcome', () => {
     expect(confirmOutcome(signup({ state: 'weird' as unknown as 'pending' }), true, true, NOW)).toBe('invalid');
     expect(confirmOutcome(signup({ state: undefined as unknown as 'pending' }), true, true, NOW)).toBe('invalid');
   });
+  // spec 1.192 §9: the invitation of a revoked (or erased) prospect is dead even if its sign-up survived
+  it('is invalid when the invited prospect was revoked', () => {
+    expect(confirmOutcome(signup({ prospectKey: 'pr1' }), true, true, NOW, true)).toBe('invalid');
+    expect(confirmOutcome(signup({ prospectKey: 'pr1', state: 'confirmed' }), true, true, NOW, true)).toBe('invalid');
+  });
+  it('confirms an invited prospect that is still live', () => {
+    expect(confirmOutcome(signup({ prospectKey: 'pr1' }), true, true, NOW, false)).toBe('confirm');
+  });
 });

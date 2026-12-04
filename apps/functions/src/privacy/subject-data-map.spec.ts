@@ -592,6 +592,19 @@ describe('SUBJECT_DATA_MAP — matches() post-filters', () => {
     )).toBe(false);
   });
 
+  // Final review 1.192 I1: the phase-1 address log wrote `<addressOkey>: email/<value>` for a prospect address.
+  it('activities matches an address log row by the e-mail in its payload, anchored', () => {
+    const m = entry('activities').matches;
+    const subject = { ...ctx, personKey: '', email: 'anna@x.ch' };
+    const address = (payload: string) => snap({ author: { key: 'ADMIN' }, scope: 'address', payload });
+    expect(m?.(address('A1: email/anna@x.ch'), subject)).toBe(true);
+    expect(m?.(address('A1: email = Anna@X.ch'), subject)).toBe(true);
+    expect(m?.(address('A1: email/johanna@x.ch'), subject)).toBe(false);
+    expect(m?.(address('A1: phone/+41 79 000 00 00'), subject)).toBe(false);
+    // only the address scope: a free-text row of another scope naming the e-mail is not the subject's
+    expect(m?.(snap({ author: { key: 'ADMIN' }, scope: 'person', payload: 'A1: anna@x.ch' }), subject)).toBe(false);
+  });
+
   // N1 regression: `payload.includes(email)` made johans@ match a request for hans@.
   // This row exports in full and then deletes, so a collision hands one member's login
   // history to another and erases it.

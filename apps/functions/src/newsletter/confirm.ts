@@ -7,7 +7,9 @@
 
 import { onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
-import { getFirestore } from 'firebase-admin/firestore';
+import { Firestore, getFirestore } from 'firebase-admin/firestore';
+
+import { ProspectCollection } from '@okr/shared-models';
 
 import { invitationLinkSecret } from '../calendar/answer-link';
 import { brandOf, NO_TENANT_LINKS, tenantLinks } from '../calendar/deliver';
@@ -27,6 +29,17 @@ const TITLE = 'Newsletter';
 function param(req: { query: Record<string, unknown> }, name: string): string {
   const value = req.query[name];
   return typeof value === 'string' ? value : '';
+}
+
+/**
+ * True when the sign-up came from a marketing invitation (spec 1.192) whose prospect is withdrawn or no longer
+ * exists. Defence in depth: `revokeProspect` deletes the pending sign-up, but a sign-up written before that
+ * fix or racing the revoke must not subscribe the revoked lead either.
+ */
+async function prospectGone(db: Firestore, prospectKey: string | undefined): Promise<boolean> {
+  if (!prospectKey) return false;
+  const prospect = await db.collection(ProspectCollection).doc(prospectKey).get();
+  return !prospect.exists || prospect.get('status') === 'withdrawn';
 }
 
 export const newsletterConfirm = onRequest(
@@ -61,7 +74,7 @@ export const newsletterConfirm = onRequest(
       const sigOk = verifyNewsletterConfirm(signupKey, sig, secret);
       const group = signup && sigOk ? await checkNewsletterGroup(db, tenantId, signup.groupKey) : { ok: false as const };
       const now = new Date();
-      const outcome = confirmOutcome(signup, sigOk, group.ok, now);
+      const outcome = confirmOutcome(signup, sigOk, group.ok, now, await prospectGone(db, signup?.prospectKey));
 
       if (outcome === 'invalid' || !signup || !group.ok) { show(INVALID, 403); return; }
       if (outcome === 'expired') { show('Dieser Bestätigungslink ist abgelaufen. Melde dich bitte noch einmal an.'); return; }
