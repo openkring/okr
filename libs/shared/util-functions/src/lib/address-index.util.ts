@@ -71,7 +71,13 @@ export async function syncAddressOwnerName(
   const name = ownerName ?? await getOwnerName(firestore, address.parentKey);
   const index = setIndexOwnerName(address.index ?? '', name);
   if (index === address.index) return false;
-  await firestore.collection(AddressCollection).doc(addressOkey).update({ index });
+  try {
+    await firestore.collection(AddressCollection).doc(addressOkey).update({ index });
+  } catch (error) {
+    // gRPC NOT_FOUND: the row was deleted meanwhile (e.g. merged into a duplicate on a retry)
+    if ((error as { code?: number | string }).code === 5) return false;
+    throw error;
+  }
   logger.info(`address ${addressOkey}: index owner segment -> "${name}"`);
   return true;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { AddressModel } from '@okr/shared-models';
 
-import { shouldMergeOnWrite } from './address-merge.util';
+import { hasAllowedTenant, restrictMergePatch, shouldMergeOnWrite } from './address-merge.util';
 
 function addr(overrides: Partial<AddressModel> = {}): AddressModel {
   return Object.assign(new AddressModel('scs'), {
@@ -41,5 +41,31 @@ describe('shouldMergeOnWrite', () => {
   });
   it('is false without a parentKey', () => {
     expect(shouldMergeOnWrite(undefined, addr({ parentKey: '' }))).toBe(false);
+  });
+});
+
+describe('restrictMergePatch', () => {
+  const patch = { tenants: ['x', 'y'], collectedBy: ['x', 'y'] } as Parameters<typeof restrictMergePatch>[0];
+
+  it('drops a tenant the parent does not have', () => {
+    const r = restrictMergePatch(patch, { tenants: ['y'], collectedBy: ['y'] }, ['y']);
+    expect(r.tenants).toEqual(['y']);
+    expect(r.collectedBy).toEqual(['y']);
+  });
+  it('adds an allowed tenant', () => {
+    const r = restrictMergePatch(patch, { tenants: ['y'], collectedBy: ['y'] }, ['x', 'y']);
+    expect(r.tenants).toEqual(['x', 'y']);
+  });
+  it('never removes the survivor tenants, and falls back to tenants for collectedBy', () => {
+    const r = restrictMergePatch({ tenants: [], collectedBy: [] } as unknown as typeof patch, { tenants: ['y', 'z'] }, ['y']);
+    expect(r.tenants).toEqual(['y', 'z']);
+    expect(r.collectedBy).toEqual(['y', 'z']);
+  });
+});
+
+describe('hasAllowedTenant', () => {
+  it('is false when the row has no tenant of the parent (no merge)', () => {
+    expect(hasAllowedTenant({ tenants: ['x'] }, ['y'])).toBe(false);
+    expect(hasAllowedTenant({ tenants: ['x', 'y'] }, ['y'])).toBe(true);
   });
 });

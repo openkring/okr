@@ -181,9 +181,15 @@ export const onAddressChange = onDocumentWritten(
       // row: merge the duplicates (tenants/collectedBy union, losers deleted). The deletes
       // re-trigger this function for the losers; the replica loop below still runs for this
       // event. A failure is logged and must not stop the replication.
+      let preferredOkey = addressId;
+      let ownRowDeleted = false;
       if (shouldMergeOnWrite(before, after) && after) {
         try {
-          await mergeDuplicateAddresses(db(), after.parentKey, addressIdentity(after)!, addressId);
+          const merged = await mergeDuplicateAddresses(db(), after.parentKey, addressIdentity(after)!, addressId);
+          if (merged?.deleted.includes(addressId)) {
+            preferredOkey = merged.survivorKey;
+            ownRowDeleted = true;
+          }
         } catch (error) {
           logger.error(`Error merging duplicates of address ${addressId}:`, { error });
         }
@@ -194,7 +200,7 @@ export const onAddressChange = onDocumentWritten(
       // Runs before the replica derivation so getActiveAddresses below reads the healed row.
       // The heal write re-triggers this function; healDecision then answers 'none'.
       // A failure is logged and must not stop the replication below.
-      if (after?.addressChannel === 'postal' && event.data?.after) {
+      if (!ownRowDeleted && after?.addressChannel === 'postal' && event.data?.after) {
         try {
           const parentTenants = await getParentTenants(after.parentKey) ?? after.tenants ?? [];
           const row = { ...after, okey: addressId } as AddressModel;
@@ -210,7 +216,7 @@ export const onAddressChange = onDocumentWritten(
         // enforce ONE favorite per channel before anything derives from the list:
         // demoteFavorites mutates `addresses`, so the zip code and the projection below
         // are both computed from the corrected state in this same pass.
-        await demoteFavorites(db(), addresses, addressId);
+        await demoteFavorites(db(), addresses, preferredOkey);
         await updateFavoriteZipCode(db(), parentKey, addresses);
         // spec 1.19 Phase 4: keep the address-directory projection in sync.
         // Writes only address-directory (no trigger on it) — no recursion.

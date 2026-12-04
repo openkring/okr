@@ -2,7 +2,9 @@ import type { Firestore } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
 
 import { AddressCollection, AddressModel } from '@okr/shared-models';
-import { addressIdentity, planAddressMerge, type MergeRow } from '@okr/shared-util-core';
+import { addressIdentity, planAddressMerge, type AddressMergeGroup, type MergeRow } from '@okr/shared-util-core';
+
+import { parseParentKey } from './address.util';
 
 /**
  * Spec 1.193 §5.2: should a write to an address trigger a duplicate merge? Only when the row is
@@ -18,6 +20,32 @@ export function shouldMergeOnWrite(before: AddressModel | undefined, after: Addr
   return addressIdentity(before) !== identity;
 }
 
+/** True when the row carries at least one of the parent's tenants. */
+export function hasAllowedTenant(row: Partial<AddressModel>, allowed: readonly string[]): boolean {
+  return (row.tenants ?? []).some((t) => allowed.includes(t));
+}
+
+/**
+ * Cross-tenant guard: the merge may add only tenants the PARENT already has. A tenant that wrote a
+ * row for a person it does not belong to must not gain access to (or learn about) that person's row.
+ * tenants / collectedBy = the survivor's current values ∪ (patch values ∩ allowed); nothing the
+ * survivor already has is ever removed (collectedBy falls back to the survivor's tenants).
+ */
+export function restrictMergePatch(
+  patch: AddressMergeGroup['patch'],
+  survivor: Partial<AddressModel>,
+  allowed: readonly string[],
+): AddressMergeGroup['patch'] {
+  const union = (current: readonly string[], added: readonly string[] | undefined): string[] =>
+    [...new Set([...current, ...(added ?? []).filter((t) => allowed.includes(t))])].sort();
+  const tenants = survivor.tenants ?? [];
+  return {
+    ...patch,
+    tenants: union(tenants, patch.tenants),
+    collectedBy: union(survivor.collectedBy ?? tenants, patch.collectedBy),
+  };
+}
+
 /**
  * Merges the live rows of one parent that share `identity` into the oldest one (spec 1.193 §5.2):
  * writes the planner's patch onto the survivor and deletes the losers, in one transaction.
@@ -31,21 +59,29 @@ export async function mergeDuplicateAddresses(
   ownKey?: string,
 ): Promise<{ survivorKey: string; deleted: string[] } | undefined> {
   const result = await firestore.runTransaction(async (tx) => {
+    const parsed = parseParentKey(parentKey);
+    if (!parsed) return undefined;
+    const parentSnap = await tx.get(firestore.collection(parsed.parentCollection).doc(parsed.parentId));
+    const allowed = parentSnap.exists ? parentSnap.data()?.['tenants'] : undefined;
+    if (!Array.isArray(allowed)) return undefined;
+
     const snap = await tx.get(firestore.collection(AddressCollection).where('parentKey', '==', parentKey));
-    const rows: MergeRow[] = snap.docs.map((d) => ({
-      okey: d.id,
-      createTimeMs: d.createTime.toMillis(),
-      address: d.data() as Partial<AddressModel>,
-    }));
-    const group = planAddressMerge(rows).groups.find((g) => g.identity === identity);
+    // only rows already visible to one of the parent's tenants take part
+    const rows: MergeRow[] = snap.docs
+      .map((d) => ({ okey: d.id, createTimeMs: d.createTime.toMillis(), address: d.data() as Partial<AddressModel> }))
+      .filter((r) => hasAllowedTenant(r.address, allowed));
+    if (ownKey && !rows.some((r) => r.okey === ownKey)) return undefined;
+    const group = planAddressMerge(rows).groups.find(
+      (g) => g.identity === identity && (!ownKey || g.survivorKey === ownKey || g.loserKeys.includes(ownKey)),
+    );
     if (!group) return undefined;
-    if (ownKey && ownKey !== group.survivorKey && !group.loserKeys.includes(ownKey)) return undefined;
 
     const survivor = rows.find((r) => r.okey === group.survivorKey);
+    const patch = restrictMergePatch(group.patch, survivor?.address ?? {}, allowed);
     const previous = new Set(survivor?.address.tenants ?? []);
-    tx.update(firestore.collection(AddressCollection).doc(group.survivorKey), { ...group.patch });
+    tx.update(firestore.collection(AddressCollection).doc(group.survivorKey), { ...patch });
     for (const key of group.loserKeys) tx.delete(firestore.collection(AddressCollection).doc(key));
-    return { group, tenantsAdded: group.patch.tenants.filter((t) => !previous.has(t)) };
+    return { group, tenantsAdded: patch.tenants.filter((t) => !previous.has(t)) };
   });
   if (!result) return undefined;
 
