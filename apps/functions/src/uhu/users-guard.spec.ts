@@ -17,3 +17,25 @@ describe('uhu functions never write users', () => {
     expect(text).not.toMatch(write);
   });
 });
+
+// Spec 1.188 §19 anti-goals: no UHU function writes users, roles, invitations, persons, memberships, groups or a
+// club's app-config, and none sets custom claims. UHU writes only its own collections and the DM it opens.
+describe('uhu functions stay inside their own collections', () => {
+  const dir = __dirname;
+  const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
+  const FOREIGN = ['users', 'persons', 'invitations', 'memberships', 'groups', 'app-config', 'orgs'];
+
+  it.each(sources)('%s writes no foreign collection', (file) => {
+    const text = readFileSync(join(dir, file), 'utf8');
+    for (const name of FOREIGN) {
+      const write = new RegExp(`collection\\(\\s*['"\`]${name}['"\`]\\s*\\)[^;]*?\\.(set|update|add|create|delete)\\s*\\(`, 's');
+      expect(text, `${file} writes ${name}`).not.toMatch(write);
+    }
+  });
+
+  it.each(sources)('%s sets no claims and writes no roles', (file) => {
+    const text = readFileSync(join(dir, file), 'utf8');
+    expect(text).not.toMatch(/setCustomUserClaims|updateUser\s*\(/);
+    expect(text).not.toMatch(/['"`]roles(\.[a-zA-Z]+)?['"`]\s*:/);
+  });
+});
