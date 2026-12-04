@@ -46,7 +46,12 @@
     "header": "Guthaben aufladen",
     "placeholder": "Betrag in CHF, zum Beispiel {min}",
     "next": "Weiter",
-    "amount_invalid": "Bitte gib einen Betrag zwischen CHF {min} und CHF {max} ein."
+    "amount_invalid": "Bitte gib einen Betrag zwischen CHF {min} und CHF {max} ein.",
+    "method_header": "Wie möchtest du bezahlen?",
+    "method_online": "Online bezahlen (Karte, TWINT, PayPal)",
+    "method_qr": "Rechnung mit QR-Einzahlungsschein",
+    "qr_sent": "Die Rechnung ist per E-Mail unterwegs. Dein Guthaben wird aufgeladen, sobald deine Zahlung eingegangen ist.",
+    "qr_not_sent": "Die Rechnung ist erstellt, konnte aber nicht per E-Mail verschickt werden. Du findest sie unter «Rechnungen»."
   },
   "entries": {
     "title": "Bewegungen",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { creditBookingKey, creditBookingLines, creditDecision, signMatchesKind } from './credit.logic';
+import { creditBookingKey, creditBookingLines, creditDecision, signMatchesKind, topUpDeliveryOf } from './credit.logic';
 
 describe('creditDecision', () => {
   it('deducts within the balance', () => expect(creditDecision(500, -120)).toEqual({ ok: true, balanceAfter: 380 }));
@@ -43,4 +43,9 @@ describe('signMatchesKind', () => {
     expect(signMatchesKind('refund', -1)).toBe(true);
     expect(signMatchesKind('refund', 1)).toBe(false);
   });
+});
+
+describe('topUpDeliveryOf', () => {
+  it('qr stays qr', () => expect(topUpDeliveryOf('qr')).toBe('qr'));
+  it.each([undefined, 'online', 'QR', 1, null])('%j is online', (v) => expect(topUpDeliveryOf(v)).toBe('online'));
 });

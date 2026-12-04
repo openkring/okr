@@ -154,6 +154,20 @@ export const BillingStore = signalStore(
       }
     }
 
+    /** Loads the tenant's own bkaiser invoices; a failure is logged and shown as the generic error. */
+    async function loadInvoices(): Promise<void> {
+      patchState(store, { invoicesLoading: true, invoicesError: false });
+      try {
+        const res = await httpsCallable<Record<string, never>, MyBillingInvoice[]>(store.functions, 'listMyBillingInvoices')({});
+        patchState(store, { invoices: Array.isArray(res.data) ? res.data : [] });
+      } catch (e) {
+        console.error('BillingStore: listMyBillingInvoices failed', e);
+        patchState(store, { invoicesError: true });
+      } finally {
+        patchState(store, { invoicesLoading: false });
+      }
+    }
+
     return {
       /** «Ändern» / «Hinzufügen»: Stripe Checkout in setup mode; Stripe returns to /billing?stripe=done|cancel. */
       async changePaymentMethod(): Promise<void> {
@@ -172,7 +186,10 @@ export const BillingStore = signalStore(
         if (res?.ok) await showToast(store.toastController, store.i18n.method_removed());
       },
 
-      /** «Guthaben aufladen»: one amount, a top-up invoice, then the pay page of that invoice. */
+      /**
+       * «Guthaben aufladen»: one amount, then the way to pay. Online: a top-up invoice, then its pay page.
+       * QR bill: the invoice is mailed to the billing e-mail and listed; the credit follows the bank payment.
+       */
       async topUp(): Promise<void> {
         if (store.busy()) return;
         const bounds = topUpBounds();
@@ -184,8 +201,17 @@ export const BillingStore = signalStore(
           await showToast(store.toastController, fill(store.i18n.topup_amount_invalid(), bounds));
           return;
         }
-        const res = await call<{ amount: number }, { invoiceKey: string; payUrl: string }>('createTopUpInvoice', { amount });
-        if (res?.invoiceKey) await store.router.navigateByUrl(`/pay/${encodeURIComponent(res.invoiceKey)}`);
+        const delivery = await chooseTopUpDelivery(store.alertController, store.i18n);
+        if (!delivery) return;
+        const res = await call<{ amount: number; delivery: 'online' | 'qr' }, { invoiceKey: string; payUrl: string; mailed?: boolean }>(
+          'createTopUpInvoice', { amount, delivery });
+        if (!res?.invoiceKey) return;
+        if (delivery === 'online') {
+          await store.router.navigateByUrl(`/pay/${encodeURIComponent(res.invoiceKey)}`);
+          return;
+        }
+        await showToast(store.toastController, res.mailed ? store.i18n.topup_qr_sent() : store.i18n.topup_qr_not_sent());
+        await loadInvoices();
       },
 
       /** The (i) button in the header: a read-only modal that explains how the prepaid credit works. */
@@ -250,19 +276,7 @@ export const BillingStore = signalStore(
         if (res?.email) await showToast(store.toastController, store.i18n.abo_email_saved());
       },
 
-      /** Loads the tenant's own bkaiser invoices; a failure is logged and shown as the generic error. */
-      async loadInvoices(): Promise<void> {
-        patchState(store, { invoicesLoading: true, invoicesError: false });
-        try {
-          const res = await httpsCallable<Record<string, never>, MyBillingInvoice[]>(store.functions, 'listMyBillingInvoices')({});
-          patchState(store, { invoices: Array.isArray(res.data) ? res.data : [] });
-        } catch (e) {
-          console.error('BillingStore: listMyBillingInvoices failed', e);
-          patchState(store, { invoicesError: true });
-        } finally {
-          patchState(store, { invoicesLoading: false });
-        }
-      },
+      loadInvoices,
 
       /** «Online bezahlen»: the pay page of the invoice opens a fresh Stripe Checkout. */
       async payInvoice(invoiceKey: string): Promise<void> {
@@ -311,3 +325,20 @@ export const BillingStore = signalStore(
     },
   })),
 );
+
+/** The way to pay a top-up: two buttons plus cancel; undefined when cancelled. */
+async function chooseTopUpDelivery(
+  alertController: AlertController, i18n: { topup_method_header: () => string; topup_method_online: () => string; topup_method_qr: () => string; cancel: () => string },
+): Promise<'online' | 'qr' | undefined> {
+  const alert = await alertController.create({
+    header: i18n.topup_method_header(),
+    buttons: [
+      { text: i18n.topup_method_online(), role: 'online' },
+      { text: i18n.topup_method_qr(), role: 'qr' },
+      { text: i18n.cancel(), role: 'cancel' },
+    ],
+  });
+  await alert.present();
+  const { role } = await alert.onWillDismiss();
+  return role === 'online' || role === 'qr' ? role : undefined;
+}

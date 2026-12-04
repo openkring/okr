@@ -50,6 +50,11 @@ export const COLLECTION_I18N_KEYS = {
   topup_placeholder: PFX + 'topup.placeholder',
   topup_next: PFX + 'topup.next',
   topup_amount_invalid: PFX + 'topup.amount_invalid',
+  topup_method_header: PFX + 'topup.method_header',
+  topup_method_online: PFX + 'topup.method_online',
+  topup_method_qr: PFX + 'topup.method_qr',
+  topup_qr_sent: PFX + 'topup.qr_sent',
+  topup_qr_not_sent: PFX + 'topup.qr_not_sent',
 
   entries_title: PFX + 'entries.title',
   entries_empty: PFX + 'entries.empty',

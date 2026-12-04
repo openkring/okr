@@ -46,7 +46,12 @@
     "header": "Ricarica il credito",
     "placeholder": "Importo in CHF, per esempio {min}",
     "next": "Continua",
-    "amount_invalid": "Inserisci un importo tra CHF {min} e CHF {max}."
+    "amount_invalid": "Inserisci un importo tra CHF {min} e CHF {max}.",
+    "method_header": "Come vuoi pagare?",
+    "method_online": "Paga online (carta, TWINT, PayPal)",
+    "method_qr": "Fattura con polizza di versamento QR",
+    "qr_sent": "La fattura è in arrivo per e-mail. Il tuo credito viene ricaricato appena il pagamento è arrivato.",
+    "qr_not_sent": "La fattura è stata creata, ma non è stato possibile inviarla per e-mail. La trovi sotto «Fatture»."
   },
   "entries": {
     "title": "Movimenti",

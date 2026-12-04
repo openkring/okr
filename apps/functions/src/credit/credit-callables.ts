@@ -12,7 +12,10 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 import { appOriginOf, assertCallerIsAdmin, ensureSubscription } from '../collection/payment-method';
 import { quoteOrRefuse } from './credit-api';
 import { topUpAmountRefusal } from './auto-topup.logic';
+import { topUpDeliveryOf } from './credit.logic';
 import { issueTopUpInvoice } from './topup.core';
+import { billingRecipient } from '../billing/billing-mail';
+import { INVOICE_MAIL_SECRETS, sendInvoiceMail } from '../invoice/send-invoice-email.core';
 
 const REGION = 'europe-west6';
 
@@ -38,10 +41,19 @@ export const quoteCredit = onCall(
   },
 );
 
-/** A top-up invoice of `amount` Rappen to the caller's tenant. Renders the PDF: issueInvoice's runtime options. */
+/** The text above the invoice PDF of a top-up paid by QR bill: the credit follows the payment. */
+export const TOPUP_QR_MAIL_HTML = '<p>Im Anhang findest du die Rechnung mit dem QR-Einzahlungsschein. '
+  + 'Sobald deine Zahlung bei uns eingegangen ist, laden wir dein Guthaben auf. '
+  + 'Du kannst die Rechnung auch online bezahlen: {payLink}</p>';
+
+/**
+ * A top-up invoice of `amount` Rappen to the caller's tenant. Renders the PDF: issueInvoice's runtime options.
+ * `delivery: 'qr'` also mails the invoice PDF (QR slip) to the billing e-mail; `mailed` says whether that worked
+ * (the invoice stays issued and listed either way).
+ */
 export const createTopUpInvoice = onCall(
-  { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10 },
-  async (request: CallableRequest<{ amount?: unknown }>): Promise<{ invoiceKey: string; payUrl: string }> => {
+  { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 120, concurrency: 1, maxInstances: 10, secrets: INVOICE_MAIL_SECRETS },
+  async (request: CallableRequest<{ amount?: unknown; delivery?: unknown }>): Promise<{ invoiceKey: string; payUrl: string; mailed: boolean }> => {
     const CF_NAME = 'createTopUpInvoice';
     checkAppCheckToken(request as never, CF_NAME);
     checkAuthentication(request as never, CF_NAME);
@@ -51,14 +63,39 @@ export const createTopUpInvoice = onCall(
     const amount = request.data?.amount;
     const refusal = topUpAmountRefusal(amount);
     if (refusal) throw new HttpsError('invalid-argument', refusal);
+    const delivery = topUpDeliveryOf(request.data?.delivery);
 
     const okey = `topup-${tenantId}-${db.collection('invoices').doc().id}`;
-    const { invoiceKey } = await issueTopUpInvoice(db, { tenantId, amount: amount as number, okey, actor: request.auth?.uid ?? '' });
+    const { invoiceKey, operatorTenantId } = await issueTopUpInvoice(db, { tenantId, amount: amount as number, okey, actor: request.auth?.uid ?? '' });
     const payUrl = `${await appOriginOf(db, tenantId)}/pay/${invoiceKey}`;
-    logger.info(`${CF_NAME}: top-up invoice ${invoiceKey} for tenant ${tenantId} (${String(amount)} Rappen)`);
-    return { invoiceKey, payUrl };
+    logger.info(`${CF_NAME}: top-up invoice ${invoiceKey} for tenant ${tenantId} (${String(amount)} Rappen, ${delivery})`);
+    const mailed = delivery === 'qr' ? await mailTopUpInvoice(db, { tenantId, operatorTenantId, invoiceKey, payUrl }) : false;
+    return { invoiceKey, payUrl, mailed };
   },
 );
+
+/** Mails the issued top-up invoice to the tenant's billing e-mail (else its first admin). false when it could not. */
+async function mailTopUpInvoice(
+  db: ReturnType<typeof getFirestore>, input: { tenantId: string; operatorTenantId: string; invoiceKey: string; payUrl: string },
+): Promise<boolean> {
+  const CF_NAME = 'createTopUpInvoice';
+  try {
+    const to = await billingRecipient(db, input.tenantId);
+    if (!to) {
+      logger.warn(`${CF_NAME}: tenant ${input.tenantId} has no billing or admin e-mail, ${input.invoiceKey} not mailed`);
+      return false;
+    }
+    const invoice = (await db.collection('invoices').doc(input.invoiceKey).get()).data() ?? {};
+    const href = input.payUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const extraHtml = TOPUP_QR_MAIL_HTML.replace('{payLink}', `<a href="${href}">${href}</a>`);
+    await sendInvoiceMail(db, input.operatorTenantId,
+      { invoiceKey: input.invoiceKey, documentKey: String(invoice['documentKey'] ?? '') }, { uid: 'system', to: [to], extraHtml });
+    return true;
+  } catch (e) {
+    logger.error(`${CF_NAME}: ${input.invoiceKey} could not be mailed`, { detail: String((e as Error)?.message ?? e).slice(0, 300) });
+    return false;
+  }
+}
 
 /** Auto top-up: when a send takes the credit below `threshold`, `amount` is charged to the saved payment method. */
 export const setAutoTopUp = onCall(

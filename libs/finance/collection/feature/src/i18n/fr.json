@@ -46,7 +46,12 @@
     "header": "Recharger le crédit",
     "placeholder": "Montant en CHF, par exemple {min}",
     "next": "Continuer",
-    "amount_invalid": "Saisis un montant entre CHF {min} et CHF {max}."
+    "amount_invalid": "Saisis un montant entre CHF {min} et CHF {max}.",
+    "method_header": "Comment veux-tu payer ?",
+    "method_online": "Payer en ligne (carte, TWINT, PayPal)",
+    "method_qr": "Facture avec bulletin de versement QR",
+    "qr_sent": "La facture est envoyée par e-mail. Ton crédit sera rechargé dès que ton paiement sera arrivé.",
+    "qr_not_sent": "La facture est créée, mais n’a pas pu être envoyée par e-mail. Tu la trouves sous «Factures»."
   },
   "entries": {
     "title": "Mouvements",

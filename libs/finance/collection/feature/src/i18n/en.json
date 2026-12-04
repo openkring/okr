@@ -46,7 +46,12 @@
     "header": "Top up credit",
     "placeholder": "Amount in CHF, for example {min}",
     "next": "Continue",
-    "amount_invalid": "Please enter an amount between CHF {min} and CHF {max}."
+    "amount_invalid": "Please enter an amount between CHF {min} and CHF {max}.",
+    "method_header": "How would you like to pay?",
+    "method_online": "Pay online (card, TWINT, PayPal)",
+    "method_qr": "Invoice with QR payment slip",
+    "qr_sent": "The invoice is on its way by e-mail. Your credit is topped up as soon as your payment has arrived.",
+    "qr_not_sent": "The invoice has been created but could not be sent by e-mail. You will find it under «Invoices»."
   },
   "entries": {
     "title": "Transactions",

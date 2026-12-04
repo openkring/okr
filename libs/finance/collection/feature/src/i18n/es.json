@@ -46,7 +46,12 @@
     "header": "Recargar saldo",
     "placeholder": "Importe en CHF, por ejemplo {min}",
     "next": "Continuar",
-    "amount_invalid": "Introduce un importe entre CHF {min} y CHF {max}."
+    "amount_invalid": "Introduce un importe entre CHF {min} y CHF {max}.",
+    "method_header": "¿Cómo quieres pagar?",
+    "method_online": "Pagar en línea (tarjeta, TWINT, PayPal)",
+    "method_qr": "Factura con recibo de pago QR",
+    "qr_sent": "La factura va de camino por correo electrónico. Tu saldo se recarga en cuanto llegue tu pago.",
+    "qr_not_sent": "La factura se ha creado, pero no se ha podido enviar por correo electrónico. La encuentras en «Facturas»."
   },
   "entries": {
     "title": "Movimientos",

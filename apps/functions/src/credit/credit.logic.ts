@@ -46,3 +46,7 @@ export function signMatchesKind(kind: CreditEntryKind, amount: number): boolean 
     case 'correction': return amount !== 0;
   }
 }
+
+/** How an admin pays a top-up: online on the pay page, or by bank transfer with the QR bill mailed. Anything else is online. */
+export type TopUpDelivery = 'online' | 'qr';
+export const topUpDeliveryOf = (value: unknown): TopUpDelivery => (value === 'qr' ? 'qr' : 'online');
