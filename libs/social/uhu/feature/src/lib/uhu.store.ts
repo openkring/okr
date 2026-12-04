@@ -16,7 +16,7 @@ import {
   UhuCallablesService, UhuHelperService, UhuRatingService, UhuReportService, UhuRequestService,
 } from '@okr/social-uhu-data-access';
 import {
-  checkSendRequest, defaultDisplayName, describeReportTarget, getUhuRequestActions, isUhuEnabled, newHelperProfile, sortHelpers, UHU_I18N_KEYS,
+  checkSendRequest, defaultDisplayName, describeReportTarget, getUhuRequestActions, isUhuEnabled, newHelperProfile, sortHelpers, UHU_I18N_KEYS, UHU_TOPICS_CATEGORY,
   UhuI18n, UhuReportTargetView, UhuRequestAction, UhuSendCheck,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe. The one host modal of this lib is loaded
@@ -27,7 +27,6 @@ import {
 import { VideoCallLauncherService } from '@okr/video-feature';
 import type { UhuHelperModalResult } from './uhu-helper-profile.modal';
 
-export const UHU_TOPICS_CATEGORY = 'uhu-topics';
 /** The sentinel of the topic select for «no topic filter». */
 export const UHU_ALL = 'all';
 

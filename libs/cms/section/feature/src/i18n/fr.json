@@ -2179,6 +2179,10 @@
     "files": {
       "label": "Fichiers",
       "description": "Une vue enregistrée des fichiers d’un dossier"
+    },
+    "uhu-library": {
+      "label": "Bibliothèque d’aide (UHU)",
+      "description": "Guides et vidéos de la bibliothèque d’aide de «Users help users», sous forme de cartes"
     }
   },
   "sankey": {
@@ -3065,5 +3069,26 @@
       "changeGroup": "Si tu changes de groupe, les entrées actuelles seront supprimées. Veux-tu continuer ?",
       "clearFailed": "La liste est enregistrée, mais les entrées de l'ancien groupe n'ont pas pu être supprimées. Le nouveau groupe ne les voit pas."
     }
+  },
+  "uhu-library": {
+    "label": "Bibliothèque d’aide (UHU)",
+    "title": "Configuration de la bibliothèque d’aide",
+    "subtitle": "Affiche des contributions de la bibliothèque d’aide de «Users help users».",
+    "topics": {
+      "label": "Thèmes",
+      "helper": "N’affiche que les contributions sur ces thèmes. Sans sélection, tous les thèmes apparaissent."
+    },
+    "sort": {
+      "label": "Ordre",
+      "helper": "Quelles contributions viennent en premier.",
+      "newest": "Les plus récentes d’abord",
+      "best": "Les mieux notées d’abord"
+    },
+    "max": {
+      "label": "Nombre de contributions",
+      "placeholder": "6",
+      "helper": "Au maximum, ce nombre de contributions est affiché."
+    },
+    "off": "La bibliothèque d’aide n’est pas activée dans cette app. La section reste donc vide pour tout le monde."
   }
 }

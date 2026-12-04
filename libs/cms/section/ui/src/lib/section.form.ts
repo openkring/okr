@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { form } from '@angular/forms/signals';
 
-import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ListConfig, ListSection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
+import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
 import { Chips, ErrorNote, TextareaInput, TextareaInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, debugFormModel, hasRole, resolveImageStyle } from '@okr/shared-util-core';
 import { DEFAULT_LABEL, DEFAULT_NOTES, DEFAULT_TAGS } from '@okr/shared-constants';
@@ -57,6 +57,7 @@ import { TestimonialConfiguration } from './testimonial-configuration';
 import { TilesConfiguration } from './tiles-configuration';
 import { NewsConfiguration } from './news-configuration';
 import { MarketplaceConfiguration } from './marketplace-configuration';
+import { UhuLibraryConfiguration } from './uhu-library-configuration';
 import { CtaConfiguration } from './cta-configuration';
 import { HeroLogoConfiguration } from './hero-logo-configuration';
 import { HeroConfiguration } from './hero-configuration';
@@ -76,7 +77,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
     MapConfiguration, FilesConfiguration, TrackerConfiguration, TableGridConfiguration,  TableStyleConfiguration, TableHeader,
     TableBody, EventsConfiguration, CourseConfiguration, InvitationsConfiguration, ImagesConfiguration, CalendarConfiguration, ChartConfiguration,
     MemberConfiguration, RagConfiguration, FormSectionConfiguration, SankeyConfiguration, SpiderConfiguration, TocConfiguration, TestimonialConfiguration, TimelineConfiguration, AdventConfiguration,
-    AccordionConfiguration, TilesConfiguration, NewsConfiguration, MarketplaceConfiguration, CtaConfiguration, HeroConfiguration, HeroLogoConfiguration, FeedbackConfiguration, JournalMapConfiguration, JournalTrackConfiguration
+    AccordionConfiguration, TilesConfiguration, NewsConfiguration, MarketplaceConfiguration, UhuLibraryConfiguration, CtaConfiguration, HeroConfiguration, HeroLogoConfiguration, FeedbackConfiguration, JournalMapConfiguration, JournalTrackConfiguration
 ],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
@@ -508,6 +509,16 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
               [i18n]="i18n()"
               [groupName]="listGroupLabel()"
               (groupSelectClicked)="selectListGroup()"
+            />
+          }
+        }
+        @case('uhu-library') {
+          @if(uhuLibraryConfig(); as uhuLibraryConfig) {
+            <okr-uhu-library-config
+              [formData]="uhuLibraryConfig" (formDataChange)="onUhuLibraryConfigChange($event)"
+              [readOnly]="isReadOnly()"
+              [i18n]="i18n()"
+              [categoryLists]="categoryLists()"
             />
           }
         }
@@ -962,6 +973,7 @@ export class SectionForm {
   protected energyConfig = computed(() => this.getEnergyConfig());
   protected counterConfig = computed(() => this.getCounterConfig());
   protected listConfig = computed(() => this.formData().type === 'list' ? (this.formData() as ListSection).properties : undefined);
+  protected uhuLibraryConfig = computed(() => this.formData().type === 'uhu-library' ? (this.formData() as UhuLibrarySection).properties : undefined);
   protected contactConfig = computed(() => this.formData().type === 'contact' ? (this.formData() as ContactSection).properties : undefined);
   protected footerConfig = computed(() => this.getFooterConfig());
   protected mapConfig = computed(() => this.getMapConfig());
@@ -1687,6 +1699,13 @@ export class SectionForm {
     const section = this.formData();
     if (section.type === 'list') {
       this.formData.set({ ...section, properties: config } as ListSection);
+    }
+  }
+
+  protected onUhuLibraryConfigChange(config: UhuLibraryConfig): void {
+    const section = this.formData();
+    if (section.type === 'uhu-library') {
+      this.formData.set({ ...section, properties: config } as UhuLibrarySection);
     }
   }
 

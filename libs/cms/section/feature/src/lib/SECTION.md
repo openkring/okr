@@ -72,6 +72,7 @@ Collection name: `sections`
 | `table` | `TableConfig` | HTML table with an optional header row; stacks or scrolls in a narrow container; edited in the table editor (see Table Editor) |
 | `tasks` | `TasksConfig` | Task list for the current user |
 | `list` | `ListConfig` | Shared live checklist (entries in `listItems`, identity = section okey) |
+| `uhu-library` | `UhuLibraryConfig` | «Hilfe-Bibliothek» of Users help users (spec 1.188 §14.8): published `uhu-library` entries of the chosen topics as `UhuLibraryCard`s, newest or best rated first, at most `max` (default 6, 1–50); a card opens `/private/uhu/library/:key`. Reads nothing and shows nothing where UHU is off or nobody is signed in (the editor gets a note); a failed read is an empty list. In `WIDGET_BLOCKS` (block `uhu`). Picker item via `scripts/seed-uhu-library-section-1188.mjs` |
 | `tracker` | `TrackerConfig` | GPS location tracker with configurable interval |
 | `video` | `VideoConfig` | YouTube or Vimeo player, or an album video; `aspectRatio` (absent = 16:9) |
 

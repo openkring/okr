@@ -2179,6 +2179,10 @@
     "files": {
       "label": "Files",
       "description": "A saved file view of a folder"
+    },
+    "uhu-library": {
+      "label": "Help library (UHU)",
+      "description": "Guides and videos from the «Users help users» help library, as cards"
     }
   },
   "sankey": {
@@ -3065,5 +3069,26 @@
       "changeGroup": "If you change the group, the existing entries will be deleted. Do you want to continue?",
       "clearFailed": "The list has been saved, but the entries of the previous group could not be removed. The new group does not see them."
     }
+  },
+  "uhu-library": {
+    "label": "Help library (UHU)",
+    "title": "Help library configuration",
+    "subtitle": "Shows entries from the «Users help users» help library.",
+    "topics": {
+      "label": "Topics",
+      "helper": "Shows only entries on these topics. With none selected, all topics appear."
+    },
+    "sort": {
+      "label": "Order",
+      "helper": "Which entries come first.",
+      "newest": "Newest first",
+      "best": "Best rated first"
+    },
+    "max": {
+      "label": "Number of entries",
+      "placeholder": "6",
+      "helper": "At most this many entries are shown."
+    },
+    "off": "The help library is not switched on in this app, so this section stays empty for everyone."
   }
 }

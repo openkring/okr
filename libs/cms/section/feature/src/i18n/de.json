@@ -2179,6 +2179,10 @@
     "files": {
       "label": "Dateien",
       "description": "Eine gespeicherte Dateiansicht eines Ordners"
+    },
+    "uhu-library": {
+      "label": "Hilfe-Bibliothek (UHU)",
+      "description": "Anleitungen und Videos aus der Hilfe-Bibliothek von «Users help users», als Karten"
     }
   },
   "sankey": {
@@ -3065,5 +3069,26 @@
       "changeGroup": "Wenn du die Gruppe wechselst, werden die bisherigen Einträge gelöscht. Möchtest du fortfahren?",
       "clearFailed": "Die Liste ist gespeichert, aber die Einträge der bisherigen Gruppe konnten nicht entfernt werden. Die neue Gruppe sieht sie nicht."
     }
+  },
+  "uhu-library": {
+    "label": "Hilfe-Bibliothek (UHU)",
+    "title": "Hilfe-Bibliothek-Konfiguration",
+    "subtitle": "Zeigt Beiträge aus der Hilfe-Bibliothek von «Users help users».",
+    "topics": {
+      "label": "Themen",
+      "helper": "Zeigt nur Beiträge zu diesen Themen. Ohne Auswahl erscheinen alle Themen."
+    },
+    "sort": {
+      "label": "Reihenfolge",
+      "helper": "Welche Beiträge zuerst kommen.",
+      "newest": "Neueste zuerst",
+      "best": "Am besten bewertete zuerst"
+    },
+    "max": {
+      "label": "Anzahl Beiträge",
+      "placeholder": "6",
+      "helper": "So viele Beiträge werden höchstens gezeigt."
+    },
+    "off": "Die Hilfe-Bibliothek ist in dieser App nicht eingeschaltet. Die Sektion bleibt deshalb für alle leer."
   }
 }

@@ -28,6 +28,7 @@ import { ActivitiesSectionComponent } from './activities-section';
 import { MessagesSectionComponent } from './messages-section';
 import { NoticesSectionComponent } from './notices-section';
 import { MarketplaceSectionComponent } from './marketplace-section';
+import { UhuLibrarySectionComponent } from './uhu-library-section';
 import { NewsSectionComponent } from './news-section';
 import { OrgchartSectionComponent } from './orgchart-section';
 import { RagSectionComponent } from './rag-section';
@@ -72,7 +73,7 @@ import { SectionStore } from './section.store';
     ArticleSectionComponent, MissingSectionComponent, TableSectionComponent, VideoSectionComponent, EventsSectionComponent, CourseSection,
     IframeSectionComponent, MapSectionComponent, FilesSectionComponent, AlbumSectionComponent, ButtonSectionComponent,
     PeopleSectionComponent, ResponsibilitySectionComponent, TrackerSectionComponent, HeroSectionComponent,
-    InvitationsSectionComponent, TasksSectionComponent, ActivitiesSectionComponent, MessagesSectionComponent, NoticesSectionComponent, MarketplaceSectionComponent, NewsSectionComponent, OrgchartSectionComponent, RagSectionComponent, ContextDiagramSectionComponent, MemberAgeSectionComponent, MemberCatSectionComponent, SankeySectionComponent, SpiderSectionComponent, TocSectionComponent, TestimonialSectionComponent, TilesSectionComponent, TimelineSectionComponent, AdventSectionComponent,
+    InvitationsSectionComponent, TasksSectionComponent, ActivitiesSectionComponent, MessagesSectionComponent, NoticesSectionComponent, MarketplaceSectionComponent, UhuLibrarySectionComponent, NewsSectionComponent, OrgchartSectionComponent, RagSectionComponent, ContextDiagramSectionComponent, MemberAgeSectionComponent, MemberCatSectionComponent, SankeySectionComponent, SpiderSectionComponent, TocSectionComponent, TestimonialSectionComponent, TilesSectionComponent, TimelineSectionComponent, AdventSectionComponent,
     IonItem, IonLabel, Spinner, DeferError,
     CalendarSectionComponent, ChartSectionComponent,
     TripStatsSectionComponent,
@@ -154,6 +155,15 @@ import { SectionStore } from './section.store';
           @case('marketplace') {
             @defer (on viewport) {
               <okr-marketplace-section [section]="section" [editMode]="editMode()" />
+            } @placeholder {
+              <okr-spinner />
+            } @error {
+              <okr-defer-error />
+            }
+          }
+          @case('uhu-library') {
+            @defer (on viewport) {
+              <okr-uhu-library-section [section]="section" [editMode]="editMode()" />
             } @placeholder {
               <okr-spinner />
             } @error {

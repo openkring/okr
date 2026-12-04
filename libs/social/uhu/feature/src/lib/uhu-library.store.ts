@@ -12,15 +12,15 @@ import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util
 import { generateRandomString, getItemLabel, zurichStoreDateTime } from '@okr/shared-util-core';
 import { UhuCallablesService, UhuHelperService, UhuLibraryService, UhuReportService } from '@okr/social-uhu-data-access';
 import {
-  canPublishEntry, entryAverage, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UhuI18n,
+  canPublishEntry, entryAverage, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe (memory: store <-> modal import cycle).
 import { UhuLibraryEntryEditModal, UhuRatingModal, UhuReportModal, UhuThanksModal } from '@okr/social-uhu-ui';
 
-import { UHU_ALL, UHU_TOPICS_CATEGORY } from './uhu.store';
+import { UHU_ALL } from './uhu.store';
 
 /** The list route; the entry page is `${UHU_LIBRARY_URL}/<key>`. */
-export const UHU_LIBRARY_URL = '/private/uhu/library';
+export const UHU_LIBRARY_URL = UHU_LIBRARY_PATH;
 
 export type UhuLibrarySegment = 'all' | 'mine';
 export type UhuLibrarySort = 'newest' | 'best';

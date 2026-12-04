@@ -32,6 +32,15 @@
       "path": "../../../social/marketplace/data-access/tsconfig.lib.json"
     },
     {
+      "path": "../../../social/uhu/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../social/uhu/ui/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../social/uhu/data-access/tsconfig.lib.json"
+    },
+    {
       "path": "../../article/feature/tsconfig.lib.json"
     },
     {

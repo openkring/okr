@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AccordionSection, ButtonAction, ButtonSection, ColorIonic, SECTION_TYPES, SectionType, WeatherSection, LearningSection, EnergySection, CounterSection, COUNTER_CONFIG_SHAPE, FooterSection, FOOTER_CONFIG_SHAPE, JOURNAL_TRACK_CONFIG_SHAPE, JournalTrackSection, MarketplaceSection, FilesSection, ViewPosition } from '@okr/shared-models';
+import { AccordionSection, ButtonAction, ButtonSection, ColorIonic, SECTION_TYPES, SectionType, WeatherSection, LearningSection, EnergySection, CounterSection, COUNTER_CONFIG_SHAPE, FooterSection, FOOTER_CONFIG_SHAPE, JOURNAL_TRACK_CONFIG_SHAPE, JournalTrackSection, MarketplaceSection, UhuLibrarySection, FilesSection, ViewPosition } from '@okr/shared-models';
 
 import { createSection, narrowSection } from './section.util';
 
@@ -226,5 +226,20 @@ describe('createSection — files', () => {
     expect(a.properties).not.toBe(b.properties);
     expect(a.properties.types).not.toBe(b.properties.types);
     expect(a.properties.mime).not.toBe(b.properties.mime);
+  });
+});
+
+describe('createSection — uhu-library', () => {
+  it('starts with every topic, newest first, six entries', () => {
+    const section = createSection('uhu-library', tenantId) as UhuLibrarySection;
+    expect(section.type).toBe('uhu-library');
+    expect(section.properties).toEqual({ topicKeys: [], sort: 'newest', max: 6 });
+  });
+
+  it('never shares the property object or its topic list between two sections', () => {
+    const a = createSection('uhu-library', tenantId) as UhuLibrarySection;
+    const b = createSection('uhu-library', tenantId) as UhuLibrarySection;
+    expect(a.properties).not.toBe(b.properties);
+    expect(a.properties.topicKeys).not.toBe(b.properties.topicKeys);
   });
 });

@@ -2,6 +2,9 @@ import { UhuHelperModel, UhuLevel } from '@okr/shared-models';
 import { UHU_TENANT } from '@okr/shared-util-core';
 import { UHU_LIMITS } from './uhu-request-state.util';
 
+/** The `system` category list of the fixed UHU topics (seeded by scripts/db/seed-uhu-topics.mjs). */
+export const UHU_TOPICS_CATEGORY = 'uhu-topics';
+
 /** The UHU feature is on unless the tenant lists its enabled features and `uhu` is not among them. */
 export function isUhuEnabled(enabledFeatures: string[] | undefined): boolean {
   return enabledFeatures === undefined || enabledFeatures.includes('uhu');

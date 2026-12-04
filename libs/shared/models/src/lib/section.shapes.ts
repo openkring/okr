@@ -9,7 +9,7 @@ import type {
   FormSection, FormSectionConfig,
   HeroConfig, HeroSection, IconConfig, IframeConfig,
   IframeSection, FilesConfig, FilesSection, InvitationsConfig, InvitationsSection, MapConfig, WeatherConfig, WeatherSection, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterColumn, FooterConfig, FooterItem, FooterSection, MapSection, MemberAgeConfig, MemberAgeSection, MemberCatConfig, MemberCatSection, OrgchartConfig, OrgchartSection, PeopleConfig,
-  PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ListConfig, ListSection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
+  PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
   TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection
 } from "./section.model";
 import { ButtonAction } from './enums/button-action.enum';
@@ -582,6 +582,12 @@ export const LIST_SECTION_SHAPE = {
   type: 'list' as const,
   properties: LIST_CONFIG_SHAPE,
 } as ListSection;
+export const UHU_LIBRARY_CONFIG_SHAPE: UhuLibraryConfig = { topicKeys: [], sort: 'newest', max: 6 };
+export const UHU_LIBRARY_SECTION_SHAPE = {
+  ...BASE_SECTION_SHAPE,
+  type: 'uhu-library' as const,
+  properties: UHU_LIBRARY_CONFIG_SHAPE,
+} as UhuLibrarySection;
 
 export const ACTIVITIES_CONFIG_SHAPE: ActivitiesConfig = { moreUrl: '', maxItems: 5 };
 export const ACTIVITIES_SECTION_SHAPE = {

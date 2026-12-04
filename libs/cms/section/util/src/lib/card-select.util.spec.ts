@@ -30,6 +30,7 @@ describe('getCardIcon', () => {
   it('maps section types without a picture to a normal icon', () => {
     expect(getCardIcon('files', 'section')).toEqual({ name: 'documents', set: 'icons' });
     expect(getCardIcon('marketplace', 'section')).toEqual({ name: 'transfer', set: 'icons' });
+    expect(getCardIcon('uhu-library', 'section')).toEqual({ name: 'library', set: 'icons' });
   });
 
   it('keeps the section picture of other types', () => {

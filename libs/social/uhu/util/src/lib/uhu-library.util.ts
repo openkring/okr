@@ -71,3 +71,38 @@ export function sortEntries(entries: UhuLibraryEntryModel[], by: 'newest' | 'bes
 export function canPublishEntry(helper: UhuHelperModel | undefined): boolean {
   return !!helper && helper.level === '1ls' && helper.isArchived !== true;
 }
+
+/** The library list route; an entry page is `getUhuLibraryEntryPath(key)` (the functions' push links use the same). */
+export const UHU_LIBRARY_PATH = '/private/uhu/library';
+
+export function getUhuLibraryEntryPath(key: string): string {
+  return `${UHU_LIBRARY_PATH}/${encodeURIComponent(key)}`;
+}
+
+/** What a CMS section of the library shows by default, and at most. */
+export const UHU_LIBRARY_SECTION_MAX_DEFAULT = 6;
+export const UHU_LIBRARY_SECTION_MAX_LIMIT = 50;
+
+/** The configured count as a whole number from 1 to the limit; anything unusable gives the default. */
+export function clampSectionMax(max: unknown): number {
+  const n = typeof max === 'number' ? max : Number(max);
+  if (!Number.isFinite(n) || n < 1) return UHU_LIBRARY_SECTION_MAX_DEFAULT;
+  return Math.min(Math.floor(n), UHU_LIBRARY_SECTION_MAX_LIMIT);
+}
+
+export interface UhuLibrarySectionOptions {
+  /** an entry of any of these topics is shown; [] = every topic */
+  topicKeys?: string[];
+  sort?: 'newest' | 'best';
+  max?: unknown;
+}
+
+/**
+ * The entries of a library section (spec 1.188 §14.8): of any configured topic, sorted, at most `max` of them.
+ * An unknown sort falls back to `newest`. Returns a new array.
+ */
+export function selectSectionEntries(entries: UhuLibraryEntryModel[], options: UhuLibrarySectionOptions): UhuLibraryEntryModel[] {
+  const topics = options.topicKeys ?? [];
+  const ofTopics = topics.length === 0 ? entries : entries.filter((e) => (e.topicKeys ?? []).some((t) => topics.includes(t)));
+  return sortEntries(ofTopics, options.sort === 'best' ? 'best' : 'newest').slice(0, clampSectionMax(options.max));
+}

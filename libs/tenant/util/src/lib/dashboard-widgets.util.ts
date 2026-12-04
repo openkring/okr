@@ -9,6 +9,7 @@ export const WIDGET_BLOCKS: Readonly<Record<string, string>> = {
   invitations: 'calevent',
   tasks: 'task',
   messages: 'chat',
+  'uhu-library': 'uhu', // spec 1.188 §14.8: the help library section
 };
 
 /** The key of a widget: the section key without the `_<tenantId>` of a tenant's own copy. */

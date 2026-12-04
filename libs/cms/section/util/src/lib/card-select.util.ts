@@ -23,6 +23,7 @@ export function sortByLabel<T extends { name: string }>(items: T[], labels: Reco
 export const SECTION_TYPE_ICONS: Readonly<Record<string, string>> = {
   files: 'documents',
   marketplace: 'transfer',
+  'uhu-library': 'library',
 };
 
 /** The icon of a card: `{ name, set }` for the svgIcon pipe (the section picture unless mapped to a normal icon). */

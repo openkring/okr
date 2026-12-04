@@ -779,6 +779,20 @@ export const SECTION_I18N_KEYS = {
   marketplace_noBoard:                      PFX + 'marketplace.noBoard',
   marketplace_boardGone:                    PFX + 'marketplace.boardGone',
 
+  // uhu-library
+  uhuLibrary_title:                         PFX + 'uhu-library.title',
+  uhuLibrary_subtitle:                      PFX + 'uhu-library.subtitle',
+  uhuLibrary_topics_label:                  PFX + 'uhu-library.topics.label',
+  uhuLibrary_topics_helper:                 PFX + 'uhu-library.topics.helper',
+  uhuLibrary_sort_label:                    PFX + 'uhu-library.sort.label',
+  uhuLibrary_sort_helper:                   PFX + 'uhu-library.sort.helper',
+  uhuLibrary_sort_newest:                   PFX + 'uhu-library.sort.newest',
+  uhuLibrary_sort_best:                     PFX + 'uhu-library.sort.best',
+  uhuLibrary_max_label:                     PFX + 'uhu-library.max.label',
+  uhuLibrary_max_placeholder:               PFX + 'uhu-library.max.placeholder',
+  uhuLibrary_max_helper:                    PFX + 'uhu-library.max.helper',
+  uhuLibrary_off:                           PFX + 'uhu-library.off',
+
   // orgchart
   orgchart_accordion:                       PFX + 'orgchart.accordion',
   orgchart_chart:                           PFX + 'orgchart.chart',
