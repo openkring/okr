@@ -57,6 +57,18 @@ describe('submitProspectForm', () => {
     expect(signups()).toHaveLength(0);
   });
 
+  it('creates the prospect without a signup and without an error for an empty groupKey', async () => {
+    await expect(run({ ...BASE, newsletter: true, groupKey: '' })).resolves.toBe('PROSPECT-1');
+    await expect(run({ ...BASE, newsletter: true, groupKey: '   ' })).resolves.toBe('PROSPECT-1');
+    expect(signups()).toHaveLength(0);
+  });
+
+  it('keeps the prospect, stores no signup and raises no error when the e-mail is malformed', async () => {
+    await expect(run({ ...BASE, email: 'not-an-email', newsletter: true, groupKey: 'G1' })).resolves.toBe('PROSPECT-1');
+    expect(createProspect).toHaveBeenCalledTimes(1);
+    expect(signups()).toHaveLength(0);
+  });
+
   it('creates the prospect without a signup for a missing, archived or foreign group', async () => {
     for (const groupKey of ['NOPE', 'OLD', 'FOREIGN']) {
       await expect(run({ ...BASE, newsletter: true, groupKey })).resolves.toBe('PROSPECT-1');
@@ -71,7 +83,7 @@ describe('submitProspectForm', () => {
     expect(sets).toHaveLength(0);
   });
 
-  it('applies the mapping defaults over the submitted values, and does not leak the newsletter fields into the prospect', async () => {
+  it('applies the mapping defaults over the submitted values', async () => {
     await run({ ...BASE, source: 'evil', newsletter: true, groupKey: 'G1' });
     const passed = createProspect.mock.calls[0][0];
     expect(passed['source']).toBe('kring.ch');

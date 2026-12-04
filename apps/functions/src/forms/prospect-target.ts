@@ -26,7 +26,8 @@ const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
  * partner pool) and gets a random id. When the checkbox `newsletter` is ticked and the section supplied a
  * live newsletter `groupKey` of this tenant, one signup is created through `createNewsletterSignup` (the
  * mailbox limits apply when its confirmation mail goes out). A missing, archived or foreign group is not an
- * error: the prospect stands, no signup is stored — the lead must not be lost over the newsletter.
+ * error: the prospect stands, no signup is stored — the lead must not be lost over the newsletter. The same
+ * holds when the signup itself is refused (malformed e-mail).
  */
 export async function submitProspectForm(db: Firestore, input: ProspectFormInput): Promise<string> {
   if (input.isSpam) return crypto.randomUUID();
@@ -41,12 +42,17 @@ export async function submitProspectForm(db: Firestore, input: ProspectFormInput
     return prospectKey;
   }
   const { firstName, lastName } = splitContactName(text(values['contactName']) || text(values['name']));
-  await createNewsletterSignup(db, {
-    tenantId: input.tenantId,
-    formKey: input.formKey,
-    now: input.now,
-    prospectKey,
-    values: { groupKey, email: values['email'], firstName, lastName, city: '' },
-  });
+  try {
+    await createNewsletterSignup(db, {
+      tenantId: input.tenantId,
+      formKey: input.formKey,
+      now: input.now,
+      prospectKey,
+      values: { groupKey, email: values['email'], firstName, lastName, city: '' },
+    });
+  } catch (e) {
+    // e.g. a malformed address: the prospect is already stored, so failing here would make a retry duplicate it
+    logger.warn(`prospect form ${input.formKey}: newsletter signup refused for prospect ${prospectKey} — ${e instanceof Error ? e.message : 'unknown'}`);
+  }
   return prospectKey;
 }

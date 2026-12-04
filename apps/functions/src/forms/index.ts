@@ -174,9 +174,9 @@ export const FORM_MAPPINGS: FormMapping[] = [
     // C5 §2 — the kring.ch lead form. NOT written by the generic collection path below: a prospect
     // is two documents (the record + its contact details in the address vault), so this mapping is
     // dispatched to `createProspect`. See the doc comment there.
-    // 1.192: besides the contact fields the form may carry `newsletter` (boolean checkbox) and a section-only
-    // implicit `groupKey`; both ticked/resolved → `submitProspectForm` also creates a newsletter signup
-    // carrying the prospect's key (double opt-in). The mapping itself lists no fields.
+    // 1.192: besides the contact fields the form may carry `newsletter` (boolean checkbox) and an
+    // implicit `groupKey` with a DEFAULT value (not section-only: the form needs no section); ticked + a live
+    // group → `submitProspectForm` also creates a newsletter signup carrying the prospect's key (double opt-in). The mapping itself lists no fields.
     mappingKey: 'prospects.default',
     label: 'Prospects (kring.ch)',
     modelType: 'ProspectModel',
