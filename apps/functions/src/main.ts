@@ -636,11 +636,14 @@ export const acceptUhuRequest = uhu.acceptUhuRequest;   // helper accepts: bot-c
 export const thankUhuHelp = uhu.thankUhuHelp;   // requester thanks once: thankedAt + thanksCount, note into the DM, push
 export const rateUhuHelp = uhu.rateUhuHelp;   // requester rates once: empty uhu-rated marker + anonymous uhu-rating-queue item
 export const getUhuRequestState = uhu.getUhuRequestState;   // requester only: is the request rated (the «Bewerten» action)
+export const thankUhuEntry = uhu.thankUhuEntry;   // library reader thanks an entry once: uhu-rated marker + thanksCount, push the author
+export const rateUhuEntry = uhu.rateUhuEntry;   // library reader rates an entry once: uhu-rated marker + anonymous uhu-rating-queue item (entryKey)
+export const getUhuEntryState = uhu.getUhuEntryState;   // library reader: has the caller rated / thanked the entry
 export const onUhuRequestWritten = uhu.onUhuRequestWritten;   // state change: push the other party, delete private/contact on declined/cancelled/expired/closed
 export const onUhuReportCreated = uhu.onUhuReportCreated;   // new report: push + mail the operator admins
 export const ensureUhuAdminHelpers = uhu.ensureUhuAdminHelpers;   // users/{uid}: default 2LS profile for a club admin (pause on role removal)
 export const ensureUhuAdminHelpersOnConfig = uhu.ensureUhuAdminHelpersOnConfig;   // app-config/{tenantId}: profiles for all admins when UHU is switched on
-export const moderateUhu = uhu.moderateUhu;   // operator: hide (archive; rating counters back) or dismiss a report
+export const moderateUhu = uhu.moderateUhu;   // operator: hide (archive; rating counters back; a library entry → state hidden) or dismiss a report
 
 // macOS file sync (spec 1.190): App Check token for the Node sync program, which has no reCAPTCHA
 export { mintFileSyncAppCheckToken } from './file-sync/mint-app-check-token';

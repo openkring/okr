@@ -99,6 +99,11 @@ export function uhuRequestPath(key: string): string {
   return `/private/uhu/requests/${encodeURIComponent(key)}`;
 }
 
+/** The in-app path of a library entry (phase B). */
+export function uhuLibraryEntryPath(key: string): string {
+  return `/private/uhu/library/${encodeURIComponent(key)}`;
+}
+
 /** The club tenant of a person: `tenants[0]` of their `users` doc (read only), '' when there is none. */
 export async function tenantOfPerson(personKey: string): Promise<string> {
   if (!personKey) return '';

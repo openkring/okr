@@ -8,7 +8,7 @@ describe('uhu functions never write users', () => {
   const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
 
   it('finds the module sources', () => {
-    expect(sources).toEqual(expect.arrayContaining(['send-request.ts', 'accept-request.ts', 'thank.ts', 'rate.ts', 'moderate.ts', 'shared.ts']));
+    expect(sources).toEqual(expect.arrayContaining(['send-request.ts', 'accept-request.ts', 'thank.ts', 'rate.ts', 'moderate.ts', 'shared.ts', 'library.ts']));
   });
 
   it.each(sources)('%s has no write on the users collection', (file) => {

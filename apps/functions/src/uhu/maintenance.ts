@@ -12,13 +12,18 @@
 //      The rating's tenants come from the HELPER doc (immutable level and tenants): `['uhu']` for a 1LS helper,
 //      the club for a 2LS one, so a 2LS rating never reaches the shared scope (§13), whatever the queue item's
 //      own `tenants` say.
-// A failing request or helper never stops the others.
+//   3. Library entry ratings (phase B): queue items with an `entryKey` are grouped per entry (selectRatingsToPublish
+//      groups by `entryKey || helperKey`). A due entry publishes the same way — one batch writes every rating as
+//      UhuRatingModel { tenants ['uhu'], helperKey '', entryKey, month, … }, moves the ENTRY's ratingCount /
+//      ratingSum and deletes the items. The queue of a missing, archived or hidden entry is deleted unpublished;
+//      a withdrawn (draft) entry keeps its queue until it is published again.
+// A failing request, helper or entry never stops the others.
 
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import {
-  UhuHelperCollection, UhuRatingCollection, UhuRatingQueueCollection, UhuRatingModel, UhuRequestCollection, type UhuRequestModel,
+  UhuHelperCollection, UhuLibraryCollection, UhuRatingCollection, UhuRatingQueueCollection, UhuRatingModel, UhuRequestCollection, type UhuRequestModel,
 } from '@okr/shared-models';
 import { getMaintenanceAction, selectRatingsToPublish, uhuRatingScope } from '@okr/social-uhu-util';
 
@@ -31,8 +36,18 @@ const CONTEXT = 'uhuMaintenance';
 /** Queue items published per helper and night; a longer queue continues the next night. */
 export const UHU_RATING_BATCH_MAX = 150;
 
-/** A pending rating (functions-only `uhu-rating-queue`, written by rateUhuHelp). `tenants` is the scope it was rated in. */
-interface QueueItem { helperKey: string; tenants?: string[]; stars: number; text: string; month: string; topicKey: string; queuedAt: string }
+/**
+ * A pending rating (functions-only `uhu-rating-queue`): of a helper (rateUhuHelp, `helperKey`; `tenants` is the scope
+ * it was rated in) or of a library entry (rateUhuEntry, `entryKey`, no helperKey).
+ */
+interface QueueItem { helperKey?: string; entryKey?: string; tenants?: string[]; stars: number; text: string; month: string; topicKey: string; queuedAt: string }
+type QueueEntry = QueueItem & { ref: FirebaseFirestore.DocumentReference };
+
+function toRatingData(e: QueueItem, fields: { helperKey: string; entryKey: string; tenants: string[] }): Record<string, unknown> {
+  const rating = Object.assign(new UhuRatingModel(), { ...fields, stars: e.stars, text: e.text, month: e.month, topicKey: e.topicKey }) as unknown as Record<string, unknown>;
+  delete rating['okey'];
+  return rating;
+}
 
 export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; expired: number; closed: number; published: number; discarded: number; failed: number }> {
   const db = getFirestore();
@@ -71,14 +86,18 @@ export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; 
   }
 
   const queue = await db.collection(UhuRatingQueueCollection).get();
-  const items = queue.docs.map((d) => ({ ref: d.ref, ...(d.data() as unknown as QueueItem) }));
-  const due = new Set(selectRatingsToPublish(items, today));
-  const byHelper = new Map<string, typeof items>();
-  for (const item of items) byHelper.set(item.helperKey, [...(byHelper.get(item.helperKey) ?? []), item]);
+  const items: QueueEntry[] = queue.docs.map((d) => ({ ref: d.ref, ...(d.data() as unknown as QueueItem) }));
+  const due = new Set(selectRatingsToPublish(items.map((i) => ({ ...i, helperKey: i.helperKey ?? '' })), today));
+  const byHelper = new Map<string, QueueEntry[]>();
+  const byEntry = new Map<string, QueueEntry[]>();
+  for (const item of items) {
+    if (item.entryKey) byEntry.set(item.entryKey, [...(byEntry.get(item.entryKey) ?? []), item]);
+    else byHelper.set(item.helperKey ?? '', [...(byHelper.get(item.helperKey ?? '') ?? []), item]);
+  }
 
   for (const [helperKey, entries] of byHelper) {
     try {
-      const helperRef = db.collection(UhuHelperCollection).doc(helperKey);
+      const helperRef = db.collection(UhuHelperCollection).doc(helperKey || '-');
       const helper = helperKey ? (await helperRef.get()).data() : undefined;
       const batch = db.batch();
       if (!helper || helper['isArchived'] === true) {
@@ -93,9 +112,7 @@ export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; 
       const tenants = uhuRatingScope(level, helperTenants[0] ?? '');
       const slice = entries.slice(0, UHU_RATING_BATCH_MAX);
       for (const e of slice) {
-        const rating = Object.assign(new UhuRatingModel(), { helperKey, tenants, stars: e.stars, text: e.text, month: e.month, topicKey: e.topicKey }) as unknown as Record<string, unknown>;
-        delete rating['okey'];
-        batch.set(db.collection(UhuRatingCollection).doc(), rating);
+        batch.set(db.collection(UhuRatingCollection).doc(), toRatingData(e, { helperKey, entryKey: '', tenants }));
         batch.delete(e.ref);
       }
       batch.update(helperRef, {
@@ -107,6 +124,35 @@ export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; 
     } catch (err) {
       result.failed += 1;
       logger.warn(`${CONTEXT}: rating queue of a helper failed:`, err);
+    }
+  }
+
+  for (const [entryKey, entries] of byEntry) {
+    try {
+      const entryRef = db.collection(UhuLibraryCollection).doc(entryKey.includes('/') ? '-' : entryKey);
+      const entry = entryKey.includes('/') ? undefined : (await entryRef.get()).data();
+      const batch = db.batch();
+      if (!entry || entry['isArchived'] === true || entry['state'] === 'hidden') {
+        entries.forEach((e) => batch.delete(e.ref));
+        await batch.commit();
+        result.discarded += entries.length;
+        continue;
+      }
+      if (entry['state'] !== 'published' || !due.has(entryKey)) continue;
+      const slice = entries.slice(0, UHU_RATING_BATCH_MAX);
+      for (const e of slice) {
+        batch.set(db.collection(UhuRatingCollection).doc(), toRatingData(e, { helperKey: '', entryKey, tenants: ['uhu'] }));
+        batch.delete(e.ref);
+      }
+      batch.update(entryRef, {
+        ratingCount: FieldValue.increment(slice.length),
+        ratingSum: FieldValue.increment(slice.reduce((sum, e) => sum + e.stars, 0)),
+      });
+      await batch.commit();
+      result.published += slice.length;
+    } catch (err) {
+      result.failed += 1;
+      logger.warn(`${CONTEXT}: rating queue of a library entry failed:`, err);
     }
   }
   logger.info(`${CONTEXT}: ${JSON.stringify(result)}`);

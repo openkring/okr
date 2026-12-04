@@ -33,6 +33,10 @@ const seed = (): Store => ({
   'uhu-reports/rep1': { tenants: ['uhu'], target: 'rating', targetKey: 'rt1', state: 'open' },
   'uhu-reports/rep2': { tenants: ['uhu'], target: 'rating', targetKey: 'rt1', state: 'open' },
   'uhu-reports/rep3': { tenants: ['uhu'], target: 'helper', targetKey: 'helperP', state: 'open' },
+  'uhu-library/e1': { tenants: ['uhu'], state: 'published', isArchived: false, thanksCount: 2, ratingCount: 3, ratingSum: 12 },
+  'uhu-reports/rep4': { tenants: ['uhu'], target: 'entry', targetKey: 'e1', state: 'open' },
+  'uhu-ratings/rt2': { tenants: ['uhu'], helperKey: '', entryKey: 'e1', stars: 1, isArchived: false },
+  'uhu-reports/rep5': { tenants: ['uhu'], target: 'rating', targetKey: 'rt2', state: 'open' },
 });
 const moderate = (uid: string, data: Record<string, unknown>) => handleModerateUhu({ auth: { uid }, data } as never);
 
@@ -79,5 +83,22 @@ describe('moderateUhu', () => {
   it('refuses a non-operator, even one whose club has UHU on', async () => {
     expect(await refusal(moderate('member', { reportKey: 'rep1', target: 'rating', targetKey: 'rt1', action: 'hide' }))).toMatchObject({ code: 'permission-denied' });
     expect(store['uhu-reports/rep1']['state']).toBe('open');
+  });
+  it('moderate hides an entry: state hidden, counters untouched, not archived', async () => {
+    expect(await moderate('op', { reportKey: 'rep4', target: 'entry', targetKey: 'e1', action: 'hide' })).toEqual({ ok: true });
+    expect(store['uhu-library/e1']).toMatchObject({ state: 'hidden', isArchived: false, thanksCount: 2, ratingCount: 3, ratingSum: 12 });
+    expect(store['uhu-reports/rep4']['state']).toBe('resolved');
+  });
+
+  it('dismisses an entry report without touching the entry', async () => {
+    await moderate('op', { reportKey: 'rep4', action: 'dismiss' });
+    expect(store['uhu-library/e1']['state']).toBe('published');
+    expect(store['uhu-reports/rep4']['state']).toBe('resolved');
+  });
+  it('hiding an entry rating moves the entry counters back, not a helper\'s', async () => {
+    await moderate('op', { reportKey: 'rep5', action: 'hide' });
+    expect(store['uhu-ratings/rt2']['isArchived']).toBe(true);
+    expect(store['uhu-library/e1']).toMatchObject({ ratingCount: 2, ratingSum: 11 });
+    expect(store['uhu-helpers/helperP']).toMatchObject({ ratingCount: 3, ratingSum: 12 });
   });
 });

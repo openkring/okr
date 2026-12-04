@@ -2158,6 +2158,26 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
 
+  {
+    // A library entry (video or guide, phase B of spec 1.188 §10) the subject wrote: `authorPersonKey` /
+    // `authorName` name the author. Exported in full (it is the author's own work). On erasure the entry is
+    // archived (out of every list), `authorName` becomes the erasure pseudonym and `authorPersonKey` is cleared —
+    // the readers' thanks and ratings stay with the archived entry, they name nobody. Entries are 1LS
+    // (tenants exactly ['uhu']); `matches` keeps the shared scope like the other UHU rows.
+    collection: 'uhu-library',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',   // the author's own contribution to the shared library, not the club's
+    find: (c: SubjectCtx) => db().collection('uhu-library').where('authorPersonKey', '==', c.personKey),
+    tenantScope: 'none',
+    matches: (doc, c) => ((doc.get('tenants') as string[] | undefined) ?? []).some((t) => t === 'uhu' || t === c.tenantId),
+    onExport: 'full',
+    onErasure: 'anonymize',
+    anonymizeFields: ['authorPersonKey', 'authorName'],
+    recomputeDerived: () => ({ isArchived: true }),
+    retention: CLUB_RECORD,
+  },
+
   // ─────────────────────────── contacts mirror (spec 1.159) ───────────────────────────
   {
     // the admin's app password for the CardDAV book: doc id = sha256(token), never the token
@@ -2264,8 +2284,6 @@ export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: Subject
 //   not cleaned up when the listing is erased (phase A): no row reaches them, they stay in the album and storage.
 // not personal data: uhu-rated — functions-only «already rated» markers: an empty document under
 //   sha256(requestKey + secret). No time, no key, no person: nobody without the secret can tell which request it marks.
-// gap: uhu-library — the library of videos and guides (phase B, 1.188): `authorPersonKey` / `authorName` name the
-//   author. Phase A writes none; add a row (anonymise the author fields) with phase B.
 // gap: marketplace-placement — the private/placement sub-document of a listing (phase C, `takerName`) has no row
 //   yet; phase A writes none. Add one (anonymise `takerName`) with phase C.
 // not personal data: marketplace-boards — a board's name, kinds and settings (1.183); no author or subject field.

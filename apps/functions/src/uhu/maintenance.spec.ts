@@ -75,7 +75,8 @@ describe('runUhuMaintenance', () => {
     const ratings = Object.entries(store).filter(([k]) => k.startsWith('uhu-ratings/')).map(([, v]) => v);
     expect(ratings).toHaveLength(2);
     for (const r of ratings) {
-      expect(Object.keys(r).sort()).toEqual(['helperKey', 'isArchived', 'month', 'stars', 'tenants', 'text', 'topicKey']);
+      expect(Object.keys(r).sort()).toEqual(['entryKey', 'helperKey', 'isArchived', 'month', 'stars', 'tenants', 'text', 'topicKey']);
+      expect(r['entryKey']).toBe('');
       expect(r['tenants']).toEqual(['uhu']);
     }
     expect(ratings.map((r) => r['stars']).sort()).toEqual([3, 5]);
@@ -114,5 +115,54 @@ describe('runUhuMaintenance', () => {
     await runUhuMaintenance(NOW);
     const ratings = Object.entries(store).filter(([k]) => k.startsWith('uhu-ratings/')).map(([, v]) => v);
     expect(ratings.map((r) => r['tenants'])).toEqual([['scs']]);
+  });
+  describe('library entry ratings (phase B)', () => {
+    const entryQueued = (entryKey: string, stars: number, queuedAt: string) => ({ entryKey, stars, text: `e${stars}`, month: '2026-12', topicKey: 'calendar', queuedAt });
+    const entry = (extra: Record<string, unknown> = {}) => ({ tenants: ['uhu'], state: 'published', isArchived: false, authorPersonKey: 'authP', thanksCount: 0, ratingCount: 1, ratingSum: 5, ...extra });
+    const published = () => Object.entries(store).filter(([k]) => k.startsWith('uhu-ratings/')).map(([, v]) => v);
+
+    it('maintenance publishes two entry ratings and moves the counters', async () => {
+      store['uhu-library/e1'] = entry();
+      store['uhu-rating-queue/q1'] = entryQueued('e1', 4, '20261210');
+      store['uhu-rating-queue/q2'] = entryQueued('e1', 2, '20261210');
+      expect(await runUhuMaintenance(NOW)).toMatchObject({ published: 2 });
+      const ratings = published();
+      expect(ratings).toHaveLength(2);
+      for (const r of ratings) {
+        expect(r).toMatchObject({ tenants: ['uhu'], helperKey: '', entryKey: 'e1', month: '2026-12', topicKey: 'calendar', isArchived: false });
+      }
+      expect(ratings.map((r) => r['stars']).sort()).toEqual([2, 4]);
+      expect(store['uhu-library/e1']).toMatchObject({ ratingCount: 3, ratingSum: 11 });
+      expect(store['uhu-helpers/helperP']).toMatchObject({ ratingCount: 1, ratingSum: 4 });
+      expect(Object.keys(store).filter((k) => k.startsWith('uhu-rating-queue/'))).toHaveLength(0);
+    });
+
+    it('keeps a single fresh entry rating queued, apart from the helper queue', async () => {
+      store['uhu-library/e1'] = entry();
+      store['uhu-rating-queue/q1'] = entryQueued('e1', 4, '20261210');
+      store['uhu-rating-queue/h1'] = queued('helperP', 5, '20261210');
+      await runUhuMaintenance(NOW);
+      expect(published()).toHaveLength(0);
+      expect(store['uhu-rating-queue/q1']).toBeDefined();
+      expect(store['uhu-library/e1']).toMatchObject({ ratingCount: 1, ratingSum: 5 });
+    });
+
+    it('discards the queue of a hidden, archived or missing entry', async () => {
+      store['uhu-library/hid'] = entry({ state: 'hidden' });
+      store['uhu-library/arc'] = entry({ isArchived: true });
+      store['uhu-rating-queue/a'] = entryQueued('hid', 5, '20261201');
+      store['uhu-rating-queue/b'] = entryQueued('arc', 5, '20261201');
+      store['uhu-rating-queue/c'] = entryQueued('gone', 5, '20261201');
+      expect(await runUhuMaintenance(NOW)).toMatchObject({ published: 0, discarded: 3 });
+      expect(store['uhu-library/hid']).toMatchObject({ ratingCount: 1, ratingSum: 5 });
+    });
+
+    it('keeps the queue of a withdrawn (draft) entry until it is published again', async () => {
+      store['uhu-library/e1'] = entry({ state: 'draft' });
+      store['uhu-rating-queue/q1'] = entryQueued('e1', 4, '20261201');
+      store['uhu-rating-queue/q2'] = entryQueued('e1', 3, '20261201');
+      expect(await runUhuMaintenance(NOW)).toMatchObject({ published: 0, discarded: 0 });
+      expect(Object.keys(store).filter((k) => k.startsWith('uhu-rating-queue/'))).toHaveLength(2);
+    });
   });
 });

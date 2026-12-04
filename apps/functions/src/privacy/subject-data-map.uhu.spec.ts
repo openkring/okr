@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SUBJECT_DATA_MAP, resolveDocs } from './subject-data-map';
 import { NON_PERSONAL_COLLECTIONS } from './audit/allowlist';
+import { anonymizePatch } from './erasure-execute';
 
 // Users help users (spec 1.188 §13/§14): the rows beyond the three main collections.
 const REQUESTS: Record<string, { id: string; tenants: string[]; contact: boolean }[]> = {
@@ -25,6 +26,7 @@ vi.mock('firebase-admin/firestore', () => {
   return {
     getFirestore: () => ({ collection: (n: string) => new Q(n), collectionGroup: (n: string) => new Q(n) }),
     FieldPath: { documentId: () => '__name__' },
+    FieldValue: { delete: () => ({ t: 'delete' }) },
     Filter: { where: (f: string, op: string, v: unknown) => ({ t: 'where', f, op, v }), or: (...c: unknown[]) => ({ t: 'or', c }), and: (...c: unknown[]) => ({ t: 'and', c }) },
   };
 });
@@ -74,5 +76,18 @@ describe('UHU rows', () => {
     expect(row('uhu-requests')?.anonymizeArrayItems).toBeUndefined();
     expect(row('uhu-requests')?.anonymizeFields).toEqual(['requesterPersonKey', 'requesterName', 'requesterTenant', 'description']);
   });
+  it('erasure archives the author\'s entries, pseudonymises authorName and exports them in full (phase B)', () => {
+    const e = row('uhu-library');
+    expect(e).toBeDefined();
+    expect(e?.onExport).toBe('full');
+    expect(e?.onErasure).toBe('anonymize');
+    expect(NON_PERSONAL_COLLECTIONS.has('uhu-library')).toBe(false);
+    const q = e?.find(CTX) as unknown as { preds: unknown[][] };
+    expect(q.preds[0]).toEqual(['authorPersonKey', '==', 'PK']);
+    const data: Record<string, unknown> = { tenants: ['uhu'], authorPersonKey: 'PK', authorName: 'Anna A.', title: 'Serie anlegen', state: 'published', isArchived: false };
+    const doc = { id: 'e1', get: (f: string) => data[f], data: () => data } as never;
+    const patch = anonymizePatch(e!, doc, CTX, 'Gelöschtes Mitglied #ab12cd34', '20261215120000');
+    expect(patch).toMatchObject({ authorPersonKey: '', authorName: 'Gelöschtes Mitglied #ab12cd34', isArchived: true });
+    expect(patch).not.toHaveProperty('title');
+  });
 });
-

@@ -1,10 +1,13 @@
 // apps/functions/src/uhu/moderate.ts
 //
 // moderateUhu (spec 1.188 §16): the operator resolves a report. `hide` archives the reported helper profile,
-// request or rating; hiding a rating also takes it out of the helper's `ratingCount` / `ratingSum` — once,
+// request or rating; hiding a rating also takes it out of the helper's (or, for a library entry rating, the entry's)
+// `ratingCount` / `ratingSum` — once,
 // in the same transaction, and only when the rating was still visible (a second report on the same rating
 // changes no counter). `dismiss` only resolves. The target is the REPORT's, read here; a client that names
 // another target is refused. An already resolved report is a no-op.
+// A library entry (target 'entry', phase B) is hidden by `state: 'hidden'`, not archived: the author can still
+// see it, cannot set it back to published (rules), and its thanks / rating counters stay untouched.
 // Authorization is `checkOperatorTenant` only — no `requireUhuCaller`: moderation is an operator duty and
 // must not depend on the operator tenant enabling UHU or on the operator having a personKey.
 
@@ -13,7 +16,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { checkOperatorTenant } from '@okr/shared-util-functions';
 import {
-  UhuHelperCollection, UhuRatingCollection, UhuReportCollection, UhuRequestCollection, type UhuReportTarget,
+  UhuHelperCollection, UhuLibraryCollection, UhuRatingCollection, UhuReportCollection, UhuRequestCollection, type UhuReportTarget,
 } from '@okr/shared-models';
 
 import { checkRateLimit } from '../matrix-simple/shared';
@@ -24,6 +27,7 @@ const COLLECTION_OF: Record<UhuReportTarget, string> = {
   helper: UhuHelperCollection,
   request: UhuRequestCollection,
   rating: UhuRatingCollection,
+  entry: UhuLibraryCollection,
 };
 
 export async function handleModerateUhu(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
@@ -51,14 +55,20 @@ export async function handleModerateUhu(request: CallableRequest<Record<string, 
     if (action === 'hide' && COLLECTION_OF[target] && targetKey && !targetKey.includes('/')) {
       const targetRef = db.collection(COLLECTION_OF[target]).doc(targetKey);
       const targetDoc = (await tx.get(targetRef)).data();
-      if (targetDoc && targetDoc['isArchived'] !== true) {
+      if (target === 'entry') {
+        if (targetDoc && targetDoc['state'] !== 'hidden') tx.update(targetRef, { state: 'hidden' });
+      } else if (targetDoc && targetDoc['isArchived'] !== true) {
         if (target === 'rating') {
+          // a helper rating moves the helper's counters back, a library entry rating (phase B) the entry's
+          const entryKey = String(targetDoc['entryKey'] ?? '');
           const helperKey = String(targetDoc['helperKey'] ?? '');
-          const helperRef = helperKey ? db.collection(UhuHelperCollection).doc(helperKey) : undefined;
-          const helperExists = helperRef ? (await tx.get(helperRef)).exists : false;
+          const ownerRef = entryKey && !entryKey.includes('/')
+            ? db.collection(UhuLibraryCollection).doc(entryKey)
+            : helperKey && !helperKey.includes('/') ? db.collection(UhuHelperCollection).doc(helperKey) : undefined;
+          const ownerExists = ownerRef ? (await tx.get(ownerRef)).exists : false;
           const stars = Number(targetDoc['stars']) || 0;
-          if (helperRef && helperExists) {
-            tx.update(helperRef, { ratingCount: FieldValue.increment(-1), ratingSum: FieldValue.increment(-stars) });
+          if (ownerRef && ownerExists) {
+            tx.update(ownerRef, { ratingCount: FieldValue.increment(-1), ratingSum: FieldValue.increment(-stars) });
           }
         }
         tx.update(targetRef, { isArchived: true });

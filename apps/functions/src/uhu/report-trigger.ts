@@ -21,7 +21,7 @@ import { bestEffort, MAIL_SECRETS, REGION } from './shared';
 const FN = 'onUhuReportCreated';
 const MODERATION_PATH = UHU_MODERATION_URL;
 
-const TARGET_LABEL: Record<string, string> = { helper: 'ein Profil', request: 'eine Anfrage', rating: 'eine Bewertung' };
+const TARGET_LABEL: Record<string, string> = { helper: 'ein Profil', request: 'eine Anfrage', rating: 'eine Bewertung', entry: 'ein Beitrag in der Bibliothek' };
 
 /** Person keys of the operator admins, from `users` (the `roles.admin` equality needs no composite index). */
 export async function operatorAdminPersonKeys(): Promise<string[]> {
