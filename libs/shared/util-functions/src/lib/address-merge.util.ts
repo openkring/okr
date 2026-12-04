@@ -1,10 +1,11 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
 
-import { AddressCollection, AddressModel } from '@okr/shared-models';
+import { AddressCollection, AddressModel, TrainerProfileCollection } from '@okr/shared-models';
 import { addressIdentity, planAddressMerge, type AddressMergeGroup, type MergeRow } from '@okr/shared-util-core';
 
 import { parseParentKey } from './address.util';
+import { chunk } from './general.util';
 
 /**
  * Spec 1.193 §5.2: should a write to an address trigger a duplicate merge? Only when the row is
@@ -51,9 +52,34 @@ export function restrictMergePatch(
   };
 }
 
+/** The trainer-profile fields that hold an address okey; a merge must never delete a row they name. */
+export const TRAINER_ADDRESS_REF_FIELDS = ['postalAddressKey', 'bankAddressKey'] as const;
+
+/** Firestore's limit for the values of one `in` filter. */
+const IN_QUERY_LIMIT = 30;
+
+/**
+ * The loser okeys a trainer profile references (spec 1.193 §5.2, same rule as the cleanup script):
+ * a group with any of them is skipped, never repointed.
+ */
+export function referencedLoserKeys(
+  loserKeys: readonly string[],
+  profiles: readonly Partial<Record<(typeof TRAINER_ADDRESS_REF_FIELDS)[number], unknown>>[],
+): string[] {
+  const referenced = new Set<string>();
+  for (const profile of profiles) {
+    for (const field of TRAINER_ADDRESS_REF_FIELDS) {
+      const key = profile[field];
+      if (typeof key === 'string' && loserKeys.includes(key)) referenced.add(key);
+    }
+  }
+  return loserKeys.filter((key) => referenced.has(key));
+}
+
 /**
  * Merges the live rows of one parent that share `identity` into the oldest one (spec 1.193 §5.2):
  * writes the planner's patch onto the survivor and deletes the losers, in one transaction.
+ * A group whose loser a trainer profile references is skipped (logged with keys only).
  * `ownKey` (the row that triggered the call, when known) must be part of the group, otherwise
  * nothing is done. Logs keys and counts only, never a value, name or note.
  */
@@ -81,6 +107,17 @@ export async function mergeDuplicateAddresses(
     );
     if (!group) return undefined;
 
+    // a loser a trainer profile points at must survive: skip the group, as the cleanup script does
+    const profiles: Partial<Record<(typeof TRAINER_ADDRESS_REF_FIELDS)[number], unknown>>[] = [];
+    for (const field of TRAINER_ADDRESS_REF_FIELDS) {
+      for (const keys of chunk(group.loserKeys, IN_QUERY_LIMIT)) {
+        const refSnap = await tx.get(firestore.collection(TrainerProfileCollection).where(field, 'in', keys));
+        refSnap.docs.forEach((d) => profiles.push(d.data()));
+      }
+    }
+    const referenced = referencedLoserKeys(group.loserKeys, profiles);
+    if (referenced.length > 0) return { skipped: { survivorKey: group.survivorKey, referenced } };
+
     const survivor = rows.find((r) => r.okey === group.survivorKey);
     const patch = restrictMergePatch(group.patch, survivor?.address ?? {}, allowed);
     const previous = new Set(survivor?.address.tenants ?? []);
@@ -89,6 +126,15 @@ export async function mergeDuplicateAddresses(
     return { group, tenantsAdded: patch.tenants.filter((t) => !previous.has(t)) };
   });
   if (!result) return undefined;
+  if ('skipped' in result) {
+    logger.warn('address-merge skipped: loser referenced by a trainer profile', {
+      parentKey,
+      channel: identity.split('|')[0],
+      survivorKey: result.skipped.survivorKey,
+      referencedLoserKeys: result.skipped.referenced,
+    });
+    return undefined;
+  }
 
   const { group, tenantsAdded } = result;
   logger.info('address-merge', {
