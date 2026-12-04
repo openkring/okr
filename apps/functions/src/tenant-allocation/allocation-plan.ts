@@ -112,14 +112,15 @@ export function buildAllocationPlan(req: AllocationRequest): AllocationPlan {
   }
 
   const push = (collection: AllocationCollection, doc: AllocationDoc): void => {
+    if (!isActionable(doc, req) || wouldEmpty(doc, req)) {
+      rejections.push({ okey: doc.okey, reason: 'notVisibleToActor' });
+      return;
+    }
+    // Only rows the actor can see are checked, so the reason never leaks hidden provenance.
     // Only addresses carry provenance. A legacy row without `collectedBy` counts as collected
     // by all its tenants, so a revoke leaves it alone (conservative, D-TA-3).
     if (req.direction === 'revoke' && doc.parentKey !== '' && collectedTenants(doc).includes(req.targetTenantId)) {
       rejections.push({ okey: doc.okey, reason: 'collectedByTarget' });
-      return;
-    }
-    if (!isActionable(doc, req) || wouldEmpty(doc, req)) {
-      rejections.push({ okey: doc.okey, reason: 'notVisibleToActor' });
       return;
     }
     if (!needsWrite(doc, req)) return;

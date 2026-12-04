@@ -105,6 +105,12 @@ describe('buildAllocationPlan — revoke respects collectedBy (spec 1.193)', () 
     expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'collectedByTarget' }]);
   });
 
+  it('does not reveal provenance of a row the actor cannot see', () => {
+    const plan = revoke(doc('a1', ['kring', TARGET], 'person.p1', [TARGET]));
+    expect(plan.writes).toEqual([]);
+    expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'notVisibleToActor' }]);
+  });
+
   it('removes an address that was only granted to the target', () => {
     const plan = revoke(doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR]));
     expect(plan.rejections).toEqual([]);
@@ -149,7 +155,7 @@ describe('buildAllocationPlan — revoke', () => {
       avatars: [],
       selectedAddressKeys: ['a1'],
     });
-    expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'collectedByTarget' }]);
+    expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'notVisibleToActor' }]);
     expect(plan.writes.map(w => w.okey)).toEqual(['p1']);
   });
 
