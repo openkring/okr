@@ -66,7 +66,7 @@ describe('backup key', () => {
     const ctx = await setup();
     const requester = (await createAccountKeys()).keyset;
     const s = await release(ctx, 0, requester);
-    await expect(combineBackupKey({ shares: [s], publicKey: ctx.backup.publicKey })).rejects.toBeDefined();
+    await expectKind(combineBackupKey({ shares: [s], publicKey: ctx.backup.publicKey }), 'verify');
   });
 
   it('shares of another backup key do not combine', async () => {
@@ -128,7 +128,8 @@ describe('backup key', () => {
     });
     const newTrustees = await Promise.all(['n0', 'n1'].map(async (personKey) => ({ personKey, keyset: (await createAccountKeys()).keyset })));
     const { next, rewrapped } = await reshareBackupKey({
-      oldPrivate: oldPriv, recoveryShares: [{ vaultDocKey: V, share }],
+      oldPrivate: oldPriv, oldPublicKey: ctx.backup.publicKey, oldBackupKeyId: ctx.backup.backupKeyId,
+      recoveryShares: [{ vaultDocKey: V, share, expectedEpoch: 3, granterSigningKey: ctx.dealer.publicKeys.signing }],
       newTrustees: newTrustees.map((t) => ({ personKey: t.personKey, publicKeys: t.keyset.publicKeys })),
       threshold: 2, dealer: ctx.dealer, dealerPersonKey: 'dealer', tenantId: T,
     });
@@ -145,6 +146,77 @@ describe('backup key', () => {
     const opened = await unwrapWith(newPriv, rewrapped[0].share.wrapped, vaultAad({ tenantId: T, vaultKey: V, slot: 'share:_recovery', keyEpoch: 3 }));
     expect(Array.from(opened)).toEqual(Array.from(vk));
     // the old key no longer opens the re-wrapped share
-    await expect(unwrapWith(oldPriv, rewrapped[0].share.wrapped, vaultAad({ tenantId: T, vaultKey: V, slot: 'share:_recovery', keyEpoch: 3 }))).rejects.toBeDefined();
+    await expectKind(unwrapWith(oldPriv, rewrapped[0].share.wrapped, vaultAad({ tenantId: T, vaultKey: V, slot: 'share:_recovery', keyEpoch: 3 })), 'decrypt');
+  });
+
+  describe('reshare input checks', () => {
+    async function prep() {
+      const ctx = await setup();
+      const requester = (await createAccountKeys()).keyset;
+      const oldPrivate = await combineBackupKey({
+        shares: await Promise.all([0, 1].map((i) => release(ctx, i, requester))),
+        publicKey: ctx.backup.publicKey,
+      });
+      const mk = (granter = ctx.dealer, keyId = ctx.backup.backupKeyId, pub = ctx.backup.publicKey, epoch = 3) =>
+        grantRecoveryShare({
+          vaultKey: createVaultKey(), backupPublicKey: pub, backupKeyId: keyId,
+          granter, granterPersonKey: 'dealer', tenantId: T, vaultDocKey: V, keyEpoch: epoch,
+        });
+      const nt = await Promise.all(['n0', 'n1'].map(async (personKey) => ({ personKey, publicKeys: (await createAccountKeys()).keyset.publicKeys })));
+      const run = (share: Awaited<ReturnType<typeof mk>>, over: { expectedEpoch?: number; oldPrivate?: CryptoKey } = {}) =>
+        reshareBackupKey({
+          oldPrivate: over.oldPrivate ?? oldPrivate, oldPublicKey: ctx.backup.publicKey, oldBackupKeyId: ctx.backup.backupKeyId,
+          recoveryShares: [{ vaultDocKey: V, share, expectedEpoch: over.expectedEpoch ?? 3, granterSigningKey: ctx.dealer.publicKeys.signing }],
+          newTrustees: nt, threshold: 2, dealer: ctx.dealer, dealerPersonKey: 'dealer', tenantId: T,
+        });
+      return { mk, run };
+    }
+
+    it('rejects a forged recovery share signed by an outsider', async () => {
+      const { mk, run } = await prep();
+      const outsider = (await createAccountKeys()).keyset;
+      await expectKind(run(await mk(outsider)), 'verify');
+    });
+
+    it('rejects a share of another backupKeyId', async () => {
+      const { mk, run } = await prep();
+      await expectKind(run(await mk(undefined, 'other-id')), 'verify');
+    });
+
+    it('rejects a share at an old epoch', async () => {
+      const { mk, run } = await prep();
+      await expectKind(run(await mk(undefined, undefined, undefined, 2)), 'verify');
+    });
+
+    it('rejects an oldPrivate that does not match oldPublicKey', async () => {
+      const { mk, run } = await prep();
+      const random = (await createAccountKeys()).keyset.identity.privateKey;
+      await expectKind(run(await mk(), { oldPrivate: random }), 'verify');
+    });
+  });
+
+  it('rejects duplicate trustees', async () => {
+    const dealer = (await createAccountKeys()).keyset;
+    const t = (await createAccountKeys()).keyset.publicKeys;
+    await expectKind(
+      createBackupKey({
+        trustees: [{ personKey: 'a', publicKeys: t }, { personKey: 'a', publicKeys: t }, { personKey: 'b', publicKeys: t }],
+        threshold: 2, dealer, dealerPersonKey: 'dealer', tenantId: T,
+      }),
+      'format',
+    );
+  });
+
+  it('rejects an approval replayed into another tenant', async () => {
+    const ctx = await setup();
+    const requester = (await createAccountKeys()).keyset;
+    const approval = await releaseShareTo({
+      myShare: ctx.backup.trusteeShares['tr0'], me: ctx.trustees[0].keyset, myPersonKey: 'tr0', requester: requester.publicKeys,
+      dealerSigningKey: ctx.dealer.publicKeys.signing, tenantId: T, requestKey: 'req1',
+    });
+    await expectKind(
+      openRecoveryApproval({ approval, me: requester, requestKey: 'req1', tenantId: 't2', trusteeSigningKey: ctx.trustees[0].keyset.publicKeys.signing }),
+      'verify',
+    );
   });
 });
