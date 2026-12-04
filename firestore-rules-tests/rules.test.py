@@ -2046,6 +2046,21 @@ field_cases = [
      [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t1")], C),
     ("1.195 contentAdmin C LIST listItems listKey sL + groupKey gList + tenants t2 -> DENY", False, "listItems",
      [("listKey", "EQUAL", "sL"), ("groupKey", "EQUAL", "gList"), ("tenants", "ARRAY_CONTAINS", "t2")], C),
+    # final review 1.192 M6: CaleventStore's e-mail lookup (calevent.store.ts) — getSystemQuery + addressChannel
+    # + `parentKey in [person.…]`, as privileged / memberAdmin. An `in` list naming a prospect key must still be
+    # refused for them (prospect addresses are admin-only, F2).
+    ("1.192 userP(privileged) LIST addresses parentKey in [person.pO, person.pA] -> ALLOW", True, "addresses",
+     [("isArchived", "EQUAL", False), ("tenants", "ARRAY_CONTAINS_ANY", ["t1", "system"]), ("addressChannel", "EQUAL", "email"),
+      ("parentKey", "IN", ["person.pO", "person.pA"])], P),
+    ("1.192 userM(memberAdmin) LIST addresses parentKey in [person.pO, person.pA] -> ALLOW", True, "addresses",
+     [("isArchived", "EQUAL", False), ("tenants", "ARRAY_CONTAINS_ANY", ["t1", "system"]), ("addressChannel", "EQUAL", "email"),
+      ("parentKey", "IN", ["person.pO", "person.pA"])], M),
+    ("1.192 userP(privileged) LIST addresses parentKey in [person.pO, prospect.pr1] -> DENY", False, "addresses",
+     [("isArchived", "EQUAL", False), ("tenants", "ARRAY_CONTAINS_ANY", ["t1", "system"]), ("addressChannel", "EQUAL", "email"),
+      ("parentKey", "IN", ["person.pO", "prospect.pr1"])], P),
+    ("1.192 userM(memberAdmin) LIST addresses parentKey in [person.pO, prospect.pr1] -> DENY", False, "addresses",
+     [("isArchived", "EQUAL", False), ("tenants", "ARRAY_CONTAINS_ANY", ["t1", "system"]), ("addressChannel", "EQUAL", "email"),
+      ("parentKey", "IN", ["person.pO", "prospect.pr1"])], M),
 ]
 
 

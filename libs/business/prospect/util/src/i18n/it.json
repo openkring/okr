@@ -69,7 +69,8 @@
     "activity": "Non è stato possibile salvare la voce.",
     "contact": "Non è stato possibile salvare il dato di contatto.",
     "newsletter_no_group": "Questa newsletter non è più disponibile.",
-    "newsletter_article": "Uno degli articoli scelti non è più disponibile. Deselezionalo e riprova."
+    "newsletter_article": "Uno degli articoli scelti non è più disponibile. Deselezionalo e riprova.",
+    "newsletter_not_allowed": "Solo gli admin di Kring possono preparare una newsletter."
   },
   "form": {
     "title_new": "Nuovo interessato",

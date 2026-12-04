@@ -287,7 +287,7 @@ export function enrichmentChoice(rows: EnrichmentRow[]): EnrichmentChoice {
 }
 
 /** Which plain message a failed agent call gets. */
-export type AgentErrorKind = 'quota' | 'not_allowed' | 'website' | 'url' | 'no_email' | 'no_group' | 'other';
+export type AgentErrorKind = 'quota' | 'not_allowed' | 'article' | 'website' | 'url' | 'no_email' | 'no_group' | 'other';
 
 /**
  * Maps a callable error (code with or without the `functions/` prefix, plus `details.reason`) to a
@@ -299,13 +299,15 @@ export type AgentErrorKind = 'quota' | 'not_allowed' | 'website' | 'url' | 'no_e
  *   `unavailable` with one (unreachable): the site could not be read (website.ts);
  * - website op, `invalid-argument`: the address is missing or not valid;
  * - `unavailable` without a reason is the assistant itself being down (ops.ts), never the website;
- * - newsletter invitation, `failed-precondition` with reason `no-email` / `no-group` (invite.ts).
+ * - newsletter invitation, `failed-precondition` with reason `no-email` / `no-group` (invite.ts);
+ * - newsletter draft, `permission-denied` with reason `article`: a ticked article is not usable (ops.ts) — any
+ *   other refusal of the draft (not an admin, not the platform tenant) stays `not_allowed`.
  */
 export function agentErrorKind(code: string | undefined, op?: string, reason?: string): AgentErrorKind {
   const c = (code ?? '').replace(/^functions\//, '');
   const website = op === 'enrichFromWebsite';
   if (c === 'resource-exhausted') return 'quota';
-  if (c === 'permission-denied') return 'not_allowed';
+  if (c === 'permission-denied') return op === 'draftNewsletter' && reason === 'article' ? 'article' : 'not_allowed';
   if (c === 'failed-precondition' && reason === 'no-email') return 'no_email';
   if (c === 'failed-precondition' && reason === 'no-group') return 'no_group';
   if (c === 'failed-precondition') return website && !!reason ? 'website' : 'not_allowed';

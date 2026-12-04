@@ -69,7 +69,8 @@
     "activity": "Der Eintrag konnte nicht gespeichert werden.",
     "contact": "Die Kontaktangabe konnte nicht gespeichert werden.",
     "newsletter_no_group": "Dieser Newsletter ist nicht mehr verfügbar.",
-    "newsletter_article": "Ein gewählter Artikel ist nicht mehr verfügbar. Wähle ihn ab und versuch es nochmals."
+    "newsletter_article": "Ein gewählter Artikel ist nicht mehr verfügbar. Wähle ihn ab und versuch es nochmals.",
+    "newsletter_not_allowed": "Einen Newsletter entwerfen können nur die Admins von Kring."
   },
   "form": {
     "title_new": "Neuer Interessent",

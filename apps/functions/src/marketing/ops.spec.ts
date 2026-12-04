@@ -287,6 +287,21 @@ describe('marketingAgent op draftNewsletter', () => {
     expect(deps.generate).not.toHaveBeenCalled();
   });
 
+  // final review 1.192 M3: the op drafts the platform's own newsletter from its own `kring` articles only
+  it('refuses an admin of another tenant, without the article reason, nothing counted', async () => {
+    const store = {
+      ...base(),
+      'groups/scsnl': { name: 'SCS News', kind: 'newsletter', isArchived: false, tenants: ['scs'] },
+      'sections/scs1': { type: 'article', tenants: ['scs'], isArchived: false, state: 'published', title: 'Regatta', content: { htmlContent: '<p>z</p>' } },
+    };
+    const { ops, deps } = setup({ store, user: { ...ADMIN, tenants: ['scs'] } });
+    const err = await ops['draftNewsletter'](req({ groupKey: 'scsnl', articleKeys: ['scs1'] })).catch((e) => e);
+    expect(err).toMatchObject({ code: 'permission-denied' });
+    expect(err.details?.reason).toBeUndefined();
+    expect(deps.checkWindow).not.toHaveBeenCalled();
+    expect(deps.generate).not.toHaveBeenCalled();
+  });
+
   it('refuses an unauthenticated call', async () => {
     const { ops } = setup({ store: base() });
     await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1'] }, null))).rejects.toMatchObject({ code: 'unauthenticated' });
@@ -315,7 +330,8 @@ describe('marketingAgent op draftNewsletter', () => {
 
   it.each(['foreign', 'hero', 'missing', 'draft'])('article "%s" (foreign tenant, not an article, unknown, unpublished) → permission-denied, no quota', async (key) => {
     const { ops, deps } = setup({ store: base() });
-    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1', key] }))).rejects.toMatchObject({ code: 'permission-denied' });
+    // M5: the client shows the article text only for this reason
+    await expect(ops['draftNewsletter'](req({ groupKey: 'nl1', articleKeys: ['a1', key] }))).rejects.toMatchObject({ code: 'permission-denied', details: { reason: 'article' } });
     expect(deps.checkWindow).not.toHaveBeenCalled();
     expect(deps.generate).not.toHaveBeenCalled();
   });

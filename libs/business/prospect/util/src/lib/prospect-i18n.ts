@@ -104,6 +104,7 @@ export const PROSPECT_I18N_KEYS = {
   newsletter_recently: PFX + 'newsletter.recently',
   newsletter_error_no_group: PFX + 'error.newsletter_no_group',
   newsletter_error_article: PFX + 'error.newsletter_article',
+  newsletter_error_not_allowed: PFX + 'error.newsletter_not_allowed',
   as_draft_newsletter: PFX + 'as.draft_newsletter',
   agent_title_newsletter: PFX + 'agent.title.newsletter',
   /** single braces: filled with `fill()`, `{n}` = most articles */

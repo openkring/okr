@@ -3,7 +3,7 @@
 // The ops of `marketingAgent` (spec 1.192 §6.1–§6.2). Each Gemini op returns a DRAFT; nothing is written
 // to the prospect or sent. Order per call:
 //   caller check (admin of the prospect's tenant, prospect not withdrawn/archived; `draftNewsletter`: admin
-//   of the tenant) → argument check (and the newsletter's group and articles)
+//   of the platform tenant `kring`) → argument check (and the newsletter's group and articles)
 //   → window quota (5 per 10 min per caller) → monthly count < 10 else resource-exhausted
 //   → work (website, Gemini) → on success incrementMonthlyCount → one `activities` audit doc.
 // A failure before or during the Gemini call is not counted. The audit doc carries the op and the
@@ -22,6 +22,7 @@ import { checkWindowQuota, getMonthlyCount, incrementMonthlyCount } from '../_ga
 import type { GatewayContext, WindowLimit } from '../_gateway/provider';
 import { OCR_MODEL } from '../ocr/gemini-extract';
 import { checkNewsletterGroup } from '../newsletter/signup';
+import { PLATFORM_TENANT } from '../business/shared';
 import { loadAdminCaller, loadAgentCaller, realCallerDeps, type AdminCaller, type CallerDeps } from './caller';
 import {
   articleSource, buildEnrichPrompt, buildFollowUpPrompt, buildNewsletterPrompt, buildSummaryPrompt, ENRICH_SCHEMA,
@@ -116,7 +117,7 @@ async function readNewsletterSources(db: Firestore, tenantId: string, keys: stri
     const tenants = data?.['tenants'];
     if (!data || data['type'] !== 'article' || data['state'] !== 'published' || data['isArchived'] === true
       || !Array.isArray(tenants) || !tenants.includes(tenantId)) {
-      throw new HttpsError('permission-denied', 'Dieser Artikel ist nicht verfügbar.');
+      throw new HttpsError('permission-denied', 'Dieser Artikel ist nicht verfügbar.', { reason: 'article' });
     }
     return articleSource(data);
   });
@@ -228,6 +229,8 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
     // articles are checked before the quota, so a bad request spends nothing.
     draftNewsletter: async (request: CallableRequest<{ groupKey?: unknown; hint?: unknown; articleKeys?: unknown }>): Promise<NewsletterDraft & QuotaLeft> => {
       const caller = await loadAdminCaller(request, deps);
+      // the platform's own newsletter from its own `kring` articles (spec 1.192 §9): another tenant's admin is refused
+      if (caller.tenantId !== PLATFORM_TENANT) throw new HttpsError('permission-denied', 'Nur für Admins von Kring.');
       const { groupKey, hint: rawHint, articleKeys: rawKeys } = request.data ?? {};
       if (typeof groupKey !== 'string' || !KEY.test(groupKey)) throw new HttpsError('invalid-argument', 'groupKey is required');
       if (rawHint !== undefined && rawHint !== null && typeof rawHint !== 'string') throw new HttpsError('invalid-argument', 'hint: text');

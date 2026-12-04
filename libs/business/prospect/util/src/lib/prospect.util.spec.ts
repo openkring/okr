@@ -225,6 +225,13 @@ describe('marketing agent helpers (spec 1.192 §6)', () => {
     expect(agentErrorKind(undefined)).toBe('other');
   });
 
+  // final review 1.192 M5: only the article refusal of draftNewsletter shows the article text
+  it('reads a permission-denied with reason article as an article refusal, without it as not allowed', () => {
+    expect(agentErrorKind('functions/permission-denied', 'draftNewsletter', 'article')).toBe('article');
+    expect(agentErrorKind('functions/permission-denied', 'draftNewsletter')).toBe('not_allowed');
+    expect(agentErrorKind('functions/permission-denied', 'summarize', 'article')).toBe('not_allowed');
+  });
+
   it('reads an unreadable website as a website error, never as «nicht möglich»', () => {
     for (const reason of ['blocked', 'too-large', 'content-type', 'robots']) {
       expect(agentErrorKind('functions/failed-precondition', 'enrichFromWebsite', reason)).toBe('website');

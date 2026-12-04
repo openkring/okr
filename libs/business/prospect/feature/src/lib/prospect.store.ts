@@ -498,7 +498,9 @@ export const ProspectStore = signalStore(
               console.error('ProspectStore.draftNewsletter: marketing agent call failed', error);
               // the newsletter's own texts: there is no prospect here
               const kind = error instanceof MarketingAgentError ? error.kind : 'other';
-              throw new Error(kind === 'not_allowed' ? store.i18n.newsletter_error_article()
+              // the article text only for the article refusal; not an admin / not the platform tenant reads plain «not allowed»
+              throw new Error(kind === 'article' ? store.i18n.newsletter_error_article()
+                : kind === 'not_allowed' ? store.i18n.newsletter_error_not_allowed()
                 : kind === 'no_group' ? store.i18n.newsletter_error_no_group() : agentMessage(kind));
             }
           },

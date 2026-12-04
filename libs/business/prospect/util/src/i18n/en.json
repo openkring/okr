@@ -69,7 +69,8 @@
     "activity": "The entry could not be saved.",
     "contact": "The contact detail could not be saved.",
     "newsletter_no_group": "This newsletter is no longer available.",
-    "newsletter_article": "One of the chosen articles is no longer available. Untick it and try again."
+    "newsletter_article": "One of the chosen articles is no longer available. Untick it and try again.",
+    "newsletter_not_allowed": "Only Kring's admins can draft a newsletter."
   },
   "form": {
     "title_new": "New prospect",

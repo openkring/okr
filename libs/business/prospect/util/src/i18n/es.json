@@ -69,7 +69,8 @@
     "activity": "No se pudo guardar la entrada.",
     "contact": "No se pudo guardar el dato de contacto.",
     "newsletter_no_group": "Este boletín ya no está disponible.",
-    "newsletter_article": "Uno de los artículos elegidos ya no está disponible. Desmárcalo y vuelve a intentarlo."
+    "newsletter_article": "Uno de los artículos elegidos ya no está disponible. Desmárcalo y vuelve a intentarlo.",
+    "newsletter_not_allowed": "Solo los administradores de Kring pueden preparar un boletín."
   },
   "form": {
     "title_new": "Nuevo interesado",
