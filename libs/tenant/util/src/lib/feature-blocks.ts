@@ -3753,6 +3753,7 @@ const uhu: FeatureBlock = {
     toolsMenuParent([
       { key: 'uhu', name: 'uhu', url: '/private/uhu', action: 'navigate', roleNeeded: 'registered', icon: 'help', label: '@item.uhu' },
       { key: 'uhu-requests', name: 'uhu-requests', url: '/private/uhu/requests', action: 'navigate', roleNeeded: 'registered', icon: 'chatbubbles', label: '@item.uhu-requests' },
+      { key: 'uhu-library', name: 'uhu-library', url: '/private/uhu/library', action: 'navigate', roleNeeded: 'registered', icon: 'library', label: '@item.uhu-library' },
     ]),
     { key: 'c-uhu', name: 'c-uhu', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'uhu-profile', name: 'uhu-profile', url: 'profile', action: 'call', roleNeeded: 'registered', icon: 'person', label: '@item.uhu-profile' },

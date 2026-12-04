@@ -2019,6 +2019,8 @@ const uhu: BlockRoutes = {
         { path: 'uhu/helpers', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuHelperList) },
         { path: 'uhu/requests', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestList) },
         { path: 'uhu/requests/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestPage) },
+        { path: 'uhu/library', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryList) },
+        { path: 'uhu/library/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryEntryPage) },
       ],
     },
   ],
