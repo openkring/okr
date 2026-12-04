@@ -1,4 +1,4 @@
-import { parsePhoneNumberFromString } from '@okr/shared-util-core';
+import { phoneKey } from '@okr/shared-util-core';
 
 import { VcardImportDraft } from './vcard-import-mapping';
 
@@ -57,20 +57,8 @@ function draftEmails(draft: VcardImportDraft): string[] {
     .map((a) => a.email.toLowerCase().trim());
 }
 
-/**
- * A phone number's E.164 form (`+41791234567`), default country CH, so `079 123 45 67`,
- * `+41791234567` and `0041 79 123 45 67` share one key. Undefined for a value that is not a
- * number: a label ("Zentrale"), a fragment ("+41 44" — two equal fragments would merge two
- * people), or anything the parser rejects.
- */
-export function phoneKey(value: string | undefined): string | undefined {
-  if (!value || (value.match(/\d/g) ?? []).length < 7) return undefined;
-  try {
-    return parsePhoneNumberFromString(value, 'CH')?.number || undefined;
-  } catch {
-    return undefined;
-  }
-}
+// moved to shared-util-core (spec 1.193); re-exported so existing importers keep compiling
+export { phoneKey };
 
 /** Two phone numbers are the same line. */
 export function phoneMatch(a: string, b: string): boolean {
