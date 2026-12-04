@@ -1,4 +1,5 @@
 import { ResponsibilityModel, VaultBackupKeyModel, VaultModel, VaultRecoveryModel } from '@okr/shared-models';
+import { generateSigningKeyPair, shareSigningBytes, signBytes } from '@okr/security-vault-util';
 import type { WrappedKey } from '@okr/shared-models';
 
 import {
@@ -19,6 +20,7 @@ import {
   recoveryTooOld,
   replaceBackupKeyRefusal,
   sanitizeResponsibility,
+  shareSignatureValid,
   VAULT_FILE_MAX_BYTES,
   RECOVERY_TTL_MS,
   type NewBackupKey,
@@ -100,6 +102,13 @@ describe('handler applies plan (membership trigger)', () => {
     expect(problems).toContain('validFrom/validTo malformed');
   });
 
+  it('a responsibility moved to another tenant removes every member (fix 2)', () => {
+    const v = vault({ memberPersonKeys: ['alice'] });
+    const { plan, problems } = membershipPlanFor(v, resp({ responsibleAvatar: person('alice') }), resp({ responsibleAvatar: person('alice'), tenants: ['other'] }), TODAY);
+    expect(membershipWrite(v, plan)).toEqual({ memberPersonKeys: [], handoverFrom: '', handoverUntil: '', deleteShares: ['alice'] });
+    expect(problems).toContain('responsibility of another tenant');
+  });
+
   it('no change writes nothing, and the recovery share is never deleted', () => {
     const v = vault({ memberPersonKeys: ['alice'] });
     expect(membershipWrite(v, { memberPersonKeys: ['alice'], deleteShares: [], handoverFrom: '', handoverUntil: '' })).toBeUndefined();
@@ -156,6 +165,13 @@ describe('nightly', () => {
     expect(nightlyVaultPlan(vault({ memberPersonKeys: ['bob'] }), over, TODAY).write?.deleteShares).toEqual(['bob']);
   });
 
+  it('an owner of another tenant counts as deleted: every member goes (fix 2)', () => {
+    const foreign = resp({ responsibleAvatar: person('bob'), tenants: ['other'] });
+    const p = nightlyVaultPlan(vault({ memberPersonKeys: ['bob'] }), foreign, TODAY);
+    expect(p.write).toEqual({ memberPersonKeys: [], handoverFrom: '', handoverUntil: '', deleteShares: ['bob'] });
+    expect(p.problems).toContain('responsibility of another tenant');
+  });
+
   it('a deleted responsibility removes every member', () => {
     expect(nightlyVaultPlan(vault({ memberPersonKeys: ['bob'] }), undefined, TODAY).write?.deleteShares).toEqual(['bob']);
   });
@@ -198,21 +214,56 @@ describe('fileUrl guard', () => {
   });
 });
 
-describe('endHandover guard (R2)', () => {
+describe('endHandover guard (R2, fix 1)', () => {
   const v = vault({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice', handoverUntil: '20261218', keyEpoch: 3 });
+  const granted = (grantedBy: string, keyEpoch = 3) => ({ keyEpoch, grantedBy });
 
-  it('lets the new holder with a current share end the window', () => {
-    expect(endHandoverRefusal(caller({ personKey: 'bob' }), v, 3)).toBeUndefined();
+  it('lets the new holder with a share granted by the outgoing holder or another member end the window', () => {
+    expect(endHandoverRefusal(caller({ personKey: 'bob' }), v, granted('alice'))).toBeUndefined();
+    const three = vault({ memberPersonKeys: ['bob', 'carol', 'alice'], handoverFrom: 'alice', handoverUntil: '20261218', keyEpoch: 3 });
+    expect(endHandoverRefusal(caller({ personKey: 'bob' }), three, granted('carol'))).toBeUndefined();
+  });
+  it('refuses a self-granted share', () => {
+    expect(endHandoverRefusal(caller({ personKey: 'bob' }), v, granted('bob'))?.message).toBe('a share you granted yourself does not confirm the handover');
+  });
+  it('refuses a share granted by a non-member or without a granter', () => {
+    expect(endHandoverRefusal(caller({ personKey: 'bob' }), v, granted('mallory'))?.message).toBe('share granted by a non-member');
+    expect(endHandoverRefusal(caller({ personKey: 'bob' }), v, { keyEpoch: 3 })?.message).toBe('share has no granter');
   });
   it('refuses the outgoing holder, a non-member, an old share and impersonation', () => {
-    expect(endHandoverRefusal(caller({ personKey: 'alice' }), v, 3)?.code).toBe('permission-denied');
-    expect(endHandoverRefusal(caller({ personKey: 'mallory' }), v, 3)?.code).toBe('permission-denied');
-    expect(endHandoverRefusal(caller({ personKey: 'bob' }), v, 2)?.code).toBe('permission-denied');
+    expect(endHandoverRefusal(caller({ personKey: 'alice' }), v, granted('bob'))?.code).toBe('permission-denied');
+    expect(endHandoverRefusal(caller({ personKey: 'mallory' }), v, granted('alice'))?.code).toBe('permission-denied');
+    expect(endHandoverRefusal(caller({ personKey: 'bob' }), v, granted('alice', 2))?.code).toBe('permission-denied');
     expect(endHandoverRefusal(caller({ personKey: 'bob' }), v, undefined)?.code).toBe('permission-denied');
-    expect(endHandoverRefusal(caller({ personKey: 'bob', impersonated: true }), v, 3)?.code).toBe('failed-precondition');
+    expect(endHandoverRefusal(caller({ personKey: 'bob', impersonated: true }), v, granted('alice'))?.code).toBe('failed-precondition');
   });
   it('refuses when there is no window', () => {
-    expect(endHandoverRefusal(caller({ personKey: 'bob' }), vault({ memberPersonKeys: ['bob'] }), 3)?.code).toBe('failed-precondition');
+    expect(endHandoverRefusal(caller({ personKey: 'bob' }), vault({ memberPersonKeys: ['bob'] }), granted('alice'))?.code).toBe('failed-precondition');
+  });
+});
+
+describe('shareSignatureValid (fix 1)', () => {
+  const at = { tenantId: T, vaultKey: 'v1', recipientPersonKey: 'bob', keyEpoch: 3 };
+  async function signedShare(priv: CryptoKey, over: Partial<typeof at> = {}) {
+    const a = { ...at, ...over };
+    const signature = await signBytes(priv, shareSigningBytes({ tenantId: a.tenantId, vaultDocKey: a.vaultKey, recipientPersonKey: a.recipientPersonKey, keyEpoch: a.keyEpoch, wrapped }));
+    return { wrapped, keyEpoch: a.keyEpoch, grantedBy: 'alice', signature };
+  }
+
+  it('accepts a share signed by its granter', async () => {
+    const granter = await generateSigningKeyPair();
+    const pub = await crypto.subtle.exportKey('jwk', granter.publicKey);
+    expect(await shareSignatureValid(pub, at, await signedShare(granter.privateKey))).toBe(true);
+  });
+  it('refuses a bad signature: another key, another recipient, a junk signature, no key', async () => {
+    const granter = await generateSigningKeyPair();
+    const other = await generateSigningKeyPair();
+    const pub = await crypto.subtle.exportKey('jwk', granter.publicKey);
+    expect(await shareSignatureValid(pub, at, await signedShare(other.privateKey))).toBe(false);
+    expect(await shareSignatureValid(pub, at, await signedShare(granter.privateKey, { recipientPersonKey: 'mallory' }))).toBe(false);
+    expect(await shareSignatureValid(pub, at, { wrapped, keyEpoch: 3, signature: 'c2ln' })).toBe(false);
+    expect(await shareSignatureValid(undefined, at, await signedShare(granter.privateKey))).toBe(false);
+    expect(await shareSignatureValid(pub, at, { keyEpoch: 3 })).toBe(false);
   });
 });
 
@@ -273,13 +324,15 @@ describe('replaceBackupKey guard (R18, R19)', () => {
     expect(replaceBackupKeyRefusal(args({ caller: caller({ personKey: 'tom' }) }))?.message).toBe('not a trustee');
     expect(replaceBackupKeyRefusal(args({ caller: caller({ impersonated: true }) }))?.code).toBe('failed-precondition');
   });
-  it('allows 1 to 10 distinct trustees and 1 <= threshold <= count', () => {
+  it('allows 2 to 10 distinct trustees and 2 <= threshold <= count (R22)', () => {
     const eleven = Array.from({ length: 11 }, (_, i) => `t${i}`);
     expect(replaceBackupKeyRefusal(args({ next: next({ trusteePersonKeys: eleven }), trusteeShares: trusteeShares(eleven) }))?.code).toBe('invalid-argument');
     expect(replaceBackupKeyRefusal(args({ next: next({ trusteePersonKeys: [] }), trusteeShares: {} }))?.code).toBe('invalid-argument');
     expect(replaceBackupKeyRefusal(args({ next: next({ trusteePersonKeys: ['tom', 'tom'] }) }))?.code).toBe('invalid-argument');
     expect(replaceBackupKeyRefusal(args({ next: next({ threshold: 3 }) }))?.message).toBe('threshold out of range');
     expect(replaceBackupKeyRefusal(args({ next: next({ threshold: 0 }) }))?.message).toBe('threshold out of range');
+    expect(replaceBackupKeyRefusal(args({ next: next({ threshold: 1 }) }))?.message).toBe('threshold out of range');
+    expect(replaceBackupKeyRefusal(args({ next: next({ trusteePersonKeys: ['alice'], threshold: 1 }), trusteeShares: trusteeShares(['alice']) }))?.message).toBe('threshold out of range');
     const ten = Array.from({ length: 10 }, (_, i) => `t${i}`);
     expect(replaceBackupKeyRefusal(args({ next: next({ trusteePersonKeys: ten, threshold: 10 }), trusteeShares: trusteeShares(ten) }))).toBeUndefined();
   });

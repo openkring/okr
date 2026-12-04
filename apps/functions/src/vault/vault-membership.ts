@@ -11,7 +11,7 @@ import { ResponsibilityCollection, ResponsibilityModel, VaultCollection, VaultMo
 import { zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
 
 import type { ResponsibilityWrittenEvent } from '../responsibility/responsibility-written-event';
-import { membershipPlanFor, membershipRelevantChange, membershipWrite, sameTenant, type VaultMembershipWrite } from './vault.decide';
+import { membershipPlanFor, membershipRelevantChange, membershipWrite, type VaultMembershipWrite } from './vault.decide';
 
 const CTX = 'vaultMembership';
 
@@ -56,18 +56,14 @@ export async function handleVaultMembership(event: ResponsibilityWrittenEvent): 
   const before = toResponsibility(id, event.data?.before.data());
   const after = toResponsibility(id, event.data?.after.data());
   if (!membershipRelevantChange(before, after)) return;
-  const tenants = (after ?? before)?.tenants ?? [];
   const today = zurichStoreDate();
 
   const vaults = await getFirestore().collection(VaultCollection)
     .where('ownerKind', '==', 'responsibility').where('ownerKey', '==', id).get();
   for (const doc of vaults.docs) {
     const problems: string[] = [];
+    // an owner of another tenant counts as deleted: membershipPlanFor removes every member (fail closed)
     const result = await applyMembership(doc.ref, (vault) => {
-      if (!sameTenant(vault.tenants, tenants)) {
-        problems.push('responsibility of another tenant');
-        return undefined;
-      }
       const p = membershipPlanFor(vault, before, after, today);
       problems.push(...p.problems);
       return membershipWrite(vault, p.plan);

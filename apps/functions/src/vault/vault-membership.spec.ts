@@ -5,12 +5,16 @@ const h = vi.hoisted(() => {
   const store = new Map<string, Doc>();
   const updates: { path: string; data: Doc }[] = [];
   const deletes: string[] = [];
+  const createTimes = new Map<string, number>();
   const ref = (path: string): any => ({
     path,
     id: path.split('/').pop(),
     collection: (c: string) => ({ doc: (id: string) => ref(`${path}/${c}/${id}`) }),
   });
-  const snap = (path: string) => ({ id: path.split('/').pop(), ref: ref(path), exists: store.has(path), data: () => store.get(path), get: (f: string) => store.get(path)?.[f] });
+  const snap = (path: string) => ({
+    id: path.split('/').pop(), ref: ref(path), exists: store.has(path), data: () => store.get(path), get: (f: string) => store.get(path)?.[f],
+    createTime: createTimes.has(path) ? { toMillis: () => createTimes.get(path) } : undefined,
+  });
   const db = {
     runTransaction: async (fn: (tx: unknown) => unknown) => fn({
       get: async (r: { path: string }) => snap(r.path),
@@ -33,7 +37,7 @@ const h = vi.hoisted(() => {
       return q;
     },
   };
-  return { store, updates, deletes, db, notice: vi.fn() };
+  return { store, updates, deletes, createTimes, db, notice: vi.fn() };
 });
 
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => h.db }));
@@ -59,6 +63,7 @@ beforeEach(() => {
   h.store.clear();
   h.updates.length = 0;
   h.deletes.length = 0;
+  h.createTimes.clear();
   h.notice.mockReset();
 });
 
@@ -79,10 +84,13 @@ describe('handleVaultMembership', () => {
     expect(h.deletes).toEqual([]);
   });
 
-  it('leaves the vault of another tenant alone', async () => {
+  it('treats an owner of another tenant as deleted: every member and share goes (fail closed)', async () => {
     h.store.set('vaults/v1', officeVault({ tenants: ['other'], memberPersonKeys: ['alice'] }));
+    h.store.set('vaults/v1/shares/alice', {});
     await handleVaultMembership(event(office('alice'), office('bob')));
-    expect(h.updates).toEqual([]);
+    expect(h.updates).toHaveLength(1);
+    expect(h.updates[0]?.data).toMatchObject({ memberPersonKeys: [], handoverFrom: '', handoverUntil: '', needsRotation: true });
+    expect(h.deletes).toEqual(['vaults/v1/shares/alice']);
   });
 
   it('ignores a change that cannot move membership', async () => {
@@ -93,6 +101,24 @@ describe('handleVaultMembership', () => {
 });
 
 describe('runVaultNightly', () => {
+  it('removes every member of a vault whose owner belongs to another tenant (fail closed)', async () => {
+    h.store.set('responsibilities/r1', { ...office('bob'), tenants: ['other'] });
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['bob'] }));
+    h.store.set('vaults/v1/shares/bob', {});
+    const r = await runVaultNightly('20261204', new Date('2026-12-04T02:15:00Z'));
+    expect(r.changed).toBe(1);
+    expect(h.updates[0]?.data).toMatchObject({ memberPersonKeys: [], needsRotation: true });
+    expect(h.deletes).toEqual(['vaults/v1/shares/bob']);
+  });
+
+  it('expires an open recovery older than 7 days without writing closedAt', async () => {
+    h.store.set('vaultRecoveries/rc1', { state: 'open', tenants: ['scs'] });
+    h.createTimes.set('vaultRecoveries/rc1', Date.parse('2026-11-26T00:00:00Z'));
+    const r = await runVaultNightly('20261204', new Date('2026-12-04T02:15:00Z'));
+    expect(r.expiredRecoveries).toBe(1);
+    expect(h.updates).toEqual([{ path: 'vaultRecoveries/rc1', data: { state: 'expired' } }]);
+  });
+
   it('ends an expired window (share deleted, trustees told) and leaves a live one', async () => {
     h.store.set('responsibilities/r1', office('bob'));
     h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice', handoverUntil: '20261203' }));

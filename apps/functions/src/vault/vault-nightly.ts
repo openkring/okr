@@ -4,10 +4,10 @@
 // 1. ends handover windows past their last day (share deleted, needsRotation, trustees told: recovery needed),
 // 2. opens and closes delegate and office access by today's validity dates,
 // 3. expires recovery requests older than 7 days (onVaultRecoveryWritten then tells everyone).
+// An owner of another tenant counts as deleted (membershipPlanFor): every member goes.
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { VaultCollection, VaultRecoveryCollection } from '@okr/shared-models';
-import { zurichStoreDateTime } from '@okr/shared-util-core';
 
 import { applyMembership, readOwner, toVault } from './vault-membership';
 import { NOTICE, sendVaultNotice, trusteesOf } from './vault-notify';
@@ -58,7 +58,7 @@ export async function runVaultNightly(today: string, now: Date = new Date()): Pr
       const done = await db.runTransaction(async (tx) => {
         const snap = await tx.get(doc.ref);
         if (snap.get('state') !== 'open') return false;
-        tx.update(doc.ref, { state: 'expired', closedAt: zurichStoreDateTime(now) });
+        tx.update(doc.ref, { state: 'expired' });
         return true;
       });
       if (done) expiredRecoveries += 1;

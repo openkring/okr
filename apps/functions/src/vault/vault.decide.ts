@@ -6,7 +6,7 @@
 import type { ResponsibilityModel, VaultBackupKeyModel, VaultModel, VaultRecoveryModel, WrappedKey } from '@okr/shared-models';
 import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
 import { DateFormat, addDuration } from '@okr/shared-util-core';
-import { endHandover, planMembershipChange } from '@okr/security-vault-util';
+import { endHandover, planMembershipChange, shareSigningBytes, verifyBytes } from '@okr/security-vault-util';
 import type { MembershipPlan } from '@okr/security-vault-util';
 
 /** Document files cap (§5.4). */
@@ -90,10 +90,12 @@ export function membershipPlanFor(
   after: ResponsibilityModel | undefined,
   today: string,
 ): { plan: MembershipPlan; problems: string[] } {
-  const b = sanitizeResponsibility(before);
-  const a = sanitizeResponsibility(after);
+  // An owner of another tenant counts as a deleted owner: every member goes (fail closed, Task 9 fix 2).
+  const foreign = (r: ResponsibilityModel | undefined) => !!r && !sameTenant(vault.tenants, r.tenants);
+  const b = sanitizeResponsibility(foreign(before) ? undefined : before);
+  const a = sanitizeResponsibility(foreign(after) ? undefined : after);
   let v = { ...vault, memberPersonKeys: [...(vault.memberPersonKeys ?? [])], handoverFrom: vault.handoverFrom ?? '', handoverUntil: vault.handoverUntil ?? '' } as VaultModel;
-  const problems = [...a.problems];
+  const problems = [...a.problems, ...(foreign(after) ? ['responsibility of another tenant'] : [])];
   const ended: string[] = [];
   if (v.handoverFrom && !isStoreDate(v.handoverUntil)) {
     // fail closed: a window without a readable end is over now
@@ -297,8 +299,18 @@ export function vaultFilePrefix(tenantId: string, vaultKey: string): string {
   return `tenant/${tenantId}/vault/${vaultKey}/`;
 }
 
-/** `endHandover` (R2): a member other than the outgoing holder, with a share at the current epoch, confirms. */
-export function endHandoverRefusal(c: VaultCaller, vault: VaultModel | undefined, callerShareEpoch: number | undefined): Refusal | undefined {
+/** The caller's own share as `endHandover` reads it (only the fields it checks). */
+export interface CallerShareInfo {
+  keyEpoch?: unknown;
+  grantedBy?: unknown;
+}
+
+/**
+ * `endHandover` (R2, Task 9 fix 1): a member other than the outgoing holder, holding a share at the current epoch
+ * that SOMEONE ELSE granted — a current member or the outgoing holder. Members may write shares themselves
+ * (rotation, R23), so a self-made share proves nothing; the signature is checked by `shareSignatureValid`.
+ */
+export function endHandoverRefusal(c: VaultCaller, vault: VaultModel | undefined, callerShare: CallerShareInfo | undefined): Refusal | undefined {
   if (c.impersonated) return refuse('failed-precondition', 'impersonated');
   if (!vault) return refuse('not-found', 'vault not found');
   const base = callerRefusal(c, vault.tenants);
@@ -306,8 +318,36 @@ export function endHandoverRefusal(c: VaultCaller, vault: VaultModel | undefined
   if (!(vault.memberPersonKeys ?? []).includes(c.personKey)) return refuse('permission-denied', 'not a member');
   if (!vault.handoverFrom) return refuse('failed-precondition', 'no handover');
   if (vault.handoverFrom === c.personKey) return refuse('permission-denied', 'the outgoing holder cannot end the handover');
-  if (callerShareEpoch === undefined || callerShareEpoch !== vault.keyEpoch) return refuse('permission-denied', 'no share at the current key');
+  if (!callerShare || callerShare.keyEpoch !== vault.keyEpoch) return refuse('permission-denied', 'no share at the current key');
+  const granter = callerShare.grantedBy;
+  if (typeof granter !== 'string' || !granter) return refuse('permission-denied', 'share has no granter');
+  if (granter === c.personKey) return refuse('permission-denied', 'a share you granted yourself does not confirm the handover');
+  if (granter !== vault.handoverFrom && !(vault.memberPersonKeys ?? []).includes(granter)) return refuse('permission-denied', 'share granted by a non-member');
   return undefined;
+}
+
+/**
+ * True when `raw` (a share doc as stored or sent) carries a valid signature by `signingKey` over
+ * `shareSigningBytes` for this recipient at `keyEpoch`. Never throws; never logs the share.
+ */
+export async function shareSignatureValid(
+  signingKey: JsonWebKey | undefined,
+  a: { tenantId: string; vaultKey: string; recipientPersonKey: string; keyEpoch: number; backupKeyId?: string },
+  raw: unknown,
+): Promise<boolean> {
+  if (!signingKey || !raw || typeof raw !== 'object') return false;
+  const s = raw as Record<string, unknown>;
+  const wrapped = parseWrapped(s['wrapped']);
+  const signature = s['signature'];
+  if (!wrapped || typeof signature !== 'string' || !signature) return false;
+  try {
+    return await verifyBytes(signingKey, shareSigningBytes({
+      tenantId: a.tenantId, vaultDocKey: a.vaultKey, recipientPersonKey: a.recipientPersonKey, keyEpoch: a.keyEpoch, wrapped,
+      ...(a.backupKeyId ? { backupKeyId: a.backupKeyId } : {}),
+    }), signature);
+  } catch {
+    return false;
+  }
 }
 
 /** `recoveryShare` (R17): everything but the signature, which needs WebCrypto. */
@@ -386,7 +426,7 @@ export function replaceBackupKeyRefusal(a: {
   if (!next) return refuse('invalid-argument', 'newBackupKey is malformed');
   const n = next.trusteePersonKeys.length;
   if (n < 1 || n > MAX_TRUSTEES || new Set(next.trusteePersonKeys).size !== n) return refuse('invalid-argument', `1 to ${MAX_TRUSTEES} distinct trustees`);
-  if (!Number.isInteger(next.threshold) || next.threshold < 1 || next.threshold > n) return refuse('invalid-argument', 'threshold out of range');
+  if (!Number.isInteger(next.threshold) || next.threshold < 2 || next.threshold > n) return refuse('invalid-argument', 'threshold out of range');
   if (next.backupKeyId === old.backupKeyId) return refuse('invalid-argument', 'the new backup key needs a new id');
   const shareKeys = Object.keys(a.trusteeShares ?? {});
   if (shareKeys.length !== n || !next.trusteePersonKeys.every((k) => shareKeys.includes(k))) return refuse('invalid-argument', 'one trustee share per new trustee');

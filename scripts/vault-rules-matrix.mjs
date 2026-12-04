@@ -159,6 +159,10 @@ const C = [
   ['S5c', 'member re-wraps another member share at the new epoch (control)', 'allow', () => set('uMember', SH + 'pM2', share({ keyEpoch: 2, grantedBy: 'pM' }))],
   ['S7', 'trustee (not a member) rewrites a member share directly (goes through the recoveryShare op)', 'deny', () => set('uTrustee', SH + 'pM2', share({ grantedBy: 'pT1', keyEpoch: 2 }))],
   ['S7r', 'trustee writes the _recovery share directly', 'deny', () => set('uTrustee', SH + '_recovery', share({ backupKeyId: 'b1', keyEpoch: 2 }))],
+  ['S8c', 'member re-wraps the _recovery share to the current backup key (control)', 'allow', () => set('uMember', SH + '_recovery', share({ backupKeyId: 'b1', keyEpoch: 2, grantedBy: 'pM' }))],
+  ['S8', 'member writes the _recovery share for a replaced (stale) backup key', 'deny', () => set('uMember', SH + '_recovery', share({ backupKeyId: 'b0', keyEpoch: 2, grantedBy: 'pM' }))],
+  ['S8n', 'member writes the _recovery share without a backupKeyId', 'deny', () => set('uMember', SH + '_recovery', share({ keyEpoch: 2, grantedBy: 'pM' }))],
+  ['S8r', 'vault creator (admin) writes the recovery share for a stale backup key', 'deny', () => del('owner', SH + '_recovery').then(() => create('uAdmin', SH + '_recovery', share({ backupKeyId: 'b0' })))],
   ['S6', 'member deletes a share', 'deny', () => del('uMember', SH + 'pM2')],
   // vaults: server-only fields and creation
   ['V9', 'member writes memberPersonKeys', 'deny', () => set('uMember', 'vaults/v1', { ...S('vaults/v1'), memberPersonKeys: ['pM', 'pM2', 'pO'] })],

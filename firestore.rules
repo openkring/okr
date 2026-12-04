@@ -2173,17 +2173,23 @@ service cloud.firestore {
     function shareTargetOk(v, sid) {
       return sid == '_recovery' || sid in v.get('memberPersonKeys', []);
     }
+    // The tenant's recovery share must be wrapped to the CURRENT backup key: after replaceBackupKey a share for the
+    // old key would silently make the vault unrecoverable (Task 9 fix 6).
+    function recoveryShareKeyOk(v, sid, d) {
+      return sid != '_recovery'
+        || (exists(vaultBackupPath(v.tenants[0])) && d.get('backupKeyId', '') == get(vaultBackupPath(v.tenants[0])).data.backupKeyId);
+    }
     // Create: a member, or the vault's creator for the first key (an admin creating an office vault is not a member
     // and writes the recovery share and the holders' shares, 6.5). Update: members only.
     function shareCreateOk(vk, sid, d) {
       let v = get(vaultPath(vk)).data;
       let pk = callerPersonKey();
-      return userExists() && shareTargetOk(v, sid) && d.tenants == v.tenants
+      return userExists() && shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d)
         && (isVaultMemberOf(v, pk) || (pk != '' && v.createdBy == pk && v.keyEpoch == 1 && d.keyEpoch == 1));
     }
     function shareUpdateOk(vk, sid, d) {
       let v = get(vaultPath(vk)).data;
-      return shareTargetOk(v, sid) && d.tenants == v.tenants && isVaultMember(v);
+      return shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d) && isVaultMember(v);
     }
     function userKeysCreateOk(pk) {
       let d = request.resource.data;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountChannels, bannerLogoUrl, eventUrl, pickChannels, recipientChannels } from './deliver';
+import { accountChannels, bannerLogoUrl, eventUrl, pickChannels, recipientChannels, securityChannels } from './deliver';
 
 describe('pickChannels', () => {
   it('reads the two electronic channels', () => {
@@ -40,6 +40,16 @@ describe('recipientChannels', () => {
   it('emails a person without an account when allowed', () => {
     expect(recipientChannels(foreign, 'scs', true)).toEqual({ push: false, email: true });
     expect(recipientChannels([], 'scs', true)).toEqual({ push: false, email: true });
+  });
+});
+
+describe('securityChannels (spec 1.196 R22)', () => {
+  it('forces email on for a person who turned it off, and keeps push as chosen', () => {
+    expect(securityChannels({ push: true, email: false })).toEqual({ push: true, email: true });
+    expect(securityChannels({ push: false, email: false })).toEqual({ push: false, email: true });
+  });
+  it('still tells nobody without an account in the tenant', () => {
+    expect(securityChannels(undefined)).toBeUndefined();
   });
 });
 

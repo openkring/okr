@@ -16,13 +16,13 @@ import {
 } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
-import { shareSigningBytes, verifyBackupKeyProof, verifyBytes, endHandover } from '@okr/security-vault-util';
+import { verifyBackupKeyProof, endHandover } from '@okr/security-vault-util';
 
 import { isImpersonated } from '../_shared/impersonation';
 import { privateBucket } from '../_storage/private-bucket';
 import { toVault } from './vault-membership';
 import {
-  endHandoverRefusal, fileUrlRefusal, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare, recoveryShareRefusal, replaceBackupKeyRefusal,
+  endHandoverRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare, recoveryShareRefusal, replaceBackupKeyRefusal,
   VAULT_FILE_CONTENT_TYPE, VAULT_FILE_MAX_BYTES, VAULT_FILE_URL_TTL_MS, vaultFilePath, type ParsedShare, type Refusal, type VaultCaller,
 } from './vault.decide';
 
@@ -114,9 +114,15 @@ async function endHandoverOp(caller: VaultCaller, data: VaultRequest): Promise<{
   const outgoing = await db.runTransaction(async (tx) => {
     const vault = toVault(await tx.get(ref));
     const mine = caller.personKey ? await tx.get(ref.collection(VaultShareSubcollection).doc(caller.personKey)) : undefined;
-    const epoch = mine?.exists ? mine.get('keyEpoch') : undefined;
-    fail(endHandoverRefusal(caller, vault, typeof epoch === 'number' ? epoch : undefined), 'endHandover', caller);
+    const share = mine?.exists ? mine.data() : undefined;
+    fail(endHandoverRefusal(caller, vault, share), 'endHandover', caller);
     const v = vault as NonNullable<typeof vault>;
+    // the share must really come from its granter (members can write shares themselves, R23)
+    const granter = String(share?.['grantedBy']);
+    const granterKeys = (await tx.get(db.collection(UserKeysCollection).doc(granter))).data();
+    const granterKey = granterKeys?.['signingPublicKey'] && typeof granterKeys['signingPublicKey'] === 'object' ? (granterKeys['signingPublicKey'] as JsonWebKey) : undefined;
+    const signed = await shareSignatureValid(granterKey, { tenantId: v.tenants[0] ?? '', vaultKey: v.okey, recipientPersonKey: caller.personKey, keyEpoch: v.keyEpoch }, share);
+    if (!signed) fail({ code: 'permission-denied', message: 'share signature does not verify' }, 'endHandover', caller);
     const e = endHandover(v, 'confirmed');
     const shareRefs = e.deleteShares.map((k) => ref.collection(VaultShareSubcollection).doc(k));
     const shares = shareRefs.length > 0 ? await tx.getAll(...shareRefs) : [];
@@ -157,17 +163,10 @@ async function recoveryShareOp(caller: VaultCaller, data: VaultRequest): Promise
     const r = recovery as VaultRecoveryModel;
     const v = vault as NonNullable<typeof vault>;
     const s = share as ParsedShare;
-    let signed = false;
-    try {
-      signed = !!signingKey && await verifyBytes(signingKey, shareSigningBytes({
-        tenantId, vaultDocKey: v.okey, recipientPersonKey: r.targetPersonKey, keyEpoch: v.keyEpoch, wrapped: s.wrapped,
-      }), s.signature);
-    } catch {
-      signed = false;
-    }
+    const signed = await shareSignatureValid(signingKey, { tenantId, vaultKey: v.okey, recipientPersonKey: r.targetPersonKey, keyEpoch: v.keyEpoch }, s);
     if (!signed) fail({ code: 'invalid-argument', message: 'share signature does not verify' }, 'recoveryShare', caller);
     tx.set((vaultRef as NonNullable<typeof vaultRef>).collection(VaultShareSubcollection).doc(r.targetPersonKey), shareDoc(s, caller.personKey, v.tenants));
-    tx.update(recRef, { state: 'done', closedAt: zurichStoreDateTime() });
+    tx.update(recRef, { state: 'done' });
     return { vaultKey: v.okey, target: r.targetPersonKey };
   });
   logger.info(`${CF_NAME}.recoveryShare: recovery ${String(data.recoveryKey)} done — share for ${result.target} in vault ${result.vaultKey} written by ${caller.personKey}`);
@@ -213,14 +212,7 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
     const shares = new Map<string, ParsedShare>();
     for (const [vaultKey, raw] of Object.entries(recoveryShares)) {
       const s = parseShare(raw, true) as ParsedShare;
-      let ok = false;
-      try {
-        ok = !!signingKey && await verifyBytes(signingKey, shareSigningBytes({
-          tenantId, vaultDocKey: vaultKey, recipientPersonKey: VAULT_RECOVERY_SHARE_ID, keyEpoch: s.keyEpoch, wrapped: s.wrapped, backupKeyId: s.backupKeyId,
-        }), s.signature);
-      } catch {
-        ok = false;
-      }
+      const ok = await shareSignatureValid(signingKey, { tenantId, vaultKey, recipientPersonKey: VAULT_RECOVERY_SHARE_ID, keyEpoch: s.keyEpoch, backupKeyId: s.backupKeyId }, s);
       if (!ok) fail({ code: 'invalid-argument', message: 'recovery share signature does not verify' }, 'replaceBackupKey', caller);
       shares.set(vaultKey, s);
     }

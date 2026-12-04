@@ -49,6 +49,15 @@ export function recipientChannels(accounts: AccountDoc[], tenantId: string, emai
   return accountChannels(accounts, tenantId) ?? (emailWithoutAccount ? { push: false, email: true } : undefined);
 }
 
+/**
+ * Security notices (spec 1.196: new vault keys, a recovery opened or closed) reach the person even when
+ * they turned email off: email is forced on, push stays their own choice. Without an account in the
+ * tenant there is still nobody to tell.
+ */
+export function securityChannels(choice: ChannelChoice | undefined): ChannelChoice | undefined {
+  return choice ? { push: choice.push, email: true } : undefined;
+}
+
 export interface TenantLinks { appName: string; appUrl: string; brandColor: string; logoUrl: string }
 
 const IMGIX_BASE = 'https://bkaiser.imgix.net';
@@ -100,6 +109,8 @@ export interface NotifyRequest {
   ruleKey: string;
   /** true: a person without an account in the tenant is still emailed (invitations only). */
   emailWithoutAccount?: boolean;
+  /** true: a security notice — email even when the person turned email off (`securityChannels`). */
+  security?: boolean;
   context: string;
 }
 
@@ -113,7 +124,8 @@ export async function notifyPersons(req: NotifyRequest): Promise<{ pushed: numbe
   await Promise.all([...new Set(req.personKeys)].filter(Boolean).map(async (personKey) => {
     try {
       const snap = await db.collection('users').where('personKey', '==', personKey).get();
-      const choice = recipientChannels(snap.docs.map((d) => ({ uid: d.id, ...d.data() })), req.tenantId, req.emailWithoutAccount);
+      const chosen = recipientChannels(snap.docs.map((d) => ({ uid: d.id, ...d.data() })), req.tenantId, req.emailWithoutAccount);
+      const choice = req.security ? securityChannels(chosen) : chosen;
       if (!choice) return;
       if (choice.push) pushKeys.push(personKey);
       if (!choice.email) return;

@@ -15,26 +15,33 @@ export const VAULT_URL = '/vault';
 export interface VaultNotice {
   title: string;
   body: string;
+  /** A security notice: mailed even when the person turned email off (R22); push stays their choice. */
+  security?: boolean;
 }
 
 export const NOTICE = {
   newKeys: {
+    security: true,
     title: 'Neue Tresor-Schlüssel',
     body: 'Für dein Konto wurden neue Tresor-Schlüssel erstellt. Warst du das nicht, melde dich bitte gleich beim Vorstand.',
   },
   recoveryRequested: {
+    security: true,
     title: 'Wiederherstellung beantragt',
     body: 'Für einen Tresor, zu dem du gehörst, wurde eine Wiederherstellung beantragt. Die Einzelheiten siehst du im Tresor.',
   },
   recoveryDone: {
+    security: true,
     title: 'Wiederherstellung abgeschlossen',
     body: 'Eine Tresor-Wiederherstellung wurde abgeschlossen. Die Einzelheiten siehst du im Tresor.',
   },
   recoveryExpired: {
+    security: true,
     title: 'Wiederherstellung abgelaufen',
     body: 'Eine Tresor-Wiederherstellung wurde nicht rechtzeitig bestätigt und ist abgelaufen.',
   },
   recoveryCancelled: {
+    security: true,
     title: 'Wiederherstellung zurückgezogen',
     body: 'Eine beantragte Tresor-Wiederherstellung wurde zurückgezogen.',
   },
@@ -59,6 +66,7 @@ export async function sendVaultNotice(personKeys: string[], tenantId: string, no
       push: { type: 'vault', tenantId, title: notice.title, body: notice.body, url: VAULT_URL, channelId: ruleKey },
       email: () => ({ subject: notice.title, html }),
       ruleKey,
+      security: notice.security === true,
       context,
     });
   } catch (err) {
