@@ -6,7 +6,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { AddressCollection, PersonCollection, UserCollection } from '@okr/shared-models';
 import { addIndexElement } from '@okr/shared-util-core';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
-import { upsertTenantContact } from './contact-upsert';
+import { type ContactChannel, upsertTenantContact } from './contact-upsert';
 import type {
   FindPersonDuplicatesRequest,
   FindPersonDuplicatesResponse,
@@ -201,12 +201,17 @@ export const mergePersonIntoTenant = onCall(
     });
 
     // Write the resolved sensitive/contact fields into the vault and favorites
-    // (spec 1.19 Phase 4: they no longer exist on the person doc).
-    if ('ssnId' in addressFields) await upsertTenantContact(db, personKey, 'ssn', addressFields.ssnId, tenantId);
-    if ('dateOfBirth' in addressFields) await upsertTenantContact(db, personKey, 'dob', addressFields.dateOfBirth, tenantId);
-    if ('dateOfDeath' in addressFields) await upsertTenantContact(db, personKey, 'dod', addressFields.dateOfDeath, tenantId);
-    if ('favEmail' in addressFields) await upsertTenantContact(db, personKey, 'email', addressFields.favEmail, tenantId);
-    if ('favPhone' in addressFields) await upsertTenantContact(db, personKey, 'phone', addressFields.favPhone, tenantId);
+    // (spec 1.19 Phase 4: they no longer exist on the person doc). Only rows of the person's
+    // tenants (now including the caller) are joined, as in the merge trigger (spec 1.193).
+    const stored = snap.data()?.tenants;
+    const parentTenants = [...new Set([...(Array.isArray(stored) ? stored as string[] : []), tenantId])];
+    const upsert = (channel: ContactChannel, value: string) =>
+      upsertTenantContact(db, personKey, channel, value, tenantId, parentTenants);
+    if ('ssnId' in addressFields) await upsert('ssn', addressFields.ssnId);
+    if ('dateOfBirth' in addressFields) await upsert('dob', addressFields.dateOfBirth);
+    if ('dateOfDeath' in addressFields) await upsert('dod', addressFields.dateOfDeath);
+    if ('favEmail' in addressFields) await upsert('email', addressFields.favEmail);
+    if ('favPhone' in addressFields) await upsert('phone', addressFields.favPhone);
     return { okey: personKey };
   },
 );
