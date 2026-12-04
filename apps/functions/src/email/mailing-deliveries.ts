@@ -17,7 +17,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { bareAddress } from '../auth/email-templates';
 import { MailJobCollection } from './mail-job';
 import type { HouseholdRecipient } from './household-recipient.logic';
-import { directoryEmailsByKey, keysFor, MailingCollection, type MailingDelivery } from './mailing';
+import { keysFor, MailingCollection, type MailingDelivery, recipientEmailsByKey } from './mailing';
 import { deliveriesByAddress, eventLogsByAddress, joinDeliveries, mailingCategory, withEventLogs, type EmailEventRow, type MailingDeliveriesResult } from './mailing-deliveries.logic';
 import { isElevated } from './mailing-recipients';
 
@@ -37,7 +37,7 @@ interface MailingDeliveriesDoc {
   householdContacts?: Record<string, string>;
 }
 
-/** The contacts the send resolved the household keys to, as the map directoryEmailsByKey reads (no name needed). */
+/** The contacts the send resolved the household keys to, as the map recipientEmailsByKey reads (no name needed). */
 export function householdsOf(mailing: Pick<MailingDeliveriesDoc, 'householdContacts'>): Map<string, HouseholdRecipient> {
   return new Map(Object.entries(mailing.householdContacts ?? {})
     .filter(([, contactKey]) => typeof contactKey === 'string' && contactKey.length > 0)
@@ -77,8 +77,9 @@ export const getMailingDeliveries = onCall(
       db.collection('emailEvents').where('category', '==', mailingCategory(mailingKey))
         .select('event', 'email', 'timestamp', 'reason', 'bounce_category', 'response').limit(MAX_EVENTS).get(),
       mailing.mailJobKey ? db.collection(MailJobCollection).doc(mailing.mailJobKey).get() : Promise.resolve(undefined),
-      // a household row is matched on the address of the contact the send reached; an unresolved one stays pending
-      directoryEmailsByKey(db, tenantId, emailKeys, householdsOf(mailing)),
+      // a household row is matched on the address of the contact the send reached; an unresolved one stays pending;
+      // a prospect row on the prospect's own address (spec 1.192). Only the status goes back, never the address
+      recipientEmailsByKey(db, tenantId, emailKeys, householdsOf(mailing)),
     ]);
     const job = jobSnap?.data() as { from?: string; to?: string[]; cc?: string[] } | undefined;
     // the addresses the caller already sees on the mailings / mailJobs docs: To, Cc, and the sender,

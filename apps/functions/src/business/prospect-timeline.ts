@@ -5,9 +5,9 @@ import { toStoreDateTime } from '../srv/zurich-time';
 /**
  * Spec 1.192 §5.2 — a system entry on a prospect's CRM timeline. A `CommentModel`-shaped document
  * on `parentKey = 'prospect.<key>'`; the Admin SDK writes it, rules keep prospect comments admin-only.
- * `now` is a parameter so the shape is testable.
+ * `now` is a parameter so the shape is testable; `tags` is the activity type (`system`, or `mail` for a sent Versand).
  */
-export function systemComment(tenantId: string, prospectKey: string, text: string, now: string): Record<string, unknown> {
+export function systemComment(tenantId: string, prospectKey: string, text: string, now: string, tags = 'system'): Record<string, unknown> {
   const parentKey = `prospect.${prospectKey}`;
   return {
     parentKey,
@@ -17,7 +17,7 @@ export function systemComment(tenantId: string, prospectKey: string, text: strin
     authorKey: '',
     authorName: 'System',
     creationDateTime: now,
-    tags: 'system',
+    tags,
     attachmentKeys: [],
     index: `ak:system, d:${now}, pk:${parentKey}`,
   };

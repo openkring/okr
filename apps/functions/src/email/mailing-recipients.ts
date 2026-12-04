@@ -14,7 +14,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { HouseholdBundle, HouseholdCollection } from '@okr/shared-models';
 import {
-  DateFormat, getTodayStr, isOrgRecipient, readBundle, residenceStatus, MailingHousehold, MailingRecipientChannels, MailingRecipientFacts,
+  DateFormat, getTodayStr, isOrgRecipient, isProspectRecipient, readBundle, residenceStatus, MailingHousehold, MailingRecipientChannels, MailingRecipientFacts,
   mailingChannels, recipientParentKey, zurichStoreDate,
 } from '@okr/shared-util-core';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
@@ -24,6 +24,7 @@ import { selectUserDocs } from '../srv/push';
 import { activeMemberKeys, MembershipDoc } from './group-mail';
 import { checkNewsletterGroup } from '../newsletter/signup';
 import { activeSubscriberKeys } from '../newsletter/subscribers';
+import { prospectEmailsByKey } from './prospect-recipient';
 
 const REGION = 'europe-west6';
 const CF_NAME = 'getMailingRecipients';
@@ -61,13 +62,16 @@ export function admissibleKeys(requested: string[], members?: string[]): string[
 
 /**
  * The facts per recipient key — a bare person okey or `org.<okey>` (see `recipientParentKey`). An org
- * has no account: only its email and postal address count.
+ * has no account: only its email and postal address count. A `prospect.<okey>` (spec 1.192 §6.4) has no
+ * account and no postal Versand: only its e-mail counts, and only as `prospectsWithEmail` says (the
+ * caller's admin check is the caller's job).
  */
-async function readFacts(db: Firestore, tenantId: string, recipientKeys: string[]): Promise<MailingRecipientFacts[]> {
+async function readFacts(db: Firestore, tenantId: string, recipientKeys: string[], prospectsWithEmail: Set<string> = new Set()): Promise<MailingRecipientFacts[]> {
   const accounts = new Map<string, { uid: string; tenants?: string[]; isArchived?: boolean; newsDelivery?: unknown }[]>();
   const postal = new Set<string>();      // parentKeys with a postal address in the tenant
   const today = zurichStoreDate();
-  for (const keys of chunk(recipientKeys, IN_CHUNK)) {
+  const memberKeys = recipientKeys.filter((key) => !isProspectRecipient(key));
+  for (const keys of chunk(memberKeys, IN_CHUNK)) {
     const personKeys = keys.filter((key) => !isOrgRecipient(key));
     const [users, addresses] = await Promise.all([
       personKeys.length > 0 ? db.collection('users').where('personKey', 'in', personKeys).get() : undefined,
@@ -89,10 +93,15 @@ async function readFacts(db: Firestore, tenantId: string, recipientKeys: string[
     }
   }
   // email: the favourite in the directory projection, which is also what the composer sends to
-  const directory = await db.getAll(...recipientKeys.map((key) => db.collection('address-directory').doc(`${tenantId}_${recipientParentKey(key)}`)));
-  const hasEmail = new Set(recipientKeys.filter((_, i) => String(directory[i].data()?.['favEmail'] ?? '').length > 0));
+  const directory = memberKeys.length > 0
+    ? await db.getAll(...memberKeys.map((key) => db.collection('address-directory').doc(`${tenantId}_${recipientParentKey(key)}`)))
+    : [];
+  const hasEmail = new Set(memberKeys.filter((_, i) => String(directory[i].data()?.['favEmail'] ?? '').length > 0));
 
   return recipientKeys.map((personKey) => {
+    if (isProspectRecipient(personKey)) {
+      return { personKey, hasAccount: false, hasEmail: prospectsWithEmail.has(personKey), hasPostal: false };
+    }
     if (isOrgRecipient(personKey)) {
       return { personKey, hasAccount: false, hasEmail: hasEmail.has(personKey), hasPostal: postal.has(personKey) };
     }
@@ -116,9 +125,9 @@ export interface TouchingHousehold {
   bundle: HouseholdBundle;
 }
 
-/** The keys a household lookup may use: persons only, never `org.<okey>`. */
+/** The keys a household lookup may use: persons only, never `org.<okey>` nor `prospect.<okey>`. */
 export function householdLookupKeys(keys: string[]): string[] {
-  return keys.filter((key) => !isOrgRecipient(key));
+  return keys.filter((key) => !isOrgRecipient(key) && !isProspectRecipient(key));
 }
 
 /**
@@ -246,7 +255,10 @@ export const getMailingRecipients = onCall(
     }
 
     const keys = admissibleKeys(personKeys, members);
-    const facts = keys.length === 0 ? [] : await readFacts(db, tenantId, keys);
+    // a prospect's e-mail counts for an admin of the tenant only, the one caller sendMailing lets write to it (spec 1.192)
+    const isAdmin = members === undefined && ((caller?.['roles'] ?? {}) as Record<string, unknown>)['admin'] === true;
+    const prospectsWithEmail = isAdmin ? new Set((await prospectEmailsByKey(db, tenantId, keys)).keys()) : new Set<string>();
+    const facts = keys.length === 0 ? [] : await readFacts(db, tenantId, keys, prospectsWithEmail);
     const recipients = facts.map(mailingChannels);
     // households (spec 1.168 §6.1): elevated callers only, never a group admin, never on a newsletter send
     const households = await householdsForCaller(members, keys, (k) => readHouseholds(db, tenantId, k, facts), newsletter);

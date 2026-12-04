@@ -16,3 +16,11 @@ describe('systemComment', () => {
     expect(doc['isArchived']).toBe(false);
   });
 });
+
+describe('systemComment with tags', () => {
+  it('takes other tags, e.g. mail for a sent follow-up', () => {
+    const doc = systemComment('kring', 'P1', 'E-Mail gesendet: Hallo', '20261204120000', 'mail');
+    expect(doc['tags']).toBe('mail');
+    expect(doc['authorName']).toBe('System');
+  });
+});

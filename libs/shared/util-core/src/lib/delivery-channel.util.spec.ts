@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DeliveryChannel } from '@okr/shared-models';
-import { isOrgRecipient, mailingChannels, orgRecipientKey, recipientParentKey, toDeliveryChannels, toEditableChannels } from './delivery-channel.util';
+import { isOrgRecipient, isProspectRecipient, mailingChannels, orgRecipientKey, recipientParentKey, toDeliveryChannels, toEditableChannels } from './delivery-channel.util';
 
 describe('toDeliveryChannels', () => {
   it('maps the legacy numeric DeliveryType values', () => {
@@ -104,5 +104,12 @@ describe('recipient keys', () => {
 
   it('keeps a household key as it is: a household has no address of its own (spec 1.168)', () => {
     expect(recipientParentKey('household.h1')).toBe('household.h1');
+  });
+
+  it('keeps a prospect key as it is: its addresses hang on prospect.<okey> (spec 1.192 §6.4)', () => {
+    expect(isProspectRecipient('prospect.p1')).toBe(true);
+    expect(isProspectRecipient('p1')).toBe(false);
+    expect(isProspectRecipient('org.o1')).toBe(false);
+    expect(recipientParentKey('prospect.p1')).toBe('prospect.p1');
   });
 });
