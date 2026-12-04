@@ -459,6 +459,7 @@
     },
     "action": {
       "person": "Mostra persona",
+      "prospect": "Apri il potenziale cliente",
       "call": "Chiama",
       "email": "Scrivi e-mail",
       "log": "Registro d'invio",

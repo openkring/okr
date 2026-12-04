@@ -279,17 +279,27 @@ export function enrichmentChoice(rows: EnrichmentRow[]): EnrichmentChoice {
 }
 
 /** Which plain message a failed agent call gets. */
-export type AgentErrorKind = 'quota' | 'not_allowed' | 'website' | 'other';
+export type AgentErrorKind = 'quota' | 'not_allowed' | 'website' | 'url' | 'other';
 
 /**
- * Maps a callable error code (with or without the `functions/` prefix) to a message kind.
- * `unavailable` on the website op means the site could not be read (`website.ts` READ_ERROR).
+ * Maps a callable error (code with or without the `functions/` prefix, plus `details.reason`) to a
+ * message kind. The server's codes (apps/functions/src/marketing):
+ * - `resource-exhausted`: the monthly quota or the rate window;
+ * - `permission-denied`, and `failed-precondition` **without** a reason: not an admin, or the lead is
+ *   withdrawn / archived (caller.ts);
+ * - website op, `failed-precondition` **with** a reason (blocked, too-large, content-type, robots) or
+ *   `unavailable` with one (unreachable): the site could not be read (website.ts);
+ * - website op, `invalid-argument`: the address is missing or not valid;
+ * - `unavailable` without a reason is the assistant itself being down (ops.ts), never the website.
  */
-export function agentErrorKind(code: string | undefined, op?: string): AgentErrorKind {
+export function agentErrorKind(code: string | undefined, op?: string, reason?: string): AgentErrorKind {
   const c = (code ?? '').replace(/^functions\//, '');
+  const website = op === 'enrichFromWebsite';
   if (c === 'resource-exhausted') return 'quota';
-  if (c === 'failed-precondition' || c === 'permission-denied') return 'not_allowed';
-  if (c === 'unavailable' && op === 'enrichFromWebsite') return 'website';
+  if (c === 'permission-denied') return 'not_allowed';
+  if (c === 'failed-precondition') return website && !!reason ? 'website' : 'not_allowed';
+  if (c === 'unavailable') return website && !!reason ? 'website' : 'other';
+  if (c === 'invalid-argument' && website) return 'url';
   return 'other';
 }
 

@@ -459,6 +459,7 @@
     },
     "action": {
       "person": "Ver persona",
+      "prospect": "Abrir interesado",
       "call": "Llamar",
       "email": "Escribir correo",
       "log": "Registro de envío",

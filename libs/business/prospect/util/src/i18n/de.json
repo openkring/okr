@@ -61,6 +61,7 @@
     "agent_quota": "Kontingent für diesen Monat aufgebraucht.",
     "agent_not_allowed": "Für diesen Kontakt nicht möglich.",
     "agent_website": "Die Website konnte nicht gelesen werden.",
+    "agent_url": "Die Website-Adresse ist ungültig.",
     "agent_other": "Das hat nicht geklappt. Versuch es später nochmals.",
     "save": "Das konnte nicht gespeichert werden.",
     "activity": "Der Eintrag konnte nicht gespeichert werden.",

@@ -459,6 +459,7 @@
     },
     "action": {
       "person": "Person anzeigen",
+      "prospect": "Interessent öffnen",
       "call": "Anrufen",
       "email": "E-Mail schreiben",
       "log": "Versandprotokoll",

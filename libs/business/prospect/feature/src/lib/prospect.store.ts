@@ -234,6 +234,7 @@ export const ProspectStore = signalStore(
         case 'quota': return store.i18n.agent_error_quota();
         case 'not_allowed': return store.i18n.agent_error_not_allowed();
         case 'website': return store.i18n.agent_error_website();
+        case 'url': return store.i18n.agent_error_url();
         default: return store.i18n.agent_error_other();
       }
     };

@@ -211,9 +211,28 @@ describe('marketing agent helpers (spec 1.192 §6)', () => {
     expect(agentErrorKind('functions/resource-exhausted')).toBe('quota');
     expect(agentErrorKind('failed-precondition')).toBe('not_allowed');
     expect(agentErrorKind('functions/permission-denied')).toBe('not_allowed');
-    expect(agentErrorKind('functions/unavailable', 'enrichFromWebsite')).toBe('website');
     expect(agentErrorKind('functions/unavailable', 'summarize')).toBe('other');
     expect(agentErrorKind(undefined)).toBe('other');
+  });
+
+  it('reads an unreadable website as a website error, never as «nicht möglich»', () => {
+    for (const reason of ['blocked', 'too-large', 'content-type', 'robots']) {
+      expect(agentErrorKind('functions/failed-precondition', 'enrichFromWebsite', reason)).toBe('website');
+    }
+    expect(agentErrorKind('functions/unavailable', 'enrichFromWebsite', 'unreachable')).toBe('website');
+  });
+
+  it('keeps the caller gate and an assistant outage apart from the website', () => {
+    // caller.ts: withdrawn or archived lead, no reason
+    expect(agentErrorKind('functions/failed-precondition', 'enrichFromWebsite')).toBe('not_allowed');
+    // ops.ts: Gemini down, no reason
+    expect(agentErrorKind('functions/unavailable', 'enrichFromWebsite')).toBe('other');
+    expect(agentErrorKind('functions/failed-precondition', 'summarize', 'blocked')).toBe('not_allowed');
+  });
+
+  it('maps an invalid website address to its own message', () => {
+    expect(agentErrorKind('functions/invalid-argument', 'enrichFromWebsite')).toBe('url');
+    expect(agentErrorKind('functions/invalid-argument', 'draftFollowUp')).toBe('other');
   });
 
   it('offers only new, non-empty suggestions', () => {

@@ -61,6 +61,7 @@
     "agent_quota": "Contingent épuisé pour ce mois.",
     "agent_not_allowed": "Impossible pour ce contact.",
     "agent_website": "Le site web n’a pas pu être lu.",
+    "agent_url": "L’adresse du site web n’est pas valide.",
     "agent_other": "Cela n’a pas fonctionné. Réessaie plus tard.",
     "save": "Impossible d’enregistrer.",
     "activity": "L’entrée n’a pas pu être enregistrée.",

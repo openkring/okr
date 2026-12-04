@@ -122,6 +122,7 @@ export const PROSPECT_I18N_KEYS = {
   agent_error_quota: PFX + 'error.agent_quota',
   agent_error_not_allowed: PFX + 'error.agent_not_allowed',
   agent_error_website: PFX + 'error.agent_website',
+  agent_error_url: PFX + 'error.agent_url',
   agent_error_other: PFX + 'error.agent_other',
   save_error: PFX + 'error.save',
   activity_error: PFX + 'error.activity',

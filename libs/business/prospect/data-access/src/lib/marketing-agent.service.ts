@@ -14,7 +14,13 @@ type AgentOp = 'summarize' | 'draftFollowUp' | 'enrichFromWebsite';
  * own message is kept for the console only.
  */
 export class MarketingAgentError extends Error {
-  constructor(public readonly kind: AgentErrorKind, public readonly code: string, message: string) {
+  constructor(
+    public readonly kind: AgentErrorKind,
+    public readonly code: string,
+    message: string,
+    /** the server's `details.reason`, e.g. 'blocked' or 'too-large' for an unreadable website */
+    public readonly reason = '',
+  ) {
     super(message);
     this.name = 'MarketingAgentError';
   }
@@ -47,10 +53,12 @@ export class MarketingAgentService {
       const result = await fn({ op, ...data });
       return result.data;
     } catch (error) {
-      const e = error as { code?: unknown; message?: unknown } | undefined;
+      const e = error as { code?: unknown; message?: unknown; details?: unknown } | undefined;
       const code = typeof e?.code === 'string' ? e.code : '';
       const message = typeof e?.message === 'string' ? e.message : String(error);
-      throw new MarketingAgentError(agentErrorKind(code, op), code, message);
+      const details = e?.details as { reason?: unknown } | undefined;
+      const reason = typeof details?.reason === 'string' ? details.reason : '';
+      throw new MarketingAgentError(agentErrorKind(code, op, reason), code, message, reason);
     }
   }
 }

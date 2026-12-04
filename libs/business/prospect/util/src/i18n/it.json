@@ -61,6 +61,7 @@
     "agent_quota": "Contingente esaurito per questo mese.",
     "agent_not_allowed": "Non possibile per questo contatto.",
     "agent_website": "Non è stato possibile leggere il sito web.",
+    "agent_url": "L’indirizzo del sito web non è valido.",
     "agent_other": "Non ha funzionato. Riprova più tardi.",
     "save": "Non è stato possibile salvare.",
     "activity": "Non è stato possibile salvare la voce.",

@@ -459,6 +459,7 @@
     },
     "action": {
       "person": "Show person",
+      "prospect": "Open prospect",
       "call": "Call",
       "email": "Write email",
       "log": "Delivery log",

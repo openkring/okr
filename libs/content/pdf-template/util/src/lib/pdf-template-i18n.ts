@@ -375,6 +375,7 @@ export const MAILING_I18N_KEYS = {
   read_count:        PFX + 'mailing.read.count',
   read_hint:         PFX + 'mailing.read.hint',
   action_person:     PFX + 'mailing.action.person',
+  action_prospect:   PFX + 'mailing.action.prospect',
   action_call:       PFX + 'mailing.action.call',
   action_email:      PFX + 'mailing.action.email',
   action_log:        PFX + 'mailing.action.log',

@@ -61,6 +61,7 @@
     "agent_quota": "Quota for this month used up.",
     "agent_not_allowed": "Not possible for this contact.",
     "agent_website": "The website could not be read.",
+    "agent_url": "The website address is not valid.",
     "agent_other": "That did not work. Please try again later.",
     "save": "This could not be saved.",
     "activity": "The entry could not be saved.",

@@ -61,6 +61,7 @@
     "agent_quota": "Cuota de este mes agotada.",
     "agent_not_allowed": "No es posible para este contacto.",
     "agent_website": "No se pudo leer el sitio web.",
+    "agent_url": "La dirección del sitio web no es válida.",
     "agent_other": "No ha funcionado. Inténtalo más tarde.",
     "save": "No se pudo guardar.",
     "activity": "No se pudo guardar la entrada.",
