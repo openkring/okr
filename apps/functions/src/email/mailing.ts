@@ -792,6 +792,9 @@ export const onMailing = onDocumentCreated(
           category: mailingCategory(snap.id),
         });
         const attachmentName = mailing.attachmentName ? { attachmentName: mailing.attachmentName } : {};
+        // the prospects whose own address went into a written mail job: only they get the timeline entry
+        let mailedProspects: string[] = [];
+        const prospectsIn = (emailByKey: Map<string, string>): string[] => [...emailByKey.keys()].filter(isProspectRecipient);
         if (unsubscribeUrl) {
           // a newsletter: one mail per subscriber with their own unsubscribe link and headers (and answer link with
           // events), in jobs of at most MAX_PERSONAL_RECIPIENTS
@@ -811,6 +814,7 @@ export const onMailing = onDocumentCreated(
             result.mailJobKey = keys[0];
             result.mailJobKeys = keys;
             result.emails = personal.length;
+            mailedProspects = prospectsIn(emailByKey);
           }
         } else if (mailing.caleventKeys?.length) {
           // one mail per person, each with that person's own signed link; no Bcc, no dedupe by address
@@ -823,6 +827,7 @@ export const onMailing = onDocumentCreated(
             const job: MailJobDoc = { ...(await base()), ...attachmentName, personal, answerEvents };
             result.mailJobKey = (await db.collection(MailJobCollection).add(job)).id;
             result.emails = personal.length;
+            mailedProspects = prospectsIn(emailByKey);
           }
         } else {
           // a prospect has no directory entry: its own address (spec 1.192 §6.4)
@@ -833,11 +838,12 @@ export const onMailing = onDocumentCreated(
             const job: MailJobDoc = { ...(await base()), cc: mailing.cc, bcc, ...attachmentName };
             result.mailJobKey = (await db.collection(MailJobCollection).add(job)).id;
             result.emails = bcc.length;
+            mailedProspects = prospectsIn(prospects);
           }
         }
         // the mail is with the sender now: the prospect's timeline records it (best effort, never fails the Versand)
-        if (result.mailJobKey && emailKeys.some(isProspectRecipient)) {
-          await recordProspectMails(db, { tenantId, mailingKey: snap.id, subject: mailing.subject, keys: emailKeys, now: toStoreDateTime(new Date()) });
+        if (mailedProspects.length > 0) {
+          await recordProspectMails(db, { tenantId, mailingKey: snap.id, subject: mailing.subject, keys: mailedProspects, now: toStoreDateTime(new Date()) });
         }
       }
 
