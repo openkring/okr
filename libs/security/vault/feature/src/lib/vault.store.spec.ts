@@ -20,7 +20,7 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
-import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultService, type VaultItemDoc, type VaultRotation } from '@okr/security-vault-data-access';
+import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultItemDoc, type VaultRotation } from '@okr/security-vault-data-access';
 import {
   createAccountKeys, createVaultKey, decryptItem, encryptItem, generateIdentityKeyPair, grantShare, newVaultConfirmFormModel, openShare, sealKeyset,
   vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, type UnlockedKeyset, type VaultItemPayload,
@@ -662,6 +662,83 @@ describe('VaultStore', () => {
       await vi.waitFor(() => expect(t.store.leaverHints()[VK]?.itemKeys.sort()).toEqual(['i1', 'i2']));
       expect(t.store.lastError()).toBeUndefined();
     });
+
+    it('I1: an item another device creates while the rotation runs is re-encrypted too (the rotation retries), never left at the old key', async () => {
+      const f = await fixture();
+      Object.assign(f.vault, { needsRotation: true, updatedAt: '20261204100000' });
+      // a tiny backend with the server's rules: saveItem bumps the vault updatedAt, rotate checks it
+      const backend = { epoch: 2, updatedAt: '20261204100000', items: [f.current] as VaultItemDoc[] };
+      const t = await setup(f);
+      const order: string[] = [];
+      t.vaultService.readVault.mockImplementation(async () => {
+        order.push('vault');
+        return { ...f.vault, keyEpoch: backend.epoch, needsRotation: backend.epoch === 2, updatedAt: backend.updatedAt };
+      });
+      let raced = false;
+      t.vaultService.itemsStrict.mockImplementation(async () => {
+        order.push('items');
+        const listed = [...backend.items];
+        if (!raced) {
+          // right after the rotation listed the items, another device's saveItem creates i2 at epoch 2
+          raced = true;
+          backend.items.push(f.freshI2);
+          backend.updatedAt = '20261204100001';
+        }
+        return listed;
+      });
+      t.vaultService.rotate.mockImplementation(async (vk, expected, r) => {
+        if (backend.epoch !== expected) throw new VaultEpochConflictError(vk, expected, backend.epoch);
+        if (r.expectedUpdatedAt !== backend.updatedAt) throw new VaultItemsChangedError(vk, '(vault updated)');
+        backend.epoch++;
+        backend.items = backend.items.map((d) => {
+          const u = r.items.find((it) => it.okey === d.okey);
+          return u ? { ...d, ...u.update } : d;
+        });
+      });
+
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(backend.epoch).toBe(3));
+      await vi.waitFor(() => expect(t.store.rotation()).toEqual({}));
+
+      expect(order.slice(0, 4)).toEqual(['vault', 'items', 'vault', 'items']); // vault read before the list, each attempt
+      expect(t.vaultService.rotate).toHaveBeenCalledTimes(2);
+      const [first, second] = t.vaultService.rotate.mock.calls.map((c) => c[2]);
+      expect(first.expectedUpdatedAt).toBe('20261204100000');
+      expect(second.expectedUpdatedAt).toBe('20261204100001');
+      // every item now sits at the new epoch and opens with the new key
+      expect(backend.items.map((d) => [d.okey, d.keyEpoch])).toEqual([['i1', 3], ['i2', 3]]);
+      const newKey = await openShareAs(second.shares[ME], f.keyset, ME, f.keys, 3);
+      const titles = await Promise.all(backend.items.map((d) => decryptItem(newKey, d, { tenantId: TENANT, vaultDocKey: VK, itemKey: d.okey, keyEpoch: 3 }).then((p) => p.title)));
+      expect(titles).toEqual(['i1', 'i2']);
+      expect(t.store.lastError()).toBeUndefined();
+    });
+
+    it('I2: keys replaced while the confirm dialog is open are refused (conflict) — the share goes only to the keys whose code was compared', async () => {
+      const f = await fixture();
+      f.vault.memberPersonKeys = [ME, P2];
+      const p2 = await person(P2, nowDateTime());
+      const evil = await person(P2, nowDateTime());
+      const t = await setup(f);
+      const registry: Record<string, UserKeysModel> = { [ME]: f.keys, [P2]: p2.keys };
+      t.userKeysService.of.mockImplementation(keysOf(registry));
+      t.vaultService.pendingMembers.mockResolvedValue([{ personKey: P2, lastShareAt: '' }]);
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.pending()[VK]?.[0]?.needsFingerprint).toBe(true));
+
+      const opening = t.store.openConfirmMember(VK, P2);
+      await vi.waitFor(() => expect(t.modal.present).toHaveBeenCalled());
+      const props = (t.modalController.create.mock.calls.at(-1) as unknown as [{ componentProps: { model: ReturnType<typeof newVaultConfirmFormModel> } }])[0].componentProps.model;
+      registry[P2] = evil.keys; // the keys change between the dialog and the confirm
+      await t.modal.dismiss({ ...props, compared: true }, 'confirm');
+      expect(await opening).toBe(false);
+      expect(t.store.lastError()).toBe('conflict');
+      expect(t.vaultService.writeShare).not.toHaveBeenCalled();
+
+      // a «compared» without the fingerprint it refers to is no comparison
+      expect(await t.store.confirmMember(VK, P2, true)).toBe(false);
+      expect(t.store.lastError()).toBe('noFingerprint');
+      expect(t.vaultService.writeShare).not.toHaveBeenCalled();
+    }, 30_000);
 
     it('rotation: one item that does not decrypt aborts before anything is written', async () => {
       const f = await fixture();

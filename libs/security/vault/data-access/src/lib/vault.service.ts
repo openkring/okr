@@ -6,7 +6,7 @@ import { FirestoreService } from '@okr/shared-data-access';
 import {
   ResponsibilityCollection, ResponsibilityModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection, VaultBackupKeyModel, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultShareModel, VaultShareSubcollection,
 } from '@okr/shared-models';
-import { DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
+import { addDuration, DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
 import type { EncryptedItem, VaultPendingMember } from '@okr/security-vault-util';
 
 import { callVault } from './vault-callable';
@@ -68,6 +68,12 @@ export interface VaultRotation {
   shares: Record<string, VaultShareModel>;
   /** whether a `_recovery` share is part of `shares` */
   hasRecoveryShare: boolean;
+  /**
+   * The vault's `updatedAt` as the rotation read it, BEFORE it listed the items. Every item save bumps it
+   * ({@link VaultService.saveItem}), so a different value inside the transaction means an item may have
+   * been created that the rotation never saw: it aborts with VaultItemsChangedError and the caller retries.
+   */
+  expectedUpdatedAt: string | undefined;
 }
 
 export interface VaultFileUrl {
@@ -77,6 +83,11 @@ export interface VaultFileUrl {
 }
 
 const nowStr = () => getTodayStr(DateFormat.StoreDateTime);
+/** A StoreDateTime strictly after `prev` (now, or prev + 1 s when the clock has not passed it yet). */
+export function nextUpdatedAt(prev: string | undefined, now = nowStr()): string {
+  if (!prev || now > prev || !/^\d{14}$/.test(prev)) return now;
+  return addDuration(prev, { seconds: 1 }, DateFormat.StoreDateTime);
+}
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 /** The vault rules let only a member update the vault doc: the creator of a personal vault, or a holder of an office vault. */
 const canMarkRecoveryLater = (v: VaultModel, shares: Record<string, VaultShareModel>) => v.ownerKind === 'person' || v.createdBy in shares;
@@ -303,6 +314,9 @@ export class VaultService {
    * Writes an encrypted item. The item key is part of the AAD, so a new item's key is chosen by the
    * caller BEFORE encrypting ({@link newItemKey}). Runs as a transaction that refuses the write when the
    * vault was rotated meanwhile (the ciphertext would be at an old epoch), with VaultEpochConflictError.
+   * It also bumps the vault's `updatedAt` (strictly increasing): a rotation that read the vault before
+   * this save then fails its `expectedUpdatedAt` check and retries with this item, instead of committing
+   * a new epoch while this item stays at the old key (it would be lost).
    */
   public async saveItem(vaultKey: string, itemKey: string, enc: EncryptedItem, personKey: string, isNew: boolean): Promise<void> {
     const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
@@ -313,6 +327,7 @@ export class VaultService {
       if (vault?.keyEpoch !== enc.keyEpoch) throw new VaultEpochConflictError(vaultKey, enc.keyEpoch, vault?.keyEpoch);
       const now = nowStr();
       const fields = { ciphertext: enc.ciphertext, iv: enc.iv, keyEpoch: enc.keyEpoch, updatedAt: now, updatedBy: personKey };
+      tx.update(vaultRef, { updatedAt: nextUpdatedAt(vault.updatedAt, now) });
       if (isNew) {
         tx.set(itemRef, { ...fields, createdAt: now, tenants: vault.tenants, isArchived: false });
       } else {
@@ -336,7 +351,8 @@ export class VaultService {
   /**
    * Rotates a vault in ONE transaction: aborts with VaultEpochConflictError when the vault's keyEpoch
    * is no longer `expectedEpoch` (another member rotated first, ruling R3), and with
-   * VaultItemsChangedError when an item changed since the caller read it; otherwise raises the epoch,
+   * VaultItemsChangedError when an item changed since the caller read it, or the vault's `updatedAt` is no
+   * longer `r.expectedUpdatedAt` (an item was saved, maybe a new one); otherwise raises the epoch,
    * clears needsRotation, writes the new shares and the re-encrypted items. All or nothing: an
    * interrupted rotation leaves the vault at its old epoch, still readable with the old shares. Old
    * shares of leavers are deleted by the Cloud Function, never here. A rotation larger than one
@@ -359,8 +375,11 @@ export class VaultService {
     await this.firestoreService.runTransactionWithRetry(`VaultService.rotate(${vaultKey})`, async (tx: Transaction) => {
       // all reads first (a Firestore transaction must read before it writes)
       const v = await tx.get(vaultRef);
-      const actual = (v.data() as VaultModel | undefined)?.keyEpoch;
+      const cur = v.data() as VaultModel | undefined;
+      const actual = cur?.keyEpoch;
       if (actual !== expectedEpoch) throw new VaultEpochConflictError(vaultKey, expectedEpoch, actual);
+      // an item saved since the caller read the vault (perhaps a new one it never listed): read again
+      if (cur?.updatedAt !== r.expectedUpdatedAt) throw new VaultItemsChangedError(vaultKey, '(vault updated)');
       const current = await Promise.all(r.items.map((it) => tx.get(this.ref(`${VaultCollection}/${vaultKey}/${VaultItemSubcollection}/${it.okey}`))));
       r.items.forEach((it, i) => {
         const cur = current[i].data() as VaultItemModel | undefined;

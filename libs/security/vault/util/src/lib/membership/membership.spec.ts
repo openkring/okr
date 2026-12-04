@@ -153,30 +153,40 @@ describe('endHandover', () => {
 
 describe('isNewKeys', () => {
   const keys = (at: string): UserKeysModel => Object.assign(new UserKeysModel('scs'), { keysReplacedAt: at });
-  it('true when replaced after the last share and within 7 days', () => {
+  it('true when replaced after the last share, or with no share in this vault, however long ago', () => {
     expect(isNewKeys(keys('20261203101500'), '20261201090000', TODAY)).toBe(true);
-    expect(isNewKeys(keys('20261203101500'), undefined, TODAY)).toBe(true);
+    expect(isNewKeys(keys('20261001101500'), '20260901090000', TODAY)).toBe(true);
+    expect(isNewKeys(keys('20261120101500'), undefined, TODAY)).toBe(true);
   });
-  it('boundary: exactly 7 days is inclusive, 8 days is not', () => {
-    expect(isNewKeys(keys('20261127000000'), undefined, TODAY)).toBe(true);
-    expect(isNewKeys(keys('20261126235959'), undefined, TODAY)).toBe(false);
+  it('true when replaced within the last 7 days, even before the last share (R26(1): «or»)', () => {
+    expect(isNewKeys(keys('20261203101500'), '20261203120000', TODAY)).toBe(true);
   });
-  it('false when never replaced, older than the share, or older than 7 days', () => {
+  it('boundary when replaced before the last share: exactly 7 days is inclusive, 8 days is not', () => {
+    expect(isNewKeys(keys('20261127000000'), '20261202000000', TODAY)).toBe(true);
+    expect(isNewKeys(keys('20261126235959'), '20261202000000', TODAY)).toBe(false);
+  });
+  it('false when never replaced, or replaced more than 7 days ago and before the last share', () => {
     expect(isNewKeys(keys(''), undefined, TODAY)).toBe(false);
-    expect(isNewKeys(keys('20261203101500'), '20261203120000', TODAY)).toBe(false);
-    expect(isNewKeys(keys('20261120101500'), undefined, TODAY)).toBe(false);
+    expect(isNewKeys(keys(''), '20260901090000', TODAY)).toBe(false);
+    expect(isNewKeys(keys('20261001101500'), '20261101090000', TODAY)).toBe(false);
   });
 });
 
-describe('confirmNeedsFingerprint', () => {
+describe('confirmNeedsFingerprint (§6.2 «later than their last share, or within the last 7 days»)', () => {
   const keys = (at: string): UserKeysModel => Object.assign(new UserKeysModel('scs'), { keysReplacedAt: at });
-  it('true for new keys (within 7 days) and for keys replaced after the last share, however long ago', () => {
-    expect(confirmNeedsFingerprint(keys('20261203101500'), undefined, TODAY)).toBe(true);
+  it('true for keys replaced after the last share, however long ago', () => {
     expect(confirmNeedsFingerprint(keys('20261001101500'), '20260901090000', TODAY)).toBe(true);
   });
-  it('false for keys never replaced, or replaced long ago before the last share / with no share', () => {
+  it('(a) true for keys replaced within the last 7 days but BEFORE the last share', () => {
+    expect(confirmNeedsFingerprint(keys('20261202101500'), '20261203090000', TODAY)).toBe(true);
+  });
+  it('(b) true with no share in this vault and keys replaced more than 7 days ago', () => {
+    expect(confirmNeedsFingerprint(keys('20261001101500'), undefined, TODAY)).toBe(true);
+    expect(confirmNeedsFingerprint(keys('20261203101500'), undefined, TODAY)).toBe(true);
+  });
+  it('false for keys never replaced, or replaced more than 7 days ago and before the last share', () => {
     expect(confirmNeedsFingerprint(keys(''), '20260901090000', TODAY)).toBe(false);
-    expect(confirmNeedsFingerprint(keys('20261001101500'), undefined, TODAY)).toBe(false);
+    expect(confirmNeedsFingerprint(keys(''), undefined, TODAY)).toBe(false);
     expect(confirmNeedsFingerprint(keys('20261001101500'), '20261101090000', TODAY)).toBe(false);
   });
 });

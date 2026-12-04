@@ -978,12 +978,14 @@ export const VaultStore = signalStore(
     /**
      * Writes one signed share of the current vault key for a pending member (§6.2). Their keys are read
      * strictly; when they are new (confirmNeedsFingerprint) the confirm is refused unless the fingerprint
-     * was compared. Confirming the office's new responsible holder while a handover window is open ends
+     * was compared — and when `shownFingerprint` is given (the dialog's), the fresh keys must still have
+     * exactly that fingerprint, or the confirm is refused with `conflict` (the keys were replaced while the
+     * dialog was open). Confirming the office's new responsible holder while a handover window is open ends
      * the window (endHandover) — unless I am the outgoing holder myself: then the successor's client
      * ends it after their next unlock (finishHandover).
      * @returns true when the share was written
      */
-    async function confirmMember(vaultKey: string, personKey: string, fingerprintCompared = false): Promise<boolean> {
+    async function confirmMember(vaultKey: string, personKey: string, fingerprintCompared = false, shownFingerprint?: string): Promise<boolean> {
       const gen = s.generation;
       const keyset = s.keyset;
       const vault = freshVault(vaultKey);
@@ -1010,7 +1012,14 @@ export const VaultStore = signalStore(
         const k = keys[personKey];
         if (!k) throw new VaultRefusal('memberNoKeys');
         const lastShareAt = store.pending()[vaultKey]?.find((p) => p.personKey === personKey)?.lastShareAt || undefined;
-        if (confirmNeedsFingerprint(k, lastShareAt, getTodayStr(DateFormat.StoreDate)) && !fingerprintCompared) throw new VaultRefusal('noFingerprint');
+        const needs = confirmNeedsFingerprint(k, lastShareAt, getTodayStr(DateFormat.StoreDate));
+        if (needs && !fingerprintCompared) throw new VaultRefusal('noFingerprint');
+        // what was compared must be what gets the share: refuse keys that changed since the dialog showed them
+        if (needs || shownFingerprint !== undefined) {
+          const fp = await fingerprint(personKey, k.identityPublicKey, k.signingPublicKey);
+          if (gen !== s.generation) return false;
+          if (fp !== shownFingerprint) throw new VaultRefusal(shownFingerprint === undefined ? 'noFingerprint' : 'conflict');
+        }
         const key = s.vaultKeys.get(vaultKey);
         if (!key) throw new VaultRefusal('notUnlocked');
         const share = await grantShare({
@@ -1058,7 +1067,7 @@ export const VaultStore = signalStore(
         componentProps: { model: newVaultConfirmFormModel(name, !!k, needs, fp) },
       });
       if (r.role !== 'confirm' || !r.data || gen !== s.generation) return false;
-      const ok = await confirmMember(vaultKey, personKey, r.data.compared === true);
+      const ok = await confirmMember(vaultKey, personKey, r.data.compared === true, fp);
       if (ok && gen === s.generation) {
         const toast = await store.toastController.create({ message: fill(store.i18n.confirm_done(), { name }), duration: 3000, position: 'bottom' });
         await toast.present();
@@ -1075,19 +1084,6 @@ export const VaultStore = signalStore(
       patchState(store, { rotation });
     }
 
-    /** Re-encrypts items another device added at the old epoch while the rotation ran (they were not in its read set). */
-    async function sweepOldEpoch(vaultKey: string, oldKey: Uint8Array, newKey: Uint8Array, oldEpoch: number, newEpoch: number, gen: number): Promise<void> {
-      const after = await store.vaultService.itemsStrict(vaultKey);
-      for (const d of after.filter((x) => x.keyEpoch === oldEpoch)) {
-        if (gen !== s.generation) return;
-        const aad = { tenantId: s.tenantId, vaultDocKey: vaultKey, itemKey: d.okey };
-        const payload = await decryptItem(oldKey, d, { ...aad, keyEpoch: oldEpoch });
-        const enc = await encryptItem(newKey, payload, { ...aad, keyEpoch: newEpoch });
-        if (gen !== s.generation) return;
-        await store.vaultService.saveItem(vaultKey, d.okey, enc, s.personKey, false);
-      }
-    }
-
     type RotationOutcome = 'done' | 'noop' | 'retry';
 
     async function rotateOnce(vaultKey: string, gen: number): Promise<RotationOutcome> {
@@ -1102,8 +1098,11 @@ export const VaultStore = signalStore(
       let pending: Awaited<ReturnType<VaultService['pendingMembers']>>;
       let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
       try {
-        [vault, docs, pending, backup] = await Promise.all([
-          store.vaultService.readVault(vaultKey),
+        // the vault FIRST: its updatedAt is the rotation's guard (VaultRotation.expectedUpdatedAt). Every
+        // item save bumps it, so an item created after this read makes the transaction abort and retry
+        // instead of leaving that item at the old key.
+        vault = await store.vaultService.readVault(vaultKey);
+        [docs, pending, backup] = await Promise.all([
           store.vaultService.itemsStrict(vaultKey),
           store.vaultService.pendingMembers(vaultKey),
           store.vaultService.readBackupKey(tenantId),
@@ -1147,6 +1146,7 @@ export const VaultStore = signalStore(
             readCiphertexts: Object.fromEntries(docs.map((d) => [d.okey, d.ciphertext])),
             shares,
             hasRecoveryShare: !!backup,
+            expectedUpdatedAt: vault.updatedAt,
           });
         } catch (e) {
           if (e instanceof VaultItemsChangedError) return 'retry';
@@ -1164,8 +1164,6 @@ export const VaultStore = signalStore(
           s.vaultKeys.get(vaultKey)?.key.fill(0);
           s.vaultKeys.set(vaultKey, { key: newKey.slice(), epoch: newEpoch });
         }
-        await sweepOldEpoch(vaultKey, oldKey, newKey, oldEpoch, newEpoch, gen).catch(() => undefined);
-        if (gen !== s.generation) return 'done';
         const leavers = new Set(s.leavers.get(vaultKey) ?? []);
         if (handoverWindowEnded(vault, getTodayStr(DateFormat.StoreDate))) leavers.add(vault.handoverFrom);
         leavers.delete(me);
@@ -1187,7 +1185,8 @@ export const VaultStore = signalStore(
      * signed shares for the members who held one (rotationRecipients), a new `_recovery` share when the
      * tenant has a backup key — all in one transaction (VaultService.rotate) with the epoch raise and the
      * cleared flag. A concurrent rotation by another member wins (R3): this one is aborted, nothing is
-     * written, the new key is opened. An item changed meanwhile restarts the rotation (at most twice).
+     * written, the new key is opened. An item changed or saved meanwhile (a new one included) restarts the
+     * rotation (at most twice).
      * Runs once per vault at a time on this device; called after the vault opened.
      * @returns true when this device rotated the vault
      */

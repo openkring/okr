@@ -93,26 +93,26 @@ export function endHandover(vault: VaultModel, _reason: 'confirmed' | 'expired')
 }
 
 /**
- * «New keys» hint (§6.2): the member replaced their keys after the last share was made for them
- * (or no share exists) and did so within the last 7 days. `keysReplacedAt` and `lastShareAt` are
- * StoreDateTime (yyyyMMddHHmmss); `today` is a StoreDate (yyyyMMdd).
+ * «New keys» (§6.2, ruling R26(1)): the member has replaced their keys (`keysReplacedAt` is set) and
+ * EITHER there is no share in this vault for them, OR the keys were replaced after that share, OR they
+ * were replaced within the last 7 days ({@link NEW_KEYS_DAYS}, inclusive) — whichever holds.
+ * `keysReplacedAt` and `lastShareAt` are StoreDateTime (yyyyMMddHHmmss); `today` is a StoreDate (yyyyMMdd).
+ * Keys that were never replaced (the person's first keys) are not «new».
  */
 export function isNewKeys(k: UserKeysModel, lastShareAt: string | undefined, today: string): boolean {
   const replaced = k.keysReplacedAt;
   if (!replaced) return false;
-  if (lastShareAt && replaced <= lastShareAt) return false;
+  if (!lastShareAt || replaced > lastShareAt) return true;
   const since = subDuration(today, { days: NEW_KEYS_DAYS }, DateFormat.StoreDate);
   return replaced.slice(0, 8) >= since;
 }
 
 /**
  * Whether the confirm of a pending person must show the fingerprint and ask «Ich habe den Code
- * verglichen» (§6.2): their keys are «new» by {@link isNewKeys}, or they were replaced after the last
- * share this vault held for them (a share wrapped to keys the person no longer has).
+ * verglichen» (§6.2): exactly when their keys are «new» by {@link isNewKeys}; the card is then marked red.
  */
 export function confirmNeedsFingerprint(k: UserKeysModel, lastShareAt: string | undefined, today: string): boolean {
-  if (isNewKeys(k, lastShareAt, today)) return true;
-  return !!lastShareAt && !!k.keysReplacedAt && k.keysReplacedAt > lastShareAt;
+  return isNewKeys(k, lastShareAt, today);
 }
 
 /** A member of a vault who has no usable share (§6.2), as the `vault` callable op `pendingMembers` lists them. */
