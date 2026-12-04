@@ -1027,18 +1027,32 @@ service cloud.firestore {
     function isProspectAddress(d) {
       return d.parentKey is string && d.parentKey.matches('prospect[.][^/.]+');
     }
+    // A prospect address never has a sensitive channel and is never a CC address, so the read exceptions
+    // above can never expose one. Enforced for admins too.
+    function prospectAddressWriteOk(d) {
+      return !isProspectAddress(d)
+        || (!(d.get('addressChannel', '') in ['dob', 'ssn', 'dod', 'bankaccount']) && d.get('isCc', false) != true);
+    }
     match /addresses/{id} {
       // resource == null: a get() on a missing doc — allow the clean not-found
       // (same rationale as tenantRead(); list results always have a concrete resource).
       allow read:   if userExists() && (resource == null
-                     || (canReadVault(resource.data) && (isAdmin() || !isProspectAddress(resource.data))));
+                     || (canReadVault(resource.data)
+                         && (isAdmin() || !isProspectAddress(resource.data)
+                             // Tenant-wide lists that must keep working for privileged / memberAdmin
+                             // (birthday list = dob, CC e-mail copy = isCc). Provable only because a prospect
+                             // address can never carry these (prospectAddressWriteOk on every write).
+                             || resource.data.addressChannel in ['dob', 'ssn', 'dod', 'bankaccount']
+                             || resource.data.isCc == true)));
       allow create: if tenantCreate()
                      && (isAdmin() || !isProspectAddress(request.resource.data))
+                     && prospectAddressWriteOk(request.resource.data)
                      && (!(isGuardedChannel(request.resource.data) || isPersonAddress(request.resource.data))
                          || canWriteSensitive(request.resource.data))
                      && collectedByCreateOk(request.resource.data);
       allow update: if tenantUpdate()
                      && (isAdmin() || !(isProspectAddress(resource.data) || isProspectAddress(request.resource.data)))
+                     && prospectAddressWriteOk(request.resource.data)
                      && (!(isGuardedChannel(resource.data) || isGuardedChannel(request.resource.data))
                          || canWriteSensitiveUpdate(resource.data, request.resource.data))
                      && addressUpdateOk(resource.data, request.resource.data);

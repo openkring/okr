@@ -4008,6 +4008,10 @@ def test_prospect_comment_admin_tenant_only_query_allowed():
 # F2: prospect addresses (parentKey 'prospect.<okey>') are admin-only on every operation. M = memberAdmin, P = privileged.
 seed("addresses/adrPr_email", {"tenants": ["t1"], "isArchived": False, "isFavorite": True,
                                "parentKey": "prospect.pX", "addressChannel": "email", "email": "lead@club.ch"})
+seed("addresses/adrO_dob", {"tenants": ["t1"], "isArchived": False, "isFavorite": False,
+                            "parentKey": "person.pO", "addressChannel": "dob", "dob": "19800101"})
+seed("addresses/adrO_cc", {"tenants": ["t1"], "isArchived": False, "isFavorite": False, "isCc": True,
+                           "parentKey": "person.pO", "addressChannel": "email", "email": "cc@t1.ch"})
 seed("addresses/adrPr_del", {"tenants": ["t1"], "isArchived": False, "isFavorite": False,
                              "parentKey": "prospect.pX", "addressChannel": "email", "email": "del@club.ch"})
 def _addr_q(pk, tok):
@@ -4031,6 +4035,16 @@ def test_prospect_address_admin_can_write():
     return (_addr_new("adrPrN2", "prospect.pX", D)
             and _allowed(req(PATCH, "addresses/adrPr_email", token=D, data=body({"email": "z@club.ch"}), mask=["email"]))
             and req(DELETE, "addresses/adrPr_del", token=D) in (200, 204))
+def test_prospect_address_memberadmin_lists_dob_and_cc_tenant_wide():
+    base = [("tenants", "ARRAY_CONTAINS", "t1"), ("isArchived", "EQUAL", False)]
+    return (field_query("addresses", base + [("addressChannel", "EQUAL", "dob")], token=M) == 200
+            and field_query("addresses", base + [("addressChannel", "EQUAL", "email"), ("isCc", "EQUAL", True)], token=M) == 200
+            and field_query("addresses", base + [("addressChannel", "EQUAL", "email")], token=M) != 200)
+def test_prospect_address_admin_cannot_create_cc_or_sensitive_channel():
+    f = lambda doc_id, extra: _allowed(req(POST, f"addresses?documentId={doc_id}", token=D, data=body(
+        {"tenants": ["t1"], "isArchived": False, "isFavorite": False, "parentKey": "prospect.pX", **extra})))
+    return (not f("adrPrCc", {"addressChannel": "email", "email": "c@club.ch", "isCc": True})
+            and not f("adrPrDob", {"addressChannel": "dob", "dob": "19800101"}))
 def test_prospect_address_memberadmin_cannot_move_person_address_onto_prospect():
     return not _allowed(req(PATCH, "addresses/adrO_email", token=M, data=body({"parentKey": "prospect.pX"}), mask=["parentKey"]))
 
