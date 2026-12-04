@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_COUNTRY } from '@okr/shared-constants';
 import { AddressModel } from '@okr/shared-models';
-import { dedupeAddresses, mapVcardType, splitStreet, toImportDraft } from './vcard-import-mapping';
+import { dedupeAddresses, mapVcardType, missingAddresses, splitStreet, toImportDraft } from './vcard-import-mapping';
 import { ParsedVcard } from './vcard-parser';
 
 const USAGES = ['home', 'work', 'mobile', 'fax'];
@@ -216,5 +216,38 @@ describe('dedupeAddresses', () => {
   it('always keeps rows without a usable identity', () => {
     const x = { addressChannel: 'phone' } as AddressModel;
     expect(dedupeAddresses([x, { ...x }])).toHaveLength(2);
+  });
+});
+
+describe('missingAddresses', () => {
+  const postal = (over: Partial<AddressModel> = {}) => ({
+    addressChannel: 'postal', streetName: 'Seestrasse', streetNumber: '1', zipCode: '8712', city: 'Stäfa', countryCode: 'CH', ...over,
+  } as AddressModel);
+  const phone = (value: string) => ({ addressChannel: 'phone', phone: value } as AddressModel);
+
+  it('skips a postal draft equal to a stored row linked to the register', () => {
+    expect(missingAddresses([postal({ locationKey: 'L1' })], [postal()])).toEqual([]);
+  });
+  it('skips a city-only postal draft the subject already carries', () => {
+    const cityOnly = postal({ streetName: '', streetNumber: '' });
+    expect(missingAddresses([{ ...cityOnly, locationKey: 'L2' }], [cityOnly])).toEqual([]);
+  });
+  it('adds a city-only postal draft in another city', () => {
+    const cityOnly = postal({ streetName: '', streetNumber: '' });
+    const other = { ...cityOnly, city: 'Uerikon', zipCode: '8713' };
+    expect(missingAddresses([cityOnly], [other])).toEqual([other]);
+  });
+  it('skips a phone fragment the subject already carries, adds a different one', () => {
+    expect(missingAddresses([phone('1234')], [phone('12 34'), phone('5678')])).toEqual([phone('5678')]);
+  });
+  it('matches phones by identity across formatting', () => {
+    expect(missingAddresses([phone('079 123 45 67')], [phone('+41791234567')])).toEqual([]);
+  });
+  it('adds an identity-less draft only once', () => {
+    expect(missingAddresses([], [phone('1234'), phone('1234')])).toEqual([phone('1234')]);
+  });
+  it('adds the new rows and keeps their order', () => {
+    const drafts = [phone('079 765 43 21'), postal({ streetName: 'Bahnhofstrasse' })];
+    expect(missingAddresses([phone('079 123 45 67'), postal()], drafts)).toEqual(drafts);
   });
 });

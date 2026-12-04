@@ -26,7 +26,7 @@ import {
   WorkrelCollection,
   WorkrelModel,
 } from '@okr/shared-models';
-import { addressIdentity, convertDateFormatToString, DateFormat, getSystemQuery, getTodayStr, mapWithConcurrency } from '@okr/shared-util-core';
+import { convertDateFormatToString, DateFormat, getSystemQuery, getTodayStr, mapWithConcurrency } from '@okr/shared-util-core';
 import { AlertService } from '@okr/shared-util-angular';
 import { AddressService } from '@okr/subject-address-data-access';
 import { OrgService } from '@okr/subject-org-data-access';
@@ -38,6 +38,7 @@ import {
   appendImportNotes,
   buildDecisions,
   dedupeAddresses,
+  missingAddresses,
   detachPhoto,
   fill,
   importNotesHeader,
@@ -600,14 +601,10 @@ export class VcardImportService {
       [...getSystemQuery(tenantId), { key: 'parentKey', operator: '==', value: parentKey }],
       'none',
     );
-    const known = new Set((current ?? []).map((a) => addressIdentity(a)));
-    for (const address of draft.addresses) {
-      const identity = addressIdentity(address);
-      if (identity !== undefined && known.has(identity)) continue;
+    for (const address of missingAddresses(current ?? [], draft.addresses)) {
       address.parentKey = parentKey;
       address.isFavorite = false; // never displace the existing favorite of a channel
       await this.addressService.create(address, currentUser);
-      if (identity !== undefined) known.add(identity);
     }
     return current ?? [];
   }
