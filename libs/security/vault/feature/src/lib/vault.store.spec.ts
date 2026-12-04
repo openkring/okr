@@ -987,13 +987,14 @@ describe('VaultStore', () => {
       return Object.assign(new VaultItemModel(TENANT), item, { okey: 'i9' }) as VaultItemDoc;
     }
 
-    it('R28(a): the owner lost their keys and set up new ones — two trustees recover the vault onto the new keys', async () => {
+    it('R28(a)/R30: the owner lost their keys — trustees who are not members recover the vault onto the new keys, no item read', async () => {
       const f = await fixture();
       const w = await world(f, 3);
+      expect(w.personal.memberPersonKeys).not.toContain(ME); // requester ME and approvers p3, p4: trustees, not members
+      expect(w.personal.memberPersonKeys.some((k) => ['p3', 'p4'].includes(k))).toBe(false);
       const approvals = await approvalsFor(f, w);
       const t = await ready(f, w);
       const item = await v9Item(w.vaultKey);
-      t.vaultService.itemsStrict.mockImplementation(async (vk: string) => (vk === 'v9' ? [item] : []));
       t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
 
       // new keys without a recorded replacement: the failed signature stays a refusal
@@ -1005,7 +1006,7 @@ describe('VaultStore', () => {
       // replaced after the vault existed: the share's key is confirmed by the item and goes to the NEW keys
       const owner = await replaceKeys(w, OWNER, REPLACED_AT);
       expect(await t.store.completeRecovery('r1')).toBe(true);
-      expect(t.vaultService.itemsStrict).toHaveBeenCalledWith('v9');
+      expect(t.vaultService.itemsStrict).not.toHaveBeenCalledWith('v9');
       const [, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
       const opened = await openShare({
         share, me: owner.keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
@@ -1014,9 +1015,10 @@ describe('VaultStore', () => {
       expect(back.title).toBe('PIN');
     });
 
-    it('R28(a): a planted `_recovery` whose key authenticates no item is refused, nothing written', async () => {
+    it('R28(a): a member requester — a planted `_recovery` whose key authenticates no item is refused, the real one is confirmed', async () => {
       const f = await fixture();
       const w = await world(f, 3);
+      w.personal.memberPersonKeys = [OWNER, 'p6', ME]; // I am a member: the item confirmation applies
       const approvals = await approvalsFor(f, w);
       const t = await ready(f, w);
       const item = await v9Item(w.vaultKey);
@@ -1040,6 +1042,12 @@ describe('VaultStore', () => {
       expect(await t.store.completeRecovery('r1')).toBe(false);
       expect(t.store.lastError()).toBe('broken');
       expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+
+      // the real share, confirmed by the item: completes
+      t.vaultService.itemsStrict.mockImplementation(async (vk: string) => (vk === 'v9' ? [item] : []));
+      expect(await t.store.completeRecovery('r1')).toBe(true);
+      expect(t.vaultService.itemsStrict).toHaveBeenCalledWith('v9');
+      expect(t.vaultService.writeRecoveredShare).toHaveBeenCalledTimes(1);
     });
 
     it('R28(b): the dealer replaced their keys after dealing — approving and completing still work', async () => {

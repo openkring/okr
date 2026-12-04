@@ -218,15 +218,23 @@ export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKe
   let vaultKey: Uint8Array | undefined;
   try {
     const itemCtx = { tenantId: ctx.tenantId, vaultDocKey: vault.okey, keyEpoch: vault.keyEpoch };
+    // decided from the vault doc, never by catching a denied read (R30)
+    const requesterIsMember = (vault.memberPersonKeys ?? []).includes(ctx.me);
     vaultKey = await openRecoveryShare({
       share: recShare, backupPrivate, granterSigningKey: granter.signingPublicKey, tenantId: ctx.tenantId,
       vaultDocKey: vault.okey, expectedEpoch: vault.keyEpoch, backupKeyId: backup.backupKeyId,
-      // R28(a): only when the granter replaced their keys after the vault existed; a failed read confirms nothing
+      // R28(a): only when the granter replaced their keys after the vault existed. A member requester confirms
+      // the key against an item; a failed read confirms nothing.
+      // R30: a requester who is not a member cannot read items (rules), so the share is accepted unconfirmed.
+      // Only members can write `_recovery` (pinned to the current backupKeyId, rewritten by rotation) and
+      // members already hold the key: a bogus share can only deny service — the target sees `broken` on open.
       confirmUnsigned: keysReplacedSince(granter, vault.createdAt)
-        ? async (k) => {
-            const items = await ctx.vaultService.itemsStrict(vault.okey).catch(() => undefined);
-            return !!items && vaultKeyOpensAnItem(k, items, itemCtx);
-          }
+        ? requesterIsMember
+          ? async (k) => {
+              const items = await ctx.vaultService.itemsStrict(vault.okey).catch(() => undefined);
+              return !!items && vaultKeyOpensAnItem(k, items, itemCtx);
+            }
+          : async () => true
         : undefined,
     });
     backupPrivate = undefined; // not needed any more
