@@ -110,6 +110,14 @@ service cloud.firestore {
     function isGuardedChannel(data) {
       return isSensitiveChannel(data) || isPostal(data);
     }
+    // Spec 1.193 §10 (owner decision 2026-12-04): rows of a PERSON are created only by the owner,
+    // privileged or memberAdmin, on every channel. The onAddressChange merge folds an equal value
+    // into the existing row, so a plain member who could create a row for someone else could learn
+    // from a clean not-found that another club already stores that value (existence oracle).
+    // Org and other parent types keep the normal tenant create.
+    function isPersonAddress(data) {
+      return data.get('parentKey', '') is string && data.get('parentKey', '').matches('person[.].*');
+    }
     // Update of a guarded row: an owner must own the row before AND after, so neither repointing
     // parentKey to another person nor turning an own row into another person's postal row passes.
     function canWriteSensitiveUpdate(before, after) {
@@ -992,7 +1000,8 @@ service cloud.firestore {
       // (same rationale as tenantRead(); list results always have a concrete resource).
       allow read:   if userExists() && (resource == null || canReadVault(resource.data));
       allow create: if tenantCreate()
-                     && (!isGuardedChannel(request.resource.data) || canWriteSensitive(request.resource.data));
+                     && (!(isGuardedChannel(request.resource.data) || isPersonAddress(request.resource.data))
+                         || canWriteSensitive(request.resource.data));
       allow update: if tenantUpdate()
                      && (!(isGuardedChannel(resource.data) || isGuardedChannel(request.resource.data))
                          || canWriteSensitiveUpdate(resource.data, request.resource.data));
