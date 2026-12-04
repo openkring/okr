@@ -131,7 +131,11 @@ export function reduceToFavoriteAddresses(addresses: AddressModel[], today = zur
  * admin reads raw, does not find the foreign address, and upserts a second one.
  *
  * Cost, accepted at decision time: a person who joins a second tenant starts with an
- * empty directory entry there and supplies their contact data again. An address carrying
+ * empty directory entry there and supplies their contact data again. Since spec 1.193 that
+ * cost no longer produces a duplicate: a value the second tenant types that the person already
+ * holds is reused server-side (`onAddressChange` adds the tenant to the existing row and
+ * deletes the duplicate), so `tenants[]` here means «who may see it», while `collectedBy`
+ * records who entered the value. An address carrying
  * no tenant at all is invisible on the raw surface too, so it is dropped here as well —
  * consistency with S2 is the whole point.
  *
