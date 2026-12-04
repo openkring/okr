@@ -3729,8 +3729,41 @@ const marketplace: FeatureBlock = {
   ],
 };
 
+/**
+ * `libs/security/vault/*` — Tresor (spec 1.196): an end-to-end encrypted store for passwords, notes and
+ * documents, personal and per office (responsibility).
+ *
+ * `bundle: 'documents'` — the vault keeps secrets and encrypted files, next to `document` and `learning`.
+ * `defaultAvailability: 'ga'` like the other content blocks: offered to every tenant, nothing shows until a
+ * tenant admin ticks it at `/tenant/features`.
+ *
+ * `dependsOn: ['relationship']` — office vaults follow the responsibilities (`onResponsibilityDocWritten`
+ * keeps their members), and the responsibility rows offer the office's vault.
+ *
+ * Icon `lock-closed`: `lock` exists only in the `models` set, so a menu row would render blank.
+ *
+ * Menu: «Tresor» for every registered member, nested under the shared «Tools» accordion
+ * (`toolsMenuParent`). Setup, the trustees page and the recovery list are reached from the vault page and
+ * Profil › Sicherheit, not from the menu. A catalogue change needs a functions deploy (FEATURE_BLOCKS is
+ * baked into `applyFeatureSelection`).
+ */
+const vault: FeatureBlock = {
+  id: 'vault',
+  bundle: 'documents',
+  label: '@tenant/util.feature.vault.label',
+  icon: 'lock-closed',
+  defaultAvailability: 'ga',
+  dependsOn: ['relationship'],
+  collections: ['vaults', 'userKeys', 'vaultBackupKeys', 'vaultRecoveries'],
+  menu: [
+    toolsMenuParent([
+      { key: 'vault', name: 'vault', url: '/vault', action: 'navigate', roleNeeded: 'registered', icon: 'lock-closed', label: '@item.vault' },
+    ]),
+  ],
+};
+
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, learningBlock, newsCenter, marketplace, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learningBlock, newsCenter, marketplace, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

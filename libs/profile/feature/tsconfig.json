@@ -90,6 +90,9 @@
     },
     {
       "path": "../util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../security/vault/feature/tsconfig.lib.json"
     }
   ]
 }

@@ -237,6 +237,9 @@
     "marketplace": {
       "label": "Mercato (annunci e richieste)"
     },
+    "vault": {
+      "label": "Cassaforte (password, note e documenti cifrati)"
+    },
     "course": {
       "label": "Corsi"
     }

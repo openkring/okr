@@ -301,5 +301,32 @@
     "line": "«{vault}» pour {target}, demandé par {requester}",
     "empty": "Aucune restauration en cours.",
     "banner": "Restauration en cours : {requester} souhaite que {target} retrouve l’accès à ce coffre."
+  },
+  "profile": {
+    "intro": "Le coffre-fort garde tes mots de passe, notes et documents chiffrés. Seuls toi et les personnes avec qui tu partages un coffre-fort peuvent les lire.",
+    "open": "Mon coffre-fort",
+    "unlockHint": "Déverrouille ton coffre-fort pour ajouter une clé d’accès ou créer un nouveau kit de secours.",
+    "unlock": "Déverrouiller le coffre-fort",
+    "lock": "Verrouiller maintenant",
+    "methods": "Comment tu déverrouilles ton coffre-fort",
+    "methodsText": "Avec ton mot de passe du coffre-fort, avec le kit de secours et avec chaque clé d’accès que tu ajoutes ici.",
+    "addPasskey": "Ajouter une clé d’accès pour déverrouiller",
+    "passkeyAdded": "Tu peux maintenant déverrouiller ton coffre-fort avec cette clé d’accès.",
+    "newKit": "Créer un nouveau kit de secours",
+    "trustees": "Fiduciaires du coffre-fort",
+    "recovery": "Restaurations (pour les fiduciaires)"
+  },
+  "newKit": {
+    "title": "Nouveau kit de secours",
+    "text": "Voici ton nouveau kit de secours. Imprime-le ou recopie le code et garde-le en lieu sûr. Dès que tu l’enregistres, ton ancien kit ne fonctionne plus.",
+    "save": "Enregistrer le nouveau kit",
+    "done": "Ton nouveau kit de secours est valable dès maintenant."
+  },
+  "office": {
+    "createTitle": "Créer un coffre-fort pour la fonction",
+    "createText": "Crée un coffre-fort pour «{office}». Qui exerce la fonction y a accès, aussi après un changement.",
+    "create": "Créer",
+    "unlockFirst": "Déverrouille d’abord ton coffre-fort. Ensuite, tu peux créer ici le coffre-fort de la fonction.",
+    "none": "Cette fonction n’a pas encore de coffre-fort."
   }
 }

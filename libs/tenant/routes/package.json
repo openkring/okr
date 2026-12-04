@@ -23,6 +23,7 @@
     "@okr/user-feature": "*",
     "@okr/profile-feature": "*",
     "@okr/security-processing-feature": "*",
+    "@okr/security-vault-feature": "*",
     "@okr/security-audit-feature": "*",
     "@okr/i18n-feature": "*",
     "@okr/category-feature": "*",

@@ -35,6 +35,9 @@
   "view": {
     "label": "Ver detalles de la responsabilidad"
   },
+  "vault": {
+    "label": "Caja fuerte"
+  },
   "list": {
     "title": "Responsabilidades",
     "header": {

@@ -83,6 +83,9 @@ export class ResponsibilityAccordion {
     if (!this.readOnly()) {
       actionSheetOptions.buttons.push(createActionSheetButton('edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit'));
     }
+    if (this.store.vaultOffered(r)) {
+      actionSheetOptions.buttons.push(createActionSheetButton('vault', this.store.i18n.vault(), this.imgixBaseUrl, 'lock-closed'));
+    }
     if (hasRole('admin', this.store.currentUser())) {
       actionSheetOptions.buttons.push(createActionSheetButton('delete', this.store.i18n.delete(), this.imgixBaseUrl, 'trash'));
     }
@@ -104,6 +107,9 @@ export class ResponsibilityAccordion {
           break;
         case 'delete':
           await this.store.delete(r, false);
+          break;
+        case 'vault':
+          await this.store.openVault(r);
           break;
       }
     }

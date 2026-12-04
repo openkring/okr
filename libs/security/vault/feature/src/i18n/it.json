@@ -301,5 +301,32 @@
     "line": "«{vault}» per {target}, richiesto da {requester}",
     "empty": "Nessun ripristino aperto.",
     "banner": "Ripristino in corso: {requester} vuole che {target} riottenga l’accesso a questa cassaforte."
+  },
+  "profile": {
+    "intro": "La cassaforte conserva password, note e documenti cifrati. Possono leggerli solo tu e le persone con cui condividi una cassaforte.",
+    "open": "La mia cassaforte",
+    "unlockHint": "Sblocca la cassaforte per aggiungere una passkey o creare un nuovo kit di emergenza.",
+    "unlock": "Sblocca la cassaforte",
+    "lock": "Blocca ora",
+    "methods": "Come sblocchi la cassaforte",
+    "methodsText": "Con la password della cassaforte, con il kit di emergenza e con ogni passkey che aggiungi qui.",
+    "addPasskey": "Aggiungi una passkey per sbloccare",
+    "passkeyAdded": "Ora puoi sbloccare la cassaforte con questa passkey.",
+    "newKit": "Crea un nuovo kit di emergenza",
+    "trustees": "Fiduciari della cassaforte",
+    "recovery": "Ripristini (per i fiduciari)"
+  },
+  "newKit": {
+    "title": "Nuovo kit di emergenza",
+    "text": "Questo è il tuo nuovo kit di emergenza. Stampalo o copia il codice e conservalo in un luogo sicuro. Appena lo salvi, il kit precedente non funziona più.",
+    "save": "Salva il nuovo kit",
+    "done": "Il tuo nuovo kit di emergenza vale da adesso."
+  },
+  "office": {
+    "createTitle": "Crea una cassaforte per la carica",
+    "createText": "Crea una cassaforte per «{office}». Chi ricopre la carica ha accesso, anche dopo un cambio.",
+    "create": "Crea",
+    "unlockFirst": "Prima sblocca la cassaforte. Poi puoi creare qui la cassaforte della carica.",
+    "none": "Questa carica non ha ancora una cassaforte."
   }
 }

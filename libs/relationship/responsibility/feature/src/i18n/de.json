@@ -35,6 +35,9 @@
   "view": {
     "label": "Verantwortlichkeitsdetails anzeigen"
   },
+  "vault": {
+    "label": "Tresor"
+  },
   "list": {
     "title": "Verantwortlichkeiten",
     "header": {

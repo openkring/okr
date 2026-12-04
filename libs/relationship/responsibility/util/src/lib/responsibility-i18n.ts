@@ -32,6 +32,7 @@ export const RESPONSIBILITY_I18N_KEYS = {
   update_message2:                PFX + 'update.message2',
 
   view:                           PFX + 'view.label',
+  vault:                          PFX + 'vault.label',
 
   list_title:                     PFX + 'list.title',
   list_header_responsible:        PFX + 'list.header.responsible',

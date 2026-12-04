@@ -66,6 +66,18 @@
     },
     {
       "path": "../../../cms/menu/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../avatar/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../security/vault/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../security/vault/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../tenant/feature/tsconfig.lib.json"
     }
   ]
 }

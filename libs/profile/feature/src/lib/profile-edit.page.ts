@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ComponentRef, computed, DestroyRef, effect, inject, signal, untracked, viewChild, ViewContainerRef } from '@angular/core';
 import { Photo } from '@capacitor/camera';
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, IonItem, IonLabel } from '@ionic/angular';
 
@@ -21,6 +21,7 @@ import { MaintenanceAccordion } from './maintenance.accordion';
 import { HouseholdAccordion } from './household.accordion';
 import { MandatesAccordion } from './mandates.accordion';
 import { MyNewsletters } from '@okr/relationship-newsletter-feature';
+import type { VaultProfileAccordion } from '@okr/security-vault-feature';
 
 @Component({
   selector: 'okr-profile-edit-page',
@@ -137,6 +138,8 @@ import { MyNewsletters } from '@okr/relationship-newsletter-feature';
               }
             }
             <okr-passkeys-accordion />
+            <!-- «Tresor» (spec 1.196): created lazily, so no vault code or crypto lands in the profile chunk -->
+            <ng-container #vaultHost />
             <!-- privacy 1.19 Phase 5A/5B: policy acceptance, data export, data erasure -->
             <okr-data-rights-accordion [i18n]="store.i18n" />
             <okr-email-signature-accordion [i18n]="store.i18n" />
@@ -200,7 +203,37 @@ export class ProfileEditPage {
   protected showConfirmation = computed(() => this.formValid() && this.sourcesValid() && this.formDirty());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.store.i18n.cancel(), save: this.store.i18n.save()} as ChangeConfirmationI18n));
 
+  // «Tresor» panel, lazily created (lazy-loading skill, Pattern A) when the vault block is enabled
+  private readonly vaultHost = viewChild('vaultHost', { read: ViewContainerRef });
+  private readonly vaultRef = signal<ComponentRef<VaultProfileAccordion> | undefined>(undefined);
+  private readonly vaultLoading = signal(false);
+  private readonly vaultEnabled = computed(() => this.store.featureStore.isEnabled()('vault'));
+
   constructor() {
+    effect(() => {
+      const host = this.vaultHost();
+      const enabled = this.vaultEnabled();
+      const ref = untracked(() => this.vaultRef());
+      if (ref && (!enabled || !host)) {
+        ref.destroy();
+        this.vaultRef.set(undefined);
+        return;
+      }
+      if (!host || !enabled || ref || this.vaultLoading()) return;
+      this.vaultLoading.set(true);
+      void (async () => {
+        try {
+          const { VaultProfileAccordion } = await import('@okr/security-vault-feature');
+          if (untracked(() => this.vaultHost()) !== host || !untracked(() => this.vaultEnabled())) return;
+          const created = host.createComponent(VaultProfileAccordion);
+          created.changeDetectorRef.detectChanges();
+          this.vaultRef.set(created);
+        } finally {
+          this.vaultLoading.set(false);
+        }
+      })();
+    });
+    inject(DestroyRef).onDestroy(() => this.vaultRef()?.destroy());
     void this.store.loadDiarySources();   // spec 1.77 §12.4 — once per page open, never at boot
     void this.store.loadDiaryRequests();
     effect(() => {

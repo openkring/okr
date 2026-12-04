@@ -35,6 +35,9 @@
   "view": {
     "label": "View responsibility details"
   },
+  "vault": {
+    "label": "Vault"
+  },
   "list": {
     "title": "Responsibilities",
     "header": {

@@ -35,6 +35,9 @@
   "view": {
     "label": "Visualizza dettagli della responsabilità"
   },
+  "vault": {
+    "label": "Cassaforte"
+  },
   "list": {
     "title": "Responsabilità",
     "header": {

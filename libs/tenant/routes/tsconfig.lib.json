@@ -106,6 +106,7 @@
     { "path": "../../resource/ui/tsconfig.lib.json" },
     { "path": "../../security/audit/feature/tsconfig.lib.json" },
     { "path": "../../security/processing/feature/tsconfig.lib.json" },
+    { "path": "../../security/vault/feature/tsconfig.lib.json" },
     { "path": "../../shared/feature/tsconfig.lib.json" },
     { "path": "../../social/marketplace/feature/tsconfig.lib.json" },
     { "path": "../../social/news-center/feature/tsconfig.lib.json" },

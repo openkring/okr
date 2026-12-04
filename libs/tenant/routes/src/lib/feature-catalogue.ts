@@ -1992,8 +1992,32 @@ const marketplace: BlockRoutes = {
   ],
 };
 
+/**
+ * `vault` — Tresor (spec 1.196), every signed-in member; the trustees page is admin-only.
+ *
+ * The fixed paths (`setup`, `trustees`, `recovery`) come before `:vaultKey`, so «setup» is never read as a
+ * vault key. `recovery` is the trustees' recovery list: a trustee need not be an admin, so it cannot live on
+ * the admin-only trustees page alone. Every page is lazy: the crypto (hash-wasm, shamir-secret-sharing)
+ * only loads with the vault.
+ */
+const vault: BlockRoutes = {
+  id: 'vault',
+  routes: (): Route[] => [{
+    path: 'vault',
+    canActivate: [isAuthenticatedGuard],
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('@okr/security-vault-feature').then(m => m.VaultPage) },
+      { path: 'setup', loadComponent: () => import('@okr/security-vault-feature').then(m => m.VaultSetupPage) },
+      { path: 'trustees', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/security-vault-feature').then(m => m.VaultTrusteesPage) },
+      { path: 'recovery', loadComponent: () => import('@okr/security-vault-feature').then(m => m.VaultRecoveryPage) },
+      { path: ':vaultKey', pathMatch: 'full', loadComponent: () => import('@okr/security-vault-feature').then(m => m.VaultPage) },
+      { path: ':vaultKey/:itemKey', loadComponent: () => import('@okr/security-vault-feature').then(m => m.VaultPage) },
+    ],
+  }],
+};
+
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, learning, newsCenter, marketplace, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learning, newsCenter, marketplace, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

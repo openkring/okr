@@ -35,6 +35,9 @@
   "view": {
     "label": "Afficher les détails de la responsabilité"
   },
+  "vault": {
+    "label": "Coffre-fort"
+  },
   "list": {
     "title": "Responsabilités",
     "header": {

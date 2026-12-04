@@ -237,6 +237,9 @@
     "marketplace": {
       "label": "Marché (annonces et demandes)"
     },
+    "vault": {
+      "label": "Coffre-fort (mots de passe, notes et documents chiffrés)"
+    },
     "course": {
       "label": "Cours"
     }

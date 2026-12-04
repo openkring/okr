@@ -171,6 +171,9 @@ export class ResponsibilityList {
 
   private addActionSheetButtons(actionSheetOptions: ActionSheetOptions, r: ResponsibilityModel): void {
     actionSheetOptions.buttons.push(createActionSheetButton('responsibility.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit'));
+    if (this.store.vaultOffered(r)) {
+      actionSheetOptions.buttons.push(createActionSheetButton('responsibility.vault', this.store.i18n.vault(), this.imgixBaseUrl, 'lock-closed'));
+    }
     if (hasRole('admin', this.store.currentUser())) {
       actionSheetOptions.buttons.push(createActionSheetButton('responsibility.delete', this.store.i18n.delete(), this.imgixBaseUrl, 'trash'));
     }
@@ -189,6 +192,9 @@ export class ResponsibilityList {
           break;
         case 'responsibility.delete':
           await this.store.delete(r, false);
+          break;
+        case 'responsibility.vault':
+          await this.store.openVault(r);
           break;
       }
     }

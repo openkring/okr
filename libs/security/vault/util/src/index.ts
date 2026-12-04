@@ -17,6 +17,7 @@ export * from './lib/vault/vault-keys';
 export * from './lib/backup/backup-key';
 export * from './lib/recovery/recovery';
 export * from './lib/membership/membership';
+export * from './lib/membership/office-vault';
 export * from './lib/lock/auto-lock';
 export * from './lib/vault/files';
 export * from './lib/vault-item.validations';

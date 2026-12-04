@@ -19,3 +19,6 @@ export * from './lib/vault-recovery-approve.modal';
 export * from './lib/vault-recovery-list';
 export * from './lib/vault-trustee-change';
 export * from './lib/vault-trustees.page';
+export * from './lib/vault-recovery.page';
+export * from './lib/vault-profile.accordion';
+export * from './lib/vault-office';

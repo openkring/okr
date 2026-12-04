@@ -237,6 +237,9 @@
     "marketplace": {
       "label": "Marketplace (listings and inquiries)"
     },
+    "vault": {
+      "label": "Vault (encrypted passwords, notes and documents)"
+    },
     "course": {
       "label": "Courses"
     }

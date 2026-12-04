@@ -301,5 +301,32 @@
     "line": "«{vault}» for {target}, requested by {requester}",
     "empty": "No open recoveries.",
     "banner": "Recovery in progress: {requester} wants {target} to get access to this vault again."
+  },
+  "profile": {
+    "intro": "The vault keeps your passwords, notes and documents encrypted. Only you and the people you share a vault with can read them.",
+    "open": "My vault",
+    "unlockHint": "Unlock your vault to add a passkey or create a new recovery kit.",
+    "unlock": "Unlock vault",
+    "lock": "Lock now",
+    "methods": "How you unlock your vault",
+    "methodsText": "With your vault password, with the recovery kit and with every passkey you add here.",
+    "addPasskey": "Add a passkey for unlocking",
+    "passkeyAdded": "You can now unlock your vault with this passkey.",
+    "newKit": "Create a new recovery kit",
+    "trustees": "Vault trustees",
+    "recovery": "Recoveries (for trustees)"
+  },
+  "newKit": {
+    "title": "New recovery kit",
+    "text": "This is your new recovery kit. Print it or write the code down and keep it somewhere safe. As soon as you save it, your previous kit no longer works.",
+    "save": "Save new kit",
+    "done": "Your new recovery kit is valid from now on."
+  },
+  "office": {
+    "createTitle": "Create a vault for the office",
+    "createText": "Create a vault for «{office}». Whoever holds the office gets access, also after a later change.",
+    "create": "Create",
+    "unlockFirst": "Unlock your vault first. Then you can create the vault for the office here.",
+    "none": "This office has no vault yet."
   }
 }

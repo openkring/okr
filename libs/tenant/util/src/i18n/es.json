@@ -237,6 +237,9 @@
     "marketplace": {
       "label": "Mercado (anuncios y consultas)"
     },
+    "vault": {
+      "label": "Caja fuerte (contraseñas, notas y documentos cifrados)"
+    },
     "course": {
       "label": "Cursos"
     }

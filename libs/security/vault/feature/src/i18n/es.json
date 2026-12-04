@@ -301,5 +301,32 @@
     "line": "«{vault}» para {target}, solicitado por {requester}",
     "empty": "No hay recuperaciones abiertas.",
     "banner": "Recuperación en curso: {requester} quiere que {target} recupere el acceso a esta caja fuerte."
+  },
+  "profile": {
+    "intro": "La caja fuerte guarda tus contraseñas, notas y documentos cifrados. Solo tú y las personas con quienes compartes una caja fuerte pueden leerlos.",
+    "open": "Mi caja fuerte",
+    "unlockHint": "Desbloquea tu caja fuerte para añadir una llave de acceso o crear un nuevo kit de emergencia.",
+    "unlock": "Desbloquear la caja fuerte",
+    "lock": "Bloquear ahora",
+    "methods": "Cómo desbloqueas tu caja fuerte",
+    "methodsText": "Con tu contraseña de la caja fuerte, con el kit de emergencia y con cada llave de acceso que añadas aquí.",
+    "addPasskey": "Añadir una llave de acceso para desbloquear",
+    "passkeyAdded": "Ahora puedes desbloquear tu caja fuerte con esta llave de acceso.",
+    "newKit": "Crear un nuevo kit de emergencia",
+    "trustees": "Fiduciarios de la caja fuerte",
+    "recovery": "Restauraciones (para fiduciarios)"
+  },
+  "newKit": {
+    "title": "Nuevo kit de emergencia",
+    "text": "Este es tu nuevo kit de emergencia. Imprímelo o copia el código y guárdalo en un lugar seguro. En cuanto lo guardes, tu kit anterior deja de funcionar.",
+    "save": "Guardar el nuevo kit",
+    "done": "Tu nuevo kit de emergencia es válido a partir de ahora."
+  },
+  "office": {
+    "createTitle": "Crear una caja fuerte para el cargo",
+    "createText": "Crea una caja fuerte para «{office}». Quien ocupe el cargo tendrá acceso, también después de un cambio.",
+    "create": "Crear",
+    "unlockFirst": "Primero desbloquea tu caja fuerte. Después puedes crear aquí la caja fuerte del cargo.",
+    "none": "Este cargo todavía no tiene caja fuerte."
   }
 }

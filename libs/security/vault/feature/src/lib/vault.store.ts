@@ -1675,6 +1675,29 @@ export const VaultStore = signalStore(
         }
       },
 
+      /**
+       * «Neues Notfall-Kit» (Profil › Sicherheit): wraps the account key for a new recovery code and
+       * replaces the `recovery` wrap — from then on only the new kit unlocks. The caller shows and prints
+       * the code first; nothing else changes (password, passkeys and shares stay as they are).
+       */
+      async replaceRecoveryCode(code: string): Promise<boolean> {
+        if (store.status() !== 'unlocked' || !s.auk) {
+          patchState(store, { lastError: 'notUnlocked' });
+          return false;
+        }
+        const gen = s.generation;
+        const personKey = s.personKey;
+        try {
+          const w = await wrapAukWithRecovery(s.auk, code);
+          if (gen !== s.generation) throw new VaultRefusal('notUnlocked');
+          await store.userKeysService.addWrap(personKey, RECOVERY_WRAP, w);
+          return true;
+        } catch (e) {
+          patchState(store, { lastError: errorKind(e) });
+          return false;
+        }
+      },
+
       /** Reads whether the person has account keys yet (`noKeys` vs `locked`); no effect while unlocked. */
       async refreshKeyStatus(): Promise<void> {
         const gen = s.generation;

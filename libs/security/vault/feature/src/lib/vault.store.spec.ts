@@ -20,11 +20,11 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { getState } from '@ngrx/signals';
-import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultItemModel, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
+import { type AukWrap, UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultItemModel, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
 import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultItemDoc, type VaultRecoveryDoc, type VaultRotation } from '@okr/security-vault-data-access';
 import {
   createAccountKeys, createBackupKey, createVaultKey, decryptItem, encryptItem, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare,
-  openTrusteeShare, releaseShareTo, sealKeyset, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload,
+  openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload,
 } from '@okr/security-vault-util';
 
 import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultStore } from './vault.store';
@@ -129,6 +129,7 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     mine: vi.fn(async (): Promise<UserKeysModel | undefined> => f.keys),
     of: vi.fn<(personKeys: string[]) => Promise<Record<string, UserKeysModel>>>(async () => ({ [ME]: f.keys })),
     create: vi.fn(async () => undefined),
+    addWrap: vi.fn<(personKey: string, id: string, w: AukWrap) => Promise<void>>(async () => undefined),
   };
   const prfService = { evaluate: vi.fn(), isAvailable: vi.fn(async () => false) };
   const modalController = { create: vi.fn(async () => modal) };
@@ -237,6 +238,28 @@ describe('VaultStore', () => {
     expect(store.lastError()).toBe('offline');
     expect(userKeysService.create).not.toHaveBeenCalled();
     expect(store.status()).toBe('locked');
+  });
+
+  it('replaceRecoveryCode (new Notfall-Kit): rewraps the key for the new code only, and only while unlocked', async () => {
+    const f = await fixture();
+    const { store, userKeysService } = await setup(f);
+    const code = generateRecoveryCode();
+
+    expect(await store.replaceRecoveryCode(code)).toBe(false);
+    expect(store.lastError()).toBe('notUnlocked');
+    expect(userKeysService.addWrap).not.toHaveBeenCalled();
+
+    await store.unlockWithPassword(PASSWORD);
+    expect(await store.replaceRecoveryCode(code)).toBe(true);
+    expect(userKeysService.addWrap).toHaveBeenCalledTimes(1);
+    const [pk, id, wrap] = userKeysService.addWrap.mock.calls[0];
+    expect([pk, id, wrap.method]).toEqual([ME, 'recovery', 'recovery']);
+    // the new code opens the account key; another code does not
+    expect((await unwrapAukWithRecovery(wrap, code)).length).toBeGreaterThan(0);
+    await expect(unwrapAukWithRecovery(wrap, generateRecoveryCode())).rejects.toThrow();
+
+    expect(await store.replaceRecoveryCode('not a code')).toBe(false);
+    expect(userKeysService.addWrap).toHaveBeenCalledTimes(1);
   });
 
   it('a failed read of the granter key marks the vault «unavailable», not «broken»', async () => {

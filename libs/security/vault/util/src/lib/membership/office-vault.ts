@@ -1,0 +1,26 @@
+import { ResponsibilityModel } from '@okr/shared-models';
+
+import { vaultGroupHolderUnsupported, vaultMembersOfResponsibility } from './membership';
+
+const responsibleKey = (r: ResponsibilityModel): string =>
+  r.responsibleAvatar?.modelType === 'person' ? r.responsibleAvatar.key ?? '' : '';
+
+/**
+ * Whether an office row offers «Tresor» to the signed-in person (§10.1, R25(7)): its members (the
+ * responsible holder and an active delegate) and admins. Never for a group holder (phase 1, §6.1).
+ */
+export function officeVaultOffered(r: ResponsibilityModel, me: string, isAdmin: boolean, today: string): boolean {
+  if (!me || vaultGroupHolderUnsupported(r)) return false;
+  return isAdmin || vaultMembersOfResponsibility(r, today).includes(me);
+}
+
+/**
+ * What «Tresor» on an office does: open its vault when the person can see one, else offer creation to
+ * whoever the rules let create it — the responsible holder, or an admin (who also needs a backup key; the
+ * store refuses that case with «noBackupKey»). A delegate cannot create it.
+ */
+export function officeVaultAction(r: ResponsibilityModel, me: string, isAdmin: boolean, hasVault: boolean): 'open' | 'create' | 'none' {
+  if (!me || vaultGroupHolderUnsupported(r)) return 'none';
+  if (hasVault) return 'open';
+  return isAdmin || responsibleKey(r) === me ? 'create' : 'none';
+}

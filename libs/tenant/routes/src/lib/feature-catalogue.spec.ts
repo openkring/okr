@@ -208,3 +208,31 @@ describe('marketplace routes (spec 1.183 phase A)', () => {
     expect(ids.indexOf('marketplace')).toBeLessThan(ids.indexOf('cms'));
   });
 });
+
+describe('vault block (spec 1.196 Tresor)', () => {
+  const block = () => FEATURE_BLOCKS.find(b => b.id === 'vault');
+  const routes = () => composeFeatureRoutes(FEATURE_ROUTES.filter(b => b.id === 'vault'));
+  const vaultChildren = () => FEATURE_ROUTES.find(b => b.id === 'vault')!.routes().find(r => r.path === 'vault')?.children ?? [];
+
+  it('is catalogued, ga, depends on relationship and lists its four collections', () => {
+    expect(block()).toMatchObject({ defaultAvailability: 'ga', dependsOn: ['relationship'] });
+    expect(block()!.collections).toEqual(['vaults', 'userKeys', 'vaultBackupKeys', 'vaultRecoveries']);
+  });
+
+  it('its «Tresor» row sits under the Tools accordion and resolves to a route of the vault block itself', () => {
+    const tools = block()!.menu.find(m => m.key === 'tools-menu');
+    const row = tools?.children?.find(c => c.key === 'vault');
+    expect(row).toMatchObject({ name: 'vault', url: '/vault', action: 'navigate', roleNeeded: 'registered', icon: 'lock-closed', label: '@item.vault' });
+    expect(urlResolves(routes(), row!.url)).toBe(true);
+  });
+
+  it('serves a vault, an item, the setup, the recovery list and the admin-only trustees page', () => {
+    const r = routes();
+    ['/vault', '/vault/v1', '/vault/v1/i1', '/vault/setup', '/vault/trustees', '/vault/recovery'].forEach(u => expect(urlResolves(r, u)).toBe(true));
+    const paths = vaultChildren().map(c => c.path);
+    // the fixed paths come before :vaultKey, so «setup» is never read as a vault key
+    ['setup', 'trustees', 'recovery'].forEach(p => expect(paths.indexOf(p)).toBeLessThan(paths.indexOf(':vaultKey')));
+    expect(vaultChildren().find(c => c.path === 'trustees')?.canActivate).toHaveLength(1);
+    expect(FEATURE_ROUTES.find(b => b.id === 'vault')!.routes()[0].canActivate).toHaveLength(1);
+  });
+});

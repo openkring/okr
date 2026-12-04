@@ -301,5 +301,32 @@
     "line": "«{vault}» für {target}, angefragt von {requester}",
     "empty": "Keine offenen Wiederherstellungen.",
     "banner": "Wiederherstellung läuft: {requester} möchte, dass {target} wieder Zugang zu diesem Tresor bekommt."
+  },
+  "profile": {
+    "intro": "Im Tresor bewahrst du Passwörter, Notizen und Dokumente verschlüsselt auf. Lesen können sie nur du und die Personen, mit denen du einen Tresor teilst.",
+    "open": "Mein Tresor",
+    "unlockHint": "Entsperre deinen Tresor, um einen Passkey hinzuzufügen oder ein neues Notfall-Kit zu erstellen.",
+    "unlock": "Tresor entsperren",
+    "lock": "Jetzt sperren",
+    "methods": "So entsperrst du deinen Tresor",
+    "methodsText": "Mit deinem Tresor-Passwort, mit dem Notfall-Kit und mit jedem Passkey, den du hier hinzufügst.",
+    "addPasskey": "Passkey zum Entsperren hinzufügen",
+    "passkeyAdded": "Mit diesem Passkey kannst du deinen Tresor jetzt entsperren.",
+    "newKit": "Neues Notfall-Kit erstellen",
+    "trustees": "Tresor-Treuhänder",
+    "recovery": "Wiederherstellungen (für Treuhänder)"
+  },
+  "newKit": {
+    "title": "Neues Notfall-Kit",
+    "text": "Das ist dein neues Notfall-Kit. Drucke es aus oder schreib den Code ab und bewahre ihn sicher auf. Sobald du es speicherst, gilt dein bisheriges Kit nicht mehr.",
+    "save": "Neues Kit speichern",
+    "done": "Dein neues Notfall-Kit gilt ab jetzt."
+  },
+  "office": {
+    "createTitle": "Tresor für das Amt anlegen",
+    "createText": "Lege für «{office}» einen Tresor an. Wer das Amt innehat, bekommt Zugang, auch später bei einem Wechsel.",
+    "create": "Anlegen",
+    "unlockFirst": "Entsperre zuerst deinen Tresor. Danach kannst du hier den Tresor für das Amt anlegen.",
+    "none": "Für dieses Amt gibt es noch keinen Tresor."
   }
 }
