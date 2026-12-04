@@ -1718,7 +1718,8 @@ service cloud.firestore {
     // persons in the STORED, server-maintained groups/{groupKey}.memberKeys (Cloud Functions write it,
     // see the groups match above; a group without members may lack the field) and the group's admins.
     // listKey, groupKey, tenants and the creator's key are fixed at create, so an entry cannot move
-    // into a foreign list or tenant, and nobody can claim or disown having added it. The client
+    // into a foreign list or tenant, and nobody can claim or disown having added it. createdBy and a
+    // newly set completedBy must name the caller (no adding or ticking in another person's name). The client
     // list query pins listKey, groupKey and tenants: the rule reads groups/$(groupKey), so a query
     // without the groupKey filter is unprovable. A content manager may read and delete (the section
     // delete / regroup cascade lists and deletes its entries) but not edit.
@@ -1739,12 +1740,19 @@ service cloud.firestore {
         return grp.tenants.hasAny(callerTenants())
           && (pk in grp.get('memberKeys', []) || pk in grp.get('adminKeys', []));
       }
+      // createdBy / completedBy name the caller, never somebody else: nobody can add or tick an entry
+      // in another person's name. completedBy may be absent (open entry; untick deletes the field).
+      function avatarIsCallerOrAbsent(data, field) {
+        return data.get(field, null) == null || data.get(field, null).get('key', '') == callerPersonKey();
+      }
       // A content manager may also read: the section delete / regroup cascade lists the entries
       // before deleting them, and a content admin who places the section is often no group member.
       allow read: if tenantRead() && (resource == null || listMember(resource.data) || isContentManager());
       allow create: if tenantCreate() && listMember(request.resource.data)
         && request.resource.data.get('listKey', null) is string
         && request.resource.data.get('groupKey', null) is string
+        && request.resource.data.get('createdBy', {}).get('key', '') == callerPersonKey()
+        && avatarIsCallerOrAbsent(request.resource.data, 'completedBy')
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 200;
       allow update: if tenantUpdate() && listMember(resource.data)
@@ -1752,6 +1760,8 @@ service cloud.firestore {
         && request.resource.data.groupKey == resource.data.groupKey
         && request.resource.data.tenants == resource.data.tenants
         && request.resource.data.get('createdBy', {}).get('key', '') == resource.data.get('createdBy', {}).get('key', '')
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['completedBy'])
+            || avatarIsCallerOrAbsent(request.resource.data, 'completedBy'))
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 200;
       allow delete: if tenantDelete() && (listMember(resource.data) || isContentManager());

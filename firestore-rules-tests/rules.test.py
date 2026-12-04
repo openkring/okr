@@ -432,9 +432,9 @@ seed("users/uidN2", {"tenants": ["t1"], "roles": {}, "firstName": "N2", "personK
 # pA is a member of gList, pE its admin (not a member); pM (memberAdmin, not privileged) is neither.
 # liDelA / liDelC are separate docs so the two DELETE cases do not depend on each other.
 seed("groups/gList", {"tenants": ["t1"], "name": "Liste", "memberKeys": ["pA"], "adminKeys": ["pE"]})
-def list_item(name, list_key="sL", group_key="gList", tenants=("t1",)):
+def list_item(name, list_key="sL", group_key="gList", tenants=("t1",), creator="pA"):
     return {"tenants": list(tenants), "isArchived": False, "name": name, "index": "", "listKey": list_key,
-            "groupKey": group_key, "completedAt": "", "createdBy": {"key": "pA", "name1": "A"}}
+            "groupKey": group_key, "completedAt": "", "createdBy": {"key": creator, "name1": creator}}
 seed("listItems/liA",    list_item("Milch"))
 seed("listItems/liDelA", list_item("Brot"))
 seed("listItems/liDelC", list_item("Eier"))
@@ -1239,6 +1239,23 @@ single_cases = [
      body({"createdBy": {"key": "pE", "name1": "E"}}), ["createdBy"]),
     ("1.195 member A PATCH liA completedAt again (createdBy, tenants untouched) -> ALLOW", True, PATCH, "listItems/liA", A,
      body({"completedAt": ""}), ["completedAt"]),
+    # createdBy / completedBy must name the caller (no adding or ticking in another person's name)
+    ("1.195 member A CREATE item createdBy pE -> DENY", False, POST, "listItems?documentId=liSpoofA", A,
+     body(list_item("Spoof", creator="pE")), None),
+    ("1.195 member A CREATE item without createdBy -> DENY", False, POST, "listItems?documentId=liNoByA", A,
+     body({k: v for k, v in list_item("ohne").items() if k != "createdBy"}), None),
+    ("1.195 member A CREATE item completedBy pE -> DENY", False, POST, "listItems?documentId=liSpoofDoneA", A,
+     body({**list_item("Spoof"), "completedAt": "2026-12-04T10:00:00Z", "completedBy": {"key": "pE", "name1": "E"}}), None),
+    ("1.195 group admin E CREATE item createdBy pE -> ALLOW", True, POST, "listItems?documentId=liNewE", E,
+     body(list_item("E", creator="pE")), None),
+    ("1.195 member A PATCH liA tick as pE -> DENY", False, PATCH, "listItems/liA", A,
+     body({"completedAt": "2026-12-04T10:00:00Z", "completedBy": {"key": "pE", "name1": "E"}}),
+     ["completedAt", "completedBy"]),
+    ("1.195 group admin E PATCH liA tick as pE -> ALLOW", True, PATCH, "listItems/liA", E,
+     body({"completedAt": "2026-12-04T10:05:00Z", "completedBy": {"key": "pE", "name1": "E"}}),
+     ["completedAt", "completedBy"]),
+    ("1.195 member A PATCH liA untick (completedBy removed) -> ALLOW", True, PATCH, "listItems/liA", A,
+     body({"completedAt": ""}), ["completedAt", "completedBy"]),
     ("1.195 member A GET liGone (groupKey names no group) -> DENY", False, GET, "listItems/liGone", A, None, None),
     ("1.195 member A GET liFgn (t2 group lists pA in memberKeys) -> DENY", False, GET, "listItems/liFgn", A, None, None),
     ("1.195 member A GET listItems/none (read-then-create) -> ALLOW(404)", True, GET, "listItems/none", A, None, None),
@@ -1254,7 +1271,7 @@ single_cases = [
     ("1.195 userM(not member) PATCH liA -> DENY", False, PATCH, "listItems/liA", M,
      body({"completedAt": "x"}), ["completedAt"]),
     ("1.195 userM(not member) CREATE item in gList -> DENY", False, POST, "listItems?documentId=liNewM", M,
-     body(list_item("M")), None),
+     body(list_item("M", creator="pM")), None),
     ("1.195 userM(not member) DELETE liA -> DENY", False, DELETE, "listItems/liA", M, None, None),
     # validation and immutable keys
     ("1.195 member A CREATE item, name 201 chars -> DENY", False, POST, "listItems?documentId=liLongA", A,
@@ -1277,7 +1294,7 @@ single_cases = [
     # groupKey '' is open to the tenant; tenant isolation holds
     ("1.195 userL(t1, no role) GET liOpen -> ALLOW", True, GET, "listItems/liOpen", jwt("uidL"), None, None),
     ("1.195 userL(t1, no role) CREATE open item -> ALLOW", True, POST, "listItems?documentId=liNewOpen", jwt("uidL"),
-     body(list_item("L", list_key="sOpen", group_key="")), None),
+     body(list_item("L", list_key="sOpen", group_key="", creator="pL")), None),
     ("1.195 userG2(t2) GET liOpen (t1) -> DENY", False, GET, "listItems/liOpen", jwt("uidG2"), None, None),
     ("1.195 member A(t1) GET liT2 -> DENY", False, GET, "listItems/liT2", A, None, None),
     ("1.195 anon GET liOpen -> DENY", False, GET, "listItems/liOpen", None, None, None),
