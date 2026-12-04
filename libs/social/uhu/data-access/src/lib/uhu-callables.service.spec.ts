@@ -54,3 +54,24 @@ describe('UhuCallablesService.sendRequest', () => {
     await expect(service.sendRequest(new UhuRequestModel())).rejects.toBe(denied);
   });
 });
+
+describe('UhuCallablesService library entries', () => {
+  let service: UhuCallablesService;
+  beforeEach(() => {
+    callable.mockReset();
+    service = new UhuCallablesService();
+  });
+
+  it('thankEntry, rateEntry and getEntryState call the entry functions', async () => {
+    const { httpsCallable } = await import('firebase/functions');
+    callable.mockResolvedValue({ data: { ok: true } });
+    expect(await service.thankEntry('e1', 'danke')).toEqual({ ok: true });
+    expect(await service.rateEntry('e1', 5, 'gut')).toEqual({ ok: true });
+    expect(callable).toHaveBeenNthCalledWith(1, { key: 'e1', note: 'danke' });
+    expect(callable).toHaveBeenNthCalledWith(2, { key: 'e1', stars: 5, text: 'gut' });
+    callable.mockResolvedValue({ data: { isRated: true, isThanked: false } });
+    expect(await service.getEntryState('e1')).toEqual({ isRated: true, isThanked: false });
+    const names = vi.mocked(httpsCallable).mock.calls.map((c) => c[1]).slice(-3);
+    expect(names).toEqual(['thankUhuEntry', 'rateUhuEntry', 'getUhuEntryState']);
+  });
+});

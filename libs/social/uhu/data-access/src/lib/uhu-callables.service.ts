@@ -64,4 +64,16 @@ export class UhuCallablesService {
   public moderate(input: { target: UhuReportTarget; targetKey: string; reportKey: string; action: 'hide' | 'dismiss' }): Promise<{ ok: boolean }> {
     return this.call('moderateUhu', input);
   }
+
+  public thankEntry(key: string, note: string): Promise<{ ok: boolean }> {
+    return this.call('thankUhuEntry', { key, note });
+  }
+
+  public rateEntry(key: string, stars: number, text: string): Promise<{ ok: boolean }> {
+    return this.call('rateUhuEntry', { key, stars, text });
+  }
+
+  public getEntryState(key: string): Promise<{ isRated: boolean; isThanked: boolean }> {
+    return this.call('getUhuEntryState', { key });
+  }
 }

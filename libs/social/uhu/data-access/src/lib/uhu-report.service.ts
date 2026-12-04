@@ -3,7 +3,7 @@ import { Observable, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import {
-  UhuHelperCollection, UhuRatingCollection, UhuReportCollection, UhuReportModel, UhuReportTarget, UhuRequestCollection,
+  UhuHelperCollection, UhuLibraryCollection, UhuRatingCollection, UhuReportCollection, UhuReportModel, UhuReportTarget, UhuRequestCollection,
 } from '@okr/shared-models';
 import type { UhuReportTargetDoc } from '@okr/social-uhu-util';
 import { generateRandomString, UHU_TENANT, zurichStoreDateTime } from '@okr/shared-util-core';
@@ -12,6 +12,7 @@ const TARGET_COLLECTION: Record<UhuReportTarget, string> = {
   helper: UhuHelperCollection,
   request: UhuRequestCollection,
   rating: UhuRatingCollection,
+  entry: UhuLibraryCollection,
 };
 
 @Injectable({ providedIn: 'root' })
