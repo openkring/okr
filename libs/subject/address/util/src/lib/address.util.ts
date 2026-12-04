@@ -25,6 +25,21 @@ export function readsAddressVault(user: UserModel | undefined, parentKey: string
 }
 
 /**
+ * Whether the row is also held by another tenant (spec 1.193). Postal rows never count: they carry
+ * all clubs of their person and are archived, not forked.
+ */
+export function isSharedRow(address: Pick<AddressModel, 'addressChannel' | 'tenants'>, tenantId: string): boolean {
+  if (address.addressChannel === 'postal') return false;
+  return (address.tenants ?? []).some((tenant) => tenant !== tenantId);
+}
+
+/** Whether the address belongs to the signed-in user's own person. */
+export function isOwnAddress(address: Pick<AddressModel, 'parentKey'>, currentUser?: Pick<UserModel, 'personKey'>): boolean {
+  const personKey = currentUser?.personKey;
+  return !!personKey && address.parentKey === `person.${personKey}`;
+}
+
+/**
  * Whether a newly created address should be flagged as its channel's favorite
  * — the "main address (visible to members)" of that channel (decided
  * 2026-07-27). Members see exactly one address per channel, so a channel

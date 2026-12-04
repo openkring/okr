@@ -1,5 +1,5 @@
 import { Injectable, inject } from "@angular/core";
-import { Observable, map, of } from "rxjs";
+import { Observable, firstValueFrom, map, of } from "rxjs";
 
 import { ENV } from "@okr/shared-config";
 import { FirestoreService } from "@okr/shared-data-access";
@@ -7,7 +7,7 @@ import { AddressCollection, AddressModel, UserModel } from "@okr/shared-models";
 import { die, getSystemQuery, pickCurrentFavoritePostal } from "@okr/shared-util-core";
 import { I18nService } from "@okr/shared-i18n";
 
-import { getAddressIndex, getAddressValueByChannel, ManualAddressInput, normalizeAddressValue, SwissAddressHit } from "@okr/subject-address-util";
+import { getAddressIndex, getAddressValueByChannel, isOwnAddress, isSharedRow, ManualAddressInput, normalizeAddressValue, SwissAddressHit } from "@okr/subject-address-util";
 import { ActivityService } from '@okr/activity-data-access';
 
 import { PFX } from "./scope";
@@ -88,12 +88,36 @@ export class AddressService {
   public async update(address: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
     normalizeAddressValue(address);
     address.index = getAddressIndex(address);
+    // A row other tenants also hold must not change for them (spec 1.193): this tenant gets its own
+    // copy and the stored row loses only this tenant. The owner of the data edits the shared row itself.
+    if (address.okey && isSharedRow(address, this.env.tenantId) && !isOwnAddress(address, currentUser)) {
+      return this.forkSharedRow(address, currentUser);
+    }
     const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, address, false, 
       this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const value = getAddressValueByChannel(address);
     const payload = `${address.okey}: ${address.addressChannel} = ${value}`;
     void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
+    return key;
+  }
+
+  /**
+   * Gives this tenant its own copy of a shared row and detaches it from the stored one.
+   * The detach runs on the row as stored (not the edited model), so the write changes only `tenants`
+   * and the `selfDetach()` rule admits it. The server trigger may merge the copy into an equal row.
+   */
+  private async forkSharedRow(edited: AddressModel, currentUser?: UserModel): Promise<string | undefined> {
+    const stored = await firstValueFrom(this.read(edited.okey));
+    const copy: AddressModel = { ...edited, okey: '', tenants: [this.env.tenantId], collectedBy: [this.env.tenantId] };
+    const key = await this.create(copy, currentUser);
+    if (!key) return undefined;
+    if (stored) {
+      await this.firestoreService.deleteModel<AddressModel>(AddressCollection, stored,
+        undefined, this.i18n.delete_error(), currentUser);
+    }
+    void this.activityService.log('address', 'update', currentUser,
+      `${edited.okey}: forked to ${key} (${edited.addressChannel} = ${getAddressValueByChannel(edited)})`);
     return key;
   }
 

@@ -3,7 +3,7 @@ import { AddressModel, DirectoryEntry, UserModel } from '@okr/shared-models';
 import { getCountryName } from '@okr/shared-util-core';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
-import { browseUrl, createFavoriteEmailAddress, createFavoritePhoneAddress, createFavoriteWebAddress, createPostalAddress, createFavoritePostalAddress, directoryEntryToAddress, getAddressIndex, getDirectoryPostalAddress, getWebUrl, loginEmailDivergence, normalizeAddressValue, openExternalUrl, readsAddressVault, shouldBecomeFavorite, stringifyAddress, stringifyPostalAddress } from './address.util';
+import { browseUrl, createFavoriteEmailAddress, createFavoritePhoneAddress, createFavoriteWebAddress, createPostalAddress, createFavoritePostalAddress, directoryEntryToAddress, isOwnAddress, isSharedRow, getAddressIndex, getDirectoryPostalAddress, getWebUrl, loginEmailDivergence, normalizeAddressValue, openExternalUrl, readsAddressVault, shouldBecomeFavorite, stringifyAddress, stringifyPostalAddress } from './address.util';
 
 // Mock all external dependencies
 vi.mock('@capacitor/browser', () => ({ Browser: { open: vi.fn() } }));
@@ -496,5 +496,30 @@ describe('loginEmailDivergence', () => {
     expect(loginEmailDivergence(fav(), undefined, 'old@b.ch')).toBeUndefined();
     expect(loginEmailDivergence(fav(), 'p1', undefined)).toBeUndefined();
     expect(loginEmailDivergence(fav({ email: '' }), 'p1', 'old@b.ch')).toBeUndefined();
+  });
+});
+
+describe('isSharedRow', () => {
+  it('is true when another tenant holds the row', () => {
+    expect(isSharedRow({ addressChannel: 'email', tenants: ['scs', 'la21staefa'] }, 'scs')).toBe(true);
+  });
+  it('is false for a row of one tenant', () => {
+    expect(isSharedRow({ addressChannel: 'email', tenants: ['scs'] }, 'scs')).toBe(false);
+  });
+  it('is false for a postal row', () => {
+    expect(isSharedRow({ addressChannel: 'postal', tenants: ['scs', 'la21staefa'] }, 'scs')).toBe(false);
+  });
+});
+
+describe('isOwnAddress', () => {
+  it('matches the user\'s own person', () => {
+    expect(isOwnAddress({ parentKey: 'person.p1' }, { personKey: 'p1' })).toBe(true);
+  });
+  it('is false for another person', () => {
+    expect(isOwnAddress({ parentKey: 'person.p2' }, { personKey: 'p1' })).toBe(false);
+  });
+  it('is false for an empty personKey or no user', () => {
+    expect(isOwnAddress({ parentKey: 'person.' }, { personKey: '' })).toBe(false);
+    expect(isOwnAddress({ parentKey: 'person.p1' }, undefined)).toBe(false);
   });
 });

@@ -401,5 +401,6 @@
       "past": "Former address",
       "archived": "Removed"
     }
-  }
+  },
+  "shared_row_hint": "Other clubs use this entry too. If you change or delete it, that only applies to your club."
 }

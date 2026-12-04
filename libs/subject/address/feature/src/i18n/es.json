@@ -401,5 +401,6 @@
       "past": "Dirección anterior",
       "archived": "Eliminada"
     }
-  }
+  },
+  "shared_row_hint": "Otros clubes también usan este dato. Si lo cambias o lo eliminas, solo se aplica a tu club."
 }
