@@ -39,6 +39,14 @@ export interface SubjectCtx {
    * Without it those records are unreachable for both export and erasure.
    */
   readonly email: string;
+  /**
+   * True when `email` is NOT the login address but the favourite e-mail of a Benutzername account
+   * (spec 1.71 §7) — an address the member edits themselves. Such an address proves nothing about
+   * whose mail it is, so the lookups that reach records by e-mail ALONE across people (delivery events,
+   * prospect records and their logs, the legacy address log) skip it: otherwise a member could set any
+   * address as favourite and export or erase someone else's data. Absent = login address.
+   */
+  readonly emailFromFavourite?: boolean;
 }
 
 /**

@@ -48,10 +48,13 @@ describe('buildSubjectCtx', () => {
     const user = { personKey: 'p1', tenants: ['scs'], loginEmail: 'max_mueller@login.seeclub.org' };
     expect(buildSubjectCtx('uid1', user, 'Anna@Gmail.com').email).toBe('anna@gmail.com');
     expect(buildSubjectCtx('uid1', user).email).toBe('');
+    // a self-edited address: flagged so e-mail-only lookups skip it (security review)
+    expect(buildSubjectCtx('uid1', user, 'Anna@Gmail.com').emailFromFavourite).toBe(true);
   });
 
   it('ignores the favourite email for a real login address', () => {
     expect(buildSubjectCtx('uid1', { personKey: 'p1', tenants: ['scs'], loginEmail: 'a@b.ch' }, 'x@y.ch').email).toBe('a@b.ch');
+    expect(buildSubjectCtx('uid1', { personKey: 'p1', tenants: ['scs'], loginEmail: 'a@b.ch' }).emailFromFavourite).toBeUndefined();
   });
 
   it('throws failed-precondition when the user has no personKey', () => {

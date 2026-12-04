@@ -129,6 +129,27 @@ describe('activities — prospect traces (F1)', () => {
   });
 });
 
+describe('favourite e-mail of a Benutzername account (security review)', () => {
+  // The member edits this address themselves: it must not reach records that hold nothing but an e-mail.
+  const FAV: SubjectCtx = { ...CTX, emailFromFavourite: true };
+  it('reaches no delivery events', async () => {
+    expect(await resolveDocs(row('emailEvents'), FAV)).toEqual([]);
+  });
+  it('links no prospect and no legacy address log row, keeps own activities', async () => {
+    expect(ids(await resolveDocs(row('activities'), FAV))).toEqual(['X5']);
+  });
+  it('adds no prospect delivery keys to the mailings anonymisation', async () => {
+    expect(await row('mailings').anonymizeArrayItems!.extraKeys!(FAV)).toEqual([]);
+  });
+  it('reaches no prospect address or prospect record', async () => {
+    const addrIds = ids(await resolveDocs(row('addresses'), FAV));
+    const prospectIds = ids(await resolveDocs(row('prospects'), FAV));
+    expect(prospectIds).toEqual([]);
+    expect(addrIds).toContain('A5');      // the own vault stays reachable
+    expect(addrIds).not.toContain('A2');  // the prospect P1's address does not
+  });
+});
+
 describe('mailings deliveries — prospect rows (F1)', () => {
   const mailings = row('mailings');
   it('reaches the mailings of the tenant', async () => {

@@ -235,8 +235,17 @@ function chunk<T>(items: T[], size = IN_CHUNK): T[][] {
  * so the two forms cannot disagree. If a second writer of prospect addresses ever appears, it must
  * normalize too — or this becomes a scan, as `applications` already is.
  */
+/**
+ * The subject's e-mail when it may link records that hold nothing but an e-mail (delivery events,
+ * prospects, the legacy address log) — the login address only; '' for a self-edited favourite
+ * (see `SubjectCtx.emailFromFavourite`).
+ */
+export function linkingEmail(ctx: SubjectCtx): string {
+  return ctx.emailFromFavourite ? '' : ctx.email;
+}
+
 async function prospectParentKeys(ctx: SubjectCtx): Promise<string[]> {
-  if (!ctx.email) return [];
+  if (!linkingEmail(ctx)) return [];
   const snap = await db().collection('addresses')
     .where('addressChannel', '==', 'email')
     .where('email', '==', ctx.email)
@@ -306,7 +315,7 @@ async function docsByParentKeys(parentKeys: string[]): Promise<QueryDocumentSnap
  * sent). Distinct, at most what `in` allows per query (chunked by the caller).
  */
 async function emailSpellings(ctx: SubjectCtx): Promise<string[]> {
-  if (!ctx.email) return [];
+  if (!linkingEmail(ctx)) return [];
   const own = await db().collection('addresses')
     .where('parentKey', '==', ctx.parentKey)
     .where('addressChannel', '==', 'email')
@@ -1780,7 +1789,7 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       // The address leg is read for every subject with an e-mail, not only for a known prospect: the
       // phase-1 / old-client address log (`<addressOkey>: email/<value>`, final review I1) names the e-mail
       // in clear, and its address doc may already be gone, so no prospect key leads to it.
-      const scopes = PROSPECT_ACTIVITY_SCOPES.filter((scope) => prospectKeys.length > 0 || (scope === 'address' && !!c.email));
+      const scopes = PROSPECT_ACTIVITY_SCOPES.filter((scope) => prospectKeys.length > 0 || (scope === 'address' && !!linkingEmail(c)));
       if (scopes.length === 0) return own;
       const legs = await Promise.all(scopes.map((scope) => db().collection('activities')
         .where('tenants', 'array-contains', c.tenantId)
@@ -1797,7 +1806,7 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       || (PROSPECT_ACTIVITY_SCOPES.some((scope) => scope === doc.get('scope'))
         && payloadNamesProspect(String(doc.get('payload') ?? ''), PROSPECT_KEYS_BY_CTX.get(c) ?? []))
       // the legacy address log `<addressOkey>: email/<value>` (phase 1, old clients): anchored e-mail match
-      || (doc.get('scope') === 'address' && addressPayloadNamesEmail(String(doc.get('payload') ?? ''), c.email)),
+      || (doc.get('scope') === 'address' && addressPayloadNamesEmail(String(doc.get('payload') ?? ''), linkingEmail(c))),
     onExport: 'full',
     onErasure: 'delete',
     retention: LOG_24M,
@@ -1812,7 +1821,7 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     dataClass: 'contact',
     tier: 'T4',
     onTenantExit: 'retain',   // no tenant dimension; the 30-day TTL ends it
-    find: (c: SubjectCtx) => db().collection('emailEvents').where('email', '==', c.email || '\u0000'),
+    find: (c: SubjectCtx) => db().collection('emailEvents').where('email', '==', linkingEmail(c) || '\u0000'),
     // The events store the address as sent (mixed case possible): `in` over its distinct spellings.
     resolve: async (c: SubjectCtx) => {
       const spellings = await emailSpellings(c);

@@ -107,7 +107,8 @@ export function buildSubjectCtx(uid: string, userData: Record<string, unknown> |
   if (personKey === '' || tenantId === '') {
     throw new HttpsError('failed-precondition', 'User is not linked to a person or a tenant.');
   }
-  return { uid, personKey, parentKey: `person.${personKey}`, tenantId, email };
+  const emailFromFavourite = isSyntheticLoginEmail(loginEmail);
+  return { uid, personKey, parentKey: `person.${personKey}`, tenantId, email, ...(emailFromFavourite ? { emailFromFavourite } : {}) };
 }
 
 /** Favourite email from `address-directory/{tenantId}_person.{personKey}` — only read for a
