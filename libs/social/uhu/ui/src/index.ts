@@ -12,3 +12,7 @@ export * from './lib/uhu-contact.form';
 export * from './lib/uhu-contact.modal';
 export * from './lib/uhu-report.form';
 export * from './lib/uhu-report.modal';
+export * from './lib/uhu-library-card';
+export * from './lib/uhu-library-entry.form';
+export * from './lib/uhu-library-entry-edit.modal';
+export * from './lib/uhu-library-entry-view';

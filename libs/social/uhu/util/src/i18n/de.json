@@ -233,7 +233,16 @@
     "title": "Titel",
     "summary": "Kurzbeschreibung",
     "body": "Anleitung",
-    "video_url": "Link zum Video (YouTube oder Vimeo)"
+    "video_url": "Link zum Video (YouTube oder Vimeo)",
+    "kind_label": "Art",
+    "language": "Sprache",
+    "state_label": "Sichtbarkeit",
+    "by": "von {name}",
+    "version": "Geschrieben für Version {version}",
+    "stale_hint": "Dieser Beitrag wurde für eine ältere Version der App geschrieben. Manches sieht heute vielleicht anders aus.",
+    "video_play": "Video laden",
+    "video_notice": "Das Video kommt von YouTube oder Vimeo und wird erst geladen, wenn du darauf tippst.",
+    "video_open": "Im Browser öffnen"
   },
   "target_entry": "Beitrag"
 }

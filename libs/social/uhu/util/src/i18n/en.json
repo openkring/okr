@@ -233,7 +233,16 @@
     "title": "Title",
     "summary": "Short description",
     "body": "Guide",
-    "video_url": "Video link (YouTube or Vimeo)"
+    "video_url": "Video link (YouTube or Vimeo)",
+    "kind_label": "Type",
+    "language": "Language",
+    "state_label": "Visibility",
+    "by": "by {name}",
+    "version": "Written for version {version}",
+    "stale_hint": "This entry was written for an older version of the app. Some things may look different today.",
+    "video_play": "Load video",
+    "video_notice": "The video comes from YouTube or Vimeo and only loads when you tap it.",
+    "video_open": "Open in browser"
   },
   "target_entry": "Entry"
 }

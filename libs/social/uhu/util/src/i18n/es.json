@@ -233,7 +233,16 @@
     "title": "Título",
     "summary": "Descripción breve",
     "body": "Guía",
-    "video_url": "Enlace al vídeo (YouTube o Vimeo)"
+    "video_url": "Enlace al vídeo (YouTube o Vimeo)",
+    "kind_label": "Tipo",
+    "language": "Idioma",
+    "state_label": "Visibilidad",
+    "by": "de {name}",
+    "version": "Escrito para la versión {version}",
+    "stale_hint": "Esta entrada se escribió para una versión anterior de la app. Algunas cosas pueden verse distintas hoy.",
+    "video_play": "Cargar el vídeo",
+    "video_notice": "El vídeo viene de YouTube o Vimeo y solo se carga cuando lo tocas.",
+    "video_open": "Abrir en el navegador"
   },
   "target_entry": "Aportación"
 }

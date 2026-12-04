@@ -160,6 +160,17 @@ export const UHU_I18N_KEYS = {
   entry_summary: PFX + 'entry.summary',
   entry_body: PFX + 'entry.body',
   entry_video_url: PFX + 'entry.video_url',
+  entry_kind_label: PFX + 'entry.kind_label',
+  entry_language: PFX + 'entry.language',
+  entry_state_label: PFX + 'entry.state_label',
+  /** `{name}` — fill() it */
+  entry_by: PFX + 'entry.by',
+  /** `{version}` — fill() it */
+  entry_version: PFX + 'entry.version',
+  entry_stale_hint: PFX + 'entry.stale_hint',
+  entry_video_play: PFX + 'entry.video_play',
+  entry_video_notice: PFX + 'entry.video_notice',
+  entry_video_open: PFX + 'entry.video_open',
   action_publish: PFX + 'action.publish',
   action_unpublish: PFX + 'action.unpublish',
   target_entry: PFX + 'target_entry',
