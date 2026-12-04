@@ -616,6 +616,9 @@ export { webhookSelftestScheduled, runWebhookSelftestNow } from './_webhooks/run
 // newsCenter: NewsCenter relay — feed text of a configured channel, relayed webcam stills, admin link resolver (design 2026-11-08 §7)
 export { newsCenter } from './news';
 
+// marketingAgent: Marketing Agent phase 1 — summary, follow-up draft and website reading for a prospect via Gemini, drafts only (spec 1.192 §6)
+export { marketingAgent } from './marketing';
+
 // Newsletter (spec 1.169)
 export { onNewsletterSignupCreated } from './newsletter/signup';   // double-opt-in mail for a fresh sign-up
 export { newsletterConfirm } from './newsletter/confirm';   // the link of the double-opt-in mail

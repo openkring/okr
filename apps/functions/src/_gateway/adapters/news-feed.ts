@@ -112,6 +112,10 @@ export interface RelayFetchOptions extends Pick<PublicUrlOptions, 'allowHttp' | 
   accept?: string;
   /** Response size cap; default NEWS_RELAY_MAX_BYTES (images). Feeds pass NEWS_FEED_MAX_BYTES. */
   maxBytes?: number;
+  /** Request timeout; default NEWS_RELAY_TIMEOUT_MS. */
+  timeoutMs?: number;
+  /** User-Agent sent upstream; default the NewsCenter relay's. */
+  userAgent?: string;
   deps: Pick<NewsRelayDeps, 'fetch' | 'lookup'>;
 }
 
@@ -147,13 +151,13 @@ export async function relayFetch(url: string, opts: RelayFetchOptions): Promise<
   const fetchOpts: GatewayFetchOptions = {
     method: 'GET',
     responseType: opts.responseType,
-    timeoutMs: NEWS_RELAY_TIMEOUT_MS,
+    timeoutMs: opts.timeoutMs ?? NEWS_RELAY_TIMEOUT_MS,
     maxBytes: opts.maxBytes ?? NEWS_RELAY_MAX_BYTES,
     maxRetries: 0,
     maxRedirects: NEWS_RELAY_MAX_REDIRECTS,
     // never through an env-configured proxy: the guarded lookup must see the real upstream host
     proxy: false,
-    headers: { Accept: opts.accept ?? '*/*', 'User-Agent': 'openkring-newscenter/1.0' },
+    headers: { Accept: opts.accept ?? '*/*', 'User-Agent': opts.userAgent ?? 'openkring-newscenter/1.0' },
     // every hop: scheme, port, credentials, IP literals, and (newsImage) the host may not change
     beforeRedirect: (o: Record<string, unknown>) => {
       const next = assertPublicUrlShape(hopUrl(o), guard);
