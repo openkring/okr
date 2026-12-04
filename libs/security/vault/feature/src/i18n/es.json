@@ -277,12 +277,7 @@
     "thresholdHelper": "Tantos fiduciarios deben aprobar juntos una recuperación.",
     "save": "Configurar la clave de respaldo",
     "done": "La clave de respaldo está configurada.",
-    "current": "Configurada: hacen falta {t} de {n} fiduciarios para una recuperación.",
-    "changeTitle": "Cambiar fiduciarios",
-    "changeIntro": "Para ello hace falta una solicitud tuya aprobada por suficientes fiduciarios. Cada caja fuerte recibe entonces una nueva clave de respaldo para la nueva lista.",
-    "changeNoSource": "Aún no tienes ninguna solicitud con suficientes aprobaciones.",
-    "changeSave": "Cambiar fiduciarios",
-    "changeDone": "Los fiduciarios se han cambiado."
+    "current": "Configurada: hacen falta {t} de {n} fiduciarios para una recuperación."
   },
   "recovery": {
     "listTitle": "Recuperaciones",

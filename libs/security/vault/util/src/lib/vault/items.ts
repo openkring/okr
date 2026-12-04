@@ -51,3 +51,27 @@ export async function decryptItem(vaultKey: Uint8Array, item: Pick<VaultItemMode
   if (!isItemPayload(parsed)) throw new VaultCryptoError('format', 'item payload has an invalid shape');
   return parsed;
 }
+
+/**
+ * Key confirmation (R28(a)): does `vaultKey` authenticate (AES-GCM) at least one of the vault's items at
+ * `keyEpoch`? A vault with no item at that epoch has nothing to contradict the key: true. Used only when a
+ * `_recovery` share's signature cannot be checked because its granter has replaced their account keys.
+ */
+export async function vaultKeyOpensAnItem(
+  vaultKey: Uint8Array,
+  items: (EncryptedItem & { okey: string })[],
+  ctx: { tenantId: string; vaultDocKey: string; keyEpoch: number },
+): Promise<boolean> {
+  const atEpoch = items.filter((it) => it.keyEpoch === ctx.keyEpoch);
+  if (atEpoch.length === 0) return true;
+  const key = await importAesKey(vaultKey);
+  for (const it of atEpoch) {
+    try {
+      await open(key, { iv: it.iv, ct: it.ciphertext }, itemAad({ ...ctx, itemKey: it.okey }));
+      return true;
+    } catch {
+      // not this one: a single authenticated item is enough
+    }
+  }
+  return false;
+}

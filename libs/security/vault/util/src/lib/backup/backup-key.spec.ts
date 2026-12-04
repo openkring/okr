@@ -6,7 +6,8 @@ import { createAccountKeys } from '../keys/account-keys';
 import { createVaultKey, grantRecoveryShare } from '../vault/vault-keys';
 import { fromB64 } from '../crypto/encoding';
 import {
-  backupKeySigningBytes, combineBackupKey, createBackupKey, openRecoveryApproval, releaseShareTo, reshareBackupKey, signBackupKeyProof, verifyBackupKeyProof,
+  backupKeySigningBytes, combineBackupKey, createBackupKey, openRecoveryApproval, openRecoveryShare, openTrusteeShare, releaseShareTo, replaceBackupKeyFromParts,
+  reshareBackupKey, signBackupKeyProof, verifyBackupKeyProof,
 } from './backup-key';
 
 const T = 't1';
@@ -255,5 +256,63 @@ describe('backup key proof (trustee change, R18)', () => {
     expect(await verifyBackupKeyProof(ctx.backup.publicKey, doc({ threshold: 3 }), proof)).toBe(false);
     const other = await setup();
     expect(await verifyBackupKeyProof(other.backup.publicKey, doc(), proof)).toBe(false);
+  });
+});
+
+describe('trustee change core (replaceBackupKeyFromParts, R29)', () => {
+  it('signs the proof with the old key, deals signed shares that combine t of n, re-wraps every recovery share, keeps no secret', async () => {
+    const ctx = await setup();
+    const caller = (await createAccountKeys()).keyset;
+    const vks = [createVaultKey(), createVaultKey()];
+    const recoveryShares = await Promise.all(['va', 'vb'].map(async (vaultDocKey, i) => ({
+      vaultDocKey, expectedEpoch: 1, granterSigningKey: ctx.dealer.publicKeys.signing,
+      share: await grantRecoveryShare({ vaultKey: vks[i], backupPublicKey: ctx.backup.publicKey, backupKeyId: ctx.backup.backupKeyId, granter: ctx.dealer, granterPersonKey: 'dealer', tenantId: T, vaultDocKey, keyEpoch: 1 }),
+    })));
+    const parts = await Promise.all([0, 1].map((i) => release(ctx, i, caller)));
+    const newTrustees = await Promise.all(['n0', 'n1', 'n2'].map(async (personKey) => ({ personKey, keyset: (await createAccountKeys()).keyset })));
+    const r = await replaceBackupKeyFromParts({
+      parts, oldPublicKey: ctx.backup.publicKey, oldBackupKeyId: ctx.backup.backupKeyId, recoveryShares,
+      newTrustees: newTrustees.map((t) => ({ personKey: t.personKey, publicKeys: t.keyset.publicKeys })),
+      threshold: 2, dealer: caller, dealerPersonKey: 'caller', tenantId: T,
+    });
+    // the proof verifies with the OLD public key over backupKeySigningBytes(newBackupKey)
+    expect(await verifyBackupKeyProof(ctx.backup.publicKey, r.newBackupKey, r.proof)).toBe(true);
+    expect(r.newBackupKey.trusteePersonKeys).toEqual(['n0', 'n1', 'n2']);
+    expect(r.newBackupKey.threshold).toBe(2);
+    // new trustee shares are signed by the caller (strict) and any 2 of 3 rebuild the new key
+    const opened = await Promise.all(newTrustees.map((t) => openTrusteeShare({
+      myShare: r.trusteeShares[t.personKey], me: t.keyset, myPersonKey: t.personKey, dealerSigningKey: caller.publicKeys.signing, tenantId: T,
+    })));
+    await expectKind(openTrusteeShare({ myShare: r.trusteeShares['n0'], me: newTrustees[0].keyset, myPersonKey: 'n0', dealerSigningKey: ctx.dealer.publicKeys.signing, tenantId: T }), 'verify');
+    let newPriv: CryptoKey | undefined;
+    for (const pair of [[0, 1], [1, 2], [0, 2]]) {
+      newPriv = await combineBackupKey({ shares: pair.map((i) => opened[i].slice()), publicKey: r.newBackupKey.publicKey });
+    }
+    await expectKind(combineBackupKey({ shares: [opened[0]], publicKey: r.newBackupKey.publicKey }), 'verify');
+    // every vault's recovery share is re-wrapped to the new key, granted by the caller
+    expect(Object.keys(r.recoveryShares).sort()).toEqual(['va', 'vb']);
+    for (const [i, v] of ['va', 'vb'].entries()) {
+      const vk = await openRecoveryShare({
+        share: r.recoveryShares[v], backupPrivate: newPriv as CryptoKey, granterSigningKey: caller.publicKeys.signing,
+        tenantId: T, vaultDocKey: v, expectedEpoch: 1, backupKeyId: r.newBackupKey.backupKeyId,
+      });
+      expect([...vk]).toEqual([...vks[i]]);
+    }
+    // nothing secret leaves: no private JWK member, the parts are zeroed
+    expect(JSON.stringify(r)).not.toMatch(/"d":/);
+    for (const p of parts) expect(p.every((b) => b === 0)).toBe(true);
+  });
+
+  it('parts that do not rebuild the old public key are refused and still zeroed', async () => {
+    const a = await setup();
+    const b = await setup();
+    const caller = (await createAccountKeys()).keyset;
+    const parts = await Promise.all([0, 1].map((i) => release(b, i, caller)));
+    await expectKind(replaceBackupKeyFromParts({
+      parts, oldPublicKey: a.backup.publicKey, oldBackupKeyId: a.backup.backupKeyId, recoveryShares: [],
+      newTrustees: a.trustees.map((t) => ({ personKey: t.personKey, publicKeys: t.keyset.publicKeys })),
+      threshold: 2, dealer: caller, dealerPersonKey: 'caller', tenantId: T,
+    }), 'verify');
+    for (const p of parts) expect(p.every((x) => x === 0)).toBe(true);
   });
 });

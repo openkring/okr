@@ -2,7 +2,6 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { IonContent, IonItem, IonLabel } from '@ionic/angular';
 
 import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header } from '@okr/shared-ui';
-import { fill } from '@okr/shared-util-core';
 import { newVaultTrusteesFormModel, VaultTrusteesFormModel } from '@okr/security-vault-util';
 import { VaultTrusteesForm } from '@okr/security-vault-ui';
 
@@ -13,8 +12,8 @@ import { VaultStore } from './vault.store';
 
 /**
  * «Tresor-Treuhänder» (§7.1, admin): without a backup key it sets one up (trustees + threshold, this
- * device is the dealer); with one it shows who the trustees are, the recoveries (trustees) and
- * «Treuhänder ändern». The vault must be unlocked: the dealer signs every trustee part.
+ * device is the dealer); with one it shows who the trustees are and the recoveries (trustees).
+ * Changing the trustees is not offered (R29). The vault must be unlocked: the dealer signs every trustee part.
  */
 @Component({
   selector: 'okr-vault-trustees-page',
@@ -35,15 +34,9 @@ import { VaultStore } from './vault.store';
           <ion-label class="ion-text-wrap">{{ i18n.trustees_intro() }}</ion-label>
         </ion-item>
         @if (store.backupKeyLoaded()) {
-          @if (store.backupKey(); as b) {
-            <ion-item lines="none">
-              <ion-label class="ion-text-wrap">
-                <h3>{{ current() }}</h3>
-                <p>{{ trusteeNames() }}</p>
-              </ion-label>
-            </ion-item>
-            <okr-vault-recovery-list />
+          @if (store.backupKey()) {
             <okr-vault-trustee-change />
+            <okr-vault-recovery-list />
           } @else if (showForm()) {
             <okr-vault-trustees-form [formData]="formData()" (formDataChange)="formData.set($event)" [i18n]="i18n"
               [candidates]="candidates()" [readOnly]="store.isBusy()" (dirty)="formDirty.set($event)" (valid)="formValid.set($event)" />
@@ -58,11 +51,6 @@ export class VaultTrusteesPage implements OnInit {
   protected readonly setupUrl = '/vault/setup';
 
   protected readonly candidates = computed(() => this.store.appStore.allPersons().map((p) => ({ key: p.okey, name: `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() || p.okey })));
-  protected readonly current = computed(() => {
-    const b = this.store.backupKey();
-    return b ? fill(this.store.i18n.trustees_current(), { t: String(b.threshold), n: String(b.trusteePersonKeys.length) }) : '';
-  });
-  protected readonly trusteeNames = computed(() => (this.store.backupKey()?.trusteePersonKeys ?? []).map((k) => this.store.personName(k)).join(', '));
 
   protected readonly formData = signal<VaultTrusteesFormModel>(newVaultTrusteesFormModel());
   protected readonly formDirty = signal(false);

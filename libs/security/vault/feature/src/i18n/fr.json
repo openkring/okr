@@ -277,12 +277,7 @@
     "thresholdHelper": "Autant de fiduciaires doivent approuver ensemble une restauration.",
     "save": "Configurer la clé de secours",
     "done": "La clé de secours est configurée.",
-    "current": "Configurée : il faut {t} fiduciaires sur {n} pour une restauration.",
-    "changeTitle": "Changer les fiduciaires",
-    "changeIntro": "Il faut pour cela une de tes demandes approuvée par assez d’autres fiduciaires. Chaque coffre reçoit alors une nouvelle clé de secours pour la nouvelle liste.",
-    "changeNoSource": "Tu n’as encore aucune demande avec assez d’approbations.",
-    "changeSave": "Changer les fiduciaires",
-    "changeDone": "Les fiduciaires ont été changés."
+    "current": "Configurée : il faut {t} fiduciaires sur {n} pour une restauration."
   },
   "recovery": {
     "listTitle": "Restaurations",

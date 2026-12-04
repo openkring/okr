@@ -1,18 +1,25 @@
-import { UserKeysModel, VaultBackupKeyModel, VaultModel, VaultRecoveryModel, VaultShareModel } from '@okr/shared-models';
+import { UserKeysModel, VaultBackupKeyModel, VaultRecoveryModel } from '@okr/shared-models';
 import { addDuration, DateFormat } from '@okr/shared-util-core';
 import type { UserKeysService, VaultRecoveryDoc, VaultService } from '@okr/security-vault-data-access';
 import {
-  combineBackupKey, createBackupKey, grantShare, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryApprovers, recoveryIsOpen, recoveryTargetRefusal,
-  releaseShareTo, reshareBackupKey, signBackupKeyProof, trusteeSelectionRefusal, VAULT_RECOVERY_DAYS, type UnlockedKeyset,
+  combineBackupKey, createBackupKey, grantShare, keysReplacedSince, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryApprovers, recoveryIsOpen,
+  recoveryTargetRefusal, releaseShareTo, trusteeSelectionRefusal, VAULT_RECOVERY_DAYS, vaultKeyOpensAnItem, type UnlockedKeyset,
 } from '@okr/security-vault-util';
 
 import { VaultRefusal } from './vault-error';
 
 /**
- * Backup key, recovery and trustee change (spec 1.196 §7). Plain async functions the VaultStore runs with
- * its unlocked keyset; they never touch store state. The rebuilt backup private key exists only as a local
- * variable inside {@link completeRecoveryRequest} / {@link replaceTrustees} and is dropped when they return;
- * every raw Shamir part and every vault key is zeroed in `finally`.
+ * Backup key and recovery (spec 1.196 §7.1–7.2). Plain async functions the VaultStore runs with its unlocked
+ * keyset; they never touch store state. The rebuilt backup private key exists only as a local variable inside
+ * {@link completeRecoveryRequest} and is dropped when it returns; every raw Shamir part and every vault key is
+ * zeroed in `finally`. A trustee change (§7.3) has no flow here (R29): its core is `replaceBackupKeyFromParts`
+ * in the util lib, kept for the dedicated ceremony.
+ *
+ * R28 — a signer replaced their account keys: signatures are always checked first. Only when one fails AND
+ * the signer's `keysReplacedAt` is later than the signed document does the flow fall back to confirming the
+ * key itself: trustee parts by the backup public key (combineBackupKey), a `_recovery` share by an item it
+ * must authenticate. The share models carry no date, so the trustee shares use `backup.createdAt` (written in
+ * the same batch) and the `_recovery` share `vault.createdAt` (a lower bound: the share is never older).
  */
 export interface VaultBackupContext {
   vaultService: VaultService;
@@ -129,12 +136,14 @@ export async function approveRecoveryRequest(ctx: VaultBackupContext, requestKey
     keysOf(ctx, [backup.dealerPersonKey, rec.requestedBy]),
   ]);
   ctx.check();
-  if (!myShare || myShare.backupKeyId !== backup.backupKeyId || !keys[backup.dealerPersonKey]) throw new VaultRefusal('broken');
+  const dealer = keys[backup.dealerPersonKey];
+  if (!myShare || myShare.backupKeyId !== backup.backupKeyId || !dealer) throw new VaultRefusal('broken');
   const requester = keys[rec.requestedBy];
   if (!requester) throw new VaultRefusal('memberNoKeys');
   const approval = await releaseShareTo({
     myShare, me: ctx.keyset, myPersonKey: ctx.me, requester: publicKeysOf(requester),
-    dealerSigningKey: keys[backup.dealerPersonKey].signingPublicKey, tenantId: ctx.tenantId, requestKey,
+    dealerSigningKey: dealer.signingPublicKey, tenantId: ctx.tenantId, requestKey,
+    dealerKeysReplaced: keysReplacedSince(dealer, backup.createdAt),
   });
   ctx.check();
   await ctx.vaultService.appendApproval(requestKey, approval);
@@ -155,7 +164,10 @@ async function rebuildBackupKey(ctx: VaultBackupContext, rec: VaultRecoveryDoc, 
   if (!myShare || myShare.backupKeyId !== backup.backupKeyId || !dealer) throw new VaultRefusal('broken');
   const parts: Uint8Array[] = [];
   try {
-    parts.push(await openTrusteeShare({ myShare, me: ctx.keyset, myPersonKey: ctx.me, dealerSigningKey: dealer.signingPublicKey, tenantId: ctx.tenantId }));
+    parts.push(await openTrusteeShare({
+      myShare, me: ctx.keyset, myPersonKey: ctx.me, dealerSigningKey: dealer.signingPublicKey, tenantId: ctx.tenantId,
+      dealerKeysReplaced: keysReplacedSince(dealer, backup.createdAt),
+    }));
     for (const k of approvers) {
       if (parts.length > need) break;
       const approval = rec.approvals.find((a) => a.trusteePersonKey === k);
@@ -169,6 +181,7 @@ async function rebuildBackupKey(ctx: VaultBackupContext, rec: VaultRecoveryDoc, 
     }
     if (parts.length <= need) throw new VaultRefusal('notEnoughApprovals');
     ctx.check();
+    // the public-key match is what makes unsigned parts (R28(b)) safe: a wrong reconstruction fails 'verify'
     return await combineBackupKey({ shares: parts, publicKey: backup.publicKey });
   } finally {
     for (const p of parts) p.fill(0);
@@ -204,9 +217,17 @@ export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKe
   let backupPrivate: CryptoKey | undefined = await rebuildBackupKey(ctx, rec, backup, keys);
   let vaultKey: Uint8Array | undefined;
   try {
+    const itemCtx = { tenantId: ctx.tenantId, vaultDocKey: vault.okey, keyEpoch: vault.keyEpoch };
     vaultKey = await openRecoveryShare({
       share: recShare, backupPrivate, granterSigningKey: granter.signingPublicKey, tenantId: ctx.tenantId,
       vaultDocKey: vault.okey, expectedEpoch: vault.keyEpoch, backupKeyId: backup.backupKeyId,
+      // R28(a): only when the granter replaced their keys after the vault existed; a failed read confirms nothing
+      confirmUnsigned: keysReplacedSince(granter, vault.createdAt)
+        ? async (k) => {
+            const items = await ctx.vaultService.itemsStrict(vault.okey).catch(() => undefined);
+            return !!items && vaultKeyOpensAnItem(k, items, itemCtx);
+          }
+        : undefined,
     });
     backupPrivate = undefined; // not needed any more
     ctx.check();
@@ -219,54 +240,5 @@ export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKe
   } finally {
     vaultKey?.fill(0);
     backupPrivate = undefined;
-  }
-}
-
-/**
- * «Treuhänder ändern» (§7.3, R18): the `t` parts come from one of my open requests that enough trustees
- * approved (`sourceRequestKey`). My device rebuilds the OLD backup key, deals a NEW one to the new list,
- * re-wraps every vault's recovery share (each checked against its own granter's key) and proves possession
- * of the old key with a signature over the new key doc. The `replaceBackupKey` op writes it all in one
- * transaction; the source request is withdrawn afterwards. The old private key is forgotten on return.
- * @returns the number of recovery shares moved
- */
-export async function replaceTrustees(ctx: VaultBackupContext, newTrustees: string[], threshold: number, sourceRequestKey: string): Promise<number> {
-  if (trusteeSelectionRefusal(newTrustees, threshold)) throw new VaultRefusal('trustees');
-  const rec = await openRequest(ctx, sourceRequestKey);
-  if (rec.requestedBy !== ctx.me) throw new VaultRefusal('failed');
-  const backup = await myBackupKey(ctx);
-  const vaults: VaultModel[] = await strict(ctx.vaultService.tenantVaultsStrict(ctx.tenantId));
-  const shares = await strict(Promise.all(vaults.map((v) => ctx.vaultService.recoveryShareStrict(v.okey))));
-  ctx.check();
-  const existing: { vaultDocKey: string; share: VaultShareModel }[] = [];
-  vaults.forEach((v, i) => {
-    const sh = shares[i];
-    if (sh) existing.push({ vaultDocKey: v.okey, share: sh });
-  });
-  if (existing.some((e) => e.share.backupKeyId !== backup.backupKeyId)) throw new VaultRefusal('conflict');
-  const keys = await keysOf(ctx, [...rebuildSigners(rec, backup), ...newTrustees, ...existing.map((e) => e.share.grantedBy)]);
-  ctx.check();
-  if (newTrustees.some((k) => !keys[k])) throw new VaultRefusal('trusteeNoKeys');
-  if (existing.some((e) => !keys[e.share.grantedBy])) throw new VaultRefusal('broken');
-  let oldPrivate: CryptoKey | undefined = await rebuildBackupKey(ctx, rec, backup, keys);
-  try {
-    const { next, rewrapped } = await reshareBackupKey({
-      oldPrivate, oldPublicKey: backup.publicKey, oldBackupKeyId: backup.backupKeyId,
-      recoveryShares: existing.map((e) => ({ ...e, expectedEpoch: e.share.keyEpoch, granterSigningKey: keys[e.share.grantedBy].signingPublicKey })),
-      newTrustees: newTrustees.map((k) => ({ personKey: k, publicKeys: publicKeysOf(keys[k]) })),
-      threshold, dealer: ctx.keyset, dealerPersonKey: ctx.me, tenantId: ctx.tenantId,
-    });
-    const newBackupKey = { backupKeyId: next.backupKeyId, publicKey: next.publicKey, threshold, trusteePersonKeys: [...newTrustees] };
-    const proof = await signBackupKeyProof(oldPrivate, { tenantId: ctx.tenantId, ...newBackupKey });
-    oldPrivate = undefined;
-    ctx.check();
-    const r = await ctx.vaultService.replaceBackupKey({
-      newBackupKey, trusteeShares: next.trusteeShares, recoveryShares: Object.fromEntries(rewrapped.map((x) => [x.vaultDocKey, x.share])), proof,
-    });
-    // the source request's approvals belong to the old key now; withdraw it (a removed trustee cannot: it expires)
-    await ctx.vaultService.cancelRecovery(sourceRequestKey).catch(() => undefined);
-    return r?.vaults ?? rewrapped.length;
-  } finally {
-    oldPrivate = undefined;
   }
 }

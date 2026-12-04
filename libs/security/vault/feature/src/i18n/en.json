@@ -277,12 +277,7 @@
     "thresholdHelper": "This many trustees must approve a recovery together.",
     "save": "Set up backup key",
     "done": "The backup key is set up.",
-    "current": "Set up: {t} of {n} trustees are needed for a recovery.",
-    "changeTitle": "Change trustees",
-    "changeIntro": "This needs a request of yours that enough other trustees have approved. Every vault then gets a new backup key for the new list.",
-    "changeNoSource": "You have no request with enough approvals yet.",
-    "changeSave": "Change trustees",
-    "changeDone": "The trustees have been changed."
+    "current": "Set up: {t} of {n} trustees are needed for a recovery."
   },
   "recovery": {
     "listTitle": "Recoveries",

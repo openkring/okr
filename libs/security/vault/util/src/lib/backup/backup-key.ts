@@ -94,6 +94,12 @@ export async function releaseShareTo(a: {
   dealerSigningKey: JsonWebKey;
   tenantId: string;
   requestKey: string;
+  /**
+   * R28(b): the dealer replaced their account keys after dealing, so their signature cannot be checked any
+   * more. The part is released anyway: the requester's combineBackupKey only accepts parts that rebuild the
+   * stored backup public key.
+   */
+  dealerKeysReplaced?: boolean;
 }): Promise<RecoveryApproval> {
   const { myShare } = a;
   const ok = await verifyBytes(
@@ -101,7 +107,7 @@ export async function releaseShareTo(a: {
     trusteeSigningBytes(a.tenantId, myShare.backupKeyId, a.myPersonKey, myShare.wrapped),
     myShare.signature,
   );
-  if (!ok) throw new VaultCryptoError('verify', 'trustee share signature invalid');
+  if (!ok && !a.dealerKeysReplaced) throw new VaultCryptoError('verify', 'trustee share signature invalid');
   const raw = await unwrapWith(a.me.identity.privateKey, myShare.wrapped, trusteeAad(a.tenantId, myShare.backupKeyId, a.myPersonKey));
   try {
     const wrapped = await wrapTo(a.requester.identity, raw, approvalAad(a.tenantId, a.requestKey, a.myPersonKey));
@@ -298,6 +304,8 @@ export async function openTrusteeShare(a: {
   myPersonKey: string;
   dealerSigningKey: JsonWebKey;
   tenantId: string;
+  /** R28(b), as in releaseShareTo: the part is only trusted through combineBackupKey's public-key match */
+  dealerKeysReplaced?: boolean;
 }): Promise<Uint8Array> {
   const { myShare } = a;
   const ok = await verifyBytes(
@@ -305,7 +313,7 @@ export async function openTrusteeShare(a: {
     trusteeSigningBytes(a.tenantId, myShare.backupKeyId, a.myPersonKey, myShare.wrapped),
     myShare.signature,
   );
-  if (!ok) throw new VaultCryptoError('verify', 'trustee share signature invalid');
+  if (!ok && !a.dealerKeysReplaced) throw new VaultCryptoError('verify', 'trustee share signature invalid');
   return unwrapWith(a.me.identity.privateKey, myShare.wrapped, trusteeAad(a.tenantId, myShare.backupKeyId, a.myPersonKey));
 }
 
@@ -322,6 +330,11 @@ export async function openRecoveryShare(a: {
   vaultDocKey: string;
   expectedEpoch: number;
   backupKeyId: string;
+  /**
+   * R28(a): given only when the granter replaced their account keys after granting. When the signature does
+   * not verify, the unwrapped key is accepted only if this confirms it (e.g. vaultKeyOpensAnItem); else 'verify'.
+   */
+  confirmUnsigned?: (vaultKey: Uint8Array) => Promise<boolean>;
 }): Promise<Uint8Array> {
   const { share } = a;
   if (share.keyEpoch !== a.expectedEpoch || share.backupKeyId !== a.backupKeyId) throw new VaultCryptoError('verify', 'recovery share of another epoch or backup key');
@@ -332,10 +345,66 @@ export async function openRecoveryShare(a: {
     }),
     share.signature,
   );
-  if (!ok) throw new VaultCryptoError('verify', 'recovery share signature invalid');
-  return unwrapWith(
+  if (!ok && !a.confirmUnsigned) throw new VaultCryptoError('verify', 'recovery share signature invalid');
+  const vaultKey = await unwrapWith(
     a.backupPrivate,
     share.wrapped,
     vaultAad({ tenantId: a.tenantId, vaultKey: a.vaultDocKey, slot: 'share:' + VAULT_RECOVERY_SHARE_ID, keyEpoch: share.keyEpoch }),
   );
+  if (!ok && !(await a.confirmUnsigned?.(vaultKey))) {
+    vaultKey.fill(0);
+    throw new VaultCryptoError('verify', 'unsigned recovery share not confirmed by the vault items');
+  }
+  return vaultKey;
+}
+
+/** What a trustee change hands to the `replaceBackupKey` op (§7.3, R18). */
+export interface BackupKeyReplacement {
+  newBackupKey: BackupKeyDocToSign;
+  trusteeShares: Record<string, TrusteeShareModel>;
+  /** vaultKey → its `_recovery` share re-wrapped to the new backup key */
+  recoveryShares: Record<string, VaultShareModel>;
+  /** the OLD backup key's signature over `backupKeySigningBytes(newBackupKey)` */
+  proof: string;
+}
+
+/**
+ * The core of a trustee change (§7.3, R29), kept for the dedicated ceremony that is still to be specified:
+ * rebuilds the OLD backup key from `parts` (it must match `oldPublicKey`), deals a new key to the new
+ * trustees (signed by `dealer`), re-wraps every recovery share to it and signs the proof with the old key.
+ * Every part is zeroed and the old private key dropped before this returns; the result holds no secret.
+ */
+export async function replaceBackupKeyFromParts(a: {
+  parts: Uint8Array[];
+  oldPublicKey: JsonWebKey;
+  oldBackupKeyId: string;
+  recoveryShares: { vaultDocKey: string; share: VaultShareModel; expectedEpoch: number; granterSigningKey: JsonWebKey }[];
+  newTrustees: BackupTrustee[];
+  threshold: number;
+  dealer: UnlockedKeyset;
+  dealerPersonKey: string;
+  tenantId: string;
+}): Promise<BackupKeyReplacement> {
+  let oldPrivate: CryptoKey | undefined;
+  try {
+    oldPrivate = await combineBackupKey({ shares: a.parts, publicKey: a.oldPublicKey });
+    const { next, rewrapped } = await reshareBackupKey({
+      oldPrivate, oldPublicKey: a.oldPublicKey, oldBackupKeyId: a.oldBackupKeyId, recoveryShares: a.recoveryShares,
+      newTrustees: a.newTrustees, threshold: a.threshold, dealer: a.dealer, dealerPersonKey: a.dealerPersonKey, tenantId: a.tenantId,
+    });
+    const newBackupKey: BackupKeyDocToSign = {
+      tenantId: a.tenantId, backupKeyId: next.backupKeyId, publicKey: next.publicKey, threshold: a.threshold,
+      trusteePersonKeys: a.newTrustees.map((t) => t.personKey),
+    };
+    const proof = await signBackupKeyProof(oldPrivate, newBackupKey);
+    return {
+      newBackupKey,
+      trusteeShares: next.trusteeShares,
+      recoveryShares: Object.fromEntries(rewrapped.map((x) => [x.vaultDocKey, x.share])),
+      proof,
+    };
+  } finally {
+    oldPrivate = undefined;
+    for (const p of a.parts) p.fill(0);
+  }
 }

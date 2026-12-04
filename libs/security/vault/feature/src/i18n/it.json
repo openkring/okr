@@ -277,12 +277,7 @@
     "thresholdHelper": "Tanti fiduciari devono approvare insieme un ripristino.",
     "save": "Configura la chiave di backup",
     "done": "La chiave di backup è configurata.",
-    "current": "Configurata: servono {t} fiduciari su {n} per un ripristino.",
-    "changeTitle": "Cambia fiduciari",
-    "changeIntro": "Serve una tua richiesta approvata da abbastanza altri fiduciari. Ogni cassaforte riceve poi una nuova chiave di backup per il nuovo elenco.",
-    "changeNoSource": "Non hai ancora una richiesta con abbastanza approvazioni.",
-    "changeSave": "Cambia fiduciari",
-    "changeDone": "I fiduciari sono stati cambiati."
+    "current": "Configurata: servono {t} fiduciari su {n} per un ripristino."
   },
   "recovery": {
     "listTitle": "Ripristini",

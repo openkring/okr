@@ -20,11 +20,11 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { getState } from '@ngrx/signals';
-import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
+import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultItemModel, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
 import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultItemDoc, type VaultRecoveryDoc, type VaultRotation } from '@okr/security-vault-data-access';
 import {
-  createAccountKeys, createBackupKey, createVaultKey, decryptItem, encryptItem, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare, releaseShareTo, sealKeyset,
-  vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, type UnlockedKeyset, type VaultItemPayload,
+  createAccountKeys, createBackupKey, createVaultKey, decryptItem, encryptItem, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare,
+  openTrusteeShare, releaseShareTo, sealKeyset, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload,
 } from '@okr/security-vault-util';
 
 import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultStore } from './vault.store';
@@ -108,7 +108,7 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     pendingMembers: vi.fn(async (): Promise<{ personKey: string; lastShareAt: string }[]> => []),
     writeShare: vi.fn(async () => undefined),
     rotate: vi.fn<(vaultKey: string, expectedEpoch: number, r: VaultRotation) => Promise<void>>(async () => undefined),
-    itemsStrict: vi.fn(async (): Promise<VaultItemDoc[]> => []),
+    itemsStrict: vi.fn<(vaultKey: string) => Promise<VaultItemDoc[]>>(async () => []),
     endHandover: vi.fn(async () => ({ ok: true })),
     readResponsibleHolder: vi.fn(async () => ''),
     vaultRecoveries: vi.fn(() => of([] as VaultRecoveryDoc[])),
@@ -819,6 +819,10 @@ describe('VaultStore', () => {
   });
   describe('backup key, recovery and trustees (§7)', () => {
     const OWNER = 'p5';
+    /** when the backup key was dealt and the personal vault `v9` created */
+    const DEALT_AT = '20261201000000';
+    /** a key replacement after both */
+    const REPLACED_AT = '20261203000000';
 
     /** another person with account keys */
     async function person(personKey: string) {
@@ -844,11 +848,12 @@ describe('VaultStore', () => {
       });
       const backup = {
         okey: TENANT, tenants: [TENANT], isArchived: false, backupKeyId: material.backupKeyId, publicKey: material.publicKey,
-        threshold, trusteePersonKeys: trustees, dealerPersonKey: 'p2', createdAt: '', updatedAt: '',
+        threshold, trusteePersonKeys: trustees, dealerPersonKey: 'p2', createdAt: DEALT_AT, updatedAt: DEALT_AT,
       } as VaultBackupKeyModel;
       const vaultKey = createVaultKey();
       const personal = Object.assign(new VaultModel(TENANT), {
         okey: 'v9', ownerKind: 'person', ownerKey: OWNER, createdBy: OWNER, keyEpoch: 1, memberPersonKeys: [OWNER, 'p6'], hasRecoveryShare: true, name: 'Privat',
+        createdAt: DEALT_AT,
       });
       const recoveryShare = await grantRecoveryShare({
         vaultKey, granter: owner.keyset, granterPersonKey: OWNER, tenantId: TENANT, vaultDocKey: 'v9', keyEpoch: 1,
@@ -958,6 +963,126 @@ describe('VaultStore', () => {
       // the service sets hasRecoveryShare in the same transaction; a second run adds nothing
       expect(await t.store.addMissingRecoveryShares()).toBe(0);
       expect(t.vaultService.addRecoveryShare).toHaveBeenCalledTimes(1);
+    });
+
+    /** Two approvals (p3, p4) of `r1` for me; `dealerSigningKey` defaults to p2's original key. */
+    function approvalsFor(f: Fixture, w: Awaited<ReturnType<typeof world>>, dealer?: UnlockedKeyset) {
+      return Promise.all(['p3', 'p4'].map((k) => releaseShareTo({
+        myShare: w.material.trusteeShares[k], me: w.keyByPerson[k].keyset, myPersonKey: k, requester: f.keyset.publicKeys,
+        dealerSigningKey: (dealer ?? w.keyByPerson['p2'].keyset).publicKeys.signing, tenantId: TENANT, requestKey: 'r1', dealerKeysReplaced: !!dealer,
+      })));
+    }
+
+    /** `who` sets up new account keys; `at` is their keysReplacedAt ('' = not recorded). */
+    async function replaceKeys(w: Awaited<ReturnType<typeof world>>, who: string, at: string) {
+      const next = await person(who);
+      next.keys.keysReplacedAt = at;
+      w.registry[who] = next.keys;
+      return next;
+    }
+
+    /** One item of `v9`, sealed with `vaultKey` at epoch 1 (what a member's device wrote). */
+    async function v9Item(vaultKey: Uint8Array): Promise<VaultItemDoc> {
+      const item = await encryptItem(vaultKey, payload('PIN'), { tenantId: TENANT, vaultDocKey: 'v9', itemKey: 'i9', keyEpoch: 1 });
+      return Object.assign(new VaultItemModel(TENANT), item, { okey: 'i9' }) as VaultItemDoc;
+    }
+
+    it('R28(a): the owner lost their keys and set up new ones — two trustees recover the vault onto the new keys', async () => {
+      const f = await fixture();
+      const w = await world(f, 3);
+      const approvals = await approvalsFor(f, w);
+      const t = await ready(f, w);
+      const item = await v9Item(w.vaultKey);
+      t.vaultService.itemsStrict.mockImplementation(async (vk: string) => (vk === 'v9' ? [item] : []));
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+
+      // new keys without a recorded replacement: the failed signature stays a refusal
+      await replaceKeys(w, OWNER, '');
+      expect(await t.store.completeRecovery('r1')).toBe(false);
+      expect(t.store.lastError()).toBe('broken');
+      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+
+      // replaced after the vault existed: the share's key is confirmed by the item and goes to the NEW keys
+      const owner = await replaceKeys(w, OWNER, REPLACED_AT);
+      expect(await t.store.completeRecovery('r1')).toBe(true);
+      expect(t.vaultService.itemsStrict).toHaveBeenCalledWith('v9');
+      const [, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
+      const opened = await openShare({
+        share, me: owner.keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
+      });
+      const back = await decryptItem(opened, item, { tenantId: TENANT, vaultDocKey: 'v9', itemKey: 'i9', keyEpoch: 1 });
+      expect(back.title).toBe('PIN');
+    });
+
+    it('R28(a): a planted `_recovery` whose key authenticates no item is refused, nothing written', async () => {
+      const f = await fixture();
+      const w = await world(f, 3);
+      const approvals = await approvalsFor(f, w);
+      const t = await ready(f, w);
+      const item = await v9Item(w.vaultKey);
+      t.vaultService.itemsStrict.mockImplementation(async (vk: string) => (vk === 'v9' ? [item] : []));
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+      // signed with the owner's OLD keys, but sealing a key of the planter's choosing
+      const planted = await grantRecoveryShare({
+        vaultKey: createVaultKey(), granter: w.keyByPerson[OWNER].keyset, granterPersonKey: OWNER, tenantId: TENANT, vaultDocKey: 'v9', keyEpoch: 1,
+        backupPublicKey: w.material.publicKey, backupKeyId: w.material.backupKeyId,
+      });
+      t.vaultService.recoveryShareStrict.mockResolvedValue(planted);
+      await replaceKeys(w, OWNER, REPLACED_AT);
+
+      expect(await t.store.completeRecovery('r1')).toBe(false);
+      expect(t.store.lastError()).toBe('broken');
+      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+
+      // the items cannot be read: nothing confirms the key either
+      t.vaultService.recoveryShareStrict.mockResolvedValue(w.recoveryShare);
+      t.vaultService.itemsStrict.mockRejectedValue(new Error('permission-denied'));
+      expect(await t.store.completeRecovery('r1')).toBe(false);
+      expect(t.store.lastError()).toBe('broken');
+      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+    });
+
+    it('R28(b): the dealer replaced their keys after dealing — approving and completing still work', async () => {
+      const f = await fixture();
+      const w = await world(f, 3);
+      const t = await ready(f, w);
+      const dealer = await replaceKeys(w, 'p2', REPLACED_AT);
+
+      // my own approval of p3's request releases my part although the dealer's signature no longer checks
+      t.vaultService.readRecovery.mockResolvedValue({ ...w.recovery('p3'), okey: 'r2' });
+      expect(await t.store.approveRecovery('r2', true)).toBe(true);
+      expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
+
+      const approvals = await approvalsFor(f, w, dealer.keyset);
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+      expect(await t.store.completeRecovery('r1')).toBe(true);
+      const [, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
+      const opened = await openShare({
+        share, me: w.keyByPerson[OWNER].keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
+      });
+      expect([...opened]).toEqual([...w.vaultKey]);
+    });
+
+    it('R28(b): parts that do not rebuild the backup public key are refused, nothing written', async () => {
+      const f = await fixture();
+      const w = await world(f, 3);
+      const approvals = await approvalsFor(f, w);
+      const t = await ready(f, w);
+      // my trustee share was swapped for a well-formed one (right slot, right AAD) holding a corrupted part;
+      // its signature cannot be checked because the dealer replaced their keys
+      const mine = w.material.trusteeShares[ME];
+      const part = await openTrusteeShare({ myShare: mine, me: f.keyset, myPersonKey: ME, dealerSigningKey: w.keyByPerson['p2'].keyset.publicKeys.signing, tenantId: TENANT });
+      part[0] ^= 1;
+      const wrapped = await wrapTo(f.keyset.publicKeys.identity, part, vaultAad({
+        tenantId: TENANT, vaultKey: 'backup:' + w.material.backupKeyId, slot: 'trustee:' + ME, keyEpoch: 0,
+      }));
+      t.vaultService.myTrusteeShare.mockImplementation(async () => ({ ...mine, wrapped }));
+      await replaceKeys(w, 'p2', REPLACED_AT);
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+
+      expect(await t.store.completeRecovery('r1')).toBe(false);
+      expect(t.store.lastError()).toBe('broken');
+      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
     });
 
     it('a member sees «Wiederherstellung läuft» while a request for their vault is open', async () => {

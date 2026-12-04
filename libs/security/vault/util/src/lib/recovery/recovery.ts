@@ -39,3 +39,13 @@ export function recoveryApprovers(r: Pick<VaultRecoveryModel, 'approvals' | 'req
 export function recoveryIsOpen(r: Pick<VaultRecoveryModel, 'state' | 'expiresAt'>, now: string): boolean {
   return r.state === 'open' && (!r.expiresAt || now <= r.expiresAt);
 }
+
+/**
+ * R28: true when the person replaced their account keys AFTER `since` (both StoreDateTime). Only then may a
+ * signature that fails under their current key fall back to key confirmation; a missing date on either side
+ * is never «later», so the signature failure stays a refusal.
+ */
+export function keysReplacedSince(k: { keysReplacedAt?: string } | undefined, since: string | undefined): boolean {
+  const at = k?.keysReplacedAt ?? '';
+  return !!at && !!since && at > since;
+}

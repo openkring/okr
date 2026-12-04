@@ -277,12 +277,7 @@
     "thresholdHelper": "So viele Treuhänder müssen eine Wiederherstellung gemeinsam freigeben.",
     "save": "Backup-Schlüssel einrichten",
     "done": "Der Backup-Schlüssel ist eingerichtet.",
-    "current": "Eingerichtet: {t} von {n} Treuhändern braucht es für eine Wiederherstellung.",
-    "changeTitle": "Treuhänder ändern",
-    "changeIntro": "Dafür braucht es eine Anfrage von dir, die genug andere Treuhänder freigegeben haben. Dann bekommt jeder Tresor einen neuen Backup-Schlüssel für die neue Liste.",
-    "changeNoSource": "Du hast noch keine Anfrage mit genug Freigaben.",
-    "changeSave": "Treuhänder ändern",
-    "changeDone": "Die Treuhänder sind geändert."
+    "current": "Eingerichtet: {t} von {n} Treuhändern braucht es für eine Wiederherstellung."
   },
   "recovery": {
     "listTitle": "Wiederherstellungen",

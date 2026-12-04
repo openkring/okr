@@ -22,7 +22,7 @@ import {
   type VaultRecoveryApproveFormModel, type VaultRecoveryRequestFormModel,
 } from '@okr/security-vault-util';
 
-import { approveRecoveryRequest, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, replaceTrustees, type VaultBackupContext } from './vault-backup';
+import { approveRecoveryRequest, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, type VaultBackupContext } from './vault-backup';
 import { VAULT_ERROR_I18N, VaultRefusal, VaultSuperseded } from './vault-error';
 
 export type VaultStatus = 'noKeys' | 'locked' | 'unlocked';
@@ -1448,17 +1448,6 @@ export const VaultStore = signalStore(
           return true;
         }, () => store.i18n.recovery_cancelDone());
         return r === true;
-      },
-
-      /**
-       * «Treuhänder ändern» (§7.3): a new backup key for a new trustee list. The old key's parts come from
-       * `sourceRequestKey`, one of my open requests that enough trustees approved (see replaceTrustees).
-       */
-      async changeTrustees(newTrustees: string[], threshold: number, sourceRequestKey: string): Promise<boolean> {
-        const n = await runBackupFlow((ctx) => replaceTrustees(ctx, newTrustees, threshold, sourceRequestKey), () => store.i18n.trustees_changeDone());
-        if (n === undefined) return false;
-        await loadBackupKey();
-        return true;
       },
 
       /**

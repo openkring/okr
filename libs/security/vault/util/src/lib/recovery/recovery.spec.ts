@@ -5,7 +5,8 @@ import { VaultCryptoError } from '../crypto/errors';
 import { createAccountKeys } from '../keys/account-keys';
 import { createBackupKey, combineBackupKey, openRecoveryApproval, openRecoveryShare, openTrusteeShare, releaseShareTo } from '../backup/backup-key';
 import { createVaultKey, grantRecoveryShare } from '../vault/vault-keys';
-import { recoveryApprovers, recoveryIsOpen, recoveryTargetRefusal, trusteeSelectionRefusal, VAULT_MAX_TRUSTEES } from './recovery';
+import { encryptItem, vaultKeyOpensAnItem } from '../vault/items';
+import { keysReplacedSince, recoveryApprovers, recoveryIsOpen, recoveryTargetRefusal, trusteeSelectionRefusal, VAULT_MAX_TRUSTEES } from './recovery';
 
 const T = 't1';
 
@@ -80,5 +81,68 @@ describe('recovery rules', () => {
     expect(recoveryIsOpen(r, '20261204120000')).toBe(true);
     expect(recoveryIsOpen(r, '20261211120001')).toBe(false);
     expect(recoveryIsOpen({ ...r, state: 'done' }, '20261204120000')).toBe(false);
+  });
+});
+
+describe('signer replaced their keys (R28)', () => {
+  const payload = { title: 'x', type: 'login', favorite: false, tags: [], notes: '', fields: {}, custom: [] } as never;
+
+  it('keysReplacedSince: only a replacement strictly after the share date counts', () => {
+    expect(keysReplacedSince({ keysReplacedAt: '20261204120000' }, '20261201000000')).toBe(true);
+    expect(keysReplacedSince({ keysReplacedAt: '20261201000000' }, '20261201000000')).toBe(false);
+    expect(keysReplacedSince({ keysReplacedAt: '20261130000000' }, '20261201000000')).toBe(false);
+    expect(keysReplacedSince({}, '20261201000000')).toBe(false);
+    expect(keysReplacedSince({ keysReplacedAt: '20261204120000' }, '')).toBe(false);
+    expect(keysReplacedSince(undefined, '20261201000000')).toBe(false);
+  });
+
+  it('a trustee share from a dealer with replaced keys opens only with dealerKeysReplaced; the parts still combine to the public key', async () => {
+    const { dealer, trustees, backup } = await setup();
+    const [a, b] = trustees;
+    const newDealer = (await createAccountKeys()).keyset;
+    const strict = { myShare: backup.trusteeShares[a.personKey], me: a.keyset, myPersonKey: a.personKey, dealerSigningKey: newDealer.publicKeys.signing, tenantId: T };
+    await expectKind(openTrusteeShare(strict), 'verify');
+    const own = await openTrusteeShare({ ...strict, dealerKeysReplaced: true });
+    const rel = { myShare: backup.trusteeShares[b.personKey], me: b.keyset, myPersonKey: b.personKey, requester: a.keyset.publicKeys, dealerSigningKey: newDealer.publicKeys.signing, tenantId: T, requestKey: 'r1' };
+    await expectKind(releaseShareTo(rel), 'verify');
+    const approval = await releaseShareTo({ ...rel, dealerKeysReplaced: true });
+    // approvals stay strict: signed by the trustee, checked with the trustee's key
+    await expectKind(openRecoveryApproval({ approval, me: a.keyset, requestKey: 'r1', tenantId: T, trusteeSigningKey: dealer.publicKeys.signing }), 'verify');
+    const other = await openRecoveryApproval({ approval, me: a.keyset, requestKey: 'r1', tenantId: T, trusteeSigningKey: b.keyset.publicKeys.signing });
+    await expect(combineBackupKey({ shares: [own, other], publicKey: backup.publicKey })).resolves.toBeDefined();
+  });
+
+  it('a wrong reconstruction (parts of another backup key) is refused by the public-key match', async () => {
+    const a = await setup();
+    const b = await setup();
+    const [x, y] = b.trustees;
+    const p1 = await openTrusteeShare({ myShare: b.backup.trusteeShares[x.personKey], me: x.keyset, myPersonKey: x.personKey, dealerSigningKey: a.dealer.publicKeys.signing, tenantId: T, dealerKeysReplaced: true });
+    const p2 = await openTrusteeShare({ myShare: b.backup.trusteeShares[y.personKey], me: y.keyset, myPersonKey: y.personKey, dealerSigningKey: a.dealer.publicKeys.signing, tenantId: T, dealerKeysReplaced: true });
+    await expectKind(combineBackupKey({ shares: [p1, p2], publicKey: a.backup.publicKey }), 'verify');
+  });
+
+  it('an unsigned _recovery share opens only when its key authenticates an item at the epoch', async () => {
+    const { dealer, trustees, backup } = await setup();
+    const [a, b] = trustees;
+    const own = await openTrusteeShare({ myShare: backup.trusteeShares[a.personKey], me: a.keyset, myPersonKey: a.personKey, dealerSigningKey: dealer.publicKeys.signing, tenantId: T });
+    const other = await openTrusteeShare({ myShare: backup.trusteeShares[b.personKey], me: b.keyset, myPersonKey: b.personKey, dealerSigningKey: dealer.publicKeys.signing, tenantId: T });
+    const priv = await combineBackupKey({ shares: [own, other], publicKey: backup.publicKey });
+    const oldOwner = (await createAccountKeys()).keyset;
+    const newOwner = (await createAccountKeys()).keyset;
+    const vk = createVaultKey();
+    const ctx = { tenantId: T, vaultDocKey: 'v1', keyEpoch: 2 };
+    const items = [{ okey: 'i1', ...(await encryptItem(vk, payload, { ...ctx, itemKey: 'i1' })) }];
+    const share = await grantRecoveryShare({ vaultKey: vk, backupPublicKey: backup.publicKey, backupKeyId: backup.backupKeyId, granter: oldOwner, granterPersonKey: 'owner', tenantId: T, vaultDocKey: 'v1', keyEpoch: 2 });
+    const base = { share, backupPrivate: priv, granterSigningKey: newOwner.publicKeys.signing, tenantId: T, vaultDocKey: 'v1', expectedEpoch: 2, backupKeyId: backup.backupKeyId };
+    await expectKind(openRecoveryShare(base), 'verify');
+    const opened = await openRecoveryShare({ ...base, confirmUnsigned: (k) => vaultKeyOpensAnItem(k, items, ctx) });
+    expect([...opened]).toEqual([...vk]);
+    // a planted share (another key) authenticates no item
+    const planted = await grantRecoveryShare({ vaultKey: createVaultKey(), backupPublicKey: backup.publicKey, backupKeyId: backup.backupKeyId, granter: oldOwner, granterPersonKey: 'owner', tenantId: T, vaultDocKey: 'v1', keyEpoch: 2 });
+    await expectKind(openRecoveryShare({ ...base, share: planted, confirmUnsigned: (k) => vaultKeyOpensAnItem(k, items, ctx) }), 'verify');
+    // no item at the epoch: nothing contradicts the key; items of another epoch do not count
+    expect(await vaultKeyOpensAnItem(createVaultKey(), [], ctx)).toBe(true);
+    expect(await vaultKeyOpensAnItem(createVaultKey(), items, { ...ctx, keyEpoch: 3 })).toBe(true);
+    expect(await vaultKeyOpensAnItem(createVaultKey(), items, ctx)).toBe(false);
   });
 });
