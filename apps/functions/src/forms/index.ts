@@ -18,7 +18,7 @@ import {
 } from '@okr/shared-util-core';
 import { sendEmailViaProvider } from '../auth/email-transport';
 import { getAppEmailConfig } from '../auth/email-templates';
-import { createProspect } from '../business/prospect';
+import { submitProspectForm } from './prospect-target';
 import { todayStoreDate } from '../calendar/recipients';
 import { createBoathouseReservation } from './reservation-target';
 import { submitNewsletterSignup } from '../newsletter/signup';
@@ -174,6 +174,9 @@ export const FORM_MAPPINGS: FormMapping[] = [
     // C5 §2 — the kring.ch lead form. NOT written by the generic collection path below: a prospect
     // is two documents (the record + its contact details in the address vault), so this mapping is
     // dispatched to `createProspect`. See the doc comment there.
+    // 1.192: besides the contact fields the form may carry `newsletter` (boolean checkbox) and a section-only
+    // implicit `groupKey`; both ticked/resolved → `submitProspectForm` also creates a newsletter signup
+    // carrying the prospect's key (double opt-in). The mapping itself lists no fields.
     mappingKey: 'prospects.default',
     label: 'Prospects (kring.ch)',
     modelType: 'ProspectModel',
@@ -815,7 +818,16 @@ export const submitForm = onCall(
           // with the write. A spam-flagged lead is NOT stored: unlike an application, which an admin
           // reviews in the back office, a prospect would go straight into the partner pool.
           if (isSpam) return crypto.randomUUID();
-          return createProspect({ ...shareableValues, ...(mapping.defaults ?? {}) });
+          // 1.192 — `newsletter` (checkbox) + the section-only `groupKey` add a double-opt-in signup that
+          // carries the prospect's key; see `submitProspectForm`.
+          return submitProspectForm(db, {
+            isSpam,
+            tenantId: payload.tenantId,
+            formKey: payload.formKey,
+            values: shareableValues,
+            defaults: mapping.defaults,
+            now: new Date(),
+          });
         }
         const record = buildSubmissionRecord({
           values: cleanValues,

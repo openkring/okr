@@ -34,6 +34,9 @@ export const FORM_MAPPINGS: FormMapping[] = [
     // `submitForm` dispatches it to `createProspect`, which writes the prospect AND its contact
     // details into the address vault (`parentKey = 'prospect.<okey>'`). Never give a prospect a
     // loose email field. Mirrored in the inlined whitelist in `apps/functions/src/forms/index.ts`.
+    // 1.192: besides the contact fields the form may carry `newsletter` (boolean checkbox) and a section-only
+    // implicit `groupKey`; both ticked/resolved → `submitProspectForm` also creates a newsletter signup
+    // carrying the prospect's key (double opt-in). The mapping itself lists no fields.
     mappingKey: 'prospects.default',
     label: 'Prospects (kring.ch)',
     modelType: 'ProspectModel',
