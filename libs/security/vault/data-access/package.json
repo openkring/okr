@@ -9,6 +9,8 @@
     "tslib": "^2.8.1",
     "@okr/shared-models": "*",
     "@okr/shared-data-access": "*",
-    "@okr/security-vault-util": "*"
+    "@okr/security-vault-util": "*",
+    "@okr/shared-config": "*",
+    "@okr/shared-util-core": "*"
   }
 }

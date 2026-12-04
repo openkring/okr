@@ -1,3 +1,4 @@
 {
-  "title": "Tresor"
+  "title": "Tresor",
+  "lockedDiscarded": "La caja fuerte se ha bloqueado. Los cambios sin guardar se han descartado."
 }

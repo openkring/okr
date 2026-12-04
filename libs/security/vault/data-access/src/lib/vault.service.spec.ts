@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return { ...actual, inject: vi.fn() };
+});
+vi.mock('firebase/firestore', () => ({ doc: (_db: unknown, path: string) => path }));
+vi.mock('firebase/functions', () => ({ getFunctions: vi.fn(), httpsCallable: vi.fn() }));
+vi.mock('@okr/shared-config', () => ({ activeFirebaseApp: vi.fn() }));
+vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
+
+import { inject } from '@angular/core';
+import { VaultModel, VaultShareModel } from '@okr/shared-models';
+import { VaultEpochConflictError, VaultMembersTimeoutError, VaultService, VAULT_MEMBERS_WAIT_MS } from './vault.service';
+
+type Write = { op: 'set' | 'update' | 'delete'; path: string; data?: Record<string, unknown> };
+
+function makeService(opts: { vaultDocs?: (Record<string, unknown> | null)[]; txVault?: Record<string, unknown> } = {}) {
+  const commits: Write[][] = [];
+  const txWrites: Write[] = [];
+  const reads = [...(opts.vaultDocs ?? [])];
+  const fs = {
+    firestore: {},
+    commitBatch: vi.fn(async (_ctx: string, build: (b: unknown) => void) => {
+      const writes: Write[] = [];
+      build({
+        set: (path: string, data: Record<string, unknown>) => writes.push({ op: 'set', path, data }),
+        update: (path: string, data: Record<string, unknown>) => writes.push({ op: 'update', path, data }),
+        delete: (path: string) => writes.push({ op: 'delete', path }),
+      });
+      commits.push(writes);
+    }),
+    runTransactionWithRetry: vi.fn(async (_ctx: string, fn: (tx: unknown) => Promise<void>) => {
+      await fn({
+        get: async () => ({ data: () => opts.txVault }),
+        set: (path: string, data: Record<string, unknown>) => txWrites.push({ op: 'set', path, data }),
+        update: (path: string, data: Record<string, unknown>) => txWrites.push({ op: 'update', path, data }),
+      });
+    }),
+    readObjectStrict: vi.fn(async () => (reads.length > 1 ? reads.shift() : reads[0]) ?? null),
+  };
+  (inject as ReturnType<typeof vi.fn>).mockReturnValue(fs);
+  return { service: new VaultService(), fs, commits, txWrites };
+}
+
+const share = (epoch = 1): VaultShareModel => Object.assign(new VaultShareModel('scs'), { keyEpoch: epoch, grantedBy: 'p1', signature: 'sig' });
+
+describe('VaultService.createVault', () => {
+  it('personal vault: writes the vault doc first (members = [creator]), then each share in its own commit, recovery share first', async () => {
+    const { service, commits } = makeService();
+    const v = Object.assign(new VaultModel('scs'), { okey: 'v1', ownerKind: 'person', ownerKey: 'p1', createdBy: 'p1', memberPersonKeys: ['x'] });
+    expect(await service.createVault(v, { p1: share(), _recovery: share() })).toBe('v1');
+    expect(commits.map((c) => c.map((w) => w.path))).toEqual([['vaults/v1'], ['vaults/v1/shares/_recovery'], ['vaults/v1/shares/p1']]);
+    const vaultDoc = commits[0][0].data ?? {};
+    expect(vaultDoc['memberPersonKeys']).toEqual(['p1']);
+    expect(vaultDoc['keyEpoch']).toBe(1);
+    expect('handoverFrom' in vaultDoc || 'handoverUntil' in vaultDoc).toBe(false);
+  });
+
+  it('office vault: created with no members, the holder share waits until the function lists the holder', async () => {
+    const { service, commits, fs } = makeService({ vaultDocs: [{ memberPersonKeys: [] }, { memberPersonKeys: ['p1'] }] });
+    vi.useFakeTimers();
+    try {
+      const v = Object.assign(new VaultModel('scs'), { okey: 'v2', ownerKind: 'responsibility', ownerKey: 'r1', createdBy: 'p1' });
+      const done = service.createVault(v, { p1: share() });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await done).toBe('v2');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(commits[0][0].data?.['memberPersonKeys']).toEqual([]);
+    expect(commits.map((c) => c[0].path)).toEqual(['vaults/v2', 'vaults/v2/shares/p1']);
+    expect(fs.readObjectStrict).toHaveBeenCalledTimes(2);
+  });
+
+  it('office vault: gives up with VaultMembersTimeoutError and writes no share', async () => {
+    const { service, commits } = makeService({ vaultDocs: [{ memberPersonKeys: [] }] });
+    vi.useFakeTimers();
+    try {
+      const v = Object.assign(new VaultModel('scs'), { okey: 'v3', ownerKind: 'responsibility', ownerKey: 'r1', createdBy: 'p1' });
+      const done = service.createVault(v, { p1: share() });
+      const check = expect(done).rejects.toBeInstanceOf(VaultMembersTimeoutError);
+      await vi.advanceTimersByTimeAsync(VAULT_MEMBERS_WAIT_MS + 2_000);
+      await check;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(commits.length).toBe(1);
+  });
+});
+
+describe('VaultService epoch guards', () => {
+  let svc: ReturnType<typeof makeService>;
+  beforeEach(() => {
+    svc = makeService({ txVault: { keyEpoch: 3, tenants: ['scs'] } });
+  });
+  afterEach(() => vi.clearAllMocks());
+
+  it('rotate aborts when the vault is no longer at expectedEpoch', async () => {
+    await expect(svc.service.rotate('v1', 2, { items: [], shares: { p1: share(3) }, hasRecoveryShare: false })).rejects.toBeInstanceOf(VaultEpochConflictError);
+    expect(svc.txWrites).toEqual([]);
+  });
+
+  it('rotate raises the epoch, writes the shares and the items in one transaction', async () => {
+    await svc.service.rotate('v1', 3, {
+      items: [{ okey: 'i1', update: { ciphertext: 'c', iv: 'i', keyEpoch: 4 } }],
+      shares: { p1: share(4), _recovery: share(4) },
+      hasRecoveryShare: true,
+    });
+    expect(svc.txWrites.map((w) => [w.op, w.path])).toEqual([
+      ['update', 'vaults/v1'], ['set', 'vaults/v1/shares/p1'], ['set', 'vaults/v1/shares/_recovery'], ['update', 'vaults/v1/items/i1'],
+    ]);
+    expect(svc.txWrites[0].data).toMatchObject({ keyEpoch: 4, needsRotation: false, hasRecoveryShare: true });
+  });
+
+  it('saveItem refuses ciphertext at an epoch the vault has left', async () => {
+    await expect(svc.service.saveItem('v1', 'i1', { ciphertext: 'c', iv: 'i', keyEpoch: 2 }, 'p1', false)).rejects.toBeInstanceOf(VaultEpochConflictError);
+    expect(svc.txWrites).toEqual([]);
+    await svc.service.saveItem('v1', 'i9', { ciphertext: 'c', iv: 'i', keyEpoch: 3 }, 'p1', true);
+    expect(svc.txWrites[0]).toMatchObject({ op: 'set', path: 'vaults/v1/items/i9', data: { keyEpoch: 3, updatedBy: 'p1', tenants: ['scs'] } });
+  });
+});

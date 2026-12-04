@@ -9,6 +9,7 @@ export const PFX = '@security/vault/feature.';
 
 export const VAULT_I18N_KEYS = {
   title: PFX + 'title',
+  lockedDiscarded: PFX + 'lockedDiscarded',
 } satisfies Record<string, string>;
 
 export type VaultI18n = { [K in keyof typeof VAULT_I18N_KEYS]: Signal<string> };

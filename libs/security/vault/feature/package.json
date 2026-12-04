@@ -10,6 +10,9 @@
     "@okr/shared-models": "*",
     "@okr/security-vault-util": "*",
     "@okr/security-vault-data-access": "*",
-    "@okr/security-vault-ui": "*"
+    "@okr/security-vault-ui": "*",
+    "@okr/shared-feature": "*",
+    "@okr/shared-i18n": "*",
+    "@okr/shared-util-angular": "*"
   }
 }

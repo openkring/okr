@@ -1,4 +1,5 @@
 import { DEFAULT_DATE, DEFAULT_ICON, DEFAULT_INDEX, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TENANTS } from '@okr/shared-constants';
+import type { FieldValue, Timestamp } from 'firebase/firestore';
 import { OkrModel } from './base.model';
 
 /**
@@ -131,7 +132,12 @@ export class UserKeysModel implements OkrModel {
   public signingPublicKey: JsonWebKey = {}; // ECDSA P-256
   public keyset: SealedBox = { iv: '', ct: '' }; // private keys, sealed with the AUK
   public aukWraps: Record<string, AukWrap> = {}; // keyed 'password' | 'recovery' | 'passkey:{credentialId}'
-  public createdAt = DEFAULT_DATE; // StoreDateTime
+  /**
+   * A real Firestore server `Timestamp`, NOT a StoreDateTime string: the rule demands
+   * `createdAt == request.time`, so the client writes `serverTimestamp()` (a `FieldValue`) and
+   * reads back a `Timestamp`. `null` only on a model that was never written.
+   */
+  public createdAt: Timestamp | FieldValue | null = null;
   public keysReplacedAt = DEFAULT_DATE; // StoreDateTime, set by a Cloud Function only
 
   constructor(tenantId: string) {
