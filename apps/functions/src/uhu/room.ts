@@ -2,9 +2,14 @@
 //
 // The UHU chat (spec 1.188 §8): one Matrix DM per accepted request, created by @bk2-bot like the notes room
 // (matrix-simple/notes-room.ts), never by a person — the creator of a version-12 room can never be removed.
-// Both persons are force-joined; the marker `org.okr.tenant` names the requester's and the helper's club, so the
-// room shows in both apps and nowhere else (`matrix-chat` skill: marker states). The persons may post and redact
-// their own messages; every state change (name, marker, power levels, invites) stays with the bot.
+// Both persons are force-joined. The marker `org.okr.tenant` is the neutral `['uhu']` (ruling R12, spec 1.188
+// §13): room state is readable by both persons, so naming the requester's club there would disclose it even
+// when the requester chose not to show it. A `uhu` marker shows the room in every app of its two members
+// (`filterRoomsOfTenant`) and lets every one of their pushers through (`pusherAdmitsRoom`); no tenant admin
+// can act on it (`roomAdmitsTenant`). The persons may post and redact their own messages; every state change
+// (name, marker, power levels, invites) stays with the bot.
+
+import { UHU_TENANT } from '@okr/shared-util-core';
 
 import {
   MATRIX_HOMESERVER,
@@ -48,17 +53,15 @@ export function uhuRoomPowerLevels(): Record<string, unknown> {
   };
 }
 
-/** The marker tenants: requester's club first, then the helper's; de-duplicated, empty dropped. */
-export function uhuRoomTenants(requesterTenant: string, helperTenant: string): string[] {
-  return [...new Set([requesterTenant, helperTenant].filter((t) => !!t))];
-}
+/** The marker of every UHU DM: neutral, never a club id (ruling R12). */
+export const UHU_ROOM_MARKER: readonly string[] = [UHU_TENANT];
 
 /**
  * Create the DM as @bk2-bot and force-join both persons. Returns the room id. On a join failure the
  * half-made room is deleted again and the error rethrown.
  */
 export async function createUhuRoom(p: {
-  title: string; tenants: string[]; requesterPersonKey: string; helperPersonKey: string; hostname: string; adminToken: string;
+  title: string; requesterPersonKey: string; helperPersonKey: string; hostname: string; adminToken: string;
 }): Promise<string> {
   const requesterId = matrixIdOf(p.requesterPersonKey, p.hostname);
   const helperId = matrixIdOf(p.helperPersonKey, p.hostname);
@@ -75,7 +78,7 @@ export async function createUhuRoom(p: {
       is_direct: true,
       creation_content: { 'm.federate': false },
       initial_state: [
-        { type: OKR_TENANT_EVENT, state_key: '', content: { tenants: p.tenants } },
+        { type: OKR_TENANT_EVENT, state_key: '', content: { tenants: [...UHU_ROOM_MARKER] } },
       ],
       room_version: UHU_ROOM_VERSION,
       power_level_content_override: uhuRoomPowerLevels(),

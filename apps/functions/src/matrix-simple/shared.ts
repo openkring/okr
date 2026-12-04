@@ -8,7 +8,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 
-import { DateFormat, getTodayStr, isActiveMembership, objectsToPhotos, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, isActiveMembership, objectsToPhotos, SYSTEM_TENANT, UHU_TENANT } from '@okr/shared-util-core';
 
 // Type-only: room-admission.ts imports this module at runtime, so a value import would be a cycle.
 import type { RoomFacts, TenantRoomScope } from './room-admission';
@@ -965,14 +965,16 @@ export function roomAdmitsTenant(roomTenants: string[], callerTenants: string[])
  *
  *  - no marker (`undefined`: unclassified, or the read failed) → deliver, as before;
  *  - marker `[]` (deliberately assigned to no app)               → deliver to nobody;
- *  - marker `[...]`                                              → only those tenants' apps.
+ *  - marker `[...]`                                              → only those tenants' apps;
+ *  - marker naming `uhu` (a UHU DM, spec 1.188, ruling R12)      → every app: the room has
+ *    exactly two members and Synapse pushes only to them, so each gets it in all their apps.
  *
  * A pusher registered before the tenant was put into its `data` carries none → deliver; every
  * app start re-registers its pusher, so this case dies out without a migration.
  */
 export function pusherAdmitsRoom(roomMarker: string[] | undefined, pusherTenant: string | undefined): boolean {
   if (roomMarker === undefined || !pusherTenant) return true;
-  return roomMarker.includes(pusherTenant);
+  return roomMarker.includes(pusherTenant) || roomMarker.includes(UHU_TENANT);
 }
 
 /**

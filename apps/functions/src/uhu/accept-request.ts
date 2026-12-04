@@ -14,7 +14,7 @@ import { UhuRequestCollection } from '@okr/shared-models';
 
 import { checkRateLimit, matrixAdminToken, serverHostname } from '../matrix-simple/shared';
 import { pushToPersons } from '../srv/push';
-import { createUhuRoom, deleteUhuRoom, postUhuMessage, uhuRoomTenants } from './room';
+import { createUhuRoom, deleteUhuRoom, postUhuMessage } from './room';
 import { bestEffort, readKey, REGION, requesterTenantOf, requireAuthUid, requireUhuCaller, toRequest, uhuRequestPath } from './shared';
 
 const FN = 'acceptUhuRequest';
@@ -32,12 +32,11 @@ export async function handleAcceptUhuRequest(request: CallableRequest<Record<str
   if (current.matrixRoomId) return { matrixRoomId: current.matrixRoomId };
   if (current.state !== 'requested') throw new HttpsError('failed-precondition', 'notRequested');
 
-  // The helper's club is the caller's own (server-read); the requester's from the request or their users doc.
+  // The requester's club only routes the push to their app; it never enters the room (ruling R12).
   const requesterTenant = await requesterTenantOf(current);
   const adminToken = matrixAdminToken.value();
   const roomId = await createUhuRoom({
     title: current.title,
-    tenants: uhuRoomTenants(requesterTenant, caller.tenantId),
     requesterPersonKey: current.requesterPersonKey,
     helperPersonKey: current.helperPersonKey,
     hostname: serverHostname(),

@@ -52,11 +52,11 @@ describe('acceptUhuRequest', () => {
   });
   const calls = () => fetchMock.mock.calls.map(([url, init]) => ({ url: String(url), init: init as RequestInit | undefined }));
 
-  it('creates a bot room with both tenants in the marker, joins both persons and accepts the request', async () => {
+  it('creates a bot room with the neutral uhu marker, joins both persons and accepts the request', async () => {
     expect(await call('helperU')).toEqual({ matrixRoomId: '!uhu:hs' });
     const create = calls().find((c) => c.url.endsWith('/createRoom'))!;
     const body = JSON.parse(create.init!.body as string);
-    expect(body.initial_state).toContainEqual({ type: 'org.okr.tenant', state_key: '', content: { tenants: ['scs', 'p13'] } });
+    expect(body.initial_state).toContainEqual({ type: 'org.okr.tenant', state_key: '', content: { tenants: ['uhu'] } });
     expect(body.is_direct).toBe(true);
     expect(body.name).toBe('UHU: Chat einrichten');
     const joined = calls().filter((c) => c.url.includes('/admin/v1/join/')).map((c) => JSON.parse(c.init!.body as string).user_id);
@@ -68,11 +68,12 @@ describe('acceptUhuRequest', () => {
     expect(vi.mocked(pushToPersons).mock.calls[0][0]).toEqual(['reqP']);
   });
 
-  it('de-duplicates the marker when both persons are of the same club', async () => {
+  it('never writes a club id into the room state, whatever the clubs (ruling R12)', async () => {
     store['users/helperU'] = { tenants: ['scs'], personKey: 'HelperP' };
     await call('helperU');
     const body = JSON.parse(calls().find((c) => c.url.endsWith('/createRoom'))!.init!.body as string);
-    expect(body.initial_state).toContainEqual({ type: 'org.okr.tenant', state_key: '', content: { tenants: ['scs'] } });
+    expect(body.initial_state).toContainEqual({ type: 'org.okr.tenant', state_key: '', content: { tenants: ['uhu'] } });
+    expect(JSON.stringify(body.initial_state)).not.toMatch(/scs|p13/);
   });
 
   it('is idempotent: with matrixRoomId set it creates no room and returns the same id', async () => {

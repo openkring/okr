@@ -155,6 +155,15 @@ describe('pusherAdmitsRoom', () => {
     expect(pusherAdmitsRoom(['scs'], 'kwa')).toBe(false);
   });
 
+  it('delivers a UHU DM (marker `uhu`) to every app of its members (ruling R12)', () => {
+    expect(pusherAdmitsRoom(['uhu'], 'scs')).toBe(true);
+    expect(pusherAdmitsRoom(['uhu'], 'p13')).toBe(true);
+  });
+
+  it('keeps a UHU DM out of every tenant admin\'s reach', () => {
+    expect(roomAdmitsTenant(['uhu'], ['scs', 'p13'])).toBe(false);
+  });
+
   it('delivers to nobody when the marker is deliberately empty', () => {
     expect(pusherAdmitsRoom([], 'scs')).toBe(false);
   });
