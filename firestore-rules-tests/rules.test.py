@@ -1922,8 +1922,8 @@ list_cases = [
     # privacy 1.19 Phase 4: bulk addresses stream is DENIED for plain members —
     # they read the address-directory projection instead.
     ("userE(plain) LIST addresses array-contains t1 -> DENY (lock)", False, "addresses", "t1", E),
-    ("userP(privileged) LIST addresses array-contains t1 -> ALLOW", True, "addresses", "t1", P),
-    ("userM(memberAdmin) LIST addresses t1 -> ALLOW (D-P4-1 amended)", True, "addresses", "t1", M),
+    ("userP(privileged) LIST addresses array-contains t1, no parentKey filter -> DENY (F2: cannot exclude prospect addresses)", False, "addresses", "t1", P),
+    ("userM(memberAdmin) LIST addresses t1, no parentKey filter -> DENY (F2: cannot exclude prospect addresses)", False, "addresses", "t1", M),
     ("userM(memberAdmin) LIST addresses t2 (cross-tenant) -> DENY", False, "addresses", "t2", M),
     # AvatarService streams the whole avatars collection for the tenant (person + org + …)
     ("userA LIST avatars array-contains t1 -> ALLOW", True, "avatars", "t1", A),
@@ -4004,6 +4004,35 @@ def test_prospect_comment_member_parentkey_person_query_allowed():
     return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", "person.x")], token=A) == 200
 def test_prospect_comment_admin_tenant_only_query_allowed():
     return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("isArchived", "EQUAL", False)], token=D) == 200
+
+# F2: prospect addresses (parentKey 'prospect.<okey>') are admin-only on every operation. M = memberAdmin, P = privileged.
+seed("addresses/adrPr_email", {"tenants": ["t1"], "isArchived": False, "isFavorite": True,
+                               "parentKey": "prospect.pX", "addressChannel": "email", "email": "lead@club.ch"})
+seed("addresses/adrPr_del", {"tenants": ["t1"], "isArchived": False, "isFavorite": False,
+                             "parentKey": "prospect.pX", "addressChannel": "email", "email": "del@club.ch"})
+def _addr_q(pk, tok):
+    return field_query("addresses", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", pk)], token=tok)
+def _addr_new(doc_id, pk, tok):
+    return _allowed(req(POST, f"addresses?documentId={doc_id}", token=tok,
+                        data=body({"tenants": ["t1"], "isArchived": False, "isFavorite": False,
+                                   "parentKey": pk, "addressChannel": "email", "email": "n@club.ch"})))
+def test_prospect_address_admin_gets_and_lists():
+    return (_allowed(req(GET, "addresses/adrPr_email", token=D)) and _addr_q("prospect.pX", D) == 200)
+def test_prospect_address_memberadmin_and_privileged_cannot_get_or_list():
+    return (not _allowed(req(GET, "addresses/adrPr_email", token=M)) and not _allowed(req(GET, "addresses/adrPr_email", token=P))
+            and _addr_q("prospect.pX", M) != 200 and _addr_q("prospect.pX", P) != 200)
+def test_prospect_address_memberadmin_still_lists_person_addresses():
+    return _addr_q("person.pO", M) == 200 and _allowed(req(GET, "addresses/adrO_email", token=M))
+def test_prospect_address_memberadmin_cannot_write():
+    return (not _addr_new("adrPrN1", "prospect.pX", M)
+            and not _allowed(req(PATCH, "addresses/adrPr_email", token=M, data=body({"email": "z@club.ch"}), mask=["email"]))
+            and req(DELETE, "addresses/adrPr_del", token=M) not in (200, 204))
+def test_prospect_address_admin_can_write():
+    return (_addr_new("adrPrN2", "prospect.pX", D)
+            and _allowed(req(PATCH, "addresses/adrPr_email", token=D, data=body({"email": "z@club.ch"}), mask=["email"]))
+            and req(DELETE, "addresses/adrPr_del", token=D) in (200, 204))
+def test_prospect_address_memberadmin_cannot_move_person_address_onto_prospect():
+    return not _allowed(req(PATCH, "addresses/adrO_email", token=M, data=body({"parentKey": "prospect.pX"}), mask=["parentKey"]))
 
 prospect_tests = [v for k, v in list(globals().items()) if k.startswith("test_prospect_") and callable(v)]
 for fn in prospect_tests:

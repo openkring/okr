@@ -1020,19 +1020,30 @@ service cloud.firestore {
     // address-directory projection or the getAddressView callable. Sensitive
     // channels (ssn/dob/dod/bankaccount) and, since spec 1.164, postal rows are writable only by
     // owner/privileged/memberAdmin.
+    // Prospect addresses (parentKey 'prospect.<okey>', spec 1.192 F2) are admin-only on every operation: stored
+    // side for read/update/delete, new side for create/update (so a person address cannot be moved onto a prospect).
+    // Direct field access in read, never get(field, default): a default would let a list query that does not
+    // filter on parentKey pass for a member (same reason as the prospect comments rule).
+    function isProspectAddress(d) {
+      return d.parentKey is string && d.parentKey.matches('prospect[.][^/.]+');
+    }
     match /addresses/{id} {
       // resource == null: a get() on a missing doc — allow the clean not-found
       // (same rationale as tenantRead(); list results always have a concrete resource).
-      allow read:   if userExists() && (resource == null || canReadVault(resource.data));
+      allow read:   if userExists() && (resource == null
+                     || (canReadVault(resource.data) && (isAdmin() || !isProspectAddress(resource.data))));
       allow create: if tenantCreate()
+                     && (isAdmin() || !isProspectAddress(request.resource.data))
                      && (!(isGuardedChannel(request.resource.data) || isPersonAddress(request.resource.data))
                          || canWriteSensitive(request.resource.data))
                      && collectedByCreateOk(request.resource.data);
       allow update: if tenantUpdate()
+                     && (isAdmin() || !(isProspectAddress(resource.data) || isProspectAddress(request.resource.data)))
                      && (!(isGuardedChannel(resource.data) || isGuardedChannel(request.resource.data))
                          || canWriteSensitiveUpdate(resource.data, request.resource.data))
                      && addressUpdateOk(resource.data, request.resource.data);
       allow delete: if tenantDelete()
+                     && (isAdmin() || !isProspectAddress(resource.data))
                      && (!isGuardedChannel(resource.data) || canWriteSensitive(resource.data));
     }
     // Person avatars follow the person, not the uploading tenant. Persons are shared

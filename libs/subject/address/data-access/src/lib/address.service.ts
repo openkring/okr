@@ -54,6 +54,16 @@ export class AddressService {
     favorite_disable_error: PFX + 'favorite.disable.error'
   });
 
+  /**
+   * Activity-log text. The log is readable by every member of the tenant, so a prospect address
+   * (parentKey 'prospect.<okey>', admin-only, spec 1.192 F2) logs only the parentKey and the channel,
+   * never the e-mail / phone value.
+   */
+  private activityPayload(address: AddressModel, key: string, detail: string): string {
+    if (address.parentKey?.startsWith('prospect.')) return `${address.parentKey}: ${address.addressChannel}`;
+    return `${key}: ${detail}`;
+  }
+
   /***************************  CRUD-operations *************************** */
   /**
    * Create a new address 
@@ -74,7 +84,7 @@ export class AddressService {
     address.index = getAddressIndex(address);
     const key = await this.firestoreService.createModel<AddressModel>(AddressCollection, address,
       this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    const payload = `${key}: ${address.addressChannel}/${getAddressValueByChannel(address)}`;
+    const payload = this.activityPayload(address, key ?? '', `${address.addressChannel}/${getAddressValueByChannel(address)}`);
     void this.activityService.log('address', 'create', currentUser, payload);
     return key;
   }
@@ -125,8 +135,7 @@ export class AddressService {
     const write = { ...address, collectedBy: undefined } as unknown as AddressModel;
     const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, write, false, 
       this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    const value = getAddressValueByChannel(address);
-    const payload = `${address.okey}: ${address.addressChannel} = ${value}`;
+    const payload = this.activityPayload(address, address.okey, `${address.addressChannel} = ${getAddressValueByChannel(address)}`);
     void this.activityService.log('address', 'update', currentUser, payload);
     await this.demoteOtherFavorites(address, currentUser);
     return key;
@@ -184,7 +193,7 @@ export class AddressService {
       await this.firestoreService.deleteModel<AddressModel>(AddressCollection, address,
         this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
     }
-    const payload = `${address.okey}: ${address.addressChannel}/${getAddressValueByChannel(address)}`;
+    const payload = this.activityPayload(address, address.okey, `${address.addressChannel}/${getAddressValueByChannel(address)}`);
     void this.activityService.log('address', 'delete', currentUser, payload);
   }
 
