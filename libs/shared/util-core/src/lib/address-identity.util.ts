@@ -79,3 +79,17 @@ export function collectedTenants(address: Pick<AddressModel, 'tenants'> & { coll
   const collectedBy = address.collectedBy;
   return collectedBy ? tenants.filter((t) => collectedBy.includes(t)) : tenants;
 }
+
+/** The fields that carry an address's value, over all channels (`addressValueKey`). */
+const VALUE_FIELDS = ['email', 'phone', 'url', 'iban', 'ssn', 'dob', 'dod', 'streetName', 'streetNumber', 'zipCode', 'city', 'countryCode'] as const;
+
+/**
+ * A strict comparison key over the raw value fields: `<channel>|<values>`, lower-cased and without
+ * whitespace (spec 1.193). The fallback where `addressIdentity` has no answer — a city-only postal
+ * row, a phone fragment, a cleared value — so two such rows are still told apart by what they carry.
+ * Never empty: a row without any value gives `<channel>|`.
+ */
+export function addressValueKey(address: Partial<AddressModel> | undefined): string {
+  const values = VALUE_FIELDS.map((field) => String(address?.[field] ?? '').toLowerCase().replace(/\s+/g, ''));
+  return `${address?.addressChannel ?? ''}|${values.join('|')}`;
+}

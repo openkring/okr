@@ -539,4 +539,29 @@ describe('mustForkOnEdit', () => {
     expect(mustForkOnEdit(stored, { ...stored, email: 'b@x.ch' }, 'scs', { personKey: 'p2' })).toBe(false);
     expect(mustForkOnEdit({ ...stored, tenants: ['scs'] }, { ...stored, email: 'b@x.ch' }, 'scs', { personKey: 'p1' })).toBe(false);
   });
+  it('forks when the value is cleared', () => {
+    expect(mustForkOnEdit(stored, { ...stored, email: '' }, 'scs', { personKey: 'p1' })).toBe(true);
+  });
+  describe('phone', () => {
+    const phone = { addressChannel: 'phone', tenants: ['scs', 'la21staefa'], parentKey: 'person.p2', phone: '079 123 45 67' } as AddressModel;
+    it('does not fork on a formatting-only change', () => {
+      expect(mustForkOnEdit(phone, { ...phone, phone: '+41791234567' }, 'scs', { personKey: 'p1' })).toBe(false);
+    });
+    it('forks when an identity-less fragment changes', () => {
+      const fragment = { ...phone, phone: '1234' };
+      expect(mustForkOnEdit(fragment, { ...fragment, phone: '1235' }, 'scs', { personKey: 'p1' })).toBe(true);
+    });
+    it('does not fork when an identity-less fragment only changes spacing', () => {
+      const fragment = { ...phone, phone: '1234' };
+      expect(mustForkOnEdit(fragment, { ...fragment, phone: '12 34' }, 'scs', { personKey: 'p1' })).toBe(false);
+    });
+    it('forks when a fragment becomes a full number', () => {
+      const fragment = { ...phone, phone: '1234' };
+      expect(mustForkOnEdit(fragment, { ...fragment, phone: '079 123 45 67' }, 'scs', { personKey: 'p1' })).toBe(true);
+    });
+  });
+  it('never forks a postal row, even when its value changes', () => {
+    const postal = { addressChannel: 'postal', tenants: ['scs', 'la21staefa'], parentKey: 'person.p2', zipCode: '8712', city: 'Stäfa' } as AddressModel;
+    expect(mustForkOnEdit(postal, { ...postal, city: 'Uerikon' }, 'scs', { personKey: 'p1' })).toBe(false);
+  });
 });

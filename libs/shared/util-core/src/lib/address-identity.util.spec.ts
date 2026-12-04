@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addressIdentity, collectedTenants } from './address-identity.util';
+import { addressIdentity, addressValueKey, collectedTenants } from './address-identity.util';
 
 describe('addressIdentity', () => {
   it('ignores a leftover countryCode on an email row', () => {
@@ -47,4 +47,22 @@ describe('addressIdentity', () => {
 describe('collectedTenants', () => {
   it('intersects with tenants', () => expect(collectedTenants({ tenants: ['a'], collectedBy: ['a', 'b'] })).toEqual(['a']));
   it('falls back to tenants', () => expect(collectedTenants({ tenants: ['a', 'b'] })).toEqual(['a', 'b']));
+});
+
+describe('addressValueKey', () => {
+  it('ignores case and whitespace', () => {
+    expect(addressValueKey({ addressChannel: 'phone', phone: '12 3' })).toBe(addressValueKey({ addressChannel: 'phone', phone: '123' }));
+  });
+  it('tells two different identity-less values apart', () => {
+    expect(addressValueKey({ addressChannel: 'phone', phone: '123' })).not.toBe(addressValueKey({ addressChannel: 'phone', phone: '124' }));
+  });
+  it('compares a city-only postal row by zip, city and country', () => {
+    const a = { addressChannel: 'postal', zipCode: '8712', city: 'Stäfa', countryCode: 'CH' };
+    expect(addressValueKey({ ...a, locationKey: 'L1' })).toBe(addressValueKey(a));
+    expect(addressValueKey({ ...a, city: 'Uerikon' })).not.toBe(addressValueKey(a));
+  });
+  it('includes the channel and never returns an empty key', () => {
+    expect(addressValueKey({ addressChannel: 'email' })).toBe('email|' + '|'.repeat(11));
+    expect(addressValueKey({ addressChannel: 'email', email: 'x' })).not.toBe(addressValueKey({ addressChannel: 'web', url: 'x' }));
+  });
 });

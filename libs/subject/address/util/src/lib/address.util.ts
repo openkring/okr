@@ -5,7 +5,7 @@ import { ToastController } from '@ionic/angular/lazy';
 import { AddressModel, DirectoryEntry, isSensitiveScalarChannel, UserModel } from '@okr/shared-models';
 import { copyToClipboard, formatIban, formatPhoneNumber, IbanFormat, showToast } from '@okr/shared-util-angular';
 import { isSyntheticLoginEmail } from '@okr/user-util';
-import { addressIdentity, die, getCountryName, isType, pickCurrentFavoritePostal, replaceEndingSlash, replaceSubstring } from '@okr/shared-util-core';
+import { addressIdentity, addressValueKey, die, getCountryName, isType, pickCurrentFavoritePostal, replaceEndingSlash, replaceSubstring } from '@okr/shared-util-core';
 
 /*-------------------------- address visibility ------------------------------*/
 
@@ -36,7 +36,8 @@ export function isSharedRow(address: Pick<AddressModel, 'addressChannel' | 'tena
 /**
  * Whether an edit must fork the shared row (spec 1.193, D-AD-6). Only a changed VALUE forks: equal
  * values converge into one row by the merge trigger, so a fork that keeps the value would be merged
- * straight back. Compared against the freshly read stored row. The owner edits the shared row itself.
+ * straight back. Compared against the freshly read stored row; where either side has no identity, the raw value
+ * fields decide (`addressValueKey`). The owner edits the shared row itself.
  */
 export function mustForkOnEdit(
   stored: Pick<AddressModel, 'addressChannel' | 'tenants' | 'parentKey'> & Partial<AddressModel>,
@@ -45,7 +46,12 @@ export function mustForkOnEdit(
   currentUser?: Pick<UserModel, 'personKey'>,
 ): boolean {
   if (!isSharedRow(stored, tenantId) || isOwnAddress(stored, currentUser)) return false;
-  return addressIdentity(stored) !== addressIdentity(edited);
+  const before = addressIdentity(stored);
+  const after = addressIdentity(edited);
+  // no identity on either side (a phone fragment, a cleared value): compare what the fields carry,
+  // so a value edit on such a row still forks instead of reaching every tenant
+  if (before === undefined || after === undefined) return addressValueKey(stored) !== addressValueKey(edited);
+  return before !== after;
 }
 
 /** Whether the address belongs to the signed-in user's own person. */
