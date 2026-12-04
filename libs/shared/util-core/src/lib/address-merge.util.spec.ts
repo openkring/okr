@@ -84,4 +84,30 @@ describe('planAddressMerge', () => {
     const plan = planAddressMerge([mail('a', 1, ['scs'], { addressUsageLabel: '' }), mail('b', 2, ['bka'], { addressUsageLabel: 'Büro' })]);
     expect(plan.groups[0].patch.addressUsageLabel).toBe('Büro');
   });
+
+  it('carries the loser notes when the survivor has none', () => {
+    const plan = planAddressMerge([mail('a', 1, ['a'], { notes: '  ' }), mail('b', 2, ['a'], { notes: 'wichtig' })]);
+    expect(plan.groups[0].patch.notes).toBe('wichtig');
+  });
+
+  it('does not merge two rows with different notes and the same tenant set', () => {
+    const plan = planAddressMerge([mail('a', 1, ['a'], { notes: 'eins' }), mail('b', 2, ['a'], { notes: 'zwei' })]);
+    expect(plan.groups).toEqual([]);
+    expect(plan.skippedForNotes).toEqual(['a', 'b']);
+  });
+
+  it('merges rows with identical notes', () => {
+    const plan = planAddressMerge([mail('a', 1, ['a'], { notes: 'gleich' }), mail('b', 2, ['a'], { notes: ' gleich ' })]);
+    expect(plan.groups).toHaveLength(1);
+    expect(plan.groups[0].patch.notes).toBe('gleich');
+  });
+
+  it('ignores rows without a parentKey', () => {
+    expect(planAddressMerge([mail('a', 1, ['a'], { parentKey: '' }), mail('b', 2, ['a'], { parentKey: '' })]).groups).toEqual([]);
+  });
+
+  it('is order independent with tied createTimeMs', () => {
+    const rows = [mail('c', 5, ['a'], { tags: 'x' }), mail('a', 5, ['b'], { tags: 'y' }), mail('b', 5, ['c'], { tags: 'z' })];
+    expect(planAddressMerge([...rows].reverse())).toEqual(planAddressMerge(rows));
+  });
 });

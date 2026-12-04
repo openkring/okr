@@ -12,7 +12,7 @@ export interface AddressMergeGroup {
   readonly identity: string;
   readonly survivorKey: string;
   readonly loserKeys: string[];
-  readonly patch: Pick<AddressModel, 'tenants' | 'collectedBy' | 'isFavorite' | 'isValidated' | 'isCc' | 'addressUsage' | 'addressUsageLabel' | 'addressChannelLabel' | 'tags'>;
+  readonly patch: Pick<AddressModel, 'tenants' | 'collectedBy' | 'isFavorite' | 'isValidated' | 'isCc' | 'addressUsage' | 'addressUsageLabel' | 'addressChannelLabel' | 'tags' | 'notes'>;
 }
 
 export interface AddressMergePlan {
@@ -31,7 +31,7 @@ const sortedUnion = (lists: string[][]): string[] => [...new Set(lists.flat())].
 function firstNonEmpty(sorted: MergeRow[], pick: (a: Partial<AddressModel>) => string | undefined): string {
   for (const r of sorted) {
     const v = pick(r.address);
-    if (v) return v;
+    if (v && v.trim() !== '') return v;
   }
   return '';
 }
@@ -64,6 +64,7 @@ function buildGroup(identity: string, rows: MergeRow[]): AddressMergeGroup {
       addressUsageLabel: firstNonEmpty(sorted, (a) => a.addressUsageLabel),
       addressChannelLabel: firstNonEmpty(sorted, (a) => a.addressChannelLabel),
       tags: unionTags(sorted),
+      notes: firstNonEmpty(sorted, (a) => a.notes),
     },
   };
 }
@@ -72,14 +73,14 @@ function buildGroup(identity: string, rows: MergeRow[]): AddressMergeGroup {
  * Plans which duplicate address rows of one parent collapse onto one survivor (spec 1.193 §5.2).
  * Pure and order-independent. Archived rows and rows without an identity are ignored; postal rows
  * only with `includePostal`. In a candidate group where any row has notes, only rows with an
- * identical tenant set merge (D-AD-5); rows left alone are listed in `skippedForNotes`.
+ * identical tenant set merge (D-AD-5), and never when they carry two different notes (nothing is dropped); rows left out are listed in `skippedForNotes`.
  */
 export function planAddressMerge(rows: readonly MergeRow[], options: { includePostal?: boolean } = {}): AddressMergePlan {
   const candidates = new Map<string, { identity: string; rows: MergeRow[] }>();
   for (const r of rows) {
     if (r.address.isArchived === true) continue;
     const identity = addressIdentity(r.address);
-    if (!identity) continue;
+    if (!identity || !r.address.parentKey) continue;
     if (r.address.addressChannel === 'postal' && !options.includePostal) continue;
     const key = `${r.address.parentKey ?? ''}\u0000${identity}`;
     const entry = candidates.get(key) ?? { identity, rows: [] };
@@ -102,8 +103,9 @@ export function planAddressMerge(rows: readonly MergeRow[], options: { includePo
       partitions.set(k, [...(partitions.get(k) ?? []), m]);
     }
     for (const part of partitions.values()) {
-      if (part.length >= 2) groups.push(buildGroup(identity, part));
-      else skipped.push(part[0].okey);
+      const distinctNotes = new Set(part.map((m) => (m.address.notes ?? '').trim()).filter((n) => n !== ''));
+      if (part.length >= 2 && distinctNotes.size < 2) groups.push(buildGroup(identity, part));
+      else skipped.push(...part.map((m) => m.okey));
     }
   }
 
