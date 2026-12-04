@@ -1136,7 +1136,10 @@ service cloud.firestore {
     // (stored or new side, so a normal comment cannot be moved onto a prospect either). isAdmin() is ahead of
     // tenantRead()/tenantCreateOrDetach(), which still pin the tenant.
     match /comments/{id} {
-      allow read: if tenantRead() && (isAdmin() || resource == null || !isProspectComment(resource.data));
+      // Read uses direct field access, not get(): with get('parentKey', '') a list query that does not filter
+      // on parentKey takes the default '' and passes, so a member would list prospect comments (F-C1).
+      allow read: if tenantRead() && (isAdmin() || resource == null
+        || !(resource.data.parentKey is string && resource.data.parentKey.matches('prospect[.][^/.]+')));
       allow create, update: if (commentOnProspect()
           && isAdmin() && tenantCreateOrDetach() && !commentOnListing())
         || (!commentOnProspect() && !commentOnListing() && tenantCreateOrDetach())

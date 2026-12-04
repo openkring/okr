@@ -3769,6 +3769,16 @@ def test_prospect_comment_queries():
     return f("page.x", A) == 200 and f("prospect.pCrm", A) != 200 and f("prospect.pCrm", D) == 200
 def test_prospect_normal_comment_still_readable():
     return _cget("cmNormal", A)
+# F-C1: a list query that does not filter on parentKey must not let a member list prospect comments.
+def test_prospect_comment_member_tenant_only_query_denied():
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("isArchived", "EQUAL", False)], token=A) != 200
+def test_prospect_comment_member_parentkey_in_documents_allowed():
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"),
+                                    ("parentKey", "IN", ["document.d1", "document.d2"])], token=A) == 200
+def test_prospect_comment_member_parentkey_person_query_allowed():
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("parentKey", "EQUAL", "person.x")], token=A) == 200
+def test_prospect_comment_admin_tenant_only_query_allowed():
+    return field_query("comments", [("tenants", "ARRAY_CONTAINS", "t1"), ("isArchived", "EQUAL", False)], token=D) == 200
 
 prospect_tests = [v for k, v in list(globals().items()) if k.startswith("test_prospect_") and callable(v)]
 for fn in prospect_tests:
