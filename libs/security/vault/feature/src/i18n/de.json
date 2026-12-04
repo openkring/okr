@@ -80,7 +80,8 @@
     "offices": "Ämter",
     "categories": "Kategorien",
     "lock": "Sperren",
-    "newVault": "Neuer Tresor"
+    "newVault": "Neuer Tresor",
+    "finishVault": "Tresor fertig einrichten"
   },
   "list": {
     "search": "Suchen",
@@ -120,7 +121,8 @@
     "pending": "Du wartest noch auf Zugang zu diesem Tresor. Sobald ein Mitglied dich bestätigt, siehst du seinen Inhalt.",
     "rotation": "Die Schlüssel dieses Tresors werden erneuert, sobald ein Mitglied ihn öffnet.",
     "noBackup": "Kein Backup-Schlüssel – bei Verlust nicht wiederherstellbar",
-    "handover": "Die Übergabe läuft bis {date}."
+    "handover": "Die Übergabe läuft bis {date}.",
+    "unfinished": "Dein persönlicher Tresor wurde nicht fertig eingerichtet. Du kannst das jetzt nachholen."
   },
   "lock": {
     "title": "Dein Tresor ist gesperrt",
@@ -170,6 +172,7 @@
   "vault": {
     "personalName": "Mein Tresor",
     "created": "Dein Tresor ist angelegt.",
+    "finished": "Dein Tresor ist jetzt eingerichtet.",
     "exists": "Du hast schon einen persönlichen Tresor."
   },
   "autoLock": {
@@ -198,6 +201,7 @@
     "offline": "Der Tresor braucht eine Internetverbindung. Prüfe deine Verbindung und versuche es nochmals.",
     "keysExist": "Für dich ist schon ein Tresor eingerichtet. Entsperre ihn mit deinem Passwort oder deinem Notfall-Kit.",
     "vaultExists": "Du hast schon einen persönlichen Tresor.",
+    "vaultInSetup": "Dein Tresor wird gerade eingerichtet, vielleicht auf einem anderen Gerät. Versuch es in ein paar Minuten noch einmal.",
     "noBackupKey": "Für einen Amts-Tresor braucht es zuerst einen Backup-Schlüssel. Frag eine Person mit Administrationsrechten, ihn einzurichten.",
     "membersTimeout": "Der Tresor ist angelegt, aber die Mitglieder sind noch nicht eingetragen. Versuche es in einer Minute nochmals.",
     "fileTooLarge": "Die Datei ist grösser als 25 MB.",

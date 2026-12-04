@@ -80,7 +80,8 @@
     "offices": "Cargos",
     "categories": "Categorías",
     "lock": "Bloquear",
-    "newVault": "Nueva caja fuerte"
+    "newVault": "Nueva caja fuerte",
+    "finishVault": "Terminar de configurar la caja fuerte"
   },
   "list": {
     "search": "Buscar",
@@ -120,7 +121,8 @@
     "pending": "Todavía esperas el acceso a esta caja fuerte. En cuanto un miembro te confirme, verás su contenido.",
     "rotation": "Las claves de esta caja fuerte se renovarán en cuanto un miembro la abra.",
     "noBackup": "Sin clave de respaldo – no se puede recuperar si se pierde",
-    "handover": "El traspaso dura hasta el {date}."
+    "handover": "El traspaso dura hasta el {date}.",
+    "unfinished": "Tu caja fuerte personal no se configuró por completo. Puedes terminarla ahora."
   },
   "lock": {
     "title": "Tu caja fuerte está bloqueada",
@@ -170,6 +172,7 @@
   "vault": {
     "personalName": "Mi caja fuerte",
     "created": "Tu caja fuerte se ha creado.",
+    "finished": "Tu caja fuerte ya está configurada.",
     "exists": "Ya tienes una caja fuerte personal."
   },
   "autoLock": {
@@ -198,6 +201,7 @@
     "offline": "La caja fuerte necesita conexión a Internet. Revisa tu conexión y vuelve a intentarlo.",
     "keysExist": "Ya tienes una caja fuerte configurada. Desbloquéala con tu contraseña o tu kit de emergencia.",
     "vaultExists": "Ya tienes una caja fuerte personal.",
+    "vaultInSetup": "Tu caja fuerte se está configurando ahora mismo, quizá en otro dispositivo. Vuelve a intentarlo en unos minutos.",
     "noBackupKey": "Una caja fuerte de cargo necesita primero una clave de respaldo. Pide a un administrador que la configure.",
     "membersTimeout": "La caja fuerte se ha creado, pero sus miembros todavía no están registrados. Vuelve a intentarlo en un minuto.",
     "fileTooLarge": "El archivo supera los 25 MB.",

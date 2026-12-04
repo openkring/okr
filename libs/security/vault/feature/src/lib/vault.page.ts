@@ -57,6 +57,13 @@ interface Banner {
       } @else {
         <div class="unlocked">
           <okr-error-banner [message]="store.lastErrorText()" (dismiss)="store.clearError()" />
+          @if (store.unfinishedPersonalVault()) {
+            <ion-item lines="none" color="warning">
+              <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
+              <ion-label class="ion-text-wrap">{{ i18n.banner_unfinished() }}</ion-label>
+              <ion-button slot="end" (click)="finishPersonalVault()" [disabled]="store.isBusy()">{{ i18n.sidebar_finishVault() }}</ion-button>
+            </ion-item>
+          }
           @for (b of banners(); track b.key) {
             <ion-item lines="none" [color]="b.color">
               <ion-icon slot="start" src="{{ b.icon | svgIcon }}" />
@@ -66,8 +73,8 @@ interface Banner {
           <div class="panes" [attr.data-pane]="pane()">
             <aside class="pane sidebar">
               <okr-vault-sidebar [vaults]="store.vaults()" [access]="store.vaultAccess()" [filter]="filter()" [tags]="tags()"
-                [canCreatePersonal]="!store.personalVault()" [newVaultDisabled]="store.isBusy() || !store.vaultsLoaded()" [i18n]="i18n"
-                (filterChange)="setFilter($event)" (newVault)="createPersonalVault()" (lock)="store.lock()" />
+                [canCreatePersonal]="!store.personalVault()" [newVaultDisabled]="store.isBusy() || !store.vaultsLoaded()" [canFinishPersonal]="!!store.unfinishedPersonalVault()" [i18n]="i18n"
+                (filterChange)="setFilter($event)" (newVault)="createPersonalVault()" (finishVault)="finishPersonalVault()" (lock)="store.lock()" />
             </aside>
             <section class="pane list">
               <ion-toolbar class="narrow-only" color="light">
@@ -186,7 +193,8 @@ export class VaultPage {
     if (!v) return [];
     const i = this.store.i18n;
     const out: Banner[] = [];
-    if (this.store.vaultAccess()[v.okey] === 'pending') out.push({ key: 'pending', icon: 'timer', color: 'medium', text: i.banner_pending() });
+    // an unfinished personal vault has its own banner with the action above
+    if (this.store.vaultAccess()[v.okey] === 'pending' && v.okey !== this.store.unfinishedPersonalVault()?.okey) out.push({ key: 'pending', icon: 'timer', color: 'medium', text: i.banner_pending() });
     if (v.needsRotation) out.push({ key: 'rotation', icon: 'sync', color: 'medium', text: i.banner_rotation() });
     // §7.1: only a shared (office) vault warns about a missing backup key; a personal vault has the kit
     if (v.ownerKind !== 'person' && !v.hasRecoveryShare) out.push({ key: 'noBackup', icon: 'warning', color: 'warning', text: i.banner_noBackup() });
@@ -211,6 +219,14 @@ export class VaultPage {
     if (picked.role !== 'confirm' || !picked.data) return;
     const key = await this.store.editItem(vk, undefined, VaultItemEditModal, newVaultItemFormModel(picked.data));
     if (key) this.store.selectItem(key);
+  }
+
+  /** «Tresor fertig einrichten»: finishes a personal vault whose first setup failed */
+  protected async finishPersonalVault(): Promise<void> {
+    const key = await this.store.finishPersonalVault();
+    if (!key) return;
+    const toast = await this.toastController.create({ message: this.store.i18n.vault_finished(), duration: 3000, position: 'bottom' });
+    await toast.present();
   }
 
   /** «Neuer Tresor» in the sidebar: the member's personal vault */

@@ -17,6 +17,7 @@ export const VAULT_ERROR_I18N = {
   offline: 'error_offline',
   keysExist: 'error_keysExist',
   vaultExists: 'error_vaultExists',
+  vaultInSetup: 'error_vaultInSetup',
   noBackupKey: 'error_noBackupKey',
   membersTimeout: 'error_membersTimeout',
   fileTooLarge: 'error_fileTooLarge',

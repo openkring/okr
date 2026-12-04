@@ -4,7 +4,14 @@ vi.mock('@angular/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@angular/core')>();
   return { ...actual, inject: vi.fn() };
 });
-vi.mock('firebase/firestore', () => ({ doc: (_db: unknown, path: string) => path }));
+const { getDocsFromServer } = vi.hoisted(() => ({ getDocsFromServer: vi.fn() }));
+vi.mock('firebase/firestore', () => ({
+  doc: (_db: unknown, path: string) => path,
+  collection: (_db: unknown, path: string) => path,
+  limit: (n: number) => ({ limit: n }),
+  query: (path: string, ...c: unknown[]) => ({ path, c }),
+  getDocsFromServer: (q: unknown) => getDocsFromServer(q),
+}));
 vi.mock('firebase/functions', () => ({ getFunctions: vi.fn(), httpsCallable: vi.fn() }));
 vi.mock('@okr/shared-config', () => ({ activeFirebaseApp: vi.fn() }));
 vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
@@ -168,5 +175,24 @@ describe('VaultService.readBackupKey', () => {
     const { service, fs } = makeService();
     fs.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
     await expect(service.readBackupKey('scs')).rejects.toThrow('offline');
+  });
+});
+
+describe('VaultService strict reads for completing a vault', () => {
+  it('hasItemsStrict asks the server for at most one item and rejects on a read error', async () => {
+    const { service } = makeService();
+    getDocsFromServer.mockResolvedValueOnce({ empty: true }).mockResolvedValueOnce({ empty: false }).mockRejectedValueOnce(new Error('unavailable'));
+    expect(await service.hasItemsStrict('v1')).toBe(false);
+    expect(getDocsFromServer).toHaveBeenLastCalledWith({ path: 'vaults/v1/items', c: [{ limit: 1 }] });
+    expect(await service.hasItemsStrict('v1')).toBe(true);
+    await expect(service.hasItemsStrict('v1')).rejects.toThrow('unavailable');
+  });
+
+  it('myShareStrict: null when the share does not exist, a read error rejects (no cache fallback)', async () => {
+    const { service, fs } = makeService();
+    expect(await service.myShareStrict('v1', 'p1')).toBeNull();
+    expect(fs.readObjectStrict).toHaveBeenLastCalledWith('vaults/v1/shares/p1');
+    fs.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
+    await expect(service.myShareStrict('v1', 'p1')).rejects.toThrow('offline');
   });
 });

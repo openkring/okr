@@ -44,6 +44,12 @@ export type VaultSidebarAccess = 'loading' | 'ok' | 'pending' | 'stale' | 'broke
           <ion-label>{{ i18n().sidebar_newVault() }}</ion-label>
         </ion-item>
       }
+      @if (canFinishPersonal()) {
+        <ion-item button [detail]="false" [disabled]="newVaultDisabled()" (click)="finishVault.emit()">
+          <ion-icon slot="start" src="{{ 'checkbox-circle' | svgIcon }}" />
+          <ion-label>{{ i18n().sidebar_finishVault() }}</ion-label>
+        </ion-item>
+      }
 
       @if (officeVaults().length > 0) {
         <ion-item-divider color="light"><ion-label>{{ i18n().sidebar_offices() }}</ion-label></ion-item-divider>
@@ -86,10 +92,13 @@ export class VaultSidebar {
   public readonly canCreatePersonal = input(false);
   /** while a vault is being created, and until the vault list has arrived after the unlock */
   public readonly newVaultDisabled = input(false);
+  /** «Tresor fertig einrichten» for a personal vault whose setup did not finish */
+  public readonly canFinishPersonal = input(false);
   public readonly i18n = input.required<VaultI18n>();
 
   public readonly filterChange = output<VaultFilter>();
   public readonly newVault = output<void>();
+  public readonly finishVault = output<void>();
   public readonly lock = output<void>();
 
   protected readonly personalVaults = computed(() => this.vaults().filter((v) => v.ownerKind === 'person'));

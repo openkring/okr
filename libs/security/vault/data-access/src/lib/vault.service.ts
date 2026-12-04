@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { doc, Transaction } from 'firebase/firestore';
+import { collection, doc, getDocsFromServer, limit, query, Transaction } from 'firebase/firestore';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
@@ -95,6 +95,17 @@ export class VaultService {
   /** The caller's own share; undefined = none (the person is pending, §6.2). */
   public myShare(vaultKey: string, personKey: string): Promise<VaultShareModel | undefined> {
     return this.readShare(vaultKey, personKey);
+  }
+
+  /** The caller's own share from the server only: null = it does not exist; any read error rejects. */
+  public async myShareStrict(vaultKey: string, personKey: string): Promise<VaultShareModel | null> {
+    return this.firestoreService.readObjectStrict<VaultShareModel>(`${VaultCollection}/${vaultKey}/${VaultShareSubcollection}/${personKey}`);
+  }
+
+  /** Whether the vault holds at least one item, from the server only (limit 1); any read error rejects. */
+  public async hasItemsStrict(vaultKey: string): Promise<boolean> {
+    const q = query(collection(this.firestoreService.firestore, `${VaultCollection}/${vaultKey}/${VaultItemSubcollection}`), limit(1));
+    return !(await getDocsFromServer(q)).empty;
   }
 
   /** The tenant recovery share (`_recovery`), readable by members and trustees. */

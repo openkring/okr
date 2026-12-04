@@ -80,7 +80,8 @@
     "offices": "Cariche",
     "categories": "Categorie",
     "lock": "Blocca",
-    "newVault": "Nuova cassaforte"
+    "newVault": "Nuova cassaforte",
+    "finishVault": "Completa la configurazione della cassaforte"
   },
   "list": {
     "search": "Cerca",
@@ -120,7 +121,8 @@
     "pending": "Stai ancora aspettando l'accesso a questa cassaforte. Appena un membro ti conferma, ne vedrai il contenuto.",
     "rotation": "Le chiavi di questa cassaforte verranno rinnovate appena un membro la apre.",
     "noBackup": "Nessuna chiave di backup – in caso di perdita non ripristinabile",
-    "handover": "Il passaggio di consegne dura fino al {date}."
+    "handover": "Il passaggio di consegne dura fino al {date}.",
+    "unfinished": "La tua cassaforte personale non è stata configurata del tutto. Puoi completarla ora."
   },
   "lock": {
     "title": "La tua cassaforte è bloccata",
@@ -170,6 +172,7 @@
   "vault": {
     "personalName": "La mia cassaforte",
     "created": "La tua cassaforte è stata creata.",
+    "finished": "La tua cassaforte è ora configurata.",
     "exists": "Hai già una cassaforte personale."
   },
   "autoLock": {
@@ -198,6 +201,7 @@
     "offline": "La cassaforte ha bisogno di una connessione Internet. Controlla la connessione e riprova.",
     "keysExist": "Per te è già configurata una cassaforte. Sbloccala con la password o il kit di emergenza.",
     "vaultExists": "Hai già una cassaforte personale.",
+    "vaultInSetup": "La tua cassaforte è in fase di configurazione, forse su un altro dispositivo. Riprova tra qualche minuto.",
     "noBackupKey": "Una cassaforte di carica ha bisogno prima di una chiave di backup. Chiedi a un amministratore di configurarla.",
     "membersTimeout": "La cassaforte è stata creata, ma i membri non sono ancora registrati. Riprova tra un minuto.",
     "fileTooLarge": "Il file supera i 25 MB.",

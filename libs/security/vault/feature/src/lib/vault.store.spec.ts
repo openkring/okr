@@ -100,6 +100,8 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     readBackupKey: vi.fn(async (): Promise<VaultBackupKeyModel | undefined> => undefined),
     createVault: vi.fn(async (v: VaultModel) => v.okey),
     completeVault: vi.fn(async () => undefined),
+    myShareStrict: vi.fn(async (): Promise<VaultShareModel | null> => null),
+    hasItemsStrict: vi.fn(async () => false),
     readResponsibilityName: vi.fn(async () => 'Kasse'),
     deleteFile: vi.fn(async () => ({ ok: true })),
   };
@@ -379,11 +381,15 @@ describe('VaultStore', () => {
 
     // the vault doc was written, my share was not: it shows up as «pending» at epoch 1
     const orphan = Object.assign(new VaultModel(TENANT), { okey: 'pv1', ownerKind: 'person', ownerKey: ME, createdBy: ME, keyEpoch: 1, memberPersonKeys: [ME], hasRecoveryShare: false });
+    (vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === 'pv1' ? orphan : f.vault));
     vaults$.next([f.vault, orphan]);
     await vi.waitFor(() => expect(store.vaultAccess()['pv1']).toBe('pending'));
 
+    // this device's own failed attempt: the retry need not wait two minutes, but the server is still asked
     expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'Mein Tresor' })).toBe('pv1');
     expect(store.lastError()).toBeUndefined();
+    expect(vaultService.myShareStrict).toHaveBeenCalledWith('pv1', ME);
+    expect(vaultService.hasItemsStrict).toHaveBeenCalledWith('pv1');
     expect(vaultService.createVault).toHaveBeenCalledTimes(1);
     const [v, shares, flag] = vaultService.completeVault.mock.calls[0] as unknown as [VaultModel, Record<string, VaultShareModel>, boolean];
     expect([v.okey, Object.keys(shares), flag]).toEqual(['pv1', [ME], false]);
@@ -394,6 +400,66 @@ describe('VaultStore', () => {
     await vi.waitFor(() => expect(store.vaults()[0]?.okey).toBe('pv2'));
     expect(await store.createVault({ ownerKind: 'person', ownerKey: ME, name: 'x' })).toBeUndefined();
     expect(store.lastError()).toBe('vaultExists');
+  });
+
+  describe('an unfinished personal vault (its first share write failed, found after a reload)', () => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const storeDateTime = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    const dead = (minutesAgo: number) => Object.assign(new VaultModel(TENANT), {
+      okey: 'pv1', ownerKind: 'person', ownerKey: ME, createdBy: ME, keyEpoch: 1, memberPersonKeys: [ME], hasRecoveryShare: true, name: 'Mein Tresor',
+      createdAt: storeDateTime(new Date(Date.now() - minutesAgo * 60_000)),
+    });
+
+    async function reloaded(v: VaultModel) {
+      const f = await fixture();
+      f.vault.ownerKind = 'responsibility';
+      const ctx = await setup(f);
+      ctx.vaultService.listMyVaults.mockReturnValue(new BehaviorSubject([f.vault, v]));
+      (ctx.vaultService.myShare as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === 'pv1' ? undefined : f.share));
+      (ctx.vaultService.readVault as ReturnType<typeof vi.fn>).mockImplementation(async (vk: string) => (vk === 'pv1' ? v : f.vault));
+      await ctx.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(ctx.store.vaultAccess()['pv1']).toBe('pending'));
+      return ctx;
+    }
+
+    it('after a reload, «Tresor fertig einrichten» is offered and completes the vault in place', async () => {
+      const { store, vaultService } = await reloaded(dead(10));
+      expect(store.unfinishedPersonalVault()?.okey).toBe('pv1');
+      expect(await store.finishPersonalVault()).toBe('pv1');
+      expect(vaultService.createVault).not.toHaveBeenCalled();
+      const [v, shares, flag] = vaultService.completeVault.mock.calls[0] as unknown as [VaultModel, Record<string, VaultShareModel>, boolean];
+      expect([v.okey, Object.keys(shares), flag]).toEqual(['pv1', [ME], true]);
+    });
+
+    it('a pending vault younger than two minutes is not completed (another device may still be writing its shares)', async () => {
+      const { store, vaultService } = await reloaded(dead(0.5));
+      expect(await store.finishPersonalVault()).toBeUndefined();
+      expect(store.lastError()).toBe('vaultInSetup');
+      expect(vaultService.myShareStrict).not.toHaveBeenCalled();
+      expect(vaultService.completeVault).not.toHaveBeenCalled();
+    });
+
+    it('a server read error aborts with «offline» and writes nothing', async () => {
+      const { store, vaultService } = await reloaded(dead(10));
+      vaultService.hasItemsStrict.mockRejectedValueOnce(new Error('unavailable'));
+      expect(await store.finishPersonalVault()).toBeUndefined();
+      expect(store.lastError()).toBe('offline');
+      expect(vaultService.completeVault).not.toHaveBeenCalled();
+    });
+
+    it('an existing item, my share on the server or a later epoch aborts: the vault is in use', async () => {
+      const { store, vaultService } = await reloaded(dead(10));
+      vaultService.hasItemsStrict.mockResolvedValueOnce(true);
+      expect(await store.finishPersonalVault()).toBeUndefined();
+      expect(store.lastError()).toBe('vaultExists');
+      vaultService.myShareStrict.mockResolvedValueOnce({ keyEpoch: 1 } as VaultShareModel);
+      expect(await store.finishPersonalVault()).toBeUndefined();
+      expect(store.lastError()).toBe('vaultExists');
+      (vaultService.readVault as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ...dead(10), keyEpoch: 2 });
+      expect(await store.finishPersonalVault()).toBeUndefined();
+      expect(store.lastError()).toBe('vaultExists');
+      expect(vaultService.completeVault).not.toHaveBeenCalled();
+    });
   });
 
   it('createVault (office): without the creator as holder and without a backup key it is refused', async () => {

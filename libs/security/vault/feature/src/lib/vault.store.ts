@@ -8,6 +8,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, VaultOwnerKind, VaultShareModel } from '@okr/shared-models';
 import { copyToClipboardDeferred } from '@okr/shared-util-angular';
+import { DateFormat, parseDate } from '@okr/shared-util-core';
 import {
   PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultMembersTimeoutError, VaultService, type VaultItemDoc,
 } from '@okr/security-vault-data-access';
@@ -37,6 +38,7 @@ export type VaultError =
   | 'offline' // keys could not be read (offline, App Check): nothing is decided from a failed read
   | 'keysExist' // setup refused: this person already has account keys
   | 'vaultExists' // one vault per owner (phase 1)
+  | 'vaultInSetup' // an unfinished personal vault younger than VAULT_UNFINISHED_AFTER_MS (maybe mid-setup elsewhere)
   | 'noBackupKey' // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
   | 'membersTimeout' // the office vault exists, but its members were not listed in time
   | 'fileTooLarge' // a document file over the 25 MB cap
@@ -54,6 +56,12 @@ export interface NewVault {
   /** office vault: the current holders who get a share now (persons without account keys stay pending) */
   holderPersonKeys?: string[];
 }
+
+/**
+ * A personal vault without my share counts as unfinished (its first share write failed) only once it is
+ * this old: before that, another device of mine may still be writing its shares.
+ */
+export const VAULT_UNFINISHED_AFTER_MS = 2 * 60_000;
 
 /** How long `createVault` waits for the first vault list after the unlock. */
 const VAULTS_LOADED_WAIT_MS = 10_000;
@@ -192,6 +200,15 @@ export const VaultStore = signalStore(
     personalVault: computed(() => {
       const pk = store.appStore.currentUser()?.personKey ?? '';
       return store.vaults().find((v) => v.ownerKind === 'person' && v.ownerKey === pk);
+    }),
+    /**
+     * My personal vault when it looks unfinished: still at epoch 1 and no share for me. The UI offers
+     * «Tresor fertig einrichten»; finishPersonalVault re-checks everything on the server first.
+     */
+    unfinishedPersonalVault: computed(() => {
+      const pk = store.appStore.currentUser()?.personKey ?? '';
+      const v = store.vaults().find((x) => x.ownerKind === 'person' && x.ownerKey === pk);
+      return v && v.keyEpoch === 1 && store.vaultAccess()[v.okey] === 'pending' ? v : undefined;
     }),
     selectedVault: computed(() => store.vaults().find((v) => v.okey === store.selectedVaultKey())),
     /** items of the selected vault (all vaults when none is selected), filtered by the search term */
@@ -442,6 +459,8 @@ export const VaultStore = signalStore(
     }
 
     const ownerNameRequests = new Set<string>();
+    /** owner personKey → the personal vault doc this device wrote whose share writes then failed (ids only, no secret) */
+    const ownFailedVaults = new Map<string, string>();
 
     function onVaults(vaults: VaultModel[], gen: number): void {
       if (gen !== s.generation) return;
@@ -648,6 +667,33 @@ export const VaultStore = signalStore(
       return ik;
     }
 
+    /**
+     * Confirms on the server that a personal vault is unfinished, else refuses: it is at least
+     * VAULT_UNFINISHED_AFTER_MS old (its own `createdAt`, a client StoreDateTime), my share does not
+     * exist, it is still at epoch 1 and it holds no item. The age check is skipped for a vault whose
+     * creation failed on this very device (`ownFailed`): no other attempt can be running for it. Any read error refuses with 'offline' — a
+     * cached or failed read must never let a healthy vault's share be overwritten.
+     * @returns the fresh vault doc
+     */
+    async function checkUnfinished(v: VaultModel, me: string, ownFailed: boolean): Promise<VaultModel> {
+      const created = parseDate(v.createdAt, DateFormat.StoreDateTime, false);
+      if (!ownFailed && (!created || Date.now() - created.getTime() < VAULT_UNFINISHED_AFTER_MS)) throw new VaultRefusal('vaultInSetup');
+      let share: VaultShareModel | null;
+      let fresh: VaultModel | null;
+      let hasItems: boolean;
+      try {
+        [share, fresh, hasItems] = await Promise.all([
+          store.vaultService.myShareStrict(v.okey, me),
+          store.vaultService.readVault(v.okey),
+          store.vaultService.hasItemsStrict(v.okey),
+        ]);
+      } catch {
+        throw new VaultRefusal('offline');
+      }
+      if (share || !fresh || fresh.keyEpoch !== 1 || hasItems) throw new VaultRefusal('vaultExists');
+      return fresh;
+    }
+
     /** Waits (bounded) until the vault list has arrived once since the unlock; false on a timeout or a lock. */
     async function vaultsArrived(gen: number): Promise<boolean> {
       const deadline = Date.now() + VAULTS_LOADED_WAIT_MS;
@@ -691,12 +737,23 @@ export const VaultStore = signalStore(
           if (gen !== s.generation) return undefined;
           throw new VaultRefusal('offline');
         }
-        const existing = store.vaults().find((v) => v.ownerKind === n.ownerKind && v.ownerKey === n.ownerKey);
-        // A personal vault whose first share write failed is re-created in place: still at epoch 1, no share
-        // for me (so no one holds its key and no item can exist), no items seen. The rules deny deleting it.
-        const redo = existing && isPersonal && existing.keyEpoch === 1 && store.vaultAccess()[existing.okey] === 'pending'
-          && !Object.values(store.itemMeta()).some((m) => m.vaultKey === existing.okey) ? existing : undefined;
-        if (existing && !redo) throw new VaultRefusal('vaultExists');
+        let existing = store.vaults().find((v) => v.ownerKind === n.ownerKind && v.ownerKey === n.ownerKey);
+        // a retry right after this device's own failed attempt: its vault doc may not be in the list yet
+        const failedKey = isPersonal ? ownFailedVaults.get(n.ownerKey) : undefined;
+        if (!existing && failedKey) {
+          try {
+            existing = (await store.vaultService.readVault(failedKey)) ?? undefined;
+          } catch {
+            throw new VaultRefusal('offline');
+          }
+        }
+        // A personal vault whose first share write failed is finished in place with a fresh key (the rules
+        // deny deleting it) — only after strict server checks (checkUnfinished).
+        const ownFailed = !!existing && existing.okey === failedKey;
+        const candidate = existing && isPersonal && existing.keyEpoch === 1 && (ownFailed || store.vaultAccess()[existing.okey] === 'pending') ? existing : undefined;
+        if (existing && !candidate) throw new VaultRefusal('vaultExists');
+        const redo = candidate ? await checkUnfinished(candidate, me, ownFailed) : undefined;
+        if (gen !== s.generation) return undefined;
         let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
         let keys: Record<string, UserKeysModel>;
         try {
@@ -737,11 +794,18 @@ export const VaultStore = signalStore(
           v.icon = n.icon ?? (isPersonal ? 'person' : 'people');
           v.color = n.color ?? '';
           v.createdBy = me;
-          key = await store.vaultService.createVault(v, shares);
+          try {
+            key = await store.vaultService.createVault(v, shares);
+          } catch (e) {
+            // this device's own attempt is over: its retry need not wait out VAULT_UNFINISHED_AFTER_MS
+            if (isPersonal) ownFailedVaults.set(n.ownerKey, vaultDocKey);
+            throw e;
+          }
         }
         // the vault snapshot may have arrived before my share was written: open it again now
         const created = store.vaults().find((v) => v.okey === key);
         if (created && gen === s.generation && store.vaultAccess()[key] !== 'ok') void openVault(created, gen);
+        if (isPersonal) ownFailedVaults.delete(n.ownerKey);
         return key;
       } catch (e) {
         patchState(store, { lastError: errorKind(e) });
@@ -754,6 +818,13 @@ export const VaultStore = signalStore(
 
     return {
       createVault,
+
+      /** «Tresor fertig einrichten»: finishes my unfinished personal vault (see checkUnfinished). */
+      async finishPersonalVault(): Promise<string | undefined> {
+        const v = store.unfinishedPersonalVault();
+        if (!v) return undefined;
+        return createVault({ ownerKind: 'person', ownerKey: v.ownerKey, name: v.name, icon: v.icon, color: v.color });
+      },
 
       /**
        * Decrypts a document item's file on the device. Undefined (with lastError) when it cannot be read

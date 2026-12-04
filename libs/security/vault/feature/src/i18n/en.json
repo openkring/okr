@@ -80,7 +80,8 @@
     "offices": "Offices",
     "categories": "Categories",
     "lock": "Lock",
-    "newVault": "New vault"
+    "newVault": "New vault",
+    "finishVault": "Finish setting up the vault"
   },
   "list": {
     "search": "Search",
@@ -120,7 +121,8 @@
     "pending": "You are still waiting for access to this vault. As soon as a member confirms you, you will see its content.",
     "rotation": "The keys of this vault will be renewed as soon as a member opens it.",
     "noBackup": "No backup key – cannot be restored if lost",
-    "handover": "The handover runs until {date}."
+    "handover": "The handover runs until {date}.",
+    "unfinished": "Your personal vault was not set up completely. You can finish it now."
   },
   "lock": {
     "title": "Your vault is locked",
@@ -170,6 +172,7 @@
   "vault": {
     "personalName": "My vault",
     "created": "Your vault has been created.",
+    "finished": "Your vault is now set up.",
     "exists": "You already have a personal vault."
   },
   "autoLock": {
@@ -198,6 +201,7 @@
     "offline": "The vault needs an internet connection. Check your connection and try again.",
     "keysExist": "A vault is already set up for you. Unlock it with your password or your emergency kit.",
     "vaultExists": "You already have a personal vault.",
+    "vaultInSetup": "Your vault is being set up right now, perhaps on another device. Please try again in a few minutes.",
     "noBackupKey": "An office vault needs a backup key first. Ask an administrator to set it up.",
     "membersTimeout": "The vault has been created, but its members are not listed yet. Try again in a minute.",
     "fileTooLarge": "The file is larger than 25 MB.",
