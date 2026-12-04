@@ -4,8 +4,11 @@ import { Observable } from 'rxjs';
 
 import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
-import { ProspectCollection, ProspectModel } from '@okr/shared-models';
+import { ActivityType, ProspectCollection, ProspectModel, PROSPECT_SOURCE, UserModel } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
+
+import { CommentService } from '@okr/comment-data-access';
+import { CRM_EDITABLE_FIELDS } from '@okr/business-prospect-util';
 
 /** What `revokeProspect` returns (`apps/functions/src/business/prospect.ts`). */
 export interface RevokeProspectResponse {
@@ -15,10 +18,16 @@ export interface RevokeProspectResponse {
   partnerName: string;
 }
 
+/** Search index of a prospect — the lower-cased organisation name (same shape as `submitProspect`). */
+function prospectIndex(name: string): string {
+  return `name:${name.toLowerCase()}`;
+}
+
 /**
- * Read side of the prospect pool (C5), bkaiser-side in tenant `kring`.
+ * Read side of the prospect pool (C5), bkaiser-side in tenant `kring`, plus the CRM writes of
+ * spec 1.192 (`updateCrm`, `createManual`, `addActivity`).
  *
- * **There is no write path here at all.** A prospect is created by `submitProspect` from the
+ * **There is no write path to the pool fields here.** A prospect is created by `submitProspect` from the
  * public signup, claimed and released by the partner-facing callables, and converted only by an
  * observed metering push (C5 §7 — never self-declared). `firestore.rules` matches that: the
  * collection is admin-**read**, `allow write: if false`. An admin who could edit a claim from this
@@ -32,6 +41,7 @@ export interface RevokeProspectResponse {
 export class ProspectService {
   private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
+  private readonly commentService = inject(CommentService);
   private readonly functions = getFunctions(activeFirebaseApp(), 'europe-west6');
 
   private readonly tenantId = this.env.tenantId;
@@ -40,6 +50,54 @@ export class ProspectService {
   public list(): Observable<ProspectModel[]> {
     return this.firestoreService.searchData<ProspectModel>(
       ProspectCollection, getSystemQuery(this.tenantId), 'consentAt', 'desc');
+  }
+
+  /** One prospect, live. */
+  public read(key: string): Observable<ProspectModel | undefined> {
+    return this.firestoreService.readModel<ProspectModel>(ProspectCollection, key);
+  }
+
+  /**
+   * Partial CRM update. Only `CRM_EDITABLE_FIELDS` keys of `patch` are sent (a whole-model write
+   * would be denied by the rules because of the pool fields), and `index` is recomputed.
+   * Throws when the write failed; `FirestoreService` has already shown the toast.
+   */
+  public async updateCrm(p: ProspectModel, patch: Partial<ProspectModel>): Promise<void> {
+    const fields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(patch)) {
+      if (CRM_EDITABLE_FIELDS.includes(k) && v !== undefined) fields[k] = v;
+    }
+    fields['index'] = prospectIndex(String(fields['name'] ?? p.name));
+    const key = await this.firestoreService.updateFields(ProspectCollection, p.okey, fields);
+    if (!key) throw new Error(`ProspectService.updateCrm(${p.okey}) failed`);
+  }
+
+  /**
+   * Create a lead by hand (or from a cold list). Produces exactly what the create rule allows:
+   * `open`, source manual|cold, stage new|contacted, pool fields empty.
+   */
+  public async createManual(p: ProspectModel, currentUser?: UserModel): Promise<string | undefined> {
+    const model: ProspectModel = {
+      ...p,
+      status: 'open',
+      source: p.source === PROSPECT_SOURCE.cold ? PROSPECT_SOURCE.cold : PROSPECT_SOURCE.manual,
+      stage: p.stage === 'contacted' ? 'contacted' : 'new',
+      claimedByPartnerKey: '',
+      claimedAt: '',
+      claimExpiresAt: '',
+      convertedTenantId: '',
+      convertedAt: '',
+      consentAt: '',
+      revokedAt: '',
+      index: prospectIndex(p.name),
+    };
+    return this.firestoreService.createModel<ProspectModel>(
+      ProspectCollection, model, undefined, undefined, currentUser);
+  }
+
+  /** Add an activity entry (comment tagged with its type) to the lead's timeline. */
+  public addActivity(prospectKey: string, type: ActivityType, text: string, currentUser?: UserModel): Promise<string | undefined> {
+    return this.commentService.create(`prospect.${prospectKey}`, text, currentUser, [], type);
   }
 
   /**

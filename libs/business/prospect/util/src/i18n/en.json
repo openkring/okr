@@ -18,12 +18,37 @@
   "as": {
     "title": "Prospect",
     "revoke": "Withdraw consent",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "open": "Open",
+    "stage": "Change stage",
+    "next_step": "Set next step"
   },
   "revoke": {
     "confirm": "Really withdraw consent? The entry leaves the pool immediately and any running claim is terminated.",
     "conf": "Consent has been withdrawn.",
     "error": "Consent could not be withdrawn.",
     "notify": "Please tell this partner at once that contact must stop. They are responsible for their own copy:"
+  },
+  "stage": {
+    "new": "New",
+    "contacted": "Contacted",
+    "demo": "Demo",
+    "trial": "Trial",
+    "customer": "Customer",
+    "lost": "Lost"
+  },
+  "filter": {
+    "all": "All",
+    "due": "Due",
+    "withdrawn": "Withdrawn"
+  },
+  "due": {
+    "header": "Next steps due"
+  },
+  "error": {
+    "stage": "The stage could not be changed.",
+    "stage_customer": "The stage \"Customer\" is set automatically once the prospect uses the platform.",
+    "next_step": "The next step could not be saved."
   }
 }

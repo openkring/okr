@@ -18,12 +18,37 @@
   "as": {
     "title": "Cliente potencial",
     "revoke": "Revocar el consentimiento",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "edit": "Editar",
+    "open": "Abrir",
+    "stage": "Cambiar etapa",
+    "next_step": "Definir el próximo paso"
   },
   "revoke": {
     "confirm": "¿Revocar realmente el consentimiento? La entrada sale del pool de inmediato y se termina cualquier reserva en curso.",
     "conf": "El consentimiento ha sido revocado.",
     "error": "No se ha podido revocar el consentimiento.",
     "notify": "Informa de inmediato a este socio de que debe cesar el contacto. De su propia copia responde el socio mismo:"
+  },
+  "stage": {
+    "new": "Nuevo",
+    "contacted": "Contactado",
+    "demo": "Demo",
+    "trial": "Prueba",
+    "customer": "Cliente",
+    "lost": "Perdido"
+  },
+  "filter": {
+    "all": "Todos",
+    "due": "Pendientes",
+    "withdrawn": "Retirado"
+  },
+  "due": {
+    "header": "Próximos pasos pendientes"
+  },
+  "error": {
+    "stage": "No se pudo cambiar la etapa.",
+    "stage_customer": "La etapa «Cliente» se establece automáticamente cuando el interesado usa la plataforma.",
+    "next_step": "No se pudo guardar el próximo paso."
   }
 }

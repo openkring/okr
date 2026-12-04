@@ -18,12 +18,37 @@
   "as": {
     "title": "Interessent",
     "revoke": "Einwilligung widerrufen",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "edit": "Bearbeiten",
+    "open": "Öffnen",
+    "stage": "Stufe ändern",
+    "next_step": "Nächsten Schritt festlegen"
   },
   "revoke": {
     "confirm": "Einwilligung wirklich widerrufen? Der Eintrag verlässt den Pool sofort und eine laufende Reservation wird beendet.",
     "conf": "Die Einwilligung wurde widerrufen.",
     "error": "Die Einwilligung konnte nicht widerrufen werden.",
     "notify": "Bitte diesen Partner umgehend informieren, dass der Kontakt einzustellen ist. Für die eigene Kopie ist der Partner selbst verantwortlich:"
+  },
+  "stage": {
+    "new": "Neu",
+    "contacted": "Kontaktiert",
+    "demo": "Demo",
+    "trial": "Trial",
+    "customer": "Kunde",
+    "lost": "Verloren"
+  },
+  "filter": {
+    "all": "Alle",
+    "due": "Fällig",
+    "withdrawn": "Widerrufen"
+  },
+  "due": {
+    "header": "Fällige nächste Schritte"
+  },
+  "error": {
+    "stage": "Die Stufe konnte nicht geändert werden.",
+    "stage_customer": "Die Stufe «Kunde» wird automatisch gesetzt, sobald der Interessent die Plattform nutzt.",
+    "next_step": "Der nächste Schritt konnte nicht gespeichert werden."
   }
 }

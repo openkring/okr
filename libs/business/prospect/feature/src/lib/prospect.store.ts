@@ -4,22 +4,26 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { ProspectModel, ProspectStatus } from '@okr/shared-models';
+import { PartnerSegment, ProspectModel, ProspectStage, ProspectStatus } from '@okr/shared-models';
 import { debugListLoaded, nameMatches } from '@okr/shared-util-core';
 import { AlertService } from '@okr/shared-util-angular';
 
 import { PartnerService } from '@okr/business-partner-data-access';
 import { ProspectService } from '@okr/business-prospect-data-access';
-import { PROSPECT_I18N_KEYS, isInPool } from '@okr/business-prospect-util';
+import { PROSPECT_I18N_KEYS, countByStage, isDue, isInPool, prospectStage, stageChangeText } from '@okr/business-prospect-util';
 
 export type ProspectState = {
   searchTerm: string;
   isRevoking: boolean;
+  stageFilter: ProspectStage | 'all' | 'due' | 'withdrawn';
+  segmentFilter: PartnerSegment | 'all';
 };
 
 const initialState: ProspectState = {
   searchTerm: '',
   isRevoking: false,
+  stageFilter: 'all',
+  segmentFilter: 'all',
 };
 
 export const ProspectStore = signalStore(
@@ -58,8 +62,22 @@ export const ProspectStore = signalStore(
   })),
 
   withComputed((state) => ({
-    filteredProspects: computed(() =>
-      state.prospects().filter(p => nameMatches(p.index, state.searchTerm()))),
+    // Withdrawn leads are hidden everywhere except in their own filter.
+    filteredProspects: computed(() => {
+      const filter = state.stageFilter();
+      const segment = state.segmentFilter();
+      return state.prospects().filter(p => {
+        if (!nameMatches(p.index, state.searchTerm())) return false;
+        if (segment !== 'all' && p.segment !== segment) return false;
+        if (filter === 'withdrawn') return p.status === 'withdrawn';
+        if (p.status === 'withdrawn') return false;
+        if (filter === 'all') return true;
+        if (filter === 'due') return isDue(p);
+        return prospectStage(p) === filter;
+      });
+    }),
+    stageCounts: computed(() => countByStage(state.prospects().filter(p => p.status !== 'withdrawn'))),
+    dueCount: computed(() => state.prospects().filter(p => isDue(p)).length),
     // Not `status === 'open'`: a claim whose three months have elapsed is back in the pool the
     // moment it expires, whether or not anything has rewritten its status (C5 §3). The count in
     // the header has to agree with what a partner's `listProspects` actually returns.
@@ -68,6 +86,9 @@ export const ProspectStore = signalStore(
 
   withMethods((store) => ({
     setSearchTerm(searchTerm: string) { patchState(store, { searchTerm }); },
+
+    setStageFilter(stageFilter: ProspectState['stageFilter']) { patchState(store, { stageFilter }); },
+    setSegmentFilter(segmentFilter: ProspectState['segmentFilter']) { patchState(store, { segmentFilter }); },
 
     reload() { store.prospectsResource.reload(); },
 
@@ -82,6 +103,45 @@ export const ProspectStore = signalStore(
         case 'expired':   return store.i18n.status_expired();
         case 'withdrawn': return store.i18n.status_withdrawn();
         default:          return store.i18n.status_open();
+      }
+    },
+
+    stageLabels(): Record<ProspectStage, string> {
+      return {
+        new: store.i18n.stage_new(),
+        contacted: store.i18n.stage_contacted(),
+        demo: store.i18n.stage_demo(),
+        trial: store.i18n.stage_trial(),
+        customer: store.i18n.stage_customer(),
+        lost: store.i18n.stage_lost(),
+      };
+    },
+
+    /**
+     * Move a lead to another stage and record it as a `system` entry on its timeline.
+     * `customer` is never client-settable (the rules deny it; it follows an observed conversion).
+     */
+    async setStage(p: ProspectModel, stage: ProspectStage): Promise<void> {
+      const from = prospectStage(p);
+      if (from === stage) return;
+      if (stage === 'customer') {
+        store.alertService.error(store.i18n.stage_customer_error());
+        return;
+      }
+      try {
+        await store.prospectService.updateCrm(p, { stage });
+        await store.prospectService.addActivity(
+          p.okey, 'system', stageChangeText(from, stage, this.stageLabels()), store.appStore.currentUser());
+      } catch (error) {
+        store.alertService.error(`${store.i18n.stage_error()} ${error}`);
+      }
+    },
+
+    async setNextStep(p: ProspectModel, text: string, date: string): Promise<void> {
+      try {
+        await store.prospectService.updateCrm(p, { nextStep: text, nextStepDate: date });
+      } catch (error) {
+        store.alertService.error(`${store.i18n.next_step_error()} ${error}`);
       }
     },
 
