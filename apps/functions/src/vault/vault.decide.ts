@@ -1,0 +1,430 @@
+// apps/functions/src/vault/vault.decide.ts
+//
+// The pure decisions of the vault functions (spec 1.196 §6, §7, §9.1). No Firebase here, so every rule that
+// decides who keeps a key is unit-tested. No function ever receives key material: shares are ciphertext, and
+// nothing below logs them.
+import type { ResponsibilityModel, VaultBackupKeyModel, VaultModel, VaultRecoveryModel, WrappedKey } from '@okr/shared-models';
+import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
+import { DateFormat, addDuration } from '@okr/shared-util-core';
+import { endHandover, planMembershipChange } from '@okr/security-vault-util';
+import type { MembershipPlan } from '@okr/security-vault-util';
+
+/** Document files cap (§5.4). */
+export const VAULT_FILE_MAX_BYTES = 25 * 1024 * 1024;
+/** Signed URL lifetime (§5.4). */
+export const VAULT_FILE_URL_TTL_MS = 5 * 60 * 1000;
+/** A recovery request expires after 7 days (§7.2). */
+export const RECOVERY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Trustee list bound (ruling R19, same as the rules). */
+export const MAX_TRUSTEES = 10;
+/** The content type every vault file is uploaded with: the file is ciphertext. */
+export const VAULT_FILE_CONTENT_TYPE = 'application/octet-stream';
+
+export type RefusalCode = 'failed-precondition' | 'permission-denied' | 'invalid-argument' | 'not-found';
+export interface Refusal {
+  code: RefusalCode;
+  message: string;
+}
+const refuse = (code: RefusalCode, message: string): Refusal => ({ code, message });
+
+/** The caller as the callable sees it: impersonation flag, the one tenant and person of `users/{uid}`. */
+export interface VaultCaller {
+  impersonated: boolean;
+  tenantId: string;
+  personKey: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// dates (ruling R21: a malformed date is NOT valid — fail closed)
+
+/** A real calendar day as StoreDate `yyyyMMdd`. */
+export function isStoreDate(s: unknown): s is string {
+  if (typeof s !== 'string' || !/^\d{8}$/.test(s)) return false;
+  const y = Number(s.slice(0, 4));
+  const m = Number(s.slice(4, 6));
+  const d = Number(s.slice(6, 8));
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return y >= 1900 && date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+/** An optional date field: empty is open, anything else must be a StoreDate. */
+const okOptionalDate = (s: unknown): boolean => s === undefined || s === null || s === '' || isStoreDate(s);
+
+export const addDays = (d: string, n: number): string => addDuration(d, { days: n }, DateFormat.StoreDate);
+
+/**
+ * The responsibility as membership may read it. Fail closed (R21): malformed office dates → no holder at
+ * all (no members, and no named successor, so no handover window either); malformed delegate dates → no
+ * delegate. An archived office has no members. `problems` names what was dropped, for the log.
+ */
+export function sanitizeResponsibility(r: ResponsibilityModel | undefined): { r: ResponsibilityModel | undefined; problems: string[] } {
+  if (!r) return { r, problems: [] };
+  const problems: string[] = [];
+  const out = { ...r } as ResponsibilityModel;
+  if (!okOptionalDate(r.validFrom) || !okOptionalDate(r.validTo)) {
+    problems.push('validFrom/validTo malformed');
+    out.responsibleAvatar = undefined;
+    out.delegateAvatar = undefined;
+  } else if (r.isArchived) {
+    out.responsibleAvatar = undefined;
+    out.delegateAvatar = undefined;
+  }
+  if (out.delegateAvatar && (!okOptionalDate(r.delegateValidFrom) || !okOptionalDate(r.delegateValidTo))) {
+    problems.push('delegateValidFrom/delegateValidTo malformed');
+    out.delegateAvatar = undefined;
+  }
+  return { r: out, problems };
+}
+
+/** The vault as membership may read it: a malformed `handoverUntil` is an expired window (R21). */
+export function handoverExpired(vault: Pick<VaultModel, 'handoverFrom' | 'handoverUntil'>, today: string): boolean {
+  if (!vault.handoverFrom) return false;
+  if (!isStoreDate(vault.handoverUntil)) return true;
+  return today > vault.handoverUntil; // the window includes its last day
+}
+
+/** The membership plan of an office vault for a responsibility change, fail-closed on malformed dates. */
+export function membershipPlanFor(
+  vault: VaultModel,
+  before: ResponsibilityModel | undefined,
+  after: ResponsibilityModel | undefined,
+  today: string,
+): { plan: MembershipPlan; problems: string[] } {
+  const b = sanitizeResponsibility(before);
+  const a = sanitizeResponsibility(after);
+  let v = { ...vault, memberPersonKeys: [...(vault.memberPersonKeys ?? [])], handoverFrom: vault.handoverFrom ?? '', handoverUntil: vault.handoverUntil ?? '' } as VaultModel;
+  const problems = [...a.problems];
+  const ended: string[] = [];
+  if (v.handoverFrom && !isStoreDate(v.handoverUntil)) {
+    // fail closed: a window without a readable end is over now
+    problems.push('handoverUntil malformed');
+    const e = endHandover(v, 'expired');
+    ended.push(...e.deleteShares);
+    v = { ...v, memberPersonKeys: e.memberPersonKeys, handoverFrom: '', handoverUntil: '' } as VaultModel;
+  }
+  const plan = planMembershipChange({ vault: v, before: b.r, after: a.r, today, addDays });
+  const deleteShares = [...new Set([...ended.filter((k) => !plan.memberPersonKeys.includes(k)), ...plan.deleteShares])];
+  return { plan: { ...plan, deleteShares, needsRotation: plan.needsRotation || deleteShares.length > 0 }, problems };
+}
+
+/** The fields a membership plan writes on the vault doc, or `undefined` when nothing changes. */
+export interface VaultMembershipWrite {
+  memberPersonKeys: string[];
+  handoverFrom: string;
+  handoverUntil: string;
+  deleteShares: string[];
+}
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
+
+export function membershipWrite(vault: VaultModel, plan: Pick<MembershipPlan, 'memberPersonKeys' | 'deleteShares' | 'handoverFrom' | 'handoverUntil'>): VaultMembershipWrite | undefined {
+  const deleteShares = plan.deleteShares.filter((k) => k !== VAULT_RECOVERY_SHARE_ID);
+  const unchanged = sameSet(vault.memberPersonKeys ?? [], plan.memberPersonKeys)
+    && (vault.handoverFrom ?? '') === plan.handoverFrom
+    && (vault.handoverUntil ?? '') === plan.handoverUntil
+    && deleteShares.length === 0;
+  if (unchanged) return undefined;
+  return { memberPersonKeys: plan.memberPersonKeys, handoverFrom: plan.handoverFrom, handoverUntil: plan.handoverUntil, deleteShares };
+}
+
+/**
+ * The nightly decision for one vault (§9.1 `vaultDelegateWindow`): end an expired handover window, then — for
+ * an office vault — recompute members by today's validity (delegate and office windows, a successor whose
+ * office starts today). `r` is the owning responsibility (undefined = deleted).
+ */
+export function nightlyVaultPlan(
+  vault: VaultModel,
+  r: ResponsibilityModel | undefined,
+  today: string,
+): { write: VaultMembershipWrite | undefined; expired: boolean; problems: string[] } {
+  let work = { ...vault, memberPersonKeys: [...(vault.memberPersonKeys ?? [])], handoverFrom: vault.handoverFrom ?? '', handoverUntil: vault.handoverUntil ?? '' } as VaultModel;
+  const expired = handoverExpired(work, today);
+  const deleted = new Set<string>();
+  const problems: string[] = [];
+  if (expired) {
+    if (!isStoreDate(work.handoverUntil)) problems.push('handoverUntil malformed');
+    const e = endHandover(work, 'expired');
+    e.deleteShares.forEach((k) => deleted.add(k));
+    work = { ...work, memberPersonKeys: e.memberPersonKeys, handoverFrom: e.handoverFrom, handoverUntil: e.handoverUntil } as VaultModel;
+  }
+  let plan: Pick<MembershipPlan, 'memberPersonKeys' | 'deleteShares' | 'handoverFrom' | 'handoverUntil'> = {
+    memberPersonKeys: work.memberPersonKeys, deleteShares: [], handoverFrom: work.handoverFrom, handoverUntil: work.handoverUntil,
+  };
+  if (vault.ownerKind === 'responsibility') {
+    const p = membershipPlanFor(work, r, r, today);
+    problems.push(...p.problems.filter((x) => !problems.includes(x)));
+    plan = p.plan;
+  }
+  plan.deleteShares.forEach((k) => deleted.add(k));
+  return { write: membershipWrite(vault, { ...plan, deleteShares: [...deleted] }), expired, problems };
+}
+
+/** R20: the members an office vault gets when it is created (clients create it with an empty list). */
+export function initialMembers(vault: VaultModel, r: ResponsibilityModel | undefined, today: string): { members: string[]; problems: string[] } {
+  if (vault.ownerKind !== 'responsibility') return { members: [], problems: [] };
+  if (!r || !sameTenant(vault.tenants, r.tenants)) return { members: [], problems: r ? ['responsibility of another tenant'] : [] };
+  const { plan, problems } = membershipPlanFor({ ...vault, memberPersonKeys: [], handoverFrom: '', handoverUntil: '' } as VaultModel, r, r, today);
+  return { members: plan.memberPersonKeys, problems };
+}
+
+/** The vault's tenant (vaults carry exactly one) is one of `tenants`. */
+export function sameTenant(vaultTenants: string[] | undefined, tenants: string[] | undefined): boolean {
+  const t = vaultTenants?.[0];
+  return !!t && (vaultTenants?.length ?? 0) === 1 && (tenants ?? []).includes(t);
+}
+
+// ---------------------------------------------------------------------------------------------
+// userKeys
+
+const jwkId = (k: JsonWebKey | undefined) => `${k?.crv ?? ''}|${k?.x ?? ''}|${k?.y ?? ''}`;
+
+/** True when an UPDATE replaced the identity or the signing public key (§6.2 «neue Schlüssel»). */
+export function publicKeysChanged(
+  before: { identityPublicKey?: JsonWebKey; signingPublicKey?: JsonWebKey } | undefined,
+  after: { identityPublicKey?: JsonWebKey; signingPublicKey?: JsonWebKey } | undefined,
+): boolean {
+  if (!before || !after) return false;
+  return jwkId(before.identityPublicKey) !== jwkId(after.identityPublicKey) || jwkId(before.signingPublicKey) !== jwkId(after.signingPublicKey);
+}
+
+// ---------------------------------------------------------------------------------------------
+// recoveries
+
+/** The request moved out of `open` (done / expired / cancelled). */
+export function recoveryClosed(before: { state?: string } | undefined, after: { state?: string } | undefined): boolean {
+  return !!before && !!after && before.state === 'open' && after.state !== 'open';
+}
+
+export function recoveryTooOld(createdMs: number, nowMs: number): boolean {
+  return !Number.isFinite(createdMs) || nowMs - createdMs >= RECOVERY_TTL_MS;
+}
+
+/** Distinct approving trustees: current trustees only, never the requester (R17). */
+export function distinctApprovers(recovery: Pick<VaultRecoveryModel, 'approvals' | 'requestedBy'>, trustees: string[]): string[] {
+  const out = new Set<string>();
+  for (const a of recovery.approvals ?? []) {
+    const k = a?.trusteePersonKey;
+    if (typeof k === 'string' && k !== recovery.requestedBy && trustees.includes(k)) out.add(k);
+  }
+  return [...out];
+}
+
+// ---------------------------------------------------------------------------------------------
+// input shapes (never logged)
+
+const B64URL = /^[A-Za-z0-9_-]+$/;
+const b64 = (s: unknown, max = 8192): s is string => typeof s === 'string' && s.length > 0 && s.length <= max && B64URL.test(s);
+const DOC_KEY = /^[A-Za-z0-9_-]{1,128}$/;
+export const isDocKey = (s: unknown): s is string => typeof s === 'string' && DOC_KEY.test(s);
+
+export function parseWrapped(raw: unknown): WrappedKey | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const w = raw as Record<string, unknown>;
+  const epk = w['epk'] as Record<string, unknown> | undefined;
+  if (!epk || typeof epk !== 'object' || epk['kty'] !== 'EC' || epk['crv'] !== 'P-256' || !b64(epk['x'], 64) || !b64(epk['y'], 64)) return undefined;
+  if (!b64(w['iv'], 64) || !b64(w['ct'])) return undefined;
+  return { epk: { kty: 'EC', crv: 'P-256', x: epk['x'] as string, y: epk['y'] as string }, iv: w['iv'] as string, ct: w['ct'] as string };
+}
+
+export interface ParsedShare {
+  wrapped: WrappedKey;
+  keyEpoch: number;
+  signature: string;
+  backupKeyId?: string;
+}
+
+/** A share as a client sends it; anything else in the object is dropped. */
+export function parseShare(raw: unknown, withBackupKeyId = false): ParsedShare | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const s = raw as Record<string, unknown>;
+  const wrapped = parseWrapped(s['wrapped']);
+  const keyEpoch = s['keyEpoch'];
+  if (!wrapped || typeof keyEpoch !== 'number' || !Number.isInteger(keyEpoch) || keyEpoch < 1 || !b64(s['signature'], 256)) return undefined;
+  if (withBackupKeyId && !b64(s['backupKeyId'], 128)) return undefined;
+  return { wrapped, keyEpoch, signature: s['signature'] as string, ...(withBackupKeyId ? { backupKeyId: s['backupKeyId'] as string } : {}) };
+}
+
+export function parseTrusteeShare(raw: unknown): { wrapped: WrappedKey; signature: string; backupKeyId: string } | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const s = raw as Record<string, unknown>;
+  const wrapped = parseWrapped(s['wrapped']);
+  if (!wrapped || !b64(s['signature'], 256) || !b64(s['backupKeyId'], 128)) return undefined;
+  return { wrapped, signature: s['signature'] as string, backupKeyId: s['backupKeyId'] as string };
+}
+
+// ---------------------------------------------------------------------------------------------
+// callable guards
+
+/** Every op: no impersonation, a person, the caller's tenant on the document. */
+export function callerRefusal(c: VaultCaller, docTenants: string[] | undefined): Refusal | undefined {
+  if (c.impersonated) return refuse('failed-precondition', 'impersonated');
+  if (!c.personKey || !c.tenantId) return refuse('permission-denied', 'no person linked to this account');
+  if (!sameTenant(docTenants, [c.tenantId])) return refuse('permission-denied', 'other tenant');
+  return undefined;
+}
+
+export interface FileUrlInput {
+  vaultKey?: unknown;
+  fileId?: unknown;
+  mode?: unknown;
+  size?: unknown;
+}
+
+/** `fileUrl`: a member asks for a 5-min PUT (size ≤ 25 MB) or GET URL of one encrypted file. */
+export function fileUrlRefusal(c: VaultCaller, input: FileUrlInput, vault: VaultModel | undefined): Refusal | undefined {
+  if (c.impersonated) return refuse('failed-precondition', 'impersonated');
+  if (!isDocKey(input.vaultKey) || !isDocKey(input.fileId)) return refuse('invalid-argument', 'vaultKey and fileId are required');
+  if (input.mode !== 'put' && input.mode !== 'get') return refuse('invalid-argument', "mode must be 'put' or 'get'");
+  if (input.mode === 'put') {
+    const size = input.size;
+    if (typeof size !== 'number' || !Number.isInteger(size) || size < 0) return refuse('invalid-argument', 'size is required');
+    if (size > VAULT_FILE_MAX_BYTES) return refuse('invalid-argument', 'file larger than 25 MB');
+  }
+  if (!vault) return refuse('not-found', 'vault not found');
+  const base = callerRefusal(c, vault.tenants);
+  if (base) return base;
+  if (!(vault.memberPersonKeys ?? []).includes(c.personKey)) return refuse('permission-denied', 'not a member');
+  return undefined;
+}
+
+/** Private bucket path of a vault file (§5.4). */
+export function vaultFilePath(tenantId: string, vaultKey: string, fileId: string): string {
+  return `tenant/${tenantId}/vault/${vaultKey}/${fileId}`;
+}
+
+/** Prefix of every file of a vault, for the clean-up when the vault is deleted. */
+export function vaultFilePrefix(tenantId: string, vaultKey: string): string {
+  return `tenant/${tenantId}/vault/${vaultKey}/`;
+}
+
+/** `endHandover` (R2): a member other than the outgoing holder, with a share at the current epoch, confirms. */
+export function endHandoverRefusal(c: VaultCaller, vault: VaultModel | undefined, callerShareEpoch: number | undefined): Refusal | undefined {
+  if (c.impersonated) return refuse('failed-precondition', 'impersonated');
+  if (!vault) return refuse('not-found', 'vault not found');
+  const base = callerRefusal(c, vault.tenants);
+  if (base) return base;
+  if (!(vault.memberPersonKeys ?? []).includes(c.personKey)) return refuse('permission-denied', 'not a member');
+  if (!vault.handoverFrom) return refuse('failed-precondition', 'no handover');
+  if (vault.handoverFrom === c.personKey) return refuse('permission-denied', 'the outgoing holder cannot end the handover');
+  if (callerShareEpoch === undefined || callerShareEpoch !== vault.keyEpoch) return refuse('permission-denied', 'no share at the current key');
+  return undefined;
+}
+
+/** `recoveryShare` (R17): everything but the signature, which needs WebCrypto. */
+export function recoveryShareRefusal(a: {
+  caller: VaultCaller;
+  recovery: VaultRecoveryModel | undefined;
+  recoveryCreatedMs: number;
+  nowMs: number;
+  backup: VaultBackupKeyModel | undefined;
+  vault: VaultModel | undefined;
+  share: ParsedShare | undefined;
+}): Refusal | undefined {
+  const { caller: c, recovery, backup, vault, share } = a;
+  if (c.impersonated) return refuse('failed-precondition', 'impersonated');
+  if (!recovery) return refuse('not-found', 'recovery not found');
+  const base = callerRefusal(c, recovery.tenants);
+  if (base) return base;
+  if (!backup || !sameTenant(recovery.tenants, backup.tenants)) return refuse('failed-precondition', 'no backup key');
+  const trustees = backup.trusteePersonKeys ?? [];
+  if (!trustees.includes(c.personKey)) return refuse('permission-denied', 'not a trustee');
+  if (recovery.requestedBy !== c.personKey) return refuse('permission-denied', 'not the requester');
+  if (recovery.state !== 'open') return refuse('failed-precondition', 'recovery not open');
+  if (recoveryTooOld(a.recoveryCreatedMs, a.nowMs)) return refuse('failed-precondition', 'recovery expired');
+  const threshold = Number.isInteger(backup.threshold) && backup.threshold >= 1 ? backup.threshold : Number.POSITIVE_INFINITY;
+  if (distinctApprovers(recovery, trustees).length < threshold - 1) return refuse('failed-precondition', 'not enough approvals');
+  if (!vault || vault.okey !== recovery.vaultKey) return refuse('not-found', 'vault not found');
+  if (!sameTenant(vault.tenants, recovery.tenants)) return refuse('permission-denied', 'other tenant');
+  const target = recovery.targetPersonKey;
+  if (!isDocKey(target) || target === VAULT_RECOVERY_SHARE_ID || !(vault.memberPersonKeys ?? []).includes(target)) return refuse('failed-precondition', 'target is not a member');
+  if (!share) return refuse('invalid-argument', 'share is malformed');
+  if (share.keyEpoch !== vault.keyEpoch) return refuse('failed-precondition', 'share is not for the current key');
+  return undefined;
+}
+
+export interface NewBackupKey {
+  backupKeyId: string;
+  publicKey: JsonWebKey;
+  threshold: number;
+  trusteePersonKeys: string[];
+}
+
+export function parseNewBackupKey(raw: unknown): NewBackupKey | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const d = raw as Record<string, unknown>;
+  const pk = d['publicKey'] as Record<string, unknown> | undefined;
+  const trustees = d['trusteePersonKeys'];
+  if (!b64(d['backupKeyId'], 128) || !pk || typeof pk !== 'object' || pk['kty'] !== 'EC' || pk['crv'] !== 'P-256' || !b64(pk['x'], 64) || !b64(pk['y'], 64)) return undefined;
+  if (typeof d['threshold'] !== 'number' || !Array.isArray(trustees) || !trustees.every(isDocKey)) return undefined;
+  return {
+    backupKeyId: d['backupKeyId'] as string,
+    publicKey: { kty: 'EC', crv: 'P-256', x: pk['x'] as string, y: pk['y'] as string },
+    threshold: d['threshold'],
+    trusteePersonKeys: trustees as string[],
+  };
+}
+
+/**
+ * `replaceBackupKey` (R18, R19): a current trustee replaces the backup key. Pure checks only; the proof
+ * signature and the recovery-share signatures are verified by the caller of this function.
+ * `vaultsWithRecovery` = the tenant's vaults that hold a recovery share now, with its epoch.
+ */
+export function replaceBackupKeyRefusal(a: {
+  caller: VaultCaller;
+  old: VaultBackupKeyModel | undefined;
+  next: NewBackupKey | undefined;
+  trusteeShares: Record<string, unknown>;
+  recoveryShares: Record<string, unknown>;
+  vaultsWithRecovery: Map<string, number>;
+}): Refusal | undefined {
+  const { caller: c, old, next } = a;
+  if (c.impersonated) return refuse('failed-precondition', 'impersonated');
+  if (!old) return refuse('failed-precondition', 'no backup key');
+  const base = callerRefusal(c, old.tenants);
+  if (base) return base;
+  if (!(old.trusteePersonKeys ?? []).includes(c.personKey)) return refuse('permission-denied', 'not a trustee');
+  if (!next) return refuse('invalid-argument', 'newBackupKey is malformed');
+  const n = next.trusteePersonKeys.length;
+  if (n < 1 || n > MAX_TRUSTEES || new Set(next.trusteePersonKeys).size !== n) return refuse('invalid-argument', `1 to ${MAX_TRUSTEES} distinct trustees`);
+  if (!Number.isInteger(next.threshold) || next.threshold < 1 || next.threshold > n) return refuse('invalid-argument', 'threshold out of range');
+  if (next.backupKeyId === old.backupKeyId) return refuse('invalid-argument', 'the new backup key needs a new id');
+  const shareKeys = Object.keys(a.trusteeShares ?? {});
+  if (shareKeys.length !== n || !next.trusteePersonKeys.every((k) => shareKeys.includes(k))) return refuse('invalid-argument', 'one trustee share per new trustee');
+  for (const k of shareKeys) {
+    const s = parseTrusteeShare(a.trusteeShares[k]);
+    if (!s || s.backupKeyId !== next.backupKeyId) return refuse('invalid-argument', 'trustee share malformed');
+  }
+  const recKeys = Object.keys(a.recoveryShares ?? {});
+  if (recKeys.length !== a.vaultsWithRecovery.size || !recKeys.every((k) => a.vaultsWithRecovery.has(k))) {
+    return refuse('invalid-argument', 'one recovery share per vault that has one');
+  }
+  for (const k of recKeys) {
+    const s = parseShare(a.recoveryShares[k], true);
+    if (!s || s.backupKeyId !== next.backupKeyId || s.keyEpoch !== a.vaultsWithRecovery.get(k)) return refuse('invalid-argument', 'recovery share malformed');
+  }
+  return undefined;
+}
+
+// ---------------------------------------------------------------------------------------------
+// responsibility trigger
+
+const holder = (a: { key?: string; modelType?: string } | undefined) => `${a?.modelType ?? ''}:${a?.key ?? ''}`;
+
+/** A change that can move office-vault membership: holder, delegate, validity, archive, create, delete. */
+export function membershipRelevantChange(before: ResponsibilityModel | undefined, after: ResponsibilityModel | undefined): boolean {
+  if (!before || !after) return before !== after;
+  return holder(before.responsibleAvatar) !== holder(after.responsibleAvatar)
+    || holder(before.delegateAvatar) !== holder(after.delegateAvatar)
+    || before.delegateValidFrom !== after.delegateValidFrom
+    || before.delegateValidTo !== after.delegateValidTo
+    || before.validFrom !== after.validFrom
+    || before.validTo !== after.validTo
+    || !!before.isArchived !== !!after.isArchived
+    || [...(before.tenants ?? [])].sort().join(',') !== [...(after.tenants ?? [])].sort().join(',');
+}
+
+/** Who hears about a recovery: trustees and members; not the requester, except when it expired. */
+export function recoveryRecipients(a: { trustees: string[]; members: string[]; requestedBy: string; state: string }): string[] {
+  const all = [...new Set([...a.trustees, ...a.members])].filter(Boolean);
+  return a.state === 'expired' ? all : all.filter((k) => k !== a.requestedBy);
+}

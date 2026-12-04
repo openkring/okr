@@ -34,9 +34,10 @@ import { sendEmailViaProvider } from './email-transport';
 import { tenantAppDomain } from './login-id';
 import {
   byCreatedAtDesc, ChallengePurpose, CHALLENGE_TTL_MS, checkLoginTarget, defaultPasskeyLabel, expectedOrigin, verifyOrigins,
-  isChallengeUsable, isCredentialId, isImpersonated, mayManagePasskey, normalizePasskeyLabel, passkeyAddedMail,
+  isChallengeUsable, isCredentialId, mayManagePasskey, normalizePasskeyLabel, passkeyAddedMail,
   PASSKEY_LABEL_MAX, resolveRpId, StoredChallenge, toPasskeyItem,
 } from './passkey.decide';
+import { isImpersonated } from '../_shared/impersonation';
 
 const CF_NAME = 'passkey';
 const REGION = 'europe-west6';

@@ -304,6 +304,8 @@ describe('find() query shapes', () => {
       esignAudit: 'deletions',
       'websites/publishes': 'publishes', // collection group of the websites publish log
       'contactsDavBooks/cards': 'contactsDavBooks', // contactsDavBooks/{tenantId}/cards, reached through the tenant's book (spec 1.159)
+      'vaults/shares': 'vaults', // vaults/{vaultKey}/shares/{personKey}, reached through the vaults the subject is a member of (spec 1.196)
+      'vaultBackupKeys/trusteeShares': 'vaultBackupKeys', // vaultBackupKeys/{tenantId}/trusteeShares/{personKey} (spec 1.196)
     };
     for (const e of SUBJECT_DATA_MAP) {
       const expected = exceptions[e.collection] ?? e.collection;

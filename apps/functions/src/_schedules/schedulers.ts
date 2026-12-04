@@ -1,6 +1,7 @@
 // Four time-slot schedulers replace fifteen onSchedule functions (spec 1.118 A9). Each slot runs
 // the unchanged job bodies in sequence via runJobs: one job's failure is logged, the rest still run.
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { zurichStoreDate } from '@okr/shared-util-core';
 import { runJobs, type NamedJob } from '../_fanout';
 import { matrixAdminToken } from '../matrix-simple/shared';
 import { runTripStatsReconcile, runTripEndOfDayClose } from '../trip';
@@ -40,6 +41,7 @@ import { isSundayInZurich, runLedgerBalanceWeekly } from '../ledger/ledger-books
 import { runMailAliasSweep } from '../infomaniak/alias-sweep';
 import { infomaniakApiToken } from '../infomaniak/infomaniak-client';
 import { pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pingen/pingen-client';
+import { runVaultNightly } from '../vault/vault-nightly';
 
 const REGION = 'europe-west6';
 const TIME_ZONE = 'Europe/Zurich';
@@ -69,6 +71,8 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'ledgerBalanceWeekly', run: (now) => runLedgerBalanceWeekly(now), when: isSundayInZurich },
   // spec 1.186: delegate windows start overnight, after residenceSwitch updated the favourites; sequential, 120 s budget
   { name: 'mailAliasSweep', run: (now) => runMailAliasSweep(now) },
+  // spec 1.196 §9.1: vault handover windows end, delegate/office access follows the validity dates, recovery requests expire
+  { name: 'vaultWindows', run: (now) => runVaultNightly(zurichStoreDate(now), now) },
   // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s), so it
   // can neither starve the jobs above nor be cut off mid-letter by the slot's timeout
   { name: 'postVersandReconcile', run: runPostReconcile },

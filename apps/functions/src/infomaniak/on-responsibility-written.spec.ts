@@ -8,7 +8,8 @@ vi.mock('./alias-sync', () => ({ syncResponsibilityAlias: h.sync, firestoreAlias
 vi.mock('./alias-targets', () => ({ firestoreTargetReader: () => ({}) }));
 
 import { ResponsibilityModel, type AvatarInfo } from '@okr/shared-models';
-import { aliasRelevantChange, onResponsibilityDocWritten } from './on-responsibility-written';
+import { aliasRelevantChange, handleMailAlias } from './on-responsibility-written';
+import type { ResponsibilityWrittenEvent } from '../responsibility/responsibility-written-event';
 
 const avatar = (key: string): AvatarInfo => ({ key, name1: '', name2: '', modelType: 'person', type: '', subType: '', label: '' });
 const role = (patch: Partial<ResponsibilityModel> = {}): ResponsibilityModel =>
@@ -37,16 +38,16 @@ describe('aliasRelevantChange', () => {
   });
 });
 
-describe('onResponsibilityDocWritten', () => {
+describe('handleMailAlias', () => {
   beforeEach(() => {
     h.read = [];
     h.docs = { 'app-config/t': { mailHostingId: '4711', emailDomain: 'club.ch' }, 'app-config/a': { mailHostingId: 'A-host', emailDomain: 'a.ch' }, 'app-config/b': { mailHostingId: 'B-host', emailDomain: 'b.ch' } };
   });
   const run = (before: ResponsibilityModel | undefined, after: ResponsibilityModel | undefined) =>
-    (onResponsibilityDocWritten as unknown as { run: (e: unknown) => Promise<void> }).run({
+    handleMailAlias({
       params: { id: 'r1' },
       data: { before: { data: () => before }, after: { data: () => after } },
-    });
+    } as unknown as ResponsibilityWrittenEvent);
 
   it('syncs a deleted managed responsibility as an archived one', async () => {
     h.sync.mockClear();

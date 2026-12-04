@@ -1,0 +1,74 @@
+// apps/functions/src/vault/vault-notify.ts
+//
+// Vault notices (spec 1.196 §9.1 vaultNotify): push and email over the recipient's own channels
+// (calendar `notifyPersons`). Fixed copy only — never a vault name, an entry title or a secret.
+import { logger } from 'firebase-functions/v2';
+import { getFirestore } from 'firebase-admin/firestore';
+import { VaultBackupKeyCollection } from '@okr/shared-models';
+
+import { brandOf, NO_TENANT_LINKS, notifyPersons, tenantLinks } from '../calendar/deliver';
+import { escapeHtml, layout } from '../calendar/mail';
+
+/** In-app page every vault notice opens (spec §10.1). */
+export const VAULT_URL = '/vault';
+
+export interface VaultNotice {
+  title: string;
+  body: string;
+}
+
+export const NOTICE = {
+  newKeys: {
+    title: 'Neue Tresor-Schlüssel',
+    body: 'Für dein Konto wurden neue Tresor-Schlüssel erstellt. Warst du das nicht, melde dich bitte gleich beim Vorstand.',
+  },
+  recoveryRequested: {
+    title: 'Wiederherstellung beantragt',
+    body: 'Für einen Tresor, zu dem du gehörst, wurde eine Wiederherstellung beantragt. Die Einzelheiten siehst du im Tresor.',
+  },
+  recoveryDone: {
+    title: 'Wiederherstellung abgeschlossen',
+    body: 'Eine Tresor-Wiederherstellung wurde abgeschlossen. Die Einzelheiten siehst du im Tresor.',
+  },
+  recoveryExpired: {
+    title: 'Wiederherstellung abgelaufen',
+    body: 'Eine Tresor-Wiederherstellung wurde nicht rechtzeitig bestätigt und ist abgelaufen.',
+  },
+  recoveryCancelled: {
+    title: 'Wiederherstellung zurückgezogen',
+    body: 'Eine beantragte Tresor-Wiederherstellung wurde zurückgezogen.',
+  },
+  handoverExpired: {
+    title: 'Tresor-Übergabe abgelaufen',
+    body: 'Die Übergabe eines Tresors wurde nicht rechtzeitig bestätigt. Damit die neuen Verantwortlichen Zugang bekommen, braucht es eine Wiederherstellung durch die Treuhänder.',
+  },
+} satisfies Record<string, VaultNotice>;
+
+/** Push + mail to `personKeys` in `tenantId`; never throws (a notice must not fail the write it reports). */
+export async function sendVaultNotice(personKeys: string[], tenantId: string, notice: VaultNotice, ruleKey: string, context: string): Promise<void> {
+  const keys = [...new Set(personKeys)].filter(Boolean);
+  if (keys.length === 0 || !tenantId) return;
+  try {
+    const links = await tenantLinks(tenantId).catch(() => NO_TENANT_LINKS);
+    const brand = brandOf(links);
+    const html = layout(brand, `<h2 style="margin:0 0 12px;">${escapeHtml(notice.title)}</h2><p>${escapeHtml(notice.body)}</p>`
+      + (links.appUrl ? `<p><a href="${escapeHtml(links.appUrl + VAULT_URL)}">Tresor öffnen</a></p>` : ''));
+    await notifyPersons({
+      personKeys: keys,
+      tenantId,
+      push: { type: 'vault', tenantId, title: notice.title, body: notice.body, url: VAULT_URL, channelId: ruleKey },
+      email: () => ({ subject: notice.title, html }),
+      ruleKey,
+      context,
+    });
+  } catch (err) {
+    logger.warn(`${context}: vault notice failed`, err);
+  }
+}
+
+/** The tenant's current trustees ([] without a backup key). */
+export async function trusteesOf(tenantId: string): Promise<string[]> {
+  const d = (await getFirestore().collection(VaultBackupKeyCollection).doc(tenantId).get()).data();
+  const list = d?.['trusteePersonKeys'];
+  return Array.isArray(list) ? list.filter((k): k is string => typeof k === 'string') : [];
+}

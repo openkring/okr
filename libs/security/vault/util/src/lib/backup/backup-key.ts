@@ -233,3 +233,56 @@ export async function reshareBackupKey(a: {
   }
   return { next, rewrapped };
 }
+
+/** The fields of a new backup key document that the old backup key signs when trustees change (§7.3, R18). */
+export interface BackupKeyDocToSign {
+  tenantId: string;
+  backupKeyId: string;
+  publicKey: JsonWebKey;
+  threshold: number;
+  trusteePersonKeys: string[];
+}
+
+/**
+ * Canonical bytes of a new backup key document:
+ * `vault:v1:backupkey|tenant|backupKeyId|crv|x|y|threshold|trustee1,trustee2,…`.
+ * A field containing `|` or `,` (or a non-integer threshold) throws `VaultCryptoError('format')`.
+ */
+export function backupKeySigningBytes(doc: BackupKeyDocToSign): Uint8Array {
+  const { crv, x, y } = doc.publicKey ?? {};
+  const parts = [doc.tenantId, doc.backupKeyId, crv, x, y, ...(doc.trusteePersonKeys ?? [])];
+  for (const p of parts) {
+    if (typeof p !== 'string' || p === '' || p.includes('|') || p.includes(',')) {
+      throw new VaultCryptoError('format', 'backup key signing parts must be non-empty and contain neither "|" nor ","');
+    }
+  }
+  if (!Number.isInteger(doc.threshold)) throw new VaultCryptoError('format', 'threshold must be an integer');
+  return utf8(['vault:v1:backupkey', doc.tenantId, doc.backupKeyId, crv, x, y, String(doc.threshold), doc.trusteePersonKeys.join(',')].join('|'));
+}
+
+const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' } as const;
+
+/**
+ * Proof that the signer holds the OLD backup private key: its scalar `d`, imported as ECDSA P-256, signs the new
+ * document (raw P1363 signature, base64url). `oldPrivate` is the extractable ECDH key from {@link combineBackupKey}.
+ */
+export async function signBackupKeyProof(oldPrivate: CryptoKey, next: BackupKeyDocToSign): Promise<string> {
+  const jwk = await crypto.subtle.exportKey('jwk', oldPrivate);
+  try {
+    const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d }, ECDSA, false, ['sign']);
+    return await signBytes(key, backupKeySigningBytes(next));
+  } finally {
+    jwk.d = undefined;
+  }
+}
+
+/** Verifies a {@link signBackupKeyProof} with the OLD stored public key. Never throws: malformed input is `false`. */
+export async function verifyBackupKeyProof(oldPublicKey: JsonWebKey, next: BackupKeyDocToSign, proof: string): Promise<boolean> {
+  let bytes: Uint8Array;
+  try {
+    bytes = backupKeySigningBytes(next);
+  } catch {
+    return false;
+  }
+  return verifyBytes(oldPublicKey, bytes, proof);
+}

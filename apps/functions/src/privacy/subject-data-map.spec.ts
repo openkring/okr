@@ -263,7 +263,8 @@ describe('SUBJECT_DATA_MAP — tiers and tenant-exit disposition', () => {
     // `newsletterSubscriptions` / `newsletterSignups` joined 2026-11-21 (1.169): a newsletter subscription rests on double-opt-in consent alone and is withdrawable at any time; a pending sign-up is not even confirmed.
     // `carddavTokens` joined 2026-11-15 (1.159): an admin's own app password for the CardDAV mirror — voluntary, revocable at any time.
     // `mandates` joined 2026-11-26 (1.180): a Vollmacht is given voluntarily and revocable at any time; it names grantor and grantee and leaves with either.
-    expect(SUBJECT_DATA_MAP.filter((e) => e.tier === 'T2').map((e) => e.collection)).toEqual(['avatars', 'newsletterSubscriptions', 'newsletterSignups', 'prospects', 'mandates', 'trips/tracker', 'diaries', 'diaryAlbums', 'diarySources', 'diaryImports', 'hearingQuizResults', 'chatReminders', 'ratings', 'news-subscriptions', 'carddavTokens']);
+    // `userKeys` / `vaults` joined 2026-12-04 (1.196): a person's own vault keys and personal vault — set up voluntarily, owner-locked.
+    expect(SUBJECT_DATA_MAP.filter((e) => e.tier === 'T2').map((e) => e.collection)).toEqual(['avatars', 'newsletterSubscriptions', 'newsletterSignups', 'prospects', 'mandates', 'trips/tracker', 'diaries', 'diaryAlbums', 'diarySources', 'diaryImports', 'hearingQuizResults', 'chatReminders', 'ratings', 'news-subscriptions', 'carddavTokens', 'userKeys', 'vaults']);
   });
 
   it('names consent, not the membership, as the basis of a newsletter subscription', () => {
@@ -747,6 +748,8 @@ describe('subject-data-map — collection names are constants, not literals', ()
     'carddavTokens', // contacts mirror app passwords (spec 1.159), Admin SDK only, no model class
     'contactsDavBooks/cards', // contactsDavBooks/{tenantId}/cards/{uid}, the rendered CardDAV book (spec 1.159), no model class
     'newsletterSignups', // pending double-opt-in sign-ups (spec 1.169), Admin SDK only; its type lives in functions, not shared-models
+    'vaults/shares', // vaults/{vaultKey}/shares/{personKey}, the subject's key to an office vault (spec 1.196); VaultShareSubcollection
+    'vaultBackupKeys/trusteeShares', // vaultBackupKeys/{tenantId}/trusteeShares/{personKey} (spec 1.196); TrusteeShareSubcollection
   ]);
 
   it('every entry resolves to an exported collection constant', () => {

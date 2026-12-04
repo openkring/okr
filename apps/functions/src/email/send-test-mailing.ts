@@ -13,7 +13,7 @@ import { isSyntheticLoginEmail } from '@okr/user-util';
 
 import { effectiveSender, getAppEmailConfig, getEmailProvider, isBareAddress } from '../auth/email-templates';
 import { type EmailAttachment, sendEmailViaProvider } from '../auth/email-transport';
-import { isImpersonated } from '../auth/passkey.decide';
+import { isImpersonated } from '../_shared/impersonation';
 import { composeSample } from './compose-sample';
 import { createsWebVersion } from './mail-page/web-version.logic';
 import { answerEventLines, assertSendableEvents, mailPageContent, type MailingRequest, parsePageKey, resolveAttachmentBytes, safeFilename } from './mailing';

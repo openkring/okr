@@ -5,7 +5,9 @@ import { VaultCryptoError } from '../crypto/errors';
 import { createAccountKeys } from '../keys/account-keys';
 import { createVaultKey, grantRecoveryShare } from '../vault/vault-keys';
 import { fromB64 } from '../crypto/encoding';
-import { combineBackupKey, createBackupKey, openRecoveryApproval, releaseShareTo, reshareBackupKey } from './backup-key';
+import {
+  backupKeySigningBytes, combineBackupKey, createBackupKey, openRecoveryApproval, releaseShareTo, reshareBackupKey, signBackupKeyProof, verifyBackupKeyProof,
+} from './backup-key';
 
 const T = 't1';
 const V = 'v1';
@@ -218,5 +220,40 @@ describe('backup key', () => {
       openRecoveryApproval({ approval, me: requester, requestKey: 'req1', tenantId: 't2', trusteeSigningKey: ctx.trustees[0].keyset.publicKeys.signing }),
       'verify',
     );
+  });
+});
+
+describe('backup key proof (trustee change, R18)', () => {
+  const doc = (patch: Partial<import('./backup-key').BackupKeyDocToSign> = {}) => ({
+    tenantId: T,
+    backupKeyId: 'new-id',
+    publicKey: { kty: 'EC', crv: 'P-256', x: 'xx', y: 'yy' },
+    threshold: 2,
+    trusteePersonKeys: ['a', 'b', 'c'],
+    ...patch,
+  });
+
+  it('builds the canonical string', () => {
+    expect(new TextDecoder().decode(backupKeySigningBytes(doc()))).toBe('vault:v1:backupkey|t1|new-id|P-256|xx|yy|2|a,b,c');
+  });
+
+  it('rejects "|" and "," inside fields and a non-integer threshold', async () => {
+    for (const bad of [doc({ tenantId: 't|1' }), doc({ backupKeyId: 'a,b' }), doc({ trusteePersonKeys: ['a,b'] }), doc({ trusteePersonKeys: ['a|b'] }),
+      doc({ publicKey: { crv: 'P-256', x: 'x|', y: 'y' } }), doc({ threshold: 1.5 }), doc({ trusteePersonKeys: [''] })]) {
+      expect(() => backupKeySigningBytes(bad)).toThrow(VaultCryptoError);
+    }
+    expect(await verifyBackupKeyProof({ kty: 'EC', crv: 'P-256', x: 'a', y: 'b' }, doc({ tenantId: 't|1' }), 'AAAA')).toBe(false);
+  });
+
+  it('the old private key signs, the old public key verifies; another key or a changed doc fails', async () => {
+    const ctx = await setup();
+    const shares = [await release(ctx, 0, ctx.dealer), await release(ctx, 1, ctx.dealer)];
+    const oldPrivate = await combineBackupKey({ shares, publicKey: ctx.backup.publicKey });
+    const proof = await signBackupKeyProof(oldPrivate, doc());
+    expect(await verifyBackupKeyProof(ctx.backup.publicKey, doc(), proof)).toBe(true);
+    expect(await verifyBackupKeyProof(ctx.backup.publicKey, doc({ trusteePersonKeys: ['a', 'b'] }), proof)).toBe(false);
+    expect(await verifyBackupKeyProof(ctx.backup.publicKey, doc({ threshold: 3 }), proof)).toBe(false);
+    const other = await setup();
+    expect(await verifyBackupKeyProof(other.backup.publicKey, doc(), proof)).toBe(false);
   });
 });

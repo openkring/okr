@@ -1,0 +1,111 @@
+// The Firestore side of membership: one transaction per vault, shares deleted only when they exist,
+// needsRotation set only then; the nightly job ends an expired window and notifies the trustees.
+const h = vi.hoisted(() => {
+  type Doc = Record<string, unknown>;
+  const store = new Map<string, Doc>();
+  const updates: { path: string; data: Doc }[] = [];
+  const deletes: string[] = [];
+  const ref = (path: string): any => ({
+    path,
+    id: path.split('/').pop(),
+    collection: (c: string) => ({ doc: (id: string) => ref(`${path}/${c}/${id}`) }),
+  });
+  const snap = (path: string) => ({ id: path.split('/').pop(), ref: ref(path), exists: store.has(path), data: () => store.get(path), get: (f: string) => store.get(path)?.[f] });
+  const db = {
+    runTransaction: async (fn: (tx: unknown) => unknown) => fn({
+      get: async (r: { path: string }) => snap(r.path),
+      getAll: async (...rs: { path: string }[]) => rs.map((r) => snap(r.path)),
+      update: (r: { path: string }, data: Doc) => updates.push({ path: r.path, data }),
+      delete: (r: { path: string }) => deletes.push(r.path),
+    }),
+    collection: (c: string) => {
+      const filters: [string, unknown][] = [];
+      const q: any = {
+        where: (f: string, _op: string, v: unknown) => { filters.push([f, v]); return q; },
+        doc: (id: string) => ({ get: async () => snap(`${c}/${id}`) }),
+        get: async () => ({
+          docs: [...store.keys()]
+            .filter((p) => p.startsWith(`${c}/`) && p.split('/').length === 2)
+            .filter((p) => filters.every(([f, v]) => store.get(p)?.[f] === v))
+            .map(snap),
+        }),
+      };
+      return q;
+    },
+  };
+  return { store, updates, deletes, db, notice: vi.fn() };
+});
+
+vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => h.db }));
+vi.mock('./vault-notify', () => ({
+  NOTICE: { handoverExpired: { title: 't', body: 'b' } },
+  sendVaultNotice: h.notice,
+  trusteesOf: async () => ['tina'],
+}));
+
+import { handleVaultMembership } from './vault-membership';
+import { runVaultNightly } from './vault-nightly';
+import type { ResponsibilityWrittenEvent } from '../responsibility/responsibility-written-event';
+
+const person = (key: string) => ({ key, modelType: 'person' });
+const office = (holder: string) => ({ tenants: ['scs'], responsibleAvatar: person(holder), validFrom: '', validTo: '', delegateValidFrom: '', delegateValidTo: '' });
+const officeVault = (p: Record<string, unknown>) => ({ tenants: ['scs'], ownerKind: 'responsibility', ownerKey: 'r1', keyEpoch: 2, needsRotation: false, handoverFrom: '', handoverUntil: '', ...p });
+const event = (before: unknown, after: unknown) => ({
+  params: { id: 'r1' },
+  data: { before: { data: () => before }, after: { data: () => after } },
+} as unknown as ResponsibilityWrittenEvent);
+
+beforeEach(() => {
+  h.store.clear();
+  h.updates.length = 0;
+  h.deletes.length = 0;
+  h.notice.mockReset();
+});
+
+describe('handleVaultMembership', () => {
+  it('applies the plan: removes the delegate, deletes the existing share and asks for a rotation', async () => {
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['alice', 'bob'] }));
+    h.store.set('vaults/v1/shares/bob', {});
+    await handleVaultMembership(event({ ...office('alice'), delegateAvatar: person('bob') }, office('alice')));
+    expect(h.updates).toHaveLength(1);
+    expect(h.updates[0]).toMatchObject({ path: 'vaults/v1', data: { memberPersonKeys: ['alice'], handoverFrom: '', handoverUntil: '', needsRotation: true } });
+    expect(h.deletes).toEqual(['vaults/v1/shares/bob']);
+  });
+
+  it('a pending person without a share does not trigger a rotation', async () => {
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['alice', 'bob'] }));
+    await handleVaultMembership(event({ ...office('alice'), delegateAvatar: person('bob') }, office('alice')));
+    expect(h.updates[0]?.data['needsRotation']).toBe(false);
+    expect(h.deletes).toEqual([]);
+  });
+
+  it('leaves the vault of another tenant alone', async () => {
+    h.store.set('vaults/v1', officeVault({ tenants: ['other'], memberPersonKeys: ['alice'] }));
+    await handleVaultMembership(event(office('alice'), office('bob')));
+    expect(h.updates).toEqual([]);
+  });
+
+  it('ignores a change that cannot move membership', async () => {
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['alice'] }));
+    await handleVaultMembership(event(office('alice'), { ...office('alice'), notes: 'x' }));
+    expect(h.updates).toEqual([]);
+  });
+});
+
+describe('runVaultNightly', () => {
+  it('ends an expired window (share deleted, trustees told) and leaves a live one', async () => {
+    h.store.set('responsibilities/r1', office('bob'));
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice', handoverUntil: '20261203' }));
+    h.store.set('vaults/v1/shares/alice', {});
+    h.store.set('vaults/v2', officeVault({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice', handoverUntil: '20261204' }));
+
+    const r = await runVaultNightly('20261204', new Date('2026-12-04T02:15:00Z'));
+
+    expect(r).toMatchObject({ changed: 1, expiredHandovers: 1 });
+    expect(h.updates.map((u) => u.path)).toEqual(['vaults/v1']);
+    expect(h.updates[0]?.data).toMatchObject({ memberPersonKeys: ['bob'], handoverFrom: '', handoverUntil: '', needsRotation: true });
+    expect(h.deletes).toEqual(['vaults/v1/shares/alice']);
+    expect(h.notice).toHaveBeenCalledTimes(1);
+    expect(h.notice.mock.calls[0]?.[0]).toEqual(['tina']);
+  });
+});

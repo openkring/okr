@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANDROID_SIGNING_SHA256, apkKeyHashOrigin, byCreatedAtDesc, checkLoginTarget, defaultPasskeyLabel, expectedOrigin, isChallengeUsable, isCredentialId, isImpersonated, mayManagePasskey,
+  ANDROID_SIGNING_SHA256, apkKeyHashOrigin, byCreatedAtDesc, checkLoginTarget, defaultPasskeyLabel, expectedOrigin, isChallengeUsable, isCredentialId, mayManagePasskey,
   normalizePasskeyLabel, toPasskeyItem,
   passkeyAddedMail, resolveRpId, StoredChallenge, verifyOrigins,
 } from './passkey.decide';
+import { isImpersonated } from '../_shared/impersonation';
 
 describe('resolveRpId', () => {
   it('accepts the app domain and localhost, rejects others', () => {

@@ -69,13 +69,6 @@ export function isChallengeUsable(c: StoredChallenge | undefined, purpose: Chall
   return !!c && c.purpose === purpose && nowMs <= c.expiresAt;
 }
 
-/**
- * An admin's impersonation session (`createCustomToken` stamps `impersonatedBy`) may not add a
- * passkey: it could plant one and keep a permanent login to the member's account.
- */
-export function isImpersonated(token: { impersonatedBy?: unknown } | undefined): boolean {
-  return !!token?.impersonatedBy;
-}
 
 export function checkLoginTarget(t: {
   passkey?: { uid: string; rpId: string; tenants: string[] };

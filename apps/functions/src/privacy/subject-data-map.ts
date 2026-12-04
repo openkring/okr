@@ -100,6 +100,11 @@ const CARDDAV_BOOK = {
   legalBasis: 'Anruferkennung im Adressbuch des Kontoinhabers — solange der Kontakt in der App geführt wird',
 } as const;
 
+/** Tresor (spec 1.196): the person's own keys and vault, kept while they use it. */
+const VAULT_WHILE_USED = {
+  months: 'indefinite',
+  legalBasis: 'Tresor — bis du ihn nicht mehr nutzt, den Verein verlässt oder dein Konto gelöscht wird',
+} as const;
 const PASSKEY_UNTIL_REMOVED = {
   months: 'indefinite',
   legalBasis: 'Anmeldung mit Passkey — bis du den Passkey entfernst oder dein Konto gelöscht wird',
@@ -2039,6 +2044,86 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     onErasure: 'delete',      // the next rebuild would drop it anyway once the person is gone
     retention: CARDDAV_BOOK,
   },
+
+  // ─────────────────────────── Tresor / vault (spec 1.196 §12) ───────────────────────────
+  // Everything here except the vault name is ciphertext or a public key: the server cannot read an entry.
+  {
+    // `UserKeysCollection`: userKeys/{personKey} — the identity and signing PUBLIC keys and the sealed private
+    // keyset (ciphertext). One per person, not per tenant, so a tenant exit only strips the tenant.
+    collection: 'userKeys',
+    dataClass: 'identity',
+    tier: 'T2',   // the person sets up the vault voluntarily
+    onTenantExit: 'detach',
+    find: (c: SubjectCtx) => db().collection('userKeys').where(FieldPath.documentId(), '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',             // public keys and ciphertext: nothing secret, the member's own record
+    onErasure: 'delete',
+    retention: VAULT_WHILE_USED,
+  },
+  {
+    // `VaultCollection`: the subject's PERSONAL vault (ownerKind 'person', ownerKey = RAW personKey). An office
+    // vault belongs to the office, not to its holder; the holder's access to it is the `vaults/shares` row.
+    // Deleting the vault doc lets `onVaultWritten` remove its entries, shares and the encrypted files in the
+    // private bucket (tenant/{t}/vault/{vaultKey}/).
+    collection: 'vaults',
+    dataClass: 'content',
+    tier: 'T2',   // the person's own, voluntary safe
+    onTenantExit: 'delete',
+    find: (c: SubjectCtx) => db().collection('vaults').where('ownerKey', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    matches: (doc, c) => doc.get('ownerKind') === 'person' && doc.get('ownerKey') === c.personKey,
+    onExport: 'full',             // name, icon, colour and dates; the entries are ciphertext and stay in the app
+    onErasure: 'delete',
+    retention: VAULT_WHILE_USED,
+  },
+  {
+    // vaults/{vaultKey}/shares/{personKey}: the subject's key to an OFFICE vault (wrapped vault key, ciphertext).
+    // Reached through the vaults that list the subject as a member. Deleting it ends the access; the next
+    // responsibility change or nightly run removes the person from memberPersonKeys and asks for a rotation.
+    collection: 'vaults/shares',
+    dataClass: 'identity',
+    tier: 'T4',   // access to the office's (the club's) vault
+    onTenantExit: 'delete',
+    find: (c: SubjectCtx) => db().collection('vaults').where('memberPersonKeys', 'array-contains', c.personKey),
+    resolve: async (c: SubjectCtx) => {
+      const vaults = await db().collection('vaults').where('memberPersonKeys', 'array-contains', c.personKey).get();
+      const shares = await Promise.all(vaults.docs.map((v) => v.ref.collection('shares').doc(c.personKey).get()));
+      return shares.filter((s) => s.exists) as QueryDocumentSnapshot[];
+    },
+    tenantScope: 'tenantsArray',
+    onExport: 'none',             // a wrapped key is useless outside the app
+    onErasure: 'delete',
+    retention: VAULT_WHILE_USED,
+  },
+  {
+    // vaultBackupKeys/{tenantId}/trusteeShares/{personKey}: the subject's Shamir share of the tenant's backup
+    // key, encrypted to them (spec §7.1). Useless alone. Trustee removal flag: deleting it does NOT take the
+    // person off `vaultBackupKeys.trusteePersonKeys` (see the `gap: vaultBackupKeys` line) — an admin must run
+    // «Treuhänder ändern» (§7.3) so the remaining trustees still reach the threshold.
+    collection: 'vaultBackupKeys/trusteeShares',
+    dataClass: 'identity',
+    tier: 'T4',
+    onTenantExit: 'delete',
+    find: (c: SubjectCtx) => db().collection('vaultBackupKeys').doc(c.tenantId).collection('trusteeShares')
+      .where(FieldPath.documentId(), '==', c.personKey),
+    tenantScope: 'none',      // path is already pinned to the tenant and the subject's personKey
+    onExport: 'none',         // ciphertext only
+    onErasure: 'delete',
+    retention: VAULT_WHILE_USED,
+  },
+  {
+    // `VaultRecoveryCollection`: a recovery request whose TARGET is the subject (the log entry «who, when, which
+    // vault, which target», §7.2 step 5). The requester and the approving trustees: see the gap line below.
+    collection: 'vaultRecoveries',
+    dataClass: 'log',
+    tier: 'T4',
+    onTenantExit: 'retain',   // the club's log of who restored access to its vault
+    find: (c: SubjectCtx) => db().collection('vaultRecoveries').where('targetPersonKey', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',             // keys, dates and the state; the approvals are ciphertext
+    onErasure: 'delete',
+    retention: LOG_24M,
+  },
 ];
 
 export function entriesFor(mode: 'full' | 'index'): readonly SubjectDataEntry[] {
@@ -2094,6 +2179,11 @@ export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: Subject
 // the comments below, so a newly added collection fails the test until it is a row,
 // a `not personal data:` line, or a `gap:` line.
 // ──────────────────────────────────────────────────────────────────────────────────
+// gap: vaultBackupKeys — vaultBackupKeys/{tenantId}.trusteePersonKeys / dealerPersonKey hold RAW personKeys of the
+//   tenant's vault trustees (spec 1.196 §7.1). Keyed by tenant, so no subject row; neither erasure nor exit
+//   removes a trustee from the list — only the «Treuhänder ändern» ceremony (§7.3, `vault` op replaceBackupKey)
+//   does. Also open: vaultRecoveries.requestedBy and approvals[].trusteePersonKey of a trustee subject are not
+//   reached (the row finds the target only).
 // not personal data: partners — the partner COMPANY's operational record (C3 §5): contract
 //   dates, status, heartbeat, the reporting identity's uid. Its people live on the partner's
 //   Org in `bkg` (orgKey), which the orgs row already covers.
