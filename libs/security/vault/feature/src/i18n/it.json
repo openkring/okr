@@ -191,7 +191,12 @@
     "cardNumber": "Questo numero di carta non sembra corretto. Controllalo per favore.",
     "confirmNoKeys": "Questa persona non ha ancora configurato una cassaforte.",
     "confirmCompare": "Confronta prima il codice di sicurezza.",
-    "confirmFingerprint": "Il codice di sicurezza è ancora in calcolo."
+    "confirmFingerprint": "Il codice di sicurezza è ancora in calcolo.",
+    "trusteeCount": "Scegli da 2 a 10 persone.",
+    "threshold": "Ne servono almeno 2 e al massimo quante le persone scelte.",
+    "recoveryVault": "Scegli una cassaforte.",
+    "recoveryTarget": "Scegli chi riottiene l’accesso.",
+    "spokeInPerson": "Conferma di aver parlato con la persona."
   },
   "error": {
     "password": "Password errata. Controllala e riprova.",
@@ -212,7 +217,18 @@
     "failed": "Non ha funzionato. Riprova per favore.",
     "rotationTooLarge": "Questa cassaforte ha troppe voci per rinnovare le chiavi in un solo passo. Contatta il supporto.",
     "noFingerprint": "Confronta prima il codice di sicurezza con la persona.",
-    "memberNoKeys": "Questa persona non ha ancora configurato una cassaforte."
+    "memberNoKeys": "Questa persona non ha ancora configurato una cassaforte.",
+    "trustees": "Scegli da 2 a 10 persone diverse e quante di loro servono (almeno 2).",
+    "backupExists": "La chiave di backup è già configurata.",
+    "trusteeNoKeys": "Almeno una delle persone scelte non ha ancora configurato una cassaforte. Deve farlo prima.",
+    "notTrustee": "Solo i fiduciari della chiave di backup possono farlo.",
+    "recoveryTarget": "Questa persona non può riavere la cassaforte. Una cassaforte personale va solo alla sua proprietaria o al suo proprietario, una d’ufficio solo a un membro.",
+    "noRecoveryShare": "Questa cassaforte non ha ancora una copia d’emergenza per la chiave di backup. Un membro deve aprirla una volta.",
+    "ownRequest": "Non puoi approvare la tua richiesta. Devono farlo altri fiduciari.",
+    "alreadyApproved": "Hai già approvato questa richiesta.",
+    "recoveryClosed": "Questa richiesta è chiusa o scaduta.",
+    "spokeInPerson": "Conferma prima di aver parlato con la persona.",
+    "notEnoughApprovals": "Mancano ancora approvazioni di altri fiduciari."
   },
   "pending": {
     "bannerOne": "1 persona attende l’accesso a «{vault}».",
@@ -251,5 +267,44 @@
     "open": "Apri cassaforte",
     "later": "Più tardi",
     "done": "La consegna della cassaforte è conclusa."
+  },
+  "trustees": {
+    "title": "Fiduciari della cassaforte",
+    "intro": "Se qualcuno perde l’accesso a una cassaforte, i fiduciari possono restituirglielo insieme. Nessuno può aprire una cassaforte da solo.",
+    "trusteesLabel": "Fiduciari",
+    "trusteesHelper": "Da 2 a 10 persone che hanno già configurato una cassaforte.",
+    "thresholdLabel": "Quanti ne servono?",
+    "thresholdHelper": "Tanti fiduciari devono approvare insieme un ripristino.",
+    "save": "Configura la chiave di backup",
+    "done": "La chiave di backup è configurata.",
+    "current": "Configurata: servono {t} fiduciari su {n} per un ripristino.",
+    "changeTitle": "Cambia fiduciari",
+    "changeIntro": "Serve una tua richiesta approvata da abbastanza altri fiduciari. Ogni cassaforte riceve poi una nuova chiave di backup per il nuovo elenco.",
+    "changeNoSource": "Non hai ancora una richiesta con abbastanza approvazioni.",
+    "changeSave": "Cambia fiduciari",
+    "changeDone": "I fiduciari sono stati cambiati."
+  },
+  "recovery": {
+    "listTitle": "Ripristini",
+    "request": "Ripristina cassaforte",
+    "requestTitle": "Ripristina cassaforte",
+    "vaultLabel": "Cassaforte",
+    "targetLabel": "Chi riottiene l’accesso?",
+    "requestSave": "Invia richiesta",
+    "requestDone": "La tua richiesta è inviata. Ora altri fiduciari devono approvarla.",
+    "approveTitle": "Approva ripristino",
+    "approveText": "{requester} vuole che {target} riottenga l’accesso alla cassaforte «{vault}».",
+    "spokeInPerson": "Ho parlato con la persona",
+    "spokeInPersonHelper": "Per una cassaforte personale: parla prima con la persona, di persona o al telefono.",
+    "approveSave": "Approva",
+    "approveDone": "Hai approvato il ripristino.",
+    "complete": "Completa",
+    "completeDone": "La cassaforte è stata ripristinata.",
+    "cancel": "Ritira",
+    "cancelDone": "La richiesta è stata ritirata.",
+    "approvals": "{n} approvazioni su {t}",
+    "line": "«{vault}» per {target}, richiesto da {requester}",
+    "empty": "Nessun ripristino aperto.",
+    "banner": "Ripristino in corso: {requester} vuole che {target} riottenga l’accesso a questa cassaforte."
   }
 }

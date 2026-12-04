@@ -5,3 +5,6 @@ export * from './lib/vault-sidebar';
 export * from './lib/vault-item-list';
 export * from './lib/vault-item.form';
 export * from './lib/vault-confirm.form';
+export * from './lib/vault-trustees.form';
+export * from './lib/vault-recovery-request.form';
+export * from './lib/vault-recovery-approve.form';

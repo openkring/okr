@@ -19,10 +19,11 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
-import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultItemDoc, type VaultRotation } from '@okr/security-vault-data-access';
+import { getState } from '@ngrx/signals';
+import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
+import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultItemDoc, type VaultRecoveryDoc, type VaultRotation } from '@okr/security-vault-data-access';
 import {
-  createAccountKeys, createVaultKey, decryptItem, encryptItem, generateIdentityKeyPair, grantShare, newVaultConfirmFormModel, openShare, sealKeyset,
+  createAccountKeys, createBackupKey, createVaultKey, decryptItem, encryptItem, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare, releaseShareTo, sealKeyset,
   vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, type UnlockedKeyset, type VaultItemPayload,
 } from '@okr/security-vault-util';
 
@@ -110,6 +111,19 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     itemsStrict: vi.fn(async (): Promise<VaultItemDoc[]> => []),
     endHandover: vi.fn(async () => ({ ok: true })),
     readResponsibleHolder: vi.fn(async () => ''),
+    vaultRecoveries: vi.fn(() => of([] as VaultRecoveryDoc[])),
+    tenantRecoveries: vi.fn(() => of([] as VaultRecoveryDoc[])),
+    addRecoveryShare: vi.fn<(vaultKey: string, share: VaultShareModel) => Promise<boolean>>(async () => true),
+    myTrusteeShare: vi.fn(async (): Promise<TrusteeShareModel | null> => null),
+    recoveryShareStrict: vi.fn(async (): Promise<VaultShareModel | null> => null),
+    tenantVaultsStrict: vi.fn(async (): Promise<VaultModel[]> => []),
+    readRecovery: vi.fn(async (): Promise<VaultRecoveryDoc | null> => null),
+    createBackupKey: vi.fn(async () => undefined),
+    createRecovery: vi.fn(async () => 'r-new'),
+    appendApproval: vi.fn<(requestKey: string, approval: RecoveryApproval) => Promise<void>>(async () => undefined),
+    cancelRecovery: vi.fn(async () => undefined),
+    writeRecoveredShare: vi.fn<(recoveryKey: string, share: VaultShareModel) => Promise<{ ok: true }>>(async () => ({ ok: true })),
+    replaceBackupKey: vi.fn(async () => ({ ok: true as const, vaults: 0 })),
   };
   const userKeysService = {
     mine: vi.fn(async (): Promise<UserKeysModel | undefined> => f.keys),
@@ -320,7 +334,8 @@ describe('VaultStore', () => {
     const { store, vaultService } = await setup(f);
     await store.unlockWithPassword(PASSWORD);
     const backup = await generateIdentityKeyPair();
-    vaultService.readBackupKey.mockResolvedValueOnce({
+    // not Once: the unlock's recovery-share check (addMissingRecoveryShares) reads the backup key as well
+    vaultService.readBackupKey.mockResolvedValue({
       okey: TENANT, backupKeyId: 'bk1', publicKey: await crypto.subtle.exportKey('jwk', backup.publicKey),
     } as unknown as VaultBackupKeyModel);
     vaultService.newItemKey.mockReturnValueOnce('pv1');
@@ -800,6 +815,164 @@ describe('VaultStore', () => {
       await vi.waitFor(() => expect(t.store.pending()[VK]).toHaveLength(1));
       t.store.lock();
       expect([t.store.pending(), t.store.rotation(), t.store.leaverHints()]).toEqual([{}, {}, {}]);
+    });
+  });
+  describe('backup key, recovery and trustees (§7)', () => {
+    const OWNER = 'p5';
+
+    /** another person with account keys */
+    async function person(personKey: string) {
+      const { keyset } = await createAccountKeys();
+      const keys = Object.assign(new UserKeysModel(TENANT), { okey: personKey, identityPublicKey: keyset.publicKeys.identity, signingPublicKey: keyset.publicKeys.signing });
+      return { keyset, keys };
+    }
+
+    /**
+     * Real crypto: trustees ME, p2, p3, p4 (dealer p2) with the given threshold, and OWNER's personal vault
+     * `v9` (epoch 1) whose recovery share OWNER sealed to the backup key.
+     */
+    async function world(f: Fixture, threshold: number) {
+      const p2 = await person('p2');
+      const p3 = await person('p3');
+      const p4 = await person('p4');
+      const owner = await person(OWNER);
+      const trustees = [ME, 'p2', 'p3', 'p4'];
+      const keyByPerson: Record<string, { keyset: UnlockedKeyset; keys: UserKeysModel }> = { [ME]: { keyset: f.keyset, keys: f.keys }, p2, p3, p4, [OWNER]: owner };
+      const material = await createBackupKey({
+        trustees: trustees.map((k) => ({ personKey: k, publicKeys: keyByPerson[k].keyset.publicKeys })),
+        threshold, dealer: p2.keyset, dealerPersonKey: 'p2', tenantId: TENANT,
+      });
+      const backup = {
+        okey: TENANT, tenants: [TENANT], isArchived: false, backupKeyId: material.backupKeyId, publicKey: material.publicKey,
+        threshold, trusteePersonKeys: trustees, dealerPersonKey: 'p2', createdAt: '', updatedAt: '',
+      } as VaultBackupKeyModel;
+      const vaultKey = createVaultKey();
+      const personal = Object.assign(new VaultModel(TENANT), {
+        okey: 'v9', ownerKind: 'person', ownerKey: OWNER, createdBy: OWNER, keyEpoch: 1, memberPersonKeys: [OWNER, 'p6'], hasRecoveryShare: true, name: 'Privat',
+      });
+      const recoveryShare = await grantRecoveryShare({
+        vaultKey, granter: owner.keyset, granterPersonKey: OWNER, tenantId: TENANT, vaultDocKey: 'v9', keyEpoch: 1,
+        backupPublicKey: material.publicKey, backupKeyId: material.backupKeyId,
+      });
+      const registry = Object.fromEntries(Object.entries(keyByPerson).map(([k, v]) => [k, v.keys]));
+      const recovery = (requestedBy: string, approvals: RecoveryApproval[] = []): VaultRecoveryDoc => Object.assign(new VaultRecoveryModel(TENANT), {
+        okey: 'r1', vaultKey: 'v9', targetPersonKey: OWNER, requestedBy, approvals, state: 'open' as const, expiresAt: '29991231235959', createdAt: '20261204120000',
+      });
+      return { material, backup, vaultKey, personal, recoveryShare, registry, keyByPerson, recovery };
+    }
+
+    async function ready(f: Fixture, w: Awaited<ReturnType<typeof world>>) {
+      const t = await setup(f);
+      t.userKeysService.of.mockImplementation(async (pks: string[]) => Object.fromEntries(pks.filter((pk) => w.registry[pk]).map((pk) => [pk, w.registry[pk]])));
+      t.vaultService.readBackupKey.mockResolvedValue(w.backup);
+      t.vaultService.myTrusteeShare.mockImplementation(async () => w.material.trusteeShares[ME]);
+      t.vaultService.readVault.mockImplementation(async (vk?: string) => (vk === 'v9' ? w.personal : f.vault) as VaultModel);
+      t.vaultService.recoveryShareStrict.mockResolvedValue(w.recoveryShare);
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.store.vaultAccess()[VK]).toBe('ok'));
+      return t;
+    }
+
+    it('a trustee cannot approve their own request: refused before any write', async () => {
+      const f = await fixture();
+      const w = await world(f, 2);
+      const t = await ready(f, w);
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME));
+
+      expect(await t.store.approveRecovery('r1', true)).toBe(false);
+      expect(t.store.lastError()).toBe('ownRequest');
+      expect(t.vaultService.appendApproval).not.toHaveBeenCalled();
+    });
+
+    it('a personal vault: approving without «Ich habe mit der Person gesprochen» is refused, with it the approval is written', async () => {
+      const f = await fixture();
+      const w = await world(f, 2);
+      const t = await ready(f, w);
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery('p2'));
+
+      expect(await t.store.approveRecovery('r1', false)).toBe(false);
+      expect(t.store.lastError()).toBe('spokeInPerson');
+      expect(t.vaultService.appendApproval).not.toHaveBeenCalled();
+
+      expect(await t.store.approveRecovery('r1', true)).toBe(true);
+      expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
+      const [key, approval] = t.vaultService.appendApproval.mock.calls[0];
+      expect([key, approval.trusteePersonKey]).toEqual(['r1', ME]);
+    });
+
+    it('a personal vault goes back to its owner only: another member as target is refused without a write', async () => {
+      const f = await fixture();
+      const w = await world(f, 2);
+      const t = await ready(f, w);
+
+      expect(await t.store.requestRecovery('v9', 'p6')).toBeUndefined();
+      expect(t.store.lastError()).toBe('recoveryTarget');
+      expect(t.vaultService.createRecovery).not.toHaveBeenCalled();
+
+      expect(await t.store.requestRecovery('v9', OWNER)).toBe('r-new');
+      const [r] = t.vaultService.createRecovery.mock.calls[0] as unknown as [VaultRecoveryDoc];
+      expect([r.vaultKey, r.targetPersonKey, r.requestedBy, r.state, r.approvals]).toEqual(['v9', OWNER, ME, 'open', []]);
+    });
+
+    it('complete with two approvals: exactly one share for the target, and the backup key is forgotten', async () => {
+      const f = await fixture();
+      const w = await world(f, 3); // my own part + two approvals
+      const approvals = await Promise.all(['p3', 'p4'].map((k) => releaseShareTo({
+        myShare: w.material.trusteeShares[k], me: w.keyByPerson[k].keyset, myPersonKey: k, requester: f.keyset.publicKeys,
+        dealerSigningKey: w.keyByPerson['p2'].keyset.publicKeys.signing, tenantId: TENANT, requestKey: 'r1',
+      })));
+      const t = await ready(f, w);
+      const before = t.store.heldSecrets();
+
+      // one approval short: refused, nothing written
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals.slice(0, 1)));
+      expect(await t.store.completeRecovery('r1')).toBe(false);
+      expect(t.store.lastError()).toBe('notEnoughApprovals');
+      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+
+      t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+      expect(await t.store.completeRecovery('r1')).toBe(true);
+      expect(t.vaultService.writeRecoveredShare).toHaveBeenCalledTimes(1);
+      const [recoveryKey, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
+      expect(recoveryKey).toBe('r1');
+      // the target opens it: the vault key, signed by me, at the vault's epoch
+      const opened = await openShare({
+        share, me: w.keyByPerson[OWNER].keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing,
+        tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
+      });
+      expect([...opened]).toEqual([...w.vaultKey]);
+      // nothing of the backup key (or the recovered vault key) stays in the store
+      expect(t.store.heldSecrets()).toEqual(before);
+      expect(JSON.stringify(getState(t.store))).not.toMatch(/"d":|"k":/);
+      expect(Object.keys(getState(t.store)).filter((k) => /private|secret/i.test(k))).toEqual([]);
+    });
+
+    it('addMissingRecoveryShares: a vault without one gets `_recovery` (sealed to the backup key) once', async () => {
+      const f = await fixture(); // the fixture vault has hasRecoveryShare false
+      const w = await world(f, 2);
+      const t = await ready(f, w);
+
+      await vi.waitFor(() => expect(t.vaultService.addRecoveryShare).toHaveBeenCalledTimes(1));
+      const [vk, share] = t.vaultService.addRecoveryShare.mock.calls[0];
+      expect([vk, share.backupKeyId, share.keyEpoch, share.grantedBy]).toEqual([VK, w.backup.backupKeyId, 2, ME]);
+      // the service sets hasRecoveryShare in the same transaction; a second run adds nothing
+      expect(await t.store.addMissingRecoveryShares()).toBe(0);
+      expect(t.vaultService.addRecoveryShare).toHaveBeenCalledTimes(1);
+    });
+
+    it('a member sees «Wiederherstellung läuft» while a request for their vault is open', async () => {
+      const f = await fixture();
+      const w = await world(f, 2);
+      const t = await setup(f);
+      const subject = new BehaviorSubject<VaultRecoveryDoc[]>([]);
+      t.vaultService.vaultRecoveries.mockReturnValue(subject);
+      await t.store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(t.vaultService.vaultRecoveries).toHaveBeenCalledWith(VK, TENANT));
+      expect(t.store.recoveryBanners()).toEqual([]);
+      subject.next([{ ...w.recovery('p2'), vaultKey: VK }]);
+      expect(t.store.recoveryBanners().map((b) => [b.vaultKey, b.requestKey])).toEqual([[VK, 'r1']]);
+      subject.next([{ ...w.recovery('p2'), vaultKey: VK, state: 'done' }]);
+      expect(t.store.recoveryBanners()).toEqual([]);
     });
   });
 });

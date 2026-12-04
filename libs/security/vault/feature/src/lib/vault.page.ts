@@ -78,6 +78,12 @@ interface Banner {
             <okr-vault-pending-banner [i18n]="i18n" [vaultName]="p.name" [pending]="p.pending" [busy]="store.isBusy()"
               (confirm)="store.openConfirmMember(p.vaultKey, $event)" />
           }
+          @for (r of store.recoveryBanners(); track r.requestKey) {
+            <ion-item lines="none" color="warning">
+              <ion-icon slot="start" src="{{ 'shield' | svgIcon }}" />
+              <ion-label class="ion-text-wrap"><strong>{{ r.vaultName }}</strong> · {{ r.text }}</ion-label>
+            </ion-item>
+          }
           @for (b of banners(); track b.key) {
             <ion-item lines="none" [color]="b.color">
               <ion-icon slot="start" src="{{ b.icon | svgIcon }}" />

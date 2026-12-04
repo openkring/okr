@@ -6,22 +6,24 @@ import type { Subscription } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultModel, VaultOwnerKind, VaultShareModel } from '@okr/shared-models';
+import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyModel, VaultModel, VaultOwnerKind, VaultShareModel } from '@okr/shared-models';
 import { copyToClipboardDeferred } from '@okr/shared-util-angular';
 import { DateFormat, fill, getTodayStr, parseDate } from '@okr/shared-util-core';
 import {
   PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService,
-  type VaultItemDoc,
+  type VaultItemDoc, type VaultRecoveryDoc,
 } from '@okr/security-vault-data-access';
 import {
   clampAutoLockMinutes, confirmNeedsFingerprint, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
-  openKeyset, openShare, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
+  newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
   type AutoLock, type UnlockedKeyset, type VaultConfirmFormModel, type VaultItemFormModel, type VaultItemPayload,
+  type VaultRecoveryApproveFormModel, type VaultRecoveryRequestFormModel,
 } from '@okr/security-vault-util';
 
-import { VAULT_ERROR_I18N } from './vault-error';
+import { approveRecoveryRequest, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, replaceTrustees, type VaultBackupContext } from './vault-backup';
+import { VAULT_ERROR_I18N, VaultRefusal, VaultSuperseded } from './vault-error';
 
 export type VaultStatus = 'noKeys' | 'locked' | 'unlocked';
 /** A decrypted item, or why it is not: `stale` = other keyEpoch, being re-read; `broken` = fails to decrypt. */
@@ -47,6 +49,17 @@ export type VaultError =
   | 'rotationTooLarge' // the rotation does not fit into one Firestore transaction (nothing was written)
   | 'noFingerprint' // a confirm of a person with new keys without «Ich habe den Code verglichen»
   | 'memberNoKeys' // a confirm of a person who has no account keys yet
+  | 'trustees' // 2 … 10 distinct trustees and a threshold of 2 … n (R19)
+  | 'backupExists' // the tenant already has a backup key (change the trustees instead)
+  | 'trusteeNoKeys' // a chosen trustee has no account keys yet
+  | 'notTrustee' // only a trustee may request, approve or complete a recovery
+  | 'recoveryTarget' // personal vault: only its owner; office vault: a current member (§7.2)
+  | 'noRecoveryShare' // the vault has no usable recovery share
+  | 'ownRequest' // a trustee may not approve their own request
+  | 'alreadyApproved'
+  | 'recoveryClosed' // the request is done, cancelled or expired
+  | 'spokeInPerson' // a personal vault's approval needs «Ich habe mit der Person gesprochen»
+  | 'notEnoughApprovals' // fewer approvals than the threshold needs
   | 'failed';
 
 /** A member waiting for access (§6.2), as the pending banner shows them. */
@@ -133,6 +146,15 @@ export type VaultState = {
   rotation: Record<string, VaultRotationProgress>;
   /** vaultKey → the leaver hint after a rotation this device ran (until dismissed or locked) */
   leaverHints: Record<string, VaultLeaverHintView>;
+  /** the tenant's backup key (public parts only); undefined = none or not loaded yet (see backupKeyLoaded) */
+  backupKey: VaultBackupKeyModel | undefined;
+  backupKeyLoaded: boolean;
+  /** vaultKey → its open recovery requests, for the members' «Wiederherstellung läuft» banner (R25(2)) */
+  recoveries: Record<string, VaultRecoveryDoc[]>;
+  /** every recovery request of the tenant (trustee view, watchTrusteeView) */
+  trusteeRecoveries: VaultRecoveryDoc[];
+  /** every vault of the tenant (trustee view: names and members for the request dialog) */
+  tenantVaults: VaultModel[];
 };
 
 const initialState: VaultState = {
@@ -152,17 +174,15 @@ const initialState: VaultState = {
   pending: {},
   rotation: {},
   leaverHints: {},
+  backupKey: undefined,
+  backupKeyLoaded: false,
+  recoveries: {},
+  trusteeRecoveries: [],
+  tenantVaults: [],
 };
 
 /** Role a vault modal is dismissed with when the vault locks underneath it (Review Focus 2). */
 export const VAULT_LOCKED_ROLE = 'locked';
-
-/** A refusal of the unlock flow that is not a crypto error. */
-class VaultRefusal extends Error {
-  constructor(public readonly kind: VaultError) {
-    super(kind);
-  }
-}
 
 function errorKind(e: unknown): VaultError {
   if (e instanceof VaultRefusal) return e.kind;
@@ -223,6 +243,12 @@ interface Secrets {
   leavers: Map<string, Set<string>>;
   /** `vaultKey/personKey` confirms in flight (double tap) */
   confirming: Set<string>;
+  /** vaultKey → live recovery requests of a vault I am a member of */
+  recoverySubs: Map<string, Subscription>;
+  /** the trustee view's live recovery requests */
+  trusteeSub: Subscription | undefined;
+  /** `vaultKey|keyEpoch` whose missing recovery share this session tried to add once */
+  recoveryShareTried: Set<string>;
 }
 
 export const VaultStore = signalStore(
@@ -273,6 +299,20 @@ export const VaultStore = signalStore(
         .filter(([, v]) => !term || (typeof v !== 'string' && (v.title.toLowerCase().includes(term) || v.tags.some((t) => t.toLowerCase().includes(term)))))
         .map(([k]) => k);
     }),
+    /** R25(2): «Wiederherstellung läuft» for every vault of mine with an open recovery request */
+    recoveryBanners: computed(() => {
+      const name = (k: string) => {
+        const p = store.appStore.getPerson(k);
+        return (p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() : '') || k;
+      };
+      const recoveries = store.recoveries();
+      return store.vaults().flatMap((v) => (recoveries[v.okey] ?? []).map((r) => ({
+        vaultKey: v.okey,
+        requestKey: r.okey,
+        vaultName: v.name,
+        text: fill(store.i18n.recovery_banner(), { requester: name(r.requestedBy), target: name(r.targetPersonKey) }),
+      })));
+    }),
   })),
   withMethods((store) => {
     const s: Secrets = {
@@ -300,6 +340,9 @@ export const VaultStore = signalStore(
       lastMembers: new Map(),
       leavers: new Map(),
       confirming: new Set(),
+      recoverySubs: new Map(),
+      trusteeSub: undefined,
+      recoveryShareTried: new Set(),
     };
 
     const context = (): { personKey: string; tenantId: string } => ({
@@ -369,6 +412,11 @@ export const VaultStore = signalStore(
       s.lastMembers.clear();
       s.leavers.clear();
       s.confirming.clear();
+      s.recoverySubs.forEach((sub) => sub.unsubscribe());
+      s.recoverySubs.clear();
+      s.trusteeSub?.unsubscribe();
+      s.trusteeSub = undefined;
+      s.recoveryShareTried.clear();
       const modals = [...s.modals];
       s.modals.clear();
       for (const m of modals) void m.dismiss(undefined, VAULT_LOCKED_ROLE).catch(() => undefined);
@@ -385,6 +433,9 @@ export const VaultStore = signalStore(
         pending: {},
         rotation: {},
         leaverHints: {},
+        recoveries: {},
+        trusteeRecoveries: [],
+        tenantVaults: [],
       });
     }
 
@@ -545,6 +596,11 @@ export const VaultStore = signalStore(
         s.lastDocs.delete(vk);
         applyItems(vk, new Map(), {});
       }
+      for (const [vk, sub] of [...s.recoverySubs]) {
+        if (keys.has(vk)) continue;
+        sub.unsubscribe();
+        s.recoverySubs.delete(vk);
+      }
       const access = Object.fromEntries(Object.entries(store.vaultAccess()).filter(([k]) => keys.has(k)));
       // who left since the last snapshot (for the leaver hint after the rotation, §6.3)
       for (const v of vaults) {
@@ -556,6 +612,18 @@ export const VaultStore = signalStore(
       patchState(store, { vaults, vaultsLoaded: true, vaultAccess: access });
       for (const v of vaults) void openVault(v, gen).then(() => afterOpen(v.okey, gen)).catch(() => undefined);
       for (const v of vaults) if (v.ownerKind === 'responsibility') void loadOwnerName(v.ownerKey);
+      for (const v of vaults) watchRecoveries(v.okey, gen);
+    }
+
+    /** The open recovery requests of a vault I am a member of (R25(2): «Wiederherstellung läuft»). */
+    function watchRecoveries(vaultKey: string, gen: number): void {
+      if (s.recoverySubs.has(vaultKey)) return;
+      s.recoverySubs.set(vaultKey, store.vaultService.vaultRecoveries(vaultKey, s.tenantId).subscribe((rs) => {
+        if (gen !== s.generation) return;
+        const now = getTodayStr(DateFormat.StoreDateTime);
+        const recoveries = { ...store.recoveries(), [vaultKey]: rs.filter((r) => recoveryIsOpen(r, now)) };
+        patchState(store, { recoveries });
+      }));
     }
 
     /** the office name of an office vault, for the item detail (§10.2) */
@@ -582,7 +650,7 @@ export const VaultStore = signalStore(
     // ---------- unlock ----------
 
     /** Thrown when a lock or another person's sign-in overtook a running unlock / setup. */
-    class Superseded extends Error {}
+    const Superseded = VaultSuperseded;
 
     /** Reads the person's keys strictly; a read error becomes the refusal 'offline'. */
     async function readMine(personKey: string): Promise<UserKeysModel | undefined> {
@@ -973,6 +1041,103 @@ export const VaultStore = signalStore(
       await loadPending(latest, gen);
       if (gen !== s.generation) return;
       await finishHandover(latest, gen);
+      if (gen !== s.generation) return;
+      const now = freshVault(vaultKey);
+      if (now && !now.hasRecoveryShare) await addRecoveryShareFor(now, gen);
+    }
+
+    // ---------- backup key, recovery, trustees (§7) ----------
+
+    /**
+     * A vault I can open that has no recovery share yet (created before the backup key existed): seal its
+     * key to the tenant's backup key and write `_recovery` + `hasRecoveryShare` in one transaction (§7.1).
+     * Never while a rotation is due or running; once per vault and epoch per session; failures stay quiet
+     * (retried after the next unlock).
+     * @returns true when this call wrote the share
+     */
+    async function addRecoveryShareFor(vault: VaultModel, gen: number): Promise<boolean> {
+      const vk = vault.okey;
+      const keyset = s.keyset;
+      const have = s.vaultKeys.get(vk);
+      if (vault.hasRecoveryShare || vault.needsRotation || s.rotating.has(vk) || !keyset || have?.epoch !== vault.keyEpoch) return false;
+      const tag = `${vk}|${vault.keyEpoch}`;
+      if (s.recoveryShareTried.has(tag)) return false;
+      s.recoveryShareTried.add(tag);
+      try {
+        const backup = await store.vaultService.readBackupKey(s.tenantId);
+        const key = s.vaultKeys.get(vk);
+        if (gen !== s.generation || !backup || !key || key.epoch !== vault.keyEpoch || s.rotating.has(vk)) return false;
+        const share = await grantRecoveryShare({
+          vaultKey: key.key, granter: keyset, granterPersonKey: s.personKey, tenantId: s.tenantId, vaultDocKey: vk,
+          keyEpoch: key.epoch, backupPublicKey: backup.publicKey, backupKeyId: backup.backupKeyId,
+        });
+        if (gen !== s.generation) return false;
+        return await store.vaultService.addRecoveryShare(vk, share);
+      } catch {
+        return false;
+      }
+    }
+
+    /** What the backup / recovery flows need from the unlocked store; `check` throws when a lock overtook them. */
+    function backupContext(gen: number): VaultBackupContext {
+      const keyset = s.keyset;
+      const personKey = s.personKey;
+      if (store.status() !== 'unlocked' || !keyset || !personKey) throw new VaultRefusal('notUnlocked');
+      return {
+        vaultService: store.vaultService,
+        userKeysService: store.userKeysService,
+        keyset,
+        me: personKey,
+        tenantId: s.tenantId,
+        now: () => getTodayStr(DateFormat.StoreDateTime),
+        check: () => {
+          if (gen !== s.generation || context().personKey !== personKey) throw new Superseded();
+        },
+      };
+    }
+
+    /**
+     * Runs one backup / recovery flow: refused quietly while another runs (isBusy is set before the first
+     * await), errors land in lastError, a toast says when it worked. Any backup private key the flow rebuilt
+     * lives only inside it (vault-backup.ts) — nothing of it reaches this store.
+     */
+    async function runBackupFlow<T>(fn: (ctx: VaultBackupContext) => Promise<T>, doneText?: () => string): Promise<T | undefined> {
+      if (store.isBusy()) return undefined;
+      const gen = s.generation;
+      let ctx: VaultBackupContext;
+      try {
+        ctx = backupContext(gen);
+      } catch (e) {
+        patchState(store, { lastError: errorKind(e) });
+        return undefined;
+      }
+      patchState(store, { isBusy: true, lastError: undefined });
+      try {
+        const r = await fn(ctx);
+        if (doneText && gen === s.generation) {
+          const toast = await store.toastController.create({ message: doneText(), duration: 3000, position: 'bottom' });
+          await toast.present();
+        }
+        return r;
+      } catch (e) {
+        if (!(e instanceof Superseded) && gen === s.generation) patchState(store, { lastError: errorKind(e) });
+        return undefined;
+      } finally {
+        if (gen === s.generation) patchState(store, { isBusy: false });
+      }
+    }
+
+    /** Reads the tenant's backup key (public parts) into the state; a failed read leaves it as it was. */
+    async function loadBackupKey(): Promise<VaultBackupKeyModel | undefined> {
+      const tenantId = s.tenantId || store.appStore.tenantId();
+      try {
+        const backupKey = await store.vaultService.readBackupKey(tenantId);
+        patchState(store, { backupKey, backupKeyLoaded: true });
+        return backupKey;
+      } catch {
+        patchState(store, { lastError: 'offline' });
+        return store.backupKey();
+      }
     }
 
     /**
@@ -1225,6 +1390,166 @@ export const VaultStore = signalStore(
         delete leaverHints[vaultKey];
         patchState(store, { leaverHints });
       },
+
+      // ---------- backup key, recovery, trustees (§7) ----------
+
+      loadBackupKey,
+
+      /**
+       * «Backup-Schlüssel einrichten» (§7.1, admin): this device is the dealer — it creates the backup key,
+       * splits it among the trustees (each part sealed to that trustee and signed by me) and forgets the
+       * private key. Refused with 'trustees' / 'backupExists' / 'trusteeNoKeys' before anything is written.
+       */
+      async setupBackupKey(trustees: string[], threshold: number): Promise<boolean> {
+        const b = await runBackupFlow((ctx) => dealBackupKey(ctx, trustees, threshold), () => store.i18n.trustees_done());
+        if (b) patchState(store, { backupKey: b, backupKeyLoaded: true });
+        return !!b;
+      },
+
+      /** «Tresor wiederherstellen» (§7.2 step 1–2, trustee): opens a request; returns its key. */
+      requestRecovery(vaultKey: string, targetPersonKey: string): Promise<string | undefined> {
+        return runBackupFlow((ctx) => openRecoveryRequest(ctx, vaultKey, targetPersonKey), () => store.i18n.recovery_requestDone());
+      },
+
+      /**
+       * A trustee approves a request (§7.2 step 3). Never their own; for a personal vault only with
+       * `spokeInPerson` («Ich habe mit der Person gesprochen») — refused before anything is written.
+       */
+      async approveRecovery(requestKey: string, spokeInPerson: boolean): Promise<boolean> {
+        const r = await runBackupFlow(async (ctx) => {
+          await approveRecoveryRequest(ctx, requestKey, spokeInPerson);
+          return true;
+        }, () => store.i18n.recovery_approveDone());
+        return r === true;
+      },
+
+      /**
+       * The requester completes a request with enough approvals (§7.2 step 4): the backup key is rebuilt in
+       * memory, the target gets one share, the backup key is forgotten (see completeRecoveryRequest).
+       */
+      async completeRecovery(requestKey: string): Promise<boolean> {
+        const r = await runBackupFlow(async (ctx) => {
+          await completeRecoveryRequest(ctx, requestKey);
+          return true;
+        }, () => store.i18n.recovery_completeDone());
+        return r === true;
+      },
+
+      /** The requester withdraws an open request. */
+      async cancelRecovery(requestKey: string): Promise<boolean> {
+        const r = await runBackupFlow(async (ctx) => {
+          const rec = await ctx.vaultService.readRecovery(requestKey).catch(() => {
+            throw new VaultRefusal('offline');
+          });
+          ctx.check();
+          if (!rec || rec.requestedBy !== ctx.me) throw new VaultRefusal('failed');
+          if (!recoveryIsOpen(rec, ctx.now())) throw new VaultRefusal('recoveryClosed');
+          await ctx.vaultService.cancelRecovery(requestKey);
+          return true;
+        }, () => store.i18n.recovery_cancelDone());
+        return r === true;
+      },
+
+      /**
+       * «Treuhänder ändern» (§7.3): a new backup key for a new trustee list. The old key's parts come from
+       * `sourceRequestKey`, one of my open requests that enough trustees approved (see replaceTrustees).
+       */
+      async changeTrustees(newTrustees: string[], threshold: number, sourceRequestKey: string): Promise<boolean> {
+        const n = await runBackupFlow((ctx) => replaceTrustees(ctx, newTrustees, threshold, sourceRequestKey), () => store.i18n.trustees_changeDone());
+        if (n === undefined) return false;
+        await loadBackupKey();
+        return true;
+      },
+
+      /**
+       * Adds the missing recovery share of every vault I can open that has none (§7.1); also runs on its own
+       * after each vault opens. @returns how many shares this call wrote
+       */
+      async addMissingRecoveryShares(): Promise<number> {
+        const gen = s.generation;
+        if (store.status() !== 'unlocked') return 0;
+        let n = 0;
+        for (const v of store.vaults()) {
+          if (v.hasRecoveryShare || store.vaultAccess()[v.okey] !== 'ok') continue;
+          if (await addRecoveryShareFor(v, gen)) n++;
+          if (gen !== s.generation) return n;
+        }
+        return n;
+      },
+
+      /**
+       * The trustee view (§7.2): the tenant's recovery requests (live), its vaults and the backup key. The
+       * rules let trustees only; for anybody else the lists stay empty.
+       */
+      async watchTrusteeView(): Promise<void> {
+        const gen = s.generation;
+        if (store.status() !== 'unlocked') return;
+        const backup = await loadBackupKey();
+        if (gen !== s.generation || !backup?.trusteePersonKeys.includes(s.personKey)) return;
+        if (!s.trusteeSub) {
+          s.trusteeSub = store.vaultService.tenantRecoveries(s.tenantId).subscribe((rs) => {
+            if (gen === s.generation) patchState(store, { trusteeRecoveries: [...rs].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')) });
+          });
+        }
+        try {
+          const tenantVaults = await store.vaultService.tenantVaultsStrict(s.tenantId);
+          if (gen === s.generation) patchState(store, { tenantVaults });
+        } catch {
+          if (gen === s.generation) patchState(store, { lastError: 'offline' });
+        }
+      },
+
+      /** How many distinct trustees (not the requester) approved a request so far. */
+      approvalCount(r: VaultRecoveryDoc): number {
+        return recoveryApprovers(r, store.backupKey()?.trusteePersonKeys ?? []).length;
+      },
+
+      /** Opens «Tresor wiederherstellen» (vault + target) and sends the request on role 'confirm'. */
+      async openRequestRecovery(): Promise<string | undefined> {
+        const gen = s.generation;
+        if (store.status() !== 'unlocked') return undefined;
+        const vaults = store.tenantVaults().map((v) => ({
+          key: v.okey,
+          name: v.ownerKind === 'person' ? `${v.name} (${personName(v.ownerKey)})` : v.name,
+          targets: (v.ownerKind === 'person' ? [v.ownerKey] : v.memberPersonKeys ?? []).map((k) => ({ key: k, name: personName(k) })),
+        }));
+        const { VaultRecoveryRequestModal } = await import('./vault-recovery-request.modal');
+        const r = await presentVaultModal<VaultRecoveryRequestFormModel>({
+          component: VaultRecoveryRequestModal,
+          componentProps: { model: newVaultRecoveryRequestFormModel(), vaults },
+        });
+        if (r.role !== 'confirm' || !r.data || gen !== s.generation) return undefined;
+        const { vaultKey, targetPersonKey } = r.data;
+        return runBackupFlow((ctx) => openRecoveryRequest(ctx, vaultKey, targetPersonKey), () => store.i18n.recovery_requestDone());
+      },
+
+      /** Opens the approval dialog of a request and approves on role 'confirm'. */
+      async openApproveRecovery(requestKey: string): Promise<boolean> {
+        const gen = s.generation;
+        const rec = store.trusteeRecoveries().find((x) => x.okey === requestKey);
+        if (store.status() !== 'unlocked' || !rec) return false;
+        if (rec.requestedBy === s.personKey) {
+          patchState(store, { lastError: 'ownRequest' });
+          return false;
+        }
+        const v = store.tenantVaults().find((x) => x.okey === rec.vaultKey);
+        const { VaultRecoveryApproveModal } = await import('./vault-recovery-approve.modal');
+        const r = await presentVaultModal<VaultRecoveryApproveFormModel>({
+          component: VaultRecoveryApproveModal,
+          componentProps: {
+            model: newVaultRecoveryApproveFormModel(v?.name ?? rec.vaultKey, personName(rec.targetPersonKey), personName(rec.requestedBy), v?.ownerKind === 'person'),
+          },
+        });
+        if (r.role !== 'confirm' || !r.data || gen !== s.generation) return false;
+        const spoke = r.data.spokeInPerson === true;
+        const ok = await runBackupFlow(async (ctx) => {
+          await approveRecoveryRequest(ctx, requestKey, spoke);
+          return true;
+        }, () => store.i18n.recovery_approveDone());
+        return ok === true;
+      },
+
+      personName,
 
       /** «Tresor fertig einrichten»: finishes my unfinished personal vault (see checkUnfinished). */
       async finishPersonalVault(): Promise<string | undefined> {

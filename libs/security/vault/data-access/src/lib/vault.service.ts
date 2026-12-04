@@ -1,10 +1,12 @@
 import { inject, Injectable } from '@angular/core';
-import { collection, doc, getDocsFromServer, limit, query, Transaction, where } from 'firebase/firestore';
+import { arrayUnion, collection, doc, getDocsFromServer, limit, query, Transaction, where } from 'firebase/firestore';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import {
-  ResponsibilityCollection, ResponsibilityModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection, VaultBackupKeyModel, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultShareModel, VaultShareSubcollection,
+  RecoveryApproval, ResponsibilityCollection, ResponsibilityModel, TrusteeShareModel, TrusteeShareSubcollection, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection,
+  VaultBackupKeyModel, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultRecoveryCollection, VaultRecoveryModel, VaultShareModel,
+  VaultShareSubcollection,
 } from '@okr/shared-models';
 import { addDuration, DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
 import type { EncryptedItem, VaultPendingMember } from '@okr/security-vault-util';
@@ -74,6 +76,18 @@ export interface VaultRotation {
    * been created that the rotation never saw: it aborts with VaultItemsChangedError and the caller retries.
    */
   expectedUpdatedAt: string | undefined;
+}
+
+export type VaultRecoveryDoc = VaultRecoveryModel & { okey: string };
+
+/** What the `replaceBackupKey` op takes (§7.3, R18): the new key doc, its trustee shares, every re-wrapped recovery share, the proof. */
+export interface VaultBackupKeyReplacement {
+  newBackupKey: { backupKeyId: string; publicKey: JsonWebKey; threshold: number; trusteePersonKeys: string[] };
+  trusteeShares: Record<string, TrusteeShareModel>;
+  /** vaultKey → the `_recovery` share re-wrapped to the new backup key */
+  recoveryShares: Record<string, VaultShareModel>;
+  /** the OLD backup key's signature over `backupKeySigningBytes(newBackupKey)` */
+  proof: string;
 }
 
 export interface VaultFileUrl {
@@ -180,6 +194,40 @@ export class VaultService {
     if (!tenantId) return undefined;
     const b = await this.firestoreService.readObjectStrict<VaultBackupKeyModel>(`${VaultBackupKeyCollection}/${tenantId}`);
     return b ? { ...b, okey: tenantId } : undefined;
+  }
+
+  /** My trustee share of the tenant's backup key, strict (null = I have none); any read error rejects. */
+  public async myTrusteeShare(tenantId: string, personKey: string): Promise<TrusteeShareModel | null> {
+    return this.firestoreService.readObjectStrict<TrusteeShareModel>(`${VaultBackupKeyCollection}/${tenantId}/${TrusteeShareSubcollection}/${personKey}`);
+  }
+
+  /** The `_recovery` share of a vault from the server only (null = none); any read error rejects. */
+  public async recoveryShareStrict(vaultKey: string): Promise<VaultShareModel | null> {
+    return this.firestoreService.readObjectStrict<VaultShareModel>(`${VaultCollection}/${vaultKey}/${VaultShareSubcollection}/${VAULT_RECOVERY_SHARE_ID}`);
+  }
+
+  /** Every vault of the tenant, from the server (trustees only, §7.2/§7.3); any read error rejects. */
+  public async tenantVaultsStrict(tenantId: string): Promise<VaultModel[]> {
+    return this.firestoreService.getDataFromServerStrict<VaultModel>(VaultCollection, [{ key: 'tenants', operator: 'array-contains', value: tenantId }]);
+  }
+
+  /** One recovery request from the server (null = does not exist); any read error rejects. */
+  public async readRecovery(requestKey: string): Promise<VaultRecoveryDoc | null> {
+    const r = await this.firestoreService.readObjectStrict<VaultRecoveryModel>(`${VaultRecoveryCollection}/${requestKey}`);
+    return r ? { ...r, okey: requestKey } : null;
+  }
+
+  /** All recovery requests of the tenant, live (trustees). */
+  public tenantRecoveries(tenantId: string): Observable<VaultRecoveryDoc[]> {
+    return this.firestoreService.searchData<VaultRecoveryDoc>(VaultRecoveryCollection, [{ key: 'tenants', operator: 'array-contains', value: tenantId }], 'none');
+  }
+
+  /** The recovery requests of one vault, live (members; the rules need the vaultKey filter). */
+  public vaultRecoveries(vaultKey: string, tenantId: string): Observable<VaultRecoveryDoc[]> {
+    return this.firestoreService.searchData<VaultRecoveryDoc>(VaultRecoveryCollection, [
+      { key: 'vaultKey', operator: '==', value: vaultKey },
+      { key: 'tenants', operator: 'array-contains', value: tenantId },
+    ], 'none');
   }
 
   /** Server read; offline it falls back to the local cache (a stale share fails its epoch check later). */
@@ -398,6 +446,70 @@ export class VaultService {
     });
   }
 
+  /**
+   * The `_recovery` share of a vault that had none, and `hasRecoveryShare: true`, in ONE transaction
+   * (§7.1 coverage, member only). Aborts with VaultEpochConflictError when the vault was rotated since the
+   * share was sealed (a share at an old epoch would be useless); does nothing when the flag is set already.
+   * @returns false when another member was quicker (nothing written)
+   */
+  public async addRecoveryShare(vaultKey: string, share: VaultShareModel): Promise<boolean> {
+    const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
+    let written = false;
+    await this.firestoreService.runTransactionWithRetry(`VaultService.addRecoveryShare(${vaultKey})`, async (tx: Transaction) => {
+      const v = (await tx.get(vaultRef)).data() as VaultModel | undefined;
+      if (v?.keyEpoch !== share.keyEpoch) throw new VaultEpochConflictError(vaultKey, share.keyEpoch, v?.keyEpoch);
+      written = !v.hasRecoveryShare;
+      if (!written) return;
+      tx.set(this.ref(`${VaultCollection}/${vaultKey}/${VaultShareSubcollection}/${VAULT_RECOVERY_SHARE_ID}`), plain(share));
+      tx.update(vaultRef, { hasRecoveryShare: true, updatedAt: nextUpdatedAt(v.updatedAt, nowStr()) });
+    });
+    return written;
+  }
+
+  /**
+   * Creates the tenant's backup key (§7.1) with its trustee shares in one batch. The rules allow it once,
+   * by an admin who is its dealer (R18); it is never updated by a client.
+   */
+  public async createBackupKey(b: VaultBackupKeyModel, trusteeShares: Record<string, TrusteeShareModel>): Promise<void> {
+    const tenantId = b.okey;
+    const now = nowStr();
+    await this.firestoreService.commitBatch(`VaultService.createBackupKey(${tenantId})`, (batch) => {
+      batch.set(this.ref(`${VaultBackupKeyCollection}/${tenantId}`), {
+        tenants: [tenantId], isArchived: false, backupKeyId: b.backupKeyId, publicKey: plain(b.publicKey), threshold: b.threshold,
+        trusteePersonKeys: b.trusteePersonKeys, dealerPersonKey: b.dealerPersonKey, createdAt: now, updatedAt: now,
+      });
+      for (const [pk, t] of Object.entries(trusteeShares)) {
+        batch.set(this.ref(`${VaultBackupKeyCollection}/${tenantId}/${TrusteeShareSubcollection}/${pk}`), plain({ ...t, tenants: [tenantId], isArchived: false }));
+      }
+    });
+  }
+
+  /** A trustee opens a recovery request (§7.2 step 2); returns its key. */
+  public async createRecovery(r: VaultRecoveryModel): Promise<string> {
+    const key = r.okey || generateRandomString(20);
+    await this.firestoreService.commitBatch(`VaultService.createRecovery(${key})`, (batch) => {
+      batch.set(this.ref(`${VaultRecoveryCollection}/${key}`), {
+        tenants: r.tenants, isArchived: false, vaultKey: r.vaultKey, targetPersonKey: r.targetPersonKey, requestedBy: r.requestedBy,
+        approvals: [], state: 'open', expiresAt: r.expiresAt, createdAt: r.createdAt,
+      });
+    });
+    return key;
+  }
+
+  /** A trustee appends their approval (the rules allow exactly one own approval, appended). */
+  public async appendApproval(requestKey: string, approval: RecoveryApproval): Promise<void> {
+    await this.firestoreService.commitBatch(`VaultService.appendApproval(${requestKey})`, (batch) => {
+      batch.update(this.ref(`${VaultRecoveryCollection}/${requestKey}`), { approvals: arrayUnion(plain(approval)) });
+    });
+  }
+
+  /** The requester withdraws an open request. */
+  public async cancelRecovery(requestKey: string): Promise<void> {
+    await this.firestoreService.commitBatch(`VaultService.cancelRecovery(${requestKey})`, (batch) => {
+      batch.update(this.ref(`${VaultRecoveryCollection}/${requestKey}`), { state: 'cancelled' });
+    });
+  }
+
   // ---------- callable `vault` ----------
 
   /** A 5-minute signed URL for one encrypted file; a PUT must send exactly the returned headers. */
@@ -428,5 +540,9 @@ export class VaultService {
   public writeRecoveredShare(recoveryKey: string, share: VaultShareModel): Promise<{ ok: true }> {
     return callVault<{ ok: true }>('recoveryShare', { recoveryKey, share: plain(share) });
   }
-}
 
+  /** A trustee replaces the backup key and the trustee list (§7.3, R18); returns how many recovery shares moved. */
+  public replaceBackupKey(r: VaultBackupKeyReplacement): Promise<{ ok: true; vaults: number }> {
+    return callVault<{ ok: true; vaults: number }>('replaceBackupKey', plain({ ...r }) as unknown as Record<string, unknown>);
+  }
+}

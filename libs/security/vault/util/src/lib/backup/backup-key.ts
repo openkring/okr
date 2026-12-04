@@ -286,3 +286,56 @@ export async function verifyBackupKeyProof(oldPublicKey: JsonWebKey, next: Backu
   }
   return verifyBytes(oldPublicKey, bytes, proof);
 }
+
+/**
+ * A trustee opens their OWN trustee share (the requester of a recovery or a trustee change uses it as one of
+ * the `t` parts): the dealer's signature is verified first (bad → 'verify'), then the raw Shamir part is
+ * unwrapped. The caller zeroes the result.
+ */
+export async function openTrusteeShare(a: {
+  myShare: TrusteeShareModel;
+  me: UnlockedKeyset;
+  myPersonKey: string;
+  dealerSigningKey: JsonWebKey;
+  tenantId: string;
+}): Promise<Uint8Array> {
+  const { myShare } = a;
+  const ok = await verifyBytes(
+    a.dealerSigningKey,
+    trusteeSigningBytes(a.tenantId, myShare.backupKeyId, a.myPersonKey, myShare.wrapped),
+    myShare.signature,
+  );
+  if (!ok) throw new VaultCryptoError('verify', 'trustee share signature invalid');
+  return unwrapWith(a.me.identity.privateKey, myShare.wrapped, trusteeAad(a.tenantId, myShare.backupKeyId, a.myPersonKey));
+}
+
+/**
+ * Opens a vault's `_recovery` share with the rebuilt backup private key (§7.2 step 4). Refuses with 'verify'
+ * a share of another backup key or epoch, or one whose signature does not verify with its granter's signing
+ * key (`grantedBy`, resolved by the caller — never assumed to be the caller). The caller zeroes the result.
+ */
+export async function openRecoveryShare(a: {
+  share: VaultShareModel;
+  backupPrivate: CryptoKey;
+  granterSigningKey: JsonWebKey;
+  tenantId: string;
+  vaultDocKey: string;
+  expectedEpoch: number;
+  backupKeyId: string;
+}): Promise<Uint8Array> {
+  const { share } = a;
+  if (share.keyEpoch !== a.expectedEpoch || share.backupKeyId !== a.backupKeyId) throw new VaultCryptoError('verify', 'recovery share of another epoch or backup key');
+  const ok = await verifyBytes(
+    a.granterSigningKey,
+    shareSigningBytes({
+      tenantId: a.tenantId, vaultDocKey: a.vaultDocKey, recipientPersonKey: VAULT_RECOVERY_SHARE_ID, keyEpoch: share.keyEpoch, wrapped: share.wrapped, backupKeyId: share.backupKeyId,
+    }),
+    share.signature,
+  );
+  if (!ok) throw new VaultCryptoError('verify', 'recovery share signature invalid');
+  return unwrapWith(
+    a.backupPrivate,
+    share.wrapped,
+    vaultAad({ tenantId: a.tenantId, vaultKey: a.vaultDocKey, slot: 'share:' + VAULT_RECOVERY_SHARE_ID, keyEpoch: share.keyEpoch }),
+  );
+}

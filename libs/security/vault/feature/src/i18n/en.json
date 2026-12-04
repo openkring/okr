@@ -191,7 +191,12 @@
     "cardNumber": "This card number does not seem right. Please check it.",
     "confirmNoKeys": "This person has not set up a vault yet.",
     "confirmCompare": "Compare the security code first.",
-    "confirmFingerprint": "The security code is still being calculated."
+    "confirmFingerprint": "The security code is still being calculated.",
+    "trusteeCount": "Pick 2 to 10 people.",
+    "threshold": "It takes at least 2 and at most as many as the people you picked.",
+    "recoveryVault": "Pick a vault.",
+    "recoveryTarget": "Pick who gets access again.",
+    "spokeInPerson": "Confirm that you spoke with the person."
   },
   "error": {
     "password": "Wrong password. Check it and try again.",
@@ -212,7 +217,18 @@
     "failed": "That did not work. Please try again.",
     "rotationTooLarge": "This vault has too many entries to renew its keys in one step. Please contact support.",
     "noFingerprint": "First compare the security code with the person.",
-    "memberNoKeys": "This person has not set up a vault yet."
+    "memberNoKeys": "This person has not set up a vault yet.",
+    "trustees": "Pick 2 to 10 different people and how many of them it takes (at least 2).",
+    "backupExists": "The backup key is already set up.",
+    "trusteeNoKeys": "At least one of the chosen people has not set up a vault yet. They need to do that first.",
+    "notTrustee": "Only trustees of the backup key can do this.",
+    "recoveryTarget": "This person cannot get the vault back. A personal vault only goes to its owner, an office vault only to a member.",
+    "noRecoveryShare": "This vault has no emergency copy for the backup key yet. A member needs to open it once.",
+    "ownRequest": "You cannot approve your own request. Other trustees need to do that.",
+    "alreadyApproved": "You have already approved this request.",
+    "recoveryClosed": "This request is closed or has expired.",
+    "spokeInPerson": "First confirm that you spoke with the person.",
+    "notEnoughApprovals": "Approvals from other trustees are still missing."
   },
   "pending": {
     "bannerOne": "1 person is waiting for access to «{vault}».",
@@ -251,5 +267,44 @@
     "open": "Open vault",
     "later": "Later",
     "done": "The vault handover is complete."
+  },
+  "trustees": {
+    "title": "Vault trustees",
+    "intro": "If someone loses access to a vault, the trustees can give it back together. No single person can open a vault alone.",
+    "trusteesLabel": "Trustees",
+    "trusteesHelper": "2 to 10 people who have already set up a vault.",
+    "thresholdLabel": "How many does it take?",
+    "thresholdHelper": "This many trustees must approve a recovery together.",
+    "save": "Set up backup key",
+    "done": "The backup key is set up.",
+    "current": "Set up: {t} of {n} trustees are needed for a recovery.",
+    "changeTitle": "Change trustees",
+    "changeIntro": "This needs a request of yours that enough other trustees have approved. Every vault then gets a new backup key for the new list.",
+    "changeNoSource": "You have no request with enough approvals yet.",
+    "changeSave": "Change trustees",
+    "changeDone": "The trustees have been changed."
+  },
+  "recovery": {
+    "listTitle": "Recoveries",
+    "request": "Recover vault",
+    "requestTitle": "Recover vault",
+    "vaultLabel": "Vault",
+    "targetLabel": "Who gets access again?",
+    "requestSave": "Send request",
+    "requestDone": "Your request is sent. Other trustees now need to approve it.",
+    "approveTitle": "Approve recovery",
+    "approveText": "{requester} wants {target} to get access to the vault «{vault}» again.",
+    "spokeInPerson": "I spoke with the person",
+    "spokeInPersonHelper": "For a personal vault: talk to the person in person or by phone first.",
+    "approveSave": "Approve",
+    "approveDone": "You approved the recovery.",
+    "complete": "Complete",
+    "completeDone": "The vault has been recovered.",
+    "cancel": "Withdraw",
+    "cancelDone": "The request has been withdrawn.",
+    "approvals": "{n} of {t} approvals",
+    "line": "«{vault}» for {target}, requested by {requester}",
+    "empty": "No open recoveries.",
+    "banner": "Recovery in progress: {requester} wants {target} to get access to this vault again."
   }
 }

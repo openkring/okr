@@ -191,7 +191,12 @@
     "cardNumber": "Este número de tarjeta no parece correcto. Revísalo, por favor.",
     "confirmNoKeys": "Esta persona aún no ha configurado una caja fuerte.",
     "confirmCompare": "Compara primero el código de seguridad.",
-    "confirmFingerprint": "El código de seguridad aún se está calculando."
+    "confirmFingerprint": "El código de seguridad aún se está calculando.",
+    "trusteeCount": "Elige de 2 a 10 personas.",
+    "threshold": "Hacen falta al menos 2 y como máximo tantas como personas elegiste.",
+    "recoveryVault": "Elige una caja fuerte.",
+    "recoveryTarget": "Elige quién recupera el acceso.",
+    "spokeInPerson": "Confirma que has hablado con la persona."
   },
   "error": {
     "password": "Contraseña incorrecta. Revísala y vuelve a intentarlo.",
@@ -212,7 +217,18 @@
     "failed": "No ha funcionado. Vuelve a intentarlo, por favor.",
     "rotationTooLarge": "Esta caja fuerte tiene demasiadas entradas para renovar sus claves en un solo paso. Ponte en contacto con el soporte.",
     "noFingerprint": "Compara primero el código de seguridad con la persona.",
-    "memberNoKeys": "Esta persona aún no ha configurado una caja fuerte."
+    "memberNoKeys": "Esta persona aún no ha configurado una caja fuerte.",
+    "trustees": "Elige de 2 a 10 personas distintas y cuántas de ellas hacen falta (al menos 2).",
+    "backupExists": "La clave de respaldo ya está configurada.",
+    "trusteeNoKeys": "Al menos una de las personas elegidas aún no ha configurado su caja fuerte. Primero debe hacerlo.",
+    "notTrustee": "Solo los fiduciarios de la clave de respaldo pueden hacerlo.",
+    "recoveryTarget": "Esta persona no puede recuperar la caja fuerte. Una caja personal solo vuelve a su dueño, una de cargo solo a un miembro.",
+    "noRecoveryShare": "Esta caja fuerte aún no tiene copia de emergencia para la clave de respaldo. Un miembro debe abrirla una vez.",
+    "ownRequest": "No puedes aprobar tu propia solicitud. Deben hacerlo otros fiduciarios.",
+    "alreadyApproved": "Ya has aprobado esta solicitud.",
+    "recoveryClosed": "Esta solicitud está cerrada o ha caducado.",
+    "spokeInPerson": "Confirma primero que has hablado con la persona.",
+    "notEnoughApprovals": "Aún faltan aprobaciones de otros fiduciarios."
   },
   "pending": {
     "bannerOne": "1 persona espera acceso a «{vault}».",
@@ -251,5 +267,44 @@
     "open": "Abrir caja fuerte",
     "later": "Más tarde",
     "done": "La entrega de la caja fuerte ha terminado."
+  },
+  "trustees": {
+    "title": "Fiduciarios de la caja fuerte",
+    "intro": "Si alguien pierde el acceso a una caja fuerte, los fiduciarios pueden devolvérselo juntos. Nadie puede abrir una caja fuerte solo.",
+    "trusteesLabel": "Fiduciarios",
+    "trusteesHelper": "De 2 a 10 personas que ya han configurado una caja fuerte.",
+    "thresholdLabel": "¿Cuántos hacen falta?",
+    "thresholdHelper": "Tantos fiduciarios deben aprobar juntos una recuperación.",
+    "save": "Configurar la clave de respaldo",
+    "done": "La clave de respaldo está configurada.",
+    "current": "Configurada: hacen falta {t} de {n} fiduciarios para una recuperación.",
+    "changeTitle": "Cambiar fiduciarios",
+    "changeIntro": "Para ello hace falta una solicitud tuya aprobada por suficientes fiduciarios. Cada caja fuerte recibe entonces una nueva clave de respaldo para la nueva lista.",
+    "changeNoSource": "Aún no tienes ninguna solicitud con suficientes aprobaciones.",
+    "changeSave": "Cambiar fiduciarios",
+    "changeDone": "Los fiduciarios se han cambiado."
+  },
+  "recovery": {
+    "listTitle": "Recuperaciones",
+    "request": "Recuperar caja fuerte",
+    "requestTitle": "Recuperar caja fuerte",
+    "vaultLabel": "Caja fuerte",
+    "targetLabel": "¿Quién recupera el acceso?",
+    "requestSave": "Enviar solicitud",
+    "requestDone": "Tu solicitud está enviada. Ahora otros fiduciarios deben aprobarla.",
+    "approveTitle": "Aprobar recuperación",
+    "approveText": "{requester} quiere que {target} recupere el acceso a la caja fuerte «{vault}».",
+    "spokeInPerson": "He hablado con la persona",
+    "spokeInPersonHelper": "Para una caja personal: habla antes con la persona, en persona o por teléfono.",
+    "approveSave": "Aprobar",
+    "approveDone": "Has aprobado la recuperación.",
+    "complete": "Completar",
+    "completeDone": "La caja fuerte se ha recuperado.",
+    "cancel": "Retirar",
+    "cancelDone": "La solicitud se ha retirado.",
+    "approvals": "{n} de {t} aprobaciones",
+    "line": "«{vault}» para {target}, solicitado por {requester}",
+    "empty": "No hay recuperaciones abiertas.",
+    "banner": "Recuperación en curso: {requester} quiere que {target} recupere el acceso a esta caja fuerte."
   }
 }

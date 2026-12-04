@@ -191,7 +191,12 @@
     "cardNumber": "Ce numéro de carte ne semble pas correct. Vérifie-le s'il te plaît.",
     "confirmNoKeys": "Cette personne n'a pas encore configuré de coffre-fort.",
     "confirmCompare": "Compare d'abord le code de sécurité.",
-    "confirmFingerprint": "Le code de sécurité est encore en cours de calcul."
+    "confirmFingerprint": "Le code de sécurité est encore en cours de calcul.",
+    "trusteeCount": "Choisis 2 à 10 personnes.",
+    "threshold": "Il en faut au moins 2 et au plus autant que de personnes choisies.",
+    "recoveryVault": "Choisis un coffre.",
+    "recoveryTarget": "Choisis qui retrouve l’accès.",
+    "spokeInPerson": "Confirme que tu as parlé avec la personne."
   },
   "error": {
     "password": "Mot de passe incorrect. Vérifie-le et réessaie.",
@@ -212,7 +217,18 @@
     "failed": "Cela n'a pas fonctionné. Réessaie s'il te plaît.",
     "rotationTooLarge": "Ce coffre-fort contient trop d'entrées pour renouveler ses clés en une seule étape. Merci de contacter le support.",
     "noFingerprint": "Compare d'abord le code de sécurité avec la personne.",
-    "memberNoKeys": "Cette personne n'a pas encore configuré de coffre-fort."
+    "memberNoKeys": "Cette personne n'a pas encore configuré de coffre-fort.",
+    "trustees": "Choisis 2 à 10 personnes différentes et combien d’entre elles il faut (au moins 2).",
+    "backupExists": "La clé de secours est déjà configurée.",
+    "trusteeNoKeys": "Au moins une des personnes choisies n’a pas encore configuré de coffre. Elle doit d’abord le faire.",
+    "notTrustee": "Seuls les fiduciaires de la clé de secours peuvent le faire.",
+    "recoveryTarget": "Cette personne ne peut pas récupérer le coffre. Un coffre personnel ne revient qu’à sa propriétaire ou son propriétaire, un coffre de fonction qu’à un membre.",
+    "noRecoveryShare": "Ce coffre n’a pas encore de copie de secours pour la clé de secours. Un membre doit l’ouvrir une fois.",
+    "ownRequest": "Tu ne peux pas approuver ta propre demande. D’autres fiduciaires doivent le faire.",
+    "alreadyApproved": "Tu as déjà approuvé cette demande.",
+    "recoveryClosed": "Cette demande est close ou a expiré.",
+    "spokeInPerson": "Confirme d’abord que tu as parlé avec la personne.",
+    "notEnoughApprovals": "Il manque encore des approbations d’autres fiduciaires."
   },
   "pending": {
     "bannerOne": "1 personne attend l'accès à «{vault}».",
@@ -251,5 +267,44 @@
     "open": "Ouvrir le coffre-fort",
     "later": "Plus tard",
     "done": "La remise du coffre-fort est terminée."
+  },
+  "trustees": {
+    "title": "Fiduciaires du coffre",
+    "intro": "Si quelqu’un perd l’accès à un coffre, les fiduciaires peuvent le lui rendre ensemble. Personne ne peut ouvrir un coffre seul.",
+    "trusteesLabel": "Fiduciaires",
+    "trusteesHelper": "2 à 10 personnes qui ont déjà configuré un coffre.",
+    "thresholdLabel": "Combien en faut-il ?",
+    "thresholdHelper": "Autant de fiduciaires doivent approuver ensemble une restauration.",
+    "save": "Configurer la clé de secours",
+    "done": "La clé de secours est configurée.",
+    "current": "Configurée : il faut {t} fiduciaires sur {n} pour une restauration.",
+    "changeTitle": "Changer les fiduciaires",
+    "changeIntro": "Il faut pour cela une de tes demandes approuvée par assez d’autres fiduciaires. Chaque coffre reçoit alors une nouvelle clé de secours pour la nouvelle liste.",
+    "changeNoSource": "Tu n’as encore aucune demande avec assez d’approbations.",
+    "changeSave": "Changer les fiduciaires",
+    "changeDone": "Les fiduciaires ont été changés."
+  },
+  "recovery": {
+    "listTitle": "Restaurations",
+    "request": "Restaurer un coffre",
+    "requestTitle": "Restaurer un coffre",
+    "vaultLabel": "Coffre",
+    "targetLabel": "Qui retrouve l’accès ?",
+    "requestSave": "Envoyer la demande",
+    "requestDone": "Ta demande est envoyée. D’autres fiduciaires doivent maintenant l’approuver.",
+    "approveTitle": "Approuver la restauration",
+    "approveText": "{requester} souhaite que {target} retrouve l’accès au coffre «{vault}».",
+    "spokeInPerson": "J’ai parlé avec la personne",
+    "spokeInPersonHelper": "Pour un coffre personnel : parle d’abord avec la personne, en face ou au téléphone.",
+    "approveSave": "Approuver",
+    "approveDone": "Tu as approuvé la restauration.",
+    "complete": "Terminer",
+    "completeDone": "Le coffre est restauré.",
+    "cancel": "Retirer",
+    "cancelDone": "La demande est retirée.",
+    "approvals": "{n} approbations sur {t}",
+    "line": "«{vault}» pour {target}, demandé par {requester}",
+    "empty": "Aucune restauration en cours.",
+    "banner": "Restauration en cours : {requester} souhaite que {target} retrouve l’accès à ce coffre."
   }
 }

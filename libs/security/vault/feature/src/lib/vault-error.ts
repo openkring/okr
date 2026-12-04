@@ -25,5 +25,26 @@ export const VAULT_ERROR_I18N = {
   rotationTooLarge: 'error_rotationTooLarge',
   noFingerprint: 'error_noFingerprint',
   memberNoKeys: 'error_memberNoKeys',
+  trustees: 'error_trustees',
+  backupExists: 'error_backupExists',
+  trusteeNoKeys: 'error_trusteeNoKeys',
+  notTrustee: 'error_notTrustee',
+  recoveryTarget: 'error_recoveryTarget',
+  noRecoveryShare: 'error_noRecoveryShare',
+  ownRequest: 'error_ownRequest',
+  alreadyApproved: 'error_alreadyApproved',
+  recoveryClosed: 'error_recoveryClosed',
+  spokeInPerson: 'error_spokeInPerson',
+  notEnoughApprovals: 'error_notEnoughApprovals',
   failed: 'error_failed',
 } as const satisfies Record<VaultError, keyof VaultI18n>;
+
+/** A refusal of a vault flow that is not a crypto error; the store shows its kind as lastError. */
+export class VaultRefusal extends Error {
+  constructor(public readonly kind: VaultError) {
+    super(kind);
+  }
+}
+
+/** A lock (or another person's sign-in) overtook a running flow: its result is thrown away, no error shown. */
+export class VaultSuperseded extends Error {}

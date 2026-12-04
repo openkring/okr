@@ -191,7 +191,12 @@
     "cardNumber": "Diese Kartennummer scheint nicht zu stimmen. Prüfe sie bitte.",
     "confirmNoKeys": "Diese Person hat noch keinen Tresor eingerichtet.",
     "confirmCompare": "Vergleiche zuerst den Sicherheitscode.",
-    "confirmFingerprint": "Der Sicherheitscode wird noch berechnet."
+    "confirmFingerprint": "Der Sicherheitscode wird noch berechnet.",
+    "trusteeCount": "Wähle 2 bis 10 Personen.",
+    "threshold": "Es braucht mindestens 2 und höchstens so viele, wie du Personen gewählt hast.",
+    "recoveryVault": "Wähle einen Tresor.",
+    "recoveryTarget": "Wähle, wer wieder Zugang bekommt.",
+    "spokeInPerson": "Bestätige, dass du mit der Person gesprochen hast."
   },
   "error": {
     "password": "Passwort falsch. Prüfe es und versuche es nochmals.",
@@ -212,7 +217,18 @@
     "failed": "Das hat nicht geklappt. Bitte versuche es nochmals.",
     "rotationTooLarge": "Dieser Tresor hat zu viele Einträge, um seine Schlüssel in einem Schritt zu erneuern. Bitte melde dich beim Support.",
     "noFingerprint": "Vergleiche zuerst den Sicherheitscode mit der Person.",
-    "memberNoKeys": "Diese Person hat noch keinen Tresor eingerichtet."
+    "memberNoKeys": "Diese Person hat noch keinen Tresor eingerichtet.",
+    "trustees": "Wähle 2 bis 10 verschiedene Personen und wie viele von ihnen es braucht (mindestens 2).",
+    "backupExists": "Der Backup-Schlüssel ist schon eingerichtet.",
+    "trusteeNoKeys": "Mindestens eine gewählte Person hat noch keinen Tresor eingerichtet. Sie muss das zuerst tun.",
+    "notTrustee": "Das dürfen nur Treuhänderinnen und Treuhänder des Backup-Schlüssels.",
+    "recoveryTarget": "Diese Person kann den Tresor nicht zurückbekommen. Ein persönlicher Tresor geht nur an seine Besitzerin oder seinen Besitzer, ein Amts-Tresor nur an ein Mitglied.",
+    "noRecoveryShare": "Dieser Tresor hat noch keine Notfall-Kopie für den Backup-Schlüssel. Ein Mitglied muss ihn einmal öffnen.",
+    "ownRequest": "Deine eigene Anfrage kannst du nicht freigeben. Das müssen andere Treuhänder tun.",
+    "alreadyApproved": "Du hast diese Anfrage schon freigegeben.",
+    "recoveryClosed": "Diese Anfrage ist abgeschlossen oder abgelaufen.",
+    "spokeInPerson": "Bestätige zuerst, dass du mit der Person gesprochen hast.",
+    "notEnoughApprovals": "Es fehlen noch Freigaben anderer Treuhänder."
   },
   "pending": {
     "bannerOne": "1 Person wartet auf Zugang zu «{vault}».",
@@ -251,5 +267,44 @@
     "open": "Zum Tresor",
     "later": "Später",
     "done": "Die Übergabe des Tresors ist abgeschlossen."
+  },
+  "trustees": {
+    "title": "Tresor-Treuhänder",
+    "intro": "Wenn jemand den Zugang zu einem Tresor verliert, können die Treuhänder ihn gemeinsam zurückgeben. Keine Person allein kann einen Tresor öffnen.",
+    "trusteesLabel": "Treuhänder",
+    "trusteesHelper": "2 bis 10 Personen, die schon einen Tresor eingerichtet haben.",
+    "thresholdLabel": "Wie viele braucht es?",
+    "thresholdHelper": "So viele Treuhänder müssen eine Wiederherstellung gemeinsam freigeben.",
+    "save": "Backup-Schlüssel einrichten",
+    "done": "Der Backup-Schlüssel ist eingerichtet.",
+    "current": "Eingerichtet: {t} von {n} Treuhändern braucht es für eine Wiederherstellung.",
+    "changeTitle": "Treuhänder ändern",
+    "changeIntro": "Dafür braucht es eine Anfrage von dir, die genug andere Treuhänder freigegeben haben. Dann bekommt jeder Tresor einen neuen Backup-Schlüssel für die neue Liste.",
+    "changeNoSource": "Du hast noch keine Anfrage mit genug Freigaben.",
+    "changeSave": "Treuhänder ändern",
+    "changeDone": "Die Treuhänder sind geändert."
+  },
+  "recovery": {
+    "listTitle": "Wiederherstellungen",
+    "request": "Tresor wiederherstellen",
+    "requestTitle": "Tresor wiederherstellen",
+    "vaultLabel": "Tresor",
+    "targetLabel": "Wer bekommt wieder Zugang?",
+    "requestSave": "Anfrage stellen",
+    "requestDone": "Deine Anfrage ist gestellt. Jetzt müssen andere Treuhänder sie freigeben.",
+    "approveTitle": "Wiederherstellung freigeben",
+    "approveText": "{requester} möchte, dass {target} wieder Zugang zum Tresor «{vault}» bekommt.",
+    "spokeInPerson": "Ich habe mit der Person gesprochen",
+    "spokeInPersonHelper": "Bei einem persönlichen Tresor: Sprich vorher persönlich oder am Telefon mit der Person.",
+    "approveSave": "Freigeben",
+    "approveDone": "Du hast die Wiederherstellung freigegeben.",
+    "complete": "Abschliessen",
+    "completeDone": "Der Tresor ist wiederhergestellt.",
+    "cancel": "Zurückziehen",
+    "cancelDone": "Die Anfrage ist zurückgezogen.",
+    "approvals": "{n} von {t} Freigaben",
+    "line": "«{vault}» für {target}, angefragt von {requester}",
+    "empty": "Keine offenen Wiederherstellungen.",
+    "banner": "Wiederherstellung läuft: {requester} möchte, dass {target} wieder Zugang zu diesem Tresor bekommt."
   }
 }
