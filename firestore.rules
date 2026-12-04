@@ -2217,12 +2217,23 @@ service cloud.firestore {
     // A trustee appends exactly one approval of their own (never the requester's), only while the request is
     // open, everything else unchanged. The requester may cancel an open request. done / expired are set by
     // functions only; done, expired and cancelled are final.
+    // The caller has not approved yet. Rules cannot map over a list of maps, so the check is unrolled for at
+    // most 10 approvals (neither the model nor spec 7.1 caps the trustee count; 10 is this rule's own bound,
+    // enforced by `n < 10` in recoveryUpdateOk). Task 9 counts distinct approvers as well.
+    function notApprovedYet(a, pk, n) {
+      return (n <= 0 || a[0].trusteePersonKey != pk) && (n <= 1 || a[1].trusteePersonKey != pk)
+        && (n <= 2 || a[2].trusteePersonKey != pk) && (n <= 3 || a[3].trusteePersonKey != pk)
+        && (n <= 4 || a[4].trusteePersonKey != pk) && (n <= 5 || a[5].trusteePersonKey != pk)
+        && (n <= 6 || a[6].trusteePersonKey != pk) && (n <= 7 || a[7].trusteePersonKey != pk)
+        && (n <= 8 || a[8].trusteePersonKey != pk) && (n <= 9 || a[9].trusteePersonKey != pk);
+    }
     function recoveryUpdateOk(before, after) {
       let pk = callerPersonKey();
       let n = before.approvals.size();
       let changed = after.diff(before).affectedKeys();
       return before.state == 'open' && isVaultTrustee(before)
         && ((changed.hasOnly(['approvals']) && pk != before.requestedBy
+              && n < 10 && notApprovedYet(before.approvals, pk, n)
               && after.approvals.size() == n + 1 && (n == 0 || after.approvals[0:n] == before.approvals)
               && after.approvals[n].trusteePersonKey == pk)
             || (changed.hasOnly(['state']) && pk == before.requestedBy && after.state == 'cancelled'));
