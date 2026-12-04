@@ -167,6 +167,24 @@ describe('UhuLibraryService', () => {
     expect(fields.updatedAt).toMatch(STAMP);
   });
 
+  it('archive of an entry in review also sends state draft, so it leaves the moderators queue', async () => {
+    await service.archive(entry({ okey: 'e1', state: 'review' }));
+    const fields = firestore.updateFields.mock.calls[0][2];
+    expect(Object.keys(fields).sort()).toEqual(['isArchived', 'state', 'updatedAt']);
+    expect(fields.state).toBe('draft');
+  });
+
+  it('archive of a published entry leaves the state alone', async () => {
+    await service.archive(entry({ okey: 'e1', state: 'published' }));
+    expect(Object.keys(firestore.updateFields.mock.calls[0][2]).sort()).toEqual(['isArchived', 'updatedAt']);
+  });
+
+  it('listInReview drops an entry that was archived while in review', async () => {
+    firestore.searchData.mockReturnValueOnce(of([entry({ okey: 'a', state: 'review' }), entry({ okey: 'b', state: 'review', isArchived: true })]));
+    const result = await new Promise<UhuLibraryEntryModel[]>((resolve) => service.listInReview().subscribe(resolve));
+    expect(result.map((e) => e.okey)).toEqual(['a']);
+  });
+
   it('archive throws when the write was refused', async () => {
     firestore.updateFields.mockResolvedValueOnce(undefined as unknown as string);
     await expect(service.archive(entry({ okey: 'e1' }))).rejects.toThrow();

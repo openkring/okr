@@ -25,7 +25,7 @@ export type UhuModerationSegment = 'reports' | 'review' | 'moderation';
  * Segments:
  * - «Meldungen»: the open reports (`UhuModerationList`), «Ausblenden» / «Verwerfen».
  * - «Zur Prüfung»: entries submitted for review; «Freigeben» publishes, «Zurückgeben» returns the entry as draft with
- *   a note (`UhuRejectModal`).
+ *   a note (`UhuRejectModal`). A moderator's own entries show no buttons (only the operator reviews their own).
  * - «Moderation» (operator only): the moderators of every club (add from the 1LS helpers, remove), and the partner mark
  *   of a helper. The operator moderates implicitly and is never in that list; the segment says so.
  */
@@ -82,18 +82,20 @@ export type UhuModerationSegment = 'reports' | 'review' | 'moderation';
             } @else {
               @for (entry of store.reviewQueue(); track entry.okey) {
                 <okr-uhu-library-entry-view [entry]="entry" [i18n]="store.i18n" [topicLabels]="store.topicLabelMap()" />
-                <ion-card>
-                  <ion-card-content class="entry-actions">
-                    <ion-button (click)="store.approve(entry)">
-                      <ion-icon slot="start" src="{{ 'checkmark' | svgIcon }}" />
-                      <ion-label>{{ store.i18n.moderation_approve() }}</ion-label>
-                    </ion-button>
-                    <ion-button fill="outline" color="warning" (click)="reject(entry)">
-                      <ion-icon slot="start" src="{{ 'undo' | svgIcon }}" />
-                      <ion-label>{{ store.i18n.moderation_reject() }}</ion-label>
-                    </ion-button>
-                  </ion-card-content>
-                </ion-card>
+                @if (canReview(entry)) {
+                  <ion-card>
+                    <ion-card-content class="entry-actions">
+                      <ion-button (click)="store.approve(entry)">
+                        <ion-icon slot="start" src="{{ 'checkmark' | svgIcon }}" />
+                        <ion-label>{{ store.i18n.moderation_approve() }}</ion-label>
+                      </ion-button>
+                      <ion-button fill="outline" color="warning" (click)="reject(entry)">
+                        <ion-icon slot="start" src="{{ 'undo' | svgIcon }}" />
+                        <ion-label>{{ store.i18n.moderation_reject() }}</ion-label>
+                      </ion-button>
+                    </ion-card-content>
+                  </ion-card>
+                }
               }
             }
           }
@@ -172,6 +174,11 @@ export class UhuModerationPage {
 
   protected partnerLabel(helper: UhuHelperModel): string {
     return fill(this.store.i18n.helper_partner(), { name: helper.partnerName ?? '' });
+  }
+
+  /** A volunteer moderator does not review their own entry (the callable refuses it); the operator may. */
+  protected canReview(entry: UhuLibraryEntryModel): boolean {
+    return this.store.isOperator() || entry.authorPersonKey !== this.store.personKey();
   }
 
   /** «Zurückgeben»: the note modal, then the review callable (the entry goes back to its author as draft). */

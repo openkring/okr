@@ -2,7 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Spec 1.188 Task 7: no UHU callable writes `users`. Reading it (the caller gate, a person's club) is fine.
+// Spec 1.188 Task 7: no UHU callable writes `users`, except setUhuModerator (Q4, operator-only; see the second
+// describe). Reading it (the caller gate, a person's club) is fine. A batched write goes through `batch.update`, which
+// this guard does not match, so the second describe pins moderators.ts to the one field.
 describe('uhu functions never write users', () => {
   const dir = __dirname;
   const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));

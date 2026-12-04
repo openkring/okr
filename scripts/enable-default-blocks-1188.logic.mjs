@@ -43,3 +43,15 @@ export function planTenant(catalogue, tenant) {
   const enable = roots.filter((id) => closureOf(id).some((x) => add.includes(x)));
   return { id: tenant.id, action: 'enable', reason: `adds ${add.join(', ')}`, add, enable };
 }
+
+/**
+ * The end-of-run tally of `--apply`: `results` is one `{ id, status: 'done' | 'failed' | 'skipped' }` per tenant.
+ * `exitCode` is 1 when any tenant failed, so a half-applied run is never reported as a success.
+ */
+export function summarize(results) {
+  const ids = (status) => results.filter((r) => r.status === status).map((r) => r.id);
+  const done = ids('done');
+  const failed = ids('failed');
+  const skipped = ids('skipped');
+  return { done, failed, skipped, exitCode: failed.length > 0 ? 1 : 0 };
+}

@@ -40,4 +40,27 @@ describe('onUhuReportCreated', () => {
     await handleUhuReportCreated({ params: { id: 'r1' }, data: { data: () => ({ target: 'helper' }) } });
     expect(vi.mocked(pushToPersons).mock.calls.map((c) => c[0])).toEqual([['m1P']]);
   });
+
+  it('one tenant whose push throws does not skip the others, and is not reported as «no moderator»', async () => {
+    const { logger } = await import('firebase-functions/v2');
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.mocked(pushToPersons).mockImplementation(async (_keys, payload) => {
+      if (payload.tenantId === 'bka') throw new Error('fcm down');
+      return { recipients: 1, sent: 1, failed: 0 };
+    });
+    await handleUhuReportCreated({ params: { id: 'r1' }, data: { data: () => ({ target: 'entry' }) } });
+    expect(vi.mocked(pushToPersons).mock.calls.map((c) => c[1].tenantId).sort()).toEqual(['bka', 'scs']);
+    expect(warn.mock.calls.map((c) => String(c[0])).join('\n')).not.toContain('no moderator');
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('push failed for tenant bka'))).toBe(true);
+    warn.mockRestore();
+    vi.mocked(pushToPersons).mockReset();
+    vi.mocked(pushToPersons).mockResolvedValue({ recipients: 1, sent: 1, failed: 0 });
+  });
+
+  it('mails only the operator admins, not a plain moderator', async () => {
+    const { sendMarketplaceMail } = await import('../marketplace/mail');
+    vi.mocked(sendMarketplaceMail).mockClear();
+    await handleUhuReportCreated({ params: { id: 'r1' }, data: { data: () => ({ target: 'entry' }) } });
+    expect(vi.mocked(sendMarketplaceMail).mock.calls.map((c) => c[2].to)).toEqual(['opP@x.test']);
+  });
 });

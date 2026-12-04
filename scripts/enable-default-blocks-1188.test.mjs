@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { defaultOnBlockIds, parseArgs, planTenant } from './enable-default-blocks-1188.logic.mjs';
+import { defaultOnBlockIds, parseArgs, planTenant, summarize } from './enable-default-blocks-1188.logic.mjs';
 
 const block = (id, extra = {}) => ({ id, dependsOn: [], menu: [], ...extra });
 const CAT = [block('auth', { core: true }), block('calevent'), block('chat'), block('uhu', { defaultOn: true, dependsOn: ['chat'] })];
@@ -50,4 +50,12 @@ test('real catalogue: uhu is default-on and brings chat', async () => {
   const { FEATURE_BLOCKS } = await jiti.import(new URL('../libs/tenant/util/src/lib/feature-blocks.ts', import.meta.url).pathname);
   const ids = defaultOnBlockIds(FEATURE_BLOCKS);
   assert.ok(ids.includes('uhu') && ids.includes('chat'));
+});
+
+test('summarize: tallies done / failed / skipped and fails the exit code on any failure', () => {
+  const ok = summarize([{ id: 'a', status: 'done' }, { id: 'b', status: 'skipped' }]);
+  assert.deepEqual([ok.done, ok.failed, ok.skipped, ok.exitCode], [['a'], [], ['b'], 0]);
+  const bad = summarize([{ id: 'a', status: 'done' }, { id: 'b', status: 'failed' }, { id: 'c', status: 'done' }]);
+  assert.deepEqual(bad.failed, ['b']);
+  assert.equal(bad.exitCode, 1);
 });

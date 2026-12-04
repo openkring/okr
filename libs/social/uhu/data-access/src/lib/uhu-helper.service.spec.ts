@@ -60,6 +60,17 @@ describe('UhuHelperService.save', () => {
     expect(data).not.toHaveProperty('okey');
   });
 
+  it('never sends the operator-set partner mark, on create or update', async () => {
+    const h = Object.assign(helper('1ls', []), { partnerKey: 'pa', partnerName: 'Partner AG' });
+    await service.save(h, undefined);
+    expect(firestore.createObject.mock.calls[0][2]).not.toHaveProperty('partnerKey');
+    expect(firestore.createObject.mock.calls[0][2]).not.toHaveProperty('partnerName');
+    firestore.readObjectStrict.mockResolvedValueOnce(helper('1ls', ['uhu']));
+    await service.save(h, undefined);
+    expect(firestore.updateObject.mock.calls[0][2]).not.toHaveProperty('partnerKey');
+    expect(firestore.updateObject.mock.calls[0][2]).not.toHaveProperty('partnerName');
+  });
+
   it('updates an existing profile instead of overwriting it, without counters', async () => {
     firestore.readObjectStrict.mockResolvedValueOnce(helper('1ls', ['uhu']));
     await service.save(helper('1ls', []), undefined);

@@ -2,7 +2,8 @@
 //
 // reviewUhuEntry (spec 1.188, owner decision Q2): a moderator approves or returns an entry the author submitted
 // for review. Approve is the ONLY place that sets `published` / `publishedAt` (the rules forbid clients both);
-// reject sets `draft` + `reviewNote` (≤ 500). Only an entry in `review` may be reviewed. One transaction; the
+// reject sets `draft` + `reviewNote` (≤ 500). Only a non-archived entry in `review` may be reviewed, and not by
+// its own author unless that is the operator (`ownEntry`). One transaction; the
 // author's push comes after the commit and is best effort.
 
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
@@ -14,13 +15,13 @@ import { UHU_REVIEW_NOTE_MAX } from '@okr/social-uhu-util';
 
 import { checkRateLimit } from '../matrix-simple/shared';
 import { pushToPersons } from '../srv/push';
-import { bestEffort, checkUhuModerator, readKey, readText, REGION, tenantOfPerson, uhuLibraryEntryPath } from './shared';
+import { bestEffort, checkUhuModeratorCaller, readKey, readText, REGION, tenantOfPerson, uhuLibraryEntryPath } from './shared';
 
 const FN = 'reviewUhuEntry';
 
 export async function handleReviewUhuEntry(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
-  const uid = await checkUhuModerator(request, FN);
-  checkRateLimit(uid, FN, 30);
+  const caller = await checkUhuModeratorCaller(request, FN);
+  checkRateLimit(caller.uid, FN, 30);
 
   const data = (request.data ?? {}) as Record<string, unknown>;
   const key = readKey(data['key'], 'key');
@@ -34,6 +35,10 @@ export async function handleReviewUhuEntry(request: CallableRequest<Record<strin
     const e = (await tx.get(ref)).data();
     if (!e) throw new HttpsError('not-found', 'Entry not found.');
     if (e['state'] !== 'review') throw new HttpsError('failed-precondition', 'notInReview');
+    // an entry its author removed while in review is gone: approving it would publish deleted content
+    if (e['isArchived'] === true) throw new HttpsError('failed-precondition', 'notInReview');
+    // a volunteer moderator never reviews their own entry (ruling R6); the operator may
+    if (!caller.isOperator && caller.personKey && e['authorPersonKey'] === caller.personKey) throw new HttpsError('failed-precondition', 'ownEntry');
     if (action === 'approve') tx.update(ref, { state: 'published', publishedAt: zurichStoreDateTime(), reviewNote: '' });
     else tx.update(ref, { state: 'draft', reviewNote: note });
     return e;

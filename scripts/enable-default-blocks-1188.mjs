@@ -31,7 +31,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { parseArgs, planTenant } from './enable-default-blocks-1188.logic.mjs';
+import { parseArgs, planTenant, summarize } from './enable-default-blocks-1188.logic.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = parseArgs(process.argv.slice(2));
@@ -60,6 +60,7 @@ const { build } = await import('esbuild');
 // Inside the repo (git-ignored node_modules), so the bundle's external imports resolve to the root node_modules.
 const cache = path.join(ROOT, 'node_modules', '.cache');
 mkdirSync(cache, { recursive: true });
+const results = [];
 const dir = mkdtempSync(path.join(cache, 'enable-default-blocks-'));
 try {
   const outfile = path.join(dir, 'apply-selection.mjs');
@@ -70,11 +71,23 @@ try {
     external: ['firebase-admin', 'firebase-admin/*', 'firebase-functions', 'firebase-functions/*'],
   });
   const { applySelection } = await import(pathToFileURL(outfile).href);
-  for (const p of plans.filter((x) => x.action === 'enable')) {
-    const { withheld } = await applySelection(db, FEATURE_BLOCKS, p.id, 'script:enable-default-blocks-1188', { enable: p.enable, disable: [] });
-    console.log(`enabled ${p.enable.join(', ')} on ${p.id}${withheld.length ? ` (withheld by rollout: ${withheld.join(', ')})` : ''}`);
+  // one tenant failing must not stop the others; every failure is listed at the end and sets the exit code
+  for (const p of plans) {
+    if (p.action !== 'enable') { results.push({ id: p.id, status: 'skipped' }); continue; }
+    try {
+      const { withheld } = await applySelection(db, FEATURE_BLOCKS, p.id, 'script:enable-default-blocks-1188', { enable: p.enable, disable: [] });
+      console.log(`enabled ${p.enable.join(', ')} on ${p.id}${withheld.length ? ` (withheld by rollout: ${withheld.join(', ')})` : ''}`);
+      results.push({ id: p.id, status: 'done' });
+    } catch (err) {
+      console.error(`FAILED ${p.id}: ${err instanceof Error ? err.message : err}`);
+      results.push({ id: p.id, status: 'failed' });
+    }
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
-console.log('\nDone. Re-run without --apply: every line must read SKIP.');
+const summary = summarize(results);
+console.log(`\nSummary: ${summary.done.length} done, ${summary.failed.length} failed, ${summary.skipped.length} skipped.`);
+if (summary.failed.length) console.error(`Failed tenants (fix and re-run; done ones are skipped): ${summary.failed.join(', ')}`);
+console.log('Re-run without --apply to check: tenants withheld by a rollout stay listed as ENABLE until the rollout includes them.');
+process.exitCode = summary.exitCode;

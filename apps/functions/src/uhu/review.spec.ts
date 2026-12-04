@@ -15,8 +15,13 @@ const seed = (): Store => ({
   'users/mod': { tenants: ['scs'], personKey: 'modP', roles: { uhuModerator: true } },
   'users/tenantAdmin': { tenants: ['scs'], personKey: 'adm', roles: { admin: true } },
   'users/author': { tenants: ['scs'], personKey: 'authP' },
+  'users/modAuthor': { tenants: ['scs'], personKey: 'modAuthP', roles: { uhuModerator: true } },
+  'users/opAuthor': { tenants: ['bka'], personKey: 'opAuthP', roles: { admin: true } },
   'uhu-library/e1': { tenants: ['uhu'], state: 'review', title: 'Rudern lernen', authorPersonKey: 'authP', publishedAt: '', reviewNote: 'alt' },
   'uhu-library/e2': { tenants: ['uhu'], state: 'draft', title: 'Entwurf', authorPersonKey: 'authP' },
+  'uhu-library/e4': { tenants: ['uhu'], state: 'review', title: 'Entfernt', authorPersonKey: 'authP', isArchived: true },
+  'uhu-library/e5': { tenants: ['uhu'], state: 'review', title: 'Eigener', authorPersonKey: 'modAuthP' },
+  'uhu-library/e6': { tenants: ['uhu'], state: 'review', title: 'Operator', authorPersonKey: 'opAuthP' },
   'uhu-library/e3': { tenants: ['uhu'], state: 'hidden', title: 'Versteckt', authorPersonKey: 'authP' },
 });
 const review = (uid: string, data: Record<string, unknown>) => handleReviewUhuEntry({ auth: { uid }, data } as never);
@@ -82,5 +87,31 @@ describe('reviewUhuEntry', () => {
     vi.mocked(pushToPersons).mockRejectedValueOnce(new Error('fcm down'));
     expect(await review('mod', { key: 'e1', action: 'approve' })).toEqual({ ok: true });
     expect(store['uhu-library/e1']['state']).toBe('published');
+  });
+
+  it('refuses an archived entry in review (removed by its author): nothing is published, nobody is pushed', async () => {
+    expect((await refusal(review('mod', { key: 'e4', action: 'approve' }))).code).toBe('failed-precondition');
+    expect((await refusal(review('mod', { key: 'e4', action: 'reject', note: 'x' }))).code).toBe('failed-precondition');
+    expect(store['uhu-library/e4']['state']).toBe('review');
+    expect(pushToPersons).not.toHaveBeenCalled();
+  });
+
+  describe('own entries (ruling R6)', () => {
+    it('a volunteer moderator may neither approve nor return their own entry', async () => {
+      expect((await refusal(review('modAuthor', { key: 'e5', action: 'approve' }))).code).toBe('failed-precondition');
+      expect((await refusal(review('modAuthor', { key: 'e5', action: 'reject', note: 'n' }))).code).toBe('failed-precondition');
+      expect(store['uhu-library/e5']['state']).toBe('review');
+      expect(pushToPersons).not.toHaveBeenCalled();
+    });
+
+    it('the operator may approve their own entry', async () => {
+      expect(await review('opAuthor', { key: 'e6', action: 'approve' })).toEqual({ ok: true });
+      expect(store['uhu-library/e6']['state']).toBe('published');
+    });
+
+    it('another moderator may approve a moderator entry', async () => {
+      expect(await review('mod', { key: 'e5', action: 'approve' })).toEqual({ ok: true });
+      expect(store['uhu-library/e5']['state']).toBe('published');
+    });
   });
 });

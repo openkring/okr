@@ -2,10 +2,11 @@
 //
 // «Users help users» (UHU, spec 1.188): the caller gate and the small helpers every UHU callable shares.
 // The callables are the only writers of requests (create, accept), the thanks counter, the rating queue and
-// moderation; the Admin SDK bypasses the rules, so the checks here ARE the enforcement. None of them writes
-// `users` (guarded by a spec).
+// moderation; the Admin SDK bypasses the rules, so the checks here ARE the enforcement. Only setUhuModerator
+// (operator-only) writes `users`, and only `roles.uhuModerator` (guarded by a spec).
 
 import { HttpsError } from 'firebase-functions/v2/https';
+import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import type { CallableRequest } from 'firebase-functions/v2/https';
@@ -47,15 +48,27 @@ export function isUhuModeratorUserData(userData: Record<string, unknown> | undef
   return typeof roles === 'object' && roles !== null && !Array.isArray(roles) && (roles as Record<string, unknown>)['uhuModerator'] === true;
 }
 
-/** Authorizes a moderator callable (moderateUhu, reviewUhuEntry): `unauthenticated` / `permission-denied`. Returns the uid. */
-export async function checkUhuModerator(request: Pick<CallableRequest, 'auth'>, fn: string): Promise<string> {
+/** A UHU moderator caller: the uid, their linked person ('' when none) and whether they are the operator. */
+export interface UhuModeratorCaller {
+  uid: string;
+  personKey: string;
+  isOperator: boolean;
+}
+
+/** Authorizes a moderator callable (moderateUhu, reviewUhuEntry): `unauthenticated` / `permission-denied`. Returns the caller. */
+export async function checkUhuModeratorCaller(request: Pick<CallableRequest, 'auth'>, fn: string): Promise<UhuModeratorCaller> {
   const uid = requireAuthUid(request);
   const user = (await getFirestore().collection('users').doc(uid).get()).data();
   if (!isUhuModeratorUserData(user)) {
-    console.warn(`${fn}: user ${uid} is not a UHU moderator`);
+    logger.warn(`${fn}: user ${uid} is not a UHU moderator`);
     throw new HttpsError('permission-denied', 'Nur für die Moderation.');
   }
-  return uid;
+  return { uid, personKey: typeof user?.['personKey'] === 'string' ? user['personKey'] : '', isOperator: isOperatorUserData(user) };
+}
+
+/** Authorizes a moderator callable (moderateUhu): returns the uid. */
+export async function checkUhuModerator(request: Pick<CallableRequest, 'auth'>, fn: string): Promise<string> {
+  return (await checkUhuModeratorCaller(request, fn)).uid;
 }
 
 /** The authenticated uid, or `unauthenticated`. */

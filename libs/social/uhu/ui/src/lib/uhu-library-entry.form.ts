@@ -49,7 +49,7 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
                 <ion-col size="12" size-md="6">
                   <ion-label class="segment-label">{{ i18n().entry_state_label() }}</ion-label>
                   <ion-segment [value]="state()" [disabled]="isReadOnly()" (ionChange)="onStateChange($any($event).detail.value)">
-                    <ion-segment-button value="draft">{{ i18n().entry_state_draft() }}</ion-segment-button>
+                    <ion-segment-button value="draft" [disabled]="storedStatus() === 'published'">{{ i18n().entry_state_draft() }}</ion-segment-button>
                     <ion-segment-button value="review">{{ i18n().entry_submit() }}</ion-segment-button>
                   </ion-segment>
                 </ion-col>
@@ -162,7 +162,8 @@ export class UhuLibraryEntryForm {
   protected readonly kind = computed<UhuEntryKind>(() => this.formData()?.kind ?? 'guide');
   /**
    * The author chooses «Entwurf» or «Zur Prüfung einreichen» (spec 1.188 Q4): only a moderator publishes. A published
-   * entry shows as `review`, because a content edit sends it back to review (the service saves it so).
+   * entry shows as `review`, because a content edit sends it back to review (the service saves it so); «Entwurf» is
+   * disabled for it, as the service would send it to review anyway.
    */
   protected readonly state = computed<UhuEntryState>(() => (this.formData()?.state === 'draft' ? 'draft' : 'review'));
   /**

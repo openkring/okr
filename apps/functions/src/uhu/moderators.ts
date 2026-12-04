@@ -25,9 +25,11 @@ export async function handleSetUhuModerator(request: CallableRequest<Record<stri
 
   const snap = await getFirestore().collection('users').where('personKey', '==', personKey).get();
   if (snap.docs.length === 0) throw new HttpsError('not-found', 'No user for this person.');
-  await Promise.all(snap.docs.map((d) => (d.ref as { update(data: Record<string, unknown>): Promise<unknown> }).update({
-    'roles.uhuModerator': data['on'] ? true : FieldValue.delete(),
-  })));
+  // one atomic batch: a person with several users docs is never left half-granted
+  const db = getFirestore();
+  const batch = db.batch();
+  for (const d of snap.docs) batch.update(d.ref, { 'roles.uhuModerator': data['on'] ? true : FieldValue.delete() });
+  await batch.commit();
   return { ok: true };
 }
 

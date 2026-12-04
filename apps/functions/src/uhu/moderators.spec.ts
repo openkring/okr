@@ -53,6 +53,17 @@ describe('setUhuModerator', () => {
     expect(store['users/target']['roles']).toEqual({ member: true, uhuModerator: true });
   });
 
+  it('writes every users doc of a person with two docs, in one batch', async () => {
+    store['users/target2'] = { tenants: ['kwa'], personKey: 'tgtP', roles: { admin: true } };
+    const db = fakeDb(store);
+    const batchSpy = vi.spyOn(db, 'batch');
+    vi.mocked(getFirestore).mockReturnValue(db);
+    expect(await setMod('op', { personKey: 'tgtP', on: true })).toEqual({ ok: true });
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+    expect(store['users/target']['roles']).toEqual({ member: true, uhuModerator: true });
+    expect(store['users/target2']['roles']).toEqual({ admin: true, uhuModerator: true });
+  });
+
   it('on:false deletes the field instead of writing false', async () => {
     expect(await setMod('op', { personKey: 'modP', on: false })).toEqual({ ok: true });
     expect(store['users/mod']['roles']).toEqual({});

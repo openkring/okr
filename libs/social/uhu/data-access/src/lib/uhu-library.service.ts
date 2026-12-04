@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { UhuLibraryCollection, UhuLibraryEntryModel } from '@okr/shared-models';
@@ -26,8 +26,9 @@ export class UhuLibraryService {
   }
 
   /**
-   * The review queue (moderators only; the rules deny anyone else): entries a helper submitted, oldest edit last.
-   * Needs the composite index tenants (array-contains) + state + updatedAt desc.
+   * The review queue (moderators only; the rules deny anyone else): entries a helper submitted, last edit first.
+   * Needs the composite index tenants (array-contains) + state + updatedAt desc. An entry its author removed
+   * (archived) while in review is dropped here, not in the query, so the index stays as it is.
    */
   public listInReview(): Observable<UhuLibraryEntryModel[]> {
     return this.firestoreService.searchData<UhuLibraryEntryModel>(
@@ -38,7 +39,7 @@ export class UhuLibraryService {
       ],
       'updatedAt',
       'desc',
-    );
+    ).pipe(map((entries) => entries.filter((e) => e.isArchived !== true)));
   }
 
   /** The author's own entries (drafts and archived ones included), last edited first. */
@@ -116,15 +117,16 @@ export class UhuLibraryService {
   }
 
   /**
-   * Withdraw (take down). `updateFields` is a plain `updateDoc` of exactly the given fields, so only
-   * `isArchived` and `updatedAt` are sent, which the rules' withdraw branch allows. `updateFields` swallows a
+   * Withdraw (take down). `updateFields` is a plain `updateDoc` of exactly the given fields: `isArchived` and
+   * `updatedAt`, plus `state: 'draft'` for an entry in review (so it cannot stay in the moderators' queue); all of
+   * them are allowed by the rules' withdraw branch (`uhuLibraryWithdrawOk`: review → draft). `updateFields` swallows a
    * denial (showing `errorMessage` as its toast) and returns undefined; that is thrown here, so the caller knows
    * the entry is still there and stays on the page.
    * @param errorMessage an already resolved, friendly message for the failure toast
    */
   public async archive(entry: UhuLibraryEntryModel, errorMessage?: string): Promise<void> {
     const key = await this.firestoreService.updateFields(UhuLibraryCollection, entry.okey,
-      { isArchived: true, updatedAt: zurichStoreDateTime() }, errorMessage);
+      { isArchived: true, updatedAt: zurichStoreDateTime(), ...(entry.state === 'review' ? { state: 'draft' } : {}) }, errorMessage);
     if (key === undefined) throw new Error(`UhuLibraryService.archive: ${entry.okey} was not removed`);
   }
 }

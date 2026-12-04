@@ -73,8 +73,10 @@ export class UhuHelperService {
     const club = helper.level === '2ls' ? tenantId : (clubTenant || currentUser?.tenants?.[0] || '');
     const normalized = applyClubVisibility(
       normalizeHelper({ ...helper, tenants: [helper.level === '2ls' ? tenantId : UHU_TENANT] }), club, clubName);
-    const { okey: _okey, thanksCount: _t, ratingCount: _c, ratingSum: _s, ...data } = normalized;
-    void _okey; void _t; void _c; void _s;
+    // the partner mark is the operator's (setUhuHelperPartner): never sent, so a mark set meanwhile is neither
+    // overwritten nor makes the save denied (the rules' uhuPartnerUnchanged / uhuPartnerUnset read absent as '')
+    const { okey: _okey, thanksCount: _t, ratingCount: _c, ratingSum: _s, partnerKey: _pk, partnerName: _pn, ...data } = normalized;
+    void _okey; void _t; void _c; void _s; void _pk; void _pn;
     // Strict server read: null = confirmed missing; a failed read rejects and nothing is written
     // (a setDoc on an unreadable-but-existing profile would wipe the trigger-maintained counters).
     const existing = await this.firestoreService.readObjectStrict<UhuHelperModel>(`${UhuHelperCollection}/${docId}`);

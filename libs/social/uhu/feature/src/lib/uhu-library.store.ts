@@ -145,7 +145,7 @@ export const UhuLibraryStore = signalStore(
      * returned by a moderator: back to `draft` with the reason in `reviewNote`. Judged by `state`, never by a
      * non-empty `publishedAt` (a rejected entry keeps its old stamp).
      */
-    const rejected = computed(() => mine().filter((e) => e.state === 'draft' && e.reviewNote !== ''));
+    const rejected = computed(() => mine().filter((e) => e.state === 'draft' && (e.reviewNote ?? '').trim() !== ''));
     const entriesOfSegment = computed(() => (store.segment() === 'mine' ? mine() : published()));
     const visibleEntries = computed(() => sortEntries(
       filterEntries(entriesOfSegment(), {
