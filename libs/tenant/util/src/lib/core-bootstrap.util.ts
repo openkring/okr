@@ -1,4 +1,5 @@
 import type { FeatureBlock } from './feature-catalogue.types';
+import { resolveWithDeps } from './feature-deps.util';
 
 /**
  * The core blocks a tenant's first feature save must seed (spec 1.165 follow-up).
@@ -16,5 +17,20 @@ import type { FeatureBlock } from './feature-catalogue.types';
 export function coreBootstrapBlocks(catalogue: FeatureBlock[], stored: string[] | undefined): FeatureBlock[] {
   if (!Array.isArray(stored)) return [];
   const core = catalogue.filter(b => b.core === true);
-  return core.some(b => stored.includes(b.id)) ? [] : core;
+  if (core.some(b => stored.includes(b.id))) return [];
+  // Spec 1.188: a first save also switches on every `defaultOn` block (UHU) and its dependencies.
+  const byId = new Map(catalogue.map(b => [b.id, b]));
+  const extra = defaultOnBlockIds(catalogue)
+    .map(id => byId.get(id))
+    .filter((b): b is FeatureBlock => !!b && b.core !== true);
+  return [...core, ...extra];
+}
+
+/**
+ * Every `defaultOn` block plus its transitive `dependsOn` closure, in resolve order (the block first, then its
+ * dependencies). The one source of "what is on by default": the first-save bootstrap above and
+ * `scripts/enable-default-blocks-1188.mjs` both read it, so existing and new tenants converge.
+ */
+export function defaultOnBlockIds(catalogue: FeatureBlock[]): string[] {
+  return resolveWithDeps(catalogue, catalogue.filter(b => b.defaultOn === true).map(b => b.id));
 }

@@ -531,6 +531,30 @@ describe('planEnableBlock', () => {
     expect(preview.alsoEnabled).toContainEqual({ id: 'auth', because: 'calevent' });
   });
 
+  // spec 1.188: `defaultOn` blocks (UHU) and their dependencies join a tenant's first save.
+  const UHU_CATALOGUE: FeatureBlock[] = [
+    ...CORE_CATALOGUE,
+    block('chat', { menu: [menuSpec({ key: 'chat-all' })] }),
+    block('uhu', { defaultOn: true, dependsOn: ['chat'], menu: [menuSpec({ key: 'uhu-all' })] }),
+  ];
+
+  it('also switches on defaultOn blocks and their dependencies on a first save', async () => {
+    const db = fakeDb({ menuItems: [], 'app-config': [{ id: 'la21', enabledFeatures: [] }] });
+    const { writes } = await planEnableBlock(run(db), UHU_CATALOGUE, [], 'la21', 'uid1', 'calevent', ['calevent-all']);
+
+    const config = writes.find(w => w.ref.parent.id === 'app-config');
+    expect(config?.data['enabledFeatures']).toEqual(expect.arrayContaining(['auth', 'uhu', 'chat']));
+    const ids = writes.filter(w => w.ref.parent.id === 'menuItems').map(w => w.ref.id);
+    expect(ids).toEqual(expect.arrayContaining(['uhu-all', 'chat-all']));
+  });
+
+  it('does not add defaultOn blocks to an established tenant', async () => {
+    const db = fakeDb({ menuItems: [], 'app-config': [{ id: 'scs', enabledFeatures: ['auth', 'person'] }] });
+    const { writes } = await planEnableBlock(run(db), UHU_CATALOGUE, [], 'scs', 'uid1', 'calevent', ['calevent-all']);
+    const config = writes.find(w => w.ref.parent.id === 'app-config');
+    expect(config?.data['enabledFeatures']).not.toContain('uhu');
+  });
+
   it('leaves an established tenant\'s core alone even when one core block is not stored', async () => {
     const db = fakeDb({ menuItems: [], 'app-config': [{ id: 'scs', enabledFeatures: ['auth', 'person'] }] });
     const { writes } = await planEnableBlock(
