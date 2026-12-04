@@ -53,6 +53,7 @@ export const PROSPECT_I18N_KEYS = {
   stage_error:       PFX + 'error.stage',
   stage_customer_error: PFX + 'error.stage_customer',
   next_step_error:   PFX + 'error.next_step',
+  timeline_error:    PFX + 'error.timeline',
 } satisfies Record<string, string>;
 
 export type ProspectI18n = { [K in keyof typeof PROSPECT_I18N_KEYS]: Signal<string> };

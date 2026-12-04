@@ -130,10 +130,17 @@ export const ProspectStore = signalStore(
       }
       try {
         await store.prospectService.updateCrm(p, { stage });
-        await store.prospectService.addActivity(
-          p.okey, 'system', stageChangeText(from, stage, this.stageLabels()), store.appStore.currentUser());
       } catch (error) {
-        store.alertService.error(`${store.i18n.stage_error()} ${error}`);
+        console.error('ProspectStore.setStage: stage write failed', error);
+        store.alertService.error(store.i18n.stage_error());
+        return;
+      }
+      // The stage is saved; a missing timeline entry is a separate, lesser failure.
+      const commentKey = await store.prospectService.addActivity(
+        p.okey, 'system', stageChangeText(from, stage, this.stageLabels()), store.appStore.currentUser());
+      if (!commentKey) {
+        console.error(`ProspectStore.setStage: timeline entry for ${p.okey} was not saved`);
+        store.alertService.error(store.i18n.timeline_error());
       }
     },
 
@@ -141,7 +148,8 @@ export const ProspectStore = signalStore(
       try {
         await store.prospectService.updateCrm(p, { nextStep: text, nextStepDate: date });
       } catch (error) {
-        store.alertService.error(`${store.i18n.next_step_error()} ${error}`);
+        console.error('ProspectStore.setNextStep failed', error);
+        store.alertService.error(store.i18n.next_step_error());
       }
     },
 

@@ -49,6 +49,7 @@
   "error": {
     "stage": "The stage could not be changed.",
     "stage_customer": "The stage \"Customer\" is set automatically once the prospect uses the platform.",
-    "next_step": "The next step could not be saved."
+    "next_step": "The next step could not be saved.",
+    "timeline": "The stage was saved, but the timeline entry was not."
   }
 }

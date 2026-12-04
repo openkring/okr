@@ -49,6 +49,7 @@
   "error": {
     "stage": "Non è stato possibile cambiare la fase.",
     "stage_customer": "La fase «Cliente» viene impostata automaticamente quando il potenziale cliente usa la piattaforma.",
-    "next_step": "Non è stato possibile salvare il prossimo passo."
+    "next_step": "Non è stato possibile salvare il prossimo passo.",
+    "timeline": "La fase è stata salvata, ma la voce nella cronologia no."
   }
 }

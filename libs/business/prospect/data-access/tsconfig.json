@@ -36,6 +36,9 @@
     },
     {
       "path": "../util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../comment/data-access/tsconfig.lib.json"
     }
   ]
 }

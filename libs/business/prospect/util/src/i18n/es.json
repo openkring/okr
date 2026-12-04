@@ -49,6 +49,7 @@
   "error": {
     "stage": "No se pudo cambiar la etapa.",
     "stage_customer": "La etapa «Cliente» se establece automáticamente cuando el interesado usa la plataforma.",
-    "next_step": "No se pudo guardar el próximo paso."
+    "next_step": "No se pudo guardar el próximo paso.",
+    "timeline": "La etapa se guardó, pero la entrada en el historial no."
   }
 }

@@ -49,6 +49,7 @@
   "error": {
     "stage": "Die Stufe konnte nicht geändert werden.",
     "stage_customer": "Die Stufe «Kunde» wird automatisch gesetzt, sobald der Interessent die Plattform nutzt.",
-    "next_step": "Der nächste Schritt konnte nicht gespeichert werden."
+    "next_step": "Der nächste Schritt konnte nicht gespeichert werden.",
+    "timeline": "Die Stufe wurde gespeichert, der Eintrag im Verlauf aber nicht."
   }
 }
