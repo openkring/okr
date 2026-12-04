@@ -198,6 +198,13 @@ seed("addresses/adrO_dod",   {"tenants": ["t1"], "isArchived": False, "isFavorit
                               "parentKey": "person.pO", "addressChannel": "dod", "dod": "20240115"})
 seed("addresses/adrX_email", {"tenants": ["t2"], "isArchived": False, "isFavorite": True,
                               "parentKey": "person.pX", "addressChannel": "email", "email": "x@t2.ch"})
+# spec 1.193: rows shared with a foreign tenant (t2) after the duplicate merge
+seed("addresses/adrS_email",  {"tenants": ["t1", "t2"], "collectedBy": ["t2"], "isArchived": False, "isFavorite": True,
+                               "parentKey": "person.pO", "addressChannel": "email", "email": "s@x.ch"})
+seed("addresses/adrS2_email", {"tenants": ["t1", "t2"], "collectedBy": ["t2"], "isArchived": False, "isFavorite": True,
+                               "parentKey": "person.pO", "addressChannel": "email", "email": "s2@x.ch"})
+seed("addresses/adrAS_email", {"tenants": ["t1", "t2"], "isArchived": False, "isFavorite": True,
+                               "parentKey": "person.pA", "addressChannel": "email", "email": "as@x.ch"})
 # D-P4-3: competition-levels keep full dateOfBirth — privileged-only read
 seed("competition-levels/clA", {"tenants": ["t1"], "isArchived": False,
                                 "personKey": "pA", "dateOfBirth": "20000101"})
@@ -888,6 +895,26 @@ single_cases = [
     ("userE(plain) create dod for another person -> DENY", False, POST, "addresses?documentId=adrNew4", E,
      body({"tenants": ["t1"], "isArchived": False, "isFavorite": False,
            "parentKey": "person.pO", "addressChannel": "dod", "dod": "20240117"}), None),
+    # spec 1.193 D-AD-6: a row shared with a foreign tenant keeps its value; non-owners fork
+    ("userP(privileged) change value of a row shared with t2 -> DENY", False, PATCH, "addresses/adrS_email", P,
+     body({"email": "changed@x.ch"}), ["email"]),
+    ("userP(privileged) relabel a row shared with t2 -> ALLOW", True, PATCH, "addresses/adrS_email", P,
+     body({"addressChannelLabel": "Büro"}), ["addressChannelLabel"]),
+    ("userP(privileged) detach t1 from a shared row (fork) -> ALLOW", True, PATCH, "addresses/adrS2_email", P,
+     body({"tenants": ["t2"]}), ["tenants"]),
+    ("userA(owner) change value of own row shared with t2 -> ALLOW", True, PATCH, "addresses/adrAS_email", A,
+     body({"email": "as2@x.ch"}), ["email"]),
+    ("userP(privileged) change value of a t1-only row -> ALLOW", True, PATCH, "addresses/adrO_email", P,
+     body({"email": "o2@t1.ch"}), ["email"]),
+    # spec 1.193 D-AD-4: provenance is server-maintained
+    ("userP(privileged) create with own collectedBy -> ALLOW", True, POST, "addresses?documentId=adrNew5", P,
+     body({"tenants": ["t1"], "collectedBy": ["t1"], "isArchived": False, "isFavorite": False,
+           "parentKey": "person.pO", "addressChannel": "email", "email": "n5@t1.ch"}), None),
+    ("userP(privileged) create with foreign collectedBy -> DENY", False, POST, "addresses?documentId=adrNew6", P,
+     body({"tenants": ["t1"], "collectedBy": ["t1", "t2"], "isArchived": False, "isFavorite": False,
+           "parentKey": "person.pO", "addressChannel": "email", "email": "n6@t1.ch"}), None),
+    ("userP(privileged) change collectedBy -> DENY", False, PATCH, "addresses/adrS_email", P,
+     body({"collectedBy": ["t1", "t2"]}), ["collectedBy"]),
     # resurrection guards: stripped fields must never reappear
     ("userD(admin) PATCH persons carrying ssnId -> DENY", False, PATCH, "persons/pA", D,
      body({"tenants": ["t1"], "isArchived": False, "lastName": "AA", "ssnId": "756"}), ["ssnId"]),

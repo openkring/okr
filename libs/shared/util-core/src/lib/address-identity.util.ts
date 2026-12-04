@@ -80,8 +80,8 @@ export function collectedTenants(address: Pick<AddressModel, 'tenants'> & { coll
   return collectedBy ? tenants.filter((t) => collectedBy.includes(t)) : tenants;
 }
 
-/** The fields that carry an address's value, over all channels (`addressValueKey`). */
-const VALUE_FIELDS = ['email', 'phone', 'url', 'iban', 'ssn', 'dob', 'dod', 'streetName', 'streetNumber', 'zipCode', 'city', 'countryCode'] as const;
+/** The fields that carry an address's value, over all channels (`addressValueKey`; mirrored by `sharedValueKept` in firestore.rules). */
+export const ADDRESS_VALUE_FIELDS = ['email', 'phone', 'url', 'iban', 'ssn', 'dob', 'dod', 'streetName', 'streetNumber', 'zipCode', 'city', 'countryCode'] as const;
 
 /**
  * A strict comparison key over the raw value fields: `<channel>|<values>`, lower-cased and without
@@ -90,6 +90,6 @@ const VALUE_FIELDS = ['email', 'phone', 'url', 'iban', 'ssn', 'dob', 'dod', 'str
  * Never empty: a row without any value gives `<channel>|`.
  */
 export function addressValueKey(address: Partial<AddressModel> | undefined): string {
-  const values = VALUE_FIELDS.map((field) => String(address?.[field] ?? '').toLowerCase().replace(/\s+/g, ''));
+  const values = ADDRESS_VALUE_FIELDS.map((field) => String(address?.[field] ?? '').toLowerCase().replace(/\s+/g, ''));
   return `${address?.addressChannel ?? ''}|${values.join('|')}`;
 }

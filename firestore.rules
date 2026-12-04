@@ -118,6 +118,31 @@ service cloud.firestore {
     function isPersonAddress(data) {
       return data.get('parentKey', '') is string && data.get('parentKey', '').matches('person[.].*');
     }
+    // Spec 1.193 D-AD-6 enforced: a row shared with a tenant the caller is not in keeps its value for that
+    // tenant. Only the owner changes the value (or the channel / parent) of such a row; everyone else
+    // forks — creates their own copy and detaches (selfDetach) from the shared row, which is what
+    // AddressService.update does. Guarded channels (sensitive + postal) are a single fact of the person
+    // and keep their own gate (canWriteSensitiveUpdate). `ts` = callerTenants(), bound by the caller.
+    function sharedValueKept(before, after, ts) {
+      return isGuardedChannel(before)
+             || before.tenants.removeAll(ts).size() == 0
+             || (ownsParent(before) && ownsParent(after))
+             || !after.diff(before).affectedKeys().hasAny(['email', 'phone', 'url', 'iban', 'ssn', 'dob', 'dod',
+                  'streetName', 'streetNumber', 'zipCode', 'city', 'countryCode', 'addressChannel', 'parentKey']);
+    }
+    // Provenance (spec 1.193 D-AD-4) is server-maintained: the onAddressChange merge and
+    // mergePersonIntoTenant write it with the Admin SDK, and the allocation revoke decides on it. A client
+    // may only stamp a new row with its own tenants and never change it afterwards.
+    function collectedByCreateOk(d) {
+      return !('collectedBy' in d) || d.collectedBy.hasOnly(callerTenants());
+    }
+    function collectedByKept(before, after) {
+      return !after.diff(before).affectedKeys().hasAny(['collectedBy']);
+    }
+    function addressUpdateOk(before, after) {
+      let ts = callerTenants();
+      return collectedByKept(before, after) && sharedValueKept(before, after, ts);
+    }
     // Update of a guarded row: an owner must own the row before AND after, so neither repointing
     // parentKey to another person nor turning an own row into another person's postal row passes.
     function canWriteSensitiveUpdate(before, after) {
@@ -1001,10 +1026,12 @@ service cloud.firestore {
       allow read:   if userExists() && (resource == null || canReadVault(resource.data));
       allow create: if tenantCreate()
                      && (!(isGuardedChannel(request.resource.data) || isPersonAddress(request.resource.data))
-                         || canWriteSensitive(request.resource.data));
+                         || canWriteSensitive(request.resource.data))
+                     && collectedByCreateOk(request.resource.data);
       allow update: if tenantUpdate()
                      && (!(isGuardedChannel(resource.data) || isGuardedChannel(request.resource.data))
-                         || canWriteSensitiveUpdate(resource.data, request.resource.data));
+                         || canWriteSensitiveUpdate(resource.data, request.resource.data))
+                     && addressUpdateOk(resource.data, request.resource.data);
       allow delete: if tenantDelete()
                      && (!isGuardedChannel(resource.data) || canWriteSensitive(resource.data));
     }

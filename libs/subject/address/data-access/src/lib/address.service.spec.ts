@@ -44,12 +44,29 @@ describe('AddressService (shared rows)', () => {
   });
 
   describe('update', () => {
-    it('writes in place with the stored tenants and provenance, not the stale copy', async () => {
+    it('writes in place with the stored tenants and never writes provenance', async () => {
       firestore.readModelOnce.mockResolvedValue(email({ tenants: ['scs', 'kring'], collectedBy: ['kring'] }));
-      await service.update(email({ isFavorite: true }), { personKey: 'p2' } as never);
+      await service.update(email({ isFavorite: true, collectedBy: ['scs'] }), { personKey: 'p2' } as never);
       const written = firestore.updateModel.mock.calls[0][1] as AddressModel;
       expect(written.tenants).toEqual(['scs', 'kring']);
-      expect(written.collectedBy).toEqual(['kring']);
+      expect(written.collectedBy).toBeUndefined();
+      expect(firestore.createModel).not.toHaveBeenCalled();
+    });
+
+    it('keeps the stored value spelling on a shared row it does not fork', async () => {
+      firestore.readModelOnce.mockResolvedValue(email({ tenants: ['scs', 'kring'], email: 'A@x.ch' }));
+      await service.update(email({ email: 'a@x.ch', addressChannelLabel: 'Büro' }), { personKey: 'p1' } as never);
+      const written = firestore.updateModel.mock.calls[0][1] as AddressModel;
+      expect(written.email).toBe('A@x.ch');
+      expect(written.addressChannelLabel).toBe('Büro');
+      expect(firestore.createModel).not.toHaveBeenCalled();
+    });
+
+    it('lets the owner change the value of a shared row in place', async () => {
+      firestore.readModelOnce.mockResolvedValue(email({ tenants: ['scs', 'kring'] }));
+      await service.update(email({ email: 'b@x.ch' }), { personKey: 'p2' } as never);
+      const written = firestore.updateModel.mock.calls[0][1] as AddressModel;
+      expect(written.email).toBe('b@x.ch');
       expect(firestore.createModel).not.toHaveBeenCalled();
     });
 

@@ -5,11 +5,11 @@ import { Observable, map, of } from "rxjs";
 import { ENV } from "@okr/shared-config";
 import { FirestoreService } from "@okr/shared-data-access";
 import { AddressCollection, AddressModel, UserModel } from "@okr/shared-models";
-import { die, getDeletePatch, getSystemQuery, pickCurrentFavoritePostal } from "@okr/shared-util-core";
+import { ADDRESS_VALUE_FIELDS, die, getDeletePatch, getSystemQuery, pickCurrentFavoritePostal } from "@okr/shared-util-core";
 import { AlertService } from "@okr/shared-util-angular";
 import { I18nService } from "@okr/shared-i18n";
 
-import { getAddressIndex, getAddressValueByChannel, ManualAddressInput, mustForkOnEdit, normalizeAddressValue, SwissAddressHit } from "@okr/subject-address-util";
+import { getAddressIndex, getAddressValueByChannel, isOwnAddress, isSharedRow, ManualAddressInput, mustForkOnEdit, normalizeAddressValue, SwissAddressHit } from "@okr/subject-address-util";
 import { ActivityService } from '@okr/activity-data-access';
 
 import { PFX } from "./scope";
@@ -109,12 +109,21 @@ export class AddressService {
       if (mustForkOnEdit(stored, address, this.env.tenantId, currentUser)) {
         return this.forkSharedRow(address, stored, currentUser);
       }
-      // an in-place write never changes tenants or provenance: a stale copy would drop a tenant
-      // the merge trigger just added
+      // an in-place write never changes tenants: a stale copy would drop a tenant the merge trigger
+      // just added
       address.tenants = stored.tenants;
-      address.collectedBy = stored.collectedBy;
+      // A shared row that does not fork keeps its value as stored: the identity is equal, but the
+      // normalized spelling may differ, and the rules deny a non-owner any value change on it.
+      if (isSharedRow(stored, this.env.tenantId) && !isOwnAddress(stored, currentUser)) {
+        for (const field of ADDRESS_VALUE_FIELDS) {
+          (address as unknown as Record<string, unknown>)[field] = stored[field];
+        }
+        address.index = getAddressIndex(address);
+      }
     }
-    const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, address, false, 
+    // provenance is server-maintained (the rules deny a client change): the merge write leaves it as stored
+    const write = { ...address, collectedBy: undefined } as unknown as AddressModel;
+    const key = await this.firestoreService.updateModel<AddressModel>(AddressCollection, write, false, 
       this.i18n.update_conf(), this.i18n.update_error(), currentUser);
     const value = getAddressValueByChannel(address);
     const payload = `${address.okey}: ${address.addressChannel} = ${value}`;
