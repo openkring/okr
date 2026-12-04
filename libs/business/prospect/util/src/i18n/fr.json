@@ -51,5 +51,44 @@
     "stage_customer": "L'étape « Client » est définie automatiquement dès que le prospect utilise la plateforme.",
     "next_step": "La prochaine étape n'a pas pu être enregistrée.",
     "timeline": "L'étape a été enregistrée, mais pas l'entrée dans l'historique."
+  },
+  "form": {
+    "title_new": "Nouveau prospect",
+    "title_edit": "Modifier le prospect",
+    "name": "Association / organisation",
+    "segment": "Segment",
+    "contact_name": "Personne de contact",
+    "source": "Origine",
+    "stage": "Étape",
+    "lost_reason": "Raison de la perte",
+    "lost_reason_helper": "Pourquoi le prospect a-t-il abandonné ?",
+    "next_step": "Prochaine étape",
+    "next_step_date": "Échéance",
+    "website": "Site web",
+    "website_helper": "Commence par http:// ou https://",
+    "city": "Localité",
+    "org_size": "Taille",
+    "notes": "Notes"
+  },
+  "segment": {
+    "club": "Association",
+    "alumni": "Alumni",
+    "steg": "Propriété par étages",
+    "coop": "Coopérative",
+    "kmu": "PME"
+  },
+  "source": {
+    "manual": "Saisi à la main",
+    "cold": "Prospection à froid",
+    "self_signup": "Inscrit de lui-même"
+  },
+  "changeConfirmation": {
+    "cancel": "Annuler",
+    "ok": "Enregistrer"
+  },
+  "validation": {
+    "lostReasonRequired": "Indique pourquoi le prospect a été perdu.",
+    "nextStepDate": "Saisis une date valide.",
+    "website": "Saisis une adresse qui commence par http:// ou https://."
   }
 }

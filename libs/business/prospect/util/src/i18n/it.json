@@ -51,5 +51,44 @@
     "stage_customer": "La fase «Cliente» viene impostata automaticamente quando il potenziale cliente usa la piattaforma.",
     "next_step": "Non è stato possibile salvare il prossimo passo.",
     "timeline": "La fase è stata salvata, ma la voce nella cronologia no."
+  },
+  "form": {
+    "title_new": "Nuovo interessato",
+    "title_edit": "Modifica interessato",
+    "name": "Associazione / organizzazione",
+    "segment": "Segmento",
+    "contact_name": "Persona di contatto",
+    "source": "Provenienza",
+    "stage": "Fase",
+    "lost_reason": "Motivo della perdita",
+    "lost_reason_helper": "Perché l'interessato ha rinunciato?",
+    "next_step": "Prossimo passo",
+    "next_step_date": "Scadenza",
+    "website": "Sito web",
+    "website_helper": "Inizia con http:// o https://",
+    "city": "Località",
+    "org_size": "Dimensione",
+    "notes": "Note"
+  },
+  "segment": {
+    "club": "Associazione",
+    "alumni": "Alumni",
+    "steg": "Proprietà per piani",
+    "coop": "Cooperativa",
+    "kmu": "PMI"
+  },
+  "source": {
+    "manual": "Inserito a mano",
+    "cold": "Contatto a freddo",
+    "self_signup": "Iscritto da solo"
+  },
+  "changeConfirmation": {
+    "cancel": "Scarta",
+    "ok": "Salva"
+  },
+  "validation": {
+    "lostReasonRequired": "Indica perché l'interessato è andato perso.",
+    "nextStepDate": "Inserisci una data valida.",
+    "website": "Inserisci un indirizzo che inizia con http:// o https://."
   }
 }

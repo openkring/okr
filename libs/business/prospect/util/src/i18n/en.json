@@ -51,5 +51,44 @@
     "stage_customer": "The stage \"Customer\" is set automatically once the prospect uses the platform.",
     "next_step": "The next step could not be saved.",
     "timeline": "The stage was saved, but the timeline entry was not."
+  },
+  "form": {
+    "title_new": "New prospect",
+    "title_edit": "Edit prospect",
+    "name": "Club / organisation",
+    "segment": "Segment",
+    "contact_name": "Contact person",
+    "source": "Source",
+    "stage": "Stage",
+    "lost_reason": "Reason for losing",
+    "lost_reason_helper": "Why did the prospect drop out?",
+    "next_step": "Next step",
+    "next_step_date": "Due on",
+    "website": "Website",
+    "website_helper": "Starts with http:// or https://",
+    "city": "City",
+    "org_size": "Size",
+    "notes": "Notes"
+  },
+  "segment": {
+    "club": "Club",
+    "alumni": "Alumni",
+    "steg": "Condominium",
+    "coop": "Cooperative",
+    "kmu": "SME"
+  },
+  "source": {
+    "manual": "Entered by hand",
+    "cold": "Cold outreach",
+    "self_signup": "Signed up on their own"
+  },
+  "changeConfirmation": {
+    "cancel": "Discard",
+    "ok": "Save"
+  },
+  "validation": {
+    "lostReasonRequired": "Please say why the prospect was lost.",
+    "nextStepDate": "Please enter a valid date.",
+    "website": "Please enter an address that starts with http:// or https://."
   }
 }

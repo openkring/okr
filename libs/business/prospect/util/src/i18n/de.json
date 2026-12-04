@@ -51,5 +51,44 @@
     "stage_customer": "Die Stufe «Kunde» wird automatisch gesetzt, sobald der Interessent die Plattform nutzt.",
     "next_step": "Der nächste Schritt konnte nicht gespeichert werden.",
     "timeline": "Die Stufe wurde gespeichert, der Eintrag im Verlauf aber nicht."
+  },
+  "form": {
+    "title_new": "Neuer Interessent",
+    "title_edit": "Interessent bearbeiten",
+    "name": "Verein / Organisation",
+    "segment": "Segment",
+    "contact_name": "Kontaktperson",
+    "source": "Herkunft",
+    "stage": "Stufe",
+    "lost_reason": "Grund für den Verlust",
+    "lost_reason_helper": "Warum ist der Interessent abgesprungen?",
+    "next_step": "Nächster Schritt",
+    "next_step_date": "Fällig am",
+    "website": "Website",
+    "website_helper": "Beginnt mit http:// oder https://",
+    "city": "Ort",
+    "org_size": "Grösse",
+    "notes": "Notizen"
+  },
+  "segment": {
+    "club": "Verein",
+    "alumni": "Alumni",
+    "steg": "Stockwerkeigentum",
+    "coop": "Genossenschaft",
+    "kmu": "KMU"
+  },
+  "source": {
+    "manual": "Von Hand erfasst",
+    "cold": "Kaltakquise",
+    "self_signup": "Selbst angemeldet"
+  },
+  "changeConfirmation": {
+    "cancel": "Verwerfen",
+    "ok": "Speichern"
+  },
+  "validation": {
+    "lostReasonRequired": "Bitte gib an, warum der Interessent verloren ging.",
+    "nextStepDate": "Bitte gib ein gültiges Datum ein.",
+    "website": "Bitte gib eine Adresse an, die mit http:// oder https:// beginnt."
   }
 }

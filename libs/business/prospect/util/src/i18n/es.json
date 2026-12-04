@@ -51,5 +51,44 @@
     "stage_customer": "La etapa «Cliente» se establece automáticamente cuando el interesado usa la plataforma.",
     "next_step": "No se pudo guardar el próximo paso.",
     "timeline": "La etapa se guardó, pero la entrada en el historial no."
+  },
+  "form": {
+    "title_new": "Nuevo interesado",
+    "title_edit": "Editar interesado",
+    "name": "Asociación / organización",
+    "segment": "Segmento",
+    "contact_name": "Persona de contacto",
+    "source": "Origen",
+    "stage": "Etapa",
+    "lost_reason": "Motivo de la pérdida",
+    "lost_reason_helper": "¿Por qué abandonó el interesado?",
+    "next_step": "Próximo paso",
+    "next_step_date": "Vence el",
+    "website": "Sitio web",
+    "website_helper": "Empieza por http:// o https://",
+    "city": "Localidad",
+    "org_size": "Tamaño",
+    "notes": "Notas"
+  },
+  "segment": {
+    "club": "Asociación",
+    "alumni": "Alumni",
+    "steg": "Propiedad horizontal",
+    "coop": "Cooperativa",
+    "kmu": "PYME"
+  },
+  "source": {
+    "manual": "Introducido a mano",
+    "cold": "Captación en frío",
+    "self_signup": "Se registró por su cuenta"
+  },
+  "changeConfirmation": {
+    "cancel": "Descartar",
+    "ok": "Guardar"
+  },
+  "validation": {
+    "lostReasonRequired": "Indica por qué se perdió el interesado.",
+    "nextStepDate": "Introduce una fecha válida.",
+    "website": "Introduce una dirección que empiece por http:// o https://."
   }
 }

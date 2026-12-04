@@ -1,0 +1,24 @@
+{
+  "name": "business-prospect-ui",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/business/prospect/ui/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:ui", "scope:business", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/business/prospect/ui",
+        "main": "libs/business/prospect/ui/src/index.ts",
+        "tsConfig": "libs/business/prospect/ui/tsconfig.lib.json",
+        "assets": ["libs/business/prospect/ui/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}
