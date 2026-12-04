@@ -184,6 +184,7 @@
         "divider": "Divider",
         "space": "Space",
         "events": "Events",
+        "registration": "Registration",
         "unknown": "Unknown block"
       },
       "library": {
@@ -407,6 +408,18 @@
           "choose": "No calendar chosen yet",
           "later": "The next events appear here.",
           "none": "There are no upcoming events in this calendar at the moment. Without events this block is left out of the email."
+        },
+        "registration": {
+          "helper": "Every person gets their own button in their email to sign up for this event or decline.",
+          "event": "Event",
+          "eventMissing": "Choose an event. Without one you cannot send the email.",
+          "eventGone": "This event is no longer open for registration. Choose another one.",
+          "text": {
+            "label": "Text above the event",
+            "helper": "Leave empty if nothing should appear above the event."
+          },
+          "choose": "No event chosen yet",
+          "button": "Sign up or decline"
         }
       },
       "button": {
@@ -2450,7 +2463,8 @@
     "iframeHostNotAllowed": "The app cannot show this page. OpenStreetMap, YouTube and Vimeo are allowed.",
     "iframeHeightInvalid": "Choose one of the heights.",
     "locationKeys": "Choose the places from the list.",
-    "pinFields": "Choose what the pins show."
+    "pinFields": "Choose what the pins show.",
+    "mailRegistrations": "An email can ask about at most 20 events."
   },
   "advent": {
     "label": "Advent calendar",

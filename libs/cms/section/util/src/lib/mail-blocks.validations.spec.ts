@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ImageActionType, type MailBlock } from '@okr/shared-models';
 
-import { mailBlocksValidations } from './mail-blocks.validations';
+import { MAIL_REGISTRATIONS_MESSAGE, mailBlocksValidations } from './mail-blocks.validations';
 
 const suite = staticSuite((blocks: unknown) => mailBlocksValidations(blocks as MailBlock[]));
 const errors = (blocks: unknown) => suite(blocks).getErrors();
@@ -12,6 +12,7 @@ const fields = (blocks: unknown): string[] => Object.keys(errors(blocks));
 const image = { label: 'a', type: 1, url: 'tenant/scs/a.jpg', altText: 'a', actionUrl: '', overlay: '', documentKey: '', credit: '' };
 const cta = { label: 'Los', url: 'https://example.org', style: 'primary' };
 const events = { id: 'e', type: 'events', calendarKey: 'scs', maxEvents: 5 };
+const registration = (id: string, caleventKey: unknown, extra: object = {}) => ({ id, type: 'registration', caleventKey, ...extra });
 const text = (id: string, extra: object = {}) => ({ id, type: 'text', html: '<p>x</p>', ...extra });
 const button = (url: unknown) => ({ id: 'b', type: 'button', cta: { ...cta, url } });
 const columns = (...inner: unknown[]) => ({ id: 'c', type: 'columns', columns: [{ size: 6, blocks: inner }, { size: 6, blocks: [] }] });
@@ -150,6 +151,27 @@ describe('mailBlocksValidations', () => {
     expect(fields([{ ...events, title: '' }])).toEqual([]);
     for (const maxEvents of [0, 11, 1.5, '5', undefined, NaN]) expect(fields([{ ...events, maxEvents }])).toEqual(['blocks.e.maxEvents']);
     for (const maxEvents of [1, 10]) expect(fields([{ ...events, maxEvents }])).toEqual([]);
+  });
+
+  it.each(['', '  ', undefined, null, 5])('flags an Anmeldung with the event %j', (caleventKey) =>
+    expect(errors([registration('r', caleventKey)])).toEqual({ 'blocks.r.caleventKey': ['required'] }));
+
+  it('accepts an Anmeldung with the default, its own or no text; flags a text too long or of another kind', () => {
+    expect(errors([registration('r', 'ev1'), registration('s', 'ev2', { text: 'Komm mit' }), registration('t', 'ev3', { text: '' })])).toEqual({});
+    expect(fields([registration('r', 'ev1', { text: 'x'.repeat(301) })])).toEqual(['blocks.r.text']);
+    expect(fields([registration('r', 'ev1', { text: 'x'.repeat(300) })])).toEqual([]);
+    expect(fields([registration('r', 'ev1', { text: 5 })])).toEqual(['blocks.r.text']);
+  });
+
+  it('keeps an Anmeldung out of columns', () => {
+    expect(fields([columns(registration('r', 'ev1'))])).toEqual(['blocks.r.type']);
+  });
+
+  it('allows twenty events in the Anmeldung blocks, counting each event once', () => {
+    const asks = (n: number) => Array.from({ length: n }, (_, i) => registration(`r${i}`, `ev${i}`));
+    expect(errors(asks(20))).toEqual({});
+    expect(errors([...asks(20), registration('again', 'ev0')])).toEqual({});
+    expect(errors(asks(21))).toEqual({ blocks: [MAIL_REGISTRATIONS_MESSAGE] });
   });
 
   it('flags columns that are no two or three columns of 12', () => {

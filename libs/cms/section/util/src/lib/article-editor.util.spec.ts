@@ -54,6 +54,8 @@ describe('createBlock', () => {
     expect(createBlock('space', n)).toEqual({ id: 'n7', type: 'space', size: 'medium' });
     // of a mail only; as many events as a section lists by default
     expect(createBlock('events', n)).toEqual({ id: 'n8', type: 'events', calendarKey: '', maxEvents: 5 });
+    // of a mail only; without a text, so the default one stands
+    expect(createBlock('registration', n)).toEqual({ id: 'n9', type: 'registration', caleventKey: '' });
   });
   it('creates columns: two columns of 6, each with one empty text with its own id', () => {
     const c = createBlock('columns', counter());
@@ -366,7 +368,7 @@ describe('the blocks of a mail', () => {
   const mail = (): MailBlock[] => [text('a'), events('e'), columns('c', [[text('x')], [image('y')]])];
 
   it('may have events on the top level only; an article never has', () => {
-    expect(allowedTypesAt({}, MAIL_PROFILE)).toEqual([...ARTICLE_BLOCK_TYPES, 'events']);
+    expect(allowedTypesAt({}, MAIL_PROFILE)).toEqual([...ARTICLE_BLOCK_TYPES, 'events', 'registration']);
     expect(allowedTypesAt({ columnsId: 'c' }, MAIL_PROFILE)).toEqual(['text', 'image', 'button']);
     expect(allowedTypesAt({}, ARTICLE_PROFILE)).toEqual(ARTICLE_BLOCK_TYPES);
     expect(allowedTypesAt({ columnsId: 'c' }, ARTICLE_PROFILE)).toEqual(['text', 'image', 'button']);

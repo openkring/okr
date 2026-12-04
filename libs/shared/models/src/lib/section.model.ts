@@ -568,12 +568,18 @@ export interface ColumnsBlock extends BaseArticleBlock {
 /** The events block of a Versand mail page (spec 1.176): the next events of a calendar. Mail pages only, never part of an article. */
 export interface EventsBlock { id: string; type: 'events'; calendarKey: string; title?: string; maxEvents: number }
 
-/** The blocks of a Versand mail page: the free article blocks plus the events block. */
-export const MAIL_BLOCK_TYPES = [...ARTICLE_BLOCK_TYPES, 'events'] as const;
+/**
+ * The Anmeldung block of a Versand mail page: one event the recipients answer, with their personal «An- oder abmelden» link.
+ * `text` stands above the event; absent = the default (`MAIL_REGISTRATION_TEXT`), '' = no text. Mail pages only, top level only.
+ */
+export interface RegistrationBlock { id: string; type: 'registration'; caleventKey: string; text?: string }
+
+/** The blocks of a Versand mail page: the free article blocks plus the events and the Anmeldung block. */
+export const MAIL_BLOCK_TYPES = [...ARTICLE_BLOCK_TYPES, 'events', 'registration'] as const;
 export type MailBlockType = (typeof MAIL_BLOCK_TYPES)[number];
 
 export type ArticleBlock = TextBlock | ImageBlock | GalleryBlock | ButtonBlock | ColumnsBlock | CalloutBlock | DividerBlock | SpaceBlock;
-export type MailBlock = ArticleBlock | EventsBlock;
+export type MailBlock = ArticleBlock | EventsBlock | RegistrationBlock;
 
 // --------------------------------------- BUTTON ----------------------------------------
 export interface ButtonSection extends BaseSection {

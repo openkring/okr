@@ -1,7 +1,9 @@
 import { enforce, test } from 'vest';
 
 import { MAIL_BLOCK_TYPES, SECTION_CTA_STYLES, type MailBlock, type MailBlockType } from '@okr/shared-models';
-import { MAX_MAIL_EVENTS, isMailPictureSource, isMailTextPicture, isSafeLinkTarget } from '@okr/shared-util-core';
+import {
+  MAIL_REGISTRATION_TEXT_LENGTH, MAX_MAIL_EVENTS, MAX_MAIL_REGISTRATIONS, isMailPictureSource, isMailTextPicture, isSafeLinkTarget, mailRegistrationKeys,
+} from '@okr/shared-util-core';
 
 import { BLOCK_ALIGNS, CALLOUT_TONES, COLUMN_BLOCK_TYPES, SPACE_SIZES, hasImageUrl, isObject, type Loose } from './article-block.util';
 import { ARTICLE_BLOCKS_MAX } from './article-blocks.validations';
@@ -17,6 +19,9 @@ function checkRequired(field: string, ok: boolean): void {
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isFilled = (value: unknown): boolean => isText(value) && value.trim() !== '';
+
+/** More events in the Anmeldung blocks than one mail may ask about. */
+export const MAIL_REGISTRATIONS_MESSAGE = '@cms/section/feature.validation.mailRegistrations';
 
 /** A mail opens pages of the app, too. */
 const LINK_MESSAGE = '@cms/section/feature.validation.mailImageLink';
@@ -88,6 +93,12 @@ function checkContent(type: MailBlockType, block: Loose, f: (name: string) => st
       check(f('maxEvents'), Number.isInteger(max) && (max as number) >= 1 && (max as number) <= MAX_MAIL_EVENTS);
       break;
     }
+    case 'registration': {
+      const text = block['text'];
+      checkRequired(f('caleventKey'), isFilled(block['caleventKey']));
+      check(f('text'), text === undefined || (isText(text) && text.length <= MAIL_REGISTRATION_TEXT_LENGTH));
+      break;
+    }
     case 'columns':
       check(f('columns'), areColumns(block['columns']));
       columnLists(block['columns']).forEach((list) => list.forEach((inner, i) => checkBlock(inner, i, true)));
@@ -122,4 +133,7 @@ export function mailBlocksValidations(blocks: MailBlock[]): void {
   if (!Array.isArray(stored)) return;
   check('blocks', haveOwnIds(stored));
   stored.forEach((block, index) => checkBlock(block, index, false));
+  test('blocks', MAIL_REGISTRATIONS_MESSAGE, () => {
+    enforce(mailRegistrationKeys(stored).length <= MAX_MAIL_REGISTRATIONS).isTruthy();
+  });
 }

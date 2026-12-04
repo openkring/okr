@@ -5,12 +5,14 @@
 
 import { HttpsError } from 'firebase-functions/v2/https';
 
+import { MAX_MAIL_REGISTRATIONS } from '@okr/shared-util-core';
+
 import { escapeHtml } from '../calendar/mail';
 import { eventRefusalOf, type AnswerRefusal } from '../calendar/refusal';
 import type { AnswerableEvent } from '../calendar/invitation';
 
-/** At most this many events one Versand asks about. */
-export const MAX_ANSWER_EVENTS = 20;
+/** At most this many events one Versand asks about (the editor's limit of its Anmeldung blocks). */
+export const MAX_ANSWER_EVENTS = MAX_MAIL_REGISTRATIONS;
 /** At most this many email recipients with events: one 540 s `onMailJob` run at `PER_MAIL_PAUSE_MS`. */
 export const MAX_PERSONAL_RECIPIENTS = 800;
 /** Pause between two personal mails; keeps the provider's per-second limit. */
@@ -172,6 +174,30 @@ export function sendErrorCode(error: unknown): string {
 /** Whether the composed mail still carries `placeholder` in every half it has: without it no personal link can be set. */
 export function hasPlaceholder(rendered: { html: string; text?: string }, placeholder: string): boolean {
   return rendered.html.includes(placeholder) && (rendered.text === undefined || rendered.text.includes(placeholder));
+}
+
+/** Whether a body already holds the answer link itself (the Anmeldung blocks of a mail page): then no answer block is appended. */
+export function hasInlineAnswer(body: string): boolean {
+  return body.includes(ANSWER_URL_PLACEHOLDER);
+}
+
+/** The answer block that goes below `body`: none when the body holds the answer link itself, or there are no events. */
+export function appendedAnswerHtml(body: string, url: string, events: AnswerEventLine[]): string {
+  return hasInlineAnswer(body) || events.length === 0 ? '' : answerBlockHtml(url, events);
+}
+
+/** The link of an Anmeldung block as the renderer draws it (mail-block-templates.ts), after the sanitizer. */
+const ANSWER_BUTTON = /<div\b[^>]*>\s*<a\b[^>]*\bhref="https:\/\/answer\.invalid\/__OKR_ANSWER_URL__"[^>]*>[\s\S]*?<\/a>\s*<\/div>/g;
+
+/**
+ * The body without the answer links of its Anmeldung blocks: for the copies that are nobody's own (web version, Mitteilung, a mail
+ * without personal links). Fails closed: a placeholder that is left (markup the pattern does not know) throws, so it never goes out.
+ */
+export function withoutAnswerButtons(body: string): string {
+  if (!hasInlineAnswer(body)) return body;
+  const out = body.replace(ANSWER_BUTTON, '');
+  if (hasInlineAnswer(out)) throw new Error('An answer link of an Anmeldung could not be taken out of the mail.');
+  return out;
 }
 
 /** Whether the composed mail still carries the answer placeholder in every half it has. */

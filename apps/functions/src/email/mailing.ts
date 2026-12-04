@@ -54,7 +54,7 @@ import { htmlToText } from './html-to-text';
 import { MailJobCollection, MailJobDoc } from './mail-job';
 import { lastEventDate } from './mailing-answer.logic';
 import { chunk } from './mailing-recipients';
-import { type AnswerEventLine, chunkPersonal, MAX_PERSONAL_RECIPIENTS, parseCaleventKeys, PersonalBlock, personalEntries, refusedEventMessage, sendableEventRefusal } from './personal-mail.logic';
+import { type AnswerEventLine, chunkPersonal, MAX_PERSONAL_RECIPIENTS, parseCaleventKeys, PersonalBlock, personalEntries, refusedEventMessage, sendableEventRefusal, withoutAnswerButtons } from './personal-mail.logic';
 import { newsletterFunctionUrl, newsletterUnsubscribeUrl } from '../newsletter/newsletter-link';
 import { activeSubscriberKeys } from '../newsletter/subscribers';
 import { asLayoutChoice } from './render-email.logic';
@@ -594,6 +594,9 @@ export const sendMailing = onCall(
       }
       // rendered after every other check and before any money moves or file is stored
       const content = await mailPageContent(tenantId, pageKey, uid, layout);
+      // the Anmeldung blocks decide which events are asked about: the request must name exactly theirs, so that a mail with
+      // answer links always goes out as personal mails, and the events checked above are the ones the mail shows
+      if (!sameRegistrationEvents(content.caleventKeys ?? [], caleventKeys)) throw new HttpsError('failed-precondition', 'events-changed');
       body = content.html;
       letterBody = letterBodyOf(content);
       sent = sentContentOf(content);
@@ -612,7 +615,7 @@ export const sendMailing = onCall(
       // E-Mails carry the link, so a send without any E-Mail delivery stores no web version
       const requested = typeof data.webVersion === 'boolean' ? data.webVersion : undefined;
       if (createsWebVersion(requested, !!newsletterGroupKey, emails)) {
-        web = { token: newWebToken(), html: await webSnapshotHtml(tenantId, layout, body) };
+        web = { token: newWebToken(), html: await webSnapshotHtml(tenantId, layout, withoutAnswerButtons(body)) };
       }
     }
     const resolved = await resolveAttachmentBytes(data, tenantId);
@@ -685,6 +688,17 @@ async function letterAnswers(db: Firestore, mailingKey: string, caleventKeys: st
 /** The stored attachments as private-bucket refs for the mail job: no file content in the job doc (1 MB cap). */
 export function privateRefs(attachments: NoticeAttachment[]): MailJobDoc['attachments'] {
   return attachments.map((a) => ({ privatePath: a.storagePath, filename: a.filename, contentType: a.contentType }));
+}
+
+/**
+ * Whether a send names the events its page asks about: a page with Anmeldung blocks needs exactly their events (in any order); a page
+ * without any keeps the events of the request (an app from before the Anmeldung blocks), which get the answer block below the body.
+ */
+export function sameRegistrationEvents(pageKeys: string[], requestKeys: string[]): boolean {
+  if (pageKeys.length === 0) return true;
+  const page = new Set(pageKeys);
+  const request = new Set(requestKeys);
+  return page.size === request.size && [...page].every((key) => request.has(key));
 }
 
 /** Events as a mail lists them above the answer button. */
@@ -778,13 +792,15 @@ export const onMailing = onDocumentCreated(
       const emailKeys = contactKeysFor(mailing.deliveries, DeliveryChannel.Email, households);
       if (emailKeys.length > 0) {
         // read only when a job is written: the tenant's sender config is not needed for an empty list
+        // the answer links of Anmeldung blocks go out in personal mails only: without events nobody gets one
+        const mailBody = mailing.caleventKeys?.length ? mailing.body : withoutAnswerButtons(mailing.body);
         // «Im Browser ansehen» goes into the E-Mails only: the notice and the letters keep `mailing.body`
         const base = async (): Promise<MailJobDoc> => ({
           tenants: [tenantId],
           to: mailing.to,
           from: mailing.from || (await getAppEmailConfig(tenantId)).from,
           subject: mailing.subject,
-          body: mailing.webToken ? withWebLink(mailing.body, webLinkOf(mailing.webToken), WEB_LINK_LABEL) : mailing.body,
+          body: mailing.webToken ? withWebLink(mailBody, webLinkOf(mailing.webToken), WEB_LINK_LABEL) : mailBody,
           layout: mailing.layout,
           attachments: privateRefs(mailing.attachments),
           state: 'pending',
@@ -861,7 +877,7 @@ export const onMailing = onDocumentCreated(
           tenants: [tenantId],
           isArchived: false,
           subject: mailing.subject,
-          body: await sanitizeEmailBody(mailing.body),
+          body: await sanitizeEmailBody(withoutAnswerButtons(mailing.body)),
           ...(sent ? { blocks: sent.noticeBlocks } : {}),
           attachments: mailing.attachments,
           recipients: noticeKeys,

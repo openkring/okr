@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CalEventModel } from '@okr/shared-models';
 
-import { MAX_MAIL_EVENTS, mailEventLimit, upcomingEventLines } from './mail-events.util';
+import { MAIL_REGISTRATION_TEXT, MAX_MAIL_EVENTS, mailEventLimit, mailEventLine, mailRegistrationKeys, mailRegistrationText, upcomingEventLines } from './mail-events.util';
 
 function ev(name: string, startDate: string, startTime = '1900', extra: Partial<CalEventModel> = {}): CalEventModel {
   return { name, startDate, startTime, isArchived: false, locations: [], ...extra } as CalEventModel;
@@ -45,5 +45,43 @@ describe('mailEventLimit', () => {
     expect(mailEventLimit({ maxEvents: Infinity })).toBe(5);
     expect(mailEventLimit('x')).toBe(5);
     expect(mailEventLimit(null)).toBe(5);
+  });
+});
+
+describe('mailEventLine', () => {
+  it('formats one event', () => {
+    expect(mailEventLine(ev('Fondue', '20261204', '1930', { locations: [{ name1: 'Clubhaus' }] as never })))
+      .toEqual({ date: '04.12.2026', time: '19:30', title: 'Fondue', place: 'Clubhaus' });
+  });
+});
+
+describe('mailRegistrationText', () => {
+  it('is the default without a text', () => {
+    expect(mailRegistrationText({ type: 'registration' })).toBe(MAIL_REGISTRATION_TEXT);
+    expect(mailRegistrationText({ text: 5 })).toBe(MAIL_REGISTRATION_TEXT);
+    expect(mailRegistrationText(undefined)).toBe(MAIL_REGISTRATION_TEXT);
+  });
+  it('keeps an own text, trimmed, and an empty one', () => {
+    expect(mailRegistrationText({ text: '  Kommst du?  ' })).toBe('Kommst du?');
+    expect(mailRegistrationText({ text: '' })).toBe('');
+    expect(mailRegistrationText({ text: '   ' })).toBe('');
+  });
+});
+
+describe('mailRegistrationKeys', () => {
+  it('takes the events of the Anmeldung blocks, each once, in order', () => {
+    expect(mailRegistrationKeys([
+      { id: 'a', type: 'registration', caleventKey: ' e2 ' },
+      { id: 'b', type: 'text', html: '' },
+      { id: 'c', type: 'registration', caleventKey: 'e1' },
+      { id: 'd', type: 'registration', caleventKey: 'e2' },
+      { id: 'e', type: 'registration', caleventKey: '' },
+      { id: 'f', type: 'events', caleventKey: 'e3' },
+      null,
+    ])).toEqual(['e2', 'e1']);
+  });
+  it('is empty for anything that is no list', () => {
+    expect(mailRegistrationKeys(undefined)).toEqual([]);
+    expect(mailRegistrationKeys({})).toEqual([]);
   });
 });

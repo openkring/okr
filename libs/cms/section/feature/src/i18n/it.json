@@ -184,6 +184,7 @@
         "divider": "Linea divisoria",
         "space": "Spazio",
         "events": "Eventi",
+        "registration": "Iscrizione",
         "unknown": "Blocco sconosciuto"
       },
       "library": {
@@ -407,6 +408,18 @@
           "choose": "Nessun calendario scelto",
           "later": "Qui appaiono i prossimi eventi.",
           "none": "Al momento non ci sono eventi in programma in questo calendario. Senza eventi questo blocco non compare nell'e-mail."
+        },
+        "registration": {
+          "helper": "Ogni persona riceve nella sua e-mail un pulsante personale per iscriversi a questo evento o cancellarsi.",
+          "event": "Evento",
+          "eventMissing": "Scegli un evento. Senza evento non puoi inviare l’e-mail.",
+          "eventGone": "Questo evento non è più aperto alle iscrizioni. Scegline un altro.",
+          "text": {
+            "label": "Testo sopra l’evento",
+            "helper": "Lascia vuoto se sopra l’evento non deve comparire nulla."
+          },
+          "choose": "Nessun evento scelto",
+          "button": "Iscriversi o cancellarsi"
         }
       },
       "button": {
@@ -2450,7 +2463,8 @@
     "iframeHostNotAllowed": "L'app non può mostrare questa pagina. Sono ammessi OpenStreetMap, YouTube e Vimeo.",
     "iframeHeightInvalid": "Scegli una delle altezze.",
     "locationKeys": "Scegli i luoghi dalla lista.",
-    "pinFields": "Scegli cosa mostrano gli spilli."
+    "pinFields": "Scegli cosa mostrano gli spilli.",
+    "mailRegistrations": "Un’e-mail può chiedere al massimo di 20 eventi."
   },
   "advent": {
     "label": "Calendario dell'Avvento",

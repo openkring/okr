@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { IMAGE_STYLE_SHAPE, ImageActionType, type ImageConfig, type ImageStyle, type MailBlock } from '@okr/shared-models';
 
 import { ARTICLE_PROFILE, MAIL_PROFILE } from './editor-profile';
-import { MAIL_CAPTION_POSITIONS, MAIL_IMAGE_WIDTHS, drawnBlock, drawnMailBlock, eventsNote, isMailCaptionHidden, mailEventsDrawn, mailImageWidth, mailPictureCells, mailPictureStyle, mailStyleCaptionPosition, mailToneOf, withMailLinks } from './mail-panel.util';
+import { MAIL_CAPTION_POSITIONS, MAIL_IMAGE_WIDTHS, drawnBlock, drawnMailBlock, eventsNote, registrationEventLabel, registrationLineOf, isMailCaptionHidden, mailEventsDrawn, mailImageWidth, mailPictureCells, mailPictureStyle, mailStyleCaptionPosition, mailToneOf, withMailLinks } from './mail-panel.util';
 
 const image = (o: object = {}): ImageConfig => ({ label: '', type: 0, url: 'tenant/t/a.jpg', actionUrl: '', altText: '', overlay: '', ...o }) as ImageConfig;
 const img = (o: object = {}, imageStyle?: object): MailBlock => ({ id: 'i', type: 'image', image: image(o), ...(imageStyle ? { imageStyle } : {}) }) as MailBlock;
@@ -158,5 +158,22 @@ describe('drawnBlock', () => {
   it('of a mail without what it ignores, of an article as it is', () => {
     expect(drawnBlock(callout, MAIL_PROFILE)).toMatchObject({ tone: 'primary' });
     expect(drawnBlock(callout, ARTICLE_PROFILE)).toBe(callout);
+  });
+});
+
+describe('the Anmeldung', () => {
+  const line = { date: 'Sa, 12.12.2026', time: '19:30', title: 'Chlaushöck', place: 'Bootshaus' };
+  const offered = [{ key: 'ev1', line }];
+
+  it('names an event by date, time and title', () => {
+    expect(registrationEventLabel(line)).toBe('Sa, 12.12.2026 19:30 · Chlaushöck');
+    expect(registrationEventLabel({ ...line, time: '' })).toBe('Sa, 12.12.2026 · Chlaushöck');
+  });
+
+  it('draws the chosen event when it is offered, else nothing', () => {
+    expect(registrationLineOf({ id: 'r', type: 'registration', caleventKey: ' ev1 ' }, offered)).toBe(line);
+    expect(registrationLineOf({ id: 'r', type: 'registration', caleventKey: 'gone' }, offered)).toBeUndefined();
+    expect(registrationLineOf({ id: 'r', type: 'registration', caleventKey: '' }, offered)).toBeUndefined();
+    expect(registrationLineOf({ id: 'e', type: 'events', calendarKey: 'ev1', maxEvents: 5 }, offered)).toBeUndefined();
   });
 });

@@ -108,6 +108,18 @@ export function mailPictureCells(block: GalleryBlock): MailPictureCell[] {
   });
 }
 
+/** How an event of an Anmeldung block is named in its choice: date, time, title. */
+export function registrationEventLabel(line: MailEventLine): string {
+  return `${[line.date, line.time].filter((s) => s).join(' ')} · ${line.title}`;
+}
+
+/** The event an Anmeldung block shows as of now: the one of its key among `events`, undefined when none is chosen or offered. */
+export function registrationLineOf(block: MailBlock, events: readonly { key: string; line: MailEventLine }[]): MailEventLine | undefined {
+  if (block.type !== 'registration' || !isFilled(block.caleventKey)) return undefined;
+  const key = block.caleventKey.trim();
+  return events.find((event) => event.key === key)?.line;
+}
+
 /** The lines of an events block as of now; `lines` per calendar. */
 export function mailEventsDrawn(block: MailBlock, lines: Record<string, MailEventLine[]>): MailEventLine[] {
   return block.type === 'events' ? (linesOf(block.calendarKey, lines) ?? []).slice(0, mailEventLimit(block)) : [];

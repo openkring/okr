@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANSWER_URL_PLACEHOLDER, answerBlockHtml, chunkPersonal, deadlineOutcome, deadlineReached, fillAnswerUrl, fillUrl, hasPlaceholder, MAX_PERSONAL_RECIPIENTS,
+  ANSWER_URL_PLACEHOLDER, answerBlockHtml, appendedAnswerHtml, hasInlineAnswer, withoutAnswerButtons, chunkPersonal, deadlineOutcome, deadlineReached, fillAnswerUrl, fillUrl, hasPlaceholder, MAX_PERSONAL_RECIPIENTS,
   parseCaleventKeys, PERSONAL_DEADLINE_MS, personalEntries, personalOutcome, refusedEventMessage, sendableEventRefusal, sendErrorCode,
   UNSUBSCRIBE_URL_PLACEHOLDER, unsubscribeBlockHtml, unsubscribeHeaders,
 } from './personal-mail.logic';
@@ -180,5 +180,26 @@ describe('fillUrl and hasPlaceholder', () => {
     expect(out.text).toBe(`${ANSWER_URL_PLACEHOLDER} https://u/?a=1&b=2`);
     expect(hasPlaceholder(out, UNSUBSCRIBE_URL_PLACEHOLDER)).toBe(false);
     expect(hasPlaceholder(out, ANSWER_URL_PLACEHOLDER)).toBe(true);
+  });
+});
+
+describe('the answer link of Anmeldung blocks', () => {
+  const button = `<div style="padding:4px 0 0 0;"><a href="${ANSWER_URL_PLACEHOLDER}" target="_blank" style="color:#fff;">An- oder abmelden</a></div>`;
+  const events = [{ name: 'GV', when: '01.12.2026' }];
+
+  it('a body that holds it gets no answer block below', () => {
+    expect(hasInlineAnswer(`<p>a</p>${button}`)).toBe(true);
+    expect(appendedAnswerHtml(`<p>a</p>${button}`, 'https://x', events)).toBe('');
+    expect(appendedAnswerHtml('<p>a</p>', 'https://x', events)).toBe(answerBlockHtml('https://x', events));
+    expect(appendedAnswerHtml('<p>a</p>', 'https://x', [])).toBe('');
+  });
+
+  it('is taken out for the copies that are nobody\'s own, the rest stays', () => {
+    expect(withoutAnswerButtons(`<p>a</p>${button}<p>b</p>${button}`)).toBe('<p>a</p><p>b</p>');
+    expect(withoutAnswerButtons('<p>a</p>')).toBe('<p>a</p>');
+  });
+
+  it('fails closed on a placeholder it cannot take out', () => {
+    expect(() => withoutAnswerButtons(`<p><a href="${ANSWER_URL_PLACEHOLDER}">x</a></p>`)).toThrow();
   });
 });

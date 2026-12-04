@@ -75,6 +75,15 @@ const EVENTS = `${TABLE}><tr><td style="padding:0 0 16px 0;${FONT}{{cell}}">`
   + `<td style="padding:6px 0;${WRAP}${EVENT_CELL}"><strong>{{title}}</strong>{{#if place}}<br /><span style="color:#555555;">{{place}}</span>{{/if}}</td></tr>{{/each}}</table>`
   + `</td></tr></table>`;
 
+// The Anmeldung of one event: the text, the event, and the reader's own «An- oder abmelden» link. The link is a plain <a> in its
+// own <div>, so that the copies without a personal link (web version, Mitteilung) can take it out (`withoutAnswerButtons`); Outlook
+// for Windows then draws it as a link, as it drew the answer block before. On paper: no link, the letter has its QR block.
+const REGISTRATION = `${TABLE}><tr><td style="padding:0 0 16px 0;${FONT}${WRAP}{{cell}}">`
+  + `{{#if text}}<div style="padding:0 0 8px 0;">{{text}}</div>{{/if}}`
+  + `{{#if line}}<div style="padding:0 0 8px 0;">{{line.date}}{{#if line.time}} {{line.time}}{{/if}} · <strong>{{line.title}}</strong>{{#if line.place}}<br /><span style="color:#555555;">{{line.place}}</span>{{/if}}</div>{{/if}}`
+  + `{{#unless print}}<div style="padding:4px 0 0 0;"><a href="{{url}}" target="_blank" style="display:inline-block;padding:10px 26px;border-radius:4px;background-color:{{color}};color:{{textColor}};font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;line-height:1.2;text-decoration:none;">{{label}}</a></div>{{/unless}}`
+  + `</td></tr></table>`;
+
 /** Handlebars sources, one per block type; the renderer refuses any other type. */
 export const MAIL_BLOCK_TEMPLATES: Record<MailBlockType, string> = {
   text: TEXT,
@@ -86,4 +95,5 @@ export const MAIL_BLOCK_TEMPLATES: Record<MailBlockType, string> = {
   divider: DIVIDER,
   space: SPACE,
   events: EVENTS,
+  registration: REGISTRATION,
 };

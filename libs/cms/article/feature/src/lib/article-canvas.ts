@@ -9,7 +9,7 @@ import { ActionSheetController, IonIcon, IonNote } from '@ionic/angular';
 import {
   ARTICLE_BLOCK_ICONS, ARTICLE_BLOCKS_MAX, ARTICLE_PROFILE, type ArticleEditorI18n, type ArticlePreviewDevice, BlockViewCache, type BlockPlace, type EditorProfile,
   allowedTypesAt, articleBackground, articleColumnsForm, articleHeaderPlace, blockTypeLabel, canAddBlock, columnsTemplate, drawnBlock, duplicateBlock, findBlock,
-  getSectionIntro, joinWithAbove, moveBlockBy, removeBlock, replaceBlock,
+  getSectionIntro, joinWithAbove, moveBlockBy, removeBlock, replaceBlock, type MailRegistrationEvent,
 } from '@okr/cms-section-util';
 import { ENV } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
@@ -211,6 +211,8 @@ export class ArticleCanvas extends ArticleCanvasContext {
   public readonly section = input.required<ArticleSection>();
   /** of a mail: the events as of now, per calendar that a block shows */
   public readonly eventLines = input<Record<string, MailEventLine[]>>({});
+  /** of a mail: the events that an Anmeldung block can ask about */
+  public readonly registrationEvents = input<readonly MailRegistrationEvent[]>([]);
   public readonly selectedId = input<string>();
   /** blocks with a red mark */
   public readonly errorIds = input<string[]>([]);

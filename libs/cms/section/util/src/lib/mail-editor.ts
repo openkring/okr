@@ -15,8 +15,16 @@ import { showsSomething, textBlock } from './mail-block-parts';
  * (`cms-article-feature`) do not know each other: these types are what passes between them.
  */
 
+/** An event an Anmeldung block can ask about: its calevent key and how the mail lists it. */
+export interface MailRegistrationEvent { key: string; line: MailEventLine }
+
 /** What the host may read about the tenant; every function reads once and keeps its answer. Opened by `bulk-email.ts`. */
 export interface MailEditorContext {
+  /**
+   * The events an Anmeldung block can ask about, soonest first; [] when this Versand cannot ask about events (a group admin's, a
+   * newsletter, one to an org or a prospect): the editor then offers no Anmeldung block.
+   */
+  registrationEvents(): Promise<MailRegistrationEvent[]>;
   /** The calendars an events block can list, by name. */
   calendars(): Promise<{ key: string; name: string }[]>;
   /** The upcoming events of a calendar as a mail lists them, at most MAX_MAIL_EVENTS; [] when none or unreadable. */

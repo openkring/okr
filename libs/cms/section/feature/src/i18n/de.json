@@ -184,6 +184,7 @@
         "divider": "Trennlinie",
         "space": "Abstand",
         "events": "Anlässe",
+        "registration": "Anmeldung",
         "unknown": "Unbekannter Block"
       },
       "library": {
@@ -407,6 +408,18 @@
           "choose": "Noch kein Kalender gewählt",
           "later": "Hier stehen die nächsten Anlässe.",
           "none": "In diesem Kalender stehen zurzeit keine Anlässe an. Ohne Anlässe fehlt dieser Block in der E-Mail."
+        },
+        "registration": {
+          "helper": "Jede Person bekommt in ihrer E-Mail einen eigenen Knopf, mit dem sie sich für diesen Anlass an- oder abmeldet.",
+          "event": "Anlass",
+          "eventMissing": "Wähle einen Anlass. Ohne Anlass kannst du die E-Mail nicht senden.",
+          "eventGone": "Dieser Anlass steht nicht mehr zur Anmeldung offen. Wähle einen anderen.",
+          "text": {
+            "label": "Text über dem Anlass",
+            "helper": "Leer lassen, wenn über dem Anlass nichts stehen soll."
+          },
+          "choose": "Noch kein Anlass gewählt",
+          "button": "An- oder abmelden"
         }
       },
       "button": {
@@ -2450,7 +2463,8 @@
     "iframeHostNotAllowed": "Diese Seite kann die App nicht anzeigen. Erlaubt sind OpenStreetMap, YouTube und Vimeo.",
     "iframeHeightInvalid": "Wähle eine der Höhen.",
     "locationKeys": "Wähle die Orte aus der Liste aus.",
-    "pinFields": "Wähle aus, was die Stecknadeln zeigen."
+    "pinFields": "Wähle aus, was die Stecknadeln zeigen.",
+    "mailRegistrations": "Eine E-Mail kann nach höchstens 20 Anlässen fragen."
   },
   "advent": {
     "label": "Adventskalender",

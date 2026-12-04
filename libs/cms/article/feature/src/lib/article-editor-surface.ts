@@ -5,7 +5,7 @@ import { IonButton, IonIcon, IonLabel, IonSegment, IonSegmentButton } from '@ion
 import { ArticleBlockLibrary, ArticleBlockPanel } from '@okr/cms-section-ui';
 import {
   ARTICLE_PROFILE, blockErrors, blockIdsWithErrors, canAddBlock, editorTexts, findBlock, outdatedLanguagesOf, record, replaceBlock, typingPath,
-  type ArticleEditorI18n, type ArticlePreviewDevice, type ArticleUpload, type EditorHistory, type EditorProfile, type EditorState, type SectionErrors,
+  type ArticleEditorI18n, type ArticlePreviewDevice, type ArticleUpload, type EditorHistory, type EditorProfile, type EditorState, type MailRegistrationEvent, type SectionErrors,
 } from '@okr/cms-section-util';
 import type { ImageConfig, MailBlock, MailBlockType, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -93,10 +93,10 @@ export type ArticlePanelPart = ArticlePanelTab | 'all';
     <ng-content select="[belowBar]" />
     <div class="work">
       <okr-article-canvas class="canvas" [profile]="profile()" [section]="section()" [selectedId]="selectedId()" [errorIds]="errorIds()" [device]="device()" [dragEnabled]="!phone()"
-        [toolbarHost]="toolbarHost()" [caret]="caret()" [eventLines]="eventLines()" [mailTop]="mailTop()" [mailFoot]="mailFoot()" [i18n]="t" (selectBlock)="select($event)" (change)="onCanvasChange($event)" (headerChange)="onHeaderChange($event)" />
+        [toolbarHost]="toolbarHost()" [caret]="caret()" [eventLines]="eventLines()" [registrationEvents]="registrationEvents()" [mailTop]="mailTop()" [mailFoot]="mailFoot()" [i18n]="t" (selectBlock)="select($event)" (change)="onCanvasChange($event)" (headerChange)="onHeaderChange($event)" />
       <div class="panel" #panel>
         @if (selectedBlock(); as block) {
-          <okr-article-block-panel [block]="block" [profile]="profile()" [column]="column()" [errors]="selectedErrors()" [outdated]="selectedOutdated()" [calendars]="calendars()"
+          <okr-article-block-panel [block]="block" [profile]="profile()" [column]="column()" [errors]="selectedErrors()" [outdated]="selectedOutdated()" [calendars]="calendars()" [registrationEvents]="registrationEvents()"
             [articleImages]="articleImages()" [uploads]="uploads()" [onUpload]="onUpload()" [storagePath]="storagePath()" [currentUser]="currentUser()" [i18n]="t"
             (blockChange)="onBlockChange($event)" (columnSizeChange)="onColumnSize(block.id, $event)" />
         } @else if (hasTabs()) {
@@ -149,6 +149,8 @@ export class ArticleEditorSurface {
   public readonly mailFoot = input<TemplateRef<unknown>>();
   /** of a mail: the calendars that can be chosen */
   public readonly calendars = input<readonly { key: string; name: string }[]>([]);
+  /** of a mail: the events that an Anmeldung block can ask about */
+  public readonly registrationEvents = input<readonly MailRegistrationEvent[]>([]);
   /** asked at a key press: false while the host is closing */
   public readonly active = input<() => boolean>(() => true);
   public readonly i18n = input.required<ArticleEditorI18n>();

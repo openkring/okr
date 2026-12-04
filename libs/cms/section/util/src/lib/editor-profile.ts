@@ -42,6 +42,7 @@ export const MAIL_PROFILE: EditorProfile = {
  * The mail profile for a layout of `layoutWidth` px on a desktop (`mailWidth` of the Vorlage): the canvas is as wide as the mail its
  * recipients get. A phone stays as it is: every layout is as wide as the screen there.
  */
-export function mailProfileOf(layoutWidth: number): EditorProfile {
-  return layoutWidth > 0 && layoutWidth !== MAIL_PROFILE.width.desktop ? { ...MAIL_PROFILE, width: { ...MAIL_PROFILE.width, desktop: layoutWidth } } : MAIL_PROFILE;
+export function mailProfileOf(layoutWidth: number, registration = true): EditorProfile {
+  const sized = layoutWidth > 0 && layoutWidth !== MAIL_PROFILE.width.desktop ? { ...MAIL_PROFILE, width: { ...MAIL_PROFILE.width, desktop: layoutWidth } } : MAIL_PROFILE;
+  return registration ? sized : { ...sized, types: sized.types.filter((type) => type !== 'registration') };
 }

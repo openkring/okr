@@ -184,6 +184,7 @@
         "divider": "Línea divisoria",
         "space": "Espacio",
         "events": "Eventos",
+        "registration": "Inscripción",
         "unknown": "Bloque desconocido"
       },
       "library": {
@@ -407,6 +408,18 @@
           "choose": "Todavía no has elegido un calendario",
           "later": "Aquí aparecen los próximos eventos.",
           "none": "En este momento no hay próximos eventos en este calendario. Sin eventos, este bloque no aparece en el correo."
+        },
+        "registration": {
+          "helper": "Cada persona recibe en su correo su propio botón para apuntarse a este evento o darse de baja.",
+          "event": "Evento",
+          "eventMissing": "Elige un evento. Sin evento no puedes enviar el correo.",
+          "eventGone": "Este evento ya no admite inscripciones. Elige otro.",
+          "text": {
+            "label": "Texto encima del evento",
+            "helper": "Déjalo vacío si no debe aparecer nada encima del evento."
+          },
+          "choose": "Aún no has elegido ningún evento",
+          "button": "Apuntarse o darse de baja"
         }
       },
       "button": {
@@ -2450,7 +2463,8 @@
     "iframeHostNotAllowed": "La app no puede mostrar esta página. Se permiten OpenStreetMap, YouTube y Vimeo.",
     "iframeHeightInvalid": "Elige una de las alturas.",
     "locationKeys": "Elige los lugares de la lista.",
-    "pinFields": "Elige qué muestran los marcadores."
+    "pinFields": "Elige qué muestran los marcadores.",
+    "mailRegistrations": "Un correo puede preguntar por 20 eventos como máximo."
   },
   "advent": {
     "label": "Calendario de Adviento",

@@ -23,7 +23,7 @@ import { sendEmailViaProvider } from '../auth/email-transport';
 import { AttachmentRef, resolveAttachments } from '../auth';
 import { composeBody } from './render-email';
 import {
-  answerBlockHtml, AnswerEventLine, BLOCK_PLACEHOLDER, deadlineOutcome, deadlineReached, fillUrl, hasPlaceholder,
+  appendedAnswerHtml, AnswerEventLine, BLOCK_PLACEHOLDER, deadlineOutcome, deadlineReached, fillUrl, hasPlaceholder,
   PER_MAIL_PAUSE_MS, PersonalBlock, personalOutcome, PersonalEntry, sendErrorCode, unsubscribeBlockHtml,
 } from './personal-mail.logic';
 import { asLayoutChoice } from './render-email.logic';
@@ -183,8 +183,9 @@ export async function sendPersonal(
   if (typeof job.body !== 'string' || !job.body.trim()) throw new Error('The mail job has an empty body.');
   const blocks = personalBlocks(job);
   await snap.ref.update({ state: 'sending', blocksTotal: personal.length, blocksSent: 0 });
+  // a body with Anmeldung blocks holds the answer link itself; else it goes in a block below the body
   const blockHtml = (block: PersonalBlock): string => block === 'answer'
-    ? answerBlockHtml(BLOCK_PLACEHOLDER.answer, events)
+    ? appendedAnswerHtml(job.body as string, BLOCK_PLACEHOLDER.answer, events)
     : unsubscribeBlockHtml(BLOCK_PLACEHOLDER.unsubscribe);
   // composed once for everybody (sanitise, layout, template reads); each mail only swaps in its own links
   const composed = await (deps.compose ?? composeBody)(tenantId, {

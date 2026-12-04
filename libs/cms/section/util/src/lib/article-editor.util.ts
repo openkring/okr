@@ -77,6 +77,7 @@ export function createBlock(type: MailBlockType, newId: NewId): MailBlock {
     case 'divider': return { id, type };
     case 'space': return { id, type, size: 'medium' };
     case 'events': return { id, type, calendarKey: '', maxEvents: EVENTS_CONFIG_SHAPE.maxEvents };
+    case 'registration': return { id, type, caleventKey: '' };
   }
 }
 

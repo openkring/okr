@@ -195,10 +195,8 @@
       "skipped": "Pas dans la lettre, car ce n’est pas un PDF :"
     },
     "events": {
-      "label": "Événements",
-      "placeholder": "Choisis des événements auxquels les destinataires peuvent s'inscrire",
-      "reach_warning": "{count} destinataires ne font pas partie du groupe de «{eventName}» et peuvent quand même s'inscrire via le lien.",
-      "remove": "Retirer l'événement"
+      "gone": "Un bloc d'inscription concerne un événement qui n'est plus ouvert aux inscriptions. Choisis-en un autre dans le bloc.",
+      "reach_warning": "{count} destinataires ne font pas partie du groupe de «{eventName}» et peuvent quand même s'inscrire via le lien."
     },
     "post": {
       "title": "Courrier",

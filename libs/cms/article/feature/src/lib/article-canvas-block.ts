@@ -4,17 +4,19 @@ import { IonIcon, IonNote } from '@ionic/angular';
 
 import {
   ARTICLE_BLOCK_ICONS, ARTICLE_BLOCKS_MAX, type ArticleBlockView, type ArticleEditorI18n, type ArticlePreviewDevice, blockTypeLabel,
-  canAddBlock, drawnBlock, duplicateBlock, type EditorProfile, eventsNote, isPictureMissing, mailEventsDrawn, moveBlockBy,
+  canAddBlock, drawnBlock, duplicateBlock, type EditorProfile, eventsNote, isPictureMissing, mailEventsDrawn, type MailRegistrationEvent, moveBlockBy,
+  registrationLineOf,
 } from '@okr/cms-section-util';
 import type { MailBlock } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { RichTextInline, type RichTextCaret, type RichTextFeature } from '@okr/shared-ui-editor';
-import { fill, type MailEventLine } from '@okr/shared-util-core';
+import { fill, mailRegistrationText, type MailEventLine } from '@okr/shared-util-core';
 
 import { ArticleBlockComponent } from './article-block';
 import type { CanvasItemKind } from './article-canvas.util';
 import { MailEvents } from './mail-events';
 import { MailGallery } from './mail-gallery';
+import { MailRegistration } from './mail-registration';
 import { mailDrawnHtml } from './mail-drawn-html.util';
 
 /** A block as the canvas shows it. `view`: what readers see of it, undefined when they see nothing. */
@@ -36,6 +38,8 @@ export abstract class ArticleCanvasContext {
   public abstract readonly profile: Signal<EditorProfile>;
   /** of a mail: the events of its calendars as of now */
   public abstract readonly eventLines: Signal<Record<string, MailEventLine[]>>;
+  /** of a mail: the events that an Anmeldung block can ask about */
+  public abstract readonly registrationEvents: Signal<readonly MailRegistrationEvent[]>;
   public abstract readonly i18n: Signal<ArticleEditorI18n>;
   public abstract readonly device: Signal<ArticlePreviewDevice>;
   public abstract readonly dragEnabled: Signal<boolean>;
@@ -68,7 +72,7 @@ const MAIL_HIDDEN_FEATURES: readonly RichTextFeature[] = ['history', 'fill', 'al
 @Component({
   selector: 'okr-article-canvas-block',
   standalone: true,
-  imports: [ArticleBlockComponent, CdkDragHandle, CdkDragPlaceholder, CdkDragPreview, IonIcon, IonNote, MailEvents, MailGallery, RichTextInline, SvgIconPipe],
+  imports: [ArticleBlockComponent, CdkDragHandle, CdkDragPlaceholder, CdkDragPreview, IonIcon, IonNote, MailEvents, MailGallery, MailRegistration, RichTextInline, SvgIconPipe],
   host: {
     role: 'group',
     tabindex: '0',
@@ -162,6 +166,8 @@ const MAIL_HIDDEN_FEATURES: readonly RichTextFeature[] = ['history', 'fill', 'al
           <okr-mail-gallery [block]="gallery" />
         } @else if (events(); as events) {
           <okr-mail-events [title]="events.title" [lines]="events.lines" />
+        } @else if (registration(); as registration) {
+          <okr-mail-registration [text]="registration.text" [line]="registration.line" [button]="t.article_editor_mail_registration_button()" />
         } @else if (drawn(); as view) {
           <okr-article-block [class.empty-text]="!item().view" [class.after-header]="afterHeader()" [class.classic-button]="classicButton()" [view]="view" [captionFallbacks]="canvas.captionFallbacks()"
             [title]="titled() ? canvas.title() : ''" [subTitle]="titled() ? canvas.subTitle() : ''" [previewDevice]="canvas.device()" [paused]="true" [inert]="true" [brandButtons]="canvas.profile().kind === 'mail'" [classicText]="classicText()" [textEditor]="editing() ? editor : undefined" />
@@ -257,6 +263,12 @@ export class ArticleCanvasBlock {
     const lines = mailEventsDrawn(block, this.canvas.eventLines());
     return block.type === 'events' && lines.length > 0 ? { title: typeof block.title === 'string' ? block.title : '', lines } : undefined;
   });
+  /** of a mail: an Anmeldung with its event; without one the placeholder says why */
+  protected readonly registration = computed(() => {
+    const { block } = this.item();
+    const line = registrationLineOf(block, this.canvas.registrationEvents());
+    return block.type === 'registration' && line ? { text: mailRegistrationText(block), line } : undefined;
+  });
   protected readonly drawnHtml = computed(() => {
     const view = this.drawn();
     return view && 'html' in view ? view.html : '';
@@ -275,6 +287,10 @@ export class ArticleCanvasBlock {
       case 'events': {
         const texts = { choose: i18n.article_editor_mail_events_choose, later: i18n.article_editor_mail_events_later, none: i18n.article_editor_mail_events_none };
         return `${this.label()}: ${texts[eventsNote(block, this.canvas.eventLines()) ?? 'later']()}`;
+      }
+      case 'registration': {
+        const chosen = typeof block.caleventKey === 'string' && block.caleventKey.trim() !== '';
+        return `${this.label()}: ${(chosen ? i18n.article_editor_mail_registration_eventGone : i18n.article_editor_mail_registration_choose)()}`;
       }
       // the text names the button itself
       default: return i18n.article_editor_canvas_buttonPlaceholder();

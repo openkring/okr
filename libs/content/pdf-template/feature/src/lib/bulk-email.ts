@@ -8,7 +8,7 @@ import {
   MembershipCollection, MembershipModel, OrgModel, PersonModel, SectionCollection, SectionModel, WebsiteCollection, WebsiteModel,
 } from '@okr/shared-models';
 import {
-  addDuration, getFullName, getSystemQuery, getTodayStr, hasRole, isActiveMembership, isOrgRecipient, isProspectRecipient, MAX_MAIL_EVENTS, orgRecipientKey,
+  addDuration, getFullName, getSystemQuery, getTodayStr, hasRole, isActiveMembership, isOrgRecipient, isProspectRecipient, mailEventLine, MAX_MAIL_EVENTS, orgRecipientKey,
   upcomingEventLines,
 } from '@okr/shared-util-core';
 import { articlesToInsert, type MailEditorContext } from '@okr/cms-section-util';
@@ -99,7 +99,7 @@ export async function openBulkEmailFlow(
       blocksDefault: options.blocks ?? [],
       // the mail is written in the editor of blocks (spec 1.176 §10): loaded by the composer when it opens its editor
       mailEditor: loadMailEditor,
-      mailContext: mailEditorContext(ctx),
+      mailContext: mailEditorContext(ctx, events),
     },
     // a Versand is written full screen (spec 1.176 §8.1); every other use of the composer keeps its window
     cssClass: 'modal-fullscreen',
@@ -115,9 +115,10 @@ export async function openBulkEmailFlow(
  * - event lines: the tenant's events from today up to `MAIL_EVENT_MONTHS` ahead, read once, of the calendar, listed as the server lists
  *   them when it sends (`upcomingEventLines`; a block shows at most ten, so a year ahead is plenty, and the read stays bounded). Firestore allows one `array-contains` per query and `tenants` takes it, so the calendar is filtered here;
  * - articles: the tenant's sections as `SectionService.list()` reads them, those the sender may insert (`articlesToInsert`);
- * - site: `websites/{tenantId}`.
+ * - site: `websites/{tenantId}`;
+ * - registration events: those of `offered` (the events this Versand may ask about, `loadVersandEvents`), in their order, as the mail lists them.
  */
-export function mailEditorContext(ctx: BulkEmailContext): MailEditorContext {
+export function mailEditorContext(ctx: BulkEmailContext, offered: readonly VersandEvent[] = []): MailEditorContext {
   const today = getTodayStr();
   const upcoming = once(() => {
     const query = getSystemQuery(ctx.tenantId);
@@ -131,6 +132,14 @@ export function mailEditorContext(ctx: BulkEmailContext): MailEditorContext {
       .sort((a, b) => a.name.localeCompare(b.name))),
     eventLines: async (calendarKey) =>
       upcomingEventLines((await upcoming()).filter((event) => (event.calendars ?? []).includes(calendarKey)), today, MAX_MAIL_EVENTS),
+    registrationEvents: once(async () => {
+      if (offered.length === 0) return [];
+      const byKey = new Map((await upcoming()).map((event) => [event.okey, event]));
+      return offered.flatMap((event) => {
+        const calevent = byKey.get(event.caleventKey);
+        return calevent ? [{ key: event.caleventKey, line: mailEventLine(calevent) }] : [];
+      });
+    }),
     articles: once(async () => articlesToInsert(
       await ctx.firestoreService.getDataOnce<SectionModel>(SectionCollection, getSystemQuery(ctx.tenantId), 'none'), ctx.appStore.currentUser(), ctx.tenantId)),
     site: once(async () => {

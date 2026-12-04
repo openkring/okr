@@ -3,6 +3,7 @@
 // What one Versand sends, from one read of its mail page (spec 1.176 §9.2–9.4): the html of the mail, and, only for a page
 // with blocks, the html of its letters and the blocks of its Mitteilung. Pure; a page without blocks gives what it gave before.
 import type { ArticleBlock } from '@okr/shared-models';
+import { mailRegistrationKeys } from '@okr/shared-util-core';
 
 import { MAX_PERSONAL_RECIPIENTS } from '../personal-mail.logic';
 import { MAX_MAIL_BLOCKS, noticeBlocks, renderMailBlocks } from './render-mail-blocks.logic';
@@ -18,6 +19,11 @@ export interface MailContent {
   letterHtml?: string;
   /** only of a page with blocks: what the Mitteilung draws instead of `html` */
   notice?: ArticleBlock[];
+  /**
+   * only of a page with blocks: the events its Anmeldung blocks ask about, in reading order. `html` then carries the answer link
+   * placeholder (`ANSWER_URL_PLACEHOLDER`) once per block: only the mails with personal links may go out with it.
+   */
+  caleventKeys?: string[];
 }
 
 /** The document `mailings/{key}/content/sent` of a Versand whose page has blocks. Server only. */
@@ -54,6 +60,12 @@ export function mailCalendarKeys(sections: MailSection[]): string[] {
     }
   }
   return [...keys];
+}
+
+/** The events the Anmeldung blocks of the sections ask about, each once, in reading order. Values to compare, never paths. */
+export function mailRegistrationKeysOf(sections: MailSection[]): string[] {
+  // the renderer refuses more blocks, so there is nothing to load for them
+  return [...new Set(sections.flatMap((section) => mailRegistrationKeys((storedBlocks(section) ?? []).slice(0, MAX_MAIL_BLOCKS))))];
 }
 
 /** What the letters print. */
@@ -93,7 +105,7 @@ export function fitsDocuments(body: string, send: {
 }
 
 /** The content of a page with blocks when it can be stored, else `too-large`: before any money moves or file is stored. */
-async function checkedSize(content: Required<MailContent>, ctx: Pick<MailRenderContext, 'sanitize'>): Promise<MailContent> {
+async function checkedSize(content: Required<Omit<MailContent, 'caleventKeys'>> & Pick<MailContent, 'caleventKeys'>, ctx: Pick<MailRenderContext, 'sanitize'>): Promise<MailContent> {
   const sent = sentContentOf(content);
   // a Mitteilung holds the html, sanitized once more, the blocks and its recipients
   const notice = bytesOf(await ctx.sanitize(content.html)) + jsonBytesOf(content.notice) + NOTICE_RECIPIENTS_BYTES;
@@ -146,5 +158,7 @@ export async function renderMailContent(
       if (html) notice.push({ id: String(section.okey), type: 'text', html });
     }
   }
-  return checkedSize({ html: await joinMailParts(mail, ctx), letterHtml: await joinMailParts(letter, ctx), notice: withUniqueIds(notice) }, ctx);
+  return checkedSize({
+    html: await joinMailParts(mail, ctx), letterHtml: await joinMailParts(letter, ctx), notice: withUniqueIds(notice), caleventKeys: mailRegistrationKeysOf(ordered),
+  }, ctx);
 }

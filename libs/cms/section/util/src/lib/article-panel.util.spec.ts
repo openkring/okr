@@ -18,6 +18,7 @@ describe('ARTICLE_BLOCK_ICONS', () => {
   it('has an icon for every block type, those of a mail too', () => {
     expect(Object.keys(ARTICLE_BLOCK_ICONS)).toEqual([...MAIL_BLOCK_TYPES]);
     expect(ARTICLE_BLOCK_ICONS.events).toBe('calendar');
+    expect(ARTICLE_BLOCK_ICONS.registration).toBe('checkbox-circle');
   });
 });
 

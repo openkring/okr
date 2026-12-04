@@ -23,7 +23,7 @@ import {
 } from '@okr/shared-ui';
 import { RichTextInput } from '@okr/shared-ui-editor';
 import { DEFAULT_POST_OPTIONS, DeliveryChannel, EmailLayoutChoice, LAYOUT_CHOICES, PostOptions } from '@okr/shared-models';
-import { fill, hasRole, householdRecipientKey, MailingHousehold, needsEmailNormalization } from '@okr/shared-util-core';
+import { fill, hasRole, householdRecipientKey, MailingHousehold, mailRegistrationKeys, needsEmailNormalization } from '@okr/shared-util-core';
 import { dismissOverlay, isBrowser, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 import {
@@ -47,7 +47,6 @@ import type { MailBlock } from '@okr/shared-models';
 import { EmailLayoutPicker } from './email-layout-picker';
 import { VersandAddressList } from './versand-address-list';
 import { VersandDeliveryTable } from './versand-delivery-table';
-import { VersandEventsSelect } from './versand-events-select';
 import { PostMode, PostversandStep } from './postversand-step';
 import { VersandInfoModal } from './versand-info.modal';
 import { APP_STORE_MIN } from '@okr/shared-data-access';
@@ -129,7 +128,7 @@ interface AddressField {
     FormsModule,
     SvgIconPipe,
     Header, Spinner, RichTextInput, ChangeConfirmation, Checkbox, EmailInput, ErrorNote, TextInput,
-    VersandDeliveryTable, VersandEventsSelect, PostversandStep, MailLayoutFrame,
+    VersandDeliveryTable, PostversandStep, MailLayoutFrame,
     IonContent, IonButton,
     IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonIcon, IonChip, IonLabel, IonNote,
     IonSegment, IonSegmentButton, IonItem, IonAccordionGroup, IonAccordion, IonPopover, IonSpinner,
@@ -200,6 +199,14 @@ interface AddressField {
           <div class="reach-warning">
             <ion-icon src="{{ 'warning' | svgIcon }}" />
             <span>{{ blockErrorsText() }}</span>
+          </div>
+        </div>
+      }
+      @if (isVersand() && draft.loaded() && eventsGone()) {
+        <div class="reach-warnings" role="status">
+          <div class="reach-warning">
+            <ion-icon src="{{ 'warning' | svgIcon }}" />
+            <span>{{ i18n.events_gone() }}</span>
           </div>
         </div>
       }
@@ -333,11 +340,6 @@ interface AddressField {
               <!-- below the block library while no block is selected: the answer-link events and the attachments -->
               <ng-template #mailPanel>
                 <div class="mail-panel">
-                  @if (showEvents()) {
-                    <okr-versand-events-select [events]="versandEvents()" [label]="i18n.events_label()"
-                      [placeholder]="i18n.events_placeholder()" [removeLabel]="i18n.events_remove()"
-                      [selected]="caleventKeys()" (selectedChange)="onEventsChange($event)" />
-                  }
                   <div class="attachments">
                     <ion-label>{{ i18n.attachment_label() }}</ion-label>
                     @if (filename().length > 0) {
@@ -663,15 +665,20 @@ export class EmailComposerModal {
   protected readonly attachmentName = computed(() =>
     this.filename() || this.extraAttachments().map((a) => a.filename).join(', '));
   protected readonly isVersand = computed(() => this.versandRecipients() !== undefined);
-  // Anlässe: the events whose personal answer link every E-Mail recipient gets (own mail per person)
-  protected readonly caleventKeys = computed(() => this.formData().caleventKeys ?? []);
-  protected readonly showEvents = computed(() => this.isVersand() && !this.groupKey() && this.versandEvents().length > 0);
+  /**
+   * Anlässe: the events the Anmeldung blocks of the mail ask about, in reading order; every E-Mail recipient gets their own mail
+   * with a personal answer link in each block. The server requires exactly these (`sendMailing`).
+   */
+  protected readonly caleventKeys = computed(() => this.isVersand() ? mailRegistrationKeys(this.draft.blocks()) : [],
+    { equal: (a, b) => a.join('\n') === b.join('\n') });
+  /** the offered events among them; one that is not offered any more is `eventsGone` */
   protected readonly chosenEvents = computed(() => {
-    if (!this.showEvents()) return [];
-    const keys = new Set(this.caleventKeys());
-    return this.versandEvents().filter((event) => keys.has(event.caleventKey));
+    const offered = new Map(this.versandEvents().map((event) => [event.caleventKey, event]));
+    return this.caleventKeys().flatMap((key) => offered.get(key) ?? []);
   });
-  protected readonly hasEvents = computed(() => this.chosenEvents().length > 0);
+  protected readonly hasEvents = computed(() => this.caleventKeys().length > 0);
+  /** an Anmeldung block asks about an event that is not open for answers (any more): the server would refuse the send */
+  protected readonly eventsGone = computed(() => this.chosenEvents().length < this.caleventKeys().length);
   /**
    * Every recipient gets their own mail: with chosen events (answer link) and on every newsletter send (unsubscribe
    * link). There is no Cc then, and the address in «An» is the reply address; the server refuses a Cc on a newsletter.
@@ -803,7 +810,7 @@ export class EmailComposerModal {
   protected readonly canSend = computed(() =>
     this.composerForm().valid()
     && (!this.isVersand() || (this.versandLoaded() && versandDeliveries(this.versandRows(), this.deliveries()).length > 0
-      && this.draft.hasContent() && this.draft.valid()))
+      && this.draft.hasContent() && this.draft.valid() && !this.eventsGone()))
     && this.postAllowsSend());
   /** Post by download is free; by Pingen the sender needs a sufficient, accepted price. */
   private readonly postAllowsSend = computed(() => {
@@ -1222,7 +1229,7 @@ export class EmailComposerModal {
         ...(this.isVersand() ? { pageKey: this.draft.pageKey() } : { body: fd.body }),
         ...(this.storagePath() ? { storagePath: this.storagePath(), filename: this.filename() } : {}),
         extraAttachments: this.extraAttachments(),
-        ...(this.hasEvents() ? { caleventKeys: this.chosenEvents().map((e) => e.caleventKey) } : {}),
+        ...(this.hasEvents() ? { caleventKeys: this.caleventKeys() } : {}),
         ...(this.showQrOption() && this.letterQrCodes() ? { letterQrCodes: true } : {}),
         postKeys, options,
       });
@@ -1430,7 +1437,6 @@ export class EmailComposerModal {
       subject: this.subjectDefault() || this.initialSubject(prefix),
       body: this.bodyDefault() || '<p></p>',
       layout: 'standard',
-      caleventKeys: [],
     };
   }
 
@@ -1529,7 +1535,7 @@ export class EmailComposerModal {
     }
   }
 
-  protected onFieldChange(field: Exclude<keyof EmailComposerFormModel, 'caleventKeys'>, value: string): void {
+  protected onFieldChange(field: keyof EmailComposerFormModel, value: string): void {
     // pasted 'Name <a@b.ch>' / 'mailto:a@b.ch' recipients are reduced to the bare address
     if ((field === 'to' || field === 'cc' || field === 'bcc') && needsEmailNormalization(value)) {
       value = parseEmails(value).join(', ');
@@ -1565,13 +1571,6 @@ export class EmailComposerModal {
       return;
     }
     this.onFieldChange(field, parseEmails(this.formData()[field]).filter((a) => a !== address).join(', '));
-  }
-
-  protected onEventsChange(keys: string[]): void {
-    const current = this.caleventKeys();
-    if (keys.length === current.length && keys.every((key, i) => key === current[i])) return;
-    this.isDirty.set(true);
-    this.formData.update((vm) => ({ ...vm, caleventKeys: keys }));
   }
 
   protected reachWarningText(warning: { eventName: string; count: number }): string {
@@ -1760,7 +1759,7 @@ export class EmailComposerModal {
         webVersion: this.webVersion(),
         ...(this.storagePath() ? { storagePath: this.storagePath(), filename: this.filename() } : {}),
         extraAttachments: this.extraAttachments(),
-        ...(this.hasEvents() ? { caleventKeys: this.chosenEvents().map((e) => e.caleventKey) } : {}),
+        ...(this.hasEvents() ? { caleventKeys: this.caleventKeys() } : {}),
       });
       if (!this.destroyed) await this.showToast(this.i18n.test_sent(), 'success');
     } catch (err) {
@@ -2117,7 +2116,7 @@ export class EmailComposerModal {
           ...(request.storagePath ? { storagePath: request.storagePath, filename: request.filename } : {}),
           extraAttachments: request.extraAttachments,
           deliveries,
-          ...(this.hasEvents() ? { caleventKeys: this.chosenEvents().map((e) => e.caleventKey) } : {}),
+          ...(this.hasEvents() ? { caleventKeys: this.caleventKeys() } : {}),
           ...(this.emailOnly() && this.showOnDashboard() ? { dashboard: true } : {}),
           ...(this.showQrOption() && this.letterQrCodes() ? { letterQrCodes: true } : {}),
           ...this.postPayload(),
