@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { resolveArrayItemDocs, resolveDocs, SUBJECT_DATA_MAP } from './subject-data-map';
 import { arrayItemsPatch } from './erasure-execute';
+import { buildPreview, firestoreArrayItemFetcher } from './erasure-preview';
 import type { SubjectCtx } from './types';
 
 /**
@@ -15,11 +16,15 @@ interface Doc { id: string; data: Record<string, unknown> }
 const DATA: Record<string, Doc[]> = {
   addresses: [
     { id: 'A2', data: { parentKey: 'prospect.P1', addressChannel: 'email', email: 'a@b.ch', tenants: ['TENANT-1'] } },
+    { id: 'A5', data: { parentKey: 'person.PK-1', addressChannel: 'email', email: 'A@B.ch', tenants: ['TENANT-1'] } },
+    // the same e-mail as a prospect of ANOTHER tenant: must not be linked from TENANT-1
+    { id: 'A6', data: { parentKey: 'prospect.P50', addressChannel: 'email', email: 'a@b.ch', tenants: ['TENANT-2'] } },
     { id: 'A4', data: { parentKey: 'prospect.P9', addressChannel: 'email', email: 'other@b.ch', tenants: ['TENANT-1'] } },
   ],
   emailEvents: [
     { id: 'E1', data: { event: 'open', email: 'a@b.ch' } },
     { id: 'E2', data: { event: 'open', email: 'other@b.ch' } },
+    { id: 'E3', data: { event: 'delivery', email: 'A@B.ch' } },
   ],
   activities: [
     { id: 'X1', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'prospect.P1: email', author: { key: 'ADMIN' } } },
@@ -27,6 +32,7 @@ const DATA: Record<string, Doc[]> = {
     { id: 'X3', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'prospect.P9: email', author: { key: 'ADMIN' } } },
     { id: 'X4', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'prospect.P11: email', author: { key: 'ADMIN' } } },
     { id: 'X5', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'A9: email/x', author: { key: 'PK-1' } } },
+    { id: 'X7', data: { tenants: ['TENANT-1'], scope: 'address', payload: 'prospect.P50: email', author: { key: 'ADMIN' } } },
     { id: 'X6', data: { tenants: ['TENANT-2'], scope: 'address', payload: 'prospect.P1: email', author: { key: 'ADMIN' } } },
   ],
   mailings: [
@@ -74,8 +80,12 @@ const row = (c: string) => {
 const ids = (docs: { id: string }[]) => docs.map((d) => d.id).sort();
 
 describe('emailEvents (F1)', () => {
+  it('does not link a prospect of another tenant with the same e-mail', async () => {
+    const keys = await row('mailings').anonymizeArrayItems!.extraKeys!(CTX);
+    expect(keys).not.toContain('prospect.P50');
+  });
   it('finds the events addressed to the subject e-mail, never another recipient', async () => {
-    expect(ids(await resolveDocs(row('emailEvents'), CTX))).toEqual(['E1']);
+    expect(ids(await resolveDocs(row('emailEvents'), CTX))).toEqual(['E1', 'E3']);   // E3: stored as 'A@B.ch'
   });
   it('is exported in full and deleted on erasure', () => {
     expect(row('emailEvents')).toMatchObject({ dataClass: 'contact', onExport: 'full', onErasure: 'delete' });
@@ -93,6 +103,7 @@ describe('activities — prospect traces (F1)', () => {
     expect(found).not.toContain('X3');
     expect(found).not.toContain('X4');
     expect(found).not.toContain('X6');
+    expect(found).not.toContain('X7');   // P50 is another tenant's prospect with the same e-mail
   });
   it('keeps the activities the subject authored', async () => {
     expect(ids(await resolveDocs(row('activities'), CTX))).toContain('X5');
@@ -105,7 +116,19 @@ describe('activities — prospect traces (F1)', () => {
 describe('mailings deliveries — prospect rows (F1)', () => {
   const mailings = row('mailings');
   it('reaches the mailings of the tenant', async () => {
-    expect(ids(await resolveArrayItemDocs(mailings, CTX))).toEqual(['M1', 'M2']);
+    // only the mailings that hold the subject (M2 has no element of theirs)
+    expect(ids(await resolveArrayItemDocs(mailings, CTX))).toEqual(['M1']);
+  });
+  it('reaches none for a subject that is in no mailing', async () => {
+    expect(await resolveArrayItemDocs(mailings, { ...CTX, personKey: 'PK-99', email: 'nobody@b.ch' })).toEqual([]);
+  });
+  it('the erasure preview reports 0 mailings for such a subject', async () => {
+    const p = await buildPreview({ ...CTX, personKey: 'PK-99', email: 'nobody@b.ch' }, [mailings], async () => [], 2, [], firestoreArrayItemFetcher);
+    expect(p.willAnonymize).toEqual([]);
+  });
+  it('the preview counts the one mailing that holds the prospect', async () => {
+    const p = await buildPreview(CTX, [mailings], async () => [], 2, [], firestoreArrayItemFetcher);
+    expect(p.willAnonymize.map((r) => [r.collection, r.count])).toEqual([['mailings', 1]]);
   });
   it('anonymises the row of the subject prospect and no other element', async () => {
     const keys = await mailings.anonymizeArrayItems!.extraKeys!(CTX);

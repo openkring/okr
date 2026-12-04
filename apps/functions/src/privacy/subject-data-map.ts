@@ -8,7 +8,7 @@ import { getCourseIndex } from '@okr/calendar-course-util';
 import { getTripIndex } from '@okr/trip-util';
 import { householdRecipientKey } from '@okr/shared-util-core';
 import { householdAfterErasure } from '../household/household.logic';
-import type { Blocker, SubjectCtx, SubjectDataEntry } from './types';
+import type { ArrayItemAnonymization, Blocker, SubjectCtx, SubjectDataEntry } from './types';
 
 /**
  * D-P5-3 — the single enumeration of every collection that holds personal data.
@@ -240,6 +240,8 @@ async function prospectParentKeys(ctx: SubjectCtx): Promise<string[]> {
   const snap = await db().collection('addresses')
     .where('addressChannel', '==', 'email')
     .where('email', '==', ctx.email)
+    // this tenant's prospects only: an erasure or export here must not link another tenant's lead
+    .where('tenants', 'array-contains', ctx.tenantId)
     .get();
   const prefix = `${PROSPECT_PARENT_PREFIX}.`;
   return [...new Set(snap.docs
@@ -284,6 +286,26 @@ async function docsByParentKeys(parentKeys: string[]): Promise<QueryDocumentSnap
   const snaps = await Promise.all(chunk(parentKeys).map((keys) =>
     db().collection('addresses').where('parentKey', 'in', keys).get()));
   return snaps.flatMap((s) => s.docs);
+}
+
+/**
+ * Every spelling of the subject's e-mail as it may be stored on a provider event: `ctx.email` (lowercase by
+ * contract) plus the raw `email` of their own and their prospects' e-mail address docs (events keep the address as
+ * sent). Distinct, at most what `in` allows per query (chunked by the caller).
+ */
+async function emailSpellings(ctx: SubjectCtx): Promise<string[]> {
+  if (!ctx.email) return [];
+  const own = await db().collection('addresses')
+    .where('parentKey', '==', ctx.parentKey)
+    .where('addressChannel', '==', 'email')
+    .get();
+  const prospectKeys = await prospectParentKeys(ctx);
+  const prospect = prospectKeys.length === 0 ? [] : (await docsByParentKeys(prospectKeys))
+    .filter((d) => d.get('addressChannel') === 'email');
+  const raw = [...own.docs, ...prospect]
+    .map((d) => String(d.get('email') ?? '').trim())
+    .filter((e) => e !== '' && e.toLowerCase() === ctx.email.toLowerCase());
+  return [...new Set([ctx.email, ...raw])];
 }
 
 export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
@@ -1771,6 +1793,13 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     tier: 'T4',
     onTenantExit: 'retain',   // no tenant dimension; the 30-day TTL ends it
     find: (c: SubjectCtx) => db().collection('emailEvents').where('email', '==', c.email || '\u0000'),
+    // The events store the address as sent (mixed case possible): `in` over its distinct spellings.
+    resolve: async (c: SubjectCtx) => {
+      const spellings = await emailSpellings(c);
+      const snaps = await Promise.all(chunk(spellings).map((part) =>
+        db().collection('emailEvents').where('email', 'in', part).get()));
+      return dedupeById(snaps.flatMap((s) => s.docs));
+    },
     tenantScope: 'none',
     onExport: 'full',
     onErasure: 'delete',
@@ -2416,8 +2445,19 @@ export async function resolveDocs(entry: SubjectDataEntry, ctx: SubjectCtx): Pro
  */
 export async function resolveArrayItemDocs(entry: SubjectDataEntry, ctx: SubjectCtx): Promise<QueryDocumentSnapshot[]> {
   if (!entry.anonymizeArrayItems) return [];
-  const docs = (await entry.anonymizeArrayItems.find(ctx).get()).docs;
-  return docs.filter((doc) => inTenant(entry, doc, ctx));
+  const spec = entry.anonymizeArrayItems;
+  const keys = new Set([ctx.personKey, ...((await spec.extraKeys?.(ctx)) ?? [])].filter((k) => k !== ''));
+  const docs = (await spec.find(ctx).get()).docs;
+  // keep only the documents that really hold the subject: a scan `find` (mailings) over-fetches, and the
+  // erasure preview counts exactly what this returns
+  return docs.filter((doc) => inTenant(entry, doc, ctx) && holdsSubject(spec, doc, keys));
+}
+
+function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, keys: Set<string>): boolean {
+  if (spec.arrayField === '') return keys.has(String(doc.get(spec.keyProp) ?? ''));
+  const value = doc.get(spec.arrayField) as unknown;
+  return Array.isArray(value) && value.some((el) => el !== null && typeof el === 'object'
+    && keys.has(String((el as Record<string, unknown>)[spec.keyProp] ?? '')));
 }
 
 // ──────────────────────────────────────────────────────────────────────────────────
