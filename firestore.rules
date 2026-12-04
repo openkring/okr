@@ -2097,6 +2097,174 @@ service cloud.firestore {
     // A responsibility drives a tenant's mail domain (spec 1.186): create for the caller's own tenants only and never
     // add a foreign tenant on update, or a privileged user of A could 'create with [A, B], then detach A' (R12).
     match /responsibilities/{id}   { allow read: if tenantRead(); allow create: if isPrivileged() && tenantCreateOwnOnly(); allow update: if isPrivileged() && tenantUpdateNoForeignAdd(); allow delete: if isPrivileged() && tenantDelete(); }
+
+    // ── Vault «Tresor» (spec 1.196 §9.2) ─────────────────────────────────────────────────────────
+    // End-to-end encrypted: the documents hold ciphertext and public keys only. Three rules run through
+    // the whole block:
+    //  * No vault access in an impersonation session — every rule needs notImpersonated(); the claim is
+    //    read with get(): a plain field access errors when it is absent.
+    //  * No admin read path: items and shares are readable by members only (an admin who is not a
+    //    member gets nothing), `admin` only gates creating an office vault and writing the backup key.
+    //  * memberPersonKeys, handoverFrom, handoverUntil (vaults) and keysReplacedAt (userKeys) belong to
+    //    the Cloud Functions; a client write that sets or changes them is denied. A personal vault is the
+    //    one derivable exception: its only member is its owner, so the creator writes [itsPersonKey].
+    // Helpers take the fetched vault / the caller's personKey as arguments (one callerPersonKey() per
+    // rule; a rules evaluation is capped at 1000 expressions and a 403 from the cap looks like a bug).
+    function notImpersonated() {
+      return request.auth.token.get('impersonatedBy', null) == null;
+    }
+    function vaultPath(vk) {
+      return /databases/$(database)/documents/vaults/$(vk);
+    }
+    function vaultBackupPath(tenantId) {
+      return /databases/$(database)/documents/vaultBackupKeys/$(tenantId);
+    }
+    function isVaultMemberOf(v, pk) {
+      return pk != '' && pk in v.get('memberPersonKeys', []);
+    }
+    function isVaultMember(v) {
+      return isVaultMemberOf(v, callerPersonKey());
+    }
+    // Trustee of the tenant: listed in vaultBackupKeys/{tenant}.trusteePersonKeys, and the caller's own tenant.
+    function isTrusteeOf(tenantId, pk) {
+      return pk != '' && tenantId in callerTenants() && exists(vaultBackupPath(tenantId))
+        && pk in get(vaultBackupPath(tenantId)).data.get('trusteePersonKeys', []);
+    }
+    function isTrustee(tenantId) {
+      return isTrusteeOf(tenantId, callerPersonKey());
+    }
+    // Trustee of the vault's tenant. Goes through the caller's own tenant (users have exactly one) and
+    // checks the document against it, so a list query filtered by tenants stays provable.
+    function isVaultTrustee(v) {
+      let ts = callerTenants();
+      return ts.size() == 1 && v.tenants.hasAny(ts) && isTrustee(ts[0]);
+    }
+    function isOwnTenantKey(tenantId) {
+      return tenantId in callerTenants();
+    }
+    function holdsResponsibility(respKey, pk, tenants) {
+      let rp = /databases/$(database)/documents/responsibilities/$(respKey);
+      return exists(rp) && get(rp).data.tenants.hasAny(tenants)
+        && get(rp).data.get('responsibleAvatar', {}).get('key', '') == pk;
+    }
+    // Phase 1 office vaults have person holders only; the vault has no members until a function sets them.
+    function vaultCreateOk(d) {
+      let pk = callerPersonKey();
+      return userExists() && pk != ''
+        && d.tenants.size() == 1 && isOwnTenantKey(d.tenants[0])
+        && d.createdBy == pk
+        && d.get('handoverFrom', '') == '' && d.get('handoverUntil', '') == ''
+        && (d.ownerKind == 'person'
+              ? d.ownerKey == pk && d.get('memberPersonKeys', []) == [pk]
+              : d.ownerKind == 'responsibility' && d.get('memberPersonKeys', []).size() == 0
+                && isDocKey(d.ownerKey)
+                && (holdsResponsibility(d.ownerKey, pk, d.tenants)
+                    || (isAdmin() && exists(vaultBackupPath(d.tenants[0])))));
+    }
+    // A member edits the descriptive fields and rotates (keyEpoch only goes up); the server-only fields,
+    // the owner and the tenants stay as they are.
+    function vaultUpdateOk(before, after) {
+      return isVaultMember(before)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'icon', 'color', 'keyEpoch', 'needsRotation', 'hasRecoveryShare', 'updatedAt', 'isArchived', 'index', 'notes'])
+        && after.keyEpoch >= before.keyEpoch;
+    }
+    // Share target: a person in memberPersonKeys, or the tenant's recovery share.
+    function shareTargetOk(v, sid) {
+      return sid == '_recovery' || sid in v.get('memberPersonKeys', []);
+    }
+    // Create: a member, or the vault's creator for the first key (an admin creating an office vault is not a member
+    // and writes the recovery share and the holders' shares, 6.5). Update: members only.
+    function shareCreateOk(vk, sid, d) {
+      let v = get(vaultPath(vk)).data;
+      let pk = callerPersonKey();
+      return userExists() && shareTargetOk(v, sid) && d.tenants == v.tenants
+        && (isVaultMemberOf(v, pk) || (pk != '' && v.createdBy == pk && v.keyEpoch == 1 && d.keyEpoch == 1));
+    }
+    function shareUpdateOk(vk, sid, d) {
+      let v = get(vaultPath(vk)).data;
+      return shareTargetOk(v, sid) && d.tenants == v.tenants && isVaultMember(v);
+    }
+    function userKeysCreateOk(pk) {
+      let d = request.resource.data;
+      return pk != '' && pk == callerPersonKey() && d.createdAt == request.time
+        && d.get('keysReplacedAt', '') == '' && tenantCreateOwnOnly();
+    }
+    // Replacing an existing document is allowed (lost keys); the function stamps keysReplacedAt itself.
+    function userKeysUpdateOk(pk) {
+      let d = request.resource.data;
+      return pk != '' && pk == callerPersonKey() && canWriteTenant(resource.data)
+        && d.tenants == resource.data.tenants
+        && d.get('keysReplacedAt', '') == resource.data.get('keysReplacedAt', '')
+        && (d.createdAt == request.time || d.createdAt == resource.data.createdAt);
+    }
+    function backupWriteOk(tenantId) {
+      return isAdmin() && isOwnTenantKey(tenantId) && request.resource.data.tenants == [tenantId];
+    }
+    function recoveryCreateOk(d) {
+      let pk = callerPersonKey();
+      return d.tenants.size() == 1 && isOwnTenantKey(d.tenants[0]) && isTrusteeOf(d.tenants[0], pk)
+        && d.requestedBy == pk && d.state == 'open' && isDocKey(d.vaultKey)
+        && exists(vaultPath(d.vaultKey)) && get(vaultPath(d.vaultKey)).data.tenants == d.tenants;
+    }
+    function recoveryReadOk(d) {
+      return isVaultTrustee(d)
+        || (isDocKey(d.vaultKey) && exists(vaultPath(d.vaultKey)) && isVaultMember(get(vaultPath(d.vaultKey)).data));
+    }
+
+    match /vaults/{vk} {
+      allow read: if notImpersonated() && userExists()
+        && (resource == null || isVaultMember(resource.data) || isVaultTrustee(resource.data));
+      allow create: if notImpersonated() && vaultCreateOk(request.resource.data);
+      allow update: if notImpersonated() && vaultUpdateOk(resource.data, request.resource.data);
+      allow delete: if false;
+
+      // The person's own share; the recovery share is also readable by members and trustees. Rows are
+      // deleted by the Cloud Functions only (leaver, handover end).
+      match /shares/{sid} {
+        allow read: if notImpersonated() && userExists()
+          && ((sid != '_recovery' && sid == callerPersonKey())
+              || (sid == '_recovery' && (isVaultMember(get(vaultPath(vk)).data) || isVaultTrustee(get(vaultPath(vk)).data))));
+        allow create: if notImpersonated() && shareCreateOk(vk, sid, request.resource.data);
+        allow update: if notImpersonated() && shareUpdateOk(vk, sid, request.resource.data);
+        allow delete: if false;
+      }
+      match /items/{ik} {
+        allow read: if notImpersonated() && userExists() && isVaultMember(get(vaultPath(vk)).data);
+        allow create, update: if notImpersonated() && isVaultMember(get(vaultPath(vk)).data)
+          && request.resource.data.tenants == get(vaultPath(vk)).data.tenants;
+        allow delete: if notImpersonated() && isVaultMember(get(vaultPath(vk)).data);
+      }
+    }
+
+    // userKeys: public keys and the sealed keyset; readable by the tenant (others need the public key).
+    match /userKeys/{pk} {
+      allow read: if notImpersonated() && tenantRead();
+      allow create: if notImpersonated() && userKeysCreateOk(pk);
+      allow update: if notImpersonated() && userKeysUpdateOk(pk);
+      allow delete: if false;
+    }
+
+    match /vaultBackupKeys/{tenantId} {
+      allow read: if notImpersonated() && tenantRead();
+      allow create, update: if notImpersonated() && backupWriteOk(tenantId);
+      allow delete: if false;
+
+      // A trustee share is readable by its trustee only — not by the admin who wrote it.
+      match /trusteeShares/{pk} {
+        allow read: if notImpersonated() && userExists() && pk == callerPersonKey() && isOwnTenantKey(tenantId);
+        allow create, update: if notImpersonated() && backupWriteOk(tenantId);
+        allow delete: if notImpersonated() && isAdmin() && isOwnTenantKey(tenantId);
+      }
+    }
+
+    match /vaultRecoveries/{rk} {
+      allow read: if notImpersonated() && userExists() && (resource == null || recoveryReadOk(resource.data));
+      allow create: if notImpersonated() && recoveryCreateOk(request.resource.data);
+      allow update: if notImpersonated() && isTrustee(resource.data.tenants[0])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvals', 'state']);
+      allow delete: if false;
+    }
     match /vat-codes/{id}          { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
     // workflow-rules decide who gets notified about a membership event (spec 1.35).
     // Admin-only writes: a mis-edited rule silently stops a notification. The engine

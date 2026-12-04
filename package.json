@@ -52,6 +52,7 @@
     "export-i18n": "source ./apps/scs-app/.env && ts-node -P scripts/tsconfig.json scripts/export-i18n.ts",
     "sentry:sourcemaps": "node scripts/sentry-sourcemaps.mjs scs-app",
     "rules:marketplace": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/marketplace-rules-matrix.mjs'",
+    "rules:vault": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/vault-rules-matrix.mjs'",
     "file-sync:install": "node scripts/file-sync-install.mjs"
   },
   "private": true,
