@@ -2018,7 +2018,8 @@ service cloud.firestore {
       let ts = callerTenants();
       let pk = callerPersonKey();
       let d = request.resource.data;
-      return uhuCallerFor(ts) && pk != '' && d.reporterPersonKey == pk && d.state == 'open' && isUhuShared(d);
+      return uhuCallerFor(ts) && uhuEnabledFor(ts) && pk != '' && d.reporterPersonKey == pk && d.state == 'open'
+             && isUhuShared(d);
     }
     match /uhu-reports/{id} {
       allow read: if isOperator();

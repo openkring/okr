@@ -3708,6 +3708,51 @@ def test_uhu_report_shape():
 def test_uhu_operator_reads_reported_targets():
     return (_uhu_get("uhu-helpers/pUA", OP) and _uhu_get("uhu-helpers/ub.pUB", OP)
             and _uhu_get("uhu-requests/rq1", OP) and _uhu_get("uhu-ratings/rt1", OP) and _uhu_get("uhu-ratings/rt2", OP))
+# spec §19: payment and thanks fields are function-only, also next to an allowed transition
+seed("uhu-requests/rqPay", uhu_request(state="accepted"))
+def test_uhu_payment_fields_function_only():
+    stamp = "20261201130000"
+    return (not _uhu_patch("uhu-requests/rqPay", {"amountDue": 10}, UB)
+            and not _uhu_patch("uhu-requests/rqPay", {"hours": 2}, UA)
+            and not _uhu_patch("uhu-requests/rqPay", {"paymentKey": "pay1"}, UB)
+            and not _uhu_patch("uhu-requests/rqPay", {"thankedAt": stamp}, UB)
+            and not _uhu_patch("uhu-requests/rqPay", {"state": "done", "doneAt": stamp, "amountDue": 5}, UB)
+            and not _uhu_patch("uhu-requests/rqPay", {"state": "done", "doneAt": stamp, "matrixRoomId": "!x:y"}, UA))
+# spec §7: each client transition belongs to one party; a third person makes none
+seed("uhu-requests/rqParty", uhu_request())
+seed("uhu-requests/rqPartyAcc", uhu_request(state="accepted"))
+def test_uhu_transitions_by_the_right_party_only():
+    stamp = "20261201130000"
+    return (not _uhu_patch("uhu-requests/rqParty", {"state": "declined", "answeredAt": stamp}, UB)   # requester declines
+            and not _uhu_patch("uhu-requests/rqParty", {"state": "cancelled"}, UA)                   # helper cancels
+            and not _uhu_patch("uhu-requests/rqParty", {"state": "cancelled"}, UC)                   # third person
+            and not _uhu_patch("uhu-requests/rqParty", {"state": "done", "doneAt": stamp}, UB)        # skips accepted
+            and not _uhu_patch("uhu-requests/rqPartyAcc", {"state": "done", "doneAt": stamp}, UC)
+            and not _uhu_patch("uhu-requests/rqPartyAcc", {"state": "requested"}, UA)                 # no way back
+            and _uhu_patch("uhu-requests/rqParty", {"state": "cancelled"}, UB)
+            and _uhu_patch("uhu-requests/rqPartyAcc", {"state": "done", "doneAt": stamp}, UA))
+# a party cannot re-point a request at other people or move it into a club
+seed("uhu-requests/rqRewrite", uhu_request())
+def test_uhu_party_cannot_rewrite_request():
+    return (not _uhu_patch("uhu-requests/rqRewrite", {"helperPersonKey": "pUC", "helperKey": "pUC"}, UB)
+            and not _uhu_patch("uhu-requests/rqRewrite", {"requesterPersonKey": "pUC"}, UA)
+            and not _uhu_patch("uhu-requests/rqRewrite", {"tenants": ["ua"]}, UA)
+            and not _uhu_patch("uhu-requests/rqRewrite", {"level": "2ls"}, UB))
+# spec §6.6: the 2LS helper search lists only the caller's own club
+def test_uhu_2ls_helper_list_own_club_only():
+    list_ub = [("tenants", "ARRAY_CONTAINS", "ub"), ("level", "EQUAL", "2ls"), ("isPaused", "EQUAL", False), ("isArchived", "EQUAL", False)]
+    return _uhu_list("uhu-helpers", list_ub, UB2) and not _uhu_list("uhu-helpers", list_ub, UA)
+# reports: a club with UHU off and a marker caller cannot report
+def test_uhu_report_needs_uhu_caller():
+    return (not _uhu_create("uhu-reports", "rpUN", uhu_report(reporterPersonKey="pUN"), UN)
+            and not _uhu_create("uhu-reports", "rpUM", uhu_report(reporterPersonKey="pUM"), UM))
+# spec §18 phases B and C: library, payouts, payments and purchases have no client rules yet (default deny),
+# so paid content cannot be read without a purchase while those phases are unbuilt
+for _c in ("uhu-library", "uhu-payouts", "uhu-payments", "uhu-purchases"):
+    seed(f"{_c}/x1", {"tenants": ["uhu"], "isArchived": False})
+def test_uhu_phase_bc_collections_closed():
+    return all(not _uhu_get(f"{c}/x1", t) and not _uhu_create(c, "x2", {"tenants": ["uhu"], "isArchived": False}, t)
+               for c in ("uhu-library", "uhu-payouts", "uhu-payments", "uhu-purchases") for t in (UA, UB, OP))
 # functions-only collections
 def test_uhu_functions_only_collections():
     return (not _uhu_get("uhu-rating-queue/x", UA) and not _uhu_create("uhu-rating-queue", "x", {"helperKey": "pUA"}, UA)
