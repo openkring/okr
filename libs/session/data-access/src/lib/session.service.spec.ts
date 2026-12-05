@@ -20,6 +20,7 @@ vi.mock('@okr/shared-util-angular', () => ({
   isAndroid: () => false,
   isMacOS: () => true,
   isSafari: () => false,
+  CURRENT_APP_VERSION: '0.0.0-test',
 }));
 
 import { SessionService } from './session.service';
