@@ -3,6 +3,7 @@ import { doc, FieldPath, serverTimestamp } from 'firebase/firestore';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
+import { isAutoLockMinutes } from '@okr/security-vault-util';
 import { AukWrap, UserKeysCollection, UserKeysModel } from '@okr/shared-models';
 
 /** A JSON copy: drops `undefined` members, which Firestore refuses. */
@@ -72,6 +73,14 @@ export class UserKeysService {
   public async addWrap(personKey: string, id: string, w: AukWrap): Promise<void> {
     await this.firestoreService.commitBatch(`UserKeysService.addWrap(${personKey})`, (batch) => {
       batch.update(doc(this.firestoreService.firestore, `${UserKeysCollection}/${personKey}`), new FieldPath('aukWraps', id), plain(w));
+    });
+  }
+
+  /** Sets the account's auto-lock time (1–60 minutes); a value outside that range is refused before writing. */
+  public async setAutoLockMinutes(personKey: string, minutes: number): Promise<void> {
+    if (!isAutoLockMinutes(minutes)) throw new Error(`UserKeysService.setAutoLockMinutes: ${minutes} is not a whole number of minutes from 1 to 60`);
+    await this.firestoreService.commitBatch(`UserKeysService.setAutoLockMinutes(${personKey})`, (batch) => {
+      batch.update(doc(this.firestoreService.firestore, `${UserKeysCollection}/${personKey}`), { autoLockMinutes: minutes });
     });
   }
 }

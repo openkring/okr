@@ -7,20 +7,23 @@ vi.mock('@angular/core', async (importOriginal) => {
 const { getDocsFromServer } = vi.hoisted(() => ({ getDocsFromServer: vi.fn() }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, path: string) => path,
+  deleteField: () => '<deleteField>',
+  arrayUnion: (...v: unknown[]) => ({ arrayUnion: v }),
   collection: (_db: unknown, path: string) => path,
   limit: (n: number) => ({ limit: n }),
   query: (path: string, ...c: unknown[]) => ({ path, c }),
   where: (f: string, op: string, v: unknown) => ({ where: [f, op, v] }),
   getDocsFromServer: (q: unknown) => getDocsFromServer(q),
 }));
-vi.mock('firebase/functions', () => ({ getFunctions: vi.fn(), httpsCallable: vi.fn() }));
+const { callable } = vi.hoisted(() => ({ callable: vi.fn() }));
+vi.mock('firebase/functions', () => ({ getFunctions: vi.fn(), httpsCallable: () => callable }));
 vi.mock('@okr/shared-config', () => ({ activeFirebaseApp: vi.fn() }));
 vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
 
 import { inject } from '@angular/core';
-import { VaultModel, VaultShareModel } from '@okr/shared-models';
+import { VaultBackupKeyModel, VaultModel, VaultShareModel } from '@okr/shared-models';
 import {
-  nextUpdatedAt, VaultEpochConflictError, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService, VAULT_MEMBERS_WAIT_MS, VAULT_ROTATION_MAX_WRITES,
+  nextUpdatedAt, VAULT_REENCRYPT_MAX_ITEMS, VaultEpochConflictError, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService, VAULT_MEMBERS_WAIT_MS, VAULT_ROTATION_MAX_WRITES,
 } from './vault.service';
 
 type Write = { op: 'set' | 'update' | 'delete'; path: string; data?: Record<string, unknown> };
@@ -300,5 +303,97 @@ describe('VaultService strict reads for completing a vault', () => {
     expect(fs.readObjectStrict).toHaveBeenLastCalledWith('vaults/v1/shares/p1');
     fs.readObjectStrict.mockRejectedValueOnce(new Error('offline'));
     await expect(service.myShareStrict('v1', 'p1')).rejects.toThrow('offline');
+  });
+});
+
+describe('VaultService §15 data access', () => {
+  const enc = (epoch: number) => ({ ciphertext: 'ct2', iv: 'iv2', keyEpoch: epoch });
+
+  it('createBackupKey writes dealerSignature (F9)', async () => {
+    const { service, commits } = makeService();
+    const b = Object.assign(new VaultBackupKeyModel('scs'), { okey: 'scs', backupKeyId: 'k', threshold: 2, trusteePersonKeys: ['a', 'b'], dealerPersonKey: 'a', dealerSignature: 'sig' });
+    await service.createBackupKey(b, {});
+    expect(commits[0][0].data?.['dealerSignature']).toBe('sig');
+  });
+
+  it('rotateShares writes the vault and the shares only', async () => {
+    const { service, txWrites } = makeService({ txVault: { keyEpoch: 1, updatedAt: '20260101000000' } });
+    await service.rotateShares('v1', 1, { shares: { p1: share(2), _recovery: share(2) }, hasRecoveryShare: true });
+    expect(txWrites.map((w) => w.path)).toEqual(['vaults/v1', 'vaults/v1/shares/p1', 'vaults/v1/shares/_recovery']);
+    expect(txWrites[0].data).toMatchObject({ keyEpoch: 2, needsRotation: false, hasRecoveryShare: true });
+  });
+
+  it('rotateShares aborts when the vault moved on', async () => {
+    const { service } = makeService({ txVault: { keyEpoch: 3 } });
+    await expect(service.rotateShares('v1', 1, { shares: { p1: share(2) }, hasRecoveryShare: false })).rejects.toBeInstanceOf(VaultEpochConflictError);
+  });
+
+  it('reencryptBatch skips an item changed since it was read and keeps updatedAt', async () => {
+    const { service, txWrites } = makeService({
+      txVault: { keyEpoch: 2 },
+      txDocs: { 'vaults/v1/items/a': { ciphertext: 'old-a', keyEpoch: 1 }, 'vaults/v1/items/b': { ciphertext: 'changed', keyEpoch: 1 } },
+    });
+    const r = await service.reencryptBatch('v1', 2, [
+      { okey: 'a', readCiphertext: 'old-a', update: enc(2) },
+      { okey: 'b', readCiphertext: 'old-b', update: enc(2) },
+    ]);
+    expect(r).toEqual({ written: 1, skipped: 1 });
+    expect(txWrites).toHaveLength(1);
+    expect(txWrites[0].data).toEqual({ ciphertext: 'ct2', iv: 'iv2', keyEpoch: 2 });
+  });
+
+  it('reencryptBatch skips an item already at the epoch', async () => {
+    const { service } = makeService({ txVault: { keyEpoch: 2 }, txDocs: { 'vaults/v1/items/a': { ciphertext: 'x', keyEpoch: 2 } } });
+    expect(await service.reencryptBatch('v1', 2, [{ okey: 'a', readCiphertext: 'x', update: enc(2) }])).toEqual({ written: 0, skipped: 1 });
+  });
+
+  it('reencryptBatch refuses 401 updates', async () => {
+    const { service } = makeService({ txVault: { keyEpoch: 2 } });
+    const many = Array.from({ length: VAULT_REENCRYPT_MAX_ITEMS + 1 }, (_, i) => ({ okey: `i${i}`, readCiphertext: 'x', update: enc(2) }));
+    await expect(service.reencryptBatch('v1', 2, many)).rejects.toBeInstanceOf(VaultRotationTooLargeError);
+  });
+
+  it('reencryptBatch aborts on another epoch', async () => {
+    const { service } = makeService({ txVault: { keyEpoch: 3 } });
+    await expect(service.reencryptBatch('v1', 2, [{ okey: 'a', readCiphertext: 'x', update: enc(2) }])).rejects.toBeInstanceOf(VaultEpochConflictError);
+  });
+
+  it('dropPreviousKeys deletes the field on the given shares at the same epoch', async () => {
+    const { service, txWrites } = makeService({ txVault: { keyEpoch: 2 } });
+    await service.dropPreviousKeys('v1', 2, ['p1', '_recovery']);
+    expect(txWrites.map((w) => [w.path, w.data])).toEqual([
+      ['vaults/v1/shares/p1', { previousKeys: '<deleteField>' }],
+      ['vaults/v1/shares/_recovery', { previousKeys: '<deleteField>' }],
+    ]);
+  });
+
+  it('removeLeaver writes the list without that person', async () => {
+    const { service, txWrites } = makeService({ txVault: { leavers: [{ personKey: 'a', leftAt: '1', keyEpoch: 1 }, { personKey: 'b', leftAt: '2', keyEpoch: 1 }] } });
+    await service.removeLeaver('v1', 'a');
+    expect(txWrites).toEqual([{ op: 'update', path: 'vaults/v1', data: { leavers: [{ personKey: 'b', leftAt: '2', keyEpoch: 1 }] } }]);
+  });
+
+  it('replaceBackupKey sends dealerSignature and changeKey to the op', async () => {
+    callable.mockResolvedValue({ data: { ok: true, vaults: 0 } });
+    const { service } = makeService();
+    await service.replaceBackupKey({
+      newBackupKey: { backupKeyId: 'k', publicKey: {}, threshold: 2, trusteePersonKeys: ['a', 'b'] }, trusteeShares: {}, recoveryShares: {}, proof: 'p', dealerSignature: 'ds', changeKey: 'c1',
+    });
+    expect(callable).toHaveBeenCalledWith(expect.objectContaining({ op: 'replaceBackupKey', dealerSignature: 'ds', changeKey: 'c1' }));
+  });
+
+  it('proposeTrusteeChange calls the op and returns the key', async () => {
+    callable.mockResolvedValue({ data: { changeKey: 'c9' } });
+    const { service } = makeService();
+    expect(await service.proposeTrusteeChange(['a', 'b'], 2)).toEqual({ changeKey: 'c9' });
+    expect(callable).toHaveBeenLastCalledWith({ op: 'proposeTrusteeChange', newTrusteePersonKeys: ['a', 'b'], newThreshold: 2 });
+  });
+
+  it('cancelTrusteeChange and resignBackupKey write the rule-allowed fields', async () => {
+    const { service, commits } = makeService();
+    await service.cancelTrusteeChange('c1');
+    await service.resignBackupKey('scs', 'sig');
+    expect(commits[0][0]).toMatchObject({ op: 'update', path: 'vaultTrusteeChanges/c1', data: { state: 'cancelled' } });
+    expect(commits[1][0]).toMatchObject({ path: 'vaultBackupKeys/scs', data: { dealerSignature: 'sig' } });
   });
 });

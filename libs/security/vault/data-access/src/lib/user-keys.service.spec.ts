@@ -11,8 +11,10 @@ vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
 import { inject } from '@angular/core';
 import { UserKeysService } from './user-keys.service';
 
+const updates: unknown[][] = [];
 function makeService(read: (path: string) => Promise<unknown>) {
-  const fs = { readObjectStrict: vi.fn(read) };
+  const commitBatch = vi.fn(async (_c: string, build: (b: unknown) => void) => build({ update: (...a: unknown[]) => updates.push(a) }));
+  const fs = { readObjectStrict: vi.fn(read), commitBatch, firestore: {} };
   (inject as ReturnType<typeof vi.fn>).mockImplementation((token: unknown) => (token === 'ENV' ? { tenantId: 'scs' } : fs));
   return new UserKeysService();
 }
@@ -34,5 +36,16 @@ describe('UserKeysService strict reads', () => {
   it('of leaves out persons without keys', async () => {
     const svc = makeService(async (path) => (path.endsWith('/p1') ? { keyset: {} } : null));
     expect(Object.keys(await svc.of(['p1', 'p2', 'p1']))).toEqual(['p1']);
+  });
+});
+
+describe('UserKeysService.setAutoLockMinutes', () => {
+  it('refuses 0 and 61 before writing, accepts 1 and 60', async () => {
+    const svc = makeService(async () => null);
+    await expect(svc.setAutoLockMinutes('p1', 0)).rejects.toThrow();
+    await expect(svc.setAutoLockMinutes('p1', 61)).rejects.toThrow();
+    expect(updates).toHaveLength(0);
+    await svc.setAutoLockMinutes('p1', 60);
+    expect(updates[0][1]).toEqual({ autoLockMinutes: 60 });
   });
 });

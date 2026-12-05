@@ -1,12 +1,12 @@
 import { inject, Injectable } from '@angular/core';
-import { arrayUnion, collection, doc, getDocsFromServer, limit, query, Transaction, where } from 'firebase/firestore';
+import { arrayUnion, collection, deleteField, doc, getDocsFromServer, limit, query, Transaction, where } from 'firebase/firestore';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import {
   RecoveryApproval, ResponsibilityCollection, ResponsibilityModel, TrusteeShareModel, TrusteeShareSubcollection, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection,
   VaultBackupKeyModel, VaultCollection, VaultItemModel, VaultItemSubcollection, VaultModel, VaultRecoveryCollection, VaultRecoveryModel, VaultShareModel,
-  VaultShareSubcollection,
+  VaultShareSubcollection, VaultTrusteeChangeCollection, VaultTrusteeChangeModel,
 } from '@okr/shared-models';
 import { addDuration, DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
 import type { EncryptedItem, VaultPendingMember } from '@okr/security-vault-util';
@@ -79,6 +79,19 @@ export interface VaultRotation {
 }
 
 export type VaultRecoveryDoc = VaultRecoveryModel & { okey: string };
+export type VaultTrusteeChangeDoc = VaultTrusteeChangeModel & { okey: string };
+
+/** Every share of a key rotation without items (§15.5): the items follow in {@link VaultService.reencryptBatch}. */
+export type VaultShareRotation = { shares: Record<string, VaultShareModel>; hasRecoveryShare: boolean };
+
+/** One re-encrypted item of a batch, with the ciphertext it was read at. */
+export interface VaultReencryptUpdate {
+  okey: string;
+  readCiphertext: string;
+  update: EncryptedItem;
+}
+
+export const VAULT_REENCRYPT_MAX_ITEMS = 400;
 
 /** What the `replaceBackupKey` op takes (§7.3, R18): the new key doc, its trustee shares, every re-wrapped recovery share, the proof. */
 export interface VaultBackupKeyReplacement {
@@ -88,6 +101,12 @@ export interface VaultBackupKeyReplacement {
   recoveryShares: Record<string, VaultShareModel>;
   /** the OLD backup key's signature over `backupKeySigningBytes(newBackupKey)` */
   proof: string;
+  /** the new dealer's (caller's) ECDSA signature over `backupKeySigningBytes(newBackupKey)` (§15.1) */
+  dealerSignature: string;
+  /** finishes this trustee change (§15.2); exactly one of `changeKey` / `recovery` */
+  changeKey?: string;
+  /** renews the key after this recovery and delivers the target's re-wrapped share (§15.3) */
+  recovery?: { recoveryKey: string; share: VaultShareModel };
 }
 
 export interface VaultFileUrl {
@@ -442,6 +461,80 @@ export class VaultService {
   }
 
   /**
+   * Raises the vault's key epoch and writes every new share in ONE transaction, without items (§15.5): the
+   * items are re-encrypted afterwards in batches ({@link reencryptBatch}); until then they stay readable
+   * through the shares' `previousKeys`. Aborts with VaultEpochConflictError when another member rotated first.
+   */
+  public async rotateShares(vaultKey: string, expectedEpoch: number, r: VaultShareRotation): Promise<void> {
+    const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
+    const newEpoch = expectedEpoch + 1;
+    for (const [id, s] of Object.entries(r.shares)) {
+      if (s.keyEpoch !== newEpoch) throw new Error(`VaultService.rotateShares: share ${id} is not at epoch ${newEpoch}`);
+    }
+    await this.firestoreService.runTransactionWithRetry(`VaultService.rotateShares(${vaultKey})`, async (tx: Transaction) => {
+      const cur = (await tx.get(vaultRef)).data() as VaultModel | undefined;
+      if (cur?.keyEpoch !== expectedEpoch) throw new VaultEpochConflictError(vaultKey, expectedEpoch, cur?.keyEpoch);
+      tx.update(vaultRef, { keyEpoch: newEpoch, needsRotation: false, hasRecoveryShare: r.hasRecoveryShare, updatedAt: nextUpdatedAt(cur.updatedAt, nowStr()) });
+      for (const [id, s] of Object.entries(r.shares)) {
+        tx.set(this.ref(`${VaultCollection}/${vaultKey}/${VaultShareSubcollection}/${id}`), plain(s));
+      }
+    });
+  }
+
+  /**
+   * Re-encrypts up to 400 items to the vault's current key in ONE transaction (§15.5). `epoch` is the
+   * vault's keyEpoch: the vault must still be at it (VaultEpochConflictError). Every item is read again and
+   * SKIPPED when its ciphertext changed since the caller read it or it is not below `epoch` any more. Only
+   * `ciphertext`, `iv` and `keyEpoch` are written; the content did not change, so `updatedAt`/`updatedBy` stay.
+   */
+  public async reencryptBatch(vaultKey: string, epoch: number, updates: VaultReencryptUpdate[]): Promise<{ written: number; skipped: number }> {
+    if (updates.length > VAULT_REENCRYPT_MAX_ITEMS) throw new VaultRotationTooLargeError(vaultKey);
+    const bytes = updates.reduce((n, u) => n + u.update.ciphertext.length + u.update.iv.length + 200, 0);
+    if (bytes > VAULT_ROTATION_MAX_BYTES) throw new VaultRotationTooLargeError(vaultKey);
+    for (const u of updates) {
+      if (u.update.keyEpoch !== epoch) throw new Error(`VaultService.reencryptBatch: item ${u.okey} is not at epoch ${epoch}`);
+    }
+    const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
+    let written = 0;
+    await this.firestoreService.runTransactionWithRetry(`VaultService.reencryptBatch(${vaultKey})`, async (tx: Transaction) => {
+      written = 0;
+      const cur = (await tx.get(vaultRef)).data() as VaultModel | undefined;
+      if (cur?.keyEpoch !== epoch) throw new VaultEpochConflictError(vaultKey, epoch, cur?.keyEpoch);
+      const refs = updates.map((u) => this.ref(`${VaultCollection}/${vaultKey}/${VaultItemSubcollection}/${u.okey}`));
+      const current = await Promise.all(refs.map((r) => tx.get(r)));
+      updates.forEach((u, i) => {
+        const item = current[i].data() as VaultItemModel | undefined;
+        if (!item || item.ciphertext !== u.readCiphertext || !(item.keyEpoch < epoch)) return;
+        tx.update(refs[i], { ciphertext: u.update.ciphertext, iv: u.update.iv, keyEpoch: u.update.keyEpoch });
+        written++;
+      });
+    });
+    return { written, skipped: updates.length - written };
+  }
+
+  /** Drops `previousKeys` from the given shares once every item is at the current key (§15.5); only while the vault is still at `epoch`. */
+  public async dropPreviousKeys(vaultKey: string, epoch: number, shareIds: string[]): Promise<void> {
+    const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
+    await this.firestoreService.runTransactionWithRetry(`VaultService.dropPreviousKeys(${vaultKey})`, async (tx: Transaction) => {
+      const cur = (await tx.get(vaultRef)).data() as VaultModel | undefined;
+      if (cur?.keyEpoch !== epoch) throw new VaultEpochConflictError(vaultKey, epoch, cur?.keyEpoch);
+      for (const id of shareIds) {
+        tx.update(this.ref(`${VaultCollection}/${vaultKey}/${VaultShareSubcollection}/${id}`), { previousKeys: deleteField() });
+      }
+    });
+  }
+
+  /** A member dismisses one entry of the vault's `leavers` list (the rules allow only a subset). */
+  public async removeLeaver(vaultKey: string, personKey: string): Promise<void> {
+    const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
+    await this.firestoreService.runTransactionWithRetry(`VaultService.removeLeaver(${vaultKey})`, async (tx: Transaction) => {
+      const cur = (await tx.get(vaultRef)).data() as VaultModel | undefined;
+      const leavers = (cur?.leavers ?? []).filter((l) => l.personKey !== personKey);
+      tx.update(vaultRef, { leavers: plain(leavers) });
+    });
+  }
+
+  /**
    * The `_recovery` share of a vault that had none, and `hasRecoveryShare: true`, in ONE transaction
    * (§7.1 coverage, member only). Aborts with VaultEpochConflictError when the vault was rotated since the
    * share was sealed (a share at an old epoch would be useless); does nothing when the flag is set already.
@@ -471,7 +564,7 @@ export class VaultService {
     await this.firestoreService.commitBatch(`VaultService.createBackupKey(${tenantId})`, (batch) => {
       batch.set(this.ref(`${VaultBackupKeyCollection}/${tenantId}`), {
         tenants: [tenantId], isArchived: false, backupKeyId: b.backupKeyId, publicKey: plain(b.publicKey), threshold: b.threshold,
-        trusteePersonKeys: b.trusteePersonKeys, dealerPersonKey: b.dealerPersonKey, createdAt: now, updatedAt: now,
+        trusteePersonKeys: b.trusteePersonKeys, dealerPersonKey: b.dealerPersonKey, dealerSignature: b.dealerSignature, createdAt: now, updatedAt: now,
       });
       for (const [pk, t] of Object.entries(trusteeShares)) {
         batch.set(this.ref(`${VaultBackupKeyCollection}/${tenantId}/${TrusteeShareSubcollection}/${pk}`), plain({ ...t, tenants: [tenantId], isArchived: false }));
@@ -489,6 +582,46 @@ export class VaultService {
       });
     });
     return key;
+  }
+
+  /** The dealer re-signs a backup key that has no signature yet (rule `backupResignOk`, §15.1). */
+  public async resignBackupKey(tenantId: string, dealerSignature: string): Promise<void> {
+    await this.firestoreService.commitBatch(`VaultService.resignBackupKey(${tenantId})`, (batch) => {
+      batch.update(this.ref(`${VaultBackupKeyCollection}/${tenantId}`), { dealerSignature, updatedAt: nowStr() });
+    });
+  }
+
+  /** Every trustee share of the tenant from the server (the stored dealer only, while admin); any read error rejects. */
+  public async trusteeSharesStrict(tenantId: string): Promise<Record<string, TrusteeShareModel>> {
+    const snap = await getDocsFromServer(collection(this.firestoreService.firestore, `${VaultBackupKeyCollection}/${tenantId}/${TrusteeShareSubcollection}`));
+    const out: Record<string, TrusteeShareModel> = {};
+    for (const d of snap.docs) out[d.id] = d.data() as TrusteeShareModel;
+    return out;
+  }
+
+  /** The tenant's trustee changes, live (trustees, and new trustees named in a change). */
+  public trusteeChanges(tenantId: string): Observable<VaultTrusteeChangeDoc[]> {
+    return this.firestoreService.searchData<VaultTrusteeChangeDoc>(VaultTrusteeChangeCollection, [{ key: 'tenants', operator: 'array-contains', value: tenantId }], 'none');
+  }
+
+  /** One trustee change from the server (null = does not exist); any read error rejects. */
+  public async readTrusteeChange(changeKey: string): Promise<VaultTrusteeChangeDoc | null> {
+    const c = await this.firestoreService.readObjectStrict<VaultTrusteeChangeModel>(`${VaultTrusteeChangeCollection}/${changeKey}`);
+    return c ? { ...c, okey: changeKey } : null;
+  }
+
+  /** A trustee appends their approval to an open trustee change (one own approval, appended). */
+  public async appendChangeApproval(changeKey: string, approval: RecoveryApproval): Promise<void> {
+    await this.firestoreService.commitBatch(`VaultService.appendChangeApproval(${changeKey})`, (batch) => {
+      batch.update(this.ref(`${VaultTrusteeChangeCollection}/${changeKey}`), { approvals: arrayUnion(plain(approval)) });
+    });
+  }
+
+  /** The proposer withdraws an open trustee change. */
+  public async cancelTrusteeChange(changeKey: string): Promise<void> {
+    await this.firestoreService.commitBatch(`VaultService.cancelTrusteeChange(${changeKey})`, (batch) => {
+      batch.update(this.ref(`${VaultTrusteeChangeCollection}/${changeKey}`), { state: 'cancelled' });
+    });
   }
 
   /** A trustee appends their approval (the rules allow exactly one own approval, appended). */
@@ -534,6 +667,11 @@ export class VaultService {
   /** The requesting trustee writes the recovered share and closes the recovery (§7.2 step 4, R17). */
   public writeRecoveredShare(recoveryKey: string, share: VaultShareModel): Promise<{ ok: true }> {
     return callVault<{ ok: true }>('recoveryShare', { recoveryKey, share: plain(share) });
+  }
+
+  /** An admin who is a trustee proposes a new trustee list and threshold (§15.2); returns the change's key. */
+  public proposeTrusteeChange(newTrusteePersonKeys: string[], newThreshold: number): Promise<{ changeKey: string }> {
+    return callVault<{ changeKey: string }>('proposeTrusteeChange', { newTrusteePersonKeys, newThreshold });
   }
 
   /** A trustee replaces the backup key and the trustee list (§7.3, R18); returns how many recovery shares moved. */
