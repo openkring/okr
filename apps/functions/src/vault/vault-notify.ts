@@ -57,6 +57,32 @@ export const NOTICE = {
     title: 'Tresor des Amts',
     body: 'Du übernimmst ein Amt mit einem Tresor. Sobald deine Vorgängerin oder dein Vorgänger dich im Tresor bestätigt, bekommst du Zugang.',
   },
+  // §15.2 / §15.3 / §15.5: trustee change, renewal after a recovery, refused approval — all security notices.
+  trusteeChangeProposed: {
+    security: true,
+    title: 'Wechsel der Treuhänder vorgeschlagen',
+    body: 'Für die Treuhänder des Tresors wurde ein Wechsel vorgeschlagen. Die bisherigen Treuhänder bestätigen ihn im Tresor innert 7 Tagen. Die Einzelheiten siehst du im Tresor.',
+  },
+  trusteeChangeDone: {
+    security: true,
+    title: 'Treuhänder gewechselt',
+    body: 'Die Treuhänder des Tresors wurden gewechselt, und es gibt einen neuen Backup-Schlüssel. Die Einzelheiten siehst du im Tresor.',
+  },
+  backupKeyRenewed: {
+    security: true,
+    title: 'Backup-Schlüssel erneuert',
+    body: 'Der Backup-Schlüssel wurde nach einer Wiederherstellung erneuert. Die Treuhänder bleiben dieselben.',
+  },
+  trusteeChangeExpired: {
+    security: true,
+    title: 'Wechsel der Treuhänder abgelaufen',
+    body: 'Ein vorgeschlagener Wechsel der Treuhänder wurde nicht rechtzeitig bestätigt und ist abgelaufen. Die bisherigen Treuhänder bleiben.',
+  },
+  approvalRefused: {
+    security: true,
+    title: 'Bestätigung nicht angenommen',
+    body: 'Deine Bestätigung als Treuhänderin oder Treuhänder wurde nicht angenommen, weil die Angaben zur Person nicht übereinstimmten. Du kannst sie im Tresor noch einmal geben.',
+  },
   handoverExpired: {
     title: 'Tresor-Übergabe abgelaufen',
     body: 'Die Übergabe eines Tresors wurde nicht rechtzeitig bestätigt. Damit die neuen Verantwortlichen Zugang bekommen, braucht es eine Wiederherstellung durch die Treuhänder.',

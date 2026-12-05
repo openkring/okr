@@ -3,11 +3,16 @@
 // The pure decisions of the vault functions (spec 1.196 §6, §7, §9.1). No Firebase here, so every rule that
 // decides who keeps a key is unit-tested. No function ever receives key material: shares are ciphertext, and
 // nothing below logs them.
-import type { ResponsibilityModel, VaultBackupKeyModel, VaultModel, VaultRecoveryModel, WrappedKey } from '@okr/shared-models';
+import type {
+  ResponsibilityModel, VaultBackupKeyModel, VaultModel, VaultPreviousKey, VaultRecoveryModel, VaultTrusteeChangeModel, WrappedKey,
+} from '@okr/shared-models';
 import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
 import { DateFormat, addDuration } from '@okr/shared-util-core';
-import { endHandover, planMembershipChange, shareSigningBytes, verifyBytes } from '@okr/security-vault-util';
-import type { MembershipPlan } from '@okr/security-vault-util';
+import {
+  approversOf, endHandover, planMembershipChange, shareSigningBytes, trusteeChangeProposalRefusal, VAULT_MAX_PREVIOUS_KEYS, VAULT_TRUSTEE_CHANGE_DAYS,
+  verifyBackupKeyDoc, verifyBackupKeyProof, verifyBytes,
+} from '@okr/security-vault-util';
+import type { BackupKeyDocToSign, MembershipPlan } from '@okr/security-vault-util';
 
 /** Document files cap (§5.4). */
 export const VAULT_FILE_MAX_BYTES = 25 * 1024 * 1024;
@@ -15,6 +20,8 @@ export const VAULT_FILE_MAX_BYTES = 25 * 1024 * 1024;
 export const VAULT_FILE_URL_TTL_MS = 5 * 60 * 1000;
 /** A recovery request expires after 7 days (§7.2). */
 export const RECOVERY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** A trustee change expires after 7 days (§15.2). */
+export const TRUSTEE_CHANGE_TTL_MS = VAULT_TRUSTEE_CHANGE_DAYS * 24 * 60 * 60 * 1000;
 /** Trustee list bound (ruling R19, same as the rules). */
 export const MAX_TRUSTEES = 10;
 /** The content type every vault file is uploaded with: the file is ciphertext. */
@@ -27,9 +34,11 @@ export interface Refusal {
 }
 const refuse = (code: RefusalCode, message: string): Refusal => ({ code, message });
 
-/** The caller as the callable sees it: impersonation flag, the one tenant and person of `users/{uid}`. */
+/** The caller as the callable sees it: impersonation flag, the one tenant, person and admin role of `users/{uid}`. */
 export interface VaultCaller {
   impersonated: boolean;
+  /** `users/{uid}.roles.admin === true` (role claims are never minted) */
+  isAdmin: boolean;
   tenantId: string;
   personKey: string;
 }
@@ -216,16 +225,6 @@ export function recoveryTooOld(createdMs: number, nowMs: number): boolean {
   return !Number.isFinite(createdMs) || nowMs - createdMs >= RECOVERY_TTL_MS;
 }
 
-/** Distinct approving trustees: current trustees only, never the requester (R17). */
-export function distinctApprovers(recovery: Pick<VaultRecoveryModel, 'approvals' | 'requestedBy'>, trustees: string[]): string[] {
-  const out = new Set<string>();
-  for (const a of recovery.approvals ?? []) {
-    const k = a?.trusteePersonKey;
-    if (typeof k === 'string' && k !== recovery.requestedBy && trustees.includes(k)) out.add(k);
-  }
-  return [...out];
-}
-
 // ---------------------------------------------------------------------------------------------
 // input shapes (never logged)
 
@@ -248,9 +247,30 @@ export interface ParsedShare {
   keyEpoch: number;
   signature: string;
   backupKeyId?: string;
+  /** §15.6: the earlier vault keys, sealed under this one (not signed: AES-GCM under the vault key binds them) */
+  previousKeys?: VaultPreviousKey[];
 }
 
-/** A share as a client sends it; anything else in the object is dropped. */
+/**
+ * A share's `previousKeys` chain (§15.6): at most 20 entries, each an integer epoch 1 … `belowEpoch - 1` (no
+ * duplicates) with a base64url sealed box. Anything else in an entry is dropped; a broken chain is `undefined`.
+ */
+export function parsePreviousKeys(raw: unknown, belowEpoch: number): VaultPreviousKey[] | undefined {
+  if (!Array.isArray(raw) || raw.length > VAULT_MAX_PREVIOUS_KEYS) return undefined;
+  const out: VaultPreviousKey[] = [];
+  for (const e of raw) {
+    if (!e || typeof e !== 'object') return undefined;
+    const r = e as Record<string, unknown>;
+    const k = r['keyEpoch'];
+    const box = r['box'] as Record<string, unknown> | undefined;
+    if (typeof k !== 'number' || !Number.isInteger(k) || k < 1 || k >= belowEpoch || out.some((p) => p.keyEpoch === k)) return undefined;
+    if (!box || typeof box !== 'object' || !b64(box['iv'], 64) || !b64(box['ct'])) return undefined;
+    out.push({ keyEpoch: k, box: { iv: box['iv'] as string, ct: box['ct'] as string } });
+  }
+  return out;
+}
+
+/** A share as a client sends it; anything else in the object is dropped. A present but broken `previousKeys` refuses it. */
 export function parseShare(raw: unknown, withBackupKeyId = false): ParsedShare | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const s = raw as Record<string, unknown>;
@@ -258,7 +278,13 @@ export function parseShare(raw: unknown, withBackupKeyId = false): ParsedShare |
   const keyEpoch = s['keyEpoch'];
   if (!wrapped || typeof keyEpoch !== 'number' || !Number.isInteger(keyEpoch) || keyEpoch < 1 || !b64(s['signature'], 256)) return undefined;
   if (withBackupKeyId && !b64(s['backupKeyId'], 128)) return undefined;
-  return { wrapped, keyEpoch, signature: s['signature'] as string, ...(withBackupKeyId ? { backupKeyId: s['backupKeyId'] as string } : {}) };
+  const previousKeys = s['previousKeys'] === undefined ? undefined : parsePreviousKeys(s['previousKeys'], keyEpoch);
+  if (s['previousKeys'] !== undefined && !previousKeys) return undefined;
+  return {
+    wrapped, keyEpoch, signature: s['signature'] as string,
+    ...(withBackupKeyId ? { backupKeyId: s['backupKeyId'] as string } : {}),
+    ...(previousKeys ? { previousKeys } : {}),
+  };
 }
 
 export function parseTrusteeShare(raw: unknown): { wrapped: WrappedKey; signature: string; backupKeyId: string } | undefined {
@@ -410,7 +436,10 @@ export async function shareSignatureValid(
   }
 }
 
-/** `recoveryShare` (R17): everything but the signature, which needs WebCrypto. */
+/**
+ * Writing the target's share of a recovery (R17): everything but the signature, which needs WebCrypto. With
+ * `checkedOnly` only approvals the function stamped with `checkedAt` count (§15.5, used by the renewal).
+ */
 export function recoveryShareRefusal(a: {
   caller: VaultCaller;
   recovery: VaultRecoveryModel | undefined;
@@ -419,6 +448,7 @@ export function recoveryShareRefusal(a: {
   backup: VaultBackupKeyModel | undefined;
   vault: VaultModel | undefined;
   share: ParsedShare | undefined;
+  checkedOnly?: boolean;
 }): Refusal | undefined {
   const { caller: c, recovery, backup, vault, share } = a;
   if (c.impersonated) return refuse('failed-precondition', 'impersonated');
@@ -432,7 +462,9 @@ export function recoveryShareRefusal(a: {
   if (recovery.state !== 'open') return refuse('failed-precondition', 'recovery not open');
   if (recoveryTooOld(a.recoveryCreatedMs, a.nowMs)) return refuse('failed-precondition', 'recovery expired');
   const threshold = Number.isInteger(backup.threshold) && backup.threshold >= 1 ? backup.threshold : Number.POSITIVE_INFINITY;
-  if (distinctApprovers(recovery, trustees).length < threshold - 1) return refuse('failed-precondition', 'not enough approvals');
+  if (approversOf(recovery.approvals, recovery.requestedBy, trustees, a.checkedOnly === true).length < threshold - 1) {
+    return refuse('failed-precondition', 'not enough approvals');
+  }
   if (!vault || vault.okey !== recovery.vaultKey) return refuse('not-found', 'vault not found');
   if (!sameTenant(vault.tenants, recovery.tenants)) return refuse('permission-denied', 'other tenant');
   const target = recovery.targetPersonKey;
@@ -502,6 +534,114 @@ export function replaceBackupKeyRefusal(a: {
     const s = parseShare(a.recoveryShares[k], true);
     if (!s || s.backupKeyId !== next.backupKeyId || s.keyEpoch !== a.vaultsWithRecovery.get(k)) return refuse('invalid-argument', 'recovery share malformed');
   }
+  return undefined;
+}
+
+/** The new backup key document as dealer and old key sign it (F2): the caller is the dealer. */
+export function replacementDoc(tenantId: string, next: NewBackupKey, dealerPersonKey: string): BackupKeyDocToSign {
+  return {
+    tenantId, backupKeyId: next.backupKeyId, publicKey: next.publicKey, threshold: next.threshold,
+    trusteePersonKeys: next.trusteePersonKeys, dealerPersonKey,
+  };
+}
+
+/** F2: the proof by the OLD backup key and the dealer's account signature, both over the same `doc`. */
+export async function replacementSignatureRefusal(a: {
+  oldPublicKey: JsonWebKey;
+  dealerSigningKey: JsonWebKey | undefined;
+  doc: BackupKeyDocToSign;
+  proof: string;
+  dealerSignature: string;
+}): Promise<Refusal | undefined> {
+  const proofOk = typeof a.proof === 'string' && a.proof !== '' && !!a.oldPublicKey
+    && await verifyBackupKeyProof(a.oldPublicKey, a.doc, a.proof).catch(() => false);
+  if (!proofOk) return refuse('permission-denied', 'proof does not verify');
+  const dealerOk = !!a.dealerSigningKey && typeof a.dealerSignature === 'string' && a.dealerSignature !== ''
+    && await verifyBackupKeyDoc(a.dealerSigningKey, a.doc, a.dealerSignature).catch(() => false);
+  if (!dealerOk) return refuse('permission-denied', 'dealer signature does not verify');
+  return undefined;
+}
+
+const sameList = (a: string[], b: string[]) => a.length === b.length && new Set(a).size === a.length && a.every((k) => b.includes(k));
+
+/**
+ * §15.2: the proposer finishes an open, unexpired change (7 days by `changeCreatedMs`) of the current backup key,
+ * with exactly the proposed trustees and threshold and at least `old.threshold - 1` distinct approving current
+ * trustees other than the proposer (the proposer's own share is the t-th part).
+ */
+export function trusteeChangeDoneRefusal(a: {
+  caller: VaultCaller;
+  change: VaultTrusteeChangeModel | undefined;
+  changeCreatedMs: number;
+  nowMs: number;
+  old: VaultBackupKeyModel;
+  next: NewBackupKey;
+}): Refusal | undefined {
+  const { caller: c, change, old, next } = a;
+  if (c.impersonated) return refuse('failed-precondition', 'impersonated');
+  if (!change) return refuse('not-found', 'change not found');
+  const base = callerRefusal(c, change.tenants);
+  if (base) return base;
+  if (change.state !== 'open') return refuse('failed-precondition', 'change not open');
+  if (!Number.isFinite(a.changeCreatedMs) || a.nowMs - a.changeCreatedMs >= TRUSTEE_CHANGE_TTL_MS) return refuse('failed-precondition', 'change expired');
+  if (change.proposedBy !== c.personKey) return refuse('permission-denied', 'not the proposer');
+  if (change.oldBackupKeyId !== old.backupKeyId) return refuse('failed-precondition', 'backup key changed meanwhile');
+  if (next.threshold !== change.newThreshold || !sameList(next.trusteePersonKeys, change.newTrusteePersonKeys ?? [])) {
+    return refuse('invalid-argument', 'not the proposed list');
+  }
+  const threshold = Number.isInteger(old.threshold) && old.threshold >= 1 ? old.threshold : Number.POSITIVE_INFINITY;
+  if (approversOf(change.approvals, change.proposedBy, old.trusteePersonKeys ?? []).length < threshold - 1) {
+    return refuse('failed-precondition', 'not enough approvals');
+  }
+  return undefined;
+}
+
+/**
+ * §15.3: the requester of a recovery renews the backup key from the rebuilt one. Every recovery check holds with
+ * **checked** approvals only, and the new key keeps the trustees and the threshold.
+ */
+export function recoveryRenewalRefusal(a: {
+  caller: VaultCaller;
+  recovery: VaultRecoveryModel | undefined;
+  recoveryCreatedMs: number;
+  nowMs: number;
+  old: VaultBackupKeyModel;
+  next: NewBackupKey;
+  vault: VaultModel | undefined;
+  share: ParsedShare | undefined;
+}): Refusal | undefined {
+  const r = recoveryShareRefusal({
+    caller: a.caller, recovery: a.recovery, recoveryCreatedMs: a.recoveryCreatedMs, nowMs: a.nowMs, backup: a.old, vault: a.vault, share: a.share, checkedOnly: true,
+  });
+  if (r) return r;
+  if (a.next.threshold !== a.old.threshold || !sameList(a.next.trusteePersonKeys, a.old.trusteePersonKeys ?? [])) {
+    return refuse('invalid-argument', 'renewal keeps the trustees');
+  }
+  return undefined;
+}
+
+/** `proposeTrusteeChange` (§15.2): `missingKeys` = new trustees without `userKeys`. */
+export function proposeTrusteeChangeRefusal(a: {
+  caller: VaultCaller;
+  current: VaultBackupKeyModel | undefined;
+  trustees: string[];
+  threshold: number;
+  openChange: boolean;
+  missingKeys: string[];
+}): Refusal | undefined {
+  const { caller: c, current } = a;
+  if (c.impersonated) return refuse('failed-precondition', 'impersonated');
+  if (!c.personKey || !c.tenantId) return refuse('permission-denied', 'no person linked to this account');
+  if (!current || !sameTenant(current.tenants, [c.tenantId])) return refuse('failed-precondition', 'no backup key');
+  switch (trusteeChangeProposalRefusal({ isAdmin: c.isAdmin, me: c.personKey, current, trustees: a.trustees, threshold: a.threshold, openChange: a.openChange })) {
+    case 'notAdmin': return refuse('permission-denied', 'not an admin');
+    case 'notTrustee': return refuse('permission-denied', 'not a trustee');
+    case 'trustees': return refuse('invalid-argument', `2 to ${MAX_TRUSTEES} distinct trustees, threshold 2 to their number`);
+    case 'unchanged': return refuse('invalid-argument', 'nothing changes');
+    case 'changeOpen': return refuse('failed-precondition', 'a change is already open');
+    default: break;
+  }
+  if (a.missingKeys.length > 0) return refuse('failed-precondition', 'a new trustee has no vault keys');
   return undefined;
 }
 

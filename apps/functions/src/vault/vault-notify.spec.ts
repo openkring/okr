@@ -22,6 +22,16 @@ describe('vault notices', () => {
     expect((NOTICE.handoverExpired as { security?: boolean }).security).toBeUndefined();
   });
 
+  it('§15: the five new notices are security notices with fixed copy', () => {
+    for (const k of ['trusteeChangeProposed', 'trusteeChangeDone', 'backupKeyRenewed', 'trusteeChangeExpired', 'approvalRefused'] as const) {
+      const n = (NOTICE as Record<string, { security?: boolean; title: string; body: string }>)[k];
+      expect(n, k).toBeDefined();
+      expect(n.security, k).toBe(true);
+      expect(n.title + n.body, k).not.toContain('{');
+    }
+    expect(NOTICE.backupKeyRenewed.body).toContain('Der Backup-Schlüssel wurde nach einer Wiederherstellung erneuert');
+  });
+
   it('sends a security notice with the email opt-out bypassed', async () => {
     await sendVaultNotice(['p1'], 'scs', NOTICE.newKeys, 'vaultKeys:p1', 'test');
     expect(h.notify).toHaveBeenCalledWith(expect.objectContaining({ personKeys: ['p1'], security: true }));

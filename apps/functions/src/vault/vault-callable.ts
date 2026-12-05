@@ -4,34 +4,42 @@
 // session and works only inside the caller's own tenant (`users/{uid}.tenants[0]`, never request data).
 // - fileUrl          a member gets a 5-min signed PUT (≤ 25 MB) or GET URL of one encrypted file
 // - endHandover      a member other than the outgoing holder confirms the handover (6.4)
-// - recoveryShare    the requesting trustee writes the target's share and closes the recovery (7.2 step 4)
+// - recoveryShare    retired (§15.3): refused with «update the app»; its job moved into replaceBackupKey
 // - deleteFile       a member deletes one encrypted file of the vault (R24(3)), path-confined
-// - replaceBackupKey a trustee replaces the backup key and its trustee list (7.3), proven by the old key
+// - replaceBackupKey a trustee replaces the backup key, proven by the old key and signed by the caller as dealer
+//                    (§15.1), either finishing a trustee change (§15.2) or renewing after a recovery (§15.3)
+// - proposeTrusteeChange an admin who is a trustee proposes a new trustee list (§15.2)
 // - pendingMembers  a member learns which members have no usable share (6.2); shares stay unreadable to others
 // No op ever receives key material: shares are ciphertext, and nothing here logs them.
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import {
   TrusteeShareSubcollection, UserCollection, UserKeysCollection, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyCollection, VaultBackupKeyModel,
-  VaultCollection, VaultRecoveryCollection, VaultRecoveryModel, VaultShareSubcollection,
+  VaultCollection, VaultRecoveryCollection, VaultRecoveryModel, VaultShareSubcollection, VaultTrusteeChangeCollection, VaultTrusteeChangeModel,
 } from '@okr/shared-models';
-import { zurichStoreDateTime } from '@okr/shared-util-core';
+import { addDuration, DateFormat, zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
-import { endHandover, pendingMembersOf, verifyBackupKeyProof, type VaultPendingMember, type VaultShareStamp } from '@okr/security-vault-util';
+import {
+  endHandover, pendingMembersOf, trusteeChangeIsOpen, VAULT_TRUSTEE_CHANGE_DAYS, type VaultPendingMember, type VaultShareStamp,
+} from '@okr/security-vault-util';
 
 import { isImpersonated } from '../_shared/impersonation';
 import { privateBucket } from '../_storage/private-bucket';
 import { toVault } from './vault-membership';
+import { NOTICE, sendVaultNotice } from './vault-notify';
 import {
-  deleteFileRefusal, endHandoverRefusal, pendingMembersRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare, recoveryShareRefusal, replaceBackupKeyRefusal,
-  VAULT_FILE_CONTENT_TYPE, VAULT_FILE_MAX_BYTES, VAULT_FILE_URL_TTL_MS, vaultFilePath, type ParsedShare, type Refusal, type VaultCaller,
+  deleteFileRefusal, endHandoverRefusal, pendingMembersRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare,
+  proposeTrusteeChangeRefusal, recoveryRenewalRefusal, replaceBackupKeyRefusal, replacementDoc, replacementSignatureRefusal, trusteeChangeDoneRefusal,
+  TRUSTEE_CHANGE_TTL_MS, VAULT_FILE_CONTENT_TYPE, VAULT_FILE_MAX_BYTES, VAULT_FILE_URL_TTL_MS, vaultFilePath, type ParsedShare, type Refusal, type VaultCaller,
 } from './vault.decide';
 
 const CF_NAME = 'vault';
 const REGION = 'europe-west6';
 /** One batch / transaction holds at most 500 writes; the backup key, 2 × 10 trustee shares and the rest. */
 const MAX_RECOVERY_SHARES = 450;
+/** Sanity bound on a proposed trustee list before the real check (2 … 10, R19) refuses it with its own message. */
+const MAX_PROPOSED_TRUSTEES_INPUT = 20;
 
 interface VaultRequest {
   op?: unknown;
@@ -45,6 +53,11 @@ interface VaultRequest {
   trusteeShares?: unknown;
   recoveryShares?: unknown;
   proof?: unknown;
+  dealerSignature?: unknown;
+  changeKey?: unknown;
+  recovery?: unknown;
+  newTrusteePersonKeys?: unknown;
+  newThreshold?: unknown;
 }
 
 function fail(r: Refusal | undefined, op: string, caller?: VaultCaller): void {
@@ -53,22 +66,24 @@ function fail(r: Refusal | undefined, op: string, caller?: VaultCaller): void {
   throw new HttpsError(r.code, r.message);
 }
 
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
 /** The caller from the token and `users/{uid}` — never from request data. */
 async function callerOf(request: CallableRequest): Promise<VaultCaller> {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'user must be authenticated.');
   const impersonated = isImpersonated({ impersonatedBy: request.auth?.token?.['impersonatedBy'] });
-  if (impersonated) return { impersonated, tenantId: '', personKey: '' };
+  if (impersonated) return { impersonated, isAdmin: false, tenantId: '', personKey: '' };
   const user = (await getFirestore().collection(UserCollection).doc(uid).get()).data();
   const tenants = Array.isArray(user?.['tenants']) ? (user['tenants'] as unknown[]) : [];
   return {
     impersonated,
+    // role claims are never minted: the admin role lives on users/{uid}.roles
+    isAdmin: record(user?.['roles'])['admin'] === true,
     tenantId: typeof tenants[0] === 'string' ? tenants[0] : '',
     personKey: typeof user?.['personKey'] === 'string' ? user['personKey'] : '',
   };
 }
-
-const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 async function signingKeyOf(personKey: string): Promise<JsonWebKey | undefined> {
   const d = (await getFirestore().collection(UserKeysCollection).doc(personKey).get()).data();
@@ -83,6 +98,7 @@ function shareDoc(s: ParsedShare, grantedBy: string, tenants: string[]): Record<
     grantedBy,
     signature: s.signature,
     ...(s.backupKeyId ? { backupKeyId: s.backupKeyId } : {}),
+    ...(s.previousKeys ? { previousKeys: s.previousKeys } : {}),
     tenants,
     isArchived: false,
   };
@@ -190,41 +206,37 @@ async function pendingMembersOp(caller: VaultCaller, data: VaultRequest): Promis
   return { pending: pendingMembersOf(v, shares, replaced) };
 }
 
-async function recoveryShareOp(caller: VaultCaller, data: VaultRequest): Promise<{ ok: true }> {
-  if (caller.impersonated) fail({ code: 'failed-precondition', message: 'impersonated' }, 'recoveryShare');
-  if (!isDocKey(data.recoveryKey)) fail({ code: 'invalid-argument', message: 'recoveryKey is required' }, 'recoveryShare', caller);
-  const db = getFirestore();
-  const recRef = db.collection(VaultRecoveryCollection).doc(data.recoveryKey as string);
-  const share = parseShare(data.share);
-  const signingKey = caller.personKey ? await signingKeyOf(caller.personKey) : undefined;
+const toRecovery = (snap: DocumentSnapshot): VaultRecoveryModel | undefined =>
+  snap.exists ? Object.assign(new VaultRecoveryModel(''), snap.data(), { okey: snap.id }) : undefined;
+const toChange = (snap: DocumentSnapshot): VaultTrusteeChangeModel | undefined =>
+  snap.exists ? Object.assign(new VaultTrusteeChangeModel(''), snap.data(), { okey: snap.id }) : undefined;
 
-  const result = await db.runTransaction(async (tx) => {
-    const recSnap = await tx.get(recRef);
-    const recovery = recSnap.exists ? Object.assign(new VaultRecoveryModel(''), recSnap.data(), { okey: recSnap.id }) : undefined;
-    const tenantId = recovery?.tenants?.[0] ?? '';
-    const backupSnap = tenantId ? await tx.get(db.collection(VaultBackupKeyCollection).doc(tenantId)) : undefined;
-    const backup = backupSnap?.exists ? Object.assign(new VaultBackupKeyModel(''), backupSnap.data(), { okey: backupSnap.id }) : undefined;
-    const vaultRef = isDocKey(recovery?.vaultKey) ? db.collection(VaultCollection).doc(recovery.vaultKey) : undefined;
-    const vault = vaultRef ? toVault(await tx.get(vaultRef)) : undefined;
-    fail(recoveryShareRefusal({
-      caller, recovery, recoveryCreatedMs: recSnap.createTime?.toMillis() ?? Number.NaN, nowMs: Date.now(), backup, vault, share,
-    }), 'recoveryShare', caller);
-    const r = recovery as VaultRecoveryModel;
-    const v = vault as NonNullable<typeof vault>;
-    const s = share as ParsedShare;
-    const signed = await shareSignatureValid(signingKey, { tenantId, vaultKey: v.okey, recipientPersonKey: r.targetPersonKey, keyEpoch: v.keyEpoch }, s);
-    if (!signed) fail({ code: 'invalid-argument', message: 'share signature does not verify' }, 'recoveryShare', caller);
-    tx.set((vaultRef as NonNullable<typeof vaultRef>).collection(VaultShareSubcollection).doc(r.targetPersonKey), shareDoc(s, caller.personKey, v.tenants));
-    tx.update(recRef, { state: 'done' });
-    return { vaultKey: v.okey, target: r.targetPersonKey };
-  });
-  logger.info(`${CF_NAME}.recoveryShare: recovery ${String(data.recoveryKey)} done — share for ${result.target} in vault ${result.vaultKey} written by ${caller.personKey}`);
-  return { ok: true };
+/** What a replacement finishes: a trustee change (§15.2) or a recovery (§15.3); exactly one. */
+type ReplacementMode =
+  | { kind: 'change'; changeKey: string }
+  | { kind: 'recovery'; recoveryKey: string; share: ParsedShare | undefined };
+
+function replacementModeOf(data: VaultRequest): ReplacementMode | undefined {
+  const hasChange = data.changeKey !== undefined && data.changeKey !== null;
+  const hasRecovery = data.recovery !== undefined && data.recovery !== null;
+  if (hasChange === hasRecovery) return undefined;
+  if (hasChange) return isDocKey(data.changeKey) ? { kind: 'change', changeKey: data.changeKey } : undefined;
+  const r = record(data.recovery);
+  return isDocKey(r['recoveryKey']) ? { kind: 'recovery', recoveryKey: r['recoveryKey'], share: parseShare(r['share']) } : undefined;
 }
 
+/**
+ * Replaces the tenant's backup key (§7.3, §15): proven by the OLD key and signed by the caller as dealer over one
+ * document (F2). It either finishes the caller's open trustee change (`changeKey`, marked done) or renews the key
+ * after the caller's recovery (`recovery`: the target's share is written and the request closed) — in the same
+ * transaction, so the recovery stays open when the renewal fails.
+ */
 async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Promise<{ ok: true; vaults: number }> {
   if (caller.impersonated) fail({ code: 'failed-precondition', message: 'impersonated' }, 'replaceBackupKey');
   if (!caller.tenantId || !caller.personKey) fail({ code: 'permission-denied', message: 'no person linked to this account' }, 'replaceBackupKey');
+  const mode = replacementModeOf(data);
+  if (!mode) fail({ code: 'invalid-argument', message: 'exactly one of changeKey or recovery is required' }, 'replaceBackupKey', caller);
+  const m = mode as ReplacementMode;
   const db = getFirestore();
   const tenantId = caller.tenantId;
   const backupRef = db.collection(VaultBackupKeyCollection).doc(tenantId);
@@ -234,7 +246,7 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
   if (Object.keys(recoveryShares).length > MAX_RECOVERY_SHARES) fail({ code: 'invalid-argument', message: 'too many vaults for one change' }, 'replaceBackupKey', caller);
   const signingKey = await signingKeyOf(caller.personKey);
 
-  const vaults = await db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const oldSnap = await tx.get(backupRef);
     const old = oldSnap.exists ? Object.assign(new VaultBackupKeyModel(''), oldSnap.data(), { okey: oldSnap.id }) : undefined;
     const vaultDocs = await tx.get(db.collection(VaultCollection).where('tenants', 'array-contains', tenantId));
@@ -245,17 +257,48 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
       if (s.exists) vaultsWithRecovery.set(vaultDocs.docs[i].id, Number(s.get('keyEpoch')));
     });
     const oldTrustees = await tx.get(backupRef.collection(TrusteeShareSubcollection));
+    // what the replacement finishes, read before any write
+    const changeRef = m.kind === 'change' ? db.collection(VaultTrusteeChangeCollection).doc(m.changeKey) : undefined;
+    const changeSnap = changeRef ? await tx.get(changeRef) : undefined;
+    const recRef = m.kind === 'recovery' ? db.collection(VaultRecoveryCollection).doc(m.recoveryKey) : undefined;
+    const recSnap = recRef ? await tx.get(recRef) : undefined;
+    const recovery = recSnap ? toRecovery(recSnap) : undefined;
+    const targetVaultRef = isDocKey(recovery?.vaultKey) ? db.collection(VaultCollection).doc(recovery.vaultKey) : undefined;
+    const targetVault = targetVaultRef ? toVault(await tx.get(targetVaultRef)) : undefined;
+
     fail(replaceBackupKeyRefusal({ caller, old, next, trusteeShares, recoveryShares, vaultsWithRecovery }), 'replaceBackupKey', caller);
     const o = old as VaultBackupKeyModel;
     const n = next as NonNullable<typeof next>;
-    if (oldTrustees.size + n.trusteePersonKeys.length + vaultsWithRecovery.size + 1 > 500) {
+    const nowMs = Date.now();
+    if (m.kind === 'change') {
+      const change = changeSnap ? toChange(changeSnap) : undefined;
+      fail(trusteeChangeDoneRefusal({ caller, change, changeCreatedMs: changeSnap?.createTime?.toMillis() ?? Number.NaN, nowMs, old: o, next: n }), 'replaceBackupKey', caller);
+    } else {
+      fail(recoveryRenewalRefusal({
+        caller, recovery, recoveryCreatedMs: recSnap?.createTime?.toMillis() ?? Number.NaN, nowMs, old: o, next: n, vault: targetVault, share: m.share,
+      }), 'replaceBackupKey', caller);
+    }
+    if (oldTrustees.size + n.trusteePersonKeys.length + vaultsWithRecovery.size + 3 > 500) {
       fail({ code: 'invalid-argument', message: 'too many writes for one change' }, 'replaceBackupKey', caller);
     }
 
-    // proof of possession of the OLD backup key over the new document
-    const proofOk = typeof data.proof === 'string'
-      && await verifyBackupKeyProof(o.publicKey, { tenantId, backupKeyId: n.backupKeyId, publicKey: n.publicKey, threshold: n.threshold, trusteePersonKeys: n.trusteePersonKeys }, data.proof);
-    if (!proofOk) fail({ code: 'permission-denied', message: 'proof does not verify with the current backup key' }, 'replaceBackupKey', caller);
+    // F2: one document, the caller as dealer; the OLD backup key proves it, the caller's signing key signs it
+    const doc = replacementDoc(tenantId, n, caller.personKey);
+    const dealerSignature = typeof data.dealerSignature === 'string' ? data.dealerSignature : '';
+    fail(await replacementSignatureRefusal({
+      oldPublicKey: o.publicKey, dealerSigningKey: signingKey, doc, proof: typeof data.proof === 'string' ? data.proof : '', dealerSignature,
+    }), 'replaceBackupKey', caller);
+
+    // §15.3: the recovered member's share is signed by the caller, as members will check
+    let targetShare: { ref: FirebaseFirestore.DocumentReference; share: ParsedShare; tenants: string[]; target: string } | undefined;
+    if (m.kind === 'recovery') {
+      const r = recovery as VaultRecoveryModel;
+      const v = targetVault as NonNullable<typeof targetVault>;
+      const s = m.share as ParsedShare;
+      const signed = await shareSignatureValid(signingKey, { tenantId, vaultKey: v.okey, recipientPersonKey: r.targetPersonKey, keyEpoch: v.keyEpoch }, s);
+      if (!signed) fail({ code: 'invalid-argument', message: 'share signature does not verify' }, 'replaceBackupKey', caller);
+      targetShare = { ref: (targetVaultRef as NonNullable<typeof targetVaultRef>).collection(VaultShareSubcollection).doc(r.targetPersonKey), share: s, tenants: v.tenants, target: r.targetPersonKey };
+    }
 
     // every re-wrapped recovery share is signed by the caller (the new dealer), as members will check
     const shares = new Map<string, ParsedShare>();
@@ -273,6 +316,7 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
       threshold: n.threshold,
       trusteePersonKeys: n.trusteePersonKeys,
       dealerPersonKey: caller.personKey,
+      dealerSignature,
       tenants: [tenantId],
       isArchived: false,
       createdAt: o.createdAt ?? now,
@@ -288,10 +332,76 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
     for (const [vaultKey, s] of shares) {
       tx.set(db.collection(VaultCollection).doc(vaultKey).collection(VaultShareSubcollection).doc(VAULT_RECOVERY_SHARE_ID), shareDoc(s, caller.personKey, [tenantId]));
     }
-    return shares.size;
+    if (changeRef) {
+      tx.update(changeRef, { state: 'done', completedAt: now, newBackupKeyId: n.backupKeyId });
+    }
+    if (targetShare && recRef) {
+      tx.set(targetShare.ref, shareDoc(targetShare.share, caller.personKey, targetShare.tenants));
+      tx.update(recRef, { state: 'done' });
+    }
+    return { vaults: shares.size, oldTrustees: o.trusteePersonKeys ?? [], newTrustees: n.trusteePersonKeys, target: targetShare?.target };
   });
-  logger.info(`${CF_NAME}.replaceBackupKey: tenant ${tenantId}: backup key replaced by ${caller.personKey}, ${vaults} recovery share(s) re-wrapped`);
-  return { ok: true, vaults };
+  const what = m.kind === 'change' ? `trustee change ${m.changeKey} done` : `renewed after recovery ${m.recoveryKey} (share for ${result.target ?? ''})`;
+  logger.info(`${CF_NAME}.replaceBackupKey: tenant ${tenantId}: backup key replaced by ${caller.personKey}, ${what}, ${result.vaults} recovery share(s) re-wrapped`);
+  const recipients = [...new Set([...result.oldTrustees, ...result.newTrustees])];
+  if (m.kind === 'change') {
+    await sendVaultNotice(recipients, tenantId, NOTICE.trusteeChangeDone, `vaultTrusteeChange:${m.changeKey}`, `${CF_NAME}.replaceBackupKey`);
+  } else {
+    await sendVaultNotice(recipients, tenantId, NOTICE.backupKeyRenewed, `vaultRecovery:${m.recoveryKey}`, `${CF_NAME}.replaceBackupKey`);
+  }
+  return { ok: true, vaults: result.vaults };
+}
+
+/**
+ * §15.2: an admin who is a current trustee proposes a new trustee list and threshold. One open change per tenant;
+ * every new trustee needs vault keys. The change doc is function-only (rules deny create); old ∪ new trustees are told.
+ */
+async function proposeTrusteeChangeOp(caller: VaultCaller, data: VaultRequest): Promise<{ changeKey: string }> {
+  if (caller.impersonated) fail({ code: 'failed-precondition', message: 'impersonated' }, 'proposeTrusteeChange');
+  const keys = data.newTrusteePersonKeys;
+  if (!Array.isArray(keys) || keys.length > MAX_PROPOSED_TRUSTEES_INPUT || !keys.every(isDocKey) || typeof data.newThreshold !== 'number') {
+    fail({ code: 'invalid-argument', message: 'newTrusteePersonKeys and newThreshold are required' }, 'proposeTrusteeChange', caller);
+  }
+  const trustees = keys as string[];
+  const threshold = data.newThreshold as number;
+  const db = getFirestore();
+  const tenantId = caller.tenantId;
+  const changeRef = db.collection(VaultTrusteeChangeCollection).doc();
+
+  const oldTrustees = await db.runTransaction(async (tx) => {
+    const backupSnap = tenantId ? await tx.get(db.collection(VaultBackupKeyCollection).doc(tenantId)) : undefined;
+    const current = backupSnap?.exists ? Object.assign(new VaultBackupKeyModel(''), backupSnap.data(), { okey: backupSnap.id }) : undefined;
+    const open = tenantId ? await tx.get(db.collection(VaultTrusteeChangeCollection).where('tenants', 'array-contains', tenantId)) : undefined;
+    const now = zurichStoreDateTime();
+    const nowMs = Date.now();
+    const openChange = (open?.docs ?? []).some((d) => {
+      const c = toChange(d);
+      const createdMs = d.createTime?.toMillis() ?? Number.NaN;
+      return !!c && trusteeChangeIsOpen(c, now) && Number.isFinite(createdMs) && nowMs - createdMs < TRUSTEE_CHANGE_TTL_MS;
+    });
+    const keySnaps = trustees.length > 0 ? await tx.getAll(...trustees.map((k) => db.collection(UserKeysCollection).doc(k))) : [];
+    const missingKeys = trustees.filter((_, i) => !keySnaps[i]?.exists);
+    fail(proposeTrusteeChangeRefusal({ caller, current, trustees, threshold, openChange, missingKeys }), 'proposeTrusteeChange', caller);
+    const c = current as VaultBackupKeyModel;
+    tx.create(changeRef, {
+      tenants: [tenantId],
+      isArchived: false,
+      proposedBy: caller.personKey,
+      oldBackupKeyId: c.backupKeyId,
+      newTrusteePersonKeys: trustees,
+      newThreshold: threshold,
+      approvals: [],
+      state: 'open',
+      createdAt: now,
+      expiresAt: addDuration(now, { days: VAULT_TRUSTEE_CHANGE_DAYS }, DateFormat.StoreDateTime),
+      completedAt: '',
+      newBackupKeyId: '',
+    });
+    return c.trusteePersonKeys ?? [];
+  });
+  logger.info(`${CF_NAME}.proposeTrusteeChange: tenant ${tenantId}: change ${changeRef.id} proposed by ${caller.personKey}`);
+  await sendVaultNotice([...new Set([...oldTrustees, ...trustees])], tenantId, NOTICE.trusteeChangeProposed, `vaultTrusteeChange:${changeRef.id}`, `${CF_NAME}.proposeTrusteeChange`);
+  return { changeKey: changeRef.id };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -306,8 +416,10 @@ export const vault = onCall(
       case 'fileUrl': return fileUrl(caller, data);
       case 'deleteFile': return deleteFileOp(caller, data);
       case 'endHandover': return endHandoverOp(caller, data);
-      case 'recoveryShare': return recoveryShareOp(caller, data);
+      // §15.3: a recovery closes only with the renewal of the backup key, in replaceBackupKey
+      case 'recoveryShare': throw new HttpsError('failed-precondition', 'update the app');
       case 'replaceBackupKey': return replaceBackupKeyOp(caller, data);
+      case 'proposeTrusteeChange': return proposeTrusteeChangeOp(caller, data);
       case 'pendingMembers': return pendingMembersOp(caller, data);
       default: throw new HttpsError('invalid-argument', 'unknown op');
     }

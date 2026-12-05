@@ -1,9 +1,16 @@
-import { ResponsibilityModel, VaultBackupKeyModel, VaultModel, VaultRecoveryModel } from '@okr/shared-models';
-import { generateSigningKeyPair, shareSigningBytes, signBytes } from '@okr/security-vault-util';
-import type { WrappedKey } from '@okr/shared-models';
+import { ResponsibilityModel, VaultBackupKeyModel, VaultModel, VaultRecoveryModel, VaultTrusteeChangeModel } from '@okr/shared-models';
+import {
+  approversOf, createAccountKeys, generateSigningKeyPair, shareSigningBytes, signBackupKeyDoc, signBackupKeyProof, signBytes,
+} from '@okr/security-vault-util';
+import type { RecoveryApproval, WrappedKey } from '@okr/shared-models';
 
 import {
-  distinctApprovers,
+  parsePreviousKeys,
+  proposeTrusteeChangeRefusal,
+  recoveryRenewalRefusal,
+  replacementDoc,
+  replacementSignatureRefusal,
+  trusteeChangeDoneRefusal,
   deleteFileRefusal,
   endHandoverRefusal,
   fileUrlRefusal,
@@ -41,7 +48,7 @@ function resp(p: Partial<ResponsibilityModel> = {}): ResponsibilityModel {
 function vault(p: Partial<VaultModel> = {}): VaultModel {
   return Object.assign(new VaultModel(T), { okey: 'v1', tenants: [T], ownerKind: 'responsibility', ownerKey: 'r1', memberPersonKeys: [], keyEpoch: 3, handoverFrom: '', handoverUntil: '' }, p);
 }
-const caller = (p: Partial<VaultCaller> = {}): VaultCaller => ({ impersonated: false, tenantId: T, personKey: 'alice', ...p });
+const caller = (p: Partial<VaultCaller> = {}): VaultCaller => ({ impersonated: false, isAdmin: false, tenantId: T, personKey: 'alice', ...p });
 
 const B = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const wrapped: WrappedKey = { epk: { kty: 'EC', crv: 'P-256', x: B, y: B }, iv: 'aXZpdml2aXZpdml2', ct: 'Y2lwaGVydGV4dA' };
@@ -349,7 +356,7 @@ describe('recoveryShare guard (R17)', () => {
   });
   it('counts distinct current trustees only, never the requester', () => {
     const dup = rec({ approvals: [{ trusteePersonKey: 'tina' }, { trusteePersonKey: 'tina' }] } as Partial<VaultRecoveryModel>);
-    expect(distinctApprovers(dup, backup.trusteePersonKeys)).toEqual(['tina']);
+    expect(approversOf(dup.approvals, dup.requestedBy, backup.trusteePersonKeys)).toEqual(['tina']);
     expect(recoveryShareRefusal(args({ recovery: dup }))?.message).toBe('not enough approvals');
     const self = rec({ approvals: [{ trusteePersonKey: 'tina' }, { trusteePersonKey: 'alice' }] } as Partial<VaultRecoveryModel>);
     expect(recoveryShareRefusal(args({ recovery: self }))?.message).toBe('not enough approvals');
@@ -439,5 +446,105 @@ describe('handoverOpenedRecipients (I4)', () => {
   it('nobody when no window opened (already open, or none)', () => {
     expect(handoverOpenedRecipients({ handoverFrom: 'alice' }, w('alice', ['bob', 'alice']), 'bob')).toEqual({ outgoing: [], successor: [] });
     expect(handoverOpenedRecipients({ handoverFrom: '' }, w('', ['bob']), 'bob')).toEqual({ outgoing: [], successor: [] });
+  });
+});
+
+describe('trustee change (§15.2)', () => {
+  const NOW = Date.UTC(2026, 11, 5);
+  const old = Object.assign(new VaultBackupKeyModel(T), { okey: T, tenants: [T], backupKeyId: 'b1', threshold: 2, trusteePersonKeys: ['pT1', 'pT2', 'pT3'] });
+  const next: NewBackupKey = { backupKeyId: 'b2', publicKey: { kty: 'EC', crv: 'P-256', x: B, y: B }, threshold: 2, trusteePersonKeys: ['pT1', 'pT2', 'pN'] };
+  const approval = (k: string) => ({ trusteePersonKey: k }) as RecoveryApproval;
+  const change = Object.assign(new VaultTrusteeChangeModel(T), {
+    okey: 'c1', tenants: [T], proposedBy: 'pT1', oldBackupKeyId: 'b1', newTrusteePersonKeys: ['pT1', 'pT2', 'pN'], newThreshold: 2,
+    approvals: [approval('pT2')], state: 'open',
+  }) as VaultTrusteeChangeModel;
+  const ok = { caller: caller({ personKey: 'pT1' }), change, changeCreatedMs: NOW - 1000, nowMs: NOW, old, next };
+
+  it('done-able change: proposer, open, enough approvals, same list', () => {
+    expect(trusteeChangeDoneRefusal(ok)).toBeUndefined();
+    expect(trusteeChangeDoneRefusal({ ...ok, caller: { ...ok.caller, personKey: 'pT2' } })?.message).toBe('not the proposer');
+    expect(trusteeChangeDoneRefusal({ ...ok, next: { ...ok.next, threshold: 3 } })?.message).toBe('not the proposed list');
+    expect(trusteeChangeDoneRefusal({ ...ok, change: { ...ok.change, approvals: [] } })?.message).toBe('not enough approvals');
+    expect(trusteeChangeDoneRefusal({ ...ok, nowMs: ok.changeCreatedMs + 8 * 86_400_000 })?.message).toBe('change expired');
+    expect(trusteeChangeDoneRefusal({ ...ok, change: { ...ok.change, oldBackupKeyId: 'b0' } })?.message).toBe('backup key changed meanwhile');
+  });
+  it('a done change, a missing one, another tenant, impersonation, and approvals of the proposer or a non-trustee', () => {
+    expect(trusteeChangeDoneRefusal({ ...ok, change: { ...ok.change, state: 'done' } })?.message).toBe('change not open');
+    expect(trusteeChangeDoneRefusal({ ...ok, change: undefined })?.code).toBe('not-found');
+    expect(trusteeChangeDoneRefusal({ ...ok, change: { ...ok.change, tenants: ['other'] } })?.message).toBe('other tenant');
+    expect(trusteeChangeDoneRefusal({ ...ok, caller: { ...ok.caller, impersonated: true } })?.code).toBe('failed-precondition');
+    expect(trusteeChangeDoneRefusal({ ...ok, change: { ...ok.change, approvals: [approval('pT1'), approval('pN')] } })?.message).toBe('not enough approvals');
+    expect(trusteeChangeDoneRefusal({ ...ok, next: { ...ok.next, trusteePersonKeys: ['pT1', 'pT2', 'pX'] } })?.message).toBe('not the proposed list');
+  });
+  it('a proposal: admin and current trustee, a valid new list, nothing open, every new trustee with keys', () => {
+    const p = { caller: caller({ personKey: 'pT1', isAdmin: true }), current: old, trustees: ['pT1', 'pN'], threshold: 2, openChange: false, missingKeys: [] as string[] };
+    expect(proposeTrusteeChangeRefusal(p)).toBeUndefined();
+    expect(proposeTrusteeChangeRefusal({ ...p, caller: caller({ personKey: 'pT1' }) })?.message).toBe('not an admin');
+    expect(proposeTrusteeChangeRefusal({ ...p, caller: caller({ personKey: 'pX', isAdmin: true }) })?.message).toBe('not a trustee');
+    expect(proposeTrusteeChangeRefusal({ ...p, trustees: ['pT1'] })?.code).toBe('invalid-argument');
+    expect(proposeTrusteeChangeRefusal({ ...p, trustees: ['pT1', 'pT2', 'pT3'] })?.message).toBe('nothing changes');
+    expect(proposeTrusteeChangeRefusal({ ...p, openChange: true })?.message).toBe('a change is already open');
+    expect(proposeTrusteeChangeRefusal({ ...p, missingKeys: ['pN'] })?.message).toBe('a new trustee has no vault keys');
+    expect(proposeTrusteeChangeRefusal({ ...p, current: undefined })?.message).toBe('no backup key');
+    expect(proposeTrusteeChangeRefusal({ ...p, caller: caller({ impersonated: true, isAdmin: true }) })?.code).toBe('failed-precondition');
+  });
+  it('F2: proof and dealer signature are checked over the doc with the caller as dealer', async () => {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const oldPrivate = pair.privateKey;
+    const pub = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const oldPublicKey: JsonWebKey = { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y };
+    const t1Keyset = (await createAccountKeys()).keyset;
+    const t2Keyset = (await createAccountKeys()).keyset;
+    const doc = replacementDoc('scs', next, 'pT1');
+    const proof = await signBackupKeyProof(oldPrivate, doc);
+    const dealerSignature = await signBackupKeyDoc(t1Keyset, doc);
+    expect(doc.dealerPersonKey).toBe('pT1');
+    expect(await replacementSignatureRefusal({ oldPublicKey, dealerSigningKey: t1Keyset.publicKeys.signing, doc, proof, dealerSignature })).toBeUndefined();
+    const asOther = replacementDoc('scs', next, 'pT2');
+    expect((await replacementSignatureRefusal({ oldPublicKey, dealerSigningKey: t1Keyset.publicKeys.signing, doc: asOther, proof, dealerSignature }))?.message).toBe('proof does not verify');
+    expect((await replacementSignatureRefusal({ oldPublicKey, dealerSigningKey: t2Keyset.publicKeys.signing, doc, proof, dealerSignature }))?.message).toBe('dealer signature does not verify');
+    expect((await replacementSignatureRefusal({ oldPublicKey, dealerSigningKey: undefined, doc, proof, dealerSignature }))?.message).toBe('dealer signature does not verify');
+  });
+});
+
+describe('renewal after recovery (§15.3)', () => {
+  const NOW = Date.UTC(2026, 11, 5);
+  const old = Object.assign(new VaultBackupKeyModel(T), { okey: T, tenants: [T], backupKeyId: 'b1', threshold: 2, trusteePersonKeys: ['pT1', 'pT2'] });
+  const next: NewBackupKey = { backupKeyId: 'b2', publicKey: { kty: 'EC', crv: 'P-256', x: B, y: B }, threshold: 2, trusteePersonKeys: ['pT1', 'pT2'] };
+  const checked = { trusteePersonKey: 'pT2', checkedAt: '20261205100000' } as RecoveryApproval;
+  const unchecked = { trusteePersonKey: 'pT2' } as RecoveryApproval;
+  const recovery = Object.assign(new VaultRecoveryModel(T), {
+    okey: 'rc1', tenants: [T], vaultKey: 'v1', targetPersonKey: 'bob', requestedBy: 'pT1', state: 'open', approvals: [checked],
+  }) as VaultRecoveryModel;
+  const r = {
+    caller: caller({ personKey: 'pT1' }), recovery, recoveryCreatedMs: NOW - 1000, nowMs: NOW, old, next,
+    vault: vault({ memberPersonKeys: ['bob'], keyEpoch: 3 }), share: parseShare(share(3)),
+  };
+
+  it('renewal counts checked approvals only and keeps trustees and threshold', () => {
+    expect(recoveryRenewalRefusal({ ...r, recovery: { ...r.recovery, approvals: [unchecked] } })?.message).toBe('not enough approvals');
+    expect(recoveryRenewalRefusal({ ...r, next: { ...r.next, trusteePersonKeys: ['pT1', 'pX'] } })?.message).toBe('renewal keeps the trustees');
+    expect(recoveryRenewalRefusal({ ...r, next: { ...r.next, threshold: 1 } })?.message).toBe('renewal keeps the trustees');
+    expect(recoveryRenewalRefusal(r)).toBeUndefined();
+  });
+  it('keeps every recoveryShare refusal (requester, open, target, share epoch)', () => {
+    expect(recoveryRenewalRefusal({ ...r, caller: caller({ personKey: 'pT2' }) })?.message).toBe('not the requester');
+    expect(recoveryRenewalRefusal({ ...r, recovery: { ...r.recovery, state: 'done' } })?.message).toBe('recovery not open');
+    expect(recoveryRenewalRefusal({ ...r, share: parseShare(share(2)) })?.message).toBe('share is not for the current key');
+  });
+  it('parsePreviousKeys keeps a valid chain, rejects one at or above the share epoch and more than 20', () => {
+    const e = (keyEpoch: number) => ({ keyEpoch, box: { iv: 'aXY', ct: 'Y3Q' } });
+    expect(parsePreviousKeys([e(2), e(1)], 3)).toEqual([e(2), e(1)]);
+    expect(parsePreviousKeys(undefined, 3)).toBeUndefined();
+    expect(parsePreviousKeys([e(3)], 3)).toBeUndefined();
+    expect(parsePreviousKeys([e(1.5)], 3)).toBeUndefined();
+    expect(parsePreviousKeys([{ keyEpoch: 1, box: { iv: 'a b', ct: 'Y3Q' } }], 3)).toBeUndefined();
+    expect(parsePreviousKeys(Array.from({ length: 21 }, (_, i) => e(i + 1)), 30)).toBeUndefined();
+  });
+  it('parseShare keeps a valid previousKeys chain, drops extra fields, and refuses a broken one', () => {
+    const e = (keyEpoch: number) => ({ keyEpoch, box: { iv: 'aXY', ct: 'Y3Q', extra: 1 } });
+    expect(parseShare({ ...share(3), previousKeys: [e(2)] })?.previousKeys).toEqual([{ keyEpoch: 2, box: { iv: 'aXY', ct: 'Y3Q' } }]);
+    expect(parseShare(share(3))?.previousKeys).toBeUndefined();
+    expect(parseShare({ ...share(3), previousKeys: [e(3)] })).toBeUndefined();
   });
 });
