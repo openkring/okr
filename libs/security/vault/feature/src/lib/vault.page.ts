@@ -72,7 +72,7 @@ interface Banner {
           }
           @for (h of leaverHints(); track h.vaultKey) {
             <okr-vault-leaver-hint [i18n]="i18n" [hint]="h.hint" [titles]="titles()"
-              (dismiss)="store.dismissLeaverHint(h.vaultKey)" (open)="openItem(h.vaultKey, $event)" />
+              (dismiss)="store.dismissLeaver(h.vaultKey, $event)" (open)="openItem(h.vaultKey, $event)" />
           }
           @for (p of pendingBanners(); track p.vaultKey) {
             <okr-vault-pending-banner [i18n]="i18n" [vaultName]="p.name" [pending]="p.pending" [busy]="store.isBusy()"

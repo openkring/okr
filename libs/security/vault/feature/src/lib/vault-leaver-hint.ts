@@ -16,17 +16,17 @@ import type { VaultLeaverHintView } from './vault.store';
   standalone: true,
   imports: [SvgIconPipe, IonItem, IonIcon, IonLabel, IonButton, IonList],
   template: `
-    @if (hint(); as h) {
+    @for (l of leavers(); track l.personKey) {
       <ion-item lines="none" color="warning">
         <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
         <ion-label class="ion-text-wrap">
-          <h3>{{ title() }}</h3>
+          <h3>{{ l.title }}</h3>
           <p>{{ i18n().leaver_text() }}</p>
         </ion-label>
-        <ion-button slot="end" fill="clear" (click)="dismiss.emit()">{{ i18n().leaver_dismiss() }}</ion-button>
+        <ion-button slot="end" fill="clear" (click)="dismiss.emit(l.personKey)">{{ i18n().leaver_dismiss() }}</ion-button>
       </ion-item>
       <ion-list lines="full">
-        @for (e of entries(); track e.key) {
+        @for (e of l.entries; track e.key) {
           <ion-item button (click)="open.emit(e.key)">
             <ion-label>{{ e.title }}</ion-label>
           </ion-item>
@@ -41,15 +41,19 @@ export class VaultLeaverHint {
   /** itemKey → title of the decrypted entries (entries that no longer exist are left out) */
   public readonly titles = input<Record<string, string>>({});
 
-  public readonly dismiss = output<void>();
+  /** the personKey of the leaver whose block was dismissed */
+  public readonly dismiss = output<string>();
   public readonly open = output<string>();
 
-  protected readonly title = computed(() => {
-    const names = this.hint()?.names ?? [];
-    return names.length ? fill(this.i18n().leaver_title(), { names: names.join(', ') }) : this.i18n().leaver_titleUnknown();
-  });
-  protected readonly entries = computed(() => {
+  /** one block per leaver; entries that no longer exist (or are not decrypted) are left out, a leaver without any is hidden */
+  protected readonly leavers = computed(() => {
     const t = this.titles();
-    return (this.hint()?.itemKeys ?? []).filter((k) => t[k] !== undefined).map((key) => ({ key, title: t[key] }));
+    return (this.hint() ?? [])
+      .map((l) => ({
+        personKey: l.personKey,
+        title: l.name ? fill(this.i18n().leaver_title(), { names: l.name }) : this.i18n().leaver_titleUnknown(),
+        entries: l.itemKeys.filter((k) => t[k] !== undefined).map((key) => ({ key, title: t[key] })),
+      }))
+      .filter((l) => l.entries.length > 0);
   });
 }

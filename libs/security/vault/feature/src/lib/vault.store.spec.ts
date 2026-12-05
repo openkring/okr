@@ -173,6 +173,7 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     ),
     dropPreviousKeys: vi.fn<(vaultKey: string, epoch: number, shareIds: string[]) => Promise<void>>(async () => undefined),
     itemsStrict: vi.fn<(vaultKey: string) => Promise<VaultItemDoc[]>>(async () => []),
+    removeLeaver: vi.fn<(vaultKey: string, personKey: string) => Promise<void>>(async () => undefined),
     endHandover: vi.fn(async () => ({ ok: true })),
     readResponsibleHolder: vi.fn(async () => ''),
     vaultRecoveries: vi.fn(() => of([] as VaultRecoveryDoc[])),
@@ -990,7 +991,7 @@ describe('VaultStore', () => {
       const titles = await Promise.all(updates.map((u) => decryptItem(newKey, u.update, { tenantId: TENANT, vaultDocKey: VK, itemKey: u.okey, keyEpoch: 3 }).then((p) => p.title)));
       expect(titles.sort()).toEqual(['i1', 'i2']);
       expect(Object.fromEntries(updates.map((u) => [u.okey, u.readCiphertext]))).toEqual({ i1: f.current.ciphertext, i2: f.freshI2.ciphertext });
-      await vi.waitFor(() => expect(t.store.leaverHints()[VK]?.itemKeys.sort()).toEqual(['i1', 'i2']));
+      expect(t.store.leaverHints()).toEqual({}); // no leaver entry in the vault document: nothing to hint (§15.4)
       expect(t.store.lastError()).toBeUndefined();
     });
 
@@ -1115,6 +1116,64 @@ describe('VaultStore', () => {
       await vi.waitFor(() => expect(t.store.pending()[VK]).toHaveLength(1));
       t.store.lock();
       expect([t.store.pending(), t.store.rotation(), t.store.leaverHints()]).toEqual([{}, {}, {}]);
+    });
+
+    describe('leaver hint from the vault document (§15.4)', () => {
+      const LEFT = '20261201100000';
+      const leaver = (personKey: string, keyEpoch: number) => ({ personKey, leftAt: LEFT, keyEpoch });
+      const hintsAfterUnlock = async (t: Awaited<ReturnType<typeof setup>>) => {
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(Object.keys(t.store.itemMeta()).sort()).toEqual(['i1', 'i2', 'i3']));
+        return t.store.leaverHints();
+      };
+
+      it('the hint survives a reload (built from vault.leavers)', async () => {
+        const f = await fixture();
+        f.vault.leavers = [leaver('p2', 2)];
+        const first = await setup(f);
+        const hint = (await hintsAfterUnlock(first))[VK];
+        expect(hint?.map((h) => [h.personKey, h.name, [...h.itemKeys].sort()])).toEqual([['p2', '', ['i1', 'i2', 'i3']]]);
+        // a new session (reload) reads the same document and shows the same hint, with no session state
+        const second = await setup(f);
+        expect((await hintsAfterUnlock(second))[VK]?.[0].itemKeys.sort()).toEqual(['i1', 'i2', 'i3']);
+      });
+
+      it('an entry edited after the leaver left is not listed', async () => {
+        const f = await fixture();
+        f.vault.leavers = [leaver('p2', 1)];
+        f.current.updatedAt = '20261202000000'; // i1 edited after p2 left, at a newer epoch
+        f.freshI2.updatedAt = '20261130000000'; // i2 edited before p2 left
+        f.docs[2].updatedAt = '20261202000000';
+        const t = await setup(f);
+        const hints = await hintsAfterUnlock(t);
+        expect(hints[VK]).toEqual([{ personKey: 'p2', name: '', itemKeys: ['i2'] }]);
+      });
+
+      it('a leaver without matching entries shows nothing', async () => {
+        const f = await fixture();
+        f.vault.leavers = [leaver('p2', 1)];
+        f.current.updatedAt = '20261202000000';
+        f.freshI2.updatedAt = '20261202000000';
+        f.docs[2].updatedAt = '20261202000000';
+        const t = await setup(f);
+        expect(await hintsAfterUnlock(t)).toEqual({});
+      });
+
+      it('dismiss removes only that leaver', async () => {
+        const f = await fixture();
+        f.vault.leavers = [leaver('p2', 2), leaver('p3', 2)];
+        const vaults = new BehaviorSubject([f.vault]);
+        const t = await setup(f);
+        t.vaultService.listMyVaults.mockReturnValue(vaults);
+        t.vaultService.removeLeaver.mockImplementation(async (_vk, personKey) => {
+          vaults.next([Object.assign(new VaultModel(TENANT), f.vault, { leavers: f.vault.leavers.filter((l) => l.personKey !== personKey) })]);
+        });
+        const hints = await hintsAfterUnlock(t);
+        expect(hints[VK]?.map((h) => h.personKey)).toEqual(['p2', 'p3']);
+        expect(await t.store.dismissLeaver(VK, 'p2')).toBe(true);
+        expect(t.vaultService.removeLeaver).toHaveBeenCalledExactlyOnceWith(VK, 'p2');
+        await vi.waitFor(() => expect(t.store.leaverHints()[VK]?.map((h) => h.personKey)).toEqual(['p3']));
+      });
     });
 
     describe('resumable rotation (§15.6)', () => {

@@ -14,7 +14,7 @@ import {
   type VaultItemDoc, type VaultRecoveryDoc, type VaultTrusteeChangeDoc,
 } from '@okr/security-vault-data-access';
 import {
-  clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, VAULT_MAX_PREVIOUS_KEYS, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, openPreviousKeys, reencryptItems, reencryptPlan, rotationRecipients, sealPreviousKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
+  clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, VAULT_MAX_PREVIOUS_KEYS, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, leaverHintItems, newVaultConfirmFormModel, openPreviousKeys, reencryptItems, reencryptPlan, rotationRecipients, sealPreviousKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
   approversOf, checkedRecoveryApprovers, newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, newVaultTrusteeChangeApproveFormModel, trusteeChangeIsOpen, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
@@ -100,11 +100,8 @@ export type VaultRotationProgress =
   | { phase: 'reading' | 'writing'; count: number }
   | { phase: 'reencrypting'; done: number; total: number };
 
-/** «Passwörter ändern, die X kannte» (§6.3): who left (names, may be empty = unknown) and the entries they could see. */
-export interface VaultLeaverHintView {
-  names: string[];
-  itemKeys: string[];
-}
+/** «Passwörter ändern, die X kannte» (§6.3, §15.4): one leaver (name may be empty = unknown) and the entries they could see. */
+export type VaultLeaverHintView = { personKey: string; name: string; itemKeys: string[] }[];
 
 /** What `createVault` needs; a personal vault's owner is the caller, an office vault's the responsibility. */
 export interface NewVault {
@@ -172,8 +169,6 @@ export type VaultState = {
   pending: Record<string, VaultPendingView[]>;
   /** vaultKey → the rotation this device is running */
   rotation: Record<string, VaultRotationProgress>;
-  /** vaultKey → the leaver hint after a rotation this device ran (until dismissed or locked) */
-  leaverHints: Record<string, VaultLeaverHintView>;
   /** the tenant's backup key (public parts only); undefined = none or not loaded yet (see backupKeyLoaded) */
   backupKey: VaultBackupKeyModel | undefined;
   backupKeyLoaded: boolean;
@@ -214,7 +209,6 @@ const initialState: VaultState = {
   autoLockMinutes: VAULT_AUTO_LOCK_DEFAULT_MINUTES,
   pending: {},
   rotation: {},
-  leaverHints: {},
   backupKey: undefined,
   backupKeyLoaded: false,
   backupKeyTrust: undefined,
@@ -314,10 +308,6 @@ interface Secrets {
   rotating: Set<string>;
   /** `vaultKey|handoverFrom` for which this session already tried to end the handover */
   handoverTried: Set<string>;
-  /** vaultKey → the member list of the last snapshot (to learn who left, for the leaver hint) */
-  lastMembers: Map<string, string[]>;
-  /** vaultKey → persons seen leaving during this session */
-  leavers: Map<string, Set<string>>;
   /** `vaultKey/personKey` confirms in flight (double tap) */
   confirming: Set<string>;
   /** vaultKey → live recovery requests of a vault I am a member of */
@@ -417,6 +407,27 @@ export const VaultStore = signalStore(
       return v && v.keyEpoch === 1 && store.vaultAccess()[v.okey] === 'pending' ? v : undefined;
     }),
     selectedVault: computed(() => store.vaults().find((v) => v.okey === store.selectedVaultKey())),
+    /**
+     * §15.4 «Passwörter ändern, die X kannte»: built from `vault.leavers` and the entries' epoch and last edit, so it
+     * survives a reload and every member sees it until one of them dismisses it. A leaver without entries is left out.
+     */
+    leaverHints: computed(() => {
+      const me = store.appStore.currentUser()?.personKey;
+      const meta = Object.entries(store.itemMeta());
+      const out: Record<string, VaultLeaverHintView> = {};
+      for (const v of store.vaults()) {
+        const leavers = (v.leavers ?? []).filter((l) => l.personKey !== me);
+        if (!leavers.length) continue;
+        const items = meta.filter(([, m]) => m.vaultKey === v.okey).map(([okey, m]) => ({ okey, keyEpoch: m.keyEpoch, updatedAt: m.updatedAt }));
+        const byPerson = leaverHintItems(leavers, items);
+        const view = leavers.filter((l) => byPerson[l.personKey]).map((l) => {
+          const p = store.appStore.getPerson(l.personKey);
+          return { personKey: l.personKey, name: p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() : '', itemKeys: byPerson[l.personKey] };
+        });
+        if (view.length) out[v.okey] = view;
+      }
+      return out;
+    }),
     /** items of the selected vault (all vaults when none is selected), filtered by the search term */
     visibleItemKeys: computed(() => {
       const vk = store.selectedVaultKey();
@@ -468,8 +479,6 @@ export const VaultStore = signalStore(
       pendingLoadedFor: new Map(),
       rotating: new Set(),
       handoverTried: new Set(),
-      lastMembers: new Map(),
-      leavers: new Map(),
       confirming: new Set(),
       recoverySubs: new Map(),
       trusteeSub: undefined,
@@ -546,8 +555,6 @@ export const VaultStore = signalStore(
       s.pendingLoadedFor.clear();
       s.rotating.clear();
       s.handoverTried.clear();
-      s.lastMembers.clear();
-      s.leavers.clear();
       s.confirming.clear();
       s.recoverySubs.forEach((sub) => sub.unsubscribe());
       s.recoverySubs.clear();
@@ -573,8 +580,7 @@ export const VaultStore = signalStore(
         selectedItemKey: undefined,
         pending: {},
         rotation: {},
-        leaverHints: {},
-        recoveries: {},
+              recoveries: {},
         trusteeRecoveries: [],
         newKeyRequests: {},
         tenantVaults: [],
@@ -793,13 +799,6 @@ export const VaultStore = signalStore(
         s.recoverySubs.delete(vk);
       }
       const access = Object.fromEntries(Object.entries(store.vaultAccess()).filter(([k]) => keys.has(k)));
-      // who left since the last snapshot (for the leaver hint after the rotation, §6.3)
-      for (const v of vaults) {
-        const before = s.lastMembers.get(v.okey);
-        const now = v.memberPersonKeys ?? [];
-        if (before) for (const k of leaversBetween(before, now)) s.leavers.set(v.okey, (s.leavers.get(v.okey) ?? new Set()).add(k));
-        s.lastMembers.set(v.okey, [...now]);
-      }
       patchState(store, { vaults, vaultsLoaded: true, vaultAccess: access });
       for (const v of vaults) void openVault(v, gen).then(() => afterOpen(v.okey, gen)).catch(() => undefined);
       for (const v of vaults) if (v.ownerKind === 'responsibility') void loadOwnerName(v.ownerKey);
@@ -1785,15 +1784,6 @@ export const VaultStore = signalStore(
           s.vaultKeys.set(vaultKey, { key: newKey.slice(), epoch: newEpoch, previous });
           s.sealedChains.set(vaultKey, previousKeys);
         }
-        const leavers = new Set(s.leavers.get(vaultKey) ?? []);
-        if (handoverWindowEnded(vault, getTodayStr(DateFormat.StoreDate))) leavers.add(vault.handoverFrom);
-        leavers.delete(me);
-        s.leavers.delete(vaultKey);
-        if (docs.length) {
-          patchState(store, {
-            leaverHints: { ...store.leaverHints(), [vaultKey]: { names: [...leavers].map(personName), itemKeys: docs.map((d) => d.okey) } },
-          });
-        }
         return 'done';
       } finally {
         oldKey.fill(0);
@@ -1919,11 +1909,16 @@ export const VaultStore = signalStore(
       rotateIfNeeded,
       reencryptIfNeeded,
 
-      /** Hides the «Passwörter ändern» hint of a vault. */
-      dismissLeaverHint(vaultKey: string): void {
-        const leaverHints = { ...store.leaverHints() };
-        delete leaverHints[vaultKey];
-        patchState(store, { leaverHints });
+      /** «Erledigt» on one leaver of a vault: removes the entry from the vault document (§15.4); a no-op when it is gone. */
+      async dismissLeaver(vaultKey: string, personKey: string): Promise<boolean> {
+        if (store.status() !== 'unlocked') return false;
+        try {
+          await store.vaultService.removeLeaver(vaultKey, personKey);
+          return true;
+        } catch (e) {
+          patchState(store, { lastError: errorKind(e) });
+          return false;
+        }
       },
 
       // ---------- backup key, recovery, trustees (§7) ----------
