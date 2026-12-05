@@ -1,13 +1,13 @@
 import { firstValueFrom } from 'rxjs';
 
-import type { UserKeysModel, VaultBackupKeyModel } from '@okr/shared-models';
+import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 import type { VaultTrusteeChangeDoc } from '@okr/security-vault-data-access';
 import {
-  approversOf, combineBackupKey, keysReplacedSince, openRecoveryApproval, openTrusteeShare, releaseShareTo, replaceBackupKeyWith, trusteeChangeIsOpen,
-  trusteeChangeProposalRefusal,
+  approversOf, combineBackupKey, fingerprint, keysReplacedSince, openRecoveryApproval, openTrusteeShare, releaseShareTo, replaceBackupKeyWith, trusteeChangeIsOpen,
+  recoveryRequesterNewKeys, trusteeChangeProposalRefusal,
 } from '@okr/security-vault-util';
 
-import type { VaultBackupContext } from './vault-backup';
+import { keysOf, myBackupKey, publicKeysOf, strict, type VaultBackupContext } from './vault-backup';
 import { VaultRefusal } from './vault-error';
 import type { VaultError } from './vault.store';
 
@@ -25,27 +25,6 @@ import type { VaultError } from './vault.store';
  * refuses on the stored trust. Completion is anchored by combineBackupKey's match with the stored public key and by the
  * server's check of the proof by the old key; the new document is signed by the proposer as its dealer.
  */
-
-const publicKeysOf = (k: UserKeysModel) => ({ identity: k.identityPublicKey, signing: k.signingPublicKey });
-
-/** A failed read is never «does not exist»: it refuses with 'offline'. */
-async function strict<T>(p: Promise<T>): Promise<T> {
-  try {
-    return await p;
-  } catch {
-    throw new VaultRefusal('offline');
-  }
-}
-
-const keysOf = (ctx: VaultBackupContext, personKeys: string[]) => strict(ctx.userKeysService.of([...new Set(personKeys)]));
-
-/** The tenant's backup key with me as a current trustee — else 'notTrustee'. Its dealer signature is not required (see above). */
-async function myBackupKey(ctx: VaultBackupContext): Promise<VaultBackupKeyModel> {
-  const backup = await strict(ctx.vaultService.readBackupKey(ctx.tenantId));
-  ctx.check();
-  if (!backup || !(backup.trusteePersonKeys ?? []).includes(ctx.me)) throw new VaultRefusal('notTrustee');
-  return backup;
-}
 
 /** The change, open and not expired — else 'recoveryClosed' («abgeschlossen oder abgelaufen»). */
 async function openChange(ctx: VaultBackupContext, changeKey: string): Promise<VaultTrusteeChangeDoc> {
@@ -110,9 +89,11 @@ export async function proposeTrusteeChange(ctx: VaultBackupContext, trustees: st
 /**
  * A current trustee approves a change (§15.2): never their own proposal, once, while it is open and still for the
  * current backup key. Their trustee share (checked against the dealer's signing key) is re-wrapped to the proposer,
- * signed and bound to the change (`purpose: 'trusteeChange'`).
+ * signed and bound to the change (`purpose: 'trusteeChange'`). Same I6 gate as approveRecoveryRequest: when the
+ * proposer's keys are new (`compared` must be set) or the dialog showed a fingerprint (`shownFingerprint`), the keys
+ * the part is wrapped to must have exactly that fingerprint — else 'noFingerprint' / 'conflict', nothing released.
  */
-export async function approveTrusteeChange(ctx: VaultBackupContext, changeKey: string): Promise<void> {
+export async function approveTrusteeChange(ctx: VaultBackupContext, changeKey: string, compared = false, shownFingerprint?: string): Promise<void> {
   const change = await openChange(ctx, changeKey);
   if (change.proposedBy === ctx.me) throw new VaultRefusal('ownRequest');
   if ((change.approvals ?? []).some((a) => a.trusteePersonKey === ctx.me)) throw new VaultRefusal('alreadyApproved');
@@ -127,6 +108,15 @@ export async function approveTrusteeChange(ctx: VaultBackupContext, changeKey: s
   if (!myShare || myShare.backupKeyId !== backup.backupKeyId || !dealer) throw new VaultRefusal('broken');
   const proposer = keys[change.proposedBy];
   if (!proposer) throw new VaultRefusal('memberNoKeys');
+  // the I6 gate of approveRecoveryRequest: a proposer whose keys are new gets a part only after the code was compared
+  const newKeys = recoveryRequesterNewKeys(proposer, change.createdAt, getTodayStr(DateFormat.StoreDate));
+  if (newKeys && !compared) throw new VaultRefusal('noFingerprint');
+  // what was compared must be what gets the part: refuse keys that changed since the dialog showed them
+  if (newKeys || shownFingerprint !== undefined) {
+    const fp = await fingerprint(change.proposedBy, proposer.identityPublicKey, proposer.signingPublicKey);
+    ctx.check();
+    if (fp !== shownFingerprint) throw new VaultRefusal(shownFingerprint === undefined ? 'noFingerprint' : 'conflict');
+  }
   const approval = await releaseShareTo({
     myShare, me: ctx.keyset, myPersonKey: ctx.me, requester: publicKeysOf(proposer), dealerSigningKey: dealer.signingPublicKey,
     tenantId: ctx.tenantId, requestKey: changeKey, dealerKeysReplaced: keysReplacedSince(dealer, backup.createdAt), purpose: 'trusteeChange',

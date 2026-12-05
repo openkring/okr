@@ -34,9 +34,18 @@ describe('vaultRecoveryApproveValidations', () => {
 });
 
 describe('vaultTrusteeChangeApproveValidations', () => {
+  it('a proposer with new keys: invalid until the fingerprint is shown and compared', () => {
+    const m = { ...newVaultTrusteeChangeApproveFormModel('c1', true, ''), confirmed: true };
+    expect(vaultTrusteeChangeApproveValidations(m).hasErrors('compared')).toBe(true);
+    expect(vaultTrusteeChangeApproveValidations(m).hasErrors('proposerFingerprint')).toBe(true);
+    expect(vaultTrusteeChangeApproveValidations({ ...m, compared: true }).hasErrors('proposerFingerprint')).toBe(true);
+    expect(vaultTrusteeChangeApproveValidations({ ...m, compared: true, proposerFingerprint: '12345' }).isValid()).toBe(true);
+    expect(vaultTrusteeChangeApproveValidations({ ...newVaultTrusteeChangeApproveFormModel('c1'), confirmed: true }).isValid()).toBe(true);
+  });
+
   it('the approve form is invalid until confirmed', () => {
     const m = newVaultTrusteeChangeApproveFormModel('c1');
-    expect(m).toEqual({ changeKey: 'c1', confirmed: false });
+    expect(m).toEqual({ changeKey: 'c1', confirmed: false, proposerNewKeys: false, proposerFingerprint: '', compared: false });
     expect(vaultTrusteeChangeApproveValidations(m).hasErrors('confirmed')).toBe(true);
     expect(vaultTrusteeChangeApproveValidations({ ...m, confirmed: true }).isValid()).toBe(true);
   });

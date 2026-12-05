@@ -12,13 +12,13 @@ import {
 } from '@okr/security-vault-util';
 
 const NO_VIEW: VaultTrusteeChangeApproveView = {
-  proposerName: '', oldNames: [], oldThreshold: 0, newNames: [], newThreshold: 0, proposerNewKeys: false, proposerFingerprint: '',
+  proposerName: '', oldNames: [], oldThreshold: 0, newNames: [], newThreshold: 0,
 };
 
 /**
  * A current trustee approves a trustee change (§15.2): who proposes it, the old and the new list with their
- * thresholds (read only), the proposer's «neue Schlüssel» warning with their security code when their keys are new
- * (§6.2 — a warning, it does not block), then «Ich habe die neue Liste geprüft». No submit button: the parent
+ * thresholds (read only), the proposer's security code and — when their keys are new (§6.2) — «Ich habe den Code
+ * verglichen», required like on a recovery approval (I6), then «Ich habe die neue Liste geprüft». No submit button: the parent
  * approves through its banner.
  */
 @Component({
@@ -42,18 +42,36 @@ const NO_VIEW: VaultTrusteeChangeApproveView = {
                   </ion-item>
                 </ion-col>
               </ion-row>
-              @if (view().proposerNewKeys) {
+              @if (formData().proposerNewKeys) {
                 <ion-row>
                   <ion-col size="12">
-                    <ion-item lines="none" color="warning">
+                    <ion-item lines="none" color="danger">
                       <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
+                      <ion-label class="ion-text-wrap">{{ newKeysText() }}</ion-label>
+                    </ion-item>
+                  </ion-col>
+                </ion-row>
+              }
+              @if (formData().proposerFingerprint || formData().proposerNewKeys) {
+                <ion-row>
+                  <ion-col size="12">
+                    <ion-item lines="none">
                       <ion-label class="ion-text-wrap">
-                        <p>{{ newKeysText() }}</p>
-                        @if (view().proposerFingerprint) {
-                          <p class="fingerprint">{{ view().proposerFingerprint }}</p>
-                        }
+                        <h3>{{ fingerprintLabel() }}</h3>
+                        <p class="fingerprint">{{ formData().proposerFingerprint || '…' }}</p>
+                        <ion-note>{{ fingerprintText() }}</ion-note>
                       </ion-label>
                     </ion-item>
+                    <okr-error-note [errors]="fingerprintErrors()" />
+                  </ion-col>
+                </ion-row>
+              }
+              @if (formData().proposerNewKeys) {
+                <ion-row>
+                  <ion-col size="12">
+                    <okr-checkbox [checked]="formData().compared" (checkedChange)="onCompared($event)"
+                      [i18n]="comparedI18n()" [readOnly]="false" />
+                    <okr-error-note [errors]="comparedErrors()" />
                   </ion-col>
                 </ion-row>
               }
@@ -96,6 +114,8 @@ export class VaultTrusteeChangeApproveForm {
   protected readonly approveForm = form(this.formData, (path) => validateVestTree(path, vaultTrusteeChangeApproveValidations));
   private readonly validationResult = vestErrors(this.approveForm);
   protected readonly confirmedErrors = computed(() => this.validationResult().getErrors('confirmed'));
+  protected readonly comparedErrors = computed(() => this.validationResult().getErrors('compared'));
+  protected readonly fingerprintErrors = computed(() => this.validationResult().getErrors('proposerFingerprint'));
 
   constructor() {
     effect(() => this.valid.emit(this.approveForm().valid()));
@@ -105,7 +125,15 @@ export class VaultTrusteeChangeApproveForm {
   protected readonly newKeysText = computed(() => fill(this.i18n().change_proposerNewKeys(), { proposer: this.view().proposerName }));
   protected readonly oldList = computed(() => fill(this.i18n().change_oldList(), { names: this.view().oldNames.join(', '), t: String(this.view().oldThreshold) }));
   protected readonly newList = computed(() => fill(this.i18n().change_newList(), { names: this.view().newNames.join(', '), t: String(this.view().newThreshold) }));
+  protected readonly fingerprintLabel = computed(() => fill(this.i18n().confirm_fingerprintLabel(), { name: this.view().proposerName }));
+  protected readonly fingerprintText = computed(() => fill(this.i18n().confirm_fingerprintText(), { name: this.view().proposerName }));
+  protected readonly comparedI18n = computed(() => ({ name: 'compared', label: this.i18n().confirm_compared(), helper: '' }) as CheckboxI18n);
   protected readonly confirmedI18n = computed(() => ({ name: 'confirmed', label: this.i18n().change_approveConfirm(), helper: '' }) as CheckboxI18n);
+
+  protected onCompared(value: boolean): void {
+    this.dirty.emit(true);
+    this.formData.update((m) => ({ ...m, compared: value }));
+  }
 
   protected onConfirmed(value: boolean): void {
     this.dirty.emit(true);

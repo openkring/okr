@@ -35,10 +35,10 @@ export interface VaultBackupContext {
   isAdmin: boolean;
 }
 
-const publicKeysOf = (k: UserKeysModel) => ({ identity: k.identityPublicKey, signing: k.signingPublicKey });
+export const publicKeysOf = (k: UserKeysModel) => ({ identity: k.identityPublicKey, signing: k.signingPublicKey });
 
 /** A failed read is never «does not exist»: it refuses with 'offline'. */
-async function strict<T>(p: Promise<T>): Promise<T> {
+export async function strict<T>(p: Promise<T>): Promise<T> {
   try {
     return await p;
   } catch {
@@ -46,7 +46,8 @@ async function strict<T>(p: Promise<T>): Promise<T> {
   }
 }
 
-const keysOf = (ctx: VaultBackupContext, personKeys: string[]) => strict(ctx.userKeysService.of(personKeys));
+/** The `userKeys` of these persons (each read once), strict. */
+export const keysOf = (ctx: VaultBackupContext, personKeys: string[]) => strict(ctx.userKeysService.of([...new Set(personKeys)]));
 
 /** A stored backup key and how far it can be trusted (§15.1); `usable` is undefined when there is none or it is invalid. */
 export interface CheckedBackupKey {
@@ -75,7 +76,7 @@ export async function checkBackupKey(userKeysService: UserKeysService, backup: V
  * rebuild is anchored by combineBackupKey's public-key match — parts that do not rebuild the stored key fail
  * 'verify'. Only wrapping a `_recovery` share needs a usable key (see the store's readUsableBackupKey).
  */
-async function myBackupKey(ctx: VaultBackupContext): Promise<VaultBackupKeyModel> {
+export async function myBackupKey(ctx: VaultBackupContext): Promise<VaultBackupKeyModel> {
   const backup = await strict(ctx.vaultService.readBackupKey(ctx.tenantId));
   ctx.check();
   if (!backup || !(backup.trusteePersonKeys ?? []).includes(ctx.me)) throw new VaultRefusal('notTrustee');

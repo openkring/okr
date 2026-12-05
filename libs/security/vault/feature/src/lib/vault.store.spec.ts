@@ -31,7 +31,7 @@ import {
 } from '@okr/security-vault-data-access';
 import {
   backupKeyDocOf, createAccountKeys, createBackupKey, signBackupKeyDoc, verifyBackupKeyDoc, createVaultKey, decryptItem, encryptItem, fingerprint, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare,
-  openRecoveryApproval, openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel,
+  openRecoveryApproval, openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel, type VaultTrusteeChangeApproveFormModel,
 } from '@okr/security-vault-util';
 
 import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultStore } from './vault.store';
@@ -1599,6 +1599,64 @@ describe('VaultStore', () => {
         gate.openTrusteeShare = 0;
         return t;
       }
+
+      it('approve gate: a proposer with new keys gets no part without the compared fingerprint, none for keys that changed', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        const t = await ready(f, w);
+        const p2 = w.registry['p2'];
+        w.registry['p2'] = Object.assign(new UserKeysModel(TENANT), { ...p2, keysReplacedAt: '20261204130000' }); // after the proposal
+        t.vaultService.readTrusteeChange.mockResolvedValue(change([], { proposedBy: 'p2' }, w.backup.backupKeyId));
+        const fp = await fingerprint('p2', p2.identityPublicKey, p2.signingPublicKey);
+
+        expect(await t.store.approveTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('noFingerprint');
+        expect(await t.store.approveTrusteeChange('c1', true)).toBe(false);
+        expect(t.store.lastError()).toBe('noFingerprint');
+        expect(await t.store.approveTrusteeChange('c1', false, fp)).toBe(false);
+        expect(t.store.lastError()).toBe('noFingerprint');
+        expect(await t.store.approveTrusteeChange('c1', true, '11111 22222 33333 44444 55555 66666')).toBe(false);
+        expect(t.store.lastError()).toBe('conflict');
+        expect(t.vaultService.appendChangeApproval).not.toHaveBeenCalled();
+
+        expect(await t.store.approveTrusteeChange('c1', true, fp)).toBe(true);
+        expect(t.vaultService.appendChangeApproval).toHaveBeenCalledTimes(1);
+      });
+
+      it('approve gate: a proposer without new keys needs no fingerprint, but a shown one must still match', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        const t = await ready(f, w);
+        t.vaultService.readTrusteeChange.mockResolvedValue(change([], { proposedBy: 'p2' }, w.backup.backupKeyId));
+        expect(await t.store.approveTrusteeChange('c1', false, '11111 22222 33333 44444 55555 66666')).toBe(false);
+        expect(t.store.lastError()).toBe('conflict');
+        expect(t.vaultService.appendChangeApproval).not.toHaveBeenCalled();
+        expect(await t.store.approveTrusteeChange('c1')).toBe(true);
+        expect(t.vaultService.appendChangeApproval).toHaveBeenCalledTimes(1);
+      });
+
+      it('approve gate: the dialog marks a proposer with new keys, shows their fingerprint and binds the approval to it', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        w.registry['p2'] = Object.assign(new UserKeysModel(TENANT), { ...w.registry['p2'], keysReplacedAt: '20261204130000' });
+        const c = change([], { proposedBy: 'p2' }, w.backup.backupKeyId);
+        const t = await setup(f);
+        t.userKeysService.of.mockImplementation(async (pks: string[]) => Object.fromEntries(pks.filter((pk) => w.registry[pk]).map((pk) => [pk, w.registry[pk]])));
+        t.vaultService.readBackupKey.mockResolvedValue(w.backup);
+        t.vaultService.myTrusteeShare.mockImplementation(async () => w.material.trusteeShares[ME]);
+        t.vaultService.trusteeChanges.mockReturnValue(new BehaviorSubject<VaultTrusteeChangeDoc[]>([c]));
+        t.vaultService.readTrusteeChange.mockResolvedValue(c);
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.trusteeChanges().length).toBe(1));
+        const opening = t.store.openApproveTrusteeChange('c1');
+        await vi.waitFor(() => expect(t.modal.present).toHaveBeenCalled());
+        const props = (t.modalController.create.mock.calls.at(-1) as unknown as [{ componentProps: { model: VaultTrusteeChangeApproveFormModel } }])[0].componentProps.model;
+        expect(props.proposerNewKeys).toBe(true);
+        expect(props.proposerFingerprint).toMatch(/^\d{5}( \d{5}){5}$/);
+        await t.modal.dismiss({ ...props, confirmed: true, compared: true }, 'confirm');
+        expect(await opening).toBe(true);
+        expect(t.vaultService.appendChangeApproval).toHaveBeenCalledTimes(1);
+      });
 
       it('propose refuses a non-admin trustee before calling the op', async () => {
         const f = await fixture();

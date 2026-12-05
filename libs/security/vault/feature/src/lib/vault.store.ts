@@ -1717,10 +1717,13 @@ export const VaultStore = signalStore(
         return !!key;
       },
 
-      /** A current trustee approves another trustee's change: their part is re-wrapped to the proposer, bound to the change. */
-      async approveTrusteeChange(changeKey: string): Promise<boolean> {
+      /**
+       * A current trustee approves another trustee's change: their part is re-wrapped to the proposer, bound to the
+       * change. A proposer with new keys needs `compared` and the fingerprint the dialog showed (I6).
+       */
+      async approveTrusteeChange(changeKey: string, compared = false, shownFingerprint?: string): Promise<boolean> {
         const r = await runBackupFlow(async (ctx) => {
-          await approveTrusteeChange(ctx, changeKey);
+          await approveTrusteeChange(ctx, changeKey, compared, shownFingerprint);
           return true;
         }, () => store.i18n.change_approveDone());
         return r === true;
@@ -1777,16 +1780,17 @@ export const VaultStore = signalStore(
           proposerName: personName(change.proposedBy),
           oldNames: (backup.trusteePersonKeys ?? []).map(personName), oldThreshold: backup.threshold,
           newNames: (change.newTrusteePersonKeys ?? []).map(personName), newThreshold: change.newThreshold,
-          proposerNewKeys, proposerFingerprint,
         };
         const { VaultTrusteeChangeApproveModal } = await import('./vault-trustee-change-approve.modal');
         const r = await presentVaultModal<VaultTrusteeChangeApproveFormModel>({
           component: VaultTrusteeChangeApproveModal,
-          componentProps: { model: newVaultTrusteeChangeApproveFormModel(changeKey), view },
+          componentProps: { model: newVaultTrusteeChangeApproveFormModel(changeKey, proposerNewKeys, proposerFingerprint), view },
         });
         if (r.role !== 'confirm' || r.data?.confirmed !== true || r.data.changeKey !== changeKey || gen !== s.generation) return false;
+        const compared = r.data.compared === true;
         const ok = await runBackupFlow(async (ctx) => {
-          await approveTrusteeChange(ctx, changeKey);
+          // bound to the fingerprint this dialog showed, not to whatever the form returns
+          await approveTrusteeChange(ctx, changeKey, compared, proposerFingerprint || undefined);
           return true;
         }, () => store.i18n.change_approveDone());
         return ok === true;
