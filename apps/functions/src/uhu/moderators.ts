@@ -59,14 +59,21 @@ export function partnerDisplayName(partner: Record<string, unknown>, org?: Recor
   return String(org?.['name'] || partner['name'] || '');
 }
 
-/** The active partners for the operator's picker (spec 1.188): `{ partnerKey, name }`, sorted by name. */
+/** An active partner that was not deleted: archiving (getDeletePatch) leaves `status` as it was. */
+function isPickablePartner(partner: Record<string, unknown> | undefined): boolean {
+  return !!partner && partner['status'] === 'active' && partner['isArchived'] !== true;
+}
+
+/** The active, non-archived partners for the operator's picker (spec 1.188): `{ partnerKey, name }`, sorted by name. */
 export async function handleListUhuPartners(request: CallableRequest<Record<string, unknown>>): Promise<{ partners: { partnerKey: string; name: string }[] }> {
   const uid = requireAuthUid(request);
   await checkOperatorTenant(request, 'listUhuPartners');
   checkRateLimit(uid, 'listUhuPartners', 60);
   const db = getFirestore();
   const snap = await db.collection(PartnerCollection).where('status', '==', 'active').get();
-  const orgKeys = [...new Set(snap.docs
+  // isArchived is filtered here, not in the query: a legacy partner doc without the field must still be listed
+  const docs = snap.docs.filter((d) => isPickablePartner(d.data() as Record<string, unknown>));
+  const orgKeys = [...new Set(docs
     .map((d) => (d.data() as Record<string, unknown>)['orgKey'])
     .filter((k): k is string => typeof k === 'string' && k !== '' && !k.includes('/')))];
   const orgs = new Map<string, Record<string, unknown>>();
@@ -74,7 +81,7 @@ export async function handleListUhuPartners(request: CallableRequest<Record<stri
     const orgSnaps = await db.getAll(...orgKeys.map((k) => db.collection(OrgCollection).doc(k)));
     orgSnaps.forEach((o, i) => { const data = o.data(); if (data) orgs.set(orgKeys[i], data as Record<string, unknown>); });
   }
-  const partners = snap.docs.map((d) => {
+  const partners = docs.map((d) => {
     const partner = d.data() as Record<string, unknown>;
     const orgKey = typeof partner['orgKey'] === 'string' ? partner['orgKey'] : '';
     return { partnerKey: d.id, name: partnerDisplayName(partner, orgs.get(orgKey)) };
@@ -82,7 +89,7 @@ export async function handleListUhuPartners(request: CallableRequest<Record<stri
   return { partners };
 }
 
-/** The partner mark of a helper: `''` clears; otherwise the partner must exist and be `active`. */
+/** The partner mark of a helper: `''` clears; otherwise the partner must exist, be `active` and not archived. */
 export async function handleSetUhuHelperPartner(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
   const uid = requireAuthUid(request);
   await checkOperatorTenant(request, 'setUhuHelperPartner');
@@ -99,7 +106,7 @@ export async function handleSetUhuHelperPartner(request: CallableRequest<Record<
   let partnerName = '';
   if (partnerKey) {
     const partner = (await db.collection(PartnerCollection).doc(partnerKey).get()).data();
-    if (!partner || partner['status'] !== 'active') throw new HttpsError('failed-precondition', 'partnerNotActive');
+    if (!partner || !isPickablePartner(partner)) throw new HttpsError('failed-precondition', 'partnerNotActive');
     const orgKey = typeof partner['orgKey'] === 'string' ? partner['orgKey'] : '';
     const org = orgKey && !orgKey.includes('/') ? (await db.collection(OrgCollection).doc(orgKey).get()).data() : undefined;
     partnerName = partnerDisplayName(partner, org);

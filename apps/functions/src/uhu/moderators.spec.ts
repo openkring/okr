@@ -31,6 +31,7 @@ const seed = (): Store => ({
   'partners/pa': { status: 'active', name: 'Partner AG', orgKey: 'org1' },
   'partners/pb': { status: 'suspended', name: 'Gesperrt AG', orgKey: 'org2' },
   'partners/pc': { status: 'active', name: 'Ohne Org', orgKey: '' },
+  'partners/pd': { status: 'active', name: 'Geloescht AG', orgKey: '', isArchived: true },
   'orgs/org1': { name: 'Partner Informatik AG' },
 });
 const setMod = (uid: string, data: Record<string, unknown>) => handleSetUhuModerator({ auth: { uid }, data } as never);
@@ -110,6 +111,7 @@ describe('setUhuHelperPartner', () => {
   it('refuses an inactive or unknown partner and an unknown helper', async () => {
     expect((await refusal(setPartner('op', { helperKey: 'h1', partnerKey: 'pb' }))).code).toBe('failed-precondition');
     expect((await refusal(setPartner('op', { helperKey: 'h1', partnerKey: 'nope' }))).code).toBe('failed-precondition');
+    expect((await refusal(setPartner('op', { helperKey: 'h1', partnerKey: 'pd' }))).code).toBe('failed-precondition'); // archived
     expect((await refusal(setPartner('op', { helperKey: 'zz', partnerKey: 'pa' }))).code).toBe('not-found');
     expect(store['uhu-helpers/h1']['partnerKey']).toBe('');
   });
@@ -162,6 +164,11 @@ describe('listUhuPartners', () => {
   it('leaves out inactive partners', async () => {
     const { partners } = await list('op');
     expect(partners.map((p) => p.partnerKey)).not.toContain('pb');
+  });
+
+  it('leaves out archived partners, even when still active', async () => {
+    const { partners } = await list('op');
+    expect(partners.map((p) => p.partnerKey)).not.toContain('pd');
   });
 
   it('refuses a non-operator', async () => {
