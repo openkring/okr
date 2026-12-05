@@ -225,7 +225,6 @@
     "fileTooLarge": "Il file supera i 25 MB.",
     "broken": "Voce danneggiata. Non si può aprire.",
     "failed": "Non ha funzionato. Riprova per favore.",
-    "rotationTooLarge": "Questa cassaforte ha troppe voci per rinnovare le chiavi in un solo passo. Contatta il supporto.",
     "noFingerprint": "Confronta prima il codice di sicurezza con la persona.",
     "memberNoKeys": "Questa persona non ha ancora configurato una cassaforte.",
     "trustees": "Scegli da 2 a 10 persone diverse e quante di loro servono (almeno 2).",
@@ -268,8 +267,8 @@
   },
   "rotation": {
     "reading": "Le chiavi di questa cassaforte vengono rinnovate: lettura delle voci …",
-    "encrypting": "Le chiavi di questa cassaforte vengono rinnovate: {count} voci vengono cifrate di nuovo …",
     "writing": "Le chiavi di questa cassaforte vengono rinnovate: salvataggio …",
+    "reencrypting": "{done} voci su {total} aggiornate",
     "done": "Le chiavi della cassaforte sono state rinnovate."
   },
   "leaver": {

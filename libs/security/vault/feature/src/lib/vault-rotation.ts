@@ -6,7 +6,7 @@ import { VaultI18n } from '@okr/security-vault-util';
 
 import type { VaultRotationProgress } from './vault.store';
 
-/** The progress line of a key rotation this device runs (§6.3): reading → re-encrypting → saving. */
+/** The progress line of a key rotation this device runs (§6.3, §15.6): reading → saving the new keys → re-encrypting the entries in batches. */
 @Component({
   selector: 'okr-vault-rotation',
   standalone: true,
@@ -29,7 +29,7 @@ export class VaultRotation {
     const i = this.i18n();
     if (!p) return '';
     if (p.phase === 'reading') return i.rotation_reading();
-    if (p.phase === 'encrypting') return fill(i.rotation_encrypting(), { count: p.count });
+    if (p.phase === 'reencrypting') return fill(i.rotation_reencrypting(), { done: p.done, total: p.total });
     return i.rotation_writing();
   });
 }

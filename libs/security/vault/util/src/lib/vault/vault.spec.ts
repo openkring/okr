@@ -7,7 +7,7 @@ import { VaultCryptoError } from '../crypto/errors';
 import { createAccountKeys } from '../keys/account-keys';
 import { ITEM_FIELDS, type VaultItemPayload, type VaultItemType } from './item-types';
 import { decryptItem, encryptItem } from './items';
-import { reencryptItems, reencryptPlan, rotateItems, VAULT_REENCRYPT_BATCH } from './rotation';
+import { reencryptItems, reencryptPlan, VAULT_REENCRYPT_BATCH } from './rotation';
 import {
   createVaultKey,
   grantRecoveryShare,
@@ -186,35 +186,6 @@ describe('item payload validation', () => {
   });
 });
 
-describe('rotateItems', () => {
-  it('re-encrypts under the new key and epoch only', async () => {
-    const oldKey = createVaultKey();
-    const newKey = createVaultKey();
-    const items = await Promise.all(
-      (['login', 'note'] as const).map(async (t, n) => ({
-        ...new VaultItemModel(T),
-        ...(await encryptItem(oldKey, payload(t), { ...base, itemKey: 'i' + n, keyEpoch: 1 })),
-        okey: 'i' + n,
-      })),
-    );
-    const out = await rotateItems({ oldKey, newKey, items, ...base, oldEpoch: 1, newEpoch: 2 });
-    expect(out.map((o) => o.okey)).toEqual(['i0', 'i1']);
-    for (const o of out) {
-      expect(o.update.keyEpoch).toBe(2);
-      const c = { ...base, itemKey: o.okey, keyEpoch: 2 };
-      expect((await decryptItem(newKey, o.update, c)).notes).toBe('Käse');
-      await expectKind(decryptItem(oldKey, o.update, c), 'decrypt');
-    }
-  });
-
-  it('throws when an item cannot be decrypted', async () => {
-    const oldKey = createVaultKey();
-    const enc = await encryptItem(oldKey, payload('note'), { ...base, itemKey: 'i0', keyEpoch: 1 });
-    const items = [{ ...new VaultItemModel(T), ...enc, okey: 'other' }];
-    await expectKind(rotateItems({ oldKey, newKey: createVaultKey(), items, ...base, oldEpoch: 1, newEpoch: 2 }), 'decrypt');
-  });
-});
-
 describe('ITEM_FIELDS', () => {
   it('marks exactly the sensitive fields concealed', () => {
     const concealed = Object.values(ITEM_FIELDS).flatMap((fs) => fs.filter((f) => f.concealed).map((f) => f.key));
@@ -324,6 +295,26 @@ describe('§15.6 — previous-key chain and resumable re-encryption', () => {
     const i1 = await item(k1, 'i1', 1);
     const r = await reencryptItems({ keys: new Map(), newKey: k3, newEpoch: 3, items: [i1], ...ctx });
     expect(r).toEqual({ updates: [], failed: ['i1'] });
+  });
+
+  it('reencryptItems rejects a broken new key before it touches any item', async () => {
+    const i1 = await item(k1, 'i1', 1);
+    await expectKind(reencryptItems({ keys: new Map([[1, k1]]), newKey: new Uint8Array(16), newEpoch: 3, items: [i1], ...ctx }), 'format');
+    await expectKind(reencryptItems({ keys: new Map(), newKey: new Uint8Array(31), newEpoch: 3, items: [], ...ctx }), 'format');
+  });
+
+  it('sealPreviousKeys refuses a sealed key that is not 32 bytes', async () => {
+    await expectKind(sealPreviousKeys({ newKey: k3, newEpoch: 3, oldKey: new Uint8Array(16), oldEpoch: 2, oldChain: new Map(), ...ctx }), 'format');
+    await expectKind(sealPreviousKeys({ newKey: k3, newEpoch: 3, oldKey: k2, oldEpoch: 2, oldChain: new Map([[1, new Uint8Array(31)]]), ...ctx }), 'format');
+  });
+
+  it('reencryptPlan orders fixed-width StoreDateTime strings newest first, across a day and a year boundary', () => {
+    const items = [
+      { okey: 'dec', keyEpoch: 1, updatedAt: '20261231235959' },
+      { okey: 'jan', keyEpoch: 1, updatedAt: '20270101000000' },
+      { okey: 'nov', keyEpoch: 1, updatedAt: '20261130120000' },
+    ];
+    expect(reencryptPlan(items, 2)).toEqual(['jan', 'dec', 'nov']);
   });
 
   it('a sealed chain survives grantShare and opens with the share key', async () => {

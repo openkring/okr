@@ -24,7 +24,6 @@ export const VAULT_ERROR_I18N = {
   membersTimeout: 'error_membersTimeout',
   fileTooLarge: 'error_fileTooLarge',
   broken: 'error_broken',
-  rotationTooLarge: 'error_rotationTooLarge',
   noFingerprint: 'error_noFingerprint',
   memberNoKeys: 'error_memberNoKeys',
   trustees: 'error_trustees',

@@ -143,8 +143,8 @@ const previousKeyAad = (tenantId: string, vaultDocKey: string, epoch: number, ke
 /**
  * §15.6 rotation: seals the old vault key and every key of the old chain under the new vault key (AES-GCM, AAD
  * binds tenant, vault, the sealed epoch and the new epoch), newest epoch first. The chain goes onto every share of
- * the new epoch (`previousKeys`). More than `VAULT_MAX_PREVIOUS_KEYS` entries, or an epoch not below the new one,
- * is refused with 'format'.
+ * the new epoch (`previousKeys`). More than `VAULT_MAX_PREVIOUS_KEYS` entries, an epoch not below the new one, or a
+ * sealed key that is not 32 bytes is refused with 'format'.
  */
 export async function sealPreviousKeys(a: {
   newKey: Uint8Array;
@@ -158,6 +158,7 @@ export async function sealPreviousKeys(a: {
   const keys = new Map(a.oldChain);
   keys.set(a.oldEpoch, a.oldKey);
   if (keys.size > VAULT_MAX_PREVIOUS_KEYS) throw new VaultCryptoError('format', 'too many previous vault keys');
+  if ([...keys.values()].some((k) => k.length !== 32)) throw new VaultCryptoError('format', 'a previous vault key must be 32 bytes');
   const epochs = [...keys.keys()].sort((x, y) => y - x);
   if (epochs.some((e) => !Number.isInteger(e) || e >= a.newEpoch)) throw new VaultCryptoError('format', 'previous epoch not below the new one');
   const key = await importAesKey(a.newKey);

@@ -225,7 +225,6 @@
     "fileTooLarge": "The file is larger than 25 MB.",
     "broken": "Entry damaged. It cannot be opened.",
     "failed": "That did not work. Please try again.",
-    "rotationTooLarge": "This vault has too many entries to renew its keys in one step. Please contact support.",
     "noFingerprint": "First compare the security code with the person.",
     "memberNoKeys": "This person has not set up a vault yet.",
     "trustees": "Pick 2 to 10 different people and how many of them it takes (at least 2).",
@@ -268,8 +267,8 @@
   },
   "rotation": {
     "reading": "Renewing the keys of this vault: reading entries …",
-    "encrypting": "Renewing the keys of this vault: re-encrypting {count} entries …",
     "writing": "Renewing the keys of this vault: saving …",
+    "reencrypting": "{done} of {total} entries updated",
     "done": "The keys of the vault have been renewed."
   },
   "leaver": {

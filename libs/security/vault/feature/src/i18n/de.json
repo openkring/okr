@@ -225,7 +225,6 @@
     "fileTooLarge": "Die Datei ist grösser als 25 MB.",
     "broken": "Eintrag beschädigt. Er lässt sich nicht öffnen.",
     "failed": "Das hat nicht geklappt. Bitte versuche es nochmals.",
-    "rotationTooLarge": "Dieser Tresor hat zu viele Einträge, um seine Schlüssel in einem Schritt zu erneuern. Bitte melde dich beim Support.",
     "noFingerprint": "Vergleiche zuerst den Sicherheitscode mit der Person.",
     "memberNoKeys": "Diese Person hat noch keinen Tresor eingerichtet.",
     "trustees": "Wähle 2 bis 10 verschiedene Personen und wie viele von ihnen es braucht (mindestens 2).",
@@ -268,8 +267,8 @@
   },
   "rotation": {
     "reading": "Die Schlüssel dieses Tresors werden erneuert: Einträge werden gelesen …",
-    "encrypting": "Die Schlüssel dieses Tresors werden erneuert: {count} Einträge werden neu verschlüsselt …",
     "writing": "Die Schlüssel dieses Tresors werden erneuert: wird gespeichert …",
+    "reencrypting": "{done} von {total} Einträgen aktualisiert",
     "done": "Die Schlüssel des Tresors sind erneuert."
   },
   "leaver": {

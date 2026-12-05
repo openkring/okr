@@ -46,38 +46,6 @@ export class VaultItemsChangedError extends Error {
   }
 }
 
-/** A rotation does not fit into one transaction (writes or request size); nothing was written. */
-export class VaultRotationTooLargeError extends Error {
-  constructor(public readonly vaultKey: string) {
-    super(`vault ${vaultKey}: the rotation does not fit into one transaction`);
-    this.name = 'VaultRotationTooLargeError';
-  }
-}
-
-/** Firestore: at most 500 writes per transaction, and a request of at most 10 MiB (we keep 1 MiB headroom). */
-export const VAULT_ROTATION_MAX_WRITES = 500;
-export const VAULT_ROTATION_MAX_BYTES = 9 * 1024 * 1024;
-
-export interface VaultRotation {
-  /** re-encrypted items (from rotateItems) */
-  items: { okey: string; update: EncryptedItem }[];
-  /**
-   * itemKey → the ciphertext each item had when the rotation read it. Every item is read again inside
-   * the transaction; a changed or missing one aborts it (VaultItemsChangedError).
-   */
-  readCiphertexts: Record<string, string>;
-  /** the new shares by share id (personKey or `_recovery`), all at `expectedEpoch + 1` */
-  shares: Record<string, VaultShareModel>;
-  /** whether a `_recovery` share is part of `shares` */
-  hasRecoveryShare: boolean;
-  /**
-   * The vault's `updatedAt` as the rotation read it, BEFORE it listed the items. Every item save bumps it
-   * ({@link VaultService.saveItem}), so a different value inside the transaction means an item may have
-   * been created that the rotation never saw: it aborts with VaultItemsChangedError and the caller retries.
-   */
-  expectedUpdatedAt: string | undefined;
-}
-
 export type VaultRecoveryDoc = VaultRecoveryModel & { okey: string };
 export type VaultTrusteeChangeDoc = VaultTrusteeChangeModel & { okey: string };
 
@@ -92,6 +60,23 @@ export interface VaultReencryptUpdate {
 }
 
 export const VAULT_REENCRYPT_MAX_ITEMS = 400;
+/** Firestore takes a request of at most 10 MiB; one re-encryption batch keeps 1 MiB headroom. */
+export const VAULT_REENCRYPT_MAX_BYTES = 9 * 1024 * 1024;
+
+/** What one {@link VaultService.reencryptBatch} did with the updates it got. */
+export interface VaultReencryptResult {
+  /** items written at the new epoch */
+  written: number;
+  /** items read again and left alone (changed since read, deleted, or no longer below the epoch) */
+  skipped: number;
+  /** items that did not fit into this batch (count or bytes): still below the epoch, for the next batch */
+  deferred: string[];
+  /** items that alone exceed VAULT_REENCRYPT_MAX_BYTES: never written, so a loop must not offer them again */
+  tooLarge: string[];
+}
+
+/** The request bytes one re-encrypted item costs (ciphertext, iv and the write's overhead). */
+const reencryptBytes = (u: VaultReencryptUpdate) => u.update.ciphertext.length + u.update.iv.length + 200;
 
 /** What the `replaceBackupKey` op takes (§7.3, R18): the new key doc, its trustee shares, every re-wrapped recovery share, the proof. */
 export interface VaultBackupKeyReplacement {
@@ -411,56 +396,6 @@ export class VaultService {
   }
 
   /**
-   * Rotates a vault in ONE transaction: aborts with VaultEpochConflictError when the vault's keyEpoch
-   * is no longer `expectedEpoch` (another member rotated first, ruling R3), and with
-   * VaultItemsChangedError when an item changed since the caller read it, or the vault's `updatedAt` is no
-   * longer `r.expectedUpdatedAt` (an item was saved, maybe a new one); otherwise raises the epoch,
-   * clears needsRotation, writes the new shares and the re-encrypted items. All or nothing: an
-   * interrupted rotation leaves the vault at its old epoch, still readable with the old shares. Old
-   * shares of leavers are deleted by the Cloud Function, never here. A rotation larger than one
-   * transaction (500 writes, 10 MiB) is refused up front with VaultRotationTooLargeError.
-   */
-  public async rotate(vaultKey: string, expectedEpoch: number, r: VaultRotation): Promise<void> {
-    const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
-    const newEpoch = expectedEpoch + 1;
-    for (const [id, s] of Object.entries(r.shares)) {
-      if (s.keyEpoch !== newEpoch) throw new Error(`VaultService.rotate: share ${id} is not at epoch ${newEpoch}`);
-    }
-    for (const it of r.items) {
-      if (it.update.keyEpoch !== newEpoch) throw new Error(`VaultService.rotate: item ${it.okey} is not at epoch ${newEpoch}`);
-      if (r.readCiphertexts[it.okey] === undefined) throw new Error(`VaultService.rotate: item ${it.okey} has no read ciphertext`);
-    }
-    if (Object.keys(r.readCiphertexts).length !== r.items.length) throw new Error('VaultService.rotate: every read item must be rotated');
-    const writes = 1 + Object.keys(r.shares).length + r.items.length;
-    const bytes = JSON.stringify(r.shares).length + r.items.reduce((n, it) => n + it.update.ciphertext.length + it.update.iv.length + 200, 0);
-    if (writes > VAULT_ROTATION_MAX_WRITES || bytes > VAULT_ROTATION_MAX_BYTES) throw new VaultRotationTooLargeError(vaultKey);
-    await this.firestoreService.runTransactionWithRetry(`VaultService.rotate(${vaultKey})`, async (tx: Transaction) => {
-      // all reads first (a Firestore transaction must read before it writes)
-      const v = await tx.get(vaultRef);
-      const cur = v.data() as VaultModel | undefined;
-      const actual = cur?.keyEpoch;
-      if (actual !== expectedEpoch) throw new VaultEpochConflictError(vaultKey, expectedEpoch, actual);
-      // an item saved since the caller read the vault (perhaps a new one it never listed): read again
-      if (cur?.updatedAt !== r.expectedUpdatedAt) throw new VaultItemsChangedError(vaultKey, '(vault updated)');
-      const current = await Promise.all(r.items.map((it) => tx.get(this.ref(`${VaultCollection}/${vaultKey}/${VaultItemSubcollection}/${it.okey}`))));
-      r.items.forEach((it, i) => {
-        const cur = current[i].data() as VaultItemModel | undefined;
-        if (!cur || cur.ciphertext !== r.readCiphertexts[it.okey] || cur.keyEpoch !== expectedEpoch) throw new VaultItemsChangedError(vaultKey, it.okey);
-      });
-      const now = nowStr();
-      tx.update(vaultRef, { keyEpoch: newEpoch, needsRotation: false, hasRecoveryShare: r.hasRecoveryShare, updatedAt: now });
-      for (const [id, s] of Object.entries(r.shares)) {
-        tx.set(this.ref(`${VaultCollection}/${vaultKey}/${VaultShareSubcollection}/${id}`), plain(s));
-      }
-      for (const it of r.items) {
-        tx.update(this.ref(`${VaultCollection}/${vaultKey}/${VaultItemSubcollection}/${it.okey}`), {
-          ciphertext: it.update.ciphertext, iv: it.update.iv, keyEpoch: it.update.keyEpoch, updatedAt: now,
-        });
-      }
-    });
-  }
-
-  /**
    * Raises the vault's key epoch and writes every new share in ONE transaction, without items (§15.5): the
    * items are re-encrypted afterwards in batches ({@link reencryptBatch}); until then they stay readable
    * through the shares' `previousKeys`. Aborts with VaultEpochConflictError when another member rotated first.
@@ -483,33 +418,46 @@ export class VaultService {
 
   /**
    * Re-encrypts up to 400 items to the vault's current key in ONE transaction (§15.5). `epoch` is the
-   * vault's keyEpoch: the vault must still be at it (VaultEpochConflictError). Every item is read again and
-   * SKIPPED when its ciphertext changed since the caller read it or it is not below `epoch` any more. Only
+   * vault's keyEpoch: the vault must still be at it (VaultEpochConflictError). The batch is trimmed in order to
+   * VAULT_REENCRYPT_MAX_ITEMS and VAULT_REENCRYPT_MAX_BYTES; what does not fit is returned as `deferred` for the
+   * caller's next batch, an item that alone exceeds the byte cap as `tooLarge` (never written). Every item is read
+   * again and SKIPPED when its ciphertext changed since the caller read it or it is not below `epoch` any more. Only
    * `ciphertext`, `iv` and `keyEpoch` are written; the content did not change, so `updatedAt`/`updatedBy` stay.
    */
-  public async reencryptBatch(vaultKey: string, epoch: number, updates: VaultReencryptUpdate[]): Promise<{ written: number; skipped: number }> {
-    if (updates.length > VAULT_REENCRYPT_MAX_ITEMS) throw new VaultRotationTooLargeError(vaultKey);
-    const bytes = updates.reduce((n, u) => n + u.update.ciphertext.length + u.update.iv.length + 200, 0);
-    if (bytes > VAULT_ROTATION_MAX_BYTES) throw new VaultRotationTooLargeError(vaultKey);
+  public async reencryptBatch(vaultKey: string, epoch: number, updates: VaultReencryptUpdate[]): Promise<VaultReencryptResult> {
     for (const u of updates) {
       if (u.update.keyEpoch !== epoch) throw new Error(`VaultService.reencryptBatch: item ${u.okey} is not at epoch ${epoch}`);
     }
+    const batch: VaultReencryptUpdate[] = [];
+    const deferred: string[] = [];
+    const tooLarge: string[] = [];
+    let bytes = 0;
+    for (const u of updates) {
+      const size = reencryptBytes(u);
+      if (size > VAULT_REENCRYPT_MAX_BYTES) tooLarge.push(u.okey);
+      else if (deferred.length || batch.length >= VAULT_REENCRYPT_MAX_ITEMS || bytes + size > VAULT_REENCRYPT_MAX_BYTES) deferred.push(u.okey);
+      else {
+        batch.push(u);
+        bytes += size;
+      }
+    }
+    if (!batch.length) return { written: 0, skipped: 0, deferred, tooLarge };
     const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
     let written = 0;
     await this.firestoreService.runTransactionWithRetry(`VaultService.reencryptBatch(${vaultKey})`, async (tx: Transaction) => {
       written = 0;
       const cur = (await tx.get(vaultRef)).data() as VaultModel | undefined;
       if (cur?.keyEpoch !== epoch) throw new VaultEpochConflictError(vaultKey, epoch, cur?.keyEpoch);
-      const refs = updates.map((u) => this.ref(`${VaultCollection}/${vaultKey}/${VaultItemSubcollection}/${u.okey}`));
+      const refs = batch.map((u) => this.ref(`${VaultCollection}/${vaultKey}/${VaultItemSubcollection}/${u.okey}`));
       const current = await Promise.all(refs.map((r) => tx.get(r)));
-      updates.forEach((u, i) => {
+      batch.forEach((u, i) => {
         const item = current[i].data() as VaultItemModel | undefined;
         if (!item || item.ciphertext !== u.readCiphertext || !(item.keyEpoch < epoch)) return;
         tx.update(refs[i], { ciphertext: u.update.ciphertext, iv: u.update.iv, keyEpoch: u.update.keyEpoch });
         written++;
       });
     });
-    return { written, skipped: updates.length - written };
+    return { written, skipped: batch.length - written, deferred, tooLarge };
   }
 
   /** Drops `previousKeys` from the given shares once every item is at the current key (§15.5); only while the vault is still at `epoch`. */

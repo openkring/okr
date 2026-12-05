@@ -1,7 +1,7 @@
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { createApplication } from '@angular/platform-browser';
 import { ModalController, ToastController } from '@ionic/angular';
-import { BehaviorSubject, of, Subject } from 'rxjs';
+import { BehaviorSubject, type Observable, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 /** When set, every decryptItem waits for this promise first (to hold a decryption «in flight»). */
@@ -9,6 +9,8 @@ const gate = vi.hoisted(() => ({
   decrypt: undefined as Promise<void> | undefined, openTrusteeShare: 0, grantRecoveryShare: 0, backupChecks: 0, openRecoveryApproval: 0, openRecoveryShare: 0,
   /** what the store's wrap sites decided (wrapTarget, §15.1): the backup key wrapped to, or undefined */
   wrapDecisions: [] as (string | undefined)[],
+  /** every chain key openPreviousKeys handed to the store (§15.6), to check that lock() zeroes them */
+  chainKeys: [] as Uint8Array[],
   /** the recovery shares each replaceBackupKeyWith call got: vault → granterKeysReplaced */
   replaceWith: [] as Record<string, boolean | undefined>[],
 }));
@@ -35,6 +37,11 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
     openRecoveryShare: async (...a: Parameters<typeof actual.openRecoveryShare>) => {
       gate.openRecoveryShare++;
       return actual.openRecoveryShare(...a);
+    },
+    openPreviousKeys: async (...a: Parameters<typeof actual.openPreviousKeys>) => {
+      const m = await actual.openPreviousKeys(...a);
+      gate.chainKeys.push(...m.values());
+      return m;
     },
     replaceBackupKeyWith: async (...a: Parameters<typeof actual.replaceBackupKeyWith>) => {
       gate.replaceWith.push(Object.fromEntries(a[0].recoveryShares.map((x) => [x.vaultDocKey, x.granterKeysReplaced])));
@@ -71,12 +78,12 @@ import { I18nService } from '@okr/shared-i18n';
 import { getState } from '@ngrx/signals';
 import { type AukWrap, UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultItemModel, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultPreviousKey, type VaultShareModel } from '@okr/shared-models';
 import {
-  PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultBackupKeyReplacement, type VaultItemDoc, type VaultRecoveryDoc, type VaultRotation,
-  type VaultTrusteeChangeDoc,
+  PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultService, type VaultBackupKeyReplacement, type VaultItemDoc, type VaultRecoveryDoc, type VaultReencryptUpdate,
+  type VaultShareRotation, type VaultTrusteeChangeDoc,
 } from '@okr/security-vault-data-access';
 import {
   backupKeyDocOf, createAccountKeys, createBackupKey, signBackupKeyDoc, verifyBackupKeyDoc, createVaultKey, decryptItem, encryptItem, fingerprint, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare,
-  openRecoveryApproval, openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel, type VaultTrusteeChangeApproveFormModel,
+  openPreviousKeys, openRecoveryApproval, openTrusteeShare, releaseShareTo, sealPreviousKeys, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel, type VaultTrusteeChangeApproveFormModel,
 } from '@okr/security-vault-util';
 
 import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, vaultBackupRenewedStorageKey, VaultStore } from './vault.store';
@@ -144,7 +151,7 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
   const toast = { present: vi.fn(async () => undefined) };
   const vaultService = {
     listMyVaults: vi.fn(() => new BehaviorSubject([f.vault])),
-    items: vi.fn(() => of(f.docs)),
+    items: vi.fn<(vaultKey: string) => Observable<VaultItemDoc[]>>(() => of(f.docs)),
     myShare: vi.fn(async () => f.share),
     readItemFromServer: vi.fn(opts.readItemFromServer ?? (async () => f.freshI2)),
     readVault: vi.fn(async () => f.vault),
@@ -160,7 +167,11 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     deleteFile: vi.fn(async () => ({ ok: true })),
     pendingMembers: vi.fn(async (): Promise<{ personKey: string; lastShareAt: string }[]> => []),
     writeShare: vi.fn(async () => undefined),
-    rotate: vi.fn<(vaultKey: string, expectedEpoch: number, r: VaultRotation) => Promise<void>>(async () => undefined),
+    rotateShares: vi.fn<(vaultKey: string, expectedEpoch: number, r: VaultShareRotation) => Promise<void>>(async () => undefined),
+    reencryptBatch: vi.fn<(vaultKey: string, epoch: number, updates: VaultReencryptUpdate[]) => Promise<{ written: number; skipped: number; deferred: string[]; tooLarge: string[] }>>(
+      async (_vk, _epoch, updates) => ({ written: updates.length, skipped: 0, deferred: [], tooLarge: [] }),
+    ),
+    dropPreviousKeys: vi.fn<(vaultKey: string, epoch: number, shareIds: string[]) => Promise<void>>(async () => undefined),
     itemsStrict: vi.fn<(vaultKey: string) => Promise<VaultItemDoc[]>>(async () => []),
     endHandover: vi.fn(async () => ({ ok: true })),
     readResponsibleHolder: vi.fn(async () => ''),
@@ -380,22 +391,22 @@ describe('VaultStore', () => {
     }
   });
 
-  it('an item at an older epoch is «stale» and re-read from the server; a tampered item is «broken», the rest decrypt', async () => {
+  it('an item at an older epoch without its chain key is «broken» and re-read once from the server; a tampered item is «broken», the rest decrypt', async () => {
     const f = await fixture();
-    // the server re-read never answers here, so the «stale» state stays observable
+    // the server re-read never answers here, so the first state stays observable
     const { store, vaultService } = await setup(f, { readItemFromServer: () => new Promise<VaultItemDoc | undefined>(() => undefined) });
     await store.unlockWithPassword(PASSWORD);
 
     await vi.waitFor(() => expect(store.items().size).toBe(3));
     expect(store.vaultAccess()[VK]).toBe('ok');
     expect(store.items().get('i1')).toEqual(payload('i1'));
-    expect(store.items().get('i2')).toBe('stale');
+    expect(store.items().get('i2')).toBe('broken');
     expect(store.items().get('i3')).toBe('broken');
     await vi.waitFor(() => expect(vaultService.readItemFromServer).toHaveBeenCalledWith(VK, 'i2'));
     expect(vaultService.readItemFromServer).toHaveBeenCalledTimes(1);
   });
 
-  it('a stale item becomes readable once the server copy at the current epoch arrives', async () => {
+  it('an outdated item becomes readable once the server copy at the current epoch arrives', async () => {
     const f = await fixture();
     const { store } = await setup(f);
     await store.unlockWithPassword(PASSWORD);
@@ -770,7 +781,7 @@ describe('VaultStore', () => {
         keys.map((k) => [k, k === 'p7' ? p7 : f.keys] as const)));
       await store.unlockWithPassword(PASSWORD);
       await vi.waitFor(() => expect(store.vaultAccess()[VK]).toBe('ok'));
-      await vi.waitFor(() => expect(vaultService.rotate).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(vaultService.rotateShares).toHaveBeenCalledTimes(1));
     });
 
     it('R36: a member whose share came from a leaver opens while the rotation is pending, and stays broken once it is not', async () => {
@@ -951,80 +962,65 @@ describe('VaultStore', () => {
       expect(t.vaultService.endHandover).not.toHaveBeenCalled();
     });
 
-    it('rotation re-encrypts every item and rewrites the members’ shares plus the recovery share in one call', async () => {
+    it('rotation rewrites the members’ shares plus the recovery share in one call; the items follow in batches under the new key', async () => {
       const f = await fixture();
       Object.assign(f.vault, { memberPersonKeys: [ME, P2], needsRotation: true });
       const p2 = await person(P2);
       const backup = await generateIdentityKeyPair();
       const t = await setup(f);
       t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
-      t.vaultService.itemsStrict.mockResolvedValueOnce([f.current, f.freshI2]);
+      t.vaultService.itemsStrict.mockResolvedValue([f.current, f.freshI2]);
       t.vaultService.readBackupKey.mockResolvedValue({
         okey: TENANT, backupKeyId: 'bk1', publicKey: await crypto.subtle.exportKey('jwk', backup.publicKey),
       } as VaultBackupKeyModel);
 
       await t.store.unlockWithPassword(PASSWORD);
-      await vi.waitFor(() => expect(t.vaultService.rotate).toHaveBeenCalledTimes(1));
-      const [vk, expected, r] = t.vaultService.rotate.mock.calls[0];
+      await vi.waitFor(() => expect(t.vaultService.rotateShares).toHaveBeenCalledTimes(1));
+      const [vk, expected, r] = t.vaultService.rotateShares.mock.calls[0];
       expect([vk, expected, r.hasRecoveryShare]).toEqual([VK, 2, true]);
       expect(Object.keys(r.shares).sort()).toEqual([VAULT_RECOVERY_SHARE_ID, ME, P2].sort());
       expect(r.shares[VAULT_RECOVERY_SHARE_ID].backupKeyId).toBe('bk1');
-      expect(r.readCiphertexts).toEqual({ i1: f.current.ciphertext, i2: f.freshI2.ciphertext });
-      // the new key opens from both member shares and decrypts every re-encrypted item at epoch 3
+      // the new key opens from both member shares; the items are re-encrypted afterwards at epoch 3
       const newKey = await openShareAs(r.shares[ME], f.keyset, ME, f.keys, 3);
       expect(await openShareAs(r.shares[P2], p2.keyset, P2, f.keys, 3)).toEqual(newKey);
       expect(newKey).not.toEqual(f.vaultKey);
-      const titles = await Promise.all(r.items.map((it) => decryptItem(newKey, it.update, { tenantId: TENANT, vaultDocKey: VK, itemKey: it.okey, keyEpoch: 3 }).then((p) => p.title)));
+      await vi.waitFor(() => expect(t.vaultService.reencryptBatch).toHaveBeenCalledTimes(1));
+      const [, epoch, updates] = t.vaultService.reencryptBatch.mock.calls[0];
+      expect(epoch).toBe(3);
+      const titles = await Promise.all(updates.map((u) => decryptItem(newKey, u.update, { tenantId: TENANT, vaultDocKey: VK, itemKey: u.okey, keyEpoch: 3 }).then((p) => p.title)));
       expect(titles.sort()).toEqual(['i1', 'i2']);
+      expect(Object.fromEntries(updates.map((u) => [u.okey, u.readCiphertext]))).toEqual({ i1: f.current.ciphertext, i2: f.freshI2.ciphertext });
       await vi.waitFor(() => expect(t.store.leaverHints()[VK]?.itemKeys.sort()).toEqual(['i1', 'i2']));
       expect(t.store.lastError()).toBeUndefined();
     });
 
-    it('I1: an item another device creates while the rotation runs is re-encrypted too (the rotation retries), never left at the old key', async () => {
+    it('I1: an item another device creates at the old epoch while the rotation runs is re-encrypted afterwards, never left at the old key', async () => {
       const f = await fixture();
-      Object.assign(f.vault, { needsRotation: true, updatedAt: '20261204100000' });
-      // a tiny backend with the server's rules: saveItem bumps the vault updatedAt, rotate checks it
-      const backend = { epoch: 2, updatedAt: '20261204100000', items: [f.current] as VaultItemDoc[] };
+      Object.assign(f.vault, { needsRotation: true });
+      const backend = { epoch: 2, items: [f.current] as VaultItemDoc[] };
       const t = await setup(f);
-      const order: string[] = [];
-      t.vaultService.readVault.mockImplementation(async () => {
-        order.push('vault');
-        return { ...f.vault, keyEpoch: backend.epoch, needsRotation: backend.epoch === 2, updatedAt: backend.updatedAt };
-      });
-      let raced = false;
-      t.vaultService.itemsStrict.mockImplementation(async () => {
-        order.push('items');
-        const listed = [...backend.items];
-        if (!raced) {
-          // right after the rotation listed the items, another device's saveItem creates i2 at epoch 2
-          raced = true;
-          backend.items.push(f.freshI2);
-          backend.updatedAt = '20261204100001';
-        }
-        return listed;
-      });
-      t.vaultService.rotate.mockImplementation(async (vk, expected, r) => {
+      t.vaultService.readVault.mockImplementation(async () => ({ ...f.vault, keyEpoch: backend.epoch, needsRotation: backend.epoch === 2 }));
+      t.vaultService.itemsStrict.mockImplementation(async () => backend.items.map((d) => ({ ...d })));
+      t.vaultService.rotateShares.mockImplementation(async (vk, expected) => {
         if (backend.epoch !== expected) throw new VaultEpochConflictError(vk, expected, backend.epoch);
-        if (r.expectedUpdatedAt !== backend.updatedAt) throw new VaultItemsChangedError(vk, '(vault updated)');
+        backend.items.push(f.freshI2); // another device's save at epoch 2 committed just before the epoch raise
         backend.epoch++;
+      });
+      t.vaultService.reencryptBatch.mockImplementation(async (vk, epoch, updates) => {
+        let written = 0;
         backend.items = backend.items.map((d) => {
-          const u = r.items.find((it) => it.okey === d.okey);
-          return u ? { ...d, ...u.update } : d;
+          const u = updates.find((x) => x.okey === d.okey);
+          if (!u || u.readCiphertext !== d.ciphertext || d.keyEpoch >= epoch) return d;
+          written++;
+          return { ...d, ...u.update };
         });
+        return { written, skipped: updates.length - written, deferred: [], tooLarge: [] };
       });
 
       await t.store.unlockWithPassword(PASSWORD);
-      await vi.waitFor(() => expect(backend.epoch).toBe(3));
-      await vi.waitFor(() => expect(t.store.rotation()).toEqual({}));
-
-      expect(order.slice(0, 4)).toEqual(['vault', 'items', 'vault', 'items']); // vault read before the list, each attempt
-      expect(t.vaultService.rotate).toHaveBeenCalledTimes(2);
-      const [first, second] = t.vaultService.rotate.mock.calls.map((c) => c[2]);
-      expect(first.expectedUpdatedAt).toBe('20261204100000');
-      expect(second.expectedUpdatedAt).toBe('20261204100001');
-      // every item now sits at the new epoch and opens with the new key
+      await vi.waitFor(() => expect(t.vaultService.dropPreviousKeys).toHaveBeenCalledTimes(1));
       expect(backend.items.map((d) => [d.okey, d.keyEpoch])).toEqual([['i1', 3], ['i2', 3]]);
-      const newKey = await openShareAs(second.shares[ME], f.keyset, ME, f.keys, 3);
+      const newKey = await openShareAs(t.vaultService.rotateShares.mock.calls[0][2].shares[ME], f.keyset, ME, f.keys, 3);
       const titles = await Promise.all(backend.items.map((d) => decryptItem(newKey, d, { tenantId: TENANT, vaultDocKey: VK, itemKey: d.okey, keyEpoch: 3 }).then((p) => p.title)));
       expect(titles).toEqual(['i1', 'i2']);
       expect(t.store.lastError()).toBeUndefined();
@@ -1057,25 +1053,27 @@ describe('VaultStore', () => {
       expect(t.vaultService.writeShare).not.toHaveBeenCalled();
     }, 30_000);
 
-    it('rotation: one item that does not decrypt aborts before anything is written', async () => {
+    it('rotation: an item that does not decrypt does not block it — it stays below the epoch and the chain is kept', async () => {
       const f = await fixture();
       Object.assign(f.vault, { needsRotation: true });
       const t = await setup(f);
       t.vaultService.itemsStrict.mockResolvedValue(f.docs.filter((d) => d.keyEpoch === 2)); // i1 and the tampered i3
+      t.vaultService.readVault.mockImplementation(async () => ({ ...f.vault, keyEpoch: t.vaultService.rotateShares.mock.calls.length ? 3 : 2 }));
       await t.store.unlockWithPassword(PASSWORD);
-      await vi.waitFor(() => expect(t.store.lastError()).toBe('broken'));
-      expect(t.vaultService.rotate).not.toHaveBeenCalled();
-      expect(t.vaultService.writeShare).not.toHaveBeenCalled();
-      expect(t.store.rotation()).toEqual({});
+      await vi.waitFor(() => expect(t.vaultService.reencryptBatch).toHaveBeenCalledTimes(1));
+      expect(t.vaultService.rotateShares).toHaveBeenCalledTimes(1);
+      expect(t.vaultService.reencryptBatch.mock.calls[0][2].map((u) => u.okey)).toEqual(['i1']);
+      await vi.waitFor(() => expect(t.store.rotation()).toEqual({}));
+      expect(t.vaultService.dropPreviousKeys).not.toHaveBeenCalled();
     });
 
     it('R3: two devices rotate at the same epoch — one wins, the other aborts, reloads and writes nothing', async () => {
       const f = await fixture();
       Object.assign(f.vault, { needsRotation: true });
-      const backend = { epoch: 2, written: [] as VaultRotation[] };
+      const backend = { epoch: 2, written: [] as VaultShareRotation[] };
       let release!: () => void;
       const barrier = new Promise<void>((r) => (release = r));
-      const fakeRotate = async (vk: string, expected: number, r: VaultRotation) => {
+      const fakeRotate = async (vk: string, expected: number, r: VaultShareRotation) => {
         await barrier;
         if (backend.epoch !== expected) throw new VaultEpochConflictError(vk, expected, backend.epoch);
         backend.epoch++;
@@ -1084,15 +1082,15 @@ describe('VaultStore', () => {
       const a = await setup(f);
       const b = await setup(f);
       for (const d of [a, b]) {
-        d.vaultService.rotate.mockImplementation(fakeRotate);
+        d.vaultService.rotateShares.mockImplementation(fakeRotate);
         d.vaultService.itemsStrict.mockResolvedValueOnce([f.current]);
       }
 
       await a.store.unlockWithPassword(PASSWORD);
       await b.store.unlockWithPassword(PASSWORD);
       await vi.waitFor(() => {
-        expect(a.vaultService.rotate).toHaveBeenCalledTimes(1);
-        expect(b.vaultService.rotate).toHaveBeenCalledTimes(1);
+        expect(a.vaultService.rotateShares).toHaveBeenCalledTimes(1);
+        expect(b.vaultService.rotateShares).toHaveBeenCalledTimes(1);
       });
       const readsBefore = a.vaultService.readVault.mock.calls.length + b.vaultService.readVault.mock.calls.length;
       release();
@@ -1117,6 +1115,237 @@ describe('VaultStore', () => {
       await vi.waitFor(() => expect(t.store.pending()[VK]).toHaveLength(1));
       t.store.lock();
       expect([t.store.pending(), t.store.rotation(), t.store.leaverHints()]).toEqual([{}, {}, {}]);
+    });
+
+    describe('resumable rotation (§15.6)', () => {
+      const ctx = { tenantId: TENANT, vaultDocKey: VK };
+      const itemAt = async (okey: string, key: Uint8Array, epoch: number, updatedAt = ''): Promise<VaultItemDoc> => ({
+        ...(await encryptItem(key, payload(okey), { ...ctx, itemKey: okey, keyEpoch: epoch })),
+        okey, createdAt: '', updatedAt, updatedBy: ME, tenants: [TENANT], isArchived: false,
+      });
+      const never = () => new Promise<void>(() => undefined);
+
+      /** The fixture vault after another device rotated it to epoch 3: my share carries the chain (epoch 2 = f.vaultKey). */
+      async function rotatedTo3(f: Fixture): Promise<Uint8Array> {
+        const k3 = createVaultKey();
+        const previousKeys = await sealPreviousKeys({ newKey: k3, newEpoch: 3, oldKey: f.vaultKey, oldEpoch: 2, oldChain: new Map(), ...ctx });
+        f.vault.keyEpoch = 3;
+        f.share = await grantShare({
+          vaultKey: k3, granter: f.keyset, granterPersonKey: ME, ...ctx, keyEpoch: 3, recipient: f.keyset.publicKeys, recipientPersonKey: ME, previousKeys,
+        });
+        return k3;
+      }
+
+      /** A backend with the server's rules for the epoch, the shares and the items (rotateShares, reencryptBatch, dropPreviousKeys). */
+      function backendFor(t: Awaited<ReturnType<typeof setup>>, f: Fixture, items: VaultItemDoc[]) {
+        const b = {
+          epoch: f.vault.keyEpoch,
+          needsRotation: !!f.vault.needsRotation,
+          items: [...items],
+          shares: { [ME]: f.share } as Record<string, VaultShareModel>,
+          batches: [] as string[][],
+          drops: [] as string[][],
+          /** while set, every reencryptBatch waits for it first */
+          hold: undefined as Promise<void> | undefined,
+          live: new BehaviorSubject<VaultItemDoc[]>([...items]),
+        };
+        t.vaultService.readVault.mockImplementation(async () => ({ ...f.vault, keyEpoch: b.epoch, needsRotation: b.needsRotation }));
+        t.vaultService.itemsStrict.mockImplementation(async () => b.items.map((d) => ({ ...d })));
+        t.vaultService.items.mockImplementation(() => b.live);
+        t.vaultService.myShare.mockImplementation(async () => b.shares[ME]);
+        t.vaultService.rotateShares.mockImplementation(async (vk, expected, r) => {
+          if (b.epoch !== expected) throw new VaultEpochConflictError(vk, expected, b.epoch);
+          b.epoch++;
+          b.needsRotation = false;
+          Object.assign(b.shares, r.shares);
+        });
+        t.vaultService.reencryptBatch.mockImplementation(async (vk, epoch, updates) => {
+          if (b.hold) await b.hold;
+          if (b.epoch !== epoch) throw new VaultEpochConflictError(vk, epoch, b.epoch);
+          b.batches.push(updates.map((u) => u.okey));
+          let written = 0;
+          b.items = b.items.map((d) => {
+            const u = updates.find((x) => x.okey === d.okey);
+            if (!u || u.readCiphertext !== d.ciphertext || d.keyEpoch >= epoch) return d;
+            written++;
+            return { ...d, ...u.update };
+          });
+          return { written, skipped: updates.length - written, deferred: [], tooLarge: [] };
+        });
+        t.vaultService.dropPreviousKeys.mockImplementation(async (vk, epoch, ids) => {
+          if (b.epoch !== epoch) throw new VaultEpochConflictError(vk, epoch, b.epoch);
+          b.drops.push(ids);
+          for (const id of ids) if (b.shares[id]) b.shares[id] = { ...b.shares[id], previousKeys: undefined };
+        });
+        return b;
+      }
+
+      it('rotation writes epoch + shares with a chain, no items', async () => {
+        const f = await fixture();
+        Object.assign(f.vault, { needsRotation: true });
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current]);
+        b.hold = never(); // the items wait: only the rotation itself is looked at
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.vaultService.rotateShares).toHaveBeenCalledTimes(1));
+        const [vk, expected, r] = t.vaultService.rotateShares.mock.calls[0];
+        expect([vk, expected]).toEqual([VK, 2]);
+        expect(Object.keys(r).sort()).toEqual(['hasRecoveryShare', 'shares']);
+        expect(b.items.map((d) => d.keyEpoch)).toEqual([2]); // no item was written with the epoch
+        expect(r.shares[ME].previousKeys?.map((e) => e.keyEpoch)).toEqual([2]);
+        const k3 = await openShareAs(r.shares[ME], f.keyset, ME, f.keys, 3);
+        const chain = await openPreviousKeys({ vaultKey: k3, keyEpoch: 3, chain: r.shares[ME].previousKeys, ...ctx });
+        expect(chain.get(2)).toEqual(f.vaultKey);
+        expect(t.vaultService).not.toHaveProperty('rotate');
+      });
+
+      it('items of the old epoch stay readable through the chain', async () => {
+        const f = await fixture();
+        await rotatedTo3(f);
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current]); // i1 still at epoch 2
+        b.hold = never();
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.items().get('i1')).toEqual(payload('i1')));
+        expect(t.store.vaultAccess()[VK]).toBe('ok');
+        expect(t.store.items().get('i1')).not.toBe('stale');
+        expect(t.vaultService.readItemFromServer).not.toHaveBeenCalled(); // nothing to re-read
+      });
+
+      it('re-encryption runs in batches of 400, newest first', async () => {
+        const f = await fixture();
+        await rotatedTo3(f);
+        const t = await setup(f);
+        const items = await Promise.all(Array.from({ length: 1000 }, (_, i) => itemAt(`i${String(i).padStart(4, '0')}`, f.vaultKey, 2, String(20261201000000 + i))));
+        const b = backendFor(t, f, items);
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(b.drops).toHaveLength(1), { timeout: 25_000 });
+        expect(t.vaultService.reencryptBatch).toHaveBeenCalledTimes(3);
+        expect(b.batches.map((x) => x.length)).toEqual([400, 400, 200]);
+        expect(b.batches[0][0]).toBe('i0999');
+        expect(new Set(b.batches[0])).toEqual(new Set(items.slice(600).map((d) => d.okey)));
+        expect(b.items.every((d) => d.keyEpoch === 3)).toBe(true);
+        expect(t.store.lastError()).toBeUndefined();
+      }, 30_000);
+
+      it('an interrupted re-encryption resumes on the next unlock', async () => {
+        const f = await fixture();
+        await rotatedTo3(f);
+        const t = await setup(f);
+        const items = await Promise.all(Array.from({ length: 450 }, (_, i) => itemAt(`i${String(i).padStart(3, '0')}`, f.vaultKey, 2, String(20261201000000 + i))));
+        const b = backendFor(t, f, items);
+        let release!: () => void;
+        b.hold = new Promise<void>((r) => (release = r));
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.vaultService.reencryptBatch).toHaveBeenCalledTimes(1));
+        t.store.lock(); // auto-lock (or the tab closes) while the first batch is on its way
+        b.hold = undefined;
+        release();
+        await vi.waitFor(() => expect(b.batches).toHaveLength(1)); // the first batch still landed
+        await new Promise((r) => setTimeout(r, 20));
+        expect(t.vaultService.reencryptBatch).toHaveBeenCalledTimes(1); // nothing more after the lock
+        expect(b.items.filter((d) => d.keyEpoch === 2)).toHaveLength(50);
+        expect(b.drops).toEqual([]);
+
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(b.drops).toHaveLength(1), { timeout: 10_000 });
+        expect(b.batches.map((x) => x.length)).toEqual([400, 50]);
+        expect(b.items.every((d) => d.keyEpoch === 3)).toBe(true);
+      }, 30_000);
+
+      it('a second rotation before re-encryption finished keeps both old epochs readable', async () => {
+        const f = await fixture();
+        const k3 = await rotatedTo3(f);
+        f.vault.needsRotation = true;
+        const t = await setup(f);
+        const i4 = await itemAt('i4', k3, 3);
+        const b = backendFor(t, f, [f.current, i4]); // i1 still at epoch 2, i4 at 3
+        b.hold = never();
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.vaultService.rotateShares).toHaveBeenCalledTimes(1));
+        const [, expected, r] = t.vaultService.rotateShares.mock.calls[0];
+        expect(expected).toBe(3);
+        const k4 = await openShareAs(r.shares[ME], f.keyset, ME, f.keys, 4);
+        const chain = await openPreviousKeys({ vaultKey: k4, keyEpoch: 4, chain: r.shares[ME].previousKeys, ...ctx });
+        expect([...chain.keys()]).toEqual([3, 2]);
+        expect(chain.get(3)).toEqual(k3);
+        expect(chain.get(2)).toEqual(f.vaultKey);
+        // this device now holds epoch 4; entries of epoch 2 and 3 it has not decrypted before still open
+        b.live.next([f.current, i4, await itemAt('i5', f.vaultKey, 2), await itemAt('i6', k3, 3)]);
+        await vi.waitFor(() => {
+          expect(t.store.items().get('i5')).toEqual(payload('i5'));
+          expect(t.store.items().get('i6')).toEqual(payload('i6'));
+        });
+        expect(t.store.items().get('i1')).toEqual(payload('i1'));
+        expect(t.store.items().get('i4')).toEqual(payload('i4'));
+      });
+
+      it('the chain is dropped from my share and _recovery once no item is below the epoch', async () => {
+        const f = await fixture();
+        await rotatedTo3(f);
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current]);
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(b.drops).toHaveLength(1));
+        expect(t.vaultService.dropPreviousKeys).toHaveBeenCalledExactlyOnceWith(VK, 3, [ME, VAULT_RECOVERY_SHARE_ID]);
+        expect(t.vaultService.reencryptBatch.mock.invocationCallOrder[0]).toBeLessThan(t.vaultService.dropPreviousKeys.mock.invocationCallOrder[0]);
+        expect(b.items.map((d) => d.keyEpoch)).toEqual([3]);
+        expect(b.shares[ME].previousKeys).toBeUndefined();
+        expect(t.store.rotation()).toEqual({});
+      });
+
+      it('a new item is saved at the current epoch during re-encryption', async () => {
+        const f = await fixture();
+        const k3 = await rotatedTo3(f);
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current]);
+        let release!: () => void;
+        b.hold = new Promise<void>((r) => (release = r));
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.vaultService.reencryptBatch).toHaveBeenCalledTimes(1));
+        expect(t.store.rotation()[VK]).toEqual({ phase: 'reencrypting', done: 0, total: 1 });
+        expect(await t.store.saveItem(VK, undefined, payload('neu'))).toBe('new1');
+        const [vk, ik, enc] = t.vaultService.saveItem.mock.calls[0] as unknown as [string, string, { ciphertext: string; iv: string; keyEpoch: number }];
+        expect([vk, ik, enc.keyEpoch]).toEqual([VK, 'new1', 3]);
+        expect((await decryptItem(k3, enc, { ...ctx, itemKey: 'new1', keyEpoch: 3 })).title).toBe('neu');
+        release();
+        await vi.waitFor(() => expect(b.drops).toHaveLength(1));
+        expect(t.store.rotation()).toEqual({});
+      });
+
+      it('lock() zeroes every key of the chain, like the vault key', async () => {
+        const f = await fixture();
+        await rotatedTo3(f);
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current]);
+        b.hold = never();
+        gate.chainKeys = [];
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.items().get('i1')).toEqual(payload('i1')));
+        expect(gate.chainKeys).toHaveLength(1);
+        expect(gate.chainKeys[0].some((x) => x !== 0)).toBe(true);
+        t.store.lock();
+        expect(gate.chainKeys[0].every((x) => x === 0)).toBe(true);
+        expect(t.store.heldSecrets().vaultKeys).toBe(0);
+      });
+
+      it('confirmMember copies my chain onto the new share while items below the epoch remain', async () => {
+        const f = await fixture();
+        await rotatedTo3(f);
+        f.vault.memberPersonKeys = [ME, P2];
+        const p2 = await person(P2);
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current]);
+        b.hold = never();
+        t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.items().get('i1')).toEqual(payload('i1')));
+        expect(await t.store.confirmMember(VK, P2)).toBe(true);
+        const share = (t.vaultService.writeShare.mock.calls[0] as unknown as [string, string, VaultShareModel])[2];
+        expect(share.previousKeys).toEqual(f.share.previousKeys);
+        const k3 = await openShareAs(share, p2.keyset, P2, f.keys, 3);
+        expect((await openPreviousKeys({ vaultKey: k3, keyEpoch: 3, chain: share.previousKeys, ...ctx })).get(2)).toEqual(f.vaultKey);
+      });
     });
   });
   describe('backup key, recovery and trustees (§7)', () => {

@@ -6,15 +6,15 @@ import { firstValueFrom, type Subscription } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyModel, VaultModel, VaultOwnerKind, VaultShareModel } from '@okr/shared-models';
+import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyModel, VaultModel, VaultOwnerKind, VaultShareModel, type VaultPreviousKey } from '@okr/shared-models';
 import { copyToClipboardDeferred } from '@okr/shared-util-angular';
 import { DateFormat, fill, getTodayStr, hasRole, parseDate } from '@okr/shared-util-core';
 import {
-  PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService,
+  PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultItemsChangedError, VaultMembersTimeoutError, VaultService,
   type VaultItemDoc, type VaultRecoveryDoc, type VaultTrusteeChangeDoc,
 } from '@okr/security-vault-data-access';
 import {
-  clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
+  clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, openPreviousKeys, reencryptItems, reencryptPlan, rotationRecipients, sealPreviousKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
   approversOf, checkedRecoveryApprovers, newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, newVaultTrusteeChangeApproveFormModel, trusteeChangeIsOpen, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
@@ -30,7 +30,10 @@ import { VAULT_ERROR_I18N, VaultRefusal, VaultSuperseded } from './vault-error';
 import { approveTrusteeChange, cancelTrusteeChange, completeTrusteeChange, proposeTrusteeChange } from './vault-trustee-ceremony';
 
 export type VaultStatus = 'noKeys' | 'locked' | 'unlocked';
-/** A decrypted item, or why it is not: `stale` = other keyEpoch, being re-read; `broken` = fails to decrypt. */
+/**
+ * A decrypted item, or why it is not: `stale` = a newer keyEpoch than my key, being re-read; `broken` = fails to decrypt
+ * (an older epoch whose key is not in my share's chain included).
+ */
 export type VaultItemValue = VaultItemPayload | 'stale' | 'broken';
 /** Per vault: `pending` = no share for me yet (§6.2), `stale` = share of another epoch, `broken` = share does not verify. */
 export type VaultAccess = 'loading' | 'ok' | 'pending' | 'stale' | 'broken' | 'unavailable';
@@ -52,7 +55,6 @@ export type VaultError =
   | 'membersTimeout' // the office vault exists, but its members were not listed in time
   | 'fileTooLarge' // a document file over the 25 MB cap
   | 'broken' // an item or file does not decrypt
-  | 'rotationTooLarge' // the rotation does not fit into one Firestore transaction (nothing was written)
   | 'noFingerprint' // a confirm of a person with new keys without «Ich habe den Code verglichen»
   | 'memberNoKeys' // a confirm of a person who has no account keys yet
   | 'trustees' // 2 … 10 distinct trustees and a threshold of 2 … n (R19)
@@ -89,11 +91,13 @@ export interface VaultPendingView {
   lastShareAt: string;
 }
 
-/** A running rotation (§6.3 «with a progress line»). */
-export interface VaultRotationProgress {
-  phase: 'reading' | 'encrypting' | 'writing';
-  count: number;
-}
+/**
+ * A running rotation (§6.3 «with a progress line»): reading → writing the new shares, then (§15.6) re-encrypting the
+ * items in batches, `done` of `total` entries so far.
+ */
+export type VaultRotationProgress =
+  | { phase: 'reading' | 'writing'; count: number }
+  | { phase: 'reencrypting'; done: number; total: number };
 
 /** «Passwörter ändern, die X kannte» (§6.3): who left (names, may be empty = unknown) and the entries they could see. */
 export interface VaultLeaverHintView {
@@ -235,7 +239,6 @@ function isDenied(e: unknown): boolean {
 function errorKind(e: unknown): VaultError {
   if (e instanceof VaultRefusal) return e.kind;
   if (e instanceof VaultEpochConflictError || e instanceof VaultItemsChangedError) return 'conflict';
-  if (e instanceof VaultRotationTooLargeError) return 'rotationTooLarge';
   if (e instanceof VaultMembersTimeoutError) return 'membersTimeout';
   // Firestore / callable / fetch failures without a connection: say that the vault needs one
   const code = (e as { code?: unknown } | null)?.code;
@@ -250,6 +253,21 @@ const PASSWORD_WRAP = 'password';
 const RECOVERY_WRAP = 'recovery';
 const passkeyWrapId = (credentialId: string) => `passkey:${credentialId}`;
 
+/** A vault key I hold, with the chain of earlier keys (§15.6); `lock()` zeroes all of them. */
+interface HeldVaultKey {
+  key: Uint8Array;
+  epoch: number;
+  previous: Map<number, Uint8Array>;
+}
+
+/** Zeroes a held vault key and its whole chain. */
+function zeroHeld(k: HeldVaultKey | undefined): void {
+  if (!k) return;
+  k.key.fill(0);
+  k.previous.forEach((p) => p.fill(0));
+  k.previous.clear();
+}
+
 /**
  * Everything secret lives in this closure, never in the signal state: the AUK, the private keys and
  * the vault keys (spec 1.196 §5.6 — memory only, never IndexedDB / local storage / SW cache). The
@@ -262,7 +280,17 @@ interface Secrets {
   tenantId: string;
   auk: Uint8Array | undefined;
   keyset: UnlockedKeyset | undefined;
-  vaultKeys: Map<string, { key: Uint8Array; epoch: number }>;
+  /** vaultKey → my vault key at `epoch` and the opened keys of earlier epochs (§15.6 chain, from my share's `previousKeys`) */
+  vaultKeys: Map<string, HeldVaultKey>;
+  /** vaultKey → my share's sealed `previousKeys` at the held epoch (copied onto a share I grant, §15.6) */
+  sealedChains: Map<string, VaultPreviousKey[]>;
+  /** vaultKeys whose re-encryption runs on this device (§15.6) */
+  reencrypting: Set<string>;
+  /**
+   * `vaultKey|epoch` whose re-encryption is settled for this session: finished (chain dropped), or left items it cannot
+   * move (damaged, too large). Not run again until the next unlock.
+   */
+  reencryptSettled: Set<string>;
   /** vaultKey → epoch whose key is being opened */
   opening: Map<string, number>;
   itemSubs: Map<string, Subscription>;
@@ -421,6 +449,9 @@ export const VaultStore = signalStore(
       auk: undefined,
       keyset: undefined,
       vaultKeys: new Map(),
+      sealedChains: new Map(),
+      reencrypting: new Set(),
+      reencryptSettled: new Set(),
       opening: new Map(),
       itemSubs: new Map(),
       vaultsSub: undefined,
@@ -498,8 +529,11 @@ export const VaultStore = signalStore(
       s.vaultsSub = undefined;
       s.itemSubs.forEach((sub) => sub.unsubscribe());
       s.itemSubs.clear();
-      s.vaultKeys.forEach((k) => k.key.fill(0));
+      s.vaultKeys.forEach(zeroHeld);
       s.vaultKeys.clear();
+      s.sealedChains.clear();
+      s.reencrypting.clear();
+      s.reencryptSettled.clear();
       s.opening.clear();
       s.auk?.fill(0);
       s.auk = undefined;
@@ -571,13 +605,22 @@ export const VaultStore = signalStore(
       patchState(store, { items, itemMeta });
     }
 
-    async function decryptOne(vaultKey: string, doc: VaultItemDoc, key: { key: Uint8Array; epoch: number }, gen: number): Promise<VaultItemValue> {
+    /** The key an item of `epoch` decrypts with: my key at its epoch, else the chain's (§15.6); undefined = none held. */
+    const keyFor = (key: HeldVaultKey, epoch: number): Uint8Array | undefined => (epoch === key.epoch ? key.key : epoch < key.epoch ? key.previous.get(epoch) : undefined);
+
+    /**
+     * An item of my key's epoch, or of an older one whose key my share's chain holds (§15.6), decrypts; only a NEWER
+     * epoch is 'stale' (my key is outdated, re-read); an older epoch without its chain key is 'broken'.
+     */
+    async function decryptOne(vaultKey: string, doc: VaultItemDoc, key: HeldVaultKey, gen: number): Promise<VaultItemValue> {
+      if (doc.keyEpoch > key.epoch) return 'stale';
+      const k = keyFor(key, doc.keyEpoch);
+      if (!k) return 'broken';
       const cached = s.decrypted.get(doc.okey);
-      if (cached && cached.ct === doc.ciphertext && cached.iv === doc.iv && cached.epoch === doc.keyEpoch && doc.keyEpoch === key.epoch) return cached.value;
-      if (doc.keyEpoch !== key.epoch) return 'stale';
+      if (cached && cached.ct === doc.ciphertext && cached.iv === doc.iv && cached.epoch === doc.keyEpoch) return cached.value;
       let value: VaultItemValue;
       try {
-        value = await decryptItem(key.key, doc, { tenantId: s.tenantId, vaultDocKey: vaultKey, itemKey: doc.okey, keyEpoch: key.epoch });
+        value = await decryptItem(k, doc, { tenantId: s.tenantId, vaultDocKey: vaultKey, itemKey: doc.okey, keyEpoch: doc.keyEpoch });
       } catch {
         value = 'broken';
       }
@@ -601,12 +644,13 @@ export const VaultStore = signalStore(
       );
       if (gen !== s.generation) return;
       applyItems(vaultKey, values, meta);
-      for (const d of docs) if (values.get(d.okey) === 'stale') void reread(vaultKey, d, gen);
+      // a newer epoch, or an older one my chain cannot open (perhaps a cached pre-rotation copy): re-read once
+      for (const d of docs) if (values.get(d.okey) === 'stale' || !keyFor(key, d.keyEpoch)) void reread(vaultKey, d, gen);
     }
 
     /**
-     * An item at another epoch than the vault key (Review Focus 3): the offline cache may hold the
-     * copy from before a rotation. Re-read it once from the server; if it is newer than our key, the
+     * An item at a newer epoch than the vault key, or an older one without its chain key (Review Focus 3): the
+     * offline cache may hold the copy from before a rotation. Re-read it once from the server; if it is newer than our key, the
      * vault key itself is outdated and is opened again.
      */
     async function reread(vaultKey: string, d: VaultItemDoc, gen: number): Promise<void> {
@@ -621,7 +665,7 @@ export const VaultStore = signalStore(
       }
       const key = s.vaultKeys.get(vaultKey);
       if (gen !== s.generation || !key || !fresh) return;
-      if (fresh.keyEpoch === key.epoch) {
+      if (fresh.keyEpoch <= key.epoch) {
         const docs = s.lastDocs.get(vaultKey) ?? [];
         s.lastDocs.set(vaultKey, docs.map((x) => (x.okey === fresh.okey ? fresh : x)));
         await decryptVault(vaultKey, gen);
@@ -641,6 +685,8 @@ export const VaultStore = signalStore(
       if (!have) setAccess(vk, 'loading');
       let access: VaultAccess = 'broken';
       let key: Uint8Array | undefined;
+      let previous = new Map<number, Uint8Array>();
+      let sealedChain: VaultPreviousKey[] | undefined;
       try {
         const share = await store.vaultService.myShare(vk, s.personKey);
         if (!share) access = 'pending';
@@ -683,6 +729,9 @@ export const VaultStore = signalStore(
               share, me: s.keyset, myPersonKey: s.personKey, granterSigningKey: granter.signingPublicKey,
               tenantId: s.tenantId, vaultDocKey: vk, expectedEpoch: vault.keyEpoch, confirmUnsigned,
             });
+            // §15.6: the keys of earlier epochs, for the items not re-encrypted yet (a damaged entry is skipped)
+            previous = await openPreviousKeys({ vaultKey: key, keyEpoch: vault.keyEpoch, chain: share.previousKeys, tenantId: s.tenantId, vaultDocKey: vk });
+            sealedChain = share.previousKeys?.length ? share.previousKeys : undefined;
             access = 'ok';
             s.shareGranters.set(vk, share.grantedBy);
           }
@@ -695,11 +744,16 @@ export const VaultStore = signalStore(
       }
       if (gen !== s.generation) {
         key?.fill(0);
+        previous.forEach((p) => p.fill(0));
         return;
       }
       if (key) {
-        s.vaultKeys.get(vk)?.key.fill(0);
-        s.vaultKeys.set(vk, { key, epoch: vault.keyEpoch });
+        zeroHeld(s.vaultKeys.get(vk));
+        s.vaultKeys.set(vk, { key, epoch: vault.keyEpoch, previous });
+        if (sealedChain) s.sealedChains.set(vk, sealedChain);
+        else s.sealedChains.delete(vk);
+      } else {
+        previous.forEach((p) => p.fill(0));
       }
       setAccess(vk, key ? 'ok' : have ? 'stale' : access);
       if (!key) return;
@@ -726,8 +780,9 @@ export const VaultStore = signalStore(
         if (keys.has(vk)) continue;
         s.itemSubs.get(vk)?.unsubscribe();
         s.itemSubs.delete(vk);
-        s.vaultKeys.get(vk)?.key.fill(0);
+        zeroHeld(s.vaultKeys.get(vk));
         s.vaultKeys.delete(vk);
+        s.sealedChains.delete(vk);
         s.lastDocs.delete(vk);
         applyItems(vk, new Map(), {});
       }
@@ -1292,11 +1347,16 @@ export const VaultStore = signalStore(
       await store.vaultService.endHandover(vk).catch(() => undefined); // retried after the next unlock
     }
 
-    /** After a vault opened (or its snapshot changed): rotation, pending list, handover — for a vault I can open only. */
+    /**
+     * After a vault opened (or its snapshot changed): rotation, re-encryption (§15.6, on its own: never awaited, so
+     * nothing below waits for it), pending list, handover — for a vault I can open only.
+     */
     async function afterOpen(vaultKey: string, gen: number): Promise<void> {
       const v = freshVault(vaultKey);
       if (gen !== s.generation || !v || store.vaultAccess()[vaultKey] !== 'ok') return;
       if (v.needsRotation) await rotateIfNeeded(vaultKey);
+      if (gen !== s.generation) return;
+      void reencryptIfNeeded(vaultKey);
       const latest = freshVault(vaultKey);
       if (gen !== s.generation || !latest || store.vaultAccess()[vaultKey] !== 'ok') return;
       await loadPending(latest, gen);
@@ -1568,9 +1628,13 @@ export const VaultStore = signalStore(
         }
         const key = s.vaultKeys.get(vaultKey);
         if (!key) throw new VaultRefusal('notUnlocked');
+        // §15.6: while items below the epoch remain, the new member needs my chain to read them
+        const docs = s.lastDocs.get(vaultKey);
+        const chain = s.sealedChains.get(vaultKey);
+        const previousKeys = chain && key.previous.size && (!docs || docs.some((d) => d.keyEpoch < key.epoch)) ? chain : undefined;
         const share = await grantShare({
           vaultKey: key.key, granter: keyset, granterPersonKey: me, tenantId: s.tenantId, vaultDocKey: vaultKey,
-          keyEpoch: key.epoch, recipient: publicKeysOf(k), recipientPersonKey: personKey,
+          keyEpoch: key.epoch, recipient: publicKeysOf(k), recipientPersonKey: personKey, previousKeys,
         });
         if (gen !== s.generation) return false;
         await store.vaultService.writeShare(vaultKey, personKey, share);
@@ -1630,23 +1694,26 @@ export const VaultStore = signalStore(
       patchState(store, { rotation });
     }
 
-    type RotationOutcome = 'done' | 'noop' | 'retry';
+    type RotationOutcome = 'done' | 'noop';
 
+    /**
+     * One rotation attempt (§15.6): a new vault key; the old key and the held chain sealed under it
+     * (`sealPreviousKeys`) go onto every new share, so the items stay readable at their old epochs; then ONE
+     * transaction raises the epoch and writes the shares (`rotateShares`), no items. The items follow in
+     * {@link reencryptIfNeeded}.
+     */
     async function rotateOnce(vaultKey: string, gen: number): Promise<RotationOutcome> {
       const keyset = s.keyset;
       const me = s.personKey;
       const tenantId = s.tenantId;
       if (!keyset) throw new VaultRefusal('notUnlocked');
       setRotation(vaultKey, { phase: 'reading', count: 0 });
-      // strict reads: a cached «no item», «no pending member» or «no backup key» would lose data or access
+      // strict reads: a cached «no pending member» or «no backup key» would lose access
       let vault: VaultModel | null;
       let docs: VaultItemDoc[];
       let pending: Awaited<ReturnType<VaultService['pendingMembers']>>;
       let checked: CheckedBackupKey;
       try {
-        // the vault FIRST: its updatedAt is the rotation's guard (VaultRotation.expectedUpdatedAt). Every
-        // item save bumps it, so an item created after this read makes the transaction abort and retry
-        // instead of leaving that item at the old key.
         vault = await store.vaultService.readVault(vaultKey);
         [docs, pending, checked] = await Promise.all([
           store.vaultService.itemsStrict(vaultKey),
@@ -1671,14 +1738,16 @@ export const VaultStore = signalStore(
       if (gen !== s.generation) return 'noop';
       const oldEpoch = vault.keyEpoch;
       const newEpoch = oldEpoch + 1;
-      // own copies: openVault may replace (and zero) the key in s.vaultKeys while this runs
+      // own copies: openVault may replace (and zero) the held key and chain while this runs. Only the chain keys
+      // some item still uses travel on (no item is ever written below the current epoch, saveItem refuses it).
       const oldKey = held.key.slice();
+      const usedEpochs = new Set(docs.map((d) => d.keyEpoch));
+      const oldChain = new Map([...held.previous].filter(([e]) => usedEpochs.has(e)).map(([e, k]) => [e, k.slice()] as [number, Uint8Array]));
       const newKey = createVaultKey();
       try {
-        setRotation(vaultKey, { phase: 'encrypting', count: docs.length });
-        const items = await rotateItems({ oldKey, newKey, items: docs, tenantId, vaultDocKey: vaultKey, oldEpoch, newEpoch });
+        const previousKeys = await sealPreviousKeys({ newKey, newEpoch, oldKey, oldEpoch, oldChain, tenantId, vaultDocKey: vaultKey });
         if (gen !== s.generation) return 'noop';
-        const common = { vaultKey: newKey, granter: keyset, granterPersonKey: me, tenantId, vaultDocKey: vaultKey, keyEpoch: newEpoch };
+        const common = { vaultKey: newKey, granter: keyset, granterPersonKey: me, tenantId, vaultDocKey: vaultKey, keyEpoch: newEpoch, previousKeys };
         const shares: Record<string, VaultShareModel> = {};
         for (const pk of recipients) {
           const recipient = pk === me ? keyset.publicKeys : keys[pk] ? publicKeysOf(keys[pk]) : undefined;
@@ -1688,15 +1757,8 @@ export const VaultStore = signalStore(
         if (gen !== s.generation) return 'noop';
         setRotation(vaultKey, { phase: 'writing', count: docs.length });
         try {
-          await store.vaultService.rotate(vaultKey, oldEpoch, {
-            items,
-            readCiphertexts: Object.fromEntries(docs.map((d) => [d.okey, d.ciphertext])),
-            shares,
-            hasRecoveryShare: !!backup,
-            expectedUpdatedAt: vault.updatedAt,
-          });
+          await store.vaultService.rotateShares(vaultKey, oldEpoch, { shares, hasRecoveryShare: !!backup });
         } catch (e) {
-          if (e instanceof VaultItemsChangedError) return 'retry';
           if (e instanceof VaultEpochConflictError) {
             // another member rotated first (R3): nothing of mine was written; open their new key
             const fresh = await store.vaultService.readVault(vaultKey).catch(() => null);
@@ -1706,10 +1768,14 @@ export const VaultStore = signalStore(
           throw e;
         }
         if (gen !== s.generation) return 'done';
-        // install the new key before the snapshot does, so nothing shows as «wird aktualisiert»
+        // install the new key and its chain before the snapshot does, so nothing shows as «wird aktualisiert»
         if (s.vaultKeys.get(vaultKey)?.epoch !== newEpoch) {
-          s.vaultKeys.get(vaultKey)?.key.fill(0);
-          s.vaultKeys.set(vaultKey, { key: newKey.slice(), epoch: newEpoch });
+          const previous = new Map(oldChain);
+          previous.set(oldEpoch, oldKey.slice());
+          oldChain.clear(); // handed over to `previous`: not zeroed below
+          zeroHeld(s.vaultKeys.get(vaultKey));
+          s.vaultKeys.set(vaultKey, { key: newKey.slice(), epoch: newEpoch, previous });
+          s.sealedChains.set(vaultKey, previousKeys);
         }
         const leavers = new Set(s.leavers.get(vaultKey) ?? []);
         if (handoverWindowEnded(vault, getTodayStr(DateFormat.StoreDate))) leavers.add(vault.handoverFrom);
@@ -1724,16 +1790,16 @@ export const VaultStore = signalStore(
       } finally {
         oldKey.fill(0);
         newKey.fill(0);
+        oldChain.forEach((k) => k.fill(0));
       }
     }
 
     /**
-     * Rotates the vault key when the vault is marked needsRotation (§5.3): every item re-encrypted, new
-     * signed shares for the members who held one (rotationRecipients), a new `_recovery` share when the
-     * tenant has a backup key — all in one transaction (VaultService.rotate) with the epoch raise and the
-     * cleared flag. A concurrent rotation by another member wins (R3): this one is aborted, nothing is
-     * written, the new key is opened. An item changed or saved meanwhile (a new one included) restarts the
-     * rotation (at most twice).
+     * Rotates the vault key when the vault is marked needsRotation (§5.3, §15.6): new signed shares carrying the
+     * previous-key chain for the members who held one (rotationRecipients), a new `_recovery` share when the tenant
+     * has a usable backup key — in one transaction (VaultService.rotateShares) with the epoch raise and the cleared
+     * flag. A concurrent rotation by another member wins (R3): this one is aborted, nothing is written, the new key
+     * is opened. The items are re-encrypted afterwards ({@link reencryptIfNeeded}).
      * Runs once per vault at a time on this device; called after the vault opened.
      * @returns true when this device rotated the vault
      */
@@ -1741,20 +1807,95 @@ export const VaultStore = signalStore(
       const gen = s.generation;
       if (store.status() !== 'unlocked' || !s.keyset || s.rotating.has(vaultKey)) return false;
       s.rotating.add(vaultKey);
+      let rotated = false;
       try {
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const outcome = await rotateOnce(vaultKey, gen);
-          if (outcome !== 'retry') return outcome === 'done';
-          if (gen !== s.generation) return false;
-        }
-        throw new VaultItemsChangedError(vaultKey, '');
+        rotated = (await rotateOnce(vaultKey, gen)) === 'done';
       } catch (e) {
         if (gen === s.generation) patchState(store, { lastError: errorKind(e) });
-        return false;
       } finally {
         if (gen === s.generation) {
           s.rotating.delete(vaultKey);
           setRotation(vaultKey, undefined);
+        }
+      }
+      if (rotated && gen === s.generation) void reencryptIfNeeded(vaultKey);
+      return rotated;
+    }
+
+    /**
+     * §15.6 resumable re-encryption: moves every item below the current epoch to the current key, in batches of at
+     * most 400, newest first (reencryptPlan → reencryptItems → VaultService.reencryptBatch), each item decrypted with
+     * its epoch's key from my chain. Stops on lock, on an epoch conflict (a newer rotation: the next open resumes),
+     * when a batch wrote nothing, or when only items it cannot move are left (damaged, too large; the chain then
+     * stays). Once no item is below the epoch, drops the chain from my share and `_recovery`. Runs only while I hold a
+     * chain, once per vault at a time on this device; an interrupted run resumes after the next unlock. Quiet: a
+     * failure shows nothing.
+     * @returns the number of items this run wrote
+     */
+    async function reencryptIfNeeded(vaultKey: string): Promise<number> {
+      const gen = s.generation;
+      const start = s.vaultKeys.get(vaultKey);
+      if (store.status() !== 'unlocked' || !start?.previous.size || s.reencrypting.has(vaultKey) || s.rotating.has(vaultKey)) return 0;
+      const epoch = start.epoch;
+      const settledTag = `${vaultKey}|${epoch}`;
+      if (s.reencryptSettled.has(settledTag)) return 0;
+      s.reencrypting.add(vaultKey);
+      /** items this run already offered to a batch (written, skipped, failed or too large): never offered twice */
+      const handled = new Set<string>();
+      let done = 0;
+      try {
+        for (;;) {
+          const docs = await store.vaultService.itemsStrict(vaultKey);
+          const held = s.vaultKeys.get(vaultKey);
+          if (gen !== s.generation || held?.epoch !== epoch) return done;
+          const below = docs.filter((d) => d.keyEpoch < epoch);
+          if (!below.length) {
+            await store.vaultService.dropPreviousKeys(vaultKey, epoch, [s.personKey, VAULT_RECOVERY_SHARE_ID]);
+            if (gen === s.generation) {
+              // the held chain stays until lock (a listener snapshot may still show an old copy); no share I grant gets it
+              s.sealedChains.delete(vaultKey);
+              s.reencryptSettled.add(settledTag);
+            }
+            return done;
+          }
+          const plan = reencryptPlan(below.filter((d) => !handled.has(d.okey)), epoch);
+          if (!plan.length) {
+            s.reencryptSettled.add(settledTag);
+            return done;
+          }
+          setRotation(vaultKey, { phase: 'reencrypting', done, total: done + below.length });
+          const byKey = new Map(below.map((d) => [d.okey, d]));
+          // own copies: a lock or a newer open zeroes the held keys while this batch is encrypted
+          const newKey = held.key.slice();
+          const keys = new Map([...held.previous].map(([e, k]) => [e, k.slice()] as [number, Uint8Array]));
+          let r: Awaited<ReturnType<typeof reencryptItems>>;
+          try {
+            r = await reencryptItems({ keys, newKey, newEpoch: epoch, items: plan.map((k) => byKey.get(k) as VaultItemDoc), tenantId: s.tenantId, vaultDocKey: vaultKey });
+          } finally {
+            newKey.fill(0);
+            keys.forEach((k) => k.fill(0));
+          }
+          if (gen !== s.generation) return done;
+          plan.forEach((k) => handled.add(k));
+          if (!r.updates.length) continue; // every planned item failed: they are handled, try the rest
+          const res = await store.vaultService.reencryptBatch(vaultKey, epoch, r.updates);
+          res.deferred.forEach((k) => handled.delete(k)); // did not fit: offered again with the next batch
+          done += res.written;
+          if (gen !== s.generation) return done;
+          if (res.written === 0) {
+            s.reencryptSettled.add(settledTag); // nothing moved: not again this session, the next unlock retries
+            return done;
+          }
+        }
+      } catch {
+        return done; // offline, or a newer epoch (VaultEpochConflictError): the next open or unlock resumes
+      } finally {
+        if (gen === s.generation) {
+          s.reencrypting.delete(vaultKey);
+          if (store.rotation()[vaultKey]?.phase === 'reencrypting') setRotation(vaultKey, undefined);
+          // a rotation overtook this run (its own start was refused while this one ran): continue at the new epoch
+          const now = s.vaultKeys.get(vaultKey)?.epoch;
+          if (now !== undefined && now !== epoch) void reencryptIfNeeded(vaultKey);
         }
       }
     }
@@ -1765,6 +1906,7 @@ export const VaultStore = signalStore(
       confirmMember,
       openConfirmMember,
       rotateIfNeeded,
+      reencryptIfNeeded,
 
       /** Hides the «Passwörter ändern» hint of a vault. */
       dismissLeaverHint(vaultKey: string): void {

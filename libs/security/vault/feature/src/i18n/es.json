@@ -225,7 +225,6 @@
     "fileTooLarge": "El archivo supera los 25 MB.",
     "broken": "Entrada dañada. No se puede abrir.",
     "failed": "No ha funcionado. Vuelve a intentarlo, por favor.",
-    "rotationTooLarge": "Esta caja fuerte tiene demasiadas entradas para renovar sus claves en un solo paso. Ponte en contacto con el soporte.",
     "noFingerprint": "Compara primero el código de seguridad con la persona.",
     "memberNoKeys": "Esta persona aún no ha configurado una caja fuerte.",
     "trustees": "Elige de 2 a 10 personas distintas y cuántas de ellas hacen falta (al menos 2).",
@@ -268,8 +267,8 @@
   },
   "rotation": {
     "reading": "Se renuevan las claves de esta caja fuerte: leyendo entradas …",
-    "encrypting": "Se renuevan las claves de esta caja fuerte: cifrando de nuevo {count} entradas …",
     "writing": "Se renuevan las claves de esta caja fuerte: guardando …",
+    "reencrypting": "{done} de {total} entradas actualizadas",
     "done": "Las claves de la caja fuerte se han renovado."
   },
   "leaver": {

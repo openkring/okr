@@ -23,7 +23,7 @@ vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
 import { inject } from '@angular/core';
 import { VaultBackupKeyModel, VaultModel, VaultShareModel } from '@okr/shared-models';
 import {
-  nextUpdatedAt, VAULT_REENCRYPT_MAX_ITEMS, VaultEpochConflictError, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService, VAULT_MEMBERS_WAIT_MS, VAULT_ROTATION_MAX_WRITES,
+  nextUpdatedAt, VAULT_REENCRYPT_MAX_BYTES, VAULT_REENCRYPT_MAX_ITEMS, VaultEpochConflictError, VaultMembersTimeoutError, VaultService, VAULT_MEMBERS_WAIT_MS,
 } from './vault.service';
 
 type Write = { op: 'set' | 'update' | 'delete'; path: string; data?: Record<string, unknown> };
@@ -166,42 +166,6 @@ describe('VaultService epoch guards', () => {
   });
   afterEach(() => vi.clearAllMocks());
 
-  it('rotate aborts when the vault is no longer at expectedEpoch', async () => {
-    await expect(svc.service.rotate('v1', 2, { items: [], readCiphertexts: {}, shares: { p1: share(3) }, hasRecoveryShare: false, expectedUpdatedAt: U0 })).rejects.toBeInstanceOf(VaultEpochConflictError);
-    expect(svc.txWrites).toEqual([]);
-  });
-
-  it('rotate raises the epoch, writes the shares and the items in one transaction', async () => {
-    await svc.service.rotate('v1', 3, {
-      items: [{ okey: 'i1', update: { ciphertext: 'c', iv: 'i', keyEpoch: 4 } }],
-      readCiphertexts: { i1: 'old' },
-      shares: { p1: share(4), _recovery: share(4) },
-      hasRecoveryShare: true,
-      expectedUpdatedAt: U0,
-    });
-    expect(svc.txWrites.map((w) => [w.op, w.path])).toEqual([
-      ['update', 'vaults/v1'], ['set', 'vaults/v1/shares/p1'], ['set', 'vaults/v1/shares/_recovery'], ['update', 'vaults/v1/items/i1'],
-    ]);
-    expect(svc.txWrites[0].data).toMatchObject({ keyEpoch: 4, needsRotation: false, hasRecoveryShare: true });
-  });
-
-  it('rotate aborts without a write when an item changed, vanished or was written at the old epoch after it was read', async () => {
-    const rot = (read: string) => ({ items: [{ okey: 'i1', update: { ciphertext: 'c', iv: 'i', keyEpoch: 4 } }], readCiphertexts: { i1: read }, shares: { p1: share(4) }, hasRecoveryShare: false, expectedUpdatedAt: U0 });
-    await expect(svc.service.rotate('v1', 3, rot('older'))).rejects.toBeInstanceOf(VaultItemsChangedError);
-    const gone = makeService({ txVault: { keyEpoch: 3, updatedAt: U0 }, txDocs: { 'vaults/v1/items/i1': undefined as unknown as Record<string, unknown> } });
-    await expect(gone.service.rotate('v1', 3, rot('old'))).rejects.toBeInstanceOf(VaultItemsChangedError);
-    expect(svc.txWrites).toEqual([]);
-    expect(gone.txWrites).toEqual([]);
-  });
-
-  it('rotate refuses up front when it does not fit into one transaction, and when a read item is left out', async () => {
-    const items = Array.from({ length: VAULT_ROTATION_MAX_WRITES }, (_, i) => ({ okey: `i${i}`, update: { ciphertext: 'c', iv: 'i', keyEpoch: 4 } }));
-    const readCiphertexts = Object.fromEntries(items.map((it) => [it.okey, 'old']));
-    await expect(svc.service.rotate('v1', 3, { items, readCiphertexts, shares: { p1: share(4) }, hasRecoveryShare: false, expectedUpdatedAt: U0 })).rejects.toBeInstanceOf(VaultRotationTooLargeError);
-    await expect(svc.service.rotate('v1', 3, { items: [], readCiphertexts: { i1: 'old' }, shares: { p1: share(4) }, hasRecoveryShare: false, expectedUpdatedAt: U0 })).rejects.toThrow('every read item');
-    expect(svc.fs.runTransactionWithRetry).not.toHaveBeenCalled();
-  });
-
   it('saveItem refuses ciphertext at an epoch the vault has left', async () => {
     await expect(svc.service.saveItem('v1', 'i1', { ciphertext: 'c', iv: 'i', keyEpoch: 2 }, 'p1', false)).rejects.toBeInstanceOf(VaultEpochConflictError);
     expect(svc.txWrites).toEqual([]);
@@ -226,18 +190,6 @@ describe('VaultService epoch guards', () => {
     expect(nextUpdatedAt(undefined, U0)).toBe(U0);
   });
 
-  it('rotate aborts without a write when the vault updatedAt moved since the caller read it (an item was saved, maybe a new one)', async () => {
-    const r = { items: [{ okey: 'i1', update: { ciphertext: 'c', iv: 'i', keyEpoch: 4 } }], readCiphertexts: { i1: 'old' }, shares: { p1: share(4) }, hasRecoveryShare: false };
-    await expect(svc.service.rotate('v1', 3, { ...r, expectedUpdatedAt: '20261204095959' })).rejects.toBeInstanceOf(VaultItemsChangedError);
-    expect(svc.txWrites).toEqual([]);
-    // the race end to end: the rotation read the vault, then another device's saveItem created i9
-    const before = U0;
-    await svc.service.saveItem('v1', 'i9', { ciphertext: 'c', iv: 'i', keyEpoch: 3 }, 'p2', true);
-    const bumped = svc.txWrites[0].data?.['updatedAt'] as string;
-    const after = makeService({ txVault: { keyEpoch: 3, tenants: ['scs'], updatedAt: bumped }, txDocs: { 'vaults/v1/items/i1': { ciphertext: 'old', keyEpoch: 3 } } });
-    await expect(after.service.rotate('v1', 3, { ...r, expectedUpdatedAt: before })).rejects.toBeInstanceOf(VaultItemsChangedError);
-    expect(after.txWrites).toEqual([]);
-  });
 });
 
 describe('VaultService.readBackupKey', () => {
@@ -337,20 +289,45 @@ describe('VaultService §15 data access', () => {
       { okey: 'a', readCiphertext: 'old-a', update: enc(2) },
       { okey: 'b', readCiphertext: 'old-b', update: enc(2) },
     ]);
-    expect(r).toEqual({ written: 1, skipped: 1 });
+    expect(r).toEqual({ written: 1, skipped: 1, deferred: [], tooLarge: [] });
     expect(txWrites).toHaveLength(1);
     expect(txWrites[0].data).toEqual({ ciphertext: 'ct2', iv: 'iv2', keyEpoch: 2 });
   });
 
   it('reencryptBatch skips an item already at the epoch', async () => {
     const { service } = makeService({ txVault: { keyEpoch: 2 }, txDocs: { 'vaults/v1/items/a': { ciphertext: 'x', keyEpoch: 2 } } });
-    expect(await service.reencryptBatch('v1', 2, [{ okey: 'a', readCiphertext: 'x', update: enc(2) }])).toEqual({ written: 0, skipped: 1 });
+    expect(await service.reencryptBatch('v1', 2, [{ okey: 'a', readCiphertext: 'x', update: enc(2) }])).toEqual({ written: 0, skipped: 1, deferred: [], tooLarge: [] });
   });
 
-  it('reencryptBatch refuses 401 updates', async () => {
-    const { service } = makeService({ txVault: { keyEpoch: 2 } });
+  it('reencryptBatch trims 401 updates to 400; the last one is deferred to the next batch', async () => {
     const many = Array.from({ length: VAULT_REENCRYPT_MAX_ITEMS + 1 }, (_, i) => ({ okey: `i${i}`, readCiphertext: 'x', update: enc(2) }));
-    await expect(service.reencryptBatch('v1', 2, many)).rejects.toBeInstanceOf(VaultRotationTooLargeError);
+    const txDocs = Object.fromEntries(many.map((u) => [`vaults/v1/items/${u.okey}`, { ciphertext: 'x', keyEpoch: 1 }]));
+    const { service, txWrites } = makeService({ txVault: { keyEpoch: 2 }, txDocs });
+    expect(await service.reencryptBatch('v1', 2, many)).toEqual({ written: 400, skipped: 0, deferred: ['i400'], tooLarge: [] });
+    expect(txWrites).toHaveLength(400);
+  });
+
+  it('reencryptBatch trims a batch to VAULT_REENCRYPT_MAX_BYTES instead of refusing it; the rest is deferred', async () => {
+    expect(VAULT_REENCRYPT_MAX_BYTES).toBe(9 * 1024 * 1024);
+    const big = (okey: string) => ({ okey, readCiphertext: 'x', update: { ciphertext: 'c'.repeat(4 * 1024 * 1024), iv: 'iv', keyEpoch: 2 } });
+    const updates = [big('a'), big('b'), big('c')];
+    const txDocs = Object.fromEntries(updates.map((u) => [`vaults/v1/items/${u.okey}`, { ciphertext: 'x', keyEpoch: 1 }]));
+    const { service, txWrites } = makeService({ txVault: { keyEpoch: 2 }, txDocs });
+    expect(await service.reencryptBatch('v1', 2, updates)).toEqual({ written: 2, skipped: 0, deferred: ['c'], tooLarge: [] });
+    expect(txWrites.map((w) => w.path)).toEqual(['vaults/v1/items/a', 'vaults/v1/items/b']);
+  });
+
+  it('reencryptBatch skips and reports a single item over the cap, so a loop cannot spin on it', async () => {
+    const huge = { okey: 'h', readCiphertext: 'x', update: { ciphertext: 'c'.repeat(VAULT_REENCRYPT_MAX_BYTES), iv: 'iv', keyEpoch: 2 } };
+    const small = { okey: 's', readCiphertext: 'x', update: enc(2) };
+    const txDocs = { 'vaults/v1/items/h': { ciphertext: 'x', keyEpoch: 1 }, 'vaults/v1/items/s': { ciphertext: 'x', keyEpoch: 1 } };
+    const { service, txWrites } = makeService({ txVault: { keyEpoch: 2 }, txDocs });
+    expect(await service.reencryptBatch('v1', 2, [huge, small])).toEqual({ written: 1, skipped: 0, deferred: [], tooLarge: ['h'] });
+    expect(txWrites.map((w) => w.path)).toEqual(['vaults/v1/items/s']);
+    // only the oversized item: nothing is written, the caller stops on «wrote nothing»
+    const alone = makeService({ txVault: { keyEpoch: 2 }, txDocs });
+    expect(await alone.service.reencryptBatch('v1', 2, [huge])).toEqual({ written: 0, skipped: 0, deferred: [], tooLarge: ['h'] });
+    expect(alone.fs.runTransactionWithRetry).not.toHaveBeenCalled();
   });
 
   it('reencryptBatch aborts on another epoch', async () => {

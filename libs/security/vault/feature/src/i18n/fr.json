@@ -225,7 +225,6 @@
     "fileTooLarge": "Le fichier dépasse 25 Mo.",
     "broken": "Élément endommagé. Il ne peut pas être ouvert.",
     "failed": "Cela n'a pas fonctionné. Réessaie s'il te plaît.",
-    "rotationTooLarge": "Ce coffre-fort contient trop d'entrées pour renouveler ses clés en une seule étape. Merci de contacter le support.",
     "noFingerprint": "Compare d'abord le code de sécurité avec la personne.",
     "memberNoKeys": "Cette personne n'a pas encore configuré de coffre-fort.",
     "trustees": "Choisis 2 à 10 personnes différentes et combien d’entre elles il faut (au moins 2).",
@@ -268,8 +267,8 @@
   },
   "rotation": {
     "reading": "Les clés de ce coffre-fort sont renouvelées : lecture des entrées …",
-    "encrypting": "Les clés de ce coffre-fort sont renouvelées : {count} entrées sont chiffrées à nouveau …",
     "writing": "Les clés de ce coffre-fort sont renouvelées : enregistrement …",
+    "reencrypting": "{done} entrées sur {total} mises à jour",
     "done": "Les clés du coffre-fort sont renouvelées."
   },
   "leaver": {
