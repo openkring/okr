@@ -625,7 +625,25 @@ service cloud.firestore {
       allow update: if tenantUpdateNoForeignAdd() && !request.resource.data.keys().hasAny(['favEmail', 'favPhone']);
       allow delete: if tenantDelete();
     }
-    match /resources/{id}       { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
+    // A marketplace item (spec 1.183 §6.9, D11) is resources/<listing okey> of type 'marketplace': only the
+    // listing's author or a board admin writes it, it keeps its type and the listing's tenants, and only the
+    // listing trigger deletes it. Every other resource keeps the generic tenant rule.
+    function isMarketplaceItemWrite() {
+      return request.resource.data.get('type', '') == 'marketplace'
+        || (resource != null && resource.data.get('type', '') == 'marketplace');
+    }
+    function marketplaceItemWriteOk(id) {
+      let listing = get(/databases/$(database)/documents/marketplace-listings/$(id));
+      return listing != null && listing.data.get('resourceKey', '') == id
+        && isListingAuthorOrBoardAdmin(listing.data, callerPersonKey())
+        && request.resource.data.type == 'marketplace'
+        && request.resource.data.tenants == listing.data.tenants;
+    }
+    match /resources/{id} {
+      allow read: if tenantRead();
+      allow create, update: if tenantCreateOrDetach() && (!isMarketplaceItemWrite() || marketplaceItemWriteOk(id));
+      allow delete: if tenantDelete() && resource.data.get('type', '') != 'marketplace';
+    }
 
     // ============================================================================
     //  Users — own doc, with role/tenant/personKey escalation blocked. (C-1)
@@ -1337,8 +1355,10 @@ service cloud.firestore {
     }
     // Create: as the caller, with at least the board's postingRole, visibility/tenants copied from the
     // board, never a commentCount, and a start state the board allows.
-    function listingCreateOk(d, board, pk) {
+    // resourceKey (D11): '' or the listing's own id (its own item); only a board admin links a club resource.
+    function listingCreateOk(d, board, pk, id) {
       return pk != '' && d.authorKey == pk
+        && (d.get('resourceKey', '') in ['', id] || isMarketplaceBoardAdmin(board))
         && hasRoleAtLeast(board.postingRole)
         && d.visibility == board.visibility && d.tenants == board.tenants
         && board.get('directions', ['offer']).hasAny([d.get('direction', 'offer')])
@@ -1355,6 +1375,8 @@ service cloud.firestore {
     }
     function listingUpdateOkFor(changed, pk) {
       return !changed.hasAny(['authorKey', 'boardKey', 'visibility', 'tenants', 'commentCount'])
+        && (!changed.hasAny(['resourceKey']) || request.resource.data.get('resourceKey', '') in ['', resource.id]
+            || isMarketplaceBoardAdminOf(resource.data.boardKey))
         && ((pk != '' && resource.data.authorKey == pk
              && resource.data.get('isArchived', false) == false
              && (request.resource.data.state != resource.data.state || !changed.hasAny(['openedAt', 'createdAt']))
@@ -1401,7 +1423,7 @@ service cloud.firestore {
     match /marketplace-listings/{id} {
       allow read: if tenantRead() && (resource == null || listingVisible(resource.data, callerPersonKey()));
       allow create: if tenantCreate() && isDocKey(request.resource.data.boardKey)
-        && listingCreateOk(request.resource.data, marketplaceBoard(request.resource.data.boardKey), callerPersonKey());
+        && listingCreateOk(request.resource.data, marketplaceBoard(request.resource.data.boardKey), callerPersonKey(), id);
       allow update: if tenantUpdate() && listingUpdateOk(callerPersonKey());
       // Only a draft is ever deleted (ListingService.remove); everything else is archived.
       allow delete: if tenantDelete() && resource.data.state == 'draft' && isListingAuthorOrBoardAdmin(resource.data, callerPersonKey());

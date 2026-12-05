@@ -1,4 +1,4 @@
-// scripts/marketplace-rules-matrix.mjs — the marketplace rules matrix R1–R33 (spec 1.183 §9,
+// scripts/marketplace-rules-matrix.mjs — the marketplace rules matrix R1–R45 (spec 1.183 §9,
 // planning/reference/marketplace-rules-matrix.md) plus the client queries that must stay provable.
 //
 //   pnpm rules:marketplace     # starts a throwaway Firestore emulator with firestore.rules and runs this
@@ -86,6 +86,10 @@ const SEED = {
   'marketplace-listings/lNoMail': listing({ boardKey: 'bNoMail' }),
   'marketplace-listings/lBroker': listing({ boardKey: 'bBroker' }),
   'marketplace-listings/lOther': listing({ authorKey: 'pOther' }),
+  'marketplace-listings/lMine': listing({ authorKey: 'pMember', resourceKey: 'lMine' }),
+  'marketplace-listings/lFresh': listing({ authorKey: 'pMember', resourceKey: 'lFresh' }),
+  'resources/lMine': { name: 'Ruderboot', type: 'marketplace', subType: '', usage: '', brand: 'Empacher', tenants: T, isArchived: false },
+  'resources/rBoat': { name: 'Seeclub 1', type: 'rboat', subType: 'b1x', usage: '', tenants: T, isArchived: false },
   'marketplace-listings/lOpen/private/placement': { takerKey: 'pMember', tenants: T },
   'comments/cOther': { parentKey: 'listing.lOpen', authorKey: 'pOther', description: 'Frage', tenants: T, isArchived: false },
   'comments/cMember': { parentKey: 'listing.lOpen', authorKey: 'pMember', description: 'Meine Frage', tenants: T, isArchived: false },
@@ -109,6 +113,7 @@ const inquiry = (o) => ({
   channel: 'dm', message: 'Ist das noch zu haben?', state: 'new', isArchived: false, ...o,
 });
 const sub = (o) => ({ personKey: 'pMember', boardKey: 'bOpen', directions: ['offer'], categoryKeys: [], tenants: T, isArchived: false, ...o });
+const item = (o) => ({ name: 'Ruderboot', type: 'marketplace', subType: '', usage: '', brand: 'Empacher', tenants: T, isArchived: false, ...o });
 const comment = (o) => ({ parentKey: 'listing.lOpen', authorKey: 'pMember', description: 'Frage', tenants: T, isArchived: false, ...o });
 
 // ---- cases: [row, label, expected 'allow'|'deny', fn] --------------------------------------
@@ -185,6 +190,25 @@ const C = [
   ['R32', 'request on offers-only board', 'deny', () => create('uMember', L + 'new3', listing({ authorKey: 'pMember', boardKey: 'bOffers', direction: 'request', state: 'draft' }))],
   ['R32b', 'request on board without directions (legacy = offers)', 'deny', () => create('uMember', L + 'new3', listing({ authorKey: 'pMember', direction: 'request', state: 'draft' }))],
   ['R33', 'request on board with both directions', 'allow', () => create('uMember', L + 'new3', listing({ authorKey: 'pMember', boardKey: 'bBoth', direction: 'request', state: 'draft' }))],
+  // D11 (spec §6.9): the listing's item is resources/<listing okey>, written by the author or a board admin only
+  ['R34', 'author creates own item resources/<listing okey>', 'allow', () => create('uMember', 'resources/lFresh', item({}))],
+  ['R35', 'other member creates someone else\'s item', 'deny', () => create('uOther', 'resources/lFresh', item({}))],
+  ['R35b', 'other member updates someone else\'s item', 'deny', () => set('uOther', 'resources/lMine', item({ brand: 'Stämpfli' }))],
+  ['R35c', 'author updates own item (control)', 'allow', () => set('uMember', 'resources/lMine', item({ brand: 'Stämpfli' }))],
+  ['R36', 'marketplace item without a listing', 'deny', () => create('uMember', 'resources/rnd1', item({}))],
+  ['R37', 'author turns own item into an rboat', 'deny', () => set('uMember', 'resources/lMine', item({ type: 'rboat' }))],
+  ['R37b', 'item with tenants other than the listing\'s', 'deny', () => create('uMember', 'resources/lFresh', item({ tenants: ['scs', 'kring'] }))],
+  ['R38', 'other member updates item, type unchanged', 'deny', () => set('uOther', 'resources/lMine', item({ name: 'Anders' }))],
+  ['R38b', 'board admin updates the item', 'allow', () => set('uGroupAdmin', 'resources/lMine', item({ brand: 'Filippi' }))],
+  ['R39', 'author deletes own item (only the trigger deletes)', 'deny', () => del('uMember', 'resources/lMine')],
+  ['R40', 'author links own listing to a club resource', 'deny', () => set('uMember', L + 'lMine', { ...S(L + 'lMine'), resourceKey: 'rBoat' })],
+  ['R40b', 'author clears resourceKey (control)', 'allow', () => set('uMember', L + 'lMine', { ...S(L + 'lMine'), resourceKey: '' })],
+  ['R41', 'board admin links listing to a club resource', 'allow', () => set('uGroupAdmin', L + 'lMine', { ...S(L + 'lMine'), resourceKey: 'rBoat' })],
+  ['R42', 'member creates a generic rboat resource (generic rule unchanged)', 'allow', () => create('uMember', 'resources/rnd2', { name: 'Neu', type: 'rboat', subType: 'b1x', usage: '', tenants: T, isArchived: false })],
+  ['R43', 'other member reads the item', 'allow', () => get('uOther', 'resources/lMine')],
+  ['R44', 'member creates listing with resourceKey = own id', 'allow', () => create('uMember', L + 'L2', listing({ authorKey: 'pMember', state: 'draft', resourceKey: 'L2' }))],
+  ['R45', 'member creates listing linked to a club resource', 'deny', () => create('uMember', L + 'L3', listing({ authorKey: 'pMember', state: 'draft', resourceKey: 'rBoat' }))],
+  ['R45b', 'board admin creates listing linked to a club resource', 'allow', () => create('uGroupAdmin', L + 'L3', listing({ authorKey: 'pGA', state: 'draft', resourceKey: 'rBoat' }))],
 ];
 
 let fail = 0;
@@ -215,6 +239,7 @@ const cases=[
  ['boards (system query, tenants)','uMember',q('marketplace-boards',[f('tenants','ARRAY_CONTAINS_ANY',['scs','system'])],['name','ASCENDING']),'allow'],
  ['my subscription on board (readMine)','uMember',{structuredQuery:{from:[{collectionId:'marketplace-subscriptions'}],where:{compositeFilter:{op:'AND',filters:[f('tenants','ARRAY_CONTAINS','scs'),f('personKey','EQUAL','pMember'),f('boardKey','EQUAL','bOpen')]}}}},'allow'],
  ['all subscriptions on board, member (control)','uMember',{structuredQuery:{from:[{collectionId:'marketplace-subscriptions'}],where:{compositeFilter:{op:'AND',filters:[f('tenants','ARRAY_CONTAINS','scs'),f('boardKey','EQUAL','bOpen')]}}}},'deny'],
+ ['resources by tenant (item included)','uOther',q('resources',[]),'allow'],
  ['comments on listing','uMember',q('comments',[f('parentKey','EQUAL','listing.lOpen')]),'allow'],
 ];
 await reseed();
