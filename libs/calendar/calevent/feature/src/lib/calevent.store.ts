@@ -6,17 +6,16 @@ import { Router } from '@angular/router';
 import { addMonths, format } from 'date-fns';
 import { deleteField, doc, updateDoc, WriteBatch } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { from, firstValueFrom, map, of } from 'rxjs';
+import { combineLatest, from, firstValueFrom, map, of } from 'rxjs';
 
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, Attendee, AvatarInfo, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CalEventModelName, CategoryListModel, CourseModel, GroupModel, InvitationCollection, InvitationModel, TrainerAgreementModel, WorkEntryModel } from '@okr/shared-models';
-import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterDate, isAfterOrEqualDate, isInRollingWindow, nameMatches, pad, prettyFormatDate, getCaleventLastDay, shiftCaleventEndDate, publicAppOrigin, removeKeyFromOkrModel, warn, YEAR_ROLLING_WINDOW, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
+import { addDuration, calculateRecurringDates, chipMatches, compareDate, DateFormat, debugListLoaded, extractSecondPartOfOptionalTupel, generateRandomString, getAttendee, getAvatarInfoForCurrentUser, getDayDiff, getArchiveInclusiveQuery, getFullName, getSystemQuery, getTodayStr, fill, isCalendarPublic, isAfterOrEqualDate, nameMatches, pad, prettyFormatDate, shiftCaleventEndDate, publicAppOrigin, removeKeyFromOkrModel, warn, chatBlockedAlertMessage, isChatBlockedError, hasRole } from '@okr/shared-util-core';
 import { canOpenGroupChat, groupChatRoomParam } from '@okr/subject-group-util';
 import { confirm, copyToClipboardDeferred, error, lazyService, navigateByUrl, notify, okrPrompt, showToast } from '@okr/shared-util-angular';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
 import { getInvitationIndex, type InviteGuestFormData, type InviteGuestI18n, type InvitePersonsFormData, type InvitePersonsI18n } from '@okr/relationship-invitation-util';
-import { yearMatches } from '@okr/shared-categories';
 import { MAX_DATES_PER_SERIES } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -26,7 +25,7 @@ import { LocationService } from '@okr/location-data-access';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 import { AliasMintService } from '@okr/system-alias-data-access';
 import { SeenService } from '@okr/user-data-access';
-import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy } from '@okr/calendar-calevent-util';
+import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange } from '@okr/calendar-calevent-util';
 import { RegressionSelectionModal, showCalEventInfo } from '@okr/calendar-calevent-ui';
 import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
@@ -49,37 +48,30 @@ const PUBLIC_CALEVENTS_CF_URL = 'https://europe-west6-bkaiser-org.cloudfunctions
 export type CalEventState = {
   calendarName: string; // all, my, or specific calendar name, tbd: my_pkey (for another user)
   scheduleSeriesId: string;
-  maxEvents: number | undefined; // max events to show, undefined means all
-  showPastEvents: boolean; // whether to show past events
+  /** the dates on screen (1.197): one listener per month of it, plus the month before */
+  range: CaleventRange;
+  /** load the whole collection instead of the range (only yearly-events: anniversaries across all years) */
+  loadAll: boolean;
   /** admin-only: include archived events in the list, to find debris left by a delete-and-recreate */
   showArchived: boolean;
-  showUpcomingEvents: boolean; // whether to show upcoming events
-  // an offset to calculate the start date
-  // example: -30 = always starting one month in the history
-  // example: 0 = today
-  startDaysOffset: number;
 
   //filters
   searchTerm: string;
   selectedTag: string;
   selectedCategory: string;
-  selectedYear: number;
 };
 
 export const initialState: CalEventState = {
   calendarName: '',
   scheduleSeriesId: '',
-  maxEvents: undefined,
-  showPastEvents: false,
+  range: defaultListRange(),
+  loadAll: false,
   showArchived: false,
-  showUpcomingEvents: true,
-  startDaysOffset: -30,
 
   // filters
   searchTerm: '',
   selectedTag: '',
   selectedCategory: 'all',
-  selectedYear: YEAR_ROLLING_WINDOW   // default: last month + next three months, so the turn of the year never hides upcoming events
 };
 
 /**
@@ -178,10 +170,6 @@ export const CalEventStore = signalStore(
   withComputed((state) => {
     return {
       seenCounts: computed(() => toSeenCounts(state.seenResource.value() ?? [])),
-      // `startDaysOffset` is signed: negative reaches into the past, positive into the future,
-      // and 0 is today. `addDuration` expresses all three directly — the previous three-branch
-      // form only existed to route the negative case through `subDuration`, which used to add.
-      startDate: computed(() => addDuration(getTodayStr(), { days: state.startDaysOffset() }))
     }
   }),
   
@@ -223,7 +211,8 @@ export const CalEventStore = signalStore(
       params: () => ({
         calendarName: store.calendarName(),
         calendarsOfCurrentUser: store.calendarsForCurrentUserResource.value() ?? [],
-        selectedYear: store.selectedYear(),
+        range: store.range(),
+        loadAll: store.loadAll(),
         showArchived: store.showArchived(),
         personKey: store.appStore.currentUser()?.personKey ?? '',
         invitedEventKeys: (store.invitationsForCurrentUserResource.value() ?? []).map(inv => inv.caleventKey)
@@ -239,26 +228,28 @@ export const CalEventStore = signalStore(
           // with the model defaults so the list code sees complete events
           return from(fetch(url)
             .then(r => r.ok ? r.json() as Promise<Partial<CalEventModel>[]> : [])
-            .then(list => list.map(e => ({ ...new CalEventModel(tenantId), ...e }) as CalEventModel)));
+            .then(list => list.map(e => ({ ...new CalEventModel(tenantId), ...e }) as CalEventModel))
+            .then(list => params.loadAll ? list : list.filter(e => overlapsRange(e, params.range))));
         }
         // 'Archivierte anzeigen' drops the isArchived filter from the QUERY, not from a
         // client-side predicate: an archived event is never fetched otherwise.
         const query = params.showArchived
           ? getArchiveInclusiveQuery(store.appStore.env.tenantId)
           : getSystemQuery(store.appStore.env.tenantId);
-        const allEvents$ = store.appStore.firestoreService.searchData<CalEventModel>(CalEventCollection, query, 'startDate', 'asc');
-        const maxEvents = store.maxEvents();
-        const yearFilterActive = params.selectedYear !== new Date().getFullYear();
-        const rollingWindow = params.selectedYear === YEAR_ROLLING_WINDOW;
-        return allEvents$.pipe(
+        const fs = store.appStore.firestoreService;
+        // 1.197: one listener per month of the range plus the month before it (multi-day events).
+        // FirestoreService caches each month query and keeps it 30 s after the last unsubscribe.
+        const events$ = params.loadAll
+          ? fs.searchData<CalEventModel>(CalEventCollection, query, 'startDate', 'asc')
+          : combineLatest(monthsToLoad(params.range).map(month =>
+              fs.searchData<CalEventModel>(CalEventCollection, [...query, ...monthQuery(month)], 'startDate', 'asc')))
+              .pipe(map(mergeMonthSnapshots));
+        return events$.pipe(
           map(events => {
             const seen = new Set<string>();
             const result: CalEventModel[] = [];
             for (const e of events) {
-              // Deduplicate by okey (always)
-              if (seen.has(e.okey)) {
-                continue;
-              }
+              if (seen.has(e.okey)) continue;
               // Reach: the owning calendar's members — plus anybody holding an invitation to
               // exactly this occurrence. See isCaleventInView for the whole rule.
               if (!isCaleventInView(e, calName, {
@@ -268,27 +259,10 @@ export const CalEventStore = signalStore(
               })) {
                 continue;
               }
-              // Rolling window (98): applied here, before maxEvents counts, because yearMatches()
-              // lets every sentinel below 1000 pass.
-              if (rollingWindow && !isInRollingWindow(e.startDate, getCaleventLastDay(e))) {
-                continue;
-              }
-              // Filter by showPastEvents/showUpcomingEvents for all calendar types.
-              // Skipped when a year other than the current one is selected (99 = all years,
-              // 98 = rolling window, which brings its own lower bound of one month back):
-              // otherwise this cutoff would drop every past event before yearMatches() ever
-              // runs, making 'Alle Jahre' and any past year silently empty.
-              if (!yearFilterActive) {
-                if (store.showPastEvents() === false && isAfterDate(store.startDate(), e.startDate)) {
-                  continue;
-                }
-                if (store.showUpcomingEvents() === false && isAfterOrEqualDate(e.startDate, store.startDate())) {
-                  continue;
-                }
-              }
+              // the look-back month brings single-day events before the range: drop them
+              if (!params.loadAll && !overlapsRange(e, params.range)) continue;
               seen.add(e.okey);
               result.push(e);
-              if (maxEvents && result.length >= maxEvents) break;
             }
             return result;
           })
@@ -371,7 +345,6 @@ export const CalEventStore = signalStore(
           !calEvent.columnLabel &&
           nameMatches(calEvent.index, state.searchTerm()) &&
           nameMatches(calEvent.type, state.selectedCategory()) &&
-          yearMatches(calEvent.startDate, state.selectedYear()) &&
           chipMatches(calEvent.tags, state.selectedTag()))
       )
     };
@@ -450,8 +423,16 @@ export const CalEventStore = signalStore(
         patchState(store, { selectedTag });
       },
 
-      setSelectedYear(selectedYear: number) {
-        patchState(store, { selectedYear });
+      /** the dates on screen (1.197); the store loads the months of this range */
+      setRange(range: CaleventRange): void {
+        const current = store.range();
+        if (current.from === range.from && current.to === range.to) return;
+        patchState(store, { range });
+      },
+
+      /** load the whole collection (yearly-events) instead of the range */
+      setLoadAll(loadAll: boolean): void {
+        patchState(store, { loadAll });
       },
 
       /**
@@ -461,10 +442,6 @@ export const CalEventStore = signalStore(
        */
       toggleShowArchived(): void {
         patchState(store, { showArchived: !store.showArchived() });
-      },
-
-      setStartDaysOffset(startDaysOffset: number) {
-        patchState(store, { startDaysOffset });
       },
 
       setScheduleSeriesId(seriesId: string): void {

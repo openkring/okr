@@ -15,9 +15,6 @@ import { AvatarDisplay } from '@okr/avatar-ui';
 
 import { CalEventStore } from './calevent.store';
 
-/** Sentinel understood by yearMatches() as "do not filter by year". */
-const ALL_YEARS = 99;
-
 /** The four sortable columns of the list — same interaction as `CalEventList`. */
 type YearlyEventSortField = 'year' | 'responsible' | 'location' | 'description';
 
@@ -202,7 +199,7 @@ export class YearlyEvents {
     // A yearly-events list that shows one year is pointless: the whole screen is the history
     // of the anniversary event across the years. Pin the store's year filter to the
     // 'all years' sentinel (see yearMatches) and offer no year filter in the UI.
-    this.store.setSelectedYear(ALL_YEARS);
+    this.store.setLoadAll(true);
   }
 
   /******************************* actions *************************************** */
