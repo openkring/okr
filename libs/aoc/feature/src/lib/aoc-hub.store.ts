@@ -14,7 +14,7 @@ import { ActivityCollection, ActivityModel, AddressCollection, AddressModel, Okr
   MenuItemModel, OrgCollection, OrgModel, OwnershipCollection, OwnershipModel, PageCollection, PageModel, PersonalRelCollection, PersonalRelModel, PersonCollection,
   PersonModel, ReservationCollection, ReservationModel, SessionCollection, SessionModel, TaskCollection, TransferCollection, UserCollection,
   WorkrelCollection, TaskModel, ResourceModel, ResourceCollection, TransferModel, UserModel, WorkrelModel, GroupModel, CategoryModel,
-  CategoryListModel, DbQuery, ResponsibilityModel, ResponsibilityCollection, IconModel, IconCollection } from '@okr/shared-models';
+  CategoryListModel, DbQuery, ResponsibilityModel, ResponsibilityCollection, IconModel, IconCollection, isMarketplaceItem } from '@okr/shared-models';
 import { fill, getCategoryIndex, getFullName, getSystemQuery, hasRole, logToFindings, ReportFinding } from '@okr/shared-util-core';
 import { resourceParams, showToast } from '@okr/shared-util-angular';
 import { openReport } from '@okr/shared-ui';
@@ -156,9 +156,9 @@ export const AocHubStore = signalStore(
      * @param tenants validates the models to have at least one of these tenants
      * @param tags validates the models to have only these tags
      */
-    const executeValidation = async <T>(collection: string, suite: StaticSuite, tenants: string, tags: string, orderBy = 'name'): Promise<LogInfo[]> => {
+    const executeValidation = async <T>(collection: string, suite: StaticSuite, tenants: string, tags: string, orderBy = 'name', keep: (model: T) => boolean = () => true): Promise<LogInfo[]> => {
       const dbQuery = getSystemQuery(store.appStore.tenantId());
-      const data = await store.appStore.firestoreService.getDataOnce<T>(collection, dbQuery, orderBy, 'asc');
+      const data = (await store.appStore.firestoreService.getDataOnce<T>(collection, dbQuery, orderBy, 'asc')).filter(keep);
       const log: LogInfo[] = [];
       for (const model of data) {
         const okey = (model as { okey: string }).okey;
@@ -188,7 +188,8 @@ export const AocHubStore = signalStore(
         person: () => executeValidation<PersonModel>(PersonCollection, personValidations, tenants, tags('person'), 'lastName'),
         personal_rel: () => executeValidation<PersonalRelModel>(PersonalRelCollection, personalRelValidations, tenants, tags('personal_rel')),
         reservation: () => executeValidation<ReservationModel>(ReservationCollection, reservationValidations, tenants, tags('reservation')),
-        resource: () => executeValidation<ResourceModel>(ResourceCollection, resourceValidations, tenants, tags('resource')),
+        // marketplace items (D11) follow itemValidations, not the resource suite
+        resource: () => executeValidation<ResourceModel>(ResourceCollection, resourceValidations, tenants, tags('resource'), 'name', (r) => !isMarketplaceItem(r)),
         task: () => executeValidation<TaskModel>(TaskCollection, taskValidations, tenants, tags('task'), 'okey'),
         transfer: () => executeValidation<TransferModel>(TransferCollection, transferValidations, tenants, tags('transfer'), 'dateOfTransfer'),
         user: () => executeValidation<UserModel>(UserCollection, userValidations, tenants, tags('user'), 'loginEmail'),
@@ -219,11 +220,11 @@ export const AocHubStore = signalStore(
      *   surface archived documents (the admin address list's archived toggle) — otherwise they
      *   keep a stale index forever and silently drop out of every search.
      */
-    const planIndex = async <T extends OkrModel>(collection: string, generateIndexFn: (model: T) => string, orderBy = 'none', includeArchived = false): Promise<ReindexPlan> => {
+    const planIndex = async <T extends OkrModel>(collection: string, generateIndexFn: (model: T) => string, orderBy = 'none', includeArchived = false, keep: (model: T) => boolean = () => true): Promise<ReindexPlan> => {
       const dbQuery: DbQuery[] = includeArchived
         ? [{ key: 'tenants', operator: 'array-contains', value: store.appStore.tenantId() }]
         : getSystemQuery(store.appStore.tenantId());
-      const data = await store.appStore.firestoreService.getDataOnce<T>(collection, dbQuery, orderBy, 'asc');
+      const data = (await store.appStore.firestoreService.getDataOnce<T>(collection, dbQuery, orderBy, 'asc')).filter(keep);
       const diffs = indexDiffs(data as (T & { index?: string })[], generateIndexFn);
       return { collection, diffs: diffs as ReindexPlan['diffs'] };
     };
@@ -245,7 +246,7 @@ export const AocHubStore = signalStore(
       person: () => planIndex<PersonModel>(PersonCollection, getPersonIndex, 'lastName'),
       personalRel: () => planIndex<PersonalRelModel>(PersonalRelCollection, getPersonalRelIndex),
       reservation: () => planIndex<ReservationModel>(ReservationCollection, getReservationIndex),
-      resource: () => planIndex<ResourceModel>(ResourceCollection, getResourceIndex),
+      resource: () => planIndex<ResourceModel>(ResourceCollection, getResourceIndex, 'none', false, (r) => !isMarketplaceItem(r)),
       task: () => planIndex<TaskModel>(TaskCollection, getTaskIndex),
       transfer: () => planIndex<TransferModel>(TransferCollection, getTransferIndex),
       user: () => planIndex<UserModel>(UserCollection, getUserIndex, 'loginEmail'),

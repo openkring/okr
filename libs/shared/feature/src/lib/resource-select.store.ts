@@ -1,10 +1,11 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { FirestoreService } from '@okr/shared-data-access';
-import { ResourceCollection, ResourceModel, UserModel } from '@okr/shared-models';
+import { ResourceCollection, ResourceModel, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
 import { chipMatches, debugListLoaded, getSystemQuery, nameMatches } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -39,6 +40,7 @@ export const ResourceSelectStore = signalStore(
     resourcesResource: rxResource({
       stream: () => {
         return store.firestoreService.searchData<ResourceModel>(ResourceCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc').pipe(
+          map(withoutMarketplaceItems),
           debugListLoaded('resources (to select)', store.currentUser())
         );
       }

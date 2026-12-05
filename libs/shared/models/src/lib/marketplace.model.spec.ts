@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { ResourceModel } from './resource.model';
+
 import {
   InquiryCollection,
   InquiryModel,
@@ -12,7 +14,7 @@ import {
   MarketplaceBoardModel,
   MarketplaceBoardModelName,
   MarketplaceItemType,
-  isMarketplaceItem,
+  isMarketplaceItem, withoutMarketplaceItems,
 } from './marketplace.model';
 
 describe('ListingModel', () => {
@@ -86,5 +88,13 @@ describe('listing item (D11)', () => {
     expect(isMarketplaceItem({ type: 'marketplace' })).toBe(true);
     expect(isMarketplaceItem({ type: 'rboat' })).toBe(false);
     expect(isMarketplaceItem(undefined)).toBe(false);
+  });
+});
+
+describe('withoutMarketplaceItems', () => {
+  it('drops exactly the marketplace items, keeping the order', () => {
+    const r = (okey: string, type: string) => Object.assign(new ResourceModel('scs'), { okey, type });
+    const list = [r('a', 'rboat'), r('L1', 'marketplace'), r('b', 'key'), r('L2', 'marketplace'), r('c', 'locker')];
+    expect(withoutMarketplaceItems(list).map((x) => x.okey)).toEqual(['a', 'b', 'c']);
   });
 });

@@ -2,13 +2,13 @@ import { computed, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { of, take } from 'rxjs';
+import { map, of, take } from 'rxjs';
 
 import { yearMatches } from '@okr/shared-categories';
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, PersonSelectModal, PersonSelectResult, ResourceSelectModal } from '@okr/shared-feature';
 import { confirm, exportCsv, getExportFileName, lazyService, navigateByUrl, showToast, notify } from '@okr/shared-util-angular';
-import { CalEventCollection, CalEventModel, CategoryListModel, OrgModel, PersonModel, PersonModelName, ReservationModel, ResourceCollection, ResourceModel } from '@okr/shared-models';
+import { CalEventCollection, CalEventModel, CategoryListModel, OrgModel, PersonModel, PersonModelName, ReservationModel, ResourceCollection, ResourceModel, withoutMarketplaceItems } from '@okr/shared-models';
 import { selectDate } from '@okr/shared-ui';
 import { buildExportTable, chipMatches, convertDateFormatToString, DateFormat, debugItemLoaded, debugListLoaded, findByKey, getAvatarInfo, getCategoryIcon, getSystemQuery, getYear, isPerson, isResource, isValidAt, nameMatches, chatBlockedAlertMessage, isChatBlockedError } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
@@ -94,7 +94,8 @@ export const ReservationStore = signalStore(
         currentUser: store.appStore.currentUser()
       }),
       stream: ({ params }) => {
-        const allResources$ = store.firestoreService.searchData<ResourceModel>(ResourceCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc');
+        const allResources$ = store.firestoreService.searchData<ResourceModel>(ResourceCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc')
+          .pipe(map(withoutMarketplaceItems));
         return findByKey<ResourceModel>(allResources$, params.resourceId).pipe(
           debugItemLoaded('ReservationStore.resource', params.currentUser)
         );

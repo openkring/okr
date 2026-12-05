@@ -105,6 +105,10 @@ export const MarketplaceItemType = 'marketplace';
 export function isMarketplaceItem(resource: { type?: string } | undefined): boolean {
   return resource?.type === MarketplaceItemType;
 }
+/** Resource lists leave out the marketplace items (D11): they are shown only on their listing. */
+export function withoutMarketplaceItems<T extends { type?: string }>(resources: T[]): T[] {
+  return resources.filter((r) => !isMarketplaceItem(r));
+}
 
 export const ListingCollection = 'marketplace-listings';
 export const ListingModelName = 'listing';

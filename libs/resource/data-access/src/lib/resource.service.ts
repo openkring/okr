@@ -1,10 +1,10 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { ResourceCollection, ResourceModel, UserModel } from '@okr/shared-models';
+import { ResourceCollection, ResourceModel, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
 
 import { getResourceIndex } from '@okr/resource-util';
@@ -122,6 +122,7 @@ export class ResourceService {
 
   /*-------------------------- LIST / QUERY --------------------------------*/
   public list(orderBy = 'name', sortOrder = 'asc'): Observable<ResourceModel[]> {
-    return this.firestoreService.searchData<ResourceModel>(ResourceCollection, getSystemQuery(this.env.tenantId), orderBy, sortOrder);
+    return this.firestoreService.searchData<ResourceModel>(ResourceCollection, getSystemQuery(this.env.tenantId), orderBy, sortOrder)
+      .pipe(map(withoutMarketplaceItems));
   }
 }

@@ -1,11 +1,12 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { BOAT_SLOT_NO_COLOR, BoatSlotLabel, BoatTargetCollection, BoatTargetModel, DEFAULT_BOAT_SLOT_COLOR, CategoryListModel, ResourceCollection, ResourceModel, ResourceModelName } from '@okr/shared-models';
+import { BOAT_SLOT_NO_COLOR, BoatSlotLabel, BoatTargetCollection, BoatTargetModel, DEFAULT_BOAT_SLOT_COLOR, CategoryListModel, ResourceCollection, ResourceModel, ResourceModelName, withoutMarketplaceItems } from '@okr/shared-models';
 import { buildExportTable, chipMatches, debugItemLoaded, defaultItemName, getYear, getSystemQuery, isResource, nameMatches } from '@okr/shared-util-core';
 import { exportCsv, getExportFileName, showToast } from '@okr/shared-util-angular';
 import { FirestoreService } from '@okr/shared-data-access';
@@ -48,7 +49,8 @@ export const ResourceStore = signalStore(
 
     resourceResource: rxResource({
       stream: () => {
-        return store.firestoreService.searchData<ResourceModel>(ResourceCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc');
+        return store.firestoreService.searchData<ResourceModel>(ResourceCollection, getSystemQuery(store.appStore.tenantId()), 'name', 'asc')
+          .pipe(map(withoutMarketplaceItems));
       }
     }),
     resResource: rxResource({
