@@ -5,16 +5,6 @@ export const UHU_VIDEO_MAX_BYTES = 209715200;
 export const UHU_VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm'] as const;
 export type UhuVideoExtension = (typeof UHU_VIDEO_EXTENSIONS)[number];
 
-/** The signed playback result of an uploaded library video (mirrors `SignedVideo` of the signVideoUrls function). */
-export interface UhuSignedVideo {
-  key: string;
-  path?: string;
-  posterUrl: string;
-  playback: { kind: 'mp4'; url: string };
-  downloadUrl?: string;
-  expires: number;
-}
-
 /** The last extension of a file name, lower-cased, when it is an accepted video type. */
 export function uhuVideoExtension(fileName: string): UhuVideoExtension | undefined {
   const dot = (fileName ?? '').lastIndexOf('.');
