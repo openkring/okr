@@ -182,6 +182,7 @@
   "action_dismiss": "Verwerfen",
   "suggest_others": "Das haben diese Personen auch im Angebot",
   "not_enabled": "Diese Funktion ist in deinem Verein nicht aktiviert.",
+  "own_entries_only": "UHU ist in deinem Verein ausgeschaltet. Hier siehst du nur deine eigenen Beiträge und kannst sie entfernen.",
   "filter_all": "Alle",
   "contact_from_helper": "Kontakt der helfenden Person",
   "notice_hidden": "Ausgeblendet",

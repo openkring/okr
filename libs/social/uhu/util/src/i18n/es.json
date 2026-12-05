@@ -182,6 +182,7 @@
   "action_dismiss": "Descartar",
   "suggest_others": "Estas personas también ayudan con este tema",
   "not_enabled": "Esta función no está activada en tu club.",
+  "own_entries_only": "UHU está desactivado en tu club. Aquí solo ves tus propias aportaciones y puedes retirarlas.",
   "filter_all": "Todos",
   "contact_from_helper": "Contacto de quien te ayuda",
   "notice_hidden": "Oculto",

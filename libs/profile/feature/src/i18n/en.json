@@ -253,6 +253,11 @@
     "error": "The deletion could not be carried out",
     "empty": "We currently hold no data about you that would need deleting."
   },
+  "uhuEntries": {
+    "title": "Your UHU entries",
+    "description": "Your entries in the UHU library. You can remove them there at any time, even if UHU is turned off for your club.",
+    "button": "View entries"
+  },
   "dataClass": {
     "identity": "Details about you",
     "contact": "Contact details",

@@ -253,6 +253,11 @@
     "error": "No se pudo ejecutar la eliminación",
     "empty": "Actualmente no tenemos datos tuyos que haya que eliminar."
   },
+  "uhuEntries": {
+    "title": "Tus aportaciones a UHU",
+    "description": "Tus aportaciones en la biblioteca de UHU. Puedes retirarlas en cualquier momento, aunque UHU esté desactivado en tu club.",
+    "button": "Ver aportaciones"
+  },
   "dataClass": {
     "identity": "Datos sobre ti",
     "contact": "Datos de contacto",

@@ -127,8 +127,12 @@ export const UhuLibraryStore = signalStore(
       params: resourceParams(() => ({ on: store.enabled() && !!store.personKey() })),
       stream: ({ params }) => (params.on ? store.libraryService.listPublished() : of([] as UhuLibraryEntryModel[])),
     }),
+    /**
+     * the author's own entries, also where the club switched UHU off: the rules let the author read them, and the
+     * author may still withdraw or remove them
+     */
     mineResource: rxResource({
-      params: resourceParams(() => ({ personKey: store.enabled() ? store.personKey() : '' })),
+      params: resourceParams(() => ({ personKey: store.personKey() })),
       stream: ({ params }) => (params.personKey ? store.libraryService.listMine(params.personKey) : of([] as UhuLibraryEntryModel[])),
     }),
     /** the person's 1LS helper profile: the publish right and the author name */
@@ -161,7 +165,9 @@ export const UhuLibraryStore = signalStore(
      * non-empty `publishedAt` (a rejected entry keeps its old stamp).
      */
     const rejected = computed(() => mine().filter((e) => e.state === 'draft' && (e.reviewNote ?? '').trim() !== ''));
-    const entriesOfSegment = computed(() => (store.segment() === 'mine' ? mine() : published()));
+    /** with UHU off only the author's own entries are reachable: the segment is «Meine Beiträge» */
+    const activeSegment = computed<UhuLibrarySegment>(() => (store.enabled() ? store.segment() : 'mine'));
+    const entriesOfSegment = computed(() => (activeSegment() === 'mine' ? mine() : published()));
     const visibleEntries = computed(() => sortEntries(
       filterEntries(entriesOfSegment(), {
         topic: store.topicFilter() || undefined,
@@ -174,6 +180,7 @@ export const UhuLibraryStore = signalStore(
     return {
       published,
       mine,
+      activeSegment,
       ownHelper,
       inReview,
       rejected,
@@ -190,7 +197,7 @@ export const UhuLibraryStore = signalStore(
         return (status === 'resolved' || status === 'local') && !!store.personKey();
       }),
       isLoading: computed(() => {
-        const res = store.segment() === 'mine' ? store.mineResource : store.publishedResource;
+        const res = activeSegment() === 'mine' ? store.mineResource : store.publishedResource;
         return res.isLoading() && res.value() === undefined;
       }),
     };

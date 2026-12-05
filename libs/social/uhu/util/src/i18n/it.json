@@ -182,6 +182,7 @@
   "action_dismiss": "Scarta",
   "suggest_others": "Anche queste persone aiutano su questo tema",
   "not_enabled": "Questa funzione non è attiva per il tuo club.",
+  "own_entries_only": "UHU è disattivato per il tuo club. Qui vedi solo i tuoi contributi e puoi rimuoverli.",
   "filter_all": "Tutti",
   "contact_from_helper": "Contatto di chi ti aiuta",
   "notice_hidden": "Nascosto",

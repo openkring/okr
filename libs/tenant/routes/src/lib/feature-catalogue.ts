@@ -236,6 +236,20 @@ const aoc: BlockRoutes = {
     path: 'private/uhu/moderation',
     canActivate: [isAuthenticatedGuard],
     loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuModerationPage),
+  },
+  // UHU help library (spec 1.188 §10): here and not in the `uhu` block for the same reason as the moderation page —
+  // where a club switched UHU off, its authors still reach their OWN entries to withdraw or remove them (the profile's
+  // «Meine Daten» links here). The pages show only those own entries then; the rules are the boundary.
+  {
+    path: 'private/uhu/library',
+    pathMatch: 'full',
+    canActivate: [isAuthenticatedGuard],
+    loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryList),
+  },
+  {
+    path: 'private/uhu/library/:key',
+    canActivate: [isAuthenticatedGuard],
+    loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryEntryPage),
   }],
 };
 
@@ -2018,8 +2032,9 @@ const marketplace: BlockRoutes = {
  *
  * ORDER IN `FEATURE_ROUTES` IS LOAD-BEARING: the block sits before `cms`, else `private/uhu/helpers` would match
  * `cms`'s `private/:id/:contextMenuName`. `uhu/requests/:key` follows `uhu/requests` (both `full`/exact, no clash).
- * The moderation page `private/uhu/moderation` is NOT in this block: it lives in the core `aoc` block so it exists even
- * where UHU is off (the operator moderates every club). The page shows its content to moderators only (`isModerator`).
+ * The moderation page `private/uhu/moderation` and the library pages `private/uhu/library[/:key]` are NOT in this
+ * block: they live in the core `aoc` block so they exist even where UHU is off (the operator moderates every club; an
+ * author keeps their own entries). The moderation page shows its content to moderators only (`isModerator`).
  */
 const uhu: BlockRoutes = {
   id: 'uhu',
@@ -2032,8 +2047,6 @@ const uhu: BlockRoutes = {
         { path: 'uhu/helpers', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuHelperList) },
         { path: 'uhu/requests', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestList) },
         { path: 'uhu/requests/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuRequestPage) },
-        { path: 'uhu/library', pathMatch: 'full', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryList) },
-        { path: 'uhu/library/:key', loadComponent: () => import('@okr/social-uhu-feature').then(m => m.UhuLibraryEntryPage) },
       ],
     },
   ],

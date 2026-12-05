@@ -2171,6 +2171,11 @@ service cloud.firestore {
     }
     // Withdraw (revDSG: a person can always take down their own content): archive and/or published|review → draft,
     // also with an archived profile or UHU switched off. A hidden entry stays hidden but may be archived.
+    // An erased author's entries carry authorPersonKey '': a caller without a person key owns none of them.
+    function uhuIsOwnEntry(author) {
+      let pk = callerPersonKey();
+      return pk != '' && author == pk;
+    }
     function uhuLibraryWithdrawOk() {
       let d = request.resource.data;
       let before = resource.data;
@@ -2189,9 +2194,11 @@ service cloud.firestore {
     // 'uhu'` proves it for a list (writes keep tenants exactly ['uhu']). listPublished carries
     // `state == 'published'` and `isArchived == false`, listMine `authorPersonKey == me`.
     match /uhu-library/{id} {
-      allow read: if (uhuReaderOk() && resource.data.tenants.hasAny(['uhu'])
-                      && ((resource.data.state == 'published' && resource.data.isArchived == false)
-                          || resource.data.authorPersonKey == callerPersonKey()))
+      // The author reads own entries even where the club switched UHU off (no uhuEnabledFor): they stay withdrawable
+      // and archivable (uhuLibraryWithdrawOk needs no feature gate either); reading published entries needs UHU on.
+      allow read: if (resource.data.tenants.hasAny(['uhu'])
+                      && ((uhuReaderOk() && resource.data.state == 'published' && resource.data.isArchived == false)
+                          || (uhuCallerFor(callerTenants()) && uhuIsOwnEntry(resource.data.authorPersonKey))))
                     || isUhuModerator();
       allow create: if uhuLibraryCreateOk(id);
       allow update: if uhuLibraryEditOk(id);

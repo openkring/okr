@@ -253,6 +253,11 @@
     "error": "Non è stato possibile eseguire la cancellazione",
     "empty": "Al momento non conserviamo dati che ti riguardano e che debbano essere cancellati."
   },
+  "uhuEntries": {
+    "title": "I tuoi contributi UHU",
+    "description": "I tuoi contributi nella biblioteca UHU. Puoi rimuoverli in qualsiasi momento, anche se UHU è disattivato per il tuo club.",
+    "button": "Vedi i contributi"
+  },
   "dataClass": {
     "identity": "Dati che ti riguardano",
     "contact": "Dati di contatto",

@@ -1,14 +1,20 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
+import { of } from 'rxjs';
 import {
   IonAccordion, IonButton, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow,
   IonSpinner, IonText, ModalController,
 } from '@ionic/angular';
 
 import { AppStore } from '@okr/shared-feature';
+import { FirestoreService } from '@okr/shared-data-access';
+import { UhuLibraryCollection, UhuLibraryEntryModel } from '@okr/shared-models';
 import { PrivacyRightsService } from '@okr/profile-data-access';
 import { dataProtectionContact, ProfileI18n } from '@okr/profile-util';
 import { acceptPolicyPatch, needsPolicyAcceptance } from '@okr/user-util';
-import { DateFormat, getTodayStr } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, UHU_TENANT } from '@okr/shared-util-core';
+import { resourceParams } from '@okr/shared-util-angular';
 
 import { ProfileStore } from './profile.store';
 
@@ -21,6 +27,11 @@ import { ProfileStore } from './profile.store';
  * plan sketched it: these three controls call Cloud Functions and open a modal, and a `ui`
  * component may not inject a service. `EmailSignatureAccordion` established the same split
  * on this very page — the accordion is a feature component, the dumb form stays dumb.
+ *
+ * «Deine UHU-Beiträge» shows only for a member with library entries: it is the way back to
+ * them when the club has switched UHU off (the library routes are core routes for that reason).
+ * The query uses `FirestoreService` and the shared constants instead of the UHU libs, so the
+ * profile takes on no dependency on them.
  *
  * The privacy preferences (`usage*`) keep their own accordion: those are edited fields
  * governed by the page's change-confirmation, while everything here is an immediate action
@@ -105,6 +116,23 @@ import { ProfileStore } from './profile.store';
           </ion-col>
         </ion-row>
 
+        <!-- own UHU library entries — the way back to them, also with UHU switched off -->
+        @if (uhuEntryCount() > 0) {
+          <ion-row>
+            <ion-col>
+              <ion-item lines="none">
+                <ion-label class="ion-text-wrap">
+                  <h3>{{ i18n().uhuEntries_title() }} ({{ uhuEntryCount() }})</h3>
+                  <p>{{ i18n().uhuEntries_description() }}</p>
+                </ion-label>
+              </ion-item>
+              <ion-item lines="none">
+                <ion-button fill="outline" (click)="openUhuLibrary()">{{ i18n().uhuEntries_button() }}</ion-button>
+              </ion-item>
+            </ion-col>
+          </ion-row>
+        }
+
         <!-- erasure -->
         <ion-row>
           <ion-col>
@@ -139,6 +167,8 @@ export class DataRightsAccordion {
   private readonly modalController = inject(ModalController);
   private readonly appStore = inject(AppStore);
   private readonly store = inject(ProfileStore);
+  private readonly firestoreService = inject(FirestoreService);
+  private readonly router = inject(Router);
 
   public readonly i18n = input.required<ProfileI18n>();
   public readonly color = input('primary');
@@ -175,7 +205,30 @@ export class DataRightsAccordion {
   /** Data protection contact of the tenant; undefined = no line. */
   protected readonly contact = computed(() => dataProtectionContact(this.appStore.appConfig()));
 
+  /** The member's own UHU library entries. A UHU account (marker tenant) has none and the rules
+   * would refuse it, so it never asks. */
+  private readonly uhuEntriesResource = rxResource({
+    params: resourceParams(() => ({
+      personKey: this.appStore.currentUser()?.personKey ?? '',
+      isUhuAccount: this.appStore.tenantId() === UHU_TENANT,
+    })),
+    stream: ({ params }) => (!params.personKey || params.isUhuAccount)
+      ? of([] as UhuLibraryEntryModel[])
+      : this.firestoreService.searchData<UhuLibraryEntryModel>(UhuLibraryCollection, [
+          { key: 'tenants', operator: 'array-contains', value: UHU_TENANT },
+          { key: 'authorPersonKey', operator: '==', value: params.personKey },
+        ], 'none'),
+  });
+
+  protected readonly uhuEntryCount = computed(
+    () => (this.uhuEntriesResource.value() ?? []).filter((entry) => !entry.isArchived).length,
+  );
+
   /******************************* actions *************************************** */
+
+  protected openUhuLibrary(): void {
+    void this.router.navigateByUrl('/private/uhu/library');
+  }
 
   protected async acceptPolicy(): Promise<void> {
     const user = this.appStore.currentUser();

@@ -21,7 +21,9 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
  * «Bibliothek» — route `uhu/library` (spec 1.188 §10): guides and videos of 1LS helpers. Segment «Alle» (published) /
  * «Meine Beiträge» (own entries, drafts and hidden ones with their state); filters: topic, language, kind, text;
  * sort: newest or best; below them «Themen folgen» (one chip per topic for the Monday digest). A tap opens the entry
- * page. «Beitrag schreiben» shows only for a person who may publish.
+ * page. «Beitrag schreiben» shows only for a person who may publish. Where the club switched UHU off, the route still
+ * exists (core block, like the moderation page) and shows the author's own entries only, to withdraw or remove them;
+ * the profile's «Meine Daten» links here.
  */
 @Component({
   selector: 'okr-uhu-library-list',
@@ -36,6 +38,7 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
     .chips { display: flex; flex-wrap: wrap; padding: 4px 8px 0; }
     .card { cursor: pointer; }
     .state { display: block; padding: 0 16px; }
+    .own-only { display: block; padding: 12px 16px 0; }
     .follow { padding: 8px 8px 0; }
     .follow-title { display: block; padding: 0 8px; font-size: 0.85rem; color: var(--ion-color-medium); }
     .follow-hint { display: block; padding: 0 8px 4px; }
@@ -55,12 +58,14 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
           </ion-buttons>
         }
       </ion-toolbar>
-      <ion-toolbar>
-        <ion-segment [value]="store.segment()" (ionChange)="onSegmentChange($event.detail.value)">
-          <ion-segment-button value="all"><ion-label>{{ store.i18n.filter_all() }}</ion-label></ion-segment-button>
-          <ion-segment-button value="mine"><ion-label>{{ store.i18n.entry_mine() }}</ion-label></ion-segment-button>
-        </ion-segment>
-      </ion-toolbar>
+      @if (store.enabled()) {
+        <ion-toolbar>
+          <ion-segment [value]="store.segment()" (ionChange)="onSegmentChange($event.detail.value)">
+            <ion-segment-button value="all"><ion-label>{{ store.i18n.filter_all() }}</ion-label></ion-segment-button>
+            <ion-segment-button value="mine"><ion-label>{{ store.i18n.entry_mine() }}</ion-label></ion-segment-button>
+          </ion-segment>
+        </ion-toolbar>
+      }
       <okr-list-filter
         (searchTermChanged)="store.setSearchTerm($event)"
         [strings]="topicOptions()" [stringLabels]="topicOptionLabels()" stringsName="uhuLibraryTopic" [stringsLabel]="store.i18n.entry_filter_topic()"
@@ -95,18 +100,21 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
           <ion-note class="follow-hint">{{ store.i18n.follow_hint() }}</ion-note>
         </div>
       }
-      @if (!store.enabled()) {
-        <okr-empty-list [message]="store.i18n.not_enabled()" />
-      } @else if (store.isLoading()) {
+      @if (store.isLoading()) {
         <okr-spinner />
+      } @else if (!store.enabled() && store.mine().length === 0) {
+        <okr-empty-list [message]="store.i18n.not_enabled()" />
       } @else if (store.visibleEntries().length === 0) {
         <okr-empty-list [message]="store.i18n.entry_empty()" />
       } @else {
+        @if (!store.enabled()) {
+          <ion-note class="own-only">{{ store.i18n.own_entries_only() }}</ion-note>
+        }
         <ion-grid>
           <ion-row>
             @for (entry of store.visibleEntries(); track entry.okey) {
               <ion-col size="12" size-md="6" size-xl="4">
-                @if (store.segment() === 'mine') {
+                @if (store.activeSegment() === 'mine') {
                   <ion-note class="state">{{ stateLabel(entry) }}</ion-note>
                 }
                 <okr-uhu-library-card class="card"

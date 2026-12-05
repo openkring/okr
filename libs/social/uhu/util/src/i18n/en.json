@@ -182,6 +182,7 @@
   "action_dismiss": "Dismiss",
   "suggest_others": "These people offer help on this topic too",
   "not_enabled": "This feature is not turned on for your club.",
+  "own_entries_only": "UHU is turned off for your club. Here you see only your own entries, and you can remove them.",
   "filter_all": "All",
   "contact_from_helper": "Contact of the helper",
   "notice_hidden": "Hidden",

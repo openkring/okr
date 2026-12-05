@@ -157,6 +157,10 @@ export const PROFILE_I18N_KEYS = {
   export_expires:                  PFX + 'export.expires',
   export_error:                    PFX + 'export.error',
 
+  uhuEntries_title:                PFX + 'uhuEntries.title',
+  uhuEntries_description:          PFX + 'uhuEntries.description',
+  uhuEntries_button:               PFX + 'uhuEntries.button',
+
   erasure_title:                   PFX + 'erasure.title',
   erasure_description:             PFX + 'erasure.description',
   erasure_button:                  PFX + 'erasure.button',

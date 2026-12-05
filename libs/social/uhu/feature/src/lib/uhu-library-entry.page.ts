@@ -22,6 +22,8 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
  * «Zurückgegeben» with the moderator's note.
  * Thanks, average and the published ratings show as on the list card and a helper's profile.
  * An uploaded video is signed only when the reader taps play (click-to-load); a failed sign keeps the play button.
+ * Where the club switched UHU off, the page opens only the author's own entries (to remove them); editing, ratings and
+ * every other entry stay closed.
  */
 @Component({
   selector: 'okr-uhu-library-entry-page',
@@ -46,10 +48,10 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
       </ion-toolbar>
     </ion-header>
     <ion-content>
-      @if (!store.enabled()) {
-        <okr-empty-list [message]="store.i18n.not_enabled()" />
-      } @else if (entryResource.isLoading() && !entry()) {
+      @if ((entryResource.isLoading() && !entry()) || ownOnlyPending()) {
         <okr-spinner />
+      } @else if (!store.enabled() && !entry()) {
+        <okr-empty-list [message]="store.i18n.not_enabled()" />
       } @else if (entry(); as entry) {
         @if (isAuthor() && entry.state !== 'published') {
           <ion-note class="state" [color]="status() === 'rejected' ? 'warning' : undefined">
@@ -118,9 +120,22 @@ export class UhuLibraryEntryPage {
   public readonly key = input<string>();
 
   protected readonly entryResource = rxResource({
-    params: resourceParams(() => ({ key: this.store.enabled() ? this.key() : undefined })),
+    params: resourceParams(() => ({ key: this.readableKey() })),
     stream: ({ params }) => (params.key ? this.store.readEntry(params.key) : of(undefined)),
   });
+  /**
+   * The key to read. Where the club switched UHU off the rules let the author read only own entries, so the page
+   * asks only for a key among them (another entry would be a denied read); with UHU on, any key.
+   */
+  private readonly ownKeys = computed(() => new Set(this.store.mine().map((e) => e.okey)));
+  private readonly readableKey = computed(() => {
+    const key = this.key();
+    if (this.store.enabled()) return key;
+    return key && this.ownKeys().has(key) ? key : undefined;
+  });
+  /** UHU off: the own entries are still loading, so whether the key is one of them is not known yet */
+  protected readonly ownOnlyPending = computed(() => !this.store.enabled() && this.store.mineResource.isLoading()
+    && this.store.mineResource.value() === undefined);
   /** a removed entry is gone for everybody, the author included */
   protected readonly entry = computed(() => {
     const entry = this.entryResource.value();
@@ -132,7 +147,8 @@ export class UhuLibraryEntryPage {
   private readonly ratingsResource = rxResource({
     params: resourceParams(() => {
       const entry = this.entry();
-      return { key: entry && entry.state === 'published' ? entry.okey : undefined };
+      // published ratings are readable only where UHU is on (uhuReaderOk)
+      return { key: entry && entry.state === 'published' && this.store.enabled() ? entry.okey : undefined };
     }),
     stream: ({ params }) => (params.key ? this.store.ratingsFor(params.key) : of([] as UhuRatingModel[])),
   });

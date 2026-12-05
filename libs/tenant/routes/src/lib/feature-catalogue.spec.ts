@@ -55,9 +55,10 @@ describe('one owning block per menu url', () => {
     '/private/marketplace/mine': 'marketplace',
     '/private/uhu': 'uhu',
     '/private/uhu/requests': 'uhu',
-    '/private/uhu/library': 'uhu',
-    // the moderation page is contributed by the core `aoc` block (exists where UHU is off), listed ahead of cms
+    // the moderation and library pages are contributed by the core `aoc` block (they exist where UHU is off:
+    // an author reaches their own entries there), listed ahead of cms
     '/private/uhu/moderation': 'aoc',
+    '/private/uhu/library': 'aoc',
     // subject's `person/:personKey` also matches; `profile` owns its own child of the shared `person` path.
     '/person/profile': 'profile',
   };

@@ -3865,6 +3865,12 @@ def test_uhu_library_club_off_denied():
             and not _uhu_create("uhu-library", "eLO2", uhu_entry(authorPersonKey="pLO"), LO)
             and not _uhu_patch("uhu-library/eLO", {"title": "Neu"}, LO)
             and not _uhu_create("uhu-library", "eUM", uhu_entry(authorPersonKey="pUM"), UM))
+# L8b: in a club with UHU off the author still reads and lists own entries (to withdraw or archive them), nothing else
+def test_uhu_library_club_off_reads_own():
+    return (_uhu_get("uhu-library/eLO", LO) and _uhu_list("uhu-library", lib_mine("pLO"), LO)
+            and not _uhu_get("uhu-library/eLA", LO) and not _uhu_get("uhu-library/eLO", UN)
+            and not _uhu_list("uhu-library", lib_mine("pLA"), LO)
+            and not _uhu_get("uhu-library/eLO", UM))
 # the author archives instead of deleting; un-archiving and deleting are refused
 def test_uhu_library_archive_not_delete():
     return (not req(DELETE, "uhu-library/eArch", token=UA) in (200, 204)

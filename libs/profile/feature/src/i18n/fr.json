@@ -253,6 +253,11 @@
     "error": "La suppression n'a pas pu être effectuée",
     "empty": "Nous ne détenons actuellement aucune donnée te concernant qui devrait être supprimée."
   },
+  "uhuEntries": {
+    "title": "Tes contributions UHU",
+    "description": "Tes contributions dans la bibliothèque UHU. Tu peux les retirer à tout moment, même si UHU est désactivé pour ton club.",
+    "button": "Voir les contributions"
+  },
   "dataClass": {
     "identity": "Informations te concernant",
     "contact": "Coordonnées",

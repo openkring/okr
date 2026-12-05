@@ -763,6 +763,7 @@ describe('subject-data-map — collection names are constants, not literals', ()
     'contactsDavBooks/cards', // contactsDavBooks/{tenantId}/cards/{uid}, the rendered CardDAV book (spec 1.159), no model class
     'uhu-requests/contact', // uhu-requests/{id}/private/contact (UhuRequestContact), a sub-document of a request
     'uhu-requests/helper', // second row on the uhu-requests collection: the subject as the request's helper
+    'uhu-library/ratings', // uhu-ratings + uhu-rating-queue of the subject's own library entries, reached through them
     'emailEvents', // Mailtrap webhook rows (spec 1.142), Admin SDK only; the type lives in functions, not shared-models
     'mailings', // Versand docs (spec 1.145); the type MailingDoc lives in functions, not shared-models
     'newsletterSignups', // pending double-opt-in sign-ups (spec 1.169), Admin SDK only; its type lives in functions, not shared-models

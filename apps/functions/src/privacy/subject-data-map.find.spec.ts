@@ -305,6 +305,7 @@ describe('find() query shapes', () => {
       'websites/publishes': 'publishes', // collection group of the websites publish log
       'uhu-requests/contact': 'uhu-requests', // private/contact of a request, reached through the subject's requests (spec 1.188)
       'uhu-requests/helper': 'uhu-requests', // second row on the same collection: the subject as the request's helper (spec 1.188)
+      'uhu-library/ratings': 'uhu-library', // the ratings of the subject's entries, reached through the entries (spec 1.188)
       'contactsDavBooks/cards': 'contactsDavBooks', // contactsDavBooks/{tenantId}/cards, reached through the tenant's book (spec 1.159)
       'vaults/shares': 'vaults', // vaults/{vaultKey}/shares/{personKey}, reached through the vaults the subject is a member of (spec 1.196)
       'vaultBackupKeys/trusteeShares': 'vaultBackupKeys', // vaultBackupKeys/{tenantId}/trusteeShares/{personKey} (spec 1.196)

@@ -253,6 +253,11 @@
     "error": "Die Löschung konnte nicht ausgeführt werden",
     "empty": "Wir haben zurzeit keine Daten von dir, die gelöscht werden müssten."
   },
+  "uhuEntries": {
+    "title": "Deine UHU-Beiträge",
+    "description": "Deine Beiträge in der UHU-Bibliothek. Du kannst sie dort jederzeit entfernen, auch wenn UHU in deinem Verein ausgeschaltet ist.",
+    "button": "Beiträge ansehen"
+  },
   "dataClass": {
     "identity": "Angaben zu deiner Person",
     "contact": "Kontaktdaten",

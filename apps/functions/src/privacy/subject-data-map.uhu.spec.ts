@@ -7,6 +7,13 @@ import { anonymizePatch } from './erasure-execute';
 const REQUESTS: Record<string, { id: string; tenants: string[]; contact: boolean }[]> = {
   requesterPersonKey: [{ id: 'r1', tenants: ['uhu'], contact: true }, { id: 'r2', tenants: ['other'], contact: true }],
   helperPersonKey: [{ id: 'r3', tenants: ['TENANT-1'], contact: true }, { id: 'r1', tenants: ['uhu'], contact: true }, { id: 'r4', tenants: ['uhu'], contact: false }],
+  // the subject's library entries: e2 lies in another tenant, so its ratings are not the subject's
+  authorPersonKey: [{ id: 'e1', tenants: ['uhu'], contact: false }, { id: 'e2', tenants: ['other'], contact: false }],
+};
+// entry ratings by collection: entryKey → rating ids
+const ENTRY_RATINGS: Record<string, Record<string, string[]>> = {
+  'uhu-ratings': { e1: ['p1', 'p2'], e2: ['p3'] },
+  'uhu-rating-queue': { e1: ['q1'] },
 };
 
 vi.mock('firebase-admin/firestore', () => {
@@ -20,6 +27,11 @@ vi.mock('firebase-admin/firestore', () => {
     where(...a: unknown[]) { return new Q(this.name, [...this.preds, a]); }
     async get() {
       const field = this.preds[0]?.[0] as string;
+      if (field === 'entryKey') {
+        const keys = this.preds[0]?.[2] as string[];
+        const ids = keys.flatMap((k) => ENTRY_RATINGS[this.name]?.[k] ?? []);
+        return { docs: ids.map((id) => ({ id, get: () => undefined, ref: { path: `${this.name}/${id}` } })) };
+      }
       return { docs: (REQUESTS[field] ?? []).map(requestDoc) };
     }
   }
@@ -89,6 +101,15 @@ describe('UHU rows', () => {
     const patch = anonymizePatch(e!, doc, CTX, 'Gelöschtes Mitglied #ab12cd34', '20261215120000');
     expect(patch).toMatchObject({ authorPersonKey: '', authorName: 'Gelöschtes Mitglied #ab12cd34', isArchived: true });
     expect(patch).not.toHaveProperty('title');
+  });
+  it('exports the ratings of the author\'s own entries, published and queued, and keeps them on erasure', async () => {
+    const e = row('uhu-library/ratings');
+    expect(e).toBeDefined();
+    expect(e?.onExport).toBe('full');
+    expect(e?.onErasure).toBe('retain');
+    const docs = await resolveDocs(e!, CTX);
+    // e2 is another tenant's entry: its rating p3 stays out
+    expect(docs.map((d) => d.ref.path).sort()).toEqual(['uhu-rating-queue/q1', 'uhu-ratings/p1', 'uhu-ratings/p2']);
   });
   it('erasure clears videoDocumentKey and archives', () => {
     const e = row('uhu-library');

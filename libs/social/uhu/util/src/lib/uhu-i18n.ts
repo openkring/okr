@@ -131,6 +131,7 @@ export const UHU_I18N_KEYS = {
   action_dismiss: PFX + 'action_dismiss',
   suggest_others: PFX + 'suggest_others',
   not_enabled: PFX + 'not_enabled',
+  own_entries_only: PFX + 'own_entries_only',
   filter_all: PFX + 'filter_all',
   contact_from_helper: PFX + 'contact_from_helper',
   notice_hidden: PFX + 'notice_hidden',

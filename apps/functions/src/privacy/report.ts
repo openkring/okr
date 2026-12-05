@@ -179,6 +179,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   'uhu-ratings': 'UHU-Bewertungen',
   'uhu-rating-queue': 'UHU-Bewertungen (noch nicht veröffentlicht)',
   'uhu-library': 'UHU-Bibliotheksbeiträge',
+  'uhu-library/ratings': 'UHU-Bewertungen deiner Bibliotheksbeiträge',
   'uhu-follows': 'UHU: Themen, denen du folgst',
   'file-transfer-events': 'Dateitransfer-Protokoll',
   // Learning-room ratings (libs/content/learning/util/src/i18n/de.json: "Bewertung"); «Lernräume»

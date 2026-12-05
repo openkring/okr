@@ -2336,6 +2336,31 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     recomputeDerived: () => ({ isArchived: true, videoDocumentKey: '' }),
     retention: CLUB_RECORD,
   },
+  {
+    // The readers' ratings OF the subject's library entries (`entryKey` = the entry's id; `helperKey` stays empty),
+    // published and still queued. They are about the author's work, so the export carries them with the entries.
+    // They name nobody (no rater, no request): on erasure they stay with the archived, pseudonymised entry, as the
+    // `uhu-library` row says. Reached through the author's entries, in the same scope as that row.
+    collection: 'uhu-library/ratings',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-library').where('authorPersonKey', '==', c.personKey),   // the entries; `resolve` reaches their ratings
+    resolve: async (c: SubjectCtx) => {
+      const entries = await db().collection('uhu-library').where('authorPersonKey', '==', c.personKey).get();
+      const keys = entries.docs
+        .filter((doc) => ((doc.get('tenants') as string[] | undefined) ?? []).some((t) => t === 'uhu' || t === c.tenantId))
+        .map((doc) => doc.id);
+      if (keys.length === 0) return [];
+      const snaps = await Promise.all(['uhu-ratings', 'uhu-rating-queue'].flatMap((name) =>
+        chunk(keys).map((part) => db().collection(name).where('entryKey', 'in', part).get())));
+      return snaps.flatMap((snap) => snap.docs);
+    },
+    tenantScope: 'none',
+    onExport: 'full',
+    onErasure: 'retain',
+    retention: CLUB_RECORD,
+  },
 
   {
     // The topics a member follows for the weekly digest (spec 1.188 B5). Document id = `<personKey>`, so `find` is
