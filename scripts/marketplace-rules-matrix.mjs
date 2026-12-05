@@ -1,4 +1,4 @@
-// scripts/marketplace-rules-matrix.mjs — the marketplace rules matrix R1–R27 (spec 1.183 §9,
+// scripts/marketplace-rules-matrix.mjs — the marketplace rules matrix R1–R33 (spec 1.183 §9,
 // planning/reference/marketplace-rules-matrix.md) plus the client queries that must stay provable.
 //
 //   pnpm rules:marketplace     # starts a throwaway Firestore emulator with firestore.rules and runs this
@@ -72,6 +72,10 @@ const SEED = {
   'marketplace-boards/bAppr': board({ requiresApproval: true }),
   'marketplace-boards/bNoMail': board({ allowEmailContact: false }),
   'marketplace-boards/bBroker': board({ contactMode: 'broker' }),
+  'marketplace-boards/bBoth': board({ directions: ['offer', 'request'] }),
+  'marketplace-boards/bOffers': board({ directions: ['offer'] }),
+  'marketplace-subscriptions/sOther': { personKey: 'pOther', boardKey: 'bOpen', directions: ['offer'], categoryKeys: [], tenants: T, isArchived: false },
+  'marketplace-subscriptions/sMember': { personKey: 'pMember', boardKey: 'bOpen', directions: ['offer'], categoryKeys: [], tenants: T, isArchived: false },
   'marketplace-listings/lDraft': listing({ state: 'draft' }),
   'marketplace-listings/lOpen': listing({}),
   'marketplace-listings/lReserved': listing({ state: 'reserved' }),
@@ -104,6 +108,7 @@ const inquiry = (o) => ({
   senderKey: 'pMember', listingAuthorKey: 'pAuthor', listingKey: 'lOpen', boardKey: 'bOpen', tenants: T,
   channel: 'dm', message: 'Ist das noch zu haben?', state: 'new', isArchived: false, ...o,
 });
+const sub = (o) => ({ personKey: 'pMember', boardKey: 'bOpen', directions: ['offer'], categoryKeys: [], tenants: T, isArchived: false, ...o });
 const comment = (o) => ({ parentKey: 'listing.lOpen', authorKey: 'pMember', description: 'Frage', tenants: T, isArchived: false, ...o });
 
 // ---- cases: [row, label, expected 'allow'|'deny', fn] --------------------------------------
@@ -164,6 +169,19 @@ const C = [
   ['R27b', 'email inquiry on broker board', 'deny', () => create('uMember', 'marketplace-inquiries/n1', inquiry({ listingKey: 'lBroker', boardKey: 'bBroker', channel: 'email' }))],
   ['R27c', 'dm inquiry on allowEmailContact:false board', 'allow', () => create('uMember', 'marketplace-inquiries/n1', inquiry({ listingKey: 'lNoMail', boardKey: 'bNoMail', channel: 'dm' }))],
   ['R27d', 'email inquiry on open direct board (control)', 'allow', () => create('uMember', 'marketplace-inquiries/n1', inquiry({ channel: 'email' }))],
+  // phase B (B1): subscriptions are owner-only; requests only on boards that take them
+  ['R28', 'member creates own subscription', 'allow', () => create('uMember', 'marketplace-subscriptions/n1', sub({}))],
+  ['R28b', 'subscription with tenants ≠ board', 'deny', () => create('uMember', 'marketplace-subscriptions/n1', sub({ tenants: ['scs', 'kring'] }))],
+  ['R29', 'subscription for another personKey', 'deny', () => create('uMember', 'marketplace-subscriptions/n1', sub({ personKey: 'pOther' }))],
+  ['R30', 'member reads other\'s subscription', 'deny', () => get('uMember', 'marketplace-subscriptions/sOther')],
+  ['R30c', 'member reads own subscription (control)', 'allow', () => get('uMember', 'marketplace-subscriptions/sMember')],
+  ['R31', 'owner changes subscription boardKey', 'deny', () => set('uMember', 'marketplace-subscriptions/sMember', { ...S('marketplace-subscriptions/sMember'), boardKey: 'bBoth' })],
+  ['R31c', 'owner changes directions (control)', 'allow', () => set('uMember', 'marketplace-subscriptions/sMember', { ...S('marketplace-subscriptions/sMember'), directions: ['offer', 'request'] })],
+  ['R31d', 'owner deletes own subscription', 'allow', () => del('uMember', 'marketplace-subscriptions/sMember')],
+  ['R31e', 'member deletes other\'s subscription', 'deny', () => del('uMember', 'marketplace-subscriptions/sOther')],
+  ['R32', 'request on offers-only board', 'deny', () => create('uMember', L + 'new3', listing({ authorKey: 'pMember', boardKey: 'bOffers', direction: 'request', state: 'draft' }))],
+  ['R32b', 'request on board without directions (legacy = offers)', 'deny', () => create('uMember', L + 'new3', listing({ authorKey: 'pMember', direction: 'request', state: 'draft' }))],
+  ['R33', 'request on board with both directions', 'allow', () => create('uMember', L + 'new3', listing({ authorKey: 'pMember', boardKey: 'bBoth', direction: 'request', state: 'draft' }))],
 ];
 
 let fail = 0;
@@ -192,6 +210,8 @@ const cases=[
  ['inquiries for listing, author','uAuthor',q('marketplace-inquiries',[f('listingKey','EQUAL','lOpen'),f('listingAuthorKey','EQUAL','pAuthor')]),'allow'],
  ['inquiries for listing, tenant admin','uTenantAdmin',q('marketplace-inquiries',[f('listingKey','EQUAL','lOpen'),f('listingAuthorKey','EQUAL','pAuthor')]),'allow'],
  ['boards (system query, tenants)','uMember',q('marketplace-boards',[f('tenants','ARRAY_CONTAINS_ANY',['scs','system'])],['name','ASCENDING']),'allow'],
+ ['my subscription on board (readMine)','uMember',{structuredQuery:{from:[{collectionId:'marketplace-subscriptions'}],where:{compositeFilter:{op:'AND',filters:[f('tenants','ARRAY_CONTAINS','scs'),f('personKey','EQUAL','pMember'),f('boardKey','EQUAL','bOpen')]}}}},'allow'],
+ ['all subscriptions on board, member (control)','uMember',{structuredQuery:{from:[{collectionId:'marketplace-subscriptions'}],where:{compositeFilter:{op:'AND',filters:[f('tenants','ARRAY_CONTAINS','scs'),f('boardKey','EQUAL','bOpen')]}}}},'deny'],
  ['comments on listing','uMember',q('comments',[f('parentKey','EQUAL','listing.lOpen')]),'allow'],
 ];
 await reseed();

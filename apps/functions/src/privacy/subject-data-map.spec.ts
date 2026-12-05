@@ -260,11 +260,12 @@ describe('SUBJECT_DATA_MAP — tiers and tenant-exit disposition', () => {
     // copies made for them — owned via `track.personKey`, voluntary, not the club's Logbuch record.
     // `diarySources` joined 2026-11-04 (1.77 §12): one owner's pull settings, the same owner-locked shape as `diaries`.
     // `news-subscriptions` joined 2026-11-08 (NewsCenter): a member's own channel picks, doc id = uid — owner-locked and voluntary.
+    // `marketplace-subscriptions` joined 2026-12-05 (1.183 phase B): a member's own «neue Inserate» picks — owner-locked, voluntary, the news-subscriptions shape.
     // `newsletterSubscriptions` / `newsletterSignups` joined 2026-11-21 (1.169): a newsletter subscription rests on double-opt-in consent alone and is withdrawable at any time; a pending sign-up is not even confirmed.
     // `carddavTokens` joined 2026-11-15 (1.159): an admin's own app password for the CardDAV mirror — voluntary, revocable at any time.
     // `mandates` joined 2026-11-26 (1.180): a Vollmacht is given voluntarily and revocable at any time; it names grantor and grantee and leaves with either.
     // `userKeys` / `vaults` joined 2026-12-04 (1.196): a person's own vault keys and personal vault — set up voluntarily, owner-locked.
-    expect(SUBJECT_DATA_MAP.filter((e) => e.tier === 'T2').map((e) => e.collection)).toEqual(['avatars', 'newsletterSubscriptions', 'newsletterSignups', 'prospects', 'mandates', 'trips/tracker', 'diaries', 'diaryAlbums', 'diarySources', 'diaryImports', 'hearingQuizResults', 'chatReminders', 'ratings', 'news-subscriptions', 'carddavTokens', 'userKeys', 'vaults']);
+    expect(SUBJECT_DATA_MAP.filter((e) => e.tier === 'T2').map((e) => e.collection)).toEqual(['avatars', 'newsletterSubscriptions', 'newsletterSignups', 'prospects', 'mandates', 'trips/tracker', 'diaries', 'diaryAlbums', 'diarySources', 'diaryImports', 'hearingQuizResults', 'chatReminders', 'ratings', 'news-subscriptions', 'marketplace-subscriptions', 'carddavTokens', 'userKeys', 'vaults']);
   });
 
   it('names consent, not the membership, as the basis of a newsletter subscription', () => {

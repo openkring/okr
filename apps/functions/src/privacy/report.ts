@@ -170,6 +170,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   'news-channel-requests': 'NewsCenter-Kanalwünsche',
   'marketplace-listings': 'Marktplatz-Inserate',
   'marketplace-inquiries': 'Marktplatz-Anfragen',
+  'marketplace-subscriptions': 'Marktplatz-Benachrichtigungen',
   'uhu-helpers': 'UHU-Helferprofil', // spec 1.188
   'uhu-requests': 'UHU-Hilfsanfragen',
   'uhu-requests/helper': 'UHU-Hilfsanfragen, bei denen du hilfst',

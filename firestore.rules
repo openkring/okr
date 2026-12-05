@@ -1341,6 +1341,7 @@ service cloud.firestore {
       return pk != '' && d.authorKey == pk
         && hasRoleAtLeast(board.postingRole)
         && d.visibility == board.visibility && d.tenants == board.tenants
+        && board.get('directions', ['offer']).hasAny([d.get('direction', 'offer')])
         && d.get('commentCount', 0) == 0
         && (d.state == 'draft' || d.state == (board.get('requiresApproval', false) == true ? 'submitted' : 'open'));
     }
@@ -1421,6 +1422,17 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'forwardedAt', 'isArchived'])
         && isMarketplaceBoardAdminOf(resource.data.boardKey);
       allow delete: if false;
+    }
+    // A member's «neue Inserate» on one board (phase B, owner decision B1): only the subscriber reads and writes
+    // it; the board must belong to the same tenant. onListingWritten reads them with the Admin SDK.
+    match /marketplace-subscriptions/{id} {
+      allow read: if tenantRead() && (resource == null || resource.data.personKey == callerPersonKey());
+      allow create: if tenantCreate() && callerPersonKey() != '' && request.resource.data.personKey == callerPersonKey()
+        && isDocKey(request.resource.data.boardKey)
+        && marketplaceBoard(request.resource.data.boardKey).tenants == request.resource.data.tenants;
+      allow update: if tenantUpdate() && callerPersonKey() != '' && resource.data.personKey == callerPersonKey()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['personKey', 'boardKey', 'tenants']);
+      allow delete: if tenantDelete() && callerPersonKey() != '' && resource.data.personKey == callerPersonKey();
     }
     // diaries + diaryImports (diary-import feature, 2026-08): a diary entry/run is authored by
     // exactly ONE person, identified by their Firebase Auth uid on `authorKey` — NOT their

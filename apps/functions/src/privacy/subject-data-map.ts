@@ -2179,6 +2179,19 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     },
     retention: CLUB_RECORD,
   },
+  {
+    // Marktplatz «neue Inserate» (1.183 phase B): which boards, directions and categories the member wants to hear
+    // about. Preferences only, like news-subscriptions; deleted outright.
+    collection: 'marketplace-subscriptions',
+    dataClass: 'content',
+    tier: 'T2',
+    onTenantExit: 'delete',
+    find: (c: SubjectCtx) => db().collection('marketplace-subscriptions').where('personKey', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: KEEP_WHILE_MEMBER,
+  },
 
   // ─────────────────────────── Users help users (spec 1.188 §13/§14) ───────────────────────────
   {
