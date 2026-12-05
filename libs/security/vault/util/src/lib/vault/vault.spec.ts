@@ -2,13 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { VaultItemModel, VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
 import { generateIdentityKeyPair, unwrapWith } from '../crypto/ecies';
 import { importAesKey, seal } from '../crypto/aead';
-import { utf8, vaultAad } from '../crypto/encoding';
+import { fromB64, toB64, utf8, vaultAad } from '../crypto/encoding';
 import { VaultCryptoError } from '../crypto/errors';
 import { createAccountKeys } from '../keys/account-keys';
 import { ITEM_FIELDS, type VaultItemPayload, type VaultItemType } from './item-types';
 import { decryptItem, encryptItem } from './items';
-import { rotateItems } from './rotation';
-import { createVaultKey, grantRecoveryShare, grantShare, openShare, shareSigningBytes, vaultKeyConfirmedByItems } from './vault-keys';
+import { reencryptItems, reencryptPlan, rotateItems, VAULT_REENCRYPT_BATCH } from './rotation';
+import {
+  createVaultKey,
+  grantRecoveryShare,
+  grantShare,
+  openPreviousKeys,
+  openShare,
+  sealPreviousKeys,
+  shareSigningBytes,
+  VAULT_MAX_PREVIOUS_KEYS,
+  vaultKeyConfirmedByItems,
+} from './vault-keys';
 
 const T = 't1';
 const V = 'v1';
@@ -225,5 +235,105 @@ describe('F3 — previousKeys on a share', () => {
     await expect(openShare({ ...open, share })).resolves.toBeTruthy();
     expect((await grantRecoveryShare({ ...grant, backupPublicKey, backupKeyId: 'b1', previousKeys: chain })).previousKeys).toEqual(chain);
     expect((await grantShare(grant)).previousKeys).toBeUndefined();
+  });
+});
+
+describe('§15.6 — previous-key chain and resumable re-encryption', () => {
+  const ctx = base;
+  const k1 = createVaultKey();
+  const k2 = createVaultKey();
+  const k3 = createVaultKey();
+  const flip = (b64: string) => {
+    const b = fromB64(b64);
+    b[0] ^= 1;
+    return toB64(b);
+  };
+  const item = async (key: Uint8Array, okey: string, keyEpoch: number) => ({
+    ...new VaultItemModel(T),
+    ...(await encryptItem(key, payload('note'), { ...base, itemKey: okey, keyEpoch })),
+    okey,
+  });
+
+  it('limits are the spec values', () => {
+    expect(VAULT_MAX_PREVIOUS_KEYS).toBe(20);
+    expect(VAULT_REENCRYPT_BATCH).toBe(400);
+  });
+
+  it('sealPreviousKeys → openPreviousKeys round trip over two rotations', async () => {
+    const c2 = await sealPreviousKeys({ newKey: k2, newEpoch: 2, oldKey: k1, oldEpoch: 1, oldChain: new Map(), ...ctx });
+    const c3 = await sealPreviousKeys({ newKey: k3, newEpoch: 3, oldKey: k2, oldEpoch: 2, oldChain: await openPreviousKeys({ vaultKey: k2, keyEpoch: 2, chain: c2, ...ctx }), ...ctx });
+    expect(c3.map((e) => e.keyEpoch)).toEqual([2, 1]);
+    const m = await openPreviousKeys({ vaultKey: k3, keyEpoch: 3, chain: c3, ...ctx });
+    expect([...m.keys()]).toEqual([2, 1]);
+    expect(m.get(1)).toEqual(k1);
+    expect(m.get(2)).toEqual(k2);
+  });
+
+  it('an absent chain opens to an empty map', async () => {
+    expect((await openPreviousKeys({ vaultKey: k2, keyEpoch: 2, chain: undefined, ...ctx })).size).toBe(0);
+  });
+
+  it('a chain entry moved to another vault or epoch, or tampered with, is skipped', async () => {
+    const c2 = await sealPreviousKeys({ newKey: k2, newEpoch: 2, oldKey: k1, oldEpoch: 1, oldChain: new Map(), ...ctx });
+    expect((await openPreviousKeys({ vaultKey: k2, keyEpoch: 2, chain: c2, ...ctx, vaultDocKey: 'other' })).size).toBe(0);
+    expect((await openPreviousKeys({ vaultKey: k2, keyEpoch: 3, chain: c2, ...ctx })).size).toBe(0);
+    expect((await openPreviousKeys({ vaultKey: k2, keyEpoch: 2, chain: [{ ...c2[0], keyEpoch: 0 }], ...ctx })).size).toBe(0);
+    expect((await openPreviousKeys({ vaultKey: k2, keyEpoch: 2, chain: [{ ...c2[0], box: { ...c2[0].box, ct: flip(c2[0].box.ct) } }], ...ctx })).size).toBe(0);
+  });
+
+  it('an entry at or above the current epoch is skipped', async () => {
+    const c2 = await sealPreviousKeys({ newKey: k2, newEpoch: 2, oldKey: k1, oldEpoch: 1, oldChain: new Map(), ...ctx });
+    expect((await openPreviousKeys({ vaultKey: k2, keyEpoch: 2, chain: [{ ...c2[0], keyEpoch: 2 }], ...ctx })).size).toBe(0);
+  });
+
+  it('more than 20 previous keys is refused', async () => {
+    const oldChain = new Map(Array.from({ length: 20 }, (_, i) => [i + 1, createVaultKey()] as [number, Uint8Array]));
+    await expectKind(sealPreviousKeys({ newKey: k3, newEpoch: 22, oldKey: k2, oldEpoch: 21, oldChain, ...ctx }), 'format');
+  });
+
+  it('exactly 20 previous keys is accepted', async () => {
+    const oldChain = new Map(Array.from({ length: 19 }, (_, i) => [i + 1, createVaultKey()] as [number, Uint8Array]));
+    expect(await sealPreviousKeys({ newKey: k3, newEpoch: 21, oldKey: k2, oldEpoch: 20, oldChain, ...ctx })).toHaveLength(20);
+  });
+
+  it('reencryptPlan: older epochs only, newest first, capped', () => {
+    expect(reencryptPlan([{ okey: 'a', keyEpoch: 1, updatedAt: '1' }, { okey: 'b', keyEpoch: 2, updatedAt: '3' }, { okey: 'c', keyEpoch: 1, updatedAt: '2' }], 2, 1)).toEqual(['c']);
+    expect(reencryptPlan([{ okey: 'a', keyEpoch: 1, updatedAt: '1' }, { okey: 'b', keyEpoch: 2, updatedAt: '3' }, { okey: 'c', keyEpoch: 1, updatedAt: '2' }], 2)).toEqual(['c', 'a']);
+  });
+
+  it('reencryptPlan caps at 400 by default', () => {
+    const items = Array.from({ length: 450 }, (_, i) => ({ okey: 'i' + i, keyEpoch: 1, updatedAt: String(i).padStart(4, '0') }));
+    const plan = reencryptPlan(items, 2);
+    expect(plan).toHaveLength(400);
+    expect(plan[0]).toBe('i449');
+  });
+
+  it('reencryptItems re-encrypts items of two old epochs and reports a broken one', async () => {
+    const i1 = await item(k1, 'i1', 1);
+    const i2 = await item(k2, 'i2', 2);
+    const broken = { ...(await item(k1, 'x', 1)), okey: 'broken' };
+    const r = await reencryptItems({ keys: new Map([[1, k1], [2, k2]]), newKey: k3, newEpoch: 3, items: [i1, i2, broken], ...ctx });
+    expect(r.updates.map((u) => u.update.keyEpoch)).toEqual([3, 3]);
+    expect(r.updates.map((u) => u.okey)).toEqual(['i1', 'i2']);
+    expect(r.updates[0].readCiphertext).toBe(i1.ciphertext);
+    expect(r.failed).toEqual([broken.okey]);
+    expect((await decryptItem(k3, r.updates[1].update, { ...base, itemKey: 'i2', keyEpoch: 3 })).notes).toBe('Käse');
+  });
+
+  it('reencryptItems reports an item whose epoch key is missing', async () => {
+    const i1 = await item(k1, 'i1', 1);
+    const r = await reencryptItems({ keys: new Map(), newKey: k3, newEpoch: 3, items: [i1], ...ctx });
+    expect(r).toEqual({ updates: [], failed: ['i1'] });
+  });
+
+  it('a sealed chain survives grantShare and opens with the share key', async () => {
+    const granter = (await createAccountKeys()).keyset;
+    const alice = (await createAccountKeys()).keyset;
+    const grant = { recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', ...base };
+    const open = { me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 2 };
+    const chain = await sealPreviousKeys({ newKey: k2, newEpoch: 2, oldKey: k1, oldEpoch: 1, oldChain: new Map(), ...ctx });
+    const share = await grantShare({ ...grant, vaultKey: k2, keyEpoch: 2, previousKeys: chain });
+    const opened = await openShare({ ...open, share });
+    expect((await openPreviousKeys({ vaultKey: opened, keyEpoch: 2, chain: share.previousKeys, ...ctx })).get(1)).toEqual(k1);
   });
 });

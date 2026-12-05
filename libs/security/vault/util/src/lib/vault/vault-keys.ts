@@ -1,6 +1,6 @@
 import type { VaultPreviousKey, VaultShareModel, WrappedKey } from '@okr/shared-models';
 import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
-import { randomKey } from '../crypto/aead';
+import { importAesKey, open, randomKey, seal } from '../crypto/aead';
 import { unwrapWith, wrapTo } from '../crypto/ecies';
 import { utf8, vaultAad } from '../crypto/encoding';
 import { VaultCryptoError } from '../crypto/errors';
@@ -132,4 +132,65 @@ export async function vaultKeyConfirmedByItems(
 ): Promise<boolean> {
   if (!items.some((it) => it.keyEpoch === ctx.keyEpoch)) return false;
   return vaultKeyOpensAnItem(vaultKey, items, ctx);
+}
+
+/** §15.6: at most this many earlier vault keys travel on a share (`previousKeys`). */
+export const VAULT_MAX_PREVIOUS_KEYS = 20;
+
+const previousKeyAad = (tenantId: string, vaultDocKey: string, epoch: number, keyEpoch: number) =>
+  vaultAad({ tenantId, vaultKey: vaultDocKey, slot: 'prev:' + epoch, keyEpoch });
+
+/**
+ * §15.6 rotation: seals the old vault key and every key of the old chain under the new vault key (AES-GCM, AAD
+ * binds tenant, vault, the sealed epoch and the new epoch), newest epoch first. The chain goes onto every share of
+ * the new epoch (`previousKeys`). More than `VAULT_MAX_PREVIOUS_KEYS` entries, or an epoch not below the new one,
+ * is refused with 'format'.
+ */
+export async function sealPreviousKeys(a: {
+  newKey: Uint8Array;
+  newEpoch: number;
+  oldKey: Uint8Array;
+  oldEpoch: number;
+  oldChain: Map<number, Uint8Array>;
+  tenantId: string;
+  vaultDocKey: string;
+}): Promise<VaultPreviousKey[]> {
+  const keys = new Map(a.oldChain);
+  keys.set(a.oldEpoch, a.oldKey);
+  if (keys.size > VAULT_MAX_PREVIOUS_KEYS) throw new VaultCryptoError('format', 'too many previous vault keys');
+  const epochs = [...keys.keys()].sort((x, y) => y - x);
+  if (epochs.some((e) => !Number.isInteger(e) || e >= a.newEpoch)) throw new VaultCryptoError('format', 'previous epoch not below the new one');
+  const key = await importAesKey(a.newKey);
+  const chain: VaultPreviousKey[] = [];
+  for (const epoch of epochs) {
+    const box = await seal(key, keys.get(epoch) as Uint8Array, previousKeyAad(a.tenantId, a.vaultDocKey, epoch, a.newEpoch));
+    chain.push({ keyEpoch: epoch, box });
+  }
+  return chain;
+}
+
+/**
+ * Opens a share's `previousKeys` chain with the current vault key. An entry at or above the current epoch, or one
+ * that fails to open (moved, tampered with), is skipped: the items of that epoch then show as damaged.
+ */
+export async function openPreviousKeys(a: {
+  vaultKey: Uint8Array;
+  keyEpoch: number;
+  chain: VaultPreviousKey[] | undefined;
+  tenantId: string;
+  vaultDocKey: string;
+}): Promise<Map<number, Uint8Array>> {
+  const out = new Map<number, Uint8Array>();
+  if (!a.chain?.length) return out;
+  const key = await importAesKey(a.vaultKey);
+  for (const entry of a.chain) {
+    if (entry.keyEpoch >= a.keyEpoch || out.has(entry.keyEpoch)) continue;
+    try {
+      const raw = await open(key, entry.box, previousKeyAad(a.tenantId, a.vaultDocKey, entry.keyEpoch, a.keyEpoch));
+      if (raw.length === 32) out.set(entry.keyEpoch, raw);
+    } catch {
+      // skipped: the items of this epoch show as damaged
+    }
+  }
+  return out;
 }
