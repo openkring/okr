@@ -48,6 +48,9 @@ service firebase.storage {
         && request.resource.contentType == 'image/jpeg'
         && request.resource.size < 512 * 1024;
     }
+    // UHU library videos (spec 1.188 B4, uhu/library/<entryKey>/<uuid>.<ext>): no match on purpose. The only
+    // writer is prepareUhuEntryVideoUpload's signed URL (Admin SDK, bypasses rules); readers get a signed URL
+    // from signUhuEntryVideo. The catch-all below denies every client read and write under uhu/.
     match /{all=**} {
       allow read, write: if false;
     }

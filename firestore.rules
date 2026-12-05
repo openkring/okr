@@ -2103,8 +2103,18 @@ service cloud.firestore {
     function uhuIsStamp(v) {
       return v is string && v.matches('[0-9]{14}');
     }
-    // The checks create and update share on the new doc; `ts` / `pk` are bound once by the caller.
-    function uhuLibraryAuthorOk(d, ts, pk) {
+    // An uploaded video (1.188 B4) lies in the entry's OWN folder of the private bucket: '' or exactly
+    // uhu/library/<id>/<uuid>.(mp4|mov|webm), like isUhuEntryVideoPath (@okr/social-uhu-util). Split, not a regex
+    // built from `id`: no other entry's folder, no '..' segment, no regex characters from the id. signUhuEntryVideo
+    // repeats the check before it signs anything.
+    function uhuVideoPathOk(v, id) {
+      let parts = v.split('/');
+      return v == '' || (parts.size() == 4 && parts[0] == 'uhu' && parts[1] == 'library' && parts[2] == id
+                         && parts[3].matches('[0-9a-f-]{36}[.](mp4|mov|webm)'));
+    }
+    // The checks create and update share on the new doc; `ts` / `pk` are bound once by the caller, `id` is the
+    // document's own id.
+    function uhuLibraryAuthorOk(d, ts, pk, id) {
       let h = get(/databases/$(database)/documents/uhu-helpers/$(pk)).data;
       return uhuCallerFor(ts) && uhuEnabledFor(ts) && pk != '' && d.authorPersonKey == pk
              && h.level == '1ls' && h.get('isArchived', false) == false && d.authorName == h.displayName
@@ -2115,21 +2125,22 @@ service cloud.firestore {
              && isUhuShared(d) && d.state in ['draft', 'review'] && d.price == 0
              && d.allowKringReuse is bool && uhuIsStamp(d.createdAt) && uhuIsStamp(d.updatedAt)
              && d.title is string && d.title.size() <= 80 && d.summary is string && d.summary.size() <= 300
-             && d.body is string && d.body.size() <= 20000 && d.videoUrl is string && d.videoUrl.size() <= 500;
+             && d.body is string && d.body.size() <= 20000 && d.videoUrl is string && d.videoUrl.size() <= 500
+             && d.videoDocumentKey is string && uhuVideoPathOk(d.videoDocumentKey, id);
     }
-    function uhuLibraryCreateOk() {
+    function uhuLibraryCreateOk(id) {
       let d = request.resource.data;
-      return uhuLibraryAuthorOk(d, callerTenants(), callerPersonKey()) && uhuCountersZero(d)
+      return uhuLibraryAuthorOk(d, callerTenants(), callerPersonKey(), id) && uhuCountersZero(d)
              && d.isArchived == false && d.publishedAt == '' && d.get('reviewNote', '') == '';
     }
     // Full edit: neither side 'hidden'; author, createdAt, counters, publishedAt and reviewNote as stored (get(…, '')
     // so a legacy doc without reviewNote passes with the model default ''); isArchived unchanged or false → true;
     // a published entry goes back to 'review'. `pk` is the caller, bound by uhuLibraryEditOk.
-    function uhuLibraryUpdateOk(pk) {
+    function uhuLibraryUpdateOk(pk, id) {
       let d = request.resource.data;
       let before = resource.data;
       return before.state != 'hidden'
-             && uhuLibraryAuthorOk(d, callerTenants(), pk)
+             && uhuLibraryAuthorOk(d, callerTenants(), pk, id)
              && !d.diff(before).affectedKeys().hasAny(['authorPersonKey', 'createdAt', 'thanksCount',
                   'ratingCount', 'ratingSum', 'publishedAt'])
              && d.get('reviewNote', '') == before.get('reviewNote', '')
@@ -2147,9 +2158,9 @@ service cloud.firestore {
              && uhuIsStamp(d.updatedAt);
     }
     // Every update is by the stored author: a withdraw, or a full edit under the create checks.
-    function uhuLibraryEditOk() {
+    function uhuLibraryEditOk(id) {
       let pk = callerPersonKey();
-      return pk != '' && resource.data.authorPersonKey == pk && (uhuLibraryWithdrawOk() || uhuLibraryUpdateOk(pk));
+      return pk != '' && resource.data.authorPersonKey == pk && (uhuLibraryWithdrawOk() || uhuLibraryUpdateOk(pk, id));
     }
     // Read: a published, non-archived entry by every UHU reader; anything else by its author only; any entry by
     // a moderator (isUhuModerator: moderation §16, the review queue `state == 'review'`). `hasAny(['uhu'])` rather than isUhuShared so that `tenants array-contains
@@ -2160,9 +2171,25 @@ service cloud.firestore {
                       && ((resource.data.state == 'published' && resource.data.isArchived == false)
                           || resource.data.authorPersonKey == callerPersonKey()))
                     || isUhuModerator();
-      allow create: if uhuLibraryCreateOk();
-      allow update: if uhuLibraryEditOk();
+      allow create: if uhuLibraryCreateOk(id);
+      allow update: if uhuLibraryEditOk(id);
       allow delete: if false;
+    }
+    // Followed topics (1.188 B5; matrix rows F1–F4): uhu-follows/<personKey>, a 1LS doc (tenants exactly ['uhu'])
+    // read and written only by that person; the Monday digest (morningJobs job uhuDigest, Admin SDK) reads them
+    // all. Writing needs UHU on in the caller's club; reading and deleting do not (revDSG: a person can always
+    // remove it). At most 20 topics (UHU_FOLLOW_TOPICS_MAX); rules cannot loop over a list, so the element type
+    // stays the client's concern.
+    function uhuFollowWriteOk(pk) {
+      let d = request.resource.data;
+      let ts = callerTenants();
+      return pk != '' && pk == callerPersonKey() && uhuCallerFor(ts) && uhuEnabledFor(ts)
+             && d.keys().hasOnly(['tenants', 'topicKeys', 'updatedAt']) && d.tenants == ['uhu']
+             && d.topicKeys is list && d.topicKeys.size() <= 20 && uhuIsStamp(d.updatedAt);
+    }
+    match /uhu-follows/{pk} {
+      allow read, delete: if userExists() && pk != '' && pk == callerPersonKey();
+      allow create, update: if uhuFollowWriteOk(pk);
     }
     // Functions-only (Admin SDK): pending ratings and the «already rated» marks.
     match /uhu-rating-queue/{id} { allow read, write: if false; }

@@ -142,6 +142,9 @@ write_cases = [
     ("uidA create outside album -> DENY",              False, "tenant/t1/section/s1/v.mp4", A),
     ("uidA create into private exports -> DENY",       False, "tenant/t1/private/exports/uidA/x.zip", A),
     ("uidA create unknown prefix -> DENY",             False, "random/v.mp4", A),
+    # 1.188 B4: UHU library videos arrive only via prepareUhuEntryVideoUpload's signed URL (pinning: the
+    # catch-all already denies it)
+    ("uidA create uhu library video -> DENY",          False, "uhu/library/e1/0f8fad5b-d9cb-469f-a165-70867728950e.mp4", A),
 ]
 # delete: denied -> 403
 delete_cases = [

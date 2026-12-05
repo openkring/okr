@@ -4011,6 +4011,68 @@ def test_uhu_m6_partner_mark_function_only():
             and _uhu_patch("uhu-helpers/pUMP", {"intro": "Ich helfe gern.", "partnerKey": "prt1", "partnerName": "Partner AG"}, UMP)
             and _uhu_patch("uhu-helpers/pUA", {"intro": "Ich helfe gern, ohne Partner."}, UA))    # legacy doc without the fields
 
+# ---- 1.188 B4/B5: uploaded library videos and followed topics (matrix rows V1–V2, F1–F4) ----
+# V1: videoDocumentKey is '' or exactly uhu/library/<the entry's own id>/<uuid>.(mp4|mov|webm) — never another
+# entry's folder, a '..' segment, another prefix, another extension or a name without the uuid.
+VID_UUID = "0f8fad5b-d9cb-469f-a165-70867728950e"
+seed("uhu-library/eVDraft", uhu_entry(kind="video"))
+def test_uhu_library_video_path_bound_to_entry():
+    v = lambda path: uhu_entry(kind="video", videoDocumentKey=path)
+    return (_uhu_create("uhu-library", "eV1", v(f"uhu/library/eV1/{VID_UUID}.mp4"), UA)
+            and _uhu_create("uhu-library", "eV2", v(f"uhu/library/eV2/{VID_UUID}.webm"), UA)
+            and _uhu_create("uhu-library", "eV3", v(""), UA)
+            and not _uhu_create("uhu-library", "eV4", v(f"uhu/library/eOther/{VID_UUID}.mp4"), UA)
+            and not _uhu_create("uhu-library", "eV5", v(f"uhu/library/../{VID_UUID}.mp4"), UA)
+            and not _uhu_create("uhu-library", "eV6", v(f"uhu/library/eV6/../ePub/{VID_UUID}.mp4"), UA)
+            and not _uhu_create("uhu-library", "eV7", v("tenant/ua/finance/x.pdf"), UA)
+            and not _uhu_create("uhu-library", "eV8", v(f"uhu/library/eV8/{VID_UUID}.avi"), UA)
+            and not _uhu_create("uhu-library", "eV9", v("uhu/library/eV9/video.mp4"), UA)
+            and not _uhu_create("uhu-library", "eV10", v(f"uhu/library/eV10/{VID_UUID}.mp4.exe"), UA)
+            and not _uhu_create("uhu-library", "eV11", v(f"/uhu/library/eV11/{VID_UUID}.mp4"), UA)
+            and not _uhu_create("uhu-library", "eV12", v(5), UA)
+            and _uhu_patch("uhu-library/eVDraft", {"videoDocumentKey": f"uhu/library/eVDraft/{VID_UUID}.mov",
+                                                   "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eVDraft", {"videoDocumentKey": f"uhu/library/ePub/{VID_UUID}.mp4",
+                                                       "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_patch("uhu-library/eVDraft", {"videoDocumentKey": f"uhu/library/../{VID_UUID}.mp4",
+                                                       "updatedAt": LIB_STAMP}, UA)
+            and _uhu_patch("uhu-library/eVDraft", {"videoDocumentKey": "", "updatedAt": LIB_STAMP}, UA))
+# F1–F4: uhu-follows/<personKey> — own doc only; shape; a club with UHU off may still delete its own doc
+def uhu_follow(**extra):
+    d = {"tenants": ["uhu"], "topicKeys": ["cms", "calendar"], "updatedAt": "20261205120000"}
+    d.update(extra)
+    return d
+seed("uhu-follows/pUB", uhu_follow())
+seed("uhu-follows/pLO", uhu_follow())
+def test_uhu_follows_own_only():
+    return (_uhu_create("uhu-follows", "pUA", uhu_follow(), UA)
+            and _ok(req(GET, "uhu-follows/pUA", token=UA))
+            and _uhu_patch("uhu-follows/pUA", {"topicKeys": ["cms"], "updatedAt": LIB_STAMP}, UA)
+            and not _uhu_get("uhu-follows/pUA", UC)
+            and not _uhu_get("uhu-follows/pUA", UM)
+            and not _uhu_get("uhu-follows/pUB", UA)
+            and not _uhu_get("uhu-follows/pUB", UMOD) and not _uhu_get("uhu-follows/pUB", OP)   # F4
+            and not _uhu_patch("uhu-follows/pUB", {"topicKeys": []}, UA)
+            and not _uhu_create("uhu-follows", "pUC", uhu_follow(), UA)
+            and req(DELETE, "uhu-follows/pUB", token=UA) not in (200, 204)
+            and req(DELETE, "uhu-follows/pUA", token=UA) in (200, 204))
+def test_uhu_follows_shape():
+    return (not _uhu_create("uhu-follows", "pUC", uhu_follow(extra=True), UC)
+            and not _uhu_create("uhu-follows", "pUC", uhu_follow(tenants=["ua"]), UC)
+            and not _uhu_create("uhu-follows", "pUC", uhu_follow(tenants=["uhu", "ua"]), UC)
+            and not _uhu_create("uhu-follows", "pUC", uhu_follow(topicKeys=[f"t{i}" for i in range(21)]), UC)
+            and not _uhu_create("uhu-follows", "pUC", uhu_follow(topicKeys="cms"), UC)
+            and not _uhu_create("uhu-follows", "pUC", uhu_follow(updatedAt="2026-12-05"), UC)
+            and not _uhu_create("uhu-follows", "pUM", uhu_follow(), UM)                       # marker caller
+            and _uhu_create("uhu-follows", "pUC", uhu_follow(topicKeys=[f"t{i}" for i in range(20)]), UC)
+            and not _uhu_patch("uhu-follows/pUC", {"topicKeys": [f"t{i}" for i in range(21)]}, UC)
+            and not _uhu_patch("uhu-follows/pUC", {"updatedAt": "gestern"}, UC))
+def test_uhu_follows_club_off():
+    return (not _uhu_create("uhu-follows", "pUN", uhu_follow(), UN)
+            and not _uhu_patch("uhu-follows/pLO", {"topicKeys": ["cms"], "updatedAt": LIB_STAMP}, LO)
+            and _ok(req(GET, "uhu-follows/pLO", token=LO))
+            and req(DELETE, "uhu-follows/pLO", token=LO) in (200, 204))
+
 uhu_tests = [v for k, v in list(globals().items()) if k.startswith("test_uhu_") and callable(v)]
 for fn in uhu_tests:
     ok = bool(fn())
