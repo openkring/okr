@@ -17,6 +17,7 @@
     "@okr/shared-ui-editor": "*",
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
+    "@okr/social-uhu-data-access": "*",
     "@okr/social-uhu-util": "*"
   }
 }

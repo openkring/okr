@@ -1,14 +1,15 @@
-import { Component, computed, effect, input, linkedSignal, model, output, untracked } from '@angular/core';
+import { Component, computed, effect, input, linkedSignal, model, output, signal, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent, IonCol, IonGrid, IonLabel, IonNote, IonRow, IonSegment, IonSegmentButton } from '@ionic/angular';
+import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonLabel, IonNote, IonRow, IonSegment, IonSegmentButton, IonSpinner } from '@ionic/angular';
 
 import { UhuEntryKind, UhuEntryState, UhuLibraryEntryModel } from '@okr/shared-models';
 import { Checkbox, CheckboxGroup, ErrorNote, StringSelect, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
+import { SvgIconPipe } from '@okr/shared-pipes';
 import { RichTextInput } from '@okr/shared-ui-editor';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 import {
-  UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_TITLE_MAX, UHU_VIDEO_URL_MAX, UhuEntryStatus, uhuEntryStatus, UhuI18n, uhuLibraryEntryValidations,
+  UHU_BODY_MAX, UHU_SUMMARY_MAX, UHU_TITLE_MAX, UHU_I18N_KEYS, UHU_VIDEO_EXTENSIONS, UHU_VIDEO_URL_MAX, UhuEntryStatus, checkUhuVideoFile, uhuEntryStatus, UhuI18n, uhuLibraryEntryValidations,
 } from '@okr/social-uhu-util';
 
 const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
@@ -23,7 +24,7 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
   standalone: true,
   imports: [
     TextInput, TextareaInput, RichTextInput, Checkbox, CheckboxGroup, StringSelect, ErrorNote,
-    IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonSegment, IonSegmentButton, IonLabel, IonNote,
+    IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonSegment, IonSegmentButton, IonLabel, IonNote, IonButton, IonIcon, IonSpinner, SvgIconPipe,
   ],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
@@ -31,6 +32,9 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
     .status { display: block; padding: 4px 0; }
     .status-text { display: block; margin-top: 2px; white-space: pre-line; overflow-wrap: anywhere; }
     .note { font-style: italic; }
+    .upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
+    .upload-hint { display: block; padding: 0 16px 8px; }
+    input[type='file'] { display: none; }
   `],
   template: `
     @if (showForm()) {
@@ -115,6 +119,36 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
                     <okr-error-note [errors]="videoUrlErrors()" />
                   </ion-col>
                 </ion-row>
+                <ion-row>
+                  <ion-col size="12">
+                    @if (!canUploadVideo()) {
+                      <ion-note class="upload-hint">{{ i18n().entry_video_save_first() }}</ion-note>
+                    } @else if (uploading()) {
+                      <div class="upload"><ion-spinner name="dots" /> <span>{{ i18n().entry_video_uploading() }}</span></div>
+                    } @else if (videoDocumentKey()) {
+                      <div class="upload">
+                        <ion-icon src="{{ 'checkmark-circle' | svgIcon }}" color="success" />
+                        <span>{{ i18n().entry_video_uploaded() }}</span>
+                        @if (!isReadOnly()) {
+                          <ion-button fill="outline" size="small" (click)="removeVideo()">{{ i18n().entry_video_remove() }}</ion-button>
+                        }
+                      </div>
+                    } @else if (!isReadOnly()) {
+                      <div class="upload">
+                        <ion-button fill="outline" size="small" (click)="fileInput.click()">
+                          <ion-icon slot="start" src="{{ 'cloud-upload' | svgIcon }}" />
+                          {{ i18n().entry_video_upload() }}
+                        </ion-button>
+                      </div>
+                      <ion-note class="upload-hint">{{ i18n().entry_video_upload_hint() }}</ion-note>
+                    }
+                    <input #fileInput type="file" [accept]="videoAccept" (change)="onVideoPicked($event)" />
+                    @if (videoFailed() && !uploading()) {
+                      <ion-note class="upload-hint" color="danger">{{ i18n().entry_video_upload_failed() }}</ion-note>
+                    }
+                    <okr-error-note [errors]="uploadErrors()" />
+                  </ion-col>
+                </ion-row>
               }
               <ion-row>
                 <ion-col size="12">
@@ -138,6 +172,12 @@ export class UhuLibraryEntryForm {
   public readonly topicLabels = input<string[]>([]);
   public readonly readOnly = input(false);
   public readonly showForm = input(true);
+  /** true only for a saved entry: the upload needs the entry's key */
+  public readonly canUploadVideo = input(false);
+  /** uploads the picked file and resolves with the stored path, or undefined when it failed (the feature layer reports it) */
+  public readonly uploadVideo = input<((file: File) => Promise<string | undefined>) | undefined>();
+  /** set by the feature layer when the last upload failed */
+  public readonly videoFailed = input(false);
 
   // outputs
   public readonly dirty = output<boolean>();
@@ -157,6 +197,16 @@ export class UhuLibraryEntryForm {
   protected readonly bodyLength = UHU_BODY_MAX;
   protected readonly videoUrlLength = UHU_VIDEO_URL_MAX;
   protected readonly languageList = LANGUAGES;
+  protected readonly videoAccept = [...UHU_VIDEO_EXTENSIONS.map((e) => '.' + e), 'video/mp4', 'video/quicktime', 'video/webm'].join(',');
+  protected readonly uploading = signal(false);
+  /** the picked file was refused before any upload: 'type' or 'size' */
+  private readonly fileProblem = signal<'type' | 'size' | undefined>(undefined);
+  protected readonly uploadErrors = computed(() => {
+    const p = this.fileProblem();
+    if (p === 'type') return [UHU_I18N_KEYS.validation_video_type];
+    if (p === 'size') return [UHU_I18N_KEYS.validation_video_size];
+    return [];
+  });
 
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected readonly kind = computed<UhuEntryKind>(() => this.formData()?.kind ?? 'guide');
@@ -179,6 +229,7 @@ export class UhuLibraryEntryForm {
   protected readonly summary = computed(() => this.formData()?.summary ?? '');
   protected readonly body = computed(() => this.formData()?.body ?? '');
   protected readonly videoUrl = computed(() => this.formData()?.videoUrl ?? '');
+  protected readonly videoDocumentKey = computed(() => this.formData()?.videoDocumentKey ?? '');
   protected readonly topicKeys = computed(() => this.formData()?.topicKeys ?? []);
   protected readonly language = computed(() => this.formData()?.language ?? 'de');
   protected readonly allowKringReuse = computed(() => this.formData()?.allowKringReuse ?? false);
@@ -201,6 +252,32 @@ export class UhuLibraryEntryForm {
   protected onFieldChange(fieldName: keyof UhuLibraryEntryModel, fieldValue: string | string[] | boolean): void {
     this.dirty.emit(true);
     this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue }));
+  }
+
+  protected async onVideoPicked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // the same file can be picked again after a failure
+    const upload = this.uploadVideo();
+    if (!file || !upload) return;
+    const check = checkUhuVideoFile(file);
+    this.fileProblem.set(check === 'ok' ? undefined : check);
+    if (check !== 'ok') return;
+    this.uploading.set(true);
+    try {
+      const path = await upload(file);
+      if (path) {
+        this.onFieldChange('videoDocumentKey', path);
+        this.onFieldChange('videoUrl', '');
+      }
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
+  protected removeVideo(): void {
+    this.fileProblem.set(undefined);
+    this.onFieldChange('videoDocumentKey', '');
   }
 
   protected onKindChange(kind: UhuEntryKind): void {

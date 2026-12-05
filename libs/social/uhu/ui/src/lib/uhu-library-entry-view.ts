@@ -5,6 +5,7 @@ import { IonButton, IonChip, IonIcon, IonNote } from '@ionic/angular';
 import { parseVideoSource, VIMEO_EMBED_BASE, videoSourceLink, YOUTUBE_EMBED_BASE } from '@okr/content-document-util';
 import { UhuLibraryEntryModel, UhuRatingModel } from '@okr/shared-models';
 import { SafePipe, SvgIconPipe } from '@okr/shared-pipes';
+import type { UhuSignedVideo } from '@okr/social-uhu-data-access';
 import { RichTextView } from '@okr/shared-ui-editor';
 import { isNativePlatform } from '@okr/shared-util-angular';
 import { fill, getSafeEmbedUrl } from '@okr/shared-util-core';
@@ -33,6 +34,7 @@ import { monthLabel, UhuI18n } from '@okr/social-uhu-util';
     .summary { margin: 12px 0; white-space: pre-line; overflow-wrap: anywhere; }
     .chips { display: flex; flex-wrap: wrap; margin-bottom: 8px; }
     .player { position: relative; aspect-ratio: 16 / 9; width: 100%; background: #000; margin: 8px 0; }
+    video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
     iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
     .load { position: absolute; inset: 0; width: 100%; height: 100%; padding: 16px; border: 0; background: #000; color: #fff;
       cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
@@ -84,7 +86,20 @@ import { monthLabel, UhuI18n } from '@okr/social-uhu-util';
         }
       </div>
     }
-    @if (entry().kind === 'video') {
+    @if (entry().kind === 'video' && entry().videoDocumentKey) {
+      <div class="player">
+        @if (uploadedVideo(); as video) {
+          <video controls preload="none" playsinline [poster]="video.posterUrl" [src]="video.url" [attr.aria-label]="entry().title"></video>
+        } @else if (videoFailed()) {
+          <div class="load"><span class="notice">{{ i18n().entry_video_unavailable() }}</span></div>
+        } @else {
+          <button type="button" class="load" [disabled]="videoLoading()" [attr.aria-label]="i18n().entry_video_play()" (click)="loadVideo.emit()">
+            <span class="play"><ion-icon src="{{ 'play' | svgIcon }}" /></span>
+            <span>{{ i18n().entry_video_play() }}</span>
+          </button>
+        }
+      </div>
+    } @else if (entry().kind === 'video') {
       @if (embedUrl(); as src) {
         <div class="player">
           @if (playing()) {
@@ -157,7 +172,15 @@ export class UhuLibraryEntryView {
   /** the entry's published ratings */
   public readonly ratings = input<UhuRatingModel[]>([]);
 
+  /** the signed playback of an uploaded video; set only after the reader tapped play */
+  public readonly uploadedVideo = input<UhuSignedVideo | undefined>();
+  public readonly videoLoading = input(false);
+  /** the page reports that signing failed */
+  public readonly videoFailed = input(false);
+
   // outputs
+  /** the reader tapped play on an uploaded video: the page signs it */
+  public readonly loadVideo = output<void>();
   /** «Melden» of one rating: its okey */
   public readonly reportRating = output<string>();
 

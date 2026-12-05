@@ -20,6 +20,7 @@
   "exclude": ["dist/**/*"],
   "references": [
     { "path": "../util/tsconfig.lib.json" },
+    { "path": "../data-access/tsconfig.lib.json" },
     { "path": "../../../content/document/util/tsconfig.lib.json" },
     { "path": "../../../shared/models/tsconfig.lib.json" },
     { "path": "../../../shared/pipes/tsconfig.lib.json" },

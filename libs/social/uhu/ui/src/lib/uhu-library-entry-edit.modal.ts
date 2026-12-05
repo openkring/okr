@@ -31,6 +31,9 @@ import { UhuLibraryEntryForm } from './uhu-library-entry.form';
           [i18n]="i18n"
           [topics]="topics()"
           [topicLabels]="topicLabels()"
+          [canUploadVideo]="canUploadVideo()"
+          [uploadVideo]="uploadVideo()"
+          [videoFailed]="videoFailed()"
           [showForm]="showForm()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
@@ -47,6 +50,10 @@ export class UhuLibraryEntryEditModal {
   /** topic keys and their labels (parallel arrays) */
   public readonly topics = input<string[]>([]);
   public readonly topicLabels = input<string[]>([]);
+  /** true only for a saved entry */
+  public readonly canUploadVideo = input(false);
+  public readonly uploadVideo = input<((file: File) => Promise<string | undefined>) | undefined>();
+  public readonly videoFailed = input(false);
 
   protected formDirty = signal(false);
   protected formValid = signal(false);
