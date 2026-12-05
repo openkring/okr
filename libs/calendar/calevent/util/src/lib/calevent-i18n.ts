@@ -15,6 +15,10 @@ export const CALEVENT_I18N_KEYS = {
   range_empty:                PFX + 'range.empty',
   range_search_later:         PFX + 'range.search_later',
   range_search_earlier:       PFX + 'range.search_earlier',
+  // toast after saving an event outside the list range
+  saved_outside_range:        PFX + 'range.saved_outside',
+  range_show:                 PFX + 'range.show',
+  range_close:                PFX + 'range.close',
 
   // footer count of an uncapped event: '20 Teilnehmende'
   attendance_accepted_count:  PFX + 'attendance.accepted_count',

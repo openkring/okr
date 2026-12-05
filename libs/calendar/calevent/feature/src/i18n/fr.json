@@ -9,7 +9,10 @@
     "goto": "Aller à une date",
     "empty": "Il n’y a aucun événement entre le {from} et le {to}.",
     "search_later": "Continuer la recherche (jusqu’au {to})",
-    "search_earlier": "Chercher plus tôt (à partir du {from})"
+    "search_earlier": "Chercher plus tôt (à partir du {from})",
+    "saved_outside": "L’événement « {name} » est enregistré le {date}.",
+    "show": "Afficher",
+    "close": "Fermer"
   },
   "attendance": {
     "accepted_count": "{count} participants",

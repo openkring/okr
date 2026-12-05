@@ -9,7 +9,10 @@
     "goto": "Gehe zu Datum",
     "empty": "Zwischen {from} und {to} gibt es keine Termine.",
     "search_later": "Weiter suchen (bis {to})",
-    "search_earlier": "Früher suchen (ab {from})"
+    "search_earlier": "Früher suchen (ab {from})",
+    "saved_outside": "Der Termin «{name}» ist am {date} gespeichert.",
+    "show": "Anzeigen",
+    "close": "Schliessen"
   },
   "attendance": {
     "accepted_count": "{count} Teilnehmende",

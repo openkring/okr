@@ -9,7 +9,10 @@
     "goto": "Vai a una data",
     "empty": "Non ci sono eventi tra il {from} e il {to}.",
     "search_later": "Continua a cercare (fino al {to})",
-    "search_earlier": "Cerca prima (dal {from})"
+    "search_earlier": "Cerca prima (dal {from})",
+    "saved_outside": "L’evento «{name}» è salvato il {date}.",
+    "show": "Mostra",
+    "close": "Chiudi"
   },
   "attendance": {
     "accepted_count": "{count} partecipanti",

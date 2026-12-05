@@ -9,7 +9,10 @@
     "goto": "Go to date",
     "empty": "There are no events between {from} and {to}.",
     "search_later": "Keep searching (until {to})",
-    "search_earlier": "Search earlier (from {from})"
+    "search_earlier": "Search earlier (from {from})",
+    "saved_outside": "The event “{name}” is saved on {date}.",
+    "show": "Show",
+    "close": "Close"
   },
   "attendance": {
     "accepted_count": "{count} attendees",

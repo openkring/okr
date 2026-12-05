@@ -19,7 +19,7 @@ import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS } from '@okr/calendar-calevent-util';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange } from '@okr/calendar-calevent-util';
 import { OrganiserContactModal, showCalendarSync } from '@okr/calendar-calevent-ui';
 import { CalendarFeedService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
@@ -972,6 +972,23 @@ export class CalEventList implements OnInit {
     this.jumpTo(`${iso.slice(0, 4)}${iso.slice(5, 7)}01`);
   }
 
+  /**
+   * List view: a saved event outside the list range would seem lost (1.197) — a toast names its
+   * date and offers to jump there. Stays until dismissed.
+   */
+  private async showSavedOutsideRange(event: CalEventModel | undefined): Promise<void> {
+    if (!event?.startDate || !this.isListView() || isDateInRange(event.startDate, this.listRange())) return;
+    const toast = await this.store.toastController.create({
+      message: fill(this.store.i18n.saved_outside_range(), { name: event.name, date: prettyFormatDate(event.startDate) }),
+      position: 'bottom',
+      buttons: [
+        { text: this.store.i18n.range_show(), handler: () => this.jumpTo(event.startDate) },
+        { text: this.store.i18n.range_close(), role: 'cancel' },
+      ],
+    });
+    await toast.present();
+  }
+
   /** Show the given StoreDate: the list jumps to its month, the calendar navigates there. */
   protected jumpTo(date: string): void {
     if (!date || date.length < 8) return;
@@ -1030,6 +1047,7 @@ export class CalEventList implements OnInit {
     okrQuickEntry.value = '';
     this.quickEntryText.set('');
     if (!this.isListView()) this.navigateCalendarTo(calevent.startDate);
+    else await this.showSavedOutsideRange(calevent);
   }
 
   protected clear(okrQuickEntry: IonTextarea): void {
@@ -1103,6 +1121,7 @@ export class CalEventList implements OnInit {
         const viewType = this.currentViewType();
         const created = await this.store.add(!this.canChange(), undefined, undefined, isGrid);
         if (isGrid && created) this.navigateCalendarTo(created.startDate, viewType);
+        else await this.showSavedOutsideRange(created);
         break;
       }
       case 'exportRaw': await this.store.export("raw"); break;
@@ -1335,6 +1354,7 @@ export class CalEventList implements OnInit {
           const saved = await this.store.edit(calEvent, false, false, false, isGrid);
           // navigate to the date of the saved event (it may have been moved), fall back to the original date
           if (isGrid) this.navigateCalendarTo(saved?.startDate ?? calEvent.startDate, viewType);
+          else await this.showSavedOutsideRange(saved);
           break;
         }
         case 'calevent.copy': {
@@ -1353,6 +1373,7 @@ export class CalEventList implements OnInit {
           const copy: CalEventModel = { ...calEvent, okey: '', seriesId: '', attendees: [], periodicity: 'once', repeatUntilDate: DEFAULT_DATE, courseKey, ...resetActivity(), ...resetAttendance() };
           const created = await this.store.edit(copy, true, false, true, isGrid);
           if (isGrid && created) this.navigateCalendarTo(created.startDate, viewType);
+          else await this.showSavedOutsideRange(created);
           break;
         }
         case 'calevent.lockInvitations':
@@ -1830,6 +1851,7 @@ export class CalEventList implements OnInit {
     const viewType = this.currentViewType();
     const created = await this.store.add(readOnly, undefined, undefined, isGrid, courseSeriesPatch(course, getTodayStr()));
     if (isGrid && created) this.navigateCalendarTo(created.startDate, viewType);
+    else await this.showSavedOutsideRange(created);
   }
 
   /**
