@@ -60,6 +60,12 @@ export class VaultRefusal extends Error {
   }
 }
 
+/** A Firestore / callable permission denial (e.g. a `userKeys` doc detached from my tenant on its person's exit). */
+export function isDenied(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === 'permission-denied' || code === 'firestore/permission-denied';
+}
+
 /** Maps a refusal message of the `vault` callable to its error kind; anything else is rethrown as it is. */
 export function mapOpRefusal(e: unknown, map: Record<string, VaultError>): never {
   const message = (e as { message?: unknown } | null)?.message;

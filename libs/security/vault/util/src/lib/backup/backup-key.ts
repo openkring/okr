@@ -33,10 +33,12 @@ export interface RecoveryShareInput {
   vaultDocKey: string;
   share: VaultShareModel;
   expectedEpoch: number;
-  granterSigningKey: JsonWebKey;
+  /** the granter's signing key from `userKeys`; absent when it cannot be read (then only `granterKeysReplaced` lets it pass) */
+  granterSigningKey?: JsonWebKey;
   /**
-   * R28(a): the granter replaced their account keys after granting, so the signature cannot be checked any more.
-   * The share is re-wrapped anyway; its unwrap is still AEAD-bound to tenant, vault, slot and epoch.
+   * R28(a): the granter replaced their account keys after granting, or their keys can no longer be read (erased, or
+   * detached on tenant exit), so the signature cannot be checked any more. The share is re-wrapped anyway; its unwrap
+   * is still AEAD-bound to tenant, vault, slot and epoch.
    */
   granterKeysReplaced?: boolean;
 }
@@ -233,7 +235,7 @@ export async function reshareBackupKey(a: {
     const ok =
       share.backupKeyId === a.oldBackupKeyId &&
       share.keyEpoch === expectedEpoch &&
-      (granterKeysReplaced || await verifyBytes(
+      (granterKeysReplaced || (!!granterSigningKey && await verifyBytes(
         granterSigningKey,
         shareSigningBytes({
           tenantId: a.tenantId,
@@ -244,7 +246,7 @@ export async function reshareBackupKey(a: {
           backupKeyId: share.backupKeyId,
         }),
         share.signature,
-      ));
+      )));
     if (!ok) throw new VaultRecoveryShareError(vaultDocKey, 'recovery share not trusted');
   }
   const next = await createBackupKey({

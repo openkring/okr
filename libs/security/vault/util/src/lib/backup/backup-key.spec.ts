@@ -484,6 +484,14 @@ describe('§15 dealer signature, change approvals, renewal from a rebuilt key', 
     await expect(reshareBackupKey({ ...r, recoveryShares: [{ ...badSig, expectedEpoch: 2, granterKeysReplaced: true }] })).rejects.toMatchObject({ kind: 'verify' });
   });
 
+  it('reshare refuses a share without a granter signing key unless granterKeysReplaced', async () => {
+    const { r, grantTo } = await reshareCtx();
+    const share = await grantRecoveryShare({ ...grantTo, keyEpoch: 3 }); // validly signed, but the granter's key is unreadable
+    const noKey = { vaultDocKey: V, share, expectedEpoch: 3 };
+    await expect(reshareBackupKey({ ...r, recoveryShares: [noKey] })).rejects.toMatchObject({ kind: 'verify' });
+    await expect(reshareBackupKey({ ...r, recoveryShares: [{ ...noKey, granterKeysReplaced: true }] })).resolves.toBeTruthy();
+  });
+
   it('re-wrapped recovery shares keep previousKeys', async () => {
     const chain = [{ keyEpoch: 2, box: { iv: 'aXY', ct: 'Y3Q' } }];
     const { ctx, r, grantTo } = await reshareCtx();

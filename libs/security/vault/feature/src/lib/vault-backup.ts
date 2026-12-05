@@ -7,7 +7,7 @@ import {
   type RecoveryShareInput, type UnlockedKeyset,
 } from '@okr/security-vault-util';
 
-import { mapOpRefusal, VaultRefusal } from './vault-error';
+import { isDenied, mapOpRefusal, VaultRefusal } from './vault-error';
 import type { VaultError } from './vault.store';
 
 /**
@@ -50,6 +50,19 @@ export async function strict<T>(p: Promise<T>): Promise<T> {
 /** The `userKeys` of these persons (each read once), strict. */
 export const keysOf = (ctx: VaultBackupContext, personKeys: string[]) => strict(ctx.userKeysService.of([...new Set(personKeys)]));
 
+/**
+ * One person's `userKeys`, strict, except that a denied read counts as «no keys»: the doc was detached from my tenant
+ * (tenant exit) — like an erased person's deleted doc, nothing to check a signature with. Any other failure rejects.
+ */
+async function readableKeysOf(userKeysService: UserKeysService, personKey: string): Promise<UserKeysModel | undefined> {
+  try {
+    return (await userKeysService.of([personKey]))[personKey];
+  } catch (e) {
+    if (isDenied(e)) return undefined;
+    throw e;
+  }
+}
+
 /** A stored backup key and how far it can be trusted (§15.1); `usable` is undefined when there is none or it is invalid. */
 export interface CheckedBackupKey {
   backup: VaultBackupKeyModel | undefined;
@@ -61,12 +74,13 @@ export interface CheckedBackupKey {
  * §15.1: checks the dealer signature of a backup key before anything is wrapped to it. 'verified' and 'unsigned' (dealt before §15.1, no signature at all) are usable for wrapping; 'invalid' (a
  * signature that does not verify, also when the dealer replaced their keys) counts as «no backup key» for wrapping only. The
  * dealer's signing key is read from `userKeys/{dealerPersonKey}` only — never from the document or the caller
- * (M2). A failed read rejects: it must not decide anything.
+ * (M2). A failed read rejects: it must not decide anything — except a DENIED read: the dealer's keys were detached
+ * from the tenant on their exit, which is final, so it counts like deleted keys (erasure): 'invalid', fail closed.
  */
 export async function checkBackupKey(userKeysService: UserKeysService, backup: VaultBackupKeyModel | undefined): Promise<CheckedBackupKey> {
   if (!backup) return { backup, trust: undefined, usable: undefined };
   const dealerKey = backup.dealerPersonKey;
-  const dealer = backup.dealerSignature && dealerKey ? (await userKeysService.of([dealerKey]))[dealerKey] : undefined;
+  const dealer = backup.dealerSignature && dealerKey ? await readableKeysOf(userKeysService, dealerKey) : undefined;
   const trust = await backupKeyTrust(backup, dealer);
   return { backup, trust, usable: trust === 'invalid' ? undefined : backup };
 }
@@ -306,8 +320,14 @@ export type NamedRecoveryShare = RecoveryShareInput & { vaultName: string };
 /**
  * Every vault's `_recovery` share of the tenant, ready for {@link replaceBackupKeyWith}: each with its own epoch and
  * its granter's signing key (`grantedBy`, read from `userKeys`); `granterKeysReplaced` when the granter replaced their
- * keys after the vault existed (R28(a), `vault.createdAt` as the lower bound). Every read is strict. A granter without
- * keys refuses 'blockedVault' naming that vault: its share cannot be checked, so no renewal can carry it.
+ * keys after the vault existed (R28(a), `vault.createdAt` as the lower bound). Every read is strict, each granter read
+ * on its own.
+ *
+ * A granter whose keys cannot be read — erased (no doc) or detached on tenant exit (read denied) — is handled like one
+ * with replaced keys: the share is re-wrapped without the signature check. The R28 reasoning holds unchanged: only
+ * members can write `_recovery`, the re-wrap stays AEAD-bound to tenant, vault, slot and epoch, and trust is decided
+ * when the share is opened, not here; a share that does not open still blocks the renewal ('blockedVault'). A readable
+ * granter whose signature fails is NOT relaxed: that blocks too.
  */
 export async function collectRecoveryShares(ctx: VaultBackupContext): Promise<NamedRecoveryShare[]> {
   const vaults = await strict(ctx.vaultService.tenantVaultsStrict(ctx.tenantId));
@@ -315,14 +335,17 @@ export async function collectRecoveryShares(ctx: VaultBackupContext): Promise<Na
   const shares = await Promise.all(vaults.map((v) => strict(ctx.vaultService.recoveryShareStrict(v.okey))));
   ctx.check();
   const found = vaults.flatMap((vault, i) => (shares[i] ? [{ vault, share: shares[i] }] : []));
-  const keys = await keysOf(ctx, found.map((x) => x.share.grantedBy));
+  // one read per granter: a denied one must not fail the others (a batch read rejects as a whole)
+  const granters = [...new Set(found.map((x) => x.share.grantedBy).filter((k) => !!k))];
+  const read = await Promise.all(granters.map((k) => strict(readableKeysOf(ctx.userKeysService, k))));
   ctx.check();
+  const keys: Record<string, UserKeysModel | undefined> = Object.fromEntries(granters.map((k, i) => [k, read[i]]));
   return found.map(({ vault, share }) => {
+    if (!share.grantedBy) throw new VaultRefusal('blockedVault', vault.name || vault.okey); // nobody named: nothing to relax
     const granter = keys[share.grantedBy];
-    if (!granter) throw new VaultRefusal('blockedVault', vault.name || vault.okey);
     return {
       vaultDocKey: vault.okey, vaultName: vault.name || vault.okey, share, expectedEpoch: share.keyEpoch,
-      granterSigningKey: granter.signingPublicKey, granterKeysReplaced: keysReplacedSince(granter, vault.createdAt),
+      granterSigningKey: granter?.signingPublicKey, granterKeysReplaced: !granter || keysReplacedSince(granter, vault.createdAt),
     };
   });
 }
@@ -388,11 +411,14 @@ export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKe
   const trustees = backup.trusteePersonKeys ?? [];
   // every `_recovery` share of the tenant, read before the key is rebuilt (granterKeysReplaced from userKeys only)
   const recoveryShares = await collectRecoveryShares(ctx);
-  const keys = await keysOf(ctx, [...rebuildSigners(rec, backup), ...trustees, recShare.grantedBy, rec.targetPersonKey]);
+  // the granter on its own: keys detached on their exit (read denied) block this vault's recovery, they are not 'offline'
+  const [keys, granter] = await Promise.all([
+    keysOf(ctx, [...rebuildSigners(rec, backup), ...trustees, rec.targetPersonKey]),
+    recShare.grantedBy ? strict(readableKeysOf(ctx.userKeysService, recShare.grantedBy)) : undefined,
+  ]);
   ctx.check();
   const target = keys[rec.targetPersonKey];
   if (!target) throw new VaultRefusal('memberNoKeys');
-  const granter = keys[recShare.grantedBy];
   if (!granter) throw new VaultRefusal('blockedVault', vault.name || vault.okey);
   const keyless = trustees.find((k) => !keys[k]);
   if (keyless) throw new VaultRefusal('blockedTrustee', keyless);

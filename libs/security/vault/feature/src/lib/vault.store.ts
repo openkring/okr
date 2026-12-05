@@ -26,7 +26,7 @@ import {
 import {
   approveRecoveryRequest, checkBackupKey, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, resignBackupKey, wrapTarget, type CheckedBackupKey, type VaultBackupContext,
 } from './vault-backup';
-import { VAULT_ERROR_I18N, VaultRefusal, VaultSuperseded } from './vault-error';
+import { isDenied, VAULT_ERROR_I18N, VaultRefusal, VaultSuperseded } from './vault-error';
 import { approveTrusteeChange, cancelTrusteeChange, completeTrusteeChange, proposeTrusteeChange } from './vault-trustee-ceremony';
 
 export type VaultStatus = 'noKeys' | 'locked' | 'unlocked';
@@ -237,12 +237,6 @@ const initialState: VaultState = {
 
 /** Role a vault modal is dismissed with when the vault locks underneath it (Review Focus 2). */
 export const VAULT_LOCKED_ROLE = 'locked';
-
-/** A Firestore / callable permission denial. */
-function isDenied(e: unknown): boolean {
-  const code = (e as { code?: unknown } | null)?.code;
-  return code === 'permission-denied' || code === 'firestore/permission-denied';
-}
 
 function errorKind(e: unknown): VaultError {
   if (e instanceof VaultRefusal) return e.kind;

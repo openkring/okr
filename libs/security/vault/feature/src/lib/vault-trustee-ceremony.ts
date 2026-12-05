@@ -118,7 +118,7 @@ export async function approveTrusteeChange(ctx: VaultBackupContext, changeKey: s
 
 /**
  * The proposer completes a change (§15.2). F12: first — before any part is opened — the change must still be for the
- * stored backup key and older than its last update, else 'backupRenewed'. Then own part + `threshold - 1` approval
+ * stored backup key (its `backupKeyId`), else 'backupRenewed'; the combine's public-key match checks the rest. Then own part + `threshold - 1` approval
  * parts rebuild the old key (combineBackupKey checks it against the stored public key), every `_recovery` share is
  * re-wrapped to a new key dealt to the new list, signed by me as the dealer, and `replaceBackupKey` finishes the change.
  * The raw parts are zeroed and the old private key dropped before this returns.
@@ -127,7 +127,8 @@ export async function completeTrusteeChange(ctx: VaultBackupContext, changeKey: 
   const change = await openChange(ctx, changeKey);
   if (change.proposedBy !== ctx.me) throw new VaultRefusal('failed');
   const backup = await myBackupKey(ctx);
-  if (backup.backupKeyId !== change.oldBackupKeyId || (backup.updatedAt ?? '') > (change.createdAt ?? '')) throw new VaultRefusal('backupRenewed');
+  // backupKeyId is exact for a change; updatedAt is NOT compared (a re-sign moves it, the key stays — and it is a client clock)
+  if (backup.backupKeyId !== change.oldBackupKeyId) throw new VaultRefusal('backupRenewed');
   const need = backup.threshold - 1;
   const approvers = approversOf(change.approvals, ctx.me, backup.trusteePersonKeys ?? []);
   if (approvers.length < need) throw new VaultRefusal('notEnoughApprovals');
