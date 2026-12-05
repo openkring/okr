@@ -1173,8 +1173,9 @@ export const CalEventStore = signalStore(
        */
       async confirmNoDuplicate(candidate: CalEventModel): Promise<boolean> {
         try {
-          const live = await store.firestoreService.getDataOnce<CalEventModel>(
-            CalEventCollection, getSystemQuery(store.tenantId()), 'none');
+          // the slot key includes the date: reading that one day is enough (1.197)
+          const live = await store.firestoreService.getDataOnce<CalEventModel>(CalEventCollection,
+            [...getSystemQuery(store.tenantId()), { key: 'startDate', operator: '==', value: candidate.startDate }], 'none');
           const conflicts = findConflictingCalEvents(candidate, live);
           if (conflicts.length === 0) return true;
           const slots = conflicts
