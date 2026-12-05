@@ -47,7 +47,6 @@
     "photo_count": "Photos",
     "price_period": "per",
     "target": "What should happen to the listing?",
-    "properties": "Additional details",
     "direction_offer": "I offer",
     "direction_request": "I am looking for"
   },
@@ -191,5 +190,17 @@
     "categories_hint": "None selected means: all categories",
     "save": "Save"
   },
-  "searched_by": "Wanted by"
+  "searched_by": "Wanted by",
+  "item": {
+    "section": "Item",
+    "brand": "Brand",
+    "model": "Model",
+    "length": "Length (cm)",
+    "width": "Width (cm)",
+    "height": "Height (cm)",
+    "weight": "Weight (kg)",
+    "weight_row": "Weight",
+    "size": "Dimensions",
+    "linked_hint": "This listing shows an item from the club's resources."
+  }
 }

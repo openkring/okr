@@ -47,7 +47,6 @@
     "photo_count": "Fotos",
     "price_period": "pro",
     "target": "Was soll mit dem Inserat passieren?",
-    "properties": "Zusatzangaben",
     "direction_offer": "Ich biete",
     "direction_request": "Ich suche"
   },
@@ -191,5 +190,17 @@
     "categories_hint": "Keine gewählt heisst: alle Kategorien",
     "save": "Speichern"
   },
-  "searched_by": "Gesucht von"
+  "searched_by": "Gesucht von",
+  "item": {
+    "section": "Objekt",
+    "brand": "Marke",
+    "model": "Modell",
+    "length": "Länge (cm)",
+    "width": "Breite (cm)",
+    "height": "Höhe (cm)",
+    "weight": "Gewicht (kg)",
+    "weight_row": "Gewicht",
+    "size": "Masse",
+    "linked_hint": "Dieses Inserat zeigt ein Objekt aus den Ressourcen des Vereins."
+  }
 }

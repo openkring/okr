@@ -47,7 +47,6 @@
     "photo_count": "Foto",
     "price_period": "per",
     "target": "Cosa deve succedere con l'annuncio?",
-    "properties": "Dettagli aggiuntivi",
     "direction_offer": "Offro",
     "direction_request": "Cerco"
   },
@@ -191,5 +190,17 @@
     "categories_hint": "Nessuna scelta significa: tutte le categorie",
     "save": "Salva"
   },
-  "searched_by": "Cercato da"
+  "searched_by": "Cercato da",
+  "item": {
+    "section": "Oggetto",
+    "brand": "Marca",
+    "model": "Modello",
+    "length": "Lunghezza (cm)",
+    "width": "Larghezza (cm)",
+    "height": "Altezza (cm)",
+    "weight": "Peso (kg)",
+    "weight_row": "Peso",
+    "size": "Dimensioni",
+    "linked_hint": "Questo annuncio mostra un oggetto delle risorse del club."
+  }
 }

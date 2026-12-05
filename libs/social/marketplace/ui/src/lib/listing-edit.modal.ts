@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { IonContent, ModalController } from '@ionic/angular';
 
-import { CategoryItemModel, ListingModel, MarketplaceBoardModel } from '@okr/shared-models';
+import { CategoryItemModel, ListingModel, MarketplaceBoardModel, ResourceModel } from '@okr/shared-models';
 import { I18nService } from '@okr/shared-i18n';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -11,7 +11,10 @@ import { MARKETPLACE_I18N_KEYS } from '@okr/social-marketplace-util';
 import { ListingForm } from './listing.form';
 import { resolveMarketplaceI18n } from './marketplace-i18n.util';
 
-/** Creates or edits a listing; dismisses with `{ listing, files }` (the picked new pictures — uploading is the store's job). */
+/**
+ * Creates or edits a listing; dismisses with `{ listing, item, files }` — the listing's own item (D11) and the picked
+ * new pictures (uploading and saving the item are the store's job).
+ */
 @Component({
   selector: 'okr-listing-edit-modal',
   standalone: true,
@@ -26,6 +29,9 @@ import { resolveMarketplaceI18n } from './marketplace-i18n.util';
         <okr-listing-form
           [formData]="formData"
           (formDataChange)="onFormDataChange($event)"
+          [item]="itemData()"
+          (itemChange)="itemData.set($event)"
+          [linkedItem]="linkedItem()"
           [board]="board()"
           [i18n]="i18n()"
           [categories]="categories()"
@@ -47,6 +53,10 @@ export class ListingEditModal {
 
   // inputs
   public readonly listing = input.required<ListingModel>();
+  /** the listing's own item, or a fresh one (newMarketplaceItem) */
+  public readonly item = input.required<ResourceModel>();
+  /** set when a board admin linked the listing to a club resource */
+  public readonly linkedItem = input<ResourceModel | undefined>(undefined);
   public readonly board = input.required<MarketplaceBoardModel>();
   public readonly categories = input<CategoryItemModel[]>([]);
   public readonly imageUrls = input<Record<string, string>>({});
@@ -55,6 +65,7 @@ export class ListingEditModal {
   protected readonly formDirty = signal(false);
   protected readonly formValid = signal(false);
   protected readonly formData = linkedSignal(() => safeStructuredClone(this.listing()));
+  protected readonly itemData = linkedSignal(() => safeStructuredClone(this.item()));
   protected readonly showForm = signal(true);
   protected readonly files = signal<File[]>([]);
 
@@ -69,12 +80,13 @@ export class ListingEditModal {
   });
 
   public async save(): Promise<void> {
-    await dismissOverlay(this.modalController, { listing: this.formData(), files: this.files() }, 'confirm');
+    await dismissOverlay(this.modalController, { listing: this.formData(), item: this.itemData(), files: this.files() }, 'confirm');
   }
 
   public cancel(): void {
     this.formDirty.set(false);
     this.formData.set(safeStructuredClone(this.listing()));
+    this.itemData.set(safeStructuredClone(this.item()));
     this.files.set([]);
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
