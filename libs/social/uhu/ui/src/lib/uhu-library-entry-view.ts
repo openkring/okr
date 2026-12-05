@@ -89,12 +89,13 @@ import { monthLabel, UhuI18n, type UhuSignedVideo } from '@okr/social-uhu-util';
       <div class="player">
         @if (uploadedVideo(); as video) {
           <video controls preload="none" playsinline [poster]="video.posterUrl" [src]="video.url" [attr.aria-label]="entry().title"></video>
-        } @else if (videoFailed()) {
-          <div class="load"><span class="notice">{{ i18n().entry_video_unavailable() }}</span></div>
         } @else {
           <button type="button" class="load" [disabled]="videoLoading()" [attr.aria-label]="i18n().entry_video_play()" (click)="loadVideo.emit()">
             <span class="play"><ion-icon src="{{ 'play' | svgIcon }}" /></span>
             <span>{{ i18n().entry_video_play() }}</span>
+            @if (videoFailed()) {
+              <span class="notice" role="alert">{{ i18n().entry_video_unavailable() }}</span>
+            }
           </button>
         }
       </div>

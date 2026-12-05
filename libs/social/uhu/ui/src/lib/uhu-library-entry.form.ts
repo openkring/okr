@@ -188,7 +188,8 @@ export class UhuLibraryEntryForm {
   private readonly validationResult = vestErrors(this.entryForm);
 
   constructor() {
-    effect(() => this.valid.emit(this.entryForm().valid()));
+    // no save while a video is still uploading: the modal could close and orphan the file
+    effect(() => this.valid.emit(this.entryForm().valid() && !this.uploading()));
   }
 
   /** kept in step with the caps the Vest suite enforces */
