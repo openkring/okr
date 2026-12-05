@@ -69,10 +69,17 @@ export function rangeStartingAt(month: string): CaleventRange {
  * anything else (the current year, 98 = «Demnächst», 99 = all years, NaN) opens the default range.
  */
 export function rangeForYearParam(year: number, today = new Date()): CaleventRange {
-  if (Number.isInteger(year) && year >= 1000 && year <= 9999 && year !== today.getFullYear()) {
-    return rangeStartingAt(`${year}01`);
-  }
-  return defaultListRange(today);
+  const legacyYear = legacyYearToOpen(year, today.getFullYear());
+  return legacyYear === undefined ? defaultListRange(today) : rangeStartingAt(`${legacyYear}01`);
+}
+
+/**
+ * The year a legacy year link asks to open, or undefined when it asks for nothing special
+ * (no year, the current year, the old sentinels 98/99). Test the PARAMETER, never the range it
+ * maps to: the default range starts a week back, i.e. in the previous year during 1–7 January.
+ */
+export function legacyYearToOpen(year: number, currentYear: number): number | undefined {
+  return Number.isInteger(year) && year >= 1000 && year <= 9999 && year !== currentYear ? year : undefined;
 }
 
 /** FullCalendar's `datesSet` range (end exclusive) as an inclusive StoreDate range. */
@@ -132,4 +139,26 @@ export function mergeMonthSnapshots(snapshots: CalEventModel[][]): CalEventModel
 export function savedOutsideRangeMessage(template: string, name: string, date: string): string {
   const escaped = (name ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   return fill(template, { name: escaped, date });
+}
+
+/**
+ * Query bounds of a calendar section (1.197). The timeline (past shown, no maximum) is a
+ * chronology of the whole calendar and stays unbounded. Otherwise the query starts a year back
+ * (past shown) or a month back, and ends today only when upcoming events are hidden.
+ */
+export function sectionQueryBounds(showPast: boolean, showUpcoming: boolean, maxEvents: number | undefined, today: string): { from?: string; to?: string } {
+  if (showPast && maxEvents === undefined) return {};
+  const from = toStoreDate(addMonths(fromStoreDate(today), showPast ? -12 : -1));
+  return showUpcoming ? { from } : { from, to: today };
+}
+
+/** The proposed occurrences of a schedule poll: dates first, text columns last ('9' sorts after any yyyyMMdd). */
+export function pollProposals(series: CalEventModel[]): CalEventModel[] {
+  const sortKey = (e: CalEventModel) => e.columnLabel ? '9' + e.columnLabel : e.startDate + e.startTime;
+  return series.filter(e => e.state === 'proposed').sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+}
+
+/** A live poll is missing once its series has loaded without a single proposal; undefined = still loading. */
+export function isPollMissing(series: CalEventModel[] | undefined): boolean {
+  return series !== undefined && pollProposals(series).length === 0;
 }

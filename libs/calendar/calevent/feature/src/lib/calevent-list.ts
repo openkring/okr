@@ -19,7 +19,7 @@ import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange, savedOutsideRangeMessage } from '@okr/calendar-calevent-util';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, legacyYearToOpen, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange, savedOutsideRangeMessage } from '@okr/calendar-calevent-util';
 import { OrganiserContactModal, showCalendarSync } from '@okr/calendar-calevent-ui';
 import { CalendarFeedService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
@@ -329,6 +329,9 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
         </ion-card>
       } @else {
         @if(filteredCalEventsCount() === 0) {
+          <ion-item class="range-row" button lines="none" (click)="loadEarlier()">
+            <ion-label color="primary">{{ earlierLabel() }}</ion-label>
+          </ion-item>
           @if(!isLoading()) {
             <okr-empty-list [message]="rangeEmpty()" />
           }
@@ -725,9 +728,8 @@ export class CalEventList implements OnInit {
     },
   }));
 
-  // the year the calendar was last navigated for; -1 = never
-  /** the calendar instance already positioned for a legacy year link */
-  private positionedCalendar: ComponentRef<CaleventFullcalendarView> | undefined;
+  /** the legacy year link the calendar was already positioned for (once per link, not per toggle) */
+  private positionedYear: number | undefined;
 
   // whether the `poll` deep link has already opened its modal this session
   private pollOpened = false;
@@ -869,13 +871,14 @@ export class CalEventList implements OnInit {
     });
 
     // Calendar view: a legacy link to another year (/calevent/my/2027) opens the calendar in that
-    // year's January — once per calendar instance; otherwise FullCalendar starts at today.
+    // year's January — once per link, so a list→calendar toggle keeps today; otherwise FullCalendar
+    // starts at today. Tests the parameter, not the default range (which starts in December in early January).
     effect(() => {
-      const ref = this.calendarRef();
-      if (!ref || ref === this.positionedCalendar) return;
-      this.positionedCalendar = ref;
-      const target = untracked(() => rangeForYearParam(this.year()));
-      if (target.from.slice(0, 4) !== String(new Date().getFullYear())) this.navigateCalendarTo(target.from);
+      if (!this.calendarRef()) return;
+      const year = untracked(() => legacyYearToOpen(this.year(), new Date().getFullYear()));
+      if (year === undefined || year === this.positionedYear) return;
+      this.positionedYear = year;
+      this.navigateCalendarTo(`${year}0101`);
     });
 
     // Deep link from the group chat: open the poll once, then strip the param so a back-navigation

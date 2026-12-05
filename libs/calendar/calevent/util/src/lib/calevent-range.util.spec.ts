@@ -1,6 +1,6 @@
 import { CalEventModel } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
-import { defaultListRange, extendRange, isDateInRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, rangeForYearParam, rangeFromCalendarView, rangeStartingAt, savedOutsideRangeMessage } from './calevent-range.util';
+import { defaultListRange, extendRange, isDateInRange, isPollMissing, legacyYearToOpen, pollProposals, sectionQueryBounds, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, rangeForYearParam, rangeFromCalendarView, rangeStartingAt, savedOutsideRangeMessage } from './calevent-range.util';
 
 const at = (s: string) => new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
 
@@ -103,4 +103,37 @@ describe('savedOutsideRangeMessage', () => {
   it('escapes the stored name: the toast renders HTML', () =>
     expect(savedOutsideRangeMessage(template, '<img src=x onerror=alert(1)> & "Co"', '1.7.2027'))
       .toBe('Der Termin «&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Co&quot;» ist am 1.7.2027 gespeichert.'));
+});
+
+describe('legacyYearToOpen (review #3)', () => {
+  it('opens the year of a legacy link', () => expect(legacyYearToOpen(2027, 2026)).toBe(2027));
+  it('ignores a missing year, also in the first week of January', () => expect(legacyYearToOpen(NaN, 2027)).toBeUndefined());
+  it('ignores the current year', () => expect(legacyYearToOpen(2026, 2026)).toBeUndefined());
+  it('ignores the old sentinels', () => {
+    expect(legacyYearToOpen(99, 2026)).toBeUndefined();
+    expect(legacyYearToOpen(98, 2026)).toBeUndefined();
+  });
+});
+
+describe('sectionQueryBounds (review #2)', () => {
+  it('leaves the timeline (past shown, no maximum) unbounded', () =>
+    expect(sectionQueryBounds(true, true, undefined, '20261205')).toEqual({}));
+  it('goes a year back when past events are shown with a maximum', () =>
+    expect(sectionQueryBounds(true, true, 5, '20261205')).toEqual({ from: '20251205' }));
+  it('goes a month back and has no upper bound for upcoming events', () =>
+    expect(sectionQueryBounds(false, true, 5, '20261205')).toEqual({ from: '20261105' }));
+  it('ends today when upcoming events are hidden', () =>
+    expect(sectionQueryBounds(true, false, 5, '20261205')).toEqual({ from: '20251205', to: '20261205' }));
+});
+
+describe('pollProposals / isPollMissing (review #1)', () => {
+  const ev = (okey: string, startDate: string, state = 'proposed', columnLabel?: string) =>
+    ({ okey, seriesId: 's1', startDate, startTime: '10:00', state, columnLabel } as unknown as CalEventModel);
+  it('keeps only proposed occurrences, dates first, text columns last', () =>
+    expect(pollProposals([ev('t', '20261205', 'proposed', 'egal'), ev('b', '20270210'), ev('x', '20270101', 'planned'), ev('a', '20270120')])
+      .map(e => e.okey)).toEqual(['a', 'b', 't']));
+  it('is not missing while the series is still loading', () => expect(isPollMissing(undefined)).toBe(false));
+  it('is missing when the loaded series has no proposals', () => expect(isPollMissing([])).toBe(true));
+  it('is present when a proposal exists, whatever range the list shows', () =>
+    expect(isPollMissing([ev('a', '20280101')])).toBe(false));
 });

@@ -5,7 +5,7 @@ import { ChangeConfirmation, Header } from '@okr/shared-ui';
 import { dismissOverlay, error } from '@okr/shared-util-angular';
 import { convertDateFormatToString, DateFormat, hasRole } from '@okr/shared-util-core';
 import { SchedulePollForm } from '@okr/calendar-calevent-ui';
-import { buildSchedulePollTable, SchedulePollFormData } from '@okr/calendar-calevent-util';
+import { buildSchedulePollTable, isPollMissing, pollProposals, SchedulePollFormData } from '@okr/calendar-calevent-util';
 
 import { CalEventStore } from './calevent.store';
 
@@ -84,18 +84,15 @@ export class ScheduleModal implements OnDestroy {
 
   /**
    * A stale deep link: the series is gone (closed or deleted) — say so instead of showing a table.
-   * The `calEvents().length` guard keeps the message off the screen while the calendar is still
-   * loading; an empty calendar would otherwise be reported as a deleted poll.
+   * Reads the poll's own series stream (1.197): the list only holds its visible range, so a poll
+   * six weeks out would otherwise be reported as deleted. Undefined while loading = not missing.
    */
   protected readonly pollMissing = computed(() =>
-    !this.isDraft() && this.store.calEvents().length > 0 && this.proposedEvents().length === 0);
+    !this.isDraft() && isPollMissing(this.store.scheduleSeriesResource.value()));
 
+  /** same order as the draft table: dates first, text columns last */
   protected readonly proposedEvents = computed(() =>
-    this.store.calEvents()
-      .filter(e => e.seriesId === this.seriesId() && e.state === 'proposed')
-      // same order as the draft table: dates first, text columns last ('9' sorts after any yyyyMMdd)
-      .sort((a, b) => (a.columnLabel ? '9' + a.columnLabel : a.startDate + a.startTime)
-        .localeCompare(b.columnLabel ? '9' + b.columnLabel : b.startDate + b.startTime)));
+    pollProposals(this.store.scheduleSeriesResource.value() ?? []));
 
   constructor() {
     // tell the store which series to stream invitations for. `seriesId` is an input, so it is still

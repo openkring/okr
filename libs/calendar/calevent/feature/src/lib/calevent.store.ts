@@ -25,7 +25,7 @@ import { LocationService } from '@okr/location-data-access';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 import { AliasMintService } from '@okr/system-alias-data-access';
 import { SeenService } from '@okr/user-data-access';
-import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange } from '@okr/calendar-calevent-util';
+import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals } from '@okr/calendar-calevent-util';
 import { RegressionSelectionModal, showCalEventInfo } from '@okr/calendar-calevent-ui';
 import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
@@ -207,6 +207,17 @@ export const CalEventStore = signalStore(
   }),
 
   withProps((store) => ({
+    /**
+     * The occurrences of the open schedule poll, streamed by seriesId (1.197 review): the poll's
+     * dates may lie anywhere, so it must never read from the range-bound calEvents().
+     */
+    scheduleSeriesResource: rxResource({
+      params: () => ({ seriesId: store.scheduleSeriesId() }),
+      stream: ({ params }) => params.seriesId
+        ? store.appStore.firestoreService.searchData<CalEventModel>(CalEventCollection,
+          [...getSystemQuery(store.appStore.env.tenantId), { key: 'seriesId', operator: '==', value: params.seriesId }], 'none')
+        : of([]),
+    }),
     caleventsResource: rxResource({
       params: () => ({
         calendarName: store.calendarName(),
@@ -337,8 +348,7 @@ export const CalEventStore = signalStore(
           owner?.startsWith('group.') === true ? owner.substring(6) : '';
         const seriesId = state.scheduleSeriesId();
         if (!seriesId) return toGroupId(state.calendar()?.owner);
-        const proposed = (state.calEvents() as CalEventModel[])
-          .find(event => event.seriesId === seriesId && event.state === 'proposed');
+        const proposed = pollProposals(state.scheduleSeriesResource.value() ?? [])[0];
         const calendarKey = proposed?.calendars?.[0];
         return toGroupId(calendarKey
           ? (state.calendarsResource.value() ?? []).find((cal: CalendarModel) => cal.okey === calendarKey)?.owner

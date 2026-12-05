@@ -6,12 +6,12 @@ import { map, of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { Attendee, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CategoryListModel, GroupCollection, GroupModel, InvitationCollection, InvitationModel } from '@okr/shared-models';
-import { addDuration, getAttendanceStates, getAttendee, getAvatarInfoForCurrentUser, getInvitationStates, getSystemQuery, getTodayStr, isAfterDate, isAfterOrEqualDate, subDuration } from '@okr/shared-util-core';
+import { Attendee, CalendarCollection, CalendarModel, CalEventCollection, CalEventModel, CategoryListModel, DbQuery, GroupCollection, GroupModel, InvitationCollection, InvitationModel } from '@okr/shared-models';
+import { getAttendanceStates, getAttendee, getAvatarInfoForCurrentUser, getInvitationStates, getSystemQuery, getTodayStr, isAfterDate, isAfterOrEqualDate } from '@okr/shared-util-core';
 import { notify, resourceParams, showToast } from '@okr/shared-util-angular';
 
 import { CalEventService } from '@okr/calendar-calevent-data-access';
-import { isAttendanceClosed, seenKeyFor, stampActedBy, toSeenCounts, unseenActivityFor } from '@okr/calendar-calevent-util';
+import { isAttendanceClosed, sectionQueryBounds, seenKeyFor, stampActedBy, toSeenCounts, unseenActivityFor } from '@okr/calendar-calevent-util';
 import { SeenService } from '@okr/user-data-access';
 import { getVisibleGroupKeys } from '@okr/subject-group-util';
 
@@ -174,12 +174,12 @@ export const CalendarStore = signalStore(
           if (!calName || calName.length === 0) {
             return of([]);
           }
-          // 1.197: a bounded window instead of the whole collection; the loop below still applies
-          // reach, past/upcoming and maxEvents
-          const todayStr = getTodayStr();
-          const query = [...getSystemQuery(store.appStore.env.tenantId),
-            { key: 'startDate', operator: '>=', value: subDuration(todayStr, { months: store.showPastEvents() ? 12 : 1 }) },
-            { key: 'startDate', operator: '<=', value: store.showUpcomingEvents() ? addDuration(todayStr, { months: 12 }) : todayStr }];
+          // 1.197: a bounded window instead of the whole collection (the timeline stays unbounded);
+          // the loop below still applies reach, past/upcoming and maxEvents
+          const bounds = sectionQueryBounds(store.showPastEvents(), store.showUpcomingEvents(), store.maxEvents(), getTodayStr());
+          const query: DbQuery[] = [...getSystemQuery(store.appStore.env.tenantId)];
+          if (bounds.from) query.push({ key: 'startDate', operator: '>=', value: bounds.from });
+          if (bounds.to) query.push({ key: 'startDate', operator: '<=', value: bounds.to });
           const allEvents$ = store.appStore.firestoreService.searchData<CalEventModel>(CalEventCollection, query, 'startDate', 'asc');
           const maxEvents = store.maxEvents();
           return allEvents$.pipe(
