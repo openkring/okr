@@ -736,5 +736,11 @@
     "expired": "Questo trasferimento è scaduto. I file non sono più disponibili.",
     "notShared": "Questo trasferimento non è condiviso con te.",
     "unavailable": "Al momento l'invio come trasferimento non si può avviare. Riprova più tardi."
+  },
+  "emergency": {
+    "calling": "📞 {name} sta chiamando",
+    "takeOver": "Me ne occupo io",
+    "takenOver": "✋ {name} se ne occupa",
+    "answerFailed": "La tua risposta all'emergenza non è stata inviata. Scrivi brevemente nella chat che te ne occupi tu."
   }
 }

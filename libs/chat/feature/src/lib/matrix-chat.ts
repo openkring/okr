@@ -537,6 +537,8 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                     (reactionClicked)="onReactionClicked($event)"
                     (threadClicked)="onThreadClicked($event)"
                     (pollVoteClicked)="onPollVoteClicked($event)"
+                    (emergencyCall)="store.answerEmergency($event, 'call')"
+                    (emergencyTakeOver)="store.answerEmergency($event, 'takeOver')"
                     (personSelected)="onPersonSelected($event)"
                     [videoCards]="videoCards()"
                     [videoUnavailableLabel]="store.i18n.video_unavailable()"
@@ -690,6 +692,8 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                     (reactionClicked)="onReactionClicked($event)"
                     (threadClicked)="onThreadClicked($event)"
                     (pollVoteClicked)="onPollVoteClicked($event)"
+                    (emergencyCall)="store.answerEmergency($event, 'call')"
+                    (emergencyTakeOver)="store.answerEmergency($event, 'takeOver')"
                     (personSelected)="onPersonSelected($event)"
                   />
                 }

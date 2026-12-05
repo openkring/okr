@@ -62,6 +62,11 @@ export type MatrixChatState = {
 /** How long the sync loop must stay in ERROR before the chat shows a connection error. */
 const SYNC_ERROR_GRACE_MS = 10_000;
 /**
+ * SOS alarms this session has already answered, as `<eventId>:<kind>` — a second tap on the
+ * number (redial) or on «Ich übernehme» must not post the same reply again.
+ */
+const answeredAlarms = new Set<string>();
+/**
  * How long the caller's device waits after the call view closed for the call's final states (the caller's
  * `leaveVideoCall` writes them) before it gives up on the missed-call notice (spec 1.187 §8).
  */
@@ -1429,6 +1434,30 @@ export const _MatrixChatStore = signalStore(
           await store.matrixService.reactToMessage(roomId, message.eventId, data);
         } catch (error) {
           console.error('MatrixChatStore.reactToMessage: Failed to react:', error);
+        }
+      },
+
+      /**
+       * Answer an SOS alarm so every responder in the room sees who is on it: «📞 X ruft an»
+       * when the number was tapped, «✋ X übernimmt» for the takeover button. Posted as a reply
+       * to the alarm (the room is the caller's ask room with the whole Notfall group). Once per
+       * alarm and kind per session. Reports a failure, never throws: on a tapped number the
+       * dialer is already open and must not be disturbed.
+       */
+      async answerEmergency(message: MatrixMessage, kind: 'call' | 'takeOver'): Promise<void> {
+        const user = store.appStore.currentUser();
+        const roomId = message.roomId || store.currentRoomId();
+        const id = `${message.eventId}:${kind}`;
+        if (!user || !roomId || answeredAlarms.has(id)) return;
+        answeredAlarms.add(id);
+        const name = `${user.firstName} ${user.lastName}`.trim();
+        const text = fill(kind === 'call' ? store.i18n.emergency_calling() : store.i18n.emergency_takenOver(), { name });
+        try {
+          await store.matrixService.sendReply(roomId, text, message.eventId, message.body, message.sender, message.senderName);
+        } catch (error) {
+          answeredAlarms.delete(id);
+          console.error(`MatrixChatStore.answerEmergency(${kind}): Failed:`, error);
+          await store.alertService.showToast(store.i18n.emergency_answerFailed());
         }
       },
 

@@ -1,6 +1,6 @@
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, viewChild, ElementRef, Signal } from '@angular/core';
 
-import { IonIcon, IonChip, IonAvatar, IonSpinner } from '@ionic/angular';
+import { IonIcon, IonChip, IonAvatar, IonSpinner, IonButton } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { fill } from '@okr/shared-util-core';
@@ -36,6 +36,7 @@ const MENTION_AVATAR_SIZE = 36;
     IonChip,
     IonAvatar,
     IonSpinner,
+    IonButton,
     SvgIconPipe,
     PollMessage,
     MatrixReadReceiptStrip,
@@ -188,6 +189,9 @@ const MENTION_AVATAR_SIZE = 36;
     }
     .location-text {
       margin-bottom: 6px;
+    }
+    .emergency-take-over {
+      margin: 8px 0 0;
     }
 
     .message-image {
@@ -839,6 +843,12 @@ const MENTION_AVATAR_SIZE = 36;
                           }
                         }
                       }
+                      @if (isEmergencyAlarm(item) && !isOwnMessage(item)) {
+                        <!-- SOS alarm: claim it, so the other responders see who is on it. -->
+                        <ion-button class="emergency-take-over" size="small" fill="outline" (click)="onTakeOverClick($event, item)">
+                          {{ i18n().emergency_takeOver() }}
+                        </ion-button>
+                      }
                     </div>
                     @if (item.reactions && item.reactions.size > 0) {
                       <div class="message-reactions">
@@ -934,6 +944,13 @@ export class MatrixMessageList {
 
 
   messageClicked = output<MatrixMessage>();
+  /**
+   * SOS alarm (org.okr.emergency): a responder tapped the caller's tel: link. The dialer still
+   * opens (the tap is not prevented); the feature posts «… ruft an» as a reply to the alarm.
+   */
+  public readonly emergencyCall = output<MatrixMessage>();
+  /** SOS alarm: a responder tapped «Ich übernehme»; the feature posts «… übernimmt» as a reply. */
+  public readonly emergencyTakeOver = output<MatrixMessage>();
   /**
    * Emits the (lowercased) Matrix-user-id localpart, together with the owning message,
    * when a mention pill inside a received message's `formatted_body` is clicked — this
@@ -1272,7 +1289,7 @@ export class MatrixMessageList {
     const source = (item.content?.['formatted_body'] as string) ?? '';
     const cached = this.decoratedBodies.get(item.eventId);
     if (cached && cached.source === source) return cached.html;
-    const html = decorateMentionPills(source, (localpart) => this.mentionAvatarUrl(localpart), { fullName: isEmergencyContent(item.content) });
+    const html = decorateMentionPills(source, (localpart) => this.mentionAvatarUrl(localpart), { fullName: this.isEmergencyAlarm(item) });
     this.decoratedBodies.set(item.eventId, { source, html });
     return html;
   }
@@ -1298,9 +1315,25 @@ export class MatrixMessageList {
     this.bookmarkClicked.emit(bookmark);
   }
 
+  /** An SOS alarm sent with the emergency button (see `buildEmergencyContent`). */
+  protected isEmergencyAlarm(item: MatrixMessage): boolean {
+    return isEmergencyContent(item.content);
+  }
+
+  /** «Ich übernehme» must not also open the message action sheet. */
+  protected onTakeOverClick(event: Event, item: MatrixMessage): void {
+    event.stopPropagation();
+    this.emergencyTakeOver.emit(item);
+  }
+
   protected onBubbleClick(event: MouseEvent, item: MatrixMessage): void {
     const anchor = (event.target as HTMLElement | null)?.closest?.('a');
     const href = anchor?.getAttribute('href');
+    if (href?.startsWith('tel:') && this.isEmergencyAlarm(item) && !this.isOwnMessage(item)) {
+      // Not prevented: the dialer must open within this tap; the reply goes out alongside.
+      this.emergencyCall.emit(item);
+      return;
+    }
     const personKey = href ? extractMentionLocalpart(href) : undefined;
     if (personKey) {
       event.preventDefault();

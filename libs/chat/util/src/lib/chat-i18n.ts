@@ -254,6 +254,12 @@ export const MATRIX_CHAT_I18N_KEYS = {
   call_missed_notice:        PFX + 'call.missedNotice',
   messages_label:            PFX + 'messagesLabel',
 
+  // SOS-Alarm: Antworten der Helfenden, damit alle sehen, wer sich schon kümmert
+  emergency_calling:         PFX + 'emergency.calling',
+  emergency_takeOver:        PFX + 'emergency.takeOver',
+  emergency_takenOver:       PFX + 'emergency.takenOver',
+  emergency_answerFailed:    PFX + 'emergency.answerFailed',
+
   video_incoming:            PFX + 'video.incoming',
   video_connecting:          PFX + 'video.connecting',
   video_notPlayable:         PFX + 'video.notPlayable',

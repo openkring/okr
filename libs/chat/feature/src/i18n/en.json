@@ -736,5 +736,11 @@
     "expired": "This transfer has expired. The files are no longer available.",
     "notShared": "This transfer hasn't been shared with you.",
     "unavailable": "Sending as a transfer cannot be started right now. Please try again later."
+  },
+  "emergency": {
+    "calling": "📞 {name} is calling",
+    "takeOver": "I'll take this",
+    "takenOver": "✋ {name} is taking this",
+    "answerFailed": "Your reply to the emergency was not sent. Please write briefly in the chat that you are on it."
   }
 }
