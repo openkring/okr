@@ -302,7 +302,7 @@
   "backup": {
     "unconfirmed": "Chiave di backup non ancora confermata",
     "resign": "Conferma la chiave di backup",
-    "invalid": "Chiave di backup non valida – contatta il supporto",
+    "invalid": "Chiave di backup non valida – avvia prima un cambio dei fiduciari, altrimenti contatta il supporto",
     "resignDone": "La chiave di backup è confermata."
   },
   "recovery": {

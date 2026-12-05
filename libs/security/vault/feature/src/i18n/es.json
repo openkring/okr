@@ -302,7 +302,7 @@
   "backup": {
     "unconfirmed": "Clave de respaldo aún no confirmada",
     "resign": "Confirmar la clave de respaldo",
-    "invalid": "Clave de respaldo no válida – contacta con el soporte",
+    "invalid": "Clave de respaldo no válida – inicia primero un cambio de fiduciarios; si no, contacta con el soporte",
     "resignDone": "La clave de respaldo está confirmada."
   },
   "recovery": {

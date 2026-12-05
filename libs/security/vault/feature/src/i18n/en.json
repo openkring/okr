@@ -302,7 +302,7 @@
   "backup": {
     "unconfirmed": "Backup key not yet confirmed",
     "resign": "Confirm backup key",
-    "invalid": "Backup key invalid – please contact support",
+    "invalid": "Backup key invalid – start a trustee change first, otherwise ask support",
     "resignDone": "The backup key is confirmed."
   },
   "recovery": {

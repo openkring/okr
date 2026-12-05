@@ -302,7 +302,7 @@
   "backup": {
     "unconfirmed": "Backup-Schlüssel noch nicht bestätigt",
     "resign": "Backup-Schlüssel bestätigen",
-    "invalid": "Backup-Schlüssel ungültig – wende dich an den Support",
+    "invalid": "Backup-Schlüssel ungültig – starte zuerst einen Treuhänder-Wechsel, sonst hilft der Support",
     "resignDone": "Der Backup-Schlüssel ist bestätigt."
   },
   "recovery": {

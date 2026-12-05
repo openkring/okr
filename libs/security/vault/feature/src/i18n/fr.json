@@ -302,7 +302,7 @@
   "backup": {
     "unconfirmed": "Clé de secours pas encore confirmée",
     "resign": "Confirmer la clé de secours",
-    "invalid": "Clé de secours non valable – contacte le support",
+    "invalid": "Clé de secours non valable – lance d’abord un changement de fiduciaires, sinon contacte le support",
     "resignDone": "La clé de secours est confirmée."
   },
   "recovery": {
