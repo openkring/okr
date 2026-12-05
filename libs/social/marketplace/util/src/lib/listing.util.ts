@@ -11,7 +11,7 @@ export function normalizeListing(listing: Partial<ListingModel>, board: Marketpl
   if (!result.boardKey) result.boardKey = board.okey;
   result.imageKeys = result.imageKeys ?? [];
   result.links = result.links ?? [];
-  result.properties = result.properties ?? [];
+  result.resourceKey = result.resourceKey ?? '';
   result.commentCount = result.commentCount ?? 0;
 
   if (result.direction === 'offer' && (result.offerKind === 'giveAway' || result.offerKind === 'lend')) {

@@ -53,7 +53,7 @@ describe('normalizeListing', () => {
   });
   it('fills defaults and copies board data', () => {
     const r = normalizeListing({}, board);
-    expect(r).toMatchObject({ commentCount: 0, links: [], imageKeys: [], visibility: board.visibility, boardKey: 'b1' });
+    expect(r).toMatchObject({ commentCount: 0, links: [], imageKeys: [], visibility: board.visibility, boardKey: 'b1', resourceKey: '' });
     expect(r.tenants).toEqual(board.tenants);
   });
   it('clears pricePeriod unless rent; price 0 for onRequest', () => {
