@@ -11,6 +11,7 @@
     "@okr/shared-data-access": "*",
     "@okr/shared-models": "*",
     "@okr/shared-util-core": "*",
-    "@okr/social-marketplace-util": "*"
+    "@okr/social-marketplace-util": "*",
+    "@okr/resource-util": "*"
   }
 }
