@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAutoLock, clampAutoLockMinutes } from './auto-lock';
+import { createAutoLock, clampAutoLockMinutes, effectiveAutoLockMinutes, isAutoLockMinutes } from './auto-lock';
 
 describe('createAutoLock', () => {
   let t = 0;
@@ -90,5 +90,18 @@ describe('clampAutoLockMinutes', () => {
     expect(clampAutoLockMinutes(61)).toBe(60);
     expect(clampAutoLockMinutes(7.6)).toBe(8);
     expect(clampAutoLockMinutes(Number.NaN)).toBe(10);
+  });
+});
+
+describe('auto-lock minutes', () => {
+  it('isAutoLockMinutes: integers 1 … 60 only', () => {
+    expect([1, 10, 60].every(isAutoLockMinutes)).toBe(true);
+    expect([0, 61, 7.5, '10', undefined, null, Number.NaN].some(isAutoLockMinutes)).toBe(false);
+  });
+  it('effectiveAutoLockMinutes: device wins, then account, then 10; clamped', () => {
+    expect(effectiveAutoLockMinutes({ device: 5, account: 30 })).toBe(5);
+    expect(effectiveAutoLockMinutes({ account: 30 })).toBe(30);
+    expect(effectiveAutoLockMinutes({})).toBe(10);
+    expect(effectiveAutoLockMinutes({ account: 99 })).toBe(60);
   });
 });

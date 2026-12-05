@@ -108,7 +108,12 @@
   },
   "item": {
     "stale": "being updated",
-    "broken": "Entry damaged"
+    "broken": "Entry damaged",
+    "customAdd": "Add field",
+    "customLabel": "Label",
+    "customValue": "Content",
+    "customConcealed": "Hide content",
+    "customRemove": "Remove field"
   },
   "access": {
     "loading": "loading",
@@ -197,7 +202,9 @@
     "recoveryVault": "Pick a vault.",
     "recoveryTarget": "Pick who gets access again.",
     "spokeInPerson": "Confirm that you spoke with the person.",
-    "passwordLong": "The password can have at most 256 characters."
+    "passwordLong": "The password can have at most 256 characters.",
+    "customTooMany": "You can add up to 20 extra fields.",
+    "customLabelRequired": "Give the field a label."
   },
   "error": {
     "password": "Wrong password. Check it and try again.",

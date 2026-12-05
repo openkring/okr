@@ -12,6 +12,10 @@ import { ITEM_FIELDS, VaultItemPayload } from './vault/item-types';
 export const VAULT_TITLE_LENGTH = 200;
 /** One field value of an item (a note's text included). */
 export const VAULT_FIELD_LENGTH = 10_000;
+/** Label of a custom field. */
+export const VAULT_CUSTOM_LABEL_LENGTH = 40;
+/** Custom fields per entry. */
+export const VAULT_MAX_CUSTOM_FIELDS = 20;
 
 /**
  * The edit form's model: the payload plus, for a document, the file the member just picked. The file is
@@ -60,6 +64,15 @@ export const vaultItemValidations = staticSuite((model: VaultItemFormModel) => {
   for (const f of ITEM_FIELDS[model.type] ?? []) {
     stringValidations(`fields.${f.key}`, model.fields?.[f.key] ?? '', VAULT_FIELD_LENGTH);
   }
+
+  // editable custom fields: at most 20, each with a label (≤ 40) and a value (≤ field length)
+  test('custom', PFX + 'validation.customTooMany', () => {
+    enforce((model.custom ?? []).length).lessThanOrEquals(VAULT_MAX_CUSTOM_FIELDS);
+  });
+  (model.custom ?? []).forEach((c, i) => {
+    stringValidations(`custom.${i}.label`, c.label, VAULT_CUSTOM_LABEL_LENGTH, 0, true);
+    stringValidations(`custom.${i}.value`, c.value, VAULT_FIELD_LENGTH);
+  });
 
   // a card number that fails Luhn is only a warning (typos happen, odd cards exist): it never blocks
   omitWhen(model.type !== 'creditCard' || !model.fields?.['number']?.trim(), () => {

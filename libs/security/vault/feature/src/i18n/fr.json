@@ -108,7 +108,12 @@
   },
   "item": {
     "stale": "en cours de mise à jour",
-    "broken": "Élément endommagé"
+    "broken": "Élément endommagé",
+    "customAdd": "Ajouter un champ",
+    "customLabel": "Libellé",
+    "customValue": "Contenu",
+    "customConcealed": "Masquer le contenu",
+    "customRemove": "Supprimer le champ"
   },
   "access": {
     "loading": "chargement",
@@ -197,7 +202,9 @@
     "recoveryVault": "Choisis un coffre.",
     "recoveryTarget": "Choisis qui retrouve l’accès.",
     "spokeInPerson": "Confirme que tu as parlé avec la personne.",
-    "passwordLong": "Le mot de passe peut compter au plus 256 caractères."
+    "passwordLong": "Le mot de passe peut compter au plus 256 caractères.",
+    "customTooMany": "Tu peux ajouter jusqu'à 20 champs supplémentaires.",
+    "customLabelRequired": "Donne un libellé au champ."
   },
   "error": {
     "password": "Mot de passe incorrect. Vérifie-le et réessaie.",

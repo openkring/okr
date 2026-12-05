@@ -108,7 +108,12 @@
   },
   "item": {
     "stale": "wird aktualisiert",
-    "broken": "Eintrag beschädigt"
+    "broken": "Eintrag beschädigt",
+    "customAdd": "Feld hinzufügen",
+    "customLabel": "Bezeichnung",
+    "customValue": "Inhalt",
+    "customConcealed": "Verbergen",
+    "customRemove": "Feld entfernen"
   },
   "access": {
     "loading": "wird geladen",
@@ -197,7 +202,9 @@
     "recoveryVault": "Wähle einen Tresor.",
     "recoveryTarget": "Wähle, wer wieder Zugang bekommt.",
     "spokeInPerson": "Bestätige, dass du mit der Person gesprochen hast.",
-    "passwordLong": "Das Passwort darf höchstens 256 Zeichen haben."
+    "passwordLong": "Das Passwort darf höchstens 256 Zeichen haben.",
+    "customTooMany": "Du kannst höchstens 20 weitere Felder anlegen.",
+    "customLabelRequired": "Gib dem Feld eine Bezeichnung."
   },
   "error": {
     "password": "Passwort falsch. Prüfe es und versuche es nochmals.",

@@ -108,7 +108,12 @@
   },
   "item": {
     "stale": "actualizándose",
-    "broken": "Entrada dañada"
+    "broken": "Entrada dañada",
+    "customAdd": "Añadir campo",
+    "customLabel": "Etiqueta",
+    "customValue": "Contenido",
+    "customConcealed": "Ocultar el contenido",
+    "customRemove": "Quitar campo"
   },
   "access": {
     "loading": "cargando",
@@ -197,7 +202,9 @@
     "recoveryVault": "Elige una caja fuerte.",
     "recoveryTarget": "Elige quién recupera el acceso.",
     "spokeInPerson": "Confirma que has hablado con la persona.",
-    "passwordLong": "La contraseña puede tener como máximo 256 caracteres."
+    "passwordLong": "La contraseña puede tener como máximo 256 caracteres.",
+    "customTooMany": "Puedes añadir hasta 20 campos adicionales.",
+    "customLabelRequired": "Ponle una etiqueta al campo."
   },
   "error": {
     "password": "Contraseña incorrecta. Revísala y vuelve a intentarlo.",

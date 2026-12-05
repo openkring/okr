@@ -20,6 +20,7 @@ export * from './lib/membership/membership';
 export * from './lib/membership/office-vault';
 export * from './lib/lock/auto-lock';
 export * from './lib/vault/files';
+export * from './lib/vault/custom-fields';
 export * from './lib/vault-item.validations';
 export * from './lib/vault-setup.validations';
 export * from './lib/vault-password.validations';

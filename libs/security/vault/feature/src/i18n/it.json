@@ -108,7 +108,12 @@
   },
   "item": {
     "stale": "in aggiornamento",
-    "broken": "Voce danneggiata"
+    "broken": "Voce danneggiata",
+    "customAdd": "Aggiungi campo",
+    "customLabel": "Etichetta",
+    "customValue": "Contenuto",
+    "customConcealed": "Nascondi il contenuto",
+    "customRemove": "Rimuovi campo"
   },
   "access": {
     "loading": "caricamento",
@@ -197,7 +202,9 @@
     "recoveryVault": "Scegli una cassaforte.",
     "recoveryTarget": "Scegli chi riottiene l’accesso.",
     "spokeInPerson": "Conferma di aver parlato con la persona.",
-    "passwordLong": "La password può avere al massimo 256 caratteri."
+    "passwordLong": "La password può avere al massimo 256 caratteri.",
+    "customTooMany": "Puoi aggiungere fino a 20 campi supplementari.",
+    "customLabelRequired": "Dai un'etichetta al campo."
   },
   "error": {
     "password": "Password errata. Controllala e riprova.",

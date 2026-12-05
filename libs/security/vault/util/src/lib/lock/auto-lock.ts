@@ -12,6 +12,16 @@ export function clampAutoLockMinutes(minutes: number): number {
   return Math.min(VAULT_AUTO_LOCK_MAX_MINUTES, Math.max(VAULT_AUTO_LOCK_MIN_MINUTES, Math.round(minutes)));
 }
 
+/** A stored or typed auto-lock setting: a whole number of minutes, 1 … 60. */
+export function isAutoLockMinutes(n: unknown): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= VAULT_AUTO_LOCK_MIN_MINUTES && n <= VAULT_AUTO_LOCK_MAX_MINUTES;
+}
+
+/** The minutes in force: this device's setting wins over the account's, then the default; always within 1 … 60. */
+export function effectiveAutoLockMinutes(a: { device?: number; account?: number }): number {
+  return clampAutoLockMinutes(a.device ?? a.account ?? VAULT_AUTO_LOCK_DEFAULT_MINUTES);
+}
+
 export interface AutoLockOptions {
   idleMs: number;
   hiddenMs: number;
