@@ -591,6 +591,10 @@
   "info": {
     "title": "Kalender & Einladungen",
     "intro": "Termine erscheinen an mehreren Orten in der App — auf dem Dashboard, in deiner persönlichen Kalendersicht und im Kalender einer Gruppe. Alle Sichten greifen auf dieselben Daten zu und zeigen nur unterschiedliche Ausschnitte.",
+    "timeline": {
+      "title": "Welche Termine du siehst",
+      "text": "Die Liste beginnt eine Woche vor heute. Scrolle nach unten für spätere Termine, oder wähle «Gehe zu Datum», um direkt zu einem Monat zu springen. Im Kalender siehst du alle Termine des Zeitraums, zu dem du blätterst."
+    },
     "views": {
       "title": "Kalendersichten",
       "text": "Wo du welche Termine siehst:",

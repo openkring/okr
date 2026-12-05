@@ -591,6 +591,10 @@
   "info": {
     "title": "Calendarios e invitaciones",
     "intro": "Los eventos aparecen en varios lugares de la aplicación: en el panel, en tu vista de calendario personal y en el calendario de un grupo. Todas las vistas usan los mismos datos y solo muestran un fragmento distinto.",
+    "timeline": {
+      "title": "Qué eventos ves",
+      "text": "La lista empieza una semana antes de hoy. Desplázate hacia abajo para ver eventos posteriores, o elige «Ir a una fecha» para saltar directamente a un mes. En el calendario ves todos los eventos del período al que navegas."
+    },
     "views": {
       "title": "Vistas del calendario",
       "text": "Dónde ves qué eventos:",

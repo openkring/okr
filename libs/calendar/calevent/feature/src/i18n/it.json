@@ -591,6 +591,10 @@
   "info": {
     "title": "Calendari e inviti",
     "intro": "Gli eventi compaiono in più punti dell'applicazione: nella dashboard, nella tua vista calendario personale e nel calendario di un gruppo. Tutte le viste attingono agli stessi dati e ne mostrano solo una parte diversa.",
+    "timeline": {
+      "title": "Quali eventi vedi",
+      "text": "L’elenco inizia una settimana prima di oggi. Scorri verso il basso per gli eventi successivi, oppure scegli «Vai a una data» per passare direttamente a un mese. Nel calendario vedi tutti gli eventi del periodo che stai sfogliando."
+    },
     "views": {
       "title": "Viste del calendario",
       "text": "Dove vedi quali eventi:",

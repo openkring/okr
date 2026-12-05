@@ -141,6 +141,8 @@ export const CALEVENT_I18N_KEYS = {
   // "Kalender & Einladungen" explainer (CalEventInfoModal)
   info_title:                     PFX + 'info.title',
   info_intro:                     PFX + 'info.intro',
+  info_timeline_title:            PFX + 'info.timeline.title',
+  info_timeline_text:             PFX + 'info.timeline.text',
 
   info_views_title:               PFX + 'info.views.title',
   info_views_text:                PFX + 'info.views.text',

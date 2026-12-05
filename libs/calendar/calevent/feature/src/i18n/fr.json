@@ -591,6 +591,10 @@
   "info": {
     "title": "Calendriers et invitations",
     "intro": "Les événements apparaissent à plusieurs endroits dans l'application — sur le tableau de bord, dans votre vue calendrier personnelle et dans le calendrier d'un groupe. Toutes les vues utilisent les mêmes données et n'en montrent qu'un extrait différent.",
+    "timeline": {
+      "title": "Quels événements tu vois",
+      "text": "La liste commence une semaine avant aujourd’hui. Fais défiler vers le bas pour les événements suivants, ou choisis « Aller à une date » pour passer directement à un mois. Dans le calendrier, tu vois tous les événements de la période que tu parcours."
+    },
     "views": {
       "title": "Vues du calendrier",
       "text": "Où voir quels événements :",

@@ -591,6 +591,10 @@
   "info": {
     "title": "Calendars & invitations",
     "intro": "Events show up in several places in the app — on the dashboard, in your personal calendar view and in a group's calendar. All views read the same data and simply show a different slice of it.",
+    "timeline": {
+      "title": "Which events you see",
+      "text": "The list starts one week before today. Scroll down for later events, or choose “Go to date” to jump straight to a month. In the calendar you see all events of the period you browse to."
+    },
     "views": {
       "title": "Calendar views",
       "text": "Where you see which events:",

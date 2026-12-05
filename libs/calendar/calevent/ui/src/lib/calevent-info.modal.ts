@@ -119,6 +119,12 @@ import { CALEVENT_I18N_KEYS, CaleventI18n } from '@okr/calendar-calevent-util';
       <div class="sheet">
         <p class="intro">{{ i18n.info_intro() }}</p>
 
+        <!-- 1.197: which dates the list and the calendar show -->
+        <div class="block">
+          <div class="eyebrow">{{ i18n.info_timeline_title() }}</div>
+          <p>{{ i18n.info_timeline_text() }}</p>
+        </div>
+
         <!-- 1) which view shows which events -->
         <div class="block">
           <div class="eyebrow">{{ i18n.info_views_title() }}</div>
