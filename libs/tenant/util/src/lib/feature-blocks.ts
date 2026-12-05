@@ -3714,7 +3714,7 @@ const marketplace: FeatureBlock = {
   icon: 'cart',
   defaultAvailability: 'ga',
   dependsOn: [],
-  collections: ['marketplace-boards', 'marketplace-listings', 'marketplace-inquiries'],
+  collections: ['marketplace-boards', 'marketplace-listings', 'marketplace-inquiries', 'marketplace-subscriptions'],
   menu: [
     toolsMenuParent([
       { key: 'marketplace', name: 'marketplace', url: '/private/marketplace', action: 'navigate', roleNeeded: 'registered', icon: 'cart', label: '@item.marketplace' },

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   InquiryCollection,
   InquiryModel,
-  InquiryModelName,
+  InquiryModelName, MarketplaceSubscriptionCollection, MarketplaceSubscriptionModel, MarketplaceSubscriptionModelName,
   ListingCollection,
   ListingModel,
   ListingModelName,
@@ -63,5 +63,13 @@ describe('marketplace constants', () => {
     expect(InquiryCollection).toBe('marketplace-inquiries');
     expect(InquiryModelName).toBe('inquiry');
     expect(ListingPlacementPath).toBe('private/placement');
+    expect(MarketplaceSubscriptionCollection).toBe('marketplace-subscriptions');
+    expect(MarketplaceSubscriptionModelName).toBe('marketplaceSubscription');
+  });
+  it('subscribes to offers in all categories by default, in the given tenant', () => {
+    const sub = new MarketplaceSubscriptionModel('scs');
+    expect(sub.tenants).toEqual(['scs']);
+    expect(sub.directions).toEqual(['offer']);
+    expect(sub.categoryKeys).toEqual([]);
   });
 });

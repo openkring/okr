@@ -137,3 +137,24 @@ export class InquiryModel implements OkrModel {
 
 export const InquiryCollection = 'marketplace-inquiries';
 export const InquiryModelName = 'inquiry';
+
+/**
+ * `marketplace-subscriptions` — a member's «neue Inserate» on one board (spec 1.183 phase B, owner decision B1):
+ * one document per person and board; FCM only (B3).
+ */
+export class MarketplaceSubscriptionModel implements OkrModel {
+  okey = DEFAULT_KEY;
+  tenants: string[] = DEFAULT_TENANTS; // the board's tenant
+  isArchived = false;
+  personKey = ''; // FK -> persons; the subscriber
+  boardKey = ''; // FK -> marketplace-boards
+  directions: ListingDirection[] = ['offer']; // which kinds of new listings
+  categoryKeys: string[] = []; // CategoryItemModel names; [] = all categories
+
+  constructor(tenantId: string) {
+    this.tenants = [tenantId];
+  }
+}
+
+export const MarketplaceSubscriptionCollection = 'marketplace-subscriptions';
+export const MarketplaceSubscriptionModelName = 'marketplaceSubscription';
