@@ -89,14 +89,15 @@ export const MORNING_JOBS: NamedJob[] = [
   { name: 'snbRates', run: runSnbRates },
   { name: 'partnerHeartbeats', run: runPartnerHeartbeats },
   { name: 'taskDaily', run: runTaskDaily },
-  // Mondays (Zurich) only: one push per follower of UHU topics with the library entries of the last 7 days (spec 1.188 B5)
-  { name: 'uhuDigest', run: (now) => runUhuDigest(now), when: isMondayInZurich },
   { name: 'pruneStalePushTokens', run: runPruneStalePushTokens },
   { name: 'regasoftApiWatch', run: () => runRegasoftApiWatch() },
   // the 1st (Zurich) only: one billing-run request per billable tenant; onBillingRunRequested does the work
   { name: 'monthlyBilling', run: (now) => runMonthlyBillingRequests(now), when: isFirstOfMonthInZurich },
   // every day: charge retries (day 3/7/14), due dates, pastDue → closing → closed, the billing mails
   { name: 'billingDaily', run: (now) => runBillingDailyJob(now) },
+  // last, so it can never starve billing in the shared slot: Mondays (Zurich) only, one push per follower of UHU topics
+  // with the library entries of the last 7 days (spec 1.188 B5)
+  { name: 'uhuDigest', run: (now) => runUhuDigest(now), when: isMondayInZurich },
 ];
 
 export const EVENING_JOBS: NamedJob[] = [
