@@ -29,7 +29,7 @@ const DIRECTIONS: ListingDirection[] = ['offer', 'request'];
             <ion-grid>
               <ion-row>
                 <ion-col size="12">
-                  <okr-checkbox [i18n]="activeI18n()" [checked]="active()" (checkedChange)="onFieldChange('active', $event)" />
+                  <okr-checkbox [i18n]="activeI18n()" [checked]="active()" (checkedChange)="onFieldChange('active', $event)" [readOnly]="false" />
                 </ion-col>
               </ion-row>
               @if (active()) {
@@ -39,7 +39,7 @@ const DIRECTIONS: ListingDirection[] = ['offer', 'request'];
                       <ion-note class="group-label">{{ i18n().subscription_what }}</ion-note>
                       @for (direction of boardDirections(); track direction) {
                         <okr-checkbox [i18n]="directionI18n(direction)" [checked]="directions().includes(direction)"
-                          (checkedChange)="onToggle('directions', direction, $event)" />
+                          (checkedChange)="onToggle('directions', direction, $event)" [readOnly]="false" />
                       }
                       <okr-error-note [errors]="directionsErrors()" />
                     </ion-col>
@@ -51,7 +51,7 @@ const DIRECTIONS: ListingDirection[] = ['offer', 'request'];
                       <ion-note class="group-label">{{ i18n().subscription_categories }} · {{ i18n().subscription_categories_hint }}</ion-note>
                       @for (item of categories(); track item.name) {
                         <okr-checkbox [i18n]="{ name: item.name, label: (categoryLabel(item.name) | translate | async) ?? item.name, helper: '' }"
-                          [checked]="categoryKeys().includes(item.name)" (checkedChange)="onToggle('categoryKeys', item.name, $event)" />
+                          [checked]="categoryKeys().includes(item.name)" (checkedChange)="onToggle('categoryKeys', item.name, $event)" [readOnly]="false" />
                       }
                     </ion-col>
                   </ion-row>
