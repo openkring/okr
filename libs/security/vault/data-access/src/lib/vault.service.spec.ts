@@ -359,12 +359,24 @@ describe('VaultService §15 data access', () => {
   });
 
   it('dropPreviousKeys deletes the field on the given shares at the same epoch', async () => {
-    const { service, txWrites } = makeService({ txVault: { keyEpoch: 2 } });
+    const { service, txWrites } = makeService({ txVault: { keyEpoch: 2 }, txDocs: { 'vaults/v1': { keyEpoch: 2 }, 'vaults/v1/shares/p1': { keyEpoch: 2 }, 'vaults/v1/shares/_recovery': { keyEpoch: 2 } } });
     await service.dropPreviousKeys('v1', 2, ['p1', '_recovery']);
     expect(txWrites.map((w) => [w.path, w.data])).toEqual([
       ['vaults/v1/shares/p1', { previousKeys: '<deleteField>' }],
       ['vaults/v1/shares/_recovery', { previousKeys: '<deleteField>' }],
     ]);
+  });
+
+  it('dropPreviousKeys skips a share that does not exist', async () => {
+    const { service, txWrites } = makeService({ txDocs: { 'vaults/v1': { keyEpoch: 2 }, 'vaults/v1/shares/p1': { keyEpoch: 2 } } });
+    await service.dropPreviousKeys('v1', 2, ['p1', '_recovery']);
+    expect(txWrites.map((w) => w.path)).toEqual(['vaults/v1/shares/p1']);
+  });
+
+  it('removeLeaver is a no-op when the person is not listed', async () => {
+    const { service, txWrites } = makeService({ txVault: {} });
+    await service.removeLeaver('v1', 'a');
+    expect(txWrites).toEqual([]);
   });
 
   it('removeLeaver writes the list without that person', async () => {

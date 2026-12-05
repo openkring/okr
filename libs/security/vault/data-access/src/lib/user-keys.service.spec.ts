@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@angular/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@angular/core')>();
@@ -40,6 +40,10 @@ describe('UserKeysService strict reads', () => {
 });
 
 describe('UserKeysService.setAutoLockMinutes', () => {
+  beforeEach(() => {
+    updates.length = 0;
+  });
+
   it('refuses 0 and 61 before writing, accepts 1 and 60', async () => {
     const svc = makeService(async () => null);
     await expect(svc.setAutoLockMinutes('p1', 0)).rejects.toThrow();

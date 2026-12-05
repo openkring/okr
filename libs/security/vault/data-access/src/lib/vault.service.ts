@@ -518,9 +518,11 @@ export class VaultService {
     await this.firestoreService.runTransactionWithRetry(`VaultService.dropPreviousKeys(${vaultKey})`, async (tx: Transaction) => {
       const cur = (await tx.get(vaultRef)).data() as VaultModel | undefined;
       if (cur?.keyEpoch !== epoch) throw new VaultEpochConflictError(vaultKey, epoch, cur?.keyEpoch);
-      for (const id of shareIds) {
-        tx.update(this.ref(`${VaultCollection}/${vaultKey}/${VaultShareSubcollection}/${id}`), { previousKeys: deleteField() });
-      }
+      const refs = shareIds.map((id) => this.ref(`${VaultCollection}/${vaultKey}/${VaultShareSubcollection}/${id}`));
+      const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+      refs.forEach((r, i) => {
+        if (snaps[i].data()) tx.update(r, { previousKeys: deleteField() });
+      });
     });
   }
 
@@ -529,7 +531,9 @@ export class VaultService {
     const vaultRef = this.ref(`${VaultCollection}/${vaultKey}`);
     await this.firestoreService.runTransactionWithRetry(`VaultService.removeLeaver(${vaultKey})`, async (tx: Transaction) => {
       const cur = (await tx.get(vaultRef)).data() as VaultModel | undefined;
-      const leavers = (cur?.leavers ?? []).filter((l) => l.personKey !== personKey);
+      const before = cur?.leavers ?? [];
+      const leavers = before.filter((l) => l.personKey !== personKey);
+      if (leavers.length === before.length) return; // nothing to dismiss; an empty write would be denied
       tx.update(vaultRef, { leavers: plain(leavers) });
     });
   }
@@ -599,7 +603,10 @@ export class VaultService {
     return out;
   }
 
-  /** The tenant's trustee changes, live (trustees, and new trustees named in a change). */
+  /**
+   * The tenant's trustee changes, live — for current trustees only (the tenants-only list query is denied for
+   * anyone else and would read as an empty list). A new trustee opens a change by its key via {@link readTrusteeChange}.
+   */
   public trusteeChanges(tenantId: string): Observable<VaultTrusteeChangeDoc[]> {
     return this.firestoreService.searchData<VaultTrusteeChangeDoc>(VaultTrusteeChangeCollection, [{ key: 'tenants', operator: 'array-contains', value: tenantId }], 'none');
   }
