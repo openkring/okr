@@ -1786,6 +1786,89 @@
       ]
     },
     {
+      "comment": "Redirect-only site for the retired domains seeclub-staefa.ch + www (WordPress /wp, Joomla /joomla16, /hp19 and older static pages). Known old pages 301 to their new website page, everything else to the website home - never to the app. No content of its own; the public dir only satisfies the CLI.",
+      "site": "scs-legacy-54aef",
+      "public": "hosting/scs-legacy",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "redirects": [
+        {
+          "regex": "(?i)^/(wp/(ruderkurs-fur-jugendliche-\\d{4}|ruderkurse-fuer-jugendliche|anmeldung-fuer-den-ruderkurs-fuer-juniorinnen-und-junioren)|kontakt/anmeldung_ruderkurs_junioren\\.htm|aktivitaeten/jugendsport\\.html|joomla16/index\\.php/aktivitaeten/jugendsport|inhalte/(junioren|juniorenteam|jun_rudern_scs)\\.htm)/?$",
+          "destination": "https://www.seeclub.org/kurs-jugendliche",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/wp/anmeldung-breitensport/?$",
+          "destination": "https://www.seeclub.org/kurs-erwachsene",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/wp/der-club/mitgliederbeitraege/?$",
+          "destination": "https://www.seeclub.org/mitgliedschaft",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/kontakt|kontakt\\.html|kontakt/kontakt\\.htm|joomla16/index\\.php/kontakt)/?$",
+          "destination": "https://www.seeclub.org/kontakt",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/(der-club/(vorstand|weitere-chargen|ausschuss-[a-z-]+|kommunikation)|rotation-vorstand)|unser_club/vorstand\\.html|joomla16/index\\.php/der-club/(vorstand|weitere-chargen))/?$",
+          "destination": "https://www.seeclub.org/vorstand",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/leistungssport(/.*)?|aktivitaeten/leistungssport\\.html|joomla16/index\\.php/aktivitaeten/leistungssport|leistungssport/.*|inhalte/leistungssport\\.htm|hp19/home/post/leistungssport)/?$",
+          "destination": "https://www.seeclub.org/leistungssport",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/(breitensport|category/breitensport)|aktivitaeten/breitensport\\.html|joomla16/index\\.php/aktivitaeten/breitensport|breitensport/.*|hp19/home/post/breitensport)/?$",
+          "destination": "https://www.seeclub.org/breitensport",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/wp/praeventionsstelle/?$",
+          "destination": "https://www.seeclub.org/praeventionsstelle",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/(aktuelles-projekt|beleuchtender-bericht-gemeinde-staefa|bootshaus-projekt[a-z0-9-]*)|unser_club/bootshaus\\.html|clubinfos/bootshaus/.*|inhalte/bootshaus\\.htm)/?$",
+          "destination": "https://www.seeclub.org/bootshaus",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/termine/.*|joomla16/index\\.php/termine/.*|hp19/home/post/termine|aktuelles/(kalender_2000|veranstaltungen)\\.htm|inhalte/regattatermine\\.htm)/?$",
+          "destination": "https://www.seeclub.org/termine",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/(category/.*|post)|aktuelles\\.html|joomla16/index\\.php/aktuell(/archive)?|aktuelles/club-news\\.htm)/?$",
+          "destination": "https://www.seeclub.org/news",
+          "type": 301
+        },
+        {
+          "source": "**",
+          "destination": "https://www.seeclub.org/",
+          "type": 301
+        }
+      ],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "site": "la21staefa-website-54aef",
       "public": "dist/apps/la21staefa-website",
       "cleanUrls": true,
