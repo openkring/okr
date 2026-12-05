@@ -14,8 +14,7 @@ import type { VaultError } from './vault.store';
  * Backup key and recovery (spec 1.196 §7.1–7.2). Plain async functions the VaultStore runs with its unlocked
  * keyset; they never touch store state. The rebuilt backup private key exists only as a local variable inside
  * {@link completeRecoveryRequest} and is dropped once the renewal (§15.3) is built from it; every raw Shamir part and
- * every vault key is zeroed in `finally`. A trustee change (§7.3) has no flow here (R29): its core is `replaceBackupKeyFromParts`
- * in the util lib, kept for the dedicated ceremony.
+ * every vault key is zeroed in `finally`. The trustee change (§15.2) is the ceremony in vault-trustee-ceremony.ts.
  *
  * R28 — a signer replaced their account keys: signatures are always checked first. Only when one fails AND
  * the signer's `keysReplacedAt` is later than the signed document does the flow fall back to confirming the
@@ -59,8 +58,8 @@ export interface CheckedBackupKey {
 }
 
 /**
- * §15.1: checks the dealer signature of a backup key before anything is wrapped to it or a trustee share of it is
- * opened. 'verified' and 'unsigned' (dealt before §15.1) are usable, 'invalid' counts as «no backup key». The
+ * §15.1: checks the dealer signature of a backup key before anything is wrapped to it. 'verified' and 'unsigned' (dealt before §15.1, no signature at all) are usable for wrapping; 'invalid' (a
+ * signature that does not verify, also when the dealer replaced their keys) counts as «no backup key» for wrapping only. The
  * dealer's signing key is read from `userKeys/{dealerPersonKey}` only — never from the document or the caller
  * (M2). A failed read rejects: it must not decide anything.
  */
@@ -79,10 +78,11 @@ export async function checkBackupKey(userKeysService: UserKeysService, backup: V
 export const wrapTarget = (checked: CheckedBackupKey): VaultBackupKeyModel | undefined => checked.usable;
 
 /**
- * The tenant's backup key, with me as one of its trustees — else 'notTrustee'. Its dealer signature is NOT required
- * here (§15.1 ruling): recovery request, approval and completion never wrap anything to its public key, and a
- * rebuild is anchored by combineBackupKey's public-key match — parts that do not rebuild the stored key fail
- * 'verify'. Only wrapping a `_recovery` share needs a usable key (see the store's readUsableBackupKey).
+ * The tenant's backup key, with me as one of its trustees — else 'notTrustee'. Its dealer signature is NOT checked
+ * here (§15.1): requesting and approving a recovery never wrap anything to its public key, and a rebuild is anchored
+ * by combineBackupKey's public-key match — parts that do not rebuild the stored key fail 'verify'. Wrapping a
+ * `_recovery` share needs a usable key (the store's readUsableBackupKey); completing a recovery additionally needs a
+ * 'verified' one (completeRecoveryRequest refuses 'backupUnverified').
  */
 export async function myBackupKey(ctx: VaultBackupContext): Promise<VaultBackupKeyModel> {
   const backup = await strict(ctx.vaultService.readBackupKey(ctx.tenantId));
@@ -135,7 +135,7 @@ export async function resignBackupKey(ctx: VaultBackupContext): Promise<VaultBac
   if (backup.dealerPersonKey !== ctx.me || !ctx.isAdmin) throw new VaultRefusal('notDealer');
   if (backup.dealerSignature) {
     // already signed: nothing to write — the rules allow it only while dealerSignature is empty. A signature the
-    // dealer's replaced keys no longer check ('unsigned', R28(b)) is renewed by the next trustee change, not here.
+    // dealer's replaced keys no longer check is 'invalid' and is renewed by the trustee-change ceremony, not here.
     const { trust } = await strict(checkBackupKey(ctx.userKeysService, backup));
     if (trust !== 'verified') throw new VaultRefusal(trust === 'invalid' ? 'backupInvalid' : 'failed');
     ctx.check();

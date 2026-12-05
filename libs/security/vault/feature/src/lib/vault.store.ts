@@ -361,8 +361,9 @@ export const VaultStore = signalStore(
     autoLockSource: computed(() => (store.deviceAutoLockMinutes() !== undefined ? 'device' : 'account')),
     /**
      * §15.1: the backup key a `_recovery` share may be wrapped to — signed by its dealer ('verified') or dealt
-     * before signatures ('unsigned'). Nothing is wrapped to an invalid one; recovery (which wraps nothing to it and
-     * is anchored by the rebuilt public key) and the trustee views stay open under 'invalid'.
+     * before signatures ('unsigned'). Nothing is wrapped to an invalid one; requesting and approving a recovery, the
+     * trustee views and the trustee-change ceremony (anchored by the rebuilt public key) stay open under 'invalid'.
+     * Completing a recovery needs 'verified'.
      */
     usableBackupKey: computed(() => {
       const t = store.backupKeyTrust();
@@ -372,13 +373,13 @@ export const VaultStore = signalStore(
     backupUnconfirmed: computed(() => store.backupKeyTrust() === 'unsigned' && !!store.backupKey() && hasRole('admin', store.appStore.currentUser())),
     /**
      * The re-sign is offered only for a key without any signature (the rules allow it only then). A signed key whose
-     * dealer replaced their keys counts as 'unsigned' too (R28(b)), but is renewed by the next trustee change.
+     * dealer replaced their keys is 'invalid', not 'unsigned'; the trustee-change ceremony renews it.
      */
     canResignBackupKey: computed(() => {
       const b = store.backupKey();
       return !!b && !b.dealerSignature && store.backupKeyTrust() === 'unsigned' && hasRole('admin', store.appStore.currentUser());
     }),
-    /** the backup key does not verify: «Backup-Schlüssel ungültig» (fail-closed, support repairs it) */
+    /** the backup key does not verify: «Backup-Schlüssel ungültig» (nothing is wrapped to it; the trustee-change ceremony repairs it, support removal is the last resort) */
     backupInvalid: computed(() => store.backupKeyTrust() === 'invalid'),
     /** the open, unexpired trustee change of the tenant, if any (§15.2: at most one at a time) */
     openTrusteeChange: computed(() => {
@@ -1985,8 +1986,8 @@ export const VaultStore = signalStore(
        * existed, after every stored trustee share verified (see resignBackupKey in vault-backup.ts).
        */
       async resignBackupKey(): Promise<boolean> {
-        // a signed key is never re-signed here (rules: only while dealerSignature is empty) — not even when it
-        // counts as 'unsigned' because the dealer replaced their keys; the next trustee change renews it
+        // a signed key is never re-signed here (rules: only while dealerSignature is empty) — not even when it is
+        // 'invalid' because the dealer replaced their keys; the trustee-change ceremony renews it
         await loadBackupKey();
         if (store.backupKey()?.dealerSignature) return false;
         const b = await runBackupFlow((ctx) => resignBackupKey(ctx), () => store.i18n.backup_resignDone());

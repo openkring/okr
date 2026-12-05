@@ -44,8 +44,8 @@ export interface RecoveryApproval {
   wrapped: WrappedKey;
   signature: string;
   at: string; // StoreDateTime
-  spokeInPerson?: boolean; // set by the function only
-  shownFingerprint?: string; // set by the function only
+  spokeInPerson?: boolean; // set by the approving client; checked by the rules and by onVaultRecoveryWritten
+  shownFingerprint?: string; // set by the approving client; checked by the rules (length) and by onVaultRecoveryWritten (value)
   checkedAt?: string; // StoreDateTime, set by the function only
 }
 
