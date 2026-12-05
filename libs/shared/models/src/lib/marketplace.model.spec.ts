@@ -11,6 +11,8 @@ import {
   MarketplaceBoardCollection,
   MarketplaceBoardModel,
   MarketplaceBoardModelName,
+  MarketplaceItemType,
+  isMarketplaceItem,
 } from './marketplace.model';
 
 describe('ListingModel', () => {
@@ -71,5 +73,18 @@ describe('marketplace constants', () => {
     expect(sub.tenants).toEqual(['scs']);
     expect(sub.directions).toEqual(['offer']);
     expect(sub.categoryKeys).toEqual([]);
+  });
+});
+
+describe('listing item (D11)', () => {
+  it('has no item until one is created', () => {
+    expect(new ListingModel('scs').resourceKey).toBe('');
+    expect('properties' in new ListingModel('scs')).toBe(false);
+  });
+  it('recognises a marketplace item by its type', () => {
+    expect(MarketplaceItemType).toBe('marketplace');
+    expect(isMarketplaceItem({ type: 'marketplace' })).toBe(true);
+    expect(isMarketplaceItem({ type: 'rboat' })).toBe(false);
+    expect(isMarketplaceItem(undefined)).toBe(false);
   });
 });

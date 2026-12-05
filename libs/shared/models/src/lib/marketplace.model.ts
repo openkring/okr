@@ -70,7 +70,7 @@ export class ListingModel implements OkrModel, SearchableModel, TaggedModel {
   title = '';
   description = '';
   categoryKey = ''; // CategoryItemModel name in the board's list
-  properties: BaseProperty[] = []; // values for the board's propertyFields
+  resourceKey = ''; // FK -> resources: the item (spec §6.9); its own item has okey = this listing's okey
   priceKind: PriceKind = 'free';
   price = 0; // minor units; 0 for free / onRequest
   currency: CurrencyCode = 'CHF';
@@ -94,6 +94,16 @@ export class ListingModel implements OkrModel, SearchableModel, TaggedModel {
   constructor(tenantId: string) {
     this.tenants = [tenantId];
   }
+}
+
+/** A phase A listing read before the D11 migration: it may still carry the old `properties` (spec §6.9). */
+export type LegacyListing = ListingModel & { properties?: BaseProperty[] };
+
+/** `ResourceModel.type` of a listing's own item (spec §6.9, D11). */
+export const MarketplaceItemType = 'marketplace';
+
+export function isMarketplaceItem(resource: { type?: string } | undefined): boolean {
+  return resource?.type === MarketplaceItemType;
 }
 
 export const ListingCollection = 'marketplace-listings';
