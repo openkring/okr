@@ -6,3 +6,4 @@ export * from './lib/board.validations';
 export * from './lib/inquiry.validations';
 export * from './lib/listing-filter.util';
 export * from './lib/listing-expiry.util';
+export * from './lib/listing-match.util';
