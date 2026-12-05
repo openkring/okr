@@ -6,7 +6,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { combineLatest, map, Observable, of } from 'rxjs';
 
 import { DocumentService } from '@okr/content-document-data-access';
-import { IMAGE_STYLE_SHAPE, ImageConfig, ImageType, ListingModel } from '@okr/shared-models';
+import { AVATAR_INFO_SHAPE, AvatarInfo, IMAGE_STYLE_SHAPE, ImageConfig, ImageType, ListingModel, PersonModelName } from '@okr/shared-models';
 import { showImageSlider } from '@okr/shared-ui';
 import { navigateByUrl, resourceParams } from '@okr/shared-util-angular';
 import { ListingService, MarketplaceBoardService } from '@okr/social-marketplace-data-access';
@@ -63,6 +63,18 @@ export const ListingStore = signalStore(
       isClosed: computed(() => listing()?.state === 'closed'),
       /** questions stay open while the listing is open or reserved (spec 1.183 §8.1) */
       commentsReadOnly: computed(() => !['open', 'reserved'].includes(listing()?.state ?? '')),
+      /** the author as an avatar (portrait, first and last name); the stored authorName when the person is not loaded */
+      author: computed((): AvatarInfo | undefined => {
+        const l = listing();
+        if (!l?.authorKey) return undefined;
+        const person = store.appStore.getPerson(l.authorKey);
+        return {
+          ...AVATAR_INFO_SHAPE,
+          key: l.authorKey,
+          name1: person ? person.firstName : l.authorName,
+          name2: person ? person.lastName : '',
+        };
+      }),
       canContact: computed(() => store.actions.canContact(listing())),
       canEmail: computed(() => store.actions.canContact(listing()) && !!board()?.allowEmailContact),
       hasActions: computed(() => {
@@ -106,6 +118,27 @@ export const ListingStore = signalStore(
       const images = store.images();
       const index = Math.max(0, images.findIndex((i) => i.url === image.url));
       await showImageSlider(store.modalController, images, { ...IMAGE_STYLE_SHAPE }, index);
+    },
+
+    /** the author's person view (read-only PersonEditModal, as everywhere a person is shown to members) */
+    async showAuthor(): Promise<void> {
+      const authorKey = store.listing()?.authorKey;
+      const person = authorKey ? store.appStore.getPerson(authorKey) : undefined;
+      if (!person) return;
+      const { PersonEditModal } = await import('@okr/subject-person-feature');
+      const modal = await store.modalController.create({
+        component: PersonEditModal,
+        componentProps: {
+          person,
+          currentUser: store.appStore.currentUser(),
+          tagModel: PersonModelName,
+          tenantId: store.appStore.tenantId(),
+          genders: store.appStore.getCategory('gender'),
+          readOnly: true,
+        },
+      });
+      await modal.present();
+      await modal.onDidDismiss();
     },
 
     async showActions(): Promise<void> {

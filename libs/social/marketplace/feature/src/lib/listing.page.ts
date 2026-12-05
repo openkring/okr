@@ -5,6 +5,7 @@ import {
   IonLabel, IonList, IonNote, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
+import { AvatarDisplay } from '@okr/avatar-ui';
 import { ArticleCarousel } from '@okr/cms-article-feature';
 import { CommentsAccordion } from '@okr/comment-feature';
 import { TranslatePipe } from '@okr/shared-i18n';
@@ -24,7 +25,7 @@ import { ListingStore } from './listing.store';
   selector: 'okr-listing-page',
   standalone: true,
   imports: [
-    SvgIconPipe, TranslatePipe, AsyncPipe, Spinner, EmptyList, ArticleCarousel, CommentsAccordion,
+    SvgIconPipe, TranslatePipe, AsyncPipe, Spinner, AvatarDisplay, EmptyList, ArticleCarousel, CommentsAccordion,
     IonHeader, IonToolbar, IonButtons, IonBackButton, IonButton, IonTitle, IonIcon, IonContent, IonCard, IonCardContent,
     IonList, IonItem, IonLabel, IonNote, IonBadge, IonAccordionGroup,
   ],
@@ -39,6 +40,8 @@ import { ListingStore } from './listing.store';
     .contact { display: flex; gap: 8px; padding: 0 16px 16px; }
     .contact ion-button { flex: 1; }
     a { word-break: break-all; }
+    .author { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+    .author okr-avatar-display { cursor: pointer; }
   `],
   template: `
     <ion-header>
@@ -79,8 +82,11 @@ import { ListingStore } from './listing.store';
                 </div>
                 <h1>{{ listing.title }}</h1>
                 <div class="price">{{ priceLabel(listing) }}</div>
-                @if (showAuthor()) {
-                  <ion-note>{{ i18n().offered_by }} {{ listing.authorName }}</ion-note>
+                @if (showAuthor() && store.author(); as author) {
+                  <div class="author">
+                    <ion-note>{{ i18n().offered_by }}</ion-note>
+                    <okr-avatar-display [avatars]="[author]" [showName]="true" (click)="store.showAuthor()" />
+                  </div>
                 }
                 @if (listing.description) {
                   <div class="description">{{ listing.description }}</div>
