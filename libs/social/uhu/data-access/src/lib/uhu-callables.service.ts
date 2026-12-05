@@ -23,6 +23,35 @@ export interface UhuModeratorView {
   tenantId: string;
 }
 
+/** A signed upload of an entry video (`prepareUhuEntryVideoUpload`). */
+export interface UhuEntryVideoUpload {
+  path: string;
+  uploadUrl: string;
+  contentType: string;
+  maxBytes: number;
+}
+
+/** The signed playback of an entry video (`signUhuEntryVideo`). */
+export interface UhuSignedVideo {
+  posterUrl: string;
+  url: string;
+  expires: number;
+}
+
+/** A partner as the operator's picker lists it. */
+export interface UhuPartnerView {
+  partnerKey: string;
+  name: string;
+}
+
+/** The PUT of a signed upload failed: `status` is the HTTP status, 0 for a network error or abort. */
+export class UhuVideoUploadError extends Error {
+  constructor(public readonly status: number) {
+    super(`UHU video upload failed (${status}).`);
+    this.name = 'UhuVideoUploadError';
+  }
+}
+
 /** `httpsCallable` wrappers of the UHU functions. Errors (HttpsError) propagate to the caller. */
 @Injectable({ providedIn: 'root' })
 export class UhuCallablesService {
@@ -109,5 +138,48 @@ export class UhuCallablesService {
   public async listModerators(): Promise<UhuModeratorView[]> {
     const result = await this.call<Record<string, never>, { moderators: UhuModeratorView[] }>('listUhuModerators', {});
     return result.moderators;
+  }
+
+  /** The author of an entry: a signed PUT URL for a new video file of that entry. */
+  public prepareEntryVideoUpload(key: string, fileName: string, size: number): Promise<UhuEntryVideoUpload> {
+    return this.call('prepareUhuEntryVideoUpload', { key, fileName, size });
+  }
+
+  /** Signed poster and MP4 URLs of an entry's uploaded video. */
+  public signEntryVideo(key: string): Promise<UhuSignedVideo> {
+    return this.call('signUhuEntryVideo', { key });
+  }
+
+  /** Operator only: the active partners, by display name. */
+  public async listPartners(): Promise<UhuPartnerView[]> {
+    const result = await this.call<Record<string, never>, { partners: UhuPartnerView[] }>('listUhuPartners', {});
+    return result.partners;
+  }
+
+  /**
+   * Upload a video file for an entry: prepare, then PUT to the signed URL. Resolves the storage path (for the entry's
+   * `videoDocumentKey`) only after a 2xx.
+   */
+  public async uploadEntryVideo(key: string, file: File): Promise<string> {
+    const upload = await this.prepareEntryVideoUpload(key, file.name, file.size);
+    await this.putSignedUpload(upload.uploadUrl, file, upload.contentType, upload.maxBytes);
+    return upload.path;
+  }
+
+  /**
+   * PUT the file to a V4-signed upload URL. Both headers are part of the signature: any other Content-Type, or a
+   * missing content-length-range, and GCS answers 403. The URL is never logged (a write credential until it expires).
+   */
+  private putSignedUpload(uploadUrl: string, file: File, contentType: string, maxBytes: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', contentType);
+      xhr.setRequestHeader('x-goog-content-length-range', `0,${maxBytes}`);
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UhuVideoUploadError(xhr.status)));
+      xhr.onerror = () => reject(new UhuVideoUploadError(0));
+      xhr.onabort = () => reject(new UhuVideoUploadError(0));
+      xhr.send(file);
+    });
   }
 }

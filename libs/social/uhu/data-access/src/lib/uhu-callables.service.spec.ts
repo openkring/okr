@@ -98,3 +98,55 @@ describe('UhuCallablesService review and moderator callables', () => {
     expect(names).toEqual(['reviewUhuEntry', 'setUhuModerator', 'setUhuHelperPartner', 'listUhuModerators']);
   });
 });
+
+describe('UhuCallablesService video and partner callables', () => {
+  let service: UhuCallablesService;
+  const upload = { path: 'uhu/library/e1/x.mp4', uploadUrl: 'https://gcs.example/put', contentType: 'video/mp4', maxBytes: 1000 };
+
+  class FakeXhr {
+    public static last: FakeXhr;
+    public static status = 200;
+    public headers: Record<string, string> = {};
+    public method = '';
+    public url = '';
+    public status = FakeXhr.status;
+    public onload: () => void = () => undefined;
+    public onerror: () => void = () => undefined;
+    public onabort: () => void = () => undefined;
+    constructor() { FakeXhr.last = this; }
+    public open(method: string, url: string) { this.method = method; this.url = url; }
+    public setRequestHeader(k: string, v: string) { this.headers[k] = v; }
+    public send() { queueMicrotask(() => this.onload()); }
+  }
+
+  beforeEach(() => {
+    callable.mockReset();
+    FakeXhr.status = 200;
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    service = new UhuCallablesService();
+  });
+
+  it('uploadEntryVideo PUTs with both signed headers and resolves the path', async () => {
+    callable.mockResolvedValue({ data: upload });
+    const file = new File(['abc'], 'clip.mp4', { type: 'video/mp4' });
+    expect(await service.uploadEntryVideo('e1', file)).toBe(upload.path);
+    expect(callable).toHaveBeenCalledWith({ key: 'e1', fileName: 'clip.mp4', size: 3 });
+    expect(FakeXhr.last.method).toBe('PUT');
+    expect(FakeXhr.last.url).toBe(upload.uploadUrl);
+    expect(FakeXhr.last.headers).toEqual({ 'Content-Type': 'video/mp4', 'x-goog-content-length-range': '0,1000' });
+  });
+
+  it('rejects on a non-2xx PUT', async () => {
+    callable.mockResolvedValue({ data: upload });
+    FakeXhr.status = 403;
+    await expect(service.uploadEntryVideo('e1', new File(['abc'], 'clip.mp4'))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('listPartners returns the list; signEntryVideo returns the playback', async () => {
+    callable.mockResolvedValue({ data: { partners: [{ partnerKey: 'p1', name: 'Pro Senectute' }] } });
+    expect(await service.listPartners()).toEqual([{ partnerKey: 'p1', name: 'Pro Senectute' }]);
+    callable.mockResolvedValue({ data: { posterUrl: 'p', url: 'u', expires: 1 } });
+    expect(await service.signEntryVideo('e1')).toEqual({ posterUrl: 'p', url: 'u', expires: 1 });
+    expect(callable).toHaveBeenLastCalledWith({ key: 'e1' });
+  });
+});
