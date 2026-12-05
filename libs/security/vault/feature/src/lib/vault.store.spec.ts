@@ -1423,8 +1423,10 @@ describe('VaultStore', () => {
         expect(t.store.backupKeyTrust()).toBe('unsigned');
         expect(t.store.usableBackupKey()?.backupKeyId).toBe(w.backup.backupKeyId);
         expect(t.store.backupUnconfirmed()).toBe(false); // not an admin
+        expect(t.store.canResignBackupKey()).toBe(false); // not an admin
         asAdmin(t);
         expect(t.store.backupUnconfirmed()).toBe(true);
+        expect(t.store.canResignBackupKey()).toBe(true);
       });
 
       it('resign: dealer admin signs after the trustee shares verify', async () => {
@@ -1499,6 +1501,39 @@ describe('VaultStore', () => {
         expect(t.store.lastError()).toBe('notDealer');
         expect(t.vaultService.trusteeSharesStrict).not.toHaveBeenCalled();
         expect(t.vaultService.resignBackupKey).not.toHaveBeenCalled();
+      });
+
+      it('the dealer replaced their keys after signing: still used (unconfirmed), no re-sign offered or run', async () => {
+        const f = await fixture();
+        const w = await world(f, 2); // dealer p2
+        w.backup.dealerSignature = w.material.dealerSignature; // signed with p2's OLD keys
+        await replaceKeys(w, 'p2', REPLACED_AT); // later than the doc's updatedAt (DEALT_AT)
+        const t = await ready(f, w);
+        asAdmin(t);
+        t.vaultService.trusteeSharesStrict.mockResolvedValue(w.material.trusteeShares);
+
+        await vi.waitFor(() => expect(t.vaultService.addRecoveryShare).toHaveBeenCalledTimes(1));
+        await t.store.loadBackupKey();
+        expect(t.store.backupKeyTrust()).toBe('unsigned');
+        expect(t.store.usableBackupKey()?.backupKeyId).toBe(w.backup.backupKeyId);
+        expect(t.store.backupUnconfirmed()).toBe(true);
+        expect(t.store.canResignBackupKey()).toBe(false);
+        expect(await t.store.resignBackupKey()).toBe(false);
+        expect(t.vaultService.trusteeSharesStrict).not.toHaveBeenCalled();
+        expect(t.vaultService.resignBackupKey).not.toHaveBeenCalled();
+      });
+
+      it('a signature that fails while the dealer\'s keys were replaced BEFORE the doc was written stays invalid', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        w.backup.dealerSignature = w.material.dealerSignature;
+        await replaceKeys(w, 'p2', '20261130000000'); // before DEALT_AT
+        const t = await ready(f, w);
+        await new Promise((r) => setTimeout(r, 50));
+
+        expect(t.vaultService.addRecoveryShare).not.toHaveBeenCalled();
+        await t.store.loadBackupKey();
+        expect(t.store.backupKeyTrust()).toBe('invalid');
       });
 
       it('an invalid backup key refuses recovery approvals (backupInvalid), nothing written', async () => {

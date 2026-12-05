@@ -364,6 +364,20 @@ describe('§15 dealer signature, change approvals, renewal from a rebuilt key', 
     expect(await backupKeyTrust(b, undefined)).toBe('invalid');
   });
 
+  it('backupKeyTrust: the dealer replaced their keys after the document was written → unsigned, before → invalid (R28(b))', async () => {
+    const dealer = (await createAccountKeys()).keyset;
+    const replaced = (await createAccountKeys()).keyset; // the dealer's new keys: the old signature no longer checks
+    const b = Object.assign(new VaultBackupKeyModel(T), {
+      okey: T, backupKeyId: 'bk1', publicKey: pub, threshold: 2, trusteePersonKeys: ['pT1', 'pT2'], dealerPersonKey: 'pDealer',
+      dealerSignature: await signBackupKeyDoc(dealer, doc), updatedAt: '20261201120000',
+    });
+    const newKeys = (keysReplacedAt: string) => Object.assign(new UserKeysModel(T), { okey: 'pDealer', signingPublicKey: replaced.publicKeys.signing, keysReplacedAt });
+    expect(await backupKeyTrust(b, newKeys('20261202080000'))).toBe('unsigned');
+    expect(await backupKeyTrust(b, newKeys('20261130080000'))).toBe('invalid');
+    expect(await backupKeyTrust(b, newKeys(''))).toBe('invalid');
+    expect(await backupKeyTrust({ ...b, updatedAt: '' }, newKeys('20261202080000'))).toBe('invalid');
+  });
+
   it('createBackupKey returns a dealerSignature that verifies', async () => {
     const { dealer, trustees, backup } = await setup(3, 2);
     const doc = { tenantId: T, backupKeyId: backup.backupKeyId, publicKey: backup.publicKey, threshold: 2, trusteePersonKeys: trustees.map((t) => t.personKey), dealerPersonKey: 'dealer' };

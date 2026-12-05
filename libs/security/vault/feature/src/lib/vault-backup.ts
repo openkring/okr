@@ -123,8 +123,10 @@ export async function resignBackupKey(ctx: VaultBackupContext): Promise<VaultBac
   if (!backup) throw new VaultRefusal('failed');
   if (backup.dealerPersonKey !== ctx.me || !ctx.isAdmin) throw new VaultRefusal('notDealer');
   if (backup.dealerSignature) {
-    // already signed (another device was quicker): nothing to write — the rules allow it only once
-    if ((await strict(checkBackupKey(ctx.userKeysService, backup))).trust !== 'verified') throw new VaultRefusal('backupInvalid');
+    // already signed: nothing to write — the rules allow it only while dealerSignature is empty. A signature the
+    // dealer's replaced keys no longer check ('unsigned', R28(b)) is renewed by the next trustee change, not here.
+    const { trust } = await strict(checkBackupKey(ctx.userKeysService, backup));
+    if (trust !== 'verified') throw new VaultRefusal(trust === 'invalid' ? 'backupInvalid' : 'failed');
     ctx.check();
     return backup;
   }

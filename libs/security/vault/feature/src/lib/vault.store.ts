@@ -297,6 +297,14 @@ export const VaultStore = signalStore(
     }),
     /** admins see «Backup-Schlüssel noch nicht bestätigt» until the dealer re-signs (§15.1) */
     backupUnconfirmed: computed(() => store.backupKeyTrust() === 'unsigned' && !!store.backupKey() && hasRole('admin', store.appStore.currentUser())),
+    /**
+     * The re-sign is offered only for a key without any signature (the rules allow it only then). A signed key whose
+     * dealer replaced their keys counts as 'unsigned' too (R28(b)), but is renewed by the next trustee change.
+     */
+    canResignBackupKey: computed(() => {
+      const b = store.backupKey();
+      return !!b && !b.dealerSignature && store.backupKeyTrust() === 'unsigned' && hasRole('admin', store.appStore.currentUser());
+    }),
     /** the backup key does not verify: «Backup-Schlüssel ungültig» (fail-closed, support repairs it) */
     backupInvalid: computed(() => store.backupKeyTrust() === 'invalid'),
     /** the friendly text of lastError, in the user's language ('' when there is none) */
@@ -1576,6 +1584,10 @@ export const VaultStore = signalStore(
        * existed, after every stored trustee share verified (see resignBackupKey in vault-backup.ts).
        */
       async resignBackupKey(): Promise<boolean> {
+        // a signed key is never re-signed here (rules: only while dealerSignature is empty) — not even when it
+        // counts as 'unsigned' because the dealer replaced their keys; the next trustee change renews it
+        await loadBackupKey();
+        if (store.backupKey()?.dealerSignature) return false;
         const b = await runBackupFlow((ctx) => resignBackupKey(ctx), () => store.i18n.backup_resignDone());
         if (b) patchState(store, { backupKey: b, backupKeyTrust: 'verified', backupKeyLoaded: true });
         return !!b;

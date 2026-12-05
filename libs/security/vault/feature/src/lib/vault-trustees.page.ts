@@ -48,7 +48,9 @@ import { VaultStore } from './vault.store';
             <ion-item lines="none" color="warning">
               <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
               <ion-label class="ion-text-wrap">{{ i18n.backup_unconfirmed() }}</ion-label>
-              <ion-button slot="end" (click)="store.resignBackupKey()" [disabled]="store.isBusy()">{{ i18n.backup_resign() }}</ion-button>
+              @if (store.canResignBackupKey()) {
+                <ion-button slot="end" (click)="store.resignBackupKey()" [disabled]="store.isBusy()">{{ i18n.backup_resign() }}</ion-button>
+              }
             </ion-item>
           }
           @if (store.backupKey()) {
