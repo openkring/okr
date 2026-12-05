@@ -1426,7 +1426,10 @@ service cloud.firestore {
     // A member's «neue Inserate» on one board (phase B, owner decision B1): only the subscriber reads and writes
     // it; the board must belong to the same tenant; the id is fixed to <boardKey>_<personKey> (one per member and board). onListingWritten reads them with the Admin SDK.
     match /marketplace-subscriptions/{id} {
-      allow read: if tenantRead() && (resource == null || resource.data.personKey == callerPersonKey());
+      // a missing id reads only as the caller's own (<boardKey>_<own personKey>), so a 403/404 difference never tells
+      // whether another member subscribes to a board
+      allow read: if tenantRead() && callerPersonKey() != ''
+        && (resource == null ? id.matches('.+_' + callerPersonKey()) : resource.data.personKey == callerPersonKey());
       allow create: if tenantCreate() && callerPersonKey() != '' && request.resource.data.personKey == callerPersonKey()
         && id == request.resource.data.boardKey + '_' + callerPersonKey()
         && isDocKey(request.resource.data.boardKey)

@@ -177,6 +177,7 @@ const C = [
   ['R30', 'member reads other\'s subscription', 'deny', () => get('uMember', 'marketplace-subscriptions/bOpen_pOther')],
   ['R30c', 'member reads own subscription (control)', 'allow', () => get('uMember', 'marketplace-subscriptions/bOpen_pMember')],
   ['R30d', 'member reads own not-yet-existing subscription (readMine first time)', 'allow', async () => { const r = await get('uMember', 'marketplace-subscriptions/bBoth_pMember'); return r.status === 404 ? { ...r, status: 200 } : r; }],  // 404 = allowed, no doc
+  ['R30e', 'member probes another member\'s missing subscription id (existence oracle)', 'deny', () => get('uMember', 'marketplace-subscriptions/bBoth_pOther')],
   ['R31', 'owner changes subscription boardKey', 'deny', () => set('uMember', 'marketplace-subscriptions/bOpen_pMember', { ...S('marketplace-subscriptions/bOpen_pMember'), boardKey: 'bBoth' })],
   ['R31c', 'owner changes directions (control)', 'allow', () => set('uMember', 'marketplace-subscriptions/bOpen_pMember', { ...S('marketplace-subscriptions/bOpen_pMember'), directions: ['offer', 'request'] })],
   ['R31d', 'owner deletes own subscription', 'allow', () => del('uMember', 'marketplace-subscriptions/bOpen_pMember')],
