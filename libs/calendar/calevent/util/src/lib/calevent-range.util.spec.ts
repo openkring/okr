@@ -1,6 +1,6 @@
 import { CalEventModel } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
-import { defaultListRange, extendRange, isDateInRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, rangeForYearParam, rangeFromCalendarView, rangeStartingAt } from './calevent-range.util';
+import { defaultListRange, extendRange, isDateInRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, rangeForYearParam, rangeFromCalendarView, rangeStartingAt, savedOutsideRangeMessage } from './calevent-range.util';
 
 const at = (s: string) => new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
 
@@ -94,4 +94,13 @@ describe('mergeMonthSnapshots', () => {
     const before = { okey: 'd', startDate: '20261201', startTime: '' } as CalEventModel;
     expect(mergeMonthSnapshots([[late, early], [before]]).map(e => e.okey)).toEqual(['d', 'c', 'b']);
   });
+});
+
+describe('savedOutsideRangeMessage', () => {
+  const template = 'Der Termin «{name}» ist am {date} gespeichert.';
+  it('fills name and date', () =>
+    expect(savedOutsideRangeMessage(template, 'Training', 'Do, 1. Juli 2027')).toBe('Der Termin «Training» ist am Do, 1. Juli 2027 gespeichert.'));
+  it('escapes the stored name: the toast renders HTML', () =>
+    expect(savedOutsideRangeMessage(template, '<img src=x onerror=alert(1)> & "Co"', '1.7.2027'))
+      .toBe('Der Termin «&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Co&quot;» ist am 1.7.2027 gespeichert.'));
 });

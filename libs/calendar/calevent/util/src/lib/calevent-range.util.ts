@@ -1,6 +1,6 @@
 import { addDays, addMonths, format } from 'date-fns';
 import { CalEventModel, DbQuery } from '@okr/shared-models';
-import { DateFormat, die, getCaleventLastDay, parseDate } from '@okr/shared-util-core';
+import { DateFormat, die, fill, getCaleventLastDay, parseDate } from '@okr/shared-util-core';
 
 /**
  * A date range of calevents on screen (1.197). Both ends are StoreDates (yyyymmdd) and inclusive.
@@ -123,4 +123,13 @@ export function mergeMonthSnapshots(snapshots: CalEventModel[][]): CalEventModel
   }
   return [...byKey.values()].sort((a, b) =>
     `${a.startDate}${a.startTime ?? ''}`.localeCompare(`${b.startDate}${b.startTime ?? ''}`));
+}
+
+/**
+ * The toast after saving an event outside the list range. Ionic renders toast messages as HTML
+ * (innerHTMLTemplatesEnabled) and the name comes from Firestore, so it is escaped here.
+ */
+export function savedOutsideRangeMessage(template: string, name: string, date: string): string {
+  const escaped = (name ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return fill(template, { name: escaped, date });
 }
