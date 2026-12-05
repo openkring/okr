@@ -2531,6 +2531,10 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   removes a trustee from the list — only the «Treuhänder ändern» ceremony (§7.3, `vault` op replaceBackupKey)
 //   does. Also open: vaultRecoveries.requestedBy and approvals[].trusteePersonKey of a trustee subject are not
 //   reached (the row finds the target only).
+// gap: vaultTrusteeChanges — vaultTrusteeChanges/{key}.proposedBy / newTrusteePersonKeys / approvals[].trusteePersonKey
+//   hold RAW personKeys of current and proposed vault trustees (spec 1.196 §15.2). Tenant-scoped, short-lived
+//   ceremony record (open at most 7 days, then done / expired / cancelled); no subject row, so neither erasure nor
+//   exit removes a trustee from a past change — same open point as `vaultBackupKeys`.
 // not personal data: partners — the partner COMPANY's operational record (C3 §5): contract
 //   dates, status, heartbeat, the reporting identity's uid. Its people live on the partner's
 //   Org in `bkg` (orgKey), which the orgs row already covers.

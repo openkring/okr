@@ -9,6 +9,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import type { DocumentReference, DocumentSnapshot } from 'firebase-admin/firestore';
 import { ResponsibilityCollection, ResponsibilityModel, VaultCollection, VaultModel, VaultShareSubcollection } from '@okr/shared-models';
 import { zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
+import { appendLeavers } from '@okr/security-vault-util';
 
 import type { ResponsibilityWrittenEvent } from '../responsibility/responsibility-written-event';
 import { handoverOpenedRecipients, membershipPlanFor, membershipRelevantChange, membershipWrite, type VaultMembershipWrite } from './vault.decide';
@@ -25,7 +26,9 @@ export const toVault = (snap: DocumentSnapshot): VaultModel | undefined =>
 /**
  * Applies `decide(vault)` to one vault in a transaction: writes the member fields and deletes the shares it
  * lists. `needsRotation` is set only when a share that exists is deleted (a pending person never had the key).
- * Returns what was written, or undefined when nothing changed.
+ * §15.4 (F7): every person whose share is deleted here is added to `leavers` (a pending person had none, so is
+ * never recorded); the list the plan carries (the nightly prunes it) is the base. Returns what was written, or
+ * undefined when nothing changed.
  */
 export async function applyMembership(
   ref: DocumentReference,
@@ -39,15 +42,18 @@ export async function applyMembership(
     const shareRefs = w.deleteShares.map((k) => ref.collection(VaultShareSubcollection).doc(k));
     const shares = shareRefs.length > 0 ? await tx.getAll(...shareRefs) : [];
     const existing = shares.filter((s) => s.exists);
+    const now = zurichStoreDateTime();
+    const leavers = appendLeavers(w.leavers, existing.map((s) => s.id), vault.keyEpoch, now);
     tx.update(ref, {
       memberPersonKeys: w.memberPersonKeys,
       handoverFrom: w.handoverFrom,
       handoverUntil: w.handoverUntil,
       needsRotation: vault.needsRotation || existing.length > 0,
-      updatedAt: zurichStoreDateTime(),
+      leavers,
+      updatedAt: now,
     });
     for (const s of existing) tx.delete(s.ref);
-    return { ...w, deleted: existing.map((s) => s.id), vault };
+    return { ...w, leavers, deleted: existing.map((s) => s.id), vault };
   });
 }
 

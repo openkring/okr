@@ -131,8 +131,9 @@ export const onGroupDocWritten = Group.onGroupDocWritten;
 export { onResponsibilityDocWritten } from './responsibility';
 export { resendMailAliasConfirmation } from './infomaniak';
 // Tresor (spec 1.196 §9.1): onVaultWritten fills an office vault's members on create and removes entries, shares and files on delete;
-// onUserKeysWritten stamps keysReplacedAt and tells the person; onVaultRecoveryWritten tells trustees and members;
-// vault: callable (fileUrl, endHandover, recoveryShare, replaceBackupKey). The daily windows run in nightlyMaintenance (vaultWindows).
+// onUserKeysWritten stamps keysReplacedAt and tells the person; onVaultRecoveryWritten checks approvals (§15.5) and tells trustees and members;
+// vault: callable (fileUrl, deleteFile, endHandover, pendingMembers, replaceBackupKey, proposeTrusteeChange; recoveryShare is retired, §15.3).
+// The daily windows, leaver pruning and trustee-change expiry run in nightlyMaintenance (vaultWindows).
 export { onVaultWritten, onUserKeysWritten, onVaultRecoveryWritten, vault } from './vault';
 // onCourseDocWritten: courses/{courseId}, mirrors trainers[]/responsiblePersons[] into trainerKeys/responsibleKeys for firestore.rules (spec 1.132 §6.1)
 export const onCourseDocWritten = Course.onCourseDocWritten;

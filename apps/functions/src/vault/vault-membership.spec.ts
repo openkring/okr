@@ -26,7 +26,7 @@ const h = vi.hoisted(() => {
       const filters: [string, unknown][] = [];
       const q: any = {
         where: (f: string, _op: string, v: unknown) => { filters.push([f, v]); return q; },
-        doc: (id: string) => ({ get: async () => snap(`${c}/${id}`) }),
+        doc: (id: string) => ({ ...ref(`${c}/${id}`), get: async () => snap(`${c}/${id}`) }),
         get: async () => ({
           docs: [...store.keys()]
             .filter((p) => p.startsWith(`${c}/`) && p.split('/').length === 2)
@@ -42,7 +42,7 @@ const h = vi.hoisted(() => {
 
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => h.db }));
 vi.mock('./vault-notify', () => ({
-  NOTICE: { handoverExpired: { title: 't', body: 'b' }, handoverOpened: { title: 'o', body: 'b' }, handoverSuccessor: { title: 's', body: 'b' } },
+  NOTICE: { handoverExpired: { title: 't', body: 'b' }, trusteeChangeExpired: { title: 'x', body: 'b' }, handoverOpened: { title: 'o', body: 'b' }, handoverSuccessor: { title: 's', body: 'b' } },
   sendVaultNotice: h.notice,
   trusteesOf: async () => ['tina'],
 }));
@@ -110,6 +110,25 @@ describe('handleVaultMembership', () => {
     expect(h.notice.mock.calls.every((c) => (c[0] as string[]).length === 0)).toBe(true);
   });
 
+  it('handleVaultMembership records the leaver whose share was deleted, not a pending one', async () => {
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['alice', 'bob', 'carl'] }));
+    h.store.set('vaults/v1/shares/bob', {});
+    await handleVaultMembership(event({ ...office('alice'), delegateAvatar: person('bob') }, office('alice'))); // bob leaves with a share
+    expect(h.updates[0]?.data['leavers']).toEqual([{ personKey: 'bob', leftAt: expect.any(String), keyEpoch: 2 }]);
+    h.updates.length = 0;
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['alice', 'carl'] }));
+    await handleVaultMembership(event({ ...office('alice'), delegateAvatar: person('carl') }, office('alice'))); // carl: pending, no share
+    expect(h.updates[0]?.data['leavers']).toEqual([]);
+  });
+
+  it('keeps earlier leavers when a new one is added', async () => {
+    const old = { personKey: 'pOld', leftAt: '20261101120000', keyEpoch: 1 };
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['alice', 'bob'], leavers: [old] }));
+    h.store.set('vaults/v1/shares/bob', {});
+    await handleVaultMembership(event({ ...office('alice'), delegateAvatar: person('bob') }, office('alice')));
+    expect(h.updates[0]?.data['leavers']).toEqual([old, { personKey: 'bob', leftAt: expect.any(String), keyEpoch: 2 }]);
+  });
+
   it('ignores a change that cannot move membership', async () => {
     h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['alice'] }));
     await handleVaultMembership(event(office('alice'), { ...office('alice'), notes: 'x' }));
@@ -134,6 +153,39 @@ describe('runVaultNightly', () => {
     const r = await runVaultNightly('20261204', new Date('2026-12-04T02:15:00Z'));
     expect(r.expiredRecoveries).toBe(1);
     expect(h.updates).toEqual([{ path: 'vaultRecoveries/rc1', data: { state: 'expired' } }]);
+  });
+
+  it('prunes leavers older than 180 days and counts the vault', async () => {
+    h.store.set('responsibilities/r1', office('bob'));
+    const keep = { personKey: 'pNew', leftAt: '20261101120000', keyEpoch: 2 };
+    h.store.set('vaults/v1', officeVault({ memberPersonKeys: ['bob'], leavers: [{ personKey: 'pOld', leftAt: '20260501120000', keyEpoch: 1 }, keep] }));
+    const r = await runVaultNightly('20261205', new Date('2026-12-05T02:15:00Z'));
+    expect(r).toMatchObject({ changed: 1, prunedLeavers: 1 });
+    expect(h.updates[0]?.data).toMatchObject({ memberPersonKeys: ['bob'], leavers: [keep], needsRotation: false });
+    expect(h.deletes).toEqual([]);
+  });
+
+  it('expires an open trustee change older than 7 days and tells old and new trustees', async () => {
+    h.store.set('vaultBackupKeys/scs', { backupKeyId: 'b1', trusteePersonKeys: ['tina', 'tom'] });
+    h.store.set('vaultTrusteeChanges/c1', { state: 'open', tenants: ['scs'], oldBackupKeyId: 'b1', newTrusteePersonKeys: ['tina', 'nora'] });
+    h.createTimes.set('vaultTrusteeChanges/c1', Date.parse('2026-11-26T00:00:00Z'));
+    h.store.set('vaultTrusteeChanges/c2', { state: 'open', tenants: ['scs'], oldBackupKeyId: 'b1', newTrusteePersonKeys: ['tina'] });
+    h.createTimes.set('vaultTrusteeChanges/c2', Date.parse('2026-12-03T00:00:00Z'));
+    const r = await runVaultNightly('20261204', new Date('2026-12-04T02:15:00Z'));
+    expect(r.expiredChanges).toBe(1);
+    expect(h.updates).toEqual([{ path: 'vaultTrusteeChanges/c1', data: { state: 'expired' } }]);
+    expect(h.notice).toHaveBeenCalledTimes(1);
+    expect(h.notice.mock.calls[0]?.slice(0, 3)).toEqual([['tina', 'tom', 'nora'], 'scs', { title: 'x', body: 'b' }]);
+  });
+
+  it('cancels an open trustee change of a replaced backup key, without a notice', async () => {
+    h.store.set('vaultBackupKeys/scs', { backupKeyId: 'b2', trusteePersonKeys: ['tina', 'tom'] });
+    h.store.set('vaultTrusteeChanges/c1', { state: 'open', tenants: ['scs'], oldBackupKeyId: 'b1', newTrusteePersonKeys: ['tina', 'nora'] });
+    h.createTimes.set('vaultTrusteeChanges/c1', Date.parse('2026-12-03T00:00:00Z'));
+    const r = await runVaultNightly('20261204', new Date('2026-12-04T02:15:00Z'));
+    expect(r).toMatchObject({ expiredChanges: 0, cancelledChanges: 1 });
+    expect(h.updates).toEqual([{ path: 'vaultTrusteeChanges/c1', data: { state: 'cancelled' } }]);
+    expect(h.notice).not.toHaveBeenCalled();
   });
 
   it('ends an expired window (share deleted, trustees told) and leaves a live one', async () => {

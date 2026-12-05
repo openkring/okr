@@ -21,7 +21,7 @@ import {
 import { addDuration, DateFormat, zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
 import {
-  endHandover, pendingMembersOf, trusteeChangeIsOpen, VAULT_TRUSTEE_CHANGE_DAYS, type VaultPendingMember, type VaultShareStamp,
+  appendLeavers, endHandover, pendingMembersOf, trusteeChangeIsOpen, VAULT_TRUSTEE_CHANGE_DAYS, type VaultPendingMember, type VaultShareStamp,
 } from '@okr/security-vault-util';
 
 import { isImpersonated } from '../_shared/impersonation';
@@ -164,12 +164,15 @@ async function endHandoverOp(caller: VaultCaller, data: VaultRequest): Promise<{
     const shareRefs = e.deleteShares.map((k) => ref.collection(VaultShareSubcollection).doc(k));
     const shares = shareRefs.length > 0 ? await tx.getAll(...shareRefs) : [];
     const existing = shares.filter((s) => s.exists);
+    const now = zurichStoreDateTime();
     tx.update(ref, {
       memberPersonKeys: e.memberPersonKeys,
       handoverFrom: '',
       handoverUntil: '',
       needsRotation: v.needsRotation || existing.length > 0,
-      updatedAt: zurichStoreDateTime(),
+      // §15.4 (F7): the outgoing holder whose share goes is a leaver
+      leavers: appendLeavers(v.leavers, existing.map((s) => s.id), v.keyEpoch, now),
+      updatedAt: now,
     });
     for (const s of existing) tx.delete(s.ref);
     return v.handoverFrom;
@@ -371,7 +374,9 @@ async function proposeTrusteeChangeOp(caller: VaultCaller, data: VaultRequest): 
   const oldTrustees = await db.runTransaction(async (tx) => {
     const backupSnap = tenantId ? await tx.get(db.collection(VaultBackupKeyCollection).doc(tenantId)) : undefined;
     const current = backupSnap?.exists ? Object.assign(new VaultBackupKeyModel(''), backupSnap.data(), { okey: backupSnap.id }) : undefined;
-    const open = tenantId ? await tx.get(db.collection(VaultTrusteeChangeCollection).where('tenants', 'array-contains', tenantId)) : undefined;
+    const open = tenantId
+      ? await tx.get(db.collection(VaultTrusteeChangeCollection).where('tenants', 'array-contains', tenantId).where('state', '==', 'open'))
+      : undefined;
     const now = zurichStoreDateTime();
     const nowMs = Date.now();
     const openChange = (open?.docs ?? []).some((d) => {

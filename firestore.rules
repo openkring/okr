@@ -2855,7 +2855,8 @@ service cloud.firestore {
 
       // The person's own share; the recovery share is also readable by members and trustees. Rows are
       // deleted by the Cloud Functions only (leaver, handover end). A trustee's recovery share (spec 7.2 step 4)
-      // is written by the `vault` callable op `recoveryShare`, never directly: a trustee is no member, so the
+      // is written by the `vault` callable op `replaceBackupKey` together with the renewal of the backup key
+      // (§15.3; the old op `recoveryShare` is retired), never directly: a trustee is no member, so the
       // create / update rules below deny it on purpose.
       match /shares/{sid} {
         allow read: if notImpersonated() && userExists()

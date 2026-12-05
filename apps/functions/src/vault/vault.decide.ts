@@ -4,12 +4,12 @@
 // decides who keeps a key is unit-tested. No function ever receives key material: shares are ciphertext, and
 // nothing below logs them.
 import type {
-  ResponsibilityModel, VaultBackupKeyModel, VaultModel, VaultPreviousKey, VaultRecoveryModel, VaultTrusteeChangeModel, WrappedKey,
+  RecoveryApproval, ResponsibilityModel, VaultBackupKeyModel, VaultLeaver, VaultModel, VaultPreviousKey, VaultRecoveryModel, VaultTrusteeChangeModel, WrappedKey,
 } from '@okr/shared-models';
 import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
 import { DateFormat, addDuration } from '@okr/shared-util-core';
 import {
-  approversOf, endHandover, planMembershipChange, shareSigningBytes, trusteeChangeProposalRefusal, VAULT_MAX_PREVIOUS_KEYS, VAULT_TRUSTEE_CHANGE_DAYS,
+  approvalTickRefusal, approversOf, endHandover, planMembershipChange, pruneLeavers, shareSigningBytes, trusteeChangeProposalRefusal, VAULT_MAX_PREVIOUS_KEYS, VAULT_TRUSTEE_CHANGE_DAYS,
   verifyBackupKeyDoc, verifyBackupKeyProof, verifyBytes,
 } from '@okr/security-vault-util';
 import type { BackupKeyDocToSign, MembershipPlan } from '@okr/security-vault-util';
@@ -124,6 +124,8 @@ export interface VaultMembershipWrite {
   handoverFrom: string;
   handoverUntil: string;
   deleteShares: string[];
+  /** §15.4 (F8): the leaver list as the plan leaves it; `applyMembership` appends the persons whose share it deletes. */
+  leavers: VaultLeaver[];
 }
 
 /**
@@ -143,14 +145,26 @@ export function handoverOpenedRecipients(
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
 
-export function membershipWrite(vault: VaultModel, plan: Pick<MembershipPlan, 'memberPersonKeys' | 'deleteShares' | 'handoverFrom' | 'handoverUntil'>): VaultMembershipWrite | undefined {
+const sameLeavers = (a: VaultLeaver[], b: VaultLeaver[]) => a.length === b.length
+  && a.every((l, i) => l?.personKey === b[i]?.personKey && l?.leftAt === b[i]?.leftAt && l?.keyEpoch === b[i]?.keyEpoch);
+
+/** The plan as `membershipWrite` reads it; `leavers` defaults to the vault's own list (F8). */
+export type MembershipWritePlan = Pick<MembershipPlan, 'memberPersonKeys' | 'deleteShares' | 'handoverFrom' | 'handoverUntil'> & { leavers?: VaultLeaver[] };
+
+/**
+ * Pure (F7): the fields a plan writes on the vault doc, or `undefined` when nothing changes. A plan whose only change
+ * is the (pruned) leaver list is a write (F8). The recovery share is never deleted here.
+ */
+export function membershipWrite(vault: VaultModel, plan: MembershipWritePlan): VaultMembershipWrite | undefined {
   const deleteShares = plan.deleteShares.filter((k) => k !== VAULT_RECOVERY_SHARE_ID);
+  const leavers = plan.leavers ?? vault.leavers ?? [];
   const unchanged = sameSet(vault.memberPersonKeys ?? [], plan.memberPersonKeys)
     && (vault.handoverFrom ?? '') === plan.handoverFrom
     && (vault.handoverUntil ?? '') === plan.handoverUntil
-    && deleteShares.length === 0;
+    && deleteShares.length === 0
+    && sameLeavers(vault.leavers ?? [], leavers);
   if (unchanged) return undefined;
-  return { memberPersonKeys: plan.memberPersonKeys, handoverFrom: plan.handoverFrom, handoverUntil: plan.handoverUntil, deleteShares };
+  return { memberPersonKeys: plan.memberPersonKeys, handoverFrom: plan.handoverFrom, handoverUntil: plan.handoverUntil, deleteShares, leavers };
 }
 
 /**
@@ -182,7 +196,8 @@ export function nightlyVaultPlan(
     plan = p.plan;
   }
   plan.deleteShares.forEach((k) => deleted.add(k));
-  return { write: membershipWrite(vault, { ...plan, deleteShares: [...deleted] }), expired, problems };
+  // §15.4 (F8): leavers older than 180 days go; a vault whose only change is that is still written
+  return { write: membershipWrite(vault, { ...plan, deleteShares: [...deleted], leavers: pruneLeavers(vault.leavers, today) }), expired, problems };
 }
 
 /** R20: the members an office vault gets when it is created (clients create it with an empty list). */
@@ -223,6 +238,59 @@ export function recoveryClosed(before: { state?: string } | undefined, after: { 
 
 export function recoveryTooOld(createdMs: number, nowMs: number): boolean {
   return !Number.isFinite(createdMs) || nowMs - createdMs >= RECOVERY_TTL_MS;
+}
+
+/** Why the server took an approval back (§15.5). */
+export interface RefusedApproval {
+  trusteePersonKey: string;
+  reason: 'spokeInPerson' | 'fingerprint';
+}
+
+/**
+ * §15.5: the server check of recovery approvals. Only entries without `checkedAt` are judged: an accepted one is
+ * stamped `checkedAt = now`, a refused one (missing in-person tick, wrong fingerprint) is removed and named.
+ * `changed` is false when no entry was judged.
+ */
+export function checkApprovals(a: { approvals: RecoveryApproval[]; needsTick: boolean; requesterFingerprint: string; now: string }): {
+  approvals: RecoveryApproval[];
+  refused: RefusedApproval[];
+  changed: boolean;
+} {
+  const approvals: RecoveryApproval[] = [];
+  const refused: RefusedApproval[] = [];
+  let changed = false;
+  for (const approval of a.approvals ?? []) {
+    if (approval?.checkedAt) {
+      approvals.push(approval);
+      continue;
+    }
+    changed = true;
+    const reason = approvalTickRefusal({ approval, needsTick: a.needsTick, requesterFingerprint: a.requesterFingerprint });
+    if (reason) refused.push({ trusteePersonKey: approval?.trusteePersonKey ?? '', reason });
+    else approvals.push({ ...approval, checkedAt: a.now });
+  }
+  return { approvals, refused, changed };
+}
+
+/** True when an approval still waits for the server check. */
+export const hasUncheckedApproval = (approvals: unknown): boolean =>
+  Array.isArray(approvals) && approvals.some((x) => !x || typeof x !== 'object' || !(x as RecoveryApproval).checkedAt);
+
+/**
+ * §15.2, nightly: how an open trustee change ends. A change of a backup key that is no longer the current one is
+ * `cancelled` (it can never finish and would block new proposals); one older than 7 days by its server create time
+ * is `expired`. `undefined` = it stays open.
+ */
+export function trusteeChangeNightlyEnd(
+  change: Pick<VaultTrusteeChangeModel, 'state' | 'oldBackupKeyId'>,
+  createdMs: number,
+  nowMs: number,
+  currentBackupKeyId: string | undefined,
+): 'expired' | 'cancelled' | undefined {
+  if (change.state !== 'open') return undefined;
+  if (!currentBackupKeyId || change.oldBackupKeyId !== currentBackupKeyId) return 'cancelled';
+  if (!Number.isFinite(createdMs) || nowMs - createdMs >= TRUSTEE_CHANGE_TTL_MS) return 'expired';
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------------------------

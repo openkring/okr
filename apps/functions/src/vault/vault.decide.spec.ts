@@ -5,6 +5,8 @@ import {
 import type { RecoveryApproval, WrappedKey } from '@okr/shared-models';
 
 import {
+  checkApprovals,
+  trusteeChangeNightlyEnd,
   parsePreviousKeys,
   proposeTrusteeChangeRefusal,
   recoveryRenewalRefusal,
@@ -93,7 +95,7 @@ describe('handler applies plan (membership trigger)', () => {
     const v = vault({ memberPersonKeys: ['alice'] });
     const { plan } = membershipPlanFor(v, resp({ responsibleAvatar: person('alice') }), resp({ responsibleAvatar: person('bob') }), TODAY);
     const w = membershipWrite(v, plan);
-    expect(w).toEqual({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice', handoverUntil: '20261218', deleteShares: [] });
+    expect(w).toEqual({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice', handoverUntil: '20261218', deleteShares: [], leavers: [] });
   });
 
   it('a removed delegate loses the share', () => {
@@ -101,7 +103,7 @@ describe('handler applies plan (membership trigger)', () => {
     const { plan } = membershipPlanFor(v,
       resp({ responsibleAvatar: person('alice'), delegateAvatar: person('bob') }),
       resp({ responsibleAvatar: person('alice') }), TODAY);
-    expect(membershipWrite(v, plan)).toEqual({ memberPersonKeys: ['alice'], handoverFrom: '', handoverUntil: '', deleteShares: ['bob'] });
+    expect(membershipWrite(v, plan)).toEqual({ memberPersonKeys: ['alice'], handoverFrom: '', handoverUntil: '', deleteShares: ['bob'], leavers: [] });
   });
 
   it('a malformed validTo removes everybody instead of keeping them (fail closed)', () => {
@@ -115,7 +117,7 @@ describe('handler applies plan (membership trigger)', () => {
   it('a responsibility moved to another tenant removes every member (fix 2)', () => {
     const v = vault({ memberPersonKeys: ['alice'] });
     const { plan, problems } = membershipPlanFor(v, resp({ responsibleAvatar: person('alice') }), resp({ responsibleAvatar: person('alice'), tenants: ['other'] }), TODAY);
-    expect(membershipWrite(v, plan)).toEqual({ memberPersonKeys: [], handoverFrom: '', handoverUntil: '', deleteShares: ['alice'] });
+    expect(membershipWrite(v, plan)).toEqual({ memberPersonKeys: [], handoverFrom: '', handoverUntil: '', deleteShares: ['alice'], leavers: [] });
     expect(problems).toContain('responsibility of another tenant');
   });
 
@@ -144,7 +146,7 @@ describe('nightly', () => {
     const v = vault({ memberPersonKeys: ['bob', 'alice'], handoverFrom: 'alice', handoverUntil: '20261203' });
     const p = nightlyVaultPlan(v, r, TODAY);
     expect(p.expired).toBe(true);
-    expect(p.write).toEqual({ memberPersonKeys: ['bob'], handoverFrom: '', handoverUntil: '', deleteShares: ['alice'] });
+    expect(p.write).toEqual({ memberPersonKeys: ['bob'], handoverFrom: '', handoverUntil: '', deleteShares: ['alice'], leavers: [] });
   });
 
   it('leaves a live window alone', () => {
@@ -165,7 +167,7 @@ describe('nightly', () => {
   it('closes a delegate window past its end and opens one that starts today', () => {
     const ended = resp({ responsibleAvatar: person('bob'), delegateAvatar: person('carol'), delegateValidTo: '20261203' });
     expect(nightlyVaultPlan(vault({ memberPersonKeys: ['bob', 'carol'] }), ended, TODAY).write)
-      .toEqual({ memberPersonKeys: ['bob'], handoverFrom: '', handoverUntil: '', deleteShares: ['carol'] });
+      .toEqual({ memberPersonKeys: ['bob'], handoverFrom: '', handoverUntil: '', deleteShares: ['carol'], leavers: [] });
     const starts = resp({ responsibleAvatar: person('bob'), delegateAvatar: person('carol'), delegateValidFrom: TODAY });
     expect(nightlyVaultPlan(vault({ memberPersonKeys: ['bob'] }), starts, TODAY).write?.memberPersonKeys).toEqual(['bob', 'carol']);
   });
@@ -178,7 +180,7 @@ describe('nightly', () => {
   it('an owner of another tenant counts as deleted: every member goes (fix 2)', () => {
     const foreign = resp({ responsibleAvatar: person('bob'), tenants: ['other'] });
     const p = nightlyVaultPlan(vault({ memberPersonKeys: ['bob'] }), foreign, TODAY);
-    expect(p.write).toEqual({ memberPersonKeys: [], handoverFrom: '', handoverUntil: '', deleteShares: ['bob'] });
+    expect(p.write).toEqual({ memberPersonKeys: [], handoverFrom: '', handoverUntil: '', deleteShares: ['bob'], leavers: [] });
     expect(p.problems).toContain('responsibility of another tenant');
   });
 
@@ -546,5 +548,81 @@ describe('renewal after recovery (§15.3)', () => {
     expect(parseShare({ ...share(3), previousKeys: [e(2)] })?.previousKeys).toEqual([{ keyEpoch: 2, box: { iv: 'aXY', ct: 'Y3Q' } }]);
     expect(parseShare(share(3))?.previousKeys).toBeUndefined();
     expect(parseShare({ ...share(3), previousKeys: [e(3)] })).toBeUndefined();
+  });
+});
+
+describe('server-checked approvals (§15.5)', () => {
+  const fp = '12345 67890 12345 67890 12345 67890';
+  const now = '20261205120000';
+  const a = { trusteePersonKey: 'pT2', wrapped, signature: 'c2ln', at: '20261205110000' } as RecoveryApproval;
+
+  it('checkApprovals stamps a ticked approval with the right fingerprint', () => {
+    const r = checkApprovals({ approvals: [{ ...a, spokeInPerson: true, shownFingerprint: fp }], needsTick: true, requesterFingerprint: fp, now: '20261205120000' });
+    expect(r.approvals[0].checkedAt).toBe('20261205120000');
+    expect(r.refused).toEqual([]);
+    expect(r.changed).toBe(true);
+  });
+
+  it('checkApprovals removes a wrong fingerprint and names the approver', () => {
+    const r = checkApprovals({ approvals: [{ ...a, spokeInPerson: true, shownFingerprint: 'x' }], needsTick: true, requesterFingerprint: fp, now });
+    expect(r.approvals).toEqual([]);
+    expect(r.refused).toEqual([{ trusteePersonKey: a.trusteePersonKey, reason: 'fingerprint' }]);
+    expect(r.changed).toBe(true);
+  });
+
+  it('checkApprovals removes an approval without the in-person tick', () => {
+    const r = checkApprovals({ approvals: [{ ...a, shownFingerprint: fp }], needsTick: true, requesterFingerprint: fp, now });
+    expect(r.approvals).toEqual([]);
+    expect(r.refused).toEqual([{ trusteePersonKey: 'pT2', reason: 'spokeInPerson' }]);
+  });
+
+  it('checkApprovals stamps every unticked approval when no tick is needed', () => {
+    const r = checkApprovals({ approvals: [a], needsTick: false, requesterFingerprint: '', now });
+    expect(r.approvals).toEqual([{ ...a, checkedAt: now }]);
+    expect(r.changed).toBe(true);
+  });
+
+  it('checkApprovals leaves already checked entries alone and reports no change', () => {
+    const checked = { ...a, spokeInPerson: false, checkedAt: '20261201120000' };
+    const r = checkApprovals({ approvals: [checked], needsTick: true, requesterFingerprint: fp, now: '20261205120000' });
+    expect(r.changed).toBe(false);
+    expect(r.approvals).toEqual([checked]);
+    expect(r.refused).toEqual([]);
+  });
+});
+
+describe('leavers (§15.4)', () => {
+  const owner = resp({ responsibleAvatar: person('bob') });
+  const base = vault({ memberPersonKeys: ['bob'] });
+
+  it('membershipWrite stays pure and carries leavers; a leavers-only change is a write', () => {
+    const v = { ...base, leavers: [{ personKey: 'pOld', leftAt: '20260101120000', keyEpoch: 1 }] } as VaultModel;
+    const same = { memberPersonKeys: v.memberPersonKeys, deleteShares: [], handoverFrom: '', handoverUntil: '' };
+    expect(membershipWrite(v, same)).toBeUndefined();
+    expect(membershipWrite(v, { ...same, leavers: [] })?.leavers).toEqual([]);
+    expect(membershipWrite(v, { ...same, memberPersonKeys: [] })?.leavers).toEqual(v.leavers);
+  });
+
+  it('nightlyVaultPlan prunes leavers older than 180 days', () => {
+    const v = { ...base, leavers: [{ personKey: 'pOld', leftAt: '20260501120000', keyEpoch: 1 }, { personKey: 'pNew', leftAt: '20261101120000', keyEpoch: 2 }] } as VaultModel;
+    const p = nightlyVaultPlan(v, owner, '20261205');
+    expect(p.write?.leavers).toEqual([{ personKey: 'pNew', leftAt: '20261101120000', keyEpoch: 2 }]);
+    expect(nightlyVaultPlan({ ...v, leavers: p.write?.leavers ?? [] } as VaultModel, owner, '20261205').write).toBeUndefined();
+  });
+});
+
+describe('trustee change nightly end (§15.2)', () => {
+  const NOW = Date.UTC(2026, 11, 5);
+  const DAY = 86_400_000;
+  const c = { state: 'open', oldBackupKeyId: 'b1' };
+
+  it('expires an open change after 7 days and cancels one of a replaced backup key', () => {
+    expect(trusteeChangeNightlyEnd(c, NOW - DAY, NOW, 'b1')).toBeUndefined();
+    expect(trusteeChangeNightlyEnd(c, NOW - 8 * DAY, NOW, 'b1')).toBe('expired');
+    expect(trusteeChangeNightlyEnd(c, Number.NaN, NOW, 'b1')).toBe('expired');
+    expect(trusteeChangeNightlyEnd(c, NOW - DAY, NOW, 'b2')).toBe('cancelled');
+    expect(trusteeChangeNightlyEnd(c, NOW - 8 * DAY, NOW, 'b2')).toBe('cancelled');
+    expect(trusteeChangeNightlyEnd(c, NOW - DAY, NOW, undefined)).toBe('cancelled');
+    expect(trusteeChangeNightlyEnd({ ...c, state: 'done' }, NOW - 8 * DAY, NOW, 'b2')).toBeUndefined();
   });
 });

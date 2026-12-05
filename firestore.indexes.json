@@ -5684,6 +5684,25 @@
       "density": "SPARSE_ALL"
     },
     {
+      "collectionGroup": "vaultTrusteeChanges",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "tenants",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "state",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "__name__",
+          "order": "ASCENDING"
+        }
+      ],
+      "density": "SPARSE_ALL"
+    },
+    {
       "collectionGroup": "marketplace-boards",
       "queryScope": "COLLECTION",
       "fields": [
