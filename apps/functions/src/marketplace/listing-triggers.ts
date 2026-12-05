@@ -1,13 +1,20 @@
 // apps/functions/src/marketplace/listing-triggers.ts
 //
-// Spec 1.183 §13, phase A: the approval notices of a listing.
+// Spec 1.183 §13.
+// Phase A — the approval notices of a listing:
 // - → submitted: the board admins are told («Neues Inserat zur Prüfung»), push only.
 // - submitted → open (approved) and submitted → draft (rejected): the author is told by push and e-mail.
 //   Ruling F10: a rejection carries no note; the text sends the author to the board admins.
+// Phase B — a listing that opens for the first time (publish or approve, never a reopen):
+// - an offer: the authors of matching open requests on the board («Passt zu deinem Gesuch»);
+// - any listing: the board's subscribers whose direction and categories match.
+// Push only (owner decision B3). Both phases run on the same write (an approval is also a new listing).
 
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
-import type { ListingModel } from '@okr/shared-models';
+import { getFirestore } from 'firebase-admin/firestore';
+import { ListingCollection, MarketplaceSubscriptionCollection, type ListingDirection, type ListingModel, type MarketplaceSubscriptionModel } from '@okr/shared-models';
+import { isNewlyOpened, newListingRecipients, requestMatchesOffer, subscriptionMatches } from '@okr/social-marketplace-util';
 
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { boardAdminKeys, listingTenantOf, pushListingNotice, readBoard, readPersonName, REGION, UNKNOWN_WRITER } from './shared';
@@ -31,6 +38,16 @@ export function submittedNoticeBody(authorName: string, title: string): string {
   return authorName && authorName !== UNKNOWN_WRITER ? `${authorName}: ${title}` : title;
 }
 
+/** Push text for the author of a matching request (pure). */
+export function matchNoticeText(offerTitle: string, boardName: string): { title: string; body: string } {
+  return { title: 'Passt zu deinem Gesuch', body: `«${offerTitle}» auf ${boardName}` };
+}
+
+/** Push text for a board subscriber (pure). */
+export function subscriberNoticeText(direction: ListingDirection, listingTitle: string, boardName: string): { title: string; body: string } {
+  return { title: `${direction === 'request' ? 'Neues Gesuch' : 'Neues Angebot'} auf ${boardName}`, body: listingTitle };
+}
+
 const CONTEXT = 'onListingWritten';
 
 export const onListingWritten = onDocumentWritten(
@@ -40,6 +57,13 @@ export const onListingWritten = onDocumentWritten(
     const before = event.data?.before.data() as Partial<ListingModel> | undefined;
     const after = event.data?.after.data() as Partial<ListingModel> | undefined;
     const kind = listingNoticeKind(before, after);
+    if (isNewlyOpened(before, after) && after) {
+      try {
+        await sendNewListingNotices(listingKey, after);
+      } catch (err) {
+        logger.warn(`${CONTEXT}: new-listing notices for ${listingKey} failed:`, err);
+      }
+    }
     if (!kind || !after) return;
 
     const tenantId = listingTenantOf({ tenants: after.tenants ?? [] });
@@ -88,3 +112,52 @@ export const onListingWritten = onDocumentWritten(
     logger.info(`${CONTEXT}: listing ${listingKey} ${kind}, e-mail ${sent ? 'sent' : 'failed'}`);
   },
 );
+
+/** Phase B: matching request authors and subscribers of a newly opened listing; push only, counts in the log. */
+async function sendNewListingNotices(listingKey: string, listing: Partial<ListingModel>): Promise<void> {
+  const tenantId = listingTenantOf({ tenants: listing.tenants ?? [] });
+  const boardKey = listing.boardKey ?? '';
+  if (!tenantId || !boardKey) return;
+  const board = await readBoard(boardKey);
+  if (!board) {
+    logger.warn(`${CONTEXT}: board ${boardKey} of listing ${listingKey} not found — no new-listing notice`);
+    return;
+  }
+  const db = getFirestore();
+  const direction = listing.direction ?? 'offer';
+  const target = { direction, categoryKey: listing.categoryKey ?? '' };
+
+  let matchKeys: string[] = [];
+  if (direction === 'offer') {
+    const requests = await db.collection(ListingCollection)
+      .where('tenants', 'array-contains', tenantId)
+      .where('boardKey', '==', boardKey)
+      .where('direction', '==', 'request')
+      .where('state', '==', 'open')
+      .get();
+    matchKeys = requests.docs
+      .map((doc) => doc.data() as Partial<ListingModel>)
+      .filter((request) => !request.isArchived && requestMatchesOffer({ categoryKey: request.categoryKey ?? '' }, target))
+      .map((request) => request.authorKey ?? '');
+  }
+
+  const subs = await db.collection(MarketplaceSubscriptionCollection)
+    .where('tenants', 'array-contains', tenantId)
+    .where('boardKey', '==', boardKey)
+    .get();
+  const subscriberKeys = subs.docs
+    .map((doc) => doc.data() as Partial<MarketplaceSubscriptionModel>)
+    .filter((sub) => subscriptionMatches({ isArchived: !!sub.isArchived, directions: sub.directions ?? ['offer'], categoryKeys: sub.categoryKeys ?? [] }, target))
+    .map((sub) => sub.personKey ?? '');
+
+  const recipients = newListingRecipients(listing.authorKey ?? '', matchKeys, subscriberKeys);
+  const title = listing.title ?? '';
+  const boardName = board.name ?? '';
+  if (recipients.match.length > 0) {
+    await pushListingNotice({ personKeys: recipients.match, tenantId, boardKey, listingKey, ...matchNoticeText(title, boardName) }, CONTEXT);
+  }
+  if (recipients.subscribers.length > 0) {
+    await pushListingNotice({ personKeys: recipients.subscribers, tenantId, boardKey, listingKey, ...subscriberNoticeText(direction, title, boardName) }, CONTEXT);
+  }
+  logger.info(`${CONTEXT}: listing ${listingKey} opened — ${recipients.match.length} match, ${recipients.subscribers.length} subscriber notice(s)`);
+}

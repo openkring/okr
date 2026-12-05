@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { commentRecipients, isCountableListingComment } from './comment-trigger';
 import { emailRelayBlocked, inquiryMismatch } from './inquiry-trigger';
-import { listingNoticeKind, submittedNoticeBody } from './listing-triggers';
+import { listingNoticeKind, matchNoticeText, subscriberNoticeText, submittedNoticeBody } from './listing-triggers';
 import { decisionMailContent, decisionSubject, inquiryMailContent, inquirySubject, inquiryCopySubject, listingUrl, redactAddresses, rejectedText, subjectLine } from './mail';
 import { listingKeyFromParent, personDisplayName, shortText, UNKNOWN_WRITER } from './shared';
 
@@ -159,5 +159,15 @@ describe('submittedNoticeBody', () => {
   it('shows the title alone for an unknown author', () => {
     expect(submittedNoticeBody(UNKNOWN_WRITER, 'Velo')).toBe('Velo');
     expect(submittedNoticeBody('', 'Velo')).toBe('Velo');
+  });
+});
+
+describe('new-listing notices (phase B, push only)', () => {
+  it('tells a request author about a matching offer', () => {
+    expect(matchNoticeText('Empacher Skiff', 'Skiff-Börse')).toEqual({ title: 'Passt zu deinem Gesuch', body: '«Empacher Skiff» auf Skiff-Börse' });
+  });
+  it('names offers and requests for subscribers', () => {
+    expect(subscriberNoticeText('offer', 'Empacher Skiff', 'Skiff-Börse')).toEqual({ title: 'Neues Angebot auf Skiff-Börse', body: 'Empacher Skiff' });
+    expect(subscriberNoticeText('request', 'Suche Skiff', 'Skiff-Börse')).toEqual({ title: 'Neues Gesuch auf Skiff-Börse', body: 'Suche Skiff' });
   });
 });
