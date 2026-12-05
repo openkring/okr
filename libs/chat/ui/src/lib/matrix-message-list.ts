@@ -12,7 +12,7 @@ import { FileTransferCard } from '@okr/content-file-transfer-ui';
 import { FileTransferOpenEvent, FileTransferView } from '@okr/content-file-transfer-util';
 import { MatrixReadReceiptStrip } from './matrix-read-receipt-strip';
 import { PollMessage } from './poll-message';
-import { decorateMentionPills, extractMentionLocalpart, formatMatrixDate, formatMatrixTime, groupMessages, ImageBatchGroup, isVideoMessage, linkifyText, readBookmark, isTrustedBookmarkEntry, ChatBookmark, parseMatrixPermalink, MatrixChatI18n, MessageOrBatch, readForwarded, fileTransferCardOf, FileTransferCardRender } from '@okr/chat-util';
+import { decorateMentionPills, extractMentionLocalpart, isEmergencyContent, formatMatrixDate, formatMatrixTime, groupMessages, ImageBatchGroup, isVideoMessage, linkifyText, readBookmark, isTrustedBookmarkEntry, ChatBookmark, parseMatrixPermalink, MatrixChatI18n, MessageOrBatch, readForwarded, fileTransferCardOf, FileTransferCardRender } from '@okr/chat-util';
 
 /**
  * A quick file-transfer card in a room (spec 1.115 §4.5), loaded once per transferKey by the chat
@@ -169,6 +169,25 @@ const MENTION_AVATAR_SIZE = 36;
       border-radius: 50%;
       object-fit: cover;
       background: var(--ion-color-light);
+    }
+    /* Emergency alarm: the caller as a chip (full name, larger avatar) — tap opens the person. */
+    .message-text ::ng-deep .okr-person-chip {
+      gap: 6px;
+      padding: 2px 10px 2px 2px;
+      border-radius: 16px;
+      background: var(--ion-color-light);
+      vertical-align: middle;
+    }
+    .message-text ::ng-deep .okr-person-chip .okr-mention-avatar {
+      width: 26px;
+      height: 26px;
+    }
+    .message-text ::ng-deep a[href^="tel:"] {
+      font-weight: 600;
+      color: var(--ion-color-primary);
+    }
+    .location-text {
+      margin-bottom: 6px;
     }
 
     .message-image {
@@ -783,6 +802,11 @@ const MENTION_AVATAR_SIZE = 36;
                             }
                           }
                           @case ('m.location') {
+                            @if (item.content.formatted_body) {
+                              <!-- Outside the map link: the formatted text carries anchors of its own
+                                   (person chip, tel: link), and anchors must not nest. -->
+                              <p class="message-text location-text" [innerHTML]="renderFormattedBody(item)"></p>
+                            }
                             <a
                               [href]="item.content.info?.maps_link || getGoogleMapsUrl(item)"
                               target="_blank"
@@ -798,7 +822,7 @@ const MENTION_AVATAR_SIZE = 36;
                               }
                               <div class="location-map-label">
                                 <ion-icon src="{{'location' | svgIcon}}"></ion-icon>
-                                <span>{{ item.body }}</span>
+                                <span>{{ item.content.formatted_body ? i18n().info_type_location() : item.body }}</span>
                               </div>
                             </a>
                           }
@@ -1248,7 +1272,7 @@ export class MatrixMessageList {
     const source = (item.content?.['formatted_body'] as string) ?? '';
     const cached = this.decoratedBodies.get(item.eventId);
     if (cached && cached.source === source) return cached.html;
-    const html = decorateMentionPills(source, (localpart) => this.mentionAvatarUrl(localpart));
+    const html = decorateMentionPills(source, (localpart) => this.mentionAvatarUrl(localpart), { fullName: isEmergencyContent(item.content) });
     this.decoratedBodies.set(item.eventId, { source, html });
     return html;
   }

@@ -532,21 +532,18 @@ export const _SectionStore = signalStore(
           const chat = await store.chatService();
           await chat.ensureInitialized();
           const { roomId } = await chat.requestGroupRoomAccess(EMERGENCY_GROUP_KEY);
-          const name = currentUser.firstName + ' ' + currentUser.lastName + ' ';
+          const name = currentUser.firstName + ' ' + currentUser.lastName;
           // Own number, read from the address-directory projection rather than the `addresses`
           // vault: the projection is already streamed and is the registered-visible path, so
           // this needs no vault read at all. Sending it is the caller's own disclosure —
           // pressing the button is the consent, and the section text announces it.
+          // It goes out as a tel: link, and the name as a chip that opens the person.
           const phone = store.appStore.getDirectoryEntry(`person.${currentUser.personKey}`)?.favPhone ?? '';
-          const phoneLine = phone ? '\n' + fill(store.i18n.emergency_phone(), { phone }) : '';
           // Asked for after the room is settled: the OS location prompt can sit there for a
           // while, and a denied or slow fix must still produce an alarm.
           const position = await this.getCurrentPosition();
-          if (position) {
-            await chat.sendLocation(roomId, name + store.i18n.emergency_needs_help() + phoneLine, position.latitude, position.longitude);
-          } else {
-            await chat.sendMessage(roomId, name + store.i18n.emergency_needs_help_unknown_location() + phoneLine);
-          }
+          const text = position ? store.i18n.emergency_needs_help() : store.i18n.emergency_needs_help_unknown_location();
+          await chat.sendEmergencyAlarm(roomId, { name, text, phone, phoneLabel: store.i18n.emergency_phone() }, position);
           await showToast(store.toastController, store.i18n.emergency_sent());
         } catch (error) {
           if (isChatBlockedError(error, this.isChatBlocked())) {

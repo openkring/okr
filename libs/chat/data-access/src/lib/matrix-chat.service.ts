@@ -11,7 +11,7 @@ import { MatrixConfig, MatrixMessage, MatrixReadReceipt, MatrixRoom, TypingNotif
 import { APP_STORE_MIN, ChatStatusService } from '@okr/shared-data-access';
 import { checkVideoLimits, debugData, debugMessage, MAX_CHAT_VIDEO_BYTES } from '@okr/shared-util-core';
 import { OKR_VIDEO_FIELD, videoLink } from '@okr/content-document-util';
-import { convertHeicToJpeg, isHeicFile, materializeFile, resolveFileMimeType, extractVideoPoster, UploadTooLargeError, initMatrixLogLevel, ensurePromiseWithResolvers, buildMentionContent, escapeHtml, MentionRef, OKR_TENANT_EVENT, resolveMatrixDisplayName, canPostWithPower, VideoLimitError, VideoUploadError, buildPollContent, PollAnswerDef, POLL_START_EVENT, PinboardInput, AvailablePinboard, UNREAD_FROM_EVENT, MARKED_UNREAD_EVENT, flaggedUnreadFrom, countUnmutedUnread, filterRoomsOfTenant, shouldClaimDirectRoom, serverNameOf, indexBookmarkEntries, bookmarkedMessageIds, PinPreview, pinPreviewOf, storedCredentialsAction, syncStoreDecision, isKioskCallRoom } from '@okr/chat-util';
+import { convertHeicToJpeg, isHeicFile, materializeFile, resolveFileMimeType, extractVideoPoster, UploadTooLargeError, initMatrixLogLevel, ensurePromiseWithResolvers, buildMentionContent, buildEmergencyContent, EmergencyAlarmParts, escapeHtml, MentionRef, OKR_TENANT_EVENT, resolveMatrixDisplayName, canPostWithPower, VideoLimitError, VideoUploadError, buildPollContent, PollAnswerDef, POLL_START_EVENT, PinboardInput, AvailablePinboard, UNREAD_FROM_EVENT, MARKED_UNREAD_EVENT, flaggedUnreadFrom, countUnmutedUnread, filterRoomsOfTenant, shouldClaimDirectRoom, serverNameOf, indexBookmarkEntries, bookmarkedMessageIds, PinPreview, pinPreviewOf, storedCredentialsAction, syncStoreDecision, isKioskCallRoom } from '@okr/chat-util';
 
 import { mediaMimeHint, mxcAvatarHttpUrl } from './matrix-helpers';
 import { MatrixMediaService } from './matrix-media.service';
@@ -1332,6 +1332,31 @@ export class MatrixChatService {
       };
     }
 
+    return this.client.sendEvent(roomId, EventType.RoomMessage, content as any);
+  }
+
+  /**
+   * Send the SOS alarm of the emergency button: an `m.location` event when a position is known,
+   * else `m.text`. The caller is the sender, so their own Matrix id becomes the person anchor
+   * that renders as a chip (opens the person); the number goes out as a `tel:` link.
+   */
+  async sendEmergencyAlarm(
+    roomId: string,
+    parts: Omit<EmergencyAlarmParts, 'userId'>,
+    position?: { latitude: number; longitude: number },
+  ): Promise<ISendEventResponse> {
+    if (!this.client) throw new Error('Client not initialized');
+    const userId = this.client.getUserId();
+    if (!userId) throw new Error('Client has no user id');
+    this.claimDirectRoomForApp(roomId);
+
+    const content: IContent = { msgtype: MsgType.Text, ...buildEmergencyContent({ ...parts, userId }) } as IContent;
+    if (position) {
+      const { latitude, longitude } = position;
+      content.msgtype = MsgType.Location;
+      content['geo_uri'] = `geo:${latitude},${longitude}`;
+      content['info'] = { maps_link: `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}` };
+    }
     return this.client.sendEvent(roomId, EventType.RoomMessage, content as any);
   }
 

@@ -35,6 +35,9 @@ export function extractMentionLocalpart(href: string): string | undefined {
  * label is already HTML-escaped by `buildMentionContent`, so it is reused as-is; the avatar URL
  * is escaped here because it comes from outside the html string.
  *
+ * `options.fullName` (emergency alarms) keeps the whole 'First Last' label and adds the
+ * `okr-person-chip` class, which styles the pill as a chip with a larger avatar.
+ *
  * Note the img/class markup must survive Angular's `[innerHTML]` sanitizer — `img`, `src`,
  * `alt` and `class` are all on its allow-list, `style` is NOT, so the pill is styled by class
  * (see the `::ng-deep .okr-mention-pill` rules in `matrix-message-list`).
@@ -42,18 +45,20 @@ export function extractMentionLocalpart(href: string): string | undefined {
 export function decorateMentionPills(
   html: string,
   avatarUrlFor: (localpart: string) => string | undefined,
+  options: { fullName?: boolean } = {},
 ): string {
   return html.replace(
     /<a\s+href="([^"]*)"[^>]*>([^<]*)<\/a>/g,
     (match, href: string, label: string) => {
       const localpart = extractMentionLocalpart(href);
       if (!localpart) return match;
-      const firstName = label.trim().split(/\s+/)[0] ?? label;
+      const shown = options.fullName ? label.trim() : (label.trim().split(/\s+/)[0] ?? label);
       const avatarUrl = avatarUrlFor(localpart);
       const avatar = avatarUrl
         ? `<img class="okr-mention-avatar" src="${escapeHtml(avatarUrl)}" alt="" />`
         : '';
-      return `<a href="${href}" class="okr-mention-pill">${avatar}${firstName}</a>`;
+      const cls = options.fullName ? 'okr-mention-pill okr-person-chip' : 'okr-mention-pill';
+      return `<a href="${href}" class="${cls}">${avatar}${shown}</a>`;
     },
   );
 }

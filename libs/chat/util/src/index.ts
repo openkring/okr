@@ -13,6 +13,7 @@ export * from './lib/matrix-log.util';
 export * from './lib/mention.util';
 export * from './lib/mention-query.util';
 export * from './lib/mention-link.util';
+export * from './lib/emergency.util';
 export * from './lib/chat-view.util';
 export * from './lib/promise-with-resolvers.util';
 export * from './lib/evicted-rooms.util';
