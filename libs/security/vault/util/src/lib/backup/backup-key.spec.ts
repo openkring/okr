@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { unwrapWith } from '../crypto/ecies';
 import { vaultAad } from '../crypto/encoding';
-import { VaultCryptoError } from '../crypto/errors';
+import { VaultCryptoError, VaultRecoveryShareError } from '../crypto/errors';
 import { createAccountKeys } from '../keys/account-keys';
 import { createVaultKey, grantRecoveryShare } from '../vault/vault-keys';
 import { fromB64 } from '../crypto/encoding';
@@ -190,6 +190,22 @@ describe('backup key', () => {
     it('rejects a share at an old epoch', async () => {
       const { mk, run } = await prep();
       await expectKind(run(await mk(undefined, undefined, undefined, 2)), 'verify');
+    });
+
+    it('names the vault of an untrusted share (VaultRecoveryShareError)', async () => {
+      const { mk, run } = await prep();
+      const outsider = (await createAccountKeys()).keyset;
+      await expect(run(await mk(outsider))).rejects.toSatisfy((e: unknown) => e instanceof VaultRecoveryShareError && e.vaultDocKey === V && e.kind === 'verify');
+    });
+
+    it('names the vault of a signed share that does not open (garbled)', async () => {
+      const { mk, run } = await prep();
+      // wrapped to another backup key under the right id and a valid granter signature: it does not open
+      const other = await createBackupKey({
+        trustees: await Promise.all(['x0', 'x1'].map(async (personKey) => ({ personKey, publicKeys: (await createAccountKeys()).keyset.publicKeys }))),
+        threshold: 2, dealer: (await createAccountKeys()).keyset, dealerPersonKey: 'x', tenantId: T,
+      });
+      await expect(run(await mk(undefined, undefined, other.publicKey))).rejects.toSatisfy((e: unknown) => e instanceof VaultRecoveryShareError && e.vaultDocKey === V);
     });
 
     it('rejects an oldPrivate that does not match oldPublicKey', async () => {

@@ -44,12 +44,18 @@ export const VAULT_ERROR_I18N = {
   unchanged: 'error_unchanged',
   changeOpen: 'error_changeOpen',
   backupRenewed: 'error_backupRenewed',
+  blockedVault: 'error_blockedVault',
+  blockedTrustee: 'error_blockedTrustee',
+  backupUnverified: 'recovery_backupUnverified',
   failed: 'error_failed',
 } as const satisfies Record<VaultError, keyof VaultI18n>;
 
-/** A refusal of a vault flow that is not a crypto error; the store shows its kind as lastError. */
+/**
+ * A refusal of a vault flow that is not a crypto error; the store shows its kind as lastError. `subject` fills
+ * `{name}` in the text: a vault's name ('blockedVault') or a personKey the store resolves to a name ('blockedTrustee').
+ */
 export class VaultRefusal extends Error {
-  constructor(public readonly kind: VaultError) {
+  constructor(public readonly kind: VaultError, public readonly subject?: string) {
     super(kind);
   }
 }

@@ -243,7 +243,9 @@
     "notAdmin": "Solo le persone con diritti di amministrazione possono cambiare i fiduciari.",
     "unchanged": "La nuova lista è uguale a quella attuale. Non c’è niente da cambiare.",
     "changeOpen": "C’è già un cambio di fiduciari aperto. Prima completalo o ritiralo.",
-    "backupRenewed": "Nel frattempo la chiave di backup è stata rinnovata – fai una nuova richiesta."
+    "backupRenewed": "Nel frattempo la chiave di backup è stata rinnovata – fai una nuova richiesta.",
+    "blockedVault": "La chiave di backup non può essere rinnovata: la copia d’emergenza della cassaforte «{name}» non è valida. Rivolgiti a una persona con diritti di amministrazione.",
+    "blockedTrustee": "La chiave di backup non può essere rinnovata: {name} è tra i fiduciari ma non ha ancora configurato una cassaforte. Rivolgiti a una persona con diritti di amministrazione."
   },
   "pending": {
     "bannerOne": "1 persona attende l’accesso a «{vault}».",
@@ -326,6 +328,7 @@
     "checking": "In verifica: {names}",
     "refusedFingerprint": "La tua approvazione non è stata accettata: il codice di sicurezza non corrispondeva o mancava una spunta. Confronta il codice con la persona e approva di nuovo.",
     "backupRenewed": "Nel frattempo la chiave di backup è stata rinnovata – fai una nuova richiesta.",
+    "backupUnverified": "Il ripristino è in attesa: un amministratore deve prima confermare la chiave di backup.",
     "renewing": "La cassaforte viene ripristinata e la chiave di backup rinnovata …"
   },
   "profile": {

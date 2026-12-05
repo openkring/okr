@@ -243,7 +243,9 @@
     "notAdmin": "Treuhänder ändern können nur Personen mit Administrationsrechten.",
     "unchanged": "Die neue Liste ist gleich wie die bisherige. Es gibt nichts zu ändern.",
     "changeOpen": "Es ist schon ein Treuhänder-Wechsel offen. Schliess ihn zuerst ab oder zieh ihn zurück.",
-    "backupRenewed": "Der Backup-Schlüssel wurde inzwischen erneuert – bitte neu beantragen."
+    "backupRenewed": "Der Backup-Schlüssel wurde inzwischen erneuert – bitte neu beantragen.",
+    "blockedVault": "Der Backup-Schlüssel lässt sich nicht erneuern: der Tresor «{name}» hat eine ungültige Notfall-Kopie. Bitte wende dich an eine Person mit Administrationsrechten.",
+    "blockedTrustee": "Der Backup-Schlüssel lässt sich nicht erneuern: {name} gehört zu den Treuhändern, hat aber noch keinen Tresor eingerichtet. Bitte wende dich an eine Person mit Administrationsrechten."
   },
   "pending": {
     "bannerOne": "1 Person wartet auf Zugang zu «{vault}».",
@@ -326,6 +328,7 @@
     "checking": "Wird geprüft: {names}",
     "refusedFingerprint": "Deine Freigabe wurde nicht angenommen: Der Sicherheitscode stimmte nicht oder ein Häkchen fehlte. Vergleiche den Code mit der Person und gib noch einmal frei.",
     "backupRenewed": "Der Backup-Schlüssel wurde inzwischen erneuert – bitte neu beantragen.",
+    "backupUnverified": "Die Wiederherstellung wartet: der Backup-Schlüssel muss zuerst von einem Admin bestätigt werden.",
     "renewing": "Der Tresor wird wiederhergestellt und der Backup-Schlüssel erneuert …"
   },
   "profile": {

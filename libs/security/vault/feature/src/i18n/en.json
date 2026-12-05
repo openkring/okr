@@ -243,7 +243,9 @@
     "notAdmin": "Only people with admin rights can change the trustees.",
     "unchanged": "The new list is the same as the current one. There is nothing to change.",
     "changeOpen": "A trustee change is already open. Complete or withdraw it first.",
-    "backupRenewed": "The backup key has been renewed in the meantime – please request it again."
+    "backupRenewed": "The backup key has been renewed in the meantime – please request it again.",
+    "blockedVault": "The backup key cannot be renewed: the emergency copy of the vault «{name}» is not valid. Please contact a person with admin rights.",
+    "blockedTrustee": "The backup key cannot be renewed: {name} is one of the trustees but has not set up a vault yet. Please contact a person with admin rights."
   },
   "pending": {
     "bannerOne": "1 person is waiting for access to «{vault}».",
@@ -326,6 +328,7 @@
     "checking": "Being checked: {names}",
     "refusedFingerprint": "Your approval was not accepted: the security code did not match or a tick was missing. Compare the code with the person and approve again.",
     "backupRenewed": "The backup key has been renewed in the meantime – please request again.",
+    "backupUnverified": "The recovery is waiting: an admin needs to confirm the backup key first.",
     "renewing": "Restoring the vault and renewing the backup key …"
   },
   "profile": {

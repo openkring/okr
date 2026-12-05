@@ -2,7 +2,7 @@ import type { RecoveryApproval, TrusteeShareModel, UserKeysModel, VaultBackupKey
 import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
 import { unwrapWith, wrapTo } from '../crypto/ecies';
 import { fromB64, toB64, utf8, vaultAad } from '../crypto/encoding';
-import { VaultCryptoError } from '../crypto/errors';
+import { VaultCryptoError, VaultRecoveryShareError } from '../crypto/errors';
 import { signBytes, verifyBytes } from '../crypto/sign';
 import type { PublicKeys, UnlockedKeyset } from '../keys/account-keys';
 import { grantRecoveryShare, shareSigningBytes } from '../vault/vault-keys';
@@ -226,7 +226,8 @@ export async function reshareBackupKey(a: {
   tenantId: string;
 }): Promise<{ next: BackupKeyMaterial; rewrapped: { vaultDocKey: string; share: VaultShareModel }[] }> {
   await assertKeyMatches(a.oldPrivate, a.oldPublicKey);
-  // verify every share before anything is re-signed: one forged share rejects the whole call
+  // verify every share before anything is re-signed: one forged share rejects the whole call, naming its vault
+  // (VaultRecoveryShareError) — a garbled one that does not open, too
   // (a share of a granter with replaced keys skips only the signature, never the key id / epoch checks)
   for (const { vaultDocKey, share, expectedEpoch, granterSigningKey, granterKeysReplaced } of a.recoveryShares) {
     const ok =
@@ -244,7 +245,7 @@ export async function reshareBackupKey(a: {
         }),
         share.signature,
       ));
-    if (!ok) throw new VaultCryptoError('verify', 'recovery share not trusted');
+    if (!ok) throw new VaultRecoveryShareError(vaultDocKey, 'recovery share not trusted');
   }
   const next = await createBackupKey({
     trustees: a.newTrustees,
@@ -255,11 +256,16 @@ export async function reshareBackupKey(a: {
   });
   const rewrapped: { vaultDocKey: string; share: VaultShareModel }[] = [];
   for (const { vaultDocKey, share } of a.recoveryShares) {
-    const vaultKey = await unwrapWith(
-      a.oldPrivate,
-      share.wrapped,
-      vaultAad({ tenantId: a.tenantId, vaultKey: vaultDocKey, slot: 'share:' + VAULT_RECOVERY_SHARE_ID, keyEpoch: share.keyEpoch }),
-    );
+    let vaultKey: Uint8Array;
+    try {
+      vaultKey = await unwrapWith(
+        a.oldPrivate,
+        share.wrapped,
+        vaultAad({ tenantId: a.tenantId, vaultKey: vaultDocKey, slot: 'share:' + VAULT_RECOVERY_SHARE_ID, keyEpoch: share.keyEpoch }),
+      );
+    } catch {
+      throw new VaultRecoveryShareError(vaultDocKey, 'recovery share does not open');
+    }
     try {
       rewrapped.push({
         vaultDocKey,

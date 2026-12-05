@@ -2,11 +2,11 @@ import { firstValueFrom } from 'rxjs';
 
 import type { VaultTrusteeChangeDoc } from '@okr/security-vault-data-access';
 import {
-  approversOf, combineBackupKey, fingerprint, keysReplacedSince, openRecoveryApproval, openTrusteeShare, releaseShareTo, replaceBackupKeyWith, trusteeChangeIsOpen,
+  approversOf, combineBackupKey, fingerprint, keysReplacedSince, openRecoveryApproval, openTrusteeShare, releaseShareTo, trusteeChangeIsOpen,
   recoveryRequesterNewKeys, trusteeChangeProposalRefusal,
 } from '@okr/security-vault-util';
 
-import { keysOf, myBackupKey, publicKeysOf, strict, type VaultBackupContext } from './vault-backup';
+import { collectRecoveryShares, keysOf, myBackupKey, publicKeysOf, renewBackupKey, strict, type VaultBackupContext } from './vault-backup';
 import { mapOpRefusal, VaultRefusal } from './vault-error';
 import type { VaultError } from './vault.store';
 
@@ -117,29 +117,6 @@ export async function approveTrusteeChange(ctx: VaultBackupContext, changeKey: s
 }
 
 /**
- * Every vault's `_recovery` share of the tenant, ready for {@link replaceBackupKeyWith}: each with its own epoch and
- * its granter's signing key (`grantedBy`, read from `userKeys`); `granterKeysReplaced` when the granter replaced their
- * keys after the vault existed (R28(a), `vault.createdAt` as the lower bound). Every read is strict.
- */
-export async function collectRecoveryShares(ctx: VaultBackupContext): Promise<Parameters<typeof replaceBackupKeyWith>[0]['recoveryShares']> {
-  const vaults = await strict(ctx.vaultService.tenantVaultsStrict(ctx.tenantId));
-  ctx.check();
-  const shares = await Promise.all(vaults.map((v) => strict(ctx.vaultService.recoveryShareStrict(v.okey))));
-  ctx.check();
-  const found = vaults.flatMap((vault, i) => (shares[i] ? [{ vault, share: shares[i] }] : []));
-  const keys = await keysOf(ctx, found.map((x) => x.share.grantedBy));
-  ctx.check();
-  return found.map(({ vault, share }) => {
-    const granter = keys[share.grantedBy];
-    if (!granter) throw new VaultRefusal('broken');
-    return {
-      vaultDocKey: vault.okey, share, expectedEpoch: share.keyEpoch, granterSigningKey: granter.signingPublicKey,
-      granterKeysReplaced: keysReplacedSince(granter, vault.createdAt),
-    };
-  });
-}
-
-/**
  * The proposer completes a change (§15.2). F12: first — before any part is opened — the change must still be for the
  * stored backup key and older than its last update, else 'backupRenewed'. Then own part + `threshold - 1` approval
  * parts rebuild the old key (combineBackupKey checks it against the stored public key), every `_recovery` share is
@@ -189,7 +166,7 @@ export async function completeTrusteeChange(ctx: VaultBackupContext, changeKey: 
     ctx.check();
     // the public-key match anchors the rebuild — also for a backup key whose dealer signature is invalid
     oldPrivate = await combineBackupKey({ shares: parts, publicKey: backup.publicKey });
-    const replacement = await replaceBackupKeyWith({
+    const replacement = await renewBackupKey({
       oldPrivate, oldPublicKey: backup.publicKey, oldBackupKeyId: backup.backupKeyId, recoveryShares,
       newTrustees: newTrustees.map((k) => ({ personKey: k, publicKeys: publicKeysOf(keys[k]) })),
       threshold: change.newThreshold, dealer: ctx.keyset, dealerPersonKey: ctx.me, tenantId: ctx.tenantId,

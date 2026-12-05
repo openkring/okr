@@ -243,7 +243,9 @@
     "notAdmin": "Seules les personnes ayant des droits d’administration peuvent changer les fiduciaires.",
     "unchanged": "La nouvelle liste est identique à l’actuelle. Il n’y a rien à changer.",
     "changeOpen": "Un changement de fiduciaires est déjà ouvert. Termine-le ou retire-le d’abord.",
-    "backupRenewed": "La clé de secours a été renouvelée entre-temps – merci de refaire la demande."
+    "backupRenewed": "La clé de secours a été renouvelée entre-temps – merci de refaire la demande.",
+    "blockedVault": "La clé de secours ne peut pas être renouvelée : la copie de secours du coffre «{name}» n’est pas valable. Adresse-toi à une personne ayant des droits d’administration.",
+    "blockedTrustee": "La clé de secours ne peut pas être renouvelée : {name} fait partie des fiduciaires mais n’a pas encore configuré de coffre. Adresse-toi à une personne ayant des droits d’administration."
   },
   "pending": {
     "bannerOne": "1 personne attend l'accès à «{vault}».",
@@ -326,6 +328,7 @@
     "checking": "En cours de vérification : {names}",
     "refusedFingerprint": "Ton approbation n'a pas été acceptée : le code de sécurité ne correspondait pas ou une case n'était pas cochée. Compare le code avec la personne et approuve à nouveau.",
     "backupRenewed": "La clé de secours a été renouvelée entre-temps – fais une nouvelle demande.",
+    "backupUnverified": "La récupération attend : un administrateur doit d’abord confirmer la clé de secours.",
     "renewing": "Le coffre est en cours de restauration et la clé de secours est renouvelée …"
   },
   "profile": {

@@ -24,7 +24,7 @@ import {
 } from '@okr/security-vault-util';
 
 import {
-  approveRecoveryRequest, checkBackupKey, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, resignBackupKey, type CheckedBackupKey, type VaultBackupContext,
+  approveRecoveryRequest, checkBackupKey, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, resignBackupKey, wrapTarget, type CheckedBackupKey, type VaultBackupContext,
 } from './vault-backup';
 import { VAULT_ERROR_I18N, VaultRefusal, VaultSuperseded } from './vault-error';
 import { approveTrusteeChange, cancelTrusteeChange, completeTrusteeChange, proposeTrusteeChange } from './vault-trustee-ceremony';
@@ -71,7 +71,10 @@ export type VaultError =
   | 'notAdmin' // only an admin who is a current trustee proposes a trustee change (§15.2)
   | 'unchanged' // the proposed trustees and threshold are the current ones
   | 'changeOpen' // a trustee change is already open
-  | 'backupRenewed' // the backup key changed after the trustee change was proposed: propose again (§15.2)
+  | 'backupRenewed' // the backup key changed after the change was proposed / the request was approved: start again (§15.2, F12)
+  | 'blockedVault' // a vault's `_recovery` share blocks renewing the backup key (§15.3): its name is the refusal's subject
+  | 'blockedTrustee' // a trustee without keys blocks renewing the backup key (§15.3): their personKey is the subject
+  | 'backupUnverified' // the backup key's dealer signature is not 'verified': a recovery waits for an admin (§15.3)
   | 'failed';
 
 /** A member waiting for access (§6.2), as the pending banner shows them. */
@@ -146,6 +149,8 @@ export type VaultState = {
   status: VaultStatus;
   isBusy: boolean;
   lastError: VaultError | undefined;
+  /** fills `{name}` in the text of lastError: the blocking vault's or trustee's name ('blockedVault', 'blockedTrustee') */
+  lastErrorName: string | undefined;
   vaults: VaultModel[];
   /** the vault list has arrived at least once since the unlock (until then «I have no vault» is unknown) */
   vaultsLoaded: boolean;
@@ -191,6 +196,7 @@ const initialState: VaultState = {
   status: 'locked',
   isBusy: false,
   lastError: undefined,
+  lastErrorName: undefined,
   vaults: [],
   vaultsLoaded: false,
   ownerNames: {},
@@ -365,7 +371,7 @@ export const VaultStore = signalStore(
     /** the friendly text of lastError, in the user's language ('' when there is none) */
     lastErrorText: computed(() => {
       const e = store.lastError();
-      return e ? store.i18n[VAULT_ERROR_I18N[e]]() : '';
+      return e ? fill(store.i18n[VAULT_ERROR_I18N[e]](), { name: store.lastErrorName() ?? '' }) : '';
     }),
     /** the caller's personal vault, if any (one per owner in phase 1) */
     personalVault: computed(() => {
@@ -1138,7 +1144,7 @@ export const VaultStore = signalStore(
           throw new VaultRefusal('offline');
         }
         // §15.1: a backup key that does not verify counts as none — nothing is wrapped to it
-        const backup = checked.usable;
+        const backup = wrapTarget(checked);
         // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
         if (!isPersonal && !creatorIsMember && !backup) throw new VaultRefusal(checked.trust === 'invalid' ? 'backupInvalid' : 'noBackupKey');
         if (gen !== s.generation) return undefined;
@@ -1319,7 +1325,7 @@ export const VaultStore = signalStore(
       if (s.recoveryShareTried.has(tag)) return false;
       s.recoveryShareTried.add(tag);
       try {
-        const backup = (await readUsableBackupKey(s.tenantId)).usable; // §15.1: never to an invalid key
+        const backup = wrapTarget(await readUsableBackupKey(s.tenantId)); // §15.1: never to an invalid key
         const key = s.vaultKeys.get(vk);
         if (gen !== s.generation || !backup || !key || key.epoch !== vault.keyEpoch || s.rotating.has(vk)) return false;
         const share = await grantRecoveryShare({
@@ -1367,7 +1373,7 @@ export const VaultStore = signalStore(
         patchState(store, { lastError: errorKind(e) });
         return undefined;
       }
-      patchState(store, { isBusy: true, lastError: undefined });
+      patchState(store, { isBusy: true, lastError: undefined, lastErrorName: undefined });
       try {
         const r = await fn(ctx);
         if (doneText && gen === s.generation) {
@@ -1376,11 +1382,17 @@ export const VaultStore = signalStore(
         }
         return r;
       } catch (e) {
-        if (!(e instanceof Superseded) && gen === s.generation) patchState(store, { lastError: errorKind(e) });
+        if (!(e instanceof Superseded) && gen === s.generation) patchState(store, { lastError: errorKind(e), lastErrorName: refusalName(e) });
         return undefined;
       } finally {
         if (gen === s.generation) patchState(store, { isBusy: false });
       }
+    }
+
+    /** The name a refusal blames (§15.3): a vault's name as it is, a trustee's personKey as their name. */
+    function refusalName(e: unknown): string | undefined {
+      if (!(e instanceof VaultRefusal) || !e.subject) return undefined;
+      return e.kind === 'blockedTrustee' ? personName(e.subject) : e.subject;
     }
 
     /** F12: whether this device already learned that the backup key of my request was renewed meanwhile. */
@@ -1428,7 +1440,9 @@ export const VaultStore = signalStore(
     /**
      * After the unlock (§15.3): every open, unexpired request of mine with enough server-checked approvals and no
      * 'backupRenewed' mark is completed — once per session, so a failed renewal is retried on the next unlock and
-     * never loops. Quiet: a failed read decides nothing and shows nothing.
+     * never loops. A failed read decides nothing and shows nothing. While the backup key is not 'verified' nothing is
+     * tried and nothing is marked: the requests resume once a re-sign or a trustee change verified it. A completion
+     * that fails shows its error like the «Abschliessen» button (e.g. 'blockedVault' names the vault to fix).
      */
     async function resumeRecoveries(): Promise<void> {
       const gen = s.generation;
@@ -1437,9 +1451,10 @@ export const VaultStore = signalStore(
       let backup: VaultBackupKeyModel | undefined;
       let requests: VaultRecoveryDoc[];
       try {
-        // checked like every read of the key (§15.1); the trust decides nothing here — recovery stays open under 'invalid'
-        backup = (await readUsableBackupKey(s.tenantId)).backup;
-        if (gen !== s.generation || !backup?.trusteePersonKeys?.includes(me)) return;
+        // completion needs a 'verified' key (its trustees and threshold are dealt again): wait quietly, mark nothing
+        const checked = await readUsableBackupKey(s.tenantId);
+        backup = checked.backup;
+        if (gen !== s.generation || checked.trust !== 'verified' || !backup?.trusteePersonKeys?.includes(me)) return;
         requests = await firstValueFrom(store.vaultService.tenantRecoveries(s.tenantId));
       } catch {
         return;
@@ -1448,7 +1463,8 @@ export const VaultStore = signalStore(
       const trustees = backup.trusteePersonKeys;
       const now = getTodayStr(DateFormat.StoreDateTime);
       const due = requests.filter((r) => r.requestedBy === me && recoveryIsOpen(r, now)
-        && checkedRecoveryApprovers(r, trustees).length >= backup.threshold - 1);
+        // the same count as completeRecoveryRequest: my own approval never counts
+        && checkedRecoveryApprovers(r, trustees).filter((k) => k !== me).length >= backup.threshold - 1);
       for (const r of due) {
         if (gen !== s.generation) return;
         if (isBackupRenewed(r.okey)) {
@@ -1640,7 +1656,7 @@ export const VaultStore = signalStore(
       } catch {
         throw new VaultRefusal('offline');
       }
-      const backup = checked.usable; // §15.1: an invalid backup key gets no `_recovery` share
+      const backup = wrapTarget(checked); // §15.1: an invalid backup key gets no `_recovery` share
       if (gen !== s.generation || !vault?.needsRotation) return 'noop';
       const held = s.vaultKeys.get(vaultKey);
       if (!held || held.epoch !== vault.keyEpoch) return 'noop'; // my key is outdated: the next snapshot opens the new one

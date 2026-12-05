@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 /** When set, every decryptItem waits for this promise first (to hold a decryption «in flight»). */
 const gate = vi.hoisted(() => ({
-  decrypt: undefined as Promise<void> | undefined, openTrusteeShare: 0, grantRecoveryShare: 0, backupChecks: 0, openRecoveryApproval: 0,
+  decrypt: undefined as Promise<void> | undefined, openTrusteeShare: 0, grantRecoveryShare: 0, backupChecks: 0, openRecoveryApproval: 0, openRecoveryShare: 0,
+  /** what the store's wrap sites decided (wrapTarget, §15.1): the backup key wrapped to, or undefined */
+  wrapDecisions: [] as (string | undefined)[],
   /** the recovery shares each replaceBackupKeyWith call got: vault → granterKeysReplaced */
   replaceWith: [] as Record<string, boolean | undefined>[],
 }));
@@ -30,13 +32,20 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
       gate.openRecoveryApproval++;
       return actual.openRecoveryApproval(...a);
     },
+    openRecoveryShare: async (...a: Parameters<typeof actual.openRecoveryShare>) => {
+      gate.openRecoveryShare++;
+      return actual.openRecoveryShare(...a);
+    },
     replaceBackupKeyWith: async (...a: Parameters<typeof actual.replaceBackupKeyWith>) => {
       gate.replaceWith.push(Object.fromEntries(a[0].recoveryShares.map((x) => [x.vaultDocKey, x.granterKeysReplaced])));
       return actual.replaceBackupKeyWith(...a);
     },
   };
 });
-/** Counts the backup-key checks that finished (§15.1): each read of the key is decided once its check resolved. */
+/**
+ * Counts the backup-key checks that finished (§15.1): each read of the key is decided once its check resolved; records
+ * every decision of the store's wrap sites (wrapTarget).
+ */
 vi.mock('./vault-backup', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./vault-backup')>();
   return {
@@ -47,6 +56,12 @@ vi.mock('./vault-backup', async (importOriginal) => {
       } finally {
         gate.backupChecks++;
       }
+    },
+    /** only the store's wrap sites call it: a decision of the wrap path, never of another reader */
+    wrapTarget: (...a: Parameters<typeof actual.wrapTarget>) => {
+      const r = actual.wrapTarget(...a);
+      gate.wrapDecisions.push(r?.backupKeyId);
+      return r;
     },
   };
 });
@@ -1131,9 +1146,10 @@ describe('VaultStore', () => {
 
     /**
      * Real crypto: trustees ME, p2, p3, p4 (dealer p2) with the given threshold, and OWNER's personal vault
-     * `v9` (epoch 1) whose recovery share OWNER sealed to the backup key.
+     * `v9` (epoch 1) whose recovery share OWNER sealed to the backup key. `signed`: the doc carries its dealer's
+     * signature ('verified', what completing a recovery needs, §15.3); else it is 'unsigned' (dealt before §15.1).
      */
-    async function world(f: Fixture, threshold: number, dealerPersonKey = 'p2') {
+    async function world(f: Fixture, threshold: number, dealerPersonKey = 'p2', signed = true) {
       const p2 = await person('p2');
       const p3 = await person('p3');
       const p4 = await person('p4');
@@ -1147,6 +1163,7 @@ describe('VaultStore', () => {
       const backup = {
         okey: TENANT, tenants: [TENANT], isArchived: false, backupKeyId: material.backupKeyId, publicKey: material.publicKey,
         threshold, trusteePersonKeys: trustees, dealerPersonKey, createdAt: DEALT_AT, updatedAt: DEALT_AT,
+        ...(signed ? { dealerSignature: material.dealerSignature } : {}),
       } as VaultBackupKeyModel;
       const vaultKey = createVaultKey();
       const personal = Object.assign(new VaultModel(TENANT), {
@@ -1174,6 +1191,7 @@ describe('VaultStore', () => {
       t.vaultService.tenantVaultsStrict.mockResolvedValue([w.personal]);
       gate.backupChecks = 0;
       gate.grantRecoveryShare = 0;
+      gate.wrapDecisions = [];
       await t.store.unlockWithPassword(PASSWORD);
       await vi.waitFor(() => expect(t.store.vaultAccess()[VK]).toBe('ok'));
       return t;
@@ -1322,6 +1340,24 @@ describe('VaultStore', () => {
       return next;
     }
 
+    /**
+     * A second vault `v8` «Kasse» of p7 next to `v9`; its `_recovery` share is sealed by p7 unless `seal` gives the
+     * keyset that signs it (an outsider: untrusted) or the public key it is wrapped to (another key: it does not open).
+     */
+    async function withKasse(t: Awaited<ReturnType<typeof setup>>, w: Awaited<ReturnType<typeof world>>, seal: { signer?: UnlockedKeyset; to?: JsonWebKey } = {}) {
+      const p7 = await person('p7');
+      w.registry['p7'] = p7.keys;
+      const office = Object.assign(new VaultModel(TENANT), {
+        okey: 'v8', ownerKind: 'responsibility', ownerKey: 'resp1', createdBy: 'p7', keyEpoch: 1, memberPersonKeys: ['p7'], hasRecoveryShare: true, name: 'Kasse', createdAt: DEALT_AT,
+      });
+      const share = await grantRecoveryShare({
+        vaultKey: createVaultKey(), granter: seal.signer ?? p7.keyset, granterPersonKey: 'p7', tenantId: TENANT, vaultDocKey: 'v8', keyEpoch: 1,
+        backupPublicKey: seal.to ?? w.material.publicKey, backupKeyId: w.material.backupKeyId,
+      });
+      t.vaultService.tenantVaultsStrict.mockResolvedValue([w.personal, office]);
+      t.vaultService.recoveryShareStrict.mockImplementation(async (vk?: string) => (vk === 'v8' ? share : w.recoveryShare));
+    }
+
     /** One item of `v9`, sealed with `vaultKey` at epoch 1 (what a member's device wrote). */
     async function v9Item(vaultKey: Uint8Array): Promise<VaultItemDoc> {
       const item = await encryptItem(vaultKey, payload('PIN'), { tenantId: TENANT, vaultDocKey: 'v9', itemKey: 'i9', keyEpoch: 1 });
@@ -1396,6 +1432,9 @@ describe('VaultStore', () => {
       const w = await world(f, 3);
       const t = await ready(f, w);
       const dealer = await replaceKeys(w, 'p2', REPLACED_AT);
+      // the doc re-signed with the dealer's new keys ('verified', which completing needs); the trustee shares keep
+      // the old signature, so the rebuild falls back to the public-key match
+      w.backup.dealerSignature = await signBackupKeyDoc(dealer.keyset, backupKeyDocOf(w.backup));
 
       // my own approval of p3's request releases my part although the dealer's signature no longer checks
       t.vaultService.readRecovery.mockResolvedValue({ ...w.recovery('p3'), okey: 'r2' });
@@ -1426,12 +1465,17 @@ describe('VaultStore', () => {
         tenantId: TENANT, vaultKey: 'backup:' + w.material.backupKeyId, slot: 'trustee:' + ME, keyEpoch: 0,
       }));
       t.vaultService.myTrusteeShare.mockImplementation(async () => ({ ...mine, wrapped }));
-      await replaceKeys(w, 'p2', REPLACED_AT);
+      const dealer = await replaceKeys(w, 'p2', REPLACED_AT);
+      w.backup.dealerSignature = await signBackupKeyDoc(dealer.keyset, backupKeyDocOf(w.backup)); // 'verified' again
       t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+      gate.openRecoveryShare = 0;
 
+      // a rebuild that misses the stored public key is read as a renewed key (F12, I3 ruling)
       expect(await t.store.completeRecovery('r1')).toBe(false);
-      expect(t.store.lastError()).toBe('broken');
+      expect(t.store.lastError()).toBe('backupRenewed');
+      expect(gate.openRecoveryShare).toBe(0);
       expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+      localStorage.removeItem(vaultBackupRenewedStorageKey('r1'));
     });
 
     describe('recovery with renewal and server-checked approvals (§15.3, §15.5)', () => {
@@ -1508,23 +1552,152 @@ describe('VaultStore', () => {
         expect(t.vaultService.replaceBackupKey.mock.calls[1][0].recovery?.recoveryKey).toBe('r1');
       });
 
-      it('complete stops with backupRenewed when backup.updatedAt is after the request\'s createdAt', async () => {
+      it('a re-signed backup key (updatedAt after the request, the same key) completes normally', async () => {
         localStorage.removeItem(RENEWED);
         const f = await fixture();
         const w = await world(f, 3);
         const rec = w.recovery(ME, await approvalsFor(f, w));
-        w.backup.updatedAt = '20261204120001'; // one second after the request
+        w.backup.updatedAt = '20261204120001'; // one second after the request: a re-sign bumps it, the key stays
         const t = await ready(f, w);
         t.vaultService.readRecovery.mockResolvedValue(rec);
-        gate.openRecoveryApproval = 0;
-        gate.openTrusteeShare = 0;
+
+        expect(await t.store.completeRecovery('r1')).toBe(true);
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+        expect(localStorage.getItem(RENEWED)).toBeNull();
+      });
+
+      it('a renewed backup key (another public key) refuses backupRenewed before any vault share is opened, and marks it', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3);
+        const rec = w.recovery(ME, await approvalsFor(f, w)); // parts of the OLD key
+        // renewed meanwhile for the same trustees: a new key, my new trustee share, v9's `_recovery` share re-wrapped
+        const renewed = await createBackupKey({
+          trustees: w.backup.trusteePersonKeys.map((k) => ({ personKey: k, publicKeys: w.keyByPerson[k].keyset.publicKeys })),
+          threshold: 3, dealer: w.keyByPerson['p3'].keyset, dealerPersonKey: 'p3', tenantId: TENANT,
+        });
+        Object.assign(w.backup, {
+          backupKeyId: renewed.backupKeyId, publicKey: renewed.publicKey, dealerPersonKey: 'p3', dealerSignature: renewed.dealerSignature, updatedAt: '20261204130000',
+        });
+        w.recoveryShare = await grantRecoveryShare({
+          vaultKey: w.vaultKey, granter: w.keyByPerson[OWNER].keyset, granterPersonKey: OWNER, tenantId: TENANT, vaultDocKey: 'v9', keyEpoch: 1,
+          backupPublicKey: renewed.publicKey, backupKeyId: renewed.backupKeyId,
+        });
+        const t = await ready(f, w);
+        t.vaultService.myTrusteeShare.mockImplementation(async () => renewed.trusteeShares[ME]);
+        t.vaultService.readRecovery.mockResolvedValue(rec);
+        await t.store.loadBackupKey();
+        expect(t.store.backupKeyTrust()).toBe('verified');
+        gate.openRecoveryShare = 0;
 
         expect(await t.store.completeRecovery('r1')).toBe(false);
         expect(t.store.lastError()).toBe('backupRenewed');
-        expect(gate.openRecoveryApproval).toBe(0);
-        expect(gate.openTrusteeShare).toBe(0);
+        expect(gate.openRecoveryShare).toBe(0);
         expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+        expect(localStorage.getItem(RENEWED)).not.toBeNull();
+        expect(t.store.renewedRecoveries()['r1']).toBe(true);
         localStorage.removeItem(RENEWED);
+      });
+
+      it('an unsigned backup key refuses backupUnverified before anything is opened', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3, 'p2', false);
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, await approvalsFor(f, w)));
+        gate.openRecoveryApproval = 0;
+        gate.openTrusteeShare = 0;
+        gate.openRecoveryShare = 0;
+
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('backupUnverified');
+        expect([gate.openRecoveryApproval, gate.openTrusteeShare, gate.openRecoveryShare]).toEqual([0, 0, 0]);
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+        expect(localStorage.getItem(RENEWED)).toBeNull();
+      });
+
+      it('resumeRecoveries skips a request while the backup key is not verified, marks nothing, and completes it once verified', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3, 'p2', false);
+        const rec = w.recovery(ME, await approvalsFor(f, w));
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(rec);
+        t.vaultService.tenantRecoveries.mockReturnValue(of([rec]));
+
+        await t.store.resumeRecoveries();
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+        expect(t.store.lastError()).toBeUndefined();
+        expect(t.store.renewedRecoveries()['r1']).toBeUndefined();
+        expect(localStorage.getItem(RENEWED)).toBeNull();
+
+        // the dealer signs the doc (re-sign): 'verified' — the same session resumes it
+        w.backup.dealerSignature = w.material.dealerSignature;
+        await t.store.resumeRecoveries();
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+        expect(t.vaultService.replaceBackupKey.mock.calls[0][0].recovery?.recoveryKey).toBe('r1');
+      });
+
+      it('an untrusted _recovery share of another vault blocks the renewal, naming that vault', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const t = await ready(f, w);
+        await withKasse(t, w, { signer: (await person('p9')).keyset }); // signed by someone else than its granter p7
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, await approvalsFor(f, w)));
+
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('blockedVault');
+        expect(t.store.lastErrorName()).toBe('Kasse');
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+      });
+
+      it('a garbled _recovery share of another vault (it does not open) blocks the renewal, naming that vault', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const t = await ready(f, w);
+        const elsewhere = await createBackupKey({
+          trustees: [ME, 'p3'].map((k) => ({ personKey: k, publicKeys: w.keyByPerson[k].keyset.publicKeys })),
+          threshold: 2, dealer: w.keyByPerson['p2'].keyset, dealerPersonKey: 'p2', tenantId: TENANT,
+        });
+        await withKasse(t, w, { to: elsewhere.publicKey }); // signed by p7, but wrapped to another key
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, await approvalsFor(f, w)));
+
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('blockedVault');
+        expect(t.store.lastErrorName()).toBe('Kasse');
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+      });
+
+      it('a _recovery share whose granter has no keys blocks the renewal, naming that vault', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const t = await ready(f, w);
+        await withKasse(t, w);
+        delete w.registry['p7'];
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, await approvalsFor(f, w)));
+        gate.openRecoveryApproval = 0;
+
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('blockedVault');
+        expect(t.store.lastErrorName()).toBe('Kasse');
+        expect(gate.openRecoveryApproval).toBe(0);
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+      });
+
+      it('a trustee without keys blocks the renewal, naming that person', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const approvals = await approvalsFor(f, w);
+        const t = await ready(f, w);
+        delete w.registry['p4']; // a trustee whose account keys are gone: the new key cannot be dealt to them
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+        gate.openRecoveryApproval = 0;
+
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('blockedTrustee');
+        expect(t.store.lastErrorName()).toBe('p4'); // personName: no person record in the test, so the key
+        expect(gate.openRecoveryApproval).toBe(0);
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
       });
 
       it('an op refusal «proof does not verify» maps to backupRenewed', async () => {
@@ -1634,18 +1807,15 @@ describe('VaultStore', () => {
     describe('backup key trust (§15.1)', () => {
       const asAdmin = (t: Awaited<ReturnType<typeof setup>>) => t.currentUser.set({ personKey: ME, roles: { admin: true } });
       /**
-       * Three readers of the backup key run after the unlock: the trustee-change watch (§15.2), resumeRecoveries
-       * (§15.3) and the after-open addRecoveryShareFor. The trust alone does not prove the wrap path ran — the watch may have set it first. Wait
-       * until both reads are checked, then one macrotask: addRecoveryShareFor has no await between its read and
-       * grantRecoveryShare, so it has decided by then.
+       * Several readers check the backup key after the unlock (the trustee-change watch §15.2, resumeRecoveries §15.3,
+       * the after-open addRecoveryShareFor), so neither the trust nor a read count proves the wrap path ran. Wait for
+       * the wrap path's own decision instead: wrapTarget is called only by the store's wrap sites. Then one macrotask —
+       * addRecoveryShareFor has no await between that decision and grantRecoveryShare.
        */
-      const wrapDecided = async (t: Awaited<ReturnType<typeof setup>>) => {
-        await vi.waitFor(() => {
-          expect(t.store.backupKeyTrust()).toBe('invalid');
-          expect(t.vaultService.readBackupKey.mock.calls.length).toBeGreaterThanOrEqual(2);
-          expect(gate.backupChecks).toBe(t.vaultService.readBackupKey.mock.calls.length);
-        });
+      const wrapDecided = async () => {
+        await vi.waitFor(() => expect(gate.wrapDecisions.length).toBeGreaterThanOrEqual(1));
         await new Promise((r) => setTimeout(r, 0));
+        expect(gate.wrapDecisions.every((d) => d === undefined)).toBe(true); // every wrap site saw «no usable key»
       };
       /** p3 signs the doc instead of the dealer p2: verified against userKeys/p2 it fails */
       const forge = async (w: Awaited<ReturnType<typeof world>>) => {
@@ -1657,7 +1827,7 @@ describe('VaultStore', () => {
         const w = await world(f, 2);
         await forge(w);
         const t = await ready(f, w);
-        await wrapDecided(t);
+        await wrapDecided();
         expect(gate.grantRecoveryShare).toBe(0);
 
         expect(t.vaultService.addRecoveryShare).not.toHaveBeenCalled();
@@ -1671,8 +1841,7 @@ describe('VaultStore', () => {
 
       it('a key signed by its dealer is verified and used', async () => {
         const f = await fixture();
-        const w = await world(f, 2);
-        w.backup.dealerSignature = w.material.dealerSignature;
+        const w = await world(f, 2); // signed by its dealer p2
         const t = await ready(f, w);
 
         await vi.waitFor(() => expect(t.vaultService.addRecoveryShare).toHaveBeenCalledTimes(1));
@@ -1684,7 +1853,7 @@ describe('VaultStore', () => {
 
       it('an unsigned key is still used and admins see backup_unconfirmed', async () => {
         const f = await fixture();
-        const w = await world(f, 2);
+        const w = await world(f, 2, 'p2', false);
         const t = await ready(f, w);
 
         await vi.waitFor(() => expect(t.vaultService.addRecoveryShare).toHaveBeenCalledTimes(1));
@@ -1700,7 +1869,7 @@ describe('VaultStore', () => {
 
       it('resign: dealer admin signs after the trustee shares verify', async () => {
         const f = await fixture();
-        const w = await world(f, 2, ME);
+        const w = await world(f, 2, ME, false);
         const t = await ready(f, w);
         asAdmin(t);
         t.vaultService.trusteeSharesStrict.mockResolvedValue(w.material.trusteeShares);
@@ -1716,7 +1885,7 @@ describe('VaultStore', () => {
 
       it('resign refuses when one trustee share does not verify', async () => {
         const f = await fixture();
-        const w = await world(f, 2, ME);
+        const w = await world(f, 2, ME, false);
         const t = await ready(f, w);
         asAdmin(t);
         const shares = w.material.trusteeShares;
@@ -1730,7 +1899,7 @@ describe('VaultStore', () => {
 
       it('resign refuses (broken) when the shares do not match the stored key: a missing or extra trustee, another backupKeyId', async () => {
         const f = await fixture();
-        const w = await world(f, 2, ME);
+        const w = await world(f, 2, ME, false);
         const t = await ready(f, w);
         asAdmin(t);
         const shares = w.material.trusteeShares;
@@ -1751,7 +1920,7 @@ describe('VaultStore', () => {
 
       it('resign by an admin who is not the dealer refuses notDealer', async () => {
         const f = await fixture();
-        const w = await world(f, 2); // dealer p2
+        const w = await world(f, 2, 'p2', false);
         const t = await ready(f, w);
         asAdmin(t);
 
@@ -1763,7 +1932,7 @@ describe('VaultStore', () => {
 
       it('resign by the dealer who is no longer admin refuses notDealer', async () => {
         const f = await fixture();
-        const w = await world(f, 2, ME);
+        const w = await world(f, 2, ME, false);
         const t = await ready(f, w);
 
         expect(await t.store.resignBackupKey()).toBe(false);
@@ -1774,12 +1943,11 @@ describe('VaultStore', () => {
 
       it('the dealer replaced their keys after signing: invalid (updatedAt decides nothing), no _recovery share, no re-sign', async () => {
         const f = await fixture();
-        const w = await world(f, 2); // dealer p2
-        w.backup.dealerSignature = w.material.dealerSignature; // signed with p2's OLD keys
+        const w = await world(f, 2); // signed by the dealer p2 with their OLD keys
         await replaceKeys(w, 'p2', REPLACED_AT); // after the doc's updatedAt (DEALT_AT)
         const t = await ready(f, w);
         asAdmin(t);
-        await wrapDecided(t);
+        await wrapDecided();
 
         expect(gate.grantRecoveryShare).toBe(0);
         expect(t.vaultService.addRecoveryShare).not.toHaveBeenCalled();
@@ -1802,33 +1970,22 @@ describe('VaultStore', () => {
         expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
       });
 
-      it('an invalid backup key: completion works when the parts rebuild its public key, and fails broken when they do not', async () => {
+      it('an invalid backup key: completion refuses backupUnverified before anything is opened (its trustees are not anchored)', async () => {
+        localStorage.removeItem(vaultBackupRenewedStorageKey('r1'));
         const f = await fixture();
         const w = await world(f, 3);
         await forge(w);
-        const approvals = await approvalsFor(f, w);
         const t = await ready(f, w);
-        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, await approvalsFor(f, w)));
+        gate.openRecoveryApproval = 0;
+        gate.openTrusteeShare = 0;
+        gate.openRecoveryShare = 0;
 
-        // the doc points at another public key: the parts do not combine to it (combineBackupKey 'verify')
-        const realPublicKey = w.backup.publicKey;
-        const other = await createBackupKey({
-          trustees: [ME, 'p3'].map((k) => ({ personKey: k, publicKeys: w.keyByPerson[k].keyset.publicKeys })),
-          threshold: 2, dealer: w.keyByPerson['p2'].keyset, dealerPersonKey: 'p2', tenantId: TENANT,
-        });
-        w.backup.publicKey = other.publicKey;
         expect(await t.store.completeRecovery('r1')).toBe(false);
-        expect(t.store.lastError()).toBe('broken');
+        expect(t.store.lastError()).toBe('backupUnverified');
+        expect([gate.openRecoveryApproval, gate.openTrusteeShare, gate.openRecoveryShare]).toEqual([0, 0, 0]);
         expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
-
-        w.backup.publicKey = realPublicKey;
-        expect(await t.store.completeRecovery('r1')).toBe(true);
-        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
-        const { share } = recovered(t);
-        const opened = await openShare({
-          share, me: w.keyByPerson[OWNER].keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
-        });
-        expect([...opened]).toEqual([...w.vaultKey]);
+        expect(localStorage.getItem(vaultBackupRenewedStorageKey('r1'))).toBeNull();
       });
     });
 
@@ -1983,6 +2140,18 @@ describe('VaultStore', () => {
         expect(Object.keys(r.recoveryShares)).toEqual(['v9']);
         expect(r.dealerSignature).not.toBe('');
         expect(JSON.stringify(getState(t.store))).not.toMatch(/"d":|"k":/);
+      });
+
+      it('complete: an untrusted _recovery share blocks the change, naming that vault', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const t = await completing(f, w, await changeApprovals(f, w));
+        await withKasse(t, w, { signer: (await person('p9')).keyset });
+
+        expect(await t.store.completeTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('blockedVault');
+        expect(t.store.lastErrorName()).toBe('Kasse');
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
       });
 
       it('complete with too few approvals refuses notEnoughApprovals and writes nothing', async () => {
