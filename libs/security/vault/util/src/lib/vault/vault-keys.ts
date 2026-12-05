@@ -1,4 +1,4 @@
-import type { VaultShareModel, WrappedKey } from '@okr/shared-models';
+import type { VaultPreviousKey, VaultShareModel, WrappedKey } from '@okr/shared-models';
 import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
 import { randomKey } from '../crypto/aead';
 import { unwrapWith, wrapTo } from '../crypto/ecies';
@@ -46,6 +46,11 @@ interface GrantCommon {
   tenantId: string;
   vaultDocKey: string;
   keyEpoch: number;
+  /**
+   * F3: the vault keys of earlier epochs, sealed under this vault key; copied onto the share verbatim. Not part of
+   * `shareSigningBytes`: the chain is authenticated by AES-GCM under the vault key itself.
+   */
+  previousKeys?: VaultPreviousKey[];
 }
 
 async function buildShare(a: GrantCommon, recipientPub: JsonWebKey, recipientPersonKey: string, backupKeyId?: string): Promise<VaultShareModel> {
@@ -60,6 +65,7 @@ async function buildShare(a: GrantCommon, recipientPub: JsonWebKey, recipientPer
     grantedBy: a.granterPersonKey,
     signature,
     ...(backupKeyId ? { backupKeyId } : {}),
+    ...(a.previousKeys ? { previousKeys: a.previousKeys } : {}),
     tenants: [a.tenantId],
     isArchived: false,
   };

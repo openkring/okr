@@ -211,3 +211,19 @@ describe('ITEM_FIELDS', () => {
     expect(concealed.sort()).toEqual(['ahv', 'cvc', 'number', 'passportNo', 'password', 'pin', 'secret', 'totp']);
   });
 });
+
+describe('F3 — previousKeys on a share', () => {
+  it('grantShare and grantRecoveryShare copy previousKeys and the signature still verifies', async () => {
+    const granter = (await createAccountKeys()).keyset;
+    const alice = (await createAccountKeys()).keyset;
+    const backupPublicKey = (await createAccountKeys()).keyset.publicKeys.identity;
+    const chain = [{ keyEpoch: 1, box: { iv: 'aXY', ct: 'Y3Q' } }];
+    const grant = { vaultKey: createVaultKey(), recipient: alice.publicKeys, recipientPersonKey: 'alice', granter, granterPersonKey: 'g', keyEpoch: 2, ...base };
+    const open = { me: alice, myPersonKey: 'alice', granterSigningKey: granter.publicKeys.signing, ...base, expectedEpoch: 2 };
+    const share = await grantShare({ ...grant, previousKeys: chain });
+    expect(share.previousKeys).toEqual(chain);
+    await expect(openShare({ ...open, share })).resolves.toBeTruthy();
+    expect((await grantRecoveryShare({ ...grant, backupPublicKey, backupKeyId: 'b1', previousKeys: chain })).previousKeys).toEqual(chain);
+    expect((await grantShare(grant)).previousKeys).toBeUndefined();
+  });
+});

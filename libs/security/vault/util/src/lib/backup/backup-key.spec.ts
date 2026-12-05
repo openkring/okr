@@ -5,9 +5,10 @@ import { VaultCryptoError } from '../crypto/errors';
 import { createAccountKeys } from '../keys/account-keys';
 import { createVaultKey, grantRecoveryShare } from '../vault/vault-keys';
 import { fromB64 } from '../crypto/encoding';
+import { UserKeysModel, VaultBackupKeyModel } from '@okr/shared-models';
 import {
-  backupKeySigningBytes, combineBackupKey, createBackupKey, openRecoveryApproval, openRecoveryShare, openTrusteeShare, releaseShareTo, replaceBackupKeyFromParts,
-  reshareBackupKey, signBackupKeyProof, verifyBackupKeyProof,
+  backupKeyDocOf, backupKeySigningBytes, backupKeyTrust, combineBackupKey, createBackupKey, openRecoveryApproval, openRecoveryShare, openTrusteeShare, releaseShareTo,
+  replaceBackupKeyFromParts, replaceBackupKeyWith, reshareBackupKey, signBackupKeyDoc, signBackupKeyProof, verifyBackupKeyDoc, verifyBackupKeyProof, verifyTrusteeShares,
 } from './backup-key';
 
 const T = 't1';
@@ -231,16 +232,18 @@ describe('backup key proof (trustee change, R18)', () => {
     publicKey: { kty: 'EC', crv: 'P-256', x: 'xx', y: 'yy' },
     threshold: 2,
     trusteePersonKeys: ['a', 'b', 'c'],
+    dealerPersonKey: 'pDealer',
     ...patch,
   });
 
   it('builds the canonical string', () => {
-    expect(new TextDecoder().decode(backupKeySigningBytes(doc()))).toBe('vault:v1:backupkey|t1|new-id|P-256|xx|yy|2|a,b,c');
+    expect(new TextDecoder().decode(backupKeySigningBytes(doc()))).toBe('vault:v1:backupkey|t1|new-id|P-256|xx|yy|2|a,b,c|pDealer');
   });
 
   it('rejects "|" and "," inside fields and a non-integer threshold', async () => {
     for (const bad of [doc({ tenantId: 't|1' }), doc({ backupKeyId: 'a,b' }), doc({ trusteePersonKeys: ['a,b'] }), doc({ trusteePersonKeys: ['a|b'] }),
-      doc({ publicKey: { crv: 'P-256', x: 'x|', y: 'y' } }), doc({ threshold: 1.5 }), doc({ trusteePersonKeys: [''] })]) {
+      doc({ publicKey: { crv: 'P-256', x: 'x|', y: 'y' } }), doc({ threshold: 1.5 }), doc({ trusteePersonKeys: [''] }),
+      doc({ dealerPersonKey: 'p|d' }), doc({ dealerPersonKey: 'p,d' }), doc({ dealerPersonKey: '' })]) {
       expect(() => backupKeySigningBytes(bad)).toThrow(VaultCryptoError);
     }
     expect(await verifyBackupKeyProof({ kty: 'EC', crv: 'P-256', x: 'a', y: 'b' }, doc({ tenantId: 't|1' }), 'AAAA')).toBe(false);
@@ -314,5 +317,148 @@ describe('trustee change core (replaceBackupKeyFromParts, R29)', () => {
       threshold: 2, dealer: caller, dealerPersonKey: 'caller', tenantId: T,
     }), 'verify');
     for (const p of parts) expect(p.every((x) => x === 0)).toBe(true);
+  });
+});
+
+/** openTrusteeShare of the given trustees (they open their own parts). */
+async function openParts(ctx: Awaited<ReturnType<typeof setup>>, idx: number[]) {
+  return Promise.all(idx.map((i) => openTrusteeShare({
+    myShare: ctx.backup.trusteeShares[ctx.trustees[i].personKey], me: ctx.trustees[i].keyset, myPersonKey: ctx.trustees[i].personKey,
+    dealerSigningKey: ctx.dealer.publicKeys.signing, tenantId: T,
+  })));
+}
+
+describe('§15 dealer signature, change approvals, renewal from a rebuilt key', () => {
+  const pub = { kty: 'EC', crv: 'P-256', x: 'xx', y: 'yy' };
+  const doc = { tenantId: T, backupKeyId: 'bk1', publicKey: pub, threshold: 2, trusteePersonKeys: ['pT1', 'pT2'], dealerPersonKey: 'pDealer' };
+
+  it('backupKeySigningBytes ends with the dealer', () => {
+    expect(new TextDecoder().decode(backupKeySigningBytes(doc))).toMatch(/\|pDealer$/);
+  });
+
+  it('a dealer-signed doc verifies, a changed trustee list or threshold does not', async () => {
+    const dealer = (await createAccountKeys()).keyset;
+    const sig = await signBackupKeyDoc(dealer, doc);
+    expect(await verifyBackupKeyDoc(dealer.publicKeys.signing, doc, sig)).toBe(true);
+    expect(await verifyBackupKeyDoc(dealer.publicKeys.signing, { ...doc, trusteePersonKeys: ['pT1', 'pX'] }, sig)).toBe(false);
+    expect(await verifyBackupKeyDoc(dealer.publicKeys.signing, { ...doc, threshold: 3 }, sig)).toBe(false);
+    expect(await verifyBackupKeyDoc(dealer.publicKeys.signing, { ...doc, tenantId: 'a|b' }, sig)).toBe(false); // never throws
+  });
+
+  it('backupKeyDocOf takes the tenant from okey', () => {
+    const b = Object.assign(new VaultBackupKeyModel(T), { okey: T, backupKeyId: 'bk1', publicKey: pub, threshold: 2, trusteePersonKeys: ['pT1', 'pT2'], dealerPersonKey: 'pDealer' });
+    expect(backupKeyDocOf(b)).toEqual(doc);
+  });
+
+  it('backupKeyTrust: unsigned, verified, invalid', async () => {
+    const dealer = (await createAccountKeys()).keyset;
+    const dealerKeys = Object.assign(new UserKeysModel(T), { okey: 'pDealer', signingPublicKey: dealer.publicKeys.signing });
+    const otherPub = { ...pub, x: 'other' };
+    const b = Object.assign(new VaultBackupKeyModel(T), {
+      okey: T, backupKeyId: 'bk1', publicKey: pub, threshold: 2, trusteePersonKeys: ['pT1', 'pT2'], dealerPersonKey: 'pDealer',
+      dealerSignature: await signBackupKeyDoc(dealer, doc),
+    });
+    expect(await backupKeyTrust({ ...b, dealerSignature: '' }, dealerKeys)).toBe('unsigned');
+    expect(await backupKeyTrust(b, dealerKeys)).toBe('verified');
+    expect(await backupKeyTrust({ ...b, publicKey: otherPub }, dealerKeys)).toBe('invalid');
+    expect(await backupKeyTrust(b, undefined)).toBe('invalid');
+  });
+
+  it('createBackupKey returns a dealerSignature that verifies', async () => {
+    const { dealer, trustees, backup } = await setup(3, 2);
+    const doc = { tenantId: T, backupKeyId: backup.backupKeyId, publicKey: backup.publicKey, threshold: 2, trusteePersonKeys: trustees.map((t) => t.personKey), dealerPersonKey: 'dealer' };
+    expect(backup.dealerSignature).not.toBe('');
+    expect(await verifyBackupKeyDoc(dealer.publicKeys.signing, doc, backup.dealerSignature)).toBe(true);
+    expect(await verifyBackupKeyDoc(dealer.publicKeys.signing, { ...doc, threshold: 3 }, backup.dealerSignature)).toBe(false);
+    expect(await verifyBackupKeyDoc(dealer.publicKeys.signing, { ...doc, dealerPersonKey: 'other' }, backup.dealerSignature)).toBe(false);
+  });
+
+  it('verifyTrusteeShares: all shares must verify with the dealer key', async () => {
+    const ctx = await setup();
+    const other = (await createAccountKeys()).keyset;
+    expect(await verifyTrusteeShares({ shares: ctx.backup.trusteeShares, dealerSigningKey: ctx.dealer.publicKeys.signing, tenantId: T })).toBe(true);
+    expect(await verifyTrusteeShares({ shares: ctx.backup.trusteeShares, dealerSigningKey: other.publicKeys.signing, tenantId: T })).toBe(false);
+    expect(await verifyTrusteeShares({ shares: ctx.backup.trusteeShares, dealerSigningKey: ctx.dealer.publicKeys.signing, tenantId: 't2' })).toBe(false);
+    const swapped = { ...ctx.backup.trusteeShares, tr0: ctx.backup.trusteeShares['tr1'] };
+    expect(await verifyTrusteeShares({ shares: swapped, dealerSigningKey: ctx.dealer.publicKeys.signing, tenantId: T })).toBe(false);
+  });
+
+  it('a trustee-change approval does not open as a recovery approval of the same key', async () => {
+    const ctx = await setup();
+    const requester = (await createAccountKeys()).keyset;
+    const base = {
+      myShare: ctx.backup.trusteeShares['tr0'], me: ctx.trustees[0].keyset, myPersonKey: 'tr0', requester: requester.publicKeys,
+      dealerSigningKey: ctx.dealer.publicKeys.signing, tenantId: T,
+    };
+    const open = { me: requester, tenantId: T, trusteeSigningKey: ctx.trustees[0].keyset.publicKeys.signing };
+    const a = await releaseShareTo({ ...base, requestKey: 'k1', purpose: 'trusteeChange' });
+    await expect(openRecoveryApproval({ ...open, approval: a, requestKey: 'k1' })).rejects.toMatchObject({ kind: 'verify' });
+    await expect(openRecoveryApproval({ ...open, approval: a, requestKey: 'k1', purpose: 'trusteeChange' })).resolves.toHaveLength(33); // F1: a Shamir part is secret length + 1
+    // and the other way round
+    const r = await releaseShareTo({ ...base, requestKey: 'k1' });
+    await expect(openRecoveryApproval({ ...open, approval: r, requestKey: 'k1', purpose: 'trusteeChange' })).rejects.toMatchObject({ kind: 'verify' });
+    await expect(openRecoveryApproval({ ...open, approval: r, requestKey: 'k1', purpose: 'recovery' })).resolves.toHaveLength(33);
+  });
+
+  it('releaseShareTo carries spokeInPerson and shownFingerprint only when given', async () => {
+    const ctx = await setup();
+    const requester = (await createAccountKeys()).keyset;
+    const base = {
+      myShare: ctx.backup.trusteeShares['tr0'], me: ctx.trustees[0].keyset, myPersonKey: 'tr0', requester: requester.publicKeys,
+      dealerSigningKey: ctx.dealer.publicKeys.signing, tenantId: T, requestKey: 'k1',
+    };
+    const a = await releaseShareTo({ ...base, spokeInPerson: true, shownFingerprint: '123456789012345678901234567890' });
+    expect(a.spokeInPerson).toBe(true);
+    expect(a.shownFingerprint).toBe('123456789012345678901234567890');
+    const b = await releaseShareTo(base);
+    expect('spokeInPerson' in b).toBe(false);
+    expect('shownFingerprint' in b).toBe(false);
+  });
+
+  it('replaceBackupKeyWith = replaceBackupKeyFromParts for the same old key', async () => {
+    const ctx = await setup(3, 2);
+    const parts = await openParts(ctx, [0, 1]);
+    const newTrustees = await Promise.all(['n0', 'n1'].map(async (personKey) => ({ personKey, publicKeys: (await createAccountKeys()).keyset.publicKeys })));
+    const rep = { oldPublicKey: ctx.backup.publicKey, oldBackupKeyId: ctx.backup.backupKeyId, recoveryShares: [], newTrustees, threshold: 2, dealer: ctx.dealer, dealerPersonKey: 'dealer', tenantId: T };
+    const viaParts = await replaceBackupKeyFromParts({ ...rep, parts: parts.map((p) => p.slice()) });
+    const viaKey = await replaceBackupKeyWith({ ...rep, oldPrivate: await combineBackupKey({ shares: parts, publicKey: ctx.backup.publicKey }) });
+    for (const x of [viaParts, viaKey]) {
+      expect(await verifyBackupKeyProof(ctx.backup.publicKey, x.newBackupKey, x.proof)).toBe(true);
+      expect(x.newBackupKey.trusteePersonKeys).toEqual(newTrustees.map((t) => t.personKey));
+      expect(x.newBackupKey.dealerPersonKey).toBe('dealer');
+      expect(await verifyBackupKeyDoc(ctx.dealer.publicKeys.signing, x.newBackupKey, x.dealerSignature)).toBe(true);
+    }
+    expect(viaKey.newBackupKey.backupKeyId).not.toBe(ctx.backup.backupKeyId);
+  });
+
+  async function reshareCtx() {
+    const ctx = await setup();
+    const oldPrivate = await combineBackupKey({ shares: await openParts(ctx, [0, 1]), publicKey: ctx.backup.publicKey });
+    const newTrustees = await Promise.all(['n0', 'n1'].map(async (personKey) => ({ personKey, publicKeys: (await createAccountKeys()).keyset.publicKeys })));
+    const r = {
+      oldPrivate, oldPublicKey: ctx.backup.publicKey, oldBackupKeyId: ctx.backup.backupKeyId,
+      newTrustees, threshold: 2, dealer: ctx.dealer, dealerPersonKey: 'dealer', tenantId: T,
+    };
+    const grantTo = { vaultKey: createVaultKey(), backupPublicKey: ctx.backup.publicKey, backupKeyId: ctx.backup.backupKeyId, granter: ctx.dealer, granterPersonKey: 'dealer', tenantId: T, vaultDocKey: V };
+    return { ctx, r, grantTo };
+  }
+
+  it('reshare re-wraps an unsigned share only with granterKeysReplaced', async () => {
+    const { ctx, r, grantTo } = await reshareCtx();
+    const oldGranter = (await createAccountKeys()).keyset; // the granter's keys before they replaced them
+    const share = await grantRecoveryShare({ ...grantTo, granter: oldGranter, keyEpoch: 3 });
+    const badSig = { vaultDocKey: V, share, expectedEpoch: 3, granterSigningKey: ctx.dealer.publicKeys.signing };
+    await expect(reshareBackupKey({ ...r, recoveryShares: [badSig] })).rejects.toMatchObject({ kind: 'verify' });
+    await expect(reshareBackupKey({ ...r, recoveryShares: [{ ...badSig, granterKeysReplaced: true }] })).resolves.toBeTruthy();
+    // the flag does not lift the epoch / backup key checks
+    await expect(reshareBackupKey({ ...r, recoveryShares: [{ ...badSig, expectedEpoch: 2, granterKeysReplaced: true }] })).rejects.toMatchObject({ kind: 'verify' });
+  });
+
+  it('re-wrapped recovery shares keep previousKeys', async () => {
+    const chain = [{ keyEpoch: 2, box: { iv: 'aXY', ct: 'Y3Q' } }];
+    const { ctx, r, grantTo } = await reshareCtx();
+    const share = { ...(await grantRecoveryShare({ ...grantTo, keyEpoch: 3 })), previousKeys: chain };
+    const out = await reshareBackupKey({ ...r, recoveryShares: [{ vaultDocKey: V, share, expectedEpoch: 3, granterSigningKey: ctx.dealer.publicKeys.signing }] });
+    expect(out.rewrapped[0].share.previousKeys).toEqual(chain);
   });
 });
