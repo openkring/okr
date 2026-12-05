@@ -2,6 +2,7 @@ import { enforce, staticSuite, test } from 'vest';
 import { parseVideoSource } from '@okr/content-document-util';
 import { UhuHelperModel, UhuLibraryEntryModel, UhuReportModel, UhuRequestContact, UhuRequestModel } from '@okr/shared-models';
 import { PFX } from './uhu-i18n';
+import { hasUhuVideoSource } from './uhu-video.util';
 
 export const UHU_TITLE_MIN = 3;
 export const UHU_TITLE_MAX = 80;
@@ -110,15 +111,19 @@ export const uhuLibraryEntryValidations = staticSuite((model: UhuLibraryEntryMod
     if (model.kind === 'guide') enforce(model.body.length).lessThanOrEquals(UHU_BODY_MAX);
   });
   test('videoUrl', V + 'videoMissing', () => {
-    // only a video entry needs a source: a hosted link or an uploaded file
-    if (model.kind === 'video') enforce(model.videoUrl !== '' || model.videoDocumentKey !== '').isTruthy();
+    // only a video entry needs a source: a hosted link or an uploaded file. A draft may still lack it: the upload
+    // needs the saved entry's key, so a new video entry is saved as a draft first; «Einreichen» requires the source.
+    if (model.kind === 'video' && model.state !== 'draft') enforce(hasUhuVideoSource(model)).isTruthy();
   });
   test('videoUrl', V + 'videoBoth', () => {
     if (model.kind === 'video') enforce(model.videoUrl !== '' && model.videoDocumentKey !== '').isFalsy();
   });
   test('videoUrl', V + 'videoLinkInvalid', () => {
     // an uploaded video has no link: the link rules apply only while no file is attached
-    if (model.kind === 'video' && model.videoDocumentKey === '') enforce(isHostedVideoLink(model.videoUrl)).isTruthy();
+    // an empty link in a draft is the «no source yet» case above, not an invalid link
+    if (model.kind === 'video' && model.videoDocumentKey === '' && !(model.state === 'draft' && model.videoUrl === '')) {
+      enforce(isHostedVideoLink(model.videoUrl)).isTruthy();
+    }
   });
   test('videoUrl', V + 'videoLinkTooLong', () => {
     // a guide keeps no video link (the store blanks it before save): a leftover never blocks it

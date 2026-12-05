@@ -14,7 +14,7 @@ import {
   UhuCallablesService, UhuFollowService, UhuHelperService, UhuLibraryService, UhuRatingService, UhuReportService,
 } from '@okr/social-uhu-data-access';
 import {
-  canSubmitEntry, entryAverage, normalizeLibraryEntry, filterEntries, isEntryStale, isUhuEnabled, sortEntries, toggleFollowTopic, UHU_FOLLOW_TOPICS_MAX,
+  canSubmitEntry, entryAverage, hasUhuVideoSource, normalizeLibraryEntry, filterEntries, isEntryStale, isUhuEnabled, sortEntries, toggleFollowTopic, UHU_FOLLOW_TOPICS_MAX,
   UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n, UhuSignedVideo,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe (memory: store <-> modal import cycle).
@@ -377,6 +377,11 @@ export const UhuLibraryStore = signalStore(
         if (!this.canEdit(entry) || entry.state === 'review') return;
         const helper = store.ownHelper();
         if (!helper) return;
+        // a video draft may be saved without its source (the upload needs the saved entry), but not submitted
+        if (!hasUhuVideoSource(entry)) {
+          await toast(store.i18n.validation_video_missing());
+          return;
+        }
         try {
           const key = await store.libraryService.save({ ...entry, state: 'review' }, { personKey: store.personKey(), name: helper.displayName }, store.currentVersion());
           await toast(key ? store.i18n.notice_submitted() : store.i18n.error_unknown());

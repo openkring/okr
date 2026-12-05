@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSignUhuEntryVideo, checkUhuVideoFile, isUhuEntryVideoPath, uhuEntryVideoPath, uhuVideoExtension } from './uhu-video.util';
+import { canSignUhuEntryVideo, checkUhuVideoFile, hasUhuVideoSource, isUhuEntryVideoPath, uhuEntryVideoPath, uhuVideoExtension } from './uhu-video.util';
 
 const UUID = '123e4567-e89b-12d3-a456-426614174000';
 
@@ -54,5 +54,19 @@ describe('canSignUhuEntryVideo', () => {
   it('lets a moderator see every entry', () => {
     expect(canSignUhuEntryVideo(e('hidden'), mod)).toBe('moderator');
     expect(canSignUhuEntryVideo(e('published', true), mod)).toBe('moderator');
+  });
+});
+
+describe('hasUhuVideoSource', () => {
+  const doc = 'uhu/library/e1/11111111-1111-1111-1111-111111111111.mp4';
+  it('refuses to submit a video entry without a link or an upload', () => {
+    expect(hasUhuVideoSource({ kind: 'video', videoUrl: '', videoDocumentKey: '' })).toBe(false);
+  });
+  it('accepts a video entry with a link or an uploaded file', () => {
+    expect(hasUhuVideoSource({ kind: 'video', videoUrl: 'https://youtu.be/dQw4w9WgXcQ', videoDocumentKey: '' })).toBe(true);
+    expect(hasUhuVideoSource({ kind: 'video', videoUrl: '', videoDocumentKey: doc })).toBe(true);
+  });
+  it('never blocks a guide', () => {
+    expect(hasUhuVideoSource({ kind: 'guide', videoUrl: '', videoDocumentKey: '' })).toBe(true);
   });
 });

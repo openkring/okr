@@ -96,12 +96,22 @@ describe('uhuLibraryEntryValidations', () => {
   });
   it('requires a YouTube or Vimeo link for a video', () => {
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'https://example.com/x' }).hasErrors('videoUrl')).toBe(true);
-    expect(uhuLibraryEntryValidations({ ...video, videoUrl: '' }).hasErrors('videoUrl')).toBe(true);
+    expect(uhuLibraryEntryValidations({ ...video, state: 'review', videoUrl: '' }).hasErrors('videoUrl')).toBe(true);
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'video-doc-key-1' }).hasErrors('videoUrl')).toBe(true);
+  });
+  it('lets a new video draft save without a source (the upload needs the saved entry)', () => {
+    const draft = uhuLibraryEntryValidations({ ...video, okey: '', state: 'draft', videoUrl: '', videoDocumentKey: '' });
+    expect(draft.hasErrors()).toBe(false);
+    // an invalid link is still refused in a draft
+    expect(uhuLibraryEntryValidations({ ...video, state: 'draft', videoUrl: 'https://example.com/x' }).hasErrors('videoUrl')).toBe(true);
+  });
+  it('requires a source once the video entry is submitted for review', () => {
+    const inReview = uhuLibraryEntryValidations({ ...video, okey: 'e1', state: 'review', videoUrl: '', videoDocumentKey: '' });
+    expect(inReview.getErrors('videoUrl').some((e) => e.endsWith('videoMissing'))).toBe(true);
   });
   it('requires a link or an uploaded video, never both', () => {
     const doc = 'uhu/library/e1/11111111-1111-1111-1111-111111111111.mp4';
-    const missing = uhuLibraryEntryValidations({ ...video, videoUrl: '', videoDocumentKey: '' });
+    const missing = uhuLibraryEntryValidations({ ...video, state: 'review', videoUrl: '', videoDocumentKey: '' });
     expect(missing.getErrors('videoUrl').some((e) => e.endsWith('videoMissing'))).toBe(true);
     const both = uhuLibraryEntryValidations({ ...video, videoDocumentKey: doc });
     expect(both.getErrors('videoUrl').some((e) => e.endsWith('videoBoth'))).toBe(true);

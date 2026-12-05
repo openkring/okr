@@ -25,6 +25,14 @@ export function isUhuEntryVideoPath(entryKey: string, path: string): boolean {
   return /^[0-9a-f-]{36}\.(mp4|mov|webm)$/.test(path.slice(prefix.length));
 }
 
+/**
+ * True when an entry may be submitted for review as far as its video goes: a guide always; a video entry only with a
+ * source (a hosted link or an uploaded file). A video draft may lack one until the author uploads it.
+ */
+export function hasUhuVideoSource(entry: Pick<UhuLibraryEntryModel, 'kind' | 'videoUrl' | 'videoDocumentKey'>): boolean {
+  return entry.kind !== 'video' || (entry.videoUrl ?? '') !== '' || (entry.videoDocumentKey ?? '') !== '';
+}
+
 export function checkUhuVideoFile(file: { name: string; size: number }): 'ok' | 'type' | 'size' {
   if (!uhuVideoExtension(file.name)) return 'type';
   return file.size > UHU_VIDEO_MAX_BYTES ? 'size' : 'ok';
