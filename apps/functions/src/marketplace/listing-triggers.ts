@@ -13,7 +13,7 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
-import { ListingCollection, MarketplaceSubscriptionCollection, type ListingDirection, type ListingModel, type MarketplaceSubscriptionModel } from '@okr/shared-models';
+import { ListingCollection, MarketplaceSubscriptionCollection, ResourceCollection, type ListingDirection, type ListingModel, type MarketplaceSubscriptionModel } from '@okr/shared-models';
 import { isNewlyOpened, newListingRecipients, requestMatchesOffer, subscriptionMatches } from '@okr/social-marketplace-util';
 
 import { createFirestoreDeps } from '../workflow/firestore-deps';
@@ -48,6 +48,29 @@ export function subscriberNoticeText(direction: ListingDirection, listingTitle: 
   return { title: `${direction === 'request' ? 'Neues Gesuch' : 'Neues Angebot'} auf ${boardName}`, body: listingTitle };
 }
 
+/**
+ * D11: what happens to the listing's own item (`resources/<listing okey>`) on a listing write (pure).
+ * A linked club resource (`resourceKey` ≠ the listing key) and a legacy listing without an item are never touched.
+ */
+export function itemFollowUp(listingKey: string, before: Partial<ListingModel> | undefined, after: Partial<ListingModel> | undefined): 'archive' | 'delete' | undefined {
+  if (!after) return before?.resourceKey === listingKey ? 'delete' : undefined;
+  if (after.resourceKey !== listingKey) return undefined;
+  return after.isArchived && !before?.isArchived ? 'archive' : undefined;
+}
+
+/** Archives or deletes the own item with its listing; a missing item is not an error. */
+async function followItem(listingKey: string, action: 'archive' | 'delete'): Promise<void> {
+  const ref = getFirestore().collection(ResourceCollection).doc(listingKey);
+  if (action === 'delete') {
+    await ref.delete();
+  } else {
+    const snap = await ref.get();
+    if (!snap.exists) return;
+    await ref.update({ isArchived: true });
+  }
+  logger.info(`${CONTEXT}: item ${listingKey} ${action}d with its listing`);
+}
+
 const CONTEXT = 'onListingWritten';
 
 export const onListingWritten = onDocumentWritten(
@@ -56,6 +79,14 @@ export const onListingWritten = onDocumentWritten(
     const listingKey = event.params.listingId;
     const before = event.data?.before.data() as Partial<ListingModel> | undefined;
     const after = event.data?.after.data() as Partial<ListingModel> | undefined;
+    const itemAction = itemFollowUp(listingKey, before, after);
+    if (itemAction) {
+      try {
+        await followItem(listingKey, itemAction);
+      } catch (err) {
+        logger.warn(`${CONTEXT}: item ${listingKey} ${itemAction} failed:`, err);
+      }
+    }
     const kind = listingNoticeKind(before, after);
     if (isNewlyOpened(before, after) && after) {
       try {

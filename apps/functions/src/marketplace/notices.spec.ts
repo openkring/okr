@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { commentRecipients, isCountableListingComment } from './comment-trigger';
 import { emailRelayBlocked, inquiryMismatch } from './inquiry-trigger';
-import { listingNoticeKind, matchNoticeText, subscriberNoticeText, submittedNoticeBody } from './listing-triggers';
+import { itemFollowUp, listingNoticeKind, matchNoticeText, subscriberNoticeText, submittedNoticeBody } from './listing-triggers';
 import { decisionMailContent, decisionSubject, inquiryMailContent, inquirySubject, inquiryCopySubject, listingUrl, redactAddresses, rejectedText, subjectLine } from './mail';
 import { listingKeyFromParent, personDisplayName, shortText, UNKNOWN_WRITER } from './shared';
 
@@ -21,6 +21,27 @@ describe('listingNoticeKind', () => {
     expect(listingNoticeKind({ state: 'open' }, { state: 'closed' })).toBeUndefined();
     expect(listingNoticeKind({ state: 'submitted' }, undefined)).toBeUndefined();
     expect(listingNoticeKind({ state: 'draft' }, { state: 'submitted', isArchived: true })).toBeUndefined();
+  });
+});
+
+describe('itemFollowUp', () => {
+  it('deletes the own item with its listing', () => {
+    expect(itemFollowUp('L1', { resourceKey: 'L1' }, undefined)).toBe('delete');
+  });
+  it('archives the own item when the listing is archived', () => {
+    expect(itemFollowUp('L1', { resourceKey: 'L1', isArchived: false }, { resourceKey: 'L1', isArchived: true })).toBe('archive');
+  });
+  it('never touches a linked club resource', () => {
+    expect(itemFollowUp('L1', { resourceKey: 'rBoat' }, undefined)).toBeUndefined();
+    expect(itemFollowUp('L1', { resourceKey: 'rBoat', isArchived: false }, { resourceKey: 'rBoat', isArchived: true })).toBeUndefined();
+  });
+  it('does nothing on an edit without an archive change', () => {
+    expect(itemFollowUp('L1', { resourceKey: 'L1', title: 'a' }, { resourceKey: 'L1', title: 'b' })).toBeUndefined();
+    expect(itemFollowUp('L1', { resourceKey: 'L1', isArchived: true }, { resourceKey: 'L1', isArchived: true })).toBeUndefined();
+  });
+  it('does nothing for a legacy listing without an item', () => {
+    expect(itemFollowUp('L1', {}, undefined)).toBeUndefined();
+    expect(itemFollowUp('L1', { isArchived: false }, { isArchived: true })).toBeUndefined();
   });
 });
 
