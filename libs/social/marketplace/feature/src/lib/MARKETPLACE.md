@@ -66,12 +66,13 @@ writes `imageKeys` and the final state.
 
 ## Context menu
 
-One DB menu `c-marketplace` (`MARKETPLACE_CONTEXT_MENU`) with four `call` rows (`MARKETPLACE_CONTEXT_ITEMS`):
+One DB menu `c-marketplace` (`MARKETPLACE_CONTEXT_MENU`) with five `call` rows (`MARKETPLACE_CONTEXT_ITEMS`):
 
 | Row name | `url` | Shown to |
 | --- | --- | --- |
 | `c-marketplace-add` | `addListing` | callers with the board's `postingRole` |
 | `c-marketplace-mine` | `myListings` | everybody |
+| `c-marketplace-notify` | `editSubscription` | everybody («Neue Inserate melden», phase B; `MarketplaceSubscriptionService`) |
 | `c-marketplace-board` | `editBoard` | board admins |
 | `c-marketplace-review` | `reviewQueue` | board admins |
 

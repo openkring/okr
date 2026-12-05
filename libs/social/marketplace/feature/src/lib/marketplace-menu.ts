@@ -6,10 +6,11 @@
  */
 export const MARKETPLACE_CONTEXT_MENU = 'c-marketplace';
 
-/** menu item `name` per call; the call `url` is the key (`addListing`, `myListings`, `editBoard`, `reviewQueue`) */
+/** menu item `name` per call; the call `url` is the key (`addListing`, `myListings`, `editSubscription`, `editBoard`, `reviewQueue`) */
 export const MARKETPLACE_CONTEXT_ITEMS = {
   addListing: 'c-marketplace-add',
   myListings: 'c-marketplace-mine',
+  editSubscription: 'c-marketplace-notify',
   editBoard: 'c-marketplace-board',
   reviewQueue: 'c-marketplace-review',
 } as const;

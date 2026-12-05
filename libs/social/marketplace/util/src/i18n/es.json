@@ -111,7 +111,8 @@
     "maxImages": "El número de fotos debe estar entre 0 y 20.",
     "maxDuration": "La duración no puede ser negativa.",
     "messageTooShort": "El mensaje necesita al menos 10 caracteres.",
-    "messageTooLong": "El mensaje puede tener como máximo 2000 caracteres."
+    "messageTooLong": "El mensaje puede tener como máximo 2000 caracteres.",
+    "directionsRequired": "Elige al menos ofertas o solicitudes."
   },
   "modal": {
     "edit_listing": "Editar anuncio",
@@ -175,5 +176,13 @@
     "chat_blocked_default": "El chat está en mantenimiento. Volverá pronto.",
     "chat_failed": "No se pudo abrir el chat. Inténtalo de nuevo más tarde.",
     "inquiry_failed": "No se pudo enviar tu mensaje. Inténtalo de nuevo más tarde."
+  },
+  "subscription": {
+    "title": "Avisar de nuevos anuncios",
+    "active": "Avísame de los nuevos anuncios de este tablón",
+    "what": "Qué",
+    "categories": "Categorías",
+    "categories_hint": "Ninguna elegida significa: todas las categorías",
+    "save": "Guardar"
   }
 }

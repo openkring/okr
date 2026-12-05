@@ -145,6 +145,13 @@ export const MARKETPLACE_I18N_KEYS = {
   page_chat_blocked_title: PFX + 'page.chat_blocked_title',
   page_chat_blocked_default: PFX + 'page.chat_blocked_default',
   page_chat_failed: PFX + 'page.chat_failed',
+  subscription_title: PFX + 'subscription.title',
+  subscription_active: PFX + 'subscription.active',
+  subscription_what: PFX + 'subscription.what',
+  subscription_categories: PFX + 'subscription.categories',
+  subscription_categories_hint: PFX + 'subscription.categories_hint',
+  subscription_save: PFX + 'subscription.save',
+  validation_directions_required: PFX + 'validation.directionsRequired',
 } satisfies Record<string, string>;
 
 export type MarketplaceI18n = Record<keyof typeof MARKETPLACE_I18N_KEYS, string>;

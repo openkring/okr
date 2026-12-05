@@ -111,7 +111,8 @@
     "maxImages": "Die Zahl der Fotos muss zwischen 0 und 20 liegen.",
     "maxDuration": "Die Laufzeit darf nicht negativ sein.",
     "messageTooShort": "Die Nachricht braucht mindestens 10 Zeichen.",
-    "messageTooLong": "Die Nachricht darf höchstens 2000 Zeichen lang sein."
+    "messageTooLong": "Die Nachricht darf höchstens 2000 Zeichen lang sein.",
+    "directionsRequired": "Wähle mindestens Angebote oder Gesuche."
   },
   "modal": {
     "edit_listing": "Inserat bearbeiten",
@@ -175,5 +176,13 @@
     "chat_blocked_default": "Der Chat wird gerade gewartet. Er ist bald wieder da.",
     "chat_failed": "Der Chat konnte nicht geöffnet werden. Versuch es bitte später nochmals.",
     "inquiry_failed": "Deine Nachricht konnte nicht gesendet werden. Versuch es bitte später nochmals."
+  },
+  "subscription": {
+    "title": "Neue Inserate melden",
+    "active": "Bei neuen Inseraten in dieser Börse benachrichtigen",
+    "what": "Was",
+    "categories": "Kategorien",
+    "categories_hint": "Keine gewählt heisst: alle Kategorien",
+    "save": "Speichern"
   }
 }

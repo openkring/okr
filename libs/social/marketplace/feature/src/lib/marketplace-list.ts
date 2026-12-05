@@ -221,6 +221,7 @@ export class MarketplaceList {
       case 'myListings': await navigateByUrl(this.router, '/private/marketplace/mine'); break;
       case 'editBoard': await this.editBoard(); break;
       case 'reviewQueue': this.store.toggleShowReview(); break;
+      case 'editSubscription': await this.store.editSubscription(); break;
       default: this.alertService.error(`MarketplaceList.onPopoverDismiss: unknown method ${selectedMethod}`);
     }
   }

@@ -5,3 +5,5 @@ export * from './lib/board.form';
 export * from './lib/board-edit.modal';
 export * from './lib/inquiry-email.modal';
 export * from './lib/marketplace-i18n.util';
+export * from './lib/subscription.form';
+export * from './lib/subscription-edit.modal';

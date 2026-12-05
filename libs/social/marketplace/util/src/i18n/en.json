@@ -111,7 +111,8 @@
     "maxImages": "The number of photos must be between 0 and 20.",
     "maxDuration": "The duration cannot be negative.",
     "messageTooShort": "The message needs at least 10 characters.",
-    "messageTooLong": "The message may be at most 2000 characters long."
+    "messageTooLong": "The message may be at most 2000 characters long.",
+    "directionsRequired": "Choose offers, requests or both."
   },
   "modal": {
     "edit_listing": "Edit listing",
@@ -175,5 +176,13 @@
     "chat_blocked_default": "The chat is currently under maintenance. It will be back soon.",
     "chat_failed": "The chat could not be opened. Please try again later.",
     "inquiry_failed": "Your message could not be sent. Please try again later."
+  },
+  "subscription": {
+    "title": "Notify me of new listings",
+    "active": "Notify me of new listings on this board",
+    "what": "What",
+    "categories": "Categories",
+    "categories_hint": "None selected means: all categories",
+    "save": "Save"
   }
 }

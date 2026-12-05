@@ -111,7 +111,8 @@
     "maxImages": "Il numero di foto deve essere tra 0 e 20.",
     "maxDuration": "La durata non può essere negativa.",
     "messageTooShort": "Il messaggio deve contenere almeno 10 caratteri.",
-    "messageTooLong": "Il messaggio può contenere al massimo 2000 caratteri."
+    "messageTooLong": "Il messaggio può contenere al massimo 2000 caratteri.",
+    "directionsRequired": "Scegli almeno le offerte o le richieste."
   },
   "modal": {
     "edit_listing": "Modifica annuncio",
@@ -175,5 +176,13 @@
     "chat_blocked_default": "La chat è in manutenzione. Tornerà presto.",
     "chat_failed": "Non è stato possibile aprire la chat. Riprova più tardi.",
     "inquiry_failed": "Non è stato possibile inviare il tuo messaggio. Riprova più tardi."
+  },
+  "subscription": {
+    "title": "Segnala i nuovi annunci",
+    "active": "Avvisami dei nuovi annunci in questa bacheca",
+    "what": "Cosa",
+    "categories": "Categorie",
+    "categories_hint": "Nessuna scelta significa: tutte le categorie",
+    "save": "Salva"
   }
 }

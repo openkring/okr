@@ -3703,7 +3703,7 @@ const newsCenter: FeatureBlock = {
  * ticks it at `/tenant/features`. `dependsOn: []` — boards, listings and inquiries are its own collections.
  *
  * Menu: «Marktplatz» and «Meine Inserate» for every registered member under the shared «Tools» accordion. The
- * pages' fixed «…» context menu `c-marketplace` holds four `call` rows the list page handles; the board-admin
+ * pages' fixed «…» context menu `c-marketplace` holds five `call` rows the list page handles; the board-admin
  * rows (`editBoard`, `reviewQueue`) are left out by name in the list, because the board admin check is not a
  * role (see `MARKETPLACE_CONTEXT_ITEMS` in `@okr/social-marketplace-feature`).
  */
@@ -3723,6 +3723,7 @@ const marketplace: FeatureBlock = {
     { key: 'c-marketplace', name: 'c-marketplace', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'c-marketplace-add', name: 'c-marketplace-add', url: 'addListing', action: 'call', roleNeeded: 'registered', icon: 'add', label: '@item.c-marketplace-add' },
       { key: 'c-marketplace-mine', name: 'c-marketplace-mine', url: 'myListings', action: 'call', roleNeeded: 'registered', icon: 'person', label: '@item.c-marketplace-mine' },
+      { key: 'c-marketplace-notify', name: 'c-marketplace-notify', url: 'editSubscription', action: 'call', roleNeeded: 'registered', icon: 'notifications', label: '@item.c-marketplace-notify' },
       { key: 'c-marketplace-board', name: 'c-marketplace-board', url: 'editBoard', action: 'call', roleNeeded: 'registered', icon: 'edit', label: '@item.c-marketplace-board' },
       { key: 'c-marketplace-review', name: 'c-marketplace-review', url: 'reviewQueue', action: 'call', roleNeeded: 'registered', icon: 'checkbox-circle', label: '@item.c-marketplace-review' },
     ] },

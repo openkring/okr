@@ -111,7 +111,8 @@
     "maxImages": "Le nombre de photos doit être compris entre 0 et 20.",
     "maxDuration": "La durée ne peut pas être négative.",
     "messageTooShort": "Le message doit contenir au moins 10 caractères.",
-    "messageTooLong": "Le message ne peut pas dépasser 2000 caractères."
+    "messageTooLong": "Le message ne peut pas dépasser 2000 caractères.",
+    "directionsRequired": "Choisis au moins les offres ou les demandes."
   },
   "modal": {
     "edit_listing": "Modifier l'annonce",
@@ -175,5 +176,13 @@
     "chat_blocked_default": "Le chat est en cours de maintenance. Il sera bientôt de retour.",
     "chat_failed": "Le chat n'a pas pu être ouvert. Réessaie plus tard.",
     "inquiry_failed": "Ton message n'a pas pu être envoyé. Réessaie plus tard."
+  },
+  "subscription": {
+    "title": "Signaler les nouvelles annonces",
+    "active": "Me prévenir des nouvelles annonces de cette bourse",
+    "what": "Quoi",
+    "categories": "Catégories",
+    "categories_hint": "Aucune choisie signifie : toutes les catégories",
+    "save": "Enregistrer"
   }
 }

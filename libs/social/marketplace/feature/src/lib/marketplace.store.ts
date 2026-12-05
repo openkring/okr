@@ -2,15 +2,15 @@ import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { combineLatest, map, Observable, of } from 'rxjs';
+import { combineLatest, firstValueFrom, map, Observable, of } from 'rxjs';
 
 import { DocumentService } from '@okr/content-document-data-access';
-import { InquiryModel, ListingDirection, ListingModel, MarketplaceBoardModel, OfferKind } from '@okr/shared-models';
+import { InquiryModel, ListingDirection, ListingModel, MarketplaceBoardModel, MarketplaceSubscriptionModel, OfferKind } from '@okr/shared-models';
 import { resourceParams } from '@okr/shared-util-angular';
 import { debugListLoaded } from '@okr/shared-util-core';
-import { InquiryService, ListingService, MarketplaceBoardService } from '@okr/social-marketplace-data-access';
-import { BoardEditModal } from '@okr/social-marketplace-ui';
-import { countByCategory, filterListings, ListingFilter } from '@okr/social-marketplace-util';
+import { InquiryService, ListingService, MarketplaceBoardService, MarketplaceSubscriptionService } from '@okr/social-marketplace-data-access';
+import { BoardEditModal, SubscriptionEditModal } from '@okr/social-marketplace-ui';
+import { countByCategory, filterListings, ListingFilter, SubscriptionFormModel } from '@okr/social-marketplace-util';
 
 import { ListingActions } from './listing-actions';
 
@@ -49,6 +49,7 @@ export const MarketplaceStore = signalStore(
     boardService: inject(MarketplaceBoardService),
     listingService: inject(ListingService),
     inquiryService: inject(InquiryService),
+    subscriptionService: inject(MarketplaceSubscriptionService),
     documentService: inject(DocumentService),
     modalController: inject(ModalController),
   })),
@@ -194,6 +195,31 @@ export const MarketplaceStore = signalStore(
       if (role !== 'confirm' || !data) return;
       if (isNew) await store.boardService.create(data, store.currentUser());
       else await store.boardService.update(data, store.currentUser());
+    },
+
+    /** «Neue Inserate melden» on the current board (phase B): on confirm, `active` saves the subscription, `!active` deletes it. */
+    async editSubscription(): Promise<void> {
+      const board = store.board();
+      const personKey = store.personKey();
+      if (!board?.okey || !personKey) return;
+      const existing = await firstValueFrom(store.subscriptionService.readMine(store.tenantId(), board.okey, personKey));
+      const boardDirections = board.directions ?? ['offer'];
+      const subscription: SubscriptionFormModel = existing
+        ? { active: true, directions: existing.directions.filter((d) => boardDirections.includes(d)), categoryKeys: existing.categoryKeys ?? [] }
+        : { active: false, directions: [...boardDirections], categoryKeys: [] };
+      const modal = await store.modalController.create({
+        component: SubscriptionEditModal,
+        componentProps: { subscription, board, categoryList: store.actions.categoryListOf(board) },
+      });
+      await modal.present();
+      const { data, role } = await modal.onDidDismiss<SubscriptionFormModel>();
+      if (role !== 'confirm' || !data) return;
+      if (!data.active) {
+        if (existing) await store.subscriptionService.remove(existing);
+        return;
+      }
+      const sub = existing ?? Object.assign(new MarketplaceSubscriptionModel(store.tenantId()), { personKey, boardKey: board.okey });
+      await store.subscriptionService.save({ ...sub, directions: data.directions, categoryKeys: data.categoryKeys }, store.currentUser());
     },
   })),
 );
