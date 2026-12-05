@@ -1,5 +1,6 @@
-import type { VaultModel, VaultRecoveryModel } from '@okr/shared-models';
+import type { RecoveryApproval, UserKeysModel, VaultBackupKeyModel, VaultModel, VaultOwnerKind, VaultRecoveryModel, VaultTrusteeChangeModel } from '@okr/shared-models';
 import { VAULT_RECOVERY_SHARE_ID } from '@okr/shared-models';
+import { recoveryRequesterNewKeys } from '../membership/membership';
 
 /** At most 10 trustees (R19: the rules bound for approvals); the threshold is 2 … n (§7.1). */
 export const VAULT_MAX_TRUSTEES = 10;
@@ -27,12 +28,60 @@ export function recoveryTargetRefusal(vault: Pick<VaultModel, 'ownerKind' | 'own
 
 /** Distinct approving trustees who are current trustees and not the requester (as the `recoveryShare` op counts them). */
 export function recoveryApprovers(r: Pick<VaultRecoveryModel, 'approvals' | 'requestedBy'>, trustees: string[]): string[] {
+  return approversOf(r.approvals, r.requestedBy, trustees);
+}
+
+/** Like {@link recoveryApprovers}, but only approvals the function stamped with `checkedAt` (§15 ticks). */
+export function checkedRecoveryApprovers(r: Pick<VaultRecoveryModel, 'approvals' | 'requestedBy'>, trustees: string[]): string[] {
+  return approversOf(r.approvals, r.requestedBy, trustees, true);
+}
+
+/** Distinct approving current trustees other than `excluded`; with `checkedOnly` only those whose approval has `checkedAt`. */
+export function approversOf(approvals: RecoveryApproval[] | undefined, excluded: string, trustees: string[], checkedOnly = false): string[] {
   const out: string[] = [];
-  for (const a of r.approvals ?? []) {
+  for (const a of approvals ?? []) {
     const k = a?.trusteePersonKey;
-    if (k && k !== r.requestedBy && trustees.includes(k) && !out.includes(k)) out.push(k);
+    if (k && k !== excluded && trustees.includes(k) && !out.includes(k) && (!checkedOnly || !!a.checkedAt)) out.push(k);
   }
   return out;
+}
+
+/** A trustee approval needs the in-person / fingerprint tick for a personal vault or a requester with new keys. */
+export function approvalNeedsTick(a: { ownerKind: VaultOwnerKind; requesterKeys: UserKeysModel | undefined; requestCreatedAt: string; today: string }): boolean {
+  return a.ownerKind === 'person' || recoveryRequesterNewKeys(a.requesterKeys, a.requestCreatedAt, a.today);
+}
+
+/** Why a ticked approval is refused: the trustee did not confirm speaking to the requester, or the fingerprint they saw differs. */
+export function approvalTickRefusal(a: { approval: RecoveryApproval; needsTick: boolean; requesterFingerprint: string }): 'spokeInPerson' | 'fingerprint' | undefined {
+  if (!a.needsTick) return undefined;
+  if (a.approval.spokeInPerson !== true) return 'spokeInPerson';
+  if (!a.approval.shownFingerprint || a.approval.shownFingerprint !== a.requesterFingerprint) return 'fingerprint';
+  return undefined;
+}
+
+/** A trustee change expires after 7 days (§15). */
+export const VAULT_TRUSTEE_CHANGE_DAYS = 7;
+
+export function trusteeChangeIsOpen(c: Pick<VaultTrusteeChangeModel, 'state' | 'expiresAt'>, now: string): boolean {
+  return c.state === 'open' && (!c.expiresAt || now <= c.expiresAt);
+}
+
+/** Why a trustee-change proposal is refused (§15). */
+export function trusteeChangeProposalRefusal(a: {
+  isAdmin: boolean;
+  me: string;
+  current: Pick<VaultBackupKeyModel, 'trusteePersonKeys' | 'threshold'> | undefined;
+  trustees: string[];
+  threshold: number;
+  openChange: boolean;
+}): 'notAdmin' | 'notTrustee' | 'trustees' | 'unchanged' | 'changeOpen' | undefined {
+  if (!a.isAdmin) return 'notAdmin';
+  const cur = a.current?.trusteePersonKeys ?? [];
+  if (!a.me || !cur.includes(a.me)) return 'notTrustee';
+  if (trusteeSelectionRefusal(a.trustees, a.threshold)) return 'trustees';
+  if (a.threshold === a.current?.threshold && a.trustees.length === cur.length && a.trustees.every((k) => cur.includes(k))) return 'unchanged';
+  if (a.openChange) return 'changeOpen';
+  return undefined;
 }
 
 /** A request is open while its state is 'open' and `now` (StoreDateTime) has not passed `expiresAt`. */

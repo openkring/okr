@@ -6,7 +6,7 @@ import { createAccountKeys } from '../keys/account-keys';
 import { createBackupKey, combineBackupKey, openRecoveryApproval, openRecoveryShare, openTrusteeShare, releaseShareTo } from '../backup/backup-key';
 import { createVaultKey, grantRecoveryShare } from '../vault/vault-keys';
 import { encryptItem, vaultKeyOpensAnItem } from '../vault/items';
-import { keysReplacedSince, recoveryApprovers, recoveryIsOpen, recoveryTargetRefusal, trusteeSelectionRefusal, VAULT_MAX_TRUSTEES } from './recovery';
+import { approvalNeedsTick, approvalTickRefusal, approversOf, checkedRecoveryApprovers, trusteeChangeIsOpen, trusteeChangeProposalRefusal, keysReplacedSince, recoveryApprovers, recoveryIsOpen, recoveryTargetRefusal, trusteeSelectionRefusal, VAULT_MAX_TRUSTEES } from './recovery';
 
 const T = 't1';
 
@@ -144,5 +144,43 @@ describe('signer replaced their keys (R28)', () => {
     expect(await vaultKeyOpensAnItem(createVaultKey(), [], ctx)).toBe(true);
     expect(await vaultKeyOpensAnItem(createVaultKey(), items, { ...ctx, keyEpoch: 3 })).toBe(true);
     expect(await vaultKeyOpensAnItem(createVaultKey(), items, ctx)).toBe(false);
+  });
+});
+
+describe('approval ticks and trustee change (§15)', () => {
+  const a = { trusteePersonKey: 'pT', wrapped: {} as never, signature: 's', at: '20261205110000' };
+  const fp = '123456789012345678901234567890';
+  it('checkedRecoveryApprovers counts only approvals with checkedAt', () => {
+    const r = { requestedBy: 'pR', approvals: [{ ...a, trusteePersonKey: 'pT1' }, { ...a, trusteePersonKey: 'pT2', checkedAt: '20261205120000' }] };
+    expect(checkedRecoveryApprovers(r, ['pT1', 'pT2'])).toEqual(['pT2']);
+    expect(recoveryApprovers(r, ['pT1', 'pT2'])).toEqual(['pT1', 'pT2']);
+    expect(approversOf(r.approvals, 'pT2', ['pT1', 'pT2'], true)).toEqual([]);
+    expect(approversOf(undefined, 'x', [])).toEqual([]);
+  });
+  it('approvalNeedsTick: personal vault or new keys', () => {
+    const base = { requesterKeys: undefined, requestCreatedAt: '20261205090000', today: '20261205' };
+    expect(approvalNeedsTick({ ...base, ownerKind: 'person' })).toBe(true);
+    expect(approvalNeedsTick({ ...base, ownerKind: 'group' })).toBe(false);
+    expect(approvalNeedsTick({ ...base, ownerKind: 'group', requesterKeys: { keysReplacedAt: '20261204100000' } as never })).toBe(true);
+  });
+  it('approvalTickRefusal', () => {
+    expect(approvalTickRefusal({ approval: { ...a, spokeInPerson: false }, needsTick: true, requesterFingerprint: fp })).toBe('spokeInPerson');
+    expect(approvalTickRefusal({ approval: { ...a, spokeInPerson: true, shownFingerprint: 'x' }, needsTick: true, requesterFingerprint: fp })).toBe('fingerprint');
+    expect(approvalTickRefusal({ approval: { ...a, spokeInPerson: true, shownFingerprint: fp }, needsTick: true, requesterFingerprint: fp })).toBeUndefined();
+    expect(approvalTickRefusal({ approval: a, needsTick: false, requesterFingerprint: fp })).toBeUndefined();
+  });
+  it('trusteeChangeIsOpen', () => {
+    expect(trusteeChangeIsOpen({ state: 'open', expiresAt: '20261210000000' }, '20261205000000')).toBe(true);
+    expect(trusteeChangeIsOpen({ state: 'open', expiresAt: '20261201000000' }, '20261205000000')).toBe(false);
+    expect(trusteeChangeIsOpen({ state: 'done' as never, expiresAt: '20261210000000' }, '20261205000000')).toBe(false);
+  });
+  it('trusteeChangeProposalRefusal', () => {
+    const ok = { isAdmin: true, me: 'p1', current: { trusteePersonKeys: ['p1', 'p2', 'p3'], threshold: 2 }, trustees: ['p1', 'p2', 'p4'], threshold: 2, openChange: false };
+    expect(trusteeChangeProposalRefusal({ ...ok, isAdmin: false })).toBe('notAdmin');
+    expect(trusteeChangeProposalRefusal({ ...ok, me: 'pX' })).toBe('notTrustee');
+    expect(trusteeChangeProposalRefusal({ ...ok, trustees: Array.from({ length: 11 }, (_, i) => 'p' + i) })).toBe('trustees');
+    expect(trusteeChangeProposalRefusal({ ...ok, trustees: ok.current.trusteePersonKeys, threshold: ok.current.threshold })).toBe('unchanged');
+    expect(trusteeChangeProposalRefusal({ ...ok, openChange: true })).toBe('changeOpen');
+    expect(trusteeChangeProposalRefusal(ok)).toBeUndefined();
   });
 });

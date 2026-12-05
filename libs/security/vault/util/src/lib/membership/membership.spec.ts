@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ResponsibilityModel, UserKeysModel, VaultModel, AvatarInfo } from '@okr/shared-models';
 import { addDuration } from '@okr/shared-util-core';
 import {
-  confirmNeedsFingerprint, endHandover, handoverWindowEnded, isNewKeys, leaversBetween, pendingMembersOf, planMembershipChange, recoveryRequesterNewKeys, rotationRecipients, shareGranterAllowed, shareGranterNeedsTrustees, vaultGroupHolderUnsupported,
+  appendLeavers, leaverHintItems, pruneLeavers, removeLeaver, confirmNeedsFingerprint, endHandover, handoverWindowEnded, isNewKeys, leaversBetween, pendingMembersOf, planMembershipChange, recoveryRequesterNewKeys, rotationRecipients, shareGranterAllowed, shareGranterNeedsTrustees, vaultGroupHolderUnsupported,
   vaultMembersOfResponsibility,
 } from './membership';
 
@@ -286,5 +286,33 @@ describe('recoveryRequesterNewKeys (I6)', () => {
     expect(recoveryRequesterNewKeys(k('20261001100000'), '20261204090000', '20261204')).toBe(false);
     expect(recoveryRequesterNewKeys(k(''), '20261204090000', '20261204')).toBe(false);
     expect(recoveryRequesterNewKeys(undefined, '20261204090000', '20261204')).toBe(false);
+  });
+});
+
+describe('leavers (§15)', () => {
+  it('appendLeavers keeps 20, drops the oldest, replaces a re-leaver', () => {
+    const full = Array.from({ length: 20 }, (_, i) => ({ personKey: 'p' + i, leftAt: `202601${String(i + 1).padStart(2, '0')}120000`, keyEpoch: 1 }));
+    const out = appendLeavers(full, ['pNew'], 3, '20261205120000');
+    expect(out).toHaveLength(20);
+    expect(out.some((l) => l.personKey === 'p0')).toBe(false);
+    expect(appendLeavers([{ personKey: 'pA', leftAt: '20260101120000', keyEpoch: 1 }], ['pA'], 2, '20261205120000')).toEqual([{ personKey: 'pA', leftAt: '20261205120000', keyEpoch: 2 }]);
+    expect(appendLeavers(undefined, ['x'], 1, '20261205120000')).toHaveLength(1);
+  });
+  it('pruneLeavers drops entries older than 180 days and malformed ones', () => {
+    expect(pruneLeavers([{ personKey: 'a', leftAt: '20260601120000', keyEpoch: 1 }, { personKey: 'b', leftAt: 'x', keyEpoch: 1 }], '20261205')).toEqual([]);
+    expect(pruneLeavers([{ personKey: 'c', leftAt: '20260701120000', keyEpoch: 1 }], '20261205')).toHaveLength(1);
+    expect(pruneLeavers(undefined, '20261205')).toEqual([]);
+  });
+  it('removeLeaver removes one person', () => {
+    expect(removeLeaver([{ personKey: 'a', leftAt: '20261201120000', keyEpoch: 1 }, { personKey: 'b', leftAt: '20261201120000', keyEpoch: 1 }], 'a').map((l) => l.personKey)).toEqual(['b']);
+    expect(removeLeaver(undefined, 'a')).toEqual([]);
+  });
+  it('leaverHintItems: same/older epoch or edited before leaving', () => {
+    const l = [{ personKey: 'pL', leftAt: '20261201120000', keyEpoch: 2 }, { personKey: 'pNone', leftAt: '20261101120000', keyEpoch: 0 }];
+    expect(leaverHintItems(l, [
+      { okey: 'old', keyEpoch: 2, updatedAt: '20261202120000' },
+      { okey: 'seen', keyEpoch: 3, updatedAt: '20261130120000' },
+      { okey: 'new', keyEpoch: 3, updatedAt: '20261203120000' },
+    ])).toEqual({ pL: ['old', 'seen'] });
   });
 });

@@ -1,4 +1,4 @@
-import { ResponsibilityModel, UserKeysModel, VaultModel } from '@okr/shared-models';
+import { ResponsibilityModel, UserKeysModel, VaultLeaver, VaultModel } from '@okr/shared-models';
 import { DateFormat, isAfterDate, subDuration } from '@okr/shared-util-core';
 
 /** Target membership of an office vault after a change, plus what must happen to shares and the key. */
@@ -220,4 +220,36 @@ export function shareGranterNeedsTrustees(a: Omit<Parameters<typeof shareGranter
  */
 export function recoveryRequesterNewKeys(k: UserKeysModel | undefined, requestCreatedAt: string | undefined, today: string): boolean {
   return !!k && isNewKeys(k, requestCreatedAt || undefined, today);
+}
+
+/** At most 20 leavers are kept; entries older than 180 days are dropped (§15). */
+export const VAULT_MAX_LEAVERS = 20;
+export const VAULT_LEAVER_DAYS = 180;
+
+/** Adds the persons who left at `leftAt` (a re-leaver replaces their old entry); sorted by `leftAt`, the oldest beyond 20 dropped. */
+export function appendLeavers(existing: VaultLeaver[] | undefined, leaving: string[], keyEpoch: number, leftAt: string): VaultLeaver[] {
+  const gone = new Set(leaving);
+  const kept = (existing ?? []).filter((l) => !gone.has(l.personKey));
+  const added = unique(leaving).map((personKey) => ({ personKey, leftAt, keyEpoch }));
+  return [...kept, ...added].sort((a, b) => (a.leftAt < b.leftAt ? -1 : a.leftAt > b.leftAt ? 1 : 0)).slice(-VAULT_MAX_LEAVERS);
+}
+
+/** Drops entries that left more than 180 days before `today` (StoreDate) and malformed entries. */
+export function pruneLeavers(leavers: VaultLeaver[] | undefined, today: string): VaultLeaver[] {
+  const cutoff = subDuration(today, { days: VAULT_LEAVER_DAYS }, DateFormat.StoreDate);
+  return (leavers ?? []).filter((l) => !!l?.personKey && /^\d{14}$/.test(l.leftAt ?? '') && l.leftAt.slice(0, 8) >= cutoff);
+}
+
+export function removeLeaver(leavers: VaultLeaver[] | undefined, personKey: string): VaultLeaver[] {
+  return (leavers ?? []).filter((l) => l.personKey !== personKey);
+}
+
+/** personKey → keys of the items the leaver may have seen (same or older epoch, or edited before they left); leavers with none are left out. */
+export function leaverHintItems(leavers: VaultLeaver[], items: { okey: string; keyEpoch: number; updatedAt: string }[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const l of leavers ?? []) {
+    const keys = items.filter((i) => i.keyEpoch <= l.keyEpoch || i.updatedAt < l.leftAt).map((i) => i.okey);
+    if (keys.length) out[l.personKey] = keys;
+  }
+  return out;
 }
