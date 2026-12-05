@@ -133,7 +133,7 @@ describe('UhuCallablesService video and partner callables', () => {
     expect(callable).toHaveBeenCalledWith({ key: 'e1', fileName: 'clip.mp4', size: 3 });
     expect(FakeXhr.last.method).toBe('PUT');
     expect(FakeXhr.last.url).toBe(upload.uploadUrl);
-    expect(FakeXhr.last.headers).toEqual({ 'Content-Type': 'video/mp4', 'x-goog-content-length-range': '0,1000' });
+    expect(FakeXhr.last.headers).toEqual({ 'Content-Type': 'video/mp4', 'x-goog-content-length-range': '0,1000', 'x-goog-if-generation-match': '0' });
   });
 
   it('rejects on a non-2xx PUT', async () => {

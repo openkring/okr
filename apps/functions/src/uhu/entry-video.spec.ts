@@ -66,7 +66,7 @@ describe('UHU entry videos', () => {
       expect(bucket.signed).toHaveLength(1);
       expect(bucket.signed[0].opts).toMatchObject({
         version: 'v4', action: 'write', contentType: 'video/quicktime',
-        extensionHeaders: { 'x-goog-content-length-range': '0,209715200' },
+        extensionHeaders: { 'x-goog-content-length-range': '0,209715200', 'x-goog-if-generation-match': '0' },
       });
       expect(Number(bucket.signed[0].opts['expires']) - Date.now()).toBeLessThanOrEqual(15 * 60 * 1000);
       expect(store['uhu-library/e1']['videoDocumentKey']).toBe(''); // no Firestore write

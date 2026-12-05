@@ -84,7 +84,9 @@ export async function handlePrepareUhuEntryVideoUpload(request: CallableRequest<
     action: 'write',
     expires: Date.now() + UPLOAD_WINDOW_MS,
     contentType,
-    extensionHeaders: { 'x-goog-content-length-range': `0,${UHU_VIDEO_MAX_BYTES}` },
+    // Create-only: generation 0 means «no object here yet», so the URL cannot overwrite a file once it exists
+    // (for example an approved video replaced within the upload window).
+    extensionHeaders: { 'x-goog-content-length-range': `0,${UHU_VIDEO_MAX_BYTES}`, 'x-goog-if-generation-match': '0' },
   });
   logger.info(`${PREPARE_FN}: prepared an upload for entry ${key}`, { size });
   return { path, uploadUrl, contentType, maxBytes: UHU_VIDEO_MAX_BYTES };

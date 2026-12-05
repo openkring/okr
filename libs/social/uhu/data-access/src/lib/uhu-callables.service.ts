@@ -170,6 +170,8 @@ export class UhuCallablesService {
       xhr.open('PUT', uploadUrl);
       xhr.setRequestHeader('Content-Type', contentType);
       xhr.setRequestHeader('x-goog-content-length-range', `0,${maxBytes}`);
+      // Signed with the URL: the upload may only create the object, never overwrite it.
+      xhr.setRequestHeader('x-goog-if-generation-match', '0');
       xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UhuVideoUploadError(xhr.status)));
       xhr.onerror = () => reject(new UhuVideoUploadError(0));
       xhr.onabort = () => reject(new UhuVideoUploadError(0));
