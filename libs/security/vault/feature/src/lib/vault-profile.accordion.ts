@@ -7,7 +7,7 @@ import { ErrorBanner } from '@okr/shared-ui';
 import { convertDateFormatToString, DateFormat, fill, getTodayStr, hasRole } from '@okr/shared-util-core';
 import { generateRecoveryCode } from '@okr/security-vault-util';
 
-import { printRecoveryKit } from './recovery-kit.pdf';
+import { saveRecoveryKit } from './recovery-kit.pdf';
 import { VaultAutoLock } from './vault-auto-lock';
 import { VaultStore } from './vault.store';
 
@@ -163,7 +163,7 @@ export class VaultProfileAccordion implements OnInit {
   protected async printKit(code: string): Promise<void> {
     const i = this.store.i18n;
     const today = convertDateFormatToString(getTodayStr(DateFormat.StoreDate), DateFormat.StoreDate, DateFormat.ViewDate, false);
-    await printRecoveryKit(code, {
+    await saveRecoveryKit(code, {
       docTitle: i.kit_docTitle(), docText: i.kit_docText(), codeLabel: i.kit_codeLabel(), created: fill(i.kit_created(), { date: today }),
     });
   }

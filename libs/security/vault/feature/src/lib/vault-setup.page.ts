@@ -12,7 +12,7 @@ import {
 } from '@okr/security-vault-util';
 import { VaultStrength } from '@okr/security-vault-ui';
 
-import { printRecoveryKit } from './recovery-kit.pdf';
+import { saveRecoveryKit } from './recovery-kit.pdf';
 import { VaultStore } from './vault.store';
 
 /**
@@ -234,7 +234,7 @@ export class VaultSetupPage {
   protected async printKit(): Promise<void> {
     const i = this.store.i18n;
     const today = convertDateFormatToString(getTodayStr(DateFormat.StoreDate), DateFormat.StoreDate, DateFormat.ViewDate, false);
-    await printRecoveryKit(this.formData().recoveryCode, {
+    await saveRecoveryKit(this.formData().recoveryCode, {
       docTitle: i.kit_docTitle(), docText: i.kit_docText(), codeLabel: i.kit_codeLabel(), created: fill(i.kit_created(), { date: today }),
     });
   }
