@@ -2798,24 +2798,28 @@ service cloud.firestore {
         && (n <= 6 || a[6].trusteePersonKey != pk) && (n <= 7 || a[7].trusteePersonKey != pk)
         && (n <= 8 || a[8].trusteePersonKey != pk) && (n <= 9 || a[9].trusteePersonKey != pk);
     }
-    // §15.5: a new approval never carries checkedAt (the trigger stamps it); shownFingerprint is at most 64 characters;
+    // §15.5 (recovery only): shownFingerprint is at most 64 characters;
     // an approval of a personal-vault recovery needs spokeInPerson == true. The trigger's stamp / removal uses the
     // Admin SDK, so a trustee whose approval it removed appends again (notApprovedYet sees the array as it is).
     function approvalEntryOk(a, vaultKey) {
-      return !a.keys().hasAny(['checkedAt'])
-        && (!a.keys().hasAny(['shownFingerprint']) || (a.shownFingerprint is string && a.shownFingerprint.size() <= 64))
+      return (!a.keys().hasAny(['shownFingerprint']) || (a.shownFingerprint is string && a.shownFingerprint.size() <= 64))
         && (a.get('spokeInPerson', false) == true
             || (isDocKey(vaultKey) && exists(vaultPath(vaultKey)) && get(vaultPath(vaultKey)).data.ownerKind != 'person'));
     }
+    // Shared by recoveries and trustee changes: the caller (not `initiator`) appends exactly one approval of their
+    // own, everything before it unchanged, and never with checkedAt (the trigger's server stamp, §15.5).
+    function approvalAppendOk(before, after, pk, initiator) {
+      let n = before.approvals.size();
+      return pk != initiator && n < 10 && notApprovedYet(before.approvals, pk, n)
+        && after.approvals.size() == n + 1 && (n == 0 || after.approvals[0:n] == before.approvals)
+        && after.approvals[n].trusteePersonKey == pk && !after.approvals[n].keys().hasAny(['checkedAt']);
+    }
     function recoveryUpdateOk(before, after) {
       let pk = callerPersonKey();
-      let n = before.approvals.size();
       let changed = after.diff(before).affectedKeys();
       return before.state == 'open' && isVaultTrustee(before)
-        && ((changed.hasOnly(['approvals']) && pk != before.requestedBy
-              && n < 10 && notApprovedYet(before.approvals, pk, n)
-              && after.approvals.size() == n + 1 && (n == 0 || after.approvals[0:n] == before.approvals)
-              && after.approvals[n].trusteePersonKey == pk && approvalEntryOk(after.approvals[n], before.vaultKey))
+        && ((changed.hasOnly(['approvals']) && approvalAppendOk(before, after, pk, before.requestedBy)
+              && approvalEntryOk(after.approvals[before.approvals.size()], before.vaultKey))
             || (changed.hasOnly(['state']) && pk == before.requestedBy && after.state == 'cancelled'));
     }
     function recoveryReadOk(d) {
@@ -2832,13 +2836,9 @@ service cloud.firestore {
     }
     function trusteeChangeUpdateOk(before, after) {
       let pk = callerPersonKey();
-      let n = before.approvals.size();
       let changed = after.diff(before).affectedKeys();
       return before.state == 'open' && isVaultTrustee(before)
-        && ((changed.hasOnly(['approvals']) && pk != before.proposedBy
-              && n < 10 && notApprovedYet(before.approvals, pk, n)
-              && after.approvals.size() == n + 1 && (n == 0 || after.approvals[0:n] == before.approvals)
-              && after.approvals[n].trusteePersonKey == pk)
+        && ((changed.hasOnly(['approvals']) && approvalAppendOk(before, after, pk, before.proposedBy))
             || (changed.hasOnly(['state']) && pk == before.proposedBy && after.state == 'cancelled'));
     }
 

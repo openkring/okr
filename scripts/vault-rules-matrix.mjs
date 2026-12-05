@@ -431,6 +431,7 @@ const C = [
   ['T3', 'proposer approves own change', 'deny', () => set('uTrustee', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pT1')] })],
   ['T3x', 'trustee approves twice', 'deny', () => set('owner', TC + 'tc1', change({ approvals: [appr('pT2')] })).then(() => set('uTrustee2', TC + 'tc1', { ...change({}), approvals: [appr('pT2'), appr('pT2', { at: '20261206' })] }))],
   ['T3n', 'new trustee (not yet a trustee) approves', 'deny', () => set('uMember', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pM')] })],
+  ['T3k', 'trustee-change approval carrying checkedAt', 'deny', () => set('uTrustee2', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pT2', { checkedAt: '20261205' })] })],
   ['T4', 'approval in another trustee\'s name', 'deny', () => set('uTrustee2', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pT1')] })],
   ['T4s', 'approver also changes the new trustee list', 'deny', () => set('uTrustee2', TC + 'tc1', { ...S(TC + 'tc1'), newTrusteePersonKeys: ['pT2', 'pO'], approvals: [appr('pT2')] })],
   ['T5c', 'proposer cancels', 'allow', () => set('uTrustee', TC + 'tc1', { ...S(TC + 'tc1'), state: 'cancelled' })],
