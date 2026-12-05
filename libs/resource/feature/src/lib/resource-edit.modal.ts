@@ -8,6 +8,7 @@ import { coerceBoolean, getAvatarInfo, getYear, hasRole, resourceFieldKey, safeS
 import { DEFAULT_RESOURCE_TYPE } from '@okr/shared-constants';
 
 import { CommentsAccordion } from '@okr/comment-feature';
+import { DocumentsAccordion } from '@okr/content-document-feature';
 import { ReservationService } from '@okr/relationship-reservation-data-access';
 import { DamagesAccordion, ReservationsAccordion } from '@okr/relationship-reservation-feature';
 import { findActiveLockReservations, getResourceDamages } from '@okr/relationship-reservation-util';
@@ -23,7 +24,7 @@ import { ResourceStore } from './resource.store';
   standalone: true,
   imports: [
     Header, ChangeConfirmation, ReservationsAccordion, DamagesAccordion, ResourceOwnersAccordion,
-    ResourceForm, ResourceLockedBanner, IconToolbar, CommentsAccordion, CategorySelect,
+    ResourceForm, ResourceLockedBanner, IconToolbar, CommentsAccordion, DocumentsAccordion, CategorySelect,
     IonContent, IonAccordionGroup, IonGrid, IonRow, IonCol
   ],
   providers: [ResourceStore],
@@ -79,7 +80,11 @@ import { ResourceStore } from './resource.store';
             <okr-damages-accordion [damages]="damages()" />
           }
           @if(hasRole('privileged') || hasRole('resourceAdmin')) {
-              <okr-comments-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()" />
+            <!-- documents need a stored resource to hang off (parentKey = resource.<okey>) -->
+            @if(resource.okey) {
+              <okr-documents-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()" />
+            }
+            <okr-comments-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()" />
           }
         </ion-accordion-group>
       }

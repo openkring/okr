@@ -18,6 +18,7 @@
     "@okr/shared-util-core": "*",
     "@okr/cms-menu-feature": "*",
     "@okr/comment-feature": "*",
+    "@okr/content-document-feature": "*",
     "@okr/resource-ui": "*",
     "@okr/resource-util": "*",
     "@okr/resource-data-access": "*",

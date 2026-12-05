@@ -63,7 +63,7 @@ import { getIndexOfKey } from '@okr/shared-util-core';
               <ion-input
                 name="key"
                 [ngModel]="newKey()"
-                (ngModelChange)="newKey.set($event.detail.value)"
+                (ngModelChange)="newKey.set($event ?? '')"
                 [label]="keyLabel()"
                 labelPlacement="floating"
                 inputMode="text"
@@ -77,7 +77,7 @@ import { getIndexOfKey } from '@okr/shared-util-core';
             <ion-input
               name="value"
               [ngModel]="newValue()"
-              (ngModelChange)="newValue.set($event.detail.value)"
+              (ngModelChange)="newValue.set($event ?? '')"
               [label]="valueLabel()"
               labelPlacement="floating"
               inputMode="text"
