@@ -7,12 +7,15 @@ import { firstValueFrom, map, Observable, of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { UhuEntryKind, UhuHelperModel, UhuLibraryEntryModel, UhuRatingModel, UhuReportModel } from '@okr/shared-models';
+import { UhuEntryKind, UhuFollowModel, UhuHelperModel, UhuLibraryEntryModel, UhuRatingModel, UhuReportModel } from '@okr/shared-models';
 import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util-angular';
 import { generateRandomString, getItemLabel, zurichStoreDateTime } from '@okr/shared-util-core';
-import { UhuCallablesService, UhuHelperService, UhuLibraryService, UhuRatingService, UhuReportService } from '@okr/social-uhu-data-access';
 import {
-  canSubmitEntry, entryAverage, normalizeLibraryEntry, filterEntries, isEntryStale, isUhuEnabled, sortEntries, UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n,
+  UhuCallablesService, UhuFollowService, UhuHelperService, UhuLibraryService, UhuRatingService, UhuReportService,
+} from '@okr/social-uhu-data-access';
+import {
+  canSubmitEntry, entryAverage, normalizeLibraryEntry, filterEntries, isEntryStale, isUhuEnabled, sortEntries, toggleFollowTopic, UHU_FOLLOW_TOPICS_MAX,
+  UHU_I18N_KEYS, UHU_LIBRARY_PATH, UHU_TOPICS_CATEGORY, UhuI18n, UhuSignedVideo,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe (memory: store <-> modal import cycle).
 import { UhuLibraryEntryEditModal, UhuRatingModal, UhuReportModal, UhuThanksModal } from '@okr/social-uhu-ui';
@@ -42,6 +45,8 @@ export type UhuLibraryState = {
   readerStates: Record<string, UhuEntryReaderState>;
   /** topic key -> resolved label (only for categories with translated items) */
   resolvedTopicLabels: Record<string, string>;
+  /** a follow write is under way: a second tap waits for its snapshot */
+  followSaving: boolean;
 };
 
 const initialState: UhuLibraryState = {
@@ -53,6 +58,7 @@ const initialState: UhuLibraryState = {
   sort: 'newest',
   readerStates: {},
   resolvedTopicLabels: {},
+  followSaving: false,
 };
 
 /**
@@ -73,6 +79,7 @@ export const UhuLibraryStore = signalStore(
     helperService: inject(UhuHelperService),
     reportService: inject(UhuReportService),
     ratingService: inject(UhuRatingService),
+    followService: inject(UhuFollowService),
     callables: inject(UhuCallablesService),
     versionCheck: inject(VersionCheckService),
     modalController: inject(ModalController),
@@ -132,6 +139,14 @@ export const UhuLibraryStore = signalStore(
           ? store.helperService.readMine(params.personKey, params.tenantId).pipe(map((mine) => mine.ls1))
           : of(undefined as UhuHelperModel | undefined),
     }),
+    /**
+     * the reader's followed topics (`uhu-follows/<personKey>`, a live document): the chips show what is stored, so a
+     * refused write never leaves a chip looking followed
+     */
+    followResource: rxResource({
+      params: resourceParams(() => ({ personKey: store.enabled() ? store.personKey() : '' })),
+      stream: ({ params }) => (params.personKey ? store.followService.read(params.personKey) : of(undefined as UhuFollowModel | undefined)),
+    }),
   })),
 
   withComputed((store) => {
@@ -165,6 +180,7 @@ export const UhuLibraryStore = signalStore(
       entriesOfSegment,
       visibleEntries,
       canSubmit: computed(() => store.enabled() && canSubmitEntry(ownHelper())),
+      followedTopicKeys: computed(() => store.followResource.value()?.topicKeys ?? []),
       isLoading: computed(() => {
         const res = store.segment() === 'mine' ? store.mineResource : store.publishedResource;
         return res.isLoading() && res.value() === undefined;
@@ -180,19 +196,38 @@ export const UhuLibraryStore = signalStore(
         readerStates: { ...s.readerStates, [key]: { ...(s.readerStates[key] ?? { isRated: false, isThanked: false }), ...patch } },
       }));
 
+    /**
+     * Uploads a video file for a saved entry (prepare + signed PUT); resolves the storage path for `videoDocumentKey`,
+     * or undefined after the toast `entry_video_upload_failed`.
+     */
+    const uploadVideo = async (entryKey: string, file: File): Promise<string | undefined> => {
+      try {
+        return await store.callables.uploadEntryVideo(entryKey, file);
+      } catch {
+        await toast(store.i18n.entry_video_upload_failed());
+        return undefined;
+      }
+    };
+
     /** Opens the edit modal and saves its result; returns the saved key, or undefined when nothing was saved. */
     const editAndSave = async (entry: UhuLibraryEntryModel): Promise<string | undefined> => {
       const helper = store.ownHelper();
       if (!store.canSubmit() || !helper) return undefined;
+      const entryKey = entry.okey;
       const modal = await store.modalController.create({
         component: UhuLibraryEntryEditModal,
-        componentProps: { entry, topics: store.topicKeys(), topicLabels: store.topicLabelList() },
+        componentProps: {
+          entry, topics: store.topicKeys(), topicLabels: store.topicLabelList(),
+          // the upload needs the entry's key: a new entry is saved first
+          canUploadVideo: !!entryKey,
+          uploadVideo: entryKey ? (file: File) => uploadVideo(entryKey, file) : undefined,
+        },
       });
       await modal.present();
       const { data, role } = await modal.onWillDismiss<UhuLibraryEntryModel>();
       if (role !== 'confirm' || !data) return undefined;
-      // only the field of the chosen kind is kept: a leftover from switching the kind is never stored
-      const outgoing: UhuLibraryEntryModel = data.kind === 'video' ? { ...data, body: '' } : { ...data, videoUrl: '' };
+      // only the fields of the chosen kind are kept: a leftover from switching the kind is never stored
+      const outgoing: UhuLibraryEntryModel = data.kind === 'video' ? { ...data, body: '' } : { ...data, videoUrl: '', videoDocumentKey: '' };
       try {
         const key = await store.libraryService.save(outgoing, { personKey: store.personKey(), name: helper.displayName }, store.currentVersion());
         if (!key) await toastError();
@@ -262,6 +297,19 @@ export const UhuLibraryStore = signalStore(
         return store.libraryService.read(key).pipe(map((e) => (e ? normalizeLibraryEntry(e) : undefined)));
       },
 
+      /**
+       * Signed poster and MP4 of an entry's uploaded video, asked only after the reader tapped play (click-to-load);
+       * undefined when there is none or the function refused or failed (the view then shows `entry_video_unavailable`).
+       */
+      async signVideo(entry: UhuLibraryEntryModel): Promise<UhuSignedVideo | undefined> {
+        if (!entry.okey || !entry.videoDocumentKey) return undefined;
+        try {
+          return await store.callables.signEntryVideo(entry.okey);
+        } catch {
+          return undefined;
+        }
+      },
+
       async openEntry(entry: UhuLibraryEntryModel): Promise<void> {
         await store.router.navigateByUrl(`${UHU_LIBRARY_URL}/${entry.okey}`);
       },
@@ -278,6 +326,31 @@ export const UhuLibraryStore = signalStore(
         }
         setReaderState(entry.okey, state);
         return state;
+      },
+
+      /*---------------- following (Monday digest) ----------------*/
+      /**
+       * Follow or unfollow a topic. The chips read `followResource` (the stored document), so nothing flips before the
+       * write lands; a write the rules refuse rolls back in the snapshot.
+       */
+      async toggleFollow(topicKey: string): Promise<void> {
+        const personKey = store.personKey();
+        if (!store.enabled() || !personKey || !topicKey || store.followSaving()) return;
+        const topicKeys = toggleFollowTopic(store.followedTopicKeys(), topicKey);
+        if (topicKeys.length > UHU_FOLLOW_TOPICS_MAX) return;
+        patchState(store, { followSaving: true });
+        try {
+          await store.followService.save(personKey, topicKeys, store.followResource.value() !== undefined);
+        } catch {
+          await toastError();
+        } finally {
+          patchState(store, { followSaving: false });
+        }
+      },
+
+      /*---------------- video ----------------*/
+      uploadVideo(entryKey: string, file: File): Promise<string | undefined> {
+        return uploadVideo(entryKey, file);
       },
 
       /*---------------- writing ----------------*/

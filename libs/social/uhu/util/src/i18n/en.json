@@ -297,7 +297,6 @@
     "partners": "Partner mark",
     "partners_hint": "Tap a helper profile to set or remove its partner.",
     "pick_partner": "Choose partner",
-    "partner_key": "Partner ID (leave empty for no partner)",
     "no_partner": "No partner label",
     "no_active_partners": "There are no active partners."
   },

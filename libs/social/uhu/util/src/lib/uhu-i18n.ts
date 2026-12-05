@@ -221,7 +221,6 @@ export const UHU_I18N_KEYS = {
   moderation_partners: PFX + 'moderation.partners',
   moderation_partners_hint: PFX + 'moderation.partners_hint',
   moderation_pick_partner: PFX + 'moderation.pick_partner',
-  moderation_partner_key: PFX + 'moderation.partner_key',
   moderation_no_partner: PFX + 'moderation.no_partner',
   moderation_no_active_partners: PFX + 'moderation.no_active_partners',
   entry_video_upload: PFX + 'entry.video_upload',

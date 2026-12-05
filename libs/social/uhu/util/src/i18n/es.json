@@ -297,7 +297,6 @@
     "partners": "Marca de socio",
     "partners_hint": "Toca un perfil de ayuda para poner o quitar su socio.",
     "pick_partner": "Elegir socio",
-    "partner_key": "Identificador del socio (déjalo vacío para ningún socio)",
     "no_partner": "Sin marca de socio",
     "no_active_partners": "No hay socios activos."
   },

@@ -20,7 +20,8 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
 /**
  * «Bibliothek» — route `uhu/library` (spec 1.188 §10): guides and videos of 1LS helpers. Segment «Alle» (published) /
  * «Meine Beiträge» (own entries, drafts and hidden ones with their state); filters: topic, language, kind, text;
- * sort: newest or best. A tap opens the entry page. «Beitrag schreiben» shows only for a person who may publish.
+ * sort: newest or best; below them «Themen folgen» (one chip per topic for the Monday digest). A tap opens the entry
+ * page. «Beitrag schreiben» shows only for a person who may publish.
  */
 @Component({
   selector: 'okr-uhu-library-list',
@@ -35,6 +36,9 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
     .chips { display: flex; flex-wrap: wrap; padding: 4px 8px 0; }
     .card { cursor: pointer; }
     .state { display: block; padding: 0 16px; }
+    .follow { padding: 8px 8px 0; }
+    .follow-title { display: block; padding: 0 8px; font-size: 0.85rem; color: var(--ion-color-medium); }
+    .follow-hint { display: block; padding: 0 8px 4px; }
     ion-col { padding: 0; }
   `],
   template: `
@@ -75,6 +79,22 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
       </div>
     </ion-header>
     <ion-content>
+      @if (store.enabled() && store.topicKeys().length > 0 && store.personKey()) {
+        <div class="follow">
+          <span class="follow-title">{{ store.i18n.follow_title() }}</span>
+          <div class="chips">
+            @for (topic of followChips(); track topic.key) {
+              <ion-chip [outline]="!topic.followed" [disabled]="store.followSaving()" (click)="store.toggleFollow(topic.key)">
+                @if (topic.followed) {
+                  <ion-icon src="{{ 'checkmark' | svgIcon }}" />
+                }
+                <ion-label>{{ topic.label }}</ion-label>
+              </ion-chip>
+            }
+          </div>
+          <ion-note class="follow-hint">{{ store.i18n.follow_hint() }}</ion-note>
+        </div>
+      }
       @if (!store.enabled()) {
         <okr-empty-list [message]="store.i18n.not_enabled()" />
       } @else if (store.isLoading()) {
@@ -120,6 +140,13 @@ export class UhuLibraryList {
 
   protected readonly topicOptions = computed(() => (this.store.topicKeys().length > 0 ? [UHU_ALL, ...this.store.topicKeys()] : []));
   protected readonly topicOptionLabels = computed(() => [this.store.i18n.filter_all(), ...this.store.topicLabelList()]);
+
+  /** «Themen folgen»: one chip per topic, filled when the reader follows it (the Monday digest) */
+  protected readonly followChips = computed(() => {
+    const followed = new Set(this.store.followedTopicKeys());
+    const labels = this.store.topicLabelMap();
+    return this.store.topicKeys().map((key) => ({ key, label: labels[key] ?? key, followed: followed.has(key) }));
+  });
 
   protected readonly languages = computed(() => {
     const i18n = this.store.i18n;

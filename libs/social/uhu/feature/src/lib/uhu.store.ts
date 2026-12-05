@@ -13,7 +13,7 @@ import {
 import { navigateByUrl, resourceParams, showToast } from '@okr/shared-util-angular';
 import { generateRandomString, getFullName, getItemLabel, isOperator, isUhuModerator, zurichStoreDateTime } from '@okr/shared-util-core';
 import {
-  UhuCallablesService, UhuHelperService, UhuLibraryService, UhuModeratorView, UhuRatingService, UhuReportService, UhuRequestService,
+  UhuCallablesService, UhuHelperService, UhuLibraryService, UhuModeratorView, UhuPartnerView, UhuRatingService, UhuReportService, UhuRequestService,
 } from '@okr/social-uhu-data-access';
 import {
   checkSendRequest, defaultDisplayName, describeReportTarget, uhuEntryFingerprint, uhuReportTargetPersonKeys, getUhuRequestActions, isUhuEnabled, newHelperProfile, normalizeLibraryEntry, sortHelpers, UHU_I18N_KEYS, UHU_TOPICS_CATEGORY,
@@ -660,6 +660,17 @@ export const UhuStore = signalStore(
         } catch {
           await toastError();
           return false;
+        }
+      },
+
+      /** The active partners for the partner picker (operator only); undefined after a failure (with a toast). */
+      async listPartners(): Promise<UhuPartnerView[] | undefined> {
+        if (!store.isOperator()) return undefined;
+        try {
+          return await store.callables.listPartners();
+        } catch {
+          await toastError();
+          return undefined;
         }
       },
 

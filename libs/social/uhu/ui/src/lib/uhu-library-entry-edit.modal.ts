@@ -32,8 +32,8 @@ import { UhuLibraryEntryForm } from './uhu-library-entry.form';
           [topics]="topics()"
           [topicLabels]="topicLabels()"
           [canUploadVideo]="canUploadVideo()"
-          [uploadVideo]="uploadVideo()"
-          [videoFailed]="videoFailed()"
+          [uploadVideo]="upload()"
+          [videoFailed]="videoFailed() || uploadFailed()"
           [showForm]="showForm()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
@@ -54,6 +54,22 @@ export class UhuLibraryEntryEditModal {
   public readonly canUploadVideo = input(false);
   public readonly uploadVideo = input<((file: File) => Promise<string | undefined>) | undefined>();
   public readonly videoFailed = input(false);
+
+  /**
+   * componentProps reach the modal once, so the feature layer cannot flip `videoFailed` after the upload: the modal
+   * follows the result of `uploadVideo` itself (undefined = failed; reset when the next upload starts).
+   */
+  private readonly uploadFailed = signal(false);
+  protected readonly upload = computed(() => {
+    const uploadVideo = this.uploadVideo();
+    if (!uploadVideo) return undefined;
+    return async (file: File): Promise<string | undefined> => {
+      this.uploadFailed.set(false);
+      const path = await uploadVideo(file);
+      this.uploadFailed.set(!path);
+      return path;
+    };
+  });
 
   protected formDirty = signal(false);
   protected formValid = signal(false);

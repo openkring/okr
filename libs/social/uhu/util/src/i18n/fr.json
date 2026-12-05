@@ -297,7 +297,6 @@
     "partners": "Mention partenaire",
     "partners_hint": "Touche un profil d'aide pour définir ou retirer son partenaire.",
     "pick_partner": "Choisir le partenaire",
-    "partner_key": "Identifiant du partenaire (laisser vide pour aucun partenaire)",
     "no_partner": "Aucune mention de partenaire",
     "no_active_partners": "Il n'y a aucun partenaire actif."
   },

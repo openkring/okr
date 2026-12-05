@@ -7,7 +7,7 @@ import {
 import { UhuHelperModel, UhuLibraryEntryModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Spinner } from '@okr/shared-ui';
-import { confirm, notify, okrPrompt } from '@okr/shared-util-angular';
+import { confirm, notify } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { UhuModeratorView } from '@okr/social-uhu-data-access';
 import { UhuLibraryEntryView, UhuRejectModal } from '@okr/social-uhu-ui';
@@ -224,16 +224,34 @@ export class UhuModerationPage {
   }
 
   /**
-   * The partner mark of a helper: the partner's id (one value, so `okrPrompt`); empty clears the mark. The callable
-   * checks that the partner exists and is active. A picker needs a cross-tenant partner list, which no client can read.
+   * The partner mark of a helper, picked from the active partners (a single choice: a radio alert, as the moderator
+   * picker). «Keine Partnermarkierung» clears it. No client can read the cross-tenant partner list, so `listUhuPartners`
+   * reads it; a current partner that is no longer active stays in the list, checked, until another is chosen.
    */
   protected async setPartner(helper: UhuHelperModel): Promise<void> {
     const i18n = this.store.i18n;
-    const value = await okrPrompt(this.alertController, i18n.moderation_pick_partner(), i18n.moderation_partner_key(), i18n.ok(), i18n.cancel(),
-      helper.partnerKey ?? '', 'text');
-    if (value === undefined) return;
-    const partnerKey = value.trim();
-    if (partnerKey === (helper.partnerKey ?? '')) return;
+    const partners = await this.store.listPartners();
+    if (partners === undefined) return;
+    const current = helper.partnerKey ?? '';
+    if (partners.length === 0 && !current) {
+      await notify(this.alertController, i18n.moderation_pick_partner(), i18n.moderation_no_active_partners(), i18n.ok());
+      return;
+    }
+    const options = partners.some((p) => p.partnerKey === current) || !current
+      ? partners
+      : [...partners, { partnerKey: current, name: helper.partnerName || current }];
+    const alert = await this.alertController.create({
+      header: i18n.moderation_pick_partner(),
+      inputs: [
+        { type: 'radio' as const, label: i18n.moderation_no_partner(), value: '', checked: current === '' },
+        ...options.map((p) => ({ type: 'radio' as const, label: p.name || p.partnerKey, value: p.partnerKey, checked: p.partnerKey === current })),
+      ],
+      buttons: [{ text: i18n.cancel(), role: 'cancel' }, { text: i18n.ok(), role: 'confirm' }],
+    });
+    await alert.present();
+    const { data, role } = await alert.onWillDismiss<{ values?: string }>();
+    const partnerKey = data?.values;
+    if (role !== 'confirm' || partnerKey === undefined || partnerKey === current) return;
     await this.store.setPartner(helper, partnerKey);
   }
 }

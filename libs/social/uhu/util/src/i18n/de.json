@@ -297,7 +297,6 @@
     "partners": "Partner-Kennzeichnung",
     "partners_hint": "Tippe auf ein Helferprofil, um den Partner zu setzen oder zu entfernen.",
     "pick_partner": "Partner wählen",
-    "partner_key": "Kennung des Partners (leer lassen für keinen Partner)",
     "no_partner": "Keine Partnermarkierung",
     "no_active_partners": "Es gibt keine aktiven Partner."
   },

@@ -1,16 +1,16 @@
-import { Component, computed, inject, input, resource } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { of } from 'rxjs';
 import {
   IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonContent, IonHeader, IonIcon, IonLabel, IonNote, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
-import { UhuRatingModel } from '@okr/shared-models';
+import { UhuLibraryEntryModel, UhuRatingModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Spinner } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { UhuLibraryEntryView } from '@okr/social-uhu-ui';
-import { uhuEntryStatus, uhuEntryStatusLabel } from '@okr/social-uhu-util';
+import { uhuEntryStatus, uhuEntryStatusLabel, UhuSignedVideo } from '@okr/social-uhu-util';
 
 import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
 
@@ -21,6 +21,7 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
  * («Entfernen» archives it, no hard delete; a failed removal stays on the page). The author sees «Wird geprüft», or
  * «Zurückgegeben» with the moderator's note.
  * Thanks, average and the published ratings show as on the list card and a helper's profile.
+ * An uploaded video is signed only when the reader taps play (click-to-load); a failed sign keeps the play button.
  */
 @Component({
   selector: 'okr-uhu-library-entry-page',
@@ -62,7 +63,8 @@ import { UHU_LIBRARY_URL, UhuLibraryStore } from './uhu-library.store';
           </ion-note>
         }
         <okr-uhu-library-entry-view [entry]="entry" [i18n]="store.i18n" [topicLabels]="store.topicLabelMap()" [isStale]="store.isStale(entry)"
-          [average]="store.average(entry)" [ratings]="ratings()" (reportRating)="store.reportRating($event)" />
+          [average]="store.average(entry)" [ratings]="ratings()" (reportRating)="store.reportRating($event)"
+          [uploadedVideo]="signedVideo()" [videoLoading]="videoLoading()" [videoFailed]="videoFailed()" (loadVideo)="loadVideo(entry)" />
         <ion-card>
           <ion-card-content class="actions">
             @if (isAuthor()) {
@@ -150,6 +152,17 @@ export class UhuLibraryEntryPage {
     return entry ? (this.store.readerStates()[entry.okey] ?? this.readerStateResource.value()) : undefined;
   });
 
+  /** the signed playback of the uploaded video; dropped when the entry's video changes */
+  protected readonly signedVideo = linkedSignal<string | undefined, UhuSignedVideo | undefined>({
+    source: () => this.entry()?.videoDocumentKey,
+    computation: () => undefined,
+  });
+  protected readonly videoLoading = signal(false);
+  protected readonly videoFailed = linkedSignal<string | undefined, boolean>({
+    source: () => this.entry()?.videoDocumentKey,
+    computation: () => false,
+  });
+
   protected readonly stateLabel = computed(() => {
     const entry = this.entry();
     return entry ? uhuEntryStatusLabel(this.store.i18n, entry) : '';
@@ -159,6 +172,20 @@ export class UhuLibraryEntryPage {
     const entry = this.entry();
     return entry ? uhuEntryStatus(entry) : 'draft';
   });
+
+  /** The reader tapped play: sign the uploaded video now; a failure shows the notice and leaves play for a retry. */
+  protected async loadVideo(entry: UhuLibraryEntryModel): Promise<void> {
+    if (this.videoLoading()) return;
+    this.videoLoading.set(true);
+    this.videoFailed.set(false);
+    try {
+      const video = await this.store.signVideo(entry);
+      this.signedVideo.set(video);
+      this.videoFailed.set(!video);
+    } finally {
+      this.videoLoading.set(false);
+    }
+  }
 
   protected async archive(): Promise<void> {
     const entry = this.entry();
