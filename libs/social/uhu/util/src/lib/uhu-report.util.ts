@@ -50,3 +50,30 @@ export function monthLabel(month: string): string {
   const [year, mm] = month.split('-');
   return year && mm ? `${mm}.${year}` : month;
 }
+
+/** The person of a helper profile key: `<personKey>` (1LS) or `<tenantId>.<personKey>` (2LS). */
+export function uhuHelperKeyPersonKey(helperKey: string): string {
+  const dot = helperKey.lastIndexOf('.');
+  return dot < 0 ? helperKey : helperKey.slice(dot + 1);
+}
+
+/**
+ * The persons a reported target is about, as far as the target document itself tells (spec 1.188, ruling R6:
+ * nobody moderates a report about themselves, except the operator). Helper: its person; request: helper and
+ * requester; entry: its author; rating: the rated helper. A rating of a library entry names only `entryKey`, so
+ * its author has to be read from the entry (`moderateUhu` does that).
+ */
+export function uhuReportTargetPersonKeys(target: UhuReportTarget, doc: Partial<UhuReportTargetDoc> | undefined): string[] {
+  if (!doc) return [];
+  let keys: (string | undefined)[];
+  switch (target) {
+    case 'helper': keys = [(doc as Partial<UhuHelperModel>).personKey]; break;
+    case 'request': keys = [(doc as Partial<UhuRequestModel>).helperPersonKey, (doc as Partial<UhuRequestModel>).requesterPersonKey]; break;
+    case 'entry': keys = [(doc as Partial<UhuLibraryEntryModel>).authorPersonKey]; break;
+    default: {
+      const helperKey = (doc as Partial<UhuRatingModel>).helperKey;
+      keys = [helperKey ? uhuHelperKeyPersonKey(helperKey) : ''];
+    }
+  }
+  return keys.filter((k): k is string => typeof k === 'string' && k !== '');
+}

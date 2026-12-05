@@ -111,6 +111,8 @@
     "rated": "Gracias por tu valoración. Aparecerá en los próximos días.",
     "submitted": "Enviado para revisión",
     "approved": "Aportación aprobada",
+    "changed": "La aportación ha cambiado mientras tanto. Vuelve a leerla antes de aprobarla.",
+    "own_target": "Este aviso trata sobre ti. Otra persona de la moderación se encargará.",
     "rejected": "Aportación devuelta",
     "moderator_added": "Añadido a la moderación",
     "moderator_removed": "Quitado de la moderación",

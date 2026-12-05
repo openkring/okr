@@ -84,8 +84,11 @@ export class UhuCallablesService {
     return this.call('getUhuEntryState', { key });
   }
 
-  /** Moderator: approve an entry in review (published) or return it (draft + `note`, up to `UHU_REVIEW_NOTE_MAX`). */
-  public reviewEntry(input: { key: string; action: 'approve' | 'reject'; note?: string }): Promise<{ ok: boolean }> {
+  /**
+   * Moderator: approve an entry in review (published) or return it (draft + `note`, up to `UHU_REVIEW_NOTE_MAX`).
+   * Approve carries `fingerprint` (`uhuEntryFingerprint` of the version the moderator read); a changed entry is refused.
+   */
+  public reviewEntry(input: { key: string; action: 'approve' | 'reject'; note?: string; fingerprint?: string }): Promise<{ ok: boolean }> {
     return this.call('reviewUhuEntry', input);
   }
 

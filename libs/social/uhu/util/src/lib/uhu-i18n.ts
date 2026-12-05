@@ -198,6 +198,8 @@ export const UHU_I18N_KEYS = {
   validation_review_note_too_long: PFX + 'validation.reviewNoteTooLong',
   notice_submitted: PFX + 'notice.submitted',
   notice_approved: PFX + 'notice.approved',
+  notice_changed: PFX + 'notice.changed',
+  notice_own_target: PFX + 'notice.own_target',
   notice_rejected: PFX + 'notice.rejected',
   notice_moderator_added: PFX + 'notice.moderator_added',
   notice_moderator_removed: PFX + 'notice.moderator_removed',

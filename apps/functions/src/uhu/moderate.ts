@@ -8,8 +8,9 @@
 // another target is refused. An already resolved report is a no-op.
 // A library entry (target 'entry', phase B) is hidden by `state: 'hidden'`, not archived: the author can still
 // see it, cannot set it back to published (rules), and its thanks / rating counters stay untouched.
-// Authorization is `checkUhuModerator` only — no `requireUhuCaller`: moderation must not depend on the
-// caller's tenant enabling UHU or on a personKey.
+// Authorization is `checkUhuModeratorCaller` only — no `requireUhuCaller`: moderation must not depend on the
+// caller's tenant enabling UHU or on a personKey. A volunteer moderator is refused (`ownTarget`) on a report about
+// themselves (`uhuReportTargetPersonKeys`); the operator is not.
 
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -18,8 +19,10 @@ import {
   UhuHelperCollection, UhuLibraryCollection, UhuRatingCollection, UhuReportCollection, UhuRequestCollection, type UhuReportTarget,
 } from '@okr/shared-models';
 
+import { uhuReportTargetPersonKeys } from '@okr/social-uhu-util';
+
 import { checkRateLimit } from '../matrix-simple/shared';
-import { checkUhuModerator, readKey, REGION } from './shared';
+import { checkUhuModeratorCaller, readKey, REGION } from './shared';
 
 const FN = 'moderateUhu';
 const COLLECTION_OF: Record<UhuReportTarget, string> = {
@@ -30,8 +33,8 @@ const COLLECTION_OF: Record<UhuReportTarget, string> = {
 };
 
 export async function handleModerateUhu(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
-  const uid = await checkUhuModerator(request, FN);
-  checkRateLimit(uid, FN, 30);
+  const caller = await checkUhuModeratorCaller(request, FN);
+  checkRateLimit(caller.uid, FN, 30);
 
   const data = (request.data ?? {}) as Record<string, unknown>;
   const reportKey = readKey(data['reportKey'], 'reportKey');
@@ -50,9 +53,22 @@ export async function handleModerateUhu(request: CallableRequest<Record<string, 
     }
     if (report['state'] === 'resolved') return;
 
-    if (action === 'hide' && COLLECTION_OF[target] && targetKey && !targetKey.includes('/')) {
-      const targetRef = db.collection(COLLECTION_OF[target]).doc(targetKey);
-      const targetDoc = (await tx.get(targetRef)).data();
+    const targetRef = COLLECTION_OF[target] && targetKey && !targetKey.includes('/')
+      ? db.collection(COLLECTION_OF[target]).doc(targetKey) : undefined;
+    const targetDoc = targetRef ? (await tx.get(targetRef)).data() : undefined;
+    // a volunteer moderator never resolves a report about themselves (ruling R6, like reviewUhuEntry's ownEntry);
+    // the operator may. A rating of a library entry is about the entry's author.
+    if (!caller.isOperator && caller.personKey) {
+      const involved = uhuReportTargetPersonKeys(target, targetDoc);
+      const ratedEntryKey = target === 'rating' ? String(targetDoc?.['entryKey'] ?? '') : '';
+      if (ratedEntryKey && !ratedEntryKey.includes('/')) {
+        const author = (await tx.get(db.collection(UhuLibraryCollection).doc(ratedEntryKey))).data()?.['authorPersonKey'];
+        if (typeof author === 'string') involved.push(author);
+      }
+      if (involved.includes(caller.personKey)) throw new HttpsError('failed-precondition', 'ownTarget');
+    }
+
+    if (action === 'hide' && targetRef) {
       if (target === 'entry') {
         if (targetDoc && targetDoc['state'] !== 'hidden') tx.update(targetRef, { state: 'hidden' });
       } else if (targetDoc && targetDoc['isArchived'] !== true) {

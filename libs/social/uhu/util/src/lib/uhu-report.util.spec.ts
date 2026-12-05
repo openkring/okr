@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UhuHelperModel, UhuLibraryEntryModel, UhuRatingModel, UhuRequestModel } from '@okr/shared-models';
-import { describeReportTarget } from './uhu-report.util';
+import { describeReportTarget, uhuHelperKeyPersonKey, uhuReportTargetPersonKeys } from './uhu-report.util';
 
 describe('describeReportTarget (final review item 5)', () => {
   it('shows a profile by its display name and intro', () => {
@@ -31,5 +31,25 @@ describe('describeReportTarget for a library entry', () => {
   it('marks a hidden entry', () => {
     const entry = Object.assign(new UhuLibraryEntryModel(), { title: 'X', summary: '', state: 'hidden' });
     expect(describeReportTarget('entry', entry).isHidden).toBe(true);
+  });
+});
+
+describe('uhuReportTargetPersonKeys (ruling R6: no moderating reports about yourself)', () => {
+  it('names the helper person, both request parties, the entry author and the rated helper', () => {
+    expect(uhuReportTargetPersonKeys('helper', { personKey: 'p1' })).toEqual(['p1']);
+    expect(uhuReportTargetPersonKeys('request', { helperPersonKey: 'h', requesterPersonKey: 'r' })).toEqual(['h', 'r']);
+    expect(uhuReportTargetPersonKeys('entry', { authorPersonKey: 'a' })).toEqual(['a']);
+    expect(uhuReportTargetPersonKeys('rating', { helperKey: 'scs.p2', entryKey: '' })).toEqual(['p2']);
+  });
+
+  it('is empty for a missing target and for a rating of an entry (its author is read from the entry)', () => {
+    expect(uhuReportTargetPersonKeys('helper', undefined)).toEqual([]);
+    expect(uhuReportTargetPersonKeys('rating', { helperKey: '', entryKey: 'e1' })).toEqual([]);
+    expect(uhuReportTargetPersonKeys('request', { helperPersonKey: '', requesterPersonKey: 'r' })).toEqual(['r']);
+  });
+
+  it('reads the person from a 1LS and a 2LS helper key', () => {
+    expect(uhuHelperKeyPersonKey('p1')).toBe('p1');
+    expect(uhuHelperKeyPersonKey('scs.p1')).toBe('p1');
   });
 });

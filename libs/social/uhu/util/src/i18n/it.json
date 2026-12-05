@@ -111,6 +111,8 @@
     "rated": "Grazie per la valutazione. Apparirà nei prossimi giorni.",
     "submitted": "Inviato per la verifica",
     "approved": "Contributo approvato",
+    "changed": "Il contributo è stato modificato nel frattempo. Rileggilo prima di approvarlo.",
+    "own_target": "Questa segnalazione riguarda te. Se ne occuperà un'altra persona della moderazione.",
     "rejected": "Contributo restituito",
     "moderator_added": "Aggiunto alla moderazione",
     "moderator_removed": "Tolto dalla moderazione",

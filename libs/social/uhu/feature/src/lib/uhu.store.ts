@@ -16,7 +16,7 @@ import {
   UhuCallablesService, UhuHelperService, UhuLibraryService, UhuModeratorView, UhuRatingService, UhuReportService, UhuRequestService,
 } from '@okr/social-uhu-data-access';
 import {
-  checkSendRequest, defaultDisplayName, describeReportTarget, getUhuRequestActions, isUhuEnabled, newHelperProfile, normalizeLibraryEntry, sortHelpers, UHU_I18N_KEYS, UHU_TOPICS_CATEGORY,
+  checkSendRequest, defaultDisplayName, describeReportTarget, uhuEntryFingerprint, uhuReportTargetPersonKeys, getUhuRequestActions, isUhuEnabled, newHelperProfile, normalizeLibraryEntry, sortHelpers, UHU_I18N_KEYS, UHU_TOPICS_CATEGORY,
   UHU_REVIEW_NOTE_MAX, UhuI18n, UhuReportTargetView, UhuRequestAction, UhuSendCheck,
 } from '@okr/social-uhu-util';
 // The modals of the ui lib inject no store, so a static import is safe. The one host modal of this lib is loaded
@@ -112,6 +112,15 @@ export function pruneChannels(preferred: UhuChannel[], offered: UhuChannel[]): U
  * The modals of `social-uhu-ui` inject nothing of this store, so they are imported statically. The host modal of
  * this lib (`UhuHelperProfileModal`) is loaded with `await import()`.
  */
+/** What the moderation page holds per report: the view plus the persons the target is about. */
+type UhuReportTargetEntry = UhuReportTargetView & { personKeys: string[] };
+
+/** The reason of a callable's `failed-precondition` refusal (its message, e.g. 'changed', 'ownTarget'), else ''. */
+function refusalOf(error: unknown): string {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  return typeof e?.code === 'string' && e.code.endsWith('failed-precondition') && typeof e.message === 'string' ? e.message : '';
+}
+
 export const UhuStore = signalStore(
   withState(initialState),
 
@@ -226,10 +235,10 @@ export const UhuStore = signalStore(
         reports: (store.openReportsResource.value() ?? []).map((r) => ({ okey: r.okey, target: r.target, targetKey: r.targetKey })),
       })),
       stream: ({ params }) => {
-        if (params.reports.length === 0) return of({} as Record<string, UhuReportTargetView>);
+        if (params.reports.length === 0) return of({} as Record<string, UhuReportTargetEntry>);
         return combineLatest(params.reports.map((r) => store.reportService.readTarget(r.target, r.targetKey).pipe(
-          map((doc) => [r.okey, describeReportTarget(r.target, doc)] as const)))).pipe(
-          map((pairs) => Object.fromEntries(pairs) as Record<string, UhuReportTargetView>));
+          map((doc) => [r.okey, { ...describeReportTarget(r.target, doc), personKeys: uhuReportTargetPersonKeys(r.target, doc) }] as const)))).pipe(
+          map((pairs) => Object.fromEntries(pairs) as Record<string, UhuReportTargetEntry>));
       },
     }),
   })),
@@ -280,7 +289,14 @@ export const UhuStore = signalStore(
       requestsOfSegment,
       requestGroups,
       openAsRequesterCount: computed(() => asRequester().filter((r) => r.state === 'requested' || r.state === 'accepted').length),
-      openReports: computed(() => store.openReportsResource.value() ?? []),
+      /** open reports; a volunteer moderator does not see those about themselves (ruling R6), the operator sees all */
+      openReports: computed(() => {
+        const reports = store.openReportsResource.value() ?? [];
+        const me = store.personKey();
+        if (store.isOperator() || !me) return reports;
+        const targets = store.reportTargetsResource.value() ?? {};
+        return reports.filter((r) => !(targets[r.okey]?.personKeys ?? []).includes(me));
+      }),
       reviewQueue: computed(() => (store.reviewQueueResource.value() ?? []).map(normalizeLibraryEntry)),
       /** the 1LS helpers, for the operator's moderator picker and partner marks (paused profiles included) */
       operatorHelpers: computed(() => store.operatorHelpersResource.value() ?? []),
@@ -593,8 +609,9 @@ export const UhuStore = signalStore(
           } else {
             await toastError();
           }
-        } catch {
-          await toastError();
+        } catch (error) {
+          if (refusalOf(error) === 'ownTarget') await toast(store.i18n.notice_own_target());
+          else await toastError();
         }
       },
 
@@ -602,10 +619,12 @@ export const UhuStore = signalStore(
       async approve(entry: UhuLibraryEntryModel): Promise<void> {
         if (!store.isModerator()) return;
         try {
-          const result = await store.callables.reviewEntry({ key: entry.okey, action: 'approve' });
+          const fingerprint = await uhuEntryFingerprint(entry);
+          const result = await store.callables.reviewEntry({ key: entry.okey, action: 'approve', fingerprint });
           if (result.ok) { await toast(store.i18n.notice_approved()); reload(); } else { await toastError(); }
-        } catch {
-          await toastError();
+        } catch (error) {
+          if (refusalOf(error) === 'changed') { await toast(store.i18n.notice_changed()); reload(); }
+          else await toastError();
         }
       },
 

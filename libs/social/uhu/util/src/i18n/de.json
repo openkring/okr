@@ -111,6 +111,8 @@
     "rated": "Danke für deine Bewertung. Sie erscheint in den nächsten Tagen.",
     "submitted": "Zur Prüfung eingereicht",
     "approved": "Beitrag freigegeben",
+    "changed": "Der Beitrag wurde inzwischen geändert. Lies ihn bitte noch einmal, bevor du ihn freigibst.",
+    "own_target": "Diese Meldung betrifft dich selbst. Eine andere Person aus der Moderation kümmert sich darum.",
     "rejected": "Beitrag zurückgegeben",
     "moderator_added": "Zur Moderation hinzugefügt",
     "moderator_removed": "Aus der Moderation entfernt",

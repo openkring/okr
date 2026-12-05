@@ -39,6 +39,20 @@ const seed = (): Store => ({
   'uhu-reports/rep4': { tenants: ['uhu'], target: 'entry', targetKey: 'e1', state: 'open' },
   'uhu-ratings/rt2': { tenants: ['uhu'], helperKey: '', entryKey: 'e1', stars: 1, isArchived: false },
   'uhu-reports/rep5': { tenants: ['uhu'], target: 'rating', targetKey: 'rt2', state: 'open' },
+  // reports about the moderator `mod` (person modP) and about the operator `opP`
+  'users/opP': { tenants: ['bka'], personKey: 'opP', roles: { admin: true } },
+  'uhu-helpers/scs.modP': { tenants: ['scs'], personKey: 'modP', ratingCount: 1, ratingSum: 1, isArchived: false },
+  'uhu-reports/own1': { tenants: ['uhu'], target: 'helper', targetKey: 'scs.modP', state: 'open' },
+  'uhu-requests/rq1': { tenants: ['uhu'], helperPersonKey: 'helperP', requesterPersonKey: 'modP', isArchived: false },
+  'uhu-reports/own2': { tenants: ['uhu'], target: 'request', targetKey: 'rq1', state: 'open' },
+  'uhu-ratings/rt3': { tenants: ['uhu'], helperKey: 'scs.modP', entryKey: '', stars: 1, isArchived: false },
+  'uhu-reports/own3': { tenants: ['uhu'], target: 'rating', targetKey: 'rt3', state: 'open' },
+  'uhu-library/e9': { tenants: ['uhu'], state: 'published', authorPersonKey: 'modP', isArchived: false, ratingCount: 1, ratingSum: 1 },
+  'uhu-reports/own4': { tenants: ['uhu'], target: 'entry', targetKey: 'e9', state: 'open' },
+  'uhu-ratings/rt4': { tenants: ['uhu'], helperKey: '', entryKey: 'e9', stars: 1, isArchived: false },
+  'uhu-reports/own5': { tenants: ['uhu'], target: 'rating', targetKey: 'rt4', state: 'open' },
+  'uhu-helpers/opP': { tenants: ['uhu'], personKey: 'opP', isArchived: false },
+  'uhu-reports/opOwn': { tenants: ['uhu'], target: 'helper', targetKey: 'opP', state: 'open' },
 });
 const moderate = (uid: string, data: Record<string, unknown>) => handleModerateUhu({ auth: { uid }, data } as never);
 
@@ -109,5 +123,20 @@ describe('moderateUhu', () => {
     expect(store['uhu-ratings/rt2']['isArchived']).toBe(true);
     expect(store['uhu-library/e1']).toMatchObject({ ratingCount: 2, ratingSum: 11 });
     expect(store['uhu-helpers/helperP']).toMatchObject({ ratingCount: 3, ratingSum: 12 });
+  });
+
+  describe('no moderating a report about yourself (ruling R6)', () => {
+    it.each(['own1', 'own2', 'own3', 'own4', 'own5'])('refuses a volunteer moderator on %s, for hide and dismiss, and changes nothing', async (reportKey) => {
+      const before = JSON.stringify(store);
+      expect((await refusal(moderate('mod', { reportKey, action: 'hide' }))).code).toBe('failed-precondition');
+      expect((await refusal(moderate('mod', { reportKey, action: 'dismiss' }))).code).toBe('failed-precondition');
+      expect(JSON.stringify(store)).toBe(before);
+    });
+
+    it('lets the operator resolve a report about themselves, and another moderator one about a moderator', async () => {
+      expect(await moderate('opP', { reportKey: 'opOwn', action: 'dismiss' })).toEqual({ ok: true });
+      expect(await moderate('op', { reportKey: 'own1', action: 'hide' })).toEqual({ ok: true });
+      expect(store['uhu-helpers/scs.modP']['isArchived']).toBe(true);
+    });
   });
 });

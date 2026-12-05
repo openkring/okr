@@ -66,11 +66,6 @@ export async function checkUhuModeratorCaller(request: Pick<CallableRequest, 'au
   return { uid, personKey: typeof user?.['personKey'] === 'string' ? user['personKey'] : '', isOperator: isOperatorUserData(user) };
 }
 
-/** Authorizes a moderator callable (moderateUhu): returns the uid. */
-export async function checkUhuModerator(request: Pick<CallableRequest, 'auth'>, fn: string): Promise<string> {
-  return (await checkUhuModeratorCaller(request, fn)).uid;
-}
-
 /** The authenticated uid, or `unauthenticated`. */
 export function requireAuthUid(request: { auth?: { uid?: string } }): string {
   const uid = request.auth?.uid;

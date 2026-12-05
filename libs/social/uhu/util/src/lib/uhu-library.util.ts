@@ -147,3 +147,23 @@ export function selectSectionEntries(entries: UhuLibraryEntryModel[], options: U
   const ofTopics = topics.length === 0 ? entries : entries.filter((e) => (e.topicKeys ?? []).some((t) => topics.includes(t)));
   return sortEntries(ofTopics, options.sort === 'best' ? 'best' : 'newest').slice(0, clampSectionMax(options.max));
 }
+
+/** The fields of a library entry a moderator reviews: what readers would see once it is published. */
+export type UhuEntryContent = Pick<UhuLibraryEntryModel,
+  'kind' | 'title' | 'summary' | 'body' | 'videoUrl' | 'videoDocumentKey' | 'topicKeys' | 'language' | 'tags' | 'authorName' | 'allowKringReuse'>;
+
+/**
+ * SHA-256 (hex) of the reviewed content of an entry (spec 1.188 Q2). The moderation page sends the fingerprint of
+ * the version the moderator read; `reviewUhuEntry` approves only when the stored entry still has it, so an author
+ * cannot swap the text between the moderator's reading and the approval. Missing fields count as their defaults.
+ * Uses Web Crypto (`globalThis.crypto.subtle`), available in browsers and Node 20+.
+ */
+export async function uhuEntryFingerprint(entry: Partial<UhuEntryContent>): Promise<string> {
+  const content = JSON.stringify([
+    entry.kind ?? 'guide', entry.title ?? '', entry.summary ?? '', entry.body ?? '', entry.videoUrl ?? '',
+    entry.videoDocumentKey ?? '', entry.topicKeys ?? [], entry.language ?? 'de', entry.tags ?? '',
+    entry.authorName ?? '', entry.allowKringReuse === true,
+  ]);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}

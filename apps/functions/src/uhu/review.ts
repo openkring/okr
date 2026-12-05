@@ -3,7 +3,9 @@
 // reviewUhuEntry (spec 1.188, owner decision Q2): a moderator approves or returns an entry the author submitted
 // for review. Approve is the ONLY place that sets `published` / `publishedAt` (the rules forbid clients both);
 // reject sets `draft` + `reviewNote` (≤ 500). Only a non-archived entry in `review` may be reviewed, and not by
-// its own author unless that is the operator (`ownEntry`). One transaction; the
+// its own author unless that is the operator (`ownEntry`). Approve carries `fingerprint`, the
+// `uhuEntryFingerprint` of the version the moderator read: an entry whose content changed since is refused
+// (`changed`), so an author cannot swap the text between reading and approval. One transaction; the
 // author's push comes after the commit and is best effort.
 
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
@@ -11,7 +13,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { UhuLibraryCollection } from '@okr/shared-models';
-import { UHU_REVIEW_NOTE_MAX } from '@okr/social-uhu-util';
+import { UHU_REVIEW_NOTE_MAX, uhuEntryFingerprint } from '@okr/social-uhu-util';
 
 import { checkRateLimit } from '../matrix-simple/shared';
 import { pushToPersons } from '../srv/push';
@@ -28,6 +30,7 @@ export async function handleReviewUhuEntry(request: CallableRequest<Record<strin
   const action = data['action'];
   if (action !== 'approve' && action !== 'reject') throw new HttpsError('invalid-argument', 'action must be approve or reject');
   const note = action === 'reject' ? readText(data['note'], 'note', { max: UHU_REVIEW_NOTE_MAX }).trim() : '';
+  const seen = action === 'approve' ? readText(data['fingerprint'], 'fingerprint', { min: 64, max: 64, required: true }) : '';
 
   const db = getFirestore();
   const ref = db.collection(UhuLibraryCollection).doc(key);
@@ -39,6 +42,7 @@ export async function handleReviewUhuEntry(request: CallableRequest<Record<strin
     if (e['isArchived'] === true) throw new HttpsError('failed-precondition', 'notInReview');
     // a volunteer moderator never reviews their own entry (ruling R6); the operator may
     if (!caller.isOperator && caller.personKey && e['authorPersonKey'] === caller.personKey) throw new HttpsError('failed-precondition', 'ownEntry');
+    if (action === 'approve' && (await uhuEntryFingerprint(e)) !== seen) throw new HttpsError('failed-precondition', 'changed');
     if (action === 'approve') tx.update(ref, { state: 'published', publishedAt: zurichStoreDateTime(), reviewNote: '' });
     else tx.update(ref, { state: 'draft', reviewNote: note });
     return e;

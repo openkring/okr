@@ -111,6 +111,8 @@
     "rated": "Thank you for your rating. It will appear in the next few days.",
     "submitted": "Submitted for review",
     "approved": "Post approved",
+    "changed": "The post has changed in the meantime. Please read it again before you approve it.",
+    "own_target": "This report is about you. Someone else from the moderation team will handle it.",
     "rejected": "Post returned",
     "moderator_added": "Added to moderation",
     "moderator_removed": "Removed from moderation",

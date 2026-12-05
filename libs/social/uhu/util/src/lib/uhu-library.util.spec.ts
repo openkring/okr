@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UhuHelperModel, UhuLibraryEntryModel } from '@okr/shared-models';
-import { canSubmitEntry, normalizeLibraryEntry, uhuEntryStatus, uhuEntryStatusLabel, UhuEntryStatusLabels, clampSectionMax, getUhuLibraryEntryPath, entryAverage, filterEntries, isEntryStale, kringMinor, selectSectionEntries, sortEntries, UHU_LIBRARY_SECTION_MAX_DEFAULT, UHU_LIBRARY_SECTION_MAX_LIMIT } from './uhu-library.util';
+import { canSubmitEntry, normalizeLibraryEntry, uhuEntryStatus, uhuEntryStatusLabel, UhuEntryStatusLabels, clampSectionMax, getUhuLibraryEntryPath, entryAverage, filterEntries, isEntryStale, kringMinor, selectSectionEntries, sortEntries, UHU_LIBRARY_SECTION_MAX_DEFAULT, UHU_LIBRARY_SECTION_MAX_LIMIT, uhuEntryFingerprint } from './uhu-library.util';
 
 function entry(over: Partial<UhuLibraryEntryModel>): UhuLibraryEntryModel {
   return Object.assign(new UhuLibraryEntryModel(), over);
@@ -168,5 +168,30 @@ describe('normalizeLibraryEntry', () => {
     expect(e.reviewNote).toBe('');
     expect(e.ratingCount).toBe(0);
     expect(e.state).toBe('review');
+  });
+});
+
+describe('uhuEntryFingerprint (spec 1.188 Q2: approve only what the moderator read)', () => {
+  const base = { kind: 'guide' as const, title: 'Rudern', summary: 'Kurz', body: '<p>Text</p>', topicKeys: ['t1'] };
+
+  it('is a stable 64-character hex digest, the same for missing fields and their defaults', async () => {
+    const fp = await uhuEntryFingerprint(base);
+    expect(fp).toMatch(/^[0-9a-f]{64}$/);
+    expect(await uhuEntryFingerprint({ ...base })).toBe(fp);
+    expect(await uhuEntryFingerprint({ ...base, videoUrl: '', language: 'de', allowKringReuse: false })).toBe(fp);
+  });
+
+  it('changes with any reviewed field', async () => {
+    const fp = await uhuEntryFingerprint(base);
+    for (const change of [{ title: 'X' }, { summary: 'X' }, { body: '<p>X</p>' }, { videoUrl: 'https://x' },
+      { videoDocumentKey: 'd' }, { topicKeys: ['t2'] }, { language: 'fr' }, { tags: 'a' }, { authorName: 'B' },
+      { allowKringReuse: true }, { kind: 'video' as const }]) {
+      expect(await uhuEntryFingerprint({ ...base, ...change })).not.toBe(fp);
+    }
+  });
+
+  it('ignores state, counters and stamps', async () => {
+    const fp = await uhuEntryFingerprint(base);
+    expect(await uhuEntryFingerprint({ ...base, ...({ state: 'published', ratingCount: 3, updatedAt: '20261205120000' } as object) })).toBe(fp);
   });
 });
