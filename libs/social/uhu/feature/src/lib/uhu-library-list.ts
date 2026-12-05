@@ -84,7 +84,7 @@ const SORTS: UhuLibrarySort[] = ['newest', 'best'];
           <span class="follow-title">{{ store.i18n.follow_title() }}</span>
           <div class="chips">
             @for (topic of followChips(); track topic.key) {
-              <ion-chip [outline]="!topic.followed" [disabled]="store.followSaving()" (click)="store.toggleFollow(topic.key)">
+              <ion-chip [outline]="!topic.followed" [disabled]="store.followSaving() || !store.followReady()" (click)="store.toggleFollow(topic.key)">
                 @if (topic.followed) {
                   <ion-icon src="{{ 'checkmark' | svgIcon }}" />
                 }

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { of } from 'rxjs';
 import {
@@ -152,14 +152,25 @@ export class UhuLibraryEntryPage {
     return entry ? (this.store.readerStates()[entry.okey] ?? this.readerStateResource.value()) : undefined;
   });
 
-  /** the signed playback of the uploaded video; dropped when the entry's video changes */
-  protected readonly signedVideo = linkedSignal<string | undefined, UhuSignedVideo | undefined>({
-    source: () => this.entry()?.videoDocumentKey,
+  /**
+   * which video the player state belongs to: entry key + stored path. A string, so a re-emitted snapshot of the same
+   * entry (thanks, ratings) does not reset the player; only another entry or another video does.
+   */
+  private readonly videoIdentity = computed(() => {
+    const entry = this.entry();
+    return entry ? `${entry.okey}|${entry.videoDocumentKey ?? ''}` : '';
+  });
+  /** the signed playback of the uploaded video; dropped when the entry or its video changes */
+  protected readonly signedVideo = linkedSignal<string, UhuSignedVideo | undefined>({
+    source: this.videoIdentity,
     computation: () => undefined,
   });
-  protected readonly videoLoading = signal(false);
-  protected readonly videoFailed = linkedSignal<string | undefined, boolean>({
-    source: () => this.entry()?.videoDocumentKey,
+  protected readonly videoLoading = linkedSignal<string, boolean>({
+    source: this.videoIdentity,
+    computation: () => false,
+  });
+  protected readonly videoFailed = linkedSignal<string, boolean>({
+    source: this.videoIdentity,
     computation: () => false,
   });
 
@@ -176,15 +187,15 @@ export class UhuLibraryEntryPage {
   /** The reader tapped play: sign the uploaded video now; a failure shows the notice and leaves play for a retry. */
   protected async loadVideo(entry: UhuLibraryEntryModel): Promise<void> {
     if (this.videoLoading()) return;
+    const identity = this.videoIdentity();
     this.videoLoading.set(true);
     this.videoFailed.set(false);
-    try {
-      const video = await this.store.signVideo(entry);
-      this.signedVideo.set(video);
-      this.videoFailed.set(!video);
-    } finally {
-      this.videoLoading.set(false);
-    }
+    const video = await this.store.signVideo(entry);
+    // the entry or its video changed while signing: that answer belongs to the old video, and the state was reset
+    if (this.videoIdentity() !== identity) return;
+    this.signedVideo.set(video);
+    this.videoFailed.set(!video);
+    this.videoLoading.set(false);
   }
 
   protected async archive(): Promise<void> {

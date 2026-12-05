@@ -181,6 +181,14 @@ export const UhuLibraryStore = signalStore(
       visibleEntries,
       canSubmit: computed(() => store.enabled() && canSubmitEntry(ownHelper())),
       followedTopicKeys: computed(() => store.followResource.value()?.topicKeys ?? []),
+      /**
+       * the follow document has been read: before that (or after a failed read) an empty list is unknown, not «none»,
+       * and a save would replace the stored topics with the one tapped
+       */
+      followReady: computed(() => {
+        const status = store.followResource.status();
+        return (status === 'resolved' || status === 'local') && !!store.personKey();
+      }),
       isLoading: computed(() => {
         const res = store.segment() === 'mine' ? store.mineResource : store.publishedResource;
         return res.isLoading() && res.value() === undefined;
@@ -335,7 +343,7 @@ export const UhuLibraryStore = signalStore(
        */
       async toggleFollow(topicKey: string): Promise<void> {
         const personKey = store.personKey();
-        if (!store.enabled() || !personKey || !topicKey || store.followSaving()) return;
+        if (!store.enabled() || !personKey || !topicKey || store.followSaving() || !store.followReady()) return;
         const topicKeys = toggleFollowTopic(store.followedTopicKeys(), topicKey);
         if (topicKeys.length > UHU_FOLLOW_TOPICS_MAX) return;
         patchState(store, { followSaving: true });
