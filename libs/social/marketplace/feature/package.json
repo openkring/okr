@@ -26,6 +26,7 @@
     "@okr/social-marketplace-ui": "*",
     "@okr/social-marketplace-util": "*",
     "@okr/subject-group-util": "*",
+    "@okr/subject-person-data-access": "*",
     "@okr/subject-person-feature": "*"
   }
 }

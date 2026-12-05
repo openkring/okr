@@ -38,6 +38,7 @@
     { "path": "../ui/tsconfig.lib.json" },
     { "path": "../util/tsconfig.lib.json" },
     { "path": "../../../subject/group/util/tsconfig.lib.json" },
+    { "path": "../../../subject/person/data-access/tsconfig.lib.json" },
     { "path": "../../../subject/person/feature/tsconfig.lib.json" }
   ]
 }

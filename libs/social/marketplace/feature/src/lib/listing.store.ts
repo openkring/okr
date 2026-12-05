@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ModalController } from '@ionic/angular';
@@ -8,7 +8,8 @@ import { combineLatest, map, Observable, of } from 'rxjs';
 import { DocumentService } from '@okr/content-document-data-access';
 import { AVATAR_INFO_SHAPE, AvatarInfo, IMAGE_STYLE_SHAPE, ImageConfig, ImageType, ListingModel, PersonModelName } from '@okr/shared-models';
 import { showImageSlider } from '@okr/shared-ui';
-import { navigateByUrl, resourceParams } from '@okr/shared-util-angular';
+import { lazyService, navigateByUrl, resourceParams } from '@okr/shared-util-angular';
+import { hasRole, isPerson } from '@okr/shared-util-core';
 import { ListingService, MarketplaceBoardService } from '@okr/social-marketplace-data-access';
 import { getListingActions } from '@okr/social-marketplace-util';
 
@@ -34,6 +35,8 @@ export const ListingStore = signalStore(
     documentService: inject(DocumentService),
     modalController: inject(ModalController),
     router: inject(Router),
+    // lazy: only an admin who saves the author's person needs it
+    personService: lazyService(inject(Injector), () => import('@okr/subject-person-data-access').then((m) => m.PersonService)),
   })),
   withProps((store) => ({
     appStore: store.actions.appStore,
@@ -120,25 +123,30 @@ export const ListingStore = signalStore(
       await showImageSlider(store.modalController, images, { ...IMAGE_STYLE_SHAPE }, index);
     },
 
-    /** the author's person view (read-only PersonEditModal, as everywhere a person is shown to members) */
+    /** the author's person: read-only for members, editable for member admins (as in the person list) */
     async showAuthor(): Promise<void> {
       const authorKey = store.listing()?.authorKey;
       const person = authorKey ? store.appStore.getPerson(authorKey) : undefined;
       if (!person) return;
+      const currentUser = store.appStore.currentUser();
+      const tenantId = store.appStore.tenantId();
+      const readOnly = !hasRole('memberAdmin', currentUser);
       const { PersonEditModal } = await import('@okr/subject-person-feature');
       const modal = await store.modalController.create({
         component: PersonEditModal,
         componentProps: {
           person,
-          currentUser: store.appStore.currentUser(),
+          currentUser,
           tagModel: PersonModelName,
-          tenantId: store.appStore.tenantId(),
+          tenantId,
           genders: store.appStore.getCategory('gender'),
-          readOnly: true,
+          readOnly,
         },
       });
       await modal.present();
-      await modal.onDidDismiss();
+      const { data, role } = await modal.onDidDismiss();
+      if (readOnly || role !== 'confirm' || !isPerson(data, tenantId)) return;
+      await (await store.personService()).update(data, currentUser);
     },
 
     async showActions(): Promise<void> {
