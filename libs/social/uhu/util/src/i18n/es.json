@@ -147,7 +147,11 @@
     "videoLinkTooLong": "El enlace puede tener como máximo 500 caracteres.",
     "priceFreeOnly": "Las aportaciones de la biblioteca son gratuitas.",
     "reviewNoteTooLong": "El motivo puede tener como máximo 500 caracteres.",
-    "reviewNoteRequired": "Escribe brevemente qué debe cambiar la persona."
+    "reviewNoteRequired": "Escribe brevemente qué debe cambiar la persona.",
+    "videoType": "Elige un vídeo en formato MP4, MOV o WebM.",
+    "videoSize": "El vídeo supera los 200 MB.",
+    "videoMissing": "Introduce un enlace de YouTube o Vimeo, o sube un vídeo.",
+    "videoBoth": "Una contribución tiene un enlace o un vídeo subido, pero no ambos."
   },
   "language": {
     "de": "Alemán",
@@ -262,7 +266,15 @@
     "in_review": "En revisión",
     "rejected": "Devuelto",
     "in_review_hint": "En cuanto alguien de la moderación apruebe tu aportación, aparecerá en la biblioteca.",
-    "rejected_hint": "La moderación te ha devuelto tu aportación. Ajústala y vuelve a enviarla."
+    "rejected_hint": "La moderación te ha devuelto tu aportación. Ajústala y vuelve a enviarla.",
+    "video_upload": "Subir vídeo",
+    "video_upload_hint": "MP4, MOV o WebM, como máximo 200 MB.",
+    "video_save_first": "Guarda primero la contribución como borrador y después podrás subir un vídeo.",
+    "video_uploading": "Subiendo el vídeo …",
+    "video_uploaded": "Vídeo subido",
+    "video_remove": "Quitar vídeo",
+    "video_upload_failed": "No se pudo subir el vídeo. Inténtalo de nuevo.",
+    "video_unavailable": "El vídeo no está disponible en este momento."
   },
   "target_entry": "Aportación",
   "moderation": {
@@ -285,12 +297,18 @@
     "partners": "Marca de socio",
     "partners_hint": "Toca un perfil de ayuda para poner o quitar su socio.",
     "pick_partner": "Elegir socio",
-    "partner_key": "Identificador del socio (déjalo vacío para ningún socio)"
+    "partner_key": "Identificador del socio (déjalo vacío para ningún socio)",
+    "no_partner": "Sin marca de socio",
+    "no_active_partners": "No hay socios activos."
   },
   "helper": {
     "partner": "Socio: {name}"
   },
   "conduct": {
     "no_ads": "Aquí no haces publicidad de ofertas de pago."
+  },
+  "follow": {
+    "title": "Seguir temas",
+    "hint": "Cada lunes recibes un aviso cuando hay contribuciones nuevas en tus temas."
   }
 }

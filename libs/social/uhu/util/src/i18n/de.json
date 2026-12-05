@@ -147,7 +147,11 @@
     "videoLinkTooLong": "Der Link darf höchstens 500 Zeichen lang sein.",
     "priceFreeOnly": "Beiträge sind in der Bibliothek gratis.",
     "reviewNoteTooLong": "Die Begründung darf höchstens 500 Zeichen lang sein.",
-    "reviewNoteRequired": "Schreib kurz, was die Person ändern soll."
+    "reviewNoteRequired": "Schreib kurz, was die Person ändern soll.",
+    "videoType": "Wähle ein Video im Format MP4, MOV oder WebM.",
+    "videoSize": "Das Video ist grösser als 200 MB.",
+    "videoMissing": "Gib einen YouTube- oder Vimeo-Link an oder lade ein Video hoch.",
+    "videoBoth": "Ein Beitrag hat entweder einen Link oder ein hochgeladenes Video."
   },
   "language": {
     "de": "Deutsch",
@@ -262,7 +266,15 @@
     "in_review": "Wird geprüft",
     "rejected": "Zurückgegeben",
     "in_review_hint": "Sobald jemand aus der Moderation deinen Beitrag freigibt, erscheint er in der Bibliothek.",
-    "rejected_hint": "Die Moderation hat deinen Beitrag zurückgegeben. Passe ihn an und reiche ihn wieder ein."
+    "rejected_hint": "Die Moderation hat deinen Beitrag zurückgegeben. Passe ihn an und reiche ihn wieder ein.",
+    "video_upload": "Video hochladen",
+    "video_upload_hint": "MP4, MOV oder WebM, höchstens 200 MB.",
+    "video_save_first": "Speichere den Beitrag zuerst als Entwurf, dann kannst du ein Video hochladen.",
+    "video_uploading": "Video wird hochgeladen …",
+    "video_uploaded": "Video hochgeladen",
+    "video_remove": "Video entfernen",
+    "video_upload_failed": "Das Video konnte nicht hochgeladen werden. Versuch es bitte nochmals.",
+    "video_unavailable": "Das Video ist gerade nicht verfügbar."
   },
   "target_entry": "Beitrag",
   "moderation": {
@@ -285,12 +297,18 @@
     "partners": "Partner-Kennzeichnung",
     "partners_hint": "Tippe auf ein Helferprofil, um den Partner zu setzen oder zu entfernen.",
     "pick_partner": "Partner wählen",
-    "partner_key": "Kennung des Partners (leer lassen für keinen Partner)"
+    "partner_key": "Kennung des Partners (leer lassen für keinen Partner)",
+    "no_partner": "Keine Partnermarkierung",
+    "no_active_partners": "Es gibt keine aktiven Partner."
   },
   "helper": {
     "partner": "Partner: {name}"
   },
   "conduct": {
     "no_ads": "Du wirbst hier nicht für bezahlte Angebote."
+  },
+  "follow": {
+    "title": "Themen folgen",
+    "hint": "Jeden Montag bekommst du eine Mitteilung, wenn es in deinen Themen neue Beiträge gibt."
   }
 }

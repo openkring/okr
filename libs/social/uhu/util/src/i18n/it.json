@@ -147,7 +147,11 @@
     "videoLinkTooLong": "Il link può contenere al massimo 500 caratteri.",
     "priceFreeOnly": "I contributi della biblioteca sono gratuiti.",
     "reviewNoteTooLong": "Il motivo può avere al massimo 500 caratteri.",
-    "reviewNoteRequired": "Scrivi in breve che cosa deve cambiare la persona."
+    "reviewNoteRequired": "Scrivi in breve che cosa deve cambiare la persona.",
+    "videoType": "Scegli un video in formato MP4, MOV o WebM.",
+    "videoSize": "Il video supera i 200 MB.",
+    "videoMissing": "Inserisci un link YouTube o Vimeo, oppure carica un video.",
+    "videoBoth": "Un contributo ha un link oppure un video caricato, non entrambi."
   },
   "language": {
     "de": "Tedesco",
@@ -262,7 +266,15 @@
     "in_review": "In verifica",
     "rejected": "Restituito",
     "in_review_hint": "Non appena qualcuno della moderazione approva il tuo contributo, appare nella biblioteca.",
-    "rejected_hint": "La moderazione ti ha restituito il contributo. Modificalo e invialo di nuovo."
+    "rejected_hint": "La moderazione ti ha restituito il contributo. Modificalo e invialo di nuovo.",
+    "video_upload": "Carica video",
+    "video_upload_hint": "MP4, MOV o WebM, al massimo 200 MB.",
+    "video_save_first": "Salva prima il contributo come bozza, poi potrai caricare un video.",
+    "video_uploading": "Caricamento del video …",
+    "video_uploaded": "Video caricato",
+    "video_remove": "Rimuovi video",
+    "video_upload_failed": "Non è stato possibile caricare il video. Riprova.",
+    "video_unavailable": "Il video non è disponibile al momento."
   },
   "target_entry": "Contributo",
   "moderation": {
@@ -285,12 +297,18 @@
     "partners": "Indicazione partner",
     "partners_hint": "Tocca un profilo di aiuto per impostare o togliere il partner.",
     "pick_partner": "Scegli il partner",
-    "partner_key": "Identificativo del partner (lascia vuoto per nessun partner)"
+    "partner_key": "Identificativo del partner (lascia vuoto per nessun partner)",
+    "no_partner": "Nessun contrassegno partner",
+    "no_active_partners": "Non ci sono partner attivi."
   },
   "helper": {
     "partner": "Partner: {name}"
   },
   "conduct": {
     "no_ads": "Qui non fai pubblicità a offerte a pagamento."
+  },
+  "follow": {
+    "title": "Segui gli argomenti",
+    "hint": "Ogni lunedì ricevi un messaggio quando ci sono nuovi contributi nei tuoi argomenti."
   }
 }

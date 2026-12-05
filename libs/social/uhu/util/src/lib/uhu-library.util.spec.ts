@@ -190,6 +190,12 @@ describe('uhuEntryFingerprint (spec 1.188 Q2: approve only what the moderator re
     }
   });
 
+  it('fingerprint changes with a new video path', async () => {
+    const a = { ...base, kind: 'video' as const, videoDocumentKey: 'uhu/library/e1/11111111-1111-1111-1111-111111111111.mp4' };
+    const b = { ...a, videoDocumentKey: 'uhu/library/e1/22222222-2222-2222-2222-222222222222.mp4' };
+    expect(await uhuEntryFingerprint(a)).not.toBe(await uhuEntryFingerprint(b));
+  });
+
   it('ignores state, counters and stamps', async () => {
     const fp = await uhuEntryFingerprint(base);
     expect(await uhuEntryFingerprint({ ...base, ...({ state: 'published', ratingCount: 3, updatedAt: '20261205120000' } as object) })).toBe(fp);

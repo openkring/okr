@@ -6,3 +6,5 @@ export * from './lib/uhu-report.util';
 export * from './lib/uhu-maintenance.util';
 export * from './lib/uhu.validations';
 export * from './lib/uhu-library.util';
+export * from './lib/uhu-video.util';
+export * from './lib/uhu-digest.util';

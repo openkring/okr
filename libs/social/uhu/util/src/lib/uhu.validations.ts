@@ -109,12 +109,20 @@ export const uhuLibraryEntryValidations = staticSuite((model: UhuLibraryEntryMod
     // a video entry keeps no body (the store blanks it before save): a leftover from switching the kind never blocks it
     if (model.kind === 'guide') enforce(model.body.length).lessThanOrEquals(UHU_BODY_MAX);
   });
+  test('videoUrl', V + 'videoMissing', () => {
+    // only a video entry needs a source: a hosted link or an uploaded file
+    if (model.kind === 'video') enforce(model.videoUrl !== '' || model.videoDocumentKey !== '').isTruthy();
+  });
+  test('videoUrl', V + 'videoBoth', () => {
+    if (model.kind === 'video') enforce(model.videoUrl !== '' && model.videoDocumentKey !== '').isFalsy();
+  });
   test('videoUrl', V + 'videoLinkInvalid', () => {
-    if (model.kind === 'video') enforce(isHostedVideoLink(model.videoUrl)).isTruthy();
+    // an uploaded video has no link: the link rules apply only while no file is attached
+    if (model.kind === 'video' && model.videoDocumentKey === '') enforce(isHostedVideoLink(model.videoUrl)).isTruthy();
   });
   test('videoUrl', V + 'videoLinkTooLong', () => {
     // a guide keeps no video link (the store blanks it before save): a leftover never blocks it
-    if (model.kind === 'video') enforce(model.videoUrl.length).lessThanOrEquals(UHU_VIDEO_URL_MAX);
+    if (model.kind === 'video' && model.videoDocumentKey === '') enforce(model.videoUrl.length).lessThanOrEquals(UHU_VIDEO_URL_MAX);
   });
   test('reviewNote', V + 'reviewNoteTooLong', () => {
     enforce(model.reviewNote.length).lessThanOrEquals(UHU_REVIEW_NOTE_MAX);

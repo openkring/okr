@@ -99,6 +99,22 @@ describe('uhuLibraryEntryValidations', () => {
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: '' }).hasErrors('videoUrl')).toBe(true);
     expect(uhuLibraryEntryValidations({ ...video, videoUrl: 'video-doc-key-1' }).hasErrors('videoUrl')).toBe(true);
   });
+  it('requires a link or an uploaded video, never both', () => {
+    const doc = 'uhu/library/e1/11111111-1111-1111-1111-111111111111.mp4';
+    const missing = uhuLibraryEntryValidations({ ...video, videoUrl: '', videoDocumentKey: '' });
+    expect(missing.getErrors('videoUrl').some((e) => e.endsWith('videoMissing'))).toBe(true);
+    const both = uhuLibraryEntryValidations({ ...video, videoDocumentKey: doc });
+    expect(both.getErrors('videoUrl').some((e) => e.endsWith('videoBoth'))).toBe(true);
+  });
+  it('accepts an uploaded video without a link', () => {
+    const r = uhuLibraryEntryValidations({ ...video, videoUrl: '', videoDocumentKey: 'uhu/library/e1/11111111-1111-1111-1111-111111111111.mp4' });
+    expect(r.hasErrors()).toBe(false);
+  });
+  it('never applies the video rules to a guide', () => {
+    const r = uhuLibraryEntryValidations({ ...guide, videoUrl: '', videoDocumentKey: '' });
+    expect(r.hasErrors('videoUrl')).toBe(false);
+    expect(uhuLibraryEntryValidations({ ...guide, videoUrl: 'x', videoDocumentKey: 'y' }).hasErrors('videoUrl')).toBe(false);
+  });
   it('caps a video link at the length the rules allow', () => {
     const base = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=';
     const atMax = base + '1'.repeat(UHU_VIDEO_URL_MAX - base.length);

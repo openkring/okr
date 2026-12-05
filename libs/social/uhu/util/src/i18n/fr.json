@@ -147,7 +147,11 @@
     "videoLinkTooLong": "Le lien peut compter 500 caractères au maximum.",
     "priceFreeOnly": "Les contributions de la bibliothèque sont gratuites.",
     "reviewNoteTooLong": "Le motif ne peut pas dépasser 500 caractères.",
-    "reviewNoteRequired": "Écris brièvement ce que la personne doit changer."
+    "reviewNoteRequired": "Écris brièvement ce que la personne doit changer.",
+    "videoType": "Choisis une vidéo au format MP4, MOV ou WebM.",
+    "videoSize": "La vidéo dépasse 200 Mo.",
+    "videoMissing": "Saisis un lien YouTube ou Vimeo, ou téléverse une vidéo.",
+    "videoBoth": "Une contribution a soit un lien, soit une vidéo téléversée."
   },
   "language": {
     "de": "Allemand",
@@ -262,7 +266,15 @@
     "in_review": "En cours de vérification",
     "rejected": "Renvoyé",
     "in_review_hint": "Dès qu'une personne de la modération approuve ta contribution, elle apparaît dans la bibliothèque.",
-    "rejected_hint": "La modération t'a renvoyé ta contribution. Adapte-la et envoie-la à nouveau."
+    "rejected_hint": "La modération t'a renvoyé ta contribution. Adapte-la et envoie-la à nouveau.",
+    "video_upload": "Téléverser une vidéo",
+    "video_upload_hint": "MP4, MOV ou WebM, 200 Mo au maximum.",
+    "video_save_first": "Enregistre d'abord la contribution comme brouillon, puis tu pourras téléverser une vidéo.",
+    "video_uploading": "Téléversement de la vidéo …",
+    "video_uploaded": "Vidéo téléversée",
+    "video_remove": "Supprimer la vidéo",
+    "video_upload_failed": "La vidéo n'a pas pu être téléversée. Essaie encore une fois.",
+    "video_unavailable": "La vidéo n'est pas disponible pour le moment."
   },
   "target_entry": "Contribution",
   "moderation": {
@@ -285,12 +297,18 @@
     "partners": "Mention partenaire",
     "partners_hint": "Touche un profil d'aide pour définir ou retirer son partenaire.",
     "pick_partner": "Choisir le partenaire",
-    "partner_key": "Identifiant du partenaire (laisser vide pour aucun partenaire)"
+    "partner_key": "Identifiant du partenaire (laisser vide pour aucun partenaire)",
+    "no_partner": "Aucune mention de partenaire",
+    "no_active_partners": "Il n'y a aucun partenaire actif."
   },
   "helper": {
     "partner": "Partenaire : {name}"
   },
   "conduct": {
     "no_ads": "Tu ne fais pas ici de publicité pour des offres payantes."
+  },
+  "follow": {
+    "title": "Suivre des thèmes",
+    "hint": "Chaque lundi, tu reçois un message quand il y a de nouvelles contributions dans tes thèmes."
   }
 }

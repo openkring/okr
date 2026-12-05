@@ -147,7 +147,11 @@
     "videoLinkTooLong": "The link can be at most 500 characters long.",
     "priceFreeOnly": "Entries in the library are free.",
     "reviewNoteTooLong": "The reason may have at most 500 characters.",
-    "reviewNoteRequired": "Briefly write what the person should change."
+    "reviewNoteRequired": "Briefly write what the person should change.",
+    "videoType": "Choose a video in MP4, MOV or WebM format.",
+    "videoSize": "The video is larger than 200 MB.",
+    "videoMissing": "Enter a YouTube or Vimeo link or upload a video.",
+    "videoBoth": "A post has either a link or an uploaded video."
   },
   "language": {
     "de": "German",
@@ -262,7 +266,15 @@
     "in_review": "Under review",
     "rejected": "Returned",
     "in_review_hint": "As soon as someone from moderation approves your post, it appears in the library.",
-    "rejected_hint": "Moderation returned your post. Adjust it and submit it again."
+    "rejected_hint": "Moderation returned your post. Adjust it and submit it again.",
+    "video_upload": "Upload video",
+    "video_upload_hint": "MP4, MOV or WebM, up to 200 MB.",
+    "video_save_first": "Save the post as a draft first, then you can upload a video.",
+    "video_uploading": "Uploading video …",
+    "video_uploaded": "Video uploaded",
+    "video_remove": "Remove video",
+    "video_upload_failed": "The video could not be uploaded. Please try again.",
+    "video_unavailable": "The video is not available right now."
   },
   "target_entry": "Entry",
   "moderation": {
@@ -285,12 +297,18 @@
     "partners": "Partner mark",
     "partners_hint": "Tap a helper profile to set or remove its partner.",
     "pick_partner": "Choose partner",
-    "partner_key": "Partner ID (leave empty for no partner)"
+    "partner_key": "Partner ID (leave empty for no partner)",
+    "no_partner": "No partner label",
+    "no_active_partners": "There are no active partners."
   },
   "helper": {
     "partner": "Partner: {name}"
   },
   "conduct": {
     "no_ads": "You don't advertise paid services here."
+  },
+  "follow": {
+    "title": "Follow topics",
+    "hint": "Every Monday you get a message when there are new posts in your topics."
   }
 }
