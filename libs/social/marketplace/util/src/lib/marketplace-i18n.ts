@@ -70,6 +70,8 @@ export const MARKETPLACE_I18N_KEYS = {
   action_reopen: PFX + 'action.reopen',
   action_remove: PFX + 'action.remove',
   action_share_link: PFX + 'action.share_link',
+  action_link_item: PFX + 'action.link_item',
+  action_own_item: PFX + 'action.own_item',
   action_cancel: PFX + 'action.cancel',
   notice_new_for_review: PFX + 'notice.new_for_review',
   notice_approved: PFX + 'notice.approved',

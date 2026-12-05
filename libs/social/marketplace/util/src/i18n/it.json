@@ -91,7 +91,9 @@
     "reopen": "Riapri",
     "remove": "Rimuovi",
     "share_link": "Condividi il link",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "link_item": "Scegli un oggetto dalle risorse",
+    "own_item": "Usa il proprio oggetto"
   },
   "notice": {
     "new_for_review": "Nuovo annuncio da verificare",

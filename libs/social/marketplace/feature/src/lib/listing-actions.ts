@@ -5,18 +5,18 @@ import { combineLatest, firstValueFrom, map, Observable, of } from 'rxjs';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { ChatStatusService } from '@okr/shared-data-access';
-import { AppStore } from '@okr/shared-feature';
+import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { CategoryItemModel, CategoryListModel, DocumentModelName, GroupModel, InquiryModel, ListingDirection, ListingModel, MarketplaceBoardModel } from '@okr/shared-models';
+import { CategoryItemModel, CategoryListModel, DocumentModelName, GroupModel, InquiryModel, LegacyListing, ListingDirection, ListingModel, MarketplaceBoardModel, ResourceModel } from '@okr/shared-models';
 import { AlertService, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, lazyService, navigateByUrl, showToast } from '@okr/shared-util-angular';
 import { chatBlockedAlertMessage, getImgixUrlWithAutoParams, hasRole, isChatBlockedError, sanitizeFileName, zurichStoreDateTime } from '@okr/shared-util-core';
 import { isAdminMember } from '@okr/subject-group-util';
 import { DocumentService } from '@okr/content-document-data-access';
-import { InquiryService, ListingService } from '@okr/social-marketplace-data-access';
+import { InquiryService, ListingService, MarketplaceItemService, newListingKey } from '@okr/social-marketplace-data-access';
 import { InquiryEmailModal, ListingEditModal, resolveMarketplaceI18n } from '@okr/social-marketplace-ui';
 import {
   applyListingAction, canContact, getListingActions, getListingDmDraft, getListingPath, isBoardAdmin, ListingAction,
-  MARKETPLACE_I18N_KEYS, MarketplaceActor, MarketplaceI18n,
+  MARKETPLACE_I18N_KEYS, MarketplaceActor, MarketplaceI18n, newMarketplaceItem,
 } from '@okr/social-marketplace-util';
 
 /** Card thumbnails: the first image of each shown listing, as a square imgix crop. */
@@ -49,6 +49,8 @@ export class ListingActions {
   public readonly appStore = inject(AppStore);
   private readonly listingService = inject(ListingService);
   private readonly inquiryService = inject(InquiryService);
+  private readonly itemService = inject(MarketplaceItemService);
+  private readonly modelSelectService = inject(ModelSelectService);
   private readonly documentService = inject(DocumentService);
   private readonly uploadService = inject(UploadService);
   private readonly modalController = inject(ModalController);
@@ -136,8 +138,17 @@ export class ListingActions {
       const name = action === 'remove' ? 'listing.delete' : `listing.${action}`;
       options.buttons.push(createActionSheetButton(name, this.actionLabel(action, i18n), this.imgixBaseUrl, ACTION_ICONS[action]));
     }
-    if (listing.state === 'open' || listing.state === 'reserved') {
+    // D11: a board admin may show a club resource as the listing's item, or go back to the listing's own item
+    const itemActions = board && this.isBoardAdmin(board) && listing.okey;
+    if (itemActions) {
       if (actions.length > 0) options.buttons.push(createActionSheetDivider());
+      options.buttons.push(createActionSheetButton('listing.linkItem', i18n.action_link_item, this.imgixBaseUrl, 'resource'));
+      if (listing.resourceKey && listing.resourceKey !== listing.okey) {
+        options.buttons.push(createActionSheetButton('listing.ownItem', i18n.action_own_item, this.imgixBaseUrl, 'reload'));
+      }
+    }
+    if (listing.state === 'open' || listing.state === 'reserved') {
+      if (actions.length > 0 || itemActions) options.buttons.push(createActionSheetDivider());
       options.buttons.push(createActionSheetButton('listing.share', i18n.action_share_link, this.imgixBaseUrl, 'link'));
     }
     if (options.buttons.length === 0) return 'cancel';
@@ -151,6 +162,9 @@ export class ListingActions {
     if (chosen === 'listing.share') {
       await this.shareLink(listing);
       return 'share';
+    }
+    if (board && (chosen === 'listing.linkItem' || chosen === 'listing.ownItem')) {
+      return (await this.setItem(listing, board, chosen === 'listing.linkItem')) ? 'edit' : 'cancel';
     }
     const action = (chosen === 'listing.delete' ? 'remove' : chosen.slice('listing.'.length)) as ListingAction;
     if (!board) return 'cancel';
@@ -200,7 +214,22 @@ export class ListingActions {
     listing.authorKey = user.personKey;
     listing.authorName = `${user.firstName} ${user.lastName}`.trim();
     listing.state = 'draft';
-    return this.edit(listing, board);
+    // the okey is chosen now so the listing and its own item (resources/<okey>, D11) share it from the first write
+    listing.okey = newListingKey();
+    listing.resourceKey = listing.okey;
+    return this.edit(listing, board, true);
+  }
+
+  /** Board admin (D11): link a club resource as the listing's item, or reset to the listing's own item. */
+  private async setItem(listing: ListingModel, board: MarketplaceBoardModel, link: boolean): Promise<boolean> {
+    let resourceKey = listing.okey;
+    if (link) {
+      const resource = await this.modelSelectService.selectResource(undefined, this.i18n().action_link_item);
+      if (!resource?.okey) return false;
+      resourceKey = resource.okey;
+    }
+    await this.listingService.update({ ...listing, resourceKey }, board, this.currentUser());
+    return true;
   }
 
   /**
@@ -208,44 +237,70 @@ export class ListingActions {
    * `submitted` on a board with approval (`applyListingAction` submit/publish, which also sets `openedAt`).
    * New pictures are uploaded as DocumentModels with `folderKeys = ['listing.<okey>']` and appended to `imageKeys`.
    */
-  public async edit(listing: ListingModel, board: MarketplaceBoardModel): Promise<boolean> {
+  public async edit(listing: ListingModel, board: MarketplaceBoardModel, isNew = false): Promise<boolean> {
+    // D11: a listing from before items (resourceKey '') gets its own item on this edit, seeded from the legacy properties
+    const prepared: ListingModel = listing.resourceKey ? listing : { ...listing, resourceKey: listing.okey };
+    const { item, linkedItem } = await this.itemsOf(prepared, isNew);
     const modal = await this.modalController.create({
       component: ListingEditModal,
       componentProps: {
-        listing,
+        listing: prepared,
+        item,
+        linkedItem,
         board,
         categories: this.categoriesOf(board),
         imageUrls: await this.imageUrlsOf(listing.imageKeys ?? []),
       },
     });
     await modal.present();
-    const { data, role } = await modal.onDidDismiss<{ listing: ListingModel; files: File[] }>();
+    const { data, role } = await modal.onDidDismiss<{ listing: ListingModel; item: ResourceModel; files: File[] }>();
     if (role !== 'confirm' || !data) return false;
-    await this.save(listing, data.listing, data.files ?? [], board);
+    const saved = await this.save(listing, data.listing, data.files ?? [], board, isNew);
+    // after the listing: the item rule reads the listing (resourceKey, author) — D11
+    if (saved) await this.itemService.save(data.item, saved, this.currentUser());
     return true;
   }
 
-  private async save(original: ListingModel, edited: ListingModel, files: File[], board: MarketplaceBoardModel): Promise<void> {
+  /** The listing's own item (read, or a new one) and, when a board admin linked a club resource, that resource. */
+  private async itemsOf(listing: ListingModel, isNew: boolean): Promise<{ item: ResourceModel; linkedItem?: ResourceModel }> {
+    const fresh = (): ResourceModel => {
+      const item = newMarketplaceItem(listing);
+      item.data = [...((listing as LegacyListing).properties ?? [])];
+      return item;
+    };
+    if (isNew || !listing.okey) return { item: fresh() };
+    if (listing.resourceKey !== listing.okey) {
+      const linkedItem = await firstValueFrom(this.itemService.read(listing.resourceKey), { defaultValue: undefined }).catch(() => undefined);
+      return { item: fresh(), linkedItem };
+    }
+    const own = await firstValueFrom(this.itemService.read(listing.okey), { defaultValue: undefined }).catch(() => undefined);
+    return { item: own ?? fresh() };
+  }
+
+  /** Writes the listing; returns it as stored (with its okey), or undefined when the create failed. */
+  private async save(original: ListingModel, edited: ListingModel, files: File[], board: MarketplaceBoardModel, isNew: boolean): Promise<ListingModel | undefined> {
     const user = this.currentUser();
     const now = zurichStoreDateTime();
     // only a draft offers the publish/draft choice; any other state keeps what it was
     const publish = original.state === 'draft' && edited.state === 'open';
     let target: ListingModel = { ...edited, state: original.state };
 
-    if (!original.okey) {
+    if (isNew || !original.okey) {
       // pictures need the okey for their folder: create the draft first, then upload and publish in one update
       const draft = { ...target, state: 'draft' as const };
       if (files.length === 0) {
-        await this.listingService.create(publish ? this.publish(draft, board, now) : draft, board, user);
-        return;
+        const created = publish ? this.publish(draft, board, now) : draft;
+        const key = await this.listingService.create(created, board, user);
+        return key ? { ...created, okey: key, tenants: [...board.tenants] } : undefined;
       }
       const key = await this.listingService.create(draft, board, user);
-      if (!key) return;
+      if (!key) return undefined;
       target = { ...draft, okey: key };
     }
     target.imageKeys = [...(target.imageKeys ?? []), ...(await this.uploadImages(target.okey, files))];
     if (publish) target = this.publish(target, board, now);
     await this.listingService.update(target, board, user);
+    return { ...target, tenants: [...board.tenants] };
   }
 
   private publish(listing: ListingModel, board: MarketplaceBoardModel, now: string): ListingModel {

@@ -10,8 +10,8 @@ import { AVATAR_INFO_SHAPE, AvatarInfo, IMAGE_STYLE_SHAPE, ImageConfig, ImageTyp
 import { showImageSlider } from '@okr/shared-ui';
 import { lazyService, navigateByUrl, resourceParams } from '@okr/shared-util-angular';
 import { hasRole, isPerson } from '@okr/shared-util-core';
-import { ListingService, MarketplaceBoardService } from '@okr/social-marketplace-data-access';
-import { getListingActions } from '@okr/social-marketplace-util';
+import { ListingService, MarketplaceBoardService, MarketplaceItemService } from '@okr/social-marketplace-data-access';
+import { getListingActions, itemDetailRows } from '@okr/social-marketplace-util';
 
 import { ListingActions } from './listing-actions';
 
@@ -32,6 +32,7 @@ export const ListingStore = signalStore(
     actions: inject(ListingActions),
     boardService: inject(MarketplaceBoardService),
     listingService: inject(ListingService),
+    itemService: inject(MarketplaceItemService),
     documentService: inject(DocumentService),
     modalController: inject(ModalController),
     router: inject(Router),
@@ -89,6 +90,11 @@ export const ListingStore = signalStore(
     };
   }),
   withProps((store) => ({
+    // the listing's item (D11): its own resources/<okey>, or a club resource a board admin linked; '' (legacy) reads nothing
+    itemResource: rxResource({
+      params: resourceParams(() => ({ resourceKey: store.listing()?.resourceKey ?? '' })),
+      stream: ({ params }) => store.itemService.read(params.resourceKey),
+    }),
     imagesResource: rxResource({
       params: resourceParams(() => ({ imageKeys: store.listing()?.imageKeys ?? [] })),
       stream: ({ params }): Observable<ImageConfig[]> => {
@@ -168,12 +174,13 @@ export const ListingStore = signalStore(
       if (listing && board) await store.actions.contactByEmail(listing, board);
     },
 
-    /** the board's property fields with their values, in the board's order (e.g. «Marke: Empacher») */
-    propertyRows(listing: ListingModel): { key: string; value: string }[] {
-      const fields = store.board()?.propertyFields ?? [];
-      return fields
-        .map((key) => ({ key, value: String(listing.properties?.find((p) => p.key === key)?.value ?? '') }))
-        .filter((row) => row.value.length > 0);
+    /** the item's rows (brand, model, size, weight, the board's fields); a legacy listing shows its old properties */
+    itemRows(listing: ListingModel): { key: string; value: string }[] {
+      const board = store.board();
+      if (!board) return [];
+      const item = store.itemResource.hasValue() ? store.itemResource.value() : undefined;
+      const i18n = store.i18n();
+      return itemDetailRows(item, board, listing, { brand: i18n.item_brand, model: i18n.item_model, size: i18n.item_size, weight: i18n.item_weight_row });
     },
   })),
 );

@@ -14,6 +14,7 @@ relay. Board admins approve listings on boards with approval, and see the closed
 | --- | --- | --- |
 | `marketplace-boards` | `MarketplaceBoardModel` | one tenant; owner `tenant.<id>` or `group.<okey>` |
 | `marketplace-listings` | `ListingModel` | `boardKey`, `state`, `authorKey`; images are `documents` with `folderKeys = ['listing.<okey>']` |
+| `resources` | `ResourceModel` | the listing's item (D11): `resources/<listing okey>`, type `marketplace`; left out of every resource list |
 | `marketplace-inquiries` | `InquiryModel` | `channel` `dm` (statistics only, no text) or `email` (relayed by `onInquiryCreated`) |
 
 Questions are ordinary `comments` with `parentKey = 'listing.<okey>'`.
@@ -26,6 +27,8 @@ Questions are ordinary `comments` with `parentKey = 'listing.<okey>'`.
 | `listing.openedAt` / `closedAt` | set by `applyListingAction` on publish/approve/reopen and close |
 | `listing.imageKeys` | ordered `DocumentModel` okeys; the first is the card image |
 | `listing.commentCount` | maintained by a trigger; never written by the client |
+| `listing.resourceKey` | the item: its own okey (own item), a club resource a board admin linked, or `''` (a listing from before D11, shown from its old `properties`) |
+| `board.propertyFields` | extra text fields of the item, stored in `item.data` |
 | `board.categoryListKey` | a category list, by okey or by name; `''` = no categories |
 | `board.requiresApproval` | «Veröffentlichen» becomes «Zur Prüfung senden» (state `submitted`) |
 
@@ -55,13 +58,20 @@ The form writes `state` `open` or `draft` from the publish/draft choice. `open` 
 created as a draft first (the pictures need its okey for their folder), the pictures are uploaded, then one update
 writes `imageKeys` and the final state.
 
+The item (spec 1.183 §6.9, D11): `add()` picks the okey up front (`newListingKey()`) and sets `resourceKey` to it,
+so the listing and its item `resources/<okey>` share the key from the first write. The modal dismisses
+`{ listing, item, files }`; the listing is written first, then `MarketplaceItemService.save` — the item rule reads
+the listing. Editing a listing from before D11 gives it its own item, seeded from its old `properties`. A board
+admin can show a club resource instead («Objekt aus den Ressourcen wählen») or go back («Eigenes Objekt
+verwenden»); a linked resource is never written from the marketplace. Only the listing trigger deletes an item.
+
 ## Components
 
 | Component | Route (Task 7) | Purpose |
 | --- | --- | --- |
 | `MarketplaceBoardsPage` | `marketplace` | the boards; one board → straight into it (not for tenant admins, who add boards here) |
 | `MarketplaceList` | `marketplace/:boardKey` | the board list: segment offers/requests, search, offer kind, category chips with counts, «nur gratis», «Abgeschlossene anzeigen» and «Zur Prüfung» for board admins, list/grid |
-| `ListingPage` | `marketplace/:boardKey/:listingKey` | the detail page: carousel, fields, property fields, links, contact, questions |
+| `ListingPage` | `marketplace/:boardKey/:listingKey` | the detail page: carousel, fields, item rows (`itemDetailRows`), links, contact, questions |
 | `MyListingsPage` | `marketplace/mine` | the caller's listings grouped by state, with the inquiries received |
 
 ## Context menu

@@ -91,7 +91,9 @@
     "reopen": "Reopen",
     "remove": "Remove",
     "share_link": "Share link",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "link_item": "Choose an item from the resources",
+    "own_item": "Use the listing's own item"
   },
   "notice": {
     "new_for_review": "New listing waiting for review",

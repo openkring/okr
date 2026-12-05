@@ -100,7 +100,7 @@ import { ListingStore } from './listing.store';
               }
               <ion-item><ion-label>{{ i18n().available }}</ion-label><ion-note slot="end">{{ availabilityLabel(listing) }}</ion-note></ion-item>
               <ion-item><ion-label>{{ i18n().handover }}</ion-label><ion-note slot="end">{{ handoverLabel(listing) }}</ion-note></ion-item>
-              @for (row of store.propertyRows(listing); track row.key) {
+              @for (row of store.itemRows(listing); track row.key) {
                 <ion-item><ion-label>{{ row.key }}</ion-label><ion-note slot="end">{{ row.value }}</ion-note></ion-item>
               }
             </ion-list>

@@ -91,7 +91,9 @@
     "reopen": "Reabrir",
     "remove": "Eliminar",
     "share_link": "Compartir enlace",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "link_item": "Elegir un objeto de los recursos",
+    "own_item": "Usar el propio objeto"
   },
   "notice": {
     "new_for_review": "Nuevo anuncio pendiente de revisión",

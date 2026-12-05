@@ -91,7 +91,9 @@
     "reopen": "Wieder öffnen",
     "remove": "Entfernen",
     "share_link": "Link teilen",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "link_item": "Objekt aus den Ressourcen wählen",
+    "own_item": "Eigenes Objekt verwenden"
   },
   "notice": {
     "new_for_review": "Neues Inserat zur Prüfung",
