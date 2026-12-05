@@ -44,6 +44,22 @@ export interface RecoveryApproval {
   wrapped: WrappedKey;
   signature: string;
   at: string; // StoreDateTime
+  spokeInPerson?: boolean; // set by the function only
+  shownFingerprint?: string; // set by the function only
+  checkedAt?: string; // StoreDateTime, set by the function only
+}
+
+/** A member who left the vault: the key must be rotated (written by functions; members may only remove entries). */
+export interface VaultLeaver {
+  personKey: string;
+  leftAt: string; // StoreDateTime
+  keyEpoch: number;
+}
+
+/** The vault key of an earlier epoch, kept so older items stay readable. */
+export interface VaultPreviousKey {
+  keyEpoch: number;
+  box: SealedBox;
 }
 
 export type VaultOwnerKind = 'person' | 'responsibility' | 'group' | 'role';
@@ -66,6 +82,7 @@ export class VaultModel implements OkrModel {
   public memberPersonKeys: string[] = []; // written by a Cloud Function only
   public keyEpoch = 1; // incremented on every key rotation
   public needsRotation = false;
+  public leavers: VaultLeaver[] = []; // written by functions; members may only remove entries
   public hasRecoveryShare = false;
   public handoverFrom = ''; // personKey of the outgoing holder during a handover window
   public handoverUntil = DEFAULT_DATE; // StoreDate, end of the handover window
@@ -88,6 +105,7 @@ export class VaultShareModel {
   public grantedBy = ''; // personKey
   public signature = '';
   public backupKeyId?: string; // only on the recovery share
+  public previousKeys?: VaultPreviousKey[];
 
   public tenants: string[] = DEFAULT_TENANTS;
   public isArchived = false;
@@ -139,6 +157,7 @@ export class UserKeysModel implements OkrModel {
    */
   public createdAt: Timestamp | FieldValue | null = null;
   public keysReplacedAt = DEFAULT_DATE; // StoreDateTime, set by a Cloud Function only
+  public autoLockMinutes?: number; // 1-60; absent = default 10 (reads must coalesce)
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];
@@ -160,6 +179,7 @@ export class VaultBackupKeyModel implements OkrModel {
   public threshold = 2;
   public trusteePersonKeys: string[] = [];
   public dealerPersonKey = '';
+  public dealerSignature = ''; // ECDSA P-256 by dealerPersonKey over backupKeySigningBytes, base64url
   public createdAt = DEFAULT_DATE; // StoreDateTime
   public updatedAt = DEFAULT_DATE; // StoreDateTime
 
@@ -206,3 +226,32 @@ export class VaultRecoveryModel implements OkrModel {
 }
 
 export const VaultRecoveryCollection = 'vaultRecoveries';
+
+// ---------- trustee change ----------
+
+export type VaultTrusteeChangeState = VaultRecoveryState;
+
+/** vaultTrusteeChanges/{key}: a trustee-approved change of the trustee set (new backup key). */
+export class VaultTrusteeChangeModel implements OkrModel {
+  public okey = DEFAULT_KEY;
+  public tenants = DEFAULT_TENANTS;
+  public isArchived = false;
+
+  public proposedBy = ''; // personKey
+  public oldBackupKeyId = '';
+  public newTrusteePersonKeys: string[] = [];
+  public newThreshold = 2;
+  public approvals: RecoveryApproval[] = [];
+  public state: VaultTrusteeChangeState = 'open';
+  public expiresAt = DEFAULT_DATE; // StoreDateTime
+  public createdAt = DEFAULT_DATE; // StoreDateTime
+  public completedAt = DEFAULT_DATE; // StoreDateTime
+  public newBackupKeyId = '';
+
+  constructor(tenantId: string) {
+    this.tenants = [tenantId];
+  }
+}
+
+export const VaultTrusteeChangeCollection = 'vaultTrusteeChanges';
+export const VaultTrusteeChangeModelName = 'vaultTrusteeChange';

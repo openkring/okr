@@ -141,6 +141,7 @@
     "matrix-js-sdk": "42.1.0",
     "mime": "^4.1.0",
     "ngx-echarts": "^19.0.0",
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "4.10.38",
     "playwright": "1.64.0",
     "pmtiles": "3.2.1",
