@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  UhuFollowCollection,
+  UhuFollowModel,
   UhuHelperCollection,
   UhuHelperModel,
   UhuLibraryCollection,
@@ -75,6 +77,14 @@ describe('UhuLibraryEntryModel', () => {
   });
 });
 
+describe('UhuFollowModel', () => {
+  it('lives in the shared uhu tenant with no followed topics yet', () => {
+    const follow = new UhuFollowModel();
+    expect(follow.tenants).toEqual(['uhu']);
+    expect(follow.topicKeys).toEqual([]);
+  });
+});
+
 describe('UhuReportModel', () => {
   it('starts as an open report in the uhu tenant', () => {
     const report = new UhuReportModel();
@@ -94,5 +104,6 @@ describe('UHU collection names', () => {
     expect(UhuRatingQueueCollection).toBe('uhu-rating-queue');
     expect(UhuRatedCollection).toBe('uhu-rated');
     expect(UhuRequestContactPath).toBe('private/contact');
+    expect(UhuFollowCollection).toBe('uhu-follows');
   });
 });

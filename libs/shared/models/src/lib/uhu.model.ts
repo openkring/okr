@@ -128,7 +128,7 @@ export class UhuLibraryEntryModel implements OkrModel, SearchableModel, TaggedMo
   public summary = ''; // up to 300 characters, shown on the card and to non-buyers
   public body = ''; // guide: rich text (the article block editor's HTML)
   public videoUrl = ''; // video: YouTube/Vimeo link, or ''
-  public videoDocumentKey = ''; // video: uploaded file (DocumentModel), or ''
+  public videoDocumentKey = ''; // video: path of the uploaded file in the private bucket (uhu/library/<okey>/<uuid>.<ext>), or ''
   public topicKeys: string[] = [];
   public language = 'de';
   public kringVersion = ''; // app version the entry was written against, e.g. '7.65'
@@ -165,3 +165,16 @@ export class UhuReportModel implements OkrModel {
 }
 
 export const UhuReportCollection = 'uhu-reports';
+
+/**
+ * A reader's follow list for the Monday digest (spec 1.188 §14, B5). Doc id = personKey.
+ * Holds topic keys only; the digest reads it, nothing else does.
+ */
+export class UhuFollowModel {
+  public okey = DEFAULT_KEY; // = personKey
+  public tenants: string[] = ['uhu'];
+  public topicKeys: string[] = []; // up to 20, from the UHU topic list
+  public updatedAt = ''; // StoreDateTime
+}
+
+export const UhuFollowCollection = 'uhu-follows';
