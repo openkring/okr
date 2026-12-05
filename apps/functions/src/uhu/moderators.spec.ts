@@ -21,7 +21,7 @@ vi.mock('@okr/shared-util-functions', async () => {
 
 import { getFirestore } from 'firebase-admin/firestore';
 import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
-import { handleListUhuModerators, handleSetUhuHelperPartner, handleSetUhuModerator } from './moderators';
+import { handleListUhuModerators, handleListUhuPartners, handleSetUhuHelperPartner, handleSetUhuModerator } from './moderators';
 
 const seed = (): Store => ({
   'users/op': { tenants: ['bka'], roles: { admin: true } },
@@ -140,5 +140,36 @@ describe('listUhuModerators', () => {
 
   it('refuses a moderator who is not the operator', async () => {
     expect((await refusal(handleListUhuModerators({ auth: { uid: 'mod' }, data: {} } as never))).code).toBe('permission-denied');
+  });
+});
+
+describe('listUhuPartners', () => {
+  const list = (uid: string) => handleListUhuPartners({ auth: { uid }, data: {} } as never);
+  beforeEach(() => {
+    vi.mocked(getFirestore).mockReturnValue(fakeDb(seed()));
+  });
+
+  it('lists active partners with the org name', async () => {
+    const { partners } = await list('op');
+    expect(partners).toContainEqual({ partnerKey: 'pa', name: 'Partner Informatik AG' });
+  });
+
+  it('falls back to the partner name', async () => {
+    const { partners } = await list('op');
+    expect(partners).toContainEqual({ partnerKey: 'pc', name: 'Ohne Org' });
+  });
+
+  it('leaves out inactive partners', async () => {
+    const { partners } = await list('op');
+    expect(partners.map((p) => p.partnerKey)).not.toContain('pb');
+  });
+
+  it('refuses a non-operator', async () => {
+    expect((await refusal(list('mod'))).code).toBe('permission-denied');
+  });
+
+  it('sorted by name', async () => {
+    const { partners } = await list('op');
+    expect(partners.map((p) => p.name)).toEqual(['Ohne Org', 'Partner Informatik AG']);
   });
 });

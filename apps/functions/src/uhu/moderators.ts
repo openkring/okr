@@ -54,6 +54,34 @@ export async function handleListUhuModerators(request: CallableRequest<Record<st
   return { moderators };
 }
 
+/** The name shown for a partner: its org's name, else the partner's own name. */
+export function partnerDisplayName(partner: Record<string, unknown>, org?: Record<string, unknown>): string {
+  return String(org?.['name'] || partner['name'] || '');
+}
+
+/** The active partners for the operator's picker (spec 1.188): `{ partnerKey, name }`, sorted by name. */
+export async function handleListUhuPartners(request: CallableRequest<Record<string, unknown>>): Promise<{ partners: { partnerKey: string; name: string }[] }> {
+  const uid = requireAuthUid(request);
+  await checkOperatorTenant(request, 'listUhuPartners');
+  checkRateLimit(uid, 'listUhuPartners', 60);
+  const db = getFirestore();
+  const snap = await db.collection(PartnerCollection).where('status', '==', 'active').get();
+  const orgKeys = [...new Set(snap.docs
+    .map((d) => (d.data() as Record<string, unknown>)['orgKey'])
+    .filter((k): k is string => typeof k === 'string' && k !== '' && !k.includes('/')))];
+  const orgs = new Map<string, Record<string, unknown>>();
+  if (orgKeys.length > 0) {
+    const orgSnaps = await db.getAll(...orgKeys.map((k) => db.collection(OrgCollection).doc(k)));
+    orgSnaps.forEach((o, i) => { const data = o.data(); if (data) orgs.set(orgKeys[i], data as Record<string, unknown>); });
+  }
+  const partners = snap.docs.map((d) => {
+    const partner = d.data() as Record<string, unknown>;
+    const orgKey = typeof partner['orgKey'] === 'string' ? partner['orgKey'] : '';
+    return { partnerKey: d.id, name: partnerDisplayName(partner, orgs.get(orgKey)) };
+  }).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return { partners };
+}
+
 /** The partner mark of a helper: `''` clears; otherwise the partner must exist and be `active`. */
 export async function handleSetUhuHelperPartner(request: CallableRequest<Record<string, unknown>>): Promise<{ ok: boolean }> {
   const uid = requireAuthUid(request);
@@ -74,7 +102,7 @@ export async function handleSetUhuHelperPartner(request: CallableRequest<Record<
     if (!partner || partner['status'] !== 'active') throw new HttpsError('failed-precondition', 'partnerNotActive');
     const orgKey = typeof partner['orgKey'] === 'string' ? partner['orgKey'] : '';
     const org = orgKey && !orgKey.includes('/') ? (await db.collection(OrgCollection).doc(orgKey).get()).data() : undefined;
-    partnerName = String(org?.['name'] || partner['name'] || '');
+    partnerName = partnerDisplayName(partner, org);
   }
   await helperRef.update({ partnerKey, partnerName });
   return { ok: true };
@@ -83,3 +111,4 @@ export async function handleSetUhuHelperPartner(request: CallableRequest<Record<
 export const setUhuModerator = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleSetUhuModerator);
 export const setUhuHelperPartner = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleSetUhuHelperPartner);
 export const listUhuModerators = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleListUhuModerators);
+export const listUhuPartners = onCall({ cors: true, region: REGION, enforceAppCheck: true }, handleListUhuPartners);

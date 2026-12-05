@@ -655,6 +655,7 @@ export const reviewUhuEntry = uhu.reviewUhuEntry;   // moderator: approve (publi
 export const setUhuModerator = uhu.setUhuModerator;   // operator only: set / delete roles.uhuModerator on the person's users doc
 export const setUhuHelperPartner = uhu.setUhuHelperPartner;   // operator only: partner mark on a helper (active partner only; '' clears)
 export const listUhuModerators = uhu.listUhuModerators;   // operator only: every user with roles.uhuModerator (name, club) — the users rules hide other clubs' users
+export const listUhuPartners = uhu.listUhuPartners;   // operator only: active partners {partnerKey, name} (org name, else partner name) for the helper partner picker
 export const onUhuLibraryWritten = uhu.onUhuLibraryWritten;   // entry enters review: push every moderator; delete a replaced / archived / deleted entry's video file
 export const moderateUhu = uhu.moderateUhu;   // moderator (operator or roles.uhuModerator): hide (archive; rating counters back; a library entry → state hidden) or dismiss a report
 

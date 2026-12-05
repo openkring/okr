@@ -7,7 +7,7 @@ export { thankUhuEntry, rateUhuEntry, getUhuEntryState } from './library';
 export { prepareUhuEntryVideoUpload, signUhuEntryVideo } from './entry-video';
 export { moderateUhu } from './moderate';
 export { reviewUhuEntry } from './review';
-export { setUhuModerator, setUhuHelperPartner, listUhuModerators } from './moderators';
+export { setUhuModerator, setUhuHelperPartner, listUhuModerators, listUhuPartners } from './moderators';
 export { onUhuLibraryWritten } from './library-trigger';
 export { onUhuRequestWritten } from './request-trigger';
 export { onUhuReportCreated } from './report-trigger';
