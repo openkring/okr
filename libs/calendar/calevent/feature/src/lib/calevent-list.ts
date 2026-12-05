@@ -1,5 +1,5 @@
 import { Component, ComponentRef, computed, CUSTOM_ELEMENTS_SCHEMA, DestroyRef, effect, ElementRef, inject, Injector, input, linkedSignal, OnInit, PLATFORM_ID, signal, untracked, viewChild, ViewContainerRef } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions, AlertController, createGesture, Gesture, IonBadge, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonRow, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
+import { ActionSheetController, ActionSheetOptions, AlertController, createGesture, Gesture, IonBadge, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonDatetime, IonInfiniteScroll, IonInfiniteScrollContent, IonList, IonMenuButton, IonModal, IonPopover, IonProgressBar, IonRow, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { format } from 'date-fns';
@@ -13,13 +13,13 @@ import { ModelSelectService } from '@okr/shared-feature';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateTimeSelectModal, EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AppNavigationService, confirm, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, error, isBrowser, keepDefaultTrue, lazyService, navigateByUrl, okrPrompt, QuickEntryService, resourceParams } from '@okr/shared-util-angular';
-import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, getYear, getYearList, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, warn, YEAR_ROLLING_WINDOW, isChatBlockedError, contextMenuId } from '@okr/shared-util-core';
+import { convertDateFormatToString, getCaleventLastDay, shiftCaleventEndDate, getTodayStr, DateFormat, addTime, debugData, getAttendanceColor, getAttendanceIcon, getAttendanceState, getAvatarInfo, getEventLocationName, getIsoDateTime, isCalendarPublic, fill, hasRole, locationToAvatar, parseEventString, positionToLocationAvatar, prettyFormatDate, warn, isChatBlockedError, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences } from '@okr/calendar-calevent-util';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS } from '@okr/calendar-calevent-util';
 import { OrganiserContactModal, showCalendarSync } from '@okr/calendar-calevent-ui';
 import { CalendarFeedService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
@@ -54,7 +54,8 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
       CalEventDurationPipe, SvgIconPipe,
       Spinner, EmptyList, AvatarDisplay, Menu, ListFilter,
       IonHeader, IonToolbar, IonButtons, IonBadge, IonChip, IonButton, IonTitle, IonMenuButton, IonIcon, IonTextarea,
-      IonGrid, IonRow, IonCol, IonLabel, IonContent, IonItem, IonList, IonPopover
+      IonGrid, IonRow, IonCol, IonLabel, IonContent, IonItem, IonList, IonPopover,
+      IonInfiniteScroll, IonInfiniteScrollContent, IonModal, IonDatetime, IonProgressBar
     ],
     schemas: [CUSTOM_ELEMENTS_SCHEMA],
     styles: [`
@@ -62,6 +63,10 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
       .course-entry { padding: 4px 8px 0; }
       /* only visible while 'Archivierte anzeigen' is on: debris must never look like a live event */
       ion-item.archived { opacity: 0.55; font-style: italic; }
+      /* 1.197: the list is a timeline — the range it shows, and rows to extend it */
+      .range-line { padding-inline-start: 12px; font-size: 0.9em; color: var(--ion-color-medium); }
+      ion-item.range-row { --min-height: 36px; font-size: 0.9em; }
+      ion-modal.goto-modal { --width: 320px; --height: 360px; }
       ion-card-content { padding: 0px;}
       ion-card { padding: 0px; margin: 0px; border: 0px; box-shadow: none !important;}
       ion-textarea {
@@ -240,12 +245,21 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
             (searchTermChanged)="onSearchtermChange($event)"
             (tagChanged)="onTagSelected($event)" [tags]="tags()"
             (typeChanged)="onTypeSelected($event)" [types]="types()"
-            (yearChanged)="onYearSelected($event)" [years]="years()" [selectedYear]="store.selectedYear()" [showRollingWindow]="true"
           />
         }
 
         <!-- list header -->
       @if(isListView()) {
+        <!-- 1.197: the dates the list shows — visible on every screen size, not inside the collapsible filter -->
+        <ion-toolbar>
+          <ion-label class="range-line">{{ rangeLine() }}</ion-label>
+          <ion-buttons slot="end">
+            <ion-button (click)="gotoOpen.set(true)">
+              <ion-icon slot="start" src="{{ 'calendar' | svgIcon }}" />
+              <ion-label>{{ store.i18n.range_goto() }}</ion-label>
+            </ion-button>
+          </ion-buttons>
+        </ion-toolbar>
         <ion-toolbar>
           <!-- attendance filter: cycles all -> accepted -> declined -> open -->
           <ion-buttons slot="start">
@@ -291,7 +305,11 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
         </ion-chip>
       </div>
     }
+    <!-- 1.197: a range loads in the background; the list and the calendar stay on screen meanwhile -->
     @if(isLoading()) {
+      <ion-progress-bar type="indeterminate" />
+    }
+    @if(showSpinner()) {
       <okr-spinner />
     } @else {
       @if(isListView() === false) {
@@ -301,7 +319,7 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
           <ion-card-content>
             <div class="calendar-host" #calendarSwipe [style.display]="'block'">
               <div #calendarHost></div>
-              @if(filteredCalEventsCount() === 0) {
+              @if(!isLoading() && filteredCalEventsCount() === 0) {
                 <div class="calendar-empty-overlay">
                   <okr-empty-list [message]="store.i18n.empty()" />
                 </div>
@@ -311,8 +329,16 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
         </ion-card>
       } @else {
         @if(filteredCalEventsCount() === 0) {
-          <okr-empty-list [message]="store.i18n.empty()" />
+          @if(!isLoading()) {
+            <okr-empty-list [message]="rangeEmpty()" />
+          }
+          <ion-item class="range-row" button lines="none" (click)="loadLater()">
+            <ion-label color="primary">{{ laterLabel() }}</ion-label>
+          </ion-item>
         } @else {
+          <ion-item class="range-row" button lines="none" (click)="loadEarlier()">
+            <ion-label color="primary">{{ earlierLabel() }}</ion-label>
+          </ion-item>
           <ion-list lines="inset">
             @for(event of sortedCalEvents(); track event.okey; let i = $index) {
               <ion-item [id]="'calevent-' + i" (click)="showActions(event)" [class]="getCalEventCssClass(event.state)" [class.archived]="event.isArchived">
@@ -339,9 +365,22 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
               </ion-item>
             }
           </ion-list>
+          <ion-item class="range-row" button lines="none" (click)="loadLater()">
+            <ion-label color="primary">{{ laterLabel() }}</ion-label>
+          </ion-item>
+          <ion-infinite-scroll (ionInfinite)="onInfinite($event)">
+            <ion-infinite-scroll-content />
+          </ion-infinite-scroll>
         }
       }
     }
+    <!-- «Gehe zu Datum»: jump the list to a month -->
+    <ion-modal class="goto-modal" [isOpen]="gotoOpen()" (didDismiss)="gotoOpen.set(false)">
+      <ng-template>
+        <ion-datetime presentation="month-year" locale="de-ch" [value]="gotoValue()" [showDefaultButtons]="true"
+          (ionChange)="onGotoMonth($any($event).detail.value)" (ionCancel)="gotoOpen.set(false)" />
+      </ng-template>
+    </ion-modal>
   </ion-content>
     `
 })
@@ -378,10 +417,9 @@ export class CalEventList implements OnInit {
   public contextMenuName = input.required<string>(); // the name of the context menu to use or 'disable' to disable the header toolbar with the context menu
   public color = input('secondary');
   public view = input<'list' | 'grid'>('grid'); // initial view mode
-  // initial year filter; 99 = all years, 98 = rolling window (last month + next three months).
-  // Query params arrive as strings, hence the Number() transform (unbound route inputs arrive as
-  // undefined -> NaN -> falls back to the rolling window).
-  public year = input(YEAR_ROLLING_WINDOW, { transform: (value: unknown) => Number(value) || YEAR_ROLLING_WINDOW });
+  // Legacy year link (1.197): another year opens its January, anything else (current year, 98, 99,
+  // missing) the default range. Route params arrive as strings or undefined, hence Number().
+  public year = input(NaN, { transform: (value: unknown) => Number(value) });
   public showMenu = input<boolean>(true);   // for /public/calendar
   // withComponentInputBinding() sets unbound route inputs to undefined, overriding the input(true)
   // default — keepDefaultTrue restores the intended default while an explicit [x]="false" still wins.
@@ -477,7 +515,35 @@ export class CalEventList implements OnInit {
   protected readonly popupId = contextMenuId('c_calevent');
   protected types = computed(() => this.store.appStore.tryGetCategory('calevent_type'));
   private currentUser = computed(() => this.store.appStore.currentUser());
-  protected readonly years = computed(() => getYearList(getYear() + 1, 30));
+
+  /******************************** range (1.197) ******************************************* */
+  /** The dates the list shows; the store loads the months of it (the calendar its visible range). */
+  protected readonly listRange = linkedSignal<CaleventRange>(() => rangeForYearParam(this.year()));
+  /** The dates the calendar shows, set by FullCalendar's datesSet. */
+  private readonly calendarRange = signal<CaleventRange | undefined>(undefined);
+  /** List view: scroll to the first event on or after this date once it is loaded (today, or a jump target). */
+  private readonly scrollTarget = signal<string | undefined>(format(new Date(), 'yyyyMMdd'));
+  /** An ion-infinite-scroll waiting for the range it asked for. */
+  private pendingInfinite: { target: HTMLIonInfiniteScrollElement, range: CaleventRange } | undefined;
+  protected readonly gotoOpen = signal(false);
+  protected readonly gotoValue = computed(() => {
+    const from = this.listRange().from;
+    return `${from.slice(0, 4)}-${from.slice(4, 6)}`;
+  });
+  private readonly isSearching = computed(() => this.store.searchTerm().length > 0);
+  private readonly rangeStep = computed(() => this.isSearching() ? SEARCH_STEP_MONTHS : LIST_STEP_MONTHS);
+  protected readonly rangeLine = computed(() => fill(this.store.i18n.range_line(),
+    { from: prettyFormatDate(this.listRange().from), to: prettyFormatDate(this.listRange().to) }));
+  protected readonly rangeEmpty = computed(() => fill(this.store.i18n.range_empty(),
+    { from: prettyFormatDate(this.listRange().from), to: prettyFormatDate(this.listRange().to) }));
+  protected readonly earlierLabel = computed(() => this.isSearching()
+    ? fill(this.store.i18n.range_search_earlier(), { from: prettyFormatDate(extendRange(this.listRange(), 'earlier', SEARCH_STEP_MONTHS).from) })
+    : this.store.i18n.range_earlier());
+  protected readonly laterLabel = computed(() => this.isSearching()
+    ? fill(this.store.i18n.range_search_later(), { to: prettyFormatDate(extendRange(this.listRange(), 'later', SEARCH_STEP_MONTHS).to) })
+    : this.store.i18n.range_later());
+  /** The full spinner only on a list that has nothing to show yet; the calendar never unmounts for a load. */
+  protected readonly showSpinner = computed(() => this.isListView() && this.isLoading() && this.calEventsCount() === 0);
   /** The user's small-screen preference (profile settings); legacy user docs lack the field → list.
    *  A primitive computed, so a re-streamed user doc does not reset the view the user toggled to. */
   private readonly smallScreenListView = computed(() =>
@@ -524,9 +590,9 @@ export class CalEventList implements OnInit {
   /** a group calendar whose group has at least one course; everybody who sees the calendar sees the entry */
   protected readonly courseEntryVisible = computed(() => this.store.isGroupCalendar() && this.courseCount() > 0);
 
-  private readonly firstFutureIndex = computed(() => {
-    const today = format(new Date(), 'yyyyMMdd');
-    return this.sortedCalEvents().findIndex(e => e.startDate >= today);
+  private readonly scrollIndex = computed(() => {
+    const target = this.scrollTarget();
+    return target ? this.sortedCalEvents().findIndex(e => e.startDate >= target) : -1;
   });
 
   protected calendarEvents = computed<EventInput[]>(() => {
@@ -593,7 +659,10 @@ export class CalEventList implements OnInit {
         click: () => this.cycleView(),
       },
     },
-    datesSet: (arg: DatesSetArg) => { this.currentView.set(arg.view.type); },
+    datesSet: (arg: DatesSetArg) => {
+      this.currentView.set(arg.view.type);
+      this.calendarRange.set(rangeFromCalendarView(arg.start, arg.end));
+    },
     locale: 'de',
     buttonText: {
       today: this.store.i18n.cal_today(),
@@ -657,7 +726,8 @@ export class CalEventList implements OnInit {
   }));
 
   // the year the calendar was last navigated for; -1 = never
-  private navigatedYear = -1;
+  /** the calendar instance already positioned for a legacy year link */
+  private positionedCalendar: ComponentRef<CaleventFullcalendarView> | undefined;
 
   // whether the `poll` deep link has already opened its modal this session
   private pollOpened = false;
@@ -687,7 +757,17 @@ export class CalEventList implements OnInit {
 
   constructor() {
     effect(() => this.store.setCalendarName(this.listId()));
-    effect(() => this.store.setSelectedYear(this.year()));
+    // 1.197: the store loads the months of the range on screen
+    effect(() => this.store.setRange(this.isListView() ? this.listRange() : this.calendarRange() ?? this.listRange()));
+    // an ion-infinite-scroll completes once the range it asked for is loaded
+    effect(() => {
+      const range = this.store.range();
+      const pending = this.pendingInfinite;
+      if (this.isLoading() || !pending) return;
+      if (pending.range.from !== range.from || pending.range.to !== range.to) return;
+      this.pendingInfinite = undefined;
+      void pending.target.complete();
+    });
 
     // Calendar view: create the FullCalendar host component dynamically so its @fullcalendar/*
     // value imports never join this component's static import graph (Pattern A, lazy-loading skill).
@@ -778,34 +858,24 @@ export class CalEventList implements OnInit {
 
     // List view: scroll to the first event that is today or in the future.
     effect(() => {
-      const idx = this.firstFutureIndex();
+      const idx = this.scrollIndex();
       if (!this.isListView() || this.isLoading() || idx < 0) return;
       if (!isBrowser(this.platformId)) return;
+      // once only: loading more must not throw the user back to today
+      this.scrollTarget.set(undefined);
       setTimeout(() => {
         document.getElementById(`calevent-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 150);
     });
 
-    // Calendar view: start at today for the current year; jump to first event when a past/future year is selected.
-    // Only reacts to an actual year change — otherwise every reload (save, subscribe, invitation answer) would
-    // throw the user back to today instead of leaving the calendar on the week/day they were looking at.
+    // Calendar view: a legacy link to another year (/calevent/my/2027) opens the calendar in that
+    // year's January — once per calendar instance; otherwise FullCalendar starts at today.
     effect(() => {
-      const year = this.store.selectedYear();
-      const events = this.filteredCalEvents();
-      if (this.isListView() || this.isLoading()) return;
-      if (year === this.navigatedYear) return;
-      this.navigatedYear = year;
-      const currentYear = new Date().getFullYear();
-      if (year === currentYear || year === 99 || year === YEAR_ROLLING_WINDOW) {   // 99 = all years, 98 = rolling window -> today, not the oldest event
-        this.calendarRef()?.instance.getApi()?.today();
-      } else {
-        const first = events[0];
-        if (!first) return;
-        const d = first.startDate;
-        if (!d || d.length < 8) return;
-        const date = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
-        this.calendarRef()?.instance.getApi()?.gotoDate(date);
-      }
+      const ref = this.calendarRef();
+      if (!ref || ref === this.positionedCalendar) return;
+      this.positionedCalendar = ref;
+      const target = untracked(() => rangeForYearParam(this.year()));
+      if (target.from.slice(0, 4) !== String(new Date().getFullYear())) this.navigateCalendarTo(target.from);
     });
 
     // Deep link from the group chat: open the poll once, then strip the param so a back-navigation
@@ -879,8 +949,39 @@ export class CalEventList implements OnInit {
     this.store.setSelectedCategory(type);
   }
 
-  protected onYearSelected(year: number): void {
-    this.store.setSelectedYear(year);
+  /******************************* range (1.197) *************************************** */
+  protected loadEarlier(): void {
+    this.listRange.update(range => extendRange(range, 'earlier', this.rangeStep()));
+  }
+
+  protected loadLater(): void {
+    this.listRange.update(range => extendRange(range, 'later', this.rangeStep()));
+  }
+
+  protected onInfinite(event: Event): void {
+    const target = event.target as HTMLIonInfiniteScrollElement;
+    this.loadLater();
+    this.pendingInfinite = { target, range: this.listRange() };
+  }
+
+  /** «Gehe zu Datum»: the picker returns 'yyyy-MM' (or a full ISO string). */
+  protected onGotoMonth(value: string | string[] | null | undefined): void {
+    const iso = Array.isArray(value) ? value[0] : value;
+    this.gotoOpen.set(false);
+    if (!iso || iso.length < 7) return;
+    this.jumpTo(`${iso.slice(0, 4)}${iso.slice(5, 7)}01`);
+  }
+
+  /** Show the given StoreDate: the list jumps to its month, the calendar navigates there. */
+  protected jumpTo(date: string): void {
+    if (!date || date.length < 8) return;
+    if (this.isListView()) {
+      const range = rangeStartingAt(date.slice(0, 6));
+      this.listRange.set(range);
+      this.scrollTarget.set(range.from);
+    } else {
+      this.navigateCalendarTo(date);
+    }
   }
 
   /******************************* actions *************************************** */

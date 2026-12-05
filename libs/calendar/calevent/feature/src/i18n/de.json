@@ -2,6 +2,15 @@
   "calevent": "Termin",
   "calevents": "Termine",
   "empty": "Es sind noch keine Termine erstellt worden. Erstelle einen mit Klicken des + Buttons.",
+  "range": {
+    "line": "Termine vom {from} bis {to}",
+    "earlier": "Frühere Termine laden",
+    "later": "Spätere Termine laden",
+    "goto": "Gehe zu Datum",
+    "empty": "Zwischen {from} und {to} gibt es keine Termine.",
+    "search_later": "Weiter suchen (bis {to})",
+    "search_earlier": "Früher suchen (ab {from})"
+  },
   "attendance": {
     "accepted_count": "{count} Teilnehmende",
     "attendees": "Teilnehmende",

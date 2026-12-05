@@ -2,6 +2,15 @@
   "calevent": "Événement",
   "calevents": "Événements",
   "empty": "Aucun événement n'a encore été créé. En créer un en cliquant sur le bouton +.",
+  "range": {
+    "line": "Événements du {from} au {to}",
+    "earlier": "Charger les événements précédents",
+    "later": "Charger les événements suivants",
+    "goto": "Aller à une date",
+    "empty": "Il n’y a aucun événement entre le {from} et le {to}.",
+    "search_later": "Continuer la recherche (jusqu’au {to})",
+    "search_earlier": "Chercher plus tôt (à partir du {from})"
+  },
   "attendance": {
     "accepted_count": "{count} participants",
     "attendees": "Participants",

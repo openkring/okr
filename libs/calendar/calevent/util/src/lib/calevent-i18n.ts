@@ -7,6 +7,15 @@ export const CALEVENT_I18N_KEYS = {
   calevents:                  PFX + 'calevents',
   empty:                      PFX + 'empty',
 
+  // 1.197: the list is a timeline (range line, load rows, «Gehe zu Datum»)
+  range_line:                 PFX + 'range.line',
+  range_earlier:              PFX + 'range.earlier',
+  range_later:                PFX + 'range.later',
+  range_goto:                 PFX + 'range.goto',
+  range_empty:                PFX + 'range.empty',
+  range_search_later:         PFX + 'range.search_later',
+  range_search_earlier:       PFX + 'range.search_earlier',
+
   // footer count of an uncapped event: '20 Teilnehmende'
   attendance_accepted_count:  PFX + 'attendance.accepted_count',
   attendance_attendees:       PFX + 'attendance.attendees',

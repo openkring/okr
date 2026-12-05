@@ -1,4 +1,4 @@
-import { computed, inject, Injector } from '@angular/core';
+import { computed, inject, Injector, linkedSignal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
@@ -284,7 +284,12 @@ export const CalEventStore = signalStore(
 
   withComputed((state) => {
     return {
-      calEvents: computed(() => state.caleventsResource.value() ?? []),
+      // 1.197: a new range drops the resource's value until its months arrive — keep showing the
+      // previous events meanwhile, so the list does not blank out and the calendar keeps its events
+      calEvents: linkedSignal<{ value: CalEventModel[] | undefined, loading: boolean }, CalEventModel[]>({
+        source: () => ({ value: state.caleventsResource.value(), loading: state.caleventsResource.isLoading() }),
+        computation: (source, previous) => source.value ?? (source.loading ? previous?.value ?? [] : []),
+      }),
       invitations: computed(() => state.invitationsForCurrentUserResource.value() ?? []),
 
       /**
