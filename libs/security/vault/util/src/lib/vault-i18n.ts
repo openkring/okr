@@ -190,6 +190,7 @@ export const VAULT_I18N_KEYS = {
   error_fileTooLarge: PFX + 'error.fileTooLarge',
   error_broken: PFX + 'error.broken',
   error_failed: PFX + 'error.failed',
+  error_chainIncomplete: PFX + 'error.chainIncomplete',
   validation_confirmNoKeys: PFX + 'validation.confirmNoKeys',
   validation_confirmCompare: PFX + 'validation.confirmCompare',
   validation_confirmFingerprint: PFX + 'validation.confirmFingerprint',

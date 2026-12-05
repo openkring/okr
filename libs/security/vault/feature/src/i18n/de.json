@@ -225,6 +225,7 @@
     "fileTooLarge": "Die Datei ist grösser als 25 MB.",
     "broken": "Eintrag beschädigt. Er lässt sich nicht öffnen.",
     "failed": "Das hat nicht geklappt. Bitte versuche es nochmals.",
+    "chainIncomplete": "Der Schlüssel kann auf diesem Gerät gerade nicht erneuert werden, weil ältere Einträge noch nicht vollständig aktualisiert sind. Öffne den Tresor auf einem anderen Gerät oder versuche es später nochmals.",
     "noFingerprint": "Vergleiche zuerst den Sicherheitscode mit der Person.",
     "memberNoKeys": "Diese Person hat noch keinen Tresor eingerichtet.",
     "trustees": "Wähle 2 bis 10 verschiedene Personen und wie viele von ihnen es braucht (mindestens 2).",

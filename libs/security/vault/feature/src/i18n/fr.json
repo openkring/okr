@@ -225,6 +225,7 @@
     "fileTooLarge": "Le fichier dépasse 25 Mo.",
     "broken": "Élément endommagé. Il ne peut pas être ouvert.",
     "failed": "Cela n'a pas fonctionné. Réessaie s'il te plaît.",
+    "chainIncomplete": "La clé ne peut pas être renouvelée sur cet appareil pour le moment, car des éléments plus anciens ne sont pas encore entièrement mis à jour. Ouvre le coffre-fort sur un autre appareil ou réessaie plus tard.",
     "noFingerprint": "Compare d'abord le code de sécurité avec la personne.",
     "memberNoKeys": "Cette personne n'a pas encore configuré de coffre-fort.",
     "trustees": "Choisis 2 à 10 personnes différentes et combien d’entre elles il faut (au moins 2).",

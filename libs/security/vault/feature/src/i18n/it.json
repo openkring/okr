@@ -225,6 +225,7 @@
     "fileTooLarge": "Il file supera i 25 MB.",
     "broken": "Voce danneggiata. Non si può aprire.",
     "failed": "Non ha funzionato. Riprova per favore.",
+    "chainIncomplete": "Al momento la chiave non può essere rinnovata su questo dispositivo, perché alcune voci più vecchie non sono ancora del tutto aggiornate. Apri la cassaforte su un altro dispositivo o riprova più tardi.",
     "noFingerprint": "Confronta prima il codice di sicurezza con la persona.",
     "memberNoKeys": "Questa persona non ha ancora configurato una cassaforte.",
     "trustees": "Scegli da 2 a 10 persone diverse e quante di loro servono (almeno 2).",

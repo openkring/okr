@@ -225,6 +225,7 @@
     "fileTooLarge": "El archivo supera los 25 MB.",
     "broken": "Entrada dañada. No se puede abrir.",
     "failed": "No ha funcionado. Vuelve a intentarlo, por favor.",
+    "chainIncomplete": "Ahora mismo no se puede renovar la clave en este dispositivo, porque algunas entradas más antiguas aún no están del todo actualizadas. Abre la caja fuerte en otro dispositivo o vuelve a intentarlo más tarde.",
     "noFingerprint": "Compara primero el código de seguridad con la persona.",
     "memberNoKeys": "Esta persona aún no ha configurado una caja fuerte.",
     "trustees": "Elige de 2 a 10 personas distintas y cuántas de ellas hacen falta (al menos 2).",

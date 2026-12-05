@@ -225,6 +225,7 @@
     "fileTooLarge": "The file is larger than 25 MB.",
     "broken": "Entry damaged. It cannot be opened.",
     "failed": "That did not work. Please try again.",
+    "chainIncomplete": "The key cannot be renewed on this device right now because older entries have not been fully updated yet. Open the vault on another device or try again later.",
     "noFingerprint": "First compare the security code with the person.",
     "memberNoKeys": "This person has not set up a vault yet.",
     "trustees": "Pick 2 to 10 different people and how many of them it takes (at least 2).",

@@ -14,7 +14,7 @@ import {
   type VaultItemDoc, type VaultRecoveryDoc, type VaultTrusteeChangeDoc,
 } from '@okr/security-vault-data-access';
 import {
-  clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, openPreviousKeys, reencryptItems, reencryptPlan, rotationRecipients, sealPreviousKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
+  clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, VAULT_MAX_PREVIOUS_KEYS, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, openPreviousKeys, reencryptItems, reencryptPlan, rotationRecipients, sealPreviousKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
   approversOf, checkedRecoveryApprovers, newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, newVaultTrusteeChangeApproveFormModel, trusteeChangeIsOpen, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
@@ -77,6 +77,7 @@ export type VaultError =
   | 'blockedVault' // a vault's `_recovery` share blocks renewing the backup key (§15.3): its name is the refusal's subject
   | 'blockedTrustee' // a trustee without keys blocks renewing the backup key (§15.3): their personKey is the subject
   | 'backupUnverified' // the backup key's dealer signature is not 'verified': a recovery waits for an admin (§15.3)
+  | 'chainIncomplete' // a rotation refused: items still use an epoch this device's chain lacks, or over 20 epochs are in use (§15.6)
   | 'failed';
 
 /** A member waiting for access (§6.2), as the pending banner shows them. */
@@ -1391,6 +1392,7 @@ export const VaultStore = signalStore(
         const share = await grantRecoveryShare({
           vaultKey: key.key, granter: keyset, granterPersonKey: s.personKey, tenantId: s.tenantId, vaultDocKey: vk,
           keyEpoch: key.epoch, backupPublicKey: backup.publicKey, backupKeyId: backup.backupKeyId,
+          previousKeys: s.sealedChains.get(vk), // §15.6: older items stay recoverable while they wait for re-encryption
         });
         if (gen !== s.generation) return false;
         return await store.vaultService.addRecoveryShare(vk, share);
@@ -1629,9 +1631,8 @@ export const VaultStore = signalStore(
         const key = s.vaultKeys.get(vaultKey);
         if (!key) throw new VaultRefusal('notUnlocked');
         // §15.6: while items below the epoch remain, the new member needs my chain to read them
-        const docs = s.lastDocs.get(vaultKey);
-        const chain = s.sealedChains.get(vaultKey);
-        const previousKeys = chain && key.previous.size && (!docs || docs.some((d) => d.keyEpoch < key.epoch)) ? chain : undefined;
+        // my share's chain travels on whenever it has one (§15.6): a cached item list may be empty or stale
+        const previousKeys = s.sealedChains.get(vaultKey);
         const share = await grantShare({
           vaultKey: key.key, granter: keyset, granterPersonKey: me, tenantId: s.tenantId, vaultDocKey: vaultKey,
           keyEpoch: key.epoch, recipient: publicKeysOf(k), recipientPersonKey: personKey, previousKeys,
@@ -1738,10 +1739,17 @@ export const VaultStore = signalStore(
       if (gen !== s.generation) return 'noop';
       const oldEpoch = vault.keyEpoch;
       const newEpoch = oldEpoch + 1;
+      // §15.6: the new shares replace every share and `_recovery`. An item at an older epoch whose key my chain lacks
+      // would be lost for good, and a chain over VAULT_MAX_PREVIOUS_KEYS cannot be sealed: refuse before any write.
+      // `docs` is the strict read above (a failed read already refused), never a cache.
+      const usedBelow = [...new Set(docs.map((d) => d.keyEpoch))].filter((e) => e < oldEpoch);
+      if (usedBelow.some((e) => !held.previous.has(e)) || usedBelow.length + 1 > VAULT_MAX_PREVIOUS_KEYS) {
+        throw new VaultRefusal('chainIncomplete');
+      }
       // own copies: openVault may replace (and zero) the held key and chain while this runs. Only the chain keys
       // some item still uses travel on (no item is ever written below the current epoch, saveItem refuses it).
       const oldKey = held.key.slice();
-      const usedEpochs = new Set(docs.map((d) => d.keyEpoch));
+      const usedEpochs = new Set(usedBelow);
       const oldChain = new Map([...held.previous].filter(([e]) => usedEpochs.has(e)).map(([e, k]) => [e, k.slice()] as [number, Uint8Array]));
       const newKey = createVaultKey();
       try {
@@ -1887,8 +1895,11 @@ export const VaultStore = signalStore(
             return done;
           }
         }
-      } catch {
-        return done; // offline, or a newer epoch (VaultEpochConflictError): the next open or unlock resumes
+      } catch (e) {
+        // offline, or a newer epoch (VaultEpochConflictError): the next open or unlock resumes. Anything else would
+        // fail the same way on every snapshot: settled until the next unlock.
+        if (!(e instanceof VaultEpochConflictError) && errorKind(e) !== 'offline' && gen === s.generation) s.reencryptSettled.add(settledTag);
+        return done;
       } finally {
         if (gen === s.generation) {
           s.reencrypting.delete(vaultKey);

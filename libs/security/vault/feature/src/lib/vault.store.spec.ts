@@ -1346,6 +1346,96 @@ describe('VaultStore', () => {
         const k3 = await openShareAs(share, p2.keyset, P2, f.keys, 3);
         expect((await openPreviousKeys({ vaultKey: k3, keyEpoch: 3, chain: share.previousKeys, ...ctx })).get(2)).toEqual(f.vaultKey);
       });
+
+      it('confirmMember copies my chain even when the cached item list is empty', async () => {
+        const f = await fixture();
+        await rotatedTo3(f);
+        f.vault.memberPersonKeys = [ME, P2];
+        const p2 = await person(P2);
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current]);
+        b.hold = never();
+        t.vaultService.items.mockImplementation(() => of([])); // the listener (lastDocs) shows no item
+        t.userKeysService.of.mockImplementation(keysOf({ [ME]: f.keys, [P2]: p2.keys }));
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.vaultAccess()[VK]).toBe('ok'));
+        expect(await t.store.confirmMember(VK, P2)).toBe(true);
+        const share = (t.vaultService.writeShare.mock.calls[0] as unknown as [string, string, VaultShareModel])[2];
+        expect(share.previousKeys).toEqual(f.share.previousKeys);
+      });
+
+      it('a missing `_recovery` share is added with my chain while older items remain', async () => {
+        const f = await fixture(); // hasRecoveryShare false
+        await rotatedTo3(f);
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current]);
+        b.hold = never();
+        const backup = await generateIdentityKeyPair();
+        t.vaultService.readBackupKey.mockResolvedValue({
+          okey: TENANT, backupKeyId: 'bk1', publicKey: await crypto.subtle.exportKey('jwk', backup.publicKey),
+        } as VaultBackupKeyModel);
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.vaultService.addRecoveryShare).toHaveBeenCalledTimes(1));
+        const [vk, share] = t.vaultService.addRecoveryShare.mock.calls[0];
+        expect([vk, share.keyEpoch]).toEqual([VK, 3]);
+        expect(share.previousKeys).toEqual(f.share.previousKeys);
+      });
+
+      it('rotation refuses chainIncomplete before any write when an item uses an epoch my chain lacks', async () => {
+        const f = await fixture();
+        await rotatedTo3(f); // my chain holds epoch 2 only
+        f.vault.needsRotation = true;
+        const t = await setup(f);
+        const b = backendFor(t, f, [f.current, await itemAt('old', createVaultKey(), 1)]);
+        b.hold = never();
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.lastError()).toBe('chainIncomplete'));
+        expect(t.vaultService.rotateShares).not.toHaveBeenCalled();
+        expect(b.epoch).toBe(3);
+      });
+
+      it('rotation refuses chainIncomplete when more than 20 epochs are in use', async () => {
+        const f = await fixture();
+        const keys = Array.from({ length: 21 }, () => createVaultKey()); // keys[e - 1] is the key of epoch e
+        const oldChain = new Map(keys.slice(0, 19).map((k, i) => [i + 1, k] as [number, Uint8Array]));
+        const previousKeys = await sealPreviousKeys({ newKey: keys[20], newEpoch: 21, oldKey: keys[19], oldEpoch: 20, oldChain, ...ctx });
+        Object.assign(f.vault, { keyEpoch: 21, needsRotation: true });
+        f.share = await grantShare({
+          vaultKey: keys[20], granter: f.keyset, granterPersonKey: ME, ...ctx, keyEpoch: 21, recipient: f.keyset.publicKeys, recipientPersonKey: ME, previousKeys,
+        });
+        const t = await setup(f);
+        const items = await Promise.all(keys.map((k, i) => itemAt(`e${i + 1}`, k, i + 1)));
+        const b = backendFor(t, f, items);
+        b.hold = never();
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.lastError()).toBe('chainIncomplete'));
+        expect(t.vaultService.rotateShares).not.toHaveBeenCalled();
+      });
+
+      it('rotation refuses when the fresh item read fails: nothing is written', async () => {
+        const f = await fixture();
+        f.vault.needsRotation = true;
+        const t = await setup(f);
+        backendFor(t, f, [f.current]);
+        t.vaultService.itemsStrict.mockRejectedValue(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.lastError()).toBe('offline'));
+        expect(t.vaultService.rotateShares).not.toHaveBeenCalled();
+      });
+
+      it('a re-encryption that fails for another reason than offline is not retried on every snapshot', async () => {
+        const f = await fixture();
+        await rotatedTo3(f);
+        const t = await setup(f);
+        backendFor(t, f, [f.current]);
+        t.vaultService.reencryptBatch.mockRejectedValue(new Error('boom'));
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.vaultService.reencryptBatch).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(t.store.rotation()).toEqual({}));
+        const reads = t.vaultService.itemsStrict.mock.calls.length;
+        expect(await t.store.reencryptIfNeeded(VK)).toBe(0);
+        expect(t.vaultService.itemsStrict.mock.calls.length).toBe(reads); // settled: no new full read
+      });
     });
   });
   describe('backup key, recovery and trustees (§7)', () => {

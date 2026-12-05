@@ -46,6 +46,7 @@ export const VAULT_ERROR_I18N = {
   blockedVault: 'error_blockedVault',
   blockedTrustee: 'error_blockedTrustee',
   backupUnverified: 'recovery_backupUnverified',
+  chainIncomplete: 'error_chainIncomplete',
   failed: 'error_failed',
 } as const satisfies Record<VaultError, keyof VaultI18n>;
 
