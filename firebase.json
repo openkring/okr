@@ -1668,6 +1668,68 @@
       ],
       "redirects": [
         {
+          "comment": "Old seeclub-staefa.ch pages typed directly on seeclub.org: same mappings as the scs-legacy-54aef site. Keep both lists in step.",
+          "regex": "(?i)^/(wp/(ruderkurs-fur-jugendliche-\\d{4}|ruderkurse-fuer-jugendliche|anmeldung-fuer-den-ruderkurs-fuer-juniorinnen-und-junioren)|kontakt/anmeldung_ruderkurs_junioren\\.htm|aktivitaeten/jugendsport\\.html|joomla16/index\\.php/aktivitaeten/jugendsport|inhalte/(junioren|juniorenteam|jun_rudern_scs)\\.htm)/?$",
+          "destination": "/kurs-jugendliche",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/wp/anmeldung-breitensport/?$",
+          "destination": "/kurs-erwachsene",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/wp/der-club/mitgliederbeitraege/?$",
+          "destination": "/mitgliedschaft",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/kontakt|kontakt\\.html|kontakt/kontakt\\.htm|joomla16/index\\.php/kontakt)/?$",
+          "destination": "/kontakt",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/(der-club/(vorstand|weitere-chargen|ausschuss-[a-z-]+|kommunikation)|rotation-vorstand)|unser_club/vorstand\\.html|joomla16/index\\.php/der-club/(vorstand|weitere-chargen))/?$",
+          "destination": "/vorstand",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/leistungssport(/.*)?|aktivitaeten/leistungssport\\.html|joomla16/index\\.php/aktivitaeten/leistungssport|leistungssport/.*|inhalte/leistungssport\\.htm|hp19/home/post/leistungssport)/?$",
+          "destination": "/leistungssport",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/(breitensport|category/breitensport)|aktivitaeten/breitensport\\.html|joomla16/index\\.php/aktivitaeten/breitensport|breitensport/.*|hp19/home/post/breitensport)/?$",
+          "destination": "/breitensport",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/wp/praeventionsstelle/?$",
+          "destination": "/praeventionsstelle",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/(aktuelles-projekt|beleuchtender-bericht-gemeinde-staefa|bootshaus-projekt[a-z0-9-]*)|unser_club/bootshaus\\.html|clubinfos/bootshaus/.*|inhalte/bootshaus\\.htm)/?$",
+          "destination": "/bootshaus",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/termine/.*|joomla16/index\\.php/termine/.*|hp19/home/post/termine|aktuelles/(kalender_2000|veranstaltungen)\\.htm|inhalte/regattatermine\\.htm)/?$",
+          "destination": "/termine",
+          "type": 301
+        },
+        {
+          "regex": "(?i)^/(wp/(category/.*|post)|aktuelles\\.html|joomla16/index\\.php/aktuell(/archive)?|aktuelles/club-news\\.htm)/?$",
+          "destination": "/news",
+          "type": 301
+        },
+        {
+          "comment": "Old-site paths typed directly on seeclub.org (Joomla, hp19, static pages; every .htm/.php/.asp): to the home page, before the ** -> app-forward rewrite catches them. App routes never use these folders or extensions; never add a bare word an app route could start with.",
+          "regex": "(?i)^/((joomla16|hp19|inhalte|clubinfos|_borders|gaestebuch|phpcomasy|photogalerie|unser_club|aktivitaeten)(\\.html?|/.*)?|aktuelles(\\.html|/.*)|links\\.html|stuerbord|[^?]*\\.(htm|php|asp))/?$",
+          "destination": "/",
+          "type": 301
+        },
+        {
           "source": "/private/:path*",
           "destination": "https://app.seeclub.org/private/:path*",
           "type": 301
