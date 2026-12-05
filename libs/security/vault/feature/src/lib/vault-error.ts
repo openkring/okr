@@ -38,6 +38,8 @@ export const VAULT_ERROR_I18N = {
   recoveryClosed: 'error_recoveryClosed',
   spokeInPerson: 'error_spokeInPerson',
   notEnoughApprovals: 'error_notEnoughApprovals',
+  notDealer: 'error_notDealer',
+  backupInvalid: 'backup_invalid',
   failed: 'error_failed',
 } as const satisfies Record<VaultError, keyof VaultI18n>;
 

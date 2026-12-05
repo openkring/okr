@@ -8,7 +8,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultBackupKeyModel, VaultModel, VaultOwnerKind, VaultShareModel } from '@okr/shared-models';
 import { copyToClipboardDeferred } from '@okr/shared-util-angular';
-import { DateFormat, fill, getTodayStr, parseDate } from '@okr/shared-util-core';
+import { DateFormat, fill, getTodayStr, hasRole, parseDate } from '@okr/shared-util-core';
 import {
   PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService,
   type VaultItemDoc, type VaultRecoveryDoc,
@@ -18,11 +18,13 @@ import {
   newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
-  type AutoLock, type UnlockedKeyset, type VaultConfirmFormModel, type VaultItemFormModel, type VaultItemPayload,
+  type AutoLock, type BackupKeyTrust, type UnlockedKeyset, type VaultConfirmFormModel, type VaultItemFormModel, type VaultItemPayload,
   type VaultPasswordFormModel, type VaultRecoveryApproveFormModel, type VaultRecoveryRequestFormModel,
 } from '@okr/security-vault-util';
 
-import { approveRecoveryRequest, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, type VaultBackupContext } from './vault-backup';
+import {
+  approveRecoveryRequest, checkBackupKey, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, resignBackupKey, type CheckedBackupKey, type VaultBackupContext,
+} from './vault-backup';
 import { VAULT_ERROR_I18N, VaultRefusal, VaultSuperseded } from './vault-error';
 
 export type VaultStatus = 'noKeys' | 'locked' | 'unlocked';
@@ -62,6 +64,8 @@ export type VaultError =
   | 'recoveryClosed' // the request is done, cancelled or expired
   | 'spokeInPerson' // a personal vault's approval needs «Ich habe mit der Person gesprochen»
   | 'notEnoughApprovals' // fewer approvals than the threshold needs
+  | 'notDealer' // only the dealer of the backup key, while admin, re-signs it (§15.1)
+  | 'backupInvalid' // the backup key's dealer signature does not verify: treated as no backup key (§15.1)
   | 'failed';
 
 /** A member waiting for access (§6.2), as the pending banner shows them. */
@@ -151,6 +155,8 @@ export type VaultState = {
   /** the tenant's backup key (public parts only); undefined = none or not loaded yet (see backupKeyLoaded) */
   backupKey: VaultBackupKeyModel | undefined;
   backupKeyLoaded: boolean;
+  /** §15.1: whether backupKey's dealer signature verifies; undefined = no key or not checked yet */
+  backupKeyTrust: BackupKeyTrust | undefined;
   /** vaultKey → its open recovery requests, for the members' «Wiederherstellung läuft» banner (R25(2)) */
   recoveries: Record<string, VaultRecoveryDoc[]>;
   /** every recovery request of the tenant (trustee view, watchTrusteeView) */
@@ -180,6 +186,7 @@ const initialState: VaultState = {
   leaverHints: {},
   backupKey: undefined,
   backupKeyLoaded: false,
+  backupKeyTrust: undefined,
   recoveries: {},
   trusteeRecoveries: [],
   newKeyRequests: {},
@@ -280,6 +287,18 @@ export const VaultStore = signalStore(
   })),
   withComputed((store) => ({
     isUnlocked: computed(() => store.status() === 'unlocked'),
+    /**
+     * §15.1: the backup key a `_recovery` share may be wrapped to or a trustee share opened of — signed by its
+     * dealer ('verified') or dealt before signatures ('unsigned'). An invalid one counts as no backup key.
+     */
+    usableBackupKey: computed(() => {
+      const t = store.backupKeyTrust();
+      return t === 'verified' || t === 'unsigned' ? store.backupKey() : undefined;
+    }),
+    /** admins see «Backup-Schlüssel noch nicht bestätigt» until the dealer re-signs (§15.1) */
+    backupUnconfirmed: computed(() => store.backupKeyTrust() === 'unsigned' && !!store.backupKey() && hasRole('admin', store.appStore.currentUser())),
+    /** the backup key does not verify: «Backup-Schlüssel ungültig» (fail-closed, support repairs it) */
+    backupInvalid: computed(() => store.backupKeyTrust() === 'invalid'),
     /** the friendly text of lastError, in the user's language ('' when there is none) */
     lastErrorText: computed(() => {
       const e = store.lastError();
@@ -563,7 +582,7 @@ export const VaultStore = signalStore(
           let trustees: string[] = [];
           if (shareGranterNeedsTrustees(who)) {
             try {
-              trustees = (await store.vaultService.readBackupKey(s.tenantId))?.trusteePersonKeys ?? [];
+              trustees = (await readUsableBackupKey(s.tenantId)).usable?.trusteePersonKeys ?? [];
             } catch {
               throw new VaultRefusal('offline');
             }
@@ -1006,18 +1025,20 @@ export const VaultStore = signalStore(
         const redo = !candidate ? undefined
           : isPersonal ? await checkUnfinished(candidate, me, ownFailed) : await checkUnfinishedOffice(candidate, me, ownFailed);
         if (gen !== s.generation) return undefined;
-        let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
+        let checked: CheckedBackupKey;
         let keys: Record<string, UserKeysModel>;
         try {
-          [backup, keys] = await Promise.all([
-            store.vaultService.readBackupKey(tenantId),
+          [checked, keys] = await Promise.all([
+            readUsableBackupKey(tenantId),
             store.userKeysService.of(recipients.filter((k) => k !== me)),
           ]);
         } catch {
           throw new VaultRefusal('offline');
         }
+        // §15.1: a backup key that does not verify counts as none — nothing is wrapped to it
+        const backup = checked.usable;
         // an admin who is no holder may create an office vault only once the backup key exists (§6.5)
-        if (!isPersonal && !creatorIsMember && !backup) throw new VaultRefusal('noBackupKey');
+        if (!isPersonal && !creatorIsMember && !backup) throw new VaultRefusal(checked.trust === 'invalid' ? 'backupInvalid' : 'noBackupKey');
         if (gen !== s.generation) return undefined;
         const vaultDocKey = redo?.okey ?? docKey;
         const common = { vaultKey, granter: keyset, granterPersonKey: me, tenantId, vaultDocKey, keyEpoch: 1 };
@@ -1196,7 +1217,7 @@ export const VaultStore = signalStore(
       if (s.recoveryShareTried.has(tag)) return false;
       s.recoveryShareTried.add(tag);
       try {
-        const backup = await store.vaultService.readBackupKey(s.tenantId);
+        const backup = (await readUsableBackupKey(s.tenantId)).usable; // §15.1: never to an invalid key
         const key = s.vaultKeys.get(vk);
         if (gen !== s.generation || !backup || !key || key.epoch !== vault.keyEpoch || s.rotating.has(vk)) return false;
         const share = await grantRecoveryShare({
@@ -1225,6 +1246,7 @@ export const VaultStore = signalStore(
         check: () => {
           if (gen !== s.generation || context().personKey !== personKey) throw new Superseded();
         },
+        isAdmin: hasRole('admin', store.appStore.currentUser()),
       };
     }
 
@@ -1259,13 +1281,23 @@ export const VaultStore = signalStore(
       }
     }
 
-    /** Reads the tenant's backup key (public parts) into the state; a failed read leaves it as it was. */
+    /**
+     * Reads the tenant's backup key strictly and checks its dealer signature (§15.1, checkBackupKey); the result
+     * goes into the state. `usable` is what may be wrapped to. Any failed read rejects (callers: 'offline').
+     */
+    async function readUsableBackupKey(tenantId: string): Promise<CheckedBackupKey> {
+      const checked = await checkBackupKey(store.userKeysService, await store.vaultService.readBackupKey(tenantId));
+      if (tenantId === (s.tenantId || store.appStore.tenantId())) {
+        patchState(store, { backupKey: checked.backup, backupKeyTrust: checked.trust, backupKeyLoaded: true });
+      }
+      return checked;
+    }
+
+    /** Reads the tenant's backup key (public parts) and its trust into the state; a failed read leaves them as they were. */
     async function loadBackupKey(): Promise<VaultBackupKeyModel | undefined> {
       const tenantId = s.tenantId || store.appStore.tenantId();
       try {
-        const backupKey = await store.vaultService.readBackupKey(tenantId);
-        patchState(store, { backupKey, backupKeyLoaded: true });
-        return backupKey;
+        return (await readUsableBackupKey(tenantId)).backup;
       } catch {
         patchState(store, { lastError: 'offline' });
         return store.backupKey();
@@ -1393,20 +1425,21 @@ export const VaultStore = signalStore(
       let vault: VaultModel | null;
       let docs: VaultItemDoc[];
       let pending: Awaited<ReturnType<VaultService['pendingMembers']>>;
-      let backup: Awaited<ReturnType<VaultService['readBackupKey']>>;
+      let checked: CheckedBackupKey;
       try {
         // the vault FIRST: its updatedAt is the rotation's guard (VaultRotation.expectedUpdatedAt). Every
         // item save bumps it, so an item created after this read makes the transaction abort and retry
         // instead of leaving that item at the old key.
         vault = await store.vaultService.readVault(vaultKey);
-        [docs, pending, backup] = await Promise.all([
+        [docs, pending, checked] = await Promise.all([
           store.vaultService.itemsStrict(vaultKey),
           store.vaultService.pendingMembers(vaultKey),
-          store.vaultService.readBackupKey(tenantId),
+          readUsableBackupKey(tenantId),
         ]);
       } catch {
         throw new VaultRefusal('offline');
       }
+      const backup = checked.usable; // §15.1: an invalid backup key gets no `_recovery` share
       if (gen !== s.generation || !vault?.needsRotation) return 'noop';
       const held = s.vaultKeys.get(vaultKey);
       if (!held || held.epoch !== vault.keyEpoch) return 'noop'; // my key is outdated: the next snapshot opens the new one
@@ -1534,7 +1567,17 @@ export const VaultStore = signalStore(
        */
       async setupBackupKey(trustees: string[], threshold: number): Promise<boolean> {
         const b = await runBackupFlow((ctx) => dealBackupKey(ctx, trustees, threshold), () => store.i18n.trustees_done());
-        if (b) patchState(store, { backupKey: b, backupKeyLoaded: true });
+        if (b) patchState(store, { backupKey: b, backupKeyLoaded: true, backupKeyTrust: 'verified' });
+        return !!b;
+      },
+
+      /**
+       * «Backup-Schlüssel bestätigen» (§15.1, the dealer while admin): signs a backup key dealt before signatures
+       * existed, after every stored trustee share verified (see resignBackupKey in vault-backup.ts).
+       */
+      async resignBackupKey(): Promise<boolean> {
+        const b = await runBackupFlow((ctx) => resignBackupKey(ctx), () => store.i18n.backup_resignDone());
+        if (b) patchState(store, { backupKey: b, backupKeyTrust: 'verified', backupKeyLoaded: true });
         return !!b;
       },
 

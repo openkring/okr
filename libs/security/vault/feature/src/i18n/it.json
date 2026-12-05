@@ -237,7 +237,8 @@
     "alreadyApproved": "Hai già approvato questa richiesta.",
     "recoveryClosed": "Questa richiesta è chiusa o scaduta.",
     "spokeInPerson": "Conferma prima di aver parlato con la persona.",
-    "notEnoughApprovals": "Mancano ancora approvazioni di altri fiduciari."
+    "notEnoughApprovals": "Mancano ancora approvazioni di altri fiduciari.",
+    "notDealer": "Solo chi ha configurato la chiave di backup può confermarla, e solo con diritti di amministrazione."
   },
   "pending": {
     "bannerOne": "1 persona attende l’accesso a «{vault}».",
@@ -287,6 +288,12 @@
     "save": "Configura la chiave di backup",
     "done": "La chiave di backup è configurata.",
     "current": "Configurata: servono {t} fiduciari su {n} per un ripristino."
+  },
+  "backup": {
+    "unconfirmed": "Chiave di backup non ancora confermata",
+    "resign": "Conferma la chiave di backup",
+    "invalid": "Chiave di backup non valida – contatta il supporto",
+    "resignDone": "La chiave di backup è confermata."
   },
   "recovery": {
     "listTitle": "Ripristini",

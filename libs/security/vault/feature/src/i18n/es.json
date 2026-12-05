@@ -237,7 +237,8 @@
     "alreadyApproved": "Ya has aprobado esta solicitud.",
     "recoveryClosed": "Esta solicitud está cerrada o ha caducado.",
     "spokeInPerson": "Confirma primero que has hablado con la persona.",
-    "notEnoughApprovals": "Aún faltan aprobaciones de otros fiduciarios."
+    "notEnoughApprovals": "Aún faltan aprobaciones de otros fiduciarios.",
+    "notDealer": "Solo quien configuró la clave de respaldo puede confirmarla, y solo con permisos de administración."
   },
   "pending": {
     "bannerOne": "1 persona espera acceso a «{vault}».",
@@ -287,6 +288,12 @@
     "save": "Configurar la clave de respaldo",
     "done": "La clave de respaldo está configurada.",
     "current": "Configurada: hacen falta {t} de {n} fiduciarios para una recuperación."
+  },
+  "backup": {
+    "unconfirmed": "Clave de respaldo aún no confirmada",
+    "resign": "Confirmar la clave de respaldo",
+    "invalid": "Clave de respaldo no válida – contacta con el soporte",
+    "resignDone": "La clave de respaldo está confirmada."
   },
   "recovery": {
     "listTitle": "Recuperaciones",

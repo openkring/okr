@@ -237,7 +237,8 @@
     "alreadyApproved": "You have already approved this request.",
     "recoveryClosed": "This request is closed or has expired.",
     "spokeInPerson": "First confirm that you spoke with the person.",
-    "notEnoughApprovals": "Approvals from other trustees are still missing."
+    "notEnoughApprovals": "Approvals from other trustees are still missing.",
+    "notDealer": "Only the person who set up the backup key can confirm it, and only with admin rights."
   },
   "pending": {
     "bannerOne": "1 person is waiting for access to «{vault}».",
@@ -287,6 +288,12 @@
     "save": "Set up backup key",
     "done": "The backup key is set up.",
     "current": "Set up: {t} of {n} trustees are needed for a recovery."
+  },
+  "backup": {
+    "unconfirmed": "Backup key not yet confirmed",
+    "resign": "Confirm backup key",
+    "invalid": "Backup key invalid – please contact support",
+    "resignDone": "The backup key is confirmed."
   },
   "recovery": {
     "listTitle": "Recoveries",

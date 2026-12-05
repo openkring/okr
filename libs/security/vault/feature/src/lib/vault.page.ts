@@ -141,6 +141,10 @@ export class VaultPage {
       mq.addEventListener('change', onChange);
       inject(DestroyRef).onDestroy(() => mq.removeEventListener('change', onChange));
     }
+    // §15.1: the backup key's trust decides the office vaults' warning; read once per unlock
+    effect(() => {
+      if (this.store.isUnlocked()) untracked(() => void this.store.loadBackupKey());
+    });
     // the route preselects a vault and an item
     effect(() => {
       const vk = this.vaultKey();
@@ -216,8 +220,12 @@ export class VaultPage {
     // an unfinished personal vault has its own banner with the action above
     if (this.store.vaultAccess()[v.okey] === 'pending' && v.okey !== this.store.unfinishedPersonalVault()?.okey) out.push({ key: 'pending', icon: 'timer', color: 'medium', text: i.banner_pending() });
     if (v.needsRotation && !this.store.rotation()[v.okey]) out.push({ key: 'rotation', icon: 'sync', color: 'medium', text: i.banner_rotation() });
-    // §7.1: only a shared (office) vault warns about a missing backup key; a personal vault has the kit
-    if (v.ownerKind !== 'person' && !v.hasRecoveryShare) out.push({ key: 'noBackup', icon: 'warning', color: 'warning', text: i.banner_noBackup() });
+    // §7.1: only a shared (office) vault warns about a missing backup key; a personal vault has the kit.
+    // §15.1: a backup key whose dealer signature does not verify counts as none — only support can repair it.
+    if (v.ownerKind !== 'person') {
+      if (this.store.backupInvalid()) out.push({ key: 'backupInvalid', icon: 'warning', color: 'danger', text: i.backup_invalid() });
+      else if (!v.hasRecoveryShare) out.push({ key: 'noBackup', icon: 'warning', color: 'warning', text: i.banner_noBackup() });
+    }
     if (v.handoverFrom && v.handoverUntil) {
       const date = convertDateFormatToString(v.handoverUntil, DateFormat.StoreDate, DateFormat.ViewDate, false);
       out.push({ key: 'handover', icon: 'people', color: 'medium', text: fill(i.banner_handover(), { date }) });

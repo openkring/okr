@@ -237,7 +237,8 @@
     "alreadyApproved": "Tu as déjà approuvé cette demande.",
     "recoveryClosed": "Cette demande est close ou a expiré.",
     "spokeInPerson": "Confirme d’abord que tu as parlé avec la personne.",
-    "notEnoughApprovals": "Il manque encore des approbations d’autres fiduciaires."
+    "notEnoughApprovals": "Il manque encore des approbations d’autres fiduciaires.",
+    "notDealer": "Seule la personne qui a configuré la clé de secours peut la confirmer, et uniquement avec des droits d’administration."
   },
   "pending": {
     "bannerOne": "1 personne attend l'accès à «{vault}».",
@@ -287,6 +288,12 @@
     "save": "Configurer la clé de secours",
     "done": "La clé de secours est configurée.",
     "current": "Configurée : il faut {t} fiduciaires sur {n} pour une restauration."
+  },
+  "backup": {
+    "unconfirmed": "Clé de secours pas encore confirmée",
+    "resign": "Confirmer la clé de secours",
+    "invalid": "Clé de secours non valable – contacte le support",
+    "resignDone": "La clé de secours est confirmée."
   },
   "recovery": {
     "listTitle": "Restaurations",

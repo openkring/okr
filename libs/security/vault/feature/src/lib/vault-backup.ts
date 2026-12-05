@@ -2,7 +2,7 @@ import { UserKeysModel, VaultBackupKeyModel, VaultRecoveryModel } from '@okr/sha
 import { addDuration, DateFormat, getTodayStr } from '@okr/shared-util-core';
 import type { UserKeysService, VaultRecoveryDoc, VaultService } from '@okr/security-vault-data-access';
 import {
-  combineBackupKey, createBackupKey, fingerprint, grantShare, keysReplacedSince, recoveryRequesterNewKeys, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryApprovers, recoveryIsOpen,
+  backupKeyDocOf, backupKeyTrust, combineBackupKey, createBackupKey, signBackupKeyDoc, verifyTrusteeShares, type BackupKeyTrust, fingerprint, grantShare, keysReplacedSince, recoveryRequesterNewKeys, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryApprovers, recoveryIsOpen,
   recoveryTargetRefusal, releaseShareTo, trusteeSelectionRefusal, VAULT_RECOVERY_DAYS, vaultKeyOpensAnItem, type UnlockedKeyset,
 } from '@okr/security-vault-util';
 
@@ -31,6 +31,8 @@ export interface VaultBackupContext {
   now: () => string;
   /** throws VaultSuperseded when a lock or a person change overtook the flow; called after every await */
   check: () => void;
+  /** whether I am an admin right now (the re-sign of §15.1 is for the dealer while admin) */
+  isAdmin: boolean;
 }
 
 const publicKeysOf = (k: UserKeysModel) => ({ identity: k.identityPublicKey, signing: k.signingPublicKey });
@@ -46,12 +48,36 @@ async function strict<T>(p: Promise<T>): Promise<T> {
 
 const keysOf = (ctx: VaultBackupContext, personKeys: string[]) => strict(ctx.userKeysService.of(personKeys));
 
-/** The tenant's backup key, with me as one of its trustees — else 'notTrustee'. */
+/** A stored backup key and how far it can be trusted (§15.1); `usable` is undefined when there is none or it is invalid. */
+export interface CheckedBackupKey {
+  backup: VaultBackupKeyModel | undefined;
+  trust: BackupKeyTrust | undefined;
+  usable: VaultBackupKeyModel | undefined;
+}
+
+/**
+ * §15.1: checks the dealer signature of a backup key before anything is wrapped to it or a trustee share of it is
+ * opened. 'verified' and 'unsigned' (dealt before §15.1) are usable, 'invalid' counts as «no backup key». The
+ * dealer's signing key is read from `userKeys/{dealerPersonKey}` only — never from the document or the caller
+ * (M2). A failed read rejects: it must not decide anything.
+ */
+export async function checkBackupKey(userKeysService: UserKeysService, backup: VaultBackupKeyModel | undefined): Promise<CheckedBackupKey> {
+  if (!backup) return { backup, trust: undefined, usable: undefined };
+  const dealerKey = backup.dealerPersonKey;
+  const dealer = backup.dealerSignature && dealerKey ? (await userKeysService.of([dealerKey]))[dealerKey] : undefined;
+  const trust = await backupKeyTrust(backup, dealer);
+  return { backup, trust, usable: trust === 'invalid' ? undefined : backup };
+}
+
+/** The tenant's backup key, with me as one of its trustees — else 'notTrustee'; a key that does not verify: 'backupInvalid'. */
 async function myBackupKey(ctx: VaultBackupContext): Promise<VaultBackupKeyModel> {
   const backup = await strict(ctx.vaultService.readBackupKey(ctx.tenantId));
   ctx.check();
   if (!backup || !(backup.trusteePersonKeys ?? []).includes(ctx.me)) throw new VaultRefusal('notTrustee');
-  return backup;
+  const { usable } = await strict(checkBackupKey(ctx.userKeysService, backup));
+  ctx.check();
+  if (!usable) throw new VaultRefusal('backupInvalid');
+  return usable;
 }
 
 /**
@@ -77,8 +103,46 @@ export async function dealBackupKey(ctx: VaultBackupContext, trustees: string[],
   b.threshold = threshold;
   b.trusteePersonKeys = [...trustees];
   b.dealerPersonKey = ctx.me;
+  b.dealerSignature = material.dealerSignature;
   await ctx.vaultService.createBackupKey(b, material.trusteeShares);
   return b;
+}
+
+/**
+ * §15.1: the dealer re-signs a backup key dealt before signatures existed — only the stored `dealerPersonKey`,
+ * only while admin ('notDealer', refused before any trustee share is read). Before signing, the stored trustee
+ * shares must belong to exactly this key (M1: one share per stored trustee, no other, each of the stored
+ * `backupKeyId`) and every one must verify under the dealer's key from `userKeys/{dealerPersonKey}` (M2) —
+ * else 'broken', nothing written. The fresh signature is checked against that same key before it is written,
+ * so a device holding outdated keys can never store a signature every client would reject.
+ * @returns the backup key as now stored, with its signature
+ */
+export async function resignBackupKey(ctx: VaultBackupContext): Promise<VaultBackupKeyModel> {
+  const backup = await strict(ctx.vaultService.readBackupKey(ctx.tenantId));
+  ctx.check();
+  if (!backup) throw new VaultRefusal('failed');
+  if (backup.dealerPersonKey !== ctx.me || !ctx.isAdmin) throw new VaultRefusal('notDealer');
+  if (backup.dealerSignature) {
+    // already signed (another device was quicker): nothing to write — the rules allow it only once
+    if ((await strict(checkBackupKey(ctx.userKeysService, backup))).trust !== 'verified') throw new VaultRefusal('backupInvalid');
+    ctx.check();
+    return backup;
+  }
+  const [shares, keys] = await Promise.all([strict(ctx.vaultService.trusteeSharesStrict(ctx.tenantId)), keysOf(ctx, [ctx.me])]);
+  ctx.check();
+  const dealer = keys[ctx.me];
+  if (!dealer) throw new VaultRefusal('broken');
+  const trustees = backup.trusteePersonKeys ?? [];
+  const ids = Object.keys(shares);
+  const sameSet = trustees.length > 0 && ids.length === trustees.length && new Set(trustees).size === trustees.length && trustees.every((k) => k in shares);
+  if (!sameSet || Object.values(shares).some((sh) => sh.backupKeyId !== backup.backupKeyId)) throw new VaultRefusal('broken');
+  if (!(await verifyTrusteeShares({ shares, dealerSigningKey: dealer.signingPublicKey, tenantId: ctx.tenantId }))) throw new VaultRefusal('broken');
+  ctx.check();
+  const signature = await signBackupKeyDoc(ctx.keyset, backupKeyDocOf(backup));
+  if ((await backupKeyTrust({ ...backup, dealerSignature: signature }, dealer)) !== 'verified') throw new VaultRefusal('broken');
+  ctx.check();
+  await ctx.vaultService.resignBackupKey(ctx.tenantId, signature);
+  return { ...backup, dealerSignature: signature };
 }
 
 /**

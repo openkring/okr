@@ -1,5 +1,7 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { IonContent, IonItem, IonLabel } from '@ionic/angular';
+import { IonButton, IonContent, IonIcon, IonItem, IonLabel } from '@ionic/angular';
+
+import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header } from '@okr/shared-ui';
 import { newVaultTrusteesFormModel, VaultTrusteesFormModel } from '@okr/security-vault-util';
@@ -14,11 +16,13 @@ import { VaultStore } from './vault.store';
  * «Tresor-Treuhänder» (§7.1, admin): without a backup key it sets one up (trustees + threshold, this
  * device is the dealer); with one it shows who the trustees are and the recoveries (trustees).
  * Changing the trustees is not offered (R29). The vault must be unlocked: the dealer signs every trustee part.
+ * §15.1: admins see «Backup-Schlüssel noch nicht bestätigt» with the re-sign button while the key is unsigned,
+ * and «Backup-Schlüssel ungültig» when its signature does not verify.
  */
 @Component({
   selector: 'okr-vault-trustees-page',
   standalone: true,
-  imports: [Header, ErrorBanner, ChangeConfirmation, VaultLock, VaultTrusteesForm, VaultRecoveryList, VaultTrusteeChange, IonContent, IonItem, IonLabel],
+  imports: [SvgIconPipe, Header, ErrorBanner, ChangeConfirmation, VaultLock, VaultTrusteesForm, VaultRecoveryList, VaultTrusteeChange, IonContent, IonItem, IonLabel, IonButton, IonIcon],
   template: `
     @let i18n = store.i18n;
     <okr-header [i18n]="{ title: i18n.trustees_title() }" />
@@ -34,6 +38,19 @@ import { VaultStore } from './vault.store';
           <ion-label class="ion-text-wrap">{{ i18n.trustees_intro() }}</ion-label>
         </ion-item>
         @if (store.backupKeyLoaded()) {
+          @if (store.backupInvalid()) {
+            <ion-item lines="none" color="danger">
+              <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
+              <ion-label class="ion-text-wrap">{{ i18n.backup_invalid() }}</ion-label>
+            </ion-item>
+          } @else if (store.backupUnconfirmed()) {
+            <!-- §15.1: admins only (backupUnconfirmed checks the role); the dealer re-signs once -->
+            <ion-item lines="none" color="warning">
+              <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
+              <ion-label class="ion-text-wrap">{{ i18n.backup_unconfirmed() }}</ion-label>
+              <ion-button slot="end" (click)="store.resignBackupKey()" [disabled]="store.isBusy()">{{ i18n.backup_resign() }}</ion-button>
+            </ion-item>
+          }
           @if (store.backupKey()) {
             <okr-vault-trustee-change />
             <okr-vault-recovery-list />
