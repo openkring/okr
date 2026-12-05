@@ -8,3 +8,4 @@ export * from './lib/listing-filter.util';
 export * from './lib/listing-expiry.util';
 export * from './lib/listing-match.util';
 export * from './lib/subscription.validations';
+export * from './lib/subscription.util';

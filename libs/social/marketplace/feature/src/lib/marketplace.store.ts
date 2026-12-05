@@ -2,7 +2,7 @@ import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { combineLatest, firstValueFrom, map, Observable, of } from 'rxjs';
+import { combineLatest, map, Observable, of } from 'rxjs';
 
 import { DocumentService } from '@okr/content-document-data-access';
 import { InquiryModel, ListingDirection, ListingModel, MarketplaceBoardModel, MarketplaceSubscriptionModel, OfferKind } from '@okr/shared-models';
@@ -10,7 +10,7 @@ import { resourceParams } from '@okr/shared-util-angular';
 import { debugListLoaded } from '@okr/shared-util-core';
 import { InquiryService, ListingService, MarketplaceBoardService, MarketplaceSubscriptionService } from '@okr/social-marketplace-data-access';
 import { BoardEditModal, SubscriptionEditModal } from '@okr/social-marketplace-ui';
-import { countByCategory, filterListings, ListingFilter, SubscriptionFormModel } from '@okr/social-marketplace-util';
+import { countByCategory, filterListings, ListingFilter, subscriptionFormOf, SubscriptionFormModel } from '@okr/social-marketplace-util';
 
 import { ListingActions } from './listing-actions';
 
@@ -202,14 +202,12 @@ export const MarketplaceStore = signalStore(
       const board = store.board();
       const personKey = store.personKey();
       if (!board?.okey || !personKey) return;
-      const existing = await firstValueFrom(store.subscriptionService.readMine(store.tenantId(), board.okey, personKey));
-      const boardDirections = board.directions ?? ['offer'];
-      const subscription: SubscriptionFormModel = existing
-        ? { active: true, directions: existing.directions.filter((d) => boardDirections.includes(d)), categoryKeys: existing.categoryKeys ?? [] }
-        : { active: false, directions: [...boardDirections], categoryKeys: [] };
+      const existing = await store.subscriptionService.readMine(board.okey, personKey);
+      const categoryList = store.actions.categoryListOf(board);
+      const subscription = subscriptionFormOf(existing, board.directions ?? ['offer'], (categoryList?.items ?? []).map((c) => c.name));
       const modal = await store.modalController.create({
         component: SubscriptionEditModal,
-        componentProps: { subscription, board, categoryList: store.actions.categoryListOf(board) },
+        componentProps: { subscription, board, categoryList },
       });
       await modal.present();
       const { data, role } = await modal.onDidDismiss<SubscriptionFormModel>();
@@ -219,7 +217,7 @@ export const MarketplaceStore = signalStore(
         return;
       }
       const sub = existing ?? Object.assign(new MarketplaceSubscriptionModel(store.tenantId()), { personKey, boardKey: board.okey });
-      await store.subscriptionService.save({ ...sub, directions: data.directions, categoryKeys: data.categoryKeys }, store.currentUser());
+      await store.subscriptionService.save({ ...sub, directions: data.directions, categoryKeys: data.categoryKeys }, !existing, store.currentUser());
     },
   })),
 );

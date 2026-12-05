@@ -1,36 +1,31 @@
 import { inject, Injectable } from '@angular/core';
-import { map, Observable, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { MarketplaceSubscriptionCollection, MarketplaceSubscriptionModel, UserModel } from '@okr/shared-models';
+import { subscriptionKey } from '@okr/social-marketplace-util';
 
 /**
- * A member's «neue Inserate» on one board (`marketplace-subscriptions`, spec 1.183 phase B). Only the subscriber
- * reads and writes it (rules); onListingWritten reads it server-side.
+ * A member's «neue Inserate» on one board (`marketplace-subscriptions`, spec 1.183 phase B). One document per board
+ * and person with the fixed id `subscriptionKey(boardKey, personKey)` (the rules enforce it), so a member never holds
+ * two. Only the subscriber reads and writes it (rules); onListingWritten reads it server-side.
  */
 @Injectable({ providedIn: 'root' })
 export class MarketplaceSubscriptionService {
   private readonly firestoreService = inject(FirestoreService);
 
-  /** The caller's subscription on the board, if any; the personKey filter keeps the query provable under the rules. */
-  public readMine(tenantId: string, boardKey: string, personKey: string): Observable<MarketplaceSubscriptionModel | undefined> {
-    if (!tenantId || !boardKey || !personKey) return of(undefined);
-    return this.firestoreService
-      .searchData<MarketplaceSubscriptionModel>(
-        MarketplaceSubscriptionCollection,
-        [
-          { key: 'tenants', operator: 'array-contains', value: tenantId },
-          { key: 'personKey', operator: '==', value: personKey },
-          { key: 'boardKey', operator: '==', value: boardKey },
-        ],
-        'none'
-      )
-      .pipe(map((subs) => subs.find((sub) => !sub.isArchived)));
+  /** The caller's subscription on the board, if any (a single document read). */
+  public async readMine(boardKey: string, personKey: string): Promise<MarketplaceSubscriptionModel | undefined> {
+    if (!boardKey || !personKey) return undefined;
+    const sub = await this.firestoreService.readModelOnce<MarketplaceSubscriptionModel>(MarketplaceSubscriptionCollection, subscriptionKey(boardKey, personKey));
+    return sub && !sub.isArchived ? sub : undefined;
   }
 
-  /** Creates the subscription, or updates the existing one. */
-  public save(sub: MarketplaceSubscriptionModel, currentUser?: UserModel): Promise<string | undefined> {
-    if (!sub.okey) return this.firestoreService.createModel<MarketplaceSubscriptionModel>(MarketplaceSubscriptionCollection, sub, undefined, undefined, currentUser);
+  /** Creates the subscription under its fixed id, or updates the existing one. */
+  public save(sub: MarketplaceSubscriptionModel, isNew: boolean, currentUser?: UserModel): Promise<string | undefined> {
+    if (isNew) {
+      const created = { ...sub, okey: subscriptionKey(sub.boardKey, sub.personKey) };
+      return this.firestoreService.createModel<MarketplaceSubscriptionModel>(MarketplaceSubscriptionCollection, created, undefined, undefined, currentUser);
+    }
     return this.firestoreService.updateModel<MarketplaceSubscriptionModel>(MarketplaceSubscriptionCollection, sub, false, undefined, undefined, currentUser);
   }
 
