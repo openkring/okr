@@ -183,7 +183,10 @@
   "autoLock": {
     "label": "Blocca automaticamente la cassaforte dopo",
     "minutes": "{n} minuti",
-    "helper": "La cassaforte si blocca anche se l'app non è in primo piano per più di un minuto."
+    "helper": "La cassaforte si blocca anche se l'app non è in primo piano per più di un minuto.",
+    "deviceOnly": "Solo su questo dispositivo",
+    "fromAccount": "Vale per tutti i tuoi dispositivi",
+    "fromDevice": "Vale solo su questo dispositivo"
   },
   "validation": {
     "passwordShort": "La password deve avere almeno 12 caratteri.",

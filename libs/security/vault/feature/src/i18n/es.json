@@ -183,7 +183,10 @@
   "autoLock": {
     "label": "Bloquear la caja fuerte automáticamente después de",
     "minutes": "{n} minutos",
-    "helper": "La caja fuerte también se bloquea si la aplicación no está en primer plano durante más de un minuto."
+    "helper": "La caja fuerte también se bloquea si la aplicación no está en primer plano durante más de un minuto.",
+    "deviceOnly": "Solo en este dispositivo",
+    "fromAccount": "Vale para todos tus dispositivos",
+    "fromDevice": "Vale solo en este dispositivo"
   },
   "validation": {
     "passwordShort": "La contraseña necesita al menos 12 caracteres.",

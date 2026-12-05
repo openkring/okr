@@ -86,7 +86,7 @@ import {
   openPreviousKeys, openRecoveryApproval, openTrusteeShare, releaseShareTo, sealPreviousKeys, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel, type VaultTrusteeChangeApproveFormModel,
 } from '@okr/security-vault-util';
 
-import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, vaultBackupRenewedStorageKey, VaultStore } from './vault.store';
+import { VAULT_LOCKED_ROLE, vaultAutoLockDeviceKey, vaultAutoLockStorageKey, vaultBackupRenewedStorageKey, VaultStore } from './vault.store';
 
 const TENANT = 'scs';
 const ME = 'p1';
@@ -201,6 +201,7 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     of: vi.fn<(personKeys: string[]) => Promise<Record<string, UserKeysModel>>>(async () => ({ [ME]: f.keys })),
     create: vi.fn(async () => undefined),
     addWrap: vi.fn<(personKey: string, id: string, w: AukWrap) => Promise<void>>(async () => undefined),
+    setAutoLockMinutes: vi.fn<(personKey: string, minutes: number) => Promise<void>>(async () => undefined),
   };
   const prfService = { evaluate: vi.fn(), isAvailable: vi.fn(async () => false) };
   const modalController = { create: vi.fn(async () => modal) };
@@ -821,17 +822,95 @@ describe('VaultStore', () => {
     expect(store.items().has('new1')).toBe(false);
   });
 
-  it('the auto-lock time is remembered per person on this device, clamped to 1–60 minutes', async () => {
-    const f = await fixture();
-    const { store } = await setup(f);
-    store.setAutoLockMinutes(5);
-    expect(localStorage.getItem(vaultAutoLockStorageKey(ME))).toBe('5');
-    expect(readAutoLockMinutes(ME)).toBe(5);
-    store.setAutoLockMinutes(500);
-    expect(store.autoLockMinutes()).toBe(60);
-    expect(readAutoLockMinutes('someone-else')).toBe(10);
-    localStorage.removeItem(vaultAutoLockStorageKey(ME));
+  describe('auto-lock on the account with a device override (§15.6)', () => {
+    const clean = () => {
+      localStorage.removeItem(vaultAutoLockStorageKey(ME));
+      localStorage.removeItem(vaultAutoLockDeviceKey(ME));
+    };
+
+    it('the account value applies on a fresh device', async () => {
+      clean();
+      const f = await fixture();
+      f.keys.autoLockMinutes = 25;
+      const { store } = await setup(f);
+      expect(store.autoLockMinutes()).toBe(10);
+      expect(await store.unlockWithPassword(PASSWORD)).toBe(true);
+      expect(store.autoLockMinutes()).toBe(25);
+      await store.setAutoLockMinutes(5, 'account');
+      expect(store.autoLockMinutes()).toBe(5);
+      expect(localStorage.getItem(vaultAutoLockDeviceKey(ME))).toBeNull();
+      clean();
+    });
+
+    it('a device override wins and survives an account change', async () => {
+      clean();
+      const f = await fixture();
+      f.keys.autoLockMinutes = 25;
+      const { store, userKeysService } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      await store.setAutoLockMinutes(3, 'device');
+      expect(store.autoLockMinutes()).toBe(3);
+      expect(localStorage.getItem(vaultAutoLockDeviceKey(ME))).toBe('3');
+      expect(userKeysService.setAutoLockMinutes).not.toHaveBeenCalled();
+      await store.setAutoLockMinutes(40, 'account');
+      expect(userKeysService.setAutoLockMinutes).toHaveBeenCalledWith(ME, 40);
+      expect(store.accountAutoLockMinutes()).toBe(40);
+      expect(store.autoLockMinutes()).toBe(3);
+      clean();
+    });
+
+    it('clearing the override falls back to the account at once (timer re-armed)', async () => {
+      clean();
+      const f = await fixture();
+      f.keys.autoLockMinutes = 25;
+      const { store } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      await store.setAutoLockMinutes(3, 'device');
+      const timeout = vi.spyOn(globalThis, 'setTimeout');
+      store.clearDeviceAutoLock();
+      expect(store.autoLockMinutes()).toBe(25);
+      expect(localStorage.getItem(vaultAutoLockDeviceKey(ME))).toBeNull();
+      expect(timeout).toHaveBeenCalledWith(expect.any(Function), 25 * 60_000);
+      timeout.mockRestore();
+      store.lock();
+      clean();
+    });
+
+    it('the old localStorage value moves to the account once and is removed', async () => {
+      clean();
+      const f = await fixture();
+      localStorage.setItem(vaultAutoLockStorageKey(ME), '15');
+      const { store, userKeysService } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      await vi.waitFor(() => expect(userKeysService.setAutoLockMinutes).toHaveBeenCalledWith(ME, 15));
+      expect(store.autoLockMinutes()).toBe(15);
+      expect(localStorage.getItem(vaultAutoLockStorageKey(ME))).toBeNull();
+      store.lock();
+      // an account that has a value keeps it; the old key is dropped all the same
+      const g = await fixture();
+      g.keys.autoLockMinutes = 30;
+      localStorage.setItem(vaultAutoLockStorageKey(ME), '15');
+      const second = await setup(g);
+      await second.store.unlockWithPassword(PASSWORD);
+      expect(second.store.autoLockMinutes()).toBe(30);
+      expect(second.userKeysService.setAutoLockMinutes).not.toHaveBeenCalled();
+      expect(localStorage.getItem(vaultAutoLockStorageKey(ME))).toBeNull();
+      clean();
+    });
+
+    it('an out-of-range account value is clamped', async () => {
+      clean();
+      const f = await fixture();
+      f.keys.autoLockMinutes = 500;
+      const { store } = await setup(f);
+      await store.unlockWithPassword(PASSWORD);
+      expect(store.autoLockMinutes()).toBe(60);
+      await store.setAutoLockMinutes(500, 'device');
+      expect(store.autoLockMinutes()).toBe(60);
+      clean();
+    });
   });
+
   describe('pending members, confirm, handover and rotation (§6.2–§6.4)', () => {
     const P2 = 'p2';
     const OUT = 'p0';

@@ -183,7 +183,10 @@
   "autoLock": {
     "label": "Tresor automatisch sperren nach",
     "minutes": "{n} Minuten",
-    "helper": "Der Tresor sperrt sich auch, wenn du die App länger als eine Minute nicht im Vordergrund hast."
+    "helper": "Der Tresor sperrt sich auch, wenn du die App länger als eine Minute nicht im Vordergrund hast.",
+    "deviceOnly": "Nur auf diesem Gerät",
+    "fromAccount": "Gilt für alle deine Geräte",
+    "fromDevice": "Gilt nur auf diesem Gerät"
   },
   "validation": {
     "passwordShort": "Das Passwort braucht mindestens 12 Zeichen.",

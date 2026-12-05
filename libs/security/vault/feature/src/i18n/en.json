@@ -183,7 +183,10 @@
   "autoLock": {
     "label": "Lock the vault automatically after",
     "minutes": "{n} minutes",
-    "helper": "The vault also locks when the app is not in the foreground for more than a minute."
+    "helper": "The vault also locks when the app is not in the foreground for more than a minute.",
+    "deviceOnly": "Only on this device",
+    "fromAccount": "Applies to all your devices",
+    "fromDevice": "Applies to this device only"
   },
   "validation": {
     "passwordShort": "The password needs at least 12 characters.",

@@ -14,9 +14,9 @@ import {
   type VaultItemDoc, type VaultRecoveryDoc, type VaultTrusteeChangeDoc,
 } from '@okr/security-vault-data-access';
 import {
-  clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, VAULT_MAX_PREVIOUS_KEYS, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, leaverHintItems, newVaultConfirmFormModel, openPreviousKeys, reencryptItems, reencryptPlan, rotationRecipients, sealPreviousKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
+  clampAutoLockMinutes, effectiveAutoLockMinutes, isAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, VAULT_MAX_PREVIOUS_KEYS, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, leaverHintItems, newVaultConfirmFormModel, openPreviousKeys, reencryptItems, reencryptPlan, rotationRecipients, sealPreviousKeys, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
   approversOf, checkedRecoveryApprovers, newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, newVaultTrusteeChangeApproveFormModel, trusteeChangeIsOpen, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
-  unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
+  unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
   type AutoLock, type BackupKeyTrust, type UnlockedKeyset, type VaultConfirmFormModel, type VaultItemFormModel, type VaultItemPayload,
   type VaultPasswordFormModel, type VaultRecoveryApproveFormModel, type VaultRecoveryRequestFormModel, type VaultTrusteeChangeApproveFormModel,
@@ -124,7 +124,7 @@ export const VAULT_UNFINISHED_AFTER_MS = 2 * 60_000;
 /** How long `createVault` waits for the first vault list after the unlock. */
 const VAULTS_LOADED_WAIT_MS = 10_000;
 
-/** localStorage key of the person's auto-lock minutes — a number only, never anything secret (R24(5)). */
+/** The pre-§15.6 localStorage key of the auto-lock minutes: read once after unlock, moved to the account, removed. */
 export const vaultAutoLockStorageKey = (personKey: string) => `okr.vault.autoLockMinutes.${personKey}`;
 
 /**
@@ -133,11 +133,20 @@ export const vaultAutoLockStorageKey = (personKey: string) => `okr.vault.autoLoc
  */
 export const vaultBackupRenewedStorageKey = (requestKey: string) => `okr.vault.backupRenewed.${requestKey}`;
 
-/** The remembered auto-lock time of a person on this device (the default when none is stored). */
-export function readAutoLockMinutes(personKey: string): number {
-  if (!personKey || typeof localStorage === 'undefined') return VAULT_AUTO_LOCK_DEFAULT_MINUTES;
-  const raw = Number(localStorage.getItem(vaultAutoLockStorageKey(personKey)));
-  return raw ? clampAutoLockMinutes(raw) : VAULT_AUTO_LOCK_DEFAULT_MINUTES;
+/** localStorage key of this device's auto-lock override — a number only, never anything secret (R24(5)). */
+export const vaultAutoLockDeviceKey = (personKey: string) => `okr.vault.autoLockOverride.${personKey}`;
+
+/** This device's auto-lock override of a person; undefined when there is none (or it is not 1–60 whole minutes). */
+function readDeviceAutoLock(personKey: string): number | undefined {
+  if (!personKey || typeof localStorage === 'undefined') return undefined;
+  try {
+    const raw = localStorage.getItem(vaultAutoLockDeviceKey(personKey));
+    if (raw === null) return undefined;
+    const n = Number(raw);
+    return isAutoLockMinutes(n) ? n : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export interface VaultItemMeta {
@@ -164,7 +173,10 @@ export type VaultState = {
   selectedVaultKey: string | undefined;
   selectedItemKey: string | undefined;
   search: string;
-  autoLockMinutes: number;
+  /** the auto-lock time stored on the account (userKeys.autoLockMinutes), read on unlock */
+  accountAutoLockMinutes: number | undefined;
+  /** this device's override (localStorage), if any */
+  deviceAutoLockMinutes: number | undefined;
   /** vaultKey → members waiting for access, for the vaults I can open (R25) */
   pending: Record<string, VaultPendingView[]>;
   /** vaultKey → the rotation this device is running */
@@ -206,7 +218,8 @@ const initialState: VaultState = {
   selectedVaultKey: undefined,
   selectedItemKey: undefined,
   search: '',
-  autoLockMinutes: VAULT_AUTO_LOCK_DEFAULT_MINUTES,
+  accountAutoLockMinutes: undefined,
+  deviceAutoLockMinutes: undefined,
   pending: {},
   rotation: {},
   backupKey: undefined,
@@ -342,6 +355,10 @@ export const VaultStore = signalStore(
   })),
   withComputed((store) => ({
     isUnlocked: computed(() => store.status() === 'unlocked'),
+    /** the minutes in force: the device override, else the account value, else 10; always 1–60 */
+    autoLockMinutes: computed(() => effectiveAutoLockMinutes({ device: store.deviceAutoLockMinutes(), account: store.accountAutoLockMinutes() })),
+    /** which setting is in force */
+    autoLockSource: computed(() => (store.deviceAutoLockMinutes() !== undefined ? 'device' : 'account')),
     /**
      * §15.1: the backup key a `_recovery` share may be wrapped to — signed by its dealer ('verified') or dealt
      * before signatures ('unsigned'). Nothing is wrapped to an invalid one; recovery (which wraps nothing to it and
@@ -825,18 +842,45 @@ export const VaultStore = signalStore(
       else ownerNameRequests.delete(responsibilityKey); // try again with the next vault snapshot
     }
 
-    function enterUnlocked(keyset: UnlockedKeyset, auk: Uint8Array, personKey: string, tenantId: string): void {
+    function enterUnlocked(keyset: UnlockedKeyset, auk: Uint8Array, personKey: string, tenantId: string, keys?: UserKeysModel): void {
       lock(); // drops anything left from a previous session
       s.keyset = keyset;
       s.auk = auk;
       s.personKey = personKey;
       s.tenantId = tenantId;
       const gen = s.generation;
-      patchState(store, { status: 'unlocked', lastError: undefined });
+      patchState(store, { status: 'unlocked', lastError: undefined, accountAutoLockMinutes: keys?.autoLockMinutes });
       startAutoLock();
       s.vaultsSub = store.vaultService.listMyVaults(personKey).subscribe((vs) => onVaults(vs, gen));
       void watchTrusteeChanges(gen);
       void resumeRecoveries();
+      void migrateAutoLock(gen, personKey, keys);
+    }
+
+    /**
+     * §15.6: the old per-device auto-lock key is read once after the unlock; when the account has no value yet it
+     * becomes the account's, and the old key is removed either way. Quiet: a failed write changes nothing else.
+     */
+    async function migrateAutoLock(gen: number, personKey: string, keys: UserKeysModel | undefined): Promise<void> {
+      if (typeof localStorage === 'undefined') return;
+      let old: string | null;
+      try {
+        old = localStorage.getItem(vaultAutoLockStorageKey(personKey));
+        if (old === null) return;
+        localStorage.removeItem(vaultAutoLockStorageKey(personKey));
+      } catch {
+        return;
+      }
+      const minutes = clampAutoLockMinutes(Number(old));
+      if (!keys || keys.autoLockMinutes !== undefined || !Number(old)) return;
+      try {
+        await store.userKeysService.setAutoLockMinutes(personKey, minutes);
+      } catch {
+        return;
+      }
+      if (gen !== s.generation) return;
+      patchState(store, { accountAutoLockMinutes: minutes });
+      startAutoLock();
     }
 
     /**
@@ -909,7 +953,7 @@ export const VaultStore = signalStore(
           auk.fill(0);
           throw e;
         }
-        enterUnlocked(keyset, auk, personKey, tenantId);
+        enterUnlocked(keyset, auk, personKey, tenantId, keys);
         return true;
       } catch (e) {
         if (e instanceof Superseded) {
@@ -2415,18 +2459,46 @@ export const VaultStore = signalStore(
         s.autoLock?.touch();
       },
 
-      /** Sets and remembers (per person, on this device) the auto-lock time; 1–60 minutes. */
-      setAutoLockMinutes(minutes: number): void {
+      /**
+       * Sets the auto-lock time, 1–60 minutes: on the account (all devices; a device override still wins) or as this
+       * device's override. Re-arms the running timer. A refused account write leaves everything as it was.
+       */
+      async setAutoLockMinutes(minutes: number, scope: 'account' | 'device'): Promise<void> {
         const m = clampAutoLockMinutes(minutes);
-        patchState(store, { autoLockMinutes: m });
+        const pk = context().personKey;
+        if (scope === 'account') {
+          if (!pk) return;
+          try {
+            await store.userKeysService.setAutoLockMinutes(pk, m);
+          } catch (e) {
+            patchState(store, { lastError: errorKind(e) });
+            return;
+          }
+          patchState(store, { accountAutoLockMinutes: m });
+        } else {
+          if (pk && typeof localStorage !== 'undefined') {
+            try {
+              localStorage.setItem(vaultAutoLockDeviceKey(pk), String(m));
+            } catch {
+              // storage full or blocked: the setting holds for this session only
+            }
+          }
+          patchState(store, { deviceAutoLockMinutes: m });
+        }
+        if (store.status() === 'unlocked') startAutoLock();
+      },
+
+      /** Drops this device's override: the account value applies again at once. */
+      clearDeviceAutoLock(): void {
         const pk = context().personKey;
         if (pk && typeof localStorage !== 'undefined') {
           try {
-            localStorage.setItem(vaultAutoLockStorageKey(pk), String(m));
+            localStorage.removeItem(vaultAutoLockDeviceKey(pk));
           } catch {
-            // storage full or blocked: the setting holds for this session only
+            // blocked storage: the override is gone for this session
           }
         }
+        patchState(store, { deviceAutoLockMinutes: undefined });
         if (store.status() === 'unlocked') startAutoLock();
       },
 
@@ -2510,7 +2582,7 @@ export const VaultStore = signalStore(
           const changed = lastPersonKey !== undefined;
           lastPersonKey = personKey;
           if (changed) store.lock();
-          patchState(store, { autoLockMinutes: readAutoLockMinutes(personKey) });
+          patchState(store, { deviceAutoLockMinutes: readDeviceAutoLock(personKey), accountAutoLockMinutes: undefined });
           if (personKey) void store.refreshKeyStatus();
         });
       });

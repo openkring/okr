@@ -183,7 +183,10 @@
   "autoLock": {
     "label": "Verrouiller automatiquement le coffre-fort après",
     "minutes": "{n} minutes",
-    "helper": "Le coffre-fort se verrouille aussi si l'application n'est pas au premier plan pendant plus d'une minute."
+    "helper": "Le coffre-fort se verrouille aussi si l'application n'est pas au premier plan pendant plus d'une minute.",
+    "deviceOnly": "Seulement sur cet appareil",
+    "fromAccount": "Valable pour tous tes appareils",
+    "fromDevice": "Valable uniquement sur cet appareil"
   },
   "validation": {
     "passwordShort": "Le mot de passe doit compter au moins 12 caractères.",
