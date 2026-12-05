@@ -26,7 +26,6 @@
     { "path": "../../../shared/ui-editor/tsconfig.lib.json" },
     { "path": "../../../shared/util-angular/tsconfig.lib.json" },
     { "path": "../../../shared/util-core/tsconfig.lib.json" },
-    { "path": "../data-access/tsconfig.lib.json" },
     { "path": "../util/tsconfig.lib.json" }
   ]
 }

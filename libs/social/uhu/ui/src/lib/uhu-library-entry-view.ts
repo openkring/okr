@@ -5,11 +5,10 @@ import { IonButton, IonChip, IonIcon, IonNote } from '@ionic/angular';
 import { parseVideoSource, VIMEO_EMBED_BASE, videoSourceLink, YOUTUBE_EMBED_BASE } from '@okr/content-document-util';
 import { UhuLibraryEntryModel, UhuRatingModel } from '@okr/shared-models';
 import { SafePipe, SvgIconPipe } from '@okr/shared-pipes';
-import type { UhuSignedVideo } from '@okr/social-uhu-data-access';
 import { RichTextView } from '@okr/shared-ui-editor';
 import { isNativePlatform } from '@okr/shared-util-angular';
 import { fill, getSafeEmbedUrl } from '@okr/shared-util-core';
-import { monthLabel, UhuI18n } from '@okr/social-uhu-util';
+import { monthLabel, UhuI18n, type UhuSignedVideo } from '@okr/social-uhu-util';
 
 /**
  * Reading one library entry (spec 1.188 §10). The guide body goes only through `okr-rich-text-view` (Angular's

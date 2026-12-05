@@ -3,6 +3,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 
 import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { UhuReportTarget, UhuRequestModel } from '@okr/shared-models';
+import type { UhuSignedVideo } from '@okr/social-uhu-util';
 
 /**
  * `sendUhuRequest` refuses with `HttpsError('failed-precondition', <code>)` (`self`, `paused`, `otherTenant`,
@@ -29,13 +30,6 @@ export interface UhuEntryVideoUpload {
   uploadUrl: string;
   contentType: string;
   maxBytes: number;
-}
-
-/** The signed playback of an entry video (`signUhuEntryVideo`). */
-export interface UhuSignedVideo {
-  posterUrl: string;
-  url: string;
-  expires: number;
 }
 
 /** A partner as the operator's picker lists it. */

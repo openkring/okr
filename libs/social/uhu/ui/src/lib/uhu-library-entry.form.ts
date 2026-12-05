@@ -127,7 +127,7 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
                       <div class="upload"><ion-spinner name="dots" /> <span>{{ i18n().entry_video_uploading() }}</span></div>
                     } @else if (videoDocumentKey()) {
                       <div class="upload">
-                        <ion-icon src="{{ 'checkmark-circle' | svgIcon }}" color="success" />
+                        <ion-icon src="{{ 'checkmark' | svgIcon }}" color="success" />
                         <span>{{ i18n().entry_video_uploaded() }}</span>
                         @if (!isReadOnly()) {
                           <ion-button fill="outline" size="small" (click)="removeVideo()">{{ i18n().entry_video_remove() }}</ion-button>
@@ -136,7 +136,7 @@ const LANGUAGES = ['de', 'fr', 'it', 'en', 'es'];
                     } @else if (!isReadOnly()) {
                       <div class="upload">
                         <ion-button fill="outline" size="small" (click)="fileInput.click()">
-                          <ion-icon slot="start" src="{{ 'cloud-upload' | svgIcon }}" />
+                          <ion-icon slot="start" src="{{ 'upload' | svgIcon }}" />
                           {{ i18n().entry_video_upload() }}
                         </ion-button>
                       </div>

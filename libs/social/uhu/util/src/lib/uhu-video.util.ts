@@ -46,3 +46,10 @@ export function canSignUhuEntryVideo(
   if (!entry.isArchived && entry.state === 'published') return 'reader';
   return undefined;
 }
+
+/** The signed playback of an entry video (`signUhuEntryVideo`). */
+export interface UhuSignedVideo {
+  posterUrl: string;
+  url: string;
+  expires: number;
+}
