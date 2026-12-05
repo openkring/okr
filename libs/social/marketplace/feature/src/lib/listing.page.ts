@@ -84,7 +84,7 @@ import { ListingStore } from './listing.store';
                 <div class="price">{{ priceLabel(listing) }}</div>
                 @if (showAuthor() && store.author(); as author) {
                   <div class="author">
-                    <ion-note>{{ i18n().offered_by }}</ion-note>
+                    <ion-note>{{ listing.direction === 'request' ? i18n().searched_by : i18n().offered_by }}</ion-note>
                     <okr-avatar-display [avatars]="[author]" [showName]="true" (click)="store.showAuthor()" />
                   </div>
                 }
@@ -181,7 +181,7 @@ export class ListingPage {
 
   protected kindLabel(listing: ListingModel): string {
     const i18n: MarketplaceI18n = this.i18n();
-    if (listing.direction === 'request') return i18n.page_direction_request;
+    if (listing.direction === 'request') return i18n.direction_request_one;
     const labels: Record<string, string> = {
       sell: i18n.offer_kind_sell,
       lend: i18n.offer_kind_lend,

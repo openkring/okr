@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output } from '@angular/core
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonLabel, IonNote, IonRow, IonSegment, IonSegmentButton } from '@ionic/angular';
 
-import { Handover, MarketplaceBoardModel, OfferKind, RoleName } from '@okr/shared-models';
+import { Handover, ListingDirection, MarketplaceBoardModel, OfferKind, RoleName } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, ErrorNote, NumberInput, NumberInputI18n, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
@@ -11,6 +11,7 @@ import { boardValidations, MarketplaceI18n } from '@okr/social-marketplace-util'
 const OFFER_KINDS: OfferKind[] = ['sell', 'lend', 'rent', 'giveAway'];
 const HANDOVERS: Handover[] = ['pickup', 'selfDismantle', 'delivery', 'shipping'];
 const POSTING_ROLES: RoleName[] = ['registered', 'privileged', 'admin'];
+const DIRECTIONS: ListingDirection[] = ['offer', 'request'];
 
 /** The phase A settings of a marketplace board (spec 1.183 §11.3). No save button: the parent's change-confirmation drives saving. */
 @Component({
@@ -45,6 +46,16 @@ const POSTING_ROLES: RoleName[] = ['registered', 'privileged', 'admin'];
                 <ion-col size="12">
                   <okr-textarea-input [i18n]="descriptionI18n()" [value]="description()" (valueChange)="onFieldChange('description', $event)"
                     [readOnly]="isReadOnly()" />
+                </ion-col>
+              </ion-row>
+              <ion-row>
+                <ion-col size="12">
+                  <ion-note class="group-label">{{ i18n().board_directions }}</ion-note>
+                  @for (direction of directions; track direction) {
+                    <okr-checkbox [i18n]="directionI18n(direction)" [checked]="directionsOf().includes(direction)"
+                      (checkedChange)="onToggle('directions', direction, $event)" [readOnly]="isReadOnly()" />
+                  }
+                  <okr-error-note [errors]="directionsErrors()" />
                 </ion-col>
               </ion-row>
               <ion-row>
@@ -118,6 +129,7 @@ export class BoardForm {
   protected readonly offerKinds = OFFER_KINDS;
   protected readonly handovers = HANDOVERS;
   protected readonly postingRoles = POSTING_ROLES;
+  protected readonly directions = DIRECTIONS;
 
   // inputs
   public formData = model.required<MarketplaceBoardModel>();
@@ -137,6 +149,7 @@ export class BoardForm {
   protected readonly nameErrors = computed(() => this.validationResult().getErrors('name'));
   protected readonly maxDurationErrors = computed(() => this.validationResult().getErrors('maxDurationDays'));
   protected readonly maxImagesErrors = computed(() => this.validationResult().getErrors('maxImages'));
+  protected readonly directionsErrors = computed(() => this.validationResult().getErrors('directions'));
 
   constructor() {
     effect(() => this.valid.emit(this.boardForm().valid()));
@@ -147,6 +160,7 @@ export class BoardForm {
   protected readonly name = computed(() => this.formData()?.name ?? '');
   protected readonly description = computed(() => this.formData()?.description ?? '');
   protected readonly owner = computed(() => this.formData()?.owner ?? '');
+  protected readonly directionsOf = computed(() => this.formData()?.directions ?? ['offer']);
   protected readonly offerKindsOf = computed(() => this.formData()?.offerKinds ?? []);
   protected readonly handoversOf = computed(() => this.formData()?.handovers ?? []);
   protected readonly categoryListKey = computed(() => this.formData()?.categoryListKey ?? '');
@@ -167,6 +181,11 @@ export class BoardForm {
   protected readonly requiresApprovalI18n = computed(() => ({ name: 'requiresApproval', label: this.i18n().board_requires_approval, helper: '' }) as CheckboxI18n);
   protected readonly maxDurationI18n = computed(() => ({ name: 'maxDurationDays', label: this.i18n().board_max_duration, placeholder: '', helper: this.i18n().board_max_duration_helper }) as NumberInputI18n);
   protected readonly maxImagesI18n = computed(() => ({ name: 'maxImages', label: this.i18n().board_max_images, placeholder: '', helper: '' }) as NumberInputI18n);
+
+  protected directionI18n(direction: ListingDirection): CheckboxI18n {
+    const label = direction === 'offer' ? this.i18n().board_direction_offer : this.i18n().board_direction_request;
+    return { name: direction, label, helper: '' };
+  }
 
   protected offerKindI18n(kind: OfferKind): CheckboxI18n {
     const labels: Record<OfferKind, string> = {
@@ -203,9 +222,9 @@ export class BoardForm {
   }
 
   /** adds or removes one value of an array field, keeping the canonical order */
-  protected onToggle(fieldName: 'offerKinds' | 'handovers', value: string, on: boolean): void {
-    const all: string[] = fieldName === 'offerKinds' ? OFFER_KINDS : HANDOVERS;
-    const current = (this.formData()?.[fieldName] ?? []) as string[];
+  protected onToggle(fieldName: 'offerKinds' | 'handovers' | 'directions', value: string, on: boolean): void {
+    const all: string[] = fieldName === 'offerKinds' ? OFFER_KINDS : fieldName === 'handovers' ? HANDOVERS : DIRECTIONS;
+    const current = (this.formData()?.[fieldName] ?? (fieldName === 'directions' ? ['offer'] : [])) as string[];
     const next = all.filter((v) => (v === value ? on : current.includes(v)));
     this.onFieldChange(fieldName, next);
   }

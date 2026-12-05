@@ -7,7 +7,7 @@ import { UploadService } from '@okr/avatar-data-access';
 import { ChatStatusService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { CategoryItemModel, CategoryListModel, DocumentModelName, GroupModel, InquiryModel, ListingModel, MarketplaceBoardModel } from '@okr/shared-models';
+import { CategoryItemModel, CategoryListModel, DocumentModelName, GroupModel, InquiryModel, ListingDirection, ListingModel, MarketplaceBoardModel } from '@okr/shared-models';
 import { AlertService, copyToClipboardWithConfirmation, createActionSheetButton, createActionSheetDivider, createActionSheetOptions, lazyService, navigateByUrl, showToast } from '@okr/shared-util-angular';
 import { chatBlockedAlertMessage, getImgixUrlWithAutoParams, hasRole, isChatBlockedError, sanitizeFileName, zurichStoreDateTime } from '@okr/shared-util-core';
 import { isAdminMember } from '@okr/subject-group-util';
@@ -187,13 +187,14 @@ export class ListingActions {
   }
 
   /*------------------------------- create / edit ----------------------------------------*/
-  /** A new listing on the board, authored by the caller. */
-  public async add(board: MarketplaceBoardModel): Promise<boolean> {
+  /** A new listing on the board, authored by the caller; `direction` (the list's segment) when the board takes it. */
+  public async add(board: MarketplaceBoardModel, direction?: ListingDirection): Promise<boolean> {
     const user = this.currentUser();
     if (!user || !this.canPost(board)) return false;
     const listing = new ListingModel(this.appStore.tenantId());
     listing.boardKey = board.okey;
-    listing.direction = board.directions?.[0] ?? 'offer';
+    const directions = board.directions ?? ['offer'];
+    listing.direction = direction && directions.includes(direction) ? direction : (directions[0] ?? 'offer');
     listing.offerKind = board.offerKinds?.[0] ?? 'sell';
     listing.handover = board.handovers?.[0] ?? 'pickup';
     listing.authorKey = user.personKey;

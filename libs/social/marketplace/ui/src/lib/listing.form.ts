@@ -44,7 +44,17 @@ type Option<T extends string> = { value: T; label: string };
         <ion-card>
           <ion-card-content class="ion-no-padding">
             <ion-grid>
-              @if (offerKindOptions().length > 1) {
+              @if (boardHasBothDirections()) {
+                <ion-row>
+                  <ion-col size="12">
+                    <ion-segment [value]="direction()" [disabled]="isReadOnly()" (ionChange)="onFieldChange('direction', $any($event.detail.value))">
+                      <ion-segment-button value="offer"><ion-label>{{ i18n().form_direction_offer }}</ion-label></ion-segment-button>
+                      <ion-segment-button value="request"><ion-label>{{ i18n().form_direction_request }}</ion-label></ion-segment-button>
+                    </ion-segment>
+                  </ion-col>
+                </ion-row>
+              }
+              @if (!isRequest() && offerKindOptions().length > 1) {
                 <ion-row>
                   <ion-col size="12">
                     <ion-note class="group-label">{{ i18n().what_to_offer }}</ion-note>
@@ -264,6 +274,9 @@ export class ListingForm {
   protected readonly description = computed(() => this.formData()?.description ?? '');
   protected readonly categoryKey = computed(() => this.formData()?.categoryKey ?? '');
   protected readonly offerKind = computed(() => this.formData()?.offerKind ?? 'sell');
+  protected readonly direction = computed(() => this.formData()?.direction ?? 'offer');
+  protected readonly isRequest = computed(() => this.direction() === 'request');
+  protected readonly boardHasBothDirections = computed(() => (this.board().directions ?? ['offer']).length > 1);
   protected readonly priceKind = computed(() => this.formData()?.priceKind ?? 'free');
   protected readonly pricePeriod = computed(() => this.formData()?.pricePeriod ?? '');
   protected readonly availableFrom = computed(() => this.formData()?.availableFrom ?? '');
@@ -278,9 +291,9 @@ export class ListingForm {
     return list;
   });
 
-  // the price fields follow the offer kind: giving away or lending is always free (see normalizeListing)
-  protected readonly isFreeOffer = computed(() => this.offerKind() === 'giveAway' || this.offerKind() === 'lend');
-  protected readonly isRent = computed(() => this.offerKind() === 'rent');
+  // the price fields follow the offer kind: giving away or lending is always free (see normalizeListing); a request has no offer kind
+  protected readonly isFreeOffer = computed(() => !this.isRequest() && (this.offerKind() === 'giveAway' || this.offerKind() === 'lend'));
+  protected readonly isRent = computed(() => !this.isRequest() && this.offerKind() === 'rent');
   protected readonly showAmount = computed(() => !this.isFreeOffer() && (this.priceKind() === 'fixed' || this.priceKind() === 'negotiable'));
 
   protected readonly offerKindOptions = computed<Option<OfferKind>[]>(() => {

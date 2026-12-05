@@ -152,6 +152,13 @@ export const MARKETPLACE_I18N_KEYS = {
   subscription_categories_hint: PFX + 'subscription.categories_hint',
   subscription_save: PFX + 'subscription.save',
   validation_directions_required: PFX + 'validation.directionsRequired',
+  board_directions: PFX + 'board.directions',
+  board_direction_offer: PFX + 'board.direction_offer',
+  board_direction_request: PFX + 'board.direction_request',
+  form_direction_offer: PFX + 'form.direction_offer',
+  form_direction_request: PFX + 'form.direction_request',
+  searched_by: PFX + 'searched_by',
+  direction_request_one: PFX + 'page.direction_request_one',
 } satisfies Record<string, string>;
 
 export type MarketplaceI18n = Record<keyof typeof MARKETPLACE_I18N_KEYS, string>;

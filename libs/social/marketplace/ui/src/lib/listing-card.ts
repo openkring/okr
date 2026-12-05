@@ -38,6 +38,9 @@ const DESCRIPTION_PREVIEW = 80;
       <div class="body">
         <div class="meta">
           <h3 class="title">{{ listing().title }}</h3>
+          @if (listing().direction === 'request') {
+            <ion-badge color="tertiary">{{ i18n().direction_request_one }}</ion-badge>
+          }
           @if (listing().state === 'reserved') {
             <ion-badge color="warning">{{ i18n().state_reserved }}</ion-badge>
           }

@@ -17,4 +17,7 @@ export const boardValidations = staticSuite((model: MarketplaceBoardModel, field
   test('maxDurationDays', V + 'maxDuration', () => {
     enforce(model.maxDurationDays).greaterThanOrEquals(0);
   });
+  test('directions', V + 'directionsRequired', () => {
+    enforce((model.directions ?? ['offer']).length).greaterThan(0);
+  });
 });

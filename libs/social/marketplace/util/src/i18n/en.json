@@ -47,7 +47,9 @@
     "photo_count": "Photos",
     "price_period": "per",
     "target": "What should happen to the listing?",
-    "properties": "Additional details"
+    "properties": "Additional details",
+    "direction_offer": "I offer",
+    "direction_request": "I am looking for"
   },
   "offer_kind": {
     "sell": "Sell",
@@ -135,7 +137,10 @@
     "max_duration": "Duration in days",
     "max_duration_helper": "0 means unlimited",
     "max_images": "Photos per listing",
-    "save": "Save"
+    "save": "Save",
+    "directions": "Listings",
+    "direction_offer": "Offers (I offer)",
+    "direction_request": "Requests (I am looking for)"
   },
   "role": {
     "registered": "All signed-in members",
@@ -175,7 +180,8 @@
     "chat_blocked_title": "Chat temporarily unavailable",
     "chat_blocked_default": "The chat is currently under maintenance. It will be back soon.",
     "chat_failed": "The chat could not be opened. Please try again later.",
-    "inquiry_failed": "Your message could not be sent. Please try again later."
+    "inquiry_failed": "Your message could not be sent. Please try again later.",
+    "direction_request_one": "Request"
   },
   "subscription": {
     "title": "Notify me of new listings",
@@ -184,5 +190,6 @@
     "categories": "Categories",
     "categories_hint": "None selected means: all categories",
     "save": "Save"
-  }
+  },
+  "searched_by": "Wanted by"
 }

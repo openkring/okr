@@ -47,7 +47,9 @@
     "photo_count": "Fotos",
     "price_period": "por",
     "target": "¿Qué debe pasar con el anuncio?",
-    "properties": "Datos adicionales"
+    "properties": "Datos adicionales",
+    "direction_offer": "Ofrezco",
+    "direction_request": "Busco"
   },
   "offer_kind": {
     "sell": "Vender",
@@ -135,7 +137,10 @@
     "max_duration": "Duración en días",
     "max_duration_helper": "0 significa ilimitada",
     "max_images": "Fotos por anuncio",
-    "save": "Guardar"
+    "save": "Guardar",
+    "directions": "Anuncios",
+    "direction_offer": "Ofertas (ofrezco)",
+    "direction_request": "Solicitudes (busco)"
   },
   "role": {
     "registered": "Todos los miembros con sesión",
@@ -175,7 +180,8 @@
     "chat_blocked_title": "Chat no disponible temporalmente",
     "chat_blocked_default": "El chat está en mantenimiento. Volverá pronto.",
     "chat_failed": "No se pudo abrir el chat. Inténtalo de nuevo más tarde.",
-    "inquiry_failed": "No se pudo enviar tu mensaje. Inténtalo de nuevo más tarde."
+    "inquiry_failed": "No se pudo enviar tu mensaje. Inténtalo de nuevo más tarde.",
+    "direction_request_one": "Solicitud"
   },
   "subscription": {
     "title": "Avisar de nuevos anuncios",
@@ -184,5 +190,6 @@
     "categories": "Categorías",
     "categories_hint": "Ninguna elegida significa: todas las categorías",
     "save": "Guardar"
-  }
+  },
+  "searched_by": "Buscado por"
 }

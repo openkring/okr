@@ -47,7 +47,9 @@
     "photo_count": "Fotos",
     "price_period": "pro",
     "target": "Was soll mit dem Inserat passieren?",
-    "properties": "Zusatzangaben"
+    "properties": "Zusatzangaben",
+    "direction_offer": "Ich biete",
+    "direction_request": "Ich suche"
   },
   "offer_kind": {
     "sell": "Verkaufen",
@@ -135,7 +137,10 @@
     "max_duration": "Laufzeit in Tagen",
     "max_duration_helper": "0 bedeutet unbegrenzt",
     "max_images": "Fotos pro Inserat",
-    "save": "Speichern"
+    "save": "Speichern",
+    "directions": "Inserate",
+    "direction_offer": "Angebote (Ich biete)",
+    "direction_request": "Gesuche (Ich suche)"
   },
   "role": {
     "registered": "Alle Angemeldeten",
@@ -175,7 +180,8 @@
     "chat_blocked_title": "Chat vorübergehend nicht verfügbar",
     "chat_blocked_default": "Der Chat wird gerade gewartet. Er ist bald wieder da.",
     "chat_failed": "Der Chat konnte nicht geöffnet werden. Versuch es bitte später nochmals.",
-    "inquiry_failed": "Deine Nachricht konnte nicht gesendet werden. Versuch es bitte später nochmals."
+    "inquiry_failed": "Deine Nachricht konnte nicht gesendet werden. Versuch es bitte später nochmals.",
+    "direction_request_one": "Gesuch"
   },
   "subscription": {
     "title": "Neue Inserate melden",
@@ -184,5 +190,6 @@
     "categories": "Kategorien",
     "categories_hint": "Keine gewählt heisst: alle Kategorien",
     "save": "Speichern"
-  }
+  },
+  "searched_by": "Gesucht von"
 }

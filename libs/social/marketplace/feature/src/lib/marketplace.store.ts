@@ -177,7 +177,7 @@ export const MarketplaceStore = signalStore(
 
     async addListing(): Promise<void> {
       const board = store.board();
-      if (board) await store.actions.add(board);
+      if (board) await store.actions.add(board, store.direction());
     },
 
     async showActions(listing: ListingModel): Promise<void> {
