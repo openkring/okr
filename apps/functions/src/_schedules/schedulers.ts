@@ -18,6 +18,7 @@ import { runContractDeadlineScan } from '../contract';
 import { runSnbRates } from '../exchange-rate/fetch-snb-rates';
 import { runPartnerHeartbeats } from '../business';
 import { runTaskDaily } from '../task/task-daily';
+import { isMondayInZurich, runUhuDigest } from '../uhu/digest';
 import { runPruneStalePushTokens } from '../push-tokens/prune-stale-tokens';
 import { runBillApproverDaily } from '../bill/bill-approver-daily';
 import { runOrphanSessionCleanup } from '../session';
@@ -88,6 +89,8 @@ export const MORNING_JOBS: NamedJob[] = [
   { name: 'snbRates', run: runSnbRates },
   { name: 'partnerHeartbeats', run: runPartnerHeartbeats },
   { name: 'taskDaily', run: runTaskDaily },
+  // Mondays (Zurich) only: one push per follower of UHU topics with the library entries of the last 7 days (spec 1.188 B5)
+  { name: 'uhuDigest', run: (now) => runUhuDigest(now), when: isMondayInZurich },
   { name: 'pruneStalePushTokens', run: runPruneStalePushTokens },
   { name: 'regasoftApiWatch', run: () => runRegasoftApiWatch() },
   // the 1st (Zurich) only: one billing-run request per billable tenant; onBillingRunRequested does the work

@@ -13,3 +13,4 @@ export { onUhuRequestWritten } from './request-trigger';
 export { onUhuReportCreated } from './report-trigger';
 export { ensureUhuAdminHelpers, ensureUhuAdminHelpersOnConfig } from './admin-helpers';
 export { runUhuMaintenance } from './maintenance';
+export { runUhuDigest, isMondayInZurich } from './digest';

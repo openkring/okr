@@ -20,14 +20,20 @@ describe('time-slot schedulers', () => {
     expect(ledger?.when?.(new Date('2026-11-30T02:15:00Z'))).toBe(false);
   });
 
-  it('morning runs its eight jobs in order; monthlyBilling only on the 1st in Zurich, billingDaily every day', () => {
-    expect(names(MORNING_JOBS)).toEqual(['contractDeadlineScan', 'snbRates', 'partnerHeartbeats', 'taskDaily', 'pruneStalePushTokens', 'regasoftApiWatch', 'monthlyBilling', 'billingDaily']);
-    expect(MORNING_JOBS[7].when).toBeUndefined();
-    const billing = MORNING_JOBS[6];
+  it('morning runs its nine jobs in order; monthlyBilling only on the 1st in Zurich, billingDaily every day', () => {
+    expect(names(MORNING_JOBS)).toEqual(['contractDeadlineScan', 'snbRates', 'partnerHeartbeats', 'taskDaily', 'uhuDigest', 'pruneStalePushTokens', 'regasoftApiWatch', 'monthlyBilling', 'billingDaily']);
+    expect(MORNING_JOBS[8].when).toBeUndefined();
+    const billing = MORNING_JOBS[7];
     expect(billing.when?.(new Date('2026-12-01T06:00:00Z'))).toBe(true); // 07:00 Zurich
     expect(billing.when?.(new Date('2026-07-01T05:00:00Z'))).toBe(true); // 07:00 Zurich (summer time)
     expect(billing.when?.(new Date('2026-12-02T06:00:00Z'))).toBe(false);
-    expect(MORNING_JOBS.slice(0, 6).every((j) => j.when === undefined)).toBe(true);
+    expect(MORNING_JOBS.filter((j) => !['uhuDigest', 'monthlyBilling'].includes(j.name)).every((j) => j.when === undefined)).toBe(true);
+  });
+
+  it('uhuDigest runs on Mondays only', () => {
+    const digest = MORNING_JOBS.find((j) => j.name === 'uhuDigest');
+    expect(digest?.when?.(new Date('2026-12-07T06:00:00Z'))).toBe(true);
+    expect(digest?.when?.(new Date('2026-12-08T06:00:00Z'))).toBe(false);
   });
 
   it('evening runs its two jobs in order', () => {

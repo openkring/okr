@@ -2337,6 +2337,21 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
 
+  {
+    // The topics a member follows for the weekly digest (spec 1.188 B5). Document id = `<personKey>`, so `find` is
+    // the id equality; `tenants` is always ['uhu']. Exported in full, deleted on erasure; the member's own, not the club's.
+    collection: 'uhu-follows',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'retain',
+    find: (c: SubjectCtx) => db().collection('uhu-follows').where(FieldPath.documentId(), '==', c.personKey),
+    tenantScope: 'none',
+    matches: (doc) => ((doc.get('tenants') as string[] | undefined) ?? []).includes('uhu'),
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: CLUB_RECORD,
+  },
+
   // ─────────────────────────── contacts mirror (spec 1.159) ───────────────────────────
   {
     // the admin's app password for the CardDAV book: doc id = sha256(token), never the token

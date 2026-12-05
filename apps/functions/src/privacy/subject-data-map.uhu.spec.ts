@@ -98,3 +98,16 @@ describe('UHU rows', () => {
     expect(patch).toMatchObject({ isArchived: true, videoDocumentKey: '' });
   });
 });
+
+describe('uhu-follows', () => {
+  it('is exported and deleted, found by the person key as document id', () => {
+    const e = row('uhu-follows');
+    expect(e).toBeDefined();
+    expect(e?.onExport).toBe('full');
+    expect(e?.onErasure).toBe('delete');
+    expect(e?.onTenantExit).toBe('retain');
+    const q = e?.find(CTX) as unknown as { preds: unknown[][] };
+    expect(q.preds[0]).toEqual(['__name__', '==', 'PK']);
+    expect(NON_PERSONAL_COLLECTIONS.has('uhu-follows')).toBe(false);
+  });
+});
