@@ -99,10 +99,14 @@ const recovery = (o) => ({
   vaultKey: 'v1', targetPersonKey: 'pM', requestedBy: 'pT1', approvals: [], state: 'open',
   expiresAt: '20261211', createdAt: '20261204', tenants: T, isArchived: false, ...o,
 });
+const change = (o) => ({
+  proposedBy: 'pT1', oldBackupKeyId: 'b1', newTrusteePersonKeys: ['pT1', 'pT2', 'pM'], newThreshold: 2, approvals: [], state: 'open',
+  expiresAt: '20261211', createdAt: '20261204', completedAt: '', newBackupKeyId: '', tenants: T, isArchived: false, ...o,
+});
 const SEED = {
   'users/uMember': user('pM'), 'users/uMember2': user('pM2'), 'users/uOther': user('pO'), 'users/uLeaver': user('pL'),
   'users/uHolder': user('pH'), 'users/uTrustee': user('pT1'), 'users/uTrustee2': user('pT2'),
-  'users/uAdmin': user('pAd', { admin: true }), 'users/uAdminK': user('pAdK', { admin: true }, K),
+  'users/uAdmin': user('pAd', { admin: true }), 'users/uAdmin2': user('pAd2', { admin: true }), 'users/uAdminK': user('pAdK', { admin: true }, K),
   'users/uKringer': user('pKr', { registered: true }, K),
   'users/uPending': user('pP', { registered: true, privileged: true }),
   'responsibilities/r1': { name: 'Kassier', tenants: T, responsibleAvatar: { key: 'pH', modelType: 'person' } },
@@ -125,6 +129,11 @@ const SEED = {
   'vaultRecoveries/rec1': recovery({}),
   'vaultRecoveries/rec2': recovery({ approvals: [{ trusteePersonKey: 'pT2', at: '20261205' }] }),
   'vaultRecoveries/recDone': recovery({ state: 'done' }),
+  // a recovery of the personal vault vP (its only member pM): approvals need spokeInPerson (§15.5)
+  'vaultRecoveries/recP': recovery({ vaultKey: 'vP' }),
+  // §15.2: trustee changes, proposed by pT1; pM is a new trustee (not yet one)
+  'vaultTrusteeChanges/tc1': change({}),
+  'vaultTrusteeChanges/tcDone': change({ state: 'done' }),
 };
 async function reseed() {
   const r = await fetch(`${HOST}/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
@@ -146,6 +155,13 @@ const TS = 'vaultBackupKeys/scs/trusteeShares/';
 const unfinished = () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false }));
 const noBackup = () => del('owner', TS + 'pT1').then(() => del('owner', TS + 'pT2')).then(() => del('owner', 'vaultBackupKeys/scs'));
 const V2I = 'vaults/v2/items/';
+// the seeded backup key is a legacy one (no dealerSignature); SIGNED() is the same key signed by its dealer
+const SIGNED = () => ({ ...S('vaultBackupKeys/scs'), dealerSignature: 'c2ln' });
+const BK = 'vaultBackupKeys/scs';
+const LV = (pk, e = 1) => ({ personKey: pk, leftAt: '20261201', keyEpoch: e });
+const withLeavers = () => set('owner', 'vaults/v1', vault({ leavers: [LV('pL'), LV('pX')] }));
+const appr = (pk, o = {}) => ({ trusteePersonKey: pk, at: '20261205', ...o });
+const TC = 'vaultTrusteeChanges/';
 const C = [
   // items: members only, never admin, never in an impersonation session
   ['V1c', 'member reads item (control)', 'allow', () => get('uMember', I + 'i1')],
@@ -297,24 +313,24 @@ const C = [
   ['K5', 'foreign tenant reads userKeys', 'deny', () => get('uKringer', 'userKeys/pM')],
   ['K6', 'delete own userKeys', 'deny', () => del('uMember', 'userKeys/pM')],
   // backup keys and trustee shares
-  ['B1c', 'admin creates the backup key when none exists', 'allow', () => del('owner', 'vaultBackupKeys/scs').then(() => create('uAdmin', 'vaultBackupKeys/scs', { ...S('vaultBackupKeys/scs'), dealerPersonKey: 'pAd' }))],
-  ['B1d', 'admin creates the backup key with another dealerPersonKey', 'deny', () => del('owner', 'vaultBackupKeys/scs').then(() => create('uAdmin', 'vaultBackupKeys/scs', { ...S('vaultBackupKeys/scs'), dealerPersonKey: 'pT1' }))],
+  ['B1c', 'admin creates the backup key when none exists', 'allow', () => del('owner', 'vaultBackupKeys/scs').then(() => create('uAdmin', 'vaultBackupKeys/scs', { ...SIGNED(), dealerPersonKey: 'pAd' }))],
+  ['B1d', 'admin creates the backup key with another dealerPersonKey', 'deny', () => del('owner', 'vaultBackupKeys/scs').then(() => create('uAdmin', 'vaultBackupKeys/scs', { ...SIGNED(), dealerPersonKey: 'pT1' }))],
   ['B1u', 'admin updates trusteePersonKeys', 'deny', () => set('uAdmin', 'vaultBackupKeys/scs', { ...S('vaultBackupKeys/scs'), trusteePersonKeys: ['pAd'] })],
   ['B1p', 'admin updates publicKey', 'deny', () => set('uAdmin', 'vaultBackupKeys/scs', { ...S('vaultBackupKeys/scs'), publicKey: { kty: 'EC' } })],
   ['B1x', 'admin deletes the backup key', 'deny', () => del('uAdmin', 'vaultBackupKeys/scs')],
   ['B1y', 'trustee updates the backup key', 'deny', () => set('uTrustee', 'vaultBackupKeys/scs', { ...S('vaultBackupKeys/scs'), threshold: 1 })],
   ['B1', 'non-admin updates the backup key', 'deny', () => set('uMember', 'vaultBackupKeys/scs', { ...S('vaultBackupKeys/scs'), threshold: 3 })],
-  ['B1i', 'admin creates the backup key in an impersonation session', 'deny', () => del('owner', 'vaultBackupKeys/scs').then(() => create('imp:uAdmin', 'vaultBackupKeys/scs', { ...S('vaultBackupKeys/scs'), dealerPersonKey: 'pAd' }))],
-  ['B1t', 'admin of another tenant creates the scs backup key', 'deny', () => del('owner', 'vaultBackupKeys/scs').then(() => create('uAdminK', 'vaultBackupKeys/scs', { ...S('vaultBackupKeys/scs'), dealerPersonKey: 'pAdK' }))],
+  ['B1i', 'admin creates the backup key in an impersonation session', 'deny', () => del('owner', 'vaultBackupKeys/scs').then(() => create('imp:uAdmin', 'vaultBackupKeys/scs', { ...SIGNED(), dealerPersonKey: 'pAd' }))],
+  ['B1t', 'admin of another tenant creates the scs backup key', 'deny', () => del('owner', 'vaultBackupKeys/scs').then(() => create('uAdminK', 'vaultBackupKeys/scs', { ...SIGNED(), dealerPersonKey: 'pAdK' }))],
   ['B2c', 'tenant member reads the backup key', 'allow', () => get('uMember', 'vaultBackupKeys/scs')],
   ['B2', 'foreign tenant reads the backup key', 'deny', () => get('uKringer', 'vaultBackupKeys/scs')],
   ['B3c', 'trustee reads own trustee share', 'allow', () => get('uTrustee', 'vaultBackupKeys/scs/trusteeShares/pT1')],
   ['B3', 'trustee reads another trustee share', 'deny', () => get('uTrustee', 'vaultBackupKeys/scs/trusteeShares/pT2')],
-  ['B3a', 'admin reads a trustee share', 'deny', () => get('uAdmin', 'vaultBackupKeys/scs/trusteeShares/pT1')],
+  ['B3a', 'admin (not the dealer) reads a trustee share', 'deny', () => get('uAdmin2', 'vaultBackupKeys/scs/trusteeShares/pT1')],
   ['B3i', 'trustee reads own trustee share in an impersonation session', 'deny', () => get('imp:uTrustee', 'vaultBackupKeys/scs/trusteeShares/pT1')],
   // I5: trustee shares are created only in the batch that creates the backup key; never updated or deleted
   ['B4c', 'admin creates the backup key and its trustee shares in one batch', 'allow', () => noBackup().then(() => commit('uAdmin', [
-    { path: 'vaultBackupKeys/scs', data: { ...S('vaultBackupKeys/scs'), backupKeyId: 'b2' }, mustNotExist: true },
+    { path: 'vaultBackupKeys/scs', data: { ...SIGNED(), backupKeyId: 'b2' }, mustNotExist: true },
     { path: TS + 'pT1', data: share({ backupKeyId: 'b2' }) }, { path: TS + 'pT2', data: share({ backupKeyId: 'b2' }) },
   ]))],
   ['B4', 'trustee writes own trustee share', 'deny', () => set('uTrustee', TS + 'pT1', share({ backupKeyId: 'b2' }))],
@@ -322,11 +338,11 @@ const C = [
   ['B4d', 'admin deletes a trustee share', 'deny', () => del('uAdmin', TS + 'pT1')],
   ['B4n', 'admin creates a trustee share while the backup key exists', 'deny', () => del('owner', TS + 'pT1').then(() => create('uAdmin', TS + 'pT1', share({ backupKeyId: 'b1' })))],
   ['B4k', 'backup batch with a trustee share of another backupKeyId', 'deny', () => noBackup().then(() => commit('uAdmin', [
-    { path: 'vaultBackupKeys/scs', data: { ...S('vaultBackupKeys/scs'), backupKeyId: 'b2' }, mustNotExist: true },
+    { path: 'vaultBackupKeys/scs', data: { ...SIGNED(), backupKeyId: 'b2' }, mustNotExist: true },
     { path: TS + 'pT1', data: share({ backupKeyId: 'b9' }) },
   ]))],
   ['B4t', 'backup batch with a trustee share for a non-trustee', 'deny', () => noBackup().then(() => commit('uAdmin', [
-    { path: 'vaultBackupKeys/scs', data: { ...S('vaultBackupKeys/scs'), backupKeyId: 'b2' }, mustNotExist: true },
+    { path: 'vaultBackupKeys/scs', data: { ...SIGNED(), backupKeyId: 'b2' }, mustNotExist: true },
     { path: TS + 'pAd', data: share({ backupKeyId: 'b2' }) },
   ]))],
   // recoveries
@@ -357,6 +373,72 @@ const C = [
   ['R3v', 'trustee changes vaultKey', 'deny', () => set('uTrustee2', 'vaultRecoveries/rec1', { ...S('vaultRecoveries/rec1'), vaultKey: 'vP' })],
   ['R3n', 'non-trustee updates a recovery', 'deny', () => set('uMember', 'vaultRecoveries/rec1', { ...S('vaultRecoveries/rec1'), state: 'cancelled' })],
   ['R4', 'trustee deletes a recovery', 'deny', () => del('uTrustee', 'vaultRecoveries/rec1')],
+  // §15.1 dealer signature on the backup key
+  ['D1c', 'admin dealer creates a signed first backup key', 'allow', () => del('owner', BK).then(() => create('uAdmin', BK, SIGNED()))],
+  ['D1', 'admin dealer creates an unsigned first backup key', 'deny', () => del('owner', BK).then(() => create('uAdmin', BK, S(BK)))],
+  ['D2c', 'dealer admin re-signs an unsigned (legacy) key', 'allow', () => set('uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
+  ['D2', 'dealer admin re-signs an already signed key', 'deny', () => set('owner', BK, SIGNED()).then(() => set('uAdmin', BK, { ...S(BK), dealerSignature: 'bmV3', updatedAt: '20261205' }))],
+  ['D2e', 'dealer admin "re-signs" with an empty signature', 'deny', () => set('uAdmin', BK, { ...S(BK), dealerSignature: '', updatedAt: '20261205' })],
+  ['D2i', 'dealer admin re-signs in an impersonation session', 'deny', () => set('imp:uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
+  ['D3', 'another admin (not the dealer) re-signs', 'deny', () => set('uAdmin2', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
+  ['D4', 're-sign that also changes trusteePersonKeys', 'deny', () => set('uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', trusteePersonKeys: ['pT1', 'pAd'] })],
+  ['D5c', 'dealer admin reads a trustee share (re-sign check)', 'allow', () => get('uAdmin', TS + 'pT1')],
+  ['D5', 'non-dealer admin reads a trustee share', 'deny', () => get('uAdmin2', TS + 'pT1')],
+  ['D5n', 'dealer who is no longer admin reads a trustee share', 'deny', () => set('owner', 'users/uAdmin', user('pAd')).then(() => get('uAdmin', TS + 'pT1'))],
+  // §15.4 leavers: written by functions, a member may only remove entries
+  ['L1c', 'member removes one leaver', 'allow', () => withLeavers().then(() => set('uMember', 'vaults/v1', vault({ leavers: [LV('pX')] })))],
+  ['L1', 'member adds a leaver', 'deny', () => withLeavers().then(() => set('uMember', 'vaults/v1', vault({ leavers: [LV('pL'), LV('pX'), LV('pO')] })))],
+  ['L2', 'member changes a leaver\'s keyEpoch', 'deny', () => withLeavers().then(() => set('uMember', 'vaults/v1', vault({ leavers: [LV('pL', 2), LV('pX')] })))],
+  ['L2s', 'member swaps a leaver for another while removing one', 'deny', () => withLeavers().then(() => set('uMember', 'vaults/v1', vault({ leavers: [LV('pO')] })))],
+  ['L3', 'non-member removes a leaver', 'deny', () => withLeavers().then(() => set('uOther', 'vaults/v1', vault({ leavers: [LV('pX')] })))],
+  ['L4', 'create with a non-empty leavers list', 'deny', () => create('uHolder', 'vaults/office_r1', newVault({ createdBy: 'pH', leavers: [LV('pL')] }))],
+  ['L4c', 'create with an empty leavers list (control)', 'allow', () => create('uHolder', 'vaults/office_r1', newVault({ createdBy: 'pH', leavers: [] }))],
+  // §15.6 previous-key chain on shares
+  ['S9c', 'member writes a share with 2 previous keys', 'allow', () => set('uMember', SH + 'pM2', share({ grantedBy: 'pM', previousKeys: [1, 2].map((e) => ({ keyEpoch: e, box: {} })) }))],
+  ['S9', 'member writes a share with 21 previous keys', 'deny', () => set('uMember', SH + 'pM2', share({ grantedBy: 'pM', previousKeys: Array.from({ length: 21 }, (_, e) => ({ keyEpoch: e, box: {} })) }))],
+  // §15.6 resumable rotation: new item writes at the vault's current epoch
+  ['V15c', 'item write at the current epoch (v2, epoch 2)', 'allow', () => set('uMember', V2I + 'i2', item({ keyEpoch: 2, ciphertext: 'bmV3' }))],
+  ['V15', 'item write at an older epoch (v2, epoch 1)', 'deny', () => set('uMember', V2I + 'i2', item({ keyEpoch: 1, ciphertext: 'bmV3' }))],
+  ['V15n', 'item create at an older epoch (v2, epoch 1)', 'deny', () => create('uMember', V2I + 'n1', item({ keyEpoch: 1 }))],
+  ['V15r', 'rotation batch of an older client (vault raise + item at the new epoch)', 'allow', () => commit('uMember', [
+    { path: 'vaults/v1', data: { ...S('vaults/v1'), keyEpoch: 2, updatedAt: '20261205' } },
+    { path: I + 'i1', data: item({ keyEpoch: 2, ciphertext: 'bmV3' }) },
+  ])],
+  // §15.6 auto-lock on the account
+  ['K9c', 'own userKeys with autoLockMinutes 15', 'allow', () => set('uMember', 'userKeys/pM', { ...S('userKeys/pM'), autoLockMinutes: 15 })],
+  ['K9', 'own userKeys with autoLockMinutes 0', 'deny', () => set('uMember', 'userKeys/pM', { ...S('userKeys/pM'), autoLockMinutes: 0 })],
+  ['K9h', 'own userKeys with autoLockMinutes 61', 'deny', () => set('uMember', 'userKeys/pM', { ...S('userKeys/pM'), autoLockMinutes: 61 })],
+  ['K9f', 'own userKeys with autoLockMinutes 7.5', 'deny', () => set('uMember', 'userKeys/pM', { ...S('userKeys/pM'), autoLockMinutes: 7.5 })],
+  ['K9n', 'own create with autoLockMinutes 0', 'deny', () => commitTs('uOther', 'userKeys/pO', keys({ autoLockMinutes: 0 }), ['createdAt'], true)],
+  ['K9nc', 'own create with autoLockMinutes 60 (control)', 'allow', () => commitTs('uOther', 'userKeys/pO', keys({ autoLockMinutes: 60 }), ['createdAt'], true)],
+  // §15.5 spokeInPerson on approvals, checkedAt by the function only
+  ['R5c', 'office-vault approval without the tick', 'allow', () => set('uTrustee2', 'vaultRecoveries/rec1', { ...S('vaultRecoveries/rec1'), approvals: [appr('pT2', { shownFingerprint: '123456789012345678901234567890' })] })],
+  ['R5', 'personal-vault approval without spokeInPerson', 'deny', () => set('uTrustee2', 'vaultRecoveries/recP', { ...S('vaultRecoveries/recP'), approvals: [appr('pT2')] })],
+  ['R5f', 'personal-vault approval with spokeInPerson false', 'deny', () => set('uTrustee2', 'vaultRecoveries/recP', { ...S('vaultRecoveries/recP'), approvals: [appr('pT2', { spokeInPerson: false })] })],
+  ['R5p', 'personal-vault approval with spokeInPerson', 'allow', () => set('uTrustee2', 'vaultRecoveries/recP', { ...S('vaultRecoveries/recP'), approvals: [appr('pT2', { spokeInPerson: true, shownFingerprint: '123456789012345678901234567890' })] })],
+  ['R6', 'approval carrying checkedAt', 'deny', () => set('uTrustee2', 'vaultRecoveries/rec1', { ...S('vaultRecoveries/rec1'), approvals: [appr('pT2', { checkedAt: '20261205' })] })],
+  ['R6f', 'approval with a shownFingerprint over 64 characters', 'deny', () => set('uTrustee2', 'vaultRecoveries/rec1', { ...S('vaultRecoveries/rec1'), approvals: [appr('pT2', { shownFingerprint: '1'.repeat(65) })] })],
+  ['R7c', 'trustee re-approves after the function removed their approval', 'allow', () => set('owner', 'vaultRecoveries/rec2', { ...S('vaultRecoveries/rec2'), requestedBy: 'pM', approvals: [appr('pT1', { checkedAt: '20261205' })] }).then(() => set('uTrustee2', 'vaultRecoveries/rec2', { ...S('vaultRecoveries/rec2'), requestedBy: 'pM', approvals: [appr('pT1', { checkedAt: '20261205' }), appr('pT2', { at: '20261206' })] }))],
+  // §15.2 trustee changes
+  ['T1c', 'current trustee reads a change', 'allow', () => get('uTrustee2', TC + 'tc1')],
+  ['T1n', 'new trustee (not yet a trustee) reads a change', 'allow', () => get('uMember', TC + 'tc1')],
+  ['T1', 'outsider reads a change', 'deny', () => get('uOther', TC + 'tc1')],
+  ['T1k', 'new trustee of another tenant reads a change', 'deny', () => set('owner', TC + 'tc1', change({ newTrusteePersonKeys: ['pT1', 'pT2', 'pKr'] })).then(() => get('uKringer', TC + 'tc1'))],
+  ['T1i', 'current trustee reads a change in an impersonation session', 'deny', () => get('imp:uTrustee2', TC + 'tc1')],
+  ['T2', 'client creates a change', 'deny', () => create('uTrustee', TC + 'new1', change({}))],
+  ['T2d', 'proposer deletes a change', 'deny', () => del('uTrustee', TC + 'tc1')],
+  ['T3c', 'other trustee appends an approval', 'allow', () => set('uTrustee2', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pT2')] })],
+  ['T3', 'proposer approves own change', 'deny', () => set('uTrustee', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pT1')] })],
+  ['T3x', 'trustee approves twice', 'deny', () => set('owner', TC + 'tc1', change({ approvals: [appr('pT2')] })).then(() => set('uTrustee2', TC + 'tc1', { ...change({}), approvals: [appr('pT2'), appr('pT2', { at: '20261206' })] }))],
+  ['T3n', 'new trustee (not yet a trustee) approves', 'deny', () => set('uMember', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pM')] })],
+  ['T4', 'approval in another trustee\'s name', 'deny', () => set('uTrustee2', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pT1')] })],
+  ['T4s', 'approver also changes the new trustee list', 'deny', () => set('uTrustee2', TC + 'tc1', { ...S(TC + 'tc1'), newTrusteePersonKeys: ['pT2', 'pO'], approvals: [appr('pT2')] })],
+  ['T5c', 'proposer cancels', 'allow', () => set('uTrustee', TC + 'tc1', { ...S(TC + 'tc1'), state: 'cancelled' })],
+  ['T5', 'other trustee cancels', 'deny', () => set('uTrustee2', TC + 'tc1', { ...S(TC + 'tc1'), state: 'cancelled' })],
+  ['T5d', 'proposer sets the change done', 'deny', () => set('uTrustee', TC + 'tc1', { ...S(TC + 'tc1'), state: 'done' })],
+  ['T6', 'approval on a done change', 'deny', () => set('uTrustee2', TC + 'tcDone', { ...S(TC + 'tcDone'), approvals: [appr('pT2')] })],
+  ['T7', 'approval in an impersonation session', 'deny', () => set('imp:uTrustee2', TC + 'tc1', { ...S(TC + 'tc1'), approvals: [appr('pT2')] })],
+  ['T7k', 'proposer cancels in an impersonation session', 'deny', () => set('imp:uTrustee', TC + 'tc1', { ...S(TC + 'tc1'), state: 'cancelled' })],
 ];
 
 let fail = 0;
@@ -391,7 +473,9 @@ const Q = [
   ['recoveries of a vault, outsider (control)', 'uOther', '', 'vaultRecoveries', [f('vaultKey', 'EQUAL', 'v1'), f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
   ['tenant vaults, trustee', 'uTrustee', '', 'vaults', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (3 docs)'],
   ['tenant vaults, non-trustee non-member (control)', 'uOther', '', 'vaults', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
-  ['recoveries of a vault, trustee', 'uTrustee', '', 'vaultRecoveries', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (3 docs)'],
+  ['recoveries of a vault, trustee', 'uTrustee', '', 'vaultRecoveries', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (4 docs)'],
+  ['trustee changes of the tenant, trustee', 'uTrustee', '', 'vaultTrusteeChanges', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (2 docs)'],
+  ['trustee changes of the tenant, outsider (control)', 'uOther', '', 'vaultTrusteeChanges', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
 ];
 await reseed();
 let qfail = 0;

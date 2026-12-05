@@ -2660,7 +2660,7 @@ service cloud.firestore {
       return userExists() && pk != ''
         && d.tenants.size() == 1 && isOwnTenantKey(d.tenants[0])
         && d.createdBy == pk
-        && d.get('handoverFrom', '') == '' && d.get('handoverUntil', '') == ''
+        && d.get('handoverFrom', '') == '' && d.get('handoverUntil', '') == '' && d.get('leavers', []) == []
         && (d.ownerKind == 'person'
               ? d.ownerKey == pk && d.get('memberPersonKeys', []) == [pk] && vk == 'person_' + pk
               : d.ownerKind == 'responsibility' && d.get('memberPersonKeys', []).size() == 0
@@ -2674,10 +2674,18 @@ service cloud.firestore {
     // switch the flag off and keep a leaver's key alive).
     // The creator of a vault who is no member (an admin creating an office vault, 6.5) may only flag the recovery
     // share it has written (I2: hasRecoveryShare is claimed after the `_recovery` write, never up front).
+    // §15.4: `leavers` is written by the membership function; a member may only dismiss entries — the new list is a
+    // strict subset of the old one (no entry added or changed).
+    function leaversShrinkOk(changed, before, after) {
+      return !changed.hasAny(['leavers'])
+        || (before.get('leavers', []).hasAll(after.get('leavers', []))
+            && after.get('leavers', []).size() < before.get('leavers', []).size());
+    }
     function vaultUpdateOk(vk, before, after) {
       let changed = after.diff(before).affectedKeys();
       return (isConfirmedMemberOf(vk, before, callerPersonKey())
-          && changed.hasOnly(['name', 'icon', 'color', 'keyEpoch', 'needsRotation', 'hasRecoveryShare', 'updatedAt', 'isArchived', 'index', 'notes'])
+          && changed.hasOnly(['name', 'icon', 'color', 'keyEpoch', 'needsRotation', 'hasRecoveryShare', 'updatedAt', 'isArchived', 'index', 'notes', 'leavers'])
+          && leaversShrinkOk(changed, before, after)
           && after.keyEpoch >= before.keyEpoch
           && (before.needsRotation != true || after.needsRotation == true || after.keyEpoch > before.keyEpoch))
         || (callerPersonKey() != '' && before.createdBy == callerPersonKey() && before.keyEpoch == 1
@@ -2705,10 +2713,14 @@ service cloud.firestore {
       return pk != '' && v.createdBy == pk && v.keyEpoch == 1 && d.keyEpoch == 1 && v.get('hasRecoveryShare', false) != true
         && v.get('needsRotation', false) != true;
     }
+    // §15.6: the previous-key chain of a resumable rotation; at most 20 earlier keys.
+    function previousKeysOk(d) {
+      return !d.keys().hasAny(['previousKeys']) || (d.previousKeys is list && d.previousKeys.size() <= 20);
+    }
     function shareCreateOk(vk, sid, d) {
       let v = get(vaultPath(vk)).data;
       let pk = callerPersonKey();
-      return userExists() && shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d)
+      return userExists() && shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d) && previousKeysOk(d)
         && ((isConfirmedMemberOf(vk, v, pk) && shareEpochOk(vk, v, d)) || creatorFirstKeyOk(v, pk, d));
     }
     // Update: confirmed members; the creator of an unfinished vault may replace only the `_recovery` share (I2: its
@@ -2716,30 +2728,55 @@ service cloud.firestore {
     function shareUpdateOk(vk, sid, d) {
       let v = get(vaultPath(vk)).data;
       let pk = callerPersonKey();
-      return shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d)
+      return shareTargetOk(v, sid) && d.tenants == v.tenants && recoveryShareKeyOk(v, sid, d) && previousKeysOk(d)
         && ((isConfirmedMemberOf(vk, v, pk) && shareEpochOk(vk, v, d)) || (sid == '_recovery' && creatorFirstKeyOk(v, pk, d)));
+    }
+    // §15.6: the account's auto-lock, absent (default) or a whole number of minutes 1–60.
+    function autoLockOk(d) {
+      return !d.keys().hasAny(['autoLockMinutes'])
+        || (d.autoLockMinutes is int && d.autoLockMinutes >= 1 && d.autoLockMinutes <= 60);
     }
     function userKeysCreateOk(pk) {
       let d = request.resource.data;
       return pk != '' && pk == callerPersonKey() && d.createdAt == request.time
-        && d.get('keysReplacedAt', '') == '' && tenantCreateOwnOnly();
+        && d.get('keysReplacedAt', '') == '' && autoLockOk(d) && tenantCreateOwnOnly();
     }
     // Replacing an existing document is allowed (lost keys); the function stamps keysReplacedAt itself.
     function userKeysUpdateOk(pk) {
       let d = request.resource.data;
       return pk != '' && pk == callerPersonKey() && canWriteTenant(resource.data)
         && d.tenants == resource.data.tenants
-        && d.get('keysReplacedAt', '') == resource.data.get('keysReplacedAt', '')
+        && d.get('keysReplacedAt', '') == resource.data.get('keysReplacedAt', '') && autoLockOk(d)
         && (d.createdAt == request.time || d.createdAt == resource.data.createdAt);
     }
     function backupWriteOk(tenantId) {
       return isAdmin() && isOwnTenantKey(tenantId) && request.resource.data.tenants == [tenantId];
     }
-    // The backup key is created once, by the admin who is its dealer (the device that split it). It is never
-    // updated or deleted by a client: a changed trustee list or public key would let an admin swap the key the
+    // The backup key is created once, by the admin who is its dealer (the device that split it). Apart from the
+    // one-time dealer signature of a legacy key (backupResignOk) it is never updated or deleted by a client: a changed trustee list or public key would let an admin swap the key the
     // vaults are recoverable with. Trustee changes go through a function op (Task 13).
+    // §15.1: a new backup key carries the dealer's signature over it.
+    function signatureOk(sig) {
+      return sig is string && sig.size() > 0;
+    }
     function backupCreateOk(tenantId) {
-      return backupWriteOk(tenantId) && request.resource.data.dealerPersonKey == callerPersonKey();
+      return backupWriteOk(tenantId) && request.resource.data.dealerPersonKey == callerPersonKey()
+        && signatureOk(request.resource.data.get('dealerSignature', ''));
+    }
+    // §15.1: a legacy key (no dealerSignature) is signed once by its stored dealer while admin; nothing else changes.
+    function backupResignOk(tenantId) {
+      let d = request.resource.data;
+      return isAdmin() && isOwnTenantKey(tenantId) && resource.data.dealerPersonKey == callerPersonKey()
+        && resource.data.get('dealerSignature', '') == ''
+        && d.diff(resource.data).affectedKeys().hasOnly(['dealerSignature', 'updatedAt'])
+        && signatureOk(d.get('dealerSignature', ''));
+    }
+    // A trustee share is read by its trustee, and by the stored dealer while admin (the re-sign check of §15.1
+    // verifies the stored shares under the dealer before signing; the shares are sealed to the trustees).
+    function trusteeShareReadOk(tenantId, sid) {
+      let pk = callerPersonKey();
+      return pk != '' && isOwnTenantKey(tenantId)
+        && (sid == pk || (isAdmin() && exists(vaultBackupPath(tenantId)) && get(vaultBackupPath(tenantId)).data.dealerPersonKey == pk));
     }
     function recoveryCreateOk(d) {
       let pk = callerPersonKey();
@@ -2761,6 +2798,15 @@ service cloud.firestore {
         && (n <= 6 || a[6].trusteePersonKey != pk) && (n <= 7 || a[7].trusteePersonKey != pk)
         && (n <= 8 || a[8].trusteePersonKey != pk) && (n <= 9 || a[9].trusteePersonKey != pk);
     }
+    // §15.5: a new approval never carries checkedAt (the trigger stamps it); shownFingerprint is at most 64 characters;
+    // an approval of a personal-vault recovery needs spokeInPerson == true. The trigger's stamp / removal uses the
+    // Admin SDK, so a trustee whose approval it removed appends again (notApprovedYet sees the array as it is).
+    function approvalEntryOk(a, vaultKey) {
+      return !a.keys().hasAny(['checkedAt'])
+        && (!a.keys().hasAny(['shownFingerprint']) || (a.shownFingerprint is string && a.shownFingerprint.size() <= 64))
+        && (a.get('spokeInPerson', false) == true
+            || (isDocKey(vaultKey) && exists(vaultPath(vaultKey)) && get(vaultPath(vaultKey)).data.ownerKind != 'person'));
+    }
     function recoveryUpdateOk(before, after) {
       let pk = callerPersonKey();
       let n = before.approvals.size();
@@ -2769,12 +2815,31 @@ service cloud.firestore {
         && ((changed.hasOnly(['approvals']) && pk != before.requestedBy
               && n < 10 && notApprovedYet(before.approvals, pk, n)
               && after.approvals.size() == n + 1 && (n == 0 || after.approvals[0:n] == before.approvals)
-              && after.approvals[n].trusteePersonKey == pk)
+              && after.approvals[n].trusteePersonKey == pk && approvalEntryOk(after.approvals[n], before.vaultKey))
             || (changed.hasOnly(['state']) && pk == before.requestedBy && after.state == 'cancelled'));
     }
     function recoveryReadOk(d) {
       return isVaultTrustee(d)
         || (isDocKey(d.vaultKey) && exists(vaultPath(d.vaultKey)) && isVaultMember(get(vaultPath(d.vaultKey)).data));
+    }
+    // §15.2 trustee change: created and completed by the `vault` callable (Admin SDK). Read by a current trustee of the
+    // tenant or a proposed new trustee of the caller's tenant. A current trustee other than the proposer appends one
+    // approval of their own while open; the proposer may cancel. done / expired are set by functions only.
+    function trusteeChangeReadOk(d) {
+      let ts = callerTenants();
+      return isVaultTrustee(d)
+        || (ts.size() == 1 && d.tenants.hasAny(ts) && callerPersonKey() in d.get('newTrusteePersonKeys', []));
+    }
+    function trusteeChangeUpdateOk(before, after) {
+      let pk = callerPersonKey();
+      let n = before.approvals.size();
+      let changed = after.diff(before).affectedKeys();
+      return before.state == 'open' && isVaultTrustee(before)
+        && ((changed.hasOnly(['approvals']) && pk != before.proposedBy
+              && n < 10 && notApprovedYet(before.approvals, pk, n)
+              && after.approvals.size() == n + 1 && (n == 0 || after.approvals[0:n] == before.approvals)
+              && after.approvals[n].trusteePersonKey == pk)
+            || (changed.hasOnly(['state']) && pk == before.proposedBy && after.state == 'cancelled'));
     }
 
     match /vaults/{vk} {
@@ -2803,8 +2868,10 @@ service cloud.firestore {
       // C1: confirmed members only (listed AND a share at the current keyEpoch).
       match /items/{ik} {
         allow read: if notImpersonated() && userExists() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey());
+        // §15.6: new writes at the current epoch; getAfter keeps an older client's epoch-raise batch working.
         allow create, update: if notImpersonated() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey())
-          && request.resource.data.tenants == get(vaultPath(vk)).data.tenants;
+          && request.resource.data.tenants == get(vaultPath(vk)).data.tenants
+          && request.resource.data.keyEpoch == getAfter(vaultPath(vk)).data.keyEpoch;
         allow delete: if notImpersonated() && isConfirmedMemberOf(vk, get(vaultPath(vk)).data, callerPersonKey());
       }
     }
@@ -2820,15 +2887,16 @@ service cloud.firestore {
     match /vaultBackupKeys/{tenantId} {
       allow read: if notImpersonated() && tenantRead();
       allow create: if notImpersonated() && resource == null && backupCreateOk(tenantId);
-      allow update, delete: if false;
+      allow update: if notImpersonated() && backupResignOk(tenantId);
+      allow delete: if false;
 
-      // A trustee share is readable by its trustee only — not by the admin who wrote it.
+      // A trustee share is readable by its trustee, and by the stored dealer while admin (§15.1 re-sign check).
       // I5: written only in the very batch that creates the backup key (no backup key before the write, and the
       // key after it names the caller as its dealer and carries the same backupKeyId); never updated or deleted
       // by a client — an admin who could would hold or destroy the trustees' parts. Trustee changes go through the
       // `replaceBackupKey` op (Admin SDK).
       match /trusteeShares/{pk} {
-        allow read: if notImpersonated() && userExists() && pk == callerPersonKey() && isOwnTenantKey(tenantId);
+        allow read: if notImpersonated() && userExists() && trusteeShareReadOk(tenantId, pk);
         allow create: if notImpersonated() && backupWriteOk(tenantId) && !exists(vaultBackupPath(tenantId))
           && getAfter(vaultBackupPath(tenantId)).data.dealerPersonKey == callerPersonKey()
           && getAfter(vaultBackupPath(tenantId)).data.backupKeyId == request.resource.data.backupKeyId
@@ -2842,6 +2910,12 @@ service cloud.firestore {
       allow create: if notImpersonated() && recoveryCreateOk(request.resource.data);
       allow update: if notImpersonated() && recoveryUpdateOk(resource.data, request.resource.data);
       allow delete: if false;
+    }
+
+    match /vaultTrusteeChanges/{ck} {
+      allow read: if notImpersonated() && userExists() && (resource == null || trusteeChangeReadOk(resource.data));
+      allow create, delete: if false;
+      allow update: if notImpersonated() && trusteeChangeUpdateOk(resource.data, request.resource.data);
     }
     match /vat-codes/{id}          { allow read: if tenantRead(); allow create, update: if isPrivileged() && tenantCreateOrDetach(); allow delete: if isPrivileged() && tenantDelete(); }
     // workflow-rules decide who gets notified about a membership event (spec 1.35).
