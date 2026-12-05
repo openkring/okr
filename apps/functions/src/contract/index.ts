@@ -19,7 +19,6 @@ import { loadViewer, loadWritableContract } from './caller';
 
 const REGION = 'europe-west6';
 const CALLABLE = { region: REGION, enforceAppCheck: true, cors: true } as const;
-/** Secure-URL token of the private imgix source (reads only the private bucket). */
 const URL_TTL_MS = 10 * 60 * 1000;
 const UPLOAD_TTL_MS = 15 * 60 * 1000;
 const DOC_ROLES = ['contract', 'annex', 'amendment', 'correspondence', 'other'];

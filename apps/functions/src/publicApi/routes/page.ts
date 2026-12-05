@@ -14,8 +14,6 @@ import { getHtmlSanitizer } from '../sanitize';
 import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../../_storage/imgix-sign';
 import { albumFolderKeyOfPath, isSafeDocId, MP4_PARAMS, POSTER_PARAMS, windowExpiry } from '../../video/video-sign.util';
 
-/** Signs learning-room videos (private bucket) on the public page; mounted on `publicApi` in index.ts. */
-
 /** Path prefix of the page route (mounted under the public API base). */
 export const PAGES_PATH = '/public/api/v1/pages/';
 

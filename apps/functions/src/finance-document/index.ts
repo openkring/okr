@@ -12,7 +12,6 @@ import { canThumbnail, validVoucherKeys, VoucherView, voucherView } from './vouc
 
 const CF_NAME = 'signFinanceDocuments';
 const URL_TTL_MS = 10 * 60 * 1000;
-/** Secure-URL token of the private imgix source (reads only the private bucket). */
 /** 2× the 120 px tile, cropped from the top so a PDF shows its letterhead. */
 const THUMBNAIL_PARAMS = { w: 240, h: 240, fit: 'crop', crop: 'top', fm: 'jpg' };
 
