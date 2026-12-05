@@ -204,7 +204,8 @@
     "spokeInPerson": "Confirm that you spoke with the person.",
     "passwordLong": "The password can have at most 256 characters.",
     "customTooMany": "You can add up to 20 extra fields.",
-    "customLabelRequired": "Give the field a label."
+    "customLabelRequired": "Give the field a label.",
+    "changeConfirm": "Confirm that you have checked the new list."
   },
   "error": {
     "password": "Wrong password. Check it and try again.",
@@ -238,7 +239,11 @@
     "recoveryClosed": "This request is closed or has expired.",
     "spokeInPerson": "First confirm that you spoke with the person.",
     "notEnoughApprovals": "Approvals from other trustees are still missing.",
-    "notDealer": "Only the person who set up the backup key can confirm it, and only with admin rights."
+    "notDealer": "Only the person who set up the backup key can confirm it, and only with admin rights.",
+    "notAdmin": "Only people with admin rights can change the trustees.",
+    "unchanged": "The new list is the same as the current one. There is nothing to change.",
+    "changeOpen": "A trustee change is already open. Complete or withdraw it first.",
+    "backupRenewed": "The backup key has been renewed in the meantime – please propose the change again."
   },
   "pending": {
     "bannerOne": "1 person is waiting for access to «{vault}».",
@@ -352,5 +357,24 @@
     "create": "Create",
     "unlockFirst": "Unlock your vault first. Then you can create the vault for the office here.",
     "none": "This office has no vault yet."
+  },
+  "change": {
+    "propose": "Propose trustee change",
+    "proposeDone": "The change is proposed. Other trustees now need to approve it.",
+    "open": "Trustee change, proposed by {proposer}",
+    "approve": "Approve trustee change",
+    "approveText": "{proposer} wants to change the trustees. Check the new list before you approve.",
+    "approveConfirm": "I have checked the new list",
+    "approveDone": "You approved the trustee change.",
+    "proposerNewKeys": "{proposer} has new keys. Talk to them before you approve and compare the security code together.",
+    "complete": "Complete trustee change",
+    "completeBanner": "Your trustee change is approved. You can complete it now.",
+    "cancel": "Withdraw",
+    "cancelDone": "The trustee change has been withdrawn.",
+    "oldList": "Current: {names} – it takes {t}",
+    "newList": "New: {names} – it takes {t}",
+    "done": "The trustees have been changed.",
+    "expired": "Expired",
+    "waiting": "{n} of {t}"
   }
 }

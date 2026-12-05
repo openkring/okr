@@ -9,3 +9,4 @@ export * from './lib/vault-trustees.form';
 export * from './lib/vault-recovery-request.form';
 export * from './lib/vault-recovery-approve.form';
 export * from './lib/vault-password.form';
+export * from './lib/vault-trustee-change-approve.form';

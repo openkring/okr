@@ -78,6 +78,13 @@ interface Banner {
             <okr-vault-pending-banner [i18n]="i18n" [vaultName]="p.name" [pending]="p.pending" [busy]="store.isBusy()"
               (confirm)="store.openConfirmMember(p.vaultKey, $event)" />
           }
+          @if (store.trusteeChangeToComplete(); as c) {
+            <ion-item lines="none" color="warning">
+              <ion-icon slot="start" src="{{ 'people' | svgIcon }}" />
+              <ion-label class="ion-text-wrap">{{ i18n.change_completeBanner() }}</ion-label>
+              <ion-button slot="end" (click)="store.completeTrusteeChange(c.okey)" [disabled]="store.isBusy()">{{ i18n.change_complete() }}</ion-button>
+            </ion-item>
+          }
           @for (r of store.recoveryBanners(); track r.requestKey) {
             <ion-item lines="none" color="warning">
               <ion-icon slot="start" src="{{ 'shield' | svgIcon }}" />

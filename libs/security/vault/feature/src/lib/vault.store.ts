@@ -11,21 +11,23 @@ import { copyToClipboardDeferred } from '@okr/shared-util-angular';
 import { DateFormat, fill, getTodayStr, hasRole, parseDate } from '@okr/shared-util-core';
 import {
   PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultFileService, VaultItemsChangedError, VaultMembersTimeoutError, VaultRotationTooLargeError, VaultService,
-  type VaultItemDoc, type VaultRecoveryDoc,
+  type VaultItemDoc, type VaultRecoveryDoc, type VaultTrusteeChangeDoc,
 } from '@okr/security-vault-data-access';
 import {
   clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
-  newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
+  approversOf, newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, newVaultTrusteeChangeApproveFormModel, trusteeChangeIsOpen, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
   type AutoLock, type BackupKeyTrust, type UnlockedKeyset, type VaultConfirmFormModel, type VaultItemFormModel, type VaultItemPayload,
-  type VaultPasswordFormModel, type VaultRecoveryApproveFormModel, type VaultRecoveryRequestFormModel,
+  type VaultPasswordFormModel, type VaultRecoveryApproveFormModel, type VaultRecoveryRequestFormModel, type VaultTrusteeChangeApproveFormModel,
+  type VaultTrusteeChangeApproveView,
 } from '@okr/security-vault-util';
 
 import {
   approveRecoveryRequest, checkBackupKey, completeRecoveryRequest, dealBackupKey, openRecoveryRequest, resignBackupKey, type CheckedBackupKey, type VaultBackupContext,
 } from './vault-backup';
 import { VAULT_ERROR_I18N, VaultRefusal, VaultSuperseded } from './vault-error';
+import { approveTrusteeChange, cancelTrusteeChange, completeTrusteeChange, proposeTrusteeChange } from './vault-trustee-ceremony';
 
 export type VaultStatus = 'noKeys' | 'locked' | 'unlocked';
 /** A decrypted item, or why it is not: `stale` = other keyEpoch, being re-read; `broken` = fails to decrypt. */
@@ -66,6 +68,10 @@ export type VaultError =
   | 'notEnoughApprovals' // fewer approvals than the threshold needs
   | 'notDealer' // only the dealer of the backup key, while admin, re-signs it (§15.1)
   | 'backupInvalid' // the backup key's dealer signature does not verify: nothing is wrapped to it (§15.1)
+  | 'notAdmin' // only an admin who is a current trustee proposes a trustee change (§15.2)
+  | 'unchanged' // the proposed trustees and threshold are the current ones
+  | 'changeOpen' // a trustee change is already open
+  | 'backupRenewed' // the backup key changed after the trustee change was proposed: propose again (§15.2)
   | 'failed';
 
 /** A member waiting for access (§6.2), as the pending banner shows them. */
@@ -165,6 +171,8 @@ export type VaultState = {
   newKeyRequests: Record<string, boolean>;
   /** every vault of the tenant (trustee view: names and members for the request dialog) */
   tenantVaults: VaultModel[];
+  /** the tenant's trustee changes, newest first (live for current trustees only, §15.2) */
+  trusteeChanges: VaultTrusteeChangeDoc[];
 };
 
 const initialState: VaultState = {
@@ -191,6 +199,7 @@ const initialState: VaultState = {
   trusteeRecoveries: [],
   newKeyRequests: {},
   tenantVaults: [],
+  trusteeChanges: [],
 };
 
 /** Role a vault modal is dismissed with when the vault locks underneath it (Review Focus 2). */
@@ -265,6 +274,8 @@ interface Secrets {
   recoverySubs: Map<string, Subscription>;
   /** the trustee view's live recovery requests */
   trusteeSub: Subscription | undefined;
+  /** the live trustee changes (current trustees, §15.2) */
+  changeSub: Subscription | undefined;
   /** `vaultKey|keyEpoch` whose missing recovery share this session tried to add once */
   recoveryShareTried: Set<string>;
 }
@@ -308,6 +319,30 @@ export const VaultStore = signalStore(
     }),
     /** the backup key does not verify: «Backup-Schlüssel ungültig» (fail-closed, support repairs it) */
     backupInvalid: computed(() => store.backupKeyTrust() === 'invalid'),
+    /** the open, unexpired trustee change of the tenant, if any (§15.2: at most one at a time) */
+    openTrusteeChange: computed(() => {
+      const now = getTodayStr(DateFormat.StoreDateTime);
+      return store.trusteeChanges().find((c) => trusteeChangeIsOpen(c, now));
+    }),
+    /**
+     * «Treuhänder-Wechsel abschliessen» (§15.2): my open change for the current backup key that has its `threshold - 1`
+     * approvals of other current trustees. Shown after the unlock; the device rebuilds the old key on completion.
+     */
+    trusteeChangeToComplete: computed(() => {
+      const me = store.appStore.currentUser()?.personKey ?? '';
+      const b = store.backupKey();
+      const now = getTodayStr(DateFormat.StoreDateTime);
+      if (!me || !b) return undefined;
+      return store.trusteeChanges().find((c) => c.proposedBy === me && trusteeChangeIsOpen(c, now) && c.oldBackupKeyId === b.backupKeyId
+        && approversOf(c.approvals, me, b.trusteePersonKeys ?? []).length >= b.threshold - 1);
+    }),
+    /** an admin who is a current trustee may propose a new list while no change is open (the flow checks again) */
+    canProposeTrusteeChange: computed(() => {
+      const me = store.appStore.currentUser()?.personKey ?? '';
+      const now = getTodayStr(DateFormat.StoreDateTime);
+      return !!me && !!store.backupKey()?.trusteePersonKeys.includes(me) && hasRole('admin', store.appStore.currentUser())
+        && !store.trusteeChanges().some((c) => trusteeChangeIsOpen(c, now));
+    }),
     /** the friendly text of lastError, in the user's language ('' when there is none) */
     lastErrorText: computed(() => {
       const e = store.lastError();
@@ -381,6 +416,7 @@ export const VaultStore = signalStore(
       confirming: new Set(),
       recoverySubs: new Map(),
       trusteeSub: undefined,
+      changeSub: undefined,
       recoveryShareTried: new Set(),
     };
 
@@ -455,6 +491,8 @@ export const VaultStore = signalStore(
       s.recoverySubs.clear();
       s.trusteeSub?.unsubscribe();
       s.trusteeSub = undefined;
+      s.changeSub?.unsubscribe();
+      s.changeSub = undefined;
       s.recoveryShareTried.clear();
       const modals = [...s.modals];
       s.modals.clear();
@@ -476,6 +514,7 @@ export const VaultStore = signalStore(
         trusteeRecoveries: [],
         newKeyRequests: {},
         tenantVaults: [],
+        trusteeChanges: [],
       });
     }
 
@@ -710,6 +749,32 @@ export const VaultStore = signalStore(
       patchState(store, { status: 'unlocked', lastError: undefined });
       startAutoLock();
       s.vaultsSub = store.vaultService.listMyVaults(personKey).subscribe((vs) => onVaults(vs, gen));
+      void watchTrusteeChanges(gen);
+    }
+
+    /**
+     * After the unlock (§15.2): a current trustee watches the tenant's trustee changes — the proposer of a done-able
+     * change then sees «Treuhänder-Wechsel abschliessen». Quiet: a failed read decides nothing and shows nothing.
+     */
+    async function watchTrusteeChanges(gen: number): Promise<void> {
+      if (s.changeSub) return;
+      let backup: VaultBackupKeyModel | undefined;
+      try {
+        backup = (await readUsableBackupKey(s.tenantId)).backup;
+      } catch {
+        return;
+      }
+      if (gen !== s.generation) return;
+      subscribeTrusteeChanges(backup, gen);
+    }
+
+    /** Subscribes the live trustee changes once, for a current trustee only (the list query is denied to anyone else). */
+    function subscribeTrusteeChanges(backup: VaultBackupKeyModel | undefined, gen: number): void {
+      if (s.changeSub || gen !== s.generation || !backup?.trusteePersonKeys?.includes(s.personKey)) return;
+      s.changeSub = store.vaultService.trusteeChanges(s.tenantId).subscribe((cs) => {
+        if (gen !== s.generation) return;
+        patchState(store, { trusteeChanges: [...cs].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')) });
+      });
     }
 
     // ---------- unlock ----------
@@ -1641,6 +1706,92 @@ export const VaultStore = signalStore(
         return r === true;
       },
 
+      // ---------- trustee change (§15.2) ----------
+
+      /**
+       * «Treuhänder-Wechsel beantragen» (admin and current trustee): refused on the device first ('notAdmin',
+       * 'notTrustee', 'trustees', 'unchanged', 'changeOpen', 'trusteeNoKeys'), then the op writes the change.
+       */
+      async proposeTrusteeChange(trustees: string[], threshold: number): Promise<boolean> {
+        const key = await runBackupFlow((ctx) => proposeTrusteeChange(ctx, trustees, threshold), () => store.i18n.change_proposeDone());
+        return !!key;
+      },
+
+      /** A current trustee approves another trustee's change: their part is re-wrapped to the proposer, bound to the change. */
+      async approveTrusteeChange(changeKey: string): Promise<boolean> {
+        const r = await runBackupFlow(async (ctx) => {
+          await approveTrusteeChange(ctx, changeKey);
+          return true;
+        }, () => store.i18n.change_approveDone());
+        return r === true;
+      },
+
+      /**
+       * The proposer completes the change: the old backup key is rebuilt in memory, a new one is dealt to the new list,
+       * every recovery share moves over, and the old key is forgotten (see completeTrusteeChange). Works for a backup key
+       * whose signature is invalid too: the ceremony is its repair (§15.1).
+       */
+      async completeTrusteeChange(changeKey: string): Promise<boolean> {
+        const r = await runBackupFlow(async (ctx) => {
+          await completeTrusteeChange(ctx, changeKey);
+          return true;
+        }, () => store.i18n.change_done());
+        if (r === true) await loadBackupKey();
+        return r === true;
+      },
+
+      /** The proposer withdraws their open change. */
+      async cancelTrusteeChange(changeKey: string): Promise<boolean> {
+        const r = await runBackupFlow(async (ctx) => {
+          await cancelTrusteeChange(ctx, changeKey);
+          return true;
+        }, () => store.i18n.change_cancelDone());
+        return r === true;
+      },
+
+      /**
+       * Opens «Treuhänder-Wechsel freigeben»: the old and the new list with their thresholds, read only, the proposer's
+       * «neue Schlüssel» warning with their security code (§6.2 — warned, not blocking), then «Ich habe die neue Liste
+       * geprüft». Approves on role 'confirm' with the tick.
+       */
+      async openApproveTrusteeChange(changeKey: string): Promise<boolean> {
+        const gen = s.generation;
+        const change = store.trusteeChanges().find((c) => c.okey === changeKey);
+        const backup = store.backupKey();
+        if (store.status() !== 'unlocked' || !change || !backup) return false;
+        if (change.proposedBy === s.personKey) {
+          patchState(store, { lastError: 'ownRequest' });
+          return false;
+        }
+        let k: UserKeysModel | undefined;
+        try {
+          k = (await store.userKeysService.of([change.proposedBy]))[change.proposedBy];
+        } catch {
+          patchState(store, { lastError: 'offline' });
+          return false;
+        }
+        const proposerNewKeys = recoveryRequesterNewKeys(k, change.createdAt, getTodayStr(DateFormat.StoreDate));
+        const proposerFingerprint = k ? await fingerprint(change.proposedBy, k.identityPublicKey, k.signingPublicKey) : '';
+        if (gen !== s.generation) return false;
+        const view: VaultTrusteeChangeApproveView = {
+          proposerName: personName(change.proposedBy),
+          oldNames: (backup.trusteePersonKeys ?? []).map(personName), oldThreshold: backup.threshold,
+          newNames: (change.newTrusteePersonKeys ?? []).map(personName), newThreshold: change.newThreshold,
+          proposerNewKeys, proposerFingerprint,
+        };
+        const { VaultTrusteeChangeApproveModal } = await import('./vault-trustee-change-approve.modal');
+        const r = await presentVaultModal<VaultTrusteeChangeApproveFormModel>({
+          component: VaultTrusteeChangeApproveModal,
+          componentProps: { model: newVaultTrusteeChangeApproveFormModel(changeKey), view },
+        });
+        if (r.role !== 'confirm' || r.data?.confirmed !== true || r.data.changeKey !== changeKey || gen !== s.generation) return false;
+        const ok = await runBackupFlow(async (ctx) => {
+          await approveTrusteeChange(ctx, changeKey);
+          return true;
+        }, () => store.i18n.change_approveDone());
+        return ok === true;
+      },
+
       /**
        * Adds the missing recovery share of every vault I can open that has none (§7.1); also runs on its own
        * after each vault opens. @returns how many shares this call wrote
@@ -1666,6 +1817,7 @@ export const VaultStore = signalStore(
         if (store.status() !== 'unlocked') return;
         const backup = await loadBackupKey();
         if (gen !== s.generation || !backup?.trusteePersonKeys.includes(s.personKey)) return;
+        subscribeTrusteeChanges(backup, gen);
         if (!s.trusteeSub) {
           s.trusteeSub = store.vaultService.tenantRecoveries(s.tenantId).subscribe((rs) => {
             if (gen !== s.generation) return;

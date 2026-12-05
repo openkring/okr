@@ -204,7 +204,8 @@
     "spokeInPerson": "Confirme que tu as parlé avec la personne.",
     "passwordLong": "Le mot de passe peut compter au plus 256 caractères.",
     "customTooMany": "Tu peux ajouter jusqu'à 20 champs supplémentaires.",
-    "customLabelRequired": "Donne un libellé au champ."
+    "customLabelRequired": "Donne un libellé au champ.",
+    "changeConfirm": "Confirme que tu as vérifié la nouvelle liste."
   },
   "error": {
     "password": "Mot de passe incorrect. Vérifie-le et réessaie.",
@@ -238,7 +239,11 @@
     "recoveryClosed": "Cette demande est close ou a expiré.",
     "spokeInPerson": "Confirme d’abord que tu as parlé avec la personne.",
     "notEnoughApprovals": "Il manque encore des approbations d’autres fiduciaires.",
-    "notDealer": "Seule la personne qui a configuré la clé de secours peut la confirmer, et uniquement avec des droits d’administration."
+    "notDealer": "Seule la personne qui a configuré la clé de secours peut la confirmer, et uniquement avec des droits d’administration.",
+    "notAdmin": "Seules les personnes ayant des droits d’administration peuvent changer les fiduciaires.",
+    "unchanged": "La nouvelle liste est identique à l’actuelle. Il n’y a rien à changer.",
+    "changeOpen": "Un changement de fiduciaires est déjà ouvert. Termine-le ou retire-le d’abord.",
+    "backupRenewed": "La clé de secours a été renouvelée entre-temps – merci de refaire la demande."
   },
   "pending": {
     "bannerOne": "1 personne attend l'accès à «{vault}».",
@@ -352,5 +357,24 @@
     "create": "Créer",
     "unlockFirst": "Déverrouille d’abord ton coffre-fort. Ensuite, tu peux créer ici le coffre-fort de la fonction.",
     "none": "Cette fonction n’a pas encore de coffre-fort."
+  },
+  "change": {
+    "propose": "Demander un changement de fiduciaires",
+    "proposeDone": "Le changement est demandé. D’autres fiduciaires doivent maintenant l’approuver.",
+    "open": "Changement de fiduciaires, demandé par {proposer}",
+    "approve": "Approuver le changement de fiduciaires",
+    "approveText": "{proposer} souhaite changer les fiduciaires. Vérifie la nouvelle liste avant d’approuver.",
+    "approveConfirm": "J’ai vérifié la nouvelle liste",
+    "approveDone": "Tu as approuvé le changement de fiduciaires.",
+    "proposerNewKeys": "{proposer} a de nouvelles clés. Parle avec cette personne avant d’approuver et comparez ensemble le code de sécurité.",
+    "complete": "Terminer le changement de fiduciaires",
+    "completeBanner": "Ton changement de fiduciaires est approuvé. Tu peux maintenant le terminer.",
+    "cancel": "Retirer",
+    "cancelDone": "Le changement de fiduciaires est retiré.",
+    "oldList": "Actuellement : {names} – il en faut {t}",
+    "newList": "Nouveau : {names} – il en faut {t}",
+    "done": "Les fiduciaires ont été changés.",
+    "expired": "Expiré",
+    "waiting": "{n} sur {t}"
   }
 }

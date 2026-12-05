@@ -84,3 +84,34 @@ export const vaultRecoveryApproveValidations = staticSuite((model: VaultRecovery
     });
   });
 });
+
+/** A current trustee approves a trustee change (§15.2): the change it is for and «Ich habe die neue Liste geprüft». */
+export interface VaultTrusteeChangeApproveFormModel {
+  changeKey: string;
+  confirmed: boolean;
+}
+
+export function newVaultTrusteeChangeApproveFormModel(changeKey = ''): VaultTrusteeChangeApproveFormModel {
+  return { changeKey, confirmed: false };
+}
+
+/**
+ * What the approve dialog shows read only (§15.2): who proposes, the old and the new list with their thresholds,
+ * and — warned, never blocking — whether the proposer's account keys are new (§6.2) with their security code.
+ */
+export interface VaultTrusteeChangeApproveView {
+  proposerName: string;
+  oldNames: string[];
+  oldThreshold: number;
+  newNames: string[];
+  newThreshold: number;
+  proposerNewKeys: boolean;
+  /** the proposer's fingerprint ('' when not computed) */
+  proposerFingerprint: string;
+}
+
+export const vaultTrusteeChangeApproveValidations = staticSuite((model: VaultTrusteeChangeApproveFormModel) => {
+  test('confirmed', PFX + 'validation.changeConfirm', () => {
+    enforce(model.confirmed).equals(true);
+  });
+});

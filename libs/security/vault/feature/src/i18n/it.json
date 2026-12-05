@@ -204,7 +204,8 @@
     "spokeInPerson": "Conferma di aver parlato con la persona.",
     "passwordLong": "La password può avere al massimo 256 caratteri.",
     "customTooMany": "Puoi aggiungere fino a 20 campi supplementari.",
-    "customLabelRequired": "Dai un'etichetta al campo."
+    "customLabelRequired": "Dai un'etichetta al campo.",
+    "changeConfirm": "Conferma di aver controllato la nuova lista."
   },
   "error": {
     "password": "Password errata. Controllala e riprova.",
@@ -238,7 +239,11 @@
     "recoveryClosed": "Questa richiesta è chiusa o scaduta.",
     "spokeInPerson": "Conferma prima di aver parlato con la persona.",
     "notEnoughApprovals": "Mancano ancora approvazioni di altri fiduciari.",
-    "notDealer": "Solo chi ha configurato la chiave di backup può confermarla, e solo con diritti di amministrazione."
+    "notDealer": "Solo chi ha configurato la chiave di backup può confermarla, e solo con diritti di amministrazione.",
+    "notAdmin": "Solo le persone con diritti di amministrazione possono cambiare i fiduciari.",
+    "unchanged": "La nuova lista è uguale a quella attuale. Non c’è niente da cambiare.",
+    "changeOpen": "C’è già un cambio di fiduciari aperto. Prima completalo o ritiralo.",
+    "backupRenewed": "Nel frattempo la chiave di backup è stata rinnovata – richiedi di nuovo il cambio."
   },
   "pending": {
     "bannerOne": "1 persona attende l’accesso a «{vault}».",
@@ -352,5 +357,24 @@
     "create": "Crea",
     "unlockFirst": "Prima sblocca la cassaforte. Poi puoi creare qui la cassaforte della carica.",
     "none": "Questa carica non ha ancora una cassaforte."
+  },
+  "change": {
+    "propose": "Richiedi un cambio di fiduciari",
+    "proposeDone": "Il cambio è richiesto. Ora altri fiduciari devono approvarlo.",
+    "open": "Cambio di fiduciari, richiesto da {proposer}",
+    "approve": "Approva il cambio di fiduciari",
+    "approveText": "{proposer} vuole cambiare i fiduciari. Controlla la nuova lista prima di approvare.",
+    "approveConfirm": "Ho controllato la nuova lista",
+    "approveDone": "Hai approvato il cambio di fiduciari.",
+    "proposerNewKeys": "{proposer} ha nuove chiavi. Parla con la persona prima di approvare e confrontate insieme il codice di sicurezza.",
+    "complete": "Completa il cambio di fiduciari",
+    "completeBanner": "Il tuo cambio di fiduciari è approvato. Ora puoi completarlo.",
+    "cancel": "Ritira",
+    "cancelDone": "Il cambio di fiduciari è ritirato.",
+    "oldList": "Finora: {names} – ne servono {t}",
+    "newList": "Nuovo: {names} – ne servono {t}",
+    "done": "I fiduciari sono stati cambiati.",
+    "expired": "Scaduto",
+    "waiting": "{n} di {t}"
   }
 }

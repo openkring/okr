@@ -5,7 +5,7 @@ import { BehaviorSubject, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 /** When set, every decryptItem waits for this promise first (to hold a decryption «in flight»). */
-const gate = vi.hoisted(() => ({ decrypt: undefined as Promise<void> | undefined }));
+const gate = vi.hoisted(() => ({ decrypt: undefined as Promise<void> | undefined, openTrusteeShare: 0 }));
 vi.mock('@okr/security-vault-util', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@okr/security-vault-util')>();
   return {
@@ -14,6 +14,10 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
       if (gate.decrypt) await gate.decrypt;
       return actual.decryptItem(...a);
     },
+    openTrusteeShare: async (...a: Parameters<typeof actual.openTrusteeShare>) => {
+      gate.openTrusteeShare++;
+      return actual.openTrusteeShare(...a);
+    },
   };
 });
 
@@ -21,10 +25,13 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { getState } from '@ngrx/signals';
 import { type AukWrap, UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultItemModel, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
-import { PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultItemDoc, type VaultRecoveryDoc, type VaultRotation } from '@okr/security-vault-data-access';
+import {
+  PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultBackupKeyReplacement, type VaultItemDoc, type VaultRecoveryDoc, type VaultRotation,
+  type VaultTrusteeChangeDoc,
+} from '@okr/security-vault-data-access';
 import {
   backupKeyDocOf, createAccountKeys, createBackupKey, signBackupKeyDoc, verifyBackupKeyDoc, createVaultKey, decryptItem, encryptItem, fingerprint, generateIdentityKeyPair, grantRecoveryShare, grantShare, newVaultConfirmFormModel, openShare,
-  openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel,
+  openRecoveryApproval, openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel,
 } from '@okr/security-vault-util';
 
 import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultStore } from './vault.store';
@@ -124,7 +131,12 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     appendApproval: vi.fn<(requestKey: string, approval: RecoveryApproval) => Promise<void>>(async () => undefined),
     cancelRecovery: vi.fn(async () => undefined),
     writeRecoveredShare: vi.fn<(recoveryKey: string, share: VaultShareModel) => Promise<{ ok: true }>>(async () => ({ ok: true })),
-    replaceBackupKey: vi.fn(async () => ({ ok: true as const, vaults: 0 })),
+    replaceBackupKey: vi.fn<(r: VaultBackupKeyReplacement) => Promise<{ ok: true; vaults: number }>>(async () => ({ ok: true as const, vaults: 0 })),
+    trusteeChanges: vi.fn(() => of([] as VaultTrusteeChangeDoc[])),
+    readTrusteeChange: vi.fn(async (): Promise<VaultTrusteeChangeDoc | null> => null),
+    appendChangeApproval: vi.fn<(changeKey: string, approval: RecoveryApproval) => Promise<void>>(async () => undefined),
+    cancelTrusteeChange: vi.fn(async () => undefined),
+    proposeTrusteeChange: vi.fn<(keys: string[], threshold: number) => Promise<{ changeKey: string }>>(async () => ({ changeKey: 'c-new' })),
     trusteeSharesStrict: vi.fn(async (): Promise<Record<string, TrusteeShareModel>> => ({})),
     resignBackupKey: vi.fn<(tenantId: string, dealerSignature: string) => Promise<void>>(async () => undefined),
   };
@@ -1565,6 +1577,167 @@ describe('VaultStore', () => {
           share, me: w.keyByPerson[OWNER].keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
         });
         expect([...opened]).toEqual([...w.vaultKey]);
+      });
+    });
+
+    describe('trustee change ceremony (§15.2)', () => {
+      const asAdmin = (t: Awaited<ReturnType<typeof setup>>) => t.currentUser.set({ personKey: ME, roles: { admin: true } });
+      const NEW = [ME, 'p2', 'p3'];
+      const change = (approvals: RecoveryApproval[] = [], over: Partial<VaultTrusteeChangeDoc> = {}, oldBackupKeyId = ''): VaultTrusteeChangeDoc => ({
+        okey: 'c1', tenants: [TENANT], isArchived: false, proposedBy: ME, oldBackupKeyId, newTrusteePersonKeys: NEW, newThreshold: 2, approvals,
+        state: 'open', expiresAt: '29991231235959', createdAt: '20261204120000', completedAt: '', newBackupKeyId: '', ...over,
+      });
+      /** p3 and p4 release their parts to me for change c1 */
+      const changeApprovals = (f: Fixture, w: Awaited<ReturnType<typeof world>>, who = ['p3', 'p4']) => Promise.all(who.map((k) => releaseShareTo({
+        myShare: w.material.trusteeShares[k], me: w.keyByPerson[k].keyset, myPersonKey: k, requester: f.keyset.publicKeys,
+        dealerSigningKey: w.keyByPerson['p2'].keyset.publicKeys.signing, tenantId: TENANT, requestKey: 'c1', purpose: 'trusteeChange',
+      })));
+      async function completing(f: Fixture, w: Awaited<ReturnType<typeof world>>, approvals: RecoveryApproval[], over: Partial<VaultTrusteeChangeDoc> = {}) {
+        const t = await ready(f, w);
+        t.vaultService.readTrusteeChange.mockResolvedValue(change(approvals, over, w.backup.backupKeyId));
+        t.vaultService.tenantVaultsStrict.mockResolvedValue([w.personal]);
+        gate.openTrusteeShare = 0;
+        return t;
+      }
+
+      it('propose refuses a non-admin trustee before calling the op', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        const t = await ready(f, w);
+        expect(await t.store.proposeTrusteeChange(NEW, 2)).toBe(false);
+        expect(t.store.lastError()).toBe('notAdmin');
+        expect(t.vaultService.proposeTrusteeChange).not.toHaveBeenCalled();
+      });
+
+      it('propose refuses changeOpen / unchanged / notAdmin with their own lastError', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        const t = await ready(f, w);
+        asAdmin(t);
+        expect(await t.store.proposeTrusteeChange([...w.backup.trusteePersonKeys], 2)).toBe(false);
+        expect(t.store.lastError()).toBe('unchanged');
+        t.vaultService.trusteeChanges.mockReturnValue(of([change([], {}, w.backup.backupKeyId)]));
+        expect(await t.store.proposeTrusteeChange(NEW, 2)).toBe(false);
+        expect(t.store.lastError()).toBe('changeOpen');
+        t.vaultService.trusteeChanges.mockReturnValue(of([]));
+        w.registry['p3'] = undefined as unknown as UserKeysModel; // a new trustee without keys
+        expect(await t.store.proposeTrusteeChange(NEW, 2)).toBe(false);
+        expect(t.store.lastError()).toBe('trusteeNoKeys');
+        expect(t.vaultService.proposeTrusteeChange).not.toHaveBeenCalled();
+        t.vaultService.proposeTrusteeChange.mockRejectedValueOnce(Object.assign(new Error('not an admin'), { code: 'functions/permission-denied' }));
+        w.registry['p3'] = (await person('p3')).keys;
+        expect(await t.store.proposeTrusteeChange(NEW, 2)).toBe(false);
+        expect(t.store.lastError()).toBe('notAdmin');
+        expect(await t.store.proposeTrusteeChange(NEW, 2)).toBe(true);
+        expect(t.vaultService.proposeTrusteeChange).toHaveBeenLastCalledWith(NEW, 2);
+      });
+
+      it('approve releases a part bound to the change, not to a recovery', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        const t = await ready(f, w);
+        t.vaultService.readTrusteeChange.mockResolvedValue(change([], { proposedBy: 'p2' }, w.backup.backupKeyId));
+
+        expect(await t.store.approveTrusteeChange('c1')).toBe(true);
+        expect(t.vaultService.appendChangeApproval).toHaveBeenCalledTimes(1);
+        const [key, approval] = t.vaultService.appendChangeApproval.mock.calls[0];
+        expect([key, approval.trusteePersonKey]).toEqual(['c1', ME]);
+        const p2 = w.keyByPerson['p2'].keyset;
+        const asRecovery = openRecoveryApproval({ approval, me: p2, requestKey: 'c1', tenantId: TENANT, trusteeSigningKey: f.keyset.publicKeys.signing, purpose: 'recovery' });
+        await expect(asRecovery).rejects.toThrow();
+        const part = await openRecoveryApproval({ approval, me: p2, requestKey: 'c1', tenantId: TENANT, trusteeSigningKey: f.keyset.publicKeys.signing, purpose: 'trusteeChange' });
+        expect(part.length).toBeGreaterThan(0);
+
+        // once only, never my own proposal
+        t.vaultService.readTrusteeChange.mockResolvedValue(change([approval], { proposedBy: 'p2' }, w.backup.backupKeyId));
+        expect(await t.store.approveTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('alreadyApproved');
+        t.vaultService.readTrusteeChange.mockResolvedValue(change([], {}, w.backup.backupKeyId));
+        expect(await t.store.approveTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('ownRequest');
+        expect(t.vaultService.appendChangeApproval).toHaveBeenCalledTimes(1);
+      });
+
+      it('complete rebuilds the old key from own part + approvals and sends changeKey with the replacement', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const t = await completing(f, w, await changeApprovals(f, w));
+
+        expect(await t.store.completeTrusteeChange('c1')).toBe(true);
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+        const [r] = t.vaultService.replaceBackupKey.mock.calls[0];
+        expect(r.changeKey).toBe('c1');
+        expect(r.newBackupKey.trusteePersonKeys).toEqual(NEW);
+        expect(r.newBackupKey.threshold).toBe(2);
+        expect(Object.keys(r.trusteeShares).sort()).toEqual([...NEW].sort());
+        expect(Object.keys(r.recoveryShares)).toEqual(['v9']);
+        expect(r.dealerSignature).not.toBe('');
+        expect(JSON.stringify(getState(t.store))).not.toMatch(/"d":|"k":/);
+      });
+
+      it('complete with too few approvals refuses notEnoughApprovals and writes nothing', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const t = await completing(f, w, await changeApprovals(f, w, ['p3']));
+
+        expect(await t.store.completeTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('notEnoughApprovals');
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+        expect(gate.openTrusteeShare).toBe(0);
+      });
+
+      it('complete stops with backupRenewed when the backup key changed after the proposal', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const approvals = await changeApprovals(f, w);
+        const t = await completing(f, w, approvals, { createdAt: '20261130000000' }); // before the key's updatedAt (DEALT_AT)
+
+        expect(await t.store.completeTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('backupRenewed');
+        t.vaultService.readTrusteeChange.mockResolvedValue(change(approvals, {}, 'another-key'));
+        expect(await t.store.completeTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('backupRenewed');
+        expect(gate.openTrusteeShare).toBe(0);
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+      });
+
+      it('an op refusal «backup key changed meanwhile» maps to backupRenewed', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const t = await completing(f, w, await changeApprovals(f, w));
+        t.vaultService.replaceBackupKey.mockRejectedValueOnce(Object.assign(new Error('backup key changed meanwhile'), { code: 'functions/failed-precondition' }));
+        expect(await t.store.completeTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('backupRenewed');
+        t.vaultService.replaceBackupKey.mockRejectedValueOnce(Object.assign(new Error('proof does not verify'), { code: 'functions/permission-denied' }));
+        expect(await t.store.completeTrusteeChange('c1')).toBe(false);
+        expect(t.store.lastError()).toBe('backupRenewed');
+      });
+
+      it('an invalid backup key: the ceremony repairs it — complete works when the parts combine to the stored key', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        w.backup.dealerSignature = await signBackupKeyDoc(w.keyByPerson['p3'].keyset, backupKeyDocOf(w.backup)); // not the dealer p2
+        const t = await completing(f, w, await changeApprovals(f, w));
+        await vi.waitFor(() => expect(t.store.backupKeyTrust()).toBe('invalid'));
+
+        expect(await t.store.completeTrusteeChange('c1')).toBe(true);
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+      });
+
+      it('a proposer with a done-able open change sees «Treuhänder-Wechsel abschliessen» after the unlock', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const approvals = await changeApprovals(f, w);
+        const t = await setup(f);
+        t.userKeysService.of.mockImplementation(async (pks: string[]) => Object.fromEntries(pks.filter((pk) => w.registry[pk]).map((pk) => [pk, w.registry[pk]])));
+        t.vaultService.readBackupKey.mockResolvedValue(w.backup);
+        const subject = new BehaviorSubject<VaultTrusteeChangeDoc[]>([change(approvals.slice(0, 1), {}, w.backup.backupKeyId)]);
+        t.vaultService.trusteeChanges.mockReturnValue(subject);
+        await t.store.unlockWithPassword(PASSWORD);
+        await vi.waitFor(() => expect(t.store.trusteeChanges().length).toBe(1));
+        expect(t.store.trusteeChangeToComplete()).toBeUndefined();
+        subject.next([change(approvals, {}, w.backup.backupKeyId)]);
+        expect(t.store.trusteeChangeToComplete()?.okey).toBe('c1');
       });
     });
 

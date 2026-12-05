@@ -204,7 +204,8 @@
     "spokeInPerson": "Bestätige, dass du mit der Person gesprochen hast.",
     "passwordLong": "Das Passwort darf höchstens 256 Zeichen haben.",
     "customTooMany": "Du kannst höchstens 20 weitere Felder anlegen.",
-    "customLabelRequired": "Gib dem Feld eine Bezeichnung."
+    "customLabelRequired": "Gib dem Feld eine Bezeichnung.",
+    "changeConfirm": "Bestätige, dass du die neue Liste geprüft hast."
   },
   "error": {
     "password": "Passwort falsch. Prüfe es und versuche es nochmals.",
@@ -238,7 +239,11 @@
     "recoveryClosed": "Diese Anfrage ist abgeschlossen oder abgelaufen.",
     "spokeInPerson": "Bestätige zuerst, dass du mit der Person gesprochen hast.",
     "notEnoughApprovals": "Es fehlen noch Freigaben anderer Treuhänder.",
-    "notDealer": "Nur wer den Backup-Schlüssel eingerichtet hat, kann ihn bestätigen, und nur mit Administrationsrechten."
+    "notDealer": "Nur wer den Backup-Schlüssel eingerichtet hat, kann ihn bestätigen, und nur mit Administrationsrechten.",
+    "notAdmin": "Treuhänder ändern können nur Personen mit Administrationsrechten.",
+    "unchanged": "Die neue Liste ist gleich wie die bisherige. Es gibt nichts zu ändern.",
+    "changeOpen": "Es ist schon ein Treuhänder-Wechsel offen. Schliess ihn zuerst ab oder zieh ihn zurück.",
+    "backupRenewed": "Der Backup-Schlüssel wurde inzwischen erneuert – bitte neu beantragen."
   },
   "pending": {
     "bannerOne": "1 Person wartet auf Zugang zu «{vault}».",
@@ -352,5 +357,24 @@
     "create": "Anlegen",
     "unlockFirst": "Entsperre zuerst deinen Tresor. Danach kannst du hier den Tresor für das Amt anlegen.",
     "none": "Für dieses Amt gibt es noch keinen Tresor."
+  },
+  "change": {
+    "propose": "Treuhänder-Wechsel beantragen",
+    "proposeDone": "Der Wechsel ist beantragt. Jetzt müssen andere Treuhänder ihn freigeben.",
+    "open": "Treuhänder-Wechsel, beantragt von {proposer}",
+    "approve": "Treuhänder-Wechsel freigeben",
+    "approveText": "{proposer} möchte die Treuhänder ändern. Prüfe die neue Liste, bevor du freigibst.",
+    "approveConfirm": "Ich habe die neue Liste geprüft",
+    "approveDone": "Du hast den Treuhänder-Wechsel freigegeben.",
+    "proposerNewKeys": "{proposer} hat neue Schlüssel. Sprich vor der Freigabe mit der Person und vergleicht den Sicherheitscode.",
+    "complete": "Treuhänder-Wechsel abschliessen",
+    "completeBanner": "Dein Treuhänder-Wechsel ist freigegeben. Du kannst ihn jetzt abschliessen.",
+    "cancel": "Zurückziehen",
+    "cancelDone": "Der Treuhänder-Wechsel ist zurückgezogen.",
+    "oldList": "Bisher: {names} – es braucht {t}",
+    "newList": "Neu: {names} – es braucht {t}",
+    "done": "Die Treuhänder sind gewechselt.",
+    "expired": "Abgelaufen",
+    "waiting": "{n} von {t}"
   }
 }
