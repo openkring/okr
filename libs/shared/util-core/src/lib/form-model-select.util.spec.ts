@@ -57,6 +57,14 @@ describe('projectModelChoices', () => {
   it('lists every type without a filter', () => {
     expect(projectModelChoices({ type: 'org', filter: '' }, docs, 'scs').map(c => c.key)).toEqual(['c1', 'c2', 'a1']);
   });
+  it('never offers a marketplace item as a resource (D11), even with the filter set to it', () => {
+    const resources = [
+      { okey: 'r1', name: 'Skiff', type: 'rboat', tenants: ['scs'] },
+      { okey: 'L1', name: 'Skiff Empacher zu verkaufen', type: 'marketplace', tenants: ['scs'] },
+    ];
+    expect(projectModelChoices({ type: 'resource', filter: '' }, resources, 'scs').map(c => c.key)).toEqual(['r1']);
+    expect(projectModelChoices({ type: 'resource', filter: 'marketplace' }, resources, 'scs')).toEqual([]);
+  });
 });
 
 describe('matchModelChoices / choiceByName', () => {

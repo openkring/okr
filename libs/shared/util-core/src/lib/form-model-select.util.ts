@@ -1,4 +1,4 @@
-import { MODEL_SELECT_KEY_SUFFIX } from '@okr/shared-models';
+import { isMarketplaceItem, MODEL_SELECT_KEY_SUFFIX } from '@okr/shared-models';
 import type { Field, ModelSelectField, ModelSelectFieldType } from '@okr/shared-models';
 import { FORM_OTHER_TEXT_MAX } from './form-values.util';
 
@@ -43,7 +43,7 @@ export function modelChoiceName(type: ModelSelectFieldType, data: Record<string,
 
 /**
  * The list of one picker: the records of `tenantId` that are not archived, of the field's `filter` type when it
- * has one, with a name — sorted by name (German collation), each okey once. `docs` carry their id as `okey`.
+ * has one, with a name, never a marketplace item (D11) — sorted by name (German collation), each okey once. `docs` carry their id as `okey`.
  */
 export function projectModelChoices(
   field: Pick<ModelSelectField, 'type' | 'filter'>,
@@ -60,6 +60,7 @@ export function projectModelChoices(
     const tenants = doc['tenants'];
     if (!Array.isArray(tenants) || !tenants.includes(tenantId)) continue;
     if (filter !== '' && doc['type'] !== filter) continue;
+    if (field.type === 'resource' && isMarketplaceItem(doc)) continue; // D11: a listing's item is no club resource
     const name = modelChoiceName(field.type, doc);
     if (name === '') continue;
     seen.add(key);
