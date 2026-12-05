@@ -11,7 +11,7 @@ import {
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 import {
-  cardNumberLooksWrong, ITEM_FIELDS, PFX, VAULT_FIELD_LENGTH, VAULT_TITLE_LENGTH, VaultI18n, VaultItemFormModel, vaultItemValidations,
+  cardNumberLooksWrong, ITEM_FIELDS, PFX, VAULT_CUSTOM_LABEL_LENGTH, VAULT_FIELD_LENGTH, VAULT_MAX_CUSTOM_FIELDS, VAULT_TITLE_LENGTH, VaultI18n, VaultItemFormModel, vaultItemValidations,
 } from '@okr/security-vault-util';
 
 import { PasswordGenerator } from './password-generator';
@@ -87,6 +87,48 @@ interface FieldView {
                   </ion-col>
                 }
               </ion-row>
+              @for (c of customFields(); track $index; let i = $index) {
+                <ion-row>
+                  <ion-col size="12" size-md="4">
+                    <okr-text-input [i18n]="customLabelI18n()" [value]="c.label" (valueChange)="onCustomChange(i, 'label', $event)"
+                      [maxLength]="customLabelLength" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="errorsOfCustom(i, 'label')" />
+                  </ion-col>
+                  <ion-col size="12" size-md="8">
+                    @if (c.concealed) {
+                      <okr-password-input [i18n]="customValueI18n()" [value]="c.value" (valueChange)="onCustomChange(i, 'value', $event)"
+                        [maxLength]="fieldLength" [copyable]="false" [showHelper]="false" autocomplete="new-password" />
+                    } @else {
+                      <okr-text-input [i18n]="customValueI18n()" [value]="c.value" (valueChange)="onCustomChange(i, 'value', $event)"
+                        [maxLength]="fieldLength" [readOnly]="isReadOnly()" />
+                    }
+                    <okr-error-note [errors]="errorsOfCustom(i, 'value')" />
+                    @if (!isReadOnly()) {
+                      <ion-button fill="clear" size="small" (click)="onCustomChange(i, 'concealed', !c.concealed)">
+                        <ion-icon slot="start" src="{{ (c.concealed ? 'eye-on' : 'eye-off') | svgIcon }}" />
+                        {{ i18n().item_customConcealed() }}
+                      </ion-button>
+                      <ion-button fill="clear" size="small" color="danger" (click)="removeCustom(i)">
+                        <ion-icon slot="start" src="{{ 'trash' | svgIcon }}" />
+                        {{ i18n().item_customRemove() }}
+                      </ion-button>
+                    }
+                  </ion-col>
+                </ion-row>
+              }
+              @if (!isReadOnly()) {
+                <ion-row>
+                  <ion-col size="12">
+                    <okr-error-note [errors]="customErrors()" />
+                    @if (customFields().length < maxCustomFields) {
+                      <ion-button fill="clear" size="small" (click)="addCustom()">
+                        <ion-icon slot="start" src="{{ 'add' | svgIcon }}" />
+                        {{ i18n().item_customAdd() }}
+                      </ion-button>
+                    }
+                  </ion-col>
+                </ion-row>
+              }
               @if (isDocument()) {
                 <ion-row>
                   <ion-col size="12">
@@ -144,6 +186,8 @@ export class VaultItemForm {
   protected readonly titleLength = VAULT_TITLE_LENGTH;
   protected readonly fieldLength = VAULT_FIELD_LENGTH;
   protected readonly notesLength = DESCRIPTION_LENGTH;
+  protected readonly customLabelLength = VAULT_CUSTOM_LABEL_LENGTH;
+  protected readonly maxCustomFields = VAULT_MAX_CUSTOM_FIELDS;
 
   protected readonly warningColor = ColorIonic.Warning;
   protected readonly cardWarningMessages = [PFX + 'validation.cardNumber'];
@@ -172,6 +216,14 @@ export class VaultItemForm {
       label: labels[`field_${f.key}`]?.() ?? f.key,
     }));
   });
+
+  protected readonly customFields = computed(() => this.formData()?.custom ?? []);
+  protected readonly customErrors = computed(() => this.validationResult().getErrors('custom'));
+  protected errorsOfCustom(i: number, part: 'label' | 'value'): string[] {
+    return this.validationResult().getErrors(`custom.${i}.${part}`);
+  }
+  protected readonly customLabelI18n = computed(() => ({ name: 'customLabel', label: this.i18n().item_customLabel(), placeholder: '' }) as TextInputI18n);
+  protected readonly customValueI18n = computed(() => ({ name: 'customValue', label: this.i18n().item_customValue(), placeholder: '' }) as PasswordInputI18n);
 
   protected readonly titleErrors = computed(() => this.validationResult().getErrors('title'));
   protected readonly notesErrors = computed(() => this.validationResult().getErrors('notes'));
@@ -205,6 +257,23 @@ export class VaultItemForm {
     if ((this.formData()?.fields?.[key] ?? '') === value) return;
     this.dirty.emit(true);
     this.formData.update((vm) => ({ ...vm, fields: { ...vm.fields, [key]: value } }));
+  }
+
+  protected addCustom(): void {
+    if (this.customFields().length >= VAULT_MAX_CUSTOM_FIELDS) return;
+    this.dirty.emit(true);
+    this.formData.update((vm) => ({ ...vm, custom: [...(vm.custom ?? []), { label: '', value: '', concealed: false }] }));
+  }
+
+  protected onCustomChange(i: number, part: 'label' | 'value' | 'concealed', value: string | boolean): void {
+    if (this.customFields()[i]?.[part] === value) return;
+    this.dirty.emit(true);
+    this.formData.update((vm) => ({ ...vm, custom: (vm.custom ?? []).map((c, j) => (j === i ? { ...c, [part]: value } : c)) }));
+  }
+
+  protected removeCustom(i: number): void {
+    this.dirty.emit(true);
+    this.formData.update((vm) => ({ ...vm, custom: (vm.custom ?? []).filter((_, j) => j !== i) }));
   }
 
   protected onTagsChange(text: string): void {

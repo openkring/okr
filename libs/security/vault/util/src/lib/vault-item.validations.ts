@@ -70,7 +70,11 @@ export const vaultItemValidations = staticSuite((model: VaultItemFormModel) => {
     enforce((model.custom ?? []).length).lessThanOrEquals(VAULT_MAX_CUSTOM_FIELDS);
   });
   (model.custom ?? []).forEach((c, i) => {
-    stringValidations(`custom.${i}.label`, c.label, VAULT_CUSTOM_LABEL_LENGTH, 0, true);
+    // not mandatory in stringValidations: that would file the generic 'required'; the friendly key is ours
+    stringValidations(`custom.${i}.label`, c.label, VAULT_CUSTOM_LABEL_LENGTH);
+    test(`custom.${i}.label`, PFX + 'validation.customLabelRequired', () => {
+      enforce(!!c.label?.trim()).isTruthy();
+    });
     stringValidations(`custom.${i}.value`, c.value, VAULT_FIELD_LENGTH);
   });
 

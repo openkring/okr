@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { VAULT_FILE_PLAINTEXT_MAX_BYTES } from './vault/files';
 import {
-  cardNumberLooksWrong, isLuhnValid, newVaultItemFormModel, VAULT_TITLE_LENGTH, vaultItemValidations, type VaultItemFormModel,
+  cardNumberLooksWrong, isLuhnValid, newVaultItemFormModel, VAULT_CUSTOM_LABEL_LENGTH, VAULT_MAX_CUSTOM_FIELDS, VAULT_TITLE_LENGTH, vaultItemValidations, type VaultItemFormModel,
 } from './vault-item.validations';
+import { PFX } from './vault-i18n';
 import { kitCheckMatches, newVaultSetupFormModel, pickKitPositions, vaultSetupValidations, type VaultSetupFormModel } from './vault-setup.validations';
 
 const CODE = 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z';
@@ -22,6 +23,17 @@ describe('vaultItemValidations', () => {
     expect(vaultItemValidations(item({ title: 'x'.repeat(VAULT_TITLE_LENGTH) })).hasErrors('title')).toBe(false);
     expect(vaultItemValidations(item({ title: 'x'.repeat(VAULT_TITLE_LENGTH + 1) })).hasErrors('title')).toBe(true);
     expect(vaultItemValidations(item()).isValid()).toBe(true);
+  });
+
+  it('custom fields: at most 20, label required (friendly message) and at most 40 characters', () => {
+    const c = (label: string) => ({ label, value: 'v', concealed: false });
+    const empty = vaultItemValidations(item({ custom: [c('  ')] }));
+    expect(empty.getErrors('custom.0.label')).toEqual([PFX + 'validation.customLabelRequired']);
+    expect(vaultItemValidations(item({ custom: [c('PIN')] })).isValid()).toBe(true);
+    expect(vaultItemValidations(item({ custom: [c('x'.repeat(VAULT_CUSTOM_LABEL_LENGTH + 1))] })).hasErrors('custom.0.label')).toBe(true);
+    const many = (n: number) => Array.from({ length: n }, (_, i) => c(`f${i}`));
+    expect(vaultItemValidations(item({ custom: many(VAULT_MAX_CUSTOM_FIELDS) })).hasErrors('custom')).toBe(false);
+    expect(vaultItemValidations(item({ custom: many(VAULT_MAX_CUSTOM_FIELDS + 1) })).hasErrors('custom')).toBe(true);
   });
 
   it('checks a credit-card number with Luhn only as a warning, never as an error', () => {

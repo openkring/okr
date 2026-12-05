@@ -455,6 +455,17 @@ describe('VaultStore', () => {
     expect(store.items().get('new1')).toEqual(payload('neu'));
   });
 
+  it('saveFormModel keeps renamed and concealed custom fields', async () => {
+    const f = await fixture();
+    const { store } = await setup(f);
+    await store.unlockWithPassword(PASSWORD);
+    await vi.waitFor(() => expect(store.vaultAccess()[VK]).toBe('ok'));
+    const custom = [{ label: 'PIN (neu)', value: '1234', concealed: true }, { label: 'Kundennummer', value: '77', concealed: false }];
+
+    const ik = await store.saveItem(VK, undefined, { ...payload('mit Feldern'), custom });
+    expect(store.items().get(ik as string)).toEqual({ ...payload('mit Feldern'), custom });
+  });
+
   it('createVault (personal): seals my share and, with a backup key, the recovery share; refuses a second one', async () => {
     const f = await fixture();
     f.vault.ownerKind = 'responsibility'; // the fixture vault is no personal vault here
