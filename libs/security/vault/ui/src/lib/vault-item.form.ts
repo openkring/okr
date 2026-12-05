@@ -223,7 +223,7 @@ export class VaultItemForm {
     return this.validationResult().getErrors(`custom.${i}.${part}`);
   }
   protected readonly customLabelI18n = computed(() => ({ name: 'customLabel', label: this.i18n().item_customLabel(), placeholder: '' }) as TextInputI18n);
-  protected readonly customValueI18n = computed(() => ({ name: 'customValue', label: this.i18n().item_customValue(), placeholder: '' }) as PasswordInputI18n);
+  protected readonly customValueI18n = computed(() => ({ name: 'customValue', label: this.i18n().item_customValue(), placeholder: '', helper: '' }) as TextInputI18n);
 
   protected readonly titleErrors = computed(() => this.validationResult().getErrors('title'));
   protected readonly notesErrors = computed(() => this.validationResult().getErrors('notes'));

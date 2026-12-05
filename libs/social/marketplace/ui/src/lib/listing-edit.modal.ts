@@ -65,7 +65,7 @@ export class ListingEditModal {
   protected readonly formDirty = signal(false);
   protected readonly formValid = signal(false);
   protected readonly formData = linkedSignal(() => safeStructuredClone(this.listing()));
-  protected readonly itemData = linkedSignal(() => safeStructuredClone(this.item()));
+  protected readonly itemData = linkedSignal(() => structuredClone(this.item()));
   protected readonly showForm = signal(true);
   protected readonly files = signal<File[]>([]);
 
@@ -86,7 +86,7 @@ export class ListingEditModal {
   public cancel(): void {
     this.formDirty.set(false);
     this.formData.set(safeStructuredClone(this.listing()));
-    this.itemData.set(safeStructuredClone(this.item()));
+    this.itemData.set(structuredClone(this.item()));
     this.files.set([]);
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
