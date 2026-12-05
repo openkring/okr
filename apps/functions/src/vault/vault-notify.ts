@@ -73,6 +73,13 @@ export const NOTICE = {
     title: 'Backup-Schlüssel erneuert',
     body: 'Der Backup-Schlüssel wurde nach einer Wiederherstellung erneuert. Die Treuhänder bleiben dieselben.',
   },
+  // §15.3 skip-and-drop: a vault's `_recovery` share did not open or verify during a renewal and was removed;
+  // the next member who opens the vault writes a fresh one. Sent to the vault's members only.
+  recoveryShareDropped: {
+    security: true,
+    title: 'Notfall-Kopie wird neu erstellt',
+    body: 'Beim Erneuern des Backup-Schlüssels war die Notfall-Kopie eines Tresors, zu dem du gehörst, nicht lesbar. Sie wurde entfernt und wird neu erstellt, sobald jemand den Tresor öffnet. Öffne den Tresor bitte bald, damit er wieder wiederhergestellt werden kann.',
+  },
   trusteeChangeExpired: {
     security: true,
     title: 'Wechsel der Treuhänder abgelaufen',

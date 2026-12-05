@@ -242,7 +242,6 @@
     "recoveryClosed": "Questa richiesta è chiusa o scaduta.",
     "spokeInPerson": "Conferma prima di aver parlato con la persona.",
     "notEnoughApprovals": "Mancano ancora approvazioni di altri fiduciari.",
-    "notDealer": "Solo chi ha configurato la chiave di backup può confermarla, e solo con diritti di amministrazione.",
     "notAdmin": "Solo le persone con diritti di amministrazione possono cambiare i fiduciari.",
     "unchanged": "La nuova lista è uguale a quella attuale. Non c’è niente da cambiare.",
     "changeOpen": "C’è già un cambio di fiduciari aperto. Prima completalo o ritiralo.",
@@ -300,10 +299,7 @@
     "current": "Configurata: servono {t} fiduciari su {n} per un ripristino."
   },
   "backup": {
-    "unconfirmed": "Chiave di backup non ancora confermata",
-    "resign": "Conferma la chiave di backup",
-    "invalid": "Chiave di backup non valida – avvia prima un cambio dei fiduciari, altrimenti contatta il supporto",
-    "resignDone": "La chiave di backup è confermata."
+    "invalid": "Chiave di backup non valida – avvia prima un cambio dei fiduciari, altrimenti contatta il supporto"
   },
   "recovery": {
     "listTitle": "Ripristini",

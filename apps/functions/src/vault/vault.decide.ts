@@ -576,6 +576,14 @@ export function replaceBackupKeyRefusal(a: {
   trusteeShares: Record<string, unknown>;
   recoveryShares: Record<string, unknown>;
   vaultsWithRecovery: Map<string, number>;
+  /**
+   * §15.3 skip-and-drop: vaults whose `_recovery` share the renewing device could not trust or open. Each vault that
+   * holds a share is either re-wrapped (`recoveryShares`) or dropped here, never both; the function deletes a dropped
+   * share and clears `hasRecoveryShare`, and the next member who opens the vault writes a fresh one.
+   */
+  droppedRecoveryShares?: unknown;
+  /** the vault a recovery is for: its share was just opened, so it is never dropped */
+  keepVaultKey?: string;
 }): Refusal | undefined {
   const { caller: c, old, next } = a;
   if (c.impersonated) return refuse('failed-precondition', 'impersonated');
@@ -595,7 +603,11 @@ export function replaceBackupKeyRefusal(a: {
     if (!s || s.backupKeyId !== next.backupKeyId) return refuse('invalid-argument', 'trustee share malformed');
   }
   const recKeys = Object.keys(a.recoveryShares ?? {});
-  if (recKeys.length !== a.vaultsWithRecovery.size || !recKeys.every((k) => a.vaultsWithRecovery.has(k))) {
+  const dropped = droppedVaultKeys(a.droppedRecoveryShares);
+  if (!dropped) return refuse('invalid-argument', 'dropped recovery shares malformed');
+  if (a.keepVaultKey && dropped.includes(a.keepVaultKey)) return refuse('invalid-argument', 'the recovered vault keeps its recovery share');
+  const covered = [...recKeys, ...dropped];
+  if (covered.length !== a.vaultsWithRecovery.size || new Set(covered).size !== covered.length || !covered.every((k) => a.vaultsWithRecovery.has(k))) {
     return refuse('invalid-argument', 'one recovery share per vault that has one');
   }
   for (const k of recKeys) {
@@ -603,6 +615,13 @@ export function replaceBackupKeyRefusal(a: {
     if (!s || s.backupKeyId !== next.backupKeyId || s.keyEpoch !== a.vaultsWithRecovery.get(k)) return refuse('invalid-argument', 'recovery share malformed');
   }
   return undefined;
+}
+
+/** `droppedRecoveryShares` as sent: absent = none; else a list of vault doc keys — undefined when malformed. */
+export function droppedVaultKeys(raw: unknown): string[] | undefined {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || !raw.every(isDocKey)) return undefined;
+  return raw as string[];
 }
 
 /** The new backup key document as dealer and old key sign it (F2): the caller is the dealer. */

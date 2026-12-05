@@ -37,7 +37,6 @@ export const VAULT_ERROR_I18N = {
   recoveryClosed: 'error_recoveryClosed',
   spokeInPerson: 'error_spokeInPerson',
   notEnoughApprovals: 'error_notEnoughApprovals',
-  notDealer: 'error_notDealer',
   backupInvalid: 'backup_invalid',
   notAdmin: 'error_notAdmin',
   unchanged: 'error_unchanged',

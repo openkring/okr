@@ -6,7 +6,7 @@ import {
   recoveryRequesterNewKeys, trusteeChangeProposalRefusal,
 } from '@okr/security-vault-util';
 
-import { collectRecoveryShares, keysOf, myBackupKey, publicKeysOf, renewBackupKey, strict, type VaultBackupContext } from './vault-backup';
+import { collectRecoveryShares, keysOf, myBackupKey, publicKeysOf, readableKeysOf, renewBackupKey, strict, type VaultBackupContext } from './vault-backup';
 import { mapOpRefusal, VaultRefusal } from './vault-error';
 import type { VaultError } from './vault.store';
 
@@ -23,7 +23,19 @@ import type { VaultError } from './vault.store';
  * The ceremony is also the repair path for a backup key whose dealer signature is 'invalid' (§15.1): nothing here
  * refuses on the stored trust. Completion is anchored by combineBackupKey's match with the stored public key and by the
  * server's check of the proof by the old key; the new document is signed by the proposer as its dealer.
+ *
+ * That includes a dealer whose keys cannot be read — erased (no doc) or detached on tenant exit (read denied): the
+ * dealer is read on its own (a denied read must not fail the batch as «offline») and the trustee parts go ahead
+ * without the dealer's signature check, as for a dealer with replaced keys (R28(b)): a part is only ever trusted
+ * through combineBackupKey's match with the stored public key, which a forged trustee share cannot pass.
  */
+
+/** The dealer of `backup`, read on its own; undefined when erased or detached (see above). */
+const dealerOf = (ctx: VaultBackupContext, dealerPersonKey: string | undefined) =>
+  dealerPersonKey ? strict(readableKeysOf(ctx.userKeysService, dealerPersonKey)) : Promise.resolve(undefined);
+
+/** R28(b): the dealer's signature is skipped when their keys are gone or were replaced after dealing. */
+const dealerSkipsSignature = (dealer: Awaited<ReturnType<typeof dealerOf>>, dealtAt: string | undefined) => !dealer || keysReplacedSince(dealer, dealtAt);
 
 /** The change, open and not expired — else 'recoveryClosed' («abgeschlossen oder abgelaufen»). */
 async function openChange(ctx: VaultBackupContext, changeKey: string): Promise<VaultTrusteeChangeDoc> {
@@ -90,13 +102,13 @@ export async function approveTrusteeChange(ctx: VaultBackupContext, changeKey: s
   if ((change.approvals ?? []).some((a) => a.trusteePersonKey === ctx.me)) throw new VaultRefusal('alreadyApproved');
   const backup = await myBackupKey(ctx);
   if (change.oldBackupKeyId !== backup.backupKeyId) throw new VaultRefusal('backupRenewed');
-  const [myShare, keys] = await Promise.all([
+  const [myShare, keys, dealer] = await Promise.all([
     strict(ctx.vaultService.myTrusteeShare(ctx.tenantId, ctx.me)),
-    keysOf(ctx, [backup.dealerPersonKey, change.proposedBy]),
+    keysOf(ctx, [change.proposedBy]),
+    dealerOf(ctx, backup.dealerPersonKey),
   ]);
   ctx.check();
-  const dealer = keys[backup.dealerPersonKey];
-  if (!myShare || myShare.backupKeyId !== backup.backupKeyId || !dealer) throw new VaultRefusal('broken');
+  if (!myShare || myShare.backupKeyId !== backup.backupKeyId) throw new VaultRefusal('broken');
   const proposer = keys[change.proposedBy];
   if (!proposer) throw new VaultRefusal('memberNoKeys');
   // the I6 gate of approveRecoveryRequest: a proposer whose keys are new gets a part only after the code was compared
@@ -109,8 +121,8 @@ export async function approveTrusteeChange(ctx: VaultBackupContext, changeKey: s
     if (fp !== shownFingerprint) throw new VaultRefusal(shownFingerprint === undefined ? 'noFingerprint' : 'conflict');
   }
   const approval = await releaseShareTo({
-    myShare, me: ctx.keyset, myPersonKey: ctx.me, requester: publicKeysOf(proposer), dealerSigningKey: dealer.signingPublicKey,
-    tenantId: ctx.tenantId, requestKey: changeKey, dealerKeysReplaced: keysReplacedSince(dealer, backup.createdAt), purpose: 'trusteeChange',
+    myShare, me: ctx.keyset, myPersonKey: ctx.me, requester: publicKeysOf(proposer), dealerSigningKey: dealer?.signingPublicKey,
+    tenantId: ctx.tenantId, requestKey: changeKey, dealerKeysReplaced: dealerSkipsSignature(dealer, backup.createdAt), purpose: 'trusteeChange',
   });
   ctx.check();
   await ctx.vaultService.appendChangeApproval(changeKey, approval);
@@ -134,21 +146,21 @@ export async function completeTrusteeChange(ctx: VaultBackupContext, changeKey: 
   if (approvers.length < need) throw new VaultRefusal('notEnoughApprovals');
   const newTrustees = change.newTrusteePersonKeys ?? [];
   const recoveryShares = await collectRecoveryShares(ctx);
-  const [myShare, keys] = await Promise.all([
+  const [myShare, keys, dealer] = await Promise.all([
     strict(ctx.vaultService.myTrusteeShare(ctx.tenantId, ctx.me)),
-    keysOf(ctx, [backup.dealerPersonKey, ...approvers, ...newTrustees]),
+    keysOf(ctx, [...approvers, ...newTrustees]),
+    dealerOf(ctx, backup.dealerPersonKey),
   ]);
   ctx.check();
   if (newTrustees.some((k) => !keys[k])) throw new VaultRefusal('trusteeNoKeys');
-  const dealer = keys[backup.dealerPersonKey];
-  if (!myShare || myShare.backupKeyId !== backup.backupKeyId || !dealer) throw new VaultRefusal('broken');
+  if (!myShare || myShare.backupKeyId !== backup.backupKeyId) throw new VaultRefusal('broken');
 
   const parts: Uint8Array[] = [];
   let oldPrivate: CryptoKey | undefined;
   try {
     parts.push(await openTrusteeShare({
-      myShare, me: ctx.keyset, myPersonKey: ctx.me, dealerSigningKey: dealer.signingPublicKey, tenantId: ctx.tenantId,
-      dealerKeysReplaced: keysReplacedSince(dealer, backup.createdAt),
+      myShare, me: ctx.keyset, myPersonKey: ctx.me, dealerSigningKey: dealer?.signingPublicKey, tenantId: ctx.tenantId,
+      dealerKeysReplaced: dealerSkipsSignature(dealer, backup.createdAt),
     }));
     for (const k of approvers) {
       if (parts.length > need) break;
@@ -179,7 +191,7 @@ export async function completeTrusteeChange(ctx: VaultBackupContext, changeKey: 
       await ctx.vaultService.replaceBackupKey({
         newBackupKey: { backupKeyId: n.backupKeyId, publicKey: n.publicKey, threshold: n.threshold, trusteePersonKeys: n.trusteePersonKeys },
         trusteeShares: replacement.trusteeShares, recoveryShares: replacement.recoveryShares, proof: replacement.proof,
-        dealerSignature: replacement.dealerSignature, changeKey,
+        droppedRecoveryShares: replacement.droppedRecoveryShares, dealerSignature: replacement.dealerSignature, changeKey,
       });
     } catch (e) {
       mapOpRefusal(e, COMPLETE_REFUSALS);

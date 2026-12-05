@@ -2759,10 +2759,11 @@ service cloud.firestore {
     function backupWriteOk(tenantId) {
       return isAdmin() && isOwnTenantKey(tenantId) && request.resource.data.tenants == [tenantId];
     }
-    // The backup key is created once, by the admin who is its dealer (the device that split it). Apart from the
-    // one-time dealer signature of a legacy key (backupResignOk) it is never updated or deleted by a client: a changed trustee list or public key would let an admin swap the key the
+    // The backup key is created once, by the admin who is its dealer (the device that split it). It is never updated
+    // or deleted by a client: a changed trustee list or public key would let an admin swap the key the
     // vaults are recoverable with. Trustee changes go through a function op (Task 13).
-    // §15.1: a new backup key carries the dealer's signature over it.
+    // §15.1: a new backup key carries the dealer's signature over it. A key without one is 'invalid' to the clients
+    // (§15 closed the 'unsigned' state and its one-time re-sign); renewing it is a trustee change.
     function signatureOk(sig) {
       return sig is string && sig.size() > 0;
     }
@@ -2770,20 +2771,10 @@ service cloud.firestore {
       return backupWriteOk(tenantId) && request.resource.data.dealerPersonKey == callerPersonKey()
         && signatureOk(request.resource.data.get('dealerSignature', ''));
     }
-    // §15.1: a legacy key (no dealerSignature) is signed once by its stored dealer while admin; nothing else changes.
-    function backupResignOk(tenantId) {
-      let d = request.resource.data;
-      return isAdmin() && isOwnTenantKey(tenantId) && resource.data.dealerPersonKey == callerPersonKey()
-        && resource.data.get('dealerSignature', '') == ''
-        && d.diff(resource.data).affectedKeys().hasOnly(['dealerSignature', 'updatedAt'])
-        && signatureOk(d.get('dealerSignature', ''));
-    }
-    // A trustee share is read by its trustee, and by the stored dealer while admin (the re-sign check of §15.1
-    // verifies the stored shares under the dealer before signing; the shares are sealed to the trustees).
+    // A trustee share is read by its own trustee only (the dealer's read for the §15.1 re-sign is gone with it).
     function trusteeShareReadOk(tenantId, sid) {
       let pk = callerPersonKey();
-      return pk != '' && isOwnTenantKey(tenantId)
-        && (sid == pk || (isAdmin() && exists(vaultBackupPath(tenantId)) && get(vaultBackupPath(tenantId)).data.dealerPersonKey == pk));
+      return pk != '' && isOwnTenantKey(tenantId) && sid == pk;
     }
     function recoveryCreateOk(d) {
       let pk = callerPersonKey();
@@ -2895,10 +2886,9 @@ service cloud.firestore {
     match /vaultBackupKeys/{tenantId} {
       allow read: if notImpersonated() && tenantRead();
       allow create: if notImpersonated() && resource == null && backupCreateOk(tenantId);
-      allow update: if notImpersonated() && backupResignOk(tenantId);
-      allow delete: if false;
+      allow update, delete: if false;
 
-      // A trustee share is readable by its trustee, and by the stored dealer while admin (§15.1 re-sign check).
+      // A trustee share is readable by its own trustee only.
       // I5: written only in the very batch that creates the backup key (no backup key before the write, and the
       // key after it names the caller as its dealer and carries the same backupKeyId); never updated or deleted
       // by a client — an admin who could would hold or destroy the trustees' parts. Trustee changes go through the

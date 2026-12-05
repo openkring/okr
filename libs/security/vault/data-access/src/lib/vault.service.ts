@@ -84,6 +84,11 @@ export interface VaultBackupKeyReplacement {
   trusteeShares: Record<string, TrusteeShareModel>;
   /** vaultKey → the `_recovery` share re-wrapped to the new backup key */
   recoveryShares: Record<string, VaultShareModel>;
+  /**
+   * §15.3 skip-and-drop: vaults whose `_recovery` share did not verify or open on the renewing device. The function
+   * deletes those shares and flags the vaults for rotation (the next member who opens one writes a fresh share).
+   */
+  droppedRecoveryShares?: string[];
   /** the OLD backup key's signature over `backupKeySigningBytes(newBackupKey)` */
   proof: string;
   /** the new dealer's (caller's) ECDSA signature over `backupKeySigningBytes(newBackupKey)` (§15.1) */
@@ -534,21 +539,6 @@ export class VaultService {
       });
     });
     return key;
-  }
-
-  /** The dealer re-signs a backup key that has no signature yet (rule `backupResignOk`, §15.1). */
-  public async resignBackupKey(tenantId: string, dealerSignature: string): Promise<void> {
-    await this.firestoreService.commitBatch(`VaultService.resignBackupKey(${tenantId})`, (batch) => {
-      batch.update(this.ref(`${VaultBackupKeyCollection}/${tenantId}`), { dealerSignature, updatedAt: nowStr() });
-    });
-  }
-
-  /** Every trustee share of the tenant from the server (the stored dealer only, while admin); any read error rejects. */
-  public async trusteeSharesStrict(tenantId: string): Promise<Record<string, TrusteeShareModel>> {
-    const snap = await getDocsFromServer(collection(this.firestoreService.firestore, `${VaultBackupKeyCollection}/${tenantId}/${TrusteeShareSubcollection}`));
-    const out: Record<string, TrusteeShareModel> = {};
-    for (const d of snap.docs) out[d.id] = d.data() as TrusteeShareModel;
-    return out;
   }
 
   /**

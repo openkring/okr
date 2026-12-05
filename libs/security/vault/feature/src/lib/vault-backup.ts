@@ -2,7 +2,7 @@ import { UserKeysModel, VaultBackupKeyModel, VaultRecoveryModel } from '@okr/sha
 import { addDuration, DateFormat } from '@okr/shared-util-core';
 import type { UserKeysService, VaultRecoveryDoc, VaultService } from '@okr/security-vault-data-access';
 import {
-  backupKeyDocOf, backupKeyTrust, checkedRecoveryApprovers, combineBackupKey, createBackupKey, signBackupKeyDoc, verifyTrusteeShares, type BackupKeyTrust, fingerprint, grantShare, keysReplacedSince, recoveryRequesterNewKeys, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryIsOpen,
+  backupKeyDocOf, backupKeyTrust, checkedRecoveryApprovers, combineBackupKey, createBackupKey, type BackupKeyTrust, fingerprint, grantShare, keysReplacedSince, recoveryRequesterNewKeys, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryIsOpen,
   recoveryTargetRefusal, releaseShareTo, replaceBackupKeyWith, trusteeSelectionRefusal, VAULT_RECOVERY_DAYS, vaultKeyOpensAnItem, VaultCryptoError, VaultRecoveryShareError,
   type RecoveryShareInput, type UnlockedKeyset,
 } from '@okr/security-vault-util';
@@ -54,7 +54,7 @@ export const keysOf = (ctx: VaultBackupContext, personKeys: string[]) => strict(
  * One person's `userKeys`, strict, except that a denied read counts as «no keys»: the doc was detached from my tenant
  * (tenant exit) — like an erased person's deleted doc, nothing to check a signature with. Any other failure rejects.
  */
-async function readableKeysOf(userKeysService: UserKeysService, personKey: string): Promise<UserKeysModel | undefined> {
+export async function readableKeysOf(userKeysService: UserKeysService, personKey: string): Promise<UserKeysModel | undefined> {
   try {
     return (await userKeysService.of([personKey]))[personKey];
   } catch (e) {
@@ -71,8 +71,8 @@ export interface CheckedBackupKey {
 }
 
 /**
- * §15.1: checks the dealer signature of a backup key before anything is wrapped to it. 'verified' and 'unsigned' (dealt before §15.1, no signature at all) are usable for wrapping; 'invalid' (a
- * signature that does not verify, also when the dealer replaced their keys) counts as «no backup key» for wrapping only. The
+ * §15.1: checks the dealer signature of a backup key before anything is wrapped to it. Only 'verified' is usable for wrapping; 'invalid' (no signature, or one
+ * that does not verify, also when the dealer replaced their keys) counts as «no backup key» for wrapping only. The
  * dealer's signing key is read from `userKeys/{dealerPersonKey}` only — never from the document or the caller
  * (M2). A failed read rejects: it must not decide anything — except a DENIED read: the dealer's keys were detached
  * from the tenant on their exit, which is final, so it counts like deleted keys (erasure): 'invalid', fail closed.
@@ -131,45 +131,6 @@ export async function dealBackupKey(ctx: VaultBackupContext, trustees: string[],
   b.dealerSignature = material.dealerSignature;
   await ctx.vaultService.createBackupKey(b, material.trusteeShares);
   return b;
-}
-
-/**
- * §15.1: the dealer re-signs a backup key dealt before signatures existed — only the stored `dealerPersonKey`,
- * only while admin ('notDealer', refused before any trustee share is read). Before signing, the stored trustee
- * shares must belong to exactly this key (M1: one share per stored trustee, no other, each of the stored
- * `backupKeyId`) and every one must verify under the dealer's key from `userKeys/{dealerPersonKey}` (M2) —
- * else 'broken', nothing written. The fresh signature is checked against that same key before it is written,
- * so a device holding outdated keys can never store a signature every client would reject.
- * @returns the backup key as now stored, with its signature
- */
-export async function resignBackupKey(ctx: VaultBackupContext): Promise<VaultBackupKeyModel> {
-  const backup = await strict(ctx.vaultService.readBackupKey(ctx.tenantId));
-  ctx.check();
-  if (!backup) throw new VaultRefusal('failed');
-  if (backup.dealerPersonKey !== ctx.me || !ctx.isAdmin) throw new VaultRefusal('notDealer');
-  if (backup.dealerSignature) {
-    // already signed: nothing to write — the rules allow it only while dealerSignature is empty. A signature the
-    // dealer's replaced keys no longer check is 'invalid' and is renewed by the trustee-change ceremony, not here.
-    const { trust } = await strict(checkBackupKey(ctx.userKeysService, backup));
-    if (trust !== 'verified') throw new VaultRefusal(trust === 'invalid' ? 'backupInvalid' : 'failed');
-    ctx.check();
-    return backup;
-  }
-  const [shares, keys] = await Promise.all([strict(ctx.vaultService.trusteeSharesStrict(ctx.tenantId)), keysOf(ctx, [ctx.me])]);
-  ctx.check();
-  const dealer = keys[ctx.me];
-  if (!dealer) throw new VaultRefusal('broken');
-  const trustees = backup.trusteePersonKeys ?? [];
-  const ids = Object.keys(shares);
-  const sameSet = trustees.length > 0 && ids.length === trustees.length && new Set(trustees).size === trustees.length && trustees.every((k) => k in shares);
-  if (!sameSet || Object.values(shares).some((sh) => sh.backupKeyId !== backup.backupKeyId)) throw new VaultRefusal('broken');
-  if (!(await verifyTrusteeShares({ shares, dealerSigningKey: dealer.signingPublicKey, tenantId: ctx.tenantId }))) throw new VaultRefusal('broken');
-  ctx.check();
-  const signature = await signBackupKeyDoc(ctx.keyset, backupKeyDocOf(backup));
-  if ((await backupKeyTrust({ ...backup, dealerSignature: signature }, dealer)) !== 'verified') throw new VaultRefusal('broken');
-  ctx.check();
-  await ctx.vaultService.resignBackupKey(ctx.tenantId, signature);
-  return { ...backup, dealerSignature: signature };
 }
 
 /**
@@ -326,8 +287,9 @@ export type NamedRecoveryShare = RecoveryShareInput & { vaultName: string };
  * A granter whose keys cannot be read — erased (no doc) or detached on tenant exit (read denied) — is handled like one
  * with replaced keys: the share is re-wrapped without the signature check. The R28 reasoning holds unchanged: only
  * members can write `_recovery`, the re-wrap stays AEAD-bound to tenant, vault, slot and epoch, and trust is decided
- * when the share is opened, not here; a share that does not open still blocks the renewal ('blockedVault'). A readable
- * granter whose signature fails is NOT relaxed: that blocks too.
+ * when the share is opened, not here. A readable granter whose signature fails is NOT relaxed, and a share that names
+ * no granter has nothing to check against: both are untrusted, and {@link renewBackupKey} drops every untrusted share or
+ * share that does not open (§15.3 skip-and-drop) instead of blocking the renewal.
  */
 export async function collectRecoveryShares(ctx: VaultBackupContext): Promise<NamedRecoveryShare[]> {
   const vaults = await strict(ctx.vaultService.tenantVaultsStrict(ctx.tenantId));
@@ -341,27 +303,35 @@ export async function collectRecoveryShares(ctx: VaultBackupContext): Promise<Na
   ctx.check();
   const keys: Record<string, UserKeysModel | undefined> = Object.fromEntries(granters.map((k, i) => [k, read[i]]));
   return found.map(({ vault, share }) => {
-    if (!share.grantedBy) throw new VaultRefusal('blockedVault', vault.name || vault.okey); // nobody named: nothing to relax
+    const base = { vaultDocKey: vault.okey, vaultName: vault.name || vault.okey, share, expectedEpoch: share.keyEpoch };
+    // nobody named: nothing to check against and nothing to relax — untrusted, so the renewal drops it
+    if (!share.grantedBy) return { ...base, granterSigningKey: undefined, granterKeysReplaced: false };
     const granter = keys[share.grantedBy];
-    return {
-      vaultDocKey: vault.okey, vaultName: vault.name || vault.okey, share, expectedEpoch: share.keyEpoch,
-      granterSigningKey: granter?.signingPublicKey, granterKeysReplaced: !granter || keysReplacedSince(granter, vault.createdAt),
-    };
+    return { ...base, granterSigningKey: granter?.signingPublicKey, granterKeysReplaced: !granter || keysReplacedSince(granter, vault.createdAt) };
   });
 }
 
 /**
- * {@link replaceBackupKeyWith} for a recovery or a trustee change: a `_recovery` share that is not trusted or does not
- * open refuses 'blockedVault' naming its vault — the renewal stays atomic (§15.3), so that vault blocks it.
+ * {@link replaceBackupKeyWith} for a recovery or a trustee change, with §15.3 skip-and-drop: a `_recovery` share that is
+ * not trusted or does not open is left out (`droppedRecoveryShares`); `replaceBackupKey` deletes it and flags its vault
+ * for rotation, so one bad share no longer blocks every recovery and trustee change of the tenant. This gives the
+ * renewing device no new power: it holds the whole old backup key and could open every vault's share anyway.
+ * `keepVaultKey` (a recovery's own vault, whose share was just opened) is never dropped: 'blockedVault' naming it.
  */
-export async function renewBackupKey(a: Omit<Parameters<typeof replaceBackupKeyWith>[0], 'recoveryShares'> & { recoveryShares: NamedRecoveryShare[] }) {
+export async function renewBackupKey(
+  a: Omit<Parameters<typeof replaceBackupKeyWith>[0], 'recoveryShares' | 'dropUntrusted'> & { recoveryShares: NamedRecoveryShare[]; keepVaultKey?: string },
+) {
+  const { keepVaultKey, ...rest } = a;
+  const name = (vaultDocKey: string) => a.recoveryShares.find((x) => x.vaultDocKey === vaultDocKey)?.vaultName ?? vaultDocKey;
+  let replacement: Awaited<ReturnType<typeof replaceBackupKeyWith>>;
   try {
-    return await replaceBackupKeyWith(a);
+    replacement = await replaceBackupKeyWith({ ...rest, dropUntrusted: true });
   } catch (e) {
     if (!(e instanceof VaultRecoveryShareError)) throw e;
-    const vault = a.recoveryShares.find((x) => x.vaultDocKey === e.vaultDocKey);
-    throw new VaultRefusal('blockedVault', vault?.vaultName ?? e.vaultDocKey);
+    throw new VaultRefusal('blockedVault', name(e.vaultDocKey));
   }
+  if (keepVaultKey && replacement.droppedRecoveryShares.includes(keepVaultKey)) throw new VaultRefusal('blockedVault', name(keepVaultKey));
+  return replacement;
 }
 
 /** F12, second net: the server saw another backup key than the request was approved for, or the proof by it fails. */
@@ -383,14 +353,15 @@ const COMPLETE_REFUSALS: Record<string, VaultError> = {
  *
  * First, before anything is rebuilt or opened, the backup key's dealer signature must be 'verified', else
  * 'backupUnverified': its trustee list and threshold are what the renewal deals to and signs with me as the dealer, so
- * they must be anchored (an 'invalid' or 'unsigned' doc could name a forger as a trustee or lower the threshold).
+ * they must be anchored (an 'invalid' doc could name a forger as a trustee or lower the threshold).
  *
  * F12: approvals released for an earlier backup key do not rebuild the current public key — 'backupRenewed', before
  * any vault share is opened and before the op (a re-sign only bumps `updatedAt`, keeps the key and completes). The op
  * refusals `proof does not verify` / `backup key changed meanwhile` map to the same kind (second net).
  *
- * A vault whose `_recovery` share blocks the renewal, or a trustee without keys, refuses naming them ('blockedVault',
- * 'blockedTrustee'). The backup key and the vault key are local to this call and forgotten when it returns.
+ * Another vault's `_recovery` share that is untrusted or does not open is dropped by the renewal (§15.3 skip-and-drop);
+ * only the recovered vault's own share (its granter's keys unreadable) and a trustee without keys refuse, naming them
+ * ('blockedVault', 'blockedTrustee'). The backup key and the vault key are local to this call and forgotten when it returns.
  */
 export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKey: string): Promise<void> {
   const rec = await openRequest(ctx, requestKey);
@@ -456,7 +427,7 @@ export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKe
     const replacement = await renewBackupKey({
       oldPrivate: backupPrivate, oldPublicKey: backup.publicKey, oldBackupKeyId: backup.backupKeyId, recoveryShares,
       newTrustees: trustees.map((k) => ({ personKey: k, publicKeys: publicKeysOf(keys[k]) })),
-      threshold: backup.threshold, dealer: ctx.keyset, dealerPersonKey: ctx.me, tenantId: ctx.tenantId,
+      threshold: backup.threshold, dealer: ctx.keyset, dealerPersonKey: ctx.me, tenantId: ctx.tenantId, keepVaultKey: vault.okey,
     });
     backupPrivate = undefined; // not needed any more
     ctx.check();
@@ -465,7 +436,7 @@ export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKe
       await ctx.vaultService.replaceBackupKey({
         newBackupKey: { backupKeyId: n.backupKeyId, publicKey: n.publicKey, threshold: n.threshold, trusteePersonKeys: n.trusteePersonKeys },
         trusteeShares: replacement.trusteeShares, recoveryShares: replacement.recoveryShares, proof: replacement.proof,
-        dealerSignature: replacement.dealerSignature, recovery: { recoveryKey: requestKey, share },
+        droppedRecoveryShares: replacement.droppedRecoveryShares, dealerSignature: replacement.dealerSignature, recovery: { recoveryKey: requestKey, share },
       });
     } catch (e) {
       mapOpRefusal(e, COMPLETE_REFUSALS);

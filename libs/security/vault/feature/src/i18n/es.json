@@ -242,7 +242,6 @@
     "recoveryClosed": "Esta solicitud está cerrada o ha caducado.",
     "spokeInPerson": "Confirma primero que has hablado con la persona.",
     "notEnoughApprovals": "Aún faltan aprobaciones de otros fiduciarios.",
-    "notDealer": "Solo quien configuró la clave de respaldo puede confirmarla, y solo con permisos de administración.",
     "notAdmin": "Solo las personas con derechos de administración pueden cambiar los fiduciarios.",
     "unchanged": "La nueva lista es igual a la actual. No hay nada que cambiar.",
     "changeOpen": "Ya hay un cambio de fiduciarios abierto. Complétalo o retíralo primero.",
@@ -300,10 +299,7 @@
     "current": "Configurada: hacen falta {t} de {n} fiduciarios para una recuperación."
   },
   "backup": {
-    "unconfirmed": "Clave de respaldo aún no confirmada",
-    "resign": "Confirmar la clave de respaldo",
-    "invalid": "Clave de respaldo no válida – inicia primero un cambio de fiduciarios; si no, contacta con el soporte",
-    "resignDone": "La clave de respaldo está confirmada."
+    "invalid": "Clave de respaldo no válida – inicia primero un cambio de fiduciarios; si no, contacta con el soporte"
   },
   "recovery": {
     "listTitle": "Recuperaciones",

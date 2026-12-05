@@ -419,6 +419,29 @@ describe('replaceBackupKey guard (R18, R19)', () => {
   it('refuses reusing the old key id', () => {
     expect(replaceBackupKeyRefusal(args({ next: next({ backupKeyId: 'old' }) }))?.message).toBe('the new backup key needs a new id');
   });
+  describe('skip-and-drop (§15.3)', () => {
+    const two = new Map([['v1', 3], ['v2', 1]]);
+    it('accepts a vault dropped instead of re-wrapped', () => {
+      expect(replaceBackupKeyRefusal(args({ vaultsWithRecovery: two, droppedRecoveryShares: ['v2'] }))).toBeUndefined();
+      expect(replaceBackupKeyRefusal(args({ recoveryShares: {}, vaultsWithRecovery: two, droppedRecoveryShares: ['v1', 'v2'] }))).toBeUndefined();
+    });
+    it('still needs every vault with a share either re-wrapped or dropped, once', () => {
+      expect(replaceBackupKeyRefusal(args({ vaultsWithRecovery: two }))?.message).toBe('one recovery share per vault that has one');
+      expect(replaceBackupKeyRefusal(args({ vaultsWithRecovery: two, droppedRecoveryShares: ['v1', 'v2'] }))?.message).toBe('one recovery share per vault that has one');
+      expect(replaceBackupKeyRefusal(args({ vaultsWithRecovery: two, droppedRecoveryShares: ['v2', 'v2'] }))?.message).toBe('one recovery share per vault that has one');
+      expect(replaceBackupKeyRefusal(args({ droppedRecoveryShares: ['v9'] }))?.message).toBe('one recovery share per vault that has one');
+    });
+    it('refuses a malformed list', () => {
+      expect(replaceBackupKeyRefusal(args({ droppedRecoveryShares: 'v2' }))?.message).toBe('dropped recovery shares malformed');
+      expect(replaceBackupKeyRefusal(args({ droppedRecoveryShares: [''] }))?.message).toBe('dropped recovery shares malformed');
+      expect(replaceBackupKeyRefusal(args({ droppedRecoveryShares: [{}] }))?.message).toBe('dropped recovery shares malformed');
+    });
+    it('never drops the vault a recovery is for', () => {
+      expect(replaceBackupKeyRefusal(args({ recoveryShares: { v1: share(3, 'new') }, vaultsWithRecovery: two, droppedRecoveryShares: ['v2'], keepVaultKey: 'v2' }))?.message)
+        .toBe('the recovered vault keeps its recovery share');
+      expect(replaceBackupKeyRefusal(args({ vaultsWithRecovery: two, droppedRecoveryShares: ['v2'], keepVaultKey: 'v1' }))).toBeUndefined();
+    });
+  });
 });
 
 describe('notices', () => {

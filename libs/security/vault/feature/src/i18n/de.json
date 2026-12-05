@@ -242,7 +242,6 @@
     "recoveryClosed": "Diese Anfrage ist abgeschlossen oder abgelaufen.",
     "spokeInPerson": "Bestätige zuerst, dass du mit der Person gesprochen hast.",
     "notEnoughApprovals": "Es fehlen noch Freigaben anderer Treuhänder.",
-    "notDealer": "Nur wer den Backup-Schlüssel eingerichtet hat, kann ihn bestätigen, und nur mit Administrationsrechten.",
     "notAdmin": "Treuhänder ändern können nur Personen mit Administrationsrechten.",
     "unchanged": "Die neue Liste ist gleich wie die bisherige. Es gibt nichts zu ändern.",
     "changeOpen": "Es ist schon ein Treuhänder-Wechsel offen. Schliess ihn zuerst ab oder zieh ihn zurück.",
@@ -300,10 +299,7 @@
     "current": "Eingerichtet: {t} von {n} Treuhändern braucht es für eine Wiederherstellung."
   },
   "backup": {
-    "unconfirmed": "Backup-Schlüssel noch nicht bestätigt",
-    "resign": "Backup-Schlüssel bestätigen",
-    "invalid": "Backup-Schlüssel ungültig – starte zuerst einen Treuhänder-Wechsel, sonst hilft der Support",
-    "resignDone": "Der Backup-Schlüssel ist bestätigt."
+    "invalid": "Backup-Schlüssel ungültig – starte zuerst einen Treuhänder-Wechsel, sonst hilft der Support"
   },
   "recovery": {
     "listTitle": "Wiederherstellungen",

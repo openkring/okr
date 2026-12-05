@@ -155,7 +155,7 @@ const TS = 'vaultBackupKeys/scs/trusteeShares/';
 const unfinished = () => set('owner', 'vaults/v1', vault({ hasRecoveryShare: false }));
 const noBackup = () => del('owner', TS + 'pT1').then(() => del('owner', TS + 'pT2')).then(() => del('owner', 'vaultBackupKeys/scs'));
 const V2I = 'vaults/v2/items/';
-// the seeded backup key is a legacy one (no dealerSignature); SIGNED() is the same key signed by its dealer
+// the seeded backup key has no dealerSignature (invalid to the clients since §15 closed 'unsigned'); SIGNED() is the same key signed by its dealer
 const SIGNED = () => ({ ...S('vaultBackupKeys/scs'), dealerSignature: 'c2ln' });
 const BK = 'vaultBackupKeys/scs';
 const LV = (pk, e = 1) => ({ personKey: pk, leftAt: '20261201', keyEpoch: e });
@@ -376,15 +376,16 @@ const C = [
   // §15.1 dealer signature on the backup key
   ['D1c', 'admin dealer creates a signed first backup key', 'allow', () => del('owner', BK).then(() => create('uAdmin', BK, SIGNED()))],
   ['D1', 'admin dealer creates an unsigned first backup key', 'deny', () => del('owner', BK).then(() => create('uAdmin', BK, S(BK)))],
-  ['D2c', 'dealer admin re-signs an unsigned (legacy) key', 'allow', () => set('uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
-  ['D2', 'dealer admin re-signs an already signed key', 'deny', () => set('owner', BK, SIGNED()).then(() => set('uAdmin', BK, { ...S(BK), dealerSignature: 'bmV3', updatedAt: '20261205' }))],
-  ['D2e', 'dealer admin "re-signs" with an empty signature', 'deny', () => set('uAdmin', BK, { ...S(BK), dealerSignature: '', updatedAt: '20261205' })],
-  ['D2i', 'dealer admin re-signs in an impersonation session', 'deny', () => set('imp:uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
-  ['D3', 'another admin (not the dealer) re-signs', 'deny', () => set('uAdmin2', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
-  ['D4', 're-sign that also changes trusteePersonKeys', 'deny', () => set('uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', trusteePersonKeys: ['pT1', 'pAd'] })],
-  ['D5c', 'dealer admin reads a trustee share (re-sign check)', 'allow', () => get('uAdmin', TS + 'pT1')],
-  ['D5', 'non-dealer admin reads a trustee share', 'deny', () => get('uAdmin2', TS + 'pT1')],
-  ['D5n', 'dealer who is no longer admin reads a trustee share', 'deny', () => set('owner', 'users/uAdmin', user('pAd')).then(() => get('uAdmin', TS + 'pT1'))],
+  // §15 closed 'unsigned': no client update of the backup key at all, so no one-time re-sign either
+  ['D2', 'dealer admin signs an unsigned (legacy) key (the retired re-sign)', 'deny', () => set('uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
+  ['D2s', 'dealer admin replaces the signature of a signed key', 'deny', () => set('owner', BK, SIGNED()).then(() => set('uAdmin', BK, { ...S(BK), dealerSignature: 'bmV3', updatedAt: '20261205' }))],
+  ['D2e', 'dealer admin writes an empty signature', 'deny', () => set('uAdmin', BK, { ...S(BK), dealerSignature: '', updatedAt: '20261205' })],
+  ['D2i', 'dealer admin signs in an impersonation session', 'deny', () => set('imp:uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
+  ['D3', 'another admin (not the dealer) signs', 'deny', () => set('uAdmin2', BK, { ...S(BK), dealerSignature: 'c2ln', updatedAt: '20261205' })],
+  ['D4', 'sign that also changes trusteePersonKeys', 'deny', () => set('uAdmin', BK, { ...S(BK), dealerSignature: 'c2ln', trusteePersonKeys: ['pT1', 'pAd'] })],
+  ['D4d', 'dealer admin deletes the backup key', 'deny', () => del('uAdmin', BK)],
+  ['D5', 'dealer admin reads another trustee\'s share (the retired re-sign check)', 'deny', () => get('uAdmin', TS + 'pT1')],
+  ['D5a', 'non-dealer admin reads a trustee share', 'deny', () => get('uAdmin2', TS + 'pT1')],
   // §15.4 leavers: written by functions, a member may only remove entries
   ['L1c', 'member removes one leaver', 'allow', () => withLeavers().then(() => set('uMember', 'vaults/v1', vault({ leavers: [LV('pX')] })))],
   ['L1', 'member adds a leaver', 'deny', () => withLeavers().then(() => set('uMember', 'vaults/v1', vault({ leavers: [LV('pL'), LV('pX'), LV('pO')] })))],

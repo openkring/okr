@@ -17,8 +17,7 @@ import { VaultStore } from './vault.store';
  * device is the dealer); with one it shows who the trustees are, the trustee changes and the recoveries (trustees).
  * §15.2: an admin who is a current trustee edits the list in the same form; its save proposes a trustee change
  * («Treuhänder-Wechsel beantragen») instead of dealing a key. The vault must be unlocked: the dealer signs every part.
- * §15.1: admins see «Backup-Schlüssel noch nicht bestätigt» with the re-sign button while the key is unsigned,
- * and «Backup-Schlüssel ungültig» when its signature does not verify.
+ * §15.1: «Backup-Schlüssel ungültig» when its dealer signature is missing or does not verify (no 'unsigned' state).
  */
 @Component({
   selector: 'okr-vault-trustees-page',
@@ -43,15 +42,6 @@ import { VaultStore } from './vault.store';
             <ion-item lines="none" color="danger">
               <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
               <ion-label class="ion-text-wrap">{{ i18n.backup_invalid() }}</ion-label>
-            </ion-item>
-          } @else if (store.backupUnconfirmed()) {
-            <!-- §15.1: admins only (backupUnconfirmed checks the role); the dealer re-signs once -->
-            <ion-item lines="none" color="warning">
-              <ion-icon slot="start" src="{{ 'warning' | svgIcon }}" />
-              <ion-label class="ion-text-wrap">{{ i18n.backup_unconfirmed() }}</ion-label>
-              @if (store.canResignBackupKey()) {
-                <ion-button slot="end" (click)="store.resignBackupKey()" [disabled]="store.isBusy()">{{ i18n.backup_resign() }}</ion-button>
-              }
             </ion-item>
           }
           @if (store.trusteeChangeToComplete(); as c) {

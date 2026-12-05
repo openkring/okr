@@ -389,11 +389,9 @@ describe('VaultService §15 data access', () => {
     expect(callable).toHaveBeenLastCalledWith({ op: 'proposeTrusteeChange', newTrusteePersonKeys: ['a', 'b'], newThreshold: 2 });
   });
 
-  it('cancelTrusteeChange and resignBackupKey write the rule-allowed fields', async () => {
+  it('cancelTrusteeChange writes the rule-allowed fields', async () => {
     const { service, commits } = makeService();
     await service.cancelTrusteeChange('c1');
-    await service.resignBackupKey('scs', 'sig');
     expect(commits[0][0]).toMatchObject({ op: 'update', path: 'vaultTrusteeChanges/c1', data: { state: 'cancelled' } });
-    expect(commits[1][0]).toMatchObject({ path: 'vaultBackupKeys/scs', data: { dealerSignature: 'sig' } });
   });
 });

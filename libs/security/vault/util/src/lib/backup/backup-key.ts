@@ -120,13 +120,14 @@ export async function releaseShareTo(a: {
   me: UnlockedKeyset;
   myPersonKey: string;
   requester: PublicKeys;
-  dealerSigningKey: JsonWebKey;
+  /** absent when the dealer's keys cannot be read (erased, or detached on tenant exit): then `dealerKeysReplaced` must be set */
+  dealerSigningKey: JsonWebKey | undefined;
   tenantId: string;
   requestKey: string;
   /**
-   * R28(b): the dealer replaced their account keys after dealing, so their signature cannot be checked any
-   * more. The part is released anyway: the requester's combineBackupKey only accepts parts that rebuild the
-   * stored backup public key.
+   * R28(b): the dealer replaced their account keys after dealing, or their keys cannot be read any more, so their
+   * signature cannot be checked. The part is released anyway: the requester's combineBackupKey only accepts parts
+   * that rebuild the stored backup public key.
    */
   dealerKeysReplaced?: boolean;
   /** default 'recovery'; for 'trusteeChange' `requestKey` is the change key */
@@ -137,7 +138,7 @@ export async function releaseShareTo(a: {
 }): Promise<RecoveryApproval> {
   const purpose = a.purpose ?? 'recovery';
   const { myShare } = a;
-  const ok = await verifyBytes(
+  const ok = !!a.dealerSigningKey && await verifyBytes(
     a.dealerSigningKey,
     trusteeSigningBytes(a.tenantId, myShare.backupKeyId, a.myPersonKey, myShare.wrapped),
     myShare.signature,
@@ -215,6 +216,10 @@ export async function combineBackupKey(a: { shares: Uint8Array[]; publicKey: Jso
 /**
  * Moves every recovery share to a brand-new backup key (new id, new trustees). Each share is opened
  * with the old private key and re-granted at its own epoch.
+ *
+ * A share that is not trusted (wrong key id or epoch, a signature that does not verify) or does not open either
+ * rejects the whole call naming its vault (VaultRecoveryShareError) or, with `dropUntrusted` (§15.3 skip-and-drop),
+ * is left out and listed in `dropped`; the server then deletes it and flags its vault for rotation.
  */
 export async function reshareBackupKey(a: {
   oldPrivate: CryptoKey;
@@ -226,12 +231,20 @@ export async function reshareBackupKey(a: {
   dealer: UnlockedKeyset;
   dealerPersonKey: string;
   tenantId: string;
-}): Promise<{ next: BackupKeyMaterial; rewrapped: { vaultDocKey: string; share: VaultShareModel }[] }> {
+  dropUntrusted?: boolean;
+}): Promise<{ next: BackupKeyMaterial; rewrapped: { vaultDocKey: string; share: VaultShareModel }[]; dropped: string[] }> {
   await assertKeyMatches(a.oldPrivate, a.oldPublicKey);
+  const dropped: string[] = [];
+  const bad = (vaultDocKey: string, message: string) => {
+    if (!a.dropUntrusted) throw new VaultRecoveryShareError(vaultDocKey, message);
+    dropped.push(vaultDocKey);
+  };
   // verify every share before anything is re-signed: one forged share rejects the whole call, naming its vault
-  // (VaultRecoveryShareError) — a garbled one that does not open, too
+  // (VaultRecoveryShareError) — a garbled one that does not open, too — unless untrusted shares are dropped
   // (a share of a granter with replaced keys skips only the signature, never the key id / epoch checks)
-  for (const { vaultDocKey, share, expectedEpoch, granterSigningKey, granterKeysReplaced } of a.recoveryShares) {
+  const trusted: RecoveryShareInput[] = [];
+  for (const input of a.recoveryShares) {
+    const { vaultDocKey, share, expectedEpoch, granterSigningKey, granterKeysReplaced } = input;
     const ok =
       share.backupKeyId === a.oldBackupKeyId &&
       share.keyEpoch === expectedEpoch &&
@@ -247,7 +260,8 @@ export async function reshareBackupKey(a: {
         }),
         share.signature,
       )));
-    if (!ok) throw new VaultRecoveryShareError(vaultDocKey, 'recovery share not trusted');
+    if (ok) trusted.push(input);
+    else bad(vaultDocKey, 'recovery share not trusted');
   }
   const next = await createBackupKey({
     trustees: a.newTrustees,
@@ -257,7 +271,7 @@ export async function reshareBackupKey(a: {
     tenantId: a.tenantId,
   });
   const rewrapped: { vaultDocKey: string; share: VaultShareModel }[] = [];
-  for (const { vaultDocKey, share } of a.recoveryShares) {
+  for (const { vaultDocKey, share } of trusted) {
     let vaultKey: Uint8Array;
     try {
       vaultKey = await unwrapWith(
@@ -266,7 +280,8 @@ export async function reshareBackupKey(a: {
         vaultAad({ tenantId: a.tenantId, vaultKey: vaultDocKey, slot: 'share:' + VAULT_RECOVERY_SHARE_ID, keyEpoch: share.keyEpoch }),
       );
     } catch {
-      throw new VaultRecoveryShareError(vaultDocKey, 'recovery share does not open');
+      bad(vaultDocKey, 'recovery share does not open');
+      continue;
     }
     try {
       rewrapped.push({
@@ -287,7 +302,7 @@ export async function reshareBackupKey(a: {
       vaultKey.fill(0);
     }
   }
-  return { next, rewrapped };
+  return { next, rewrapped, dropped };
 }
 
 /** The fields of a new backup key document that the old backup key signs when trustees change (§7.3, R18). */
@@ -342,32 +357,21 @@ export async function verifyBackupKeyDoc(dealerSigningKey: JsonWebKey, doc: Back
   return verifyBytes(dealerSigningKey, bytes, signature);
 }
 
-/** How far a stored backup key can be trusted: signed by its dealer, dealt before §15 (no signature), or not. */
-export type BackupKeyTrust = 'verified' | 'unsigned' | 'invalid';
+/**
+ * How far a stored backup key can be trusted: signed by its dealer, or not. There is no 'unsigned' state: every
+ * backup key is created signed (rules `backupCreateOk`), so a document without a signature is as untrusted as one
+ * whose signature fails (closed before the first deploy, §15.1).
+ */
+export type BackupKeyTrust = 'verified' | 'invalid';
 
 /**
- * Empty `dealerSignature` → 'unsigned' (dealt before §15.1); missing dealer keys or a failed verify → 'invalid',
+ * An empty `dealerSignature`, missing dealer keys or a failed verify → 'invalid',
  * always — also when the dealer replaced their keys since: nothing unsigned on the document (such as `updatedAt`)
  * may decide trust. `dealerKeys` must be `userKeys/{b.dealerPersonKey}` — the caller loads it from there only.
  */
 export async function backupKeyTrust(b: VaultBackupKeyModel, dealerKeys: UserKeysModel | undefined): Promise<BackupKeyTrust> {
-  if (!b.dealerSignature) return 'unsigned';
-  if (!dealerKeys?.signingPublicKey) return 'invalid';
+  if (!b.dealerSignature || !dealerKeys?.signingPublicKey) return 'invalid';
   return (await verifyBackupKeyDoc(dealerKeys.signingPublicKey, backupKeyDocOf(b), b.dealerSignature)) ? 'verified' : 'invalid';
-}
-
-/** True only if every trustee share verifies with the dealer's signing key (checked before a re-sign). Never throws. */
-export async function verifyTrusteeShares(a: { shares: Record<string, TrusteeShareModel>; dealerSigningKey: JsonWebKey; tenantId: string }): Promise<boolean> {
-  for (const [personKey, share] of Object.entries(a.shares)) {
-    let bytes: Uint8Array;
-    try {
-      bytes = trusteeSigningBytes(a.tenantId, share.backupKeyId, personKey, share.wrapped);
-    } catch {
-      return false;
-    }
-    if (!(await verifyBytes(a.dealerSigningKey, bytes, share.signature))) return false;
-  }
-  return true;
 }
 
 const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' } as const;
@@ -406,13 +410,14 @@ export async function openTrusteeShare(a: {
   myShare: TrusteeShareModel;
   me: UnlockedKeyset;
   myPersonKey: string;
-  dealerSigningKey: JsonWebKey;
+  /** absent when the dealer's keys cannot be read: then `dealerKeysReplaced` must be set */
+  dealerSigningKey: JsonWebKey | undefined;
   tenantId: string;
   /** R28(b), as in releaseShareTo: the part is only trusted through combineBackupKey's public-key match */
   dealerKeysReplaced?: boolean;
 }): Promise<Uint8Array> {
   const { myShare } = a;
-  const ok = await verifyBytes(
+  const ok = !!a.dealerSigningKey && await verifyBytes(
     a.dealerSigningKey,
     trusteeSigningBytes(a.tenantId, myShare.backupKeyId, a.myPersonKey, myShare.wrapped),
     myShare.signature,
@@ -468,6 +473,8 @@ export interface BackupKeyReplacement {
   trusteeShares: Record<string, TrusteeShareModel>;
   /** vaultKey → its `_recovery` share re-wrapped to the new backup key */
   recoveryShares: Record<string, VaultShareModel>;
+  /** §15.3 skip-and-drop: vaults whose `_recovery` share was not trusted or did not open (only with `dropUntrusted`) */
+  droppedRecoveryShares: string[];
   /** the OLD backup key's signature over `backupKeySigningBytes(newBackupKey)` */
   proof: string;
   /** the dealer's account signature over `backupKeySigningBytes(newBackupKey)` (§15) */
@@ -489,10 +496,13 @@ export async function replaceBackupKeyWith(a: {
   dealer: UnlockedKeyset;
   dealerPersonKey: string;
   tenantId: string;
+  /** §15.3 skip-and-drop: leave out untrusted `_recovery` shares (listed in `droppedRecoveryShares`) instead of refusing */
+  dropUntrusted?: boolean;
 }): Promise<BackupKeyReplacement> {
-  const { next, rewrapped } = await reshareBackupKey({
+  const { next, rewrapped, dropped } = await reshareBackupKey({
     oldPrivate: a.oldPrivate, oldPublicKey: a.oldPublicKey, oldBackupKeyId: a.oldBackupKeyId, recoveryShares: a.recoveryShares,
     newTrustees: a.newTrustees, threshold: a.threshold, dealer: a.dealer, dealerPersonKey: a.dealerPersonKey, tenantId: a.tenantId,
+    dropUntrusted: a.dropUntrusted,
   });
   const newBackupKey: BackupKeyDocToSign = {
     tenantId: a.tenantId, backupKeyId: next.backupKeyId, publicKey: next.publicKey, threshold: a.threshold,
@@ -503,6 +513,7 @@ export async function replaceBackupKeyWith(a: {
     newBackupKey,
     trusteeShares: next.trusteeShares,
     recoveryShares: Object.fromEntries(rewrapped.map((x) => [x.vaultDocKey, x.share])),
+    droppedRecoveryShares: dropped,
     proof,
     dealerSignature: next.dealerSignature,
   };
@@ -521,6 +532,7 @@ export async function replaceBackupKeyFromParts(
     return await replaceBackupKeyWith({
       oldPrivate, oldPublicKey: a.oldPublicKey, oldBackupKeyId: a.oldBackupKeyId, recoveryShares: a.recoveryShares,
       newTrustees: a.newTrustees, threshold: a.threshold, dealer: a.dealer, dealerPersonKey: a.dealerPersonKey, tenantId: a.tenantId,
+      dropUntrusted: a.dropUntrusted,
     });
   } finally {
     oldPrivate = undefined;

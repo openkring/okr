@@ -29,7 +29,7 @@ import { privateBucket } from '../_storage/private-bucket';
 import { toVault } from './vault-membership';
 import { NOTICE, sendVaultNotice } from './vault-notify';
 import {
-  deleteFileRefusal, endHandoverRefusal, pendingMembersRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare,
+  deleteFileRefusal, droppedVaultKeys, endHandoverRefusal, pendingMembersRefusal, fileUrlRefusal, shareSignatureValid, isDocKey, parseNewBackupKey, parseShare, parseTrusteeShare,
   proposeTrusteeChangeRefusal, recoveryRenewalRefusal, replaceBackupKeyRefusal, replacementDoc, replacementSignatureRefusal, trusteeChangeDoneRefusal,
   TRUSTEE_CHANGE_TTL_MS, VAULT_FILE_CONTENT_TYPE, VAULT_FILE_MAX_BYTES, VAULT_FILE_URL_TTL_MS, vaultFilePath, type ParsedShare, type Refusal, type VaultCaller,
 } from './vault.decide';
@@ -52,6 +52,7 @@ interface VaultRequest {
   newBackupKey?: unknown;
   trusteeShares?: unknown;
   recoveryShares?: unknown;
+  droppedRecoveryShares?: unknown;
   proof?: unknown;
   dealerSignature?: unknown;
   changeKey?: unknown;
@@ -246,7 +247,8 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
   const next = parseNewBackupKey(data.newBackupKey);
   const trusteeShares = record(data.trusteeShares);
   const recoveryShares = record(data.recoveryShares);
-  if (Object.keys(recoveryShares).length > MAX_RECOVERY_SHARES) fail({ code: 'invalid-argument', message: 'too many vaults for one change' }, 'replaceBackupKey', caller);
+  const droppedInput = Array.isArray(data.droppedRecoveryShares) ? data.droppedRecoveryShares.length : 0;
+  if (Object.keys(recoveryShares).length + droppedInput > MAX_RECOVERY_SHARES) fail({ code: 'invalid-argument', message: 'too many vaults for one change' }, 'replaceBackupKey', caller);
   const signingKey = await signingKeyOf(caller.personKey);
 
   const result = await db.runTransaction(async (tx) => {
@@ -269,7 +271,12 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
     const targetVaultRef = isDocKey(recovery?.vaultKey) ? db.collection(VaultCollection).doc(recovery.vaultKey) : undefined;
     const targetVault = targetVaultRef ? toVault(await tx.get(targetVaultRef)) : undefined;
 
-    fail(replaceBackupKeyRefusal({ caller, old, next, trusteeShares, recoveryShares, vaultsWithRecovery }), 'replaceBackupKey', caller);
+    fail(replaceBackupKeyRefusal({
+      caller, old, next, trusteeShares, recoveryShares, vaultsWithRecovery, droppedRecoveryShares: data.droppedRecoveryShares,
+      keepVaultKey: m.kind === 'recovery' ? recovery?.vaultKey : undefined,
+    }), 'replaceBackupKey', caller);
+    // §15.3 skip-and-drop: checked above (one per vault with a share, never the recovered vault)
+    const dropped = droppedVaultKeys(data.droppedRecoveryShares) ?? [];
     const o = old as VaultBackupKeyModel;
     const n = next as NonNullable<typeof next>;
     const nowMs = Date.now();
@@ -281,7 +288,7 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
         caller, recovery, recoveryCreatedMs: recSnap?.createTime?.toMillis() ?? Number.NaN, nowMs, old: o, next: n, vault: targetVault, share: m.share,
       }), 'replaceBackupKey', caller);
     }
-    if (oldTrustees.size + n.trusteePersonKeys.length + vaultsWithRecovery.size + 3 > 500) {
+    if (oldTrustees.size + n.trusteePersonKeys.length + vaultsWithRecovery.size + dropped.length + 3 > 500) {
       fail({ code: 'invalid-argument', message: 'too many writes for one change' }, 'replaceBackupKey', caller);
     }
 
@@ -335,6 +342,14 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
     for (const [vaultKey, s] of shares) {
       tx.set(db.collection(VaultCollection).doc(vaultKey).collection(VaultShareSubcollection).doc(VAULT_RECOVERY_SHARE_ID), shareDoc(s, caller.personKey, [tenantId]));
     }
+    // A dropped share is deleted and the vault flagged for rotation: its next member to open it rotates, which writes a
+    // fresh `_recovery` share to the new key. needsRotation (not just hasRecoveryShare: false) keeps the creator's
+    // first-key path of an epoch-1 vault closed (rules creatorFirstKeyOk, R37) and replaces a key a bad share may name.
+    for (const vaultKey of dropped) {
+      const vaultRef = db.collection(VaultCollection).doc(vaultKey);
+      tx.delete(vaultRef.collection(VaultShareSubcollection).doc(VAULT_RECOVERY_SHARE_ID));
+      tx.update(vaultRef, { hasRecoveryShare: false, needsRotation: true });
+    }
     if (changeRef) {
       tx.update(changeRef, { state: 'done', completedAt: now, newBackupKeyId: n.backupKeyId });
     }
@@ -342,15 +357,20 @@ async function replaceBackupKeyOp(caller: VaultCaller, data: VaultRequest): Prom
       tx.set(targetShare.ref, shareDoc(targetShare.share, caller.personKey, targetShare.tenants));
       tx.update(recRef, { state: 'done' });
     }
-    return { vaults: shares.size, oldTrustees: o.trusteePersonKeys ?? [], newTrustees: n.trusteePersonKeys, target: targetShare?.target };
+    const droppedMembers = vaultDocs.docs.filter((d) => dropped.includes(d.id)).flatMap((d) => (d.get('memberPersonKeys') as string[] | undefined) ?? []);
+    return { vaults: shares.size, dropped, droppedMembers, oldTrustees: o.trusteePersonKeys ?? [], newTrustees: n.trusteePersonKeys, target: targetShare?.target };
   });
   const what = m.kind === 'change' ? `trustee change ${m.changeKey} done` : `renewed after recovery ${m.recoveryKey} (share for ${result.target ?? ''})`;
-  logger.info(`${CF_NAME}.replaceBackupKey: tenant ${tenantId}: backup key replaced by ${caller.personKey}, ${what}, ${result.vaults} recovery share(s) re-wrapped`);
+  logger.info(`${CF_NAME}.replaceBackupKey: tenant ${tenantId}: backup key replaced by ${caller.personKey}, ${what}, ${result.vaults} recovery share(s) re-wrapped${result.dropped.length ? `, dropped: ${result.dropped.join(', ')}` : ''}`);
   const recipients = [...new Set([...result.oldTrustees, ...result.newTrustees])];
   if (m.kind === 'change') {
     await sendVaultNotice(recipients, tenantId, NOTICE.trusteeChangeDone, `vaultTrusteeChange:${m.changeKey}`, `${CF_NAME}.replaceBackupKey`);
   } else {
     await sendVaultNotice(recipients, tenantId, NOTICE.backupKeyRenewed, `vaultRecovery:${m.recoveryKey}`, `${CF_NAME}.replaceBackupKey`);
+  }
+  if (result.dropped.length > 0) {
+    const ruleKey = m.kind === 'change' ? `vaultTrusteeChange:${m.changeKey}:dropped` : `vaultRecovery:${m.recoveryKey}:dropped`;
+    await sendVaultNotice(result.droppedMembers, tenantId, NOTICE.recoveryShareDropped, ruleKey, `${CF_NAME}.replaceBackupKey`);
   }
   return { ok: true, vaults: result.vaults };
 }

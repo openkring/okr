@@ -242,7 +242,6 @@
     "recoveryClosed": "This request is closed or has expired.",
     "spokeInPerson": "First confirm that you spoke with the person.",
     "notEnoughApprovals": "Approvals from other trustees are still missing.",
-    "notDealer": "Only the person who set up the backup key can confirm it, and only with admin rights.",
     "notAdmin": "Only people with admin rights can change the trustees.",
     "unchanged": "The new list is the same as the current one. There is nothing to change.",
     "changeOpen": "A trustee change is already open. Complete or withdraw it first.",
@@ -300,10 +299,7 @@
     "current": "Set up: {t} of {n} trustees are needed for a recovery."
   },
   "backup": {
-    "unconfirmed": "Backup key not yet confirmed",
-    "resign": "Confirm backup key",
-    "invalid": "Backup key invalid – start a trustee change first, otherwise ask support",
-    "resignDone": "The backup key is confirmed."
+    "invalid": "Backup key invalid – start a trustee change first, otherwise ask support"
   },
   "recovery": {
     "listTitle": "Recoveries",
