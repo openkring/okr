@@ -5,16 +5,14 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { FinanceDocumentCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
 
-import { defineSecret } from 'firebase-functions/params';
 
-import { IMGIX_PRIVATE_HOST, signImgixUrl } from '../_storage/imgix-sign';
+import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage/imgix-sign';
 import { privateBucket } from '../_storage/private-bucket';
 import { canThumbnail, validVoucherKeys, VoucherView, voucherView } from './voucher-view';
 
 const CF_NAME = 'signFinanceDocuments';
 const URL_TTL_MS = 10 * 60 * 1000;
 /** Secure-URL token of the private imgix source (reads only the private bucket). */
-const imgixPrivateToken = defineSecret('IMGIX_PRIVATE_TOKEN');
 /** 2× the 120 px tile, cropped from the top so a PDF shows its letterhead. */
 const THUMBNAIL_PARAMS = { w: 240, h: 240, fit: 'crop', crop: 'top', fm: 'jpg' };
 

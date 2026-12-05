@@ -2332,7 +2332,8 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     onExport: 'full',
     onErasure: 'anonymize',
     anonymizeFields: ['authorPersonKey', 'authorName'],
-    recomputeDerived: () => ({ isArchived: true }),
+    // the uploaded video goes too: onUhuLibraryWritten deletes the file once the path is cleared
+    recomputeDerived: () => ({ isArchived: true, videoDocumentKey: '' }),
     retention: CLUB_RECORD,
   },
 

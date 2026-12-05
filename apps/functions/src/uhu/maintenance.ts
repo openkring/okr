@@ -17,7 +17,10 @@
 //      UhuRatingModel { tenants ['uhu'], helperKey '', entryKey, month, … }, moves the ENTRY's ratingCount /
 //      ratingSum and deletes the items. The queue of a missing, archived or hidden entry is deleted unpublished;
 //      a withdrawn (draft) entry keeps its queue until it is published again.
-// A failing request, helper or entry never stops the others.
+//   4. Orphan videos (phase B, §10): reapUhuOrphanVideos lists `uhu/library/` in the private bucket and deletes an
+//      object older than 48 h whose entry is missing, archived or names another path — an upload never saved, or a
+//      file the trigger could not delete. A fresh upload (the author may still be editing) is never touched.
+// A failing request, helper, entry or file never stops the others.
 
 import { logger } from 'firebase-functions/v2';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -27,6 +30,7 @@ import {
 } from '@okr/shared-models';
 import { getMaintenanceAction, selectRatingsToPublish, uhuRatingScope } from '@okr/social-uhu-util';
 
+import { privateBucket } from '../_storage/private-bucket';
 import { storeDateTimeInZurich } from '../ledger/ledger-balance.util';
 import { pushToPersons } from '../srv/push';
 import { helperTenantOf, toRequest, uhuRequestPath } from './shared';
@@ -49,11 +53,45 @@ function toRatingData(e: QueueItem, fields: { helperKey: string; entryKey: strin
   return rating;
 }
 
-export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; expired: number; closed: number; published: number; discarded: number; failed: number }> {
+/** An uploaded library video no entry references is reaped after 48 h. */
+export const UHU_ORPHAN_VIDEO_MAX_AGE_MS = 48 * 3600 * 1000;
+
+const UHU_VIDEO_PREFIX = 'uhu/library/';
+const ENTRY_OF_VIDEO = /^uhu\/library\/([A-Za-z0-9_-]{1,128})\/[^/]+$/;
+
+/**
+ * Deletes the uploaded library videos no live entry references: older than 48 h, and the entry (the folder name) is
+ * missing, archived or names another `videoDocumentKey`. Objects whose name does not fit `uhu/library/<key>/<file>`
+ * are left alone. Returns the number of deleted objects; one failing file never stops the sweep.
+ */
+export async function reapUhuOrphanVideos(now: Date): Promise<number> {
+  const [files] = await privateBucket().getFiles({ prefix: UHU_VIDEO_PREFIX });
+  const db = getFirestore();
+  const entries = new Map<string, Record<string, unknown> | undefined>();
+  let reaped = 0;
+  for (const file of files) {
+    try {
+      const created = new Date(String(file.metadata?.timeCreated ?? '')).getTime();
+      if (!Number.isFinite(created) || created <= 0 || now.getTime() - created <= UHU_ORPHAN_VIDEO_MAX_AGE_MS) continue;
+      const entryKey = ENTRY_OF_VIDEO.exec(file.name)?.[1];
+      if (!entryKey) continue;
+      if (!entries.has(entryKey)) entries.set(entryKey, (await db.collection(UhuLibraryCollection).doc(entryKey).get()).data());
+      const entry = entries.get(entryKey);
+      if (entry && entry['isArchived'] !== true && entry['videoDocumentKey'] === file.name) continue;
+      await file.delete({ ignoreNotFound: true });
+      reaped += 1;
+    } catch (err) {
+      logger.warn(`${CONTEXT}: could not reap the video "${file.name}":`, err);
+    }
+  }
+  return reaped;
+}
+
+export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; expired: number; closed: number; published: number; discarded: number; reaped: number; failed: number }> {
   const db = getFirestore();
   const nowStamp = storeDateTimeInZurich(now);
   const today = nowStamp.slice(0, 8);
-  const result = { reminded: 0, expired: 0, closed: 0, published: 0, discarded: 0, failed: 0 };
+  const result = { reminded: 0, expired: 0, closed: 0, published: 0, discarded: 0, reaped: 0, failed: 0 };
 
   for (const state of ['requested', 'done']) {
     const snap = await db.collection(UhuRequestCollection).where('state', '==', state).get();
@@ -154,6 +192,13 @@ export async function runUhuMaintenance(now: Date): Promise<{ reminded: number; 
       result.failed += 1;
       logger.warn(`${CONTEXT}: rating queue of a library entry failed:`, err);
     }
+  }
+
+  try {
+    result.reaped = await reapUhuOrphanVideos(now);
+  } catch (err) {
+    result.failed += 1;
+    logger.warn(`${CONTEXT}: orphan video sweep failed:`, err);
   }
   logger.info(`${CONTEXT}: ${JSON.stringify(result)}`);
   return result;

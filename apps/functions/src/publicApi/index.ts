@@ -19,7 +19,8 @@ import { calendarRouter } from './routes/calendar';
 import { contactRouter } from './routes/contact';
 import { coursesRouter } from './routes/courses';
 import { resultsRouter } from './routes/stubs';
-import { imgixPrivateToken, isPublicPageRead, pageCors, pageRouter } from './routes/page';
+import { isPublicPageRead, pageCors, pageRouter } from './routes/page';
+import { imgixPrivateToken } from '../_storage/imgix-sign';
 import { aliasRouter } from './routes/alias';
 import { galleryRouter } from './routes/gallery';
 import {

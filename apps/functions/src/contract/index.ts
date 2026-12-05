@@ -1,6 +1,5 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
-import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
@@ -9,7 +8,7 @@ import { ContractCollection, ContractDocumentCollection, ContractDocumentRef, Co
 import { getTodayStr } from '@okr/shared-util-core';
 
 import { emitEvent } from '../workflow/emit';
-import { IMGIX_PRIVATE_HOST, signImgixUrl } from '../_storage/imgix-sign';
+import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage/imgix-sign';
 import { privateBucket } from '../_storage/private-bucket';
 import { planContractScan, scanEventTarget } from './contract-scan';
 import {
@@ -21,7 +20,6 @@ import { loadViewer, loadWritableContract } from './caller';
 const REGION = 'europe-west6';
 const CALLABLE = { region: REGION, enforceAppCheck: true, cors: true } as const;
 /** Secure-URL token of the private imgix source (reads only the private bucket). */
-const imgixPrivateToken = defineSecret('IMGIX_PRIVATE_TOKEN');
 const URL_TTL_MS = 10 * 60 * 1000;
 const UPLOAD_TTL_MS = 15 * 60 * 1000;
 const DOC_ROLES = ['contract', 'annex', 'amendment', 'correspondence', 'other'];

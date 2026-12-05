@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { logger } from 'firebase-functions/v2';
-import { defineSecret } from 'firebase-functions/params';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { FieldValue, Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
 
@@ -12,7 +11,7 @@ import {
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import { acceptRecord, findGuestLink, guestChangeRecord, guestLinkState, likeKey, parseParentKey, reactionKey } from '@okr/travel-journal-util';
 
-import { IMGIX_PRIVATE_HOST, signImgixUrl } from '../_storage/imgix-sign';
+import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage/imgix-sign';
 import { privateBucket } from '../_storage/private-bucket';
 import { tenantLinks } from '../calendar/deliver';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
@@ -27,7 +26,6 @@ import { checkNotice } from './notify.logic';
 import { NoticeTooSoon, previewNotice, sendNotice } from './notify';
 
 const REGION = 'europe-west6';
-const imgixPrivateToken = defineSecret('IMGIX_PRIVATE_TOKEN');
 /** europe-west6 has no CPU quota left (memory «functions deploy CPU quota»): small and few instances. */
 const SMALL = { region: REGION, cpu: 'gcf_gen1' as const, memory: '256MiB' as const, maxInstances: 2 };
 

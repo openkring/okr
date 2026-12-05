@@ -1,19 +1,17 @@
 import { onCall, CallableRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
-import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { DocumentCollection, FolderCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication, getCallerTenantId } from '@okr/shared-util-functions';
 
-import { IMGIX_PRIVATE_HOST, signImgixUrl } from '../_storage/imgix-sign';
+import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage/imgix-sign';
 import { privateBucket } from '../_storage/private-bucket';
 import { getJoinedMemberIds, matrixAdminToken, requireUserPersonKey, serverHostname } from '../matrix-simple/shared';
 import { Audience, audienceOf, MAX_FOLDER_DEPTH, missingAncestors } from './video-audience.util';
 import { albumFolderKeyOfPath, contentDisposition, isSafeDocId, MP4_PARAMS, POSTER_PARAMS, validVideoKeys, videoAccessPath, windowExpiry } from './video-sign.util';
 
 const CF_NAME = 'signVideoUrls';
-const imgixPrivateToken = defineSecret('IMGIX_PRIVATE_TOKEN');
 
 export interface SignedVideo {
   key: string;

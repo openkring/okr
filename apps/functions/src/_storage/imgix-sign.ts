@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
+import { defineSecret } from 'firebase-functions/params';
 
 /** The private imgix source (spec 1.74): reads only the private bucket, accepts only signed URLs. */
 export const IMGIX_PRIVATE_HOST = 'bkaiser-private.imgix.net';
+
+/** The signing token of the private imgix source — the one definition every signing function binds. */
+export const imgixPrivateToken = defineSecret('IMGIX_PRIVATE_TOKEN');
 
 /**
  * imgix Secure URL: `s = md5(token + path + '?' + query)` (bare path when there is no query),

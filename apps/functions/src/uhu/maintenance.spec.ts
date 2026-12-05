@@ -7,11 +7,19 @@ vi.mock('firebase-admin/firestore', () => ({
 vi.mock('firebase-admin/auth', () => ({ getAuth: vi.fn() }));
 vi.mock('firebase-functions/params', () => ({ defineSecret: (name: string) => ({ name, value: () => 'tok' }) }));
 vi.mock('../srv/push', () => ({ pushToPersons: vi.fn(async () => ({ recipients: 1, sent: 1, failed: 0 })) }));
+const bucket = vi.hoisted(() => ({ files: [] as { name: string; timeCreated: string }[], deleted: [] as string[] }));
+vi.mock('../_storage/private-bucket', () => ({
+  privateBucket: () => ({
+    getFiles: async (opts: { prefix: string }) => [bucket.files.filter((f) => f.name.startsWith(opts.prefix)).map((f) => ({
+      name: f.name, metadata: { timeCreated: f.timeCreated }, delete: async () => { bucket.deleted.push(f.name); },
+    }))],
+  }),
+}));
 
 import { getFirestore } from 'firebase-admin/firestore';
 import { pushToPersons } from '../srv/push';
 import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
-import { runUhuMaintenance } from './maintenance';
+import { reapUhuOrphanVideos, runUhuMaintenance } from './maintenance';
 
 // 2026-12-10 03:15 Zurich (02:15 UTC)
 const NOW = new Date('2026-12-10T02:15:00Z');
@@ -31,6 +39,12 @@ describe('runUhuMaintenance', () => {
     };
     vi.mocked(getFirestore).mockReturnValue(fakeDb(store));
     vi.mocked(pushToPersons).mockClear();
+    bucket.files = [];
+    bucket.deleted = [];
+  });
+
+  it('reports every counter of the night, the reaped videos included', async () => {
+    expect(await runUhuMaintenance(NOW)).toEqual({ reminded: 0, expired: 0, closed: 0, published: 0, discarded: 0, reaped: 0, failed: 0 });
   });
 
   it('expires a request created 7 days ago', async () => {
@@ -163,6 +177,37 @@ describe('runUhuMaintenance', () => {
       store['uhu-rating-queue/q2'] = entryQueued('e1', 3, '20261201');
       expect(await runUhuMaintenance(NOW)).toMatchObject({ published: 0, discarded: 0 });
       expect(Object.keys(store).filter((k) => k.startsWith('uhu-rating-queue/'))).toHaveLength(2);
+    });
+  });
+
+  describe('orphan videos (phase B)', () => {
+    const path = (entry: string, n: number) => `uhu/library/${entry}/0f8fad5b-d9cb-469f-a165-7086772895${String(n).padStart(2, '0')}.mp4`;
+    const OLD = '2026-12-07T23:00:00Z'; // 51 h before NOW
+    const FRESH = '2026-12-09T12:00:00Z'; // 14 h before NOW
+    const libEntry = (videoDocumentKey: string, extra: Record<string, unknown> = {}) => ({ tenants: ['uhu'], state: 'published', isArchived: false, authorPersonKey: 'authP', videoDocumentKey, ...extra });
+
+    it('reaps an unreferenced upload older than 48 h', async () => {
+      store['uhu-library/e1'] = libEntry(path('e1', 1));
+      store['uhu-library/e3'] = libEntry(path('e3', 1), { isArchived: true });
+      bucket.files = [
+        { name: path('e1', 2), timeCreated: OLD },   // replaced / never saved
+        { name: path('e2', 1), timeCreated: OLD },   // entry missing
+        { name: path('e3', 1), timeCreated: OLD },   // entry archived
+      ];
+      expect(await runUhuMaintenance(NOW)).toMatchObject({ reaped: 3, failed: 0 });
+      expect(bucket.deleted.sort()).toEqual([path('e1', 2), path('e2', 1), path('e3', 1)].sort());
+    });
+
+    it('keeps a fresh upload and the referenced one', async () => {
+      store['uhu-library/e1'] = libEntry(path('e1', 1), { state: 'hidden' });
+      bucket.files = [
+        { name: path('e1', 1), timeCreated: OLD },     // referenced (also by a hidden entry)
+        { name: path('e1', 2), timeCreated: FRESH },   // the author may still be saving
+        { name: path('e9', 1), timeCreated: FRESH },
+        { name: 'uhu/library/stray.mp4', timeCreated: OLD },   // not <key>/<file>: never touched
+      ];
+      expect(await reapUhuOrphanVideos(NOW)).toBe(0);
+      expect(bucket.deleted).toEqual([]);
     });
   });
 });

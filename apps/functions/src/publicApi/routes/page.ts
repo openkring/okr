@@ -2,7 +2,6 @@ import { Request, Response } from 'express';
 import corsLib from 'cors';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { defineSecret } from 'firebase-functions/params';
 
 import type { DocumentLink } from '@okr/shared-models';
 import { DocumentCollection, FolderCollection } from '@okr/shared-models';
@@ -12,11 +11,10 @@ import { learningTabOf, parseTopics, type LearningTab, type PublicLearningItem, 
 import { isPublishedSection, setCacheHeaders } from '../utils';
 import { loadSectionPeople } from '../../website/group-people';
 import { getHtmlSanitizer } from '../sanitize';
-import { IMGIX_PRIVATE_HOST, signImgixUrl } from '../../_storage/imgix-sign';
+import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../../_storage/imgix-sign';
 import { albumFolderKeyOfPath, isSafeDocId, MP4_PARAMS, POSTER_PARAMS, windowExpiry } from '../../video/video-sign.util';
 
 /** Signs learning-room videos (private bucket) on the public page; mounted on `publicApi` in index.ts. */
-export const imgixPrivateToken = defineSecret('IMGIX_PRIVATE_TOKEN');
 
 /** Path prefix of the page route (mounted under the public API base). */
 export const PAGES_PATH = '/public/api/v1/pages/';

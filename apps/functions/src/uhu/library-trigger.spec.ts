@@ -4,11 +4,15 @@ vi.mock('firebase-admin/firestore', () => ({ getFirestore: vi.fn(), FieldValue: 
 vi.mock('firebase-admin/auth', () => ({ getAuth: vi.fn() }));
 vi.mock('firebase-functions/params', () => ({ defineSecret: (name: string) => ({ name, value: () => 'tok' }) }));
 vi.mock('../srv/push', () => ({ pushToPersons: vi.fn(async () => ({ recipients: 1, sent: 1, failed: 0 })) }));
+const deleted = vi.hoisted(() => [] as string[]);
+vi.mock('../_storage/private-bucket', () => ({
+  privateBucket: () => ({ file: (path: string) => ({ delete: async (opts: unknown) => { expect(opts).toEqual({ ignoreNotFound: true }); deleted.push(path); } }) }),
+}));
 
 import { getFirestore } from 'firebase-admin/firestore';
 import { pushToPersons } from '../srv/push';
 import { fakeDb, type Store } from '../credit/testing/credit-fake-db';
-import { handleUhuLibraryWritten } from './library-trigger';
+import { handleUhuLibraryWritten, uhuVideoToDelete } from './library-trigger';
 
 const snap = (data?: Record<string, unknown>) => ({ exists: data !== undefined, data: () => data });
 const write = (before: string | undefined, after: string | undefined) => handleUhuLibraryWritten({
@@ -27,6 +31,7 @@ describe('onUhuLibraryWritten', () => {
     };
     vi.mocked(getFirestore).mockReturnValue(fakeDb(store));
     vi.mocked(pushToPersons).mockClear();
+    deleted.length = 0;
   });
 
   it.each([['draft'], [undefined]])('pushes every moderator on a transition from %s into review, per tenant of the recipient', async (before) => {
@@ -48,5 +53,51 @@ describe('onUhuLibraryWritten', () => {
   it('never throws when a push fails', async () => {
     vi.mocked(pushToPersons).mockRejectedValue(new Error('fcm down'));
     await expect(write('draft', 'review')).resolves.toBeUndefined();
+  });
+
+  describe('uploaded video', () => {
+    const OLD = 'uhu/library/e1/0f8fad5b-d9cb-469f-a165-70867728950e.mp4';
+    const NEW = 'uhu/library/e1/1b4e28ba-2fa1-11d2-883f-0016d3cca427.webm';
+    const doc = (extra: Record<string, unknown> = {}) => ({ state: 'published', isArchived: false, videoDocumentKey: OLD, ...extra });
+    const change = (before?: Record<string, unknown>, after?: Record<string, unknown>) =>
+      handleUhuLibraryWritten({ params: { id: 'e1' }, data: { before: snap(before), after: snap(after) } } as never);
+
+    it('deletes the old file on replace', async () => {
+      await change(doc(), doc({ videoDocumentKey: NEW }));
+      await change(doc({ videoDocumentKey: NEW }), doc({ videoDocumentKey: '', videoUrl: 'https://youtu.be/x' }));
+      expect(deleted).toEqual([OLD, NEW]);
+    });
+
+    it('deletes on archive', async () => {
+      await change(doc(), doc({ isArchived: true }));
+      await change(doc({ state: 'hidden' }), doc({ state: 'hidden', isArchived: true }));
+      expect(deleted).toEqual([OLD, OLD]);
+    });
+
+    it('deletes when the doc is deleted', async () => {
+      await change(doc(), undefined);
+      expect(deleted).toEqual([OLD]);
+    });
+
+    it('keeps the file when hidden', async () => {
+      await change(doc(), doc({ state: 'hidden' }));
+      await change(doc({ state: 'draft' }), doc({ state: 'review' }));
+      await change(undefined, doc());
+      expect(deleted).toEqual([]);
+      expect(uhuVideoToDelete('e1', doc(), doc({ state: 'hidden' }))).toBeUndefined();
+    });
+
+    it('never deletes a path outside uhu/library/<id>/', async () => {
+      for (const path of ['uhu/library/e2/0f8fad5b-d9cb-469f-a165-70867728950e.mp4', 'tenant/scs/private/a.mp4', 'uhu/library/e1/../e2/a.mp4', 'uhu/library/e1/x.mp4']) {
+        await change(doc({ videoDocumentKey: path }), undefined);
+      }
+      expect(deleted).toEqual([]);
+    });
+
+    it('deletes the old file and still pushes on a transition into review', async () => {
+      await change(doc({ state: 'draft' }), doc({ state: 'review', videoDocumentKey: NEW }));
+      expect(deleted).toEqual([OLD]);
+      expect(pushToPersons).toHaveBeenCalled();
+    });
   });
 });

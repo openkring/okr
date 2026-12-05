@@ -90,4 +90,11 @@ describe('UHU rows', () => {
     expect(patch).toMatchObject({ authorPersonKey: '', authorName: 'Gelöschtes Mitglied #ab12cd34', isArchived: true });
     expect(patch).not.toHaveProperty('title');
   });
+  it('erasure clears videoDocumentKey and archives', () => {
+    const e = row('uhu-library');
+    const data: Record<string, unknown> = { tenants: ['uhu'], authorPersonKey: 'PK', authorName: 'Anna A.', state: 'published', isArchived: false, videoDocumentKey: 'uhu/library/e1/0f8fad5b-d9cb-469f-a165-70867728950e.mp4' };
+    const doc = { id: 'e1', get: (f: string) => data[f], data: () => data } as never;
+    const patch = anonymizePatch(e!, doc, CTX, 'Gelöschtes Mitglied #ab12cd34', '20261215120000');
+    expect(patch).toMatchObject({ isArchived: true, videoDocumentKey: '' });
+  });
 });

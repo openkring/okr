@@ -4,6 +4,7 @@ export { acceptUhuRequest } from './accept-request';
 export { thankUhuHelp } from './thank';
 export { rateUhuHelp, getUhuRequestState } from './rate';
 export { thankUhuEntry, rateUhuEntry, getUhuEntryState } from './library';
+export { prepareUhuEntryVideoUpload, signUhuEntryVideo } from './entry-video';
 export { moderateUhu } from './moderate';
 export { reviewUhuEntry } from './review';
 export { setUhuModerator, setUhuHelperPartner, listUhuModerators } from './moderators';

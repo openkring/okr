@@ -645,6 +645,8 @@ export const getUhuRequestState = uhu.getUhuRequestState;   // requester only: i
 export const thankUhuEntry = uhu.thankUhuEntry;   // library reader thanks an entry once: uhu-rated marker + thanksCount, push the author
 export const rateUhuEntry = uhu.rateUhuEntry;   // library reader rates an entry once: uhu-rated marker + anonymous uhu-rating-queue item (entryKey)
 export const getUhuEntryState = uhu.getUhuEntryState;   // library reader: has the caller rated / thanked the entry
+export const prepareUhuEntryVideoUpload = uhu.prepareUhuEntryVideoUpload;   // entry author: signed PUT (15 min, ≤ 200 MB) for a new uhu/library/<key>/<uuid>.<ext> in the private bucket
+export const signUhuEntryVideo = uhu.signUhuEntryVideo;   // signed imgix poster + MP4 of an entry's uploaded video (reader of a published entry, author, moderator)
 export const onUhuRequestWritten = uhu.onUhuRequestWritten;   // state change: push the other party, delete private/contact on declined/cancelled/expired/closed
 export const onUhuReportCreated = uhu.onUhuReportCreated;   // new report: push + mail the operator admins
 export const ensureUhuAdminHelpers = uhu.ensureUhuAdminHelpers;   // users/{uid}: default 2LS profile for a club admin (pause on role removal)
@@ -653,7 +655,7 @@ export const reviewUhuEntry = uhu.reviewUhuEntry;   // moderator: approve (publi
 export const setUhuModerator = uhu.setUhuModerator;   // operator only: set / delete roles.uhuModerator on the person's users doc
 export const setUhuHelperPartner = uhu.setUhuHelperPartner;   // operator only: partner mark on a helper (active partner only; '' clears)
 export const listUhuModerators = uhu.listUhuModerators;   // operator only: every user with roles.uhuModerator (name, club) — the users rules hide other clubs' users
-export const onUhuLibraryWritten = uhu.onUhuLibraryWritten;   // entry enters review: push every moderator
+export const onUhuLibraryWritten = uhu.onUhuLibraryWritten;   // entry enters review: push every moderator; delete a replaced / archived / deleted entry's video file
 export const moderateUhu = uhu.moderateUhu;   // moderator (operator or roles.uhuModerator): hide (archive; rating counters back; a library entry → state hidden) or dismiss a report
 
 // macOS file sync (spec 1.190): App Check token for the Node sync program, which has no reCAPTCHA
