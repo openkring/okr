@@ -322,7 +322,11 @@
     "line": "«{vault}» pour {target}, demandé par {requester}",
     "empty": "Aucune restauration en cours.",
     "banner": "Restauration en cours : {requester} souhaite que {target} retrouve l’accès à ce coffre.",
-    "requesterNewKeys": "La personne qui demande a de nouvelles clés. Compare son code de sécurité avec elle avant de valider."
+    "requesterNewKeys": "La personne qui demande a de nouvelles clés. Compare son code de sécurité avec elle avant de valider.",
+    "checking": "En cours de vérification : {names}",
+    "refusedFingerprint": "Ton approbation n'a pas été acceptée : le code de sécurité ne correspondait pas ou une case n'était pas cochée. Compare le code avec la personne et approuve à nouveau.",
+    "backupRenewed": "La clé de secours a été renouvelée entre-temps – fais une nouvelle demande.",
+    "renewing": "Le coffre est en cours de restauration et la clé de secours est renouvelée …"
   },
   "profile": {
     "intro": "Le coffre-fort garde tes mots de passe, notes et documents chiffrés. Seuls toi et les personnes avec qui tu partages un coffre-fort peuvent les lire.",

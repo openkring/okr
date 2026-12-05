@@ -243,7 +243,7 @@
     "notAdmin": "Solo las personas con derechos de administración pueden cambiar los fiduciarios.",
     "unchanged": "La nueva lista es igual a la actual. No hay nada que cambiar.",
     "changeOpen": "Ya hay un cambio de fiduciarios abierto. Complétalo o retíralo primero.",
-    "backupRenewed": "Mientras tanto, la clave de respaldo se ha renovado – vuelve a solicitar el cambio."
+    "backupRenewed": "Mientras tanto, la clave de respaldo se ha renovado – vuelve a solicitarlo."
   },
   "pending": {
     "bannerOne": "1 persona espera acceso a «{vault}».",
@@ -322,7 +322,11 @@
     "line": "«{vault}» para {target}, solicitado por {requester}",
     "empty": "No hay recuperaciones abiertas.",
     "banner": "Recuperación en curso: {requester} quiere que {target} recupere el acceso a esta caja fuerte.",
-    "requesterNewKeys": "La persona que lo pide tiene claves nuevas. Compara su código de seguridad con ella antes de aprobar."
+    "requesterNewKeys": "La persona que lo pide tiene claves nuevas. Compara su código de seguridad con ella antes de aprobar.",
+    "checking": "En revisión: {names}",
+    "refusedFingerprint": "Tu aprobación no se aceptó: el código de seguridad no coincidía o faltaba una marca. Compara el código con la persona y vuelve a aprobar.",
+    "backupRenewed": "Mientras tanto, la clave de respaldo se ha renovado – vuelve a solicitarlo.",
+    "renewing": "Se está restaurando la caja fuerte y renovando la clave de respaldo …"
   },
   "profile": {
     "intro": "La caja fuerte guarda tus contraseñas, notas y documentos cifrados. Solo tú y las personas con quienes compartes una caja fuerte pueden leerlos.",

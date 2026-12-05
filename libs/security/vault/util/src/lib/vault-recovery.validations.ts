@@ -46,7 +46,8 @@ export const vaultRecoveryRequestValidations = staticSuite((model: VaultRecovery
 
 /**
  * A trustee approves a recovery (§7.2 step 3): what the dialog shows, «Ich habe mit der Person gesprochen» and —
- * when the requester's keys are new (I6) — their fingerprint with «Ich habe den Code verglichen».
+ * for a personal vault and when the requester's keys are new (I6, F13) — their fingerprint with «Ich habe den Code
+ * verglichen».
  */
 export interface VaultRecoveryApproveFormModel {
   vaultName: string;
@@ -55,7 +56,7 @@ export interface VaultRecoveryApproveFormModel {
   /** a personal vault: the approval needs «Ich habe mit der Person gesprochen» */
   isPersonal: boolean;
   spokeInPerson: boolean;
-  /** the requester's keys are new (recoveryRequesterNewKeys): the fingerprint must be compared */
+  /** the requester's keys are new (recoveryRequesterNewKeys): the fingerprint must be compared (as for a personal vault) */
   requesterNewKeys: boolean;
   /** the fingerprint of the requester's keys the approval is bound to ('' when they have none) */
   requesterFingerprint: string;
@@ -75,7 +76,8 @@ export const vaultRecoveryApproveValidations = staticSuite((model: VaultRecovery
       enforce(model.spokeInPerson).equals(true);
     });
   });
-  omitWhen(!model.requesterNewKeys, () => {
+  // F13: the server checks one tick (spokeInPerson) against the shown fingerprint for both cases (§15.5)
+  omitWhen(!model.isPersonal && !model.requesterNewKeys, () => {
     test('compared', PFX + 'validation.confirmCompare', () => {
       enforce(model.compared).equals(true);
     });

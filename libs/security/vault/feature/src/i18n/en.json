@@ -243,7 +243,7 @@
     "notAdmin": "Only people with admin rights can change the trustees.",
     "unchanged": "The new list is the same as the current one. There is nothing to change.",
     "changeOpen": "A trustee change is already open. Complete or withdraw it first.",
-    "backupRenewed": "The backup key has been renewed in the meantime – please propose the change again."
+    "backupRenewed": "The backup key has been renewed in the meantime – please request it again."
   },
   "pending": {
     "bannerOne": "1 person is waiting for access to «{vault}».",
@@ -322,7 +322,11 @@
     "line": "«{vault}» for {target}, requested by {requester}",
     "empty": "No open recoveries.",
     "banner": "Recovery in progress: {requester} wants {target} to get access to this vault again.",
-    "requesterNewKeys": "The person asking has new keys. Compare their security code with them before you approve."
+    "requesterNewKeys": "The person asking has new keys. Compare their security code with them before you approve.",
+    "checking": "Being checked: {names}",
+    "refusedFingerprint": "Your approval was not accepted: the security code did not match or a tick was missing. Compare the code with the person and approve again.",
+    "backupRenewed": "The backup key has been renewed in the meantime – please request again.",
+    "renewing": "Restoring the vault and renewing the backup key …"
   },
   "profile": {
     "intro": "The vault keeps your passwords, notes and documents encrypted. Only you and the people you share a vault with can read them.",

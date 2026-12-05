@@ -54,5 +54,13 @@ export class VaultRefusal extends Error {
   }
 }
 
+/** Maps a refusal message of the `vault` callable to its error kind; anything else is rethrown as it is. */
+export function mapOpRefusal(e: unknown, map: Record<string, VaultError>): never {
+  const message = (e as { message?: unknown } | null)?.message;
+  const kind = typeof message === 'string' ? map[message] : undefined;
+  if (kind) throw new VaultRefusal(kind);
+  throw e;
+}
+
 /** A lock (or another person's sign-in) overtook a running flow: its result is thrown away, no error shown. */
 export class VaultSuperseded extends Error {}

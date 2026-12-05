@@ -394,6 +394,17 @@ describe('VaultService §15 data access', () => {
     expect(callable).toHaveBeenCalledWith(expect.objectContaining({ op: 'replaceBackupKey', dealerSignature: 'ds', changeKey: 'c1' }));
   });
 
+  it('the retired recoveryShare op has no client method any more (F4): recovery completes through replaceBackupKey', async () => {
+    callable.mockResolvedValue({ data: { ok: true, vaults: 1 } });
+    const { service } = makeService();
+    expect('writeRecoveredShare' in service).toBe(false);
+    await service.replaceBackupKey({
+      newBackupKey: { backupKeyId: 'k', publicKey: {}, threshold: 2, trusteePersonKeys: ['a', 'b'] }, trusteeShares: {}, recoveryShares: {}, proof: 'p', dealerSignature: 'ds',
+      recovery: { recoveryKey: 'r1', share: share() },
+    });
+    expect(callable).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'replaceBackupKey', recovery: expect.objectContaining({ recoveryKey: 'r1' }) }));
+  });
+
   it('proposeTrusteeChange calls the op and returns the key', async () => {
     callable.mockResolvedValue({ data: { changeKey: 'c9' } });
     const { service } = makeService();

@@ -5,7 +5,11 @@ import { BehaviorSubject, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 /** When set, every decryptItem waits for this promise first (to hold a decryption «in flight»). */
-const gate = vi.hoisted(() => ({ decrypt: undefined as Promise<void> | undefined, openTrusteeShare: 0, grantRecoveryShare: 0, backupChecks: 0 }));
+const gate = vi.hoisted(() => ({
+  decrypt: undefined as Promise<void> | undefined, openTrusteeShare: 0, grantRecoveryShare: 0, backupChecks: 0, openRecoveryApproval: 0,
+  /** the recovery shares each replaceBackupKeyWith call got: vault → granterKeysReplaced */
+  replaceWith: [] as Record<string, boolean | undefined>[],
+}));
 vi.mock('@okr/security-vault-util', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@okr/security-vault-util')>();
   return {
@@ -21,6 +25,14 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
     grantRecoveryShare: async (...a: Parameters<typeof actual.grantRecoveryShare>) => {
       gate.grantRecoveryShare++;
       return actual.grantRecoveryShare(...a);
+    },
+    openRecoveryApproval: async (...a: Parameters<typeof actual.openRecoveryApproval>) => {
+      gate.openRecoveryApproval++;
+      return actual.openRecoveryApproval(...a);
+    },
+    replaceBackupKeyWith: async (...a: Parameters<typeof actual.replaceBackupKeyWith>) => {
+      gate.replaceWith.push(Object.fromEntries(a[0].recoveryShares.map((x) => [x.vaultDocKey, x.granterKeysReplaced])));
+      return actual.replaceBackupKeyWith(...a);
     },
   };
 });
@@ -42,7 +54,7 @@ vi.mock('./vault-backup', async (importOriginal) => {
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { getState } from '@ngrx/signals';
-import { type AukWrap, UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultItemModel, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultShareModel } from '@okr/shared-models';
+import { type AukWrap, UserKeysModel, VAULT_RECOVERY_SHARE_ID, VaultItemModel, VaultModel, VaultRecoveryModel, type RecoveryApproval, type TrusteeShareModel, type VaultBackupKeyModel, type VaultPreviousKey, type VaultShareModel } from '@okr/shared-models';
 import {
   PasskeyPrfService, UserKeysService, VaultEpochConflictError, VaultItemsChangedError, VaultService, type VaultBackupKeyReplacement, type VaultItemDoc, type VaultRecoveryDoc, type VaultRotation,
   type VaultTrusteeChangeDoc,
@@ -52,7 +64,7 @@ import {
   openRecoveryApproval, openTrusteeShare, releaseShareTo, sealKeyset, unwrapAukWithRecovery, generateRecoveryCode, vaultAad, vaultConfirmValidations, wrapAukWithPassword, wrapAukWithPrf, wrapTo, type UnlockedKeyset, type VaultItemPayload, type VaultRecoveryApproveFormModel, type VaultTrusteeChangeApproveFormModel,
 } from '@okr/security-vault-util';
 
-import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, VaultStore } from './vault.store';
+import { readAutoLockMinutes, VAULT_LOCKED_ROLE, vaultAutoLockStorageKey, vaultBackupRenewedStorageKey, VaultStore } from './vault.store';
 
 const TENANT = 'scs';
 const ME = 'p1';
@@ -148,7 +160,6 @@ async function setup(f: Fixture, opts: { readItemFromServer?: () => Promise<Vaul
     createRecovery: vi.fn(async () => 'r-new'),
     appendApproval: vi.fn<(requestKey: string, approval: RecoveryApproval) => Promise<void>>(async () => undefined),
     cancelRecovery: vi.fn(async () => undefined),
-    writeRecoveredShare: vi.fn<(recoveryKey: string, share: VaultShareModel) => Promise<{ ok: true }>>(async () => ({ ok: true })),
     replaceBackupKey: vi.fn<(r: VaultBackupKeyReplacement) => Promise<{ ok: true; vaults: number }>>(async () => ({ ok: true as const, vaults: 0 })),
     trusteeChanges: vi.fn(() => of([] as VaultTrusteeChangeDoc[])),
     readTrusteeChange: vi.fn(async (): Promise<VaultTrusteeChangeDoc | null> => null),
@@ -1099,6 +1110,17 @@ describe('VaultStore', () => {
     const DEALT_AT = '20261201000000';
     /** a key replacement after both */
     const REPLACED_AT = '20261203000000';
+    /** when the trigger accepted an approval (§15.5) */
+    const CHECKED = '20261204130000';
+    const checked = (as: RecoveryApproval[]) => as.map((a) => ({ ...a, checkedAt: CHECKED }));
+    /** what the one replaceBackupKey call delivered to the recovery's target (§15.3) */
+    const recovered = (t: Awaited<ReturnType<typeof setup>>) => {
+      const r = t.vaultService.replaceBackupKey.mock.calls[0][0].recovery;
+      if (!r) throw new Error('replaceBackupKey was not called for a recovery');
+      return r;
+    };
+    /** the safety number of a person in the world (what an approve dialog shows) */
+    const fpOf = (w: { registry: Record<string, UserKeysModel> }, pk: string) => fingerprint(pk, w.registry[pk].identityPublicKey, w.registry[pk].signingPublicKey);
 
     /** another person with account keys */
     async function person(personKey: string) {
@@ -1149,6 +1171,7 @@ describe('VaultStore', () => {
       t.vaultService.myTrusteeShare.mockImplementation(async () => w.material.trusteeShares[ME]);
       t.vaultService.readVault.mockImplementation(async (vk?: string) => (vk === 'v9' ? w.personal : f.vault) as VaultModel);
       t.vaultService.recoveryShareStrict.mockResolvedValue(w.recoveryShare);
+      t.vaultService.tenantVaultsStrict.mockResolvedValue([w.personal]);
       gate.backupChecks = 0;
       gate.grantRecoveryShare = 0;
       await t.store.unlockWithPassword(PASSWORD);
@@ -1177,7 +1200,7 @@ describe('VaultStore', () => {
       expect(t.store.lastError()).toBe('spokeInPerson');
       expect(t.vaultService.appendApproval).not.toHaveBeenCalled();
 
-      expect(await t.store.approveRecovery('r1', true)).toBe(true);
+      expect(await t.store.approveRecovery('r1', true, true, await fpOf(w, 'p2'))).toBe(true);
       expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
       const [key, approval] = t.vaultService.appendApproval.mock.calls[0];
       expect([key, approval.trusteePersonKey]).toEqual(['r1', ME]);
@@ -1239,10 +1262,10 @@ describe('VaultStore', () => {
     it('complete with two approvals: exactly one share for the target, and the backup key is forgotten', async () => {
       const f = await fixture();
       const w = await world(f, 3); // my own part + two approvals
-      const approvals = await Promise.all(['p3', 'p4'].map((k) => releaseShareTo({
+      const approvals = checked(await Promise.all(['p3', 'p4'].map((k) => releaseShareTo({
         myShare: w.material.trusteeShares[k], me: w.keyByPerson[k].keyset, myPersonKey: k, requester: f.keyset.publicKeys,
         dealerSigningKey: w.keyByPerson['p2'].keyset.publicKeys.signing, tenantId: TENANT, requestKey: 'r1',
-      })));
+      }))));
       const t = await ready(f, w);
       const before = t.store.heldSecrets();
 
@@ -1250,12 +1273,12 @@ describe('VaultStore', () => {
       t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals.slice(0, 1)));
       expect(await t.store.completeRecovery('r1')).toBe(false);
       expect(t.store.lastError()).toBe('notEnoughApprovals');
-      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+      expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
 
       t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
       expect(await t.store.completeRecovery('r1')).toBe(true);
-      expect(t.vaultService.writeRecoveredShare).toHaveBeenCalledTimes(1);
-      const [recoveryKey, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
+      expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+      const { recoveryKey, share } = recovered(t);
       expect(recoveryKey).toBe('r1');
       // the target opens it: the vault key, signed by me, at the vault's epoch
       const opened = await openShare({
@@ -1283,11 +1306,12 @@ describe('VaultStore', () => {
     });
 
     /** Two approvals (p3, p4) of `r1` for me; `dealerSigningKey` defaults to p2's original key. */
-    function approvalsFor(f: Fixture, w: Awaited<ReturnType<typeof world>>, dealer?: UnlockedKeyset) {
-      return Promise.all(['p3', 'p4'].map((k) => releaseShareTo({
+    async function approvalsFor(f: Fixture, w: Awaited<ReturnType<typeof world>>, dealer?: UnlockedKeyset, accepted = true) {
+      const as = await Promise.all(['p3', 'p4'].map((k) => releaseShareTo({
         myShare: w.material.trusteeShares[k], me: w.keyByPerson[k].keyset, myPersonKey: k, requester: f.keyset.publicKeys,
         dealerSigningKey: (dealer ?? w.keyByPerson['p2'].keyset).publicKeys.signing, tenantId: TENANT, requestKey: 'r1', dealerKeysReplaced: !!dealer,
       })));
+      return accepted ? checked(as) : as;
     }
 
     /** `who` sets up new account keys; `at` is their keysReplacedAt ('' = not recorded). */
@@ -1318,13 +1342,13 @@ describe('VaultStore', () => {
       await replaceKeys(w, OWNER, '');
       expect(await t.store.completeRecovery('r1')).toBe(false);
       expect(t.store.lastError()).toBe('broken');
-      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+      expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
 
       // replaced after the vault existed: the share's key is confirmed by the item and goes to the NEW keys
       const owner = await replaceKeys(w, OWNER, REPLACED_AT);
       expect(await t.store.completeRecovery('r1')).toBe(true);
       expect(t.vaultService.itemsStrict).not.toHaveBeenCalledWith('v9');
-      const [, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
+      const { share } = recovered(t);
       const opened = await openShare({
         share, me: owner.keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
       });
@@ -1351,20 +1375,20 @@ describe('VaultStore', () => {
 
       expect(await t.store.completeRecovery('r1')).toBe(false);
       expect(t.store.lastError()).toBe('broken');
-      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+      expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
 
       // the items cannot be read: nothing confirms the key either
       t.vaultService.recoveryShareStrict.mockResolvedValue(w.recoveryShare);
       t.vaultService.itemsStrict.mockRejectedValue(new Error('permission-denied'));
       expect(await t.store.completeRecovery('r1')).toBe(false);
       expect(t.store.lastError()).toBe('broken');
-      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+      expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
 
       // the real share, confirmed by the item: completes
       t.vaultService.itemsStrict.mockImplementation(async (vk: string) => (vk === 'v9' ? [item] : []));
       expect(await t.store.completeRecovery('r1')).toBe(true);
       expect(t.vaultService.itemsStrict).toHaveBeenCalledWith('v9');
-      expect(t.vaultService.writeRecoveredShare).toHaveBeenCalledTimes(1);
+      expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
     });
 
     it('R28(b): the dealer replaced their keys after dealing — approving and completing still work', async () => {
@@ -1375,13 +1399,13 @@ describe('VaultStore', () => {
 
       // my own approval of p3's request releases my part although the dealer's signature no longer checks
       t.vaultService.readRecovery.mockResolvedValue({ ...w.recovery('p3'), okey: 'r2' });
-      expect(await t.store.approveRecovery('r2', true)).toBe(true);
+      expect(await t.store.approveRecovery('r2', true, true, await fpOf(w, 'p3'))).toBe(true);
       expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
 
       const approvals = await approvalsFor(f, w, dealer.keyset);
       t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
       expect(await t.store.completeRecovery('r1')).toBe(true);
-      const [, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
+      const { share } = recovered(t);
       const opened = await openShare({
         share, me: w.keyByPerson[OWNER].keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
       });
@@ -1407,14 +1431,211 @@ describe('VaultStore', () => {
 
       expect(await t.store.completeRecovery('r1')).toBe(false);
       expect(t.store.lastError()).toBe('broken');
-      expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+      expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+    });
+
+    describe('recovery with renewal and server-checked approvals (§15.3, §15.5)', () => {
+      const RENEWED = vaultBackupRenewedStorageKey('r1');
+      const opRefusal = (message: string) => Object.assign(new Error(message), { code: 'functions/failed-precondition' });
+
+      it('complete renews the backup key and closes the request in one call', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3);
+        const chain = [{ readCiphertext: 'older-key', update: { ciphertext: 'c', iv: 'i' } }] as unknown as VaultPreviousKey[];
+        w.recoveryShare.previousKeys = chain;
+        const approvals = await approvalsFor(f, w);
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+
+        expect(await t.store.completeRecovery('r1')).toBe(true);
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+        const [r] = t.vaultService.replaceBackupKey.mock.calls[0];
+        expect(r.recovery?.recoveryKey).toBe('r1');
+        expect(r.changeKey).toBeUndefined();
+        // the same trustees and threshold, a new key
+        expect(r.newBackupKey.trusteePersonKeys).toEqual(w.backup.trusteePersonKeys);
+        expect(r.newBackupKey.threshold).toBe(3);
+        expect(r.newBackupKey.backupKeyId).not.toBe(w.backup.backupKeyId);
+        expect(Object.keys(r.trusteeShares).sort()).toEqual([...w.backup.trusteePersonKeys].sort());
+        expect(Object.keys(r.recoveryShares)).toEqual(['v9']);
+        expect(r.dealerSignature).not.toBe('');
+        // the target's share carries the `_recovery` share's chain of earlier keys and opens to the vault key
+        const { share } = recovered(t);
+        expect(share.previousKeys).toEqual(chain);
+        const opened = await openShare({
+          share, me: w.keyByPerson[OWNER].keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
+        });
+        expect([...opened]).toEqual([...w.vaultKey]);
+        expect(JSON.stringify(getState(t.store))).not.toMatch(/"d":|"k":/);
+      });
+
+      it('complete ignores unchecked approvals', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        const approvals = await approvalsFor(f, w, undefined, false); // not (yet) accepted by the trigger
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+        gate.openRecoveryApproval = 0;
+
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('notEnoughApprovals');
+        expect(gate.openRecoveryApproval).toBe(0);
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+      });
+
+      it('a failed renewal leaves the request open and resumeRecoveries retries it on the next unlock', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3);
+        const rec = w.recovery(ME, await approvalsFor(f, w));
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(rec);
+        t.vaultService.tenantRecoveries.mockReturnValue(of([rec]));
+        t.vaultService.replaceBackupKey.mockRejectedValueOnce(Object.assign(new Error('deadline-exceeded'), { code: 'functions/deadline-exceeded' }));
+
+        await t.store.resumeRecoveries();
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+        expect(t.vaultService.cancelRecovery).not.toHaveBeenCalled();
+        expect(localStorage.getItem(RENEWED)).toBeNull();
+        // once per session
+        await t.store.resumeRecoveries();
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+
+        t.store.lock();
+        expect(await t.store.unlockWithPassword(PASSWORD)).toBe(true);
+        await vi.waitFor(() => expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(2));
+        expect(t.vaultService.replaceBackupKey.mock.calls[1][0].recovery?.recoveryKey).toBe('r1');
+      });
+
+      it('complete stops with backupRenewed when backup.updatedAt is after the request\'s createdAt', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3);
+        const rec = w.recovery(ME, await approvalsFor(f, w));
+        w.backup.updatedAt = '20261204120001'; // one second after the request
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(rec);
+        gate.openRecoveryApproval = 0;
+        gate.openTrusteeShare = 0;
+
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('backupRenewed');
+        expect(gate.openRecoveryApproval).toBe(0);
+        expect(gate.openTrusteeShare).toBe(0);
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+        localStorage.removeItem(RENEWED);
+      });
+
+      it('an op refusal «proof does not verify» maps to backupRenewed', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3);
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, await approvalsFor(f, w)));
+        t.vaultService.replaceBackupKey.mockRejectedValueOnce(Object.assign(new Error('proof does not verify'), { code: 'functions/permission-denied' }));
+
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('backupRenewed');
+        localStorage.removeItem(RENEWED);
+      });
+
+      it('backupRenewed is remembered per request and not retried on the next unlock', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3);
+        const rec = w.recovery(ME, await approvalsFor(f, w));
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(rec);
+        t.vaultService.tenantRecoveries.mockReturnValue(of([rec]));
+        t.vaultService.replaceBackupKey.mockRejectedValueOnce(opRefusal('backup key changed meanwhile'));
+
+        await t.store.resumeRecoveries();
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+        expect(t.store.lastError()).toBe('backupRenewed');
+        expect(localStorage.getItem(RENEWED)).not.toBeNull();
+
+        // a re-created store (a reload): unlocks, resumes, and leaves this request alone
+        const t2 = await ready(f, w);
+        t2.vaultService.readRecovery.mockResolvedValue(rec);
+        t2.vaultService.tenantRecoveries.mockReturnValue(of([rec]));
+        await t2.store.resumeRecoveries();
+        t2.store.lock();
+        await t2.store.unlockWithPassword(PASSWORD);
+        await t2.store.resumeRecoveries();
+        expect(t2.vaultService.replaceBackupKey).not.toHaveBeenCalled();
+        expect(t2.store.lastError()).toBeUndefined();
+        localStorage.removeItem(RENEWED);
+      });
+
+      it('approve on a personal vault sends spokeInPerson and the shown fingerprint', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery('p2'));
+        const fp = await fpOf(w, 'p2');
+
+        // spoken, but the code not compared: refused on the device, nothing written
+        expect(await t.store.approveRecovery('r1', true, false, fp)).toBe(false);
+        expect(t.store.lastError()).toBe('noFingerprint');
+        expect(t.vaultService.appendApproval).not.toHaveBeenCalled();
+
+        expect(await t.store.approveRecovery('r1', true, true, fp)).toBe(true);
+        const [, approval] = t.vaultService.appendApproval.mock.calls[0];
+        expect(approval.spokeInPerson).toBe(true);
+        expect(approval.shownFingerprint).toBe(fp);
+        expect(approval.checkedAt).toBeUndefined();
+      });
+
+      it('approve on an office vault with old keys still sends both fields', async () => {
+        const f = await fixture();
+        const w = await world(f, 2);
+        const office = Object.assign(new VaultModel(TENANT), { ...w.personal, ownerKind: 'responsibility', ownerKey: 'resp1', name: 'Kasse' });
+        const t = await ready(f, w);
+        t.vaultService.readVault.mockImplementation(async (vk?: string) => (vk === 'v9' ? office : f.vault) as VaultModel);
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery('p2'));
+        const fp = await fpOf(w, 'p2');
+
+        expect(await t.store.approveRecovery('r1', false, false, fp)).toBe(true);
+        const [, approval] = t.vaultService.appendApproval.mock.calls[0];
+        expect(approval.spokeInPerson).toBe(false);
+        expect(approval.shownFingerprint).toBe(fp);
+      });
+
+      it('a _recovery share of another vault with a replaced-keys granter is passed with granterKeysReplaced', async () => {
+        localStorage.removeItem(RENEWED);
+        const f = await fixture();
+        const w = await world(f, 3);
+        const p7 = await person('p7');
+        w.registry['p7'] = p7.keys;
+        const office = Object.assign(new VaultModel(TENANT), {
+          okey: 'v8', ownerKind: 'responsibility', ownerKey: 'resp1', createdBy: 'p7', keyEpoch: 1, memberPersonKeys: ['p7'], hasRecoveryShare: true, name: 'Kasse', createdAt: DEALT_AT,
+        });
+        // p7 sealed v8's `_recovery` share with their old keys, then replaced them (the function stamped keysReplacedAt)
+        const officeShare = await grantRecoveryShare({
+          vaultKey: createVaultKey(), granter: p7.keyset, granterPersonKey: 'p7', tenantId: TENANT, vaultDocKey: 'v8', keyEpoch: 1,
+          backupPublicKey: w.material.publicKey, backupKeyId: w.material.backupKeyId,
+        });
+        await replaceKeys(w, 'p7', REPLACED_AT);
+        const t = await ready(f, w);
+        t.vaultService.tenantVaultsStrict.mockResolvedValue([w.personal, office]);
+        t.vaultService.recoveryShareStrict.mockImplementation(async (vk?: string) => (vk === 'v8' ? officeShare : w.recoveryShare));
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, await approvalsFor(f, w)));
+        gate.replaceWith = [];
+
+        expect(await t.store.completeRecovery('r1')).toBe(true);
+        expect(gate.replaceWith).toEqual([{ v9: false, v8: true }]);
+        const [r] = t.vaultService.replaceBackupKey.mock.calls[0];
+        expect(Object.keys(r.recoveryShares).sort()).toEqual(['v8', 'v9']);
+        expect(r.recovery?.recoveryKey).toBe('r1');
+      });
     });
 
     describe('backup key trust (§15.1)', () => {
       const asAdmin = (t: Awaited<ReturnType<typeof setup>>) => t.currentUser.set({ personKey: ME, roles: { admin: true } });
       /**
-       * Two readers of the backup key run after the unlock: the trustee-change watch (§15.2) and the after-open
-       * addRecoveryShareFor. The trust alone does not prove the wrap path ran — the watch may have set it first. Wait
+       * Three readers of the backup key run after the unlock: the trustee-change watch (§15.2), resumeRecoveries
+       * (§15.3) and the after-open addRecoveryShareFor. The trust alone does not prove the wrap path ran — the watch may have set it first. Wait
        * until both reads are checked, then one macrotask: addRecoveryShareFor has no await between its read and
        * grantRecoveryShare, so it has decided by then.
        */
@@ -1577,7 +1798,7 @@ describe('VaultStore', () => {
         const t = await ready(f, w);
         t.vaultService.readRecovery.mockResolvedValue(w.recovery('p2'));
 
-        expect(await t.store.approveRecovery('r1', true)).toBe(true);
+        expect(await t.store.approveRecovery('r1', true, true, await fpOf(w, 'p2'))).toBe(true);
         expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
       });
 
@@ -1598,12 +1819,12 @@ describe('VaultStore', () => {
         w.backup.publicKey = other.publicKey;
         expect(await t.store.completeRecovery('r1')).toBe(false);
         expect(t.store.lastError()).toBe('broken');
-        expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+        expect(t.vaultService.replaceBackupKey).not.toHaveBeenCalled();
 
         w.backup.publicKey = realPublicKey;
         expect(await t.store.completeRecovery('r1')).toBe(true);
-        expect(t.vaultService.writeRecoveredShare).toHaveBeenCalledTimes(1);
-        const [, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
+        expect(t.vaultService.replaceBackupKey).toHaveBeenCalledTimes(1);
+        const { share } = recovered(t);
         const opened = await openShare({
           share, me: w.keyByPerson[OWNER].keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
         });

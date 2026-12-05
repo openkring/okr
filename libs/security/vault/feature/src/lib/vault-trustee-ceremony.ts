@@ -7,7 +7,7 @@ import {
 } from '@okr/security-vault-util';
 
 import { keysOf, myBackupKey, publicKeysOf, strict, type VaultBackupContext } from './vault-backup';
-import { VaultRefusal } from './vault-error';
+import { mapOpRefusal, VaultRefusal } from './vault-error';
 import type { VaultError } from './vault.store';
 
 /**
@@ -31,14 +31,6 @@ async function openChange(ctx: VaultBackupContext, changeKey: string): Promise<V
   ctx.check();
   if (!change || !trusteeChangeIsOpen(change, ctx.now())) throw new VaultRefusal('recoveryClosed');
   return change;
-}
-
-/** Maps a refusal message of the `vault` callable to its error kind; anything else is rethrown as it is. */
-function mapOpRefusal(e: unknown, map: Record<string, VaultError>): never {
-  const message = (e as { message?: unknown } | null)?.message;
-  const kind = typeof message === 'string' ? map[message] : undefined;
-  if (kind) throw new VaultRefusal(kind);
-  throw e;
 }
 
 const PROPOSE_REFUSALS: Record<string, VaultError> = {

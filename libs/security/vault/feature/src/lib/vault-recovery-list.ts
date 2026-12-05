@@ -16,12 +16,21 @@ interface RecoveryRow {
   canComplete: boolean;
   /** I6: the requester's keys are new — marked red, the approval asks for the fingerprint */
   newKeys: boolean;
+  /** §15.5: approvals the server has not checked yet («wird geprüft»), '' = none */
+  checking: string;
+  /** §15.5: the trigger removed my approval (another code or a tick missing) — I may approve again */
+  refused: boolean;
+  /** F12: my request whose backup key was renewed meanwhile — never completed, ask again */
+  renewed: boolean;
+  /** §15.3: this device is completing it and renewing the backup key */
+  renewing: boolean;
 }
 
 /**
  * The trustee view of recoveries (§7.2): «Tresor wiederherstellen» and every open request of the tenant,
- * with «Freigeben» (another trustee's request), «Abschliessen» (my request with enough approvals) and
- * «Zurückziehen» (my request). Shows nothing to anyone who is no trustee. Needs an unlocked vault.
+ * with «Freigeben» (another trustee's request), «Abschliessen» (my request with enough server-checked approvals,
+ * §15.5; unchecked ones show as «wird geprüft») and «Zurückziehen» (my request). A request whose backup key was renewed
+ * meanwhile (F12) says so and is not completed. Shows nothing to anyone who is no trustee. Needs an unlocked vault.
  */
 @Component({
   selector: 'okr-vault-recovery-list',
@@ -46,8 +55,20 @@ interface RecoveryRow {
             <ion-label class="ion-text-wrap">
               <h3>{{ r.text }}</h3>
               <ion-note>{{ r.approvals }}</ion-note>
+              @if (r.checking) {
+                <p>{{ r.checking }}</p>
+              }
               @if (r.newKeys) {
                 <p>{{ i18n.recovery_requesterNewKeys() }}</p>
+              }
+              @if (r.refused) {
+                <p>{{ i18n.recovery_refusedFingerprint() }}</p>
+              }
+              @if (r.renewed) {
+                <p>{{ i18n.recovery_backupRenewed() }}</p>
+              }
+              @if (r.renewing) {
+                <p>{{ i18n.recovery_renewing() }}</p>
               }
             </ion-label>
             @if (r.canApprove) {
@@ -83,9 +104,13 @@ export class VaultRecoveryList implements OnInit {
     const vaults = this.store.tenantVaults();
     const i18n = this.store.i18n;
     const newKeys = this.store.newKeyRequests();
+    const refused = this.store.refusedApprovals();
+    const renewed = this.store.renewedRecoveries();
+    const renewing = this.store.renewingRecovery();
     return this.store.trusteeRecoveries().filter((r) => recoveryIsOpen(r, now)).map((r) => {
       const n = this.store.approvalCount(r);
       const mine = r.requestedBy === me;
+      const unchecked = this.store.uncheckedApprovers(r).map((k) => this.store.personName(k));
       const vault = vaults.find((v) => v.okey === r.vaultKey)?.name ?? r.vaultKey;
       return {
         key: r.okey,
@@ -94,8 +119,12 @@ export class VaultRecoveryList implements OnInit {
         approvals: fill(i18n.recovery_approvals(), { n: String(Math.min(n + 1, t)), t: String(t) }),
         mine,
         canApprove: !mine && !(r.approvals ?? []).some((a) => a.trusteePersonKey === me),
-        canComplete: mine && n >= t - 1,
+        canComplete: mine && n >= t - 1 && renewed[r.okey] !== true,
         newKeys: newKeys[r.okey] === true,
+        checking: unchecked.length > 0 ? fill(i18n.recovery_checking(), { names: unchecked.join(', ') }) : '',
+        refused: refused[r.okey] === true,
+        renewed: mine && renewed[r.okey] === true,
+        renewing: renewing === r.okey,
       };
     });
   });

@@ -2,7 +2,7 @@ import { computed, effect, inject, untracked } from '@angular/core';
 import { ModalController, ToastController } from '@ionic/angular';
 import type { ModalOptions } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
-import type { Subscription } from 'rxjs';
+import { firstValueFrom, type Subscription } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
@@ -15,7 +15,7 @@ import {
 } from '@okr/security-vault-data-access';
 import {
   clampAutoLockMinutes, confirmNeedsFingerprint, keysReplacedSince, officeVaultKey, personalVaultKey, recoveryRequesterNewKeys, shareGranterAllowed, shareGranterNeedsTrustees, vaultKeyConfirmedByItems, createAccountKeys, fingerprint, handoverWindowEnded, leaversBetween, newVaultConfirmFormModel, rotateItems, rotationRecipients, createAutoLock, createVaultKey, decryptFile, decryptItem, encryptFile, encryptItem, grantRecoveryShare, grantShare,
-  approversOf, newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, newVaultTrusteeChangeApproveFormModel, trusteeChangeIsOpen, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
+  approversOf, checkedRecoveryApprovers, newVaultRecoveryApproveFormModel, newVaultRecoveryRequestFormModel, newVaultTrusteeChangeApproveFormModel, trusteeChangeIsOpen, openKeyset, openShare, recoveryApprovers, recoveryIsOpen, sealKeyset, unwrapAukWithPassword, VAULT_FILE_PLAINTEXT_MAX_BYTES,
   unwrapAukWithPrf, unwrapAukWithRecovery, VAULT_AUTO_LOCK_DEFAULT_MINUTES, VAULT_CLIPBOARD_CLEAR_MS, VAULT_HIDDEN_LOCK_MS, VAULT_I18N_KEYS,
   VAULT_PRF_SALT, VaultCryptoError, wrapAukWithPassword, wrapAukWithPrf, wrapAukWithRecovery,
   type AutoLock, type BackupKeyTrust, type UnlockedKeyset, type VaultConfirmFormModel, type VaultItemFormModel, type VaultItemPayload,
@@ -122,6 +122,12 @@ const VAULTS_LOADED_WAIT_MS = 10_000;
 /** localStorage key of the person's auto-lock minutes — a number only, never anything secret (R24(5)). */
 export const vaultAutoLockStorageKey = (personKey: string) => `okr.vault.autoLockMinutes.${personKey}`;
 
+/**
+ * localStorage key that marks a recovery request whose backup key was renewed meanwhile (F12): it is shown once and
+ * never completed again on this device — the requester cancels it and asks again. Holds a date only, never a secret.
+ */
+export const vaultBackupRenewedStorageKey = (requestKey: string) => `okr.vault.backupRenewed.${requestKey}`;
+
 /** The remembered auto-lock time of a person on this device (the default when none is stored). */
 export function readAutoLockMinutes(personKey: string): number {
   if (!personKey || typeof localStorage === 'undefined') return VAULT_AUTO_LOCK_DEFAULT_MINUTES;
@@ -173,6 +179,12 @@ export type VaultState = {
   tenantVaults: VaultModel[];
   /** the tenant's trustee changes, newest first (live for current trustees only, §15.2) */
   trusteeChanges: VaultTrusteeChangeDoc[];
+  /** requestKey → true: my request whose backup key was renewed meanwhile (F12) — never completed, ask again */
+  renewedRecoveries: Record<string, boolean>;
+  /** requestKey → true: the trigger removed my approval of this request (wrong code or tick missing, §15.5) */
+  refusedApprovals: Record<string, boolean>;
+  /** the request this device is completing and renewing the backup key for (§15.3) */
+  renewingRecovery: string | undefined;
 };
 
 const initialState: VaultState = {
@@ -200,6 +212,9 @@ const initialState: VaultState = {
   newKeyRequests: {},
   tenantVaults: [],
   trusteeChanges: [],
+  renewedRecoveries: {},
+  refusedApprovals: {},
+  renewingRecovery: undefined,
 };
 
 /** Role a vault modal is dismissed with when the vault locks underneath it (Review Focus 2). */
@@ -278,6 +293,10 @@ interface Secrets {
   changeSub: Subscription | undefined;
   /** `vaultKey|keyEpoch` whose missing recovery share this session tried to add once */
   recoveryShareTried: Set<string>;
+  /** requestKeys resumeRecoveries already tried to complete this session (§15.3) */
+  recoveryTried: Set<string>;
+  /** requestKeys I approved this session — an approval that disappears from one was refused by the trigger (§15.5) */
+  myApprovals: Set<string>;
 }
 
 export const VaultStore = signalStore(
@@ -418,6 +437,8 @@ export const VaultStore = signalStore(
       trusteeSub: undefined,
       changeSub: undefined,
       recoveryShareTried: new Set(),
+      recoveryTried: new Set(),
+      myApprovals: new Set(),
     };
 
     const context = (): { personKey: string; tenantId: string } => ({
@@ -494,6 +515,8 @@ export const VaultStore = signalStore(
       s.changeSub?.unsubscribe();
       s.changeSub = undefined;
       s.recoveryShareTried.clear();
+      s.recoveryTried.clear();
+      s.myApprovals.clear();
       const modals = [...s.modals];
       s.modals.clear();
       for (const m of modals) void m.dismiss(undefined, VAULT_LOCKED_ROLE).catch(() => undefined);
@@ -515,6 +538,8 @@ export const VaultStore = signalStore(
         newKeyRequests: {},
         tenantVaults: [],
         trusteeChanges: [],
+        refusedApprovals: {},
+        renewingRecovery: undefined,
       });
     }
 
@@ -750,6 +775,7 @@ export const VaultStore = signalStore(
       startAutoLock();
       s.vaultsSub = store.vaultService.listMyVaults(personKey).subscribe((vs) => onVaults(vs, gen));
       void watchTrusteeChanges(gen);
+      void resumeRecoveries();
     }
 
     /**
@@ -1357,6 +1383,105 @@ export const VaultStore = signalStore(
       }
     }
 
+    /** F12: whether this device already learned that the backup key of my request was renewed meanwhile. */
+    function isBackupRenewed(requestKey: string): boolean {
+      try {
+        return typeof localStorage !== 'undefined' && localStorage.getItem(vaultBackupRenewedStorageKey(requestKey)) !== null;
+      } catch {
+        return false;
+      }
+    }
+
+    /** F12: remembers a renewed backup key for this request on this device (a date only) — never completed again. */
+    function markBackupRenewed(requestKey: string): void {
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(vaultBackupRenewedStorageKey(requestKey), getTodayStr(DateFormat.StoreDateTime));
+      } catch {
+        // storage full or blocked: the request is still shown as renewed for this session
+      }
+      patchState(store, { renewedRecoveries: { ...store.renewedRecoveries(), [requestKey]: true } });
+    }
+
+    /**
+     * The requester completes a request with enough server-checked approvals (§7.2 step 4, §15.3): the backup key is
+     * rebuilt in memory, the target gets one share and the backup key is renewed for the same trustees, all in one op
+     * (see completeRecoveryRequest). A failure leaves the request open. 'backupRenewed' (F12) is remembered for the
+     * request on this device and shown once; the request is never completed again.
+     */
+    async function completeRecovery(requestKey: string): Promise<boolean> {
+      if (store.isBusy()) return false;
+      patchState(store, { renewingRecovery: requestKey });
+      const r = await runBackupFlow(async (ctx) => {
+        try {
+          await completeRecoveryRequest(ctx, requestKey);
+        } catch (e) {
+          if (e instanceof VaultRefusal && e.kind === 'backupRenewed') markBackupRenewed(requestKey);
+          throw e;
+        }
+        return true;
+      }, () => store.i18n.recovery_completeDone());
+      if (store.renewingRecovery() === requestKey) patchState(store, { renewingRecovery: undefined });
+      if (r === true) await loadBackupKey();
+      return r === true;
+    }
+
+    /**
+     * After the unlock (§15.3): every open, unexpired request of mine with enough server-checked approvals and no
+     * 'backupRenewed' mark is completed — once per session, so a failed renewal is retried on the next unlock and
+     * never loops. Quiet: a failed read decides nothing and shows nothing.
+     */
+    async function resumeRecoveries(): Promise<void> {
+      const gen = s.generation;
+      if (store.status() !== 'unlocked') return;
+      const me = s.personKey;
+      let backup: VaultBackupKeyModel | undefined;
+      let requests: VaultRecoveryDoc[];
+      try {
+        // checked like every read of the key (§15.1); the trust decides nothing here — recovery stays open under 'invalid'
+        backup = (await readUsableBackupKey(s.tenantId)).backup;
+        if (gen !== s.generation || !backup?.trusteePersonKeys?.includes(me)) return;
+        requests = await firstValueFrom(store.vaultService.tenantRecoveries(s.tenantId));
+      } catch {
+        return;
+      }
+      if (gen !== s.generation) return;
+      const trustees = backup.trusteePersonKeys;
+      const now = getTodayStr(DateFormat.StoreDateTime);
+      const due = requests.filter((r) => r.requestedBy === me && recoveryIsOpen(r, now)
+        && checkedRecoveryApprovers(r, trustees).length >= backup.threshold - 1);
+      for (const r of due) {
+        if (gen !== s.generation) return;
+        if (isBackupRenewed(r.okey)) {
+          patchState(store, { renewedRecoveries: { ...store.renewedRecoveries(), [r.okey]: true } });
+          continue;
+        }
+        // another flow running: not tried yet, the next unlock (or «Abschliessen») does it
+        if (s.recoveryTried.has(r.okey) || store.isBusy()) continue;
+        s.recoveryTried.add(r.okey);
+        await completeRecovery(r.okey);
+      }
+    }
+
+    /** §15.5: my approvals of this session that the trigger removed again (another code, tick missing). */
+    function noteRefusedApprovals(rs: VaultRecoveryDoc[]): void {
+      const refused = { ...store.refusedApprovals() };
+      for (const r of rs) {
+        if (!s.myApprovals.has(r.okey)) continue;
+        if ((r.approvals ?? []).some((a) => a.trusteePersonKey === s.personKey)) delete refused[r.okey];
+        else refused[r.okey] = true;
+      }
+      const renewed = Object.fromEntries(rs.filter((r) => r.requestedBy === s.personKey && isBackupRenewed(r.okey)).map((r) => [r.okey, true]));
+      patchState(store, { refusedApprovals: refused, renewedRecoveries: { ...store.renewedRecoveries(), ...renewed } });
+    }
+
+    /** Remembers my approval of a request for this session (see noteRefusedApprovals). */
+    function noteApproved(requestKey: string): void {
+      s.myApprovals.add(requestKey);
+      const refused = { ...store.refusedApprovals() };
+      delete refused[requestKey];
+      patchState(store, { refusedApprovals: refused });
+    }
+
     /**
      * Reads the tenant's backup key strictly and checks its dealer signature (§15.1, checkBackupKey); the result
      * goes into the state. `usable` is what may be wrapped to. Any failed read rejects (callers: 'offline').
@@ -1676,20 +1801,13 @@ export const VaultStore = signalStore(
           await approveRecoveryRequest(ctx, requestKey, spokeInPerson, compared, shownFingerprint);
           return true;
         }, () => store.i18n.recovery_approveDone());
+        if (r === true) noteApproved(requestKey);
         return r === true;
       },
 
-      /**
-       * The requester completes a request with enough approvals (§7.2 step 4): the backup key is rebuilt in
-       * memory, the target gets one share, the backup key is forgotten (see completeRecoveryRequest).
-       */
-      async completeRecovery(requestKey: string): Promise<boolean> {
-        const r = await runBackupFlow(async (ctx) => {
-          await completeRecoveryRequest(ctx, requestKey);
-          return true;
-        }, () => store.i18n.recovery_completeDone());
-        return r === true;
-      },
+      completeRecovery,
+
+      resumeRecoveries,
 
       /** The requester withdraws an open request. */
       async cancelRecovery(requestKey: string): Promise<boolean> {
@@ -1828,6 +1946,7 @@ export const VaultStore = signalStore(
           s.trusteeSub = store.vaultService.tenantRecoveries(s.tenantId).subscribe((rs) => {
             if (gen !== s.generation) return;
             patchState(store, { trusteeRecoveries: [...rs].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')) });
+            noteRefusedApprovals(rs);
             void markNewKeyRequests(rs, gen);
           });
         }
@@ -1839,9 +1958,16 @@ export const VaultStore = signalStore(
         }
       },
 
-      /** How many distinct trustees (not the requester) approved a request so far. */
+      /** How many distinct trustees (not the requester) approved a request so far and the server accepted (§15.5). */
       approvalCount(r: VaultRecoveryDoc): number {
-        return recoveryApprovers(r, store.backupKey()?.trusteePersonKeys ?? []).length;
+        return checkedRecoveryApprovers(r, store.backupKey()?.trusteePersonKeys ?? []).length;
+      },
+
+      /** The trustees whose approval of a request the server has not checked yet («wird geprüft», §15.5). */
+      uncheckedApprovers(r: VaultRecoveryDoc): string[] {
+        const trustees = store.backupKey()?.trusteePersonKeys ?? [];
+        const checked = new Set(checkedRecoveryApprovers(r, trustees));
+        return recoveryApprovers(r, trustees).filter((k) => !checked.has(k));
       },
 
       /** Opens «Tresor wiederherstellen» (vault + target) and sends the request on role 'confirm'. */
@@ -1900,9 +2026,11 @@ export const VaultStore = signalStore(
         const spoke = r.data.spokeInPerson === true;
         const compared = r.data.compared === true;
         const ok = await runBackupFlow(async (ctx) => {
+          // bound to the fingerprint this dialog showed, not to whatever the form returns
           await approveRecoveryRequest(ctx, requestKey, spoke, compared, fp || undefined);
           return true;
         }, () => store.i18n.recovery_approveDone());
+        if (ok === true) noteApproved(requestKey);
         return ok === true;
       },
 

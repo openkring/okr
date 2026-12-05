@@ -25,10 +25,27 @@ describe('vaultRecoveryRequestValidations', () => {
 });
 
 describe('vaultRecoveryApproveValidations', () => {
-  it('personal vault: needs «Ich habe mit der Person gesprochen»; office vault: valid as it is', () => {
+  it('personal vault: invalid until spokeInPerson, compared and a fingerprint', () => {
     const personal = newVaultRecoveryApproveFormModel('Privat', 'Anna', 'Beat', true);
-    expect(vaultRecoveryApproveValidations(personal).hasErrors('spokeInPerson')).toBe(true);
-    expect(vaultRecoveryApproveValidations({ ...personal, spokeInPerson: true }).isValid()).toBe(true);
+    const v = (m: Partial<typeof personal>) => vaultRecoveryApproveValidations({ ...personal, ...m });
+    expect(v({}).hasErrors('spokeInPerson')).toBe(true);
+    expect(v({}).hasErrors('compared')).toBe(true);
+    expect(v({}).hasErrors('requesterFingerprint')).toBe(true);
+    expect(v({ spokeInPerson: true }).isValid()).toBe(false);
+    expect(v({ spokeInPerson: true, compared: true }).hasErrors('requesterFingerprint')).toBe(true);
+    expect(v({ compared: true, requesterFingerprint: '12345' }).hasErrors('spokeInPerson')).toBe(true);
+    expect(v({ spokeInPerson: true, compared: true, requesterFingerprint: '12345' }).isValid()).toBe(true);
+  });
+
+  it('office vault, new keys: invalid until compared', () => {
+    const office = newVaultRecoveryApproveFormModel('Kasse', 'Anna', 'Beat', false, true, '12345');
+    expect(vaultRecoveryApproveValidations(office).hasErrors('compared')).toBe(true);
+    expect(vaultRecoveryApproveValidations(office).hasErrors('spokeInPerson')).toBe(false);
+    expect(vaultRecoveryApproveValidations({ ...office, compared: true }).isValid()).toBe(true);
+  });
+
+  it('office vault, old keys: valid without ticks', () => {
+    expect(vaultRecoveryApproveValidations(newVaultRecoveryApproveFormModel('Kasse', 'Anna', 'Beat', false, false, '12345')).isValid()).toBe(true);
     expect(vaultRecoveryApproveValidations(newVaultRecoveryApproveFormModel('Kasse', 'Anna', 'Beat', false)).isValid()).toBe(true);
   });
 });

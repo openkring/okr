@@ -671,11 +671,6 @@ export class VaultService {
     return Array.isArray(r?.pending) ? r.pending : [];
   }
 
-  /** The requesting trustee writes the recovered share and closes the recovery (§7.2 step 4, R17). */
-  public writeRecoveredShare(recoveryKey: string, share: VaultShareModel): Promise<{ ok: true }> {
-    return callVault<{ ok: true }>('recoveryShare', { recoveryKey, share: plain(share) });
-  }
-
   /** An admin who is a trustee proposes a new trustee list and threshold (§15.2); returns the change's key. */
   public proposeTrusteeChange(newTrusteePersonKeys: string[], newThreshold: number): Promise<{ changeKey: string }> {
     return callVault<{ changeKey: string }>('proposeTrusteeChange', { newTrusteePersonKeys, newThreshold });

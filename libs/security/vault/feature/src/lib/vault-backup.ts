@@ -1,18 +1,20 @@
 import { UserKeysModel, VaultBackupKeyModel, VaultRecoveryModel } from '@okr/shared-models';
-import { addDuration, DateFormat, getTodayStr } from '@okr/shared-util-core';
+import { addDuration, DateFormat } from '@okr/shared-util-core';
 import type { UserKeysService, VaultRecoveryDoc, VaultService } from '@okr/security-vault-data-access';
 import {
-  backupKeyDocOf, backupKeyTrust, combineBackupKey, createBackupKey, signBackupKeyDoc, verifyTrusteeShares, type BackupKeyTrust, fingerprint, grantShare, keysReplacedSince, recoveryRequesterNewKeys, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryApprovers, recoveryIsOpen,
-  recoveryTargetRefusal, releaseShareTo, trusteeSelectionRefusal, VAULT_RECOVERY_DAYS, vaultKeyOpensAnItem, type UnlockedKeyset,
+  backupKeyDocOf, backupKeyTrust, checkedRecoveryApprovers, combineBackupKey, createBackupKey, signBackupKeyDoc, verifyTrusteeShares, type BackupKeyTrust, fingerprint, grantShare, keysReplacedSince, recoveryRequesterNewKeys, openRecoveryApproval, openRecoveryShare, openTrusteeShare, recoveryIsOpen,
+  recoveryTargetRefusal, releaseShareTo, replaceBackupKeyWith, trusteeSelectionRefusal, VAULT_RECOVERY_DAYS, vaultKeyOpensAnItem, type UnlockedKeyset,
 } from '@okr/security-vault-util';
 
-import { VaultRefusal } from './vault-error';
+import { mapOpRefusal, VaultRefusal } from './vault-error';
+import { collectRecoveryShares } from './vault-trustee-ceremony';
+import type { VaultError } from './vault.store';
 
 /**
  * Backup key and recovery (spec 1.196 §7.1–7.2). Plain async functions the VaultStore runs with its unlocked
  * keyset; they never touch store state. The rebuilt backup private key exists only as a local variable inside
- * {@link completeRecoveryRequest} and is dropped when it returns; every raw Shamir part and every vault key is
- * zeroed in `finally`. A trustee change (§7.3) has no flow here (R29): its core is `replaceBackupKeyFromParts`
+ * {@link completeRecoveryRequest} and is dropped once the renewal (§15.3) is built from it; every raw Shamir part and
+ * every vault key is zeroed in `finally`. A trustee change (§7.3) has no flow here (R29): its core is `replaceBackupKeyFromParts`
  * in the util lib, kept for the dedicated ceremony.
  *
  * R28 — a signer replaced their account keys: signatures are always checked first. Only when one fails AND
@@ -187,10 +189,15 @@ async function openRequest(ctx: VaultBackupContext, requestKey: string): Promise
 /**
  * A trustee approves (§7.2 step 3): never their own request, once, and for a personal vault only after
  * «Ich habe mit der Person gesprochen» — all refused before anything is written. Their trustee share is
- * checked against the dealer's signing key (`dealerPersonKey`) and re-wrapped to the requester, signed. I6: when the requester's keys are new
- * (recoveryRequesterNewKeys) the approval needs `compared` («Ich habe den Code verglichen»); and when the dialog
- * showed a fingerprint (`shownFingerprint`), the requester's fresh keys must still have exactly that one — else
- * 'conflict' (the keys changed while the dialog was open). New keys without a shown fingerprint: 'noFingerprint'.
+ * checked against the dealer's signing key (`dealerPersonKey`) and re-wrapped to the requester, signed.
+ * I6 / F13: for a personal vault and whenever the requester's keys are new (recoveryRequesterNewKeys) the approval
+ * needs `compared` («Ich habe den Code verglichen») — else 'noFingerprint'; and when the dialog showed a fingerprint
+ * (`shownFingerprint`), the requester's fresh keys must still have exactly that one — else 'conflict' (the keys changed
+ * while the dialog was open). A tick needed without a shown fingerprint: 'noFingerprint'.
+ *
+ * §15.5: every approval carries `spokeInPerson` (the one server-visible tick: «gesprochen» and «Code verglichen» for a
+ * personal vault, «Code verglichen» otherwise) and the `shownFingerprint`. The trigger judges them where a tick is
+ * needed and ignores them elsewhere, so the device's view of «new keys» need not match the trigger's.
  */
 export async function approveRecoveryRequest(
   ctx: VaultBackupContext, requestKey: string, spokeInPerson: boolean, compared = false, shownFingerprint?: string,
@@ -204,7 +211,8 @@ export async function approveRecoveryRequest(
   if (!vault) throw new VaultRefusal('failed');
   const refusal = recoveryTargetRefusal(vault, rec.targetPersonKey);
   if (refusal) throw new VaultRefusal(refusal);
-  if (vault.ownerKind === 'person' && !spokeInPerson) throw new VaultRefusal('spokeInPerson');
+  const isPersonal = vault.ownerKind === 'person';
+  if (isPersonal && !spokeInPerson) throw new VaultRefusal('spokeInPerson');
   const [myShare, keys] = await Promise.all([
     strict(ctx.vaultService.myTrusteeShare(ctx.tenantId, ctx.me)),
     keysOf(ctx, [backup.dealerPersonKey, rec.requestedBy]),
@@ -214,10 +222,10 @@ export async function approveRecoveryRequest(
   if (!myShare || myShare.backupKeyId !== backup.backupKeyId || !dealer) throw new VaultRefusal('broken');
   const requester = keys[rec.requestedBy];
   if (!requester) throw new VaultRefusal('memberNoKeys');
-  const newKeys = recoveryRequesterNewKeys(requester, rec.createdAt, getTodayStr(DateFormat.StoreDate));
-  if (newKeys && !compared) throw new VaultRefusal('noFingerprint');
+  const needsTick = isPersonal || recoveryRequesterNewKeys(requester, rec.createdAt, ctx.now().slice(0, 8)); // today as StoreDate
+  if (needsTick && !compared) throw new VaultRefusal('noFingerprint');
   // what was compared must be what gets the part: refuse keys that changed since the dialog showed them
-  if (newKeys || shownFingerprint !== undefined) {
+  if (needsTick || shownFingerprint !== undefined) {
     const fp = await fingerprint(rec.requestedBy, requester.identityPublicKey, requester.signingPublicKey);
     ctx.check();
     if (fp !== shownFingerprint) throw new VaultRefusal(shownFingerprint === undefined ? 'noFingerprint' : 'conflict');
@@ -226,19 +234,25 @@ export async function approveRecoveryRequest(
     myShare, me: ctx.keyset, myPersonKey: ctx.me, requester: publicKeysOf(requester),
     dealerSigningKey: dealer.signingPublicKey, tenantId: ctx.tenantId, requestKey,
     dealerKeysReplaced: keysReplacedSince(dealer, backup.createdAt),
+    spokeInPerson: isPersonal ? spokeInPerson && compared : compared,
+    ...(shownFingerprint !== undefined ? { shownFingerprint } : {}),
   });
   ctx.check();
   await ctx.vaultService.appendApproval(requestKey, approval);
 }
 
+/** The trustees whose approval of my request the server has checked (§15.5: `checkedAt`); unchecked ones never count. */
+const checkedApprovers = (ctx: VaultBackupContext, rec: VaultRecoveryDoc, backup: VaultBackupKeyModel) =>
+  checkedRecoveryApprovers(rec, backup.trusteePersonKeys ?? []).filter((k) => k !== ctx.me);
+
 /**
- * Rebuilds the backup private key from my own trustee share and `threshold - 1` approvals of my request. Each
- * approval is opened with ITS trustee's signing key, my share with the dealer's; an approval that does not
- * verify is skipped. Every raw part is zeroed before this returns.
+ * Rebuilds the backup private key from my own trustee share and `threshold - 1` server-checked approvals of my
+ * request. Each approval is opened with ITS trustee's signing key, my share with the dealer's; an approval that does
+ * not verify is skipped. Every raw part is zeroed before this returns.
  */
 async function rebuildBackupKey(ctx: VaultBackupContext, rec: VaultRecoveryDoc, backup: VaultBackupKeyModel, keys: Record<string, UserKeysModel>): Promise<CryptoKey> {
   const need = backup.threshold - 1;
-  const approvers = recoveryApprovers(rec, backup.trusteePersonKeys ?? []).filter((k) => k !== ctx.me);
+  const approvers = checkedApprovers(ctx, rec, backup);
   if (approvers.length < need) throw new VaultRefusal('notEnoughApprovals');
   const myShare = await strict(ctx.vaultService.myTrusteeShare(ctx.tenantId, ctx.me));
   ctx.check();
@@ -273,16 +287,34 @@ async function rebuildBackupKey(ctx: VaultBackupContext, rec: VaultRecoveryDoc, 
 /** Everyone whose signing key a rebuild needs: the dealer and the approving trustees. */
 const rebuildSigners = (rec: VaultRecoveryDoc, backup: VaultBackupKeyModel) => [backup.dealerPersonKey, ...(rec.approvals ?? []).map((a) => a.trusteePersonKey)];
 
+/** F12, second net: the server saw another backup key than the request was approved for, or the proof by it fails. */
+const COMPLETE_REFUSALS: Record<string, VaultError> = {
+  'backup key changed meanwhile': 'backupRenewed',
+  'proof does not verify': 'backupRenewed',
+  'not enough approvals': 'notEnoughApprovals',
+  'recovery not open': 'recoveryClosed',
+  'recovery expired': 'recoveryClosed',
+};
+
 /**
- * §7.2 step 4: with enough approvals my device rebuilds the backup private key in memory, opens the vault's
- * recovery share (checked against ITS granter's signing key, `grantedBy`), seals a share for the target
- * signed by me and hands it to the `recoveryShare` op, which writes it and closes the request (R17). The
- * backup key and the vault key are local to this call and forgotten when it returns.
+ * §7.2 step 4 with §15.3: with enough server-checked approvals my device rebuilds the backup private key in memory,
+ * opens the vault's recovery share (checked against ITS granter's signing key, `grantedBy`) and seals a share for the
+ * target signed by me (carrying the `_recovery` share's `previousKeys`). With the same rebuilt key it then renews the
+ * backup key — a new key dealt to the SAME trustees and threshold, signed by me as its dealer, every vault's `_recovery`
+ * share re-wrapped to it, the proof signed by the old key — and hands both to `replaceBackupKey`, which writes the
+ * target's share, the new key and closes the request in one transaction. When that fails the request stays open.
+ *
+ * F12: before any part is opened, a backup key updated after the request was created refuses 'backupRenewed' (the
+ * approvals were released for the old key); the op refusals `proof does not verify` / `backup key changed meanwhile`
+ * map to the same kind. The backup key and the vault key are local to this call and forgotten when it returns.
  */
 export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKey: string): Promise<void> {
   const rec = await openRequest(ctx, requestKey);
   if (rec.requestedBy !== ctx.me) throw new VaultRefusal('failed');
   const backup = await myBackupKey(ctx);
+  // StoreDateTime (yyyyMMddHHmmss): fixed width, so the string order is the time order
+  if ((backup.updatedAt ?? '') > (rec.createdAt ?? '')) throw new VaultRefusal('backupRenewed');
+  if (checkedApprovers(ctx, rec, backup).length < backup.threshold - 1) throw new VaultRefusal('notEnoughApprovals');
   const [vault, recShare] = await Promise.all([strict(ctx.vaultService.readVault(rec.vaultKey)), strict(ctx.vaultService.recoveryShareStrict(rec.vaultKey))]);
   ctx.check();
   if (!vault) throw new VaultRefusal('failed');
@@ -290,12 +322,16 @@ export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKe
   if (refusal) throw new VaultRefusal(refusal);
   if (!recShare || recShare.backupKeyId !== backup.backupKeyId) throw new VaultRefusal('noRecoveryShare');
   if (recShare.keyEpoch !== vault.keyEpoch) throw new VaultRefusal('conflict');
-  const keys = await keysOf(ctx, [...rebuildSigners(rec, backup), recShare.grantedBy, rec.targetPersonKey]);
+  const trustees = backup.trusteePersonKeys ?? [];
+  // every `_recovery` share of the tenant, read before the key is rebuilt (granterKeysReplaced from userKeys only)
+  const recoveryShares = await collectRecoveryShares(ctx);
+  const keys = await keysOf(ctx, [...rebuildSigners(rec, backup), ...trustees, recShare.grantedBy, rec.targetPersonKey]);
   ctx.check();
   const target = keys[rec.targetPersonKey];
   if (!target) throw new VaultRefusal('memberNoKeys');
   const granter = keys[recShare.grantedBy];
   if (!granter) throw new VaultRefusal('broken');
+  if (trustees.some((k) => !keys[k])) throw new VaultRefusal('trusteeNoKeys');
   let backupPrivate: CryptoKey | undefined = await rebuildBackupKey(ctx, rec, backup, keys);
   let vaultKey: Uint8Array | undefined;
   try {
@@ -319,14 +355,31 @@ export async function completeRecoveryRequest(ctx: VaultBackupContext, requestKe
           : async () => true
         : undefined,
     });
-    backupPrivate = undefined; // not needed any more
     ctx.check();
     const share = await grantShare({
       vaultKey, granter: ctx.keyset, granterPersonKey: ctx.me, tenantId: ctx.tenantId, vaultDocKey: vault.okey,
       keyEpoch: vault.keyEpoch, recipient: publicKeysOf(target), recipientPersonKey: rec.targetPersonKey,
+      previousKeys: recShare.previousKeys,
     });
     ctx.check();
-    await ctx.vaultService.writeRecoveredShare(requestKey, share);
+    // §15.3: the same trustees and threshold, me as the dealer (as the trustee-change ceremony)
+    const replacement = await replaceBackupKeyWith({
+      oldPrivate: backupPrivate, oldPublicKey: backup.publicKey, oldBackupKeyId: backup.backupKeyId, recoveryShares,
+      newTrustees: trustees.map((k) => ({ personKey: k, publicKeys: publicKeysOf(keys[k]) })),
+      threshold: backup.threshold, dealer: ctx.keyset, dealerPersonKey: ctx.me, tenantId: ctx.tenantId,
+    });
+    backupPrivate = undefined; // not needed any more
+    ctx.check();
+    const n = replacement.newBackupKey;
+    try {
+      await ctx.vaultService.replaceBackupKey({
+        newBackupKey: { backupKeyId: n.backupKeyId, publicKey: n.publicKey, threshold: n.threshold, trusteePersonKeys: n.trusteePersonKeys },
+        trusteeShares: replacement.trusteeShares, recoveryShares: replacement.recoveryShares, proof: replacement.proof,
+        dealerSignature: replacement.dealerSignature, recovery: { recoveryKey: requestKey, share },
+      });
+    } catch (e) {
+      mapOpRefusal(e, COMPLETE_REFUSALS);
+    }
   } finally {
     vaultKey?.fill(0);
     backupPrivate = undefined;

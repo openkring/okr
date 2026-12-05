@@ -11,9 +11,9 @@ import { VaultRecoveryApproveForm } from '@okr/security-vault-ui';
  * A trustee approves a recovery (§7.2 step 3). Opened by VaultStore.openApproveRecovery (never imports the
  * store); dismisses with the form model and role 'confirm'.
  *
- * Prefilled-valid exception (building-forms): an office vault needs no input, so the bar shows as soon as
- * the form is valid; a personal vault is valid only once «Ich habe mit der Person gesprochen» is ticked, and a
- * requester with new keys only once «Ich habe den Code verglichen» is ticked (I6).
+ * Prefilled-valid exception (building-forms): an office vault whose requester has old keys needs no input, so the
+ * bar shows as soon as the form is valid; a personal vault is valid only once «Ich habe mit der Person gesprochen»
+ * and «Ich habe den Code verglichen» are ticked, a requester with new keys only once the code is compared (I6, F13).
  */
 @Component({
   selector: 'okr-vault-recovery-approve-modal',

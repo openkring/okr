@@ -11,8 +11,9 @@ import { VaultI18n, VaultRecoveryApproveFormModel, vaultRecoveryApproveValidatio
 
 /**
  * A trustee approves a recovery (§7.2 step 3): who asks, for whom, which vault, the requester's security code
- * (red with «Ich habe den Code verglichen» when their keys are new, I6) — and for a personal vault
- * «Ich habe mit der Person gesprochen». No submit button: the parent approves through its banner.
+ * (red when their keys are new, I6) with «Ich habe den Code verglichen» for a personal vault and for new keys (F13),
+ * and for a personal vault «Ich habe mit der Person gesprochen». No submit button: the parent approves through its
+ * banner.
  */
 @Component({
   selector: 'okr-vault-recovery-approve-form',
@@ -45,7 +46,7 @@ import { VaultI18n, VaultRecoveryApproveFormModel, vaultRecoveryApproveValidatio
                   </ion-col>
                 </ion-row>
               }
-              @if (formData().requesterFingerprint || formData().requesterNewKeys) {
+              @if (needsCompare() || formData().requesterFingerprint) {
                 <ion-row>
                   <ion-col size="12">
                     <ion-item lines="none">
@@ -59,7 +60,7 @@ import { VaultI18n, VaultRecoveryApproveFormModel, vaultRecoveryApproveValidatio
                   </ion-col>
                 </ion-row>
               }
-              @if (formData().requesterNewKeys) {
+              @if (needsCompare()) {
                 <ion-row>
                   <ion-col size="12">
                     <okr-checkbox [checked]="formData().compared" (checkedChange)="onCompared($event)"
@@ -101,6 +102,9 @@ export class VaultRecoveryApproveForm {
   constructor() {
     effect(() => this.valid.emit(this.approveForm().valid()));
   }
+
+  /** F13: a personal vault and a requester with new keys both need the compared code */
+  protected readonly needsCompare = computed(() => this.formData().isPersonal || this.formData().requesterNewKeys);
 
   protected readonly text = computed(() => {
     const d = this.formData();

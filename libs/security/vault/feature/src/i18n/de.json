@@ -322,7 +322,11 @@
     "line": "«{vault}» für {target}, angefragt von {requester}",
     "empty": "Keine offenen Wiederherstellungen.",
     "banner": "Wiederherstellung läuft: {requester} möchte, dass {target} wieder Zugang zu diesem Tresor bekommt.",
-    "requesterNewKeys": "Die anfragende Person hat neue Schlüssel. Vergleiche vor der Freigabe ihren Sicherheitscode mit ihr."
+    "requesterNewKeys": "Die anfragende Person hat neue Schlüssel. Vergleiche vor der Freigabe ihren Sicherheitscode mit ihr.",
+    "checking": "Wird geprüft: {names}",
+    "refusedFingerprint": "Deine Freigabe wurde nicht angenommen: Der Sicherheitscode stimmte nicht oder ein Häkchen fehlte. Vergleiche den Code mit der Person und gib noch einmal frei.",
+    "backupRenewed": "Der Backup-Schlüssel wurde inzwischen erneuert – bitte neu beantragen.",
+    "renewing": "Der Tresor wird wiederhergestellt und der Backup-Schlüssel erneuert …"
   },
   "profile": {
     "intro": "Im Tresor bewahrst du Passwörter, Notizen und Dokumente verschlüsselt auf. Lesen können sie nur du und die Personen, mit denen du einen Tresor teilst.",

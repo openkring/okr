@@ -243,7 +243,7 @@
     "notAdmin": "Solo le persone con diritti di amministrazione possono cambiare i fiduciari.",
     "unchanged": "La nuova lista è uguale a quella attuale. Non c’è niente da cambiare.",
     "changeOpen": "C’è già un cambio di fiduciari aperto. Prima completalo o ritiralo.",
-    "backupRenewed": "Nel frattempo la chiave di backup è stata rinnovata – richiedi di nuovo il cambio."
+    "backupRenewed": "Nel frattempo la chiave di backup è stata rinnovata – fai una nuova richiesta."
   },
   "pending": {
     "bannerOne": "1 persona attende l’accesso a «{vault}».",
@@ -322,7 +322,11 @@
     "line": "«{vault}» per {target}, richiesto da {requester}",
     "empty": "Nessun ripristino aperto.",
     "banner": "Ripristino in corso: {requester} vuole che {target} riottenga l’accesso a questa cassaforte.",
-    "requesterNewKeys": "La persona che chiede ha nuove chiavi. Confronta con lei il suo codice di sicurezza prima di approvare."
+    "requesterNewKeys": "La persona che chiede ha nuove chiavi. Confronta con lei il suo codice di sicurezza prima di approvare.",
+    "checking": "In verifica: {names}",
+    "refusedFingerprint": "La tua approvazione non è stata accettata: il codice di sicurezza non corrispondeva o mancava una spunta. Confronta il codice con la persona e approva di nuovo.",
+    "backupRenewed": "Nel frattempo la chiave di backup è stata rinnovata – fai una nuova richiesta.",
+    "renewing": "La cassaforte viene ripristinata e la chiave di backup rinnovata …"
   },
   "profile": {
     "intro": "La cassaforte conserva password, note e documenti cifrati. Possono leggerli solo tu e le persone con cui condividi una cassaforte.",
