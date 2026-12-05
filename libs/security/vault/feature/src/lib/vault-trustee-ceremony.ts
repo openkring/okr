@@ -1,6 +1,5 @@
 import { firstValueFrom } from 'rxjs';
 
-import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 import type { VaultTrusteeChangeDoc } from '@okr/security-vault-data-access';
 import {
   approversOf, combineBackupKey, fingerprint, keysReplacedSince, openRecoveryApproval, openTrusteeShare, releaseShareTo, replaceBackupKeyWith, trusteeChangeIsOpen,
@@ -109,7 +108,7 @@ export async function approveTrusteeChange(ctx: VaultBackupContext, changeKey: s
   const proposer = keys[change.proposedBy];
   if (!proposer) throw new VaultRefusal('memberNoKeys');
   // the I6 gate of approveRecoveryRequest: a proposer whose keys are new gets a part only after the code was compared
-  const newKeys = recoveryRequesterNewKeys(proposer, change.createdAt, getTodayStr(DateFormat.StoreDate));
+  const newKeys = recoveryRequesterNewKeys(proposer, change.createdAt, ctx.now().slice(0, 8)); // today as StoreDate, from the context clock
   if (newKeys && !compared) throw new VaultRefusal('noFingerprint');
   // what was compared must be what gets the part: refuse keys that changed since the dialog showed them
   if (newKeys || shownFingerprint !== undefined) {

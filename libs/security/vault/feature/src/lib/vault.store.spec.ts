@@ -5,7 +5,7 @@ import { BehaviorSubject, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 /** When set, every decryptItem waits for this promise first (to hold a decryption «in flight»). */
-const gate = vi.hoisted(() => ({ decrypt: undefined as Promise<void> | undefined, openTrusteeShare: 0 }));
+const gate = vi.hoisted(() => ({ decrypt: undefined as Promise<void> | undefined, openTrusteeShare: 0, grantRecoveryShare: 0, backupChecks: 0 }));
 vi.mock('@okr/security-vault-util', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@okr/security-vault-util')>();
   return {
@@ -17,6 +17,24 @@ vi.mock('@okr/security-vault-util', async (importOriginal) => {
     openTrusteeShare: async (...a: Parameters<typeof actual.openTrusteeShare>) => {
       gate.openTrusteeShare++;
       return actual.openTrusteeShare(...a);
+    },
+    grantRecoveryShare: async (...a: Parameters<typeof actual.grantRecoveryShare>) => {
+      gate.grantRecoveryShare++;
+      return actual.grantRecoveryShare(...a);
+    },
+  };
+});
+/** Counts the backup-key checks that finished (§15.1): each read of the key is decided once its check resolved. */
+vi.mock('./vault-backup', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./vault-backup')>();
+  return {
+    ...actual,
+    checkBackupKey: async (...a: Parameters<typeof actual.checkBackupKey>) => {
+      try {
+        return await actual.checkBackupKey(...a);
+      } finally {
+        gate.backupChecks++;
+      }
     },
   };
 });
@@ -1131,6 +1149,8 @@ describe('VaultStore', () => {
       t.vaultService.myTrusteeShare.mockImplementation(async () => w.material.trusteeShares[ME]);
       t.vaultService.readVault.mockImplementation(async (vk?: string) => (vk === 'v9' ? w.personal : f.vault) as VaultModel);
       t.vaultService.recoveryShareStrict.mockResolvedValue(w.recoveryShare);
+      gate.backupChecks = 0;
+      gate.grantRecoveryShare = 0;
       await t.store.unlockWithPassword(PASSWORD);
       await vi.waitFor(() => expect(t.store.vaultAccess()[VK]).toBe('ok'));
       return t;
@@ -1393,10 +1413,19 @@ describe('VaultStore', () => {
     describe('backup key trust (§15.1)', () => {
       const asAdmin = (t: Awaited<ReturnType<typeof setup>>) => t.currentUser.set({ personKey: ME, roles: { admin: true } });
       /**
-       * The after-open addRecoveryShareFor is the only reader of the backup key here: once its read set the trust,
-       * it has decided (no await between the trust check and the write).
+       * Two readers of the backup key run after the unlock: the trustee-change watch (§15.2) and the after-open
+       * addRecoveryShareFor. The trust alone does not prove the wrap path ran — the watch may have set it first. Wait
+       * until both reads are checked, then one macrotask: addRecoveryShareFor has no await between its read and
+       * grantRecoveryShare, so it has decided by then.
        */
-      const decided = (t: Awaited<ReturnType<typeof setup>>, trust: string) => vi.waitFor(() => expect(t.store.backupKeyTrust()).toBe(trust));
+      const wrapDecided = async (t: Awaited<ReturnType<typeof setup>>) => {
+        await vi.waitFor(() => {
+          expect(t.store.backupKeyTrust()).toBe('invalid');
+          expect(t.vaultService.readBackupKey.mock.calls.length).toBeGreaterThanOrEqual(2);
+          expect(gate.backupChecks).toBe(t.vaultService.readBackupKey.mock.calls.length);
+        });
+        await new Promise((r) => setTimeout(r, 0));
+      };
       /** p3 signs the doc instead of the dealer p2: verified against userKeys/p2 it fails */
       const forge = async (w: Awaited<ReturnType<typeof world>>) => {
         w.backup.dealerSignature = await signBackupKeyDoc(w.keyByPerson['p3'].keyset, backupKeyDocOf(w.backup));
@@ -1407,7 +1436,8 @@ describe('VaultStore', () => {
         const w = await world(f, 2);
         await forge(w);
         const t = await ready(f, w);
-        await decided(t, 'invalid');
+        await wrapDecided(t);
+        expect(gate.grantRecoveryShare).toBe(0);
 
         expect(t.vaultService.addRecoveryShare).not.toHaveBeenCalled();
         expect(t.vaultService.writeShare.mock.calls.some((c) => (c as unknown[]).includes(VAULT_RECOVERY_SHARE_ID))).toBe(false);
@@ -1528,8 +1558,9 @@ describe('VaultStore', () => {
         await replaceKeys(w, 'p2', REPLACED_AT); // after the doc's updatedAt (DEALT_AT)
         const t = await ready(f, w);
         asAdmin(t);
-        await decided(t, 'invalid');
+        await wrapDecided(t);
 
+        expect(gate.grantRecoveryShare).toBe(0);
         expect(t.vaultService.addRecoveryShare).not.toHaveBeenCalled();
         expect(t.store.backupInvalid()).toBe(true);
         expect(t.store.backupUnconfirmed()).toBe(false);

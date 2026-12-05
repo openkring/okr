@@ -1753,9 +1753,11 @@ export const VaultStore = signalStore(
       },
 
       /**
-       * Opens «Treuhänder-Wechsel freigeben»: the old and the new list with their thresholds, read only, the proposer's
-       * «neue Schlüssel» warning with their security code (§6.2 — warned, not blocking), then «Ich habe die neue Liste
-       * geprüft». Approves on role 'confirm' with the tick.
+       * Opens «Treuhänder-Wechsel freigeben»: the old and the new list with their thresholds, read only, and the
+       * proposer's security code. When their keys are new (§6.2) the approval is gated like a recovery approval (I6):
+       * «Ich habe den Code verglichen» is required, and the part is released only to keys with exactly the fingerprint
+       * this dialog showed (else 'noFingerprint' / 'conflict'). Approves on role 'confirm' with «Ich habe die neue Liste
+       * geprüft» ticked.
        */
       async openApproveTrusteeChange(changeKey: string): Promise<boolean> {
         const gen = s.generation;
