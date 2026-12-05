@@ -9,7 +9,7 @@
 
 import { HttpsError } from 'firebase-functions/v2/https';
 import { Type, type Schema } from '@google/genai';
-import type { PartnerSegment, ProspectModel, ProspectStage } from '@okr/shared-models';
+import { withClassicFields, type ArticleLike, type PartnerSegment, type ProspectModel, type ProspectStage } from '@okr/shared-models';
 import { prospectStage } from '@okr/business-prospect-util';
 
 import { featureList, pricingTable, TONE } from './marketing-facts';
@@ -286,29 +286,15 @@ function htmlToText(html: unknown): string {
     .split('\n').map((l) => l.trim()).filter((l) => l !== '').join('\n');
 }
 
-/** The text of the article's free blocks (spec 1.173): text and callout blocks, also inside columns. */
-function blocksText(blocks: unknown): string[] {
-  if (!Array.isArray(blocks)) return [];
-  return blocks.flatMap((b): string[] => {
-    if (!b || typeof b !== 'object') return [];
-    const block = b as Record<string, unknown>;
-    if (block['type'] === 'text' || block['type'] === 'callout') return [htmlToText(block['html'])];
-    if (block['type'] === 'columns' && Array.isArray(block['columns'])) {
-      return (block['columns'] as unknown[]).flatMap((c) => blocksText((c as Record<string, unknown> | null)?.['blocks']));
-    }
-    return [];
-  }).filter((t) => t !== '');
-}
-
 /** A `sections` doc of type `article` as a newsletter source: title, subtitle, intro and the body text. */
-export function articleSource(doc: Record<string, unknown>): NewsletterSource {
+export function articleSource(original: Record<string, unknown>): NewsletterSource {
+  // a block article (spec 1.173) carries its text in `blocks`; withClassicFields gathers it into htmlContent
+  const doc = withClassicFields(original as ArticleLike) as Record<string, unknown>;
   const content = (doc['content'] ?? {}) as Record<string, unknown>;
-  const props = (doc['properties'] ?? {}) as Record<string, unknown>;
   const parts = [
     str(doc['subTitle'], 300),
     str(doc['intro'], 1000),
     htmlToText(content['htmlContent']),
-    ...blocksText(props['blocks']),
   ].filter((t) => t !== '');
   return { title: str(doc['title'], 300), text: parts.join('\n') };
 }
