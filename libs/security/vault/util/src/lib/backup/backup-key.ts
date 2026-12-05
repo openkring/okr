@@ -338,20 +338,14 @@ export async function verifyBackupKeyDoc(dealerSigningKey: JsonWebKey, doc: Back
 export type BackupKeyTrust = 'verified' | 'unsigned' | 'invalid';
 
 /**
- * Empty `dealerSignature` → 'unsigned'; missing dealer keys → 'invalid'; a signature that verifies → 'verified'.
- * A failed verify is 'invalid' — unless the dealer replaced their account keys after the document was last
- * written (`dealerKeys.keysReplacedAt`, stamped by the function, later than `b.updatedAt`; R28(b) as for trustee
- * shares): the old signature can no longer check, so the key counts as 'unsigned' until the next renewal re-signs it.
- * `dealerKeys` must be `userKeys/{b.dealerPersonKey}` — the caller loads it from there and nowhere else.
+ * Empty `dealerSignature` → 'unsigned' (dealt before §15.1); missing dealer keys or a failed verify → 'invalid',
+ * always — also when the dealer replaced their keys since: nothing unsigned on the document (such as `updatedAt`)
+ * may decide trust. `dealerKeys` must be `userKeys/{b.dealerPersonKey}` — the caller loads it from there only.
  */
 export async function backupKeyTrust(b: VaultBackupKeyModel, dealerKeys: UserKeysModel | undefined): Promise<BackupKeyTrust> {
   if (!b.dealerSignature) return 'unsigned';
   if (!dealerKeys?.signingPublicKey) return 'invalid';
-  if (await verifyBackupKeyDoc(dealerKeys.signingPublicKey, backupKeyDocOf(b), b.dealerSignature)) return 'verified';
-  const replacedAt = dealerKeys.keysReplacedAt ?? '';
-  const writtenAt = b.updatedAt ?? '';
-  // both StoreDateTime; '' (DEFAULT_DATE) = not replaced / not known → no fallback
-  return replacedAt !== '' && writtenAt !== '' && replacedAt > writtenAt ? 'unsigned' : 'invalid';
+  return (await verifyBackupKeyDoc(dealerKeys.signingPublicKey, backupKeyDocOf(b), b.dealerSignature)) ? 'verified' : 'invalid';
 }
 
 /** True only if every trustee share verifies with the dealer's signing key (checked before a re-sign). Never throws. */

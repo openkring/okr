@@ -364,7 +364,7 @@ describe('§15 dealer signature, change approvals, renewal from a rebuilt key', 
     expect(await backupKeyTrust(b, undefined)).toBe('invalid');
   });
 
-  it('backupKeyTrust: the dealer replaced their keys after the document was written → unsigned, before → invalid (R28(b))', async () => {
+  it('backupKeyTrust: a signature the dealer\'s replaced keys no longer check is invalid, whatever updatedAt says', async () => {
     const dealer = (await createAccountKeys()).keyset;
     const replaced = (await createAccountKeys()).keyset; // the dealer's new keys: the old signature no longer checks
     const b = Object.assign(new VaultBackupKeyModel(T), {
@@ -372,10 +372,10 @@ describe('§15 dealer signature, change approvals, renewal from a rebuilt key', 
       dealerSignature: await signBackupKeyDoc(dealer, doc), updatedAt: '20261201120000',
     });
     const newKeys = (keysReplacedAt: string) => Object.assign(new UserKeysModel(T), { okey: 'pDealer', signingPublicKey: replaced.publicKeys.signing, keysReplacedAt });
-    expect(await backupKeyTrust(b, newKeys('20261202080000'))).toBe('unsigned');
+    // updatedAt is not signed: a forger could set it to any date, so it never turns a failed signature into trust
+    expect(await backupKeyTrust(b, newKeys('20261202080000'))).toBe('invalid');
+    expect(await backupKeyTrust({ ...b, updatedAt: '20000101000000' }, newKeys('20261202080000'))).toBe('invalid');
     expect(await backupKeyTrust(b, newKeys('20261130080000'))).toBe('invalid');
-    expect(await backupKeyTrust(b, newKeys(''))).toBe('invalid');
-    expect(await backupKeyTrust({ ...b, updatedAt: '' }, newKeys('20261202080000'))).toBe('invalid');
   });
 
   it('createBackupKey returns a dealerSignature that verifies', async () => {

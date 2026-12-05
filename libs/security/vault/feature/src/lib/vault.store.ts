@@ -65,7 +65,7 @@ export type VaultError =
   | 'spokeInPerson' // a personal vault's approval needs «Ich habe mit der Person gesprochen»
   | 'notEnoughApprovals' // fewer approvals than the threshold needs
   | 'notDealer' // only the dealer of the backup key, while admin, re-signs it (§15.1)
-  | 'backupInvalid' // the backup key's dealer signature does not verify: treated as no backup key (§15.1)
+  | 'backupInvalid' // the backup key's dealer signature does not verify: nothing is wrapped to it (§15.1)
   | 'failed';
 
 /** A member waiting for access (§6.2), as the pending banner shows them. */
@@ -288,8 +288,9 @@ export const VaultStore = signalStore(
   withComputed((store) => ({
     isUnlocked: computed(() => store.status() === 'unlocked'),
     /**
-     * §15.1: the backup key a `_recovery` share may be wrapped to or a trustee share opened of — signed by its
-     * dealer ('verified') or dealt before signatures ('unsigned'). An invalid one counts as no backup key.
+     * §15.1: the backup key a `_recovery` share may be wrapped to — signed by its dealer ('verified') or dealt
+     * before signatures ('unsigned'). Nothing is wrapped to an invalid one; recovery (which wraps nothing to it and
+     * is anchored by the rebuilt public key) and the trustee views stay open under 'invalid'.
      */
     usableBackupKey: computed(() => {
       const t = store.backupKeyTrust();
@@ -590,7 +591,9 @@ export const VaultStore = signalStore(
           let trustees: string[] = [];
           if (shareGranterNeedsTrustees(who)) {
             try {
-              trustees = (await readUsableBackupKey(s.tenantId)).usable?.trusteePersonKeys ?? [];
+              // the stored trustees (also under 'invalid'): a share a recovery wrote is granted by a trustee, and
+              // recovery stays open under 'invalid' (§15.1 ruling) — only wrapping to the key's public key is blocked
+              trustees = (await readUsableBackupKey(s.tenantId)).backup?.trusteePersonKeys ?? [];
             } catch {
               throw new VaultRefusal('offline');
             }

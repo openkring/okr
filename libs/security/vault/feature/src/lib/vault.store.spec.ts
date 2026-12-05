@@ -1380,16 +1380,22 @@ describe('VaultStore', () => {
 
     describe('backup key trust (§15.1)', () => {
       const asAdmin = (t: Awaited<ReturnType<typeof setup>>) => t.currentUser.set({ personKey: ME, roles: { admin: true } });
-      /** a moment for the after-open work (addRecoveryShareFor) to run */
-      const settle = () => new Promise((r) => setTimeout(r, 50));
+      /**
+       * The after-open addRecoveryShareFor is the only reader of the backup key here: once its read set the trust,
+       * it has decided (no await between the trust check and the write).
+       */
+      const decided = (t: Awaited<ReturnType<typeof setup>>, trust: string) => vi.waitFor(() => expect(t.store.backupKeyTrust()).toBe(trust));
+      /** p3 signs the doc instead of the dealer p2: verified against userKeys/p2 it fails */
+      const forge = async (w: Awaited<ReturnType<typeof world>>) => {
+        w.backup.dealerSignature = await signBackupKeyDoc(w.keyByPerson['p3'].keyset, backupKeyDocOf(w.backup));
+      };
 
       it('an invalid signature is treated as no backup key: no _recovery share is written', async () => {
         const f = await fixture(); // the fixture vault has no recovery share yet
         const w = await world(f, 2);
-        // signed, but not by the dealer p2: verified against userKeys/p2 it fails
-        w.backup.dealerSignature = await signBackupKeyDoc(w.keyByPerson['p3'].keyset, backupKeyDocOf(w.backup));
+        await forge(w);
         const t = await ready(f, w);
-        await settle();
+        await decided(t, 'invalid');
 
         expect(t.vaultService.addRecoveryShare).not.toHaveBeenCalled();
         expect(t.vaultService.writeShare.mock.calls.some((c) => (c as unknown[]).includes(VAULT_RECOVERY_SHARE_ID))).toBe(false);
@@ -1503,49 +1509,62 @@ describe('VaultStore', () => {
         expect(t.vaultService.resignBackupKey).not.toHaveBeenCalled();
       });
 
-      it('the dealer replaced their keys after signing: still used (unconfirmed), no re-sign offered or run', async () => {
+      it('the dealer replaced their keys after signing: invalid (updatedAt decides nothing), no _recovery share, no re-sign', async () => {
         const f = await fixture();
         const w = await world(f, 2); // dealer p2
         w.backup.dealerSignature = w.material.dealerSignature; // signed with p2's OLD keys
-        await replaceKeys(w, 'p2', REPLACED_AT); // later than the doc's updatedAt (DEALT_AT)
+        await replaceKeys(w, 'p2', REPLACED_AT); // after the doc's updatedAt (DEALT_AT)
         const t = await ready(f, w);
         asAdmin(t);
-        t.vaultService.trusteeSharesStrict.mockResolvedValue(w.material.trusteeShares);
+        await decided(t, 'invalid');
 
-        await vi.waitFor(() => expect(t.vaultService.addRecoveryShare).toHaveBeenCalledTimes(1));
-        await t.store.loadBackupKey();
-        expect(t.store.backupKeyTrust()).toBe('unsigned');
-        expect(t.store.usableBackupKey()?.backupKeyId).toBe(w.backup.backupKeyId);
-        expect(t.store.backupUnconfirmed()).toBe(true);
+        expect(t.vaultService.addRecoveryShare).not.toHaveBeenCalled();
+        expect(t.store.backupInvalid()).toBe(true);
+        expect(t.store.backupUnconfirmed()).toBe(false);
         expect(t.store.canResignBackupKey()).toBe(false);
         expect(await t.store.resignBackupKey()).toBe(false);
         expect(t.vaultService.trusteeSharesStrict).not.toHaveBeenCalled();
         expect(t.vaultService.resignBackupKey).not.toHaveBeenCalled();
       });
 
-      it('a signature that fails while the dealer\'s keys were replaced BEFORE the doc was written stays invalid', async () => {
+      it('an invalid backup key: a trustee still approves a recovery (no wrap to its public key)', async () => {
         const f = await fixture();
         const w = await world(f, 2);
-        w.backup.dealerSignature = w.material.dealerSignature;
-        await replaceKeys(w, 'p2', '20261130000000'); // before DEALT_AT
-        const t = await ready(f, w);
-        await new Promise((r) => setTimeout(r, 50));
-
-        expect(t.vaultService.addRecoveryShare).not.toHaveBeenCalled();
-        await t.store.loadBackupKey();
-        expect(t.store.backupKeyTrust()).toBe('invalid');
-      });
-
-      it('an invalid backup key refuses recovery approvals (backupInvalid), nothing written', async () => {
-        const f = await fixture();
-        const w = await world(f, 2);
-        w.backup.dealerSignature = await signBackupKeyDoc(w.keyByPerson['p3'].keyset, backupKeyDocOf(w.backup));
+        await forge(w);
         const t = await ready(f, w);
         t.vaultService.readRecovery.mockResolvedValue(w.recovery('p2'));
 
-        expect(await t.store.approveRecovery('r1', true)).toBe(false);
-        expect(t.store.lastError()).toBe('backupInvalid');
-        expect(t.vaultService.appendApproval).not.toHaveBeenCalled();
+        expect(await t.store.approveRecovery('r1', true)).toBe(true);
+        expect(t.vaultService.appendApproval).toHaveBeenCalledTimes(1);
+      });
+
+      it('an invalid backup key: completion works when the parts rebuild its public key, and fails broken when they do not', async () => {
+        const f = await fixture();
+        const w = await world(f, 3);
+        await forge(w);
+        const approvals = await approvalsFor(f, w);
+        const t = await ready(f, w);
+        t.vaultService.readRecovery.mockResolvedValue(w.recovery(ME, approvals));
+
+        // the doc points at another public key: the parts do not combine to it (combineBackupKey 'verify')
+        const realPublicKey = w.backup.publicKey;
+        const other = await createBackupKey({
+          trustees: [ME, 'p3'].map((k) => ({ personKey: k, publicKeys: w.keyByPerson[k].keyset.publicKeys })),
+          threshold: 2, dealer: w.keyByPerson['p2'].keyset, dealerPersonKey: 'p2', tenantId: TENANT,
+        });
+        w.backup.publicKey = other.publicKey;
+        expect(await t.store.completeRecovery('r1')).toBe(false);
+        expect(t.store.lastError()).toBe('broken');
+        expect(t.vaultService.writeRecoveredShare).not.toHaveBeenCalled();
+
+        w.backup.publicKey = realPublicKey;
+        expect(await t.store.completeRecovery('r1')).toBe(true);
+        expect(t.vaultService.writeRecoveredShare).toHaveBeenCalledTimes(1);
+        const [, share] = t.vaultService.writeRecoveredShare.mock.calls[0];
+        const opened = await openShare({
+          share, me: w.keyByPerson[OWNER].keyset, myPersonKey: OWNER, granterSigningKey: f.keyset.publicKeys.signing, tenantId: TENANT, vaultDocKey: 'v9', expectedEpoch: 1,
+        });
+        expect([...opened]).toEqual([...w.vaultKey]);
       });
     });
 

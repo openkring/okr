@@ -69,15 +69,17 @@ export async function checkBackupKey(userKeysService: UserKeysService, backup: V
   return { backup, trust, usable: trust === 'invalid' ? undefined : backup };
 }
 
-/** The tenant's backup key, with me as one of its trustees — else 'notTrustee'; a key that does not verify: 'backupInvalid'. */
+/**
+ * The tenant's backup key, with me as one of its trustees — else 'notTrustee'. Its dealer signature is NOT required
+ * here (§15.1 ruling): recovery request, approval and completion never wrap anything to its public key, and a
+ * rebuild is anchored by combineBackupKey's public-key match — parts that do not rebuild the stored key fail
+ * 'verify'. Only wrapping a `_recovery` share needs a usable key (see the store's readUsableBackupKey).
+ */
 async function myBackupKey(ctx: VaultBackupContext): Promise<VaultBackupKeyModel> {
   const backup = await strict(ctx.vaultService.readBackupKey(ctx.tenantId));
   ctx.check();
   if (!backup || !(backup.trusteePersonKeys ?? []).includes(ctx.me)) throw new VaultRefusal('notTrustee');
-  const { usable } = await strict(checkBackupKey(ctx.userKeysService, backup));
-  ctx.check();
-  if (!usable) throw new VaultRefusal('backupInvalid');
-  return usable;
+  return backup;
 }
 
 /**
