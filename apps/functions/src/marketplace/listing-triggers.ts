@@ -58,16 +58,27 @@ export function itemFollowUp(listingKey: string, before: Partial<ListingModel> |
   return after.isArchived && !before?.isArchived ? 'archive' : undefined;
 }
 
-/** Archives or deletes the own item with its listing; a missing item is not an error. */
-async function followItem(listingKey: string, action: 'archive' | 'delete'): Promise<void> {
+/**
+ * Whether a stored resource is the listing's own item (pure). The listing id is client-chosen, so a listing could
+ * borrow the id of a club resource: only a `marketplace` resource in exactly the listing's tenants may follow it.
+ */
+export function isOwnItemOf(stored: { type?: string; tenants?: string[] } | undefined, listingTenants: string[]): boolean {
+  if (!stored || stored.type !== 'marketplace') return false;
+  const tenants = stored.tenants ?? [];
+  return tenants.length === listingTenants.length && tenants.every((t) => listingTenants.includes(t));
+}
+
+/** Archives or deletes the own item with its listing; a missing item or a resource that is not its item is left alone. */
+async function followItem(listingKey: string, listingTenants: string[], action: 'archive' | 'delete'): Promise<void> {
   const ref = getFirestore().collection(ResourceCollection).doc(listingKey);
-  if (action === 'delete') {
-    await ref.delete();
-  } else {
-    const snap = await ref.get();
-    if (!snap.exists) return;
-    await ref.update({ isArchived: true });
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  if (!isOwnItemOf(snap.data(), listingTenants)) {
+    logger.warn(`${CONTEXT}: resource ${listingKey} is not the listing's item — left alone`);
+    return;
   }
+  if (action === 'delete') await ref.delete();
+  else await ref.update({ isArchived: true });
   logger.info(`${CONTEXT}: item ${listingKey} ${action}d with its listing`);
 }
 
@@ -82,7 +93,7 @@ export const onListingWritten = onDocumentWritten(
     const itemAction = itemFollowUp(listingKey, before, after);
     if (itemAction) {
       try {
-        await followItem(listingKey, itemAction);
+        await followItem(listingKey, (after ?? before)?.tenants ?? [], itemAction);
       } catch (err) {
         logger.warn(`${CONTEXT}: item ${listingKey} ${itemAction} failed:`, err);
       }

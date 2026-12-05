@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { commentRecipients, isCountableListingComment } from './comment-trigger';
 import { emailRelayBlocked, inquiryMismatch } from './inquiry-trigger';
-import { itemFollowUp, listingNoticeKind, matchNoticeText, subscriberNoticeText, submittedNoticeBody } from './listing-triggers';
+import { isOwnItemOf, itemFollowUp, listingNoticeKind, matchNoticeText, subscriberNoticeText, submittedNoticeBody } from './listing-triggers';
 import { decisionMailContent, decisionSubject, inquiryMailContent, inquirySubject, inquiryCopySubject, listingUrl, redactAddresses, rejectedText, subjectLine } from './mail';
 import { listingKeyFromParent, personDisplayName, shortText, UNKNOWN_WRITER } from './shared';
 
@@ -42,6 +42,19 @@ describe('itemFollowUp', () => {
   it('does nothing for a legacy listing without an item', () => {
     expect(itemFollowUp('L1', {}, undefined)).toBeUndefined();
     expect(itemFollowUp('L1', { isArchived: false }, { isArchived: true })).toBeUndefined();
+  });
+});
+
+describe('isOwnItemOf', () => {
+  it('accepts a marketplace item in the listing tenants', () => {
+    expect(isOwnItemOf({ type: 'marketplace', tenants: ['scs'] }, ['scs'])).toBe(true);
+  });
+  it('refuses a club resource whose id a listing borrowed', () => {
+    expect(isOwnItemOf({ type: 'rboat', tenants: ['scs'] }, ['scs'])).toBe(false);
+  });
+  it('refuses an item of another tenant and a missing item', () => {
+    expect(isOwnItemOf({ type: 'marketplace', tenants: ['kring'] }, ['scs'])).toBe(false);
+    expect(isOwnItemOf(undefined, ['scs'])).toBe(false);
   });
 });
 
