@@ -10,15 +10,54 @@
  */
 
 /*
- * 1. Double-tap zoom. ion-content's scroll host already sets this (Ionic core
- *    content.css); the header, toolbar, menu and footer sit outside it. touch-action
- *    is intersected down the ancestor chain, so setting it on the root covers them.
- *    Long form instead of `manipulation`: WebKit drops pointercancel with the alias
- *    (https://bugs.webkit.org/show_bug.cgi?id=240917) — same choice Ionic makes.
- *    Elements that need `none` (leaflet map, range, reorder) still get it.
+ * 1. Double-tap zoom. WebKit blocks it ONLY for `none` or `manipulation`
+ *    (WebCore/platform/TouchAction.h, touchActionAllowsDoubleTapToZoom). The long
+ *    form `pan-x pan-y pinch-zoom` does NOT block it: WebKit keeps `manipulation` as
+ *    its own bit instead of expanding it. Touch-action is resolved by intersecting
+ *    those bit sets down the ancestor chain, restarting at `auto` on every scroll
+ *    container (StyleAdjuster.cpp, computeUsedTouchAction). Three consequences:
+ *
+ *    a) Ionic's own scroller (ion-content's `.inner-scroll`, which holds every page
+ *       AND the main menu) uses the long form, so double-tap zoomed inside all of
+ *       them. `::part(scroll)` reaches it; an outer-tree rule beats the shadow style.
+ *
+ *    b) Mixing the forms gives `none`. The previous guard put the long form on html
+ *       while Ionic's structure.css puts `manipulation` on body: the intersection was
+ *       empty, so headers, toolbars and footers resolved to `none`, which also blocks
+ *       pinch-zoom (touchActionsAllowPinchZoom) — after an accidental zoom the user
+ *       could not pinch back out there. html now uses the same keyword as body.
+ *
+ *    c) Nested scroll containers of our own (chip rows, tables, textareas, modal
+ *       bodies) restart at `auto`. `inherit` hands each element its parent's value;
+ *       `:where()` keeps specificity at 0, so every explicit value (leaflet `none`,
+ *       okrPinchZoom `none`, a chart's `pan-y`) still wins and its descendants inherit
+ *       that value instead of being intersected down to `none`.
+ *
+ *    A light-DOM child slotted into a shadow root inherits from the <slot>, which
+ *    these rules cannot reach (it stays `auto`). So the direct children of every
+ *    Ionic component (Stencil marks them `.hydrated`) get `manipulation` explicitly;
+ *    Ionic hosts only ever set `none`, which still wins down the chain.
+ *
+ *    Pinch-zoom stays allowed wherever `manipulation` applies (accessibility).
+ *    Trade-off: WebKit does not fire `pointercancel` when a scroll starts under
+ *    `manipulation` (https://bugs.webkit.org/show_bug.cgi?id=240917) — the reason
+ *    Ionic picked the long form. A long-press built on pointer events must cancel on
+ *    movement itself (see document-list.ts), not wait for `pointercancel`.
  */
 html {
-  touch-action: pan-x pan-y pinch-zoom;
+  touch-action: manipulation;
+}
+
+:where(body *) {
+  touch-action: inherit;
+}
+
+:where(.hydrated > *) {
+  touch-action: manipulation;
+}
+
+ion-content::part(scroll) {
+  touch-action: manipulation;
 }
 
 /*

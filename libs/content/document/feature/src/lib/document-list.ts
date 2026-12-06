@@ -33,6 +33,8 @@ const FILTER_VISIBLE_AT_START = typeof window !== 'undefined' && window.matchMed
 
 /** How long a press must last to count as a long-press (opens the item's actions, spec 1.189 Q5). */
 const LONG_PRESS_MS = 500;
+/** Movement (css px) after which a press counts as a scroll and the long-press is dropped. */
+const LONG_PRESS_SLOP_PX = 10;
 
 @Component({
   selector: 'okr-document-list',
@@ -210,7 +212,7 @@ const LONG_PRESS_MS = 500;
           <!-- subfolders -->
           @for(folder of subFolders(); track folder.okey) {
             <ion-row (click)="onFolderClick(folder)" (contextmenu)="onFolderContextMenu($event, folder)"
-              (pointerdown)="onPressStart($event, folder)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
+              (pointerdown)="onPressStart($event, folder)" (pointermove)="onPressMove($event)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
               [class.droptarget]="dropFolderKey() === folder.okey"
               (dragover)="onFolderDragOver($event, folder)" (dragleave)="dropFolderKey.set(undefined)"
               (drop)="onFolderDrop($event, folder)">
@@ -230,7 +232,7 @@ const LONG_PRESS_MS = 500;
           <!-- don't use 'document' here as it leads to confusions with HTML document -->
           @for(doc of sortedDocuments(); track doc.okey) {
             <ion-row (click)="onDocumentClick(doc)" (contextmenu)="onDocumentContextMenu($event, doc)" draggable="true"
-              (pointerdown)="onPressStart($event, doc)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
+              (pointerdown)="onPressStart($event, doc)" (pointermove)="onPressMove($event)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
               (dragstart)="onDragStart($event, doc)" (dragend)="onDragEnd()">
               <ion-col size="12" size-sm="6">
                 <ion-item lines="none">
@@ -273,7 +275,7 @@ const LONG_PRESS_MS = 500;
             <!-- subfolders -->
             @for(folder of subFolders(); track folder.okey) {
               <ion-col size="6" size-md="4" size-xl="3" (click)="onFolderClick(folder)" (contextmenu)="onFolderContextMenu($event, folder)"
-                (pointerdown)="onPressStart($event, folder)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
+                (pointerdown)="onPressStart($event, folder)" (pointermove)="onPressMove($event)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
                 [class.droptarget]="dropFolderKey() === folder.okey"
                 (dragover)="onFolderDragOver($event, folder)" (dragleave)="dropFolderKey.set(undefined)"
                 (drop)="onFolderDrop($event, folder)">
@@ -293,7 +295,7 @@ const LONG_PRESS_MS = 500;
             <!-- documents -->
             @for(doc of sortedDocuments(); track doc.okey) {
               <ion-col size="6" size-md="4" size-xl="3" (click)="onDocumentClick(doc)" (contextmenu)="onDocumentContextMenu($event, doc)" draggable="true"
-                (pointerdown)="onPressStart($event, doc)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
+                (pointerdown)="onPressStart($event, doc)" (pointermove)="onPressMove($event)" (pointerup)="onPressEnd()" (pointerleave)="onPressEnd()" (pointercancel)="onPressEnd()"
                 (dragstart)="onDragStart($event, doc)" (dragend)="onDragEnd()">
                 <div style="position: relative; width: 100%; padding-bottom: 80%; overflow: hidden; border-radius: 4px;">
                   <ion-thumbnail style="position: absolute; inset: 0; --size: 100%; width: 100%; height: 100%;">
@@ -615,6 +617,7 @@ export class DocumentList {
   // A long-press or a right-click opens the item's ActionSheet in every mode, with only the actions the
   // user may take. A plain tap keeps its read-only meaning (open the folder / the viewer) outside edit mode.
   private pressTimer: ReturnType<typeof setTimeout> | undefined;
+  private pressOrigin: { x: number; y: number } | undefined;
   /** the click that ends a long-press must not also open the item */
   private suppressClick = false;
   /** Android fires `contextmenu` on a long-press too: one sheet per gesture */
@@ -623,11 +626,24 @@ export class DocumentList {
   protected onPressStart(event: PointerEvent, item: DocumentModel | FolderModel): void {
     if (event.pointerType === 'mouse') return; // a mouse has the right-click
     this.onPressEnd();
+    this.pressOrigin = { x: event.clientX, y: event.clientY };
     this.pressTimer = setTimeout(() => {
       this.pressTimer = undefined;
       this.suppressClick = true;
       void this.openItemSheet(item);
     }, LONG_PRESS_MS);
+  }
+
+  /**
+   * A finger that moves is scrolling, not pressing. Needed because WebKit sends no
+   * `pointercancel` when a scroll starts under `touch-action: manipulation`
+   * (bug 240917, see libs/shared/ui/src/styles/zoom-guard.css).
+   */
+  protected onPressMove(event: PointerEvent): void {
+    if (!this.pressTimer || !this.pressOrigin) return;
+    const dx = event.clientX - this.pressOrigin.x;
+    const dy = event.clientY - this.pressOrigin.y;
+    if (dx * dx + dy * dy > LONG_PRESS_SLOP_PX * LONG_PRESS_SLOP_PX) this.onPressEnd();
   }
 
   protected onPressEnd(): void {
