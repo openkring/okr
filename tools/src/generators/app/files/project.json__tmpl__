@@ -152,6 +152,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/business/subscription-cost/util/src/i18n",
+            "output": "./assets/i18n/business/subscription-cost/util"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/business/ticket/util/src/i18n",
             "output": "./assets/i18n/business/ticket/util"
           },

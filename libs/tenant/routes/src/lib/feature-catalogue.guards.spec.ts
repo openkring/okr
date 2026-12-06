@@ -372,3 +372,15 @@ describe('/aoc guards after the 2026-08-05 rulings', () => {
     expect(reachable.sort()).toEqual([...AOC_CONTENT_ADMIN].sort());
   });
 });
+
+/** «Plattformkosten» (spec 1.198 §8): admins only, as the `cost-entries` read rule. */
+describe('/subscription-cost', () => {
+  it('lets an admin in', () => {
+    expect(activates(ADMIN, fragmentOf('contracts', 'subscription-cost'))).toBe(true);
+  });
+
+  it('keeps a contentAdmin, a privileged and a registered user out', () => {
+    const route = fragmentOf('contracts', 'subscription-cost');
+    expect([CONTENT_ADMIN, PRIVILEGED, REGISTERED].map(injector => activates(injector, route))).toEqual([false, false, false]);
+  });
+});

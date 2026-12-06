@@ -1,0 +1,79 @@
+{
+  "title": "Coûts de la plateforme",
+  "subtitle": "Montants en CHF par mois",
+  "empty": "Aucun abonnement pour l’instant. Dès que tu enregistres un abonnement comme contrat, tu verras ses coûts ici.",
+  "segment": {
+    "all": "Tous",
+    "operational": "Exploitation",
+    "development": "Développement",
+    "marketing": "Marketing"
+  },
+  "refresh": {
+    "label": "Actualiser",
+    "conf": "Coûts récupérés : {contracts} abonnements, {written} entrées mises à jour.",
+    "error": "Les coûts n’ont pas pu être récupérés pour l’instant. Réessaie plus tard."
+  },
+  "add": "Saisir un abonnement",
+  "kpi": {
+    "total": "Total {month}",
+    "previous": "par rapport au mois précédent",
+    "noPrevious": "pas de mois précédent pour comparer",
+    "last12": "12 derniers mois"
+  },
+  "chart": {
+    "title": "Évolution",
+    "total": "Total",
+    "current": "mois en cours",
+    "estimate": "estimé"
+  },
+  "top3": {
+    "title": "Principaux postes de coûts {month}",
+    "empty": "Aucun coût n’est encore saisi pour ce mois."
+  },
+  "providers": {
+    "title": "Fournisseurs"
+  },
+  "card": {
+    "plan": "Formule",
+    "missing": "non saisi",
+    "estimate": "estimé"
+  },
+  "detail": {
+    "plan": "Formule",
+    "cycle": "Facturation",
+    "currency": "Devise",
+    "source": "Source des données",
+    "lastSync": "Dernière mise à jour",
+    "never": "jamais",
+    "noPrice": "aucun prix saisi",
+    "chart": "12 derniers mois",
+    "months": "Mois",
+    "itemAll": "Total",
+    "close": "Fermer"
+  },
+  "link": {
+    "billing": "Ouvrir la facturation",
+    "dpa": "Voir le DPA",
+    "noDpa": "aucun DPA saisi",
+    "contract": "Ouvrir le contrat"
+  },
+  "entry": {
+    "bill": "Facture",
+    "api": "API",
+    "plan": "estimé",
+    "manual": "à la main"
+  },
+  "costSource": {
+    "api": "automatiquement par le fournisseur",
+    "csv": "Import CSV",
+    "pdf": "Facture PDF",
+    "manual": "à la main"
+  },
+  "cycle": {
+    "monthly": "mensuel",
+    "quarterly": "trimestriel",
+    "yearly": "annuel",
+    "once": "unique",
+    "perMonth": "mois"
+  }
+}

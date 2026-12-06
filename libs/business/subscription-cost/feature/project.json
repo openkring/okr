@@ -1,0 +1,24 @@
+{
+  "name": "business-subscription-cost-feature",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/business/subscription-cost/feature/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:feature", "scope:business", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/business/subscription-cost/feature",
+        "main": "libs/business/subscription-cost/feature/src/index.ts",
+        "tsConfig": "libs/business/subscription-cost/feature/tsconfig.lib.json",
+        "assets": ["libs/business/subscription-cost/feature/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

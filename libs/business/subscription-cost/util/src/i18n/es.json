@@ -1,0 +1,79 @@
+{
+  "title": "Costes de la plataforma",
+  "subtitle": "Importes en CHF por mes",
+  "empty": "Todavía no hay suscripciones. En cuanto registres una suscripción como contrato, verás aquí sus costes.",
+  "segment": {
+    "all": "Todos",
+    "operational": "Operación",
+    "development": "Desarrollo",
+    "marketing": "Marketing"
+  },
+  "refresh": {
+    "label": "Actualizar",
+    "conf": "Costes obtenidos: {contracts} suscripciones, {written} entradas actualizadas.",
+    "error": "No se han podido obtener los costes ahora. Vuelve a intentarlo más tarde."
+  },
+  "add": "Registrar suscripción",
+  "kpi": {
+    "total": "Total {month}",
+    "previous": "respecto al mes anterior",
+    "noPrevious": "no hay mes anterior para comparar",
+    "last12": "Últimos 12 meses"
+  },
+  "chart": {
+    "title": "Evolución",
+    "total": "Total",
+    "current": "mes en curso",
+    "estimate": "estimado"
+  },
+  "top3": {
+    "title": "Mayores costes {month}",
+    "empty": "Todavía no hay costes registrados para este mes."
+  },
+  "providers": {
+    "title": "Proveedores"
+  },
+  "card": {
+    "plan": "Plan",
+    "missing": "no registrado",
+    "estimate": "estimado"
+  },
+  "detail": {
+    "plan": "Plan",
+    "cycle": "Facturación",
+    "currency": "Moneda",
+    "source": "Fuente de datos",
+    "lastSync": "Última actualización",
+    "never": "nunca",
+    "noPrice": "sin precio registrado",
+    "chart": "Últimos 12 meses",
+    "months": "Meses",
+    "itemAll": "Total",
+    "close": "Cerrar"
+  },
+  "link": {
+    "billing": "Abrir facturación",
+    "dpa": "Ver DPA",
+    "noDpa": "sin DPA registrado",
+    "contract": "Abrir contrato"
+  },
+  "entry": {
+    "bill": "Factura",
+    "api": "API",
+    "plan": "estimado",
+    "manual": "a mano"
+  },
+  "costSource": {
+    "api": "automáticamente del proveedor",
+    "csv": "Importación CSV",
+    "pdf": "Factura PDF",
+    "manual": "a mano"
+  },
+  "cycle": {
+    "monthly": "mensual",
+    "quarterly": "trimestral",
+    "yearly": "anual",
+    "once": "único",
+    "perMonth": "mes"
+  }
+}

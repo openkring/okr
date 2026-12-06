@@ -10,6 +10,7 @@
     "@okr/shared-models": "*",
     "@okr/shared-constants": "*",
     "@okr/finance-exchange-rate-util": "*",
-    "@okr/shared-util-core": "*"
+    "@okr/shared-util-core": "*",
+    "@angular/core": "*"
   }
 }

@@ -1,0 +1,24 @@
+{
+  "name": "business-subscription-cost-ui",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/business/subscription-cost/ui/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:ui", "scope:business", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/business/subscription-cost/ui",
+        "main": "libs/business/subscription-cost/ui/src/index.ts",
+        "tsConfig": "libs/business/subscription-cost/ui/tsconfig.lib.json",
+        "assets": ["libs/business/subscription-cost/ui/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

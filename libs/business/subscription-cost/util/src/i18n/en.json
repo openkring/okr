@@ -1,0 +1,79 @@
+{
+  "title": "Platform costs",
+  "subtitle": "Amounts in CHF per month",
+  "empty": "No subscriptions yet. As soon as you add a subscription as a contract, you will see its costs here.",
+  "segment": {
+    "all": "All",
+    "operational": "Operations",
+    "development": "Development",
+    "marketing": "Marketing"
+  },
+  "refresh": {
+    "label": "Refresh",
+    "conf": "Costs fetched: {contracts} subscriptions, {written} entries updated.",
+    "error": "The costs could not be fetched right now. Please try again later."
+  },
+  "add": "Add subscription",
+  "kpi": {
+    "total": "Total {month}",
+    "previous": "vs. previous month",
+    "noPrevious": "no previous month to compare",
+    "last12": "Last 12 months"
+  },
+  "chart": {
+    "title": "Trend",
+    "total": "Total",
+    "current": "current month",
+    "estimate": "estimated"
+  },
+  "top3": {
+    "title": "Top cost drivers {month}",
+    "empty": "No costs recorded for this month yet."
+  },
+  "providers": {
+    "title": "Providers"
+  },
+  "card": {
+    "plan": "Plan",
+    "missing": "not recorded",
+    "estimate": "estimated"
+  },
+  "detail": {
+    "plan": "Plan",
+    "cycle": "Billing",
+    "currency": "Currency",
+    "source": "Data source",
+    "lastSync": "Last updated",
+    "never": "never",
+    "noPrice": "no price recorded",
+    "chart": "Last 12 months",
+    "months": "Months",
+    "itemAll": "Total",
+    "close": "Close"
+  },
+  "link": {
+    "billing": "Open billing",
+    "dpa": "View DPA",
+    "noDpa": "no DPA recorded",
+    "contract": "Open contract"
+  },
+  "entry": {
+    "bill": "Invoice",
+    "api": "API",
+    "plan": "estimated",
+    "manual": "by hand"
+  },
+  "costSource": {
+    "api": "automatically from the provider",
+    "csv": "CSV import",
+    "pdf": "PDF invoice",
+    "manual": "by hand"
+  },
+  "cycle": {
+    "monthly": "monthly",
+    "quarterly": "quarterly",
+    "yearly": "yearly",
+    "once": "one-off",
+    "perMonth": "mo"
+  }
+}

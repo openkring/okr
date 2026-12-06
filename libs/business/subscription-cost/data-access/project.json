@@ -1,0 +1,24 @@
+{
+  "name": "business-subscription-cost-data-access",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/business/subscription-cost/data-access/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:data-access", "scope:business", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/business/subscription-cost/data-access",
+        "main": "libs/business/subscription-cost/data-access/src/index.ts",
+        "tsConfig": "libs/business/subscription-cost/data-access/tsconfig.lib.json",
+        "assets": ["libs/business/subscription-cost/data-access/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

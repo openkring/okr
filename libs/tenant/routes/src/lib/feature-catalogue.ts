@@ -1890,7 +1890,8 @@ const energy: BlockRoutes = {
  * privileged OR auditor — a union no single-role guard expresses). The member list and the
  * dossier page only need a login: WHICH contracts a member sees is the store's `my` query, and
  * the dossier relies on the Firestore rules (a party or staff) — a stranger gets the page's
- * not-found state, not a guard bounce.
+ * not-found state, not a guard bounce. `subscription-cost` (spec 1.198) is the admin-only
+ * «Plattformkosten» dashboard over the subscription contracts.
  */
 const contracts: BlockRoutes = {
   id: 'contracts',
@@ -1903,6 +1904,8 @@ const contracts: BlockRoutes = {
         { path: 'detail/:contractKey', canActivate: [isAuthenticatedGuard], loadComponent: () => import('@okr/business-contract-feature').then(m => m.ContractPage) },
       ],
     },
+    // «Plattformkosten» (spec 1.198 §7, Q1: no block of its own). Admin only, like the `cost-entries` rules.
+    { path: 'subscription-cost', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/business-subscription-cost-feature').then(m => m.SubscriptionCostDashboard) },
   ],
 };
 

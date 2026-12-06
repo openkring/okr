@@ -1,0 +1,79 @@
+{
+  "title": "Plattformkosten",
+  "subtitle": "Beträge in CHF pro Monat",
+  "empty": "Noch keine Abos erfasst. Sobald du ein Abo als Vertrag anlegst, siehst du hier seine Kosten.",
+  "segment": {
+    "all": "Alle",
+    "operational": "Betrieb",
+    "development": "Entwicklung",
+    "marketing": "Marketing"
+  },
+  "refresh": {
+    "label": "Aktualisieren",
+    "conf": "Kosten abgerufen: {contracts} Abos, {written} Einträge aktualisiert.",
+    "error": "Die Kosten konnten gerade nicht abgerufen werden. Versuch es später nochmals."
+  },
+  "add": "Abo erfassen",
+  "kpi": {
+    "total": "Total {month}",
+    "previous": "zum Vormonat",
+    "noPrevious": "kein Vormonat zum Vergleich",
+    "last12": "Letzte 12 Monate"
+  },
+  "chart": {
+    "title": "Verlauf",
+    "total": "Total",
+    "current": "laufender Monat",
+    "estimate": "geschätzt"
+  },
+  "top3": {
+    "title": "Grösste Kostentreiber {month}",
+    "empty": "Für diesen Monat sind noch keine Kosten erfasst."
+  },
+  "providers": {
+    "title": "Anbieter"
+  },
+  "card": {
+    "plan": "Plan",
+    "missing": "nicht erfasst",
+    "estimate": "geschätzt"
+  },
+  "detail": {
+    "plan": "Plan",
+    "cycle": "Abrechnung",
+    "currency": "Währung",
+    "source": "Datenquelle",
+    "lastSync": "Zuletzt aktualisiert",
+    "never": "noch nie",
+    "noPrice": "kein Preis erfasst",
+    "chart": "Letzte 12 Monate",
+    "months": "Monate",
+    "itemAll": "Gesamt",
+    "close": "Schliessen"
+  },
+  "link": {
+    "billing": "Abrechnung öffnen",
+    "dpa": "DPA ansehen",
+    "noDpa": "kein DPA erfasst",
+    "contract": "Vertrag öffnen"
+  },
+  "entry": {
+    "bill": "Rechnung",
+    "api": "API",
+    "plan": "geschätzt",
+    "manual": "von Hand"
+  },
+  "costSource": {
+    "api": "automatisch vom Anbieter",
+    "csv": "CSV-Import",
+    "pdf": "PDF-Rechnung",
+    "manual": "von Hand"
+  },
+  "cycle": {
+    "monthly": "monatlich",
+    "quarterly": "vierteljährlich",
+    "yearly": "jährlich",
+    "once": "einmalig",
+    "perMonth": "Mt"
+  }
+}
