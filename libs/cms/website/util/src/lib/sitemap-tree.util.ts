@@ -1,3 +1,6 @@
+import { MAX_MENU_DEPTH } from '@okr/cms-menu-util';
+import { MenuItemModel, WebsiteNode } from '@okr/shared-models';
+
 /** One visible-or-hidden line of the flattened sitemap tree (app menus or website nodes). */
 export interface SitemapRow {
   /** Path id: ancestor keys + own key joined by '/', unique per occurrence. */
@@ -98,4 +101,77 @@ export function resolveDrop(
 
   if (drop.parentId === dragged.parentId && drop.index === draggableIndex(visible, from)) return undefined;
   return drop;
+}
+
+/** A sitemap row of the app menus: the menu document and the name of the menu that lists it. */
+export interface AppSitemapRow extends SitemapRow {
+  item: MenuItemModel;
+  /** Name of the parent menu document ('' for the root row). */
+  parentName: string;
+}
+
+/**
+ * Flat pre-order rows of the app menu below `root` (render order). The first row is the root itself
+ * (not draggable). Context menus and unknown names are skipped; cycles and runaway depth are cut
+ * off the same way `buildAppMenuTree` does.
+ */
+export function buildAppSitemapRows(root: MenuItemModel, items: MenuItemModel[]): AppSitemapRow[] {
+  const byName = new Map<string, MenuItemModel>();
+  for (const i of items) if (!byName.has(i.name)) byName.set(i.name, i);
+  const rows: AppSitemapRow[] = [
+    { id: root.name, key: root.name, parentId: null, depth: 0, isContainer: true, isDraggable: false, item: root, parentName: '' },
+  ];
+  const walk = (parent: MenuItemModel, parentId: string, depth: number, visited: Set<string>): void => {
+    if (depth > MAX_MENU_DEPTH) return;
+    const next = new Set(visited).add(parent.name);
+    for (const name of parent.menuItems ?? []) {
+      if (next.has(name)) continue;
+      const item = byName.get(name);
+      if (!item || item.action === 'context') continue;
+      const id = `${parentId}/${name}`;
+      rows.push({ id, key: name, parentId, depth, isContainer: item.action === 'sub', isDraggable: true, item, parentName: parent.name });
+      if (item.action === 'sub') walk(item, id, depth + 1, next);
+    }
+  };
+  walk(root, root.name, 1, new Set());
+  return rows;
+}
+
+/** A sitemap row of the website: the node and the id of the node that contains it. */
+export interface WebSitemapRow extends SitemapRow {
+  node: WebsiteNode;
+  parentNodeId: string | null;
+}
+
+/** Flat pre-order rows of the website navigation, led by the (non-draggable) home row when there is one. */
+export function buildWebSitemapRows(home: WebsiteNode | undefined, nav: WebsiteNode[]): WebSitemapRow[] {
+  const rows: WebSitemapRow[] = [];
+  if (home) {
+    rows.push({ id: home.id, key: home.id, parentId: null, depth: 0, isContainer: false, isDraggable: false, node: home, parentNodeId: null });
+  }
+  const walk = (nodes: WebsiteNode[], parentId: string | null, depth: number): void => {
+    for (const node of nodes) {
+      const id = parentId === null ? node.id : `${parentId}/${node.id}`;
+      const isContainer = node.type === 'menu' && !node.isArchived;
+      rows.push({ id, key: node.id, parentId, depth, isContainer, isDraggable: true, node, parentNodeId: parentId === null ? null : (parentId.split('/').pop() as string) });
+      if (node.children?.length) walk(node.children, id, depth + 1);
+    }
+  };
+  walk(nav, null, 0);
+  return rows;
+}
+
+/** The icon of an app menu row: its own, else a fallback by action. */
+export function rowIcon(item: MenuItemModel): string {
+  if (item.icon) return item.icon;
+  switch (item.action) {
+    case 'sub':
+      return 'folder';
+    case 'browse':
+      return 'link';
+    case 'navigate':
+      return 'document';
+    default:
+      return 'menu';
+  }
 }

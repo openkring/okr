@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { resolveDrop, SitemapRow, subtreeIds, visibleRows } from './sitemap-tree.util';
+import { MenuItemModel, WebsiteNode } from '@okr/shared-models';
+import { buildAppSitemapRows, buildWebSitemapRows, resolveDrop, rowIcon, SitemapRow, subtreeIds, visibleRows } from './sitemap-tree.util';
 
 function row(id: string, parentId: string | null, over: Partial<SitemapRow> = {}): SitemapRow {
   const key = id.split('/').pop() as string;
@@ -86,5 +87,67 @@ describe('sitemap tree util', () => {
     const v = [row('A', null), row('B', null), row('C', null)];
     expect(resolveDrop(v, open(), 1, 0)).toEqual({ parentId: null, index: 0 });
     expect(resolveDrop([row('A', null), row('B', null)], open(), 0, 0)).toBeUndefined();
+  });
+});
+
+function mi(name: string, action: string, menuItems: string[] = [], over: Partial<MenuItemModel> = {}): MenuItemModel {
+  return { name, action, menuItems, icon: '', ...over } as unknown as MenuItemModel;
+}
+function wn(id: string, type: WebsiteNode['type'], over: Partial<WebsiteNode> = {}): WebsiteNode {
+  return { id, type, label: id, ...over };
+}
+
+describe('sitemap row builders', () => {
+  it('app rows start with a non-draggable root', () => {
+    const root = mi('main', 'sub', ['a', 'b']);
+    const rows = buildAppSitemapRows(root, [root, mi('a', 'sub', ['c']), mi('b', 'navigate'), mi('c', 'navigate')]);
+    expect(rows.map((r) => r.id)).toEqual(['main', 'main/a', 'main/a/c', 'main/b']);
+    expect(rows[0]).toMatchObject({ parentId: null, depth: 0, isDraggable: false, isContainer: true, parentName: '' });
+    expect(rows[1]).toMatchObject({ parentId: 'main', depth: 1, isDraggable: true, isContainer: true, parentName: 'main' });
+    expect(rows[2]).toMatchObject({ parentId: 'main/a', depth: 2, isContainer: false, parentName: 'a', key: 'c' });
+  });
+
+  it('context menus are skipped, unknown names too', () => {
+    const root = mi('main', 'sub', ['ctx', 'ghost', 'a']);
+    const rows = buildAppSitemapRows(root, [root, mi('ctx', 'context'), mi('a', 'navigate')]);
+    expect(rows.map((r) => r.key)).toEqual(['main', 'a']);
+  });
+
+  it('a cycle A→B→A stops', () => {
+    const root = mi('main', 'sub', ['A']);
+    const A = mi('A', 'sub', ['B']);
+    const B = mi('B', 'sub', ['A']);
+    expect(buildAppSitemapRows(root, [root, A, B]).map((r) => r.id)).toEqual(['main', 'main/A', 'main/A/B']);
+  });
+
+  it('duplicate child names get distinct ids under different parents', () => {
+    const root = mi('main', 'sub', ['A', 'B']);
+    const rows = buildAppSitemapRows(root, [root, mi('A', 'sub', ['x']), mi('B', 'sub', ['x']), mi('x', 'navigate')]);
+    const ids = rows.filter((r) => r.key === 'x').map((r) => r.id);
+    expect(ids).toEqual(['main/A/x', 'main/B/x']);
+  });
+
+  it('web rows start with home', () => {
+    const home = wn('h', 'page');
+    const nav = [wn('m', 'menu', { children: [wn('p', 'page')] }), wn('l', 'link')];
+    const rows = buildWebSitemapRows(home, nav);
+    expect(rows.map((r) => r.id)).toEqual(['h', 'm', 'm/p', 'l']);
+    expect(rows[0]).toMatchObject({ parentId: null, parentNodeId: null, isDraggable: false, isContainer: false });
+    expect(rows[1]).toMatchObject({ parentId: null, parentNodeId: null, isContainer: true, isDraggable: true, depth: 0 });
+    expect(rows[2]).toMatchObject({ parentId: 'm', parentNodeId: 'm', depth: 1, key: 'p' });
+    expect(buildWebSitemapRows(undefined, nav)[0].id).toBe('m');
+  });
+
+  it('archived menu is not a container', () => {
+    const rows = buildWebSitemapRows(undefined, [wn('m', 'menu', { isArchived: true }), wn('n', 'menu')]);
+    expect(rows.map((r) => r.isContainer)).toEqual([false, true]);
+  });
+
+  it('rowIcon falls back by action', () => {
+    expect(rowIcon(mi('a', 'navigate', [], { icon: 'star' }))).toBe('star');
+    expect(rowIcon(mi('a', 'sub'))).toBe('folder');
+    expect(rowIcon(mi('a', 'browse'))).toBe('link');
+    expect(rowIcon(mi('a', 'navigate'))).toBe('document');
+    expect(rowIcon(mi('a', 'call'))).toBe('menu');
   });
 });
