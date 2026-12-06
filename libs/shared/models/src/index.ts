@@ -60,6 +60,7 @@ export * from './lib/esign.model';
 export * from './lib/feature-rollout.model';
 export * from './lib/partner.model';
 export * from './lib/contract.model';
+export * from './lib/cost-entry.model';
 export * from './lib/contract-kind.model';
 export * from './lib/chat-reminder.model';
 export * from './lib/metering.model';

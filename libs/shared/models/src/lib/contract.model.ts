@@ -10,10 +10,10 @@ import { MoneyModel } from './money.model';
  */
 export type ContractType =
   | 'loan' | 'mortgage' | 'partnerContract' | 'mandate' | 'workContract' | 'lease'
-  | 'employment' | 'purchase' | 'nda' | 'license' | 'serviceAgreement' | 'other' | 'insurance';
+  | 'employment' | 'purchase' | 'nda' | 'license' | 'serviceAgreement' | 'other' | 'insurance' | 'subscription';
 export const CONTRACT_TYPES: ContractType[] = [
   'loan', 'mortgage', 'partnerContract', 'mandate', 'workContract', 'lease',
-  'employment', 'purchase', 'nda', 'license', 'serviceAgreement', 'insurance', 'other',
+  'employment', 'purchase', 'nda', 'license', 'serviceAgreement', 'insurance', 'subscription', 'other',
 ];
 
 export type ContractState = 'draft' | 'negotiating' | 'active' | 'noticeGiven' | 'ended';
@@ -52,6 +52,26 @@ export interface LoanTerms {
   collateral: string;
   outstanding: MoneyModel | undefined; // hand-maintained until 2.12
   outstandingAsOf: string;
+}
+
+export type CostSegment = 'operational' | 'development' | 'marketing';
+export const COST_SEGMENTS: CostSegment[] = ['operational', 'development', 'marketing'];
+export type CostSource = 'api' | 'csv' | 'pdf' | 'manual';
+export const COST_SOURCES: CostSource[] = ['api', 'csv', 'pdf', 'manual'];
+export type BillingCycle = 'monthly' | 'quarterly' | 'yearly' | 'once';
+export const BILLING_CYCLES: BillingCycle[] = ['monthly', 'quarterly', 'yearly', 'once'];
+
+/** Platform cost dashboard (spec 1.198 §5.1). Legacy contracts lack the cost fields: coalesce on read. */
+export interface SubscriptionTerms {
+  vendor: AvatarInfo | undefined;   // who makes the product (often = the counterparty)
+  plan: string;                     // «Blaze», «Max 20×», «Team, 1 seat»
+  segment: CostSegment;             // default 'operational'
+  costSource: CostSource;           // how cost entries arrive; default 'manual'
+  sourceAccountId: string;          // billing account / org id at the provider; '' = none
+  billingUrl: string;               // link to the provider's billing console
+  processorKey: string;             // key in PROCESSOR_CATALOGUE; '' = not a processor of personal data
+  dpaUrl: string;                   // only when processorKey is ''
+  paymentAccountKey: string;        // account of the books that pays the bills (§6.5); '' = ask on import
 }
 
 export type ContractDocumentRole = 'contract' | 'annex' | 'amendment' | 'correspondence' | 'other';
@@ -98,7 +118,7 @@ export class ContractModel implements OkrModel, NamedModel, SearchableModel, Tag
   public remindersSent: string[] = [];          // scanner only
 
   public value: MoneyModel | undefined;
-  public billingCycle = '';
+  public billingCycle = '';                     // legacy free text; subscriptions write a BillingCycle
 
   public confidentiality: Confidentiality = 'internal';
   public isStrictlyConfidential = false;        // derived
@@ -107,6 +127,9 @@ export class ContractModel implements OkrModel, NamedModel, SearchableModel, Tag
   public abstractSource: 'ai' | 'manual' | '' = '';
 
   public loan: LoanTerms | undefined;
+  public subscription: SubscriptionTerms | undefined = undefined;
+  /** The bills (Kreditoren) of this contract; the link lives here, BillModel stays unchanged (spec 1.198 §5.1). */
+  public billKeys: string[] = [];
 
   /** '<modelType>.<okey>' of what produced the contract, e.g. 'approval.<okey>' (spec 1.87 §4.3); '' = manual */
   public sourceRef = '';
