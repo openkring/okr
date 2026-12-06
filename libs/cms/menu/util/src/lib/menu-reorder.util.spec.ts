@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MenuItemModel } from '@okr/shared-models';
-import { planMenuReorder, reorderMenuChildren } from './menu-reorder.util';
+import { planMenuMove, planMenuReorder, reorderMenuChildren } from './menu-reorder.util';
 
 describe('reorderMenuChildren', () => {
   it('reorders a plain list', () => {
@@ -41,5 +41,51 @@ describe('planMenuReorder', () => {
   });
   it('treats a parent without menuItems as empty', () => {
     expect(planMenuReorder({ name: 'p' } as unknown as MenuItemModel, [], 0, 1)).toBeUndefined();
+  });
+});
+
+describe('planMenuMove', () => {
+  const parent = (name: string, menuItems?: string[]) => ({ name, menuItems }) as unknown as MenuItemModel;
+  it('moves only from the given parent', () => {
+    const from = parent('f', ['a', 'x']);
+    const third = parent('t', ['x']);
+    const plan = planMenuMove('x', from, parent('to', ['c']), ['c'], 1);
+    expect(plan).toEqual({ from: ['a'], to: ['c', 'x'] });
+    expect(third.menuItems).toEqual(['x']);
+  });
+  it('keeps hidden names in place in both parents', () => {
+    const plan = planMenuMove('x', parent('f', ['a', 'h1', 'x', 'b']), parent('to', ['c', 'h2', 'd']), ['c', 'd'], 1);
+    expect(plan).toEqual({ from: ['a', 'h1', 'b'], to: ['c', 'h2', 'x', 'd'] });
+  });
+  it('appends to an empty parent', () => {
+    expect(planMenuMove('x', parent('f', ['x']), parent('to'), [], 0)).toEqual({ from: [], to: ['x'] });
+  });
+  it('appends to a parent that only has hidden children', () => {
+    expect(planMenuMove('x', parent('f', ['x']), parent('to', ['h']), [], 0)).toEqual({ from: [], to: ['h', 'x'] });
+  });
+  it('index at end inserts after the last visible', () => {
+    const plan = planMenuMove('x', parent('f', ['x']), parent('to', ['c', 'd', 'h']), ['c', 'd'], 2);
+    expect(plan).toEqual({ from: [], to: ['c', 'd', 'x', 'h'] });
+  });
+  it('inserts at the front', () => {
+    expect(planMenuMove('x', parent('f', ['x']), parent('to', ['c', 'd']), ['c', 'd'], 0)?.to).toEqual(['x', 'c', 'd']);
+  });
+  it('returns undefined for the same parent', () => {
+    const p = parent('p', ['a', 'x']);
+    expect(planMenuMove('x', p, p, ['a'], 0)).toBeUndefined();
+    expect(planMenuMove('x', p, parent('p', ['a']), ['a'], 0)).toBeUndefined();
+  });
+  it('returns undefined when the name is not in fromParent', () => {
+    expect(planMenuMove('x', parent('f', ['a']), parent('to', ['c']), ['c'], 0)).toBeUndefined();
+  });
+  it('returns undefined when the name already exists in toParent', () => {
+    expect(planMenuMove('x', parent('f', ['x']), parent('to', ['c', 'x']), ['c'], 1)).toBeUndefined();
+  });
+  it('does not mutate the parents', () => {
+    const from = parent('f', ['a', 'x']);
+    const to = parent('to', ['c']);
+    planMenuMove('x', from, to, ['c'], 0);
+    expect(from.menuItems).toEqual(['a', 'x']);
+    expect(to.menuItems).toEqual(['c']);
   });
 });

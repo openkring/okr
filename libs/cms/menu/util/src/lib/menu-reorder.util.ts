@@ -27,3 +27,42 @@ export function planMenuReorder(parent: MenuItemModel, visibleNames: string[], f
   const unchanged = next.length === stored.length && next.every((name, i) => name === stored[i]);
   return unchanged ? undefined : next;
 }
+
+/** The new `menuItems` of the old and the new parent after a cross-parent move. */
+export interface MenuMovePlan {
+  from: string[];
+  to: string[];
+}
+
+/**
+ * Plans moving the menu entry `name` from one parent to another. `index` is the position among
+ * `toVisibleNames` (the visible children of the new parent, without the moved name). The name is
+ * inserted before the stored slot of `toVisibleNames[index]`, after the stored slot of the last
+ * visible name when `index === toVisibleNames.length`, or appended when there is no visible child.
+ * Hidden names keep their slots in both parents. Returns `undefined` for the same parent (use
+ * `planMenuReorder`), when `name` is not in `fromParent`, or when `toParent` already lists it
+ * (a duplicate reference would render twice).
+ */
+export function planMenuMove(
+  name: string,
+  fromParent: MenuItemModel,
+  toParent: MenuItemModel,
+  toVisibleNames: string[],
+  index: number,
+): MenuMovePlan | undefined {
+  if (fromParent === toParent || fromParent.name === toParent.name) return undefined;
+  const fromStored = fromParent.menuItems ?? [];
+  const toStored = toParent.menuItems ?? [];
+  if (!fromStored.includes(name) || toStored.includes(name)) return undefined;
+
+  const from = fromStored.filter((n: string) => n !== name);
+  const to = [...toStored];
+  const at = Math.max(0, Math.min(index, toVisibleNames.length));
+  let slot = to.length;
+  if (toVisibleNames.length > 0) {
+    slot = at < toVisibleNames.length ? to.indexOf(toVisibleNames[at]) : to.indexOf(toVisibleNames[at - 1]) + 1;
+    if (slot < 0) slot = to.length;
+  }
+  to.splice(slot, 0, name);
+  return { from, to };
+}
