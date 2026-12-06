@@ -154,6 +154,24 @@
     "sections": "Sezioni",
     "noSections": "Questa pagina non ha ancora sezioni.",
     "contextMenu": "Menu contestuale",
-    "drafts": "Bozze"
+    "drafts": "Bozze",
+    "role": {
+      "public": "tutti",
+      "anonymous": "tutti, anche senza accesso",
+      "registered": "tutte le persone che hanno effettuato l’accesso",
+      "privileged": "le persone con diritti estesi",
+      "contentAdmin": "i responsabili dei contenuti",
+      "resourceAdmin": "i responsabili del materiale",
+      "memberAdmin": "i responsabili dei soci",
+      "eventAdmin": "i responsabili degli eventi",
+      "treasurer": "i responsabili delle finanze",
+      "tripAdmin": "i responsabili del giornale di bordo",
+      "groupAdmin": "i responsabili dei gruppi",
+      "auditor": "i revisori",
+      "tester": "i tester",
+      "uhuModerator": "la moderazione UHU",
+      "kiosk": "il dispositivo kiosk",
+      "admin": "solo l’amministrazione"
+    }
   }
 }

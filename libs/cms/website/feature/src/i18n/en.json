@@ -154,6 +154,24 @@
     "sections": "Sections",
     "noSections": "This page has no sections yet.",
     "contextMenu": "Context menu",
-    "drafts": "Drafts"
+    "drafts": "Drafts",
+    "role": {
+      "public": "everyone",
+      "anonymous": "everyone, even without signing in",
+      "registered": "everyone who is signed in",
+      "privileged": "people with extended rights",
+      "contentAdmin": "people who look after content",
+      "resourceAdmin": "people who look after equipment",
+      "memberAdmin": "people who look after members",
+      "eventAdmin": "people who look after events",
+      "treasurer": "people who look after the finances",
+      "tripAdmin": "people who look after the logbook",
+      "groupAdmin": "group leaders",
+      "auditor": "auditors",
+      "tester": "testers",
+      "uhuModerator": "UHU moderators",
+      "kiosk": "the kiosk device",
+      "admin": "administrators only"
+    }
   }
 }

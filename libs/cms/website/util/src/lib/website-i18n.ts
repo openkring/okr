@@ -77,6 +77,23 @@ export const WEBSITE_I18N_KEYS = {
   detail_url:               PFX + 'detail.url',
   detail_visible_for:       PFX + 'detail.visibleFor',
   detail_blocks:            PFX + 'detail.blocks',
+  // the role an entry needs, in plain words (`detail_role_<RoleName>`)
+  detail_role_public:       PFX + 'detail.role.public',
+  detail_role_anonymous:    PFX + 'detail.role.anonymous',
+  detail_role_registered:   PFX + 'detail.role.registered',
+  detail_role_privileged:   PFX + 'detail.role.privileged',
+  detail_role_contentAdmin: PFX + 'detail.role.contentAdmin',
+  detail_role_resourceAdmin:PFX + 'detail.role.resourceAdmin',
+  detail_role_memberAdmin:  PFX + 'detail.role.memberAdmin',
+  detail_role_eventAdmin:   PFX + 'detail.role.eventAdmin',
+  detail_role_treasurer:    PFX + 'detail.role.treasurer',
+  detail_role_tripAdmin:    PFX + 'detail.role.tripAdmin',
+  detail_role_groupAdmin:   PFX + 'detail.role.groupAdmin',
+  detail_role_auditor:      PFX + 'detail.role.auditor',
+  detail_role_tester:       PFX + 'detail.role.tester',
+  detail_role_uhuModerator: PFX + 'detail.role.uhuModerator',
+  detail_role_kiosk:        PFX + 'detail.role.kiosk',
+  detail_role_admin:        PFX + 'detail.role.admin',
   detail_children_one:      PFX + 'detail.childrenOne',
   detail_children:          PFX + 'detail.children',
   detail_page:              PFX + 'detail.page',
@@ -102,8 +119,6 @@ export const WEBSITE_I18N_KEYS = {
   add_page_public_confirm:  PFX + 'addPage.publicConfirm',
   picker_title:             PFX + 'picker.title',
   picker_empty:             PFX + 'picker.empty',
-
-  // «Verschieben nach…»
 
   // «Archivieren»
   archive_confirm:          PFX + 'archive.confirm',

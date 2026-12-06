@@ -1,5 +1,5 @@
 import { AsyncPipe } from '@angular/common';
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, Signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ActionSheetController, IonButton, IonChip, IonIcon, IonLabel } from '@ionic/angular';
 
@@ -104,13 +104,13 @@ function isAppRow(row: DetailRow): row is AppSitemapRow {
 
       <div class="facts">
         @if (item.url) {
-          <div><span class="fact-label">{{ i18n.detail_url() }}:</span> <span class="url">{{ item.url }}</span></div>
+          <div><span class="fact-label">{{ i18n.detail_url() }}: </span><span class="url">{{ item.url }}</span></div>
         }
-        @if (roleLabelKey()) {
-          <div><span class="fact-label">{{ i18n.detail_visible_for() }}:</span> {{ roleLabelKey() | translate | async }}</div>
+        @if (roleLabel()) {
+          <div><span class="fact-label">{{ i18n.detail_visible_for() }}: </span>{{ roleLabel() }}</div>
         }
         @if (ownerBlocks()) {
-          <div><span class="fact-label">{{ i18n.detail_blocks() }}:</span> {{ ownerBlocks() }}</div>
+          <div><span class="fact-label">{{ i18n.detail_blocks() }}: </span>{{ ownerBlocks() }}</div>
         }
         @if (item.action === 'sub') {
           <div>{{ childCountText() }}</div>
@@ -287,10 +287,15 @@ export class SitemapDetail {
     return own && own.kind !== 'tenant-owned' ? own.owners.join(', ') : '';
   });
 
-  /** i18n key of the role needed to see the entry (data-driven: translated in the template) */
-  protected readonly roleLabelKey = computed(() => {
+  /**
+   * The role needed to see the entry, in plain words. The roles category only labels roles with their key,
+   * so the sitemap brings its own labels; a role without one is not shown rather than shown as a raw key.
+   */
+  protected readonly roleLabel = computed(() => {
     const role = this.appItem()?.roleNeeded;
-    return role ? getItemLabel(this.appStore.getCategory('roles'), role) : '';
+    if (!role) return '';
+    const label = (this.i18n as Partial<Record<string, Signal<string>>>)[`detail_role_${role}`];
+    return label?.() ?? '';
   });
 
   protected readonly childCountText = computed(() => {

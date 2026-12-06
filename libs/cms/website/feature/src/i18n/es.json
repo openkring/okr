@@ -154,6 +154,24 @@
     "sections": "Secciones",
     "noSections": "Esta página aún no tiene secciones.",
     "contextMenu": "Menú contextual",
-    "drafts": "Borradores"
+    "drafts": "Borradores",
+    "role": {
+      "public": "todos",
+      "anonymous": "todos, también sin iniciar sesión",
+      "registered": "todas las personas que han iniciado sesión",
+      "privileged": "las personas con derechos ampliados",
+      "contentAdmin": "los responsables de contenidos",
+      "resourceAdmin": "los responsables del material",
+      "memberAdmin": "los responsables de socios",
+      "eventAdmin": "los responsables de eventos",
+      "treasurer": "los responsables de las finanzas",
+      "tripAdmin": "los responsables del cuaderno de bitácora",
+      "groupAdmin": "los responsables de grupo",
+      "auditor": "los auditores",
+      "tester": "los probadores",
+      "uhuModerator": "la moderación de UHU",
+      "kiosk": "el dispositivo de quiosco",
+      "admin": "solo la administración"
+    }
   }
 }

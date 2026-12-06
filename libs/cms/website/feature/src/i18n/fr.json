@@ -154,6 +154,24 @@
     "sections": "Sections",
     "noSections": "Cette page n’a pas encore de sections.",
     "contextMenu": "Menu contextuel",
-    "drafts": "Brouillons"
+    "drafts": "Brouillons",
+    "role": {
+      "public": "tout le monde",
+      "anonymous": "tout le monde, même sans connexion",
+      "registered": "toutes les personnes connectées",
+      "privileged": "les personnes avec des droits étendus",
+      "contentAdmin": "les responsables du contenu",
+      "resourceAdmin": "les responsables du matériel",
+      "memberAdmin": "les responsables des membres",
+      "eventAdmin": "les responsables des événements",
+      "treasurer": "les responsables des finances",
+      "tripAdmin": "les responsables du journal de bord",
+      "groupAdmin": "les responsables de groupe",
+      "auditor": "les réviseurs et réviseuses",
+      "tester": "les testeurs et testeuses",
+      "uhuModerator": "la modération UHU",
+      "kiosk": "l’appareil kiosque",
+      "admin": "l’administration seulement"
+    }
   }
 }

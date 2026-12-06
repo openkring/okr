@@ -154,6 +154,24 @@
     "sections": "Sektionen",
     "noSections": "Diese Seite hat noch keine Sektionen.",
     "contextMenu": "Kontextmenü",
-    "drafts": "Entwürfe"
+    "drafts": "Entwürfe",
+    "role": {
+      "public": "alle",
+      "anonymous": "alle, auch ohne Anmeldung",
+      "registered": "alle, die angemeldet sind",
+      "privileged": "Personen mit erweiterten Rechten",
+      "contentAdmin": "Verantwortliche für Inhalte",
+      "resourceAdmin": "Verantwortliche für Material und Geräte",
+      "memberAdmin": "Verantwortliche für Mitglieder",
+      "eventAdmin": "Verantwortliche für Termine",
+      "treasurer": "Verantwortliche für Finanzen",
+      "tripAdmin": "Verantwortliche für das Logbuch",
+      "groupAdmin": "Gruppenleitungen",
+      "auditor": "Revisorinnen und Revisoren",
+      "tester": "Testerinnen und Tester",
+      "uhuModerator": "Moderation von UHU",
+      "kiosk": "das Kiosk-Gerät",
+      "admin": "nur die Administration"
+    }
   }
 }
