@@ -9,7 +9,7 @@ import { TranslatePipe } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { error } from '@okr/shared-util-angular';
 import { fill, getCategoryIcon, getItemLabel } from '@okr/shared-util-core';
-import { resolveMenuUrl } from '@okr/cms-menu-util';
+import { canSwitchMenuItem, resolveMenuUrl } from '@okr/cms-menu-util';
 import { MenuItemsStore, MenuStore } from '@okr/cms-menu-feature';
 import { extractContextMenuName, extractPageId, MenuGraphStore, PageStore } from '@okr/cms-page-feature';
 import { SectionStore } from '@okr/cms-section-feature';
@@ -118,7 +118,7 @@ function isAppRow(row: DetailRow): row is AppSitemapRow {
         }
       </div>
 
-      @if (websiteStore.canEdit()) {
+      @if (websiteStore.canEdit() && hasAppSwitch()) {
         <ion-toggle class="active-toggle" [checked]="item.isDisabled !== true"
           (ionChange)="onAppActive($event, item)">{{ i18n.detail_active() }}</ion-toggle>
       }
@@ -251,7 +251,8 @@ export class SitemapDetail {
   protected readonly appItem = computed<MenuItemModel | undefined>(() => {
     const row = this.row();
     if (!row || this.target() !== 'app' || !isAppRow(row)) return undefined;
-    return (this.menuItemsStore.menuItems() ?? []).find(i => i.okey === row.item.okey) ?? row.item;
+    // by name, not okey: a fork (`<name>_<tenantId>`) keeps the name but gets a new okey
+    return (this.menuItemsStore.menuItems() ?? []).find(i => i.name === row.item.name) ?? row.item;
   });
 
   /** the node of a website row, re-read from the live navigation */
@@ -379,6 +380,12 @@ export class SitemapDetail {
       case 'page': return this.i18n.type_page();
       default: return this.i18n.type_link();
     }
+  });
+
+  /** the main menu root has no switch */
+  protected readonly hasAppSwitch = computed(() => {
+    const item = this.appItem();
+    return !!item && canSwitchMenuItem(item, this.appStore.tenantId());
   });
 
   /** the home node and the «Mitgliederbereich» button link have no switch */

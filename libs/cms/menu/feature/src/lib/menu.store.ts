@@ -15,7 +15,7 @@ import { AlertService, AppNavigationService, dismissOverlay, isInSplitPane, lazy
 import { I18nService } from '@okr/shared-i18n';
 import { ChatStatusService } from '@okr/shared-data-access';
 
-import { expandMenuTokens, getIssueUrl, getRepoUrl, isMenuNodeVisible, lacksTokenValue, MENU_I18N_KEYS, MenuTokenContext, resolveMenuLabelKey, resolveMenuUrl } from '@okr/cms-menu-util';
+import { expandMenuTokens, getIssueUrl, getRepoUrl, canSwitchMenuItem, isMenuNodeVisible, lacksTokenValue, MENU_I18N_KEYS, MenuTokenContext, resolveMenuLabelKey, resolveMenuUrl } from '@okr/cms-menu-util';
 
 import { MenuItemsStore } from './menu-items.store';
 
@@ -359,6 +359,7 @@ export const _MenuStore = signalStore(
        * @returns false when the admin cancelled or the write failed.
        */
       async setDisabled(item: MenuItemModel, disabled: boolean): Promise<boolean> {
+        if (!canSwitchMenuItem(item, store.env.tenantId)) return false;
         const ownership = classifyMenuOwnership(item, store.env.tenantId, FEATURE_BLOCKS);
         if (ownership.willFork) {
           const message = fill(store.i18n.disable_fork_confirm(), {

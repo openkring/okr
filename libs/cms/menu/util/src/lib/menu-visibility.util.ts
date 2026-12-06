@@ -30,3 +30,11 @@ export function isMenuNodeVisible(
   const next = new Set(visiting).add(key);
   return children.some(child => !byName(child) || isMenuNodeVisible(child, byName, rowVisible, next));
 }
+
+/**
+ * Whether the sitemap offers the «Aktiv» switch for this menu entry. The main menu root (`main_<tenantId>`)
+ * has none: deactivating it would hide the whole menu for everybody.
+ */
+export function canSwitchMenuItem(item: { name: string }, tenantId: string): boolean {
+  return item.name !== `main_${tenantId}`;
+}

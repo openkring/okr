@@ -856,6 +856,6 @@
     "catalogue": "Catalogue",
     "forked": "Détaché",
     "tenant": "Entrée propre",
-    "disable_fork_confirm": "«{name}» fait partie du catalogue de fonctions ({blocks}).\n\nCette action crée une copie «{forkKey}» propre à ce mandant et détache ce mandant de l'original partagé. Les futures corrections du catalogue n'atteindront plus cette entrée.\n\nContinuer quand même ?"
+    "disable_fork_confirm": "« {name} » fait partie du catalogue de fonctions ({blocks}).\n\nCette action crée une copie « {forkKey} » propre à ce mandant et détache ce mandant de l'original partagé. Les futures corrections du catalogue n'atteindront plus cette entrée.\n\nContinuer quand même ?"
   }
 }

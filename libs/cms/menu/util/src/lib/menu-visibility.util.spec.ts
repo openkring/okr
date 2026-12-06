@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MenuItemModel } from '@okr/shared-models';
-import { isMenuNodeVisible } from './menu-visibility.util';
+import { canSwitchMenuItem, isMenuNodeVisible } from './menu-visibility.util';
 
 const doc = (name: string, action: string, menuItems: string[] = [], isDisabled?: boolean): MenuItemModel =>
   ({ name, action, menuItems, ...(isDisabled === undefined ? {} : { isDisabled }) } as unknown as MenuItemModel);
@@ -71,5 +71,13 @@ describe('isMenuNodeVisible', () => {
       const byName = lookup(doc('s', 'sub', ['x']), doc('x', 'navigate', [], true));
       expect(isMenuNodeVisible('s', byName, hidden())).toBe(false);
     });
+  });
+});
+
+describe('canSwitchMenuItem', () => {
+  it('refuses the main menu root of the tenant only', () => {
+    expect(canSwitchMenuItem({ name: 'main_scs' }, 'scs')).toBe(false);
+    expect(canSwitchMenuItem({ name: 'main_gss' }, 'scs')).toBe(true);
+    expect(canSwitchMenuItem({ name: 'members' }, 'scs')).toBe(true);
   });
 });
