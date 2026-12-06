@@ -1,4 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
+import { ImageAudience } from '@okr/shared-util-core';
 import { IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
@@ -65,7 +66,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
       @case ('cover') {
         <ion-card>
           <ion-card-content>
-            <okr-images-config [images]="coverImages()" (imagesChange)="setCover($event)" [multiple]="false" [embedded]="true"
+            <okr-images-config [audience]="audience()" [images]="coverImages()" (imagesChange)="setCover($event)" [multiple]="false" [embedded]="true"
               [emptyText]="t.hero_empty()" [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="readOnly()" [i18n]="t" />
             <okr-error-note [errors]="coverErrors()" />
 
@@ -124,7 +125,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
       @case ('logo') {
         <ion-card>
           <ion-card-content>
-            <okr-images-config [images]="logoImages()" (imagesChange)="setLogo($event)" [multiple]="false" [embedded]="true"
+            <okr-images-config [audience]="audience()" [images]="logoImages()" (imagesChange)="setLogo($event)" [multiple]="false" [embedded]="true"
               [emptyText]="t.hero_logo_empty()" [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="readOnly()" [i18n]="t" />
             <okr-error-note [errors]="logoErrors()" />
 
@@ -207,6 +208,8 @@ export class HeroPanel {
   public readonly buttonIndex = input(0);
   public readonly storagePath = input.required<string>();
   public readonly currentUser = input<UserModel | undefined>();
+  /** who sees the hero; passed to the image source picker (spec 1.200) */
+  public readonly audience = input<ImageAudience>('public');
   public readonly errors = input<SectionErrors>({});
   public readonly readOnly = input(false);
   public readonly i18n = input.required<HeroEditorI18n>();

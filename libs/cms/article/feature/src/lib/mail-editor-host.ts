@@ -4,9 +4,10 @@ import { Component, DestroyRef, TemplateRef, computed, effect, inject, input, si
 import { IonButton, IonIcon, ModalController, ToastController } from '@ionic/angular';
 
 import {
-  ARTICLE_BLOCKS_MAX, ARTICLE_EDITOR_I18N_KEYS, MAIL_PROFILE, SECTION_I18N_KEYS, mailProfileOf, articleImageChoices, findBlock, firstTextId, mailBlocksFromArticle, teaserBlocks,
+  ARTICLE_BLOCKS_MAX, ARTICLE_EDITOR_I18N_KEYS, MAIL_PROFILE, SECTION_I18N_KEYS, mailProfileOf, articleImageChoices, findBlock, firstTextId, mailBlocksFromArticle, resolveMailImageRefsAwaited, teaserBlocks,
   type ArticleEditorI18n, type ArticleUpload, type EditorHistory, type EditorState, type MailEditorContext, type MailEditorDraft, type MailRegistrationEvent,
 } from '@okr/cms-section-util';
+import { IMAGE_REF_RESOLVER, lookupImageUrl } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import type { MailBlock, UserModel } from '@okr/shared-models';
@@ -87,6 +88,7 @@ export class MailEditorHost {
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
   private readonly appStore = inject(AppStore);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
 
   private readonly blocks = computed<MailBlock[]>(() => editorBlocks(this.draft().history().present));
   protected readonly articleImages = computed(() => articleImageChoices(this.draft().history().present.section));
@@ -166,10 +168,14 @@ export class MailEditorHost {
     // the composer may have moved on (closed, another draft) while the picker was open
     if (role !== 'confirm' || !data || this.destroyed || this.draft().pageKey() !== pageKey) return;
     const replace = (html: string): string => this.appStore.replacePlaceholders(html);
-    const blocks = data.mode === 'teaser' && data.url
+    const copied = data.mode === 'teaser' && data.url
       ? teaserBlocks(data.article, data.url, { more: this.i18n.article_editor_mail_insert_more() }, newId)
           .map((block) => (block.type === 'text' ? { ...block, html: replace(block.html) } : block))
       : mailBlocksFromArticle(data.article, replace, newId);
+    // a mail is a snapshot: avatar:/icon: references become the picture they show now (spec 1.200)
+    // (an avatar not cached yet is read first, so the mail does not get the default icon)
+    const blocks = await resolveMailImageRefsAwaited(copied, (url) => lookupImageUrl(this.imageRefResolver, url));
+    if (this.destroyed || this.draft().pageKey() !== pageKey) return;
     const next = insertedInto(this.draft().history(), blocks);
     if (next === 'full') {
       void showToast(this.toastController, fill(this.i18n.article_editor_mail_full(), { max: ARTICLE_BLOCKS_MAX }));

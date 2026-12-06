@@ -175,3 +175,16 @@ describe('article blocks validations', () => {
     expect(articleSectionValidations(broken).hasErrors('cta.url')).toBe(true);
   });
 });
+
+describe('article validations with image references (1.200)', () => {
+  const person = { ...image, url: 'avatar:person.p1' };
+  const icon = { ...image, url: 'icon:models_org' };
+
+  it('saves an article whose cover, image block, gallery and legacy images are references', () => {
+    const r = run([
+      { id: 'i1', type: 'image', image: person },
+      { id: 'g1', type: 'gallery', images: [person, icon], layout: 'side-by-side', slideshow },
+    ], { cover: icon, images: [person, icon] });
+    expect(r.getErrors()).toEqual({});
+  });
+});

@@ -9,7 +9,7 @@ import {
 } from '@okr/cms-section-util';
 import type { ImageConfig, MailBlock, MailBlockType, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { hasRole, type MailEventLine } from '@okr/shared-util-core';
+import { hasRole, type ImageAudience, type MailEventLine } from '@okr/shared-util-core';
 
 import { ArticleCanvas, type CanvasCaret } from './article-canvas';
 import type { ArticleHeaderChange } from './article-header-edit';
@@ -97,7 +97,7 @@ export type ArticlePanelPart = ArticlePanelTab | 'all';
       <div class="panel" #panel>
         @if (selectedBlock(); as block) {
           <okr-article-block-panel [block]="block" [profile]="profile()" [column]="column()" [errors]="selectedErrors()" [outdated]="selectedOutdated()" [calendars]="calendars()" [registrationEvents]="registrationEvents()"
-            [articleImages]="articleImages()" [uploads]="uploads()" [onUpload]="onUpload()" [storagePath]="storagePath()" [currentUser]="currentUser()" [i18n]="t"
+            [articleImages]="articleImages()" [uploads]="uploads()" [onUpload]="onUpload()" [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="audience()" [i18n]="t"
             (blockChange)="onBlockChange($event)" (columnSizeChange)="onColumnSize(block.id, $event)" />
         } @else if (hasTabs()) {
           <div class="tabs">
@@ -142,6 +142,8 @@ export class ArticleEditorSurface {
   public readonly onUpload = input.required<(upload: ArticleUpload) => void>();
   public readonly storagePath = input.required<string>();
   public readonly currentUser = input<UserModel | undefined>();
+  /** who sees the article; passed to the image source picker (spec 1.200) */
+  public readonly audience = input<ImageAudience>('public');
   /** of a mail: the upcoming events, by the key of their calendar (at least MAX_MAIL_EVENTS when there are); a missing key: not known yet */
   public readonly eventLines = input<Record<string, MailEventLine[]>>({});
   /** a mail: the head and the foot of its template (see `ArticleCanvas`) */

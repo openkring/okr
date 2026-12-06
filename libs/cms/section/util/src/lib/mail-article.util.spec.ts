@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ARTICLE_SECTION_SHAPE, ImageActionType, ImageType, ViewPosition, type ArticleSection, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
+  ARTICLE_SECTION_SHAPE, ImageActionType, ImageType, ViewPosition, type ArticleSection, type ColumnsBlock, type GalleryBlock, type ImageBlock, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
 } from '@okr/shared-models';
 
-import { articleIsPublic, articlesMatching, articlesToInsert, articleSlug, insertArticleBlocks, mailArticle, mailBlocksFromArticle, newsArticleUrl, teaserBlocks } from './mail-article.util';
+import { articleIsPublic, articlesMatching, articlesToInsert, articleSlug, insertArticleBlocks, mailArticle, mailBlocksFromArticle, mailImageRefs, newsArticleUrl, resolveMailImageRefs, resolveMailImageRefsAwaited, teaserBlocks } from './mail-article.util';
 
 const counter = () => { let n = 0; return () => `n${++n}`; };
 function deepFreeze<T>(value: T): T {
@@ -328,5 +328,88 @@ describe('articlesMatching', () => {
     expect(articlesMatching(list, '')).toBe(list);
     expect(articlesMatching(list, undefined as unknown as string)).toBe(list);
     expect(articlesMatching([null as unknown as ArticleSection], 'a')).toEqual([]);
+  });
+});
+
+describe('resolveMailImageRefs (1.200)', () => {
+  const resolve = (url: string): string =>
+    url === 'avatar:person.p1' ? 'tenant/scs/person/p1/avatar/a.jpg'
+      : url === 'avatar:person.cold' ? 'logo/icons/person.svg'
+        : url === 'icon:star' ? 'data:image/svg+xml;base64,AAAA'
+          : url === 'icon:boat' ? 'https://bkaiser.imgix.net/logo/icons/boat.svg'
+            : url === 'icon:pic' ? 'https://bkaiser.imgix.net/logo/icons/pic.SVG?w=10' : url;
+
+  it('resolves references in image, gallery and column blocks to addresses a mail can show', () => {
+    const blocks = deepFreeze([
+      { id: 'i', type: 'image', image: image('avatar:person.p1') },
+      { id: 'g', type: 'gallery', images: [image('avatar:person.p1'), image('tenant/scs/a.jpg')] },
+      { id: 'c', type: 'columns', columns: [{ size: 12, blocks: [{ id: 'ci', type: 'image', image: image('avatar:person.p1') }] }] },
+      { id: 't', type: 'text', html: '<p>x</p>' },
+    ]) as unknown as MailBlock[];
+    const [single, gallery, columns] = resolveMailImageRefs(blocks, resolve) as unknown as [ImageBlock, GalleryBlock, ColumnsBlock];
+    expect(single.image.url).toBe('tenant/scs/person/p1/avatar/a.jpg');
+    expect(gallery.images.map((i) => i.url)).toEqual(['tenant/scs/person/p1/avatar/a.jpg', 'tenant/scs/a.jpg']);
+    expect((columns.columns[0].blocks[0] as ImageBlock).image.url).toBe('tenant/scs/person/p1/avatar/a.jpg');
+    expect(resolveMailImageRefs(blocks, resolve)[3]).toBe(blocks[3]);
+  });
+
+  it('empties a reference that resolves to no mail address (a bundled data: icon), so the editor asks for a picture', () => {
+    const out = resolveMailImageRefs([{ id: 'i', type: 'image', image: image('icon:star') }] as unknown as MailBlock[], resolve);
+    expect((out[0] as unknown as { image: { url: string } }).image.url).toBe('');
+  });
+
+  it('empties a reference that resolves to an SVG, which mail clients do not show: an icon, the default icon of an uncached avatar', () => {
+    const blocks = [
+      { id: 'a', type: 'image', image: image('icon:boat') },
+      { id: 'b', type: 'image', image: image('avatar:person.cold') },
+      { id: 'c', type: 'image', image: image('icon:pic') },
+    ] as unknown as MailBlock[];
+    const out = resolveMailImageRefs(blocks, resolve) as unknown as ImageBlock[];
+    expect(out.map((b) => b.image.url)).toEqual(['', '', '']);
+    // a single image keeps its texts: the editor shows the block and asks for a picture
+    expect(out[0].image.altText).toBe('alt icon:boat');
+  });
+
+  it('drops an emptied gallery entry entirely: no url, no alt text, no label, so the server leaves it out', () => {
+    const blocks = [{ id: 'g', type: 'gallery', images: [image('icon:boat'), image('icon:star'), image('tenant/scs/a.jpg')] }] as unknown as MailBlock[];
+    const [gallery] = resolveMailImageRefs(blocks, resolve) as unknown as [GalleryBlock];
+    expect(gallery.images.slice(0, 2).map((i) => [i.url, i.altText, i.label])).toEqual([['', '', ''], ['', '', '']]);
+    expect(gallery.images[2]).toEqual(image('tenant/scs/a.jpg'));
+  });
+
+  it('leaves plain paths untouched and does not change its input', () => {
+    const blocks = deepFreeze([{ id: 'i', type: 'image', image: image('tenant/scs/a.jpg') }]) as unknown as MailBlock[];
+    expect(resolveMailImageRefs(blocks, resolve)).toEqual(blocks);
+  });
+});
+
+describe('mailImageRefs (1.200)', () => {
+  it('lists each reference of image, gallery and column blocks once, and no plain path', () => {
+    const blocks = [
+      { id: 'i', type: 'image', image: image('avatar:person.p1') },
+      { id: 'g', type: 'gallery', images: [image('icon:boat'), image('tenant/scs/a.jpg'), image('avatar:person.p1')] },
+      { id: 'c', type: 'columns', columns: [{ size: 12, blocks: [{ id: 'ci', type: 'image', image: image('avatar:org.o1') }] }] },
+      { id: 't', type: 'text', html: '<p>x</p>' },
+    ] as unknown as MailBlock[];
+    expect(mailImageRefs(blocks)).toEqual(['avatar:person.p1', 'icon:boat', 'avatar:org.o1']);
+    expect(mailImageRefs(undefined as unknown as MailBlock[])).toEqual([]);
+  });
+});
+
+describe('resolveMailImageRefsAwaited (1.200)', () => {
+  it('awaits each reference once, then resolves as resolveMailImageRefs does', async () => {
+    const asked: string[] = [];
+    const lookup = async (url: string): Promise<string> => {
+      asked.push(url);
+      return url === 'avatar:person.p1' ? 'tenant/scs/person/p1/avatar/a.jpg' : 'logo/icons/org.svg';
+    };
+    const blocks = [
+      { id: 'i', type: 'image', image: image('avatar:person.p1') },
+      { id: 'g', type: 'gallery', images: [image('avatar:person.p1'), image('avatar:org.o1')] },
+    ] as unknown as MailBlock[];
+    const [single, gallery] = await resolveMailImageRefsAwaited(blocks, lookup) as unknown as [ImageBlock, GalleryBlock];
+    expect(asked).toEqual(['avatar:person.p1', 'avatar:org.o1']);
+    expect(single.image.url).toBe('tenant/scs/person/p1/avatar/a.jpg');
+    expect(gallery.images.map((i) => i.url)).toEqual(['tenant/scs/person/p1/avatar/a.jpg', '']);
   });
 });

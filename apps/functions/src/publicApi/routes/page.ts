@@ -9,7 +9,7 @@ import { IMGIX_BASE, isPublicRole, mapSection, normalizeLang, pickText, slugName
 import { learningTabOf, parseTopics, type LearningTab, type PublicLearningItem, type PublicLearningSection } from '@okr/content-learning-util';
 
 import { isPublishedSection, setCacheHeaders } from '../utils';
-import { loadSectionPeople } from '../../website/group-people';
+import { loadSectionPeople, resolveSectionImageRefs } from '../../website/group-people';
 import { getHtmlSanitizer } from '../sanitize';
 import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../../_storage/imgix-sign';
 import { albumFolderKeyOfPath, isSafeDocId, MP4_PARAMS, POSTER_PARAMS, windowExpiry } from '../../video/video-sign.util';
@@ -273,9 +273,12 @@ export async function pageRouter(req: Request, res: Response): Promise<void> {
 
     const sectionRefs = sectionKeys.map(k => db.collection('sections').doc(k));
     const sectionDocs = await db.getAll(...sectionRefs);
-    const liveSections = sectionDocs
+    const servable = sectionDocs
       .filter(d => isServableSection(d.data() as SectionDoc | undefined, tenantId))
       .map(d => ({ id: d.id, doc: d.data() as SectionDoc }));
+    // avatar: / icon: image references (spec 1.200) → storage paths, as publishWebsite does
+    const resolvedDocs = await resolveSectionImageRefs(db, servable.map(({ doc }) => doc), tenantId);
+    const liveSections = servable.map(({ id }, i) => ({ id, doc: resolvedDocs[i] }));
 
     const nestedKeys = new Set<string>();
     for (const { doc: s } of liveSections) {
@@ -296,6 +299,9 @@ export async function pageRouter(req: Request, res: Response): Promise<void> {
           nestedSections.set(d.id, d.data() as SectionDoc);
         }
       }
+      const nestedIds = [...nestedSections.keys()];
+      const nestedResolved = await resolveSectionImageRefs(db, nestedIds.map((id) => nestedSections.get(id) as SectionDoc), tenantId);
+      nestedIds.forEach((id, i) => nestedSections.set(id, nestedResolved[i]));
     }
 
     const people = await loadPagePeople(db, liveSections.map(({ doc }) => doc), tenantId, pageKey);

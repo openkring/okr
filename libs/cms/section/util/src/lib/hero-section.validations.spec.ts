@@ -85,3 +85,17 @@ describe('heroSectionValidations overlay and layout', () => {
     expect(heroSectionValidations(withProps({ focus: 'top' })).hasErrors('focus')).toBe(false);
   });
 });
+
+describe('heroSectionValidations image references (1.200)', () => {
+  const ref = (url: string) => ({ label: 'a', type: 1, url, altText: 'a' });
+
+  it('accepts a person portrait as cover and an org logo as logo', () => {
+    const model = {
+      ...HERO_SECTION_SHAPE,
+      properties: { ...HERO_SECTION_SHAPE.properties, hero: ref('avatar:person.p1'), logo: ref('avatar:org.o1') },
+    } as unknown as HeroSection;
+    const r = heroSectionValidations(model);
+    expect(r.hasErrors('hero.url')).toBe(false);
+    expect(r.hasErrors('logo.url')).toBe(false);
+  });
+});

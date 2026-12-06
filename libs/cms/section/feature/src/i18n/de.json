@@ -1576,11 +1576,6 @@
         "placeholder": "gemini-3-flash-preview",
         "helper": "Die ID des verwendeten Sprachmodells."
       },
-      "storeName": {
-        "label": "Vektor-Store",
-        "placeholder": "scs-rag",
-        "helper": "Name des Vektor-Stores mit den indexierten Dokumenten."
-      },
       "systemPrompt": {
         "label": "System-Prompt",
         "placeholder": "Du bist ein hilfreicher Assistent ...",
@@ -1666,6 +1661,47 @@
     },
     "panel": {
       "title": "Abschnitt"
+    },
+    "previewEditor": {
+      "panel": {
+        "label": "Einstellungen",
+        "errors": "Diese Angaben fehlen noch oder stimmen nicht:"
+      },
+      "canvas": {
+        "label": "Vorschau",
+        "hint": "Titel, Untertitel und Intro tippst du direkt hier ein. Rechts stellst du ein, was der Abschnitt zeigt; seltene Einstellungen stehen unter «Erweitert». Die Vorschau zeigt die Daten so, wie du sie siehst."
+      },
+      "calendar": {
+        "label": "Kalender",
+        "helper": "Aus welchem Kalender die Anlässe kommen.",
+        "all": "Alle Kalender",
+        "my": "Meine Kalender (der Person, die die Seite ansieht)"
+      },
+      "album": {
+        "label": "Fotos",
+        "folder": {
+          "label": "Ordner",
+          "helper": "Das Album zeigt die Fotos dieses Ordners und seine Unterordner."
+        },
+        "upload": "Fotos hochladen",
+        "uploadHelper": "Die Fotos kommen in den Ordner, den die Vorschau gerade zeigt. Klicke dich dort in einen Unterordner, um dorthin hochzuladen.",
+        "noUpload": "In diesen Ordner darfst du nichts hochladen.",
+        "newFolder": "Neuer Ordner"
+      },
+      "orgchart": {
+        "label": "Organigramm",
+        "top": {
+          "label": "Ausgangspunkt",
+          "helper": "Die Organisation oder Gruppe zuoberst. Darunter stehen ihre Untergruppen."
+        },
+        "display": {
+          "label": "Richtung",
+          "vertical": "Von oben nach unten",
+          "horizontal": "Von links nach rechts"
+        },
+        "showName": "Namen zeigen",
+        "showAvatar": "Bilder zeigen"
+      }
     }
   },
   "slider": {
@@ -2264,6 +2300,56 @@
     "columns": {
       "label": "Spalten",
       "helper": "Anzahl Spalten im Raster ab Tablet-Breite (1–4); auf dem Handy immer einspaltig."
+    },
+    "editor": {
+      "panel": {
+        "entry": "Stimme",
+        "back": "Zurück zum Abschnitt",
+        "label": "Einstellungen",
+        "errors": "Diese Angaben fehlen noch oder stimmen nicht:",
+        "look": "Darstellung der Stimmen"
+      },
+      "canvas": {
+        "hint": "Titel, Untertitel und Intro tippst du direkt hier ein. Ein Klick auf eine Stimme zeigt rechts ihr Zitat und die Person.",
+        "add": "Stimme hinzufügen",
+        "select": "Stimme auswählen: {name}",
+        "empty": "Noch keine Stimme. Füge mit «Stimme hinzufügen» die erste hinzu.",
+        "noQuote": "Hier fehlt noch das Zitat.",
+        "noAuthor": "Name fehlt"
+      },
+      "entry": {
+        "quote": {
+          "label": "Zitat",
+          "placeholder": "Was hat die Person gesagt?"
+        },
+        "authorName": {
+          "label": "Name",
+          "placeholder": "z.B. Anna Muster"
+        },
+        "authorRole": {
+          "label": "Rolle oder Organisation",
+          "placeholder": "z.B. Mitglied seit 2019"
+        },
+        "imageUrl": {
+          "label": "Porträt",
+          "placeholder": "https://…",
+          "helper": "Der Link zu einem Bild. Ohne Bild steht die Stimme nur mit dem Namen."
+        },
+        "detail": {
+          "label": "Ausführliche Fassung",
+          "placeholder": "Die ganze Geschichte, wenn es eine gibt",
+          "helper": "Leserinnen und Leser klappen sie mit «Mehr lesen» auf."
+        },
+        "link": {
+          "label": "Link zur ganzen Geschichte",
+          "placeholder": "https://…",
+          "helper": "Zum Beispiel ein Bericht oder ein Video. Leer zeigt keinen Link."
+        },
+        "consent": "Ein veröffentlichtes Zitat braucht die Einwilligung der zitierten Person.",
+        "moveBack": "Nach vorne schieben",
+        "moveForward": "Nach hinten schieben",
+        "remove": "Stimme entfernen"
+      }
     }
   },
   "tiles": {

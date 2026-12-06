@@ -3,9 +3,9 @@ import { Component, HostListener, computed, inject, input, linkedSignal } from '
 import { IonButton, IonContent, IonFooter, IonIcon, ModalController, ToastController } from '@ionic/angular';
 
 import { IMAGE_CONFIG_SHAPE, ImageConfig, ImageStyle } from '@okr/shared-models';
-import { ENV } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { addImgixParams, buildOverlayText, getImgixUrl } from '@okr/shared-util-core';
+import { addImgixParams, buildOverlayText, getImgixUrl, toAbsoluteImageUrl } from '@okr/shared-util-core';
 import { downloadToBrowser } from '@okr/shared-util-angular';
 
 import { Header } from './header';
@@ -187,6 +187,7 @@ export interface ImageChoices {
 })
 export class ImageViewModal {
   private readonly env = inject(ENV);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
 
@@ -223,7 +224,7 @@ export class ImageViewModal {
   protected currentIndex = linkedSignal(() => this.startIndex());
 
   protected current = computed(() => this.gallery()[this.currentIndex()] ?? this.gallery()[0]);
-  protected currentUrl = computed(() => this.current().url);
+  protected currentUrl = computed(() => resolveImageUrl(this.imageRefResolver, this.current().url));
   protected currentAltText = computed(() => this.current().altText);
   // Untertitel / Quelle of the current image, rendered as DOM over the letterboxed image
   protected caption = computed(() => buildOverlayText(this.current()));
@@ -234,7 +235,7 @@ export class ImageViewModal {
   // storage paths ('tenant/...') — external/asset/imgix URLs are already absolute.
   protected imgixUrl = computed(() => {
     const url = getImgixUrl(this.currentUrl(), 'auto=format,compress,enhance&fit=max&w=2000');
-    return url.startsWith('tenant') ? this.imgixBaseUrl + '/' + url : url;
+    return toAbsoluteImageUrl(url, this.imgixBaseUrl);
   });
 
   protected async download(): Promise<void> {

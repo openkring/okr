@@ -14,14 +14,18 @@ import { I18nService } from '@okr/shared-i18n';
 import { FormDefinitionService } from '@okr/forms-data-access';
 import { ResponsibilityService } from '@okr/relationship-responsibility-data-access';
 import { FORM_I18N_KEYS, FormI18n } from '@okr/forms-util';
-import { SECTION_I18N_KEYS, SECTION_ICON_PICKER, SectionI18n, withImageStyleDefaults, withLegacyEmergency } from '@okr/cms-section-util';
+import { isPreviewEditorType, SECTION_I18N_KEYS, SECTION_ICON_PICKER, SectionI18n, withImageStyleDefaults, withLegacyEmergency } from '@okr/cms-section-util';
+
+import { provideImageSourcePicker } from '@okr/content-image-picker-feature';
 
 import { ButtonEditor } from './button-editor';
 import { HeroEditor } from './hero-editor';
 import { IframeEditor } from './iframe-editor';
 import { MapEditor } from './map-editor';
 import { TableEditor } from './table-editor';
+import { TestimonialEditor } from './testimonial-editor';
 import { VideoEditor } from './video-editor';
+import { SectionPreviewEditor } from './section-preview-editor';
 import { CmsSectionIconPicker } from './section-icon-picker';
 
 import { SectionStore } from './section.store';
@@ -44,10 +48,10 @@ import { AppStore } from '@okr/shared-feature';
     selector: 'okr-section-edit-modal',
     standalone: true,
     imports: [
-      ButtonEditor, HeroEditor, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, VideoEditor,
+      ButtonEditor, HeroEditor, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, SectionPreviewEditor, TestimonialEditor, VideoEditor,
       IonContent
     ],
-    providers: [SectionStore, { provide: SECTION_ICON_PICKER, useClass: CmsSectionIconPicker }],
+    providers: [SectionStore, { provide: SECTION_ICON_PICKER, useClass: CmsSectionIconPicker }, provideImageSourcePicker()],
     template: `
       <okr-header [i18n]="{ title: headerTitle() }" [isModal]="true" />
       @if(formDirty() && formValid() && formData()) {
@@ -56,7 +60,7 @@ import { AppStore } from '@okr/shared-feature';
       @if(store(); as store) {
         <okr-error-banner [message]="store.errorMessage()" (dismiss)="store.clearError()" />
       }
-      <ion-content class="ion-no-padding" [scrollY]="!isButtonEditor() && !isHeroEditor() && !isVideoEditor() && !isTableEditor() && !isIframeEditor() && !isMapEditor()">
+      <ion-content class="ion-no-padding" [scrollY]="!isButtonEditor() && !isHeroEditor() && !isVideoEditor() && !isTableEditor() && !isIframeEditor() && !isMapEditor() && !isPreviewEditor() && !isTestimonialEditor()">
         @if (isTableEditor()) {
           <!-- a table section is edited graphically too: cells typed in place, settings in the panel -->
           <okr-table-editor
@@ -105,6 +109,17 @@ import { AppStore } from '@okr/shared-feature';
             [allTags]="allTags()"
             (valid)="formValid.set($event)"
           />
+        } @else if (isTestimonialEditor()) {
+          <!-- a testimonial section: the voices as readers see them, a click on one shows its quote and person -->
+          <okr-testimonial-editor
+            [formData]="$any(formData())"
+            (formDataChange)="onFormDataChange($event)"
+            [currentUser]="currentUser()"
+            [roles]="roles()"
+            [states]="states()"
+            [allTags]="allTags()"
+            (valid)="formValid.set($event)"
+          />
         } @else if (isIframeEditor()) {
           <!-- an iframe section likewise: the embedded page as readers see it, and a panel -->
           <okr-iframe-editor
@@ -127,6 +142,18 @@ import { AppStore } from '@okr/shared-feature';
             [allTags]="allTags()"
             [locations]="mapLocations()"
             [tenantId]="tenantId()"
+            (valid)="formValid.set($event)"
+          />
+        } @else if (isPreviewEditor()) {
+          <!-- a section that shows live data (news, events, …): the section as readers see it, every setting in the panel (spec 1.202) -->
+          <okr-section-preview-editor
+            [formData]="$any(formData())"
+            [albumStyles]="albumStyles()"
+            (formDataChange)="onFormDataChange($event)"
+            [currentUser]="currentUser()"
+            [roles]="roles()"
+            [states]="states()"
+            [allTags]="allTags()"
             (valid)="formValid.set($event)"
           />
         } @else if(formData(); as formData) {
@@ -182,12 +209,15 @@ export class SectionEditModal {
   /** a hero that may be changed is edited in its graphical editor; read-only and in the journal (overlay, cover from the footprint) it shows the form */
   protected readonly isHeroEditor = computed(() => this.section().type === 'hero' && !this.isReadOnly() && !this.journalMode());
   /** a video section likewise; in the journal it keeps the form, which picks its clips */
+  protected readonly isTestimonialEditor = computed(() => this.section().type === 'testimonial' && !this.isReadOnly() && !this.journalMode());
   protected readonly isVideoEditor = computed(() => this.section().type === 'video' && !this.isReadOnly() && !this.journalMode());
   /** a table section likewise: cells typed in place; in the journal and read-only it keeps the form */
   protected readonly isTableEditor = computed(() => this.section().type === 'table' && !this.isReadOnly() && !this.journalMode());
   /** an iframe section too */
   protected readonly isIframeEditor = computed(() => this.section().type === 'iframe' && !this.isReadOnly() && !this.journalMode());
   /** a map that may be changed is edited in its graphical editor; read-only and in the journal (centred on the footprint) it shows the form */
+  /** a section of PREVIEW_EDITOR_TYPES that may be changed: the preview editor; read-only and in the journal it shows the form */
+  protected readonly isPreviewEditor = computed(() => isPreviewEditorType(this.section().type) && !this.isReadOnly() && !this.journalMode());
   protected readonly isMapEditor = computed(() => this.section().type === 'map' && !this.isReadOnly() && !this.journalMode());
   public roles = input.required<CategoryListModel>();
   public states = input.required<CategoryListModel>();

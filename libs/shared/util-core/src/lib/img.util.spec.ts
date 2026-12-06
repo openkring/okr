@@ -9,6 +9,7 @@ import {
     getDefaultIconUrl,
     getImgFallbackSrc,
     checkUrlType,
+    toAbsoluteImageUrl,
     fixHttpUrl,
     getImageType,
     getImgixJpgUrl,
@@ -946,5 +947,46 @@ describe('resolveImageStyle / compactImageStyle (spec 1.171 D1b)', () => {
   it('round-trips: resolving the compact form gives the full style back', () => {
     const style = { ...IMAGE_STYLE_SHAPE, border: '2px solid #ccc', fill: true };
     expect(resolveImageStyle(compactImageStyle(style))).toEqual(style);
+  });
+});
+
+describe('viewing an uncached avatar reference (logo/ fallback)', () => {
+  const base = 'https://img.test';
+  it('treats logo/ as storage', () => expect(checkUrlType('logo/icons/person.svg')).toBe('storage'));
+  it('renders the fallback icon with the imgix base, as the viewer and slider do', () => {
+    const url = getImgixUrl('logo/icons/person.svg', 'auto=format&w=2000');
+    expect(url).toBe('logo/icons/person.svg?auto=format&w=2000');
+    expect(toAbsoluteImageUrl(url, base)).toBe('https://img.test/logo/icons/person.svg?auto=format&w=2000');
+  });
+  it('prefixes tenant paths and leaves absolute, local and asset urls alone', () => {
+    expect(toAbsoluteImageUrl('tenant/scs/a.jpg?w=1', base)).toBe('https://img.test/tenant/scs/a.jpg?w=1');
+    expect(toAbsoluteImageUrl('https://x.test/a.svg', base)).toBe('https://x.test/a.svg');
+    expect(toAbsoluteImageUrl('data:image/png;base64,AA', base)).toBe('data:image/png;base64,AA');
+    expect(toAbsoluteImageUrl('assets/a.png', base)).toBe('assets/a.png');
+  });
+});
+
+describe('toImgixImageUrl (1.200)', () => {
+  const base = 'https://bkaiser.imgix.net';
+  it('puts a storage path behind imgix with the given params', async () => {
+    const { toImgixImageUrl } = await import('./img.util');
+    expect(toImgixImageUrl('tenant/scs/a.jpg', base, 'w=100')).toBe(`${base}/tenant/scs/a.jpg?w=100`);
+  });
+  it('passes a direct url through: https, a bundled data: icon, a blob', async () => {
+    const { toImgixImageUrl } = await import('./img.util');
+    expect(toImgixImageUrl('https://example.org/x.jpg', base, 'w=100')).toBe('https://example.org/x.jpg');
+    expect(toImgixImageUrl('data:image/svg+xml;base64,AAAA', base, 'w=100')).toBe('data:image/svg+xml;base64,AAAA');
+    expect(toImgixImageUrl('blob:x', base, 'w=100')).toBe('blob:x');
+  });
+  it('adds the params to a legacy absolute imgix url without a query, and leaves one with a query alone', async () => {
+    const { toImgixImageUrl } = await import('./img.util');
+    expect(toImgixImageUrl(`${base}/tenant/scs/a.jpg`, base, 'w=100')).toBe(`${base}/tenant/scs/a.jpg?w=100`);
+    expect(toImgixImageUrl(`${base}/tenant/scs/a.jpg?w=800`, base, 'w=100')).toBe(`${base}/tenant/scs/a.jpg?w=800`);
+    expect(toImgixImageUrl(`${base}.example.org/a.jpg`, base, 'w=100')).toBe(`${base}.example.org/a.jpg`);
+  });
+  it('returns empty for no url', async () => {
+    const { toImgixImageUrl } = await import('./img.util');
+    expect(toImgixImageUrl('', base, 'w=100')).toBe('');
+    expect(toImgixImageUrl(undefined, base, 'w=100')).toBe('');
   });
 });

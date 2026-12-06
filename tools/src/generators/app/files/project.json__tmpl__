@@ -322,6 +322,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/content/image-picker/util/src/i18n",
+            "output": "./assets/i18n/content/image-picker/util"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/content/learning/util/src/i18n",
             "output": "./assets/i18n/content/learning/util"
           },

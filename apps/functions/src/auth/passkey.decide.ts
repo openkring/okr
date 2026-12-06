@@ -3,6 +3,8 @@
 // The pure decisions of the passkey callable (spec 1.120). No Firebase here — see the spec file.
 import type { PasskeyItem } from '@okr/shared-models';
 
+import { isSyntheticLoginEmail } from '@okr/user-util';
+
 import { escapeHtml } from '../calendar/mail';
 
 export const CHALLENGE_TTL_MS = 300_000;
@@ -18,11 +20,31 @@ export interface StoredChallenge {
   expiresAt: number;
 }
 
-/** The relying-party id the client asked for, if it is one we serve: the app domain or localhost. */
+/**
+ * The relying party of the iOS Kring portal (spec 1.179). The portal serves every tenant from one build, and the
+ * passkey plugin signs for the one origin of its config, so its passkeys are bound to this host whatever the tenant.
+ * The host is ours (the kring app's own domain): a passkey for it still belongs to one uid, and login checks the tenant.
+ */
+export const PORTAL_RP_ID = 'app.kring.ch';
+
+/** The relying-party id the client asked for, if it is one we serve: the app domain, the portal's host or localhost. */
 export function resolveRpId(requestedRpId: string, appDomain: string): string | undefined {
   if (requestedRpId === '') return undefined;
-  if (requestedRpId === 'localhost') return requestedRpId;
+  if (requestedRpId === 'localhost' || requestedRpId === PORTAL_RP_ID) return requestedRpId;
   return appDomain !== '' && requestedRpId === appDomain ? requestedRpId : undefined;
+}
+
+/**
+ * The account name the passkey is stored under: the real login email, else the Benutzername, the name or the uid.
+ * On the portal's host one device holds the passkeys of several tenants, and a Benutzername repeats across tenants,
+ * so the app name is added there: the passkey picker then tells them apart.
+ */
+export function registrationUserName(
+  user: { loginEmail?: string; loginId?: string }, displayName: string, uid: string, rpId: string, appName: string,
+): string {
+  const loginEmail = user.loginEmail ?? '';
+  const name = loginEmail !== '' && !isSyntheticLoginEmail(loginEmail) ? loginEmail : (user.loginId ?? '') || displayName || uid;
+  return rpId === PORTAL_RP_ID && appName !== '' ? `${name} (${appName})` : name;
 }
 
 /** The origin a WebAuthn response must carry. Derived from the rpId; only localhost takes the client's (http) origin. */

@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { isPublishedSection, setCacheHeaders, parseTags, storeDateToIso, titleToI18n } from '../utils';
 import { getHtmlSanitizer, sanitizeI18n } from '../sanitize';
@@ -8,12 +8,15 @@ import { articleBlocksOf, articleCover, isFreeArticle, withClassicFields, type A
 type SanitizeFn = (html: string) => string;
 import { shortenText } from '@okr/shared-util-core';
 import { isPublicRole, mapBlocksI18n, type SectionDoc } from '@okr/cms-website-render';
+import { resolveSectionImageRefs } from '../../website/group-people';
 
 const IMGIX_BASE = 'https://bkaiser.imgix.net';
 
 function toImgixUrl(path: string): string {
   if (!path) return '';
   if (path.startsWith('https://')) return path;
+  // svg icons (logo/<set>/<name>.svg, a resolved icon: reference or default avatar icon): no format conversion, as on the website
+  if (/\.svg$/i.test(path)) return `${IMGIX_BASE}/${path}`;
   return `${IMGIX_BASE}/${path}?auto=compress,format=jpg`;
 }
 
@@ -130,6 +133,14 @@ export function sectionToNewsDetail(original: ArticleSectionDoc, sanitize: Sanit
   };
 }
 
+/**
+ * The articles with their `avatar:` / `icon:` image references resolved to storage paths (spec 1.200), as publishWebsite and the
+ * page route serve them: one batched avatar read for all of them.
+ */
+async function withResolvedImages(db: Firestore, docs: ArticleSectionDoc[], tenantId: string): Promise<ArticleSectionDoc[]> {
+  return await resolveSectionImageRefs(db, docs as unknown as SectionDoc[], tenantId) as unknown as ArticleSectionDoc[];
+}
+
 export async function newsRouter(req: Request, res: Response): Promise<void> {
   const tenantId = (req.query['tenantId'] as string)?.trim();
   if (!tenantId) {
@@ -175,9 +186,10 @@ export async function newsRouter(req: Request, res: Response): Promise<void> {
         return;
       }
 
+      const [resolved] = await withResolvedImages(db, [doc], tenantId);
       const sanitize = await getHtmlSanitizer();
       setCacheHeaders(res);
-      res.json(sectionToNewsDetail(doc, sanitize));
+      res.json(sectionToNewsDetail(resolved, sanitize));
       return;
     }
 
@@ -230,9 +242,10 @@ export async function newsRouter(req: Request, res: Response): Promise<void> {
       return dateB.localeCompare(dateA);
     });
 
+    const served = await withResolvedImages(db, docs.slice(0, limit), tenantId);
     const sanitize = await getHtmlSanitizer();
     setCacheHeaders(res);
-    res.json(docs.slice(0, limit).map(d => sectionToNewsSummary(d, sanitize)));
+    res.json(served.map(d => sectionToNewsSummary(d, sanitize)));
   } catch (err) {
     logger.error('publicApi /news error', { tenantId, slug, err });
     res.status(500).json({ error: { code: 'internal_error', message: 'Failed to fetch news' } });

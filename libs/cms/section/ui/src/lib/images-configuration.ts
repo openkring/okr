@@ -9,14 +9,15 @@ import {
 
 import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 
-import { ENV, STORAGE } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl, STORAGE } from '@okr/shared-config';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { ImageConfig, ImageType, UserModel } from '@okr/shared-models';
 import { ErrorNote, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions, downloadToBrowser } from '@okr/shared-util-angular';
-import { fileSizeUnit, IMGIX_THUMBNAIL_PARAMS, sanitizeFileName, toStoragePath } from '@okr/shared-util-core';
+import { fileSizeUnit, ImageAudience, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toImgixImageUrl, toStoragePath } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { IMAGE_SOURCE_PICKER } from '@okr/content-image-picker-util';
 import { getImageErrors, ImageDetails, ImageUploadTarget, SECTION_IMAGE_PICKER, SectionErrors, SectionI18n, SectionImagePicker, uniqueFileName } from '@okr/cms-section-util';
 
 import { ImageEditModal } from './image-edit.modal';
@@ -82,7 +83,7 @@ import { ImageEditModal } from './image-edit.modal';
           } @else if (variant() === 'single') {
             <!-- one image: no sorting and no action sheet; a click shows its details, the buttons download or remove it -->
             @for(img of images().slice(0, 1); track img.url) {
-              <ion-item [button]="!picker" [detail]="false" (click)="openDetail(img)">
+              <ion-item [button]="!picker && isStored(img)" [detail]="false" (click)="openDetail(img)">
                 <ion-thumbnail slot="start">
                   <img okrImg [src]="thumbnailUrl(img)" [alt]="img.altText || img.label" />
                 </ion-thumbnail>
@@ -92,7 +93,7 @@ import { ImageEditModal } from './image-edit.modal';
                 </ion-label>
                 @if(!readOnly()) {
                   <ion-buttons slot="end">
-                    @if(!picker) {
+                    @if(!picker && isStored(img)) {
                       <ion-button (click)="$event.stopPropagation(); downloadImage(img)" [attr.aria-label]="i18n().image_download()">
                         <ion-icon slot="icon-only" src="{{'download' | svgIcon }}" />
                       </ion-button>
@@ -136,6 +137,7 @@ import { ImageEditModal } from './image-edit.modal';
 })
 export class ImagesConfiguration {
   private readonly env = inject(ENV);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
   private readonly storage = inject(STORAGE);
   private readonly uploadService = inject(UploadService);
   private readonly modalController = inject(ModalController);
@@ -146,6 +148,8 @@ export class ImagesConfiguration {
    * (spec 1.154). Absent in the CMS, which keeps today's upload to the public bucket unchanged.
    */
   protected readonly picker = inject(SECTION_IMAGE_PICKER, { optional: true });
+  /** Upload · Galerie · Aus dem Album (spec 1.200); provided by the section editor, absent elsewhere (plain upload). */
+  private readonly sourcePicker = inject(IMAGE_SOURCE_PICKER, { optional: true });
 
   // inputs
   public images = model.required<ImageConfig[]>();
@@ -153,6 +157,8 @@ export class ImagesConfiguration {
   public currentUser = input<UserModel | undefined>();
   public readOnly = input(true);
   public readonly i18n = input.required<SectionI18n>();
+  /** who sees the section these images belong to; decides which portraits the album offers (spec 1.200 §8.1) */
+  public readonly audience = input<ImageAudience>('public');
   /** vest field name -> messages of the running section suite (see section.form.ts) */
   public readonly errors = input<SectionErrors>({});
   /** what the picker adds; and whether the add button adds several images or replaces the one image (picker and upload) */
@@ -199,13 +205,16 @@ export class ImagesConfiguration {
   /** of the single image: file type and size from the storage metadata */
   private readonly metadata = resource({
     params: () => {
-      if (this.variant() !== 'single' || this.picker) return undefined;
+      if (this.variant() !== 'single' || this.picker || isImageRef(this.images()[0]?.url)) return undefined;
       const path = toStoragePath(this.images()[0]?.url ?? '', this.imgixBaseUrl);
       return path ? { path } : undefined;
     },
     loader: async ({ params }) => getMetadata(ref(this.storage, params.path)),
   });
   protected readonly fileInfo = computed(() => {
+    // a person, logo or icon has no file of its own: its name stands there
+    const first = this.images()[0];
+    if (first && !this.isStored(first)) return first.label || first.altText || '';
     if (this.metadata.error()) return '';
     const metadata = this.metadata.value();
     if (!metadata) return '…';
@@ -216,12 +225,18 @@ export class ImagesConfiguration {
   private imgixBaseUrl = this.env.services.imgixBaseUrl;
 
   protected fileName(img: ImageConfig): string {
+    if (!this.isStored(img)) return '';   // the name of a reference is already shown as its file info
     const path = decodeURIComponent((img.url ?? '').split('?')[0]);
     return path.split('/').pop() || img.label || '';
   }
 
   protected async openDetail(img: ImageConfig): Promise<void> {
-    if (!this.picker) await this.showImageDetail(img);
+    if (!this.picker && this.isStored(img)) await this.showImageDetail(img);
+  }
+
+  /** whether the image is a file in storage: an avatar:/icon: reference (spec 1.200) has no detail and no download */
+  protected isStored(img: ImageConfig): boolean {
+    return !isImageRef(img.url);
   }
 
   protected typeName(type: ImageType): string {
@@ -230,10 +245,8 @@ export class ImagesConfiguration {
 
   protected thumbnailUrl(img: ImageConfig): string {
     if (this.picker) return this.picker.thumbnailUrl(img);
-    const url = img.url ?? '';
-    if (!url) return '';
-    if (url.startsWith('http')) return url;
-    return `${this.imgixBaseUrl}/${url}?${IMGIX_THUMBNAIL_PARAMS}`;
+    // a resolved reference may be a bundled icon's data: url, which imgix cannot serve
+    return toImgixImageUrl(resolveImageUrl(this.imageRefResolver, img.url), this.imgixBaseUrl, IMGIX_THUMBNAIL_PARAMS);
   }
 
   protected reorder(ev: CustomEvent<ItemReorderEventDetail>): void {
@@ -252,14 +265,38 @@ export class ImagesConfiguration {
       return;
     }
     if (!this.uploads()) return;
-    // what the host wants, as of now: it may show another block when the upload is done
-    const target = this.uploadTarget();
-    const uniqueNames = this.uniqueNames();
+    if (this.sourcePicker) {
+      const result = await this.sourcePicker.pick({ multiple: this.multiple(), audience: this.audience() });
+      if (result.kind === 'files') await this.uploadAndAdd(result.files);
+      else if (result.kind === 'images') this.addReferences(result.images);
+      return;
+    }
     // a single slot (the hero's cover or logo) takes one file, and that file replaces the image
     const files = this.multiple()
       ? await this.uploadService.pickMultipleFiles(IMAGE_MIMETYPES)
       : [await this.uploadService.pickFile(IMAGE_MIMETYPES)].filter((f): f is File => !!f);
+    await this.uploadAndAdd(files);
+  }
+
+  /** album images are ready references (no upload): one replaces the list, several are appended — never beyond `max` */
+  private addReferences(picked: ImageConfig[]): void {
+    if (!picked.length) return;
+    const target = this.uploadTarget();
+    if (target) { target.added(picked); return; }
+    const max = this.max();
+    this.images.update(imgs => {
+      const next = this.multiple() ? [...imgs, ...picked] : picked.slice(0, 1);
+      return max === undefined ? next : next.slice(0, max);
+    });
+  }
+
+  private async uploadAndAdd(picked: File[]): Promise<void> {
+    // a single slot keeps one file, even if the source returned several: only that one is uploaded
+    const files = this.multiple() ? picked : picked.slice(0, 1);
     if (!files.length) return;
+    // what the host wants, as of now: it may show another block when the upload is done
+    const target = this.uploadTarget();
+    const uniqueNames = this.uniqueNames();
 
     const basePath = this.storagePath();
     // the storage path must be sanitized (spaces/umlauts break the image url); labels keep the raw name
@@ -346,8 +383,11 @@ export class ImagesConfiguration {
     const options: ActionSheetOptions = createActionSheetOptions(i18n.as_title());
     // a picked image is a reference (its key in label, no storage url): no storage detail, download or label edit
     if (!this.picker) {
-      options.buttons.push(createActionSheetButton('image.detail', i18n.image_detail(), this.imgixBaseUrl, 'eye-on'));
-      options.buttons.push(createActionSheetButton('image.download', i18n.image_download(), this.imgixBaseUrl, 'download'));
+      // a person, logo or icon (avatar:/icon: reference) has no stored file to show or download, but its texts can be edited
+      if (this.isStored(img)) {
+        options.buttons.push(createActionSheetButton('image.detail', i18n.image_detail(), this.imgixBaseUrl, 'eye-on'));
+        options.buttons.push(createActionSheetButton('image.download', i18n.image_download(), this.imgixBaseUrl, 'download'));
+      }
       options.buttons.push(createActionSheetButton('image.edit', i18n.image_edit_title(), this.imgixBaseUrl, 'edit'));
     }
     options.buttons.push(createActionSheetButton('image.delete', i18n.image_delete(), this.imgixBaseUrl, 'trash'));
@@ -375,6 +415,7 @@ export class ImagesConfiguration {
   }
 
   private async showImageDetail(img: ImageConfig): Promise<void> {
+    if (!this.isStored(img)) return;
     const modal = await this.modalController.create({
       component: ImageDetailModal,
       componentProps: {
@@ -387,6 +428,7 @@ export class ImagesConfiguration {
   }
 
   protected async downloadImage(img: ImageConfig): Promise<void> {
+    if (!this.isStored(img)) return;
     // img.url is normally a relative storage path; resolve it to a download URL.
     const url = img.url.startsWith('http') ? img.url : await getDownloadURL(ref(this.storage, img.url));
     await downloadToBrowser(this.toastController, url);

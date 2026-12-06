@@ -279,6 +279,9 @@ describe('article layout stacked (Untereinander: whole images one below the othe
 });
 
 describe('toImgixUrl', () => {
+  it('serves svg icon paths as they are', () => {
+    expect(toImgixUrl('logo/filetypes/pdf.svg')).toBe('https://bkaiser.imgix.net/logo/filetypes/pdf.svg');
+  });
   it('keeps transparency for png/webp/gif/avif sources', () => {
     expect(toImgixUrl('a/logo.webp')).toBe('https://bkaiser.imgix.net/a/logo.webp?auto=format,compress');
     expect(toImgixUrl('a/logo.PNG')).toBe('https://bkaiser.imgix.net/a/logo.PNG?auto=format,compress');

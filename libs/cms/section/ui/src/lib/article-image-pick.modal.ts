@@ -1,11 +1,11 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { IonContent, IonNote, ModalController } from '@ionic/angular';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { ImageConfig } from '@okr/shared-models';
 import { Header, ImgDirective } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
-import { fill, IMGIX_THUMBNAIL_PARAMS } from '@okr/shared-util-core';
+import { fill, IMGIX_THUMBNAIL_PARAMS, toImgixImageUrl } from '@okr/shared-util-core';
 import { ArticleEditorI18n } from '@okr/cms-section-util';
 
 /**
@@ -47,6 +47,7 @@ import { ArticleEditorI18n } from '@okr/cms-section-util';
 export class ArticleImagePickModal {
   private readonly modalController = inject(ModalController);
   private readonly imgixBaseUrl = inject(ENV).services.imgixBaseUrl;
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
 
   // inputs
   public readonly images = input.required<ImageConfig[]>();
@@ -63,7 +64,7 @@ export class ArticleImagePickModal {
   }
 
   protected thumbnailUrl(image: ImageConfig): string {
-    return image.url.startsWith('http') ? image.url : `${this.imgixBaseUrl}/${image.url}?${IMGIX_THUMBNAIL_PARAMS}`;
+    return toImgixImageUrl(resolveImageUrl(this.imageRefResolver, image.url), this.imgixBaseUrl, IMGIX_THUMBNAIL_PARAMS);
   }
 
   public async select(image: ImageConfig): Promise<boolean> {

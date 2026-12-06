@@ -17,7 +17,8 @@ import { I18nService } from '@okr/shared-i18n';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { ArticleBlocksGate, ListItemService, PeopleEditorGate, SectionService } from '@okr/cms-section-data-access';
-import { createPickedSection, mailBlocksFromArticle, narrowSection, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor } from '@okr/cms-section-util';
+import { createPickedSection, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor } from '@okr/cms-section-util';
+import { IMAGE_REF_RESOLVER, lookupImageUrl } from '@okr/shared-config';
 import { allowedSectionTypesForPage } from '@okr/cms-website-render';
 
 import { openArticleEditor, type OpenedArticleEditor } from './article-editor.loader';
@@ -78,7 +79,8 @@ export const _SectionStore = signalStore(
     toastController: inject(ToastController),
     errorHandler: inject(ErrorHandler),
     firestoreService: inject(FirestoreService),
-    i18nService: inject(I18nService)
+    i18nService: inject(I18nService),
+    imageRefResolver: inject(IMAGE_REF_RESOLVER, { optional: true }),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(SECTION_I18N_KEYS),
@@ -486,7 +488,11 @@ export const _SectionStore = signalStore(
         // the Versand lib is loaded only when a Versand starts: it carries the composer and its editor
         const { openBulkEmailFlow, toVersandRecipients } = await import('@okr/content-pdf-template-feature');
         const recipients = toVersandRecipients(data.persons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
-        const blocks = mailBlocksFromArticle(section as ArticleSection, (html) => store.appStore.replacePlaceholders(html), () => crypto.randomUUID());
+        // a mail is a snapshot: avatar:/icon: references become the picture they show now (spec 1.200)
+        // (an avatar not cached yet is read first, so the mail does not get the default icon)
+        const blocks = await resolveMailImageRefsAwaited(
+          mailBlocksFromArticle(section as ArticleSection, (html) => store.appStore.replacePlaceholders(html), () => crypto.randomUUID()),
+          (url) => lookupImageUrl(store.imageRefResolver, url));
         await openBulkEmailFlow({
           modalController: store.modalController,
           firestoreService: store.firestoreService,

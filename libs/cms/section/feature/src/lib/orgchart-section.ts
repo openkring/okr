@@ -67,6 +67,7 @@ type ViewMode = 'accordion' | 'chart';
                 [node]="root"
                 [depth]="0"
                 [showName]="showName()"
+                [showAvatar]="showAvatar()"
                 [display]="display()"
                 [editMode]="isMemberAdmin()"
                 (groupAction)="handleNodeClick($event)"
@@ -95,6 +96,7 @@ export class OrgchartSectionComponent {
   protected readonly subTitle = computed(() => this.section()?.subTitle);
   private readonly config = computed(() => this.section()?.properties as OrgchartConfig | undefined);
   protected readonly showName = computed(() => this.config()?.showName ?? true);
+  protected readonly showAvatar = computed(() => this.config()?.showAvatar ?? true);
   protected readonly isLoading = computed(() => this.store.isLoading());
   protected readonly rootNode = computed(() => this.store.rootNode());
   protected readonly isAuthenticated = computed(() => this.store.appStore.isAuthenticated());
@@ -108,7 +110,7 @@ export class OrgchartSectionComponent {
   protected readonly echartsOption = computed(() => {
     const treeData = this.store.treeData();
     if (!treeData) return undefined;
-    return buildEchartsOption(treeData, this.orient(), this.showName(), this.avatarService);
+    return buildEchartsOption(treeData, this.orient(), this.showName(), this.showAvatar() ? this.avatarService : undefined);
   });
 
   private readonly avatarService = inject(AvatarService);
@@ -205,15 +207,15 @@ interface EChartsTreeNode {
   children: EChartsTreeNode[];
 }
 
-function toEchartsNode(node: OrgchartTreeNode, avatarService: AvatarService): EChartsTreeNode {
-  const avatarKey = `${node.modelType}.${node.okey}`;
+/** without an avatar service (`showAvatar` off) a node is a plain dot */
+function toEchartsNode(node: OrgchartTreeNode, avatarService: AvatarService | undefined): EChartsTreeNode {
   const fallback = node.modelType === 'org' ? 'org' : node.icon;
-  const url = avatarService.getAvatarUrl(avatarKey, fallback);
+  const url = avatarService?.getAvatarUrl(`${node.modelType}.${node.okey}`, fallback);
   return {
     name: node.name,
     value: node.okey,
-    symbol: `image://${url}`,
-    symbolSize: 24,
+    symbol: url ? `image://${url}` : 'circle',
+    symbolSize: url ? 24 : 10,
     children: node.children.map(child => toEchartsNode(child, avatarService)),
   };
 }
@@ -222,7 +224,7 @@ function buildEchartsOption(
   treeData: OrgchartTreeNode,
   orient: 'LR' | 'TB',
   showName: boolean,
-  avatarService: AvatarService,
+  avatarService: AvatarService | undefined,
 ): EChartsOption {
   const labelPos = orient === 'LR' ? 'left' : 'top';
   const labelAlign = orient === 'LR' ? 'right' : 'center';

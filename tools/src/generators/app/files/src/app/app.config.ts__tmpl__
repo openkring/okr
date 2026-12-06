@@ -5,7 +5,8 @@ import { IonicRouteStrategy, provideIonicAngular } from '@ionic/angular';
 import { provideServiceWorker } from '@angular/service-worker';
 
 import * as Sentry from '@sentry/angular';
-import { initOkrFirebaseApp, provideBootEnv } from '@okr/shared-config';
+import { AvatarImageRefResolver } from '@okr/avatar-data-access';
+import { IMAGE_REF_RESOLVER, initOkrFirebaseApp, provideBootEnv } from '@okr/shared-config';
 import { AvailableLanguages, DefaultLanguageCode } from '@okr/shared-models';
 import { ChunkLoadErrorHandler, isBrowser, httpBreadcrumbInterceptor, VersionCheckService } from '@okr/shared-util-angular';
 import { AppStore, provideModelSelector, SentryContextService } from '@okr/shared-feature';
@@ -94,6 +95,7 @@ export const appConfig: ApplicationConfig = {
     provideTranslocoMissingHandler(SentryMissingHandler),
     I18nService,
     { provide: APP_STORE_MIN, useExisting: AppStore },
+    { provide: IMAGE_REF_RESOLVER, useExisting: AvatarImageRefResolver },
 
     // Initialize I18n tenant overrides after the app has bootstrapped.
     {

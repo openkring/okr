@@ -90,6 +90,8 @@
       "@okr/content-document-feature": ["libs/content/document/feature/src/index.ts"],
       "@okr/content-document-ui": ["libs/content/document/ui/src/index.ts"],
       "@okr/content-document-util": ["libs/content/document/util/src/index.ts"],
+      "@okr/content-image-picker-feature": ["libs/content/image-picker/feature/src/index.ts"],
+      "@okr/content-image-picker-util": ["libs/content/image-picker/util/src/index.ts"],
       "@okr/content-esign-data-access": ["libs/content/esign/data-access/src/index.ts"],
       "@okr/content-esign-feature": ["libs/content/esign/feature/src/index.ts"],
       "@okr/content-esign-util": ["libs/content/esign/util/src/index.ts"],

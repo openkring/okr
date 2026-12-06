@@ -3,7 +3,7 @@ import { form } from '@angular/forms/signals';
 
 import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
 import { Chips, ErrorNote, TextareaInput, TextareaInputI18n } from '@okr/shared-ui';
-import { coerceBoolean, debugFormModel, hasRole, resolveImageStyle } from '@okr/shared-util-core';
+import { coerceBoolean, debugFormModel, hasRole, resolveImageStyle, imageAudienceOf } from '@okr/shared-util-core';
 import { DEFAULT_LABEL, DEFAULT_NOTES, DEFAULT_TAGS } from '@okr/shared-constants';
 import { MODEL_SELECTOR, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { IonItem, IonLabel, IonNote, IonSegment, IonSegmentButton, IonToggle } from '@ionic/angular';
@@ -144,6 +144,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
             }
             @if(heroProperties(); as heroProperties) {
               <okr-hero-config
+                [audience]="imageAudience()"
                 [formData]="heroProperties" (formDataChange)="onHeroPropertiesChange($event)"
                 [journalMode]="true"
                 [readOnly]="isReadOnly()"
@@ -166,6 +167,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
             @if(journalField('images')) {
               @if(imageStyle(); as imageStyle) {
                 <okr-article-images-config
+                [audience]="imageAudience()"
                   [images]="images()" (imagesChange)="onImagesChange($event)"
                   [imageStyle]="imageStyle" (imageStyleChange)="onImageStyleChange($event)"
                   [imageLayout]="imageLayout()" (imageLayoutChange)="onImageLayoutChange($event)"
@@ -277,6 +279,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
               }
               @if(imageStyle(); as imageStyle) {
                 <okr-article-images-config
+                [audience]="imageAudience()"
                   [mode]="articleTab() === 'content' ? 'select' : 'appearance'"
                   [images]="images()" (imagesChange)="onImagesChange($event)"
                   [imageStyle]="imageStyle" (imageStyleChange)="onImageStyleChange($event)"
@@ -410,6 +413,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
           <!-- the Hero card (cover image, imgix parameters, height, focus), the optional Logo card and the Buttons -->
           @if(heroProperties(); as heroProperties) {
             <okr-hero-config
+                [audience]="imageAudience()"
               [formData]="heroProperties" (formDataChange)="onHeroPropertiesChange($event)"
               [storagePath]="storagePath()"
               [currentUser]="currentUser()"
@@ -418,6 +422,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
               [errors]="errors()"
             />
             <okr-hero-logo-config
+                [audience]="imageAudience()"
               [formData]="heroProperties" (formDataChange)="onHeroPropertiesChange($event)"
               [storagePath]="storagePath()"
               [currentUser]="currentUser()"
@@ -727,6 +732,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
         @case('advent') {
           @if(adventConfig(); as adventConfig) {
             <okr-advent-config
+                [audience]="imageAudience()"
               [formData]="adventConfig" (formDataChange)="onAdventConfigChange($event)"
               [storagePath]="storagePath()"
               [currentUser]="currentUser()"
@@ -894,6 +900,8 @@ export class SectionForm {
   private readonly validationResult = vestErrors(this.sectionForm);
 
   // derived read-only mirrors of formData (every change is written back to formData)
+  /** who sees this section: decides which portraits the album offers (spec 1.200 §8.1) */
+  protected readonly imageAudience = computed(() => imageAudienceOf(this.formData().roleNeeded));
   protected sectionKey = computed(() => this.formData().okey);
   protected directory = computed(() => this.formData().type === 'album' ? (this.formData() as any).directory ?? '' : '' );
   protected content = computed(() => this.getContent());

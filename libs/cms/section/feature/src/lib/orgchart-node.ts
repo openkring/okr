@@ -45,7 +45,9 @@ import { OrgchartStore, OrgchartTreeNode } from './orgchart-section.store';
       }
 
       <!-- avatar — org uses 'org.okey | avatar' with fallback 'org'; group uses 'group.okey | avatar' with fallback group.icon -->
-      @if (node().modelType === 'org') {
+      @if (!showAvatar()) {
+        <!-- no picture: the name alone -->
+      } @else if (node().modelType === 'org') {
         <img okrImg
           slot="start"
           alt=""
@@ -73,6 +75,7 @@ import { OrgchartStore, OrgchartTreeNode } from './orgchart-section.store';
             [node]="child"
             [depth]="display() === 'horizontal' ? 0 : depth() + 1"
             [showName]="showName()"
+            [showAvatar]="showAvatar()"
             [display]="display()"
             [editMode]="editMode()"
             [visitedKeys]="path()"
@@ -89,6 +92,7 @@ export class OrgchartNodeComponent {
   public node = input.required<OrgchartTreeNode>();
   public depth = input(0);
   public showName = input(true);
+  public showAvatar = input(true);
   public display = input<'vertical' | 'horizontal'>('vertical');
   public editMode = input(false);
   /** Ancestor okeys already rendered on the current path, including this node's own — guards against a circular parentKey chain. */

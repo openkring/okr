@@ -173,6 +173,18 @@ describe('imageUrlValidations', () => {
     expect(runImageUrl('http://example.com/photo.jpg').isValid()).toBe(false);
   });
 
+  it.each([
+    'avatar:person.p1',
+    'avatar:org.o1',
+    'icon:models_person',
+  ])('accepts an image reference, resolved at render time: %s', (url) => {
+    expect(runImageUrl(url).isValid()).toBe(true);
+  });
+
+  it.each(['avatar:', 'icon:'])('rejects a reference without a key: %s', (url) => {
+    expect(runImageUrl(url).isValid()).toBe(false);
+  });
+
   it('is stricter than urlValidations, which still allows navigation targets', () => {
     expect(runUrl('/private/album/c-contentpage').isValid()).toBe(true);
     expect(runImageUrl('/private/album/c-contentpage').isValid()).toBe(false);

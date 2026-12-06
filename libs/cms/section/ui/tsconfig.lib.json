@@ -21,6 +21,7 @@
     { "path": "../util/tsconfig.lib.json" },
     { "path": "../../../content/document/ui/tsconfig.lib.json" },
     { "path": "../../../content/document/util/tsconfig.lib.json" },
+    { "path": "../../../content/image-picker/util/tsconfig.lib.json" },
     { "path": "../../../forms/ui/tsconfig.lib.json" },
     { "path": "../../../forms/util/tsconfig.lib.json" },
     { "path": "../../../geo/location/data-access/tsconfig.lib.json" },

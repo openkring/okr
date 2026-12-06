@@ -42,6 +42,18 @@ export function isDirectImageUrl(url: string | undefined): boolean {
   return !!url && (url.startsWith('https://') || url.startsWith('http://') || LOCAL_SCHEME.test(url));
 }
 
+/**
+ * The imgix url of a stored image with the given params; a legacy absolute imgix url without a query
+ * gets the params too (as the old thumbnail pipe did); any other direct url (http(s), and the `data:` of
+ * a bundled icon, `blob:`, …) as is; '' for none. Resolve an image reference before calling this.
+ */
+export function toImgixImageUrl(url: string | undefined, imgixBaseUrl: string, params: string): string {
+  if (!url) return '';
+  if (imgixBaseUrl && url.startsWith(`${imgixBaseUrl}/`) && !url.includes('?')) return `${url}?${params}`;
+  if (isDirectImageUrl(url)) return url;
+  return `${imgixBaseUrl}/${url}?${params}`;
+}
+
 export function getImgixUrl(path: string | undefined, params = 'auto=compress,enhance'): string {
   if (!path || path.length === 0) return '';
   if (LOCAL_SCHEME.test(path)) return path; // a local file or inline image is loaded as is
@@ -60,6 +72,14 @@ export function getImgixUrl(path: string | undefined, params = 'auto=compress,en
       warn('img.util.getImgixUrl -> invalid url type: ' + _urlType + ' (path: ' + _path + ')');
       return '';
   }
+}
+
+/**
+ * Prepends the imgix base URL to a storage path ('tenant/…', 'general/…', 'logo/…'); absolute, local and
+ * asset urls come back unchanged. Expects the result of getImgixUrl or a raw resolved url.
+ */
+export function toAbsoluteImageUrl(url: string, imgixBaseUrl: string): string {
+  return !LOCAL_SCHEME.test(url) && checkUrlType(url) === 'storage' ? `${imgixBaseUrl}/${url}` : url;
 }
 
 export function getImgixUrlWithAutoParams(path: string, imgixParams?: string): string {
@@ -100,8 +120,9 @@ export function checkUrlType(url: string | undefined): UrlType | undefined {
     return 'http';
   } else if (url.startsWith('assets/')) {
     return 'assets';
-  } else if (url.startsWith('tenant') || url.startsWith('general/')) {
-    // general/ is the shared, tenant-less area: coats of arms and flags (location avatars)
+  } else if (url.startsWith('tenant') || url.startsWith('general/') || url.startsWith('logo/')) {
+    // general/ is the shared, tenant-less area: coats of arms and flags (location avatars);
+    // logo/ holds the default icons (logo/icons/person.svg, the fallback of an uncached avatar reference)
     return 'storage';
   } else {
     return 'key';

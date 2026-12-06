@@ -8,7 +8,7 @@ import {
 import { ViewPositions } from '@okr/shared-categories';
 import { ArticleSlideshow, EDITOR_CONFIG_SHAPE, EditorConfig, ImageConfig, ImageStyle, SLIDESHOW_EFFECTS, SlideshowEffect, UserModel, ViewPosition } from '@okr/shared-models';
 import { CategoryOld, CategoryOldI18n, Checkbox, CheckboxI18n, ErrorNote, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n } from '@okr/shared-ui';
-import { coerceBoolean, compactImageStyle } from '@okr/shared-util-core';
+import { coerceBoolean, compactImageStyle, ImageAudience } from '@okr/shared-util-core';
 import { ARTICLE_IMAGES_SEGMENT_FIELDS, DEFAULT_SLIDESHOW, SLIDESHOW_DURATION_MAX, SLIDESHOW_INTERVAL_MAX, articleImagePosition, getErrorSegments, getFieldErrors, ImageLayoutId, resolveImageLayout, SectionErrors, SectionI18n } from '@okr/cms-section-util';
 
 import { ImagesConfiguration } from './images-configuration';
@@ -110,6 +110,7 @@ const MULTI_IMAGE_POSITIONS = ViewPositions.filter((p) => p.id === ViewPosition.
 
     <ng-template #selectPart>
             <okr-images-config
+              [audience]="audience()"
               [images]="images()" (imagesChange)="images.set($event)"
               [embedded]="true"
               [emptyText]="emptyText()"
@@ -238,6 +239,8 @@ export class ArticleImagesConfiguration {
   /** the self-running slideshow of the carousel; undefined = swipe only */
   public readonly slideshow = model<ArticleSlideshow | undefined>(undefined);
   public readonly storagePath = input.required<string>();
+  /** who sees the section; passed to the image source picker */
+  public readonly audience = input<ImageAudience>('public');
   public readonly currentUser = input<UserModel | undefined>();
   public readonly readOnly = input(true);
   /** the section form's advanced toggle: the Styles segment appears only with it */

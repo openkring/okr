@@ -22,7 +22,7 @@ export const SectionModelName = 'section';
  * (the `createSection` completeness test) has something to iterate.
  */
 export const SECTION_TYPES = [
-    'album', 'article', 'button', 'cal', 'chart', 'chat', 'emergency', 'hero', 'iframe', 'map',
+    'album', 'article', 'button', 'cal', 'chart', 'chat', 'hero', 'iframe', 'map',
     'people', 'responsibility', 'table', 'tracker', 'video', 'accordion', 'events', 'invitations', 'tasks',
     'news', 'activities', 'messages', 'rag', 'orgchart', 'context', 'member-age', 'member-cat', 'trip-stats', 'form',
     'sankey', 'spider', 'toc', 'testimonial', 'timeline', 'weather', 'learning', 'advent', 'connections', 'departures', 'energy', 'counter', 'footer', 'notices', 'marketplace', 'tiles',
@@ -1080,11 +1080,6 @@ export interface RagSection extends BaseSection {
 
 export interface RagConfig {
   model: string;            // LLM model id, e.g. 'gemini-3-flash-preview'
-  /** @deprecated Ignored by `queryRag` since the 1.18 tenant-scoping fix: the store is
-   * derived server-side as `{callerTenantId}-rag`, because a client-supplied name let any
-   * authenticated user read another tenant's store. Field kept so stored section configs
-   * stay valid; remove it in a schema change once the editor field is gone. */
-  storeName: string;        // vector store name, e.g. 'scs-rag'
   systemPrompt?: string;    // optional system prompt steering the assistant
   documentScope?: string;   // optional folder path or tag limiting the retrieved documents
   maxTokens?: number;       // optional cap on the response length

@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { PrivacyUsage } from '@okr/shared-models';
 
-import { getPhotoUsageName, hasPhotoRestriction, objectsToPhotos, photoUsageMatches, PHOTO_USAGE_ALL } from './photo-declaration.util';
+import {
+  getPhotoUsageName,
+  hasPhotoRestriction,
+  imageAudienceOf,
+  mayOfferPortrait,
+  objectsToPhotos,
+  photoUsageMatches,
+  PHOTO_USAGE_ALL,
+} from './photo-declaration.util';
 
 describe('photo-declaration.util', () => {
   describe('getPhotoUsageName', () => {
@@ -53,6 +61,47 @@ describe('photo-declaration.util', () => {
     it('lets a person with no declaration match the public filter', () => {
       expect(photoUsageMatches(undefined, 'public')).toBe(true);
       expect(photoUsageMatches(undefined, 'protected')).toBe(false);
+    });
+  });
+
+  describe('imageAudienceOf', () => {
+    it('is public for the public role and for no role at all', () => {
+      expect(imageAudienceOf('none')).toBe('public');
+      expect(imageAudienceOf('public')).toBe('public');
+      expect(imageAudienceOf(undefined)).toBe('public');
+      expect(imageAudienceOf('')).toBe('public');
+    });
+
+    it('is public for anonymous, which logged-out viewers can see', () => {
+      expect(imageAudienceOf('anonymous')).toBe('public');
+    });
+
+    it('is members for any other role, including registered', () => {
+      expect(imageAudienceOf('registered')).toBe('members');
+      expect(imageAudienceOf('privileged')).toBe('members');
+      expect(imageAudienceOf('member')).toBe('members');
+    });
+  });
+
+  describe('mayOfferPortrait (spec 8.1)', () => {
+    it('offers a public declaration in both audiences', () => {
+      expect(mayOfferPortrait(PrivacyUsage.Public, 'public')).toBe(true);
+      expect(mayOfferPortrait(PrivacyUsage.Public, 'members')).toBe(true);
+    });
+
+    it('offers a missing declaration like public in both audiences', () => {
+      expect(mayOfferPortrait(undefined, 'public')).toBe(true);
+      expect(mayOfferPortrait(undefined, 'members')).toBe(true);
+    });
+
+    it('offers a restricted declaration only in the members section', () => {
+      expect(mayOfferPortrait(PrivacyUsage.Restricted, 'public')).toBe(false);
+      expect(mayOfferPortrait(PrivacyUsage.Restricted, 'members')).toBe(true);
+    });
+
+    it('never offers a protected declaration', () => {
+      expect(mayOfferPortrait(PrivacyUsage.Protected, 'public')).toBe(false);
+      expect(mayOfferPortrait(PrivacyUsage.Protected, 'members')).toBe(false);
     });
   });
 });

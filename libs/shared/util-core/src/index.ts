@@ -31,6 +31,7 @@ export * from './lib/form-visibility.util';
 export * from './lib/model-fields.util';
 export * from './lib/icon.util';
 export * from './lib/img.util';
+export * from './lib/image-ref.util';
 export * from './lib/zoom.util';
 export * from './lib/index-by';
 export * from './lib/calevent-attendance.util';

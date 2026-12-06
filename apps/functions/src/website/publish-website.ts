@@ -26,7 +26,7 @@ import {
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
 
 import { getHtmlSanitizer } from '../publicApi/sanitize';
-import { loadPublicGroups, loadSectionPeople } from './group-people';
+import { loadPublicGroups, loadSectionPeople, resolveSectionImageRefs } from './group-people';
 import { cloneStaticAssets, finalizeAndRelease, getLiveVersion, uploadFiles } from './hosting-client';
 import { acquireLock, closeLock, type PublishLock, type PublishState } from './publish-lock';
 import { loadTemplates, TemplateMissingError } from './template-store';
@@ -259,6 +259,10 @@ export async function loadSiteContent(db: Firestore, site: WebsiteModel): Promis
     }
   }
   if (nested.length > 0) await loadSections(nested);
+  // avatar: / icon: image references (spec 1.200 §8.2) become storage paths before the sections are mapped
+  const ids = [...sections.keys()];
+  const resolved = await resolveSectionImageRefs(db, ids.map((id) => sections.get(id) as SectionDoc), tenants[0]);
+  ids.forEach((id, i) => sections.set(id, resolved[i]));
   const people = await loadSectionPeople(db, peopleSections, tenants);
   const groups = needsGroups ? await loadPublicGroups(db, groupPagesInTree(site.nav ?? []).map((g) => g.key), tenants) : undefined;
   return { pages, sections, people, groups };

@@ -5,12 +5,12 @@ import {
   IonIcon, IonItem, IonLabel, IonList, IonNote, IonRow, IonThumbnail, ModalController
 } from '@ionic/angular';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { AdventConfig, AdventDoor, IMAGE_CONFIG_SHAPE, ImageConfig, ImageType, UserModel } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, ErrorNote, ImgDirective, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n } from '@okr/shared-ui';
 import { confirm, createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
-import { fill, IMGIX_THUMBNAIL_PARAMS, sanitizeFileName } from '@okr/shared-util-core';
+import { fill, IMGIX_THUMBNAIL_PARAMS, sanitizeFileName, ImageAudience, toImgixImageUrl } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import {
@@ -63,6 +63,7 @@ import { ImagesConfiguration } from './images-configuration';
     </ion-card>
 
     <okr-images-config
+              [audience]="audience()"
       [images]="backgrounds()" (imagesChange)="onBackgroundsChange($event)"
       [storagePath]="storagePath()"
       [currentUser]="currentUser()"
@@ -121,6 +122,7 @@ import { ImagesConfiguration } from './images-configuration';
 })
 export class AdventConfiguration {
   private readonly env = inject(ENV);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
   private readonly uploadService = inject(UploadService);
   private readonly modalController = inject(ModalController);
   private readonly actionSheetController = inject(ActionSheetController);
@@ -128,6 +130,8 @@ export class AdventConfiguration {
 
   // inputs
   public formData = model.required<AdventConfig>();
+  /** who sees the section; passed to the image source picker */
+  public readonly audience = input<ImageAudience>('public');
   public readonly storagePath = input.required<string>();
   public readonly currentUser = input<UserModel | undefined>();
   public readonly tenantId = input.required<string>();
@@ -184,9 +188,7 @@ export class AdventConfiguration {
   }
 
   protected thumbnailUrl(img: ImageConfig): string {
-    const url = img.url ?? '';
-    if (!url || url.startsWith('http')) return url;
-    return `${this.imgixBaseUrl}/${url}?${IMGIX_THUMBNAIL_PARAMS}`;
+    return toImgixImageUrl(resolveImageUrl(this.imageRefResolver, img.url), this.imgixBaseUrl, IMGIX_THUMBNAIL_PARAMS);
   }
 
   /*-------------------------- changes --------------------------------*/

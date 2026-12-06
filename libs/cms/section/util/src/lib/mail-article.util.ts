@@ -1,8 +1,8 @@
 import {
-  ARTICLE_SECTION_SHAPE, articleBlocksOf, articleCover, blocksFromClassic, withClassicFields,
-  type ArticleLike, type ArticleSection, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
+  ARTICLE_SECTION_SHAPE, articleBlocksOf, articleCover, blocksFromClassic, withClassicFields, type ArticleColumn,
+  type ArticleLike, type ArticleSection, type ColumnContentBlock, type ImageConfig, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
 } from '@okr/shared-models';
-import { belongsToTenant, hasRole, shortenText } from '@okr/shared-util-core';
+import { belongsToTenant, hasRole, isImageRef, isMailPictureSource, shortenText } from '@okr/shared-util-core';
 
 import { hasImageUrl, isObject, type Loose } from './article-block.util';
 import { findBlock, type NewId } from './article-editor.util';
@@ -60,6 +60,67 @@ export function teaserBlocks(section: ArticleSection, url: string, labels: { mor
   if (text) blocks.push(textBlock(newId(), text));
   blocks.push({ id: newId(), type: 'button', cta: { label: labels.more, url, style: 'primary' } });
   return blocks;
+}
+
+/** The images of image, gallery and column blocks, at any depth, in order. */
+function mailImagesOf(blocks: (MailBlock | ColumnContentBlock)[]): ImageConfig[] {
+  return (Array.isArray(blocks) ? blocks : []).flatMap((block): ImageConfig[] => {
+    if (typeof block !== 'object' || block === null) return [];
+    switch (block.type) {
+      case 'image': return [block.image];
+      case 'gallery': return Array.isArray(block.images) ? block.images : [];
+      case 'columns': return Array.isArray(block.columns) ? block.columns.flatMap((column: ArticleColumn) => mailImagesOf(Array.isArray(column?.blocks) ? column.blocks : [])) : [];
+      default: return [];
+    }
+  });
+}
+
+/** Each image reference (`avatar:…`, `icon:…`, spec 1.200) of the blocks once, in order; plain paths are left out. */
+export function mailImageRefs(blocks: MailBlock[]): string[] {
+  return [...new Set(mailImagesOf(blocks).map((image) => image?.url).filter((url): url is string => isImageRef(url)))];
+}
+
+/** Whether a resolved picture address can go into a mail: one the server sends (`isMailPictureSource`), and no SVG, which Gmail and Outlook do not show. */
+function isMailPicture(url: string): boolean {
+  return isMailPictureSource(url) && !/\.svg(?:[?#]|$)/i.test(url);
+}
+
+/**
+ * The blocks with every image reference (`avatar:…`, `icon:…`, spec 1.200) replaced by what `resolve` makes of it: a mail is a snapshot,
+ * like the website, and the server sends only addresses it can show. A reference that resolves to none a mail client shows (a bundled
+ * icon's `data:` url, an SVG icon, the default icon of an avatar that is not cached) becomes '', so the editor asks for another picture;
+ * in a gallery its alt text and label go too, so the entry is blank and the server leaves it out. `resolve` is the app's IMAGE_REF_RESOLVER;
+ * pure otherwise, the input is not changed.
+ */
+export function resolveMailImageRefs(blocks: MailBlock[], resolve: (url: string) => string): MailBlock[] {
+  const resolved = (image: ImageConfig, inGallery = false): ImageConfig => {
+    if (!isImageRef(image?.url)) return image;
+    const url = resolve(image.url);
+    if (isMailPicture(url)) return { ...image, url };
+    return inGallery ? { ...image, url: '', altText: '', label: '' } : { ...image, url: '' };
+  };
+  const inBlock = <T extends MailBlock | ColumnContentBlock>(block: T): T => {
+    if (typeof block !== 'object' || block === null) return block;
+    switch (block.type) {
+      case 'image': return { ...block, image: resolved(block.image) };
+      case 'gallery': return Array.isArray(block.images) ? { ...block, images: block.images.map((image) => resolved(image, true)) } : block;
+      case 'columns': return Array.isArray(block.columns)
+        ? { ...block, columns: block.columns.map((column) => ({ ...column, blocks: (Array.isArray(column.blocks) ? column.blocks : []).map(inBlock) })) }
+        : block;
+      default: return block;
+    }
+  };
+  return (Array.isArray(blocks) ? blocks : []).map(inBlock);
+}
+
+/**
+ * `resolveMailImageRefs` with a lookup that may wait (the avatar read from the database instead of a possibly cold cache): each reference
+ * is looked up once, then resolved as there.
+ */
+export async function resolveMailImageRefsAwaited(blocks: MailBlock[], lookup: (url: string) => string | Promise<string>): Promise<MailBlock[]> {
+  const refs = mailImageRefs(blocks);
+  const found = new Map(await Promise.all(refs.map(async (ref) => [ref, await lookup(ref)] as const)));
+  return resolveMailImageRefs(blocks, (url) => found.get(url) ?? url);
 }
 
 /**

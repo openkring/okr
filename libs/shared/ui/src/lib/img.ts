@@ -3,9 +3,9 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, out
 import { IonThumbnail, ModalController, ToastController } from '@ionic/angular';
 import { Browser } from '@capacitor/browser';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { ImageActionType, ImageConfig, ImageStyle } from '@okr/shared-models';
-import { appendImgixParams, buildImageCaption, getCaptionCss, getCaptionLuminanceUrl, getCaptionTone, getImageFrameCss, getImgixUrl, getSizedImgixParamsByExtension, getThumbnailUrl, isDirectImageUrl, isSafeLinkTarget, toCssLength, toPixelNumber } from '@okr/shared-util-core';
+import { appendImgixParams, buildImageCaption, getCaptionCss, getCaptionLuminanceUrl, getCaptionTone, getImageFrameCss, getImgixUrl, getSizedImgixParamsByExtension, getThumbnailUrl, isDirectImageUrl, isSafeLinkTarget, toAbsoluteImageUrl, toCssLength, toPixelNumber } from '@okr/shared-util-core';
 import { downloadToBrowser } from '@okr/shared-util-angular';
 
 import { ImageBadge } from './image-badge';
@@ -192,6 +192,7 @@ export class Img {
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
   protected readonly env = inject(ENV);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
 
   // inputs
   public image = input.required<ImageConfig>();
@@ -236,7 +237,8 @@ export class Img {
   // fields
   // by default, image is 100% of screen width on devices under 768px wide, and 50% on bigger screens
   // alternatively when excluding the menu: calc(100vw - 128px)
-  protected url = computed(() => this.image().url ?? '');
+  // an avatar:/icon: reference becomes a storage path or absolute url; the avatar cache is a signal, so this re-runs when avatars load
+  protected url = computed(() => resolveImageUrl(this.imageRefResolver, this.image().url));
   /**
    * Without an alt text of its own: the section title (the last caption fallback, they come as [subtitle, title]),
    * then the label, then the file name.
@@ -382,7 +384,7 @@ export class Img {
 
   /** Prepend the imgix base URL to a storage path ('tenant/...'); other urls are already absolute. */
   private toAbsoluteUrl(url: string): string {
-    return url.startsWith('tenant') ? this.env.services.imgixBaseUrl + '/' + url : url;
+    return toAbsoluteImageUrl(url, this.env.services.imgixBaseUrl);
   }
 
   protected thumbnailUrl = computed(() => {

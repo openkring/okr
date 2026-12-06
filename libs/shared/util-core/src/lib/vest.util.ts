@@ -2,6 +2,7 @@ import { END_FUTURE_DATE_STR, LONG_NAME_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH, 
 import { enforce, omitWhen, test } from 'vest';
 import { checkDate, DateFormat, isValidPartialStoreDate } from './date.util';
 import { isArrayOfStrings, isAvatarInfo, isMoney } from './type.util';
+import { isImageRef } from './image-ref.util';
 import { AddressableModel, AvatarInfo, DeliveryChannel, OkrModel, isAddressableModel, isBaseModel, isNamedModel, isPersistedModel, isSearchableModel, isTaggedModel, MoneyModel, NamedModel, PersistedModel, SearchableModel, TaggedModel } from '@okr/shared-models';
 
 /** @param nameLength the cap on `name` for a NamedModel; a suite whose form allows longer names passes its own */
@@ -405,6 +406,8 @@ export function urlValidations(fieldName: string, url: unknown) {
  * that same value passes the form and then silently renders as an empty image (getImgixUrl
  * warns and returns ''). Note the required slash after 'assets': `checkUrlType` matches
  * 'assets/', so a bare 'assets…' is a 'key' too.
+ * Image references (`avatar:person.<okey>`, `avatar:org.<okey>`, `icon:<name>`, spec 1.200) are
+ * accepted too: renderers resolve them through IMAGE_REF_RESOLVER before building the imgix url.
  */
 export function imageUrlValidations(fieldName: string, url: unknown) {
   stringValidations(fieldName, url, URL_LENGTH);
@@ -412,7 +415,8 @@ export function imageUrlValidations(fieldName: string, url: unknown) {
   omitWhen(url === '', () => {
     test(fieldName, 'imageUrlStart', () => {
       const _url = url as string;
-      enforce(_url.startsWith('https://') || _url.startsWith('assets/') || _url.startsWith('tenant')).isTruthy();
+      const renderable = _url.startsWith('https://') || _url.startsWith('assets/') || _url.startsWith('tenant');
+      enforce(renderable || isImageRef(_url)).isTruthy();
     });
   });
 }

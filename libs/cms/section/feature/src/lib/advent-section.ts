@@ -2,14 +2,14 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, sig
 import { Router } from '@angular/router';
 import { IonButton, IonIcon, IonItem, IonLabel, IonList, IonPopover, ModalController, ToastController } from '@ionic/angular';
 
-import { ENV } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { AdventDoor, AdventSection, IMAGE_STYLE_SHAPE, ImageConfig } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ImgDirective, showImageSlider } from '@okr/shared-ui';
 import { showToast } from '@okr/shared-util-angular';
-import { fill, getImgixUrlWithAutoParams } from '@okr/shared-util-core';
+import { fill, getImgixUrlWithAutoParams, toImgixImageUrl } from '@okr/shared-util-core';
 import {
   adventImageName, adventLinkKind, adventStorageKey, coverBox, isDoorUnlocked, openDoorsOnLoad, parseOpenedUpTo,
   resolveAdventBackground, SECTION_I18N_KEYS
@@ -161,6 +161,7 @@ const DOOR_THUMB_PARAMS = 'w=400&h=400&fit=crop&auto=format,compress';
 export class AdventSectionComponent {
   private readonly appStore = inject(AppStore);
   private readonly env = inject(ENV);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
   private readonly router = inject(Router);
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
@@ -205,11 +206,10 @@ export class AdventSectionComponent {
   private readonly background = computed(() =>
     resolveAdventBackground(this.backgrounds(), this.chosenBackgroundUrl() ?? this.section()?.properties.backgroundUrl));
   private readonly backgroundUrl = computed(() => {
-    const url = this.background()?.url ?? '';
+    const url = resolveImageUrl(this.imageRefResolver, this.background()?.url);
     const width = this.requestWidth();
     if (!url || width === 0) return '';
-    if (/^https?:\/\//.test(url)) return url;
-    return `${this.imgixBaseUrl}/${url}?w=${width}&auto=format,compress`;
+    return toImgixImageUrl(url, this.imgixBaseUrl, `w=${width}&auto=format,compress`);
   });
   private readonly cover = computed(() => {
     const c = this.containerSize();
@@ -318,9 +318,7 @@ export class AdventSectionComponent {
   }
 
   protected thumbnailUrl(door: AdventDoor): string {
-    const url = door.image.url;
-    if (!url || /^https?:\/\//.test(url)) return url;
-    return `${this.imgixBaseUrl}/${url}?${DOOR_THUMB_PARAMS}`;
+    return toImgixImageUrl(resolveImageUrl(this.imageRefResolver, door.image.url), this.imgixBaseUrl, DOOR_THUMB_PARAMS);
   }
 
   /** the door paints the background shifted by its own position, so its slice lines up */
