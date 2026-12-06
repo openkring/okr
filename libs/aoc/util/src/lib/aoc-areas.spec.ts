@@ -36,6 +36,7 @@ const EXPECTED_OPERATIONS: Record<string, string> = {
   iban: 'iban',
   validate: 'validate',
   reindex: 'reindex',
+  packageScan: 'packageScan',
 };
 
 describe('AOC_AREAS', () => {
@@ -89,7 +90,7 @@ describe('visibleAocCards', () => {
     expect(ids('access', ctx('scs'))).not.toContain('allocation');
     expect(ids('config', ctx('scs'))).toEqual(['features', 'settings', 'aliasSpaces', 'workflow']);
     expect(ids('config', ctx('bka'))).toEqual(['features', 'settings', 'aliasSpaces', 'operatorSettings', 'workflow']);
-    expect(ids('ops', ctx('bka'))).toEqual(['status', 'activity', 'aliases', 'emailEvents', 'chatMaintenance', 'uhuModeration']);
+    expect(ids('ops', ctx('bka'))).toEqual(['status', 'activity', 'aliases', 'emailEvents', 'chatMaintenance', 'uhuModeration', 'packageScan']);
     expect(ids('access', ctx('bka'))).toEqual(['users', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban', 'allocation']);
     expect(ids('data', ctx('scs'))).toEqual(['validate', 'reindex']);
     expect(ids('data', ctx('bka'))).toEqual(['validate', 'reindex']);
@@ -144,5 +145,12 @@ describe('isOperationVisible', () => {
 
   it('lists the four areas in hub order', () => {
     expect(AOC_AREA_IDS).toEqual(['access', 'ops', 'config', 'data']);
+  });
+});
+
+describe('the Paket-Schwachstellen card', () => {
+  it('shows to the operator only', () => {
+    expect(ids('ops', ctx('bka'))).toContain('packageScan');
+    expect(ids('ops', ctx('scs'))).not.toContain('packageScan');
   });
 });

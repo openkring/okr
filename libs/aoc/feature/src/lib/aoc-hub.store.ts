@@ -18,9 +18,11 @@ import { ActivityCollection, ActivityModel, AddressCollection, AddressModel, Okr
 import { fill, getCategoryIndex, getFullName, getSystemQuery, hasRole, logToFindings, ReportFinding } from '@okr/shared-util-core';
 import { resourceParams, showToast } from '@okr/shared-util-angular';
 import { openReport } from '@okr/shared-ui';
-import { CookieBannerSettingsModal } from '@okr/aoc-ui';
+import { CookieBannerSettingsModal, FunctionPickModal } from '@okr/aoc-ui';
+import { activeFirebaseApp } from '@okr/shared-config';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { FeatureStore } from '@okr/tenant-feature';
-import { AOC_AREAS, AOC_HUB_I18N_KEYS, AocCardContext, CookieBannerSettings, fromCookieBannerSettings, toCookieBannerSettings, formatValidationErrors, indexDiffs, IndexDiff, isOperationVisible, lastRunsByOperation } from '@okr/aoc-util';
+import { AOC_AREAS, AOC_HUB_I18N_KEYS, AocCardContext, CookieBannerSettings, fromCookieBannerSettings, toCookieBannerSettings, formatValidationErrors, indexDiffs, IndexDiff, isOperationVisible, lastRunsByOperation, packageFindingsToReport, PackageScanResult } from '@okr/aoc-util';
 
 import { addressValidations, getAddressIndex } from '@okr/subject-address-util';
 import { commentValidations, getCommentIndex } from '@okr/comment-util';
@@ -280,12 +282,87 @@ export const AocHubStore = signalStore(
             case 'reindex': return await this.reindex();
             case 'iban': return await this.listIban();
             case 'privacy': return await this.editCookieBanner();
+            case 'packageScan': return await this.scanPackages();
             default:
               console.warn(`AocHubStore.run: unknown operation ${operationId}`);
           }
         } finally {
           patchState(store, { running: undefined });
         }
+      },
+
+      /** Paket-Schwachstellen (spec 1.199): all functions or one, checked against OSV.dev by the callable. */
+      async scanPackages(): Promise<void> {
+        const call = httpsCallable<{ functionName?: string; listOnly?: boolean }, PackageScanResult & { functions?: string[] }>(
+          getFunctions(activeFirebaseApp(), 'europe-west6'), 'checkFunctionPackages', { timeout: 120_000 });
+        const alert = await store.alertController.create({
+          header: store.i18n.packageScan_scope_header(),
+          inputs: [
+            { type: 'radio' as const, label: store.i18n.packageScan_scope_all(), value: 'all', checked: true },
+            { type: 'radio' as const, label: store.i18n.packageScan_scope_one(), value: 'one' },
+          ],
+          buttons: [
+            { text: store.i18n.cancel(), role: 'cancel' },
+            { text: store.i18n.ok(), role: 'confirm' },
+          ],
+        });
+        await alert.present();
+        const { data, role } = await alert.onDidDismiss();
+        if (role !== 'confirm' || !data) return;
+        const choice: string = typeof data === 'string' ? data : (data.values ?? '');
+        if (!choice) return;
+
+        let functionName: string | undefined;
+        if (choice === 'one') {
+          let names: string[];
+          try {
+            names = (await call({ listOnly: true })).data.functions ?? [];
+          } catch (e) {
+            await fail(e);
+            return;
+          }
+          const modal = await store.modalController.create({
+            component: FunctionPickModal,
+            cssClass: ['modal-narrow', 'modal-fixed-height'],
+            componentProps: { names, title: store.i18n.packageScan_pick_title(), searchPlaceholder: store.i18n.packageScan_search() },
+          });
+          await modal.present();
+          const picked = await modal.onDidDismiss<string>();
+          if (picked.role !== 'confirm' || !picked.data) return;
+          functionName = picked.data;
+        }
+
+        const scope = functionName ?? store.i18n.packageScan_scope_all();
+        const confirm = await store.alertController.create({
+          header: store.i18n.card_packageScan_label(),
+          message: fill(store.i18n.packageScan_confirm(), { scope }),
+          buttons: [
+            { text: store.i18n.cancel(), role: 'cancel' },
+            { text: store.i18n.ok(), role: 'confirm' },
+          ],
+        });
+        await confirm.present();
+        if ((await confirm.onDidDismiss()).role !== 'confirm') return;
+
+        let result: PackageScanResult;
+        try {
+          result = (await call(functionName ? { functionName } : {})).data;
+        } catch (e) {
+          await fail(e);
+          return;
+        }
+        await logRun('packageScan', `${scope}: ${result.findings.length}`);
+        let explanation = fill(store.i18n.packageScan_explanation(), { functions: result.checkedFunctions, packages: result.checkedPackages });
+        if (result.unrecorded.length > 0) {
+          explanation += '\n' + fill(store.i18n.packageScan_unrecorded(), { names: result.unrecorded.join(', ') });
+        }
+        await openReport(store.modalController, {
+          title: store.i18n.card_packageScan_label(),
+          kind: 'check',
+          explanation,
+          findings: packageFindingsToReport(result.findings),
+          ranAt: new Date(),
+        });
       },
 
       /** Daten-Validierung: the Vest suites of one model type, findings in a check report. */

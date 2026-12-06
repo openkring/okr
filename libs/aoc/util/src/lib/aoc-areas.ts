@@ -85,6 +85,8 @@ export const AOC_AREAS: readonly AocCard[] = [
   // the UHU moderation page (spec 1.188 §16, Q5): a route of the `uhu` block since the owner decisions; the card stays
   // the operator's entry point from «Betrieb» (`/aoc/uhu-moderation` redirects to the same page)
   card('uhuModeration', 'ops', 'report', { route: '/private/uhu/moderation' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
+  // spec 1.199: the npm packages of the Cloud Functions against OSV.dev, operator only
+  card('packageScan', 'ops', 'check', { operation: 'packageScan' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
   card('escalations', 'ops', 'report', { route: '/ticket/all' }, 'business', { tenants: [KRING_TENANT_ID] }),
   card('features', 'config', 'operation', { route: '/tenant/features' }, 'aoc'),
   card('settings', 'config', 'operation', { route: '/tenant/settings' }, 'aoc'),

@@ -356,6 +356,10 @@
       "privacy": {
         "label": "Aviso de cookies",
         "effect": "Determina si la aplicación muestra un aviso de cookies y qué dice."
+      },
+      "packageScan": {
+        "label": "Vulnerabilidades de paquetes (operador)",
+        "effect": "Comprueba los paquetes npm de las Cloud Functions en busca de fallos de seguridad conocidos que tienen corrección. Coste: CHF 0"
       }
     },
     "title": "Administración",
@@ -427,6 +431,20 @@
       "validations": {
         "textLength": "El texto es demasiado largo."
       }
+    },
+    "packageScan": {
+      "scope": {
+        "header": "¿Qué quieres comprobar?",
+        "all": "Todas las funciones",
+        "one": "Una función"
+      },
+      "pick": {
+        "title": "Elegir una función"
+      },
+      "search": "Buscar una función",
+      "confirm": "{scope} se comprobará con OSV.dev. Coste: CHF 0 (OSV.dev es gratuito).",
+      "explanation": "{functions} funciones y {packages} paquetes comprobados. Solo se listan los fallos para los que existe una versión corregida. Coste: CHF 0.",
+      "unrecorded": "Aún sin lista de paquetes (solo tras el próximo despliegue de las funciones): {names}"
     }
   }
 }
