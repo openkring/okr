@@ -224,7 +224,8 @@ export class Menu {
   private readonly isWideScreen = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia(WIDE_SCREEN_QUERY).matches : true;
   protected readonly isVisible = computed(() => {
-    const name = this.menuItem()?.name;
+    // fall back to the requested name: an excluded row must not surface as «Missing:» either
+    const name = this.menuItem()?.name ?? this.menuName();
     if (name && this.excludeNames().includes(name)) return false;
     if (isHiddenOnNarrowScreen(this.menuItem(), this.isWideScreen)) return false;
     return this.forceVisible() || this.forceVisibleSelf() || hasRole(this.roleNeeded(), this.currentUser());
