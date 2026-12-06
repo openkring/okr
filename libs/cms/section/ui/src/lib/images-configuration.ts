@@ -9,12 +9,12 @@ import {
 
 import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 
-import { ENV, IMAGE_REF_RESOLVER, STORAGE } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl, STORAGE } from '@okr/shared-config';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { ImageConfig, ImageType, UserModel } from '@okr/shared-models';
 import { ErrorNote, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions, downloadToBrowser } from '@okr/shared-util-angular';
-import { fileSizeUnit, ImageAudience, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toStoragePath } from '@okr/shared-util-core';
+import { fileSizeUnit, ImageAudience, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toImgixImageUrl, toStoragePath } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { IMAGE_SOURCE_PICKER } from '@okr/content-image-picker-util';
@@ -83,7 +83,7 @@ import { ImageEditModal } from './image-edit.modal';
           } @else if (variant() === 'single') {
             <!-- one image: no sorting and no action sheet; a click shows its details, the buttons download or remove it -->
             @for(img of images().slice(0, 1); track img.url) {
-              <ion-item [button]="!picker" [detail]="false" (click)="openDetail(img)">
+              <ion-item [button]="!picker && isStored(img)" [detail]="false" (click)="openDetail(img)">
                 <ion-thumbnail slot="start">
                   <img okrImg [src]="thumbnailUrl(img)" [alt]="img.altText || img.label" />
                 </ion-thumbnail>
@@ -93,7 +93,7 @@ import { ImageEditModal } from './image-edit.modal';
                 </ion-label>
                 @if(!readOnly()) {
                   <ion-buttons slot="end">
-                    @if(!picker) {
+                    @if(!picker && isStored(img)) {
                       <ion-button (click)="$event.stopPropagation(); downloadImage(img)" [attr.aria-label]="i18n().image_download()">
                         <ion-icon slot="icon-only" src="{{'download' | svgIcon }}" />
                       </ion-button>
@@ -212,6 +212,9 @@ export class ImagesConfiguration {
     loader: async ({ params }) => getMetadata(ref(this.storage, params.path)),
   });
   protected readonly fileInfo = computed(() => {
+    // a person, logo or icon has no file of its own: its name stands there
+    const first = this.images()[0];
+    if (first && !this.isStored(first)) return first.label || first.altText || '';
     if (this.metadata.error()) return '';
     const metadata = this.metadata.value();
     if (!metadata) return '…';
@@ -222,12 +225,18 @@ export class ImagesConfiguration {
   private imgixBaseUrl = this.env.services.imgixBaseUrl;
 
   protected fileName(img: ImageConfig): string {
+    if (!this.isStored(img)) return '';   // the name of a reference is already shown as its file info
     const path = decodeURIComponent((img.url ?? '').split('?')[0]);
     return path.split('/').pop() || img.label || '';
   }
 
   protected async openDetail(img: ImageConfig): Promise<void> {
-    if (!this.picker) await this.showImageDetail(img);
+    if (!this.picker && this.isStored(img)) await this.showImageDetail(img);
+  }
+
+  /** whether the image is a file in storage: an avatar:/icon: reference (spec 1.200) has no detail and no download */
+  protected isStored(img: ImageConfig): boolean {
+    return !isImageRef(img.url);
   }
 
   protected typeName(type: ImageType): string {
@@ -236,11 +245,8 @@ export class ImagesConfiguration {
 
   protected thumbnailUrl(img: ImageConfig): string {
     if (this.picker) return this.picker.thumbnailUrl(img);
-    const own = img.url ?? '';
-    const url = this.imageRefResolver?.resolve(own) ?? own;
-    if (!url) return '';
-    if (url.startsWith('http')) return url;
-    return `${this.imgixBaseUrl}/${url}?${IMGIX_THUMBNAIL_PARAMS}`;
+    // a resolved reference may be a bundled icon's data: url, which imgix cannot serve
+    return toImgixImageUrl(resolveImageUrl(this.imageRefResolver, img.url), this.imgixBaseUrl, IMGIX_THUMBNAIL_PARAMS);
   }
 
   protected reorder(ev: CustomEvent<ItemReorderEventDetail>): void {
@@ -377,8 +383,11 @@ export class ImagesConfiguration {
     const options: ActionSheetOptions = createActionSheetOptions(i18n.as_title());
     // a picked image is a reference (its key in label, no storage url): no storage detail, download or label edit
     if (!this.picker) {
-      options.buttons.push(createActionSheetButton('image.detail', i18n.image_detail(), this.imgixBaseUrl, 'eye-on'));
-      options.buttons.push(createActionSheetButton('image.download', i18n.image_download(), this.imgixBaseUrl, 'download'));
+      // a person, logo or icon (avatar:/icon: reference) has no stored file to show or download, but its texts can be edited
+      if (this.isStored(img)) {
+        options.buttons.push(createActionSheetButton('image.detail', i18n.image_detail(), this.imgixBaseUrl, 'eye-on'));
+        options.buttons.push(createActionSheetButton('image.download', i18n.image_download(), this.imgixBaseUrl, 'download'));
+      }
       options.buttons.push(createActionSheetButton('image.edit', i18n.image_edit_title(), this.imgixBaseUrl, 'edit'));
     }
     options.buttons.push(createActionSheetButton('image.delete', i18n.image_delete(), this.imgixBaseUrl, 'trash'));
@@ -406,6 +415,7 @@ export class ImagesConfiguration {
   }
 
   private async showImageDetail(img: ImageConfig): Promise<void> {
+    if (!this.isStored(img)) return;
     const modal = await this.modalController.create({
       component: ImageDetailModal,
       componentProps: {
@@ -418,6 +428,7 @@ export class ImagesConfiguration {
   }
 
   protected async downloadImage(img: ImageConfig): Promise<void> {
+    if (!this.isStored(img)) return;
     // img.url is normally a relative storage path; resolve it to a download URL.
     const url = img.url.startsWith('http') ? img.url : await getDownloadURL(ref(this.storage, img.url));
     await downloadToBrowser(this.toastController, url);

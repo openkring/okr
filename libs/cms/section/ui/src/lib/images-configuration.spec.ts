@@ -13,21 +13,24 @@ import { ImagesConfiguration } from './images-configuration';
 
 const img = (url: string): ImageConfig => ({ label: url, type: ImageType.Image, url, actionUrl: '', altText: '', overlay: '' });
 
-function setup(opts: { result?: ImageSourceResult; multiple: boolean; journal?: SectionImagePicker; existing?: ImageConfig[] }) {
+function setup(opts: { result?: ImageSourceResult; multiple: boolean; journal?: SectionImagePicker; existing?: ImageConfig[]; resolve?: (url: string) => string; variant?: 'list' | 'single' }) {
   const pick = vi.fn<ImageSourcePicker['pick']>().mockResolvedValue(opts.result ?? { kind: 'none' });
   const uploadService = {
     pickFile: vi.fn(), pickMultipleFiles: vi.fn(),
     uploadFiles: vi.fn(async (entries: { fullPath: string }[]) => entries.map(e => `https://dl/${e.fullPath}`)),
     createAndSaveDocument: vi.fn(async () => 'doc1'), readImageCredit: vi.fn(async () => ''),
   };
+  const modalController = { create: vi.fn(async () => ({ present: vi.fn(), onWillDismiss: vi.fn(async () => ({})) })) };
+  const sheet = { present: vi.fn(), onDidDismiss: vi.fn(async () => ({})) };
+  const actionSheetController = { create: vi.fn(async (_options: { buttons: { data?: { action?: string } }[] }) => sheet) };
   const providers: unknown[] = [
     { provide: ENV, useValue: { tenantId: 't', services: { imgixBaseUrl: 'https://imgix' } } },
     { provide: STORAGE, useValue: {} },
-    { provide: IMAGE_REF_RESOLVER, useValue: null },
+    { provide: IMAGE_REF_RESOLVER, useValue: opts.resolve ? { resolve: opts.resolve } : null },
     { provide: UploadService, useValue: uploadService },
-    { provide: ModalController, useValue: {} },
+    { provide: ModalController, useValue: modalController },
     { provide: ToastController, useValue: {} },
-    { provide: ActionSheetController, useValue: {} },
+    { provide: ActionSheetController, useValue: actionSheetController },
     { provide: IMAGE_SOURCE_PICKER, useValue: { pick } },
   ];
   if (opts.journal) providers.push({ provide: SECTION_IMAGE_PICKER, useValue: opts.journal });
@@ -40,9 +43,9 @@ function setup(opts: { result?: ImageSourceResult; multiple: boolean; journal?: 
     images: signal(opts.existing ?? []), storagePath: signal('tenant/x'), readOnly: signal(false), multiple: signal(opts.multiple),
     audience: signal('members'), i18n: signal({ image_upload: () => 'up' }), uploads: signal(true), requirePicker: signal(false),
     uniqueNames: signal(false), prefillAltText: signal(true), uploadTarget: signal(undefined), max: signal(undefined),
-    currentUser: signal(undefined), kind: signal('image'),
+    currentUser: signal(undefined), kind: signal('image'), variant: signal(opts.variant ?? 'list'),
   });
-  return { cmp, pick, uploadService };
+  return { cmp, pick, uploadService, modalController, actionSheetController };
 }
 
 describe('ImagesConfiguration image source', () => {
@@ -93,5 +96,46 @@ describe('ImagesConfiguration image source', () => {
     expect(journal.pick).toHaveBeenCalled();
     expect(pick).not.toHaveBeenCalled();
     expect(cmp.images().map(i => i.url)).toEqual(['j1']);
+  });
+});
+
+describe('ImagesConfiguration with image references (1.200)', () => {
+  const resolve = (url: string): string =>
+    url === 'avatar:person.a' ? 'tenant/t/person/a/avatar/a.jpg' : url === 'icon:star' ? 'data:image/svg+xml;base64,AAAA' : url;
+  type Cmp = ReturnType<typeof setup>['cmp'] & {
+    thumbnailUrl(img: ImageConfig): string; openDetail(img: ImageConfig): Promise<void>; downloadImage(img: ImageConfig): Promise<void>;
+    showActions(img: ImageConfig, index: number): Promise<void>; fileInfo(): string;
+  };
+
+  it('shows a resolved avatar through imgix and a bundled data: icon as is', () => {
+    const cmp = setup({ multiple: true, resolve }).cmp as Cmp;
+    expect(cmp.thumbnailUrl(img('avatar:person.a'))).toMatch(/^https:\/\/imgix\/tenant\/t\/person\/a\/avatar\/a\.jpg\?/);
+    expect(cmp.thumbnailUrl(img('icon:star'))).toBe('data:image/svg+xml;base64,AAAA');
+  });
+
+  it('opens no storage detail for a reference', async () => {
+    const { cmp, modalController } = setup({ multiple: false, resolve, variant: 'single', existing: [img('avatar:person.a')] });
+    await (cmp as Cmp).openDetail(img('avatar:person.a'));
+    expect(modalController.create).not.toHaveBeenCalled();
+  });
+
+  it('downloads nothing for a reference, and does not throw', async () => {
+    const { cmp } = setup({ multiple: false, resolve, variant: 'single' });
+    await expect((cmp as Cmp).downloadImage(img('avatar:person.a'))).resolves.toBeUndefined();
+  });
+
+  it('offers neither detail nor download for a reference in the action sheet', async () => {
+    const { cmp, actionSheetController } = setup({ multiple: true, resolve, existing: [img('icon:star')] });
+    cmp['i18n'] = signal(new Proxy({}, { get: () => () => 'x' }));
+    await (cmp as Cmp).showActions(img('icon:star'), 0);
+    const actions = actionSheetController.create.mock.calls[0][0].buttons.map((b) => b.data?.action);
+    expect(actions).not.toContain('image.detail');
+    expect(actions).not.toContain('image.download');
+    expect(actions).toContain('image.delete');
+  });
+
+  it('single slot: shows the label of a reference instead of waiting for file metadata', () => {
+    const { cmp } = setup({ multiple: false, resolve, variant: 'single', existing: [{ ...img('avatar:person.a'), label: 'Ann Muster' }] });
+    expect((cmp as Cmp).fileInfo()).toBe('Ann Muster');
   });
 });
