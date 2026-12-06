@@ -1,5 +1,6 @@
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
-import { Component, computed, inject, input, linkedSignal, model, output } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectorRef, Component, computed, inject, input, linkedSignal, model, output } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { map, switchMap } from 'rxjs/operators';
 import { IonIcon, ToastController } from '@ionic/angular';
@@ -78,7 +79,8 @@ export class SitemapAppLabel {
  * The sitemap tree of one target (spec 1.201 §5, §7): the app menu below `main_<tenantId>` or the website
  * navigation, as one flat list of the rows whose ancestors are open. Every draggable row moves by drag and drop
  * across the whole tree (`resolveDrop`): within its parent it is a reorder, into another parent a move. A
- * container is collapsed while it is dragged, so its subtree travels with it.
+ * container is collapsed while it is dragged, so its subtree travels with it. The collapse happens when the handle
+ * is pressed, before the CDK measures the rows, and the drop is resolved against the rows the CDK indexed.
  * The host provides `WebsiteSitemapStore` (with its site id set) and shows the selected row in the detail view.
  */
 @Component({
@@ -114,12 +116,13 @@ export class SitemapAppLabel {
     } @else {
       <div cdkDropList (cdkDropListDropped)="onDrop($event)">
         @for (line of lines(); track line.row.id) {
-          <div class="row" cdkDrag [cdkDragDisabled]="!editable() || !line.row.isDraggable"
+          <div class="row" cdkDrag [cdkDragData]="line.row" [cdkDragDisabled]="!editable() || !line.row.isDraggable"
             [class.selected]="selectedId() === line.row.id" [class.archived]="line.isArchived"
             [style.padding-left.px]="8 + line.row.depth * 20"
             (cdkDragStarted)="onDragStarted(line.row)" (click)="select(line.row)">
             @if (editable() && line.row.isDraggable) {
-              <ion-icon cdkDragHandle class="handle" src="{{ 'reorder-four' | svgIcon }}" (click)="$event.stopPropagation()" />
+              <ion-icon cdkDragHandle class="handle" src="{{ 'reorder-four' | svgIcon }}"
+                (pointerdown)="onHandlePressed(line.row)" (click)="$event.stopPropagation()" />
             } @else {
               <span class="handle-space"></span>
             }
@@ -153,6 +156,8 @@ export class SitemapTree {
   private readonly menuStore = inject(MenuStore);
   private readonly appStore = inject(AppStore);
   private readonly toastController = inject(ToastController);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly document = inject(DOCUMENT);
 
   // inputs
   public readonly target = input<SitemapTarget>('app');
@@ -187,6 +192,8 @@ export class SitemapTree {
   });
   /** a container collapsed for the duration of its drag; reopened after the drop */
   private collapsedForDrag: string | null = null;
+  /** true between cdkDragStarted and the drop */
+  private isDragging = false;
 
   private readonly effectiveOpen = computed<ReadonlySet<string>>(() => {
     const open = new Set(this.open());
@@ -241,21 +248,50 @@ export class SitemapTree {
   }
 
   /******************************* drag and drop *************************************** */
-  /** A dragged container hides its subtree, so the subtree travels with it and cannot be a drop target. */
+  /**
+   * A dragged container hides its subtree, so the subtree travels with it and cannot be a drop target.
+   * The collapse happens when the handle is pressed and is rendered at once: the CDK starts the drag only after
+   * the pointer moved a few pixels and then measures an already collapsed list, so no row shifts under the
+   * pointer during the drag. Released without a drag, the container opens again.
+   */
+  protected onHandlePressed(row: TreeRow): void {
+    if (!this.collapse(row)) return;
+    this.cdr.detectChanges();
+    const listeners = new AbortController();
+    const release = (): void => {
+      listeners.abort();
+      if (!this.isDragging) this.restoreCollapsed(); // after a drag, onDrop reopens it
+    };
+    for (const type of ['mouseup', 'touchend', 'touchcancel']) {
+      this.document.addEventListener(type, release, { signal: listeners.signal });
+    }
+  }
+
   protected onDragStarted(row: TreeRow): void {
-    if (!row.isContainer || !this.open().has(row.id)) return;
+    this.isDragging = true;
+    this.collapse(row); // normally done on pointerdown already
+  }
+
+  private collapse(row: TreeRow): boolean {
+    if (!row.isContainer || !this.open().has(row.id)) return false;
     this.collapsedForDrag = row.id;
     const open = new Set(this.open());
     open.delete(row.id);
     this.open.set(open); // not cached: reopened after the drop
+    return true;
   }
 
   protected async onDrop(ev: CdkDragDrop<unknown>): Promise<void> {
-    // resolve against the list the CDK indexes refer to (subtree still hidden), then reopen
-    const visible = this.visible();
+    // Resolve against the rows the CDK indexes refer to (its own item list in DOM order), never the signal list:
+    // indexes and rows then agree whether or not the collapse was rendered before the drag.
+    const visible = ev.container.getSortedItems().map(d => d.data as TreeRow);
+    // a container whose children are listed counts as open (the subtree of a not yet collapsed drag)
+    const open = new Set(this.effectiveOpen());
+    for (const r of visible) if (r.parentId !== null) open.add(r.parentId);
     const rows = this.rows();
     const dragged = visible[ev.previousIndex];
-    const drop = resolveDrop(visible, this.effectiveOpen(), ev.previousIndex, ev.currentIndex);
+    const drop = resolveDrop(visible, open, ev.previousIndex, ev.currentIndex);
+    this.isDragging = false;
     this.restoreCollapsed();
     if (drop === 'refused') {
       await showToast(this.toastController, this.websiteStore.i18n.move_into_self());

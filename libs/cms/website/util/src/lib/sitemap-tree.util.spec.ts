@@ -88,6 +88,23 @@ describe('sitemap tree util', () => {
     expect(resolveDrop(v, open(), 1, 0)).toEqual({ parentId: null, index: 0 });
     expect(resolveDrop([row('A', null), row('B', null)], open(), 0, 0)).toBeUndefined();
   });
+
+  it('dragging an open container resolves against the collapsed list', () => {
+    const rows = [
+      row('home', null, { isDraggable: false }), sub('D'), row('D/d1', 'D'), row('D/d2', 'D'), row('Rudern', null), row('Termine', null),
+    ];
+    // the container is collapsed before the drag starts: its subtree is not in the list
+    const v = visibleRows(rows, open());
+    expect(v.map(r => r.id)).toEqual(['home', 'D', 'Rudern', 'Termine']);
+    expect(resolveDrop(v, open(), 1, 2)).toEqual({ parentId: null, index: 1 });
+    expect(resolveDrop(v, open(), 1, 3)).toEqual({ parentId: null, index: 2 });
+    expect(resolveDrop(v, open(), 2, 1)).toEqual({ parentId: null, index: 0 });
+    // D is already the first draggable row
+    expect(resolveDrop(v, open(), 1, 0)).toBeUndefined();
+    // the CDK still listed the subtree (no collapse rendered): a drop below d2 lands inside D itself
+    const expanded = visibleRows(rows, open('D'));
+    expect(resolveDrop(expanded, open('D'), 1, 3)).toBe('refused');
+  });
 });
 
 function mi(name: string, action: string, menuItems: string[] = [], over: Partial<MenuItemModel> = {}): MenuItemModel {
