@@ -1,9 +1,13 @@
 import { inject, Injectable } from '@angular/core';
+import { firstValueFrom, timeout } from 'rxjs';
 
 import { ENV, ImageRefResolver } from '@okr/shared-config';
 import { getSvgIconUrl, parseImageRef } from '@okr/shared-util-core';
 
 import { AvatarService } from './avatar.service';
+
+/** How long a lookup waits for the avatar read before it shows the default icon. */
+const LOOKUP_TIMEOUT_MS = 5000;
 
 /**
  * Resolves `avatar:<modelType>.<okey>` and `icon:<name>` image references (spec 1.200).
@@ -27,5 +31,23 @@ export class AvatarImageRefResolver implements ImageRefResolver {
       default:
         return url;
     }
+  }
+
+  /**
+   * Like resolve, but an avatar that is not cached yet is read from the database (for a snapshot such as a mail copy).
+   * No picture, or a failed read: the model type's default icon.
+   */
+  public async lookup(url: string): Promise<string> {
+    const ref = parseImageRef(url);
+    if (ref.kind !== 'avatar') return this.resolve(url);
+    const cached = this.avatarService.getCachedStoragePath(ref.key);
+    if (cached) return cached;
+    try {
+      const stored = await firstValueFrom(this.avatarService.getRelStorageUrl(ref.key).pipe(timeout({ first: LOOKUP_TIMEOUT_MS })));
+      if (stored) return stored;
+    } catch {
+      // offline, denied or too slow: the default icon, as resolve shows it
+    }
+    return this.resolve(url);
   }
 }

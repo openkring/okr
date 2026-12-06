@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ENV } from '@okr/shared-config';
@@ -10,6 +11,7 @@ import { AvatarImageRefResolver } from './avatar-image-ref.resolver';
 import { AvatarService } from './avatar.service';
 
 const CACHE: Record<string, string> = { 'person.k': 'tenant/scs/avatars/k.jpg' };
+const STORED: Record<string, string> = { 'person.cold': 'tenant/scs/avatars/cold.jpg' };
 
 describe('AvatarImageRefResolver', () => {
   let resolver: AvatarImageRefResolver;
@@ -18,10 +20,27 @@ describe('AvatarImageRefResolver', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: ENV, useValue: { services: { imgixBaseUrl: 'https://img.test' } } },
-        { provide: AvatarService, useValue: { getCachedStoragePath: (key: string) => CACHE[key] ?? null } },
+        { provide: AvatarService, useValue: {
+          getCachedStoragePath: (key: string) => CACHE[key] ?? null,
+          getRelStorageUrl: (key: string) => (key === 'person.down' ? throwError(() => new Error('offline')) : of(STORED[key] ?? '')),
+        } },
       ],
     });
     resolver = TestBed.inject(AvatarImageRefResolver);
+  });
+
+  describe('lookup (1.200)', () => {
+    it('reads an avatar that is not cached yet from the database', async () => {
+      expect(await resolver.lookup('avatar:person.cold')).toBe('tenant/scs/avatars/cold.jpg');
+    });
+    it('falls back to the default icon for an avatar without a picture or when the read fails', async () => {
+      expect(await resolver.lookup('avatar:org.none')).toBe('logo/icons/org.svg');
+      expect(await resolver.lookup('avatar:person.down')).toBe('logo/icons/person.svg');
+    });
+    it('resolves an icon reference and a plain path as resolve does', async () => {
+      expect(await resolver.lookup('icon:sailing')).toBe('https://img.test/logo/icons/sailing.svg');
+      expect(await resolver.lookup('tenant/scs/a.jpg')).toBe('tenant/scs/a.jpg');
+    });
   });
 
   it('resolves a cached avatar to its storage path', () => {

@@ -7,6 +7,11 @@ import { InjectionToken } from '@angular/core';
  */
 export interface ImageRefResolver {
   resolve(url: string): string;
+  /**
+   * Like resolve, but may wait for what a cache does not hold yet (an avatar read from the database). For a snapshot taken once,
+   * such as a mail copy; optional, without it `lookupImageUrl` uses resolve.
+   */
+  lookup?(url: string): Promise<string>;
 }
 
 export const IMAGE_REF_RESOLVER = new InjectionToken<ImageRefResolver>('ImageRefResolver');
@@ -19,4 +24,18 @@ export const IMAGE_REF_RESOLVER = new InjectionToken<ImageRefResolver>('ImageRef
 export function resolveImageUrl(resolver: ImageRefResolver | null | undefined, url: string | undefined): string {
   const raw = url ?? '';
   return resolver?.resolve(raw) ?? raw;
+}
+
+/**
+ * `resolveImageUrl` for a snapshot: awaits the resolver's lookup when it has one, so an avatar that is not cached yet is read
+ * instead of showing the default icon. A failed lookup falls back to resolve.
+ */
+export async function lookupImageUrl(resolver: ImageRefResolver | null | undefined, url: string | undefined): Promise<string> {
+  const raw = url ?? '';
+  if (!resolver?.lookup) return resolveImageUrl(resolver, raw);
+  try {
+    return await resolver.lookup(raw);
+  } catch {
+    return resolveImageUrl(resolver, raw);
+  }
 }
