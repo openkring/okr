@@ -54,6 +54,7 @@ export const CONTRACT_I18N_KEYS = {
   loan_collateral_label: PFX + 'loan.collateral.label', loan_outstanding_label: PFX + 'loan.outstanding.label',
   loan_outstandingAsOf_label: PFX + 'loan.outstandingAsOf.label',
   subscription_plan_label: PFX + 'subscription.plan.label', subscription_price_label: PFX + 'subscription.price.label',
+  subscription_currency_label: PFX + 'subscription.currency.label',
   subscription_segment_label: PFX + 'subscription.segment.label', subscription_costSource_label: PFX + 'subscription.costSource.label',
   subscription_billingCycle_label: PFX + 'subscription.billingCycle.label',
   subscription_sourceAccountId_label: PFX + 'subscription.sourceAccountId.label',

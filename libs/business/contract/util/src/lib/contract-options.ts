@@ -14,6 +14,8 @@ export const REPAYMENT_KINDS: LoanTerms['repayment'][] = ['bullet', 'linear', 'a
 export const SUBSCRIPTION_SEGMENTS: string[] = COST_SEGMENTS;
 export const SUBSCRIPTION_COST_SOURCES: string[] = COST_SOURCES;
 export const SUBSCRIPTION_BILLING_CYCLES: string[] = BILLING_CYCLES;
+/** Currencies a plan price can be entered in (ISO 4217; stored on `value.currency`, shown as the code). */
+export const SUBSCRIPTION_CURRENCIES: string[] = ['CHF', 'USD', 'EUR'];
 /** Form-only stand-in for «no processor of personal data» (stored as ''), so the select never holds ''. */
 export const NO_PROCESSOR = 'none';
 

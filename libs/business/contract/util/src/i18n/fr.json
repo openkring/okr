@@ -349,6 +349,9 @@
     "price": {
       "label": "Prix"
     },
+    "currency": {
+      "label": "Devise"
+    },
     "segment": {
       "label": "Domaine",
       "operational": "Exploitation",

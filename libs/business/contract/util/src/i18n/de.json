@@ -349,6 +349,9 @@
     "price": {
       "label": "Preis"
     },
+    "currency": {
+      "label": "Währung"
+    },
     "segment": {
       "label": "Bereich",
       "operational": "Betrieb",

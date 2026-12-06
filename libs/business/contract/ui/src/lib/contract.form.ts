@@ -13,7 +13,7 @@ import { AvatarLabel, AvatarSelect } from '@okr/avatar-ui';
 import {
   applyContractTypeChange, CONFIDENTIALITY_LEVELS, ContractI18n, contractValidations, formatLeadDays, isLoanType, LOAN_DIRECTIONS,
   newLoanTerms, newMoney, newSubscriptionTerms, NO_PROCESSOR, NOTICE_ANCHORS, NOTICE_UNITS, parseLeadDays, PARTY_ROLES, REPAYMENT_KINDS,
-  SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_COST_SOURCES, SUBSCRIPTION_SEGMENTS,
+  SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_COST_SOURCES, SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_SEGMENTS,
 } from '@okr/business-contract-util';
 import { PROCESSOR_CATALOGUE } from '@okr/security-processing-util';
 
@@ -304,14 +304,19 @@ export type ContractSelectTarget = 'responsible' | 'partyPerson' | 'partyOrg';
                   </ion-col>
                 </ion-row>
                 <ion-row>
-                  <ion-col size="12" size-md="6">
+                  <ion-col size="12" size-md="4">
                     <okr-string-select [i18n]="billingCycleI18n()" [selectedString]="billingCycle()"
                       (selectedStringChange)="onFieldChange('billingCycle', $event)"
                       [stringList]="subscriptionBillingCycles" [labels]="billingCycleLabels()" [readOnly]="isReadOnly()" />
                   </ion-col>
-                  <ion-col size="12" size-md="6">
+                  <ion-col size="12" size-md="4">
                     <okr-amount-input [i18n]="priceI18n()" [value]="formData()?.value?.amount ?? 0"
                       (valueChange)="onPriceChange($event)" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                  <ion-col size="12" size-md="4">
+                    <okr-string-select [i18n]="currencyI18n()" [selectedString]="priceCurrency()"
+                      (selectedStringChange)="onCurrencyChange($event)"
+                      [stringList]="subscriptionCurrencies" [readOnly]="isReadOnly()" />
                   </ion-col>
                 </ion-row>
                 <ion-row>
@@ -417,6 +422,7 @@ export class ContractForm {
   protected readonly subscriptionSegments: string[] = SUBSCRIPTION_SEGMENTS;
   protected readonly subscriptionCostSources: string[] = SUBSCRIPTION_COST_SOURCES;
   protected readonly subscriptionBillingCycles: string[] = SUBSCRIPTION_BILLING_CYCLES;
+  protected readonly subscriptionCurrencies: string[] = SUBSCRIPTION_CURRENCIES;
   /** «keiner» first, then every catalogued processor (the stored key is '' for none). */
   protected readonly processorKeys: string[] = [NO_PROCESSOR, ...PROCESSOR_CATALOGUE.map((e) => e.key)];
 
@@ -513,6 +519,8 @@ export class ContractForm {
   protected readonly isSubscription = computed(() => this.formData()?.contractType === 'subscription');
   protected readonly subscription = computed(() => ({ ...newSubscriptionTerms(), ...this.formData()?.subscription }));
   protected readonly billingCycle = computed(() => this.formData()?.billingCycle ?? '');
+  /** the plan price's currency (newMoney's default when no price is set yet) */
+  protected readonly priceCurrency = computed(() => this.formData()?.value?.currency ?? newMoney().currency);
   protected readonly processorSelection = computed(() => this.subscription().processorKey || NO_PROCESSOR);
   protected readonly abstract = computed(() => this.formData()?.abstract ?? '');
   protected readonly abstractSource = computed(() => this.formData()?.abstractSource ?? '');
@@ -554,6 +562,7 @@ export class ContractForm {
   protected billingCycleI18n = computed(() => this.select('billingCycle', this.i18n().subscription_billingCycle_label()));
   protected processorI18n = computed(() => this.select('processor', this.i18n().subscription_processor_label()));
   protected priceI18n = computed(() => ({ name: 'price', label: this.i18n().subscription_price_label() } as AmountInputI18n));
+  protected currencyI18n = computed(() => this.select('currency', this.i18n().subscription_currency_label()));
   protected accountNoI18n = computed(() => this.text('accountNo', this.i18n().loan_accountNo_label()));
   protected collateralI18n = computed(() => this.text('collateral', this.i18n().loan_collateral_label()));
   protected abstractI18n = computed(() => this.text('abstract', this.i18n().abstract_label(), '', this.i18n().abstract_helper()));
@@ -633,6 +642,12 @@ export class ContractForm {
   protected onPriceChange(amount: number): void {
     const current = this.formData()?.value;
     this.onFieldChange('value', current ? { ...current, amount } : newMoney(amount));
+  }
+
+  /** the price's currency; keeps the amount (a 100 USD plan must not be saved as CHF 100) */
+  protected onCurrencyChange(currency: string): void {
+    const current = this.formData()?.value ?? newMoney();
+    this.onFieldChange('value', { ...current, currency });
   }
 
   protected onPartyRoleChange(index: number, role: string): void {
