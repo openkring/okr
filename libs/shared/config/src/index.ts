@@ -6,6 +6,7 @@ export * from './lib/env';
 export * from './lib/firebase-app';
 export * from './lib/firestore';
 export * from './lib/firestore-tab-recovery';
+export * from './lib/image-ref-resolver';
 export * from './lib/masks';
 export * from './lib/stalled-restore';
 export * from './lib/storage';

@@ -9,12 +9,12 @@ import {
 
 import { getDownloadURL, getMetadata, ref } from 'firebase/storage';
 
-import { ENV, STORAGE } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, STORAGE } from '@okr/shared-config';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { ImageConfig, ImageType, UserModel } from '@okr/shared-models';
 import { ErrorNote, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions, downloadToBrowser } from '@okr/shared-util-angular';
-import { fileSizeUnit, IMGIX_THUMBNAIL_PARAMS, sanitizeFileName, toStoragePath } from '@okr/shared-util-core';
+import { fileSizeUnit, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toStoragePath } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { getImageErrors, ImageDetails, ImageUploadTarget, SECTION_IMAGE_PICKER, SectionErrors, SectionI18n, SectionImagePicker, uniqueFileName } from '@okr/cms-section-util';
@@ -136,6 +136,7 @@ import { ImageEditModal } from './image-edit.modal';
 })
 export class ImagesConfiguration {
   private readonly env = inject(ENV);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
   private readonly storage = inject(STORAGE);
   private readonly uploadService = inject(UploadService);
   private readonly modalController = inject(ModalController);
@@ -199,7 +200,7 @@ export class ImagesConfiguration {
   /** of the single image: file type and size from the storage metadata */
   private readonly metadata = resource({
     params: () => {
-      if (this.variant() !== 'single' || this.picker) return undefined;
+      if (this.variant() !== 'single' || this.picker || isImageRef(this.images()[0]?.url)) return undefined;
       const path = toStoragePath(this.images()[0]?.url ?? '', this.imgixBaseUrl);
       return path ? { path } : undefined;
     },
@@ -230,7 +231,8 @@ export class ImagesConfiguration {
 
   protected thumbnailUrl(img: ImageConfig): string {
     if (this.picker) return this.picker.thumbnailUrl(img);
-    const url = img.url ?? '';
+    const own = img.url ?? '';
+    const url = this.imageRefResolver?.resolve(own) ?? own;
     if (!url) return '';
     if (url.startsWith('http')) return url;
     return `${this.imgixBaseUrl}/${url}?${IMGIX_THUMBNAIL_PARAMS}`;

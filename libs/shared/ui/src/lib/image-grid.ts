@@ -1,9 +1,10 @@
 import { NgStyle } from '@angular/common';
-import { Component, computed, CUSTOM_ELEMENTS_SCHEMA, input, output } from '@angular/core';
+import { Component, computed, CUSTOM_ELEMENTS_SCHEMA, inject, input, output } from '@angular/core';
 import { IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonList, IonRow, IonThumbnail } from '@ionic/angular';
 
 import { BackgroundStyle, ImageConfig, ImageStyle, ImageType } from '@okr/shared-models';
 import { JpgUrlPipe, PdfUrlPipe, SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
+import { IMAGE_REF_RESOLVER } from '@okr/shared-config';
 import { collageTiles, getBackgroundStyle, getPosterStyle, isDirectImageUrl } from '@okr/shared-util-core';
 
 import { badgeFor, ImageBadge } from './image-badge';
@@ -54,7 +55,7 @@ import { Video } from './video';
             @if (images()[tile.index]; as image) {
               <div class="collage-tile" [style.grid-column]="'span ' + tile.colSpan" [style.grid-row]="'span ' + tile.rowSpan">
                 <img
-                  [src]="isDirectImageUrl(image.url) ? image.url : (image.url | jpgUrl)"
+                  [src]="isDirectImageUrl(urlOf(image)) ? urlOf(image) : (urlOf(image) | jpgUrl)"
                   [alt]="image.altText ?? ''"
                   (click)="imageClicked.emit(image)"
                 />
@@ -70,7 +71,7 @@ import { Video } from './video';
           @for(image of images(); track $index) {
             <div class="pinterest-image">
               @switch(image.type) {
-                @case(IT.StreamingVideo) { <okr-video [url]="image.url" /> }
+                @case(IT.StreamingVideo) { <okr-video [url]="urlOf(image)" /> }
                 @case(IT.Video) {
                   @if (isPending(image)) {
                     <div class="video-tile pending">{{ pendingLabel() }}</div>
@@ -78,7 +79,7 @@ import { Video } from './video';
                     <div class="video-tile" [ngStyle]="posterStyle(image)" (click)="imageClicked.emit(image)">
                       <ion-icon class="play-badge" src="{{ 'play' | svgIcon }}" />
                     </div>
-                  } @else if (image.url) {
+                  } @else if (urlOf(image)) {
                     <div class="video-tile" [ngStyle]="backgroundStyle(image)" (click)="imageClicked.emit(image)">
                       <ion-icon class="play-badge" src="{{ 'play' | svgIcon }}" />
                     </div>
@@ -86,8 +87,8 @@ import { Video } from './video';
                     <div class="video-tile pending">{{ unavailableLabel() }}</div>
                   }
                 }
-                @case(IT.Pdf) { <img [src]="image.url | pdfUrl" [alt]="image.altText" (click)="imageClicked.emit(image)" /> }
-                @default { <img [src]="image.url | jpgUrl" [alt]="image.altText" (click)="imageClicked.emit(image)" /> }
+                @case(IT.Pdf) { <img [src]="urlOf(image) | pdfUrl" [alt]="image.altText" (click)="imageClicked.emit(image)" /> }
+                @default { <img [src]="urlOf(image) | jpgUrl" [alt]="image.altText" (click)="imageClicked.emit(image)" /> }
               }
               @if (badgeOf(image); as badge) { <okr-image-badge [text]="badge" /> }
             </div>
@@ -111,9 +112,9 @@ import { Video } from './video';
               <ion-thumbnail slot="start">
                 @if (image.type === IT.Video && isSignedPoster(image)) {
                   <!-- signed private poster: a complete URL, never re-prefixed (spec 1.82) -->
-                  <img [src]="image.url" [alt]="image.altText" />
+                  <img [src]="urlOf(image)" [alt]="image.altText" />
                 } @else {
-                  <img [src]="image.url | thumbnailUrl" [alt]="image.altText" />
+                  <img [src]="urlOf(image) | thumbnailUrl" [alt]="image.altText" />
                 }
               </ion-thumbnail>
               <ion-label>{{ image.label }}</ion-label>
@@ -129,7 +130,7 @@ import { Video } from './video';
               <!-- 2 images on small screens, 3 on medium, 4 on large screens -->
               <ion-col size="6" size-xl="3" size-md="4">
                 @switch(image.type) {
-                  @case(IT.StreamingVideo) { <okr-video [url]="image.url" /> }
+                  @case(IT.StreamingVideo) { <okr-video [url]="urlOf(image)" /> }
                   @case(IT.Video) {
                     @if (isPending(image)) {
                       <div class="video-tile pending">{{ pendingLabel() }}</div>
@@ -137,7 +138,7 @@ import { Video } from './video';
                       <div class="video-tile" [ngStyle]="posterStyle(image)" (click)="imageClicked.emit(image)">
                         <ion-icon class="play-badge" src="{{ 'play' | svgIcon }}" />
                       </div>
-                    } @else if (image.url) {
+                    } @else if (urlOf(image)) {
                       <div class="video-tile" [ngStyle]="backgroundStyle(image)" (click)="imageClicked.emit(image)">
                         <ion-icon class="play-badge" src="{{ 'play' | svgIcon }}" />
                       </div>
@@ -176,13 +177,19 @@ export class ImageGrid {
   public imageClicked = output<ImageConfig>();
   protected readonly collage = computed(() => collageTiles(this.images().length));
   protected readonly isDirectImageUrl = isDirectImageUrl;
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
+
+  /** the url to show: an avatar:/icon: reference resolved, any other url as is */
+  protected urlOf(image: ImageConfig): string {
+    return this.imageRefResolver?.resolve(image.url) ?? image.url;
+  }
 
   // passing constants to template
   protected IT = ImageType;
 
   /** A private video's poster is a complete signed URL (spec 1.82) — never re-prefixed. */
   protected isSignedPoster(image: ImageConfig): boolean {
-    return image.url.startsWith('https://');
+    return this.urlOf(image).startsWith('https://');
   }
 
   protected badgeOf(image: ImageConfig): string | undefined {
@@ -190,11 +197,11 @@ export class ImageGrid {
   }
 
   protected posterStyle(image: ImageConfig): BackgroundStyle {
-    return getPosterStyle(image.url);
+    return getPosterStyle(this.urlOf(image));
   }
 
   protected backgroundStyle(image: ImageConfig): BackgroundStyle {
-    return getBackgroundStyle(this.imgixBaseUrl(), this.imageStyle(), image.url, image);
+    return getBackgroundStyle(this.imgixBaseUrl(), this.imageStyle(), this.urlOf(image), image);
   }
 
   /** Der Wartezustand kommt als Feld von toImageConfig (Task 6) — das Grid leitet ihn nicht

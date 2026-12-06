@@ -3,7 +3,7 @@ import { Component, HostListener, computed, inject, input, linkedSignal } from '
 import { IonButton, IonContent, IonFooter, IonIcon, ModalController, ToastController } from '@ionic/angular';
 
 import { IMAGE_CONFIG_SHAPE, ImageConfig, ImageStyle } from '@okr/shared-models';
-import { ENV } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER } from '@okr/shared-config';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { addImgixParams, buildOverlayText, getImgixUrl } from '@okr/shared-util-core';
 import { downloadToBrowser } from '@okr/shared-util-angular';
@@ -187,6 +187,7 @@ export interface ImageChoices {
 })
 export class ImageViewModal {
   private readonly env = inject(ENV);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
 
@@ -223,7 +224,7 @@ export class ImageViewModal {
   protected currentIndex = linkedSignal(() => this.startIndex());
 
   protected current = computed(() => this.gallery()[this.currentIndex()] ?? this.gallery()[0]);
-  protected currentUrl = computed(() => this.current().url);
+  protected currentUrl = computed(() => { const raw = this.current().url; return this.imageRefResolver?.resolve(raw) ?? raw; });
   protected currentAltText = computed(() => this.current().altText);
   // Untertitel / Quelle of the current image, rendered as DOM over the letterboxed image
   protected caption = computed(() => buildOverlayText(this.current()));
