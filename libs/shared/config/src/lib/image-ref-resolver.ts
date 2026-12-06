@@ -10,3 +10,13 @@ export interface ImageRefResolver {
 }
 
 export const IMAGE_REF_RESOLVER = new InjectionToken<ImageRefResolver>('ImageRefResolver');
+
+/**
+ * The loadable form of an `ImageConfig.url`: a reference resolved through the (optional) resolver,
+ * any other url unchanged. Without a resolver (a context that does not provide one) the raw url is
+ * returned. The one way a renderer turns an image url into something it can hand to imgix.
+ */
+export function resolveImageUrl(resolver: ImageRefResolver | null | undefined, url: string | undefined): string {
+  const raw = url ?? '';
+  return resolver?.resolve(raw) ?? raw;
+}

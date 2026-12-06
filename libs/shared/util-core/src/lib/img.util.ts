@@ -42,6 +42,16 @@ export function isDirectImageUrl(url: string | undefined): boolean {
   return !!url && (url.startsWith('https://') || url.startsWith('http://') || LOCAL_SCHEME.test(url));
 }
 
+/**
+ * The imgix url of a stored image with the given params; a direct url (http(s), and the `data:` of a
+ * bundled icon, `blob:`, …) as is; '' for none. Resolve an image reference before calling this.
+ */
+export function toImgixImageUrl(url: string | undefined, imgixBaseUrl: string, params: string): string {
+  if (!url) return '';
+  if (isDirectImageUrl(url)) return url;
+  return `${imgixBaseUrl}/${url}?${params}`;
+}
+
 export function getImgixUrl(path: string | undefined, params = 'auto=compress,enhance'): string {
   if (!path || path.length === 0) return '';
   if (LOCAL_SCHEME.test(path)) return path; // a local file or inline image is loaded as is

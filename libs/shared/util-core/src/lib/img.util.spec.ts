@@ -965,3 +965,22 @@ describe('viewing an uncached avatar reference (logo/ fallback)', () => {
     expect(toAbsoluteImageUrl('assets/a.png', base)).toBe('assets/a.png');
   });
 });
+
+describe('toImgixImageUrl (1.200)', () => {
+  const base = 'https://bkaiser.imgix.net';
+  it('puts a storage path behind imgix with the given params', async () => {
+    const { toImgixImageUrl } = await import('./img.util');
+    expect(toImgixImageUrl('tenant/scs/a.jpg', base, 'w=100')).toBe(`${base}/tenant/scs/a.jpg?w=100`);
+  });
+  it('passes a direct url through: https, a bundled data: icon, a blob', async () => {
+    const { toImgixImageUrl } = await import('./img.util');
+    expect(toImgixImageUrl('https://example.org/x.jpg', base, 'w=100')).toBe('https://example.org/x.jpg');
+    expect(toImgixImageUrl('data:image/svg+xml;base64,AAAA', base, 'w=100')).toBe('data:image/svg+xml;base64,AAAA');
+    expect(toImgixImageUrl('blob:x', base, 'w=100')).toBe('blob:x');
+  });
+  it('returns empty for no url', async () => {
+    const { toImgixImageUrl } = await import('./img.util');
+    expect(toImgixImageUrl('', base, 'w=100')).toBe('');
+    expect(toImgixImageUrl(undefined, base, 'w=100')).toBe('');
+  });
+});

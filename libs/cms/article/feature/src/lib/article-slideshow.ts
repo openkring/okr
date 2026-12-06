@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { IonButton, IonIcon } from '@ionic/angular';
 
-import { ENV, IMAGE_REF_RESOLVER } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { ArticleSlideshow, ImageConfig } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ImgDirective } from '@okr/shared-ui';
@@ -86,7 +86,7 @@ export class ArticleSlideshowComponent {
   /** stands still: it does not advance, and Ken Burns does not run */
   public readonly paused = input(false);
 
-  protected readonly sources = computed(() => this.images().map(i => slideshowImageUrl(this.imageRefResolver?.resolve(i.url) ?? i.url, this.imgixBaseUrl)));
+  protected readonly sources = computed(() => this.images().map(i => slideshowImageUrl(resolveImageUrl(this.imageRefResolver, i.url), this.imgixBaseUrl)));
   protected readonly current = signal(0);
   /** the image that is just leaving (effect 'slide' moves it out to the left); -1 = none */
   protected readonly previous = signal(-1);

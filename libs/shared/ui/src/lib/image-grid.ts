@@ -4,7 +4,7 @@ import { IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonList, IonRow, IonThumbn
 
 import { BackgroundStyle, ImageConfig, ImageStyle, ImageType } from '@okr/shared-models';
 import { JpgUrlPipe, PdfUrlPipe, SvgIconPipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
-import { IMAGE_REF_RESOLVER } from '@okr/shared-config';
+import { IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { collageTiles, getBackgroundStyle, getPosterStyle, isDirectImageUrl } from '@okr/shared-util-core';
 
 import { badgeFor, ImageBadge } from './image-badge';
@@ -181,7 +181,7 @@ export class ImageGrid {
 
   /** the url to show: an avatar:/icon: reference resolved, any other url as is */
   protected urlOf(image: ImageConfig): string {
-    return this.imageRefResolver?.resolve(image.url) ?? image.url;
+    return resolveImageUrl(this.imageRefResolver, image.url);
   }
 
   // passing constants to template
