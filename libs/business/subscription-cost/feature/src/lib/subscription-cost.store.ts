@@ -15,6 +15,7 @@ import {
   CostDriver,
   CostSegmentFilter,
   costView,
+  dropStaleApiEntries,
   cycleText,
   effectiveEntries,
   isBillingCycle,
@@ -147,9 +148,11 @@ export const SubscriptionCostStore = signalStore(
 
   withComputed((state) => {
     const rates = computed(() => (state.ratesResource.hasValue() ? state.ratesResource.value() : undefined) ?? []);
+    // api entries of a contract that no longer syncs from the provider would block its plan estimates
+    const actual = computed(() => dropStaleApiEntries(state.actualEntries(), state.contracts()));
     const allEntries = computed(() => [
-      ...effectiveEntries(state.actualEntries()),
-      ...planEstimates(state.contracts(), state.completeMonths(), state.actualEntries(), rates()),
+      ...effectiveEntries(actual()),
+      ...planEstimates(state.contracts(), state.completeMonths(), actual(), rates()),
     ]);
     const view = computed(() => costView(allEntries(), state.contracts(), state.months(), state.latestMonth(), state.segment()));
     return {

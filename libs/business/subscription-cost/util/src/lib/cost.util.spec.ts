@@ -5,6 +5,7 @@ import {
   contractTotal,
   costEntryId,
   cycleMonths,
+  dropStaleApiEntries,
   effectiveEntries,
   lastMonths,
   latestCompleteMonth,
@@ -109,6 +110,33 @@ describe('effectiveEntries', () => {
       entry({ okey: 'z', source: 'bill', month: '202602', isArchived: true }),
     ]);
     expect(out.map(e => e.okey).sort()).toEqual(['b', 'm']);
+  });
+});
+
+describe('dropStaleApiEntries', () => {
+  const withSource = (key: string, costSource: SubscriptionTerms['costSource']) => {
+    const c = contractWith({ key });
+    c.subscription = { ...c.subscription, costSource } as SubscriptionTerms;
+    return c;
+  };
+
+  it('drops the api entries of a contract that no longer syncs from the provider, keeps the rest', () => {
+    const contracts = [withSource('api', 'api'), withSource('manual', 'manual')];
+    const out = dropStaleApiEntries([
+      entry({ okey: 'keep-api', contractKey: 'api', source: 'api' }),
+      entry({ okey: 'stale', contractKey: 'manual', source: 'api' }),
+      entry({ okey: 'bill', contractKey: 'manual', source: 'bill' }),
+      entry({ okey: 'unknown', contractKey: 'gone', source: 'api' }),
+    ], contracts);
+    expect(out.map(e => e.okey)).toEqual(['keep-api', 'bill', 'unknown']);
+  });
+
+  it('lets the plan estimate fill a month the stale api entry used to cover', () => {
+    const c = withSource('c1', 'manual');
+    Object.assign(c, { billingCycle: 'monthly', startDate: '20260101', value: { amount: 1000, currency: 'CHF', periodicity: 'monthly' } });
+    const stale = [entry({ contractKey: 'c1', month: '202611', source: 'api' })];
+    expect(planEstimates([c], ['202611'], stale, [])).toEqual([]);
+    expect(planEstimates([c], ['202611'], dropStaleApiEntries(stale, [c]), []).map(p => p.amountChf)).toEqual([1000]);
   });
 });
 

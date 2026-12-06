@@ -209,6 +209,17 @@ describe('costView', () => {
     expect(dev.entries.every(e => e.contractKey === 'dev')).toBe(true);
     expect(dev.totals.map(t => t.total)).toEqual([0, 300, 50]);
   });
+
+  it('drops entries without a live subscription, so the segment totals add up to «Alle»', () => {
+    const withOrphan = [...entries, entry('archived', '202611', 700), entry('gone', '202612', 20)];
+    const all = costView(withOrphan, contracts, months, '202611', 'all');
+    expect(all.entries.some(e => e.contractKey === 'archived' || e.contractKey === 'gone')).toBe(false);
+    expect(all.kpis).toMatchObject({ total: 1300, operational: 1000, development: 300 });
+    const ops = costView(withOrphan, contracts, months, '202611', 'operational').totals;
+    const dev = costView(withOrphan, contracts, months, '202611', 'development').totals;
+    expect(all.totals.map(t => t.total)).toEqual(ops.map((t, i) => t.total + dev[i].total));
+    expect(all.totals.map(t => t.total)).toEqual([400, 1300, 50]);
+  });
 });
 
 describe('safeHttpsUrl', () => {

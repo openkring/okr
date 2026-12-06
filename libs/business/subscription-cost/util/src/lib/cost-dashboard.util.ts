@@ -260,16 +260,20 @@ export interface CostView {
 
 /**
  * What the dashboard draws for a segment. `allEntries` is the effective list (actual + plan) of all
- * subscriptions. The graph, top 3 and cards follow the segment; the KPIs never do.
+ * subscriptions; `contracts` are the live (loaded, non-archived) subscriptions. Entries of any other
+ * contract are dropped everywhere, so the segment totals always add up to «Alle». The graph, top 3
+ * and cards follow the segment; the KPIs never do.
  */
 export function costView(allEntries: CostEntryModel[], contracts: ContractModel[], months: string[], latestMonth: string, segment: CostSegmentFilter): CostView {
+  const liveKeys = new Set(contracts.map(c => c.okey));
+  const liveEntries = allEntries.filter(e => liveKeys.has(e.contractKey));
   const viewContracts = filterBySegment(contracts, segment);
   const keys = new Set(viewContracts.map(c => c.okey));
-  const entries = segment === 'all' ? allEntries : allEntries.filter(e => keys.has(e.contractKey));
+  const entries = segment === 'all' ? liveEntries : liveEntries.filter(e => keys.has(e.contractKey));
   return {
     contracts: viewContracts,
     entries,
     totals: monthlyTotals(entries, contracts, months),
-    kpis: costKpis(monthlyTotals(allEntries, contracts, months), latestMonth),
+    kpis: costKpis(monthlyTotals(liveEntries, contracts, months), latestMonth),
   };
 }

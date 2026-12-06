@@ -81,6 +81,17 @@ export function costEntryId(contractKey: string, month: string, source: CostEntr
   return `${contractKey}_${month}_${source}_${slug || 'all'}`;
 }
 
+/**
+ * Drops the api entries of a contract that no longer syncs from the provider (`costSource` changed
+ * away from 'api'): the nightly job stopped refreshing them, and left in place they would keep
+ * winning in `effectiveEntries` and block that contract's plan estimates. Entries of a contract
+ * that is not in `contracts` stay; `costView` drops those.
+ */
+export function dropStaleApiEntries(entries: CostEntryModel[], contracts: ContractModel[]): CostEntryModel[] {
+  const notApi = new Set(contracts.filter(c => c.subscription?.costSource !== 'api').map(c => c.okey));
+  return entries.filter(e => e.source !== 'api' || !notApi.has(e.contractKey));
+}
+
 /** Per contract and month a bill or manual entry beats the api entries; plan and archived entries drop out. */
 export function effectiveEntries(entries: CostEntryModel[]): CostEntryModel[] {
   const live = entries.filter(e => !e.isArchived && e.source !== 'plan');
