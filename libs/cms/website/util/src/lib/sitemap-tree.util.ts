@@ -161,6 +161,26 @@ export function buildWebSitemapRows(home: WebsiteNode | undefined, nav: WebsiteN
   return rows;
 }
 
+/**
+ * Id of the synthetic «Startseite» row. The home page (`homePageKey`) is not part of `nav` (design 1.153
+ * §5.1: the logo links to '/'), so the sitemap draws it as a fixed first row. The web graph of
+ * `MenuGraphStore` emits a node with the same id.
+ */
+export const HOME_NODE_ID = '__home';
+
+/** The icon of a website row: home for the home row, else by node type (website nodes carry no icon). */
+export function webIcon(node: WebsiteNode): string {
+  if (node.id === HOME_NODE_ID) return 'home';
+  switch (node.type) {
+    case 'menu':
+      return 'folder';
+    case 'page':
+      return 'document';
+    default:
+      return 'link';
+  }
+}
+
 /** The icon of an app menu row: its own, else a fallback by action. */
 export function rowIcon(item: MenuItemModel): string {
   if (item.icon) return item.icon;

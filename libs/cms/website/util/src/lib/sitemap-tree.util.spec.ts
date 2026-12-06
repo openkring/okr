@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MenuItemModel, WebsiteNode } from '@okr/shared-models';
-import { buildAppSitemapRows, buildWebSitemapRows, resolveDrop, rowIcon, SitemapRow, subtreeIds, visibleRows } from './sitemap-tree.util';
+import { buildAppSitemapRows, buildWebSitemapRows, HOME_NODE_ID, resolveDrop, rowIcon, SitemapRow, subtreeIds, visibleRows, webIcon } from './sitemap-tree.util';
 
 function row(id: string, parentId: string | null, over: Partial<SitemapRow> = {}): SitemapRow {
   const key = id.split('/').pop() as string;
@@ -149,5 +149,12 @@ describe('sitemap row builders', () => {
     expect(rowIcon(mi('a', 'browse'))).toBe('link');
     expect(rowIcon(mi('a', 'navigate'))).toBe('document');
     expect(rowIcon(mi('a', 'call'))).toBe('menu');
+  });
+
+  it('webIcon: home row, then by node type', () => {
+    expect(webIcon(wn(HOME_NODE_ID, 'page'))).toBe('home');
+    expect(webIcon(wn('m', 'menu'))).toBe('folder');
+    expect(webIcon(wn('p', 'page'))).toBe('document');
+    expect(webIcon(wn('l', 'link'))).toBe('link');
   });
 });

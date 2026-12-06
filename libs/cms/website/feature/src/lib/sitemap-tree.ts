@@ -4,7 +4,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { map, switchMap } from 'rxjs/operators';
 import { IonIcon, ToastController } from '@ionic/angular';
 
-import { MenuItemModel, WebsiteNode } from '@okr/shared-models';
+import { MenuItemModel } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -14,10 +14,10 @@ import { expandMenuTokens, resolveMenuLabelKey } from '@okr/cms-menu-util';
 import { MenuItemsStore, MenuStore } from '@okr/cms-menu-feature';
 import {
   AppSitemapRow, buildAppSitemapRows, buildWebSitemapRows, resolveDrop, rowIcon, SitemapDrop, SitemapTarget,
-  visibleRows, WebSitemapRow, websiteUrl,
+  visibleRows, webIcon, WebSitemapRow, websiteUrl,
 } from '@okr/cms-website-util';
 
-import { HOME_NODE_ID, WebsiteSitemapStore } from './website-sitemap.store';
+import { WebsiteSitemapStore } from './website-sitemap.store';
 
 type TreeRow = AppSitemapRow | WebSitemapRow;
 
@@ -43,15 +43,6 @@ const OPEN_BY_TARGET = new Map<string, ReadonlySet<string>>();
 
 function isAppRow(row: TreeRow): row is AppSitemapRow {
   return 'item' in row;
-}
-
-function webIcon(node: WebsiteNode): string {
-  if (node.id === HOME_NODE_ID) return 'home';
-  switch (node.type) {
-    case 'menu': return 'folder';
-    case 'page': return 'document';
-    default: return 'link';
-  }
 }
 
 /** The translated label of an app menu row, expanded like the live menu (same pipeline as `MenuTreeItem`). */

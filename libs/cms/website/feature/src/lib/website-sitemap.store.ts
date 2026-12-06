@@ -16,7 +16,7 @@ import { SectionService } from '@okr/cms-section-data-access';
 import { WebsiteService } from '@okr/cms-website-data-access';
 import { WebsiteNodeEditModal } from '@okr/cms-website-ui';
 import {
-  archiveNode, findNode, findParentId, insertNode, moveNode, newNodeId, pageKeysInTree,
+  archiveNode, findNode, HOME_NODE_ID, findParentId, insertNode, moveNode, newNodeId, pageKeysInTree,
   reorderSiblings, siteWarnings, slugify, uniqueSlug, updateNode, WEBSITE_I18N_KEYS, WebsiteI18n,
   PublishProblem, PublishProblemCode, WebsiteNodeFormModel, WebsiteWarningCode, websiteUrl,
 } from '@okr/cms-website-util';
@@ -41,12 +41,8 @@ const PROBLEM_KEYS: Record<PublishProblemCode, keyof WebsiteI18n> = {
 };
 const MAX_PROBLEM_LINES = 10;
 
-/**
- * Id of the synthetic «Startseite» row. The home page (`homePageKey`) is not part of `nav` (design 1.153
- * §5.1: the logo links to '/'), so the sitemap draws it as a fixed first row. The web graph of
- * `MenuGraphStore` emits a node with the same id.
- */
-export const HOME_NODE_ID = '__home';
+/** Re-exported for the existing importers; defined next to the sitemap row builders. */
+export { HOME_NODE_ID };
 
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

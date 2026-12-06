@@ -14,7 +14,7 @@ import { MenuItemsStore, MenuStore } from '@okr/cms-menu-feature';
 import { extractContextMenuName, extractPageId, MenuGraphStore, PageStore } from '@okr/cms-page-feature';
 import { SectionStore } from '@okr/cms-section-feature';
 import { classifyMenuOwnership, FEATURE_BLOCKS, MenuOwnership } from '@okr/tenant-util';
-import { AppSitemapRow, findNode, rowIcon, SitemapTarget, WebSitemapRow, websiteUrl } from '@okr/cms-website-util';
+import { AppSitemapRow, findNode, rowIcon, SitemapTarget, webIcon, WebSitemapRow, websiteUrl } from '@okr/cms-website-util';
 
 import { HOME_NODE_ID, WebsiteSitemapStore } from './website-sitemap.store';
 import { showWebsiteNodeActions } from './website-nav-tree';
@@ -32,15 +32,6 @@ interface SectionLine {
 
 function isAppRow(row: DetailRow): row is AppSitemapRow {
   return 'item' in row;
-}
-
-function webIcon(node: WebsiteNode): string {
-  if (node.id === HOME_NODE_ID) return 'home';
-  switch (node.type) {
-    case 'menu': return 'folder';
-    case 'page': return 'document';
-    default: return 'link';
-  }
 }
 
 /**
@@ -62,7 +53,7 @@ function webIcon(node: WebsiteNode): string {
     .head-icon { font-size: 1.6rem; flex: none; }
     .head-text { display: flex; flex-direction: column; min-width: 0; }
     .head-label { font-size: 1.1rem; font-weight: 600; }
-    .key { font-size: 0.8rem; color: var(--ion-color-medium); overflow: hidden; text-overflow: ellipsis; }
+    .key { font-size: 0.75rem; color: var(--ion-color-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
     .chips ion-chip { margin: 0; height: 26px; font-size: 0.8rem; }
     .facts { margin-top: 8px; font-size: 0.9rem; line-height: 1.6; }
@@ -89,8 +80,8 @@ function webIcon(node: WebsiteNode): string {
       <div class="head">
         <ion-icon class="head-icon" src="{{ icon() | svgIcon }}" />
         <div class="head-text">
-          <span class="head-label"><okr-sitemap-app-label [item]="item" /></span>
           <span class="key">{{ item.name }}</span>
+          <span class="head-label"><okr-sitemap-app-label [item]="item" /></span>
         </div>
       </div>
 
@@ -162,8 +153,8 @@ function webIcon(node: WebsiteNode): string {
       <div class="head">
         <ion-icon class="head-icon" src="{{ icon() | svgIcon }}" />
         <div class="head-text">
-          <span class="head-label">{{ node.label }}</span>
           <span class="key">{{ webUrl() }}</span>
+          <span class="head-label">{{ node.label }}</span>
         </div>
       </div>
 
