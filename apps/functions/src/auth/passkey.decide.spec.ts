@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ANDROID_SIGNING_SHA256, apkKeyHashOrigin, byCreatedAtDesc, checkLoginTarget, defaultPasskeyLabel, expectedOrigin, isChallengeUsable, isCredentialId, mayManagePasskey,
   normalizePasskeyLabel, toPasskeyItem,
-  passkeyAddedMail, resolveRpId, StoredChallenge, verifyOrigins,
+  passkeyAddedMail, PORTAL_RP_ID, registrationUserName, resolveRpId, StoredChallenge, verifyOrigins,
 } from './passkey.decide';
 import { isImpersonated } from '../_shared/impersonation';
 
@@ -12,6 +12,26 @@ describe('resolveRpId', () => {
     expect(resolveRpId('localhost', 'app.seeclub.org')).toBe('localhost');
     expect(resolveRpId('evil.example', 'app.seeclub.org')).toBeUndefined();
     expect(resolveRpId('', '')).toBeUndefined();
+  });
+
+  it('accepts the portal host for every tenant, never a look-alike', () => {
+    expect(resolveRpId(PORTAL_RP_ID, 'app.seeclub.org')).toBe('app.kring.ch');
+    expect(resolveRpId(PORTAL_RP_ID, '')).toBe('app.kring.ch');
+    expect(resolveRpId('kring.ch', 'app.seeclub.org')).toBeUndefined();
+    expect(resolveRpId('app.kring.ch.evil.example', 'app.seeclub.org')).toBeUndefined();
+  });
+});
+
+describe('registrationUserName', () => {
+  it('takes the real login email, else the Benutzername', () => {
+    expect(registrationUserName({ loginEmail: 'a@b.ch', loginId: 'anna' }, 'Anna B', 'u1', 'app.seeclub.org', 'Seeclub')).toBe('a@b.ch');
+    expect(registrationUserName({ loginEmail: 'anna@login.seeclub.org', loginId: 'anna' }, 'Anna B', 'u1', 'app.seeclub.org', 'Seeclub')).toBe('anna');
+    expect(registrationUserName({}, '', 'u1', 'app.seeclub.org', 'Seeclub')).toBe('u1');
+  });
+
+  it('adds the app name on the portal host, where one device holds several tenants', () => {
+    expect(registrationUserName({ loginId: 'barbara_kaiser' }, 'Barbara K', 'u1', PORTAL_RP_ID, 'Seeclub Stäfa')).toBe('barbara_kaiser (Seeclub Stäfa)');
+    expect(registrationUserName({ loginId: 'barbara_kaiser' }, 'Barbara K', 'u1', PORTAL_RP_ID, '')).toBe('barbara_kaiser');
   });
 });
 

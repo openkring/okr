@@ -35,7 +35,7 @@ import { tenantAppDomain } from './login-id';
 import {
   byCreatedAtDesc, ChallengePurpose, CHALLENGE_TTL_MS, checkLoginTarget, defaultPasskeyLabel, expectedOrigin, verifyOrigins,
   isChallengeUsable, isCredentialId, mayManagePasskey, normalizePasskeyLabel, passkeyAddedMail,
-  PASSKEY_LABEL_MAX, resolveRpId, StoredChallenge, toPasskeyItem,
+  PASSKEY_LABEL_MAX, registrationUserName, resolveRpId, StoredChallenge, toPasskeyItem,
 } from './passkey.decide';
 import { isImpersonated } from '../_shared/impersonation';
 
@@ -157,12 +157,6 @@ async function managingCaller(request: CallableRequest): Promise<{ uid: string; 
 // registration (signed in)
 
 /** Account label a password manager shows: never the synthetic x@login.<domain> address. */
-function registrationUserName(user: Record<string, unknown>, displayName: string, uid: string): string {
-  const loginEmail = String(user['loginEmail'] ?? '');
-  if (loginEmail !== '' && !isSyntheticLoginEmail(loginEmail)) return loginEmail;
-  return String(user['loginId'] ?? '') || displayName || uid;
-}
-
 /** No impersonation: only the member's own session may add a passkey. */
 function assertMayRegister(request: CallableRequest): void {
   if (!isImpersonated(request.auth?.token)) return;
@@ -191,7 +185,9 @@ async function registerOptions(request: CallableRequest, data: PasskeyRequest) {
   const options = await generateRegistrationOptions({
     rpName: appName,
     rpID: rpId,
-    userName: registrationUserName(user, displayName, uid),
+    userName: registrationUserName(
+      { loginEmail: String(user['loginEmail'] ?? ''), loginId: String(user['loginId'] ?? '') }, displayName, uid, rpId, appName,
+    ),
     userID: isoUint8Array.fromUTF8String(uid),
     userDisplayName: displayName,
     attestationType: 'none',
