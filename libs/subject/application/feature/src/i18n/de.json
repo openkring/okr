@@ -117,8 +117,8 @@
     "closed_cancelled": "Zurückgezogen"
   },
   "mail": {
-    "subject_accepted": "Ihr Antrag wurde angenommen",
-    "subject_rejected": "Ihr Antrag wurde nicht angenommen"
+    "subject_accepted": "Dein Antrag wurde angenommen",
+    "subject_rejected": "Dein Antrag wurde nicht angenommen"
   },
   "proposal": {
     "label": "Vorschlag Mitgliederkategorie: {category}",
@@ -167,7 +167,9 @@
   "create": {
     "title": "Neue Anmeldung",
     "save": {
-      "label": "Speichern"
+      "label": "Speichern",
+      "conf": "Anmeldung erfasst.",
+      "error": "Die Anmeldung konnte nicht gespeichert werden."
     }
   },
   "edit": {

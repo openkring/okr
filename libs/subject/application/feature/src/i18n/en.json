@@ -167,7 +167,9 @@
   "create": {
     "title": "New application",
     "save": {
-      "label": "Save"
+      "label": "Save",
+      "conf": "Application added.",
+      "error": "The application could not be saved."
     }
   },
   "edit": {

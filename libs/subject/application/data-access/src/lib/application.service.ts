@@ -25,10 +25,9 @@ import { TaskService } from '@okr/project-task-data-access';
 import {
   getApplicationIndex, isMembershipApplication, mergeApplications, newParentPerson, toPersonModel
 } from '@okr/application-util';
-import { PFX } from './scope';
 
-/** scope of the application list; the strings of the 1.152 list actions live there */
-const LIST_PFX = '@subject/application/feature.';
+/** all application strings live in the feature lib's scope (there is no `@application` scope) */
+const PFX = '@subject/application/feature.';
 
 function isOpenApplication(app: ApplicationModel): boolean {
   return app.state === 'applied' || app.state === 'reviewing';
@@ -48,27 +47,27 @@ export class ApplicationService {
   private readonly i18nService      = inject(I18nService);
 
   private readonly i18n = this.i18nService.translateAll({
-    create_conf:        PFX + 'edit.save_conf',
-    create_error:       PFX + 'edit.save_error',
-    update_conf:        PFX + 'edit.save_conf',
-    update_error:       PFX + 'edit.save_error',
+    create_conf:        PFX + 'create.save.conf',
+    create_error:       PFX + 'create.save.error',
+    update_conf:        PFX + 'update.save.conf',
+    update_error:       PFX + 'update.save.error',
     delete_conf:        PFX + 'delete.conf',
     delete_error:       PFX + 'delete.error',
-    accept_conf:        PFX + 'edit.accept_conf',
-    accept_error:       PFX + 'edit.accept_error',
-    deny_conf:          PFX + 'edit.deny_conf',
-    deny_error:         PFX + 'edit.deny_error',
-    mail_conf:          PFX + 'mail.confirmation_sent',
-    mail_decision_conf: PFX + 'mail.decision_sent',
-    mail_failed:        PFX + 'mail.send_failed',
+    accept_conf:        PFX + 'accept.conf',
+    accept_error:       PFX + 'accept.error',
+    deny_conf:          PFX + 'deny.conf',
+    deny_error:         PFX + 'deny.error',
+    mail_conf:          PFX + 'send.confirmation_sent',
+    mail_decision_conf: PFX + 'send.decision_sent',
+    mail_failed:        PFX + 'send.error',
     mail_accepted:      PFX + 'mail.subject_accepted',
     mail_rejected:      PFX + 'mail.subject_rejected',
-    person_conf:        LIST_PFX + 'person.conf',
-    person_error:       LIST_PFX + 'person.error',
-    link_conf:          LIST_PFX + 'person.link_conf',
-    link_error:         LIST_PFX + 'person.link_error',
-    merge_conf:         LIST_PFX + 'merge.conf',
-    merge_error:        LIST_PFX + 'merge.error',
+    person_conf:        PFX + 'person.conf',
+    person_error:       PFX + 'person.error',
+    link_conf:          PFX + 'person.link_conf',
+    link_error:         PFX + 'person.link_error',
+    merge_conf:         PFX + 'merge.conf',
+    merge_error:        PFX + 'merge.error',
   });
 
   private readonly sendEmailFn = httpsCallable<unknown, void>(

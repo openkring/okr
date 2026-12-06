@@ -117,8 +117,8 @@
     "closed_cancelled": "Retirada"
   },
   "mail": {
-    "subject_accepted": "Su solicitud ha sido aceptada",
-    "subject_rejected": "Su solicitud no ha sido aceptada"
+    "subject_accepted": "Tu solicitud ha sido aceptada",
+    "subject_rejected": "Tu solicitud no ha sido aceptada"
   },
   "proposal": {
     "label": "Categoría de socio propuesta: {category}",
@@ -167,7 +167,9 @@
   "create": {
     "title": "Nueva inscripción",
     "save": {
-      "label": "Guardar"
+      "label": "Guardar",
+      "conf": "Inscripción guardada.",
+      "error": "No se ha podido guardar la inscripción."
     }
   },
   "edit": {

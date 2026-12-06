@@ -117,8 +117,8 @@
     "closed_cancelled": "Retirée"
   },
   "mail": {
-    "subject_accepted": "Votre demande a été acceptée",
-    "subject_rejected": "Votre demande n’a pas été acceptée"
+    "subject_accepted": "Ta demande a été acceptée",
+    "subject_rejected": "Ta demande n’a pas été acceptée"
   },
   "proposal": {
     "label": "Catégorie de membre proposée : {category}",
@@ -167,7 +167,9 @@
   "create": {
     "title": "Nouvelle inscription",
     "save": {
-      "label": "Enregistrer"
+      "label": "Enregistrer",
+      "conf": "Inscription enregistrée.",
+      "error": "L’inscription n’a pas pu être enregistrée."
     }
   },
   "edit": {
