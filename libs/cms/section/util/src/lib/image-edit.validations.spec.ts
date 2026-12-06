@@ -21,6 +21,11 @@ describe('imageEditValidations', () => {
     expect(imageEditValidations(legacy).isValid()).toBe(true);
   });
 
+  it('accepts avatar and icon references', () => {
+    expect(imageEditValidations(image({ url: 'avatar:person.p1' })).isValid()).toBe(true);
+    expect(imageEditValidations(image({ url: 'icon:models_org' })).isValid()).toBe(true);
+  });
+
   it('rejects a url that cannot be rendered through imgix', () => {
     expect(imageEditValidations(image({ url: '/path/to/image' })).hasErrors('url')).toBe(true);
   });
