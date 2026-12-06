@@ -65,11 +65,19 @@ ion-content::part(scroll) {
  *    is below 16px and never zooms back out. `-webkit-touch-callout` is supported
  *    only by iOS/iPadOS WebKit, so desktop and Android keep their sizes. max()
  *    leaves larger fonts untouched.
+ *
+ *    Rich-text and inline editors (ProseMirror in okr-rich-text-input/-inline, the
+ *    okrPlainEditable headers) are contenteditable roots, and they zoom the same
+ *    way: WebKit reads the font size of the focused element only — the editable
+ *    root, not the paragraph under the caret (WebPageIOS.mm, nodeFontSize). Text in
+ *    the root inherits the bump, so on iOS a small editable label (e.g. the 0.8rem
+ *    intro line) shows at 16px while it is editable — the same trade-off as inputs.
  */
 @supports (-webkit-touch-callout: none) {
   input,
   textarea,
-  select {
+  select,
+  [contenteditable]:not([contenteditable='false']) {
     font-size: max(16px, 1em) !important;
   }
 }
