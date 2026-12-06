@@ -18,7 +18,8 @@ import * as logUtil from './log.util';
 
 // Mock the log.util module
 vi.mock('./log.util', () => ({
-  die: vi.fn()
+  die: vi.fn(),
+  warn: vi.fn()
 }));
 
 describe('auth.util', () => {
@@ -226,10 +227,11 @@ describe('auth.util', () => {
       expect(result).toBe(false);
     });
 
-    it('should call die for unknown role', () => {
-      const user = createUserWithRoles({});
-      hasRole('unknownRole' as RoleName, user);
-      expect(mockDie).toHaveBeenCalledWith('AuthUtil.hasRole: unknown role claimed: unknownRole');
+    it('should deny an unknown role without throwing (a newer role in the DB than in the bundle)', () => {
+      const user = createUserWithRoles({ admin: true });
+      expect(hasRole('unknownRole' as RoleName, user)).toBe(false);
+      expect(mockDie).not.toHaveBeenCalledWith('AuthUtil.hasRole: unknown role claimed: unknownRole');
+      expect(vi.mocked(logUtil.warn)).toHaveBeenCalledWith('AuthUtil.hasRole: unknown role claimed: unknownRole');
     });
   });
 

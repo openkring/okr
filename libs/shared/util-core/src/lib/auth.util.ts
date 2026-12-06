@@ -1,5 +1,5 @@
 import { getEffectiveAccessorForAddress, PersonPrivacyPreferences, PrivacyAccessor, PrivacySettings, RoleName, Roles, UserModel } from "@okr/shared-models";
-import { die } from "./log.util";
+import { die, warn } from "./log.util";
 import { debugMessage } from "./debug.util";
 
 /**
@@ -61,7 +61,13 @@ export function hasRole(role: RoleName | undefined, currentUser?: UserModel): bo
     case 'tester': roles = ['tester', 'admin']; break;
     // moderating UHU grants nothing else, and admin does NOT imply it: a tenant admin must not moderate other clubs' content
     case 'uhuModerator': roles = ['uhuModerator']; break;
-    default: die('AuthUtil.hasRole: unknown role claimed: ' + role);
+    // An unknown role is denied, never thrown: the role names in the database (menuItems.roleNeeded,
+    // users/{uid}.roles) run ahead of an installed bundle. A throw here broke every menu and
+    // guard of an older client (bka 7.63/7.66 on uhuModerator, 2026-12-06: empty main menu,
+    // dead context menus, 404 on start in the native app).
+    default:
+      warn('AuthUtil.hasRole: unknown role claimed: ' + role);
+      return false;
   }
   return checkAuthorization(roles, currentUser);
 }
