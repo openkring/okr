@@ -49,8 +49,9 @@ type SitemapRow = AppSitemapRow | WebSitemapRow;
   providers: [WebsiteSitemapStore, MenuGraphStore],
   styles: [`
     .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px 0; }
-    .controls ion-segment { flex: 1; max-width: 400px; }
-    .controls okr-website-publish-bar { margin-left: auto; }
+    /* the segment keeps room for both labels; the publish bar wraps onto its own line when space runs out */
+    .controls ion-segment { flex: 1 0 240px; max-width: 400px; }
+    .controls okr-website-publish-bar { margin-left: auto; flex: 0 1 auto; }
     .accordions { display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 0.85rem; }
     .accordions ion-button { --padding-start: 6px; --padding-end: 6px; text-transform: none; }
     .accordions .sep { color: var(--ion-color-medium); }
@@ -161,6 +162,8 @@ export class Sitemap {
   private readonly selectedTarget = linkedSignal(() => this.target());
   /** wide enough for the detail panel beside the tree */
   protected readonly isWide = signal(false);
+  /** the detail sheet of a narrow screen while it is open */
+  private sheet?: HTMLIonModalElement;
 
   // derived
   /** one website per tenant: `websites/{tenantId}` */
@@ -189,6 +192,10 @@ export class Sitemap {
       media.addEventListener('change', onChange);
       inject(DestroyRef).onDestroy(() => media.removeEventListener('change', onChange));
     }
+    // widened with the sheet open: the panel beside the tree takes over, the sheet closes
+    effect(() => {
+      if (this.isWide()) untracked(() => void this.sheet?.dismiss());
+    });
   }
 
   /******************************* actions *************************************** */
@@ -219,6 +226,10 @@ export class Sitemap {
       initialBreakpoint: 0.5,
       // the page's injector: the sheet's detail view uses this page's MenuGraphStore and WebsiteSitemapStore
       injector: this.injector,
+    });
+    this.sheet = modal;
+    void modal.onDidDismiss().then(() => {
+      if (this.sheet === modal) this.sheet = undefined;
     });
     await modal.present();
   }
