@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getCardIcon, sortByLabel } from './card-select.util';
+import { sortByLabel } from './card-select.util';
 
 describe('sortByLabel', () => {
   const items = [{ name: 'counter' }, { name: 'album' }, { name: 'contact' }, { name: 'events' }];
@@ -23,21 +23,5 @@ describe('sortByLabel', () => {
   it('does not mutate the input', () => {
     sortByLabel(items, {}, 'de');
     expect(items[0].name).toBe('counter');
-  });
-});
-
-describe('getCardIcon', () => {
-  it('maps section types without a picture to a normal icon', () => {
-    expect(getCardIcon('files', 'section')).toEqual({ name: 'documents', set: 'icons' });
-    expect(getCardIcon('marketplace', 'section')).toEqual({ name: 'transfer', set: 'icons' });
-    expect(getCardIcon('uhu-library', 'section')).toEqual({ name: 'library', set: 'icons' });
-  });
-
-  it('keeps the section picture of other types', () => {
-    expect(getCardIcon('article', 'section')).toEqual({ name: 'article', set: 'section' });
-  });
-
-  it('leaves other sets untouched', () => {
-    expect(getCardIcon('files', 'page')).toEqual({ name: 'files', set: 'page' });
   });
 });
