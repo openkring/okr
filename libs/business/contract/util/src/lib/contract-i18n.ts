@@ -2,6 +2,7 @@ import { Signal } from '@angular/core';
 import { CONTRACT_STATES, CONTRACT_TYPES } from '@okr/shared-models';
 
 import {
+  SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_COST_SOURCES, SUBSCRIPTION_SEGMENTS,
   CONFIDENTIALITY_LEVELS, LOAN_DIRECTIONS, NOTICE_ANCHORS, NOTICE_UNITS, PARTY_ROLES, REPAYMENT_KINDS,
 } from './contract-options';
 import { CONTRACT_DOC_STATES, CONTRACT_DOCUMENT_ROLES, DEADLINE_KINDS } from './contract-dossier.util';
@@ -30,7 +31,7 @@ export const CONTRACT_I18N_KEYS = {
 
   // form sections
   section_general: PFX + 'section.general', section_parties: PFX + 'section.parties',
-  section_term: PFX + 'section.term', section_loan: PFX + 'section.loan', section_abstract: PFX + 'section.abstract',
+  section_term: PFX + 'section.term', section_loan: PFX + 'section.loan', section_subscription: PFX + 'section.subscription', section_abstract: PFX + 'section.abstract',
 
   // field labels
   name_label: PFX + 'name.label', name_placeholder: PFX + 'name.placeholder',
@@ -52,6 +53,13 @@ export const CONTRACT_I18N_KEYS = {
   loan_maturityDate_label: PFX + 'loan.maturityDate.label', loan_accountNo_label: PFX + 'loan.accountNo.label',
   loan_collateral_label: PFX + 'loan.collateral.label', loan_outstanding_label: PFX + 'loan.outstanding.label',
   loan_outstandingAsOf_label: PFX + 'loan.outstandingAsOf.label',
+  subscription_plan_label: PFX + 'subscription.plan.label', subscription_price_label: PFX + 'subscription.price.label',
+  subscription_segment_label: PFX + 'subscription.segment.label', subscription_costSource_label: PFX + 'subscription.costSource.label',
+  subscription_billingCycle_label: PFX + 'subscription.billingCycle.label',
+  subscription_sourceAccountId_label: PFX + 'subscription.sourceAccountId.label',
+  subscription_billingUrl_label: PFX + 'subscription.billingUrl.label',
+  subscription_processor_label: PFX + 'subscription.processor.label', subscription_processor_none: PFX + 'subscription.processor.none',
+  subscription_dpaUrl_label: PFX + 'subscription.dpaUrl.label',
   abstract_label: PFX + 'abstract.label', abstract_helper: PFX + 'abstract.helper', abstract_ai: PFX + 'abstract.ai',
   notes_label: PFX + 'notes.label', notes_placeholder: PFX + 'notes.placeholder',
 
@@ -86,6 +94,9 @@ export const CONTRACT_I18N_KEYS = {
   ...optionKeys('unit', NOTICE_UNITS),
   ...optionKeys('noticeTo', NOTICE_ANCHORS),
   ...optionKeys('direction', LOAN_DIRECTIONS, 'loan.direction'),
+  ...optionKeys('segment', SUBSCRIPTION_SEGMENTS, 'subscription.segment'),
+  ...optionKeys('costSource', SUBSCRIPTION_COST_SOURCES, 'subscription.costSource'),
+  ...optionKeys('billingCycle', SUBSCRIPTION_BILLING_CYCLES, 'subscription.billingCycle'),
   ...optionKeys('repayment', REPAYMENT_KINDS, 'loan.repayment'),
 } as const;
 

@@ -41,7 +41,8 @@
     "license": "Contrat de licence",
     "serviceAgreement": "Contrat de prestations de services",
     "insurance": "Assurance",
-    "other": "Autre contrat"
+    "other": "Autre contrat",
+    "subscription": "Abonnement"
   },
   "state": {
     "draft": "Brouillon",
@@ -82,7 +83,10 @@
     "docState": "Choisis l’état du fichier.",
     "fileMissing": "Choisis un fichier.",
     "fileType": "Ce type de fichier ne peut pas être enregistré. Sont autorisés : PDF, images (JPEG, PNG, HEIC), Word, OpenDocument, texte et e-mails.",
-    "fileSize": "Le fichier est trop volumineux. 25 Mo au maximum sont autorisés."
+    "fileSize": "Le fichier est trop volumineux. 25 Mo au maximum sont autorisés.",
+    "subscriptionSegment": "Choisis un domaine.",
+    "subscriptionCostSource": "Choisis une source de données.",
+    "subscriptionUrl": "Saisis un lien qui commence par https://."
   },
   "view": "Voir le contrat",
   "cancel": "Annuler",
@@ -93,7 +97,8 @@
     "parties": "Parties",
     "term": "Durée & résiliation",
     "loan": "Prêt",
-    "abstract": "Résumé"
+    "abstract": "Résumé",
+    "subscription": "Abonnement"
   },
   "name": {
     "label": "Désignation",
@@ -312,6 +317,9 @@
     },
     "other": {
       "label": "Autre contrat"
+    },
+    "subscription": {
+      "label": "Abonnement"
     }
   },
   "filterState": {
@@ -332,6 +340,47 @@
     },
     "ended": {
       "label": "Terminé"
+    }
+  },
+  "subscription": {
+    "plan": {
+      "label": "Formule"
+    },
+    "price": {
+      "label": "Prix"
+    },
+    "segment": {
+      "label": "Domaine",
+      "operational": "Exploitation",
+      "development": "Développement",
+      "marketing": "Marketing"
+    },
+    "costSource": {
+      "label": "Source des données",
+      "api": "Automatiquement par le fournisseur",
+      "csv": "Fichier CSV",
+      "pdf": "Facture en PDF",
+      "manual": "À la main"
+    },
+    "billingCycle": {
+      "label": "Facturation",
+      "monthly": "Mensuelle",
+      "quarterly": "Trimestrielle",
+      "yearly": "Annuelle",
+      "once": "Unique"
+    },
+    "sourceAccountId": {
+      "label": "Compte chez le fournisseur"
+    },
+    "billingUrl": {
+      "label": "Console de facturation"
+    },
+    "processor": {
+      "label": "Traite des données personnelles",
+      "none": "aucun"
+    },
+    "dpaUrl": {
+      "label": "Lien vers le contrat de sous-traitance"
     }
   }
 }

@@ -41,7 +41,8 @@
     "license": "Contrato de licencia",
     "serviceAgreement": "Contrato de servicios",
     "insurance": "Seguro",
-    "other": "Otro contrato"
+    "other": "Otro contrato",
+    "subscription": "Suscripción"
   },
   "state": {
     "draft": "Borrador",
@@ -82,7 +83,10 @@
     "docState": "Elige el estado del archivo.",
     "fileMissing": "Elige un archivo.",
     "fileType": "Este tipo de archivo no se puede guardar. Se permiten PDF, imágenes (JPEG, PNG, HEIC), Word, OpenDocument, texto y correos.",
-    "fileSize": "El archivo es demasiado grande. Se permiten como máximo 25 MB."
+    "fileSize": "El archivo es demasiado grande. Se permiten como máximo 25 MB.",
+    "subscriptionSegment": "Elige un área.",
+    "subscriptionCostSource": "Elige un origen de datos.",
+    "subscriptionUrl": "Introduce un enlace que empiece por https://."
   },
   "view": "Ver contrato",
   "cancel": "Cancelar",
@@ -93,7 +97,8 @@
     "parties": "Partes",
     "term": "Duración y rescisión",
     "loan": "Préstamo",
-    "abstract": "Resumen"
+    "abstract": "Resumen",
+    "subscription": "Suscripción"
   },
   "name": {
     "label": "Denominación",
@@ -312,6 +317,9 @@
     },
     "other": {
       "label": "Otro contrato"
+    },
+    "subscription": {
+      "label": "Suscripción"
     }
   },
   "filterState": {
@@ -332,6 +340,47 @@
     },
     "ended": {
       "label": "Finalizado"
+    }
+  },
+  "subscription": {
+    "plan": {
+      "label": "Plan"
+    },
+    "price": {
+      "label": "Precio"
+    },
+    "segment": {
+      "label": "Área",
+      "operational": "Operación",
+      "development": "Desarrollo",
+      "marketing": "Marketing"
+    },
+    "costSource": {
+      "label": "Origen de los datos",
+      "api": "Automáticamente del proveedor",
+      "csv": "Archivo CSV",
+      "pdf": "Factura en PDF",
+      "manual": "A mano"
+    },
+    "billingCycle": {
+      "label": "Facturación",
+      "monthly": "Mensual",
+      "quarterly": "Trimestral",
+      "yearly": "Anual",
+      "once": "Único"
+    },
+    "sourceAccountId": {
+      "label": "Cuenta en el proveedor"
+    },
+    "billingUrl": {
+      "label": "Consola de facturación"
+    },
+    "processor": {
+      "label": "Trata datos personales",
+      "none": "ninguno"
+    },
+    "dpaUrl": {
+      "label": "Enlace al contrato de encargo de tratamiento"
     }
   }
 }

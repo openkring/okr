@@ -1,5 +1,5 @@
 import {
-  CategoryItemModel, CategoryListModel, Confidentiality, CONTRACT_STATES, CONTRACT_TYPES, ContractParty, LoanTerms, NoticeAnchor, NoticePeriod,
+  BILLING_CYCLES, CategoryItemModel, CategoryListModel, Confidentiality, CONTRACT_STATES, COST_SEGMENTS, COST_SOURCES, CONTRACT_TYPES, ContractParty, LoanTerms, NoticeAnchor, NoticePeriod,
 } from '@okr/shared-models';
 
 /** Option catalogues for the contract form's selects (the ids are stored, the labels are i18n). */
@@ -9,6 +9,13 @@ export const NOTICE_UNITS: NoticePeriod['unit'][] = ['days', 'weeks', 'months'];
 export const NOTICE_ANCHORS: NoticeAnchor[] = ['anytime', 'monthEnd', 'quarterEnd', 'yearEnd', 'contractEnd'];
 export const LOAN_DIRECTIONS: LoanTerms['direction'][] = ['borrowed', 'lent'];
 export const REPAYMENT_KINDS: LoanTerms['repayment'][] = ['bullet', 'linear', 'annuity', 'onDemand'];
+
+/** Subscription («Abo») selects: the catalogues live in shared-models, the form lists them as plain strings. */
+export const SUBSCRIPTION_SEGMENTS: string[] = COST_SEGMENTS;
+export const SUBSCRIPTION_COST_SOURCES: string[] = COST_SOURCES;
+export const SUBSCRIPTION_BILLING_CYCLES: string[] = BILLING_CYCLES;
+/** Form-only stand-in for «no processor of personal data» (stored as ''), so the select never holds ''. */
+export const NO_PROCESSOR = 'none';
 
 /** i18n scope of the code-built filter categories below (labels at `<scope>.<name>.<item>.label`). */
 const CONTRACT_FILTER_SCOPE = '@business/contract/util';

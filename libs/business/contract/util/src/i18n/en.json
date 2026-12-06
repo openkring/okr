@@ -41,7 +41,8 @@
     "license": "License agreement",
     "serviceAgreement": "Service agreement",
     "insurance": "Insurance",
-    "other": "Other contract"
+    "other": "Other contract",
+    "subscription": "Subscription"
   },
   "state": {
     "draft": "Draft",
@@ -82,7 +83,10 @@
     "docState": "Please choose the status of the file.",
     "fileMissing": "Please choose a file.",
     "fileType": "This kind of file cannot be stored. Allowed are PDF, images (JPEG, PNG, HEIC), Word, OpenDocument, text and emails.",
-    "fileSize": "The file is too large. At most 25 MB are allowed."
+    "fileSize": "The file is too large. At most 25 MB are allowed.",
+    "subscriptionSegment": "Please choose an area.",
+    "subscriptionCostSource": "Please choose a data source.",
+    "subscriptionUrl": "Please enter a link that starts with https://."
   },
   "view": "View contract",
   "cancel": "Cancel",
@@ -93,7 +97,8 @@
     "parties": "Parties",
     "term": "Term & notice",
     "loan": "Loan",
-    "abstract": "Summary"
+    "abstract": "Summary",
+    "subscription": "Subscription"
   },
   "name": {
     "label": "Name",
@@ -312,6 +317,9 @@
     },
     "other": {
       "label": "Other contract"
+    },
+    "subscription": {
+      "label": "Subscription"
     }
   },
   "filterState": {
@@ -332,6 +340,47 @@
     },
     "ended": {
       "label": "Ended"
+    }
+  },
+  "subscription": {
+    "plan": {
+      "label": "Plan"
+    },
+    "price": {
+      "label": "Price"
+    },
+    "segment": {
+      "label": "Area",
+      "operational": "Operations",
+      "development": "Development",
+      "marketing": "Marketing"
+    },
+    "costSource": {
+      "label": "Data source",
+      "api": "Automatically from the provider",
+      "csv": "CSV file",
+      "pdf": "Invoice as PDF",
+      "manual": "By hand"
+    },
+    "billingCycle": {
+      "label": "Billing",
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly",
+      "once": "One-off"
+    },
+    "sourceAccountId": {
+      "label": "Account at the provider"
+    },
+    "billingUrl": {
+      "label": "Billing console"
+    },
+    "processor": {
+      "label": "Processes personal data",
+      "none": "none"
+    },
+    "dpaUrl": {
+      "label": "Link to the data processing agreement"
     }
   }
 }

@@ -41,7 +41,8 @@
     "license": "Lizenzvertrag",
     "serviceAgreement": "Dienstleistungsvertrag",
     "insurance": "Versicherung",
-    "other": "Anderer Vertrag"
+    "other": "Anderer Vertrag",
+    "subscription": "Abo"
   },
   "state": {
     "draft": "Entwurf",
@@ -82,7 +83,10 @@
     "docState": "Bitte wähle den Stand der Datei.",
     "fileMissing": "Bitte wähle eine Datei.",
     "fileType": "Diese Dateiart kann nicht abgelegt werden. Erlaubt sind PDF, Bilder (JPEG, PNG, HEIC), Word, OpenDocument, Text und E-Mails.",
-    "fileSize": "Die Datei ist zu gross. Erlaubt sind höchstens 25 MB."
+    "fileSize": "Die Datei ist zu gross. Erlaubt sind höchstens 25 MB.",
+    "subscriptionSegment": "Bitte wähle einen Bereich.",
+    "subscriptionCostSource": "Bitte wähle eine Datenquelle.",
+    "subscriptionUrl": "Bitte gib einen Link an, der mit https:// beginnt."
   },
   "view": "Vertrag ansehen",
   "cancel": "Abbrechen",
@@ -93,7 +97,8 @@
     "parties": "Parteien",
     "term": "Laufzeit & Kündigung",
     "loan": "Darlehen",
-    "abstract": "Zusammenfassung"
+    "abstract": "Zusammenfassung",
+    "subscription": "Abo"
   },
   "name": {
     "label": "Bezeichnung",
@@ -312,6 +317,9 @@
     },
     "other": {
       "label": "Anderer Vertrag"
+    },
+    "subscription": {
+      "label": "Abo"
     }
   },
   "filterState": {
@@ -332,6 +340,47 @@
     },
     "ended": {
       "label": "Beendet"
+    }
+  },
+  "subscription": {
+    "plan": {
+      "label": "Tarif"
+    },
+    "price": {
+      "label": "Preis"
+    },
+    "segment": {
+      "label": "Bereich",
+      "operational": "Betrieb",
+      "development": "Entwicklung",
+      "marketing": "Marketing"
+    },
+    "costSource": {
+      "label": "Datenquelle",
+      "api": "Automatisch vom Anbieter",
+      "csv": "CSV-Datei",
+      "pdf": "Rechnung als PDF",
+      "manual": "Von Hand"
+    },
+    "billingCycle": {
+      "label": "Abrechnung",
+      "monthly": "Monatlich",
+      "quarterly": "Vierteljährlich",
+      "yearly": "Jährlich",
+      "once": "Einmalig"
+    },
+    "sourceAccountId": {
+      "label": "Konto beim Anbieter"
+    },
+    "billingUrl": {
+      "label": "Abrechnungskonsole"
+    },
+    "processor": {
+      "label": "Verarbeitet personenbezogene Daten",
+      "none": "keiner"
+    },
+    "dpaUrl": {
+      "label": "Link zum Auftragsverarbeitungsvertrag"
     }
   }
 }

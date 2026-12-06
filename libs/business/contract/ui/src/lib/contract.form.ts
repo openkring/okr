@@ -2,8 +2,8 @@ import { Component, computed, effect, input, linkedSignal, model, output, untrac
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonIcon, IonItem, IonNote, IonRow, IonSpinner } from '@ionic/angular';
 
-import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
-import { AvatarInfo, CONTRACT_STATES, CONTRACT_TYPES, ContractModel, ContractParty, LoanTerms, MoneyModel, NoticePeriod, NoticeTerms, RoleName, UserModel } from '@okr/shared-models';
+import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
+import { AvatarInfo, CONTRACT_STATES, CONTRACT_TYPES, ContractModel, ContractParty, LoanTerms, MoneyModel, NoticePeriod, NoticeTerms, RoleName, SubscriptionTerms, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { AmountInput, AmountInputI18n, Chips, DateInput, DateInputI18n, ErrorNote, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
@@ -12,8 +12,10 @@ import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 import { AvatarLabel, AvatarSelect } from '@okr/avatar-ui';
 import {
   applyContractTypeChange, CONFIDENTIALITY_LEVELS, ContractI18n, contractValidations, formatLeadDays, isLoanType, LOAN_DIRECTIONS,
-  newLoanTerms, newMoney, NOTICE_ANCHORS, NOTICE_UNITS, parseLeadDays, PARTY_ROLES, REPAYMENT_KINDS,
+  newLoanTerms, newMoney, newSubscriptionTerms, NO_PROCESSOR, NOTICE_ANCHORS, NOTICE_UNITS, parseLeadDays, PARTY_ROLES, REPAYMENT_KINDS,
+  SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_COST_SOURCES, SUBSCRIPTION_SEGMENTS,
 } from '@okr/business-contract-util';
+import { PROCESSOR_CATALOGUE } from '@okr/security-processing-util';
 
 /** What the form asks its parent to pick: the responsible person, or a new party (person or org). */
 export type ContractSelectTarget = 'responsible' | 'partyPerson' | 'partyOrg';
@@ -282,6 +284,74 @@ export type ContractSelectTarget = 'responsible' | 'partyPerson' | 'partyOrg';
           </ion-card>
         }
 
+        <!-- Abo -->
+        @if (isSubscription()) {
+          <ion-card>
+            <ion-card-header><ion-card-title>{{ i18n().section_subscription() }}</ion-card-title></ion-card-header>
+            <ion-card-content class="ion-no-padding">
+              <ion-grid>
+                <ion-row>
+                  <ion-col size="12" size-md="6">
+                    <okr-text-input [i18n]="planI18n()" [value]="subscription().plan"
+                      (valueChange)="onSubscriptionChange('plan', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="planErrors()" />
+                  </ion-col>
+                  <ion-col size="12" size-md="6">
+                    <okr-string-select [i18n]="segmentI18n()" [selectedString]="subscription().segment"
+                      (selectedStringChange)="onSubscriptionChange('segment', $event)"
+                      [stringList]="subscriptionSegments" [labels]="segmentLabels()" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="segmentErrors()" />
+                  </ion-col>
+                </ion-row>
+                <ion-row>
+                  <ion-col size="12" size-md="6">
+                    <okr-string-select [i18n]="billingCycleI18n()" [selectedString]="billingCycle()"
+                      (selectedStringChange)="onFieldChange('billingCycle', $event)"
+                      [stringList]="subscriptionBillingCycles" [labels]="billingCycleLabels()" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                  <ion-col size="12" size-md="6">
+                    <okr-amount-input [i18n]="priceI18n()" [value]="formData()?.value?.amount ?? 0"
+                      (valueChange)="onPriceChange($event)" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                </ion-row>
+                <ion-row>
+                  <ion-col size="12" size-md="6">
+                    <okr-string-select [i18n]="costSourceI18n()" [selectedString]="subscription().costSource"
+                      (selectedStringChange)="onSubscriptionChange('costSource', $event)"
+                      [stringList]="subscriptionCostSources" [labels]="costSourceLabels()" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="costSourceErrors()" />
+                  </ion-col>
+                  <ion-col size="12" size-md="6">
+                    <okr-text-input [i18n]="sourceAccountIdI18n()" [value]="subscription().sourceAccountId"
+                      (valueChange)="onSubscriptionChange('sourceAccountId', $event)" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                </ion-row>
+                <ion-row>
+                  <ion-col size="12" size-md="6">
+                    <okr-text-input [i18n]="billingUrlI18n()" [value]="subscription().billingUrl"
+                      (valueChange)="onSubscriptionChange('billingUrl', $event)" [maxLength]="urlLength" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="billingUrlErrors()" />
+                  </ion-col>
+                  <ion-col size="12" size-md="6">
+                    <okr-string-select [i18n]="processorI18n()" [selectedString]="processorSelection()"
+                      (selectedStringChange)="onProcessorChange($event)"
+                      [stringList]="processorKeys" [labels]="processorLabels()" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                </ion-row>
+                @if (!subscription().processorKey) {
+                  <ion-row>
+                    <ion-col size="12" size-md="6">
+                      <okr-text-input [i18n]="dpaUrlI18n()" [value]="subscription().dpaUrl"
+                        (valueChange)="onSubscriptionChange('dpaUrl', $event)" [maxLength]="urlLength" [readOnly]="isReadOnly()" />
+                      <okr-error-note [errors]="dpaUrlErrors()" />
+                    </ion-col>
+                  </ion-row>
+                }
+              </ion-grid>
+            </ion-card-content>
+          </ion-card>
+        }
+
         <!-- Zusammenfassung -->
         <ion-card>
           <ion-card-header><ion-card-title>{{ i18n().section_abstract() }}</ion-card-title></ion-card-header>
@@ -333,6 +403,7 @@ export class ContractForm {
   /** kept in step with the caps the Vest suite enforces on these fields */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
+  protected readonly urlLength = URL_LENGTH;
 
   // option catalogues
   protected readonly contractTypes: string[] = CONTRACT_TYPES;
@@ -343,6 +414,11 @@ export class ContractForm {
   protected readonly noticeAnchors: string[] = NOTICE_ANCHORS;
   protected readonly loanDirections: string[] = LOAN_DIRECTIONS;
   protected readonly repaymentKinds: string[] = REPAYMENT_KINDS;
+  protected readonly subscriptionSegments: string[] = SUBSCRIPTION_SEGMENTS;
+  protected readonly subscriptionCostSources: string[] = SUBSCRIPTION_COST_SOURCES;
+  protected readonly subscriptionBillingCycles: string[] = SUBSCRIPTION_BILLING_CYCLES;
+  /** «keiner» first, then every catalogued processor (the stored key is '' for none). */
+  protected readonly processorKeys: string[] = [NO_PROCESSOR, ...PROCESSOR_CATALOGUE.map((e) => e.key)];
 
   // inputs
   public readonly i18n = input.required<ContractI18n>();
@@ -386,6 +462,11 @@ export class ContractForm {
   protected endDateErrors = computed(() => this.errorsOf('endDate'));
   protected autoRenewMonthsErrors = computed(() => this.errorsOf('autoRenewMonths'));
   protected loanErrors = computed(() => this.errorsOf('loan'));
+  protected planErrors = computed(() => this.errorsOf('subscription.plan'));
+  protected segmentErrors = computed(() => this.errorsOf('subscription.segment'));
+  protected costSourceErrors = computed(() => this.errorsOf('subscription.costSource'));
+  protected billingUrlErrors = computed(() => this.errorsOf('subscription.billingUrl'));
+  protected dpaUrlErrors = computed(() => this.errorsOf('subscription.dpaUrl'));
   protected interestRateErrors = computed(() => this.errorsOf('loan.interestRate'));
   protected rateFixedUntilErrors = computed(() => this.errorsOf('loan.rateFixedUntil'));
   protected maturityDateErrors = computed(() => this.errorsOf('loan.maturityDate'));
@@ -429,6 +510,10 @@ export class ContractForm {
   });
   protected readonly isLoan = computed(() => isLoanType(this.formData()?.contractType));
   protected readonly loan = computed(() => this.formData()?.loan ?? newLoanTerms());
+  protected readonly isSubscription = computed(() => this.formData()?.contractType === 'subscription');
+  protected readonly subscription = computed(() => ({ ...newSubscriptionTerms(), ...this.formData()?.subscription }));
+  protected readonly billingCycle = computed(() => this.formData()?.billingCycle ?? '');
+  protected readonly processorSelection = computed(() => this.subscription().processorKey || NO_PROCESSOR);
   protected readonly abstract = computed(() => this.formData()?.abstract ?? '');
   protected readonly abstractSource = computed(() => this.formData()?.abstractSource ?? '');
   protected readonly notes = computed(() => this.formData()?.notes ?? DEFAULT_NOTES);
@@ -449,6 +534,10 @@ export class ContractForm {
   protected partyRoleLabels = computed(() => this.labelsOf('partyRole', this.partyRoles));
   protected noticeUnitLabels = computed(() => this.labelsOf('unit', this.noticeUnits));
   protected noticeToLabels = computed(() => this.labelsOf('noticeTo', this.noticeAnchors));
+  protected segmentLabels = computed(() => this.labelsOf('segment', this.subscriptionSegments));
+  protected costSourceLabels = computed(() => this.labelsOf('costSource', this.subscriptionCostSources));
+  protected billingCycleLabels = computed(() => this.labelsOf('billingCycle', this.subscriptionBillingCycles));
+  protected processorLabels = computed(() => [this.i18n().subscription_processor_none(), ...PROCESSOR_CATALOGUE.map((e) => e.name)]);
   protected loanDirectionLabels = computed(() => this.labelsOf('direction', this.loanDirections));
   protected repaymentLabels = computed(() => this.labelsOf('repayment', this.repaymentKinds));
 
@@ -456,6 +545,15 @@ export class ContractForm {
   protected nameI18n = computed(() => this.text('name', this.i18n().name_label(), this.i18n().name_placeholder()));
   protected contractNumberI18n = computed(() => this.text('contractNumber', this.i18n().contractNumber_label()));
   protected reminderLeadDaysI18n = computed(() => this.text('reminderLeadDays', this.i18n().reminderLeadDays_label(), '90, 30, 7', this.i18n().reminderLeadDays_helper()));
+  protected planI18n = computed(() => this.text('plan', this.i18n().subscription_plan_label()));
+  protected sourceAccountIdI18n = computed(() => this.text('sourceAccountId', this.i18n().subscription_sourceAccountId_label()));
+  protected billingUrlI18n = computed(() => this.text('billingUrl', this.i18n().subscription_billingUrl_label(), 'https://'));
+  protected dpaUrlI18n = computed(() => this.text('dpaUrl', this.i18n().subscription_dpaUrl_label(), 'https://'));
+  protected segmentI18n = computed(() => this.select('segment', this.i18n().subscription_segment_label()));
+  protected costSourceI18n = computed(() => this.select('costSource', this.i18n().subscription_costSource_label()));
+  protected billingCycleI18n = computed(() => this.select('billingCycle', this.i18n().subscription_billingCycle_label()));
+  protected processorI18n = computed(() => this.select('processor', this.i18n().subscription_processor_label()));
+  protected priceI18n = computed(() => ({ name: 'price', label: this.i18n().subscription_price_label() } as AmountInputI18n));
   protected accountNoI18n = computed(() => this.text('accountNo', this.i18n().loan_accountNo_label()));
   protected collateralI18n = computed(() => this.text('collateral', this.i18n().loan_collateral_label()));
   protected abstractI18n = computed(() => this.text('abstract', this.i18n().abstract_label(), '', this.i18n().abstract_helper()));
@@ -520,6 +618,21 @@ export class ContractForm {
   protected onTypeChange(contractType: string): void {
     this.dirty.emit(true);
     this.formData.update((vm) => applyContractTypeChange(vm, contractType as ContractModel['contractType']));
+  }
+
+  protected onSubscriptionChange(key: keyof SubscriptionTerms, value: unknown): void {
+    this.dirty.emit(true);
+    this.formData.update((vm) => ({ ...vm, subscription: { ...newSubscriptionTerms(), ...vm.subscription, [key]: value } }));
+  }
+
+  /** «keiner» is stored as '' (not a processor of personal data). */
+  protected onProcessorChange(selection: string): void {
+    this.onSubscriptionChange('processorKey', selection === NO_PROCESSOR ? '' : selection);
+  }
+
+  protected onPriceChange(amount: number): void {
+    const current = this.formData()?.value;
+    this.onFieldChange('value', current ? { ...current, amount } : newMoney(amount));
   }
 
   protected onPartyRoleChange(index: number, role: string): void {

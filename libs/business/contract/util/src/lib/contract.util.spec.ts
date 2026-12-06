@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AVATAR_INFO_SHAPE, ContractModel } from '@okr/shared-models';
 import {
-  applyContractTypeChange, applyDerivedFields, clearedContractFields, derivePartyPersonKeys, formatLeadDays, getContractIndex, isLoanType, newContractModel, newLoanTerms,
+  applyContractTypeChange, applyDerivedFields, coalesceContract, newSubscriptionTerms, clearedContractFields, derivePartyPersonKeys, formatLeadDays, getContractIndex, isLoanType, newContractModel, newLoanTerms,
   parseLeadDays, sumLoans, toContractCreatePayload, toContractUpdatePayload,
 } from './contract.util';
 
@@ -109,10 +109,10 @@ describe('client write payloads', () => {
   });
   it('lists the unset clearable fields for deletion', () => {
     const c = new ContractModel('t1');
-    expect(clearedContractFields(c)).toEqual(['responsible', 'notice', 'value', 'loan']);
+    expect(clearedContractFields(c)).toEqual(['responsible', 'notice', 'value', 'loan', 'subscription']);
     c.responsible = { ...AVATAR_INFO_SHAPE, key: 'p1', modelType: 'person' };
     c.loan = newLoanTerms();
-    expect(clearedContractFields(c)).toEqual(['notice', 'value']);
+    expect(clearedContractFields(c)).toEqual(['notice', 'value', 'subscription']);
   });
 });
 
@@ -149,5 +149,41 @@ describe('applyContractTypeChange', () => {
     const loan = { ...newLoanTerms(), interestRate: 2 };
     const c = Object.assign(new ContractModel('t1'), { contractType: 'loan', loan }) as ContractModel;
     expect(applyContractTypeChange(c, 'mortgage').loan).toBe(loan);
+  });
+});
+
+describe('subscription terms', () => {
+  it('newSubscriptionTerms has the documented defaults', () => {
+    expect(newSubscriptionTerms()).toEqual({
+      vendor: undefined, plan: '', segment: 'operational', costSource: 'manual', sourceAccountId: '',
+      billingUrl: '', processorKey: '', dpaUrl: '', paymentAccountKey: '',
+    });
+  });
+  it('legacy contract without billKeys reads as []', () => {
+    const legacy = { ...new ContractModel('t1'), billKeys: undefined } as unknown as ContractModel;
+    expect(coalesceContract(legacy).billKeys).toEqual([]);
+  });
+  it('subscription without terms gets defaults', () => {
+    const c = { ...new ContractModel('t1'), contractType: 'subscription' } as ContractModel;
+    expect(coalesceContract(c).subscription).toEqual(newSubscriptionTerms());
+  });
+  it('partial terms keep their values and gain the missing ones', () => {
+    const c = { ...new ContractModel('t1'), contractType: 'subscription', subscription: { plan: 'Blaze', segment: 'marketing' } } as unknown as ContractModel;
+    const s = coalesceContract(c).subscription;
+    expect(s?.plan).toBe('Blaze');
+    expect(s?.segment).toBe('marketing');
+    expect(s?.costSource).toBe('manual');
+    expect(s?.billingUrl).toBe('');
+  });
+  it('non-subscription contract keeps subscription undefined', () => {
+    const c = { ...new ContractModel('t1'), contractType: 'lease' } as ContractModel;
+    expect(coalesceContract(c).subscription).toBeUndefined();
+  });
+  it('switching to subscription seeds terms; away drops them', () => {
+    const sub = applyContractTypeChange(new ContractModel('t1'), 'subscription');
+    expect(sub.subscription).toEqual(newSubscriptionTerms());
+    const back = applyContractTypeChange(sub, 'lease');
+    expect(back.subscription).toBeUndefined();
+    expect(clearedContractFields(back)).toContain('subscription');
   });
 });

@@ -1,4 +1,4 @@
-import { ContractModel, ContractParty, ContractType, LoanTerms, MoneyModel } from '@okr/shared-models';
+import { ContractModel, ContractParty, ContractType, LoanTerms, MoneyModel, SubscriptionTerms } from '@okr/shared-models';
 import { computeNextDeadline } from './contract-deadline.util';
 
 export function newContractModel(tenantId: string): ContractModel {
@@ -33,7 +33,7 @@ export function applyDerivedFields(c: ContractModel, today: string): ContractMod
 export const SERVER_OWNED_CONTRACT_FIELDS = ['documents', 'remindersSent'] as const;
 
 /** Optional top-level fields a user can clear; an undefined value must be deleted explicitly on update. */
-export const CLEARABLE_CONTRACT_FIELDS = ['responsible', 'notice', 'value', 'loan'] as const;
+export const CLEARABLE_CONTRACT_FIELDS = ['responsible', 'notice', 'value', 'loan', 'subscription'] as const;
 export type ClearableContractField = typeof CLEARABLE_CONTRACT_FIELDS[number];
 
 /**
@@ -69,14 +69,36 @@ export function isLoanType(type: ContractType | undefined): boolean {
  *   An existing contract or a level the user picked deliberately is never touched.
  */
 export function applyContractTypeChange(c: ContractModel, contractType: ContractType): ContractModel {
-  if (!isLoanType(contractType)) return { ...c, contractType, loan: undefined };
+  // subscription terms follow the type: seeded on the way in, dropped (deleted on update) on the way out
+  const subscription = contractType === 'subscription' ? c.subscription ?? newSubscriptionTerms() : undefined;
+  if (!isLoanType(contractType)) return { ...c, contractType, loan: undefined, subscription };
   const isNew = !c.okey;
   return {
     ...c,
     contractType,
     loan: c.loan ?? newLoanTerms(),
+    subscription,
     confidentiality: isNew && (c.confidentiality ?? 'internal') === 'internal' ? 'confidential' : c.confidentiality,
   };
+}
+
+/** Empty subscription terms (spec 1.198 §5.1): costs are entered by hand until a source is configured. */
+export function newSubscriptionTerms(): SubscriptionTerms {
+  return {
+    vendor: undefined, plan: '', segment: 'operational', costSource: 'manual', sourceAccountId: '',
+    billingUrl: '', processorKey: '', dpaUrl: '', paymentAccountKey: '',
+  };
+}
+
+/**
+ * Read-side normaliser for legacy docs (new model fields are undefined on old documents): `billKeys`
+ * defaults to [], and a subscription gets its terms merged field by field over the defaults.
+ */
+export function coalesceContract(c: ContractModel): ContractModel {
+  const billKeys = c.billKeys ?? [];
+  if (c.contractType !== 'subscription') return { ...c, billKeys };
+  const defined = Object.fromEntries(Object.entries(c.subscription ?? {}).filter(([, v]) => v !== undefined && v !== null));
+  return { ...c, billKeys, subscription: { ...newSubscriptionTerms(), ...defined } };
 }
 
 /** A plain (prototype-free) MoneyModel in minor units, with the model's default currency/periodicity. */

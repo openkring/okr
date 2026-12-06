@@ -1,6 +1,6 @@
-import { enforce, staticSuite, test } from 'vest';
-import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
-import { CONTRACT_STATES, CONTRACT_TYPES, ContractModel } from '@okr/shared-models';
+import { enforce, omitWhen, staticSuite, test } from 'vest';
+import { SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
+import { COST_SEGMENTS, COST_SOURCES, CONTRACT_STATES, CONTRACT_TYPES, ContractModel } from '@okr/shared-models';
 import { baseValidations, dateValidations, numberValidations, stringValidations } from '@okr/shared-util-core';
 
 export const contractValidations = staticSuite((model: ContractModel, tenants: string, tags: string) => {
@@ -29,7 +29,25 @@ export const contractValidations = staticSuite((model: ContractModel, tenants: s
       dateValidations('loan.outstandingAsOf', model.loan.outstandingAsOf);
     }
   }
+  if (model.contractType === 'subscription' && model.subscription) {
+    const sub = model.subscription;
+    // plan is free text; segment / costSource are catalogue values; processorKey and sourceAccountId are a
+    // selector and a provider-side id the user cannot shorten, so they carry no length cap (building-forms)
+    stringValidations('subscription.plan', sub.plan, SHORT_NAME_LENGTH);
+    test('subscription.segment', '@business/contract/util.validation.subscriptionSegment', () => { enforce(COST_SEGMENTS.includes(sub.segment)).isTruthy(); });
+    test('subscription.costSource', '@business/contract/util.validation.subscriptionCostSource', () => { enforce(COST_SOURCES.includes(sub.costSource)).isTruthy(); });
+    httpsUrlValidations('subscription.billingUrl', sub.billingUrl);
+    httpsUrlValidations('subscription.dpaUrl', sub.dpaUrl);
+  }
 });
+
+/** An optional link that must be https (it is opened from the cost dashboard). */
+function httpsUrlValidations(fieldName: string, url: string): void {
+  stringValidations(fieldName, url, URL_LENGTH);
+  omitWhen(!url, () => {
+    test(fieldName, '@business/contract/util.validation.subscriptionUrl', () => { enforce(url.startsWith('https://')).isTruthy(); });
+  });
+}
 
 /** What "Kündigung erfassen" collects (spec 1.5 §8). */
 export interface ContractNoticeData {

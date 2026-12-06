@@ -16,6 +16,7 @@
     "@okr/avatar-ui": "*",
     "@okr/business-contract-util": "*",
     "@okr/business-contract-data-access": "*",
-    "@okr/shared-i18n": "*"
+    "@okr/shared-i18n": "*",
+    "@okr/security-processing-util": "*"
   }
 }

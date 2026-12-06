@@ -9,7 +9,7 @@ import { dismissOverlay, TAG_EDITOR } from '@okr/shared-util-angular';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
 import { ContractDocumentService } from '@okr/business-contract-data-access';
-import { CONTRACT_I18N_KEYS, ContractI18n } from '@okr/business-contract-util';
+import { coalesceContract, CONTRACT_I18N_KEYS, ContractI18n } from '@okr/business-contract-util';
 
 import { ContractForm, ContractSelectTarget } from './contract.form';
 
@@ -67,7 +67,7 @@ export class ContractEditModal {
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected formDirty = signal(false);
   protected formValid = signal(false);
-  public formData = linkedSignal(() => safeStructuredClone(this.contract()) as ContractModel);
+  public formData = linkedSignal(() => coalesceContract(safeStructuredClone(this.contract()) as ContractModel));
   protected showForm = signal(true);
   protected showConfirmation = computed(() => this.formValid() && this.formDirty());
   protected summarizing = signal(false);
@@ -124,7 +124,7 @@ export class ContractEditModal {
   public cancel(): void {
     this.formDirty.set(false);
     this.summarizeError.set('');
-    this.formData.set(safeStructuredClone(this.contract()) as ContractModel);
+    this.formData.set(coalesceContract(safeStructuredClone(this.contract()) as ContractModel));
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
   }
