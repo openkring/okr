@@ -49,10 +49,15 @@ export function objectsToPhotos(usageImages?: PrivacyUsage): boolean {
 /** Who sees a section: the public website or the members' area (spec 1.200 §8.1). */
 export type ImageAudience = 'public' | 'members';
 
-/** Audience of a section by its `roleNeeded`: only `none`, `public`, or no role is public. */
+/**
+ * Roles a logged-out viewer may see. Explicit allowlist: any role not listed here is members-only,
+ * so an unknown or future role fails closed.
+ */
+const PUBLIC_ROLES: ReadonlySet<string> = new Set(['', 'none', 'public', 'anonymous']);
+
+/** Audience of a section by its `roleNeeded`: an allowlisted public role (or no role) is public. */
 export function imageAudienceOf(roleNeeded: string | undefined): ImageAudience {
-  if (!roleNeeded || roleNeeded === 'none' || roleNeeded === 'public') return 'public';
-  return 'members';
+  return roleNeeded === undefined || PUBLIC_ROLES.has(roleNeeded) ? 'public' : 'members';
 }
 
 /**
@@ -60,10 +65,9 @@ export function imageAudienceOf(roleNeeded: string | undefined): ImageAudience {
  * Public (or absent) is offered everywhere, Restricted only in the members' area, Protected nowhere.
  */
 export function mayOfferPortrait(usageImages: PrivacyUsage | undefined, audience: ImageAudience): boolean {
-  const usage = usageImages ?? PrivacyUsage.Public;
-  if (usage === PrivacyUsage.Public) return true;
-  if (usage === PrivacyUsage.Restricted) return audience === 'members';
-  return false;
+  if (objectsToPhotos(usageImages)) return false;
+  if (!hasPhotoRestriction(usageImages)) return true;
+  return audience === 'members';
 }
 
 /** List-filter predicate: `all` (or an empty selection) passes everything. */

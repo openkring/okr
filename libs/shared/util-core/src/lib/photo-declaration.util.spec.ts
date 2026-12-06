@@ -72,7 +72,12 @@ describe('photo-declaration.util', () => {
       expect(imageAudienceOf('')).toBe('public');
     });
 
-    it('is members for any other role', () => {
+    it('is public for anonymous, which logged-out viewers can see', () => {
+      expect(imageAudienceOf('anonymous')).toBe('public');
+    });
+
+    it('is members for any other role, including registered', () => {
+      expect(imageAudienceOf('registered')).toBe('members');
       expect(imageAudienceOf('privileged')).toBe('members');
       expect(imageAudienceOf('member')).toBe('members');
     });
