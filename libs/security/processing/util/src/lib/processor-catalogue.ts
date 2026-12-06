@@ -67,6 +67,8 @@ const byIntegration = (key: string) => (config: AppConfig) => config?.integratio
 const byFeatureBlock = (blockId: string) => (config: AppConfig) =>
   config?.enabledFeatures === undefined || config.enabledFeatures.includes(blockId);
 
+// OSV.dev (`checkFunctionPackages`, spec 1.199) receives package names and versions only, so it is not a processor
+// and has no entry here, only an AOC status row (`AOC_STATUS_SERVICES`, id `osv`).
 export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
   // ── Always-on platform layer ────────────────────────────────────────────────────────
   {

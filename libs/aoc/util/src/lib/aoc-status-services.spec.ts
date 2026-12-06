@@ -73,6 +73,11 @@ describe('AOC_STATUS_SERVICES', () => {
     for (const s of AOC_STATUS_SERVICES) expect(s.statusUrl, s.id).toMatch(/^(https:\/\/.+)?$/);
   });
 
+  it('lists OSV.dev as a link-only row without a status page, shown with the aoc block', () => {
+    expect(AOC_STATUS_SERVICES.find((s) => s.id === 'osv')?.featureBlocks).toEqual(['aoc']);
+    expect(service('osv')).toMatchObject({ source: 'none', statusUrl: '' });
+  });
+
   it('names at least one feature block per service', () => {
     for (const s of AOC_STATUS_SERVICES) expect(s.featureBlocks.length, s.id).toBeGreaterThan(0);
   });

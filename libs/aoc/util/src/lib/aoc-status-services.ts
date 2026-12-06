@@ -148,6 +148,9 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   linkOnly('stripe', 'Stripe', 'https://status.stripe.com', ['auth']),
   linkOnly('googleAnalytics', 'Google Analytics', '', ['consent']),
   linkOnly('gemini', 'Gemini', 'https://aistudio.google.com/status', ['cms', 'finance', 'contracts', 'business']),
+  // OSV.dev (spec 1.199, checkFunctionPackages): publishes no status page (checked osv.dev 2026-12-06). It receives package
+  // names and versions only, so it is no processor and has no PROCESSOR_CATALOGUE entry; shown on the operator's AOC page.
+  linkOnly('osv', 'OSV.dev', '', ['aoc']),
   linkOnly('swisstopo', 'swisstopo', 'https://docs.geo.admin.ch/page/status-page.html', ['geo', 'subject']),
   linkOnly('openStreetMap', 'OpenStreetMap', '', ['geo']),
   linkOnly('what3words', 'what3words', '', ['geo']),
