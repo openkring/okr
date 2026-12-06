@@ -120,6 +120,16 @@
         "desc": "Fügt eine neue Zeile ein. Auf dem Handy und dem Tablet sendet Enter die Nachricht nicht."
       }
     },
+    "enter": {
+      "title": "Enter und Umschalt+Enter",
+      "intro": "Was die Enter-Taste macht, hängt von deinem Gerät ab – nicht vom Chat. In allen Chats, Threads und Kommentaren gilt dieselbe Regel, egal ob du die App im Browser oder als installierte App nutzt.",
+      "thisDeviceSends": "Auf diesem Gerät sendet Enter die Nachricht.",
+      "thisDeviceNewline": "Auf diesem Gerät fügt Enter eine neue Zeile ein.",
+      "computer": "Am Computer mit Maus oder Trackpad sendet Enter die Nachricht sofort. Für eine neue Zeile hältst du die Umschalttaste (⇧) gedrückt und drückst Enter. Das gilt auch für Laptops mit Touchscreen.",
+      "touch": "Auf dem Handy und dem Tablet fügt Enter eine neue Zeile ein. Die Nachricht geht erst weg, wenn du den Senden-Button unten rechts antippst. So schickst du nichts aus Versehen ab.",
+      "mention": "Am Computer: Ist beim Schreiben die @-Liste geöffnet, wählt Enter zuerst den markierten Namen aus. Drücke danach noch einmal Enter, um die Nachricht zu senden.",
+      "tip": "Wie bei WhatsApp und Signal: Am Computer sendet Enter, auf dem Handy nicht."
+    },
     "chats": {
       "title": "Chat-Arten",
       "group": "Gruppen-Chat — gehört zu einer Gruppe und wird automatisch angelegt. Die Mitglieder der Gruppe sind dabei.",

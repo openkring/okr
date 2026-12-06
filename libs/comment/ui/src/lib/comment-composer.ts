@@ -1,9 +1,10 @@
 import { Component, CUSTOM_ELEMENTS_SCHEMA, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { IonButton, IonIcon, IonTextarea, Platform } from '@ionic/angular';
+import { IonButton, IonIcon, IonTextarea } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ButtonCopy, ButtonCopyI18n } from '@okr/shared-ui';
+import { isEnterToSendDevice } from '@okr/shared-util-angular';
 
 import { CommentListI18n, isImageFile } from '@okr/comment-util';
 
@@ -251,7 +252,6 @@ import { CommentListI18n, isImageFile } from '@okr/comment-util';
 })
 export class CommentComposer {
   private readonly hostElement = inject(ElementRef);
-  private readonly platform = inject(Platform);
 
   // inputs
   public readonly i18n = input.required<CommentListI18n>();
@@ -276,11 +276,8 @@ export class CommentComposer {
   /** ButtonCopy resolves its own generic confirmation when none is supplied. */
   protected readonly buttonCopyI18n = computed<ButtonCopyI18n>(() => ({}));
 
-  /**
-   * Enter only sends where a physical keyboard is the norm. On a touch device the Return key of
-   * the on-screen keyboard is the only way to type a line break, so it must stay a line break.
-   */
-  protected readonly sendsOnEnter = this.platform.is('desktop');
+  /** Same rule as the chat composer: Enter sends where a mouse or trackpad is the primary pointer. */
+  protected readonly sendsOnEnter = isEnterToSendDevice();
 
   protected readonly canSend = computed(() =>
     (this.text().trim().length > 0 || this.pendingFiles().length > 0) && !this.isBusy());

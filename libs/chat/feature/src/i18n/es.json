@@ -120,6 +120,16 @@
         "desc": "Inserta una nueva línea. En el móvil y en la tableta, Intro no envía el mensaje."
       }
     },
+    "enter": {
+      "title": "Intro y Mayús+Intro",
+      "intro": "Lo que hace la tecla Intro depende de tu dispositivo, no del chat. La misma regla vale en todos los chats, hilos y comentarios, tanto si usas la app en el navegador como instalada.",
+      "thisDeviceSends": "En este dispositivo, Intro envía el mensaje.",
+      "thisDeviceNewline": "En este dispositivo, Intro añade una nueva línea.",
+      "computer": "En un ordenador con ratón o trackpad, Intro envía el mensaje al instante. Para una nueva línea, mantén pulsada la tecla Mayús (⇧) y pulsa Intro. Esto también vale para portátiles con pantalla táctil.",
+      "touch": "En el móvil y la tableta, Intro añade una nueva línea. El mensaje solo se envía cuando tocas el botón de enviar abajo a la derecha. Así no envías nada por error.",
+      "mention": "En el ordenador: si la lista @ está abierta mientras escribes, Intro elige primero el nombre resaltado. Pulsa Intro otra vez para enviar el mensaje.",
+      "tip": "Igual que en WhatsApp y Signal: en el ordenador Intro envía, en el móvil no."
+    },
     "chats": {
       "title": "Tipos de chat",
       "group": "Chat de grupo — pertenece a un grupo y se crea automáticamente. Los miembros del grupo están en él.",

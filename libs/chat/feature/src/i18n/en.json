@@ -120,6 +120,16 @@
         "desc": "Inserts a new line. On phones and tablets Enter does not send the message."
       }
     },
+    "enter": {
+      "title": "Enter and Shift+Enter",
+      "intro": "What the Enter key does depends on your device, not on the chat. The same rule applies in every chat, thread and comment, whether you use the app in the browser or installed.",
+      "thisDeviceSends": "On this device, Enter sends the message.",
+      "thisDeviceNewline": "On this device, Enter adds a new line.",
+      "computer": "On a computer with a mouse or trackpad, Enter sends the message right away. For a new line, hold Shift (⇧) and press Enter. This also applies to laptops with a touchscreen.",
+      "touch": "On phones and tablets, Enter adds a new line. The message is only sent when you tap the send button at the bottom right, so nothing goes out by accident.",
+      "mention": "On a computer: if the @ list is open while you type, Enter first picks the highlighted name. Press Enter once more to send the message.",
+      "tip": "Just like WhatsApp and Signal: on a computer Enter sends, on a phone it doesn't."
+    },
     "chats": {
       "title": "Types of chat",
       "group": "Group chat — belongs to a group and is created automatically. The group's members are in it.",

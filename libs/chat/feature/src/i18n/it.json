@@ -120,6 +120,16 @@
         "desc": "Inserisce una nuova riga. Su telefono e tablet Invio non invia il messaggio."
       }
     },
+    "enter": {
+      "title": "Invio e Maiusc+Invio",
+      "intro": "Ciò che fa il tasto Invio dipende dal tuo dispositivo, non dalla chat. La stessa regola vale in tutte le chat, i thread e i commenti, sia che tu usi l'app nel browser sia installata.",
+      "thisDeviceSends": "Su questo dispositivo Invio invia il messaggio.",
+      "thisDeviceNewline": "Su questo dispositivo Invio aggiunge una nuova riga.",
+      "computer": "Su un computer con mouse o trackpad, Invio invia subito il messaggio. Per andare a capo tieni premuto Maiusc (⇧) e premi Invio. Vale anche per i portatili con touchscreen.",
+      "touch": "Su telefono e tablet Invio aggiunge una nuova riga. Il messaggio parte solo quando tocchi il pulsante di invio in basso a destra. Così non invii nulla per sbaglio.",
+      "mention": "Sul computer: se mentre scrivi è aperto l'elenco @, Invio sceglie prima il nome evidenziato. Premi di nuovo Invio per inviare il messaggio.",
+      "tip": "Come in WhatsApp e Signal: sul computer Invio invia, sul telefono no."
+    },
     "chats": {
       "title": "Tipi di chat",
       "group": "Chat di gruppo — appartiene a un gruppo e viene creata automaticamente. I membri del gruppo ne fanno parte.",

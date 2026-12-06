@@ -1,10 +1,10 @@
 import { Component, DestroyRef, InjectionToken, afterNextRender, computed, effect, inject, input, output, signal, viewChild, ElementRef, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import {  IonTextarea, IonButton, IonIcon, ActionSheetController, ActionSheetOptions, ModalController, Platform } from '@ionic/angular';
+import {  IonTextarea, IonButton, IonIcon, ActionSheetController, ActionSheetOptions, ModalController } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { createActionSheetButton, createActionSheetOptions, QuickEntryService } from '@okr/shared-util-angular';
+import { createActionSheetButton, createActionSheetOptions, isEnterToSendDevice, QuickEntryService } from '@okr/shared-util-angular';
 import { APP_STORE_MIN } from '@okr/shared-data-access';
 import { ButtonCopy, DateTimeSelectModal } from '@okr/shared-ui';
 import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
@@ -380,17 +380,16 @@ export class MatrixMessageInput {
   private appStore = inject(APP_STORE_MIN);
   private modalController = inject(ModalController);
   private quickEntryService = inject(QuickEntryService);
-  private platform = inject(Platform);
   private readonly pickLocationName = inject(CHAT_LOCATION_PICKER, { optional: true });
   private isSettingQuickEntryValue = false;
   private mentions = signal<MentionRef[]>([]);
 
   /**
-   * Enter only sends where a physical keyboard is the norm. On a touch device the Return key of
-   * the on-screen keyboard is the only way to type a line break, so it must stay a line break —
-   * the send button sends. Matches WhatsApp/Signal/Telegram/Slack on mobile.
+   * Enter sends where a mouse or trackpad is the primary pointer (touchscreen laptops included);
+   * on phones and tablets Enter stays a line break and the send button sends. Like WhatsApp and
+   * Signal. See isEnterToSendDevice.
    */
-  protected readonly sendsOnEnter = this.platform.is('desktop');
+  protected readonly sendsOnEnter = isEnterToSendDevice();
 
   protected mentionQuery = signal<{ start: number; query: string } | null>(null);
   /** The token Escape dismissed, so a caret-move recompute doesn't immediately reopen it. */

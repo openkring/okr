@@ -1,7 +1,8 @@
 import { Component, inject } from '@angular/core';
-import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonItem, IonLabel, Platform } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonItem, IonLabel } from '@ionic/angular';
 
 import { Header } from '@okr/shared-ui';
+import { isEnterToSendDevice } from '@okr/shared-util-angular';
 
 import { MatrixChatStore } from './matrix-chat.store';
 
@@ -88,6 +89,31 @@ import { MatrixChatStore } from './matrix-chat.store';
 
       <ion-card>
         <ion-card-header>
+          <ion-card-title>{{ store.i18n.help_enter_title() }}</ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          <ion-item lines="none"><ion-label class="ion-text-wrap">{{ store.i18n.help_enter_intro() }}</ion-label></ion-item>
+          <ion-item lines="none">
+            <ion-label class="ion-text-wrap"><strong>{{ sendsOnEnter ? store.i18n.help_enter_thisDeviceSends() : store.i18n.help_enter_thisDeviceNewline() }}</strong></ion-label>
+          </ion-item>
+          <ion-item lines="none">
+            <span slot="start" class="shortcut-token">{{ store.i18n.help_shortcut_newline_token() }}</span>
+            <ion-label class="ion-text-wrap">{{ store.i18n.help_enter_computer() }}</ion-label>
+          </ion-item>
+          <ion-item lines="none">
+            <span slot="start" class="shortcut-token">{{ store.i18n.help_shortcut_sendMobile_token() }}</span>
+            <ion-label class="ion-text-wrap">{{ store.i18n.help_enter_touch() }}</ion-label>
+          </ion-item>
+          <ion-item lines="none">
+            <span slot="start" class="shortcut-token">{{ store.i18n.help_shortcut_mention_token() }}</span>
+            <ion-label class="ion-text-wrap">{{ store.i18n.help_enter_mention() }}</ion-label>
+          </ion-item>
+          <ion-item lines="none"><ion-label class="ion-text-wrap">{{ store.i18n.help_enter_tip() }}</ion-label></ion-item>
+        </ion-card-content>
+      </ion-card>
+
+      <ion-card>
+        <ion-card-header>
           <ion-card-title>{{ store.i18n.help_chats_title() }}</ion-card-title>
         </ion-card-header>
         <ion-card-content>
@@ -104,6 +130,6 @@ import { MatrixChatStore } from './matrix-chat.store';
 })
 export class ChatHelpModal {
   protected readonly store = inject(MatrixChatStore);
-  /** Mirrors MatrixMessageInput.sendsOnEnter — the help must describe the device it is read on. */
-  protected readonly sendsOnEnter = inject(Platform).is('desktop');
+  /** Same rule as MatrixMessageInput.sendsOnEnter — the help must describe the device it is read on. */
+  protected readonly sendsOnEnter = isEnterToSendDevice();
 }

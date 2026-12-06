@@ -97,3 +97,19 @@ export function isRunningInstalled(): boolean {
     (navigator as { standalone?: boolean }).standalone,
   ));
 }
+
+/**
+ * Does Enter send a chat message or comment here (Shift+Enter = new line), or is it a plain line
+ * break with only the send button sending? Decided by the PRIMARY pointer: a mouse or trackpad
+ * (`pointer: fine`) means a physical keyboard is at hand, so Enter sends — also on a laptop that
+ * additionally has a touchscreen. Phones and tablets (`pointer: coarse`) keep Enter as a line
+ * break, because the on-screen Return key is the only way to type one. Same in a browser tab, an
+ * installed PWA and the native app. Until 2026-12 this used Ionic's `platform.is('desktop')`,
+ * which reads `any-pointer: coarse`, so any touchscreen laptop counted as a phone.
+ */
+export function isEnterToSendDevice(
+  matches: ((query: string) => boolean) | null =
+    typeof window !== 'undefined' && window.matchMedia ? (q) => window.matchMedia(q).matches : null,
+): boolean {
+  return matches?.('(pointer: fine)') ?? false;
+}

@@ -4,7 +4,7 @@ const isNativeMock = vi.hoisted(() => vi.fn(() => false));
 const platformMock = vi.hoisted(() => vi.fn(() => 'web'));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: isNativeMock, getPlatform: platformMock } }));
 
-const { ensureNativeMapTransparency, unregisterServiceWorkersOnNative } = await import('./platform.util');
+const { ensureNativeMapTransparency, isEnterToSendDevice, unregisterServiceWorkersOnNative } = await import('./platform.util');
 
 function stubRegistrations(count: number) {
   const unregister = vi.fn().mockResolvedValue(true);
@@ -63,5 +63,27 @@ describe('ensureNativeMapTransparency', () => {
     platformMock.mockReturnValue('ios');
     ensureNativeMapTransparency();
     expect(styleEl()).toBeNull();
+  });
+});
+
+describe('isEnterToSendDevice', () => {
+  const device = (fine: boolean) => (q: string) => q === '(pointer: fine)' && fine;
+
+  it('sends on Enter when the primary pointer is a mouse or trackpad', () => {
+    expect(isEnterToSendDevice(device(true))).toBe(true);
+  });
+
+  // A touchscreen laptop also matches any-pointer:coarse, but its primary pointer stays fine.
+  it('ignores a secondary touchscreen', () => {
+    const touchLaptop = (q: string) => q === '(pointer: fine)' || q === '(any-pointer: coarse)';
+    expect(isEnterToSendDevice(touchLaptop)).toBe(true);
+  });
+
+  it('keeps Enter a line break on phones and tablets', () => {
+    expect(isEnterToSendDevice(device(false))).toBe(false);
+  });
+
+  it('keeps Enter a line break without matchMedia (SSR)', () => {
+    expect(isEnterToSendDevice(null)).toBe(false);
   });
 });

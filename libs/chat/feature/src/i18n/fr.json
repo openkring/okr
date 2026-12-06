@@ -120,6 +120,16 @@
         "desc": "Insère une nouvelle ligne. Sur téléphone et tablette, Entrée n'envoie pas le message."
       }
     },
+    "enter": {
+      "title": "Entrée et Maj+Entrée",
+      "intro": "Ce que fait la touche Entrée dépend de ton appareil, pas du chat. La même règle vaut dans tous les chats, fils de discussion et commentaires, que tu utilises l'app dans le navigateur ou installée.",
+      "thisDeviceSends": "Sur cet appareil, Entrée envoie le message.",
+      "thisDeviceNewline": "Sur cet appareil, Entrée ajoute une nouvelle ligne.",
+      "computer": "Sur un ordinateur avec souris ou pavé tactile, Entrée envoie le message aussitôt. Pour une nouvelle ligne, maintiens la touche Maj (⇧) enfoncée et appuie sur Entrée. Cela vaut aussi pour les ordinateurs portables à écran tactile.",
+      "touch": "Sur téléphone et tablette, Entrée ajoute une nouvelle ligne. Le message ne part que lorsque tu touches le bouton d'envoi en bas à droite. Ainsi, rien ne part par erreur.",
+      "mention": "Sur ordinateur : si la liste @ est ouverte pendant que tu écris, Entrée choisit d'abord le nom en surbrillance. Appuie encore une fois sur Entrée pour envoyer le message.",
+      "tip": "Comme sur WhatsApp et Signal : sur ordinateur, Entrée envoie, sur téléphone non."
+    },
     "chats": {
       "title": "Types de chat",
       "group": "Chat de groupe — appartient à un groupe et est créé automatiquement. Les membres du groupe y participent.",
