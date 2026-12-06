@@ -3,9 +3,11 @@ import { AlertController, IonButton, IonContent, IonItem, IonLabel, IonList, Ion
 
 import { articleIsPublic, articlesMatching, newsArticleUrl, type ArticleEditorI18n, type MailEditorContext } from '@okr/cms-section-util';
 import { articleCover, type ArticleSection, type WebsiteModel } from '@okr/shared-models';
-import { PrettyDatePipe, ThumbnailUrlPipe } from '@okr/shared-pipes';
+import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { PrettyDatePipe } from '@okr/shared-pipes';
 import { Header, ImgDirective } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
+import { IMGIX_THUMBNAIL_PARAMS, toImgixImageUrl } from '@okr/shared-util-core';
 
 /** What the picker answers (role `confirm`): the article and how it goes in; `url` is the page of a teaser. */
 export interface MailArticleChoice {
@@ -24,7 +26,7 @@ export interface MailArticleChoice {
 @Component({
   selector: 'okr-mail-article-pick-modal',
   standalone: true,
-  imports: [Header, IonContent, IonSearchbar, IonList, IonItem, IonLabel, IonThumbnail, IonButton, IonSpinner, ImgDirective, PrettyDatePipe, ThumbnailUrlPipe],
+  imports: [Header, IonContent, IonSearchbar, IonList, IonItem, IonLabel, IonThumbnail, IonButton, IonSpinner, ImgDirective, PrettyDatePipe],
   styles: [`
     ion-thumbnail { --size: 56px; --border-radius: 6px; }
     .none { width: 56px; height: 56px; border-radius: 6px; background: var(--ion-color-light-shade); }
@@ -55,7 +57,7 @@ export interface MailArticleChoice {
               @for (row of rows(); track row.article.okey) {
                 <ion-item>
                   @if (row.cover; as cover) {
-                    <ion-thumbnail slot="start"><img okrImg [src]="cover | thumbnailUrl" alt="" /></ion-thumbnail>
+                    <ion-thumbnail slot="start"><img okrImg [src]="cover" alt="" /></ion-thumbnail>
                   } @else {
                     <div slot="start" class="none"></div>
                   }
@@ -80,6 +82,8 @@ export interface MailArticleChoice {
 })
 export class MailArticlePickModal implements OnInit {
   private readonly modalController = inject(ModalController);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
+  private readonly imgixBaseUrl = inject(ENV).services.imgixBaseUrl;
   private readonly alertController = inject(AlertController);
 
   public readonly i18n = input.required<ArticleEditorI18n>();
@@ -91,7 +95,8 @@ export class MailArticlePickModal implements OnInit {
   protected readonly query = signal('');
 
   protected readonly rows = computed(() => articlesMatching(this.articles(), this.query()).map((article) => {
-    const cover = articleCover(article)?.url;
+    // an avatar:/icon: cover is resolved first (spec 1.200); a bundled data: icon is shown as is
+    const cover = toImgixImageUrl(resolveImageUrl(this.imageRefResolver, articleCover(article)?.url), this.imgixBaseUrl, IMGIX_THUMBNAIL_PARAMS);
     return {
       article,
       title: article.title?.trim() || this.i18n().article_editor_mail_insert_untitled(),

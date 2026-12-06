@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ARTICLE_SECTION_SHAPE, ImageActionType, ImageType, ViewPosition, type ArticleSection, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
+  ARTICLE_SECTION_SHAPE, ImageActionType, ImageType, ViewPosition, type ArticleSection, type ColumnsBlock, type GalleryBlock, type ImageBlock, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
 } from '@okr/shared-models';
 
-import { articleIsPublic, articlesMatching, articlesToInsert, articleSlug, insertArticleBlocks, mailArticle, mailBlocksFromArticle, newsArticleUrl, teaserBlocks } from './mail-article.util';
+import { articleIsPublic, articlesMatching, articlesToInsert, articleSlug, insertArticleBlocks, mailArticle, mailBlocksFromArticle, newsArticleUrl, resolveMailImageRefs, teaserBlocks } from './mail-article.util';
 
 const counter = () => { let n = 0; return () => `n${++n}`; };
 function deepFreeze<T>(value: T): T {
@@ -328,5 +328,36 @@ describe('articlesMatching', () => {
     expect(articlesMatching(list, '')).toBe(list);
     expect(articlesMatching(list, undefined as unknown as string)).toBe(list);
     expect(articlesMatching([null as unknown as ArticleSection], 'a')).toEqual([]);
+  });
+});
+
+describe('resolveMailImageRefs (1.200)', () => {
+  const resolve = (url: string): string =>
+    url === 'avatar:person.p1' ? 'tenant/scs/person/p1/avatar/a.jpg'
+      : url === 'icon:star' ? 'data:image/svg+xml;base64,AAAA'
+        : url === 'icon:boat' ? 'https://bkaiser.imgix.net/logo/icons/boat.svg' : url;
+
+  it('resolves references in image, gallery and column blocks to addresses a mail can show', () => {
+    const blocks = deepFreeze([
+      { id: 'i', type: 'image', image: image('avatar:person.p1') },
+      { id: 'g', type: 'gallery', images: [image('icon:boat'), image('tenant/scs/a.jpg')] },
+      { id: 'c', type: 'columns', columns: [{ size: 12, blocks: [{ id: 'ci', type: 'image', image: image('avatar:person.p1') }] }] },
+      { id: 't', type: 'text', html: '<p>x</p>' },
+    ]) as unknown as MailBlock[];
+    const [single, gallery, columns] = resolveMailImageRefs(blocks, resolve) as unknown as [ImageBlock, GalleryBlock, ColumnsBlock];
+    expect(single.image.url).toBe('tenant/scs/person/p1/avatar/a.jpg');
+    expect(gallery.images.map((i) => i.url)).toEqual(['https://bkaiser.imgix.net/logo/icons/boat.svg', 'tenant/scs/a.jpg']);
+    expect((columns.columns[0].blocks[0] as ImageBlock).image.url).toBe('tenant/scs/person/p1/avatar/a.jpg');
+    expect(resolveMailImageRefs(blocks, resolve)[3]).toBe(blocks[3]);
+  });
+
+  it('empties a reference that resolves to no mail address (a bundled data: icon), so the editor asks for a picture', () => {
+    const out = resolveMailImageRefs([{ id: 'i', type: 'image', image: image('icon:star') }] as unknown as MailBlock[], resolve);
+    expect((out[0] as unknown as { image: { url: string } }).image.url).toBe('');
+  });
+
+  it('leaves plain paths untouched and does not change its input', () => {
+    const blocks = deepFreeze([{ id: 'i', type: 'image', image: image('tenant/scs/a.jpg') }]) as unknown as MailBlock[];
+    expect(resolveMailImageRefs(blocks, resolve)).toEqual(blocks);
   });
 });

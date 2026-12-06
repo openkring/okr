@@ -1,8 +1,8 @@
 import {
   ARTICLE_SECTION_SHAPE, articleBlocksOf, articleCover, blocksFromClassic, withClassicFields,
-  type ArticleLike, type ArticleSection, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
+  type ArticleLike, type ArticleSection, type ColumnContentBlock, type ImageConfig, type MailBlock, type SectionModel, type UserModel, type WebsiteModel,
 } from '@okr/shared-models';
-import { belongsToTenant, hasRole, shortenText } from '@okr/shared-util-core';
+import { belongsToTenant, hasRole, isImageRef, isMailPictureSource, shortenText } from '@okr/shared-util-core';
 
 import { hasImageUrl, isObject, type Loose } from './article-block.util';
 import { findBlock, type NewId } from './article-editor.util';
@@ -60,6 +60,31 @@ export function teaserBlocks(section: ArticleSection, url: string, labels: { mor
   if (text) blocks.push(textBlock(newId(), text));
   blocks.push({ id: newId(), type: 'button', cta: { label: labels.more, url, style: 'primary' } });
   return blocks;
+}
+
+/**
+ * The blocks with every image reference (`avatar:…`, `icon:…`, spec 1.200) replaced by what `resolve` makes of it: a mail is a snapshot,
+ * like the website, and the server sends only addresses it can show. A reference that resolves to none (a bundled icon's `data:` url)
+ * becomes '', so the editor asks for another picture. `resolve` is the app's IMAGE_REF_RESOLVER; pure otherwise, the input is not changed.
+ */
+export function resolveMailImageRefs(blocks: MailBlock[], resolve: (url: string) => string): MailBlock[] {
+  const resolved = (image: ImageConfig): ImageConfig => {
+    if (!isImageRef(image?.url)) return image;
+    const url = resolve(image.url);
+    return { ...image, url: isMailPictureSource(url) ? url : '' };
+  };
+  const inBlock = <T extends MailBlock | ColumnContentBlock>(block: T): T => {
+    if (typeof block !== 'object' || block === null) return block;
+    switch (block.type) {
+      case 'image': return { ...block, image: resolved(block.image) };
+      case 'gallery': return Array.isArray(block.images) ? { ...block, images: block.images.map(resolved) } : block;
+      case 'columns': return Array.isArray(block.columns)
+        ? { ...block, columns: block.columns.map((column) => ({ ...column, blocks: (Array.isArray(column.blocks) ? column.blocks : []).map(inBlock) })) }
+        : block;
+      default: return block;
+    }
+  };
+  return (Array.isArray(blocks) ? blocks : []).map(inBlock);
 }
 
 /**

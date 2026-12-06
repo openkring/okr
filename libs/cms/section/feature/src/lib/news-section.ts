@@ -4,10 +4,10 @@ import { Router } from '@angular/router';
 import { ActionSheetController, ActionSheetOptions, IonCard, IonCardContent, IonItem, IonLabel, IonList, IonThumbnail } from '@ionic/angular';
 
 import { EmptyList, MoreButton, OptionalCardHeader, Spinner } from '@okr/shared-ui';
-import { debugMessage, hasRole, shortenText } from '@okr/shared-util-core';
+import { debugMessage, hasRole, IMGIX_THUMBNAIL_PARAMS, shortenText, toImgixImageUrl } from '@okr/shared-util-core';
 import { createActionSheetButton, createActionSheetOptions, isBrowser } from '@okr/shared-util-angular';
 import { ArticleSection, IMAGE_STYLE_SHAPE, ImageConfig, NewsConfig, SectionModel, articleCover, withClassicFields } from '@okr/shared-models';
-import { ThumbnailUrlPipe } from '@okr/shared-pipes';
+import { IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
 import { isAppMoreUrl, openMoreLink } from '@okr/cms-article-feature';
 import { articleSubTitleLine, getSectionIntro } from '@okr/cms-section-util';
 
@@ -26,7 +26,6 @@ import { NewsStore } from './news-section.store';
   imports: [
     OptionalCardHeader, Spinner, EmptyList,
     IonCard, IonCardContent, MoreButton, IonList, IonItem, IonLabel, IonThumbnail,
-    ThumbnailUrlPipe,
   ],
   template: `
     @if (isLoading()) {
@@ -44,7 +43,7 @@ import { NewsStore } from './news-section.store';
                   @let cover = articleImage(article);
                   @if (cover?.url) {
                     <ion-thumbnail slot="start">
-                      <img [src]="cover.url | thumbnailUrl"
+                      <img [src]="coverUrl(cover)"
                            [alt]="cover.altText || article.title" />
                     </ion-thumbnail>
                   }
@@ -78,6 +77,7 @@ export class NewsSectionComponent implements OnInit {
   private readonly platformId = inject(PLATFORM_ID);
   private router = inject(Router);
   private actionSheetController = inject(ActionSheetController);
+  private readonly imageRefResolver = inject(IMAGE_REF_RESOLVER, { optional: true });
 
   public section = input<SectionModel>();
   public editMode = input<boolean>(false);
@@ -117,6 +117,11 @@ export class NewsSectionComponent implements OnInit {
   /** the picture of the teaser: the cover of an article with blocks (spec 1.173), else its first image */
   protected articleImage(article: ArticleSection): ImageConfig | undefined {
     return articleCover(article);
+  }
+
+  /** the thumbnail of a cover; an avatar:/icon: reference is resolved first (spec 1.200) */
+  protected coverUrl(cover: ImageConfig): string {
+    return toImgixImageUrl(resolveImageUrl(this.imageRefResolver, cover.url), this.imgixBaseUrl, IMGIX_THUMBNAIL_PARAMS);
   }
 
   protected subTitleLine(article: ArticleSection): string {
