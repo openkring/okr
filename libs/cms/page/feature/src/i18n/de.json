@@ -477,5 +477,24 @@
     "link": "Verlinken",
     "copy": "Kopieren",
     "copySuffix": " (Kopie)"
+  },
+  "placement": {
+    "title": "Menüeintrag",
+    "target": {
+      "label": "Ort",
+      "app": "App",
+      "website": "Website",
+      "none": "kein Menüeintrag"
+    },
+    "parent": {
+      "label": "Unter"
+    },
+    "label": {
+      "label": "Bezeichnung"
+    },
+    "note": "Der Eintrag wird deaktiviert angelegt. Du schaltest ihn in der Sitemap ein, sobald die Seite fertig ist. Wer die Adresse kennt, kann die Seite trotzdem öffnen.",
+    "mainMenu": "Hauptmenü",
+    "webTop": "Oberste Ebene",
+    "cancelled": "Die Seite ist gespeichert, aber ohne Menüeintrag."
   }
 }

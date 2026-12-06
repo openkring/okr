@@ -12,3 +12,4 @@ export * from './lib/menu-popover-fit.util';
 export * from './lib/menu-static.util';
 export * from './lib/menu-search.util';
 export * from './lib/menu-reorder.util';
+export * from './lib/menu-placement.util';

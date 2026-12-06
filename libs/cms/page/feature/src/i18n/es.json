@@ -477,5 +477,24 @@
     "link": "Enlazar",
     "copy": "Copiar",
     "copySuffix": " (copia)"
+  },
+  "placement": {
+    "title": "Entrada de menú",
+    "target": {
+      "label": "Ubicación",
+      "app": "App",
+      "website": "Sitio web",
+      "none": "sin entrada de menú"
+    },
+    "parent": {
+      "label": "Debajo de"
+    },
+    "label": {
+      "label": "Etiqueta"
+    },
+    "note": "La entrada se crea desactivada. La activas en el mapa del sitio en cuanto la página esté lista. Quien conozca la dirección puede abrir la página de todos modos.",
+    "mainMenu": "Menú principal",
+    "webTop": "Nivel superior",
+    "cancelled": "La página está guardada, pero sin entrada de menú."
   }
 }

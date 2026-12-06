@@ -27,6 +27,8 @@
     { "path": "../../section/data-access/tsconfig.lib.json" },
     { "path": "../../section/feature/tsconfig.lib.json" },
     { "path": "../../section/util/tsconfig.lib.json" },
+    { "path": "../../website/data-access/tsconfig.lib.json" },
+    { "path": "../../website/util/tsconfig.lib.json" },
     { "path": "../../../content/document/data-access/tsconfig.lib.json" },
     { "path": "../../../content/document/feature/tsconfig.lib.json" },
     { "path": "../../../content/document/util/tsconfig.lib.json" },

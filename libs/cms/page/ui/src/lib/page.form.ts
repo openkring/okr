@@ -1,6 +1,6 @@
-import { Component, computed, effect, input, model, output } from '@angular/core';
+import { Component, computed, effect, input, model, output, signal, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonItem, IonLabel, IonRow } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
 import { CaseInsensitiveWordMask } from '@okr/shared-config';
 import { CategoryListModel, PageModel, RoleName, UserModel } from '@okr/shared-models';
@@ -9,14 +9,14 @@ import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 import { DEFAULT_BLOG_TYPE, DEFAULT_CONTENT_STATE, DEFAULT_KEY, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_PAGE_TYPE, DEFAULT_TAGS, DEFAULT_TITLE, DESCRIPTION_LENGTH, NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
 
-import { PAGE_ABSTRACT_LENGTH, PageI18n, pageValidations } from '@okr/cms-page-util';
+import { PAGE_ABSTRACT_LENGTH, PageI18n, PageMenuPlacement, PageMenuTarget, pagePlacementValidations, pageValidations, PlacementParentOption } from '@okr/cms-page-util';
 
 @Component({
   selector: 'okr-page-form',
   standalone: true,
   imports: [
     Chips, TextareaInput, TextInput, ImageUrlInput, StringList, ButtonCopy, ErrorNote, CategorySelect, StringSelect,
-    IonLabel, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonItem, IonGrid, IonRow, IonCol
+    IonLabel, IonNote, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonItem, IonGrid, IonRow, IonCol
   ],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
   template: `
@@ -93,6 +93,38 @@ import { PAGE_ABSTRACT_LENGTH, PageI18n, pageValidations } from '@okr/cms-page-u
         </ion-card-content>
       </ion-card>
 
+      <!-- menu entry of a new page (spec 1.203 §5.5) -->
+      @if(isNew()) {
+        <ion-card>
+          <ion-card-header>
+            <ion-card-title>{{ i18n().placement_title() }}</ion-card-title>
+          </ion-card-header>
+          <ion-card-content class="ion-no-padding">
+            <ion-grid>
+              <ion-row>
+                <ion-col size="12" size-md="6">
+                  <okr-string-select [i18n]="placementTargetI18n()" [selectedString]="placementTarget()" (selectedStringChange)="onPlacementTargetChange($event)" [stringList]="placementTargets()" [labels]="placementTargetLabels()" [readOnly]="isReadOnly()" />
+                </ion-col>
+                @if(placementTarget() !== 'none') {
+                  <ion-col size="12" size-md="6">
+                    <okr-string-select [i18n]="placementParentI18n()" [selectedString]="placementParentId()" (selectedStringChange)="onPlacementChange('parentId', $event)" [stringList]="placementParentIds()" [labels]="placementParentPaths()" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="parentIdErrors()" />
+                  </ion-col>
+                  <ion-col size="12">
+                    <okr-text-input [i18n]="placementLabelI18n()" [value]="placementLabel()" (valueChange)="onPlacementLabelChange($event)" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                  <ion-col size="12">
+                    <ion-item lines="none">
+                      <ion-note>{{ i18n().placement_note() }}</ion-note>
+                    </ion-item>
+                  </ion-col>
+                }
+              </ion-row>
+            </ion-grid>
+          </ion-card-content>
+        </ion-card>
+      }
+
       <!-- sections -->
       <okr-strings
           [strings]="sections()"
@@ -139,6 +171,12 @@ export class PageForm {
   /** Rich labels (title/subtitle, type/key) of the page's sections, by section key. */
   public readonly sectionLabels = input<Record<string, StringListLabel>>({});
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
+  /** «Menüeintrag» of a new page: form-only state, read by the modal on save (spec 1.203 §5.5). */
+  public readonly placement = model<PageMenuPlacement>({ target: 'none', parentId: '', label: '' });
+  /** «Unter» choices for the app menu (main menu and its subs). */
+  public readonly appParentOptions = input<PlacementParentOption[]>([]);
+  /** «Unter» choices for the website; empty = the tenant has no site, so «Website» is not offered. */
+  public readonly webParentOptions = input<PlacementParentOption[]>([]);
 
   // signals
   public dirty = output<boolean>();
@@ -165,6 +203,12 @@ export class PageForm {
   protected bannerUrlErrors = computed(() => this.validationResult().getErrors('bannerUrl'));
   protected bannerAltTextErrors = computed(() => this.validationResult().getErrors('bannerAltText'));
 
+  protected readonly placementForm = form(this.placement, (path) =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    validateVestTree(path, pagePlacementValidations as any));
+  private readonly placementResult = vestErrors(this.placementForm);
+  protected parentIdErrors = computed(() => this.placementResult().getErrors('parentId'));
+
   // fields
   protected okey = computed(() => this.formData().okey ?? DEFAULT_KEY);
   protected sections = computed(() => this.formData().sections ?? []);
@@ -181,10 +225,30 @@ export class PageForm {
   protected tags = computed(() => this.formData().tags ?? DEFAULT_TAGS);
   protected notes = computed(() => this.formData().notes ?? DEFAULT_NOTES);
 
+  // menu entry of a new page
+  protected isNew = computed(() => !this.formData().okey);
+  /** the label follows the page title until the user edits it */
+  private readonly placementLabelEdited = signal(false);
+  protected placementTarget = computed(() => this.placement().target);
+  protected placementParentId = computed(() => this.placement().parentId);
+  protected placementLabel = computed(() => this.placement().label);
+  protected placementTargets = computed((): PageMenuTarget[] =>
+    this.webParentOptions().length > 0 ? ['app', 'website', 'none'] : ['app', 'none']);
+  protected placementTargetLabels = computed(() => this.placementTargets().map(t =>
+    t === 'app' ? this.i18n().placement_target_app() : t === 'website' ? this.i18n().placement_target_website() : this.i18n().placement_target_none()));
+  private readonly placementParents = computed(() =>
+    this.placementTarget() === 'website' ? this.webParentOptions() : this.appParentOptions());
+  protected placementParentIds = computed(() => this.placementParents().map(o => o.id));
+  protected placementParentPaths = computed(() => this.placementParents().map(o => o.path));
+
   // passing constants to template
   protected mask = CaseInsensitiveWordMask;
 
-  constructor() { effect(() => this.valid.emit(this.pageForm().valid())); }
+  constructor() {
+    effect(() => this.valid.emit(this.pageForm().valid() && (!this.isNew() || this.placementForm().valid())));
+    // a cancelled form starts over: the label follows the title again
+    effect(() => { if (!this.showForm()) untracked(() => this.placementLabelEdited.set(false)); });
+  }
 
   protected readonly buttonCopyI18n = computed(() => ({ copy_conf: this.i18n().copy_conf() } as ButtonCopyI18n));
 
@@ -213,6 +277,9 @@ export class PageForm {
   protected notesI18n = computed(() => ({
     name: 'notes', label: this.i18n().notes_label(), placeholder: this.i18n().notes_placeholder()
   } as TextareaInputI18n));
+  protected placementTargetI18n = computed(() => ({ name: 'placementTarget', label: this.i18n().placement_target_label() } as StringSelectI18n));
+  protected placementParentI18n = computed(() => ({ name: 'placementParent', label: this.i18n().placement_parent_label() } as StringSelectI18n));
+  protected placementLabelI18n = computed(() => ({ name: 'placementLabel', label: this.i18n().placement_label_label(), placeholder: '', helper: '' } as TextInputI18n));
   protected blogTypeI18n = computed(() => ({ name: 'blogType', label: this.i18n().blog_type_label() } as StringSelectI18n));
 
   /************************************** actions *********************************************** */
@@ -224,6 +291,27 @@ export class PageForm {
     else {
       this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue }));
     }
+    if ((fieldName === 'title' || fieldName === 'name') && this.isNew() && !this.placementLabelEdited()) {
+      const page = this.formData();
+      this.placement.update(p => ({ ...p, label: page.title || page.name }));
+    }
+  }
+
+  /** Changing «Ort» preselects the first parent of the new target. */
+  protected onPlacementTargetChange(target: string): void {
+    const parents = target === 'website' ? this.webParentOptions() : this.appParentOptions();
+    this.onPlacementChange('target', target);
+    this.onPlacementChange('parentId', parents[0]?.id ?? '');
+  }
+
+  protected onPlacementChange(fieldName: keyof PageMenuPlacement, fieldValue: string): void {
+    this.dirty.emit(true);
+    this.placement.update(p => ({ ...p, [fieldName]: fieldValue }));
+  }
+
+  protected onPlacementLabelChange(label: string): void {
+    this.placementLabelEdited.set(true);
+    this.onPlacementChange('label', label);
   }
 
   /** The meta description is the `meta` entry named «description»; an empty value removes the entry. */

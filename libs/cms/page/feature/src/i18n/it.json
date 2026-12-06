@@ -477,5 +477,24 @@
     "link": "Collega",
     "copy": "Copia",
     "copySuffix": " (copia)"
+  },
+  "placement": {
+    "title": "Voce di menu",
+    "target": {
+      "label": "Posizione",
+      "app": "App",
+      "website": "Sito web",
+      "none": "nessuna voce di menu"
+    },
+    "parent": {
+      "label": "Sotto"
+    },
+    "label": {
+      "label": "Etichetta"
+    },
+    "note": "La voce viene creata disattivata. La attivi nella mappa del sito appena la pagina è pronta. Chi conosce l'indirizzo può comunque aprire la pagina.",
+    "mainMenu": "Menu principale",
+    "webTop": "Livello superiore",
+    "cancelled": "La pagina è salvata, ma senza voce di menu."
   }
 }

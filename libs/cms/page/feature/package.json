@@ -34,6 +34,8 @@
     "@okr/shared-constants": "*",
     "@okr/tenant-feature": "*",
     "@okr/tenant-util": "*",
-    "@okr/content-learning-feature": "*"
+    "@okr/content-learning-feature": "*",
+    "@okr/cms-website-data-access": "*",
+    "@okr/cms-website-util": "*"
   }
 }

@@ -352,7 +352,27 @@ export const _MenuStore = signalStore(
       },
 
       /**
-       * Sitemap switch «Aktiv»: deactivates (`isDisabled: true`) or re-activates a menu entry. A
+       * Appends an existing entry at the end of `toParent` (new-page dialog, spec 1.203 §5.5). Same
+       * confirmation as a move (`confirmMove`); a parent shared with other tenants is forked by
+       * `MenuService.update()`.
+       * @returns false when the admin cancelled (nothing was written); true once the parent is written.
+       */
+      async appendChild(item: MenuItemModel, toParent: MenuItemModel): Promise<boolean> {
+        if (!await this.confirmMove(item, [toParent])) return false;
+        const menuItems = [...(toParent.menuItems ?? []).filter(name => name !== item.name), item.name];
+        store.clearError();
+        try {
+          await store.menuService.update({ ...toParent, menuItems }, store.currentUser());
+          store.menuItemsStore.reload();
+          return true;
+        } catch (error) {
+          store.setError(store.i18n.error_save());
+          throw error;
+        }
+      },
+
+      /**
+       * Sitemap switch «Aktiv»:deactivates (`isDisabled: true`) or re-activates a menu entry. A
        * catalogue-shared document is forked by `MenuService.update()`, so the admin confirms that first.
        * Re-activating writes `isDisabled: false` (`updateModel` merges, so a dropped key would stay;
        * `false` is active everywhere the flag is read).

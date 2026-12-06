@@ -477,5 +477,24 @@
     "link": "Link",
     "copy": "Copy",
     "copySuffix": " (copy)"
+  },
+  "placement": {
+    "title": "Menu entry",
+    "target": {
+      "label": "Location",
+      "app": "App",
+      "website": "Website",
+      "none": "no menu entry"
+    },
+    "parent": {
+      "label": "Under"
+    },
+    "label": {
+      "label": "Label"
+    },
+    "note": "The entry is created deactivated. You switch it on in the sitemap as soon as the page is ready. Anyone who knows the address can still open the page.",
+    "mainMenu": "Main menu",
+    "webTop": "Top level",
+    "cancelled": "The page is saved, but without a menu entry."
   }
 }

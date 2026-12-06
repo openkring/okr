@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AlertController, ModalController } from '@ionic/angular';
+import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { Router } from '@angular/router';
 import { of } from 'rxjs';
 
@@ -11,6 +11,10 @@ import { mockCollection, mockError } from '@okr/shared-feature/testing';
 import { I18nService } from '@okr/shared-i18n';
 import { PageService } from '@okr/cms-page-data-access';
 import { SectionService } from '@okr/cms-section-data-access';
+import { MenuService } from '@okr/cms-menu-data-access';
+import { MenuStore } from '@okr/cms-menu-feature';
+import { WebsiteService } from '@okr/cms-website-data-access';
+import { MenuItemModel, PageModel, WebsiteModel, WebsiteNode } from '@okr/shared-models';
 
 import { PageStore } from './page.store';
 
@@ -38,7 +42,18 @@ function pageServiceMock(list: unknown[] = []) {
   };
 }
 
-function makeStore(pageService = pageServiceMock()): PageStore {
+const mainMenu = (): MenuItemModel => ({ ...new MenuItemModel('p13'), name: 'main_p13', action: 'main', menuItems: ['home'] });
+
+function placementMocks(site?: WebsiteModel, appended = true) {
+  return {
+    menuService: { list: vi.fn(() => of([mainMenu()])), create: vi.fn().mockResolvedValue('menu-id') },
+    menuStore: { appendChild: vi.fn().mockResolvedValue(appended) },
+    websiteService: { read: vi.fn(() => of(site)), saveTree: vi.fn().mockResolvedValue(undefined) },
+    toastController: { create: vi.fn().mockResolvedValue({ present: vi.fn() }) },
+  };
+}
+
+function makeStore(pageService = pageServiceMock(), mocks = placementMocks()): PageStore {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -50,7 +65,11 @@ function makeStore(pageService = pageServiceMock()): PageStore {
       { provide: ModalController, useValue: {} },
       { provide: AlertController, useValue: {} },
       { provide: Router, useValue: {} },
-      { provide: I18nService, useValue: { translateAll: () => i18nProxy } }
+      { provide: I18nService, useValue: { translateAll: () => i18nProxy } },
+      { provide: MenuService, useValue: mocks.menuService },
+      { provide: MenuStore, useValue: mocks.menuStore },
+      { provide: WebsiteService, useValue: mocks.websiteService },
+      { provide: ToastController, useValue: mocks.toastController }
     ]
   });
   return TestBed.inject(PageStore);
@@ -115,3 +134,36 @@ describe('PageStore', () => {
     expect(store.isError()).toBe(true);
   });
 });
+
+describe('PageStore.placeMenuEntry (spec 1.203 §5.5)', () => {
+  const page = (): PageModel => ({ ...new PageModel('p13'), name: 'vorstand', title: 'Vorstand', isPrivate: true });
+
+  it('app: appends to the parent first, then creates the deactivated entry', async () => {
+    const mocks = placementMocks();
+    const store = makeStore(pageServiceMock(), mocks);
+    await store.placeMenuEntry('pk', page(), { target: 'app', parentId: 'main_p13', label: 'Vorstand' });
+    const entry = mocks.menuStore.appendChild.mock.calls[0][0] as MenuItemModel;
+    expect(entry).toMatchObject({ name: 'pk', url: '/private/pk', isDisabled: true });
+    expect(mocks.menuStore.appendChild.mock.calls[0][1].name).toBe('main_p13');
+    expect(mocks.menuService.create).toHaveBeenCalledWith(entry, undefined);
+  });
+
+  it('app: a cancelled confirmation creates no entry and shows a toast', async () => {
+    const mocks = placementMocks(undefined, false);
+    const store = makeStore(pageServiceMock(), mocks);
+    await store.placeMenuEntry('pk', page(), { target: 'app', parentId: 'main_p13', label: 'Vorstand' });
+    expect(mocks.menuService.create).not.toHaveBeenCalled();
+    expect(mocks.toastController.create).toHaveBeenCalled();
+  });
+
+  it('website: appends a hidden page node to the chosen menu', async () => {
+    const menu: WebsiteNode = { id: 'm1', type: 'menu', label: 'Verein', children: [] };
+    const site = { ...new WebsiteModel('p13'), okey: 'p13', nav: [menu] };
+    const mocks = placementMocks(site);
+    const store = makeStore(pageServiceMock(), mocks);
+    await store.placeMenuEntry('pk', page(), { target: 'website', parentId: 'm1', label: 'Vorstand' });
+    const nav = mocks.websiteService.saveTree.mock.calls[0][1].nav as WebsiteNode[];
+    expect(nav[0].children?.[0]).toMatchObject({ type: 'page', pageKey: 'pk', label: 'Vorstand', slug: 'vorstand', hidden: true });
+  });
+});
+

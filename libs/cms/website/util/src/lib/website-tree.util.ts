@@ -1,4 +1,5 @@
-import type { WebsiteNode } from '@okr/shared-models';
+import type { WebsiteModel, WebsiteNode } from '@okr/shared-models';
+import { PLACEMENT_PATH_SEPARATOR, type PlacementParentOption } from '@okr/cms-menu-util';
 
 export { pageKeysInTree, siteWarnings, websiteUrl } from '@okr/cms-website-render';
 export type { WebsiteWarning, WebsiteWarningCode } from '@okr/cms-website-render';
@@ -124,6 +125,29 @@ export function uniqueSlug(nodes: WebsiteNode[], base: string): string {
   let i = 2;
   while (taken.has(`${base}-${i}`)) i++;
   return `${base}-${i}`;
+}
+
+/** A slug for a new page of `site`, derived from `name` and unique within its nav and footer. */
+export function slugForSite(site: WebsiteModel, name: string): string {
+  return uniqueSlug([...site.nav, ...site.footer], slugify(name) || 'seite');
+}
+
+/**
+ * The website menus a new page can be appended to (spec 1.203 §5.5): the top level (`id` '') first,
+ * then every non-archived `menu` node depth first, its path built from the menu labels.
+ */
+export function webParentOptions(nav: WebsiteNode[], topLabel: string): PlacementParentOption[] {
+  const options: PlacementParentOption[] = [{ id: '', path: topLabel }];
+  const walk = (nodes: WebsiteNode[], prefix: string): void => {
+    for (const n of nodes) {
+      if (n.type !== 'menu' || n.isArchived) continue;
+      const path = prefix ? prefix + PLACEMENT_PATH_SEPARATOR + n.label : n.label;
+      options.push({ id: n.id, path });
+      walk(n.children ?? [], path);
+    }
+  };
+  walk(nav, '');
+  return options;
 }
 
 export function newNodeId(): string {

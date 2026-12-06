@@ -1,4 +1,4 @@
-import { computed, inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
@@ -9,13 +9,18 @@ import { catchError, map, switchMap } from 'rxjs/operators';
 import { AppStore, withErrorState } from '@okr/shared-feature';
 import { AppConfig, CategoryItemModel, CategoryListModel, PageModel, SectionModel } from '@okr/shared-models';
 import { belongsToTenant, chipMatches, debugItemLoaded, debugListLoaded, debugMessage, die, nameMatches, generateRandomString, getImgixUrlWithAutoParams, debugData, getTodayStr, DateFormat } from '@okr/shared-util-core';
-import { okrPrompt, confirm, downloadTextFile, error, exportCsv, getExportFileName, navigateByUrl, resourceParams } from '@okr/shared-util-angular';
+import { okrPrompt, confirm, downloadTextFile, error, exportCsv, getExportFileName, navigateByUrl, resourceParams, showToast } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
 import { PageService } from '@okr/cms-page-data-access';
 import { SectionSelectModal } from '@okr/cms-section-feature';
 import { SectionService } from '@okr/cms-section-data-access';
-import { isPage, PAGE_I18N_KEYS } from '@okr/cms-page-util';
+import { isPage, newAppMenuEntry, newWebPageNode, PAGE_I18N_KEYS, PageEditResult, PageMenuPlacement, PageMenuTarget, PlacementParentOption } from '@okr/cms-page-util';
+import { MenuService } from '@okr/cms-menu-data-access';
+import { MenuStore } from '@okr/cms-menu-feature';
+import { appParentOptions, resolveMenuLabelKey } from '@okr/cms-menu-util';
+import { WebsiteService } from '@okr/cms-website-data-access';
+import { findNode, insertNode, slugForSite, webParentOptions } from '@okr/cms-website-util';
 import { copySection } from '@okr/cms-section-util';
 
 import { DocGenerationService } from '@okr/content-pdf-template-data-access';
@@ -56,7 +61,11 @@ export const _PageStore = signalStore(
     docGenerationService: inject(DocGenerationService),
     pagePrintService: inject(PagePrintService),
     router: inject(Router),
-    i18nService: inject(I18nService)
+    i18nService: inject(I18nService),
+    menuService: inject(MenuService),
+    websiteService: inject(WebsiteService),
+    // MenuStore is root-provided; resolved on use so a page view does not construct it
+    injector: inject(Injector)
   })),
   withComputed((state) => {
     return {
@@ -254,13 +263,13 @@ export const _PageStore = signalStore(
        * @param readOnly 
        * @returns 
        */
-      async add(readOnly = true): Promise<void> {
+      async add(readOnly = true, menuTarget: PageMenuTarget = 'app'): Promise<void> {
         if (readOnly) return;
         const pageName = await okrPrompt(store.alertController, store.i18n.add_label(), store.i18n.add_placeholder(), store.i18n.ok(), store.i18n.cancel());
         if (pageName) {
           const page = new PageModel(store.tenantId());
           page.name = pageName;
-          await this.edit(page, readOnly);
+          await this.edit(page, readOnly, undefined, menuTarget);
         }
       },
 
@@ -276,9 +285,12 @@ export const _PageStore = signalStore(
        * @param page 
        * @param readOnly 
        * @param websiteUrl public website address of the page, shown read-only (sitemap only)
+       * @param menuTarget new page only: where its deactivated menu entry goes by default (spec 1.203 §5.5)
        */
-      async edit(page: PageModel, readOnly = true, websiteUrl?: string): Promise<void> {
+      async edit(page: PageModel, readOnly = true, websiteUrl?: string, menuTarget: PageMenuTarget = 'app'): Promise<void> {
         const { PageEditModal } = await import('./page-edit.modal');
+        const isNew = page.okey === '';
+        const options = isNew && !readOnly ? await this.loadPlacementOptions() : { app: [], web: [] };
         const modal = await store.modalController.create({
           component: PageEditModal,
           componentProps: {
@@ -289,26 +301,95 @@ export const _PageStore = signalStore(
             types: this.getTypes(),
             states: this.getStates(),
             websiteUrl,
-            readOnly
+            readOnly,
+            menuTarget,
+            appParentOptions: options.app,
+            webParentOptions: options.web
           }
         });
         modal.present();
-        const { data, role } = await modal.onWillDismiss();
+        const { data, role } = await modal.onWillDismiss<PageEditResult>();
         if (role === 'confirm' && data && !readOnly) {
-          if (isPage(data, store.tenantId())) {
+          const { page: edited, placement } = data;
+          if (isPage(edited, store.tenantId())) {
             store.clearError();
+            let pageKey: string | undefined;
             try {
-              if (page.okey === '') {
-                await store.pageService.create(data, store.currentUser());
+              if (isNew) {
+                // a website page is public: the website renders only public pages
+                if (placement?.target === 'website') edited.isPrivate = false;
+                pageKey = await store.pageService.create(edited, store.currentUser());
               } else {
-                await store.pageService.update(data, store.currentUser());
+                await store.pageService.update(edited, store.currentUser());
               }
               this.reload();
             } catch (error) {
               store.setError(store.i18n.error_save());
               throw error;
             }
+            if (pageKey && placement && placement.target !== 'none') {
+              await this.placeMenuEntry(pageKey, edited, placement);
+            }
           }
+        }
+      },
+
+      /**
+       * «Unter» choices of the new-page dialog: the main menu `main_<tenantId>` and its subs (labels translated),
+       * and the menus of `websites/{tenantId}` — empty when the tenant has no site, which hides «Website».
+       */
+      async loadPlacementOptions(): Promise<{ app: PlacementParentOption[]; web: PlacementParentOption[] }> {
+        const tenantId = store.tenantId();
+        const [items, site] = await Promise.all([
+          firstValueFrom(store.menuService.list()).catch(() => []),
+          firstValueFrom(store.websiteService.read(tenantId)).catch(() => undefined),
+        ]);
+        let app: PlacementParentOption[] = [];
+        const root = items.find(i => i.name === `main_${tenantId}`);
+        if (root) {
+          const labels = new Map<string, string>();
+          await Promise.all(items.filter(i => i.action === 'sub').map(async (sub) => {
+            const text = await firstValueFrom(store.i18nService.translate(resolveMenuLabelKey(sub.label ?? '', { version: '' }))).catch(() => '');
+            labels.set(sub.name, text || sub.name);
+          }));
+          app = appParentOptions(root, items, i => i === root ? store.i18n.placement_main_menu() : labels.get(i.name) ?? i.name);
+        }
+        const web = site && !site.isArchived ? webParentOptions(site.nav, store.i18n.placement_web_top()) : [];
+        return { app, web };
+      },
+
+      /**
+       * Places the deactivated menu entry of a page that was just created (spec 1.203 §5.5).
+       * App: the parent is written first (with the fork/catalogue confirmation of a move), then the entry is
+       * created — a cancelled confirmation leaves no orphan entry behind. Website: a hidden page node appended
+       * to the chosen menu in the latest draft. Cancelled or impossible: the page stays saved, a toast says so.
+       */
+      async placeMenuEntry(pageKey: string, page: PageModel, placement: PageMenuPlacement): Promise<void> {
+        const tenantId = store.tenantId();
+        const label = placement.label.trim() || page.title || page.name;
+        try {
+          if (placement.target === 'app') {
+            const items = await firstValueFrom(store.menuService.list());
+            const parent = items.find(i => i.name === placement.parentId);
+            const entry = newAppMenuEntry(pageKey, page, label, tenantId);
+            if (!parent || !await store.injector.get(MenuStore).appendChild(entry, parent)) {
+              await showToast(store.toastController, store.i18n.placement_cancelled());
+              return;
+            }
+            await store.menuService.create(entry, store.currentUser());
+          } else if (placement.target === 'website') {
+            const site = await firstValueFrom(store.websiteService.read(tenantId));
+            const parentId = placement.parentId || null;
+            if (!site || (parentId !== null && findNode(site.nav, parentId)?.type !== 'menu')) {
+              await showToast(store.toastController, store.i18n.placement_cancelled());
+              return;
+            }
+            const node = newWebPageNode(pageKey, label, slugForSite(site, label));
+            await store.websiteService.saveTree(site, { nav: insertNode(site.nav, parentId, node) }, store.currentUser());
+          }
+        } catch (error) {
+          store.setError(store.i18n.error_save());
+          throw error;
         }
       },
 

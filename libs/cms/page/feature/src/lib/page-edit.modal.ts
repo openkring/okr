@@ -7,6 +7,7 @@ import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header, String
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
 import { PageForm } from '@okr/cms-page-ui';
+import { PageEditResult, PageMenuPlacement, PageMenuTarget, PlacementParentOption } from '@okr/cms-page-util';
 import { dismissOverlay, resourceParams } from '@okr/shared-util-angular';
 import { SectionService } from '@okr/cms-section-data-access';
 import { PageStore } from './page.store';
@@ -42,6 +43,10 @@ import { AppStore } from '@okr/shared-feature';
             [tenantId]="store.tenantId()"
             [websiteUrl]="websiteUrl()"
             [sectionLabels]="sectionLabels()"
+            [placement]="placement()"
+            (placementChange)="placement.set($event)"
+            [appParentOptions]="appParentOptions()"
+            [webParentOptions]="webParentOptions()"
             [readOnly]="isReadOnly()"
             (dirty)="formDirty.set($event)"
             (valid)="formValid.set($event)"
@@ -69,6 +74,12 @@ export class PageEditModal {
   /** Set by the website sitemap; shows the page's public address read-only with a copy button. */
   public websiteUrl = input<string | undefined>();
   public readOnly = input<boolean>(true);
+  /** New page only: where «Ort» starts (the page list: 'app'). */
+  public menuTarget = input<PageMenuTarget>('app');
+  /** New page only: «Unter» choices of the app menu. */
+  public appParentOptions = input<PlacementParentOption[]>([]);
+  /** New page only: «Unter» choices of the website; empty when the tenant has no site. */
+  public webParentOptions = input<PlacementParentOption[]>([]);
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
   // signals
@@ -77,6 +88,8 @@ export class PageEditModal {
   protected showConfirmation = computed(() => this.formValid() && this.formDirty());
   public formData = linkedSignal(() => safeStructuredClone(this.page()));
   protected showForm = signal(true);
+  /** The «Menüeintrag» card of a new page (spec 1.203 §5.5); ignored for an existing page. */
+  protected placement = linkedSignal(() => this.initialPlacement());
 
   // the sections of the page, to show title/subtitle and type/key instead of the bare section key
   private readonly sectionService = inject(SectionService);
@@ -102,15 +115,34 @@ export class PageEditModal {
 
   /******************************* actions *************************************** */
   public async save(): Promise<void> {
-    await dismissOverlay(this.modalController, this.formData(), 'confirm');  
+    const page = this.formData();
+    if (!page) return;
+    const result: PageEditResult = page.okey ? { page } : { page, placement: this.placement() };
+    await dismissOverlay(this.modalController, result, 'confirm');
   }
 
   public async cancel(): Promise<void> {
     this.formDirty.set(false);
     this.formData.set(safeStructuredClone(this.page()));  // reset the form
+    this.placement.set(this.initialPlacement());
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
+  }
+
+  /**
+   * «Ort» from where the dialog was opened (Website only when the tenant has a site, App only when there is a
+   * main menu), the first parent of that target, and the page title as the label.
+   */
+  private initialPlacement(): PageMenuPlacement {
+    const page = this.page();
+    const wanted = this.menuTarget();
+    const target: PageMenuTarget =
+      wanted === 'website' && this.webParentOptions().length > 0 ? 'website'
+      : wanted !== 'none' && this.appParentOptions().length > 0 ? 'app'
+      : 'none';
+    const parents = target === 'website' ? this.webParentOptions() : target === 'app' ? this.appParentOptions() : [];
+    return { target, parentId: parents[0]?.id ?? '', label: page.title || page.name };
   }
 
   /** Section keys may carry the @TID@ placeholder for the tenant. */

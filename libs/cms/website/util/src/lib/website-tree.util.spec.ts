@@ -1,8 +1,8 @@
-import type { WebsiteNode } from '@okr/shared-models';
+import { WebsiteModel, type WebsiteNode } from '@okr/shared-models';
 
 import {
   archiveNode, findNode, findParentId, insertNode, moveNode, newNodeId,
-  reorderSiblings, setNodeHidden, slugify, uniqueSlug, updateNode,
+  reorderSiblings, setNodeHidden, slugForSite, slugify, uniqueSlug, updateNode, webParentOptions,
 } from './website-tree.util';
 
 const page = (id: string, slug: string, pageKey = `p-${id}`): WebsiteNode => ({ id, type: 'page', label: id, slug, pageKey });
@@ -110,5 +110,33 @@ describe('setNodeHidden', () => {
     const r = setNodeHidden(setNodeHidden(tree(), 'c', true), 'c', false);
     expect(findNode(r, 'c')).toEqual(page('c', 'c'));
     expect('hidden' in (findNode(r, 'c') as object)).toBe(false);
+  });
+});
+
+describe('webParentOptions', () => {
+  it('lists the top level first, then every menu with its path', () => {
+    expect(webParentOptions(tree(), 'Oberste Ebene')).toEqual([
+      { id: '', path: 'Oberste Ebene' },
+      { id: 'm1', path: 'm1' },
+      { id: 'm2', path: 'm1 › m2' },
+      { id: 'm3', path: 'm3' },
+    ]);
+  });
+
+  it('skips archived menus and what lies below them', () => {
+    const nav = [{ ...menu('m1', [menu('m2')]), isArchived: true }, menu('m3')];
+    expect(webParentOptions(nav, 'Top').map((o) => o.id)).toEqual(['', 'm3']);
+  });
+});
+
+describe('slugForSite', () => {
+  it('derives a slug unique against nav and footer', () => {
+    const site = { ...new WebsiteModel('scs'), nav: [page('a', 'vorstand')], footer: [page('f', 'vorstand-2')] };
+    expect(slugForSite(site, 'Vorstand')).toBe('vorstand-3');
+    expect(slugForSite(site, 'Über uns')).toBe('ueber-uns');
+  });
+
+  it('falls back to «seite» for a name without letters', () => {
+    expect(slugForSite(new WebsiteModel('scs'), '!!!')).toBe('seite');
   });
 });

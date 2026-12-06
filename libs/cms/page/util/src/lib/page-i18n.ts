@@ -180,6 +180,18 @@ export const PAGE_I18N_KEYS = {
   add_section_copy:             PFX + 'addSection.copy',
   copy_suffix:                  PFX + 'addSection.copySuffix',
 
+  placement_title:              PFX + 'placement.title',
+  placement_target_label:       PFX + 'placement.target.label',
+  placement_target_app:         PFX + 'placement.target.app',
+  placement_target_website:     PFX + 'placement.target.website',
+  placement_target_none:        PFX + 'placement.target.none',
+  placement_parent_label:       PFX + 'placement.parent.label',
+  placement_label_label:        PFX + 'placement.label.label',
+  placement_note:               PFX + 'placement.note',
+  placement_main_menu:          PFX + 'placement.mainMenu',
+  placement_web_top:            PFX + 'placement.webTop',
+  placement_cancelled:          PFX + 'placement.cancelled',
+
   print_generating:             PFX + 'print.generating',
   print_error:                  PFX + 'print.error',
   print_empty:                  PFX + 'print.empty',

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { DESCRIPTION_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 import { PageModel } from '@okr/shared-models';
 
-import { PAGE_ABSTRACT_LENGTH, pageValidations } from './page.validations';
+import { PAGE_ABSTRACT_LENGTH, pagePlacementValidations, pageValidations } from './page.validations';
+import type { PageMenuPlacement } from './page-placement.util';
 
 function newPage(patch: Partial<PageModel> = {}): PageModel {
   return { ...new PageModel('scs'), name: 'home', title: 'Home', type: 'content', state: 'published', ...patch };
@@ -60,5 +61,19 @@ describe('pageValidations — website fields', () => {
     const meta = (n: number) => [{ name: 'description', content: 'x'.repeat(n) }];
     expect(run(newPage({ meta: meta(DESCRIPTION_LENGTH) })).hasErrors('meta')).toBe(false);
     expect(run(newPage({ meta: meta(DESCRIPTION_LENGTH + 1) })).hasErrors('meta')).toBe(true);
+  });
+});
+
+describe('pagePlacementValidations', () => {
+  const placement = (patch: Partial<PageMenuPlacement>): PageMenuPlacement => ({ target: 'app', parentId: 'main_scs', label: 'Vorstand', ...patch });
+
+  it('parentId is required unless target is none', () => {
+    expect(pagePlacementValidations(placement({ parentId: '' })).hasErrors('parentId')).toBe(true);
+    expect(pagePlacementValidations(placement({ parentId: 'main_scs' })).hasErrors('parentId')).toBe(false);
+    expect(pagePlacementValidations(placement({ target: 'none', parentId: '' })).hasErrors('parentId')).toBe(false);
+  });
+
+  it('accepts the website top level (empty parentId)', () => {
+    expect(pagePlacementValidations(placement({ target: 'website', parentId: '' })).hasErrors('parentId')).toBe(false);
   });
 });

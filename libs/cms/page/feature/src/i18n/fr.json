@@ -477,5 +477,24 @@
     "link": "Lier",
     "copy": "Copier",
     "copySuffix": " (copie)"
+  },
+  "placement": {
+    "title": "Entrée de menu",
+    "target": {
+      "label": "Emplacement",
+      "app": "App",
+      "website": "Site web",
+      "none": "aucune entrée de menu"
+    },
+    "parent": {
+      "label": "Sous"
+    },
+    "label": {
+      "label": "Libellé"
+    },
+    "note": "L'entrée est créée désactivée. Tu l'actives dans le plan du site dès que la page est prête. Toute personne qui connaît l'adresse peut quand même ouvrir la page.",
+    "mainMenu": "Menu principal",
+    "webTop": "Niveau supérieur",
+    "cancelled": "La page est enregistrée, mais sans entrée de menu."
   }
 }

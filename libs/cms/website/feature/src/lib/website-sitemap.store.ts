@@ -17,7 +17,7 @@ import { WebsiteService } from '@okr/cms-website-data-access';
 import { WebsiteNodeEditModal } from '@okr/cms-website-ui';
 import {
   archiveNode, findNode, HOME_NODE_ID, findParentId, insertNode, moveNode, newNodeId, pageKeysInTree,
-  reorderSiblings, setNodeHidden, siteWarnings, slugify, uniqueSlug, updateNode, WEBSITE_I18N_KEYS, WebsiteI18n,
+  reorderSiblings, setNodeHidden, siteWarnings, slugForSite, updateNode, WEBSITE_I18N_KEYS, WebsiteI18n,
   PublishProblem, PublishProblemCode, WebsiteNodeFormModel, WebsiteWarningCode, websiteUrl,
 } from '@okr/cms-website-util';
 
@@ -196,9 +196,6 @@ export const _WebsiteSitemapStore = signalStore(
       await save(site, insertNode(site.nav, parentId, node));
     };
 
-    const slugFor = (site: WebsiteModel, name: string): string =>
-      uniqueSlug([...site.nav, ...site.footer], slugify(name) || 'seite');
-
     const addNewPage = async (parentId: string | null): Promise<void> => {
       const i18n = store.i18n;
       const name = (await okrPrompt(store.alertController, i18n.add_page_name(), i18n.add_page_name_ph(), i18n.ok(), i18n.cancel()))?.trim();
@@ -211,7 +208,8 @@ export const _WebsiteSitemapStore = signalStore(
       if (!pageKey) return;
       const site = latest();
       if (!site) return;
-      await insert(parentId, { id: newNodeId(), type: 'page', label: name, pageKey, slug: slugFor(site, name) });
+      // created hidden, like a page placed from the new-page dialog (spec 1.203 §5.5): switched on in the sitemap
+      await insert(parentId, { id: newNodeId(), type: 'page', label: name, pageKey, slug: slugForSite(site, name), hidden: true });
     };
 
     const addExistingPage = async (parentId: string | null): Promise<void> => {
@@ -235,7 +233,7 @@ export const _WebsiteSitemapStore = signalStore(
         await toast(i18n.page_in_tree());
         return;
       }
-      await insert(parentId, { id: newNodeId(), type: 'page', label: page.name, pageKey, slug: slugFor(site, page.name) });
+      await insert(parentId, { id: newNodeId(), type: 'page', label: page.name, pageKey, slug: slugForSite(site, page.name) });
     };
 
     /** One line per problem: «<Eintrag>: <Text>», node label or page name in front, HTML-escaped for the alert. */

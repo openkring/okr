@@ -4,6 +4,8 @@ import { DESCRIPTION_LENGTH, NAME_LENGTH, URL_LENGTH } from '@okr/shared-constan
 import { PageModel } from '@okr/shared-models';
 import { baseValidations, isArrayOfStrings, stringValidations } from '@okr/shared-util-core';
 
+import type { PageMenuPlacement } from './page-placement.util';
+
 /** Website abstract cap (design §5.2); the form binds the same constant. */
 export const PAGE_ABSTRACT_LENGTH = 500;
 
@@ -42,4 +44,12 @@ export const pageValidations = staticSuite((model: PageModel, tenants: string, t
   });
 });
 
-
+/**
+ * The «Menüeintrag» card of the new-page dialog (spec 1.203 §5.5): «Unter» is required unless «Ort» is
+ * «kein Menüeintrag». For the website, '' is a valid choice (the top level); the app needs a menu name.
+ */
+export const pagePlacementValidations = staticSuite((placement: PageMenuPlacement) => {
+  test('parentId', 'required', () => {
+    if (placement.target === 'app') enforce((placement.parentId ?? '').length).greaterThan(0);
+  });
+});
