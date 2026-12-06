@@ -62,11 +62,11 @@ export function splitEvenly(amountCents: number, startMonth: string, months: num
   }));
 }
 
-// Rates are CHF per 1 unit of foreign currency (SNB docs: fromCurrency 'CHF', toCurrency <cur>), so amountChf = amount × rate.
+// ExchangeRateModel contract: 1 <currency> = rate CHF (fromCurrency = currency, toCurrency = 'CHF'), so amountChf = amount × rate.
 export function toChf(amountCents: number, currency: string, rates: ExchangeRateModel[], month: string): { amountChf: number; fxRate: number } {
   if (currency === 'CHF') return { amountChf: amountCents, fxRate: 1 };
   const picked = pickClosestRate(
-    rates.filter(r => r.toCurrency === currency),
+    rates.filter(r => r.fromCurrency === currency && r.toCurrency === 'CHF'),
     monthEndStoreDate(month),
   );
   if (!picked) throw new Error('no rate');

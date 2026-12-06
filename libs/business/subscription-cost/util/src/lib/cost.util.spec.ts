@@ -32,7 +32,7 @@ function contractWith(p: { key?: string; segment?: SubscriptionTerms['segment'];
 }
 
 function rate(date: string, value: number, cur = 'EUR'): ExchangeRateModel {
-  return Object.assign(new ExchangeRateModel('t'), { fromCurrency: 'CHF', toCurrency: cur, rate: value, date });
+  return Object.assign(new ExchangeRateModel('t'), { fromCurrency: cur, toCurrency: 'CHF', rate: value, date });
 }
 
 describe('month helpers', () => {
@@ -63,13 +63,17 @@ describe('splitEvenly', () => {
 
 describe('toChf', () => {
   it('CHF converts at rate 1', () => expect(toChf(1234, 'CHF', [], '202611')).toEqual({ amountChf: 1234, fxRate: 1 }));
-  it('uses the closest earlier rate (CHF per 1 EUR)', () => {
+  it('uses the closest earlier rate (1 EUR = 0.94 CHF)', () => {
     const rates = [rate('20261127', 0.94), rate('20261202', 0.5), rate('20261130', 2, 'USD')];
     expect(toChf(1000, 'EUR', rates, '202611')).toEqual({ amountChf: 940, fxRate: 0.94 });
   });
   it('throws when no rate exists on or before month end', () => {
     expect(() => toChf(100, 'USD', [], '202611')).toThrow('no rate');
     expect(() => toChf(100, 'EUR', [rate('20261201', 0.94)], '202611')).toThrow('no rate');
+  });
+  it('ignores an inverted rate doc (CHF to EUR)', () => {
+    const inverted = Object.assign(new ExchangeRateModel('t'), { fromCurrency: 'CHF', toCurrency: 'EUR', rate: 1.06, date: '20261127' });
+    expect(() => toChf(1000, 'EUR', [inverted], '202611')).toThrow('no rate');
   });
 });
 
