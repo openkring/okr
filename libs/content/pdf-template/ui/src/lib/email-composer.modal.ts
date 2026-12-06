@@ -23,7 +23,7 @@ import {
 } from '@okr/shared-ui';
 import { RichTextInput } from '@okr/shared-ui-editor';
 import { DEFAULT_POST_OPTIONS, DeliveryChannel, EmailLayoutChoice, LAYOUT_CHOICES, PostOptions } from '@okr/shared-models';
-import { fill, hasRole, householdRecipientKey, MailingHousehold, mailRegistrationKeys, needsEmailNormalization } from '@okr/shared-util-core';
+import { fill, hasRole, householdRecipientKey, MailingHousehold, mailRegistrationKeys, needsEmailNormalization, withFrameZoomGuard } from '@okr/shared-util-core';
 import { dismissOverlay, isBrowser, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 import {
@@ -1517,7 +1517,7 @@ export class EmailComposerModal {
         ...(this.isVersand() ? { webVersion: page.webVersion } : {}),
       });
       if (request !== this.previewRequest) return;
-      this.previewHtml.set(this.sanitizer.bypassSecurityTrustHtml(withLinksInNewTab(rendered.html)));
+      this.previewHtml.set(this.sanitizer.bypassSecurityTrustHtml(withFrameZoomGuard(withLinksInNewTab(rendered.html))));
       this.previewRaw.set(rendered.html);
     } catch (err) {
       if (request !== this.previewRequest) return;

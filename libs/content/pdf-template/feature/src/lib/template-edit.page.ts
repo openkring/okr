@@ -18,7 +18,7 @@ import {
 import { TemplateAddressWindow, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
-import { MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone } from '@okr/shared-util-core';
+import { MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, withFrameZoomGuard } from '@okr/shared-util-core';
 import { emailPublishProblem, isEmailTemplate, newTemplateVersion, prettifyJson, starterEmailLayoutVersion } from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 
@@ -395,7 +395,7 @@ export class TemplateEditPage implements OnDestroy {
   // the server-rendered mail goes into a sandboxed iframe (no scripts, no same-origin)
   protected readonly emailPreviewHtml = computed((): SafeHtml | string => {
     const mail = this.store.emailPreview();
-    return mail ? this.sanitizer.bypassSecurityTrustHtml(mail.html) : '';
+    return mail ? this.sanitizer.bypassSecurityTrustHtml(withFrameZoomGuard(mail.html)) : '';
   });
 
   protected readonly safePreviewUrl = computed((): SafeResourceUrl | null => {

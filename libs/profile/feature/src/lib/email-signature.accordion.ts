@@ -7,6 +7,7 @@ import {
 
 import { Checkbox, CheckboxI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { EmailClient, ProfileI18n } from '@okr/profile-util';
+import { withFrameZoomGuard } from '@okr/shared-util-core';
 
 import { SignatureService } from './signature.service';
 
@@ -163,7 +164,7 @@ export class EmailSignatureAccordion {
 
   // The preview HTML carries inline styles/tables that Angular's HTML sanitizer would strip;
   // it is rendered into a sandboxed iframe, so bypassing for srcdoc is safe here.
-  protected readonly safeSrcdoc = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.signatureService.previewHtml()));
+  protected readonly safeSrcdoc = computed(() => this.sanitizer.bypassSecurityTrustHtml(withFrameZoomGuard(this.signatureService.previewHtml())));
 
   /** Switching client pre-selects the recommended format (spec §6.1); the user can override. */
   protected onClientChange(client: EmailClient): void {

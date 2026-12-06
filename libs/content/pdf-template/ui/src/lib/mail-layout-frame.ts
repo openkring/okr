@@ -3,6 +3,7 @@ import { Component, computed, DestroyRef, ElementRef, inject, input, signal, vie
 import { DomSanitizer } from '@angular/platform-browser';
 
 import { MAIL_LAYOUT_SLOT_ID } from '@okr/content-pdf-template-util';
+import { withFrameZoomGuard } from '@okr/shared-util-core';
 
 /**
  * The head or the foot of the mail's template (Vorlage), shown in the editor above and below the blocks, so the sender writes
@@ -38,7 +39,7 @@ export class MailLayoutFrame {
   protected readonly height = signal(0);
   /** the parts never scroll inside the frame; the canvas scrolls them with the blocks */
   protected readonly doc = computed(() => this.sanitizer.bypassSecurityTrustHtml(
-    this.html().replace(/<\/head>/i, '<style>html,body{overflow:hidden!important}</style></head>')));
+    withFrameZoomGuard(this.html().replace(/<\/head>/i, '<style>html,body{overflow:hidden!important}</style></head>'))));
   private resizeObserver: ResizeObserver | undefined;
 
   constructor() {
