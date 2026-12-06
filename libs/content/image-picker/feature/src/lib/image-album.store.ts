@@ -1,0 +1,109 @@
+import { computed, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
+
+import { DocumentService } from '@okr/content-document-data-access';
+import { FolderService } from '@okr/content-folder-data-access';
+import { albumImageConfig, IMAGE_PICKER_I18N_KEYS, isAlbumImage, matchesAlbumSearch } from '@okr/content-image-picker-util';
+import { I18nService } from '@okr/shared-i18n';
+import { AppStore } from '@okr/shared-feature';
+import { ImageConfig, OrgModel, PersonModel } from '@okr/shared-models';
+import { resourceParams } from '@okr/shared-util-angular';
+import { getFullName, ImageAudience, mayOfferPortrait } from '@okr/shared-util-core';
+
+export type AlbumTab = 'person' | 'logo' | 'icon' | 'images';
+
+/** How many album images the grid reveals per infinite-scroll step. */
+export const ALBUM_PAGE_SIZE = 60;
+
+type AlbumState = {
+  multiple: boolean;
+  audience: ImageAudience;
+  tab: AlbumTab;
+  searchTerm: string;
+  visibleCount: number;
+  /** keys of the checked album images, in pick order (multiple mode) */
+  checked: string[];
+};
+
+const initialState: AlbumState = {
+  multiple: false,
+  audience: 'public',
+  tab: 'person',
+  searchTerm: '',
+  visibleCount: ALBUM_PAGE_SIZE,
+  checked: [],
+};
+
+const contains = (text: string, term: string): boolean => text.toLowerCase().includes(term.trim().toLowerCase());
+
+export const ImageAlbumStore = signalStore(
+  withState(initialState),
+  withProps(() => ({
+    appStore: inject(AppStore),
+    documentService: inject(DocumentService),
+    folderService: inject(FolderService),
+    i18n: inject(I18nService).translateAll({ ...IMAGE_PICKER_I18N_KEYS, cancel: '@cancel' }),
+  })),
+  withProps((store) => ({
+    // loaded on the first visit of the Bilder tab only
+    documentsResource: rxResource({
+      params: resourceParams(() => (store.tab() === 'images' ? store.appStore.tenantId() : undefined)),
+      stream: () => store.documentService.list('dateOfDocCreation', 'desc'),
+    }),
+    foldersResource: rxResource({
+      params: resourceParams(() => (store.tab() === 'images' ? store.appStore.tenantId() : undefined)),
+      stream: () => store.folderService.list(),
+    }),
+  })),
+  withComputed((store) => ({
+    isLoading: computed(() => store.documentsResource.isLoading()),
+    /** persons whose privacy settings allow their portrait in this audience, matching the search */
+    persons: computed((): PersonModel[] =>
+      store.appStore.allPersons().filter((p: PersonModel) =>
+        mayOfferPortrait(p.usageImages, store.audience()) &&
+        contains(getFullName(p.firstName, p.lastName), store.searchTerm()))),
+    /** organisations (logos carry no portrait privacy), matching the search */
+    orgs: computed((): OrgModel[] =>
+      store.appStore.allOrgs().filter((o: OrgModel) => contains(o.name, store.searchTerm()))),
+    folderNames: computed(() => new Map((store.foldersResource.value() ?? []).map((f) => [f.okey, f.name] as [string, string]))),
+  })),
+  withComputed((store) => ({
+    albumDocuments: computed(() =>
+      (store.documentsResource.value() ?? []).filter((d) =>
+        isAlbumImage(d) && matchesAlbumSearch(d, store.searchTerm(), store.folderNames()))),
+  })),
+  withComputed((store) => ({
+    visibleDocuments: computed(() => store.albumDocuments().slice(0, store.visibleCount())),
+    hasMore: computed(() => store.albumDocuments().length > store.visibleCount()),
+    /** the checked images as configs, in pick order */
+    checkedConfigs: computed((): ImageConfig[] => {
+      const byKey = new Map(store.albumDocuments().map((d) => [d.okey, d]));
+      return store.checked().flatMap((key) => {
+        const doc = byKey.get(key);
+        return doc ? [albumImageConfig(doc)] : [];
+      });
+    }),
+  })),
+  withMethods((store) => ({
+    init(multiple: boolean, audience: ImageAudience): void {
+      patchState(store, { multiple, audience });
+    },
+    setTab(tab: AlbumTab): void {
+      patchState(store, { tab, searchTerm: '', visibleCount: ALBUM_PAGE_SIZE });
+    },
+    setSearchTerm(searchTerm: string): void {
+      patchState(store, { searchTerm, visibleCount: ALBUM_PAGE_SIZE });
+    },
+    showMore(): void {
+      patchState(store, { visibleCount: store.visibleCount() + ALBUM_PAGE_SIZE });
+    },
+    toggle(key: string): void {
+      const checked = store.checked();
+      patchState(store, { checked: checked.includes(key) ? checked.filter((k) => k !== key) : [...checked, key] });
+    },
+    clearChecked(): void {
+      patchState(store, { checked: [] });
+    },
+  })),
+);

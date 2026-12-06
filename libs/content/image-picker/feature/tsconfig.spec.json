@@ -1,0 +1,73 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../../../../dist/out-tsc/libs/content/image-picker/feature/spec",
+    "rootDir": "./",
+    "types": [
+      "node",
+      "vitest"
+    ],
+    "module": "es2020",
+    "target": "es2020",
+    "esModuleInterop": true,
+    "allowJs": true,
+    "ignoreDeprecations": "6.0"
+  },
+  "include": [
+    "vite.config.ts",
+    "vite.config.mts",
+    "vitest.config.ts",
+    "vitest.config.mts",
+    "src/**/*",
+    "**/*.spec.ts",
+    "**/*.test.ts"
+  ],
+  "exclude": [],
+  "references": [
+    {
+      "path": "../../../avatar/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../avatar/ui/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../cms/icon/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../document/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../folder/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/config/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/constants/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/i18n/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/models/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/pipes/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/ui/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/util-angular/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/util-core/tsconfig.lib.json"
+    }
+  ]
+}
