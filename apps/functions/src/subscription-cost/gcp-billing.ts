@@ -25,6 +25,9 @@ const POLL_DELAY_MS = 1500;
 
 /** The billing export table of one billing account (dataset `billing_export` lives in the Firebase project). */
 export function billingExportTable(projectId: string, billingAccountId: string): string {
+  // The table name is interpolated into SQL: fail closed on anything but the two known id formats.
+  if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) throw new Error('invalid GCP project id');
+  if (!/^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$/i.test(billingAccountId)) throw new Error('invalid billing account id');
   return `${projectId}.billing_export.gcp_billing_export_v1_${billingAccountId.replace(/-/g, '_')}`;
 }
 

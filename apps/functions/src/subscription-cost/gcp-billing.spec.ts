@@ -6,7 +6,22 @@ const row = (...v: (string | null)[]) => ({ f: v.map(x => ({ v: x })) });
 
 describe('gcp-billing', () => {
   it('builds the table name from a dashed billing account id', () => {
-    expect(billingExportTable('my-proj', '01ABCD-234EFG-567HIJ')).toBe('my-proj.billing_export.gcp_billing_export_v1_01ABCD_234EFG_567HIJ');
+    expect(billingExportTable('my-proj', '01A2B3-C4D5E6-F7A8B9')).toBe('my-proj.billing_export.gcp_billing_export_v1_01A2B3_C4D5E6_F7A8B9');
+  });
+
+  it('accepts a dashed billing account id', () => {
+    expect(() => billingExportTable('my-proj', '01a2b3-c4d5e6-f7a8b9')).not.toThrow();
+  });
+
+  it('rejects a billing account id that is not XXXXXX-XXXXXX-XXXXXX', () => {
+    for (const bad of ['01A2B3-C4D5E6-F7A8B9` WHERE 1=1 --', '', '01A2B3C4D5E6F7A8B9', '01A2B3-C4D5E6-F7A8B9-', '01ABCD-234EFG-567HIJ']) {
+      expect(() => billingExportTable('my-proj', bad)).toThrow('invalid billing account id');
+    }
+  });
+
+  it('rejects a project id that is not a GCP project id', () => {
+    expect(() => billingExportTable('p`; DROP', '01A2B3-C4D5E6-F7A8B9')).toThrow('invalid GCP project id');
+    expect(() => billingExportTable('', '01A2B3-C4D5E6-F7A8B9')).toThrow('invalid GCP project id');
   });
 
   it('builds a query parameterised on @months', () => {
