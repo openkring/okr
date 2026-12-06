@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Firestore } from 'firebase-admin/firestore';
 
-import { loadGroupPeople, loadRolePeople, loadRolePortraits, loadSectionPeople, withAvatarImages } from './group-people';
+import { PrivacyUsage } from '@okr/shared-models';
+
+import { loadAvatarPaths, loadGroupPeople, loadRolePeople, loadRolePortraits, loadSectionPeople, withAvatarImages } from './group-people';
 
 type Doc = Record<string, unknown>;
 
@@ -215,5 +217,28 @@ describe('withAvatarImages', () => {
     const out = await withAvatarImages(f.db, people, 'scs');
     expect(out.get('responsibility.r')?.[0].image).toBe('portrait.jpg');
     expect(f.reads).toEqual([]);
+  });
+});
+
+describe('loadAvatarPaths', () => {
+  const gallery = (...urls: string[]) => [{ type: 'gallery', properties: { images: urls.map((url) => ({ url })) } }] as never;
+
+  it('serves a portrait only while the person\'s usageImages allows the public website (checked at serve time)', async () => {
+    const avatars: Record<string, Doc> = {};
+    for (const k of ['pub', 'noflag', 'restricted', 'protected', 'gone']) avatars[`person.${k}`] = { storagePath: `shared/${k}.jpg` };
+    avatars['org.o1'] = { storagePath: 'shared/o1.jpg' };
+    const f = fakeGroupDb([], {
+      pub: { usageImages: PrivacyUsage.Public },
+      noflag: {},
+      restricted: { usageImages: PrivacyUsage.Restricted },
+      protected: { usageImages: PrivacyUsage.Protected },
+    }, {}, avatars);
+    const out = await loadAvatarPaths(f.db, gallery(
+      'avatar:person.pub', 'avatar:person.noflag', 'avatar:person.restricted', 'avatar:person.protected', 'avatar:person.gone', 'avatar:org.o1',
+    ), 'scs');
+    expect(Object.fromEntries(out)).toEqual({ 'person.pub': 'shared/pub.jpg', 'person.noflag': 'shared/noflag.jpg', 'org.o1': 'shared/o1.jpg' });
+    expect(f.reads.flat()).not.toContain('avatars/person.restricted');
+    expect(f.reads.flat()).not.toContain('avatars/person.gone');
+    expect(f.reads.flat()).not.toContain('persons/o1');
   });
 });

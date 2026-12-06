@@ -236,6 +236,8 @@ describe('loadSiteContent', () => {
       'avatars/scs.person.a': { storagePath: 'avatars/scs.person.a/a.jpg' },
       'avatars/person.a': { storagePath: 'avatars/person.a/shared.jpg' },
       'avatars/person.b': { storagePath: 'avatars/person.b/b.jpg' },
+      'persons/a': { tenants: ['scs'] },
+      'persons/b': { tenants: ['scs'] },
     });
     const { sections } = await loadSiteContent(db, site);
     const urls = (sections.get('g')?.properties?.['images'] as { url: string }[]).map((i) => i.url);

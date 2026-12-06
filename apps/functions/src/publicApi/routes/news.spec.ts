@@ -344,7 +344,9 @@ describe('news articles with image references (1.200)', () => {
     'scs.person.p1': { storagePath: 'tenant/scs/person/p1/own.jpg' },
     'person.p1': { storagePath: 'tenant/system/person/p1/shared.jpg' },
     'org.o1': { storagePath: 'tenant/system/org/o1/logo.jpg' },
+    'person.shy': { storagePath: 'tenant/system/person/shy/shared.jpg' },
   };
+  const persons: Record<string, Record<string, unknown>> = { p1: {}, shy: { usageImages: 1 } }; // 1 = PrivacyUsage.Restricted
   const ref = (url: string, altText = 'Bild'): Record<string, unknown> => ({ url, altText });
   const article = (properties: Record<string, unknown>): Record<string, unknown> => ({
     type: 'article', state: 'published', name: 'art', title: 'Titel', subTitle: '', tags: '', tenants: ['scs'], isArchived: false,
@@ -355,7 +357,7 @@ describe('news articles with image references (1.200)', () => {
     const snap = (id: string, d: Record<string, unknown> | undefined) => ({ id, exists: d !== undefined, data: () => d });
     const query = { where: () => query, limit: () => query, get: async () => ({ empty: false, docs: [{ id: 'x1', data: () => data }] }) };
     const read = (collection: string, id: string) =>
-      collection === 'pages' ? { tenants: ['scs'], sections: ['x1'] } : collection === 'avatars' ? avatars[id] : data;
+      collection === 'pages' ? { tenants: ['scs'], sections: ['x1'] } : collection === 'avatars' ? avatars[id] : collection === 'persons' ? persons[id] : data;
     fakeDb.current = {
       collection: (collection: string) => ({
         where: query.where,
@@ -369,6 +371,12 @@ describe('news articles with image references (1.200)', () => {
     await newsRouter({ query: { tenantId: 'scs' }, params: slug ? { slug } : {} } as never, res as never);
     return { status, body };
   }
+
+  it('serves the default icon instead of a portrait the member has since restricted from the public website', async () => {
+    const [item] = (await call(article({ images: [ref('avatar:person.shy')] }))).body;
+    expect(JSON.stringify(item)).not.toContain('shy/shared.jpg');
+    expect(JSON.stringify(item)).toContain('logo/icons/person.svg');
+  });
 
   it('the list serves the resolved cover of a classic article: the tenant\'s own avatar wins', async () => {
     const [item] = (await call(article({ images: [ref('avatar:person.p1')] }))).body;

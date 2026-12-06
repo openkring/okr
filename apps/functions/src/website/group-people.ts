@@ -2,12 +2,12 @@
 // resolveGroupPeople / resolveRolePeople, shared by publishWebsite and publicApi's page route so both
 // resolve a people section the same way.
 import type { Firestore } from 'firebase-admin/firestore';
-import { AvatarCollection, GroupCollection, MembershipCollection, PersonCollection, ResponsibilityCollection, ResponsibilityModelName } from '@okr/shared-models';
+import { AvatarCollection, GroupCollection, MembershipCollection, PersonCollection, ResponsibilityCollection, ResponsibilityModelName, type PrivacyUsage } from '@okr/shared-models';
 import {
   collectAvatarKeys, peopleSourceKey, peopleSourceOf, resolveImageRefs, resolveGroupPeople, resolveRolePeople, roleIdsUnderParent,
   type GroupMembershipDoc, type GroupPersonDoc, type PublicGroup, type PublicPerson, type RoleDoc, type SectionDoc,
 } from '@okr/cms-website-render';
-import { DateFormat, getTodayStr } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, mayOfferPortrait } from '@okr/shared-util-core';
 
 const GET_ALL_CHUNK = 100;
 /** Firestore's limit for array-contains-any. */
@@ -30,12 +30,14 @@ async function readByKeys<T>(db: Firestore, collection: string, keys: string[]):
 /**
  * Subject key (`person.<okey>`, `org.<okey>`) → avatar storage path for the `avatar:` image references of
  * `sections` (spec 1.200 §8.2). The client's lookup order: the tenant's own avatar doc `<tenant>.<key>`, else the
- * shared `<key>`; subjects without a picture are left out (the resolver then uses the model icon). Privacy is
- * checked at pick time only. Batched getAll reads.
+ * shared `<key>`; subjects without a picture are left out (the resolver then uses the model icon). A person's
+ * portrait is also checked when it is served, not only when it was picked: it is left out unless the person's
+ * `usageImages` still allows the public website (mayOfferPortrait), and a deleted person fails closed. Batched
+ * getAll reads.
  */
 export async function loadAvatarPaths(db: Firestore, sections: SectionDoc[], tenantId: string | undefined): Promise<Map<string, string>> {
-  const keys = collectAvatarKeys(sections);
   const out = new Map<string, string>();
+  const keys = await publicSubjects(db, collectAvatarKeys(sections));
   if (keys.length === 0) return out;
   const own = tenantId ? await readByKeys<{ storagePath?: string }>(db, AvatarCollection, keys.map((k) => `${tenantId}.${k}`)) : new Map<string, { storagePath?: string }>();
   const shared = await readByKeys<{ storagePath?: string }>(db, AvatarCollection, keys.filter((k) => !own.get(`${tenantId}.${k}`)?.storagePath));
@@ -44,6 +46,18 @@ export async function loadAvatarPaths(db: Firestore, sections: SectionDoc[], ten
     if (path) out.set(k, path);
   }
   return out;
+}
+
+/** The subject keys whose picture may be shown on the public website: orgs always, persons only while usageImages allows it. */
+async function publicSubjects(db: Firestore, keys: string[]): Promise<string[]> {
+  const personKeys = keys.filter((k) => k.startsWith('person.')).map((k) => k.slice('person.'.length));
+  if (personKeys.length === 0) return keys;
+  const persons = await readByKeys<{ usageImages?: PrivacyUsage }>(db, PersonCollection, personKeys);
+  return keys.filter((k) => {
+    if (!k.startsWith('person.')) return true;
+    const person = persons.get(k.slice('person.'.length));
+    return !!person && mayOfferPortrait(person.usageImages, 'public');
+  });
 }
 
 /** `sections` with their `avatar:` / `icon:` image references resolved to storage paths (see loadAvatarPaths). */
