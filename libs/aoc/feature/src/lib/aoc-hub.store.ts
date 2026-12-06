@@ -332,10 +332,9 @@ export const AocHubStore = signalStore(
           functionName = picked.data;
         }
 
-        const scope = functionName ?? store.i18n.packageScan_scope_all();
-        const confirm = await store.alertController.create({
+                const confirm = await store.alertController.create({
           header: store.i18n.card_packageScan_label(),
-          message: fill(store.i18n.packageScan_confirm(), { scope }),
+          message: functionName ? fill(store.i18n.packageScan_confirmOne(), { name: functionName }) : store.i18n.packageScan_confirmAll(),
           buttons: [
             { text: store.i18n.cancel(), role: 'cancel' },
             { text: store.i18n.ok(), role: 'confirm' },
@@ -351,7 +350,7 @@ export const AocHubStore = signalStore(
           await fail(e);
           return;
         }
-        await logRun('packageScan', `${scope}: ${result.findings.length}`);
+        await logRun('packageScan', `${functionName ?? 'all'}: ${result.findings.length}`);
         let explanation = fill(store.i18n.packageScan_explanation(), { functions: result.checkedFunctions, packages: result.checkedPackages });
         if (result.unrecorded.length > 0) {
           explanation += '\n' + fill(store.i18n.packageScan_unrecorded(), { names: result.unrecorded.join(', ') });

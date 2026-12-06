@@ -36,6 +36,8 @@ async function readRecords(): Promise<DeployRecord[]> {
 
 const defaultDeps = (): PackageScanDeps => ({ fetch: (...a) => fetch(...a), records: readRecords });
 
+const MAX_PAGE_ROUNDS = 10;
+
 interface Pair { name: string; version: string }
 const keyOf = (p: Pair) => `${p.name}@${p.version}`;
 
@@ -55,7 +57,7 @@ async function queryIds(deps: PackageScanDeps, pairs: Pair[]): Promise<Map<strin
   const ids = new Map<string, Set<string>>(pairs.map((p) => [keyOf(p), new Set<string>()]));
   type Q = { pair: Pair; token?: string };
   let pending: Q[] = pairs.map((pair) => ({ pair }));
-  while (pending.length > 0) {
+  for (let round = 0; pending.length > 0 && round < MAX_PAGE_ROUNDS; round++) {
     const next: Q[] = [];
     for (const part of chunk(pending, BATCH_SIZE)) {
       const queries = part.map((q) => ({ package: { ecosystem: 'npm', name: q.pair.name }, version: q.pair.version, ...(q.token ? { page_token: q.token } : {}) }));
@@ -65,7 +67,7 @@ async function queryIds(deps: PackageScanDeps, pairs: Pair[]): Promise<Map<strin
       (body.results ?? []).forEach((r, i) => {
         const set = ids.get(keyOf(part[i].pair));
         for (const v of r.vulns ?? []) set?.add(v.id);
-        if (r.next_page_token) next.push({ pair: part[i].pair, token: r.next_page_token });
+        if (r.next_page_token && r.next_page_token !== part[i].token) next.push({ pair: part[i].pair, token: r.next_page_token });
       });
     }
     pending = next;

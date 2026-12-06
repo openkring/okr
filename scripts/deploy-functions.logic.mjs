@@ -32,6 +32,12 @@ export const LEGACY = {
   split: ['2b1b79b8dcb35584bbf102ecf341322e0a27de7cb5c3fe273c507894e9376cca', '1793907f0660d89a1ea597ff860fdac5d0cd66f182d0fe30b9d494b2a78e4a40'],
 };
 
+/** Record names that belong to no function: neither in the source nor live. Sorted. */
+export function staleStateNames(stateNames, localNames, liveNames) {
+  const keep = new Set([...localNames, ...liveNames]);
+  return [...stateNames].filter((n) => !keep.has(n)).sort();
+}
+
 export const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 /** JSON.stringify with sorted object keys, so equal objects hash equally. */

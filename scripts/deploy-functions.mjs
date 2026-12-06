@@ -50,7 +50,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import { transformSync } from 'esbuild';
 import { readManifest, splitFunctions } from './split-functions.mjs';
-import { adoptable, batches, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, resolveDefinition,
+import { adoptable, batches, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
   resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -369,11 +369,22 @@ for (const [why, list] of Object.entries(byReason)) {
 }
 if (plan.orphans.length) console.log(`\n  Live but no longer in the source (not deleted — firebase functions:delete <name> --region=europe-west6):\n    ${plan.orphans.join(', ')}`);
 
+const staleState = staleStateNames(Object.keys(state), Object.keys(local), Object.keys(live));
 if (DRY) {
+  if (staleState.length) console.log(`\n${staleState.length} record(s) of removed functions would be deleted: ${staleState.join(', ')}`);
   const distinct = new Set(Object.values(packagesOf).flat().map((p) => `${p.name}@${p.version}`));
   console.log(`\n${Object.keys(packagesOf).length} package lists would be recorded (${distinct.size} distinct packages)`);
   console.log('\n(dry run — nothing deployed)');
   process.exit(0);
+}
+// Records of functions that are neither in the source nor live would stay «unrecorded» for good.
+if (staleState.length) {
+  try {
+    await gapi(`${FS}:commit`, { method: 'POST', body: JSON.stringify({ writes: staleState.map((n) => ({ delete: `projects/${PROJECT}/databases/(default)/documents/${STATE}/${n}` })) }) });
+    console.log(`\nDeleted ${staleState.length} record(s) of removed functions: ${staleState.join(', ')}`);
+  } catch (e) {
+    console.warn(`\nCould not delete the records of removed functions (${staleState.join(', ')}): ${e.message}`);
+  }
 }
 // Unchanged functions keep their record; only their package list is refreshed (masked write).
 if (plan.skip.length) {

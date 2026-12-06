@@ -16,6 +16,10 @@ describe('osv', () => {
     expect(fixedVersion(vuln, 'a', '2.0.3')).toBe('2.1.1');
     expect(fixedVersion(vuln, 'a', '3.0.0')).toBeUndefined();
   });
+  it('ignores GIT ranges whose fixed is a commit id', () => {
+    const vuln = { affected: [{ package: { ecosystem: 'npm', name: 'a' }, ranges: [{ type: 'GIT', events: [{ introduced: '0' }, { fixed: '9f3e2a1b4c5d' }] }] }] };
+    expect(fixedVersion(vuln, 'a', '1.0.0')).toBeUndefined();
+  });
   it('reads GHSA severity and falls back to unknown', () => {
     expect(severityOf({ database_specific: { severity: 'moderate' } })).toBe('MODERATE');
     expect(severityOf({})).toBe('unknown');

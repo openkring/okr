@@ -59,6 +59,7 @@ export function fixedVersion(vuln: OsvVuln, name: string, installed: string): st
   for (const a of vuln.affected ?? []) {
     if (a.package?.ecosystem !== 'npm' || a.package?.name !== name) continue;
     for (const r of a.ranges ?? []) {
+      if (r.type !== 'SEMVER' && r.type !== 'ECOSYSTEM') continue;
       for (const e of r.events ?? []) {
         const fixed = e['fixed'];
         if (typeof fixed !== 'string' || compareVersions(fixed, installed) <= 0) continue;

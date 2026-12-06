@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bundledPackage, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy,
+import { bundledPackage, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy, staleStateNames,
   resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
@@ -255,4 +255,9 @@ test('functionPackages keeps one entry per bundled version of the same package',
   });
   assert.deepEqual(out, [{ name: 'x', version: '1.0.0' }, { name: 'x', version: '2.0.0' }]);
   assert.equal(calls.length, 2);
+});
+
+test('staleStateNames keeps records of local or live functions only', () => {
+  assert.deepEqual(staleStateNames(['b', 'a', 'gone', 'liveOnly', 'dead'], ['a', 'b'], ['liveOnly', 'a']), ['dead', 'gone']);
+  assert.deepEqual(staleStateNames([], ['a'], []), []);
 });

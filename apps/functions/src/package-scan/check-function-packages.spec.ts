@@ -61,6 +61,32 @@ describe('checkFunctionPackages', () => {
     expect(await handleCheckFunctionPackages(req({ listOnly: true }), deps())).toEqual({ functions: ['f1', 'f2', 'f3'] });
     expect(fetchCalls).toHaveLength(0);
   });
+  it('stops following a page token that never changes', async () => {
+    const calls: string[] = [];
+    const stuck = (async (url: string, init?: RequestInit) => {
+      calls.push(url);
+      if (url.endsWith('/querybatch')) {
+        const q = (JSON.parse(String(init?.body)) as { queries: unknown[] }).queries;
+        return json({ results: q.map(() => ({ vulns: [{ id: 'GHSA-1' }], next_page_token: 'same' })) });
+      }
+      return json(vulns[url.split('/').pop() as string]);
+    }) as unknown as typeof fetch;
+    await handleCheckFunctionPackages(req({}), { ...deps(), fetch: stuck });
+    expect(calls.filter((u) => u.endsWith('/querybatch')).length).toBeLessThanOrEqual(3);
+  });
+  it('caps the page rounds when the token keeps changing', async () => {
+    let n = 0;
+    const endless = (async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/querybatch')) {
+        n++;
+        const q = (JSON.parse(String(init?.body)) as { queries: unknown[] }).queries;
+        return json({ results: q.map(() => ({ next_page_token: `t${n}` })) });
+      }
+      return json(vulns[url.split('/').pop() as string]);
+    }) as unknown as typeof fetch;
+    await handleCheckFunctionPackages(req({}), { ...deps(), fetch: endless });
+    expect(n).toBeLessThanOrEqual(10);
+  });
   it('maps an OSV failure to unavailable', async () => {
     await expect(handleCheckFunctionPackages(req({}), { ...deps(), fetch: failingFetch })).rejects.toMatchObject({ code: 'unavailable' });
   });

@@ -442,8 +442,9 @@
         "title": "Choose a function"
       },
       "search": "Search for a function",
-      "confirm": "{scope} will be checked with OSV.dev. Cost: CHF 0 (OSV.dev is free).",
-      "explanation": "{functions} functions and {packages} packages checked. Only holes that have a fixed version are listed. Cost: CHF 0.",
+      "confirmAll": "All functions will be checked with OSV.dev. Cost: CHF 0 (OSV.dev is free).",
+      "confirmOne": "The function {name} will be checked with OSV.dev. Cost: CHF 0 (OSV.dev is free).",
+      "explanation": "Functions: {functions} · Packages: {packages}. Only holes that have a fixed version are listed. Cost: CHF 0.",
       "unrecorded": "Not yet with a package list (only after the next functions deploy): {names}"
     }
   }

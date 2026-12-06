@@ -442,8 +442,9 @@
         "title": "Scegli una funzione"
       },
       "search": "Cerca una funzione",
-      "confirm": "{scope} verrà controllato con OSV.dev. Costo: CHF 0 (OSV.dev è gratuito).",
-      "explanation": "{functions} funzioni e {packages} pacchetti controllati. Sono elencate solo le falle per cui esiste una versione corretta. Costo: CHF 0.",
+      "confirmAll": "Tutte le funzioni verranno controllate con OSV.dev. Costo: CHF 0 (OSV.dev è gratuito).",
+      "confirmOne": "La funzione {name} verrà controllata con OSV.dev. Costo: CHF 0 (OSV.dev è gratuito).",
+      "explanation": "Funzioni: {functions} · Pacchetti: {packages}. Sono elencate solo le falle per cui esiste una versione corretta. Costo: CHF 0.",
       "unrecorded": "Ancora senza elenco dei pacchetti (solo dopo il prossimo deploy delle funzioni): {names}"
     }
   }
