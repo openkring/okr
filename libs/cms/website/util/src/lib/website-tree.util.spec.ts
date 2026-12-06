@@ -2,7 +2,7 @@ import type { WebsiteNode } from '@okr/shared-models';
 
 import {
   archiveNode, findNode, findParentId, insertNode, moveNode, newNodeId,
-  reorderSiblings, slugify, uniqueSlug, updateNode,
+  reorderSiblings, setNodeHidden, slugify, uniqueSlug, updateNode,
 } from './website-tree.util';
 
 const page = (id: string, slug: string, pageKey = `p-${id}`): WebsiteNode => ({ id, type: 'page', label: id, slug, pageKey });
@@ -95,5 +95,20 @@ describe('newNodeId', () => {
   it('newNodeId is 12 chars and varies', () => {
     expect(newNodeId()).toMatch(/^[a-z0-9]{12}$/);
     expect(newNodeId()).not.toBe(newNodeId());
+  });
+});
+
+describe('setNodeHidden', () => {
+  it('sets hidden without touching siblings or the input', () => {
+    const t = tree();
+    const r = setNodeHidden(t, 'b', true);
+    expect(findNode(r, 'b')?.hidden).toBe(true);
+    expect(findNode(r, 'a')).toBe(findNode(t, 'a'));
+    expect(findNode(t, 'b')?.hidden).toBeUndefined();
+  });
+  it('clears hidden by removing the key', () => {
+    const r = setNodeHidden(setNodeHidden(tree(), 'c', true), 'c', false);
+    expect(findNode(r, 'c')).toEqual(page('c', 'c'));
+    expect('hidden' in (findNode(r, 'c') as object)).toBe(false);
   });
 });

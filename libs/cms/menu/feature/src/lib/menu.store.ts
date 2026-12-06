@@ -352,6 +352,34 @@ export const _MenuStore = signalStore(
       },
 
       /**
+       * Sitemap switch «Aktiv»: deactivates (`isDisabled: true`) or re-activates a menu entry. A
+       * catalogue-shared document is forked by `MenuService.update()`, so the admin confirms that first.
+       * Re-activating writes `isDisabled: false` (`updateModel` merges, so a dropped key would stay;
+       * `false` is active everywhere the flag is read).
+       * @returns false when the admin cancelled or the write failed.
+       */
+      async setDisabled(item: MenuItemModel, disabled: boolean): Promise<boolean> {
+        const ownership = classifyMenuOwnership(item, store.env.tenantId, FEATURE_BLOCKS);
+        if (ownership.willFork) {
+          const message = fill(store.i18n.disable_fork_confirm(), {
+            name: item.name,
+            forkKey: ownership.forkTargetKey ?? '',
+            blocks: ownership.owners.join(', '),
+          });
+          if (!await store.alertService.confirm(message, true)) return false;
+        }
+        store.clearError();
+        try {
+          await store.menuService.update({ ...item, isDisabled: disabled }, store.currentUser());
+          store.menuItemsStore.reload();
+          return true;
+        } catch (error) {
+          store.setError(store.i18n.error_save());
+          throw error;
+        }
+      },
+
+      /**
        * One confirmation for a move: names the parents that will be forked (shared with other
        * tenants) and warns when the item or a parent is catalogue-owned.
        * @returns true when nothing needs confirming or the admin accepted.

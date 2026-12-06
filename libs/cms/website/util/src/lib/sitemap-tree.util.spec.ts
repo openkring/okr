@@ -4,7 +4,7 @@ import { buildAppSitemapRows, buildWebSitemapRows, HOME_NODE_ID, resolveDrop, ro
 
 function row(id: string, parentId: string | null, over: Partial<SitemapRow> = {}): SitemapRow {
   const key = id.split('/').pop() as string;
-  return { id, key, parentId, depth: parentId === null ? 0 : id.split('/').length - 1, isContainer: false, isDraggable: true, ...over };
+  return { id, key, parentId, depth: parentId === null ? 0 : id.split('/').length - 1, isContainer: false, isDraggable: true, underDisabled: false, ...over };
 }
 const sub = (id: string, parentId: string | null = null): SitemapRow => row(id, parentId, { isContainer: true });
 const open = (...ids: string[]) => new Set(ids);
@@ -158,6 +158,22 @@ describe('sitemap row builders', () => {
   it('archived menu is not a container', () => {
     const rows = buildWebSitemapRows(undefined, [wn('m', 'menu', { isArchived: true }), wn('n', 'menu')]);
     expect(rows.map((r) => r.isContainer)).toEqual([false, true]);
+  });
+
+  it('keeps disabled rows in the sitemap rows', () => {
+    const root = mi('main', 'sub', ['a', 'b']);
+    const rows = buildAppSitemapRows(root, [root, mi('a', 'sub', ['c'], { isDisabled: true }), mi('b', 'navigate'), mi('c', 'navigate')]);
+    expect(rows.map((r) => r.id)).toEqual(['main', 'main/a', 'main/a/c', 'main/b']);
+    expect(rows.map((r) => r.underDisabled)).toEqual([false, true, true, false]);
+    expect(rows.map((r) => r.isDisabled)).toEqual([false, true, false, false]);
+  });
+
+  it('keeps hidden web menus in the sitemap rows', () => {
+    const nav = [wn('m', 'menu', { hidden: true, children: [wn('p', 'page')] }), wn('n', 'page')];
+    const rows = buildWebSitemapRows(undefined, nav);
+    expect(rows.map((r) => r.id)).toEqual(['m', 'm/p', 'n']);
+    expect(rows.map((r) => r.underDisabled)).toEqual([true, true, false]);
+    expect(rows.map((r) => r.hidden)).toEqual([true, false, false]);
   });
 
   it('rowIcon falls back by action', () => {

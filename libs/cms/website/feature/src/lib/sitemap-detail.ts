@@ -1,7 +1,7 @@
 import { AsyncPipe } from '@angular/common';
 import { Component, computed, inject, input, output, Signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { ActionSheetController, IonButton, IonChip, IonIcon, IonLabel } from '@ionic/angular';
+import { ActionSheetController, IonButton, IonChip, IonIcon, IonLabel, IonToggle } from '@ionic/angular';
 
 import { MenuItemModel, PageModel, SectionModel, WebsiteNode } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
@@ -45,7 +45,7 @@ function isAppRow(row: DetailRow): row is AppSitemapRow {
 @Component({
   selector: 'okr-sitemap-detail',
   standalone: true,
-  imports: [AsyncPipe, TranslatePipe, SvgIconPipe, IonButton, IonIcon, IonChip, IonLabel, SitemapAppLabel],
+  imports: [AsyncPipe, TranslatePipe, SvgIconPipe, IonButton, IonIcon, IonChip, IonLabel, IonToggle, SitemapAppLabel],
   styles: [`
     :host { display: block; padding: 12px 16px; }
     .hint { color: var(--ion-color-medium); padding: 16px 0; }
@@ -71,6 +71,7 @@ function isAppRow(row: DetailRow): row is AppSitemapRow {
     .line ion-icon { flex: none; }
     .line-text { flex: 1; min-width: 0; }
     .line-type { color: var(--ion-color-medium); }
+    .active-toggle { margin-top: 8px; }
     .muted { color: var(--ion-color-medium); }
   `],
   template: `
@@ -116,6 +117,11 @@ function isAppRow(row: DetailRow): row is AppSitemapRow {
           <div>{{ childCountText() }}</div>
         }
       </div>
+
+      @if (websiteStore.canEdit()) {
+        <ion-toggle class="active-toggle" [checked]="item.isDisabled !== true"
+          (ionChange)="onAppActive($event, item)">{{ i18n.detail_active() }}</ion-toggle>
+      }
 
       <div class="actions">
         @if (websiteStore.canEdit()) {
@@ -164,6 +170,11 @@ function isAppRow(row: DetailRow): row is AppSitemapRow {
           <ion-chip [outline]="true" color="medium"><ion-label>{{ i18n.row_archived() }}</ion-label></ion-chip>
         }
       </div>
+
+      @if (websiteStore.canEdit() && !node.isArchived && hasWebSwitch()) {
+        <ion-toggle class="active-toggle" [checked]="node.hidden !== true"
+          (ionChange)="onWebActive($event, node)">{{ i18n.detail_active() }}</ion-toggle>
+      }
 
       @if (websiteStore.canEdit() && !node.isArchived) {
         <div class="actions">
@@ -370,6 +381,12 @@ export class SitemapDetail {
     }
   });
 
+  /** the home node and the «Mitgliederbereich» button link have no switch */
+  protected readonly hasWebSwitch = computed(() => {
+    const node = this.webNode();
+    return !!node && node.id !== HOME_NODE_ID && !(node.type === 'link' && node.style === 'button');
+  });
+
   /** «n Sektionen im Entwurf» for a website page; '' without drafts */
   protected readonly draftsText = computed(() => {
     const pageKey = this.webNode()?.pageKey;
@@ -381,6 +398,32 @@ export class SitemapDetail {
   /******************************* actions *************************************** */
   protected async editMenuItem(item: MenuItemModel): Promise<void> {
     await this.menuStore.edit(item, false);
+  }
+
+  /** Switch «Aktiv» of an app entry; a refused (cancelled) change puts the toggle back. */
+  protected async onAppActive(ev: Event, item: MenuItemModel): Promise<void> {
+    const toggle = ev.target as HTMLIonToggleElement;
+    const disabled = !toggle.checked;
+    if (disabled === (item.isDisabled === true)) return; // echo of the [checked] binding
+    try {
+      if (await this.menuStore.setDisabled(item, disabled)) return;
+    } catch (e) {
+      error(undefined, `SitemapDetail.onAppActive: ${String(e)}`);
+    }
+    toggle.checked = !toggle.checked;
+  }
+
+  /** Switch «Aktiv» of a website entry (the draft; live after the next publish). */
+  protected async onWebActive(ev: Event, node: WebsiteNode): Promise<void> {
+    const toggle = ev.target as HTMLIonToggleElement;
+    const hidden = !toggle.checked;
+    if (hidden === (node.hidden === true)) return;
+    try {
+      await this.websiteStore.setHidden(node, hidden);
+    } catch (e) {
+      error(undefined, `SitemapDetail.onWebActive: ${String(e)}`);
+      toggle.checked = !toggle.checked;
+    }
   }
 
   /** «Seite anzeigen»: navigate rows route inside the app, browse rows open the url (tokens resolved). */

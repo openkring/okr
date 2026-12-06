@@ -66,6 +66,8 @@ export const WEBSITE_I18N_KEYS = {
   sitemap_help_publish:     PFX + 'sitemap.help.publish',
   // detail view of the selected sitemap entry (spec 1.201 §6)
   detail_empty:             PFX + 'detail.empty',
+  detail_active:            PFX + 'detail.active',
+  row_disabled:             PFX + 'row.disabled',
   detail_type_menu:         PFX + 'detail.type.menu',
   detail_type_sub:          PFX + 'detail.type.sub',
   detail_type_navigate:     PFX + 'detail.type.navigate',

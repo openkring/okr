@@ -855,6 +855,7 @@
     "move_catalogue_warning": "This entry belongs to the feature catalogue. «Apply catalogue values» or saving the features later can move it back to its original place.",
     "catalogue": "Catalogue",
     "forked": "Detached",
-    "tenant": "Own entry"
+    "tenant": "Own entry",
+    "disable_fork_confirm": "«{name}» belongs to the feature catalogue ({blocks}).\n\nThis creates a tenant-private copy «{forkKey}» and detaches this tenant from the shared original. Future catalogue corrections will no longer reach this entry.\n\nContinue anyway?"
   }
 }

@@ -855,6 +855,7 @@
     "move_catalogue_warning": "Dieser Eintrag gehört zum Funktionskatalog. «Katalog-Werte übernehmen» oder ein späteres Speichern der Funktionen kann ihn an seinen ursprünglichen Ort zurücksetzen.",
     "catalogue": "Katalog",
     "forked": "Abgekoppelt",
-    "tenant": "Eigener Eintrag"
+    "tenant": "Eigener Eintrag",
+    "disable_fork_confirm": "«{name}» gehört zum Feature-Katalog ({blocks}).\n\nBeim Ändern wird eine eigene Kopie «{forkKey}» für diesen Mandanten angelegt und der Mandant vom gemeinsamen Original abgehängt. Künftige Katalog-Korrekturen erreichen diesen Eintrag dann nicht mehr.\n\nTrotzdem fortfahren?"
   }
 }

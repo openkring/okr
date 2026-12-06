@@ -32,6 +32,10 @@ interface TreeLine {
   /** website rows: the label as stored */
   label: string;
   isArchived: boolean;
+  /** the row or an ancestor is deactivated: greyed */
+  isGreyed: boolean;
+  /** the row itself is deactivated: shows the «(deaktiviert)» suffix */
+  isDisabled: boolean;
   hasChevron: boolean;
   isOpen: boolean;
 }
@@ -94,7 +98,7 @@ export class SitemapAppLabel {
       cursor: pointer;
     }
     .row.selected { background: var(--ion-color-light); }
-    .row.archived { opacity: 0.5; }
+    .row.archived, .row.disabled { opacity: 0.5; }
     .handle { cursor: grab; font-size: 1.2rem; color: var(--ion-color-medium); flex: none; }
     .handle-space { width: 1.2rem; flex: none; }
     .chevron {
@@ -117,7 +121,7 @@ export class SitemapAppLabel {
       <div cdkDropList (cdkDropListDropped)="onDrop($event)">
         @for (line of lines(); track line.row.id) {
           <div class="row" cdkDrag [cdkDragData]="line.row" [cdkDragDisabled]="!editable() || !line.row.isDraggable"
-            [class.selected]="selectedId() === line.row.id" [class.archived]="line.isArchived"
+            [class.selected]="selectedId() === line.row.id" [class.archived]="line.isArchived" [class.disabled]="line.isGreyed"
             [style.padding-left.px]="8 + line.row.depth * 20"
             (cdkDragStarted)="onDragStarted(line.row)" (click)="select(line.row)">
             @if (editable() && line.row.isDraggable) {
@@ -138,9 +142,9 @@ export class SitemapAppLabel {
               <span class="row-key">{{ line.keyLine }}</span>
               <span class="row-label">
                 @if (line.item) {
-                  <okr-sitemap-app-label [item]="line.item" />
+                  <okr-sitemap-app-label [item]="line.item" />@if (line.isDisabled) { {{ websiteStore.i18n.row_disabled() }}}
                 } @else {
-                  {{ line.label }}@if (line.isArchived) { ({{ websiteStore.i18n.row_archived() }})}
+                  {{ line.label }}@if (line.isArchived) { ({{ websiteStore.i18n.row_archived() }})}@if (line.isDisabled) { {{ websiteStore.i18n.row_disabled() }}}
                 }
               </span>
             </div>
@@ -210,11 +214,11 @@ export class SitemapTree {
       // an empty container gets a chevron too: only an open container accepts a drop as first child
       const hasChevron = row.isContainer && row.id !== rootId;
       if (isAppRow(row)) {
-        return { row, icon: rowIcon(row.item), keyLine: row.key, item: row.item, label: '', isArchived: false, hasChevron, isOpen: open.has(row.id) };
+        return { row, icon: rowIcon(row.item), keyLine: row.key, item: row.item, label: '', isArchived: false, isGreyed: row.underDisabled, isDisabled: row.isDisabled, hasChevron, isOpen: open.has(row.id) };
       }
       return {
         row, icon: webIcon(row.node), keyLine: websiteUrl(row.node), label: row.node.label, isArchived: !!row.node.isArchived,
-        hasChevron, isOpen: open.has(row.id),
+        isGreyed: row.underDisabled, isDisabled: row.hidden, hasChevron, isOpen: open.has(row.id),
       };
     });
   });

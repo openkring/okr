@@ -172,6 +172,10 @@
       "uhuModerator": "la moderazione UHU",
       "kiosk": "il dispositivo kiosk",
       "admin": "solo l’amministrazione"
-    }
+    },
+    "active": "Attivo"
+  },
+  "row": {
+    "disabled": "(disattivato)"
   }
 }

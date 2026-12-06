@@ -855,6 +855,7 @@
     "move_catalogue_warning": "Questa voce fa parte del catalogo delle funzioni. «Applica i valori del catalogo» o un successivo salvataggio delle funzioni può riportarla alla sua posizione originale.",
     "catalogue": "Catalogo",
     "forked": "Scollegato",
-    "tenant": "Voce propria"
+    "tenant": "Voce propria",
+    "disable_fork_confirm": "«{name}» fa parte del catalogo delle funzioni ({blocks}).\n\nQuesta azione crea una copia «{forkKey}» propria di questo mandante e lo stacca dall'originale condiviso. Le future correzioni del catalogo non raggiungeranno più questa voce.\n\nVuoi continuare comunque?"
   }
 }

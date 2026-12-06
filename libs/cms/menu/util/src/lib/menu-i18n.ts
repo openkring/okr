@@ -127,6 +127,7 @@ export const MENU_I18N_KEYS = {
   // resolves keys without params, and `{{name}}` would be substituted with an empty string.
   fork_confirm:                   PFX + 'ownership.fork_confirm',
   move_fork_confirm:              PFX + 'ownership.move_fork_confirm',
+  disable_fork_confirm:           PFX + 'ownership.disable_fork_confirm',
   move_catalogue_warning:         PFX + 'ownership.move_catalogue_warning',
   owner_catalogue:                PFX + 'ownership.catalogue',
   owner_forked:                   PFX + 'ownership.forked',

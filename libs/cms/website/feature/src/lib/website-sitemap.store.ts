@@ -17,7 +17,7 @@ import { WebsiteService } from '@okr/cms-website-data-access';
 import { WebsiteNodeEditModal } from '@okr/cms-website-ui';
 import {
   archiveNode, findNode, HOME_NODE_ID, findParentId, insertNode, moveNode, newNodeId, pageKeysInTree,
-  reorderSiblings, siteWarnings, slugify, uniqueSlug, updateNode, WEBSITE_I18N_KEYS, WebsiteI18n,
+  reorderSiblings, setNodeHidden, siteWarnings, slugify, uniqueSlug, updateNode, WEBSITE_I18N_KEYS, WebsiteI18n,
   PublishProblem, PublishProblemCode, WebsiteNodeFormModel, WebsiteWarningCode, websiteUrl,
 } from '@okr/cms-website-util';
 
@@ -404,6 +404,13 @@ export const _WebsiteSitemapStore = signalStore(
         const site = latest();
         if (!site) return;
         await save(site, reorderSiblings(site.nav, parentId, from, to));
+      },
+
+      /** Sitemap switch «Aktiv»: hides or shows the node in the draft navigation (live after the next publish). */
+      async setHidden(node: WebsiteNode, hidden: boolean): Promise<void> {
+        const site = latest();
+        if (!site || !findNode(site.nav, node.id)) return;
+        await save(site, setNodeHidden(site.nav, node.id, hidden));
       },
 
       /** Archives the node (a menu with its subtree); a page node also archives its page doc. */

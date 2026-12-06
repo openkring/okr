@@ -855,6 +855,7 @@
     "move_catalogue_warning": "Esta entrada pertenece al catálogo de funciones. «Aplicar los valores del catálogo» o un guardado posterior de las funciones puede devolverla a su lugar original.",
     "catalogue": "Catálogo",
     "forked": "Desvinculado",
-    "tenant": "Entrada propia"
+    "tenant": "Entrada propia",
+    "disable_fork_confirm": "«{name}» forma parte del catálogo de funciones ({blocks}).\n\nEsta acción crea una copia «{forkKey}» propia de este mandante y lo separa del original compartido. Las futuras correcciones del catálogo ya no llegarán a esta entrada.\n\n¿Quieres continuar de todos modos?"
   }
 }

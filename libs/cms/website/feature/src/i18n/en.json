@@ -172,6 +172,10 @@
       "uhuModerator": "UHU moderators",
       "kiosk": "the kiosk device",
       "admin": "administrators only"
-    }
+    },
+    "active": "Active"
+  },
+  "row": {
+    "disabled": "(deactivated)"
   }
 }

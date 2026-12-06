@@ -88,6 +88,17 @@ export function archiveNode(nodes: WebsiteNode[], id: string): WebsiteNode[] {
   });
 }
 
+/** Sets or clears `hidden` on one node (clearing removes the key: absent = shown). Immutable. */
+export function setNodeHidden(nodes: WebsiteNode[], id: string, hidden: boolean): WebsiteNode[] {
+  return nodes.map((n) => {
+    if (n.id === id) {
+      const { hidden: _drop, ...rest } = n;
+      return hidden ? { ...rest, hidden: true } : rest;
+    }
+    return n.children?.length ? { ...n, children: setNodeHidden(n.children, id, hidden) } : n;
+  });
+}
+
 export function slugify(name: string): string {
   return (name ?? '')
     .toLowerCase()

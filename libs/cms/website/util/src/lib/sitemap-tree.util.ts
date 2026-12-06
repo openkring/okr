@@ -14,6 +14,8 @@ export interface SitemapRow {
   isContainer: boolean;
   /** False for the app root row and the website home row. */
   isDraggable: boolean;
+  /** True for a deactivated row and every row below it (greyed in the tree). */
+  underDisabled: boolean;
 }
 
 /** Target of a drop: the new parent and the position among that parent's draggable children. */
@@ -108,6 +110,8 @@ export interface AppSitemapRow extends SitemapRow {
   item: MenuItemModel;
   /** Name of the parent menu document ('' for the root row). */
   parentName: string;
+  /** The entry itself is deactivated (`isDisabled`). */
+  isDisabled: boolean;
 }
 
 /**
@@ -119,9 +123,9 @@ export function buildAppSitemapRows(root: MenuItemModel, items: MenuItemModel[])
   const byName = new Map<string, MenuItemModel>();
   for (const i of items) if (!byName.has(i.name)) byName.set(i.name, i);
   const rows: AppSitemapRow[] = [
-    { id: root.name, key: root.name, parentId: null, depth: 0, isContainer: true, isDraggable: false, item: root, parentName: '' },
+    { id: root.name, key: root.name, parentId: null, depth: 0, isContainer: true, isDraggable: false, underDisabled: root.isDisabled === true, item: root, parentName: '', isDisabled: root.isDisabled === true },
   ];
-  const walk = (parent: MenuItemModel, parentId: string, depth: number, visited: Set<string>): void => {
+  const walk = (parent: MenuItemModel, parentId: string, depth: number, visited: Set<string>, parentDisabled: boolean): void => {
     if (depth > MAX_MENU_DEPTH) return;
     const next = new Set(visited).add(parent.name);
     for (const name of parent.menuItems ?? []) {
@@ -129,11 +133,12 @@ export function buildAppSitemapRows(root: MenuItemModel, items: MenuItemModel[])
       const item = byName.get(name);
       if (!item || item.action === 'context') continue;
       const id = `${parentId}/${name}`;
-      rows.push({ id, key: name, parentId, depth, isContainer: item.action === 'sub', isDraggable: true, item, parentName: parent.name });
-      if (item.action === 'sub') walk(item, id, depth + 1, next);
+      const isDisabled = item.isDisabled === true;
+      rows.push({ id, key: name, parentId, depth, isContainer: item.action === 'sub', isDraggable: true, underDisabled: parentDisabled || isDisabled, item, parentName: parent.name, isDisabled });
+      if (item.action === 'sub') walk(item, id, depth + 1, next, parentDisabled || isDisabled);
     }
   };
-  walk(root, root.name, 1, new Set());
+  walk(root, root.name, 1, new Set(), root.isDisabled === true);
   return rows;
 }
 
@@ -141,23 +146,26 @@ export function buildAppSitemapRows(root: MenuItemModel, items: MenuItemModel[])
 export interface WebSitemapRow extends SitemapRow {
   node: WebsiteNode;
   parentNodeId: string | null;
+  /** The node itself is hidden (`hidden`). */
+  hidden: boolean;
 }
 
 /** Flat pre-order rows of the website navigation, led by the (non-draggable) home row when there is one. */
 export function buildWebSitemapRows(home: WebsiteNode | undefined, nav: WebsiteNode[]): WebSitemapRow[] {
   const rows: WebSitemapRow[] = [];
   if (home) {
-    rows.push({ id: home.id, key: home.id, parentId: null, depth: 0, isContainer: false, isDraggable: false, node: home, parentNodeId: null });
+    rows.push({ id: home.id, key: home.id, parentId: null, depth: 0, isContainer: false, isDraggable: false, underDisabled: false, node: home, parentNodeId: null, hidden: false });
   }
-  const walk = (nodes: WebsiteNode[], parentId: string | null, depth: number): void => {
+  const walk = (nodes: WebsiteNode[], parentId: string | null, depth: number, parentHidden: boolean): void => {
     for (const node of nodes) {
+      const hidden = node.hidden === true;
       const id = parentId === null ? node.id : `${parentId}/${node.id}`;
       const isContainer = node.type === 'menu' && !node.isArchived;
-      rows.push({ id, key: node.id, parentId, depth, isContainer, isDraggable: true, node, parentNodeId: parentId === null ? null : (parentId.split('/').pop() as string) });
-      if (node.children?.length) walk(node.children, id, depth + 1);
+      rows.push({ id, key: node.id, parentId, depth, isContainer, isDraggable: true, underDisabled: parentHidden || hidden, node, parentNodeId: parentId === null ? null : (parentId.split('/').pop() as string), hidden });
+      if (node.children?.length) walk(node.children, id, depth + 1, parentHidden || hidden);
     }
   };
-  walk(nav, null, 0);
+  walk(nav, null, 0, false);
   return rows;
 }
 
