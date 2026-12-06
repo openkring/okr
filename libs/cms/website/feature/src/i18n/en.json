@@ -9,7 +9,6 @@
     "addPage": "Add page",
     "addLink": "Add link",
     "edit": "Edit",
-    "move": "Move to…",
     "archive": "Archive",
     "editPage": "Change page configuration",
     "editEntry": "Change menu",
@@ -28,10 +27,7 @@
   },
   "move": {
     "intoSelf": "A menu cannot be moved into itself.",
-    "notMenu": "Entries can only be moved into a menu.",
-    "topLevel": "Top level",
-    "title": "Move to…",
-    "current": "current"
+    "notMenu": "Entries can only be moved into a menu."
   },
   "validation": {
     "labelRequired": "Please enter a label.",

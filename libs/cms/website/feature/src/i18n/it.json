@@ -9,7 +9,6 @@
     "addPage": "Aggiungi pagina",
     "addLink": "Aggiungi link",
     "edit": "Modifica",
-    "move": "Sposta in…",
     "archive": "Archivia",
     "editPage": "Modifica la configurazione della pagina",
     "editEntry": "Modifica il menu",
@@ -28,10 +27,7 @@
   },
   "move": {
     "intoSelf": "Un menu non può essere spostato in sé stesso.",
-    "notMenu": "Le voci possono essere spostate solo in un menu.",
-    "topLevel": "Livello superiore",
-    "title": "Sposta in…",
-    "current": "attuale"
+    "notMenu": "Le voci possono essere spostate solo in un menu."
   },
   "validation": {
     "labelRequired": "Inserisci un'etichetta.",

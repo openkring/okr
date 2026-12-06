@@ -9,7 +9,6 @@
     "addPage": "Añadir página",
     "addLink": "Añadir enlace",
     "edit": "Editar",
-    "move": "Mover a…",
     "archive": "Archivar",
     "editPage": "Cambiar la configuración de la página",
     "editEntry": "Cambiar el menú",
@@ -28,10 +27,7 @@
   },
   "move": {
     "intoSelf": "Un menú no se puede mover dentro de sí mismo.",
-    "notMenu": "Las entradas solo se pueden mover a un menú.",
-    "topLevel": "Nivel superior",
-    "title": "Mover a…",
-    "current": "actual"
+    "notMenu": "Las entradas solo se pueden mover a un menú."
   },
   "validation": {
     "labelRequired": "Introduce una etiqueta.",

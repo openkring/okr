@@ -9,7 +9,6 @@
     "addPage": "Ajouter une page",
     "addLink": "Ajouter un lien",
     "edit": "Modifier",
-    "move": "Déplacer vers…",
     "archive": "Archiver",
     "editPage": "Modifier la configuration de la page",
     "editEntry": "Modifier le menu",
@@ -28,10 +27,7 @@
   },
   "move": {
     "intoSelf": "Un menu ne peut pas être déplacé dans lui-même.",
-    "notMenu": "Les entrées ne peuvent être déplacées que dans un menu.",
-    "topLevel": "Niveau supérieur",
-    "title": "Déplacer vers…",
-    "current": "actuel"
+    "notMenu": "Les entrées ne peuvent être déplacées que dans un menu."
   },
   "validation": {
     "labelRequired": "Saisis un libellé.",

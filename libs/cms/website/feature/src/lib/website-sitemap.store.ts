@@ -16,12 +16,11 @@ import { SectionService } from '@okr/cms-section-data-access';
 import { WebsiteService } from '@okr/cms-website-data-access';
 import { WebsiteNodeEditModal } from '@okr/cms-website-ui';
 import {
-  archiveNode, findNode, findParentId, insertNode, moveNode, moveTargets, newNodeId, pageKeysInTree,
+  archiveNode, findNode, findParentId, insertNode, moveNode, newNodeId, pageKeysInTree,
   reorderSiblings, siteWarnings, slugify, uniqueSlug, updateNode, WEBSITE_I18N_KEYS, WebsiteI18n,
   PublishProblem, PublishProblemCode, WebsiteNodeFormModel, WebsiteWarningCode, websiteUrl,
 } from '@okr/cms-website-util';
 
-import { WebsiteMoveModal } from './website-move.modal';
 import { WebsitePagePickerModal } from './website-page-picker.modal';
 
 /** All nodes of a tree, depth first. */
@@ -380,20 +379,22 @@ export const _WebsiteSitemapStore = signalStore(
         await save(site, updateNode(site.nav, node.id, patch));
       },
 
-      async move(node: WebsiteNode): Promise<void> {
-        const shown = store.nav();
-        const modal = await store.modalController.create({
-          component: WebsiteMoveModal,
-          componentProps: { targets: moveTargets(shown, node.id), currentParentId: findParentId(shown, node.id) },
-        });
-        await modal.present();
-        const { data, role } = await modal.onWillDismiss<{ parentId: string | null }>();
-        if (role !== 'confirm' || !data) return;
+      /**
+       * Drag & drop: moves `nodeId` below `parentNodeId` (null = top level) at `index`, counted in the target
+       * parent's children after the node has been taken out of its old place. One save either way.
+       */
+      async moveTo(nodeId: string, parentNodeId: string | null, index: number): Promise<void> {
         const site = latest();
-        if (!site || !findNode(site.nav, node.id) || findParentId(site.nav, node.id) === data.parentId) return;
-        const siblings = data.parentId === null ? site.nav : (findNode(site.nav, data.parentId)?.children ?? []);
+        if (!site || !findNode(site.nav, nodeId)) return;
         try {
-          await save(site, moveNode(site.nav, node.id, data.parentId, siblings.length));
+          if (findParentId(site.nav, nodeId) === parentNodeId) {
+            const siblings = parentNodeId === null ? site.nav : (findNode(site.nav, parentNodeId)?.children ?? []);
+            const from = siblings.findIndex((n) => n.id === nodeId);
+            if (from < 0 || from === index) return;
+            await save(site, reorderSiblings(site.nav, parentNodeId, from, index));
+          } else {
+            await save(site, moveNode(site.nav, nodeId, parentNodeId, index));
+          }
         } catch (e) {
           const key = MOVE_ERRORS[(e as Error)?.message ?? ''];
           if (!key) throw e;

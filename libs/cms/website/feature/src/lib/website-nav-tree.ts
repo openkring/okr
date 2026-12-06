@@ -63,7 +63,6 @@ function addActionSheetButtons(store: WebsiteSitemapStore, options: ActionSheetO
       push('node.addLink', i18n.action_add_link(), 'link');
       push('node.edit', i18n.action_edit_entry(), 'edit');
       if (websiteUrl(node)) push('node.copyUrl', i18n.action_copy_url(), 'copy');
-      push('node.move', i18n.action_move(), 'swap-vertical');
       push('node.archive', i18n.action_archive_entry(), 'archive');
       break;
     case 'page':
@@ -74,13 +73,11 @@ function addActionSheetButtons(store: WebsiteSitemapStore, options: ActionSheetO
       // group «Menü»: the entry in the navigation
       push('node.edit', i18n.action_edit_entry(), 'edit');
       push('node.copyUrl', i18n.action_copy_url(), 'copy');
-      push('node.move', i18n.action_move(), 'swap-vertical');
       push('node.archive', i18n.action_archive_entry(), 'archive');
       break;
     case 'link':
       push('node.edit', i18n.action_edit(), 'edit');
       push('node.copyUrl', i18n.action_copy_url(), 'copy');
-      push('node.move', i18n.action_move(), 'swap-vertical');
       push('node.archive', i18n.action_archive(), 'archive');
       break;
   }
@@ -104,7 +101,6 @@ async function executeActions(store: WebsiteSitemapStore, actionSheetController:
     case 'node.editPage': if (node) await store.editPage(node); break;
     case 'node.viewPage': if (node) await store.viewPage(node); break;
     case 'node.copyUrl':  if (node) await store.copyUrl(node); break;
-    case 'node.move':     if (node) await store.move(node); break;
     case 'node.archive':  if (node) await store.archive(node); break;
   }
 }

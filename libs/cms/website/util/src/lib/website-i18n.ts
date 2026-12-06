@@ -15,7 +15,6 @@ export const WEBSITE_I18N_KEYS = {
   action_add_page:          PFX + 'action.addPage',
   action_add_link:          PFX + 'action.addLink',
   action_edit:              PFX + 'action.edit',
-  action_move:              PFX + 'action.move',
   action_archive:           PFX + 'action.archive',
   action_edit_page:         PFX + 'action.editPage',
   action_copy_url:          PFX + 'action.copyUrl',
@@ -35,7 +34,6 @@ export const WEBSITE_I18N_KEYS = {
   // move errors
   move_into_self:           PFX + 'move.intoSelf',
   move_not_menu:            PFX + 'move.notMenu',
-  move_top_level:           PFX + 'move.topLevel',
 
   // sitemap page
   sitemap_title:            PFX + 'sitemap.title',
@@ -80,8 +78,6 @@ export const WEBSITE_I18N_KEYS = {
   picker_empty:             PFX + 'picker.empty',
 
   // «Verschieben nach…»
-  move_title:               PFX + 'move.title',
-  move_current:             PFX + 'move.current',
 
   // «Archivieren»
   archive_confirm:          PFX + 'archive.confirm',

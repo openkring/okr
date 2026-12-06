@@ -9,7 +9,6 @@
     "addPage": "Seite hinzufügen",
     "addLink": "Link hinzufügen",
     "edit": "Bearbeiten",
-    "move": "Verschieben nach…",
     "archive": "Archivieren",
     "editPage": "Seitenkonfiguration ändern",
     "editEntry": "Menü ändern",
@@ -28,10 +27,7 @@
   },
   "move": {
     "intoSelf": "Ein Menü kann nicht in sich selbst verschoben werden.",
-    "notMenu": "Einträge lassen sich nur in ein Menü verschieben.",
-    "topLevel": "Oberste Ebene",
-    "title": "Verschieben nach…",
-    "current": "aktuell"
+    "notMenu": "Einträge lassen sich nur in ein Menü verschieben."
   },
   "validation": {
     "labelRequired": "Bitte gib eine Bezeichnung ein.",
