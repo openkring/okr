@@ -67,6 +67,14 @@ describe('planMenuMove', () => {
     const plan = planMenuMove('x', parent('f', ['x']), parent('to', ['c', 'd', 'h']), ['c', 'd'], 2);
     expect(plan).toEqual({ from: [], to: ['c', 'd', 'x', 'h'] });
   });
+  it('appends when the last visible name is no longer stored (stale or concurrent edit)', () => {
+    const plan = planMenuMove('x', parent('f', ['x']), parent('to', ['c', 'd']), ['c', 'gone'], 2);
+    expect(plan).toEqual({ from: [], to: ['c', 'd', 'x'] });
+  });
+  it('appends when the visible name at the index is no longer stored', () => {
+    const plan = planMenuMove('x', parent('f', ['x']), parent('to', ['c', 'd']), ['gone', 'c'], 0);
+    expect(plan).toEqual({ from: [], to: ['c', 'd', 'x'] });
+  });
   it('inserts at the front', () => {
     expect(planMenuMove('x', parent('f', ['x']), parent('to', ['c', 'd']), ['c', 'd'], 0)?.to).toEqual(['x', 'c', 'd']);
   });

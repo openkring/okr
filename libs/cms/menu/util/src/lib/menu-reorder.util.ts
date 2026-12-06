@@ -60,8 +60,10 @@ export function planMenuMove(
   const at = Math.max(0, Math.min(index, toVisibleNames.length));
   let slot = to.length;
   if (toVisibleNames.length > 0) {
-    slot = at < toVisibleNames.length ? to.indexOf(toVisibleNames[at]) : to.indexOf(toVisibleNames[at - 1]) + 1;
-    if (slot < 0) slot = to.length;
+    const isBefore = at < toVisibleNames.length;
+    const i = to.indexOf(toVisibleNames[isBefore ? at : at - 1]);
+    // a visible name that is no longer stored (stale or concurrent edit): append
+    slot = i < 0 ? to.length : isBefore ? i : i + 1;
   }
   to.splice(slot, 0, name);
   return { from, to };
