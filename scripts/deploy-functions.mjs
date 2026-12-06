@@ -50,8 +50,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import { transformSync } from 'esbuild';
 import { readManifest, splitFunctions } from './split-functions.mjs';
-import { adoptable, batches, closure, deployedSince, functionHash, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, resolveDefinition,
-  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, parseExports } from './deploy-functions.logic.mjs';
+import { adoptable, batches, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, resolveDefinition,
+  resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist/apps/functions');
@@ -144,8 +144,6 @@ async function listLive() {
 }
 
 const FS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
-const toFields = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)
-  .map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : { stringValue: String(v) }]));
 const fromFields = (f = {}) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.stringValue ?? v.booleanValue ?? null]));
 
 async function readState() {
@@ -163,7 +161,7 @@ async function writeState(records) {
   const entries = Object.entries(records);
   for (let i = 0; i < entries.length; i += 400) {
     await gapi(`${FS}:commit`, { method: 'POST', body: JSON.stringify({
-      writes: entries.slice(i, i + 400).map(([name, rec]) => ({ update: { name: `projects/${PROJECT}/databases/(default)/documents/${STATE}/${name}`, fields: toFields(rec) } })),
+      writes: entries.slice(i, i + 400).map(([name, rec]) => stateWrite(`projects/${PROJECT}/databases/(default)/documents/${STATE}/${name}`, rec)),
     }) });
   }
 }
@@ -223,6 +221,15 @@ const fileHash = (f) => {
 const versionOf = (pkg) => {
   try { return JSON.parse(readFileSync(join(distDir, 'node_modules', pkg, 'package.json'), 'utf8')).version; } catch { return 'missing'; }
 };
+const bundledVersions = new Map();
+const bundledVersionOf = (dir) => {
+  if (!bundledVersions.has(dir)) {
+    let v;
+    try { v = JSON.parse(readFileSync(join(repoRoot, dir, 'package.json'), 'utf8')).version; } catch { v = 'missing'; }
+    bundledVersions.set(dir, v);
+  }
+  return bundledVersions.get(dir);
+};
 const dirHash = (dir) => {
   if (!existsSync(dir)) return null;
   const walk = (d) => readdirSync(d).sort().flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [[relative(dir, join(d, n)), sha(readFileSync(join(d, n)))]]));
@@ -260,6 +267,7 @@ console.log(`  ${split.modules} modules, ${split.files} files, ${(split.bytes / 
 const local = {};
 const legacy = {};
 const closures = {};
+const packagesOf = {};
 const unresolved = [];
 const unloaded = [];
 const moduleOf = new Map(split.plan.flatMap((m) => m.names.map(([name]) => [name, m.entry])));
@@ -278,6 +286,7 @@ for (const [name, endpoint] of Object.entries(manifest.endpoints)) {
   if (!loaded) unloaded.push(name);
   const r = loaded ? runtimeClosure(inputs, c.files, loaded) : c; // no split module → the import closure (always safe)
   closures[name] = r.files;
+  packagesOf[name] = functionPackages({ files: r.files, externals: r.externals, versionOf, bundledVersionOf });
   local[name] = functionHash({ files: r.files, externals: r.externals, endpoint, globalHash, fileHash, versionOf });
 }
 if (unresolved.length) console.warn(`  ⚠ ${unresolved.length} function(s) not traced to their file, hashed over the whole bundle: ${unresolved.join(', ')}`);
@@ -297,7 +306,7 @@ const head = capture('git', ['rev-parse', 'HEAD']).trim();
 const dirtyFiles = new Set(capture('git', ['status', '--porcelain', '--untracked-files=all']).split('\n').filter(Boolean).map((l) => l.slice(3).split(' -> ').pop()));
 const record = (name, liveFn, extra = {}) => ({
   ...local[name], fbHash: liveFn.labels?.['firebase-functions-hash'], updateTime: liveFn.updateTime, commit: head,
-  dirty: [...closures[name]].some((f) => dirtyFiles.has(f)), recordedAt: new Date().toISOString(), ...extra,
+  dirty: [...closures[name]].some((f) => dirtyFiles.has(f)), recordedAt: new Date().toISOString(), packages: packagesOf[name], packagesAt: new Date().toISOString(), ...extra,
 });
 
 // Bootstrap: functions whose only reason is a missing/foreign record and whose live revision is newer
@@ -360,7 +369,17 @@ for (const [why, list] of Object.entries(byReason)) {
 }
 if (plan.orphans.length) console.log(`\n  Live but no longer in the source (not deleted — firebase functions:delete <name> --region=europe-west6):\n    ${plan.orphans.join(', ')}`);
 
-if (DRY) { console.log('\n(dry run — nothing deployed)'); process.exit(0); }
+if (DRY) {
+  const distinct = new Set(Object.values(packagesOf).flat().map((p) => `${p.name}@${p.version}`));
+  console.log(`\n${Object.keys(packagesOf).length} package lists would be recorded (${distinct.size} distinct packages)`);
+  console.log('\n(dry run — nothing deployed)');
+  process.exit(0);
+}
+// Unchanged functions keep their record; only their package list is refreshed (masked write).
+if (plan.skip.length) {
+  const packagesAt = new Date().toISOString();
+  await writeState(Object.fromEntries(plan.skip.map(({ name }) => [name, { packages: packagesOf[name], packagesAt }])));
+}
 if (!plan.deploy.length) { console.log('\n✔ Nothing to deploy.'); process.exit(0); }
 
 // ---- 4. Canary (only when trying a pin other than the last-verified one) -------------------------
