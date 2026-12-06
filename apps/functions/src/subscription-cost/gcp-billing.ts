@@ -118,31 +118,70 @@ export async function queryGcpCost(table: string, months: string[]): Promise<Gcp
   return out;
 }
 
+export interface BillingAllowance {
+  tenantId: string;
+  billingAccountId: string;
+}
+
+/** `<tenantId>:<billingAccountId>,...`. Invalid pairs are ignored with a warning; empty or unset gives []. */
+export function parseBillingAccounts(raw: string | undefined): BillingAllowance[] {
+  const out: BillingAllowance[] = [];
+  for (const part of (raw ?? '').split(',').map(p => p.trim()).filter(Boolean)) {
+    const [tenantId, billingAccountId, ...rest] = part.split(':').map(x => x.trim());
+    if (rest.length > 0 || !tenantId || !/^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$/i.test(billingAccountId ?? '')) {
+      logger.warn('gcpCostSync: invalid GCP_BILLING_ACCOUNTS entry ignored', { entry: part });
+      continue;
+    }
+    out.push({ tenantId, billingAccountId: billingAccountId.toUpperCase() });
+  }
+  return out;
+}
+
+/**
+ * Confused-deputy guard: a contract is synced only when its (tenant, billing account) pair is on the
+ * server-side allowlist, so a tenant admin cannot pull another tenant's (or the platform's) costs.
+ */
+export function selectSyncableContracts<T extends { id: string; contract: ContractModel }>(
+  contracts: T[], allowlist: BillingAllowance[],
+): T[] {
+  return contracts.filter(({ id, contract }) => {
+    const tenantId = contract.tenants?.[0];
+    const account = (contract.subscription?.sourceAccountId ?? '').toUpperCase();
+    const ok = !!tenantId && allowlist.some(a => a.tenantId === tenantId && a.billingAccountId === account);
+    if (!ok) logger.warn('gcpCostSync: contract skipped, billing account not allowed for its tenant', { contractKey: id });
+    return ok;
+  });
+}
+
 /** Nightly: current and previous month of every subscription contract with `costSource == 'api'`. */
 export async function runGcpCostSync(): Promise<{ contracts: number; written: number }> {
   const db = getFirestore();
   const snap = await db.collection(ContractCollection).where('contractType', '==', 'subscription').get();
-  const contracts = snap.docs.filter(d => {
-    const c = d.data() as ContractModel;
-    return !c.isArchived && c.subscription?.costSource === 'api' && !!c.subscription.sourceAccountId;
-  });
+  const candidates = snap.docs
+    .map(d => ({ id: d.id, contract: d.data() as ContractModel }))
+    .filter(({ contract: c }) => !c.isArchived && c.subscription?.costSource === 'api' && !!c.subscription.sourceAccountId);
+  const allowlist = parseBillingAccounts(process.env['GCP_BILLING_ACCOUNTS']);
+  if (allowlist.length === 0) {
+    logger.warn('gcpCostSync: GCP_BILLING_ACCOUNTS is unset or empty, nothing synced');
+    return { contracts: 0, written: 0 };
+  }
+  const contracts = selectSyncableContracts(candidates, allowlist);
 
   const current = monthKey(zurichStoreDate(new Date()));
   const months = [addMonths(current, -1), current];
   const projectId = projectIdOfFunctions();
 
   let written = 0;
-  for (const doc of contracts) {
-    const c = doc.data() as ContractModel;
+  for (const { id, contract: c } of contracts) {
     const accountId = c.subscription?.sourceAccountId ?? '';
     try {
       const rows = await queryGcpCost(billingExportTable(projectId, accountId), months);
       const res = await upsertCostEntries(db, {
-        contractKey: doc.id, tenantId: c.tenants[0], source: 'api', months, rows, importRef: `gcp:${accountId}`,
+        contractKey: id, tenantId: c.tenants[0], source: 'api', months, rows, importRef: `gcp:${accountId}`,
       });
       written += res.written;
     } catch (error) {
-      logger.error('gcpCostSync: contract failed', { contractKey: doc.id, error: String(error) });
+      logger.error('gcpCostSync: contract failed', { contractKey: id, error: String(error) });
     }
   }
   return { contracts: contracts.length, written };
