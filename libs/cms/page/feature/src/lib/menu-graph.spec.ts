@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MenuItemModel, PageModel, SectionModel, WebsiteModel } from '@okr/shared-models';
-import { buildWebsiteTree, collectIdsUpToLevel, DependencyNode } from './menu-graph.store';
+import { buildSitemap, buildWebsiteTree, collectIdsUpToLevel, DependencyNode } from './menu-graph.store';
 import { buildAppMenuTree } from './menu-tree';
 
 function node(id: string, children: DependencyNode[] = []): DependencyNode {
@@ -81,5 +81,20 @@ describe('buildAppMenuTree', () => {
     const nodes = buildAppMenuTree(items[0], items);
     expect(nodes.map(n => `${n.item.name}:${n.depth}`)).toEqual(['a:0', 'cms:0']);
     expect(nodes[1].children.map(n => `${n.item.name}:${n.depth}`)).toEqual(['b:1']);
+  });
+});
+
+describe('buildSitemap', () => {
+  const menu = (id: string, subType: string, model: Partial<MenuItemModel>, children: DependencyNode[] = []): DependencyNode =>
+    ({ ...node(id, children), subType, model: model as MenuItemModel });
+
+  it('xml export leaves disabled entries and their subtrees out', () => {
+    const tree = menu('main', 'main', {}, [
+      menu('off', 'sub', { isDisabled: true }, [menu('hidden', 'navigate', { url: '/hidden' })]),
+      menu('on', 'navigate', { url: '/shown' }),
+    ]);
+    const xml = buildSitemap(tree);
+    expect(xml).toContain('<loc>/shown</loc>');
+    expect(xml).not.toContain('/hidden');
   });
 });

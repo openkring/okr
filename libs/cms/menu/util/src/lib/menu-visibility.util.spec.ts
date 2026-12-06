@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { MenuItemModel } from '@okr/shared-models';
 import { isMenuNodeVisible } from './menu-visibility.util';
 
-const doc = (name: string, action: string, menuItems: string[] = []): MenuItemModel =>
-  ({ name, action, menuItems } as unknown as MenuItemModel);
+const doc = (name: string, action: string, menuItems: string[] = [], isDisabled?: boolean): MenuItemModel =>
+  ({ name, action, menuItems, ...(isDisabled === undefined ? {} : { isDisabled }) } as unknown as MenuItemModel);
 
 function lookup(...docs: MenuItemModel[]) {
   const map = new Map(docs.map(d => [d.name, d]));
@@ -50,5 +50,26 @@ describe('isMenuNodeVisible', () => {
   it('a node the sub row gate already hides stays hidden', () => {
     const byName = lookup(doc('s', 'sub', ['x']), doc('x', 'navigate'));
     expect(isMenuNodeVisible('s', byName, hidden('s'))).toBe(false);
+  });
+
+  describe('isDisabled (1.203)', () => {
+    it('hides a disabled navigate row', () => {
+      expect(isMenuNodeVisible('a', lookup(doc('a', 'navigate', [], true)), hidden())).toBe(false);
+    });
+
+    it('hides a disabled sub and its subtree', () => {
+      const byName = lookup(doc('s', 'sub', ['x', 'y'], true), doc('x', 'navigate'), doc('y', 'navigate'));
+      expect(isMenuNodeVisible('s', byName, hidden())).toBe(false);
+    });
+
+    it('a disabled child does not hide its visible siblings', () => {
+      const byName = lookup(doc('s', 'sub', ['x', 'y']), doc('x', 'navigate', [], true), doc('y', 'navigate'));
+      expect(isMenuNodeVisible('s', byName, hidden())).toBe(true);
+    });
+
+    it('a sub whose only child is disabled is hidden', () => {
+      const byName = lookup(doc('s', 'sub', ['x']), doc('x', 'navigate', [], true));
+      expect(isMenuNodeVisible('s', byName, hidden())).toBe(false);
+    });
   });
 });

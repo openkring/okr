@@ -7,6 +7,7 @@ import type { MenuItemModel } from '@okr/shared-models';
  * a block the tenant does not run (finance split, 2026-11-10: «Finanzen» for a tenant without Spesen and
  * Kostenrechnung) and when a tenant has no books (every `@BOOKS@` row hidden).
  *
+ * - A deactivated row (`isDisabled === true`) is hidden with its whole subtree, before any other gate (1.203).
  * - A `sub` with no children at all is hidden.
  * - A child name with no document in `byName` counts as VISIBLE: the menu renders the «Missing:» placeholder
  *   for it, which an admin must still see to repair the reference.
@@ -20,6 +21,7 @@ export function isMenuNodeVisible(
   visiting: ReadonlySet<string> = new Set(),
 ): boolean {
   const item = byName(key);
+  if (item?.isDisabled === true) return false;
   if (!rowVisible(key, item)) return false;
   if (item?.action !== 'sub') return true;
   if (visiting.has(key)) return true;

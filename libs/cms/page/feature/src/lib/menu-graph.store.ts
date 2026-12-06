@@ -359,6 +359,8 @@ export function collectIdsUpToLevel(node: DependencyNode, level: number, ids: st
 
 /** Walk the tree and collect all navigate menu items (they carry a page URL) and website page entries. */
 function collectNavigateUrls(node: DependencyNode, urls: string[]): void {
+  // a deactivated menu entry is left out together with its subtree (1.203)
+  if (node.nodeType === 'menu' && (node.model as MenuItemModel | undefined)?.isDisabled === true) return;
   if (node.nodeType === 'menu' && node.subType === 'navigate') {
     const item = node.model as MenuItemModel;
     if (item.url) urls.push(item.url);
@@ -372,7 +374,7 @@ function collectNavigateUrls(node: DependencyNode, urls: string[]): void {
 }
 
 /** Build a sitemap XML string per http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd */
-function buildSitemap(tree: DependencyNode): string {
+export function buildSitemap(tree: DependencyNode): string {
   const urls: string[] = [];
   collectNavigateUrls(tree, urls);
   const today = new Date().toISOString().slice(0, 10);
