@@ -38,6 +38,20 @@ export function staleStateNames(stateNames, localNames, liveNames) {
   return [...stateNames].filter((n) => !keep.has(n)).sort();
 }
 
+/**
+ * The params that go into the shared hash: the non-secret ones. A function's secrets are already in its own endpoint
+ * config (`secretEnvironmentVariables`), so adding a secret redeploys the functions that bind it, not every function.
+ */
+export const sharedParams = (params = []) => params.filter((p) => p.type !== 'secret');
+
+/**
+ * The param lists the shared hash was built from before `sharedParams` (2026-12-06): every param, or every param but one
+ * secret (a secret added after the record was written). A record whose shared hash matches one of them is current, and is
+ * re-recorded instead of redeployed. Remove once every function-deploy-state record carries the new shared hash.
+ */
+export const priorParamLists = (params = []) =>
+  [params, ...params.filter((p) => p.type === 'secret').map((secret) => params.filter((p) => p !== secret))];
+
 export const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 /** JSON.stringify with sorted object keys, so equal objects hash equally. */
@@ -308,8 +322,9 @@ export function pinnedSecrets(liveFn) {
  *   latestSecrets: { SECRET: '4' } latest enabled version per secret (optional)
  *   forced:  names to deploy regardless; all: deploy everything
  *   legacy:  { name: { hash } } under the LEGACY recipe; a record that matches it is current → `migrate` (re-record)
+ *   priorGlobals: shared hashes of the recipe before `sharedParams`; same code + config + one of them → `migrate`
  */
-export function planDeploy({ local, live, state, latestSecrets = {}, forced = [], all = false, legacy = {} }) {
+export function planDeploy({ local, live, state, latestSecrets = {}, forced = [], all = false, legacy = {}, priorGlobals = new Set() }) {
   const deploy = [];
   const skip = [];
   const migrate = [];
@@ -327,6 +342,7 @@ export function planDeploy({ local, live, state, latestSecrets = {}, forced = []
       else {
         if (rec.fbHash !== have.labels?.['firebase-functions-hash']) reasons.push('deployed outside this script since');
         if (legacy[name] && rec.hash === legacy[name].hash && rec.hash !== want.hash) migrate.push(name);
+        else if (rec.global !== want.global && priorGlobals.has(rec.global) && rec.src === want.src && rec.config === want.config) migrate.push(name);
         else {
           if (rec.src !== want.src) reasons.push('code');
           if (rec.config !== want.config) reasons.push('config');

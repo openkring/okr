@@ -50,7 +50,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import { transformSync } from 'esbuild';
 import { readManifest, splitFunctions } from './split-functions.mjs';
-import { adoptable, batches, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
+import { adoptable, batches, priorParamLists, sharedParams, closure, deployedSince, functionHash, functionPackages, globalRoots, LEGACY, loadedFiles, mainSkeleton, planDeploy, staleStateNames, resolveDefinition,
   resolveSpecifier, runtimeClosure, runtimeHash, sha, stableStringify, stateWrite, parseExports } from './deploy-functions.logic.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -244,8 +244,10 @@ for (const s of mainExports.stars) functionModules.add(resolveSpecifier(MAIN, s,
 const projectJson = JSON.parse(readFile('apps/functions/project.json'));
 const shared = closure(inputs, globalRoots(inputs, MAIN, functionModules));
 const splitHashes = SPLIT_FILES.map((f) => sha(transformSync(readFile(f), { loader: 'js', minifyWhitespace: true, legalComments: 'none' }).code));
-const globalHashOf = (split) => sha(stableStringify({
-  shared: functionHash({ files: shared.files, externals: shared.externals, endpoint: null, globalHash: '', fileHash, versionOf }).src,
+const sharedSrc = functionHash({ files: shared.files, externals: shared.externals, endpoint: null, globalHash: '', fileHash, versionOf }).src;
+const allParams = manifest.params ?? [];
+const globalHashOf = (split, params) => sha(stableStringify({
+  shared: sharedSrc,
   main: sha(mainSkeleton(readFile(MAIN))),
   build: projectJson.targets.build.options,
   prod: projectJson.targets.build.configurations?.production,
@@ -253,10 +255,11 @@ const globalHashOf = (split) => sha(stableStringify({
   firebase: JSON.parse(readFile('firebase.json')).functions,
   assets: dirHash(join(repoRoot, 'apps/functions/src/assets')),
   split,
-  params: manifest.params ?? [], requiredAPIs: manifest.requiredAPIs ?? [],
+  params, requiredAPIs: manifest.requiredAPIs ?? [],
 }));
-const globalHash = globalHashOf(splitHashes);
-const legacyGlobalHash = globalHashOf(LEGACY.split);
+const globalHash = globalHashOf(splitHashes, sharedParams(allParams));
+const priorGlobals = new Set(priorParamLists(allParams).map((params) => globalHashOf(splitHashes, params)));
+const legacyGlobalHash = globalHashOf(LEGACY.split, allParams);
 
 // ---- 2b. One file per function module -----------------------------------------------------------
 console.log('Splitting the bundle and loading every module on its own…');
@@ -298,7 +301,7 @@ if (unknownNamed.length) abort(`Nicht im Quellcode: ${unknownNamed.join(', ')}`)
 const [live, state] = await Promise.all([listLive(), readState()]);
 const secretNames = new Set(Object.values(live).flatMap((f) => (f.serviceConfig?.secretEnvironmentVariables ?? []).map((s) => s.secret)));
 const latestSecrets = await latestSecretVersions(secretNames);
-const plan = planDeploy({ local, live, state, latestSecrets, forced: named, all: ALL, legacy });
+const plan = planDeploy({ local, live, state, latestSecrets, forced: named, all: ALL, legacy, priorGlobals });
 // Named functions: deploy exactly those.
 if (named.length) plan.deploy = plan.deploy.filter((d) => named.includes(d.name));
 

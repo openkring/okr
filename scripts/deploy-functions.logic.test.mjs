@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bundledPackage, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy, staleStateNames,
+import { bundledPackage, priorParamLists, sharedParams, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy, staleStateNames,
   resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
@@ -186,6 +186,30 @@ test('planDeploy re-records a function whose record matches the legacy recipe in
   assert.deepEqual(plan.skip.map((s) => s.name).sort(), ['current', 'same']);
   const why = Object.fromEntries(plan.deploy.map((d) => [d.name, d.reasons]));
   assert.deepEqual(why.changed, ['code', 'shared setup']);
+  assert.deepEqual(why.foreign, ['deployed outside this script since']);
+});
+
+test('sharedParams keeps secrets out of the shared hash; priorParamLists rebuilds the lists of the old recipe', () => {
+  const a = { name: 'A', type: 'secret' };
+  const b = { name: 'B', type: 'secret' };
+  const plain = { name: 'REGION', type: 'string' };
+  assert.deepEqual(sharedParams([a, plain, b]), [plain]);
+  assert.deepEqual(sharedParams(undefined), []);
+  assert.deepEqual(priorParamLists([a, plain, b]), [[a, plain, b], [plain, b], [a, plain]]);
+});
+
+test('planDeploy re-records a function whose shared hash is one of the prior recipe instead of deploying it', () => {
+  const now = { ...want, hash: 'n1', global: 'g-new' };
+  const plan = planDeploy({
+    local: { same: now, code: { ...now, src: 'other' }, other: now, foreign: now },
+    live: { same: live(), code: live(), other: live(), foreign: live({ labels: { 'firebase-functions-hash': 'x' } }) },
+    state: { same: { ...rec, global: 'g-old' }, code: { ...rec, global: 'g-old' }, other: { ...rec, global: 'g-unknown' }, foreign: { ...rec, global: 'g-old' } },
+    priorGlobals: new Set(['g-old']),
+  });
+  assert.deepEqual(plan.migrate, ['same']);
+  const why = Object.fromEntries(plan.deploy.map((d) => [d.name, d.reasons]));
+  assert.deepEqual(why.code, ['code', 'shared setup']);
+  assert.deepEqual(why.other, ['shared setup']);
   assert.deepEqual(why.foreign, ['deployed outside this script since']);
 });
 
