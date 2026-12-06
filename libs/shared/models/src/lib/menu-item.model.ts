@@ -79,6 +79,7 @@ export class MenuItemModel implements OkrModel, NamedModel, SearchableModel, Tag
   public description = DEFAULT_NOTES; // a description of the menu item
   public tags = DEFAULT_TAGS; // a list of tags that the menu item is associated with
   public isArchived = false; // whether the menu item is archived
+  public isDisabled?: boolean; // hidden from every menu, page stays reachable; 1.203
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

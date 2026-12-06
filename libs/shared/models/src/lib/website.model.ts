@@ -10,6 +10,7 @@ export interface WebsiteNode {
   label: string; // German, shown in the nav
   labelI18n?: I18nString;
   isArchived?: boolean; // archived nodes stay in the tree, greyed, not rendered
+  hidden?: boolean; // left out of the published navigation, page still published; 1.203
   children?: WebsiteNode[]; // menu only
   pageKey?: string; // page only -> pages/{okey}
   slug?: string; // page only, unique within the site, [a-z0-9-]+
