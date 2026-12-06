@@ -63,7 +63,7 @@ import { compileTemplate, createTemplateEnv, escapeXml, langPath, type RenderDat
 import { columnPairStarts, homeRowPlan, type HomeRow } from './home-layout';
 import { sectionColumnWidths, sectionRows, type SectionColumnWidths } from './section-row';
 import { isColorBand, mapFooter, mapSection, pickText, type PublicFooter, type SanitizeFn, type SectionDoc } from './section-mapper';
-import { groupPagesInTree } from './website-tree-read.util';
+import { groupPagesInTree, hiddenOnlyPageKeys } from './website-tree-read.util';
 import type { PublicPerson } from './group-people';
 import { groupTileItems, safeHexColor, type PublicGroup } from './group-tiles';
 
@@ -241,6 +241,12 @@ function legacyStubs(site: WebsiteModel, manifest: TemplateManifest, problems: P
 }
 
 /** One `<url>` per page and language, each with its hreflang alternates. */
+/** Marks a page as not for search engines: inserts a robots meta right after the opening head tag. */
+export function withNoindex(html: string): string {
+  if (/<meta\s+name=["']robots["']/i.test(html)) return html;
+  return html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}<meta name="robots" content="noindex">`);
+}
+
 function sitemap(entries: PageEntry[], site: WebsiteModel, languages: string[]): string {
   const origin = siteOrigin(site);
   const paths = [...new Set(entries.map((e) => e.path))];
@@ -331,9 +337,11 @@ export function renderSite(input: RenderInput): RenderResult {
   // editable fixed pages a tree page fills: rendered with that page, not a second time from the manifest
   const filled = new Set(entries.flatMap((e) => (e.file === 'index' ? [] : [editableFixedPage(fixedPages, e.file)?.name ?? ''])));
 
+  const hiddenOnly = hiddenOnlyPageKeys(site);
   const renderLayout = (file: string, lang: string, context: TemplateContext, data: RenderData, pageKey: string): void => {
     try {
-      files.push({ path: filePath(lang, file), content: compiled.layout(context, data) });
+      const html = compiled.layout(context, data);
+      files.push({ path: filePath(lang, file), content: hiddenOnly.has(pageKey) ? withNoindex(html) : html });
     } catch (e) {
       problems.push({ code: 'renderFailed', pageKey, detail: message(e) });
     }
@@ -526,7 +534,7 @@ export function renderSite(input: RenderInput): RenderResult {
   }
 
   files.push(...legacyStubs(site, templates.manifest, problems, languages));
-  files.push({ path: 'sitemap.xml', content: sitemap(entries, site, languages) });
+  files.push({ path: 'sitemap.xml', content: sitemap(entries.filter((e) => !hiddenOnly.has(e.key)), site, languages) });
   files.push({ path: 'robots.txt', content: robots(site) });
 
   const seen = new Set<string>();

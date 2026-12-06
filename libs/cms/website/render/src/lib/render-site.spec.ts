@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { PageModel, WebsiteModel, WebsiteNode } from '@okr/shared-models';
 
 import type { TemplateManifest } from './publish-validation';
-import { renderSite, sectionContexts, type RenderInput, type RenderedFile, type TemplateSet } from './render-site';
+import { renderSite, sectionContexts, withNoindex, type RenderInput, type RenderedFile, type TemplateSet } from './render-site';
 import { createSanitizer, type SanitizeHtmlLike } from './sanitize';
 import type { SectionDoc } from './section-mapper';
 
@@ -277,6 +277,26 @@ describe('renderSite', () => {
     expect(xml).toContain('<loc>https://example.org/en/vorstand</loc>');
     expect(xml).toContain('hreflang="en" href="https://example.org/en/vorstand"');
     expect(xml).toContain('<loc>https://example.org/</loc>');
+  });
+
+  it('a hidden-only page is published but not in sitemap.xml and carries noindex', () => {
+    const i = input();
+    (i.site.nav as WebsiteNode[])[0].hidden = true;
+    const { files, problems } = renderSite(i);
+    expect(problems).toEqual([]);
+    expect(fileOf(files, 'vorstand.html')).toContain('<meta name="robots" content="noindex">');
+    expect(fileOf(files, 'en/vorstand.html')).toContain('noindex');
+    expect(fileOf(files, 'index.html')).not.toContain('noindex');
+    const xml = fileOf(files, 'sitemap.xml') ?? '';
+    expect(xml).not.toContain('vorstand');
+    expect(xml.match(/<url>/g)?.length).toBe(2);
+  });
+
+  it('withNoindex inserts once', () => {
+    const once = withNoindex('<html><head><title>x</title></head></html>');
+    expect(once).toBe('<html><head><meta name="robots" content="noindex"><title>x</title></head></html>');
+    expect(withNoindex(once)).toBe(once);
+    expect(withNoindex('<p>no head</p>')).toBe('<p>no head</p>');
   });
 
   it('points robots.txt at the sitemap', () => {

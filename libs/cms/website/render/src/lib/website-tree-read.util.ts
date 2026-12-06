@@ -69,6 +69,26 @@ function activeNodes(nodes: WebsiteNode[], out: WebsiteNode[] = []): WebsiteNode
   return out;
 }
 
+/**
+ * Page keys whose every live (non-archived) node is hidden or lies under a hidden node (spec 1.203
+ * §5.3). Such a page is still published at its slug, but left out of sitemap.xml and marked noindex.
+ * The home page is never hidden-only.
+ */
+export function hiddenOnlyPageKeys(site: WebsiteModel): Set<string> {
+  const shown = new Set<string>();
+  const hiddenKeys = new Set<string>();
+  const walk = (nodes: WebsiteNode[], underHidden: boolean): void => {
+    for (const n of nodes) {
+      if (n.isArchived) continue;
+      const hidden = underHidden || n.hidden === true;
+      if (n.type === 'page' && n.pageKey) (hidden ? hiddenKeys : shown).add(n.pageKey);
+      walk(n.children ?? [], hidden);
+    }
+  };
+  walk([...(site.nav ?? []), ...(site.footer ?? [])], false);
+  return new Set([...hiddenKeys].filter((k) => !shown.has(k) && k !== site.homePageKey));
+}
+
 export function siteWarnings(site: WebsiteModel, pages: Map<string, PageModel>): WebsiteWarning[] {
   const warnings: WebsiteWarning[] = [];
   const slugs = new Set<string>();

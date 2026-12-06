@@ -126,7 +126,7 @@ export function nodePath(node: WebsiteNode, homePageKey: string): string {
 export function navItems(nodes: WebsiteNode[], site: WebsiteModel, lang: string, currentKey: string): NavItem[] {
   const out: NavItem[] = [];
   for (const n of nodes) {
-    if (n.isArchived) continue;
+    if (n.isArchived || n.hidden === true) continue;
     const children = navItems(n.children ?? [], site, lang, currentKey);
     let url = '';
     if (n.type === 'page') url = langPath(nodePath(n, site.homePageKey), lang);

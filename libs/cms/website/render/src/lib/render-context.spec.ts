@@ -7,6 +7,13 @@ const menu = (id: string, extra: Partial<WebsiteNode> = {}): WebsiteNode =>
   ({ id, type: 'menu', label: id, children: [{ id: `${id}-p`, type: 'page', label: 'p', slug: `${id}-p`, pageKey: `k-${id}` }], ...extra });
 
 describe('navItems', () => {
+  it('skips a hidden node and its children', () => {
+    const nodes = [menu('m1', { hidden: true }), menu('m2'), { id: 'x', type: 'page', label: 'x', slug: 'x', pageKey: 'k-x', hidden: true } as WebsiteNode];
+    const items = navItems(nodes, site, 'de', '');
+    expect(items.map((i) => i.id)).toEqual(['m2']);
+    expect(items[0].children).toHaveLength(1);
+  });
+
   it('gives a menu with its own link that url, in the render language', () => {
     const [de] = navItems([menu('m', { url: '/termine' })], site, 'de', '');
     const [en] = navItems([menu('m', { url: ' /termine ' })], site, 'en', '');

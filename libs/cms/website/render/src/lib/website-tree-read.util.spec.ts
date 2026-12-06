@@ -1,6 +1,6 @@
 import type { PageModel, WebsiteModel, WebsiteNode } from '@okr/shared-models';
 
-import { groupPagesInTree, pageKeysInTree, siteWarnings, websiteUrl } from './website-tree-read.util';
+import { groupPagesInTree, hiddenOnlyPageKeys, pageKeysInTree, siteWarnings, websiteUrl } from './website-tree-read.util';
 
 const page = (id: string, slug: string, pageKey = `p-${id}`): WebsiteNode => ({ id, type: 'page', label: id, slug, pageKey });
 const menu = (id: string, children: WebsiteNode[] = []): WebsiteNode => ({ id, type: 'menu', label: id, children });
@@ -101,5 +101,33 @@ describe('groupPagesInTree (Termine filter, spec 1.165 EV4)', () => {
 
   it('is empty for a site without group pages (scs)', () => {
     expect(groupPagesInTree([page('home', 'scsw_home', 'Home')])).toEqual([]);
+  });
+});
+
+describe('hiddenOnlyPageKeys', () => {
+  const site = (nav: WebsiteNode[], footer: WebsiteNode[] = []): WebsiteModel => ({ homePageKey: 'home', nav, footer }) as unknown as WebsiteModel;
+
+  it('a hidden page node is hidden-only', () => {
+    expect([...hiddenOnlyPageKeys(site([{ ...page('a', 'a'), hidden: true }]))]).toEqual(['p-a']);
+  });
+
+  it('a page under a hidden menu is hidden-only', () => {
+    expect([...hiddenOnlyPageKeys(site([{ ...menu('m', [page('a', 'a')]), hidden: true }]))]).toEqual(['p-a']);
+  });
+
+  it('a page with one shown node is not hidden-only', () => {
+    const hidden = { ...page('a1', 'a', 'k'), hidden: true };
+    expect(hiddenOnlyPageKeys(site([hidden], [page('a2', 'a', 'k')])).size).toBe(0);
+  });
+
+  it('the home page is never hidden-only', () => {
+    expect(hiddenOnlyPageKeys(site([{ ...page('h', 'h', 'home'), hidden: true }])).size).toBe(0);
+  });
+
+  it('archived nodes are ignored', () => {
+    const archivedShown = { ...page('a1', 'a', 'k'), isArchived: true };
+    const hidden = { ...page('a2', 'a', 'k'), hidden: true };
+    expect([...hiddenOnlyPageKeys(site([archivedShown, hidden]))]).toEqual(['k']);
+    expect(hiddenOnlyPageKeys(site([{ ...page('a3', 'b', 'z'), hidden: true, isArchived: true }])).size).toBe(0);
   });
 });
