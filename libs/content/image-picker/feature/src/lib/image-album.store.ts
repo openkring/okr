@@ -7,7 +7,7 @@ import { FolderService } from '@okr/content-folder-data-access';
 import { albumImageConfig, IMAGE_PICKER_I18N_KEYS, isAlbumImage, matchesAlbumSearch } from '@okr/content-image-picker-util';
 import { I18nService } from '@okr/shared-i18n';
 import { AppStore } from '@okr/shared-feature';
-import { ImageConfig, OrgModel, PersonModel } from '@okr/shared-models';
+import { DocumentModel, ImageConfig, OrgModel, PersonModel } from '@okr/shared-models';
 import { resourceParams } from '@okr/shared-util-angular';
 import { getFullName, ImageAudience, mayOfferPortrait } from '@okr/shared-util-core';
 
@@ -34,6 +34,18 @@ const initialState: AlbumState = {
   visibleCount: ALBUM_PAGE_SIZE,
   checked: [],
 };
+
+/**
+ * The configs of the checked album images in pick order. Resolved against ALL documents (not the
+ * searched subset), so a checked image that a later search hides is still added.
+ */
+export function resolveChecked(keys: string[], docs: DocumentModel[]): ImageConfig[] {
+  const byKey = new Map(docs.filter(isAlbumImage).map((d) => [d.okey, d]));
+  return keys.flatMap((key) => {
+    const doc = byKey.get(key);
+    return doc ? [albumImageConfig(doc)] : [];
+  });
+}
 
 const contains = (text: string, term: string): boolean => text.toLowerCase().includes(term.trim().toLowerCase());
 
@@ -77,13 +89,7 @@ export const ImageAlbumStore = signalStore(
     visibleDocuments: computed(() => store.albumDocuments().slice(0, store.visibleCount())),
     hasMore: computed(() => store.albumDocuments().length > store.visibleCount()),
     /** the checked images as configs, in pick order */
-    checkedConfigs: computed((): ImageConfig[] => {
-      const byKey = new Map(store.albumDocuments().map((d) => [d.okey, d]));
-      return store.checked().flatMap((key) => {
-        const doc = byKey.get(key);
-        return doc ? [albumImageConfig(doc)] : [];
-      });
-    }),
+    checkedConfigs: computed((): ImageConfig[] => resolveChecked(store.checked(), store.documentsResource.value() ?? [])),
   })),
   withMethods((store) => ({
     init(multiple: boolean, audience: ImageAudience): void {
