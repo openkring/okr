@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DocumentModel, ImageType } from '@okr/shared-models';
 
-import { albumImageConfig, iconImageConfig, isAlbumImage, matchesAlbumSearch, subjectImageConfig } from './album.util';
+import { ALBUM_EXCLUDED_DOCUMENT_TYPES, albumImageConfig, iconImageConfig, isAlbumImage, matchesAlbumSearch, subjectImageConfig } from './album.util';
 
 function doc(patch: Partial<DocumentModel>): DocumentModel {
   return Object.assign(new DocumentModel('scs'), { mimeType: 'image/jpeg', fullPath: 'tenant/scs/pics/a.jpg' }, patch);
@@ -16,6 +16,11 @@ describe('isAlbumImage', () => {
     expect(isAlbumImage(doc({ fullPath: 'logo/icons/x.svg', mimeType: 'image/png' }))).toBe(false));
   it('excludes non-images', () => expect(isAlbumImage(doc({ mimeType: 'application/pdf' }))).toBe(false));
   it('excludes archived', () => expect(isAlbumImage(doc({ isArchived: true }))).toBe(false));
+  it.each(['accounting', 'finance', 'hr', 'legal', 'corr'])('excludes a document of the private type %s', (type) =>
+    expect(isAlbumImage(doc({ type }))).toBe(false));
+  it.each(['info', 'marketing', 'media', 'doc', 'other', undefined])('keeps a content document of type %s', (type) =>
+    expect(isAlbumImage(doc({ type: type as string }))).toBe(true));
+  it('excludes a deny-listed type whatever its case', () => expect(isAlbumImage(doc({ type: 'Finance' }))).toBe(false));
 });
 
 describe('matchesAlbumSearch', () => {
@@ -57,4 +62,9 @@ describe('subjectImageConfig / iconImageConfig', () => {
     expect(c.url).toBe('icon:icons:star');
     expect(c.label).toBe('star');
   });
+});
+
+describe('ALBUM_EXCLUDED_DOCUMENT_TYPES', () => {
+  it('names the document types that never belong on a page', () =>
+    expect([...ALBUM_EXCLUDED_DOCUMENT_TYPES].sort()).toEqual(['accounting', 'corr', 'finance', 'hr', 'legal']));
 });

@@ -5,10 +5,22 @@ import { avatarRef, iconRef } from '@okr/shared-util-core';
 const fileName = (path: string): string => path.split('/').pop() ?? '';
 const withoutExtension = (name: string): string => name.replace(/\.[^./]+$/, '');
 
-/** Whether a document belongs in the album picker: a live image that is neither an avatar nor a logo asset. */
+/**
+ * `document_type` items whose files never belong on a page (spec 1.200 §7.5): books, money, staff,
+ * contracts and letters. An image of these types (a scanned receipt, a passport copy) stays out of
+ * the album picker. Vouchers and contract files live in their own collections and private bucket,
+ * and the private-bucket files in `docs` are videos only, so neither can show up here anyway.
+ */
+export const ALBUM_EXCLUDED_DOCUMENT_TYPES: readonly string[] = ['accounting', 'finance', 'hr', 'legal', 'corr'];
+
+/**
+ * Whether a document belongs in the album picker: a live image that is neither an avatar nor a
+ * logo asset, and whose type is content (not on ALBUM_EXCLUDED_DOCUMENT_TYPES).
+ */
 export function isAlbumImage(doc: DocumentModel): boolean {
   if (!IMAGE_MIMETYPES.includes(doc.mimeType)) return false;
   if (doc.isArchived) return false;
+  if (ALBUM_EXCLUDED_DOCUMENT_TYPES.includes((doc.type ?? '').toLowerCase())) return false;
   const path = doc.fullPath ?? '';
   if (path.includes(`/${AvatarDirectory}/`)) return false;
   if (path.startsWith('logo/')) return false;
