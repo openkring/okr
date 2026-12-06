@@ -13,7 +13,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { CategoryListModel, HeroConfig, HeroSection, IMAGE_STYLE_SHAPE, SectionModel, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, Img } from '@okr/shared-ui';
-import { fill } from '@okr/shared-util-core';
+import { fill, imageAudienceOf } from '@okr/shared-util-core';
 
 type Selection = 'section' | HeroPanelPart;
 type Device = Exclude<ArticlePreviewDevice, 'auto'>;
@@ -172,7 +172,7 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
           </div>
           <ng-container [ngTemplateOutlet]="restErrors" />
           <okr-hero-panel [part]="part" [config]="config()" (configChange)="setConfig($event)" [buttonIndex]="buttonIndex()"
-            [storagePath]="storagePath()" [currentUser]="currentUser()" [errors]="errors()" [readOnly]="false" [i18n]="t" />
+            [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="imageAudience()" [errors]="errors()" [readOnly]="false" [i18n]="t" />
         } @else {
           <okr-section-panel [title]="panelTitle()" [section]="section()" (sectionChange)="setSection($event)" [(showDetails)]="sectionDetails"
             [currentUser]="currentUser()" [roles]="roles()" [states]="states()" [allTags]="allTags()" [i18n]="t" [errors]="errors()">
@@ -212,6 +212,7 @@ export class HeroEditor {
 
   // the section
   protected readonly section = computed(() => this.formData());
+  protected readonly imageAudience = computed(() => imageAudienceOf(this.section().roleNeeded));
   protected readonly config = computed<HeroConfig>(() => this.section().properties);
   protected readonly storagePath = computed(() => `tenant/${this.tenantId()}/section/${this.section().okey}`);
   protected readonly introPosition = computed(() => this.section().introPosition ?? 'below');

@@ -13,7 +13,7 @@ import { UploadService } from '@okr/avatar-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Checkbox, CheckboxI18n, ErrorNote, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { compactImageStyle, fill, MAIL_REGISTRATION_TEXT, MAIL_REGISTRATION_TEXT_LENGTH, MAX_MAIL_EVENTS, resolveImageStyle } from '@okr/shared-util-core';
+import { compactImageStyle, fill, type ImageAudience, MAIL_REGISTRATION_TEXT, MAIL_REGISTRATION_TEXT_LENGTH, MAX_MAIL_EVENTS, resolveImageStyle } from '@okr/shared-util-core';
 import {
   ARTICLE_BLOCK_ICONS, ARTICLE_PROFILE, ArticleEditorI18n, ArticleUpload, BLOCK_ALIGNS, blockTypeLabel, COLUMN_PRESETS,
   drawableImages, EditorProfile, galleryErrors, getFieldErrors, IMAGE_CAPTION_LENGTH, IMAGE_CREDIT_LENGTH, ImageUploadTarget, isEventsShown, isMailCaptionHidden, isPictureMissing,
@@ -93,7 +93,7 @@ const filled = (value: unknown): boolean => typeof value === 'string' && value.t
         @case ('image') {
           <ion-card>
             <ion-card-content class="ion-no-padding">
-              <okr-images-config variant="single" [prefillAltText]="onlyLinks()" [images]="images()" (imagesChange)="setImage($event)" [multiple]="false" [embedded]="true" [uniqueNames]="true" [showType]="!onlyLinks()"
+              <okr-images-config [audience]="audience()" variant="single" [prefillAltText]="onlyLinks()" [images]="images()" (imagesChange)="setImage($event)" [multiple]="false" [embedded]="true" [uniqueNames]="true" [showType]="!onlyLinks()"
                 [uploads]="uploads()" [uploadTarget]="uploadTarget()" [emptyText]="i18n().article_editor_image_empty()"
                 [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="false" [i18n]="i18n()" [errors]="imageListErrors()" />
               <div class="actions">
@@ -217,7 +217,7 @@ const filled = (value: unknown): boolean => typeof value === 'string' && value.t
           <ion-card>
             <ion-card-header><ion-card-title>{{ i18n().article_images_title() }}</ion-card-title></ion-card-header>
             <ion-card-content class="ion-no-padding">
-              <okr-images-config [images]="images()" (imagesChange)="patch({ images: $event })" [embedded]="true" [uniqueNames]="true" [showType]="!onlyLinks()"
+              <okr-images-config [audience]="audience()" [images]="images()" (imagesChange)="patch({ images: $event })" [embedded]="true" [uniqueNames]="true" [showType]="!onlyLinks()"
                 [uploads]="uploads()" [uploadTarget]="uploadTarget()" [emptyText]="i18n().article_editor_image_empty()"
                 [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="false" [i18n]="i18n()" [errors]="errors()" />
               <div class="actions">
@@ -235,7 +235,7 @@ const filled = (value: unknown): boolean => typeof value === 'string' && value.t
             </ion-card-content>
           </ion-card>
           @if (images().length > 0 && !profile().galleryPairs) {
-            <okr-article-images-config mode="appearance" [showPlacement]="false" [title]="i18n().article_editor_panel_look()"
+            <okr-article-images-config [audience]="audience()" mode="appearance" [showPlacement]="false" [title]="i18n().article_editor_panel_look()"
               [images]="images()" [imageStyle]="imageStyle()" (imageStyleChange)="setImageStyle($event)"
               [imageLayout]="layout()" (imageLayoutChange)="patch({ layout: $event })"
               [slideshow]="slideshow()" (slideshowChange)="patch({ slideshow: $event })"
@@ -417,6 +417,8 @@ export class ArticleBlockPanel {
   public readonly onUpload = input.required<(upload: ArticleUpload) => void>();
   public readonly storagePath = input.required<string>();
   public readonly currentUser = input<UserModel | undefined>();
+  /** who sees the article; passed to the image source picker (spec 1.200) */
+  public readonly audience = input<ImageAudience>('public');
   public readonly i18n = input.required<ArticleEditorI18n>();
 
   // outputs

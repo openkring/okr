@@ -4,6 +4,8 @@ import { AlertController, IonButton, IonContent, IonIcon, IonModalToken, IonSpin
 import { ArticleEditorSurface, changeSection, restore, topOverlay, uploadInto } from '@okr/cms-article-feature';
 import { ArticleBlocksGate, ArticleSaveService, type ArticleSaveResult } from '@okr/cms-section-data-access';
 import { ArticlePanel } from '@okr/cms-section-ui';
+import { provideImageSourcePicker } from '@okr/content-image-picker-feature';
+import { imageAudienceOf } from '@okr/shared-util-core';
 import {
   ARTICLE_EDITOR_I18N_KEYS, ARTICLE_PROFILE, SECTION_I18N_KEYS, articleImageChoices, articleOwnErrors, articleSectionValidations, blockIdsWithErrors,
   blockTypeLabel, blocksInOrder, createHistory, findBlock, isArticleChanged, newArticleForEditor, openArticle, outdatedPaths, prepareArticleForSave, typingPath,
@@ -34,6 +36,7 @@ const CLOSE_AGAIN_MS = 300;
     ArticleEditorSurface, ArticlePanel, ChangeConfirmation, Header, SvgIconPipe,
     IonButton, IonContent, IonIcon, IonSpinner,
   ],
+  providers: [provideImageSourcePicker()],
   styles: [`
     .running { flex: none; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
     .running ion-spinner { width: 20px; height: 20px; }
@@ -53,7 +56,7 @@ const CLOSE_AGAIN_MS = 300;
     }
     <ion-content [scrollY]="false" class="ion-no-padding">
       <okr-article-editor-surface [profile]="profile" [(history)]="history" [openedIds]="opened().ids" [errors]="errors()" [outdated]="outdated()" [articleImages]="articleImages()"
-        [uploads]="uploads" [onUpload]="onUpload" [storagePath]="storagePath()" [currentUser]="currentUser()" [active]="mayStep" [i18n]="t">
+        [uploads]="uploads" [onUpload]="onUpload" [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="imageAudience()" [active]="mayStep" [i18n]="t">
         <div barEnd class="running" role="status">
           @if (saving()) { <ion-spinner name="crescent" aria-hidden="true" /><span>{{ t.article_editor_save_running() }}</span> }
         </div>
@@ -117,6 +120,8 @@ export class ArticleEditorModal {
   /** what is stored: as opened, later as saved */
   private readonly baseline = linkedSignal<EditorState>(() => this.opened().state);
   protected readonly article = computed(() => this.history().present.section);
+  /** who sees the article: decides which portraits the album offers (spec 1.200 §8.1) */
+  protected readonly imageAudience = computed(() => imageAudienceOf(this.article().roleNeeded));
   private readonly blocks = computed<ArticleBlock[]>(() => this.article().properties.blocks ?? []);
   protected readonly changed = computed(() => isArticleChanged(this.baseline().section, this.article()));
   protected readonly articleImages = computed(() => articleImageChoices(this.article()));

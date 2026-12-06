@@ -284,7 +284,9 @@ export class ImagesConfiguration {
     });
   }
 
-  private async uploadAndAdd(files: File[]): Promise<void> {
+  private async uploadAndAdd(picked: File[]): Promise<void> {
+    // a single slot keeps one file, even if the source returned several: only that one is uploaded
+    const files = this.multiple() ? picked : picked.slice(0, 1);
     if (!files.length) return;
     // what the host wants, as of now: it may show another block when the upload is done
     const target = this.uploadTarget();

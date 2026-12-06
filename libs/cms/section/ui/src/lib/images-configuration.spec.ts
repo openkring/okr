@@ -78,6 +78,14 @@ describe('ImagesConfiguration image source', () => {
     expect(cmp.images().map(i => i.url)).toEqual(['tenant/x/photo.jpg']);
   });
 
+  it('single slot: several uploaded files keep only the first', async () => {
+    const files = [new File(['a'], 'a.jpg', { type: 'image/jpeg' }), new File(['b'], 'b.jpg', { type: 'image/jpeg' })];
+    const { cmp, uploadService } = setup({ result: { kind: 'files', files }, multiple: false, existing: [img('old')] });
+    await cmp.addImages();
+    expect(uploadService.uploadFiles.mock.calls[0][0]).toHaveLength(1);
+    expect(cmp.images().map(i => i.url)).toEqual(['tenant/x/a.jpg']);
+  });
+
   it('the journal picker keeps precedence over the source picker', async () => {
     const journal: SectionImagePicker = { pick: vi.fn(async () => [img('j1')]), thumbnailUrl: () => '' };
     const { cmp, pick } = setup({ multiple: true, journal });
