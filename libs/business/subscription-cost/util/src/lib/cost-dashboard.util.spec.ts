@@ -6,6 +6,7 @@ import {
   availableSegments,
   costKpis,
   costLine,
+  costView,
   cycleText,
   filterBySegment,
   formatAmount,
@@ -18,6 +19,7 @@ import {
   planOnlyMonths,
   providerAvatarKey,
   providerName,
+  safeHttpsUrl,
   sortCostCards,
 } from './cost-dashboard.util';
 import { MonthTotal } from './cost.util';
@@ -183,5 +185,40 @@ describe('costLine', () => {
 
   it('copes with a single month', () => {
     expect(costLine([total('202612', 30)], 'operational')).toEqual({ complete: [null], current: [null] });
+  });
+});
+
+describe('costView', () => {
+  const contracts = [
+    contract('ops', { subscription: terms({ segment: 'operational' }) }),
+    contract('dev', { subscription: terms({ segment: 'development' }) }),
+  ];
+  const months = ['202610', '202611', '202612'];
+  const entries = [entry('ops', '202610', 400), entry('ops', '202611', 1000), entry('dev', '202611', 300), entry('dev', '202612', 50)];
+
+  it('keeps the KPIs over every segment whichever segment is selected', () => {
+    const all = costView(entries, contracts, months, '202611', 'all').kpis;
+    expect(all).toMatchObject({ total: 1300, operational: 1000, development: 300 });
+    expect(costView(entries, contracts, months, '202611', 'operational').kpis).toEqual(all);
+    expect(costView(entries, contracts, months, '202611', 'development').kpis).toEqual(all);
+  });
+
+  it('filters contracts, entries and the graph totals by segment', () => {
+    const dev = costView(entries, contracts, months, '202611', 'development');
+    expect(dev.contracts.map(c => c.okey)).toEqual(['dev']);
+    expect(dev.entries.every(e => e.contractKey === 'dev')).toBe(true);
+    expect(dev.totals.map(t => t.total)).toEqual([0, 300, 50]);
+  });
+});
+
+describe('safeHttpsUrl', () => {
+  it('accepts https', () => {
+    expect(safeHttpsUrl('https://console.cloud.google.com/billing')).toBe('https://console.cloud.google.com/billing');
+  });
+
+  it('rejects other schemes, empty and garbage', () => {
+    for (const url of ['javascript:alert(1)', 'JavaScript:alert(1)', 'http://example.com', 'data:text/html,<script>alert(1)</script>', '', undefined, 'not a url', '//example.com']) {
+      expect(safeHttpsUrl(url), String(url)).toBe('');
+    }
   });
 });

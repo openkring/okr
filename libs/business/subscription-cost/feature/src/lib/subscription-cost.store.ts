@@ -13,11 +13,10 @@ import {
   CostCard,
   CostDetail,
   CostDriver,
-  costKpis,
   CostSegmentFilter,
+  costView,
   cycleText,
   effectiveEntries,
-  filterBySegment,
   isBillingCycle,
   itemSeries,
   lastMonths,
@@ -26,11 +25,11 @@ import {
   MissingCostCard,
   missingProcessors,
   monthKey,
-  monthlyTotals,
   monthRows,
   planEstimates,
   providerAvatarKey,
   providerName,
+  safeHttpsUrl,
   segmentOf,
   sortCostCards,
   SUBSCRIPTION_COST_I18N_KEYS,
@@ -152,18 +151,17 @@ export const SubscriptionCostStore = signalStore(
       ...effectiveEntries(state.actualEntries()),
       ...planEstimates(state.contracts(), state.completeMonths(), state.actualEntries(), rates()),
     ]);
-    const viewContracts = computed(() => filterBySegment(state.contracts(), state.segment()));
-    const viewKeys = computed(() => new Set(viewContracts().map(c => c.okey)));
+    const view = computed(() => costView(allEntries(), state.contracts(), state.months(), state.latestMonth(), state.segment()));
     return {
       segments: computed(() => availableSegments(state.contracts())),
       allEntries,
-      viewContracts,
-      entries: computed(() => allEntries().filter(e => viewKeys().has(e.contractKey))),
+      view,
+      viewContracts: computed(() => view().contracts),
+      entries: computed(() => view().entries),
     };
   }),
 
   withComputed((state) => {
-    const totals = computed(() => monthlyTotals(state.entries(), state.contracts(), state.months()));
     const cards = computed<CostCard[]>(() => {
       const month = state.latestMonth();
       const entries = state.entries();
@@ -183,8 +181,9 @@ export const SubscriptionCostStore = signalStore(
       }));
     });
     return {
-      totals,
-      kpis: computed(() => costKpis(totals(), state.latestMonth())),
+      // the graph, the top 3 and the cards follow the segment filter; the KPIs never do (costView)
+      totals: computed(() => state.view().totals),
+      kpis: computed(() => state.view().kpis),
       cards,
       top3: computed<CostDriver[]>(() => {
         // the contract's own name tells two subscriptions of one provider apart («Google Cloud», «Google Play»)
@@ -226,8 +225,9 @@ export const SubscriptionCostStore = signalStore(
         currency: contract.value?.currency ?? '',
         source: i18n[`costSource_${terms?.costSource ?? 'manual'}`](),
         lastSync: sync ? convertDateFormatToString(sync, DateFormat.StoreDateTime, DateFormat.ViewDateTime, false) : i18n.detail_never(),
-        billingUrl: terms?.billingUrl ?? '',
-        dpaUrl: processorKey ? (CATALOGUE_DPA.get(processorKey) ?? '') : (terms?.dpaUrl ?? ''),
+        // https only: ion-button is a custom element, Angular does not sanitize its [href]
+        billingUrl: safeHttpsUrl(terms?.billingUrl),
+        dpaUrl: safeHttpsUrl(processorKey ? CATALOGUE_DPA.get(processorKey) : terms?.dpaUrl),
         months: state.completeMonths(),
         items: itemSeries(state.allEntries(), contract.okey, state.completeMonths()),
         rows: monthRows(state.allEntries(), contract.okey, state.months()).reverse(),

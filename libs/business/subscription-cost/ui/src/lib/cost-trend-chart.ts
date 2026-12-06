@@ -91,7 +91,7 @@ export class CostTrendChart {
           lineStyle: { type: dashed ? 'dashed' : 'solid', width: 2 },
           ...(area ? { areaStyle: { opacity: 0.12 } } : {}) },
         { ...base, data: line.current.map(point) as LineSeriesOption['data'],
-          lineStyle: { type: dashed ? 'dotted' : 'dashed', width: 2, opacity: 0.7 }, tooltip: { show: false } },
+          lineStyle: { type: dashed ? 'dotted' : 'dashed', width: 2, opacity: 0.7 } },
       ];
     };
 

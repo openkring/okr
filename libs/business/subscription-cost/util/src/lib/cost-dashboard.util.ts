@@ -1,6 +1,6 @@
 import { BillingCycle, ContractModel, CostEntryModel, CostEntrySource, CostSegment, MoneyModel } from '@okr/shared-models';
 
-import { addMonths, cycleMonths, MonthTotal, segmentOf } from './cost.util';
+import { addMonths, cycleMonths, monthlyTotals, MonthTotal, segmentOf } from './cost.util';
 
 /** View helpers of the «Plattformkosten» dashboard (spec 1.198 §7.1). Money is integer cents. */
 
@@ -235,4 +235,41 @@ export function planOnlyMonths(entries: CostEntryModel[], months: string[]): Set
     if (own.length > 0 && own.every(e => e.source === 'plan')) result.add(month);
   }
   return result;
+}
+
+/** The URL when it is a valid https URL, else ''. Guards hrefs on custom elements Angular does not sanitize. */
+export function safeHttpsUrl(url: string | undefined): string {
+  if (!url) return '';
+  try {
+    return new URL(url).protocol === 'https:' ? url : '';
+  } catch {
+    return '';
+  }
+}
+
+export interface CostView {
+  /** The subscriptions of the selected segment. */
+  contracts: ContractModel[];
+  /** The effective entries of those subscriptions. */
+  entries: CostEntryModel[];
+  /** Monthly totals of the selected segment (the graph). */
+  totals: MonthTotal[];
+  /** Always over every segment: the KPI row ignores the segment filter. */
+  kpis: CostKpis;
+}
+
+/**
+ * What the dashboard draws for a segment. `allEntries` is the effective list (actual + plan) of all
+ * subscriptions. The graph, top 3 and cards follow the segment; the KPIs never do.
+ */
+export function costView(allEntries: CostEntryModel[], contracts: ContractModel[], months: string[], latestMonth: string, segment: CostSegmentFilter): CostView {
+  const viewContracts = filterBySegment(contracts, segment);
+  const keys = new Set(viewContracts.map(c => c.okey));
+  const entries = segment === 'all' ? allEntries : allEntries.filter(e => keys.has(e.contractKey));
+  return {
+    contracts: viewContracts,
+    entries,
+    totals: monthlyTotals(entries, contracts, months),
+    kpis: costKpis(monthlyTotals(allEntries, contracts, months), latestMonth),
+  };
 }
