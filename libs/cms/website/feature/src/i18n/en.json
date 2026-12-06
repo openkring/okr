@@ -126,5 +126,31 @@
     "domainMissing": "No address has been entered for the website yet. Please contact support.",
     "alreadyRunning": "The website is being published right now. Please try again in a few minutes.",
     "hostingSiteInvalid": "The website is not set up correctly yet. Please contact support."
+  },
+  "detail": {
+    "empty": "Choose an entry on the left",
+    "type": {
+      "menu": "Menu",
+      "sub": "Submenu",
+      "navigate": "Menu entry for a page",
+      "browse": "External link",
+      "action": "Action",
+      "divider": "Divider"
+    },
+    "ownership": {
+      "catalogue": "managed by the feature catalogue",
+      "forked": "own copy"
+    },
+    "url": "Address",
+    "visibleFor": "visible to",
+    "blocks": "Features",
+    "childrenOne": "1 entry",
+    "children": "{count} entries",
+    "page": "Page",
+    "pageMissing": "Page not found",
+    "sections": "Sections",
+    "noSections": "This page has no sections yet.",
+    "contextMenu": "Context menu",
+    "drafts": "Drafts"
   }
 }

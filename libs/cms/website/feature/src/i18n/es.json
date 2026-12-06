@@ -126,5 +126,31 @@
     "domainMissing": "Todavía no hay una dirección registrada para el sitio web. Contacta con el soporte.",
     "alreadyRunning": "El sitio web se está publicando ahora mismo. Inténtalo de nuevo en unos minutos.",
     "hostingSiteInvalid": "El sitio web todavía no está bien configurado. Contacta con el soporte."
+  },
+  "detail": {
+    "empty": "Elige una entrada a la izquierda",
+    "type": {
+      "menu": "Menú",
+      "sub": "Submenú",
+      "navigate": "Entrada de menú a una página",
+      "browse": "Enlace externo",
+      "action": "Acción",
+      "divider": "Separador"
+    },
+    "ownership": {
+      "catalogue": "gestionado por el catálogo de funciones",
+      "forked": "copia propia"
+    },
+    "url": "Dirección",
+    "visibleFor": "visible para",
+    "blocks": "Funciones",
+    "childrenOne": "1 entrada",
+    "children": "{count} entradas",
+    "page": "Página",
+    "pageMissing": "Página no encontrada",
+    "sections": "Secciones",
+    "noSections": "Esta página aún no tiene secciones.",
+    "contextMenu": "Menú contextual",
+    "drafts": "Borradores"
   }
 }

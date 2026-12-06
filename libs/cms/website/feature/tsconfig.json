@@ -84,6 +84,9 @@
     },
     {
       "path": "../../../content/learning/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../tenant/util/tsconfig.lib.json"
     }
   ]
 }

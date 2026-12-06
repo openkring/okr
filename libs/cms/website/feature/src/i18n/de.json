@@ -126,5 +126,31 @@
     "domainMissing": "Für die Website ist noch keine Adresse eingetragen. Bitte wende dich an den Support.",
     "alreadyRunning": "Die Website wird gerade veröffentlicht. Bitte versuche es in ein paar Minuten noch einmal.",
     "hostingSiteInvalid": "Die Website ist noch nicht richtig eingerichtet. Bitte wende dich an den Support."
+  },
+  "detail": {
+    "empty": "Wähle links einen Eintrag",
+    "type": {
+      "menu": "Menü",
+      "sub": "Untermenü",
+      "navigate": "Menüeintrag zu einer Seite",
+      "browse": "externer Link",
+      "action": "Aktion",
+      "divider": "Trenner"
+    },
+    "ownership": {
+      "catalogue": "vom Funktionskatalog verwaltet",
+      "forked": "eigene Kopie"
+    },
+    "url": "Adresse",
+    "visibleFor": "sichtbar für",
+    "blocks": "Funktionen",
+    "childrenOne": "1 Eintrag",
+    "children": "{count} Einträge",
+    "page": "Seite",
+    "pageMissing": "Seite nicht gefunden",
+    "sections": "Sektionen",
+    "noSections": "Diese Seite hat noch keine Sektionen.",
+    "contextMenu": "Kontextmenü",
+    "drafts": "Entwürfe"
   }
 }
