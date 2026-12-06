@@ -1,4 +1,9 @@
-import { collectAvatarKeys, resolveImageRefs } from './image-refs';
+// The util-core barrel pulls Angular; this parity spec needs the JIT compiler for it (render itself never does,
+// and the no-angular guard skips specs). The twin is checked against the original parseImageRef.
+import '@angular/compiler';
+import { parseImageRef } from '@okr/shared-util-core';
+
+import { collectAvatarKeys, parseRenderImageRef, resolveImageRefs } from './image-refs';
 import type { SectionDoc } from './section-mapper';
 
 const article: SectionDoc = {
@@ -37,5 +42,20 @@ describe('resolveImageRefs', () => {
     expect(p).toBe(plain);
     expect(a).not.toBe(article);
     expect((article.properties?.['blocks'] as { image: { url: string } }[])[0].image.url).toBe('avatar:person.k');
+  });
+});
+
+describe('parseRenderImageRef is the twin of parseImageRef (@okr/shared-util-core)', () => {
+  it.each([
+    'avatar:person.k', 'avatar:org.o', 'icon:download', 'icon:filetypes:pdf',
+    'avatar:', 'icon:', '', 'a/b.jpg', 'tenant/scs/x.jpg', 'logo/icons/person.svg',
+    'https://example.org/x.jpg', 'http://example.org/x.jpg', 'data:image/png;base64,AA', 'Avatar:person.k',
+  ])('%s', (url: string) => {
+    expect(parseRenderImageRef(url)).toEqual(parseImageRef(url));
+  });
+
+  it('resolves a bare reference without key to no image (validation refuses one anyway)', () => {
+    const [s] = resolveImageRefs([{ properties: { images: [{ url: 'avatar:' }, { url: 'icon:' }] } }], new Map());
+    expect((s.properties?.['images'] as { url: string }[]).map((i) => i.url)).toEqual(['', '']);
   });
 });

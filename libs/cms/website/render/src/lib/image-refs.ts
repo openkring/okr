@@ -1,14 +1,24 @@
 import type { SectionDoc } from './section-mapper';
 
 // Twin of parseImageRef (@okr/shared-util-core, image-ref.util.ts): this lib may not import the util barrels
-// (render.no-angular.spec), so the two prefixes are mirrored here and pinned by image-refs.spec.
+// (render.no-angular.spec), so the parser is mirrored here. image-refs.spec compares the two on a table of
+// inputs by importing the original file directly; change both together.
 const AVATAR_PREFIX = 'avatar:';
 const ICON_PREFIX = 'icon:';
+const HTTP_PATTERN = /^https?:\/\//;
 
-function parseImageRef(url: string): { kind: 'avatar' | 'icon' | 'other'; key: string } {
-  if (url.startsWith(AVATAR_PREFIX) && url.length > AVATAR_PREFIX.length) return { kind: 'avatar', key: url.slice(AVATAR_PREFIX.length) };
-  if (url.startsWith(ICON_PREFIX) && url.length > ICON_PREFIX.length) return { kind: 'icon', key: url.slice(ICON_PREFIX.length) };
-  return { kind: 'other', key: url };
+export type RenderImageRef = { kind: 'path' | 'http' | 'avatar' | 'icon' | 'empty'; key: string };
+
+export function parseRenderImageRef(url: string | undefined): RenderImageRef {
+  if (!url) return { kind: 'empty', key: '' };
+  if (url.startsWith(AVATAR_PREFIX)) return keyed('avatar', url.slice(AVATAR_PREFIX.length));
+  if (url.startsWith(ICON_PREFIX)) return keyed('icon', url.slice(ICON_PREFIX.length));
+  if (HTTP_PATTERN.test(url)) return { kind: 'http', key: url };
+  return { kind: 'path', key: url };
+}
+
+function keyed(kind: 'avatar' | 'icon', key: string): RenderImageRef {
+  return key.length > 0 ? { kind, key } : { kind: 'empty', key: '' };
 }
 
 /** Max depth of the walk through a section's properties (article blocks nest a few levels). */
@@ -31,7 +41,7 @@ export function collectAvatarKeys(sections: SectionDoc[]): string[] {
   const keys = new Set<string>();
   for (const s of sections) {
     walkImages(s.properties, (img) => {
-      const ref = parseImageRef(img.url);
+      const ref = parseRenderImageRef(img.url);
       if (ref.kind === 'avatar') keys.add(ref.key);
     });
   }
@@ -46,9 +56,10 @@ export function iconStoragePath(qualifiedName: string): string {
 }
 
 function resolveUrl(url: string, avatarPaths: Map<string, string>): string {
-  const ref = parseImageRef(url);
+  const ref = parseRenderImageRef(url);
   if (ref.kind === 'avatar') return avatarPaths.get(ref.key) ?? `logo/icons/${ref.key.split('.')[0]}.svg`;
   if (ref.kind === 'icon') return iconStoragePath(ref.key);
+  if (ref.kind === 'empty') return '';   // also a bare 'avatar:' / 'icon:' without key: no image
   return url;
 }
 
@@ -71,7 +82,8 @@ function cloneResolved(value: unknown, avatarPaths: Map<string, string>, depth =
 export function resolveImageRefs(sections: SectionDoc[], avatarPaths: Map<string, string>): SectionDoc[] {
   return sections.map((s) => {
     let has = false;
-    walkImages(s.properties, (img) => { if (parseImageRef(img.url).kind === 'avatar' || parseImageRef(img.url).kind === 'icon') has = true; });
+    // a bare 'avatar:' / 'icon:' counts too: it is resolved to no image
+    walkImages(s.properties, (img) => { if (img.url.startsWith(AVATAR_PREFIX) || img.url.startsWith(ICON_PREFIX)) has = true; });
     return has ? { ...s, properties: cloneResolved(s.properties, avatarPaths) as SectionDoc['properties'] } : s;
   });
 }
