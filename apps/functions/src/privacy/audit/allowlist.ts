@@ -28,6 +28,7 @@ export const NON_PERSONAL_COLLECTIONS: ReadonlySet<string> = new Set([
   'contract-kinds',
   'cost-allocations',
   'cost-centers',
+  'cost-entries',
   'crosswordTopics',
   'energy-figures',
   'erasure-log',
