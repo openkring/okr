@@ -54,20 +54,23 @@
       "app": "App",
       "web": "Sitio web"
     },
-    "level": {
-      "label": "Nivel",
-      "nav": "Navegación",
-      "all": "Todo"
-    },
     "webOnly": "Solo disponible en la pestaña Sitio web",
     "help": {
-      "levels": "Con el botón Nivel cambias entre la navegación y la vista detallada con páginas y secciones (nivel 1 a 3 o todo).",
-      "appReorder": "En la navegación, arrastra una entrada de menú por su asa hacia arriba o hacia abajo para cambiar el orden dentro de su menú. Toca una entrada para editarla.",
-      "webIntro": "Aquí ves la navegación de tu sitio web, tal como la recorren los visitantes. La página de inicio siempre está arriba.",
-      "webReorder": "Arrastra una entrada por su asa hacia arriba o hacia abajo para cambiar el orden dentro de un nivel.",
-      "webActions": "Toca una entrada para editarla, moverla, archivarla o para añadir debajo un menú, una página o un enlace.",
-      "webPublish": "Tus cambios solo se ven en el sitio web cuando los publicas. Si algo no está bien, puedes restaurar la versión anterior. Ambas cosas también están en el menú de arriba a la derecha."
-    }
+      "title": "Cómo funciona el mapa del sitio",
+      "intro": "El mapa del sitio te muestra cómo está construida tu app y, si existe, también tu sitio web. Arriba cambias entre App y Sitio web.",
+      "treeTitle": "Vista general",
+      "tree": "Aquí están todos los menús y entradas en el orden en que aparecen en el menú. Encima de cada nombre se ve en pequeño su clave o su dirección. Con la flecha abres o cierras un submenú, con «abrir todo» y «cerrar todo» lo haces con todos a la vez.",
+      "detailTitle": "Detalles",
+      "detail": "Toca una entrada para ver todo sobre ella: qué es, adónde lleva, quién la ve, la página que hay detrás con sus secciones y lo que puedes hacer con ella. En una pantalla ancha los detalles aparecen junto a la vista general; en el móvil se abren desde abajo.",
+      "moveTitle": "Mover entradas",
+      "move": "Sujeta una entrada por el asa de la izquierda, arrástrala al nuevo lugar y suéltala. Así cambias el orden o la pones en otro menú. Un submenú se lleva todas sus entradas.",
+      "moveInto": "Si sueltas una entrada justo debajo de un submenú abierto, pasa a ser la primera entrada dentro de él. Para ponerla detrás del submenú, en el mismo nivel, cierra primero el submenú.",
+      "moveCatalogue": "Algunas entradas pertenecen al catálogo de funciones; las reconoces por el candado en los detalles. Puedes moverlas, pero verás un aviso: «Aplicar los valores del catálogo» o guardar más tarde las funciones puede devolverlas a su lugar original.",
+      "publishTitle": "Publicar el sitio web",
+      "publish": "Los cambios en el sitio web solo se ven cuando los publicas. Encontrarás «Publicar» solo en la pestaña Sitio web, encima de la vista general, junto con «Restaurar el estado anterior del sitio» por si quieres volver atrás. Ambos están también en el menú de arriba a la derecha. Los cambios en la app se aplican de inmediato."
+    },
+    "openAll": "abrir todo",
+    "closeAll": "cerrar todo"
   },
   "actionSheet": {
     "title": "Acciones"

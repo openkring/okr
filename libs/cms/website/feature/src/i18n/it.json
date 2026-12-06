@@ -54,20 +54,23 @@
       "app": "App",
       "web": "Sito web"
     },
-    "level": {
-      "label": "Livello",
-      "nav": "Navigazione",
-      "all": "Tutto"
-    },
     "webOnly": "Disponibile solo nella scheda Sito web",
     "help": {
-      "levels": "Con il pulsante Livello passi dalla navigazione alla vista dettagliata con pagine e sezioni (livello da 1 a 3 o tutto).",
-      "appReorder": "Nella navigazione trascina una voce di menu per la maniglia verso l'alto o verso il basso per cambiarne l'ordine nel suo menu. Tocca una voce per modificarla.",
-      "webIntro": "Qui vedi la navigazione del tuo sito web, così come la percorrono i visitatori. La pagina iniziale è sempre in cima.",
-      "webReorder": "Trascina una voce per la maniglia verso l'alto o verso il basso per cambiarne l'ordine all'interno di un livello.",
-      "webActions": "Tocca una voce per modificarla, spostarla, archiviarla o per aggiungere sotto un menu, una pagina o un link.",
-      "webPublish": "Le tue modifiche compaiono sul sito web solo dopo che le hai pubblicate. Se qualcosa non va, puoi ripristinare la versione precedente. Trovi entrambe le cose anche nel menu in alto a destra."
-    }
+      "title": "Come funziona la mappa del sito",
+      "intro": "La mappa del sito ti mostra com’è costruita la tua app e, se esiste, anche il tuo sito web. In alto passi da App a Sito web.",
+      "treeTitle": "Panoramica",
+      "tree": "Qui trovi tutti i menu e le voci nell’ordine in cui compaiono nel menu. Sopra ogni nome c’è in piccolo la sua chiave o il suo indirizzo. Con la freccia apri o chiudi un sottomenu, con «apri tutto» e «chiudi tutto» lo fai per tutti insieme.",
+      "detailTitle": "Dettagli",
+      "detail": "Tocca una voce per vedere tutto: che cos’è, dove porta, chi la vede, la pagina dietro con le sue sezioni e che cosa puoi farci. Su uno schermo largo i dettagli stanno accanto alla panoramica; sul telefono si aprono dal basso.",
+      "moveTitle": "Spostare le voci",
+      "move": "Tieni una voce per la maniglia a sinistra, trascinala nel nuovo punto e rilasciala. Così cambi l’ordine o la metti in un altro menu. Un sottomenu porta con sé tutte le sue voci.",
+      "moveInto": "Se rilasci una voce subito sotto un sottomenu aperto, diventa la prima voce al suo interno. Per metterla dopo il sottomenu, allo stesso livello, chiudi prima il sottomenu.",
+      "moveCatalogue": "Alcune voci fanno parte del catalogo delle funzioni; le riconosci dal lucchetto nei dettagli. Puoi spostarle, ma ricevi un avviso: «Applica i valori del catalogo» o un salvataggio successivo delle funzioni può riportarle al loro posto originale.",
+      "publishTitle": "Pubblicare il sito web",
+      "publish": "Le modifiche al sito web diventano visibili solo dopo averle pubblicate. Trovi «Pubblica» solo nella scheda Sito web, sopra la panoramica, insieme a «Ripristina lo stato precedente del sito» se vuoi tornare indietro. Entrambi si trovano anche nel menu in alto a destra. Le modifiche all’app valgono subito."
+    },
+    "openAll": "apri tutto",
+    "closeAll": "chiudi tutto"
   },
   "actionSheet": {
     "title": "Azioni"

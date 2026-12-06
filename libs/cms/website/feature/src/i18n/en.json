@@ -54,20 +54,23 @@
       "app": "App",
       "web": "Website"
     },
-    "level": {
-      "label": "Level",
-      "nav": "Navigation",
-      "all": "All"
-    },
     "webOnly": "Only available in the Website tab",
     "help": {
-      "levels": "The Level button switches between the navigation and the detailed view with pages and sections (level 1 to 3 or everything).",
-      "appReorder": "In the navigation, drag a menu entry by its handle up or down to change the order within its menu. Tap an entry to edit it.",
-      "webIntro": "This is the navigation of your website, the way visitors walk through it. The home page is always at the top.",
-      "webReorder": "Drag an entry by its handle up or down to change the order within a level.",
-      "webActions": "Tap an entry to edit, move or archive it, or to add a menu, a page or a link below it.",
-      "webPublish": "Your changes only show on the website once you publish them. If something is wrong, you can restore the previous version. You also find both in the menu at the top right."
-    }
+      "title": "How the sitemap works",
+      "intro": "The sitemap shows you how your app is built and, if you have one, your website too. Switch between App and Website at the top.",
+      "treeTitle": "Overview",
+      "tree": "Here you see all menus and entries in the order in which they appear in the menu. Above each name, its key or address is shown in small print. Use the arrow to open or close a submenu, and «open all» or «close all» to do it for all of them at once.",
+      "detailTitle": "Details",
+      "detail": "Tap an entry to see everything about it: what it is, where it leads, who sees it, the page behind it with its sections, and what you can do with it. On a wide screen the details sit next to the overview; on a phone they open from the bottom.",
+      "moveTitle": "Moving entries",
+      "move": "Hold an entry by the handle on the left, drag it to its new place and let go. This changes the order or puts it into another menu. A submenu takes all of its entries along.",
+      "moveInto": "If you let go of an entry right below an open submenu, it becomes the first entry inside it. To place it after the submenu at the same level, close the submenu first.",
+      "moveCatalogue": "Some entries belong to the feature catalogue; you recognise them by the lock in the details. You can move them, but you will see a note: «Apply catalogue values» or saving the features later may put them back in their original place.",
+      "publishTitle": "Publishing the website",
+      "publish": "Changes to the website only become visible once you publish them. You find «Publish» only on the Website tab, above the overview, together with «Restore the previous state of the website» in case you want to go one step back. Both are also in the menu at the top right. Changes to the app apply straight away."
+    },
+    "openAll": "open all",
+    "closeAll": "close all"
   },
   "actionSheet": {
     "title": "Actions"

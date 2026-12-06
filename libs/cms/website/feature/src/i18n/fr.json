@@ -54,20 +54,23 @@
       "app": "App",
       "web": "Site web"
     },
-    "level": {
-      "label": "Niveau",
-      "nav": "Navigation",
-      "all": "Tout"
-    },
     "webOnly": "Disponible uniquement dans l'onglet Site web",
     "help": {
-      "levels": "Le bouton Niveau te permet de passer de la navigation à la vue détaillée avec les pages et les sections (niveaux 1 à 3 ou tout).",
-      "appReorder": "Dans la navigation, fais glisser une entrée de menu par sa poignée vers le haut ou le bas pour changer l'ordre dans son menu. Touche une entrée pour la modifier.",
-      "webIntro": "Voici la navigation de ton site web, telle que les visiteurs la parcourent. La page d'accueil est toujours en haut.",
-      "webReorder": "Fais glisser une entrée par sa poignée vers le haut ou le bas pour changer l'ordre dans un niveau.",
-      "webActions": "Touche une entrée pour la modifier, la déplacer, l'archiver ou pour ajouter un menu, une page ou un lien en dessous.",
-      "webPublish": "Tes modifications n'apparaissent sur le site web qu'une fois publiées. Si quelque chose ne va pas, tu peux rétablir la version précédente. Tu trouves aussi les deux dans le menu en haut à droite."
-    }
+      "title": "Comment fonctionne le plan du site",
+      "intro": "Le plan du site te montre comment ton app est construite et, s’il existe, ton site web aussi. En haut, tu passes de l’app au site web.",
+      "treeTitle": "Vue d’ensemble",
+      "tree": "Ici figurent tous les menus et entrées, dans l’ordre où ils apparaissent dans le menu. Au-dessus de chaque nom, sa clé ou son adresse est écrite en petit. La flèche ouvre ou ferme un sous-menu, «tout ouvrir» et «tout fermer» le font pour tous à la fois.",
+      "detailTitle": "Détails",
+      "detail": "Touche une entrée pour tout voir à son sujet: ce qu’elle est, où elle mène, qui la voit, la page qui se trouve derrière avec ses sections, et ce que tu peux en faire. Sur un grand écran, les détails s’affichent à côté de la vue d’ensemble; sur un téléphone, ils s’ouvrent par le bas.",
+      "moveTitle": "Déplacer des entrées",
+      "move": "Tiens une entrée par la poignée à gauche, fais-la glisser au nouvel endroit et relâche-la. Tu changes ainsi l’ordre ou tu la places dans un autre menu. Un sous-menu emporte toutes ses entrées.",
+      "moveInto": "Si tu relâches une entrée juste sous un sous-menu ouvert, elle devient la première entrée de ce sous-menu. Pour la placer après le sous-menu, au même niveau, ferme d’abord le sous-menu.",
+      "moveCatalogue": "Certaines entrées font partie du catalogue des fonctions; tu les reconnais au cadenas dans les détails. Tu peux les déplacer, mais un message t’avertit: «Reprendre les valeurs du catalogue» ou un enregistrement ultérieur des fonctions peut les remettre à leur place d’origine.",
+      "publishTitle": "Publier le site web",
+      "publish": "Les modifications du site web ne sont visibles qu’une fois publiées. Tu trouves «Publier» uniquement dans l’onglet Site web, au-dessus de la vue d’ensemble, avec «Rétablir l’état précédent du site» si tu veux revenir en arrière. Les deux se trouvent aussi dans le menu en haut à droite. Les modifications de l’app s’appliquent tout de suite."
+    },
+    "openAll": "tout ouvrir",
+    "closeAll": "tout fermer"
   },
   "actionSheet": {
     "title": "Actions"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSitemapTarget, SITEMAP_LEVELS } from './sitemap.util';
+import { resolveSitemapTarget } from './sitemap.util';
 
 describe('resolveSitemapTarget', () => {
   it('returns web when requested and a website exists', () => {
@@ -16,11 +16,3 @@ describe('resolveSitemapTarget', () => {
   });
 });
 
-describe('SITEMAP_LEVELS', () => {
-  it('starts with the navigation tree', () => {
-    expect(SITEMAP_LEVELS[0]).toBe('nav');
-  });
-  it('cycles nav, 1, 2, 3, all', () => {
-    expect([...SITEMAP_LEVELS]).toEqual(['nav', 1, 2, 3, 'all']);
-  });
-});

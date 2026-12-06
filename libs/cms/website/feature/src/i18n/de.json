@@ -54,20 +54,23 @@
       "app": "App",
       "web": "Website"
     },
-    "level": {
-      "label": "Ebene",
-      "nav": "Navigation",
-      "all": "Alle"
-    },
     "webOnly": "Nur im Tab Website verfügbar",
     "help": {
-      "levels": "Mit der Schaltfläche Ebene wechselst du zwischen der Navigation und der ausführlichen Ansicht mit Seiten und Sektionen (Ebene 1 bis 3 oder alle).",
-      "appReorder": "In der Navigation ziehst du einen Menüeintrag am Griff nach oben oder unten, um die Reihenfolge innerhalb seines Menüs zu ändern. Ein Tipp auf den Eintrag öffnet ihn zum Bearbeiten.",
-      "webIntro": "Hier siehst du die Navigation deiner Website, so wie Besucherinnen und Besucher sie durchgehen. Die Startseite steht immer zuoberst.",
-      "webReorder": "Ziehe einen Eintrag am Griff nach oben oder unten, um die Reihenfolge innerhalb einer Ebene zu ändern.",
-      "webActions": "Tippe auf einen Eintrag, um ihn zu bearbeiten, zu verschieben, zu archivieren oder darunter ein Menü, eine Seite oder einen Link hinzuzufügen.",
-      "webPublish": "Deine Änderungen sind erst auf der Website sichtbar, wenn du sie veröffentlichst. Falls etwas nicht stimmt, stellst du die vorherige Fassung wieder her. Beides findest du auch im Menü oben rechts."
-    }
+      "title": "So funktioniert die Sitemap",
+      "intro": "Die Sitemap zeigt dir, wie deine App aufgebaut ist und, falls es eine gibt, auch deine Website. Oben wechselst du zwischen App und Website.",
+      "treeTitle": "Übersicht",
+      "tree": "Hier stehen alle Menüs und Einträge in der Reihenfolge, in der sie im Menü erscheinen. Über jedem Namen steht klein seine Kennung oder Adresse. Mit dem Pfeil klappst du ein Untermenü auf oder zu, mit «alle auf» und «alle zu» alle auf einmal.",
+      "detailTitle": "Details",
+      "detail": "Tippe auf einen Eintrag, um alles darüber zu sehen: was er ist, wohin er führt, wer ihn sieht, die Seite dahinter mit ihren Sektionen und was du damit tun kannst. Auf einem breiten Bildschirm stehen die Details neben der Übersicht, auf dem Handy öffnen sie sich von unten.",
+      "moveTitle": "Einträge verschieben",
+      "move": "Halte einen Eintrag am Griff links fest, ziehe ihn an die neue Stelle und lass ihn los. So änderst du die Reihenfolge oder legst ihn in ein anderes Menü. Ein Untermenü nimmt dabei alle seine Einträge mit.",
+      "moveInto": "Lässt du einen Eintrag direkt unter einem aufgeklappten Untermenü los, landet er darin an erster Stelle. Soll er hinter dem Untermenü auf derselben Ebene stehen, klappe das Untermenü zuerst zu.",
+      "moveCatalogue": "Manche Einträge gehören zum Funktionskatalog, du erkennst sie am Schloss in den Details. Du kannst sie verschieben, bekommst aber einen Hinweis: «Katalog-Werte übernehmen» oder ein späteres Speichern der Funktionen kann sie an ihren ursprünglichen Ort zurücksetzen.",
+      "publishTitle": "Website veröffentlichen",
+      "publish": "Änderungen an der Website sind erst sichtbar, wenn du sie veröffentlichst. «Veröffentlichen» findest du nur im Tab Website, oberhalb der Übersicht, zusammen mit «Vorherige Fassung wiederherstellen», falls du einen Schritt zurück willst. Beides gibt es auch im Menü oben rechts. Änderungen an der App gelten sofort."
+    },
+    "openAll": "alle auf",
+    "closeAll": "alle zu"
   },
   "actionSheet": {
     "title": "Aktionen"

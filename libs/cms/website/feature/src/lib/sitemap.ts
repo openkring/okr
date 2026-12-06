@@ -1,48 +1,64 @@
-import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  Component, computed, DestroyRef, effect, inject, Injector, input, linkedSignal, PLATFORM_ID, signal, untracked, viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import {
   ActionSheetController, IonButton, IonButtons, IonContent, IonIcon, IonLabel, IonPopover, IonSegment,
   IonSegmentButton, ModalController, ToastController,
 } from '@ionic/angular';
 
-import { WebsiteNode } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header, Spinner } from '@okr/shared-ui';
 import { error, showToast } from '@okr/shared-util-angular';
 import { contextMenuId } from '@okr/shared-util-core';
 import { Menu, MenuItemsStore, MenuStore } from '@okr/cms-menu-feature';
-import { HostingDomains, MenuGraph, MenuGraphStore, MenuTree, PageStore } from '@okr/cms-page-feature';
-import { SITEMAP_LEVELS, SitemapLevel, SitemapTarget, resolveSitemapTarget } from '@okr/cms-website-util';
+import { HostingDomains, MenuGraphStore } from '@okr/cms-page-feature';
+import { AppSitemapRow, SitemapTarget, WebSitemapRow, resolveSitemapTarget } from '@okr/cms-website-util';
 
 import { WebsiteSitemapStore } from './website-sitemap.store';
-import { WebsiteNavTree, showWebsiteNodeActions, showWebsiteTopActions } from './website-nav-tree';
+import { showWebsiteTopActions } from './website-nav-tree';
+import { WebsitePublishBar } from './website-publish-bar';
+import { SitemapTree } from './sitemap-tree';
+import { SitemapDetail } from './sitemap-detail';
 
 const DEFAULT_CONTEXT_MENU = 'c-sitemap';
+/** Ionic `lg`: from here the detail view sits beside the tree; below it opens as a sheet (spec 1.201 §4) */
+const WIDE_MEDIA_QUERY = '(min-width: 992px)';
+
+type SitemapRow = AppSitemapRow | WebSitemapRow;
 
 /**
- * One sitemap for the app and the website (spec 1.185 §6), on `/private/sitemap[/:target]`.
+ * One sitemap for the app and the website (spec 1.185 §6, reworked by 1.201), on `/private/sitemap[/:target]`.
  *  - the segment chooses the target (App · Website); it only shows when the tenant has a website
- *    (`websites/{tenantId}`, one site per tenant)
- *  - the level button steps through `SITEMAP_LEVELS`: 'nav' is the editable navigation tree
- *    (app: `MenuTree` with drag and drop per parent; website: `WebsiteNavTree`), the levels 1–3 / all
- *    are the read-only dependency graph (`MenuGraph`) with pages, sections and context menus
+ *    (`websites/{tenantId}`, one site per tenant). The publish bar sits beside it on the Website tab only.
+ *  - `SitemapTree`: the menu or the website navigation as accordions, moved by drag and drop across the tree;
+ *    «alle auf · alle zu» open or close every submenu
+ *  - `SitemapDetail`: everything about the selected entry — beside the tree on wide screens, as a sheet from
+ *    below on narrow ones
  *  - one «…» menu (`c-sitemap`): add, export raw / xml, and publish / rollback for the website
  */
 @Component({
   selector: 'okr-sitemap',
   standalone: true,
   imports: [
-    SvgIconPipe, Header, Spinner, Menu, MenuTree, MenuGraph, HostingDomains, WebsiteNavTree,
+    SvgIconPipe, Header, Spinner, Menu, HostingDomains, WebsitePublishBar, SitemapTree, SitemapDetail,
     IonContent, IonButtons, IonButton, IonIcon, IonPopover, IonSegment, IonSegmentButton, IonLabel,
   ],
   providers: [WebsiteSitemapStore, MenuGraphStore],
   styles: [`
-    .controls { display: flex; align-items: center; gap: 16px; padding: 8px 16px 0; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px 0; }
     .controls ion-segment { flex: 1; max-width: 400px; }
-    .level-label { font-size: 0.8rem; }
-    .level ion-button { --padding-start: 10px; --padding-end: 10px; min-width: 56px; }
-    .level { display: flex; align-items: center; gap: 8px; }
+    .controls okr-website-publish-bar { margin-left: auto; }
+    .accordions { display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 0.85rem; }
+    .accordions ion-button { --padding-start: 6px; --padding-end: 6px; text-transform: none; }
+    .accordions .sep { color: var(--ion-color-medium); }
+    .content { display: block; }
+    @media (min-width: 992px) {
+      .content { display: grid; grid-template-columns: 1fr 360px; align-items: start; }
+      .detail { position: sticky; top: 0; border-left: 1px solid var(--ion-color-light-shade); }
+    }
   `],
   template: `
     <okr-header [i18n]="{ title: websiteStore.i18n.sitemap_title() }" [showCloseButton]="false"
@@ -86,23 +102,33 @@ const DEFAULT_CONTEXT_MENU = 'c-sitemap';
             </ion-segment-button>
           </ion-segment>
         }
-        <div class="level">
-          <span class="level-label">{{ websiteStore.i18n.sitemap_level_label() }}</span>
-          <ion-button size="small" fill="outline" (click)="cycleLevel()">{{ levelLabel() }}</ion-button>
-        </div>
+        <!-- publishing only concerns the website: never on the App tab -->
+        @if (activeTarget() === 'web') {
+          <okr-website-publish-bar />
+        }
       </div>
 
       @if (isResolving()) {
         <okr-spinner />
-      } @else if (level() === 'nav') {
-        @if (activeTarget() === 'web') {
-          <okr-website-nav-tree />
-        } @else {
-          <okr-menu-tree [editable]="true" />
-        }
       } @else {
-        <okr-menu-graph [mode]="activeTarget()" [website]="activeTarget() === 'web' ? (websiteStore.website() ?? null) : null"
-          [showLevel]="false" (websiteNodeSelected)="showWebsiteActions($event)" />
+        <div class="accordions">
+          <ion-button size="small" fill="clear" (click)="tree()?.openAll()">
+            <ion-icon slot="start" src="{{ 'chevron-down' | svgIcon }}" />
+            {{ websiteStore.i18n.sitemap_open_all() }}
+          </ion-button>
+          <span class="sep">·</span>
+          <ion-button size="small" fill="clear" (click)="tree()?.closeAll()">
+            <ion-icon slot="start" src="{{ 'chevron-forward' | svgIcon }}" />
+            {{ websiteStore.i18n.sitemap_close_all() }}
+          </ion-button>
+        </div>
+        <div class="content">
+          <okr-sitemap-tree [target]="activeTarget()" [editable]="websiteStore.canEdit()"
+            [(selectedId)]="selectedId" (rowSelected)="onRowSelected($event)" />
+          @if (isWide()) {
+            <okr-sitemap-detail class="detail" [row]="selectedRow()" [target]="activeTarget()" />
+          }
+        </div>
       }
     </ion-content>
   `,
@@ -112,9 +138,9 @@ export class Sitemap {
   protected readonly menuItemsStore = inject(MenuItemsStore);
   private readonly graphStore = inject(MenuGraphStore);
   private readonly menuStore = inject(MenuStore);
-  private readonly pageStore = inject(PageStore);
   private readonly appStore = inject(AppStore);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
   private readonly actionSheetController = inject(ActionSheetController);
@@ -126,11 +152,15 @@ export class Sitemap {
     transform: (v) => v || DEFAULT_CONTEXT_MENU,
   });
 
+  // children
+  protected readonly tree = viewChild(SitemapTree);
+
   // state
   protected readonly popupId = contextMenuId('c_sitemap');
   /** the segment overrides the route param until the route changes it again */
   private readonly selectedTarget = linkedSignal(() => this.target());
-  protected readonly level = signal<SitemapLevel>('nav');
+  /** wide enough for the detail panel beside the tree */
+  protected readonly isWide = signal(false);
 
   // derived
   /** one website per tenant: `websites/{tenantId}` */
@@ -139,28 +169,26 @@ export class Sitemap {
   protected readonly activeTarget = computed<SitemapTarget>(() => resolveSitemapTarget(this.selectedTarget(), this.hasWebsite()));
   /** the website tab was asked for and the site is still loading: wait instead of flashing the app tab */
   protected readonly isResolving = computed(() => this.selectedTarget() === 'web' && this.websiteStore.isLoading());
-  protected readonly levelLabel = computed(() => {
-    const level = this.level();
-    if (level === 'nav') return this.websiteStore.i18n.sitemap_level_nav();
-    if (level === 'all') return this.websiteStore.i18n.sitemap_level_all();
-    return String(level);
-  });
-  private readonly graphReady = computed(() => this.graphStore.allExpandableIds().length > 0);
+  /** the selection belongs to one target: switching the tab clears it */
+  protected readonly selectedId = linkedSignal<SitemapTarget, string | null>({ source: this.activeTarget, computation: () => null });
+  protected readonly selectedRow = linkedSignal<SitemapTarget, SitemapRow | null>({ source: this.activeTarget, computation: () => null });
 
   constructor() {
     effect(() => this.websiteStore.setSiteId(this.siteId()));
-    // Expand the graph to the chosen level whenever the level or the target changes, and once its tree has
-    // loaded. The source is set here too, so that the level is computed on the right tree.
+    // The detail view and the exports read pages, sections and menus through the graph store: point it at the
+    // active target (and at the website once it has loaded).
     effect(() => {
-      const level = this.level();
       const target = this.activeTarget();
-      this.graphReady();
-      if (level === 'nav') return;
-      untracked(() => {
-        this.setGraphSource(target);
-        this.graphStore.setLevel(level);
-      });
+      this.websiteStore.website();
+      untracked(() => this.setGraphSource(target));
     });
+    if (isPlatformBrowser(inject(PLATFORM_ID))) {
+      const media = window.matchMedia(WIDE_MEDIA_QUERY);
+      this.isWide.set(media.matches);
+      const onChange = (e: MediaQueryListEvent) => this.isWide.set(e.matches);
+      media.addEventListener('change', onChange);
+      inject(DestroyRef).onDestroy(() => media.removeEventListener('change', onChange));
+    }
   }
 
   /******************************* actions *************************************** */
@@ -179,22 +207,28 @@ export class Sitemap {
     else await this.menuStore.edit(undefined, false);
   }
 
-  protected cycleLevel(): void {
-    const index = SITEMAP_LEVELS.indexOf(this.level());
-    this.level.set(SITEMAP_LEVELS[(index + 1) % SITEMAP_LEVELS.length]);
+  /** Wide screens show the selection in the panel beside the tree; narrow ones open it as a sheet from below. */
+  protected async onRowSelected(row: SitemapRow): Promise<void> {
+    this.selectedRow.set(row);
+    if (this.isWide()) return;
+    const { SitemapDetailModal } = await import('./sitemap-detail.modal');
+    const modal = await this.modalController.create({
+      component: SitemapDetailModal,
+      componentProps: { row, target: this.activeTarget() },
+      breakpoints: [0, 0.5, 0.9],
+      initialBreakpoint: 0.5,
+      // the page's injector: the sheet's detail view uses this page's MenuGraphStore and WebsiteSitemapStore
+      injector: this.injector,
+    });
+    await modal.present();
   }
 
-  protected async showWebsiteActions(node: WebsiteNode): Promise<void> {
-    await showWebsiteNodeActions(this.websiteStore, this.actionSheetController, node);
-  }
-
-  /** The help of both targets (graph texts + website texts); the website part only with a website. */
+  /** The help of the page; the publish part only with a website. */
   protected async showHelp(): Promise<void> {
     const { SitemapHelpModal } = await import('./sitemap-help.modal');
     const modal = await this.modalController.create({
       component: SitemapHelpModal,
       componentProps: {
-        pageI18n: this.pageStore.i18n,
         i18n: this.websiteStore.i18n,
         showWebsite: this.hasWebsite(),
       },
@@ -225,7 +259,7 @@ export class Sitemap {
     }
   }
 
-  /** The export reads the graph's tree, which is only kept current while the graph is shown: set its source first. */
+  /** The export reads the graph's tree: make sure it points at the active target. */
   private async exportGraph(type: 'raw' | 'xml'): Promise<void> {
     this.setGraphSource(this.activeTarget());
     await this.graphStore.export(type);

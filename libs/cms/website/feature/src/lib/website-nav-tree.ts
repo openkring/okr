@@ -1,26 +1,22 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import {
-  ActionSheetController, ActionSheetOptions, IonButton, IonItem, IonLabel, IonList, IonNote,
-  IonReorderGroup, ItemReorderEventDetail,
+  ActionSheetController, ActionSheetOptions, IonButton, IonList, IonReorderGroup, ItemReorderEventDetail,
 } from '@ionic/angular';
 
 import { WebsiteNode } from '@okr/shared-models';
 import { EmptyList, Spinner } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
 import { WebsiteTreeItem } from '@okr/cms-website-ui';
-import { WebsiteI18n, WebsiteWarningCode, websiteUrl } from '@okr/cms-website-util';
+import { websiteUrl } from '@okr/cms-website-util';
 
 import { HOME_NODE_ID, WebsiteSitemapStore } from './website-sitemap.store';
-
-const WARNING_KEYS: Partial<Record<WebsiteWarningCode, keyof WebsiteI18n>> = {
-  homeMissing: 'warning_home_missing',
-};
+import { WebsitePublishBar } from './website-publish-bar';
 
 
 /**
  * «+» on the top level: the three add actions. A plain function (not only a component method), so that a
- * host can open it without the tree being rendered — the sitemap's graph levels hide the tree.
+ * host can open it without the tree being rendered (the sitemap renders `SitemapTree`, not this tree).
  */
 export async function showWebsiteTopActions(store: WebsiteSitemapStore, actionSheetController: ActionSheetController): Promise<void> {
   const i18n = store.i18n;
@@ -107,17 +103,17 @@ async function executeActions(store: WebsiteSitemapStore, actionSheetController:
 
 /**
  * The editable navigation tree of one website (`websites/{siteId}`): the empty states, the create-site button,
- * publish and rollback, the home node and the recursive tree — reorder within a level by drag & drop, everything
- * else through the ActionSheet of a node (fixed order, design §6.2 of 1.153).
- * No header, no segment, no domains: the host (`Sitemap`, `WebsiteSitemap`) provides `WebsiteSitemapStore` and
- * sets its site id.
+ * publish and rollback (`WebsitePublishBar`), the home node and the recursive tree — reorder within a level by
+ * drag & drop, everything else through the ActionSheet of a node (fixed order, design §6.2 of 1.153).
+ * Only the unrouted `WebsiteSitemap` wrapper still renders it (the sitemap page uses `SitemapTree`); both go
+ * in the removal release. The host provides `WebsiteSitemapStore` and sets its site id.
  */
 @Component({
   selector: 'okr-website-nav-tree',
   standalone: true,
   imports: [
-    NgTemplateOutlet, Spinner, EmptyList, WebsiteTreeItem,
-    IonList, IonReorderGroup, IonItem, IonLabel, IonNote, IonButton,
+    NgTemplateOutlet, Spinner, EmptyList, WebsiteTreeItem, WebsitePublishBar,
+    IonList, IonReorderGroup, IonButton,
   ],
   template: `
     @if (store.isLoading()) {
@@ -132,24 +128,7 @@ async function executeActions(store: WebsiteSitemapStore, actionSheetController:
         </div>
       }
     } @else {
-      @if (store.canEdit()) {
-        <ion-item lines="none">
-          <ion-label><ion-note>{{ store.lastPublishedText() }}</ion-note></ion-label>
-          @if (store.canRollback() && store.website()?.lastPublishedVersion) {
-            <ion-button slot="end" fill="clear" size="small" [disabled]="store.isPublishing()" (click)="store.rollback()">
-              {{ store.i18n.rollback_action() }}
-            </ion-button>
-          }
-          <ion-button slot="end" [disabled]="store.isPublishing()" (click)="store.publish()">
-            {{ store.i18n.publish_button() }}
-          </ion-button>
-        </ion-item>
-      }
-      @for (code of store.siteLevelWarnings(); track code) {
-        <ion-item lines="none">
-          <ion-label><ion-note color="warning">{{ siteWarningText(code) }}</ion-note></ion-label>
-        </ion-item>
-      }
+      <okr-website-publish-bar />
       <ion-list>
         @if (store.homeNode(); as home) {
           <okr-website-tree-item [node]="home" [depth]="0" [i18n]="store.i18n" [readOnly]="true" iconName="home"
@@ -186,11 +165,6 @@ async function executeActions(store: WebsiteSitemapStore, actionSheetController:
 export class WebsiteNavTree {
   protected readonly store = inject(WebsiteSitemapStore);
   private readonly actionSheetController = inject(ActionSheetController);
-
-  protected siteWarningText(code: WebsiteWarningCode): string {
-    const key = WARNING_KEYS[code];
-    return key ? this.store.i18n[key]() : code;
-  }
 
   protected async onReorder(parentId: string | null, ev: CustomEvent<ItemReorderEventDetail>): Promise<void> {
     // ionItemReorder bubbles: a drag in a nested menu also reaches every ancestor group. Only the
