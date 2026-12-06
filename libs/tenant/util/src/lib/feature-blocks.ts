@@ -3570,7 +3570,7 @@ const contracts: FeatureBlock = {
   icon: 'contract',
   defaultAvailability: 'internal',
   dependsOn: ['subject'],
-  collections: ['contracts', 'contract-documents'],
+  collections: ['contracts', 'contract-documents', 'cost-entries'],
   menu: [
     { key: 'contract-all', name: 'contract-all', url: '/contract/all/c-contracts', action: 'navigate', roleNeeded: 'privileged', icon: 'contract', label: '@item.contract-all' },
     accountingMenuParent([

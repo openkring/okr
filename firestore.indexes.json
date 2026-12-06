@@ -4550,6 +4550,25 @@
       "density": "SPARSE_ALL"
     },
     {
+      "collectionGroup": "cost-entries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "tenants",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "month",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "__name__",
+          "order": "ASCENDING"
+        }
+      ],
+      "density": "SPARSE_ALL"
+    },
+    {
       "collectionGroup": "meteringRecords",
       "queryScope": "COLLECTION",
       "fields": [

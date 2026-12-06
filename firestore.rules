@@ -3353,6 +3353,11 @@ service cloud.firestore {
       allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
       allow write: if false;
     }
+    // Subscription cost entries (spec 1.198): written exclusively by the Admin SDK (`upsertCostEntries`, bill/manual sources).
+    match /cost-entries/{entryId} {
+      allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
+      allow write: if false;
+    }
     match /commissionEntries/{entryId} {
       allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
       allow write: if false;
