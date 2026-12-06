@@ -153,13 +153,25 @@ export function selectSyncableContracts<T extends { id: string; contract: Contra
   });
 }
 
-/** Nightly: current and previous month of every subscription contract with `costSource == 'api'`. */
-export async function runGcpCostSync(allowlistRaw: string): Promise<{ contracts: number; written: number }> {
+/**
+ * Limits the sync to one tenant's contracts (the admin button syncs only the caller's tenant).
+ * No tenant (the nightly run) keeps every contract.
+ */
+export function selectTenantContracts<T extends { contract: ContractModel }>(contracts: T[], tenantId?: string): T[] {
+  if (tenantId === undefined) return contracts;
+  return contracts.filter(({ contract }) => contract.tenants?.[0] === tenantId);
+}
+
+/**
+ * Current and previous month of every subscription contract with `costSource == 'api'`.
+ * The nightly run passes no tenant (all allowlisted tenants); the admin button passes the caller's tenant.
+ */
+export async function runGcpCostSync(allowlistRaw: string, tenantId?: string): Promise<{ contracts: number; written: number }> {
   const db = getFirestore();
   const snap = await db.collection(ContractCollection).where('contractType', '==', 'subscription').get();
-  const candidates = snap.docs
+  const candidates = selectTenantContracts(snap.docs
     .map(d => ({ id: d.id, contract: d.data() as ContractModel }))
-    .filter(({ contract: c }) => !c.isArchived && c.subscription?.costSource === 'api' && !!c.subscription.sourceAccountId);
+    .filter(({ contract: c }) => !c.isArchived && c.subscription?.costSource === 'api' && !!c.subscription.sourceAccountId), tenantId);
   const allowlist = parseBillingAccounts(allowlistRaw);
   if (allowlist.length === 0) {
     logger.warn('gcpCostSync: the billing account allowlist is unset or empty, nothing synced');

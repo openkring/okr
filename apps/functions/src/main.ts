@@ -558,9 +558,6 @@ export const updateGroupFolder = Content.updateGroupFolder;
 export { healthz } from './health';
 
 // contracts (spec 1.5 §6.2; the daily deadline scan is the contractDeadlineScan job of morningJobs)
-// platform cost dashboard (spec 1.198): admin trigger of the nightly gcpCostSync job
-export { syncGcpCostNow } from './subscription-cost';
-
 export const onContractWritten = Contract.onContractWritten;
 // contract dossier files: signed upload, register (SHA-256) and signed view links (spec 1.5 §7)
 export const requestContractUpload = Contract.requestContractUpload;
@@ -574,6 +571,9 @@ export const requestContract = Contract.requestContract;
 export const getContractRequestStatus = Contract.getContractRequestStatus;
 // on-demand Gemini abstract of a contract file (spec 1.5 §7.3)
 export { summarizeContract } from './contract/summarize';
+
+// platform cost dashboard (spec 1.198): admin trigger of the nightly gcpCostSync job, caller's tenant only
+export { syncGcpCostNow } from './subscription-cost';
 
 // prepareFileTransferUpload: quick file transfer, resumable upload sessions in the private bucket (spec 1.115)
 export const prepareFileTransferUpload = FileTransfer.prepareFileTransferUpload;

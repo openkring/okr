@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ContractModel } from '@okr/shared-models';
-import { billingExportTable, buildGcpCostQuery, mapGcpRows, parseBillingAccounts, selectSyncableContracts } from './gcp-billing';
+import { billingExportTable, buildGcpCostQuery, mapGcpRows, parseBillingAccounts, selectSyncableContracts, selectTenantContracts } from './gcp-billing';
 
 const FIELDS = [{ name: 'month' }, { name: 'item' }, { name: 'currency' }, { name: 'total' }];
 const row = (...v: (string | null)[]) => ({ f: v.map(x => ({ v: x })) });
@@ -84,6 +84,14 @@ describe('gcp-billing', () => {
       const other = contract('bkg', 'AAAAAA-BBBBBB-CCCCCC');
       expect(selectSyncableContracts([mine, foreign, other], allow)).toEqual([mine]);
       expect(selectSyncableContracts([mine], [])).toEqual([]);
+    });
+
+    it("the admin button syncs only the caller's tenant; the nightly run (no tenant) keeps all", () => {
+      const bkg = contract('bkg', '01A2B3-C4D5E6-F7A8B9');
+      const scs = contract('scs', 'AAAAAA-BBBBBB-CCCCCC');
+      expect(selectTenantContracts([bkg, scs], 'bkg')).toEqual([bkg]);
+      expect(selectTenantContracts([bkg, scs], 'kring')).toEqual([]);
+      expect(selectTenantContracts([bkg, scs])).toEqual([bkg, scs]);
     });
 
     it('skips a contract without tenants', () => {
