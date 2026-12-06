@@ -1,0 +1,14 @@
+{
+  "source_upload": "Upload",
+  "source_gallery": "Gallery",
+  "source_album": "From the album",
+  "source_header": "Add image",
+  "album_title": "Album",
+  "tab_person": "Person",
+  "tab_logo": "Logo",
+  "tab_icon": "Icon",
+  "tab_images": "Images",
+  "album_search": "Search",
+  "album_empty": "No images found",
+  "album_add": "Add"
+}
