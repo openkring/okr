@@ -470,5 +470,12 @@
   },
   "widget": {
     "hidden": "hidden"
+  },
+  "addSection": {
+    "title": "Link or copy the section?",
+    "message": "Link: the page shows the same section as the other pages. Changes apply everywhere. Copy: the page gets its own copy that you can change independently.",
+    "link": "Link",
+    "copy": "Copy",
+    "copySuffix": " (copy)"
   }
 }

@@ -174,6 +174,12 @@ export const PAGE_I18N_KEYS = {
   error_load:                   PFX + 'error.load',
   error_delete:                 PFX + 'error.delete',
 
+  add_section_title:            PFX + 'addSection.title',
+  add_section_message:          PFX + 'addSection.message',
+  add_section_link:             PFX + 'addSection.link',
+  add_section_copy:             PFX + 'addSection.copy',
+  copy_suffix:                  PFX + 'addSection.copySuffix',
+
   print_generating:             PFX + 'print.generating',
   print_error:                  PFX + 'print.error',
   print_empty:                  PFX + 'print.empty',

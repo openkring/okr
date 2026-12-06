@@ -470,5 +470,12 @@
   },
   "widget": {
     "hidden": "oculto"
+  },
+  "addSection": {
+    "title": "¿Enlazar o copiar la sección?",
+    "message": "Enlazar: la página muestra la misma sección que las demás páginas. Los cambios valen en todas partes. Copiar: la página recibe una copia propia que puedes cambiar de forma independiente.",
+    "link": "Enlazar",
+    "copy": "Copiar",
+    "copySuffix": " (copia)"
   }
 }

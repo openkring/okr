@@ -8,7 +8,7 @@ import { catchError, map, switchMap } from 'rxjs/operators';
 
 import { AppStore, withErrorState } from '@okr/shared-feature';
 import { AppConfig, CategoryItemModel, CategoryListModel, PageModel, SectionModel } from '@okr/shared-models';
-import { belongsToTenant, chipMatches, debugItemLoaded, debugListLoaded, debugMessage, die, nameMatches, getImgixUrlWithAutoParams, debugData, getTodayStr, DateFormat } from '@okr/shared-util-core';
+import { belongsToTenant, chipMatches, debugItemLoaded, debugListLoaded, debugMessage, die, nameMatches, generateRandomString, getImgixUrlWithAutoParams, debugData, getTodayStr, DateFormat } from '@okr/shared-util-core';
 import { okrPrompt, confirm, downloadTextFile, error, exportCsv, getExportFileName, navigateByUrl, resourceParams } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -16,6 +16,7 @@ import { PageService } from '@okr/cms-page-data-access';
 import { SectionSelectModal } from '@okr/cms-section-feature';
 import { SectionService } from '@okr/cms-section-data-access';
 import { isPage, PAGE_I18N_KEYS } from '@okr/cms-page-util';
+import { copySection } from '@okr/cms-section-util';
 
 import { DocGenerationService } from '@okr/content-pdf-template-data-access';
 import { PagePrintService } from './page-print.service';
@@ -421,7 +422,45 @@ export const _PageStore = signalStore(
         modal.present();
         const { data, role } = await modal.onWillDismiss();
         if (role === 'confirm' && data) { // data = selected sectionKey
-          this.addSectionById(data as string);
+          await this.linkOrCopySection(data as string);
+        }
+      },
+
+      /**
+       * Ask whether the picked section is linked (shared with the other pages) or copied (own
+       * copy for this page), then add it. A copy always gets a concrete random key and belongs
+       * to the current tenant only — never the `@TID@` template of the source.
+       */
+      async linkOrCopySection(sectionKey: string): Promise<void> {
+        const alert = await store.alertController.create({
+          header: store.i18n.add_section_title(),
+          message: store.i18n.add_section_message(),
+          buttons: [
+            { text: store.i18n.add_section_link(), role: 'link' },
+            { text: store.i18n.add_section_copy(), role: 'copy' },
+            { text: store.i18n.cancel(), role: 'cancel' }
+          ]
+        });
+        await alert.present();
+        const { role } = await alert.onDidDismiss();
+        if (role === 'link') {
+          await this.addSectionById(sectionKey);
+        } else if (role === 'copy') {
+          store.clearError();
+          try {
+            const source = await firstValueFrom(store.sectionService.read(sectionKey.replace('@TID@', store.tenantId())));
+            if (!source) {
+              store.setError(store.i18n.error_load());
+              return;
+            }
+            const newKey = generateRandomString(20);
+            const copy = copySection(source, store.tenantId(), newKey, store.i18n.copy_suffix());
+            await store.sectionService.create(copy, store.currentUser());
+            await this.addSectionById(newKey);
+          } catch (error) {
+            store.setError(store.i18n.error_save());
+            throw error;
+          }
         }
       },
 

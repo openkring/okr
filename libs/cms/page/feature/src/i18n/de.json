@@ -470,5 +470,12 @@
   },
   "widget": {
     "hidden": "ausgeblendet"
+  },
+  "addSection": {
+    "title": "Sektion verlinken oder kopieren?",
+    "message": "Verlinken: die Seite zeigt dieselbe Sektion wie die anderen Seiten. Änderungen gelten überall. Kopieren: die Seite bekommt eine eigene Kopie, die du unabhängig ändern kannst.",
+    "link": "Verlinken",
+    "copy": "Kopieren",
+    "copySuffix": " (Kopie)"
   }
 }

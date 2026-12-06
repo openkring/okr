@@ -470,5 +470,12 @@
   },
   "widget": {
     "hidden": "masqué"
+  },
+  "addSection": {
+    "title": "Lier ou copier la section ?",
+    "message": "Lier : la page affiche la même section que les autres pages. Les modifications s'appliquent partout. Copier : la page obtient sa propre copie, que tu peux modifier indépendamment.",
+    "link": "Lier",
+    "copy": "Copier",
+    "copySuffix": " (copie)"
   }
 }

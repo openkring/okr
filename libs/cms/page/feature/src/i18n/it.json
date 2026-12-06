@@ -470,5 +470,12 @@
   },
   "widget": {
     "hidden": "nascosto"
+  },
+  "addSection": {
+    "title": "Collegare o copiare la sezione?",
+    "message": "Collega: la pagina mostra la stessa sezione delle altre pagine. Le modifiche valgono ovunque. Copia: la pagina riceve una copia propria, che puoi modificare in modo indipendente.",
+    "link": "Collega",
+    "copy": "Copia",
+    "copySuffix": " (copia)"
   }
 }
