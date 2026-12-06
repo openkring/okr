@@ -46,6 +46,26 @@ export function objectsToPhotos(usageImages?: PrivacyUsage): boolean {
   return (usageImages ?? PrivacyUsage.Public) === PrivacyUsage.Protected;
 }
 
+/** Who sees a section: the public website or the members' area (spec 1.200 §8.1). */
+export type ImageAudience = 'public' | 'members';
+
+/** Audience of a section by its `roleNeeded`: only `none`, `public`, or no role is public. */
+export function imageAudienceOf(roleNeeded: string | undefined): ImageAudience {
+  if (!roleNeeded || roleNeeded === 'none' || roleNeeded === 'public') return 'public';
+  return 'members';
+}
+
+/**
+ * Spec 1.200 §8.1: may the picker offer this person's portrait for a section of the given audience?
+ * Public (or absent) is offered everywhere, Restricted only in the members' area, Protected nowhere.
+ */
+export function mayOfferPortrait(usageImages: PrivacyUsage | undefined, audience: ImageAudience): boolean {
+  const usage = usageImages ?? PrivacyUsage.Public;
+  if (usage === PrivacyUsage.Public) return true;
+  if (usage === PrivacyUsage.Restricted) return audience === 'members';
+  return false;
+}
+
 /** List-filter predicate: `all` (or an empty selection) passes everything. */
 export function photoUsageMatches(usageImages: PrivacyUsage | undefined, selected: string): boolean {
   if (!selected || selected === PHOTO_USAGE_ALL) return true;
