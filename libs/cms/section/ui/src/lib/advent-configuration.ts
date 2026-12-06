@@ -10,7 +10,7 @@ import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { AdventConfig, AdventDoor, IMAGE_CONFIG_SHAPE, ImageConfig, ImageType, UserModel } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, ErrorNote, ImgDirective, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n } from '@okr/shared-ui';
 import { confirm, createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
-import { fill, IMGIX_THUMBNAIL_PARAMS, sanitizeFileName } from '@okr/shared-util-core';
+import { fill, IMGIX_THUMBNAIL_PARAMS, sanitizeFileName, ImageAudience } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import {
@@ -63,6 +63,7 @@ import { ImagesConfiguration } from './images-configuration';
     </ion-card>
 
     <okr-images-config
+              [audience]="audience()"
       [images]="backgrounds()" (imagesChange)="onBackgroundsChange($event)"
       [storagePath]="storagePath()"
       [currentUser]="currentUser()"
@@ -128,6 +129,8 @@ export class AdventConfiguration {
 
   // inputs
   public formData = model.required<AdventConfig>();
+  /** who sees the section; passed to the image source picker */
+  public readonly audience = input<ImageAudience>('public');
   public readonly storagePath = input.required<string>();
   public readonly currentUser = input<UserModel | undefined>();
   public readonly tenantId = input.required<string>();

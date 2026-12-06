@@ -23,6 +23,7 @@
     "@okr/cms-section-data-access": "*",
     "@okr/cms-page-data-access": "*",
     "@okr/cms-section-util": "*",
+    "@okr/content-image-picker-feature": "*",
     "@okr/social-marketplace-util": "*",
     "@okr/social-marketplace-ui": "*",
     "@okr/social-marketplace-feature": "*",

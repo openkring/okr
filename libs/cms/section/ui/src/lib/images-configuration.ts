@@ -14,9 +14,10 @@ import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { ImageConfig, ImageType, UserModel } from '@okr/shared-models';
 import { ErrorNote, ImageDetailModal, UploadEntry, ImgDirective } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetOptions, downloadToBrowser } from '@okr/shared-util-angular';
-import { fileSizeUnit, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toStoragePath } from '@okr/shared-util-core';
+import { fileSizeUnit, ImageAudience, IMGIX_THUMBNAIL_PARAMS, isImageRef, sanitizeFileName, toStoragePath } from '@okr/shared-util-core';
 import { UploadService } from '@okr/avatar-data-access';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { IMAGE_SOURCE_PICKER } from '@okr/content-image-picker-util';
 import { getImageErrors, ImageDetails, ImageUploadTarget, SECTION_IMAGE_PICKER, SectionErrors, SectionI18n, SectionImagePicker, uniqueFileName } from '@okr/cms-section-util';
 
 import { ImageEditModal } from './image-edit.modal';
@@ -147,6 +148,8 @@ export class ImagesConfiguration {
    * (spec 1.154). Absent in the CMS, which keeps today's upload to the public bucket unchanged.
    */
   protected readonly picker = inject(SECTION_IMAGE_PICKER, { optional: true });
+  /** Upload · Galerie · Aus dem Album (spec 1.200); provided by the section editor, absent elsewhere (plain upload). */
+  private readonly sourcePicker = inject(IMAGE_SOURCE_PICKER, { optional: true });
 
   // inputs
   public images = model.required<ImageConfig[]>();
@@ -154,6 +157,8 @@ export class ImagesConfiguration {
   public currentUser = input<UserModel | undefined>();
   public readOnly = input(true);
   public readonly i18n = input.required<SectionI18n>();
+  /** who sees the section these images belong to; decides which portraits the album offers (spec 1.200 §8.1) */
+  public readonly audience = input<ImageAudience>('public');
   /** vest field name -> messages of the running section suite (see section.form.ts) */
   public readonly errors = input<SectionErrors>({});
   /** what the picker adds; and whether the add button adds several images or replaces the one image (picker and upload) */
@@ -254,14 +259,36 @@ export class ImagesConfiguration {
       return;
     }
     if (!this.uploads()) return;
-    // what the host wants, as of now: it may show another block when the upload is done
-    const target = this.uploadTarget();
-    const uniqueNames = this.uniqueNames();
+    if (this.sourcePicker) {
+      const result = await this.sourcePicker.pick({ multiple: this.multiple(), audience: this.audience() });
+      if (result.kind === 'files') await this.uploadAndAdd(result.files);
+      else if (result.kind === 'images') this.addReferences(result.images);
+      return;
+    }
     // a single slot (the hero's cover or logo) takes one file, and that file replaces the image
     const files = this.multiple()
       ? await this.uploadService.pickMultipleFiles(IMAGE_MIMETYPES)
       : [await this.uploadService.pickFile(IMAGE_MIMETYPES)].filter((f): f is File => !!f);
+    await this.uploadAndAdd(files);
+  }
+
+  /** album images are ready references (no upload): one replaces the list, several are appended — never beyond `max` */
+  private addReferences(picked: ImageConfig[]): void {
+    if (!picked.length) return;
+    const target = this.uploadTarget();
+    if (target) { target.added(picked); return; }
+    const max = this.max();
+    this.images.update(imgs => {
+      const next = this.multiple() ? [...imgs, ...picked] : picked.slice(0, 1);
+      return max === undefined ? next : next.slice(0, max);
+    });
+  }
+
+  private async uploadAndAdd(files: File[]): Promise<void> {
     if (!files.length) return;
+    // what the host wants, as of now: it may show another block when the upload is done
+    const target = this.uploadTarget();
+    const uniqueNames = this.uniqueNames();
 
     const basePath = this.storagePath();
     // the storage path must be sanitized (spaces/umlauts break the image url); labels keep the raw name

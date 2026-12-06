@@ -6,7 +6,7 @@ import {
 
 import { Checkbox, CheckboxI18n, Color, ErrorNote, NumberInput, NumberInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { HERO_OVERLAY_DEFAULT, HeroConfig, HeroGradient, HeroOverlay, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, UserModel } from '@okr/shared-models';
-import { coerceBoolean } from '@okr/shared-util-core';
+import { coerceBoolean, ImageAudience } from '@okr/shared-util-core';
 import {
   getErrorSegments, getFieldErrors, HERO_FOCUSES, HERO_SEGMENT_FIELDS, HERO_HEIGHTS, HERO_OVERLAY_DARKENING_MAX, HERO_OVERLAY_FONT_SIZES, HERO_OVERLAY_LABEL_LENGTH,
   HERO_OVERLAY_POSITIONS, SectionErrors, SectionI18n
@@ -81,6 +81,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
           @switch (segment()) {
             @case ('image') {
               <okr-images-config
+              [audience]="audience()"
                 [images]="heroImages()" (imagesChange)="onHeroImagesChange($event)"
                 [multiple]="false"
                 [embedded]="true"
@@ -202,6 +203,8 @@ export class HeroConfiguration {
   /** vest field name -> messages of the running section suite (see section.form.ts) */
   public readonly errors = input<SectionErrors>({});
   public readonly formData = model.required<HeroConfig>();
+  /** who sees the section; passed to the image source picker */
+  public readonly audience = input<ImageAudience>('public');
   public readonly readOnly = input(true);
   public readonly i18n = input.required<SectionI18n>();
   public readonly storagePath = input('');

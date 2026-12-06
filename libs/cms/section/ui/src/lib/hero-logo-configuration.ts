@@ -6,7 +6,7 @@ import {
 
 import { HeroConfig, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, UserModel } from '@okr/shared-models';
 import { ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { coerceBoolean } from '@okr/shared-util-core';
+import { coerceBoolean, ImageAudience } from '@okr/shared-util-core';
 import { getErrorSegments, getFieldErrors, LOGO_SEGMENT_FIELDS, SectionErrors, SectionI18n } from '@okr/cms-section-util';
 
 import { ImagesConfiguration } from './images-configuration';
@@ -52,6 +52,7 @@ type LogoStyleField = 'width' | 'border' | 'borderRadius';
         @switch (segment()) {
           @case ('image') {
             <okr-images-config
+              [audience]="audience()"
               [images]="logoImages()" (imagesChange)="onLogoImagesChange($event)"
               [multiple]="false"
               [embedded]="true"
@@ -92,6 +93,8 @@ type LogoStyleField = 'width' | 'border' | 'borderRadius';
 export class HeroLogoConfiguration {
   // inputs
   public readonly formData = model.required<HeroConfig>();
+  /** who sees the section; passed to the image source picker */
+  public readonly audience = input<ImageAudience>('public');
   public readonly storagePath = input.required<string>();
   public readonly currentUser = input<UserModel | undefined>();
   public readonly readOnly = input(true);

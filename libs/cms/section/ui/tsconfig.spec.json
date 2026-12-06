@@ -1,0 +1,29 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../../../../dist/out-tsc/libs/cms/section/ui/spec",
+    "rootDir": "./",
+    "types": ["node", "vitest"],
+    "module": "preserve",
+    "target": "es2020",
+    "esModuleInterop": true,
+    "allowJs": true,
+    "moduleResolution": "bundler",
+    "lib": ["dom", "es2022"],
+    "isolatedModules": true,
+    "ignoreDeprecations": "6.0"
+  },
+  "include": ["vite.config.ts", "src/**/*", "**/*.spec.ts", "**/*.test.ts"],
+  "exclude": [],
+  "references": [
+    {
+      "path": "../../../shared/models/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/constants/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../relationship/membership/data-access/tsconfig.lib.json"
+    }
+  ]
+}

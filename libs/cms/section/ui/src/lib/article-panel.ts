@@ -4,7 +4,7 @@ import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIco
 import { ArticleConfig, ArticleSection, CategoryListModel, ImageConfig, isSameValue, RoleName, SectionModel, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Chips, ErrorNote, TextareaInput, TextareaInputI18n } from '@okr/shared-ui';
-import { fill, hasRole } from '@okr/shared-util-core';
+import { fill, hasRole, imageAudienceOf } from '@okr/shared-util-core';
 import { ArticleEditorI18n, ArticleUpload, coverErrors, drawableImages, getFieldErrors, ImageUploadTarget, pickErrors, restErrors, SectionErrors, shownArticleFields } from '@okr/cms-section-util';
 
 import { pickArticleImage } from './article-image-pick.modal';
@@ -71,7 +71,7 @@ import { SectionConfiguration } from './section-configuration';
       <ion-card>
         <ion-card-header><ion-card-title>{{ i18n().article_editor_article_cover_title() }}</ion-card-title></ion-card-header>
         <ion-card-content class="ion-no-padding">
-          <okr-images-config [images]="covers()" (imagesChange)="setCover($event[0])" [multiple]="false" [embedded]="true" [uniqueNames]="true"
+          <okr-images-config [audience]="imageAudience()" [images]="covers()" (imagesChange)="setCover($event[0])" [multiple]="false" [embedded]="true" [uniqueNames]="true"
             [uploads]="uploads()" [uploadTarget]="uploadTarget()" [emptyText]="i18n().article_editor_article_cover_empty()"
             [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="false" [i18n]="i18n()" [errors]="coverErrors()" />
           <div class="actions">
@@ -135,6 +135,7 @@ export class ArticlePanel {
   // teaser picture
   protected readonly covers = computed<ImageConfig[]>(() => drawableImages([this.section().properties?.cover]));
   protected readonly choices = computed(() => this.articleImages().filter((image) => image.url !== this.covers()[0]?.url));
+  protected readonly imageAudience = computed(() => imageAudienceOf(this.section().roleNeeded));
   protected readonly coverErrors = computed(() => coverErrors(this.errors()));
   protected readonly hasCoverErrors = computed(() => Object.values(this.coverErrors()).some((messages) => messages.length > 0));
   protected readonly uploadTarget = computed<ImageUploadTarget>(() => {
