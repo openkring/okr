@@ -335,3 +335,72 @@ describe('news articles with blocks (1.173)', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Spec 1.200: avatar: / icon: image references are resolved before they are served, as on the website and the page route.
+// ---------------------------------------------------------------------------------------------------------------------
+describe('news articles with image references (1.200)', () => {
+  const avatars: Record<string, Record<string, unknown>> = {
+    'scs.person.p1': { storagePath: 'tenant/scs/person/p1/own.jpg' },
+    'person.p1': { storagePath: 'tenant/system/person/p1/shared.jpg' },
+    'org.o1': { storagePath: 'tenant/system/org/o1/logo.jpg' },
+  };
+  const ref = (url: string, altText = 'Bild'): Record<string, unknown> => ({ url, altText });
+  const article = (properties: Record<string, unknown>): Record<string, unknown> => ({
+    type: 'article', state: 'published', name: 'art', title: 'Titel', subTitle: '', tags: '', tenants: ['scs'], isArchived: false,
+    roleNeeded: 'public', content: { htmlContent: '<p>T</p>', position: 1, colSize: 6 }, properties: { datePublished: '20260101', ...properties },
+  });
+
+  async function call(data: Record<string, unknown>, slug?: string): Promise<{ status: number; body: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const snap = (id: string, d: Record<string, unknown> | undefined) => ({ id, exists: d !== undefined, data: () => d });
+    const query = { where: () => query, limit: () => query, get: async () => ({ empty: false, docs: [{ id: 'x1', data: () => data }] }) };
+    const read = (collection: string, id: string) =>
+      collection === 'pages' ? { tenants: ['scs'], sections: ['x1'] } : collection === 'avatars' ? avatars[id] : data;
+    fakeDb.current = {
+      collection: (collection: string) => ({
+        where: query.where,
+        doc: (id: string) => ({ __collection: collection, __id: id, get: async () => snap(id, read(collection, id)) }),
+      }),
+      getAll: async (...refs: { __collection: string; __id: string }[]) => refs.map((r) => snap(r.__id, read(r.__collection, r.__id))),
+    };
+    let status = 200;
+    let body: unknown;
+    const res = { set: () => res, status: (code: number) => { status = code; return res; }, json: (b: unknown) => { body = b; return res; } };
+    await newsRouter({ query: { tenantId: 'scs' }, params: slug ? { slug } : {} } as never, res as never);
+    return { status, body };
+  }
+
+  it('the list serves the resolved cover of a classic article: the tenant\'s own avatar wins', async () => {
+    const [item] = (await call(article({ images: [ref('avatar:person.p1')] }))).body;
+    expect(item.coverImage.url).toBe('https://bkaiser.imgix.net/tenant/scs/person/p1/own.jpg?auto=compress,format=jpg');
+  });
+
+  it('the detail serves resolved images and cover: avatar, shared avatar, icon, default icon of a subject without a picture', async () => {
+    const doc = article({ images: [ref('avatar:org.o1'), ref('icon:sailing'), ref('icon:filetypes:pdf'), ref('avatar:person.none')] });
+    const body = (await call(doc, 'art')).body;
+    expect(body.images.map((i: { url: string }) => i.url)).toEqual([
+      'https://bkaiser.imgix.net/tenant/system/org/o1/logo.jpg?auto=compress,format=jpg',
+      'https://bkaiser.imgix.net/logo/icons/sailing.svg',
+      'https://bkaiser.imgix.net/logo/filetypes/pdf.svg',
+      'https://bkaiser.imgix.net/logo/icons/person.svg',
+    ]);
+    expect(body.coverImage.url).toBe('https://bkaiser.imgix.net/tenant/system/org/o1/logo.jpg?auto=compress,format=jpg');
+    expect(JSON.stringify(body)).not.toMatch(/avatar:|icon:/);
+  });
+
+  it('a free article: the cover, the images and the image, gallery and column blocks are resolved', async () => {
+    const blocks = [
+      { id: 'i', type: 'image', image: ref('avatar:person.p1') },
+      { id: 'g', type: 'gallery', images: [ref('icon:boat'), ref('a/b.jpg')] },
+      { id: 'c', type: 'columns', columns: [{ size: 6, blocks: [{ id: 'ci', type: 'image', image: ref('avatar:org.o1') }] }, { size: 6, blocks: [{ id: 't', type: 'text', html: '<p>x</p>' }] }] },
+    ];
+    const doc = article({ blocks, cover: ref('avatar:org.o1') });
+    const list = (await call(doc)).body;
+    const detail = (await call(doc, 'art')).body;
+    expect(list[0].coverImage.url).toContain('tenant/system/org/o1/logo.jpg');
+    expect(detail.coverImage.url).toContain('tenant/system/org/o1/logo.jpg');
+    expect(JSON.stringify(detail)).not.toMatch(/avatar:|icon:/);
+    expect(JSON.stringify(detail.blocks)).toContain('tenant/scs/person/p1/own.jpg');
+    expect(JSON.stringify(detail.blocks)).toContain('logo/icons/boat.svg');
+  });
+});
