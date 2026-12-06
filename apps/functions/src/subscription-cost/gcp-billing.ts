@@ -140,12 +140,15 @@ export function parseBillingAccounts(raw: string | undefined): BillingAllowance[
 /**
  * Confused-deputy guard: a contract is synced only when its (tenant, billing account) pair is on the
  * server-side allowlist, so a tenant admin cannot pull another tenant's (or the platform's) costs.
+ * The contract must belong to exactly that one tenant: contract rules accept any `tenants[]` that
+ * contains the caller's tenant, so `['bkg', 'scs']` written by an scs admin must not pass as bkg's.
  */
 export function selectSyncableContracts<T extends { id: string; contract: ContractModel }>(
   contracts: T[], allowlist: BillingAllowance[],
 ): T[] {
   return contracts.filter(({ id, contract }) => {
-    const tenantId = contract.tenants?.[0];
+    const tenants = contract.tenants ?? [];
+    const tenantId = tenants.length === 1 ? tenants[0] : undefined;
     const account = (contract.subscription?.sourceAccountId ?? '').toUpperCase();
     const ok = !!tenantId && allowlist.some(a => a.tenantId === tenantId && a.billingAccountId === account);
     if (!ok) logger.warn('gcpCostSync: contract skipped, billing account not allowed for its tenant', { contractKey: id });

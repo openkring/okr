@@ -94,6 +94,12 @@ describe('gcp-billing', () => {
       expect(selectTenantContracts([bkg, scs])).toEqual([bkg, scs]);
     });
 
+    it('skips a contract shared with a second tenant (foreign admin adding the allowlisted tenant)', () => {
+      const c = contract('bkg', '01A2B3-C4D5E6-F7A8B9');
+      c.contract.tenants = ['bkg', 'scs'];
+      expect(selectSyncableContracts([c], parseBillingAccounts('bkg:01A2B3-C4D5E6-F7A8B9'))).toEqual([]);
+    });
+
     it('skips a contract without tenants', () => {
       const c = contract('bkg', '01A2B3-C4D5E6-F7A8B9');
       c.contract.tenants = [];
