@@ -1,7 +1,7 @@
 import type { WebsiteNode } from '@okr/shared-models';
 
 import {
-  archiveNode, findNode, findParentId, insertNode, moveNode, moveTargets, newNodeId,
+  archiveNode, findNode, findParentId, insertNode, moveNode, newNodeId,
   reorderSiblings, slugify, uniqueSlug, updateNode,
 } from './website-tree.util';
 
@@ -74,19 +74,6 @@ describe('archiveNode', () => {
     expect(findNode(r, 'b')?.isArchived).toBe(true);
     expect(findNode(r, 'c')?.isArchived).toBeUndefined();
     expect(findNode(r, 'm3')?.isArchived).toBeUndefined();
-  });
-});
-
-describe('moveTargets', () => {
-  it('excludes self, descendants and archived menus; includes top level', () => {
-    const t = archiveNode(insertNode(tree(), null, menu('m4')), 'm4');
-    const r = moveTargets(t, 'm1');
-    expect(r[0]).toEqual({ id: null, label: '', depth: 0 });
-    expect(r.map((x) => x.id)).toEqual([null, 'm3']);
-  });
-  it('lists nested menus with depth', () => {
-    const r = moveTargets(tree(), 'c');
-    expect(r.map((x) => [x.id, x.depth])).toEqual([[null, 0], ['m1', 1], ['m2', 2], ['m3', 1]]);
   });
 });
 

@@ -5,12 +5,6 @@ export type { WebsiteWarning, WebsiteWarningCode } from '@okr/cms-website-render
 /** Type-only (erased at build, so no handlebars in the app bundle); the render lib is the source of truth for the codes. */
 export type { PublishProblem, PublishProblemCode } from '@okr/cms-website-render';
 
-export interface MoveTarget {
-  id: string | null;
-  label: string;
-  depth: number;
-}
-
 /** Applies `fn` to the sibling list of `parentId` (null = top level), returning a new tree. */
 function withSiblings(nodes: WebsiteNode[], parentId: string | null, fn: (list: WebsiteNode[]) => WebsiteNode[]): WebsiteNode[] {
   if (parentId === null) return fn(nodes);
@@ -92,19 +86,6 @@ export function archiveNode(nodes: WebsiteNode[], id: string): WebsiteNode[] {
     if (n.id === id) return archiveSubtree(n);
     return n.children?.length ? { ...n, children: archiveNode(n.children, id) } : n;
   });
-}
-
-export function moveTargets(nodes: WebsiteNode[], id: string): MoveTarget[] {
-  const out: MoveTarget[] = [{ id: null, label: '', depth: 0 }];
-  const walk = (list: WebsiteNode[], depth: number): void => {
-    for (const n of list) {
-      if (n.type !== 'menu' || n.isArchived || n.id === id) continue;
-      out.push({ id: n.id, label: n.label, depth });
-      walk(n.children ?? [], depth + 1);
-    }
-  };
-  walk(nodes, 1);
-  return out;
 }
 
 export function slugify(name: string): string {
