@@ -1576,11 +1576,6 @@
         "placeholder": "gemini-3-flash-preview",
         "helper": "L'ID du modèle de langage utilisé."
       },
-      "storeName": {
-        "label": "Vector store",
-        "placeholder": "scs-rag",
-        "helper": "Nom du vector store contenant les documents indexés."
-      },
       "systemPrompt": {
         "label": "Prompt système",
         "placeholder": "Vous êtes un assistant utile ...",
@@ -1666,6 +1661,47 @@
     },
     "panel": {
       "title": "Section"
+    },
+    "previewEditor": {
+      "panel": {
+        "label": "Réglages",
+        "errors": "Ces indications manquent encore ou ne sont pas correctes :"
+      },
+      "canvas": {
+        "label": "Aperçu",
+        "hint": "Tu saisis le titre, le sous-titre et l’intro directement ici. À droite, tu règles ce que la section affiche ; les réglages rares se trouvent sous «Avancé». L’aperçu montre les données telles que tu les vois."
+      },
+      "calendar": {
+        "label": "Calendrier",
+        "helper": "De quel calendrier viennent les événements.",
+        "all": "Tous les calendriers",
+        "my": "Mes calendriers (de la personne qui consulte la page)"
+      },
+      "album": {
+        "label": "Photos",
+        "folder": {
+          "label": "Dossier",
+          "helper": "L’album affiche les photos de ce dossier et ses sous-dossiers."
+        },
+        "upload": "Charger des photos",
+        "uploadHelper": "Les photos vont dans le dossier que l’aperçu affiche. Clique sur un sous-dossier pour y charger.",
+        "noUpload": "Tu ne peux rien charger dans ce dossier.",
+        "newFolder": "Nouveau dossier"
+      },
+      "orgchart": {
+        "label": "Organigramme",
+        "top": {
+          "label": "Point de départ",
+          "helper": "L’organisation ou le groupe en haut. Ses sous-groupes figurent en dessous."
+        },
+        "display": {
+          "label": "Direction",
+          "vertical": "De haut en bas",
+          "horizontal": "De gauche à droite"
+        },
+        "showName": "Afficher les noms",
+        "showAvatar": "Afficher les images"
+      }
     }
   },
   "slider": {
@@ -2264,6 +2300,56 @@
     "columns": {
       "label": "Colonnes",
       "helper": "Nombre de colonnes de la grille à partir de la largeur tablette (1–4) ; toujours une seule colonne sur mobile."
+    },
+    "editor": {
+      "panel": {
+        "entry": "Témoignage",
+        "back": "Retour à la section",
+        "label": "Réglages",
+        "errors": "Ces indications manquent encore ou ne sont pas correctes :",
+        "look": "Présentation des témoignages"
+      },
+      "canvas": {
+        "hint": "Tu saisis le titre, le sous-titre et l’intro directement ici. Un clic sur un témoignage affiche à droite sa citation et la personne.",
+        "add": "Ajouter un témoignage",
+        "select": "Choisir le témoignage : {name}",
+        "empty": "Pas encore de témoignage. Ajoute le premier avec «Ajouter un témoignage».",
+        "noQuote": "La citation manque encore ici.",
+        "noAuthor": "Nom manquant"
+      },
+      "entry": {
+        "quote": {
+          "label": "Citation",
+          "placeholder": "Qu’a dit la personne ?"
+        },
+        "authorName": {
+          "label": "Nom",
+          "placeholder": "p. ex. Anna Muster"
+        },
+        "authorRole": {
+          "label": "Rôle ou organisation",
+          "placeholder": "p. ex. membre depuis 2019"
+        },
+        "imageUrl": {
+          "label": "Portrait",
+          "placeholder": "https://…",
+          "helper": "Le lien vers une image. Sans image, le témoignage s’affiche avec le nom seulement."
+        },
+        "detail": {
+          "label": "Version longue",
+          "placeholder": "Toute l’histoire, s’il y en a une",
+          "helper": "Les lecteurs l’ouvrent avec «Lire la suite»."
+        },
+        "link": {
+          "label": "Lien vers toute l’histoire",
+          "placeholder": "https://…",
+          "helper": "Par exemple un article ou une vidéo. Vide n’affiche aucun lien."
+        },
+        "consent": "Une citation publiée nécessite le consentement de la personne citée.",
+        "moveBack": "Avancer",
+        "moveForward": "Reculer",
+        "remove": "Retirer le témoignage"
+      }
     }
   },
   "tiles": {

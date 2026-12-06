@@ -90,9 +90,7 @@ describe('createSection — completeness over every SectionType', () => {
   // WITHOUT_FACTORY are the types that predate weather and still have no case. They are
   // listed, not fixed: each needs its own shape and default, which is not this change's job.
   // Removing one from the list is how you retire it.
-  const WITHOUT_FACTORY: SectionType[] = [
-    'emergency', 'orgchart',
-  ];
+  const WITHOUT_FACTORY: SectionType[] = [];
 
   const creatable = SECTION_TYPES.filter((t) => !WITHOUT_FACTORY.includes(t));
 
@@ -179,9 +177,7 @@ describe('narrowSection — completeness over every SectionType', () => {
   // is worse than the createSection one, which at least threw.
   //
   // WITHOUT_NARROW documents the types that predate weather and still return undefined.
-  const WITHOUT_NARROW: SectionType[] = [
-    'emergency', 'orgchart',
-  ];
+  const WITHOUT_NARROW: SectionType[] = [];
 
   const narrowable = SECTION_TYPES.filter((t) => !WITHOUT_NARROW.includes(t));
 

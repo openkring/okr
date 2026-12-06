@@ -10,9 +10,6 @@ interface RagConfigI18n {
   rag_config_model_label:           Signal<string>;
   rag_config_model_placeholder:     Signal<string>;
   rag_config_model_helper:          Signal<string>;
-  rag_config_storeName_label:       Signal<string>;
-  rag_config_storeName_placeholder: Signal<string>;
-  rag_config_storeName_helper:      Signal<string>;
   rag_config_systemPrompt_label:        Signal<string>;
   rag_config_systemPrompt_placeholder:  Signal<string>;
   rag_config_systemPrompt_helper:       Signal<string>;
@@ -41,11 +38,8 @@ interface RagConfigI18n {
       <ion-card-content>
         <ion-grid>
           <ion-row>
-            <ion-col size="12" size-md="6">
+            <ion-col size="12">
               <okr-text-input [i18n]="modelI18n()" [value]="model_()" (valueChange)="onFieldChange('model', $event)" [readOnly]="readOnly()" />
-            </ion-col>
-            <ion-col size="12" size-md="6">
-              <okr-text-input [i18n]="storeNameI18n()" [value]="storeName()" (valueChange)="onFieldChange('storeName', $event)" [readOnly]="readOnly()" />
             </ion-col>
             <ion-col size="12">
               <okr-text-input [i18n]="systemPromptI18n()" [value]="systemPrompt()" (valueChange)="onFieldChange('systemPrompt', $event)" [readOnly]="readOnly()" [maxLength]="2000" />
@@ -70,7 +64,6 @@ export class RagConfiguration {
 
   // fields ('model_' to avoid clashing with the Angular model() import name)
   protected model_ = linkedSignal(() => this.formData().model ?? '');
-  protected storeName = linkedSignal(() => this.formData().storeName ?? '');
   protected systemPrompt = linkedSignal(() => this.formData().systemPrompt ?? '');
   protected documentScope = linkedSignal(() => this.formData().documentScope ?? '');
   protected maxTokens = linkedSignal(() => this.formData().maxTokens ?? undefined);
@@ -78,11 +71,6 @@ export class RagConfiguration {
   protected modelI18n = computed(() => ({
     name: 'model', label: this.i18n().rag_config_model_label(),
     placeholder: this.i18n().rag_config_model_placeholder(), helper: this.i18n().rag_config_model_helper(),
-  } as TextInputI18n));
-
-  protected storeNameI18n = computed(() => ({
-    name: 'storeName', label: this.i18n().rag_config_storeName_label(),
-    placeholder: this.i18n().rag_config_storeName_placeholder(), helper: this.i18n().rag_config_storeName_helper(),
   } as TextInputI18n));
 
   protected systemPromptI18n = computed(() => ({
