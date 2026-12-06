@@ -62,48 +62,47 @@ describe('gcp-billing', () => {
   });
 
   describe('billing account allowlist', () => {
-    const contract = (tenant: string, account: string) => ({
-      id: `${tenant}-${account}`,
-      contract: Object.assign(new ContractModel(tenant), { subscription: { costSource: 'api', sourceAccountId: account } }),
+    const ACC = '01A2B3-C4D5E6-F7A8B9';
+    const contract = (id: string, tenants: string[], account = ACC) => ({
+      id,
+      contract: Object.assign(new ContractModel(tenants[0] ?? ''), { tenants, subscription: { costSource: 'api', sourceAccountId: account } }),
     });
 
-    it('parses valid pairs, ignores invalid ones, empty gives []', () => {
-      expect(parseBillingAccounts('bkg:01a2b3-c4d5e6-f7a8b9, scs:AAAAAA-BBBBBB-CCCCCC')).toEqual([
-        { tenantId: 'bkg', billingAccountId: '01A2B3-C4D5E6-F7A8B9' },
-        { tenantId: 'scs', billingAccountId: 'AAAAAA-BBBBBB-CCCCCC' },
+    it('parses valid triples, ignores invalid ones, empty gives []', () => {
+      expect(parseBillingAccounts('bkg:01a2b3-c4d5e6-f7a8b9:c1, scs:AAAAAA-BBBBBB-CCCCCC:c_2')).toEqual([
+        { tenantId: 'bkg', billingAccountId: ACC, contractKey: 'c1' },
+        { tenantId: 'scs', billingAccountId: 'AAAAAA-BBBBBB-CCCCCC', contractKey: 'c_2' },
       ]);
-      expect(parseBillingAccounts('bkg:nope,:01A2B3-C4D5E6-F7A8B9,x:01A2B3-C4D5E6-F7A8B9:y')).toEqual([]);
+      expect(parseBillingAccounts(`bkg:${ACC},bkg:nope:c1,:${ACC}:c1,bkg:${ACC}:,bkg:${ACC}:a/b,bkg:${ACC}:c1:x`)).toEqual([]);
       expect(parseBillingAccounts('')).toEqual([]);
       expect(parseBillingAccounts(undefined)).toEqual([]);
     });
 
-    it("skips another tenant's contract carrying the platform account id, processes the allowed pair", () => {
-      const allow = parseBillingAccounts('bkg:01A2B3-C4D5E6-F7A8B9');
-      const mine = contract('bkg', '01a2b3-c4d5e6-f7a8b9');
-      const foreign = contract('scs', '01A2B3-C4D5E6-F7A8B9');
-      const other = contract('bkg', 'AAAAAA-BBBBBB-CCCCCC');
-      expect(selectSyncableContracts([mine, foreign, other], allow)).toEqual([mine]);
+    it('syncs only the allowlisted contract id, for the allowlisted tenant', () => {
+      const allow = parseBillingAccounts(`bkg:${ACC}:c1`);
+      const mine = contract('c1', ['bkg'], '01a2b3-c4d5e6-f7a8b9');
+      const foreign = contract('x9', ['scs']);
+      const otherAccount = contract('c1', ['bkg'], 'AAAAAA-BBBBBB-CCCCCC');
+      expect(selectSyncableContracts([mine, foreign, otherAccount], allow)).toEqual([{ ...mine, tenantId: 'bkg' }]);
       expect(selectSyncableContracts([mine], [])).toEqual([]);
     });
 
+    it("skips a foreign tenant's contract shaped as bkg's (shared or self-detached to ['bkg'])", () => {
+      const allow = parseBillingAccounts(`bkg:${ACC}:c1`);
+      expect(selectSyncableContracts([contract('x9', ['bkg', 'scs']), contract('x8', ['bkg'])], allow)).toEqual([]);
+    });
+
+    it('skips the allowlisted id when its tenants no longer include the allowlisted tenant', () => {
+      expect(selectSyncableContracts([contract('c1', ['scs'])], parseBillingAccounts(`bkg:${ACC}:c1`))).toEqual([]);
+      expect(selectSyncableContracts([contract('c1', [])], parseBillingAccounts(`bkg:${ACC}:c1`))).toEqual([]);
+    });
+
     it("the admin button syncs only the caller's tenant; the nightly run (no tenant) keeps all", () => {
-      const bkg = contract('bkg', '01A2B3-C4D5E6-F7A8B9');
-      const scs = contract('scs', 'AAAAAA-BBBBBB-CCCCCC');
+      const bkg = { ...contract('c1', ['bkg']), tenantId: 'bkg' };
+      const scs = { ...contract('c2', ['scs']), tenantId: 'scs' };
       expect(selectTenantContracts([bkg, scs], 'bkg')).toEqual([bkg]);
       expect(selectTenantContracts([bkg, scs], 'kring')).toEqual([]);
       expect(selectTenantContracts([bkg, scs])).toEqual([bkg, scs]);
-    });
-
-    it('skips a contract shared with a second tenant (foreign admin adding the allowlisted tenant)', () => {
-      const c = contract('bkg', '01A2B3-C4D5E6-F7A8B9');
-      c.contract.tenants = ['bkg', 'scs'];
-      expect(selectSyncableContracts([c], parseBillingAccounts('bkg:01A2B3-C4D5E6-F7A8B9'))).toEqual([]);
-    });
-
-    it('skips a contract without tenants', () => {
-      const c = contract('bkg', '01A2B3-C4D5E6-F7A8B9');
-      c.contract.tenants = [];
-      expect(selectSyncableContracts([c], parseBillingAccounts('bkg:01A2B3-C4D5E6-F7A8B9'))).toEqual([]);
     });
   });
 });

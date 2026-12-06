@@ -121,48 +121,54 @@ export async function queryGcpCost(table: string, months: string[]): Promise<Gcp
 export interface BillingAllowance {
   tenantId: string;
   billingAccountId: string;
+  /** The one contract allowed to sync this account. Contract ids are random and only readable in their tenant. */
+  contractKey: string;
 }
 
-/** `<tenantId>:<billingAccountId>,...`. Invalid pairs are ignored with a warning; empty or unset gives []. */
+/**
+ * `<tenantId>:<billingAccountId>:<contractKey>,...`. Invalid entries are ignored with a warning; empty or unset gives [].
+ */
 export function parseBillingAccounts(raw: string | undefined): BillingAllowance[] {
   const out: BillingAllowance[] = [];
   for (const part of (raw ?? '').split(',').map(p => p.trim()).filter(Boolean)) {
-    const [tenantId, billingAccountId, ...rest] = part.split(':').map(x => x.trim());
-    if (rest.length > 0 || !tenantId || !/^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$/i.test(billingAccountId ?? '')) {
+    const [tenantId, billingAccountId, contractKey, ...rest] = part.split(':').map(x => x.trim());
+    if (rest.length > 0 || !tenantId || !/^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$/i.test(billingAccountId ?? '')
+      || !/^[A-Za-z0-9_-]{1,128}$/.test(contractKey ?? '')) {
       logger.warn('gcpCostSync: invalid GCP_BILLING_ACCOUNTS entry ignored', { entry: part });
       continue;
     }
-    out.push({ tenantId, billingAccountId: billingAccountId.toUpperCase() });
+    out.push({ tenantId, billingAccountId: billingAccountId.toUpperCase(), contractKey });
   }
   return out;
 }
 
 /**
- * Confused-deputy guard: a contract is synced only when its (tenant, billing account) pair is on the
- * server-side allowlist, so a tenant admin cannot pull another tenant's (or the platform's) costs.
- * The contract must belong to exactly that one tenant: contract rules accept any `tenants[]` that
- * contains the caller's tenant, so `['bkg', 'scs']` written by an scs admin must not pass as bkg's.
+ * Confused-deputy guard: a contract is synced only when the allowlist names it by id, together with its
+ * billing account and tenant. `tenants[]` alone proves nothing: contract rules let an admin of another
+ * tenant create `['bkg', 'scs']` and then self-detach to `['bkg']`. The entries are written for the
+ * allowlisted tenant, never for whatever the contract's `tenants[]` says.
  */
 export function selectSyncableContracts<T extends { id: string; contract: ContractModel }>(
   contracts: T[], allowlist: BillingAllowance[],
-): T[] {
-  return contracts.filter(({ id, contract }) => {
-    const tenants = contract.tenants ?? [];
-    const tenantId = tenants.length === 1 ? tenants[0] : undefined;
-    const account = (contract.subscription?.sourceAccountId ?? '').toUpperCase();
-    const ok = !!tenantId && allowlist.some(a => a.tenantId === tenantId && a.billingAccountId === account);
-    if (!ok) logger.warn('gcpCostSync: contract skipped, billing account not allowed for its tenant', { contractKey: id });
-    return ok;
-  });
+): (T & { tenantId: string })[] {
+  const out: (T & { tenantId: string })[] = [];
+  for (const item of contracts) {
+    const account = (item.contract.subscription?.sourceAccountId ?? '').toUpperCase();
+    const allowed = allowlist.find(a => a.contractKey === item.id && a.billingAccountId === account
+      && (item.contract.tenants ?? []).includes(a.tenantId));
+    if (allowed) out.push({ ...item, tenantId: allowed.tenantId });
+    else logger.warn('gcpCostSync: contract skipped, not on the billing account allowlist', { contractKey: item.id });
+  }
+  return out;
 }
 
 /**
  * Limits the sync to one tenant's contracts (the admin button syncs only the caller's tenant).
  * No tenant (the nightly run) keeps every contract.
  */
-export function selectTenantContracts<T extends { contract: ContractModel }>(contracts: T[], tenantId?: string): T[] {
+export function selectTenantContracts<T extends { tenantId: string }>(contracts: T[], tenantId?: string): T[] {
   if (tenantId === undefined) return contracts;
-  return contracts.filter(({ contract }) => contract.tenants?.[0] === tenantId);
+  return contracts.filter(c => c.tenantId === tenantId);
 }
 
 /**
@@ -172,27 +178,27 @@ export function selectTenantContracts<T extends { contract: ContractModel }>(con
 export async function runGcpCostSync(allowlistRaw: string, tenantId?: string): Promise<{ contracts: number; written: number }> {
   const db = getFirestore();
   const snap = await db.collection(ContractCollection).where('contractType', '==', 'subscription').get();
-  const candidates = selectTenantContracts(snap.docs
+  const candidates = snap.docs
     .map(d => ({ id: d.id, contract: d.data() as ContractModel }))
-    .filter(({ contract: c }) => !c.isArchived && c.subscription?.costSource === 'api' && !!c.subscription.sourceAccountId), tenantId);
+    .filter(({ contract: c }) => !c.isArchived && c.subscription?.costSource === 'api' && !!c.subscription.sourceAccountId);
   const allowlist = parseBillingAccounts(allowlistRaw);
   if (allowlist.length === 0) {
     logger.warn('gcpCostSync: the billing account allowlist is unset or empty, nothing synced');
     return { contracts: 0, written: 0 };
   }
-  const contracts = selectSyncableContracts(candidates, allowlist);
+  const contracts = selectTenantContracts(selectSyncableContracts(candidates, allowlist), tenantId);
 
   const current = monthKey(zurichStoreDate(new Date()));
   const months = [addMonths(current, -1), current];
   const projectId = projectIdOfFunctions();
 
   let written = 0;
-  for (const { id, contract: c } of contracts) {
+  for (const { id, contract: c, tenantId: entryTenant } of contracts) {
     const accountId = c.subscription?.sourceAccountId ?? '';
     try {
       const rows = await queryGcpCost(billingExportTable(projectId, accountId), months);
       const res = await upsertCostEntries(db, {
-        contractKey: id, tenantId: c.tenants[0], source: 'api', months, rows, importRef: `gcp:${accountId}`,
+        contractKey: id, tenantId: entryTenant, source: 'api', months, rows, importRef: `gcp:${accountId}`,
       });
       written += res.written;
     } catch (error) {
