@@ -128,7 +128,7 @@ export class SitemapAppLabel {
             [style.padding-left.px]="8 + line.row.depth * 20"
             (cdkDragStarted)="onDragStarted(line.row)" (click)="select(line.row)">
             @if (editable() && line.row.isDraggable) {
-              <ion-icon cdkDragHandle class="handle" src="{{ 'reorder-two' | svgIcon }}" (click)="$event.stopPropagation()" />
+              <ion-icon cdkDragHandle class="handle" src="{{ 'reorder-four' | svgIcon }}" (click)="$event.stopPropagation()" />
             } @else {
               <span class="handle-space"></span>
             }
