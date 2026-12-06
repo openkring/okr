@@ -851,6 +851,8 @@
   },
   "ownership": {
     "fork_confirm": "«{name}» appartiene al catalogo delle funzionalità ({blocks}).\n\nIl salvataggio crea una copia propria del tenant «{forkKey}» e scollega questo tenant dall'originale condiviso. Le future correzioni del catalogo (URL, azione, ruolo) non raggiungeranno più questa voce.\n\nSalvare comunque?",
+    "move_fork_confirm": "I menu {names} verranno copiati per questo mandante. Le modifiche successive del catalogo delle funzioni non raggiungeranno più queste copie.",
+    "move_catalogue_warning": "Questa voce fa parte del catalogo delle funzioni. «Applica i valori del catalogo» o un successivo salvataggio delle funzioni può riportarla alla sua posizione originale.",
     "catalogue": "Catalogo",
     "forked": "Scollegato",
     "tenant": "Voce propria"

@@ -851,6 +851,8 @@
   },
   "ownership": {
     "fork_confirm": "« {name} » appartient au catalogue de fonctionnalités ({blocks}).\n\nL'enregistrement crée une copie propre au locataire « {forkKey} » et détache ce locataire de l'original partagé. Les corrections futures du catalogue (URL, action, rôle) n'atteindront plus cette entrée.\n\nEnregistrer quand même ?",
+    "move_fork_confirm": "Les menus {names} seront copiés pour ce mandant. Les modifications ultérieures du catalogue des fonctions n'atteindront plus ces copies.",
+    "move_catalogue_warning": "Cette entrée fait partie du catalogue des fonctions. «Reprendre les valeurs du catalogue» ou un enregistrement ultérieur des fonctions peut la remettre à son emplacement d'origine.",
     "catalogue": "Catalogue",
     "forked": "Détaché",
     "tenant": "Entrée propre"

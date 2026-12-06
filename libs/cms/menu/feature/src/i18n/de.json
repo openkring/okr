@@ -851,6 +851,8 @@
   },
   "ownership": {
     "fork_confirm": "«{name}» gehört zum Feature-Katalog ({blocks}).\n\nBeim Speichern wird eine eigene Kopie «{forkKey}» für diesen Mandanten angelegt und der Mandant vom gemeinsamen Original abgehängt. Künftige Katalog-Korrekturen (URL, Aktion, Berechtigung) erreichen diesen Eintrag dann nicht mehr.\n\nTrotzdem speichern?",
+    "move_fork_confirm": "Die Menüs {names} werden für diesen Mandanten kopiert. Spätere Anpassungen aus dem Funktionskatalog erreichen diese Kopien nicht mehr.",
+    "move_catalogue_warning": "Dieser Eintrag gehört zum Funktionskatalog. «Katalog-Werte übernehmen» oder ein späteres Speichern der Funktionen kann ihn an seinen ursprünglichen Ort zurücksetzen.",
     "catalogue": "Katalog",
     "forked": "Abgekoppelt",
     "tenant": "Eigener Eintrag"

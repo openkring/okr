@@ -851,6 +851,8 @@
   },
   "ownership": {
     "fork_confirm": "«{name}» pertenece al catálogo de funciones ({blocks}).\n\nAl guardar se crea una copia propia del inquilino «{forkKey}» y se desvincula este inquilino del original compartido. Las futuras correcciones del catálogo (URL, acción, rol) ya no llegarán a esta entrada.\n\n¿Guardar de todos modos?",
+    "move_fork_confirm": "Los menús {names} se copiarán para este mandante. Los cambios posteriores del catálogo de funciones ya no llegarán a estas copias.",
+    "move_catalogue_warning": "Esta entrada pertenece al catálogo de funciones. «Aplicar los valores del catálogo» o un guardado posterior de las funciones puede devolverla a su lugar original.",
     "catalogue": "Catálogo",
     "forked": "Desvinculado",
     "tenant": "Entrada propia"

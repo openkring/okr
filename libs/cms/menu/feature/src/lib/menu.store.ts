@@ -23,7 +23,7 @@ import { AuthService } from '@okr/auth-data-access';
 import { ActivityService } from '@okr/activity-data-access';
 
 import { MenuService } from '@okr/cms-menu-data-access';
-import { getTarget, isMenuItem, menuInfoKey, normalizeMenuInfo, planMenuReorder } from '@okr/cms-menu-util';
+import { getTarget, isMenuItem, menuInfoKey, normalizeMenuInfo, planMenuMove, planMenuReorder } from '@okr/cms-menu-util';
 
 import { FeatureStore } from '@okr/tenant-feature';
 import { blockOwnersOfMenuKey, classifyMenuOwnership, FEATURE_BLOCKS } from '@okr/tenant-util';
@@ -328,6 +328,48 @@ export const _MenuStore = signalStore(
           store.setError(store.i18n.error_save());
           throw error;
         }
+      },
+
+      /**
+       * Drag-and-drop move of a menu entry from one parent menu to another (sitemap). Writes the
+       * target first, then the source, so a failure in between duplicates the entry rather than
+       * losing it; there is no rollback. One combined confirmation (`confirmMove`).
+       */
+      async moveChild(item: MenuItemModel, fromParent: MenuItemModel, toParent: MenuItemModel, toVisibleNames: string[], index: number): Promise<void> {
+        const plan = planMenuMove(item.name, fromParent, toParent, toVisibleNames, index);
+        if (!plan) return;
+        if (!await this.confirmMove(item, [fromParent, toParent])) return;
+        store.clearError();
+        try {
+          await store.menuService.update({ ...toParent, menuItems: plan.to }, store.currentUser());
+          await store.menuService.update({ ...fromParent, menuItems: plan.from }, store.currentUser());
+          store.menuItemsStore.reload();
+        } catch (error) {
+          store.setError(store.i18n.error_save());
+          store.menuItemsStore.reload();
+          throw error;
+        }
+      },
+
+      /**
+       * One confirmation for a move: names the parents that will be forked (shared with other
+       * tenants) and warns when the item or a parent is catalogue-owned.
+       * @returns true when nothing needs confirming or the admin accepted.
+       */
+      async confirmMove(item: MenuItemModel, parents: MenuItemModel[]): Promise<boolean> {
+        const forkKeys: string[] = [];
+        let catalogue = false;
+        for (const model of [item, ...parents]) {
+          const ownership = classifyMenuOwnership(model, store.env.tenantId, FEATURE_BLOCKS);
+          if (ownership.kind !== 'tenant-owned') catalogue = true;
+          if (model !== item && ownership.willFork) forkKeys.push(ownership.forkTargetKey ?? model.name);
+        }
+        if (forkKeys.length === 0 && !catalogue) return true;
+
+        const paragraphs: string[] = [];
+        if (forkKeys.length > 0) paragraphs.push(fill(store.i18n.move_fork_confirm(), { names: forkKeys.join(', ') }));
+        if (catalogue) paragraphs.push(store.i18n.move_catalogue_warning());
+        return await store.alertService.confirm(paragraphs.join('\n\n'), true);
       },
 
       /**
