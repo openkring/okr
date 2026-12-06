@@ -378,9 +378,13 @@ if (DRY) {
   process.exit(0);
 }
 // Records of functions that are neither in the source nor live would stay «unrecorded» for good.
-if (staleState.length) {
+if (staleState.length && Object.keys(local).length) {
   try {
-    await gapi(`${FS}:commit`, { method: 'POST', body: JSON.stringify({ writes: staleState.map((n) => ({ delete: `projects/${PROJECT}/databases/(default)/documents/${STATE}/${n}` })) }) });
+    for (let i = 0; i < staleState.length; i += 400) {
+      await gapi(`${FS}:commit`, { method: 'POST', body: JSON.stringify({
+        writes: staleState.slice(i, i + 400).map((n) => ({ delete: `projects/${PROJECT}/databases/(default)/documents/${STATE}/${n}` })),
+      }) });
+    }
     console.log(`\nDeleted ${staleState.length} record(s) of removed functions: ${staleState.join(', ')}`);
   } catch (e) {
     console.warn(`\nCould not delete the records of removed functions (${staleState.join(', ')}): ${e.message}`);

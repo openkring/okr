@@ -332,7 +332,7 @@ export const AocHubStore = signalStore(
           functionName = picked.data;
         }
 
-                const confirm = await store.alertController.create({
+        const confirm = await store.alertController.create({
           header: store.i18n.card_packageScan_label(),
           message: functionName ? fill(store.i18n.packageScan_confirmOne(), { name: functionName }) : store.i18n.packageScan_confirmAll(),
           buttons: [
