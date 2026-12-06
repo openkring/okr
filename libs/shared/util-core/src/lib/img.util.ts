@@ -62,6 +62,14 @@ export function getImgixUrl(path: string | undefined, params = 'auto=compress,en
   }
 }
 
+/**
+ * Prepends the imgix base URL to a storage path ('tenant/…', 'general/…', 'logo/…'); absolute, local and
+ * asset urls come back unchanged. Expects the result of getImgixUrl or a raw resolved url.
+ */
+export function toAbsoluteImageUrl(url: string, imgixBaseUrl: string): string {
+  return !LOCAL_SCHEME.test(url) && checkUrlType(url) === 'storage' ? `${imgixBaseUrl}/${url}` : url;
+}
+
 export function getImgixUrlWithAutoParams(path: string, imgixParams?: string): string {
   const params = imgixParams ?? getImgixParamsByExtension(path);
   return getImgixUrl(path, params);
@@ -100,8 +108,9 @@ export function checkUrlType(url: string | undefined): UrlType | undefined {
     return 'http';
   } else if (url.startsWith('assets/')) {
     return 'assets';
-  } else if (url.startsWith('tenant') || url.startsWith('general/')) {
-    // general/ is the shared, tenant-less area: coats of arms and flags (location avatars)
+  } else if (url.startsWith('tenant') || url.startsWith('general/') || url.startsWith('logo/')) {
+    // general/ is the shared, tenant-less area: coats of arms and flags (location avatars);
+    // logo/ holds the default icons (logo/icons/person.svg, the fallback of an uncached avatar reference)
     return 'storage';
   } else {
     return 'key';

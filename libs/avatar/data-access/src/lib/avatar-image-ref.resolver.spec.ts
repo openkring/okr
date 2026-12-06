@@ -1,3 +1,4 @@
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,5 +44,21 @@ describe('AvatarImageRefResolver', () => {
     expect(resolver.resolve('tenant/scs/a.jpg')).toBe('tenant/scs/a.jpg');
     expect(resolver.resolve('https://x.test/a.jpg')).toBe('https://x.test/a.jpg');
     expect(resolver.resolve('')).toBe('');
+  });
+
+  it('re-runs a computed when the avatar cache signal changes', () => {
+    const cache = signal(new Map<string, string>());
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ENV, useValue: { services: { imgixBaseUrl: 'https://img.test' } } },
+        { provide: AvatarService, useValue: { getCachedStoragePath: (key: string) => cache().get(key) ?? null } },
+      ],
+    });
+    const reactive = TestBed.inject(AvatarImageRefResolver);
+    const shown = computed(() => reactive.resolve('avatar:person.k'));
+    expect(shown()).toBe('logo/icons/person.svg');
+    cache.set(new Map([['person.k', 'tenant/scs/avatars/k.jpg']]));
+    expect(shown()).toBe('tenant/scs/avatars/k.jpg');
   });
 });

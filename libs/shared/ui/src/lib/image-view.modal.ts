@@ -5,7 +5,7 @@ import { IonButton, IonContent, IonFooter, IonIcon, ModalController, ToastContro
 import { IMAGE_CONFIG_SHAPE, ImageConfig, ImageStyle } from '@okr/shared-models';
 import { ENV, IMAGE_REF_RESOLVER } from '@okr/shared-config';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { addImgixParams, buildOverlayText, getImgixUrl } from '@okr/shared-util-core';
+import { addImgixParams, buildOverlayText, getImgixUrl, toAbsoluteImageUrl } from '@okr/shared-util-core';
 import { downloadToBrowser } from '@okr/shared-util-angular';
 
 import { Header } from './header';
@@ -235,7 +235,7 @@ export class ImageViewModal {
   // storage paths ('tenant/...') — external/asset/imgix URLs are already absolute.
   protected imgixUrl = computed(() => {
     const url = getImgixUrl(this.currentUrl(), 'auto=format,compress,enhance&fit=max&w=2000');
-    return url.startsWith('tenant') ? this.imgixBaseUrl + '/' + url : url;
+    return toAbsoluteImageUrl(url, this.imgixBaseUrl);
   });
 
   protected async download(): Promise<void> {

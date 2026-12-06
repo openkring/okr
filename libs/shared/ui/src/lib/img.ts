@@ -5,7 +5,7 @@ import { Browser } from '@capacitor/browser';
 
 import { ENV, IMAGE_REF_RESOLVER } from '@okr/shared-config';
 import { ImageActionType, ImageConfig, ImageStyle } from '@okr/shared-models';
-import { appendImgixParams, buildImageCaption, getCaptionCss, getCaptionLuminanceUrl, getCaptionTone, getImageFrameCss, getImgixUrl, getSizedImgixParamsByExtension, getThumbnailUrl, isDirectImageUrl, isSafeLinkTarget, toCssLength, toPixelNumber } from '@okr/shared-util-core';
+import { appendImgixParams, buildImageCaption, getCaptionCss, getCaptionLuminanceUrl, getCaptionTone, getImageFrameCss, getImgixUrl, getSizedImgixParamsByExtension, getThumbnailUrl, isDirectImageUrl, isSafeLinkTarget, toAbsoluteImageUrl, toCssLength, toPixelNumber } from '@okr/shared-util-core';
 import { downloadToBrowser } from '@okr/shared-util-angular';
 
 import { ImageBadge } from './image-badge';
@@ -384,7 +384,7 @@ export class Img {
 
   /** Prepend the imgix base URL to a storage path ('tenant/...'); other urls are already absolute. */
   private toAbsoluteUrl(url: string): string {
-    return url.startsWith('tenant') ? this.env.services.imgixBaseUrl + '/' + url : url;
+    return toAbsoluteImageUrl(url, this.env.services.imgixBaseUrl);
   }
 
   protected thumbnailUrl = computed(() => {
