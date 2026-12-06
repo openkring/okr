@@ -93,7 +93,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     privacyUrl: 'https://policies.google.com/privacy',
     contact: 'google_ireland_dprep@vischer.com',
     alwaysOn: true,
-    cloudFunctions: ['alle'],
+    cloudFunctions: ['alle', 'subscription-cost/index.ts'],
     memberNoticeDe:
       'Die Vereinsdaten liegen auf der Infrastruktur von Google in der Region Zürich. Gelöschte Daten verschwinden dort mit der Löschung; in den Sicherungskopien bleiben sie noch bis zu 7 Tage bestehen und werden danach automatisch überschrieben.',
   },

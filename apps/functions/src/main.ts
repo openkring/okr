@@ -558,6 +558,9 @@ export const updateGroupFolder = Content.updateGroupFolder;
 export { healthz } from './health';
 
 // contracts (spec 1.5 §6.2; the daily deadline scan is the contractDeadlineScan job of morningJobs)
+// platform cost dashboard (spec 1.198): admin trigger of the nightly gcpCostSync job
+export { syncGcpCostNow } from './subscription-cost';
+
 export const onContractWritten = Contract.onContractWritten;
 // contract dossier files: signed upload, register (SHA-256) and signed view links (spec 1.5 §7)
 export const requestContractUpload = Contract.requestContractUpload;

@@ -45,6 +45,7 @@ import { runMailAliasSweep } from '../infomaniak/alias-sweep';
 import { infomaniakApiToken } from '../infomaniak/infomaniak-client';
 import { pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pingen/pingen-client';
 import { runVaultNightly } from '../vault/vault-nightly';
+import { runGcpCostSync } from '../subscription-cost';
 
 const REGION = 'europe-west6';
 const TIME_ZONE = 'Europe/Zurich';
@@ -79,6 +80,8 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'mailAliasSweep', run: (now) => runMailAliasSweep(now) },
   // spec 1.196 §9.1: vault handover windows end, delegate/office access follows the validity dates, recovery requests expire
   { name: 'vaultWindows', run: (now) => runVaultNightly(zurichStoreDate(now), now) },
+  // spec 1.198 §6.1: monthly Google Cloud cost from the BigQuery billing export into cost-entries
+  { name: 'gcpCostSync', run: async () => { await runGcpCostSync(); } },
   // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s), so it
   // can neither starve the jobs above nor be cut off mid-letter by the slot's timeout
   { name: 'postVersandReconcile', run: runPostReconcile },
