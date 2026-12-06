@@ -244,3 +244,15 @@ test('stateWrite masks exactly the fields it sets', () => {
     name: { stringValue: 'a' }, version: { stringValue: '1.0.0' } } } }] } });
   assert.deepEqual(w.update.fields.dirty, { booleanValue: false });
 });
+
+test('functionPackages keeps one entry per bundled version of the same package', () => {
+  const calls = [];
+  const out = functionPackages({
+    files: ['node_modules/.pnpm/x@2.0.0/node_modules/x/a.js', 'node_modules/.pnpm/x@2.0.0/node_modules/x/b.js', 'node_modules/.pnpm/x@1.0.0/node_modules/x/a.js'],
+    externals: [],
+    versionOf: () => 'missing',
+    bundledVersionOf: (dir) => { calls.push(dir); return dir.includes('x@2') ? '2.0.0' : '1.0.0'; },
+  });
+  assert.deepEqual(out, [{ name: 'x', version: '1.0.0' }, { name: 'x', version: '2.0.0' }]);
+  assert.equal(calls.length, 2);
+});

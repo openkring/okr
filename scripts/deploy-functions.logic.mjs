@@ -163,19 +163,23 @@ export function bundledPackage(path) {
   return { name, dir: path.slice(0, i + NM.length) + name };
 }
 
-/** Deduplicated, name-sorted {name, version} of externals and bundled node_modules packages; no @okr/*, no 'missing'. */
+/** Deduplicated (name+version), name-then-version-sorted {name, version} of externals and bundled node_modules packages; no @okr/*, no 'missing'. */
 export function functionPackages({ files, externals, versionOf, bundledVersionOf }) {
-  const byName = new Map();
+  const seen = new Map();
   const add = (name, version) => {
-    if (name.startsWith('@okr/') || version === 'missing' || byName.has(name)) return;
-    byName.set(name, version);
+    if (name.startsWith('@okr/') || version === 'missing') return;
+    seen.set(`${name}\0${version}`, { name, version });
   };
   for (const name of externals) add(name, versionOf(name));
+  const dirs = new Set();
   for (const f of files) {
     const b = bundledPackage(f);
-    if (b) add(b.name, bundledVersionOf(b.dir));
+    if (!b || dirs.has(b.dir)) continue;
+    dirs.add(b.dir);
+    add(b.name, bundledVersionOf(b.dir));
   }
-  return [...byName].map(([name, version]) => ({ name, version })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  return [...seen.values()].sort((a, b) => cmp(a.name, b.name) || cmp(a.version, b.version));
 }
 
 /** Firestore REST value: strings, booleans, arrays, plain objects (others stringified). */
