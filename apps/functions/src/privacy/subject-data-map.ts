@@ -2674,6 +2674,7 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 // not personal data: erasure-log — CF-written evidence that an erasure ran: counts per
 //   collection and a salted, per-tenant pseudonym. Never a name, e-mail, personKey or
 //   uid, and never a statement about whether the person record survived (D-P5-2).
+// not personal data: cost-entries — platform cost amounts per subscription contract and month (spec 1.198); no person data
 // not personal data: exchange-rates — currency rates
 // not personal data: formDefinitions — form templates (field definitions, no submissions)
 // not personal data: i18nDefault — translation keys and default texts
