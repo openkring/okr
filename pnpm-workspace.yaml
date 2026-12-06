@@ -5,10 +5,21 @@ packages:
 # protobufjs@7.6.4 was published 2026-06-12; remove this exclusion after 2026-06-13
 minimumReleaseAgeExclude:
   - protobufjs
+  - nodemailer@10.6.4
 
 overrides:
-  'protobufjs@<7.5.5': ^7.5.5
-  'fast-xml-parser@<4.5.4': ^4.5.4
+  # spec 1.199 package scan 2026-12-06: transitive fixes found by the OSV check
+  'protobufjs@<7.6.5': ^7.6.5
+  'fast-xml-parser@<4.5.7': ^4.5.7
+  '@grpc/grpc-js@<1.13.6': ^1.14.7
+  'follow-redirects@<1.16.2': ^1.16.3
+  'ws@>=8.0.0 <8.23.0': ^8.23.1
+  'handlebars@<4.7.10': ^4.7.10
+  'sanitize-html@<2.18.0': ^2.18.2
+  'body-parser@<1.20.9': ^1.20.9
+  'qs@<6.16.1': ^6.16.1
+  'path-to-regexp@<0.1.13': 0.1.13
+  'proxy-addr@<2.0.8': ^2.0.8
   'basic-ftp@<5.2.0': ^5.2.0
   'vitest@<3.2.6': ^3.2.6
   '@vitest/ui@<3.2.6': ^3.2.6
