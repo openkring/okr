@@ -8,7 +8,7 @@ import { Geolocation, Position } from '@capacitor/geolocation';
 import { catchError, firstValueFrom, of } from 'rxjs';
 
 import { AppStore, PersonSelectModal, type PersonSelectResult, withErrorState } from '@okr/shared-feature';
-import { ArticleSection, ButtonAction, ButtonSection, CategoryItemModel, CategoryListModel, IMAGE_CONFIG_SHAPE, ImageActionType, ListSection, PeopleSection, SectionModel, WebsiteCollection, WebsiteModel, articleBlocksOf } from '@okr/shared-models';
+import { ArticleSection, ButtonAction, ButtonSection, CategoryItemModel, CategoryListModel, IMAGE_CONFIG_SHAPE, ImageActionType, ListSection, PeopleSection, SectionModel, PageCollection, PageModel, WebsiteCollection, WebsiteModel, articleBlocksOf } from '@okr/shared-models';
 import { getSystemQuery, chipMatches, generateRandomString, debugData, debugItemLoaded, debugMessage, fill, nameMatches, sanitizeFileName, chatBlockedAlertMessage, isChatBlockedError, EMERGENCY_GROUP_KEY } from '@okr/shared-util-core';
 import { DEFAULT_MIMETYPES, IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { confirm, downloadTextFile, exportCsv, getExportFileName, lazyService, showToast, resourceParams, notify } from '@okr/shared-util-angular';
@@ -17,7 +17,7 @@ import { I18nService } from '@okr/shared-i18n';
 
 import { UploadService } from '@okr/avatar-data-access';
 import { ArticleBlocksGate, ListItemService, PeopleEditorGate, SectionService } from '@okr/cms-section-data-access';
-import { createPickedSection, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor } from '@okr/cms-section-util';
+import { createPickedSection, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor, linkedNoteText, linkedPageNames, sectionKeyForms } from '@okr/cms-section-util';
 import { IMAGE_REF_RESOLVER, lookupImageUrl } from '@okr/shared-config';
 import { allowedSectionTypesForPage } from '@okr/cms-website-render';
 
@@ -241,7 +241,25 @@ export const _SectionStore = signalStore(
         return allowedSectionTypesForPage(pageKey, sites ?? []);
       },
 
-      async edit(section?: SectionModel, readOnly = true): Promise<string | undefined> {
+      /**
+       * The warning for a section that other pages show too (spec 1.203 §5.7); '' for none. A new section has no key yet;
+       * a failed query is reported and gives no note — it never blocks opening the editor.
+       */
+      async linkedNoteFor(section: SectionModel, readOnly: boolean, fromPageKey: string | undefined): Promise<string> {
+        if (readOnly || !section.okey) return '';
+        try {
+          const tenantId = store.tenantId();
+          // one array clause only (Firestore allows no second one next to `tenants`, and no index): linkedPageNames keeps this tenant's live pages
+          const pages = await store.appStore.firestoreService.getDataOnceStrict<PageModel>(
+            PageCollection, [{ key: 'sections', operator: 'array-contains-any', value: sectionKeyForms(section.okey, tenantId) }]);
+          return linkedNoteText(linkedPageNames(pages, fromPageKey, tenantId), store.i18n.linked_note_text(), store.i18n.linked_note_more());
+        } catch (error) {
+          store.errorHandler.handleError(error);
+          return '';
+        }
+      },
+
+      async edit(section?: SectionModel, readOnly = true, fromPageKey?: string): Promise<string | undefined> {
         if (!section || opening) return;
         const original = section;
         const roles = this.getRoles();
@@ -252,18 +270,19 @@ export const _SectionStore = signalStore(
         try {
           if (section.type === 'article' && !readOnly) await store.articleBlocksGate.load();
           if (section.type === 'people' && !readOnly) await store.peopleEditorGate.load();
+          const linkedNote = await this.linkedNoteFor(section, readOnly, fromPageKey);
           // the article editor saves by itself (spec 1.175 §7.1)
           if (usesArticleEditor(section, readOnly, store.articleBlocksGate.open())) {
             const isNew = !section.okey;
             const article = isNew ? newArticleFrom(section, store.tenantId(), generateRandomString(20)) : section as ArticleSection;
             const host = { modalController: store.modalController, toastController: store.toastController, errorHandler: store.errorHandler, openFailed: store.i18n.article_openFailed };
-            editor = await openArticleEditor(host, article, { isNew, currentUser: store.currentUser(), roles, states, tagModel: 'section' });
+            editor = await openArticleEditor(host, article, { isNew, currentUser: store.currentUser(), roles, states, tagModel: 'section', linkedNote });
           } else if (usesPeopleEditor(section, readOnly, store.peopleEditorGate.open())) {
             // like a new article, a new people section gets its key now (spec 1.181 §7.1)
             const isNew = !section.okey;
             const people = (isNew ? { ...section, okey: generateRandomString(20) } : section) as PeopleSection;
             const host = { modalController: store.modalController, toastController: store.toastController, errorHandler: store.errorHandler, openFailed: store.i18n.article_openFailed };
-            editor = await openPeopleEditor(host, people, { isNew, currentUser: store.currentUser(), roles, states, tagModel: 'section' });
+            editor = await openPeopleEditor(host, people, { isNew, currentUser: store.currentUser(), roles, states, tagModel: 'section', linkedNote });
           } else {
             const { SectionEditModal } = await import('./section-edit.modal');
             modal = await store.modalController.create({
@@ -275,7 +294,8 @@ export const _SectionStore = signalStore(
                 tagModel: 'section',
                 roles,
                 states,
-                readOnly
+                readOnly,
+                linkedNote
               }
             });
             modal.present();

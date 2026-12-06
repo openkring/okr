@@ -3,7 +3,7 @@ import { AlertController, IonButton, IonContent, IonIcon, IonModalToken, IonSpin
 
 import { ArticleEditorSurface, changeSection, restore, topOverlay, uploadInto } from '@okr/cms-article-feature';
 import { ArticleBlocksGate, ArticleSaveService, type ArticleSaveResult } from '@okr/cms-section-data-access';
-import { ArticlePanel } from '@okr/cms-section-ui';
+import { ArticlePanel, LinkedSectionNote } from '@okr/cms-section-ui';
 import { provideImageSourcePicker } from '@okr/content-image-picker-feature';
 import { imageAudienceOf } from '@okr/shared-util-core';
 import {
@@ -33,7 +33,7 @@ const CLOSE_AGAIN_MS = 300;
   selector: 'okr-article-editor-modal',
   standalone: true,
   imports: [
-    ArticleEditorSurface, ArticlePanel, ChangeConfirmation, Header, SvgIconPipe,
+    ArticleEditorSurface, ArticlePanel, ChangeConfirmation, LinkedSectionNote, Header, SvgIconPipe,
     IonButton, IonContent, IonIcon, IonSpinner,
   ],
   providers: [provideImageSourcePicker()],
@@ -54,6 +54,7 @@ const CLOSE_AGAIN_MS = 300;
     @if (valid() && changed()) {
       <okr-change-confirmation [i18n]="{ cancel: t.cancel(), save: t.save() }" (cancelClicked)="reset()" (saveClicked)="save()" />
     }
+    <okr-linked-section-note [text]="linkedNote()" />
     <ion-content [scrollY]="false" class="ion-no-padding">
       <okr-article-editor-surface [profile]="profile" [(history)]="history" [openedIds]="opened().ids" [errors]="errors()" [outdated]="outdated()" [articleImages]="articleImages()"
         [uploads]="uploads" [onUpload]="onUpload" [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="imageAudience()" [active]="mayStep" [i18n]="t">
@@ -97,6 +98,8 @@ export class ArticleEditorModal {
   public readonly roles = input.required<CategoryListModel>();
   public readonly states = input.required<CategoryListModel>();
   public readonly tagModel = input.required<string>();
+  /** warns that the section is also shown on other pages (spec 1.203 §5.7); '' = no note */
+  public readonly linkedNote = input('');
   /** called after each save with the key of the document; never in trial mode */
   public readonly onSaved = input.required<(key: string) => void>();
 

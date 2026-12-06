@@ -3,6 +3,10 @@
   "description": "Les sections sont des parties d'un site web. Elles contiennent du texte, des images, des vidéos ou d'autres éléments.",
   "empty": "Aucune section n'a encore été créée. En créer une en cliquant sur le bouton +.",
   "noImages": "Aucune image n'a encore été définie pour être affichée ici.",
+  "linkedNote": {
+    "text": "Cette section est aussi liée sur {pages}. Tes modifications s'appliquent là aussi.",
+    "more": "et {n} autres"
+  },
   "noSuchSection": "La section {{ type }} n'existe pas. Elle n'a peut-être pas encore été implémentée ou a été mal configurée.",
   "select": {
     "label": "Choisir la section",

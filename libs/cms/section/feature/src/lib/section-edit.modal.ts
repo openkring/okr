@@ -6,7 +6,7 @@ import { IonContent, ModalController } from '@ionic/angular';
 import { ButtonSection, CategoryListModel, ContactSection, FormSection, ListSection, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, ErrorBanner, Header} from '@okr/shared-ui';
 import { coerceBoolean, deepEqual, effectiveAcceptance, hasRole, safeStructuredClone } from '@okr/shared-util-core';
-import { ChoiceFieldOption, CourseOption, FormOption, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
+import { ChoiceFieldOption, CourseOption, FormOption, LinkedSectionNote, ResponsibilityOption, SectionForm } from '@okr/cms-section-ui';
 import { LocationService } from '@okr/location-data-access';
 import { ContractService } from '@okr/business-contract-data-access';
 import { dismissOverlay, lazyService } from '@okr/shared-util-angular';
@@ -48,7 +48,7 @@ import { AppStore } from '@okr/shared-feature';
     selector: 'okr-section-edit-modal',
     standalone: true,
     imports: [
-      ButtonEditor, HeroEditor, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, SectionPreviewEditor, TestimonialEditor, VideoEditor,
+      ButtonEditor, HeroEditor, LinkedSectionNote, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, SectionPreviewEditor, TestimonialEditor, VideoEditor,
       IonContent
     ],
     providers: [SectionStore, { provide: SECTION_ICON_PICKER, useClass: CmsSectionIconPicker }, provideImageSourcePicker()],
@@ -60,6 +60,7 @@ import { AppStore } from '@okr/shared-feature';
       @if(store(); as store) {
         <okr-error-banner [message]="store.errorMessage()" (dismiss)="store.clearError()" />
       }
+      <okr-linked-section-note [text]="linkedNote()" />
       <ion-content class="ion-no-padding" [scrollY]="!isButtonEditor() && !isHeroEditor() && !isVideoEditor() && !isTableEditor() && !isIframeEditor() && !isMapEditor() && !isPreviewEditor() && !isTestimonialEditor()">
         @if (isTableEditor()) {
           <!-- a table section is edited graphically too: cells typed in place, settings in the panel -->
@@ -222,6 +223,8 @@ export class SectionEditModal {
   public roles = input.required<CategoryListModel>();
   public states = input.required<CategoryListModel>();
   public readOnly = input(true);
+  /** warns that the section is also shown on other pages (spec 1.203 §5.7); '' = no note */
+  public linkedNote = input('');
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected albumStyles = computed(() => this.appStore.getCategory('album_style'));
 

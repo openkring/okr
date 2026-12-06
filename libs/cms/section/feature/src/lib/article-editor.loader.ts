@@ -7,7 +7,7 @@ import { showToast } from '@okr/shared-util-angular';
 /** What the opening needs of the caller. `openFailed`: the message (`SECTION_I18N_KEYS.article_openFailed`). */
 export interface ArticleEditorHost { modalController: ModalController; toastController: ToastController; errorHandler: ErrorHandler; openFailed: () => string }
 
-export interface ArticleEditorOptions { isNew: boolean; currentUser?: UserModel; roles: CategoryListModel; states: CategoryListModel; tagModel: string }
+export interface ArticleEditorOptions { isNew: boolean; currentUser?: UserModel; roles: CategoryListModel; states: CategoryListModel; tagModel: string; linkedNote?: string }
 
 /** `closed`: the key of the saved section (of the tenant's own copy, if one was made); undefined when nothing was saved, also in trial mode. */
 export interface OpenedArticleEditor { closed: Promise<string | undefined> }

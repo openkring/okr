@@ -11,6 +11,8 @@ export const SECTION_I18N_KEYS = {
   type:                      '@type',
   more:                       '@more',
   no_images:                  PFX + 'noImages',
+  linked_note_text:           PFX + 'linkedNote.text',
+  linked_note_more:           PFX + 'linkedNote.more',
   no_such_section:            PFX + 'noSuchSection',
   select_label:               PFX + 'select.label',
   button_action_intro:        PFX + 'buttonAction.intro',

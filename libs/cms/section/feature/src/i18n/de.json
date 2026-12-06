@@ -3,6 +3,10 @@
   "description": "Sektionen sind Teile einer Website. Sie enthalten Text, Bilder, Videos oder andere Elemente.",
   "empty": "Es sind noch keine Sektionen erstellt worden. Erstelle eine mit Klicken des + Buttons.",
   "noImages": "Es sind noch keine Bilder definiert, die hier angezeigt werden sollen.",
+  "linkedNote": {
+    "text": "Diese Sektion ist auch auf {pages} verlinkt. Deine Änderungen gelten auch dort.",
+    "more": "und {n} weiteren"
+  },
   "noSuchSection": "Die Sektion {{ type }} existiert nicht. ev. wurde sie noch nicht implementiert oder falsch konfiguriert.",
   "select": {
     "label": "Sektion wählen",

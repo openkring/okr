@@ -3,6 +3,10 @@
   "description": "Le sezioni sono parti di un sito web. Contengono testo, immagini, video o altri elementi.",
   "empty": "Non è ancora stata creata alcuna sezione. Crearne una facendo clic sul pulsante +.",
   "noImages": "Non è ancora stata definita alcuna immagine da visualizzare qui.",
+  "linkedNote": {
+    "text": "Questa sezione è collegata anche in {pages}. Le tue modifiche valgono anche lì.",
+    "more": "e altre {n}"
+  },
   "noSuchSection": "La sezione {{ type }} non esiste. Forse non è ancora stata implementata o è stata configurata in modo errato.",
   "select": {
     "label": "Scegliere la sezione",

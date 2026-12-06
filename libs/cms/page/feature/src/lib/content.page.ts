@@ -472,7 +472,7 @@ export class ContentPage {
       if (!data) return;
       switch (data.action) {
         case 'page.removesection':    await this.store.removeSectionById(section.okey);             break;
-        case 'section.edit':          await this.sectionStore.edit(section, false);                     break;
+        case 'section.edit':          await this.sectionStore.edit(section, false, this.page()?.okey);                  break;
         case 'section.send':          await this.sectionStore.send(section);                            break;
         case 'section.image.upload':  await this.sectionStore.uploadImage(section as ArticleSection);   break;
         case 'section.file.upload':   await this.sectionStore.uploadFile(section as ButtonSection);     break;

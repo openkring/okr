@@ -3,7 +3,7 @@ import { AlertController, IonButton, IonContent, IonIcon, IonLabel, IonModalToke
 
 import { deviceFor, historyKey, isTypedInto, topOverlay, type ArticleHeaderChange } from '@okr/cms-article-feature';
 import { PeopleEditorGate, SectionService } from '@okr/cms-section-data-access';
-import { PeoplePanel, type PeoplePanelPerson, type PeoplePanelPick } from '@okr/cms-section-ui';
+import { LinkedSectionNote, PeoplePanel, type PeoplePanelPerson, type PeoplePanelPick } from '@okr/cms-section-ui';
 import {
   ARTICLE_EDITOR_I18N_KEYS, ARTICLE_PROFILE, SECTION_I18N_KEYS, addPeoplePerson, addPeopleResponsibility, createHistory, isPeopleSectionChanged,
   openPeopleSection, peopleSectionValidations, peopleTypingTag, preparePeopleForSave, record, redo, replacePresent, setPeopleGroup,
@@ -37,7 +37,7 @@ const CLOSE_AGAIN_MS = 300;
   selector: 'okr-people-editor-modal',
   standalone: true,
   imports: [
-    ChangeConfirmation, Header, PeopleEditorCanvas, PeoplePanel, SvgIconPipe,
+    ChangeConfirmation, Header, LinkedSectionNote, PeopleEditorCanvas, PeoplePanel, SvgIconPipe,
     IonButton, IonContent, IonIcon, IonLabel, IonSegment, IonSegmentButton, IonSpinner,
   ],
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -64,6 +64,7 @@ const CLOSE_AGAIN_MS = 300;
     @if (valid() && changed()) {
       <okr-change-confirmation [i18n]="{ cancel: t.cancel(), save: t.save() }" (cancelClicked)="reset()" (saveClicked)="save()" />
     }
+    <okr-linked-section-note [text]="linkedNote()" />
     <ion-content [scrollY]="false" class="ion-no-padding">
       <div class="editor">
         <div class="bar">
@@ -123,6 +124,8 @@ export class PeopleEditorModal {
   public readonly roles = input.required<CategoryListModel>();
   public readonly states = input.required<CategoryListModel>();
   public readonly tagModel = input.required<string>();
+  /** warns that the section is also shown on other pages (spec 1.203 §5.7); '' = no note */
+  public readonly linkedNote = input('');
   /** called after each save with the key of the document; never in trial mode */
   public readonly onSaved = input.required<(key: string) => void>();
 

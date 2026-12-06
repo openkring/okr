@@ -65,3 +65,4 @@ export * from './lib/article-image-pick.modal';
 export * from './lib/table-view';
 export * from './lib/table-panel';
 export * from './lib/files-configuration';
+export * from './lib/linked-section-note';
