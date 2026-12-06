@@ -475,7 +475,7 @@ export const MEMBER_CAT_SECTION_SHAPE = {
 } as MemberCatSection;
 
 // --------------------------------------- RAG ----------------------------------------
-export const RAG_CONFIG_SHAPE: RagConfig = { model: 'gemini-3-flash-preview', storeName: 'scs-rag' };
+export const RAG_CONFIG_SHAPE: RagConfig = { model: 'gemini-3-flash-preview' };
 export const RAG_SECTION_SHAPE = {
   ...BASE_SECTION_SHAPE,
   type: 'rag' as const,

@@ -29,35 +29,44 @@ import { getFieldErrors, SectionErrors, SectionI18n } from '@okr/cms-section-uti
         }
         <ion-grid>
           <ion-row>
-            <ion-col size="12">
-              <okr-text-input [i18n]="folderI18n()" [value]="folder()" (valueChange)="onFieldChange('folder', $event)"  [readOnly]="readOnly()" [showHelper]=true />
-              <okr-error-note [errors]="errorsFor('folder')" />
-            </ion-col>
-            <ion-col size="12" size-md="6">
+            @if (showFolder()) {
+              <ion-col size="12">
+                <okr-text-input [i18n]="folderI18n()" [value]="folder()" (valueChange)="onFieldChange('folder', $event)"  [readOnly]="readOnly()" [showHelper]=true />
+                <okr-error-note [errors]="errorsFor('folder')" />
+              </ion-col>
+            }
+            <ion-col size="12" [sizeMd]="colMd()">
               @if(albumStyles().items.length > 0) {
                 <okr-cat-select [category]="albumStyles()" [selectedItemName]="albumStyle()" (selectedItemNameChange)="onFieldChange('albumStyle', $event)" [withAll]="false" [readOnly]="readOnly()" />
                 <okr-error-note [errors]="errorsFor('albumStyle')" />
               }
             </ion-col>
-            <ion-col size="12" size-md="6">
+            <ion-col size="12" [sizeMd]="colMd()">
               <okr-checkbox [i18n]="showVideosI18n()" [checked]="showVideos()" (checkedChange)="onFieldChange('showVideos', $event)" [showHelper]="true" [readOnly]="readOnly()" />
               <okr-error-note [errors]="errorsFor('showVideos')" />
             </ion-col>
-            <ion-col size="12" size-md="6">
-              <okr-checkbox [i18n]="showStreamingVideosI18n()" [checked]="showStreamingVideos()" (checkedChange)="onFieldChange('showStreamingVideos', $event)" [showHelper]="true" [readOnly]="readOnly()" />
-              <okr-error-note [errors]="errorsFor('showStreamingVideos')" />
-            </ion-col>
-            <ion-col size="12" size-md="6">
-              <okr-checkbox [i18n]="showDocsI18n()" [checked]="showDocs()" (checkedChange)="onFieldChange('showDocs', $event)" [showHelper]="true" [readOnly]="readOnly()" />
-              <okr-error-note [errors]="errorsFor('showDocs')" />
-            </ion-col>
-            <ion-col size="12" size-md="6">
+            <ion-col size="12" [sizeMd]="colMd()">
               <okr-checkbox [i18n]="showPdfsI18n()" [checked]="showPdfs()" (checkedChange)="onFieldChange('showPdfs', $event)" [showHelper]="true" [readOnly]="readOnly()" />
               <okr-error-note [errors]="errorsFor('showPdfs')" />
             </ion-col>
-            <ion-col size="12" size-md="6">
-              <okr-category-old [i18n]="effectI18n()" [value]="effect()" (valueChange)="onFieldChange('effect', $event)" [categories]="galleryEffects" [readOnly]="readOnly()" />
-            </ion-col>
+            <!-- rarely used: behind «Erweitert» in the graphical editor (spec 1.202), unless wrong -->
+            @if (advanced() || errorsFor('showStreamingVideos').length > 0) {
+              <ion-col size="12" [sizeMd]="colMd()">
+                <okr-checkbox [i18n]="showStreamingVideosI18n()" [checked]="showStreamingVideos()" (checkedChange)="onFieldChange('showStreamingVideos', $event)" [showHelper]="true" [readOnly]="readOnly()" />
+                <okr-error-note [errors]="errorsFor('showStreamingVideos')" />
+              </ion-col>
+            }
+            @if (advanced() || errorsFor('showDocs').length > 0) {
+              <ion-col size="12" [sizeMd]="colMd()">
+                <okr-checkbox [i18n]="showDocsI18n()" [checked]="showDocs()" (checkedChange)="onFieldChange('showDocs', $event)" [showHelper]="true" [readOnly]="readOnly()" />
+                <okr-error-note [errors]="errorsFor('showDocs')" />
+              </ion-col>
+            }
+            @if (advanced()) {
+              <ion-col size="12" [sizeMd]="colMd()">
+                <okr-category-old [i18n]="effectI18n()" [value]="effect()" (valueChange)="onFieldChange('effect', $event)" [categories]="galleryEffects" [readOnly]="readOnly()" />
+              </ion-col>
+            }
           </ion-row>
         </ion-grid>
       </ion-card-content>
@@ -74,6 +83,13 @@ export class AlbumConfiguration {
   public readonly readOnly = input(true);
   public readonly i18n = input.required<SectionI18n>();
   public readonly albumStyles = input.required<CategoryListModel>();
+  /** the folder as typed text; the graphical editor picks it instead */
+  public readonly showFolder = input(true);
+  /** «Erweitert»: shows streaming videos, documents and the effect */
+  public readonly advanced = input(true);
+  /** one field per row, for a narrow panel */
+  public readonly narrow = input(false);
+  protected readonly colMd = computed(() => (this.narrow() ? '12' : '6'));
 
   // linked signals (fields)
   protected folder = linkedSignal(() => this.formData().folder);

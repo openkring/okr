@@ -1576,11 +1576,6 @@
         "placeholder": "gemini-3-flash-preview",
         "helper": "The ID of the language model used."
       },
-      "storeName": {
-        "label": "Vector store",
-        "placeholder": "scs-rag",
-        "helper": "Name of the vector store with the indexed documents."
-      },
       "systemPrompt": {
         "label": "System prompt",
         "placeholder": "You are a helpful assistant ...",
@@ -1666,6 +1661,47 @@
     },
     "panel": {
       "title": "Section"
+    },
+    "previewEditor": {
+      "panel": {
+        "label": "Settings",
+        "errors": "These details are missing or not correct yet:"
+      },
+      "canvas": {
+        "label": "Preview",
+        "hint": "Type the title, subtitle and intro right here. On the right you set what the section shows; rarely used settings are under «Advanced». The preview shows the data as you see it."
+      },
+      "calendar": {
+        "label": "Calendar",
+        "helper": "Which calendar the events come from.",
+        "all": "All calendars",
+        "my": "My calendars (of the person viewing the page)"
+      },
+      "album": {
+        "label": "Photos",
+        "folder": {
+          "label": "Folder",
+          "helper": "The album shows the photos of this folder and its subfolders."
+        },
+        "upload": "Upload photos",
+        "uploadHelper": "The photos go into the folder the preview is showing. Click into a subfolder there to upload into it.",
+        "noUpload": "You may not upload into this folder.",
+        "newFolder": "New folder"
+      },
+      "orgchart": {
+        "label": "Organisation chart",
+        "top": {
+          "label": "Starting point",
+          "helper": "The organisation or group at the top. Its subgroups stand below it."
+        },
+        "display": {
+          "label": "Direction",
+          "vertical": "Top to bottom",
+          "horizontal": "Left to right"
+        },
+        "showName": "Show names",
+        "showAvatar": "Show pictures"
+      }
     }
   },
   "slider": {
@@ -2264,6 +2300,56 @@
     "columns": {
       "label": "Columns",
       "helper": "Number of grid columns from tablet width upwards (1–4); always a single column on mobile."
+    },
+    "editor": {
+      "panel": {
+        "entry": "Voice",
+        "back": "Back to the section",
+        "label": "Settings",
+        "errors": "These details are missing or not correct yet:",
+        "look": "How the voices look"
+      },
+      "canvas": {
+        "hint": "Type the title, subtitle and intro right here. A click on a voice shows its quote and the person on the right.",
+        "add": "Add a voice",
+        "select": "Select voice: {name}",
+        "empty": "No voice yet. Add the first one with «Add a voice».",
+        "noQuote": "The quote is still missing here.",
+        "noAuthor": "Name missing"
+      },
+      "entry": {
+        "quote": {
+          "label": "Quote",
+          "placeholder": "What did the person say?"
+        },
+        "authorName": {
+          "label": "Name",
+          "placeholder": "e.g. Anna Muster"
+        },
+        "authorRole": {
+          "label": "Role or organisation",
+          "placeholder": "e.g. member since 2019"
+        },
+        "imageUrl": {
+          "label": "Portrait",
+          "placeholder": "https://…",
+          "helper": "The link to a picture. Without a picture the voice shows with the name only."
+        },
+        "detail": {
+          "label": "Long version",
+          "placeholder": "The whole story, if there is one",
+          "helper": "Readers open it with «Read more»."
+        },
+        "link": {
+          "label": "Link to the whole story",
+          "placeholder": "https://…",
+          "helper": "For example a report or a video. Empty shows no link."
+        },
+        "consent": "A published quote needs the consent of the person quoted.",
+        "moveBack": "Move forward",
+        "moveForward": "Move back",
+        "remove": "Remove voice"
+      }
     }
   },
   "tiles": {

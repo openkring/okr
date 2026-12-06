@@ -46,19 +46,15 @@ interface NewsConfigI18n {
       <ion-card-content>
         <ion-grid>
           <ion-row>
-            <ion-col size="12" size-md="6">
+            <ion-col size="12" [sizeMd]="colMd()">
               <okr-number-input [i18n]="maxItemsI18n()" [value]="config().maxItems" (valueChange)="patch({ maxItems: $event })"
                                 [integer]="true" [min]="1" [readOnly]="readOnly()" [showHelper]="true" />
             </ion-col>
-            <ion-col size="12" size-md="6">
-              <okr-text-input [i18n]="blogPageKeyI18n()" [value]="config().blogPageKey" (valueChange)="patch({ blogPageKey: $event })"
-                              [maxLength]="blogPageKeyLength" [readOnly]="readOnly()" [showHelper]="true" />
-            </ion-col>
-            <ion-col size="12" size-md="6">
+            <ion-col size="12" [sizeMd]="colMd()">
               <okr-text-input [i18n]="tagI18n()" [value]="config().tag ?? ''" (valueChange)="patch({ tag: $event })"
                               [maxLength]="tagLength" [readOnly]="readOnly()" [showHelper]="true" />
             </ion-col>
-            <ion-col size="12" size-md="6">
+            <ion-col size="12" [sizeMd]="colMd()">
               <okr-checkbox [i18n]="showMoreButtonI18n()" [checked]="config().showMoreButton"
                             (checkedChange)="patch({ showMoreButton: $event })" [showHelper]="true" [readOnly]="readOnly()" />
             </ion-col>
@@ -67,6 +63,13 @@ interface NewsConfigI18n {
                 <okr-text-input [i18n]="moreUrlI18n()" [value]="config().moreUrl" (valueChange)="patch({ moreUrl: $event })"
                                 [maxLength]="urlLength" [readOnly]="readOnly()" [showHelper]="true" inputMode="url" />
                 <okr-error-note [errors]="errorsFor('moreUrl')" />
+              </ion-col>
+            }
+            <!-- the blog page is set once per tenant: «Erweitert» -->
+            @if (advanced()) {
+              <ion-col size="12" [sizeMd]="colMd()">
+                <okr-text-input [i18n]="blogPageKeyI18n()" [value]="config().blogPageKey" (valueChange)="patch({ blogPageKey: $event })"
+                                [maxLength]="blogPageKeyLength" [readOnly]="readOnly()" [showHelper]="true" />
               </ion-col>
             }
           </ion-row>
@@ -81,6 +84,11 @@ export class NewsConfiguration {
   public readonly i18n = input.required<NewsConfigI18n>();
   /** vest field name -> messages of the running section suite (see section.form.ts) */
   public readonly errors = input<SectionErrors>({});
+  /** «Erweitert»: the blog page the articles come from. The classic form shows it always; the preview editor behind its toggle. */
+  public readonly advanced = input(true);
+  /** one column, for the narrow panel of the preview editor */
+  public readonly narrow = input(false);
+  protected readonly colMd = computed(() => (this.narrow() ? '12' : '6'));
   protected readonly blogPageKeyLength = LONG_NAME_LENGTH;
   protected readonly tagLength = LONG_NAME_LENGTH;
   protected readonly urlLength = URL_LENGTH;
