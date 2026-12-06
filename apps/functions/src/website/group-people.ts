@@ -4,7 +4,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { AvatarCollection, GroupCollection, MembershipCollection, PersonCollection, ResponsibilityCollection, ResponsibilityModelName } from '@okr/shared-models';
 import {
-  peopleSourceKey, peopleSourceOf, resolveGroupPeople, resolveRolePeople, roleIdsUnderParent,
+  collectAvatarKeys, peopleSourceKey, peopleSourceOf, resolveImageRefs, resolveGroupPeople, resolveRolePeople, roleIdsUnderParent,
   type GroupMembershipDoc, type GroupPersonDoc, type PublicGroup, type PublicPerson, type RoleDoc, type SectionDoc,
 } from '@okr/cms-website-render';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
@@ -25,6 +25,30 @@ async function readByKeys<T>(db: Firestore, collection: string, keys: string[]):
     }
   }
   return out;
+}
+
+/**
+ * Subject key (`person.<okey>`, `org.<okey>`) → avatar storage path for the `avatar:` image references of
+ * `sections` (spec 1.200 §8.2). The client's lookup order: the tenant's own avatar doc `<tenant>.<key>`, else the
+ * shared `<key>`; subjects without a picture are left out (the resolver then uses the model icon). Privacy is
+ * checked at pick time only. Batched getAll reads.
+ */
+export async function loadAvatarPaths(db: Firestore, sections: SectionDoc[], tenantId: string | undefined): Promise<Map<string, string>> {
+  const keys = collectAvatarKeys(sections);
+  const out = new Map<string, string>();
+  if (keys.length === 0) return out;
+  const own = tenantId ? await readByKeys<{ storagePath?: string }>(db, AvatarCollection, keys.map((k) => `${tenantId}.${k}`)) : new Map<string, { storagePath?: string }>();
+  const shared = await readByKeys<{ storagePath?: string }>(db, AvatarCollection, keys.filter((k) => !own.get(`${tenantId}.${k}`)?.storagePath));
+  for (const k of keys) {
+    const path = own.get(`${tenantId}.${k}`)?.storagePath || shared.get(k)?.storagePath;
+    if (path) out.set(k, path);
+  }
+  return out;
+}
+
+/** `sections` with their `avatar:` / `icon:` image references resolved to storage paths (see loadAvatarPaths). */
+export async function resolveSectionImageRefs(db: Firestore, sections: SectionDoc[], tenantId: string | undefined): Promise<SectionDoc[]> {
+  return resolveImageRefs(sections, await loadAvatarPaths(db, sections, tenantId));
 }
 
 /**

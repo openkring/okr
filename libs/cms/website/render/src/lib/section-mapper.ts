@@ -16,6 +16,8 @@ const ALPHA_SOURCE = /\.(png|webp|gif|avif)$/i;
 export function toImgixUrl(path: string): string {
   if (!path) return '';
   if (/^https?:\/\//.test(path)) return path;
+  // svg icons (logo/<set>/<name>.svg, 1.200 icon: refs): no format conversion, the app serves them as they are
+  if (/\.svg$/i.test(path)) return `${IMGIX_BASE}/${path}`;
   return ALPHA_SOURCE.test(path) ? `${IMGIX_BASE}/${path}?auto=format,compress` : `${IMGIX_BASE}/${path}?auto=compress,format=jpg`;
 }
 

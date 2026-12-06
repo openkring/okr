@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { PageModel, WebsiteModel } from '@okr/shared-models';
-import type { RenderInput, SectionDoc, TemplateSet } from '@okr/cms-website-render';
+import { mapSection, type RenderInput, type SectionDoc, type TemplateSet } from '@okr/cms-website-render';
 
 import type { Firestore } from 'firebase-admin/firestore';
 
@@ -222,6 +222,26 @@ describe('loadSiteContent', () => {
     expect(reads).toHaveLength(3);
     expect(reads[0].sort()).toEqual(['pages/foreign', 'pages/home', 'pages/old', 'pages/verein']);
     expect(reads.flat()).not.toContain('sections/secret');
+  });
+
+  it('resolves avatar: and icon: image references to storage paths (1.200 §8.2): tenant avatar first, shared second, else the model icon', async () => {
+    const pub = { tenants: ['scs'], state: 'published', roleNeeded: 'public' };
+    const { db } = fakeDb({
+      'pages/home': { tenants: ['scs'], sections: ['g'] },
+      'sections/g': {
+        ...pub,
+        type: 'gallery',
+        properties: { images: [{ url: 'avatar:person.a' }, { url: 'avatar:person.b' }, { url: 'avatar:org.c' }, { url: 'icon:filetypes:pdf' }, { url: 'x/y.jpg' }] },
+      },
+      'avatars/scs.person.a': { storagePath: 'avatars/scs.person.a/a.jpg' },
+      'avatars/person.a': { storagePath: 'avatars/person.a/shared.jpg' },
+      'avatars/person.b': { storagePath: 'avatars/person.b/b.jpg' },
+    });
+    const { sections } = await loadSiteContent(db, site);
+    const urls = (sections.get('g')?.properties?.['images'] as { url: string }[]).map((i) => i.url);
+    expect(urls).toEqual(['avatars/scs.person.a/a.jpg', 'avatars/person.b/b.jpg', 'logo/icons/org.svg', 'logo/filetypes/pdf.svg', 'x/y.jpg']);
+    const html = mapSection('g', sections.get('g') as SectionDoc, new Map(), (h) => h, 'de');
+    expect(JSON.stringify(html)).toContain('https://bkaiser.imgix.net/avatars/scs.person.a/a.jpg');
   });
 
   it('resolves the members of the groups its published people sections show (1.153 §13)', async () => {
