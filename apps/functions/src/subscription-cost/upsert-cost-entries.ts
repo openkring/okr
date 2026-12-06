@@ -34,7 +34,7 @@ export async function upsertCostEntries(db: Firestore, input: UpsertCostEntriesI
   const ops: Op[] = [];
   for (const month of input.months) {
     const existing = await db.collection(CostEntryCollection).where('contractKey', '==', input.contractKey).where('month', '==', month).get();
-    if (existing.docs.some(d => ['bill', 'manual'].includes(d.data()['source']))) continue;
+    if (existing.docs.some(d => !d.data()['isArchived'] && ['bill', 'manual'].includes(d.data()['source']))) continue;
 
     const monthOps: Op[] = [];
     const keep = new Set<string>();

@@ -81,6 +81,12 @@ describe('upsertCostEntries', () => {
     expect(coll('cost-entries').size).toBe(1);
   });
 
+  it('an archived bill entry does not block the month', async () => {
+    coll('cost-entries').set('C1_202611_bill_all', { contractKey: 'C1', month: '202611', source: 'bill', isArchived: true, tenants: ['bkg'] });
+    const res = await upsertCostEntries(fakeDb(), input());
+    expect(res).toEqual({ written: 2, deleted: 0 });
+  });
+
   it('converts USD with the month-end rate and stores fxRate', async () => {
     seedRate('r1', 'USD', '20261130', 0.9);
     seedRate('r2', 'USD', '20261015', 0.8);
