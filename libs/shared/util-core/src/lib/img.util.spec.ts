@@ -978,6 +978,12 @@ describe('toImgixImageUrl (1.200)', () => {
     expect(toImgixImageUrl('data:image/svg+xml;base64,AAAA', base, 'w=100')).toBe('data:image/svg+xml;base64,AAAA');
     expect(toImgixImageUrl('blob:x', base, 'w=100')).toBe('blob:x');
   });
+  it('adds the params to a legacy absolute imgix url without a query, and leaves one with a query alone', async () => {
+    const { toImgixImageUrl } = await import('./img.util');
+    expect(toImgixImageUrl(`${base}/tenant/scs/a.jpg`, base, 'w=100')).toBe(`${base}/tenant/scs/a.jpg?w=100`);
+    expect(toImgixImageUrl(`${base}/tenant/scs/a.jpg?w=800`, base, 'w=100')).toBe(`${base}/tenant/scs/a.jpg?w=800`);
+    expect(toImgixImageUrl(`${base}.example.org/a.jpg`, base, 'w=100')).toBe(`${base}.example.org/a.jpg`);
+  });
   it('returns empty for no url', async () => {
     const { toImgixImageUrl } = await import('./img.util');
     expect(toImgixImageUrl('', base, 'w=100')).toBe('');

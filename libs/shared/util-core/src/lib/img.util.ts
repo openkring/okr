@@ -43,11 +43,13 @@ export function isDirectImageUrl(url: string | undefined): boolean {
 }
 
 /**
- * The imgix url of a stored image with the given params; a direct url (http(s), and the `data:` of a
- * bundled icon, `blob:`, …) as is; '' for none. Resolve an image reference before calling this.
+ * The imgix url of a stored image with the given params; a legacy absolute imgix url without a query
+ * gets the params too (as the old thumbnail pipe did); any other direct url (http(s), and the `data:` of
+ * a bundled icon, `blob:`, …) as is; '' for none. Resolve an image reference before calling this.
  */
 export function toImgixImageUrl(url: string | undefined, imgixBaseUrl: string, params: string): string {
   if (!url) return '';
+  if (imgixBaseUrl && url.startsWith(`${imgixBaseUrl}/`) && !url.includes('?')) return `${url}?${params}`;
   if (isDirectImageUrl(url)) return url;
   return `${imgixBaseUrl}/${url}?${params}`;
 }
