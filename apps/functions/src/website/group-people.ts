@@ -48,8 +48,15 @@ export async function loadAvatarPaths(db: Firestore, sections: SectionDoc[], ten
   return out;
 }
 
-/** The subject keys whose picture may be shown on the public website: orgs always, persons only while usageImages allows it. */
-async function publicSubjects(db: Firestore, keys: string[]): Promise<string[]> {
+/** The only subject shapes an `avatar:` reference may name: `person.<okey>` or `org.<okey>` (no tenant prefix, no extra dots). */
+const AVATAR_SUBJECT = /^(person|org)\.[^./]+$/;
+
+/**
+ * The subject keys whose picture may be shown on the public website: orgs always, persons only while usageImages
+ * allows it. Any other key shape is dropped, so a hand-made `avatar:<tenant>.person.<okey>` cannot skip the check.
+ */
+async function publicSubjects(db: Firestore, allKeys: string[]): Promise<string[]> {
+  const keys = allKeys.filter((k) => AVATAR_SUBJECT.test(k));
   const personKeys = keys.filter((k) => k.startsWith('person.')).map((k) => k.slice('person.'.length));
   if (personKeys.length === 0) return keys;
   const persons = await readByKeys<{ usageImages?: PrivacyUsage }>(db, PersonCollection, personKeys);

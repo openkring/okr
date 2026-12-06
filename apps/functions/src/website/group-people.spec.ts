@@ -241,4 +241,14 @@ describe('loadAvatarPaths', () => {
     expect(f.reads.flat()).not.toContain('avatars/person.gone');
     expect(f.reads.flat()).not.toContain('persons/o1');
   });
+
+  it('drops a reference that is not person.<okey> or org.<okey>, so a tenant-prefixed key cannot skip the check', async () => {
+    const f = fakeGroupDb([], { shy: { usageImages: PrivacyUsage.Protected } }, {}, {
+      'scs.person.shy': { storagePath: 'tenant/scs/person/shy/own.jpg' },
+      'group.g1': { storagePath: 'tenant/scs/group/g1/logo.jpg' },
+    });
+    const out = await loadAvatarPaths(f.db, gallery('avatar:scs.person.shy', 'avatar:person.a.b', 'avatar:group.g1'), 'scs');
+    expect(out.size).toBe(0);
+    expect(f.reads.flat().filter((r) => r.startsWith('avatars/'))).toEqual([]);
+  });
 });
