@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy,
+import { bundledPackage, functionPackages, stateWrite, runtimeHash, adoptable, batches, closure, deployedSince, functionHash, globalRoots, loadedFiles, mainSkeleton, packageName, parseExports, planDeploy,
   resolveDefinition, resolveSpecifier, runtimeClosure, stableStringify } from './deploy-functions.logic.mjs';
 
 const fsOf = (files) => ({ readFile: (f) => files[f], has: (f) => f in files });
@@ -215,4 +215,32 @@ test('runtimeHash ignores type-only files and edits that do not change the emitt
   assert.equal(h('// note\nexport const a: number = 1;'), h('export const a = 1; // other note'));
   assert.notEqual(h('export const a = 1;'), h('export const a = 2;'));
   assert.notEqual(h('x', 0, 'node_modules/p/i.js'), h('y', 0, 'node_modules/p/i.js'), 'node_modules hash raw, even when shaken out');
+});
+
+test('bundledPackage maps pnpm, scoped and plain node_modules paths', () => {
+  assert.deepEqual(bundledPackage('node_modules/.pnpm/jszip@3.10.1/node_modules/jszip/lib/index.js'),
+    { name: 'jszip', dir: 'node_modules/.pnpm/jszip@3.10.1/node_modules/jszip' });
+  assert.deepEqual(bundledPackage('node_modules/.pnpm/@scope+name@1.2.3/node_modules/@scope/name/x.js'),
+    { name: '@scope/name', dir: 'node_modules/.pnpm/@scope+name@1.2.3/node_modules/@scope/name' });
+  assert.deepEqual(bundledPackage('node_modules/lodash/get.js'), { name: 'lodash', dir: 'node_modules/lodash' });
+  assert.equal(bundledPackage('libs/shared/util-core/src/index.ts'), null);
+});
+
+test('functionPackages merges externals and bundled files, dedupes, sorts, drops @okr and missing', () => {
+  const out = functionPackages({
+    files: ['node_modules/.pnpm/b@2.0.0/node_modules/b/a.js', 'node_modules/.pnpm/b@2.0.0/node_modules/b/c.js', 'apps/functions/src/x.ts'],
+    externals: ['firebase-admin', '@okr/shared-models', 'gone'],
+    versionOf: (p) => ({ 'firebase-admin': '13.0.0', '@okr/shared-models': '0.0.1' })[p] ?? 'missing',
+    bundledVersionOf: () => '2.0.0',
+  });
+  assert.deepEqual(out, [{ name: 'b', version: '2.0.0' }, { name: 'firebase-admin', version: '13.0.0' }]);
+});
+
+test('stateWrite masks exactly the fields it sets', () => {
+  const w = stateWrite('projects/p/databases/(default)/documents/function-deploy-state/f', { src: 'h', dirty: false, skip: undefined,
+    packages: [{ name: 'a', version: '1.0.0' }] });
+  assert.deepEqual(w.updateMask.fieldPaths, ['src', 'dirty', 'packages']);
+  assert.deepEqual(w.update.fields.packages, { arrayValue: { values: [{ mapValue: { fields: {
+    name: { stringValue: 'a' }, version: { stringValue: '1.0.0' } } } }] } });
+  assert.deepEqual(w.update.fields.dirty, { booleanValue: false });
 });

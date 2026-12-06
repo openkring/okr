@@ -152,6 +152,51 @@ export function runtimeHash({ path, text, bytesInOutput, transform }) {
 /** Package name of a bare import path: 'firebase-admin/firestore' → 'firebase-admin', '@a/b/c' → '@a/b'. */
 export const packageName = (p) => (p.startsWith('@') ? p.split('/').slice(0, 2) : p.split('/').slice(0, 1)).join('/');
 
+const NM = 'node_modules/';
+
+/** Package of a metafile input path under node_modules/ (last segment wins); null otherwise. */
+export function bundledPackage(path) {
+  const i = path.lastIndexOf(NM);
+  if (i < 0) return null;
+  const name = packageName(path.slice(i + NM.length));
+  if (!name) return null;
+  return { name, dir: path.slice(0, i + NM.length) + name };
+}
+
+/** Deduplicated, name-sorted {name, version} of externals and bundled node_modules packages; no @okr/*, no 'missing'. */
+export function functionPackages({ files, externals, versionOf, bundledVersionOf }) {
+  const byName = new Map();
+  const add = (name, version) => {
+    if (name.startsWith('@okr/') || version === 'missing' || byName.has(name)) return;
+    byName.set(name, version);
+  };
+  for (const name of externals) add(name, versionOf(name));
+  for (const f of files) {
+    const b = bundledPackage(f);
+    if (b) add(b.name, bundledVersionOf(b.dir));
+  }
+  return [...byName].map(([name, version]) => ({ name, version })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** Firestore REST value: strings, booleans, arrays, plain objects (others stringified). */
+export function toFirestoreValue(v) {
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFirestoreValue) } };
+  if (v && typeof v === 'object') return { mapValue: { fields: toFirestoreFields(v) } };
+  return { stringValue: String(v) };
+}
+
+/** Firestore REST fields of an object; undefined fields dropped. */
+export function toFirestoreFields(obj) {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined).map(([k, v]) => [k, toFirestoreValue(v)]));
+}
+
+/** PATCH body that writes only the keys of `rec` that are set. */
+export function stateWrite(docPath, rec) {
+  return { update: { name: docPath, fields: toFirestoreFields(rec) },
+    updateMask: { fieldPaths: Object.keys(rec).filter((k) => rec[k] !== undefined) } };
+}
+
 /**
  * Transitive closure over the esbuild metafile `inputs` from `roots`, following every import kind
  * (import-statement, require-call, dynamic-import …). Returns the bundled files and the external
