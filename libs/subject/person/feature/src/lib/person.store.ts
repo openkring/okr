@@ -423,12 +423,10 @@ export const PersonStore = signalStore(
             const { data, role } = await modal.onDidDismiss();
             if (role === 'confirm' && data && !readOnly) {
                 if (isPerson(data, store.tenantId())) {
-                if (data.okey?.length === 0) {
-                    await store.personService.create(data, store.currentUser());
-                } else {
-                    await store.personService.update(data, store.currentUser());
-                }
-                this.reload();
+                    // save() also reloads appStore.allPersons: the list reads that one-shot
+                    // load, so without it an edited person keeps its old values in the list
+                    await this.save(data);
+                    this.reload();
                 }
             }
         },
