@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeeScheduleEntry, MemberFeePosition, MembershipModel } from '@okr/shared-models';
-import { applyProRata, buildPositions, getFeeTotal, proRataMonths, rebatePosition, type FeeContext } from './build-positions';
+import { applyProRata, buildPositions, getFeeTotal, proRataMonths, rebatePosition, rebateReasonItems, type FeeContext } from './build-positions';
 
 const membership = (overrides: Partial<MembershipModel> = {}): MembershipModel => ({
   memberKey: 'p1', memberName1: 'Anna', memberName2: 'Muster', category: 'active',
@@ -154,6 +154,21 @@ describe('rebatePosition', () => {
     expect(rebatePosition(0, '')).toBeUndefined();
   });
 
+  it("takes the invoice label and the reduced position from the tenant's rebate_reason item", () => {
+    const positions = [
+      { key: 'jb', usage: 'membershipFee', type: 'fix', label: 'Jahresbeitrag', amount: 100, accountKey: 'acc-jb', vatCodeKey: '' },
+      { key: 'kurs', usage: 'courseFee', type: 'fix', label: 'Kurs', amount: 80, accountKey: 'acc-kurs', vatCodeKey: '' },
+    ] as Parameters<typeof rebatePosition>[2];
+    const reasons = [{ name: 'Lernende', invoiceLabel: 'Rabatt Lernende', reduces: 'courseFee' }];
+    expect(rebatePosition(20, 'Lernende', positions, reasons)).toMatchObject({ label: 'Rabatt Lernende', accountKey: 'acc-kurs' });
+  });
+
+  it('falls back to the built-in label when the item has no invoice label', () => {
+    expect(rebatePosition(50, 'edu', [], [{ name: 'edu', invoiceLabel: ' ' }])?.label).toBe('Ausbildungsrabatt');
+    expect(rebatePosition(50, 'Eigener Grund', [], [{ name: 'Eigener Grund' }])?.label).toBe('Eigener Grund');
+    expect(rebatePosition(50, 'Unbekannt', [], [])?.label).toBe('Rabatt');
+  });
+
   it('subtracts from the total, like every rebate position', () => {
     const positions = [
       ...buildPositions(membership(), schedule([
@@ -231,5 +246,20 @@ describe('buildPositions with proRata', () => {
     const [jb] = buildPositions(membership({ dateOfEntry: '20260615' }), schedule([{ ...jbRule, proRata: false }]), prices);
     expect(jb.amount).toBe(600);
     expect('yearlyAmount' in jb).toBe(false);
+  });
+});
+
+describe('rebateReasonItems', () => {
+  const list = (tenants: string[], name: string, isArchived = false) =>
+    ({ name: 'rebate_reason', tenants, isArchived, items: [{ name }] });
+
+  it("picks the first live rebate_reason list of the tenant, else any", () => {
+    const lists = [list(['scs', 'la21staefa'], 'shared'), list(['la21staefa'], 'old', true), list(['la21staefa'], 'own'), { name: 'mcat', tenants: ['la21staefa'], items: [{ name: 'A' }] }];
+    expect(rebateReasonItems(lists, 'la21staefa').map(i => i.name)).toEqual(['shared']);
+    expect(rebateReasonItems([list(['other'], 'x'), list(['la21staefa'], 'own')], 'la21staefa').map(i => i.name)).toEqual(['own']);
+  });
+
+  it('is empty when the tenant has no list', () => {
+    expect(rebateReasonItems([{ name: 'mcat', tenants: ['scs'], items: [] }], 'scs')).toEqual([]);
   });
 });

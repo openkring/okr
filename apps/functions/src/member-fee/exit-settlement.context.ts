@@ -10,7 +10,7 @@ import {
   InvoicePositionCollection, MembershipCollection, MembershipModel, OrgCollection, ResponsibilityCollection,
 } from '@okr/shared-models';
 import { getFullName } from '@okr/shared-util-core';
-import { EXIT_SETTLEMENT_TAG, ExitSettlementInput, InvoiceFacts, invoiceShape } from '@okr/relationship-membership-util';
+import { EXIT_SETTLEMENT_TAG, ExitSettlementInput, InvoiceFacts, invoiceShape, RebateReasonItem, rebateReasonItems } from '@okr/relationship-membership-util';
 import { BooksConfigRef, booksOfOrg } from '@okr/finance-accounting-util';
 
 import { activeResponsible, AvatarRef, ResponsibilityLike, treasurerResponsibilityKey } from '../invoice/treasurer-contact.logic';
@@ -28,6 +28,8 @@ export interface ExitContext {
   memberLabel: string;
   /** live memberships of the member in the tenant with this entry date and category, incl. this one (fee-row match, §4.6) */
   sameEntryMemberships: number;
+  /** the items of the tenant's `rebate_reason` category list ([] = built-in rebate labels) */
+  rebateReasons?: RebateReasonItem[];
   input: ExitSettlementInput;
 }
 
@@ -220,6 +222,7 @@ export async function loadExitContext(
   const schedule = ((config['feeSchedule'] ?? []) as FeeScheduleEntry[]).find(e => e.year === exitYear);
   const defaultCategoryList = str(orgSnap?.data()?.['membershipCategoryKey']) || 'mcat';
   const categoryLists = flattenCategoryLists(categorySnap.docs.map(d => d.data()).filter(d => d['isArchived'] !== true));
+  const rebateReasons = rebateReasonItems(categorySnap.docs.map(d => d.data()), tenantId);
 
   // The membership itself is taken from its own read, so it always counts once with its latest data.
   const others = (membershipSnap?.docs ?? [])
@@ -249,6 +252,7 @@ export async function loadExitContext(
     membership,
     memberLabel,
     sameEntryMemberships,
+    rebateReasons,
     input: {
       membership: {
         dateOfEntry: str(membership.dateOfEntry), dateOfExit: str(membership.dateOfExit),

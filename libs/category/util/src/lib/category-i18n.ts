@@ -51,6 +51,9 @@ export const CATEGORY_I18N_KEYS = {
   i18nScope_placeholder:    PFX + 'i18n.placeholder',
   i18nScope_helper:         PFX + 'i18n.helper',
 
+  translateItems_label:     PFX + 'translateItems.label',
+  translateItems_helper:    PFX + 'translateItems.helper',
+
   notes_label:              PFX + 'notes.label',
   notes_placeholder:        PFX + 'notes.placeholder',
 

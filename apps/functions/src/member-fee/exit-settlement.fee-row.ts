@@ -8,7 +8,7 @@ import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { FeeScheduleEntry, MemberFeeCollection, MemberFeePosition, MembershipModel, OwnershipCollection } from '@okr/shared-models';
 import { isAfterDate } from '@okr/shared-util-core';
-import { buildPositions, ExitSettlement, noExitSettlement, rebatePosition } from '@okr/relationship-membership-util';
+import { buildPositions, ExitSettlement, noExitSettlement, RebateReasonItem, rebatePosition } from '@okr/relationship-membership-util';
 
 import type { ExitContext } from './exit-settlement.context';
 
@@ -89,7 +89,7 @@ export function hasLockerToday(ownerships: DocumentData[], memberKey: string, te
  */
 export function rebuiltFeePositions(
   m: Partial<MembershipModel>, schedule: FeeScheduleEntry,
-  opts: { hasLocker: boolean; categoryLists: Record<string, Record<string, number>>; defaultCategoryList: string },
+  opts: { hasLocker: boolean; categoryLists: Record<string, Record<string, number>>; defaultCategoryList: string; rebateReasons?: RebateReasonItem[] },
 ): MemberFeePosition[] {
   const membership = {
     ...m,
@@ -100,7 +100,7 @@ export function rebuiltFeePositions(
     hasLocker: opts.hasLocker, currentYear: schedule.year,
     categoryLists: opts.categoryLists, defaultCategoryList: opts.defaultCategoryList,
   });
-  const rebate = rebatePosition(Number(m.rebate) || 0, str(m.rebateReason), positions);
+  const rebate = rebatePosition(Number(m.rebate) || 0, str(m.rebateReason), positions, opts.rebateReasons);
   if (rebate) positions.push(rebate);
   return positions;
 }
@@ -152,6 +152,7 @@ export async function rebuildFeeRow(db: Firestore, ctx: ExitContext, today: stri
     hasLocker: hasLockerToday(ownerships.docs.map(d => d.data()), memberKey, tenantId, today),
     categoryLists: ctx.input.categoryLists,
     defaultCategoryList: ctx.input.defaultCategoryList,
+    rebateReasons: ctx.rebateReasons,
   });
   const ref = db.collection(MemberFeeCollection).doc(plan.rowKey);
   return db.runTransaction(async (tx) => {

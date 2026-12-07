@@ -8,7 +8,7 @@ import { map, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
-import { ExportFormat, FeeScheduleEntry, INVOICE_STATE, MembershipCollection, MembershipModel, MembershipModelName, OwnershipCollection, OwnershipModel, MemberFeeCollection, MemberFeeModel } from '@okr/shared-models';
+import { ExportFormat, FeeScheduleEntry, INVOICE_STATE, MembershipCollection, MembershipModel, MembershipModelName, OwnershipCollection, OwnershipModel, MemberFeeCollection, MemberFeeModel, RebateReasonCategoryName } from '@okr/shared-models';
 import { confirm, exportCsv, okrPrompt, resourceParams, showToast } from '@okr/shared-util-angular';
 import { DateFormat, debugListLoaded, fill, generateRandomString, getCatAbbreviation, getDataRow, getFullName, getSystemQuery, getTodayStr, getYear, isAfterDate, nameMatches } from '@okr/shared-util-core';
 import { ExportFormats } from '@okr/shared-categories';
@@ -21,7 +21,7 @@ import { MemberFeeService, MembershipService, getTemplateId } from '@okr/relatio
 
 import { MembershipEditModal } from './membership-edit.modal';
 import { MemberFeesTotalsModal } from './member-fee-totals.modal';
-import { BexioPosition, billedCategoryKey, billedMemberships, buildPositions, feeRowsOfBooks, feeScreenState, getFeeTotal, reloadRefusal, rowMemberKeysOfBooks, MemberFeesScreenState, rebatePosition, getRelLogEntry, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
+import { BexioPosition, billedCategoryKey, billedMemberships, buildPositions, feeRowsOfBooks, feeScreenState, getFeeTotal, reloadRefusal, rowMemberKeysOfBooks, MemberFeesScreenState, rebatePosition, RebateReasonItem, getRelLogEntry, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
 import { MemberFeeUploadModal } from '@okr/relationship-membership-ui';
 import { activeFirebaseApp } from '@okr/shared-config';
 
@@ -193,6 +193,10 @@ export const _MemberFeesStore = signalStore(
       return lists;
     }),
 
+    // The items of the tenant's `rebate_reason` list: their invoice label / reduced position win over
+    // the built-in ones. [] when the tenant has no such list.
+    rebateReasons: computed((): RebateReasonItem[] => store.appStore.tryGetCategory(RebateReasonCategoryName)?.items ?? []),
+
     // The price list of the running year. A tenant without a schedule for this year derives
     // an empty position list — never a wrong amount.
     feeSchedule: computed((): FeeScheduleEntry => {
@@ -233,11 +237,12 @@ export const _MemberFeesStore = signalStore(
       const schedule = store.feeSchedule();
       const categoryLists = store.categoryLists();
       const defaultCategoryList = store.membershipCategoryKey();
+      const rebateReasons = store.rebateReasons();
 
       return store.billedMemberships().map((membership: MembershipModel) => {
         const existing = feeMap.get(membership.memberKey);
         if (existing) return existing;
-        return deriveFee(membership, schedule, categoryLists, defaultCategoryList, lockerKeys, tenantId, booksId);
+        return deriveFee(membership, schedule, categoryLists, defaultCategoryList, lockerKeys, tenantId, booksId, rebateReasons);
       });
     }),
 
@@ -302,6 +307,7 @@ export const _MemberFeesStore = signalStore(
       const schedule = store.feeSchedule();
       const categoryLists = store.categoryLists();
       const categoryKey = store.membershipCategoryKey();
+      const rebateReasons = store.rebateReasons();
       const billed = store.billedMemberships();
 
       const confirmed = await confirm(store.alertController, store.i18n.memberFee_generate_confirm(), store.i18n.ok(), store.i18n.cancel(), true);
@@ -328,7 +334,7 @@ export const _MemberFeesStore = signalStore(
 
       const currentUser = store.appStore.currentUser() ?? undefined;
       const saves = members.map((m: MembershipModel) => {
-          const fee = deriveFee(m, schedule, categoryLists, categoryKey, lockerKeys, tenantId, booksId);
+          const fee = deriveFee(m, schedule, categoryLists, categoryKey, lockerKeys, tenantId, booksId, rebateReasons);
           return store.memberFeeService.save(fee, currentUser, false);
       });
       const msg = 'generated ' + members.length + ' member fees for books ' + booksId + '.';
@@ -600,6 +606,7 @@ function deriveFee(
   lockerOwnerKeys: Set<string>,
   tenantId: string,
   booksId: string,
+  rebateReasons: RebateReasonItem[] = [],
 ): MemberFeeModel {
   const fee = new MemberFeeModel(tenantId);
   fee.accountingTenantId = booksId;
@@ -637,7 +644,7 @@ function deriveFee(
   // onto the fee and subtracted it. Without this every regenerated fee would bill the full amount
   // while migrated rows still carried their rebate, and the difference would only surface in the
   // next Rechnungslauf.
-  const rebate = rebatePosition(membership.rebate, membership.rebateReason, fee.positions);
+  const rebate = rebatePosition(membership.rebate, membership.rebateReason, fee.positions, rebateReasons);
   if (rebate) fee.positions.push(rebate);
 
   fee.state = 'initial';

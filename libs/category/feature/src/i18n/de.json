@@ -54,7 +54,11 @@
   "i18n": {
     "label": "I18n Basis",
     "placeholder": "e.g. @subject/org/feature",
-    "helper": "Die Herkunft der Uebersetzungen für die Kategorien-Bezeichnung. Die Angabe wird für die Anzeige der Kategorie-Bezeichnung und auch der Elemente benutzt (falls übersetzt wird)."
+    "helper": "Wo die App die Übersetzungen dieser Kategorie findet, z.B. @relationship/membership/feature. Nur nötig, wenn die Elemente übersetzt werden. Lass das Feld leer, wenn du die Elemente selbst benennst."
+  },
+  "translateItems": {
+    "label": "Elemente übersetzen",
+    "helper": "Ein: Die Namen der Elemente sind Schlüssel, und die App zeigt ihre Übersetzung aus der I18n-Basis an. Aus: Die App zeigt die Namen der Elemente so an, wie sie hier stehen. Lass es aus, wenn du die Elemente selbst benennst."
   },
   "notes": {
     "label": "Notizen",
