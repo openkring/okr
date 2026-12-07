@@ -360,6 +360,14 @@
       "packageScan": {
         "label": "Paket-Schwachstellen (Betreiber)",
         "effect": "Prüft die npm-Pakete der Cloud Functions auf bekannte Sicherheitslücken mit Fix. Kosten: CHF 0"
+      },
+      "reload": {
+        "label": "App neu laden",
+        "effect": "Lädt die App auf diesem Gerät neu, zum Beispiel wenn sie hängt. Du bleibst angemeldet."
+      },
+      "upgrade": {
+        "label": "Update erzwingen",
+        "effect": "Holt die neueste Version der App auf dieses Gerät und startet sie neu. Hilft, wenn das Update von selbst nicht kommt."
       }
     },
     "title": "Administration",
@@ -446,6 +454,10 @@
       "confirmOne": "Die Funktion {name} wird mit OSV.dev geprüft. Kosten: CHF 0 (OSV.dev ist kostenlos).",
       "explanation": "Funktionen: {functions} · Pakete: {packages}. Aufgeführt sind nur Lücken, für die es eine korrigierte Version gibt. Kosten: CHF 0.",
       "unrecorded": "Noch ohne Paketliste (erst nach dem nächsten Functions-Deploy): {names}"
+    },
+    "upgrade": {
+      "current": "Du hast bereits die neueste Version ({version}).",
+      "unknown": "Die neueste Version konnte nicht abgefragt werden. Du hast Version {version}."
     }
   }
 }
