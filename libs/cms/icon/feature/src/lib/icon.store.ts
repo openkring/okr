@@ -117,7 +117,7 @@ export const IconStore = signalStore(
         const downloadUrl = await store.uploadService.uploadFile(file, `${fullPath}.svg`.replace('.svg.svg', '.svg'), '@icon.operation.upload');
         if (!downloadUrl) return;
 
-        const icon = buildIconModel(file, type, fullPath, store.tenantId());
+        const icon = buildIconModel(file, type, fullPath);
         await store.iconService.create(icon, store.currentUser());
         this.reload();
       },
@@ -159,7 +159,6 @@ export const IconStore = signalStore(
       },
 
       async sync(): Promise<void> {
-        const tenantId = store.tenantId();
         const currentUser = store.currentUser();
 
         // Build a set of already-known icons to avoid duplicates
@@ -188,7 +187,6 @@ export const IconStore = signalStore(
                 name,
                 iconSet,
                 item.fullPath,
-                tenantId,
                 metadata.size,
                 updatedDate
               );

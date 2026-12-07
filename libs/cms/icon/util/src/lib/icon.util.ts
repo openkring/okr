@@ -1,6 +1,6 @@
 import { DEFAULT_DATE } from '@okr/shared-constants';
 import { IconModel } from '@okr/shared-models';
-import { addIndexElement } from '@okr/shared-util-core';
+import { addIndexElement, SYSTEM_TENANT } from '@okr/shared-util-core';
 
 /**
  * Build the search index of an icon from its name, type (icon set) and additional search fields.
@@ -31,17 +31,16 @@ export function getIconStoragePath(type: string, name: string): string {
 
 /**
  * Build an IconModel directly from storage metadata (used by the sync operation).
+ * Icons are always stored with tenants ['system'].
  */
 export function buildIconModelFromStorage(
   name: string,
   type: string,
   fullPath: string,
-  tenantId: string,
   sizeBytes: number,
   updatedDate: string
 ): IconModel {
-  const icon = new IconModel(tenantId);
-  icon.tenants = [tenantId];
+  const icon = new IconModel(SYSTEM_TENANT); // icons are shared by every tenant
   icon.name = name;
   icon.type = type;
   icon.fullPath = fullPath;
@@ -53,17 +52,16 @@ export function buildIconModelFromStorage(
 
 /**
  * Build an IconModel from an uploaded SVG file and its storage metadata.
+ * Icons are always stored with tenants ['system'].
  */
 export function buildIconModel(
   file: File,
   type: string,
   fullPath: string,
-  tenantId: string,
   sizeBytes?: number,
   updatedDate?: string
 ): IconModel {
-  const icon = new IconModel(tenantId);
-  icon.tenants = [tenantId];
+  const icon = new IconModel(SYSTEM_TENANT); // icons are shared by every tenant
   icon.name = file.name.replace('.svg', '');
   icon.type = type;
   icon.fullPath = fullPath;

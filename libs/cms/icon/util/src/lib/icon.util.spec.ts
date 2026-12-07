@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IconModel } from '@okr/shared-models';
-import { getIconIndex, getIconIndexInfo } from './icon.util';
+import { buildIconModel, buildIconModelFromStorage, getIconIndex, getIconIndexInfo } from './icon.util';
 
 const icon = (overrides: Partial<IconModel> = {}): IconModel =>
   Object.assign(new IconModel('system'), { name: 'rocket', type: 'icons', ...overrides });
@@ -31,5 +31,16 @@ describe('getIconIndex', () => {
 describe('getIconIndexInfo', () => {
   it('names every index field', () => {
     expect(getIconIndexInfo()).toBe('n:name t:type s:searchFields');
+  });
+});
+
+describe('icon builders', () => {
+  it('buildIconModel always stores the icon under the system tenant', () => {
+    const file = new File(['<svg/>'], 'rocket.svg', { type: 'image/svg+xml' });
+    expect(buildIconModel(file, 'icons', 'logo/icons/rocket').tenants).toEqual(['system']);
+  });
+
+  it('buildIconModelFromStorage always stores the icon under the system tenant', () => {
+    expect(buildIconModelFromStorage('rocket', 'icons', 'logo/icons/rocket.svg', 123, '20261207').tenants).toEqual(['system']);
   });
 });
