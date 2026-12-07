@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { IonAccordionGroup, IonCard, IonCardContent, IonContent, ModalController } from '@ionic/angular';
 
-import { AvatarInfo, CategoryListModel, GroupModelName, MembershipModel, MembershipModelName, PrivacySettings, RoleName, UserModel } from '@okr/shared-models';
+import { AvatarInfo, CategoryListModel, GroupModelName, MembershipModel, MembershipModelName, PrivacySettings, RebateReasonCategoryName, RoleName, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { coerceBoolean, getFullName, hasRole, newAvatarInfo, safeStructuredClone } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
@@ -46,6 +46,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
               [currentUser]="currentUser"
               [locale]="appStore.appConfig().locale"
               [membershipCategories]="currentMcat()"
+              [rebateReasonCategory]="rebateReasonCategory()"
               [allTags]="allTags()"
               [readOnly]="isReadOnly()"
               [priv]="priv()"
@@ -118,6 +119,8 @@ export class MembershipEditModal {
     const org = this.appStore.allOrgs().find(o => o.okey === orgKey);
     return this.appStore.tryGetCategory(org?.membershipCategoryKey ?? 'mcat') ?? this.mcat();
   });
+  // the tenant's own rebate reasons; undefined = the form offers the built-in ones
+  protected rebateReasonCategory = computed(() => this.appStore.tryGetCategory(RebateReasonCategoryName));
   // a group membership carries nothing the user could edit here — the member and the group
   // are both fixed, so the modal is a plain confirmation and the form stays hidden
   protected isGroupMembership = computed(() => (this.formData() ?? this.membership()).orgModelType === GroupModelName);

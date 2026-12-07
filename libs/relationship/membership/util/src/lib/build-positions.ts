@@ -100,8 +100,9 @@ export function applyProRata(p: MemberFeePosition, months: number): MemberFeePos
 }
 
 /**
- * The stored label of a rebate position, per reason. German on purpose: the label becomes the
- * invoice position name and is printed on the invoice as is, so it must be text, not an i18n key.
+ * The built-in label of a rebate position, per reason — the fallback when the tenant's `rebate_reason`
+ * category item carries no `invoiceLabel`. German on purpose: the label becomes the invoice position
+ * name and is printed on the invoice as is, so it must be text, not an i18n key.
  * `custom` and an unknown or empty reason fall back to «Rabatt».
  */
 export const REBATE_REASON_LABELS: Record<string, string> = {
@@ -113,10 +114,27 @@ export const REBATE_REASON_LABELS: Record<string, string> = {
 };
 
 /**
- * The usage of the position a rebate reduces. A `support` rebate waives the skiff rental (the
- * private skiff is lent to the Leistungssport team); every other reason reduces the membership fee.
+ * The built-in usage of the position a rebate reduces — the fallback when the tenant's `rebate_reason`
+ * item carries no `reduces`. A `support` rebate waives the skiff rental (the private skiff is lent to
+ * the Leistungssport team); every other reason reduces the membership fee.
  */
 const REBATE_REDUCES: Record<string, string> = { support: 'boatPlaceRental' };
+
+/** The part of a `rebate_reason` category item that shapes the rebate position. */
+export interface RebateReasonItem { name: string; invoiceLabel?: string; reduces?: string }
+
+/**
+ * The items of the tenant's `rebate_reason` category list among `lists` (any category docs): archived
+ * lists are ignored, a list of the tenant wins over a shared one. [] when the tenant has none — the
+ * built-in labels then apply.
+ */
+export function rebateReasonItems(
+  lists: readonly { name?: string; tenants?: string[]; isArchived?: boolean; items?: RebateReasonItem[] }[], tenantId: string,
+): RebateReasonItem[] {
+  const candidates = lists.filter(l => l.name === 'rebate_reason' && l.isArchived !== true);
+  const list = candidates.find(l => (l.tenants ?? []).includes(tenantId)) ?? candidates[0];
+  return list?.items ?? [];
+}
 
 /**
  * The per-member rebate as a fee position, or `undefined` when there is none. This is NOT a
@@ -128,16 +146,26 @@ const REBATE_REDUCES: Record<string, string> = { support: 'boatPlaceRental' };
  * `REBATE_REDUCES`), falling back to the first position that has an account. Without an account
  * `postMemberFees` skips the whole member (`unbookablePositions`). Kept when the amount is zero
  * but a reason is set — the reason is information the treasurer entered.
+ *
+ * `reasons` are the items of the tenant's `rebate_reason` category list: an item's `invoiceLabel` and
+ * `reduces` win over the built-in tables, so each tenant can define its own reasons. A tenant-defined
+ * reason without an `invoiceLabel` prints its own name (it is written in plain words in the list).
  */
-export function rebatePosition(rebate: number, rebateReason: string, positions: MemberFeePosition[] = []): MemberFeePosition | undefined {
+export function rebatePosition(rebate: number, rebateReason: string, positions: MemberFeePosition[] = [], reasons: RebateReasonItem[] = []): MemberFeePosition | undefined {
   const amount = Number(rebate) || 0;
   const reason = rebateReason === 'none' ? '' : (rebateReason ?? '');
   if (amount === 0 && reason.length === 0) return undefined;
-  const usage = REBATE_REDUCES[reason] ?? 'membershipFee';
+  const item = reason.length > 0 ? reasons.find(r => r.name === reason) : undefined;
+  const usage = nonEmpty(item?.reduces) ?? REBATE_REDUCES[reason] ?? 'membershipFee';
   const withAccount = positions.filter(p => p.type !== 'rebate' && (p.accountKey ?? '').length > 0);
   const target = withAccount.find(p => p.usage === usage) ?? withAccount[0];
-  return { key: 'rebate', usage: 'other', type: 'rebate', label: REBATE_REASON_LABELS[reason] ?? 'Rabatt',
+  return { key: 'rebate', usage: 'other', type: 'rebate', label: nonEmpty(item?.invoiceLabel) ?? REBATE_REASON_LABELS[reason] ?? nonEmpty(item?.name) ?? 'Rabatt',
     amount, accountKey: target?.accountKey ?? '', vatCodeKey: '' };
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  const v = (value ?? '').trim();
+  return v.length > 0 ? v : undefined;
 }
 
 /** Σ of every non-rebate position minus Σ of every rebate position. */

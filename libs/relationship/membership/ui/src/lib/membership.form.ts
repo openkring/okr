@@ -137,7 +137,7 @@ import { AvatarPipe } from '@okr/avatar-ui';
                         <okr-number-input [i18n]="rebateI18n()" [value]="rebate()" (valueChange)="onFieldChange('rebate', $event)" [maxLength]=6 [readOnly]="isReadOnly()" />
                       </ion-col>
                       <ion-col size="12" size-md="6">
-                        <okr-string-select [i18n]="rebateReasonI18n()" [selectedString]="rebateReason()" (selectedStringChange)="onFieldChange('rebateReason', $event)" [readOnly]="readOnly()" [stringList]="rebateReasons" [labels]="rebateReasonLabels()" />
+                        <okr-string-select [i18n]="rebateReasonI18n()" [selectedString]="rebateReason()" (selectedStringChange)="onFieldChange('rebateReason', $event)" [readOnly]="readOnly()" [stringList]="rebateReasons()" [labels]="rebateReasonLabels()" />
                       </ion-col>
                     }
                   </ion-row>
@@ -236,6 +236,8 @@ export class MembershipForm {
   // optional: a group membership has no category list, and not every tenant uses the
   // shared 'mcat' definition — the form then simply shows no category picker
   public membershipCategories = input<CategoryListModel | undefined>();
+  /** the tenant's `rebate_reason` list; undefined = the built-in reasons (REBATE_REASON_VALUES) */
+  public rebateReasonCategory = input<CategoryListModel | undefined>();
   public readonly allTags = input.required<string>();
   public readonly priv = input.required<PrivacySettings>();
   /** an already translated hint above the category picker, e.g. the category proposed by an application */
@@ -306,10 +308,19 @@ export class MembershipForm {
   // passing constants to template
   protected bexioMask = BexioIdMask;
   protected endFutureDate = END_FUTURE_DATE_STR;
-  protected rebateReasons = REBATE_REASON_VALUES;
+  // The tenant's own reasons when it has a `rebate_reason` list, else the built-in ones. A built-in
+  // name keeps its translated label; a tenant-defined name is shown as it is written in the list.
+  protected rebateReasons = computed<string[]>(() => {
+    const items = this.rebateReasonCategory()?.items ?? [];
+    return items.length > 0 ? items.map(item => item.name) : [...REBATE_REASON_VALUES];
+  });
   protected rebateReasonLabels = computed(() => {
     const i = this.i18n();
-    return [i.rebate_reasons_edu(), i.rebate_reasons_family(), i.rebate_reasons_custom(), i.rebate_reasons_hardship(), i.rebate_reasons_support()];
+    const builtIn: Record<string, string> = {
+      edu: i.rebate_reasons_edu(), family: i.rebate_reasons_family(), custom: i.rebate_reasons_custom(),
+      hardship: i.rebate_reasons_hardship(), support: i.rebate_reasons_support(),
+    };
+    return this.rebateReasons().map(name => builtIn[name] ?? name);
   });
 
   constructor() {

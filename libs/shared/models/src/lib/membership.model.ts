@@ -64,7 +64,11 @@ export class MembershipModel implements OkrModel, SearchableModel, TaggedModel {
   public sortOrder?: number;
 
   public rebate = 0;
-  public rebateReason: REBATE_REASON = 'none';
+  /**
+   * The name of an item of the tenant's `rebate_reason` category list (RebateReasonCategoryName), or
+   * 'none'. Tenants without such a list fall back to REBATE_REASON_VALUES (the scs reasons).
+   */
+  public rebateReason = 'none';
 
   /**
    * Nur Pinnwand-Mitgliedschaften: die Person hat die Pinnwand selbst verlassen. Steht auf
@@ -81,5 +85,8 @@ export class MembershipModel implements OkrModel, SearchableModel, TaggedModel {
 export const MembershipCollection = 'memberships';
 export const MembershipModelName = 'membership';
 
+/** The built-in rebate reasons: the fallback when a tenant has no `rebate_reason` category list. */
 export type REBATE_REASON = 'edu' | 'family' | 'custom' | 'hardship' | 'support' | 'none';
 export const REBATE_REASON_VALUES = ['edu', 'family', 'custom', 'hardship', 'support'] as const satisfies REBATE_REASON[];
+/** The per-tenant category list of rebate reasons; its item names are stored in MembershipModel.rebateReason. */
+export const RebateReasonCategoryName = 'rebate_reason';

@@ -44,6 +44,10 @@ export class CategoryItemModel {
   // household_type only (spec 1.168 §5.1): fixed fee cap in CHF; unset = no cap
   feeCap?: number;
   feeCapOnlyMembershipFee?: boolean; // default on: cap limited to the yearly membership fee; off = whole invoice total
+  // rebate_reason only: the invoice position name of the rebate (printed as is); unset = the built-in label or «Rabatt»
+  invoiceLabel?: string;
+  // rebate_reason only: the usage of the fee position the rebate reduces (e.g. 'boatPlaceRental'); unset = 'membershipFee'
+  reduces?: string;
 
   constructor(name: string, icon: string, abbreviation?: string, state?: string, price?: number, currency?: string, periodicity?: string) {
     this.name = name;
