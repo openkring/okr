@@ -22,3 +22,4 @@ export * from './lib/public-album.page';
 export * from './lib/video.page';
 export * from './lib/page-integrity';
 export * from './lib/hosting-domains';
+export * from './lib/page-routes.loader';

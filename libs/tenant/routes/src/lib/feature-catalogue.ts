@@ -3,6 +3,7 @@ import type { Route } from '@angular/router';
 import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
 import { loadVideoCallLinkPage } from '@okr/video-feature';
 import { loadMenuList } from '@okr/cms-menu-feature';
+import { loadAlbumPage, loadPageDispatcher, loadPageIntegrity, loadPageList, loadPublicAlbumPage, loadVideoPage } from '@okr/cms-page-feature';
 import { AppStore } from '@okr/shared-feature';
 import { memberFeesRedirectGuard } from './member-fees-redirect';
 import { userEditRedirect } from './user-edit-redirect';
@@ -302,7 +303,7 @@ const cms: BlockRoutes = {
           // every tenant. PageDispatcher resolves the @TID@ placeholder, same as it does
           // for section keys.
           path: 'news',
-          loadComponent: () => import('@okr/cms-page-feature').then(m => m.PageDispatcher),
+          loadComponent: loadPageDispatcher,
           data: { id: 'news_@TID@', showMenu: false },
         },
         {
@@ -316,17 +317,17 @@ const cms: BlockRoutes = {
           // directly at all. The function applies the publication gate (`-public` key suffix
           // AND `public` tag), so no guard here can be the thing that protects the data.
           path: 'album/:id',
-          loadComponent: () => import('@okr/cms-page-feature').then(m => m.PublicAlbumPage),
+          loadComponent: loadPublicAlbumPage,
           data: { color: 'secondary' },
         },
         {
           path: ':id/:contextMenuName',
-          loadComponent: () => import('@okr/cms-page-feature').then(m => m.PageDispatcher),
+          loadComponent: loadPageDispatcher,
           data: { color: 'secondary' },
         },
         {
           path: ':id',
-          loadComponent: () => import('@okr/cms-page-feature').then(m => m.PageDispatcher),
+          loadComponent: loadPageDispatcher,
           data: { color: 'secondary' },
         },
       ],
@@ -356,12 +357,12 @@ const cms: BlockRoutes = {
         },
         {
           path: ':id/:contextMenuName',
-          loadComponent: () => import('@okr/cms-page-feature').then(m => m.PageDispatcher),
+          loadComponent: loadPageDispatcher,
           data: { color: 'secondary' },
         },
         {
           path: ':id',
-          loadComponent: () => import('@okr/cms-page-feature').then(m => m.PageDispatcher),
+          loadComponent: loadPageDispatcher,
           data: { color: 'secondary' },
         },
       ],
@@ -380,12 +381,12 @@ const cms: BlockRoutes = {
       children: [
         {
           path: ':id/:contextMenuName',
-          loadComponent: () => import('@okr/cms-page-feature').then(m => m.AlbumPage),
+          loadComponent: loadAlbumPage,
           data: { color: 'secondary' },
         },
         {
           path: ':id',
-          loadComponent: () => import('@okr/cms-page-feature').then(m => m.AlbumPage),
+          loadComponent: loadAlbumPage,
           data: { color: 'secondary' },
         },
       ],
@@ -397,7 +398,7 @@ const cms: BlockRoutes = {
       // access), and every refusal renders the same neutral "not available" text.
       path: 'video/:docKey',
       canActivate: [isAuthenticatedGuard],
-      loadComponent: () => import('@okr/cms-page-feature').then(m => m.VideoPage),
+      loadComponent: loadVideoPage,
     },
     {
       path: 'page',
@@ -405,7 +406,7 @@ const cms: BlockRoutes = {
       children: [
         // Content integrity (moved from AOC, spec 1.101 phase 2). BEFORE `:listId/:contextMenuName`,
         // which would otherwise swallow `integrity` as a listId.
-        { path: 'integrity', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/cms-page-feature').then(m => m.PageIntegrity) },
+        { path: 'integrity', canActivate: [isContentAdminGuard()], loadComponent: loadPageIntegrity },
         // ACCESS REDUCED by owner ruling R-6, 2026-08-05 — this is not a tidy-up. The route now
         // matches the `page-all` menu doc's `roleNeeded: contentAdmin`, and a `privileged`-only
         // user LOSES access to the page editor they can open today: `privileged` and
@@ -413,7 +414,7 @@ const cms: BlockRoutes = {
         // `[<role>, 'admin']`), so this swap admits contentAdmins and excludes privileged. The
         // owner was offered a union guard that would have kept both and chose the swap
         // deliberately: privileged was never meant to do CMS work.
-        { path: ':listId/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/cms-page-feature').then(m => m.PageList) },
+        { path: ':listId/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: loadPageList },
       ],
     },
     {
