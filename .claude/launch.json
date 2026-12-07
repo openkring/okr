@@ -90,6 +90,15 @@
         "bka-app"
       ],
       "port": 4203
+    },
+    {
+      "name": "sc7-app",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "unset NX_WORKSPACE_ROOT_PATH; pnpm exec nx serve sc7-app --port 4208"
+      ],
+      "port": 4208
     }
   ]
 }

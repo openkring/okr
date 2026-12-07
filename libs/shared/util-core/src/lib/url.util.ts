@@ -10,6 +10,7 @@ export const ALLOWED_EMBED_HOSTS: readonly string[] = [
   'player.vimeo.com', 'vimeo.com',
   'www.openstreetmap.org', 'openstreetmap.org',
   'live.andermatt-sedrun-disentis.ch', // sc7 Ski Dashboard
+  'www.siscontrol.ch', // sc7 Loipenbericht (SisControl map + trail report)
 ];
 
 /**
