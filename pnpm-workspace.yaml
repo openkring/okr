@@ -46,6 +46,7 @@ allowBuilds:
   protobufjs: true
   puppeteer: true
   re2: true
+  tesseract.js: false
   unrs-resolver: true
 
 onlyBuiltDependencies:
