@@ -360,6 +360,14 @@
       "packageScan": {
         "label": "Package vulnerabilities (operator)",
         "effect": "Checks the npm packages of the Cloud Functions for known security holes that have a fix. Cost: CHF 0"
+      },
+      "reload": {
+        "label": "Reload app",
+        "effect": "Reloads the app on this device, for example when it hangs. You stay signed in."
+      },
+      "upgrade": {
+        "label": "Force update",
+        "effect": "Gets the latest version of the app onto this device and restarts it. Helps when the update does not arrive by itself."
       }
     },
     "title": "Administration",
@@ -446,6 +454,10 @@
       "confirmOne": "The function {name} will be checked with OSV.dev. Cost: CHF 0 (OSV.dev is free).",
       "explanation": "Functions: {functions} · Packages: {packages}. Only holes that have a fixed version are listed. Cost: CHF 0.",
       "unrecorded": "Not yet with a package list (only after the next functions deploy): {names}"
+    },
+    "upgrade": {
+      "current": "You already have the latest version ({version}).",
+      "unknown": "The latest version could not be checked. You have version {version}."
     }
   }
 }

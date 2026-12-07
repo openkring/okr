@@ -366,6 +366,60 @@ export class VersionCheckService {
   }
 
   /**
+   * Upgrade on request (the AOC «Update erzwingen» card): ask the service worker for the live
+   * deploy now (unthrottled), activate whatever it has, and reload. When the worker reports nothing
+   * new although Hosting serves a different build — a worker stuck on an old manifest, as seen on a
+   * tablet PWA launched from another app — drop the ngsw registration and its caches so the reload
+   * comes from the network. No loop guard: a person asked for it.
+   *
+   * @returns `reloading: true` when a reload started; otherwise this build is current (or the live
+   * version could not be read), with the live version as far as it is known.
+   */
+  public async upgradeNow(): Promise<{ reloading: boolean; liveVersion?: string }> {
+    const liveVersion = await this.fetchLiveVersion();
+    if (this.swUpdate.isEnabled) {
+      try {
+        this.lastCheckAt = Date.now();
+        await this.swUpdate.checkForUpdate();
+        // activates a version downloaded by this check or by an earlier one the user postponed
+        if (await this.swUpdate.activateUpdate()) {
+          this.reloadPage();
+          return { reloading: true, liveVersion };
+        }
+      } catch (error) {
+        console.error('VersionCheckService: upgradeNow could not update through the service worker:', error);
+      }
+    }
+    if (liveVersion && liveVersion !== this.currentVersion) {
+      await this.resetServiceWorker();
+      this.reloadPage();
+      return { reloading: true, liveVersion };
+    }
+    return { reloading: false, liveVersion };
+  }
+
+  /**
+   * Unregister the Angular service worker and delete its caches. Only `ngsw-worker.js`: the FCM
+   * worker (`firebase-messaging-sw.js`) keeps push working. The next load registers ngsw again.
+   */
+  protected async resetServiceWorker(): Promise<void> {
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        const ngsw = registrations.filter(r =>
+          [r.active, r.waiting, r.installing].some(w => w?.scriptURL.includes('ngsw-worker.js')));
+        await Promise.all(ngsw.map(r => r.unregister()));
+      }
+      if (typeof caches !== 'undefined') {
+        const names = await caches.keys();
+        await Promise.all(names.filter(n => n.startsWith('ngsw:')).map(n => caches.delete(n)));
+      }
+    } catch (error) {
+      console.error('VersionCheckService: could not reset the service worker:', error);
+    }
+  }
+
+  /**
    * Recover from an unrecoverable service-worker state by reloading once.
    * A sessionStorage timestamp guards against a reload loop in case the state
    * persists across reloads (e.g. server unreachable).

@@ -321,6 +321,56 @@ describe('VersionCheckService unrecoverable-state handling', () => {
       expect(reloadSpy).not.toHaveBeenCalled();
     });
   });
+
+  // The AOC «Update erzwingen» card: a person asks, so no throttle and no loop guard.
+  describe('upgradeNow', () => {
+    const serveManifest = (version: string) =>
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: () => Promise.resolve({ appData: { version } }) } as Response);
+    const spyReset = (service: VersionCheckService) => vi
+      .spyOn(service as unknown as { resetServiceWorker(): Promise<void> }, 'resetServiceWorker')
+      .mockResolvedValue(undefined);
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('activates the version the service worker has and reloads', async () => {
+      serveManifest('999.0.0');
+      const { service, reloadSpy } = makeService();
+      const reset = spyReset(service);
+      await expect(service.upgradeNow()).resolves.toEqual({ reloading: true, liveVersion: '999.0.0' });
+      expect(mockSwUpdate.checkForUpdate).toHaveBeenCalled();
+      expect(reset).not.toHaveBeenCalled();
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('resets a stuck service worker when the live build differs but nothing activates', async () => {
+      serveManifest('999.0.0');
+      mockSwUpdate.activateUpdate.mockResolvedValue(false);
+      const { service, reloadSpy } = makeService();
+      const reset = spyReset(service);
+      await expect(service.upgradeNow()).resolves.toEqual({ reloading: true, liveVersion: '999.0.0' });
+      expect(reset).toHaveBeenCalledTimes(1);
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when this build is the live one', async () => {
+      serveManifest(CURRENT_APP_VERSION);
+      mockSwUpdate.activateUpdate.mockResolvedValue(false);
+      const { service, reloadSpy } = makeService();
+      const reset = spyReset(service);
+      await expect(service.upgradeNow()).resolves.toEqual({ reloading: false, liveVersion: CURRENT_APP_VERSION });
+      expect(reset).not.toHaveBeenCalled();
+      expect(reloadSpy).not.toHaveBeenCalled();
+    });
+
+    it('ignores the loop guard of automatic reloads', async () => {
+      serveManifest('999.0.0');
+      sessionStorage.setItem(UNRECOVERABLE_RELOAD_KEY, String(Date.now()));
+      const { service, reloadSpy } = makeService();
+      spyReset(service);
+      await service.upgradeNow();
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+  });
   // Spec 1.194: store builds never see the service worker, so they read the `native` floor instead.
   describe('native force-update', () => {
     type Alert = { present: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn>; onDidDismiss: ReturnType<typeof vi.fn> };

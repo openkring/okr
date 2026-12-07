@@ -87,6 +87,9 @@ export const AOC_AREAS: readonly AocCard[] = [
   card('uhuModeration', 'ops', 'report', { route: '/private/uhu/moderation' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
   // spec 1.199: the npm packages of the Cloud Functions against OSV.dev, operator only
   card('packageScan', 'ops', 'check', { operation: 'packageScan' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
+  // on this device only: a stuck tablet PWA (launched from another app) can be moved by hand
+  card('reload', 'ops', 'operation', { operation: 'reload' }, 'aoc'),
+  card('upgrade', 'ops', 'operation', { operation: 'upgrade' }, 'aoc'),
   card('escalations', 'ops', 'report', { route: '/ticket/all' }, 'business', { tenants: [KRING_TENANT_ID] }),
   card('features', 'config', 'operation', { route: '/tenant/features' }, 'aoc'),
   card('settings', 'config', 'operation', { route: '/tenant/settings' }, 'aoc'),

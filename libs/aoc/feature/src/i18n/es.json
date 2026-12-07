@@ -360,6 +360,14 @@
       "packageScan": {
         "label": "Vulnerabilidades de paquetes (operador)",
         "effect": "Comprueba los paquetes npm de las Cloud Functions en busca de fallos de seguridad conocidos que tienen corrección. Coste: CHF 0"
+      },
+      "reload": {
+        "label": "Recargar la app",
+        "effect": "Recarga la app en este dispositivo, por ejemplo cuando se queda colgada. Sigues con la sesión iniciada."
+      },
+      "upgrade": {
+        "label": "Forzar actualización",
+        "effect": "Descarga la última versión de la app en este dispositivo y la reinicia. Ayuda cuando la actualización no llega por sí sola."
       }
     },
     "title": "Administración",
@@ -446,6 +454,10 @@
       "confirmOne": "La función {name} se comprobará con OSV.dev. Coste: CHF 0 (OSV.dev es gratuito).",
       "explanation": "Funciones: {functions} · Paquetes: {packages}. Solo se listan los fallos para los que existe una versión corregida. Coste: CHF 0.",
       "unrecorded": "Aún sin lista de paquetes (solo tras el próximo despliegue de las funciones): {names}"
+    },
+    "upgrade": {
+      "current": "Ya tienes la última versión ({version}).",
+      "unknown": "No se pudo consultar la última versión. Tienes la versión {version}."
     }
   }
 }

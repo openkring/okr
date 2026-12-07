@@ -16,7 +16,7 @@ import { ActivityCollection, ActivityModel, AddressCollection, AddressModel, Okr
   WorkrelCollection, TaskModel, ResourceModel, ResourceCollection, TransferModel, UserModel, WorkrelModel, GroupModel, CategoryModel,
   CategoryListModel, DbQuery, ResponsibilityModel, ResponsibilityCollection, IconModel, IconCollection, isMarketplaceItem } from '@okr/shared-models';
 import { fill, getCategoryIndex, getFullName, getSystemQuery, hasRole, logToFindings, ReportFinding } from '@okr/shared-util-core';
-import { resourceParams, showToast } from '@okr/shared-util-angular';
+import { resourceParams, showToast, VersionCheckService } from '@okr/shared-util-angular';
 import { openReport } from '@okr/shared-ui';
 import { CookieBannerSettingsModal, FunctionPickModal } from '@okr/aoc-ui';
 import { activeFirebaseApp } from '@okr/shared-config';
@@ -76,6 +76,7 @@ export const AocHubStore = signalStore(
     alertController: inject(AlertController),
     toastController: inject(ToastController),
     i18nService: inject(I18nService),
+    versionCheck: inject(VersionCheckService),
   })),
   withProps(store => ({
     i18n: store.i18nService.translateAll(AOC_HUB_I18N_KEYS),
@@ -283,12 +284,31 @@ export const AocHubStore = signalStore(
             case 'iban': return await this.listIban();
             case 'privacy': return await this.editCookieBanner();
             case 'packageScan': return await this.scanPackages();
+            case 'reload': return this.reloadApp();
+            case 'upgrade': return await this.upgradeApp();
             default:
               console.warn(`AocHubStore.run: unknown operation ${operationId}`);
           }
         } finally {
           patchState(store, { running: undefined });
         }
+      },
+
+      /** «App neu laden»: this device only, nothing is logged (no data changes). */
+      reloadApp(): void {
+        window.location.reload();
+      },
+
+      /**
+       * «Update erzwingen»: this device only. Reloads onto the live build when there is a newer one;
+       * otherwise says which version this device runs.
+       */
+      async upgradeApp(): Promise<void> {
+        const { reloading, liveVersion } = await store.versionCheck.upgradeNow();
+        if (reloading) return;
+        const version = store.versionCheck.getCurrentVersion();
+        await showToast(store.toastController,
+          fill(liveVersion ? store.i18n.upgrade_current() : store.i18n.upgrade_unknown(), { version }));
       },
 
       /** Paket-Schwachstellen (spec 1.199): all functions or one, checked against OSV.dev by the callable. */
