@@ -54,7 +54,11 @@
   "i18n": {
     "label": "Base I18n",
     "placeholder": "e.g. @subject/org/feature",
-    "helper": "L'origine des traductions pour la désignation de la catégorie. Cette information est utilisée pour l'affichage de la désignation de la catégorie ainsi que des éléments (si traduits)."
+    "helper": "Où l'app trouve les traductions de cette catégorie, p. ex. @relationship/membership/feature. Nécessaire seulement si les éléments sont traduits. Laisse le champ vide si tu nommes toi-même les éléments."
+  },
+  "translateItems": {
+    "label": "Traduire les éléments",
+    "helper": "Activé : les noms des éléments sont des clés, et l'app affiche leur traduction depuis la base I18n. Désactivé : l'app affiche les noms tels qu'ils sont écrits ici. Laisse-le désactivé si tu nommes toi-même les éléments."
   },
   "notes": {
     "label": "Notes",

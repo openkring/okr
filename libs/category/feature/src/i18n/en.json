@@ -54,7 +54,11 @@
   "i18n": {
     "label": "I18n base",
     "placeholder": "e.g. @subject/org/feature",
-    "helper": "The origin of the translations for the category name. This information is used to display the category name and also the items (if translated)."
+    "helper": "Where the app finds the translations of this category, e.g. @relationship/membership/feature. Only needed when the items are translated. Leave it empty when you name the items yourself."
+  },
+  "translateItems": {
+    "label": "Translate items",
+    "helper": "On: the item names are keys, and the app shows their translation from the i18n base. Off: the app shows the item names exactly as written here. Leave it off when you name the items yourself."
   },
   "notes": {
     "label": "Notes",

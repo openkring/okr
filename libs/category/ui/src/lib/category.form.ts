@@ -188,8 +188,8 @@ export class CategoryListForm {
 
   protected translateItemsI18n = computed(() => ({
     name: 'translateItems',
-    label: this.i18n().items_label(),
-    helper: this.i18n().items_description()
+    label: this.i18n().translateItems_label(),
+    helper: this.i18n().translateItems_helper()
   } as CheckboxI18n));
 
   /******************************* actions *************************************** */
