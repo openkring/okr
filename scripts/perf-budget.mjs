@@ -1,4 +1,5 @@
 // scripts/perf-budget.mjs — release gate for the dashboard's static JS closure (spec 1.49, T1.5).
+// The closure roots (main + PageDispatcher chunk + dashboard) live in scripts/lib/bundle-roots.mjs.
 //   node scripts/perf-budget.mjs scs-app          # compare against perf-budget.json, exit 1 on > +5 %
 //   node scripts/perf-budget.mjs scs-app --write  # store the current value as the new baseline
 // Why gzip of the static closure: it is the CI-computable proxy for "transfer KB before LCP",

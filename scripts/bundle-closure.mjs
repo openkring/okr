@@ -3,7 +3,8 @@
 //   node scripts/bundle-closure.mjs dist/apps/<app>/browser [--json] [probe …]
 //   e.g. node scripts/bundle-closure.mjs dist/apps/scs-app/browser echarts @fullcalendar prosemirror matrix-js-sdk
 //
-// Walks the STATIC import graph from main-*.js and dashboard.page-*.js. esbuild emits three
+// Walks the STATIC import graph from main-*.js, dashboard.page-*.js and the PageDispatcher chunk
+// that import()s the dashboard (it always loads first — see scripts/lib/bundle-roots.mjs). esbuild emits three
 // static forms — `from"./x.js"`, side-effect `import"./x.js"`, and `export*from"./x.js"` —
 // and one dynamic form, `import("./x.js")`, which is NOT an edge. The previous version
 // followed only the first form and therefore reported echarts/FullCalendar as absent while
@@ -14,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { closureRoots } from './lib/bundle-roots.mjs';
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -21,13 +23,9 @@ const json = args.includes('--json');
 const probes = args.slice(1).filter(a => a !== '--json');
 if (!dir || !fs.existsSync(dir)) { console.error('usage: node scripts/bundle-closure.mjs <dist/apps/<app>/browser> [--json] [probe …]'); process.exit(2); }
 
-const roots = fs.readdirSync(dir).filter(f => /^(main-|dashboard\.page-).*\.js$/.test(f));
-if (!roots.some(f => /^dashboard\.page-/.test(f))) {
-  console.error('bundle-closure: no dashboard.page-*.js root found in ' + dir + ' — the closure would silently shrink; refusing.');
-  process.exit(2);
-}
-if (!roots.some(f => /^main-/.test(f))) {
-  console.error('bundle-closure: no main-*.js root found in ' + dir + ' — the closure would silently shrink; refusing.');
+const { roots, error } = closureRoots(dir);
+if (error) {
+  console.error(`bundle-closure: ${error} in ${dir} — the closure would silently shrink; refusing.`);
   process.exit(2);
 }
 // static edges only: `from"./x.js"`, `import"./x.js"`, `export*from"./x.js"` (single or double quotes)

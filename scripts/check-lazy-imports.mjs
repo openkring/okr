@@ -11,17 +11,18 @@
  * the menu list sat in every app's main bundle that way.
  *
  * This reads the BUILT app (dist/apps/<app>/browser, its .js.map files): it takes the static closure of
- * main-*.js and dashboard.page-*.js (the same walk as scripts/bundle-closure.mjs), then, for every named
+ * main-*.js, dashboard.page-*.js and the PageDispatcher chunk (scripts/lib/bundle-roots.mjs; the same walk as scripts/bundle-closure.mjs), then, for every named
  * dynamic import in libs/** and apps/<app>/src/**, looks up the file that defines the imported class or
  * function. If that file is in the static closure, it is a finding: give the lib a loader function with a
  * relative import (see auth-pages.loader.ts) and call the loader instead.
  *
  * Exit 1 on a finding (0 with --warn). Run after the production build; the release runs it in postbuild.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { closureRoots } from './lib/bundle-roots.mjs';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -39,9 +40,9 @@ if (!existsSync(dir)) {
 
 // 1. the static closure (static edges only: from"./x.js", import"./x.js", export*from"./x.js")
 const EDGE = /(?:from|import|export\s*\*\s*from)\s*["'](\.\/[^"']+\.js)["']/g;
-const roots = readdirSync(dir).filter((f) => /^(main-|dashboard\.page-).*\.js$/.test(f));
-if (!roots.some((f) => f.startsWith('main-'))) {
-  console.error(`check-lazy-imports: no main-*.js in ${dir} — refusing`);
+const { roots, error } = closureRoots(dir);
+if (error) {
+  console.error(`check-lazy-imports: ${error} in ${dir} — refusing`);
   process.exit(warnOnly ? 0 : 2);
 }
 const closure = new Set();

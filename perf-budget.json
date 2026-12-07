@@ -1,52 +1,52 @@
 {
   "scs-app": {
-    "dashboardClosureGzipBytes": 1250306,
-    "chunks": 238,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1288889,
+    "chunks": 242,
+    "updated": "2026-12-07"
   },
   "p13-app": {
-    "dashboardClosureGzipBytes": 1247616,
-    "chunks": 238,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1286396,
+    "chunks": 242,
+    "updated": "2026-12-07"
   },
   "kring-app": {
-    "dashboardClosureGzipBytes": 1251918,
-    "chunks": 238,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1290689,
+    "chunks": 242,
+    "updated": "2026-12-07"
   },
   "okr-app": {
-    "dashboardClosureGzipBytes": 1247574,
-    "chunks": 238,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1286240,
+    "chunks": 242,
+    "updated": "2026-12-07"
   },
   "bka-app": {
-    "dashboardClosureGzipBytes": 1334046,
-    "chunks": 248,
+    "dashboardClosureGzipBytes": 1286337,
+    "chunks": 242,
     "updated": "2026-12-07"
   },
   "bkg-app": {
-    "dashboardClosureGzipBytes": 1247886,
-    "chunks": 238,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1286475,
+    "chunks": 242,
+    "updated": "2026-12-07"
   },
   "kwa-app": {
-    "dashboardClosureGzipBytes": 1248128,
-    "chunks": 238,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1286830,
+    "chunks": 242,
+    "updated": "2026-12-07"
   },
   "elab-app": {
-    "dashboardClosureGzipBytes": 1248039,
-    "chunks": 238,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1286651,
+    "chunks": 242,
+    "updated": "2026-12-07"
   },
   "sc7-app": {
-    "dashboardClosureGzipBytes": 1247015,
-    "chunks": 237,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1285435,
+    "chunks": 241,
+    "updated": "2026-12-07"
   },
   "la21staefa-app": {
-    "dashboardClosureGzipBytes": 1246894,
-    "chunks": 237,
-    "updated": "2026-11-29"
+    "dashboardClosureGzipBytes": 1285532,
+    "chunks": 241,
+    "updated": "2026-12-07"
   }
 }
