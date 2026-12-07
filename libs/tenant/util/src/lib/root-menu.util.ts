@@ -77,6 +77,11 @@ export function nestedMenuKeys(rootKey: string, existing: Map<string, MenuItemMo
  */
 export const ROOT_MENU_TAIL_KEYS: readonly string[] = ['version'];
 
+/** A live (not archived) menu row shared with `tenantId`. */
+function isTenantRow(row: MenuItemModel | undefined, tenantId: string): boolean {
+  return !!row && !row.isArchived && (row.tenants ?? []).includes(tenantId);
+}
+
 /** `keys` with every `ROOT_MENU_TAIL_KEYS` entry moved to the end, in tail order. */
 export function withTailKeysLast(keys: string[]): string[] {
   const body = keys.filter(k => !ROOT_MENU_TAIL_KEYS.includes(k));
@@ -136,8 +141,15 @@ export function planRootMenuOp(
   // too would only duplicate the row. See `nestedMenuKeys`.
   const nested = nestedMenuKeys(key, existing);
   const missing = wantedAdds.filter(k => !current.includes(k) && !nested.has(k));
+  // A tail row the tenant already holds but its root never listed is attached on ANY save,
+  // not only when its block is planned: `cms` (which owns `version`) is a core block seeded
+  // once, so a root created before the tail rule (sc7, 2026-11-17) would otherwise never
+  // get the release row. Only a live row shared with this tenant qualifies — attaching a
+  // name the tenant cannot read would render as a dangling «Missing: version».
+  const tailAdds = ROOT_MENU_TAIL_KEYS.filter(k =>
+    !current.includes(k) && !missing.includes(k) && !nested.has(k) && isTenantRow(existing.get(k), tenantId));
 
-  const next = withTailKeysLast([...current, ...missing]);
+  const next = withTailKeysLast([...current, ...missing, ...tailAdds]);
   if (next.length === current.length && next.every((k, i) => k === current[i])) return undefined; // nothing to write
 
   const fields: Partial<MenuItemModel> = { menuItems: next };

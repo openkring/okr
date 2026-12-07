@@ -67,4 +67,44 @@ describe('the version row always closes the main menu', () => {
   it('writes nothing when version is already last', () => {
     expect(planRootMenuOp('scs', root(['help', 'version']), ['help', 'version'])).toBeUndefined();
   });
+
+  describe('a root that never listed version (sc7)', () => {
+    const versionRow = (tenants: string[], isArchived = false) => ({
+      okey: 'version', name: 'version', tenants, menuItems: [], isArchived,
+    } as unknown as MenuItemModel);
+
+    it('attaches the shared version row on an unrelated save', () => {
+      const existing = root(['help']);
+      existing.set('version', versionRow(['scs']));
+      const op = planRootMenuOp('scs', existing, ['calevent-all']);
+      expect(op?.fields.menuItems).toEqual(['help', 'calevent-all', 'version']);
+    });
+
+    it('attaches it even when nothing else is added', () => {
+      const existing = root(['help']);
+      existing.set('version', versionRow(['scs']));
+      expect(planRootMenuOp('scs', existing, [])?.fields.menuItems).toEqual(['help', 'version']);
+    });
+
+    it('leaves the root alone when the row is not shared with the tenant', () => {
+      const existing = root(['help']);
+      existing.set('version', versionRow(['kwa']));
+      expect(planRootMenuOp('scs', existing, [])).toBeUndefined();
+    });
+
+    it('leaves the root alone when the row is archived', () => {
+      const existing = root(['help']);
+      existing.set('version', versionRow(['scs'], true));
+      expect(planRootMenuOp('scs', existing, [])).toBeUndefined();
+    });
+
+    it('does not duplicate a version row nested under a parent', () => {
+      const existing = root(['misc-menu']);
+      existing.set('misc-menu', {
+        okey: 'misc-menu', name: 'misc-menu', tenants: ['scs'], menuItems: ['version'], isArchived: false,
+      } as unknown as MenuItemModel);
+      existing.set('version', versionRow(['scs']));
+      expect(planRootMenuOp('scs', existing, [])).toBeUndefined();
+    });
+  });
 });
