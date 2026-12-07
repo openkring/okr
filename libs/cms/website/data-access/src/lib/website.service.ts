@@ -64,17 +64,18 @@ export class WebsiteService {
   /**
    * Save an edited navigation tree. Bumps `draftChangedAt` in the same write so the site shows as
    * "changed since last publish". The caller's `site` object is not mutated.
+   * @returns the document key, or undefined when the write failed (`updateModel` toasts it and does not throw)
    */
   public async saveTree(
     site: WebsiteModel,
     patch: Pick<WebsiteModel, 'nav'> & Partial<Pick<WebsiteModel, 'footer' | 'homePageKey'>>,
     currentUser?: UserModel
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     // updateModel merges: leaving the server-owned fields out keeps their stored values, so a stale `site`
     // cannot overwrite a newer publish stamp (and firestore.rules refuses client changes to them anyway).
     const next = { ...site, ...patch, draftChangedAt: new Date().toISOString() } as Partial<WebsiteModel>;
     for (const key of WEBSITE_SERVER_FIELDS) delete next[key];
-    await this.firestoreService.updateModel<WebsiteModel>(
+    return await this.firestoreService.updateModel<WebsiteModel>(
       WebsiteCollection, next as WebsiteModel, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
   }
 

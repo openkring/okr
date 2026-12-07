@@ -19,7 +19,12 @@
   "include": ["src/**/*", "**/*.spec.ts", "**/*.test.ts"],
   "exclude": ["dist/**/*"],
   "references": [
-    { "path": "../../website/data-access/tsconfig.lib.json" }, { "path": "../../website/util/tsconfig.lib.json" },
+    {
+      "path": "../../website/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../website/util/tsconfig.lib.json"
+    },
     {
       "path": "../../../shared/models/tsconfig.lib.json"
     },

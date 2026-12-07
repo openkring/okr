@@ -37,6 +37,17 @@ describe('appParentOptions', () => {
     expect(appParentOptions(items[0], items, label).map(o => o.id)).toEqual(['main_scs', 'sub1']);
   });
 
+  it('skips a sub the include predicate refuses, with its subtree, and keeps a deactivated one', () => {
+    const items = [
+      item('main_scs', 'main', ['books', 'draft']),
+      item('books', 'sub', ['ledger']),
+      item('ledger', 'sub'),
+      item('draft', 'sub', [], { isDisabled: true }),
+    ];
+    const include = (i: MenuItemModel): boolean => i.name !== 'books';
+    expect(appParentOptions(items[0], items, label, include).map(o => o.id)).toEqual(['main_scs', 'draft']);
+  });
+
   it('stops at a cycle', () => {
     const items = [
       item('main_scs', 'main', ['a']),

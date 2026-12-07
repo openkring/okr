@@ -224,7 +224,7 @@ export class SectionEditModal {
   public states = input.required<CategoryListModel>();
   public readOnly = input(true);
   /** warns that the section is also shown on other pages (spec 1.203 §5.7); '' = no note */
-  public linkedNote = input('');
+  public readonly linkedNote = input('');
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected albumStyles = computed(() => this.appStore.getCategory('album_style'));
 

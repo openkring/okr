@@ -177,7 +177,7 @@ export const _WebsiteSitemapStore = signalStore(
   withMethods((store) => {
     /** The current site, read at call time — call it after the last await of a method. */
     const latest = (): WebsiteModel | undefined => store.websiteResource.value();
-    const save = async (site: WebsiteModel, nav: WebsiteNode[]): Promise<void> =>
+    const save = async (site: WebsiteModel, nav: WebsiteNode[]): Promise<string | undefined> =>
       store.websiteService.saveTree(site, { nav }, store.currentUser());
     const toast = async (message: string): Promise<void> => showToast(store.toastController, message);
 
@@ -404,11 +404,14 @@ export const _WebsiteSitemapStore = signalStore(
         await save(site, reorderSiblings(site.nav, parentId, from, to));
       },
 
-      /** Sitemap switch «Aktiv»: hides or shows the node in the draft navigation (live after the next publish). */
-      async setHidden(node: WebsiteNode, hidden: boolean): Promise<void> {
+      /**
+       * Sitemap switch «Aktiv»: hides or shows the node in the draft navigation (live after the next publish).
+       * @returns false when the node is gone or the write failed (the switch is then put back).
+       */
+      async setHidden(node: WebsiteNode, hidden: boolean): Promise<boolean> {
         const site = latest();
-        if (!site || !findNode(site.nav, node.id)) return;
-        await save(site, setNodeHidden(site.nav, node.id, hidden));
+        if (!site || !findNode(site.nav, node.id)) return false;
+        return !!await save(site, setNodeHidden(site.nav, node.id, hidden));
       },
 
       /** Archives the node (a menu with its subtree); a page node also archives its page doc. */

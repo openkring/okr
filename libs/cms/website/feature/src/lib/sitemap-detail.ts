@@ -426,11 +426,11 @@ export class SitemapDetail {
     const hidden = !toggle.checked;
     if (hidden === (node.hidden === true)) return;
     try {
-      await this.websiteStore.setHidden(node, hidden);
+      if (await this.websiteStore.setHidden(node, hidden)) return;
     } catch (e) {
       error(undefined, `SitemapDetail.onWebActive: ${String(e)}`);
-      toggle.checked = !toggle.checked;
     }
+    toggle.checked = !toggle.checked;
   }
 
   /** «Seite anzeigen»: navigate rows route inside the app, browse rows open the url (tokens resolved). */

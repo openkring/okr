@@ -43,6 +43,23 @@ export const initialState: MenuState = {
   toggleActive: false,
 };
 
+/** The per-row gates of `MenuStore.isVisible` (hidden key, missing token value, owning feature block). */
+function rowGate(store: {
+  featureStore: InstanceType<typeof FeatureStore>; selectedBooks: SelectedBooks; appStore: InstanceType<typeof AppStore>;
+}): (key: string, item: MenuItemModel | undefined) => boolean {
+  const hiddenKeys = store.featureStore.hiddenMenuKeys();
+  const effective = store.featureStore.effective();
+  const tokenCtx = {
+    version: '', booksId: store.selectedBooks.current(), issueUrl: getIssueUrl(store.appStore.appConfig()?.issueUrl),
+  };
+  return (k, item) => {
+    if (hiddenKeys.has(k)) return false;
+    if (item && lacksTokenValue(item.url ?? '', tokenCtx)) return false;
+    const owners = blockOwnersOfMenuKey(FEATURE_BLOCKS, k);
+    return owners.length === 0 || owners.some(id => effective.has(id));
+  };
+}
+
 export const _MenuStore = signalStore(
   withState(initialState),
   withErrorState(),
@@ -100,21 +117,17 @@ export const _MenuStore = signalStore(
     // a tenant without books, «Finanzen» of a tenant with neither Spesen nor Kostenrechnung (finance split,
     // 2026-11-10) — an empty accordion is a dead row.
     isVisible: (key: string): boolean => {
-      const hiddenKeys = store.featureStore.hiddenMenuKeys();
-      const effective = store.featureStore.effective();
-      const tokenCtx = {
-        version: '', booksId: store.selectedBooks.current(), issueUrl: getIssueUrl(store.appStore.appConfig()?.issueUrl),
-      };
       const all = store.menuItemsStore.menuItems() ?? [];
       const byName = (name: string): MenuItemModel | undefined => all.find(i => i.name === name);
-      const rowVisible = (k: string, item: MenuItemModel | undefined): boolean => {
-        if (hiddenKeys.has(k)) return false;
-        if (item && lacksTokenValue(item.url ?? '', tokenCtx)) return false;
-        const owners = blockOwnersOfMenuKey(FEATURE_BLOCKS, k);
-        return owners.length === 0 || owners.some(id => effective.has(id));
-      };
-      return isMenuNodeVisible(key, byName, rowVisible);
+      return isMenuNodeVisible(key, byName, rowGate(store));
     },
+    /**
+     * Whether the new-page dialog may offer this entry as «Unter» parent (spec 1.203 §5.5: every sub the
+     * tenant can see). The per-row gates of `isVisible` (hidden key, missing `@BOOKS@`/`@ISSUE_URL@` value,
+     * owning feature block) apply; `isDisabled` does NOT — a deactivated sub is still a place to prepare a
+     * page in. The empty-accordion rule is skipped too: the new entry is what fills it.
+     */
+    isPlacementParent: (item: MenuItemModel): boolean => rowGate(store)(item.name, item),
   })),
   withProps((store) => ({
     // Chat half of the badge. The task half comes from AppStore.openTaskCount (see
@@ -353,18 +366,19 @@ export const _MenuStore = signalStore(
 
       /**
        * Appends an existing entry at the end of `toParent` (new-page dialog, spec 1.203 §5.5). Same
-       * confirmation as a move (`confirmMove`); a parent shared with other tenants is forked by
-       * `MenuService.update()`.
-       * @returns false when the admin cancelled (nothing was written); true once the parent is written.
+       * confirmation as a move (`confirmMove`) unless `confirmed` says the caller already asked; a parent
+       * shared with other tenants is forked by `MenuService.update()`.
+       * @returns false when the admin cancelled or the write failed (`updateModel` toasts and returns
+       * undefined instead of throwing); true once the parent is written.
        */
-      async appendChild(item: MenuItemModel, toParent: MenuItemModel): Promise<boolean> {
-        if (!await this.confirmMove(item, [toParent])) return false;
+      async appendChild(item: MenuItemModel, toParent: MenuItemModel, confirmed = false): Promise<boolean> {
+        if (!confirmed && !await this.confirmMove(item, [toParent])) return false;
         const menuItems = [...(toParent.menuItems ?? []).filter(name => name !== item.name), item.name];
         store.clearError();
         try {
-          await store.menuService.update({ ...toParent, menuItems }, store.currentUser());
+          const key = await store.menuService.update({ ...toParent, menuItems }, store.currentUser());
           store.menuItemsStore.reload();
-          return true;
+          return !!key;
         } catch (error) {
           store.setError(store.i18n.error_save());
           throw error;
@@ -372,7 +386,7 @@ export const _MenuStore = signalStore(
       },
 
       /**
-       * Sitemap switch «Aktiv»:deactivates (`isDisabled: true`) or re-activates a menu entry. A
+       * Sitemap switch «Aktiv»: deactivates (`isDisabled: true`) or re-activates a menu entry. A
        * catalogue-shared document is forked by `MenuService.update()`, so the admin confirms that first.
        * Re-activating writes `isDisabled: false` (`updateModel` merges, so a dropped key would stay;
        * `false` is active everywhere the flag is read).
@@ -391,9 +405,10 @@ export const _MenuStore = signalStore(
         }
         store.clearError();
         try {
-          await store.menuService.update({ ...item, isDisabled: disabled }, store.currentUser());
+          // updateModel catches a failed write itself (toast) and returns undefined
+          const key = await store.menuService.update({ ...item, isDisabled: disabled }, store.currentUser());
           store.menuItemsStore.reload();
-          return true;
+          return !!key;
         } catch (error) {
           store.setError(store.i18n.error_save());
           throw error;

@@ -423,4 +423,52 @@ describe('MenuStore', () => {
       expect(mayProceed).toBe(true);
     });
   });
+
+  describe('write results (1.203): updateModel returns undefined instead of throwing', () => {
+    const own = (patch: Partial<MenuItemModel> = {}): MenuItemModel =>
+      ({ ...new MenuItemModel(tenantId), okey: 'my-row', name: 'my-row', tenants: [tenantId], ...patch } as MenuItemModel);
+    const parent = (): MenuItemModel => own({ okey: 'my-sub', name: 'my-sub', action: 'sub', menuItems: [] });
+
+    it('setDisabled reports false when the write failed, true when it landed', async () => {
+      const menuService = menuServiceMock();
+      const store = makeStore(menuService);
+      menuService.update.mockResolvedValueOnce(undefined);
+      expect(await store.setDisabled(own(), true)).toBe(false);
+      expect(await store.setDisabled(own(), true)).toBe(true);
+    });
+
+    it('appendChild reports false when the parent write failed', async () => {
+      const menuService = menuServiceMock();
+      const store = makeStore(menuService);
+      menuService.update.mockResolvedValueOnce(undefined);
+      expect(await store.appendChild(own(), parent())).toBe(false);
+      expect(await store.appendChild(own(), parent())).toBe(true);
+      expect(menuService.update.mock.calls[1][0].menuItems).toEqual(['my-row']);
+    });
+
+    it('appendChild with confirmed = true does not ask again', async () => {
+      const confirm = vi.fn().mockResolvedValue(false);
+      const menuService = menuServiceMock();
+      const store = makeStore(menuService, featureStoreMock(), { confirm });
+      const shared = { ...parent(), tenants: [tenantId, 'scs'] };
+      expect(await store.appendChild(own(), shared, true)).toBe(true);
+      expect(confirm).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('isPlacementParent (new-page dialog «Unter», spec 1.203 §5.5)', () => {
+    it('keeps a deactivated sub and drops one hidden by hiddenMenuKeys', () => {
+      const store = makeStore(menuServiceMock(), featureStoreMock([], ['hidden-sub']));
+      const sub = (name: string, patch: Partial<MenuItemModel> = {}): MenuItemModel =>
+        ({ ...new MenuItemModel(tenantId), name, action: 'sub', ...patch } as MenuItemModel);
+      expect(store.isPlacementParent(sub('draft-sub', { isDisabled: true }))).toBe(true);
+      expect(store.isPlacementParent(sub('hidden-sub'))).toBe(false);
+    });
+
+    it('drops a sub that opens the default books while the app has none', () => {
+      const store = makeStore();
+      const books = { ...new MenuItemModel(tenantId), name: 'my-books', action: 'sub', url: '/private/accounting/@BOOKS@' } as MenuItemModel;
+      expect(store.isPlacementParent(books)).toBe(false);
+    });
+  });
 });

@@ -44,16 +44,25 @@ function pageServiceMock(list: unknown[] = []) {
 
 const mainMenu = (): MenuItemModel => ({ ...new MenuItemModel('p13'), name: 'main_p13', action: 'main', menuItems: ['home'] });
 
-function placementMocks(site?: WebsiteModel, appended = true) {
+function placementMocks(site?: WebsiteModel, confirmed = true) {
   return {
     menuService: { list: vi.fn(() => of([mainMenu()])), create: vi.fn().mockResolvedValue('menu-id') },
-    menuStore: { appendChild: vi.fn().mockResolvedValue(appended) },
-    websiteService: { read: vi.fn(() => of(site)), saveTree: vi.fn().mockResolvedValue(undefined) },
+    menuStore: {
+      confirmMove: vi.fn().mockResolvedValue(confirmed),
+      appendChild: vi.fn().mockResolvedValue(true),
+      isPlacementParent: vi.fn<(item: MenuItemModel) => boolean>(() => true),
+    },
+    websiteService: { read: vi.fn(() => of(site)), saveTree: vi.fn().mockResolvedValue('p13') },
     toastController: { create: vi.fn().mockResolvedValue({ present: vi.fn() }) },
   };
 }
 
-function makeStore(pageService = pageServiceMock(), mocks = placementMocks()): PageStore {
+function makeStore(
+  pageService = pageServiceMock(),
+  mocks = placementMocks(),
+  sectionService: object = { read: vi.fn(() => of(undefined)), searchByKeys: vi.fn(() => of([])) },
+  alertController: object = {},
+): PageStore {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -61,9 +70,9 @@ function makeStore(pageService = pageServiceMock(), mocks = placementMocks()): P
       { provide: AppStore, useValue: appStoreMock() },
       { provide: ENV, useValue: { tenantId: 'p13', useEmulators: false } },
       { provide: PageService, useValue: pageService },
-      { provide: SectionService, useValue: { read: vi.fn(() => of(undefined)), searchByKeys: vi.fn(() => of([])) } },
+      { provide: SectionService, useValue: sectionService },
       { provide: ModalController, useValue: {} },
-      { provide: AlertController, useValue: {} },
+      { provide: AlertController, useValue: alertController },
       { provide: Router, useValue: {} },
       { provide: I18nService, useValue: { translateAll: () => i18nProxy } },
       { provide: MenuService, useValue: mocks.menuService },
@@ -138,14 +147,21 @@ describe('PageStore', () => {
 describe('PageStore.placeMenuEntry (spec 1.203 §5.5)', () => {
   const page = (): PageModel => ({ ...new PageModel('p13'), name: 'vorstand', title: 'Vorstand', isPrivate: true });
 
-  it('app: appends to the parent first, then creates the deactivated entry', async () => {
+  it('app: confirms, then creates the deactivated entry, then writes the parent without asking again', async () => {
     const mocks = placementMocks();
     const store = makeStore(pageServiceMock(), mocks);
     await store.placeMenuEntry('pk', page(), { target: 'app', parentId: 'main_p13', label: 'Vorstand' });
-    const entry = mocks.menuStore.appendChild.mock.calls[0][0] as MenuItemModel;
+    const entry = mocks.menuStore.confirmMove.mock.calls[0][0] as MenuItemModel;
     expect(entry).toMatchObject({ name: 'pk', url: '/private/pk', isDisabled: true });
-    expect(mocks.menuStore.appendChild.mock.calls[0][1].name).toBe('main_p13');
+    expect(mocks.menuStore.confirmMove.mock.calls[0][1].map((p: MenuItemModel) => p.name)).toEqual(['main_p13']);
     expect(mocks.menuService.create).toHaveBeenCalledWith(entry, undefined);
+    expect(mocks.menuStore.appendChild).toHaveBeenCalledWith(entry, expect.objectContaining({ name: 'main_p13' }), true);
+    const [confirmed] = mocks.menuStore.confirmMove.mock.invocationCallOrder;
+    const [created] = mocks.menuService.create.mock.invocationCallOrder;
+    const [appended] = mocks.menuStore.appendChild.mock.invocationCallOrder;
+    expect(confirmed).toBeLessThan(created);
+    expect(created).toBeLessThan(appended);
+    expect(mocks.toastController.create).not.toHaveBeenCalled();
   });
 
   it('app: a cancelled confirmation creates no entry and shows a toast', async () => {
@@ -153,7 +169,37 @@ describe('PageStore.placeMenuEntry (spec 1.203 §5.5)', () => {
     const store = makeStore(pageServiceMock(), mocks);
     await store.placeMenuEntry('pk', page(), { target: 'app', parentId: 'main_p13', label: 'Vorstand' });
     expect(mocks.menuService.create).not.toHaveBeenCalled();
+    expect(mocks.menuStore.appendChild).not.toHaveBeenCalled();
     expect(mocks.toastController.create).toHaveBeenCalled();
+  });
+
+  it('app: a failed entry write leaves the parent untouched (no «Missing:» row)', async () => {
+    const mocks = placementMocks();
+    mocks.menuService.create.mockResolvedValue(undefined);
+    const store = makeStore(pageServiceMock(), mocks);
+    await store.placeMenuEntry('pk', page(), { target: 'app', parentId: 'main_p13', label: 'Vorstand' });
+    expect(mocks.menuStore.appendChild).not.toHaveBeenCalled();
+    expect(mocks.toastController.create).toHaveBeenCalled();
+  });
+
+  it('app: a failed parent write shows the placement toast', async () => {
+    const mocks = placementMocks();
+    mocks.menuStore.appendChild.mockResolvedValue(false);
+    const store = makeStore(pageServiceMock(), mocks);
+    await store.placeMenuEntry('pk', page(), { target: 'app', parentId: 'main_p13', label: 'Vorstand' });
+    expect(mocks.toastController.create).toHaveBeenCalled();
+  });
+
+  it('loadPlacementOptions offers only the subs MenuStore lets the tenant see', async () => {
+    const mocks = placementMocks();
+    const main = { ...mainMenu(), menuItems: ['books', 'club'] };
+    const sub = (name: string): MenuItemModel => ({ ...new MenuItemModel('p13'), name, action: 'sub', label: name, menuItems: [] });
+    mocks.menuService.list.mockReturnValue(of([main, sub('books'), sub('club')]));
+    mocks.menuStore.isPlacementParent.mockImplementation((i: MenuItemModel) => i.name !== 'books');
+    const store = makeStore(pageServiceMock(), mocks);
+    TestBed.inject(I18nService).translate = vi.fn(() => of(''));
+    const { app } = await store.loadPlacementOptions();
+    expect(app.map(o => o.id)).toEqual(['main_p13', 'club']);
   });
 
   it('website: appends a hidden page node to the chosen menu', async () => {
@@ -167,3 +213,34 @@ describe('PageStore.placeMenuEntry (spec 1.203 §5.5)', () => {
   });
 });
 
+
+describe('PageStore.linkOrCopySection (spec 1.203)', () => {
+  function copyStore(created: string | undefined) {
+    const pageService = pageServiceMock();
+    const source = { okey: 'sec1', name: 'Vorstand', type: 'article', tenants: ['p13'] };
+    const sectionService = {
+      read: vi.fn(() => of(source)),
+      searchByKeys: vi.fn(() => of([])),
+      create: vi.fn().mockResolvedValue(created),
+    };
+    const alertController = {
+      create: vi.fn().mockResolvedValue({ present: vi.fn(), onDidDismiss: vi.fn().mockResolvedValue({ role: 'copy' }) }),
+    };
+    const store = makeStore(pageService, placementMocks(), sectionService, alertController);
+    const added = vi.spyOn(store, 'addSectionById').mockResolvedValue(undefined);
+    return { store, sectionService, added };
+  }
+
+  it('copy: adds the new section under the key the create returned', async () => {
+    const { store, sectionService, added } = copyStore('new-sec');
+    await store.linkOrCopySection('sec1');
+    expect(sectionService.create).toHaveBeenCalled();
+    expect(added).toHaveBeenCalledWith('new-sec');
+  });
+
+  it('copy: a failed create (undefined key) adds nothing to the page', async () => {
+    const { store, added } = copyStore(undefined);
+    await store.linkOrCopySection('sec1');
+    expect(added).not.toHaveBeenCalled();
+  });
+});

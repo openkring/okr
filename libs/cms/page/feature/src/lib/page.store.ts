@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, Injector } from '@angular/core';
+import { computed, ErrorHandler, inject, Injectable, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { AlertController, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
@@ -64,6 +64,7 @@ export const _PageStore = signalStore(
     i18nService: inject(I18nService),
     menuService: inject(MenuService),
     websiteService: inject(WebsiteService),
+    errorHandler: inject(ErrorHandler),
     // MenuStore is root-provided; resolved on use so a page view does not construct it
     injector: inject(Injector)
   })),
@@ -328,7 +329,13 @@ export const _PageStore = signalStore(
               throw error;
             }
             if (pageKey && placement && placement.target !== 'none') {
-              await this.placeMenuEntry(pageKey, edited, placement);
+              // the page is saved: a failed placement only says so, it is no save error
+              try {
+                await this.placeMenuEntry(pageKey, edited, placement);
+              } catch (placementError) {
+                store.errorHandler.handleError(placementError);
+                await showToast(store.toastController, store.i18n.placement_cancelled());
+              }
             }
           }
         }
@@ -352,7 +359,10 @@ export const _PageStore = signalStore(
             const text = await firstValueFrom(store.i18nService.translate(resolveMenuLabelKey(sub.label ?? '', { version: '' }))).catch(() => '');
             labels.set(sub.name, text || sub.name);
           }));
-          app = appParentOptions(root, items, i => i === root ? store.i18n.placement_main_menu() : labels.get(i.name) ?? i.name);
+          // every sub the tenant can see, deactivated ones included (spec 1.203 §5.5)
+          const menuStore = store.injector.get(MenuStore);
+          app = appParentOptions(root, items, i => i === root ? store.i18n.placement_main_menu() : labels.get(i.name) ?? i.name,
+            i => menuStore.isPlacementParent(i));
         }
         const web = site && !site.isArchived ? webParentOptions(site.nav, store.i18n.placement_web_top()) : [];
         return { app, web };
@@ -360,36 +370,40 @@ export const _PageStore = signalStore(
 
       /**
        * Places the deactivated menu entry of a page that was just created (spec 1.203 §5.5).
-       * App: the parent is written first (with the fork/catalogue confirmation of a move), then the entry is
-       * created — a cancelled confirmation leaves no orphan entry behind. Website: a hidden page node appended
-       * to the chosen menu in the latest draft. Cancelled or impossible: the page stays saved, a toast says so.
+       * App: confirm first (the fork/catalogue confirmation of a move), then create the entry, then write the
+       * parent. A failed parent write leaves at worst an orphan deactivated entry, which nobody sees — never a
+       * parent pointing at a missing entry («Missing:» row for every member). Website: a hidden page node
+       * appended to the chosen menu in the latest draft. Cancelled or impossible: the page stays saved, a toast
+       * says so. A thrown write error propagates; the caller logs it and shows the toast.
        */
       async placeMenuEntry(pageKey: string, page: PageModel, placement: PageMenuPlacement): Promise<void> {
         const tenantId = store.tenantId();
         const label = placement.label.trim() || page.title || page.name;
-        try {
-          if (placement.target === 'app') {
-            const items = await firstValueFrom(store.menuService.list());
-            const parent = items.find(i => i.name === placement.parentId);
-            const entry = newAppMenuEntry(pageKey, page, label, tenantId);
-            if (!parent || !await store.injector.get(MenuStore).appendChild(entry, parent)) {
-              await showToast(store.toastController, store.i18n.placement_cancelled());
-              return;
-            }
-            await store.menuService.create(entry, store.currentUser());
-          } else if (placement.target === 'website') {
-            const site = await firstValueFrom(store.websiteService.read(tenantId));
-            const parentId = placement.parentId || null;
-            if (!site || (parentId !== null && findNode(site.nav, parentId)?.type !== 'menu')) {
-              await showToast(store.toastController, store.i18n.placement_cancelled());
-              return;
-            }
-            const node = newWebPageNode(pageKey, label, slugForSite(site, label));
-            await store.websiteService.saveTree(site, { nav: insertNode(site.nav, parentId, node) }, store.currentUser());
+        if (placement.target === 'app') {
+          const items = await firstValueFrom(store.menuService.list());
+          const parent = items.find(i => i.name === placement.parentId);
+          const entry = newAppMenuEntry(pageKey, page, label, tenantId);
+          const menuStore = store.injector.get(MenuStore);
+          if (!parent || !await menuStore.confirmMove(entry, [parent])) {
+            await showToast(store.toastController, store.i18n.placement_cancelled());
+            return;
           }
-        } catch (error) {
-          store.setError(store.i18n.error_save());
-          throw error;
+          // createModel / updateModel catch a failed write (error toast) and return undefined instead of throwing
+          if (!await store.menuService.create(entry, store.currentUser())
+            || !await menuStore.appendChild(entry, parent, true)) {
+            await showToast(store.toastController, store.i18n.placement_cancelled());
+          }
+        } else if (placement.target === 'website') {
+          const site = await firstValueFrom(store.websiteService.read(tenantId));
+          const parentId = placement.parentId || null;
+          if (!site || (parentId !== null && findNode(site.nav, parentId)?.type !== 'menu')) {
+            await showToast(store.toastController, store.i18n.placement_cancelled());
+            return;
+          }
+          const node = newWebPageNode(pageKey, label, slugForSite(site, label));
+          if (!await store.websiteService.saveTree(site, { nav: insertNode(site.nav, parentId, node) }, store.currentUser())) {
+            await showToast(store.toastController, store.i18n.placement_cancelled());
+          }
         }
       },
 
@@ -528,20 +542,21 @@ export const _PageStore = signalStore(
           await this.addSectionById(sectionKey);
         } else if (role === 'copy') {
           store.clearError();
+          let created: string | undefined;
           try {
             const source = await firstValueFrom(store.sectionService.read(sectionKey.replace('@TID@', store.tenantId())));
             if (!source) {
               store.setError(store.i18n.error_load());
               return;
             }
-            const newKey = generateRandomString(20);
-            const copy = copySection(source, store.tenantId(), newKey, store.i18n.copy_suffix());
-            await store.sectionService.create(copy, store.currentUser());
-            await this.addSectionById(newKey);
+            const copy = copySection(source, store.tenantId(), generateRandomString(20), store.i18n.copy_suffix());
+            // createModel toasts a failed write itself and returns undefined
+            created = await store.sectionService.create(copy, store.currentUser());
           } catch (error) {
             store.setError(store.i18n.error_save());
             throw error;
           }
+          if (created) await this.addSectionById(created);
         }
       },
 

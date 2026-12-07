@@ -240,13 +240,13 @@ function legacyStubs(site: WebsiteModel, manifest: TemplateManifest, problems: P
   return [...stubs, { path: 'legacy-redirects.json', content: JSON.stringify(map, null, 2) + '\n' }];
 }
 
-/** One `<url>` per page and language, each with its hreflang alternates. */
 /** Marks a page as not for search engines: inserts a robots meta right after the opening head tag. */
 export function withNoindex(html: string): string {
   if (/<meta\s+name=["']robots["']/i.test(html)) return html;
   return html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}<meta name="robots" content="noindex">`);
 }
 
+/** One `<url>` per page and language, each with its hreflang alternates. */
 function sitemap(entries: PageEntry[], site: WebsiteModel, languages: string[]): string {
   const origin = siteOrigin(site);
   const paths = [...new Set(entries.map((e) => e.path))];
