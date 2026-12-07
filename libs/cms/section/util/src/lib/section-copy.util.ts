@@ -14,7 +14,9 @@ export function copySection(section: SectionModel, tenantId: string, newKey: str
   const copy = structuredClone(section) as SectionModel;
   copy.okey = newKey;
   copy.tenants = [tenantId];
-  copy.name = (section.name ?? '') + nameSuffix;
+  // A section without a name is shown by its title; the copy carries that title as its name.
+  const base = (section.name?.trim() || section.title?.trim()) ?? '';
+  copy.name = base ? base + nameSuffix : nameSuffix.trim();
   copy.isArchived = false;
   return copy;
 }

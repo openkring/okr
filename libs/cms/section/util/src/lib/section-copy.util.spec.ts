@@ -44,4 +44,13 @@ describe('copySection', () => {
     expect(copy.state).toBe('published');
     expect(copy.roleNeeded).toBe('member');
   });
+  it('falls back to the title when the section has no name', () => {
+    const copy = copySection({ ...makeSection(), name: '', title: 'Verantwortliche' }, 'scs', 'abc123', ' (Kopie)');
+    expect(copy.name).toBe('Verantwortliche (Kopie)');
+  });
+
+  it('never starts the name with a space', () => {
+    const copy = copySection({ ...makeSection(), name: '', title: '' }, 'scs', 'abc123', ' (Kopie)');
+    expect(copy.name).toBe('(Kopie)');
+  });
 });
