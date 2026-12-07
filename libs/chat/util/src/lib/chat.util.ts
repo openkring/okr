@@ -317,9 +317,10 @@ export function groupKeyFromRoomAlias(alias: string | undefined): string | undef
  *     `matrixRoomId`, or by the alias localpart derived from the group okey (same derivation as
  *     `groupRoomAliasLocalpart` in the Cloud Functions) for groups whose chat was never opened.
  *  3. an unmarked DM (`directUserId`): kept when the counterpart is a person of this tenant.
- *     New DMs carry the marker of the app they were started in (rule 1); only older ones reach
- *     this rule, and between people who share two tenants they show in both until a participant
- *     assigns them («Nur in dieser App zeigen»). The admin bot never stamps a DM: that would
+ *     New DMs carry the marker of the app they were started in (rule 1), and every okr DM from
+ *     before the marker was stamped on 2026-12-07; only a DM started in another Matrix client
+ *     reaches this rule, and between people who share two tenants it shows in both until a
+ *     participant assigns it («Nur in dieser App zeigen») or writes into it. The admin bot never stamps a DM: that would
  *     force-join it into a private two-person conversation.
  *     A bridged counterpart (`@signal_…` and friends) is not an okr person: such a DM is
  *     hidden by default, like a bridged group (rule 4b). The bridge mirrors the user's whole
@@ -403,23 +404,28 @@ export function bridgedRoomsToOffer<T extends { tenants?: string[]; directUserId
 }
 
 /**
- * Whether an existing DM may be reused in this tenant's app. One pair of people can hold one DM
- * per tenant, so find-or-create must not reopen a DM that this app's room list hides (rule 1/1b
- * of `filterRoomsOfTenant`): messages would land in another tenant's conversation. An unmarked
- * DM (`undefined`) predates the marker and stays reusable. No `tenantId` keeps every DM.
+ * Whether an existing DM may be reused in this tenant's app. One pair of people holds one DM
+ * PER TENANT, so find-or-create reopens only a DM marked for this app's tenant. A DM marked for
+ * another tenant or for none (rule 1/1b of `filterRoomsOfTenant`) is skipped, and so is an
+ * UNMARKED one: it carries no proof of the tenant it was started in, and reusing it let the
+ * first write from a second app («claim on first write») pull a DM — history included — out of
+ * the tenant it belongs to. A fresh, marked DM is created instead. No `tenantId` keeps every DM.
  */
 export function isDirectRoomOfTenant(tenants: unknown, tenantId: string | undefined): boolean {
-  if (!tenantId || !Array.isArray(tenants)) return true;
-  return tenants.includes(tenantId);
+  if (!tenantId) return true;
+  return Array.isArray(tenants) && tenants.includes(tenantId);
 }
 
 /**
  * Whether writing into a DM should bind it to this app's tenant («claim on first write»).
  *
  * A DM created before DMs carried a tenant marker has none, so `filterRoomsOfTenant` keeps it in
- * EVERY tenant whose persons include the counterpart, and `isDirectRoomOfTenant` reuses it
- * everywhere: a call started in one tenant's app left its notice in the other tenant's app. The
- * first message or call notice sent into such a DM decides where it lives from then on.
+ * EVERY tenant whose persons include the counterpart: a call started in one tenant's app left its
+ * notice in the other tenant's app. The first message or call notice sent into such a DM decides
+ * where it lives from then on. Since 2026-12-07 every DM the okr apps started before the marker
+ * carries one (stamped once by hand, see the matrix-chat skill), and find-or-create never reuses
+ * an unmarked DM (`isDirectRoomOfTenant`), so this only still meets a DM started in another
+ * Matrix client and opened from the room list.
  *
  * Only an ABSENT marker (`undefined`) is claimed. An empty marker is a deliberate «no tenant»,
  * and a marker naming tenants is already decided — neither is touched. `canSendState` is the

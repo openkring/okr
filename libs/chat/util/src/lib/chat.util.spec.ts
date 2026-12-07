@@ -771,9 +771,14 @@ describe('isDirectRoomOfTenant', () => {
     expect(isDirectRoomOfTenant([], 'kwa')).toBe(false);
   });
 
-  it('reuses an unmarked DM, and every DM without a tenant', () => {
-    expect(isDirectRoomOfTenant(undefined, 'kwa')).toBe(true);
+  it('never reuses an unmarked DM: a new DM of this tenant is created instead', () => {
+    expect(isDirectRoomOfTenant(undefined, 'kwa')).toBe(false);
+    expect(isDirectRoomOfTenant(null, 'la21staefa')).toBe(false);
+  });
+
+  it('keeps every DM without a tenant', () => {
     expect(isDirectRoomOfTenant(['scs'], undefined)).toBe(true);
+    expect(isDirectRoomOfTenant(undefined, undefined)).toBe(true);
   });
 });
 
