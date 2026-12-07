@@ -9,9 +9,15 @@ import { hasRole } from '@okr/shared-util-core';
  * menu document's role. The two drifted apart, so a privileged user saw the «…» button and got
  * an empty popover. Gate the button on this instead: the menu document decides, and a button
  * never shows without something behind it. `undefined` items (still loading) read as closed.
+ *
+ * A deactivated menu (`isDisabled`, spec 1.203) stays closed, and so does one whose every entry is
+ * deactivated: the popover would be empty. An entry with no document counts as shown (the menu renders
+ * its «Missing:» placeholder); a menu without entries keeps opening as before.
  */
 export function canOpenMenu(menuItems: MenuItemModel[] | undefined, name: string | undefined, currentUser: UserModel | undefined): boolean {
   if (!name || !menuItems) return false;
   const item = menuItems.find(i => i.name === name);
-  return !!item && hasRole(item.roleNeeded, currentUser);
+  if (!item || item.isDisabled === true || !hasRole(item.roleNeeded, currentUser)) return false;
+  const children = item.menuItems ?? [];
+  return children.length === 0 || children.some(child => menuItems.find(i => i.name === child)?.isDisabled !== true);
 }

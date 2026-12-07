@@ -37,13 +37,18 @@ const GROUP_PAGE_SUFFIX = '_content';
 
 /**
  * The group pages a website shows — live page nodes whose page is a group's content page
- * (`<groupKey>_content`), in tree order, each group once. The Termine page filters by them (EV4).
+ * (`<groupKey>_content`), in tree order, each group once. The Termine page filters by them (EV4), the
+ * groups page shows a tile for each.
+ *
+ * A hidden node and everything below it (spec 1.203) is left out, so no tile or filter links a page the
+ * navigation hides. `includeHidden` keeps them, for what concerns every published group page (its styling,
+ * the group data it loads).
  */
-export function groupPagesInTree(nodes: WebsiteNode[]): GroupPageLink[] {
+export function groupPagesInTree(nodes: WebsiteNode[], includeHidden = false): GroupPageLink[] {
   const out: GroupPageLink[] = [];
   const walk = (list: WebsiteNode[]): void => {
     for (const n of list) {
-      if (n.isArchived) continue;
+      if (n.isArchived || (n.hidden === true && !includeHidden)) continue;
       const key = n.type === 'page' && n.pageKey?.endsWith(GROUP_PAGE_SUFFIX) ? n.pageKey.slice(0, -GROUP_PAGE_SUFFIX.length) : '';
       if (key && !out.some((g) => g.key === key)) out.push({ key, label: n.label, slug: n.slug ?? '' });
       walk(n.children ?? []);

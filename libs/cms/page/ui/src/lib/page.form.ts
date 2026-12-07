@@ -232,8 +232,12 @@ export class PageForm {
   protected placementTarget = computed(() => this.placement().target);
   protected placementParentId = computed(() => this.placement().parentId);
   protected placementLabel = computed(() => this.placement().label);
-  protected placementTargets = computed((): PageMenuTarget[] =>
-    this.webParentOptions().length > 0 ? ['app', 'website', 'none'] : ['app', 'none']);
+  /** «App» only with a main menu to place under, «Website» only with a site; «kein Menüeintrag» always. */
+  protected placementTargets = computed((): PageMenuTarget[] => [
+    ...(this.appParentOptions().length > 0 ? ['app' as const] : []),
+    ...(this.webParentOptions().length > 0 ? ['website' as const] : []),
+    'none',
+  ]);
   protected placementTargetLabels = computed(() => this.placementTargets().map(t =>
     t === 'app' ? this.i18n().placement_target_app() : t === 'website' ? this.i18n().placement_target_website() : this.i18n().placement_target_none()));
   private readonly placementParents = computed(() =>

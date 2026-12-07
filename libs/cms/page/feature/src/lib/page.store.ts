@@ -396,7 +396,8 @@ export const _PageStore = signalStore(
         } else if (placement.target === 'website') {
           const site = await firstValueFrom(store.websiteService.read(tenantId));
           const parentId = placement.parentId || null;
-          if (!site || (parentId !== null && findNode(site.nav, parentId)?.type !== 'menu')) {
+          // the site may have been archived since the dialog opened: an archived site is not published
+          if (!site || site.isArchived || (parentId !== null && findNode(site.nav, parentId)?.type !== 'menu')) {
             await showToast(store.toastController, store.i18n.placement_cancelled());
             return;
           }

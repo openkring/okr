@@ -211,6 +211,16 @@ describe('PageStore.placeMenuEntry (spec 1.203 §5.5)', () => {
     const nav = mocks.websiteService.saveTree.mock.calls[0][1].nav as WebsiteNode[];
     expect(nav[0].children?.[0]).toMatchObject({ type: 'page', pageKey: 'pk', label: 'Vorstand', slug: 'vorstand', hidden: true });
   });
+
+  it('website: a site archived since the dialog opened gets no node and shows the toast', async () => {
+    const menu: WebsiteNode = { id: 'm1', type: 'menu', label: 'Verein', children: [] };
+    const site = { ...new WebsiteModel('p13'), okey: 'p13', nav: [menu], isArchived: true };
+    const mocks = placementMocks(site);
+    const store = makeStore(pageServiceMock(), mocks);
+    await store.placeMenuEntry('pk', page(), { target: 'website', parentId: 'm1', label: 'Vorstand' });
+    expect(mocks.websiteService.saveTree).not.toHaveBeenCalled();
+    expect(mocks.toastController.create).toHaveBeenCalled();
+  });
 });
 
 

@@ -34,4 +34,31 @@ describe('canOpenMenu', () => {
     expect(canOpenMenu(items, '', user({ admin: true }))).toBe(false);
     expect(canOpenMenu(undefined, 'c-diary', user({ admin: true }))).toBe(false);
   });
+
+  describe('deactivated entries (spec 1.203)', () => {
+    const entry = (name: string, isDisabled?: boolean): MenuItemModel =>
+      ({ name, isDisabled, action: 'navigate', roleNeeded: 'registered' } as unknown as MenuItemModel);
+    const ctx = (name: string, children: string[], isDisabled?: boolean): MenuItemModel =>
+      ({ name, isDisabled, action: 'context', roleNeeded: 'registered', menuItems: children } as unknown as MenuItemModel);
+    const list = [
+      ctx('c-off', ['a'], true), ctx('c-all-off', ['x', 'y']), ctx('c-one-on', ['x', 'a']), ctx('c-missing', ['x', 'gone']),
+      entry('a'), entry('x', true), entry('y', true),
+    ];
+
+    it('stays closed when the menu itself is deactivated', () => {
+      expect(canOpenMenu(list, 'c-off', user({ admin: true }))).toBe(false);
+    });
+
+    it('stays closed when every entry is deactivated', () => {
+      expect(canOpenMenu(list, 'c-all-off', user({ admin: true }))).toBe(false);
+    });
+
+    it('opens when at least one entry is active', () => {
+      expect(canOpenMenu(list, 'c-one-on', user({}))).toBe(true);
+    });
+
+    it('opens when an entry has no document (the «Missing:» placeholder shows)', () => {
+      expect(canOpenMenu(list, 'c-missing', user({}))).toBe(true);
+    });
+  });
 });

@@ -264,7 +264,7 @@ export async function loadSiteContent(db: Firestore, site: WebsiteModel): Promis
   const resolved = await resolveSectionImageRefs(db, ids.map((id) => sections.get(id) as SectionDoc), tenants[0]);
   ids.forEach((id, i) => sections.set(id, resolved[i]));
   const people = await loadSectionPeople(db, peopleSections, tenants);
-  const groups = needsGroups ? await loadPublicGroups(db, groupPagesInTree(site.nav ?? []).map((g) => g.key), tenants) : undefined;
+  const groups = needsGroups ? await loadPublicGroups(db, groupPagesInTree(site.nav ?? [], true).map((g) => g.key), tenants) : undefined;
   return { pages, sections, people, groups };
 }
 

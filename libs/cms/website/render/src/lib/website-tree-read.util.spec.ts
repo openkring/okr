@@ -95,6 +95,22 @@ describe('groupPagesInTree (Termine filter, spec 1.165 EV4)', () => {
     expect(groupPagesInTree(nodes)).toEqual([]);
   });
 
+  it('skips hidden nodes and pages below a hidden menu (spec 1.203), unless includeHidden', () => {
+    const nodes: WebsiteNode[] = [
+      page('a', 'a_content', 'A', { hidden: true }),
+      { id: 'm', type: 'menu', label: 'Neu', hidden: true, children: [page('b', 'b_content', 'B')] },
+      page('c', 'c_content', 'C'),
+    ];
+    expect(groupPagesInTree(nodes).map(g => g.key)).toEqual(['c']);
+    expect(groupPagesInTree(nodes, true).map(g => g.key)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps a group whose page is hidden in one place and shown in another', () => {
+    expect(groupPagesInTree([page('x', 'x_content', 'X', { hidden: true }), page('y', 'x_content', 'X2')])).toEqual([
+      { key: 'x', label: 'X2', slug: 'y' },
+    ]);
+  });
+
   it('lists a group once even when two nodes show it', () => {
     expect(groupPagesInTree([page('x', 'x_content', 'X'), page('y', 'x_content', 'X2')]).map(g => g.key)).toEqual(['x']);
   });
