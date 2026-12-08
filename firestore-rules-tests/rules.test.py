@@ -4094,6 +4094,7 @@ def prospect_doc(**extra):
     d.update(extra)
     return d
 seed("prospects/pCrm", prospect_doc())
+seed("prospects/pSelf", prospect_doc(source="self-signup"))
 seed("prospects/pConv", prospect_doc(status="converted", stage="customer", convertedTenantId="tX"))
 seed("comments/cmProspect", {"tenants": ["t1"], "isArchived": False, "parentKey": "prospect.pCrm",
                              "authorKey": "pD", "text": "Anruf"})
@@ -4110,6 +4111,12 @@ def _ccreate(doc_id, d, token):
 
 def test_prospect_admin_updates_crm_fields():
     return _pp("pCrm", {"stage": "demo", "nextStep": "Demo vereinbaren"}, D)
+def test_prospect_admin_updates_source():
+    return _pp("pCrm", {"source": "messe"}, D)
+def test_prospect_admin_cannot_set_self_signup_source():
+    return not _pp("pCrm", {"source": "self-signup"}, D)
+def test_prospect_admin_cannot_change_self_signup_source():
+    return not _pp("pSelf", {"source": "manual"}, D)
 def test_prospect_admin_cannot_update_status():
     return not _pp("pCrm", {"status": "converted"}, D)
 def test_prospect_admin_cannot_update_claim_fields():
@@ -4132,8 +4139,13 @@ def test_prospect_admin_create_with_claim_fields_denied():
     return (not _pc("pNewBad2", prospect_doc(claimedByPartnerKey="pr1"), D)
             and not _pc("pNewBad3", prospect_doc(convertedAt="20261201"), D))
 def test_prospect_admin_create_bad_source_or_stage_denied():
-    return (not _pc("pNewBad4", prospect_doc(source="partner"), D)
+    return (not _pc("pNewBad4", prospect_doc(source="self-signup"), D)
+            and not _pc("pNewBad4b", prospect_doc(source="kring.ch"), D)
+            and not _pc("pNewBad4c", prospect_doc(source="x" * 41), D)
+            and not _pc("pNewBad4d", prospect_doc(source=""), D)
             and not _pc("pNewBad5", prospect_doc(stage="customer"), D))
+def test_prospect_admin_creates_tenant_added_source():
+    return _pc("pNewSrc", prospect_doc(source="messe"), D)
 def test_prospect_admin_create_foreign_tenant_denied():
     return not _pc("pNewBad6", prospect_doc(tenants=["t2"]), D)
 def test_prospect_member_cannot_create():

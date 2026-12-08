@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NewsletterSubscriptionModel, ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
 import {
-  CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isSourceEditable, isStageChangeable, prospectStage, stageChangeText,
+  CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isSourceEditable, isWritableSource, isStageChangeable, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
   agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep, newsletterState,
@@ -177,6 +177,16 @@ describe('CRM helpers (1.192)', () => {
   it('self-signup source is not editable, manual ones are', () => {
     expect(isSourceEditable('self-signup')).toBe(false);
     expect(isSourceEditable('reference')).toBe(true);
+  });
+
+  it('a tenant-added source is writable, a function-written, empty or overlong one is not', () => {
+    expect(isWritableSource('messe')).toBe(true);
+    expect(isWritableSource('manual')).toBe(true);
+    expect(isWritableSource('self-signup')).toBe(false);
+    expect(isWritableSource('kring.ch')).toBe(false);
+    expect(isWritableSource('')).toBe(false);
+    expect(isWritableSource('x'.repeat(41))).toBe(false);
+    expect(isWritableSource(undefined)).toBe(false);
   });
 
   it('isDue', () => {

@@ -24,7 +24,7 @@ export const PROSPECT_SOURCE = {
   selfSignup: 'self-signup', manual: 'manual', cold: 'cold', website: 'website', reference: 'reference', direct: 'direct',
 } as const;
 
-/** The sources a tenant admin may set by hand (mirror: `prospectCreateOk` in firestore.rules). */
+/** The default list of sources a tenant starts with (category `prospect_source`). Not a whitelist: the rules accept any source except the function-written ones. */
 export const MANUAL_SOURCES: readonly string[] = ['website', 'reference', 'direct', 'manual', 'cold'];
 
 /**

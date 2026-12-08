@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, Injector, input, linkedSignal, signal } from '@angular/core';
 import { IonAccordionGroup, IonContent, ModalController } from '@ionic/angular';
 
 import { DEFAULT_TAGS } from '@okr/shared-constants';
@@ -12,6 +12,7 @@ import { AppStore } from '@okr/shared-feature';
 import { PROSPECT_I18N_KEYS, PROSPECT_SOURCE_CATEGORY, PROSPECT_STAGE_CATEGORY, ProspectI18n, sourceLabelsOf, sourceOptions, stageLabelsOf, stageOptions } from '@okr/business-prospect-util';
 import { ProspectForm } from '@okr/business-prospect-ui';
 
+import { createItemLabeler } from './prospect-item-labels';
 import { ProspectFilesAccordion } from './prospect-files.accordion';
 
 /**
@@ -60,8 +61,15 @@ export class ProspectEditModal {
   protected readonly i18n = inject(I18nService).translateAll(PROSPECT_I18N_KEYS) as ProspectI18n;
 
   private readonly appStore = inject(AppStore);
-  protected readonly stageList = computed(() => stageOptions(this.appStore.tryGetCategory(PROSPECT_STAGE_CATEGORY), stageLabelsOf(this.i18n)));
-  protected readonly sourceList = computed(() => sourceOptions(this.appStore.tryGetCategory(PROSPECT_SOURCE_CATEGORY), sourceLabelsOf(this.i18n)));
+  private readonly itemLabeler = createItemLabeler(inject(I18nService), inject(Injector));
+  protected readonly stageList = computed(() => {
+    const cat = this.appStore.tryGetCategory(PROSPECT_STAGE_CATEGORY);
+    return stageOptions(cat, stageLabelsOf(this.i18n), this.itemLabeler(cat));
+  });
+  protected readonly sourceList = computed(() => {
+    const cat = this.appStore.tryGetCategory(PROSPECT_SOURCE_CATEGORY);
+    return sourceOptions(cat, sourceLabelsOf(this.i18n), this.itemLabeler(cat));
+  });
 
   public readonly prospect = input.required<ProspectModel>();
   public readonly currentUser = input<UserModel | undefined>();

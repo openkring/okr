@@ -1,5 +1,6 @@
 import { CategoryItemModel, CategoryListModel, MANUAL_SOURCES, PROSPECT_STAGES, ProspectStage } from '@okr/shared-models';
 
+import { getItemLabel } from '@okr/shared-util-core';
 import { ProspectI18n } from './prospect-i18n';
 
 /** The category names of the two prospect lists (spec 1.209 §4.4). */
@@ -8,6 +9,17 @@ export const PROSPECT_SOURCE_CATEGORY = 'prospect_source';
 
 /** `CategoryListModel.i18n` of both lists: item labels resolve to `<scope>.<list>.<item>.label` (see `getItemLabel`). */
 export const PROSPECT_CATEGORY_I18N = '@business/prospect/util';
+
+/** Resolves the label a tenant gave an item (its i18n key, tenant override included); `undefined` when it has none. */
+export type ItemLabelOf = (itemName: string) => string | undefined;
+
+/**
+ * The i18n key of an item's label — only for a list that translates its items (`translateItems` + `i18n`);
+ * `undefined` otherwise, since then the item name itself is the label and, for the stages, a bare key.
+ */
+export function itemLabelKey(cat: CategoryListModel | undefined, itemName: string): string | undefined {
+  return cat?.translateItems && cat.i18n ? getItemLabel(cat, itemName) : undefined;
+}
 
 export interface StageOption {
   key: ProspectStage;
@@ -45,7 +57,9 @@ function isHidden(item: CategoryItemModel): boolean {
  * ignored (the keys are a closed type), duplicates count once, a missing key is appended in
  * `PROSPECT_STAGES` order. Without a category the code defaults apply.
  */
-export function stageOptions(cat: CategoryListModel | undefined, fallbackLabels: Record<ProspectStage, string>): StageOption[] {
+export function stageOptions(
+  cat: CategoryListModel | undefined, fallbackLabels: Record<ProspectStage, string>, labelOf?: ItemLabelOf,
+): StageOption[] {
   const seen = new Set<ProspectStage>();
   const result: StageOption[] = [];
   for (const item of cat?.items ?? []) {
@@ -53,7 +67,7 @@ export function stageOptions(cat: CategoryListModel | undefined, fallbackLabels:
     seen.add(item.name);
     result.push({
       key: item.name,
-      label: fallbackLabels[item.name],
+      label: labelOf?.(item.name) || fallbackLabels[item.name],
       icon: item.icon || DEFAULT_STAGE_ICONS[item.name],
       color: item.color || DEFAULT_STAGE_COLORS[item.name],
       hidden: isHidden(item),
@@ -66,12 +80,17 @@ export function stageOptions(cat: CategoryListModel | undefined, fallbackLabels:
   return result;
 }
 
-/** The manual sources in the category's order (inactive items dropped); without a category `MANUAL_SOURCES`. */
-export function sourceOptions(cat: CategoryListModel | undefined, fallbackLabels: Record<string, string>): SourceOption[] {
+/**
+ * The sources in the category's order (inactive items dropped); without a category `MANUAL_SOURCES`. Label: the
+ * tenant's own (`labelOf`), else the shipped one for a known key, else the key.
+ */
+export function sourceOptions(
+  cat: CategoryListModel | undefined, fallbackLabels: Record<string, string>, labelOf?: ItemLabelOf,
+): SourceOption[] {
   const keys = cat && cat.items.length > 0
     ? cat.items.filter(i => i.name && !isHidden(i)).map(i => i.name)
     : [...MANUAL_SOURCES];
-  return [...new Set(keys)].map(key => ({ key, label: fallbackLabels[key] ?? key }));
+  return [...new Set(keys)].map(key => ({ key, label: labelOf?.(key) || fallbackLabels[key] || key }));
 }
 
 /** A new, unsaved category list built from the code defaults — what the editor opens when the tenant has none yet. */

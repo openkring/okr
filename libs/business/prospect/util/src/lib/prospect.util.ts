@@ -195,6 +195,18 @@ export function isStageChangeable(p: ProspectModel): boolean {
   return isAgentAllowed(p);
 }
 
+/** Sources only the Cloud Functions write (signup origin, form default); never accepted from a client write. */
+export const FUNCTION_SOURCES: readonly string[] = ['self-signup', 'kring.ch'];
+export const SOURCE_MAX_LENGTH = 40;
+
+/**
+ * Whether a client may write `source` (spec 1.209 §4.4: a free list per tenant) — a short string that is
+ * not a function-written value. Mirror: `prospectSourceOk` in firestore.rules.
+ */
+export function isWritableSource(source: unknown): source is string {
+  return typeof source === 'string' && source.length >= 1 && source.length <= SOURCE_MAX_LENGTH && !FUNCTION_SOURCES.includes(source);
+}
+
 /** A self-signup lead keeps its source (it is evidence of consent); manual ones may be corrected. */
 export function isSourceEditable(source: string): boolean {
   return source !== 'self-signup';

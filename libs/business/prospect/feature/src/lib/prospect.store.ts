@@ -24,6 +24,7 @@ import {
 } from '@okr/business-prospect-util';
 import { articlesToInsert } from '@okr/cms-section-util';
 import { activeSubscribers } from '@okr/relationship-newsletter-util';
+import { createItemLabeler } from './prospect-item-labels';
 import { AddressService } from '@okr/subject-address-data-access';
 import { CategoryService } from '@okr/category-data-access';
 
@@ -67,6 +68,7 @@ export const ProspectStore = signalStore(
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(PROSPECT_I18N_KEYS),
+    itemLabeler: createItemLabeler(store.i18nService, store.injector),
   })),
   withProps((store) => ({
     prospectsResource: rxResource({
@@ -106,8 +108,14 @@ export const ProspectStore = signalStore(
     newsletterState: computed(() => newsletterState(state.subscriptionsResource.value() ?? [])),
     currentUser: computed(() => state.appStore.currentUser()),
     /** the six stages in the tenant's order, with icon, colour and hidden flag (code defaults without a category) */
-    stageOptionList: computed(() => stageOptions(state.appStore.tryGetCategory(PROSPECT_STAGE_CATEGORY), stageLabelsOf(state.i18n))),
-    sourceOptionList: computed(() => sourceOptions(state.appStore.tryGetCategory(PROSPECT_SOURCE_CATEGORY), sourceLabelsOf(state.i18n))),
+    stageOptionList: computed(() => {
+      const cat = state.appStore.tryGetCategory(PROSPECT_STAGE_CATEGORY);
+      return stageOptions(cat, stageLabelsOf(state.i18n), state.itemLabeler(cat));
+    }),
+    sourceOptionList: computed(() => {
+      const cat = state.appStore.tryGetCategory(PROSPECT_SOURCE_CATEGORY);
+      return sourceOptions(cat, sourceLabelsOf(state.i18n), state.itemLabeler(cat));
+    }),
     partnerNames: computed(() => new Map(
       (state.partnersResource.value() ?? []).map(p => [p.okey, p.name]))),
   })),

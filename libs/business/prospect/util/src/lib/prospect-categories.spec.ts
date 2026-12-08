@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CategoryItemModel, CategoryListModel, MANUAL_SOURCES, PROSPECT_STAGES, ProspectStage } from '@okr/shared-models';
 
-import { buildSourceCategory, buildStageCategory, sourceOptions, stageOptions } from './prospect-categories';
+import { itemLabelKey, buildSourceCategory, buildStageCategory, sourceOptions, stageOptions } from './prospect-categories';
 
 const LABELS: Record<ProspectStage, string> = {
   new: 'Idee', contacted: 'Kontaktiert', demo: 'Demo', trial: 'Trial', customer: 'Kunde', lost: 'Verloren',
@@ -33,6 +33,12 @@ describe('stageOptions', () => {
     expect(o[5].label).toBe('Verloren');
   });
 
+  it('a renamed stage shows the tenant label, the others the fallback', () => {
+    const o = stageOptions(cat([...PROSPECT_STAGES]), LABELS, (n) => (n === 'new' ? 'Lead' : undefined));
+    expect(o[0].label).toBe('Lead');
+    expect(o[1].label).toBe('Kontaktiert');
+  });
+
   it('marks an inactive item hidden and keeps the item icon and colour', () => {
     const c = cat(['new', 'contacted', 'demo', 'trial', 'customer', 'lost']);
     c.items[2].state = 'inactive';
@@ -53,6 +59,17 @@ describe('sourceOptions', () => {
     expect(o[1].label).toBe('reference');
   });
 
+  it('a tenant-added source shows its own label; a known key without one shows the fallback label', () => {
+    const c = cat(['website', 'messe']);
+    const labelOf = (name: string) => (name === 'messe' ? 'Messe' : undefined);
+    const o = sourceOptions(c, { website: 'Website' }, labelOf);
+    expect(o).toEqual([{ key: 'website', label: 'Website' }, { key: 'messe', label: 'Messe' }]);
+  });
+
+  it('an unlabelled tenant-added source shows its key', () => {
+    expect(sourceOptions(cat(['messe']), {})[0].label).toBe('messe');
+  });
+
   it('follows the category, including keys of its own, and drops inactive items', () => {
     const c = cat(['cold', 'event', 'website']);
     c.items[2].state = 'inactive';
@@ -65,5 +82,14 @@ describe('default categories', () => {
     expect(buildStageCategory('kring').items.map(i => i.name)).toEqual([...PROSPECT_STAGES]);
     expect(buildSourceCategory('kring').items.map(i => i.name)).toEqual([...MANUAL_SOURCES]);
     expect(buildStageCategory('kring').tenants).toEqual(['kring']);
+  });
+});
+
+describe('itemLabelKey', () => {
+  it('is the category item label key for a translating list, undefined otherwise', () => {
+    const c = buildStageCategory('kring');
+    expect(itemLabelKey(c, 'new')).toBe('@business/prospect/util.prospect_stage.new.label');
+    expect(itemLabelKey(cat(['new']), 'new')).toBeUndefined();
+    expect(itemLabelKey(undefined, 'new')).toBeUndefined();
   });
 });

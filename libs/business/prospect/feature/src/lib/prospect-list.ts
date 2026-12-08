@@ -56,7 +56,7 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
         <ion-title>{{ filteredCount() }}/{{ prospectsCount() }} {{ store.i18n.plural() }}</ion-title>
         @if(!readOnly()) {
           <ion-buttons slot="end">
-            <!-- the two tenant lists (stages, sources) open in the category editor; no menu document needed for two entries -->
+            <!-- admin only (the surrounding readOnly check is "not an admin"). The two tenant lists (stages, sources) open in the category editor; no menu document needed for two entries -->
             <ion-button (click)="store.editCategory('prospect_stage')" [title]="store.i18n.as_edit_stages()" [attr.aria-label]="store.i18n.as_edit_stages()">
               <ion-icon slot="icon-only" src="{{ 'flag' | svgIcon }}" />
             </ion-button>

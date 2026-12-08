@@ -3379,7 +3379,7 @@ service cloud.firestore {
     // a claim. An admin who could edit a claim here could also register a conversion by hand.
     //
     // Spec 1.192 (marketing agent): the one exception is the CRM side of the record. A tenant admin may
-    // create a manual prospect (source website / reference / direct / manual / cold; open, empty claim /
+    // create a manual prospect (any source of the tenant's list except 'self-signup' and 'kring.ch', 1..40 chars; open, empty claim /
     // conversion / consent fields, any stage but customer) and edit exactly the CRM_EDITABLE_FIELDS of one
     // (mirror: prospect.util.ts). The pool fields stay out of reach; since spec 1.209 an admin may also set
     // the stage of a converted lead by hand, and the source of a lead unless it is 'self-signup'.
@@ -3431,11 +3431,17 @@ service cloud.firestore {
                               'enrichedAt', 'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName',
                               'segment', 'index', 'personKey', 'locationKey', 'source', 'milestones'])
         && (!('source' in changed) || (resource.data.get('source', '') != 'self-signup'
-            && request.resource.data.source in ['website', 'reference', 'direct', 'manual', 'cold']));
+            && prospectSourceOk(request.resource.data.source)));
+    }
+    // Spec 1.209 §4.4: the sources are a free list per tenant (category `prospect_source`), so the rule no longer
+    // names them. A source is a short string and never one the Cloud Functions write themselves: 'self-signup'
+    // (a signup's origin is a fact) and 'kring.ch' (submitProspect / the demo form default).
+    function prospectSourceOk(s) {
+      return s is string && s.size() >= 1 && s.size() <= 40 && !(s in ['self-signup', 'kring.ch']);
     }
     function prospectCreateOk(d) {
       return d.get('status', '') == 'open'
-        && d.get('source', '') in ['website', 'reference', 'direct', 'manual', 'cold']
+        && prospectSourceOk(d.get('source', ''))
         && d.get('stage', 'new') != 'customer'
         && d.get('claimedByPartnerKey', '') in ['', null]
         && d.get('claimedAt', '') in ['', null]
