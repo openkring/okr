@@ -8,10 +8,10 @@ import { EmptyList, Header, Spinner } from '@okr/shared-ui';
 import { hasRole } from '@okr/shared-util-core';
 
 import { CommentsCard } from '@okr/comment-feature';
-import { DocumentsAccordion } from '@okr/content-document-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
 import { isAgentAllowed, isDue, isStageChangeable, prospectStage } from '@okr/business-prospect-util';
 
+import { ProspectFilesAccordion } from './prospect-files.accordion';
 import { ProspectStore } from './prospect.store';
 
 /**
@@ -30,7 +30,7 @@ import { ProspectStore } from './prospect.store';
   standalone: true,
   imports: [
     SvgIconPipe, PrettyDatePipe,
-    Header, Spinner, EmptyList, CommentsCard, AddressesAccordion, DocumentsAccordion,
+    Header, Spinner, EmptyList, CommentsCard, AddressesAccordion, ProspectFilesAccordion,
     IonContent, IonAccordionGroup, IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonChip, IonButton, IonIcon, IonNote,
   ],
   providers: [ProspectStore],
@@ -110,7 +110,7 @@ import { ProspectStore } from './prospect.store';
         <ion-card>
           <ion-card-content class="ion-no-padding">
             <ion-accordion-group>
-              <okr-documents-accordion [parentKey]="parentKey()" [readOnly]="true" />
+              <okr-prospect-files-accordion [prospect]="p" [readOnly]="!isLive()" />
             </ion-accordion-group>
           </ion-card-content>
         </ion-card>

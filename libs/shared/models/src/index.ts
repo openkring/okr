@@ -65,6 +65,7 @@ export * from './lib/contract-kind.model';
 export * from './lib/chat-reminder.model';
 export * from './lib/metering.model';
 export * from './lib/prospect.model';
+export * from './lib/prospect-file.model';
 export * from './lib/ticket.model';
 export * from './lib/news-center.model';
 export * from './lib/firebase-user.model';

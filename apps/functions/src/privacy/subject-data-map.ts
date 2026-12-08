@@ -1,7 +1,7 @@
 import { FieldPath, Filter, getFirestore } from 'firebase-admin/firestore';
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { ADDRESS_REGISTER_TENANT } from '@okr/shared-constants';
-import { ContractModel, CourseFinanceSubcollection, CourseModel, HouseholdCollection, LegacyMemberFeeCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
+import { ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, LegacyMemberFeeCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
 import type { AvatarInfo } from '@okr/shared-models';
 import { getContractIndex } from '@okr/business-contract-util';
 import { getCourseIndex } from '@okr/calendar-course-util';
@@ -817,7 +817,13 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       // per collection, so they ride along on this row. Executors act on `doc.ref`, not the row name.
       const comments = await Promise.all(chunk(parentKeys).map((keys) =>
         db().collection('comments').where('parentKey', 'in', keys).get()));
-      return [...prospects, ...comments.flatMap((s) => s.docs)];
+      // Spec 1.209 §4.6 — the private files (`prospects/{okey}/files/{id}`: name, size, `storagePath`) are
+      // the lead's record too. A subcollection does not cascade, so each prospect's files ride along here.
+      // The bytes sit under `tenant/<tid>/prospect/<okey>/files/` in the private bucket (storage-private.rules);
+      // the metadata carries their `storagePath`. Deleting the objects themselves is not done by the erasure
+      // executor (it reaps avatar files only): the private-bucket prefix needs a lifecycle/reaper step.
+      const files = await Promise.all(prospects.map((p) => p.ref.collection(ProspectFilesSubcollection).get()));
+      return [...prospects, ...comments.flatMap((s) => s.docs), ...files.flatMap((s) => s.docs)];
     },
     tenantScope: 'tenantsArray',
     // The lead's own record — name of the Verein, segment, source, and who holds the claim. It

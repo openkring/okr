@@ -3,7 +3,8 @@ rules_version = '2';
 // The private bucket (spec 1.74, 1.82). Clients read here only for tracker thumbnails
 // (tenant/*/tracks/**, owner-only); everything else is delivered as signed URLs from Cloud
 // Functions (signVideoUrls, signFinanceDocuments). The other client write is an album video
-// upload. Finance files, exports and everything else written by the Admin SDK need no grant.
+// upload, plus the private prospect files (admins, tenant/*/prospect/**). Finance files, exports and
+// everything else written by the Admin SDK need no grant.
 service firebase.storage {
   match /b/{bucket}/o {
     function userPath() { return /databases/(default)/documents/users/$(request.auth.uid); }
@@ -47,6 +48,20 @@ service firebase.storage {
       allow create, update: if trackOwner(tripKey) && file.matches('[0-9]+[.]jpg')
         && request.resource.contentType == 'image/jpeg'
         && request.resource.size < 512 * 1024;
+    }
+    // Private prospect files (spec 1.209 §4.6): bytes of `prospects/{okey}/files/{id}`. Admins of <tenantId>
+    // only — the role is read from `users/{uid}.roles`, since role claims are never minted. No imgix URL;
+    // the client downloads with a download URL. 25 MB, like sizeOk() in storage.rules; contentType is not
+    // gated because only admins write here. The size cap is checked on create/update only (no
+    // `request.resource` on delete or read).
+    function isTenantAdmin(tenantId) {
+      return request.auth != null && firestore.exists(userPath())
+        && (tenantId in firestore.get(userPath()).data.tenants)
+        && firestore.get(userPath()).data.roles.get('admin', false) == true;
+    }
+    match /tenant/{tenantId}/prospect/{prospectKey}/files/{file} {
+      allow read, delete: if isTenantAdmin(tenantId);
+      allow create, update: if isTenantAdmin(tenantId) && request.resource.size < 25 * 1024 * 1024;
     }
     // UHU library videos (spec 1.188 B4, uhu/library/<entryKey>/<uuid>.<ext>): no match on purpose. The only
     // writer is prepareUhuEntryVideoUpload's signed URL (Admin SDK, bypasses rules); readers get a signed URL

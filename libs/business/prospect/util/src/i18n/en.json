@@ -70,7 +70,10 @@
     "contact": "The contact detail could not be saved.",
     "newsletter_no_group": "This newsletter is no longer available.",
     "newsletter_article": "One of the chosen articles is no longer available. Untick it and try again.",
-    "newsletter_not_allowed": "Only Kring's admins can draft a newsletter."
+    "newsletter_not_allowed": "Only Kring's admins can draft a newsletter.",
+    "file_upload": "The file could not be uploaded.",
+    "file_download": "The file could not be downloaded.",
+    "file_delete": "The file could not be deleted."
   },
   "form": {
     "title_new": "New prospect",
@@ -90,7 +93,7 @@
     "org_size": "Size",
     "notes": "Notes",
     "location": "Place",
-    "attachments": "Documents"
+    "attachments": "Files"
   },
   "segment": {
     "club": "Club",
@@ -183,5 +186,13 @@
     "hint_placeholder": "Topic, occasion or what to highlight",
     "create": "Create draft",
     "recipients": "The draft is for the newsletter “{group}”. In the mail editor you can adjust it, test it and then send it."
+  },
+  "files": {
+    "add": "Add file",
+    "empty": "No files yet.",
+    "download": "Download",
+    "delete": "Delete",
+    "delete_confirm": "The file \"{name}\" will be deleted for good. Do you want to continue?",
+    "private": "Visible to admins only"
   }
 }

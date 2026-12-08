@@ -70,7 +70,10 @@
     "contact": "Non è stato possibile salvare il dato di contatto.",
     "newsletter_no_group": "Questa newsletter non è più disponibile.",
     "newsletter_article": "Uno degli articoli scelti non è più disponibile. Deselezionalo e riprova.",
-    "newsletter_not_allowed": "Solo gli admin di Kring possono preparare una newsletter."
+    "newsletter_not_allowed": "Solo gli admin di Kring possono preparare una newsletter.",
+    "file_upload": "Non è stato possibile caricare il file.",
+    "file_download": "Non è stato possibile scaricare il file.",
+    "file_delete": "Non è stato possibile eliminare il file."
   },
   "form": {
     "title_new": "Nuovo interessato",
@@ -90,7 +93,7 @@
     "org_size": "Dimensione",
     "notes": "Note",
     "location": "Luogo",
-    "attachments": "Documenti"
+    "attachments": "File"
   },
   "segment": {
     "club": "Associazione",
@@ -183,5 +186,13 @@
     "hint_placeholder": "Tema, occasione o cosa mettere in evidenza",
     "create": "Crea bozza",
     "recipients": "La bozza è per la newsletter «{group}». Nell’editor delle e-mail puoi adattarla, provarla e poi inviarla."
+  },
+  "files": {
+    "add": "Aggiungi file",
+    "empty": "Ancora nessun file.",
+    "download": "Scarica",
+    "delete": "Elimina",
+    "delete_confirm": "Il file «{name}» verrà eliminato definitivamente. Vuoi continuare?",
+    "private": "Visibile solo agli admin"
   }
 }

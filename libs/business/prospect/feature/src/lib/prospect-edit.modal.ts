@@ -8,9 +8,10 @@ import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
-import { DocumentsAccordion } from '@okr/content-document-feature';
 import { PROSPECT_I18N_KEYS, ProspectI18n } from '@okr/business-prospect-util';
 import { ProspectForm } from '@okr/business-prospect-ui';
+
+import { ProspectFilesAccordion } from './prospect-files.accordion';
 
 /**
  * Edit (or create) a prospect. Returns the edited model via `dismiss(model, 'confirm')`; the
@@ -19,7 +20,7 @@ import { ProspectForm } from '@okr/business-prospect-ui';
 @Component({
   selector: 'okr-prospect-edit-modal',
   standalone: true,
-  imports: [Header, ChangeConfirmation, ProspectForm, DocumentsAccordion, IonAccordionGroup, IonContent],
+  imports: [Header, ChangeConfirmation, ProspectForm, ProspectFilesAccordion, IonAccordionGroup, IonContent],
   template: `
     <okr-header [i18n]="{ title: headerTitle() }" [isModal]="true" />
     @if (showConfirmation()) {
@@ -41,10 +42,10 @@ import { ProspectForm } from '@okr/business-prospect-ui';
           (valid)="formValid.set($event)"
         />
       }
-      <!-- attachments: only once the prospect exists, they hang off its okey -->
+      <!-- private files (admins only): only once the prospect exists, they hang off its okey -->
       @if (prospect().okey) {
         <ion-accordion-group>
-          <okr-documents-accordion [parentKey]="'prospect.' + prospect().okey" [readOnly]="isReadOnly()" />
+          <okr-prospect-files-accordion [prospect]="prospect()" [readOnly]="isReadOnly()" />
         </ion-accordion-group>
       }
     </ion-content>

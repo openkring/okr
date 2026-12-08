@@ -3391,6 +3391,31 @@ service cloud.firestore {
         && prospectUpdateOk(request.resource.data.diff(resource.data).affectedKeys());
       allow delete: if false;
     }
+    // Private prospect files (spec 1.209 §4.6): metadata of an attachment whose bytes sit in the private
+    // bucket (`tenant/<tid>/prospect/<okey>/files/...`, storage-private.rules). Admins of a tenant of the
+    // parent prospect only, for every operation. The parent is read with get(), never `resource`: on a
+    // create there is no resource, and a `resource.data` read would deny it (null-resource trap).
+    // `docs` could not hold these — it is readable by every tenant member.
+    match /prospects/{prospectId}/files/{fileId} {
+      allow read, delete: if prospectFilesAdmin(prospectId);
+      allow create: if prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data);
+      allow update: if prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data)
+        && request.resource.data.storagePath == resource.data.storagePath;
+    }
+    function prospectFilesAdmin(prospectId) {
+      return isAdmin() && belongsToTenant(get(/databases/$(database)/documents/prospects/$(prospectId)).data);
+    }
+    function prospectFileOk(d) {
+      return d.keys().hasOnly(['name', 'mimeType', 'size', 'storagePath', 'tag', 'uploadedBy', 'uploadedAt', 'tenants'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 255
+        && d.mimeType is string
+        && d.size is int && d.size >= 0
+        && d.storagePath is string && d.storagePath.size() > 0
+        && d.tag is string && (d.tag == '' || d.tag.matches('milestone:.*'))
+        && d.uploadedBy == request.auth.uid
+        && d.uploadedAt is string
+        && d.tenants is list;
+    }
     function prospectUpdateOk(changed) {
       return changed.hasOnly(['stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize',
                               'enrichedAt', 'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName',

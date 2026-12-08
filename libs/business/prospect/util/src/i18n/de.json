@@ -70,7 +70,10 @@
     "contact": "Die Kontaktangabe konnte nicht gespeichert werden.",
     "newsletter_no_group": "Dieser Newsletter ist nicht mehr verfügbar.",
     "newsletter_article": "Ein gewählter Artikel ist nicht mehr verfügbar. Wähle ihn ab und versuch es nochmals.",
-    "newsletter_not_allowed": "Einen Newsletter entwerfen können nur die Admins von Kring."
+    "newsletter_not_allowed": "Einen Newsletter entwerfen können nur die Admins von Kring.",
+    "file_upload": "Die Datei konnte nicht hochgeladen werden.",
+    "file_download": "Die Datei konnte nicht heruntergeladen werden.",
+    "file_delete": "Die Datei konnte nicht gelöscht werden."
   },
   "form": {
     "title_new": "Neuer Interessent",
@@ -90,7 +93,7 @@
     "org_size": "Grösse",
     "notes": "Notizen",
     "location": "Ort",
-    "attachments": "Dokumente"
+    "attachments": "Dateien"
   },
   "segment": {
     "club": "Verein",
@@ -183,5 +186,13 @@
     "hint_placeholder": "Thema, Anlass oder was betont werden soll",
     "create": "Entwurf erstellen",
     "recipients": "Der Entwurf ist für den Newsletter «{group}». Im Mail-Editor kannst du ihn anpassen, testen und dann versenden."
+  },
+  "files": {
+    "add": "Datei hinzufügen",
+    "empty": "Noch keine Dateien.",
+    "download": "Herunterladen",
+    "delete": "Löschen",
+    "delete_confirm": "Die Datei «{name}» wird endgültig gelöscht. Möchtest du fortfahren?",
+    "private": "Nur für Admins sichtbar"
   }
 }

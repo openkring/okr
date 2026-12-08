@@ -36,6 +36,9 @@ const DATA: Record<string, Doc[]> = {
     { id: 'C2', data: { parentKey: 'prospect.P9', tags: '', tenants: ['TENANT-1'] } },
     { id: 'C3', data: { parentKey: 'person.PK-1', authorKey: 'PK-1', tenants: ['TENANT-1'] } },
   ],
+  'prospects/P1/files': [
+    { id: 'F1', data: { name: 'offer.pdf', storagePath: 'tenant/TENANT-1/prospect/P1/files/F1-offer.pdf', tenants: ['TENANT-1'] } },
+  ],
   prospects: [
     { id: 'P1', data: { name: 'Turnverein Musterhausen', status: 'claimed', tenants: ['TENANT-1'] } },
     { id: 'P9', data: { name: 'Nicht dieser Verein', status: 'open', tenants: ['TENANT-1'] } },
@@ -58,7 +61,14 @@ vi.mock('firebase-admin/firestore', () => {
     where(f: string, op: string, v: unknown) { this.preds.push({ f, op, v }); return this; }
     async get() {
       const docs = (DATA[this.root] ?? []).filter((d) => this.preds.every((p) => holds(d, p)));
-      return { docs: docs.map((d) => ({ id: d.id, get: (f: string) => d.data[f] })) };
+      return { docs: docs.map((d) => ({
+        id: d.id,
+        get: (f: string) => d.data[f],
+        // a document's subcollections, keyed `<root>/<id>/<name>` in DATA
+        ref: { collection: (name: string) => ({
+          get: async () => ({ docs: (DATA[`${this.root}/${d.id}/${name}`] ?? []).map((x) => ({ id: x.id, get: (f: string) => x.data[f] })) }),
+        }) },
+      })) };
     }
   }
 
@@ -130,5 +140,14 @@ describe('prospect timeline comments (spec 1.192 §9)', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const docs = await resolveDocs(row('prospects'), { ...CTX, email: 'nobody@b.ch' }) as any[];
     expect(docs).toEqual([]);
+  });
+});
+
+describe('private prospect files (spec 1.209 §4.6)', () => {
+  it('rides along on the prospects row: the files of the own lead only', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const docs = await resolveDocs(row('prospects'), CTX) as any[];
+    expect(ids(docs)).toContain('F1');
+    expect(ids(docs)).toHaveLength(new Set(ids(docs)).size);
   });
 });
