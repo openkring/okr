@@ -10,7 +10,7 @@ import {
   articleImageHeight, articleImageLayout, captionCss, mapCta, mapHeroGradient, mapImage, mapSection, normalizeLang, pickText, safeEmbedUrl, safeSiteUrl, slugName, mapFooter, mapFormSection,
 } from '@okr/cms-website-render';
 import {
-  buildLearningSection, isPublicPageRead, isPublishedPage, learningDefaultTab, loadLearningSection, pageCors, pageRouter,
+  buildLearningSection, fillAppPlaceholders, isPublicPageRead, isPublishedPage, learningDefaultTab, loadLearningSection, pageCors, pageRouter,
 } from './page';
 import { getHtmlSanitizer } from '../sanitize';
 
@@ -818,5 +818,35 @@ describe('people sections from roles (1.153 §13.1)', () => {
     ]);
     expect(body.sections[1].persons).toEqual([{ key: 'p1', firstName: 'Anna', lastName: 'Muster', label: 'Kassier', showImage: true }]);
     expect(JSON.stringify(body)).not.toMatch(/Privat|anna\.privat/);
+  });
+});
+
+describe('fillAppPlaceholders', () => {
+  const dbWith = (config: Record<string, unknown> | undefined, reads: string[] = []) => ({
+    collection: (name: string) => ({
+      doc: (id: string) => ({ get: async () => { reads.push(`${name}/${id}`); return { data: () => config }; } }),
+    }),
+  }) as never;
+  const response = { title: '@APPNAME@', sections: [{ content: '<p>@APPNAME@ unter @DOMAIN@</p>', rows: [{ value: '@DOMAIN@' }], n: 1 }] };
+
+  it('replaces both placeholders in every text of the response', async () => {
+    const reads: string[] = [];
+    const out = await fillAppPlaceholders(dbWith({ appName: 'Seeclub Stäfa', appDomain: 'app.seeclub.org' }, reads), 'scs', response);
+    expect(out).toEqual({
+      title: 'Seeclub Stäfa',
+      sections: [{ content: '<p>Seeclub Stäfa unter app.seeclub.org</p>', rows: [{ value: 'app.seeclub.org' }], n: 1 }],
+    });
+    expect(reads).toEqual(['app-config/scs']);
+  });
+
+  it('does not read the app config for a page without placeholders', async () => {
+    const reads: string[] = [];
+    await fillAppPlaceholders(dbWith({}, reads), 'scs', { sections: [{ content: 'a@b.ch' }] });
+    expect(reads).toEqual([]);
+  });
+
+  it('keeps the placeholder when the value is missing and never lets a value open a tag', async () => {
+    const out = await fillAppPlaceholders(dbWith({ appName: '<b>x' }), 'scs', { content: '@APPNAME@ @DOMAIN@' });
+    expect(out).toEqual({ content: 'bx @DOMAIN@' });
   });
 });
