@@ -1,10 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { CategoryListModel, ConfirmationVariant, Field, FormDefinitionModel } from '@okr/shared-models';
 
 import { formDefinitionValidations } from './form-definition.validations';
 import { FORM_MESSAGE_MAX_LENGTH } from './form-prefill-link.util';
+
+// no template is a category field yet (Task 6): inject a gender category template
+vi.mock('./form-field-templates', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./form-field-templates')>();
+  return {
+    ...actual,
+    templateFieldFor: (mappingKey: string | undefined, key: string) =>
+      mappingKey === 'applications.default' && key === 'gender' ? { type: 'category', categoryName: 'gender' } : actual.templateFieldFor(mappingKey, key),
+  };
+});
 
 function newDefinition(overrides: Partial<FormDefinitionModel> = {}): FormDefinitionModel {
   const fd = new FormDefinitionModel('test');
@@ -177,6 +187,21 @@ describe('formDefinitionValidations', () => {
 
     it('cannot tell without the lists', () => {
       expect(formDefinitionValidations(newDefinition({ fields: [field] })).getErrors('fields')).not.toContain(MSG);
+    });
+  });
+
+  describe('typed list of a template choice key (spec 1.204 §4.5)', () => {
+    const MSG = '@forms/feature.fields.typed_list_mismatch';
+    const target = (mappingKey: string) => ({ kind: 'collection', mappingKey, modelType: 'ApplicationModel', collectionName: 'applications' }) as FormDefinitionModel['target'];
+    const gender = (categoryName: string) => ({ id: 'g', key: 'gender', label: 'G', required: false, width: 'full', order: 0, type: 'category', categoryName }) as Field;
+
+    it('rejects another list than the template one (pasted JSON)', () => {
+      expect(formDefinitionValidations(newDefinition({ target: target('applications.default'), fields: [gender('contact_subject')] })).getErrors('fields')).toContain(MSG);
+    });
+
+    it('accepts the template list, and another mapping', () => {
+      expect(formDefinitionValidations(newDefinition({ target: target('applications.default'), fields: [gender('gender')] })).getErrors('fields')).not.toContain(MSG);
+      expect(formDefinitionValidations(newDefinition({ target: target('applications.course'), fields: [gender('contact_subject')] })).getErrors('fields')).not.toContain(MSG);
     });
   });
 

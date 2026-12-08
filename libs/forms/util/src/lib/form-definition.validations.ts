@@ -7,7 +7,7 @@ import { classifyStoreDate, isValidPartialStoreDate, stringValidations } from '@
 import { findDuplicateKeys, isInputField, misplacedSsnFields } from './field-kind';
 import { getFormMapping } from './form-mappings';
 import {
-  fieldsBlockingOther, FORM_MESSAGE_MAX_LENGTH, firstEmailField, implicitSsnFields, otherKeyClashes,
+  fieldsBlockingOther, FORM_MESSAGE_MAX_LENGTH, firstEmailField, implicitSsnFields, otherKeyClashes, typedListMismatches,
 } from './form-prefill-link.util';
 import { controllerTests, ruleTests } from './form-rules.validations';
 
@@ -90,6 +90,12 @@ export const formDefinitionValidations = staticSuite((model: FormDefinitionModel
   test('fields', '@forms/feature.fields.other_not_allowed', () => {
     const mappingKey = model.target?.kind === 'collection' ? model.target.mappingKey : undefined;
     enforce(fieldsBlockingOther(model.fields, mappingKey, categories).length).equals(0);
+  });
+
+  // …and a typed choice key takes the template's own list (spec 1.204 §4.5)
+  test('fields', '@forms/feature.fields.typed_list_mismatch', () => {
+    const mappingKey = model.target?.kind === 'collection' ? model.target.mappingKey : undefined;
+    enforce(typedListMismatches(model.fields, mappingKey).length).equals(0);
   });
 
   // the course choice (1.152): one per form, on the membership mappings only, and its audience must be a derived value

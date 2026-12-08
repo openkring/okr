@@ -91,6 +91,7 @@
     "ssn_placement": "El número AVS solo se puede guardar en una solicitud, con la clave ssnId.",
     "other_key_clash": "Esta pregunta se llama igual que el campo de texto de «Otro …» de otra pregunta. Ponle otro nombre.",
     "other_not_allowed": "«Otro …» no es posible en una pregunta cuya respuesta se guarda en un campo con valores fijos.",
+    "typed_list_mismatch": "Una pregunta con valores fijos (por ejemplo el género) necesita su propia lista. Elige la lista adecuada para esta pregunta.",
     "implicit_ssn": "El número AVS no puede ser un campo invisible.",
     "course_field_once": "Un formulario solo puede contener una elección de curso.",
     "course_field_mapping": "Una elección de curso solo existe para una inscripción de socio o junior, no para otros destinos.",

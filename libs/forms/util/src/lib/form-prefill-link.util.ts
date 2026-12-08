@@ -1,7 +1,7 @@
 import { CategoryListModel, DerivedValue, Field, OTHER_OPTION_VALUE } from '@okr/shared-models';
 import { isPrefillable, isSsnField, parsePrefillValue } from '@okr/shared-util-core';
 
-import { templateChoiceKeys } from './form-field-templates';
+import { templateChoiceKeys, templateFieldFor } from './form-field-templates';
 
 /** The cap on the free texts a form author writes for the filler: confirmation, variants, closed text. Bound to `[maxLength]` in the settings. */
 export const FORM_MESSAGE_MAX_LENGTH = 2000;
@@ -93,6 +93,16 @@ export function typedListRequired(field: Field, templateField: { type: string; c
   if (field?.type !== 'category' || !field.categoryName) return undefined;
   if (templateField?.type !== 'category' || !templateField.categoryName) return undefined;
   return templateField.categoryName === field.categoryName ? undefined : templateField.categoryName;
+}
+
+/**
+ * Category fields on a typed choice key of the mapping that use another list than the template's (spec 1.204 §4.5).
+ * The per-field settings suite reports the same; this is the form-wide check for `formDefinitionValidations` and the
+ * builder's save gate, so pasted JSON cannot write a foreign list's values onto a typed model field.
+ */
+export function typedListMismatches(fields: Field[], mappingKey: string | undefined): Field[] {
+  return (Array.isArray(fields) ? fields : [])
+    .filter(f => !!f && typedListRequired(f, templateFieldFor(mappingKey, f.key)) !== undefined);
 }
 
 /**

@@ -19,7 +19,7 @@ import { SectionService } from '@okr/cms-section-data-access';
 import { FormDefinitionService } from '@okr/forms-data-access';
 import {
   buildPrefillQuery, COURSE_FIELD_MAPPINGS, courseFieldIssues, conditionalBlockMembers, conditionOpLabels, DerivedRuleIssue, derivedValuesReferencing, describeRule, fieldsReferencing,
-  fieldsBlockingOther, findDerivedRuleIssues, findDuplicateKeys, findRuleIssues, FORM_I18N_KEYS, FormI18n, getFormMapping, implicitSsnFields,
+  fieldsBlockingOther, findDerivedRuleIssues, findDuplicateKeys, findRuleIssues, FORM_I18N_KEYS, FormI18n, getFormMapping, implicitSsnFields, typedListMismatches,
   misplacedSsnFields, otherKeyClashes, previewDerivedValues, removeDerivedReferencesTo,
   removeReferencesTo, ruleConnectors, RuleIssue,
 } from '@okr/forms-util';
@@ -155,6 +155,10 @@ function newField(def: FieldTypeDef, order: number): Field {
           @if (otherBlocked().length > 0) {
             <!-- same check as the settings suite: «Andere …» on a typed choice key, an AHV field or a field without options -->
             <ion-note color="danger" class="duplicate-keys">{{ i18n.fields_other_not_allowed() }}</ion-note>
+          }
+          @if (typedListWrong().length > 0) {
+            <!-- same check as the settings suite: a typed choice key (gender) must use the template's own list -->
+            <ion-note color="danger" class="duplicate-keys">{{ i18n.fields_typed_list_mismatch() }}</ion-note>
           }
           @if (otherClash().length > 0) {
             <!-- same check as the settings suite: the «Andere …» text key is taken by another question or a derived value -->
@@ -411,12 +415,13 @@ export class FormBuilderEditor {
   /** Implicit AHV fields (R1), «Andere …» where it is not allowed, and `<key>Other` clashes — pasted JSON can carry all three. */
   protected readonly implicitSsn = computed(() => implicitSsnFields(this.fields()));
   protected readonly otherBlocked = computed(() => fieldsBlockingOther(this.fields(), this.mapping()?.mappingKey, this.appStore.allCategories()));
+  protected readonly typedListWrong = computed(() => typedListMismatches(this.fields(), this.mapping()?.mappingKey));
   protected readonly otherClash = computed(() => otherKeyClashes(this.fields(), this.formData().derivedValues));
   /** The course choice (1.152): one per form, membership mappings only, audience = a derived value. */
   protected readonly courseIssues = computed(() => courseFieldIssues(this.fields(), this.mapping()?.mappingKey, this.formData().derivedValues));
   /** Everything the settings suite rejects across fields blocks saving here too, so a saved definition never fails there. */
   protected readonly hasKeyIssues = computed(() => this.duplicateKeys().length > 0 || this.misplacedSsn().length > 0
-    || this.implicitSsn().length > 0 || this.otherBlocked().length > 0 || this.otherClash().length > 0 || this.courseIssues().length > 0);
+    || this.implicitSsn().length > 0 || this.otherBlocked().length > 0 || this.typedListWrong().length > 0 || this.otherClash().length > 0 || this.courseIssues().length > 0);
 
   /** Fields inside a divider block with a rule — indented on the canvas. */
   protected readonly blockMembers = computed(() => conditionalBlockMembers(this.fields()));

@@ -205,9 +205,11 @@ export class FormDefinitionForm {
   // which needs the derived values together with the fields (legacy docs have no derivedValues: coalesce)
   private readonly derivedSuite = (model: FormDefinitionModel) =>
     derivedValuesValidations({ derivedValues: model.derivedValues ?? [], fields: model.fields ?? [] } satisfies DerivedValuesModel);
+  // the settings suite needs the loaded category lists («Andere …» on a list with an item `other`): a closure adds them
+  private readonly settingsSuite = (model: FormDefinitionModel) => formDefinitionValidations(model, this.categories());
   protected readonly formDefinitionForm = form(this.formData, (path) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    validateVestTree(path, formDefinitionValidations as any);
+    validateVestTree(path, this.settingsSuite as any);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     validateVestTree(path, this.derivedSuite as any);
   });

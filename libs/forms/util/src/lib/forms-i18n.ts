@@ -157,6 +157,7 @@ export const FORM_I18N_KEYS = {
   fieldtype_implicit_desc:    PFX + 'fieldtype.implicit_desc',
   fields_other_key_clash:     PFX + 'fields.other_key_clash',
   fields_other_not_allowed:   PFX + 'fields.other_not_allowed',
+  fields_typed_list_mismatch: PFX + 'fields.typed_list_mismatch',
   fields_implicit_ssn:        PFX + 'fields.implicit_ssn',
 
   // the course choice (1.152, spec §4.3)

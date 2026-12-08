@@ -91,6 +91,7 @@
     "ssn_placement": "Die AHV-Nummer kann nur in einem Antrag und unter dem Schlüssel ssnId gespeichert werden.",
     "other_key_clash": "Diese Frage heisst gleich wie das Textfeld von «Andere …» bei einer anderen Frage. Gib ihr einen anderen Namen.",
     "other_not_allowed": "«Andere …» ist bei einer Frage nicht möglich, deren Antwort in einem Feld mit festen Werten gespeichert wird.",
+    "typed_list_mismatch": "Eine Frage mit festen Werten (zum Beispiel das Geschlecht) braucht ihre eigene Liste. Wähle bei dieser Frage die passende Liste.",
     "implicit_ssn": "Die AHV-Nummer kann kein unsichtbares Feld sein.",
     "course_field_once": "Ein Formular kann nur eine Kurswahl enthalten.",
     "course_field_mapping": "Eine Kurswahl gibt es nur bei einer Anmeldung als Mitglied oder Junior, nicht bei anderen Zielen.",

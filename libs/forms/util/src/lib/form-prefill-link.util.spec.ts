@@ -4,7 +4,7 @@ import { CategoryListModel, Field } from '@okr/shared-models';
 
 import {
   buildPrefillQuery, canAllowOther, fieldsBlockingOther, firstEmailField, FORM_MESSAGE_MAX_LENGTH, implicitSsnFields, isTypedChoiceKey,
-  otherKeyClashes, typedListRequired,
+  otherKeyClashes, typedListMismatches, typedListRequired,
 } from './form-prefill-link.util';
 
 let n = 0;
@@ -239,5 +239,13 @@ describe('firstEmailField', () => {
     expect(firstEmailField([f('text', 'email')])).toBeUndefined();
     expect(firstEmailField([f('email', 'ssnId')])).toBeUndefined();
     expect(firstEmailField(undefined as unknown as Field[])).toBeUndefined();
+  });
+});
+
+describe('typedListMismatches (spec 1.204 §4.5)', () => {
+  it('is empty for a free key, an unknown mapping and missing input', () => {
+    expect(typedListMismatches([f('category', 'prio', { categoryName: 'x' })], 'applications.default')).toEqual([]);
+    expect(typedListMismatches([f('category', 'gender', { categoryName: 'x' })], undefined)).toEqual([]);
+    expect(typedListMismatches(undefined as unknown as Field[], 'applications.default')).toEqual([]);
   });
 });
