@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { effectiveFeatures, resolveAvailability } from './feature-rollout.util';
 import type { FeatureBlock, FeatureRollout } from './feature-catalogue.types';
+import { FEATURE_BLOCKS } from './feature-blocks';
 
 const block = (id: string, over: Partial<FeatureBlock> = {}): FeatureBlock => ({
   id, bundle: 'special', label: `@f.${id}`, icon: 'help-circle',
@@ -126,5 +127,45 @@ describe('effectiveFeatures', () => {
     const eff = effectiveFeatures({ catalogue: withDep, rollouts: [], enabled: ['needy'], tenantId: 'scs' });
     expect(eff.has('needy')).toBe(true);
     expect(eff.has('social-feed')).toBe(false);
+  });
+});
+
+// Final review of spec 1.209, C1. A `beta`/`internal` block is offered only through its OWN
+// rollout doc's `allowTenants`; being pulled in by another block's `dependsOn` does not carry
+// the allow-list along. So every such staged dependency needs its own `feature-rollout/<id>`
+// doc listing the same tenants as the block that depends on it — or that tenant silently
+// loses the dependency (and its routes and menu rows) on release.
+describe('staged blocks reached through dependsOn (real catalogue)', () => {
+  // `<block> -> <staged dependency>` pairs, each backed by a seeded rollout doc:
+  //   business -> crm : scripts/seed-crm-rollout.mjs creates feature-rollout/crm (allowTenants ['kring']).
+  // A new pair must get its own seed (or an AOC rollout entry) and be listed here.
+  const NOTED = ['business -> crm'];
+
+  it('lists every beta/internal block that another block depends on', () => {
+    const staged = new Set(FEATURE_BLOCKS
+      .filter(b => b.defaultAvailability === 'beta' || b.defaultAvailability === 'internal')
+      .map(b => b.id));
+    const pairs = FEATURE_BLOCKS.flatMap(b => b.dependsOn.filter(d => staged.has(d)).map(d => `${b.id} -> ${d}`));
+    expect(pairs.sort()).toEqual([...NOTED].sort());
+  });
+
+  const businessAllowed = rollout('business', { availability: 'beta', allowTenants: ['kring'] });
+
+  it('keeps crm for a tenant allowed for both business and crm', () => {
+    const eff = effectiveFeatures({
+      catalogue: FEATURE_BLOCKS,
+      rollouts: [businessAllowed, rollout('crm', { availability: 'beta', allowTenants: ['kring'] })],
+      enabled: ['business'], tenantId: 'kring',
+    });
+    expect(eff.has('business')).toBe(true);
+    expect(eff.has('crm')).toBe(true);
+  });
+
+  it('drops crm for a tenant allowed only for business (why feature-rollout/crm is required)', () => {
+    const eff = effectiveFeatures({
+      catalogue: FEATURE_BLOCKS, rollouts: [businessAllowed], enabled: ['business'], tenantId: 'kring',
+    });
+    expect(eff.has('business')).toBe(true);
+    expect(eff.has('crm')).toBe(false);
   });
 });
