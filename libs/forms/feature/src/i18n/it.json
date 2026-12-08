@@ -122,7 +122,6 @@
     "conditional": "condizionale",
     "issue_later": "La condizione rimanda a una domanda successiva",
     "issue_missing": "La condizione rimanda a una domanda eliminata",
-    "issue_stale": "La condizione usa una risposta che non esiste più",
     "issue_stale_op": "La condizione non è più adatta al tipo di domanda"
   },
   "derived": {

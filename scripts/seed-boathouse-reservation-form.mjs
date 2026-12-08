@@ -49,29 +49,8 @@ const FIELDS = [
     required: true, placeholder: 'Name der Reservation',
     helpText: 'Eine kurze Beschreibung.', maxLength: 50, minLength: 5, width: 'half',
   }),
-  // reservation_reason as a dropdown: the builder has no category-select field type, so the
-  // options are the category's item NAMES. Keep them in sync with the reservation_reason
-  // category if a tenant edits it.
-  field(2, 'reason', 'dropdown', 'Grund', {
-    required: true, width: 'half',
-    // The twelve items of the live `reservation_reason` category, in its own order, with the
-    // labels from libs/relationship/reservation/feature/src/i18n/de.json (verified 2026-08-30).
-    // The builder has no category-select field type, so these are a snapshot: a tenant that
-    // edits the category has to edit this form too.
-    options: [
-      { label: 'Sozialer Anlass', value: 'social' },
-      { label: 'Unterhalt / Reparatur', value: 'maintenance' },
-      { label: 'Sportanlass', value: 'sport' },
-      { label: 'Geschäftsanlass', value: 'business' },
-      { label: 'Privatanlass', value: 'private' },
-      { label: 'Öffentlicher Anlass', value: 'public' },
-      { label: 'Lagerung', value: 'storage' },
-      { label: 'Clubanlass', value: 'club' },
-      { label: 'Kurs', value: 'course' },
-      { label: 'Workshop', value: 'workshop' },
-      { label: 'Besprechung', value: 'meeting' },
-      { label: 'Party', value: 'party' },
-    ],
+  field(2, 'reason', 'category', 'Grund', {
+    required: true, width: 'half', categoryName: 'reservation_reason', display: 'select',
   }),
   field(3, 'fullDay', 'checkbox', 'Ganztägig', {
     helpText: 'Die Reservation gilt während des ganzen Tages.', width: 'half',

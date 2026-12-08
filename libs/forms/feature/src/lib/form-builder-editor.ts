@@ -470,7 +470,6 @@ export class FormBuilderEditor {
       case 'later': return this.i18n.rule_issue_later();
       case 'missing': return this.i18n.rule_issue_missing();
       case 'staleOp': return this.i18n.rule_issue_stale_op();
-      default: return this.i18n.rule_issue_stale();
     }
   }
 

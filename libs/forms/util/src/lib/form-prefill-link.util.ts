@@ -1,4 +1,4 @@
-import { CategoryListModel, DerivedValue, Field, OTHER_OPTION_VALUE } from '@okr/shared-models';
+import { CategoryListModel, DerivedValue, Field, OTHER_OPTION_VALUE, isKnownFieldType } from '@okr/shared-models';
 import { isPrefillable, isSsnField, parsePrefillValue } from '@okr/shared-util-core';
 
 import { templateChoiceKeys, templateFieldFor } from './form-field-templates';
@@ -74,7 +74,7 @@ export function canAllowOther(field: Field, mappingKey: string | undefined, cate
  */
 export function fieldsBlockingOther(fields: Field[], mappingKey: string | undefined, categories?: CategoryListModel[]): Field[] {
   return (Array.isArray(fields) ? fields : []).filter(f => {
-    if ((f as { allowOther?: boolean } | undefined)?.allowOther !== true) return false;
+    if ((f as { allowOther?: boolean } | undefined)?.allowOther !== true || !isKnownFieldType(f.type)) return false;
     const list = f.type === 'category' ? categories?.find(c => c.name === f.categoryName) : undefined;
     return !canAllowOther(f, mappingKey, list);
   });
@@ -110,7 +110,7 @@ export function otherKeyClashes(fields: Field[], derivedValues: DerivedValue[] |
   const list = Array.isArray(fields) ? fields : [];
   const derived = Array.isArray(derivedValues) ? derivedValues : [];
   const keys = new Set([...list.map(f => f?.key), ...derived.map(d => d?.key)].filter((k): k is string => !!k));
-  return list.filter(f => (f as { allowOther?: boolean } | undefined)?.allowOther === true && !!f.key && keys.has(`${f.key}Other`));
+  return list.filter(f => (f as { allowOther?: boolean } | undefined)?.allowOther === true && isKnownFieldType(f.type) && !!f.key && keys.has(`${f.key}Other`));
 }
 
 /**

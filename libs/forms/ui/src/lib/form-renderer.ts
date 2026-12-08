@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, inject, input, OnInit, output,
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { IonButton } from '@ionic/angular';
-import { BaseType, CategoryListModel, DerivedValue, Field, FormDefinitionModel, OTHER_OPTION_VALUE } from '@okr/shared-models';
+import { BaseType, CategoryListModel, DerivedValue, Field, FormDefinitionModel, OTHER_OPTION_VALUE, isKnownFieldType } from '@okr/shared-models';
 import { FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, computeDerivedValues, coursesForAudience, getTodayStr, isModelSelect, resolveCoursePreselect, modelSelectKeyOf, shouldClearCourseChoice, getVisibleFieldIds, pickCategoryList, resolveFixedValues, resolveImplicitValues } from '@okr/shared-util-core';
 import { validatorsFor, defaultFor, isInputField } from '@okr/forms-util';
 import { DEFAULT_FIELD_COURSE_I18N, DEFAULT_FIELD_OTHER_I18N, DEFAULT_FIELD_PICK_I18N, FieldCourseI18n, FieldOtherI18n, FieldPickI18n, FieldRenderer } from './field-renderer';
@@ -119,7 +119,7 @@ export class FormRenderer implements OnInit {
   public readonly coursePreselected = output<void>();
 
   protected readonly sortedFields = computed(() =>
-    [...this.definition().fields].sort((a, b) => a.order - b.order)
+    [...this.definition().fields].filter(f => isKnownFieldType(f.type)).sort((a, b) => a.order - b.order)
   );
 
   protected readonly honeypotKey = computed(() =>

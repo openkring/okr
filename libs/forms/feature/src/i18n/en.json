@@ -122,7 +122,6 @@
     "conditional": "conditional",
     "issue_later": "Condition points to a later question",
     "issue_missing": "Condition points to a deleted question",
-    "issue_stale": "Condition uses an answer that no longer exists",
     "issue_stale_op": "Condition no longer fits the kind of question"
   },
   "derived": {

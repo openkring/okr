@@ -18,14 +18,14 @@ const SUBJECT_OPTIONS = [
   { label: 'Bootshaus-Projekt', value: 'boathouse' }, { label: 'Jugendliche', value: 'juniors' },
   { label: 'Prävention', value: 'prevention' }, { label: 'App Support', value: 'appSupport' },
 ];
-const subject = { ...base, id: 'subject', key: 'subject', type: 'dropdown', options: SUBJECT_OPTIONS } as Field;
+const subject = { ...base, id: 'subject', key: 'subject', type: 'dropdown', options: SUBJECT_OPTIONS } as unknown as Field;
 const membershipType = {
   ...base, id: 'membershipType', key: 'membershipType', type: 'radio', options: [
     { value: 'student', label: 'SchülerIn – Jahresbeitrag CHF 15.–' }, { value: 'single', label: 'Einzelmitglied – Jahresbeitrag CHF 25.–' },
     { value: 'family', label: 'Familienmitglied – Jahresbeitrag CHF 35.–' }, { value: 'legal', label: 'Juristische Person – Jahresbeitrag CHF 60.–' },
   ],
-} as Field;
-const country = { ...base, id: 'countryCode', key: 'countryCode', type: 'dropdown', options: [{ label: 'Schweiz', value: 'CH' }, { label: 'USA', value: 'US' }] } as Field;
+} as unknown as Field;
+const country = { ...base, id: 'countryCode', key: 'countryCode', type: 'dropdown', options: [{ label: 'Schweiz', value: 'CH' }, { label: 'USA', value: 'US' }] } as unknown as Field;
 const CATEGORIES = [
   list('gender', ['system', 'scs'], [['male'], ['female'], ['other']]),
   list('mcat_la21staefa', ['la21staefa'], [['active', 25], ['junior', 15], ['family', 35], ['family-member', 0], ['organisation', 60]]),
@@ -75,12 +75,12 @@ test('scs countryCode → country', () => {
 });
 
 test('an existing list whose item names equal the values is used as is', () => {
-  const g = { ...base, id: 'g', key: 'gender', type: 'radio', options: [{ value: 'male', label: 'M' }, { value: 'female', label: 'F' }, { value: 'other', label: 'O' }] } as Field;
+  const g = { ...base, id: 'g', key: 'gender', type: 'radio', options: [{ value: 'male', label: 'M' }, { value: 'female', label: 'F' }, { value: 'other', label: 'O' }] } as unknown as Field;
   assert.deepEqual(planFieldMigration(g, 'scs', CATEGORIES), { kind: 'existing', categoryName: 'gender', valueMap: { male: 'male', female: 'female', other: 'other' } });
 });
 
 test('other fields: new list named by snake_case key, allowOther kept, conditions mapped', () => {
-  const prior = { ...base, id: 'priorKnowledge', key: 'priorKnowledge', type: 'radio', allowOther: true, options: [{ label: 'Keine', value: 'keine' }, { label: 'Etwas', value: 'etwas' }] } as Field;
+  const prior = { ...base, id: 'priorKnowledge', key: 'priorKnowledge', type: 'radio', allowOther: true, options: [{ label: 'Keine', value: 'keine' }, { label: 'Etwas', value: 'etwas' }] } as unknown as Field;
   const plan = planFieldMigration(prior, 'scs', CATEGORIES);
   assert.equal(plan.kind, 'new');
   if (plan.kind === 'new') assert.equal(plan.list.name, 'prior_knowledge');
@@ -144,7 +144,7 @@ test('answers: la21staefa membershipType student → junior, already mapped valu
 test('staleFields: changed options abort, migrated fields do not', () => {
   const sig = { subject: optionsSignature(subject) };
   assert.deepEqual(staleFields({ fields: [subject] } as unknown as FormDefinitionModel, sig), []);
-  const edited = { ...subject, options: [...(subject as unknown as { options: object[] }).options, { label: 'Neu', value: 'new' }] } as Field;
+  const edited = { ...subject, options: [...(subject as unknown as { options: object[] }).options, { label: 'Neu', value: 'new' }] } as unknown as Field;
   assert.deepEqual(staleFields({ fields: [edited] } as unknown as FormDefinitionModel, sig), ['subject']);
   const migrated = rewriteDefinition({ fields: [subject] } as unknown as FormDefinitionModel, { subject: planFieldMigration(subject, 'scs', CATEGORIES) });
   assert.deepEqual(staleFields(migrated, sig), []);

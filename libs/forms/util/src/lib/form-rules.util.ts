@@ -3,7 +3,7 @@ import {
 } from '@okr/shared-models';
 import { computeDerivedValues, getVisibleFieldIds, isSsnField } from '@okr/shared-util-core';
 
-import { isDisplayField } from './field-kind';
+import { isInputField } from './field-kind';
 
 /** The connector words of `describeRule`. German by default; pass translated words for other languages. */
 export interface RuleConnectors {
@@ -75,7 +75,7 @@ export function conditionOpsFor(field: Field): ConditionOp[] {
 /** The fields a rule on `target` may reference: input fields with a lower `order` (earlier-only, no cycles), in form order. */
 export function controllingFieldCandidates(fields: Field[], target: Field): Field[] {
   return fields
-    .filter(f => f.id !== target.id && !isDisplayField(f.type) && f.order < target.order)
+    .filter(f => f.id !== target.id && isInputField(f) && f.order < target.order)
     .sort((a, b) => a.order - b.order);
 }
 
@@ -122,7 +122,7 @@ export function findRuleIssues(fields: Field[]): RuleIssue[] {
   for (const owner of [...fields].sort((a, b) => a.order - b.order)) {
     for (const cond of owner.visibleIf?.conditions ?? []) {
       const controller = fields.find(f => f.id === cond.fieldId);
-      if (!controller || isDisplayField(controller.type)) {
+      if (!controller || !isInputField(controller)) {
         add(owner.id, 'missing');
         continue;
       }
@@ -200,7 +200,7 @@ export function findDerivedRuleIssues(derived: DerivedValue[] | undefined, field
       for (const cond of c?.when?.conditions ?? []) {
         if (!cond?.fieldId) continue;
         const controller = fields.find(f => f.id === cond.fieldId);
-        if (!controller || isDisplayField(controller.type)) {
+        if (!controller || !isInputField(controller)) {
           add('missing');
           continue;
         }

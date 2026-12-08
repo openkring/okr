@@ -122,7 +122,6 @@
     "conditional": "conditionnel",
     "issue_later": "La condition renvoie à une question suivante",
     "issue_missing": "La condition renvoie à une question supprimée",
-    "issue_stale": "La condition utilise une réponse qui n'existe plus",
     "issue_stale_op": "La condition ne correspond plus au type de question"
   },
   "derived": {

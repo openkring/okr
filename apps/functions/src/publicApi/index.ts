@@ -4,9 +4,6 @@ import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import corsLib from 'cors';
 
-// Mounted so a route can send via mailtrap_api (reads process.env['MAILTRAP_APIKEY']).
-const mailtrapApiKey = defineSecret('MAILTRAP_APIKEY');
-
 // Salt fuer den IP-Hash der `detailed`-Alias-Ereignisse. MUSS hier deklariert sein, sonst
 // steht die Variable im Function-Prozess gar nicht zur Verfuegung und der Resolver faellt
 // dauerhaft auf sein Instanz-Zufalls-Salt zurueck (privater, aber nicht das, was konfiguriert
@@ -154,4 +151,4 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   }
 });
 
-export const publicApi = onRequest({ region: 'europe-west6', secrets: [mailtrapApiKey, aliasIpHashSecret, imgixPrivateToken] }, app);
+export const publicApi = onRequest({ region: 'europe-west6', secrets: [aliasIpHashSecret, imgixPrivateToken] }, app);

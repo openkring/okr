@@ -3,7 +3,7 @@
  * `options` moves to, the rewritten form definition, and the page sections' fixed answers.
  */
 import {
-  OTHER_OPTION_VALUE, type CategoryDisplay, type CategoryListModel, type Field, type FieldCondition, type FieldOption,
+  OTHER_OPTION_VALUE, type CategoryDisplay, type CategoryListModel, type Field, type FieldCondition,
   type FormDefinitionModel, type VisibilityRule,
 } from '@okr/shared-models';
 
@@ -30,15 +30,20 @@ const ISO_ALPHA2 = /^[A-Z]{2}$/;
 /** An option label that names a price, e.g. «Jahresbeitrag CHF 25.–». */
 const PRICE_IN_LABEL = /\bCHF\s*\d/;
 
-type ChoiceField = Field & { type: 'dropdown' | 'radio' | 'checkbox'; options: FieldOption[]; allowOther?: boolean };
+/** The retired option shape (removed from shared-models in 1.204 phase C; kept here only to read legacy data). */
+type LegacyOption = { label: string; value: string };
+/** A legacy dropdown / radio / checkbox that carries its own `options`. `type` is a plain string: those types no longer exist in `Field`. */
+type LegacyChoiceField = { type: string; options: LegacyOption[]; allowOther?: boolean };
+type ChoiceField = Field & LegacyChoiceField;
 
 /** A dropdown, radio or checkbox that still carries its own `options` (the fields this migration moves). */
 export function isOptionsField(field: Field): field is ChoiceField {
   const options = (field as { options?: unknown }).options;
-  return (field.type === 'dropdown' || field.type === 'radio' || field.type === 'checkbox') && Array.isArray(options) && options.length > 0;
+  const type: string = field.type;
+  return (type === 'dropdown' || type === 'radio' || type === 'checkbox') && Array.isArray(options) && options.length > 0;
 }
 
-export function displayOf(type: Field['type']): CategoryDisplay {
+export function displayOf(type: string): CategoryDisplay {
   return type === 'radio' ? 'radio' : type === 'checkbox' ? 'checkboxes' : 'select';
 }
 

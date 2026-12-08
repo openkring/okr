@@ -122,7 +122,6 @@
     "conditional": "bedingt",
     "issue_later": "Bedingung zeigt auf eine spätere Frage",
     "issue_missing": "Bedingung zeigt auf eine gelöschte Frage",
-    "issue_stale": "Bedingung nutzt eine Antwort, die es nicht mehr gibt",
     "issue_stale_op": "Bedingung passt nicht mehr zur Art der Frage"
   },
   "derived": {
