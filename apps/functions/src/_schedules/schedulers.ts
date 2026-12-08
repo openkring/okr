@@ -22,6 +22,7 @@ import { isMondayInZurich, runUhuDigest } from '../uhu/digest';
 import { runPruneStalePushTokens } from '../push-tokens/prune-stale-tokens';
 import { runBillApproverDaily } from '../bill/bill-approver-daily';
 import { runOrphanSessionCleanup } from '../session';
+import { runLogRetention } from '../privacy/log-retention';
 import { runFileTransferReap } from '../file-transfer/reap-file-transfers';
 import { runWeatherFetch } from '../weather/fetch-weather';
 import { runEnergyFiguresFetch } from '../energy/fetch-energy-figures';
@@ -62,6 +63,7 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'pinboardSweep', run: runPinboardSweep },
   { name: 'billScanReap', run: runBillScanReap },
   { name: 'privacyExportReap', run: runPrivacyExportReap },
+  { name: 'logRetention', run: runLogRetention }, // sessions 12, activities 24 months (subject-data map)
   { name: 'mailingLettersReap', run: runMailingLettersReap },
   { name: 'mailPageDraftReap', run: runMailPageDraftReap }, // spec 1.172: unsent Versand page drafts after 30 days without an edit (spec 1.176)
   { name: 'newsletterSignupReap', run: runNewsletterSignupReap }, // spec 1.169: expired and confirmed sign-up docs

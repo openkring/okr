@@ -4,7 +4,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 
 import type { DocumentLink } from '@okr/shared-models';
-import { DocumentCollection, FolderCollection } from '@okr/shared-models';
+import { AppConfigCollection, DocumentCollection, FolderCollection } from '@okr/shared-models';
 import { IMGIX_BASE, isPublicRole, mapSection, normalizeLang, pickText, slugName, str, toImgixUrl, type I18nString, type PublicPerson, type SanitizeFn, type SectionDoc } from '@okr/cms-website-render';
 import { learningTabOf, parseTopics, type LearningTab, type PublicLearningItem, type PublicLearningSection } from '@okr/content-learning-util';
 
@@ -227,6 +227,35 @@ async function loadPagePeople(db: Firestore, sections: SectionDoc[], tenantId: s
   }
 }
 
+const APP_PLACEHOLDERS = /@(APPNAME|DOMAIN)@/;
+
+function replaceStrings(value: unknown, replace: (text: string) => string): unknown {
+  if (typeof value === 'string') return replace(value);
+  if (Array.isArray(value)) return value.map(v => replaceStrings(v, replace));
+  // plain objects only: a Timestamp or reference of a stored document stays what it is
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, replaceStrings(v, replace)]));
+  }
+  return value;
+}
+
+/**
+ * Shared texts (the privacy statement) name the tenant's app through `@APPNAME@` and `@DOMAIN@`. The app
+ * replaces them when it draws a section, so the public response must too. Call this on the STORED documents,
+ * before they are mapped: a value then passes the sanitizer and url checks like any authored text. The app
+ * config is read only when a text uses one of them; a missing value leaves the placeholder.
+ */
+export async function fillAppPlaceholders<T>(db: Firestore, tenantId: string, stored: T): Promise<T> {
+  if (!APP_PLACEHOLDERS.test(JSON.stringify(stored))) return stored;
+  const config = (await db.collection(AppConfigCollection).doc(tenantId).get()).data();
+  // some of these texts are plain (title, table cells) and never see the sanitizer: no value may open a tag
+  const appName = str(config?.['appName']).replace(/[<>]/g, '');
+  const appDomain = str(config?.['appDomain']).replace(/[<>]/g, '');
+  return replaceStrings(stored, text => text
+    .replace(/@APPNAME@/g, match => appName || match)
+    .replace(/@DOMAIN@/g, match => appDomain || match)) as T;
+}
+
 export async function pageRouter(req: Request, res: Response): Promise<void> {
   const tenantId = (req.query['tenantId'] as string)?.trim();
   if (!tenantId) {
@@ -306,13 +335,18 @@ export async function pageRouter(req: Request, res: Response): Promise<void> {
 
     const people = await loadPagePeople(db, liveSections.map(({ doc }) => doc), tenantId, pageKey);
 
+    const filled = await fillAppPlaceholders(db, tenantId, {
+      envelope: pageEnvelope, sections: liveSections, nested: [...nestedSections],
+    });
+
     const sanitize = await getHtmlSanitizer();
-    const sections = await Promise.all(liveSections.map(({ id, doc: s }) => (s.type === 'learning'
+    const filledNested = new Map(filled.nested);
+    const sections = await Promise.all(filled.sections.map(({ id, doc: s }) => (s.type === 'learning'
       ? loadLearningSection(db, s, mayServeRoom(pageData, pageKey, id), tenantId, sanitize, lang)
-      : mapSection(id, s, nestedSections, sanitize, lang, people))));
+      : mapSection(id, s, filledNested, sanitize, lang, people))));
 
     setCacheHeaders(res);
-    res.json({ ...pageEnvelope, sections });
+    res.json({ ...filled.envelope, sections });
   } catch (err) {
     logger.error('publicApi /pages error', { tenantId, pageKey, err });
     res.status(500).json({ error: { code: 'internal_error', message: 'Failed to fetch page' } });

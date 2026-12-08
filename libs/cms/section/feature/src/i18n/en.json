@@ -2223,6 +2223,10 @@
     "uhu-library": {
       "label": "Help library (UHU)",
       "description": "Guides and videos from the «Users help users» help library, as cards"
+    },
+    "imagemap": {
+      "label": "Image map",
+      "description": "An image with clickable areas — for example a site plan, a floor plan or an overview as a starting page."
     }
   },
   "sankey": {
@@ -3180,5 +3184,147 @@
       "helper": "At most this many entries are shown."
     },
     "off": "The help library is not switched on in this app, so this section stays empty for everyone."
+  },
+  "imagemap": {
+    "label": "Image map",
+    "areasLabel": "Clickable areas",
+    "hintDefault": "Hover over the image or tap an area.",
+    "back": "Back to the image",
+    "download": "Download",
+    "zoomed": "Enlarged view",
+    "error": {
+      "duplicateLabel": "Another area already has this name.",
+      "duplicateKey": "Another column already has this key.",
+      "invalidCoords": "The area is not fully inside the image or is too small.",
+      "browseUrl": "The address must start with https://.",
+      "navigateUrl": "A page of the app starts with / (for example /public/contact)."
+    },
+    "editor": {
+      "tool": {
+        "label": "Tool",
+        "select": "Select and move",
+        "point": "Place a point",
+        "rect": "Draw a rectangle",
+        "circle": "Draw a circle",
+        "polygon": "Draw a polygon"
+      },
+      "delete": "Delete area",
+      "canvas": {
+        "empty": "First choose an image on the right. Then you can draw areas on it.",
+        "hint": "Choose a tool above and draw on the image. Arrow keys move the selected area, Esc clears the selection.",
+        "polygon": "Click once for each corner. Double-click to close the polygon, Esc to cancel."
+      },
+      "area": {
+        "default": "Area"
+      },
+      "panel": {
+        "label": "Settings",
+        "area": "Area",
+        "back": "Back to the section",
+        "errors": "Still to correct:",
+        "image": "Image",
+        "reaction": "Response to a click",
+        "markers": "How areas look",
+        "columns": "Table columns"
+      },
+      "label": {
+        "label": "Name",
+        "helper": "Shown as a tooltip and in the table."
+      },
+      "icon": {
+        "label": "Symbol",
+        "choose": "Choose symbol",
+        "default": "Use default"
+      },
+      "action": {
+        "label": "On click",
+        "none": "Highlight only",
+        "navigate": "Open a page of the app",
+        "browse": "Open a website",
+        "download": "Download a file",
+        "zoom": "Enlarge the image"
+      },
+      "url": {
+        "label": "Target",
+        "navigate": "Path of a page of the app, for example /public/contact.",
+        "browse": "Full address, for example https://example.org.",
+        "download": "A file from the documents or a full address.",
+        "zoom": "Leave empty to enlarge the response image."
+      },
+      "areaImage": {
+        "label": "Image for this area"
+      },
+      "caption": {
+        "label": "Text for this area"
+      },
+      "values": {
+        "label": "Values in the table"
+      },
+      "panelType": {
+        "label": "What appears next to the image",
+        "none": "Nothing — just the image",
+        "table": "A table",
+        "image": "A second image",
+        "detail": "Image and text"
+      },
+      "layout": {
+        "label": "Arrangement",
+        "side": "Next to the image",
+        "replace": "Instead of the image",
+        "below": "Below the image"
+      },
+      "imageWidth": {
+        "label": "Image width (%)"
+      },
+      "rowClick": {
+        "label": "Click on a row",
+        "select": "Highlight the area",
+        "action": "Same as a click on the area"
+      },
+      "initial": {
+        "label": "Before anything is chosen",
+        "hint": "Show a hint",
+        "image": "Show a start image",
+        "first": "Show the first area"
+      },
+      "hint": {
+        "label": "Hint"
+      },
+      "visibility": {
+        "label": "Areas visible",
+        "always": "Always",
+        "markers": "As faint outlines",
+        "hover": "Only on hover"
+      },
+      "markerSize": {
+        "label": "Point size"
+      },
+      "markerColor": {
+        "label": "Point colour"
+      },
+      "showLabels": {
+        "label": "Show names next to the points"
+      },
+      "highlightColor": {
+        "label": "Highlight colour"
+      },
+      "highlightOpacity": {
+        "label": "Highlight opacity"
+      },
+      "column": {
+        "add": "Add column",
+        "key": "Key",
+        "label": "Heading",
+        "type": "Content",
+        "advanced": "Hide on phones",
+        "remove": "Remove column"
+      },
+      "columnType": {
+        "text": "Text",
+        "number": "Number",
+        "link": "Link",
+        "download": "File"
+      }
+    }
   }
 }

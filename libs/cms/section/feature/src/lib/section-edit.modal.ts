@@ -24,6 +24,7 @@ import { IframeEditor } from './iframe-editor';
 import { MapEditor } from './map-editor';
 import { TableEditor } from './table-editor';
 import { TestimonialEditor } from './testimonial-editor';
+import { ImageMapEditor } from './imagemap-editor';
 import { VideoEditor } from './video-editor';
 import { SectionPreviewEditor } from './section-preview-editor';
 import { CmsSectionIconPicker } from './section-icon-picker';
@@ -48,7 +49,7 @@ import { AppStore } from '@okr/shared-feature';
     selector: 'okr-section-edit-modal',
     standalone: true,
     imports: [
-      ButtonEditor, HeroEditor, LinkedSectionNote, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, SectionPreviewEditor, TestimonialEditor, VideoEditor,
+      ButtonEditor, HeroEditor, LinkedSectionNote, MapEditor, TableEditor, ChangeConfirmation, Header, ErrorBanner, IframeEditor, SectionForm, SectionPreviewEditor, TestimonialEditor, ImageMapEditor, VideoEditor,
       IonContent
     ],
     providers: [SectionStore, { provide: SECTION_ICON_PICKER, useClass: CmsSectionIconPicker }, provideImageSourcePicker()],
@@ -61,7 +62,7 @@ import { AppStore } from '@okr/shared-feature';
         <okr-error-banner [message]="store.errorMessage()" (dismiss)="store.clearError()" />
       }
       <okr-linked-section-note [text]="linkedNote()" />
-      <ion-content class="ion-no-padding" [scrollY]="!isButtonEditor() && !isHeroEditor() && !isVideoEditor() && !isTableEditor() && !isIframeEditor() && !isMapEditor() && !isPreviewEditor() && !isTestimonialEditor()">
+      <ion-content class="ion-no-padding" [scrollY]="!isButtonEditor() && !isHeroEditor() && !isVideoEditor() && !isTableEditor() && !isIframeEditor() && !isMapEditor() && !isPreviewEditor() && !isTestimonialEditor() && !isImageMapEditor()">
         @if (isTableEditor()) {
           <!-- a table section is edited graphically too: cells typed in place, settings in the panel -->
           <okr-table-editor
@@ -119,6 +120,18 @@ import { AppStore } from '@okr/shared-feature';
             [roles]="roles()"
             [states]="states()"
             [allTags]="allTags()"
+            (valid)="formValid.set($event)"
+          />
+        } @else if (isImageMapEditor()) {
+          <!-- an image map: the image with its areas, drawn and moved on the canvas; the area or the section in the panel -->
+          <okr-imagemap-editor
+            [formData]="$any(formData())"
+            (formDataChange)="onFormDataChange($event)"
+            [currentUser]="currentUser()"
+            [roles]="roles()"
+            [states]="states()"
+            [allTags]="allTags()"
+            [tenantId]="tenantId()"
             (valid)="formValid.set($event)"
           />
         } @else if (isIframeEditor()) {
@@ -211,6 +224,7 @@ export class SectionEditModal {
   protected readonly isHeroEditor = computed(() => this.section().type === 'hero' && !this.isReadOnly() && !this.journalMode());
   /** a video section likewise; in the journal it keeps the form, which picks its clips */
   protected readonly isTestimonialEditor = computed(() => this.section().type === 'testimonial' && !this.isReadOnly() && !this.journalMode());
+  protected readonly isImageMapEditor = computed(() => this.section().type === 'imagemap' && !this.isReadOnly() && !this.journalMode());
   protected readonly isVideoEditor = computed(() => this.section().type === 'video' && !this.isReadOnly() && !this.journalMode());
   /** a table section likewise: cells typed in place; in the journal and read-only it keeps the form */
   protected readonly isTableEditor = computed(() => this.section().type === 'table' && !this.isReadOnly() && !this.journalMode());

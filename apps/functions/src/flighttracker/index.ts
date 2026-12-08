@@ -5,7 +5,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import axios from 'axios';
 
 const aviationApiKey = defineSecret('AVIATIONSTACK_APIKEY');
-const AVIATION_BASE = 'http://api.aviationstack.com/v1';
+const AVIATION_BASE = 'https://api.aviationstack.com/v1';
 
 export interface FlightInfoRequest {
   flightNumber: string; // e.g. "LX1234"

@@ -943,6 +943,12 @@ export const SECTION_I18N_KEYS = {
   toc_numbered_label:                       PFX + 'toc.numbered.label',
   toc_numbered_helper:                      PFX + 'toc.numbered.helper',
 
+  // imagemap (spec 1.205)
+  imagemap_areas_label:                     PFX + 'imagemap.areasLabel',
+  imagemap_hint_default:                    PFX + 'imagemap.hintDefault',
+  imagemap_back:                            PFX + 'imagemap.back',
+  imagemap_download:                        PFX + 'imagemap.download',
+  imagemap_zoomed:                          PFX + 'imagemap.zoomed',
   // testimonial
   testimonial_title:                        PFX + 'testimonial.title',
   testimonial_subtitle:                     PFX + 'testimonial.subtitle',

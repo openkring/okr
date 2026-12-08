@@ -2223,6 +2223,10 @@
     "uhu-library": {
       "label": "Bibliothèque d’aide (UHU)",
       "description": "Guides et vidéos de la bibliothèque d’aide de «Users help users», sous forme de cartes"
+    },
+    "imagemap": {
+      "label": "Image cliquable",
+      "description": "Une image avec des zones cliquables — par exemple un plan de situation, un plan d’étage ou une vue d’ensemble comme page d’accueil."
     }
   },
   "sankey": {
@@ -3180,5 +3184,147 @@
       "helper": "Au maximum, ce nombre de contributions est affiché."
     },
     "off": "La bibliothèque d’aide n’est pas activée dans cette app. La section reste donc vide pour tout le monde."
+  },
+  "imagemap": {
+    "label": "Image cliquable",
+    "areasLabel": "Zones cliquables",
+    "hintDefault": "Survole l’image ou touche une zone.",
+    "back": "Retour à l’image",
+    "download": "Télécharger",
+    "zoomed": "Vue agrandie",
+    "error": {
+      "duplicateLabel": "Une autre zone porte déjà ce nom.",
+      "duplicateKey": "Une autre colonne a déjà cette clé.",
+      "invalidCoords": "La zone n’est pas entièrement dans l’image ou est trop petite.",
+      "browseUrl": "L’adresse doit commencer par https://.",
+      "navigateUrl": "Une page de l’app commence par / (par exemple /public/contact)."
+    },
+    "editor": {
+      "tool": {
+        "label": "Outil",
+        "select": "Sélectionner et déplacer",
+        "point": "Placer un point",
+        "rect": "Dessiner un rectangle",
+        "circle": "Dessiner un cercle",
+        "polygon": "Dessiner un polygone"
+      },
+      "delete": "Supprimer la zone",
+      "canvas": {
+        "empty": "Choisis d’abord une image à droite. Ensuite, tu pourras y dessiner des zones.",
+        "hint": "Choisis un outil en haut et dessine sur l’image. Les flèches déplacent la zone choisie, Échap annule la sélection.",
+        "polygon": "Clique une fois pour chaque coin. Double-clique pour fermer le polygone, Échap pour annuler."
+      },
+      "area": {
+        "default": "Zone"
+      },
+      "panel": {
+        "label": "Réglages",
+        "area": "Zone",
+        "back": "Retour à la section",
+        "errors": "Encore à corriger :",
+        "image": "Image",
+        "reaction": "Réaction à un clic",
+        "markers": "Apparence des zones",
+        "columns": "Colonnes du tableau"
+      },
+      "label": {
+        "label": "Nom",
+        "helper": "Affiché au survol et dans le tableau."
+      },
+      "icon": {
+        "label": "Symbole",
+        "choose": "Choisir un symbole",
+        "default": "Utiliser le symbole par défaut"
+      },
+      "action": {
+        "label": "Au clic",
+        "none": "Seulement mettre en évidence",
+        "navigate": "Ouvrir une page de l’app",
+        "browse": "Ouvrir un site web",
+        "download": "Télécharger un fichier",
+        "zoom": "Agrandir l’image"
+      },
+      "url": {
+        "label": "Cible",
+        "navigate": "Chemin d’une page de l’app, par exemple /public/contact.",
+        "browse": "Adresse complète, par exemple https://example.org.",
+        "download": "Un fichier des documents ou une adresse complète.",
+        "zoom": "Laisse vide pour agrandir l’image de réaction."
+      },
+      "areaImage": {
+        "label": "Image pour cette zone"
+      },
+      "caption": {
+        "label": "Texte pour cette zone"
+      },
+      "values": {
+        "label": "Valeurs dans le tableau"
+      },
+      "panelType": {
+        "label": "Ce qui apparaît à côté de l’image",
+        "none": "Rien — seulement l’image",
+        "table": "Un tableau",
+        "image": "Une deuxième image",
+        "detail": "Image et texte"
+      },
+      "layout": {
+        "label": "Disposition",
+        "side": "À côté de l’image",
+        "replace": "À la place de l’image",
+        "below": "Sous l’image"
+      },
+      "imageWidth": {
+        "label": "Largeur de l’image (%)"
+      },
+      "rowClick": {
+        "label": "Clic sur une ligne",
+        "select": "Mettre la zone en évidence",
+        "action": "Comme un clic sur la zone"
+      },
+      "initial": {
+        "label": "Avant toute sélection",
+        "hint": "Afficher une indication",
+        "image": "Afficher une image de départ",
+        "first": "Afficher la première zone"
+      },
+      "hint": {
+        "label": "Indication"
+      },
+      "visibility": {
+        "label": "Zones visibles",
+        "always": "Toujours",
+        "markers": "En contours fins",
+        "hover": "Seulement au survol"
+      },
+      "markerSize": {
+        "label": "Taille des points"
+      },
+      "markerColor": {
+        "label": "Couleur des points"
+      },
+      "showLabels": {
+        "label": "Afficher les noms à côté des points"
+      },
+      "highlightColor": {
+        "label": "Couleur de mise en évidence"
+      },
+      "highlightOpacity": {
+        "label": "Opacité de mise en évidence"
+      },
+      "column": {
+        "add": "Ajouter une colonne",
+        "key": "Clé",
+        "label": "Titre",
+        "type": "Contenu",
+        "advanced": "Masquer sur mobile",
+        "remove": "Supprimer la colonne"
+      },
+      "columnType": {
+        "text": "Texte",
+        "number": "Nombre",
+        "link": "Lien",
+        "download": "Fichier"
+      }
+    }
   }
 }

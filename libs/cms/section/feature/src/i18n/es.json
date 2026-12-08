@@ -2223,6 +2223,10 @@
     "uhu-library": {
       "label": "Biblioteca de ayuda (UHU)",
       "description": "Guías y vídeos de la biblioteca de ayuda de «Users help users», como tarjetas"
+    },
+    "imagemap": {
+      "label": "Imagen interactiva",
+      "description": "Una imagen con zonas clicables — por ejemplo un plano de situación, un plano de planta o una vista general como página de inicio."
     }
   },
   "sankey": {
@@ -3180,5 +3184,147 @@
       "helper": "Se muestran como máximo tantas aportaciones."
     },
     "off": "La biblioteca de ayuda no está activada en esta app, por eso la sección queda vacía para todos."
+  },
+  "imagemap": {
+    "label": "Imagen interactiva",
+    "areasLabel": "Zonas clicables",
+    "hintDefault": "Pasa por encima de la imagen o toca una zona.",
+    "back": "Volver a la imagen",
+    "download": "Descargar",
+    "zoomed": "Vista ampliada",
+    "error": {
+      "duplicateLabel": "Otra zona ya tiene este nombre.",
+      "duplicateKey": "Otra columna ya tiene esta clave.",
+      "invalidCoords": "La zona no está completamente dentro de la imagen o es demasiado pequeña.",
+      "browseUrl": "La dirección debe empezar con https://.",
+      "navigateUrl": "Una página de la app empieza con / (por ejemplo /public/contacto)."
+    },
+    "editor": {
+      "tool": {
+        "label": "Herramienta",
+        "select": "Seleccionar y mover",
+        "point": "Colocar un punto",
+        "rect": "Dibujar un rectángulo",
+        "circle": "Dibujar un círculo",
+        "polygon": "Dibujar un polígono"
+      },
+      "delete": "Eliminar zona",
+      "canvas": {
+        "empty": "Primero elige una imagen a la derecha. Luego podrás dibujar zonas sobre ella.",
+        "hint": "Elige una herramienta arriba y dibuja sobre la imagen. Las flechas mueven la zona elegida, Esc quita la selección.",
+        "polygon": "Haz clic una vez por cada esquina. Doble clic para cerrar el polígono, Esc para cancelar."
+      },
+      "area": {
+        "default": "Zona"
+      },
+      "panel": {
+        "label": "Ajustes",
+        "area": "Zona",
+        "back": "Volver a la sección",
+        "errors": "Aún por corregir:",
+        "image": "Imagen",
+        "reaction": "Reacción a un clic",
+        "markers": "Aspecto de las zonas",
+        "columns": "Columnas de la tabla"
+      },
+      "label": {
+        "label": "Nombre",
+        "helper": "Aparece al pasar por encima y en la tabla."
+      },
+      "icon": {
+        "label": "Símbolo",
+        "choose": "Elegir símbolo",
+        "default": "Usar el símbolo estándar"
+      },
+      "action": {
+        "label": "Al hacer clic",
+        "none": "Solo resaltar",
+        "navigate": "Abrir una página de la app",
+        "browse": "Abrir un sitio web",
+        "download": "Descargar un archivo",
+        "zoom": "Ampliar la imagen"
+      },
+      "url": {
+        "label": "Destino",
+        "navigate": "Ruta de una página de la app, por ejemplo /public/contacto.",
+        "browse": "Dirección completa, por ejemplo https://example.org.",
+        "download": "Un archivo de los documentos o una dirección completa.",
+        "zoom": "Déjalo vacío para ampliar la imagen de reacción."
+      },
+      "areaImage": {
+        "label": "Imagen para esta zona"
+      },
+      "caption": {
+        "label": "Texto para esta zona"
+      },
+      "values": {
+        "label": "Valores en la tabla"
+      },
+      "panelType": {
+        "label": "Qué aparece junto a la imagen",
+        "none": "Nada — solo la imagen",
+        "table": "Una tabla",
+        "image": "Una segunda imagen",
+        "detail": "Imagen y texto"
+      },
+      "layout": {
+        "label": "Disposición",
+        "side": "Junto a la imagen",
+        "replace": "En lugar de la imagen",
+        "below": "Debajo de la imagen"
+      },
+      "imageWidth": {
+        "label": "Ancho de la imagen (%)"
+      },
+      "rowClick": {
+        "label": "Clic en una fila",
+        "select": "Resaltar la zona",
+        "action": "Igual que un clic en la zona"
+      },
+      "initial": {
+        "label": "Antes de elegir algo",
+        "hint": "Mostrar una indicación",
+        "image": "Mostrar una imagen inicial",
+        "first": "Mostrar la primera zona"
+      },
+      "hint": {
+        "label": "Indicación"
+      },
+      "visibility": {
+        "label": "Zonas visibles",
+        "always": "Siempre",
+        "markers": "Como contornos finos",
+        "hover": "Solo al pasar por encima"
+      },
+      "markerSize": {
+        "label": "Tamaño de los puntos"
+      },
+      "markerColor": {
+        "label": "Color de los puntos"
+      },
+      "showLabels": {
+        "label": "Mostrar los nombres junto a los puntos"
+      },
+      "highlightColor": {
+        "label": "Color del resaltado"
+      },
+      "highlightOpacity": {
+        "label": "Opacidad del resaltado"
+      },
+      "column": {
+        "add": "Añadir columna",
+        "key": "Clave",
+        "label": "Encabezado",
+        "type": "Contenido",
+        "advanced": "Ocultar en el móvil",
+        "remove": "Quitar columna"
+      },
+      "columnType": {
+        "text": "Texto",
+        "number": "Número",
+        "link": "Enlace",
+        "download": "Archivo"
+      }
+    }
   }
 }

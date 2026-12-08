@@ -40,6 +40,7 @@ import { SankeySectionComponent } from './sankey-section';
 import { SpiderSectionComponent } from './spider-section';
 import { TocSectionComponent } from './toc-section';
 import { TestimonialSectionComponent } from './testimonial-section';
+import { ImageMapSectionComponent } from './imagemap-section';
 import { TilesSectionComponent } from './tiles-section';
 import { TimelineSectionComponent } from './timeline-section';
 import { AdventSectionComponent } from './advent-section';
@@ -73,7 +74,7 @@ import { SectionStore } from './section.store';
     ArticleSectionComponent, MissingSectionComponent, TableSectionComponent, VideoSectionComponent, EventsSectionComponent, CourseSection,
     IframeSectionComponent, MapSectionComponent, FilesSectionComponent, AlbumSectionComponent, ButtonSectionComponent,
     PeopleSectionComponent, ResponsibilitySectionComponent, TrackerSectionComponent, HeroSectionComponent,
-    InvitationsSectionComponent, TasksSectionComponent, ActivitiesSectionComponent, MessagesSectionComponent, NoticesSectionComponent, MarketplaceSectionComponent, UhuLibrarySectionComponent, NewsSectionComponent, OrgchartSectionComponent, RagSectionComponent, ContextDiagramSectionComponent, MemberAgeSectionComponent, MemberCatSectionComponent, SankeySectionComponent, SpiderSectionComponent, TocSectionComponent, TestimonialSectionComponent, TilesSectionComponent, TimelineSectionComponent, AdventSectionComponent,
+    InvitationsSectionComponent, TasksSectionComponent, ActivitiesSectionComponent, MessagesSectionComponent, NoticesSectionComponent, MarketplaceSectionComponent, UhuLibrarySectionComponent, NewsSectionComponent, OrgchartSectionComponent, RagSectionComponent, ContextDiagramSectionComponent, MemberAgeSectionComponent, MemberCatSectionComponent, SankeySectionComponent, SpiderSectionComponent, TocSectionComponent, TestimonialSectionComponent, ImageMapSectionComponent, TilesSectionComponent, TimelineSectionComponent, AdventSectionComponent,
     IonItem, IonLabel, Spinner, DeferError,
     CalendarSectionComponent, ChartSectionComponent,
     TripStatsSectionComponent,
@@ -286,6 +287,9 @@ import { SectionStore } from './section.store';
           }
           @case('testimonial') {
             <okr-testimonial-section [section]="section" />
+          }
+          @case('imagemap') {
+            <okr-imagemap-section [section]="section" />
           }
           @case('tiles') {
             <okr-tiles-section [section]="section" />
