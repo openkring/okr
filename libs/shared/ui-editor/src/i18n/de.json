@@ -40,7 +40,7 @@
   "prompt": {
     "linkHeader": "Link einfügen",
     "linkEditHeader": "Link bearbeiten",
-    "linkPlaceholder": "https://…",
+    "linkPlaceholder": "https://… oder /seite",
     "linkInvalid": "Diese Adresse ist nicht gültig.",
     "linkUrl": "Adresse",
     "linkText": "Angezeigter Text",

@@ -218,9 +218,10 @@ export interface RichTextToolbarEngine {
       (didPresent)="focusLinkUrl()" (didDismiss)="closeLink()">
       <ng-template>
         @if (linkDraft(); as draft) {
-          <form class="rte-link" (submit)="$event.preventDefault(); confirmLink()">
+          <!-- novalidate + type="text": a native url field rejects site-relative links such as /geschichte; LINK_REGEX decides -->
+          <form class="rte-link" novalidate (submit)="$event.preventDefault(); confirmLink()">
             <h3>{{ draft.editing ? i18n().linkEditHeader() : i18n().linkHeader() }}</h3>
-            <ion-input #linkUrl type="url" inputmode="url" fill="outline" labelPlacement="stacked" [label]="i18n().linkUrl()"
+            <ion-input #linkUrl type="text" inputmode="url" autocapitalize="off" spellcheck="false" fill="outline" labelPlacement="stacked" [label]="i18n().linkUrl()"
               [placeholder]="i18n().linkPlaceholder()" [value]="draft.href" (ionInput)="patchLink({ href: $event.detail.value ?? '' })"
               (keydown.enter)="$event.preventDefault(); confirmLink()" />
             <ion-input type="text" fill="outline" labelPlacement="stacked" [label]="i18n().linkText()"
