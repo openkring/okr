@@ -21,7 +21,7 @@ export interface StringSelectI18n {
       <ion-select [name]="i18n().name"
         [label]="i18n().label"
         [disabled]="isReadOnly()"
-        label-placement="floating"
+        [labelPlacement]="placeholder() ? 'stacked' : 'floating'"
         [placeholder]="placeholder()"
         interface="popover"
         [value]="selectedString()"
