@@ -1,3 +1,4 @@
+/* eslint-disable no-control-regex -- the ICS sanitizers strip control characters on purpose (RFC 5545 forbids them in values). */
 import { onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
