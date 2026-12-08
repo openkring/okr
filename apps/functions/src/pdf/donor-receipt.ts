@@ -44,8 +44,8 @@ import { resolveIsAdmin } from './resolve-admin';
 /** `bookingKey in [...]`: Firestore allows 30 values. */
 const IN_CHUNK = 30;
 
-/** Summary rate limit: one call per 10 s per user (separate bucket from the render limit). */
-const SUMMARY_MIN_INTERVAL_MS = 10_000;
+/** Summary rate limit: one call per 2 s per user (separate bucket from the render limit). */
+const SUMMARY_MIN_INTERVAL_MS = 2_000;
 
 /** The donor's posted bookings in the books, their lines, and the account number per account okey. */
 async function readDonorBooks(
