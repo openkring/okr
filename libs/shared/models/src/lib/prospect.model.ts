@@ -12,7 +12,7 @@ import { PartnerSegment } from './metering.model';
  */
 export type ProspectStatus = 'open' | 'claimed' | 'converted' | 'expired' | 'withdrawn';
 
-/** CRM pipeline stage (spec 1.192). `customer` is derived from `status: 'converted'`. */
+/** CRM pipeline stage (spec 1.192). `customer` is set by hand or by an observed conversion. */
 export type ProspectStage = 'new' | 'contacted' | 'demo' | 'trial' | 'customer' | 'lost';
 export const PROSPECT_STAGES: readonly ProspectStage[] = ['new', 'contacted', 'demo', 'trial', 'customer', 'lost'];
 

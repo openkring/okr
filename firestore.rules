@@ -3395,7 +3395,8 @@ service cloud.firestore {
       return changed.hasOnly(['stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize',
                               'enrichedAt', 'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName',
                               'segment', 'index', 'personKey', 'locationKey', 'source', 'milestones'])
-        && (!('source' in changed) || resource.data.get('source', '') != 'self-signup');
+        && (!('source' in changed) || (resource.data.get('source', '') != 'self-signup'
+            && request.resource.data.source in ['website', 'reference', 'direct', 'manual', 'cold']));
     }
     function prospectCreateOk(d) {
       return d.get('status', '') == 'open'
