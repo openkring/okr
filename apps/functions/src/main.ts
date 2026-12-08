@@ -389,6 +389,7 @@ export const publicApi = PublicApi.publicApi;
 
 // pdf document generation
 export const generateDocument = Pdf.generateDocument;
+export const getDonorReceipt = Pdf.getDonorReceipt;
 
 // e-signature (DeepSign)
 export const esignScanPredefined     = Esign.esignScanPredefined;
