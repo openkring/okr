@@ -20,6 +20,15 @@
   "exclude": ["dist/**/*"],
   "references": [
     {
+      "path": "../../finance/booking/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../finance/booking/ui/tsconfig.lib.json"
+    },
+    {
+      "path": "../../finance/booking/util/tsconfig.lib.json"
+    },
+    {
       "path": "../../auth/feature/tsconfig.lib.json"
     },
     {

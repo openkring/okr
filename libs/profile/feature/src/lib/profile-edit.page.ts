@@ -141,8 +141,8 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
             <okr-passkeys-accordion />
             <!-- «Tresor» (spec 1.196): created lazily, so no vault code or crypto lands in the profile chunk -->
             <ng-container #vaultHost />
-            <!-- privacy 1.19 Phase 5A/5B: policy acceptance, data export, data erasure -->
             <okr-donor-receipt-accordion />
+            <!-- privacy 1.19 Phase 5A/5B: policy acceptance, data export, data erasure -->
             <okr-data-rights-accordion [i18n]="store.i18n" />
             <okr-email-signature-accordion [i18n]="store.i18n" />
             <!-- the Mac file sync is an admin tool for now (2026-12-02 design); the callable refuses others too -->
