@@ -17,7 +17,7 @@ import { InvoiceStore } from './invoice.store';
   ],
   template: `
     <ion-accordion toggle-icon-slot="start" value="invoices">
-      <ion-item slot="header" lines="none">
+      <ion-item slot="header" lines="none" [color]="color()">
         <ion-label>{{ store.i18n.invoices() }}</ion-label>
         <ion-icon src="{{ 'invoice' | svgIcon }}" slot="end" />
       </ion-item>
@@ -48,6 +48,8 @@ export class InvoiceAccordion {
   private readonly actionSheetController = inject(ActionSheetController);
 
   /** 'my' (the current user's invoices) | the receiver key (e.g. an org's okey) */
+  /** header colour, as on the other accordions of the person/org modals */
+  public readonly color = input('primary');
   public readonly listId = input('my');
 
   protected readonly isLoading = computed(() => this.store.isLoading());

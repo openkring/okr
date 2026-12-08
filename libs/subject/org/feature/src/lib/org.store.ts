@@ -183,6 +183,7 @@ export const OrgStore = signalStore(
         if ((org.city ?? '').length > 0) {
           this.saveAddress(convertNewOrgFormToPostalAddress(org, store.tenantId()), key);
         }
+        store.appStore.reloadOrgs();   // the org selects read the once-loaded AppStore cache
       }
       store.orgsResource.reload();
     },
@@ -216,6 +217,7 @@ export const OrgStore = signalStore(
             await store.orgService.update(data, store.currentUser());
           }
           this.reload();
+          store.appStore.reloadOrgs();
         }
       }
     },

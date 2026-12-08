@@ -17,7 +17,7 @@ import { BillStore } from './bill.store';
   ],
   template: `
     <ion-accordion toggle-icon-slot="start" value="bills">
-      <ion-item slot="header" lines="none">
+      <ion-item slot="header" lines="none" [color]="color()">
         <ion-label>{{ store.i18n.bills() }}</ion-label>
         <ion-icon src="{{ 'invoice' | svgIcon }}" slot="end" />
       </ion-item>
@@ -48,6 +48,8 @@ export class BillAccordion {
   private readonly actionSheetController = inject(ActionSheetController);
 
   /** 'all' | 'my' | the vendor key (e.g. an org's okey) */
+  /** header colour, as on the other accordions of the person/org modals */
+  public readonly color = input('primary');
   public readonly listId = input.required<string>();
 
   protected readonly isLoading = computed(() => this.store.isLoading());

@@ -6,7 +6,7 @@ import { AddressModel, CategoryListModel, City, RoleName, UserModel } from '@okr
 import { CategorySelect, Checkbox, CheckboxI18n, Chips, CountrySelect, CountrySelectI18n, EmailInput, EmailInputI18n, ErrorNote, IbanInput, IbanInputI18n, TextareaInput, TextareaInputI18n, PhoneInput, PhoneInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
-import { CITY_LENGTH, DEFAULT_ADDRESS_CHANNEL, DEFAULT_COUNTRY, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, EMAIL_LENGTH, NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { CITY_LENGTH, DEFAULT_ADDRESS_CHANNEL, DEFAULT_COUNTRY, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
 import { CitySearch } from '@okr/subject-swisscities-ui';
 import { addressValidations, AddressesI18n } from '@okr/subject-address-util';
@@ -137,7 +137,7 @@ import { addressValidations, AddressesI18n } from '@okr/subject-address-util';
               @if(hasRole('admin')) {
                 <ion-row>
                   <ion-col size="12">
-                    <okr-text-input [i18n]="urlI18n()" [value]="url()" (valueChange)="onFieldChange('url', $event)" [readOnly]="isReadOnly()" />
+                    <okr-text-input [i18n]="urlI18n()" [value]="url()" (valueChange)="onFieldChange('url', $event)" [maxLength]="urlLength" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="urlError()" />                                                                                                                     
                   </ion-col>
                 </ion-row>
@@ -146,7 +146,7 @@ import { addressValidations, AddressesI18n } from '@okr/subject-address-util';
             @default {
               <ion-row>
                 <ion-col size="12">
-                  <okr-text-input [i18n]="urlI18n()" [value]="url()" (valueChange)="onFieldChange('url', $event)" [readOnly]="isReadOnly()" />
+                  <okr-text-input [i18n]="urlI18n()" [value]="url()" (valueChange)="onFieldChange('url', $event)" [maxLength]="urlLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="urlError()" />                                                                                                                     
                 </ion-col>
               </ion-row>
@@ -191,6 +191,7 @@ export class AddressForm {
   protected readonly phoneLength = PHONE_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly emailLength = EMAIL_LENGTH;
+  protected readonly urlLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */

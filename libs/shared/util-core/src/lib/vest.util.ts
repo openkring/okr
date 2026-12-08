@@ -387,8 +387,8 @@ export function tagValidations(fieldName: string, tags: unknown, _givenTags?: st
   stringValidations(fieldName, tags, LONG_NAME_LENGTH);
 }
 
-export function urlValidations(fieldName: string, url: unknown) {
-  stringValidations(fieldName, url, URL_LENGTH);
+export function urlValidations(fieldName: string, url: unknown, maxLength = URL_LENGTH) {
+  stringValidations(fieldName, url, maxLength);
 
   omitWhen(url === '', () => {
     test(fieldName, 'urlStart', () => {

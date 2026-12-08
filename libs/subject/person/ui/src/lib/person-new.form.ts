@@ -164,7 +164,7 @@ import { PersonLookup } from './person-lookup';
               </ion-row>
 
               <ion-row>
-                <ion-col size="12" size-md="6"> 
+                <ion-col size="12">
                   <okr-phone
                     [i18n]="phoneI18n()"
                     [value]="phone()" (valueChange)="onFieldChange('phone', $event)"
@@ -173,7 +173,7 @@ import { PersonLookup } from './person-lookup';
                   [maxLength]="phoneLength" />
                   <okr-error-note [errors]="phoneErrors()" />
                 </ion-col>
-                <ion-col size="12" size-md="6">
+                <ion-col size="12">
                   <okr-email
                     [i18n]="emailI18n()"
                     [value]="email()" (valueChange)="onFieldChange('email', $event)"
