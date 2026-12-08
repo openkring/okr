@@ -20,7 +20,8 @@
     ],
     "total":        "1’100.00",
     "date":         "07.05.2026",   // legacy single-payment fields (last date, total) —
-    "amount":       "1’100.00"      // used only when "payments" is absent
+    "amount":       "1’100.00",     // used only when "payments" is absent
+    "provisionalNote": ""           // "Zwischenstand per dd.mm.yyyy" for provisional receipts, "" when definitive
   }
 
   No Handlebars helpers required — all values are pre-formatted by the caller.
@@ -153,6 +154,12 @@
     font-weight: 700;
   }
 
+  p.provisional {
+    font-size: 13.5pt;
+    font-weight: 700;
+    margin: 0 0 6mm 0;
+  }
+
   .legal {
     margin-top: 4mm;
   }
@@ -213,6 +220,8 @@
     <p class="greeting">{{greeting}},</p>
 
     <p>Vielen Dank für deine finanzielle Unterstützung des Jugendsports im Seeclub Stäfa.</p>
+
+    {{#if provisionalNote}}<p class="provisional"><strong>{{provisionalNote}}</strong></p>{{/if}}
 
     {{#if payments}}
     <p>Hiermit bestätigen wir gerne deine Zuwendungen im Jahr {{year}}:</p>
