@@ -40,7 +40,7 @@ import {
 } from '@okr/shared-models';
 import {
   NEW_LIST_NOTE, changesValues, describePlan, isOptionsField, looksMigrated, optionsSignature, planFieldMigration, rewriteApplicationAnswers,
-  rewriteDefinition, rewriteFixedValues, staleFields, type AnswerChange, type ChoiceValue, type FieldPlan,
+  rewriteDefinition, rewriteFixedValues, skippedFormReason, staleFields, type AnswerChange, type ChoiceValue, type FieldPlan,
 } from './migrate-form-options-to-categories.logic';
 import { assertPrivate } from './migrate-article-blocks.private';
 
@@ -150,7 +150,8 @@ async function main(): Promise<void> {
     const signatures: Record<string, string> = {};
     for (const field of def.fields ?? []) {
       if (!isOptionsField(field)) continue;
-      plans[field.id] = planFieldMigration(field, tenant, categories);
+      const skipped = skippedFormReason(d.id, def);
+      plans[field.id] = skipped ? { kind: 'skip', reason: skipped } : planFieldMigration(field, tenant, categories);
       signatures[field.id] = optionsSignature(field);
     }
     return { id: d.id, def, tenant, plans, signatures };

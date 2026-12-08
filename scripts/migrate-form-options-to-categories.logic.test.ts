@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { CategoryListModel, Field, FormDefinitionModel } from '@okr/shared-models';
 import {
   NEW_LIST_NOTE, changesValues, looksMigrated, planFieldMigration, rewriteApplicationAnswers, rewriteDefinition, rewriteFixedValues, staleFields, toSnakeCase,
-  optionsSignature, type FieldPlan,
+  optionsSignature, skippedFormReason, type FieldPlan,
 } from './migrate-form-options-to-categories.logic';
 
 const base = { label: 'L', required: false, width: 'full', order: 1 } as const;
@@ -159,4 +159,11 @@ test('looksMigrated: explicit and migration-made lists only', () => {
   const made = { ...list('prior_knowledge', ['scs'], [['Keine']]), notes: NEW_LIST_NOTE } as CategoryListModel;
   const prior = { ...base, id: 'p', key: 'priorKnowledge', type: 'category', categoryName: 'prior_knowledge' } as Field;
   assert.equal(looksMigrated(prior, 'scs', [...CATEGORIES, made]), true);
+});
+
+test('skippedFormReason: the archived course registration is left alone, by id or formKey; other forms are migrated', () => {
+  assert.match(skippedFormReason('scsCourseRegistration', { formKey: 'x' }) ?? '', /Kursanmeldung/);
+  assert.match(skippedFormReason('someDocId', { formKey: 'scsCourseRegistration' }) ?? '', /Kursanmeldung/);
+  assert.equal(skippedFormReason('scsContact', { formKey: 'scsContact' }), undefined);
+  assert.equal(skippedFormReason('scsContact', { formKey: undefined as unknown as string }), undefined);
 });

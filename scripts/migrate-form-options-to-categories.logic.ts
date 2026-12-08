@@ -65,6 +65,19 @@ function otherConflict(field: ChoiceField, names: string[]): string | undefined 
     ? `allowOther, but the list has an item named '${OTHER_OPTION_VALUE}'` : undefined;
 }
 
+/**
+ * Forms the migration leaves alone, by document id or formKey, with the owner's reason. Their fields keep their `options`
+ * and no list is created for them.
+ */
+export const SKIPPED_FORMS: Record<string, string> = {
+  scsCourseRegistration: 'archived «Kursanmeldung», left unmigrated by the owner (2026-12-08); no prior_knowledge list',
+};
+
+/** Why a form is skipped as a whole, or undefined when it is migrated. */
+export function skippedFormReason(id: string, def: Pick<FormDefinitionModel, 'formKey'>): string | undefined {
+  return SKIPPED_FORMS[id] ?? (def.formKey ? SKIPPED_FORMS[def.formKey] : undefined);
+}
+
 /** The target of one field with `options` (spec 1.204 §6.1–6.2); `skip` for every other field. */
 export function planFieldMigration(field: Field, tenantId: string, categories: CategoryListModel[]): FieldPlan {
   if (!isOptionsField(field)) return { kind: 'skip', reason: 'no options' };
