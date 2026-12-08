@@ -71,7 +71,6 @@
   },
   "error": {
     "stage": "Non è stato possibile cambiare la fase.",
-    "stage_customer": "La fase «Cliente» viene impostata automaticamente quando il potenziale cliente usa la piattaforma.",
     "next_step": "Non è stato possibile salvare il prossimo passo.",
     "timeline": "La fase è stata salvata, ma la voce nella cronologia no.",
     "agent_quota": "Contingente esaurito per questo mese.",
@@ -248,6 +247,6 @@
     "empty": "Nessun interessato in questa fase",
     "view_list": "Mostra come elenco",
     "view_board": "Mostra come bacheca",
-    "toggle_more": "Mostra o nascondi clienti e contatti persi"
+    "toggle_more": "Mostra o nascondi la colonna"
   }
 }

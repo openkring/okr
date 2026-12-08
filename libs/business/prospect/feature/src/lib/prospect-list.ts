@@ -224,7 +224,7 @@ export class ProspectList {
     options.buttons.push(createActionSheetButton('prospect.open', this.store.i18n.as_open(), this.imgixBaseUrl, 'eye-on'));
     const live = isAgentAllowed(prospect);
     if (live) {
-      // a converted lead is a customer for good: no stage change
+      // any live lead may change its stage, a converted one included
       if (isStageChangeable(prospect)) {
         options.buttons.push(createActionSheetButton('prospect.stage', this.store.i18n.as_stage(), this.imgixBaseUrl, 'flag'));
       }

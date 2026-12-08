@@ -71,7 +71,6 @@
   },
   "error": {
     "stage": "Die Stufe konnte nicht geändert werden.",
-    "stage_customer": "Die Stufe «Kunde» wird automatisch gesetzt, sobald der Interessent die Plattform nutzt.",
     "next_step": "Der nächste Schritt konnte nicht gespeichert werden.",
     "timeline": "Die Stufe wurde gespeichert, der Eintrag im Verlauf aber nicht.",
     "agent_quota": "Kontingent für diesen Monat aufgebraucht.",
@@ -248,6 +247,6 @@
     "empty": "Keine Interessenten in dieser Stufe",
     "view_list": "Als Liste anzeigen",
     "view_board": "Als Board anzeigen",
-    "toggle_more": "Kunden und Verlorene ein- oder ausblenden"
+    "toggle_more": "Spalte ein- oder ausblenden"
   }
 }

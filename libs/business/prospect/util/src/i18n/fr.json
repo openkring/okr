@@ -71,7 +71,6 @@
   },
   "error": {
     "stage": "L'étape n'a pas pu être modifiée.",
-    "stage_customer": "L'étape « Client » est définie automatiquement dès que le prospect utilise la plateforme.",
     "next_step": "La prochaine étape n'a pas pu être enregistrée.",
     "timeline": "L'étape a été enregistrée, mais pas l'entrée dans l'historique.",
     "agent_quota": "Contingent épuisé pour ce mois.",
@@ -248,6 +247,6 @@
     "empty": "Aucun prospect à cette étape",
     "view_list": "Afficher en liste",
     "view_board": "Afficher en tableau",
-    "toggle_more": "Afficher ou masquer les clients et les prospects perdus"
+    "toggle_more": "Afficher ou masquer la colonne"
   }
 }

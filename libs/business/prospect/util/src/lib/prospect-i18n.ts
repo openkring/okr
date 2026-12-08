@@ -48,7 +48,7 @@ export const PROSPECT_I18N_KEYS = {
   board_empty:       PFX + 'board.empty',
   board_view_list:   PFX + 'board.view_list',
   board_view_board:  PFX + 'board.view_board',
-  board_toggle_more: PFX + 'board.toggle_more',
+  board_toggle_column: PFX + 'board.toggle_more',
 
   as_edit:           PFX + 'as.edit',
   as_open:           PFX + 'as.open',
@@ -59,7 +59,6 @@ export const PROSPECT_I18N_KEYS = {
   as_next_step:      PFX + 'as.next_step',
 
   stage_error:       PFX + 'error.stage',
-  stage_customer_error: PFX + 'error.stage_customer',
   next_step_error:   PFX + 'error.next_step',
   timeline_error:    PFX + 'error.timeline',
 

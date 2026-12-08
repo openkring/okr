@@ -47,8 +47,10 @@ const COLLAPSED_ON_PHONE: readonly ProspectStage[] = ['customer', 'lost'];
       @for(column of columns(); track column.stage.key) {
         <div class="column" [class.collapsed]="isCollapsed(column.stage.key)"
              [style.--column-accent]="'var(--ion-color-' + column.stage.color + ', var(--ion-color-medium))'">
-          <div class="column-header" (click)="toggleColumn(column.stage.key)"
-               [title]="store.i18n.board_toggle_more()" [attr.aria-label]="column.stage.label">
+          <div class="column-header" role="button" tabindex="0" [attr.aria-expanded]="!isCollapsed(column.stage.key)"
+               (click)="toggleColumn(column.stage.key)"
+               (keydown.enter)="toggleColumn(column.stage.key)" (keydown.space)="$event.preventDefault(); toggleColumn(column.stage.key)"
+               [title]="store.i18n.board_toggle_column()" [attr.aria-label]="column.stage.label + ' (' + column.prospects.length + ')'">
             <ion-icon src="{{ column.stage.icon | svgIcon }}" />
             <span class="title">{{ column.stage.label }}</span>
             <ion-badge color="medium">{{ column.prospects.length }}</ion-badge>
@@ -59,6 +61,7 @@ const COLLAPSED_ON_PHONE: readonly ProspectStage[] = ['customer', 'lost'];
                 <div class="empty">{{ store.i18n.board_empty() }}</div>
               }
               @for(prospect of column.prospects; track prospect.okey) {
+                <!-- cdkDragDisabled guards a future filter change: today every card shown is draggable (canDrag) -->
                 <div class="card" cdkDrag [cdkDragData]="prospect" [cdkDragDisabled]="!canDrag(prospect)"
                      (click)="store.openPage(prospect)">
                   <ion-label class="card-name">{{ prospect.name }}</ion-label>

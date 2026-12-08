@@ -225,16 +225,12 @@ export const ProspectStore = signalStore(
 
     /**
      * Move a lead to another stage and record it as a `system` entry on its timeline.
-     * `customer` is never client-settable (the rules deny it; it follows an observed conversion).
+     * Any of the six stages may be set by an admin, `customer` included (spec 1.209 §4.2).
      */
     async setStage(p: ProspectModel, stage: ProspectStage): Promise<void> {
       if (!isStageChangeable(p)) return;   // converted (or withdrawn): the stage is fixed
       const from = prospectStage(p);
       if (from === stage) return;
-      if (stage === 'customer') {
-        store.alertService.error(store.i18n.stage_customer_error());
-        return;
-      }
       try {
         await store.prospectService.updateCrm(p, { stage });
       } catch (error) {
@@ -438,7 +434,7 @@ export const ProspectStore = signalStore(
         if (!isStageChangeable(p)) return;
         const current = prospectStage(p);
         const stage = await pickFromSheet<ProspectStage>(store.i18n.as_stage(),
-          store.stageOptionList().filter(o => !o.hidden && o.key !== 'customer' && o.key !== current)
+          store.stageOptionList().filter(o => !o.hidden && o.key !== current)
             .map(o => ({ value: o.key, label: o.label, icon: o.icon })));
         if (!stage) return;
         await this.chooseStageTo(p, stage);

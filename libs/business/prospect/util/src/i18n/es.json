@@ -71,7 +71,6 @@
   },
   "error": {
     "stage": "No se pudo cambiar la etapa.",
-    "stage_customer": "La etapa «Cliente» se establece automáticamente cuando el interesado usa la plataforma.",
     "next_step": "No se pudo guardar el próximo paso.",
     "timeline": "La etapa se guardó, pero la entrada en el historial no.",
     "agent_quota": "Cuota de este mes agotada.",
@@ -248,6 +247,6 @@
     "empty": "Ningún interesado en esta etapa",
     "view_list": "Mostrar como lista",
     "view_board": "Mostrar como tablero",
-    "toggle_more": "Mostrar u ocultar clientes y contactos perdidos"
+    "toggle_more": "Mostrar u ocultar la columna"
   }
 }

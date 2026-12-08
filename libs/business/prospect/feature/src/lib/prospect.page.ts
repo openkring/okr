@@ -191,7 +191,7 @@ export class ProspectPage {
     const p = this.prospect();
     return !!p && this.isAdmin() && isAgentAllowed(p);
   });
-  /** a converted lead is a customer for good: no «Stufe» button */
+  /** any live lead may change its stage by hand: no «Stufe» button only for a withdrawn or archived one */
   protected readonly canChangeStage = computed(() => {
     const p = this.prospect();
     return !!p && isStageChangeable(p);

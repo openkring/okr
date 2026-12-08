@@ -71,7 +71,6 @@
   },
   "error": {
     "stage": "The stage could not be changed.",
-    "stage_customer": "The stage \"Customer\" is set automatically once the prospect uses the platform.",
     "next_step": "The next step could not be saved.",
     "timeline": "The stage was saved, but the timeline entry was not.",
     "agent_quota": "Quota for this month used up.",
@@ -248,6 +247,6 @@
     "empty": "No prospects in this stage",
     "view_list": "Show as list",
     "view_board": "Show as board",
-    "toggle_more": "Show or hide customers and lost leads"
+    "toggle_more": "Show or hide column"
   }
 }
