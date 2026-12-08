@@ -4,7 +4,7 @@ import { Browser } from '@capacitor/browser';
 import { IonButton, IonCard, IonCardContent, IonIcon, ModalController, ToastController } from '@ionic/angular';
 
 import {
-  effectiveLayout, imageMapColorVar, imageMapMarkerPx, imageMapRoute, polygonPoints, withImageMapDefaults,
+  effectiveLayout, imageMapColorVar, imageMapMarkerPx, imageMapRoute, isImageMapBrowseUrl, polygonPoints, withImageMapDefaults,
 } from '@okr/cms-section-util';
 import { ENV } from '@okr/shared-config';
 import { ButtonAction, IMAGE_STYLE_SHAPE, ImageMapArea, ImageMapColumn, ImageMapSection } from '@okr/shared-models';
@@ -245,7 +245,7 @@ export class ImageMapSectionComponent {
         if (url) await navigateByUrl(this.router, imageMapRoute(url, this.store.tenantId()));
         break;
       case ButtonAction.Browse:
-        if (url) await Browser.open({ url });
+        if (isImageMapBrowseUrl(url)) await Browser.open({ url }); // http(s) only, also for docs written outside the editor
         break;
       case ButtonAction.Download:
         if (url) await downloadToBrowser(this.toastController, this.fileUrl(url));
