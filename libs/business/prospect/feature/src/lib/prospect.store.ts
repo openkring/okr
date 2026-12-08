@@ -13,7 +13,7 @@ import {
 } from '@okr/shared-models';
 import { DateFormat, debugListLoaded, fill, getSystemQuery, getTodayStr, nameMatches, safeStructuredClone } from '@okr/shared-util-core';
 import {
-  AlertService, createActionSheetButton, createActionSheetOptions, navigateByUrl, okrPrompt,
+  AlertService, AppNavigationService, createActionSheetButton, createActionSheetOptions, navigateByUrl, okrPrompt,
 } from '@okr/shared-util-angular';
 
 import { PartnerService } from '@okr/business-partner-data-access';
@@ -60,6 +60,7 @@ export const ProspectStore = signalStore(
     actionSheetController: inject(ActionSheetController),
     alertController: inject(AlertController),
     router: inject(Router),
+    appNavigationService: inject(AppNavigationService),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(PROSPECT_I18N_KEYS),
@@ -365,7 +366,13 @@ export const ProspectStore = signalStore(
       },
 
       async openPage(p: ProspectModel): Promise<void> {
-        await navigateByUrl(store.router, `/prospect/${p.okey}`);
+        // the page's back button calls AppNavigationService.back(), which pops the top entry and
+        // navigates to the one below -> seed the history so that it returns to the prospect list,
+        // not to '/' (the dashboard).
+        const url = `/prospect/${p.okey}`;
+        store.appNavigationService.resetLinkHistory(store.router.url);
+        store.appNavigationService.pushLink(url);
+        await navigateByUrl(store.router, url);
       },
 
       /** Stage picker. `lost` needs a reason, so it goes through the edit modal with the stage preset. */

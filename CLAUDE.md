@@ -251,6 +251,9 @@ Unbounded test runs have exhausted the Mac's RAM (90+ GB swap), so test runs are
 - use Angular Signal Forms (`@angular/forms/signals`) for all forms. Build the form in the `*.form.ts` (ui component) with `form(this.formData, (path) => validateVestTree(path, <suite>))`, binding controls via `[control]`. Keep validation logic in Vest suites in the feature's `util` component and bridge them with `validateVestTree` from `@okr/shared-util-angular`. (Do NOT use `ngx-vest-forms` / `scVestForm` / `validationConfig` — that dependency was removed in the 2026-06 Signal Forms migration.)
 - do only create form models if needed
 - a feature typically consists of FEATURE-list.ts (a list view of FEATURE[]), FEATURE-edit.modal.ts (the detail view) using FEATURE.form.ts (in ui component of the feature) as well as FEATURE.store.ts (feature related store).
+- for opening pages and back/close buttons, use the **`navigation` skill**. Core rule: seed
+  `AppNavigationService` (`resetLinkHistory(from)` + `pushLink(to)`) before navigating to a page,
+  or its back button lands on the dashboard.
 - for all icon work (rendering, choosing a name, icon sets), use the **`icons` skill**. Core rule: always `<ion-icon src="{{ 'name' | svgIcon }}" />`, never the `name` attribute.
 
 ### Hard Rules
