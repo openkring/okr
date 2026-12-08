@@ -820,8 +820,8 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       // Spec 1.209 §4.6 — the private files (`prospects/{okey}/files/{id}`: name, size, `storagePath`) are
       // the lead's record too. A subcollection does not cascade, so each prospect's files ride along here.
       // The bytes sit under `tenant/<tid>/prospect/<okey>/files/` in the private bucket (storage-private.rules);
-      // the metadata carries their `storagePath`. Deleting the objects themselves is not done by the erasure
-      // executor (it reaps avatar files only): the private-bucket prefix needs a lifecycle/reaper step.
+      // the metadata carries their `storagePath`: the erasure executor deletes those objects from the private
+      // bucket before it deletes the documents (`prospectFileObject`). Export stays metadata-only (names, sizes).
       const files = await Promise.all(prospects.map((p) => p.ref.collection(ProspectFilesSubcollection).get()));
       return [...prospects, ...comments.flatMap((s) => s.docs), ...files.flatMap((s) => s.docs)];
     },

@@ -6,11 +6,13 @@ import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions/v2';
 
 import {
-  AddressCollection, AvatarCollection, ErasureLogCollection, PersonCollection, UserCollection,
+  AddressCollection, AvatarCollection, ErasureLogCollection, PersonCollection, ProspectCollection, ProspectFilesSubcollection,
+  UserCollection,
 } from '@okr/shared-models';
 import { writeAddressDirectory } from '@okr/shared-util-functions';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
+import { privateBucket } from '../_storage/private-bucket';
 import { resolveArrayItemDocs, resolveDocs } from './subject-data-map';
 import type { ErasurePreview } from './erasure-preview';
 import type { SubjectCtx, SubjectDataEntry } from './types';
@@ -384,6 +386,13 @@ export interface ErasureOps {
   /** Delete the avatar's Storage object — §10: the image is a copy of person data and
    *  `storage.rules` does not hide it, so it must be deleted, not merely dereferenced. */
   deleteAvatarFile(storagePath: string): Promise<void>;
+  /**
+   * Delete one object of the PRIVATE bucket (spec 1.209 §4.6: the bytes of a prospect's private files). Unlike
+   * `deleteAvatarFile` a failure is not swallowed: the metadata document is the only reference to the object,
+   * so the erasure must stop before it deletes the document (a retry then finds both again). A missing
+   * object is fine.
+   */
+  deletePrivateFile(storagePath: string): Promise<void>;
   loadPerson(personKey: string): Promise<DocumentSnapshot | undefined>;
   loadUser(uid: string): Promise<DocumentSnapshot | undefined>;
   /** Fresh read of `person.tenants` AFTER the detach, inside a transaction. */
@@ -423,6 +432,26 @@ async function deleteAvatarObject(avatar: DocumentSnapshot, ops: ErasureOps): Pr
 }
 
 /**
+ * The private-bucket object behind a prospect file document (`prospects/{okey}/files/{id}`), or '' when the
+ * document is not one or its `storagePath` is not where that file must be. The path is checked against the
+ * document's own location and tenants (mirror of `isProspectFilePath` and the rules): a forged path never
+ * makes the erasure delete another object.
+ */
+export function prospectFileObject(doc: DocumentSnapshot): string {
+  const files = doc.ref?.parent;
+  const prospect = files?.parent;
+  if (files?.id !== ProspectFilesSubcollection || prospect?.parent?.id !== ProspectCollection) return '';
+  const path = (doc.get('storagePath') as string | undefined) ?? '';
+  const tenants = (doc.get('tenants') as string[] | undefined) ?? [];
+  const ok = tenants.some((t) => {
+    const prefix = `tenant/${t}/prospect/${prospect.id}/files/${doc.id}-`;
+    return path.startsWith(prefix) && path.length > prefix.length && !path.slice(prefix.length).includes('/');
+  });
+  if (!ok && path !== '') logger.warn(`eraseMyData: ignoring a prospect file with an unexpected storagePath (${doc.ref.path})`);
+  return ok ? path : '';
+}
+
+/**
  * Runs the erasure in the pinned order: deletes → tenant detach of the other shared rows
  * (step 1b: `onTenantExit: 'detach'` rows that are not parent-owned, e.g. trainer-profiles;
  * the document goes only when its `tenants[]` empties) → anonymizations → tenant detach of
@@ -458,6 +487,12 @@ export async function executeErasure(
   for (const entry of entries.filter((e) => e.onErasure === 'delete' && e.onTenantExit !== 'detach')) {
     const docs = await ops.resolve(entry, ctx);
     if (docs.length === 0) continue;
+    // The bytes of a prospect's private files go BEFORE their metadata documents: the document is the only
+    // reference to the object, so deleting it first would orphan the bytes for good (spec 1.209 §4.6).
+    for (const doc of docs) {
+      const object = prospectFileObject(doc);
+      if (object !== '') await ops.deletePrivateFile(object);
+    }
     counts[entry.collection] = await ops.deleteAll(docs);
   }
 
@@ -640,6 +675,10 @@ export function firestoreErasureOps(db: Firestore = getFirestore()): ErasureOps 
         // logged, because a file that survives its document is a residual copy.
         logger.warn(`eraseMyData: could not delete the avatar file at ${storagePath}: ${String(err)}`);
       }
+    },
+
+    deletePrivateFile: async (storagePath) => {
+      await privateBucket().file(storagePath).delete({ ignoreNotFound: true });
     },
 
     loadPerson: (personKey) => docOrUndefined(db, PersonCollection, personKey),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { milestoneFileTag, milestoneKindOfTag, prospectFilePath, safeFileName } from './prospect-file.util';
+import { isProspectFilePath, milestoneFileTag, milestoneKindOfTag, prospectFilePath, prospectFilePathPrefix, safeFileName } from './prospect-file.util';
 
 describe('prospect file util', () => {
   it('builds the private bucket path', () => {
@@ -17,5 +17,24 @@ describe('prospect file util', () => {
     expect(milestoneFileTag('website')).toBe('milestone:website');
     expect(milestoneKindOfTag('milestone:website')).toBe('website');
     expect(milestoneKindOfTag('')).toBe('');
+  });
+
+  describe('isProspectFilePath', () => {
+    const ok = prospectFilePath('kring', 'P1', 'F1', 'Offer.pdf');
+    it('accepts the path the builder produces', () => {
+      expect(isProspectFilePath(ok, ['kring'], 'P1', 'F1')).toBe(true);
+      expect(prospectFilePathPrefix('kring', 'P1', 'F1')).toBe('tenant/kring/prospect/P1/files/F1-');
+    });
+    it('binds the tenant to the prospect\'s tenants', () => {
+      expect(isProspectFilePath(ok, ['bka'], 'P1', 'F1')).toBe(false);
+      expect(isProspectFilePath(ok, ['bka', 'kring'], 'P1', 'F1')).toBe(true);
+    });
+    it('rejects another prospect, another file, a bare prefix, and a name with a slash', () => {
+      expect(isProspectFilePath(ok, ['kring'], 'P2', 'F1')).toBe(false);
+      expect(isProspectFilePath(ok, ['kring'], 'P1', 'F2')).toBe(false);
+      expect(isProspectFilePath('tenant/kring/prospect/P1/files/F1-', ['kring'], 'P1', 'F1')).toBe(false);
+      expect(isProspectFilePath('tenant/kring/prospect/P1/files/F1-../../x', ['kring'], 'P1', 'F1')).toBe(false);
+      expect(isProspectFilePath('tenant/kring/avatar/person.p1.jpg', ['kring'], 'P1', 'F1')).toBe(false);
+    });
   });
 });

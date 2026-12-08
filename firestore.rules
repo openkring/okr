@@ -3398,23 +3398,33 @@ service cloud.firestore {
     // `docs` could not hold these — it is readable by every tenant member.
     match /prospects/{prospectId}/files/{fileId} {
       allow read, delete: if prospectFilesAdmin(prospectId);
-      allow create: if prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data);
-      allow update: if prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data)
+      allow create: if prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data, prospectId, fileId);
+      allow update: if prospectFilesAdmin(prospectId) && prospectFileOk(request.resource.data, prospectId, fileId)
         && request.resource.data.storagePath == resource.data.storagePath;
     }
     function prospectFilesAdmin(prospectId) {
       return isAdmin() && belongsToTenant(get(/databases/$(database)/documents/prospects/$(prospectId)).data);
     }
-    function prospectFileOk(d) {
+    // The object path is bound to this prospect and file: tenant/<a tenant of the prospect>/prospect/<id>/files/<fileId>-<name>
+    // (no further slash in <name>), and the file carries exactly the prospect's tenants. The client deletes
+    // and reads by `storagePath`, so a forged one would point at another object.
+    function prospectFileOk(d, prospectId, fileId) {
+      let parentTenants = get(/databases/$(database)/documents/prospects/$(prospectId)).data.tenants;
+      let seg = d.storagePath.split('/');
       return d.keys().hasOnly(['name', 'mimeType', 'size', 'storagePath', 'tag', 'uploadedBy', 'uploadedAt', 'tenants'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 255
         && d.mimeType is string
         && d.size is int && d.size >= 0
-        && d.storagePath is string && d.storagePath.size() > 0
+        && d.storagePath is string
+        && seg.size() == 6
+        && seg[0] == 'tenant' && seg[1] in parentTenants
+        && seg[2] == 'prospect' && seg[3] == prospectId
+        && seg[4] == 'files'
+        && seg[5].size() > fileId.size() + 1 && seg[5][0:fileId.size() + 1] == fileId + '-'
         && d.tag is string && (d.tag == '' || d.tag.matches('milestone:.*'))
         && d.uploadedBy == request.auth.uid
         && d.uploadedAt is string
-        && d.tenants is list;
+        && d.tenants == parentTenants;
     }
     function prospectUpdateOk(changed) {
       return changed.hasOnly(['stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize',

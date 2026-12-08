@@ -117,7 +117,7 @@ export class ProspectFilesAccordion {
 
   protected async download(file: ProspectFileModel): Promise<void> {
     try {
-      await this.fileService.download(file);
+      await this.fileService.download(this.prospect(), file);
     } catch (e) {
       console.error('ProspectFilesAccordion.download', e);
       this.alertService.error(this.i18n.file_download_error());
@@ -128,7 +128,7 @@ export class ProspectFilesAccordion {
     if (this.isReadOnly()) return;
     if (!(await this.alertService.confirm(fill(this.i18n.files_delete_confirm(), { name: file.name }), true))) return;
     try {
-      await this.fileService.delete(this.prospect().okey, file);
+      await this.fileService.delete(this.prospect(), file);
       this.filesResource.reload();
     } catch (e) {
       console.error('ProspectFilesAccordion.delete', e);

@@ -578,6 +578,7 @@ function fakeOps(over: Partial<ErasureOps> & { addresses?: DocumentSnapshot[]; p
     loadAddresses: async () => addresses,
     loadAvatars: async () => [snap('avatar', { tenants: ['scs'], storagePath: 'tenant/scs/avatar/person.p1.jpg' })],
     deleteAvatarFile: async (storagePath) => { calls.push({ op: 'deleteAvatarFile', detail: storagePath }); },
+    deletePrivateFile: async (storagePath) => { calls.push({ op: 'deletePrivateFile', detail: storagePath }); },
     loadPerson: async () => snap('person', { tenants: personTenants }),
     loadUser: async () => snap('u1', { tenants: ['scs'] }),
     personTenantsAfterDetach: async () => personTenants,
@@ -599,6 +600,16 @@ const row = (collection: string, over: Partial<SubjectDataEntry> = {}): SubjectD
   onExport: 'none', onErasure: 'delete', retention: { months: 12, legalBasis: 'test' },
   find: () => null as never, ...over,
 });
+
+/** A document at `prospects/<prospect>/files/<id>`, with the parent chain `ref.parent.parent.parent` the executor reads. */
+function fileSnap(prospect: string, id: string, data: Record<string, unknown>): DocumentSnapshot {
+  const base = snap(id, data) as unknown as Record<string, unknown>;
+  const col = (name: string, parent: unknown) => ({ id: name, parent });
+  const prospects = col('prospects', null);
+  const prospectDoc = { id: prospect, parent: prospects };
+  const files = col('files', prospectDoc);
+  return { ...base, ref: { path: `prospects/${prospect}/files/${id}`, parent: files } } as unknown as DocumentSnapshot;
+}
 
 describe('executeErasure', () => {
   it('refuses to run while the preview reports a blocker', async () => {
@@ -902,6 +913,42 @@ describe('anonymizePatch — trainer billing rows (spec 1.167)', () => {
       await executeErasure(ctx, cleanPreview, [mapRow('trainer-profiles')], ops, { salt: SALT });
       expect(calls.filter((c) => c.op === 'detachTenant' && JSON.stringify(c.detail) === '["p1"]').length).toBe(1);
     }
+  });
+});
+
+describe('executeErasure — private prospect files (spec 1.209 §4.6)', () => {
+  const prospects = row('prospects');
+
+  it('deletes the objects BEFORE their metadata documents', async () => {
+    const f = fileSnap('P1', 'F1', { tenants: ['kring'], storagePath: 'tenant/kring/prospect/P1/files/F1-offer.pdf' });
+    const { ops, calls } = fakeOps({ resolve: async (entry) => (entry.collection === 'prospects' ? [f] : []) });
+    await executeErasure(ctx, cleanPreview, [prospects], ops, { salt: SALT });
+    const seq = calls.map((c) => c.op);
+    expect(calls.find((c) => c.op === 'deletePrivateFile')?.detail).toBe('tenant/kring/prospect/P1/files/F1-offer.pdf');
+    expect(seq.indexOf('deletePrivateFile')).toBeLessThan(seq.indexOf('deleteAll'));
+  });
+
+  it('stops before the documents when an object cannot be deleted (retry finds both again)', async () => {
+    const f = fileSnap('P1', 'F1', { tenants: ['kring'], storagePath: 'tenant/kring/prospect/P1/files/F1-offer.pdf' });
+    const { ops, deleted } = fakeOps({
+      resolve: async () => [f],
+      deletePrivateFile: async () => { throw new Error('storage down'); },
+    });
+    await expect(executeErasure(ctx, cleanPreview, [prospects], ops, { salt: SALT })).rejects.toThrow('storage down');
+    expect(deleted).not.toContain('F1');
+  });
+
+  it('never deletes a forged path: another tenant, another prospect, another file, or a plain document', async () => {
+    const docs = [
+      fileSnap('P1', 'F1', { tenants: ['kring'], storagePath: 'tenant/other/prospect/P1/files/F1-a.pdf' }),
+      fileSnap('P1', 'F2', { tenants: ['kring'], storagePath: 'tenant/kring/prospect/P9/files/F2-a.pdf' }),
+      fileSnap('P1', 'F3', { tenants: ['kring'], storagePath: 'tenant/kring/prospect/P1/files/F4-a.pdf' }),
+      fileSnap('P1', 'F5', { tenants: ['kring'], storagePath: 'tenant/kring/avatar/person.p1.jpg' }),
+      snap('P1', { tenants: ['kring'], storagePath: 'tenant/kring/prospect/P1/files/P1-a.pdf' }),
+    ];
+    const { ops, calls } = fakeOps({ resolve: async () => docs });
+    await executeErasure(ctx, cleanPreview, [prospects], ops, { salt: SALT });
+    expect(calls.some((c) => c.op === 'deletePrivateFile')).toBe(false);
   });
 });
 
