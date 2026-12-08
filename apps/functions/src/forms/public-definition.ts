@@ -39,7 +39,7 @@ export function projectPublicFormDefinition(
 /** One category list as the static website needs it to render a 'category' field: the item keys only. */
 export interface PublicCategoryList {
   name: string;
-  items: { name: string; abbreviation: string }[];
+  items: { name: string; abbreviation: string; price?: number; currency?: string }[];
 }
 
 /** The names of the category lists a form's 'category' fields need, each once, in form order. */
@@ -55,7 +55,8 @@ export function categoryNamesOfFields(fields: unknown): string[] {
 /**
  * The category lists for an anonymous renderer without Firestore access (the static website, which
  * asks `getFormDefinition` with `withCategories`). Only lists of this tenant or the shared `system`
- * lists, never archived ones, and only the item keys — labels are translated by the caller.
+ * lists, never archived ones, and only the item keys (plus an item's price and currency, when it has them) —
+ * labels are translated by the caller.
  * When a tenant has its own list of a name, it wins over the `system` one.
  */
 export function projectPublicCategories(
@@ -72,7 +73,12 @@ export function projectPublicCategories(
     if (!doc) continue;
     const items = (Array.isArray(doc['items']) ? doc['items'] as Record<string, unknown>[] : [])
       .filter(i => typeof i?.['name'] === 'string' && i['name'] !== '')
-      .map(i => ({ name: i['name'] as string, abbreviation: typeof i['abbreviation'] === 'string' ? i['abbreviation'] : '' }));
+      .map((i): PublicCategoryList['items'][number] => ({
+        name: i['name'] as string,
+        abbreviation: typeof i['abbreviation'] === 'string' ? i['abbreviation'] : '',
+        ...(typeof i['price'] === 'number' && Number.isFinite(i['price']) ? { price: i['price'] } : {}),
+        ...(typeof i['currency'] === 'string' && i['currency'] !== '' ? { currency: i['currency'] } : {}),
+      }));
     result.push({ name, items });
   }
   return result;

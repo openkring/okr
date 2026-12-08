@@ -1,4 +1,4 @@
-import type { BaseType, Field, PropertyType } from '@okr/shared-models';
+import type { BaseType, CategoryListModel, Field, PropertyType } from '@okr/shared-models';
 import { OTHER_OPTION_VALUE } from '@okr/shared-models';
 import { isSsnField } from './ahv.util';
 import { classifyStoreDate, convertDateFormatToString, DateFormat, isValidPartialStoreDate } from './date.util';
@@ -77,12 +77,27 @@ function parseNumberValue(raw: string, min?: number, max?: number, integer?: boo
   return n;
 }
 
+const COUNTRY_CODE = /^[A-Z]{2}$/;
+
+/**
+ * The item names of the list a category field asks for. The passed lists carry no tenant id here, so a
+ * list of the tenant (one that does not list `system`) wins over the shared `system` list of the same
+ * name, as in `projectPublicCategories`; otherwise the first list of that name.
+ */
+function categoryItemNames(categoryName: string, categories: CategoryListModel[] | undefined): Set<string> {
+  const named = (Array.isArray(categories) ? categories : []).filter((c) => c?.name === categoryName);
+  const list = named.find((c) => !(Array.isArray(c.tenants) && c.tenants.includes('system'))) ?? named[0];
+  return new Set((Array.isArray(list?.items) ? list.items : []).map((i) => i?.name).filter((n): n is string => typeof n === 'string' && n !== ''));
+}
+
 /**
  * Parses one raw query-parameter value for a field: the typed answer, or `undefined` when the
  * value is invalid for the field (an unknown option, a malformed date, a number outside min/max,
- * …) or the field is never pre-fillable. A link never selects «Andere».
+ * …) or the field is never pre-fillable. A link never selects «Andere». A `category` field accepts
+ * only an item name of its list (`categories`; without the list nothing), as `checkboxes` a comma list;
+ * a `country` field a 2-letter upper-case code.
  */
-export function parsePrefillValue(field: Field, raw: string): unknown | undefined {
+export function parsePrefillValue(field: Field, raw: string, categories?: CategoryListModel[]): unknown | undefined {
   if (typeof raw !== 'string' || raw === '' || !isPrefillable(field)) return undefined;
 
   switch (field.type) {
@@ -125,8 +140,18 @@ export function parsePrefillValue(field: Field, raw: string): unknown | undefine
       return typeof field.maxLength === 'number' && raw.length > field.maxLength ? undefined : raw;
     case 'email':
     case 'phone':
-    case 'category':
       return raw;
+    case 'category': {
+      const names = categoryItemNames(field.categoryName, categories);
+      if (field.display === 'checkboxes') {
+        const parts = raw.split(',').map((p) => p.trim()).filter((p) => p !== '');
+        if (parts.length === 0 || parts.some((p) => p === OTHER_OPTION_VALUE || !names.has(p))) return undefined;
+        return [...new Set(parts)];
+      }
+      return raw !== OTHER_OPTION_VALUE && names.has(raw) ? raw : undefined;
+    }
+    case 'country':
+      return COUNTRY_CODE.test(raw) ? raw : undefined;
     default:
       return undefined;
   }
@@ -142,10 +167,12 @@ function firstValue(param: string | string[] | undefined): string | undefined {
  * Pre-fill values for a form from its link's query parameters (named after field `key`). Unknown
  * keys, invalid values and excluded fields are ignored silently; a repeated parameter uses its
  * first value. `keys` lists only the accepted keys (what `lockWhenPrefilled` applies to).
+ * `categories` are the lists the form's category fields draw on (see `parsePrefillValue`).
  */
 export function parsePrefillParams(
   fields: Field[],
   params: Record<string, string | string[]>,
+  categories?: CategoryListModel[],
 ): { values: Record<string, unknown>; keys: string[] } {
   const values: Record<string, unknown> = {};
   const keys: string[] = [];
@@ -156,7 +183,7 @@ export function parsePrefillParams(
     if (typeof key !== 'string' || key === '' || keys.includes(key) || !hasOwn(params, key)) continue;
     const raw = firstValue(params[key]);
     if (raw === undefined) continue;
-    const parsed = parsePrefillValue(field, raw);
+    const parsed = parsePrefillValue(field, raw, categories);
     if (parsed === undefined) continue;
     values[key] = parsed;
     keys.push(key);

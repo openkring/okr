@@ -269,6 +269,17 @@ describe('displayAnswer', () => {
     expect(displayAnswer(radio, {})).toBe('–');
   });
 
+  it('shows a category answer by its item name, «Andere» with its text, checkboxes joined', () => {
+    const subject = f('s', 1, 'category', { categoryName: 'contact_subject', allowOther: true });
+    expect(displayAnswer(subject, { s: 'Spende' })).toBe('Spende');
+    expect(displayAnswer(subject, { s: 'other', sOther: 'Sponsoring' })).toBe('Andere: Sponsoring');
+    expect(displayAnswer(subject, { s: 'other' })).toBe('Andere');
+    const boxes = f('b', 2, 'category', { categoryName: 'x', display: 'checkboxes', allowOther: true });
+    expect(displayAnswer(boxes, { b: ['A', 'other'], bOther: 'Z' })).toBe('A, Andere: Z');
+    expect(displayAnswer(boxes, { b: ['A', 'B'] })).toBe('A, B');
+    expect(displayAnswer(boxes, {})).toBe('–');
+  });
+
   it('lists a checkbox group by labels, «Andere» with its text', () => {
     const group = f('g', 1, 'checkbox', { options, allowOther: true });
     expect(displayAnswer(group, { g: ['a', 'other'], gOther: 'Gamma' })).toBe('Alpha, Andere: Gamma');

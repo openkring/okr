@@ -88,6 +88,28 @@ describe('projectPublicCategories', () => {
       .toEqual([{ name: 'other', abbreviation: '' }]);
   });
 
+  it('copies price and currency of an item only when it has them', () => {
+    const la21 = {
+      name: 'mcat_la21staefa', tenants: ['la21staefa'],
+      items: [{ name: 'junior', abbreviation: '', price: 15, currency: 'CHF' }, { name: 'free', price: 0 }, { name: 'plain' }, { name: 'odd', price: 'x', currency: 3 }],
+    };
+    expect(projectPublicCategories([la21], ['mcat_la21staefa'], 'la21staefa')[0].items).toEqual([
+      { name: 'junior', abbreviation: '', price: 15, currency: 'CHF' },
+      { name: 'free', abbreviation: '', price: 0 },
+      { name: 'plain', abbreviation: '' },
+      { name: 'odd', abbreviation: '' },
+    ]);
+  });
+
+  it('a tenant list wins over a system list of the same name, price included', () => {
+    const sys = { name: 'mcat_la21staefa', tenants: ['system'], items: [{ name: 'junior', price: 99, currency: 'EUR' }] };
+    const own = { name: 'mcat_la21staefa', tenants: ['la21staefa'], items: [{ name: 'junior', price: 15, currency: 'CHF' }] };
+    for (const docs of [[sys, own], [own, sys]]) {
+      expect(projectPublicCategories(docs, ['mcat_la21staefa'], 'la21staefa')[0].items)
+        .toEqual([{ name: 'junior', abbreviation: '', price: 15, currency: 'CHF' }]);
+    }
+  });
+
   it('never serves another tenant\'s list or an archived one', () => {
     const foreign = { name: 'gender', tenants: ['p13'], items: [{ name: 'x' }] };
     const archived = { ...system, isArchived: true };

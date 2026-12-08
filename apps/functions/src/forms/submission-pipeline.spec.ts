@@ -248,6 +248,18 @@ describe('prepareSubmission — implicit values, «Andere», result shape (1.125
   describe('«Andere»', () => {
     const radio = f('prio', 'radio', 0, { options: [{ label: 'A', value: 'a' }], allowOther: true });
 
+    it('keeps the text of a category field with allowOther, also as checkboxes', () => {
+      const subject = f('subject', 'category', 0, { categoryName: 'contact_subject', allowOther: true });
+      const r = prepareSubmission([subject], undefined, undefined, raw({ subject: 'other', subjectOther: 'Sponsoring' }), TODAY);
+      expect(r.values).toEqual({ subject: 'other', subjectOther: 'Sponsoring' });
+      expect(r.rows[0].value).toBe('Andere: Sponsoring');
+      const boxes = f('topics', 'category', 0, { categoryName: 'x', display: 'checkboxes', allowOther: true });
+      const b = prepareSubmission([boxes], undefined, undefined, raw({ topics: ['A', 'other'], topicsOther: 'Z' }), TODAY);
+      expect(b.values).toEqual({ topics: ['A', 'other'], topicsOther: 'Z' });
+      expect(prepareSubmission([boxes], undefined, undefined, raw({ topics: ['A', 'other'] }), TODAY).missingRequired).toEqual(['topicsOther']);
+      expect(prepareSubmission([subject], undefined, undefined, raw({ subject: 'Spende', subjectOther: 'x' }), TODAY).values).toEqual({ subject: 'Spende' });
+    });
+
     it('keeps the text next to the reserved value', () => {
       const r = prepareSubmission([radio], undefined, undefined, raw({ prio: 'other', prioOther: 'Kanu' }), TODAY);
       expect(r.values).toEqual({ prio: 'other', prioOther: 'Kanu' });

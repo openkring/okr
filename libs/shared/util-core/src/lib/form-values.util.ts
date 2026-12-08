@@ -51,7 +51,7 @@ export function propertyTypeOf(field: Field): PropertyType | undefined {
     case 'text':
     case 'dropdown':
     case 'radio':
-    case 'category':
+    case 'country': // an ISO 3166-1 alpha-2 code
     case 'date':
     case 'email':
     case 'phone':
@@ -59,6 +59,8 @@ export function propertyTypeOf(field: Field): PropertyType | undefined {
     case 'org':
     case 'resource':
       return 'text';
+    case 'category': // as checkboxes the answer is a list (string[]), which no property type holds
+      return field.display === 'checkboxes' ? undefined : 'text';
     case 'course': // written to `courseKey` (+ `courseState`) by the server, never a property
     default:
       return undefined;

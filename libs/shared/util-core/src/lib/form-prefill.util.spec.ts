@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Field } from '@okr/shared-models';
+import { CategoryItemModel, CategoryListModel } from '@okr/shared-models';
 import {
   isPrefillable, isSectionOnlyImplicit, parsePrefillParams, parsePrefillValue, PREFILL_EXCLUDED_TYPES, requiresSection, resolveImplicitValues,
 } from './form-prefill.util';
@@ -115,9 +116,57 @@ describe('parsePrefillValue', () => {
     expect(parsePrefillValue(bounded, '12:00')).toBe('12:00');
   });
 
-  it('category: any non-empty string', () => {
-    expect(parsePrefillValue(f('category', { categoryName: 'levels' }), 'Anfänger')).toBe('Anfänger');
-    expect(parsePrefillValue(f('category', { categoryName: 'levels' }), '')).toBeUndefined();
+  describe('category and country (spec 1.204)', () => {
+    const list = (tenant: string, name: string, items: string[]): CategoryListModel => {
+      const l = new CategoryListModel(tenant);
+      l.name = name;
+      l.items = items.map((n) => new CategoryItemModel(n, ''));
+      return l;
+    };
+    const kurse = list('la21staefa', 'mcat_la21staefa', ['Kursanmeldung', 'Sponsoring']);
+    const field = f('category', { categoryName: 'mcat_la21staefa' });
+
+    it('accepts an item name of the list passed in', () => {
+      expect(parsePrefillValue(field, 'Kursanmeldung', [kurse])).toBe('Kursanmeldung');
+    });
+
+    it('refuses a name that is not an item, «other» and an empty value', () => {
+      expect(parsePrefillValue(field, 'Unbekannt', [kurse])).toBeUndefined();
+      expect(parsePrefillValue(field, 'other', [kurse])).toBeUndefined();
+      expect(parsePrefillValue(field, '', [kurse])).toBeUndefined();
+    });
+
+    it('returns undefined without the list, or with a list of another name', () => {
+      expect(parsePrefillValue(field, 'Kursanmeldung')).toBeUndefined();
+      expect(parsePrefillValue(field, 'Kursanmeldung', [])).toBeUndefined();
+      expect(parsePrefillValue(field, 'Kursanmeldung', [list('x', 'gender', ['Kursanmeldung'])])).toBeUndefined();
+    });
+
+    it('prefers the tenant list over the system list of the same name', () => {
+      const system = list('system', 'mcat_la21staefa', ['Systemwert']);
+      expect(parsePrefillValue(field, 'Kursanmeldung', [system, kurse])).toBe('Kursanmeldung');
+      expect(parsePrefillValue(field, 'Systemwert', [system, kurse])).toBeUndefined();
+    });
+
+    it('checkboxes: a comma list of item names, deduplicated; one unknown name refuses all', () => {
+      const boxes = f('category', { categoryName: 'mcat_la21staefa', display: 'checkboxes' });
+      expect(parsePrefillValue(boxes, 'Kursanmeldung, Sponsoring,Kursanmeldung', [kurse])).toEqual(['Kursanmeldung', 'Sponsoring']);
+      expect(parsePrefillValue(boxes, 'Kursanmeldung,Unbekannt', [kurse])).toBeUndefined();
+      expect(parsePrefillValue(boxes, 'Kursanmeldung')).toBeUndefined();
+    });
+
+    it('country: a 2-letter upper-case code only', () => {
+      expect(parsePrefillValue(f('country'), 'CH')).toBe('CH');
+      expect(parsePrefillValue(f('country'), 'Schweiz')).toBeUndefined();
+      expect(parsePrefillValue(f('country'), 'ch')).toBeUndefined();
+      expect(parsePrefillValue(f('country'), 'CHE')).toBeUndefined();
+    });
+
+    it('parsePrefillParams hands the lists on', () => {
+      const r = parsePrefillParams([f('category', { categoryName: 'mcat_la21staefa' })], { k_category: 'Sponsoring' }, [kurse]);
+      expect(r.values).toEqual({ k_category: 'Sponsoring' });
+      expect(parsePrefillParams([f('category', { categoryName: 'mcat_la21staefa' })], { k_category: 'Sponsoring' }).values).toEqual({});
+    });
   });
 
   it('a malformed value never throws', () => {
@@ -218,7 +267,7 @@ describe('resolveImplicitValues', () => {
 
 describe('isPrefillable', () => {
   it('is true for ordinary input fields', () => {
-    for (const type of ['text', 'email', 'phone', 'date', 'number', 'dropdown', 'radio', 'checkbox', 'category', 'time', 'rating'] as const) {
+    for (const type of ['text', 'email', 'phone', 'date', 'number', 'dropdown', 'radio', 'checkbox', 'category', 'country', 'time', 'rating'] as const) {
       expect(isPrefillable(f(type))).toBe(true);
     }
   });

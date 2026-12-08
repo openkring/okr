@@ -110,6 +110,13 @@ describe('propertyTypeOf', () => {
     expect(propertyTypeOf(f('x', 1, type as Field['type']))).toBe(expected);
   });
 
+  it('a category field is a text property, except as checkboxes (a list); country is text', () => {
+    expect(propertyTypeOf(f('x', 1, 'category', { categoryName: 'gender' }))).toBe('text');
+    expect(propertyTypeOf(f('x', 1, 'category', { categoryName: 'gender', display: 'radio' }))).toBe('text');
+    expect(propertyTypeOf(f('x', 1, 'category', { categoryName: 'gender', display: 'checkboxes' }))).toBeUndefined();
+    expect(propertyTypeOf(f('x', 1, 'country'))).toBe('text');
+  });
+
   it('a checkbox with options cannot be a property', () => {
     expect(propertyTypeOf(f('x', 1, 'checkbox', { options: [{ label: 'A', value: 'a' }] }))).toBeUndefined();
   });
