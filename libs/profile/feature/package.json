@@ -36,6 +36,9 @@
     "@okr/relationship-mandate-feature": "*",
     "@okr/relationship-mandate-util": "*",
     "@okr/shared-pipes": "*",
-    "@okr/shared-config": "*"
+    "@okr/shared-config": "*",
+    "@okr/finance-booking-data-access": "*",
+    "@okr/finance-booking-ui": "*",
+    "@okr/finance-booking-util": "*"
   }
 }

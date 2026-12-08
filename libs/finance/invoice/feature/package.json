@@ -13,6 +13,8 @@
     "@okr/finance-account-data-access": "*",
     "@okr/finance-accounting-data-access": "*",
     "@okr/finance-accounting-feature": "*",
+    "@okr/finance-booking-data-access": "*",
+    "@okr/finance-booking-ui": "*",
     "@okr/finance-booking-util": "*",
     "@okr/finance-invoice-data-access": "*",
     "@okr/finance-invoice-ui": "*",

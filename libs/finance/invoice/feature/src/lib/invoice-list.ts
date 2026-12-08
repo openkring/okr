@@ -1,9 +1,13 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, effect, inject, input, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import {
-  ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar, PopoverController,
+  ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonMenuButton, IonPopover, IonRow, IonTitle, IonToolbar, PopoverController, ToastController,
 } from '@ionic/angular';
 import { InvoiceModel, RoleName } from '@okr/shared-models';
+import { DonorReceiptService } from '@okr/finance-booking-data-access';
+import { DONOR_RECEIPT_I18N, DonorReceiptI18n, DonorReceiptList } from '@okr/finance-booking-ui';
+import { DonorReceiptEntry, donorReceiptKey } from '@okr/finance-booking-util';
+import { I18nService } from '@okr/shared-i18n';
 import {
   canCreatePaymentConfirmation, canCreateReminder, canEmailInvoice, hasInvoiceVoucher, invoiceDisplayState, invoiceStateColor, invoiceStateLabel, isDraftInvoice, isOverdueInvoice, isPayableState, mayReadInvoiceDocuments, waivableReminder,
 } from '@okr/finance-invoice-util';
@@ -26,9 +30,9 @@ import { InvoiceStore } from './invoice.store';
   imports: [
     AccountingSegments, AccountingBooks,
     ImgDirective, SvgIconPipe, AvatarPipe,
-    Spinner, ListFilter, EmptyList, Menu, ReadOnlyBanner,
+    Spinner, ListFilter, EmptyList, Menu, ReadOnlyBanner, DonorReceiptList,
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon, IonPopover,
-    IonContent, IonLabel, IonGrid, IonRow, IonCol, IonAvatar, IonChip, IonList, IonItem
+    IonContent, IonLabel, IonGrid, IonRow, IonCol, IonAvatar, IonChip, IonList, IonItem, IonListHeader
   ],
   styles: [`
     .attach-icon { font-size: 0.9rem; vertical-align: middle; margin-left: 4px; color: var(--ion-color-medium); }
@@ -130,6 +134,13 @@ import { InvoiceStore } from './invoice.store';
           }
         </ion-grid>
       }
+      <!-- «Gönnerbestätigung» (spec 1.204): only on «Meine Rechnungen», also under an empty list -->
+      @if (donorReceipts().length > 0) {
+        <ion-list-header>
+          <ion-label>{{ donorI18n.title() }}</ion-label>
+        </ion-list-header>
+        <okr-donor-receipt-list [entries]="donorReceipts()" [busyKey]="donorBusyKey()" [i18n]="donorI18n" (download)="downloadDonorReceipt($event)" />
+      }
     </ion-content>
   `
 })
@@ -140,6 +151,12 @@ export class InvoiceList {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly router = inject(Router);
   private readonly popoverController = inject(PopoverController);
+  private readonly donorReceiptService = inject(DonorReceiptService);
+  private readonly toastController = inject(ToastController);
+  protected readonly donorI18n = inject(I18nService).translateAll(DONOR_RECEIPT_I18N) as DonorReceiptI18n;
+  protected readonly donorReceipts = signal<DonorReceiptEntry[]>([]);
+  protected readonly donorBusyKey = signal('');
+  private donorReceiptsRequested = false;
 
   // inputs
   public readonly listId = input.required<string>();  // all, my, personKey
@@ -181,6 +198,12 @@ export class InvoiceList {
       const listId = this.listId();
       if (listId) this.store.setListId(listId);
     });
+    // «Meine Rechnungen» only, and once — not on every filter change
+    effect(() => {
+      if (this.listId() !== 'my' || this.donorReceiptsRequested) return;
+      this.donorReceiptsRequested = true;
+      untracked(() => void this.loadDonorReceipts());
+    });
     // once the list is loaded; only once per key, so closing the modal does not reopen it
     effect(() => {
       const key = this.invoiceKey() ?? '';
@@ -203,6 +226,28 @@ export class InvoiceList {
 
   protected onYearSelected(year: number): void {
     this.store.setSelectedYear(year);
+  }
+
+  /******************************** donor receipts (spec 1.204) ******************************************* */
+  private async loadDonorReceipts(): Promise<void> {
+    this.donorReceipts.set(await this.donorReceiptService.summary());
+  }
+
+  protected async downloadDonorReceipt(entry: DonorReceiptEntry): Promise<void> {
+    this.donorBusyKey.set(donorReceiptKey(entry));
+    try {
+      // no await before this call: the service opens the window synchronously inside the click
+      const result = await this.donorReceiptService.download(entry);
+      if (result === 'no-address') await this.toast(this.donorI18n.noAddress());
+      else if (result === 'failed') await this.toast(this.donorI18n.failed());
+    } finally {
+      this.donorBusyKey.set('');
+    }
+  }
+
+  private async toast(message: string): Promise<void> {
+    const toast = await this.toastController.create({ message, duration: 2500 });
+    await toast.present();
   }
 
   /******************************** getters ******************************************* */

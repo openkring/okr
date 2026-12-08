@@ -20,6 +20,7 @@ import { MacConnectAccordion } from './mac-connect.accordion';
 import { MaintenanceAccordion } from './maintenance.accordion';
 import { HouseholdAccordion } from './household.accordion';
 import { MandatesAccordion } from './mandates.accordion';
+import { DonorReceiptAccordion } from './donor-receipt.accordion';
 import { MyNewsletters } from '@okr/relationship-newsletter-feature';
 import type { VaultProfileAccordion } from '@okr/security-vault-feature';
 
@@ -29,7 +30,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
   imports: [
     AvatarToolbar, Header, AddressesAccordion, ProfileDataAccordion,
     ChangeConfirmation, ProfileSettingsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
-    DataRightsAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, MyNewsletters, PasskeysAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
+    DataRightsAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, DonorReceiptAccordion, MyNewsletters, PasskeysAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
     IonContent, IonItem, IonAccordionGroup, IonLabel, IonCard, IonCardContent
   ],
   providers: [ProfileStore],
@@ -141,6 +142,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
             <!-- «Tresor» (spec 1.196): created lazily, so no vault code or crypto lands in the profile chunk -->
             <ng-container #vaultHost />
             <!-- privacy 1.19 Phase 5A/5B: policy acceptance, data export, data erasure -->
+            <okr-donor-receipt-accordion />
             <okr-data-rights-accordion [i18n]="store.i18n" />
             <okr-email-signature-accordion [i18n]="store.i18n" />
             <!-- the Mac file sync is an admin tool for now (2026-12-02 design); the callable refuses others too -->
