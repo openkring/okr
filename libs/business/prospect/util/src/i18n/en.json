@@ -145,7 +145,9 @@
   "validation": {
     "lostReasonRequired": "Please say why the prospect was lost.",
     "nextStepDate": "Please enter a valid date.",
-    "website": "Please enter an address that starts with http:// or https://."
+    "website": "Please enter an address that starts with http:// or https://.",
+    "milestoneEffort": "Please enter an effort of 0 days or more.",
+    "milestoneDate": "Please enter a valid date."
   },
   "agent": {
     "kind_title": "Which follow-up?",
@@ -221,5 +223,27 @@
     "delete": "Delete",
     "delete_confirm": "The file \"{name}\" will be deleted for good. Do you want to continue?",
     "private": "Visible to admins only"
+  },
+  "milestone": {
+    "title": "Milestones",
+    "kind": {
+      "website": "Website",
+      "prototype": "Prototype",
+      "migration": "Migration",
+      "live": "Go-live"
+    },
+    "effort": "Effort (days)",
+    "tenant": "Tenant",
+    "tenant_none": "No tenant",
+    "due": "Due on",
+    "done_date": "Done on",
+    "open": "Open",
+    "done": "Done",
+    "days": "{days} days",
+    "total": "Total effort: {days} days",
+    "comments": "History",
+    "empty": "No milestones yet. You can set them when you edit the lead.",
+    "pick_title": "Which milestone does the entry belong to?",
+    "pick_none": "No milestone"
   }
 }

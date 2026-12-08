@@ -4,11 +4,11 @@ import { Observable } from 'rxjs';
 
 import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
-import { ActivityType, ProspectCollection, ProspectModel, PROSPECT_SOURCE, UserModel } from '@okr/shared-models';
+import { ActivityType, ProspectCollection, ProspectMilestoneKind, ProspectModel, PROSPECT_SOURCE, UserModel } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
 
 import { CommentService } from '@okr/comment-data-access';
-import { CRM_EDITABLE_FIELDS, isWritableSource } from '@okr/business-prospect-util';
+import { CRM_EDITABLE_FIELDS, isWritableSource, milestoneTag } from '@okr/business-prospect-util';
 
 /** What `revokeProspect` returns (`apps/functions/src/business/prospect.ts`). */
 export interface RevokeProspectResponse {
@@ -100,9 +100,12 @@ export class ProspectService {
     return this.firestoreService.createModel<ProspectModel>(ProspectCollection, model);
   }
 
-  /** Add an activity entry (comment tagged with its type) to the lead's timeline. */
-  public addActivity(prospectKey: string, type: ActivityType, text: string, currentUser?: UserModel): Promise<string | undefined> {
-    return this.commentService.create(`prospect.${prospectKey}`, text, currentUser, [], type);
+  /**
+   * Add an activity entry (comment tagged with its type) to the lead's timeline. With a `milestone` the
+   * comment is tagged `milestone:<kind>` instead and shows under that milestone on the page (spec 1.209 §4.7).
+   */
+  public addActivity(prospectKey: string, type: ActivityType, text: string, currentUser?: UserModel, milestone?: ProspectMilestoneKind): Promise<string | undefined> {
+    return this.commentService.create(`prospect.${prospectKey}`, text, currentUser, [], milestone ? milestoneTag(milestone) : type);
   }
 
   /**

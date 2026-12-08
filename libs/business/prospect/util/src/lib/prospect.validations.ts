@@ -36,6 +36,23 @@ export const prospectValidations = staticSuite(
       });
     });
 
+    // milestones (spec 1.209 §4.7): effort is a number of days, both dates are valid StoreDates when set
+    for (const m of model.milestones ?? []) {
+      test(`milestone.${m.kind}.effortDays`, PFX + 'milestoneEffort', () => {
+        enforce(Number.isFinite(m.effortDays) && m.effortDays >= 0).isTruthy();
+      });
+      omitWhen(!m.dueDate, () => {
+        test(`milestone.${m.kind}.dueDate`, PFX + 'milestoneDate', () => {
+          enforce(isRenderableStoreDate(m.dueDate)).isTruthy();
+        });
+      });
+      omitWhen(!m.doneDate, () => {
+        test(`milestone.${m.kind}.doneDate`, PFX + 'milestoneDate', () => {
+          enforce(isRenderableStoreDate(m.doneDate)).isTruthy();
+        });
+      });
+    }
+
     stringValidations('website', model.website, URL_LENGTH);
     omitWhen(!model.website, () => {
       test('website', PFX + 'website', () => {

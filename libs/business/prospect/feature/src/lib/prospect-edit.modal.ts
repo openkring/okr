@@ -1,9 +1,9 @@
-import { Component, computed, inject, Injector, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, Injector, input, linkedSignal, resource, signal } from '@angular/core';
 import { IonAccordionGroup, IonContent, ModalController } from '@ionic/angular';
 
 import { DEFAULT_TAGS } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
-import { ProspectModel, UserModel } from '@okr/shared-models';
+import { AppConfigCollection, ProspectModel, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
@@ -41,6 +41,7 @@ import { ProspectFilesAccordion } from './prospect-files.accordion';
           [allTags]="allTags()"
           [showForm]="showForm()"
           [isPlatform]="isPlatform()"
+          [tenantIds]="tenantIds()"
           [readOnly]="isReadOnly()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
@@ -77,6 +78,21 @@ export class ProspectEditModal {
   public readonly allTags = input(DEFAULT_TAGS);
   public readonly readOnly = input(false);
   public readonly isPlatform = input(false);
+
+  /**
+   * The tenants that exist, for the milestone tenant select (platform only). `app-config` is world-readable
+   * (firestore.rules), so one plain list read, as the AOC tenant list does. 'none' = no orderBy: the docs
+   * have no `name` and an orderBy on a missing field would silently drop them.
+   */
+  private readonly tenantResource = resource({
+    params: () => this.isPlatform(),
+    loader: async ({ params }) => {
+      if (!params) return [] as string[];
+      const docs = await this.appStore.firestoreService.getDataOnce<{ okey?: string }>(AppConfigCollection, [], 'none');
+      return docs.map((d) => d.okey ?? '').filter((id) => !!id).sort();
+    },
+  });
+  protected readonly tenantIds = computed(() => this.tenantResource.value() ?? []);
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
   protected formDirty = signal(false);

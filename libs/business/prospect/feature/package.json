@@ -31,6 +31,8 @@
     "@okr/category-data-access": "*",
     "@okr/category-feature": "*",
     "@okr/cms-section-util": "*",
-    "@okr/relationship-newsletter-util": "*"
+    "@okr/relationship-newsletter-util": "*",
+    "@okr/comment-data-access": "*",
+    "@okr/comment-ui": "*"
   }
 }

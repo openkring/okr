@@ -3,7 +3,7 @@ import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
 import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { MANUAL_SOURCES, PARTNER_SEGMENTS, PROSPECT_SOURCE, PROSPECT_STAGES, ProspectModel, ProspectStage, RoleName, UserModel } from '@okr/shared-models';
+import { MANUAL_SOURCES, PARTNER_SEGMENTS, PROSPECT_SOURCE, PROSPECT_STAGES, ProspectMilestone, ProspectModel, ProspectStage, RoleName, UserModel } from '@okr/shared-models';
 import {
   Chips, DateInput, DateInputI18n, ErrorNote, StringSelect, StringSelectI18n, TextareaInput, TextareaInputI18n,
   TextInput, TextInputI18n,
@@ -11,6 +11,7 @@ import {
 import { MODEL_SELECTOR, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 
+import { ProspectMilestonesForm } from './prospect-milestones.form';
 import { isSourceEditable, ProspectI18n, SourceOption, StageOption, prospectStage, prospectValidations } from '@okr/business-prospect-util';
 
 /**
@@ -24,7 +25,7 @@ import { isSourceEditable, ProspectI18n, SourceOption, StageOption, prospectStag
   selector: 'okr-prospect-form',
   standalone: true,
   imports: [
-    ErrorNote, TextInput, TextareaInput, DateInput, StringSelect, Chips,
+    ErrorNote, TextInput, TextareaInput, DateInput, StringSelect, Chips, ProspectMilestonesForm,
     IonGrid, IonRow, IonCol, IonCard, IonCardContent,
   ],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} } .pick { cursor: pointer; }`],
@@ -115,6 +116,10 @@ import { isSourceEditable, ProspectI18n, SourceOption, StageOption, prospectStag
           </ion-card-content>
         </ion-card>
 
+        <okr-prospect-milestones-form [i18n]="i18n()" [milestones]="milestones()" [isPlatform]="isPlatform()"
+          [tenantIds]="tenantIds()" [readOnly]="isReadOnly()" [errorsOf]="milestoneErrors"
+          (milestonesChange)="onMilestonesChange($event)" />
+
         <!-- guarded, always last -->
         @if (hasRole('admin')) {
           <okr-chips chipName="tag" [storedChips]="tags()" (storedChipsChange)="onFieldChange('tags', $event)"
@@ -152,6 +157,8 @@ export class ProspectForm {
   public readonly showForm = input(true);
   /** true in the platform tenant, where the platform-only parts of the CRM show */
   public readonly isPlatform = input(false);
+  /** the tenant ids that have an app-config (milestone tenant select, platform only) */
+  public readonly tenantIds = input<string[]>([]);
 
   // outputs
   public readonly dirty = output<boolean>();
@@ -175,6 +182,9 @@ export class ProspectForm {
   protected cityErrors = computed(() => this.validationResult().getErrors('city'));
   protected orgSizeErrors = computed(() => this.validationResult().getErrors('orgSize'));
 
+  /** the errors of one milestone key (`milestone.<kind>.<field>`), read off the same Vest run */
+  protected readonly milestoneErrors = (key: string): string[] => this.validationResult().getErrors(key);
+
   constructor() {
     effect(() => this.valid.emit(this.prospectForm().valid()));
   }
@@ -197,6 +207,7 @@ export class ProspectForm {
   protected readonly city = computed(() => this.formData()?.city ?? '');
   protected readonly orgSize = computed(() => this.formData()?.orgSize ?? '');
   protected readonly notes = computed(() => this.formData()?.notes ?? DEFAULT_NOTES);
+  protected readonly milestones = computed<ProspectMilestone[]>(() => this.formData()?.milestones ?? []);
   protected readonly tags = computed(() => this.formData()?.tags ?? DEFAULT_TAGS);
 
   /** A new prospect or one entered by hand may change its source; a function-written one is shown only. */
@@ -306,6 +317,11 @@ export class ProspectForm {
       this.dirty.emit(true);
       this.formData.update((vm) => ({ ...vm, locationKey: '', city: result.label }));
     }
+  }
+
+  protected onMilestonesChange(milestones: ProspectMilestone[]): void {
+    this.dirty.emit(true);
+    this.formData.update((vm) => ({ ...vm, milestones }));
   }
 
   protected onFieldChange(fieldName: string, fieldValue: string | string[]): void {

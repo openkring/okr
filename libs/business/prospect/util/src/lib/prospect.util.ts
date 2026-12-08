@@ -1,5 +1,6 @@
 import { NewsletterSubscriptionModel, ProspectMilestone, ProspectMilestoneKind, ProspectModel, ProspectStage, PROSPECT_MILESTONE_KINDS, ProspectStatus, PROSPECT_STAGES, type TextBlock } from '@okr/shared-models';
 import { addDuration, getTodayStr, isAfterOrEqualDate } from '@okr/shared-util-core';
+import type { ProspectI18n } from './prospect-i18n';
 
 /**
  * The deal-registration rules of C5 §3, as pure functions.
@@ -422,4 +423,10 @@ export function totalEffort(ms: ProspectMilestone[]): number {
 export function liveTenant(p: ProspectModel): { tenantId: string; doneDate: string } | undefined {
   const live = milestonesOf(p).find((m) => m.kind === 'live');
   return live && live.tenantId && live.doneDate ? { tenantId: live.tenantId, doneDate: live.doneDate } : undefined;
+}
+
+/** The plain-language name of a milestone kind, from the resolved i18n strings. */
+export function milestoneKindLabel(i18n: Pick<ProspectI18n, 'milestone_kind_website' | 'milestone_kind_prototype' | 'milestone_kind_migration' | 'milestone_kind_live'>, kind: ProspectMilestoneKind): string {
+  return { website: i18n.milestone_kind_website, prototype: i18n.milestone_kind_prototype,
+    migration: i18n.milestone_kind_migration, live: i18n.milestone_kind_live }[kind]();
 }

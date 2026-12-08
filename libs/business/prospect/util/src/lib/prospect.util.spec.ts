@@ -1,10 +1,11 @@
+import { signal } from '@angular/core';
 import { describe, expect, it } from 'vitest';
 import { NewsletterSubscriptionModel, ProspectMilestone, ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
 import {
   CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isSourceEditable, isWritableSource, isStageChangeable, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
-  milestonesOf, toggleMilestone, totalEffort, liveTenant,
+  milestonesOf, toggleMilestone, totalEffort, liveTenant, milestoneKindLabel,
   agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep, newsletterState,
   canDraftNewsletter, newsletterArticleOptions, newsletterMailBlocks, NEWSLETTER_MAX_ARTICLES,
 } from './prospect.util';
@@ -407,5 +408,15 @@ describe('milestones (spec 1.209 §4.7)', () => {
     expect(liveTenant(p)).toBeUndefined();
     p.milestones = [ms('live', { tenantId: 'acme', doneDate: '20261201' })];
     expect(liveTenant(p)).toEqual({ tenantId: 'acme', doneDate: '20261201' });
+  });
+});
+
+describe('milestoneKindLabel', () => {
+  it('resolves each kind through its own label', () => {
+    const i18n = {
+      milestone_kind_website: signal('W'), milestone_kind_prototype: signal('P'),
+      milestone_kind_migration: signal('M'), milestone_kind_live: signal('L'),
+    };
+    expect(['website', 'prototype', 'migration', 'live'].map(k => milestoneKindLabel(i18n, k as never))).toEqual(['W', 'P', 'M', 'L']);
   });
 });

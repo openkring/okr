@@ -8,7 +8,7 @@ import { of } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
-  ActivityType, AddressCollection, CategoryListModel, AddressModel, NewsletterSubscriptionCollection, NewsletterSubscriptionModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
+  ActivityType, AddressCollection, ProspectMilestoneKind, CategoryListModel, AddressModel, NewsletterSubscriptionCollection, NewsletterSubscriptionModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
   SectionCollection, SectionModel,
 } from '@okr/shared-models';
 import { DateFormat, debugListLoaded, fill, getSystemQuery, getTodayStr, hasRole, nameMatches, safeStructuredClone } from '@okr/shared-util-core';
@@ -20,7 +20,7 @@ import { PartnerService } from '@okr/business-partner-data-access';
 import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
 import {
   AgentDraft, AgentErrorKind, PLATFORM_TENANT, PROSPECT_SOURCE_CATEGORY, PROSPECT_STAGE_CATEGORY, buildSourceCategory, buildStageCategory, sourceLabelsOf, sourceOptions, stageLabelsOf, stageOptions, AgentNewsletterBlock, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
-  isInPool, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
+  isInPool, milestoneKindLabel, milestonesOf, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
 } from '@okr/business-prospect-util';
 import { articlesToInsert } from '@okr/cms-section-util';
 import { activeSubscribers } from '@okr/relationship-newsletter-util';
@@ -439,10 +439,21 @@ export const ProspectStore = signalStore(
       /** «Notiz / Anruf / Demo erfassen»: one line of text onto the timeline. */
       async recordActivity(p: ProspectModel, type: Extract<ActivityType, 'note' | 'call' | 'demo'>): Promise<void> {
         const header = type === 'call' ? store.i18n.record_call() : type === 'demo' ? store.i18n.record_demo() : store.i18n.record_note();
+        // a lead with milestones asks which one the entry belongs to (none = the general timeline)
+        let milestone: ProspectMilestoneKind | undefined;
+        const present = milestonesOf(p);
+        if (present.length > 0) {
+          const choice = await pickFromSheet<string>(store.i18n.milestone_pick_title(), [
+            { value: 'none', label: store.i18n.milestone_pick_none(), icon: 'note' },
+            ...present.map(m => ({ value: m.kind, label: milestoneKindLabel(store.i18n, m.kind), icon: 'flag' })),
+          ]);
+          if (!choice) return;   // cancelled
+          milestone = choice === 'none' ? undefined : choice as ProspectMilestoneKind;
+        }
         const text = (await okrPrompt(store.alertController, header, store.i18n.record_placeholder(),
           store.i18n.record_ok(), store.i18n.cancel()))?.trim();
         if (!text) return;
-        const key = await store.prospectService.addActivity(p.okey, type, text, currentUser());
+        const key = await store.prospectService.addActivity(p.okey, type, text, currentUser(), milestone);
         if (!key) store.alertService.error(store.i18n.activity_error());
       },
 

@@ -145,7 +145,9 @@
   "validation": {
     "lostReasonRequired": "Bitte gib an, warum der Interessent verloren ging.",
     "nextStepDate": "Bitte gib ein gültiges Datum ein.",
-    "website": "Bitte gib eine Adresse an, die mit http:// oder https:// beginnt."
+    "website": "Bitte gib eine Adresse an, die mit http:// oder https:// beginnt.",
+    "milestoneEffort": "Bitte gib einen Aufwand von 0 oder mehr Tagen ein.",
+    "milestoneDate": "Bitte gib ein gültiges Datum ein."
   },
   "agent": {
     "kind_title": "Welches Follow-up?",
@@ -221,5 +223,27 @@
     "delete": "Löschen",
     "delete_confirm": "Die Datei «{name}» wird endgültig gelöscht. Möchtest du fortfahren?",
     "private": "Nur für Admins sichtbar"
+  },
+  "milestone": {
+    "title": "Meilensteine",
+    "kind": {
+      "website": "Website",
+      "prototype": "Prototyp",
+      "migration": "Migration",
+      "live": "Live-Gang"
+    },
+    "effort": "Aufwand (Tage)",
+    "tenant": "Mandant",
+    "tenant_none": "Kein Mandant",
+    "due": "Fällig am",
+    "done_date": "Erledigt am",
+    "open": "Offen",
+    "done": "Erledigt",
+    "days": "{days} Tage",
+    "total": "Gesamtaufwand: {days} Tage",
+    "comments": "Verlauf",
+    "empty": "Noch keine Meilensteine. Du kannst sie beim Bearbeiten festlegen.",
+    "pick_title": "Zu welchem Meilenstein gehört der Eintrag?",
+    "pick_none": "Zu keinem Meilenstein"
   }
 }

@@ -5,13 +5,14 @@ import {
 
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Header, Spinner } from '@okr/shared-ui';
-import { hasRole } from '@okr/shared-util-core';
+import { fill, hasRole } from '@okr/shared-util-core';
 
 import { CommentsCard } from '@okr/comment-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
-import { isAgentAllowed, isDue, isStageChangeable, prospectStage } from '@okr/business-prospect-util';
+import { isAgentAllowed, isDue, isStageChangeable, milestonesOf, prospectStage, totalEffort } from '@okr/business-prospect-util';
 
 import { ProspectFilesAccordion } from './prospect-files.accordion';
+import { ProspectMilestoneCard } from './prospect-milestone.card';
 import { ProspectStore } from './prospect.store';
 
 /**
@@ -30,7 +31,7 @@ import { ProspectStore } from './prospect.store';
   standalone: true,
   imports: [
     SvgIconPipe, PrettyDatePipe,
-    Header, Spinner, EmptyList, CommentsCard, AddressesAccordion, ProspectFilesAccordion,
+    Header, Spinner, EmptyList, CommentsCard, AddressesAccordion, ProspectFilesAccordion, ProspectMilestoneCard,
     IonContent, IonAccordionGroup, IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonChip, IonButton, IonIcon, IonNote,
   ],
   providers: [ProspectStore],
@@ -119,6 +120,17 @@ import { ProspectStore } from './prospect.store';
           </ion-card-content>
         </ion-card>
 
+        @if(milestones().length > 0) {
+          <ion-card>
+            <ion-card-header>
+              <ion-card-subtitle>{{ store.i18n.milestone_title() }} · {{ totalText() }}</ion-card-subtitle>
+            </ion-card-header>
+          </ion-card>
+          @for(m of milestones(); track m.kind) {
+            <okr-prospect-milestone-card [prospect]="p" [milestone]="m" [readOnly]="!isLive()" />
+          }
+        }
+
         <ion-card>
           <ion-card-header>
             <ion-card-subtitle>{{ store.i18n.page_summary() }}</ion-card-subtitle>
@@ -199,6 +211,12 @@ export class ProspectPage {
       default: return this.store.i18n.page_newsletter_none();
     }
   });
+  protected readonly milestones = computed(() => {
+    const p = this.prospect();
+    return p ? milestonesOf(p) : [];
+  });
+  protected readonly totalText = computed(() =>
+    fill(this.store.i18n.milestone_total(), { days: totalEffort(this.milestones()) }));
   protected readonly title = computed(() => this.prospect()?.name || this.store.i18n.as_title());
 
   constructor() {

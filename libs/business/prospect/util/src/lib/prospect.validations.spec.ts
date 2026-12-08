@@ -56,4 +56,29 @@ describe('prospectValidations', () => {
     expect(r.getErrors('stage')).toEqual([]);
     expect(r.getErrors('segment')).toEqual([]);
   });
+
+  describe('milestones', () => {
+    const ms = (over: object = {}) => [{ kind: 'website' as const, effortDays: 2, tenantId: '', dueDate: '', doneDate: '', ...over }];
+
+    it('accepts none, and an estimated one with valid dates', () => {
+      expect(run(model()).isValid()).toBe(true);
+      expect(run(model({ milestones: ms({ effortDays: 0.5, dueDate: '20261231', doneDate: '20261201' }) })).isValid()).toBe(true);
+    });
+
+    it('rejects a negative effort, filed under the milestone', () => {
+      const r = run(model({ milestones: ms({ effortDays: -1 }) }));
+      expect(r.isValid()).toBe(false);
+      expect(r.getErrors('milestone.website.effortDays').length).toBeGreaterThan(0);
+    });
+
+    it('rejects an invalid done date and due date', () => {
+      const r = run(model({ milestones: ms({ doneDate: 'gestern', dueDate: '2026-13' }) }));
+      expect(r.getErrors('milestone.website.doneDate').length).toBeGreaterThan(0);
+      expect(r.getErrors('milestone.website.dueDate').length).toBeGreaterThan(0);
+    });
+
+    it('tolerates a legacy doc without milestones', () => {
+      expect(run(model({ milestones: undefined })).isValid()).toBe(true);
+    });
+  });
 });

@@ -145,7 +145,9 @@
   "validation": {
     "lostReasonRequired": "Indica por qué se perdió el interesado.",
     "nextStepDate": "Introduce una fecha válida.",
-    "website": "Introduce una dirección que empiece por http:// o https://."
+    "website": "Introduce una dirección que empiece por http:// o https://.",
+    "milestoneEffort": "Indica un esfuerzo de 0 días o más.",
+    "milestoneDate": "Indica una fecha válida."
   },
   "agent": {
     "kind_title": "¿Qué seguimiento?",
@@ -221,5 +223,27 @@
     "delete": "Eliminar",
     "delete_confirm": "El archivo «{name}» se eliminará de forma definitiva. ¿Quieres continuar?",
     "private": "Visible solo para los admins"
+  },
+  "milestone": {
+    "title": "Hitos",
+    "kind": {
+      "website": "Sitio web",
+      "prototype": "Prototipo",
+      "migration": "Migración",
+      "live": "Puesta en marcha"
+    },
+    "effort": "Esfuerzo (días)",
+    "tenant": "Mandante",
+    "tenant_none": "Ningún mandante",
+    "due": "Vence el",
+    "done_date": "Hecho el",
+    "open": "Abierto",
+    "done": "Hecho",
+    "days": "{days} días",
+    "total": "Esfuerzo total: {days} días",
+    "comments": "Historial",
+    "empty": "Todavía no hay hitos. Puedes definirlos al editar el contacto.",
+    "pick_title": "¿A qué hito pertenece la entrada?",
+    "pick_none": "Ningún hito"
   }
 }
