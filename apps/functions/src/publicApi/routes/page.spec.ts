@@ -850,3 +850,28 @@ describe('fillAppPlaceholders', () => {
     expect(out).toEqual({ content: 'bx @DOMAIN@' });
   });
 });
+
+describe('page placeholders and the sanitizer', () => {
+  const html = '<p><a href="@APPNAME@">a</a> <a href="https://@DOMAIN@">b</a> @APPNAME@</p>';
+  const docs: Record<string, unknown> = {
+    pages: { tenants: ['scs'], sections: ['s1'] },
+    'app-config': { appName: 'javascript:alert(1)', appDomain: 'x.ch" onmouseover="alert(1)' },
+  };
+
+  it('treats a value like authored text, so it cannot add a script link or an attribute', async () => {
+    fakeDb.current = {
+      collection: (name: string) => ({ doc: (id: string) => ({ id, get: async () => ({ exists: true, data: () => docs[name] }) }) }),
+      getAll: async (...refs: { id: string }[]) => refs.map(r => ({
+        id: r.id,
+        data: () => ({ tenants: ['scs'], type: 'article', state: 'published', roleNeeded: 'public', content: { htmlContent: html } }),
+      })),
+    };
+    let body: { sections: { content: string }[] } | undefined;
+    const res = { set: () => res, status: () => res, json: (b: typeof body) => { body = b; return res; } };
+    await pageRouter({ query: { tenantId: 'scs' }, params: { pageKey: 'p1' } } as never, res as never);
+    const content = body!.sections[0].content;
+    expect(content).not.toMatch(/href="javascript/);
+    expect(content).not.toMatch(/<a[^>]*\sonmouseover=/);
+    expect(content).toContain('javascript:alert(1)</p>');
+  });
+});
