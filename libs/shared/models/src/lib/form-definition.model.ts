@@ -9,10 +9,11 @@ export type FieldType =
   | 'text' | 'email' | 'number' | 'phone' | 'iban' | 'ssn' | 'password'
   | 'dropdown' | 'checkbox' | 'radio' | 'file' | 'images'
   | 'date' | 'time' | 'signature' | 'rating' | 'avatar' | 'category'
-  | 'implicit' | 'course'
+  | 'implicit' | 'course' | 'country'
   | 'person' | 'org' | 'resource'
   | 'label' | 'paragraph' | 'divider';
 
+/** @deprecated spec 1.204 — choices come from a category list (`CategoryField`). */
 export interface FieldOption { label: string; value: string; }
 
 // ──────────────────────────────────────────
@@ -72,8 +73,11 @@ export interface PasswordField extends FieldBase { type: 'password'; minLength?:
 export const OTHER_OPTION_VALUE = 'other';
 
 // `allowOther` (dropdown, radio, checkbox with options): adds a final «Andere …» choice with a text input (§9).
+/** @deprecated spec 1.204 — use `CategoryField` with `display: 'select'`. */
 export interface DropdownField extends FieldBase { type: 'dropdown'; options: FieldOption[]; allowOther?: boolean; }
+/** `options`/`allowOther` are @deprecated spec 1.204 — use `CategoryField` with `display: 'checkboxes'`. */
 export interface CheckboxField extends FieldBase { type: 'checkbox'; options?: FieldOption[]; allowOther?: boolean; }
+/** @deprecated spec 1.204 — use `CategoryField` with `display: 'radio'`. */
 export interface RadioField extends FieldBase { type: 'radio'; options: FieldOption[]; allowOther?: boolean; }
 export interface FileField extends FieldBase { type: 'file'; accept?: string; maxSizeMb?: number; maxCount?: number; }
 export interface ImagesField extends FieldBase { type: 'images'; maxCount?: number; }
@@ -83,7 +87,11 @@ export interface SignatureField extends FieldBase { type: 'signature'; }
 export interface RatingField extends FieldBase { type: 'rating'; scale?: number; allowHalf?: boolean; }
 export interface AvatarField extends FieldBase { type: 'avatar'; avatarType: 'person' | 'org' | 'resource'; multi?: boolean; }
 // Single-select from a CategoryListModel (`categories` collection); `categoryName` is its name, the value is the item name.
-export interface CategoryField extends FieldBase { type: 'category'; categoryName: string; }
+export type CategoryDisplay = 'select' | 'radio' | 'checkboxes';
+// `display` absent means 'select'. `showPrice` shows each item's price; `allowOther` adds a final «Andere …» choice (§9).
+export interface CategoryField extends FieldBase { type: 'category'; categoryName: string; display?: CategoryDisplay; showPrice?: boolean; allowOther?: boolean; }
+// A country, stored as an ISO 3166-1 alpha-2 code (spec 1.204).
+export interface CountryField extends FieldBase { type: 'country'; }
 // A value the filler never sees (§8.1): set by the section's `implicitValues`, else `defaultValue`, and, only when
 // `fromLink`, by a query parameter of the form link. Never rendered, never required. Stored with the answers
 // (top level, or as a typed property when `asProperty`, then typed by `valueType`).
@@ -125,7 +133,7 @@ export interface DividerField extends FieldBase { type: 'divider'; }
 export type Field =
   | TextField | EmailField | NumberField | PhoneField | IbanField | SsnField | PasswordField | ImplicitField
   | DropdownField | CheckboxField | RadioField | FileField | ImagesField
-  | DateField | TimeField | SignatureField | RatingField | AvatarField | CategoryField | CourseField
+  | DateField | TimeField | SignatureField | RatingField | AvatarField | CategoryField | CountryField | CourseField
   | ModelSelectField
   | LabelField | ParagraphField | DividerField;
 
