@@ -1,4 +1,4 @@
-import { Field, FieldOption, FieldType, PropertyType } from '@okr/shared-models';
+import { Field, FieldType, PropertyType } from '@okr/shared-models';
 
 import type { FormI18n } from './forms-i18n';
 
@@ -11,42 +11,14 @@ interface FieldTemplate {
   type: FieldType;
   label: string;
   required?: boolean;
-  options?: FieldOption[];
   /** `implicit` only: the type of the stored value */
   valueType?: PropertyType;
   asProperty?: boolean;
   /** `course` only: key of the derived value holding the applicant type */
   audienceFrom?: string;
-  /** `category` only: the category list whose items are the only values the target model's field takes (spec 1.204 §4.5) */
+  /** `category` only: the category list whose items are the only values the target model's field takes (spec 1.204 §4.5); `gender` is the only one today */
   categoryName?: string;
 }
-
-/**
- * The countries a prefilled «Land» field offers: Switzerland and its neighbours, then others by name. The value is
- * the ISO 3166-1 alpha-2 code `countryCode` holds; as free text the filler's «Schweiz» was stored as the code.
- * The author adds further countries in the builder.
- */
-const COUNTRY_OPTIONS: FieldOption[] = [
-  { label: 'Schweiz',         value: 'CH' },
-  { label: 'Liechtenstein',   value: 'LI' },
-  { label: 'Deutschland',     value: 'DE' },
-  { label: 'Österreich',      value: 'AT' },
-  { label: 'Frankreich',      value: 'FR' },
-  { label: 'Italien',         value: 'IT' },
-  { label: 'Belgien',         value: 'BE' },
-  { label: 'Dänemark',        value: 'DK' },
-  { label: 'Finnland',        value: 'FI' },
-  { label: 'Grossbritannien', value: 'GB' },
-  { label: 'Irland',          value: 'IE' },
-  { label: 'Luxemburg',       value: 'LU' },
-  { label: 'Niederlande',     value: 'NL' },
-  { label: 'Norwegen',        value: 'NO' },
-  { label: 'Polen',           value: 'PL' },
-  { label: 'Portugal',        value: 'PT' },
-  { label: 'Schweden',        value: 'SE' },
-  { label: 'Spanien',         value: 'ES' },
-  { label: 'USA',             value: 'US' },
-];
 
 /**
  * Curated form-field templates per collection mapping (keyed by `mappingKey`).
@@ -58,8 +30,7 @@ const FORM_FIELD_TEMPLATES: Record<string, FieldTemplate[]> = {
   'applications.default': [
     { key: 'firstName',     type: 'text',  label: 'Vorname',       required: true },
     { key: 'lastName',      type: 'text',  label: 'Nachname',      required: true },
-    { key: 'gender',        type: 'radio', label: 'Geschlecht',    required: true,
-      options: [{ label: 'Männlich', value: 'male' }, { label: 'Weiblich', value: 'female' }] },
+    { key: 'gender',        type: 'category', label: 'Geschlecht',  required: true, categoryName: 'gender' },
     { key: 'dateOfBirth',   type: 'date',  label: 'Geburtsdatum',  required: true },
     // an AHV number is a `ssn` field: checked, stored as 13 digits, never copied out of the application
     { key: 'ssnId',         type: 'ssn',   label: 'AHV-Nummer' },
@@ -69,17 +40,14 @@ const FORM_FIELD_TEMPLATES: Record<string, FieldTemplate[]> = {
     { key: 'streetNumber',  type: 'text',  label: 'Nr.' },
     { key: 'zipCode',       type: 'text',  label: 'PLZ' },
     { key: 'city',          type: 'text',  label: 'Ort' },
-    { key: 'countryCode',   type: 'dropdown', label: 'Land', options: COUNTRY_OPTIONS },
-    { key: 'applicationAs', type: 'radio', label: 'Bewerbung als', required: true,
-      options: [{ label: 'Jugend', value: 'youth' }, { label: 'Erwachsen', value: 'adult' }, { label: 'Übertritt', value: 'transfer' }] },
+    { key: 'countryCode',   type: 'country',  label: 'Land' },
     // the announced-course choice (spec 1.152): at most one per form, stored as `courseKey`
     { key: 'courseKey',     type: 'course', label: 'Kurs', audienceFrom: 'applicationAs' },
   ],
   'applications.junior': [
     { key: 'firstName',     type: 'text',  label: 'Vorname',       required: true },
     { key: 'lastName',      type: 'text',  label: 'Nachname',      required: true },
-    { key: 'gender',        type: 'radio', label: 'Geschlecht',    required: true,
-      options: [{ label: 'Männlich', value: 'male' }, { label: 'Weiblich', value: 'female' }] },
+    { key: 'gender',        type: 'category', label: 'Geschlecht',  required: true, categoryName: 'gender' },
     { key: 'dateOfBirth',   type: 'date',  label: 'Geburtsdatum',  required: true },
     { key: 'email',         type: 'email', label: 'E-Mail',        required: true },
     { key: 'phone',         type: 'phone', label: 'Telefon' },
@@ -87,7 +55,7 @@ const FORM_FIELD_TEMPLATES: Record<string, FieldTemplate[]> = {
     { key: 'streetNumber',  type: 'text',  label: 'Nr.' },
     { key: 'zipCode',       type: 'text',  label: 'PLZ' },
     { key: 'city',          type: 'text',  label: 'Ort' },
-    { key: 'countryCode',   type: 'dropdown', label: 'Land', options: COUNTRY_OPTIONS },
+    { key: 'countryCode',   type: 'country',  label: 'Land' },
     { key: 'ssnId',         type: 'ssn',   label: 'AHV-Nummer' },
     // the announced-course choice (spec 1.152): at most one per form, stored as `courseKey`
     { key: 'courseKey',     type: 'course', label: 'Kurs', audienceFrom: 'applicationAs' },
@@ -98,8 +66,7 @@ const FORM_FIELD_TEMPLATES: Record<string, FieldTemplate[]> = {
     { key: 'courseId',      type: 'implicit', label: 'Kurs', valueType: 'text', asProperty: true },
     { key: 'firstName',     type: 'text',  label: 'Vorname',       required: true },
     { key: 'lastName',      type: 'text',  label: 'Nachname',      required: true },
-    { key: 'gender',        type: 'radio', label: 'Geschlecht',    required: true,
-      options: [{ label: 'Männlich', value: 'male' }, { label: 'Weiblich', value: 'female' }] },
+    { key: 'gender',        type: 'category', label: 'Geschlecht',  required: true, categoryName: 'gender' },
     { key: 'dateOfBirth',   type: 'date',  label: 'Geburtsdatum',  required: true },
     { key: 'email',         type: 'email', label: 'E-Mail',        required: true },
     { key: 'phone',         type: 'phone', label: 'Telefon' },
@@ -109,11 +76,6 @@ const FORM_FIELD_TEMPLATES: Record<string, FieldTemplate[]> = {
     { key: 'city',          type: 'text',  label: 'Ort' },
   ],
 };
-
-/** A field owns its options: the builder edits them, and the templates are shared by every form. */
-function copyOptions(options: FieldOption[] | undefined): FieldOption[] | undefined {
-  return options?.map(option => ({ ...option }));
-}
 
 function buildField(template: FieldTemplate, order: number): Field {
   const base = {
@@ -127,13 +89,13 @@ function buildField(template: FieldTemplate, order: number): Field {
   switch (template.type) {
     case 'dropdown':
     case 'radio':
-      return { ...base, type: template.type, options: copyOptions(template.options) ?? [] };
+      return { ...base, type: template.type, options: [] };
     case 'checkbox':
-      return { ...base, type: template.type, options: copyOptions(template.options) };
+      return { ...base, type: template.type };
     case 'avatar':
       return { ...base, type: template.type, avatarType: 'person' };
     case 'category':
-      return { ...base, type: template.type, categoryName: '' };
+      return { ...base, type: template.type, categoryName: template.categoryName ?? '' };
     case 'course':
       return { ...base, type: 'course', audienceFrom: template.audienceFrom ?? 'applicationAs' };
     case 'implicit':
@@ -153,11 +115,11 @@ export function getPrefillFields(mappingKey: string): Field[] {
 }
 
 /**
- * The keys of a mapping's template fields that offer a closed list of values (`gender`, `applicationAs`):
+ * The keys of a mapping's template fields that are a category list (`gender`):
  * they are written onto a typed model field, which does not allow any other value. `[]` for an unknown mapping.
  */
 export function templateChoiceKeys(mappingKey: string | undefined): string[] {
-  return (mappingKey ? FORM_FIELD_TEMPLATES[mappingKey] ?? [] : []).filter(t => (t.options?.length ?? 0) > 0).map(t => t.key);
+  return (mappingKey ? FORM_FIELD_TEMPLATES[mappingKey] ?? [] : []).filter(t => t.type === 'category').map(t => t.key);
 }
 
 /**

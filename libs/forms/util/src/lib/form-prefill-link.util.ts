@@ -48,7 +48,7 @@ export function buildPrefillQuery(fields: Field[], values: Record<string, unknow
 }
 
 /**
- * Whether a field key is a typed choice of the mapping (`gender`, `applicationAs`): its value is written onto a
+ * Whether a field key is a typed choice of the mapping (`gender`): its value is written onto a
  * model field with a closed set, so «Andere …» (the value `other`) would store something the model does not allow.
  */
 export function isTypedChoiceKey(mappingKey: string | undefined, key: string): boolean {

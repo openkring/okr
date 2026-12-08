@@ -105,7 +105,8 @@ describe('buildPrefillQuery', () => {
 describe('isTypedChoiceKey', () => {
   it('is true for a template choice of the mapping', () => {
     expect(isTypedChoiceKey('applications.default', 'gender')).toBe(true);
-    expect(isTypedChoiceKey('applications.default', 'applicationAs')).toBe(true);
+    expect(isTypedChoiceKey('applications.default', 'applicationAs')).toBe(false);
+    expect(isTypedChoiceKey('applications.default', 'countryCode')).toBe(false);
     expect(isTypedChoiceKey('applications.course', 'gender')).toBe(true);
   });
 
@@ -247,5 +248,13 @@ describe('typedListMismatches (spec 1.204 §4.5)', () => {
     expect(typedListMismatches([f('category', 'prio', { categoryName: 'x' })], 'applications.default')).toEqual([]);
     expect(typedListMismatches([f('category', 'gender', { categoryName: 'x' })], undefined)).toEqual([]);
     expect(typedListMismatches(undefined as unknown as Field[], 'applications.default')).toEqual([]);
+  });
+
+  it('flags a gender field on another list, with the real gender template', () => {
+    const wrong = f('category', 'gender', { categoryName: 'contact_subject' });
+    const right = f('category', 'gender', { categoryName: 'gender' });
+    expect(typedListMismatches([wrong], 'applications.default')).toEqual([wrong]);
+    expect(typedListMismatches([right], 'applications.default')).toEqual([]);
+    expect(typedListMismatches([wrong], 'applications.junior')).toEqual([wrong]);
   });
 });

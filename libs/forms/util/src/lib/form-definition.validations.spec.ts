@@ -201,7 +201,7 @@ describe('formDefinitionValidations', () => {
 
     it('accepts the template list, and another mapping', () => {
       expect(formDefinitionValidations(newDefinition({ target: target('applications.default'), fields: [gender('gender')] })).getErrors('fields')).not.toContain(MSG);
-      expect(formDefinitionValidations(newDefinition({ target: target('applications.course'), fields: [gender('contact_subject')] })).getErrors('fields')).not.toContain(MSG);
+      expect(formDefinitionValidations(newDefinition({ target: target('does.not.exist'), fields: [gender('contact_subject')] })).getErrors('fields')).not.toContain(MSG);
     });
   });
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { propertyTypeOf } from '@okr/shared-util-core';
 import { Field } from '@okr/shared-models';
-import { getPrefillFields, PROPERTY_FIELD_TEMPLATES, templateChoiceKeys } from './form-field-templates';
+import { getPrefillFields, PROPERTY_FIELD_TEMPLATES, templateChoiceKeys, templateFieldFor } from './form-field-templates';
 
 describe('getPrefillFields', () => {
   it('returns the curated field set for applications.default', () => {
@@ -10,7 +10,7 @@ describe('getPrefillFields', () => {
     const keys = fields.map(f => f.key);
     expect(keys).toEqual([
       'firstName', 'lastName', 'gender', 'dateOfBirth', 'ssnId', 'email', 'phone',
-      'streetName', 'streetNumber', 'zipCode', 'city', 'countryCode', 'applicationAs', 'courseKey',
+      'streetName', 'streetNumber', 'zipCode', 'city', 'countryCode', 'courseKey',
     ]);
   });
 
@@ -73,38 +73,41 @@ describe('getPrefillFields', () => {
     expect(byKey['dateOfBirth'].type).toBe('date');
   });
 
-  it('expands radio fields with their options', () => {
-    const fields = getPrefillFields('applications.default');
-    const gender = fields.find(f => f.key === 'gender');
-    expect(gender?.type).toBe('radio');
-    const options = gender?.type === 'radio' ? gender.options : [];
-    expect(options.map(o => o.value)).toEqual(['male', 'female']);
-  });
-
-  it('asks for the country with a dropdown that stores the ISO code (countryCode is a code, not a name)', () => {
-    for (const mappingKey of ['applications.default', 'applications.junior']) {
-      const country = getPrefillFields(mappingKey).find(f => f.key === 'countryCode');
-      expect(country?.type).toBe('dropdown');
-      const options = country?.type === 'dropdown' ? country.options : [];
-      expect(options[0]).toEqual({ label: 'Schweiz', value: 'CH' });
-      const values = options.map(o => o.value);
-      expect(values.every(v => /^[A-Z]{2}$/.test(v))).toBe(true);
-      expect(new Set(values).size).toBe(values.length);
-      // a closed list: «Andere …» would store a name where the app reads a code
-      expect(templateChoiceKeys(mappingKey)).toContain('countryCode');
+  it('asks for the gender with a category field on the gender list, in every application mapping', () => {
+    for (const mappingKey of ['applications.default', 'applications.junior', 'applications.course']) {
+      const gender = getPrefillFields(mappingKey).find(f => f.key === 'gender');
+      expect(gender?.type).toBe('category');
+      expect(gender?.type === 'category' ? gender.categoryName : undefined).toBe('gender');
+      expect(gender?.required).toBe(true);
     }
   });
 
-  it('gives every field its own option list, so editing one form never changes another', () => {
-    const optionsOf = () => {
-      const field = getPrefillFields('applications.default').find(f => f.key === 'countryCode');
-      return field?.type === 'dropdown' ? field.options : [];
-    };
-    const first = optionsOf();
-    first[0].label = 'geändert';
-    first.pop();
-    expect(optionsOf()[0].label).toBe('Schweiz');
-    expect(optionsOf().length).toBe(first.length + 1);
+  it('asks for the country with a country field (the ISO code is stored)', () => {
+    for (const mappingKey of ['applications.default', 'applications.junior']) {
+      const country = getPrefillFields(mappingKey).find(f => f.key === 'countryCode');
+      expect(country?.type).toBe('country');
+    }
+  });
+
+  it('prefills no field with options, and never asks applicationAs', () => {
+    for (const mappingKey of ['applications.default', 'applications.junior', 'applications.course']) {
+      const fields = getPrefillFields(mappingKey);
+      expect(fields.some(f => 'options' in f)).toBe(false);
+      expect(fields.some(f => f.key === 'applicationAs')).toBe(false);
+    }
+  });
+
+  it('lists the category keys as typed choice keys (no «Andere …»)', () => {
+    expect(templateChoiceKeys('applications.default')).toEqual(['gender']);
+    expect(templateChoiceKeys('applications.course')).toEqual(['gender']);
+    expect(templateChoiceKeys('does.not.exist')).toEqual([]);
+    expect(templateChoiceKeys(undefined)).toEqual([]);
+  });
+
+  it('reports a template field for the typed-list guard', () => {
+    expect(templateFieldFor('applications.default', 'gender')).toEqual({ type: 'category', categoryName: 'gender' });
+    expect(templateFieldFor('applications.default', 'countryCode')).toEqual({ type: 'country', categoryName: undefined });
+    expect(templateFieldFor('applications.default', 'nope')).toBeUndefined();
   });
 
   it('returns an empty array for an unknown mapping key', () => {
@@ -118,7 +121,7 @@ describe('getPrefillFields', () => {
     const model = { fields: getPrefillFields('applications.default') };
     const afterModalClone = structuredClone(model);
     const afterFirestoreClone = structuredClone(afterModalClone);
-    expect(afterFirestoreClone.fields).toHaveLength(14);
+    expect(afterFirestoreClone.fields).toHaveLength(13);
     expect(afterFirestoreClone.fields[0].key).toBe('firstName');
   });
 });

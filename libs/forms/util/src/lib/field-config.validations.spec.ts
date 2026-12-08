@@ -208,7 +208,7 @@ describe('fieldConfigValidations', () => {
     });
 
     it('does not apply to another mapping or key', () => {
-      expect(fieldConfigValidations(field('contact_subject'), 'applications.junior').hasErrors('categoryName')).toBe(false);
+      expect(fieldConfigValidations(field('contact_subject'), 'does.not.exist').hasErrors('categoryName')).toBe(false);
       expect(fieldConfigValidations({ ...field('contact_subject'), key: 'prio' } as Field, 'applications.default').hasErrors('categoryName')).toBe(false);
     });
   });
