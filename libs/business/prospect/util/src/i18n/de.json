@@ -243,5 +243,11 @@
     "total": "Gesamtaufwand: {days} Personentage",
     "pick_title": "Zu welchem Meilenstein gehört der Eintrag?",
     "pick_none": "Zu keinem Meilenstein"
+  },
+  "board": {
+    "empty": "Keine Interessenten in dieser Stufe",
+    "view_list": "Als Liste anzeigen",
+    "view_board": "Als Board anzeigen",
+    "toggle_more": "Kunden und Verlorene ein- oder ausblenden"
   }
 }

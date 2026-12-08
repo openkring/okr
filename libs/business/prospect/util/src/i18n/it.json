@@ -243,5 +243,11 @@
     "total": "Impegno totale: {days} giorni-persona",
     "pick_title": "A quale pietra miliare appartiene la voce?",
     "pick_none": "Nessuna pietra miliare"
+  },
+  "board": {
+    "empty": "Nessun interessato in questa fase",
+    "view_list": "Mostra come elenco",
+    "view_board": "Mostra come bacheca",
+    "toggle_more": "Mostra o nascondi clienti e contatti persi"
   }
 }

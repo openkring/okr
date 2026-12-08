@@ -12,6 +12,7 @@ import { hasRole } from '@okr/shared-util-core';
 
 import { isAgentAllowed, isDue, isStageChangeable, prospectStage } from '@okr/business-prospect-util';
 
+import { ProspectBoard } from './prospect-board';
 import { ProspectState, ProspectStore } from './prospect.store';
 
 const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
@@ -39,7 +40,7 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
   standalone: true,
   imports: [
     SvgIconPipe, PrettyDatePipe,
-    Spinner, ListFilter, EmptyList,
+    Spinner, ListFilter, EmptyList, ProspectBoard,
     IonToolbar, IonHeader, IonButtons, IonButton, IonIcon, IonTitle, IonMenuButton,
     IonContent, IonGrid, IonRow, IonCol, IonLabel, IonChip,
   ],
@@ -68,6 +69,10 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
                 <ion-icon slot="icon-only" src="{{ 'sparkles' | svgIcon }}" />
               </ion-button>
             }
+            <ion-button (click)="toggleView()" [title]="isBoard() ? store.i18n.board_view_list() : store.i18n.board_view_board()"
+                        [attr.aria-label]="isBoard() ? store.i18n.board_view_list() : store.i18n.board_view_board()">
+              <ion-icon slot="icon-only" src="{{ (isBoard() ? 'list' : 'board') | svgIcon }}" />
+            </ion-button>
             <ion-button (click)="store.add()" [title]="store.i18n.add()">
               <ion-icon slot="icon-only" src="{{ 'add' | svgIcon }}" />
             </ion-button>
@@ -76,6 +81,7 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
       </ion-toolbar>
       <okr-list-filter (searchTermChanged)="store.setSearchTerm($event)" />
 
+      @if(!isBoard()) {
       <div class="chips">
         <ion-chip [outline]="stageFilter() !== 'all'" color="primary" (click)="setStageFilter('all')">
           {{ store.i18n.filter_all() }}
@@ -94,6 +100,7 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
           </ion-chip>
         }
       </div>
+      }
       <div class="chips">
         <ion-chip [outline]="segmentFilter() !== 'all'" color="secondary" (click)="store.setSegmentFilter('all')">
           {{ store.i18n.filter_segment_all() }}
@@ -105,6 +112,7 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
         }
       </div>
 
+      @if(!isBoard()) {
       <ion-toolbar color="primary" class="ion-hide-sm-down">
         <ion-grid>
           <ion-row>
@@ -118,11 +126,14 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
           </ion-row>
         </ion-grid>
       </ion-toolbar>
+      }
     </ion-header>
 
     <ion-content>
       @if(store.isLoading()) {
         <okr-spinner />
+      } @else if(isBoard()) {
+        <okr-prospect-board />
       } @else if(filteredCount() === 0) {
         <okr-empty-list [message]="store.i18n.empty()" />
       } @else {
@@ -174,8 +185,13 @@ export class ProspectList {
   protected readonly stageFilter = computed(() => this.store.stageFilter());
   protected readonly segmentFilter = computed(() => this.store.segmentFilter());
   protected readonly stageLabels = computed(() => this.store.stageLabels());
+  protected readonly isBoard = computed(() => this.store.view() === 'board');
 
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
+
+  protected toggleView(): void {
+    this.store.setView(this.isBoard() ? 'list' : 'board');
+  }
 
   protected setStageFilter(filter: ProspectState['stageFilter']): void {
     this.store.setStageFilter(filter);

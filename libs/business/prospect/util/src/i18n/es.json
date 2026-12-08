@@ -243,5 +243,11 @@
     "total": "Esfuerzo total: {days} días-persona",
     "pick_title": "¿A qué hito pertenece la entrada?",
     "pick_none": "Ningún hito"
+  },
+  "board": {
+    "empty": "Ningún interesado en esta etapa",
+    "view_list": "Mostrar como lista",
+    "view_board": "Mostrar como tablero",
+    "toggle_more": "Mostrar u ocultar clientes y contactos perdidos"
   }
 }

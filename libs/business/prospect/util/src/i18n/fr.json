@@ -243,5 +243,11 @@
     "total": "Charge totale : {days} jours-personne",
     "pick_title": "À quel jalon l'entrée appartient-elle ?",
     "pick_none": "Aucun jalon"
+  },
+  "board": {
+    "empty": "Aucun prospect à cette étape",
+    "view_list": "Afficher en liste",
+    "view_board": "Afficher en tableau",
+    "toggle_more": "Afficher ou masquer les clients et les prospects perdus"
   }
 }

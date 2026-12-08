@@ -243,5 +243,11 @@
     "total": "Total effort: {days} person-days",
     "pick_title": "Which milestone does the entry belong to?",
     "pick_none": "No milestone"
+  },
+  "board": {
+    "empty": "No prospects in this stage",
+    "view_list": "Show as list",
+    "view_board": "Show as board",
+    "toggle_more": "Show or hide customers and lost leads"
   }
 }

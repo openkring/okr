@@ -20,7 +20,7 @@ import { PartnerService } from '@okr/business-partner-data-access';
 import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
 import {
   AgentDraft, AgentErrorKind, PLATFORM_TENANT, PROSPECT_SOURCE_CATEGORY, PROSPECT_STAGE_CATEGORY, buildSourceCategory, buildStageCategory, sourceLabelsOf, sourceOptions, stageLabelsOf, stageOptions, AgentNewsletterBlock, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
-  isInPool, milestoneKindLabel, milestonesOf, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
+  isInPool, prospectBoard, milestoneKindLabel, milestonesOf, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
 } from '@okr/business-prospect-util';
 import { articlesToInsert } from '@okr/cms-section-util';
 import { activeSubscribers } from '@okr/relationship-newsletter-util';
@@ -33,6 +33,8 @@ export type ProspectState = {
   isRevoking: boolean;
   stageFilter: ProspectStage | 'all' | 'due' | 'withdrawn';
   segmentFilter: PartnerSegment | 'all';
+  /** list or Kanban board */
+  view: 'list' | 'board';
   /** the prospect of the detail page (`prospect/:prospectKey`); '' on the list */
   prospectKey: string;
 };
@@ -45,6 +47,7 @@ const initialState: ProspectState = {
   isRevoking: false,
   stageFilter: 'all',
   segmentFilter: 'all',
+  view: 'list',
   prospectKey: '',
 };
 
@@ -147,10 +150,19 @@ export const ProspectStore = signalStore(
     poolCount: computed(() => state.prospects().filter(p => isInPool(p)).length),
   })),
 
+  withComputed((state) => ({
+    /** Kanban columns over the searched / segment-filtered leads (the board ignores the stage chips) */
+    boardColumns: computed(() => prospectBoard(state.filteredProspects(), state.stageOptionList())),
+  })),
+
   withMethods((store) => ({
     setSearchTerm(searchTerm: string) { patchState(store, { searchTerm }); },
 
     setStageFilter(stageFilter: ProspectState['stageFilter']) { patchState(store, { stageFilter }); },
+    /** The board shows every stage, so a stage chip filter is dropped when switching to it. */
+    setView(view: ProspectState['view']) {
+      patchState(store, view === 'board' ? { view, stageFilter: 'all' } : { view });
+    },
     setSegmentFilter(segmentFilter: ProspectState['segmentFilter']) { patchState(store, { segmentFilter }); },
     setProspectKey(prospectKey: string) { patchState(store, { prospectKey }); },
 
@@ -429,11 +441,20 @@ export const ProspectStore = signalStore(
           store.stageOptionList().filter(o => !o.hidden && o.key !== 'customer' && o.key !== current)
             .map(o => ({ value: o.key, label: o.label, icon: o.icon })));
         if (!stage) return;
-        if (stage === 'lost') {
+        await this.chooseStageTo(p, stage);
+      },
+
+      /**
+       * Move a lead to `to` (picker and board drop). `lost` needs a reason, so it goes through the edit
+       * modal with the stage preset; cancelling it leaves the lead where it was.
+       */
+      async chooseStageTo(p: ProspectModel, to: ProspectStage): Promise<void> {
+        if (!isStageChangeable(p)) return;
+        if (to === 'lost') {
           await this.edit(p, false, { stage: 'lost' });
           return;
         }
-        await store.setStage(p, stage);
+        await store.setStage(p, to);
       },
 
       /** «Notiz / Anruf / Demo erfassen»: one line of text onto the timeline. */

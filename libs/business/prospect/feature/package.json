@@ -16,6 +16,7 @@
     "@okr/shared-ui": "*",
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
+    "@angular/cdk": "*",
     "@angular/core": "*",
     "@ionic/angular": "*",
     "@ngrx/signals": "*",
