@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { AVAILABILITY, REASON, UPDATED_BY, parseArgs, planRollout } from './seed-crm-rollout.logic.mjs';
+import { AVAILABILITY, REASON, UPDATED_BY, parseArgs, planRollout, storeDate } from './seed-crm-rollout.logic.mjs';
 
-const NOW = '2026-12-08T10:00:00.000Z';
+const NOW = '20261208';
 
 test('the catalogue still ships crm as beta (else the doc is not needed)', () => {
   const catalogue = readFileSync(new URL('../libs/tenant/util/src/lib/feature-blocks.ts', import.meta.url), 'utf8');
@@ -43,4 +43,9 @@ test('is idempotent: nothing to write when kring is already allowed', () => {
 test('warns, never removes, when kring is denied or availability differs', () => {
   const { warnings } = planRollout({ availability: 'internal', allowTenants: [], denyTenants: ['kring'] }, NOW);
   assert.equal(warnings.length, 2);
+});
+
+test('storeDate is a yyyyMMdd StoreDate, like feature-rollout/business.updatedAt', () => {
+  assert.equal(storeDate(new Date(2026, 0, 5)), '20260105');
+  assert.match(storeDate(), /^\d{8}$/);
 });

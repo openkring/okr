@@ -18,7 +18,7 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-import { DOC_ID, parseArgs, planRollout } from './seed-crm-rollout.logic.mjs';
+import { DOC_ID, parseArgs, planRollout, storeDate } from './seed-crm-rollout.logic.mjs';
 
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
@@ -40,7 +40,7 @@ const snap = await ref.get();
 const existing = snap.exists ? snap.data() : undefined;
 console.log(`feature-rollout/${DOC_ID}: ${existing ? JSON.stringify(existing) : 'does not exist'}`);
 
-const { write, warnings } = planRollout(existing, new Date().toISOString());
+const { write, warnings } = planRollout(existing, storeDate());
 for (const w of warnings) console.log(`  WARNING: ${w}`);
 
 if (!write) {

@@ -14,6 +14,11 @@ export const UPDATED_BY = 'scripts/seed-crm-rollout.mjs';
 
 export const USAGE = 'Usage: node scripts/seed-crm-rollout.mjs [--dry-run | --apply]\n  default: dry run, nothing is written.';
 
+/** yyyyMMdd StoreDate in local time, like the other scripts/*.mjs (no TS date helpers in a .mjs script). */
+export function storeDate(d = new Date()) {
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** CLI args → { apply } or { error }. Dry run is the default. */
 export function parseArgs(args) {
   const known = ['--apply', '--dry-run'];
@@ -31,7 +36,7 @@ const arr = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : 
  * silently removed (an operator put it there).
  *
  * @param existing the current doc data, or undefined when it does not exist
- * @param now      the timestamp to stamp into `updatedAt`
+ * @param now      the StoreDate (yyyyMMdd) to stamp into `updatedAt`
  * @returns {{ write: object | null, warnings: string[] }}
  */
 export function planRollout(existing, now) {
