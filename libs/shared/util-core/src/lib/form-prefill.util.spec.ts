@@ -179,14 +179,15 @@ describe('parsePrefillParams', () => {
     f('password', { key: 'pw' }),
     f('implicit', { key: 'courseId', valueType: 'text' }),
   ];
+  const levels = [{ okey: 'level', name: 'level', tenants: ['scs'], isArchived: false, items: [{ name: 'a' }, { name: 'b' }] }] as unknown as CategoryListModel[];
 
   it('ignores unknown keys, invalid values, excluded and non-fromLink implicit fields; the rest is still filled', () => {
-    const r = parsePrefillParams(fields, { name: 'Anna', level: 'nope', dob: '31.12.2006', pw: 'x', courseId: 'c1', unknown: '1' });
+    const r = parsePrefillParams(fields, { name: 'Anna', level: 'nope', dob: '31.12.2006', pw: 'x', courseId: 'c1', unknown: '1' }, levels);
     expect(r).toEqual({ values: { name: 'Anna' }, keys: ['name'] });
   });
 
   it('a repeated parameter uses its first value; keys lists only accepted keys', () => {
-    const r = parsePrefillParams(fields, { level: ['a', 'b'], dob: '2006-12-31' });
+    const r = parsePrefillParams(fields, { level: ['a', 'b'], dob: '2006-12-31' }, levels);
     expect(r.values).toEqual({ level: 'a', dob: '20061231' });
     expect(r.keys).toEqual(['level', 'dob']);
   });
