@@ -92,8 +92,10 @@ export class DocumentsAccordion {
   }
 
   protected async add(): Promise<void> {
-   await this.store.add(this.parentKey());
-  } 
+    // no argument: add()'s parameter is the PRIOR VERSION key. The parent is already known to the store via
+    // setListId(`f:<parentKey>`) in the constructor, and add() files the new document under that folder.
+    await this.store.add();
+  }
 
   /**
    * Displays an ActionSheet with all possible actions on a Document. Only actions are shown, that the user has permission for.
