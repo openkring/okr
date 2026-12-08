@@ -7,3 +7,4 @@ export * from './lib/booking-review.util';
 export * from './lib/booking-action.model';
 export * from './lib/booking-action.util';
 export * from './lib/booking-actions';
+export * from './lib/donor-receipt.util';
