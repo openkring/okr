@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasAdminRole } from './resolve-admin';
+import { hasAdminRole, isLedgerReaderRoles, isReceiptTemplate } from './resolve-admin';
 
 describe('hasAdminRole', () => {
   it('accepts the admin custom claim', () => {
@@ -29,5 +29,27 @@ describe('hasAdminRole', () => {
 
   it('does not accept truthy non-boolean values', () => {
     expect(hasAdminRole({ admin: 'true' }, { admin: 1 })).toBe(false);
+  });
+});
+
+describe('isLedgerReaderRoles', () => {
+  it.each(['treasurer', 'admin', 'privileged', 'auditor'])('accepts %s', (r) => {
+    expect(isLedgerReaderRoles({ [r]: true })).toBe(true);
+  });
+
+  it('rejects empty, missing and unrelated roles', () => {
+    expect(isLedgerReaderRoles({})).toBe(false);
+    expect(isLedgerReaderRoles(undefined)).toBe(false);
+    expect(isLedgerReaderRoles({ memberAdmin: true })).toBe(false);
+  });
+});
+
+describe('isReceiptTemplate', () => {
+  it('flags the donation receipt template', () => {
+    expect(isReceiptTemplate('gss-spendenbestaetigung')).toBe(true);
+  });
+
+  it('does not flag other templates', () => {
+    expect(isReceiptTemplate('invoice')).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 // apps/functions/src/pdf/resolve-admin.ts
 import { getFirestore } from 'firebase-admin/firestore';
 
+import { BOOKING_ACTIONS } from '@okr/finance-booking-util';
 import { UserCollection } from '@okr/shared-models';
 
 /**
@@ -38,4 +39,25 @@ export async function resolveIsAdmin(
   if (hasAdminRole(claims, undefined)) return true;
   const snap = await getFirestore().collection(UserCollection).doc(uid).get();
   return hasAdminRole(claims, snap.data()?.['roles'] as Record<string, unknown> | undefined);
+}
+
+/** Reads `users/{uid}.roles` (claims are never minted in this project). */
+export async function resolveRoles(uid: string): Promise<Record<string, unknown> | undefined> {
+  const snap = await getFirestore().collection(UserCollection).doc(uid).get();
+  return snap.data()?.['roles'] as Record<string, unknown> | undefined;
+}
+
+/** Mirrors `isLedgerReader()` in firestore.rules: treasurer, admin, privileged, auditor. */
+export function isLedgerReaderRoles(roles: Record<string, unknown> | undefined): boolean {
+  return (
+    roles?.['treasurer'] === true ||
+    roles?.['admin'] === true ||
+    roles?.['privileged'] === true ||
+    roles?.['auditor'] === true
+  );
+}
+
+/** Whether `templateId` is the template of a receipt (`generateDocument`) booking action. */
+export function isReceiptTemplate(templateId: string): boolean {
+  return BOOKING_ACTIONS.some((a) => a.type === 'generateDocument' && a.templateId === templateId);
 }

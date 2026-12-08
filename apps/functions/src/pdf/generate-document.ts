@@ -4,7 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getCallerTenantId } from '@okr/shared-util-functions';
 
 import { checkRateLimit } from './rate-limiter';
-import { resolveIsAdmin } from './resolve-admin';
+import { hasAdminRole, isLedgerReaderRoles, isReceiptTemplate, resolveRoles } from './resolve-admin';
 import { renderDocument } from './render-document';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
@@ -38,10 +38,16 @@ export const generateDocument = onCall<GenerateDocumentRequest, Promise<Generate
     // The caller's tenant from users/{uid}: no tenantId claim is minted in this project, and the
     // former 'default' fallback resolved the payee to a non-existent org (no IBAN for the QR slip).
     const tenantId = await getCallerTenantId(request as never, 'generateDocument');
-    const isAdmin: boolean = await resolveIsAdmin(
-      userId,
-      request.auth.token as unknown as Record<string, unknown>
-    );
+    const claims = request.auth.token as unknown as Record<string, unknown>;
+    // One read of users/{uid}.roles serves both the admin check and the receipt gate.
+    const roles = await resolveRoles(userId);
+    const isAdmin: boolean = hasAdminRole(claims, roles);
+
+    // Receipt templates render caller-supplied amounts: forging one is possible for any signed-in
+    // user, so they are reserved for ledger readers. Members use getDonorReceipt instead.
+    if (templateId && isReceiptTemplate(templateId) && !isLedgerReaderRoles(roles)) {
+      throw new HttpsError('permission-denied', 'Receipt templates are reserved for the books');
+    }
 
     // Only admin/contentAdmin may use raw-HTML mode
     if (rawHtml && !isAdmin) {
