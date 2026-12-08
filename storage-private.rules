@@ -51,7 +51,7 @@ service firebase.storage {
     }
     // Private prospect files (spec 1.209 §4.6): bytes of `prospects/{okey}/files/{id}`. Admins of <tenantId>
     // only — the role is read from `users/{uid}.roles`, since role claims are never minted. No imgix URL;
-    // the client downloads with a download URL. 25 MB, like sizeOk() in storage.rules; contentType is not
+    // the client downloads with getBlob (no download URL). 25 MB, like sizeOk() in storage.rules; contentType is not
     // gated because only admins write here. The size cap is checked on create/update only (no
     // `request.resource` on delete or read).
     function isTenantAdmin(tenantId) {

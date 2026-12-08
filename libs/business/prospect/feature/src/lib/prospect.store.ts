@@ -228,7 +228,7 @@ export const ProspectStore = signalStore(
      * Any of the six stages may be set by an admin, `customer` included (spec 1.209 §4.2).
      */
     async setStage(p: ProspectModel, stage: ProspectStage): Promise<void> {
-      if (!isStageChangeable(p)) return;   // converted (or withdrawn): the stage is fixed
+      if (!isStageChangeable(p)) return;   // withdrawn or archived: the stage is fixed (a converted lead may change)
       const from = prospectStage(p);
       if (from === stage) return;
       try {
@@ -421,10 +421,12 @@ export const ProspectStore = signalStore(
         await navigateByUrl(store.router, url);
       },
 
-      /** The contact person's page; seeds the history like `openPage` so «back» returns to this prospect. */
+      /**
+       * The contact person's page, opened from the prospect page: a deeper stack, so `pushLink` only (no reset).
+       * «Back» returns to the prospect, and a second «back» to the list the prospect page was opened from.
+       */
       async openPerson(personKey: string): Promise<void> {
         const url = `/person/${personKey}`;
-        store.appNavigationService.resetLinkHistory(store.router.url);
         store.appNavigationService.pushLink(url);
         await navigateByUrl(store.router, url);
       },

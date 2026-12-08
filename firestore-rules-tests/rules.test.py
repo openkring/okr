@@ -4229,6 +4229,66 @@ def test_prospect_address_admin_cannot_create_cc_or_sensitive_channel():
 def test_prospect_address_memberadmin_cannot_move_person_address_onto_prospect():
     return not _allowed(req(PATCH, "addresses/adrO_email", token=M, data=body({"parentKey": "prospect.pX"}), mask=["parentKey"]))
 
+# spec 1.209 §4.3/§4.7: an admin links a contact person and a place and keeps the delivery milestones.
+def test_prospect_admin_updates_person_location_milestones():
+    return _pp("pCrm", {"personKey": "pD", "locationKey": "loc1",
+                        "milestones": [{"kind": "live", "effortDays": 2, "tenantId": "t1", "dueDate": "20270101", "doneDate": ""}]}, D)
+def test_prospect_member_and_foreign_admin_cannot_update_milestones():
+    m = {"milestones": [{"kind": "live", "effortDays": 1, "tenantId": "", "dueDate": "", "doneDate": ""}]}
+    return not _pp("pCrm", m, A) and not _pp("pCrm", m, B)
+
+# spec 1.209 §4.6: private prospect files (prospects/{id}/files/{fileId}). Admins of a tenant of the
+# PARENT prospect only; storagePath bound to tenant/<parent tenant>/prospect/<id>/files/<fileId>-<name>;
+# tenants == parent.tenants; uploadedBy == caller; storagePath immutable on update.
+seed("prospects/pFiles", prospect_doc())
+def prospect_file_doc(file_id="f1", **extra):
+    d = {"name": "offerte.pdf", "mimeType": "application/pdf", "size": 1234,
+         "storagePath": f"tenant/t1/prospect/pFiles/files/{file_id}-offerte.pdf", "tag": "",
+         "uploadedBy": "uidD", "uploadedAt": "20261208120000", "tenants": ["t1"]}
+    d.update(extra)
+    return d
+seed("prospects/pFiles/files/fSeed", prospect_file_doc("fSeed"))
+def _pf_create(file_id, d, token):
+    return _allowed(req(POST, f"prospects/pFiles/files?documentId={file_id}", token=token, data=body(d)))
+def _pf_patch(file_id, fields, token):
+    return _allowed(req(PATCH, f"prospects/pFiles/files/{file_id}", token=token, data=body(fields), mask=list(fields)))
+
+def test_prospect_file_admin_creates_reads_updates_deletes():
+    return (_pf_create("fA", prospect_file_doc("fA"), D)
+            and _pf_create("fM", prospect_file_doc("fM", tag="milestone:live"), D)
+            and _allowed(req(GET, "prospects/pFiles/files/fA", token=D))
+            and _pf_patch("fA", {"name": "offerte-v2.pdf"}, D)
+            and req(DELETE, "prospects/pFiles/files/fA", token=D) in (200, 204))
+def test_prospect_file_foreign_admin_denied():
+    return (not _pf_create("fB", prospect_file_doc("fB", uploadedBy="uidB"), B)
+            and not _allowed(req(GET, "prospects/pFiles/files/fSeed", token=B))
+            and not _pf_patch("fSeed", {"name": "x.pdf"}, B)
+            and req(DELETE, "prospects/pFiles/files/fSeed", token=B) not in (200, 204))
+def test_prospect_file_member_denied():
+    return (not _pf_create("fMem", prospect_file_doc("fMem", uploadedBy="uidA"), A)
+            and not _allowed(req(GET, "prospects/pFiles/files/fSeed", token=A))
+            and not _pf_patch("fSeed", {"name": "x.pdf"}, A)
+            and req(DELETE, "prospects/pFiles/files/fSeed", token=A) not in (200, 204))
+def test_prospect_file_forged_storage_path_denied():
+    bad = {
+        "fP1": "tenant/t2/prospect/pFiles/files/fP1-offerte.pdf",       # other tenant
+        "fP2": "tenant/t1/prospect/pCrm/files/fP2-offerte.pdf",         # other prospect
+        "fP3": "tenant/t1/prospect/pFiles/files/fOther-offerte.pdf",    # other fileId
+        "fP4": "tenant/t1/prospect/pFiles/files/fP4-a/offerte.pdf",     # extra slash
+        "fP5": "tenant/t1/prospect/pFiles/files/fP5-",                  # no name after the fileId
+    }
+    return all(not _pf_create(fid, prospect_file_doc(fid, storagePath=p), D) for fid, p in bad.items())
+def test_prospect_file_tenants_must_equal_parent():
+    return (not _pf_create("fT1", prospect_file_doc("fT1", tenants=["t2"]), D)
+            and not _pf_create("fT2", prospect_file_doc("fT2", tenants=["t1", "t2"]), D))
+def test_prospect_file_uploaded_by_must_be_caller():
+    return not _pf_create("fU1", prospect_file_doc("fU1", uploadedBy="uidA"), D)
+def test_prospect_file_update_cannot_change_storage_path():
+    return not _pf_patch("fSeed", {"storagePath": "tenant/t1/prospect/pFiles/files/fSeed-other.pdf"}, D)
+def test_prospect_file_bad_tag_or_extra_field_denied():
+    return (not _pf_create("fX1", prospect_file_doc("fX1", tag="public"), D)
+            and not _pf_create("fX2", prospect_file_doc("fX2", downloadUrl="https://x"), D))
+
 prospect_tests = [v for k, v in list(globals().items()) if k.startswith("test_prospect_") and callable(v)]
 for fn in prospect_tests:
     ok = bool(fn())

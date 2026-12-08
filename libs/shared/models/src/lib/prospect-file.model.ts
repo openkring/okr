@@ -6,7 +6,7 @@ import { DEFAULT_KEY, DEFAULT_NAME } from '@okr/shared-constants';
  * `DocumentModel` on purpose: `docs` is readable by every tenant member.
  *
  * The bytes live in the private bucket under `tenant/<tid>/prospect/<prospectKey>/files/<id>-<name>`
- * (`storagePath`); there is no imgix URL, a download uses a short-lived download URL.
+ * (`storagePath`); there is no imgix URL, a download uses `getBlob` (never a download URL).
  */
 export class ProspectFileModel {
   public okey = DEFAULT_KEY;

@@ -3,11 +3,12 @@
 Firebase Storage security-rules tests for the private bucket (storage-private.rules,
 spec 1.74 / 1.82 §4).
 
-Clients never read the private bucket (delivery is signed URLs from Cloud Functions);
-the only client write is creating an album video under a section or a room-less
-folder. Verifies: no client read, update or delete anywhere; the album-video create
-path with its tenant, modelType, folder-room, renderings and extension gates; and
-default-deny elsewhere.
+Clients never read the private bucket (delivery is signed URLs from Cloud Functions),
+except two owner/admin carve-outs: track thumbnails (owner) and private prospect files
+(tenant admins, spec 1.209 §4.6). The other client write is creating an album video under
+a section or a room-less folder. Verifies: no client read, update or delete elsewhere; the
+album-video create path with its tenant, modelType, folder-room, renderings and extension
+gates; the thumbnail and prospect-file carve-outs; and default-deny elsewhere.
 
 The Storage emulator applies one ruleset to every bucket, so run.sh runs this file in
 its own emulator pass with storage-private.rules. Directly:
@@ -166,6 +167,29 @@ thumb_cases = [
     ("owner uidT1 deletes thumbnail -> ALLOW",        204, lambda: delete_obj("tenant/t1/tracks/trTrack/1.jpg", T1)),
 ]
 
+# Private prospect files (spec 1.209 §4.6): tenant/<t>/prospect/<p>/files/<f>, admins of <t> only, < 25 MB.
+seed_doc("users", "uidD", {"tenants": ["t1"], "roles": {"admin": True}})
+D = jwt("uidD")
+PF = "tenant/t1/prospect/pr1/files/f1-offerte.pdf"
+if put_obj(PF, "owner", "application/pdf") != 200:
+    raise SystemExit("could not seed the existing prospect file")
+MB25 = 25 * 1024 * 1024
+prospect_cases = [
+    ("uidD(admin t1) reads prospect file -> ALLOW",          200, lambda: get_obj(PF, D)),
+    ("uidD(admin t1) uploads prospect file -> ALLOW",        200, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f2-a.pdf", D, "application/pdf")),
+    ("uidD(admin t1) uploads 25 MB - 1 byte -> ALLOW",       200, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f3-big.pdf", D, "application/pdf", b"x" * (MB25 - 1))),
+    ("uidD(admin t1) uploads exactly 25 MB -> DENY",         403, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f4-big.pdf", D, "application/pdf", b"x" * MB25)),
+    ("uidB(admin t2) reads t1 prospect file -> DENY",        403, lambda: get_obj(PF, B)),
+    ("uidB(admin t2) uploads into t1 -> DENY",               403, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f5-b.pdf", B, "application/pdf")),
+    ("uidB(admin t2) deletes t1 prospect file -> DENY",      403, lambda: delete_obj(PF, B)),
+    ("uidA(member t1) reads prospect file -> DENY",          403, lambda: get_obj(PF, A)),
+    ("uidA(member t1) uploads prospect file -> DENY",        403, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f6-a.pdf", A, "application/pdf")),
+    ("uidA(member t1) deletes prospect file -> DENY",        403, lambda: delete_obj(PF, A)),
+    ("anon reads prospect file -> DENY",                     403, lambda: get_obj(PF, None)),
+    ("uidD(admin t1) uploads into t2 -> DENY",               403, lambda: put_jpeg("tenant/t2/prospect/pr1/files/f7-a.pdf", D, "application/pdf")),
+    ("uidD(admin t1) deletes own upload -> ALLOW",           204, lambda: delete_obj("tenant/t1/prospect/pr1/files/f2-a.pdf", D)),
+]
+
 passed = failed = 0
 def report(ok, code, label):
     global passed, failed
@@ -180,6 +204,9 @@ for label, path, tok in delete_cases:
     c = delete_obj(path, tok); report(c == 403, c, label)
 for label, expect, fn in thumb_cases:
     c = fn(); report(c == expect, c, label)
+for label, expect, fn in prospect_cases:
+    c = fn(); report(c == expect, c, label)
+c = get_obj(PF, "owner"); report(c == 200, c, "prospect file survives the denied deletes")
 # the denied deletes must have left the object in place
 c = get_obj(EXISTING, "owner"); report(c == 200, c, "existing video survives the denied deletes")
 
