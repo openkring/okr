@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasAdminRole, isLedgerReaderRoles, isReceiptTemplate } from './resolve-admin';
+import { assertReceiptTemplateAllowed, hasAdminRole, isLedgerReaderRoles, isReceiptTemplate } from './resolve-admin';
 
 describe('hasAdminRole', () => {
   it('accepts the admin custom claim', () => {
@@ -51,5 +51,26 @@ describe('isReceiptTemplate', () => {
 
   it('does not flag other templates', () => {
     expect(isReceiptTemplate('invoice')).toBe(false);
+  });
+});
+
+describe('assertReceiptTemplateAllowed', () => {
+  const codeOf = (fn: () => unknown): string | undefined => {
+    try { fn(); } catch (e) { return (e as { code?: string }).code; }
+    return undefined;
+  };
+
+  it('denies a receipt template to a non-ledger reader', () => {
+    expect(codeOf(() => assertReceiptTemplateAllowed('gss-spendenbestaetigung', { registered: true }))).toBe('permission-denied');
+    expect(codeOf(() => assertReceiptTemplateAllowed('gss-spendenbestaetigung', undefined))).toBe('permission-denied');
+  });
+
+  it('allows a receipt template to a treasurer', () => {
+    expect(() => assertReceiptTemplateAllowed('gss-spendenbestaetigung', { treasurer: true })).not.toThrow();
+  });
+
+  it('lets other templates and raw-html calls (no templateId) pass for anyone', () => {
+    expect(() => assertReceiptTemplateAllowed('some-invoice', undefined)).not.toThrow();
+    expect(() => assertReceiptTemplateAllowed(undefined, undefined)).not.toThrow();
   });
 });

@@ -223,8 +223,11 @@ service firebase.storage {
     }
 
     // ---- Cloud-Function-written, served via signed URL (functions bypass rules) ----
-    match /generated-docs/{tenantId}/{path=**} {
-      allow read:  if inTenant(tenantId);
+    // Persisted documents sit at generated-docs/<tenantId>/<uid>/<id>.<ext> (render-document.ts) and
+    // include donor receipts: get only for the owner, privileged users and treasurers, never list.
+    // No client SDK reads this prefix; functions hand out signed URLs, which bypass rules.
+    match /generated-docs/{tenantId}/{userId}/{file=**} {
+      allow get:   if inTenant(tenantId) && (request.auth.uid == userId || isPrivileged() || hasRole('treasurer'));
       allow write: if false;
     }
     match /generated-docs-ephemeral/{tenantId}/{path=**} {

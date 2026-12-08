@@ -36,13 +36,16 @@ import {
   summarizeDonorYears,
 } from '@okr/finance-booking-util';
 
-import { assertBooksShared, resolveReceiptAction } from './donor-receipt-auth';
+import { assertBooksShared, isBooksShared, personKeyOf, resolveReceiptAction } from './donor-receipt-auth';
 import { checkRateLimit } from './rate-limiter';
 import { renderDocument } from './render-document';
 import { resolveIsAdmin } from './resolve-admin';
 
 /** `bookingKey in [...]`: Firestore allows 30 values. */
 const IN_CHUNK = 30;
+
+/** Summary rate limit: one call per 10 s per user (separate bucket from the render limit). */
+const SUMMARY_MIN_INTERVAL_MS = 10_000;
 
 /** The donor's posted bookings in the books, their lines, and the account number per account okey. */
 async function readDonorBooks(
@@ -150,16 +153,21 @@ export const getDonorReceipt = onCall<DonorReceiptRequest, Promise<DonorReceiptS
     const books = action.trigger.accountingTenantId;
     const db = getFirestore();
     const configSnap = await db.collection(AccountingConfigCollection).doc(books).get();
-    assertBooksShared(configSnap.data()?.['tenants'] as string[] | undefined, tenantId);
+    const configTenants = configSnap.data()?.['tenants'] as string[] | undefined;
+    // Summary runs on every profile view in every app: books not shared with this tenant just mean
+    // "no receipts here", not an error. Render keeps permission-denied.
+    if (data.mode === 'summary' && !isBooksShared(configTenants, tenantId)) return { years: [] };
+    assertBooksShared(configTenants, tenantId);
 
     const userSnap = await db.collection(UserCollection).doc(uid).get();
-    const rawPersonKey = userSnap.data()?.['personKey'];
-    const personKey = typeof rawPersonKey === 'string' ? rawPersonKey : '';
+    const personKey = personKeyOf(userSnap.data()) ?? '';
     const now = new Date();
     const currentYear = currentYearZurich(now);
 
     if (data.mode === 'summary') {
       if (!personKey) return { years: [] };
+      // own bucket and a short interval: the summary must not use up the render allowance
+      await checkRateLimit(uid, false, { scope: 'donorReceiptSummary', minIntervalMs: SUMMARY_MIN_INTERVAL_MS });
       const payments = await readDonorPayments(db, books, personKey, action.trigger.accountIds);
       return { years: summarizeDonorYears(payments, currentYear) };
     }

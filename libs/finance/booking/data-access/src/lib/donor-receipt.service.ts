@@ -1,4 +1,6 @@
 import { Injectable } from '@angular/core';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { getAuth } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
@@ -44,16 +46,21 @@ export class DonorReceiptService {
   }
 
   /**
-   * Renders the receipt and opens it in a new tab. The tab is opened synchronously before the
-   * first await, so the browser treats it as part of the click (no popup blocker); if it is
-   * blocked anyway, the receipt opens in the current tab instead.
+   * Renders the receipt and opens it. On the web the tab is opened synchronously before the first
+   * await, so the browser treats it as part of the click (no popup blocker); if it is blocked anyway,
+   * the receipt opens in the current tab instead. In the native shell there is no tab: the signed URL
+   * opens in the in-app browser (same pattern as the contract-document button).
    */
   public async download(entry: DonorReceiptEntry): Promise<DonorReceiptDownloadResult> {
-    const win = window.open('', '_blank');
+    const native = Capacitor.isNativePlatform();
+    const win = native ? null : window.open('', '_blank');
+    if (win) win.opener = null;
     try {
       const res = await this.call({ mode: 'render', actionId: entry.actionId, year: entry.year });
       const url = (res.data as DonorReceiptRendered).url;
-      if (win) {
+      if (native) {
+        await Browser.open({ url });
+      } else if (win) {
         win.location.href = url;
       } else {
         window.location.assign(url);

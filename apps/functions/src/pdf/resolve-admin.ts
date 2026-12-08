@@ -1,5 +1,6 @@
 // apps/functions/src/pdf/resolve-admin.ts
 import { getFirestore } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import { BOOKING_ACTIONS } from '@okr/finance-booking-util';
 import { UserCollection } from '@okr/shared-models';
@@ -60,4 +61,14 @@ export function isLedgerReaderRoles(roles: Record<string, unknown> | undefined):
 /** Whether `templateId` is the template of a receipt (`generateDocument`) booking action. */
 export function isReceiptTemplate(templateId: string): boolean {
   return BOOKING_ACTIONS.some((a) => a.type === 'generateDocument' && a.templateId === templateId);
+}
+
+/**
+ * generateDocument gate: a receipt template renders caller-supplied amounts, so only ledger readers
+ * may use it (members go through getDonorReceipt). Other templates pass.
+ */
+export function assertReceiptTemplateAllowed(templateId: string | undefined, roles: Record<string, unknown> | undefined): void {
+  if (templateId && isReceiptTemplate(templateId) && !isLedgerReaderRoles(roles)) {
+    throw new HttpsError('permission-denied', 'Receipt templates are reserved for the books');
+  }
 }

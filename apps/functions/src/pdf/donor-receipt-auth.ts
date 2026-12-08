@@ -17,7 +17,18 @@ export function resolveReceiptAction(actionId: string): GenerateDocumentAction {
 
 /** The books (accounting-configs/{id}.tenants) must be shared with the caller's tenant. */
 export function assertBooksShared(configTenants: string[] | undefined, tenantId: string): void {
-  if (!tenantId || !Array.isArray(configTenants) || !configTenants.includes(tenantId)) {
+  if (!isBooksShared(configTenants, tenantId)) {
     throw new HttpsError('permission-denied', 'These books are not shared with your tenant');
   }
+}
+
+/** Non-throwing form of `assertBooksShared` (summary mode answers an empty list instead of an error). */
+export function isBooksShared(configTenants: string[] | undefined, tenantId: string): boolean {
+  return !!tenantId && Array.isArray(configTenants) && configTenants.includes(tenantId);
+}
+
+/** The caller's person from `users/{uid}`; missing, empty or non-string yields undefined. */
+export function personKeyOf(userData: Record<string, unknown> | undefined): string | undefined {
+  const raw = userData?.['personKey'];
+  return typeof raw === 'string' && raw !== '' ? raw : undefined;
 }

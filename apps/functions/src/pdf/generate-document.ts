@@ -4,7 +4,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getCallerTenantId } from '@okr/shared-util-functions';
 
 import { checkRateLimit } from './rate-limiter';
-import { hasAdminRole, isLedgerReaderRoles, isReceiptTemplate, resolveRoles } from './resolve-admin';
+import { assertReceiptTemplateAllowed, hasAdminRole, resolveRoles } from './resolve-admin';
 import { renderDocument } from './render-document';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
@@ -45,9 +45,7 @@ export const generateDocument = onCall<GenerateDocumentRequest, Promise<Generate
 
     // Receipt templates render caller-supplied amounts: forging one is possible for any signed-in
     // user, so they are reserved for ledger readers. Members use getDonorReceipt instead.
-    if (templateId && isReceiptTemplate(templateId) && !isLedgerReaderRoles(roles)) {
-      throw new HttpsError('permission-denied', 'Receipt templates are reserved for the books');
-    }
+    assertReceiptTemplateAllowed(templateId, roles);
 
     // Only admin/contentAdmin may use raw-HTML mode
     if (rawHtml && !isAdmin) {

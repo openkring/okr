@@ -4,7 +4,12 @@ const m = vi.hoisted(() => ({
   order: [] as string[],
   currentUser: { uid: 'u1' } as unknown,
   callable: vi.fn(),
+  native: false,
+  browserOpen: vi.fn(),
 }));
+
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => m.native } }));
+vi.mock('@capacitor/browser', () => ({ Browser: { open: (...a: unknown[]) => m.browserOpen(...a) } }));
 
 vi.mock('@okr/shared-config', () => ({ activeFirebaseApp: vi.fn(() => 'app') }));
 vi.mock('firebase/auth', () => ({ getAuth: vi.fn(() => ({ currentUser: m.currentUser })) }));
@@ -22,7 +27,7 @@ const URL = 'https://example.test/receipt.pdf';
 
 describe('DonorReceiptService', () => {
   let service: DonorReceiptService;
-  let win: { location: { href: string }; close: ReturnType<typeof vi.fn> };
+  let win: { opener: unknown; location: { href: string }; close: ReturnType<typeof vi.fn> };
   let openSpy: ReturnType<typeof vi.fn>;
   let assignSpy: ReturnType<typeof vi.fn>;
   const originalLocation = window.location;
@@ -31,7 +36,9 @@ describe('DonorReceiptService', () => {
     m.order.length = 0;
     m.currentUser = { uid: 'u1' };
     m.callable.mockReset();
-    win = { location: { href: '' }, close: vi.fn() };
+    m.native = false;
+    m.browserOpen.mockReset();
+    win = { opener: 'x', location: { href: '' }, close: vi.fn() };
     openSpy = vi.fn(() => { m.order.push('open'); return win; });
     vi.stubGlobal('open', openSpy);
     assignSpy = vi.fn();
@@ -77,6 +84,16 @@ describe('DonorReceiptService', () => {
       expect(openSpy).toHaveBeenCalledWith('', '_blank');
       expect(m.callable).toHaveBeenCalledWith({ mode: 'render', actionId: 'gss-spende-receipt', year: 2025 });
       expect(win.location.href).toBe(URL);
+      expect(win.opener).toBeNull();
+      expect(assignSpy).not.toHaveBeenCalled();
+    });
+
+    it('opens the in-app browser on native without opening a window', async () => {
+      m.native = true;
+      m.callable.mockResolvedValue({ data: { url: URL } });
+      expect(await service.download(entry)).toBe('ok');
+      expect(openSpy).not.toHaveBeenCalled();
+      expect(m.browserOpen).toHaveBeenCalledWith({ url: URL });
       expect(assignSpy).not.toHaveBeenCalled();
     });
 
@@ -111,6 +128,13 @@ describe('DonorReceiptService', () => {
       m.callable.mockRejectedValue(new Error('network'));
       expect(await service.download(entry)).toBe('failed');
       expect(assignSpy).not.toHaveBeenCalled();
+    });
+
+    it('returns failed on native when the call fails, without opening the browser', async () => {
+      m.native = true;
+      m.callable.mockRejectedValue(new Error('network'));
+      expect(await service.download(entry)).toBe('failed');
+      expect(m.browserOpen).not.toHaveBeenCalled();
     });
   });
 });

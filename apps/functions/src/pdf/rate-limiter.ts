@@ -10,11 +10,18 @@ const MIN_INTERVAL_MS = {
  * Throws resource-exhausted if the user has generated too recently.
  * isAdmin comes from `resolveIsAdmin` — the admin/contentAdmin claim or, in practice, the
  * `roles` map on the caller's `users/{uid}` document.
+ *
+ * `opts.scope` keeps a separate bucket (default: the shared `docGen` one) and `opts.minIntervalMs`
+ * overrides the interval: the cheap donor-receipt summary must not eat the render allowance.
  */
-export async function checkRateLimit(userId: string, isAdmin: boolean): Promise<void> {
+export async function checkRateLimit(
+  userId: string,
+  isAdmin: boolean,
+  opts?: { scope?: string; minIntervalMs?: number },
+): Promise<void> {
   const db = getFirestore();
-  const ref = db.collection('_rateLimits').doc(`docGen_${userId}`);
-  const limit = isAdmin ? MIN_INTERVAL_MS.admin : MIN_INTERVAL_MS.regular;
+  const ref = db.collection('_rateLimits').doc(`${opts?.scope ?? 'docGen'}_${userId}`);
+  const limit = opts?.minIntervalMs ?? (isAdmin ? MIN_INTERVAL_MS.admin : MIN_INTERVAL_MS.regular);
 
   await db.runTransaction(async tx => {
     const snap = await tx.get(ref);

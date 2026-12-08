@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertBooksShared, resolveReceiptAction } from './donor-receipt-auth';
+import { assertBooksShared, isBooksShared, personKeyOf, resolveReceiptAction } from './donor-receipt-auth';
 
 function codeOf(fn: () => unknown): string | undefined {
   try {
@@ -40,5 +40,30 @@ describe('assertBooksShared', () => {
 
   it('denies an empty caller tenant', () => {
     expect(codeOf(() => assertBooksShared([''], ''))).toBe('permission-denied');
+  });
+});
+
+describe('isBooksShared', () => {
+  it('is true when the caller tenant is listed', () => {
+    expect(isBooksShared(['scs', 'gss'], 'gss')).toBe(true);
+  });
+
+  it('is false for another tenant, a missing list or an empty tenant', () => {
+    expect(isBooksShared(['scs'], 'kring')).toBe(false);
+    expect(isBooksShared(undefined, 'scs')).toBe(false);
+    expect(isBooksShared([''], '')).toBe(false);
+  });
+});
+
+describe('personKeyOf', () => {
+  it('returns the personKey of the user doc', () => {
+    expect(personKeyOf({ personKey: 'p1' })).toBe('p1');
+  });
+
+  it('returns undefined when missing, empty or not a string', () => {
+    expect(personKeyOf(undefined)).toBeUndefined();
+    expect(personKeyOf({})).toBeUndefined();
+    expect(personKeyOf({ personKey: '' })).toBeUndefined();
+    expect(personKeyOf({ personKey: 42 })).toBeUndefined();
   });
 });
