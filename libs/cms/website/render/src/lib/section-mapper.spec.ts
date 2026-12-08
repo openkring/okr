@@ -32,6 +32,12 @@ describe('mapSection events / news', () => {
     expect(out['maxItems']).toBe(5);
   });
 
+  it('maps the link target: _blank opens a new tab, anything else the same tab', () => {
+    expect(map({ type: 'events', name: 'all', properties: { linkTarget: '_blank' } })['linkTarget']).toBe('_blank');
+    expect(map({ type: 'events', name: 'all', properties: { linkTarget: '_self' } })['linkTarget']).toBe('');
+    expect(map({ type: 'events', name: 'all' })['linkTarget']).toBe('');
+  });
+
   it('shows all public events for the all calendar', () => {
     expect(map({ type: 'events', name: 'all' })['calendar']).toBe('');
   });

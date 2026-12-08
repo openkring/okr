@@ -763,6 +763,10 @@
       "location": {
         "label": "Mostrare il luogo dell'evento",
         "helper": "Scegliere se viene visualizzato il luogo dell'evento."
+      },
+      "newtab": {
+        "label": "Aprire l'evento in una nuova scheda",
+        "helper": "Sul sito web, un clic su un evento lo apre in una nuova scheda. Altrimenti il visitatore resta nella stessa scheda."
       }
     },
     "moreButton": "Al mio calendario"

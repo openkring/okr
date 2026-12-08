@@ -763,6 +763,10 @@
       "location": {
         "label": "Mostrar el lugar del evento",
         "helper": "Elegir si se muestra el lugar del evento."
+      },
+      "newtab": {
+        "label": "Abrir el evento en una pestaña nueva",
+        "helper": "En el sitio web, un clic en un evento lo abre en una pestaña nueva. Si no, el visitante se queda en la misma pestaña."
       }
     },
     "moreButton": "Ir a mi calendario"
