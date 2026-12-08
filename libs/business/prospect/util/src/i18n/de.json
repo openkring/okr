@@ -248,5 +248,12 @@
     "view_list": "Als Liste anzeigen",
     "view_board": "Als Board anzeigen",
     "toggle_more": "Spalte ein- oder ausblenden"
+  },
+  "user_chart": {
+    "title": "Benutzer pro Monat",
+    "users": "Benutzer",
+    "live": "Live gegangen",
+    "error": "Die Benutzerzahlen konnten nicht geladen werden.",
+    "toggle": "Diagramm ein- oder ausblenden"
   }
 }

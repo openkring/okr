@@ -23,6 +23,8 @@
     "@okr/business-prospect-ui": "*",
     "@okr/comment-feature": "*",
     "@okr/shared-constants": "*",
+    "echarts": "*",
+    "ngx-echarts": "*",
     "@okr/content-pdf-template-feature": "*",
     "@okr/shared-pipes": "*",
     "@okr/subject-address-data-access": "*",

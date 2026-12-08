@@ -8,7 +8,7 @@ import { ActivityType, ProspectCollection, ProspectMilestoneKind, ProspectModel,
 import { getSystemQuery } from '@okr/shared-util-core';
 
 import { CommentService } from '@okr/comment-data-access';
-import { CRM_EDITABLE_FIELDS, isWritableSource, commentTags } from '@okr/business-prospect-util';
+import { CRM_EDITABLE_FIELDS, isWritableSource, commentTags, UserHistory } from '@okr/business-prospect-util';
 
 /** What `revokeProspect` returns (`apps/functions/src/business/prospect.ts`). */
 export interface RevokeProspectResponse {
@@ -116,6 +116,13 @@ export class ProspectService {
     const fn = httpsCallable<{ prospectKey: string }, RevokeProspectResponse>(
       this.functions, 'revokeProspect');
     const result = await fn({ prospectKey });
+    return result.data;
+  }
+
+  /** Users per month plus the go-live markers for the CRM chart; platform tenant only (the callable rejects others). */
+  public async userHistory(): Promise<UserHistory> {
+    const fn = httpsCallable<undefined, UserHistory>(this.functions, 'prospectUserHistory');
+    const result = await fn();
     return result.data;
   }
 }

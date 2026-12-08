@@ -248,5 +248,12 @@
     "view_list": "Mostrar como lista",
     "view_board": "Mostrar como tablero",
     "toggle_more": "Mostrar u ocultar la columna"
+  },
+  "user_chart": {
+    "title": "Usuarios por mes",
+    "users": "Usuarios",
+    "live": "En marcha",
+    "error": "No se han podido cargar las cifras de usuarios.",
+    "toggle": "Mostrar u ocultar el gráfico"
   }
 }

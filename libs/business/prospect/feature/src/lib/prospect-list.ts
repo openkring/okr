@@ -13,6 +13,7 @@ import { hasRole } from '@okr/shared-util-core';
 import { isAgentAllowed, isDue, isStageChangeable, prospectStage } from '@okr/business-prospect-util';
 
 import { ProspectBoard } from './prospect-board';
+import { ProspectUserChart } from './prospect-user-chart';
 import { ProspectState, ProspectStore } from './prospect.store';
 
 const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
@@ -40,7 +41,7 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
   standalone: true,
   imports: [
     SvgIconPipe, PrettyDatePipe,
-    Spinner, ListFilter, EmptyList, ProspectBoard,
+    Spinner, ListFilter, EmptyList, ProspectBoard, ProspectUserChart,
     IonToolbar, IonHeader, IonButtons, IonButton, IonIcon, IonTitle, IonMenuButton,
     IonContent, IonGrid, IonRow, IonCol, IonLabel, IonChip,
   ],
@@ -130,6 +131,9 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
     </ion-header>
 
     <ion-content>
+      @if(store.isPlatform()) {
+        <okr-prospect-user-chart [i18n]="store.i18n" />
+      }
       @if(store.isLoading()) {
         <okr-spinner />
       } @else if(isBoard()) {

@@ -248,5 +248,12 @@
     "view_list": "Mostra come elenco",
     "view_board": "Mostra come bacheca",
     "toggle_more": "Mostra o nascondi la colonna"
+  },
+  "user_chart": {
+    "title": "Utenti al mese",
+    "users": "Utenti",
+    "live": "Andato online",
+    "error": "Non è stato possibile caricare i numeri degli utenti.",
+    "toggle": "Mostra o nascondi il grafico"
   }
 }

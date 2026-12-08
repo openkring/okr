@@ -248,5 +248,12 @@
     "view_list": "Afficher en liste",
     "view_board": "Afficher en tableau",
     "toggle_more": "Afficher ou masquer la colonne"
+  },
+  "user_chart": {
+    "title": "Utilisateurs par mois",
+    "users": "Utilisateurs",
+    "live": "Mis en service",
+    "error": "Les chiffres des utilisateurs n'ont pas pu être chargés.",
+    "toggle": "Afficher ou masquer le graphique"
   }
 }

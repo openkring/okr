@@ -50,6 +50,12 @@ export const PROSPECT_I18N_KEYS = {
   board_view_board:  PFX + 'board.view_board',
   board_toggle_column: PFX + 'board.toggle_more',
 
+  chart_title:       PFX + 'user_chart.title',
+  chart_users:       PFX + 'user_chart.users',
+  chart_live:        PFX + 'user_chart.live',
+  chart_error:       PFX + 'user_chart.error',
+  chart_toggle:      PFX + 'user_chart.toggle',
+
   as_edit:           PFX + 'as.edit',
   as_open:           PFX + 'as.open',
   as_stage:          PFX + 'as.stage',

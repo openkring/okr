@@ -248,5 +248,12 @@
     "view_list": "Show as list",
     "view_board": "Show as board",
     "toggle_more": "Show or hide column"
+  },
+  "user_chart": {
+    "title": "Users per month",
+    "users": "Users",
+    "live": "Went live",
+    "error": "The user numbers could not be loaded.",
+    "toggle": "Show or hide the chart"
   }
 }
