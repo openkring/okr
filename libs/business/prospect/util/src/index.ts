@@ -3,3 +3,4 @@ export * from './lib/prospect-i18n';
 export * from './lib/prospect.validations';
 export * from './lib/prospect-file.util';
 export * from './lib/prospect-categories';
+export * from './lib/prospect-board.util';
