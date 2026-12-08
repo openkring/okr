@@ -4,7 +4,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CategoryListModel, Field, FormDefinitionModel } from '@okr/shared-models';
-import { changesValues, planFieldMigration, rewriteDefinition, rewriteFixedValues, toSnakeCase, type FieldPlan } from './migrate-form-options-to-categories.logic';
+import {
+  NEW_LIST_NOTE, changesValues, looksMigrated, planFieldMigration, rewriteApplicationAnswers, rewriteDefinition, rewriteFixedValues, staleFields, toSnakeCase,
+  optionsSignature, type FieldPlan,
+} from './migrate-form-options-to-categories.logic';
 
 const base = { label: 'L', required: false, width: 'full', order: 1 } as const;
 const list = (name: string, tenants: string[], items: [string, number?][]): CategoryListModel =>
@@ -112,4 +115,48 @@ test('rewriteDefinition twice gives the same document', () => {
   assert.deepEqual(once.confirmationVariants[0].when.conditions[0].value, ['Allgemeine Anfrage']);
   // the plan of the migrated field is now skip, and leaves it alone
   assert.equal(planFieldMigration(once.fields[0], 'scs', CATEGORIES).kind, 'skip');
+});
+
+test('checkbox with options → checkboxes; string[] fixed values and answers are mapped item by item', () => {
+  const interests = { ...base, id: 'interests', key: 'interests', type: 'checkbox', options: [{ label: 'Rudern', value: 'row' }, { label: 'Segeln', value: 'sail' }] } as Field;
+  const plan = planFieldMigration(interests, 'scs', CATEGORIES);
+  assert.equal(plan.kind, 'new');
+  if (plan.kind !== 'new') return;
+  const field = rewriteDefinition({ fields: [interests] } as unknown as FormDefinitionModel, { interests: plan }).fields[0] as unknown as Record<string, unknown>;
+  assert.equal(field['display'], 'checkboxes');
+  assert.deepEqual(rewriteFixedValues({ interests: ['row', 'other', 'x'] }, 'interests', plan.valueMap), { fixed: { interests: ['Rudern', 'other', 'x'] }, unknown: ['x'] });
+  const data = { interests: ['row', 'sail'], properties: [{ key: 'interests', type: 'string', value: 'sail', label: 'L' }] };
+  const once = rewriteApplicationAnswers(data, [{ key: 'interests', valueMap: plan.valueMap }]);
+  assert.deepEqual(once.patch['interests'], ['Rudern', 'Segeln']);
+  assert.equal((once.patch['properties'] as { value: string }[])[0].value, 'Segeln');
+  // a second run on the written answers changes nothing
+  assert.deepEqual(rewriteApplicationAnswers({ ...data, ...once.patch }, [{ key: 'interests', valueMap: plan.valueMap }]).patch, {});
+});
+
+test('answers: la21staefa membershipType student → junior, already mapped values are done', () => {
+  const plan = planFieldMigration(membershipType, 'la21staefa', CATEGORIES) as Extract<FieldPlan, { kind: 'existing' }>;
+  const fields = [{ key: 'membershipType', valueMap: plan.valueMap }];
+  const r = rewriteApplicationAnswers({ properties: [{ key: 'membershipType', type: 'string', value: 'student', label: 'L' }] }, fields);
+  assert.deepEqual(r.changes, [{ key: 'membershipType', where: 'property', from: 'student', to: 'junior' }]);
+  assert.deepEqual(rewriteApplicationAnswers({ properties: [{ key: 'membershipType', type: 'string', value: 'junior', label: 'L' }] }, fields).patch, {});
+});
+
+test('staleFields: changed options abort, migrated fields do not', () => {
+  const sig = { subject: optionsSignature(subject) };
+  assert.deepEqual(staleFields({ fields: [subject] } as unknown as FormDefinitionModel, sig), []);
+  const edited = { ...subject, options: [...(subject as unknown as { options: object[] }).options, { label: 'Neu', value: 'new' }] } as Field;
+  assert.deepEqual(staleFields({ fields: [edited] } as unknown as FormDefinitionModel, sig), ['subject']);
+  const migrated = rewriteDefinition({ fields: [subject] } as unknown as FormDefinitionModel, { subject: planFieldMigration(subject, 'scs', CATEGORIES) });
+  assert.deepEqual(staleFields(migrated, sig), []);
+});
+
+test('looksMigrated: explicit and migration-made lists only', () => {
+  const plans = { membershipType: planFieldMigration(membershipType, 'la21staefa', CATEGORIES) };
+  const la = rewriteDefinition({ fields: [membershipType] } as unknown as FormDefinitionModel, plans).fields[0];
+  assert.equal(looksMigrated(la, 'la21staefa', CATEGORIES), true);
+  const gender = { ...base, id: 'gender', key: 'gender', type: 'category', categoryName: 'gender' } as Field;
+  assert.equal(looksMigrated(gender, 'scs', CATEGORIES), false);
+  const made = { ...list('prior_knowledge', ['scs'], [['Keine']]), notes: NEW_LIST_NOTE } as CategoryListModel;
+  const prior = { ...base, id: 'p', key: 'priorKnowledge', type: 'category', categoryName: 'prior_knowledge' } as Field;
+  assert.equal(looksMigrated(prior, 'scs', [...CATEGORIES, made]), true);
 });

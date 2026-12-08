@@ -178,17 +178,108 @@ export function rewriteDefinition(def: FormDefinitionModel, plans: Record<string
   return result;
 }
 
+/** A stored answer or fixed value: one choice, or several (checkbox with options). */
+export type ChoiceValue = string | string[];
+
+function hasKey(map: Record<string, string>, value: string): boolean {
+  return Object.prototype.hasOwnProperty.call(map, value);
+}
+
 /**
- * A page section's fixed answer of field `key`, mapped. A value that is neither an old value nor already a new one is kept
- * as it is and reported in `unknown` (the owner decides).
+ * One stored value mapped. Old values become new ones; a value that is already a new one is done (a re-run changes
+ * nothing); any other value is kept and reported in `unknown`. Arrays are mapped item by item.
  */
-export function rewriteFixedValues(fixed: Record<string, string>, key: string, valueMap: Record<string, string>): { fixed: Record<string, string>; unknown: string[] } {
+export function mapChoiceValue(value: ChoiceValue, valueMap: Record<string, string>): { value: ChoiceValue; unknown: string[] } {
+  const targets = new Set(Object.values(valueMap));
+  const one = (v: string): { v: string; unknown?: string } =>
+    v === '' || v === OTHER_OPTION_VALUE ? { v } : hasKey(valueMap, v) ? { v: valueMap[v] } : targets.has(v) ? { v } : { v, unknown: v };
+  if (Array.isArray(value)) {
+    const mapped = value.map((v) => (typeof v === 'string' ? one(v) : { v }));
+    const changed = mapped.some((m, i) => m.v !== value[i]);
+    return { value: changed ? mapped.map((m) => m.v) : value, unknown: mapped.flatMap((m) => (m.unknown ? [m.unknown] : [])) };
+  }
+  if (typeof value !== 'string') return { value, unknown: [] };
+  const m = one(value);
+  return { value: m.v, unknown: m.unknown ? [m.unknown] : [] };
+}
+
+/**
+ * A page section's fixed answer of field `key`, mapped (see `mapChoiceValue`). Unknown values are kept and reported (the
+ * owner decides). Returns the same object when nothing changes.
+ */
+export function rewriteFixedValues<T extends Record<string, ChoiceValue>>(fixed: T, key: string, valueMap: Record<string, string>): { fixed: T; unknown: string[] } {
   if (!fixed || !Object.prototype.hasOwnProperty.call(fixed, key)) return { fixed, unknown: [] };
   const value = fixed[key];
-  if (value === '' || value === undefined || value === null) return { fixed, unknown: [] };
-  if (Object.prototype.hasOwnProperty.call(valueMap, value)) return { fixed: { ...fixed, [key]: valueMap[value] }, unknown: [] };
-  if (Object.values(valueMap).includes(value)) return { fixed, unknown: [] };
-  return { fixed, unknown: [value] };
+  if (value === undefined || value === null) return { fixed, unknown: [] };
+  const r = mapChoiceValue(value, valueMap);
+  return { fixed: r.value === value ? fixed : { ...fixed, [key]: r.value }, unknown: r.unknown };
+}
+
+export interface AnswerChange { key: string; where: 'property' | 'top-level'; from: ChoiceValue; to: ChoiceValue }
+
+/**
+ * The stored answers of one application (typed `properties` and top-level fields), mapped for the given fields.
+ * `patch` holds only what changes (empty when done); unknown values are reported, never changed.
+ */
+export function rewriteApplicationAnswers(
+  data: Record<string, unknown>, fields: { key: string; valueMap: Record<string, string> }[],
+): { patch: Record<string, unknown>; changes: AnswerChange[]; unknown: string[] } {
+  const patch: Record<string, unknown> = {};
+  const changes: AnswerChange[] = [];
+  const unknown: string[] = [];
+  const props = Array.isArray(data['properties']) ? (data['properties'] as { key: string; value: unknown }[]) : [];
+  let nextProps = props;
+  for (const { key, valueMap } of fields) {
+    nextProps = nextProps.map((p) => {
+      if (p?.key !== key || (typeof p.value !== 'string' && !Array.isArray(p.value))) return p;
+      const r = mapChoiceValue(p.value as ChoiceValue, valueMap);
+      unknown.push(...r.unknown);
+      if (r.value === p.value) return p;
+      changes.push({ key, where: 'property', from: p.value as ChoiceValue, to: r.value });
+      return { ...p, value: r.value };
+    });
+    const top = data[key];
+    if (typeof top === 'string' || Array.isArray(top)) {
+      const r = mapChoiceValue(top as ChoiceValue, valueMap);
+      unknown.push(...r.unknown);
+      if (r.value !== top) {
+        patch[key] = r.value;
+        changes.push({ key, where: 'top-level', from: top as ChoiceValue, to: r.value });
+      }
+    }
+  }
+  if (nextProps !== props && nextProps.some((p, i) => p !== props[i])) patch['properties'] = nextProps;
+  return { patch, changes, unknown };
+}
+
+/** The `options` of a field as a comparable string ('' when it has none). */
+export function optionsSignature(field: Field | undefined): string {
+  return field && isOptionsField(field) ? JSON.stringify(field.options.map((o) => [o.value, o.label])) : '';
+}
+
+/**
+ * Fields whose stored `options` differ from the ones the plan was built from (the definition was edited since the dry
+ * run). A field that has no `options` any more is not stale: it is already migrated and `rewriteDefinition` leaves it.
+ */
+export function staleFields(def: FormDefinitionModel, planned: Record<string, string>): string[] {
+  return Object.entries(planned).filter(([id, sig]) => {
+    const now = optionsSignature((def.fields ?? []).find((f) => f.id === id));
+    return now !== '' && now !== sig;
+  }).map(([id]) => id);
+}
+
+/** The `notes` of a list this migration creates; it tells a list made from a form's options from any other one. */
+export const NEW_LIST_NOTE = 'Formular-Auswahl (1.204)';
+
+/**
+ * A field this migration already moved AND whose values changed (a category field on a list of `EXPLICIT_MAPPINGS`, or
+ * on a list this migration created): its old values can no longer be planned, so its answers cannot be mapped any more.
+ */
+export function looksMigrated(field: Field, tenantId: string, categories: CategoryListModel[]): boolean {
+  if (field.type !== 'category') return false;
+  const name = (field as { categoryName?: string }).categoryName;
+  if (name === EXPLICIT_MAPPINGS[tenantId]?.[field.key]?.list) return true;
+  return visibleLists(categories, tenantId).some((c) => c.name === name && c.notes === NEW_LIST_NOTE);
 }
 
 /** One line of the dry-run table. */
