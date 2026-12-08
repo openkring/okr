@@ -1,10 +1,14 @@
 // apps/functions/src/pdf/generate-document.ts
+import { getFirestore } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+
+import { AccountingConfigCollection } from '@okr/shared-models';
 
 import { getCallerTenantId } from '@okr/shared-util-functions';
 
 import { checkRateLimit } from './rate-limiter';
-import { assertReceiptTemplateAllowed, hasAdminRole, resolveRoles } from './resolve-admin';
+import { assertBooksShared } from './donor-receipt-auth';
+import { assertReceiptTemplateAllowed, assertValidTemplateId, hasAdminRole, receiptBooksOf, resolveRoles } from './resolve-admin';
 import { renderDocument } from './render-document';
 import type { GenerateDocumentRequest, GenerateDocumentResponse } from './render-document';
 
@@ -33,6 +37,8 @@ export const generateDocument = onCall<GenerateDocumentRequest, Promise<Generate
     if (templateId && rawHtml) {
       throw new HttpsError('invalid-argument', 'Provide either templateId or html, not both');
     }
+    // Before any check that compares the id: Firestore would normalise 'x/' or '/x' to 'x'.
+    assertValidTemplateId(templateId);
 
     const userId = request.auth.uid;
     // The caller's tenant from users/{uid}: no tenantId claim is minted in this project, and the
@@ -46,6 +52,13 @@ export const generateDocument = onCall<GenerateDocumentRequest, Promise<Generate
     // Receipt templates render caller-supplied amounts: forging one is possible for any signed-in
     // user, so they are reserved for ledger readers. Members use getDonorReceipt instead.
     assertReceiptTemplateAllowed(templateId, roles);
+    // A ledger reader of another tenant must not render receipts for books not shared with it.
+    if (templateId) {
+      for (const books of receiptBooksOf(templateId)) {
+        const configSnap = await getFirestore().collection(AccountingConfigCollection).doc(books).get();
+        assertBooksShared(configSnap.data()?.['tenants'] as string[] | undefined, tenantId);
+      }
+    }
 
     // Only admin/contentAdmin may use raw-HTML mode
     if (rawHtml && !isAdmin) {

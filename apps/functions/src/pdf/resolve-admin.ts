@@ -59,8 +59,29 @@ export function isLedgerReaderRoles(roles: Record<string, unknown> | undefined):
 }
 
 /** Whether `templateId` is the template of a receipt (`generateDocument`) booking action. */
+/**
+ * A template id is one Firestore document id. Firestore drops empty path segments, so
+ * `'gss-spendenbestaetigung/'` would load the receipt template while slipping past an exact-match
+ * check; only plain ids (letters, digits, `-`, `_`) are accepted (spec 1.210).
+ */
+const TEMPLATE_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+export function assertValidTemplateId(templateId: unknown): void {
+  if (templateId === undefined || templateId === null || templateId === '') return;
+  if (typeof templateId !== 'string' || !TEMPLATE_ID_PATTERN.test(templateId)) {
+    throw new HttpsError('invalid-argument', 'Invalid templateId');
+  }
+}
+
 export function isReceiptTemplate(templateId: string): boolean {
-  return BOOKING_ACTIONS.some((a) => a.type === 'generateDocument' && a.templateId === templateId);
+  return receiptBooksOf(templateId).length > 0;
+}
+
+/** The books of every receipt action that renders this template (empty: not a receipt template). */
+export function receiptBooksOf(templateId: string): string[] {
+  return BOOKING_ACTIONS
+    .filter((a) => a.type === 'generateDocument' && a.templateId === templateId)
+    .map((a) => a.trigger.accountingTenantId);
 }
 
 /**

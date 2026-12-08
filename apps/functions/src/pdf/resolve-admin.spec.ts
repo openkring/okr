@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertReceiptTemplateAllowed, hasAdminRole, isLedgerReaderRoles, isReceiptTemplate } from './resolve-admin';
+import { assertReceiptTemplateAllowed, assertValidTemplateId, hasAdminRole, isLedgerReaderRoles, isReceiptTemplate, receiptBooksOf } from './resolve-admin';
 
 describe('hasAdminRole', () => {
   it('accepts the admin custom claim', () => {
@@ -72,5 +72,36 @@ describe('assertReceiptTemplateAllowed', () => {
   it('lets other templates and raw-html calls (no templateId) pass for anyone', () => {
     expect(() => assertReceiptTemplateAllowed('some-invoice', undefined)).not.toThrow();
     expect(() => assertReceiptTemplateAllowed(undefined, undefined)).not.toThrow();
+  });
+});
+
+describe('assertValidTemplateId', () => {
+  const codeOf = (fn: () => unknown): string | undefined => {
+    try { fn(); } catch (e) { return (e as { code?: string }).code; }
+    return undefined;
+  };
+
+  it('accepts plain document ids and an absent id', () => {
+    expect(() => assertValidTemplateId('gss-spendenbestaetigung')).not.toThrow();
+    expect(() => assertValidTemplateId('aB3_x-Y')).not.toThrow();
+    expect(() => assertValidTemplateId(undefined)).not.toThrow();
+  });
+
+  it('rejects ids Firestore would normalise onto another document', () => {
+    for (const id of ['gss-spendenbestaetigung/', '/gss-spendenbestaetigung', 'gss-spendenbestaetigung//', 'a/b', '..', ' gss-spendenbestaetigung']) {
+      expect(codeOf(() => assertValidTemplateId(id))).toBe('invalid-argument');
+    }
+    expect(codeOf(() => assertValidTemplateId(42))).toBe('invalid-argument');
+    expect(codeOf(() => assertValidTemplateId('x'.repeat(129)))).toBe('invalid-argument');
+  });
+});
+
+describe('receiptBooksOf', () => {
+  it('names the books of the receipt action', () => {
+    expect(receiptBooksOf('gss-spendenbestaetigung')).toEqual(['gss']);
+  });
+
+  it('is empty for any other template', () => {
+    expect(receiptBooksOf('invoice')).toEqual([]);
   });
 });
