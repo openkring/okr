@@ -19,6 +19,9 @@
  *   node scripts/seed-imagemap-test-1205.mjs --assets <dir>             # dry run (default)
  *   node scripts/seed-imagemap-test-1205.mjs --assets <dir> --apply     # perform the writes
  *   node scripts/seed-imagemap-test-1205.mjs --skip-upload --apply      # documents only
+ *   node scripts/seed-imagemap-test-1205.mjs --skip-upload --no-picker --apply
+ *     # after a one-app release: the section_type category is shared by every tenant, so add the picker item
+ *     # only once all apps run a bundle that knows `imagemap` (the next `release all`)
  *
  * Requires: gcloud auth application-default login (or GOOGLE_APPLICATION_CREDENTIALS).
  * Idempotent: fixed document ids, set() per document, children appended by membership; nothing is removed.
@@ -40,7 +43,7 @@ if (cli.error) {
   console.error(cli.error);
   process.exit(1);
 }
-const { apply, assets, skipUpload, live } = cli;
+const { apply, assets, skipUpload, live, picker } = cli;
 const tag = () => (apply ? '' : ' [dry run]');
 
 if (!getApps().length) initializeApp({ projectId: 'bkaiser-org', storageBucket: 'bkaiser-org.appspot.com' });
@@ -68,9 +71,9 @@ if (!skipUpload) {
 }
 
 // 2. section_type category
-const cats = live ? (await db.collection('categories').where('name', '==', SECTION_TYPE_CATEGORY).get()).docs : [];
-if (!live) console.log('--before-release: section_type category left alone.');
-if (live && cats.length === 0) console.log('WARN no category named section_type found');
+const cats = live && picker ? (await db.collection('categories').where('name', '==', SECTION_TYPE_CATEGORY).get()).docs : [];
+if (!live || !picker) console.log(`${live ? '--no-picker' : '--before-release'}: section_type category left alone.`);
+if (live && picker && cats.length === 0) console.log('WARN no category named section_type found');
 for (const snap of cats) {
   const plan = planCategory({ ...snap.data(), id: snap.id });
   console.log(`[${plan.action.toUpperCase()}] categories/${snap.id} — ${plan.reason}${plan.action === 'update' ? tag() : ''}`);

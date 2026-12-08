@@ -56,7 +56,8 @@ test('planCategory and planChildren', () => {
 
 test('parseArgs', () => {
   assert.ok(parseArgs([]).error);
-  assert.deepEqual(parseArgs(['--assets', '/a', '--apply']), { apply: true, assets: '/a', skipUpload: false, live: true });
+  assert.deepEqual(parseArgs(['--assets', '/a', '--apply']), { apply: true, assets: '/a', skipUpload: false, live: true, picker: true });
+  assert.equal(parseArgs(['--skip-upload', '--no-picker']).picker, false);
   assert.equal(parseArgs(['--skip-upload', '--before-release']).live, false);
   assert.ok(parseArgs(['--nope', '--skip-upload']).error);
 });

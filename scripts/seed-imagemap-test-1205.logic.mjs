@@ -176,12 +176,13 @@ export function planChildren(children, name) {
  * production user would see: the section-picker item and the menu rows).
  */
 export function parseArgs(argv) {
-  const out = { apply: false, assets: '', skipUpload: false, live: true };
+  const out = { apply: false, assets: '', skipUpload: false, live: true, picker: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--apply') out.apply = true;
     else if (a === '--skip-upload') out.skipUpload = true;
     else if (a === '--before-release') out.live = false;
+    else if (a === '--no-picker') out.picker = false;
     else if (a === '--assets') out.assets = argv[++i] ?? '';
     else return { error: `unknown argument: ${a}` };
   }
