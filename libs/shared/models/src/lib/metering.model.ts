@@ -1,8 +1,11 @@
 import { DEFAULT_KEY, DEFAULT_TENANTS } from '@okr/shared-constants';
 import { OkrModel } from './base.model';
 
-/** The five landing-page worlds a partner sells into (C3 §4). */
-export type PartnerSegment = 'club' | 'alumni' | 'steg' | 'coop' | 'kmu';
+/** The landing-page worlds a partner sells into (C3 §4), plus foundations (spec 1.209). */
+export type PartnerSegment = 'club' | 'alumni' | 'steg' | 'coop' | 'kmu' | 'foundation';
+
+/** Every `PartnerSegment`, in display order — the single list ingest validation and the forms use. */
+export const PARTNER_SEGMENTS: readonly PartnerSegment[] = ['club', 'alumni', 'steg', 'coop', 'kmu', 'foundation'];
 
 /**
  * One business-role contact per reported tenant (C2 §7) — **never member data**. The partner's

@@ -94,6 +94,10 @@ export const TONE: Record<PartnerSegment, SegmentTone> = {
     form: 'Sie',
     note: 'Kleiner oder mittlerer Betrieb (5–50 Mitarbeitende) ohne IT-Abteilung. Pragmatisch, vertrauensvoll, schweizerisch-solide.',
   },
+  foundation: {
+    form: 'Sie',
+    note: 'Stiftung. Seriös, transparent, zurückhaltend, auf Zweck und Nachvollziehbarkeit bedacht. Wörter: Stiftungsrat, Zweck, Rechenschaft.',
+  },
 };
 
 /** The price table as plain text lines, exactly as it goes into a prompt. */

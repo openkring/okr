@@ -20,7 +20,12 @@ export const PROSPECT_STAGES: readonly ProspectStage[] = ['new', 'contacted', 'd
 export type ActivityType = 'call' | 'mail' | 'demo' | 'note' | 'system';
 
 /** Values of `ProspectModel.source` that the CRM itself writes. */
-export const PROSPECT_SOURCE = { selfSignup: 'self-signup', manual: 'manual', cold: 'cold' } as const;
+export const PROSPECT_SOURCE = {
+  selfSignup: 'self-signup', manual: 'manual', cold: 'cold', website: 'website', reference: 'reference', direct: 'direct',
+} as const;
+
+/** The sources a tenant admin may set by hand (mirror: `prospectCreateOk` in firestore.rules). */
+export const MANUAL_SOURCES: readonly string[] = ['website', 'reference', 'direct', 'manual', 'cold'];
 
 /**
  * `prospects/{okey}` — one lead from kring.ch or the `okr` demo signup, in tenant `kring` (C5).
@@ -95,6 +100,12 @@ export class ProspectModel implements OkrModel, NamedModel, SearchableModel, Tag
   public summary = '';
   /** StoreDateTime. */
   public summaryAt = '';
+
+  // --- spec 1.209 ---
+  /** `PersonModel.okey` of the contact, when the lead was linked to a person; '' = none. */
+  public personKey = '';
+  /** `LocationModel.okey` of the lead's place, when linked; '' = none. */
+  public locationKey = '';
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

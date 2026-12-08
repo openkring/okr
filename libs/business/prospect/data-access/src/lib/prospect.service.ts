@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
-import { ActivityType, ProspectCollection, ProspectModel, PROSPECT_SOURCE, UserModel } from '@okr/shared-models';
+import { ActivityType, MANUAL_SOURCES, ProspectCollection, ProspectModel, PROSPECT_SOURCE, UserModel } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
 
 import { CommentService } from '@okr/comment-data-access';
@@ -30,7 +30,7 @@ function prospectIndex(name: string): string {
  * **There is no write path to the pool fields here.** A prospect from the public signup is created by
  * `submitProspect`, claimed and released by the partner-facing callables, and converted only by an
  * observed metering push (C5 §7 — never self-declared). `firestore.rules` matches that: an admin may
- * create a lead by hand (`open`, source manual|cold, stage new|contacted, pool fields empty) and update
+ * create a lead by hand (`open`, source one of MANUAL_SOURCES, stage new|contacted, pool fields empty) and update
  * only `CRM_EDITABLE_FIELDS` (never stage `customer`); `status`, the claim and the conversion fields stay
  * Admin-SDK-only, and delete is denied. An admin who could edit a claim from this screen could also
  * register a conversion by hand, which is the one thing the observed definition of "converted" exists
@@ -76,7 +76,7 @@ export class ProspectService {
 
   /**
    * Create a lead by hand (or from a cold list). Produces exactly what the create rule allows:
-   * `open`, source manual|cold, stage new|contacted, pool fields empty.
+   * `open`, source manual|cold, stage anything but customer, pool fields empty.
    *
    * No `currentUser` goes to `createModel`: it would write an initial-confirmation comment on
    * `prospects.<okey>` (plural), which the admin-only rule for `prospect.<okey>` does not match, so
@@ -86,8 +86,8 @@ export class ProspectService {
     const model: ProspectModel = {
       ...p,
       status: 'open',
-      source: p.source === PROSPECT_SOURCE.cold ? PROSPECT_SOURCE.cold : PROSPECT_SOURCE.manual,
-      stage: p.stage === 'contacted' ? 'contacted' : 'new',
+      source: MANUAL_SOURCES.includes(p.source) ? p.source : PROSPECT_SOURCE.manual,
+      stage: p.stage === 'customer' ? 'new' : p.stage,
       claimedByPartnerKey: '',
       claimedAt: '',
       claimExpiresAt: '',

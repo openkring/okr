@@ -1,4 +1,4 @@
-import { MeteringRecordModel, PartnerSegment } from '@okr/shared-models';
+import { MeteringRecordModel, PARTNER_SEGMENTS, PartnerSegment } from '@okr/shared-models';
 import { getDayDiff, getTodayStr } from '@okr/shared-util-core';
 
 /**
@@ -29,7 +29,6 @@ export interface MeteringPayload {
   tenants: MeteringPayloadRow[];
 }
 
-const SEGMENTS: readonly PartnerSegment[] = ['club', 'alumni', 'steg', 'coop', 'kmu'];
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export interface RowRejection {
@@ -95,8 +94,8 @@ export function validatePayload(payload: Partial<MeteringPayload> | undefined): 
       rejected.push({ tenantId, reason: 'privilegedUsers cannot exceed totalUsers' });
       continue;
     }
-    if (!SEGMENTS.includes(row.segment)) {
-      rejected.push({ tenantId, reason: `segment must be one of ${SEGMENTS.join(', ')}` });
+    if (!PARTNER_SEGMENTS.includes(row.segment)) {
+      rejected.push({ tenantId, reason: `segment must be one of ${PARTNER_SEGMENTS.join(', ')}` });
       continue;
     }
     accepted.push({ ...row, tenantId, addOns: Array.isArray(row.addOns) ? row.addOns : [] });

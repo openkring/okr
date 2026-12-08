@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NewsletterSubscriptionModel, ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
 import {
-  CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isStageChangeable, prospectStage, stageChangeText,
+  CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isSourceEditable, isStageChangeable, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
   agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep, newsletterState,
@@ -158,8 +158,25 @@ describe('CRM helpers (1.192)', () => {
     const legacy = prospect();
     delete (legacy as Partial<ProspectModel>).stage;
     expect(prospectStage(legacy)).toBe('new');
-    expect(prospectStage(prospect({ status: 'converted', stage: 'demo' }))).toBe('customer');
+    expect(prospectStage(prospect({ status: 'converted', stage: 'customer' }))).toBe('customer');
     expect(prospectStage(prospect({ stage: 'trial' }))).toBe('trial');
+  });
+
+  it('a converted lead with stage trial reads trial (stage wins once set by hand)', () => {
+    expect(prospectStage(prospect({ status: 'converted', stage: 'trial' }))).toBe('trial');
+  });
+
+  it('a converted legacy lead without stage reads customer', () => {
+    expect(prospectStage(prospect({ status: 'converted', stage: '' as ProspectStage }))).toBe('customer');
+  });
+
+  it('a converted lead may change its stage', () => {
+    expect(isStageChangeable(prospect({ status: 'converted' }))).toBe(true);
+  });
+
+  it('self-signup source is not editable, manual ones are', () => {
+    expect(isSourceEditable('self-signup')).toBe(false);
+    expect(isSourceEditable('reference')).toBe(true);
   });
 
   it('isDue', () => {
@@ -179,11 +196,9 @@ describe('CRM helpers (1.192)', () => {
     expect(isAgentAllowed(prospect())).toBe(true);
   });
 
-  it('isStageChangeable: a converted lead keeps its stage', () => {
+  it('isStageChangeable: only withdrawn or archived leads are fixed', () => {
     expect(isStageChangeable(prospect())).toBe(true);
     expect(isStageChangeable(prospect({ stage: 'demo' }))).toBe(true);
-    expect(isStageChangeable(prospect({ status: 'converted' }))).toBe(false);
-    expect(isStageChangeable(prospect({ status: 'converted', stage: 'trial' }))).toBe(false);
     expect(isStageChangeable(prospect({ status: 'withdrawn' }))).toBe(false);
     expect(isStageChangeable(prospect({ isArchived: true }))).toBe(false);
   });
@@ -191,7 +206,7 @@ describe('CRM helpers (1.192)', () => {
   it('countByStage', () => {
     const counts = countByStage([
       prospect(), prospect({ stage: 'demo' }), prospect({ stage: 'demo' }),
-      prospect({ status: 'converted' }), prospect({ stage: 'lost' }),
+      prospect({ status: 'converted', stage: 'customer' }), prospect({ stage: 'lost' }),
     ]);
     expect(counts.new).toBe(1);
     expect(counts.demo).toBe(2);
@@ -212,6 +227,7 @@ describe('CRM helpers (1.192)', () => {
     expect(CRM_EDITABLE_FIELDS).toEqual([
       'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
       'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
+      'personKey', 'locationKey', 'source',
     ]);
   });
 });

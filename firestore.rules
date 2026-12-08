@@ -3379,9 +3379,10 @@ service cloud.firestore {
     // a claim. An admin who could edit a claim here could also register a conversion by hand.
     //
     // Spec 1.192 (marketing agent): the one exception is the CRM side of the record. A tenant admin may
-    // create a manual / cold prospect (open, empty claim / conversion / consent fields, stage new or
-    // contacted) and edit exactly the CRM_EDITABLE_FIELDS of one (mirror: prospect.util.ts). The pool
-    // fields stay out of reach, and a client can never SET stage 'customer' — only pushMetering does.
+    // create a manual prospect (source website / reference / direct / manual / cold; open, empty claim /
+    // conversion / consent fields, any stage but customer) and edit exactly the CRM_EDITABLE_FIELDS of one
+    // (mirror: prospect.util.ts). The pool fields stay out of reach; since spec 1.209 an admin may also set
+    // the stage of a converted lead by hand, and the source of a lead unless it is 'self-signup'.
     // Delete stays denied.
     match /prospects/{prospectId} {
       allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
@@ -3393,13 +3394,13 @@ service cloud.firestore {
     function prospectUpdateOk(changed) {
       return changed.hasOnly(['stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize',
                               'enrichedAt', 'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName',
-                              'segment', 'index'])
-        && (!('stage' in changed) || request.resource.data.stage != 'customer');
+                              'segment', 'index', 'personKey', 'locationKey', 'source', 'milestones'])
+        && (!('source' in changed) || resource.data.get('source', '') != 'self-signup');
     }
     function prospectCreateOk(d) {
       return d.get('status', '') == 'open'
-        && d.get('source', '') in ['manual', 'cold']
-        && d.get('stage', 'new') in ['new', 'contacted']
+        && d.get('source', '') in ['website', 'reference', 'direct', 'manual', 'cold']
+        && d.get('stage', 'new') != 'customer'
         && d.get('claimedByPartnerKey', '') in ['', null]
         && d.get('claimedAt', '') in ['', null]
         && d.get('claimExpiresAt', '') in ['', null]

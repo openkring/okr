@@ -168,12 +168,12 @@ export const TERMINAL_STATUSES: readonly ProspectStatus[] = ['converted', 'withd
 export const CRM_EDITABLE_FIELDS: readonly string[] = [
   'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
   'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
+  'personKey', 'locationKey', 'source',
 ];
 
-/** Effective stage: a converted lead is a customer; a legacy doc without `stage` is new. */
+/** Effective stage: a stage set by hand wins; a converted legacy doc without `stage` is a customer, any other new. */
 export function prospectStage(p: ProspectModel): ProspectStage {
-  if (p.status === 'converted') return 'customer';
-  return p.stage || 'new';
+  return p.stage || (p.status === 'converted' ? 'customer' : 'new');
 }
 
 /** True when the next step is due (today or earlier) and the lead is not in a terminal state. */
@@ -190,9 +190,14 @@ export function isAgentAllowed(p: ProspectModel): boolean {
   return p.status !== 'withdrawn' && !p.isArchived;
 }
 
-/** A live lead may change its stage; a converted one is a customer for good (its stage follows the conversion). */
+/** Any live lead may change its stage by hand, a converted one included (spec 1.209). */
 export function isStageChangeable(p: ProspectModel): boolean {
-  return isAgentAllowed(p) && p.status !== 'converted';
+  return isAgentAllowed(p);
+}
+
+/** A self-signup lead keeps its source (it is evidence of consent); manual ones may be corrected. */
+export function isSourceEditable(source: string): boolean {
+  return source !== 'self-signup';
 }
 
 /** Text of the system comment written on a stage change, e.g. `Stufe: Demo → Trial`. */
