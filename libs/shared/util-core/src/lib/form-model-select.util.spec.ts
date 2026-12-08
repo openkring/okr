@@ -143,5 +143,6 @@ describe('resolveFixedValues', () => {
   it('knows the fixable types', () => {
     expect(isFixableField({ type: 'dropdown' })).toBe(true);
     expect(isFixableField({ type: 'text' })).toBe(false);
+    expect(isFixableField({ type: 'category', display: 'checkboxes' })).toBe(false);
   });
 });

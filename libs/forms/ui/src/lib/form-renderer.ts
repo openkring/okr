@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { IonButton } from '@ionic/angular';
 import { BaseType, CategoryListModel, DerivedValue, Field, FormDefinitionModel, OTHER_OPTION_VALUE } from '@okr/shared-models';
-import { FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, computeDerivedValues, coursesForAudience, getTodayStr, isModelSelect, resolveCoursePreselect, modelSelectKeyOf, shouldClearCourseChoice, getVisibleFieldIds, resolveFixedValues, resolveImplicitValues } from '@okr/shared-util-core';
+import { FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, computeDerivedValues, coursesForAudience, getTodayStr, isModelSelect, resolveCoursePreselect, modelSelectKeyOf, shouldClearCourseChoice, getVisibleFieldIds, pickCategoryList, resolveFixedValues, resolveImplicitValues } from '@okr/shared-util-core';
 import { validatorsFor, defaultFor, isInputField } from '@okr/forms-util';
 import { DEFAULT_FIELD_COURSE_I18N, DEFAULT_FIELD_OTHER_I18N, DEFAULT_FIELD_PICK_I18N, FieldCourseI18n, FieldOtherI18n, FieldPickI18n, FieldRenderer } from './field-renderer';
 
@@ -368,7 +368,7 @@ export class FormRenderer implements OnInit {
   }
 
   protected categoryOf(field: Field): CategoryListModel | undefined {
-    return field.type === 'category' ? this.categories().find(c => c.name === field.categoryName) : undefined;
+    return field.type === 'category' ? pickCategoryList(this.categories(), field.categoryName) : undefined;
   }
 
   protected isFixed(field: Field): boolean {

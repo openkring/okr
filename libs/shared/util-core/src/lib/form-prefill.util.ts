@@ -84,11 +84,21 @@ const COUNTRY_CODE = /^[A-Z]{2}$/;
  * list of the tenant (one that does not list `system`) wins over the shared `system` list of the same
  * name, as in `projectPublicCategories`; otherwise the first list of that name.
  */
+export function pickCategoryList<T extends { name?: string; tenants?: string[] }>(lists: T[] | undefined, name: string): T | undefined {
+  const named = (Array.isArray(lists) ? lists : []).filter((c) => c?.name === name);
+  return named.find((c) => !(Array.isArray(c.tenants) && c.tenants.includes('system'))) ?? named[0];
+}
+
 function categoryItemNames(categoryName: string, categories: CategoryListModel[] | undefined): Set<string> | undefined {
-  const named = (Array.isArray(categories) ? categories : []).filter((c) => c?.name === categoryName);
-  const list = named.find((c) => !(Array.isArray(c.tenants) && c.tenants.includes('system'))) ?? named[0];
+  const list = pickCategoryList(categories, categoryName);
   if (list === undefined) return undefined;
   return new Set((Array.isArray(list.items) ? list.items : []).map((i) => i?.name).filter((n): n is string => typeof n === 'string' && n !== ''));
+}
+
+/** A link never selects «Andere» of a field that offers it; otherwise the value must be an item of the (known) list. */
+function categoryValueOk(field: Field, value: string, names: Set<string> | undefined): boolean {
+  if (value === OTHER_OPTION_VALUE && 'allowOther' in field && field.allowOther === true) return false;
+  return names === undefined || names.has(value);
 }
 
 /**
@@ -148,11 +158,10 @@ export function parsePrefillValue(field: Field, raw: string, categories?: Catego
       if (field.display === 'checkboxes') {
         const parts = raw.split(',').map((p) => p.trim()).filter((p) => p !== '');
         if (parts.length === 0) return undefined;
-        if (names !== undefined && parts.some((p) => p === OTHER_OPTION_VALUE || !names.has(p))) return undefined;
+        if (parts.some((p) => !categoryValueOk(field, p, names))) return undefined;
         return [...new Set(parts)];
       }
-      if (names === undefined) return raw;
-      return raw !== OTHER_OPTION_VALUE && names.has(raw) ? raw : undefined;
+      return categoryValueOk(field, raw, names) ? raw : undefined;
     }
     case 'country':
       return COUNTRY_CODE.test(raw) ? raw : undefined;

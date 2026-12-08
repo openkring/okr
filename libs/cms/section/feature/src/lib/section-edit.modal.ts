@@ -297,7 +297,7 @@ export class SectionEditModal {
             const options = field.options ?? [];
             return [{ key: field.key, label: field.label, values: options.map((o) => o.value), labels: options.map((o) => o.label || o.value) }];
           }
-          if (field.type === 'category') {
+          if (field.type === 'category' && field.display !== 'checkboxes') {
             const items = this.appStore.getCategory(field.categoryName)?.items ?? [];
             return [{ key: field.key, label: field.label, values: items.map((i) => i.name), labels: items.map((i) => i.name) }];
           }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Field } from '@okr/shared-models';
 import { CategoryItemModel, CategoryListModel } from '@okr/shared-models';
 import {
-  isPrefillable, isSectionOnlyImplicit, parsePrefillParams, parsePrefillValue, PREFILL_EXCLUDED_TYPES, requiresSection, resolveImplicitValues,
+  isPrefillable, isSectionOnlyImplicit, parsePrefillParams, parsePrefillValue, pickCategoryList, PREFILL_EXCLUDED_TYPES, requiresSection, resolveImplicitValues,
 } from './form-prefill.util';
 
 const f = (type: Field['type'], extra: Record<string, unknown> = {}): Field =>
@@ -132,8 +132,18 @@ describe('parsePrefillValue', () => {
 
     it('refuses a name that is not an item, «other» and an empty value', () => {
       expect(parsePrefillValue(field, 'Unbekannt', [kurse])).toBeUndefined();
-      expect(parsePrefillValue(field, 'other', [kurse])).toBeUndefined();
       expect(parsePrefillValue(field, '', [kurse])).toBeUndefined();
+    });
+
+    it('refuses «other» on a field with allowOther, with or without the list', () => {
+      const withOther = f('category', { categoryName: 'mcat_la21staefa', allowOther: true });
+      expect(parsePrefillValue(withOther, 'other', [kurse])).toBeUndefined();
+      expect(parsePrefillValue(withOther, 'other')).toBeUndefined();
+    });
+
+    it('accepts «other» when it is a real item of the list (gender)', () => {
+      const gender = list('system', 'gender', ['male', 'female', 'other']);
+      expect(parsePrefillValue(f('category', { categoryName: 'gender' }), 'other', [gender])).toBe('other');
     });
 
     it('without the list (none passed, or none of that name) keeps the raw value as before', () => {
@@ -325,5 +335,30 @@ describe('requiresSection', () => {
     expect(requiresSection([f('text'), f('implicit', { key: 'courseId', valueType: 'text', defaultValue: 'c1' })])).toBe(false);
     expect(requiresSection(undefined)).toBe(false);
     expect(requiresSection([])).toBe(false);
+  });
+});
+
+describe('pickCategoryList', () => {
+  const mk = (tenant: string, name: string, tag: string): CategoryListModel => {
+    const l = new CategoryListModel(tenant);
+    l.name = name;
+    l.items = [new CategoryItemModel(tag, '')];
+    return l;
+  };
+
+  it('prefers the tenant fork over the system list of the same name', () => {
+    const system = mk('system', 'gender', 'sys');
+    const own = mk('scs', 'gender', 'own');
+    expect(pickCategoryList([system, own], 'gender')).toBe(own);
+  });
+
+  it('uses the system list when it is the only one', () => {
+    const system = mk('system', 'gender', 'sys');
+    expect(pickCategoryList([system], 'gender')).toBe(system);
+  });
+
+  it('is undefined for a missing name or no lists', () => {
+    expect(pickCategoryList([mk('scs', 'x', 'a')], 'gender')).toBeUndefined();
+    expect(pickCategoryList(undefined, 'gender')).toBeUndefined();
   });
 });

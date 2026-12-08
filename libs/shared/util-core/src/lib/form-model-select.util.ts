@@ -149,7 +149,8 @@ export function sanitizeModelSelectAnswers(
 export const FIXABLE_FIELD_TYPES: readonly string[] = ['category', 'dropdown', 'radio'];
 
 /** True for a field a page may fix (`FIXABLE_FIELD_TYPES`). */
-export function isFixableField(field: { type?: unknown } | undefined | null): boolean {
+export function isFixableField(field: { type?: unknown; display?: unknown } | undefined | null): boolean {
+  if (field?.type === 'category' && field.display === 'checkboxes') return false; // a multi-select cannot be fixed to one string
   return typeof field?.type === 'string' && FIXABLE_FIELD_TYPES.includes(field.type);
 }
 

@@ -369,7 +369,7 @@ export class FieldRenderer {
   protected readonly categoryDisplay = computed(() => this.categoryField()?.display ?? 'select');
   /** «Andere …» is offered by a category field: `allowOther`, a list with items, and a text control from the parent */
   private readonly categoryHasOther = computed(() =>
-    this.categoryField()?.allowOther === true && (this.category()?.items.length ?? 0) > 0 && !!this.otherControl()
+    this.categoryField()?.allowOther === true && (this.category()?.items.length ?? 0) > 0 && !this.category()?.items.some(i => i.name === OTHER_OPTION_VALUE) && !!this.otherControl()
   );
   private readonly categoryOptions = computed(() => {
     const f = this.categoryField();
