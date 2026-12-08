@@ -57,7 +57,7 @@ import { ProspectStore } from './prospect.store';
             </ion-card-subtitle>
           </ion-card-header>
           <ion-card-content>
-            @if(p.status === 'withdrawn') {
+            @if(store.isPlatform() && p.status === 'withdrawn') {
               <ion-chip color="medium">{{ store.statusLabel(p.status) }}</ion-chip>
               <p>{{ store.i18n.page_withdrawn() }}</p>
             } @else {

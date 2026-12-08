@@ -10,7 +10,7 @@ import { checkAuthentication } from '@okr/shared-util-functions';
 export const REGION = 'europe-west6';
 
 /** Everything the partner channel writes lives in the platform tenant (C3 §6). */
-export const PLATFORM_TENANT = 'kring';
+export { PLATFORM_TENANT } from '@okr/business-prospect-util';
 
 export function nowStamp(): string {
   return new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);

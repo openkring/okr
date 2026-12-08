@@ -134,7 +134,7 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
               </ion-col>
               <ion-col size="2" class="ion-hide-md-down"><ion-label>{{ store.segmentLabel(prospect.segment) }}</ion-label></ion-col>
               <ion-col size="3" size-md="2">
-                @if(prospect.status === 'withdrawn') {
+                @if(store.isPlatform() && prospect.status === 'withdrawn') {
                   <ion-label color="medium">{{ store.statusLabel(prospect.status) }}</ion-label>
                 } @else {
                   <ion-label [color]="stageColor(prospect)">{{ stageLabels()[stageOf(prospect)] }}</ion-label>
@@ -224,7 +224,10 @@ export class ProspectList {
       options.buttons.push(createActionSheetDivider());
       options.buttons.push(createActionSheetButton('prospect.edit', this.store.i18n.as_edit(), this.imgixBaseUrl, 'edit'));
     }
-    options.buttons.push(createActionSheetButton('prospect.revoke', this.store.i18n.as_revoke(), this.imgixBaseUrl, 'trash'));
+    // revoking withdraws the claim and tells the partner: platform only
+    if (this.store.isPlatform()) {
+      options.buttons.push(createActionSheetButton('prospect.revoke', this.store.i18n.as_revoke(), this.imgixBaseUrl, 'trash'));
+    }
     options.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
   }
 

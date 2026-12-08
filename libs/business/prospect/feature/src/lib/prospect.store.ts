@@ -257,6 +257,7 @@ export const ProspectStore = signalStore(
      * duty, and bkaiser cannot delete data in a partner's installation.
      */
     async revoke(prospect?: ProspectModel): Promise<void> {
+      if (!store.isPlatform()) return;   // partner claim and consent withdrawal exist in the platform tenant only
       if (!prospect || store.isRevoking()) return;
       const ok = await store.alertService.confirm(store.i18n.revoke_confirm(), true);
       if (ok !== true) return;
