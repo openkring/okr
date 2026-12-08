@@ -516,7 +516,7 @@ describe('page route CORS (final review)', () => {
     expect(isPublicPageRead('/public/api/v1/pages/scs_learning_x', 'POST')).toBe(false);
     expect(isPublicPageRead('/public/api/v1/pagesx', 'GET')).toBe(false);
     expect(isPublicPageRead('/public/api/v1/gallery', 'GET')).toBe(false);
-    expect(isPublicPageRead('/public/api/v1/contact', 'OPTIONS')).toBe(false);
+    expect(isPublicPageRead('/public/api/v1/results', 'OPTIONS')).toBe(false);
   });
 });
 

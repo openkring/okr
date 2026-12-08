@@ -4,7 +4,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions/v2';
 import corsLib from 'cors';
 
-// Mounted so the /contact route can send via mailtrap_api (reads process.env['MAILTRAP_APIKEY']).
+// Mounted so a route can send via mailtrap_api (reads process.env['MAILTRAP_APIKEY']).
 const mailtrapApiKey = defineSecret('MAILTRAP_APIKEY');
 
 // Salt fuer den IP-Hash der `detailed`-Alias-Ereignisse. MUSS hier deklariert sein, sonst
@@ -16,7 +16,6 @@ const aliasIpHashSecret = defineSecret('ALIAS_IP_HASH_SECRET');
 import { orgRouter } from './routes/org';
 import { newsRouter } from './routes/news';
 import { calendarRouter } from './routes/calendar';
-import { contactRouter } from './routes/contact';
 import { coursesRouter } from './routes/courses';
 import { resultsRouter } from './routes/stubs';
 import { isPublicPageRead, pageCors, pageRouter } from './routes/page';
@@ -132,7 +131,6 @@ app.get(`${BASE}/courses`,       coursesRouter);
 app.get(`${BASE}/results`,       resultsRouter);
 app.get(`${BASE}/pages/:pageKey`, pageRouter);
 app.get(`${BASE}/gallery`,       galleryRouter);
-app.post(`${BASE}/contact`,      contactRouter);
 // Quick file transfer, personal links (spec 1.115): the token is the credential, no tenantId.
 app.get(`${BASE}/file-transfer/:token`,       fileTransferViewRouter);
 app.post(`${BASE}/file-transfer/:token/file`, fileTransferFileRouter);

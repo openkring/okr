@@ -1,8 +1,8 @@
 // apps/functions/src/publicApi/rateLimit.ts
 //
 // Best-effort fixed-window rate limiting for the public, unauthenticated API
-// (M-7 hardening). The /contact route relays email through the provider; without
-// a limit it can be abused as a spam relay or to run up cost. App Check is not
+// (M-7 hardening). A route that relays email through the provider could, without
+// a limit, be abused as a spam relay or to run up cost. App Check is not
 // available on the plain-HTML static sites, so we throttle by client IP (raises
 // the bar against casual abuse) plus a global backstop (bounds total volume even
 // if the per-IP key is spoofed via X-Forwarded-For).
@@ -60,7 +60,7 @@ export function rateLimitRef(bucket: string, key: string): DocumentReference {
 /**
  * Atomically increment a fixed-window counter for `bucket:key`. Returns whether
  * the request is allowed. Fails OPEN (allows the request) on a transient
- * datastore error so a Firestore blip cannot take the contact form fully offline.
+ * datastore error so a Firestore blip cannot take a public route fully offline.
  */
 export async function checkRateLimit(
   bucket: string,
