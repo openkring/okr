@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isProspectFilePath, milestoneFileTag, milestoneKindOfTag, prospectFilePath, prospectFilePathPrefix, safeFileName } from './prospect-file.util';
+import { isProspectFilePath, milestoneTag, milestoneKindOfTag, prospectFilePath, prospectFilePathPrefix, safeFileName } from './prospect-file.util';
 
 describe('prospect file util', () => {
   it('builds the private bucket path', () => {
@@ -14,7 +14,7 @@ describe('prospect file util', () => {
     expect(safeFileName('...')).toBe('file');
   });
   it('maps a milestone kind to a tag and back', () => {
-    expect(milestoneFileTag('website')).toBe('milestone:website');
+    expect(milestoneTag('website')).toBe('milestone:website');
     expect(milestoneKindOfTag('milestone:website')).toBe('website');
     expect(milestoneKindOfTag('')).toBe('');
   });

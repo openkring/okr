@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { NewsletterSubscriptionModel, ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
+import { NewsletterSubscriptionModel, ProspectMilestone, ProspectModel, ProspectStage, PROSPECT_STAGES } from '@okr/shared-models';
 import {
   CRM_EDITABLE_FIELDS, countByStage, isAgentAllowed, isDue, isSourceEditable, isWritableSource, isStageChangeable, prospectStage, stageChangeText,
   CLAIM_MONTHS, canClaim, claimProspect, convertProspect, isClaimExpired, isInPool,
   isVisibleToPartner, releaseClaim, retentionDueDate, revokeConsent,
+  milestonesOf, toggleMilestone, totalEffort, liveTenant,
   agentErrorKind, enrichmentChoice, enrichmentRows, sortByNextStep, newsletterState,
   canDraftNewsletter, newsletterArticleOptions, newsletterMailBlocks, NEWSLETTER_MAX_ARTICLES,
 } from './prospect.util';
@@ -237,7 +238,7 @@ describe('CRM helpers (1.192)', () => {
     expect(CRM_EDITABLE_FIELDS).toEqual([
       'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
       'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
-      'personKey', 'locationKey', 'source',
+      'personKey', 'locationKey', 'source', 'milestones',
     ]);
   });
 });
@@ -363,5 +364,48 @@ describe('newsletter draft (draftNewsletter)', () => {
 
   it('agentErrorKind: a missing newsletter group of the draft', () => {
     expect(agentErrorKind('functions/failed-precondition', 'draftNewsletter', 'no-group')).toBe('no_group');
+  });
+});
+
+describe('milestones (spec 1.209 §4.7)', () => {
+  const ms = (kind: ProspectMilestone['kind'], over: Partial<ProspectMilestone> = {}): ProspectMilestone =>
+    ({ kind, effortDays: 0, tenantId: '', dueDate: '', doneDate: '', ...over });
+
+  it('milestonesOf reads a legacy doc as empty', () => {
+    const p = new ProspectModel('kring');
+    (p as unknown as { milestones?: unknown }).milestones = undefined;
+    expect(milestonesOf(p)).toEqual([]);
+  });
+
+  it('milestonesOf sorts by kind order and dedupes, first wins', () => {
+    const p = new ProspectModel('kring');
+    p.milestones = [ms('live', { effortDays: 1 }), ms('website'), ms('live', { effortDays: 9 })];
+    expect(milestonesOf(p).map((m) => m.kind)).toEqual(['website', 'live']);
+    expect(milestonesOf(p)[1].effortDays).toBe(1);
+  });
+
+  it('toggleMilestone adds an empty entry and removes it again', () => {
+    const added = toggleMilestone([], 'prototype');
+    expect(added).toEqual([ms('prototype')]);
+    expect(toggleMilestone(added, 'prototype')).toEqual([]);
+  });
+
+  it('toggleMilestone keeps delivery order', () => {
+    expect(toggleMilestone([ms('live')], 'website').map((m) => m.kind)).toEqual(['website', 'live']);
+  });
+
+  it('totalEffort sums the days', () => {
+    expect(totalEffort([ms('website', { effortDays: 1.5 }), ms('live', { effortDays: 3 })])).toBe(4.5);
+    expect(totalEffort([])).toBe(0);
+  });
+
+  it('liveTenant needs both tenant and done date', () => {
+    const p = new ProspectModel('kring');
+    p.milestones = [ms('live', { tenantId: 'acme' })];
+    expect(liveTenant(p)).toBeUndefined();
+    p.milestones = [ms('live', { doneDate: '20261201' })];
+    expect(liveTenant(p)).toBeUndefined();
+    p.milestones = [ms('live', { tenantId: 'acme', doneDate: '20261201' })];
+    expect(liveTenant(p)).toEqual({ tenantId: 'acme', doneDate: '20261201' });
   });
 });

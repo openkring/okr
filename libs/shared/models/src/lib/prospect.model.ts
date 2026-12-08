@@ -27,6 +27,23 @@ export const PROSPECT_SOURCE = {
 /** The default list of sources a tenant starts with (category `prospect_source`). Not a whitelist: the rules accept any source except the function-written ones. */
 export const MANUAL_SOURCES: readonly string[] = ['website', 'reference', 'direct', 'manual', 'cold'];
 
+/** Delivery milestone of a lead (spec 1.209 §4.7), in delivery order. */
+export type ProspectMilestoneKind = 'website' | 'prototype' | 'migration' | 'live';
+export const PROSPECT_MILESTONE_KINDS: readonly ProspectMilestoneKind[] = ['website', 'prototype', 'migration', 'live'];
+
+/** One milestone of a prospect, embedded in `ProspectModel.milestones` (at most one per kind). */
+export interface ProspectMilestone {
+  kind: ProspectMilestoneKind;
+  /** Estimated effort in days. */
+  effortDays: number;
+  /** The tenant the milestone is delivered in ('' = not set). Only meaningful for `live`. */
+  tenantId: string;
+  /** StoreDate; '' = not set. */
+  dueDate: string;
+  /** StoreDate; '' = not done yet. */
+  doneDate: string;
+}
+
 /**
  * `prospects/{okey}` — one lead from kring.ch or the `okr` demo signup, in tenant `kring` (C5).
  *
@@ -106,6 +123,8 @@ export class ProspectModel implements OkrModel, NamedModel, SearchableModel, Tag
   public personKey = '';
   /** `LocationModel.okey` of the lead's place, when linked; '' = none. */
   public locationKey = '';
+  /** Delivery milestones (spec 1.209 §4.7). Absent on legacy docs: read through `milestonesOf`. */
+  public milestones: ProspectMilestone[] = [];
 
   constructor(tenantId: string) {
     this.tenants = [tenantId];

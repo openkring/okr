@@ -1,4 +1,4 @@
-import { NewsletterSubscriptionModel, ProspectModel, ProspectStage, ProspectStatus, PROSPECT_STAGES, type TextBlock } from '@okr/shared-models';
+import { NewsletterSubscriptionModel, ProspectMilestone, ProspectMilestoneKind, ProspectModel, ProspectStage, PROSPECT_MILESTONE_KINDS, ProspectStatus, PROSPECT_STAGES, type TextBlock } from '@okr/shared-models';
 import { addDuration, getTodayStr, isAfterOrEqualDate } from '@okr/shared-util-core';
 
 /**
@@ -171,7 +171,7 @@ export const TERMINAL_STATUSES: readonly ProspectStatus[] = ['converted', 'withd
 export const CRM_EDITABLE_FIELDS: readonly string[] = [
   'stage', 'lostReason', 'nextStep', 'nextStepDate', 'website', 'city', 'orgSize', 'enrichedAt',
   'summary', 'summaryAt', 'name', 'notes', 'tags', 'contactName', 'segment', 'index',
-  'personKey', 'locationKey', 'source',
+  'personKey', 'locationKey', 'source', 'milestones',
 ];
 
 /** Effective stage: a stage set by hand wins; a converted legacy doc without `stage` is a customer, any other new. */
@@ -397,4 +397,29 @@ export function newsletterMailBlocks(blocks: readonly AgentNewsletterBlock[], ne
     const title = b.title.trim();
     return { id: newId(), type: 'text', html: `${title ? `<h2>${escapeHtml(title)}</h2>` : ''}${b.html}` };
   });
+}
+
+/** The milestones of a lead in delivery order, one per kind (the first wins). Legacy docs have none. */
+export function milestonesOf(p: ProspectModel): ProspectMilestone[] {
+  const seen = new Map<ProspectMilestoneKind, ProspectMilestone>();
+  for (const m of p.milestones ?? []) if (!seen.has(m.kind)) seen.set(m.kind, m);
+  return PROSPECT_MILESTONE_KINDS.flatMap((k) => seen.get(k) ?? []);
+}
+
+/** Adds an empty milestone of `kind`, or removes it when present. The result is in delivery order. */
+export function toggleMilestone(ms: ProspectMilestone[], kind: ProspectMilestoneKind): ProspectMilestone[] {
+  if (ms.some((m) => m.kind === kind)) return ms.filter((m) => m.kind !== kind);
+  const added: ProspectMilestone = { kind, effortDays: 0, tenantId: '', dueDate: '', doneDate: '' };
+  return PROSPECT_MILESTONE_KINDS.flatMap((k) => (k === kind ? [added] : ms.filter((m) => m.kind === k)));
+}
+
+/** Sum of the effort of the given milestones, in days. */
+export function totalEffort(ms: ProspectMilestone[]): number {
+  return ms.reduce((sum, m) => sum + (m.effortDays || 0), 0);
+}
+
+/** The tenant a lead went live in, once the `live` milestone has both a tenant and a done date. */
+export function liveTenant(p: ProspectModel): { tenantId: string; doneDate: string } | undefined {
+  const live = milestonesOf(p).find((m) => m.kind === 'live');
+  return live && live.tenantId && live.doneDate ? { tenantId: live.tenantId, doneDate: live.doneDate } : undefined;
 }

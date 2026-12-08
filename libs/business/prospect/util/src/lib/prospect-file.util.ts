@@ -2,16 +2,19 @@
  * Pure helpers for the private prospect files (spec 1.209 §4.6).
  */
 
+import { PROSPECT_MILESTONE_KINDS, type ProspectMilestoneKind } from '@okr/shared-models';
+
 /** Tag of a file that belongs to one milestone (`milestone:<kind>`); '' = a general file. */
 export const MILESTONE_TAG_PREFIX = 'milestone:';
 
-export function milestoneFileTag(kind: string): string {
+export function milestoneTag(kind: ProspectMilestoneKind): string {
   return MILESTONE_TAG_PREFIX + kind;
 }
 
 /** The milestone kind of a tag, or '' for a general file. */
-export function milestoneKindOfTag(tag: string): string {
-  return tag.startsWith(MILESTONE_TAG_PREFIX) ? tag.slice(MILESTONE_TAG_PREFIX.length) : '';
+export function milestoneKindOfTag(tag: string): ProspectMilestoneKind | '' {
+  const kind = tag.startsWith(MILESTONE_TAG_PREFIX) ? tag.slice(MILESTONE_TAG_PREFIX.length) : '';
+  return (PROSPECT_MILESTONE_KINDS as readonly string[]).includes(kind) ? (kind as ProspectMilestoneKind) : '';
 }
 
 /**
