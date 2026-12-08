@@ -63,6 +63,7 @@ export function validatorsFor(field: Field): ValidatorFn[] {
 export function defaultFor(field: Field): unknown {
   switch (field.type) {
     case 'checkbox': return field.options ? [] : false;
+    case 'category': return field.display === 'checkboxes' ? [] : '';
     case 'number': return null;
     case 'rating': return null;
     default: return '';

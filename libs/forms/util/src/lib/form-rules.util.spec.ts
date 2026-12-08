@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { CategoryListModel, ConditionOp, DerivedValue, Field, FieldType, FormMapping, VisibilityRule } from '@okr/shared-models';
+import { CategoryField, CategoryListModel, ConditionOp, DerivedValue, Field, FieldType, FormMapping, VisibilityRule } from '@okr/shared-models';
 
 import {
-  conditionalBlockMembers, conditionChoices, conditionOpsFor, conditionValueKind, controllingFieldCandidates, describeRule,
+  categoryChoices, conditionalBlockMembers, conditionChoices, conditionOpsFor, conditionValueKind, controllingFieldCandidates, describeRule,
   derivedKeysSetByMapping, derivedValuesReferencing, errorsUnder, fieldsReferencing, findDerivedRuleIssues, findRuleIssues, hasVisibilityRules,
   previewDerivedValues, removeDerivedReferencesTo, removeReferencesTo,
 } from './form-rules.util';
@@ -468,5 +468,40 @@ describe('hasVisibilityRules (filler help)', () => {
     expect(hasVisibilityRules([f('b', 'text', 1, { visibleIf: { match: 'all', conditions: [] } })])).toBe(false);
     expect(hasVisibilityRules(undefined)).toBe(false);
     expect(hasVisibilityRules([])).toBe(false);
+  });
+});
+
+describe('category choices (spec 1.204)', () => {
+  const gender = { name: 'gender', items: [{ name: 'male' }, { name: 'female' }, { name: 'other' }] } as unknown as CategoryListModel;
+  const subject = {
+    name: 'contact_subject',
+    items: ['Allgemeine Anfrage', 'Kursanmeldung', 'Bootshaus-Projekt', 'Jugendliche', 'Prävention', 'App Support'].map(name => ({ name })),
+  } as unknown as CategoryListModel;
+  const cat = (extra: Record<string, unknown> = {}) => f('a', 'category', 0, { categoryName: 'gender', ...extra }) as CategoryField;
+
+  it('categoryChoices uses the item names as value and label', () => {
+    expect(categoryChoices(cat(), gender)).toEqual([
+      { label: 'male', value: 'male' }, { label: 'female', value: 'female' }, { label: 'other', value: 'other' },
+    ]);
+    expect(categoryChoices(cat(), undefined)).toEqual([]);
+  });
+
+  it('categoryChoices appends «Andere …» only with allowOther', () => {
+    const field = cat({ categoryName: 'contact_subject', allowOther: true });
+    const choices = categoryChoices(field, subject, 'Andere …');
+    expect(choices).toHaveLength(7);
+    expect(choices[6]).toEqual({ label: 'Andere …', value: 'other' });
+    expect(categoryChoices(cat({ categoryName: 'contact_subject' }), subject)).toHaveLength(6);
+  });
+
+  it('conditionChoices adds «Andere …» for a category field with allowOther', () => {
+    const field = cat({ categoryName: 'contact_subject', allowOther: true });
+    expect(conditionChoices(field, [subject], 'Andere').at(-1)).toEqual({ label: 'Andere', value: 'other' });
+  });
+
+  it('conditionOpsFor offers the checkbox ops for a checkboxes display, else the choice ops', () => {
+    expect(conditionOpsFor(cat({ display: 'checkboxes' }))).toEqual(['contains', 'notContains', 'isEmpty', 'isFilled']);
+    expect(conditionOpsFor(cat({ display: 'radio' }))).toEqual(['equals', 'notEquals', 'in', 'notIn']);
+    expect(conditionOpsFor(cat())).toEqual(['equals', 'notEquals', 'in', 'notIn']);
   });
 });

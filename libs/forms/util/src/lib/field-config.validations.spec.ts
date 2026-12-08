@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
-import { Field } from '@okr/shared-models';
+import { CategoryListModel, Field } from '@okr/shared-models';
 import { defaultFromText, fieldConfigValidations, fieldLabelLength } from './field-config.validations';
 
 const base = { id: 'f1', key: 'firstName', label: 'Vorname', required: false, width: 'full' as const, order: 0 };
@@ -169,6 +169,13 @@ describe('fieldConfigValidations', () => {
       expect(fieldConfigValidations(gender, 'applications.default').hasErrors('allowOther')).toBe(true);
       expect(fieldConfigValidations(gender).hasErrors('allowOther')).toBe(false);
       expect(fieldConfigValidations(radio({ key: 'ssnId', allowOther: true })).hasErrors('allowOther')).toBe(true);
+    });
+
+    it('rejects it on a category list that has an item named other (spec 1.204)', () => {
+      const gender = { name: 'gender', items: [{ name: 'male' }, { name: 'other' }] } as unknown as CategoryListModel;
+      const field = { ...base, key: 'k', type: 'category', categoryName: 'gender', allowOther: true } as Field;
+      expect(fieldConfigValidations(field, undefined, [gender]).getErrors('allowOther')).toContain('@forms/feature.field.allow_other_blocked');
+      expect(fieldConfigValidations(field).hasErrors('allowOther')).toBe(false);
     });
 
     it('does not check it when switched off', () => {

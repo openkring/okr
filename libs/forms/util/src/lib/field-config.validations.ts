@@ -1,7 +1,7 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
-import { BaseType, Field, PropertyType } from '@okr/shared-models';
+import { BaseType, CategoryListModel, Field, PropertyType } from '@okr/shared-models';
 import { coerceToPropertyType, isSsnField, stringValidations } from '@okr/shared-util-core';
 
 import { FIELD_KEY_PATTERN, isDisplayField, isModelSelectField } from './field-kind';
@@ -42,9 +42,10 @@ export function defaultFromText(valueType: PropertyType, text: string, current: 
  */
 /**
  * `mappingKey` (optional) is the form's collection mapping: «Andere …» is refused on a typed choice key of it
- * (`gender`); `formDefinitionValidations` checks the same against the whole form.
+ * (`gender`); `formDefinitionValidations` checks the same against the whole form. `categories` (optional) are the
+ * category lists the builder has loaded: «Andere …» is refused on a category field whose list has an item `other`.
  */
-export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: string) => {
+export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: string, categories?: CategoryListModel[]) => {
   omitWhen(model.type === 'divider', () => {
     stringValidations('label', model.label, fieldLabelLength(model), 0, true);
   });
@@ -87,7 +88,8 @@ export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: st
   // «Andere …» (spec §9) only where a closed list of options can take it
   omitWhen((model as { allowOther?: boolean }).allowOther !== true, () => {
     test('allowOther', '@forms/feature.field.allow_other_blocked', () => {
-      enforce(canAllowOther(model, mappingKey)).isTruthy();
+      const list = model.type === 'category' ? categories?.find(c => c.name === model.categoryName) : undefined;
+      enforce(canAllowOther(model, mappingKey, list)).isTruthy();
     });
   });
 

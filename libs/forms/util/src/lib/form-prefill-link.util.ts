@@ -1,4 +1,4 @@
-import { DerivedValue, Field } from '@okr/shared-models';
+import { CategoryListModel, DerivedValue, Field, OTHER_OPTION_VALUE } from '@okr/shared-models';
 import { isPrefillable, isSsnField, parsePrefillValue } from '@okr/shared-util-core';
 
 import { templateChoiceKeys } from './form-field-templates';
@@ -56,11 +56,15 @@ export function isTypedChoiceKey(mappingKey: string | undefined, key: string): b
 }
 
 /**
- * Whether «Andere …» may be switched on (spec §9): a dropdown, a radio or a checkbox with options, that is
+ * Whether «Andere …» may be switched on (spec §9): a dropdown, a radio, a checkbox with options or a category field, that is
  * neither an AHV field (R1) nor an implicit one nor mapped onto a typed model field.
  */
-export function canAllowOther(field: Field, mappingKey: string | undefined): boolean {
+export function canAllowOther(field: Field, mappingKey: string | undefined, category?: CategoryListModel): boolean {
   if (!field || isSsnField(field)) return false;
+  // a category list: unless the key is typed or the list already has an item `other` (it would clash with «Andere …»)
+  if (field.type === 'category') {
+    return !isTypedChoiceKey(mappingKey, field.key) && !(category?.items ?? []).some(item => item.name === OTHER_OPTION_VALUE);
+  }
   const hasOptions = field.type === 'dropdown' || field.type === 'radio' || (field.type === 'checkbox' && (field.options?.length ?? 0) > 0);
   return hasOptions && !isTypedChoiceKey(mappingKey, field.key);
 }

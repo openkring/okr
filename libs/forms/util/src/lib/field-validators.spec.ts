@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FormControl } from '@angular/forms';
-import { CheckboxField, Field, SsnField, TextField } from '@okr/shared-models';
-import { validatorsFor } from './field-validators';
+import { CategoryField, CheckboxField, Field, SsnField, TextField } from '@okr/shared-models';
+import { defaultFor, validatorsFor } from './field-validators';
 
 const base = { id: '1', key: 'consent', label: 'Einwilligung', required: true, width: 'full' as const, order: 1 };
 
@@ -71,5 +71,28 @@ describe('validatorsFor — legacy text field keyed ssnId', () => {
     expect(validate(legacy, '756.1234.5678.98')).toBe(false);
     expect(validate(legacy, '756.')).toBe(false);
     expect(validate({ ...legacy, required: false }, '')).toBe(true);
+  });
+});
+
+describe('validatorsFor — category and country (spec 1.204)', () => {
+  const checkboxes = { ...base, type: 'category', categoryName: 'contact_subject', display: 'checkboxes' } as CategoryField;
+
+  it('a required checkboxes category needs at least one item and defaults to []', () => {
+    expect(defaultFor(checkboxes)).toEqual([]);
+    expect(validate(checkboxes, [])).toBe(false);
+    expect(validate(checkboxes, ['a'])).toBe(true);
+  });
+
+  it('a select or radio category still defaults to an empty string', () => {
+    expect(defaultFor({ ...checkboxes, display: 'radio' } as Field)).toBe('');
+    expect(defaultFor({ ...checkboxes, display: undefined } as Field)).toBe('');
+    expect(validate({ ...checkboxes, display: undefined } as Field, '')).toBe(false);
+  });
+
+  it('a required country behaves like a required text', () => {
+    const country = { ...base, type: 'country' } as Field;
+    expect(defaultFor(country)).toBe('');
+    expect(validate(country, '')).toBe(false);
+    expect(validate(country, 'CH')).toBe(true);
   });
 });

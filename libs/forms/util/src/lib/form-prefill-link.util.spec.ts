@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { Field } from '@okr/shared-models';
+import { CategoryListModel, Field } from '@okr/shared-models';
 
 import {
   buildPrefillQuery, canAllowOther, fieldsBlockingOther, firstEmailField, FORM_MESSAGE_MAX_LENGTH, implicitSsnFields, isTypedChoiceKey,
@@ -118,6 +118,25 @@ describe('isTypedChoiceKey', () => {
   });
 });
 
+describe('canAllowOther for category fields (spec 1.204)', () => {
+  const gender = { name: 'gender', items: [{ name: 'male' }, { name: 'female' }, { name: 'other' }] } as unknown as CategoryListModel;
+  const subject = { name: 'contact_subject', items: [{ name: 'Kursanmeldung' }, { name: 'App Support' }] } as unknown as CategoryListModel;
+
+  it('is false when the list has an item named other', () => {
+    expect(canAllowOther(f('category', 'a', { categoryName: 'gender' }), undefined, gender)).toBe(false);
+  });
+
+  it('is true for a list without that item', () => {
+    expect(canAllowOther(f('category', 'a', { categoryName: 'contact_subject' }), undefined, subject)).toBe(true);
+    expect(canAllowOther(f('category', 'a', { categoryName: 'contact_subject' }), undefined)).toBe(true);
+  });
+
+  it('is false on a typed choice key and for an AHV key', () => {
+    expect(canAllowOther(f('category', 'gender', { categoryName: 'contact_subject' }), 'applications.default', subject)).toBe(false);
+    expect(canAllowOther(f('category', 'ssnId', { categoryName: 'contact_subject' }), undefined, subject)).toBe(false);
+  });
+});
+
 describe('canAllowOther', () => {
   it('is true for dropdown, radio and checkbox with options', () => {
     expect(canAllowOther(f('dropdown', 'a', { options: opts }), undefined)).toBe(true);
@@ -128,7 +147,7 @@ describe('canAllowOther', () => {
   it('is false for a single checkbox, text, category, implicit and display elements', () => {
     expect(canAllowOther(f('checkbox', 'a'), undefined)).toBe(false);
     expect(canAllowOther(f('checkbox', 'a', { options: [] }), undefined)).toBe(false);
-    for (const type of ['text', 'number', 'category', 'implicit', 'label', 'divider'] as const) {
+    for (const type of ['text', 'number', 'implicit', 'label', 'divider'] as const) {
       expect(canAllowOther(f(type, 'a', { options: opts }), undefined)).toBe(false);
     }
   });

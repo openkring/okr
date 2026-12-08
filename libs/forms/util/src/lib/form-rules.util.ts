@@ -1,5 +1,5 @@
 import {
-  CategoryListModel, ConditionOp, DerivedValue, Field, FieldCondition, FieldOption, FormDefinitionModel, FormMapping, OTHER_OPTION_VALUE, VisibilityRule,
+  CategoryField, CategoryListModel, ConditionOp, DerivedValue, Field, FieldCondition, FieldOption, FormDefinitionModel, FormMapping, OTHER_OPTION_VALUE, VisibilityRule,
 } from '@okr/shared-models';
 import { computeDerivedValues, getVisibleFieldIds, isSsnField } from '@okr/shared-util-core';
 
@@ -37,15 +37,29 @@ function optionsOf(field: Field, otherLabel: string = DEFAULT_OTHER_LABEL): { la
   return allowsOther && options.length > 0 ? [...options, { label: otherLabel, value: OTHER_OPTION_VALUE }] : options;
 }
 
+/**
+ * The choices of a category field: the item names of its list as value and label (the caller translates the labels),
+ * plus the reserved «Andere …» choice (`other`) when the field allows it (spec 1.204).
+ */
+export function categoryChoices(
+  field: CategoryField,
+  category: CategoryListModel | undefined,
+  otherLabel: string = DEFAULT_OTHER_LABEL,
+): { label: string; value: string }[] {
+  const choices = (category?.items ?? []).map(item => ({ label: item.name, value: item.name }));
+  return field.allowOther === true ? [...choices, { label: otherLabel, value: OTHER_OPTION_VALUE }] : choices;
+}
+
 /** The operators the editor offers for a controlling field (spec §5); `[]` for display elements, which cannot control. */
 export function conditionOpsFor(field: Field): ConditionOp[] {
   // an AHV number is never compared to a value: a rule would copy the number into the definition
   // (also a legacy text field keyed ssnId)
   if (isSsnField(field)) return [...FILLED_OPS];
   switch (field.type) {
+    case 'category':
+      return field.display === 'checkboxes' ? [...OPTION_CHECKBOX_OPS] : [...CHOICE_OPS];
     case 'dropdown':
     case 'radio':
-    case 'category':
       return [...CHOICE_OPS];
     case 'checkbox':
       return optionsOf(field) ? [...OPTION_CHECKBOX_OPS] : ['isChecked', 'isNotChecked'];
@@ -291,7 +305,7 @@ export function conditionChoices(
   if (!controller) return [];
   if (controller.type === 'category') {
     const list = categories.find(c => c.name === controller.categoryName);
-    return (list?.items ?? []).map(item => ({ label: item.name, value: item.name }));
+    return categoryChoices(controller, list, otherLabel);
   }
   return optionsOf(controller, otherLabel) ?? [];
 }
