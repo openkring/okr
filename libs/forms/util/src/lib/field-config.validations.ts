@@ -1,12 +1,12 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
-import { BaseType, CategoryListModel, Field, PropertyType } from '@okr/shared-models';
+import { BaseType, CategoryListModel, Field, OTHER_OPTION_VALUE, PropertyType } from '@okr/shared-models';
 import { coerceToPropertyType, isSsnField, stringValidations } from '@okr/shared-util-core';
 
 import { FIELD_KEY_PATTERN, isDisplayField, isModelSelectField } from './field-kind';
 import { templateFieldFor } from './form-field-templates';
-import { canAllowOther, typedListRequired } from './form-prefill-link.util';
+import { canAllowOther, isTypedChoiceKey, typedListRequired } from './form-prefill-link.util';
 import { ruleTests } from './form-rules.validations';
 
 /** The cap on `label`: the static text of a label or paragraph element is prose, a field label is a short name. */
@@ -89,8 +89,11 @@ export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: st
 
   // «Andere …» (spec §9) only where a closed list of options can take it
   omitWhen((model as { allowOther?: boolean }).allowOther !== true, () => {
-    test('allowOther', '@forms/feature.field.allow_other_blocked', () => {
-      const list = model.type === 'category' ? categories?.find(c => c.name === model.categoryName) : undefined;
+    const list = model.type === 'category' ? categories?.find(c => c.name === model.categoryName) : undefined;
+    // a list that has an item `other` is a list problem, not a «feste Werte» one: its own message says which
+    const listHasOther = (list?.items ?? []).some(item => item.name === OTHER_OPTION_VALUE);
+    const listIsTheReason = model.type === 'category' && listHasOther && !isSsnField(model) && !isTypedChoiceKey(mappingKey, model.key);
+    test('allowOther', listIsTheReason ? '@forms/feature.field.allow_other_list_blocked' : '@forms/feature.field.allow_other_blocked', () => {
       enforce(canAllowOther(model, mappingKey, list)).isTruthy();
     });
   });

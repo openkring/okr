@@ -186,7 +186,7 @@ describe('fieldConfigValidations', () => {
     it('rejects it on a category list that has an item named other (spec 1.204)', () => {
       const gender = { name: 'gender', items: [{ name: 'male' }, { name: 'other' }] } as unknown as CategoryListModel;
       const field = { ...base, key: 'k', type: 'category', categoryName: 'gender', allowOther: true } as Field;
-      expect(fieldConfigValidations(field, undefined, [gender]).getErrors('allowOther')).toContain('@forms/feature.field.allow_other_blocked');
+      expect(fieldConfigValidations(field, undefined, [gender]).getErrors('allowOther')).toContain('@forms/feature.field.allow_other_list_blocked');
       expect(fieldConfigValidations(field).hasErrors('allowOther')).toBe(false);
     });
 
