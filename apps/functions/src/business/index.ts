@@ -22,6 +22,7 @@ export { listPoolProspects, claimPoolProspect, releasePoolProspect } from './poo
 export { listProspects, claimProspect, releaseProspect, revokeProspect } from './prospect';
 export { submitTicket, listTickets, commentTicket, classifyTicket, triageTicket } from './ticket';
 export { submitSupportTicket, listSupportTickets, commentSupportTicket } from './ticket-client';
+export { prospectUserHistory } from './user-history';
 import { createProspect } from './prospect';
 import { addSystemComment } from './prospect-timeline';
 

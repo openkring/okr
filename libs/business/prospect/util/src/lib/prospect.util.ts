@@ -430,3 +430,13 @@ export function milestoneKindLabel(i18n: Pick<ProspectI18n, 'milestone_kind_webs
   return { website: i18n.milestone_kind_website, prototype: i18n.milestone_kind_prototype,
     migration: i18n.milestone_kind_migration, live: i18n.milestone_kind_live }[kind]();
 }
+
+/** What `prospectUserHistory` returns for the CRM chart: users per month plus the go-live markers. */
+export interface UserHistory {
+  /** yyyyMM, ascending. */
+  months: string[];
+  /** Total users of all tenants per month, same length as `months`. */
+  totals: number[];
+  /** Tenants that went live, with the month of the `live` milestone (yyyyMM). */
+  live: { tenantId: string; month: string; name: string; logoUrl: string }[];
+}

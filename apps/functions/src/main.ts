@@ -433,6 +433,8 @@ export { listPoolProspects, claimPoolProspect, releasePoolProspect } from './bus
 // the admin-only classify/triage), and the partner-side proxy every installation ships.
 export { submitTicket, listTickets, commentTicket, classifyTicket, triageTicket } from './business';
 export { submitSupportTicket, listSupportTickets, commentSupportTicket } from './business';
+// CRM chart: total users per month + go-live markers (platform-tenant admins only)
+export { prospectUserHistory } from './business';
 
 // diary UI (Teilprojekt 3): weather for an entry written in the app
 export { fetchDiaryWeather } from './diary/fetch-diary-weather';
