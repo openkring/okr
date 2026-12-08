@@ -175,5 +175,13 @@
     "billBooking": "Cette écriture appartient à une facture fournisseur et ne se modifie pas ici. Supprime-la si la facture doit redevenir un brouillon.",
     "depreciationBooking": "Cette écriture fait partie des amortissements et ne se modifie pas ici. Supprime-la et comptabilise à nouveau les amortissements de l’année.",
     "billHasPayments": "La facture fournisseur de cette écriture a déjà des paiements. Retire d'abord les paiements, puis tu peux supprimer l'écriture."
+  },
+  "donorReceipt": {
+    "title": "Attestation de don",
+    "explanation": "Ici, tu peux télécharger ton attestation pour les cotisations de membre et les dons versés au GSS. Pour l’année en cours, tu obtiens à tout moment une attestation provisoire avec l’état intermédiaire – elle sert uniquement à ton information. L’attestation définitive d’une année est disponible dès le 1er janvier de l’année suivante. Seule celle-ci peut être utilisée pour ta déclaration d’impôts.",
+    "provisional": "Attestation provisoire",
+    "download": "Télécharger l’attestation",
+    "noAddress": "Pour l’attestation, nous avons besoin de ton adresse postale. Saisis-la dans ton profil sous Adresses.",
+    "failed": "L’attestation n’a pas pu être créée. Réessaie plus tard."
   }
 }

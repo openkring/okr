@@ -85,3 +85,37 @@ export function provisionalNote(year: number, now: Date): string {
   const view = convertDateFormatToString(todayStoreDateZurich(now), DateFormat.StoreDate, DateFormat.ViewDate, false);
   return `Zwischenstand per ${view}`;
 }
+
+/** One downloadable receipt shown to the donor: a year of one `generateDocument` action. */
+export interface DonorReceiptEntry {
+  actionId: string;
+  year: number;
+  totalRappen: number;
+  provisional: boolean;
+}
+
+/** Outcome of a receipt download, as the host shows it. */
+export type DonorReceiptDownloadResult = 'ok' | 'no-address' | 'failed';
+
+/** Stable key of an entry ('<actionId>.<year>'), used to mark the entry being downloaded. */
+export function donorReceiptKey(entry: Pick<DonorReceiptEntry, 'actionId' | 'year'>): string {
+  return `${entry.actionId}.${entry.year}`;
+}
+
+/** Turns the per-action summaries into one list, newest year first (ties keep action order). */
+export function toDonorReceiptEntries(summaries: { actionId: string; years: DonorReceiptYear[] }[]): DonorReceiptEntry[] {
+  return summaries
+    .flatMap(({ actionId, years }) => years.map((y) => ({ actionId, year: y.year, totalRappen: y.totalRappen, provisional: y.provisional })))
+    .sort((a, b) => b.year - a.year);
+}
+
+/**
+ * Maps a failed `getDonorReceipt` call to the download result: only a missing postal address
+ * (`failed-precondition` with details `{ reason: 'no-address' }`) is something the donor can fix;
+ * everything else (no person, not found, permission, network) is 'failed'.
+ */
+export function donorReceiptErrorResult(error: unknown): Exclude<DonorReceiptDownloadResult, 'ok'> {
+  const details = (error as { details?: unknown } | null | undefined)?.details;
+  const reason = (details as { reason?: unknown } | null | undefined)?.reason;
+  return reason === 'no-address' ? 'no-address' : 'failed';
+}

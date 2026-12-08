@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as utilCore from '@okr/shared-util-core';
 import { AvatarInfo, BookingLineModel, BookingModel } from '@okr/shared-models';
 import { ReceiptPayment } from './booking-action.util';
-import { collectAllReceiptPayments, currentYearZurich, provisionalNote, summarizeDonorYears, todayStoreDateZurich } from './donor-receipt.util';
+import { collectAllReceiptPayments, currentYearZurich, donorReceiptErrorResult, donorReceiptKey, provisionalNote, summarizeDonorYears, toDonorReceiptEntries, todayStoreDateZurich } from './donor-receipt.util';
 
 // See booking-action.util.spec.ts: the util-core barrel pulls in @angular/common.
 vi.mock('@okr/shared-util-core', async () => {
@@ -83,5 +83,40 @@ describe('provisionalNote', () => {
   it('is set for the current year only', () => {
     expect(provisionalNote(2026, now)).toBe('Zwischenstand per 08.12.2026');
     expect(provisionalNote(2025, now)).toBe('');
+  });
+});
+
+describe('donorReceiptKey', () => {
+  it('joins action id and year', () => {
+    expect(donorReceiptKey({ actionId: 'gss-spende-receipt', year: 2025 })).toBe('gss-spende-receipt.2025');
+  });
+});
+
+describe('toDonorReceiptEntries', () => {
+  it('flattens the summaries and sorts newest year first', () => {
+    const entries = toDonorReceiptEntries([
+      { actionId: 'a', years: [{ year: 2024, totalRappen: 100, provisional: false }, { year: 2026, totalRappen: 50, provisional: true }] },
+      { actionId: 'b', years: [{ year: 2025, totalRappen: 200, provisional: false }] },
+    ]);
+    expect(entries.map((e) => `${e.actionId}.${e.year}`)).toEqual(['a.2026', 'b.2025', 'a.2024']);
+    expect(entries[0]).toEqual({ actionId: 'a', year: 2026, totalRappen: 50, provisional: true });
+  });
+  it('returns [] for no summaries', () => {
+    expect(toDonorReceiptEntries([])).toEqual([]);
+  });
+});
+
+describe('donorReceiptErrorResult', () => {
+  it('maps a missing address to no-address', () => {
+    expect(donorReceiptErrorResult({ code: 'functions/failed-precondition', details: { reason: 'no-address' } })).toBe('no-address');
+  });
+  it('maps a missing person to failed', () => {
+    expect(donorReceiptErrorResult({ code: 'functions/failed-precondition', details: { reason: 'no-person' } })).toBe('failed');
+  });
+  it('maps anything else to failed', () => {
+    expect(donorReceiptErrorResult({ code: 'functions/not-found' })).toBe('failed');
+    expect(donorReceiptErrorResult(new Error('network'))).toBe('failed');
+    expect(donorReceiptErrorResult(undefined)).toBe('failed');
+    expect(donorReceiptErrorResult(null)).toBe('failed');
   });
 });

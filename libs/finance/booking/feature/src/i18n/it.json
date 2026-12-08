@@ -175,5 +175,13 @@
     "billBooking": "Questa registrazione appartiene a una fattura del fornitore e non si modifica qui. Eliminala se la fattura deve tornare una bozza.",
     "depreciationBooking": "Questa registrazione fa parte degli ammortamenti e non si modifica qui. Eliminala e registra di nuovo gli ammortamenti dell’anno.",
     "billHasPayments": "La fattura del fornitore di questa registrazione ha già dei pagamenti. Rimuovi prima i pagamenti, poi puoi eliminare la registrazione."
+  },
+  "donorReceipt": {
+    "title": "Attestato di donazione",
+    "explanation": "Qui puoi scaricare il tuo attestato per le quote sociali e le donazioni al GSS. Per l’anno in corso ricevi in qualsiasi momento un attestato provvisorio con la situazione intermedia – è solo a titolo informativo. L’attestato definitivo di un anno è disponibile dal 1° gennaio dell’anno successivo. Solo questo puoi usarlo per la tua dichiarazione d’imposta.",
+    "provisional": "Attestato provvisorio",
+    "download": "Scarica attestato",
+    "noAddress": "Per l’attestato ci serve il tuo indirizzo postale. Inseriscilo nel tuo profilo alla voce Indirizzi.",
+    "failed": "Non è stato possibile creare l’attestato. Riprova più tardi."
   }
 }

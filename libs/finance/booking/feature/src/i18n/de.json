@@ -175,5 +175,13 @@
     "billBooking": "Diese Buchung gehört zu einer Lieferantenrechnung und wird nicht hier bearbeitet. Lösche sie, wenn die Rechnung wieder ein Entwurf werden soll.",
     "depreciationBooking": "Diese Buchung gehört zum Abschreibungslauf und wird nicht hier bearbeitet. Lösche sie und buche die Abschreibungen des Jahres neu.",
     "billHasPayments": "Die Lieferantenrechnung dieser Buchung hat schon Zahlungen. Entferne zuerst die Zahlungen, dann kannst du die Buchung löschen."
+  },
+  "donorReceipt": {
+    "title": "Gönnerbestätigung",
+    "explanation": "Hier kannst du deine Bestätigung über Mitgliederbeiträge und Spenden an den GSS herunterladen. Für das laufende Jahr bekommst du jederzeit eine vorläufige Bestätigung mit dem Zwischenstand – sie ist nur zu deiner Information. Die definitive Bestätigung für ein Jahr gibt es ab dem 1. Januar des Folgejahres. Nur sie kannst du für deine Steuererklärung verwenden.",
+    "provisional": "Vorläufige Bestätigung",
+    "download": "Bestätigung herunterladen",
+    "noAddress": "Für die Bestätigung brauchen wir deine Postadresse. Bitte erfasse sie in deinem Profil unter Adressen.",
+    "failed": "Die Bestätigung konnte nicht erstellt werden. Versuche es später nochmals."
   }
 }

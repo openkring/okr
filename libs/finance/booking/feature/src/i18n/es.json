@@ -175,5 +175,13 @@
     "billBooking": "Este asiento pertenece a una factura de proveedor y no se edita aquí. Elimínalo si la factura debe volver a ser un borrador.",
     "depreciationBooking": "Este asiento pertenece a las amortizaciones y no se edita aquí. Elimínalo y vuelve a contabilizar las amortizaciones del año.",
     "billHasPayments": "La factura de proveedor de este asiento ya tiene pagos. Quita primero los pagos y después podrás eliminar el asiento."
+  },
+  "donorReceipt": {
+    "title": "Certificado de donación",
+    "explanation": "Aquí puedes descargar tu certificado de cuotas de socio y donaciones al GSS. Para el año en curso obtienes en cualquier momento un certificado provisional con el saldo actual: es solo para tu información. El certificado definitivo de un año está disponible a partir del 1 de enero del año siguiente. Solo ese puedes usarlo para tu declaración de impuestos.",
+    "provisional": "Certificado provisional",
+    "download": "Descargar certificado",
+    "noAddress": "Para el certificado necesitamos tu dirección postal. Añádela en tu perfil, en Direcciones.",
+    "failed": "No se ha podido crear el certificado. Vuelve a intentarlo más tarde."
   }
 }

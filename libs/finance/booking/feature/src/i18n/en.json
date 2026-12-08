@@ -175,5 +175,13 @@
     "billBooking": "This booking belongs to a supplier bill and is not edited here. Delete it if the bill should become a draft again.",
     "depreciationBooking": "This booking belongs to the depreciation run and is not edited here. Delete it and book the year’s depreciation again.",
     "billHasPayments": "The supplier bill of this booking already has payments. Remove the payments first, then you can delete the booking."
+  },
+  "donorReceipt": {
+    "title": "Donation receipt",
+    "explanation": "Here you can download your receipt for membership fees and donations to the GSS. For the current year you can get a provisional receipt with the interim total at any time – it is for your information only. The final receipt for a year is available from 1 January of the following year. Only the final receipt can be used for your tax return.",
+    "provisional": "Provisional receipt",
+    "download": "Download receipt",
+    "noAddress": "We need your postal address for the receipt. Please add it in your profile under Addresses.",
+    "failed": "The receipt could not be created. Please try again later."
   }
 }
