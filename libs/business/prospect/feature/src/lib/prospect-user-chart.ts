@@ -7,12 +7,7 @@ import { SIZE_MD } from '@okr/shared-constants';
 import { Spinner } from '@okr/shared-ui';
 
 import { ProspectService } from '@okr/business-prospect-data-access';
-import { ProspectI18n, UserHistory } from '@okr/business-prospect-util';
-
-/** yyyyMM → MM.yyyy */
-function formatMonth(month: string): string {
-  return month.length === 6 ? `${month.slice(4, 6)}.${month.slice(0, 4)}` : month;
-}
+import { formatChartMonth, liveMarks, liveSymbol, liveTooltip, ProspectI18n, UserHistory } from '@okr/business-prospect-util';
 
 /** The text colour of the theme; echarts draws on a canvas and cannot read CSS variables. */
 function themeColor(name: string, fallback: string): string {
@@ -92,6 +87,7 @@ export class ProspectUserChart {
   }
 
   private async load(): Promise<void> {
+    this.error.set(false);
     try {
       this.history.set(await this.prospectService.userHistory());
     } catch {
@@ -106,26 +102,21 @@ export class ProspectUserChart {
     const i18n = this.i18n();
     const text = themeColor('--ion-text-color', '#666666');
     const color = themeColor('--ion-color-primary', '#3880ff');
-    const months = h.months.map(formatMonth);
-    const marks = h.live
-      .map(l => ({ l, index: h.months.indexOf(l.month) }))
-      .filter(m => m.index >= 0)
-      .map(({ l, index }) => ({
-        name: l.name,
-        coord: [index, h.totals[index]],
-        symbol: l.logoUrl ? `image://${l.logoUrl}` : 'pin',
-        symbolSize: 28,
-      }));
+    const months = h.months.map(formatChartMonth);
+    const live = liveMarks(h);
+    const marks = live.map(({ live: l, index }) => ({
+      name: l.name,
+      coord: [index, h.totals[index]],
+      symbol: liveSymbol(l.logoUrl),
+      symbolSize: 28,
+    }));
     return {
       grid: { left: 8, right: 16, top: 40, bottom: 8, containLabel: true },
       tooltip: {
         trigger: 'item',
         formatter: (p: unknown) => {
-          const param = p as { componentType: string; name: string; dataIndex: number };
-          if (param.componentType === 'markPoint') {
-            const live = h.live.filter(l => l.name === param.name)[0];
-            return `${param.name}<br/>${i18n.chart_live()}: ${live ? formatMonth(live.month) : ''}`;
-          }
+          const param = p as { componentType: string; dataIndex: number };
+          if (param.componentType === 'markPoint') return liveTooltip(live, param.dataIndex, i18n.chart_live());
           return `${months[param.dataIndex]}<br/>${i18n.chart_users()}: ${h.totals[param.dataIndex]}`;
         },
       },
