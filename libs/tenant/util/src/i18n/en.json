@@ -149,6 +149,9 @@
     "business": {
       "label": "Partner channel"
     },
+    "crm": {
+      "label": "Prospects"
+    },
     "meeting": {
       "label": "Meetings & minutes"
     },

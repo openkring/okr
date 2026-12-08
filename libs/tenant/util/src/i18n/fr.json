@@ -149,6 +149,9 @@
     "business": {
       "label": "Canal partenaires"
     },
+    "crm": {
+      "label": "Prospects"
+    },
     "meeting": {
       "label": "Séances & procès-verbaux"
     },

@@ -3336,7 +3336,7 @@ const chess: FeatureBlock = {
  */
 /**
  * `libs/business/*` — the self-hosting **partner channel** (spec 1.25): the partner registry,
- * metering ingest + commission ledger, the shared prospect pool, and the 3LS escalation queue.
+ * metering ingest + commission ledger, and the 3LS escalation queue (the prospect pool is the `crm` block since spec 1.209).
  *
  * **One block for the whole container, not one per subdomain** (owner ruling 2026-08-08, and the
  * same rule `finance` follows). The three subdomains are one commercial decision — bkaiser either
@@ -3349,8 +3349,8 @@ const chess: FeatureBlock = {
  * collections below are covered by the retention/audit pass, which is exactly what an
  * unregistered domain would silently escape.
  *
- * `collections` lists all five the channel owns. `prospects` and `meteringRecords` carry a lead's
- * contact details and a contact-of-record respectively; `tickets` carries the classifier's uid and
+ * `collections` lists the four the channel owns (`prospects` moved to `crm`). `meteringRecords` carries a
+ * contact-of-record; `tickets` carries the classifier's uid and
  * a partner's redacted free text (C4 §6.1). All three are personal data with a retention duty —
  * 24 months for the prospects (C5 §7) and for the escalation queue (C4 §6.1, `LOG_24M`), which is
  * exactly what an unregistered domain would silently escape.
@@ -3361,16 +3361,36 @@ const business: FeatureBlock = {
   label: '@tenant/util.feature.business.label',
   icon: 'org',
   defaultAvailability: 'internal',
-  dependsOn: ['subject'],   // a partner IS an Org (C1 §3); the registry references it by `orgKey`
-  collections: ['partners', 'meteringRecords', 'commissionEntries', 'prospects', 'tickets'],
+  dependsOn: ['subject', 'crm'],   // a partner IS an Org (C1 §3); the registry references it by `orgKey`; `crm` keeps the lead pool (spec 1.209 §4.10)
+  collections: ['partners', 'meteringRecords', 'commissionEntries', 'tickets'],
   menu: [
     // Top-level, not nested: `kring` has no back-office parent menu to hang this under, and the
     // only tenant that ever renders it is `kring` itself.
     { key: 'partner-all', name: 'partner-all', url: '/partner/all/partner-context', action: 'navigate', roleNeeded: 'admin', icon: 'org', label: '@business/partner/util.plural' },
     { key: 'metering-all', name: 'metering-all', url: '/metering', action: 'navigate', roleNeeded: 'admin', icon: 'chart', label: '@business/metering/util.records.plural' },
-    { key: 'prospect-all', name: 'prospect-all', url: '/prospect', action: 'navigate', roleNeeded: 'admin', icon: 'target', label: '@business/prospect/util.plural' },
     // `ticket-all` (the escalation queue, under `aoc-menu`) left the catalogue with spec 1.101
     // phase 5: Eskalationen is a card on the AOC hub (Betrieb, kring), which links /ticket/all.
+  ],
+};
+
+/**
+ * `libs/business/prospect/*` — the CRM: leads and their sales pipeline (spec 1.192, 1.209 §4.10). Own block so a
+ * tenant can run its own lead list without the partner channel; opt-in (`beta`). The platform-only parts
+ * (claim/partner, agent actions, Versand, newsletter line, milestone tenant select, user chart) show only in
+ * the platform tenant (`isPlatform` in `ProspectStore`). `business` depends on `crm`, so `kring` keeps everything.
+ *
+ * `prospects` carries a lead's contact details and has a 24-month retention duty (C5 §7).
+ */
+const crm: FeatureBlock = {
+  id: 'crm',
+  bundle: 'special',
+  label: '@tenant/util.feature.crm.label',
+  icon: 'target',
+  defaultAvailability: 'beta',
+  dependsOn: ['subject'],
+  collections: ['prospects'],
+  menu: [
+    { key: 'prospect-all', name: 'prospect-all', url: '/prospect', action: 'navigate', roleNeeded: 'admin', icon: 'target', label: '@business/prospect/util.plural' },
   ],
 };
 
@@ -3806,5 +3826,5 @@ export const FEATURE_BLOCKS: FeatureBlock[] = [
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,
   chat, video, socialFeed, forms,
-  business, alias, weather, energy,
+  crm, business, alias, weather, energy,
 ];

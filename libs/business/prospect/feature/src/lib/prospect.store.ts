@@ -19,7 +19,7 @@ import {
 import { PartnerService } from '@okr/business-partner-data-access';
 import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
 import {
-  AgentDraft, AgentErrorKind, PROSPECT_SOURCE_CATEGORY, PROSPECT_STAGE_CATEGORY, buildSourceCategory, buildStageCategory, sourceLabelsOf, sourceOptions, stageLabelsOf, stageOptions, AgentNewsletterBlock, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
+  AgentDraft, AgentErrorKind, PLATFORM_TENANT, PROSPECT_SOURCE_CATEGORY, PROSPECT_STAGE_CATEGORY, buildSourceCategory, buildStageCategory, sourceLabelsOf, sourceOptions, stageLabelsOf, stageOptions, AgentNewsletterBlock, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
   isInPool, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
 } from '@okr/business-prospect-util';
 import { articlesToInsert } from '@okr/cms-section-util';
@@ -107,6 +107,8 @@ export const ProspectStore = signalStore(
     isProspectLoading: computed(() => state.prospectResource.isLoading()),
     newsletterState: computed(() => newsletterState(state.subscriptionsResource.value() ?? [])),
     currentUser: computed(() => state.appStore.currentUser()),
+    /** true in the platform tenant, where claim/partner, agent actions, Versand and the user chart show (spec 1.209 §4.10) */
+    isPlatform: computed(() => state.appStore.tenantId() === PLATFORM_TENANT),
     /** the six stages in the tenant's order, with icon, colour and hidden flag (code defaults without a category) */
     stageOptionList: computed(() => {
       const cat = state.appStore.tryGetCategory(PROSPECT_STAGE_CATEGORY);
@@ -365,6 +367,7 @@ export const ProspectStore = signalStore(
             currentUser: currentUser(),
             allTags: store.appStore.getTags('prospect'),
             readOnly,
+            isPlatform: store.isPlatform(),
           },
         });
         await modal.present();

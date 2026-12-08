@@ -1733,6 +1733,26 @@ const hearingQuiz: BlockRoutes = {
 };
 
 /**
+ * The CRM (spec 1.192 / 1.209 §4.10): the lead list and its detail page. Split off `business` so a tenant can
+ * run its own leads; `business` depends on `crm`, so the platform keeps the routes. No `:contextMenuName`: the
+ * list-level actions are toolbar buttons. The detail view is a page: a lead is worked over weeks and linked
+ * to by URL.
+ */
+const crm: BlockRoutes = {
+  id: 'crm',
+  routes: (): Route[] => [
+    {
+      path: 'prospect',
+      canActivate: [isAdminGuard()],
+      children: [
+        { path: '', pathMatch: 'full', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/business-prospect-feature').then(m => m.ProspectList) },
+        { path: ':prospectKey', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/business-prospect-feature').then(m => m.ProspectPage) },
+      ],
+    },
+  ],
+};
+
+/**
  * The partner channel (spec 1.25 / C3 §5). `isAdminGuard` because the registry carries each
  * partner's contractual status and the `serviceUid` their installation reports with — an
  * operator-grade screen, not a member-facing one. Every app, `kring-app` included, gets these
@@ -1754,18 +1774,6 @@ const business: BlockRoutes = {
       path: 'metering',
       canActivate: [isAdminGuard()],
       loadComponent: () => import('@okr/business-metering-feature').then(m => m.MeteringList),
-    },
-    // The lead pool (spec 1.30 / C5) and its sales pipeline (spec 1.192). Same block, not a second
-    // one: it is the same back office, and a partner reaches the pool through callables rather than
-    // through any route here. No `:contextMenuName` either — the one list-level action (a new lead)
-    // is a toolbar button. The detail view is a page: a lead is worked over weeks and linked to by URL.
-    {
-      path: 'prospect',
-      canActivate: [isAdminGuard()],
-      children: [
-        { path: '', pathMatch: 'full', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/business-prospect-feature').then(m => m.ProspectList) },
-        { path: ':prospectKey', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/business-prospect-feature').then(m => m.ProspectPage) },
-      ],
     },
     // The 3LS escalation queue (spec 1.29 / C4). Still the same block: it is the same back office,
     // and a partner reaches the queue through callables rather than through any route here.
@@ -2088,5 +2096,5 @@ export const FEATURE_ROUTES: BlockRoutes[] = [
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,
   chat, video, socialFeed, forms,
-  business, alias, weather, energy,
+  crm, business, alias, weather, energy,
 ];

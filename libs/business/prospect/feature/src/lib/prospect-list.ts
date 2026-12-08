@@ -63,9 +63,11 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
             <ion-button (click)="store.editCategory('prospect_source')" [title]="store.i18n.as_edit_sources()" [attr.aria-label]="store.i18n.as_edit_sources()">
               <ion-icon slot="icon-only" src="{{ 'globe' | svgIcon }}" />
             </ion-button>
-            <ion-button (click)="store.draftNewsletter()" [title]="store.i18n.as_draft_newsletter()" [attr.aria-label]="store.i18n.as_draft_newsletter()">
-              <ion-icon slot="icon-only" src="{{ 'sparkles' | svgIcon }}" />
-            </ion-button>
+            @if(store.isPlatform()) {
+              <ion-button (click)="store.draftNewsletter()" [title]="store.i18n.as_draft_newsletter()" [attr.aria-label]="store.i18n.as_draft_newsletter()">
+                <ion-icon slot="icon-only" src="{{ 'sparkles' | svgIcon }}" />
+              </ion-button>
+            }
             <ion-button (click)="store.add()" [title]="store.i18n.add()">
               <ion-icon slot="icon-only" src="{{ 'add' | svgIcon }}" />
             </ion-button>
@@ -86,9 +88,11 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
             {{ stage.label }} ({{ store.stageCounts()[stage.key] }})
           </ion-chip>
         }
-        <ion-chip [outline]="stageFilter() !== 'withdrawn'" color="medium" (click)="setStageFilter('withdrawn')">
-          {{ store.i18n.filter_withdrawn() }}
-        </ion-chip>
+        @if(store.isPlatform()) {
+          <ion-chip [outline]="stageFilter() !== 'withdrawn'" color="medium" (click)="setStageFilter('withdrawn')">
+            {{ store.i18n.filter_withdrawn() }}
+          </ion-chip>
+        }
       </div>
       <div class="chips">
         <ion-chip [outline]="segmentFilter() !== 'all'" color="secondary" (click)="store.setSegmentFilter('all')">
@@ -108,7 +112,9 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
             <ion-col size="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.header_segment() }}</strong></ion-label></ion-col>
             <ion-col size="3" size-md="2"><ion-label><strong>{{ store.i18n.header_stage() }}</strong></ion-label></ion-col>
             <ion-col size="4" size-md="3"><ion-label><strong>{{ store.i18n.header_next_step() }}</strong></ion-label></ion-col>
-            <ion-col size="1" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.header_partner() }}</strong></ion-label></ion-col>
+            @if(store.isPlatform()) {
+              <ion-col size="1" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.header_partner() }}</strong></ion-label></ion-col>
+            }
           </ion-row>
         </ion-grid>
       </ion-toolbar>
@@ -140,7 +146,9 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
                   @if(prospect.nextStepDate) { <br /><small>{{ prospect.nextStepDate | prettyDate }}</small> }
                 </ion-label>
               </ion-col>
-              <ion-col size="1" class="ion-hide-md-down"><ion-label><small>{{ store.partnerName(prospect.claimedByPartnerKey) }}</small></ion-label></ion-col>
+              @if(store.isPlatform()) {
+                <ion-col size="1" class="ion-hide-md-down"><ion-label><small>{{ store.partnerName(prospect.claimedByPartnerKey) }}</small></ion-label></ion-col>
+              }
             </ion-row>
           }
         </ion-grid>
@@ -205,11 +213,14 @@ export class ProspectList {
         options.buttons.push(createActionSheetButton('prospect.stage', this.store.i18n.as_stage(), this.imgixBaseUrl, 'flag'));
       }
       options.buttons.push(createActionSheetButton('prospect.nextStep', this.store.i18n.as_next_step(), this.imgixBaseUrl, 'alarm'));
-      options.buttons.push(createActionSheetDivider());
-      options.buttons.push(createActionSheetButton('prospect.summarize', this.store.i18n.as_summarize(), this.imgixBaseUrl, 'sparkles'));
-      options.buttons.push(createActionSheetButton('prospect.followUp', this.store.i18n.as_follow_up(), this.imgixBaseUrl, 'mail'));
-      options.buttons.push(createActionSheetButton('prospect.newsletter', this.store.i18n.as_newsletter(), this.imgixBaseUrl, 'mail'));
-      options.buttons.push(createActionSheetButton('prospect.website', this.store.i18n.as_website(), this.imgixBaseUrl, 'globe'));
+      // agent actions and Versand need the platform's newsletter flows and quota
+      if (this.store.isPlatform()) {
+        options.buttons.push(createActionSheetDivider());
+        options.buttons.push(createActionSheetButton('prospect.summarize', this.store.i18n.as_summarize(), this.imgixBaseUrl, 'sparkles'));
+        options.buttons.push(createActionSheetButton('prospect.followUp', this.store.i18n.as_follow_up(), this.imgixBaseUrl, 'mail'));
+        options.buttons.push(createActionSheetButton('prospect.newsletter', this.store.i18n.as_newsletter(), this.imgixBaseUrl, 'mail'));
+        options.buttons.push(createActionSheetButton('prospect.website', this.store.i18n.as_website(), this.imgixBaseUrl, 'globe'));
+      }
       options.buttons.push(createActionSheetDivider());
       options.buttons.push(createActionSheetButton('prospect.edit', this.store.i18n.as_edit(), this.imgixBaseUrl, 'edit'));
     }

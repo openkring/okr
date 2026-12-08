@@ -16,6 +16,9 @@ import { addDuration, getTodayStr, isAfterOrEqualDate } from '@okr/shared-util-c
  */
 
 /** The D7 protection window (C5 §3). */
+/** The platform tenant: only there the claim/partner, agent, Versand and chart parts of the CRM show (spec 1.209 §4.10). Same value as `PLATFORM_TENANT` in `apps/functions/src/business/shared.ts`. */
+export const PLATFORM_TENANT = 'kring';
+
 export const CLAIM_MONTHS = 3;
 
 /** Retention of an unconverted lead, in months — the existing `APPLICATION_RECORD` tier (§7). */

@@ -64,7 +64,9 @@ import { ProspectStore } from './prospect.store';
               <ion-chip color="primary">{{ stageLabel() }}</ion-chip>
             }
             @if(p.city) { <p>{{ store.i18n.form_location() }}: {{ p.city }}</p> }
-            <p>{{ store.i18n.page_newsletter() }}: {{ newsletterLabel() }}</p>
+            @if(store.isPlatform()) {
+              <p>{{ store.i18n.page_newsletter() }}: {{ newsletterLabel() }}</p>
+            }
             @if(p.contactName) {
               <p>{{ store.i18n.form_contact_name() }}:
                 @if(p.personKey) {
@@ -88,18 +90,20 @@ import { ProspectStore } from './prospect.store';
                   <ion-icon slot="start" src="{{ 'flag' | svgIcon }}" />{{ store.i18n.as_stage() }}
                 </ion-button>
               }
-              <ion-button size="small" fill="outline" (click)="store.summarize(p)">
-                <ion-icon slot="start" src="{{ 'sparkles' | svgIcon }}" />{{ store.i18n.as_summarize() }}
-              </ion-button>
-              <ion-button size="small" fill="outline" (click)="store.draftFollowUp(p)">
-                <ion-icon slot="start" src="{{ 'mail' | svgIcon }}" />{{ store.i18n.as_follow_up() }}
-              </ion-button>
-              <ion-button size="small" fill="outline" (click)="store.inviteToNewsletter(p)">
-                <ion-icon slot="start" src="{{ 'mail' | svgIcon }}" />{{ store.i18n.as_newsletter() }}
-              </ion-button>
-              <ion-button size="small" fill="outline" (click)="store.enrichFromWebsite(p)">
-                <ion-icon slot="start" src="{{ 'globe' | svgIcon }}" />{{ store.i18n.as_website() }}
-              </ion-button>
+              @if(store.isPlatform()) {
+                <ion-button size="small" fill="outline" (click)="store.summarize(p)">
+                  <ion-icon slot="start" src="{{ 'sparkles' | svgIcon }}" />{{ store.i18n.as_summarize() }}
+                </ion-button>
+                <ion-button size="small" fill="outline" (click)="store.draftFollowUp(p)">
+                  <ion-icon slot="start" src="{{ 'mail' | svgIcon }}" />{{ store.i18n.as_follow_up() }}
+                </ion-button>
+                <ion-button size="small" fill="outline" (click)="store.inviteToNewsletter(p)">
+                  <ion-icon slot="start" src="{{ 'mail' | svgIcon }}" />{{ store.i18n.as_newsletter() }}
+                </ion-button>
+                <ion-button size="small" fill="outline" (click)="store.enrichFromWebsite(p)">
+                  <ion-icon slot="start" src="{{ 'globe' | svgIcon }}" />{{ store.i18n.as_website() }}
+                </ion-button>
+              }
             </div>
           }
         </ion-card>

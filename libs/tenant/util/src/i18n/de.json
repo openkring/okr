@@ -149,6 +149,9 @@
     "business": {
       "label": "Partnerkanal"
     },
+    "crm": {
+      "label": "Interessenten"
+    },
     "meeting": {
       "label": "Sitzungen & Protokolle"
     },

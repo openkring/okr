@@ -149,6 +149,9 @@
     "business": {
       "label": "Canal de socios"
     },
+    "crm": {
+      "label": "Clientes potenciales"
+    },
     "meeting": {
       "label": "Reuniones y actas"
     },
