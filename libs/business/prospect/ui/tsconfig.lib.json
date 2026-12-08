@@ -19,7 +19,6 @@
   "references": [
     { "path": "../util/tsconfig.lib.json" },
     { "path": "../../../shared/constants/tsconfig.lib.json" },
-    { "path": "../../../shared/i18n/tsconfig.lib.json" },
     { "path": "../../../shared/models/tsconfig.lib.json" },
     { "path": "../../../shared/ui/tsconfig.lib.json" },
     { "path": "../../../shared/util-angular/tsconfig.lib.json" },

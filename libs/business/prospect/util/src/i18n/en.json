@@ -39,7 +39,7 @@
     "notify": "Please tell this partner at once that contact must stop. They are responsible for their own copy:"
   },
   "stage": {
-    "new": "New",
+    "new": "Idea",
     "contacted": "Contacted",
     "demo": "Demo",
     "trial": "Trial",
@@ -88,19 +88,25 @@
     "website_helper": "Starts with http:// or https://",
     "city": "City",
     "org_size": "Size",
-    "notes": "Notes"
+    "notes": "Notes",
+    "location": "Place",
+    "attachments": "Documents"
   },
   "segment": {
     "club": "Club",
     "alumni": "Alumni",
     "steg": "Condominium",
     "coop": "Cooperative",
-    "kmu": "SME"
+    "kmu": "SME",
+    "foundation": "Foundation"
   },
   "source": {
     "manual": "Entered by hand",
     "cold": "Cold outreach",
-    "self_signup": "Signed up on their own"
+    "self_signup": "Signed up on their own",
+    "website": "Website",
+    "reference": "Referral",
+    "direct": "Direct inquiry"
   },
   "changeConfirmation": {
     "cancel": "Discard",

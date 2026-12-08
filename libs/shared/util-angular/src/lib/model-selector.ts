@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 
-import { AvatarInfo, GroupModel, OrgModel, PersonModel, ResponsibilityModel } from '@okr/shared-models';
+import { AvatarInfo, GroupModel, LocationModel, OrgModel, PersonModel, ResponsibilityModel } from '@okr/shared-models';
 
 /**
  * Narrows who the person picker offers. Both are opt-in: without them the picker behaves as before.
@@ -23,6 +23,12 @@ export type PersonSelectOptions = {
   showGroupSelect?: boolean;
 };
 
+/** What the location picker hands back (mirrors `LocationSelectResult` in `@okr/shared-feature`). */
+export type LocationPick =
+  | { kind: 'predefined'; location: LocationModel }
+  | { kind: 'custom'; label: string }
+  | { kind: 'current'; latitude: number; longitude: number };
+
 /**
  * The model pickers a ui-layer form may open. The pickers themselves are feature-layer modals
  * (`ModelSelectService` in `@okr/shared-feature`); ui libs must not import them directly
@@ -34,6 +40,7 @@ export interface ModelSelector {
   /** Multi-select person picker (checkboxes, select-all, group filter); undefined when cancelled. */
   selectPersons(selectedTag?: string, options?: PersonSelectOptions): Promise<PersonModel[] | undefined>;
   selectPersonAvatar(selectedTag?: string, label?: string, allowCustom?: boolean, membersFirst?: boolean, options?: PersonSelectOptions): Promise<AvatarInfo | undefined>;
+  selectLocation(type?: string, showMap?: boolean, allowCustom?: boolean, allowCurrent?: boolean): Promise<LocationPick | undefined>;
   selectOrg(selectedTag?: string): Promise<OrgModel | undefined>;
   selectGroup(selectedTag?: string): Promise<GroupModel | undefined>;
   selectResponsibility(): Promise<ResponsibilityModel | undefined>;

@@ -39,7 +39,7 @@
     "notify": "Merci d'informer immédiatement ce partenaire que tout contact doit cesser. Il répond lui-même de sa propre copie :"
   },
   "stage": {
-    "new": "Nouveau",
+    "new": "Idée",
     "contacted": "Contacté",
     "demo": "Démo",
     "trial": "Essai",
@@ -88,19 +88,25 @@
     "website_helper": "Commence par http:// ou https://",
     "city": "Localité",
     "org_size": "Taille",
-    "notes": "Notes"
+    "notes": "Notes",
+    "location": "Lieu",
+    "attachments": "Documents"
   },
   "segment": {
     "club": "Association",
     "alumni": "Alumni",
     "steg": "Propriété par étages",
     "coop": "Coopérative",
-    "kmu": "PME"
+    "kmu": "PME",
+    "foundation": "Fondation"
   },
   "source": {
     "manual": "Saisi à la main",
     "cold": "Prospection à froid",
-    "self_signup": "Inscrit de lui-même"
+    "self_signup": "Inscrit de lui-même",
+    "website": "Site web",
+    "reference": "Recommandation",
+    "direct": "Demande directe"
   },
   "changeConfirmation": {
     "cancel": "Annuler",

@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input } from '@angular/core';
 import {
-  IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonChip, IonContent, IonIcon, IonNote,
+  IonAccordionGroup, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonChip, IonContent, IonIcon, IonNote,
 } from '@ionic/angular';
 
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
@@ -8,6 +8,7 @@ import { EmptyList, Header, Spinner } from '@okr/shared-ui';
 import { hasRole } from '@okr/shared-util-core';
 
 import { CommentsCard } from '@okr/comment-feature';
+import { DocumentsAccordion } from '@okr/content-document-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
 import { isAgentAllowed, isDue, isStageChangeable, prospectStage } from '@okr/business-prospect-util';
 
@@ -29,8 +30,8 @@ import { ProspectStore } from './prospect.store';
   standalone: true,
   imports: [
     SvgIconPipe, PrettyDatePipe,
-    Header, Spinner, EmptyList, CommentsCard, AddressesAccordion,
-    IonContent, IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonChip, IonButton, IonIcon, IonNote,
+    Header, Spinner, EmptyList, CommentsCard, AddressesAccordion, DocumentsAccordion,
+    IonContent, IonAccordionGroup, IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonChip, IonButton, IonIcon, IonNote,
   ],
   providers: [ProspectStore],
   styles: [`
@@ -62,8 +63,17 @@ import { ProspectStore } from './prospect.store';
             } @else {
               <ion-chip color="primary">{{ stageLabel() }}</ion-chip>
             }
+            @if(p.city) { <p>{{ store.i18n.form_location() }}: {{ p.city }}</p> }
             <p>{{ store.i18n.page_newsletter() }}: {{ newsletterLabel() }}</p>
-            @if(p.contactName) { <p>{{ store.i18n.form_contact_name() }}: {{ p.contactName }}</p> }
+            @if(p.contactName) {
+              <p>{{ store.i18n.form_contact_name() }}:
+                @if(p.personKey) {
+                  <a href="javascript:void(0)" (click)="store.openPerson(p.personKey)">{{ p.contactName }}</a>
+                } @else {
+                  {{ p.contactName }}
+                }
+              </p>
+            }
             @if(p.website) {
               <p>{{ store.i18n.page_website() }}: <a [href]="p.website" target="_blank" rel="noopener noreferrer">{{ p.website }}</a></p>
             }
@@ -96,6 +106,14 @@ import { ProspectStore } from './prospect.store';
 
         <okr-addresses-accordion [parentKey]="parentKey()" [readOnly]="!isLive()" [priv]="priv()"
           [label]="store.i18n.page_contact()" />
+
+        <ion-card>
+          <ion-card-content class="ion-no-padding">
+            <ion-accordion-group>
+              <okr-documents-accordion [parentKey]="parentKey()" [readOnly]="true" />
+            </ion-accordion-group>
+          </ion-card-content>
+        </ion-card>
 
         <ion-card>
           <ion-card-header>

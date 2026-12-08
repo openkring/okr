@@ -39,7 +39,7 @@
     "notify": "Bitte diesen Partner umgehend informieren, dass der Kontakt einzustellen ist. Für die eigene Kopie ist der Partner selbst verantwortlich:"
   },
   "stage": {
-    "new": "Neu",
+    "new": "Idee",
     "contacted": "Kontaktiert",
     "demo": "Demo",
     "trial": "Trial",
@@ -88,19 +88,25 @@
     "website_helper": "Beginnt mit http:// oder https://",
     "city": "Ort",
     "org_size": "Grösse",
-    "notes": "Notizen"
+    "notes": "Notizen",
+    "location": "Ort",
+    "attachments": "Dokumente"
   },
   "segment": {
     "club": "Verein",
     "alumni": "Alumni",
     "steg": "Stockwerkeigentum",
     "coop": "Genossenschaft",
-    "kmu": "KMU"
+    "kmu": "KMU",
+    "foundation": "Stiftung"
   },
   "source": {
     "manual": "Von Hand erfasst",
     "cold": "Kaltakquise",
-    "self_signup": "Selbst angemeldet"
+    "self_signup": "Selbst angemeldet",
+    "website": "Website",
+    "reference": "Referenz",
+    "direct": "Direktanfrage"
   },
   "changeConfirmation": {
     "cancel": "Verwerfen",

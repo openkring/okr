@@ -282,7 +282,7 @@ export class AgentResultModal implements OnInit {
     if (field !== 'segment' || !value) return value;
     const labels: Record<string, string> = {
       club: this.i18n.segment_club(), alumni: this.i18n.segment_alumni(), steg: this.i18n.segment_steg(),
-      coop: this.i18n.segment_coop(), kmu: this.i18n.segment_kmu(),
+      coop: this.i18n.segment_coop(), kmu: this.i18n.segment_kmu(), foundation: this.i18n.segment_foundation(),
     };
     return labels[value] ?? value;
   }

@@ -1,24 +1,24 @@
-import { Component, computed, effect, input, model, output } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
 import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { PartnerSegment, PROSPECT_SOURCE, PROSPECT_STAGES, ProspectModel, ProspectStage, RoleName, UserModel } from '@okr/shared-models';
+import { MANUAL_SOURCES, PARTNER_SEGMENTS, PROSPECT_SOURCE, PROSPECT_STAGES, ProspectModel, ProspectStage, RoleName, UserModel } from '@okr/shared-models';
 import {
   Chips, DateInput, DateInputI18n, ErrorNote, StringSelect, StringSelectI18n, TextareaInput, TextareaInputI18n,
   TextInput, TextInputI18n,
 } from '@okr/shared-ui';
-import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
+import { MODEL_SELECTOR, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 
-import { ProspectI18n, prospectStage, prospectValidations } from '@okr/business-prospect-util';
+import { isSourceEditable, ProspectI18n, prospectStage, prospectValidations } from '@okr/business-prospect-util';
 
 /**
  * The editable half of a prospect (spec 1.192 §5).
  *
  * Not here on purpose: contact details (addresses, edited on the prospect page), `status` and the
  * claim fields (written by the claim callables), and `enrichedAt`/`summary`/`summaryAt` (written by
- * the agent). `customer` is not selectable — it is set by the conversion function, never by hand.
+ * the agent). `customer` is selectable: «Kunde» can be set by hand, and a converted lead shows it too.
  */
 @Component({
   selector: 'okr-prospect-form',
@@ -27,7 +27,7 @@ import { ProspectI18n, prospectStage, prospectValidations } from '@okr/business-
     ErrorNote, TextInput, TextareaInput, DateInput, StringSelect, Chips,
     IonGrid, IonRow, IonCol, IonCard, IonCardContent,
   ],
-  styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
+  styles: [`@media (width <= 600px) { ion-card { margin: 5px;} } .pick { cursor: pointer; }`],
   template: `
     @if (showForm()) {
       <form novalidate>
@@ -49,12 +49,14 @@ import { ProspectI18n, prospectStage, prospectValidations } from '@okr/business-
               </ion-row>
               <ion-row>
                 <ion-col size="12" size-md="6">
-                  <okr-text-input [i18n]="contactNameI18n()" [value]="contactName()"
-                    (valueChange)="onFieldChange('contactName', $event)" [maxLength]="nameLength" [readOnly]="isReadOnly()" />
+                  <!-- a picked person sets personKey + contactName; a typed name only contactName -->
+                  <div class="pick" (click)="selectPerson()">
+                    <okr-text-input [i18n]="contactNameI18n()" [value]="contactName()" [maxLength]="nameLength" [readOnly]="true" />
+                  </div>
                   <okr-error-note [errors]="contactNameErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
-                  @if (isSourceEditable()) {
+                  @if (sourceEditable()) {
                     <okr-string-select [i18n]="sourceI18n()" [stringList]="sourceValues" [labels]="sourceLabels()"
                       [selectedString]="source()" (selectedStringChange)="onFieldChange('source', $event)"
                       [readOnly]="isReadOnly()" />
@@ -66,14 +68,9 @@ import { ProspectI18n, prospectStage, prospectValidations } from '@okr/business-
               </ion-row>
               <ion-row>
                 <ion-col size="12" size-md="6">
-                  @if (isStageEditable()) {
-                    <okr-string-select [i18n]="stageI18n()" [stringList]="stageValues" [labels]="stageLabels()"
-                      [selectedString]="stage()" (selectedStringChange)="onFieldChange('stage', $event)"
-                      [readOnly]="isReadOnly()" />
-                  } @else {
-                    <!-- converted: the stage is derived from the conversion, not editable -->
-                    <okr-text-input [i18n]="stageTextI18n()" [value]="stageText()" [readOnly]="true" />
-                  }
+                  <okr-string-select [i18n]="stageI18n()" [stringList]="stageValues" [labels]="stageLabels()"
+                    [selectedString]="stage()" (selectedStringChange)="onFieldChange('stage', $event)"
+                    [readOnly]="isReadOnly()" />
                 </ion-col>
                 @if (stage() === 'lost') {
                   <ion-col size="12" size-md="6">
@@ -102,8 +99,10 @@ import { ProspectI18n, prospectStage, prospectValidations } from '@okr/business-
                   <okr-error-note [errors]="websiteErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="3">
-                  <okr-text-input [i18n]="cityI18n()" [value]="city()" (valueChange)="onFieldChange('city', $event)"
-                    [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                  <!-- a picked location sets locationKey + city; a typed place only city -->
+                  <div class="pick" (click)="selectLocation()">
+                    <okr-text-input [i18n]="cityI18n()" [value]="city()" [maxLength]="shortNameLength" [readOnly]="true" />
+                  </div>
                   <okr-error-note [errors]="cityErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="3">
@@ -136,10 +135,11 @@ export class ProspectForm {
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   protected readonly urlLength = URL_LENGTH;
 
-  protected readonly segmentValues: PartnerSegment[] = ['club', 'alumni', 'steg', 'coop', 'kmu'];
-  /** `customer` is set by the conversion, never picked. */
-  protected readonly stageValues: string[] = PROSPECT_STAGES.filter((s) => s !== 'customer');
-  protected readonly sourceValues: string[] = [PROSPECT_SOURCE.manual, PROSPECT_SOURCE.cold];
+  private readonly modelSelectService = inject(MODEL_SELECTOR);
+
+  protected readonly segmentValues: string[] = [...PARTNER_SEGMENTS];
+  protected readonly stageValues: string[] = [...PROSPECT_STAGES];
+  protected readonly sourceValues: string[] = [...MANUAL_SOURCES];
 
   // inputs
   public readonly i18n = input.required<ProspectI18n>();
@@ -149,6 +149,8 @@ export class ProspectForm {
   public readonly tenantId = input.required<string>();
   public readonly readOnly = input(true);
   public readonly showForm = input(true);
+  /** true in the platform tenant, where the platform-only parts of the CRM show */
+  public readonly isPlatform = input(false);
 
   // outputs
   public readonly dirty = output<boolean>();
@@ -197,19 +199,18 @@ export class ProspectForm {
   protected readonly tags = computed(() => this.formData()?.tags ?? DEFAULT_TAGS);
 
   /** A new prospect or one entered by hand may change its source; a function-written one is shown only. */
-  protected readonly isSourceEditable = computed(() => this.sourceValues.includes(this.source()) || this.source() === '');
-  protected readonly isStageEditable = computed(() => this.stage() !== 'customer');
+  protected readonly sourceEditable = computed(() => isSourceEditable(this.source()));
 
   protected readonly segmentLabels = computed(() => this.segmentValues.map((s) => this.segmentLabel(s)));
   protected readonly stageLabels = computed(() => this.stageValues.map((s) => this.stageLabel(s)));
   protected readonly sourceLabels = computed(() => this.sourceValues.map((s) => this.sourceLabel(s)));
-  protected readonly stageText = computed(() => this.stageLabel(this.stage()));
   protected readonly sourceText = computed(() => this.sourceLabel(this.source()));
 
   protected segmentLabel(value: string): string {
     const i = this.i18n();
     const map: Record<string, () => string> = {
       club: i.segment_club, alumni: i.segment_alumni, steg: i.segment_steg, coop: i.segment_coop, kmu: i.segment_kmu,
+      foundation: i.segment_foundation,
     };
     return map[value]?.() ?? value;
   }
@@ -228,6 +229,8 @@ export class ProspectForm {
     const map: Record<string, () => string> = {
       [PROSPECT_SOURCE.manual]: i.source_manual, [PROSPECT_SOURCE.cold]: i.source_cold,
       [PROSPECT_SOURCE.selfSignup]: i.source_self_signup,
+      [PROSPECT_SOURCE.website]: i.source_website, [PROSPECT_SOURCE.reference]: i.source_reference,
+      [PROSPECT_SOURCE.direct]: i.source_direct,
     };
     return map[value]?.() ?? value;   // an unknown origin (e.g. `kring.ch`) is shown as stored
   }
@@ -241,15 +244,14 @@ export class ProspectForm {
   protected lostReasonI18n = computed(() => this.text('lostReason', this.i18n().form_lost_reason(), this.i18n().form_lost_reason_helper()));
   protected nextStepI18n = computed(() => this.text('nextStep', this.i18n().form_next_step()));
   protected websiteI18n = computed(() => this.text('website', this.i18n().form_website(), this.i18n().form_website_helper()));
-  protected cityI18n = computed(() => this.text('city', this.i18n().form_city()));
+  protected cityI18n = computed(() => this.text('city', this.i18n().form_location()));
   protected orgSizeI18n = computed(() => this.text('orgSize', this.i18n().form_org_size()));
 
   protected segmentI18n = computed(() => ({ name: 'segment', label: this.i18n().form_segment() } as StringSelectI18n));
   protected sourceI18n = computed(() => ({ name: 'source', label: this.i18n().form_source() } as StringSelectI18n));
   protected stageI18n = computed(() => ({ name: 'stage', label: this.i18n().form_stage() } as StringSelectI18n));
-  /** the read-only text-input variants of source and stage need a TextInputI18n */
+  /** the read-only text-input variant of source needs a TextInputI18n */
   protected sourceTextI18n = computed(() => this.text('source', this.i18n().form_source()));
-  protected stageTextI18n = computed(() => this.text('stage', this.i18n().form_stage()));
 
   protected nextStepDateI18n = computed(() => ({
     name: 'nextStepDate',
@@ -262,6 +264,33 @@ export class ProspectForm {
     label: this.i18n().form_notes(),
     placeholder: '',
   } as TextareaInputI18n));
+
+  /** Person picker: a predefined person fills personKey + contactName, a custom one only the name. */
+  protected async selectPerson(): Promise<void> {
+    if (this.isReadOnly()) return;
+    const avatar = await this.modelSelectService.selectPersonAvatar('', this.i18n().form_contact_name(), true);
+    if (!avatar) return;
+    const predefined = avatar.modelType === 'person' && !!avatar.key;
+    this.dirty.emit(true);
+    this.formData.update((vm) => ({
+      ...vm,
+      personKey: predefined ? avatar.key : '',
+      contactName: predefined ? `${avatar.name1} ${avatar.name2}`.trim() : (avatar.label || `${avatar.name1} ${avatar.name2}`.trim()),
+    }));
+  }
+
+  /** Location picker: a predefined location fills locationKey + city, a custom one only the city. */
+  protected async selectLocation(): Promise<void> {
+    if (this.isReadOnly()) return;
+    const result = await this.modelSelectService.selectLocation('', true, true);
+    if (result?.kind === 'predefined') {
+      this.dirty.emit(true);
+      this.formData.update((vm) => ({ ...vm, locationKey: result.location.okey, city: result.location.name }));
+    } else if (result?.kind === 'custom') {
+      this.dirty.emit(true);
+      this.formData.update((vm) => ({ ...vm, locationKey: '', city: result.label }));
+    }
+  }
 
   protected onFieldChange(fieldName: string, fieldValue: string | string[]): void {
     this.dirty.emit(true);

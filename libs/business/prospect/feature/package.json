@@ -21,6 +21,8 @@
     "@ngrx/signals": "*",
     "@okr/business-prospect-ui": "*",
     "@okr/comment-feature": "*",
+    "@okr/content-document-feature": "*",
+    "@okr/shared-constants": "*",
     "@okr/content-pdf-template-feature": "*",
     "@okr/shared-pipes": "*",
     "@okr/subject-address-data-access": "*",

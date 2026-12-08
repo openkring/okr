@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { IonContent, ModalController } from '@ionic/angular';
+import { IonAccordionGroup, IonContent, ModalController } from '@ionic/angular';
 
 import { DEFAULT_TAGS } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
@@ -8,9 +8,9 @@ import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
+import { DocumentsAccordion } from '@okr/content-document-feature';
 import { PROSPECT_I18N_KEYS, ProspectI18n } from '@okr/business-prospect-util';
-
-import { ProspectForm } from './prospect.form';
+import { ProspectForm } from '@okr/business-prospect-ui';
 
 /**
  * Edit (or create) a prospect. Returns the edited model via `dismiss(model, 'confirm')`; the
@@ -19,7 +19,7 @@ import { ProspectForm } from './prospect.form';
 @Component({
   selector: 'okr-prospect-edit-modal',
   standalone: true,
-  imports: [Header, ChangeConfirmation, ProspectForm, IonContent],
+  imports: [Header, ChangeConfirmation, ProspectForm, DocumentsAccordion, IonAccordionGroup, IonContent],
   template: `
     <okr-header [i18n]="{ title: headerTitle() }" [isModal]="true" />
     @if (showConfirmation()) {
@@ -35,17 +35,24 @@ import { ProspectForm } from './prospect.form';
           [tenantId]="tenantId()"
           [allTags]="allTags()"
           [showForm]="showForm()"
+          [isPlatform]="isPlatform()"
           [readOnly]="isReadOnly()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
         />
+      }
+      <!-- attachments: only once the prospect exists, they hang off its okey -->
+      @if (prospect().okey) {
+        <ion-accordion-group>
+          <okr-documents-accordion [parentKey]="'prospect.' + prospect().okey" [readOnly]="isReadOnly()" />
+        </ion-accordion-group>
       }
     </ion-content>
   `,
 })
 export class ProspectEditModal {
   private readonly modalController = inject(ModalController);
-  // direct inject, no store: the store opens this modal, importing it back would be circular
+  // direct inject, no store: the store dynamically imports this modal, importing it back would be circular
   protected readonly i18n = inject(I18nService).translateAll(PROSPECT_I18N_KEYS) as ProspectI18n;
 
   public readonly prospect = input.required<ProspectModel>();
@@ -53,6 +60,7 @@ export class ProspectEditModal {
   public readonly tenantId = input.required<string>();
   public readonly allTags = input(DEFAULT_TAGS);
   public readonly readOnly = input(false);
+  public readonly isPlatform = input(false);
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
   protected formDirty = signal(false);

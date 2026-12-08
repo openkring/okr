@@ -160,6 +160,7 @@ export const ProspectStore = signalStore(
         case 'steg':   return store.i18n.segment_steg();
         case 'coop':   return store.i18n.segment_coop();
         case 'kmu':    return store.i18n.segment_kmu();
+        case 'foundation': return store.i18n.segment_foundation();
         default:       return store.i18n.segment_club();
       }
     },
@@ -279,7 +280,7 @@ export const ProspectStore = signalStore(
 
     const openAgentSheet = async (componentProps: Record<string, unknown>) => {
       // dynamic: the modal lib is only needed when a sheet opens (and keeps the store ↔ modal edge one-way)
-      const { AgentResultModal } = await import('@okr/business-prospect-ui');
+      const { AgentResultModal } = await import('./agent-result.modal');
       const modal = await store.modalController.create({ component: AgentResultModal, componentProps });
       await modal.present();
       return modal.onWillDismiss();
@@ -322,7 +323,7 @@ export const ProspectStore = signalStore(
        * `preset` opens the form with some fields already changed (e.g. stage `lost`, which needs a reason).
        */
       async edit(p: ProspectModel, readOnly = false, preset: Partial<ProspectModel> = {}): Promise<void> {
-        const { ProspectEditModal } = await import('@okr/business-prospect-ui');
+        const { ProspectEditModal } = await import('./prospect-edit.modal');
         const modal = await store.modalController.create({
           component: ProspectEditModal,
           componentProps: {
@@ -370,6 +371,14 @@ export const ProspectStore = signalStore(
         // navigates to the one below -> seed the history so that it returns to the prospect list,
         // not to '/' (the dashboard).
         const url = `/prospect/${p.okey}`;
+        store.appNavigationService.resetLinkHistory(store.router.url);
+        store.appNavigationService.pushLink(url);
+        await navigateByUrl(store.router, url);
+      },
+
+      /** The contact person's page; seeds the history like `openPage` so «back» returns to this prospect. */
+      async openPerson(personKey: string): Promise<void> {
+        const url = `/person/${personKey}`;
         store.appNavigationService.resetLinkHistory(store.router.url);
         store.appNavigationService.pushLink(url);
         await navigateByUrl(store.router, url);

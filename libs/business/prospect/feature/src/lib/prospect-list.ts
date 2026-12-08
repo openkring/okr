@@ -4,7 +4,7 @@ import {
   IonLabel, IonMenuButton, IonRow, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
-import { PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage } from '@okr/shared-models';
+import { PARTNER_SEGMENTS, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage } from '@okr/shared-models';
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AlertService, createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
@@ -14,7 +14,7 @@ import { isAgentAllowed, isDue, isStageChangeable, prospectStage } from '@okr/bu
 
 import { ProspectState, ProspectStore } from './prospect.store';
 
-const SEGMENTS: PartnerSegment[] = ['club', 'alumni', 'steg', 'coop', 'kmu'];
+const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
 
 /**
  * The prospect pipeline (spec 1.192 §5.5) on top of the lead pool (C5), bkaiser-side in tenant `kring`.

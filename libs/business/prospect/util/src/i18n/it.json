@@ -39,7 +39,7 @@
     "notify": "Informare subito questo partner che il contatto deve cessare. Della propria copia risponde il partner stesso:"
   },
   "stage": {
-    "new": "Nuovo",
+    "new": "Idea",
     "contacted": "Contattato",
     "demo": "Demo",
     "trial": "Prova",
@@ -88,19 +88,25 @@
     "website_helper": "Inizia con http:// o https://",
     "city": "Località",
     "org_size": "Dimensione",
-    "notes": "Note"
+    "notes": "Note",
+    "location": "Luogo",
+    "attachments": "Documenti"
   },
   "segment": {
     "club": "Associazione",
     "alumni": "Alumni",
     "steg": "Proprietà per piani",
     "coop": "Cooperativa",
-    "kmu": "PMI"
+    "kmu": "PMI",
+    "foundation": "Fondazione"
   },
   "source": {
     "manual": "Inserito a mano",
     "cold": "Contatto a freddo",
-    "self_signup": "Iscritto da solo"
+    "self_signup": "Iscritto da solo",
+    "website": "Sito web",
+    "reference": "Segnalazione",
+    "direct": "Richiesta diretta"
   },
   "changeConfirmation": {
     "cancel": "Scarta",
