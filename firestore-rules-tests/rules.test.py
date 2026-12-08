@@ -4123,8 +4123,9 @@ def test_prospect_admin_cannot_update_claim_fields():
     return (not _pp("pCrm", {"claimedByPartnerKey": "pr1"}, D)
             and not _pp("pCrm", {"convertedTenantId": "tX"}, D)
             and not _pp("pCrm", {"consentAt": "20261201"}, D))
-def test_prospect_admin_cannot_set_stage_customer():
-    return not _pp("pCrm", {"stage": "customer"}, D)
+def test_prospect_admin_update_stage_customer_allowed():
+    # spec 1.209 §4.2: «Kunde» may be set by hand on update; create still refuses it (see the create test below)
+    return _pp("pCrm", {"stage": "customer"}, D)
 def test_prospect_admin_updates_converted_prospect_note():
     return _pp("pConv", {"nextStep": "Onboarding-Call"}, D)
 def test_prospect_member_cannot_update():
