@@ -38,6 +38,7 @@ export * from './lib/trip-stats-section';
 export * from './lib/trip-stats-section.store';
 export * from './lib/toc-section';
 export * from './lib/testimonial-section';
+export * from './lib/imagemap-section';
 export * from './lib/timeline-section';
 export * from './lib/counter-section';
 export * from './lib/contact-section';

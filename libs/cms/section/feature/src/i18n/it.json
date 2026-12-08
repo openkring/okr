@@ -2223,6 +2223,10 @@
     "uhu-library": {
       "label": "Biblioteca di aiuto (UHU)",
       "description": "Guide e video dalla biblioteca di aiuto di «Users help users», come schede"
+    },
+    "imagemap": {
+      "label": "Immagine cliccabile",
+      "description": "Un’immagine con aree cliccabili — per esempio una planimetria, una pianta o una panoramica come pagina d’ingresso."
     }
   },
   "sankey": {
@@ -3180,5 +3184,147 @@
       "helper": "Al massimo vengono mostrati tanti contributi."
     },
     "off": "La biblioteca di aiuto non è attivata in questa app, quindi la sezione resta vuota per tutti."
+  },
+  "imagemap": {
+    "label": "Immagine cliccabile",
+    "areasLabel": "Aree cliccabili",
+    "hintDefault": "Passa sopra l’immagine o tocca un’area.",
+    "back": "Torna all’immagine",
+    "download": "Scarica",
+    "zoomed": "Vista ingrandita",
+    "error": {
+      "duplicateLabel": "Un’altra area ha già questo nome.",
+      "duplicateKey": "Un’altra colonna ha già questa chiave.",
+      "invalidCoords": "L’area non è interamente nell’immagine o è troppo piccola.",
+      "browseUrl": "L’indirizzo deve iniziare con https://.",
+      "navigateUrl": "Una pagina dell’app inizia con / (per esempio /public/contatto)."
+    },
+    "editor": {
+      "tool": {
+        "label": "Strumento",
+        "select": "Seleziona e sposta",
+        "point": "Posiziona un punto",
+        "rect": "Disegna un rettangolo",
+        "circle": "Disegna un cerchio",
+        "polygon": "Disegna un poligono"
+      },
+      "delete": "Elimina area",
+      "canvas": {
+        "empty": "Scegli prima un’immagine a destra. Poi potrai disegnarci sopra delle aree.",
+        "hint": "Scegli uno strumento in alto e disegna sull’immagine. Le frecce spostano l’area scelta, Esc annulla la selezione.",
+        "polygon": "Clicca una volta per ogni angolo. Fai doppio clic per chiudere il poligono, Esc per annullare."
+      },
+      "area": {
+        "default": "Area"
+      },
+      "panel": {
+        "label": "Impostazioni",
+        "area": "Area",
+        "back": "Torna alla sezione",
+        "errors": "Ancora da correggere:",
+        "image": "Immagine",
+        "reaction": "Reazione a un clic",
+        "markers": "Aspetto delle aree",
+        "columns": "Colonne della tabella"
+      },
+      "label": {
+        "label": "Nome",
+        "helper": "Appare passando sopra e nella tabella."
+      },
+      "icon": {
+        "label": "Simbolo",
+        "choose": "Scegli simbolo",
+        "default": "Usa il simbolo standard"
+      },
+      "action": {
+        "label": "Al clic",
+        "none": "Solo evidenziare",
+        "navigate": "Apri una pagina dell’app",
+        "browse": "Apri un sito web",
+        "download": "Scarica un file",
+        "zoom": "Ingrandisci l’immagine"
+      },
+      "url": {
+        "label": "Destinazione",
+        "navigate": "Percorso di una pagina dell’app, per esempio /public/contatto.",
+        "browse": "Indirizzo completo, per esempio https://example.org.",
+        "download": "Un file dei documenti o un indirizzo completo.",
+        "zoom": "Lascia vuoto per ingrandire l’immagine di reazione."
+      },
+      "areaImage": {
+        "label": "Immagine per quest’area"
+      },
+      "caption": {
+        "label": "Testo per quest’area"
+      },
+      "values": {
+        "label": "Valori nella tabella"
+      },
+      "panelType": {
+        "label": "Cosa appare accanto all’immagine",
+        "none": "Niente — solo l’immagine",
+        "table": "Una tabella",
+        "image": "Una seconda immagine",
+        "detail": "Immagine e testo"
+      },
+      "layout": {
+        "label": "Disposizione",
+        "side": "Accanto all’immagine",
+        "replace": "Al posto dell’immagine",
+        "below": "Sotto l’immagine"
+      },
+      "imageWidth": {
+        "label": "Larghezza dell’immagine (%)"
+      },
+      "rowClick": {
+        "label": "Clic su una riga",
+        "select": "Evidenzia l’area",
+        "action": "Come un clic sull’area"
+      },
+      "initial": {
+        "label": "Prima di una scelta",
+        "hint": "Mostra un suggerimento",
+        "image": "Mostra un’immagine iniziale",
+        "first": "Mostra la prima area"
+      },
+      "hint": {
+        "label": "Suggerimento"
+      },
+      "visibility": {
+        "label": "Aree visibili",
+        "always": "Sempre",
+        "markers": "Come contorni sottili",
+        "hover": "Solo passandoci sopra"
+      },
+      "markerSize": {
+        "label": "Dimensione dei punti"
+      },
+      "markerColor": {
+        "label": "Colore dei punti"
+      },
+      "showLabels": {
+        "label": "Mostra i nomi accanto ai punti"
+      },
+      "highlightColor": {
+        "label": "Colore dell’evidenziazione"
+      },
+      "highlightOpacity": {
+        "label": "Opacità dell’evidenziazione"
+      },
+      "column": {
+        "add": "Aggiungi colonna",
+        "key": "Chiave",
+        "label": "Intestazione",
+        "type": "Contenuto",
+        "advanced": "Nascondi sul telefono",
+        "remove": "Rimuovi colonna"
+      },
+      "columnType": {
+        "text": "Testo",
+        "number": "Numero",
+        "link": "Link",
+        "download": "File"
+      }
+    }
   }
 }

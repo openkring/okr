@@ -10,7 +10,7 @@ import type {
   HeroConfig, HeroSection, IconConfig, IframeConfig,
   IframeSection, FilesConfig, FilesSection, InvitationsConfig, InvitationsSection, MapConfig, WeatherConfig, WeatherSection, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterColumn, FooterConfig, FooterItem, FooterSection, MapSection, MemberAgeConfig, MemberAgeSection, MemberCatConfig, MemberCatSection, OrgchartConfig, OrgchartSection, PeopleConfig,
   PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
-  TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection
+  TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection, ImageMapConfig, ImageMapSection
 } from "./section.model";
 import { ButtonAction } from './enums/button-action.enum';
 import { ColorIonic } from './enums/color-ionic.enum';
@@ -532,6 +532,31 @@ export const TESTIMONIAL_SECTION_SHAPE = {
   type: 'testimonial' as const,
   properties: TESTIMONIAL_CONFIG_SHAPE,
 } as TestimonialSection;
+
+// --------------------------------------- IMAGE MAP ----------------------------------------
+export const IMAGEMAP_CONFIG_SHAPE: ImageMapConfig = {
+  image: { ...IMAGE_CONFIG_SHAPE },
+  areas: [],
+  panel: 'none',
+  layout: 'side',
+  imageWidth: 50,
+  rowClick: 'select',
+  initial: 'hint',
+  hint: '',
+  columns: [],
+  areaVisibility: 'markers',
+  markerIcon: 'location',
+  markerSize: 'M',
+  markerColor: ColorIonic.Primary,
+  showLabels: false,
+  highlightColor: ColorIonic.Primary,
+  highlightOpacity: 0.5,
+};
+export const IMAGEMAP_SECTION_SHAPE = {
+  ...BASE_SECTION_SHAPE,
+  type: 'imagemap' as const,
+  properties: IMAGEMAP_CONFIG_SHAPE,
+} as ImageMapSection;
 
 // --------------------------------------- TILES ----------------------------------------
 export const TILES_CONFIG_SHAPE: TilesConfig = {

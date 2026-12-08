@@ -26,7 +26,7 @@ export const SECTION_TYPES = [
     'people', 'responsibility', 'table', 'tracker', 'video', 'accordion', 'events', 'invitations', 'tasks',
     'news', 'activities', 'messages', 'rag', 'orgchart', 'context', 'member-age', 'member-cat', 'trip-stats', 'form',
     'sankey', 'spider', 'toc', 'testimonial', 'timeline', 'weather', 'learning', 'advent', 'connections', 'departures', 'energy', 'counter', 'footer', 'notices', 'marketplace', 'tiles',
-    'track', 'course', 'contact', 'files', 'list', 'uhu-library',
+    'track', 'course', 'contact', 'files', 'list', 'uhu-library', 'imagemap',
 ] as const;
 
 export type SectionType = (typeof SECTION_TYPES)[number];
@@ -36,7 +36,7 @@ export type SectionModel =
     AlbumSection | ArticleSection | ButtonSection | CalendarSection | ChartSection | ChatSection |
     HeroSection | IframeSection | MapSection | PeopleSection | ResponsibilitySection |
     TableSection | TrackerSection | VideoSection | AccordionSection | EventsSection | InvitationsSection | TasksSection |
-    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection | FilesSection | ListSection | UhuLibrarySection;
+    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection | FilesSection | ListSection | UhuLibrarySection | ImageMapSection;
 
 // --------------------------------------- ABSTRACT BASE SECTION MODELS ----------------------------------------
 // --------------------------------------- ORGCHART ----------------------------------------
@@ -293,6 +293,71 @@ export interface AdventDoor {
   image: ImageConfig; // url = thumbnail + full image, actionUrl = optional link, overlay = optional text
 }
 
+// --------------------------------------- IMAGE MAP ----------------------------------------
+/**
+ * An image with clickable areas (points, rectangles, circles, polygons) and an optional reaction
+ * panel (table, image or detail) beside, instead of or below it. Coordinates are percent of the
+ * image (0..100), so the areas scale with it. Spec 1.205 `2026-12-08-imagemap-section-spec.md`.
+ */
+export interface ImageMapSection extends BaseSection {
+  type: 'imagemap';
+  properties: ImageMapConfig;
+}
+
+export const IMAGEMAP_SHAPES = ['point', 'rect', 'circle', 'polygon'] as const;
+export type ImageMapShape = (typeof IMAGEMAP_SHAPES)[number];
+export const IMAGEMAP_PANELS = ['none', 'table', 'image', 'detail'] as const;
+export type ImageMapPanel = (typeof IMAGEMAP_PANELS)[number];
+export const IMAGEMAP_LAYOUTS = ['side', 'replace', 'below'] as const;
+export type ImageMapLayout = (typeof IMAGEMAP_LAYOUTS)[number];
+export const IMAGEMAP_INITIALS = ['hint', 'image', 'first'] as const;
+export type ImageMapInitial = (typeof IMAGEMAP_INITIALS)[number];
+export const IMAGEMAP_VISIBILITIES = ['always', 'markers', 'hover'] as const;
+export type ImageMapVisibility = (typeof IMAGEMAP_VISIBILITIES)[number];
+export const IMAGEMAP_COLUMN_TYPES = ['text', 'number', 'link', 'download'] as const;
+export type ImageMapColumnType = (typeof IMAGEMAP_COLUMN_TYPES)[number];
+export const IMAGEMAP_MARKER_SIZES = ['S', 'M', 'L'] as const;
+export type ImageMapMarkerSize = (typeof IMAGEMAP_MARKER_SIZES)[number];
+
+export interface ImageMapConfig {
+  image: ImageConfig;                 // the base image the areas are drawn on
+  areas: ImageMapArea[];
+  panel: ImageMapPanel;               // reaction panel; 'none' = the map alone (landing page)
+  layout: ImageMapLayout;             // where the panel sits; phones fall back (spec §5.4)
+  imageWidth: number;                 // percent of the width the image takes with layout 'side'
+  rowClick: 'select' | 'action';      // table row: highlight the area, or run its action
+  initial: ImageMapInitial;           // what the panel shows before anything is selected
+  initialImage?: ImageConfig;         // with initial 'image'
+  hint: string;                       // with initial 'hint'
+  columns: ImageMapColumn[];          // with panel 'table'
+  areaVisibility: ImageMapVisibility; // how the areas show before hover
+  markerIcon: string;                 // default icon of point areas (icon picker name)
+  markerSize: ImageMapMarkerSize;
+  markerColor: ColorIonic;
+  showLabels: boolean;                // label next to point markers
+  highlightColor: ColorIonic;
+  highlightOpacity: number;           // 0..1
+}
+
+export interface ImageMapArea {
+  id: string;                         // stable within the section
+  label: string;                      // required, unique; tooltip, aria-label, table row
+  shape: ImageMapShape;
+  coords: number[];                   // percent: point [x,y], rect [x,y,w,h], circle [cx,cy,r], polygon [x1,y1,…]
+  icon: string;                       // point only; '' = config.markerIcon
+  action: ButtonActionConfig;         // None = select only
+  image?: ImageConfig;                // reaction image (panel 'image' / 'detail')
+  caption: string;                    // text in the detail panel
+  values: Record<string, string>;     // table cells by column key
+}
+
+export interface ImageMapColumn {
+  key: string;
+  label: string;
+  type: ImageMapColumnType;
+  advanced: boolean;                  // hidden on phones
+}
+
 // --------------------------------------- MEMBER AGE ----------------------------------------
 export interface MemberAgeSection extends BaseSection {
   type: 'member-age';
@@ -354,7 +419,7 @@ export interface BaseSection {
   content: EditorConfig; // content from rich text editor
   properties?: AccordionConfig | AlbumConfig | ArticleConfig | ButtonConfig | CalendarOptions | EChartsOption | ChatConfig | HeroConfig |
   IframeConfig | MapConfig | OrgchartConfig | ContextDiagramConfig | PeopleConfig | ResponsibilityConfig | TableConfig | TrackerConfig | VideoConfig | EventsConfig | InvitationsConfig |
-  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig | FilesConfig | ListConfig | UhuLibraryConfig;
+  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig | FilesConfig | ListConfig | UhuLibraryConfig | ImageMapConfig;
   notes: string;
   tags: string;
   tenants: string[]; // list of tenant ids

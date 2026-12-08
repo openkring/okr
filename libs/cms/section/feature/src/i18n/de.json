@@ -2223,6 +2223,10 @@
     "uhu-library": {
       "label": "Hilfe-Bibliothek (UHU)",
       "description": "Anleitungen und Videos aus der Hilfe-Bibliothek von «Users help users», als Karten"
+    },
+    "imagemap": {
+      "label": "Bildkarte",
+      "description": "Ein Bild mit klickbaren Bereichen — zum Beispiel ein Lageplan, ein Grundriss oder eine Übersicht als Einstieg."
     }
   },
   "sankey": {
@@ -3180,5 +3184,147 @@
       "helper": "So viele Beiträge werden höchstens gezeigt."
     },
     "off": "Die Hilfe-Bibliothek ist in dieser App nicht eingeschaltet. Die Sektion bleibt deshalb für alle leer."
+  },
+  "imagemap": {
+    "label": "Bildkarte",
+    "areasLabel": "Klickbare Bereiche",
+    "hintDefault": "Fahre über das Bild oder tippe auf einen Bereich.",
+    "back": "Zurück zum Bild",
+    "download": "Herunterladen",
+    "zoomed": "Vergrösserte Ansicht",
+    "error": {
+      "duplicateLabel": "Diesen Namen hat schon ein anderer Bereich.",
+      "duplicateKey": "Diesen Schlüssel hat schon eine andere Spalte.",
+      "invalidCoords": "Der Bereich liegt nicht ganz im Bild oder ist zu klein.",
+      "browseUrl": "Die Adresse muss mit https:// beginnen.",
+      "navigateUrl": "Eine Seite der App beginnt mit / (zum Beispiel /public/kontakt)."
+    },
+    "editor": {
+      "tool": {
+        "label": "Werkzeug",
+        "select": "Auswählen und verschieben",
+        "point": "Punkt setzen",
+        "rect": "Rechteck zeichnen",
+        "circle": "Kreis zeichnen",
+        "polygon": "Vieleck zeichnen"
+      },
+      "delete": "Bereich löschen",
+      "canvas": {
+        "empty": "Wähle rechts zuerst ein Bild aus. Danach kannst du darauf Bereiche einzeichnen.",
+        "hint": "Wähle oben ein Werkzeug und zeichne auf dem Bild. Mit den Pfeiltasten verschiebst du den gewählten Bereich, mit Esc hebst du die Auswahl auf.",
+        "polygon": "Klicke für jede Ecke einmal. Mit einem Doppelklick schliesst du das Vieleck, mit Esc brichst du ab."
+      },
+      "area": {
+        "default": "Bereich"
+      },
+      "panel": {
+        "label": "Einstellungen",
+        "area": "Bereich",
+        "back": "Zurück zum Abschnitt",
+        "errors": "Noch zu korrigieren:",
+        "image": "Bild",
+        "reaction": "Reaktion auf einen Klick",
+        "markers": "Darstellung der Bereiche",
+        "columns": "Spalten der Tabelle"
+      },
+      "label": {
+        "label": "Name",
+        "helper": "Erscheint als Hinweis beim Darüberfahren und in der Tabelle."
+      },
+      "icon": {
+        "label": "Symbol",
+        "choose": "Symbol wählen",
+        "default": "Standard verwenden"
+      },
+      "action": {
+        "label": "Bei Klick",
+        "none": "Nur hervorheben",
+        "navigate": "Seite der App öffnen",
+        "browse": "Webseite öffnen",
+        "download": "Datei herunterladen",
+        "zoom": "Bild vergrössern"
+      },
+      "url": {
+        "label": "Ziel",
+        "navigate": "Pfad einer Seite der App, zum Beispiel /public/kontakt.",
+        "browse": "Vollständige Adresse, zum Beispiel https://example.org.",
+        "download": "Datei aus den Dokumenten oder eine vollständige Adresse.",
+        "zoom": "Leer lassen, um das Reaktionsbild zu vergrössern."
+      },
+      "areaImage": {
+        "label": "Bild zu diesem Bereich"
+      },
+      "caption": {
+        "label": "Text zu diesem Bereich"
+      },
+      "values": {
+        "label": "Werte in der Tabelle"
+      },
+      "panelType": {
+        "label": "Was erscheint neben dem Bild",
+        "none": "Nichts — nur das Bild",
+        "table": "Eine Tabelle",
+        "image": "Ein zweites Bild",
+        "detail": "Bild und Text"
+      },
+      "layout": {
+        "label": "Anordnung",
+        "side": "Neben dem Bild",
+        "replace": "Anstelle des Bildes",
+        "below": "Unter dem Bild"
+      },
+      "imageWidth": {
+        "label": "Breite des Bildes (%)"
+      },
+      "rowClick": {
+        "label": "Klick auf eine Zeile",
+        "select": "Bereich hervorheben",
+        "action": "Wie ein Klick auf den Bereich"
+      },
+      "initial": {
+        "label": "Bevor etwas gewählt ist",
+        "hint": "Einen Hinweis zeigen",
+        "image": "Ein Startbild zeigen",
+        "first": "Den ersten Bereich zeigen"
+      },
+      "hint": {
+        "label": "Hinweis"
+      },
+      "visibility": {
+        "label": "Bereiche sichtbar",
+        "always": "Immer",
+        "markers": "Als feine Umrisse",
+        "hover": "Erst beim Darüberfahren"
+      },
+      "markerSize": {
+        "label": "Grösse der Punkte"
+      },
+      "markerColor": {
+        "label": "Farbe der Punkte"
+      },
+      "showLabels": {
+        "label": "Namen neben den Punkten zeigen"
+      },
+      "highlightColor": {
+        "label": "Farbe der Hervorhebung"
+      },
+      "highlightOpacity": {
+        "label": "Deckkraft der Hervorhebung"
+      },
+      "column": {
+        "add": "Spalte hinzufügen",
+        "key": "Schlüssel",
+        "label": "Überschrift",
+        "type": "Inhalt",
+        "advanced": "Auf dem Handy ausblenden",
+        "remove": "Spalte entfernen"
+      },
+      "columnType": {
+        "text": "Text",
+        "number": "Zahl",
+        "link": "Link",
+        "download": "Datei"
+      }
+    }
   }
 }
