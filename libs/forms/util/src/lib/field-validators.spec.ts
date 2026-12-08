@@ -21,10 +21,11 @@ describe('validatorsFor — required checkbox', () => {
     expect(validate(consent, true)).toBe(true);
   });
 
-  it('keeps "at least one" semantics for an option list', () => {
-    const options: CheckboxField = { ...base, type: 'checkbox', options: [{ label: 'A', value: 'a' }] };
-    expect(validate(options, [])).toBe(false);
-    expect(validate(options, ['a'])).toBe(true);
+  it('ignores a field of a retired type (archived definition): required does not block the form', () => {
+    const retired = { ...base, type: 'radio', options: [{ label: 'A', value: 'a' }] } as unknown as Field;
+    expect(validatorsFor(retired)).toEqual([]);
+    expect(validate(retired, '')).toBe(true);
+    expect(defaultFor(retired)).toBe('');
   });
 
   it('leaves an optional checkbox alone', () => {

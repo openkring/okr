@@ -87,7 +87,7 @@ export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: st
     });
   });
 
-  // «Andere …» (spec §9) only where a closed list of options can take it
+  // «Andere …» (spec §9) only where a closed list (a category field) can take it
   omitWhen((model as { allowOther?: boolean }).allowOther !== true, () => {
     const list = model.type === 'category' ? categories?.find(c => c.name === model.categoryName) : undefined;
     // a list that has an item `other` is a list problem, not a «feste Werte» one: its own message says which

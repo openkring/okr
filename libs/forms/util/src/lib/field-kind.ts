@@ -1,5 +1,7 @@
-import { Field, FieldType, FormMapping, ModelSelectField, ModelSelectFieldType } from '@okr/shared-models';
+import { Field, FieldType, FormMapping, isKnownFieldType, ModelSelectField, ModelSelectFieldType } from '@okr/shared-models';
 import { SSN_FIELD_KEY } from '@okr/shared-util-core';
+
+export { isKnownFieldType };
 
 /** A field key becomes a property name of the submitted document: camelCase — a lower-case letter, then letters and digits (e.g. firstName). */
 export const FIELD_KEY_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
@@ -12,9 +14,9 @@ export function isDisplayField(type: FieldType): boolean {
   return DISPLAY_FIELD_TYPES.includes(type);
 }
 
-/** True for elements that collect a value (everything except display-only elements). */
+/** True for elements that collect a value (everything except display-only elements and fields of an unknown type). */
 export function isInputField(field: { type: FieldType }): boolean {
-  return !isDisplayField(field.type);
+  return isKnownFieldType(field.type) && !isDisplayField(field.type);
 }
 
 /** The field types that pick a person, an organisation or a resource by name. */

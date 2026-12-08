@@ -249,25 +249,14 @@ describe('buildConfirmationMessage', () => {
       .toBe('Kurs Schnupperkurs Mai');
   });
 
-  it('prints an option by its label, not its stored value', () => {
-    const choice: Field[] = [
-      f('topic', 1, 'dropdown', { options: [{ value: 'junior', label: 'Junioren' }, { value: 'adult', label: 'Erwachsene' }] }),
-    ];
-    const visible = getVisibleFieldIds(choice, { topic: 'junior' }, TODAY);
-    expect(buildConfirmationMessage(choice, 'Thema: {topic}', undefined, { topic: 'junior' }, visible, TODAY)).toBe('Thema: Junioren');
+  it('prints a category answer by its item name', () => {
+    const choice: Field[] = [f('topic', 1, 'category', { categoryName: 'topics' })];
+    const visible = getVisibleFieldIds(choice, { topic: 'Junioren' }, TODAY);
+    expect(buildConfirmationMessage(choice, 'Thema: {topic}', undefined, { topic: 'Junioren' }, visible, TODAY)).toBe('Thema: Junioren');
   });
 });
 
 describe('displayAnswer', () => {
-  const options = [{ value: 'a', label: 'Alpha' }, { value: 'b', label: '' }];
-
-  it('shows a radio or dropdown answer by its label, the value when the label is blank or unknown', () => {
-    const radio = f('r', 1, 'radio', { options });
-    expect(displayAnswer(radio, { r: 'a' })).toBe('Alpha');
-    expect(displayAnswer(radio, { r: 'b' })).toBe('b');
-    expect(displayAnswer(radio, { r: 'zz' })).toBe('zz');
-    expect(displayAnswer(radio, {})).toBe('–');
-  });
 
   it('shows a category answer by its item name, «Andere» with its text, checkboxes joined', () => {
     const subject = f('s', 1, 'category', { categoryName: 'contact_subject', allowOther: true });
@@ -278,12 +267,6 @@ describe('displayAnswer', () => {
     expect(displayAnswer(boxes, { b: ['A', 'other'], bOther: 'Z' })).toBe('A, Andere: Z');
     expect(displayAnswer(boxes, { b: ['A', 'B'] })).toBe('A, B');
     expect(displayAnswer(boxes, {})).toBe('–');
-  });
-
-  it('lists a checkbox group by labels, «Andere» with its text', () => {
-    const group = f('g', 1, 'checkbox', { options, allowOther: true });
-    expect(displayAnswer(group, { g: ['a', 'other'], gOther: 'Gamma' })).toBe('Alpha, Andere: Gamma');
-    expect(displayAnswer(group, { g: ['other'] })).toBe('Andere');
   });
 
   it('prefers a known display name, and never shows an AHV number', () => {

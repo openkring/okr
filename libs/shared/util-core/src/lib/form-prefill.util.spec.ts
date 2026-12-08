@@ -11,32 +11,15 @@ const f = (type: Field['type'], extra: Record<string, unknown> = {}): Field =>
 const opts = [{ label: 'A', value: 'a' }, { label: 'B', value: 'b' }];
 
 describe('parsePrefillValue', () => {
-  it.each([
-    ['dropdown', 'a', 'a'],
-    ['radio', 'b', 'b'],
-    ['dropdown', 'zzz', undefined],
-    ['radio', 'other', undefined],
-  ])('%s option %s -> %s', (type, raw, expected) => {
-    expect(parsePrefillValue(f(type as Field['type'], { options: opts }), raw)).toBe(expected);
-  });
-
-  it('a link never selects «Andere», even when allowOther is on', () => {
-    expect(parsePrefillValue(f('radio', { options: opts, allowOther: true }), 'other')).toBeUndefined();
-    expect(parsePrefillValue(f('checkbox', { options: opts, allowOther: true }), 'a,other')).toBeUndefined();
+  it('a field of a retired type (dropdown, radio) takes no value from a link', () => {
+    expect(parsePrefillValue(f('dropdown' as Field['type'], { options: opts }), 'a')).toBeUndefined();
+    expect(parsePrefillValue(f('radio' as Field['type'], { options: opts }), 'b')).toBeUndefined();
   });
 
   it.each([
     ['true', true], ['1', true], ['false', false], ['0', false], ['yes', undefined],
   ])('single checkbox %s -> %s', (raw, expected) => {
     expect(parsePrefillValue(f('checkbox'), raw)).toBe(expected);
-  });
-
-  it('checkbox with options: a list of known values', () => {
-    const field = f('checkbox', { options: opts });
-    expect(parsePrefillValue(field, 'a,b')).toEqual(['a', 'b']);
-    expect(parsePrefillValue(field, 'a, a')).toEqual(['a']);
-    expect(parsePrefillValue(field, 'a,x')).toBeUndefined();
-    expect(parsePrefillValue(field, ',')).toBeUndefined();
   });
 
   it.each([
@@ -191,7 +174,7 @@ describe('parsePrefillValue', () => {
 describe('parsePrefillParams', () => {
   const fields: Field[] = [
     f('text', { key: 'name' }),
-    f('dropdown', { key: 'level', options: opts }),
+    f('category', { key: 'level', categoryName: 'level' }),
     f('date', { key: 'dob' }),
     f('password', { key: 'pw' }),
     f('implicit', { key: 'courseId', valueType: 'text' }),
@@ -280,7 +263,7 @@ describe('resolveImplicitValues', () => {
 
 describe('isPrefillable', () => {
   it('is true for ordinary input fields', () => {
-    for (const type of ['text', 'email', 'phone', 'date', 'number', 'dropdown', 'radio', 'checkbox', 'category', 'country', 'time', 'rating'] as const) {
+    for (const type of ['text', 'email', 'phone', 'date', 'number', 'checkbox', 'category', 'country', 'time', 'rating'] as const) {
       expect(isPrefillable(f(type))).toBe(true);
     }
   });

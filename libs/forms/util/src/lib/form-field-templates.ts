@@ -87,9 +87,6 @@ function buildField(template: FieldTemplate, order: number): Field {
     order,
   };
   switch (template.type) {
-    case 'dropdown':
-    case 'radio':
-      return { ...base, type: template.type, options: [] };
     case 'checkbox':
       return { ...base, type: template.type };
     case 'avatar':

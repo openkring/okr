@@ -5,16 +5,24 @@ import { OkrModel, NamedModel, TaggedModel, PropertyType, BaseType } from './bas
 // Field-type union
 // ──────────────────────────────────────────
 
-export type FieldType =
-  | 'text' | 'email' | 'number' | 'phone' | 'iban' | 'ssn' | 'password'
-  | 'dropdown' | 'checkbox' | 'radio' | 'file' | 'images'
-  | 'date' | 'time' | 'signature' | 'rating' | 'avatar' | 'category'
-  | 'implicit' | 'course' | 'country'
-  | 'person' | 'org' | 'resource'
-  | 'label' | 'paragraph' | 'divider';
+export const FIELD_TYPES = [
+  'text', 'email', 'number', 'phone', 'iban', 'ssn', 'password',
+  'checkbox', 'file', 'images',
+  'date', 'time', 'signature', 'rating', 'avatar', 'category',
+  'implicit', 'course', 'country',
+  'person', 'org', 'resource',
+  'label', 'paragraph', 'divider',
+] as const;
 
-/** @deprecated spec 1.204 — choices come from a category list (`CategoryField`). */
-export interface FieldOption { label: string; value: string; }
+export type FieldType = typeof FIELD_TYPES[number];
+
+/**
+ * False for a field of a type that no longer exists (e.g. the retired `dropdown` / `radio` of an archived
+ * definition). Such a field is rendered nowhere, never validated and never submitted — it must not block a form.
+ */
+export function isKnownFieldType(type: unknown): type is FieldType {
+  return typeof type === 'string' && (FIELD_TYPES as readonly string[]).includes(type);
+}
 
 // ──────────────────────────────────────────
 // Conditions (1.125) — a field is shown only when its VisibilityRule holds
@@ -23,7 +31,7 @@ export interface FieldOption { label: string; value: string; }
 export type ConditionOp =
   | 'equals' | 'notEquals' | 'in' | 'notIn'          // choice fields, text, number
   | 'isChecked' | 'isNotChecked'                      // single checkbox
-  | 'contains' | 'notContains'                        // checkbox with options
+  | 'contains' | 'notContains'                        // category field shown as checkboxes
   | 'lt' | 'lte' | 'gt' | 'gte' | 'between'           // number, date (StoreDate compare)
   | 'ageGte' | 'ageLt'                                // date: age by year of birth (getAge)
   | 'isFilled' | 'isEmpty';                           // any input field
@@ -72,13 +80,8 @@ export interface PasswordField extends FieldBase { type: 'password'; minLength?:
 /** The reserved value stored when the filler picks «Andere …» (§9); the free text goes to `<key>Other`. */
 export const OTHER_OPTION_VALUE = 'other';
 
-// `allowOther` (dropdown, radio, checkbox with options): adds a final «Andere …» choice with a text input (§9).
-/** @deprecated spec 1.204 — use `CategoryField` with `display: 'select'`. */
-export interface DropdownField extends FieldBase { type: 'dropdown'; options: FieldOption[]; allowOther?: boolean; }
-/** `options`/`allowOther` are @deprecated spec 1.204 — use `CategoryField` with `display: 'checkboxes'`. */
-export interface CheckboxField extends FieldBase { type: 'checkbox'; options?: FieldOption[]; allowOther?: boolean; }
-/** @deprecated spec 1.204 — use `CategoryField` with `display: 'radio'`. */
-export interface RadioField extends FieldBase { type: 'radio'; options: FieldOption[]; allowOther?: boolean; }
+// A single yes/no checkbox. Choices come from a category list (`CategoryField`, spec 1.204).
+export interface CheckboxField extends FieldBase { type: 'checkbox'; }
 export interface FileField extends FieldBase { type: 'file'; accept?: string; maxSizeMb?: number; maxCount?: number; }
 export interface ImagesField extends FieldBase { type: 'images'; maxCount?: number; }
 export interface DateField extends FieldBase { type: 'date'; min?: string; max?: string; }
@@ -132,7 +135,7 @@ export interface DividerField extends FieldBase { type: 'divider'; }
 
 export type Field =
   | TextField | EmailField | NumberField | PhoneField | IbanField | SsnField | PasswordField | ImplicitField
-  | DropdownField | CheckboxField | RadioField | FileField | ImagesField
+  | CheckboxField | FileField | ImagesField
   | DateField | TimeField | SignatureField | RatingField | AvatarField | CategoryField | CountryField | CourseField
   | ModelSelectField
   | LabelField | ParagraphField | DividerField;

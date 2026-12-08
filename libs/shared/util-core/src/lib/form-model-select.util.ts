@@ -146,7 +146,7 @@ export function sanitizeModelSelectAnswers(
 // ──────────────────────────────────────────
 
 /** The field types a page may fix: the closed choices. */
-export const FIXABLE_FIELD_TYPES: readonly string[] = ['category', 'dropdown', 'radio'];
+export const FIXABLE_FIELD_TYPES: readonly string[] = ['category'];
 
 /** True for a field a page may fix (`FIXABLE_FIELD_TYPES`). */
 export function isFixableField(field: { type?: unknown; display?: unknown } | undefined | null): boolean {
@@ -156,7 +156,7 @@ export function isFixableField(field: { type?: unknown; display?: unknown } | un
 
 /**
  * The page's fixed answers that apply to `fields`: only for a fixable field of the form, only a non-blank text no
- * longer than an «Andere» text, and for a dropdown or radio only one of its option values. Everything else is
+ * longer than an «Andere» text. Everything else is
  * dropped — a section saved before the form changed fixes nothing it no longer fits.
  */
 export function resolveFixedValues(
@@ -170,7 +170,6 @@ export function resolveFixedValues(
     if (!Object.prototype.hasOwnProperty.call(fixedValues, field.key)) continue;
     const value = fixedValues[field.key];
     if (typeof value !== 'string' || value.trim() === '' || value.length > FORM_OTHER_TEXT_MAX) continue;
-    if ((field.type === 'dropdown' || field.type === 'radio') && !(field.options ?? []).some((o) => o?.value === value)) continue;
     result[field.key] = value;
   }
   return result;

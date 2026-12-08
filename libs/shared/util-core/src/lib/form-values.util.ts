@@ -44,13 +44,11 @@ export function propertyTypeOf(field: Field): PropertyType | undefined {
     case 'implicit':
       return field.valueType;
     case 'checkbox':
-      return Array.isArray(field.options) && field.options.length > 0 ? undefined : 'boolean';
+      return 'boolean';
     case 'number':
     case 'rating':
       return 'number';
     case 'text':
-    case 'dropdown':
-    case 'radio':
     case 'country': // an ISO 3166-1 alpha-2 code
     case 'date':
     case 'email':

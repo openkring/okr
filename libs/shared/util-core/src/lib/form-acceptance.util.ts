@@ -115,16 +115,15 @@ export type ValueNames = Record<string, Record<string, string>>;
 
 /**
  * One answer as a person reads it (the board mail rows, the thank-you text): a known display name (the course),
- * an option's label instead of its stored value, «Andere: <text>» for the «Andere» choice, else `formatAnswer`.
+ * «Andere: <text>» for the «Andere» choice, else `formatAnswer`.
  * An AHV answer stays «angegeben» / «–».
  */
 export function displayAnswer(field: Field, answers: Record<string, unknown>, names: ValueNames = {}): string {
   const answer = answers?.[field.key];
   if (isSsnField(field)) return formatAnswer(field, answer);
   const named = Object.prototype.hasOwnProperty.call(names, field.key) ? names[field.key] : undefined;
-  const options = 'options' in field && Array.isArray(field.options) ? field.options : [];
   const allowsOther = 'allowOther' in field && field.allowOther === true;
-  if (named === undefined && options.length === 0 && !allowsOther) return formatAnswer(field, answer);
+  if (named === undefined && !allowsOther) return formatAnswer(field, answer);
 
   const label = (value: unknown): string => {
     if (typeof value !== 'string') return String(value);
@@ -133,8 +132,7 @@ export function displayAnswer(field: Field, answers: Record<string, unknown>, na
       const text = answers[`${field.key}Other`];
       return typeof text === 'string' && text.trim() !== '' ? `Andere: ${text}` : 'Andere';
     }
-    const option = options.find((o) => o?.value === value);
-    return typeof option?.label === 'string' && option.label.trim() !== '' ? option.label : value;
+    return value;
   };
   if (Array.isArray(answer)) return answer.map(label).join(', ');
   if (typeof answer === 'string' && answer !== '') return label(answer);
@@ -149,7 +147,7 @@ const STORE_DATE = /^\d{8}$/;
  * The author's thank-you text for one submission (spec §10): the first variant whose rule holds,
  * else `message`; `{key}` takes the filler's own answer. '' means «use the default text».
  * Placeholders are replaced in a single pass. A placeholder of a hidden field, an unknown key, a display element or an AHV field becomes ''
- * (the number is never echoed). An answer reads as `displayAnswer` shows it: an option's label, not its value, and a
+ * (the number is never echoed). An answer reads as `displayAnswer` shows it: a
  * value with a display name in `names` (the course of an `implicit` courseId or a course field) as that name.
  * A matching variant with a blank text is skipped.
  * `formatParam` rewrites each filled-in answer (not the author's text) — the filler mail uses it to

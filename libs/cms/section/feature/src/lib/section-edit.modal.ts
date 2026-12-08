@@ -307,10 +307,6 @@ export class SectionEditModal {
         name: def.name || def.formKey,
         implicitFields: (def.fields ?? []).flatMap((field) => (field.type === 'implicit' ? [field] : [])),
         choiceFields: (def.fields ?? []).flatMap((field): ChoiceFieldOption[] => {
-          if (field.type === 'dropdown' || field.type === 'radio') {
-            const options = field.options ?? [];
-            return [{ key: field.key, label: field.label, values: options.map((o) => o.value), labels: options.map((o) => o.label || o.value) }];
-          }
           if (field.type === 'category' && field.display !== 'checkboxes') {
             const items = this.appStore.getCategory(field.categoryName)?.items ?? [];
             return [{ key: field.key, label: field.label, values: items.map((i) => i.name), labels: items.map((i) => i.name) }];

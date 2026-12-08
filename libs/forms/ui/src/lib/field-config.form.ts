@@ -360,14 +360,10 @@ export class FieldConfigForm {
     return fd.type === 'course' ? fd.audienceFrom ?? '' : '';
   });
   /**
-   * «Andere … erlauben» belongs to a closed list of options: dropdown, radio, checkbox with options. A switch that is
+   * «Andere … erlauben» belongs to a category field (a closed list of choices). A switch that is
    * already on (pasted JSON) is shown anyway, so its error is visible and it can be switched off.
    */
-  protected readonly offersOther = computed(() => {
-    const fd = this.formData();
-    const hasOptions = fd.type === 'category' || fd.type === 'dropdown' || fd.type === 'radio' || (fd.type === 'checkbox' && (fd.options?.length ?? 0) > 0);
-    return this.allowOther() || (!isSsnField(fd) && hasOptions);   // never a course field: it has no options
-  });
+  protected readonly offersOther = computed(() => this.allowOther() || (!isSsnField(this.formData()) && this.formData().type === 'category'));
   protected readonly canOther = computed(() => canAllowOther(this.formData(), this.mapping()?.mappingKey, this.selectedList()));
   /** the hint under a blocked «Andere …»: the list's own item `other` (a list problem) or a typed key (a model problem) */
   protected readonly blockedOtherText = computed(() => {

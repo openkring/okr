@@ -19,7 +19,7 @@ export interface FormOption {
   implicitFields: ImplicitField[];
   /** the form-wide «Freie Plätze anzeigen»: what a section without an override of its own shows; absent = off */
   showRemaining?: boolean;
-  /** the choice questions (category, dropdown, radio) a page may answer for the filler: `fixedValues` */
+  /** the choice questions (category fields) a page may answer for the filler: `fixedValues` */
   choiceFields?: ChoiceFieldOption[];
 }
 

@@ -28,7 +28,7 @@ describe('findDuplicateKeys', () => {
   const k = (type: string, key: string) => f(type, { key });
 
   it('returns the keys used by more than one input field, once each', () => {
-    expect(findDuplicateKeys([k('text', 'a'), k('radio', 'b'), k('checkbox', 'a'), k('text', 'b'), k('text', 'a')])).toEqual(['a', 'b']);
+    expect(findDuplicateKeys([k('text', 'a'), k('category', 'b'), k('checkbox', 'a'), k('text', 'b'), k('text', 'a')])).toEqual(['a', 'b']);
   });
 
   it('returns [] for distinct keys, an empty list or no list', () => {

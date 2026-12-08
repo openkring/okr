@@ -56,21 +56,18 @@ export function isTypedChoiceKey(mappingKey: string | undefined, key: string): b
 }
 
 /**
- * Whether «Andere …» may be switched on (spec §9): a dropdown, a radio, a checkbox with options or a category field, that is
+ * Whether «Andere …» may be switched on (spec §9): a category field that is
  * neither an AHV field (R1) nor an implicit one nor mapped onto a typed model field.
  */
 export function canAllowOther(field: Field, mappingKey: string | undefined, category?: CategoryListModel): boolean {
   if (!field || isSsnField(field)) return false;
   // a category list: unless the key is typed or the list already has an item `other` (it would clash with «Andere …»)
-  if (field.type === 'category') {
-    return !isTypedChoiceKey(mappingKey, field.key) && !(category?.items ?? []).some(item => item.name === OTHER_OPTION_VALUE);
-  }
-  const hasOptions = field.type === 'dropdown' || field.type === 'radio' || (field.type === 'checkbox' && (field.options?.length ?? 0) > 0);
-  return hasOptions && !isTypedChoiceKey(mappingKey, field.key);
+  if (field.type !== 'category') return false;
+  return !isTypedChoiceKey(mappingKey, field.key) && !(category?.items ?? []).some(item => item.name === OTHER_OPTION_VALUE);
 }
 
 /**
- * Fields with «Andere …» switched on where it is not allowed (spec §9): not a choice field with options, an AHV field,
+ * Fields with «Andere …» switched on where it is not allowed (spec §9): not a category field, an AHV field,
  * a typed choice key of the mapping (`gender`), or a category field whose list has an item `other`. The last one needs
  * `categories` (the loaded category lists): without them a category field cannot be told apart and passes.
  * Shared by `formDefinitionValidations` and the builder's save gate.
@@ -86,7 +83,7 @@ export function fieldsBlockingOther(fields: Field[], mappingKey: string | undefi
 /**
  * The category list a typed choice key must use (spec 1.204 §4.5), when the field uses another one. A key such as
  * `gender` is written onto a model field with fixed values, so its list is the template's own list. `templateField` is
- * the mapping's template for the key (`templateFieldFor`); a template that is not a category (still options) or has no
+ * the mapping's template for the key (`templateFieldFor`); a template that is not a category or has no
  * list sets no requirement, and neither does a field without a chosen list. `undefined` = nothing to report.
  */
 export function typedListRequired(field: Field, templateField: { type: string; categoryName?: string } | undefined): string | undefined {

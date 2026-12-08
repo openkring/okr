@@ -162,13 +162,11 @@ describe('fieldConfigValidations', () => {
   });
 
   describe('allowOther (spec §9)', () => {
-    const opts = [{ label: 'A', value: 'a' }];
-    const radio = (extra: Record<string, unknown> = {}) => ({ ...base, key: 'kurs', type: 'radio', options: opts, ...extra }) as Field;
+    const radio = (extra: Record<string, unknown> = {}) => ({ ...base, key: 'kurs', type: 'category', categoryName: 'kurs', display: 'radio', ...extra }) as Field;
 
-    it('accepts it on dropdown, radio and checkbox with options', () => {
+    it('accepts it on a category field', () => {
       expect(fieldConfigValidations(radio({ allowOther: true })).isValid()).toBe(true);
-      expect(fieldConfigValidations({ ...base, key: 'k', type: 'dropdown', options: opts, allowOther: true } as Field).isValid()).toBe(true);
-      expect(fieldConfigValidations({ ...base, key: 'k', type: 'checkbox', options: opts, allowOther: true } as Field).isValid()).toBe(true);
+      expect(fieldConfigValidations({ ...base, key: 'k', type: 'category', categoryName: 'k', allowOther: true } as Field).isValid()).toBe(true);
     });
 
     it('rejects it on a single checkbox', () => {

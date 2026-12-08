@@ -20,16 +20,13 @@ const OPS: Record<ConditionOp, string> = {
 };
 
 describe('conditionOpsFor (spec §5)', () => {
-  it('offers choice operators for dropdown, radio and category', () => {
-    for (const t of ['dropdown', 'radio', 'category'] as const) {
-      expect(conditionOpsFor(f('a', t, 0, { options: [] }))).toEqual(['equals', 'notEquals', 'in', 'notIn']);
-    }
+  it('offers choice operators for a category field, list operators when shown as checkboxes', () => {
+    expect(conditionOpsFor(f('a', 'category', 0, { categoryName: 'x' }))).toEqual(['equals', 'notEquals', 'in', 'notIn']);
+    expect(conditionOpsFor(f('a', 'category', 0, { categoryName: 'x', display: 'checkboxes' }))).toEqual(['contains', 'notContains', 'isEmpty', 'isFilled']);
   });
 
-  it('distinguishes a single checkbox from a checkbox with options', () => {
+  it('offers checked / not checked for a single checkbox', () => {
     expect(conditionOpsFor(f('a', 'checkbox', 0))).toEqual(['isChecked', 'isNotChecked']);
-    expect(conditionOpsFor(f('a', 'checkbox', 0, { options: [] }))).toEqual(['isChecked', 'isNotChecked']);
-    expect(conditionOpsFor(f('a', 'checkbox', 0, { options: [{ label: 'A', value: 'a' }] }))).toEqual(['contains', 'notContains', 'isEmpty', 'isFilled']);
   });
 
   it('offers comparisons for number and rating', () => {
@@ -86,7 +83,7 @@ describe('describeRule', () => {
   const fields = [
     f('dob', 'date', 0, { label: 'Geburtsdatum' }),
     f('exp', 'checkbox', 1, { label: 'Ich bin schon gerudert' }),
-    f('lvl', 'dropdown', 2, { label: 'Stufe', options: [{ label: 'Anfänger', value: 'beg' }, { label: 'Profi', value: 'pro' }] }),
+    f('lvl', 'category', 2, { label: 'Stufe', categoryName: 'level' }),
     f('num', 'number', 3, { label: 'Anzahl' }),
   ];
 
@@ -100,9 +97,9 @@ describe('describeRule', () => {
     expect(describeRule(rule, fields, OPS)).toBe('wenn Geburtsdatum Alter mindestens 20 oder Ich bin schon gerudert ist ausgefüllt');
   });
 
-  it('shows option labels instead of stored values, and lists for in/between', () => {
+  it('shows the stored values, and lists for in/between', () => {
     const rule: VisibilityRule = { match: 'all', conditions: [{ fieldId: 'lvl', op: 'in', value: ['beg', 'pro'] }, { fieldId: 'num', op: 'between', value: ['3', '7'] }] };
-    expect(describeRule(rule, fields, OPS)).toBe('wenn Stufe ist eine von Anfänger, Profi und Anzahl liegt zwischen 3–7');
+    expect(describeRule(rule, fields, OPS)).toBe('wenn Stufe ist eine von beg, pro und Anzahl liegt zwischen 3–7');
   });
 
   it('marks a condition on an unknown field and survives an empty rule', () => {
@@ -127,19 +124,6 @@ describe('findRuleIssues', () => {
     expect(findRuleIssues(fields)).toEqual([]);
   });
 
-  it('knows «Andere»: no staleValue for `other` with allowOther, a staleValue once allowOther is off', () => {
-    const options = [{ label: 'Etwas', value: 'etwas' }, { label: 'Viel', value: 'viel' }];
-    const withOther = [
-      f('a', 'dropdown', 0, { options, allowOther: true }),
-      f('b', 'text', 1, rule('a', 'in', ['etwas', 'viel', 'other'])),
-    ];
-    expect(findRuleIssues(withOther)).toEqual([]);
-    const without = [f('a', 'dropdown', 0, { options }), f('b', 'text', 1, rule('a', 'in', ['etwas', 'viel', 'other']))];
-    expect(findRuleIssues(without)).toEqual([{ fieldId: 'b', reason: 'staleValue' }]);
-    const switchedOff = [f('a', 'dropdown', 0, { options, allowOther: false }), f('b', 'text', 1, rule('a', 'equals', 'other'))];
-    expect(findRuleIssues(switchedOff)).toEqual([{ fieldId: 'b', reason: 'staleValue' }]);
-  });
-
   it('reports a missing controller, and a display-only controller', () => {
     const fields = [f('lbl', 'label', 0), f('a', 'text', 1, rule('gone')), f('b', 'text', 2, rule('lbl'))];
     expect(findRuleIssues(fields)).toEqual([
@@ -154,30 +138,6 @@ describe('findRuleIssues', () => {
       { fieldId: 'b', reason: 'later' },
       { fieldId: 'c', reason: 'later' },
     ]);
-  });
-
-  it('reports a value that is no longer among the options', () => {
-    const opts = [{ label: 'Ja', value: 'yes' }, { label: 'Nein', value: 'no' }];
-    const fields = [
-      f('d', 'dropdown', 0, { options: opts }),
-      f('x', 'text', 1, rule('d', 'equals', 'maybe')),
-      f('y', 'text', 2, rule('d', 'in', ['yes', 'gone'])),
-      f('ok', 'text', 3, rule('d', 'notIn', ['yes', 'no'])),
-    ];
-    expect(findRuleIssues(fields)).toEqual([
-      { fieldId: 'x', reason: 'staleValue' },
-      { fieldId: 'y', reason: 'staleValue' },
-    ]);
-  });
-
-  it('checks contains against checkbox options but ignores free-text controllers', () => {
-    const fields = [
-      f('c', 'checkbox', 0, { options: [{ label: 'A', value: 'a' }] }),
-      f('t', 'text', 1),
-      f('x', 'text', 2, rule('c', 'contains', ['b'])),
-      f('y', 'text', 3, rule('t', 'equals', 'anything')),
-    ];
-    expect(findRuleIssues(fields)).toEqual([{ fieldId: 'x', reason: 'staleValue' }]);
   });
 
   it('covers the rules of dividers too', () => {
@@ -270,7 +230,6 @@ describe('implicit fields as controllers (spec §8.1)', () => {
 });
 
 describe('conditionValueKind', () => {
-  const opts = { options: [{ label: 'A', value: 'a' }] };
   it('needs no value for checked, filled and empty, or without a controller', () => {
     expect(conditionValueKind(f('a', 'checkbox', 0), 'isChecked')).toBe('none');
     expect(conditionValueKind(f('a', 'text', 0), 'isFilled')).toBe('none');
@@ -278,10 +237,8 @@ describe('conditionValueKind', () => {
     expect(conditionValueKind(f('a', 'text', 0), '')).toBe('none');
   });
   it('offers one or several options for choice fields', () => {
-    expect(conditionValueKind(f('a', 'radio', 0, opts), 'equals')).toBe('option');
-    expect(conditionValueKind(f('a', 'dropdown', 0, opts), 'in')).toBe('options');
+    expect(conditionValueKind(f('a', 'category', 0, { categoryName: 'x' }), 'equals')).toBe('option');
     expect(conditionValueKind(f('a', 'category', 0, { categoryName: 'x' }), 'notIn')).toBe('options');
-    expect(conditionValueKind(f('a', 'checkbox', 0, opts), 'contains')).toBe('option');
   });
   it('offers numbers, dates, ranges and years', () => {
     expect(conditionValueKind(f('a', 'number', 0), 'gte')).toBe('number');
@@ -294,19 +251,9 @@ describe('conditionValueKind', () => {
 });
 
 describe('conditionChoices', () => {
-  it('returns the options of a choice field', () => {
-    expect(conditionChoices(f('a', 'radio', 0, { options: [{ label: 'Ja', value: 'yes' }] }))).toEqual([{ label: 'Ja', value: 'yes' }]);
+  it('returns nothing for a field without a list', () => {
     expect(conditionChoices(f('a', 'text', 0))).toEqual([]);
     expect(conditionChoices(undefined)).toEqual([]);
-  });
-  it('adds the reserved «Andere» choice when the field allows it (spec §9)', () => {
-    const options = [{ label: 'Etwas', value: 'etwas' }];
-    expect(conditionChoices(f('a', 'dropdown', 0, { options, allowOther: true }), [], 'Andere')).toEqual([
-      ...options, { label: 'Andere', value: 'other' },
-    ]);
-    expect(conditionChoices(f('a', 'checkbox', 0, { options, allowOther: true }))).toHaveLength(2);
-    expect(conditionChoices(f('a', 'radio', 0, { options }))).toEqual(options);
-    expect(conditionChoices(f('a', 'dropdown', 0, { options: [], allowOther: true }))).toEqual([]);
   });
   it('returns the items of the category list of a category field', () => {
     const list = { name: 'mcat', items: [{ name: 'active' }, { name: 'junior' }] } as unknown as CategoryListModel;
@@ -423,28 +370,16 @@ describe('derived values referencing a deleted or retyped field', () => {
     expect(removeDerivedReferencesTo(undefined, 'exp')).toEqual([]);
   });
 
-  it('findDerivedRuleIssues flags a missing controller, a retyped one and a stale option value', () => {
+  it('findDerivedRuleIssues flags a missing controller and a retyped one', () => {
     const fields: Field[] = [
       f('dob', 'text', 0),
       f('exp', 'checkbox', 1),
-      f('r', 'radio', 2, { options: [{ label: 'A', value: 'a' }] }),
     ];
-    const byRadio: DerivedValue = { key: 'byRadio', cases: [{ when: { match: 'all', conditions: [cond('r', 'equals', 'gone')] }, value: 'x' }] };
     const byMissing: DerivedValue = { key: 'byMissing', cases: [{ when: { match: 'all', conditions: [cond('nope', 'isFilled')] }, value: 'x' }] };
-    expect(findDerivedRuleIssues([applicationAs, byRadio, byMissing, other], fields)).toEqual([
+    expect(findDerivedRuleIssues([applicationAs, byMissing, other], fields)).toEqual([
       { index: 0, key: 'applicationAs', reason: 'staleOp' },
-      { index: 1, key: 'byRadio', reason: 'staleValue' },
-      { index: 2, key: 'byMissing', reason: 'missing' },
+      { index: 1, key: 'byMissing', reason: 'missing' },
     ]);
-  });
-
-  it('findDerivedRuleIssues knows «Andere» of a choice controller', () => {
-    const options = [{ label: 'Ja', value: 'yes' }];
-    const derived: DerivedValue = {
-      key: 'x', cases: [{ when: { match: 'all', conditions: [{ fieldId: 'c', op: 'equals', value: 'other' }] }, value: 'v' }],
-    };
-    expect(findDerivedRuleIssues([derived], [f('c', 'radio', 0, { options, allowOther: true })])).toEqual([]);
-    expect(findDerivedRuleIssues([derived], [f('c', 'radio', 0, { options })])).toHaveLength(1);
   });
 
   it('findDerivedRuleIssues is quiet for sound cases and for rows not filled in yet', () => {

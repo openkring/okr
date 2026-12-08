@@ -90,8 +90,8 @@ describe('propertyTypeOf', () => {
     ['number', undefined, 'number'],
     ['rating', undefined, 'number'],
     ['text', undefined, 'text'],
-    ['dropdown', undefined, 'text'],
-    ['radio', undefined, 'text'],
+    ['dropdown', undefined, undefined],   // a retired type is no property
+    ['radio', undefined, undefined],
     ['category', undefined, 'text'],
     ['date', undefined, 'text'],
     ['email', undefined, 'text'],
@@ -117,12 +117,14 @@ describe('propertyTypeOf', () => {
     expect(propertyTypeOf(f('x', 1, 'country'))).toBe('text');
   });
 
-  it('a checkbox with options cannot be a property', () => {
-    expect(propertyTypeOf(f('x', 1, 'checkbox', { options: [{ label: 'A', value: 'a' }] }))).toBeUndefined();
+  it('a checkbox is a single yes/no property', () => {
+    expect(propertyTypeOf(f('x', 1, 'checkbox'))).toBe('boolean');
   });
 
-  it('a checkbox with an empty options list is a single checkbox', () => {
-    expect(propertyTypeOf(f('x', 1, 'checkbox', { options: [] }))).toBe('boolean');
+  it('a field of a retired type (archived definition) is no property and is not typed into the list', () => {
+    const retired = f('x', 1, 'radio', { asProperty: true, options: [{ label: 'A', value: 'a' }] });
+    expect(propertyTypeOf(retired)).toBeUndefined();
+    expect(buildTypedProperties([retired], { x: 'a' }, getVisibleFieldIds([retired], { x: 'a' }, TODAY), undefined, {})).toEqual([]);
   });
 });
 
@@ -232,7 +234,7 @@ describe('buildTypedProperties', () => {
 
 describe('buildTypedProperties: «Andere» (<key>Other)', () => {
   const other = (extra: Record<string, unknown> = {}): Field[] => [
-    f('p', 1, 'radio', { key: 'prio', label: 'Vorkenntnisse', asProperty: true, allowOther: true, options: [{ label: 'A', value: 'a' }], ...extra }),
+    f('p', 1, 'category', { key: 'prio', categoryName: 'prio', label: 'Vorkenntnisse', asProperty: true, allowOther: true, ...extra }),
   ];
   const build = (fields: Field[], values: Record<string, unknown>) =>
     buildTypedProperties(fields, values, getVisibleFieldIds(fields, values, TODAY), undefined, {});

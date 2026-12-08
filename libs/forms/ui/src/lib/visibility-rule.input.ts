@@ -2,7 +2,7 @@ import { Component, computed, input, model } from '@angular/core';
 import { IonButton, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { NAME_LENGTH } from '@okr/shared-constants';
-import { CategoryListModel, ConditionOp, Field, FieldCondition, FieldOption, VisibilityRule } from '@okr/shared-models';
+import { CategoryListModel, ConditionOp, Field, FieldCondition, VisibilityRule } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import {
   Checkbox, CheckboxGroup, CheckboxGroupI18n, CheckboxI18n, DateInput, DateInputI18n, ErrorNote,
@@ -25,7 +25,7 @@ interface ConditionRow {
   ops: ConditionOp[];
   opLabels: string[];
   kind: ConditionValueKind;
-  choices: FieldOption[];
+  choices: { label: string; value: string }[];
 }
 
 const EMPTY_CONDITION = (): FieldCondition => ({ fieldId: '', op: '' as ConditionOp });

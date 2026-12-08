@@ -246,7 +246,7 @@ describe('prepareSubmission — implicit values, «Andere», result shape (1.125
   });
 
   describe('«Andere»', () => {
-    const radio = f('prio', 'radio', 0, { options: [{ label: 'A', value: 'a' }], allowOther: true });
+    const radio = f('prio', 'category', 0, { categoryName: 'prio', allowOther: true });
 
     it('keeps the text of a category field with allowOther, also as checkboxes', () => {
       const subject = f('subject', 'category', 0, { categoryName: 'contact_subject', allowOther: true });
@@ -285,7 +285,7 @@ describe('prepareSubmission — implicit values, «Andere», result shape (1.125
     });
 
     it('strips the text of a field without allowOther', () => {
-      const plain = f('prio', 'radio', 0, { options: [{ label: 'A', value: 'a' }] });
+      const plain = f('prio', 'category', 0, { categoryName: 'prio' });
       const r = prepareSubmission([plain], undefined, undefined, raw({ prio: 'other', prioOther: 'x' }), TODAY);
       expect(r.values).toEqual({ prio: 'other' });
     });
@@ -295,12 +295,6 @@ describe('prepareSubmission — implicit values, «Andere», result shape (1.125
       const r = prepareSubmission(fields, undefined, undefined, raw({ gate: false, prio: 'other', prioOther: 'x' }), TODAY);
       expect(r.values).toEqual({ gate: false });
       expect(r.missingRequired).toEqual([]);
-    });
-
-    it('keeps the text of a checkbox group', () => {
-      const group = f('hobbies', 'checkbox', 0, { options: [{ label: 'A', value: 'a' }], allowOther: true });
-      const r = prepareSubmission([group], undefined, undefined, raw({ hobbies: ['a', 'other'], hobbiesOther: 'Kanu' }), TODAY);
-      expect(r.values).toEqual({ hobbies: ['a', 'other'], hobbiesOther: 'Kanu' });
     });
 
     it('stores the text of a property field inside properties', () => {
@@ -379,27 +373,30 @@ describe('prepareSubmission rows (notification e-mail)', () => {
     ]);
   });
 
-  it('joins multi-select answers by their option labels', () => {
-    const fields = [f('boats', 'checkbox', 0, { options: [{ label: 'A', value: 'a' }, { label: 'B', value: 'b' }] })];
-    const r = prepareSubmission(fields, undefined, undefined, { boats: ['a', 'b'] }, TODAY);
+  it('joins multi-select answers of a category field shown as checkboxes', () => {
+    const fields = [f('boats', 'category', 0, { categoryName: 'boats', display: 'checkboxes' })];
+    const r = prepareSubmission(fields, undefined, undefined, { boats: ['A', 'B'] }, TODAY);
     expect(r.rows).toEqual([{ label: 'L-boats', value: 'A, B' }]);
   });
 
-  it('shows a single choice by its option label', () => {
-    const fields = [f('topic', 'dropdown', 0, { options: [{ label: 'Junioren', value: 'junior' }] })];
-    const r = prepareSubmission(fields, undefined, undefined, { topic: 'junior' }, TODAY);
-    expect(r.rows).toEqual([{ label: 'L-topic', value: 'Junioren' }]);
+  it('drops a field of a retired type (archived definition): not required, not stored, not shown', () => {
+    const fields = [f('club', 'radio', 0, { required: true, options: [{ label: 'A', value: 'a' }] }), f('name', 'text', 1)];
+    const r = prepareSubmission(fields, undefined, undefined, { club: 'a', name: 'Anna' }, TODAY);
+    expect(r.missingRequired).toEqual([]);
+    expect(r.values).toEqual({ name: 'Anna' });
+    expect(r.rows).toEqual([{ label: 'L-name', value: 'Anna' }]);
+    expect(prepareSubmission(fields, undefined, undefined, { name: 'Anna' }, TODAY).missingRequired).toEqual([]);
   });
 
   it('shows the «Andere» text of a single choice', () => {
-    const fields = [f('club', 'radio', 0, { allowOther: true, options: [{ label: 'A', value: 'a' }] })];
+    const fields = [f('club', 'category', 0, { categoryName: 'clubs', allowOther: true })];
     const r = prepareSubmission(fields, undefined, undefined, { club: 'other', clubOther: 'Seeclub Zug' }, TODAY);
     expect(r.rows).toEqual([{ label: 'L-club', value: 'Andere: Seeclub Zug' }]);
   });
 
   it('shows the «Andere» text inside a checkbox group list', () => {
-    const fields = [f('boats', 'checkbox', 0, { allowOther: true, options: [{ label: 'A', value: 'a' }] })];
-    const r = prepareSubmission(fields, undefined, undefined, { boats: ['a', 'other'], boatsOther: 'Kajak' }, TODAY);
+    const fields = [f('boats', 'category', 0, { categoryName: 'boats', display: 'checkboxes', allowOther: true })];
+    const r = prepareSubmission(fields, undefined, undefined, { boats: ['A', 'other'], boatsOther: 'Kajak' }, TODAY);
     expect(r.rows).toEqual([{ label: 'L-boats', value: 'A, Andere: Kajak' }]);
   });
 
@@ -422,7 +419,7 @@ describe('buildSubmissionRows (pure)', () => {
   });
 
   it('«Andere» without a text reads «Andere»', () => {
-    const club = f('club', 'radio', 0, { allowOther: true, options: [] });
+    const club = f('club', 'category', 0, { categoryName: 'clubs', allowOther: true });
     expect(buildSubmissionRows([club], { club: 'other' }, {})).toEqual([{ label: 'L-club', value: 'Andere' }]);
   });
 });

@@ -120,20 +120,8 @@ export function parsePrefillValue(field: Field, raw: string, categories?: Catego
     case 'implicit': {
       return coerceClient(raw, field.valueType);
     }
-    case 'dropdown':
-    case 'radio': {
-      if (raw === OTHER_OPTION_VALUE) return undefined;
-      return (field.options ?? []).some((o) => o.value === raw) ? raw : undefined;
-    }
-    case 'checkbox': {
-      const options = field.options ?? [];
-      if (options.length === 0) return parseBool(raw);
-      const parts = raw.split(',').map((p) => p.trim()).filter((p) => p !== '');
-      if (parts.length === 0) return undefined;
-      const known = new Set(options.map((o) => o.value));
-      if (parts.some((p) => p === OTHER_OPTION_VALUE || !known.has(p))) return undefined;
-      return [...new Set(parts)];
-    }
+    case 'checkbox':
+      return parseBool(raw);
     case 'date':
       return parseDateValue(raw);
     case 'number':

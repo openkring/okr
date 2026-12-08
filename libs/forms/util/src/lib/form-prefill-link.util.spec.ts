@@ -11,15 +11,13 @@ let n = 0;
 const f = (type: Field['type'], key: string, extra: Record<string, unknown> = {}): Field =>
   ({ id: `id${++n}`, key, label: key, required: false, width: 'full', order: n, type, ...extra }) as Field;
 
-const opts = [{ label: 'Skiff 1', value: 'skiff-1' }, { label: 'Skiff 2', value: 'skiff-2' }];
-
 describe('FORM_MESSAGE_MAX_LENGTH', () => {
   it('is 2000', () => expect(FORM_MESSAGE_MAX_LENGTH).toBe(2000));
 });
 
 describe('buildPrefillQuery', () => {
   it('encodes the answers as query parameters named after the keys', () => {
-    const fields = [f('radio', 'kurs', { options: opts }), f('dropdown', 'level', { options: [{ label: 'E', value: 'einsteiger' }] })];
+    const fields = [f('category', 'kurs', { categoryName: 'kurse' }), f('category', 'level', { categoryName: 'levels' })];
     const { query } = buildPrefillQuery(fields, { kurs: 'skiff-1', level: 'einsteiger' });
     expect(query).toBe('kurs=skiff-1&level=einsteiger');
   });
@@ -31,7 +29,7 @@ describe('buildPrefillQuery', () => {
   });
 
   it('skips empty values, unknown keys and values that would not survive the parser', () => {
-    const fields = [f('text', 'a'), f('text', 'b'), f('radio', 'c', { options: opts }), f('number', 'd', { max: 5 })];
+    const fields = [f('text', 'a'), f('text', 'b'), f('country', 'c'), f('number', 'd', { max: 5 })];
     const { query } = buildPrefillQuery(fields, { a: '', b: undefined, c: 'nope', d: 9, zzz: 'x' });
     expect(query).toBe('');
   });
@@ -61,7 +59,7 @@ describe('buildPrefillQuery', () => {
 
   it('writes a ticked checkbox as true, a checkbox group as a comma list, a number and a date', () => {
     const fields = [
-      f('checkbox', 'agb'), f('checkbox', 'boot', { options: opts }), f('number', 'age'), f('date', 'dateOfBirth'), f('checkbox', 'no'),
+      f('checkbox', 'agb'), f('category', 'boot', { categoryName: 'boats', display: 'checkboxes' }), f('number', 'age'), f('date', 'dateOfBirth'), f('checkbox', 'no'),
     ];
     const { query } = buildPrefillQuery(fields, { agb: true, boot: ['skiff-1', 'skiff-2'], age: 12, dateOfBirth: '20061231', no: false });
     const p = new URLSearchParams(query);
@@ -73,7 +71,7 @@ describe('buildPrefillQuery', () => {
   });
 
   it('never carries the reserved «Andere» value', () => {
-    expect(buildPrefillQuery([f('radio', 'kurs', { options: opts, allowOther: true })], { kurs: 'other' }).query).toBe('');
+    expect(buildPrefillQuery([f('category', 'kurs', { categoryName: 'kurse', allowOther: true })], { kurs: 'other' }).query).toBe('');
   });
 
   it('flags personal data for an e-mail, a phone, a date, a date of birth and a key ending in name', () => {
@@ -87,13 +85,13 @@ describe('buildPrefillQuery', () => {
   });
 
   it('flags nothing personal for only a radio', () => {
-    const { query, hasPersonalData } = buildPrefillQuery([f('radio', 'kurs', { options: opts })], { kurs: 'skiff-1' });
+    const { query, hasPersonalData } = buildPrefillQuery([f('category', 'kurs', { categoryName: 'kurse' })], { kurs: 'skiff-1' });
     expect(query).toBe('kurs=skiff-1');
     expect(hasPersonalData).toBe(false);
   });
 
   it('is not personal when the personal field is left empty', () => {
-    const fields = [f('email', 'mail'), f('radio', 'kurs', { options: opts })];
+    const fields = [f('email', 'mail'), f('category', 'kurs', { categoryName: 'kurse' })];
     expect(buildPrefillQuery(fields, { mail: '', kurs: 'skiff-2' }).hasPersonalData).toBe(false);
   });
 
@@ -139,48 +137,45 @@ describe('canAllowOther for category fields (spec 1.204)', () => {
 });
 
 describe('canAllowOther', () => {
-  it('is true for dropdown, radio and checkbox with options', () => {
-    expect(canAllowOther(f('dropdown', 'a', { options: opts }), undefined)).toBe(true);
-    expect(canAllowOther(f('radio', 'a', { options: opts }), 'applications.default')).toBe(true);
-    expect(canAllowOther(f('checkbox', 'a', { options: opts }), undefined)).toBe(true);
+  it('is true for a category field', () => {
+    expect(canAllowOther(f('category', 'a', { categoryName: 'x' }), undefined)).toBe(true);
+    expect(canAllowOther(f('category', 'a', { categoryName: 'x', display: 'checkboxes' }), 'applications.default')).toBe(true);
   });
 
-  it('is false for a single checkbox, text, category, implicit and display elements', () => {
+  it('is false for a single checkbox, text, implicit, a field of a retired type and display elements', () => {
     expect(canAllowOther(f('checkbox', 'a'), undefined)).toBe(false);
-    expect(canAllowOther(f('checkbox', 'a', { options: [] }), undefined)).toBe(false);
-    for (const type of ['text', 'number', 'implicit', 'label', 'divider'] as const) {
-      expect(canAllowOther(f(type, 'a', { options: opts }), undefined)).toBe(false);
+    for (const type of ['text', 'number', 'implicit', 'label', 'divider', 'radio', 'dropdown'] as const) {
+      expect(canAllowOther(f(type as Field['type'], 'a'), undefined)).toBe(false);
     }
   });
 
   it('is false for an AHV field', () => {
-    expect(canAllowOther(f('radio', 'ssnId', { options: opts }), undefined)).toBe(false);
+    expect(canAllowOther(f('category', 'ssnId', { categoryName: 'x' }), undefined)).toBe(false);
   });
 
   it('is false for a field mapped onto a typed model field', () => {
-    expect(canAllowOther(f('radio', 'gender', { options: opts }), 'applications.default')).toBe(false);
-    expect(canAllowOther(f('radio', 'gender', { options: opts }), undefined)).toBe(true);
+    expect(canAllowOther(f('category', 'gender', { categoryName: 'x' }), 'applications.default')).toBe(false);
+    expect(canAllowOther(f('category', 'gender', { categoryName: 'x' }), undefined)).toBe(true);
   });
 });
 
 describe('builder save gate helpers', () => {
   const f = (extra: Record<string, unknown>) => ({ id: String(extra['key']), label: 'x', required: false, width: 'full', order: 0, ...extra }) as unknown as Field;
-  const options = [{ label: 'A', value: 'a' }];
 
   it('fieldsBlockingOther: a typed choice key, an AHV field and a single checkbox block «Andere …»', () => {
     const fields = [
-      f({ key: 'gender', type: 'radio', options, allowOther: true }),
-      f({ key: 'level', type: 'radio', options, allowOther: true }),
+      f({ key: 'gender', type: 'category', categoryName: 'x', allowOther: true }),
+      f({ key: 'level', type: 'category', categoryName: 'x', allowOther: true }),
       f({ key: 'agree', type: 'checkbox', allowOther: true }),
-      f({ key: 'ssnId', type: 'dropdown', options, allowOther: true }),
-      f({ key: 'colour', type: 'dropdown', options }),
+      f({ key: 'ssnId', type: 'category', categoryName: 'x', allowOther: true }),
+      f({ key: 'colour', type: 'category', categoryName: 'x' }),
     ];
     expect(fieldsBlockingOther(fields, 'applications.default').map(x => x.key)).toEqual(['gender', 'agree', 'ssnId']);
     expect(fieldsBlockingOther(undefined as unknown as Field[], undefined)).toEqual([]);
   });
 
   it('otherKeyClashes: `<key>Other` taken by a question or a derived value', () => {
-    const fields = [f({ key: 'level', type: 'radio', options, allowOther: true }), f({ key: 'levelOther', type: 'text' })];
+    const fields = [f({ key: 'level', type: 'category', categoryName: 'x', allowOther: true }), f({ key: 'levelOther', type: 'text' })];
     expect(otherKeyClashes(fields, []).map(x => x.key)).toEqual(['level']);
     expect(otherKeyClashes([fields[0]], [{ key: 'levelOther', cases: [] }]).map(x => x.key)).toEqual(['level']);
     expect(otherKeyClashes([fields[0]], undefined)).toEqual([]);
@@ -219,12 +214,12 @@ describe('typedListRequired (spec 1.204 §4.5)', () => {
 
   it('is undefined when the list matches, the template is no category, or there is no template', () => {
     expect(typedListRequired(f('category', 'gender', { categoryName: 'gender' }), genderTemplate)).toBeUndefined();
-    expect(typedListRequired(f('category', 'gender', { categoryName: 'x' }), { type: 'radio' })).toBeUndefined();
+    expect(typedListRequired(f('category', 'gender', { categoryName: 'x' }), { type: 'text' })).toBeUndefined();
     expect(typedListRequired(f('category', 'gender', { categoryName: 'x' }), undefined)).toBeUndefined();
   });
 
   it('is undefined for a field that is no category field, and while no list is chosen yet', () => {
-    expect(typedListRequired(f('radio', 'gender', { options: opts }), genderTemplate)).toBeUndefined();
+    expect(typedListRequired(f('text', 'gender'), genderTemplate)).toBeUndefined();
     expect(typedListRequired(f('category', 'gender', { categoryName: '' }), genderTemplate)).toBeUndefined();
   });
 });

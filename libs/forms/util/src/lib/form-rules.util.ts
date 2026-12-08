@@ -1,5 +1,5 @@
 import {
-  CategoryField, CategoryListModel, ConditionOp, DerivedValue, Field, FieldCondition, FieldOption, FormDefinitionModel, FormMapping, OTHER_OPTION_VALUE, VisibilityRule,
+  CategoryField, CategoryListModel, ConditionOp, DerivedValue, Field, FieldCondition, FormDefinitionModel, FormMapping, OTHER_OPTION_VALUE, VisibilityRule,
 } from '@okr/shared-models';
 import { computeDerivedValues, getVisibleFieldIds, isSsnField } from '@okr/shared-util-core';
 
@@ -25,19 +25,6 @@ const FILLED_OPS: ConditionOp[] = ['isFilled', 'isEmpty'];
 const DEFAULT_OTHER_LABEL = 'Andere …';
 
 /**
- * The values the stored answer of an option-based controller can take; `undefined` for fields without a closed option list.
- * A field with `allowOther` also takes the reserved value `other` (spec §9), so a rule can test for it like any option.
- */
-function optionsOf(field: Field, otherLabel: string = DEFAULT_OTHER_LABEL): { label: string; value: string }[] | undefined {
-  let options: { label: string; value: string }[] | undefined;
-  if (field.type === 'dropdown' || field.type === 'radio') options = field.options ?? [];
-  else if (field.type === 'checkbox' && Array.isArray(field.options) && field.options.length > 0) options = field.options;
-  if (!options) return undefined;
-  const allowsOther = (field.type === 'dropdown' || field.type === 'radio' || field.type === 'checkbox') && field.allowOther === true;
-  return allowsOther && options.length > 0 ? [...options, { label: otherLabel, value: OTHER_OPTION_VALUE }] : options;
-}
-
-/**
  * The choices of a category field: the item names of its list as value and label (the caller translates the labels),
  * plus the reserved «Andere …» choice (`other`) when the field allows it (spec 1.204).
  */
@@ -60,11 +47,8 @@ export function conditionOpsFor(field: Field): ConditionOp[] {
   switch (field.type) {
     case 'category':
       return field.display === 'checkboxes' ? [...OPTION_CHECKBOX_OPS] : [...CHOICE_OPS];
-    case 'dropdown':
-    case 'radio':
-      return [...CHOICE_OPS];
     case 'checkbox':
-      return optionsOf(field) ? [...OPTION_CHECKBOX_OPS] : ['isChecked', 'isNotChecked'];
+      return ['isChecked', 'isNotChecked'];
     case 'number':
     case 'rating':
       return [...NUMBER_OPS];
@@ -95,14 +79,10 @@ export function controllingFieldCandidates(fields: Field[], target: Field): Fiel
     .sort((a, b) => a.order - b.order);
 }
 
-function describeValue(cond: FieldCondition, controller: Field | undefined, otherLabel?: string): string {
+function describeValue(cond: FieldCondition): string {
   const { value } = cond;
   if (value === undefined || value === null) return '';
-  const options = controller ? optionsOf(controller, otherLabel) : undefined;
-  const show = (v: unknown): string => {
-    const raw = String(v);
-    return options?.find(o => o.value === raw)?.label ?? raw;
-  };
+  const show = (v: unknown): string => String(v);
   if (Array.isArray(value)) {
     return cond.op === 'between' ? value.map(show).join('–') : value.map(show).join(', ');
   }
@@ -111,38 +91,27 @@ function describeValue(cond: FieldCondition, controller: Field | undefined, othe
 
 /**
  * The builder's one-line reading of a rule, e.g. «wenn Geburtsdatum Alter unter 20 und Ich bin schon gerudert ist angekreuzt».
- * `opLabels` are the translated operator names; `connectors` the words «wenn / und / oder» (German by default);
- * `otherLabel` the translated «Andere» choice.
+ * `opLabels` are the translated operator names; `connectors` the words «wenn / und / oder» (German by default).
  */
 export function describeRule(
   rule: VisibilityRule,
   fields: Field[],
   opLabels: Record<ConditionOp, string>,
   connectors: RuleConnectors = DEFAULT_CONNECTORS,
-  otherLabel?: string,
 ): string {
   const parts = (rule.conditions ?? []).map(cond => {
     const controller = fields.find(f => f.id === cond.fieldId);
-    return [controller?.label || '?', opLabels[cond.op] ?? cond.op, describeValue(cond, controller, otherLabel)].filter(s => s !== '').join(' ');
+    return [controller?.label || '?', opLabels[cond.op] ?? cond.op, describeValue(cond)].filter(s => s !== '').join(' ');
   });
   if (parts.length === 0) return '';
   return `${connectors.if} ${parts.join(` ${rule.match === 'any' ? connectors.or : connectors.and} `)}`;
 }
 
-export type RuleIssue = { fieldId: string; reason: 'missing' | 'later' | 'staleValue' };
-
-const OPTION_VALUE_OPS: ConditionOp[] = ['equals', 'notEquals', 'in', 'notIn', 'contains', 'notContains'];
-
-function valuesOf(cond: FieldCondition): string[] {
-  const { value } = cond;
-  if (value === undefined || value === null) return [];
-  return (Array.isArray(value) ? value : [value]).map(String);
-}
+export type RuleIssue = { fieldId: string; reason: 'missing' | 'later' };
 
 /**
  * What is wrong with the rules of a form. `fieldId` is the owning (dependent) field, dividers included.
- * missing: the controller is gone or display-only; later: it does not come before the owner;
- * staleValue: a compared value is no longer among the controller's options. One entry per owner and reason.
+ * missing: the controller is gone or display-only; later: it does not come before the owner. One entry per owner and reason.
  */
 export function findRuleIssues(fields: Field[]): RuleIssue[] {
   const issues: RuleIssue[] = [];
@@ -158,10 +127,6 @@ export function findRuleIssues(fields: Field[]): RuleIssue[] {
         continue;
       }
       if (controller.order >= owner.order) add(owner.id, 'later');
-      const options = optionsOf(controller);
-      if (options && OPTION_VALUE_OPS.includes(cond.op) && valuesOf(cond).some(v => !options.some(o => o.value === v))) {
-        add(owner.id, 'staleValue');
-      }
     }
   }
   return issues;
@@ -218,12 +183,11 @@ export function removeDerivedReferencesTo(derived: DerivedValue[] | undefined, r
 }
 
 /** A problem in a derived value's cases; `index` is the derived value's position, `key` its key. */
-export type DerivedRuleIssue = { index: number; key: string; reason: 'missing' | 'staleOp' | 'staleValue' };
+export type DerivedRuleIssue = { index: number; key: string; reason: 'missing' | 'staleOp' };
 
 /**
  * What is wrong with the cases of the derived values. missing: the controller is gone or display-only;
- * staleOp: the controller no longer offers the operator (its type changed); staleValue: a compared value is no
- * longer among the controller's options. Incomplete rows (no field or operator chosen yet) are the suite's job.
+ * staleOp: the controller no longer offers the operator (its type changed). Incomplete rows (no field or operator chosen yet) are the suite's job.
  * One entry per derived value and reason.
  */
 export function findDerivedRuleIssues(derived: DerivedValue[] | undefined, fields: Field[]): DerivedRuleIssue[] {
@@ -243,10 +207,6 @@ export function findDerivedRuleIssues(derived: DerivedValue[] | undefined, field
         if (cond.op && !conditionOpsFor(controller).includes(cond.op)) {
           add('staleOp');
           continue;
-        }
-        const options = optionsOf(controller);
-        if (options && OPTION_VALUE_OPS.includes(cond.op) && valuesOf(cond).some(v => !options.some(o => o.value === v))) {
-          add('staleValue');
         }
       }
     }
@@ -290,7 +250,7 @@ export function conditionValueKind(controller: Field | undefined, op: ConditionO
   if (!controller || !op || NO_VALUE_OPS.includes(op)) return 'none';
   if (op === 'ageGte' || op === 'ageLt') return 'age';
   if (op === 'between') return controller.type === 'date' ? 'dateRange' : 'numberRange';  // implicit `between` is a number op only
-  if (controller.type === 'category' || optionsOf(controller)) {
+  if (controller.type === 'category') {
     return op === 'in' || op === 'notIn' ? 'options' : 'option';
   }
   if (controller.type === 'number' || controller.type === 'rating' || (controller.type === 'implicit' && controller.valueType === 'number')) return 'number';
@@ -298,18 +258,15 @@ export function conditionValueKind(controller: Field | undefined, op: ConditionO
   return 'text';
 }
 
-/** The answers a choice controller can give, for the value input: its options (plus «Andere» when allowed), or the items of its category list. */
+/** The answers a choice controller can give, for the value input: the items of its category list (plus «Andere» when allowed). */
 export function conditionChoices(
   controller: Field | undefined,
   categories: CategoryListModel[] = [],
   otherLabel?: string,
-): FieldOption[] {
-  if (!controller) return [];
-  if (controller.type === 'category') {
-    const list = categories.find(c => c.name === controller.categoryName);
-    return categoryChoices(controller, list, otherLabel);
-  }
-  return optionsOf(controller, otherLabel) ?? [];
+): { label: string; value: string }[] {
+  if (controller?.type !== 'category') return [];
+  const list = categories.find(c => c.name === controller.categoryName);
+  return categoryChoices(controller, list, otherLabel);
 }
 
 /** The errors under `prefix` (e.g. `visibleIf.`), re-keyed relative to it — what a sub-form such as the rule editor reads. */

@@ -129,19 +129,20 @@ describe('sanitizeModelSelectAnswers', () => {
 describe('resolveFixedValues', () => {
   const fields = [
     { ...base, id: 'a', key: 'topic', type: 'category', categoryName: 'contact_topic' },
-    { ...base, id: 'b', key: 'kind', type: 'radio', options: [{ label: 'A', value: 'a' }] },
+    { ...base, id: 'b', key: 'kind', type: 'category', categoryName: 'kind' },
     { ...base, id: 'c', key: 'name', type: 'text' },
   ] as Field[];
 
   it('keeps only fixable fields with a fitting, non-blank value', () => {
-    expect(resolveFixedValues(fields, { topic: 'junior', kind: 'x', name: 'Eve', unknown: 'y' })).toEqual({ topic: 'junior' });
+    expect(resolveFixedValues(fields, { topic: 'junior', name: 'Eve', unknown: 'y' })).toEqual({ topic: 'junior' });
     expect(resolveFixedValues(fields, { kind: 'a', topic: ' ' })).toEqual({ kind: 'a' });
     expect(resolveFixedValues(fields, undefined)).toEqual({});
     expect(resolveFixedValues(fields, { topic: 'x'.repeat(501) })).toEqual({});
   });
 
   it('knows the fixable types', () => {
-    expect(isFixableField({ type: 'dropdown' })).toBe(true);
+    expect(isFixableField({ type: 'category' })).toBe(true);
+    expect(isFixableField({ type: 'dropdown' })).toBe(false);
     expect(isFixableField({ type: 'text' })).toBe(false);
     expect(isFixableField({ type: 'category', display: 'checkboxes' })).toBe(false);
   });

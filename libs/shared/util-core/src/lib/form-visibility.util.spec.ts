@@ -34,14 +34,14 @@ describe('getVisibleFieldIds', () => {
 
   describe('operators on a non-empty value', () => {
     it.each([
-      ['dropdown', 'equals', 'x', 'x', true],
-      ['dropdown', 'equals', 'x', 'y', false],
-      ['dropdown', 'notEquals', 'x', 'y', true],
-      ['dropdown', 'notEquals', 'x', 'x', false],
-      ['dropdown', 'in', ['x', 'y'], 'y', true],
-      ['dropdown', 'in', ['x', 'y'], 'z', false],
-      ['dropdown', 'notIn', ['x', 'y'], 'z', true],
-      ['dropdown', 'notIn', ['x', 'y'], 'x', false],
+      ['category', 'equals', 'x', 'x', true],
+      ['category', 'equals', 'x', 'y', false],
+      ['category', 'notEquals', 'x', 'y', true],
+      ['category', 'notEquals', 'x', 'x', false],
+      ['category', 'in', ['x', 'y'], 'y', true],
+      ['category', 'in', ['x', 'y'], 'z', false],
+      ['category', 'notIn', ['x', 'y'], 'z', true],
+      ['category', 'notIn', ['x', 'y'], 'x', false],
       ['checkbox', 'isChecked', undefined, true, true],
       ['checkbox', 'isNotChecked', undefined, true, false],
       ['checkbox', 'contains', 'x', ['x', 'y'], true],
@@ -356,7 +356,7 @@ describe('implicit controllers (§8.1)', () => {
 });
 
 describe('evaluateCondition', () => {
-  const fields = [f('a', 1, 'dropdown'), f('l', 2, 'label')];
+  const fields = [f('a', 1, 'category'), f('l', 2, 'label')];
   it('reads the controller value via its key and counts a hidden controller as empty', () => {
     const c = cond('a', 'equals', 'x');
     expect(evaluateCondition(c, fields, { k_a: 'x' }, new Set(['a']), TODAY)).toBe(true);

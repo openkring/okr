@@ -299,9 +299,7 @@ export class FormRenderer implements OnInit {
   }
 
   private allowsOther(field: Field): boolean {
-    if (field.type === 'category') return field.allowOther === true;
-    return (field.type === 'dropdown' || field.type === 'radio' || field.type === 'checkbox')
-      && field.allowOther === true && (field.options?.length ?? 0) > 0;
+    return field.type === 'category' && field.allowOther === true;
   }
 
   /**

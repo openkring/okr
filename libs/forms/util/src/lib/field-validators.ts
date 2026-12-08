@@ -2,11 +2,12 @@ import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@ang
 import { parsePhoneNumber } from 'libphonenumber-js';
 import { Field } from '@okr/shared-models';
 import { FORM_OTHER_TEXT_MAX, isBlankAhv, isSsnField, normalizeAhv } from '@okr/shared-util-core';
-import { isDisplayField } from './field-kind';
+import { isDisplayField, isKnownFieldType } from './field-kind';
 
 export function validatorsFor(field: Field): ValidatorFn[] {
   const fns: ValidatorFn[] = [];
-  if (isDisplayField(field.type)) return fns;
+  // a field of a retired type (archived definition) is not rendered, so it must not be required
+  if (isDisplayField(field.type) || !isKnownFieldType(field.type)) return fns;
   // an AHV number — an `ssn` field, or a legacy text field keyed ssnId — is checked like the server does
   if (isSsnField(field)) {
     if (field.required) fns.push(ssnRequiredValidator);
@@ -15,10 +16,10 @@ export function validatorsFor(field: Field): ValidatorFn[] {
   }
   // A single checkbox needs `requiredTrue`: Angular's `required` treats `false` as a present value
   // (it only rejects null/undefined/empty string/empty array), so an unticked required consent box
-  // would pass client validation and only be refused server-side. Option lists keep `required` —
-  // there the value is an array and "at least one" is the right rule.
+  // would pass client validation and only be refused server-side. A category field shown as checkboxes
+  // keeps `required` — there the value is an array and "at least one" is the right rule.
   if (field.required) {
-    fns.push(field.type === 'checkbox' && !field.options?.length ? Validators.requiredTrue : Validators.required);
+    fns.push(field.type === 'checkbox' ? Validators.requiredTrue : Validators.required);
   }
 
   switch (field.type) {
@@ -62,7 +63,7 @@ export function validatorsFor(field: Field): ValidatorFn[] {
 
 export function defaultFor(field: Field): unknown {
   switch (field.type) {
-    case 'checkbox': return field.options ? [] : false;
+    case 'checkbox': return false;
     case 'category': return field.display === 'checkboxes' ? [] : '';
     case 'number': return null;
     case 'rating': return null;

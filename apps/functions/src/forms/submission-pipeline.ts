@@ -1,4 +1,4 @@
-import { OTHER_OPTION_VALUE } from '@okr/shared-models';
+import { isKnownFieldType, OTHER_OPTION_VALUE } from '@okr/shared-models';
 import type { BaseType, DerivedValue, Field } from '@okr/shared-models';
 import {
   buildTypedProperties,
@@ -65,7 +65,7 @@ function isEmpty(value: unknown): boolean {
 }
 
 function isSingleCheckbox(field: Field): boolean {
-  return field.type === 'checkbox' && !(Array.isArray(field.options) && field.options.length > 0);
+  return field.type === 'checkbox';
 }
 
 /** Display names for raw answers (shared with the thank-you text): `displayAnswer` in @okr/shared-util-core. */
@@ -142,8 +142,9 @@ export function prepareSubmission(
   /** display names for the e-mail rows only (the course name for `courseId`); never stored */
   names: ValueNames = {},
 ): PreparedSubmission {
-  const defs = (Array.isArray(fields) ? fields : []).filter((f) => !DISPLAY_TYPES.has(f.type));
-  const all = Array.isArray(fields) ? fields : [];
+  // a field of a retired type (archived definition) is dropped: not required, not stored, not shown
+  const all = (Array.isArray(fields) ? fields : []).filter((f) => isKnownFieldType(f?.type));
+  const defs = all.filter((f) => !DISPLAY_TYPES.has(f.type));
   const implicitKeys = new Set(defs.filter((f) => f.type === 'implicit').map((f) => f.key));
   const input: Record<string, unknown> = {};
   // the client never sets an implicit value; the server's resolution (only implicit keys) is merged over the rest

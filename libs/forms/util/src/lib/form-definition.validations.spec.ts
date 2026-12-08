@@ -76,7 +76,7 @@ describe('formDefinitionValidations', () => {
     const field = (id: string, type: string, key: string, order: number) => ({ id, key, type, label: id, required: false, width: 'full', order }) as Field;
 
     it('rejects two input fields with the same key', () => {
-      const fd = newDefinition({ fields: [field('a', 'radio', 'field_11', 0), field('b', 'checkbox', 'field_11', 1)] });
+      const fd = newDefinition({ fields: [field('a', 'category', 'field_11', 0), field('b', 'checkbox', 'field_11', 1)] });
       const result = formDefinitionValidations(fd);
       expect(result.hasErrors('fields')).toBe(true);
       expect(result.getErrors('fields')).toContain('@forms/feature.fields.duplicate_key');
@@ -134,9 +134,8 @@ describe('formDefinitionValidations', () => {
 
   describe('«Andere …» key clash (security finding, Task 2)', () => {
     const MSG = '@forms/feature.fields.other_key_clash';
-    const opts = [{ label: 'A', value: 'a' }];
     const radio = (key: string, extra: Record<string, unknown> = {}) =>
-      ({ id: `r_${key}`, key, label: key, required: false, width: 'full', order: 0, type: 'radio', options: opts, ...extra }) as Field;
+      ({ id: `r_${key}`, key, label: key, required: false, width: 'full', order: 0, type: 'category', categoryName: 'x', ...extra }) as Field;
     const text = (key: string) => ({ id: `t_${key}`, key, label: key, required: false, width: 'full', order: 1, type: 'text' }) as Field;
 
     it('rejects a field keyed <key>Other next to an allowOther field', () => {
@@ -162,8 +161,7 @@ describe('formDefinitionValidations', () => {
   });
 
   describe('allowOther per mapping (spec §9)', () => {
-    const opts = [{ label: 'M', value: 'male' }];
-    const gender = { id: 'g', key: 'gender', label: 'G', required: false, width: 'full', order: 0, type: 'radio', options: opts, allowOther: true } as Field;
+    const gender = { id: 'g', key: 'gender', label: 'G', required: false, width: 'full', order: 0, type: 'category', categoryName: 'gender', allowOther: true } as Field;
     const target = (mappingKey: string) => ({ kind: 'collection', mappingKey, modelType: 'ApplicationModel', collectionName: 'applications' }) as FormDefinitionModel['target'];
 
     it('rejects «Andere» on a typed choice key of an application mapping', () => {
@@ -259,7 +257,7 @@ describe('formDefinitionValidations', () => {
 
   describe('confirmation (spec §10)', () => {
     const email = { id: 'e', key: 'email', label: 'E-Mail', required: false, width: 'full', order: 0, type: 'email' } as Field;
-    const color = { id: 'c', key: 'color', label: 'Farbe', required: false, width: 'full', order: 1, type: 'radio', options: [{ label: 'A', value: 'a' }] } as Field;
+    const color = { id: 'c', key: 'color', label: 'Farbe', required: false, width: 'full', order: 1, type: 'category', categoryName: 'color' } as Field;
     const variant = (extra: Partial<ConfirmationVariant> = {}): ConfirmationVariant => ({
       when: { match: 'all', conditions: [{ fieldId: 'c', op: 'equals', value: 'a' }] }, message: 'Danke', ...extra,
     });
@@ -290,7 +288,7 @@ describe('formDefinitionValidations', () => {
     });
 
     it('flags a variant whose controlling field no longer offers the operator', () => {
-      const retyped = { ...color, type: 'text', options: undefined } as unknown as Field;   // a text field offers no `in`
+      const retyped = { ...color, type: 'text', categoryName: undefined } as unknown as Field;   // a text field offers no `in`
       const v = variant({ when: { match: 'all', conditions: [{ fieldId: 'c', op: 'in', value: ['a'] }] } });
       const result = formDefinitionValidations(newDefinition({ fields: [retyped], confirmationVariants: [v] }));
       expect(result.getErrors('confirmationVariants.0.when.conditions.0.op')).toContain('@forms/feature.derived.op_not_offered');

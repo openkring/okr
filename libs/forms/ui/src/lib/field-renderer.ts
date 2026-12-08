@@ -7,7 +7,7 @@ import { CountrySelect, CountrySelectI18n, Checkbox, CheckboxGroup, CheckboxGrou
 import { ChSsnMask } from '@okr/shared-config';
 import { COMMENT_LENGTH, SSN_LENGTH } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
-import { categoryChoices, choicePriceSuffix } from '@okr/forms-util';
+import { categoryChoices, choicePriceSuffix, isKnownFieldType } from '@okr/forms-util';
 import { CategoryListModel, Field, OTHER_OPTION_VALUE } from '@okr/shared-models';
 import { AhvFormat, FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, fill, formatAhv, formatCourseRange, getItemLabel, isModelSelect, matchModelChoices } from '@okr/shared-util-core';
 
@@ -149,10 +149,6 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
       @case ('time') {
         <okr-time-input [i18n]="timeI18n()" [value]="strValue()" (valueChange)="setValue($event)" [readOnly]="readOnly()" locale="de-ch" />
       }
-      @case ('dropdown') {
-        <okr-string-select [i18n]="selectI18n()" [stringList]="optionValues()" [labels]="optionLabels()"
-          [selectedString]="strValue()" (selectedStringChange)="setValue($event)" [readOnly]="readOnly()" />
-      }
       @case ('category') {
         @if (category()) {
           @switch (categoryDisplay()) {
@@ -177,16 +173,7 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
       }
 
       @case ('checkbox') {
-        @if ($any(field()).options?.length) {
-          <okr-checkbox-group [i18n]="groupI18n()" [stringList]="optionValues()" [labels]="optionLabels()"
-            [selectedStrings]="arrValue()" (selectedStringsChange)="setValue($event)" [readOnly]="readOnly()" />
-        } @else {
-          <okr-checkbox [i18n]="checkboxI18n()" [checked]="boolValue()" (checkedChange)="setValue($event)" [readOnly]="readOnly()" />
-        }
-      }
-      @case ('radio') {
-        <okr-radio-group [i18n]="groupI18n()" [stringList]="optionValues()" [labels]="optionLabels()"
-          [selectedString]="strValue()" (selectedStringChange)="setValue($event)" [readOnly]="readOnly()" />
+        <okr-checkbox [i18n]="checkboxI18n()" [checked]="boolValue()" (checkedChange)="setValue($event)" [readOnly]="readOnly()" />
       }
       @case ('file') {
         <okr-file-input [i18n]="fileI18n()" [accept]="$any(field()).accept ?? '*/*'" [multiple]="maxCount() > 1"
@@ -222,9 +209,12 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
         <!-- never rendered: the value comes from the section or the link (1.125 B) -->
       }
       @default {
-        <ion-item lines="none">
-          <ion-label color="medium">{{ field().label }} ({{ field().type }})</ion-label>
-        </ion-item>
+        <!-- a field of a retired type (archived definition) renders nothing -->
+        @if (isKnownType()) {
+          <ion-item lines="none">
+            <ion-label color="medium">{{ field().label }} ({{ field().type }})</ion-label>
+          </ion-item>
+        }
       }
     }
     }
@@ -401,27 +391,13 @@ export class FieldRenderer {
     this.field().placeholder || this.otherI18n().pleaseChoose || DEFAULT_FIELD_OTHER_I18N.pleaseChoose || ''
   );
 
-  private readonly options = computed(() => {
-    const f = this.field();
-    return f.type === 'dropdown' || f.type === 'radio' || f.type === 'checkbox' ? f.options ?? [] : [];
-  });
+  protected readonly isKnownType = computed(() => isKnownFieldType(this.field().type));
   protected readonly maxCount = computed(() => {
     const f = this.field();
     return f.type === 'file' || f.type === 'images' ? f.maxCount ?? 1 : 1;
   });
-  /** «Andere …» is offered: `allowOther` on a choice field with options, and the parent gave it a text control */
-  private readonly hasOther = computed(() => {
-    const f = this.field();
-    if (f.type === 'category') return this.categoryHasOther();
-    const allows = (f.type === 'dropdown' || f.type === 'radio' || f.type === 'checkbox') && f.allowOther === true;
-    return allows && this.options().length > 0 && !!this.otherControl();
-  });
-  protected readonly optionValues = computed(() =>
-    [...this.options().map(o => o.value), ...(this.hasOther() ? [OTHER_OPTION_VALUE] : [])]
-  );
-  protected readonly optionLabels = computed(() =>
-    [...this.options().map(o => o.label), ...(this.hasOther() ? [this.otherI18n().option] : [])]
-  );
+  /** «Andere …» is offered: a category field with `allowOther`, and the parent gave it a text control */
+  private readonly hasOther = computed(() => this.field().type === 'category' && this.categoryHasOther());
   protected readonly otherTextI18n = computed<TextInputI18n>(() => ({
     name: this.field().key + 'Other', label: this.otherI18n().option + ' *', placeholder: this.otherI18n().placeholder, helper: '',
   }));
