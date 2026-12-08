@@ -136,10 +136,11 @@ describe('parsePrefillValue', () => {
       expect(parsePrefillValue(field, '', [kurse])).toBeUndefined();
     });
 
-    it('returns undefined without the list, or with a list of another name', () => {
-      expect(parsePrefillValue(field, 'Kursanmeldung')).toBeUndefined();
-      expect(parsePrefillValue(field, 'Kursanmeldung', [])).toBeUndefined();
-      expect(parsePrefillValue(field, 'Kursanmeldung', [list('x', 'gender', ['Kursanmeldung'])])).toBeUndefined();
+    it('without the list (none passed, or none of that name) keeps the raw value as before', () => {
+      expect(parsePrefillValue(field, 'Kursanmeldung')).toBe('Kursanmeldung');
+      expect(parsePrefillValue(field, 'Irgendwas', [])).toBe('Irgendwas');
+      expect(parsePrefillValue(field, 'Irgendwas', [list('x', 'gender', ['Kursanmeldung'])])).toBe('Irgendwas');
+      expect(parsePrefillValue(field, '')).toBeUndefined();
     });
 
     it('prefers the tenant list over the system list of the same name', () => {
@@ -152,7 +153,8 @@ describe('parsePrefillValue', () => {
       const boxes = f('category', { categoryName: 'mcat_la21staefa', display: 'checkboxes' });
       expect(parsePrefillValue(boxes, 'Kursanmeldung, Sponsoring,Kursanmeldung', [kurse])).toEqual(['Kursanmeldung', 'Sponsoring']);
       expect(parsePrefillValue(boxes, 'Kursanmeldung,Unbekannt', [kurse])).toBeUndefined();
-      expect(parsePrefillValue(boxes, 'Kursanmeldung')).toBeUndefined();
+      expect(parsePrefillValue(boxes, ' Kursanmeldung , Sponsoring,Kursanmeldung,')).toEqual(['Kursanmeldung', 'Sponsoring']);
+      expect(parsePrefillValue(boxes, ' , ')).toBeUndefined();
     });
 
     it('country: a 2-letter upper-case code only', () => {
@@ -165,7 +167,8 @@ describe('parsePrefillValue', () => {
     it('parsePrefillParams hands the lists on', () => {
       const r = parsePrefillParams([f('category', { categoryName: 'mcat_la21staefa' })], { k_category: 'Sponsoring' }, [kurse]);
       expect(r.values).toEqual({ k_category: 'Sponsoring' });
-      expect(parsePrefillParams([f('category', { categoryName: 'mcat_la21staefa' })], { k_category: 'Sponsoring' }).values).toEqual({});
+      expect(parsePrefillParams([f('category', { categoryName: 'mcat_la21staefa' })], { k_category: 'Unbekannt' }, [kurse]).values).toEqual({});
+      expect(parsePrefillParams([f('category', { categoryName: 'mcat_la21staefa' })], { k_category: 'Sponsoring' }).values).toEqual({ k_category: 'Sponsoring' });
     });
   });
 

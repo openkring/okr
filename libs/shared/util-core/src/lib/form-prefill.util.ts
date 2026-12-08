@@ -84,17 +84,19 @@ const COUNTRY_CODE = /^[A-Z]{2}$/;
  * list of the tenant (one that does not list `system`) wins over the shared `system` list of the same
  * name, as in `projectPublicCategories`; otherwise the first list of that name.
  */
-function categoryItemNames(categoryName: string, categories: CategoryListModel[] | undefined): Set<string> {
+function categoryItemNames(categoryName: string, categories: CategoryListModel[] | undefined): Set<string> | undefined {
   const named = (Array.isArray(categories) ? categories : []).filter((c) => c?.name === categoryName);
   const list = named.find((c) => !(Array.isArray(c.tenants) && c.tenants.includes('system'))) ?? named[0];
-  return new Set((Array.isArray(list?.items) ? list.items : []).map((i) => i?.name).filter((n): n is string => typeof n === 'string' && n !== ''));
+  if (list === undefined) return undefined;
+  return new Set((Array.isArray(list.items) ? list.items : []).map((i) => i?.name).filter((n): n is string => typeof n === 'string' && n !== ''));
 }
 
 /**
  * Parses one raw query-parameter value for a field: the typed answer, or `undefined` when the
  * value is invalid for the field (an unknown option, a malformed date, a number outside min/max,
  * …) or the field is never pre-fillable. A link never selects «Andere». A `category` field accepts
- * only an item name of its list (`categories`; without the list nothing), as `checkboxes` a comma list;
+ * only an item name of its list when that list is among `categories` (otherwise any non-empty value, as before the
+ * lists were passed in), as `checkboxes` a comma list;
  * a `country` field a 2-letter upper-case code.
  */
 export function parsePrefillValue(field: Field, raw: string, categories?: CategoryListModel[]): unknown | undefined {
@@ -145,9 +147,11 @@ export function parsePrefillValue(field: Field, raw: string, categories?: Catego
       const names = categoryItemNames(field.categoryName, categories);
       if (field.display === 'checkboxes') {
         const parts = raw.split(',').map((p) => p.trim()).filter((p) => p !== '');
-        if (parts.length === 0 || parts.some((p) => p === OTHER_OPTION_VALUE || !names.has(p))) return undefined;
+        if (parts.length === 0) return undefined;
+        if (names !== undefined && parts.some((p) => p === OTHER_OPTION_VALUE || !names.has(p))) return undefined;
         return [...new Set(parts)];
       }
+      if (names === undefined) return raw;
       return raw !== OTHER_OPTION_VALUE && names.has(raw) ? raw : undefined;
     }
     case 'country':
