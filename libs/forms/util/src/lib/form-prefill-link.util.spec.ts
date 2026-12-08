@@ -4,7 +4,7 @@ import { CategoryListModel, Field } from '@okr/shared-models';
 
 import {
   buildPrefillQuery, canAllowOther, fieldsBlockingOther, firstEmailField, FORM_MESSAGE_MAX_LENGTH, implicitSsnFields, isTypedChoiceKey,
-  otherKeyClashes,
+  otherKeyClashes, typedListRequired,
 } from './form-prefill-link.util';
 
 let n = 0;
@@ -188,6 +188,43 @@ describe('builder save gate helpers', () => {
   it('implicitSsnFields: R1 — an implicit field keyed ssnId', () => {
     const fields = [f({ key: 'ssnId', type: 'implicit', valueType: 'text' }), f({ key: 'courseId', type: 'implicit', valueType: 'text' }), f({ key: 'ssnId', type: 'ssn' })];
     expect(implicitSsnFields(fields).map(x => x.type)).toEqual(['implicit']);
+  });
+});
+
+describe('fieldsBlockingOther with the loaded category lists (spec 1.204)', () => {
+  const gender = { name: 'gender', items: [{ name: 'male' }, { name: 'other' }] } as unknown as CategoryListModel;
+  const subject = { name: 'contact_subject', items: [{ name: 'Kursanmeldung' }] } as unknown as CategoryListModel;
+  const fields = [
+    f('category', 'a', { categoryName: 'gender', allowOther: true }),
+    f('category', 'b', { categoryName: 'contact_subject', allowOther: true }),
+    f('category', 'c', { categoryName: 'gender' }),
+  ];
+
+  it('blocks «Andere …» on a list that has an item other', () => {
+    expect(fieldsBlockingOther(fields, undefined, [gender, subject]).map(x => x.key)).toEqual(['a']);
+  });
+
+  it('cannot tell without the lists, so a category field passes', () => {
+    expect(fieldsBlockingOther(fields, undefined).map(x => x.key)).toEqual([]);
+  });
+});
+
+describe('typedListRequired (spec 1.204 §4.5)', () => {
+  const genderTemplate = { type: 'category', categoryName: 'gender' };
+
+  it('names the template list when the field uses another one', () => {
+    expect(typedListRequired(f('category', 'gender', { categoryName: 'contact_subject' }), genderTemplate)).toBe('gender');
+  });
+
+  it('is undefined when the list matches, the template is no category, or there is no template', () => {
+    expect(typedListRequired(f('category', 'gender', { categoryName: 'gender' }), genderTemplate)).toBeUndefined();
+    expect(typedListRequired(f('category', 'gender', { categoryName: 'x' }), { type: 'radio' })).toBeUndefined();
+    expect(typedListRequired(f('category', 'gender', { categoryName: 'x' }), undefined)).toBeUndefined();
+  });
+
+  it('is undefined for a field that is no category field, and while no list is chosen yet', () => {
+    expect(typedListRequired(f('radio', 'gender', { options: opts }), genderTemplate)).toBeUndefined();
+    expect(typedListRequired(f('category', 'gender', { categoryName: '' }), genderTemplate)).toBeUndefined();
   });
 });
 

@@ -71,11 +71,28 @@ export function canAllowOther(field: Field, mappingKey: string | undefined, cate
 
 /**
  * Fields with «Andere …» switched on where it is not allowed (spec §9): not a choice field with options, an AHV field,
- * or a typed choice key of the mapping (`gender`). Shared by `formDefinitionValidations` and the builder's save gate.
+ * a typed choice key of the mapping (`gender`), or a category field whose list has an item `other`. The last one needs
+ * `categories` (the loaded category lists): without them a category field cannot be told apart and passes.
+ * Shared by `formDefinitionValidations` and the builder's save gate.
  */
-export function fieldsBlockingOther(fields: Field[], mappingKey: string | undefined): Field[] {
-  return (Array.isArray(fields) ? fields : [])
-    .filter(f => (f as { allowOther?: boolean } | undefined)?.allowOther === true && !canAllowOther(f, mappingKey));
+export function fieldsBlockingOther(fields: Field[], mappingKey: string | undefined, categories?: CategoryListModel[]): Field[] {
+  return (Array.isArray(fields) ? fields : []).filter(f => {
+    if ((f as { allowOther?: boolean } | undefined)?.allowOther !== true) return false;
+    const list = f.type === 'category' ? categories?.find(c => c.name === f.categoryName) : undefined;
+    return !canAllowOther(f, mappingKey, list);
+  });
+}
+
+/**
+ * The category list a typed choice key must use (spec 1.204 §4.5), when the field uses another one. A key such as
+ * `gender` is written onto a model field with fixed values, so its list is the template's own list. `templateField` is
+ * the mapping's template for the key (`templateFieldFor`); a template that is not a category (still options) or has no
+ * list sets no requirement, and neither does a field without a chosen list. `undefined` = nothing to report.
+ */
+export function typedListRequired(field: Field, templateField: { type: string; categoryName?: string } | undefined): string | undefined {
+  if (field?.type !== 'category' || !field.categoryName) return undefined;
+  if (templateField?.type !== 'category' || !templateField.categoryName) return undefined;
+  return templateField.categoryName === field.categoryName ? undefined : templateField.categoryName;
 }
 
 /**

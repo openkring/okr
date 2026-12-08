@@ -1,7 +1,7 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { DerivedValue, Field, FormDefinitionModel } from '@okr/shared-models';
+import { CategoryListModel, DerivedValue, Field, FormDefinitionModel } from '@okr/shared-models';
 import { classifyStoreDate, isValidPartialStoreDate, stringValidations } from '@okr/shared-util-core';
 
 import { findDuplicateKeys, isInputField, misplacedSsnFields } from './field-kind';
@@ -54,7 +54,7 @@ export function isStoreDateOrEmpty(value: unknown): boolean {
  * The fields are edited in the form builder and validated there one by one; here only what spans
  * several fields is checked: input fields must have distinct keys (the renderer builds one control per key).
  */
-export const formDefinitionValidations = staticSuite((model: FormDefinitionModel) => {
+export const formDefinitionValidations = staticSuite((model: FormDefinitionModel, categories?: CategoryListModel[]) => {
   stringValidations('name', model.name, LONG_NAME_LENGTH, 0, true);
   stringValidations('description', model.description ?? '', DESCRIPTION_LENGTH);
   stringValidations('fillerHelpText', model.fillerHelpText ?? '', DESCRIPTION_LENGTH);
@@ -89,7 +89,7 @@ export const formDefinitionValidations = staticSuite((model: FormDefinitionModel
   // …and not on a question stored in a typed model field (`gender`): `other` would write a value the model does not allow
   test('fields', '@forms/feature.fields.other_not_allowed', () => {
     const mappingKey = model.target?.kind === 'collection' ? model.target.mappingKey : undefined;
-    enforce(fieldsBlockingOther(model.fields, mappingKey).length).equals(0);
+    enforce(fieldsBlockingOther(model.fields, mappingKey, categories).length).equals(0);
   });
 
   // the course choice (1.152): one per form, on the membership mappings only, and its audience must be a derived value

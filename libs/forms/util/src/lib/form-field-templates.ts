@@ -17,6 +17,8 @@ interface FieldTemplate {
   asProperty?: boolean;
   /** `course` only: key of the derived value holding the applicant type */
   audienceFrom?: string;
+  /** `category` only: the category list whose items are the only values the target model's field takes (spec 1.204 §4.5) */
+  categoryName?: string;
 }
 
 /**
@@ -156,6 +158,15 @@ export function getPrefillFields(mappingKey: string): Field[] {
  */
 export function templateChoiceKeys(mappingKey: string | undefined): string[] {
   return (mappingKey ? FORM_FIELD_TEMPLATES[mappingKey] ?? [] : []).filter(t => (t.options?.length ?? 0) > 0).map(t => t.key);
+}
+
+/**
+ * The template field of a mapping for a key, reduced to what the typed-list guard compares: its type and, for a category
+ * template, its list. `undefined` for an unknown mapping or key.
+ */
+export function templateFieldFor(mappingKey: string | undefined, key: string): { type: FieldType; categoryName?: string } | undefined {
+  const template = (mappingKey ? FORM_FIELD_TEMPLATES[mappingKey] ?? [] : []).find(t => t.key === key);
+  return template ? { type: template.type, categoryName: template.categoryName } : undefined;
 }
 
 /** A field of the builder library's «Eigene Angaben» group: it starts with `asProperty` on (spec §4.4). */

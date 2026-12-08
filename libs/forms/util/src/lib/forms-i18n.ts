@@ -134,6 +134,15 @@ export const FORM_I18N_KEYS = {
   // «Andere …», unsichtbares Feld, pre-fill lock (1.125 B, spec §8, §8.1, §9)
   field_allow_other:          PFX + 'field.allow_other',
   field_allow_other_blocked:  PFX + 'field.allow_other_blocked',
+  field_allow_other_list_blocked: PFX + 'field.allow_other_list_blocked',
+  field_display:              PFX + 'field.display',
+  field_display_select:       PFX + 'field.display_select',
+  field_display_radio:        PFX + 'field.display_radio',
+  field_display_checkboxes:   PFX + 'field.display_checkboxes',
+  field_show_price:           PFX + 'field.show_price',
+  field_show_price_helper:    PFX + 'field.show_price_helper',
+  field_category_missing:     PFX + 'field.category_missing',
+  field_category_missing_link: PFX + 'field.category_missing_link',
   field_lock_prefilled:       PFX + 'field.lock_prefilled',
   field_value_type:           PFX + 'field.value_type',
   field_default_value:        PFX + 'field.default_value',
@@ -270,6 +279,10 @@ export const FORM_I18N_KEYS = {
   // field types of the builder library that carry a translated name
   fieldtype_ssn:              PFX + 'fieldtype.ssn',
   fieldtype_ssn_desc:         PFX + 'fieldtype.ssn_desc',
+  fieldtype_country:          PFX + 'fieldtype.country',
+  fieldtype_country_desc:     PFX + 'fieldtype.country_desc',
+  fieldtype_category:         PFX + 'fieldtype.category',
+  fieldtype_category_desc:    PFX + 'fieldtype.category_desc',
 
   // typed properties (spec §4.4)
   property_boolean:           PFX + 'property.boolean',
@@ -295,6 +308,7 @@ export const FORM_I18N_KEYS = {
   help_editor_implicit:       PFX + 'info.editor_implicit',
   help_editor_prefill:        PFX + 'info.editor_prefill',
   help_editor_other:          PFX + 'info.editor_other',
+  help_editor_choices:        PFX + 'info.editor_choices',
   help_editor_after:          PFX + 'info.editor_after',
   help_editor_limit:          PFX + 'info.editor_limit',
   help_editor_preview:        PFX + 'info.editor_preview',

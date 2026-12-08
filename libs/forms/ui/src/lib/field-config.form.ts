@@ -3,7 +3,7 @@ import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonNote, IonRow } from '@ionic/angular';
 
 import { LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
-import { BaseType, CategoryListModel, Field, FormMapping, PropertyType, VisibilityRule } from '@okr/shared-models';
+import { BaseType, CategoryDisplay, CategoryListModel, Field, FormMapping, OTHER_OPTION_VALUE, PropertyType, VisibilityRule } from '@okr/shared-models';
 import {
   Checkbox, CheckboxI18n, ErrorNote, TextareaInput, TextareaInputI18n,
   StringSelect, StringSelectI18n, TextInput, TextInputI18n,
@@ -12,7 +12,8 @@ import { coerceBoolean, fill, isPrefillable, isSsnField, propertyTypeOf } from '
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 
 import {
-  canAllowOther, defaultFromText, errorsUnder, fieldConfigValidations, fieldLabelLength, FormI18n, isDisplayField, isModelSelectField, propertyTypeLabel,
+  canAllowOther, defaultFromText, errorsUnder, fieldConfigValidations, fieldLabelLength, FormI18n, isDisplayField, isModelSelectField, isTypedChoiceKey, propertyTypeLabel,
+  templateFieldFor, typedListRequired,
 } from '@okr/forms-util';
 
 import { VisibilityRuleInput } from './visibility-rule.input';
@@ -20,6 +21,10 @@ import { VisibilityRuleInput } from './visibility-rule.input';
 const FIELD_WIDTHS: Field['width'][] = ['full', 'half', 'third'];
 /** «Art des Werts» of an unsichtbares Feld, in the order the select offers them */
 const VALUE_TYPES: PropertyType[] = ['boolean', 'number', 'text'];
+/** how a category field shows its list, in the order the select offers them */
+const DISPLAYS: CategoryDisplay[] = ['select', 'radio', 'checkboxes'];
+/** the list of category lists (menu «Kategorien»); the builder is a modal, so the link opens a new tab and keeps unsaved work */
+const CATEGORIES_URL = '/category/all/c-category';
 
 /**
  * Configures one form-builder field: label/text, key, width, required, category, paragraph style, help and placeholder,
@@ -150,8 +155,26 @@ const VALUE_TYPES: PropertyType[] = ['boolean', 'number', 'text'];
                     <okr-string-select [i18n]="categoryI18n()" [stringList]="categoryNames()"
                       [selectedString]="categoryName()" (selectedStringChange)="onFieldChange('categoryName', $event)"
                       [readOnly]="isReadOnly()" />
-                    <okr-error-note [errors]="categoryNameErrors()" />
+                    <okr-error-note [errors]="categoryNameErrors()" [params]="typedListParams()" />
+                    <ion-item lines="none" class="hint">
+                      <ion-note>{{ i18n().field_category_missing() }}
+                        <a [href]="categoriesUrl" target="_blank" rel="noopener">{{ i18n().field_category_missing_link() }}</a>
+                      </ion-note>
+                    </ion-item>
                   </ion-col>
+                </ion-row>
+                <ion-row>
+                  <ion-col size="12" size-md="6">
+                    <okr-string-select [i18n]="displayI18n()" [stringList]="displays" [labels]="displayLabels()"
+                      [selectedString]="display()" (selectedStringChange)="onFieldChange('display', $event)"
+                      [showHelper]="false" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                  @if (offersPrice()) {
+                    <ion-col size="12" size-md="6">
+                      <okr-checkbox [i18n]="showPriceI18n()" [checked]="showPrice()" (checkedChange)="onFieldChange('showPrice', $event)"
+                        [toggle]="true" justify="space-between" labelPlacement="start" [showHelper]="true" [readOnly]="isReadOnly()" />
+                    </ion-col>
+                  }
                 </ion-row>
               }
               @if (!isImplicit()) {
@@ -193,7 +216,7 @@ const VALUE_TYPES: PropertyType[] = ['boolean', 'number', 'text'];
                         [toggle]="true" justify="space-between" labelPlacement="start" [readOnly]="isReadOnly() || (!canOther() && !allowOther())" />
                       <okr-error-note [errors]="allowOtherErrors()" />
                       @if (!canOther()) {
-                        <ion-item lines="none" class="hint"><ion-note>{{ i18n().field_allow_other_blocked() }}</ion-note></ion-item>
+                        <ion-item lines="none" class="hint"><ion-note>{{ blockedOtherText() }}</ion-note></ion-item>
                       }
                     </ion-col>
                   }
@@ -237,6 +260,8 @@ export class FieldConfigForm {
   protected readonly longNameLength = LONG_NAME_LENGTH;
   protected readonly widths = FIELD_WIDTHS;
   protected readonly valueTypes = VALUE_TYPES;
+  protected readonly displays = DISPLAYS;
+  protected readonly categoriesUrl = CATEGORIES_URL;
 
   // inputs
   public readonly i18n = input.required<FormI18n>();
@@ -260,7 +285,7 @@ export class FieldConfigForm {
 
   // signal form — wraps formData with Vest validation. The suite needs the form's mapping key («Andere …» is
   // refused on a typed choice key such as `gender`), which validateVestTree does not pass: a closure adds it.
-  private readonly suiteWithContext = (model: Field) => fieldConfigValidations(model, this.mapping()?.mappingKey);
+  private readonly suiteWithContext = (model: Field) => fieldConfigValidations(model, this.mapping()?.mappingKey, this.categories());
   protected readonly fieldConfigForm = form(this.formData, (path) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     validateVestTree(path, this.suiteWithContext as any),
@@ -340,10 +365,17 @@ export class FieldConfigForm {
    */
   protected readonly offersOther = computed(() => {
     const fd = this.formData();
-    const hasOptions = fd.type === 'dropdown' || fd.type === 'radio' || (fd.type === 'checkbox' && (fd.options?.length ?? 0) > 0);
+    const hasOptions = fd.type === 'category' || fd.type === 'dropdown' || fd.type === 'radio' || (fd.type === 'checkbox' && (fd.options?.length ?? 0) > 0);
     return this.allowOther() || (!isSsnField(fd) && hasOptions);   // never a course field: it has no options
   });
-  protected readonly canOther = computed(() => canAllowOther(this.formData(), this.mapping()?.mappingKey));
+  protected readonly canOther = computed(() => canAllowOther(this.formData(), this.mapping()?.mappingKey, this.selectedList()));
+  /** the hint under a blocked «Andere …»: the list's own item `other` (a list problem) or a typed key (a model problem) */
+  protected readonly blockedOtherText = computed(() => {
+    const fd = this.formData();
+    const listHasOther = (this.selectedList()?.items ?? []).some(item => item.name === OTHER_OPTION_VALUE);
+    const listIsTheReason = fd.type === 'category' && listHasOther && !isSsnField(fd) && !isTypedChoiceKey(this.mapping()?.mappingKey, fd.key);
+    return listIsTheReason ? this.i18n().field_allow_other_list_blocked() : this.i18n().field_allow_other_blocked();
+  });
   protected readonly allowOther = computed(() => (this.formData() as { allowOther?: boolean }).allowOther === true);
   /** a field a link can fill (never an AHV field, R1); an unsichtbares Feld is never shown, so it has nothing to lock */
   protected readonly offersLock = computed(() => !this.isImplicit() && !this.isCourse() && isPrefillable(this.formData()));
@@ -383,6 +415,37 @@ export class FieldConfigForm {
     const fd = this.formData();
     return fd.type === 'category' ? fd.categoryName ?? '' : '';
   });
+  /** the chosen category list, once the lists are loaded */
+  private readonly selectedList = computed(() => {
+    const fd = this.formData();
+    return fd.type === 'category' ? this.categories().find(c => c.name === fd.categoryName) : undefined;
+  });
+  protected readonly display = computed<CategoryDisplay>(() => {
+    const fd = this.formData();
+    return fd.type === 'category' ? fd.display ?? 'select' : 'select';
+  });
+  protected readonly showPrice = computed(() => {
+    const fd = this.formData();
+    return fd.type === 'category' && fd.showPrice === true;
+  });
+  /** «Preis anzeigen» belongs to a list with a priced item; a switch that is already on stays visible so it can be switched off */
+  protected readonly offersPrice = computed(() =>
+    this.showPrice() || (this.selectedList()?.items ?? []).some(item => (item.price ?? 0) > 0));
+  /** the list a typed choice key requires: fills «{name}» of the mismatch error */
+  protected readonly typedListParams = computed(() => {
+    const fd = this.formData();
+    const name = fd.type === 'category' ? typedListRequired(fd, templateFieldFor(this.mapping()?.mappingKey, fd.key)) : undefined;
+    return { name: name ?? '' };
+  });
+  protected readonly displayLabels = computed(() => [
+    this.i18n().field_display_select(), this.i18n().field_display_radio(), this.i18n().field_display_checkboxes(),
+  ]);
+  protected readonly displayI18n = computed<StringSelectI18n>(() => ({
+    name: 'display', label: this.i18n().field_display(),
+  }));
+  protected readonly showPriceI18n = computed<CheckboxI18n>(() => ({
+    name: 'showPrice', label: this.i18n().field_show_price(), helper: this.i18n().field_show_price_helper(),
+  }));
 
   protected readonly textI18n = computed<TextareaInputI18n>(() => ({
     name: 'label', label: this.i18n().field_text(), placeholder: '',

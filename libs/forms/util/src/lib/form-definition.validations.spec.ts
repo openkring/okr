@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
-import { ConfirmationVariant, Field, FormDefinitionModel } from '@okr/shared-models';
+import { CategoryListModel, ConfirmationVariant, Field, FormDefinitionModel } from '@okr/shared-models';
 
 import { formDefinitionValidations } from './form-definition.validations';
 import { FORM_MESSAGE_MAX_LENGTH } from './form-prefill-link.util';
@@ -163,6 +163,20 @@ describe('formDefinitionValidations', () => {
 
     it('accepts it where the key is free', () => {
       expect(formDefinitionValidations(newDefinition({ target: target('applications.course'), fields: [{ ...gender, key: 'prio' } as Field] })).isValid()).toBe(true);
+    });
+  });
+
+  describe('allowOther on a category list with an item other (spec 1.204)', () => {
+    const MSG = '@forms/feature.fields.other_not_allowed';
+    const list = { name: 'gender', items: [{ name: 'male' }, { name: 'other' }] } as unknown as CategoryListModel;
+    const field = { id: 'c', key: 'sex', label: 'S', required: false, width: 'full', order: 0, type: 'category', categoryName: 'gender', allowOther: true } as Field;
+
+    it('rejects it when the lists are passed', () => {
+      expect(formDefinitionValidations(newDefinition({ fields: [field] }), [list]).getErrors('fields')).toContain(MSG);
+    });
+
+    it('cannot tell without the lists', () => {
+      expect(formDefinitionValidations(newDefinition({ fields: [field] })).getErrors('fields')).not.toContain(MSG);
     });
   });
 

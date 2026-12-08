@@ -33,6 +33,7 @@ import type { FormI18n } from '@okr/forms-util';
         <ion-item lines="none"><ion-label class="ion-text-wrap">{{ i18n().help_editor_derived() }}</ion-label></ion-item>
         <ion-item lines="none"><ion-label class="ion-text-wrap">{{ i18n().help_editor_properties() }}</ion-label></ion-item>
         <ion-item lines="none"><ion-label class="ion-text-wrap">{{ i18n().help_editor_implicit() }}</ion-label></ion-item>
+        <ion-item lines="none"><ion-label class="ion-text-wrap">{{ i18n().help_editor_choices() }}</ion-label></ion-item>
         <ion-item lines="none"><ion-label class="ion-text-wrap">{{ i18n().help_editor_other() }}</ion-label></ion-item>
         <ion-item lines="none"><ion-label class="ion-text-wrap">{{ i18n().help_editor_after() }}</ion-label></ion-item>
         <ion-item lines="none"><ion-label class="ion-text-wrap">{{ i18n().help_editor_limit() }}</ion-label></ion-item>

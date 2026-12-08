@@ -16,6 +16,11 @@ export interface FieldTypeDef {
   descriptionKey?: keyof FormI18n;
 }
 
+/**
+ * The palette (spec 1.204). `dropdown` and `radio` are not offered for new fields any more: a choice question is a
+ * `category` field (a list under Kategorien shown as select, radio or checkboxes). Existing dropdown and radio fields
+ * still open in the settings and save.
+ */
 export const FIELD_TYPE_DEFS: FieldTypeDef[] = [
   { type: 'text',      label: 'Textfeld',  icon: 'text',         description: 'Single- or multi-line text input' },
   { type: 'email',     label: 'Email',     icon: 'mail',         description: 'Email address with RFC 5322 validation' },
@@ -25,9 +30,7 @@ export const FIELD_TYPE_DEFS: FieldTypeDef[] = [
   { type: 'ssn',       label: 'AHV-Nummer', icon: 'id-card',     description: 'Swiss social security number (AHV)',
     labelKey: 'fieldtype_ssn', descriptionKey: 'fieldtype_ssn_desc' },
   { type: 'password',  label: 'Password',  icon: 'lock-closed',  description: 'Masked input — stored as hash only' },
-  { type: 'dropdown',  label: 'Dropdown',  icon: 'chevron-down', description: 'Single-select from a list of options' },
   { type: 'checkbox',  label: 'Checkbox',  icon: 'checkbox',     description: 'Boolean or multi-select checkboxes' },
-  { type: 'radio',     label: 'Radio',     icon: 'radio-button-on', description: 'Single-select radio group' },
   { type: 'file',      label: 'File',      icon: 'upload',       description: 'File upload (stored in bucket)' },
   { type: 'images',    label: 'Images',    icon: 'image',        description: 'Image upload (imgix URLs)' },
   { type: 'date',      label: 'Date',      icon: 'calendar',     description: 'Date picker (YYYYMMDD)' },
@@ -40,7 +43,10 @@ export const FIELD_TYPE_DEFS: FieldTypeDef[] = [
     labelKey: 'fieldtype_org', descriptionKey: 'fieldtype_org_desc' },
   { type: 'resource',  label: 'Ressource', icon: 'boat',         description: 'Pick a resource (e.g. a boat), or type one',
     labelKey: 'fieldtype_resource', descriptionKey: 'fieldtype_resource_desc' },
-  { type: 'category',  label: 'Kategorie', icon: 'list',         description: 'Single-select from a category list' },
+  { type: 'category',  label: 'Auswahl',   icon: 'list',         description: 'Choice from a category list: select, radio or checkboxes',
+    labelKey: 'fieldtype_category', descriptionKey: 'fieldtype_category_desc' },
+  { type: 'country',   label: 'Land',      icon: 'globe',        description: 'A country, stored as its ISO code',
+    labelKey: 'fieldtype_country', descriptionKey: 'fieldtype_country_desc' },
   { type: 'implicit',  label: 'Unsichtbares Feld', icon: 'eye-off', description: 'Never shown — the value comes from the page or the link',
     labelKey: 'fieldtype_implicit', descriptionKey: 'fieldtype_implicit_desc' },
   { type: 'course',    label: 'Kurswahl',  icon: 'school',       description: 'The person picks an announced course',

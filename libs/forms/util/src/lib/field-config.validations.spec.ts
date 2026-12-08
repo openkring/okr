@@ -1,7 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { CategoryListModel, Field } from '@okr/shared-models';
 import { defaultFromText, fieldConfigValidations, fieldLabelLength } from './field-config.validations';
+
+// Until the contact templates become category fields (Task 6) no template is one: inject a gender category template
+vi.mock('./form-field-templates', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./form-field-templates')>();
+  return {
+    ...actual,
+    templateFieldFor: (mappingKey: string | undefined, key: string) =>
+      mappingKey === 'applications.default' && key === 'gender'
+        ? { type: 'category', categoryName: 'gender' }
+        : actual.templateFieldFor(mappingKey, key),
+  };
+});
 
 const base = { id: 'f1', key: 'firstName', label: 'Vorname', required: false, width: 'full' as const, order: 0 };
 
@@ -180,6 +192,24 @@ describe('fieldConfigValidations', () => {
 
     it('does not check it when switched off', () => {
       expect(fieldConfigValidations(radio({ key: 'gender', allowOther: false }), 'applications.default').hasErrors('allowOther')).toBe(false);
+    });
+  });
+
+  describe('typed list of a template choice key (spec 1.204 §4.5)', () => {
+    const field = (categoryName: string) => ({ ...base, key: 'gender', type: 'category', categoryName }) as Field;
+
+    it('rejects another list than the template one', () => {
+      expect(fieldConfigValidations(field('contact_subject'), 'applications.default').getErrors('categoryName'))
+        .toContain('@forms/feature.field.typed_list_mismatch');
+    });
+
+    it('accepts the template list', () => {
+      expect(fieldConfigValidations(field('gender'), 'applications.default').hasErrors('categoryName')).toBe(false);
+    });
+
+    it('does not apply to another mapping or key', () => {
+      expect(fieldConfigValidations(field('contact_subject'), 'applications.junior').hasErrors('categoryName')).toBe(false);
+      expect(fieldConfigValidations({ ...field('contact_subject'), key: 'prio' } as Field, 'applications.default').hasErrors('categoryName')).toBe(false);
     });
   });
 

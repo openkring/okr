@@ -5,7 +5,8 @@ import { BaseType, CategoryListModel, Field, PropertyType } from '@okr/shared-mo
 import { coerceToPropertyType, isSsnField, stringValidations } from '@okr/shared-util-core';
 
 import { FIELD_KEY_PATTERN, isDisplayField, isModelSelectField } from './field-kind';
-import { canAllowOther } from './form-prefill-link.util';
+import { templateFieldFor } from './form-field-templates';
+import { canAllowOther, typedListRequired } from './form-prefill-link.util';
 import { ruleTests } from './form-rules.validations';
 
 /** The cap on `label`: the static text of a label or paragraph element is prose, a field label is a short name. */
@@ -44,6 +45,7 @@ export function defaultFromText(valueType: PropertyType, text: string, current: 
  * `mappingKey` (optional) is the form's collection mapping: «Andere …» is refused on a typed choice key of it
  * (`gender`); `formDefinitionValidations` checks the same against the whole form. `categories` (optional) are the
  * category lists the builder has loaded: «Andere …» is refused on a category field whose list has an item `other`.
+ * A category field on a typed choice key of the mapping must use the template's own list (`typed_list_mismatch`).
  */
 export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: string, categories?: CategoryListModel[]) => {
   omitWhen(model.type === 'divider', () => {
@@ -105,6 +107,10 @@ export const fieldConfigValidations = staticSuite((model: Field, mappingKey?: st
 
   omitWhen(model.type !== 'category', () => {
     stringValidations('categoryName', (model as { categoryName?: string }).categoryName ?? '', undefined, 0, true);
+    // a typed choice key (`gender`) takes the template's own list: the model field only knows those values (spec 1.204 §4.5)
+    test('categoryName', '@forms/feature.field.typed_list_mismatch', () => {
+      enforce(typedListRequired(model, templateFieldFor(mappingKey, model.key))).isUndefined();
+    });
   });
 
   // an unsichtbares Feld is never shown, so the builder hides its rule editor and the rule is not checked

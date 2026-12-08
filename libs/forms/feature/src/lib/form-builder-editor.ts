@@ -57,10 +57,9 @@ function newField(def: FieldTypeDef, order: number): Field {
     ...(def.asProperty ? { asProperty: true } : {}),
   };
   switch (type) {
-    case 'dropdown': case 'radio': return { ...base, type, options: [] };
     case 'checkbox': return { ...base, type };
     case 'avatar': return { ...base, type, avatarType: 'person' };
-    case 'category': return { ...base, type, categoryName: '' };
+    case 'category': return { ...base, type, categoryName: '', display: 'select' };
     // a person/org/resource picker: free text allowed, as in the Logbuch; an org list starts limited to clubs
     case 'person': case 'resource': return { ...base, type, filter: '', allowCustom: true };
     case 'org': return { ...base, type, filter: 'club', allowCustom: true };
@@ -411,7 +410,7 @@ export class FormBuilderEditor {
   protected readonly misplacedSsn = computed(() => misplacedSsnFields(this.fields(), this.mapping()));
   /** Implicit AHV fields (R1), «Andere …» where it is not allowed, and `<key>Other` clashes — pasted JSON can carry all three. */
   protected readonly implicitSsn = computed(() => implicitSsnFields(this.fields()));
-  protected readonly otherBlocked = computed(() => fieldsBlockingOther(this.fields(), this.mapping()?.mappingKey));
+  protected readonly otherBlocked = computed(() => fieldsBlockingOther(this.fields(), this.mapping()?.mappingKey, this.appStore.allCategories()));
   protected readonly otherClash = computed(() => otherKeyClashes(this.fields(), this.formData().derivedValues));
   /** The course choice (1.152): one per form, membership mappings only, audience = a derived value. */
   protected readonly courseIssues = computed(() => courseFieldIssues(this.fields(), this.mapping()?.mappingKey, this.formData().derivedValues));
