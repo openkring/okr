@@ -39,7 +39,7 @@ interface MilestoneRow { kind: ProspectMilestoneKind; label: string; milestone: 
               @for (row of rows(); track row.kind) {
                 <ion-row>
                   <ion-col size="12">
-                    <okr-checkbox [i18n]="kindI18n(row)" [checked]="!!row.milestone" [readOnly]="isReadOnly()"
+                    <okr-checkbox [i18n]="kindI18n()[row.kind]" [checked]="!!row.milestone" [readOnly]="isReadOnly()"
                       (checkedChange)="onToggle(row.kind, $event)" />
                   </ion-col>
                 </ion-row>
@@ -106,7 +106,8 @@ export class ProspectMilestonesForm {
     return milestoneKindLabel(this.i18n(), kind);
   }
 
-  protected kindI18n(row: MilestoneRow): CheckboxI18n { return { name: `milestone-${row.kind}`, label: row.label, helper: '' }; }
+  protected readonly kindI18n = computed(() => Object.fromEntries(PROSPECT_MILESTONE_KINDS.map((kind) =>
+    [kind, { name: `milestone-${kind}`, label: this.kindLabel(kind), helper: '' }])) as Record<ProspectMilestoneKind, CheckboxI18n>);
   protected readonly effortI18n = computed<NumberInputI18n>(() => ({ name: 'effortDays', label: this.i18n().milestone_effort(), placeholder: '', helper: '' }));
   protected readonly dueI18n = computed<DateInputI18n>(() => ({ name: 'dueDate', label: this.i18n().milestone_due(), placeholder: '' }));
   protected readonly doneI18n = computed<DateInputI18n>(() => ({ name: 'doneDate', label: this.i18n().milestone_done_date(), placeholder: '' }));

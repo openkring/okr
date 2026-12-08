@@ -197,8 +197,6 @@ export const PROSPECT_I18N_KEYS = {
   milestone_done: PFX + 'milestone.done',
   milestone_days: PFX + 'milestone.days',
   milestone_total: PFX + 'milestone.total',
-  milestone_comments: PFX + 'milestone.comments',
-  milestone_empty: PFX + 'milestone.empty',
   milestone_pick_title: PFX + 'milestone.pick_title',
   milestone_pick_none: PFX + 'milestone.pick_none',
   record_note: PFX + 'page.record.note',

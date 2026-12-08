@@ -10,7 +10,7 @@ import { fill } from '@okr/shared-util-core';
 
 import { CommentService } from '@okr/comment-data-access';
 import { CommentsList } from '@okr/comment-ui';
-import { PROSPECT_I18N_KEYS, ProspectI18n, milestoneKindLabel, milestoneTag } from '@okr/business-prospect-util';
+import { PROSPECT_I18N_KEYS, ProspectI18n, hasMilestoneTag, milestoneKindLabel, milestoneTag } from '@okr/business-prospect-util';
 
 import { ProspectFilesAccordion } from './prospect-files.accordion';
 
@@ -70,5 +70,5 @@ export class ProspectMilestoneCard {
     stream: ({ params }) => (params ? this.commentService.list(`prospect.${params}`) : of([])),
   });
   /** only the comments of this milestone, oldest first */
-  protected readonly comments = computed(() => (this.commentsResource.value() ?? []).filter((c) => c.tags === this.tag()));
+  protected readonly comments = computed(() => (this.commentsResource.value() ?? []).filter((c) => hasMilestoneTag(c.tags, this.milestone().kind)));
 }

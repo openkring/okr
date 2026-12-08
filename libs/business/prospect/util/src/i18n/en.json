@@ -229,20 +229,18 @@
     "kind": {
       "website": "Website",
       "prototype": "Prototype",
-      "migration": "Migration",
-      "live": "Go-live"
+      "migration": "Data migration",
+      "live": "Live"
     },
-    "effort": "Effort (days)",
+    "effort": "Effort (person-days)",
     "tenant": "Tenant",
     "tenant_none": "No tenant",
     "due": "Due on",
     "done_date": "Done on",
     "open": "Open",
     "done": "Done",
-    "days": "{days} days",
-    "total": "Total effort: {days} days",
-    "comments": "History",
-    "empty": "No milestones yet. You can set them when you edit the lead.",
+    "days": "{days} person-days",
+    "total": "Total effort: {days} person-days",
     "pick_title": "Which milestone does the entry belong to?",
     "pick_none": "No milestone"
   }

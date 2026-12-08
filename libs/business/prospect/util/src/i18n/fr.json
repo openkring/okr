@@ -229,20 +229,18 @@
     "kind": {
       "website": "Site web",
       "prototype": "Prototype",
-      "migration": "Migration",
-      "live": "Mise en ligne"
+      "migration": "Migration des données",
+      "live": "Live"
     },
-    "effort": "Charge (jours)",
+    "effort": "Charge (jours-personne)",
     "tenant": "Mandant",
     "tenant_none": "Aucun mandant",
     "due": "Échéance",
     "done_date": "Terminé le",
     "open": "Ouvert",
     "done": "Terminé",
-    "days": "{days} jours",
-    "total": "Charge totale : {days} jours",
-    "comments": "Historique",
-    "empty": "Aucun jalon pour l'instant. Tu peux les définir en modifiant le contact.",
+    "days": "{days} jours-personne",
+    "total": "Charge totale : {days} jours-personne",
     "pick_title": "À quel jalon l'entrée appartient-elle ?",
     "pick_none": "Aucun jalon"
   }

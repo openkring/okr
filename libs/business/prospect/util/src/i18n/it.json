@@ -229,20 +229,18 @@
     "kind": {
       "website": "Sito web",
       "prototype": "Prototipo",
-      "migration": "Migrazione",
-      "live": "Messa online"
+      "migration": "Migrazione dei dati",
+      "live": "Live"
     },
-    "effort": "Impegno (giorni)",
+    "effort": "Impegno (giorni-persona)",
     "tenant": "Mandante",
     "tenant_none": "Nessun mandante",
     "due": "Scadenza",
     "done_date": "Completato il",
     "open": "Aperto",
     "done": "Completato",
-    "days": "{days} giorni",
-    "total": "Impegno totale: {days} giorni",
-    "comments": "Cronologia",
-    "empty": "Ancora nessuna pietra miliare. Puoi impostarle quando modifichi il contatto.",
+    "days": "{days} giorni-persona",
+    "total": "Impegno totale: {days} giorni-persona",
     "pick_title": "A quale pietra miliare appartiene la voce?",
     "pick_none": "Nessuna pietra miliare"
   }

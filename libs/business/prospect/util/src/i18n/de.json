@@ -229,20 +229,18 @@
     "kind": {
       "website": "Website",
       "prototype": "Prototyp",
-      "migration": "Migration",
-      "live": "Live-Gang"
+      "migration": "Datenmigration",
+      "live": "Live"
     },
-    "effort": "Aufwand (Tage)",
+    "effort": "Aufwand (Personentage)",
     "tenant": "Mandant",
     "tenant_none": "Kein Mandant",
     "due": "Fällig am",
     "done_date": "Erledigt am",
     "open": "Offen",
     "done": "Erledigt",
-    "days": "{days} Tage",
-    "total": "Gesamtaufwand: {days} Tage",
-    "comments": "Verlauf",
-    "empty": "Noch keine Meilensteine. Du kannst sie beim Bearbeiten festlegen.",
+    "days": "{days} Personentage",
+    "total": "Gesamtaufwand: {days} Personentage",
     "pick_title": "Zu welchem Meilenstein gehört der Eintrag?",
     "pick_none": "Zu keinem Meilenstein"
   }

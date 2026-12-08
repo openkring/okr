@@ -92,7 +92,7 @@ export class ProspectEditModal {
       return docs.map((d) => d.okey ?? '').filter((id) => !!id).sort();
     },
   });
-  protected readonly tenantIds = computed(() => this.tenantResource.value() ?? []);
+  protected readonly tenantIds = computed(() => this.tenantResource.hasValue() ? this.tenantResource.value() : []);
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
   protected formDirty = signal(false);

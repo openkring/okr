@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isProspectFilePath, milestoneTag, milestoneKindOfTag, prospectFilePath, prospectFilePathPrefix, safeFileName } from './prospect-file.util';
+import { activityTypeOfTags, commentTags, hasMilestoneTag, isProspectFilePath, milestoneTag, milestoneKindOfTag, prospectFilePath, prospectFilePathPrefix, safeFileName } from './prospect-file.util';
 
 describe('prospect file util', () => {
   it('builds the private bucket path', () => {
@@ -36,5 +36,27 @@ describe('prospect file util', () => {
       expect(isProspectFilePath('tenant/kring/prospect/P1/files/F1-../../x', ['kring'], 'P1', 'F1')).toBe(false);
       expect(isProspectFilePath('tenant/kring/avatar/person.p1.jpg', ['kring'], 'P1', 'F1')).toBe(false);
     });
+  });
+});
+
+describe('comment tags with a milestone', () => {
+  it('stores the type and the milestone comma-separated, the type alone without one', () => {
+    expect(commentTags('call', 'website')).toBe('call,milestone:website');
+    expect(commentTags('note')).toBe('note');
+  });
+
+  it('finds a milestone inside the tags, and no other', () => {
+    expect(hasMilestoneTag('call,milestone:website', 'website')).toBe(true);
+    expect(hasMilestoneTag('milestone:website', 'website')).toBe(true);
+    expect(hasMilestoneTag('call,milestone:website', 'live')).toBe(false);
+    expect(hasMilestoneTag('call', 'website')).toBe(false);
+    expect(hasMilestoneTag(undefined, 'website')).toBe(false);
+  });
+
+  it('reads the activity type back', () => {
+    expect(activityTypeOfTags('call,milestone:website')).toBe('call');
+    expect(activityTypeOfTags('note')).toBe('note');
+    expect(activityTypeOfTags('milestone:live')).toBe('');
+    expect(activityTypeOfTags(undefined)).toBe('');
   });
 });

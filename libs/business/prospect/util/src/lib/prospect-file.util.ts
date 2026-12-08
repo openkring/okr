@@ -17,6 +17,21 @@ export function milestoneKindOfTag(tag: string): ProspectMilestoneKind | '' {
   return (PROSPECT_MILESTONE_KINDS as readonly string[]).includes(kind) ? (kind as ProspectMilestoneKind) : '';
 }
 
+/** The `tags` of a comment: the activity type, plus `milestone:<kind>` when it belongs to a milestone. */
+export function commentTags(type: string, milestone?: ProspectMilestoneKind): string {
+  return milestone ? `${type},${milestoneTag(milestone)}` : type;
+}
+
+/** True when the comma-separated `tags` of a comment contain the tag of this milestone. */
+export function hasMilestoneTag(tags: string | undefined, kind: ProspectMilestoneKind): boolean {
+  return (tags ?? '').split(',').some((t) => t.trim() === milestoneTag(kind));
+}
+
+/** The activity type inside a comment's `tags` (the first tag that is not a milestone tag), '' if none. */
+export function activityTypeOfTags(tags: string | undefined): string {
+  return (tags ?? '').split(',').map((t) => t.trim()).find((t) => t && !t.startsWith(MILESTONE_TAG_PREFIX)) ?? '';
+}
+
 /**
  * A file name that is safe inside a storage path: no slashes, no control characters, no leading dots,
  * and not empty. The extension survives.

@@ -8,7 +8,7 @@ import { ActivityType, ProspectCollection, ProspectMilestoneKind, ProspectModel,
 import { getSystemQuery } from '@okr/shared-util-core';
 
 import { CommentService } from '@okr/comment-data-access';
-import { CRM_EDITABLE_FIELDS, isWritableSource, milestoneTag } from '@okr/business-prospect-util';
+import { CRM_EDITABLE_FIELDS, isWritableSource, commentTags } from '@okr/business-prospect-util';
 
 /** What `revokeProspect` returns (`apps/functions/src/business/prospect.ts`). */
 export interface RevokeProspectResponse {
@@ -105,7 +105,7 @@ export class ProspectService {
    * comment is tagged `milestone:<kind>` instead and shows under that milestone on the page (spec 1.209 §4.7).
    */
   public addActivity(prospectKey: string, type: ActivityType, text: string, currentUser?: UserModel, milestone?: ProspectMilestoneKind): Promise<string | undefined> {
-    return this.commentService.create(`prospect.${prospectKey}`, text, currentUser, [], milestone ? milestoneTag(milestone) : type);
+    return this.commentService.create(`prospect.${prospectKey}`, text, currentUser, [], commentTags(type, milestone));
   }
 
   /**

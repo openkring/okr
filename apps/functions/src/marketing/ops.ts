@@ -73,7 +73,8 @@ async function readTimelineFromFirestore(tenantId: string, prospectKey: string):
     .get();
   return snap.docs.map((d) => ({
     date: String(d.get('creationDateTime') ?? ''),
-    kind: String(d.get('tags') ?? ''),
+    // tags may also carry `milestone:<kind>` ("call,milestone:website"): the agent sees the activity type only
+    kind: String(d.get('tags') ?? '').split(',').map((t) => t.trim()).find((t) => t && !t.startsWith('milestone:')) ?? '',
     text: String(d.get('description') ?? ''),
   }));
 }

@@ -229,20 +229,18 @@
     "kind": {
       "website": "Sitio web",
       "prototype": "Prototipo",
-      "migration": "Migración",
-      "live": "Puesta en marcha"
+      "migration": "Migración de datos",
+      "live": "Live"
     },
-    "effort": "Esfuerzo (días)",
+    "effort": "Esfuerzo (días-persona)",
     "tenant": "Mandante",
     "tenant_none": "Ningún mandante",
     "due": "Vence el",
     "done_date": "Hecho el",
     "open": "Abierto",
     "done": "Hecho",
-    "days": "{days} días",
-    "total": "Esfuerzo total: {days} días",
-    "comments": "Historial",
-    "empty": "Todavía no hay hitos. Puedes definirlos al editar el contacto.",
+    "days": "{days} días-persona",
+    "total": "Esfuerzo total: {days} días-persona",
     "pick_title": "¿A qué hito pertenece la entrada?",
     "pick_none": "Ningún hito"
   }
