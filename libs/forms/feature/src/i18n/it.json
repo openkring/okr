@@ -327,5 +327,8 @@
     "remaining": "Ancora {count} posti liberi",
     "remaining_one": "Ancora 1 posto libero",
     "inherit": "Vuoto o 0 significa: come nel modulo."
+  },
+  "renderer": {
+    "please_choose": "Scegli"
   }
 }

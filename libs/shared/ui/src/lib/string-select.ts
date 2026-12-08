@@ -22,6 +22,7 @@ export interface StringSelectI18n {
         [label]="i18n().label"
         [disabled]="isReadOnly()"
         label-placement="floating"
+        [placeholder]="placeholder()"
         interface="popover"
         [value]="selectedString()"
         (ionChange)="selectedString.set($event.detail.value)">
@@ -52,6 +53,8 @@ export class StringSelect {
   public stringList = input.required<string[]>(); // mandatory view model
   /** optional translated labels, parallel to stringList; falls back to the raw value */
   public labels = input<string[]>([]);
+  /** shown while nothing is selected (empty `selectedString`) */
+  public placeholder = input('');
   public readOnly = input.required<boolean>();
 
   // coerced boolean inputs

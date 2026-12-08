@@ -142,6 +142,7 @@ export const FORM_I18N_KEYS = {
   field_from_link_helper:     PFX + 'field.from_link_helper',
   field_other_option:         PFX + 'field.other_option',
   field_other_placeholder:    PFX + 'field.other_placeholder',
+  renderer_please_choose:     PFX + 'renderer.please_choose',
   field_invisible:            PFX + 'field.invisible',
   fieldtype_implicit:         PFX + 'fieldtype.implicit',
   fieldtype_implicit_desc:    PFX + 'fieldtype.implicit_desc',

@@ -327,5 +327,8 @@
     "remaining": "Noch {count} Plätze frei",
     "remaining_one": "Noch 1 Platz frei",
     "inherit": "Leer oder 0 heisst: wie im Formular."
+  },
+  "renderer": {
+    "please_choose": "Bitte wählen"
   }
 }

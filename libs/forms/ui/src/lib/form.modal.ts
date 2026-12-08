@@ -195,6 +195,7 @@ export class FormModal {
   protected readonly otherI18n = computed<FieldOtherI18n>(() => ({
     option: this.formI18n.field_other_option(),
     placeholder: this.formI18n.field_other_placeholder(),
+    pleaseChoose: this.formI18n.renderer_please_choose(),
   }));
 
   protected readonly pickI18n = computed<FieldPickI18n>(() => ({ none: this.formI18n.field_pick_none() }));

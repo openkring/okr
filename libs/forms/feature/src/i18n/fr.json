@@ -327,5 +327,8 @@
     "remaining": "Encore {count} places libres",
     "remaining_one": "Encore 1 place libre",
     "inherit": "Vide ou 0 signifie : comme dans le formulaire."
+  },
+  "renderer": {
+    "please_choose": "Choisis"
   }
 }

@@ -1,11 +1,15 @@
-import { Component, computed, effect, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { combineLatest, of, switchMap } from 'rxjs';
 import { FormControl } from '@angular/forms';
 import { IonItem, IonLabel, IonList } from '@ionic/angular';
-import { CategorySelect, Checkbox, CheckboxGroup, CheckboxGroupI18n, CheckboxI18n, FileInput, FileInputI18n, RadioGroup, RadioGroupI18n, DateInput, DateInputI18n, EmailInput, EmailInputI18n, ErrorNote, IbanInput, IbanInputI18n, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, PasswordInput, PasswordInputI18n, PhoneInput, PhoneInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n, TimeInput, TimeInputI18n } from '@okr/shared-ui';
+import { CountrySelect, CountrySelectI18n, Checkbox, CheckboxGroup, CheckboxGroupI18n, CheckboxI18n, FileInput, FileInputI18n, RadioGroup, RadioGroupI18n, DateInput, DateInputI18n, EmailInput, EmailInputI18n, ErrorNote, IbanInput, IbanInputI18n, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, PasswordInput, PasswordInputI18n, PhoneInput, PhoneInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n, TimeInput, TimeInputI18n } from '@okr/shared-ui';
 import { ChSsnMask } from '@okr/shared-config';
 import { COMMENT_LENGTH, SSN_LENGTH } from '@okr/shared-constants';
+import { I18nService } from '@okr/shared-i18n';
+import { categoryChoices, choicePriceSuffix } from '@okr/forms-util';
 import { CategoryListModel, Field, OTHER_OPTION_VALUE } from '@okr/shared-models';
-import { AhvFormat, FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, fill, formatAhv, formatCourseRange, isModelSelect, matchModelChoices } from '@okr/shared-util-core';
+import { AhvFormat, FORM_OTHER_TEXT_MAX, ModelSelectChoice, PublicCourseOption, choiceByName, fill, formatAhv, formatCourseRange, getItemLabel, isModelSelect, matchModelChoices } from '@okr/shared-util-core';
 
 /** Angular validator error → `validation.*` key of the main i18n bundle (resolved by okr-error-note). */
 const ERROR_KEYS: [string, string][] = [
@@ -27,12 +31,14 @@ const ERROR_KEYS: [string, string][] = [
 export interface FieldOtherI18n {
   /** the last option, e.g. «Andere …» */
   option: string;
+  /** shown by a category select while nothing is chosen, e.g. «Bitte wählen» */
+  pleaseChoose?: string;
   /** the placeholder of its text input, e.g. «Deine Antwort» */
   placeholder: string;
 }
 
 /** The fallback for a host that passes no labels (the German texts of `field_other_option` / `field_other_placeholder`). */
-export const DEFAULT_FIELD_OTHER_I18N: FieldOtherI18n = { option: 'Andere …', placeholder: 'Deine Antwort' };
+export const DEFAULT_FIELD_OTHER_I18N: FieldOtherI18n = { option: 'Andere …', placeholder: 'Deine Antwort', pleaseChoose: 'Bitte wählen' };
 
 /** The texts of the course choice (1.152) — resolved by the host from `FORM_I18N_KEYS`. */
 export interface FieldCourseI18n {
@@ -76,7 +82,7 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
   imports: [
     IonItem, IonLabel, IonList,
     TextInput, TextareaInput, EmailInput, PhoneInput, IbanInput, PasswordInput, NumberInput,
-    DateInput, TimeInput, Checkbox, CheckboxGroup, RadioGroup, FileInput, StringSelect, CategorySelect, ErrorNote,
+    DateInput, TimeInput, Checkbox, CheckboxGroup, RadioGroup, FileInput, StringSelect, CountrySelect, ErrorNote,
   ],
   styles: [`
     :host { display: block; }
@@ -148,10 +154,26 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
           [selectedString]="strValue()" (selectedStringChange)="setValue($event)" [readOnly]="readOnly()" />
       }
       @case ('category') {
-        @if (category(); as category) {
-          <okr-cat-select [category]="category" [selectedItemName]="strValue()" (selectedItemNameChange)="setValue($event)"
-            [readOnly]="readOnly()" [fieldStyle]="true" [label]="fieldLabel()" />
+        @if (category()) {
+          @switch (categoryDisplay()) {
+            @case ('radio') {
+              <okr-radio-group [i18n]="groupI18n()" [stringList]="categoryValues()" [labels]="categoryLabels()"
+                [selectedString]="strValue()" (selectedStringChange)="setValue($event)" [readOnly]="readOnly()" />
+            }
+            @case ('checkboxes') {
+              <okr-checkbox-group [i18n]="groupI18n()" [stringList]="categoryValues()" [labels]="categoryLabels()"
+                [selectedStrings]="arrValue()" (selectedStringsChange)="setValue($event)" [readOnly]="readOnly()" />
+            }
+            @default {
+              <okr-string-select [i18n]="selectI18n()" [stringList]="categoryValues()" [labels]="categoryLabels()"
+                [placeholder]="categoryPlaceholder()" [selectedString]="strValue()" (selectedStringChange)="setValue($event)"
+                [readOnly]="readOnly()" />
+            }
+          }
         }
+      }
+      @case ('country') {
+        <okr-country-select [i18n]="countryI18n()" [value]="strValue()" (valueChange)="setValue($event)" [readOnly]="readOnly()" />
       }
 
       @case ('checkbox') {
@@ -280,15 +302,6 @@ export class FieldRenderer {
         onCleanup(() => sub.unsubscribe());
       });
     });
-
-    // a category select always shows an item: store the first one until the user picks another
-    effect(() => {
-      const category = this.category();
-      if (this.field().type !== 'category' || !category?.items.length) return;
-      untracked(() => {
-        if (!this.control().value) this.control().setValue(category.items[0].name);
-      });
-    });
   }
 
   // required marker appended to the primitive's own label
@@ -339,9 +352,54 @@ export class FieldRenderer {
   protected readonly groupI18n = computed<RadioGroupI18n & CheckboxGroupI18n>(() => ({
     name: this.field().key, label: this.fieldLabel(),
   }));
+  protected readonly countryI18n = computed<CountrySelectI18n>(() => ({
+    name: this.field().key, label: this.fieldLabel(),
+  }));
   protected readonly fileI18n = computed<FileInputI18n>(() => ({
     name: this.field().key, label: this.fieldLabel(),
   }));
+
+  private readonly i18nService = inject(I18nService);
+
+  private readonly categoryField = computed(() => {
+    const f = this.field();
+    return f.type === 'category' ? f : undefined;
+  });
+  /** an absent `display` means a select */
+  protected readonly categoryDisplay = computed(() => this.categoryField()?.display ?? 'select');
+  /** «Andere …» is offered by a category field: `allowOther`, a list with items, and a text control from the parent */
+  private readonly categoryHasOther = computed(() =>
+    this.categoryField()?.allowOther === true && (this.category()?.items.length ?? 0) > 0 && !!this.otherControl()
+  );
+  private readonly categoryOptions = computed(() => {
+    const f = this.categoryField();
+    if (!f) return [];
+    const choices = categoryChoices(f, this.category(), this.otherI18n().option);
+    return this.categoryHasOther() ? choices : choices.filter(c => c.value !== OTHER_OPTION_VALUE);
+  });
+  protected readonly categoryValues = computed(() => this.categoryOptions().map(c => c.value));
+  /** the translation keys of the list's items (`getItemLabel`), resolved to the active language */
+  private readonly itemLabels = toSignal(
+    toObservable(computed(() => (this.category()?.items ?? []).map(item => getItemLabel(this.category(), item.name)))).pipe(
+      switchMap(keys => keys.length > 0 ? combineLatest(keys.map(key => this.i18nService.translate(key))) : of([] as string[]))
+    ),
+    { initialValue: [] as string[] }
+  );
+  /** translated item names, with the price behind them when the field shows prices; «Andere …» last */
+  protected readonly categoryLabels = computed(() => {
+    const f = this.categoryField();
+    const items = this.category()?.items ?? [];
+    const translated = this.itemLabels();
+    return this.categoryOptions().map(choice => {
+      const index = items.findIndex(item => item.name === choice.value);
+      if (index < 0) return choice.label;
+      const label = translated.length === items.length && translated[index] ? translated[index] : choice.label;
+      return f?.showPrice === true ? label + choicePriceSuffix(items[index].price, items[index].currency) : label;
+    });
+  });
+  protected readonly categoryPlaceholder = computed(() =>
+    this.field().placeholder || this.otherI18n().pleaseChoose || DEFAULT_FIELD_OTHER_I18N.pleaseChoose || ''
+  );
 
   private readonly options = computed(() => {
     const f = this.field();
@@ -354,6 +412,7 @@ export class FieldRenderer {
   /** «Andere …» is offered: `allowOther` on a choice field with options, and the parent gave it a text control */
   private readonly hasOther = computed(() => {
     const f = this.field();
+    if (f.type === 'category') return this.categoryHasOther();
     const allows = (f.type === 'dropdown' || f.type === 'radio' || f.type === 'checkbox') && f.allowOther === true;
     return allows && this.options().length > 0 && !!this.otherControl();
   });

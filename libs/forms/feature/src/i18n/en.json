@@ -327,5 +327,8 @@
     "remaining": "{count} places left",
     "remaining_one": "1 place left",
     "inherit": "Empty or 0 means: as set in the form."
+  },
+  "renderer": {
+    "please_choose": "Please choose"
   }
 }

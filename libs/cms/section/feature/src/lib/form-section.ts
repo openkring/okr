@@ -163,7 +163,7 @@ export class FormSectionComponent {
   /** answers from the link — invalid, unknown and excluded parameters are already dropped (`parsePrefillParams`) */
   protected readonly prefill = computed(() => {
     const def = this.definition();
-    return def ? parsePrefillParams(def.fields ?? [], this.queryParams) : { values: {}, keys: [] as string[] };
+    return def ? parsePrefillParams(def.fields ?? [], this.queryParams, this.categoriesResource.value() ?? []) : { values: {}, keys: [] as string[] };
   });
 
   /** the implicit fields' values: this section's, then the link's (only `fromLink`), then the default */
@@ -206,6 +206,7 @@ export class FormSectionComponent {
   protected readonly otherI18n = computed<FieldOtherI18n>(() => ({
     option: this.store.formI18n.field_other_option(),
     placeholder: this.store.formI18n.field_other_placeholder(),
+    pleaseChoose: this.store.formI18n.renderer_please_choose(),
   }));
 
   protected readonly pickI18n = computed<FieldPickI18n>(() => ({ none: this.store.formI18n.field_pick_none() }));

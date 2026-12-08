@@ -327,5 +327,8 @@
     "remaining": "Quedan {count} plazas libres",
     "remaining_one": "Queda 1 plaza libre",
     "inherit": "Vacío o 0 significa: como en el formulario."
+  },
+  "renderer": {
+    "please_choose": "Elige"
   }
 }
