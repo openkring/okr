@@ -494,6 +494,13 @@ describe('category choices (spec 1.204)', () => {
     expect(categoryChoices(cat({ categoryName: 'contact_subject' }), subject)).toHaveLength(6);
   });
 
+  it('categoryChoices keeps a real `other` item and adds no second one with allowOther', () => {
+    expect(categoryChoices(cat(), gender).map(c => c.value)).toContain('other');
+    const withOther = categoryChoices(cat({ allowOther: true }), gender, 'Andere …');
+    expect(withOther.filter(c => c.value === 'other')).toEqual([{ label: 'other', value: 'other' }]);
+    expect(withOther).toHaveLength(3);
+  });
+
   it('conditionChoices adds «Andere …» for a category field with allowOther', () => {
     const field = cat({ categoryName: 'contact_subject', allowOther: true });
     expect(conditionChoices(field, [subject], 'Andere').at(-1)).toEqual({ label: 'Andere', value: 'other' });

@@ -374,8 +374,8 @@ export class FieldRenderer {
   private readonly categoryOptions = computed(() => {
     const f = this.categoryField();
     if (!f) return [];
-    const choices = categoryChoices(f, this.category(), this.otherI18n().option);
-    return this.categoryHasOther() ? choices : choices.filter(c => c.value !== OTHER_OPTION_VALUE);
+    // without the synthetic «Andere …» entry the list's real items (even one named `other`) stay
+    return categoryChoices(this.categoryHasOther() ? f : { ...f, allowOther: false }, this.category(), this.otherI18n().option);
   });
   protected readonly categoryValues = computed(() => this.categoryOptions().map(c => c.value));
   /** the translation keys of the list's items (`getItemLabel`), resolved to the active language */

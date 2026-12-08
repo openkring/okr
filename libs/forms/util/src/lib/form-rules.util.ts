@@ -47,7 +47,9 @@ export function categoryChoices(
   otherLabel: string = DEFAULT_OTHER_LABEL,
 ): { label: string; value: string }[] {
   const choices = (category?.items ?? []).map(item => ({ label: item.name, value: item.name }));
-  return field.allowOther === true ? [...choices, { label: otherLabel, value: OTHER_OPTION_VALUE }] : choices;
+  // a list that has its own item `other` cannot also offer «Andere …» (the value would clash)
+  const hasRealOther = choices.some(c => c.value === OTHER_OPTION_VALUE);
+  return field.allowOther === true && !hasRealOther ? [...choices, { label: otherLabel, value: OTHER_OPTION_VALUE }] : choices;
 }
 
 /** The operators the editor offers for a controlling field (spec §5); `[]` for display elements, which cannot control. */

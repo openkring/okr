@@ -80,15 +80,19 @@ function parseNumberValue(raw: string, min?: number, max?: number, integer?: boo
 const COUNTRY_CODE = /^[A-Z]{2}$/;
 
 /**
- * The item names of the list a category field asks for. The passed lists carry no tenant id here, so a
- * list of the tenant (one that does not list `system`) wins over the shared `system` list of the same
- * name, as in `projectPublicCategories`; otherwise the first list of that name.
+ * The list a category field draws on: of several lists with this name, one of the tenant wins over the shared one;
+ * otherwise the first. A list counts as a system list when its `tenants` includes 'system'.
  */
 export function pickCategoryList<T extends { name?: string; tenants?: string[] }>(lists: T[] | undefined, name: string): T | undefined {
   const named = (Array.isArray(lists) ? lists : []).filter((c) => c?.name === name);
   return named.find((c) => !(Array.isArray(c.tenants) && c.tenants.includes('system'))) ?? named[0];
 }
 
+/**
+ * The item names of the list a category field asks for. The passed lists carry no tenant id here, so a
+ * list of the tenant (one that does not list `system`) wins over the shared `system` list of the same
+ * name, as in `projectPublicCategories`; otherwise the first list of that name.
+ */
 function categoryItemNames(categoryName: string, categories: CategoryListModel[] | undefined): Set<string> | undefined {
   const list = pickCategoryList(categories, categoryName);
   if (list === undefined) return undefined;
