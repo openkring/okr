@@ -8,7 +8,8 @@ import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
-import { PROSPECT_I18N_KEYS, ProspectI18n } from '@okr/business-prospect-util';
+import { AppStore } from '@okr/shared-feature';
+import { PROSPECT_I18N_KEYS, PROSPECT_SOURCE_CATEGORY, PROSPECT_STAGE_CATEGORY, ProspectI18n, sourceLabelsOf, sourceOptions, stageLabelsOf, stageOptions } from '@okr/business-prospect-util';
 import { ProspectForm } from '@okr/business-prospect-ui';
 
 import { ProspectFilesAccordion } from './prospect-files.accordion';
@@ -32,6 +33,8 @@ import { ProspectFilesAccordion } from './prospect-files.accordion';
           [formData]="formData"
           (formDataChange)="onFormDataChange($event)"
           [i18n]="i18n"
+          [stageOptions]="stageList()"
+          [sourceOptions]="sourceList()"
           [currentUser]="currentUser()"
           [tenantId]="tenantId()"
           [allTags]="allTags()"
@@ -55,6 +58,10 @@ export class ProspectEditModal {
   private readonly modalController = inject(ModalController);
   // direct inject, no store: the store dynamically imports this modal, importing it back would be circular
   protected readonly i18n = inject(I18nService).translateAll(PROSPECT_I18N_KEYS) as ProspectI18n;
+
+  private readonly appStore = inject(AppStore);
+  protected readonly stageList = computed(() => stageOptions(this.appStore.tryGetCategory(PROSPECT_STAGE_CATEGORY), stageLabelsOf(this.i18n)));
+  protected readonly sourceList = computed(() => sourceOptions(this.appStore.tryGetCategory(PROSPECT_SOURCE_CATEGORY), sourceLabelsOf(this.i18n)));
 
   public readonly prospect = input.required<ProspectModel>();
   public readonly currentUser = input<UserModel | undefined>();

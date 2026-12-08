@@ -11,7 +11,7 @@ import {
 import { MODEL_SELECTOR, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 
-import { isSourceEditable, ProspectI18n, prospectStage, prospectValidations } from '@okr/business-prospect-util';
+import { isSourceEditable, ProspectI18n, SourceOption, StageOption, prospectStage, prospectValidations } from '@okr/business-prospect-util';
 
 /**
  * The editable half of a prospect (spec 1.192 §5).
@@ -57,7 +57,7 @@ import { isSourceEditable, ProspectI18n, prospectStage, prospectValidations } fr
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   @if (sourceEditable()) {
-                    <okr-string-select [i18n]="sourceI18n()" [stringList]="sourceValues" [labels]="sourceLabels()"
+                    <okr-string-select [i18n]="sourceI18n()" [stringList]="sourceValues()" [labels]="sourceLabels()"
                       [selectedString]="source()" (selectedStringChange)="onFieldChange('source', $event)"
                       [readOnly]="isReadOnly()" />
                   } @else {
@@ -68,7 +68,7 @@ import { isSourceEditable, ProspectI18n, prospectStage, prospectValidations } fr
               </ion-row>
               <ion-row>
                 <ion-col size="12" size-md="6">
-                  <okr-string-select [i18n]="stageI18n()" [stringList]="stageValues" [labels]="stageLabels()"
+                  <okr-string-select [i18n]="stageI18n()" [stringList]="stageValues()" [labels]="stageLabels()"
                     [selectedString]="stage()" (selectedStringChange)="onFieldChange('stage', $event)"
                     [readOnly]="isReadOnly()" />
                 </ion-col>
@@ -138,11 +138,12 @@ export class ProspectForm {
   private readonly modelSelectService = inject(MODEL_SELECTOR);
 
   protected readonly segmentValues: string[] = [...PARTNER_SEGMENTS];
-  protected readonly stageValues: string[] = [...PROSPECT_STAGES];
-  protected readonly sourceValues: string[] = [...MANUAL_SOURCES];
 
   // inputs
   public readonly i18n = input.required<ProspectI18n>();
+  /** the tenant's stage and source lists (categories); without them the code defaults apply */
+  public readonly stageOptions = input<StageOption[] | undefined>(undefined);
+  public readonly sourceOptions = input<SourceOption[] | undefined>(undefined);
   public formData = model.required<ProspectModel>();
   public readonly currentUser = input<UserModel | undefined>();
   public readonly allTags = input(DEFAULT_TAGS);
@@ -202,8 +203,23 @@ export class ProspectForm {
   protected readonly sourceEditable = computed(() => isSourceEditable(this.source()));
 
   protected readonly segmentLabels = computed(() => this.segmentValues.map((s) => this.segmentLabel(s)));
-  protected readonly stageLabels = computed(() => this.stageValues.map((s) => this.stageLabel(s)));
-  protected readonly sourceLabels = computed(() => this.sourceValues.map((s) => this.sourceLabel(s)));
+  /** visible stages in the tenant's order; the lead's current stage stays selectable even when hidden */
+  private readonly stageChoices = computed(() => {
+    const list: { key: string; label: string; hidden?: boolean }[] =
+      this.stageOptions() ?? PROSPECT_STAGES.map((key) => ({ key, label: this.stageLabel(key) }));
+    const current = this.stage();
+    return list.filter((o) => !o.hidden || o.key === current);
+  });
+  protected readonly stageValues = computed<string[]>(() => this.stageChoices().map((o) => o.key));
+  protected readonly stageLabels = computed(() => this.stageChoices().map((o) => o.label));
+  /** the tenant's sources; a stored source the list no longer names stays selectable */
+  private readonly sourceChoices = computed(() => {
+    const list = this.sourceOptions() ?? MANUAL_SOURCES.map((key) => ({ key, label: this.sourceLabel(key) }));
+    const current = this.source();
+    return current && !list.some((o) => o.key === current) ? [...list, { key: current, label: this.sourceLabel(current) }] : list;
+  });
+  protected readonly sourceValues = computed<string[]>(() => this.sourceChoices().map((o) => o.key));
+  protected readonly sourceLabels = computed(() => this.sourceChoices().map((o) => o.label));
   protected readonly sourceText = computed(() => this.sourceLabel(this.source()));
 
   protected segmentLabel(value: string): string {

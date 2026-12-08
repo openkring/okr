@@ -30,7 +30,9 @@
     "website": "Read website",
     "add": "New prospect",
     "newsletter": "Invite to newsletter",
-    "draft_newsletter": "Draft a newsletter"
+    "draft_newsletter": "Draft a newsletter",
+    "edit_stages": "Edit stages",
+    "edit_sources": "Edit sources"
   },
   "revoke": {
     "confirm": "Really withdraw consent? The entry leaves the pool immediately and any running claim is terminated.",
@@ -38,13 +40,25 @@
     "error": "Consent could not be withdrawn.",
     "notify": "Please tell this partner at once that contact must stop. They are responsible for their own copy:"
   },
-  "stage": {
-    "new": "Idea",
-    "contacted": "Contacted",
-    "demo": "Demo",
-    "trial": "Trial",
-    "customer": "Customer",
-    "lost": "Lost"
+  "prospect_stage": {
+    "new": {
+      "label": "Idea"
+    },
+    "contacted": {
+      "label": "Contacted"
+    },
+    "demo": {
+      "label": "Demo"
+    },
+    "trial": {
+      "label": "Trial"
+    },
+    "customer": {
+      "label": "Customer"
+    },
+    "lost": {
+      "label": "Lost"
+    }
   },
   "filter": {
     "all": "All",
@@ -73,7 +87,8 @@
     "newsletter_not_allowed": "Only Kring's admins can draft a newsletter.",
     "file_upload": "The file could not be uploaded.",
     "file_download": "The file could not be downloaded.",
-    "file_delete": "The file could not be deleted."
+    "file_delete": "The file could not be deleted.",
+    "category": "The list could not be created."
   },
   "form": {
     "title_new": "New prospect",
@@ -103,13 +118,25 @@
     "kmu": "SME",
     "foundation": "Foundation"
   },
+  "prospect_source": {
+    "manual": {
+      "label": "Manual"
+    },
+    "cold": {
+      "label": "Cold outreach"
+    },
+    "website": {
+      "label": "Website"
+    },
+    "reference": {
+      "label": "Referral"
+    },
+    "direct": {
+      "label": "Direct inquiry"
+    }
+  },
   "source": {
-    "manual": "Entered by hand",
-    "cold": "Cold outreach",
-    "self_signup": "Signed up on their own",
-    "website": "Website",
-    "reference": "Referral",
-    "direct": "Direct inquiry"
+    "self_signup": "Signed up on their own"
   },
   "changeConfirmation": {
     "cancel": "Discard",

@@ -30,7 +30,9 @@
     "website": "Lire le site web",
     "add": "Nouveau prospect",
     "newsletter": "Inviter à la newsletter",
-    "draft_newsletter": "Rédiger une newsletter"
+    "draft_newsletter": "Rédiger une newsletter",
+    "edit_stages": "Modifier les étapes",
+    "edit_sources": "Modifier les origines"
   },
   "revoke": {
     "confirm": "Révoquer vraiment le consentement ? L'entrée quitte immédiatement le pool et toute réservation en cours prend fin.",
@@ -38,13 +40,25 @@
     "error": "Le consentement n'a pas pu être révoqué.",
     "notify": "Merci d'informer immédiatement ce partenaire que tout contact doit cesser. Il répond lui-même de sa propre copie :"
   },
-  "stage": {
-    "new": "Idée",
-    "contacted": "Contacté",
-    "demo": "Démo",
-    "trial": "Essai",
-    "customer": "Client",
-    "lost": "Perdu"
+  "prospect_stage": {
+    "new": {
+      "label": "Idée"
+    },
+    "contacted": {
+      "label": "Contacté"
+    },
+    "demo": {
+      "label": "Démo"
+    },
+    "trial": {
+      "label": "Essai"
+    },
+    "customer": {
+      "label": "Client"
+    },
+    "lost": {
+      "label": "Perdu"
+    }
   },
   "filter": {
     "all": "Tous",
@@ -73,7 +87,8 @@
     "newsletter_not_allowed": "Seuls les admins de Kring peuvent préparer une newsletter.",
     "file_upload": "Le fichier n'a pas pu être envoyé.",
     "file_download": "Le fichier n'a pas pu être téléchargé.",
-    "file_delete": "Le fichier n'a pas pu être supprimé."
+    "file_delete": "Le fichier n'a pas pu être supprimé.",
+    "category": "La liste n’a pas pu être créée."
   },
   "form": {
     "title_new": "Nouveau prospect",
@@ -103,13 +118,25 @@
     "kmu": "PME",
     "foundation": "Fondation"
   },
+  "prospect_source": {
+    "manual": {
+      "label": "Manuel"
+    },
+    "cold": {
+      "label": "Prospection à froid"
+    },
+    "website": {
+      "label": "Site web"
+    },
+    "reference": {
+      "label": "Recommandation"
+    },
+    "direct": {
+      "label": "Demande directe"
+    }
+  },
   "source": {
-    "manual": "Saisi à la main",
-    "cold": "Prospection à froid",
-    "self_signup": "Inscrit de lui-même",
-    "website": "Site web",
-    "reference": "Recommandation",
-    "direct": "Demande directe"
+    "self_signup": "Inscrit de lui-même"
   },
   "changeConfirmation": {
     "cancel": "Annuler",

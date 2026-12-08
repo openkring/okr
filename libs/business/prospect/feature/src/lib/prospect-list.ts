@@ -4,7 +4,7 @@ import {
   IonLabel, IonMenuButton, IonRow, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
-import { PARTNER_SEGMENTS, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage } from '@okr/shared-models';
+import { PARTNER_SEGMENTS, PartnerSegment, ProspectModel, ProspectStage } from '@okr/shared-models';
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AlertService, createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
@@ -56,6 +56,13 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
         <ion-title>{{ filteredCount() }}/{{ prospectsCount() }} {{ store.i18n.plural() }}</ion-title>
         @if(!readOnly()) {
           <ion-buttons slot="end">
+            <!-- the two tenant lists (stages, sources) open in the category editor; no menu document needed for two entries -->
+            <ion-button (click)="store.editCategory('prospect_stage')" [title]="store.i18n.as_edit_stages()" [attr.aria-label]="store.i18n.as_edit_stages()">
+              <ion-icon slot="icon-only" src="{{ 'flag' | svgIcon }}" />
+            </ion-button>
+            <ion-button (click)="store.editCategory('prospect_source')" [title]="store.i18n.as_edit_sources()" [attr.aria-label]="store.i18n.as_edit_sources()">
+              <ion-icon slot="icon-only" src="{{ 'globe' | svgIcon }}" />
+            </ion-button>
             <ion-button (click)="store.draftNewsletter()" [title]="store.i18n.as_draft_newsletter()" [attr.aria-label]="store.i18n.as_draft_newsletter()">
               <ion-icon slot="icon-only" src="{{ 'sparkles' | svgIcon }}" />
             </ion-button>
@@ -74,9 +81,9 @@ const SEGMENTS: readonly PartnerSegment[] = PARTNER_SEGMENTS;
         <ion-chip [outline]="stageFilter() !== 'due'" color="danger" (click)="setStageFilter('due')">
           {{ store.i18n.filter_due() }} ({{ store.dueCount() }})
         </ion-chip>
-        @for(stage of stages; track stage) {
-          <ion-chip [outline]="stageFilter() !== stage" color="primary" (click)="setStageFilter(stage)">
-            {{ stageLabels()[stage] }} ({{ store.stageCounts()[stage] }})
+        @for(stage of stages(); track stage.key) {
+          <ion-chip [outline]="stageFilter() !== stage.key" color="primary" (click)="setStageFilter(stage.key)">
+            {{ stage.label }} ({{ store.stageCounts()[stage.key] }})
           </ion-chip>
         }
         <ion-chip [outline]="stageFilter() !== 'withdrawn'" color="medium" (click)="setStageFilter('withdrawn')">
@@ -148,7 +155,8 @@ export class ProspectList {
 
   public readonly listId = input('all');
 
-  protected readonly stages: readonly ProspectStage[] = PROSPECT_STAGES;
+  /** visible stages in the tenant's order; a hidden stage still shows on the leads that sit in it */
+  protected readonly stages = computed(() => this.store.stageOptionList().filter(o => !o.hidden));
   protected readonly segments = SEGMENTS;
 
   protected readonly filteredCount = computed(() => this.store.filteredProspects().length);
@@ -174,13 +182,8 @@ export class ProspectList {
   }
 
   protected stageColor(p: ProspectModel): string {
-    switch (prospectStage(p)) {
-      case 'customer': return 'success';
-      case 'lost':     return 'medium';
-      case 'trial':
-      case 'demo':     return 'primary';
-      default:         return 'dark';
-    }
+    const stage = prospectStage(p);
+    return this.store.stageOptionList().find(o => o.key === stage)?.color ?? 'dark';
   }
 
 

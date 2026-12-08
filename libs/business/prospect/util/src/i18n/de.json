@@ -30,7 +30,9 @@
     "website": "Website auslesen",
     "add": "Neuer Interessent",
     "newsletter": "Zum Newsletter einladen",
-    "draft_newsletter": "Newsletter entwerfen"
+    "draft_newsletter": "Newsletter entwerfen",
+    "edit_stages": "Stufen bearbeiten",
+    "edit_sources": "Herkunft bearbeiten"
   },
   "revoke": {
     "confirm": "Einwilligung wirklich widerrufen? Der Eintrag verlässt den Pool sofort und eine laufende Reservation wird beendet.",
@@ -38,13 +40,25 @@
     "error": "Die Einwilligung konnte nicht widerrufen werden.",
     "notify": "Bitte diesen Partner umgehend informieren, dass der Kontakt einzustellen ist. Für die eigene Kopie ist der Partner selbst verantwortlich:"
   },
-  "stage": {
-    "new": "Idee",
-    "contacted": "Kontaktiert",
-    "demo": "Demo",
-    "trial": "Trial",
-    "customer": "Kunde",
-    "lost": "Verloren"
+  "prospect_stage": {
+    "new": {
+      "label": "Idee"
+    },
+    "contacted": {
+      "label": "Kontaktiert"
+    },
+    "demo": {
+      "label": "Demo"
+    },
+    "trial": {
+      "label": "Trial"
+    },
+    "customer": {
+      "label": "Kunde"
+    },
+    "lost": {
+      "label": "Verloren"
+    }
   },
   "filter": {
     "all": "Alle",
@@ -73,7 +87,8 @@
     "newsletter_not_allowed": "Einen Newsletter entwerfen können nur die Admins von Kring.",
     "file_upload": "Die Datei konnte nicht hochgeladen werden.",
     "file_download": "Die Datei konnte nicht heruntergeladen werden.",
-    "file_delete": "Die Datei konnte nicht gelöscht werden."
+    "file_delete": "Die Datei konnte nicht gelöscht werden.",
+    "category": "Die Liste konnte nicht angelegt werden."
   },
   "form": {
     "title_new": "Neuer Interessent",
@@ -103,13 +118,25 @@
     "kmu": "KMU",
     "foundation": "Stiftung"
   },
+  "prospect_source": {
+    "manual": {
+      "label": "Manuell"
+    },
+    "cold": {
+      "label": "Kaltakquise"
+    },
+    "website": {
+      "label": "Website"
+    },
+    "reference": {
+      "label": "Referenz"
+    },
+    "direct": {
+      "label": "Direktanfrage"
+    }
+  },
   "source": {
-    "manual": "Von Hand erfasst",
-    "cold": "Kaltakquise",
-    "self_signup": "Selbst angemeldet",
-    "website": "Website",
-    "reference": "Referenz",
-    "direct": "Direktanfrage"
+    "self_signup": "Selbst angemeldet"
   },
   "changeConfirmation": {
     "cancel": "Verwerfen",

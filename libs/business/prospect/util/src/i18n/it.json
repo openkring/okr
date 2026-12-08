@@ -30,7 +30,9 @@
     "website": "Leggere il sito web",
     "add": "Nuovo potenziale cliente",
     "newsletter": "Invita alla newsletter",
-    "draft_newsletter": "Scrivere una newsletter"
+    "draft_newsletter": "Scrivere una newsletter",
+    "edit_stages": "Modifica le fasi",
+    "edit_sources": "Modifica le provenienze"
   },
   "revoke": {
     "confirm": "Revocare davvero il consenso? La voce esce subito dal pool e ogni riserva in corso viene terminata.",
@@ -38,13 +40,25 @@
     "error": "Non è stato possibile revocare il consenso.",
     "notify": "Informare subito questo partner che il contatto deve cessare. Della propria copia risponde il partner stesso:"
   },
-  "stage": {
-    "new": "Idea",
-    "contacted": "Contattato",
-    "demo": "Demo",
-    "trial": "Prova",
-    "customer": "Cliente",
-    "lost": "Perso"
+  "prospect_stage": {
+    "new": {
+      "label": "Idea"
+    },
+    "contacted": {
+      "label": "Contattato"
+    },
+    "demo": {
+      "label": "Demo"
+    },
+    "trial": {
+      "label": "Prova"
+    },
+    "customer": {
+      "label": "Cliente"
+    },
+    "lost": {
+      "label": "Perso"
+    }
   },
   "filter": {
     "all": "Tutti",
@@ -73,7 +87,8 @@
     "newsletter_not_allowed": "Solo gli admin di Kring possono preparare una newsletter.",
     "file_upload": "Non è stato possibile caricare il file.",
     "file_download": "Non è stato possibile scaricare il file.",
-    "file_delete": "Non è stato possibile eliminare il file."
+    "file_delete": "Non è stato possibile eliminare il file.",
+    "category": "Non è stato possibile creare l’elenco."
   },
   "form": {
     "title_new": "Nuovo interessato",
@@ -103,13 +118,25 @@
     "kmu": "PMI",
     "foundation": "Fondazione"
   },
+  "prospect_source": {
+    "manual": {
+      "label": "Manuale"
+    },
+    "cold": {
+      "label": "Contatto a freddo"
+    },
+    "website": {
+      "label": "Sito web"
+    },
+    "reference": {
+      "label": "Segnalazione"
+    },
+    "direct": {
+      "label": "Richiesta diretta"
+    }
+  },
   "source": {
-    "manual": "Inserito a mano",
-    "cold": "Contatto a freddo",
-    "self_signup": "Iscritto da solo",
-    "website": "Sito web",
-    "reference": "Segnalazione",
-    "direct": "Richiesta diretta"
+    "self_signup": "Iscritto da solo"
   },
   "changeConfirmation": {
     "cancel": "Scarta",

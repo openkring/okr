@@ -28,6 +28,8 @@
     "@okr/subject-address-feature": "*",
     "@angular/router": "*",
     "rxjs": "*",
+    "@okr/category-data-access": "*",
+    "@okr/category-feature": "*",
     "@okr/cms-section-util": "*",
     "@okr/relationship-newsletter-util": "*"
   }

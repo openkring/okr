@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ActionSheetController, AlertController, ModalController } from '@ionic/angular';
@@ -8,10 +8,10 @@ import { of } from 'rxjs';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
-  ActivityType, AddressCollection, AddressModel, NewsletterSubscriptionCollection, NewsletterSubscriptionModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
+  ActivityType, AddressCollection, CategoryListModel, AddressModel, NewsletterSubscriptionCollection, NewsletterSubscriptionModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
   SectionCollection, SectionModel,
 } from '@okr/shared-models';
-import { DateFormat, debugListLoaded, fill, getSystemQuery, getTodayStr, nameMatches, safeStructuredClone } from '@okr/shared-util-core';
+import { DateFormat, debugListLoaded, fill, getSystemQuery, getTodayStr, hasRole, nameMatches, safeStructuredClone } from '@okr/shared-util-core';
 import {
   AlertService, AppNavigationService, createActionSheetButton, createActionSheetOptions, navigateByUrl, okrPrompt,
 } from '@okr/shared-util-angular';
@@ -19,12 +19,13 @@ import {
 import { PartnerService } from '@okr/business-partner-data-access';
 import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
 import {
-  AgentDraft, AgentErrorKind, AgentNewsletterBlock, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
+  AgentDraft, AgentErrorKind, PROSPECT_SOURCE_CATEGORY, PROSPECT_STAGE_CATEGORY, buildSourceCategory, buildStageCategory, sourceLabelsOf, sourceOptions, stageLabelsOf, stageOptions, AgentNewsletterBlock, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
   isInPool, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
 } from '@okr/business-prospect-util';
 import { articlesToInsert } from '@okr/cms-section-util';
 import { activeSubscribers } from '@okr/relationship-newsletter-util';
 import { AddressService } from '@okr/subject-address-data-access';
+import { CategoryService } from '@okr/category-data-access';
 
 export type ProspectState = {
   searchTerm: string;
@@ -56,6 +57,8 @@ export const ProspectStore = signalStore(
     marketingAgentService: inject(MarketingAgentService),
     addressService: inject(AddressService),
     i18nService: inject(I18nService),
+    categoryService: inject(CategoryService),
+    injector: inject(Injector),
     modalController: inject(ModalController),
     actionSheetController: inject(ActionSheetController),
     alertController: inject(AlertController),
@@ -102,6 +105,9 @@ export const ProspectStore = signalStore(
     isProspectLoading: computed(() => state.prospectResource.isLoading()),
     newsletterState: computed(() => newsletterState(state.subscriptionsResource.value() ?? [])),
     currentUser: computed(() => state.appStore.currentUser()),
+    /** the six stages in the tenant's order, with icon, colour and hidden flag (code defaults without a category) */
+    stageOptionList: computed(() => stageOptions(state.appStore.tryGetCategory(PROSPECT_STAGE_CATEGORY), stageLabelsOf(state.i18n))),
+    sourceOptionList: computed(() => sourceOptions(state.appStore.tryGetCategory(PROSPECT_SOURCE_CATEGORY), sourceLabelsOf(state.i18n))),
     partnerNames: computed(() => new Map(
       (state.partnersResource.value() ?? []).map(p => [p.okey, p.name]))),
   })),
@@ -166,14 +172,33 @@ export const ProspectStore = signalStore(
     },
 
     stageLabels(): Record<ProspectStage, string> {
-      return {
-        new: store.i18n.stage_new(),
-        contacted: store.i18n.stage_contacted(),
-        demo: store.i18n.stage_demo(),
-        trial: store.i18n.stage_trial(),
-        customer: store.i18n.stage_customer(),
-        lost: store.i18n.stage_lost(),
-      };
+      return stageLabelsOf(store.i18n);
+    },
+
+    /**
+     * Open the category editor for `prospect_stage` or `prospect_source`. A tenant without the list gets
+     * it created from the code defaults first (admin action, through the category service), so the editor
+     * always has something to edit.
+     */
+    async editCategory(name: typeof PROSPECT_STAGE_CATEGORY | typeof PROSPECT_SOURCE_CATEGORY): Promise<void> {
+      const user = store.appStore.currentUser();
+      if (!hasRole('admin', user)) return;
+      const tenantId = store.appStore.tenantId();
+      let cat: CategoryListModel | undefined = store.appStore.tryGetCategory(name);
+      if (!cat) {
+        const draft = name === PROSPECT_STAGE_CATEGORY ? buildStageCategory(tenantId) : buildSourceCategory(tenantId);
+        const key = await store.categoryService.create(draft, user);
+        if (!key) {
+          store.alertService.error(store.i18n.category_error());
+          return;
+        }
+        store.appStore.reloadCategories();
+        cat = { ...draft, okey: key };
+      }
+      // lazily: the category editor stays out of this lib's eager bundle, and its store needs its own injector
+      const { CategoryStore } = await import('@okr/category-feature');
+      const categoryStore = Injector.create({ providers: [CategoryStore], parent: store.injector }).get(CategoryStore);
+      await categoryStore.edit(cat, false);
     },
 
     /**
@@ -387,10 +412,10 @@ export const ProspectStore = signalStore(
       /** Stage picker. `lost` needs a reason, so it goes through the edit modal with the stage preset. */
       async chooseStage(p: ProspectModel): Promise<void> {
         if (!isStageChangeable(p)) return;
-        const labels = store.stageLabels();
         const current = prospectStage(p);
         const stage = await pickFromSheet<ProspectStage>(store.i18n.as_stage(),
-          PROSPECT_STAGES.filter(s => s !== 'customer' && s !== current).map(s => ({ value: s, label: labels[s], icon: 'flag' })));
+          store.stageOptionList().filter(o => !o.hidden && o.key !== 'customer' && o.key !== current)
+            .map(o => ({ value: o.key, label: o.label, icon: o.icon })));
         if (!stage) return;
         if (stage === 'lost') {
           await this.edit(p, false, { stage: 'lost' });
