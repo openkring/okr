@@ -7,7 +7,7 @@ import { DONOR_RECEIPT_I18N, DonorReceiptI18n, DonorReceiptList } from '@okr/fin
 import { I18nService } from '@okr/shared-i18n';
 
 /**
- * «Gönnerbestätigung» (spec 1.204): the years a donor can download a donation receipt for. The whole accordion is
+ * «Gönnerbestätigung» (spec 1.210): the years a donor can download a donation receipt for. The whole accordion is
  * hidden while there is nothing to download (also for donors of other books and signed-out users).
  */
 @Component({

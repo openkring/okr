@@ -1,6 +1,6 @@
 // apps/functions/src/pdf/donor-receipt.ts
 //
-// A donor downloads their own Gönnerbestätigung (spec 1.204). The books are read server-side: a
+// A donor downloads their own Gönnerbestätigung (spec 1.210). The books are read server-side: a
 // member never reads bookings, and the amounts on the receipt cannot be forged by the client.
 // The caller's person comes from users/{uid}.personKey only, never from the request.
 import { onCall, HttpsError } from 'firebase-functions/v2/https';

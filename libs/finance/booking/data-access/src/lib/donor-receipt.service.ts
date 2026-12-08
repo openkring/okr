@@ -18,7 +18,7 @@ import {
 } from '@okr/finance-booking-util';
 
 /**
- * Donor self-service for the Gönnerbestätigung (spec 1.204): lists the years a signed-in donor
+ * Donor self-service for the Gönnerbestätigung (spec 1.210): lists the years a signed-in donor
  * can download a receipt for and renders one. All checks (person, books, posted bookings, address)
  * happen in the `getDonorReceipt` callable; the caller's person is never sent from here.
  */

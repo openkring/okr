@@ -18,7 +18,7 @@ export const DONOR_RECEIPT_I18N = {
 export type DonorReceiptI18n = { [K in keyof typeof DONOR_RECEIPT_I18N]: Signal<string> };
 
 /**
- * Dumb list of the donor's receipt years (spec 1.204): the explanation, then one row per year
+ * Dumb list of the donor's receipt years (spec 1.210): the explanation, then one row per year
  * «‹year› · CHF ‹total›» with a download button. The host loads the entries via
  * DonorReceiptService, tracks the busy entry and shows the title and any error toast.
  */

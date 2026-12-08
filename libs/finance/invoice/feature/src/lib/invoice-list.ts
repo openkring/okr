@@ -134,7 +134,7 @@ import { InvoiceStore } from './invoice.store';
           }
         </ion-grid>
       }
-      <!-- «Gönnerbestätigung» (spec 1.204): only on «Meine Rechnungen», also under an empty list -->
+      <!-- «Gönnerbestätigung» (spec 1.210): only on «Meine Rechnungen», also under an empty list -->
       @if (donorReceipts().length > 0) {
         <ion-list-header>
           <ion-label>{{ donorI18n.title() }}</ion-label>
@@ -228,7 +228,7 @@ export class InvoiceList {
     this.store.setSelectedYear(year);
   }
 
-  /******************************** donor receipts (spec 1.204) ******************************************* */
+  /******************************** donor receipts (spec 1.210) ******************************************* */
   private async loadDonorReceipts(): Promise<void> {
     this.donorReceipts.set(await this.donorReceiptService.summary());
   }
