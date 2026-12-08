@@ -763,6 +763,10 @@
       "location": {
         "label": "Veranstaltungsort anzeigen",
         "helper": "Wähle, ob der Ort des Ereignisses angezeigt werden soll."
+      },
+      "newtab": {
+        "label": "Termin in neuem Tab öffnen",
+        "helper": "Auf der Website öffnet ein Klick auf einen Termin diesen in einem neuen Tab. Sonst bleibt der Besucher im selben Tab."
       }
     },
     "moreButton": "Zu Mein Kalender"

@@ -820,6 +820,8 @@ export function mapSection(
     case 'events':
       return {
         type: 'events', name, title, kicker, intro, maxItems: clampCount(props['maxEvents']), moreUrl: safeSiteUrl(props['moreUrl']), calendar: mapCalendarKey(s.name),
+        // where a clicked event opens: '_blank' = new tab, '' = the same tab (the default)
+        linkTarget: props['linkTarget'] === '_blank' ? '_blank' : '',
         // the public groups (name, colour, page): the list labels an event whose category is a group's name (la21staefa)
         groupLabels: groupTiles.map((t) => ({ name: t.title, color: t.color, url: t.url })),
       };

@@ -763,6 +763,10 @@
       "location": {
         "label": "Show event location",
         "helper": "Choose whether the location of the event is displayed."
+      },
+      "newtab": {
+        "label": "Open event in a new tab",
+        "helper": "On the website, clicking an event opens it in a new tab. Otherwise the visitor stays in the same tab."
       }
     },
     "moreButton": "To my calendar"

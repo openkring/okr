@@ -267,6 +267,8 @@ export const SECTION_I18N_KEYS = {
   event_show_time_helper:                   PFX + 'event.show.time.helper',
   event_show_location_label:                PFX + 'event.show.location.label',
   event_show_location_helper:               PFX + 'event.show.location.helper',
+  event_show_newtab_label:                  PFX + 'event.show.newtab.label',
+  event_show_newtab_helper:                 PFX + 'event.show.newtab.helper',
 
   course_title:                             PFX + 'course.title',
   course_subtitle:                          PFX + 'course.subtitle',

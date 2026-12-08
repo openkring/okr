@@ -751,7 +751,10 @@ export interface EventsConfig {
   showUpcomingEvents: boolean; // if true, show upcoming events
   showEventTime: boolean; // if true, show event time
   showEventLocation: boolean; // if true, show event location
+  /** where a clicked event opens on the website: '_self' (same tab, the default when absent) or '_blank' (new tab/window) */
+  linkTarget?: EventsLinkTarget;
 }
+export type EventsLinkTarget = '_self' | '_blank';
 
 // --------------------------------------- COURSE ----------------------------------------
 /** The announced courses of the tenant (spec 1.166). The list itself is read from the public course projection. */

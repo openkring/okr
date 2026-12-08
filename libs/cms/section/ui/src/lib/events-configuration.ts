@@ -22,6 +22,8 @@ interface EventsConfigI18n {
   event_show_time_helper:       Signal<string>;
   event_show_location_label:    Signal<string>;
   event_show_location_helper:   Signal<string>;
+  event_show_newtab_label:      Signal<string>;
+  event_show_newtab_helper:     Signal<string>;
 }
 
 @Component({
@@ -59,6 +61,9 @@ interface EventsConfigI18n {
             </ion-col>
             <ion-col size="12" [sizeMd]="colMd()">
               <okr-checkbox [i18n]="showEventLocationI18n()" [checked]="showEventLocation()" (checkedChange)="onFieldChange('showEventLocation', $event)" [showHelper]="true" [readOnly]="readOnly()" />
+            </ion-col>
+            <ion-col size="12" [sizeMd]="colMd()">
+              <okr-checkbox [i18n]="openInNewTabI18n()" [checked]="openInNewTab()" (checkedChange)="onLinkTargetChange($event)" [showHelper]="true" [readOnly]="readOnly()" />
             </ion-col>
             <!-- how many, and where «mehr» leads: «Erweitert»; shown anyway while one holds an error -->
             @if (advanced() || errorsFor('maxEvents').length > 0) {
@@ -101,6 +106,8 @@ export class EventsConfiguration {
   protected readonly showUpcomingEvents = computed(() => this.formData().showUpcomingEvents ?? true);
   protected readonly showEventTime = computed(() => this.formData().showEventTime ?? false);
   protected readonly showEventLocation = computed(() => this.formData().showEventLocation ?? false);
+  /** the website link target as a checkbox: '_blank' = new tab; absent = same tab */
+  protected readonly openInNewTab = computed(() => this.formData().linkTarget === '_blank');
 
   protected maxEventsI18n = computed(() => ({ name: 'maxEvents', label: this.i18n().event_max_label(), placeholder: this.i18n().event_max_placeholder(), helper: this.i18n().event_max_helper() } as NumberInputI18n));
 
@@ -134,6 +141,16 @@ export class EventsConfiguration {
     label: this.i18n().event_show_location_label(),
     helper: this.i18n().event_show_location_helper(),
   } as CheckboxI18n));
+
+  protected openInNewTabI18n = computed(() => ({
+    name: 'linkTarget',
+    label: this.i18n().event_show_newtab_label(),
+    helper: this.i18n().event_show_newtab_helper(),
+  } as CheckboxI18n));
+
+  protected onLinkTargetChange(newTab: boolean): void {
+    this.formData.update((vm) => ({ ...vm, linkTarget: newTab ? '_blank' : '_self' }));
+  }
 
   protected errorsFor(field: string): string[] {
     return getFieldErrors(this.errors(), field);
