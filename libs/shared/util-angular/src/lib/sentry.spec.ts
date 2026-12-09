@@ -213,6 +213,32 @@ describe('beforeSend', () => {
   });
 });
 
+describe('beforeSend and imports aborted by navigation (KRING-H)', () => {
+  beforeEach(() => vi.stubGlobal('location', new URL('https://app.kring.ch/t/scs')));
+  afterEach(() => {
+    window.dispatchEvent(new Event('pageshow'));
+    vi.unstubAllGlobals();
+  });
+
+  const chunkEvent = () =>
+    ({ environment: 'production', exception: { values: [{ type: 'TypeError', value: 'Importing a module script failed.' }] } }) as ErrorEvent;
+
+  it('drops a chunk-import failure while the page is leaving', () => {
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(beforeSend(chunkEvent(), {})).toBeNull();
+  });
+
+  it('keeps unrelated errors while the page is leaving', () => {
+    window.dispatchEvent(new Event('pagehide'));
+    const event = { environment: 'production', exception: { values: [{ type: 'Error', value: 'boom' }] } } as ErrorEvent;
+    expect(beforeSend(event, {})).not.toBeNull();
+  });
+
+  it('keeps a chunk-import failure on a page that is not leaving', () => {
+    expect(beforeSend(chunkEvent(), {})).not.toBeNull();
+  });
+});
+
 describe('beforeSend and unowned object rejections (SCS-A8)', () => {
   /** The event shape Sentry builds for `Promise.reject({ status, message, details })`. */
   const objectRejection = (serialized: Record<string, unknown>): ErrorEvent =>

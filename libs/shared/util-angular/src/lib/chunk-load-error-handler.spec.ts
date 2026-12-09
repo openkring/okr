@@ -301,3 +301,36 @@ describe('forceBootRecovery', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('recoverFromStaleChunk while the page is leaving (KRING-H)', () => {
+  const reload = vi.fn();
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    reload.mockClear();
+    Object.defineProperty(window, 'location', { value: { reload }, writable: true, configurable: true });
+  });
+
+  afterEach(() => {
+    window.dispatchEvent(new Event('pageshow'));
+    vi.restoreAllMocks();
+  });
+
+  it('does not reload for an import the departing page aborted, but reports it handled', async () => {
+    const { recoverFromStaleChunk, isPageLeaving } = await import('./chunk-load-error-handler');
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(isPageLeaving()).toBe(true);
+    expect(recoverFromStaleChunk(new Error('Importing a module script failed.'))).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(STALE_CHUNK_RELOAD_KEY)).toBeNull();
+  });
+
+  it('recovers again after a bfcache restore (pageshow)', async () => {
+    const { recoverFromStaleChunk, isPageLeaving } = await import('./chunk-load-error-handler');
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pageshow'));
+    expect(isPageLeaving()).toBe(false);
+    expect(recoverFromStaleChunk(new Error('Importing a module script failed.'))).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});

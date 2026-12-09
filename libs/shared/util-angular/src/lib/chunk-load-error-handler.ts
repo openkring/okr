@@ -41,6 +41,32 @@ export function isStaleChunkError(error: unknown): boolean {
   return STALE_CHUNK_RE.test(message);
 }
 
+/**
+ * True while the document is being torn down (reload, navigation away, tab close).
+ *
+ * Safari aborts every in-flight request at that moment, a pending lazy-chunk import included,
+ * which then rejects with "Importing a module script failed." — indistinguishable by message
+ * from a stale chunk. It is not one: the chunk is fine, the page is leaving (KRING-H: the kring
+ * web app's `/t/<tenantId>` link `location.replace`s to the tenant's own app ~1 s after boot).
+ * Recovering from it would reload the page the user is leaving, fighting the navigation.
+ *
+ * Reset on `pageshow` so a bfcache restore does not silence a genuinely stale chunk later.
+ * Same signal as `isPageUnloading` in `@okr/shared-i18n`, which this lib cannot import.
+ */
+let pageLeaving = false;
+
+if (typeof window !== 'undefined') {
+  const enter = () => (pageLeaving = true);
+  window.addEventListener('pagehide', enter, { capture: true });
+  window.addEventListener('beforeunload', enter, { capture: true });
+  window.addEventListener('pageshow', () => (pageLeaving = false), { capture: true });
+}
+
+/** @see pageLeaving */
+export function isPageLeaving(): boolean {
+  return pageLeaving;
+}
+
 /** Set once we trigger a recovery reload — the page is on its way out. */
 let recoveryInFlight = false;
 
@@ -82,6 +108,9 @@ export function isStaleChunkRecoveryInFlight(): boolean {
 export function recoverFromStaleChunk(error: unknown, targetUrl?: string): boolean {
   if (!isStaleChunkError(error)) return false;
   if (typeof window === 'undefined') return false;
+  // An import aborted by the page's own departure — nothing to recover, and a reload here would
+  // cancel the navigation in progress. Report it as handled so the caller drops it.
+  if (pageLeaving) return true;
   const now = Date.now();
   try {
     // Every storage access sits inside the try: Chrome throws a SecurityError on the mere

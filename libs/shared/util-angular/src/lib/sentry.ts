@@ -3,7 +3,7 @@ import { addBreadcrumb, captureMessage, flush, getClient, isEnabled, setTag, set
 import type { Breadcrumb, BrowserOptions, ErrorEvent, EventHint } from '@sentry/angular';
 import { redactSensitive, stripPii, stripUrlQueriesInText, stripUrlQuery } from '@okr/shared-util-core';
 import { catchError } from 'rxjs';
-import { isStaleChunkRecoveryInFlight } from './chunk-load-error-handler';
+import { isPageLeaving, isStaleChunkError, isStaleChunkRecoveryInFlight } from './chunk-load-error-handler';
 import { FIRESTORE_QUEUE_FAILURE_TAG, isFirestoreQueueRecoveryInFlight } from './firestore-queue-recovery';
 import { getRecentFailedRequests, hasRecentFailedRequest } from './failed-request-recorder';
 import { getDeviceSupportTags } from './device-support';
@@ -124,6 +124,10 @@ export function beforeSend(event: ErrorEvent, _hint: EventHint): ErrorEvent | nu
   // Only the *recovered* case is dropped — when the loop guard suppresses the reload
   // (a genuinely broken deploy) the flag stays false and the event goes through.
   if (isStaleChunkRecoveryInFlight()) return null;
+
+  // A lazy-chunk import the browser aborted because the page is navigating away (KRING-H) —
+  // the chunk exists, the user simply left. recoverFromStaleChunk already ignores it.
+  if (isPageLeaving() && event.exception?.values?.some((v) => isStaleChunkError(v.value ?? ''))) return null;
 
   // A failed Firestore AsyncQueue throws its b815 assertion once per watch-stream message
   // until the tab is reloaded — dozens of identical events per incident (SCS-4P). The
