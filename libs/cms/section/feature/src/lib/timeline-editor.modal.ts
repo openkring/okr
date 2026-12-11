@@ -157,9 +157,16 @@ export class TimelineEditorModal {
   protected readonly valid = computed(() => this.result().isValid());
 
   // what the canvas read
-  protected readonly loading = computed(() => this.canvas()?.loading() ?? true);
-  protected readonly events = computed(() => this.canvas()?.events() ?? []);
-  protected readonly calendarTitle = computed(() => this.canvas()?.calendarTitle() ?? '');
+  // decided from this editor's own section: the canvas may be found before it has its inputs (see TimelineEditorCanvas)
+  private readonly isEntries = computed(() => this.config().source === 'entries');
+  /** while the events are read: before, the canvas's `eventKeys` is not complete */
+  protected readonly loading = computed(() => !this.isEntries() && (this.canvas()?.storeLoading() ?? true));
+  protected readonly events = computed(() => this.isEntries() ? [] : this.canvas()?.storeEvents() ?? []);
+  /** the name of the chosen calendar, '' while unknown */
+  protected readonly calendarTitle = computed(() => {
+    const key = this.current().name;
+    return key ? this.canvas()?.storeCalendars().find((c) => c.okey === key)?.name ?? '' : '';
+  });
   /** «Werte bearbeiten» of the tags saves at once: in trial mode it is not offered */
   protected readonly allTags = computed(() => this.trial ? '' : this.appStore.getTags(this.tagModel()));
   protected readonly storagePath = computed(() => `tenant/${this.appStore.tenantId()}/section/${this.section().okey}`);

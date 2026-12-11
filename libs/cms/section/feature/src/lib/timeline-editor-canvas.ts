@@ -97,17 +97,20 @@ export class TimelineEditorCanvas {
   public readonly add = output<void>();
 
   // for the editor
+  // The editor reads these through a view query, so they may be read before this component has its inputs: they must not read
+  // `section` (NG0950, a required input read too early). The editor decides from its own section whether they count.
+  /** the events the store has read, whatever the source */
+  public readonly storeEvents = computed<CalEventModel[]>(() => this.store.calevents());
+  /** while the store reads events */
+  public readonly storeLoading = computed(() => this.store.isLoading());
+  /** every calendar the store knows, to name the chosen one */
+  public readonly storeCalendars = computed(() => this.store.allCalendars());
+
+  // reads `section`: only once the inputs are set (the save, the template of this component)
   /** the events of the chosen calendar; [] for hand-written entries */
   public readonly events = computed<CalEventModel[]>(() => this.isEntries() ? [] : this.store.calevents());
   /** the keys of those events: overrides of other keys are dropped on save */
   public readonly eventKeys = computed(() => this.events().map((e) => e.okey));
-  /** while the events are read: before, `eventKeys` is not complete */
-  public readonly loading = computed(() => !this.isEntries() && this.store.isLoading());
-  /** the name of the chosen calendar, '' while unknown */
-  public readonly calendarTitle = computed(() => {
-    const key = this.section().name;
-    return key ? this.store.allCalendars().find((c) => c.okey === key)?.name ?? '' : '';
-  });
 
   protected readonly config = computed<TimelineConfig>(() => this.section().properties);
   protected readonly isEntries = computed(() => this.config().source === 'entries');
