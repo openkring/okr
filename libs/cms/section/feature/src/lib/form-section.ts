@@ -46,9 +46,11 @@ const FormSectionStore = signalStore(
     .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     /* author-written texts (thank-you, closed) keep their line breaks; interpolated, never innerHTML */
     .pre-line { display: block; white-space: pre-line; }
+    .dialog-note { display: block; padding: 0 0 8px; }
     .remaining { display: block; padding: 0 16px 8px; }
   `],
   template: `
+    @if (dialogNote()) { <ion-note color="medium" class="dialog-note">{{ store.i18n.form_cfg_display_note() }}</ion-note> }
     <ion-card>
       @if (title() || helpAvailable()) {
         <ion-card-header class="title-row">
@@ -121,6 +123,8 @@ export class FormSectionComponent {
 
   public readonly section = input.required<FormSection>();
   public readonly editMode = input(false);
+  /** a dialog form (spec 1.214 §5.6) is drawn inline here; editors get a note that the website opens it as a dialog */
+  protected readonly dialogNote = computed(() => this.editMode() && this.section().properties?.display === 'dialog');
 
   private readonly pageLoadedAt = new Date().toISOString();
 

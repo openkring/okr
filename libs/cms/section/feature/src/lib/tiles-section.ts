@@ -5,9 +5,9 @@ import { Router } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { IonIcon } from '@ionic/angular';
 
-import { PageCollection, PageModel, TilesSection } from '@okr/shared-models';
+import { PageCollection, PageModel, TileItem, TilesSection } from '@okr/shared-models';
 import { openSectionLink } from '@okr/cms-article-feature';
-import { groupTiles, isSectionCtaUrl, tileColor, tileImageUrl, tilesColumns, validTiles, withTilesDefaults } from '@okr/cms-section-util';
+import { appFacts, AppFact, formatAppInline, groupTiles, isSectionCtaUrl, tileColor, tileImageUrl, tilesColumns, validTiles, withTilesDefaults } from '@okr/cms-section-util';
 import { AppStore } from '@okr/shared-feature';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AvatarPipe } from '@okr/avatar-ui';
@@ -81,6 +81,29 @@ import { ColorsIonic } from '@okr/shared-categories';
     .grid.list .card-tile { flex-direction: row; align-items: center; gap: 16px; }
     .grid.list .tile-image { width: 144px; flex: 0 0 144px; margin-bottom: 0; }
     @media (width <= 480px) { .grid.list .card-tile { flex-direction: column; align-items: flex-start; } .grid.list .tile-image { width: 100%; flex-basis: auto; } }
+    /* spec 1.214 §5.4: kicker, subtitle, formatted text, chips, facts, wide tile, carousel */
+    .kicker { margin: 0px 0px 4px 0px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+    .tile-subtitle { margin: 0px 0px 6px 0px; opacity: 0.8; }
+    .tile-text :is(p, ul, ol) { margin: 0px 0px 8px 0px; }
+    .tile-text :is(p, ul, ol):last-child { margin-bottom: 0px; }
+    .tile-text :is(ul, ol) { padding-left: 20px; }
+    .tile-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0px 0px 0px; padding: 0px; list-style: none; }
+    .tile-chips li { padding: 2px 10px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.8rem; }
+    .tile-facts { display: grid; gap: 4px 16px; grid-template-columns: auto 1fr; margin: 12px 0px 0px 0px; padding-top: 8px; border-top: 1px solid rgba(128, 128, 128, 0.35); width: 100%; }
+    .tile-facts dt { opacity: 0.75; }
+    .tile-facts dd { margin: 0px; }
+    .tile-facts dd :is(p) { margin: 0px; }
+    .tile-facts dd.emphasis { font-size: 1.4rem; font-weight: 700; line-height: 1.2; }
+    .tile.wide { grid-column: 1 / -1; }
+    .tile-image.dark-img { display: none; }
+    @media (prefers-color-scheme: dark) {
+      .tile-image.has-dark { display: none; }
+      .tile-image.dark-img { display: block; }
+    }
+    .grid.carousel { display: flex; grid-template-columns: none; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 0px; padding-bottom: 8px; }
+    .grid.carousel .tile { flex: 0 0 85%; scroll-snap-align: start; }
+    @media (width >= 768px) { .grid.carousel .tile { flex-basis: calc((100% - (var(--cols, 3) - 1) * 16px) / var(--cols, 3)); } }
+    .grid.carousel .tile.wide { grid-column: auto; }
     button.tile:focus-visible { outline: 2px solid var(--ion-color-primary); outline-offset: 2px; }
   `],
   host: { '[class.on-bg]': '!!background()', '[style.--section-bg]': 'background() || null' },
@@ -103,7 +126,8 @@ import { ColorsIonic } from '@okr/shared-categories';
       </div>
     }
     @if (!collapse() || expanded()) {
-    <div class="grid" [class.stat]="variant() === 'stat'" [class.list]="layout() === 'list'" [class.icons]="!!collapse()" [class.logos]="logos()" [style.--cols]="columns()">
+    <div class="grid" [class.stat]="variant() === 'stat'" [class.list]="layout() === 'list'" [class.icons]="!!collapse()" [class.logos]="logos()" [class.carousel]="carousel()" [style.--cols]="columns()"
+         [attr.role]="carousel() ? 'region' : null" [attr.aria-label]="carousel() ? (section().title || null) : null" [attr.tabindex]="carousel() ? 0 : null">
       @for (item of items(); track $index) {
         @if (variant() === 'stat') {
           <div class="tile stat-tile">
@@ -111,11 +135,11 @@ import { ColorsIonic } from '@okr/shared-categories';
             <span class="caption">{{ item.title }}</span>
           </div>
         } @else if (item.url) {
-          <button type="button" class="tile card-tile" [class.colored]="!!item.color" [style.--tile-bg]="item.color || null" (click)="open(item.url)">
+          <button type="button" class="tile card-tile" [class.wide]="item.wide === true" [class.colored]="!!item.color" [style.--tile-bg]="item.color || null" (click)="open(item.url)">
             <ng-container *ngTemplateOutlet="cardBody; context: { $implicit: item }" />
           </button>
         } @else {
-          <div class="tile card-tile" [class.colored]="!!item.color" [style.--tile-bg]="item.color || null">
+          <div class="tile card-tile" [class.wide]="item.wide === true" [class.colored]="!!item.color" [style.--tile-bg]="item.color || null">
             <ng-container *ngTemplateOutlet="cardBody; context: { $implicit: item }" />
           </div>
         }
@@ -125,7 +149,12 @@ import { ColorsIonic } from '@okr/shared-categories';
     <ng-template #cardBody let-item>
       @if (item.avatarKey) {
         <img okrImg class="tile-image contain" [src]="item.avatarKey | avatar:'group'" alt="" />
-      } @else if (item.imageSrc) { <img okrImg class="tile-image" [class.contain]="item.imageFit === 'contain'" [src]="item.imageSrc" [alt]="pictureOnly() ? item.title ?? '' : ''" [attr.title]="pictureOnly() ? item.title : null" /> }
+      } @else if (item.imageSrc) {
+        <img okrImg class="tile-image" [class.has-dark]="!!item.imageDarkSrc" [class.contain]="item.imageFit === 'contain'" [src]="item.imageSrc" [alt]="pictureOnly() ? item.title ?? '' : ''" [attr.title]="pictureOnly() ? item.title : null" />
+        @if (item.imageDarkSrc) {
+          <img okrImg class="tile-image dark-img" [class.contain]="item.imageFit === 'contain'" [src]="item.imageDarkSrc" [alt]="pictureOnly() ? item.title ?? '' : ''" [attr.title]="pictureOnly() ? item.title : null" />
+        }
+      }
       @if (pictureOnly()) { <!-- a logo strip tile shows its picture only --> } @else {
       <!-- the icon slot is kept on every card once one card has an icon, so the titles line up too -->
       @if (hasIcons()) {
@@ -133,8 +162,23 @@ import { ColorsIonic } from '@okr/shared-categories';
           @if (item.icon) { <ion-icon [class]="'tone-' + item.tone" src="{{ item.icon | svgIcon }}" /> }
         </span>
       }
+      @if (item.kicker) { <p class="kicker">{{ item.kicker }}</p> }
       @if (item.title) { <h3>{{ item.title }}</h3> }
-      @if (item.text) { <p>{{ item.text }}</p> }
+      @if (item.subtitle) { <p class="tile-subtitle">{{ item.subtitle }}</p> }
+      @if (item.textHtml) { <div class="tile-text" [innerHTML]="item.textHtml"></div> }
+      @if (item.chips?.length) {
+        <ul class="tile-chips">
+          @for (chip of item.chips; track $index) { <li>{{ chip }}</li> }
+        </ul>
+      }
+      @if (item.facts?.length) {
+        <dl class="tile-facts">
+          @for (fact of item.facts; track $index) {
+            <dt>{{ fact.label }}</dt>
+            <dd [class.emphasis]="fact.emphasis" [innerHTML]="fact.valueHtml"></dd>
+          }
+        </dl>
+      }
       @if (item.url && item.linkLabel) { <span class="link" [class]="'tone-' + item.tone">{{ item.linkLabel }}</span> }
       }
     </ng-template>
@@ -184,15 +228,19 @@ export class TilesSectionComponent {
         map((page) => (page && page.isPrivate === false ? key : ''))))).pipe(map((keys) => new Set(keys.filter(Boolean)))),
   });
   protected readonly columns = computed(() => tilesColumns(this.config().columns));
-  protected readonly items = computed((): (ReturnType<typeof validTiles>[number] & { imageSrc: string; avatarKey?: string })[] => {
+  protected readonly carousel = computed(() => this.layout() === 'carousel' && !this.fromGroups());
+  protected readonly items = computed((): (Omit<TileItem, 'facts'> & { imageSrc: string; imageDarkSrc?: string; avatarKey?: string; textHtml?: string; facts?: AppFact[] })[] => {
     if (this.fromGroups()) {
       const publicKeys = this.publicGroupKeys.value() ?? new Set<string>();
-      return groupTiles(this.appStore.allGroups(), publicKeys, this.config().linkLabel).map((t) => ({ ...t, imageSrc: '' }));
+      return groupTiles(this.appStore.allGroups(), publicKeys, this.config().linkLabel).map((t) => ({ ...t, imageSrc: '', textHtml: formatAppInline(t.text), facts: appFacts(t.facts) }));
     }
     return validTiles(this.config().items, this.variant()).map((i) => ({
       ...i,
       color: this.variant() === 'stat' ? '' : tileColor(i.color),
       imageSrc: this.variant() === 'image' ? tileImageUrl(i.imageUrl, i.imageFit, this.imgixBaseUrl) : '',
+      imageDarkSrc: this.variant() === 'image' ? tileImageUrl(i.imageUrlDark, i.imageFit, this.imgixBaseUrl) : '',
+      textHtml: formatAppInline(i.text),
+      facts: appFacts(i.facts),
     }));
   });
   protected readonly hasIcons = computed(() => this.items().some((i) => !!i.icon));

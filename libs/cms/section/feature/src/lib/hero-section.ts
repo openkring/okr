@@ -6,7 +6,7 @@ import { IonButton, IonChip, IonCol, IonGrid, IonIcon, IonLabel, IonRow } from '
 import { HERO_OVERLAY_DEFAULT, HeroSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { openSectionLink } from '@okr/cms-article-feature';
-import { getSectionIntro, heroBackgroundStyle, heroHeightCss, heroImgixParams, heroLogoStyle, heroObjectPosition, heroOverlayCss, HeroOverlayText, validCtas } from '@okr/cms-section-util';
+import { appFacts, getSectionIntro, heroBackgroundStyle, heroHeightCss, heroImgixParams, heroLogoStyle, heroObjectPosition, heroOverlayCss, HeroOverlayText, validCtas } from '@okr/cms-section-util';
 import { Img, Spinner } from '@okr/shared-ui';
 
 @Component({
@@ -36,6 +36,18 @@ import { Img, Spinner } from '@okr/shared-ui';
     .title { text-align: center; font-size: 2rem;}
     .subtitle { text-align: center; font-size: 1.2rem;}
     .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+    .hero-title { white-space: pre-line; }
+    /* spec 1.214 §5.3: facts (or a picture) beside the text; facts win, never two asides */
+    .with-aside { display: grid; gap: 16px; align-items: center; }
+    @media (width >= 768px) { .with-aside { grid-template-columns: 3fr 2fr; } }
+    .aside { text-align: left; }
+    .aside-title { margin: 0px 0px 8px 0px; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
+    .aside-facts { display: grid; gap: 6px 16px; grid-template-columns: auto 1fr; margin: 0px; }
+    .aside-facts dt { opacity: 0.75; }
+    .aside-facts dd { margin: 0px; }
+    .aside-facts dd :is(p) { margin: 0px; }
+    .aside-facts dd.emphasis { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+    .aside-image { display: block; max-width: 100%; }
     .logo { max-width: 300px; text-align: center; display: block; margin-left: auto; margin-right: auto; width: 50%; z-index: 10; }
   `],
   template: `
@@ -61,6 +73,8 @@ import { Img, Spinner } from '@okr/shared-ui';
           </div>
         } @else if (hasCard()) {
           <ion-grid class="hero-form">
+            <div [class.with-aside]="hasAside()">
+            <div>
             @if (hasLogo()) {
               <ion-row>
                 <ion-col>
@@ -69,7 +83,7 @@ import { Img, Spinner } from '@okr/shared-ui';
               </ion-row>
             }
             @if (intro().text && intro().position === 'above') { <ion-row><ion-col><div class="intro-above">{{ intro().text }}</div></ion-col></ion-row> }
-            @if (section.title) { <ion-row><ion-col><div class="title">{{ section.title }}</div></ion-col></ion-row> }
+            @if (section.title) { <ion-row><ion-col><div class="title hero-title">{{ section.title }}</div></ion-col></ion-row> }
             @if (section.subTitle) { <ion-row><ion-col><div class="subtitle">{{ section.subTitle }}</div></ion-col></ion-row> }
             @if (intro().text && intro().position === 'below') { <ion-row><ion-col><div class="intro-below">{{ intro().text }}</div></ion-col></ion-row> }
             @if (chips().length > 0) {
@@ -95,6 +109,21 @@ import { Img, Spinner } from '@okr/shared-ui';
                 </ion-col>
               </ion-row>
             }
+            </div>
+            @if (facts().length > 0) {
+              <aside class="aside" [attr.aria-label]="factsLabel() || null">
+                @if (factsLabel()) { <p class="aside-title">{{ factsLabel() }}</p> }
+                <dl class="aside-facts">
+                  @for (fact of facts(); track $index) {
+                    <dt>{{ fact.label }}</dt>
+                    <dd [class.emphasis]="fact.emphasis" [innerHTML]="fact.valueHtml"></dd>
+                  }
+                </dl>
+              </aside>
+            } @else if (hasSideImage()) {
+              <aside class="aside"><okr-img class="aside-image" [image]="sideImage()" [imageStyle]="sideImageStyle" fit="contain" /></aside>
+            }
+            </div>
           </ion-grid>
         }
       </div>
@@ -155,11 +184,18 @@ export class HeroSectionComponent {
   protected intro = computed(() => getSectionIntro(this.section()));
   protected ctas = computed(() => validCtas(this.section()?.properties.ctas, 2));
   protected chips = computed(() => this.section()?.properties.chips ?? []);
+  protected readonly sideImageStyle = IMAGE_STYLE_SHAPE;
+  protected facts = computed(() => appFacts(this.section()?.properties.facts));
+  protected factsLabel = computed(() => this.section()?.properties.factsLabel?.trim() ?? '');
+  protected sideImage = computed(() => this.section()?.properties.sideImage ?? IMAGE_CONFIG_SHAPE);
+  protected hasSideImage = computed(() => !!this.sideImage().url);
+  /** facts win over the side picture: one aside, never two */
+  protected hasAside = computed(() => this.facts().length > 0 || this.hasSideImage());
   // The card shows only when it has something: a logo (the classic hero), a title, a subtitle or chips.
   protected hasLogo = computed(() => !!this.logoImage().url);
   protected hasCard = computed(() => {
     const section = this.section();
-    return this.hasLogo() || !!this.intro().text || this.ctas().length > 0 || !!section?.title || !!section?.subTitle || this.chips().length > 0;
+    return this.hasLogo() || !!this.intro().text || this.ctas().length > 0 || !!section?.title || !!section?.subTitle || this.chips().length > 0 || this.hasAside();
   });
 
   protected open(url: string): void {
