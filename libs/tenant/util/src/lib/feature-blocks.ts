@@ -1367,7 +1367,7 @@ const contactsDav: FeatureBlock = {
   bundle: 'members',
   label: '@tenant/util.feature.contactsDav.label',
   icon: 'tel',
-  defaultAvailability: 'beta',
+  defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: ['subject', 'vcard'],
   collections: ['contactsDavBooks', 'carddavTokens'],
   menu: [
@@ -2392,7 +2392,7 @@ const socialFeed: FeatureBlock = {
   label: '@tenant/util.feature.social-feed.label',
   icon: 'news',
   // Owner ruling 2026-08-04 — see the block comment above before changing this.
-  defaultAvailability: 'disabled',
+  defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: [],
   collections: [],
   // No live `menuItems` doc under any feed-related name. Verified with TWO query shapes, per
@@ -2900,7 +2900,7 @@ const quiz: FeatureBlock = {
   label: '@tenant/util.feature.quiz.label',
   icon: 'help-circle',
   // Owner ruling 2026-08-04, re-affirmed at the 2026-09-27 split — see the block comment.
-  defaultAvailability: 'disabled',
+  defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: ['games'],
   // Structurally empty: no Firestore access anywhere in the domain and no `*Collection`
   // constant for it in `@okr/shared-models`.
@@ -2956,7 +2956,7 @@ const hearingQuiz: FeatureBlock = {
   bundle: 'games',
   label: '@tenant/util.feature.hearing-quiz.label',
   icon: 'music',
-  defaultAvailability: 'beta',
+  defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: ['games'],
   collections: ['hearingQuizNodes', 'hearingQuizResults'],
   menu: [
@@ -2989,7 +2989,7 @@ const crossword: FeatureBlock = {
   bundle: 'games',
   label: '@tenant/util.feature.crossword.label',
   icon: 'game-crossword',
-  defaultAvailability: 'beta',
+  defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: ['games'],
   collections: ['crosswordTopics'],
   menu: [
@@ -3386,7 +3386,7 @@ const crm: FeatureBlock = {
   bundle: 'special',
   label: '@tenant/util.feature.crm.label',
   icon: 'target',
-  defaultAvailability: 'beta',
+  defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: ['subject'],
   collections: ['prospects'],
   menu: [
@@ -3430,7 +3430,7 @@ const journal: FeatureBlock = {
   bundle: 'special',
   label: '@tenant/util.feature.journal.label',
   icon: 'map',
-  defaultAvailability: 'beta',
+  defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: [],
   collections: ['journals', 'journal-changes', 'reactions'],
   menu: [
@@ -3829,7 +3829,7 @@ const newsletter: FeatureBlock = {
   bundle: 'members',
   label: '@tenant/util.feature.newsletter.label',
   icon: 'mail',
-  defaultAvailability: 'beta',
+  defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: ['subject'],
   collections: ['newsletterSubscriptions', 'newsletterSignups'],
   menu: [

@@ -236,7 +236,7 @@ describe('deriveEnabledFeatures — owner override (R-8)', () => {
       override: override(FEATURE_BLOCKS.map(b => b.id)),
     });
     expect(out.enabled).toEqual(expected);
-    expect(out.enabled).toHaveLength(64);   // +1: `contracts` internal→ga 2026-12-11, +1: `vault` (spec 1.196) 2026-12-04, +1: `uhu` (spec 1.188, ga) 2026-12-03, +1: `marketplace` (spec 1.183) 2026-11-29, +1: `video` (spec 1.187, paid add-on) 2026-11-29, +1: `tracker` split out of `trip` 2026-11-26, +1: `trainer-billing` (spec 1.167) 2026-11-20, +1: `course` split out of `calevent` 2026-11-19, +3: `cost-accounting`, `expense`, `asset` (finance split) 2026-11-10, +1: `news-center` (design 2026-11-08) 2026-11-08, +1: `energy` (spec 2026-11-04 municipal energy figures) 2026-11-04, +1: `murdoku` (ga game) 2026-10-30, +1: `mahjong` (ga game) 2026-10-30, +1: `learning` (spec 1.115 part 2) 2026-10-23, +1: `file-transfer` (spec 1.115) 2026-10-22, +1: `meeting` (spec 2.7) 2026-08-14, +1: `alias` (spec 3.21) 2026-08-22, +1: `trip` split out of core `geo` 2026-08-24, +1: `weather` (spec 1.45) 2026-08-29, +1: `member-fee` (member-fees-generic plan, task 17) 2026-09-17, +2: the per-game `games` split 2026-09-27 — the `games` umbrella flipped `disabled`→`ga` and `zip` is new, +2: `muehle` and `battleship` (ga games) 2026-09-29, +1: `jasstafel` (ga game) 2026-09-29, +1: `tetris` (ga game) 2026-09-29, +1: `mampf` (ga game) 2026-09-29, +1: `wordle` (ga game) 2026-09-29, +1: `bimaru` (ga game) 2026-09-29, +1: `chess` (spec 1.70) 2026-09-29, +1: `sudoku` (ga game) 2026-10-03, +1: `memory` (ga game) 2026-10-03, +1: `backgammon` (ga game) 2026-10-03, +1: `klondike` (ga game) 2026-10-03; `diary` (beta) and `quiz` (disabled) do not add to this count
+    expect(out.enabled).toHaveLength(72);   // +8: `newsletter`, `journal`, `crm`, `contactsDav`, `crossword`, `hearing-quiz`, `social-feed`, `quiz` → ga 2026-12-11, +1: `contracts` internal→ga 2026-12-11, +1: `vault` (spec 1.196) 2026-12-04, +1: `uhu` (spec 1.188, ga) 2026-12-03, +1: `marketplace` (spec 1.183) 2026-11-29, +1: `video` (spec 1.187, paid add-on) 2026-11-29, +1: `tracker` split out of `trip` 2026-11-26, +1: `trainer-billing` (spec 1.167) 2026-11-20, +1: `course` split out of `calevent` 2026-11-19, +3: `cost-accounting`, `expense`, `asset` (finance split) 2026-11-10, +1: `news-center` (design 2026-11-08) 2026-11-08, +1: `energy` (spec 2026-11-04 municipal energy figures) 2026-11-04, +1: `murdoku` (ga game) 2026-10-30, +1: `mahjong` (ga game) 2026-10-30, +1: `learning` (spec 1.115 part 2) 2026-10-23, +1: `file-transfer` (spec 1.115) 2026-10-22, +1: `meeting` (spec 2.7) 2026-08-14, +1: `alias` (spec 3.21) 2026-08-22, +1: `trip` split out of core `geo` 2026-08-24, +1: `weather` (spec 1.45) 2026-08-29, +1: `member-fee` (member-fees-generic plan, task 17) 2026-09-17, +2: the per-game `games` split 2026-09-27 — the `games` umbrella flipped `disabled`→`ga` and `zip` is new, +2: `muehle` and `battleship` (ga games) 2026-09-29, +1: `jasstafel` (ga game) 2026-09-29, +1: `tetris` (ga game) 2026-09-29, +1: `mampf` (ga game) 2026-09-29, +1: `wordle` (ga game) 2026-09-29, +1: `bimaru` (ga game) 2026-09-29, +1: `chess` (spec 1.70) 2026-09-29, +1: `sudoku` (ga game) 2026-10-03, +1: `memory` (ga game) 2026-10-03, +1: `backgammon` (ga game) 2026-10-03, +1: `klondike` (ga game) 2026-10-03; `diary` (beta) and `quiz` (disabled) do not add to this count
     FEATURE_BLOCKS.filter(b => b.defaultAvailability === 'disabled')
       .forEach(b => expect(out.enabled).not.toContain(b.id));
   });
@@ -248,7 +248,7 @@ describe('deriveEnabledFeatures — against the real catalogue', () => {
 
   it('never proposes a disabled block, without naming social-feed or games anywhere', () => {
     const disabled = FEATURE_BLOCKS.filter(b => b.defaultAvailability === 'disabled').map(b => b.id);
-    expect(disabled.length).toBeGreaterThan(0); // guards the test against a vacuous pass
+    // Since 2026-12-11 no block is disabled by default; the rollout-gated half below keeps the test live.
     // Feed EVERY catalogued menu key in, i.e. the most generous possible evidence.
     const everyKey: string[] = [];
     const walk = (s: MenuSpec): void => { everyKey.push(s.key); (s.children ?? []).forEach(walk); };
@@ -358,6 +358,7 @@ describe('deriveEnabledFeatures — against the real catalogue', () => {
     // gate is fail-closed — it must never be switched on from menu evidence, only by the add-on.
     // `alias` (spec 1.185) is here BY DESIGN too: its two rows left the main menu, the screens are
     // AOC hub cards now, so it owns no menu key. A tenant ticks it in the picker.
-    expect(withoutExclusive).toEqual(['activity', 'games', 'video', 'alias', 'weather', 'energy']);
+    // `social-feed` (ga since 2026-12-11) declares no menu row yet; a tenant ticks it in the picker.
+    expect(withoutExclusive).toEqual(['activity', 'games', 'video', 'social-feed', 'alias', 'weather', 'energy']);
   });
 });

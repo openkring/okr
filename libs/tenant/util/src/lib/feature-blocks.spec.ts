@@ -369,7 +369,7 @@ describe('FEATURE_BLOCKS newsletter block (1.213)', () => {
 
   it('exists as an opt-in block on the subject container (which owns groups)', () => {
     expect(block).toBeDefined();
-    expect(block?.defaultAvailability).toBe('beta');
+    expect(block?.defaultAvailability).toBe('ga');
     expect(block?.dependsOn).toEqual(['subject']);
     expect(block?.collections).toEqual(['newsletterSubscriptions', 'newsletterSignups']);
   });

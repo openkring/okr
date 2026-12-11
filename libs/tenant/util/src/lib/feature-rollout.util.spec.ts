@@ -136,10 +136,10 @@ describe('effectiveFeatures', () => {
 // doc listing the same tenants as the block that depends on it — or that tenant silently
 // loses the dependency (and its routes and menu rows) on release.
 describe('staged blocks reached through dependsOn (real catalogue)', () => {
-  // `<block> -> <staged dependency>` pairs, each backed by a seeded rollout doc:
-  //   business -> crm : scripts/seed-crm-rollout.mjs creates feature-rollout/crm (allowTenants ['kring']).
+  // `<block> -> <staged dependency>` pairs, each backed by a seeded rollout doc. None today:
+  // `crm` (the dependency of `business`) is ga since 2026-12-11.
   // A new pair must get its own seed (or an AOC rollout entry) and be listed here.
-  const NOTED = ['business -> crm'];
+  const NOTED: string[] = [];
 
   it('lists every beta/internal block that another block depends on', () => {
     const staged = new Set(FEATURE_BLOCKS
@@ -161,9 +161,10 @@ describe('staged blocks reached through dependsOn (real catalogue)', () => {
     expect(eff.has('crm')).toBe(true);
   });
 
-  it('drops crm for a tenant allowed only for business (why feature-rollout/crm is required)', () => {
+  it('drops crm for a tenant allowed only for business when a rollout doc stages crm', () => {
     const eff = effectiveFeatures({
-      catalogue: FEATURE_BLOCKS, rollouts: [businessAllowed], enabled: ['business'], tenantId: 'kring',
+      catalogue: FEATURE_BLOCKS, rollouts: [businessAllowed, rollout('crm', { availability: 'beta', allowTenants: [] })],
+      enabled: ['business'], tenantId: 'kring',
     });
     expect(eff.has('business')).toBe(true);
     expect(eff.has('crm')).toBe(false);
