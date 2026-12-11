@@ -8,7 +8,7 @@
  * is refused.
  *
  *   (default)   dry run, READ ONLY: one line per change.
- *   --write     applies: rollout doc first (applySelection reads it), then the groups, then the block per tenant.
+ *   --write     applies: rollout doc first (applySelection reads it), then the block per tenant, the groups LAST.
  *
  * Idempotent: a second run finds nothing to do. NOT TO BE RUN with --write without the owner's go-ahead.
  * Prints keys, tenant ids, org and newsletter names only — never persons.
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
 
   const groups = (await db.collection(GroupCollection).where('kind', '==', 'newsletter').get())
     .docs.map(d => ({ okey: d.id, ...d.data() }) as GroupInput);
-  const tenantIds = [...new Set(groups.flatMap(g => (g.newsletterScope ? [] : [g.tenants?.[0]])))]
+  const tenantIds = [...new Set(groups.flatMap(g => ([g.tenants?.[0]])))]
     .filter((t): t is string => !!t);
   const orgNames: Record<string, string> = {};
   const apps = [];
@@ -75,25 +75,35 @@ async function main(): Promise<void> {
     }
     console.log(`written feature-rollout/${NEWSLETTER_BLOCK}`);
   }
-  // 2. the groups
-  for (const c of plan) {
-    if (c.type !== 'group') continue;
-    await db.collection(GroupCollection).doc(c.groupKey).update({ ...c.patch });
-    console.log(`written groups/${c.groupKey}`);
-  }
-  // 3. the block, per tenant, through the picker's path; one tenant failing must not stop the others
+  // 2. the block, per tenant, through the picker's path; one tenant failing must not stop the others
   let failed = 0;
   for (const c of plan) {
     if (c.type !== 'enable-block') continue;
     try {
       const { withheld } = await applySelection(db, FEATURE_BLOCKS, c.tenantId, ACTOR, { enable: [NEWSLETTER_BLOCK], disable: [] });
-      console.log(`enabled ${NEWSLETTER_BLOCK} on ${c.tenantId}${withheld.length ? ` (withheld by rollout: ${withheld.join(', ')})` : ''}`);
+      if (withheld.length > 0) {
+        failed++;
+        console.error(`FAILED ${c.tenantId}: withheld by rollout: ${withheld.join(', ')}`);
+      } else {
+        console.log(`enabled ${NEWSLETTER_BLOCK} on ${c.tenantId}`);
+      }
     } catch (err) {
       failed++;
       console.error(`FAILED ${c.tenantId}: ${err instanceof Error ? err.message : err}`);
     }
   }
-  if (failed > 0) process.exitCode = 1;
+  if (failed > 0) {
+    process.exitCode = 1;
+    console.error('Groups NOT stamped because a block failed; fix and re-run.');
+    return;
+  }
+  // 3. the groups LAST, and only when every block is on: a re-run then still sees unscoped groups and any tenant
+  // lacking the block (the tenant set is derived from all newsletter groups).
+  for (const c of plan) {
+    if (c.type !== 'group') continue;
+    await db.collection(GroupCollection).doc(c.groupKey).update({ ...c.patch });
+    console.log(`written groups/${c.groupKey}`);
+  }
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

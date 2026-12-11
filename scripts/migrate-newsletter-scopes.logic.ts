@@ -55,8 +55,12 @@ export function planNewsletterMigration(input: MigrationInput): MigrationChange[
   const tenants: string[] = [];
 
   for (const g of input.groups) {
-    if (g.kind !== 'newsletter' || g.newsletterScope) continue;
+    if (g.kind !== 'newsletter') continue;
     const tenantId = g.tenants?.[0];
+    // Tenants come from EVERY newsletter group, scoped or not: a half-applied run (groups stamped, block not
+    // enabled) must still be repairable by running again.
+    if (tenantId && !tenants.includes(tenantId)) tenants.push(tenantId);
+    if (g.newsletterScope) continue;
     if (!tenantId) {
       out.push({ type: 'warn', message: `group ${g.okey} has no tenant, skipped` });
       continue;
@@ -70,7 +74,6 @@ export function planNewsletterMigration(input: MigrationInput): MigrationChange[
       type: 'group', groupKey: g.okey, groupName: g.name ?? '', tenantId,
       patch: { parentModelType: 'org', parentKey: tenantId, parentName, newsletterScope: NEWSLETTER_SCOPE_PUBLIC },
     });
-    if (!tenants.includes(tenantId)) tenants.push(tenantId);
   }
 
   for (const tenantId of tenants) {

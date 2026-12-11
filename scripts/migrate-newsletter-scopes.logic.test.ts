@@ -29,12 +29,13 @@ test('migrates only newsletter groups without a scope', () => {
 test('enables the block once per tenant and creates the rollout doc', () => {
   const plan = planNewsletterMigration(base());
   assert.deepEqual(plan.filter(c => c.type === 'enable-block'), [{ type: 'enable-block', tenantId: 'la21staefa' }]);
-  assert.deepEqual(plan.filter(c => c.type === 'rollout-allow'), [{ type: 'rollout-allow', tenantIds: ['la21staefa'], createDoc: true }]);
+  assert.deepEqual(plan.filter(c => c.type === 'rollout-allow'), [{ type: 'rollout-allow', tenantIds: ['la21staefa', 'scs'], createDoc: true }]);
 });
 
 test('is idempotent: nothing left to do once migrated', () => {
   const migrated = base({
     groups: [{ okey: 'g1', kind: 'newsletter', tenants: ['la21staefa'], newsletterScope: 'public' }],
+    apps: [{ id: 'la21staefa', enabledFeatures: ['newsletter'] }],
     rollout: { allowTenants: ['la21staefa'] },
   });
   assert.deepEqual(planNewsletterMigration(migrated), []);
@@ -42,14 +43,14 @@ test('is idempotent: nothing left to do once migrated', () => {
 
 test('block already stored and tenant already allowed: only the group changes', () => {
   const plan = planNewsletterMigration(base({
-    apps: [{ id: 'la21staefa', enabledFeatures: ['newsletter'] }],
-    rollout: { allowTenants: ['la21staefa'] },
+    apps: [{ id: 'la21staefa', enabledFeatures: ['newsletter'] }, { id: 'scs', enabledFeatures: ['newsletter'] }],
+    rollout: { allowTenants: ['la21staefa', 'scs'] },
   }));
   assert.deepEqual(plan.map(c => c.type), ['group']);
 });
 
 test('legacy app-config without enabledFeatures needs no enable, but still the allow-list', () => {
-  const plan = planNewsletterMigration(base({ apps: [{ id: 'la21staefa' }], rollout: { allowTenants: [] } }));
+  const plan = planNewsletterMigration(base({ apps: [{ id: 'la21staefa' }, { id: 'scs' }], rollout: { allowTenants: [] } }));
   assert.deepEqual(plan.map(c => c.type), ['group', 'rollout-allow']);
 });
 
@@ -57,9 +58,21 @@ test('warns and skips a group without tenant or org', () => {
   const plan = planNewsletterMigration(base({
     groups: [{ okey: 'a', kind: 'newsletter' }, { okey: 'b', kind: 'newsletter', tenants: ['zzz'] }],
   }));
-  assert.deepEqual(plan.map(c => c.type), ['warn', 'warn']);
+  assert.deepEqual(plan.filter(c => c.type === 'group'), []);
+  assert.equal(plan.filter(c => c.type === 'warn').length, 3);
 });
 
 test('describeChange prints one line per change', () => {
   for (const c of planNewsletterMigration(base())) assert.ok(!describeChange(c).includes('\n'));
+});
+
+test('recovers a half-applied run: groups already scoped, block missing and tenant not allowed', () => {
+  const plan = planNewsletterMigration(base({
+    groups: [{ okey: 'g1', kind: 'newsletter', tenants: ['la21staefa'], newsletterScope: 'public' }],
+    rollout: { allowTenants: [] },
+  }));
+  assert.deepEqual(plan, [
+    { type: 'enable-block', tenantId: 'la21staefa' },
+    { type: 'rollout-allow', tenantIds: ['la21staefa'], createDoc: false },
+  ]);
 });
