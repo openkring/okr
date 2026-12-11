@@ -7,7 +7,8 @@
 //
 // Who may ask: memberAdmin / privileged / admin of the tenant, or an admin of `groupKey`, who then
 // only learns about the group's current members (the same boundary as sendGroupEmail) — or, for a
-// newsletter group, about its active subscribers (spec 1.169 §5.6; a newsletter has no memberships).
+// newsletter group, whoever manages it (spec 1.213 §5.2), who learns about its active subscribers only
+// (spec 1.169 §5.6; a newsletter has no memberships).
 
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
@@ -22,6 +23,7 @@ import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functi
 import { assertCallerIsGroupAdmin } from '../content/group-content.util';
 import { selectUserDocs } from '../srv/push';
 import { activeMemberKeys, MembershipDoc } from './group-mail';
+import { assertNewsletterManager } from '../newsletter/access';
 import { checkNewsletterGroup } from '../newsletter/signup';
 import { activeSubscriberKeys } from '../newsletter/subscribers';
 import { prospectEmailsByKey } from './prospect-recipient';
@@ -240,8 +242,11 @@ export const getMailingRecipients = onCall(
       members = undefined;
       newsletter = typeof groupKey === 'string' && !!groupKey && (await checkNewsletterGroup(db, tenantId, groupKey)).ok;
     } else if (typeof groupKey === 'string' && groupKey) {
-      await assertCallerIsGroupAdmin(db, uid, tenantId, groupKey, 'Only an admin of the group may prepare a Versand to its members.');
+      const denial = 'Only an admin of the group may prepare a Versand to its members.';
       newsletter = (await checkNewsletterGroup(db, tenantId, groupKey)).ok;
+      // a newsletter follows the manager rule (spec 1.213 §5.2: contentAdmin, its admins, its parent group's admins)
+      if (newsletter) await assertNewsletterManager(db, uid, tenantId, groupKey, denial);
+      else await assertCallerIsGroupAdmin(db, uid, tenantId, groupKey, denial);
       if (newsletter) {
         // the same set as sendMailing's subscriber check, so the table offers exactly whom the send admits
         members = [...await activeSubscriberKeys(db, tenantId, groupKey)];

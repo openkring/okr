@@ -18,6 +18,10 @@ beforeEach(() => {
     'users/any': { roles: { registered: true }, tenants: [T], personKey: 'px' },
     'groups/g1': { kind: 'group', tenants: [T], admins: [{ key: 'pa' }] },
     'groups/nl': { kind: 'newsletter', tenants: [T], admins: [{ key: 'pa' }] },
+    'users/ca': { roles: { contentAdmin: true }, tenants: [T], personKey: 'pc' },
+    'users/mem': { roles: { registered: true }, tenants: [T], personKey: 'pm' },
+    // a group newsletter of g1 with no admins of its own: g1's admin manages it (spec 1.213 §5.2)
+    'groups/g1-newsletter': { kind: 'newsletter', newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1', tenants: [T], admins: [], adminKeys: [] },
   };
 });
 
@@ -56,6 +60,16 @@ describe('assertVersandSender', () => {
     await expect(check('ga', { groupKey: 'nl', hasStoragePath: true })).rejects.toMatchObject(denied('A group admin may only attach files from the device.'));
     await expect(check('ga', { groupKey: 'nl', hasEvents: true })).rejects.toMatchObject(denied('A group admin cannot send answer links.'));
     expect(await check('boss', { groupKey: 'g1' })).not.toHaveProperty('newsletterGroupKey');
+  });
+
+  it('applies the newsletter manager rule: contentAdmin and the parent group\'s admin send, a plain member does not', async () => {
+    store['groups/g1'] = { ...store['groups/g1'], memberKeys: ['pm'] };
+    expect(await check('ca', { groupKey: 'nl' })).toMatchObject({ elevated: false, newsletterGroupKey: 'nl' });
+    expect(await check('ga', { groupKey: 'g1-newsletter' })).toMatchObject({ elevated: false, newsletterGroupKey: 'g1-newsletter' });
+    await expect(check('mem', { groupKey: 'g1-newsletter' })).rejects.toMatchObject(denied('Only an admin of the newsletter may send to its subscribers.'));
+    // contentAdmin is no elevated sender: the restrictions for a non-elevated caller stay
+    await expect(check('ca', { groupKey: 'nl', hasStoragePath: true })).rejects.toMatchObject(denied('A group admin may only attach files from the device.'));
+    await expect(check('ca', { groupKey: 'nl', hasEvents: true })).rejects.toMatchObject(denied('A group admin cannot send answer links.'));
   });
 
   it('refuses an archived newsletter and another tenant\'s', async () => {

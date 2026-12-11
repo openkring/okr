@@ -8,6 +8,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { GroupCollection } from '@okr/shared-models';
 
 import { assertCallerIsGroupAdmin } from '../content/group-content.util';
+import { assertNewsletterManager } from '../newsletter/access';
 import { checkNewsletterGroup } from '../newsletter/signup';
 import { isElevated } from './mailing-recipients';
 
@@ -31,8 +32,8 @@ async function newsletterGroupOf(db: Firestore, tenantId: string, groupKey: unkn
 
 /**
  * What `sendMailing` checks of the caller without looking at recipients. Elevated callers of the tenant may send; any other
- * caller must be an admin of `groupKey` (a group, or a newsletter group) and may attach no tenant document and send no
- * answer links. Answer links never go to a group, except a newsletter. Throws `permission-denied`; `invalid-argument` for a
+ * caller must be an admin of `groupKey` (a group) or manage it (a newsletter group: spec 1.213 §5.2, contentAdmin included)
+ * and may attach no tenant document and send no answer links. Answer links never go to a group, except a newsletter. Throws `permission-denied`; `invalid-argument` for a
  * `groupKey` that is no document id; `failed-precondition` for a newsletter that is archived or another tenant's, and that
  * only to a member of the tenant: to anybody else every group looks the same.
  */
@@ -48,7 +49,8 @@ export async function assertVersandSender(
   const newsletterGroupKey = member ? await newsletterGroupOf(db, tenantId, groupKey) : undefined;
   if (newsletterGroupKey) {
     if (!elevated) {
-      await assertCallerIsGroupAdmin(db, uid, tenantId, newsletterGroupKey, 'Only an admin of the newsletter may send to its subscribers.');
+      // the newsletter manager rule (spec 1.213 §5.2): contentAdmin, an admin of the newsletter or of its parent group
+      await assertNewsletterManager(db, uid, tenantId, newsletterGroupKey, 'Only an admin of the newsletter may send to its subscribers.');
       if (args.hasStoragePath) throw new HttpsError('permission-denied', 'A group admin may only attach files from the device.');
       if (args.hasEvents) throw new HttpsError('permission-denied', 'A group admin cannot send answer links.');
     }

@@ -1,4 +1,5 @@
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 import { GroupCollection, UserCollection, type GroupModel, type Roles } from '@okr/shared-models';
 import { canManageNewsletter, type NewsletterViewer } from '@okr/shared-util-core';
@@ -85,4 +86,13 @@ export function canManageLoaded(loaded: LoadedNewsletter, viewer: NewsletterView
 export async function canManage(db: Firestore, viewer: NewsletterViewer, key: string): Promise<boolean> {
   const loaded = await loadNewsletter(db, viewer.tenantId, key);
   return loaded ? canManageLoaded(loaded, viewer) : false;
+}
+
+/**
+ * Throws `permission-denied` with `message` unless the caller manages the newsletter `key` of `tenantId`
+ * (spec 1.213 §5.2: a manager role, an admin of the newsletter, or an admin of its parent group).
+ */
+export async function assertNewsletterManager(db: Firestore, uid: string, tenantId: string, key: string, message: string): Promise<void> {
+  const viewer = await loadViewer(db, uid, tenantId);
+  if (!viewer || !(await canManage(db, viewer, key))) throw new HttpsError('permission-denied', message);
 }
