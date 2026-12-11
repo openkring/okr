@@ -3,19 +3,93 @@ import { Filesystem } from '@capacitor/filesystem';
 import { Platform } from '@ionic/angular/lazy';
 
 import { AvatarDirectory, AvatarModel, OrgModelName, PersonModelName } from '@okr/shared-models';
-import { blobToFile, die, getPartsOfTupel, isImage } from '@okr/shared-util-core';
+import { blobToFile, die, getPartsOfTupel, isImage, OPERATOR_TENANT_ID } from '@okr/shared-util-core';
+
+export type AvatarSubjectType = 'person' | 'org' | 'location' | 'group' | 'responsibility' | 'resource';
+export type SharedExists = boolean | 'unknown';
+
+export interface AvatarWriteContext {
+  /** the app tenant */
+  tenantId: string;
+  /** '' when unknown */
+  callerPersonKey: string;
+  /** privileged or admin */
+  isPrivileged: boolean;
+  isMemberAdmin: boolean;
+  /** admin whose users.tenants is [OPERATOR_TENANT_ID] */
+  isOperator: boolean;
+  /** persons/<okey>.tenants, only for modelType 'person' */
+  personTenants?: string[];
+  /** does the bare `<modelType>.<okey>` doc exist? */
+  sharedExists: SharedExists;
+}
+
+export interface AvatarWriteTarget {
+  okey: string;
+  tenants: string[];
+  mode: 'createShared' | 'updateShared' | 'override';
+}
+
+const AVATAR_MODEL_TYPES = ['person', 'org', 'group', 'location', 'responsibility', 'resource'];
 
 /**
- * Builds the avatar doc id. It is tenant-scoped (`p13.person.kaiser`) because persons are
- * shared across tenants but their picture is not: each tenant may show its own.
- * A bare, un-prefixed id (`person.kaiser`) is the shared default, used by every tenant that
- * has no own avatar for that subject — see AvatarService.getAvatarUrl, which looks up the
- * tenant-scoped id first and falls back to the bare one.
- * @param tenantId the tenant the avatar belongs to
+ * A tenant id is usable in an avatar doc id only if `<tid>.<type>.<okey>` stays parsable:
+ * no `.` and not equal to a model type name.
+ */
+export function isValidAvatarTenantId(tenantId: string): boolean {
+  return tenantId.length > 0 && !tenantId.includes('.') && !AVATAR_MODEL_TYPES.includes(tenantId);
+}
+
+/**
+ * Builds the tenant-scoped avatar doc id (override), e.g. `p13.person.kaiser`. The shared doc
+ * (`person.kaiser`, see sharedAvatarDocId) is the portrait every tenant shows unless it has an
+ * override: AvatarService.getAvatarUrl looks up the tenant-scoped id first and falls back to the bare one.
+ * Group, responsibility and resource avatars exist only as tenant-scoped docs.
+ * @param tenantId the tenant the avatar belongs to; must satisfy isValidAvatarTenantId
  * @param key the subject key in the form `<modelType>.<okey>`, e.g. person.kaiser
  */
 export function avatarDocId(tenantId: string, key: string): string {
+  if (!isValidAvatarTenantId(tenantId)) die(`avatarDocId: invalid tenant id '${tenantId}'.`);
   return `${tenantId}.${key}`;
+}
+
+/** The shared (bare) avatar doc id: `<modelType>.<okey>`. */
+export function sharedAvatarDocId(modelType: string, okey: string): string {
+  return `${modelType}.${okey}`;
+}
+
+/**
+ * Decides which avatar doc an upload/selection writes (spec 2026-12-11-avatar-tenancy §4.1).
+ * A person's portrait is shared across tenants; another tenant's admin must not replace it,
+ * so that case writes a tenant override. The operator tenant does not count as "another tenant".
+ */
+export function avatarWriteTarget(modelType: AvatarSubjectType, okey: string, ctx: AvatarWriteContext): AvatarWriteTarget {
+  const override: AvatarWriteTarget = {
+    okey: avatarDocId(ctx.tenantId, `${modelType}.${okey}`),
+    tenants: [ctx.tenantId],
+    mode: 'override',
+  };
+  const shared = sharedAvatarDocId(modelType, okey);
+  switch (modelType) {
+    case 'person': {
+      if (ctx.sharedExists === 'unknown') return override;
+      if (!ctx.sharedExists) return { okey: shared, tenants: [ctx.tenantId], mode: 'createShared' };
+      const isSelf = ctx.callerPersonKey !== '' && ctx.callerPersonKey === okey;
+      const others = (ctx.personTenants ?? []).filter(t => t !== OPERATOR_TENANT_ID);
+      const onlyThisTenant = others.length === 1 && others[0] === ctx.tenantId;
+      if (isSelf || onlyThisTenant) return { okey: shared, tenants: ctx.personTenants ?? [ctx.tenantId], mode: 'updateShared' };
+      return override;
+    }
+    case 'org':
+    case 'location':
+      if (ctx.sharedExists === 'unknown') return override;
+      if (!ctx.sharedExists) {
+        return ctx.isPrivileged || ctx.isOperator ? { okey: shared, tenants: ['system'], mode: 'createShared' } : override;
+      }
+      return ctx.isOperator ? { okey: shared, tenants: ['system'], mode: 'updateShared' } : override;
+    default:
+      return override;
+  }
 }
 
 /**

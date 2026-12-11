@@ -8,6 +8,7 @@ vi.mock('@okr/shared-util-core', () => ({
   getPartsOfTupel: vi.fn(fileName => fileName.split('.')),
   isImage: vi.fn((path: string) => /\.(png|jpe?g)$/.test(path)),
   blobToFile: vi.fn((blob, name) => ({ blob, name })),
+  OPERATOR_TENANT_ID: 'bka',
   die: vi.fn(msg => {
     throw new Error(msg);
   }),
@@ -100,5 +101,69 @@ describe('readAsFile', () => {
 
     await expect(readAsFile(photo as any, platform as any)).rejects.toThrow();
     // die is already mocked to throw
+  });
+});
+
+describe('avatarWriteTarget', () => {
+  const base = { tenantId: 'scs', callerPersonKey: 'me', isPrivileged: false, isMemberAdmin: false, isOperator: false };
+  it('creates the shared portrait when none exists', async () => {
+    const { avatarWriteTarget } = await import('./avatar.util');
+    expect(avatarWriteTarget('person', 'p1', { ...base, isMemberAdmin: true, personTenants: ['scs', 'bka'], sharedExists: false })).toEqual({
+      okey: 'person.p1',
+      tenants: ['scs'],
+      mode: 'createShared',
+    });
+  });
+  it('lets the person replace their own shared portrait', async () => {
+    const { avatarWriteTarget } = await import('./avatar.util');
+    expect(avatarWriteTarget('person', 'me', { ...base, personTenants: ['scs', 'p13'], sharedExists: true }).mode).toBe('updateShared');
+  });
+  it('updates the shared portrait when the person is only in this tenant and the operator', async () => {
+    const { avatarWriteTarget } = await import('./avatar.util');
+    expect(
+      avatarWriteTarget('person', 'p1', { ...base, isMemberAdmin: true, personTenants: ['scs', 'bka'], sharedExists: true }).mode,
+    ).toBe('updateShared');
+  });
+  it('writes an override when the portrait is shared with another tenant', async () => {
+    const { avatarWriteTarget } = await import('./avatar.util');
+    expect(avatarWriteTarget('person', 'p1', { ...base, isMemberAdmin: true, personTenants: ['scs', 'p13'], sharedExists: true })).toEqual({
+      okey: 'scs.person.p1',
+      tenants: ['scs'],
+      mode: 'override',
+    });
+  });
+  it('writes an override while existence is unknown', async () => {
+    const { avatarWriteTarget } = await import('./avatar.util');
+    expect(avatarWriteTarget('person', 'p1', { ...base, personTenants: ['scs'], sharedExists: 'unknown' }).mode).toBe('override');
+  });
+  it('creates an org default as system for a privileged user', async () => {
+    const { avatarWriteTarget } = await import('./avatar.util');
+    expect(avatarWriteTarget('org', 'o1', { ...base, isPrivileged: true, sharedExists: false })).toEqual({
+      okey: 'org.o1',
+      tenants: ['system'],
+      mode: 'createShared',
+    });
+  });
+  it('lets only the operator update an org default', async () => {
+    const { avatarWriteTarget } = await import('./avatar.util');
+    expect(avatarWriteTarget('org', 'o1', { ...base, isOperator: true, sharedExists: true }).mode).toBe('updateShared');
+    expect(avatarWriteTarget('org', 'o1', { ...base, isPrivileged: true, sharedExists: true }).mode).toBe('override');
+  });
+  it.each(['group', 'responsibility', 'resource'] as const)('always writes %s as tenant doc', async t => {
+    const { avatarWriteTarget } = await import('./avatar.util');
+    expect(avatarWriteTarget(t, 'k', { ...base, isPrivileged: true, sharedExists: false })).toEqual({
+      okey: `scs.${t}.k`,
+      tenants: ['scs'],
+      mode: 'override',
+    });
+  });
+  it('rejects ambiguous tenant ids', async () => {
+    const { isValidAvatarTenantId, avatarDocId, sharedAvatarDocId } = await import('./avatar.util');
+    expect(isValidAvatarTenantId('a.b')).toBe(false);
+    expect(isValidAvatarTenantId('person')).toBe(false);
+    expect(isValidAvatarTenantId('scs')).toBe(true);
+    expect(() => avatarDocId('a.b', 'person.x')).toThrow();
+    expect(avatarDocId('scs', 'person.x')).toBe('scs.person.x');
+    expect(sharedAvatarDocId('person', 'x')).toBe('person.x');
   });
 });
