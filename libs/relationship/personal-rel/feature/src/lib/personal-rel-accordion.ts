@@ -25,11 +25,18 @@ import { PersonalRelStore } from './personal-rel.store';
   styles: [`
     /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
     ion-item[slot="header"] ion-button { --color: currentColor; }
+    .header-icon {
+      font-size: 20px;
+      /* inherit the header item's text colour, i.e. the contrast of its [color] (white on primary) */
+      color: inherit;
+      margin-inline-end: 10px;
+    }
     .list-avatar { margin-top: 0px; margin-bottom: 0px; width: 30px; height: 30px; }
   `],
   template: `
   <ion-accordion toggle-icon-slot="start" value="personalRels">
     <ion-item slot="header" [color]="color()">
+      <ion-icon class="header-icon" src="{{ 'personal-rel' | svgIcon }}" />
       <ion-label>{{ accordionTitle() }}</ion-label>
       @if(!isReadOnly()) {
         <ion-button fill="clear" (click)="add()" size="default">

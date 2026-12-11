@@ -15,11 +15,19 @@ import { InvoiceStore } from './invoice.store';
     SvgIconPipe,
     IonAccordion, IonItem, IonLabel, IonList, IonIcon,
   ],
+  styles: [`
+    .header-icon {
+      font-size: 20px;
+      /* inherit the header item's text colour, i.e. the contrast of its [color] (white on primary) */
+      color: inherit;
+      margin-inline-end: 10px;
+    }
+  `],
   template: `
     <ion-accordion toggle-icon-slot="start" value="invoices">
       <ion-item slot="header" lines="none" [color]="color()">
+        <ion-icon class="header-icon" src="{{ 'invoice' | svgIcon }}" />
         <ion-label>{{ store.i18n.invoices() }}</ion-label>
-        <ion-icon src="{{ 'invoice' | svgIcon }}" slot="end" />
       </ion-item>
       <div slot="content">
         <ion-list lines="inset">
