@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { avatarOverrideIds, avatarTenantsPatch, personKeyOfSharedAvatarId } from './avatar-mirror.decide';
+import { avatarOverrideIds, avatarTenantsPatch, isPersonAvatarPath, personKeyOfSharedAvatarId } from './avatar-mirror.decide';
 
 describe('avatarTenantsPatch', () => {
   it('returns the person tenants when the portrait differs', () => {
@@ -44,5 +44,18 @@ describe('avatarOverrideIds', () => {
 
   it('copes with missing tenants', () => {
     expect(avatarOverrideIds('p1', undefined)).toEqual(['person.p1']);
+  });
+});
+
+describe('isPersonAvatarPath', () => {
+  const ok = 'tenant/scs/person/p1/avatar/1.png';
+  it('accepts the upload path of the person', () => expect(isPersonAvatarPath(ok, 'p1')).toBe(true));
+  it('rejects another person', () => expect(isPersonAvatarPath(ok, 'p2')).toBe(false));
+  it('rejects a .. segment', () => expect(isPersonAvatarPath('tenant/scs/person/p1/avatar/..', 'p1')).toBe(false));
+  it('rejects a nested extra segment', () => expect(isPersonAvatarPath('tenant/scs/person/p1/avatar/a/1.png', 'p1')).toBe(false));
+  it('rejects another prefix', () => expect(isPersonAvatarPath('private/scs/person/p1/avatar/1.png', 'p1')).toBe(false));
+  it('rejects a dotted or type-named tenant', () => {
+    expect(isPersonAvatarPath('tenant/a.b/person/p1/avatar/1.png', 'p1')).toBe(false);
+    expect(isPersonAvatarPath('tenant/person/person/p1/avatar/1.png', 'p1')).toBe(false);
   });
 });

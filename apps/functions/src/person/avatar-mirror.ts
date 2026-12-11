@@ -11,7 +11,7 @@ import { getStorage } from 'firebase-admin/storage';
 
 import { AvatarCollection, PersonCollection } from '@okr/shared-models';
 
-import { avatarOverrideIds, avatarTenantsPatch, personKeyOfSharedAvatarId } from './avatar-mirror.decide';
+import { avatarOverrideIds, avatarTenantsPatch, isPersonAvatarPath, personKeyOfSharedAvatarId } from './avatar-mirror.decide';
 
 const REGION = 'europe-west6';
 
@@ -21,7 +21,13 @@ async function syncPortrait(personKey: string, personTenants: string[] | undefin
   if (!snap.exists) return false;
   const patch = avatarTenantsPatch(personTenants, snap.get('tenants') as string[] | undefined);
   if (!patch) return false;
-  await ref.set({ tenants: patch }, { merge: true });
+  try {
+    await ref.update({ tenants: patch });
+  } catch (err) {
+    // deleted between the read and the write: update must not recreate a stub portrait
+    if ((err as { code?: number }).code === 5) return false;
+    throw err;
+  }
   return true;
 }
 
@@ -54,7 +60,10 @@ export const onPersonWrittenAvatar = onDocumentWritten(
     const existing = snaps.filter((s) => s.exists);
     for (const s of existing) {
       const path = (s.get('storagePath') as string | undefined) ?? '';
-      if (path !== '') await deleteAvatarFile(path);
+      if (path !== '') {
+        if (isPersonAvatarPath(path, personKey)) await deleteAvatarFile(path);
+        else logger.warn(`onPersonWrittenAvatar: not deleting unexpected storagePath '${path}' of ${s.id}`);
+      }
       await s.ref.delete();
     }
     logger.info(`onPersonWrittenAvatar: person ${personKey} deleted, removed ${existing.length} avatar document(s)`);

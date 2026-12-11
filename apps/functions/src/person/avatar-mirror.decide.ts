@@ -27,3 +27,20 @@ export function avatarOverrideIds(personKey: string, tenants: string[] | undefin
   const own = (tenants ?? []).filter((t) => t.length > 0 && t !== 'system');
   return [`${SHARED_PREFIX}${personKey}`, ...own.map((t) => `${t}.${SHARED_PREFIX}${personKey}`)];
 }
+
+// Model type names that can never be a tenant id (mirror of isValidAvatarTenantId in @okr/avatar-util,
+// which pulls in Capacitor and is not imported into functions).
+const NON_TENANT_NAMES = ['person', 'org', 'location', 'group', 'responsibility', 'resource'];
+
+/**
+ * Whether `path` is where an avatar upload of this person lives: `tenant/<tid>/person/<personKey>/avatar/<file>`.
+ * `storagePath` is client-writable, so the admin delete only follows paths of exactly this shape.
+ */
+export function isPersonAvatarPath(path: string, personKey: string): boolean {
+  if (personKey === '' || personKey.includes('/') || personKey === '..' || personKey === '.') return false;
+  const seg = path.split('/');
+  if (seg.length !== 6) return false;
+  const [root, tid, type, key, dir, file] = seg;
+  if (seg.some((s) => s === '' || s === '..' || s === '.')) return false;
+  return root === 'tenant' && !tid.includes('.') && !NON_TENANT_NAMES.includes(tid) && type === 'person' && key === personKey && dir === 'avatar' && file.length > 0;
+}
