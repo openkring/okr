@@ -15,5 +15,7 @@
   },
   "include": ["src/**/*", "**/*.spec.ts", "**/*.test.ts"],
   "exclude": ["dist/**/*"],
-  "references": []
+  "references": [
+    { "path": "../../jasstafel/util/tsconfig.lib.json" }
+  ]
 }

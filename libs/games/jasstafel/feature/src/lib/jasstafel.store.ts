@@ -5,7 +5,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import {
   DEFAULT_JASS_CONFIG, JASS_I18N_KEYS, jassDiaryDate, jassDiaryLine, JassConfig, jassParticipant, jassRouted, JassGame, JassHandFormModel, JassI18n, JassPlayer, JassVariant,
   JassChalkUnit, PLAYER_COUNTS, addChalk, addHand, createGame, deleteHand as deleteHandAt, handFromForm, newHandForm, nextTrumpMaker, normalizeConfig, parsePending,
-  parseStoredGame, replaceHand, stats, totals, undoLast, jassConfigValidations, validateHand, winner,
+  parseStoredGame, replaceHand, JASS_ARCHIVE_KEY, JASS_ARCHIVE_MAX, JassStorageFlag, jassUserKey, readJassArchive, readStored, writeStored, stats, totals, undoLast, jassConfigValidations, validateHand, winner,
 } from '@okr/games-jasstafel-util';
 import { ActivityService } from '@okr/activity-data-access';
 import { DiaryLineService, DiarySourcesService } from '@okr/content-diary-data-access';
@@ -17,36 +17,19 @@ import { DateFormat, fill, getTodayStr } from '@okr/shared-util-core';
 
 const GAME_KEY = 'jasstafel.game';
 const CONFIG_KEY = 'jasstafel.config';
-const ARCHIVE_KEY = 'jasstafel.archive';
+const ARCHIVE_KEY = JASS_ARCHIVE_KEY;
 const PENDING_KEY = 'jasstafel.pending';
-const ARCHIVE_MAX = 20;
+const ARCHIVE_MAX = JASS_ARCHIVE_MAX;
 /** the keys before they were scoped to the user: shared by everyone who used the browser */
 const LEGACY_KEYS = [GAME_KEY, CONFIG_KEY, ARCHIVE_KEY, PENDING_KEY];
 const EMPTY_SEATS = (n = 4): (AvatarInfo | null)[] => Array.from({ length: n }, () => null);
 
-type StorageFlag = { ok: boolean };
+type StorageFlag = JassStorageFlag;
 type HistoryResult = { action: 'edit' | 'delete' | 'clear'; index?: number };
 
-/** `jasstafel.game` → `jasstafel.game.<uid>`: every signed-in user has their own slate on a shared device. */
-const userKey = (key: string, uid: string) => `${key}.${uid}`;
-
-function read<T>(key: string, flag: StorageFlag): T | null {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
-  } catch {
-    flag.ok = false;
-    return null;
-  }
-}
-
-function write(key: string, value: unknown, flag: StorageFlag): void {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    flag.ok = false;
-  }
-}
+const userKey = jassUserKey;
+const read = readStored;
+const write = writeStored;
 
 /** A result goes into the diary only if a diary collects the Jasstafel AND the signed-in person played (see `jassParticipant`). */
 const diaryWanted = (user: UserModel | undefined, ownPull: DiaryPull | undefined, game: JassGame) =>
@@ -293,8 +276,7 @@ export const JasstafelStore = signalStore(
         const config = normalizeConfig(read(userKey(CONFIG_KEY, uid), store._storage));
         const game = parseStoredGame(read(userKey(GAME_KEY, uid), store._storage));
         const pendingAnnounced = parsePending(read(userKey(PENDING_KEY, uid), store._storage), game);
-        const rawArchive = read<unknown[]>(userKey(ARCHIVE_KEY, uid), store._storage);
-        const archive = (Array.isArray(rawArchive) ? rawArchive : []).map(parseStoredGame).filter((g): g is JassGame => !!g);
+        const archive = readJassArchive(uid, store._storage);
         const seats = game ? game.players.map(p => p.avatar) : EMPTY_SEATS();
         // a resumed game was logged when it was started; one restored already decided is not finished again
         if (game?.finishedAt) store._finishLogged.id = game.id;

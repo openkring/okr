@@ -34,3 +34,48 @@ export function parsePending(raw: unknown, game: JassGame | null): number[] | nu
   if (raw.length !== game.sides.length) return null;
   return raw.every(v => isInt(v) && v >= 0 && v <= CARD_POINTS) ? (raw as number[]) : null;
 }
+
+/** Storage that throws (private mode, blocked site data) flips `ok`; the caller shows a note. */
+export type JassStorageFlag = { ok: boolean };
+
+export const JASS_ARCHIVE_KEY = 'jasstafel.archive';
+export const JASS_ARCHIVE_MAX = 20;
+
+/** `jasstafel.game` → `jasstafel.game.<uid>`: every signed-in user has their own slate on a shared device. */
+export const jassUserKey = (key: string, uid: string): string => `${key}.${uid}`;
+
+export function readStored<T>(key: string, flag: JassStorageFlag): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+  } catch {
+    flag.ok = false;
+    return null;
+  }
+}
+
+export function writeStored(key: string, value: unknown, flag: JassStorageFlag): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    flag.ok = false;
+  }
+}
+
+/** The archive of `uid` as stored; entries that do not parse are dropped. */
+export function readJassArchive(uid: string, flag: JassStorageFlag): JassGame[] {
+  const raw = readStored<unknown>(jassUserKey(JASS_ARCHIVE_KEY, uid), flag);
+  return (Array.isArray(raw) ? raw : []).map(parseStoredGame).filter((g): g is JassGame => !!g);
+}
+
+/**
+ * Adds a finished game from outside the Jasstafel (e.g. the Schieber card game) to the history of
+ * `uid`: newest first, an entry with the same id replaced, capped at `JASS_ARCHIVE_MAX`.
+ * Returns false when storage refused the write.
+ */
+export function prependToJassArchive(uid: string, game: JassGame): boolean {
+  const flag: JassStorageFlag = { ok: true };
+  const others = readJassArchive(uid, flag).filter(g => g.id !== game.id);
+  writeStored(jassUserKey(JASS_ARCHIVE_KEY, uid), [game, ...others].slice(0, JASS_ARCHIVE_MAX), flag);
+  return flag.ok;
+}

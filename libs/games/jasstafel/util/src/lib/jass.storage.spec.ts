@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { AvatarInfo } from '@okr/shared-models';
 import { DEFAULT_JASS_CONFIG } from './jass.config';
 import { addHand, createGame, totals } from './jass.engine';
-import { parsePending, parseStoredGame } from './jass.storage';
+import { JASS_ARCHIVE_KEY, JASS_ARCHIVE_MAX, jassUserKey, parsePending, parseStoredGame, prependToJassArchive } from './jass.storage';
 
 const p = (n: number) => ({ avatar: { key: 'k' + n, name1: '', name2: 'P' + n, label: '', modelType: 'person' } as AvatarInfo });
 const game = addHand(
@@ -57,5 +57,34 @@ describe('parsePending', () => {
     expect(parsePending([50, 50, 57], game)).toBeNull();
     expect(parsePending([50, 50, 57], null)).toBeNull();
     expect(parsePending('x', diff)).toBeNull();
+  });
+});
+
+describe('prependToJassArchive', () => {
+  const uid = 'u1';
+  const key = jassUserKey(JASS_ARCHIVE_KEY, uid);
+  const avatar = (n: string): AvatarInfo => ({ key: n, name1: n, name2: '', modelType: 'person', type: '', subType: '', label: n }) as AvatarInfo;
+  const game = (id: string) => ({ ...createGame('schieber', ['a', 'b', 'c', 'd'].map(n => ({ avatar: avatar(n) })), DEFAULT_JASS_CONFIG, { id, now: '20261211120000' }), finishedAt: '20261211130000' });
+  const stored = () => JSON.parse(localStorage.getItem(key) ?? 'null') as { id: string }[];
+
+  beforeEach(() => localStorage.clear());
+
+  it('adds a game once, newest first', () => {
+    expect(prependToJassArchive(uid, game('g1'))).toBe(true);
+    prependToJassArchive(uid, game('g2'));
+    prependToJassArchive(uid, game('g1'));
+    expect(stored().map(g => g.id)).toEqual(['g1', 'g2']);
+  });
+
+  it('keeps at most 20 games', () => {
+    for (let i = 0; i < 25; i++) prependToJassArchive(uid, game('g' + i));
+    expect(stored()).toHaveLength(JASS_ARCHIVE_MAX);
+    expect(stored()[0].id).toBe('g24');
+  });
+
+  it('treats a corrupt archive as empty', () => {
+    localStorage.setItem(key, '{"not":"an array"}');
+    prependToJassArchive(uid, game('g1'));
+    expect(stored().map(g => g.id)).toEqual(['g1']);
   });
 });
