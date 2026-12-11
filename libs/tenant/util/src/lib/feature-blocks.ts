@@ -3581,14 +3581,14 @@ const energy: FeatureBlock = {
  * registered. `c-contracts-my` reuses the SAME `contract-reload` doc (field-identical).
  *
  * `dependsOn: ['subject']` — parties are persons/orgs (`@okr/subject-*` pickers and avatars).
- * `internal` until the dossier/reminder functions are rolled out per tenant.
+ * `ga` since 2026-12-11: offered to every tenant (the live `feature-rollout/contracts` doc says the same).
  */
 const contracts: FeatureBlock = {
   id: 'contracts',
   bundle: 'documents',
   label: '@tenant/util.feature.contracts.label',
   icon: 'contract',
-  defaultAvailability: 'internal',
+  defaultAvailability: 'ga',
   dependsOn: ['subject'],
   collections: ['contracts', 'contract-documents', 'cost-entries'],
   menu: [
