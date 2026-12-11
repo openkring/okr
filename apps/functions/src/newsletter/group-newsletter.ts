@@ -152,3 +152,53 @@ export async function handleGroupNewsletterMemberExit(event: GroupWrittenEvent):
     logger.error('groupNewsletter: member exit failed', { groupKey, error });
   }
 }
+
+/**
+ * Group trigger handler (onGroupDocWritten): an ordinary group with `hasNewsletter` takes its newsletter along
+ * when it goes away (spec 1.213 §5.4, deleting-models):
+ * - hard-deleted (no `after`) or archived (`isArchived` false → true): the newsletter is archived;
+ * - a tenant dropped from the group: that tenant is detached from the newsletter, or the newsletter is archived
+ *   when it was its last tenant.
+ * Only a live newsletter without active subscribers (in the tenants concerned) is touched; one with subscribers is
+ * left as it is with a warning, so nobody is cut off silently. Loop-free: it writes the newsletter, never the group.
+ */
+export async function handleGroupNewsletterRetire(event: GroupWrittenEvent): Promise<void> {
+  const before = event.data?.before;
+  if (!before?.exists) return;
+  const prev = (before.data() ?? {}) as GroupDoc;
+  if (!isOrdinaryGroup(prev) || prev['hasNewsletter'] !== true) return;
+  const after = event.data?.after;
+  const next = after?.exists ? ((after.data() ?? {}) as GroupDoc) : undefined;
+  const tenantsOf = (d: GroupDoc): string[] => (Array.isArray(d['tenants']) ? (d['tenants'] as string[]) : []);
+
+  const gone = next === undefined || (prev['isArchived'] !== true && next['isArchived'] === true);
+  const lost = next ? tenantsOf(prev).filter((t) => !tenantsOf(next).includes(t)) : [];
+  if (!gone && lost.length === 0) return;
+
+  const groupKey = event.params.groupId;
+  const newsletterKey = groupNewsletterKey(groupKey);
+  const db = getFirestore();
+  try {
+    const ref = db.collection(GroupCollection).doc(newsletterKey);
+    const nl = (await ref.get()).data();
+    if (!nl || nl['isArchived'] === true) return;
+    const nlTenants = tenantsOf(nl);
+    const leaving = gone ? nlTenants : nlTenants.filter((t) => lost.includes(t));
+    if (leaving.length === 0) return;
+    const reason = next === undefined ? 'deleted' : gone ? 'archived' : 'tenant removed';
+    if (await hasActiveSubscribers(db, newsletterKey, leaving)) {
+      logger.warn('groupNewsletter: group gone, its newsletter has active subscribers and is kept', { groupKey, reason });
+      return;
+    }
+    const remaining = nlTenants.filter((t) => !leaving.includes(t));
+    if (remaining.length === 0) {
+      await ref.update({ isArchived: true });
+      logger.info('groupNewsletter: newsletter archived with its group', { groupKey, reason });
+    } else {
+      await ref.update({ tenants: remaining });
+      logger.info('groupNewsletter: tenant detached from the newsletter with its group', { groupKey, detached: leaving.length });
+    }
+  } catch (error) {
+    logger.error('groupNewsletter: retire failed', { groupKey, error });
+  }
+}

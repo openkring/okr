@@ -8,7 +8,8 @@ vi.mock('./tenant-link', () => ({ releasePersonIfUnlinked: async () => undefined
 vi.mock('./access', () => ({ newsletterBlockEnabled: async (_db: unknown, t: string) => (state.blockTenants ? state.blockTenants.includes(t) : state.blockOn) }));
 
 import { fakeDb, Store } from '../credit/testing/credit-fake-db';
-import { handleGroupNewsletterMemberExit, handleGroupNewsletterSwitch } from './group-newsletter';
+import { logger } from 'firebase-functions/v2';
+import { handleGroupNewsletterMemberExit, handleGroupNewsletterRetire, handleGroupNewsletterSwitch } from './group-newsletter';
 
 type Doc = Record<string, unknown>;
 
@@ -213,5 +214,70 @@ describe('handleGroupNewsletterMemberExit', () => {
     store['newsletterSubscriptions/sb']['dateOfExit'] = '20260101';
     await expect(exit({ ...G, memberKeys: ['a', 'b', 'z'] }, { ...G, memberKeys: ['a'] })).resolves.toBeUndefined();
     expect(store['newsletterSubscriptions/sb']['dateOfExit']).toBe('20260101');
+  });
+});
+
+describe('handleGroupNewsletterRetire', () => {
+  let store: Store;
+  const G: Doc = { ...GROUP, hasNewsletter: true };
+  const NL: Doc = { name: 'Ruderclub', kind: 'newsletter', newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1', tenants: ['scs'], isArchived: false };
+  const SUB: Doc = { personKey: 'a', groupKey: 'g1-newsletter', tenants: ['scs'], dateOfEntry: '20260101', dateOfExit: '', isArchived: false };
+  beforeEach(() => {
+    store = { 'groups/g1-newsletter': { ...NL } };
+    state.db = fakeDb(store);
+    vi.mocked(logger.warn).mockClear();
+  });
+  const retire = (before: Doc | undefined, after: Doc | undefined) => handleGroupNewsletterRetire(event(store, before, after));
+
+  it('archiving the group archives its subscriber-free newsletter', async () => {
+    await retire(G, { ...G, isArchived: true });
+    expect(store['groups/g1-newsletter']['isArchived']).toBe(true);
+  });
+
+  it('archiving the group keeps a newsletter with active subscribers, with a warning', async () => {
+    store['newsletterSubscriptions/s1'] = { ...SUB };
+    await retire(G, { ...G, isArchived: true });
+    expect(store['groups/g1-newsletter']['isArchived']).toBe(false);
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('a hard-deleted group archives its subscriber-free newsletter', async () => {
+    await retire(G, undefined);
+    expect(store['groups/g1-newsletter']['isArchived']).toBe(true);
+  });
+
+  it('a hard-deleted group keeps a newsletter with active subscribers, with a warning', async () => {
+    store['newsletterSubscriptions/s1'] = { ...SUB };
+    await retire(G, undefined);
+    expect(store['groups/g1-newsletter']['isArchived']).toBe(false);
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('an ended subscription does not keep the newsletter', async () => {
+    store['newsletterSubscriptions/s1'] = { ...SUB, dateOfExit: '20260201' };
+    await retire(G, { ...G, isArchived: true });
+    expect(store['groups/g1-newsletter']['isArchived']).toBe(true);
+  });
+
+  it("losing the newsletter's only tenant archives it", async () => {
+    await retire({ ...G, tenants: ['scs', 'kring'] }, { ...G, tenants: ['kring'] });
+    expect(store['groups/g1-newsletter']['isArchived']).toBe(true);
+  });
+
+  it('losing one of two newsletter tenants detaches that tenant only', async () => {
+    store['groups/g1-newsletter'] = { ...NL, tenants: ['scs', 'kring'] };
+    await retire({ ...G, tenants: ['scs', 'kring'] }, { ...G, tenants: ['scs'] });
+    expect(store['groups/g1-newsletter']).toMatchObject({ isArchived: false, tenants: ['scs'] });
+  });
+
+  it('ignores ordinary updates, a group without newsletter, an archived newsletter and non-group documents', async () => {
+    const before = JSON.stringify(store);
+    await retire(G, { ...G, name: 'Neu' });
+    await retire({ ...G, hasNewsletter: false }, undefined);
+    await retire({ ...G, kind: 'newsletter' }, undefined);
+    await retire(undefined, G);
+    expect(JSON.stringify(store)).toBe(before);
+    store['groups/g1-newsletter'] = { ...NL, isArchived: true };
+    await expect(retire(G, undefined)).resolves.toBeUndefined();
   });
 });
