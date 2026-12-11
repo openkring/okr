@@ -48,7 +48,13 @@ export async function ensureGroupNewsletter(db: Firestore, groupKey: string, gro
       return 'created';
     }
     if (snap.data()?.['isArchived'] === true) {
-      tx.update(ref, { isArchived: false });
+      // The archived snapshot may carry stale admins/tenants/name: refresh them from the parent group.
+      // Subscriptions and newsletterScope (possibly set by a manager) stay as they are.
+      const fresh = buildGroupNewsletter(groupKey, group);
+      tx.update(ref, {
+        isArchived: false, admins: fresh['admins'], adminKeys: fresh['adminKeys'], tenants: fresh['tenants'],
+        name: fresh['name'], parentName: fresh['parentName'], index: fresh['index'],
+      });
       return 'restored';
     }
     return 'unchanged';
@@ -86,10 +92,11 @@ export async function handleGroupNewsletterSwitch(event: GroupWrittenEvent): Pro
   const db = getFirestore();
   try {
     if (has) {
-      let enabled = false;
-      for (const tenant of tenants) enabled ||= await newsletterBlockEnabled(db, tenant);
-      if (!enabled) return;
-      const result = await ensureGroupNewsletter(db, groupKey, data);
+      // Only the group's tenants that have the newsletter block carry the newsletter (the group's tenants are client-editable).
+      const enabledTenants: string[] = [];
+      for (const tenant of tenants) if (await newsletterBlockEnabled(db, tenant)) enabledTenants.push(tenant);
+      if (enabledTenants.length === 0) return;
+      const result = await ensureGroupNewsletter(db, groupKey, { ...data, tenants: enabledTenants });
       logger.info('groupNewsletter: switched on', { groupKey, result });
       return;
     }

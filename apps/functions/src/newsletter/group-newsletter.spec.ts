@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ db: undefined as unknown, blockOn: true }));
+const state = vi.hoisted(() => ({ db: undefined as unknown, blockOn: true, blockTenants: undefined as string[] | undefined }));
 
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => state.db }));
-vi.mock('./access', () => ({ newsletterBlockEnabled: async () => state.blockOn }));
+vi.mock('./access', () => ({ newsletterBlockEnabled: async (_db: unknown, t: string) => (state.blockTenants ? state.blockTenants.includes(t) : state.blockOn) }));
 
 import { fakeDb, Store } from '../credit/testing/credit-fake-db';
 import { handleGroupNewsletterSwitch } from './group-newsletter';
@@ -29,6 +29,7 @@ describe('handleGroupNewsletterSwitch', () => {
     store = {};
     state.db = fakeDb(store);
     state.blockOn = true;
+    state.blockTenants = undefined;
   });
 
   it('creates the newsletter when hasNewsletter goes false to true', async () => {
@@ -47,7 +48,35 @@ describe('handleGroupNewsletterSwitch', () => {
     store['groups/g1'] = { ...GROUP, hasNewsletter: true };
     store['groups/g1-newsletter'] = { name: 'Old', isArchived: true };
     await handleGroupNewsletterSwitch(event(store, GROUP, store['groups/g1']));
-    expect(store['groups/g1-newsletter']).toEqual({ name: 'Old', isArchived: false });
+    expect(store['groups/g1-newsletter']).toMatchObject({ isArchived: false, name: 'Ruderclub' });
+  });
+
+  it('restore refreshes admins, adminKeys, tenants, name and parentName but keeps newsletterScope', async () => {
+    store['groups/g1'] = { ...GROUP, hasNewsletter: true };
+    store['groups/g1-newsletter'] = {
+      name: 'Old', parentName: 'Old', admins: [{ key: 'x', name: 'X' }], adminKeys: ['x'], tenants: ['evil'],
+      newsletterScope: 'tenant', isArchived: true,
+    };
+    await handleGroupNewsletterSwitch(event(store, GROUP, store['groups/g1']));
+    expect(store['groups/g1-newsletter']).toMatchObject({
+      isArchived: false, name: 'Ruderclub', parentName: 'Ruderclub', admins: [{ key: 'p1', name: 'Anna' }],
+      adminKeys: ['p1'], tenants: ['scs'], newsletterScope: 'tenant',
+    });
+  });
+
+  it('only the group tenants with the newsletter block become newsletter tenants', async () => {
+    state.blockTenants = ['scs'];
+    store['groups/g1'] = { ...GROUP, tenants: ['scs', 'other'], hasNewsletter: true };
+    await handleGroupNewsletterSwitch(event(store, GROUP, store['groups/g1']));
+    expect(store['groups/g1-newsletter']['tenants']).toEqual(['scs']);
+  });
+
+  it('restore also limits tenants to those with the block', async () => {
+    state.blockTenants = ['scs'];
+    store['groups/g1'] = { ...GROUP, tenants: ['scs', 'other'], hasNewsletter: true };
+    store['groups/g1-newsletter'] = { tenants: ['scs', 'other', 'evil'], isArchived: true };
+    await handleGroupNewsletterSwitch(event(store, GROUP, store['groups/g1']));
+    expect(store['groups/g1-newsletter']['tenants']).toEqual(['scs']);
   });
 
   it('leaves an active newsletter untouched', async () => {
