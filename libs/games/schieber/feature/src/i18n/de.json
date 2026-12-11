@@ -1,0 +1,41 @@
+{
+  "title": "Schieber",
+  "action": {
+    "new_game": "Neue Partie",
+    "next_hand": "Nächstes Spiel",
+    "push": "Schieben",
+    "view_jasstafel": "In der Jasstafel ansehen"
+  },
+  "play": {
+    "your_turn": "Du bist dran",
+    "turn_of": "{name} ist dran",
+    "choose_trump": "Wähle Trumpf",
+    "partner_chooses": "Dein Partner wählt",
+    "trump": "Trumpf",
+    "last_trick": "Letzter Stich",
+    "computer": "Computer {n}",
+    "you": "Du"
+  },
+  "trump": {
+    "eicheln": "Eicheln",
+    "rosen": "Rosen",
+    "schellen": "Schellen",
+    "schilten": "Schilten",
+    "obenabe": "Obenabe",
+    "undenufe": "Undenufe"
+  },
+  "score": {
+    "team_us": "Ihr",
+    "team_them": "Gegner",
+    "this_hand": "Dieses Spiel",
+    "weis": "Weis: {points} für {team}",
+    "stoeck": "Stöck",
+    "match": "Match",
+    "hand_done": "Spiel fertig",
+    "game_done": "Partie fertig: {a} zu {b}",
+    "won": "Ihr habt gewonnen",
+    "lost": "Die Gegner haben gewonnen",
+    "saved": "In der Jasstafel gespeichert",
+    "storage_failed": "Speichern im Browser nicht möglich – das Spiel läuft trotzdem weiter"
+  }
+}

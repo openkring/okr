@@ -1,0 +1,41 @@
+{
+  "title": "Schieber",
+  "action": {
+    "new_game": "Nuova partita",
+    "next_hand": "Mano successiva",
+    "push": "Passa",
+    "view_jasstafel": "Vedi nella lavagna dello jass"
+  },
+  "play": {
+    "your_turn": "Tocca a te",
+    "turn_of": "Tocca a {name}",
+    "choose_trump": "Scegli la briscola",
+    "partner_chooses": "Il tuo compagno sceglie",
+    "trump": "Briscola",
+    "last_trick": "Ultima presa",
+    "computer": "Computer {n}",
+    "you": "Tu"
+  },
+  "trump": {
+    "eicheln": "Ghiande",
+    "rosen": "Rose",
+    "schellen": "Sonagli",
+    "schilten": "Scudi",
+    "obenabe": "Dall'alto",
+    "undenufe": "Dal basso"
+  },
+  "score": {
+    "team_us": "Voi",
+    "team_them": "Avversari",
+    "this_hand": "Questa mano",
+    "weis": "Annunci: {points} per {team}",
+    "stoeck": "Stöck",
+    "match": "Match",
+    "hand_done": "Mano finita",
+    "game_done": "Partita finita: {a} a {b}",
+    "won": "Avete vinto",
+    "lost": "Hanno vinto gli avversari",
+    "saved": "Salvato nella lavagna dello jass",
+    "storage_failed": "Non è possibile salvare nel browser – il gioco continua comunque"
+  }
+}

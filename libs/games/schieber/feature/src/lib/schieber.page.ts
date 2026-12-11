@@ -1,0 +1,157 @@
+import { Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import { IonButton, IonCard, IonCardContent, IonContent, IonNote } from '@ionic/angular';
+
+import { SchieberHand, SchieberTable, SchieberTrumpPicker } from '@okr/games-schieber-ui';
+import { Side, sideOf, weisTotal } from '@okr/games-schieber-util';
+import { Header } from '@okr/shared-ui';
+import { AppNavigationService } from '@okr/shared-util-angular';
+import { fill } from '@okr/shared-util-core';
+
+import { SchieberStore } from './schieber.store';
+
+/** Schieber against the computer: you (bottom) and your computer partner (top) against two computers. */
+@Component({
+  selector: 'okr-schieber-page',
+  standalone: true,
+  providers: [SchieberStore],
+  imports: [Header, IonContent, IonCard, IonCardContent, IonButton, IonNote, SchieberTable, SchieberHand, SchieberTrumpPicker],
+  template: `
+    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <ion-content class="ion-padding">
+      @if (store.game(); as g) {
+        <ion-card class="sb-card">
+          <ion-card-content>
+            @if (!store.storageOk()) {
+              <ion-note color="warning" class="sb-note">{{ store.i18n.storage_failed() }}</ion-note>
+            }
+
+            <div class="sb-score">
+              <div class="sb-team"><span>{{ store.i18n.team_us() }}</span><strong>{{ store.totals().a }}</strong></div>
+              <div class="sb-hand">
+                @if (g.phase === 'play') {
+                  {{ store.i18n.this_hand() }}: {{ g.cardPoints.a }} · {{ g.cardPoints.b }}
+                }
+              </div>
+              <div class="sb-team"><span>{{ store.i18n.team_them() }}</span><strong>{{ store.totals().b }}</strong></div>
+            </div>
+
+            <div class="sb-status" role="status" aria-live="polite">{{ status() }}</div>
+            @if (notes(); as n) {
+              <div class="sb-info">{{ n }}</div>
+            }
+
+            <okr-schieber-table [trick]="g.trick" [lastTrick]="g.lastTrick" [names]="names()"
+              [turn]="g.phase === 'play' || g.phase === 'trump' ? g.turn : null" [trump]="g.trump" [i18n]="store.i18n" />
+
+            @if (store.myChoice()) {
+              <okr-schieber-trump-picker [canPush]="store.canPush()" [i18n]="store.i18n"
+                (choose)="store.chooseTrump($event)" (push)="store.push()" />
+            }
+
+            @if (g.phase === 'handDone' && store.lastHand(); as h) {
+              <div class="sb-done">
+                <div>{{ store.i18n.hand_done() }}: {{ store.i18n.team_us() }} {{ h.a }} · {{ store.i18n.team_them() }} {{ h.b }}</div>
+                @if (h.match) {
+                  <div>{{ store.i18n.match() }}: {{ teamName(h.match) }}</div>
+                }
+                <ion-button expand="block" (click)="store.nextHand()">{{ store.i18n.next_hand() }}</ion-button>
+              </div>
+            }
+
+            @if (g.phase === 'gameDone') {
+              <div class="sb-done">
+                <strong>{{ g.winner === 'a' ? store.i18n.won() : store.i18n.lost() }}</strong>
+                <div>{{ gameDoneText() }}</div>
+                @if (store.savedAt()) {
+                  <ion-note>{{ store.i18n.saved() }}</ion-note>
+                }
+                <ion-button expand="block" (click)="store.newGame()">{{ store.i18n.new_game() }}</ion-button>
+                <ion-button expand="block" fill="outline" (click)="openJasstafel()">{{ store.i18n.view_jasstafel() }}</ion-button>
+              </div>
+            }
+
+            <okr-schieber-hand [cards]="g.hands[0]" [legal]="store.legal()" [disabled]="!store.myTurn()"
+              (cardPlayed)="store.play($event)" />
+
+            @if (g.phase !== 'gameDone') {
+              <ion-button fill="clear" size="small" class="sb-restart" (click)="store.newGame()">{{ store.i18n.new_game() }}</ion-button>
+            }
+          </ion-card-content>
+        </ion-card>
+      }
+    </ion-content>
+  `,
+  styles: [`
+    .sb-card { max-width: 640px; margin: 0 auto; }
+    .sb-card ion-card-content { padding: 8px; }
+    .sb-note { display: block; margin-bottom: 6px; }
+    .sb-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+    .sb-team { display: flex; flex-direction: column; align-items: center; }
+    .sb-team strong { font-size: 1.4rem; }
+    .sb-hand { font-size: 0.8rem; color: var(--ion-color-medium); text-align: center; }
+    .sb-status { text-align: center; font-weight: 600; margin-top: 6px; min-height: 1.4em; }
+    .sb-info { text-align: center; font-size: 0.85rem; color: var(--ion-color-medium); }
+    .sb-done { text-align: center; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .sb-restart { display: block; margin: 4px auto 0; }
+  `],
+})
+export class SchieberPage {
+  protected readonly store = inject(SchieberStore);
+  private readonly router = inject(Router);
+  private readonly appNavigationService = inject(AppNavigationService);
+
+  constructor() {
+    // the game belongs to the signed-in user (the route requires one); a switch of user reloads it
+    effect(() => {
+      const uid = this.store.appStore.fbUser()?.uid;
+      if (uid) untracked(() => this.store.load(uid));
+    });
+    inject(DestroyRef).onDestroy(() => this.store.stop());
+  }
+
+  protected readonly names = computed(() => this.store.names());
+
+  protected teamName(side: Side): string {
+    return side === 'a' ? this.store.i18n.team_us() : this.store.i18n.team_them();
+  }
+
+  protected readonly status = computed(() => {
+    const g = this.store.game();
+    const i = this.store.i18n;
+    if (!g) return '';
+    if (g.phase === 'trump') {
+      if (this.store.myChoice()) return i.choose_trump();
+      if (g.pushed && g.announcer === 0) return i.partner_chooses();
+      return fill(i.turn_of(), { name: this.names()[g.turn] });
+    }
+    if (g.phase === 'play') return g.turn === 0 ? i.your_turn() : fill(i.turn_of(), { name: this.names()[g.turn] });
+    return '';
+  });
+
+  /** Weis (shown after the first trick, when it is decided) and Stöck of the running hand. */
+  protected readonly notes = computed(() => {
+    const g = this.store.game();
+    if (!g || g.phase !== 'play') return '';
+    const i = this.store.i18n;
+    const parts: string[] = [];
+    if (g.weisSide) {
+      const side = g.weisSide;
+      const points = g.declared.filter(d => sideOf(d.seat) === side).reduce((s, d) => s + weisTotal(d.weis), 0);
+      parts.push(fill(i.weis(), { points, team: this.teamName(side) }));
+    }
+    if (g.stoeckSide) parts.push(`${i.stoeck()}: ${this.teamName(g.stoeckSide)}`);
+    return parts.join(' · ');
+  });
+
+  protected readonly gameDoneText = computed(() => {
+    const t = this.store.totals();
+    return fill(this.store.i18n.game_done(), { a: t.a, b: t.b });
+  });
+
+  protected openJasstafel(): void {
+    this.appNavigationService.resetLinkHistory(this.router.url);
+    this.appNavigationService.pushLink('/jasstafel');
+    void this.router.navigateByUrl('/jasstafel');
+  }
+}

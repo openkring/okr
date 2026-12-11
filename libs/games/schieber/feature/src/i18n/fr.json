@@ -1,0 +1,41 @@
+{
+  "title": "Schieber",
+  "action": {
+    "new_game": "Nouvelle partie",
+    "next_hand": "Donne suivante",
+    "push": "Passer",
+    "view_jasstafel": "Voir dans l'ardoise de jass"
+  },
+  "play": {
+    "your_turn": "C'est à toi",
+    "turn_of": "C'est à {name}",
+    "choose_trump": "Choisis l'atout",
+    "partner_chooses": "Ton partenaire choisit",
+    "trump": "Atout",
+    "last_trick": "Dernier pli",
+    "computer": "Ordinateur {n}",
+    "you": "Toi"
+  },
+  "trump": {
+    "eicheln": "Glands",
+    "rosen": "Roses",
+    "schellen": "Grelots",
+    "schilten": "Écus",
+    "obenabe": "Par le haut",
+    "undenufe": "Par le bas"
+  },
+  "score": {
+    "team_us": "Vous",
+    "team_them": "Adversaires",
+    "this_hand": "Cette donne",
+    "weis": "Annonces : {points} pour {team}",
+    "stoeck": "Stöck",
+    "match": "Match",
+    "hand_done": "Donne terminée",
+    "game_done": "Partie terminée : {a} à {b}",
+    "won": "Vous avez gagné",
+    "lost": "Les adversaires ont gagné",
+    "saved": "Enregistré dans l'ardoise de jass",
+    "storage_failed": "Impossible d'enregistrer dans le navigateur – la partie continue quand même"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "title": "Schieber",
+  "action": {
+    "new_game": "New match",
+    "next_hand": "Next hand",
+    "push": "Push",
+    "view_jasstafel": "View in the Jass scoreboard"
+  },
+  "play": {
+    "your_turn": "Your turn",
+    "turn_of": "{name} to play",
+    "choose_trump": "Choose trump",
+    "partner_chooses": "Your partner chooses",
+    "trump": "Trump",
+    "last_trick": "Last trick",
+    "computer": "Computer {n}",
+    "you": "You"
+  },
+  "trump": {
+    "eicheln": "Acorns",
+    "rosen": "Roses",
+    "schellen": "Bells",
+    "schilten": "Shields",
+    "obenabe": "Top down",
+    "undenufe": "Bottom up"
+  },
+  "score": {
+    "team_us": "You",
+    "team_them": "Opponents",
+    "this_hand": "This hand",
+    "weis": "Melds: {points} for {team}",
+    "stoeck": "Stöck",
+    "match": "Match",
+    "hand_done": "Hand over",
+    "game_done": "Match over: {a} to {b}",
+    "won": "You won",
+    "lost": "The opponents won",
+    "saved": "Saved to the Jass scoreboard",
+    "storage_failed": "Saving in the browser is not possible – the game goes on anyway"
+  }
+}
