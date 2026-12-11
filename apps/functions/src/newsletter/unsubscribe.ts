@@ -5,14 +5,14 @@
 //   GET only shows a page with the button «Abmelden» (mail scanners prefetch links and must not sign anybody
 //   off); POST — that button, or the mail client's RFC 8058 one-click POST `List-Unsubscribe=One-Click` to the
 //   same URL — ends the subscription.
-// - `leaveNewsletter`: the in-app leave action, for the subscriber, a member admin / privileged of the tenant,
-//   or an admin of the newsletter.
+// - `leaveNewsletter`: the in-app leave action, for the subscriber or a manager of the newsletter (spec 1.213 §5.2:
+//   contentAdmin / memberAdmin / privileged / admin of the tenant, an admin of the parent group or of the newsletter).
 // Both end the subscription with `endSubscription`, which then applies the only-link rule (tenant-link.ts).
 
 import { CallableRequest, HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, type DocumentData, type Firestore } from 'firebase-admin/firestore';
-import { GroupCollection, NewsletterSubscriptionCollection, UserCollection } from '@okr/shared-models';
+import { GroupCollection, NewsletterSubscriptionCollection } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 
 import { invitationLinkSecret } from '../calendar/answer-link';
@@ -20,8 +20,8 @@ import { brandOf, NO_TENANT_LINKS, tenantLinks } from '../calendar/deliver';
 import { answerResultPage, Brand, escapeHtml, layout, primaryStyle } from '../calendar/mail';
 import { ANSWER_PAGE_CSP } from '../email/mailing-answer.logic';
 import { pageFrame } from '../email/mailing-answer';
-import { isElevated } from '../email/mailing-recipients';
 import { toStoreDate } from '../srv/zurich-time';
+import { canManage, loadViewer } from './access';
 import { verifyNewsletterUnsubscribe } from './newsletter-link';
 import { releasePersonIfUnlinked } from './tenant-link';
 import { isActiveSubscription } from './tenant-link.logic';
@@ -152,9 +152,8 @@ export const leaveNewsletter = onCall(
 
     const db = getFirestore();
     // roles from the users doc: role claims are never minted
-    const caller = (await db.collection(UserCollection).doc(request.auth?.uid ?? '').get()).data();
-    const callerTenants = (caller?.['tenants'] ?? []) as string[];
-    if (!caller || !callerTenants.includes(tenantId)) throw new HttpsError('permission-denied', 'Caller does not belong to this tenant.');
+    const viewer = await loadViewer(db, request.auth?.uid ?? '', tenantId);
+    if (!viewer) throw new HttpsError('permission-denied', 'Caller does not belong to this tenant.');
 
     const snap = await db.collection(NewsletterSubscriptionCollection).doc(subscriptionKey).get();
     const sub = snap.data();
@@ -164,25 +163,15 @@ export const leaveNewsletter = onCall(
     }
     const personKey = String(sub['personKey'] ?? '');
     const groupKey = String(sub['groupKey'] ?? '');
-    const callerPersonKey = typeof caller['personKey'] === 'string' ? caller['personKey'] : '';
 
-    const allowed = (callerPersonKey !== '' && callerPersonKey === personKey)
-      || isElevated(caller['roles'])
-      || (callerPersonKey !== '' && await isNewsletterAdmin(db, tenantId, groupKey, callerPersonKey));
-    if (!allowed) throw new HttpsError('permission-denied', 'Only the subscriber, a member admin or an admin of the newsletter may end it.');
+    // the subscriber, or a manager of the newsletter (spec 1.213 §5.2). Not gated by the newsletter block:
+    // leaving must always work.
+    const allowed = (viewer.personKey !== '' && viewer.personKey === personKey)
+      || (groupKey !== '' && await canManage(db, viewer, groupKey));
+    if (!allowed) throw new HttpsError('permission-denied', 'Only the subscriber or a manager of the newsletter may end it.');
 
     await endSubscription(db, tenantId, personKey, groupKey, toStoreDate(new Date()));
     logger.info(`${CF_NAME}: done (tenant ${tenantId})`);
     return { ok: true };
   },
 );
-
-/** Whether the person is an admin of the newsletter group of this tenant (`admins[].key`, mirrored in `adminKeys`). */
-async function isNewsletterAdmin(db: Firestore, tenantId: string, groupKey: string, personKey: string): Promise<boolean> {
-  if (!groupKey) return false;
-  const group = (await db.collection(GroupCollection).doc(groupKey).get()).data();
-  if (!group || !((group['tenants'] ?? []) as string[]).includes(tenantId)) return false;
-  const admins = (group['admins'] ?? []) as { key?: string }[];
-  const adminKeys = (group['adminKeys'] ?? []) as string[];
-  return admins.some((a) => a?.key === personKey) || adminKeys.includes(personKey);
-}

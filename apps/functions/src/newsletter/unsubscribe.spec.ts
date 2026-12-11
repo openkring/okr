@@ -265,6 +265,25 @@ describe('leaveNewsletter', () => {
     await expect(leave('ga', { tenantId: T, subscriptionKey: 's1' })).resolves.toEqual({ ok: true });
   });
 
+  it('lets a contentAdmin end it for someone else (spec 1.213 §5.2)', async () => {
+    store['users/ca'] = { personKey: 'ca', tenants: [T], roles: { contentAdmin: true } };
+    await expect(leave('ca', { tenantId: T, subscriptionKey: 's1' })).resolves.toEqual({ ok: true });
+    expect(store['newsletterSubscriptions/s1']['dateOfExit']).toMatch(/^\d{8}$/);
+  });
+
+  it('lets an admin of the parent group end it for someone else', async () => {
+    store['groups/g1'] = { name: 'Chor', kind: 'group', tenants: [T], admins: [{ key: 'chef' }], adminKeys: ['chef'] };
+    Object.assign(store['groups/nl1'], { parentModelType: 'group', parentKey: 'g1', admins: [], adminKeys: [] });
+    store['users/chef'] = { personKey: 'chef', tenants: [T], roles: {} };
+    await expect(leave('chef', { tenantId: T, subscriptionKey: 's1' })).resolves.toEqual({ ok: true });
+  });
+
+  it('lets an admin of a legacy newsletter (admins[] only) end it', async () => {
+    store['groups/nl1'] = { name: 'Dorfnews', kind: 'newsletter', tenants: [T], admins: [{ key: 'old' }] };
+    store['users/old'] = { personKey: 'old', tenants: [T], roles: {} };
+    await expect(leave('old', { tenantId: T, subscriptionKey: 's1' })).resolves.toEqual({ ok: true });
+  });
+
   it('refuses anybody else, and a memberAdmin of another tenant', async () => {
     store['users/x'] = { personKey: 'x', tenants: [T], roles: {} };
     store['users/y'] = { personKey: 'y', tenants: ['t2'], roles: { memberAdmin: true } };

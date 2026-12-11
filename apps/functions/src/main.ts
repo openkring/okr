@@ -638,6 +638,7 @@ export { onNewsletterSignupCreated } from './newsletter/signup';   // double-opt
 export { newsletterConfirm } from './newsletter/confirm';   // the link of the double-opt-in mail
 export { newsletterUnsubscribe, leaveNewsletter } from './newsletter/unsubscribe';   // the unsubscribe link of every issue; the in-app leave action
 export { importNewsletterSubscribers } from './newsletter/import';   // admin-only Mailchimp import, consent already given
+export { saveNewsletter, subscribeNewsletter, addNewsletterSubscriber, listNewsletterIssues } from './newsletter/manage';   // spec 1.213: manage, subscribe in the app, membership question, past issues
 
 // Marketplace (spec 1.183 phase A): approval notices, comment count + notices, e-mail relay of inquiries; expiry runs in nightlyMaintenance
 export const onListingWritten = Marketplace.onListingWritten;

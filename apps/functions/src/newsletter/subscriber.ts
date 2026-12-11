@@ -138,7 +138,11 @@ async function activeSubscription(db: Firestore, tx: Transaction, tenantId: stri
   return d ? { ref: d.ref, prospectKey: String(d.data()['prospectKey'] ?? '') } : undefined;
 }
 
-function subscriptionDoc(input: SubscribeInput, personKey: string, personName: string): DocumentData {
+/** The fields of a subscription that come from the input; shared with the in-app callables (manage.ts). */
+export type SubscriptionDocInput = Pick<SubscribeInput,
+  'tenantId' | 'groupKey' | 'groupName' | 'dateOfEntry' | 'source' | 'formKey' | 'confirmedAt' | 'importOptinAt' | 'importConfirmAt' | 'prospectKey'>;
+
+export function subscriptionDoc(input: SubscriptionDocInput, personKey: string, personName: string): DocumentData {
   const s = new NewsletterSubscriptionModel(input.tenantId);
   s.personKey = personKey;
   s.personName = personName;

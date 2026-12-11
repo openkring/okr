@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NEWSLETTER_BLOCK, newsletterBlockEnabled } from './access';
+import { fakeDb } from '../credit/testing/credit-fake-db';
+import { adminKeysOf, canManage, loadNewsletter, loadViewer, NEWSLETTER_BLOCK, newsletterBlockEnabled } from './access';
 
 interface Fixture {
   config?: { features?: string[] };
@@ -45,5 +46,50 @@ describe('newsletterBlockEnabled', () => {
   });
   it('is false for a missing app-config doc', async () => {
     expect(await newsletterBlockEnabled(dbWith({ rollouts: [allow] }), 't1')).toBe(false);
+  });
+});
+
+describe('loadViewer / loadNewsletter / canManage', () => {
+  const db = () => fakeDb({
+    'users/u1': { personKey: 'p1', tenants: ['t1'], roles: { contentAdmin: true } },
+    'users/u2': { personKey: 'p2', tenants: ['t1'], roles: {} },
+    'users/u3': { personKey: 'p3', tenants: ['t2'], roles: { admin: true } },
+    'groups/nl': { kind: 'newsletter', tenants: ['t1'], parentModelType: 'org', parentKey: 't1', admins: [{ key: 'old' }] },
+    'groups/g': { kind: 'group', tenants: ['t1'], admins: [{ key: 'chef' }], memberKeys: ['p2'] },
+    'groups/g-newsletter': { kind: 'newsletter', newsletterScope: 'group', tenants: ['t1'], parentModelType: 'group', parentKey: 'g', adminKeys: [] },
+    'groups/foreign': { kind: 'newsletter', tenants: ['t2'], parentModelType: 'org', parentKey: 't2' },
+    'groups/foreign-parent': { kind: 'newsletter', tenants: ['t1'], parentModelType: 'group', parentKey: 'gx' },
+    'groups/gx': { kind: 'group', tenants: ['t2'], adminKeys: ['p2'] },
+  });
+
+  it('reads the roles from the users doc and refuses another tenant', async () => {
+    expect(await loadViewer(db(), 'u1', 't1')).toEqual({ personKey: 'p1', roles: { contentAdmin: true }, tenantId: 't1' });
+    expect(await loadViewer(db(), 'u3', 't1')).toBeUndefined();
+    expect(await loadViewer(db(), 'nobody', 't1')).toBeUndefined();
+  });
+
+  it('loads a newsletter of the tenant only, with its parent group', async () => {
+    expect((await loadNewsletter(db(), 't1', 'g-newsletter'))?.parent?.okey).toBe('g');
+    expect(await loadNewsletter(db(), 't1', 'foreign')).toBeUndefined();
+    expect(await loadNewsletter(db(), 't1', 'g')).toBeUndefined();
+    expect(await loadNewsletter(db(), 't1', 'missing')).toBeUndefined();
+    // a parent of another tenant is not returned
+    expect((await loadNewsletter(db(), 't1', 'foreign-parent'))?.parent).toBeUndefined();
+  });
+
+  it('merges admins[].key into adminKeys (legacy documents)', () => {
+    expect(adminKeysOf({ admins: [{ key: 'a' }, {}, null], adminKeys: ['b', ''] }).sort()).toEqual(['a', 'b']);
+  });
+
+  it('decides management: role, legacy admin, parent-group admin; never across tenants', async () => {
+    const v = (personKey: string, roles = {}, tenantId = 't1') => ({ personKey, roles, tenantId });
+    expect(await canManage(db(), v('x', { contentAdmin: true }), 'nl')).toBe(true);
+    expect(await canManage(db(), v('old'), 'nl')).toBe(true);
+    expect(await canManage(db(), v('chef'), 'g-newsletter')).toBe(true);
+    expect(await canManage(db(), v('chef'), 'nl')).toBe(false);
+    expect(await canManage(db(), v('p2'), 'g-newsletter')).toBe(false);
+    expect(await canManage(db(), v('p2'), 'foreign-parent')).toBe(false);
+    expect(await canManage(db(), v('x', { admin: true }), 'foreign')).toBe(false);
+    expect(await canManage(db(), v('', {}), 'nl')).toBe(false);
   });
 });
