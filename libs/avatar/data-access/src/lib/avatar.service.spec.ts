@@ -17,7 +17,10 @@ vi.mock('firebase/storage', () => ({ listAll: vi.fn(), ref: vi.fn() }));
 const USER = { okey: 'u1', roles: { privileged: true }, tenants: ['scs'] };
 
 describe('AvatarService writes (1.212)', () => {
-  let firestore: { searchData: ReturnType<typeof vi.fn>; updateFields: ReturnType<typeof vi.fn>; updateModel: ReturnType<typeof vi.fn> };
+  let firestore: {
+    searchData: ReturnType<typeof vi.fn>; updateFields: ReturnType<typeof vi.fn>;
+    updateModel: ReturnType<typeof vi.fn>; deleteObject: ReturnType<typeof vi.fn>;
+  };
   let tenantId: string;
   let persons: { okey: string; tenants: string[] }[];
 
@@ -37,6 +40,7 @@ describe('AvatarService writes (1.212)', () => {
       searchData: vi.fn(),
       updateFields: vi.fn().mockResolvedValue('ok'),
       updateModel: vi.fn().mockResolvedValue('ok'),
+      deleteObject: vi.fn().mockResolvedValue('ok'),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -131,5 +135,57 @@ describe('AvatarService writes (1.212)', () => {
     const service = create([]);
     await service.selectAvatar('account.a1', 'tenant/scs/a.jpg');
     expect(firestore.updateModel).toHaveBeenCalledWith('avatars', expect.objectContaining({ okey: 'scs.account.a1' }), true);
+  });
+  it('deletes this tenant\'s own override after a successful shared update, so the uploader sees the upload', async () => {
+    const service = create([avatar('person.p1'), avatar('scs.person.p1'), avatar('p13.person.p1')]);
+    await service.selectAvatar('person.p1', 'tenant/scs/x.jpg');
+    expect(firestore.updateFields).toHaveBeenCalledWith('avatars', 'person.p1', { storagePath: 'tenant/scs/x.jpg' });
+    expect(firestore.deleteObject).toHaveBeenCalledTimes(1);
+    expect(firestore.deleteObject).toHaveBeenCalledWith('avatars', 'scs.person.p1');
+  });
+
+  it('deletes this tenant\'s own override after a successful shared create', async () => {
+    const service = create([avatar('scs.person.p1')]);
+    await service.selectAvatar('person.p1', 'tenant/scs/x.jpg');
+    expect(firestore.updateModel).toHaveBeenCalledWith('avatars', expect.objectContaining({ okey: 'person.p1' }), true, undefined, undefined, undefined, true);
+    expect(firestore.deleteObject).toHaveBeenCalledWith('avatars', 'scs.person.p1');
+  });
+
+  it('deletes no override after a shared write when this tenant has none', async () => {
+    const service = create([avatar('person.p1'), avatar('p13.person.p1')]);
+    await service.selectAvatar('person.p1', 'tenant/scs/x.jpg');
+    expect(firestore.updateFields).toHaveBeenCalled();
+    expect(firestore.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('deletes no override after a failed shared update', async () => {
+    firestore.updateFields.mockResolvedValueOnce(undefined);
+    const service = create([avatar('person.p1'), avatar('scs.person.p1')]);
+    await service.selectAvatar('person.p1', 'tenant/scs/x.jpg');
+    expect(firestore.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('falls back to an override when the shared update is denied (thrown)', async () => {
+    firestore.updateFields.mockRejectedValueOnce({ code: 'permission-denied' });
+    const service = create([avatar('person.p1')]);
+    expect(await service.selectAvatar('person.p1', 'tenant/scs/x.jpg')).toBe(true);
+    expect(firestore.updateModel).toHaveBeenCalledWith(
+      'avatars', expect.objectContaining({ okey: 'scs.person.p1', tenants: ['scs'], storagePath: 'tenant/scs/x.jpg' }), true,
+    );
+    expect(firestore.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('falls back to an override when the shared update reports the denial by returning undefined', async () => {
+    firestore.updateFields.mockResolvedValueOnce(undefined);
+    const service = create([avatar('person.p1'), avatar('scs.person.p1')]);
+    expect(await service.selectAvatar('person.p1', 'tenant/scs/x.jpg')).toBe(true);
+    expect(firestore.updateModel).toHaveBeenCalledWith('avatars', expect.objectContaining({ okey: 'scs.person.p1', tenants: ['scs'] }), true);
+    expect(firestore.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('does not swallow other errors from a shared update', async () => {
+    firestore.updateFields.mockRejectedValueOnce(new Error('boom'));
+    const service = create([avatar('person.p1')]);
+    await expect(service.selectAvatar('person.p1', 'tenant/scs/x.jpg')).rejects.toThrow('boom');
   });
 });

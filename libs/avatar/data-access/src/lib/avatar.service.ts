@@ -172,23 +172,33 @@ export class AvatarService {
     }
     const subject = modelType as AvatarSubjectType;
     const target = avatarWriteTarget(subject, okey, this.writeContext(subject, okey));
-    if (target.mode === 'updateShared') {
-      // only the path: tenants of the shared doc are maintained by the server mirror
-      return await this.firestoreService.updateFields(AvatarCollection, target.okey, { storagePath });
+    const overrideId = avatarDocId(tenantId, key);
+    if (target.mode === 'override') {
+      return await this.updateOrCreate({ okey: target.okey, tenants: target.tenants, storagePath, isArchived: false });
     }
-    const model: AvatarModel = { okey: target.okey, tenants: target.tenants, storagePath, isArchived: false };
-    if (target.mode === 'override') return await this.updateOrCreate(model);
-    // createShared: FirestoreService.updateModel reports a denied write by returning undefined (it throws only
-    // in tests/mocks), so both count. The error toast is suppressed because the override below is the recovery.
+    // updateShared carries only the path: tenants of the shared doc are maintained by the server mirror.
+    // FirestoreService reports a denied write by returning undefined (it throws only in tests/mocks), so both
+    // count. A refused shared write (e.g. an org the caller may not create, or a legacy bare person doc that
+    // does not carry the caller's tenant yet) is kept as this tenant's override.
     let saved: string | undefined;
     try {
-      saved = await this.firestoreService.updateModel<AvatarModel>(AvatarCollection, model, true, undefined, undefined, undefined, true);
+      saved = target.mode === 'updateShared'
+        ? await this.firestoreService.updateFields(AvatarCollection, target.okey, { storagePath })
+        : await this.firestoreService.updateModel<AvatarModel>(
+            AvatarCollection, { okey: target.okey, tenants: target.tenants, storagePath, isArchived: false },
+            true, undefined, undefined, undefined, true); // no error toast: the override below is the recovery
     } catch (ex) {
       if ((ex as { code?: string }).code !== 'permission-denied') throw ex;
     }
-    if (saved !== undefined) return saved;
-    // the rules refused the shared create (e.g. an org the caller may not create): keep it as this tenant's override
-    return await this.updateOrCreate({ ...model, okey: avatarDocId(tenantId, key), tenants: [tenantId] });
+    if (saved === undefined) {
+      return await this.updateOrCreate({ okey: overrideId, tenants: [tenantId], storagePath, isArchived: false });
+    }
+    // The shared portrait is written: this tenant's own override would still hide it from the uploader.
+    // Only this tenant's override is removed, never another tenant's.
+    if (this.storagePathCache().has(overrideId)) {
+      await this.firestoreService.deleteObject(AvatarCollection, overrideId);
+    }
+    return saved;
   }
 
   /**
