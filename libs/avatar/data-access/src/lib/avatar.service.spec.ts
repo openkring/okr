@@ -43,7 +43,7 @@ describe('AvatarService writes (1.212)', () => {
         { provide: Platform, useValue: {} },
         { provide: FirestoreService, useValue: firestore },
         { provide: UploadService, useValue: {} },
-        { provide: ENV, useValue: { tenantId: 'scs', services: { imgixBaseUrl: 'https://img.test' } } },
+        { provide: ENV, useValue: { get tenantId() { return tenantId; }, services: { imgixBaseUrl: 'https://img.test' } } },
         { provide: STORAGE, useValue: {} },
         { provide: APP_STORE_MIN, useValue: {} },
       ],
@@ -83,6 +83,20 @@ describe('AvatarService writes (1.212)', () => {
     await service.selectAvatar('person.p1', 'tenant/scs/x.jpg');
     expect(firestore.updateFields).not.toHaveBeenCalled();
     expect(firestore.updateModel).toHaveBeenCalledWith('avatars', expect.objectContaining({ okey: 'scs.person.p1', tenants: ['scs'] }), true);
+  });
+
+  it('writes an override after login until the first authenticated snapshot arrived', async () => {
+    const user = signal<typeof USER | undefined>(undefined);
+    TestBed.overrideProvider(APP_STORE_MIN, {
+      useValue: { currentUser: user, currentPerson: signal({ okey: 'me' }), allPersons: signal(persons), tenantId: () => tenantId },
+    });
+    firestore.searchData.mockReturnValue(NEVER);
+    const service = TestBed.inject(AvatarService);
+    TestBed.tick(); // logged out: placeholder [] emitted
+    user.set(USER);
+    TestBed.tick(); // logged in, the Listen has not delivered yet
+    await service.selectAvatar('person.p1', 'tenant/scs/x.jpg');
+    expect(firestore.updateModel).toHaveBeenCalledWith('avatars', expect.objectContaining({ okey: 'scs.person.p1' }), true);
   });
 
   it('creates the shared person portrait when none exists yet', async () => {

@@ -62,8 +62,8 @@ export class AvatarService {
               // they arrive in the same stream as this tenant's own avatars.
               [{ key: 'tenants', operator: 'array-contains-any', value: [this.env.tenantId, 'system'] }],
               'none'
-            )
-          : of([] as AvatarModel[])
+            ).pipe(map(list => ({ list, live: true })))
+          : of({ list: [] as AvatarModel[], live: false })
         )
       ),
       { initialValue: undefined, injector: this.injector }
@@ -71,8 +71,9 @@ export class AvatarService {
 
     // Use effect to reactively update cache when avatars change
     effect(() => {
-      const avatarList = avatars();
-      if (avatarList === undefined) return; // the stream has not emitted yet
+      const snapshot = avatars();
+      if (snapshot === undefined) return; // the stream has not emitted yet
+      const avatarList = snapshot.list;
       const newCache = new Map<string, string | null>();
       for (const avatar of avatarList) {
         newCache.set(avatar.okey, avatar.storagePath || null);
@@ -84,7 +85,8 @@ export class AvatarService {
       }
       
       this.storagePathCache.set(newCache);
-      this.streamEmitted.set(true);
+      // only a snapshot of the authenticated Listen counts; the logged-out placeholder resets it
+      this.streamEmitted.set(snapshot.live);
     });
   }
 
@@ -141,7 +143,7 @@ export class AvatarService {
     const user = this.appStore.currentUser();
     const person = modelType === 'person' ? this.appStore.allPersons().find(p => p.okey === okey) : undefined;
     return {
-      tenantId: this.appStore.tenantId(),
+      tenantId: this.env.tenantId, // the tenant the avatars stream filters on
       callerPersonKey: this.appStore.currentPerson()?.okey ?? '',
       isPrivileged: hasRole('privileged', user),
       isMemberAdmin: hasRole('memberAdmin', user),
@@ -157,7 +159,7 @@ export class AvatarService {
    * @returns the avatar doc id, or undefined when nothing was written
    */
   private async writeAvatar(key: string, storagePath: string): Promise<string | undefined> {
-    const tenantId = this.appStore.tenantId();
+    const tenantId = this.env.tenantId;
     const dot = key.indexOf('.');
     const modelType = key.slice(0, dot);
     const okey = key.slice(dot + 1);
@@ -207,7 +209,8 @@ export class AvatarService {
 
   /**
    * Make an already uploaded picture this tenant's avatar of the subject.
-   * An existing avatar document only gets the new path, so its tenants stay as they are.
+   * Writes the shared portrait or this tenant's override, as avatarWriteTarget decides; an update of
+   * the shared document carries only the new path, never tenants.
    * @param key the key of the avatar in the format ModelType.ModelKey e.g. person.1123123asdf
    * @param storagePath the storage path of the picture
    * @returns true if the avatar was changed
