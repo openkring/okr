@@ -461,6 +461,7 @@ export { resyncVaultReplicas } from './person/resync-vault-replicas';
 
 // mirror the tenants a person holds an account in (spec 2026-09-06 open events, decision 9)
 export { onUserWritten, backfillAccountTenants } from './person/account-mirror';
+export { onPersonWrittenAvatar, onAvatarCreated } from './person/avatar-mirror';
 
 // exit fee settlement (spec 1.105): the exitSettlement handler of onMembershipDocWritten opens,
 // updates, closes or reopens the treasurer's pro-rata settlement task on a changed exit; a

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+
+import { avatarOverrideIds, avatarTenantsPatch, personKeyOfSharedAvatarId } from './avatar-mirror.decide';
+
+describe('avatarTenantsPatch', () => {
+  it('returns the person tenants when the portrait differs', () => {
+    expect(avatarTenantsPatch(['scs', 'bka'], ['scs'])).toEqual(['scs', 'bka']);
+  });
+
+  it('returns undefined for the same set in another order', () => {
+    expect(avatarTenantsPatch(['bka', 'scs'], ['scs', 'bka'])).toBeUndefined();
+  });
+
+  it('returns undefined when the person has no tenants field', () => {
+    expect(avatarTenantsPatch(undefined, ['scs'])).toBeUndefined();
+  });
+
+  it('returns undefined for an emptied person (the erasure handles it)', () => {
+    expect(avatarTenantsPatch([], ['scs'])).toBeUndefined();
+  });
+
+  it('patches an avatar without tenants', () => {
+    expect(avatarTenantsPatch(['scs'], undefined)).toEqual(['scs']);
+  });
+});
+
+describe('personKeyOfSharedAvatarId', () => {
+  it('extracts the person key', () => {
+    expect(personKeyOfSharedAvatarId('person.p1')).toBe('p1');
+    expect(personKeyOfSharedAvatarId('person.a.b')).toBe('a.b');
+  });
+
+  it('rejects overrides and other parents', () => {
+    expect(personKeyOfSharedAvatarId('scs.person.p1')).toBeUndefined();
+    expect(personKeyOfSharedAvatarId('org.x')).toBeUndefined();
+    expect(personKeyOfSharedAvatarId('person.')).toBeUndefined();
+  });
+});
+
+describe('avatarOverrideIds', () => {
+  it('lists the bare id and one override per tenant, skipping system', () => {
+    expect(avatarOverrideIds('p1', ['scs', 'system', 'bka'])).toEqual(['person.p1', 'scs.person.p1', 'bka.person.p1']);
+  });
+
+  it('copes with missing tenants', () => {
+    expect(avatarOverrideIds('p1', undefined)).toEqual(['person.p1']);
+  });
+});
