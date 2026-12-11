@@ -5,9 +5,15 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { confirm, showToast } from '@okr/shared-util-angular';
-import { DbQuery, NewsletterSubscriptionCollection, NewsletterSubscriptionModel } from '@okr/shared-models';
+import { DbQuery, GroupCollection, GroupModel, NewsletterSubscriptionCollection, NewsletterSubscriptionModel } from '@okr/shared-models';
 import { ImportRow, isActiveSubscription } from '@okr/relationship-newsletter-util';
 import { activeFirebaseApp } from '@okr/shared-config';
+
+/** The editable fields of a newsletter, as `saveNewsletter` takes them (no `okey` creates one). */
+export type NewsletterDraft = Pick<GroupModel, 'name' | 'subTitle' | 'newsletterScope' | 'admins'> & { okey?: string };
+
+/** One past issue of a newsletter, as `listNewsletterIssues` answers. */
+export interface NewsletterIssue { key: string; title: string; date: string }
 
 /** The outcome of an import: how many rows ended where. */
 export interface ImportSummary {
@@ -50,6 +56,15 @@ export class NewsletterSubscriptionService {
       NewsletterSubscriptionCollection, this.query(tenantId, 'groupKey', groupKey), 'none');
   }
 
+  /** The live newsletters of a tenant (`kind == 'newsletter'`, not archived); the caller narrows to what it may see. */
+  public listNewsletters(tenantId: string): Observable<GroupModel[]> {
+    return this.firestoreService.searchData<GroupModel>(GroupCollection, [
+      { key: 'tenants', operator: 'array-contains', value: tenantId },
+      { key: 'kind', operator: '==', value: 'newsletter' },
+      { key: 'isArchived', operator: '==', value: false },
+    ], 'name', 'asc');
+  }
+
   /** The subscriptions of one person (the profile's «meine Newsletter»). */
   public listMine(tenantId: string, personKey: string): Observable<NewsletterSubscriptionModel[]> {
     return this.firestoreService.searchData<NewsletterSubscriptionModel>(
@@ -78,6 +93,30 @@ export class NewsletterSubscriptionService {
   public async leave(tenantId: string, subscriptionKey: string): Promise<void> {
     const fn = httpsCallable<{ tenantId: string; subscriptionKey: string }, { ok: true }>(this.functions, 'leaveNewsletter');
     await fn({ tenantId, subscriptionKey });
+  }
+
+  /** Subscribes the caller to a newsletter (`subscribeNewsletter`); the authenticated click is the consent. */
+  public async subscribe(tenantId: string, newsletterKey: string): Promise<'subscribed' | 'alreadyActive'> {
+    const fn = httpsCallable<{ tenantId: string; newsletterKey: string }, { state: 'subscribed' | 'alreadyActive' }>(this.functions, 'subscribeNewsletter');
+    return (await fn({ tenantId, newsletterKey })).data.state;
+  }
+
+  /** Subscribes persons on a manager's behalf (`addNewsletterSubscriber`). */
+  public async addSubscribers(tenantId: string, newsletterKey: string, personKeys: string[]): Promise<{ added: number; already: number }> {
+    const fn = httpsCallable<{ tenantId: string; newsletterKey: string; personKeys: string[] }, { added: number; already: number }>(this.functions, 'addNewsletterSubscriber');
+    return (await fn({ tenantId, newsletterKey, personKeys })).data;
+  }
+
+  /** The past issues of a newsletter, newest first (`listNewsletterIssues`; subscribers and managers only). */
+  public async listIssues(tenantId: string, newsletterKey: string): Promise<NewsletterIssue[]> {
+    const fn = httpsCallable<{ tenantId: string; newsletterKey: string }, { issues: NewsletterIssue[] }>(this.functions, 'listNewsletterIssues');
+    return (await fn({ tenantId, newsletterKey })).data.issues;
+  }
+
+  /** Creates (no `okey`) or updates a newsletter (`saveNewsletter`); `archive` archives it. Answers the document key. */
+  public async save(tenantId: string, newsletter: NewsletterDraft, archive = false): Promise<string> {
+    const fn = httpsCallable<{ tenantId: string; newsletter: NewsletterDraft; archive: boolean }, { key: string }>(this.functions, 'saveNewsletter');
+    return (await fn({ tenantId, newsletter, archive })).data.key;
   }
 
   /** Imports parsed Mailchimp rows into a newsletter (`importNewsletterSubscribers`); answers five counts, never an address. */

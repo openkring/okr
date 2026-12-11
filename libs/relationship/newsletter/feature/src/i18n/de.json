@@ -34,5 +34,16 @@
   "import_already": "Waren schon angemeldet",
   "import_matched": "Mit bestehender Person verknüpft",
   "import_ambiguous": "Mögliche Duplikate (angemeldet, eine Aufgabe für die Mitgliederverwaltung wurde angelegt)",
-  "import_invalid": "Ungültige E-Mail-Adresse"
+  "import_invalid": "Ungültige E-Mail-Adresse",
+  "list": {
+    "title": "Newsletter",
+    "available": "Newsletter zum Abonnieren",
+    "subscribed": "Meine Newsletter",
+    "managed": "Newsletter, die du betreust",
+    "empty": "Im Moment gibt es hier keine Newsletter."
+  },
+  "subscribe": "Abonnieren",
+  "subscribe_done": "Du erhältst diesen Newsletter jetzt.",
+  "subscribe_already": "Du erhältst diesen Newsletter bereits.",
+  "subscribe_error": "Das Abonnieren hat leider nicht geklappt. Bitte versuche es später noch einmal."
 }

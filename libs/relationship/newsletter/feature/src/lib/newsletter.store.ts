@@ -7,13 +7,13 @@ import { of } from 'rxjs';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { NewsletterSubscriptionModel } from '@okr/shared-models';
+import { GroupModel, NewsletterSubscriptionModel } from '@okr/shared-models';
 import { AlertService, showToast } from '@okr/shared-util-angular';
 import { fill, hasRole, nameMatches } from '@okr/shared-util-core';
 
 import type { VersandRecipient } from '@okr/content-pdf-template-feature';
-import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
-import { activeSubscribers, canSeeSubscribers, NEWSLETTER_I18N_KEYS } from '@okr/relationship-newsletter-util';
+import { NewsletterDraft, NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
+import { activeSubscribers, canSeeSubscribers, NEWSLETTER_I18N_KEYS, partitionNewsletters } from '@okr/relationship-newsletter-util';
 import { isNewsletterGroup } from '@okr/subject-group-util';
 
 export type NewsletterState = {
@@ -146,6 +146,87 @@ export const NewsletterStore = signalStore(
         console.error('NewsletterStore.endSubscription: leaveNewsletter failed', err);
         await showToast(store.toastController, store.i18n.unsubscribe_error());
       }
+    },
+  })),
+);
+
+/**
+ * The newsletter lists of the «Newsletter» page and the group page (spec 1.213 §5.3): `available`
+ * (visible, not subscribed), `subscribed` (an active subscription of the current person) and `managed`
+ * (the person may manage it; overlaps the others). The split is the pure `partitionNewsletters`.
+ */
+export const NewsletterListsStore = signalStore(
+  withProps(() => ({
+    appStore: inject(AppStore),
+    subscriptionService: inject(NewsletterSubscriptionService),
+    toastController: inject(ToastController),
+    i18nService: inject(I18nService),
+  })),
+  withProps((store) => ({
+    i18n: store.i18nService.translateAll(NEWSLETTER_I18N_KEYS),
+  })),
+  withComputed((store) => ({
+    tenantId: computed(() => store.appStore.tenantId()),
+    personKey: computed(() => store.appStore.currentUser()?.personKey ?? ''),
+  })),
+  withProps((store) => ({
+    newslettersResource: rxResource({
+      params: () => ({ tenantId: store.tenantId(), personKey: store.personKey() }),
+      stream: ({ params }) => (!params.tenantId || !params.personKey)
+        ? of([] as GroupModel[])
+        : store.subscriptionService.listNewsletters(params.tenantId),
+    }),
+    mySubscriptionsResource: rxResource({
+      params: () => ({ tenantId: store.tenantId(), personKey: store.personKey() }),
+      stream: ({ params }) => (!params.tenantId || !params.personKey)
+        ? of([] as NewsletterSubscriptionModel[])
+        : store.subscriptionService.listMine(params.tenantId, params.personKey),
+    }),
+  })),
+  withComputed((store) => ({
+    partition: computed(() => {
+      const user = store.appStore.currentUser();
+      if (!user) return { available: [], subscribed: [], managed: [] };
+      const viewer = { personKey: user.personKey, roles: user.roles, tenantId: store.tenantId() };
+      const groupsByKey = new Map<string, GroupModel>(
+        (store.newslettersResource.value() ?? []).map((g) => [g.okey, g] as [string, GroupModel]));
+      // parent groups of group newsletters come from the app store
+      for (const nl of store.newslettersResource.value() ?? []) {
+        const parent = nl.parentModelType === 'group' ? store.appStore.getGroup(nl.parentKey) : undefined;
+        if (parent) groupsByKey.set(parent.okey, parent);
+      }
+      return partitionNewsletters(store.newslettersResource.value() ?? [], store.mySubscriptionsResource.value() ?? [], viewer, groupsByKey);
+    }),
+    isLoading: computed(() => store.newslettersResource.isLoading() || store.mySubscriptionsResource.isLoading()),
+  })),
+  withComputed((store) => ({
+    available: computed(() => store.partition().available),
+    subscribed: computed(() => store.partition().subscribed),
+    managed: computed(() => store.partition().managed),
+  })),
+  withMethods((store) => ({
+    /** Subscribes the current person and answers with a toast; true when the subscription is active afterwards. */
+    async subscribe(newsletterKey: string): Promise<boolean> {
+      try {
+        const state = await store.subscriptionService.subscribe(store.tenantId(), newsletterKey);
+        await showToast(store.toastController, state === 'subscribed' ? store.i18n.subscribe_done() : store.i18n.subscribe_already());
+        store.mySubscriptionsResource.reload();
+        return true;
+      } catch (err) {
+        console.error('NewsletterListsStore.subscribe: subscribeNewsletter failed', err);
+        await showToast(store.toastController, store.i18n.subscribe_error());
+        return false;
+      }
+    },
+    /** Saves (creates or updates) a newsletter and reloads the lists; throws on failure so the caller can report. */
+    async save(newsletter: NewsletterDraft, archive = false): Promise<string> {
+      const key = await store.subscriptionService.save(store.tenantId(), newsletter, archive);
+      store.newslettersResource.reload();
+      return key;
+    },
+    reload(): void {
+      store.newslettersResource.reload();
+      store.mySubscriptionsResource.reload();
     },
   })),
 );

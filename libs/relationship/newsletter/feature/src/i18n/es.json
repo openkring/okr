@@ -34,5 +34,16 @@
   "import_already": "Ya estaban suscritos",
   "import_matched": "Vinculados a una persona existente",
   "import_ambiguous": "Posibles duplicados (suscritos, se creó una tarea para la administración de socios)",
-  "import_invalid": "Dirección de correo no válida"
+  "import_invalid": "Dirección de correo no válida",
+  "list": {
+    "title": "Boletines",
+    "available": "Boletines a los que suscribirte",
+    "subscribed": "Mis boletines",
+    "managed": "Boletines que gestionas",
+    "empty": "Ahora mismo no hay boletines."
+  },
+  "subscribe": "Suscribirme",
+  "subscribe_done": "Ahora recibirás este boletín.",
+  "subscribe_already": "Ya recibes este boletín.",
+  "subscribe_error": "No se pudo completar la suscripción. Inténtalo de nuevo más tarde."
 }

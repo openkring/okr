@@ -1,5 +1,5 @@
 import { GroupModel, NewsletterSubscriptionModel, UserModel } from '@okr/shared-models';
-import { hasRole } from '@okr/shared-util-core';
+import { canManageNewsletter, hasRole, isNewsletterVisibleTo, NewsletterViewer } from '@okr/shared-util-core';
 import { isAdminMember, isNewsletterGroup } from '@okr/subject-group-util';
 
 /**
@@ -100,4 +100,52 @@ export function parseMailchimpCsv(text: string): ImportRow[] {
       optinAt: cell(r, idx.optinAt), confirmAt: cell(r, idx.confirmAt),
     }))
     .filter((r) => r.email !== '');
+}
+
+/**
+ * The group with `adminKeys` normalised to `adminKeys ∪ admins[].key`: legacy newsletter documents carry
+ * only `admins[]`, while `canManageNewsletter` reads `adminKeys`.
+ */
+export function withAdminKeys<T extends Pick<GroupModel, 'admins' | 'adminKeys'>>(group: T): T & { adminKeys: string[] } {
+  const keys = new Set<string>([...(group.adminKeys ?? []), ...(group.admins ?? []).map((a) => a.key)]);
+  return { ...group, adminKeys: [...keys] };
+}
+
+/** The three lists of the «Newsletter» page (spec 1.213 §5.3). */
+export interface NewsletterPartition {
+  /** visible to the viewer and not subscribed */
+  available: GroupModel[];
+  /** the viewer holds an active subscription */
+  subscribed: GroupModel[];
+  /** the viewer may manage it; overlaps the other two */
+  managed: GroupModel[];
+}
+
+const byName = (a: GroupModel, b: GroupModel): number => (a.name ?? '').localeCompare(b.name ?? '');
+
+/**
+ * Sorts the live newsletters among `all` into available / subscribed / managed for `viewer`.
+ * `mySubs` are the viewer's subscriptions (ended ones are ignored); `groupsByKey` resolves the parent
+ * group of a group newsletter (its members decide visibility, its admins may manage).
+ */
+export function partitionNewsletters(
+  all: GroupModel[],
+  mySubs: NewsletterSubscriptionModel[],
+  viewer: NewsletterViewer,
+  groupsByKey: ReadonlyMap<string, GroupModel>,
+): NewsletterPartition {
+  const subscribedKeys = new Set(
+    mySubs.filter((s) => s.personKey === viewer.personKey && isActiveSubscription(s)).map((s) => s.groupKey));
+  const available: GroupModel[] = [];
+  const subscribed: GroupModel[] = [];
+  const managed: GroupModel[] = [];
+  for (const raw of all) {
+    if (raw.isArchived || !isNewsletterGroup(raw)) continue;
+    const parent = raw.parentModelType === 'group' ? groupsByKey.get(raw.parentKey) : undefined;
+    const nl = withAdminKeys(raw);
+    const visible = isNewsletterVisibleTo(nl, viewer, parent);
+    if (visible) (subscribedKeys.has(nl.okey) ? subscribed : available).push(nl);
+    if (canManageNewsletter(nl, viewer, parent ? withAdminKeys(parent) : undefined)) managed.push(nl);
+  }
+  return { available: available.sort(byName), subscribed: subscribed.sort(byName), managed: managed.sort(byName) };
 }

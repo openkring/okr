@@ -34,5 +34,16 @@
   "import_already": "Were already subscribed",
   "import_matched": "Linked to an existing person",
   "import_ambiguous": "Possible duplicates (subscribed, a task for the member administration was created)",
-  "import_invalid": "Invalid email address"
+  "import_invalid": "Invalid email address",
+  "list": {
+    "title": "Newsletters",
+    "available": "Newsletters to subscribe to",
+    "subscribed": "My newsletters",
+    "managed": "Newsletters you look after",
+    "empty": "There are no newsletters here at the moment."
+  },
+  "subscribe": "Subscribe",
+  "subscribe_done": "You will now receive this newsletter.",
+  "subscribe_already": "You already receive this newsletter.",
+  "subscribe_error": "Subscribing did not work. Please try again later."
 }

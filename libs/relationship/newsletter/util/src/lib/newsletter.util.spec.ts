@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AVATAR_INFO_SHAPE, AvatarInfo, GroupModel, NewsletterSubscriptionModel, UserModel } from '@okr/shared-models';
 
-import { activeSubscribers, canSeeSubscribers, isActiveSubscription, mayPostNewsletter, newsletterGroups, parseMailchimpCsv } from './newsletter.util';
+import { partitionNewsletters, withAdminKeys, activeSubscribers, canSeeSubscribers, isActiveSubscription, mayPostNewsletter, newsletterGroups, parseMailchimpCsv } from './newsletter.util';
 
 function sub(fields: Partial<NewsletterSubscriptionModel> = {}): NewsletterSubscriptionModel {
   return { ...new NewsletterSubscriptionModel('scs'), okey: 's1', personKey: 'p1', personName: 'Anna Muster', groupKey: 'n1', dateOfEntry: '20260101', ...fields };
@@ -108,5 +108,61 @@ describe('parseMailchimpCsv', () => {
     expect(parseMailchimpCsv(`${HEAD}\n,A,B,1,,\nc@x.ch,C,D,1,,`).map((r) => r.email)).toEqual(['c@x.ch']);
     expect(parseMailchimpCsv('Name\nAnna')).toEqual([]);
     expect(parseMailchimpCsv('')).toEqual([]);
+  });
+});
+
+describe('withAdminKeys', () => {
+  it('unions adminKeys with the keys of the legacy admins list', () => {
+    const nl = group({ adminKeys: ['a'], admins: [adminAvatar('b'), adminAvatar('a')] });
+    expect(withAdminKeys(nl).adminKeys.sort()).toEqual(['a', 'b']);
+  });
+  it('copes with a legacy doc that has only admins', () => {
+    const nl = { ...group({ admins: [adminAvatar('b')] }), adminKeys: undefined } as unknown as GroupModel;
+    expect(withAdminKeys(nl).adminKeys).toEqual(['b']);
+  });
+});
+
+describe('partitionNewsletters', () => {
+  const viewer = { personKey: 'p1', roles: {}, tenantId: 'scs' };
+  const nl = (okey: string, f: Partial<GroupModel> = {}): GroupModel => group({ okey, tenants: ['scs'], ...f });
+  const none = new Map<string, GroupModel>();
+
+  it('splits visible newsletters into subscribed and available', () => {
+    const all = [nl('a'), nl('b')];
+    const subs = [sub({ groupKey: 'a', personKey: 'p1' })];
+    const r = partitionNewsletters(all, subs, viewer, none);
+    expect(r.subscribed.map((g) => g.okey)).toEqual(['a']);
+    expect(r.available.map((g) => g.okey)).toEqual(['b']);
+  });
+  it('ignores ended subscriptions and those of other persons', () => {
+    const all = [nl('a'), nl('b')];
+    const subs = [sub({ groupKey: 'a', dateOfExit: '20260102' }), sub({ groupKey: 'b', personKey: 'other' })];
+    const r = partitionNewsletters(all, subs, viewer, none);
+    expect(r.subscribed).toEqual([]);
+    expect(r.available.map((g) => g.okey)).toEqual(['a', 'b']);
+  });
+  it('hides group-scoped newsletters from non-members and archived ones', () => {
+    const parent = { ...new GroupModel('scs'), okey: 'g1', memberKeys: ['p2'] } as GroupModel;
+    const all = [nl('a', { newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1' }), nl('b', { isArchived: true })];
+    const r = partitionNewsletters(all, [], viewer, new Map([['g1', parent]]));
+    expect(r.available).toEqual([]);
+    const member = partitionNewsletters(all, [], { ...viewer, personKey: 'p2' }, new Map([['g1', parent]]));
+    expect(member.available.map((g) => g.okey)).toEqual(['a']);
+  });
+  it('managed overlaps: legacy admins, parent-group admins and manager roles', () => {
+    const parent = { ...new GroupModel('scs'), okey: 'g1', memberKeys: ['p1'], adminKeys: ['p1'] } as GroupModel;
+    const all = [
+      nl('legacy', { admins: [adminAvatar('p1')], adminKeys: undefined as unknown as string[] }),
+      nl('child', { newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1' }),
+      nl('other'),
+    ];
+    const r = partitionNewsletters(all, [], viewer, new Map([['g1', parent]]));
+    expect(r.managed.map((g) => g.okey)).toEqual(['legacy', 'child']);
+    const admin = partitionNewsletters(all, [], { ...viewer, roles: { memberAdmin: true } as never }, none);
+    expect(admin.managed.map((g) => g.okey)).toEqual(['legacy', 'child', 'other']);
+  });
+  it('sorts each list by name', () => {
+    const r = partitionNewsletters([nl('a', { name: 'Zeta' }), nl('b', { name: 'Alpha' })], [], viewer, none);
+    expect(r.available.map((g) => g.name)).toEqual(['Alpha', 'Zeta']);
   });
 });

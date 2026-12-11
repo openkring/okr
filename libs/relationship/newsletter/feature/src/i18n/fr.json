@@ -34,5 +34,16 @@
   "import_already": "Déjà abonnés",
   "import_matched": "Reliés à une personne existante",
   "import_ambiguous": "Doublons possibles (abonnés, une tâche pour la gestion des membres a été créée)",
-  "import_invalid": "Adresse e-mail invalide"
+  "import_invalid": "Adresse e-mail invalide",
+  "list": {
+    "title": "Newsletters",
+    "available": "Newsletters à s'abonner",
+    "subscribed": "Mes newsletters",
+    "managed": "Newsletters que tu gères",
+    "empty": "Il n'y a pas de newsletter pour le moment."
+  },
+  "subscribe": "S'abonner",
+  "subscribe_done": "Tu recevras désormais cette newsletter.",
+  "subscribe_already": "Tu reçois déjà cette newsletter.",
+  "subscribe_error": "L'abonnement n'a pas fonctionné. Réessaie plus tard, s'il te plaît."
 }

@@ -34,5 +34,16 @@
   "import_already": "Già iscritti",
   "import_matched": "Collegati a una persona esistente",
   "import_ambiguous": "Possibili duplicati (iscritti, è stato creato un compito per l'amministrazione dei soci)",
-  "import_invalid": "Indirizzo e-mail non valido"
+  "import_invalid": "Indirizzo e-mail non valido",
+  "list": {
+    "title": "Newsletter",
+    "available": "Newsletter a cui iscriverti",
+    "subscribed": "Le mie newsletter",
+    "managed": "Newsletter che gestisci",
+    "empty": "Al momento non ci sono newsletter."
+  },
+  "subscribe": "Iscriviti",
+  "subscribe_done": "Ora riceverai questa newsletter.",
+  "subscribe_already": "Ricevi già questa newsletter.",
+  "subscribe_error": "L'iscrizione non è riuscita. Riprova più tardi, per favore."
 }
