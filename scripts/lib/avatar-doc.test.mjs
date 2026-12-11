@@ -23,3 +23,16 @@ test('group, responsibility, resource: tenant-prefixed id, own tenant', () => {
 test('unknown subject type throws', () => {
   assert.throws(() => avatarDoc('widget', 'x', 'okr'));
 });
+
+test('person: system and empty tenants are filtered, falling back to the tenant', () => {
+  assert.deepEqual(avatarDoc('person', 'p1', 'okr', ['okr', 'system', '']), { id: 'person.p1', tenants: ['okr'] });
+  assert.deepEqual(avatarDoc('person', 'p1', 'okr', ['system']), { id: 'person.p1', tenants: ['okr'] });
+  assert.deepEqual(avatarDoc('person', 'p1', 'okr', []), { id: 'person.p1', tenants: ['okr'] });
+});
+
+test('tenant-owned: a dotted or type-named tenant id throws', () => {
+  assert.throws(() => avatarDoc('group', 'g1', 'a.b'));
+  assert.throws(() => avatarDoc('group', 'g1', 'person'));
+  assert.throws(() => avatarDoc('resource', 'r1', 'org'));
+  assert.throws(() => avatarDoc('group', 'g1', ''));
+});

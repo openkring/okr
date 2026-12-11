@@ -140,3 +140,33 @@ test('idempotent: planning on the planner output plans nothing', () => {
   assert.ok(!byId.has('p13.person.y'));
   assert.equal(byId.get('bka.org.r').storagePath, path('bka', 'org', 'r', '1900.png'));
 });
+
+test('M2/M5: an archived override is never promoted; the newest non-archived one is', () => {
+  const avatars = [
+    { id: 'scs.person.v', tenants: ['scs'], storagePath: path('scs', 'person', 'v', '1700.jpg'), isArchived: false },
+    { id: 'p13.person.v', tenants: ['p13'], storagePath: path('p13', 'person', 'v', '1800.jpg'), isArchived: true },
+    { id: 'bka.org.w', tenants: ['bka'], storagePath: path('bka', 'org', 'w', '1900.png'), isArchived: true },
+    { id: 'scs.org.w', tenants: ['scs'], storagePath: path('scs', 'org', 'w', '1100.png') },
+  ];
+  const persons = new Map([['v', ['scs', 'p13']]]);
+  const { steps, report } = planAvatarMigration({ avatars, persons });
+  assert.deepEqual(steps.M2.map((o) => [o.kind, o.id, o.from]), [['create', 'person.v', 'scs.person.v'], ['delete', 'scs.person.v', undefined]]);
+  assert.equal(steps.M2[0].data.isArchived, false);
+  assert.deepEqual(steps.M5.map((o) => [o.kind, o.id, o.from]), [['create', 'org.w', 'scs.org.w'], ['delete', 'scs.org.w', undefined]]);
+  assert.deepEqual(report.allArchived, []);
+});
+
+test('M2/M5: when every override is archived nothing is promoted and the okey is reported', () => {
+  const avatars = [
+    { id: 'scs.person.v', tenants: ['scs'], storagePath: path('scs', 'person', 'v', '1700.jpg'), isArchived: true },
+    { id: 'bka.org.w', tenants: ['bka'], storagePath: path('bka', 'org', 'w', '1900.png'), isArchived: true },
+  ];
+  const persons = new Map([['v', ['scs']]]);
+  const { steps, report } = planAvatarMigration({ avatars, persons });
+  assert.deepEqual(steps.M2, []);
+  assert.deepEqual(steps.M5, []);
+  assert.deepEqual(report.allArchived, ['person.v', 'org.w']);
+  // idempotent: the archived overrides stay, a second plan promotes nothing either
+  const again = planAvatarMigration({ avatars: applyAvatarPlan(avatars, steps), persons });
+  for (const k of ['M1', 'M2', 'M3', 'M4', 'M5', 'M6']) assert.deepEqual(again.steps[k], [], k);
+});

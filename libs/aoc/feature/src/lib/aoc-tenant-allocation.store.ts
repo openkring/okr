@@ -330,7 +330,7 @@ export const AocTenantAllocationStore = signalStore(
         // stale `store.addresses()` list would otherwise carry rows into a second dialog in
         // the same session that the server just rejected as no-longer-actor-visible.
         await store.loadAddresses(subject.okey);
-        } catch (ex) {
+      } catch (ex) {
         error(store.toastController, `${store.i18n.allocation_error()} ${JSON.stringify(ex)}`);
       }
     },

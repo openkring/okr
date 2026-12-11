@@ -3,7 +3,8 @@
 //
 // planAvatarMigration({ avatars: [{ id, tenants, storagePath, ...rest }], persons: Map<okey, string[]> })
 //   → { steps: { M1..M6: Op[], M7: string[] }, report: { unknownShape, noStoragePath, unexpectedPath,
-//        personSystemFiltered, personNoTenants, bareTenantOwned } }
+//        personSystemFiltered, personNoTenants, bareTenantOwned, allArchived } }
+//   allArchived: `<type>.<okey>` without a bare doc whose overrides are all archived — nothing is promoted
 // Op = { kind: 'set' | 'create' | 'delete' | 'copyObject', id, data?, from?, to? }
 import { avatarDoc } from './avatar-doc.mjs';
 
@@ -35,7 +36,7 @@ function uploadMs(storagePath) {
   return m ? Number(m[1]) : -1;
 }
 
-/** Copy of the doc's fields without id/okey, for a promoted doc. */
+/** Copy of the doc's fields without id/okey, for a promoted doc (the source is never archived). */
 function promotedData(doc, tenants) {
   const { id: _id, okey: _okey, tenants: _t, ...rest } = doc;
   return { ...rest, tenants };
@@ -50,7 +51,7 @@ export function planAvatarMigration({ avatars, persons }) {
   const steps = { M1: [], M2: [], M3: [], M4: [], M5: [], M6: [], M7: [] };
   const report = {
     unknownShape: [], noStoragePath: [], unexpectedPath: [],
-    personSystemFiltered: [], personNoTenants: [], bareTenantOwned: [],
+    personSystemFiltered: [], personNoTenants: [], bareTenantOwned: [], allArchived: [],
   };
   const personSystem = new Set();
   const personNoTenants = new Set();
@@ -100,8 +101,11 @@ export function planAvatarMigration({ avatars, persons }) {
         tenants = personTenants(okey);
         if (!tenants) continue;
       }
+      // a promoted portrait is never archived: the newest live override wins; none left → promote nothing
+      const live = docs.filter((d) => d.isArchived !== true);
+      if (live.length === 0) { report.allArchived.push(`${type}.${okey}`); continue; }
       const target = avatarDoc(type, okey, undefined, tenants);
-      const src = newest(docs);
+      const src = newest(live);
       steps[step].push({ kind: 'create', id: target.id, from: src.id, data: promotedData(src, target.tenants) });
       steps[step].push({ kind: 'delete', id: src.id });
       removed.add(src.id);

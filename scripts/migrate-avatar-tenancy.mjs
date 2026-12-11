@@ -4,6 +4,9 @@
  * DRY RUN by default: reads `avatars` and `persons`, prints the plan as JSON (counts + ids per step).
  * `--apply` writes it: Firestore in batches of 400, M6 copies Storage objects (never deletes a source).
  * Idempotent — a second run plans nothing. Run after the functions, rules and app release (§8).
+ * A failed batch (e.g. an M2/M5 `create` of a bare doc that appeared between planning and apply, or a
+ * doc deleted meanwhile) stops the run; re-run it: the planner reads the current state again, plans only
+ * what is still missing, and the batches already committed are not repeated.
  *
  * Usage:
  *   node scripts/migrate-avatar-tenancy.mjs            # dry run
