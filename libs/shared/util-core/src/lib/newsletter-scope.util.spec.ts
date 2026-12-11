@@ -15,7 +15,7 @@ const viewer = (o: Partial<NewsletterViewer> = {}): NewsletterViewer => ({ perso
 
 describe('newsletter scope util', () => {
   it('reads scope with tenant default', () => {
-    expect(newsletterScopeOf({})).toBe('tenant');
+    expect(newsletterScopeOf({} as GroupModel)).toBe('tenant');
     expect(newsletterScopeOf({ newsletterScope: 'public' })).toBe('public');
   });
   it('builds the group newsletter key', () => {
