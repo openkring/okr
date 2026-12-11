@@ -14,7 +14,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { TIMELINE_CONFIG_SHAPE, TIMELINE_SECTION_SHAPE, type CategoryListModel, type TimelineConfig, type TimelineSection, type UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, Header } from '@okr/shared-ui';
-import { DateFormat, getTodayStr } from '@okr/shared-util-core';
+import { DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
 import { showToast } from '@okr/shared-util-angular';
 
 import { closeDecision } from './article-editor-modal.util';
@@ -229,7 +229,7 @@ export class TimelineEditorModal {
   /** «+»: a new entry dated today, selected. */
   protected addEntry(): void {
     if (this.done || this.leaving) return;
-    const entry = newTimelineEntry(getTodayStr(DateFormat.StoreDate), crypto.randomUUID());
+    const entry = newTimelineEntry(getTodayStr(DateFormat.StoreDate), generateRandomString(20));
     this.apply({ ...this.current(), properties: { ...this.config(), entries: [...this.config().entries, entry] } });
     this.select(entry.id);
   }

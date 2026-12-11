@@ -2695,7 +2695,8 @@
     "iframeHeightInvalid": "Wähle eine der Höhen.",
     "locationKeys": "Wähle die Orte aus der Liste aus.",
     "pinFields": "Wähle aus, was die Stecknadeln zeigen.",
-    "mailRegistrations": "Eine E-Mail kann nach höchstens 20 Anlässen fragen."
+    "mailRegistrations": "Eine E-Mail kann nach höchstens 20 Anlässen fragen.",
+    "timelineLink": "Ein Link beginnt mit / (eine Seite dieser App) oder mit https://."
   },
   "advent": {
     "label": "Adventskalender",

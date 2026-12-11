@@ -2531,7 +2531,7 @@
       "calendar": {
         "select": "Choisir un calendrier"
       },
-      "hiddenCount": "{count} masqué(s)",
+      "hiddenCount": "Masqués : {count}",
       "showAll": "Tout afficher à nouveau",
       "look": {
         "title": "Apparence",
@@ -2695,7 +2695,8 @@
     "iframeHeightInvalid": "Choisis une des hauteurs.",
     "locationKeys": "Choisis les lieux dans la liste.",
     "pinFields": "Choisis ce que montrent les épingles.",
-    "mailRegistrations": "Un e-mail peut porter sur 20 événements au maximum."
+    "mailRegistrations": "Un e-mail peut porter sur 20 événements au maximum.",
+    "timelineLink": "Un lien commence par / (une page de cette app) ou par https://."
   },
   "advent": {
     "label": "Calendrier de l'Avent",

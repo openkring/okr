@@ -2695,7 +2695,8 @@
     "iframeHeightInvalid": "Choose one of the heights.",
     "locationKeys": "Choose the places from the list.",
     "pinFields": "Choose what the pins show.",
-    "mailRegistrations": "An email can ask about at most 20 events."
+    "mailRegistrations": "An email can ask about at most 20 events.",
+    "timelineLink": "A link starts with / (a page of this app) or with https://."
   },
   "advent": {
     "label": "Advent calendar",

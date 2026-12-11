@@ -29,7 +29,7 @@ function colorValidations(fieldName: string, color: unknown): void {
 function linkValidations(fieldName: string, link: unknown): void {
   stringValidations(fieldName, link, TIMELINE_LINK_LENGTH);
   omitWhen(typeof link !== 'string' || link.trim().length === 0, () => {
-    test(fieldName, 'invalidLink', () => {
+    test(fieldName, '@cms/section/feature.validation.timelineLink', () => {
       enforce(timelineLinkKind(link as string)).notEquals('');
     });
   });
