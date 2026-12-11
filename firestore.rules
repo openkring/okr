@@ -211,11 +211,17 @@ service cloud.firestore {
     }
     // person.<okey>: only storagePath/isArchived change (tenants belong to the server mirror), and the doc
     // (= the person) carries a caller tenant. Every other bare doc is curated by the operator.
+    // person.<okey> update: besides the subject and the operator, a caller replaces the shared portrait only when
+    // every tenant on it apart from the operator's is one of theirs (the client's onlyThisTenant); otherwise
+    // the client writes its own `<tid>.person.<okey>` override.
     function avatarSharedUpdateOk(id) {
       let ts = callerTenants();
+      let okey = avatarOkey(id);
+      let pk = callerPersonKey();
       return avatarType(id) == 'person'
-             ? avatarPersonWriter(avatarOkey(id), callerPersonKey())
+             ? avatarPersonWriter(okey, pk)
                && resource.data.tenants.hasAny(ts)
+               && ((pk != '' && okey == pk) || isOperator() || resource.data.tenants.removeAll(['bka']).hasOnly(ts))
                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['storagePath', 'isArchived'])
              : isOperator();
     }
