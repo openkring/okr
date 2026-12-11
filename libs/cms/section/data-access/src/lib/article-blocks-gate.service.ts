@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, isDevMode, signal, type Signal } from '@angular/core';
 
+import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppVersionCollection, compareAppVersions } from '@okr/shared-util-angular';
 
@@ -41,6 +42,7 @@ function isTrial(): boolean {
 @Injectable({ providedIn: 'root' })
 export class ArticleBlocksGate {
   private readonly firestoreService = inject(FirestoreService);
+  private readonly env = inject(ENV, { optional: true });
 
   /**
    * Trial mode (development builds only): the editor opens, nothing may be written. Fixed when the app starts, so that an editor
@@ -49,8 +51,8 @@ export class ArticleBlocksGate {
    */
   public readonly trial: boolean = isTrial();
 
-  /** Whether `minVersion` was read and is high enough. */
-  private readonly released = signal(false);
+  /** Whether `minVersion` was read and is high enough, or this build is one of the early apps. */
+  private readonly released = signal(this.isEarlyApp());
   /** The editor may be opened. False until `load()` has found the gate open; always true in trial mode. Says nothing about writing. */
   public readonly open: Signal<boolean> = computed(() => this.trial || this.released());
   /** Blocks may be stored. False until `load()` / `loadMayWrite()` has found the gate open; always false in trial mode. */
@@ -80,6 +82,20 @@ export class ArticleBlocksGate {
   /** Whether blocks may be stored; the same reads as `load()`. Never rejects, and waits as long as the read takes. */
   public loadMayWrite(): Promise<boolean> {
     return this.trial ? Promise.resolve(false) : this.loadReleased();
+  }
+
+  /**
+   * The apps whose build opens the gate before `minVersion` does: a single app can test an editor while the others still run a
+   * build that cannot read its fields. Only safe for data no other app reads (a tenant served by that app alone). Keyed by the
+   * build (`buildId`, else `appId`), never by a tenant chosen at runtime. Overridden per editor; none by default.
+   */
+  protected earlyApps(): readonly string[] {
+    return [];
+  }
+
+  private isEarlyApp(): boolean {
+    const build = this.env?.buildId ?? this.env?.appId;
+    return !!build && this.earlyApps().includes(build);
   }
 
   private loadReleased(): Promise<boolean> {
