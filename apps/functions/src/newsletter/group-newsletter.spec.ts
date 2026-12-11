@@ -4,10 +4,11 @@ const state = vi.hoisted(() => ({ db: undefined as unknown, blockOn: true, block
 
 vi.mock('firebase-functions/v2', () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('firebase-admin/firestore', () => ({ getFirestore: () => state.db }));
+vi.mock('./tenant-link', () => ({ releasePersonIfUnlinked: async () => undefined }));
 vi.mock('./access', () => ({ newsletterBlockEnabled: async (_db: unknown, t: string) => (state.blockTenants ? state.blockTenants.includes(t) : state.blockOn) }));
 
 import { fakeDb, Store } from '../credit/testing/credit-fake-db';
-import { handleGroupNewsletterSwitch } from './group-newsletter';
+import { handleGroupNewsletterMemberExit, handleGroupNewsletterSwitch } from './group-newsletter';
 
 type Doc = Record<string, unknown>;
 
@@ -152,5 +153,65 @@ describe('handleGroupNewsletterSwitch', () => {
     const e = () => event(store, GROUP, store['groups/g1']);
     await Promise.all([handleGroupNewsletterSwitch(e()), handleGroupNewsletterSwitch(e())]);
     expect(Object.keys(store).filter((p) => p.endsWith('-newsletter'))).toEqual(['groups/g1-newsletter']);
+  });
+});
+
+describe('handleGroupNewsletterMemberExit', () => {
+  let store: Store;
+  const G = { name: 'Ruderclub', kind: 'group', tenants: ['scs'], memberKeys: ['a', 'b'] };
+  beforeEach(() => {
+    store = {};
+    state.db = fakeDb(store);
+    store['groups/g1'] = G;
+    store['newsletterSubscriptions/sa'] = { tenants: ['scs'], groupKey: 'g1-newsletter', personKey: 'a' };
+    store['newsletterSubscriptions/sb'] = { tenants: ['scs'], groupKey: 'g1-newsletter', personKey: 'b' };
+  });
+  const exit = (before: Doc | undefined, after: Doc | undefined) => handleGroupNewsletterMemberExit(event(store, before, after));
+
+  it('ends the subscription of a removed member of a group-scope newsletter', async () => {
+    store['groups/g1-newsletter'] = { newsletterScope: 'group', tenants: ['scs'], isArchived: false };
+    await exit(G, { ...G, memberKeys: ['a'] });
+    expect(store['newsletterSubscriptions/sb']['dateOfExit']).toMatch(/^\d{8}$/);
+    expect(store['newsletterSubscriptions/sa']['dateOfExit']).toBeUndefined();
+  });
+
+  it('leaves a tenant-scope newsletter untouched', async () => {
+    store['groups/g1-newsletter'] = { newsletterScope: 'tenant', tenants: ['scs'], isArchived: false };
+    await exit(G, { ...G, memberKeys: ['a'] });
+    expect(store['newsletterSubscriptions/sb']['dateOfExit']).toBeUndefined();
+  });
+
+  it('treats a newsletter without scope as tenant scope', async () => {
+    store['groups/g1-newsletter'] = { tenants: ['scs'], isArchived: false };
+    await exit(G, { ...G, memberKeys: ['a'] });
+    expect(store['newsletterSubscriptions/sb']['dateOfExit']).toBeUndefined();
+  });
+
+  it('does nothing without a newsletter, and for an archived one', async () => {
+    await exit(G, { ...G, memberKeys: ['a'] });
+    store['groups/g1-newsletter'] = { newsletterScope: 'group', tenants: ['scs'], isArchived: true };
+    await exit(G, { ...G, memberKeys: ['a'] });
+    expect(store['newsletterSubscriptions/sb']['dateOfExit']).toBeUndefined();
+  });
+
+  it('a member added ends nothing and reads no newsletter', async () => {
+    store['groups/g1-newsletter'] = { newsletterScope: 'group', tenants: ['scs'], isArchived: false };
+    await exit(G, { ...G, memberKeys: ['a', 'b', 'c'] });
+    expect(store['newsletterSubscriptions/sb']['dateOfExit']).toBeUndefined();
+  });
+
+  it('ignores creation, deletion, and non-group documents', async () => {
+    store['groups/g1-newsletter'] = { newsletterScope: 'group', tenants: ['scs'], isArchived: false };
+    await exit(undefined, { ...G, memberKeys: ['a'] });
+    await exit(G, undefined);
+    await exit({ ...G, kind: 'chat' }, { ...G, kind: 'chat', memberKeys: ['a'] });
+    expect(store['newsletterSubscriptions/sb']['dateOfExit']).toBeUndefined();
+  });
+
+  it('does not throw for a removed member without subscription or with an ended one', async () => {
+    store['groups/g1-newsletter'] = { newsletterScope: 'group', tenants: ['scs'], isArchived: false };
+    store['newsletterSubscriptions/sb']['dateOfExit'] = '20260101';
+    await expect(exit({ ...G, memberKeys: ['a', 'b', 'z'] }, { ...G, memberKeys: ['a'] })).resolves.toBeUndefined();
+    expect(store['newsletterSubscriptions/sb']['dateOfExit']).toBe('20260101');
   });
 });

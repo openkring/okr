@@ -7,7 +7,7 @@ import { handleGroupName } from '../matrix-simple/group-name-sync';
 import { handlePinboard } from '../matrix-simple/pinboard';
 import { handleGroupPostPolicy } from '../matrix-simple/post-policy-sync';
 import { matrixAdminToken } from '../matrix-simple/shared';
-import { handleGroupNewsletterSwitch } from '../newsletter/group-newsletter';
+import { handleGroupNewsletterMemberExit, handleGroupNewsletterSwitch } from '../newsletter/group-newsletter';
 import { handleGroupChange } from '../replication';
 import { handleGroupAdminKeys } from './on-group-written';
 import { handleGroupWriteMemberKeys } from './group-member-keys.handler';
@@ -28,6 +28,7 @@ export const GROUP_HANDLERS: NamedHandler<GroupWrittenEvent>[] = [
   { name: 'chatCleanup', run: handleGroupChatCleanup },
   { name: 'pinboard', run: handlePinboard },
   { name: 'newsletterSwitch', run: handleGroupNewsletterSwitch },
+  { name: 'newsletterMemberExit', run: handleGroupNewsletterMemberExit },
 ];
 
 export const onGroupDocWritten = onDocumentWritten(

@@ -2,11 +2,12 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 
 import { GroupCollection } from '@okr/shared-models';
-import { groupNewsletterKey } from '@okr/shared-util-core';
+import { groupNewsletterKey, newsletterScopeOf, zurichStoreDate } from '@okr/shared-util-core';
 
 import type { GroupWrittenEvent } from '../group/group-written-event';
 import { newsletterBlockEnabled } from './access';
 import { activeSubscriberKeys } from './subscribers';
+import { endSubscription } from './unsubscribe';
 
 /*-------------------- the group's own newsletter (spec 1.213 §5.4) --------------------*/
 
@@ -113,5 +114,41 @@ export async function handleGroupNewsletterSwitch(event: GroupWrittenEvent): Pro
     }
   } catch (error) {
     logger.error('groupNewsletter: switch failed', { groupKey, error });
+  }
+}
+
+/**
+ * Group trigger handler (onGroupDocWritten): a person who leaves the group (a key dropped from `memberKeys`)
+ * is signed off the group's own newsletter when that has scope `group` (spec 1.213 §5.5). A `tenant`-scope
+ * newsletter is open to anyone of the tenant, so its subscriptions stay. Only updates of ordinary groups count;
+ * the newsletter is looked up only when somebody actually left, and an archived one is ignored.
+ * `endSubscription` is per tenant, so it runs for each tenant of the newsletter; a removed member without an
+ * active subscription is a no-op there. Loop-free: it writes subscriptions only, never the group.
+ */
+export async function handleGroupNewsletterMemberExit(event: GroupWrittenEvent): Promise<void> {
+  const before = event.data?.before;
+  const after = event.data?.after;
+  if (!before?.exists || !after?.exists) return;
+  const data = (after.data() ?? {}) as GroupDoc;
+  if (!isOrdinaryGroup(data)) return;
+  const keysOf = (d: GroupDoc): string[] => (Array.isArray(d['memberKeys']) ? (d['memberKeys'] as string[]) : []);
+  const remaining = new Set(keysOf(data));
+  const removed = keysOf((before.data() ?? {}) as GroupDoc).filter((k) => !remaining.has(k));
+  if (removed.length === 0) return;
+
+  const groupKey = event.params.groupId;
+  const newsletterKey = groupNewsletterKey(groupKey);
+  const db = getFirestore();
+  try {
+    const nl = (await db.collection(GroupCollection).doc(newsletterKey).get()).data();
+    if (!nl || nl['isArchived'] === true || newsletterScopeOf(nl as never) !== 'group') return;
+    const nlTenants = Array.isArray(nl['tenants']) ? (nl['tenants'] as string[]) : [];
+    const today = zurichStoreDate();
+    for (const personKey of removed) {
+      for (const tenant of nlTenants) await endSubscription(db, tenant, personKey, newsletterKey, today);
+    }
+    logger.info('groupNewsletter: member exit ended subscriptions', { groupKey, removed: removed.length });
+  } catch (error) {
+    logger.error('groupNewsletter: member exit failed', { groupKey, error });
   }
 }
