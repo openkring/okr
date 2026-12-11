@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const names = ['handleGroupChange', 'handleGroupAdminKeys', 'handleGroupWriteMemberKeys', 'handleGroupName', 'handleGroupPostPolicy', 'handleGroupChatMode', 'handleGroupChatCleanup', 'handlePinboard'];
+const names = ['handleGroupChange', 'handleGroupAdminKeys', 'handleGroupWriteMemberKeys', 'handleGroupName', 'handleGroupPostPolicy', 'handleGroupChatMode', 'handleGroupChatCleanup', 'handlePinboard', 'handleGroupNewsletterSwitch'];
 const calls = vi.hoisted(() => ({ fns: {} as Record<string, ReturnType<typeof vi.fn>> }));
 
 vi.mock('firebase-functions/v2/firestore', () => ({
@@ -16,6 +16,7 @@ vi.mock('../matrix-simple/group-name-sync', () => ({ handleGroupName: (e: unknow
 vi.mock('../matrix-simple/post-policy-sync', () => ({ handleGroupPostPolicy: (e: unknown) => calls.fns['handleGroupPostPolicy'](e) }));
 vi.mock('../matrix-simple/chat-mode-sync', () => ({ handleGroupChatMode: (e: unknown) => calls.fns['handleGroupChatMode'](e) }));
 vi.mock('../matrix-simple/group-chat-cleanup', () => ({ handleGroupChatCleanup: (e: unknown) => calls.fns['handleGroupChatCleanup'](e) }));
+vi.mock('../newsletter/group-newsletter', () => ({ handleGroupNewsletterSwitch: (e: unknown) => calls.fns['handleGroupNewsletterSwitch'](e) }));
 vi.mock('../matrix-simple/pinboard', () => ({ handlePinboard: (e: unknown) => calls.fns['handlePinboard'](e) }));
 
 import { GROUP_HANDLERS, onGroupDocWritten } from './on-group-doc-written';
@@ -25,8 +26,8 @@ describe('groups trigger', () => {
     for (const n of names) calls.fns[n] = vi.fn().mockResolvedValue(undefined);
   });
 
-  it('lists exactly the eight handlers in order', () => {
-    expect(GROUP_HANDLERS.map((h) => h.name)).toEqual(['replication', 'adminKeys', 'memberKeys', 'name', 'postPolicy', 'chatMode', 'chatCleanup', 'pinboard']);
+  it('lists exactly the nine handlers in order', () => {
+    expect(GROUP_HANDLERS.map((h) => h.name)).toEqual(['replication', 'adminKeys', 'memberKeys', 'name', 'postPolicy', 'chatMode', 'chatCleanup', 'pinboard', 'newsletterSwitch']);
   });
 
   it('passes the same event object to every handler', async () => {
