@@ -20,6 +20,7 @@
     "@okr/relationship-newsletter-data-access": "*",
     "@okr/relationship-newsletter-util": "*",
     "@okr/subject-group-util": "*",
-    "@okr/relationship-newsletter-ui": "*"
+    "@okr/relationship-newsletter-ui": "*",
+    "@okr/tenant-feature": "*"
   }
 }

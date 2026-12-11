@@ -75,6 +75,7 @@ export const NEWSLETTER_I18N_KEYS = {
   issues:              PFX + 'issues',
   issues_empty:        PFX + 'issues_empty',
   issues_error:        PFX + 'issues_error',
+  issue_error:         PFX + 'issue_error',
   save:                '@save.label',
   as_title:           '@actionsheet.title',
   cancel:              '@cancel',

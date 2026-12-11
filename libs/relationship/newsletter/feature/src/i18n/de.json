@@ -80,5 +80,6 @@
   "validation": {
     "scope_group": "Die Reichweite «Gruppe» gibt es nur für den Newsletter einer Gruppe.",
     "scope_invalid": "Bitte wähle eine Reichweite."
-  }
+  },
+  "issue_error": "Diese Ausgabe kann nicht angezeigt werden."
 }

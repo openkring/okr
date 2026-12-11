@@ -4,7 +4,9 @@
 // - `saveNewsletter`: create an org newsletter, change or archive one the caller manages;
 // - `subscribeNewsletter`: the caller subscribes their own person;
 // - `addNewsletterSubscriber`: a manager subscribes persons of the tenant (the membership question);
-// - `listNewsletterIssues`: the past issues, for an active subscriber or a manager.
+// - `listNewsletterIssues`: the past issues, for an active subscriber or a manager;
+// - `getNewsletterIssue`: one past issue, for the same readers — also one sent before they subscribed, which the
+//   notices rules (recipients only) would refuse.
 // Every callable is tenant-scoped (the newsletter's `tenants` must contain the caller's tenant — a newsletter of
 // another tenant is answered like a missing one) and refuses while the `newsletter` block is off for the tenant.
 
@@ -247,6 +249,13 @@ export const addNewsletterSubscriber = onCall(
 
 export interface NewsletterIssue { key: string; title: string; date: string }
 
+/** The past issues are for an active subscriber of the newsletter or one of its managers (spec 1.213 §5.10). */
+async function requireIssueReader(db: Firestore, viewer: NewsletterViewer, loaded: LoadedNewsletter, key: string): Promise<void> {
+  const allowed = canManageLoaded(loaded, viewer)
+    || (viewer.personKey !== '' && (await activeSubscriberKeys(db, viewer.tenantId, key)).has(viewer.personKey));
+  if (!allowed) throw new HttpsError('permission-denied', 'Only an active subscriber or a manager may read the past issues.');
+}
+
 export const listNewsletterIssues = onCall(
   { region: REGION, enforceAppCheck: true, cors: true },
   async (request: CallableRequest<NewsletterRequest>): Promise<{ issues: NewsletterIssue[] }> => {
@@ -254,9 +263,7 @@ export const listNewsletterIssues = onCall(
     const { db, viewer } = await open(request, CF_NAME);
     const key = requireString(request.data?.newsletterKey, 'newsletterKey');
     const loaded = await requireNewsletter(db, viewer.tenantId, key);
-    const allowed = canManageLoaded(loaded, viewer)
-      || (viewer.personKey !== '' && (await activeSubscriberKeys(db, viewer.tenantId, key)).has(viewer.personKey));
-    if (!allowed) throw new HttpsError('permission-denied', 'Only an active subscriber or a manager may read the past issues.');
+    await requireIssueReader(db, viewer, loaded, key);
 
     // all issues, regardless of the subscription date (owner decision); sorted here, so no composite index
     const snap = await db.collection(NoticeCollection)
@@ -268,5 +275,32 @@ export const listNewsletterIssues = onCall(
       .map((d) => ({ key: d.id, title: String(d.data()['subject'] ?? ''), date: String(d.data()['sentAt'] ?? '') }))
       .sort((a, b) => b.date.localeCompare(a.date));
     return { issues };
+  },
+);
+
+/*-------------------- getNewsletterIssue --------------------*/
+
+/** One past issue as the notice page draws it: subject, send time and the sanitised HTML body. No sender, no recipients. */
+export interface NewsletterIssueContent { key: string; subject: string; sentAt: string; body: string }
+
+export const getNewsletterIssue = onCall(
+  { region: REGION, enforceAppCheck: true, cors: true },
+  async (request: CallableRequest<NewsletterRequest & { noticeKey?: unknown }>): Promise<NewsletterIssueContent> => {
+    const CF_NAME = 'getNewsletterIssue';
+    const { db, viewer } = await open(request, CF_NAME);
+    const key = requireString(request.data?.newsletterKey, 'newsletterKey');
+    const noticeKey = requireString(request.data?.noticeKey, 'noticeKey');
+    const loaded = await requireNewsletter(db, viewer.tenantId, key);
+    await requireIssueReader(db, viewer, loaded, key);
+
+    // a notice of another newsletter or tenant, or an archived one, is answered like a missing one
+    const snap = await db.collection(NoticeCollection).doc(noticeKey).get();
+    const notice = snap.exists ? snap.data() : undefined;
+    const tenants = Array.isArray(notice?.['tenants']) ? notice['tenants'] as unknown[] : [];
+    if (!notice || notice['newsletterGroupKey'] !== key || !tenants.includes(viewer.tenantId) || notice['isArchived'] === true) {
+      throw new HttpsError('not-found', 'No such issue.');
+    }
+    // `body` holds the rendered HTML also for a notice written in the block editor (NoticeModel.blocks)
+    return { key: noticeKey, subject: String(notice['subject'] ?? ''), sentAt: String(notice['sentAt'] ?? ''), body: String(notice['body'] ?? '') };
   },
 );

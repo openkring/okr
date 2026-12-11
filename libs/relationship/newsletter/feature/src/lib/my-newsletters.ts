@@ -10,21 +10,22 @@ import { NewsletterSubscriptionModel } from '@okr/shared-models';
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
+import { FeatureStore } from '@okr/tenant-feature';
 import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
 import { activeSubscribers, NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/relationship-newsletter-util';
 
 /**
  * The profile accordion «Newsletter» (spec 1.169 §5.9): the newsletters the current user is subscribed
- * to, each with its since-date and an «Abbestellen» button. Hidden entirely (no empty state) until the user holds
- * at least one active subscription, so a member who never subscribed sees no newsletter section at all.
- * Its last row links to the «Newsletter» menu page (spec 1.213 §5.3).
+ * to, each with its since-date and an «Abbestellen» button, and as last row a link to the «Newsletter» menu page
+ * (spec 1.213 §5.3) — shown also without any subscription, as the way to find one. Hidden entirely only while the
+ * user holds no active subscription AND the `newsletter` block is off for the tenant.
  */
 @Component({
   selector: 'okr-my-newsletters',
   standalone: true,
   imports: [PrettyDatePipe, SvgIconPipe, IonAccordion, IonItem, IonLabel, IonList, IonButton, IonIcon],
   template: `
-    @if (subscriptions().length > 0) {
+    @if (subscriptions().length > 0 || menuEnabled()) {
       <ion-accordion value="newsletters">
         <ion-item slot="header" color="light">
           <ion-label>{{ i18n.my_title() }}</ion-label>
@@ -59,14 +60,18 @@ import { activeSubscribers, NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/re
 })
 export class MyNewsletters {
   private readonly appStore = inject(AppStore);
+  private readonly featureStore = inject(FeatureStore);
   private readonly subscriptionService = inject(NewsletterSubscriptionService);
   private readonly appNavigationService = inject(AppNavigationService);
   private readonly router = inject(Router);
   protected readonly i18n = inject(I18nService).translateAll(NEWSLETTER_I18N_KEYS) as NewsletterI18n;
 
   protected readonly busy = signal(false);
-  /** The page exists only while the tenant has the `newsletter` block switched on (spec 1.213 §5.9). */
-  protected readonly menuEnabled = computed(() => this.appStore.appConfig().enabledFeatures?.includes('newsletter') ?? false);
+  /**
+   * The page exists only while the `newsletter` block is effective for the tenant (spec 1.213 §5.9) — the same
+   * answer the route guard and the menu use, so a legacy tenant without `enabledFeatures` has it on.
+   */
+  protected readonly menuEnabled = computed(() => this.featureStore.isEnabled()('newsletter'));
   protected readonly personKey = computed(() => this.appStore.currentUser()?.personKey ?? '');
 
   private readonly resource = rxResource<NewsletterSubscriptionModel[], { tenantId: string; personKey: string }>({

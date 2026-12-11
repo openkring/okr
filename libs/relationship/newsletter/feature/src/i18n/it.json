@@ -80,5 +80,6 @@
   "validation": {
     "scope_group": "I destinatari «Gruppo» esistono solo per la newsletter di un gruppo.",
     "scope_invalid": "Scegli i destinatari, per favore."
-  }
+  },
+  "issue_error": "Questo numero non può essere visualizzato."
 }

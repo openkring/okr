@@ -80,5 +80,6 @@
   "validation": {
     "scope_group": "El alcance «Grupo» solo existe para el boletín de un grupo.",
     "scope_invalid": "Elige un alcance, por favor."
-  }
+  },
+  "issue_error": "Este número no se puede mostrar."
 }

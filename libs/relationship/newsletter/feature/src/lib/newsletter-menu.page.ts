@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonItem, IonLabel,
@@ -62,7 +62,7 @@ type NewsletterTab = 'available' | 'subscribed' | 'managed';
     </ion-header>
 
     <ion-content>
-      @if (store.isLoading()) {
+      @if (isLoading()) {
         <okr-spinner />
       } @else if (filteredCount() === 0) {
         <okr-empty-list [message]="store.i18n.list_empty()" />
@@ -98,8 +98,20 @@ export class NewsletterMenuPage {
 
   /** «Verwalten» for whoever manages a newsletter, and for the tenant's managers even before the first one exists. */
   protected readonly showManaged = computed(() => this.store.managed().length > 0 || this.store.canCreate());
-  /** Opens on «Abonniert» when the reader holds a subscription, else on «Verfügbar»; the reader's choice wins afterwards. */
-  protected readonly tab = linkedSignal<NewsletterTab>(() => this.store.subscribed().length > 0 ? 'subscribed' : 'available');
+  /** The tab the reader picked; it survives every reload (save, subscribe, leave). */
+  private readonly chosenTab = signal<NewsletterTab | undefined>(undefined);
+  /**
+   * The opening tab, decided ONCE when the lists first arrive: «Abonniert» when the reader holds a subscription,
+   * else «Verfügbar». Its source is a boolean, and a later value keeps the first decision, so a reload never moves it.
+   */
+  private readonly initialTab = linkedSignal<boolean, NewsletterTab | undefined>({
+    source: () => this.store.hasLoaded(),
+    computation: (loaded, previous) => previous?.value
+      ?? (loaded ? untracked(() => this.store.subscribed().length > 0 ? 'subscribed' : 'available') : undefined),
+  });
+  protected readonly tab = computed<NewsletterTab>(() => this.chosenTab() ?? this.initialTab() ?? 'available');
+  /** The spinner only before the first load; a reload keeps the list on screen. */
+  protected readonly isLoading = computed(() => this.store.isLoading() && !this.store.hasLoaded());
 
   protected readonly current = computed(() => {
     switch (this.tab()) {
@@ -114,7 +126,7 @@ export class NewsletterMenuPage {
 
   protected onTabChanged($event: CustomEvent): void {
     const value = $event.detail.value as NewsletterTab;
-    if (value === 'available' || value === 'subscribed' || value === 'managed') this.tab.set(value);
+    if (value === 'available' || value === 'subscribed' || value === 'managed') this.chosenTab.set(value);
   }
 
   /******************************** per-item actions ******************************************* */

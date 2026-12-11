@@ -14,6 +14,8 @@ export type NewsletterDraft = Pick<GroupModel, 'name' | 'subTitle' | 'newsletter
 
 /** One past issue of a newsletter, as `listNewsletterIssues` answers. */
 export interface NewsletterIssue { key: string; title: string; date: string }
+/** One past issue with its content, as `getNewsletterIssue` answers: the sanitised HTML body, no sender, no recipients. */
+export interface NewsletterIssueContent { key: string; subject: string; sentAt: string; body: string }
 
 /** The outcome of an import: how many rows ended where. */
 export interface ImportSummary {
@@ -111,6 +113,15 @@ export class NewsletterSubscriptionService {
   public async listIssues(tenantId: string, newsletterKey: string): Promise<NewsletterIssue[]> {
     const fn = httpsCallable<{ tenantId: string; newsletterKey: string }, { issues: NewsletterIssue[] }>(this.functions, 'listNewsletterIssues');
     return (await fn({ tenantId, newsletterKey })).data.issues;
+  }
+
+  /**
+   * One past issue of a newsletter (`getNewsletterIssue`; subscribers and managers only) — also one sent before the
+   * reader subscribed, which the notice itself (recipients only) would not show.
+   */
+  public async getIssue(tenantId: string, newsletterKey: string, noticeKey: string): Promise<NewsletterIssueContent> {
+    const fn = httpsCallable<{ tenantId: string; newsletterKey: string; noticeKey: string }, NewsletterIssueContent>(this.functions, 'getNewsletterIssue');
+    return (await fn({ tenantId, newsletterKey, noticeKey })).data;
   }
 
   /** Creates (no `okey`) or updates a newsletter (`saveNewsletter`); `archive` archives it. Answers the document key. */

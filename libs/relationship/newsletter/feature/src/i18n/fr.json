@@ -80,5 +80,6 @@
   "validation": {
     "scope_group": "La portée « Groupe » n'existe que pour la newsletter d'un groupe.",
     "scope_invalid": "Choisis une portée, s’il te plaît."
-  }
+  },
+  "issue_error": "Ce numéro ne peut pas être affiché."
 }

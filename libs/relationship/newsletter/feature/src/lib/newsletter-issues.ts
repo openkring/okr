@@ -1,19 +1,18 @@
 import { Component, computed, inject, input, resource } from '@angular/core';
-import { Router } from '@angular/router';
-import { IonIcon, IonItem, IonLabel, IonList } from '@ionic/angular';
+import { IonIcon, IonItem, IonLabel, IonList, ModalController } from '@ionic/angular';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { PrettyDateTimePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Spinner } from '@okr/shared-ui';
-import { AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
 
 import { NewsletterIssue, NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
 import { NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/relationship-newsletter-util';
 
 /**
  * The past issues of one newsletter (spec 1.213 §5.3 «Letzte Versände»), newest first, read through the
- * `listNewsletterIssues` callable — so a subscriber who manages nothing sees them too. A row opens the notice.
+ * `listNewsletterIssues` callable — so a subscriber who manages nothing sees them too. A row opens the issue in
+ * `NewsletterIssueModal` (`getNewsletterIssue`), not the notice: the notice is readable by its recipients only.
  */
 @Component({
   selector: 'okr-newsletter-issues',
@@ -46,8 +45,7 @@ import { NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/relationship-newslett
 export class NewsletterIssues {
   private readonly appStore = inject(AppStore);
   private readonly subscriptionService = inject(NewsletterSubscriptionService);
-  private readonly appNavigationService = inject(AppNavigationService);
-  private readonly router = inject(Router);
+  private readonly modalController = inject(ModalController);
   protected readonly i18n = inject(I18nService).translateAll(NEWSLETTER_I18N_KEYS) as NewsletterI18n;
 
   public readonly newsletterKey = input.required<string>();
@@ -60,12 +58,14 @@ export class NewsletterIssues {
   });
   protected readonly issues = computed(() => this.issuesResource.hasValue() ? this.issuesResource.value() : []);
 
-  /** Opens the notice of an issue; «back» returns here. */
+  /** Opens the issue read-only. */
   protected async open(issue: NewsletterIssue): Promise<void> {
-    const url = `/notice/${issue.key}`;
-    const history = this.appNavigationService.getLinkHistory();
-    if (history[history.length - 1] !== this.router.url) this.appNavigationService.pushLink(this.router.url);
-    this.appNavigationService.pushLink(url);
-    await navigateByUrl(this.router, url);
+    // loaded on demand: only a reader who opens an issue needs it
+    const { NewsletterIssueModal } = await import('./newsletter-issue.modal');
+    const modal = await this.modalController.create({
+      component: NewsletterIssueModal,
+      componentProps: { tenantId: this.appStore.tenantId(), newsletterKey: this.newsletterKey(), noticeKey: issue.key },
+    });
+    await modal.present();
   }
 }

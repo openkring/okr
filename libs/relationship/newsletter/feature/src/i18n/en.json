@@ -80,5 +80,6 @@
   "validation": {
     "scope_group": "The audience \"Group\" is only available for the newsletter of a group.",
     "scope_invalid": "Please choose an audience."
-  }
+  },
+  "issue_error": "This issue cannot be shown."
 }

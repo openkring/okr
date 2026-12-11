@@ -14,7 +14,7 @@ vi.mock('../contacts-dav/dav-auth', () => ({
 }));
 
 import { fakeDb, Store } from '../credit/testing/credit-fake-db';
-import { addNewsletterSubscriber, listNewsletterIssues, saveNewsletter, subscribeNewsletter } from './manage';
+import { addNewsletterSubscriber, getNewsletterIssue, listNewsletterIssues, saveNewsletter, subscribeNewsletter } from './manage';
 
 const T = 'la21';
 type Callable = (r: unknown) => Promise<unknown>;
@@ -48,7 +48,7 @@ beforeEach(() => {
     'users/ca': { personKey: 'ca', tenants: [T], roles: { contentAdmin: true } },
     'users/ma': { personKey: 'ma', tenants: [T], roles: { memberAdmin: true } },
     'users/t2admin': { personKey: 'x2', tenants: ['t2'], roles: { admin: true } },
-    'notices/n1': { subject: 'Ausgabe 1', sentAt: '20260101120000', newsletterGroupKey: 'nl1', tenants: [T] },
+    'notices/n1': { subject: 'Ausgabe 1', sentAt: '20260101120000', newsletterGroupKey: 'nl1', tenants: [T], body: '<p>Hallo</p>', recipients: ['p9'], senderName: 'info@la21.ch' },
     'notices/n2': { subject: 'Ausgabe 2', sentAt: '20261201120000', newsletterGroupKey: 'nl1', tenants: [T] },
     'notices/n3': { subject: 'Andere', sentAt: '20261202120000', newsletterGroupKey: 'legacy', tenants: [T] },
     'notices/n4': { subject: 'Fremd', sentAt: '20261202120000', newsletterGroupKey: 'nl1', tenants: ['t2'] },
@@ -220,5 +220,35 @@ describe('listNewsletterIssues', () => {
   it('refuses when the block is off', async () => {
     state.blockOn = [];
     await expect(call(listNewsletterIssues, 'mem', { tenantId: T, newsletterKey: 'nl1' })).rejects.toMatchObject({ code: 'failed-precondition' });
+  });
+});
+
+describe('getNewsletterIssue', () => {
+  const ask = (uid: string, noticeKey: string, newsletterKey = 'nl1') => call(getNewsletterIssue, uid, { tenantId: T, newsletterKey, noticeKey });
+
+  it('gives a subscriber an issue sent before they subscribed, without recipients or sender', async () => {
+    await expect(ask('mem', 'n1')).resolves.toEqual({ key: 'n1', subject: 'Ausgabe 1', sentAt: '20260101120000', body: '<p>Hallo</p>' });
+  });
+
+  it('gives it to a manager who is no subscriber', async () => {
+    await expect(ask('ca', 'n2')).resolves.toMatchObject({ key: 'n2', subject: 'Ausgabe 2' });
+  });
+
+  it('refuses a former subscriber and a non-subscriber', async () => {
+    await expect(ask('out', 'n1')).rejects.toMatchObject({ code: 'permission-denied' });
+    store['newsletterSubscriptions/s1']['dateOfExit'] = '20261130';
+    await expect(ask('mem', 'n1')).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('answers not-found for a notice of another newsletter, a missing or an archived one', async () => {
+    await expect(ask('mem', 'n3')).rejects.toMatchObject({ code: 'not-found' });
+    await expect(ask('mem', 'nope')).rejects.toMatchObject({ code: 'not-found' });
+    store['notices/n2']['isArchived'] = true;
+    await expect(ask('mem', 'n2')).rejects.toMatchObject({ code: 'not-found' });
+  });
+
+  it('answers not-found for a notice of another tenant', async () => {
+    await expect(ask('mem', 'n4')).rejects.toMatchObject({ code: 'not-found' });
+    await expect(ask('ca', 'n1', 'other')).rejects.toMatchObject({ code: 'not-found' });
   });
 });

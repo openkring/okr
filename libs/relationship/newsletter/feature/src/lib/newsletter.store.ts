@@ -211,6 +211,9 @@ export const NewsletterListsStore = signalStore(
       return partitionNewsletters(store.newslettersResource.value() ?? [], store.mySubscriptionsResource.value() ?? [], viewer, groupsByKey);
     }),
     isLoading: computed(() => store.newslettersResource.isLoading() || store.mySubscriptionsResource.isLoading()),
+    /** Both lists were loaded once for the signed-in person; stays true while they reload. */
+    hasLoaded: computed(() => store.personKey() !== ''
+      && store.newslettersResource.hasValue() && store.mySubscriptionsResource.hasValue()),
   })),
   withComputed((store) => ({
     available: computed(() => store.partition().available),
