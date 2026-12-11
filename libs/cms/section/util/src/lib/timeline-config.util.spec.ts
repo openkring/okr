@@ -160,4 +160,11 @@ describe('prepareTimelineForSave', () => {
     expect(c.entries.map((e) => e.id)).toEqual(['a', 'b']);
     expect(c.dateStyle).toBeDefined();
   });
+
+  it('trims links of entries and overrides', () => {
+    const entry = { ...newTimelineEntry('20200101', 'a'), link: ' /foo ' };
+    expect(prepareTimelineForSave(config({ source: 'entries', entries: [entry] }), []).entries[0].link).toBe('/foo');
+    const overrides = [{ eventKey: 'e1', hidden: false, link: ' /foo' }, { eventKey: 'e2', hidden: false, link: '   ' }];
+    expect(prepareTimelineForSave(config({ eventOverrides: overrides }), ['e1', 'e2']).eventOverrides).toEqual([{ eventKey: 'e1', hidden: false, link: '/foo' }]);
+  });
 });

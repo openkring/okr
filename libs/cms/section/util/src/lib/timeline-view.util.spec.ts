@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { TimelineConfig } from '@okr/shared-models';
+import { ColorIonic, TimelineConfig } from '@okr/shared-models';
 import { withTimelineDefaults } from './timeline-config.util';
-import { TIMELINE_GEOMETRY, timelineLinkKind, timelineView } from './timeline-view.util';
+import { TIMELINE_GEOMETRY, timelineColorName, timelineLinkKind, timelineView } from './timeline-view.util';
 
 const DATES = ['20190604', '20200815', '20211101', '20230301', '20250217'];
 const config = (over: Partial<TimelineConfig> = {}): TimelineConfig => ({ ...withTimelineDefaults(undefined), ...over });
@@ -73,5 +73,14 @@ describe('timelineView', () => {
     const v = timelineView(config(), [], 1000);
     expect(v.slots).toEqual([]);
     expect(v.trackWidth).toBe(200);
+  });
+});
+
+describe('timelineColorName', () => {
+  it('names the Ionic colour of a stored value', () => {
+    expect(timelineColorName(ColorIonic.Primary)).toBe('primary');
+    expect(timelineColorName(ColorIonic.Dark)).toBe('dark');
+    expect(timelineColorName(99 as ColorIonic)).toBe('medium');
+    expect(timelineColorName(undefined)).toBe('medium');
   });
 });

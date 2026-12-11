@@ -56,19 +56,24 @@ export const timelineSectionValidations = staticSuite((model: TimelineSection) =
   colorValidations('titleStyle.color', config.titleStyle.color);
   colorValidations('axisColor', config.axisColor);
 
-  config.entries.forEach((entry, i) => {
-    const p = `entries.${i}`;
-    test(`${p}.date`, 'invalidDate', () => {
-      enforce(typeof entry.date === 'string' && classifyStoreDate(entry.date) === 'full').isTruthy();
+  // only the list of the chosen source is checked: the other one is emptied on save and never blocks it
+  omitWhen(config.source !== 'entries', () => {
+    config.entries.forEach((entry, i) => {
+      const p = `entries.${i}`;
+      test(`${p}.date`, 'invalidDate', () => {
+        enforce(typeof entry.date === 'string' && classifyStoreDate(entry.date) === 'full').isTruthy();
+      });
+      stringValidations(`${p}.title`, entry.title, TIMELINE_TITLE_LENGTH);
+      stringValidations(`${p}.subtitle`, entry.subtitle, TIMELINE_SUBTITLE_LENGTH);
+      stringValidations(`${p}.text`, entry.text, TIMELINE_TEXT_LENGTH);
+      stringValidations(`${p}.imageAlt`, entry.imageAlt, TIMELINE_TITLE_LENGTH);
+      linkValidations(`${p}.link`, entry.link);
     });
-    stringValidations(`${p}.title`, entry.title, TIMELINE_TITLE_LENGTH);
-    stringValidations(`${p}.subtitle`, entry.subtitle, TIMELINE_SUBTITLE_LENGTH);
-    stringValidations(`${p}.text`, entry.text, TIMELINE_TEXT_LENGTH);
-    stringValidations(`${p}.imageAlt`, entry.imageAlt, TIMELINE_TITLE_LENGTH);
-    linkValidations(`${p}.link`, entry.link);
   });
 
-  config.eventOverrides.forEach((override, i) => {
-    linkValidations(`eventOverrides.${i}.link`, override.link);
+  omitWhen(config.source !== 'calendar', () => {
+    config.eventOverrides.forEach((override, i) => {
+      linkValidations(`eventOverrides.${i}.link`, override.link);
+    });
   });
 });

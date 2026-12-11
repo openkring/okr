@@ -72,4 +72,16 @@ describe('timelineSectionValidations', () => {
     expect(timelineSectionValidations(section({ dateStyle: { size: 'xl', color: ColorIonic.Primary } })).hasErrors('dateStyle.size')).toBe(true);
     expect(timelineSectionValidations(section({ titleStyle: { size: 'l', color: ColorIonic.Danger } })).hasErrors()).toBe(false);
   });
+
+  it('checks only the entries of a hand-written Zeitstrahl', () => {
+    const stale = section({ source: 'calendar', entries: [entry({ date: '' })] });
+    expect(timelineSectionValidations(stale).hasErrors()).toBe(false);
+    expect(timelineSectionValidations(section({ source: 'entries', entries: [entry({ date: '' })] })).hasErrors('entries.0.date')).toBe(true);
+  });
+
+  it('checks only the overrides of a calendar Zeitstrahl', () => {
+    const overrides = [{ eventKey: 'k', hidden: false, link: 'ftp://x' }];
+    expect(timelineSectionValidations(section({ source: 'entries', eventOverrides: overrides })).hasErrors()).toBe(false);
+    expect(timelineSectionValidations(section({ source: 'calendar', eventOverrides: overrides })).hasErrors('eventOverrides.0.link')).toBe(true);
+  });
 });

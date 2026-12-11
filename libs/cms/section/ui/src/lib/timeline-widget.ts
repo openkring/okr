@@ -8,7 +8,7 @@ import { ImgDirective } from '@okr/shared-ui';
 import { toImgixImageUrl } from '@okr/shared-util-core';
 
 import {
-  formatTimelineDate, TIMELINE_DATE_SIZES, TIMELINE_TITLE_SIZES, TimelineItem, TimelineLinkKind, timelineLinkKind,
+  formatTimelineDate, TIMELINE_DATE_SIZES, timelineColorName, TIMELINE_TITLE_SIZES, TimelineItem, TimelineLinkKind, timelineLinkKind,
   timelineView, TimelineViewSlot
 } from '@okr/cms-section-util';
 
@@ -227,9 +227,9 @@ export class TimelineWidget {
   });
   protected readonly dateSize = computed(() => TIMELINE_DATE_SIZES[this.config().dateStyle.size]);
   protected readonly titleSize = computed(() => TIMELINE_TITLE_SIZES[this.config().titleStyle.size]);
-  protected readonly dateColor = computed(() => `var(--ion-color-${this.config().dateStyle.color})`);
-  protected readonly titleColor = computed(() => `var(--ion-color-${this.config().titleStyle.color})`);
-  protected readonly axisColor = computed(() => `var(--ion-color-${this.config().axisColor})`);
+  protected readonly dateColor = computed(() => `var(--ion-color-${timelineColorName(this.config().dateStyle.color)})`);
+  protected readonly titleColor = computed(() => `var(--ion-color-${timelineColorName(this.config().titleStyle.color)})`);
+  protected readonly axisColor = computed(() => `var(--ion-color-${timelineColorName(this.config().axisColor)})`);
 
   constructor() {
     const destroyRef = inject(DestroyRef);

@@ -1,4 +1,4 @@
-import { TimelineConfig, TimelineLabelLayout, TimelineTextSize } from '@okr/shared-models';
+import { ColorIonic, TimelineConfig, TimelineLabelLayout, TimelineTextSize } from '@okr/shared-models';
 
 import { staggerLevels, timelinePositions, yearTicks } from './timeline-layout.util';
 
@@ -30,6 +30,12 @@ export const TIMELINE_GEOMETRY: Record<TimelineLabelLayout | 'cards', TimelineGe
 
 /** Base vertical distance (px) that one proportional step adds between two items of a vertical timeline. */
 export const TIMELINE_VERTICAL_STEP = 48;
+
+/** The Ionic name of a stored colour (`ColorIonic` is numeric: `var(--ion-color-0)` would match nothing); unknown values draw `medium`. */
+export function timelineColorName(color: ColorIonic | undefined): string {
+  const name = color === undefined ? undefined : ColorIonic[color];
+  return typeof name === 'string' ? name.toLowerCase() : 'medium';
+}
 
 export type TimelineLinkKind = 'route' | 'external' | '';
 

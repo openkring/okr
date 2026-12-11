@@ -127,15 +127,17 @@ export function newTimelineEntry(date: string, id: string): TimelineEntryBlock {
 
 /**
  * Normalises a config before it is saved: every field present, entries sorted by date, overrides
- * kept only for existing events and only when they change something, and the unused source emptied.
+ * kept only for existing events and only when they change something, links trimmed, and the unused source emptied.
  */
 export function prepareTimelineForSave(config: TimelineConfig, eventKeys: readonly string[]): TimelineConfig {
   const full = withTimelineDefaults(config);
   const keys = new Set(eventKeys);
-  const overrides: TimelineEventOverride[] = full.eventOverrides.filter((o) => keys.has(o.eventKey) && (o.hidden || !!o.link));
+  const overrides: TimelineEventOverride[] = full.eventOverrides
+    .map((o) => ({ ...o, link: (o.link ?? '').trim() }))
+    .filter((o) => keys.has(o.eventKey) && (o.hidden || !!o.link));
   return {
     ...full,
-    entries: full.source === 'entries' ? sortByDate(full.entries) : [],
+    entries: full.source === 'entries' ? sortByDate(full.entries.map((e) => ({ ...e, link: (e.link ?? '').trim() }))) : [],
     eventOverrides: full.source === 'calendar' ? overrides : [],
   };
 }
