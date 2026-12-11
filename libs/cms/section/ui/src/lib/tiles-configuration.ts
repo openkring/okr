@@ -201,7 +201,7 @@ export class TilesConfiguration {
 
   protected readonly variants = TILE_VARIANTS;
   protected readonly sources = TILE_SOURCES;
-  protected readonly layouts = TILE_LAYOUTS;
+  protected readonly layouts = TILE_LAYOUTS.filter(l => l !== 'carousel');
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly linkLabelLength = TILES_LINK_LABEL_LENGTH;
   protected readonly fromGroups = computed(() => this.config().source === 'groups');
@@ -233,6 +233,8 @@ export class TilesConfiguration {
   }
   protected readonly layoutLabels = computed<Record<TileLayout, string>>(() => ({
     grid: this.i18n().tiles_layout_grid(), list: this.i18n().tiles_layout_list(), logos: this.i18n().tiles_layout_logos(),
+    // 'carousel' is not drawn yet: it shares the grid label and is not offered in the select
+    carousel: this.i18n().tiles_layout_grid(),
   }));
   /** a css hex colour is at most 7 characters (#rrggbb) */
   protected readonly hexLength = 7;

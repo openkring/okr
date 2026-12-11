@@ -170,6 +170,20 @@ export interface SectionCta {
   style: SectionCtaStyle;
 }
 
+// --------------------------------------- FACTS ----------------------------------------
+/** One fact of a facts list (hero, tile card): a label and a value, rendered as a `<dl>` row (spec 1.214 §5.2). */
+export interface SectionFact {
+  label: string;
+  labelI18n?: I18nString;
+  /** inline text; may carry the inline formatting of spec 1.214 §5.5 (bold, links) */
+  value: string;
+  valueI18n?: I18nString;
+  /** drawn as a large figure */
+  emphasis?: boolean;
+}
+/** At most this many facts per list. */
+export const SECTION_FACTS_MAX = 12;
+
 // --------------------------------------- TILES ----------------------------------------
 export const TILE_VARIANTS = ['stat', 'card', 'image'] as const;
 /** How an image tile shows its picture: 'cover' fills the card (photo), 'contain' shows all of it (logo). */
@@ -183,9 +197,10 @@ export const TILE_SOURCES = ['inline', 'groups'] as const;
 export type TileSource = (typeof TILE_SOURCES)[number];
 /**
  * 'grid' = cards in columns; 'list' = one row per tile, picture left and text right;
- * 'logos' = the pictures only, small and side by side, each linked (the SDG goals of a la21staefa project).
+ * 'logos' = the pictures only, small and side by side, each linked (the SDG goals of a la21staefa project);
+ * 'carousel' = the cards in one horizontally scrolling row (spec 1.214 §5.4).
  */
-export const TILE_LAYOUTS = ['grid', 'list', 'logos'] as const;
+export const TILE_LAYOUTS = ['grid', 'list', 'logos', 'carousel'] as const;
 export type TileLayout = (typeof TILE_LAYOUTS)[number];
 
 export interface TilesSection extends BaseSection {
@@ -212,6 +227,20 @@ export interface TileItem {
   imageFit?: TileImageFit;
   /** background of the tile as a css hex value; absent or '' = the default tile background */
   color?: string;
+  /** short line above the title (spec 1.214 §5.4) */
+  kicker?: string;
+  kickerI18n?: I18nString;
+  /** line below the title (spec 1.214 §5.4) */
+  subtitle?: string;
+  subtitleI18n?: I18nString;
+  /** small tags on the card */
+  chips?: string[];
+  /** facts list at the foot of the card (spec 1.214 §5.2) */
+  facts?: SectionFact[];
+  /** the card spans two grid columns */
+  wide?: boolean;
+  /** picture shown instead of `imageUrl` in dark mode */
+  imageUrlDark?: string;
 }
 
 export interface TilesConfig {
@@ -835,6 +864,10 @@ export interface HeroConfig {
   height?: 'S' | 'M' | 'L' | 'full' | number; // number = px; absent => as today
   focus?: 'center' | 'top' | 'bottom'; // vertical focus of the cropped hero image
   gradient?: HeroGradient;  // colours of the band drawn when there is no hero image (website); absent => primary / secondary
+  facts?: SectionFact[];    // facts list beside/under the title, at most SECTION_FACTS_MAX (spec 1.214 §5.3)
+  factsLabel?: string;      // heading of the facts list
+  factsLabelI18n?: I18nString;
+  sideImage?: ImageConfig;  // picture next to the title block (spec 1.214 §5.3)
 }
 
 /** The two colours (#rgb or #rrggbb) of the gradient band of a hero without image: left and right glow. */
@@ -1383,12 +1416,18 @@ export interface VideoConfig {
 }
 
 // --------------------------------------- FORM ----------------------------------------
+/** 'inline' = the form is drawn in the page; 'dialog' = it opens in a dialog from a link to the section (spec 1.214 §5.6). */
+export const FORM_SECTION_DISPLAYS = ['inline', 'dialog'] as const;
+export type FormSectionDisplay = (typeof FORM_SECTION_DISPLAYS)[number];
+
 export interface FormSection extends BaseSection {
   type: 'form';
   properties: FormSectionConfig;
 }
 
 export interface FormSectionConfig {
+  /** Absent = 'inline'. */
+  display?: FormSectionDisplay;
   formKey: string;
   mappingKey?: string;
   url?: string;
