@@ -367,6 +367,13 @@ export const GroupStore = signalStore(
 
     async delete(group?: GroupModel, readOnly = true): Promise<void> {
       if (!group || readOnly) return;
+      // a group whose own newsletter still has active subscribers is kept (spec 1.213 §5.4): the server alone ends
+      // subscriptions, and the delete would orphan them. A failed read answers true, so doubt keeps the group.
+      if (group.hasNewsletter && group.okey
+        && await store.newsletterSubscriptionService.hasActiveSubscribers(store.tenantId(), groupNewsletterKey(group.okey))) {
+        await showToast(store.toastController, store.i18n.newsletter_delete_blocked());
+        return;
+      }
       const result = await store.alertService.confirm(store.i18n.delete_confirm(), true);
       if (result === true) {
         await store.groupService.delete(group, store.currentUser());
