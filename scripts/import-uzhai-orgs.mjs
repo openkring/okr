@@ -57,6 +57,7 @@ const AUTHORITY = new Set([
   'uzh', 'uzh_mels', 'eth', 'fhnw', 'aoyama', 'unilu', 'unibas', 'ost', 'th_nuernberg', 'hochschule_fur', 'hochschule_luzern',
   'zhaw_school', 'universitat_st', 'kanton_luzern', 'stadt_zuerich', 'ige', 'llv', 'datenschutzstelle_stadt', 'direktion_der',
   'eidgenossische_finanzmarktaufs', 'gemeinde_schongau', 'kantonale_verwaltung',
+  'usz', 'pensionskasse_stadt', 'kantonsschule_baden', 'kantonsschule_uetikon',
 ]);
 
 const ARGS = process.argv.slice(2);
