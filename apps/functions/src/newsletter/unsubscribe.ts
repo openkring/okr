@@ -2,9 +2,11 @@
 //
 // Signing off a newsletter (spec 1.169 §5.4):
 // - `newsletterUnsubscribe`: the personal link of every issue, `?p=<personKey>&g=<groupKey>&h=<signature>`.
-//   GET only shows a page with the button «Abmelden» (mail scanners prefetch links and must not sign anybody
-//   off); POST — that button, or the mail client's RFC 8058 one-click POST `List-Unsubscribe=One-Click` to the
-//   same URL — ends the subscription.
+//   GET only shows a page (mail scanners prefetch links and must not sign anybody off): every active subscription
+//   of the person in the linked newsletter's tenant(s), the linked one preselected (spec 1.213 §5.8). POST to the
+//   same URL ends them: the form's `keys` (only active subscriptions of that person in those tenants count,
+//   anything else is ignored) or `all=1`; a POST without either — the mail client's RFC 8058 one-click
+//   `List-Unsubscribe=One-Click` — ends only the linked newsletter.
 // - `leaveNewsletter`: the in-app leave action, for the subscriber or a manager of the newsletter (spec 1.213 §5.2:
 //   contentAdmin / memberAdmin / privileged / admin of the tenant, an admin of the parent group or of the newsletter).
 // Both end the subscription with `endSubscription`, which then applies the only-link rule (tenant-link.ts).
@@ -30,14 +32,19 @@ const REGION = 'europe-west6';
 const TITLE = 'Newsletter';
 const INVALID = 'Dieser Link ist ungültig.';
 const DONE = 'Du bist abgemeldet.';
+const NOTHING_CHOSEN = 'Wähle mindestens einen Newsletter aus.';
+/** Upper bound of the `keys` read from a POST body (the body is hostile; a person has far fewer newsletters). */
+const MAX_KEYS = 50;
 
 /**
  * Ends the person's active subscription(s) to the newsletter `groupKey` of `tenantId` (dateOfExit = today),
- * then applies the only-link rule. 'notActive' when there was nothing to end: then nothing is written, so a
- * repeated click is harmless. A failed only-link step is logged, not thrown: the exit itself stands, and the
- * person is only kept longer than needed — never released by mistake.
+ * then applies the only-link rule — unless `release: false`, when the caller ends several and runs
+ * `releaseAfterExit` once itself. 'notActive' when there was nothing to end: then nothing is written, so a
+ * repeated click is harmless.
  */
-export async function endSubscription(db: Firestore, tenantId: string, personKey: string, groupKey: string, today: string): Promise<'ended' | 'notActive'> {
+export async function endSubscription(
+  db: Firestore, tenantId: string, personKey: string, groupKey: string, today: string, opts: { release?: boolean } = {},
+): Promise<'ended' | 'notActive'> {
   if (!tenantId || !personKey || !groupKey) return 'notActive';
   const ended = await db.runTransaction(async (tx) => {
     const snap = await tx.get(db.collection(NewsletterSubscriptionCollection)
@@ -49,23 +56,80 @@ export async function endSubscription(db: Firestore, tenantId: string, personKey
     return active.length > 0;
   });
   if (!ended) return 'notActive';
+  if (opts.release !== false) await releaseAfterExit(db, tenantId, personKey, today);
+  return 'ended';
+}
+
+/**
+ * The only-link rule after an exit. A failure is logged, not thrown: the exit itself stands, and the person is
+ * only kept longer than needed — never released by mistake.
+ */
+async function releaseAfterExit(db: Firestore, tenantId: string, personKey: string, today: string): Promise<void> {
   try {
     await releasePersonIfUnlinked(db, tenantId, personKey, today);
   } catch (err) {
     logger.error(`newsletter: only-link rule failed in ${tenantId} after an exit`, err);
   }
-  return 'ended';
 }
 
-/** The page behind the unsubscribe link: one question, one button; the form posts back to this very URL. */
-export function unsubscribePage(brand: Brand, groupName: string): string {
-  return layout(brand,
-    `<h1 style="font-size:20px;margin:0 0 8px;">${escapeHtml(TITLE)}</h1>`
-    + `<p>${escapeHtml(`Möchtest du den Newsletter ${groupName} abbestellen?`)}</p>`
-    // no action: the form posts to the page's own URL, query (p, g, h) included; ANSWER_PAGE_CSP allows form-action 'self'
-    + `<form method="post">`
-    + `<button type="submit" style="${primaryStyle(brand)}border:0;cursor:pointer;font-size:16px;font-family:inherit;">Abmelden</button>`
+/** One active subscription of the person, as the landing page lists it. */
+export interface UnsubscribeChoice { key: string; label: string; linked: boolean }
+
+/** The signed link itself, relative to the page: the form posts back to it. */
+function signedAction(personKey: string, groupKey: string, signature: string): string {
+  const q = new URLSearchParams({ p: personKey, g: groupKey, h: signature });
+  return escapeHtml(`?${q.toString()}`);
+}
+
+/**
+ * The page behind the unsubscribe link; the form posts back to the same signed URL (ANSWER_PAGE_CSP allows
+ * form-action 'self'), no script. One subscription: one question, one button. Several: a checkbox each (the
+ * linked one checked), «Ausgewählte abbestellen» and «Von allen abbestellen».
+ */
+export function unsubscribePage(brand: Brand, choices: UnsubscribeChoice[], action: string, hint = ''): string {
+  const buttonStyle = `${primaryStyle(brand)}border:0;cursor:pointer;font-size:16px;font-family:inherit;margin:0 8px 8px 0;`;
+  const head = `<h1 style="font-size:20px;margin:0 0 8px;">${escapeHtml(TITLE)}</h1>`
+    + (hint ? `<p><strong>${escapeHtml(hint)}</strong></p>` : '');
+  if (choices.length === 1) {
+    const [only] = choices;
+    return layout(brand, head
+      + `<p>${escapeHtml(`Möchtest du den Newsletter ${only.label} abbestellen?`)}</p>`
+      + `<form method="post" action="${action}">`
+      + `<input type="hidden" name="keys" value="${escapeHtml(only.key)}">`
+      + `<button type="submit" name="action" value="selected" style="${buttonStyle}">Abmelden</button>`
+      + `</form>`);
+  }
+  const boxes = choices.map((c) =>
+    `<label style="display:block;margin:0 0 8px;">`
+    + `<input type="checkbox" name="keys" value="${escapeHtml(c.key)}"${c.linked ? ' checked' : ''}> ${escapeHtml(c.label)}`
+    + `</label>`).join('');
+  return layout(brand, head
+    + `<p>Welche Newsletter möchtest du abbestellen?</p>`
+    + `<form method="post" action="${action}">`
+    + `<div style="margin:0 0 16px;">${boxes}</div>`
+    + `<button type="submit" name="action" value="selected" style="${buttonStyle}">Ausgewählte abbestellen</button>`
+    + `<button type="submit" name="all" value="1" style="${buttonStyle}">Von allen abbestellen</button>`
     + `</form>`);
+}
+
+/** What the POST body asks for: `all`, chosen `keys` (bounded), or nothing (= the linked newsletter only). */
+export type SignOffRequest = { kind: 'all' } | { kind: 'keys'; keys: Set<string> } | { kind: 'linked' };
+
+export function signOffRequestOf(body: unknown): SignOffRequest {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { kind: 'linked' };
+  const b = body as Record<string, unknown>;
+  if (b['all'] === '1') return { kind: 'all' };
+  const raw = b['keys'];
+  const parts = (Array.isArray(raw) ? raw : [raw])
+    .slice(0, MAX_KEYS)
+    .filter((v): v is string => typeof v === 'string')
+    .flatMap((v) => v.split(','))
+    .map((v) => v.trim())
+    .filter((v) => v !== '' && v.length <= 200)
+    .slice(0, MAX_KEYS);
+  // the form always names its button; a body with neither keys nor the button is the one-click POST
+  if (parts.length === 0 && b['action'] !== 'selected') return { kind: 'linked' };
+  return { kind: 'keys', keys: new Set(parts) };
 }
 
 function param(req: { query: Record<string, unknown> }, name: string): string {
@@ -100,23 +164,44 @@ export const newsletterUnsubscribe = onRequest(
       }
 
       const db = getFirestore();
-      const subs = (await db.collection(NewsletterSubscriptionCollection)
-        .where('personKey', '==', personKey).where('groupKey', '==', groupKey).get()).docs.map((d) => d.data());
-      const active = subs.filter((s) => isActiveSubscription(s));
-      // a subscription has exactly one tenant; the tenants of the active ones are ended, the first one brands the page
-      const activeTenants = [...new Set(active.map(tenantOf).filter((t) => t !== ''))];
-      const tenantId = activeTenants[0] ?? subs.map(tenantOf).find((t) => t !== '') ?? '';
+      // All of the person's subscriptions; the linked newsletter's ones decide the tenant(s) in scope.
+      // A subscription has exactly one tenant; the first active linked one brands the page.
+      const all = (await db.collection(NewsletterSubscriptionCollection).where('personKey', '==', personKey).get()).docs
+        .map((d) => ({ key: d.id, data: d.data() }));
+      const linkedSubs = all.filter((s) => s.data['groupKey'] === groupKey);
+      const scope = new Set(linkedSubs.map((s) => tenantOf(s.data)).filter((t) => t !== ''));
+      const active = all.filter((s) => scope.has(tenantOf(s.data)) && isActiveSubscription(s.data));
+      const tenantId = tenantOf((active.find((s) => s.data['groupKey'] === groupKey) ?? active[0] ?? linkedSubs[0])?.data ?? {});
       const links = tenantId ? await tenantLinks(tenantId) : NO_TENANT_LINKS;
       brand = { ...brandOf(links), ...(tenantId ? { frame: await pageFrame(tenantId) } : {}) };
 
-      if (activeTenants.length === 0) { show(DONE); return; }
+      if (active.length === 0) { show(DONE); return; }
+      const action = signedAction(personKey, groupKey, param(req, 'h'));
       if (req.method === 'GET') {
-        res.status(200).send(unsubscribePage(brand, await groupNameOf(db, groupKey, active[0])));
+        res.status(200).send(unsubscribePage(brand, await choicesOf(db, active, groupKey), action));
+        return;
+      }
+
+      const request = signOffRequestOf(req.body);
+      const chosen = request.kind === 'all' ? active
+        : request.kind === 'keys' ? active.filter((s) => request.keys.has(s.key))
+          : active.filter((s) => s.data['groupKey'] === groupKey);
+      if (chosen.length === 0) {
+        // «Ausgewählte abbestellen» without a valid choice: nothing ends, the list again
+        res.status(200).send(unsubscribePage(brand, await choicesOf(db, active, groupKey), action, NOTHING_CHOSEN));
         return;
       }
       const today = toStoreDate(new Date());
-      for (const t of activeTenants) await endSubscription(db, t, personKey, groupKey, today);
-      logger.info(`newsletterUnsubscribe: one exit (tenant ${activeTenants.join(',')})`);
+      // per (tenant, newsletter) once: endSubscription ends every active duplicate of it
+      const pairs = new Map(chosen.map((s) => [`${tenantOf(s.data)}|${String(s.data['groupKey'] ?? '')}`, s]));
+      const endedTenants = new Set<string>();
+      for (const s of pairs.values()) {
+        const t = tenantOf(s.data);
+        if (await endSubscription(db, t, personKey, String(s.data['groupKey'] ?? ''), today, { release: false }) === 'ended') endedTenants.add(t);
+      }
+      // the only-link rule once per tenant, after all exits
+      for (const t of endedTenants) await releaseAfterExit(db, t, personKey, today);
+      logger.info(`newsletterUnsubscribe: ${pairs.size} exit(s) (${request.kind}, tenant ${[...endedTenants].join(',')})`);
       show(DONE);
     } catch (err) {
       // never log the keys or the signature
@@ -131,11 +216,32 @@ function tenantOf(doc: DocumentData): string {
   return Array.isArray(doc['tenants']) && typeof doc['tenants'][0] === 'string' ? doc['tenants'][0] : '';
 }
 
-/** The newsletter's current name, else the name copied onto the subscription. */
-async function groupNameOf(db: Firestore, groupKey: string, sub: DocumentData | undefined): Promise<string> {
-  const group = (await db.collection(GroupCollection).doc(groupKey).get()).data();
-  const name = typeof group?.['name'] === 'string' ? group['name'] : '';
-  return name || String(sub?.['groupName'] ?? '');
+/**
+ * The listed newsletters, one per (tenant, newsletter): the current name, else the one copied onto the
+ * subscription, and for a group's newsletter the group's name in brackets. The linked one first.
+ */
+async function choicesOf(db: Firestore, active: { key: string; data: DocumentData }[], linkedGroupKey: string): Promise<UnsubscribeChoice[]> {
+  const unique = [...new Map(active.map((s) => [`${tenantOf(s.data)}|${String(s.data['groupKey'] ?? '')}`, s])).values()];
+  const names = new Map<string, DocumentData | undefined>();
+  const groupOf = async (key: string): Promise<DocumentData | undefined> => {
+    if (!key) return undefined;
+    if (!names.has(key)) names.set(key, (await db.collection(GroupCollection).doc(key).get()).data());
+    return names.get(key);
+  };
+  const choices: UnsubscribeChoice[] = [];
+  for (const s of unique) {
+    const groupKey = String(s.data['groupKey'] ?? '');
+    const group = await groupOf(groupKey);
+    const name = (typeof group?.['name'] === 'string' && group['name']) || String(s.data['groupName'] ?? '') || 'Newsletter';
+    const owner = group?.['parentModelType'] === 'group' ? await groupOf(String(group['parentKey'] ?? '')) : undefined;
+    const ownerName = typeof owner?.['name'] === 'string' ? owner['name'] : '';
+    choices.push({
+      key: s.key,
+      label: ownerName && ownerName !== name ? `${name} (${ownerName})` : name,
+      linked: groupKey === linkedGroupKey,
+    });
+  }
+  return choices.sort((a, b) => Number(b.linked) - Number(a.linked));
 }
 
 interface LeaveRequest { tenantId?: unknown; subscriptionKey?: unknown }

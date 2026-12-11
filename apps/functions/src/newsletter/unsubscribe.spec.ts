@@ -20,6 +20,11 @@ vi.mock('../calendar/deliver', () => ({
   NO_TENANT_LINKS: { appName: '', appUrl: '', brandColor: '', logoUrl: '' },
 }));
 vi.mock('../email/mailing-answer', () => ({ pageFrame: vi.fn(async () => undefined) }));
+// the real only-link rule, wrapped so a test can count its runs
+vi.mock('./tenant-link', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./tenant-link')>();
+  return { ...actual, releasePersonIfUnlinked: vi.fn(actual.releasePersonIfUnlinked) };
+});
 
 import { fakeDb, Store } from '../credit/testing/credit-fake-db';
 import { sign } from '../calendar/answer-link';
@@ -43,6 +48,7 @@ beforeEach(() => {
     'newsletterSubscriptions/s1': { personKey: P, groupKey: G, groupName: 'Dorfnews', tenants: [T], dateOfEntry: '20261101', dateOfExit: '', isArchived: false },
   };
   state.db = fakeDb(store);
+  vi.mocked(releasePersonIfUnlinked).mockClear();
 });
 
 type Res = { statusCode: number; body: string; headers: Record<string, string>; headersSent: boolean };
@@ -64,7 +70,7 @@ describe('newsletterUnsubscribe', () => {
     const res = await call('GET', { p: P, g: G, h: sig() });
     expect(snapshot()).toBe(before);
     expect(res.statusCode).toBe(200);
-    expect(res.body).toContain('<form method="post">');
+    expect(res.body).toContain('<form method="post" action="?p=p1&amp;g=nl1&amp;h=');
     expect(res.body).toContain('Abmelden');
     expect(res.body).toContain('Möchtest du den Newsletter Dorfnews abbestellen?');
     expect(res.headers['Content-Security-Policy']).toContain("form-action 'self'");
@@ -123,6 +129,90 @@ describe('newsletterUnsubscribe', () => {
 
   it('refuses other methods', async () => {
     expect((await call('PUT', { p: P, g: G, h: sig() })).statusCode).toBe(405);
+  });
+
+  describe('sign off one, several or all (spec 1.213 §5.8)', () => {
+    beforeEach(() => {
+      store['groups/g1'] = { name: 'Chor', kind: 'group', tenants: [T] };
+      store['groups/nl2'] = { name: '<b>Chor-Post</b>', kind: 'newsletter', tenants: [T], parentModelType: 'group', parentKey: 'g1' };
+      store['newsletterSubscriptions/s2'] = { personKey: P, groupKey: 'nl2', groupName: 'Chor-Post', tenants: [T], dateOfEntry: '20261101', dateOfExit: '', isArchived: false };
+    });
+
+    it('GET lists every active subscription of the person in the tenant, the linked one checked, names escaped', async () => {
+      store['newsletterSubscriptions/s3'] = { personKey: P, groupKey: 'nl3', groupName: 'Fremd', tenants: ['t2'], dateOfEntry: '20261101', dateOfExit: '', isArchived: false };
+      store['newsletterSubscriptions/s4'] = { personKey: P, groupKey: 'nl4', groupName: 'Vorbei', tenants: [T], dateOfEntry: '20261101', dateOfExit: '20261105', isArchived: false };
+      store['newsletterSubscriptions/s5'] = { personKey: 'p2', groupKey: 'nl5', groupName: 'Andere', tenants: [T], dateOfEntry: '20261101', dateOfExit: '', isArchived: false };
+      const before = snapshot();
+      const res = await call('GET', { p: P, g: G, h: sig() });
+      expect(snapshot()).toBe(before);
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toContain('<input type="checkbox" name="keys" value="s1" checked>');
+      expect(res.body).toContain('<input type="checkbox" name="keys" value="s2">');
+      expect(res.body).toContain('Dorfnews');
+      expect(res.body).toContain('&lt;b&gt;Chor-Post&lt;/b&gt; (Chor)');
+      expect(res.body).not.toContain('<b>Chor-Post</b>');
+      for (const other of ['Fremd', 'Vorbei', 'Andere']) expect(res.body).not.toContain(other);
+      expect(res.body).toContain('Ausgewählte abbestellen');
+      expect(res.body).toContain('Von allen abbestellen');
+      // the form posts back to the same signed link
+      expect(res.body).toContain(`<form method="post" action="?p=${P}&amp;g=${G}&amp;h=${sig()}">`);
+    });
+
+    it('POST all=1 ends both and runs the only-link rule once', async () => {
+      const res = await call('POST', { p: P, g: G, h: sig() }, { all: '1' });
+      expect(res.body).toContain('Du bist abgemeldet.');
+      expect(store['newsletterSubscriptions/s1']['dateOfExit']).toMatch(/^\d{8}$/);
+      expect(store['newsletterSubscriptions/s2']['dateOfExit']).toMatch(/^\d{8}$/);
+      expect(releasePersonIfUnlinked).toHaveBeenCalledTimes(1);
+      expect(store['persons/p1']['isArchived']).toBe(true);
+    });
+
+    it('POST keys ends the chosen ones only, in either body shape', async () => {
+      await call('POST', { p: P, g: G, h: sig() }, { keys: ['s2'], action: 'selected' });
+      expect(store['newsletterSubscriptions/s2']['dateOfExit']).toMatch(/^\d{8}$/);
+      expect(store['newsletterSubscriptions/s1']['dateOfExit']).toBe('');
+      // still linked through s1: the person stays
+      expect(store['persons/p1']['isArchived']).toBe(false);
+      store['newsletterSubscriptions/s2']['dateOfExit'] = '';
+      await call('POST', { p: P, g: G, h: sig() }, { keys: 's1,s2' });
+      expect(store['newsletterSubscriptions/s1']['dateOfExit']).toMatch(/^\d{8}$/);
+      expect(store['newsletterSubscriptions/s2']['dateOfExit']).toMatch(/^\d{8}$/);
+    });
+
+    it("POST ignores another person's subscription key, and one of another tenant", async () => {
+      store['newsletterSubscriptions/s5'] = { personKey: 'p2', groupKey: 'nl5', tenants: [T], dateOfEntry: '20261101', dateOfExit: '', isArchived: false };
+      store['newsletterSubscriptions/s3'] = { personKey: P, groupKey: 'nl3', tenants: ['t2'], dateOfEntry: '20261101', dateOfExit: '', isArchived: false };
+      await call('POST', { p: P, g: G, h: sig() }, { keys: 's5,s3,s2', action: 'selected' });
+      expect(store['newsletterSubscriptions/s5']['dateOfExit']).toBe('');
+      expect(store['newsletterSubscriptions/s3']['dateOfExit']).toBe('');
+      expect(store['newsletterSubscriptions/s2']['dateOfExit']).toMatch(/^\d{8}$/);
+    });
+
+    it('POST «Ausgewählte» with nothing chosen ends nothing and shows the list again', async () => {
+      const before = snapshot();
+      const res = await call('POST', { p: P, g: G, h: sig() }, { action: 'selected' });
+      expect(snapshot()).toBe(before);
+      expect(res.body).toContain('Wähle mindestens einen Newsletter aus.');
+      expect(res.body).toContain('name="keys"');
+    });
+
+    it('POST without a body ends only the linked newsletter (RFC 8058)', async () => {
+      for (const body of [undefined, { 'List-Unsubscribe': 'One-Click' }]) {
+        store['newsletterSubscriptions/s1']['dateOfExit'] = '';
+        const res = await call('POST', { p: P, g: G, h: sig() }, body);
+        expect(res.body).toContain('Du bist abgemeldet.');
+        expect(store['newsletterSubscriptions/s1']['dateOfExit']).toMatch(/^\d{8}$/);
+        expect(store['newsletterSubscriptions/s2']['dateOfExit']).toBe('');
+      }
+    });
+
+    it('a bad signature is refused before the body is read', async () => {
+      const before = snapshot();
+      const res = await call('POST', { p: P, g: G, h: 'forged' }, { all: '1' });
+      expect(res.statusCode).toBe(403);
+      expect(res.body).toContain('Dieser Link ist ungültig.');
+      expect(snapshot()).toBe(before);
+    });
   });
 });
 
