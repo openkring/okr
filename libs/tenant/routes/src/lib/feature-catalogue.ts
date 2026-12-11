@@ -671,10 +671,10 @@ const subject: BlockRoutes = {
       path: 'group',
       canActivate: [isAuthenticatedGuard],
       children: [
-        // A newsletter's subscribers (spec 1.169 §5.8). Before `:listId/:contextMenuName`, which would
-        // swallow `<groupKey>/subscribers`. Authenticated only: the `newsletterSubscriptions` read rule
-        // decides (member admin / privileged / the newsletter's admins), and the list says so when it refuses.
-        { path: ':groupKey/subscribers', loadComponent: () => import('@okr/relationship-newsletter-feature').then(m => m.NewsletterSubscriberList) },
+        // A newsletter's subscribers (spec 1.169 §5.8) now live in the newsletter detail view (spec 1.213 §5.6);
+        // old links (tasks, mails) are redirected. Before `:listId/:contextMenuName`, which would swallow
+        // `<groupKey>/subscribers`.
+        { path: ':groupKey/subscribers', redirectTo: '/newsletter/:groupKey' },
         { path: ':listId/:contextMenuName', loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupList) },
         { path: ':groupKey', loadComponent: () => import('@okr/subject-group-feature').then(m => m.GroupViewPage) },
       ],
@@ -1753,16 +1753,19 @@ const crm: BlockRoutes = {
 };
 
 /**
- * `newsletter` (spec 1.213). The block exists first so the feature switch, the dependency edge and the menu row
- * are in place. `/newsletter` is an interim route onto the existing `MyNewsletters` card; the overview page
- * replaces it. The per-newsletter subscriber list stays under the `subject` group routes (`:groupKey/subscribers`).
+ * `newsletter` (spec 1.213 §5.3): the «Newsletter» menu page (tabs Verfügbar / Abonniert / Verwalten) and the
+ * detail view of one newsletter (subscribers, past issues, edit). Authenticated only: what a reader may see and
+ * manage is decided per newsletter (scope, managers) by the page, the rules and the callables.
  */
 const newsletter: BlockRoutes = {
   id: 'newsletter',
   routes: (): Route[] => [{
     path: 'newsletter',
     canActivate: [isAuthenticatedGuard],
-    loadComponent: () => import('@okr/relationship-newsletter-feature').then(m => m.MyNewsletters),
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('@okr/relationship-newsletter-feature').then(m => m.NewsletterMenuPage) },
+      { path: ':newsletterKey', loadComponent: () => import('@okr/relationship-newsletter-feature').then(m => m.NewsletterDetail) },
+    ],
   }],
 };
 

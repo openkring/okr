@@ -45,5 +45,40 @@
   "subscribe": "Suscribirme",
   "subscribe_done": "Ahora recibirás este boletín.",
   "subscribe_already": "Ya recibes este boletín.",
-  "subscribe_error": "No se pudo completar la suscripción. Inténtalo de nuevo más tarde."
+  "subscribe_error": "No se pudo completar la suscripción. Inténtalo de nuevo más tarde.",
+  "tab": {
+    "available": "Disponibles",
+    "subscribed": "Suscritos",
+    "managed": "Gestionar"
+  },
+  "create": "Nuevo boletín",
+  "edit": "Editar",
+  "edit_title": "Editar boletín",
+  "details": "Ver detalles",
+  "owner": "Publicado por",
+  "all_newsletters": "Todos los boletines",
+  "subscribed_note": "Recibes este boletín.",
+  "scope": {
+    "label": "Alcance",
+    "helper": "Quién puede ver el boletín y suscribirse. «Público» significa: también con el formulario de inscripción de la web.",
+    "group": "Grupo",
+    "tenant": "Miembros del club",
+    "public": "Público"
+  },
+  "name_label": "Nombre",
+  "name_placeholder": "Nombre del boletín",
+  "name_helper": "Así aparece el boletín en la app y en los correos.",
+  "subTitle_label": "Descripción",
+  "subTitle_placeholder": "¿De qué trata este boletín?",
+  "admins_title": "Responsables",
+  "admins_description": "Se ocupan del boletín: suscriptores, envíos y ajustes.",
+  "save_done": "El boletín se ha guardado.",
+  "save_error": "No se ha podido guardar. Vuelve a intentarlo más tarde.",
+  "issues": "Últimos envíos",
+  "issues_empty": "Este boletín aún no se ha enviado.",
+  "issues_error": "Ahora mismo no hemos podido cargar los números anteriores. Vuelve a intentarlo más tarde.",
+  "validation": {
+    "scope_group": "El alcance «Grupo» solo existe para el boletín de un grupo.",
+    "scope_invalid": "Elige un alcance, por favor."
+  }
 }

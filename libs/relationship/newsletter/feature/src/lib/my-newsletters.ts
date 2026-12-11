@@ -1,12 +1,14 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { IonAccordion, IonButton, IonItem, IonLabel, IonList } from '@ionic/angular';
+import { IonAccordion, IonButton, IonIcon, IonItem, IonLabel, IonList } from '@ionic/angular';
 import { catchError, of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { NewsletterSubscriptionModel } from '@okr/shared-models';
-import { PrettyDatePipe } from '@okr/shared-pipes';
+import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
+import { AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
 import { activeSubscribers, NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/relationship-newsletter-util';
@@ -15,11 +17,12 @@ import { activeSubscribers, NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/re
  * The profile accordion «Newsletter» (spec 1.169 §5.9): the newsletters the current user is subscribed
  * to, each with its since-date and an «Abbestellen» button. Hidden entirely (no empty state) until the user holds
  * at least one active subscription, so a member who never subscribed sees no newsletter section at all.
+ * Its last row links to the «Newsletter» menu page (spec 1.213 §5.3).
  */
 @Component({
   selector: 'okr-my-newsletters',
   standalone: true,
-  imports: [PrettyDatePipe, IonAccordion, IonItem, IonLabel, IonList, IonButton],
+  imports: [PrettyDatePipe, SvgIconPipe, IonAccordion, IonItem, IonLabel, IonList, IonButton, IonIcon],
   template: `
     @if (subscriptions().length > 0) {
       <ion-accordion value="newsletters">
@@ -41,6 +44,13 @@ import { activeSubscribers, NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/re
                 </ion-button>
               </ion-item>
             }
+            <!-- the «Newsletter» menu page (spec 1.213 §5.3): every newsletter to subscribe to and the past issues -->
+            @if (menuEnabled()) {
+              <ion-item button [detail]="true" (click)="openMenu()">
+                <ion-icon slot="start" src="{{ 'email' | svgIcon }}" />
+                <ion-label>{{ i18n.all_newsletters() }}</ion-label>
+              </ion-item>
+            }
           </ion-list>
         </div>
       </ion-accordion>
@@ -50,9 +60,13 @@ import { activeSubscribers, NEWSLETTER_I18N_KEYS, NewsletterI18n } from '@okr/re
 export class MyNewsletters {
   private readonly appStore = inject(AppStore);
   private readonly subscriptionService = inject(NewsletterSubscriptionService);
+  private readonly appNavigationService = inject(AppNavigationService);
+  private readonly router = inject(Router);
   protected readonly i18n = inject(I18nService).translateAll(NEWSLETTER_I18N_KEYS) as NewsletterI18n;
 
   protected readonly busy = signal(false);
+  /** The page exists only while the tenant has the `newsletter` block switched on (spec 1.213 §5.9). */
+  protected readonly menuEnabled = computed(() => this.appStore.appConfig().enabledFeatures?.includes('newsletter') ?? false);
   protected readonly personKey = computed(() => this.appStore.currentUser()?.personKey ?? '');
 
   private readonly resource = rxResource<NewsletterSubscriptionModel[], { tenantId: string; personKey: string }>({
@@ -62,6 +76,14 @@ export class MyNewsletters {
       : this.subscriptionService.listMine(params.tenantId, params.personKey).pipe(catchError(() => of([]))),
   });
   protected readonly subscriptions = computed(() => this.resource.hasValue() ? activeSubscribers(this.resource.value()) : []);
+
+  /** Opens the «Newsletter» page; «back» returns to the profile. */
+  protected async openMenu(): Promise<void> {
+    const url = '/newsletter';
+    this.appNavigationService.resetLinkHistory(this.router.url);
+    this.appNavigationService.pushLink(url);
+    await navigateByUrl(this.router, url);
+  }
 
   protected async leave(subscription: NewsletterSubscriptionModel): Promise<void> {
     this.busy.set(true);

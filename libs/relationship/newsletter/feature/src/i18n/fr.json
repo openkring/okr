@@ -45,5 +45,40 @@
   "subscribe": "S'abonner",
   "subscribe_done": "Tu recevras désormais cette newsletter.",
   "subscribe_already": "Tu reçois déjà cette newsletter.",
-  "subscribe_error": "L'abonnement n'a pas fonctionné. Réessaie plus tard, s'il te plaît."
+  "subscribe_error": "L'abonnement n'a pas fonctionné. Réessaie plus tard, s'il te plaît.",
+  "tab": {
+    "available": "Disponibles",
+    "subscribed": "Abonnements",
+    "managed": "Gérer"
+  },
+  "create": "Nouvelle newsletter",
+  "edit": "Modifier",
+  "edit_title": "Modifier la newsletter",
+  "details": "Afficher les détails",
+  "owner": "Éditée par",
+  "all_newsletters": "Toutes les newsletters",
+  "subscribed_note": "Tu reçois cette newsletter.",
+  "scope": {
+    "label": "Portée",
+    "helper": "Qui peut voir la newsletter et s'y abonner. « Publique » signifie : aussi via le formulaire d'inscription du site web.",
+    "group": "Groupe",
+    "tenant": "Membres du club",
+    "public": "Publique"
+  },
+  "name_label": "Nom",
+  "name_placeholder": "Nom de la newsletter",
+  "name_helper": "C'est ainsi que la newsletter apparaît dans l'app et dans les e-mails.",
+  "subTitle_label": "Description",
+  "subTitle_placeholder": "De quoi parle cette newsletter ?",
+  "admins_title": "Responsables",
+  "admins_description": "Ils s'occupent de la newsletter : abonnés, envois et réglages.",
+  "save_done": "La newsletter est enregistrée.",
+  "save_error": "L'enregistrement n'a pas fonctionné. Réessaie plus tard, s'il te plaît.",
+  "issues": "Derniers envois",
+  "issues_empty": "Cette newsletter n'a pas encore été envoyée.",
+  "issues_error": "Nous n'avons pas pu charger les anciens numéros. Réessaie plus tard, s'il te plaît.",
+  "validation": {
+    "scope_group": "La portée « Groupe » n'existe que pour la newsletter d'un groupe.",
+    "scope_invalid": "Choisis une portée, s’il te plaît."
+  }
 }

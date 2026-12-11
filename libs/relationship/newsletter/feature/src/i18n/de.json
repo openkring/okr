@@ -45,5 +45,40 @@
   "subscribe": "Abonnieren",
   "subscribe_done": "Du erhältst diesen Newsletter jetzt.",
   "subscribe_already": "Du erhältst diesen Newsletter bereits.",
-  "subscribe_error": "Das Abonnieren hat leider nicht geklappt. Bitte versuche es später noch einmal."
+  "subscribe_error": "Das Abonnieren hat leider nicht geklappt. Bitte versuche es später noch einmal.",
+  "tab": {
+    "available": "Verfügbar",
+    "subscribed": "Abonniert",
+    "managed": "Verwalten"
+  },
+  "create": "Neuer Newsletter",
+  "edit": "Bearbeiten",
+  "edit_title": "Newsletter bearbeiten",
+  "details": "Details anzeigen",
+  "owner": "Herausgeber",
+  "all_newsletters": "Alle Newsletter",
+  "subscribed_note": "Du erhältst diesen Newsletter.",
+  "scope": {
+    "label": "Reichweite",
+    "helper": "Wer den Newsletter sehen und abonnieren kann. «Öffentlich» heisst: auch über das Anmeldeformular auf der Website.",
+    "group": "Gruppe",
+    "tenant": "Mitglieder des Vereins",
+    "public": "Öffentlich"
+  },
+  "name_label": "Name",
+  "name_placeholder": "Name des Newsletters",
+  "name_helper": "So erscheint der Newsletter in der App und in den E-Mails.",
+  "subTitle_label": "Beschreibung",
+  "subTitle_placeholder": "Worum geht es in diesem Newsletter?",
+  "admins_title": "Verantwortliche",
+  "admins_description": "Sie betreuen den Newsletter: Abonnenten, Versand und Einstellungen.",
+  "save_done": "Der Newsletter ist gespeichert.",
+  "save_error": "Das Speichern hat leider nicht geklappt. Bitte versuche es später noch einmal.",
+  "issues": "Letzte Versände",
+  "issues_empty": "Dieser Newsletter wurde noch nicht verschickt.",
+  "issues_error": "Die bisherigen Ausgaben konnten wir gerade nicht laden. Bitte versuche es später noch einmal.",
+  "validation": {
+    "scope_group": "Die Reichweite «Gruppe» gibt es nur für den Newsletter einer Gruppe.",
+    "scope_invalid": "Bitte wähle eine Reichweite."
+  }
 }

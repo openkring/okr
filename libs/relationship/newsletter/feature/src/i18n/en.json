@@ -45,5 +45,40 @@
   "subscribe": "Subscribe",
   "subscribe_done": "You will now receive this newsletter.",
   "subscribe_already": "You already receive this newsletter.",
-  "subscribe_error": "Subscribing did not work. Please try again later."
+  "subscribe_error": "Subscribing did not work. Please try again later.",
+  "tab": {
+    "available": "Available",
+    "subscribed": "Subscribed",
+    "managed": "Manage"
+  },
+  "create": "New newsletter",
+  "edit": "Edit",
+  "edit_title": "Edit newsletter",
+  "details": "Show details",
+  "owner": "Published by",
+  "all_newsletters": "All newsletters",
+  "subscribed_note": "You receive this newsletter.",
+  "scope": {
+    "label": "Audience",
+    "helper": "Who can see and subscribe to the newsletter. \"Public\" means: also through the signup form on the website.",
+    "group": "Group",
+    "tenant": "Club members",
+    "public": "Public"
+  },
+  "name_label": "Name",
+  "name_placeholder": "Name of the newsletter",
+  "name_helper": "This is how the newsletter appears in the app and in the emails.",
+  "subTitle_label": "Description",
+  "subTitle_placeholder": "What is this newsletter about?",
+  "admins_title": "People in charge",
+  "admins_description": "They look after the newsletter: subscribers, sending and settings.",
+  "save_done": "The newsletter has been saved.",
+  "save_error": "Saving did not work. Please try again later.",
+  "issues": "Past issues",
+  "issues_empty": "This newsletter has not been sent yet.",
+  "issues_error": "We could not load the past issues just now. Please try again later.",
+  "validation": {
+    "scope_group": "The audience \"Group\" is only available for the newsletter of a group.",
+    "scope_invalid": "Please choose an audience."
+  }
 }

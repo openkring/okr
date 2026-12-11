@@ -1,0 +1,24 @@
+{
+  "name": "relationship-newsletter-ui",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/relationship/newsletter/ui/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:ui", "scope:newsletter", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/relationship/newsletter/ui",
+        "main": "libs/relationship/newsletter/ui/src/index.ts",
+        "tsConfig": "libs/relationship/newsletter/ui/tsconfig.lib.json",
+        "assets": ["libs/relationship/newsletter/ui/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

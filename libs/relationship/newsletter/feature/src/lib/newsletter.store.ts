@@ -9,11 +9,13 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { GroupModel, NewsletterSubscriptionModel } from '@okr/shared-models';
 import { AlertService, showToast } from '@okr/shared-util-angular';
-import { fill, hasRole, nameMatches } from '@okr/shared-util-core';
+import { canManageNewsletter, fill, hasRole, nameMatches } from '@okr/shared-util-core';
 
 import type { VersandRecipient } from '@okr/content-pdf-template-feature';
 import { NewsletterDraft, NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
-import { activeSubscribers, canSeeSubscribers, NEWSLETTER_I18N_KEYS, partitionNewsletters } from '@okr/relationship-newsletter-util';
+import {
+  activeSubscribers, isActiveSubscription, NEWSLETTER_I18N_KEYS, newNewsletter, partitionNewsletters, toNewsletterDraft, withAdminKeys,
+} from '@okr/relationship-newsletter-util';
 import { isNewsletterGroup } from '@okr/subject-group-util';
 
 export type NewsletterState = {
@@ -54,8 +56,18 @@ export const NewsletterStore = signalStore(
     }),
   })),
   withComputed((store) => ({
-    /** Mirrors the read rule: without it the query would only be refused. */
-    canSee: computed(() => canSeeSubscribers(store.group(), store.currentUser())),
+    /**
+     * Mirrors the read rule (spec 1.213 §5.2): the tenant's managers, the newsletter's own admins and, for a
+     * group's newsletter, the admins of that group. Without it the query would only be refused.
+     */
+    canSee: computed(() => {
+      const group = store.group();
+      const user = store.currentUser();
+      if (!group || !user) return false;
+      const parent = group.parentModelType === 'group' ? store.appStore.getGroup(group.parentKey) : undefined;
+      const viewer = { personKey: user.personKey, roles: user.roles, tenantId: store.appStore.tenantId() };
+      return canManageNewsletter(withAdminKeys(group), viewer, parent ? withAdminKeys(parent) : undefined);
+    }),
     /** The import is for member admins and admins only (a newsletter's own admins may not). */
     canImport: computed(() => {
       const user = store.currentUser();
@@ -159,6 +171,7 @@ export const NewsletterListsStore = signalStore(
   withProps(() => ({
     appStore: inject(AppStore),
     subscriptionService: inject(NewsletterSubscriptionService),
+    modalController: inject(ModalController),
     toastController: inject(ToastController),
     i18nService: inject(I18nService),
   })),
@@ -203,6 +216,25 @@ export const NewsletterListsStore = signalStore(
     available: computed(() => store.partition().available),
     subscribed: computed(() => store.partition().subscribed),
     managed: computed(() => store.partition().managed),
+    /** Only the tenant's managers create newsletters (owner: the tenant org); a group's comes from the group (§5.4). */
+    canCreate: computed(() => {
+      const user = store.appStore.currentUser();
+      return !!user && canManageNewsletter({ adminKeys: [], tenants: [store.tenantId()] } as unknown as GroupModel,
+        { personKey: user.personKey, roles: user.roles, tenantId: store.tenantId() });
+    }),
+  })),
+  withMethods((store) => ({
+    /** The newsletter with this key among the visible or managed ones (admin keys normalised); undefined otherwise. */
+    newsletter(key: string): GroupModel | undefined {
+      const { available, subscribed, managed } = store.partition();
+      return [...subscribed, ...available, ...managed].find((n) => n.okey === key);
+    },
+    isSubscribed(key: string): boolean {
+      return store.subscribed().some((n) => n.okey === key);
+    },
+    isManaged(key: string): boolean {
+      return store.managed().some((n) => n.okey === key);
+    },
   })),
   withMethods((store) => ({
     /** Subscribes the current person and answers with a toast; true when the subscription is active afterwards. */
@@ -227,6 +259,52 @@ export const NewsletterListsStore = signalStore(
     reload(): void {
       store.newslettersResource.reload();
       store.mySubscriptionsResource.reload();
+    },
+    /** Ends the current person's subscription of a newsletter after a confirmation (`leaveNewsletter`). */
+    async unsubscribe(newsletter: GroupModel): Promise<boolean> {
+      const personKey = store.personKey();
+      const subscription = (store.mySubscriptionsResource.value() ?? [])
+        .find((s) => s.groupKey === newsletter.okey && s.personKey === personKey && isActiveSubscription(s));
+      if (!subscription) return false;
+      const done = await store.subscriptionService.leaveWithConfirm(store.tenantId(), subscription.okey, {
+        confirm: fill(store.i18n.leave_confirm(), { name: newsletter.name }),
+        ok: store.i18n.leave(),
+        cancel: store.i18n.cancel(),
+        done: store.i18n.leave_done(),
+        error: store.i18n.leave_error(),
+      });
+      if (done) store.mySubscriptionsResource.reload();
+      return done;
+    },
+  })),
+  withMethods((store) => ({
+    /**
+     * Opens the newsletter form — for an existing newsletter, or a new org newsletter when none is given —
+     * and saves the result through `saveNewsletter`, with the current admins always included.
+     */
+    async edit(newsletter?: GroupModel): Promise<void> {
+      if (!newsletter && !store.canCreate()) return;
+      // loaded on demand: the modal pulls in the person picker
+      const { NewsletterEditModal } = await import('./newsletter-edit.modal');
+      const modal = await store.modalController.create({
+        component: NewsletterEditModal,
+        componentProps: {
+          newsletter: newsletter ?? newNewsletter(store.tenantId()),
+          currentUser: store.appStore.currentUser(),
+          tenantId: store.tenantId(),
+          readOnly: false,
+        },
+      });
+      await modal.present();
+      const { data, role } = await modal.onWillDismiss<GroupModel>();
+      if (role !== 'confirm' || !data) return;
+      try {
+        await store.save(toNewsletterDraft(data));
+        await showToast(store.toastController, store.i18n.save_done());
+      } catch (err) {
+        console.error('NewsletterListsStore.edit: saveNewsletter failed', err);
+        await showToast(store.toastController, store.i18n.save_error());
+      }
     },
   })),
 );

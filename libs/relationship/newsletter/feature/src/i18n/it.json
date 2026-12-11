@@ -45,5 +45,40 @@
   "subscribe": "Iscriviti",
   "subscribe_done": "Ora riceverai questa newsletter.",
   "subscribe_already": "Ricevi già questa newsletter.",
-  "subscribe_error": "L'iscrizione non è riuscita. Riprova più tardi, per favore."
+  "subscribe_error": "L'iscrizione non è riuscita. Riprova più tardi, per favore.",
+  "tab": {
+    "available": "Disponibili",
+    "subscribed": "Iscrizioni",
+    "managed": "Gestisci"
+  },
+  "create": "Nuova newsletter",
+  "edit": "Modifica",
+  "edit_title": "Modifica newsletter",
+  "details": "Mostra dettagli",
+  "owner": "Pubblicata da",
+  "all_newsletters": "Tutte le newsletter",
+  "subscribed_note": "Ricevi questa newsletter.",
+  "scope": {
+    "label": "Destinatari",
+    "helper": "Chi può vedere la newsletter e iscriversi. «Pubblica» significa: anche con il modulo di iscrizione del sito web.",
+    "group": "Gruppo",
+    "tenant": "Soci del club",
+    "public": "Pubblica"
+  },
+  "name_label": "Nome",
+  "name_placeholder": "Nome della newsletter",
+  "name_helper": "Così la newsletter appare nell'app e nelle e-mail.",
+  "subTitle_label": "Descrizione",
+  "subTitle_placeholder": "Di cosa parla questa newsletter?",
+  "admins_title": "Responsabili",
+  "admins_description": "Si occupano della newsletter: iscritti, invii e impostazioni.",
+  "save_done": "La newsletter è stata salvata.",
+  "save_error": "Il salvataggio non è riuscito. Riprova più tardi.",
+  "issues": "Ultimi invii",
+  "issues_empty": "Questa newsletter non è ancora stata inviata.",
+  "issues_error": "Al momento non riusciamo a caricare i numeri precedenti. Riprova più tardi.",
+  "validation": {
+    "scope_group": "I destinatari «Gruppo» esistono solo per la newsletter di un gruppo.",
+    "scope_invalid": "Scegli i destinatari, per favore."
+  }
 }

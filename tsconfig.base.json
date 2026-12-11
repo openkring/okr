@@ -316,6 +316,7 @@
       "@okr/relationship-membership-util": ["libs/relationship/membership/util/src/index.ts"],
       "@okr/relationship-newsletter-data-access": ["libs/relationship/newsletter/data-access/src/index.ts"],
       "@okr/relationship-newsletter-feature": ["libs/relationship/newsletter/feature/src/index.ts"],
+      "@okr/relationship-newsletter-ui": ["libs/relationship/newsletter/ui/src/index.ts"],
       "@okr/relationship-newsletter-util": ["libs/relationship/newsletter/util/src/index.ts"],
       "@okr/relationship-ownership-data-access": ["libs/relationship/ownership/data-access/src/index.ts"],
       "@okr/relationship-ownership-feature": ["libs/relationship/ownership/feature/src/index.ts"],
