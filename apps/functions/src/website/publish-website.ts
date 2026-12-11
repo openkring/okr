@@ -15,6 +15,7 @@ import {
   renderSite,
   toImgixUrl,
   type PublicGroup,
+  type PublicContact,
   type PublicPerson,
   type PublishProblem,
   type RenderInput,
@@ -26,6 +27,7 @@ import {
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
 
 import { getHtmlSanitizer } from '../publicApi/sanitize';
+import { loadSectionContacts } from './contact-content';
 import { loadPublicGroups, loadSectionPeople, resolveSectionImageRefs } from './group-people';
 import { cloneStaticAssets, finalizeAndRelease, getLiveVersion, uploadFiles } from './hosting-client';
 import { acquireLock, closeLock, type PublishLock, type PublishState } from './publish-lock';
@@ -70,6 +72,8 @@ export interface SiteContent {
   people?: Map<string, PublicPerson[]>;
   /** group key → its card, for tiles sections with source 'groups' (loaded only when such a section is published) */
   groups?: Map<string, PublicGroup>;
+  /** contact source key (`contactSourceKey`) → org / person data, for contact sections (spec 1.214 §5.7) */
+  contacts?: Map<string, PublicContact>;
 }
 
 export type SitePublishedFields = Partial<Pick<WebsiteModel, 'lastPublishedAt' | 'lastPublishedBy' | 'lastPublishedVersion'>>;
@@ -144,7 +148,7 @@ export async function runPublish(deps: PublishDeps, req: PublishRequest): Promis
       logger.error(`publishWebsite: ${siteId} refused, hostingSite ${JSON.stringify(site.hostingSite)} is not a website Hosting site`);
       return await refuse([{ code: 'hostingSiteInvalid' }]);
     }
-    const { pages: pageMap, sections, people, groups } = await deps.loadContent(site);
+    const { pages: pageMap, sections, people, groups, contacts } = await deps.loadContent(site);
     stage = 'templates';
     let templates: TemplateSet;
     try {
@@ -155,7 +159,7 @@ export async function runPublish(deps: PublishDeps, req: PublishRequest): Promis
     }
     stage = 'render';
     const sanitize = await deps.getSanitizer();
-    const rendered = deps.renderSite({ site, pages: pageMap, sections, templates, imageUrl: toImgixUrl, sanitize, people, groups });
+    const rendered = deps.renderSite({ site, pages: pageMap, sections, templates, imageUrl: toImgixUrl, sanitize, people, groups, contacts });
     if (rendered.problems.length > 0) return await refuse(rendered.problems);
     const files = rendered.files.length;
 
@@ -246,10 +250,12 @@ export async function loadSiteContent(db: Firestore, site: WebsiteModel): Promis
 
   const nested: string[] = [];
   const peopleSections: SectionDoc[] = [];
+  const contactSections: SectionDoc[] = [];
   let needsGroups = false;
   for (const page of pages.values()) {
     for (const { section } of publishedPageSections(page, tenants, sections)) {
       if (section.type === 'people') peopleSections.push(section);
+      if (section.type === 'contact') contactSections.push(section);
       if ((section.type === 'tiles' && section.properties?.['source'] === 'groups') || section.type === 'events') needsGroups = true;
       if (section.type !== 'accordion') continue;
       const items = section.properties?.['items'];
@@ -264,8 +270,9 @@ export async function loadSiteContent(db: Firestore, site: WebsiteModel): Promis
   const resolved = await resolveSectionImageRefs(db, ids.map((id) => sections.get(id) as SectionDoc), tenants[0]);
   ids.forEach((id, i) => sections.set(id, resolved[i]));
   const people = await loadSectionPeople(db, peopleSections, tenants);
+  const contacts = await loadSectionContacts(db, contactSections, tenants);
   const groups = needsGroups ? await loadPublicGroups(db, groupPagesInTree(site.nav ?? [], true).map((g) => g.key), tenants) : undefined;
-  return { pages, sections, people, groups };
+  return { pages, sections, people, groups, contacts };
 }
 
 

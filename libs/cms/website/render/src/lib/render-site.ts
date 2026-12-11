@@ -65,6 +65,7 @@ import { sectionColumnWidths, sectionRows, type SectionColumnWidths } from './se
 import { isColorBand, mapFooter, mapSection, pickText, type PublicFooter, type SanitizeFn, type SectionDoc } from './section-mapper';
 import { groupPagesInTree, hiddenOnlyPageKeys } from './website-tree-read.util';
 import type { PublicPerson } from './group-people';
+import type { PublicContact } from './contact-source';
 import { groupTileItems, safeHexColor, type PublicGroup } from './group-tiles';
 
 export interface TemplateSet {
@@ -94,6 +95,8 @@ export interface RenderInput {
   people?: ReadonlyMap<string, PublicPerson[]>;
   /** group key → what its card shows, for tiles sections with source 'groups' (loaded only when one exists) */
   groups?: ReadonlyMap<string, PublicGroup>;
+  /** contact source key (`contactSourceKey`) → org / person data of the contact sections (spec 1.214 §5.7) */
+  contacts?: ReadonlyMap<string, PublicContact>;
 }
 
 export interface RenderedFile {
@@ -358,7 +361,7 @@ export function renderSite(input: RenderInput): RenderResult {
       const contexts = sectionContexts(
         published.map(({ raw, sectionKey, section }, i) => {
           try {
-            return mapSection(sectionKey, section, nestedSectionsOf(section, tenants, sections), sanitize, lang, input.people, groupTiles);
+            return mapSection(sectionKey, section, nestedSectionsOf(section, tenants, sections), sanitize, lang, input.people, groupTiles, input.contacts);
           } catch (e) {
             failed.add(i);
             problems.push({ code: 'renderFailed', pageKey: entry.key, sectionKey: raw, detail: message(e) });

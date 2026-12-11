@@ -7,6 +7,7 @@ import { imageCaption } from './image-caption';
 import { formatInline } from './inline-format';
 import { mapAccordionFormat } from './accordion-format';
 import type { PublicPerson } from './group-people';
+import { contactSourceOf, contactSourceKey, type PublicContact } from './contact-source';
 import { peopleOverrideConfig, peopleSourceKey, peopleSourceOf } from './people-source';
 
 export const IMGIX_BASE = 'https://bkaiser.imgix.net';
@@ -673,6 +674,8 @@ export function mapSection(
   people?: ReadonlyMap<string, PublicPerson[]>,
   /** the cards of the public groups (`groupTileItems`), for a tiles section with source 'groups' */
   groupTiles: PublicTile[] = [],
+  /** contact source key (`contactSourceKey`) → the org / person data a contact section may show */
+  contacts?: ReadonlyMap<string, PublicContact>,
 ): unknown {
   // blocks beyond the fixed fields (spec 1.173 §9.3); any other article goes the way of the fixed fields
   const isFree = isFreeArticle(s);
@@ -885,6 +888,25 @@ export function mapSection(
 
     case 'news':
       return { type: 'news', name, title, kicker, intro, maxItems: clampCount(props['maxItems']), moreUrl: safeSiteUrl(props['moreUrl']), tag: str(props['tag']).trim().slice(0, 80) };
+
+    case 'contact': {
+      // spec 1.214 §5.7: only the PublicContact subset is ever drawn, whatever the layout lists. The
+      // org / person channels (email, phone, person address) and the map are never read here.
+      const source = contactSourceOf(s);
+      const c = source ? contacts?.get(contactSourceKey(source)) : undefined;
+      const src = (path: string | undefined, params: string): string => {
+        const p = typeof path === 'string' ? path.trim().replace(/^\/+/, '') : '';
+        return p && !/^[a-z][a-z0-9+.-]*:/i.test(p) && !p.includes('..') ? `${IMGIX_BASE}/${p}?${params}` : '';
+      };
+      return {
+        type: 'contact', name, title, subTitle, kicker, intro, content: articleHtml,
+        orgName: str(c?.orgName).trim(),
+        orgLogoSrc: src(c?.orgLogoSrc, 'w=400&h=400&fit=max'),
+        orgAddressLines: (Array.isArray(c?.orgAddressLines) ? c.orgAddressLines : []).map((l) => str(l).trim()).filter((l) => l.length > 0),
+        personName: str(c?.personName).trim(),
+        personAvatarSrc: src(c?.personAvatarSrc, 'w=400&h=400&fit=crop&crop=faces'),
+      };
+    }
 
     case 'article':
     default: {

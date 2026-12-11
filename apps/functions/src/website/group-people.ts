@@ -14,7 +14,7 @@ const GET_ALL_CHUNK = 100;
 const MAX_TENANTS = 30;
 
 /** Reads docs of `collection` by key in getAll batches; key → data (missing docs left out). */
-async function readByKeys<T>(db: Firestore, collection: string, keys: string[]): Promise<Map<string, T>> {
+export async function readByKeys<T>(db: Firestore, collection: string, keys: string[]): Promise<Map<string, T>> {
   const out = new Map<string, T>();
   const ids = [...new Set(keys)].filter((k) => !!k && !k.includes('/'));
   for (let i = 0; i < ids.length; i += GET_ALL_CHUNK) {

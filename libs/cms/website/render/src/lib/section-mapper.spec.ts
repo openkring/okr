@@ -469,3 +469,57 @@ describe('mapSection form display (spec 1.214 §5.6)', () => {
     expect(form({ display: 'bogus' })['display']).toBe('inline');
   });
 });
+
+describe('mapSection contact (spec 1.214 §5.7: org data only)', () => {
+  const ELEMENTS = [
+    'title', 'subTitle', 'orgLogo', 'orgName', 'orgAddress', 'orgEmail', 'orgPhone',
+    'personAvatar', 'personName', 'personAddress', 'personEmail', 'personPhone', 'map', 'form',
+  ];
+  const section: SectionDoc = {
+    type: 'contact', name: 'kontakt', title: 'Kontakt', subTitle: 'Geschäftsführer',
+    content: { htmlContent: '<p>UID</p>' },
+    properties: {
+      orgKey: 'bkg', personKey: 'bruno', showMap: true, showForm: true,
+      rows: [{ columns: [{ width: 1, elements: ELEMENTS }] }],
+    },
+  } as unknown as SectionDoc;
+  const contact = {
+    orgName: 'bkaiser GmbH', orgLogoSrc: 'avatars/bkg.org.bkg/logo.png', orgAddressLines: ['Seestrasse 1', '8712 Stäfa'],
+    personName: 'Bruno Kaiser', personAvatarSrc: 'avatars/person.bruno/p.jpg',
+    // anything beyond PublicContact a careless loader might add must not reach the output
+    email: 'secret@example.org', phone: '+41 79 000 00 00', personAddress: 'Privatweg 3',
+  };
+
+  it('draws exactly the PublicContact subset plus the section texts', () => {
+    const out = mapSection('c', section, new Map(), sanitize, 'de', undefined, [], new Map([['bkg|bruno', contact]])) as Record<string, unknown>;
+    expect(Object.keys(out).sort()).toEqual([
+      'content', 'intro', 'kicker', 'name', 'orgAddressLines', 'orgLogoSrc', 'orgName', 'personAvatarSrc', 'personName', 'subTitle', 'title', 'type',
+    ]);
+    expect(out['orgName']).toBe('bkaiser GmbH');
+    expect(out['orgAddressLines']).toEqual(['Seestrasse 1', '8712 Stäfa']);
+    expect(out['personName']).toBe('Bruno Kaiser');
+    expect(out['orgLogoSrc']).toBe('https://bkaiser.imgix.net/avatars/bkg.org.bkg/logo.png?w=400&h=400&fit=max');
+    expect(out['personAvatarSrc']).toContain('https://bkaiser.imgix.net/avatars/person.bruno/p.jpg?');
+    expect(out['subTitle']).toBe('Geschäftsführer');
+    expect(out['content']).toBe('<p>UID</p>');
+    const json = JSON.stringify(out);
+    expect(json).not.toMatch(/email|phone|personAddress|map|secret@|Privatweg/i);
+  });
+
+  it('sanitizes the content through the injected sanitizer', () => {
+    const out = mapSection('c', section, new Map(), () => 'CLEAN', 'de', undefined, [], new Map()) as Record<string, unknown>;
+    expect(out['content']).toBe('CLEAN');
+  });
+
+  it('renders title and content with empty org / person fields when the contact is missing', () => {
+    const out = mapSection('c', section, new Map(), sanitize, 'de', undefined, [], new Map()) as Record<string, unknown>;
+    expect(out).toMatchObject({ type: 'contact', title: 'Kontakt', content: '<p>UID</p>', orgName: '', orgLogoSrc: '', orgAddressLines: [], personName: '', personAvatarSrc: '' });
+  });
+
+  it('never turns a url or traversal in an image path into an image', () => {
+    const bad = { ...contact, orgLogoSrc: 'https://evil.example/x.png', personAvatarSrc: '../private/x.jpg' };
+    const out = mapSection('c', section, new Map(), sanitize, 'de', undefined, [], new Map([['bkg|bruno', bad]])) as Record<string, unknown>;
+    expect(out['orgLogoSrc']).toBe('');
+    expect(out['personAvatarSrc']).toBe('');
+  });
+});

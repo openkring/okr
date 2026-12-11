@@ -296,6 +296,29 @@ describe('loadSiteContent', () => {
   });
 });
 
+describe('loadSiteContent contacts (1.214 §5.7)', () => {
+  it('loads the org and person of a published contact section, never a person address', async () => {
+    const pub = { tenants: ['scs'], state: 'published', roleNeeded: 'public' };
+    const data: Record<string, Record<string, unknown>> = {
+      'pages/home': { tenants: ['scs'], sections: ['kontakt'] },
+      'sections/kontakt': { ...pub, type: 'contact', properties: { orgKey: 'o1', personKey: 'p1' } },
+      'orgs/o1': { name: 'Verein', tenants: ['scs'] },
+      'persons/p1': { firstName: 'Anna', lastName: 'Muster', tenants: ['scs'], usageName: 0 },
+    };
+    const queries: string[] = [];
+    const db = {
+      collection: (c: string) => ({
+        doc: (id: string) => ({ path: `${c}/${id}`, id }),
+        where: (f: string, op: string, v: unknown) => ({ get: async () => { queries.push(`${c} ${f} ${op} ${String(v)}`); return { docs: [] }; } }),
+      }),
+      getAll: async (...refs: { path: string; id: string }[]) => refs.map((r) => ({ id: r.id, data: () => data[r.path] })),
+    } as unknown as Firestore;
+    const { contacts } = await loadSiteContent(db, { ...SITE, nav: [], tenants: ['scs'], homePageKey: 'home' } as WebsiteModel);
+    expect(contacts?.get('o1|p1')).toMatchObject({ orgName: 'Verein', personName: 'Anna Muster' });
+    expect(queries).toEqual(['addresses parentKey == org.o1']);
+  });
+});
+
 describe('runPublish people', () => {
   it('hands the loaded people to renderSite', async () => {
     const d = deps();

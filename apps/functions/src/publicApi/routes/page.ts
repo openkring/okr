@@ -5,10 +5,11 @@ import { logger } from 'firebase-functions/v2';
 
 import type { DocumentLink } from '@okr/shared-models';
 import { AppConfigCollection, DocumentCollection, FolderCollection } from '@okr/shared-models';
-import { IMGIX_BASE, isPublicRole, mapSection, normalizeLang, pickText, slugName, str, toImgixUrl, type I18nString, type PublicPerson, type SanitizeFn, type SectionDoc } from '@okr/cms-website-render';
+import { IMGIX_BASE, isPublicRole, mapSection, normalizeLang, pickText, slugName, str, toImgixUrl, type I18nString, type PublicContact, type PublicPerson, type SanitizeFn, type SectionDoc } from '@okr/cms-website-render';
 import { learningTabOf, parseTopics, type LearningTab, type PublicLearningItem, type PublicLearningSection } from '@okr/content-learning-util';
 
 import { isPublishedSection, setCacheHeaders } from '../utils';
+import { loadSectionContacts } from '../../website/contact-content';
 import { loadSectionPeople, resolveSectionImageRefs } from '../../website/group-people';
 import { getHtmlSanitizer } from '../sanitize';
 import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../../_storage/imgix-sign';
@@ -227,6 +228,20 @@ async function loadPagePeople(db: Firestore, sections: SectionDoc[], tenantId: s
   }
 }
 
+/**
+ * The org / person data of the page's contact sections (spec 1.214 §5.7), as publishWebsite loads it. A failed
+ * read leaves those sections without contact data, never the page.
+ */
+async function loadPageContacts(db: Firestore, sections: SectionDoc[], tenantId: string, pageKey: string): Promise<Map<string, PublicContact>> {
+  if (!sections.some((s) => s.type === 'contact')) return new Map();
+  try {
+    return await loadSectionContacts(db, sections, [tenantId]);
+  } catch (err) {
+    logger.error('publicApi /pages: contacts of contact sections not loaded', { tenantId, pageKey, err: String(err) });
+    return new Map();
+  }
+}
+
 const APP_PLACEHOLDERS = /@(APPNAME|DOMAIN)@/;
 
 function replaceStrings(value: unknown, replace: (text: string) => string): unknown {
@@ -335,6 +350,8 @@ export async function pageRouter(req: Request, res: Response): Promise<void> {
 
     const people = await loadPagePeople(db, liveSections.map(({ doc }) => doc), tenantId, pageKey);
 
+    const contacts = await loadPageContacts(db, liveSections.map(({ doc }) => doc), tenantId, pageKey);
+
     const filled = await fillAppPlaceholders(db, tenantId, {
       envelope: pageEnvelope, sections: liveSections, nested: [...nestedSections],
     });
@@ -343,7 +360,7 @@ export async function pageRouter(req: Request, res: Response): Promise<void> {
     const filledNested = new Map(filled.nested);
     const sections = await Promise.all(filled.sections.map(({ id, doc: s }) => (s.type === 'learning'
       ? loadLearningSection(db, s, mayServeRoom(pageData, pageKey, id), tenantId, sanitize, lang)
-      : mapSection(id, s, filledNested, sanitize, lang, people))));
+      : mapSection(id, s, filledNested, sanitize, lang, people, [], contacts))));
 
     setCacheHeaders(res);
     res.json({ ...filled.envelope, sections });
