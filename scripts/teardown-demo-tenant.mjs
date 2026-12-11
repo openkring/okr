@@ -19,6 +19,7 @@
 
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 
 const TENANT = process.argv[2];
 if (TENANT !== 'okr') {
@@ -49,13 +50,34 @@ if (onlyIdx !== -1 && (!ONLY || ONLY.startsWith('--'))) {
   process.exit(1);
 }
 
-if (!getApps().length) initializeApp({ projectId: 'bkaiser-org' });
+if (!getApps().length) initializeApp({ projectId: 'bkaiser-org', storageBucket: 'bkaiser-org.appspot.com' });
 const db = getFirestore();
 
 const COLLECTIONS = [
   'persons', 'addresses', 'avatars', 'orgs', 'groups', 'memberships',
   'tasks', 'calevents', 'invitations', 'activities', 'comments', 'resources',
 ];
+
+// Spec M6: a Storage object is only removed with its avatars doc when NO avatars doc outside
+// the batch still references the same storagePath. Returns the paths that must be kept.
+async function referencedOutsideBatch(paths) {
+  const keep = new Set();
+  const list = [...new Set(paths.filter(Boolean))];
+  for (let i = 0; i < list.length; i += 30) {   // Firestore `in` allows 30 values
+    const snap = await db.collection('avatars').where('storagePath', 'in', list.slice(i, i + 30)).get();
+    for (const d of snap.docs) if (d.data().seedBatch !== MARKER) keep.add(d.data().storagePath);
+  }
+  return keep;
+}
+
+// Plan for the Storage objects behind the batch's avatars docs: `del` = referenced only by the
+// batch, `keep` = also referenced by an avatars doc outside it. Read-only.
+async function planAvatarStorage() {
+  const snap = await db.collection('avatars').where('seedBatch', '==', MARKER).get();
+  const paths = [...new Set(snap.docs.map((d) => d.data().storagePath).filter(Boolean))];
+  const keep = await referencedOutsideBatch(paths);
+  return { del: paths.filter((p) => !keep.has(p)), keep: paths.filter((p) => keep.has(p)) };
+}
 
 async function deleteByMarker(collectionName) {
   let total = 0;
@@ -87,6 +109,17 @@ if (ONLY && !COLLECTIONS.includes(ONLY)) {
   process.exit(1);
 }
 for (const collectionName of targets) {
+  if (collectionName === 'avatars') {
+    const plan = await planAvatarStorage();
+    console.log(`${DRY_RUN ? '[dry-run] ' : ''}avatars storage: ${plan.del.length} object(s) only referenced by the batch, ${plan.keep.length} kept (referenced outside the batch)`);
+    if (DRY_RUN) {
+      for (const p of plan.del) console.log(`[dry-run]   would delete object ${p}`);
+      for (const p of plan.keep) console.log(`[dry-run]   keeps object ${p}`);
+    } else if (plan.del.length) {
+      const bucket = getStorage().bucket();
+      for (const p of plan.del) await bucket.file(p).delete({ ignoreNotFound: true });
+    }
+  }
   const count = await deleteByMarker(collectionName);
   console.log(`${DRY_RUN ? '[dry-run] would delete' : 'deleted'} ${collectionName}: ${count}`);
   grandTotal += count;

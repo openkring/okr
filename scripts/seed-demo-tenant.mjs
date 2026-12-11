@@ -22,6 +22,7 @@
 
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { avatarDoc } from './lib/avatar-doc.mjs';
 
 const TENANT = process.argv[2];
 if (TENANT !== 'okr') {
@@ -48,11 +49,11 @@ if (process.argv.includes('--avatars-only')) {
     .limit(100)
     .get();
   const entries = existingPersons.docs.map((doc, i) => ({
-    id: `person.${doc.id}`,
+    id: avatarDoc('person', doc.id, 'okr', doc.data().tenants).id,
     data: {
       storagePath: `avatars/demo-${i}.jpg`,
       isArchived: false,
-      tenants: ['okr'],
+      tenants: avatarDoc('person', doc.id, 'okr', doc.data().tenants).tenants,
       seedBatch: SEED_BATCH,
     },
   }));
@@ -222,11 +223,11 @@ const addressesPrep = prepare('addresses', addressesData);
 // read path: readModel<AvatarModel>(AvatarCollection, `${PersonModelName}.${personKey}`) in
 // libs/shared/ui/src/lib/avatar-user.ts) — an auto-generated id would never be found.
 const avatarsEntries = personsPrep.slice(0, 100).map((p, i) => ({
-  id: `person.${p.ref.id}`,
+  id: avatarDoc('person', p.ref.id, 'okr').id,
   data: {
     storagePath: `avatars/demo-${i}.jpg`,
     isArchived: false,
-    tenants: ['okr'],
+    tenants: avatarDoc('person', p.ref.id, 'okr').tenants,
     seedBatch: SEED_BATCH,
   },
 }));

@@ -21,6 +21,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { readFileSync } from 'node:fs';
+import { avatarDoc } from './lib/avatar-doc.mjs';
 
 const TENANT = 'bka';
 const PROFILES = {
@@ -83,10 +84,14 @@ if (P.shareOrgsFrom) {
       ops.push((b) => b.update(a.ref, { tenants: union(v.tenants, [TENANT]), collectedBy: v.collectedBy ?? v.tenants }));
       report.orgAddresses++;
     }
+    // the org avatar is the shared `org.<okey>` doc ['system'] — created only if missing, never overwritten.
+    // Source of the picture: the donor tenant's old tenant-prefixed doc.
+    const shared = avatarDoc('org', d.id, TENANT);
+    const sharedRef = db.collection('avatars').doc(shared.id);
+    const sharedSnap = await sharedRef.get();
     const av = await db.collection('avatars').doc(`${P.shareOrgsFrom}.org.${d.id}`).get();
-    const mine = await db.collection('avatars').doc(`${TENANT}.org.${d.id}`).get();
-    if (av.exists && !av.data().isArchived && !mine.exists) {
-      ops.push((b) => b.create(mine.ref, { tenants: [TENANT], storagePath: av.data().storagePath, isArchived: false }));
+    if (!sharedSnap.exists && av.exists && !av.data().isArchived) {
+      ops.push((b) => b.create(sharedRef, { tenants: shared.tenants, storagePath: av.data().storagePath, isArchived: false }));
       report.orgAvatars++;
     }
   }
@@ -184,19 +189,21 @@ for (const p of people) {
   add({ addressChannel: 'web', url: `${SITE}/${p.slug}` });
   if (p.birthday) { const [dd, mm, yyyy] = p.birthday.split('.'); add({ addressChannel: 'dob', addressUsage: 'home', dob: `${yyyy}${mm}${dd}` }); }
 
-  // avatar
-  const avDocs = await db.collection('avatars').where('__name__', 'in', [`${TENANT}.${parentKey}`, parentKey, `${SHARE}.${parentKey}`]).get();
-  const avById = new Map(avDocs.docs.map((d) => [d.id, d.data()]));
-  let storagePath = avById.get(`${TENANT}.${parentKey}`)?.storagePath ?? avById.get(parentKey)?.storagePath;
-  if (!storagePath && p.imgFile) {
-    storagePath = `tenant/${TENANT}/person/${key}/avatar/${Date.now()}.jpg`;
-    uploads.push({ file: p.imgFile, path: storagePath });
-    ops.push((b) => b.create(db.collection('avatars').doc(`${TENANT}.${parentKey}`), { tenants: [TENANT], storagePath, isArchived: false }));
+  // avatar — one doc `person.<key>` carrying the person's tenants (no per-tenant copies)
+  const av = avatarDoc('person', key, TENANT, union(existing?.tenants, tenants));
+  const avRef = db.collection('avatars').doc(av.id);
+  const avSnap = await avRef.get();
+  const storagePath = avSnap.exists ? avSnap.data().storagePath : undefined;
+  if (!avSnap.exists && p.imgFile) {
+    const path = `tenant/${TENANT}/person/${key}/avatar/${Date.now()}.jpg`;
+    uploads.push({ file: p.imgFile, path });
+    ops.push((b) => b.create(avRef, { tenants: av.tenants, storagePath: path, isArchived: false }));
     report.avatars++;
   } else if (!storagePath) report.noAvatar.push(name);
-  else if (p.imgFile) report.noAvatar.push(`${name} (keeps existing avatar)`);
-  if (shared && storagePath && !avById.has(`${SHARE}.${parentKey}`)) {
-    ops.push((b) => b.create(db.collection('avatars').doc(`${SHARE}.${parentKey}`), { tenants: [SHARE], storagePath, isArchived: false }));
+  else {
+    if (p.imgFile) report.noAvatar.push(`${name} (keeps existing avatar)`);
+    const have = avSnap.data().tenants ?? [];
+    if (av.tenants.some((t) => !have.includes(t))) ops.push((b) => b.update(avRef, { tenants: union(have, av.tenants) }));
   }
 
   // workrel
