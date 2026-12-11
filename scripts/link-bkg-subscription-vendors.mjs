@@ -21,7 +21,7 @@ const ORGS = {
   supertext: { name: 'Supertext AG', zip: '8005', taxId: 'CHE-112.927.973', notes: 'Hardturmstrasse 253, 8005 Zürich\nhttps://www.supertext.com' },
   tresorit: { name: 'Tresorit AG', zip: '8005', taxId: 'CHE-349.825.210', notes: 'Pfingstweidstrasse 60b, 8005 Zürich (Sitz laut Nutzungsbedingungen)\nhttps://tresorit.com' },
   dropbox: { name: 'Dropbox International Unlimited Company', zip: '', taxId: '', notes: 'Dublin, Irland — Vertragspartner für Kunden ausserhalb Nordamerikas\nhttps://www.dropbox.com' },
-  precht: { name: 'Precht Goat Academy', zip: '', taxId: '', notes: 'Rechtsträger nicht ermittelt (kein Impressum gefunden)\nhttps://goatacademy.org' },
+  precht: { key: 'jklT09HDBMKKTMujT5xH', name: 'Skillset Solutions FZ-LLC' }, // d/b/a The Prehn Institute, formerly Goat Academy (Dubai)
   parallels: { name: 'Parallels International GmbH', zip: '8200', taxId: '', notes: 'Schaffhausen — Vertragspartner laut EULA\nhttps://www.parallels.com' },
   etke: { name: 'Etke, Sociedade Unipessoal, LDA', zip: '', taxId: '', notes: 'Portugal — Betreiber von etke.cc (Matrix-Hosting)\nhttps://etke.cc' },
   hostpoint: { key: 'tm8ukduy5in1ctpcsmgv', name: 'Hostpoint AG' },
