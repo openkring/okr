@@ -856,7 +856,12 @@
       "accept_subtitle": "Tes propres règles pour cette page, par exemple ses propres places et son propre délai pour un cours.",
       "fixed_remove": "Retirer",
       "fixed_choice_open": "La personne choisit",
-      "fixed_choice_helper": "Avec une valeur, la question est réglée sur cette page et n’est pas affichée."
+      "fixed_choice_helper": "Avec une valeur, la question est réglée sur cette page et n’est pas affichée.",
+      "display_label": "Affichage",
+      "display_inline": "Sur la page",
+      "display_dialog": "Dans une fenêtre",
+      "display_helper": "Dans une fenêtre, le formulaire n'apparaît que lorsque quelqu'un touche un lien vers cette section, par exemple un bouton.",
+      "display_note": "Sur le site, ce formulaire s'ouvre dans une fenêtre. Ici, tu le vois sur la page."
     }
   },
   "hero": {
@@ -867,7 +872,8 @@
       "image": "Image",
       "overlay": "Texte",
       "layout": "Taille",
-      "style": "Style"
+      "style": "Style",
+      "side": "Colonne latérale"
     },
     "imgix": {
       "label": "Paramètres d'image supplémentaires",
@@ -991,6 +997,21 @@
       "button": {
         "forward": "Avancer"
       }
+    },
+    "side": {
+      "label": "Afficher à côté du texte",
+      "none": "Rien",
+      "facts": "Profil court (indications)",
+      "image": "Image",
+      "helper": "Soit des indications, soit une image, jamais les deux."
+    },
+    "factsLabel": {
+      "label": "Titre des indications",
+      "placeholder": "p. ex. Profil court",
+      "helper": "N'est pas affiché, mais aide les personnes qui se font lire la page."
+    },
+    "sideImage": {
+      "empty": "Pas encore d'image"
     }
   },
   "icon": {
@@ -2402,7 +2423,8 @@
     },
     "text": {
       "label": "Texte",
-      "placeholder": "Une ou deux phrases"
+      "placeholder": "Une ou deux phrases",
+      "helper": "Gras : **texte**. Lien : [texte](https://…). Les lignes commençant par « - » forment une liste, par « 1. » une liste numérotée. Une ligne vide commence un nouveau paragraphe."
     },
     "icon": {
       "label": "Nom de l'icône",
@@ -2424,7 +2446,8 @@
       "tile": "Tuile",
       "icon": "Icône",
       "link": "Lien",
-      "image": "Image"
+      "image": "Image",
+      "facts": "Indications au bas de la tuile"
     },
     "color": {
       "label": "Couleur de la section",
@@ -2463,7 +2486,33 @@
     "collapse_url_label": "Lien de l'image",
     "collapse_alt_label": "Description de l'image",
     "collapse_open": "Tout afficher",
-    "collapse_close": "Afficher moins"
+    "collapse_close": "Afficher moins",
+    "layout_carousel": "Carrousel (faire glisser)",
+    "kicker": {
+      "label": "Ligne au-dessus du titre",
+      "placeholder": "p. ex. 1999 à 2014"
+    },
+    "itemSubtitle": {
+      "label": "Ligne sous le titre",
+      "placeholder": "p. ex. Fondateur et CEO"
+    },
+    "chips": {
+      "label": "Mots-clés",
+      "placeholder": "p. ex. Stratégie",
+      "helper": "Termes courts sous le texte. Valide chaque mot-clé avec la touche Entrée.",
+      "add": "Ajouter un mot-clé",
+      "remove": "Supprimer le mot-clé",
+      "full": "Il n'est pas possible d'ajouter d'autres mots-clés."
+    },
+    "wide": {
+      "label": "Sur toute la largeur",
+      "helper": "La tuile occupe toute la largeur."
+    },
+    "imageDark": {
+      "label": "Image pour le mode sombre",
+      "placeholder": "p. ex. tenant/societe/logo-clair.svg",
+      "helper": "S'affiche lorsque l'appareil est réglé sur sombre. Vide : l'image normale."
+    }
   },
   "timeline": {
     "label": "Frise chronologique",
@@ -2696,7 +2745,12 @@
     "locationKeys": "Choisis les lieux dans la liste.",
     "pinFields": "Choisis ce que montrent les épingles.",
     "mailRegistrations": "Un e-mail peut porter sur 20 événements au maximum.",
-    "timelineLink": "Un lien commence par / (une page de cette app) ou par https://."
+    "timelineLink": "Un lien commence par / (une page de cette app) ou par https://.",
+    "factsTooMany": "Il n'est pas possible d'avoir autant d'indications. Supprime-en quelques-unes.",
+    "factLabelRequired": "Saisis une désignation.",
+    "factValueRequired": "Saisis un contenu.",
+    "chipsTooMany": "Il n'est pas possible d'avoir autant de mots-clés. Supprime-en quelques-uns.",
+    "chipTooLong": "Ce mot-clé est trop long."
   },
   "advent": {
     "label": "Calendrier de l'Avent",
@@ -3460,5 +3514,26 @@
         "download": "Fichier"
       }
     }
+  },
+  "facts": {
+    "add": "Ajouter une indication",
+    "empty": "Pas encore d'indications",
+    "full": "Il n'est pas possible d'ajouter d'autres indications.",
+    "label": {
+      "label": "Désignation",
+      "placeholder": "p. ex. Siège"
+    },
+    "value": {
+      "label": "Contenu",
+      "placeholder": "p. ex. Zurich",
+      "helper": "Pour du gras, écris **texte**. Pour un lien, écris [texte](https://…)."
+    },
+    "emphasis": {
+      "label": "Afficher comme un grand chiffre",
+      "helper": "Pour un chiffre clé, comme le nombre de collaborateurs."
+    },
+    "moveUp": "Monter l'indication",
+    "moveDown": "Descendre l'indication",
+    "remove": "Supprimer l'indication"
   }
 }

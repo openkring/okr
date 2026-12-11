@@ -1,12 +1,17 @@
 import { each, enforce, omitWhen, staticSuite, test } from 'vest';
 
+import { NAME_LENGTH } from '@okr/shared-constants';
 import { HeroSection } from '@okr/shared-models';
 import { numberValidations, stringValidations } from '@okr/shared-util-core';
 
 import { baseSectionValidations } from './base-section.validations';
+import { factsValidations } from './facts.validations';
 import { isSectionCtaUrl } from './section-cta.util';
 import { HERO_FOCUSES, HERO_HEIGHTS, HERO_OVERLAY_DARKENING_MAX, HERO_OVERLAY_FONT_SIZES, HERO_OVERLAY_LABEL_LENGTH, HERO_OVERLAY_POSITIONS } from './hero.util';
 import { imageStyleValidations, optionalImageSlotValidations } from './image.validations';
+
+/** the heading (accessible name) of the facts side panel; the editor binds its maxLength to this constant */
+export const HERO_FACTS_LABEL_LENGTH = NAME_LENGTH;
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
@@ -16,6 +21,10 @@ export const heroSectionValidations = staticSuite((model: HeroSection) => {
   // logo / hero: ImageConfig — both single slots, both optional on older stored sections.
   optionalImageSlotValidations('logo', model.properties?.logo);
   optionalImageSlotValidations('hero', model.properties?.hero);
+  // the side panel (spec 1.214 §5.3): a facts list with its heading, or a picture
+  optionalImageSlotValidations('sideImage', model.properties?.sideImage);
+  stringValidations('factsLabel', model.properties?.factsLabel ?? '', HERO_FACTS_LABEL_LENGTH);
+  factsValidations(model.properties?.facts);
 
   // imageStyle: ImageStyle
   omitWhen(!model.properties?.imageStyle, () => {

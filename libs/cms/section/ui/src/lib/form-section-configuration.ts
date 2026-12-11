@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, linkedSignal, model, output } from '@angular/core';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
-import { BaseType, FormSectionConfig, ImplicitField } from '@okr/shared-models';
+import { BaseType, FORM_SECTION_DISPLAYS, FormSectionConfig, FormSectionDisplay, ImplicitField } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, ErrorNote, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { HelperVisibility } from '@okr/shared-util-angular';
@@ -132,6 +132,14 @@ interface FixedRow {
               <okr-error-note [errors]="errorsFor('emailAddresses')" />
             </ion-col>
             <ion-col size="12" size-md="6">
+              <okr-string-select [i18n]="displayI18n()" [selectedString]="display()" (selectedStringChange)="onDisplayChange($event)"
+                [stringList]="displays" [labels]="displayLabels()" [readOnly]="isReadOnly()" />
+              <okr-error-note [errors]="errorsFor('display')" />
+              @if (display() === 'dialog') {
+                <ion-item lines="none"><ion-note>{{ i18n().form_cfg_display_note() }}</ion-note></ion-item>
+              }
+            </ion-col>
+            <ion-col size="12" size-md="6">
               <okr-checkbox [i18n]="captchaI18n()" [checked]="showCaptcha()" (checkedChange)="onFieldChange('showCaptcha', $event)"
                 [showHelper]="true" [readOnly]="isReadOnly()" />
             </ion-col>
@@ -255,6 +263,10 @@ export class FormSectionConfiguration {
     const key = this.responsibilityKey();
     return key ? (this.responsibilities().find((r) => r.okey === key)?.name || key) : '';
   });
+  /** absent = inline */
+  protected readonly display = computed<FormSectionDisplay>(() => this.formData().display ?? 'inline');
+  protected readonly displays: string[] = [...FORM_SECTION_DISPLAYS];
+  protected readonly displayLabels = computed(() => [this.i18n().form_cfg_display_inline(), this.i18n().form_cfg_display_dialog()]);
   protected readonly showCaptcha = computed(() => this.formData().showCaptcha === true);
   protected readonly encryptFileUpload = computed(() => this.formData().encryptFileUpload === true);
 
@@ -356,6 +368,9 @@ export class FormSectionConfiguration {
   protected readonly formI18nSelect = computed<StringSelectI18n>(() => ({
     name: 'formKey', label: this.i18n().form_cfg_form(), helper: this.i18n().form_cfg_form_helper(),
   }));
+  protected readonly displayI18n = computed<StringSelectI18n>(() => ({
+    name: 'display', label: this.i18n().form_cfg_display_label(), helper: this.i18n().form_cfg_display_helper(),
+  }));
   protected readonly emailsI18n = computed<TextInputI18n>(() => ({
     name: 'emailAddresses', label: this.i18n().form_cfg_emails(), placeholder: this.i18n().form_cfg_emails_ph(), helper: this.i18n().form_cfg_emails_helper(),
   }));
@@ -373,6 +388,12 @@ export class FormSectionConfiguration {
   protected onFormChange(formKey: string): void {
     if (formKey === this.formKey()) return;   // echo
     this.formData.update((vm) => ({ ...vm, formKey, implicitValues: {}, fixedValues: {} }));
+  }
+
+  /** inline is the default: choosing it removes the key, so an unchanged section stays unchanged */
+  protected onDisplayChange(value: string): void {
+    if (this.isReadOnly() || !(FORM_SECTION_DISPLAYS as readonly string[]).includes(value) || value === this.display()) return;
+    this.formData.update(({ display: _removed, ...rest }) => (value === 'dialog' ? { ...rest, display: 'dialog' as const } : rest));   // eslint-disable-line @typescript-eslint/no-unused-vars
   }
 
   protected onFieldChange(name: 'showCaptcha' | 'encryptFileUpload', value: boolean): void {

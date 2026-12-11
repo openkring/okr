@@ -4,14 +4,18 @@ import {
   IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonIcon, IonRow, IonSelect, IonSelectOption
 } from '@ionic/angular';
 
-import { TILE_IMAGE_FITS, TILE_TONES, TileImageFit, TileItem, TileTone, TileVariant } from '@okr/shared-models';
-import { ErrorNote, IconInput, ImageUrlInput, ImageUrlInputI18n, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
+import { SectionFact, TILE_IMAGE_FITS, TILE_TONES, TileImageFit, TileItem, TileTone, TileVariant } from '@okr/shared-models';
+import { Checkbox, CheckboxI18n, ErrorNote, IconInput, ImageUrlInput, ImageUrlInputI18n, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 import {
-  SectionI18n, TILE_COLOR_LENGTH, TILE_IMAGE_URL_LENGTH, TILE_LINK_LABEL_LENGTH, TILE_TEXT_LENGTH, TILE_TITLE_LENGTH, TILE_URL_LENGTH, TILE_VALUE_LENGTH, tileValidations
+  getFieldAndItemErrors, SectionI18n, TILE_COLOR_LENGTH, TILE_IMAGE_URL_LENGTH, TILE_KICKER_LENGTH, TILE_LINK_LABEL_LENGTH, TILE_SUBTITLE_LENGTH, TILE_TEXT_LENGTH,
+  TILE_TITLE_LENGTH, TILE_URL_LENGTH, TILE_VALUE_LENGTH, tileValidations
 } from '@okr/cms-section-util';
+
+import { ChipsEditor } from './chips-editor';
+import { FactsEditor } from './facts-editor';
 
 /**
  * The fields of one tile, grouped the way the tile is drawn: the tile itself (title and text, or value
@@ -23,7 +27,7 @@ import {
   selector: 'okr-tile-form',
   standalone: true,
   imports: [
-    TextInput, TextareaInput, IconInput, ImageUrlInput, ErrorNote, SvgIconPipe,
+    TextInput, TextareaInput, IconInput, ImageUrlInput, ErrorNote, Checkbox, SvgIconPipe, FactsEditor, ChipsEditor,
     IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonGrid, IonRow, IonCol, IonSelect, IonSelectOption, IonIcon,
   ],
   styles: [`
@@ -65,14 +69,28 @@ import {
                   </ion-col>
                 } @else {
                   <ion-col size="12">
+                    <okr-text-input [i18n]="kickerI18n()" [value]="kicker()" (valueChange)="onFieldChange('kicker', $event)"
+                                    [maxLength]="kickerLength" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="kickerErrors()" />
+                  </ion-col>
+                  <ion-col size="12">
                     <okr-text-input [i18n]="itemTitleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
                                     [autofocus]="true" [maxLength]="titleLength" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="titleErrors()" />
                   </ion-col>
                   <ion-col size="12">
+                    <okr-text-input [i18n]="itemSubtitleI18n()" [value]="subtitle()" (valueChange)="onFieldChange('subtitle', $event)"
+                                    [maxLength]="subtitleLength" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="subtitleErrors()" />
+                  </ion-col>
+                  <ion-col size="12">
                     <okr-textarea-input [i18n]="textI18n()" [value]="text()" (valueChange)="onFieldChange('text', $event)"
-                                        [maxLength]="textLength" [readOnly]="isReadOnly()" />
+                                        [maxLength]="textLength" [showHelper]="true" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="textErrors()" />
+                  </ion-col>
+                  <ion-col size="12">
+                    <okr-checkbox [i18n]="wideI18n()" [checked]="wide()" (checkedChange)="onWideChange($event)"
+                                  [showHelper]="true" [readOnly]="isReadOnly()" />
                   </ion-col>
                 }
               </ion-row>
@@ -123,6 +141,11 @@ import {
                                          [maxLength]="imageUrlLength" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="imageUrlErrors()" />
                   </ion-col>
+                  <ion-col size="12" size-md="8">
+                    <okr-image-url-input [i18n]="imageUrlDarkI18n()" [value]="imageUrlDark()" (valueChange)="onFieldChange('imageUrlDark', $event)"
+                                         [maxLength]="imageUrlLength" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="imageUrlDarkErrors()" />
+                  </ion-col>
                   <ion-col size="12" size-md="4">
                     <ion-select [label]="i18n().tiles_imageFit_label()" labelPlacement="stacked" interface="popover"
                                 [value]="imageFit()" [disabled]="isReadOnly()" (ionChange)="onFieldChange('imageFit', $event.detail.value)">
@@ -165,6 +188,22 @@ import {
             </ion-card-content>
           </ion-card>
         }
+
+        @if (variant() !== 'stat') {
+          <ion-card>
+            <ion-card-header>
+              <ion-card-title>{{ i18n().tiles_group_facts() }}</ion-card-title>
+            </ion-card-header>
+            <ion-card-content class="ion-no-padding">
+              <okr-facts-editor [facts]="facts()" (factsChange)="onFactsChange($event)"
+                                [readOnly]="isReadOnly()" [i18n]="i18n()" [errors]="allErrors()" />
+            </ion-card-content>
+          </ion-card>
+
+          <!-- guarded, always last (building-forms rule 7) -->
+          <okr-section-chips-editor [chips]="chips()" (chipsChange)="onChipsChange($event)"
+                                    [readOnly]="isReadOnly()" [i18n]="i18n()" [errors]="chipsErrors()" />
+        }
       </form>
     }
   `,
@@ -196,6 +235,8 @@ export class TileForm {
   /** kept in step with the caps the Vest suite enforces on these fields */
   protected readonly valueLength = TILE_VALUE_LENGTH;
   protected readonly titleLength = TILE_TITLE_LENGTH;
+  protected readonly kickerLength = TILE_KICKER_LENGTH;
+  protected readonly subtitleLength = TILE_SUBTITLE_LENGTH;
   protected readonly textLength = TILE_TEXT_LENGTH;
   protected readonly linkLabelLength = TILE_LINK_LABEL_LENGTH;
   protected readonly colorLength = TILE_COLOR_LENGTH;
@@ -208,6 +249,12 @@ export class TileForm {
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected readonly value = computed(() => this.formData()?.value ?? '');
   protected readonly title = computed(() => this.formData()?.title ?? '');
+  protected readonly kicker = computed(() => this.formData()?.kicker ?? '');
+  protected readonly subtitle = computed(() => this.formData()?.subtitle ?? '');
+  protected readonly wide = computed(() => this.formData()?.wide === true);
+  protected readonly imageUrlDark = computed(() => this.formData()?.imageUrlDark ?? '');
+  protected readonly facts = computed(() => this.formData()?.facts ?? []);
+  protected readonly chips = computed(() => this.formData()?.chips ?? []);
   protected readonly text = computed(() => this.formData()?.text ?? '');
   protected readonly icon = computed(() => this.formData()?.icon ?? '');
   protected readonly tone = computed<TileTone>(() => this.formData()?.tone ?? 'primary');
@@ -226,6 +273,12 @@ export class TileForm {
   protected readonly colorErrors = computed(() => this.validationResult().getErrors('color'));
   protected readonly urlErrors = computed(() => this.validationResult().getErrors('url'));
   protected readonly imageUrlErrors = computed(() => this.validationResult().getErrors('imageUrl'));
+  protected readonly imageUrlDarkErrors = computed(() => this.validationResult().getErrors('imageUrlDark'));
+  protected readonly kickerErrors = computed(() => this.validationResult().getErrors('kicker'));
+  protected readonly subtitleErrors = computed(() => this.validationResult().getErrors('subtitle'));
+  /** all messages of the run, keyed by field: the facts editor reads `facts` and `facts[i].*` from it */
+  protected readonly allErrors = computed(() => this.validationResult().getErrors());
+  protected readonly chipsErrors = computed(() => getFieldAndItemErrors(this.allErrors(), 'chips'));
 
   // i18n
   protected readonly toneLabels = computed<Record<TileTone, string>>(() => ({
@@ -238,7 +291,11 @@ export class TileForm {
   protected readonly valueI18n = computed(() => this.textI18nOf('value', 'tiles_value_label', 'tiles_value_placeholder', 'tiles_value_helper'));
   protected readonly captionI18n = computed(() => this.textI18nOf('title', 'tiles_caption_label', 'tiles_caption_placeholder'));
   protected readonly itemTitleI18n = computed(() => this.textI18nOf('title', 'tiles_itemTitle_label', 'tiles_itemTitle_placeholder'));
-  protected readonly textI18n = computed(() => this.textI18nOf('text', 'tiles_text_label', 'tiles_text_placeholder'));
+  protected readonly textI18n = computed(() => this.textI18nOf('text', 'tiles_text_label', 'tiles_text_placeholder', 'tiles_text_helper'));
+  protected readonly kickerI18n = computed(() => this.textI18nOf('kicker', 'tiles_kicker_label', 'tiles_kicker_placeholder'));
+  protected readonly itemSubtitleI18n = computed(() => this.textI18nOf('subtitle', 'tiles_itemSubtitle_label', 'tiles_itemSubtitle_placeholder'));
+  protected readonly imageUrlDarkI18n = computed(() => this.textI18nOf('imageUrlDark', 'tiles_imageDark_label', 'tiles_imageDark_placeholder', 'tiles_imageDark_helper') as ImageUrlInputI18n);
+  protected readonly wideI18n = computed((): CheckboxI18n => ({ name: 'wide', label: this.i18n().tiles_wide_label(), helper: this.i18n().tiles_wide_helper() }));
   protected readonly iconI18n = computed(() => this.textI18nOf('icon', 'tiles_icon_label', 'tiles_icon_placeholder', 'tiles_icon_helper'));
   protected readonly linkLabelI18n = computed(() => this.textI18nOf('linkLabel', 'tiles_linkLabel_label', 'tiles_linkLabel_placeholder', 'tiles_linkLabel_helper'));
   protected readonly colorI18n = computed(() => this.textI18nOf('color', 'tiles_tileColor_label', 'tiles_tileColor_label', 'tiles_tileColor_helper'));
@@ -247,6 +304,23 @@ export class TileForm {
   private textI18nOf(name: string, label: keyof SectionI18n, placeholder: keyof SectionI18n, helper?: keyof SectionI18n): TextInputI18n {
     const i = this.i18n();
     return { name, label: i[label](), placeholder: i[placeholder](), helper: helper ? i[helper]() : '' };
+  }
+
+  /** an emptied list is removed, so the stored tile holds no empty `facts` */
+  protected onFactsChange(facts: SectionFact[]): void {
+    this.dirty.emit(true);
+    this.formData.update(({ facts: _removed, ...rest }) => (facts.length > 0 ? { ...rest, facts } : rest));   // eslint-disable-line @typescript-eslint/no-unused-vars
+  }
+
+  protected onChipsChange(chips: string[]): void {
+    this.dirty.emit(true);
+    this.formData.update(({ chips: _removed, ...rest }) => (chips.length > 0 ? { ...rest, chips } : rest));   // eslint-disable-line @typescript-eslint/no-unused-vars
+  }
+
+  /** off removes the key (absent = off), like the other switches of a section */
+  protected onWideChange(wide: boolean): void {
+    this.dirty.emit(true);
+    this.formData.update(({ wide: _removed, ...rest }) => (wide ? { ...rest, wide: true } : rest));   // eslint-disable-line @typescript-eslint/no-unused-vars
   }
 
   protected onFieldChange(fieldName: keyof TileItem, fieldValue: string): void {

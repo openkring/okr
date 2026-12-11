@@ -68,3 +68,5 @@ export * from './lib/files-configuration';
 export * from './lib/linked-section-note';
 export * from './lib/timeline-widget';
 export * from './lib/timeline-editor-panel';
+export * from './lib/facts-editor';
+export * from './lib/chips-editor';

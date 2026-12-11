@@ -856,7 +856,12 @@
       "accept_subtitle": "Your own rules for this page, for example its own places and deadline for a course.",
       "fixed_remove": "Remove",
       "fixed_choice_open": "The person chooses",
-      "fixed_choice_helper": "With a value, the question is answered on this page and is not shown."
+      "fixed_choice_helper": "With a value, the question is answered on this page and is not shown.",
+      "display_label": "Display",
+      "display_inline": "On the page",
+      "display_dialog": "In a window",
+      "display_helper": "In a window, the form only appears when someone taps a link to this section, for example a button.",
+      "display_note": "On the website, this form opens as a window. Here you see it on the page."
     }
   },
   "hero": {
@@ -867,7 +872,8 @@
       "image": "Image",
       "overlay": "Text",
       "layout": "Size",
-      "style": "Style"
+      "style": "Style",
+      "side": "Side panel"
     },
     "imgix": {
       "label": "Extra image parameters",
@@ -991,6 +997,21 @@
       "button": {
         "forward": "Move forward"
       }
+    },
+    "side": {
+      "label": "Show beside the text",
+      "none": "Nothing",
+      "facts": "Short profile (details)",
+      "image": "Image",
+      "helper": "Either details or an image, never both."
+    },
+    "factsLabel": {
+      "label": "Heading of the details",
+      "placeholder": "e.g. Short profile",
+      "helper": "Not shown, but helps people who have the page read aloud."
+    },
+    "sideImage": {
+      "empty": "No image yet"
     }
   },
   "icon": {
@@ -2402,7 +2423,8 @@
     },
     "text": {
       "label": "Text",
-      "placeholder": "One or two sentences"
+      "placeholder": "One or two sentences",
+      "helper": "Bold: **text**. Link: [text](https://…). Lines starting with “- ” become a list, with “1. ” a numbered list. A blank line starts a new paragraph."
     },
     "icon": {
       "label": "Icon name",
@@ -2424,7 +2446,8 @@
       "tile": "Tile",
       "icon": "Icon",
       "link": "Link",
-      "image": "Image"
+      "image": "Image",
+      "facts": "Details at the foot of the tile"
     },
     "color": {
       "label": "Section colour",
@@ -2463,7 +2486,33 @@
     "collapse_url_label": "Link of the picture",
     "collapse_alt_label": "Description of the picture",
     "collapse_open": "Show all",
-    "collapse_close": "Show less"
+    "collapse_close": "Show less",
+    "layout_carousel": "Carousel (swipe sideways)",
+    "kicker": {
+      "label": "Line above the title",
+      "placeholder": "e.g. 1999 to 2014"
+    },
+    "itemSubtitle": {
+      "label": "Line below the title",
+      "placeholder": "e.g. Founder and CEO"
+    },
+    "chips": {
+      "label": "Keywords",
+      "placeholder": "e.g. Strategy",
+      "helper": "Short terms below the text. Confirm each keyword with the Enter key.",
+      "add": "Add keyword",
+      "remove": "Remove keyword",
+      "full": "No more keywords can be added."
+    },
+    "wide": {
+      "label": "Across the whole row",
+      "helper": "The tile takes up the full width."
+    },
+    "imageDark": {
+      "label": "Image for dark mode",
+      "placeholder": "e.g. tenant/company/logo-light.svg",
+      "helper": "Shown when the device is set to dark. Empty: the normal image."
+    }
   },
   "timeline": {
     "label": "Timeline",
@@ -2696,7 +2745,12 @@
     "locationKeys": "Choose the places from the list.",
     "pinFields": "Choose what the pins show.",
     "mailRegistrations": "An email can ask about at most 20 events.",
-    "timelineLink": "A link starts with / (a page of this app) or with https://."
+    "timelineLink": "A link starts with / (a page of this app) or with https://.",
+    "factsTooMany": "That many details are not possible. Remove some.",
+    "factLabelRequired": "Enter a name.",
+    "factValueRequired": "Enter some content.",
+    "chipsTooMany": "That many keywords are not possible. Remove some.",
+    "chipTooLong": "This keyword is too long."
   },
   "advent": {
     "label": "Advent calendar",
@@ -3460,5 +3514,26 @@
         "download": "File"
       }
     }
+  },
+  "facts": {
+    "add": "Add detail",
+    "empty": "No details yet",
+    "full": "No more details can be added.",
+    "label": {
+      "label": "Name",
+      "placeholder": "e.g. Headquarters"
+    },
+    "value": {
+      "label": "Content",
+      "placeholder": "e.g. Zurich",
+      "helper": "Write bold like this: **text**. Add a link like this: [text](https://…)."
+    },
+    "emphasis": {
+      "label": "Show as a large figure",
+      "helper": "For a key figure such as the number of employees."
+    },
+    "moveUp": "Move detail up",
+    "moveDown": "Move detail down",
+    "remove": "Remove detail"
   }
 }

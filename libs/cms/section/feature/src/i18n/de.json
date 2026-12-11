@@ -856,7 +856,12 @@
       "accept_subtitle": "Eigene Regeln für diese Seite, zum Beispiel eigene Plätze und eine eigene Frist für einen Kurs.",
       "fixed_remove": "Entfernen",
       "fixed_choice_open": "Die Person wählt",
-      "fixed_choice_helper": "Mit einem Wert ist die Frage auf dieser Seite beantwortet und wird nicht angezeigt."
+      "fixed_choice_helper": "Mit einem Wert ist die Frage auf dieser Seite beantwortet und wird nicht angezeigt.",
+      "display_label": "Anzeige",
+      "display_inline": "Auf der Seite",
+      "display_dialog": "In einem Fenster",
+      "display_helper": "Im Fenster erscheint das Formular erst, wenn jemand auf einen Link zu diesem Abschnitt tippt, zum Beispiel auf einen Knopf.",
+      "display_note": "Auf der Website öffnet sich dieses Formular als Fenster. Hier siehst du es auf der Seite."
     }
   },
   "hero": {
@@ -867,7 +872,8 @@
       "image": "Bild",
       "overlay": "Text",
       "layout": "Grösse",
-      "style": "Stil"
+      "style": "Stil",
+      "side": "Seitenleiste"
     },
     "imgix": {
       "label": "Weitere Bildparameter",
@@ -991,6 +997,21 @@
       "button": {
         "forward": "Nach vorne schieben"
       }
+    },
+    "side": {
+      "label": "Neben dem Text zeigen",
+      "none": "Nichts",
+      "facts": "Kurzprofil (Angaben)",
+      "image": "Bild",
+      "helper": "Entweder Angaben oder ein Bild, nie beides."
+    },
+    "factsLabel": {
+      "label": "Überschrift der Angaben",
+      "placeholder": "z.B. Kurzprofil",
+      "helper": "Wird nicht angezeigt, hilft aber Menschen, die sich die Seite vorlesen lassen."
+    },
+    "sideImage": {
+      "empty": "Noch kein Bild"
     }
   },
   "icon": {
@@ -2402,7 +2423,8 @@
     },
     "text": {
       "label": "Text",
-      "placeholder": "Ein bis zwei Sätze"
+      "placeholder": "Ein bis zwei Sätze",
+      "helper": "Fett: **Text**. Link: [Text](https://…). Zeilen mit «- » werden zur Liste, mit «1. » zur nummerierten Liste. Eine Leerzeile beginnt einen neuen Absatz."
     },
     "icon": {
       "label": "Icon-Name",
@@ -2424,7 +2446,8 @@
       "tile": "Kachel",
       "icon": "Icon",
       "link": "Link",
-      "image": "Bild"
+      "image": "Bild",
+      "facts": "Angaben am Fuss der Kachel"
     },
     "color": {
       "label": "Farbe der Sektion",
@@ -2463,7 +2486,33 @@
     "collapse_url_label": "Link des Bildes",
     "collapse_alt_label": "Beschreibung des Bildes",
     "collapse_open": "Alle anzeigen",
-    "collapse_close": "Weniger anzeigen"
+    "collapse_close": "Weniger anzeigen",
+    "layout_carousel": "Karussell (seitlich wischen)",
+    "kicker": {
+      "label": "Zeile über dem Titel",
+      "placeholder": "z.B. 1999 bis 2014"
+    },
+    "itemSubtitle": {
+      "label": "Zeile unter dem Titel",
+      "placeholder": "z.B. Gründer und CEO"
+    },
+    "chips": {
+      "label": "Stichworte",
+      "placeholder": "z.B. Strategie",
+      "helper": "Kurze Begriffe unter dem Text. Bestätige jedes Stichwort mit der Eingabetaste.",
+      "add": "Stichwort hinzufügen",
+      "remove": "Stichwort entfernen",
+      "full": "Mehr Stichworte sind nicht möglich."
+    },
+    "wide": {
+      "label": "Über die ganze Zeile",
+      "helper": "Die Kachel nimmt die volle Breite ein."
+    },
+    "imageDark": {
+      "label": "Bild für den dunklen Modus",
+      "placeholder": "z.B. tenant/firma/logo-hell.svg",
+      "helper": "Wird gezeigt, wenn das Gerät auf dunkel eingestellt ist. Leer: das normale Bild."
+    }
   },
   "timeline": {
     "label": "Zeitstrahl",
@@ -2696,7 +2745,12 @@
     "locationKeys": "Wähle die Orte aus der Liste aus.",
     "pinFields": "Wähle aus, was die Stecknadeln zeigen.",
     "mailRegistrations": "Eine E-Mail kann nach höchstens 20 Anlässen fragen.",
-    "timelineLink": "Ein Link beginnt mit / (eine Seite dieser App) oder mit https://."
+    "timelineLink": "Ein Link beginnt mit / (eine Seite dieser App) oder mit https://.",
+    "factsTooMany": "Es sind nicht so viele Angaben möglich. Entferne einige.",
+    "factLabelRequired": "Gib eine Bezeichnung ein.",
+    "factValueRequired": "Gib einen Inhalt ein.",
+    "chipsTooMany": "Es sind nicht so viele Stichworte möglich. Entferne einige.",
+    "chipTooLong": "Dieses Stichwort ist zu lang."
   },
   "advent": {
     "label": "Adventskalender",
@@ -3460,5 +3514,26 @@
         "download": "Datei"
       }
     }
+  },
+  "facts": {
+    "add": "Angabe hinzufügen",
+    "empty": "Noch keine Angaben",
+    "full": "Mehr Angaben sind nicht möglich.",
+    "label": {
+      "label": "Bezeichnung",
+      "placeholder": "z.B. Sitz"
+    },
+    "value": {
+      "label": "Inhalt",
+      "placeholder": "z.B. Zürich",
+      "helper": "Fett schreibst du so: **Text**. Einen Link so: [Text](https://…)."
+    },
+    "emphasis": {
+      "label": "Als grosse Zahl zeigen",
+      "helper": "Für eine Kennzahl wie die Zahl der Mitarbeitenden."
+    },
+    "moveUp": "Angabe nach oben schieben",
+    "moveDown": "Angabe nach unten schieben",
+    "remove": "Angabe entfernen"
   }
 }

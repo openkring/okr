@@ -856,7 +856,12 @@
       "accept_subtitle": "Tus propias reglas para esta página, por ejemplo sus propias plazas y su propio plazo para un curso.",
       "fixed_remove": "Quitar",
       "fixed_choice_open": "La persona elige",
-      "fixed_choice_helper": "Con un valor, la pregunta queda respondida en esta página y no se muestra."
+      "fixed_choice_helper": "Con un valor, la pregunta queda respondida en esta página y no se muestra.",
+      "display_label": "Visualización",
+      "display_inline": "En la página",
+      "display_dialog": "En una ventana",
+      "display_helper": "En una ventana, el formulario solo aparece cuando alguien toca un enlace a esta sección, por ejemplo un botón.",
+      "display_note": "En el sitio web, este formulario se abre en una ventana. Aquí lo ves en la página."
     }
   },
   "hero": {
@@ -867,7 +872,8 @@
       "image": "Imagen",
       "overlay": "Texto",
       "layout": "Tamaño",
-      "style": "Estilo"
+      "style": "Estilo",
+      "side": "Panel lateral"
     },
     "imgix": {
       "label": "Parámetros de imagen adicionales",
@@ -991,6 +997,21 @@
       "button": {
         "forward": "Mover hacia delante"
       }
+    },
+    "side": {
+      "label": "Mostrar junto al texto",
+      "none": "Nada",
+      "facts": "Perfil breve (datos)",
+      "image": "Imagen",
+      "helper": "O datos o una imagen, nunca ambos."
+    },
+    "factsLabel": {
+      "label": "Título de los datos",
+      "placeholder": "p. ej. Perfil breve",
+      "helper": "No se muestra, pero ayuda a quienes se hacen leer la página."
+    },
+    "sideImage": {
+      "empty": "Todavía no hay imagen"
     }
   },
   "icon": {
@@ -2402,7 +2423,8 @@
     },
     "text": {
       "label": "Texto",
-      "placeholder": "Una o dos frases"
+      "placeholder": "Una o dos frases",
+      "helper": "Negrita: **texto**. Enlace: [texto](https://…). Las líneas que empiezan con «- » forman una lista, con «1. » una lista numerada. Una línea en blanco empieza un párrafo nuevo."
     },
     "icon": {
       "label": "Nombre del icono",
@@ -2424,7 +2446,8 @@
       "tile": "Mosaico",
       "icon": "Icono",
       "link": "Enlace",
-      "image": "Imagen"
+      "image": "Imagen",
+      "facts": "Datos al pie de la ficha"
     },
     "color": {
       "label": "Color de la sección",
@@ -2463,7 +2486,33 @@
     "collapse_url_label": "Enlace de la imagen",
     "collapse_alt_label": "Descripción de la imagen",
     "collapse_open": "Mostrar todo",
-    "collapse_close": "Mostrar menos"
+    "collapse_close": "Mostrar menos",
+    "layout_carousel": "Carrusel (deslizar de lado)",
+    "kicker": {
+      "label": "Línea sobre el título",
+      "placeholder": "p. ej. de 1999 a 2014"
+    },
+    "itemSubtitle": {
+      "label": "Línea bajo el título",
+      "placeholder": "p. ej. Fundador y CEO"
+    },
+    "chips": {
+      "label": "Palabras clave",
+      "placeholder": "p. ej. Estrategia",
+      "helper": "Términos cortos bajo el texto. Confirma cada palabra clave con la tecla Intro.",
+      "add": "Añadir palabra clave",
+      "remove": "Quitar palabra clave",
+      "full": "No se pueden añadir más palabras clave."
+    },
+    "wide": {
+      "label": "A lo ancho de toda la fila",
+      "helper": "La ficha ocupa todo el ancho."
+    },
+    "imageDark": {
+      "label": "Imagen para el modo oscuro",
+      "placeholder": "p. ej. tenant/empresa/logo-claro.svg",
+      "helper": "Se muestra cuando el dispositivo está en modo oscuro. Vacío: la imagen normal."
+    }
   },
   "timeline": {
     "label": "Línea de tiempo",
@@ -2696,7 +2745,12 @@
     "locationKeys": "Elige los lugares de la lista.",
     "pinFields": "Elige qué muestran los marcadores.",
     "mailRegistrations": "Un correo puede preguntar por 20 eventos como máximo.",
-    "timelineLink": "Un enlace empieza por / (una página de esta app) o por https://."
+    "timelineLink": "Un enlace empieza por / (una página de esta app) o por https://.",
+    "factsTooMany": "No caben tantos datos. Quita algunos.",
+    "factLabelRequired": "Introduce una denominación.",
+    "factValueRequired": "Introduce un contenido.",
+    "chipsTooMany": "No caben tantas palabras clave. Quita algunas.",
+    "chipTooLong": "Esta palabra clave es demasiado larga."
   },
   "advent": {
     "label": "Calendario de Adviento",
@@ -3460,5 +3514,26 @@
         "download": "Archivo"
       }
     }
+  },
+  "facts": {
+    "add": "Añadir un dato",
+    "empty": "Todavía no hay datos",
+    "full": "No se pueden añadir más datos.",
+    "label": {
+      "label": "Denominación",
+      "placeholder": "p. ej. Sede"
+    },
+    "value": {
+      "label": "Contenido",
+      "placeholder": "p. ej. Zúrich",
+      "helper": "El negrita se escribe así: **texto**. Un enlace, así: [texto](https://…)."
+    },
+    "emphasis": {
+      "label": "Mostrar como cifra grande",
+      "helper": "Para una cifra clave, como el número de empleados."
+    },
+    "moveUp": "Subir el dato",
+    "moveDown": "Bajar el dato",
+    "remove": "Quitar el dato"
   }
 }

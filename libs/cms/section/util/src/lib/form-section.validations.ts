@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { FormSection, ImplicitField } from '@okr/shared-models';
+import { FORM_SECTION_DISPLAYS, FormSection, ImplicitField } from '@okr/shared-models';
 import { coerceToPropertyType, isSectionOnlyImplicit, isSsnField, stringValidations } from '@okr/shared-util-core';
 import { FORM_MESSAGE_MAX_LENGTH, isStoreDateOrEmpty, MAX_RESPONSES_LIMIT } from '@okr/forms-util';
 
@@ -36,6 +36,13 @@ export const formSectionValidations = staticSuite((model: FormSection, implicitF
   const props = model.properties;
   const fields = Array.isArray(implicitFields) ? implicitFields : [];
   const values: Record<string, unknown> = props?.implicitValues ?? {};
+
+  // display is a selector: membership only, absent = inline (spec 1.214 §5.6)
+  omitWhen(props?.display === undefined, () => {
+    test('display', 'invalidValue', () => {
+      enforce((FORM_SECTION_DISPLAYS as readonly string[]).includes(props?.display as string)).isTruthy();
+    });
+  });
 
   // `formKey` is chosen from a list: no length cap (a selector value, see building-forms rule 1)
   stringValidations('formKey', props?.formKey, undefined, 0, true);

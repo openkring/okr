@@ -127,3 +127,16 @@ describe('registry', () => {
     expect(validateSection(model, { formImplicitFields: [implicit()] }).hasErrors('implicitValues.courseId')).toBe(true);
   });
 });
+
+describe('formSectionValidations display (1.214)', () => {
+  it('accepts inline, dialog and an absent display', () => {
+    expect(formSectionValidations(section({ display: 'dialog' }), []).hasErrors('display')).toBe(false);
+    expect(formSectionValidations(section({ display: 'inline' }), []).hasErrors('display')).toBe(false);
+    expect(formSectionValidations(section({}), []).hasErrors('display')).toBe(false);
+  });
+
+  it('flags a display that is neither', () => {
+    expect(formSectionValidations(section({ display: 'popup' as never }), []).hasErrors('display')).toBe(true);
+  });
+});
+

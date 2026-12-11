@@ -7,6 +7,6 @@ export function heroSlotImages(image: ImageConfig | undefined): ImageConfig[] {
 }
 
 /** The messages of an image slot (`hero.url`, `logo.altText` …), flattened for one error note under its list. */
-export function slotErrors(errors: SectionErrors | undefined, slot: 'hero' | 'logo'): string[] {
+export function slotErrors(errors: SectionErrors | undefined, slot: 'hero' | 'logo' | 'sideImage'): string[] {
   return Object.entries(errors ?? {}).filter(([key]) => key.startsWith(`${slot}.`)).flatMap(([, messages]) => messages);
 }

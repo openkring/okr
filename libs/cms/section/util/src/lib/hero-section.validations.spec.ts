@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_OVERLAY_DEFAULT, HERO_SECTION_SHAPE, HeroSection } from '@okr/shared-models';
 
-import { heroSectionValidations } from './hero-section.validations';
+import { HERO_FACTS_LABEL_LENGTH, heroSectionValidations } from './hero-section.validations';
 
 describe('heroSectionValidations', () => {
   it('does not flag a valid title', () => {
@@ -97,5 +97,31 @@ describe('heroSectionValidations image references (1.200)', () => {
     const r = heroSectionValidations(model);
     expect(r.hasErrors('hero.url')).toBe(false);
     expect(r.hasErrors('logo.url')).toBe(false);
+  });
+});
+
+describe('heroSectionValidations facts and side image (1.214)', () => {
+  const withProps = (props: Record<string, unknown>) =>
+    ({ ...HERO_SECTION_SHAPE, properties: { ...HERO_SECTION_SHAPE.properties, ...props } }) as unknown as HeroSection;
+  const facts = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `L${i}`, value: `V${i}` }));
+
+  it('accepts 12 facts and flags 13', () => {
+    expect(heroSectionValidations(withProps({ facts: facts(12) })).hasErrors('facts')).toBe(false);
+    expect(heroSectionValidations(withProps({ facts: facts(13) })).hasErrors('facts')).toBe(true);
+  });
+
+  it('requires label and value of each fact', () => {
+    const r = heroSectionValidations(withProps({ facts: [{ label: '', value: 'x' }, { label: 'y', value: '' }] }));
+    expect(r.hasErrors('facts[0].label')).toBe(true);
+    expect(r.hasErrors('facts[1].value')).toBe(true);
+  });
+
+  it('does not flag a hero without facts or side image', () => {
+    expect(heroSectionValidations({ ...HERO_SECTION_SHAPE }).hasErrors()).toBe(false);
+  });
+
+  it('caps the facts heading', () => {
+    expect(heroSectionValidations(withProps({ factsLabel: 'x'.repeat(HERO_FACTS_LABEL_LENGTH + 1) })).hasErrors('factsLabel')).toBe(true);
+    expect(heroSectionValidations(withProps({ factsLabel: 'Kurzprofil' })).hasErrors('factsLabel')).toBe(false);
   });
 });

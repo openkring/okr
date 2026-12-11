@@ -5,17 +5,20 @@ import {
 } from '@ionic/angular';
 
 import { Checkbox, CheckboxI18n, Color, ErrorNote, NumberInput, NumberInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { HERO_OVERLAY_DEFAULT, HeroConfig, HeroGradient, HeroOverlay, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, UserModel } from '@okr/shared-models';
+import { HERO_OVERLAY_DEFAULT, HeroConfig, HeroGradient, HeroOverlay, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, SectionFact, UserModel } from '@okr/shared-models';
 import { coerceBoolean, ImageAudience } from '@okr/shared-util-core';
 import {
   getErrorSegments, getFieldErrors, HERO_FOCUSES, HERO_SEGMENT_FIELDS, HERO_HEIGHTS, HERO_OVERLAY_DARKENING_MAX, HERO_OVERLAY_FONT_SIZES, HERO_OVERLAY_LABEL_LENGTH,
-  HERO_OVERLAY_POSITIONS, SectionErrors, SectionI18n
+  HERO_FACTS_LABEL_LENGTH, HERO_OVERLAY_POSITIONS, SectionErrors, SectionI18n
 } from '@okr/cms-section-util';
 
+import { FactsEditor } from './facts-editor';
 import { ImagesConfiguration } from './images-configuration';
 import { heroSlotImages, slotErrors } from './hero-image-slot';
 
-type Segment = 'image' | 'style' | 'overlay' | 'layout';
+type Segment = 'image' | 'style' | 'overlay' | 'layout' | 'side';
+/** what the «Seitenleiste» shows beside the text: derived from the stored fields, never stored itself (spec 1.214 §5.3) */
+type SideMode = 'none' | 'facts' | 'image';
 type HeightMode = 'default' | 'px' | (typeof HERO_HEIGHTS)[number];
 
 /** the pixel height a switch to «own value» starts from */
@@ -40,7 +43,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
   selector: 'okr-hero-config',
   standalone: true,
   imports: [
-    Checkbox, Color, ErrorNote, NumberInput, TextInput, ImagesConfiguration,
+    Checkbox, Color, ErrorNote, NumberInput, TextInput, FactsEditor, ImagesConfiguration,
     IonCard, IonCardHeader, IonCardTitle, IonCardSubtitle, IonCardContent, IonGrid, IonRow, IonCol, IonLabel, IonNote,
     IonSegment, IonSegmentButton, IonSelect, IonSelectOption
   ],
@@ -69,6 +72,11 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
                   </ion-segment-button>
                   <ion-segment-button value="style">
                     <ion-label>{{ i18n().hero_segment_style() }}@if (hasErrors('style')) {<span class="error-dot" role="img" [attr.aria-label]="i18n().segment_errors()"></span>}</ion-label>
+                  </ion-segment-button>
+                }
+                @if (!journalMode()) {
+                  <ion-segment-button value="side">
+                    <ion-label>{{ i18n().hero_segment_side() }}@if (hasErrors('side')) {<span class="error-dot" role="img" [attr.aria-label]="i18n().segment_errors()"></span>}</ion-label>
                   </ion-segment-button>
                 }
                 <ion-segment-button value="layout">
@@ -164,6 +172,46 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
                 </ion-col>
               </ion-row>
             }
+            @case ('side') {
+              <ion-row>
+                <ion-col size="12" size-md="6">
+                  <ion-select [label]="i18n().hero_side_label()" labelPlacement="stacked" interface="popover" [value]="sideMode()"
+                              [disabled]="isReadOnly()" (ionChange)="onSideModeChange($event.detail.value)">
+                    @for (m of sideModes; track m) {
+                      <ion-select-option [value]="m">{{ sideLabels()[m] }}</ion-select-option>
+                    }
+                  </ion-select>
+                </ion-col>
+                <ion-col size="12" size-md="6">
+                  <ion-note>{{ i18n().hero_side_helper() }}</ion-note>
+                </ion-col>
+              </ion-row>
+              @if (sideMode() === 'facts') {
+                <ion-row>
+                  <ion-col size="12">
+                    <okr-text-input [i18n]="factsLabelI18n()" [value]="factsLabel()" (valueChange)="onFactsLabelChange($event)"
+                                    [maxLength]="factsLabelLength" [readOnly]="isReadOnly()" [showHelper]="true" />
+                    <okr-error-note [errors]="errorsFor('factsLabel')" />
+                  </ion-col>
+                </ion-row>
+                <okr-facts-editor [facts]="facts()" (factsChange)="onFactsChange($event)"
+                                  [readOnly]="isReadOnly()" [i18n]="i18n()" [errors]="errors()" />
+              }
+              @if (sideMode() === 'image') {
+                <okr-images-config
+                  [audience]="audience()"
+                  [images]="sideImages()" (imagesChange)="onSideImagesChange($event)"
+                  [multiple]="false"
+                  [embedded]="true"
+                  [emptyText]="i18n().hero_sideImage_empty()"
+                  [storagePath]="storagePath()"
+                  [currentUser]="currentUser()"
+                  [readOnly]="isReadOnly()"
+                  [i18n]="i18n()"
+                />
+                <okr-error-note [errors]="sideImageErrors()" />
+              }
+            }
             @case ('layout') {
               <ion-row>
                 <ion-col size="12" size-md="6">
@@ -222,12 +270,15 @@ export class HeroConfiguration {
   protected readonly focuses = HERO_FOCUSES;
   protected readonly heightModes: HeightMode[] = ['default', ...HERO_HEIGHTS, 'px'];
   protected readonly labelLength = HERO_OVERLAY_LABEL_LENGTH;
+  /** kept in step with the cap the Vest suite enforces on the facts heading */
+  protected readonly factsLabelLength = HERO_FACTS_LABEL_LENGTH;
+  protected readonly sideModes: SideMode[] = ['none', 'facts', 'image'];
   protected readonly darkeningMax = HERO_OVERLAY_DARKENING_MAX;
 
   // until the user picks a segment, the card opens on the first one with errors (an invalid stored value is never
   // hidden behind a closed segment); a chosen segment that is not offered in this mode falls back the same way
   private readonly chosenSegment = signal<Segment | undefined>(undefined);
-  private readonly offeredSegments = computed<Segment[]>(() => this.journalMode() ? ['overlay', 'layout'] : ['image', 'style', 'layout']);
+  private readonly offeredSegments = computed<Segment[]>(() => this.journalMode() ? ['overlay', 'layout'] : ['image', 'style', 'side', 'layout']);
   protected readonly errorSegments = computed(() => getErrorSegments(this.errors(), HERO_SEGMENT_FIELDS, this.offeredSegments()));
   protected readonly segment = computed<Segment>(() => {
     const chosen = this.chosenSegment();
@@ -238,6 +289,17 @@ export class HeroConfiguration {
   // the form shows the defaults for an absent overlay; nothing is stored until the user changes a field
   protected readonly heroImages = computed(() => heroSlotImages(this.formData().hero));
   protected readonly heroImageErrors = computed(() => slotErrors(this.errors(), 'hero'));
+  // «Seitenleiste»: facts win when both are stored; with neither, the choice made in the select stays shown
+  protected readonly facts = computed<SectionFact[]>(() => this.formData().facts ?? []);
+  protected readonly factsLabel = computed(() => this.formData().factsLabel ?? '');
+  protected readonly sideImages = computed(() => heroSlotImages(this.formData().sideImage));
+  protected readonly sideImageErrors = computed(() => slotErrors(this.errors(), 'sideImage'));
+  private readonly chosenSide = signal<SideMode>('none');
+  protected readonly sideMode = computed<SideMode>(() => {
+    if (this.facts().length > 0) return 'facts';
+    if (this.sideImages().length > 0) return 'image';
+    return this.chosenSide();
+  });
   protected readonly overlay = computed<HeroOverlay>(() => this.formData().overlay ?? HERO_OVERLAY_DEFAULT);
   protected readonly focus = computed(() => this.formData().focus ?? 'center');
   // an absent gradient shows primary / secondary (what the website draws then); stored once a colour is picked
@@ -266,6 +328,12 @@ export class HeroConfiguration {
   protected readonly heightPxI18n = computed(() => ({
     name: 'heightPx', label: this.i18n().hero_heightPx_label(), placeholder: this.i18n().hero_heightPx_placeholder(), helper: this.i18n().hero_heightPx_helper(),
   } as NumberInputI18n));
+  protected readonly factsLabelI18n = computed(() => ({
+    name: 'factsLabel', label: this.i18n().hero_factsLabel_label(), placeholder: this.i18n().hero_factsLabel_placeholder(), helper: this.i18n().hero_factsLabel_helper(),
+  } as TextInputI18n));
+  protected readonly sideLabels = computed<Record<SideMode, string>>(() => ({
+    none: this.i18n().hero_side_none(), facts: this.i18n().hero_side_facts(), image: this.i18n().hero_side_image(),
+  }));
   protected readonly showI18n = computed(() => ({
     title: { name: 'showTitle', label: this.i18n().hero_show_title(), helper: '' } as CheckboxI18n,
     subtitle: { name: 'showSubtitle', label: this.i18n().hero_show_subtitle(), helper: '' } as CheckboxI18n,
@@ -292,12 +360,48 @@ export class HeroConfiguration {
 
   /************************************** actions *********************************************** */
   protected onSegmentChange(value: string | number | undefined): void {
-    if (value === 'image' || value === 'style' || value === 'overlay' || value === 'layout') this.chosenSegment.set(value);
+    if (value === 'image' || value === 'style' || value === 'overlay' || value === 'layout' || value === 'side') this.chosenSegment.set(value);
   }
 
   /** one image at most: a new upload replaces the cover, removing it leaves an empty image */
   protected onHeroImagesChange(images: ImageConfig[]): void {
     this.formData.update((config) => ({ ...config, hero: images[images.length - 1] ?? IMAGE_CONFIG_SHAPE }));
+  }
+
+  /** the side panel shows one thing: choosing one clears the other (the select only offers what is stored) */
+  protected onSideModeChange(mode: SideMode): void {
+    if (this.isReadOnly() || !this.sideModes.includes(mode)) return;
+    this.chosenSide.set(mode);
+    this.formData.update((config) => {
+      const next = { ...config };
+      if (mode !== 'facts') { delete next.facts; delete next.factsLabel; delete next.factsLabelI18n; }
+      if (mode !== 'image') delete next.sideImage;
+      return next;
+    });
+  }
+
+  /** an emptied list is removed, so the stored section holds no empty `facts` */
+  protected onFactsChange(facts: SectionFact[]): void {
+    this.formData.update((config) => {
+      const { facts: _removed, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars
+      return facts.length > 0 ? { ...rest, facts } : rest;
+    });
+  }
+
+  protected onFactsLabelChange(value: string): void {
+    this.formData.update((config) => {
+      const { factsLabel: _removed, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars
+      return value ? { ...rest, factsLabel: value } : rest;
+    });
+  }
+
+  /** one picture at most; removing it removes the key (an empty image would fail its own validation) */
+  protected onSideImagesChange(images: ImageConfig[]): void {
+    this.formData.update((config) => {
+      const { sideImage: _removed, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars
+      const image = images[images.length - 1];
+      return image ? { ...rest, sideImage: image } : rest;
+    });
   }
 
   protected onOverlayChange<K extends keyof HeroOverlay>(field: K, value: HeroOverlay[K]): void {

@@ -33,8 +33,12 @@ const HERO_IMAGE_PREFIX = 'hero.';
 const HERO_GRADIENT_PREFIX = 'gradient.';
 /** Marks the `logo.url`-style keys of a hero's logo slot. */
 const LOGO_IMAGE_PREFIX = 'logo.';
+/** Marks the `facts[0].label`-style keys of a hero's side panel (see factsValidations). */
+const FACTS_PREFIX = 'facts[';
+/** Marks the `sideImage.url`-style keys of a hero's side picture. */
+const SIDE_IMAGE_PREFIX = 'sideImage.';
 /** Inline fields that stand for every key starting with them. */
-const PREFIX_FIELDS = [IMAGES_PREFIX, IMPLICIT_VALUES_PREFIX, TILES_PREFIX, CTAS_PREFIX, PEOPLE_PREFIX, HERO_IMAGE_PREFIX, HERO_GRADIENT_PREFIX, LOGO_IMAGE_PREFIX];
+const PREFIX_FIELDS = [IMAGES_PREFIX, IMPLICIT_VALUES_PREFIX, TILES_PREFIX, CTAS_PREFIX, PEOPLE_PREFIX, HERO_IMAGE_PREFIX, HERO_GRADIENT_PREFIX, LOGO_IMAGE_PREFIX, FACTS_PREFIX, SIDE_IMAGE_PREFIX];
 
 /**
  * Field names the configuration components of a given section type render an inline
@@ -70,11 +74,11 @@ export function getInlineErrorFields(type: SectionType, showAdvanced = false): s
       fields.push('adventYear');
       break;
     case 'form':
-      fields.push('formKey', 'emailAddresses', IMPLICIT_VALUES_PREFIX, 'closesAt', 'maxResponses', 'closedMessage');
+      fields.push('formKey', 'display', 'emailAddresses', IMPLICIT_VALUES_PREFIX, 'closesAt', 'maxResponses', 'closedMessage');
       break;
     case 'hero':
       // the Hero card (image, imgix parameters, height, focus), the Logo card (image, width, border, radius), the Buttons
-      fields.push('ctas', CTAS_PREFIX, ...HERO_SEGMENT_FIELDS.image, ...HERO_SEGMENT_FIELDS.style, ...HERO_SEGMENT_FIELDS.layout,
+      fields.push('ctas', CTAS_PREFIX, ...HERO_SEGMENT_FIELDS.image, ...HERO_SEGMENT_FIELDS.style, ...HERO_SEGMENT_FIELDS.layout, ...HERO_SEGMENT_FIELDS.side,
         ...LOGO_SEGMENT_FIELDS.image, ...LOGO_SEGMENT_FIELDS.style);
       break;
     case 'iframe':
@@ -159,11 +163,13 @@ export const BUTTON_SEGMENT_FIELDS: SegmentErrorFields<'button' | 'icon' | 'acti
  * The hero card (spec 1.154, phase 2): the background image; its extra imgix parameters and the gradient colours of the
  * band without image (Stil); the journal's text overlay; height and focus.
  */
-export const HERO_SEGMENT_FIELDS: SegmentErrorFields<'image' | 'style' | 'overlay' | 'layout'> = {
+export const HERO_SEGMENT_FIELDS: SegmentErrorFields<'image' | 'style' | 'overlay' | 'layout' | 'side'> = {
   image: [HERO_IMAGE_PREFIX],
   style: ['imgIxParams', HERO_GRADIENT_PREFIX],
   overlay: ['overlay.'],
   layout: ['height', 'focus'],
+  /** the «Seitenleiste» (spec 1.214 §5.3): the facts list with its heading, or the side picture */
+  side: ['facts', FACTS_PREFIX, 'factsLabel', SIDE_IMAGE_PREFIX],
 };
 
 /** The hero's optional logo card: the logo image and the parts of the image style that act on it. */

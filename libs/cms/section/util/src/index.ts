@@ -18,6 +18,8 @@ export * from './lib/imagemap-section.validations';
 export * from './lib/imagemap.util';
 export * from './lib/imagemap-editor-i18n';
 export * from './lib/tile.validations';
+export * from './lib/facts.validations';
+export * from './lib/facts.util';
 export * from './lib/news-section.validations';
 export * from './lib/events-section.validations';
 export * from './lib/course-section.validations';
