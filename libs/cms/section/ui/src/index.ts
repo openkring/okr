@@ -67,3 +67,4 @@ export * from './lib/table-panel';
 export * from './lib/files-configuration';
 export * from './lib/linked-section-note';
 export * from './lib/timeline-widget';
+export * from './lib/timeline-editor-panel';

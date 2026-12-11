@@ -2475,6 +2475,135 @@
     "vertical": {
       "label": "Vertikal darstellen",
       "helper": "Statt horizontal (Standard) liegen die Ereignisse untereinander — passend für lange Chronologien."
+    },
+    "editor": {
+      "title": {
+        "new": "Neuer Zeitstrahl",
+        "edit": "Zeitstrahl bearbeiten"
+      },
+      "add": "Eintrag hinzufügen",
+      "delete": "Löschen",
+      "hide": "Ausblenden",
+      "show": "Wieder zeigen",
+      "frame": "Aktionen für {name}",
+      "back": "Zurück zur Sektion",
+      "entry": {
+        "heading": "Eintrag",
+        "date": {
+          "label": "Datum",
+          "helper": "Der Eintrag steht im Zeitstrahl an diesem Datum."
+        },
+        "title": {
+          "label": "Titel"
+        },
+        "subtitle": {
+          "label": "Untertitel"
+        },
+        "text": {
+          "label": "Text"
+        },
+        "image": {
+          "label": "Bild",
+          "empty": "Noch kein Bild"
+        },
+        "imageAlt": {
+          "label": "Bildbeschreibung",
+          "helper": "Sagt Menschen, die das Bild nicht sehen, was darauf ist."
+        }
+      },
+      "link": {
+        "label": "Link",
+        "placeholder": "/seite oder https://…",
+        "helper": "Eine Seite der App (beginnt mit /) oder eine Webadresse mit https://. Leer lassen, wenn nichts verlinkt sein soll."
+      },
+      "event": {
+        "heading": "Termin",
+        "hint": "Titel und Datum kommen aus dem Kalender. Du änderst sie dort.",
+        "hidden": "Ausgeblendet: im Zeitstrahl sieht man diesen Termin nicht.",
+        "useUrl": "Link des Termins übernehmen"
+      },
+      "source": {
+        "title": "Quelle",
+        "label": "Woher die Einträge kommen",
+        "calendar": "Kalender",
+        "entries": "Eigene Einträge"
+      },
+      "calendar": {
+        "select": "Kalender wählen"
+      },
+      "hiddenCount": "{count} ausgeblendet",
+      "showAll": "Alle wieder zeigen",
+      "look": {
+        "title": "Aussehen",
+        "label": "Wie der Zeitstrahl aussieht",
+        "a": "Versetzt",
+        "b": "Schräg",
+        "c": "Karten waagrecht",
+        "d": "Karten senkrecht"
+      },
+      "direction": {
+        "label": "Richtung",
+        "horizontal": "Waagrecht",
+        "vertical": "Senkrecht"
+      },
+      "spacing": {
+        "label": "Abstände",
+        "proportional": "Nach Datum",
+        "even": "Gleichmässig"
+      },
+      "labels": {
+        "label": "Beschriftung",
+        "row": "In einer Reihe",
+        "stagger": "Versetzt",
+        "angled": "Schräg"
+      },
+      "font": {
+        "title": "Schrift"
+      },
+      "dateFormat": {
+        "label": "Datumsformat",
+        "dayMonth": "Tag und Monat",
+        "dayMonthYear": "Tag, Monat und Jahr",
+        "monthYear": "Monat und Jahr",
+        "year": "Nur das Jahr"
+      },
+      "dateStyle": {
+        "label": "Datum"
+      },
+      "titleStyle": {
+        "label": "Titel"
+      },
+      "size": {
+        "label": "Grösse"
+      },
+      "color": {
+        "label": "Farbe",
+        "primary": "Hauptfarbe",
+        "secondary": "Zweite Farbe",
+        "tertiary": "Dritte Farbe",
+        "success": "Grün",
+        "warning": "Gelb",
+        "danger": "Rot",
+        "dark": "Dunkel",
+        "medium": "Grau"
+      },
+      "axis": {
+        "title": "Achse"
+      },
+      "yearTicks": {
+        "label": "Jahresmarken",
+        "helper": "Eine Marke pro Jahr auf der Linie. Nur bei Abständen nach Datum."
+      },
+      "axisColor": {
+        "label": "Linienfarbe"
+      },
+      "loading": "Die Termine werden geladen …",
+      "save": {
+        "running": "Der Zeitstrahl wird gespeichert …",
+        "failed": "Speichern hat nicht geklappt. Deine Änderungen sind noch da.",
+        "trial": "Testansicht: es wurde nichts gespeichert.",
+        "empty": "Im Kalender wurden keine Termine gefunden. Damit ausgeblendete und verlinkte Termine nicht verloren gehen, wurde nichts gespeichert."
+      }
     }
   },
   "album_style": {

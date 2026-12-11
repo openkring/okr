@@ -2475,6 +2475,135 @@
     "vertical": {
       "label": "Mostrar en vertical",
       "helper": "En lugar de horizontal (predeterminado), los eventos se apilan: adecuado para cronologías largas."
+    },
+    "editor": {
+      "title": {
+        "new": "Nueva línea de tiempo",
+        "edit": "Editar la línea de tiempo"
+      },
+      "add": "Añadir entrada",
+      "delete": "Eliminar",
+      "hide": "Ocultar",
+      "show": "Volver a mostrar",
+      "frame": "Acciones para {name}",
+      "back": "Volver a la sección",
+      "entry": {
+        "heading": "Entrada",
+        "date": {
+          "label": "Fecha",
+          "helper": "La entrada aparece en la línea de tiempo en esta fecha."
+        },
+        "title": {
+          "label": "Título"
+        },
+        "subtitle": {
+          "label": "Subtítulo"
+        },
+        "text": {
+          "label": "Texto"
+        },
+        "image": {
+          "label": "Imagen",
+          "empty": "Todavía no hay imagen"
+        },
+        "imageAlt": {
+          "label": "Descripción de la imagen",
+          "helper": "Explica a quienes no pueden ver la imagen lo que muestra."
+        }
+      },
+      "link": {
+        "label": "Enlace",
+        "placeholder": "/pagina o https://…",
+        "helper": "Una página de la app (empieza por /) o una dirección web con https://. Déjalo vacío si no quieres enlazar nada."
+      },
+      "event": {
+        "heading": "Evento",
+        "hint": "El título y la fecha vienen del calendario. Los cambias allí.",
+        "hidden": "Oculto: este evento no se ve en la línea de tiempo.",
+        "useUrl": "Usar el enlace del evento"
+      },
+      "source": {
+        "title": "Origen",
+        "label": "De dónde vienen las entradas",
+        "calendar": "Calendario",
+        "entries": "Entradas propias"
+      },
+      "calendar": {
+        "select": "Elegir un calendario"
+      },
+      "hiddenCount": "{count} oculto(s)",
+      "showAll": "Volver a mostrar todo",
+      "look": {
+        "title": "Aspecto",
+        "label": "Cómo se ve la línea de tiempo",
+        "a": "Escalonado",
+        "b": "Inclinado",
+        "c": "Tarjetas en horizontal",
+        "d": "Tarjetas en vertical"
+      },
+      "direction": {
+        "label": "Dirección",
+        "horizontal": "Horizontal",
+        "vertical": "Vertical"
+      },
+      "spacing": {
+        "label": "Espaciado",
+        "proportional": "Según la fecha",
+        "even": "Uniforme"
+      },
+      "labels": {
+        "label": "Etiquetas",
+        "row": "En una fila",
+        "stagger": "Escalonado",
+        "angled": "Inclinado"
+      },
+      "font": {
+        "title": "Texto"
+      },
+      "dateFormat": {
+        "label": "Formato de fecha",
+        "dayMonth": "Día y mes",
+        "dayMonthYear": "Día, mes y año",
+        "monthYear": "Mes y año",
+        "year": "Solo el año"
+      },
+      "dateStyle": {
+        "label": "Fecha"
+      },
+      "titleStyle": {
+        "label": "Título"
+      },
+      "size": {
+        "label": "Tamaño"
+      },
+      "color": {
+        "label": "Color",
+        "primary": "Color principal",
+        "secondary": "Segundo color",
+        "tertiary": "Tercer color",
+        "success": "Verde",
+        "warning": "Amarillo",
+        "danger": "Rojo",
+        "dark": "Oscuro",
+        "medium": "Gris"
+      },
+      "axis": {
+        "title": "Eje"
+      },
+      "yearTicks": {
+        "label": "Marcas de año",
+        "helper": "Una marca por año en la línea. Solo con espaciado según la fecha."
+      },
+      "axisColor": {
+        "label": "Color de la línea"
+      },
+      "loading": "Cargando los eventos …",
+      "save": {
+        "running": "Guardando la línea de tiempo …",
+        "failed": "No se ha podido guardar. Tus cambios siguen aquí.",
+        "trial": "Vista de prueba: no se ha guardado nada.",
+        "empty": "No se encontraron eventos en el calendario. Para no perder los eventos ocultos y enlazados, no se ha guardado nada."
+      }
     }
   },
   "album_style": {

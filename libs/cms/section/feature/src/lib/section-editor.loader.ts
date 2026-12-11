@@ -13,3 +13,4 @@ export const loadCardSelectModal = () => import('./card-select.modal').then(m =>
 export const loadSectionAllList = () => import('./section-list').then(m => m.SectionAllList);
 export { openArticleEditor, type ArticleEditorHost, type ArticleEditorOptions, type OpenedArticleEditor } from './article-editor.loader';
 export { openPeopleEditor, type PeopleEditorOptions } from './people-editor.loader';
+export { openTimelineEditor, type TimelineEditorOptions } from './timeline-editor.loader';

@@ -2475,6 +2475,135 @@
     "vertical": {
       "label": "Mostra in verticale",
       "helper": "Invece che in orizzontale (impostazione predefinita), gli eventi sono impilati — adatto a cronologie lunghe."
+    },
+    "editor": {
+      "title": {
+        "new": "Nuova linea del tempo",
+        "edit": "Modifica la linea del tempo"
+      },
+      "add": "Aggiungi voce",
+      "delete": "Elimina",
+      "hide": "Nascondi",
+      "show": "Mostra di nuovo",
+      "frame": "Azioni per {name}",
+      "back": "Torna alla sezione",
+      "entry": {
+        "heading": "Voce",
+        "date": {
+          "label": "Data",
+          "helper": "La voce compare sulla linea del tempo a questa data."
+        },
+        "title": {
+          "label": "Titolo"
+        },
+        "subtitle": {
+          "label": "Sottotitolo"
+        },
+        "text": {
+          "label": "Testo"
+        },
+        "image": {
+          "label": "Immagine",
+          "empty": "Ancora nessuna immagine"
+        },
+        "imageAlt": {
+          "label": "Descrizione dell'immagine",
+          "helper": "Spiega a chi non vede l'immagine che cosa mostra."
+        }
+      },
+      "link": {
+        "label": "Link",
+        "placeholder": "/pagina o https://…",
+        "helper": "Una pagina dell'app (inizia con /) o un indirizzo web con https://. Lascia vuoto se non vuoi collegare nulla."
+      },
+      "event": {
+        "heading": "Evento",
+        "hint": "Titolo e data provengono dal calendario. Li modifichi lì.",
+        "hidden": "Nascosto: questo evento non compare sulla linea del tempo.",
+        "useUrl": "Usa il link dell'evento"
+      },
+      "source": {
+        "title": "Origine",
+        "label": "Da dove vengono le voci",
+        "calendar": "Calendario",
+        "entries": "Voci proprie"
+      },
+      "calendar": {
+        "select": "Scegli un calendario"
+      },
+      "hiddenCount": "{count} nascosto/i",
+      "showAll": "Mostra di nuovo tutto",
+      "look": {
+        "title": "Aspetto",
+        "label": "Come appare la linea del tempo",
+        "a": "Sfalsato",
+        "b": "Inclinato",
+        "c": "Schede in orizzontale",
+        "d": "Schede in verticale"
+      },
+      "direction": {
+        "label": "Direzione",
+        "horizontal": "Orizzontale",
+        "vertical": "Verticale"
+      },
+      "spacing": {
+        "label": "Spaziatura",
+        "proportional": "In base alla data",
+        "even": "Uniforme"
+      },
+      "labels": {
+        "label": "Etichette",
+        "row": "In una riga",
+        "stagger": "Sfalsato",
+        "angled": "Inclinato"
+      },
+      "font": {
+        "title": "Testo"
+      },
+      "dateFormat": {
+        "label": "Formato della data",
+        "dayMonth": "Giorno e mese",
+        "dayMonthYear": "Giorno, mese e anno",
+        "monthYear": "Mese e anno",
+        "year": "Solo l'anno"
+      },
+      "dateStyle": {
+        "label": "Data"
+      },
+      "titleStyle": {
+        "label": "Titolo"
+      },
+      "size": {
+        "label": "Dimensione"
+      },
+      "color": {
+        "label": "Colore",
+        "primary": "Colore principale",
+        "secondary": "Secondo colore",
+        "tertiary": "Terzo colore",
+        "success": "Verde",
+        "warning": "Giallo",
+        "danger": "Rosso",
+        "dark": "Scuro",
+        "medium": "Grigio"
+      },
+      "axis": {
+        "title": "Asse"
+      },
+      "yearTicks": {
+        "label": "Segni degli anni",
+        "helper": "Un segno per anno sulla linea. Solo con la spaziatura in base alla data."
+      },
+      "axisColor": {
+        "label": "Colore della linea"
+      },
+      "loading": "Caricamento degli eventi …",
+      "save": {
+        "running": "Salvataggio della linea del tempo …",
+        "failed": "Il salvataggio non è riuscito. Le tue modifiche sono ancora qui.",
+        "trial": "Vista di prova: non è stato salvato nulla.",
+        "empty": "Nel calendario non sono stati trovati eventi. Per non perdere gli eventi nascosti e collegati, non è stato salvato nulla."
+      }
     }
   },
   "album_style": {

@@ -8,7 +8,7 @@ import { Geolocation, Position } from '@capacitor/geolocation';
 import { catchError, firstValueFrom, of } from 'rxjs';
 
 import { AppStore, PersonSelectModal, type PersonSelectResult, withErrorState } from '@okr/shared-feature';
-import { ArticleSection, ButtonAction, ButtonSection, CategoryItemModel, CategoryListModel, IMAGE_CONFIG_SHAPE, ImageActionType, ListSection, PeopleSection, SectionModel, PageCollection, PageModel, WebsiteCollection, WebsiteModel, articleBlocksOf } from '@okr/shared-models';
+import { ArticleSection, ButtonAction, ButtonSection, CategoryItemModel, CategoryListModel, IMAGE_CONFIG_SHAPE, ImageActionType, ListSection, PeopleSection, SectionModel, TimelineSection, PageCollection, PageModel, WebsiteCollection, WebsiteModel, articleBlocksOf } from '@okr/shared-models';
 import { getSystemQuery, chipMatches, generateRandomString, debugData, debugItemLoaded, debugMessage, fill, nameMatches, sanitizeFileName, chatBlockedAlertMessage, isChatBlockedError, EMERGENCY_GROUP_KEY } from '@okr/shared-util-core';
 import { DEFAULT_MIMETYPES, IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { confirm, downloadTextFile, exportCsv, getExportFileName, lazyService, showToast, resourceParams, notify } from '@okr/shared-util-angular';
@@ -16,13 +16,14 @@ import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 
 import { UploadService } from '@okr/avatar-data-access';
-import { ArticleBlocksGate, ListItemService, PeopleEditorGate, SectionService } from '@okr/cms-section-data-access';
-import { createPickedSection, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor, linkedNoteText, linkedPageNames, sectionKeyForms } from '@okr/cms-section-util';
+import { ArticleBlocksGate, ListItemService, PeopleEditorGate, SectionService, TimelineEditorGate } from '@okr/cms-section-data-access';
+import { createPickedSection, mailBlocksFromArticle, narrowSection, resolveMailImageRefsAwaited, newArticleFrom, SECTION_I18N_KEYS, usesArticleEditor, usesPeopleEditor, usesTimelineEditor, linkedNoteText, linkedPageNames, sectionKeyForms } from '@okr/cms-section-util';
 import { IMAGE_REF_RESOLVER, lookupImageUrl } from '@okr/shared-config';
 import { allowedSectionTypesForPage } from '@okr/cms-website-render';
 
 import { openArticleEditor, type OpenedArticleEditor } from './article-editor.loader';
 import { openPeopleEditor } from './people-editor.loader';
+import { openTimelineEditor } from './timeline-editor.loader';
 
 export type Coordinates = {
   latitude: number;
@@ -68,6 +69,7 @@ export const _SectionStore = signalStore(
     listItemService: inject(ListItemService),
     articleBlocksGate: inject(ArticleBlocksGate),
     peopleEditorGate: inject(PeopleEditorGate),
+    timelineEditorGate: inject(TimelineEditorGate),
     uploadService: inject(UploadService),
     // Lazy: a static import here would drag matrix-js-sdk before the LCP (spec 1.49, F1).
     chatService: lazyService(inject(Injector), () =>
@@ -270,6 +272,7 @@ export const _SectionStore = signalStore(
         try {
           if (section.type === 'article' && !readOnly) await store.articleBlocksGate.load();
           if (section.type === 'people' && !readOnly) await store.peopleEditorGate.load();
+          if (section.type === 'timeline' && !readOnly) await store.timelineEditorGate.load();
           const linkedNote = await this.linkedNoteFor(section, readOnly, fromPageKey);
           // the article editor saves by itself (spec 1.175 §7.1)
           if (usesArticleEditor(section, readOnly, store.articleBlocksGate.open())) {
@@ -283,6 +286,12 @@ export const _SectionStore = signalStore(
             const people = (isNew ? { ...section, okey: generateRandomString(20) } : section) as PeopleSection;
             const host = { modalController: store.modalController, toastController: store.toastController, errorHandler: store.errorHandler, openFailed: store.i18n.article_openFailed };
             editor = await openPeopleEditor(host, people, { isNew, currentUser: store.currentUser(), roles, states, tagModel: 'section', linkedNote });
+          } else if (usesTimelineEditor(section, readOnly, store.timelineEditorGate.open())) {
+            // like a new people section, a new Zeitstrahl gets its key now (spec 1.211 §7.1)
+            const isNew = !section.okey;
+            const timeline = (isNew ? { ...section, okey: generateRandomString(20) } : section) as TimelineSection;
+            const host = { modalController: store.modalController, toastController: store.toastController, errorHandler: store.errorHandler, openFailed: store.i18n.article_openFailed };
+            editor = await openTimelineEditor(host, timeline, { isNew, currentUser: store.currentUser(), roles, states, tagModel: 'section', linkedNote });
           } else {
             const { SectionEditModal } = await import('./section-edit.modal');
             modal = await store.modalController.create({

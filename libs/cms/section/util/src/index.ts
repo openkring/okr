@@ -113,3 +113,4 @@ export * from './lib/linked-section.util';
 export * from './lib/timeline-layout.util';
 export * from './lib/timeline-view.util';
 export * from './lib/timeline-section.validations';
+export * from './lib/timeline-editor.util';

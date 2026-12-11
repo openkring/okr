@@ -2475,6 +2475,135 @@
     "vertical": {
       "label": "Display vertically",
       "helper": "Instead of horizontally (the default), the events are stacked — suitable for long chronologies."
+    },
+    "editor": {
+      "title": {
+        "new": "New timeline",
+        "edit": "Edit timeline"
+      },
+      "add": "Add entry",
+      "delete": "Delete",
+      "hide": "Hide",
+      "show": "Show again",
+      "frame": "Actions for {name}",
+      "back": "Back to the section",
+      "entry": {
+        "heading": "Entry",
+        "date": {
+          "label": "Date",
+          "helper": "The entry appears on the timeline at this date."
+        },
+        "title": {
+          "label": "Title"
+        },
+        "subtitle": {
+          "label": "Subtitle"
+        },
+        "text": {
+          "label": "Text"
+        },
+        "image": {
+          "label": "Picture",
+          "empty": "No picture yet"
+        },
+        "imageAlt": {
+          "label": "Picture description",
+          "helper": "Tells people who cannot see the picture what it shows."
+        }
+      },
+      "link": {
+        "label": "Link",
+        "placeholder": "/page or https://…",
+        "helper": "A page of the app (starts with /) or a web address with https://. Leave it empty if nothing should be linked."
+      },
+      "event": {
+        "heading": "Event",
+        "hint": "Title and date come from the calendar. You change them there.",
+        "hidden": "Hidden: this event is not shown on the timeline.",
+        "useUrl": "Use the event's link"
+      },
+      "source": {
+        "title": "Source",
+        "label": "Where the entries come from",
+        "calendar": "Calendar",
+        "entries": "Own entries"
+      },
+      "calendar": {
+        "select": "Choose a calendar"
+      },
+      "hiddenCount": "{count} hidden",
+      "showAll": "Show all again",
+      "look": {
+        "title": "Appearance",
+        "label": "How the timeline looks",
+        "a": "Staggered",
+        "b": "Slanted",
+        "c": "Cards across",
+        "d": "Cards down"
+      },
+      "direction": {
+        "label": "Direction",
+        "horizontal": "Across",
+        "vertical": "Down"
+      },
+      "spacing": {
+        "label": "Spacing",
+        "proportional": "By date",
+        "even": "Even"
+      },
+      "labels": {
+        "label": "Labels",
+        "row": "In one row",
+        "stagger": "Staggered",
+        "angled": "Slanted"
+      },
+      "font": {
+        "title": "Text"
+      },
+      "dateFormat": {
+        "label": "Date format",
+        "dayMonth": "Day and month",
+        "dayMonthYear": "Day, month and year",
+        "monthYear": "Month and year",
+        "year": "Year only"
+      },
+      "dateStyle": {
+        "label": "Date"
+      },
+      "titleStyle": {
+        "label": "Title"
+      },
+      "size": {
+        "label": "Size"
+      },
+      "color": {
+        "label": "Colour",
+        "primary": "Main colour",
+        "secondary": "Second colour",
+        "tertiary": "Third colour",
+        "success": "Green",
+        "warning": "Yellow",
+        "danger": "Red",
+        "dark": "Dark",
+        "medium": "Grey"
+      },
+      "axis": {
+        "title": "Axis"
+      },
+      "yearTicks": {
+        "label": "Year marks",
+        "helper": "One mark per year on the line. Only when spaced by date."
+      },
+      "axisColor": {
+        "label": "Line colour"
+      },
+      "loading": "Loading the events …",
+      "save": {
+        "running": "Saving the timeline …",
+        "failed": "Saving didn't work. Your changes are still here.",
+        "trial": "Trial view: nothing was saved.",
+        "empty": "No events were found in the calendar. So that hidden and linked events are not lost, nothing was saved."
+      }
     }
   },
   "album_style": {

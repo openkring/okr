@@ -2475,6 +2475,135 @@
     "vertical": {
       "label": "Afficher verticalement",
       "helper": "Au lieu de l’horizontale (par défaut), les événements sont empilés — adapté aux longues chronologies."
+    },
+    "editor": {
+      "title": {
+        "new": "Nouvelle frise chronologique",
+        "edit": "Modifier la frise chronologique"
+      },
+      "add": "Ajouter une entrée",
+      "delete": "Supprimer",
+      "hide": "Masquer",
+      "show": "Afficher à nouveau",
+      "frame": "Actions pour {name}",
+      "back": "Retour à la section",
+      "entry": {
+        "heading": "Entrée",
+        "date": {
+          "label": "Date",
+          "helper": "L'entrée apparaît à cette date sur la frise."
+        },
+        "title": {
+          "label": "Titre"
+        },
+        "subtitle": {
+          "label": "Sous-titre"
+        },
+        "text": {
+          "label": "Texte"
+        },
+        "image": {
+          "label": "Image",
+          "empty": "Pas encore d'image"
+        },
+        "imageAlt": {
+          "label": "Description de l'image",
+          "helper": "Indique aux personnes qui ne voient pas l'image ce qu'elle montre."
+        }
+      },
+      "link": {
+        "label": "Lien",
+        "placeholder": "/page ou https://…",
+        "helper": "Une page de l'app (commence par /) ou une adresse web avec https://. Laisse vide si rien ne doit être lié."
+      },
+      "event": {
+        "heading": "Événement",
+        "hint": "Le titre et la date viennent du calendrier. Tu les modifies là-bas.",
+        "hidden": "Masqué : cet événement n'apparaît pas sur la frise.",
+        "useUrl": "Reprendre le lien de l'événement"
+      },
+      "source": {
+        "title": "Source",
+        "label": "D'où viennent les entrées",
+        "calendar": "Calendrier",
+        "entries": "Entrées propres"
+      },
+      "calendar": {
+        "select": "Choisir un calendrier"
+      },
+      "hiddenCount": "{count} masqué(s)",
+      "showAll": "Tout afficher à nouveau",
+      "look": {
+        "title": "Apparence",
+        "label": "Aspect de la frise",
+        "a": "Décalé",
+        "b": "Incliné",
+        "c": "Cartes à l’horizontale",
+        "d": "Cartes à la verticale"
+      },
+      "direction": {
+        "label": "Direction",
+        "horizontal": "Horizontale",
+        "vertical": "Verticale"
+      },
+      "spacing": {
+        "label": "Espacement",
+        "proportional": "Selon la date",
+        "even": "Régulier"
+      },
+      "labels": {
+        "label": "Libellés",
+        "row": "Sur une ligne",
+        "stagger": "Décalé",
+        "angled": "Incliné"
+      },
+      "font": {
+        "title": "Texte"
+      },
+      "dateFormat": {
+        "label": "Format de date",
+        "dayMonth": "Jour et mois",
+        "dayMonthYear": "Jour, mois et année",
+        "monthYear": "Mois et année",
+        "year": "L'année seulement"
+      },
+      "dateStyle": {
+        "label": "Date"
+      },
+      "titleStyle": {
+        "label": "Titre"
+      },
+      "size": {
+        "label": "Taille"
+      },
+      "color": {
+        "label": "Couleur",
+        "primary": "Couleur principale",
+        "secondary": "Deuxième couleur",
+        "tertiary": "Troisième couleur",
+        "success": "Vert",
+        "warning": "Jaune",
+        "danger": "Rouge",
+        "dark": "Foncé",
+        "medium": "Gris"
+      },
+      "axis": {
+        "title": "Axe"
+      },
+      "yearTicks": {
+        "label": "Repères annuels",
+        "helper": "Un repère par année sur la ligne. Seulement avec l'espacement selon la date."
+      },
+      "axisColor": {
+        "label": "Couleur de la ligne"
+      },
+      "loading": "Chargement des événements …",
+      "save": {
+        "running": "Enregistrement de la frise …",
+        "failed": "L'enregistrement n'a pas fonctionné. Tes modifications sont toujours là.",
+        "trial": "Vue d'essai : rien n'a été enregistré.",
+        "empty": "Aucun événement n'a été trouvé dans le calendrier. Pour ne pas perdre les événements masqués et liés, rien n'a été enregistré."
+      }
     }
   },
   "album_style": {

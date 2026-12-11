@@ -9,7 +9,7 @@ import { StorageReference, deleteObject, getDownloadURL, getMetadata, listAll, r
 import { STORAGE } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
-import { AccordionSection, ArticleSection, OkrModel, DocumentCollection, DocumentModel, ImageConfig, ImageType, LogInfo, MembershipCollection, MembershipModel, MenuItemModel, OrgCollection, OrgModel, PageCollection, PageModel, PeopleSection, PersonCollection, PersonModel, SectionModel, UserModel, articleBlocksOf } from '@okr/shared-models';
+import { AccordionSection, ArticleSection, OkrModel, DocumentCollection, DocumentModel, ImageConfig, ImageType, LogInfo, MembershipCollection, MembershipModel, MenuItemModel, OrgCollection, OrgModel, PageCollection, PageModel, PeopleSection, PersonCollection, TimelineSection, PersonModel, SectionModel, UserModel, articleBlocksOf } from '@okr/shared-models';
 import { confirm, downloadToBrowser, navigateByUrl, showToast } from '@okr/shared-util-angular';
 import { DateFormat, convertDateFormatToString, fill, generateRandomString, getFullName, getSystemQuery, getTodayStr, replaceSubstring, safeStructuredClone } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
@@ -20,9 +20,9 @@ import { extractDateFromFileName, extractTagsFromStoragePath, extractTitleFromFi
 import { MenuService } from '@okr/cms-menu-data-access';
 import { MenuModal } from '@okr/cms-menu-feature';
 import { PageService } from '@okr/cms-page-data-access';
-import { ArticleBlocksGate, PeopleEditorGate, SectionService } from '@okr/cms-section-data-access';
-import { loadSectionEditModal, openArticleEditor, openPeopleEditor, type ArticleEditorHost, type OpenedArticleEditor } from '@okr/cms-section-feature';
-import { SECTION_I18N_KEYS, isImageLinked, newArticleFrom, usesArticleEditor, usesPeopleEditor } from '@okr/cms-section-util';
+import { ArticleBlocksGate, PeopleEditorGate, SectionService, TimelineEditorGate } from '@okr/cms-section-data-access';
+import { loadSectionEditModal, openArticleEditor, openPeopleEditor, openTimelineEditor, type ArticleEditorHost, type OpenedArticleEditor } from '@okr/cms-section-feature';
+import { SECTION_I18N_KEYS, isImageLinked, newArticleFrom, usesArticleEditor, usesPeopleEditor, usesTimelineEditor } from '@okr/cms-section-util';
 
 import { PAGE_I18N_KEYS } from '@okr/cms-page-util';
 
@@ -95,6 +95,7 @@ export const PageIntegrityStore = signalStore(
     sectionService: inject(SectionService),
     articleBlocksGate: inject(ArticleBlocksGate),
     peopleEditorGate: inject(PeopleEditorGate),
+    timelineEditorGate: inject(TimelineEditorGate),
     documentService: inject(DocumentService),
     menuService: inject(MenuService),
     pageService: inject(PageService),
@@ -205,6 +206,7 @@ export const PageIntegrityStore = signalStore(
         try {
           if (section.type === 'article') await store.articleBlocksGate.load();
           if (section.type === 'people') await store.peopleEditorGate.load();
+          if (section.type === 'timeline') await store.timelineEditorGate.load();
           // the article editor saves by itself (spec 1.175 §7.1)
           if (usesArticleEditor(section, false, store.articleBlocksGate.open())) {
             const options = { isNew: false, currentUser, roles, states, tagModel: 'section_default' };
@@ -212,6 +214,9 @@ export const PageIntegrityStore = signalStore(
           } else if (usesPeopleEditor(section, false, store.peopleEditorGate.open())) {
             const options = { isNew: false, currentUser, roles, states, tagModel: 'section_default' };
             editor = await openPeopleEditor(articleEditorHost, section as PeopleSection, options);
+          } else if (usesTimelineEditor(section, false, store.timelineEditorGate.open())) {
+            const options = { isNew: false, currentUser, roles, states, tagModel: 'section_default' };
+            editor = await openTimelineEditor(articleEditorHost, section as TimelineSection, options);
           } else {
             modal = await store.modalController.create({
               component: await loadSectionEditModal(),
