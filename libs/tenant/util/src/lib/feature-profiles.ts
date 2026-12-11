@@ -70,7 +70,7 @@ export const FEATURE_PROFILES: FeatureProfile[] = [
     icon: 'people',
     blocks: [
       'subject', 'calevent', 'document', 'task', 'chat',
-      'relationship', 'resource', 'forms', 'meeting', 'activity',
+      'relationship', 'resource', 'forms', 'meeting', 'activity', 'mailing',
     ],
   },
   {
@@ -80,7 +80,7 @@ export const FEATURE_PROFILES: FeatureProfile[] = [
     icon: 'star',
     blocks: [
       'subject', 'calevent', 'document', 'task', 'chat',
-      'relationship', 'resource', 'forms', 'meeting', 'activity',
+      'relationship', 'resource', 'forms', 'meeting', 'activity', 'mailing',
       'finance', 'cost-accounting', 'expense', 'asset', 'pdf-template', 'esign', 'trip', 'tracker', 'mobility', 'instruments', 'alias', 'course',
     ],
   },

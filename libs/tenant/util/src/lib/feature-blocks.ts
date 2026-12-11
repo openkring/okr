@@ -138,8 +138,8 @@ function subjectsMenuParent(children: MenuSpec[]): MenuSpec {
  */
 /**
  * The «Tools» accordion (owner ruling 2026-11-02): one main-menu row for small helpers instead
- * of one row each. Owned by `instruments` (Rechner, Lupe, Übersetzer), `news-center` (Nachrichten)
- * and `file-transfer` (Datei-Transfer) — same shared-parent pattern as `cmsMenuParent`: every owner re-declares it
+ * of one row each. Owned by `instruments` (Rechner, Lupe, Übersetzer), `file-transfer` (Datei-Transfer)
+ * and `vault` (Tresor) — same shared-parent pattern as `cmsMenuParent`: every owner re-declares it
  * field-identically, it renders as soon as ANY owner is effective, and `rootNavKeys` attaches
  * only the parent to `main_<tenantId>`.
  */
@@ -149,6 +149,35 @@ function toolsMenuParent(children: MenuSpec[]): MenuSpec {
     roleNeeded: 'registered', icon: 'hammer', label: '@item.tools-menu', children,
   };
 }
+
+/**
+ * «Kommunikation» (owner ruling 2026-12-12): one main-menu accordion for the communication blocks instead
+ * of rows spread over the root, «Mitglieder» and «Tools». A SHARED parent, same pattern as `cmsMenuParent`:
+ * its children belong to five independently switchable blocks — `mailing` (Versandinformationen),
+ * `newsletter`, `uhu`, `marketplace` and `news-center` (Nachrichten) — each redeclaring this node
+ * field-identically with only its own slice. It renders as soon as ANY owner is effective, and
+ * `MenuStore.isVisible` hides it when none of its children is visible. `rootNavKeys` attaches only the
+ * parent to `main_<tenantId>`; `nestedMenuKeys` keeps a picker save from re-appending the rows to the root.
+ * `social-feed` belongs here as well, but has no page and no route yet, hence no row.
+ */
+function commMenuParent(children: MenuSpec[]): MenuSpec {
+  return {
+    key: 'comm-menu', name: 'comm-menu', url: '', action: 'sub',
+    roleNeeded: 'registered', icon: 'chatbubbles', label: '@item.comm-menu', children,
+  };
+}
+
+/**
+ * Target order of the `comm-menu` rows. The catalogue co-declares `comm-menu` from five blocks; a fresh
+ * seed appends the children in `FEATURE_BLOCKS` order (which lists the five owners in this order), and
+ * `scripts/migrate-comm-menu.mjs` writes it to the live doc. A spec pins this list to the declared children.
+ */
+export const COMM_MENU_ORDER: readonly string[] = [
+  'mailing-all', 'newsletter-all',
+  'uhu', 'uhu-requests', 'uhu-library', 'uhu-moderation',
+  'marketplace', 'marketplace-mine',
+  'news-center',
+];
 
 function resourceMenuParent(children: MenuSpec[]): MenuSpec {
   return {
@@ -1114,9 +1143,6 @@ const subject: FeatureBlock = {
       // `memberAdmin` matches `isMemberAdminGuard` on the route — which here is the only gate,
       // since persons are tenant-readable.
       { key: 'person-privacy', name: 'person-privacy', url: '/person/privacy', action: 'navigate', roleNeeded: 'memberAdmin', icon: 'shield', label: '@item.person-privacy' },
-      // Versand overview (spec 1.145). Seeded, never mirrored; `memberAdmin` matches `isMemberAdminGuard`
-      // on the route and the `mailings` read rule. In this block because the comm center that sends is here.
-      { key: 'mailing-all', name: 'mailing-all', url: '/mailings/all', action: 'navigate', roleNeeded: 'memberAdmin', icon: 'send', label: '@item.mailing-all' },
       { key: 'group-all', name: 'group-all', url: '/group/all/c-groups', action: 'navigate', roleNeeded: 'memberAdmin', icon: 'persons', label: '@item.group-all' },
       // Anmeldungen overview (2026-11-26). Seeded, never mirrored; `memberAdmin` matches `isMemberAdminGuard` on the
       // route and the `applications` read/update rule (memberAdmin admitted alongside privileged since the same day).
@@ -1163,11 +1189,6 @@ const subject: FeatureBlock = {
       { key: 'org-export-addresses', name: 'org-export-addresses', url: 'exportAddresses', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.org-export-addresses' },
       { key: 'org-copy-emails', name: 'org-copy-emails', url: 'copyEmailAddresses', action: 'call', roleNeeded: 'memberAdmin', icon: 'copy', label: '@item.org-copy-emails' },
       { key: 'comm-center', name: 'comm-center', url: 'commCenter', action: 'call', roleNeeded: 'memberAdmin', icon: 'send', label: '@item.comm-center' },
-    ] },
-    // context menu of the Versand overview (`/mailings/all`, spec 1.145): a new Versand to persons picked first. NEW spec, seeded by
-    // `scripts/seed-mailing-context-menu.mjs`; `memberAdmin` like `mailing-all` and the route. The `url` is the list's method name.
-    { key: 'c-mailings', name: 'c-mailings', url: '', action: 'context', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '', children: [
-      { key: 'mailing-new', name: 'mailing-new', url: 'newVersand', action: 'call', roleNeeded: 'memberAdmin', icon: 'add-circle', label: '@item.mailing-new' },
     ] },
     // context menu of the Anmeldungen list (`/applications/c-application`): record an application that came in
     // outside a form, export the listed ones as CSV. The `url` is the list's method name (onPopoverDismiss).
@@ -3696,8 +3717,8 @@ const learningBlock: FeatureBlock = {
  * `dependsOn: []` — channels, subscriptions and suggestions are its own collections; the page
  * needs only the core menu and the signed-in user.
  *
- * Menu: «Nachrichten» for every registered member, nested under the shared «Tools» accordion
- * (`toolsMenuParent`), pointing at the video tab. The page's fixed «…» context menu
+ * Menu: «Nachrichten» for every registered member, nested under the shared «Kommunikation» accordion
+ * (`commMenuParent`), pointing at the video tab. The page's fixed «…» context menu
  * `c-news-center` has one `call` row «Einstellungen» (url `settings`), which the page handles in
  * `onPopoverDismiss`. Icon `news`: the brief's `newspaper` is not in the DB icon set.
  */
@@ -3710,7 +3731,7 @@ const newsCenter: FeatureBlock = {
   dependsOn: [],
   collections: ['news-channels', 'news-subscriptions', 'news-channel-requests'],
   menu: [
-    toolsMenuParent([
+    commMenuParent([
       { key: 'news-center', name: 'news-center', url: '/private/news-center/video', action: 'navigate', roleNeeded: 'registered', icon: 'news', label: '@item.news-center' },
     ]),
     { key: 'c-news-center', name: 'c-news-center', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
@@ -3726,7 +3747,7 @@ const newsCenter: FeatureBlock = {
  * `defaultAvailability: 'ga'` like `news-center`: offered to every tenant, nothing shows until a tenant admin
  * ticks it at `/tenant/features`. `dependsOn: []` — boards, listings and inquiries are its own collections.
  *
- * Menu: «Marktplatz» and «Meine Inserate» for every registered member under the shared «Tools» accordion. The
+ * Menu: «Marktplatz» and «Meine Inserate» for every registered member under the shared «Kommunikation» accordion. The
  * pages' fixed «…» context menu `c-marketplace` holds five `call` rows the list page handles; the board-admin
  * rows (`editBoard`, `reviewQueue`) are left out by name in the list, because the board admin check is not a
  * role (see `MARKETPLACE_CONTEXT_ITEMS` in `@okr/social-marketplace-feature`).
@@ -3740,7 +3761,7 @@ const marketplace: FeatureBlock = {
   dependsOn: [],
   collections: ['marketplace-boards', 'marketplace-listings', 'marketplace-inquiries', 'marketplace-subscriptions'],
   menu: [
-    toolsMenuParent([
+    commMenuParent([
       { key: 'marketplace', name: 'marketplace', url: '/private/marketplace', action: 'navigate', roleNeeded: 'registered', icon: 'cart', label: '@item.marketplace' },
       { key: 'marketplace-mine', name: 'marketplace-mine', url: '/private/marketplace/mine', action: 'navigate', roleNeeded: 'registered', icon: 'person', label: '@item.marketplace-mine' },
     ]),
@@ -3761,7 +3782,7 @@ const marketplace: FeatureBlock = {
  * `defaultAvailability: 'ga'` and free (not in `ADD_ON_BLOCKS`): offered to every tenant, nothing shows until a
  * tenant admin ticks it at `/tenant/features`. `dependsOn: ['chat']` — accepting a request opens a DM.
  *
- * Menu: «UHU (Users Help Users)» and «Meine Anfragen» for every registered member under «Tools»; the page's
+ * Menu: «UHU (Users Help Users)» and «Meine Anfragen» for every registered member under «Kommunikation»; the page's
  * context menu `c-uhu` (`uhu-profile` «Mein Helferprofil»; the page builds its own action sheet today).
  * `uhu-moderation` (`/private/uhu/moderation`) is gated `roleNeeded: 'uhuModerator'`: only a user with that role
  * sees it (the operator also reaches the page via the AOC hub's «Betrieb» card, which points to the same URL); the page
@@ -3777,11 +3798,11 @@ const uhu: FeatureBlock = {
   dependsOn: ['chat'],
   collections: ['uhu-helpers', 'uhu-requests', 'uhu-ratings', 'uhu-reports'],
   menu: [
-    toolsMenuParent([
+    commMenuParent([
       { key: 'uhu', name: 'uhu', url: '/private/uhu', action: 'navigate', roleNeeded: 'registered', icon: 'owl', label: '@item.uhu' },
-      { key: 'uhu-moderation', name: 'uhu-moderation', url: '/private/uhu/moderation', action: 'navigate', roleNeeded: 'uhuModerator', icon: 'flag', label: '@item.uhu-moderation' },
       { key: 'uhu-requests', name: 'uhu-requests', url: '/private/uhu/requests', action: 'navigate', roleNeeded: 'registered', icon: 'chatbubbles', label: '@item.uhu-requests' },
       { key: 'uhu-library', name: 'uhu-library', url: '/private/uhu/library', action: 'navigate', roleNeeded: 'registered', icon: 'library', label: '@item.uhu-library' },
+      { key: 'uhu-moderation', name: 'uhu-moderation', url: '/private/uhu/moderation', action: 'navigate', roleNeeded: 'uhuModerator', icon: 'flag', label: '@item.uhu-moderation' },
     ]),
     { key: 'c-uhu', name: 'c-uhu', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'uhu-profile', name: 'uhu-profile', url: 'profile', action: 'call', roleNeeded: 'registered', icon: 'person', label: '@item.uhu-profile' },
@@ -3830,24 +3851,57 @@ const vault: FeatureBlock = {
  */
 const newsletter: FeatureBlock = {
   id: 'newsletter',
-  bundle: 'members',
+  bundle: 'communication',
   label: '@tenant/util.feature.newsletter.label',
   icon: 'mail',
   defaultAvailability: 'ga', // ga for every tenant since 2026-12-11
   dependsOn: ['subject'],
   collections: ['newsletterSubscriptions', 'newsletterSignups'],
+  // Nested under «Kommunikation» since 2026-12-12 (was a root row).
   menu: [
-    { key: 'newsletter-all', name: 'newsletter-all', url: '/newsletter', action: 'navigate', roleNeeded: 'registered', icon: 'mail', label: '@relationship/newsletter/feature.my_title' },
+    commMenuParent([
+      { key: 'newsletter-all', name: 'newsletter-all', url: '/newsletter', action: 'navigate', roleNeeded: 'registered', icon: 'mail', label: '@relationship/newsletter/feature.my_title' },
+    ]),
+  ],
+};
+
+/**
+ * `mailing` — Versandinformationen (spec 1.145): the overview of the sends (mail, letters) and their status,
+ * `/mailings/**`. A block of its own since 2026-12-12 (owner ruling: «installierbar per Feature»); it used to
+ * ride on `subject`, whose comm center (person/org list «…» › Kommunikation) starts the sends.
+ * `dependsOn: ['subject']` — the overview only shows what that comm center wrote. The comm center itself
+ * stays in `subject`. `scripts/migrate-comm-menu.mjs` gives the block to every tenant that runs `subject`,
+ * so nobody loses the overview with the split.
+ *
+ * Menu: «Versandinformationen» (`memberAdmin`, matches `isMemberAdminGuard` on the route and the `mailings`
+ * read rule) under «Kommunikation», and the list's «…» context menu `c-mailings` (a new Versand to persons
+ * picked first; the `url` is the list's method name).
+ */
+const mailing: FeatureBlock = {
+  id: 'mailing',
+  bundle: 'communication',
+  label: '@tenant/util.feature.mailing.label',
+  icon: 'send',
+  defaultAvailability: 'ga',
+  dependsOn: ['subject'],
+  collections: ['mailings'],
+  menu: [
+    commMenuParent([
+      { key: 'mailing-all', name: 'mailing-all', url: '/mailings/all', action: 'navigate', roleNeeded: 'memberAdmin', icon: 'send', label: '@item.mailing-all' },
+    ]),
+    { key: 'c-mailings', name: 'c-mailings', url: '', action: 'context', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '', children: [
+      { key: 'mailing-new', name: 'mailing-new', url: 'newVersand', action: 'call', roleNeeded: 'memberAdmin', icon: 'add-circle', label: '@item.mailing-new' },
+    ] },
   ],
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, learningBlock, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,
   chat, video, socialFeed, forms,
-  crm, newsletter, business, alias, weather, energy,
+  crm, business, alias, weather, energy,
 ];

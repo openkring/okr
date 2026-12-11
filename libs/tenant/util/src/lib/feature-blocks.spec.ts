@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CMS_MENU_ORDER, FEATURE_BLOCKS } from './feature-blocks';
+import { CMS_MENU_ORDER, COMM_MENU_ORDER, FEATURE_BLOCKS } from './feature-blocks';
 import type { MenuSpec } from './feature-catalogue.types';
 import { blockOwnersOfMenuKey } from './feature-routes.util';
 import { holdersOf } from './feature-deps.util';
@@ -307,6 +307,17 @@ describe('CMS menu 1.185', () => {
     expect([...mergedChildren('cms-menu')].sort()).toEqual([...CMS_MENU_ORDER].sort());
   });
 
+  it('comm-menu holds the communication rows in COMM_MENU_ORDER, owned by five blocks', () => {
+    expect([...mergedChildren('comm-menu')]).toEqual([...COMM_MENU_ORDER]);
+    const owners = FEATURE_BLOCKS.filter((b) => b.menu.some((s) => s.name === 'comm-menu')).map((b) => b.id);
+    expect([...owners].sort()).toEqual(['mailing', 'marketplace', 'news-center', 'newsletter', 'uhu']);
+    for (const id of ['mailing', 'newsletter', 'uhu', 'marketplace', 'news-center']) {
+      expect(FEATURE_BLOCKS.find((b) => b.id === id)?.bundle).toBe('communication');
+    }
+    expect(declarationsOf('mailing-all')).toHaveLength(0); // never top-level
+    expect(declarationsOf('newsletter-all')).toHaveLength(0);
+  });
+
   it('cms-masterdata is nested inside cms-menu and owned by category, aoc, cms, geo', () => {
     const owners = FEATURE_BLOCKS.filter((b) =>
       b.menu.some((s) => s.name === 'cms-menu' && (s.children ?? []).some((c) => c.name === 'cms-masterdata')),
@@ -374,9 +385,11 @@ describe('FEATURE_BLOCKS newsletter block (1.213)', () => {
     expect(block?.collections).toEqual(['newsletterSubscriptions', 'newsletterSignups']);
   });
 
-  it('has one menu row to /newsletter for registered users', () => {
+  it('has one menu row to /newsletter for registered users, under «Kommunikation»', () => {
     expect(block?.menu).toEqual([
-      expect.objectContaining({ key: 'newsletter-all', name: 'newsletter-all', url: '/newsletter', action: 'navigate', roleNeeded: 'registered', icon: 'mail' }),
+      expect.objectContaining({ key: 'comm-menu', action: 'sub', children: [
+        expect.objectContaining({ key: 'newsletter-all', name: 'newsletter-all', url: '/newsletter', action: 'navigate', roleNeeded: 'registered', icon: 'mail' }),
+      ] }),
     ]);
   });
 });

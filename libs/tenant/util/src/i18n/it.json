@@ -149,6 +149,9 @@
     "business": {
       "label": "Canale partner"
     },
+    "mailing": {
+      "label": "Informazioni di invio"
+    },
     "newsletter": {
       "label": "Newsletter"
     },

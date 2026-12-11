@@ -644,20 +644,6 @@ const subject: BlockRoutes = {
       ],
     },
     {
-      // Versand overview (spec 1.145): the status of the sends the comm center of this block starts.
-      // `isMemberAdminGuard` = privileged ∨ memberAdmin, the read rule of `mailings`. `view/:mailingKey`
-      // has two segments, so it cannot collide with `:listId`.
-      path: 'mailings',
-      canActivate: [isAuthenticatedGuard, isMemberAdminGuard],
-      children: [
-        { path: 'view/:mailingKey', loadComponent: () => import('@okr/content-pdf-template-feature').then(m => m.MailingPage) },
-        // spec 1.150 §9: the letters' status board; one segment, so it must precede `:listId`
-        { path: 'letters', loadComponent: () => import('@okr/content-pdf-template-feature').then(m => m.SendingList) },
-        { path: ':listId', loadComponent: () => import('@okr/content-pdf-template-feature').then(m => m.MailingList) },
-        { path: '', redirectTo: 'all', pathMatch: 'full' },
-      ],
-    },
-    {
       path: 'org',
       canActivate: [isAuthenticatedGuard],
       children: [{ path: ':listId/:contextMenuName', loadComponent: () => import('@okr/subject-org-feature').then(m => m.OrgList) }],
@@ -1753,6 +1739,28 @@ const crm: BlockRoutes = {
 };
 
 /**
+ * `mailing` (Versandinformationen, spec 1.145): the status of the sends the comm center of `subject` starts.
+ * A block of its own since 2026-12-12. `isMemberAdminGuard` = privileged ∨ memberAdmin, the read rule of
+ * `mailings`. `view/:mailingKey` has two segments, so it cannot collide with `:listId`.
+ */
+const mailing: BlockRoutes = {
+  id: 'mailing',
+  routes: () => [
+    {
+      path: 'mailings',
+      canActivate: [isAuthenticatedGuard, isMemberAdminGuard],
+      children: [
+        { path: 'view/:mailingKey', loadComponent: () => import('@okr/content-pdf-template-feature').then(m => m.MailingPage) },
+        // spec 1.150 §9: the letters' status board; one segment, so it must precede `:listId`
+        { path: 'letters', loadComponent: () => import('@okr/content-pdf-template-feature').then(m => m.SendingList) },
+        { path: ':listId', loadComponent: () => import('@okr/content-pdf-template-feature').then(m => m.MailingList) },
+        { path: '', redirectTo: 'all', pathMatch: 'full' },
+      ],
+    },
+  ],
+};
+
+/**
  * `newsletter` (spec 1.213 §5.3): the «Newsletter» menu page (tabs Verfügbar / Abonniert / Verwalten) and the
  * detail view of one newsletter (subscribers, past issues, edit). Authenticated only: what a reader may see and
  * manage is decided per newsletter (scope, managers) by the page, the rules and the callables.
@@ -2113,5 +2121,5 @@ export const FEATURE_ROUTES: BlockRoutes[] = [
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,
   chat, video, socialFeed, forms,
-  crm, newsletter, business, alias, weather, energy,
+  crm, newsletter, mailing, business, alias, weather, energy,
 ];
