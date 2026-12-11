@@ -130,7 +130,6 @@ export const AOC_I18N_KEYS = {
   allocation_block_always_hint:           PFX + 'allocation.block.alwaysHint',
   allocation_block_contact:               PFX + 'allocation.block.contact',
   allocation_block_sensitive:             PFX + 'allocation.block.sensitive',
-  allocation_block_avatar:                PFX + 'allocation.block.avatar',
   allocation_favorite_marker:             PFX + 'allocation.favoriteMarker',
   allocation_legal_note:                  PFX + 'allocation.legalNote',
   allocation_confirm_ok:                  PFX + 'allocation.confirm.ok',

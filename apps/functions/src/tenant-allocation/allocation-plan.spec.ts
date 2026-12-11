@@ -15,7 +15,6 @@ const base = {
   actorTenantId: ACTOR,
   targetTenantId: TARGET,
   includeSubject: true,
-  includeAvatar: false,
 };
 
 describe('buildAllocationPlan — grant', () => {
@@ -24,7 +23,6 @@ describe('buildAllocationPlan — grant', () => {
       ...base, direction: 'grant',
       subject: doc('p1', [ACTOR], ''),
       addresses: [doc('a1', [ACTOR]), doc('a2', [ACTOR])],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.rejections).toEqual([]);
@@ -38,7 +36,6 @@ describe('buildAllocationPlan — grant', () => {
       ...base, direction: 'grant',
       subject: doc('p1', [ACTOR], ''),
       addresses: [doc('a1', [ACTOR], 'person.OTHER')],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'foreignParent' }]);
@@ -50,7 +47,6 @@ describe('buildAllocationPlan — grant', () => {
       ...base, direction: 'grant',
       subject: doc('p1', [ACTOR], ''),
       addresses: [doc('a1', ['p13'])],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'notVisibleToActor' }]);
@@ -61,7 +57,6 @@ describe('buildAllocationPlan — grant', () => {
       ...base, direction: 'grant',
       subject: doc('p1', ['p13'], ''),
       addresses: [],
-      avatars: [],
       selectedAddressKeys: [],
     });
     expect(plan.writes).toEqual([]);
@@ -73,22 +68,23 @@ describe('buildAllocationPlan — grant', () => {
       ...base, direction: 'grant',
       subject: doc('p1', [ACTOR, TARGET], ''),
       addresses: [doc('a1', [ACTOR, TARGET])],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.writes).toEqual([]);
     expect(plan.counts).toEqual({ persons: 0, addresses: 0, avatars: 0 });
   });
 
-  it('includes the avatars only when asked', () => {
-    const withAvatar = buildAllocationPlan({
-      ...base, direction: 'grant', includeAvatar: true,
+  it('reports zero avatars, even when an older client still asks for one', () => {
+    const plan = buildAllocationPlan({
+      ...base, direction: 'grant',
       subject: doc('p1', [ACTOR], ''),
       addresses: [],
-      avatars: [doc('person.p1', [ACTOR], ''), doc('scs.person.p1', [ACTOR], '')],
       selectedAddressKeys: [],
+      // an older client may still send these; the plan ignores them (the avatar follows the person)
+      ...({ includeAvatar: true, avatars: [doc('person.p1', [ACTOR], '')] } as object),
     });
-    expect(withAvatar.counts.avatars).toBe(2);
+    expect(plan.counts.avatars).toBe(0);
+    expect(plan.writes.map(w => w.collection)).toEqual(['persons']);
   });
 });
 
@@ -96,7 +92,7 @@ describe('buildAllocationPlan — revoke respects collectedBy (spec 1.193)', () 
   const revoke = (address: AllocationDoc) => buildAllocationPlan({
     ...base, direction: 'revoke', includeSubject: false,
     subject: doc('p1', [ACTOR, TARGET], ''),
-    addresses: [address], avatars: [], selectedAddressKeys: [address.okey],
+    addresses: [address], selectedAddressKeys: [address.okey],
   });
 
   it('refuses an address the target entered itself', () => {
@@ -127,7 +123,7 @@ describe('buildAllocationPlan — revoke respects collectedBy (spec 1.193)', () 
     const plan = buildAllocationPlan({
       ...base, direction: 'revoke', includeSubject: true,
       subject: { okey: 'p1', tenants: [ACTOR, TARGET], parentKey: '', collectedBy: [ACTOR, TARGET] },
-      addresses: [], avatars: [], selectedAddressKeys: [],
+      addresses: [], selectedAddressKeys: [],
     });
     expect(plan.writes.map(w => w.okey)).toEqual(['p1']);
   });
@@ -139,7 +135,6 @@ describe('buildAllocationPlan — revoke', () => {
       ...base, direction: 'revoke',
       subject: doc('p1', [ACTOR, TARGET], ''),
       addresses: [doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR])],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.rejections).toEqual([]);
@@ -152,7 +147,6 @@ describe('buildAllocationPlan — revoke', () => {
       ...base, direction: 'revoke',
       subject: doc('p1', [ACTOR, TARGET], ''),
       addresses: [doc('a1', [TARGET], 'person.p1', [TARGET])],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'notVisibleToActor' }]);
@@ -164,7 +158,6 @@ describe('buildAllocationPlan — revoke', () => {
       ...base, direction: 'revoke',
       subject: doc('p1', [TARGET], ''),
       addresses: [],
-      avatars: [],
       selectedAddressKeys: [],
     });
     expect(plan.writes).toEqual([]);
@@ -176,7 +169,6 @@ describe('buildAllocationPlan — revoke', () => {
       ...base, direction: 'revoke', includeSubject: false,
       subject: doc('p1', [ACTOR, TARGET], ''),
       addresses: [doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR])],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.writes.map(w => w.okey)).toEqual(['a1']);
@@ -191,7 +183,6 @@ describe('buildAllocationPlan — revoke', () => {
         { ...doc('a1', [ACTOR, TARGET], 'person.p1', [ACTOR]), channel: 'email' },
         { ...doc('a2', [ACTOR, TARGET], 'person.p1', [ACTOR]), channel: 'dob' },
       ],
-      avatars: [],
       selectedAddressKeys: ['a1', 'a2'],
     });
     expect(plan.channels.sort()).toEqual(['dob', 'email']);
@@ -204,7 +195,6 @@ describe('buildAllocationPlan — guards that must never be bypassed', () => {
       ...base, direction: 'grant', targetTenantId: ACTOR,
       subject: doc('p1', [ACTOR], ''),
       addresses: [],
-      avatars: [],
       selectedAddressKeys: [],
     });
     expect(plan.writes).toEqual([]);
@@ -216,7 +206,6 @@ describe('buildAllocationPlan — guards that must never be bypassed', () => {
       ...base, direction: 'grant',
       subject: doc('p1', [ACTOR], ''),
       addresses: [],
-      avatars: [],
       selectedAddressKeys: ['ghost'],
     });
     expect(plan.rejections).toEqual([{ okey: 'ghost', reason: 'notFound' }]);
@@ -227,7 +216,6 @@ describe('buildAllocationPlan — guards that must never be bypassed', () => {
       ...base, direction: 'grant',
       subject: doc('p1', [ACTOR], ''),
       addresses: [doc('a1', [ACTOR])],
-      avatars: [],
       selectedAddressKeys: ['a1', 'a1'],
     });
     expect(plan.writes.filter(w => w.collection === 'addresses')).toHaveLength(1);
@@ -244,7 +232,6 @@ describe('buildAllocationPlan — orgs and resources (D-TA-7)', () => {
       ...orgBase, direction: 'grant',
       subject: doc('o1', [ACTOR], ''),
       addresses: [doc('a1', [ACTOR], 'org.o1'), doc('a2', [ACTOR], 'org.o1')],
-      avatars: [],
       selectedAddressKeys: ['a1', 'a2'],
     });
     expect(plan.rejections).toEqual([]);
@@ -257,23 +244,21 @@ describe('buildAllocationPlan — orgs and resources (D-TA-7)', () => {
       ...orgBase, direction: 'grant',
       subject: doc('o1', [ACTOR], ''),
       addresses: [doc('a1', [ACTOR], 'person.o1')],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.rejections).toEqual([{ okey: 'a1', reason: 'foreignParent' }]);
   });
 
-  it('allocates a resource and its avatar, with no addresses in play', () => {
+  it('allocates a resource, with no addresses in play', () => {
     const plan = buildAllocationPlan({
-      ...base, modelType: 'resource', subjectKey: 'r1', direction: 'grant', includeAvatar: true,
+      ...base, modelType: 'resource', subjectKey: 'r1', direction: 'grant',
       subject: doc('r1', [ACTOR], ''),
       addresses: [],
-      avatars: [doc('resource.r1', [ACTOR], '')],
       selectedAddressKeys: [],
     });
     expect(plan.rejections).toEqual([]);
-    expect(plan.writes.map(w => w.collection)).toEqual(['resources', 'avatars']);
-    expect(plan.counts).toEqual({ resources: 1, addresses: 0, avatars: 1 });
+    expect(plan.writes.map(w => w.collection)).toEqual(['resources']);
+    expect(plan.counts).toEqual({ resources: 1, addresses: 0, avatars: 0 });
   });
 });
 
@@ -288,7 +273,6 @@ describe('buildAllocationPlan — top-up of a record the target already has (D-T
       ...base, modelType: 'org', subjectKey: 'o1', direction: 'grant',
       subject: doc('o1', [ACTOR, TARGET], ''),
       addresses: [doc('a1', [ACTOR, TARGET], 'org.o1'), doc('a2', [ACTOR], 'org.o1')],
-      avatars: [],
       selectedAddressKeys: ['a1', 'a2'],
     });
     expect(plan.rejections).toEqual([]);
@@ -301,7 +285,6 @@ describe('buildAllocationPlan — top-up of a record the target already has (D-T
       ...base, modelType: 'org', subjectKey: 'o1', direction: 'grant',
       subject: doc('o1', [ACTOR, TARGET], ''),
       addresses: [doc('a1', [ACTOR, TARGET], 'org.o1')],
-      avatars: [],
       selectedAddressKeys: ['a1'],
     });
     expect(plan.writes).toEqual([]);

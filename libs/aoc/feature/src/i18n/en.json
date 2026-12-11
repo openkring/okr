@@ -204,8 +204,7 @@
       "always": "Always included",
       "alwaysHint": "The person's name, attributes and search terms live in a single record, so they always travel along.",
       "contact": "Contact details",
-      "sensitive": "Sensitive data",
-      "avatar": "Picture"
+      "sensitive": "Sensitive data"
     },
     "favoriteMarker": "Main address",
     "legalNote": "You are sharing personal data with another club. Make sure you are allowed to.",

@@ -2,18 +2,17 @@ import { computed, inject } from '@angular/core';
 import { ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { firstValueFrom } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, OrgSelectModal, PersonSelectModal, PersonSelectResult, ResourceSelectModal } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
   AddressCollection, AddressModel, AllocationDirection, allocationSubjectKey, AllocationSubjectType,
-  AppConfigCollection, AvatarCollection, AvatarInfo, AvatarModel, LogInfo, logMessage, OrgModel,
+  AppConfigCollection, AvatarInfo, LogInfo, logMessage, OrgModel,
   PersonModel, ResourceModel,
 } from '@okr/shared-models';
 import { error } from '@okr/shared-util-angular';
-import { getSystemQuery, isPerson, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { getSystemQuery, isPerson } from '@okr/shared-util-core';
 
 import {
   ALLOCATION_SUBJECTS, AllocationTile, AOC_I18N_KEYS, buildEmailOptions, eligibleAddresses, fill,
@@ -40,10 +39,6 @@ export type AocTenantAllocationState = {
   modelType: AllocationSubjectType;
   subject: AllocationSubject | undefined;
   addresses: AddressModel[];
-  hasAvatar: boolean;
-  /** The `tenants[]` of `avatars/<prefix>.<okey>` — decides whether the avatar checkbox has
-   * anything left to do for a given target. */
-  avatarTenants: string[];
   tenantConfigs: Record<string, TenantConfigMeta>;
   log: LogInfo[];
   logTitle: string;
@@ -53,8 +48,6 @@ const initialState: AocTenantAllocationState = {
   modelType: 'person',
   subject: undefined,
   addresses: [],
-  hasAvatar: false,
-  avatarTenants: [],
   tenantConfigs: {},
   log: [],
   logTitle: '',
@@ -131,22 +124,9 @@ export const AocTenantAllocationStore = signalStore(
       patchState(store, { addresses: addresses.filter(a => !a.isArchived) });
     },
 
-    /**
-     * Whether the bare `avatars/<prefix>.<okey>` document exists — the only avatar doc the
-     * target tenant of an allocation can ever read (see `allocate-tenant.ts`). A direct
-     * point read by id, not a query, so the `getDataOnce` orderBy('name') pitfall does not
-     * apply here.
-     */
-    async loadAvatar(okey: string): Promise<void> {
-      const avatar = await firstValueFrom(
-        store.firestoreService.readModel<AvatarModel>(AvatarCollection, allocationSubjectKey(store.modelType(), okey)),
-      );
-      patchState(store, { hasAvatar: !!avatar, avatarTenants: avatar?.tenants ?? [] });
-    },
-
     clear(): void {
       patchState(store, {
-        subject: undefined, addresses: [], hasAvatar: false, avatarTenants: [], log: [], logTitle: '',
+        subject: undefined, addresses: [], log: [], logTitle: '',
       });
     },
   })),
@@ -198,7 +178,6 @@ export const AocTenantAllocationStore = signalStore(
 
       patchState(store, { subject });
       await store.loadAddresses(subject.okey);
-      await store.loadAvatar(subject.okey);
     },
 
     /**
@@ -247,19 +226,7 @@ export const AocTenantAllocationStore = signalStore(
       // gap the dialog would be a page of dashes: say so instead of opening it. This is also
       // the whole answer to "do not create a duplicate": a top-up never writes the subject.
       const isTopUp = direction === 'grant' && subject.tenants.includes(tile.tenantId);
-      // The avatar checkbox is offered only when the write would do something. Besides the
-      // target-carries-it test that applies to every document, the bare avatar doc has one
-      // special state: `tenants: ['system']` is the fleet-wide default, already in every
-      // tenant's avatar stream — stamping the target onto it would change nothing, and the
-      // callable rejects it anyway because the actor does not "carry" a system document.
-      const avatarTenants = store.avatarTenants();
-      const avatarPending = store.hasAvatar()
-        && avatarTenants.includes(store.appStore.env.tenantId)
-        && !avatarTenants.includes(SYSTEM_TENANT)
-        && (direction === 'grant'
-          ? !avatarTenants.includes(tile.tenantId)
-          : avatarTenants.includes(tile.tenantId));
-      if (isTopUp && pending.length === 0 && !avatarPending) {
+      if (isTopUp && pending.length === 0) {
         const message = `${tile.label}: ${store.i18n.allocation_topup_nothing()}`;
         patchState(store, { logTitle: message, log: logMessage([...store.log()], message) });
         return;
@@ -290,7 +257,6 @@ export const AocTenantAllocationStore = signalStore(
             blockAlwaysHint: store.i18n.allocation_block_always_hint(),
             blockContact: store.i18n.allocation_block_contact(),
             blockSensitive: store.i18n.allocation_block_sensitive(),
-            blockAvatar: store.i18n.allocation_block_avatar(),
             favoriteMarker: store.i18n.allocation_favorite_marker(),
             legalNote: store.i18n.allocation_legal_note(),
             ok: store.i18n.allocation_confirm_ok(),
@@ -305,7 +271,6 @@ export const AocTenantAllocationStore = signalStore(
           emailOptions,
           carriedAddressKeys,
           personLabel: subject.label,
-          hasAvatar: avatarPending,
           isRevoke: direction === 'revoke',
           isTopUp,
         },
@@ -323,7 +288,6 @@ export const AocTenantAllocationStore = signalStore(
           targetTenantId: tile.tenantId,
           direction,
           addressKeys: data.addressKeys,
-          includeAvatar: data.includeAvatar,
           includeSubject: data.includeSubject,
           createAccount: data.createAccount,
           loginEmail: data.loginEmail,
@@ -366,8 +330,7 @@ export const AocTenantAllocationStore = signalStore(
         // stale `store.addresses()` list would otherwise carry rows into a second dialog in
         // the same session that the server just rejected as no-longer-actor-visible.
         await store.loadAddresses(subject.okey);
-        await store.loadAvatar(subject.okey);
-      } catch (ex) {
+        } catch (ex) {
         error(store.toastController, `${store.i18n.allocation_error()} ${JSON.stringify(ex)}`);
       }
     },

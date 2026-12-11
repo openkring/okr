@@ -48,11 +48,9 @@ export interface AllocationRequest {
   readonly actorTenantId: string;
   readonly targetTenantId: string;
   readonly includeSubject: boolean;
-  readonly includeAvatar: boolean;
   /** The record being allocated — a person, an org or a resource. */
   readonly subject: AllocationDoc;
   readonly addresses: readonly AllocationDoc[];
-  readonly avatars: readonly AllocationDoc[];
   readonly selectedAddressKeys: readonly string[];
 }
 
@@ -97,7 +95,7 @@ function wouldEmpty(doc: AllocationDoc, req: AllocationRequest): boolean {
  * Turn a validated request into the exact set of `tenants[]` mutations to apply.
  *
  * Pure: no Firestore, no clock, no randomness. Everything the caller must re-read fresh
- * (subject, addresses, avatars) is passed in, so the callable's only remaining job is to load
+ * (subject, addresses) is passed in, so the callable's only remaining job is to load
  * documents, apply `writes` in one batch, and log.
  */
 export function buildAllocationPlan(req: AllocationRequest): AllocationPlan {
@@ -148,10 +146,6 @@ export function buildAllocationPlan(req: AllocationRequest): AllocationPlan {
       continue;
     }
     push('addresses', address);
-  }
-
-  if (req.includeAvatar) {
-    for (const avatar of req.avatars) push('avatars', avatar);
   }
 
   return { writes, rejections, counts, channels: [...channels] };

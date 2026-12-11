@@ -8,7 +8,6 @@ import { AllocationAddressGroups, AllocationAddressItem, AllocationEmailOption, 
 /** What the admin picked. Consumed by `AocTenantAllocationStore.allocate()`. */
 export interface AllocationConfirmResult {
   readonly addressKeys: string[];
-  readonly includeAvatar: boolean;
   readonly includeSubject: boolean;
   /** Open a user account for the person in the target tenant. */
   readonly createAccount: boolean;
@@ -22,7 +21,6 @@ export interface AllocationConfirmI18n {
   readonly blockAlwaysHint: string;
   readonly blockContact: string;
   readonly blockSensitive: string;
-  readonly blockAvatar: string;
   readonly favoriteMarker: string;
   readonly legalNote: string;
   readonly ok: string;
@@ -104,19 +102,6 @@ export interface AllocationConfirmI18n {
         </ion-card-content>
       </ion-card>
 
-      @if (hasAvatar()) {
-        <ion-card>
-          <ion-card-header><ion-card-title>{{ i18n().blockAvatar }}</ion-card-title></ion-card-header>
-          <ion-card-content>
-            <ion-item lines="none">
-              <ion-checkbox [checked]="includeAvatar()" (ionChange)="includeAvatar.set($event.detail.checked)">
-                {{ i18n().blockAvatar }}
-              </ion-checkbox>
-            </ion-item>
-          </ion-card-content>
-        </ion-card>
-      }
-
       @if (canCreateAccount()) {
         <ion-card>
           <ion-card-header><ion-card-title>{{ i18n().accountTitle }}</ion-card-title></ion-card-header>
@@ -162,7 +147,6 @@ export class TenantAllocationConfirmModal {
   public i18n = input.required<AllocationConfirmI18n>();
   public groups = input.required<AllocationAddressGroups>();
   public personLabel = input('');
-  public hasAvatar = input(false);
   public isRevoke = input(false);
   /** A grant aimed at a tenant the person ALREADY has — only the gap is listed, and block 1
    * is dropped: the person document is not travelling, it is already there. */
@@ -181,7 +165,6 @@ export class TenantAllocationConfirmModal {
     const g = this.groups();
     return new Set<string>([...g.contact, ...g.sensitive].map(i => i.okey));
   });
-  protected includeAvatar = linkedSignal(() => this.isRevoke() && this.hasAvatar());
   protected includeSubject = linkedSignal(() => true);
   /** Off by default: opening a login for another tenant is a deliberate act, like sharing. */
   protected createAccount = linkedSignal(() => false);
@@ -237,7 +220,6 @@ export class TenantAllocationConfirmModal {
     }
     const result: AllocationConfirmResult = {
       addressKeys,
-      includeAvatar: this.includeAvatar(),
       includeSubject: this.includeSubject(),
       createAccount,
       loginEmail: createAccount ? this.loginEmail() : '',

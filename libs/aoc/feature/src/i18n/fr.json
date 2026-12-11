@@ -204,8 +204,7 @@
       "always": "Toujours inclus",
       "alwaysHint": "Le nom, les caractéristiques et les termes de recherche de la personne se trouvent dans une seule fiche et sont donc toujours transmis.",
       "contact": "Coordonnées",
-      "sensitive": "Données sensibles",
-      "avatar": "Photo"
+      "sensitive": "Données sensibles"
     },
     "favoriteMarker": "Adresse principale",
     "legalNote": "Tu transmets ici des données personnelles à un autre club. Assure-toi d’en avoir le droit.",

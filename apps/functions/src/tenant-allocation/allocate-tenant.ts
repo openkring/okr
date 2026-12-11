@@ -4,7 +4,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import {
   AddressCollection, AllocationDirection, allocationSubjectKey, AllocationSubjectType,
-  AppConfigCollection, AvatarCollection, TenantAllocationLogCollection, TenantAllocationLogModel,
+  AppConfigCollection, TenantAllocationLogCollection, TenantAllocationLogModel,
 } from '@okr/shared-models';
 import {
   checkAdminRole, checkAppCheckToken, checkOperatorTenant, writeAddressDirectory,
@@ -17,7 +17,7 @@ import { AllocationDoc, buildAllocationPlan, SUBJECT_COLLECTION } from './alloca
 
 const REGION = 'europe-west6';
 
-// Firestore batches cap at 500 writes; person + addresses + avatars + the log entry is
+// Firestore batches cap at 500 writes; person + addresses + the log entry is
 // unbounded on the client's selection. Chunking (like erasure-execute.ts does) would cost
 // the log its atomicity with the mutations it is evidence for, so this refuses instead of
 // splitting.
@@ -30,7 +30,8 @@ export interface AllocateTenantRequest {
   readonly targetTenantId: string;
   readonly direction: AllocationDirection;
   readonly addressKeys: string[];
-  readonly includeAvatar: boolean;
+  /** Ignored. Older clients still send it; the avatar follows the person (avatar-mirror.ts). */
+  readonly includeAvatar?: boolean;
   readonly includeSubject: boolean;
   /** Open a user account for the person in the TARGET tenant. Grants on a person only. */
   readonly createAccount?: boolean;
@@ -54,7 +55,7 @@ export interface AllocateTenantAccount {
 }
 
 export interface AllocateTenantResponse {
-  /** Documents touched, per collection — the subject's own collection, addresses, avatars. */
+  /** Documents touched, per collection — the subject's own collection and addresses (`avatars` is always 0). */
   readonly changed: Record<string, number>;
   readonly rejected: { okey: string; reason: string }[];
   readonly logKey: string;
@@ -137,23 +138,15 @@ export const allocateTenant = onCall(
     collectedBy: docData?.['collectedBy'] as string[] | undefined,
   });
 
-  // `person.<okey>` / `org.<okey>` — the same shape identifies the addresses AND the avatar.
+  // `person.<okey>` / `org.<okey>` — the parentKey of the addresses.
   const subjectKey = allocationSubjectKey(modelType, data.okey);
   const addressSnap = modelType === 'resource'
     ? undefined
     : await db.collection(AddressCollection).where('parentKey', '==', subjectKey).get();
   const addressDocs = addressSnap?.docs ?? [];
 
-  // Only the bare `<prefix>.<okey>` document can ever help the target tenant: `AvatarService`
-  // streams `tenants array-contains-any [currentTenant, 'system']` and resolves
-  // `avatarDocId(currentTenant, key) ?? key` (avatar.service.ts:54,172) — the TARGET reads
-  // either its OWN tenant-prefixed doc or the bare one, never the ACTOR's prefixed doc. So
-  // stamping `<actorTenantId>.person.<okey>` would tag a document the target can never read.
-  // This also removes a confusing rejection: when the bare doc is the shared default
-  // (`tenants: ['system']`), it fails the actor-carries-it check and needs no action anyway —
-  // `'system'` is already in every tenant's avatar stream.
-  const avatarSnap = data.includeAvatar ? await db.collection(AvatarCollection).doc(subjectKey).get() : undefined;
-  const avatarSnaps = avatarSnap?.exists ? [avatarSnap] : [];
+  // Avatars are not touched here: the server mirror (person/avatar-mirror.ts) keeps
+  // `avatars/person.<okey>.tenants` equal to the person's, so the portrait follows the person.
 
   const plan = buildAllocationPlan({
     direction: data.direction,
@@ -162,10 +155,8 @@ export const allocateTenant = onCall(
     actorTenantId,
     targetTenantId: data.targetTenantId,
     includeSubject: data.includeSubject !== false,
-    includeAvatar: data.includeAvatar === true,
     subject: toDoc(subjectSnap.id, subjectSnap.data()),
     addresses: addressDocs.map((d) => toDoc(d.id, d.data())),
-    avatars: avatarSnaps.map((d) => toDoc(d.id, d.data())),
     selectedAddressKeys: rawAddressKeys,
   });
 

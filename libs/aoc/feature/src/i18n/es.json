@@ -204,8 +204,7 @@
       "always": "Siempre incluido",
       "alwaysHint": "El nombre, las características y los términos de búsqueda de la persona están en un único registro, por lo que siempre se transmiten.",
       "contact": "Datos de contacto",
-      "sensitive": "Datos sensibles",
-      "avatar": "Imagen"
+      "sensitive": "Datos sensibles"
     },
     "favoriteMarker": "Dirección principal",
     "legalNote": "Aquí compartes datos personales con otro club. Asegúrate de tener permiso para hacerlo.",
