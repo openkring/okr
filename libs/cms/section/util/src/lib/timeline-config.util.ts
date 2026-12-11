@@ -58,8 +58,8 @@ export function withTimelineDefaults(config: Partial<TimelineConfig> | undefined
   };
 }
 
-/** date-fns pattern for the month/year style; not part of the DateFormat enum. */
-const MONTH_YEAR = 'MMM yyyy' as DateFormat;
+/** date-fns patterns not in the DateFormat enum; monthYear is numeric (MM.yyyy) because the formatter has no locale. */
+const MONTH_YEAR = 'MM.yyyy' as DateFormat;
 const DAY_MONTH_YEAR = 'd.M.yyyy' as DateFormat;
 
 /** True for a complete, plausible StoreDate (yyyyMMdd). */

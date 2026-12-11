@@ -59,7 +59,7 @@ describe('formatTimelineDate', () => {
   it('formats the four styles', () => {
     expect(formatTimelineDate('20250217', 'dayMonth')).toBe('17.2');
     expect(formatTimelineDate('20250217', 'dayMonthYear')).toBe('17.2.2025');
-    expect(formatTimelineDate('20250217', 'monthYear')).toBe('Feb 2025');
+    expect(formatTimelineDate('20250217', 'monthYear')).toBe('02.2025');
     expect(formatTimelineDate('20250217', 'year')).toBe('2025');
   });
 
