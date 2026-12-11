@@ -138,9 +138,26 @@ export const JasstafelStore = signalStore(
       if (!uid) return;
       write(userKey(GAME_KEY, uid), store.game(), store._storage);
       write(userKey(CONFIG_KEY, uid), store.config(), store._storage);
-      write(userKey(ARCHIVE_KEY, uid), store.archive(), store._storage);
       write(userKey(PENDING_KEY, uid), store.pendingAnnounced(), store._storage);
       patchState(store, { storageOk: store._storage.ok });
+    }
+
+    /**
+     * The archive is shared: the Schieber card game adds its finished games to it too. So it is
+     * re-read before every change, and written only when this store changed it — a copy held in
+     * memory would otherwise overwrite games saved elsewhere since it was loaded.
+     */
+    function freshArchive(): JassGame[] {
+      const uid = store._uid.value;
+      const archive = uid ? readJassArchive(uid, store._storage) : store.archive();
+      patchState(store, { archive });
+      return archive;
+    }
+
+    function setArchive(archive: JassGame[]): void {
+      patchState(store, { archive });
+      const uid = store._uid.value;
+      if (uid) write(userKey(ARCHIVE_KEY, uid), archive, store._storage);
     }
 
     /**
@@ -171,8 +188,8 @@ export const JasstafelStore = signalStore(
         // an undo re-opens the game: its diary mark goes with it, so the corrected result can be sent again
         if (!done && game.finishedAt) game = { ...game, finishedAt: undefined, diaryAt: undefined };
         const id = game.id;
-        const others = store.archive().filter(a => a.id !== id);
-        patchState(store, { archive: done ? [game, ...others].slice(0, ARCHIVE_MAX) : others });
+        const others = freshArchive().filter(a => a.id !== id);
+        setArchive(done ? [game, ...others].slice(0, ARCHIVE_MAX) : others);
       }
       patchState(store, { game });
       persist();
@@ -182,7 +199,7 @@ export const JasstafelStore = signalStore(
     function markInDiary(id: string, diaryAt: string): void {
       const game = store.game();
       if (game?.id === id) { setGame({ ...game, diaryAt }); return; }
-      patchState(store, { archive: store.archive().map(a => (a.id === id ? { ...a, diaryAt } : a)) });
+      setArchive(freshArchive().map(a => (a.id === id ? { ...a, diaryAt } : a)));
       persist();
     }
 
@@ -363,11 +380,16 @@ export const JasstafelStore = signalStore(
         persist();
       },
 
+      /** Picks up games saved to the shared archive elsewhere (the Schieber game) while this page was cached. */
+      refreshArchive(): void {
+        freshArchive();
+      },
+
       async openHistory(): Promise<void> {
         const { JassHistoryModal } = await import('@okr/games-jasstafel-ui');
         const modal = await store.modalController.create({
           component: JassHistoryModal,
-          componentProps: { game: store.game(), archive: store.archive(), i18n: store.i18n },
+          componentProps: { game: store.game(), archive: freshArchive(), i18n: store.i18n },
         });
         await modal.present();
         const { data, role } = await modal.onWillDismiss<HistoryResult>();
@@ -375,7 +397,7 @@ export const JasstafelStore = signalStore(
         if (data.action === 'edit' && data.index !== undefined) await editHand(data.index);
         if (data.action === 'delete' && data.index !== undefined) deleteHand(data.index);
         if (data.action === 'clear') {
-          patchState(store, { archive: [] });
+          setArchive([]);
           persist();
         }
       },

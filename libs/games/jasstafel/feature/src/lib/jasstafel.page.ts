@@ -190,6 +190,7 @@ export class JasstafelPage {
   }
 
   public ionViewDidEnter(): void {
+    this.store.refreshArchive();
     this.wakeLock.setWanted(!!this.store.game() && !this.store.outcome());
   }
 
