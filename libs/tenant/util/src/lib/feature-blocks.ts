@@ -3818,6 +3818,25 @@ const vault: FeatureBlock = {
   ],
 };
 
+/**
+ * `libs/relationship/newsletter/*` — the newsletter as its own feature (spec 1.213). It used to ride on the
+ * `group` part of `subject`; a newsletter group is still a `GroupModel` (so it depends on `subject`, which owns
+ * `libs/subject/group`), but subscriptions, sign-ups and the `/newsletter` overview belong to this block.
+ * Opt-in (`beta`). `newsletterSubscriptions` holds subscriber addresses (personal data).
+ */
+const newsletter: FeatureBlock = {
+  id: 'newsletter',
+  bundle: 'members',
+  label: '@tenant/util.feature.newsletter.label',
+  icon: 'mail',
+  defaultAvailability: 'beta',
+  dependsOn: ['subject'],
+  collections: ['newsletterSubscriptions', 'newsletterSignups'],
+  menu: [
+    { key: 'newsletter-all', name: 'newsletter-all', url: '/newsletter', action: 'navigate', roleNeeded: 'registered', icon: 'mail', label: '@relationship/newsletter/feature.my_title' },
+  ],
+};
+
 export const FEATURE_BLOCKS: FeatureBlock[] = [
   calevent, course, fileTransfer, learningBlock, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
@@ -3826,5 +3845,5 @@ export const FEATURE_BLOCKS: FeatureBlock[] = [
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,
   chat, video, socialFeed, forms,
-  crm, business, alias, weather, energy,
+  crm, newsletter, business, alias, weather, energy,
 ];

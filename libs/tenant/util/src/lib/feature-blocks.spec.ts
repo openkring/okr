@@ -363,3 +363,20 @@ describe('CMS menu 1.185', () => {
     expect(c[c.length - 1].name).toBe('test-sections');
   });
 });
+
+describe('FEATURE_BLOCKS newsletter block (1.213)', () => {
+  const block = FEATURE_BLOCKS.find(b => b.id === 'newsletter');
+
+  it('exists as an opt-in block on the subject container (which owns groups)', () => {
+    expect(block).toBeDefined();
+    expect(block?.defaultAvailability).toBe('beta');
+    expect(block?.dependsOn).toEqual(['subject']);
+    expect(block?.collections).toEqual(['newsletterSubscriptions', 'newsletterSignups']);
+  });
+
+  it('has one menu row to /newsletter for registered users', () => {
+    expect(block?.menu).toEqual([
+      expect.objectContaining({ key: 'newsletter-all', name: 'newsletter-all', url: '/newsletter', action: 'navigate', roleNeeded: 'registered', icon: 'mail' }),
+    ]);
+  });
+});

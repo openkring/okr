@@ -149,6 +149,9 @@
     "business": {
       "label": "Partnerkanal"
     },
+    "newsletter": {
+      "label": "Newsletter"
+    },
     "crm": {
       "label": "Interessenten"
     },

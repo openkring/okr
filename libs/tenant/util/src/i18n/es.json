@@ -149,6 +149,9 @@
     "business": {
       "label": "Canal de socios"
     },
+    "newsletter": {
+      "label": "Boletín"
+    },
     "crm": {
       "label": "Clientes potenciales"
     },

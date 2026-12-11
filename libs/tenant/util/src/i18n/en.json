@@ -149,6 +149,9 @@
     "business": {
       "label": "Partner channel"
     },
+    "newsletter": {
+      "label": "Newsletter"
+    },
     "crm": {
       "label": "Prospects"
     },

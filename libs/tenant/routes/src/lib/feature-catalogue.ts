@@ -1753,6 +1753,20 @@ const crm: BlockRoutes = {
 };
 
 /**
+ * `newsletter` (spec 1.213). The block exists first so the feature switch, the dependency edge and the menu row
+ * are in place. `/newsletter` is an interim route onto the existing `MyNewsletters` card; the overview page
+ * replaces it. The per-newsletter subscriber list stays under the `subject` group routes (`:groupKey/subscribers`).
+ */
+const newsletter: BlockRoutes = {
+  id: 'newsletter',
+  routes: (): Route[] => [{
+    path: 'newsletter',
+    canActivate: [isAuthenticatedGuard],
+    loadComponent: () => import('@okr/relationship-newsletter-feature').then(m => m.MyNewsletters),
+  }],
+};
+
+/**
  * The partner channel (spec 1.25 / C3 §5). `isAdminGuard` because the registry carries each
  * partner's contractual status and the `serviceUid` their installation reports with — an
  * operator-grade screen, not a member-facing one. Every app, `kring-app` included, gets these
@@ -2096,5 +2110,5 @@ export const FEATURE_ROUTES: BlockRoutes[] = [
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,
   chat, video, socialFeed, forms,
-  crm, business, alias, weather, energy,
+  crm, newsletter, business, alias, weather, energy,
 ];
