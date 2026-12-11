@@ -13,8 +13,8 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
 import { HttpsError } from 'firebase-functions/v2/https';
 
-import { GroupCollection, type Field } from '@okr/shared-models';
-import { isSectionOnlyImplicit } from '@okr/shared-util-core';
+import { GroupCollection, type Field, type GroupModel } from '@okr/shared-models';
+import { isSectionOnlyImplicit, newsletterScopeOf } from '@okr/shared-util-core';
 
 import { getAppEmailConfig } from '../auth/email-templates';
 import { sendEmailViaProvider } from '../auth/email-transport';
@@ -23,6 +23,7 @@ import { renderEmail } from '../email/render-email';
 import { escapeHtml, mailErrorCode } from '../forms/filler-confirmation';
 import { checkRateLimit as checkBucketLimit } from '../publicApi/rateLimit';
 import { toStoreDateTime } from '../srv/zurich-time';
+import { newsletterBlockEnabled } from './access';
 import { newsletterConfirmUrl, newsletterFunctionUrl } from './newsletter-link';
 import { normalizeEmail } from './subscriber.logic';
 import { NewsletterSignupCollection, type NewsletterSignupDoc } from './types';
@@ -48,6 +49,11 @@ export interface CreateNewsletterSignupInput {
   now: Date;
   /** FK -> prospects: an invitation from the marketing agent; carried through the double opt-in */
   prospectKey?: string;
+  /**
+   * The extra newsletters (spec 1.213 §5.7), already checked against what the form offers
+   * (`keptExtraGroupKeys`). Never the raw client value.
+   */
+  extraGroupKeys?: string[];
 }
 
 /** Stores the pending sign-up and returns its key (the signed confirm link carries it). */
@@ -67,6 +73,7 @@ export async function createNewsletterSignup(db: Firestore, input: CreateNewslet
     expiresAt: toStoreDateTime(new Date(now.getTime() + SIGNUP_VALID_DAYS * DAY_MS)),
     state: 'pending',
     ...(text(input.prospectKey) !== '' ? { prospectKey: text(input.prospectKey) } : {}),
+    ...(input.extraGroupKeys && input.extraGroupKeys.length > 0 ? { extraGroupKeys: [...input.extraGroupKeys] } : {}),
   };
   const ref = db.collection(NewsletterSignupCollection).doc();
   await ref.set(doc);
@@ -82,17 +89,123 @@ export interface NewsletterBranchInput extends CreateNewsletterSignupInput {
 /**
  * The `submitForm` branch of the `newsletterSignups` mapping. The group may only come from a verified page
  * section: the form must carry a section-only implicit `groupKey` field and the section must have resolved a
- * value for it, else the form is closed (nothing stored, the filler sees it). Spam stores nothing and gets a
- * random id.
+ * value for it, else the form is closed (nothing stored, the filler sees it). The fixed newsletter must be a
+ * live `public` newsletter of the tenant and the `newsletter` block on (spec 1.213 §5.7, §5.9), else the form is
+ * closed too — spam alike, so a bot gets the person's answer. Spam stores nothing and gets a random id.
+ * `values.groupKeys` (the extra newsletters ticked on the website) is reduced to what the form offers; anything
+ * else is dropped silently, so a stale page never blocks the main subscription.
  */
 export async function submitNewsletterSignup(db: Firestore, input: NewsletterBranchInput): Promise<string> {
   const field = (Array.isArray(input.fields) ? input.fields : []).find((f) => f?.key === 'groupKey');
-  if (!field || field.type !== 'implicit' || !isSectionOnlyImplicit(field) || text(input.values['groupKey']) === '') {
+  const groupKey = text(input.values['groupKey']);
+  if (!field || field.type !== 'implicit' || !isSectionOnlyImplicit(field) || groupKey === '') {
     logger.warn(`newsletter signup: form ${input.formKey} has no section-only groupKey — refused tenant=${input.tenantId}`);
     throw new HttpsError('failed-precondition', 'form-closed');
   }
+  const fixed = await readFixedNewsletter(db, input.tenantId, groupKey);
+  if (!fixed.open) {
+    logger.warn(`newsletter signup: form ${input.formKey} — ${fixed.reason}, refused tenant=${input.tenantId}`);
+    throw new HttpsError('failed-precondition', 'form-closed');
+  }
   if (input.isSpam) return crypto.randomUUID();
-  return createNewsletterSignup(db, input);
+  const extraGroupKeys = await keptExtraGroupKeys(db, input.tenantId, fixed, input.values['groupKeys']);
+  return createNewsletterSignup(db, { ...input, extraGroupKeys });
+}
+
+/*-------------------- several newsletters on the website signup (spec 1.213 §5.7) --------------------*/
+
+/** At most this many extra keys of a request are looked at; the rest is ignored. */
+const MAX_REQUESTED_EXTRAS = 50;
+/** At most this many group newsletters are offered on one form. */
+const MAX_OPTIONS = 50;
+
+/** One extra newsletter the website signup form offers: names only, nothing else of the group. */
+export interface NewsletterOption {
+  key: string;
+  name: string;
+  /** the owning group's name */
+  ownerName: string;
+}
+
+/** A newsletter document a website visitor may pick as an extra: live, `public`, group-owned, of this tenant. */
+function isOfferedGroupNewsletter(data: FirebaseFirestore.DocumentData | undefined, tenantId: string): boolean {
+  if (!data) return false;
+  const tenants = data['tenants'];
+  return data['kind'] === 'newsletter'
+    && data['isArchived'] !== true
+    && Array.isArray(tenants) && tenants.includes(tenantId)
+    && newsletterScopeOf(data as Pick<GroupModel, 'newsletterScope'>) === 'public'
+    && data['parentModelType'] === 'group';
+}
+
+/**
+ * The tenant's public group newsletters, sorted by name. Read by the `kind` and `newsletterScope` equalities
+ * (single-field indexes, no composite index needed); tenant, archive and owner are filtered here.
+ */
+export async function publicGroupNewsletterOptions(db: Firestore, tenantId: string): Promise<NewsletterOption[]> {
+  if (tenantId === '') return [];
+  const snap = await db.collection(GroupCollection)
+    .where('kind', '==', 'newsletter')
+    .where('newsletterScope', '==', 'public')
+    .get();
+  return snap.docs
+    .map((d) => ({ key: d.id, data: d.data() }))
+    .filter(({ data }) => isOfferedGroupNewsletter(data, tenantId))
+    .map(({ key, data }) => ({ key, name: text(data['name']), ownerName: text(data['parentName']) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de') || a.key.localeCompare(b.key))
+    .slice(0, MAX_OPTIONS);
+}
+
+type FixedNewsletter = { open: true; key: string; orgOwned: boolean } | { open: false; reason: string };
+
+/** The page's fixed newsletter: a live `public` newsletter of the tenant, with the `newsletter` block on. */
+async function readFixedNewsletter(db: Firestore, tenantId: string, groupKey: string): Promise<FixedNewsletter> {
+  if (groupKey === '') return { open: false, reason: 'no newsletter' };
+  if (!(await newsletterBlockEnabled(db, tenantId))) return { open: false, reason: 'newsletter block off' };
+  const snap = await db.collection(GroupCollection).doc(groupKey).get();
+  const g = snap.data();
+  const tenants = g?.['tenants'];
+  if (!snap.exists || !g || g['kind'] !== 'newsletter' || g['isArchived'] === true || !Array.isArray(tenants) || !tenants.includes(tenantId)) {
+    return { open: false, reason: 'no live newsletter' };
+  }
+  if (newsletterScopeOf(g as Pick<GroupModel, 'newsletterScope'>) !== 'public') return { open: false, reason: 'newsletter not public' };
+  return { open: true, key: groupKey, orgOwned: g['parentModelType'] === 'org' };
+}
+
+/** The offered extras of a fixed newsletter: only next to an org-owned one, never the fixed one itself. */
+async function optionsBeside(db: Firestore, tenantId: string, fixed: FixedNewsletter): Promise<NewsletterOption[]> {
+  if (!fixed.open || !fixed.orgOwned) return [];
+  return (await publicGroupNewsletterOptions(db, tenantId)).filter((o) => o.key !== fixed.key);
+}
+
+/**
+ * The extra newsletters a form shows next to its fixed newsletter `groupKey` (for `getFormDefinition`): the
+ * tenant's public group newsletters when the fixed one is a live, public, org-owned newsletter and the block is
+ * on; else none.
+ */
+export async function newsletterOptionsFor(db: Firestore, tenantId: string, groupKey: string): Promise<NewsletterOption[]> {
+  return optionsBeside(db, tenantId, await readFixedNewsletter(db, tenantId, groupKey));
+}
+
+/** The requested extra keys that the form offers, each once, in request order; anything else dropped. */
+async function keptExtraGroupKeys(db: Firestore, tenantId: string, fixed: FixedNewsletter, requested: unknown): Promise<string[]> {
+  if (!Array.isArray(requested) || requested.length === 0) return [];
+  const wanted = [...new Set(requested.slice(0, MAX_REQUESTED_EXTRAS).filter((k): k is string => typeof k === 'string' && k !== ''))];
+  if (wanted.length === 0) return [];
+  const offered = new Set((await optionsBeside(db, tenantId, fixed)).map((o) => o.key));
+  return wanted.filter((k) => offered.has(k));
+}
+
+/**
+ * An extra newsletter of a signup, re-checked at confirmation: still live, `public`, group-owned and of the
+ * tenant. Returns its name.
+ */
+export async function checkExtraNewsletter(db: Firestore, tenantId: string, groupKey: string): Promise<NewsletterGroupCheck> {
+  if (groupKey === '') return { ok: false };
+  const snap = await db.collection(GroupCollection).doc(groupKey).get();
+  const g = snap.data();
+  if (!snap.exists || !isOfferedGroupNewsletter(g, tenantId)) return { ok: false };
+  return { ok: true, name: text(g?.['name']), subTitle: text(g?.['subTitle']) };
 }
 
 export type NewsletterGroupCheck = { ok: true; name: string; subTitle: string } | { ok: false };

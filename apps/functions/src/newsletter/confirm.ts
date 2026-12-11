@@ -7,7 +7,7 @@
 
 import { onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
-import { Firestore, getFirestore } from 'firebase-admin/firestore';
+import { DocumentReference, Firestore, getFirestore } from 'firebase-admin/firestore';
 
 import { ProspectCollection } from '@okr/shared-models';
 
@@ -18,9 +18,9 @@ import { ANSWER_PAGE_CSP } from '../email/mailing-answer.logic';
 import { pageFrame } from '../email/mailing-answer';
 import { toStoreDate, toStoreDateTime } from '../srv/zurich-time';
 import { verifyNewsletterConfirm } from './newsletter-link';
-import { checkNewsletterGroup } from './signup';
+import { checkExtraNewsletter, checkNewsletterGroup } from './signup';
 import { subscribePerson } from './subscriber';
-import { confirmOutcome } from './confirm.logic';
+import { confirmOutcome, thanksMessage } from './confirm.logic';
 import { NewsletterSignupCollection, NewsletterSignupDoc } from './types';
 
 const CF_NAME = 'newsletterConfirm';
@@ -40,6 +40,53 @@ async function prospectGone(db: Firestore, prospectKey: string | undefined): Pro
   if (!prospectKey) return false;
   const prospect = await db.collection(ProspectCollection).doc(prospectKey).get();
   return !prospect.exists || prospect.get('status') === 'withdrawn';
+}
+
+/** The extra newsletters of a signup that still pass the check (spec 1.213 §5.7), each once, with their names. */
+async function liveExtras(db: Firestore, tenantId: string, signup: NewsletterSignupDoc): Promise<{ key: string; name: string }[]> {
+  const keys = Array.isArray(signup.extraGroupKeys)
+    ? [...new Set(signup.extraGroupKeys.filter((k): k is string => typeof k === 'string' && k !== '' && k !== signup.groupKey))]
+    : [];
+  const extras: { key: string; name: string }[] = [];
+  for (const key of keys) {
+    const check = await checkExtraNewsletter(db, tenantId, key);
+    if (check.ok) extras.push({ key, name: check.name });
+  }
+  return extras;
+}
+
+/**
+ * Turns a confirmed signup into its subscriptions and returns the names of the newsletters for the thank-you
+ * page. The fixed newsletter goes first and claims the signup in its transaction, which serialises a double
+ * click; the extra newsletters (re-checked: still live, public, group-owned, of the tenant) follow, each
+ * idempotent (an active subscription is kept). When the claim was already taken by a parallel click, that
+ * click subscribes the extras. A failing extra is logged and left out of the names; the others go on.
+ */
+export async function subscribeSignup(
+  db: Firestore, ref: DocumentReference, signup: NewsletterSignupDoc, tenantId: string, groupName: string, now: Date,
+): Promise<string[]> {
+  const base = {
+    tenantId, firstName: signup.firstName, lastName: signup.lastName, email: signup.email, city: signup.city,
+    source: 'form' as const, formKey: signup.formKey,
+    confirmedAt: toStoreDateTime(now), dateOfEntry: toStoreDate(now), prospectKey: signup.prospectKey ?? '',
+  };
+  // subscribePerson sets the sign-up to 'confirmed' in its own transaction (claimRef). A shared email or possible
+  // duplicates become a task for the member admins.
+  const main = await subscribePerson(db, { ...base, groupKey: signup.groupKey, groupName, claimRef: ref });
+  logger.info(`${CF_NAME}: confirmed one sign-up (tenant ${tenantId}, ${main.outcome})`);
+  const extras = await liveExtras(db, tenantId, signup);
+  // `alreadySubscribed` without a matched person means the claim was taken (SubscribeResult.matchedExisting)
+  if (main.outcome === 'alreadySubscribed' && !main.matchedExisting) return [groupName, ...extras.map((e) => e.name)];
+  const names = [groupName];
+  for (const extra of extras) {
+    try {
+      await subscribePerson(db, { ...base, groupKey: extra.key, groupName: extra.name });
+      names.push(extra.name);
+    } catch (err) {
+      logger.error(`${CF_NAME}: extra newsletter failed (tenant ${tenantId})`, err);
+    }
+  }
+  return names;
 }
 
 export const newsletterConfirm = onRequest(
@@ -78,20 +125,12 @@ export const newsletterConfirm = onRequest(
 
       if (outcome === 'invalid' || !signup || !group.ok) { show(INVALID, 403); return; }
       if (outcome === 'expired') { show('Dieser Bestätigungslink ist abgelaufen. Melde dich bitte noch einmal an.'); return; }
-      const thanks = `Danke, du erhältst jetzt den Newsletter ${group.name}.`;
-      if (outcome === 'alreadyConfirmed') { show(thanks); return; }
-
-      // subscribePerson sets the sign-up to 'confirmed' in its own transaction (claimRef). Every result
-      // shows the thank-you page; a shared email or possible duplicates become a task for the member admins.
-      const result = await subscribePerson(db, {
-        tenantId, groupKey: signup.groupKey, groupName: group.name,
-        firstName: signup.firstName, lastName: signup.lastName, email: signup.email, city: signup.city,
-        source: 'form', formKey: signup.formKey,
-        confirmedAt: toStoreDateTime(now), dateOfEntry: toStoreDate(now), claimRef: ref,
-        prospectKey: signup.prospectKey ?? '',
-      });
-      logger.info(`${CF_NAME}: confirmed one sign-up (tenant ${tenantId}, ${result.outcome})`);
-      show(thanks);
+      if (outcome === 'alreadyConfirmed') {
+        show(thanksMessage([group.name, ...(await liveExtras(db, tenantId, signup)).map((e) => e.name)]));
+        return;
+      }
+      // every result shows the thank-you page
+      show(thanksMessage(await subscribeSignup(db, ref, signup, tenantId, group.name, now)));
     } catch (err) {
       // Never log the key, signature, name or address — only that it failed.
       logger.error(`${CF_NAME}: failed`, err);

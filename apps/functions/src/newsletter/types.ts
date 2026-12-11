@@ -25,6 +25,11 @@ export interface NewsletterSignupDoc {
   mailedAt?: string;
   /** FK -> prospects: set when the sign-up came from a marketing invitation; carried onto the subscription */
   prospectKey?: string;
+  /**
+   * FK -> groups: the extra public group newsletters ticked on the website (spec 1.213 §5.7), checked against
+   * the form's offer at signup and again at confirmation. Absent on signups without a choice (and older ones).
+   */
+  extraGroupKeys?: string[];
 }
 
 export const NewsletterSignupCollection = 'newsletterSignups';

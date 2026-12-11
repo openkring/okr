@@ -20,3 +20,10 @@ export function confirmOutcome(
   if (toStoreDateTime(now) > signup.expiresAt) return 'expired';
   return 'confirm';
 }
+
+/** The thank-you text of the confirm page; it names every newsletter the visitor now receives (spec 1.213 §5.7). */
+export function thanksMessage(names: string[]): string {
+  const list = names.map((n) => n.trim()).filter((n) => n !== '');
+  if (list.length <= 1) return `Danke, du erhältst jetzt den Newsletter ${list[0] ?? ''}.`;
+  return `Danke, du erhältst jetzt die Newsletter ${list.slice(0, -1).join(', ')} und ${list[list.length - 1]}.`;
+}

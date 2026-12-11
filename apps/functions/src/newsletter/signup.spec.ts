@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   send: vi.fn(async (..._a: unknown[]) => undefined),
   limit: vi.fn(async (..._a: unknown[]) => ({ allowed: true, remaining: 2, retryAfterMs: 0 })),
   logs: [] as string[],
+  blockOn: ['la21'] as string[],
 }));
 
 vi.mock('firebase-functions/v2', () => ({
@@ -27,9 +28,15 @@ vi.mock('../email/render-email', () => ({
   renderEmail: async (req: { body: string }) => ({ html: `<div class="layout">${req.body}</div>`, text: '', subject: '' }),
 }));
 vi.mock('../publicApi/rateLimit', () => ({ checkRateLimit: h.limit }));
+vi.mock('../contacts-dav/dav-auth', () => ({
+  tenantFeatures: vi.fn(async (_db: unknown, tenantId: string) => new Set(h.blockOn.includes(tenantId) ? ['newsletter'] : [])),
+}));
 
 import { fakeDb, Store } from '../credit/testing/credit-fake-db';
-import { checkNewsletterGroup, createNewsletterSignup, mailboxKey, sendSignupConfirmation, submitNewsletterSignup } from './signup';
+import {
+  checkNewsletterGroup, createNewsletterSignup, mailboxKey, newsletterOptionsFor, publicGroupNewsletterOptions, sendSignupConfirmation,
+  submitNewsletterSignup,
+} from './signup';
 import type { NewsletterSignupDoc } from './types';
 
 const T = 'la21';
@@ -47,8 +54,12 @@ beforeEach(() => {
   h.limit.mockClear();
   h.limit.mockImplementation(async () => ({ allowed: true, remaining: 2, retryAfterMs: 0 }));
   h.logs.length = 0;
+  h.blockOn = [T];
   store = {
-    'groups/nl1': { name: 'Dorfnews', subTitle: 'Neues aus dem Dorf', kind: 'newsletter', isArchived: false, tenants: [T] },
+    'groups/nl1': {
+      name: 'Dorfnews', subTitle: 'Neues aus dem Dorf', kind: 'newsletter', isArchived: false, tenants: [T],
+      newsletterScope: 'public', parentModelType: 'org', parentKey: T,
+    },
     'groups/plain': { name: 'Gruppe', kind: 'group', isArchived: false, tenants: [T] },
     'groups/old': { name: 'Alt', kind: 'newsletter', isArchived: true, tenants: [T] },
     'groups/other': { name: 'Fremd', kind: 'newsletter', isArchived: false, tenants: ['other'] },
@@ -232,5 +243,109 @@ describe('sendSignupConfirmation', () => {
     h.send.mockRejectedValueOnce(new Error('boom anna@example.ch'));
     await expect(sendSignupConfirmation(fakeDb(store), 'sig1', signup(), ctx)).resolves.toBeUndefined();
     expect(h.logs.join('\n')).not.toContain('anna@example.ch');
+  });
+});
+
+/*-------------------- 1.213 §5.7 — public group newsletters on the website signup --------------------*/
+
+describe('website signup with several newsletters (1.213 §5.7)', () => {
+  const gnl = (over: Record<string, unknown> = {}) => ({
+    kind: 'newsletter', isArchived: false, tenants: [T], newsletterScope: 'public', parentModelType: 'group', ...over,
+  });
+  beforeEach(() => {
+    store['groups/chor-newsletter'] = gnl({ name: 'Chor-News', parentKey: 'chor', parentName: 'Chor' });
+    store['groups/velo-newsletter'] = gnl({ name: 'Velo-Post', parentKey: 'velo', parentName: 'Velogruppe' });
+    store['groups/intern-newsletter'] = gnl({ name: 'Intern', parentKey: 'intern', parentName: 'Vorstand', newsletterScope: 'group' });
+    store['groups/tenant-newsletter'] = gnl({ name: 'Nur Mitglieder', parentKey: 'tn', parentName: 'TN', newsletterScope: 'tenant' });
+    store['groups/legacy-newsletter'] = gnl({ name: 'Ohne Scope', parentKey: 'lg', parentName: 'LG', newsletterScope: undefined });
+    store['groups/alt-newsletter'] = gnl({ name: 'Alt', parentKey: 'alt', parentName: 'Alt', isArchived: true });
+    store['groups/fremd-newsletter'] = gnl({ name: 'Fremd', parentKey: 'fremd', parentName: 'Fremd', tenants: ['other'] });
+    store['groups/orgnl2'] = gnl({ name: 'Zweiter Org-Newsletter', parentModelType: 'org', parentKey: T });
+    store['groups/chor'] = { name: 'Chor', kind: 'group', isArchived: false, tenants: [T], newsletterScope: 'public' };
+  });
+
+  describe('publicGroupNewsletterOptions', () => {
+    it('lists only public, live, group-owned newsletters of the tenant, by name, with the owner group', async () => {
+      expect(await publicGroupNewsletterOptions(fakeDb(store), T)).toEqual([
+        { key: 'chor-newsletter', name: 'Chor-News', ownerName: 'Chor' },
+        { key: 'velo-newsletter', name: 'Velo-Post', ownerName: 'Velogruppe' },
+      ]);
+    });
+    it('lists nothing of another tenant', async () => {
+      expect(await publicGroupNewsletterOptions(fakeDb(store), 'nobody')).toEqual([]);
+    });
+  });
+
+  describe('newsletterOptionsFor (the form definition)', () => {
+    it('offers the group newsletters next to a public org-owned fixed newsletter', async () => {
+      expect((await newsletterOptionsFor(fakeDb(store), T, 'nl1')).map((o) => o.key)).toEqual(['chor-newsletter', 'velo-newsletter']);
+    });
+    it('offers nothing when the fixed newsletter is group-owned', async () => {
+      expect(await newsletterOptionsFor(fakeDb(store), T, 'chor-newsletter')).toEqual([]);
+    });
+    it('offers nothing when the fixed newsletter is not public', async () => {
+      store['groups/nl1'] = { ...store['groups/nl1'], newsletterScope: 'tenant' };
+      expect(await newsletterOptionsFor(fakeDb(store), T, 'nl1')).toEqual([]);
+    });
+    it('offers nothing when the block is off', async () => {
+      h.blockOn = [];
+      expect(await newsletterOptionsFor(fakeDb(store), T, 'nl1')).toEqual([]);
+    });
+    it.each(['', 'missing', 'other', 'old'])('offers nothing for fixed newsletter %j', async (key) => {
+      expect(await newsletterOptionsFor(fakeDb(store), T, key)).toEqual([]);
+    });
+  });
+
+  describe('submitNewsletterSignup with values.groupKeys', () => {
+    const implicit = { id: 'g', key: 'groupKey', type: 'implicit', order: 1 };
+    const submit = (values: Record<string, unknown>, isSpam = false) =>
+      submitNewsletterSignup(fakeDb(store), { isSpam, fields: [implicit] as never, tenantId: T, formKey: 'f1', values, now: NOW });
+    const signups = () => Object.keys(store).filter((p) => p.startsWith('newsletterSignups/'));
+
+    it('keeps only offered keys: a group-scope, a tenant-scope, a foreign, an archived, an org-owned and an unknown key are dropped', async () => {
+      const key = await submit({
+        groupKey: 'nl1', email: 'a@b.ch',
+        groupKeys: ['chor-newsletter', 'intern-newsletter', 'tenant-newsletter', 'fremd-newsletter', 'alt-newsletter', 'orgnl2', 'nope', 'chor-newsletter', 'nl1', 42, { x: 1 }],
+      });
+      expect(store[`newsletterSignups/${key}`]).toMatchObject({ groupKey: 'nl1', extraGroupKeys: ['chor-newsletter'] });
+    });
+    it('stores no extraGroupKeys without a choice (old forms.js sends none)', async () => {
+      const key = await submit({ groupKey: 'nl1', email: 'a@b.ch' });
+      expect(store[`newsletterSignups/${key}`]).not.toHaveProperty('extraGroupKeys');
+    });
+    it.each([['a string', 'chor-newsletter'], ['an object', { 0: 'chor-newsletter' }], ['null', null]])('ignores groupKeys given as %s', async (_n, groupKeys) => {
+      const key = await submit({ groupKey: 'nl1', email: 'a@b.ch', groupKeys });
+      expect(store[`newsletterSignups/${key}`]).not.toHaveProperty('extraGroupKeys');
+    });
+    it('takes no extra keys when the fixed newsletter is group-owned', async () => {
+      store['groups/nl1'] = { ...store['groups/nl1'], parentModelType: 'group', parentKey: 'chor' };
+      const key = await submit({ groupKey: 'nl1', email: 'a@b.ch', groupKeys: ['velo-newsletter'] });
+      expect(store[`newsletterSignups/${key}`]).not.toHaveProperty('extraGroupKeys');
+    });
+    it('ignores more than 50 requested keys beyond the first 50', async () => {
+      const many = [...Array.from({ length: 60 }, (_, i) => `x${i}`), 'velo-newsletter'];
+      const key = await submit({ groupKey: 'nl1', email: 'a@b.ch', groupKeys: many });
+      expect(store[`newsletterSignups/${key}`]).not.toHaveProperty('extraGroupKeys');
+    });
+    it.each([['tenant'], ['group']])('refuses a fixed newsletter of scope %s as form-closed', async (scope) => {
+      store['groups/nl1'] = { ...store['groups/nl1'], newsletterScope: scope };
+      await expect(submit({ groupKey: 'nl1', email: 'a@b.ch' })).rejects.toMatchObject({ code: 'failed-precondition', message: 'form-closed' });
+      expect(signups()).toHaveLength(0);
+    });
+    it('refuses a legacy fixed newsletter without scope (reads as tenant)', async () => {
+      store['groups/nl1'] = { ...store['groups/nl1'] };
+      delete store['groups/nl1']['newsletterScope'];
+      await expect(submit({ groupKey: 'nl1', email: 'a@b.ch' })).rejects.toMatchObject({ code: 'failed-precondition', message: 'form-closed' });
+    });
+    it.each(['old', 'other', 'plain', 'missing'])('refuses fixed newsletter %s as form-closed', async (groupKey) => {
+      await expect(submit({ groupKey, email: 'a@b.ch' })).rejects.toMatchObject({ code: 'failed-precondition', message: 'form-closed' });
+      expect(signups()).toHaveLength(0);
+    });
+    it('refuses when the newsletter block is off, spam alike', async () => {
+      h.blockOn = [];
+      await expect(submit({ groupKey: 'nl1', email: 'a@b.ch' })).rejects.toMatchObject({ code: 'failed-precondition', message: 'form-closed' });
+      await expect(submit({ groupKey: 'nl1', email: 'a@b.ch' }, true)).rejects.toMatchObject({ code: 'failed-precondition', message: 'form-closed' });
+      expect(signups()).toHaveLength(0);
+    });
   });
 });

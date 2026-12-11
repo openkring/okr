@@ -1,5 +1,5 @@
 import { NewsletterSignupDoc } from './types';
-import { confirmOutcome } from './confirm.logic';
+import { confirmOutcome, thanksMessage } from './confirm.logic';
 
 const NOW = new Date('2026-11-21T10:00:00Z'); // 2026-11-21 11:00:00 Zurich
 
@@ -46,5 +46,15 @@ describe('confirmOutcome', () => {
   });
   it('confirms an invited prospect that is still live', () => {
     expect(confirmOutcome(signup({ prospectKey: 'pr1' }), true, true, NOW, false)).toBe('confirm');
+  });
+});
+
+describe('thanksMessage', () => {
+  it('names one newsletter as before', () => {
+    expect(thanksMessage(['Dorfnews'])).toBe('Danke, du erhältst jetzt den Newsletter Dorfnews.');
+  });
+  it('names every newsletter', () => {
+    expect(thanksMessage(['Dorfnews', 'Chor-News'])).toBe('Danke, du erhältst jetzt die Newsletter Dorfnews und Chor-News.');
+    expect(thanksMessage(['A', 'B', 'C'])).toBe('Danke, du erhältst jetzt die Newsletter A, B und C.');
   });
 });

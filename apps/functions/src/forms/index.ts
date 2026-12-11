@@ -21,7 +21,7 @@ import { getAppEmailConfig } from '../auth/email-templates';
 import { submitProspectForm } from './prospect-target';
 import { todayStoreDate } from '../calendar/recipients';
 import { createBoathouseReservation } from './reservation-target';
-import { submitNewsletterSignup } from '../newsletter/signup';
+import { newsletterOptionsFor, submitNewsletterSignup, type NewsletterOption } from '../newsletter/signup';
 import { emitEvent } from '../workflow/emit';
 import { buildSubmissionTaskNotes, prepareSubmission, type SubmissionRow, type ValueNames } from './submission-pipeline';
 import { categoryNamesOfFields, projectPublicCategories, projectPublicFormDefinition, type PublicCategoryList } from './public-definition';
@@ -307,11 +307,14 @@ export const getFormDefinition = onCall(
     const fixedValues = resolveFixedValues(formDef.fields, section?.props.fixedValues);
     // org / resource pickers list their records (public names); persons never leave the server here
     const choices = await readModelSelectChoices(db, formDef.fields, tenantId, false);
+    // 1.213 §5.7 — a newsletter signup page offers the tenant's public group newsletters next to its fixed one
+    const newsletterOptions = await readNewsletterOptions(db, formDef, section, tenantId);
     const projected = withCourseChoice(
       {
         ...projectPublicFormDefinition(doc.id, doc.data(), formKey, tenantId), availability,
         ...(Object.keys(fixedValues).length > 0 ? { fixedValues } : {}),
         ...(Object.keys(choices).length > 0 ? { choices } : {}),
+        ...(newsletterOptions.length > 0 ? { newsletterOptions } : {}),
       },
       formDef.fields, formDef.derivedValues, courses,
     );
@@ -321,6 +324,29 @@ export const getFormDefinition = onCall(
     return { ...projected, categories: await readPublicCategories(db, formDef.fields, tenantId) };
   }
 );
+
+/**
+ * The extra newsletters of a newsletter signup form on its verified section (spec 1.213 §5.7): names only,
+ * scoped to the form's tenant. None for any other form, without a section, or when reading them fails — the
+ * form itself must still render.
+ */
+async function readNewsletterOptions(
+  db: FirebaseFirestore.Firestore,
+  formDef: FormDefinition,
+  section: { id: string; props: FormSectionProperties } | undefined,
+  tenantId: string,
+): Promise<NewsletterOption[]> {
+  const target = formDef.target;
+  if (!section || target?.kind !== 'collection' || getFormMapping(target.mappingKey)?.collectionName !== 'newsletterSignups') return [];
+  const groupKey = resolveImplicitValues(formDef.fields ?? [], section.props.implicitValues, {})['groupKey'];
+  if (typeof groupKey !== 'string' || groupKey === '') return [];
+  try {
+    return await newsletterOptionsFor(db, tenantId, groupKey);
+  } catch (e) {
+    logger.warn('getFormDefinition: could not read the newsletter options', e);
+    return [];
+  }
+}
 
 /** A signed-in user of the tenant (`users/{uid}.tenants`): only they may pick a person from a list. */
 async function isTenantMember(db: FirebaseFirestore.Firestore, uid: string | undefined, tenantId: string): Promise<boolean> {
@@ -806,7 +832,9 @@ export const submitForm = onCall(
             fields: formDef.fields,
             tenantId: payload.tenantId,
             formKey: payload.formKey,
-            values: shareableValues,
+            // 1.213 §5.7 — `groupKeys` is no form field, so the definition drops it from the clean values; the
+            // raw client value goes on and is reduced to the offered newsletters there
+            values: { ...shareableValues, groupKeys: payload.values?.['groupKeys'] },
             now: new Date(),
           });
         }
