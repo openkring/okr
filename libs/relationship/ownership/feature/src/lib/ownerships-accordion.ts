@@ -20,11 +20,18 @@ import { OwnershipStore } from './ownership.store';
   styles: [`
     /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
     ion-item[slot="header"] ion-button { --color: currentColor; }
+    .header-icon {
+      font-size: 20px;
+      /* inherit the header item's text colour, i.e. the contrast of its [color] (white on primary) */
+      color: inherit;
+      margin-inline-end: 10px;
+    }
       ion-avatar { width: 30px; height: 30px;  background-color: var(--ion-color-light);}
     `],
   template: `
     <ion-accordion toggle-icon-slot="start" value="ownerships">
       <ion-item slot="header" [color]="color()">
+        <ion-icon class="header-icon" src="{{ 'use' | svgIcon }}" />
         <ion-label>{{ accordionTitle() }}</ion-label>
         @if(!readOnly()) {
           <ion-button fill="clear" (click)="add()" size="default">

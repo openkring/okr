@@ -38,7 +38,10 @@ import { DocumentStore } from './document.store';
     <ion-item slot="header" [color]="color()">
       <ion-icon class="header-icon" src="{{ 'document' | svgIcon }}" />
       <ion-label>{{ accordionTitle() }}</ion-label>
-      <okr-count-pill slot="end" [count]="documents().length" />
+      <!-- an empty slotted pill still takes the end-slot margin and pushes the (+) inwards -->
+      @if(documents().length > 0) {
+        <okr-count-pill slot="end" [count]="documents().length" />
+      }
       @if(!isReadOnly()) {
         <ion-button fill="clear" (click)="add()" size="default">
           <ion-icon slot="icon-only" src="{{'add-circle' | svgIcon }}" />

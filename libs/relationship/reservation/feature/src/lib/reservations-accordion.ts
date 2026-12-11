@@ -23,11 +23,18 @@ import { ReservationStore } from './reservation.store';
   styles: [`
     /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
     ion-item[slot="header"] ion-button { --color: currentColor; }
+    .header-icon {
+      font-size: 20px;
+      /* inherit the header item's text colour, i.e. the contrast of its [color] (white on primary) */
+      color: inherit;
+      margin-inline-end: 10px;
+    }
     ion-avatar { width: 30px; height: 30px; }
   `],
   template: `
   <ion-accordion toggle-icon-slot="start" value="reservations">
     <ion-item slot="header" [color]="color()">
+      <ion-icon class="header-icon" src="{{ 'reservation' | svgIcon }}" />
       <ion-label>{{ accordionTitle() }}</ion-label>
       @if(!isReadOnly()) {
         <ion-button fill="clear" (click)="add()" size="default">
