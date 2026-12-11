@@ -103,6 +103,21 @@ describe('saveNewsletter', () => {
     expect(store['groups/legacy']).toMatchObject({ name: 'Alt 2', adminKeys: ['ladm'] });
   });
 
+  it('keeps the stored admins and adminKeys when the update omits admins; an explicit list replaces them', async () => {
+    await call(saveNewsletter, 'ca', { tenantId: T, newsletter: { okey: 'legacy', name: 'Alt 2', subTitle: '', newsletterScope: 'tenant' } });
+    expect(store['groups/legacy']).toMatchObject({ name: 'Alt 2', admins: [{ key: 'ladm' }] });
+    expect(store['groups/legacy']['adminKeys']).toBeUndefined();
+    await call(saveNewsletter, 'ca', { tenantId: T, newsletter: { okey: 'legacy', name: 'Alt 3', subTitle: '', newsletterScope: 'tenant', admins: [] } });
+    expect(store['groups/legacy']).toMatchObject({ name: 'Alt 3', admins: [], adminKeys: [] });
+  });
+
+  it('gives a too-long name its own message', async () => {
+    await expect(call(saveNewsletter, 'ca', { tenantId: T, newsletter: { ...draft, name: 'x'.repeat(201) } }))
+      .rejects.toMatchObject({ code: 'invalid-argument', message: 'name is too long.' });
+    await expect(call(saveNewsletter, 'ca', { tenantId: T, newsletter: { ...draft, name: '  ' } }))
+      .rejects.toMatchObject({ code: 'invalid-argument', message: 'name is required.' });
+  });
+
   it('refuses a plain member updating a newsletter', async () => {
     await expect(call(saveNewsletter, 'mem', { tenantId: T, newsletter: { okey: 'nl1', name: 'X', subTitle: '', newsletterScope: 'tenant', admins: [] } })).rejects.toMatchObject({ code: 'permission-denied' });
   });

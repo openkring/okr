@@ -108,14 +108,19 @@ function sanitizeAdmins(value: unknown): AvatarInfo[] {
   return out;
 }
 
-/** The fields a client may set: name, description, scope, admins. Never kind, tenants or the parent. */
-function editableFields(draft: NewsletterDraft): Pick<GroupModel, 'name' | 'subTitle' | 'newsletterScope' | 'admins' | 'adminKeys'> {
+/**
+ * The fields a client may set: name, description, scope, admins. Never kind, tenants or the parent. `admins` left out
+ * (undefined) leaves `admins` / `adminKeys` out too, so an update keeps the stored ones; only an explicit list replaces them.
+ */
+function editableFields(draft: NewsletterDraft): Pick<GroupModel, 'name' | 'subTitle' | 'newsletterScope'> & Partial<Pick<GroupModel, 'admins' | 'adminKeys'>> {
   const name = typeof draft.name === 'string' ? draft.name.trim() : '';
-  if (!name || name.length > MAX_NAME) throw new HttpsError('invalid-argument', 'name is required.');
+  if (!name) throw new HttpsError('invalid-argument', 'name is required.');
+  if (name.length > MAX_NAME) throw new HttpsError('invalid-argument', 'name is too long.');
   const subTitle = typeof draft.subTitle === 'string' ? draft.subTitle : '';
   if (subTitle.length > MAX_SUBTITLE) throw new HttpsError('invalid-argument', 'subTitle is too long.');
   const scope = draft.newsletterScope as NewsletterScope;
   if (!SCOPES.includes(scope)) throw new HttpsError('invalid-argument', 'newsletterScope is invalid.');
+  if (draft.admins === undefined) return { name, subTitle, newsletterScope: scope };
   const admins = sanitizeAdmins(draft.admins);
   return { name, subTitle, newsletterScope: scope, admins, adminKeys: admins.map((a) => a.key) };
 }
@@ -144,7 +149,8 @@ export const saveNewsletter = onCall(
       if (archive) throw new HttpsError('invalid-argument', 'A new newsletter cannot be archived.');
       const fields = editableFields(draft);
       const doc = {
-        kind: 'newsletter' as const, parentModelType: 'org' as const, parentKey: tenantId, tenants: [tenantId], ...fields,
+        kind: 'newsletter' as const, parentModelType: 'org' as const, parentKey: tenantId, tenants: [tenantId],
+        admins: [] as AvatarInfo[], adminKeys: [] as string[], ...fields,
       };
       assertInvariants(doc);
       const org = (await db.collection(OrgCollection).doc(tenantId).get()).data();
