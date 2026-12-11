@@ -28,7 +28,7 @@ const ORGS = {
   netzone: { name: 'NetZone AG', zip: '5040', taxId: 'CHE-109.613.066', notes: 'Panoramaweg 2, 5040 Schöftland\nhttps://www.netzone.ch' },
   ionos: { name: 'IONOS SE', zip: '', taxId: '', notes: 'Elgendorfer Str. 57, 56410 Montabaur, Deutschland\nhttps://www.ionos.de' },
   bexio: { key: 'XUZFAYvUrOwgc0pFdWJF', name: 'bexio AG' },
-  lummi: { name: 'Blush Design Inc.', zip: '', taxId: '', notes: 'd/b/a Lummi, Delaware (USA)\nhttps://www.lummi.ai' },
+  lummi: { key: 'ChGrZiRGKSupNNT97T3p', name: 'Udemy, Inc.' }, // Lummi belongs to Udemy (owner, 2026-12-11); org first created as Blush Design Inc.
   mailtrap: { name: 'Railsware Products Studio LLC', zip: '', taxId: '', notes: 't/a Mailtrap, Delaware (USA)\nhttps://mailtrap.io' },
   what3words: { name: 'what3words Limited', zip: '', taxId: '', notes: 'London, Vereinigtes Königreich\nhttps://what3words.com' },
   coalist: { key: '2vqlzjoy1b1julu2mmy8', name: 'Coalist Genossenschaft' },
