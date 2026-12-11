@@ -12,6 +12,7 @@ import {
 import { writeAddressDirectory } from '@okr/shared-util-functions';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
+import { isPersonAvatarPath } from '../_storage/person-avatar-path';
 import { privateBucket } from '../_storage/private-bucket';
 import { resolveArrayItemDocs, resolveDocs } from './subject-data-map';
 import type { ErasurePreview } from './erasure-preview';
@@ -425,10 +426,17 @@ function tenantsOf(doc: DocumentSnapshot): string[] {
 }
 
 /** Delete the image behind an avatar document that has just been deleted (§10, D-L2).
- *  A document with no `storagePath` has no file to reap — that is not an error. */
-async function deleteAvatarObject(avatar: DocumentSnapshot, ops: ErasureOps): Promise<void> {
+ *  A document with no `storagePath` has no file to reap — that is not an error. `storagePath` is
+ *  client-writable, so only an upload path of the person being erased is followed
+ *  (`isPersonAvatarPath`): a forged path is skipped and logged, never deleted with admin rights. */
+async function deleteAvatarObject(avatar: DocumentSnapshot, personKey: string, ops: ErasureOps): Promise<void> {
   const storagePath = (avatar.get('storagePath') as string | undefined) ?? '';
-  if (storagePath !== '') await ops.deleteAvatarFile(storagePath);
+  if (storagePath === '') return;
+  if (!isPersonAvatarPath(storagePath, personKey)) {
+    logger.warn(`eraseMyData: not deleting an avatar file with an unexpected storagePath (${avatar.ref?.path ?? avatar.id})`);
+    return;
+  }
+  await ops.deleteAvatarFile(storagePath);
 }
 
 /**
@@ -546,7 +554,7 @@ export async function executeErasure(
     // deleted file would leave every remaining tenancy with a broken image. Per document,
     // not per subject — a tenant-scoped avatar empties on this detach while the shared
     // default usually survives it.
-    if (avatarResult.deleted > 0) await deleteAvatarObject(avatar, ops);
+    if (avatarResult.deleted > 0) await deleteAvatarObject(avatar, ctx.personKey, ops);
   }
 
   // 5 — the hard delete, only when this was the last tenancy. Re-read, never inferred
@@ -564,7 +572,7 @@ export async function executeErasure(
     const remainingAvatars = await ops.loadAvatars(ctx.parentKey, ctx.tenantId);
     const toDelete = [person, user, ...remainingAvatars].filter((d): d is DocumentSnapshot => !!d);
     if (toDelete.length > 0) await ops.deleteAll(toDelete);
-    for (const avatar of remainingAvatars) await deleteAvatarObject(avatar, ops);
+    for (const avatar of remainingAvatars) await deleteAvatarObject(avatar, ctx.personKey, ops);
     await ops.deleteAuthUser(ctx.uid);
   }
 

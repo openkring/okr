@@ -576,7 +576,7 @@ function fakeOps(over: Partial<ErasureOps> & { addresses?: DocumentSnapshot[]; p
       return { detached: removed, deleted: gone };
     },
     loadAddresses: async () => addresses,
-    loadAvatars: async () => [snap('avatar', { tenants: ['scs'], storagePath: 'tenant/scs/avatar/person.p1.jpg' })],
+    loadAvatars: async () => [snap('avatar', { tenants: ['scs'], storagePath: 'tenant/scs/person/p1/avatar/1.jpg' })],
     deleteAvatarFile: async (storagePath) => { calls.push({ op: 'deleteAvatarFile', detail: storagePath }); },
     deletePrivateFile: async (storagePath) => { calls.push({ op: 'deletePrivateFile', detail: storagePath }); },
     loadPerson: async () => snap('person', { tenants: personTenants }),
@@ -751,13 +751,13 @@ describe('executeErasure', () => {
       await executeErasure(ctx, cleanPreview, [], ops, { salt: SALT });
       const reaped = calls.filter((c) => c.op === 'deleteAvatarFile');
       expect(reaped.length).toBeGreaterThan(0);
-      expect(reaped[0].detail).toBe('tenant/scs/avatar/person.p1.jpg');
+      expect(reaped[0].detail).toBe('tenant/scs/person/p1/avatar/1.jpg');
     });
 
     it('keeps the avatar file while another tenancy still holds the document', async () => {
       const { ops, calls } = fakeOps({
         personTenants: ['scs', 'p13'],
-        loadAvatars: async () => [snap('avatar', { tenants: ['scs', 'p13'], storagePath: 'tenant/scs/avatar/person.p1.jpg' })],
+        loadAvatars: async () => [snap('avatar', { tenants: ['scs', 'p13'], storagePath: 'tenant/scs/person/p1/avatar/1.jpg' })],
       });
       await executeErasure(ctx, cleanPreview, [], ops, { salt: SALT });
       expect(calls.some((c) => c.op === 'deleteAvatarFile')).toBe(false);
@@ -771,14 +771,29 @@ describe('executeErasure', () => {
       const { ops, calls } = fakeOps({
         personTenants: ['scs'],
         loadAvatars: async () => [
-          snap('avatar', { tenants: ['scs'], storagePath: 'tenant/scs/avatar/person.p1.jpg' }),
-          snap('scs.avatar', { tenants: ['scs'], storagePath: 'tenant/scs/avatar/scs.person.p1.jpg' }),
+          snap('avatar', { tenants: ['scs'], storagePath: 'tenant/scs/person/p1/avatar/1.jpg' }),
+          snap('scs.avatar', { tenants: ['scs'], storagePath: 'tenant/scs/person/p1/avatar/2.jpg' }),
         ],
       });
       await executeErasure(ctx, cleanPreview, [], ops, { salt: SALT });
       const reaped = calls.filter((c) => c.op === 'deleteAvatarFile').map((c) => c.detail);
-      expect(reaped).toContain('tenant/scs/avatar/person.p1.jpg');
-      expect(reaped).toContain('tenant/scs/avatar/scs.person.p1.jpg');
+      expect(reaped).toContain('tenant/scs/person/p1/avatar/1.jpg');
+      expect(reaped).toContain('tenant/scs/person/p1/avatar/2.jpg');
+    });
+
+    // storagePath is client-writable: the admin delete follows only this person's upload path.
+    it.each([
+      ['another person', 'tenant/scs/person/p2/avatar/1.jpg'],
+      ['a .. segment', 'tenant/scs/person/p1/avatar/../../../p2/avatar/1.jpg'],
+      ['another prefix', 'private/scs/person/p1/avatar/1.jpg'],
+      ['another object in the bucket', 'tenant/scs/documents/statutes.pdf'],
+    ])('never deletes a storagePath of %s', async (_label, storagePath) => {
+      const { ops, calls } = fakeOps({
+        personTenants: ['scs'],
+        loadAvatars: async () => [snap('avatar', { tenants: ['scs'], storagePath })],
+      });
+      await executeErasure(ctx, cleanPreview, [], ops, { salt: SALT });
+      expect(calls.some((c) => c.op === 'deleteAvatarFile')).toBe(false);
     });
 
     it('does not call Storage for an avatar document without a storagePath', async () => {

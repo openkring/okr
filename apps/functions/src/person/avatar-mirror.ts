@@ -12,7 +12,8 @@ import { getStorage } from 'firebase-admin/storage';
 
 import { AvatarCollection, PersonCollection } from '@okr/shared-models';
 
-import { avatarOverrideIds, avatarTenantsPatch, isPersonAvatarPath, personKeyOfSharedAvatarId } from './avatar-mirror.decide';
+import { isPersonAvatarPath } from '../_storage/person-avatar-path';
+import { avatarOverrideIds, avatarTenantsPatch, personKeyOfSharedAvatarId } from './avatar-mirror.decide';
 
 const REGION = 'europe-west6';
 
