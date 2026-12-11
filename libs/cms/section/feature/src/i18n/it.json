@@ -2601,8 +2601,7 @@
       "save": {
         "running": "Salvataggio della linea del tempo …",
         "failed": "Il salvataggio non è riuscito. Le tue modifiche sono ancora qui.",
-        "trial": "Vista di prova: non è stato salvato nulla.",
-        "empty": "Nel calendario non sono stati trovati eventi. Per non perdere gli eventi nascosti e collegati, non è stato salvato nulla."
+        "trial": "Vista di prova: non è stato salvato nulla."
       }
     }
   },

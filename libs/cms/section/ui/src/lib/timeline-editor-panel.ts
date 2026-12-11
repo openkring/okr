@@ -12,7 +12,7 @@ import { Checkbox, CheckboxI18n, DateInput, DateInputI18n, ErrorNote, StringSele
 import { fill } from '@okr/shared-util-core';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import {
-  ArticleEditorI18n, getFieldErrors, ImageUploadTarget, pickErrors, restErrors, SectionErrors, TIMELINE_LINK_LENGTH, TIMELINE_SUBTITLE_LENGTH,
+  ArticleEditorI18n, formatTimelineDate, getFieldErrors, ImageUploadTarget, pickErrors, restErrors, SectionErrors, TIMELINE_LINK_LENGTH, TIMELINE_SUBTITLE_LENGTH,
   TIMELINE_TEXT_LENGTH, TIMELINE_TITLE_LENGTH, timelineColorName,
 } from '@okr/cms-section-util';
 
@@ -341,10 +341,7 @@ export class TimelineEditorPanel {
   protected readonly eventOverride = computed<TimelineEventOverride>(() =>
     this.config().eventOverrides[this.overrideIndex()] ?? { eventKey: this.event()?.okey ?? '', hidden: false, link: '' });
   protected readonly eventUrl = computed(() => (this.event()?.url ?? '').trim());
-  protected readonly eventDate = computed(() => {
-    const date = this.event()?.startDate ?? '';
-    return /^\d{8}$/.test(date) ? `${date.slice(6, 8)}.${date.slice(4, 6)}.${date.slice(0, 4)}` : date;
-  });
+  protected readonly eventDate = computed(() => formatTimelineDate(this.event()?.startDate ?? '', 'dayMonthYear'));
   protected readonly entryImages = computed<ImageConfig[]>(() => {
     const e = this.entry();
     return e?.image ? [{ ...IMAGE_CONFIG_SHAPE, label: '', url: e.image, altText: e.imageAlt, actionUrl: '', overlay: '' }] : [];

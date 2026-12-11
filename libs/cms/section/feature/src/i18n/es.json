@@ -2601,8 +2601,7 @@
       "save": {
         "running": "Guardando la línea de tiempo …",
         "failed": "No se ha podido guardar. Tus cambios siguen aquí.",
-        "trial": "Vista de prueba: no se ha guardado nada.",
-        "empty": "No se encontraron eventos en el calendario. Para no perder los eventos ocultos y enlazados, no se ha guardado nada."
+        "trial": "Vista de prueba: no se ha guardado nada."
       }
     }
   },

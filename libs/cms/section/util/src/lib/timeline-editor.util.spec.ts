@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ColorIonic, TIMELINE_SECTION_SHAPE, type SectionModel, type TimelineConfig, type TimelineSection } from '@okr/shared-models';
 
 import { newTimelineEntry } from './timeline-config.util';
-import { isTimelineSectionChanged, openTimelineSection, timelineTypingTag, usesTimelineEditor } from './timeline-editor.util';
+import { isTimelineSectionChanged, openTimelineSection, timelinePropertiesToSave, timelineTypingTag, usesTimelineEditor } from './timeline-editor.util';
 
 /** a section as Firestore returns it: no model defaults, only what was stored */
 function stored(properties: Partial<TimelineConfig> | undefined, base: Partial<TimelineSection> = {}): TimelineSection {
@@ -103,5 +103,32 @@ describe('timelineTypingTag', () => {
     expect(timelineTypingTag(cal, linked)).toBe('link:e1');
     expect(timelineTypingTag(linked, withProps(cal, { eventOverrides: [{ eventKey: 'e1', hidden: false, link: '/a' }] }))).toBe('link:e1');
     expect(timelineTypingTag(linked, withProps(cal, { eventOverrides: [{ eventKey: 'e1', hidden: true, link: '/' }] }))).toBeUndefined();
+  });
+});
+
+describe('timelinePropertiesToSave', () => {
+  const overrides = [{ eventKey: 'e1', hidden: true, link: '' }, { eventKey: 'e2', hidden: false, link: ' /news ' }];
+  const base = openTimelineSection(stored({ source: 'calendar', eventOverrides: overrides }, { name: 'cal1', title: 'Alt' }));
+
+  it('keeps the stored overrides and saves the rest when the same calendar reads as empty', () => {
+    const now = { ...withProps(base, { eventOverrides: [] }), title: 'Neu' };
+    const props = timelinePropertiesToSave(now, base, []);
+    expect(props.eventOverrides).toEqual(base.properties.eventOverrides);
+    expect(props.source).toBe('calendar');
+  });
+
+  it('drops the overrides when a newly chosen calendar has no events', () => {
+    const now = { ...base, name: 'cal2' };
+    expect(timelinePropertiesToSave(now, base, []).eventOverrides).toEqual([]);
+  });
+
+  it('filters the overrides by the events of a calendar that has some', () => {
+    const props = timelinePropertiesToSave(base, base, ['e2', 'e3']);
+    expect(props.eventOverrides).toEqual([{ eventKey: 'e2', hidden: false, link: '/news' }]);
+  });
+
+  it('drops the overrides of a Zeitstrahl with own entries', () => {
+    const now = withProps(base, { source: 'entries' });
+    expect(timelinePropertiesToSave(now, base, []).eventOverrides).toEqual([]);
   });
 });

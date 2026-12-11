@@ -2601,8 +2601,7 @@
       "save": {
         "running": "Enregistrement de la frise …",
         "failed": "L'enregistrement n'a pas fonctionné. Tes modifications sont toujours là.",
-        "trial": "Vue d'essai : rien n'a été enregistré.",
-        "empty": "Aucun événement n'a été trouvé dans le calendrier. Pour ne pas perdre les événements masqués et liés, rien n'a été enregistré."
+        "trial": "Vue d'essai : rien n'a été enregistré."
       }
     }
   },

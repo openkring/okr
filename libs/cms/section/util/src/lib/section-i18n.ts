@@ -1267,7 +1267,6 @@ export const SECTION_I18N_KEYS = {
   timeline_editor_save_running:             PFX + 'timeline.editor.save.running',
   timeline_editor_save_failed:              PFX + 'timeline.editor.save.failed',
   timeline_editor_save_trial:               PFX + 'timeline.editor.save.trial',
-  timeline_editor_save_empty:               PFX + 'timeline.editor.save.empty',
 
   // advent (spec 1.119)
   advent_title:                             PFX + 'advent.title',

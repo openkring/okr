@@ -2601,8 +2601,7 @@
       "save": {
         "running": "Saving the timeline …",
         "failed": "Saving didn't work. Your changes are still here.",
-        "trial": "Trial view: nothing was saved.",
-        "empty": "No events were found in the calendar. So that hidden and linked events are not lost, nothing was saved."
+        "trial": "Trial view: nothing was saved."
       }
     }
   },

@@ -113,3 +113,17 @@ function overrideTag(before: TimelineEventOverride[], after: TimelineEventOverri
   const [a, b] = [was.get(key), is.get(key)];
   return (a?.hidden ?? false) === (b?.hidden ?? false) && (a?.link ?? '') !== (b?.link ?? '') ? `link:${key}` : undefined;
 }
+
+/**
+ * The properties the Zeitstrahl editor writes (spec 1.211 §7.5). Overrides of events that are gone are dropped, except when the calendar
+ * read as empty while its key is the stored one: that may be a failed read, so the stored overrides are kept as they are, and the rest
+ * of the section is saved. A calendar chosen anew that has no events drops them.
+ * @param now the edited section
+ * @param stored the section as it is stored (the editor's baseline)
+ * @param eventKeys the keys of the events the calendar read
+ */
+export function timelinePropertiesToSave(now: TimelineSection, stored: TimelineSection, eventKeys: readonly string[]): TimelineConfig {
+  const prepared = prepareTimelineForSave(now.properties, eventKeys);
+  const suspectRead = prepared.source === 'calendar' && eventKeys.length === 0 && (now.name ?? '') === (stored.name ?? '');
+  return suspectRead ? { ...prepared, eventOverrides: [...(stored.properties?.eventOverrides ?? [])] } : prepared;
+}

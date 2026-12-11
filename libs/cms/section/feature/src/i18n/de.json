@@ -2601,8 +2601,7 @@
       "save": {
         "running": "Der Zeitstrahl wird gespeichert …",
         "failed": "Speichern hat nicht geklappt. Deine Änderungen sind noch da.",
-        "trial": "Testansicht: es wurde nichts gespeichert.",
-        "empty": "Im Kalender wurden keine Termine gefunden. Damit ausgeblendete und verlinkte Termine nicht verloren gehen, wurde nichts gespeichert."
+        "trial": "Testansicht: es wurde nichts gespeichert."
       }
     }
   },

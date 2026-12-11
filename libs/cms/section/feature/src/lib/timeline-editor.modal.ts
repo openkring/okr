@@ -6,7 +6,7 @@ import { SectionService, TimelineEditorGate } from '@okr/cms-section-data-access
 import { LinkedSectionNote, TimelineEditorPanel } from '@okr/cms-section-ui';
 import {
   ARTICLE_EDITOR_I18N_KEYS, ARTICLE_PROFILE, SECTION_I18N_KEYS, createHistory, isTimelineSectionChanged, newTimelineEntry, openTimelineSection,
-  prepareTimelineForSave, record, redo, replacePresent, timelineSectionValidations, timelineTypingTag, undo,
+  record, redo, replacePresent, timelinePropertiesToSave, timelineSectionValidations, timelineTypingTag, undo,
   type ArticleEditorI18n, type ArticlePreviewDevice, type EditorHistory, type TimelineEditorState,
 } from '@okr/cms-section-util';
 import { AppStore, CalendarSelectModal } from '@okr/shared-feature';
@@ -298,14 +298,7 @@ export class TimelineEditorModal {
     const canvas = this.canvas();
     if (!canvas) return;
     const state = this.history().present;
-    // a calendar read as empty (a failed or empty read) would drop every override: refused, the editor stays open
-    const props = state.section.properties;
-    const hasOverrides = props.eventOverrides.some((o) => o.hidden || !!o.link?.trim());
-    if (props.source === 'calendar' && canvas.eventKeys().length === 0 && hasOverrides) {
-      console.warn('TimelineEditorModal: the calendar has no events, the overrides are kept and nothing is written');
-      void showToast(this.toastController, this.i18n.timeline_editor_save_empty());
-      return;
-    }
+    const stored = this.baseline();
     this.saving.set(true);
     let key: string | undefined;
     try {
@@ -314,7 +307,8 @@ export class TimelineEditorModal {
         void showToast(this.toastController, this.i18n.timeline_editor_save_failed());
         return;
       }
-      const prepared: TimelineSection = { ...state.section, properties: prepareTimelineForSave(props, canvas.eventKeys()) };
+      // the same calendar read as empty keeps the stored overrides: it may be a failed read (timelinePropertiesToSave)
+      const prepared: TimelineSection = { ...state.section, properties: timelinePropertiesToSave(state.section, stored, canvas.eventKeys()) };
       if (!prepared.tenants?.length) prepared.tenants = [this.appStore.tenantId()];
       // the service shows its own message, also when it fails (then undefined)
       key = this.isCreate && this.isNew()
