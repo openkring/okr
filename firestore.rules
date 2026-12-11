@@ -1825,19 +1825,37 @@ service cloud.firestore {
     // A group admin who removes itself from admins[] still passes (stored adminKeys) and loses
     // the right once the trigger has rewritten adminKeys. Client writers strip adminKeys
     // (stripAdminKeys, @okr/subject-group-util) so an updateDoc never touches the field.
+    // Newsletter docs (spec 1.213 §5.10) are groups with kind 'newsletter'. They are created and their
+    // scope and owner are set by the saveNewsletter callable (Admin SDK), which enforces the invariants
+    // of §5.1/§5.2; group newsletters come from a trigger. A client never creates one, never turns a
+    // group into one or back, and never changes newsletterScope, the owner (parentModelType/parentKey)
+    // or tenants. An old app may still update an existing newsletter (name, description, archive) when
+    // those fields stay as stored; a pre-migration doc without newsletterScope passes as unchanged.
+    // Updates use tenantUpdateNoForeignAdd (security review 1.213): a group manager may not add a
+    // foreign tenant to a group; detaching the own tenant (selfDetach) stays allowed for plain groups.
     match /groups/{id} {
       function isGroupManager() {
         return isPrivileged() || hasRole('memberAdmin')
           || (callerPersonKey() != '' && callerPersonKey() in resource.data.get('adminKeys', []));
       }
+      function isNewsletterDoc(d) {
+        return d.get('kind', '') == 'newsletter';
+      }
+      function newsletterFieldsKept() {
+        return !(isNewsletterDoc(resource.data) || isNewsletterDoc(request.resource.data))
+          || !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['kind', 'newsletterScope', 'parentModelType', 'parentKey', 'tenants']);
+      }
       allow read: if tenantRead();
       allow create: if tenantCreate()
         && (isPrivileged() || hasRole('memberAdmin'))
+        && !isNewsletterDoc(request.resource.data)
         && request.resource.data.get('adminKeys', []) == []
         && request.resource.data.get('memberKeys', []) == [];
-      allow update: if tenantUpdate()
+      allow update: if tenantUpdateNoForeignAdd()
         && isGroupManager()
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminKeys', 'memberKeys']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminKeys', 'memberKeys'])
+        && newsletterFieldsKept();
       allow delete: if tenantDelete() && isGroupManager();
     }
     // List section (spec 1.195 §5): entries of a shared list live in their own collection so several
@@ -3452,15 +3470,37 @@ service cloud.firestore {
         && d.get('revokedAt', '') in ['', null];
     }
 
-    // Newsletter (spec 1.169). A subscription is one person's membership of one newsletter group
-    // (`groups.kind == 'newsletter'`); readable by the tenant's privileged / memberAdmin, by the
-    // admin of that group (the `groupKey` filter of the query proves it) and by the subscriber
-    // (the `personKey` filter). Every write is the Admin SDK's: subscribe / confirm / unsubscribe
-    // go through callables, which also own the double-opt-in evidence (`confirmedAt`).
+    // Newsletter (spec 1.169, managers 1.213 §5.2/§5.10). A subscription is one person's membership of
+    // one newsletter group (`groups.kind == 'newsletter'`); readable by the tenant's privileged /
+    // memberAdmin / contentAdmin, by the subscriber (the `personKey` filter), and by a manager of that
+    // newsletter (the `groupKey` filter of the query proves it): an admin of the newsletter doc itself,
+    // or — for a group newsletter (parentModelType 'group') — an admin of its parent group. Both docs
+    // must belong to the caller's tenant. Every write is the Admin SDK's: subscribe / confirm /
+    // unsubscribe go through callables, which also own the double-opt-in evidence (`confirmedAt`).
+    // The newsletter doc and its parent are each read with ONE get(), and the caller's person key and
+    // tenants are bound once and handed down (1000-expression limit).
+    function isNewsletterManager(groupKey) {
+      let pk = callerPersonKey();
+      let path = /databases/$(database)/documents/groups/$(groupKey);
+      return pk != '' && isDocKey(groupKey) && exists(path) && newsletterManagerOf(get(path).data, pk, callerTenants());
+    }
+    function newsletterManagerOf(nl, pk, ts) {
+      return nl.tenants.hasAny(ts)
+        && (pk in nl.get('adminKeys', []) || isNewsletterParentAdmin(nl, pk, ts));
+    }
+    function isNewsletterParentAdmin(nl, pk, ts) {
+      let gk = nl.get('parentKey', '');
+      let path = /databases/$(database)/documents/groups/$(gk);
+      return nl.get('parentModelType', '') == 'group' && isDocKey(gk) && exists(path)
+        && isGroupAdminData(get(path).data, pk, ts);
+    }
+    function isGroupAdminData(g, pk, ts) {
+      return g.tenants.hasAny(ts) && pk in g.get('adminKeys', []);
+    }
     match /newsletterSubscriptions/{subId} {
-      allow read:  if tenantRead() && (isPrivileged() || hasRole('memberAdmin')
-                      || isAdminOfGroup(resource.data.groupKey)
-                      || resource.data.personKey == callerPersonKey());
+      allow read:  if tenantRead() && (isPrivileged() || hasRole('memberAdmin') || hasRole('contentAdmin')
+                      || resource.data.personKey == callerPersonKey()
+                      || isNewsletterManager(resource.data.groupKey));
       allow write: if false;
     }
     // Pending double-opt-in sign-ups: an unconfirmed e-mail address from the public form. No client
