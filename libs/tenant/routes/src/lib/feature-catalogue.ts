@@ -1610,6 +1610,19 @@ const backgammon: BlockRoutes = {
 };
 
 /**
+ * `/schieber` — Schieber (Jass) against the computer in `libs/games/schieber`. `localStorage`
+ * only, no `:contextMenuName` segment — the same shape as `/backgammon`.
+ */
+const schieber: BlockRoutes = {
+  id: 'schieber',
+  routes: (): Route[] => [{
+    path: 'schieber',
+    canActivate: [isAuthenticatedGuard],
+    loadComponent: () => import('@okr/games-schieber-feature').then(m => m.SchieberPage),
+  }],
+};
+
+/**
  * `/klondike` — Patience (Klondike) in `libs/games/klondike`. `localStorage` only, no
  * `:contextMenuName` segment — the same shape as `/zip`.
  */
@@ -2114,7 +2127,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

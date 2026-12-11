@@ -3187,6 +3187,29 @@ const backgammon: FeatureBlock = {
 };
 
 /**
+ * `libs/games/schieber` — `SchieberPage` + `SchieberStore` at `/schieber`, over the pure
+ * `@okr/games-schieber-util` (German-Swiss deck, Schieber rules, Weis/Stöck, computer players).
+ *
+ * The person and a computer partner against two computers. The running game is kept in
+ * `localStorage`; a finished game goes into the Jasstafel history (also `localStorage`) —
+ * no Firestore, hence `collections: []`.
+ *
+ * `defaultAvailability: 'ga'`, like `backgammon`: nothing tenant-side to configure.
+ */
+const schieber: FeatureBlock = {
+  id: 'schieber',
+  bundle: 'games',
+  label: '@tenant/util.feature.schieber.label',
+  icon: 'game-jasstafel',
+  defaultAvailability: 'ga',
+  dependsOn: ['games'],
+  collections: [],
+  menu: [gamesMenuParent([
+    { key: 'game-schieber', name: 'game-schieber', url: '/schieber', action: 'navigate', roleNeeded: 'registered', icon: 'game-jasstafel', label: '@item.game-schieber' },
+  ])],
+};
+
+/**
  * `libs/games/klondike` — `KlondikePage` + `KlondikeStore` at `/klondike`, over the pure
  * `@okr/games-klondike-util` (deal, Klondike move rules, draw 1 or 3, auto-finish).
  *
@@ -3896,7 +3919,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

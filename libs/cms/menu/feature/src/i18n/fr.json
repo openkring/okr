@@ -850,7 +850,8 @@
     "uhu-requests": "Mes demandes",
     "uhu-library": "Bibliothèque",
     "uhu-profile": "Mon profil d'aide",
-    "uhu-moderation": "Modération UHU"
+    "uhu-moderation": "Modération UHU",
+    "game-schieber": "Schieber"
   },
   "ownership": {
     "fork_confirm": "« {name} » appartient au catalogue de fonctionnalités ({blocks}).\n\nL'enregistrement crée une copie propre au locataire « {forkKey} » et détache ce locataire de l'original partagé. Les corrections futures du catalogue (URL, action, rôle) n'atteindront plus cette entrée.\n\nEnregistrer quand même ?",
