@@ -158,6 +158,19 @@ export class GroupModel implements OkrModel, NamedModel, SearchableModel, Tagged
   /** Nur `kind: 'pinboard'`: «Antworten an alle zulassen». Lesen als `allowReplyAll ?? false`. */
   public allowReplyAll = false;
 
+  /**
+   * Nur `kind: 'newsletter'`: wer den Newsletter sehen und abonnieren kann. 'group' = nur die
+   * Mitglieder der Elterngruppe, 'tenant' = alle des Mandanten, 'public' = alle.
+   * Lesen als `newsletterScope ?? 'tenant'`.
+   */
+  public newsletterScope: NewsletterScope = 'tenant';
+
+  /**
+   * Nur Gruppen (`kind: 'group'`): die Gruppe besitzt einen eigenen Newsletter
+   * (Dokument `<groupKey>-newsletter`). Lesen als `hasNewsletter ?? false`.
+   */
+  public hasNewsletter = false;
+
   public tenants: string[] = DEFAULT_TENANTS;
   public isArchived = false;
   public index = DEFAULT_INDEX;
@@ -168,6 +181,7 @@ export class GroupModel implements OkrModel, NamedModel, SearchableModel, Tagged
 }
 
 export type GroupKind = 'group' | 'chat' | 'pinboard' | 'newsletter';
+export type NewsletterScope = 'group' | 'tenant' | 'public';
 export type PinboardJoinMode = 'optOut' | 'optIn';
 
 export const GroupCollection = 'groups';
