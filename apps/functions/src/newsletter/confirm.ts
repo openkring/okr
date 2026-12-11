@@ -78,9 +78,12 @@ export async function subscribeSignup(
   // `alreadySubscribed` without a matched person means the claim was taken (SubscribeResult.matchedExisting)
   if (main.outcome === 'alreadySubscribed' && !main.matchedExisting) return [groupName, ...extras.map((e) => e.name)];
   const names = [groupName];
+  // one admin-task set per signup: the first subscription that is new notifies, the others stay quiet
+  let notified = main.outcome === 'subscribed';
   for (const extra of extras) {
     try {
-      await subscribePerson(db, { ...base, groupKey: extra.key, groupName: extra.name });
+      const result = await subscribePerson(db, { ...base, groupKey: extra.key, groupName: extra.name, notifyAdmins: !notified });
+      if (result.outcome === 'subscribed') notified = true;
       names.push(extra.name);
     } catch (err) {
       logger.error(`${CF_NAME}: extra newsletter failed (tenant ${tenantId})`, err);

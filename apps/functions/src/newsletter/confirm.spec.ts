@@ -71,6 +71,18 @@ describe('subscribeSignup (spec 1.213 §5.7)', () => {
     expect(subs().map((s) => s['groupKey']).sort()).toEqual(['chor-newsletter', 'nl1']);
   });
 
+  it('writes one admin-task set per signup: a differing name over the main and two extras gives one task', async () => {
+    store['users/u1'] = { tenants: [T], roles: { memberAdmin: true }, personKey: 'adm' };
+    store['persons/adm'] = { firstName: 'Mia', lastName: 'Admin', tenants: [T] };
+    store['persons/p1'] = { firstName: 'Anne', lastName: 'Muster-Meier', tenants: [T] };
+    store['addresses/a1'] = { addressChannel: 'email', email: 'anna@example.ch', parentKey: 'person.p1', tenants: [T], isFavorite: true, isArchived: false };
+    await run(signup({ extraGroupKeys: ['chor-newsletter', 'velo-newsletter'] }));
+    expect(subs()).toHaveLength(3);
+    const tasks = Object.entries(store).filter(([p]) => p.startsWith('tasks/')).map(([, d]) => d);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ relatedKey: 'person.p1' });
+  });
+
   it('an older signup without extraGroupKeys subscribes the fixed newsletter only', async () => {
     expect(await run(signup())).toEqual(['Dorfnews']);
     expect(subs()).toHaveLength(1);

@@ -85,6 +85,13 @@ describe('subscribePerson', () => {
     expect(docsIn(store, 'tasks')).toHaveLength(0);
   });
 
+  it('notifyAdmins: false subscribes as usual but writes no task', async () => {
+    store['persons/p1'] = { firstName: 'Anne', lastName: 'Muster-Meier', tenants: [T] };
+    store['addresses/a1'] = email('p1', 'anna@example.ch');
+    expect(await subscribePerson(fakeDb(store), { ...input, notifyAdmins: false })).toMatchObject({ outcome: 'subscribed', matchedExisting: true });
+    expect(docsIn(store, 'tasks')).toHaveLength(0);
+  });
+
   it('existing person with another name: subscribes it and gives each memberAdmin one task (names, no email)', async () => {
     store['persons/p1'] = { firstName: 'Anne', lastName: 'Muster-Meier', tenants: [T] };
     store['addresses/a1'] = email('p1', 'anna@example.ch');

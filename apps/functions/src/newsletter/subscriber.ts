@@ -50,6 +50,11 @@ export interface SubscribeInput {
    * sees the claim.
    */
   claimRef?: DocumentReference;
+  /**
+   * Whether the member admins get a task for a differing name, a shared email or possible duplicates (default
+   * true). One sign-up for several newsletters notifies once: the further subscriptions pass false.
+   */
+  notifyAdmins?: boolean;
 }
 
 export interface SubscribeResult {
@@ -238,7 +243,8 @@ export async function subscribePerson(db: Firestore, input: SubscribeInput): Pro
   });
 
   const typedName = getFullName(typed.firstName, typed.lastName);
-  if (outcome.sharedEmail) {
+  const notify = input.notifyAdmins !== false;
+  if (notify && outcome.sharedEmail) {
     await notifyMemberAdmins(db, input, email, 'sharedEmail', {
       name: SHARED_EMAIL_TASK_NAME,
       notes: sharedEmailTaskNotes(typedName, outcome.sharedEmail.otherNames, input.groupName),
@@ -246,7 +252,7 @@ export async function subscribePerson(db: Firestore, input: SubscribeInput): Pro
       relatedKey: `${PERSON_PREFIX}${outcome.sharedEmail.personKey}`,
     });
   }
-  if (outcome.duplicates) {
+  if (notify && outcome.duplicates) {
     await notifyMemberAdmins(db, input, email, 'duplicates', {
       name: DUPLICATES_TASK_NAME,
       notes: duplicatesTaskNotes(typedName, outcome.duplicates.candidateNames, input.groupName),
@@ -254,7 +260,7 @@ export async function subscribePerson(db: Firestore, input: SubscribeInput): Pro
       relatedKey: `${PERSON_PREFIX}${outcome.duplicates.personKey}`,
     });
   }
-  if (outcome.nameDiffers) {
+  if (notify && outcome.nameDiffers) {
     await notifyMemberAdmins(db, input, email, 'nameDiffers', {
       name: NAME_DIFFERS_TASK_NAME,
       notes: nameDiffersTaskNotes(typedName, outcome.nameDiffers.personName, input.groupName),
