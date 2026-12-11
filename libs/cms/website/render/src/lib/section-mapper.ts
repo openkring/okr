@@ -1,9 +1,10 @@
 import {
-  APPLICATION_KIND_VALUES, PEOPLE_SIZE_PX, SLIDESHOW_EFFECTS, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
+  APPLICATION_KIND_VALUES, PEOPLE_SIZE_PX, SECTION_FACTS_MAX, SLIDESHOW_EFFECTS, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
   type AvatarConfig, type ImageStyle, type PeopleLook,
 } from '@okr/shared-models';
 import { mapBlocks } from './article-blocks-mapper';
 import { imageCaption } from './image-caption';
+import { formatInline } from './inline-format';
 import { mapAccordionFormat } from './accordion-format';
 import type { PublicPerson } from './group-people';
 import { peopleOverrideConfig, peopleSourceKey, peopleSourceOf } from './people-source';
@@ -146,6 +147,38 @@ export interface PublicTile {
   imageSrc: string; imageFit: 'cover' | 'contain';
   /** checked css hex background of the card ('' = the default card); its text is then drawn white */
   color: string;
+  /** small line above the title; '' = none */
+  kicker: string;
+  /** line below the title; '' = none */
+  subtitle: string;
+  chips: string[];
+  facts: PublicFact[];
+  /** spans two columns of the grid */
+  wide: boolean;
+  /** `text` in the inline format (bold, links, lists) as sanitized html; `text` stays for old templates */
+  textHtml: string;
+  /** variant 'image': the picture for the dark scheme on imgix ('' without one) */
+  imageSrcDark: string;
+}
+
+/** One fact of a facts list as the website draws it: `valueHtml` is sanitized inline-format html. */
+export interface PublicFact { label: string; valueHtml: string; emphasis: boolean; }
+
+const CHIPS_MAX = 8;
+
+/** A stored facts list: at most SECTION_FACTS_MAX entries; an entry without label or value is dropped. */
+export function mapFacts(raw: unknown, lang: string, sanitize: SanitizeFn = (html) => html): PublicFact[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PublicFact[] = [];
+  for (const f of raw as Record<string, unknown>[]) {
+    if (!f || typeof f !== 'object') continue;
+    const label = pickText(str(f['label']).trim(), f['labelI18n'] as I18nString | undefined, lang).trim();
+    const value = pickText(str(f['value']).trim(), f['valueI18n'] as I18nString | undefined, lang).trim();
+    if (!label || !value) continue;
+    out.push({ label, valueHtml: sanitize(formatInline(value, safeSiteUrl)), emphasis: f['emphasis'] === true });
+    if (out.length >= SECTION_FACTS_MAX) break;
+  }
+  return out;
 }
 
 export type PublicTileVariant = 'stat' | 'card' | 'image';
@@ -168,7 +201,7 @@ export function tileImageSrc(raw: unknown, fit: 'cover' | 'contain'): string {
 /** Icon names of the icon collection: letters, digits, `-` and `_` (e.g. `rowing_2x_side_front`). */
 const ICON_NAME = /^[a-z0-9_-]+$/i;
 
-export function mapTiles(items: unknown, variant: PublicTileVariant, lang: string): PublicTile[] {
+export function mapTiles(items: unknown, variant: PublicTileVariant, lang: string, sanitize: SanitizeFn = (html) => html): PublicTile[] {
   if (!Array.isArray(items)) return [];
   const out: PublicTile[] = [];
   for (const raw of items as Record<string, unknown>[]) {
@@ -189,6 +222,14 @@ export function mapTiles(items: unknown, variant: PublicTileVariant, lang: strin
       imageSrc: variant === 'image' ? tileImageSrc(raw['imageUrl'], imageFit) : '',
       imageFit,
       color: variant === 'stat' ? '' : tileColor(raw['color']),
+      kicker: pickText(str(raw['kicker']).trim(), raw['kickerI18n'] as I18nString | undefined, lang).trim(),
+      subtitle: pickText(str(raw['subtitle']).trim(), raw['subtitleI18n'] as I18nString | undefined, lang).trim(),
+      chips: (Array.isArray(raw['chips']) ? raw['chips'] : [])
+        .filter((c): c is string => typeof c === 'string').map((c) => c.trim()).filter((c) => c.length > 0).slice(0, CHIPS_MAX),
+      facts: mapFacts(raw['facts'], lang, sanitize),
+      wide: raw['wide'] === true,
+      textHtml: text ? sanitize(formatInline(text, safeSiteUrl)) : '',
+      imageSrcDark: variant === 'image' ? tileImageSrc(raw['imageUrlDark'], imageFit) : '',
     });
   }
   return out;
@@ -570,10 +611,10 @@ export function mapFooter(props: Record<string, unknown>): PublicFooter {
  * (`getFormDefinition` applies them for this `sectionId`).
  */
 export function mapFormSection(sectionId: string, title: string, props: Record<string, unknown>): {
-  type: 'form'; title: string; sectionId: string; formKey: string;
+  type: 'form'; title: string; sectionId: string; formKey: string; display: 'inline' | 'dialog';
 } {
   const formKey = typeof props['formKey'] === 'string' ? props['formKey'] : '';
-  return { type: 'form', title, sectionId, formKey };
+  return { type: 'form', title, sectionId, formKey, display: props['display'] === 'dialog' ? 'dialog' : 'inline' };
 }
 
 /**
@@ -652,7 +693,13 @@ export function mapSection(
       const logoImg = mapImage(props['logo'] as StoredImage | undefined);
       const ctas = (Array.isArray(props['ctas']) ? props['ctas'] : [])
         .map(c => mapCta(c, lang)).filter((c): c is PublicCta => !!c).slice(0, 2);
-      return { type: 'hero', name, title, subTitle, kicker, intro, content: articleHtml, background: heroImg, logo: logoImg, ctas, gradient: mapHeroGradient(props['gradient']) };
+      const titleLines = title.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+      return {
+        type: 'hero', name, title, titleLines, subTitle, kicker, intro, content: articleHtml, background: heroImg, logo: logoImg, ctas, gradient: mapHeroGradient(props['gradient']),
+        facts: mapFacts(props['facts'], lang, sanitize),
+        factsLabel: pickText(str(props['factsLabel']).trim(), props['factsLabelI18n'] as I18nString | undefined, lang).trim(),
+        sideImage: mapImage(props['sideImage'] as StoredImage | undefined),
+      };
     }
 
     case 'table': {
@@ -791,13 +838,15 @@ export function mapSection(
     case 'tiles': {
       // source 'groups': one image card per public group, the section's link label on every card
       const fromGroups = props['source'] === 'groups';
-      const layout = props['layout'] === 'list' ? 'list' : props['layout'] === 'logos' && !fromGroups ? 'logos' : 'grid';
+      const layout = props['layout'] === 'list' ? 'list'
+        : props['layout'] === 'carousel' ? 'carousel'
+        : props['layout'] === 'logos' && !fromGroups ? 'logos' : 'grid';
       // layout 'logos' shows the pictures only, whatever variant is stored
       const variant = fromGroups || layout === 'logos' ? 'image' : mapTileVariant(props['variant']);
       const groupLinkLabel = str(props['linkLabel']).trim().slice(0, 40);
       const items = fromGroups
         ? groupTiles.map((t) => ({ ...t, linkLabel: groupLinkLabel }))
-        : mapTiles(props['items'], variant, lang);
+        : mapTiles(props['items'], variant, lang, sanitize);
       // the subtitle is drawn as the line above the title, in the section colour (`accent`)
       return {
         type: 'tiles', name, title, subTitle, kicker, intro,

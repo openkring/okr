@@ -44,6 +44,7 @@ export function groupTileItems(
       imageSrc: tileImageSrc(group.image, 'contain'),
       imageFit: 'contain',
       color: safeHexColor(group.color),
+      kicker: '', subtitle: '', chips: [], facts: [], wide: false, textHtml: '', imageSrcDark: '',
     });
   }
   return out;

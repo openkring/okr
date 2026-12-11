@@ -376,3 +376,96 @@ describe('a migrated article maps like the original (spec 1.173 §8.1)', () => {
     expect(convertsExactly(article(0, 1, { images: [pic('a'), { url: '' }] }))).toBe(false);
   });
 });
+
+describe('mapSection hero facts, side image and title lines (spec 1.214 §5.3)', () => {
+  const hero = (props: Record<string, unknown>, title = 'A\nB') => map({ type: 'hero', name: 'start', title, properties: props });
+
+  it('maps facts, the facts label and the side image; splits the title into lines', () => {
+    const h = hero({
+      factsLabel: 'Auf einen Blick',
+      facts: [{ label: 'Ort', value: 'Zürich' }, { label: 'Jahr', value: '**2026**', emphasis: true }],
+      sideImage: { url: 'tenant/bkg/side.jpg', altText: 'Seite' },
+    });
+    expect(h['titleLines']).toEqual(['A', 'B']);
+    expect(h['title']).toBe('A\nB');
+    expect(h['factsLabel']).toBe('Auf einen Blick');
+    expect(h['facts']).toEqual([
+      { label: 'Ort', valueHtml: '<p>Zürich</p>', emphasis: false },
+      { label: 'Jahr', valueHtml: '<p><strong>2026</strong></p>', emphasis: true },
+    ]);
+    expect((h['sideImage'] as { url: string }).url).toContain('side.jpg');
+  });
+
+  it('drops blank title lines and entries without label or value, and caps at 12 facts', () => {
+    const many = Array.from({ length: 13 }, (_, i) => ({ label: `L${i}`, value: `V${i}` }));
+    const h = hero({ facts: [{ label: '', value: 'x' }, { label: 'y', value: ' ' }, ...many] }, ' A \n\n B ');
+    expect(h['titleLines']).toEqual(['A', 'B']);
+    expect((h['facts'] as unknown[]).length).toBe(12);
+  });
+
+  it('resolves the i18n variants for the language', () => {
+    const h = mapSection('s', { type: 'hero', name: 'start', properties: {
+      factsLabelI18n: { en: 'At a glance' }, facts: [{ label: 'Ort', labelI18n: { en: 'Place' }, value: 'Zürich', valueI18n: { en: 'Zurich' } }],
+    } } as SectionDoc, new Map(), sanitize, 'en') as Record<string, unknown>;
+    expect(h['factsLabel']).toBe('At a glance');
+    expect(h['facts']).toEqual([{ label: 'Place', valueHtml: '<p>Zurich</p>', emphasis: false }]);
+  });
+
+  it('has empty defaults without facts', () => {
+    const h = hero({});
+    expect(h['facts']).toEqual([]);
+    expect(h['sideImage']).toBeUndefined();
+  });
+});
+
+describe('mapSection tiles, extended card fields and carousel (spec 1.214 §5.4)', () => {
+  const tiles = (items: unknown[], variant = 'card', extra: Record<string, unknown> = {}) =>
+    map({ type: 'tiles', name: 't', properties: { variant, items, ...extra } });
+  const first = (s: Record<string, unknown>) => (s['items'] as Record<string, unknown>[])[0];
+
+  it('maps kicker, subtitle, chips, facts, wide and textHtml', () => {
+    const t = first(tiles([{
+      title: 'Kurs', kicker: 'Neu', subtitle: 'Sub', chips: ['a', ' ', 'b'], wide: true, text: '- **a** b',
+      facts: [{ label: 'Dauer', value: '2 h' }],
+    }]));
+    expect(t['kicker']).toBe('Neu');
+    expect(t['subtitle']).toBe('Sub');
+    expect(t['chips']).toEqual(['a', 'b']);
+    expect(t['wide']).toBe(true);
+    expect(t['text']).toBe('- **a** b');
+    expect(t['textHtml']).toBe('<ul><li><strong>a</strong> b</li></ul>');
+    expect(t['facts']).toEqual([{ label: 'Dauer', valueHtml: '<p>2 h</p>', emphasis: false }]);
+  });
+
+  it('defaults the new fields', () => {
+    const t = first(tiles([{ title: 'x' }]));
+    expect(t).toMatchObject({ kicker: '', subtitle: '', chips: [], facts: [], wide: false, textHtml: '', imageSrcDark: '' });
+  });
+
+  it('builds the dark image on imgix and drops an unsafe path', () => {
+    expect(first(tiles([{ title: 'x', imageUrl: 'a/b.png', imageUrlDark: 'a/b-dark.png' }], 'image'))['imageSrcDark'])
+      .toBe('https://bkaiser.imgix.net/a/b-dark.png?w=640&h=480&fit=crop&auto=format,compress');
+    expect(first(tiles([{ title: 'x', imageUrlDark: '../etc/passwd' }], 'image'))['imageSrcDark']).toBe('');
+  });
+
+  it('accepts layout carousel and falls back to grid', () => {
+    expect(tiles([{ title: 'x' }], 'card', { layout: 'carousel' })['layout']).toBe('carousel');
+    expect(tiles([{ title: 'x' }], 'card', { layout: 'bogus' })['layout']).toBe('grid');
+  });
+
+  it('resolves kicker and subtitle i18n', () => {
+    const s = mapSection('s', { type: 'tiles', name: 't', properties: { variant: 'card', items: [
+      { title: 'x', kicker: 'k', kickerI18n: { en: 'K' }, subtitle: 's', subtitleI18n: { en: 'S' } },
+    ] } } as SectionDoc, new Map(), sanitize, 'en') as Record<string, unknown>;
+    expect(first(s)).toMatchObject({ kicker: 'K', subtitle: 'S' });
+  });
+});
+
+describe('mapSection form display (spec 1.214 §5.6)', () => {
+  const form = (props: Record<string, unknown>) => map({ type: 'form', name: 'f', properties: { formKey: 'k', ...props } });
+  it('maps dialog', () => expect(form({ display: 'dialog' })['display']).toBe('dialog'));
+  it('defaults to inline', () => {
+    expect(form({})['display']).toBe('inline');
+    expect(form({ display: 'bogus' })['display']).toBe('inline');
+  });
+});
