@@ -14,12 +14,14 @@ export function personKeyOfSharedAvatarId(id: string): string | undefined {
 }
 
 /**
- * The `tenants` the portrait must get, or undefined when nothing changes. A person without a
- * tenants field, or with an emptied one (the erasure's job), never rewrites the portrait.
+ * The `tenants` the portrait must get, or undefined when nothing changes. `system` and `''` are never
+ * copied (a portrait is never fleet-wide, §3.1). A person without a tenants field, or with no real tenant
+ * left (the erasure's job), never rewrites the portrait.
  */
 export function avatarTenantsPatch(personTenants: string[] | undefined, avatarTenants: string[] | undefined): string[] | undefined {
-  if (!personTenants || personTenants.length === 0) return undefined;
-  return sameTenants(personTenants, avatarTenants) ? undefined : [...personTenants];
+  const tenants = (personTenants ?? []).filter((t) => t !== '' && t !== 'system');
+  if (tenants.length === 0) return undefined;
+  return sameTenants(tenants, avatarTenants) ? undefined : tenants;
 }
 
 /** Avatar document ids of a (deleted) person: the shared portrait and one override per tenant. */

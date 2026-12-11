@@ -2,11 +2,12 @@
 //
 // Keeps the shared portrait `avatars/person.<okey>` in step with its person
 // (planning/specs/2026-12-11-avatar-tenancy-spec.md §3.1, §4.2). Writes only when the patch is
-// defined, so the two triggers cannot loop.
+// defined, so the two triggers cannot loop. Triggers arrive out of order, so the event snapshot's
+// tenants are never trusted: syncPortrait re-reads person and portrait in one transaction.
 
 import { logger } from 'firebase-functions/v2';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { getFirestore } from 'firebase-admin/firestore';
+import { Firestore, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 import { AvatarCollection, PersonCollection } from '@okr/shared-models';
@@ -15,20 +16,24 @@ import { avatarOverrideIds, avatarTenantsPatch, isPersonAvatarPath, personKeyOfS
 
 const REGION = 'europe-west6';
 
-async function syncPortrait(personKey: string, personTenants: string[] | undefined): Promise<boolean> {
-  const ref = getFirestore().collection(AvatarCollection).doc(`person.${personKey}`);
-  const snap = await ref.get();
-  if (!snap.exists) return false;
-  const patch = avatarTenantsPatch(personTenants, snap.get('tenants') as string[] | undefined);
-  if (!patch) return false;
-  try {
-    await ref.update({ tenants: patch });
-  } catch (err) {
-    // deleted between the read and the write: update must not recreate a stub portrait
-    if ((err as { code?: number }).code === 5) return false;
-    throw err;
-  }
-  return true;
+/**
+ * Aligns `avatars/person.<personKey>` with the person's current tenants. Reads both documents fresh inside
+ * one transaction; a missing portrait or person is a no-op (a deleted person is the delete branch's job).
+ * @returns true when the portrait was written
+ */
+export async function syncPortrait(personKey: string, db: Firestore = getFirestore()): Promise<boolean> {
+  const personRef = db.collection(PersonCollection).doc(personKey);
+  const avatarRef = db.collection(AvatarCollection).doc(`person.${personKey}`);
+  return db.runTransaction(async (tx) => {
+    const avatar = await tx.get(avatarRef);
+    if (!avatar.exists) return false;
+    const person = await tx.get(personRef);
+    if (!person.exists) return false;
+    const patch = avatarTenantsPatch(person.get('tenants') as string[] | undefined, avatar.get('tenants') as string[] | undefined);
+    if (!patch) return false;
+    tx.update(avatarRef, { tenants: patch });
+    return true;
+  });
 }
 
 /** Best-effort, like `deleteAvatarFile` in erasure-execute.ts (not exported there; inline in its ops). */
@@ -47,7 +52,7 @@ export const onPersonWrittenAvatar = onDocumentWritten(
     const personKey = event.params.id;
     const after = event.data?.after;
     if (after?.exists) {
-      const written = await syncPortrait(personKey, after.get('tenants') as string[] | undefined);
+      const written = await syncPortrait(personKey);
       if (written) logger.info(`onPersonWrittenAvatar: aligned the portrait of ${personKey}`);
       return;
     }
@@ -76,11 +81,7 @@ export const onAvatarCreated = onDocumentCreated(
   async (event) => {
     const personKey = personKeyOfSharedAvatarId(event.params.id);
     if (!personKey) return;
-    const person = await getFirestore().collection(PersonCollection).doc(personKey).get();
-    if (!person.exists) {
-      logger.warn(`onAvatarCreated: portrait ${event.params.id} has no person ${personKey}`);
-      return;
-    }
-    await syncPortrait(personKey, person.get('tenants') as string[] | undefined);
+    const written = await syncPortrait(personKey);
+    if (written) logger.info(`onAvatarCreated: aligned the portrait of ${personKey}`);
   },
 );

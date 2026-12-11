@@ -22,6 +22,16 @@ describe('avatarTenantsPatch', () => {
   it('patches an avatar without tenants', () => {
     expect(avatarTenantsPatch(['scs'], undefined)).toEqual(['scs']);
   });
+
+  it('never copies system or an empty tenant onto the portrait', () => {
+    expect(avatarTenantsPatch(['scs', 'system'], ['kwa'])).toEqual(['scs']);
+    expect(avatarTenantsPatch(['scs', '', 'system'], ['scs'])).toBeUndefined();
+  });
+
+  it('returns undefined for a person whose only tenant is system', () => {
+    expect(avatarTenantsPatch(['system'], ['scs'])).toBeUndefined();
+    expect(avatarTenantsPatch(['', 'system'], undefined)).toBeUndefined();
+  });
 });
 
 describe('personKeyOfSharedAvatarId', () => {
