@@ -403,7 +403,7 @@ describe('mapFormSection', () => {
       implicitValues: { courseId: 'c1' }, maxResponses: 8,
     };
     expect(mapFormSection('s1', 'Antrag', props)).toEqual({
-      type: 'form', title: 'Antrag', sectionId: 's1', formKey: 'mitgliedschaft-beantragen',
+      type: 'form', title: 'Antrag', sectionId: 's1', formKey: 'mitgliedschaft-beantragen', display: 'inline',
     });
   });
 
@@ -445,7 +445,7 @@ describe('unpublished sections', () => {
 
   it('serves a form section with its own document id and without its mail addresses', async () => {
     const sections = await getSections({ sections: ['antrag'] });
-    expect(sections).toEqual([{ name: '', type: 'form', title: 'Antrag', sectionId: 'antrag', formKey: 'f1' }]);
+    expect(sections).toEqual([{ name: '', type: 'form', title: 'Antrag', sectionId: 'antrag', formKey: 'f1', display: 'inline' }]);
   });
 
   it('serves published sections only, like the app', async () => {
