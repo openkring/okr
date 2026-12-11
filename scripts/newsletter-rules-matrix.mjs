@@ -74,6 +74,9 @@ const SEED = {
   // the club group g1 (admin pPA) and its group newsletter nlG
   'groups/g1': group({ adminKeys: ['pPA'], memberKeys: ['pPA', 'pM'] }),
   'groups/nlG': newsletter({ newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1', adminKeys: ['pNA'] }),
+  // the group's own newsletter as the server trigger creates it: `<groupKey>-newsletter`, adminKeys copied from the group
+  'groups/g1-newsletter': newsletter({ newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1', adminKeys: ['pPA'] }),
+  'newsletterSubscriptions/sG1': sub({ groupKey: 'g1-newsletter' }),
   // a tenant newsletter (owner = the tenant org)
   'groups/nlOrg': newsletter({ newsletterScope: 'public' }),
   // a pre-migration newsletter: no newsletterScope, no parent fields
@@ -163,7 +166,9 @@ const Q = [
   ['plain member lists the subscriptions of a newsletter (control)', 'uMember', byGroup('nlG'), 'deny'],
   ['newsletter doc admin lists its subscriptions', 'uNlAdmin', byGroup('nlG'), 'allow (1 docs)'],
   ['memberAdmin lists the subscriptions of a newsletter', 'uMemberAdmin', byGroup('nlOrg'), 'allow (1 docs)'],
-  ['subscriber lists own subscriptions', 'uSub', [f('personKey', 'EQUAL', 'pS'), f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (3 docs)'],
+  ['group admin WITHOUT a manager role lists the subscriptions of `<g>-newsletter` (listByGroup)', 'uParentAdmin', byGroup('g1-newsletter'), 'allow (1 docs)'],
+  ['plain group member lists the subscriptions of `<g>-newsletter` (control)', 'uMember', byGroup('g1-newsletter'), 'deny'],
+  ['subscriber lists own subscriptions', 'uSub', [f('personKey', 'EQUAL', 'pS'), f('tenants', 'ARRAY_CONTAINS', 'scs')], 'allow (4 docs)'],
   ['member lists all subscriptions of the tenant (control)', 'uMember', [f('tenants', 'ARRAY_CONTAINS', 'scs')], 'deny'],
 ];
 await reseed();
