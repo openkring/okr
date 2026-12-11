@@ -140,7 +140,8 @@ const TARGETS = {
   'bkg-website': {
     label: 'bkaiser GmbH',
     selfHostedFonts: 'apps/bkg-website/assets/fonts',
-    out: 'dist/apps/bkg-website/licenses.html',
+    // under assets/: «Veröffentlichen» (publishWebsite) drops every root *.html it did not render (spec 1.214 §7)
+    out: 'dist/apps/bkg-website/assets/licenses.html',
   },
   'elab-website': {
     label: 'GLP EnergyLab',
