@@ -116,13 +116,23 @@ describe('avatarWriteTarget', () => {
   });
   it('lets the person replace their own shared portrait', async () => {
     const { avatarWriteTarget } = await import('./avatar.util');
-    expect(avatarWriteTarget('person', 'me', { ...base, personTenants: ['scs', 'p13'], sharedExists: true }).mode).toBe('updateShared');
+    expect(avatarWriteTarget('person', 'me', { ...base, personTenants: ['scs', 'p13'], sharedExists: true })).toEqual({
+      okey: 'person.me',
+      mode: 'updateShared',
+    });
   });
   it('updates the shared portrait when the person is only in this tenant and the operator', async () => {
     const { avatarWriteTarget } = await import('./avatar.util');
+    expect(avatarWriteTarget('person', 'p1', { ...base, isMemberAdmin: true, personTenants: ['scs', 'bka'], sharedExists: true })).toEqual({
+      okey: 'person.p1',
+      mode: 'updateShared',
+    });
+  });
+  it('updates the shared portrait in the operator tenant app for a person only in that tenant', async () => {
+    const { avatarWriteTarget } = await import('./avatar.util');
     expect(
-      avatarWriteTarget('person', 'p1', { ...base, isMemberAdmin: true, personTenants: ['scs', 'bka'], sharedExists: true }).mode,
-    ).toBe('updateShared');
+      avatarWriteTarget('person', 'p1', { ...base, tenantId: 'bka', isMemberAdmin: true, personTenants: ['bka'], sharedExists: true }),
+    ).toEqual({ okey: 'person.p1', mode: 'updateShared' });
   });
   it('writes an override when the portrait is shared with another tenant', async () => {
     const { avatarWriteTarget } = await import('./avatar.util');
@@ -146,7 +156,7 @@ describe('avatarWriteTarget', () => {
   });
   it('lets only the operator update an org default', async () => {
     const { avatarWriteTarget } = await import('./avatar.util');
-    expect(avatarWriteTarget('org', 'o1', { ...base, isOperator: true, sharedExists: true }).mode).toBe('updateShared');
+    expect(avatarWriteTarget('org', 'o1', { ...base, isOperator: true, sharedExists: true })).toEqual({ okey: 'org.o1', mode: 'updateShared' });
     expect(avatarWriteTarget('org', 'o1', { ...base, isPrivileged: true, sharedExists: true }).mode).toBe('override');
   });
   it.each(['group', 'responsibility', 'resource'] as const)('always writes %s as tenant doc', async t => {

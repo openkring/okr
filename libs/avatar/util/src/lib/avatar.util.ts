@@ -24,11 +24,10 @@ export interface AvatarWriteContext {
   sharedExists: SharedExists;
 }
 
-export interface AvatarWriteTarget {
-  okey: string;
-  tenants: string[];
-  mode: 'createShared' | 'updateShared' | 'override';
-}
+/** An update of the shared doc writes only `storagePath`; `tenants` is maintained by the server mirror. */
+export type AvatarWriteTarget =
+  | { okey: string; mode: 'updateShared' }
+  | { okey: string; tenants: string[]; mode: 'createShared' | 'override' };
 
 const AVATAR_MODEL_TYPES = ['person', 'org', 'group', 'location', 'responsibility', 'resource'];
 
@@ -76,8 +75,9 @@ export function avatarWriteTarget(modelType: AvatarSubjectType, okey: string, ct
       if (!ctx.sharedExists) return { okey: shared, tenants: [ctx.tenantId], mode: 'createShared' };
       const isSelf = ctx.callerPersonKey !== '' && ctx.callerPersonKey === okey;
       const others = (ctx.personTenants ?? []).filter(t => t !== OPERATOR_TENANT_ID);
-      const onlyThisTenant = others.length === 1 && others[0] === ctx.tenantId;
-      if (isSelf || onlyThisTenant) return { okey: shared, tenants: ctx.personTenants ?? [ctx.tenantId], mode: 'updateShared' };
+      // in the operator's own app the operator is the app tenant, so `others` may be empty
+      const onlyThisTenant = others.every(t => t === ctx.tenantId) && (others.length > 0 || ctx.tenantId === OPERATOR_TENANT_ID);
+      if (isSelf || onlyThisTenant) return { okey: shared, mode: 'updateShared' };
       return override;
     }
     case 'org':
@@ -86,7 +86,7 @@ export function avatarWriteTarget(modelType: AvatarSubjectType, okey: string, ct
       if (!ctx.sharedExists) {
         return ctx.isPrivileged || ctx.isOperator ? { okey: shared, tenants: ['system'], mode: 'createShared' } : override;
       }
-      return ctx.isOperator ? { okey: shared, tenants: ['system'], mode: 'updateShared' } : override;
+      return ctx.isOperator ? { okey: shared, mode: 'updateShared' } : override;
     default:
       return override;
   }
