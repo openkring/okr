@@ -74,8 +74,9 @@ const SEED = {
   // the club group g1 (admin pPA) and its group newsletter nlG
   'groups/g1': group({ adminKeys: ['pPA'], memberKeys: ['pPA', 'pM'] }),
   'groups/nlG': newsletter({ newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1', adminKeys: ['pNA'] }),
-  // the group's own newsletter as the server trigger creates it: `<groupKey>-newsletter`, adminKeys copied from the group
-  'groups/g1-newsletter': newsletter({ newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1', adminKeys: ['pPA'] }),
+  // the group's own newsletter as the server trigger creates it: `<groupKey>-newsletter`, WITHOUT the group's admins
+  // (not copied since 1.213), so the group admin's access below goes through the live parent check only
+  'groups/g1-newsletter': newsletter({ newsletterScope: 'group', parentModelType: 'group', parentKey: 'g1', adminKeys: [] }),
   'newsletterSubscriptions/sG1': sub({ groupKey: 'g1-newsletter' }),
   // a tenant newsletter (owner = the tenant org)
   'groups/nlOrg': newsletter({ newsletterScope: 'public' }),

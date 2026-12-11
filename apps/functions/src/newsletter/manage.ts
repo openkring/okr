@@ -3,7 +3,8 @@
 // The in-app newsletter callables (spec 1.213 §5.2, §5.3, §5.5, §5.10):
 // - `saveNewsletter`: create an org newsletter, change or archive one the caller manages;
 // - `subscribeNewsletter`: the caller subscribes their own person;
-// - `addNewsletterSubscriber`: a manager subscribes persons of the tenant (the membership question);
+// - `addNewsletterSubscriber`: a manager subscribes persons of the tenant (the membership question); without a
+//   manager role only current members of the parent group;
 // - `listNewsletterIssues`: the past issues, for an active subscriber or a manager;
 // - `getNewsletterIssue`: one past issue, for the same readers — also one sent before they subscribed, which the
 //   notices rules (recipients only) would refuse.
@@ -15,12 +16,13 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 
 import {
-  AvatarInfo, GroupCollection, GroupModel, NewsletterScope, NewsletterSubscriptionCollection, NoticeCollection, OrgCollection,
+  AvatarInfo, GroupCollection, GroupModel, MembershipCollection, NewsletterScope, NewsletterSubscriptionCollection, NoticeCollection, OrgCollection,
   PersonCollection,
 } from '@okr/shared-models';
-import { canManageNewsletter, getFullName, isNewsletterVisibleTo, newsletterInvariantErrors, type NewsletterViewer } from '@okr/shared-util-core';
+import { canManageNewsletter, getFullName, isNewsletterVisibleTo, newsletterInvariantErrors, zurichStoreDate, type NewsletterViewer } from '@okr/shared-util-core';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 
+import { groupMemberKeys, type MemberKeySource } from '../group/group-member-keys';
 import { toStoreDate, toStoreDateTime } from '../srv/zurich-time';
 import { canManageLoaded, loadNewsletter, loadViewer, newsletterBlockEnabled, type LoadedNewsletter } from './access';
 import { subscriptionDoc } from './subscriber';
@@ -214,6 +216,28 @@ export const subscribeNewsletter = onCall(
 
 /*-------------------- addNewsletterSubscriber --------------------*/
 
+/**
+ * Are all `personKeys` current members of the newsletter's parent group? false without a parent group (an org
+ * newsletter). The `memberKeys` mirror is read first; keys it lacks are checked against the memberships
+ * themselves (same rule as the mirror), because the membership dialog asks right after creating the membership,
+ * before the trigger has updated the mirror.
+ */
+async function allParentMembers(db: Firestore, loaded: LoadedNewsletter, personKeys: string[]): Promise<boolean> {
+  const parent = loaded.parent;
+  if (!parent?.okey) return false;
+  const mirror = new Set(parent.memberKeys ?? []);
+  const missing = personKeys.filter((k) => !mirror.has(k));
+  if (missing.length === 0) return true;
+  const snap = await db.collection(MembershipCollection).where('orgKey', '==', parent.okey).get();
+  const live = new Set(groupMemberKeys(snap.docs.map((d) => d.data() as MemberKeySource), zurichStoreDate(), parent.tenants));
+  return missing.every((k) => live.has(k));
+}
+
+/** A tenant-level manager role: `canManageNewsletter` on a document without admins and without a parent decides on roles only. */
+function hasManagerRole(viewer: NewsletterViewer): boolean {
+  return canManageNewsletter({ adminKeys: [], tenants: [viewer.tenantId] } as unknown as GroupModel, { ...viewer, personKey: '' });
+}
+
 interface AddRequest { tenantId?: unknown; newsletterKey?: unknown; personKeys?: unknown }
 
 export const addNewsletterSubscriber = onCall(
@@ -230,6 +254,12 @@ export const addNewsletterSubscriber = onCall(
     const loaded = await requireNewsletter(db, viewer.tenantId, key);
     if (loaded.nl.isArchived === true) throw new HttpsError('not-found', 'No such newsletter.');
     if (!canManageLoaded(loaded, viewer)) throw new HttpsError('permission-denied', 'Caller does not manage this newsletter.');
+
+    // without a manager role, a newsletter / parent-group admin may add only current members of the parent group:
+    // the membership dialog's flow. Anyone else must subscribe themselves (consent). Checked before the first write.
+    if (!hasManagerRole(viewer) && !(await allParentMembers(db, loaded, personKeys))) {
+      throw new HttpsError('permission-denied', 'Only members of the group may be added to this newsletter.');
+    }
 
     // every person must belong to the tenant — checked for all before the first write
     const persons = new Map<string, string>();

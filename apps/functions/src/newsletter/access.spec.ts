@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '../credit/testing/credit-fake-db';
 import { adminKeysOf, canManage, loadNewsletter, loadViewer, NEWSLETTER_BLOCK, newsletterBlockEnabled } from './access';
+import { buildGroupNewsletter } from './group-newsletter';
 
 interface Fixture {
   config?: { features?: string[] };
@@ -91,5 +92,16 @@ describe('loadViewer / loadNewsletter / canManage', () => {
     expect(await canManage(db(), v('p2'), 'foreign-parent')).toBe(false);
     expect(await canManage(db(), v('x', { admin: true }), 'foreign')).toBe(false);
     expect(await canManage(db(), v('', {}), 'nl')).toBe(false);
+  });
+
+  it('a group admin removed from the group no longer manages its newsletter (no stale copy)', async () => {
+    const store: Record<string, Record<string, unknown>> = {
+      'groups/g': { kind: 'group', name: 'Chor', tenants: ['t1'], admins: [{ key: 'chef' }], adminKeys: ['chef'] },
+    };
+    store['groups/g-newsletter'] = buildGroupNewsletter('g', store['groups/g']);
+    const v = { personKey: 'chef', roles: {}, tenantId: 't1' };
+    expect(await canManage(fakeDb(store), v, 'g-newsletter')).toBe(true);
+    store['groups/g'] = { ...store['groups/g'], admins: [], adminKeys: [] };
+    expect(await canManage(fakeDb(store), v, 'g-newsletter')).toBe(false);
   });
 });

@@ -18,12 +18,16 @@ function isOrdinaryGroup(data: GroupDoc): boolean {
   return (data['kind'] ?? 'group') === 'group';
 }
 
-/** The newsletter document of a group: name, admins and tenants only — the shape `asNewsletterGroup` gives (spec 1.169). */
+/**
+ * The newsletter document of a group: name and tenants only — the shape `asNewsletterGroup` gives (spec 1.169).
+ * The group's admins are NOT copied: they manage the newsletter through the live parent-group check
+ * (`canManageNewsletter`, rules `isNewsletterParentAdmin`), so an admin removed from the group loses it at once.
+ */
 export function buildGroupNewsletter(groupKey: string, group: GroupDoc): GroupDoc {
   const key = groupNewsletterKey(groupKey);
   const name = String(group['name'] ?? '');
-  const admins = Array.isArray(group['admins']) ? group['admins'] : [];
-  const adminKeys = Array.isArray(group['adminKeys']) ? group['adminKeys'] : [];
+  const admins: unknown[] = [];
+  const adminKeys: string[] = [];
   return {
     okey: key, name, kind: 'newsletter', newsletterScope: 'group', subTitle: '', notes: '', tags: '', icon: 'group',
     hasContent: false, hasChat: false, hasCalendar: false, hasTasks: false, hasFiles: false, hasMembers: false,
@@ -49,7 +53,8 @@ export async function ensureGroupNewsletter(db: Firestore, groupKey: string, gro
       return 'created';
     }
     if (snap.data()?.['isArchived'] === true) {
-      // The archived snapshot may carry stale admins/tenants/name: refresh them from the parent group.
+      // The archived snapshot may carry stale tenants/name and admins copied by an earlier version: refresh
+      // tenants/name from the parent group and clear the admins (the parent group's admins manage it live).
       // Subscriptions and newsletterScope (possibly set by a manager) stay as they are.
       const fresh = buildGroupNewsletter(groupKey, group);
       tx.update(ref, {

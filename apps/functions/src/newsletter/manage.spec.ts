@@ -187,6 +187,36 @@ describe('addNewsletterSubscriber', () => {
     expect(subsOf('gadm', 'g1-newsletter')[0]).toMatchObject({ source: 'app', confirmedAt: '', personName: 'Gabi Admin' });
   });
 
+  it('refuses a parent-group admin (no manager role) adding a non-member, writing nothing', async () => {
+    const before = snapshot();
+    await expect(call(addNewsletterSubscriber, 'gadm', { tenantId: T, newsletterKey: 'g1-newsletter', personKeys: ['mem', 'out'] })).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(snapshot()).toBe(before);
+  });
+
+  it('accepts a just-added member whose membership the memberKeys mirror has not caught up with yet', async () => {
+    store['memberships/m1'] = { orgKey: 'g1', orgModelType: 'group', memberKey: 'out', memberModelType: 'person', tenants: [T], dateOfExit: '', isArchived: false };
+    store['memberships/m2'] = { orgKey: 'g1', orgModelType: 'group', memberKey: 'gone', memberModelType: 'person', tenants: [T], dateOfExit: '20200101', isArchived: false };
+    store['persons/gone'] = { firstName: 'Gina', lastName: 'Weg', tenants: [T] };
+    await expect(call(addNewsletterSubscriber, 'gadm', { tenantId: T, newsletterKey: 'g1-newsletter', personKeys: ['gone'] })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(call(addNewsletterSubscriber, 'gadm', { tenantId: T, newsletterKey: 'g1-newsletter', personKeys: ['out'] })).resolves.toEqual({ added: 1, already: 0 });
+  });
+
+  it('lets a parent-group admin add a group member to a tenant-scope group newsletter, not a non-member', async () => {
+    store['groups/g1-newsletter'] = { ...store['groups/g1-newsletter'], newsletterScope: 'tenant' };
+    await expect(call(addNewsletterSubscriber, 'gadm', { tenantId: T, newsletterKey: 'g1-newsletter', personKeys: ['out'] })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(call(addNewsletterSubscriber, 'gadm', { tenantId: T, newsletterKey: 'g1-newsletter', personKeys: ['mem'] })).resolves.toEqual({ added: 1, already: 0 });
+  });
+
+  it('refuses a plain newsletter admin of an org newsletter (no parent group, no role)', async () => {
+    await expect(call(addNewsletterSubscriber, 'ladm', { tenantId: T, newsletterKey: 'legacy', personKeys: ['out'] })).rejects.toMatchObject({ code: 'permission-denied' });
+    expect(subsOf('out', 'legacy')).toEqual([]);
+  });
+
+  it('lets a memberAdmin add a non-member to a group newsletter', async () => {
+    await expect(call(addNewsletterSubscriber, 'ma', { tenantId: T, newsletterKey: 'g1-newsletter', personKeys: ['out'] })).resolves.toEqual({ added: 1, already: 0 });
+    expect(subsOf('out', 'g1-newsletter')).toHaveLength(1);
+  });
+
   it('refuses a plain member', async () => {
     await expect(call(addNewsletterSubscriber, 'mem', { tenantId: T, newsletterKey: 'g1-newsletter', personKeys: ['out'] })).rejects.toMatchObject({ code: 'permission-denied' });
     expect(subsOf('out', 'g1-newsletter')).toHaveLength(0);

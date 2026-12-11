@@ -41,7 +41,8 @@ describe('handleGroupNewsletterSwitch', () => {
     expect(nl).toMatchObject({
       okey: 'g1-newsletter', name: 'Ruderclub', kind: 'newsletter', newsletterScope: 'group',
       parentKey: 'g1', parentName: 'Ruderclub', parentModelType: 'group', tenants: ['scs'],
-      admins: [{ key: 'p1', name: 'Anna' }], adminKeys: ['p1'], isArchived: false,
+      // the group's admins are not copied: they manage the newsletter through the live parent group
+      admins: [], adminKeys: [], isArchived: false,
       hasContent: false, hasChat: false, hasCalendar: false, hasTasks: false, hasFiles: false, hasMembers: false, hasNewsletter: false,
     });
   });
@@ -53,7 +54,7 @@ describe('handleGroupNewsletterSwitch', () => {
     expect(store['groups/g1-newsletter']).toMatchObject({ isArchived: false, name: 'Ruderclub' });
   });
 
-  it('restore refreshes admins, adminKeys, tenants, name and parentName but keeps newsletterScope', async () => {
+  it('restore clears admins and adminKeys, refreshes tenants, name and parentName but keeps newsletterScope', async () => {
     store['groups/g1'] = { ...GROUP, hasNewsletter: true };
     store['groups/g1-newsletter'] = {
       name: 'Old', parentName: 'Old', admins: [{ key: 'x', name: 'X' }], adminKeys: ['x'], tenants: ['evil'],
@@ -61,8 +62,8 @@ describe('handleGroupNewsletterSwitch', () => {
     };
     await handleGroupNewsletterSwitch(event(store, GROUP, store['groups/g1']));
     expect(store['groups/g1-newsletter']).toMatchObject({
-      isArchived: false, name: 'Ruderclub', parentName: 'Ruderclub', admins: [{ key: 'p1', name: 'Anna' }],
-      adminKeys: ['p1'], tenants: ['scs'], newsletterScope: 'tenant',
+      isArchived: false, name: 'Ruderclub', parentName: 'Ruderclub', admins: [],
+      adminKeys: [], tenants: ['scs'], newsletterScope: 'tenant',
     });
   });
 
