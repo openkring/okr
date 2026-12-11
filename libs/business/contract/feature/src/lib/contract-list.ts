@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid, IonHeader,
@@ -6,7 +6,7 @@ import {
 } from '@ionic/angular';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
-import { contractStateFilterCategory, contractTypeFilterCategory, yearlyOrOncePrice } from '@okr/business-contract-util';
+import { contractStateFilterCategory, contractTypeFilterCategory, ContractSortField, sortContracts, yearlyOrOncePrice } from '@okr/business-contract-util';
 import { ContractModel, DeadlineKind, MoneyModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, formatMinorAmount, ListFilter, Spinner } from '@okr/shared-ui';
@@ -43,6 +43,7 @@ function toListId(value: string | undefined | null): ContractListId {
     ion-row.contract-row { cursor: pointer; border-bottom: 1px solid var(--ion-color-light); }
     ion-col p { margin: 2px 0 0; font-size: 0.85rem; color: var(--ion-color-medium); }
     .filter-row { padding: 0 8px; }
+    ion-col.sortable { cursor: pointer; user-select: none; }
   `],
   template: `
     <ion-header>
@@ -85,11 +86,11 @@ function toListId(value: string | undefined | null): ContractListId {
       <ion-toolbar color="primary" class="ion-hide-sm-down">
         <ion-grid>
           <ion-row>
-            <ion-col size="8" size-md="4"><ion-label><strong>{{ store.i18n.name_label() }}</strong></ion-label></ion-col>
-            <ion-col size="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.contractType_label() }}</strong></ion-label></ion-col>
-            <ion-col size="4" size-md="2"><ion-label><strong>{{ store.i18n.state_label() }}</strong></ion-label></ion-col>
-            <ion-col size="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.deadline_next() }}</strong></ion-label></ion-col>
-            <ion-col size="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.price_column() }}</strong></ion-label></ion-col>
+            <ion-col size="8" size-md="4" class="sortable" (click)="setSort('name')"><ion-label><strong>{{ store.i18n.name_label() }}{{ sortIcon('name') }}</strong></ion-label></ion-col>
+            <ion-col size="2" class="ion-hide-md-down sortable" (click)="setSort('type')"><ion-label><strong>{{ store.i18n.contractType_label() }}{{ sortIcon('type') }}</strong></ion-label></ion-col>
+            <ion-col size="4" size-md="2" class="sortable" (click)="setSort('state')"><ion-label><strong>{{ store.i18n.state_label() }}{{ sortIcon('state') }}</strong></ion-label></ion-col>
+            <ion-col size="2" class="ion-hide-md-down sortable" (click)="setSort('deadline')"><ion-label><strong>{{ store.i18n.deadline_next() }}{{ sortIcon('deadline') }}</strong></ion-label></ion-col>
+            <ion-col size="2" class="ion-hide-md-down sortable" (click)="setSort('price')"><ion-label><strong>{{ store.i18n.price_column() }}{{ sortIcon('price') }}</strong></ion-label></ion-col>
           </ion-row>
         </ion-grid>
       </ion-toolbar>
@@ -102,7 +103,7 @@ function toListId(value: string | undefined | null): ContractListId {
         <okr-empty-list [message]="store.i18n.empty()" />
       } @else {
         <ion-grid>
-          @for (contract of filtered(); track contract.okey) {
+          @for (contract of sorted(); track contract.okey) {
             <ion-row class="contract-row ion-align-items-center" (click)="showActions(contract)">
               <ion-col size="8" size-md="4">
                 <ion-label>{{ contract.name }}</ion-label>
@@ -152,6 +153,10 @@ export class ContractList {
 
   // data
   protected readonly filtered = computed(() => this.store.filteredContracts());
+  // sorting (list header): a click sorts ascending, a second click on the same column flips it
+  protected readonly sortField = signal<ContractSortField>('name');
+  protected readonly sortAsc = signal(true);
+  protected readonly sorted = computed(() => sortContracts(this.filtered(), this.sortField(), this.sortAsc(), (c) => this.typeLabel(c)));
   protected readonly count = computed(() => this.store.contracts().length);
   protected readonly filteredCount = computed(() => this.filtered().length);
   protected readonly isLoading = computed(() => this.store.isLoading());
@@ -171,6 +176,17 @@ export class ContractList {
 
   constructor() {
     effect(() => this.store.setListId(this.listId()));
+  }
+
+  /******************************* sorting *************************************** */
+  protected setSort(field: ContractSortField): void {
+    this.sortAsc.set(this.sortField() === field ? !this.sortAsc() : true);
+    this.sortField.set(field);
+  }
+
+  protected sortIcon(field: ContractSortField): string {
+    if (this.sortField() !== field) return '';
+    return this.sortAsc() ? ' ↑' : ' ↓';
   }
 
   /******************************* labels *************************************** */

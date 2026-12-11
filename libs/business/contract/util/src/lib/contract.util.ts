@@ -1,4 +1,4 @@
-import { ContractModel, ContractParty, ContractType, LoanTerms, MoneyModel, SubscriptionTerms } from '@okr/shared-models';
+import { CONTRACT_STATES, ContractModel, ContractParty, ContractType, LoanTerms, MoneyModel, SubscriptionTerms } from '@okr/shared-models';
 import { computeNextDeadline } from './contract-deadline.util';
 
 export function newContractModel(tenantId: string): ContractModel {
@@ -150,4 +150,34 @@ export function yearlyOrOncePrice(c: ContractModel): { amount: number; currency:
   return perYear
     ? { amount: value.amount * perYear, currency: value.currency ?? 'CHF', once: false }
     : { amount: value.amount, currency: value.currency ?? 'CHF', once: true };
+}
+
+export type ContractSortField = 'name' | 'type' | 'state' | 'deadline' | 'price';
+
+/**
+ * The contract list in header-click order. `type` sorts by the shown label, `state` by the
+ * lifecycle (draft → ended), `price` by the yearly-or-one-off amount (currencies are not
+ * converted). A missing deadline or price sorts last in either direction.
+ */
+export function sortContracts(
+  list: ContractModel[], field: ContractSortField, asc: boolean, typeLabel: (c: ContractModel) => string = (c) => c.contractType,
+): ContractModel[] {
+  const dir = asc ? 1 : -1;
+  const text = (a: string, b: string): number => a.localeCompare(b, 'de', { sensitivity: 'base' });
+  const optional = <T>(a: T | undefined, b: T | undefined, cmp: (x: T, y: T) => number): number => {
+    if (a === undefined && b === undefined) return 0;
+    if (a === undefined) return 1;
+    if (b === undefined) return -1;
+    return dir * cmp(a, b);
+  };
+  const compare = (a: ContractModel, b: ContractModel): number => {
+    switch (field) {
+      case 'type': return dir * text(typeLabel(a), typeLabel(b));
+      case 'state': return dir * (CONTRACT_STATES.indexOf(a.state) - CONTRACT_STATES.indexOf(b.state));
+      case 'deadline': return optional(a.nextDeadline || undefined, b.nextDeadline || undefined, text);
+      case 'price': return optional(yearlyOrOncePrice(a)?.amount, yearlyOrOncePrice(b)?.amount, (x, y) => x - y);
+      default: return dir * text(a.name ?? '', b.name ?? '');
+    }
+  };
+  return [...(list ?? [])].sort((a, b) => compare(a, b) || text(a.name ?? '', b.name ?? ''));
 }

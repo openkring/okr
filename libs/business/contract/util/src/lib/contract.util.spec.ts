@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AVATAR_INFO_SHAPE, ContractModel } from '@okr/shared-models';
 import {
   applyContractTypeChange, applyDerivedFields, coalesceContract, newSubscriptionTerms, clearedContractFields, derivePartyPersonKeys, formatLeadDays, getContractIndex, isLoanType, newContractModel, newLoanTerms,
-  parseLeadDays, sumLoans, toContractCreatePayload, toContractUpdatePayload, yearlyOrOncePrice,
+  parseLeadDays, sumLoans, toContractCreatePayload, toContractUpdatePayload, yearlyOrOncePrice, sortContracts,
 } from './contract.util';
 
 const av = (key: string, modelType: 'person' | 'org', name2 = 'X') => ({ ...AVATAR_INFO_SHAPE, key, modelType, name1: 'A', name2 });
@@ -213,5 +213,43 @@ describe('yearlyOrOncePrice', () => {
     expect(yearlyOrOncePrice(withValue('once', 50000))?.once).toBe(true);
     expect(yearlyOrOncePrice(withValue('', 50000))).toEqual({ amount: 50000, currency: 'USD', once: true });
     expect(yearlyOrOncePrice(withValue('alle 2 Jahre', 50000))?.once).toBe(true);
+  });
+});
+
+describe('sortContracts', () => {
+  const c = (name: string, extra: Partial<ContractModel> = {}): ContractModel => ({ ...new ContractModel('bkg'), name, ...extra });
+  const names = (list: ContractModel[]) => list.map((x) => x.name);
+  const list = [
+    c('beta', { contractType: 'subscription', state: 'ended', nextDeadline: '', value: { amount: 1000, currency: 'CHF', periodicity: 'monthly' } }),
+    c('Alpha', { contractType: 'lease', state: 'active', nextDeadline: '20270101' }),
+    c('gamma', { contractType: 'loan', state: 'draft', nextDeadline: '20261231', value: { amount: 5000, currency: 'CHF', periodicity: 'once' } }),
+  ];
+
+  it('sorts by name, case-insensitive, both directions', () => {
+    expect(names(sortContracts(list, 'name', true))).toEqual(['Alpha', 'beta', 'gamma']);
+    expect(names(sortContracts(list, 'name', false))).toEqual(['gamma', 'beta', 'Alpha']);
+  });
+
+  it('sorts state by lifecycle, not alphabet', () => {
+    expect(names(sortContracts(list, 'state', true))).toEqual(['gamma', 'Alpha', 'beta']);
+  });
+
+  it('sorts type by the label it is given', () => {
+    const label = (x: ContractModel) => ({ subscription: 'Abo', lease: 'Miete', loan: 'Darlehen' } as Record<string, string>)[x.contractType];
+    expect(names(sortContracts(list, 'type', true, label))).toEqual(['beta', 'gamma', 'Alpha']);
+  });
+
+  it('keeps a missing deadline or price last in either direction', () => {
+    expect(names(sortContracts(list, 'deadline', true))).toEqual(['gamma', 'Alpha', 'beta']);
+    expect(names(sortContracts(list, 'deadline', false))).toEqual(['Alpha', 'gamma', 'beta']);
+    // beta 12'000/yr, gamma 5'000 one-off, Alpha no price
+    expect(names(sortContracts(list, 'price', true))).toEqual(['gamma', 'beta', 'Alpha']);
+    expect(names(sortContracts(list, 'price', false))).toEqual(['beta', 'gamma', 'Alpha']);
+  });
+
+  it('does not mutate the input', () => {
+    const copy = [...list];
+    sortContracts(list, 'name', false);
+    expect(list).toEqual(copy);
   });
 });
