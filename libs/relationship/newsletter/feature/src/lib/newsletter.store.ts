@@ -238,6 +238,10 @@ export const NewsletterListsStore = signalStore(
     isManaged(key: string): boolean {
       return store.managed().some((n) => n.okey === key);
     },
+    /** Whether the person may see (and so subscribe to) it: `isNewsletterVisibleTo`, via the partition. Managing alone is not enough. */
+    isVisible(key: string): boolean {
+      return store.available().some((n) => n.okey === key) || store.subscribed().some((n) => n.okey === key);
+    },
   })),
   withMethods((store) => ({
     /** Subscribes the current person and answers with a toast; true when the subscription is active afterwards. */

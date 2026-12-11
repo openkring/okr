@@ -107,7 +107,9 @@ export function parseMailchimpCsv(text: string): ImportRow[] {
  * only `admins[]`, while `canManageNewsletter` reads `adminKeys`.
  */
 export function withAdminKeys<T extends Pick<GroupModel, 'admins' | 'adminKeys'>>(group: T): T & { adminKeys: string[] } {
-  const keys = new Set<string>([...(group.adminKeys ?? []), ...(group.admins ?? []).map((a) => a.key)]);
+  // empty keys are dropped, as the server's adminKeysOf does: a viewer without a person must never match
+  const keys = new Set<string>([...(group.adminKeys ?? []), ...(group.admins ?? []).map((a) => a?.key)]
+    .filter((k): k is string => typeof k === 'string' && k !== ''));
   return { ...group, adminKeys: [...keys] };
 }
 

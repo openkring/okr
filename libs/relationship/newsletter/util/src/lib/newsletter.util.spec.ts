@@ -116,6 +116,10 @@ describe('withAdminKeys', () => {
     const nl = group({ adminKeys: ['a'], admins: [adminAvatar('b'), adminAvatar('a')] });
     expect(withAdminKeys(nl).adminKeys.sort()).toEqual(['a', 'b']);
   });
+  it('drops empty keys, so a viewer without a person never matches', () => {
+    const nl = group({ adminKeys: ['', 'a'], admins: [adminAvatar(''), adminAvatar('b')] });
+    expect(withAdminKeys(nl).adminKeys.sort()).toEqual(['a', 'b']);
+  });
   it('copes with a legacy doc that has only admins', () => {
     const nl = { ...group({ admins: [adminAvatar('b')] }), adminKeys: undefined } as unknown as GroupModel;
     expect(withAdminKeys(nl).adminKeys).toEqual(['b']);

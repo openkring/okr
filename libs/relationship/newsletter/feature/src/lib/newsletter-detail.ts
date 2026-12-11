@@ -71,7 +71,7 @@ type DetailSegment = 'subscribers' | 'issues';
               <ion-button size="small" fill="outline" [disabled]="busy()" (click)="unsubscribe(nl)">
                 <ion-icon slot="start" src="{{ 'stop-circle' | svgIcon }}" />{{ store.i18n.leave() }}
               </ion-button>
-            } @else {
+            } @else if (isVisible()) {
               <ion-button size="small" fill="outline" [disabled]="busy()" (click)="subscribe(nl)">
                 <ion-icon slot="start" src="{{ 'add-circle' | svgIcon }}" />{{ store.i18n.subscribe() }}
               </ion-button>
@@ -136,6 +136,8 @@ export class NewsletterDetail {
   protected readonly title = computed(() => this.newsletter()?.name ?? this.store.i18n.list_title());
   protected readonly isSubscribed = computed(() => this.store.isSubscribed(this.newsletterKey()));
   protected readonly isManager = computed(() => this.store.isManaged(this.newsletterKey()));
+  /** «Abonnieren» only for a newsletter the person may see: a manager of a group newsletter outside the group may not subscribe */
+  protected readonly isVisible = computed(() => this.store.isVisible(this.newsletterKey()));
   protected readonly segment = linkedSignal<DetailSegment>(() => this.isManager() ? 'subscribers' : 'issues');
   protected readonly adminNames = computed(() => (this.newsletter()?.admins ?? [])
     .map((a) => `${a.name1 ?? ''} ${a.name2 ?? ''}`.trim()).filter((n) => n !== '').join(', '));
