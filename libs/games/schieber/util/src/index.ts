@@ -4,3 +4,4 @@ export * from './lib/schieber.weis';
 export * from './lib/schieber.jass';
 export * from './lib/schieber.engine';
 export * from './lib/schieber.ai';
+export * from './lib/schieber-i18n';
