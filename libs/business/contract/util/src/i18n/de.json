@@ -385,5 +385,6 @@
     "dpaUrl": {
       "label": "Link zum Auftragsverarbeitungsvertrag"
     }
-  }
+  },
+  "priceColumn": "Preis pro Jahr"
 }

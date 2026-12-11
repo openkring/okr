@@ -385,5 +385,6 @@
     "dpaUrl": {
       "label": "Link al contratto di trattamento dei dati"
     }
-  }
+  },
+  "priceColumn": "Prezzo annuo"
 }

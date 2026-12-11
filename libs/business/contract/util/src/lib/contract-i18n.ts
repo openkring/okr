@@ -28,6 +28,7 @@ export const CONTRACT_I18N_KEYS = {
   // list + detail page
   as_title: PFX + 'as.title', as_archive: PFX + 'as.archive', filter_dueSoon: PFX + 'filter.dueSoon',
   loanTotals: PFX + 'loanTotals', notFound: PFX + 'notFound',
+  price_column: PFX + 'priceColumn', price_once: PFX + 'subscription.billingCycle.once',
 
   // form sections
   section_general: PFX + 'section.general', section_parties: PFX + 'section.parties',

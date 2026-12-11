@@ -134,3 +134,20 @@ export function sumLoans(list: ContractModel[]): { principal: number; outstandin
       outstanding: acc.outstanding + (c.loan?.outstanding?.amount ?? 0),
     }), { principal: 0, outstanding: 0 });
 }
+
+const CYCLES_PER_YEAR: Record<string, number> = { monthly: 12, quarterly: 4, yearly: 1 };
+
+/**
+ * The contract's price for the list: per year for a recurring price, the plain amount for a one-off.
+ * The cycle is the contract's `billingCycle` (subscriptions), else the price's own periodicity;
+ * anything that is not monthly/quarterly/yearly counts as one-off. undefined = no price.
+ */
+export function yearlyOrOncePrice(c: ContractModel): { amount: number; currency: string; once: boolean } | undefined {
+  const value = c.value;
+  if (!value) return undefined;
+  const cycle = c.billingCycle || value.periodicity || '';
+  const perYear = CYCLES_PER_YEAR[cycle];
+  return perYear
+    ? { amount: value.amount * perYear, currency: value.currency ?? 'CHF', once: false }
+    : { amount: value.amount, currency: value.currency ?? 'CHF', once: true };
+}

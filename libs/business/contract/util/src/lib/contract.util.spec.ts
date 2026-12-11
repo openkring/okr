@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AVATAR_INFO_SHAPE, ContractModel } from '@okr/shared-models';
 import {
   applyContractTypeChange, applyDerivedFields, coalesceContract, newSubscriptionTerms, clearedContractFields, derivePartyPersonKeys, formatLeadDays, getContractIndex, isLoanType, newContractModel, newLoanTerms,
-  parseLeadDays, sumLoans, toContractCreatePayload, toContractUpdatePayload,
+  parseLeadDays, sumLoans, toContractCreatePayload, toContractUpdatePayload, yearlyOrOncePrice,
 } from './contract.util';
 
 const av = (key: string, modelType: 'person' | 'org', name2 = 'X') => ({ ...AVATAR_INFO_SHAPE, key, modelType, name1: 'A', name2 });
@@ -185,5 +185,33 @@ describe('subscription terms', () => {
     const back = applyContractTypeChange(sub, 'lease');
     expect(back.subscription).toBeUndefined();
     expect(clearedContractFields(back)).toContain('subscription');
+  });
+});
+
+describe('yearlyOrOncePrice', () => {
+  const withValue = (billingCycle: string, amount: number, periodicity = 'once', currency = 'USD'): ContractModel =>
+    ({ ...new ContractModel('bkg'), billingCycle, value: { amount, currency, periodicity } });
+
+  it('is undefined without a price', () => {
+    expect(yearlyOrOncePrice(new ContractModel('bkg'))).toBeUndefined();
+  });
+
+  it('multiplies a monthly or quarterly price to a year', () => {
+    expect(yearlyOrOncePrice(withValue('monthly', 10808))).toEqual({ amount: 129696, currency: 'USD', once: false });
+    expect(yearlyOrOncePrice(withValue('quarterly', 2500))).toEqual({ amount: 10000, currency: 'USD', once: false });
+  });
+
+  it('keeps a yearly price', () => {
+    expect(yearlyOrOncePrice(withValue('yearly', 56000, 'once', 'CHF'))).toEqual({ amount: 56000, currency: 'CHF', once: false });
+  });
+
+  it('falls back to the price periodicity when the contract has no billing cycle', () => {
+    expect(yearlyOrOncePrice(withValue('', 1000, 'monthly'))).toEqual({ amount: 12000, currency: 'USD', once: false });
+  });
+
+  it('treats once, legacy free text and an unknown cycle as one-off', () => {
+    expect(yearlyOrOncePrice(withValue('once', 50000))?.once).toBe(true);
+    expect(yearlyOrOncePrice(withValue('', 50000))).toEqual({ amount: 50000, currency: 'USD', once: true });
+    expect(yearlyOrOncePrice(withValue('alle 2 Jahre', 50000))?.once).toBe(true);
   });
 });

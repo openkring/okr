@@ -6,7 +6,7 @@ import {
 } from '@ionic/angular';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
-import { contractStateFilterCategory, contractTypeFilterCategory } from '@okr/business-contract-util';
+import { contractStateFilterCategory, contractTypeFilterCategory, yearlyOrOncePrice } from '@okr/business-contract-util';
 import { ContractModel, DeadlineKind, MoneyModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, formatMinorAmount, ListFilter, Spinner } from '@okr/shared-ui';
@@ -89,7 +89,7 @@ function toListId(value: string | undefined | null): ContractListId {
             <ion-col size="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.contractType_label() }}</strong></ion-label></ion-col>
             <ion-col size="4" size-md="2"><ion-label><strong>{{ store.i18n.state_label() }}</strong></ion-label></ion-col>
             <ion-col size="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.deadline_next() }}</strong></ion-label></ion-col>
-            <ion-col size="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.section_parties() }}</strong></ion-label></ion-col>
+            <ion-col size="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.price_column() }}</strong></ion-label></ion-col>
           </ion-row>
         </ion-grid>
       </ion-toolbar>
@@ -123,7 +123,15 @@ function toListId(value: string | undefined | null): ContractListId {
                   <p>{{ kindLabel(contract.nextDeadlineKind) }}</p>
                 }
               </ion-col>
-              <ion-col size="2" class="ion-hide-md-down"><ion-label>{{ counterparties(contract) }}</ion-label></ion-col>
+              <ion-col size="2" class="ion-hide-md-down">
+                @let price = priceOf(contract);
+                @if (price) {
+                  <ion-label>{{ price.currency }} {{ formatAmount(price.amount) }}</ion-label>
+                  @if (price.once) {
+                    <p>{{ store.i18n.price_once() }}</p>
+                  }
+                }
+              </ion-col>
             </ion-row>
           }
         </ion-grid>
@@ -186,13 +194,13 @@ export class ContractList {
     return m ? `${m.currency ?? 'CHF'} ${formatMinorAmount(m.amount)}` : '';
   }
 
-  /** the other side: counterparties (and guarantors), never our own internal party */
-  protected counterparties(c: ContractModel): string {
-    return (c.parties ?? [])
-      .filter((p) => p.role !== 'internal')
-      .map((p) => `${p.avatar.name1 ?? ''} ${p.avatar.name2 ?? ''}`.trim())
-      .filter(Boolean)
-      .join(', ');
+  /** the price column: per year for a recurring price, the plain amount for a one-off */
+  protected priceOf(c: ContractModel): { amount: number; currency: string; once: boolean } | undefined {
+    return yearlyOrOncePrice(c);
+  }
+
+  protected formatAmount(minor: number): string {
+    return formatMinorAmount(minor);
   }
 
   /******************************* actions *************************************** */

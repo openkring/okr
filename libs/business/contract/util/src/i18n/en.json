@@ -385,5 +385,6 @@
     "dpaUrl": {
       "label": "Link to the data processing agreement"
     }
-  }
+  },
+  "priceColumn": "Price per year"
 }

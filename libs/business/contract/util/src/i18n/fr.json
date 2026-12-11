@@ -385,5 +385,6 @@
     "dpaUrl": {
       "label": "Lien vers le contrat de sous-traitance"
     }
-  }
+  },
+  "priceColumn": "Prix par an"
 }

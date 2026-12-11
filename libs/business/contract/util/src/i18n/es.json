@@ -385,5 +385,6 @@
     "dpaUrl": {
       "label": "Enlace al contrato de encargo de tratamiento"
     }
-  }
+  },
+  "priceColumn": "Precio anual"
 }
