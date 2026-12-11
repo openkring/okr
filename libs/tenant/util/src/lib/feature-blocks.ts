@@ -79,7 +79,8 @@ function cmsMasterdataParent(children: MenuSpec[]): MenuSpec {
 /**
  * `docs-menu` («Dokumente») is a root-level accordion for file handling, split out of
  * `cms-menu` (spec 1.185). Shared parent, same pattern as `cmsMenuParent`: owned by `document`
- * (document-all, folder-all), `pdf-template` (templates) and `esign` (esign).
+ * (document-all, folder-all), `pdf-template` (templates), `esign` (esign) and `contracts`
+ * (contract-all, contract-my).
  */
 function docsMenuParent(children: MenuSpec[]): MenuSpec {
   return {
@@ -3592,11 +3593,14 @@ const contracts: FeatureBlock = {
   dependsOn: ['subject'],
   collections: ['contracts', 'contract-documents', 'cost-entries'],
   menu: [
-    { key: 'contract-all', name: 'contract-all', url: '/contract/all/c-contracts', action: 'navigate', roleNeeded: 'privileged', icon: 'contract', label: '@item.contract-all' },
+    // Both rows hang under the shared root-level `docs-menu` («Dokumente») since 2026-12-11.
+    docsMenuParent([
+      { key: 'contract-all', name: 'contract-all', url: '/contract/all/c-contracts', action: 'navigate', roleNeeded: 'privileged', icon: 'contract', label: '@item.contract-all' },
+      { key: 'contract-my', name: 'contract-my', url: '/contract/my/c-contracts-my', action: 'navigate', roleNeeded: 'registered', icon: 'contract', label: '@item.contract-my' },
+    ]),
     accountingMenuParent([
       { key: 'contract-all-treasurer', name: 'contract-all-treasurer', url: '/contract/all/c-contracts', action: 'navigate', roleNeeded: 'treasurer', icon: 'contract', label: '@item.contract-all' },
     ]),
-    { key: 'contract-my', name: 'contract-my', url: '/contract/my/c-contracts-my', action: 'navigate', roleNeeded: 'registered', icon: 'contract', label: '@item.contract-my' },
     { key: 'c-contracts', name: 'c-contracts', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
       { key: 'contract-add', name: 'contract-add', url: 'add', action: 'call', roleNeeded: 'treasurer', icon: 'add-circle', label: '@item.contract-add' },
       { key: 'contract-reload', name: 'contract-reload', url: 'reload', action: 'call', roleNeeded: 'registered', icon: 'sync', label: '@item.contract-reload' },

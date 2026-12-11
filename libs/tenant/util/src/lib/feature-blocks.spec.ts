@@ -325,16 +325,16 @@ describe('CMS menu 1.185', () => {
     expect([...children].sort()).toEqual(['brand-styleguide', 'category-all', 'icon-all', 'location-all', 'tag-all']);
   });
 
-  it('docs-menu is a root-level sub owned by document, pdf-template, esign', () => {
+  it('docs-menu is a root-level sub owned by document, pdf-template, esign, contracts', () => {
     const decls = declarationsOf('docs-menu');
-    expect(decls.map((d) => d.blockId).sort()).toEqual(['document', 'esign', 'pdf-template']);
+    expect(decls.map((d) => d.blockId).sort()).toEqual(['contracts', 'document', 'esign', 'pdf-template']);
     for (const { spec } of decls) {
       expect(spec.action).toBe('sub');
       expect(spec.roleNeeded).toBe('contentAdmin');
       expect(spec.icon).toBe('documents');
       expect(spec.label).toBe('@item.docs-menu');
     }
-    expect([...mergedChildren('docs-menu')].sort()).toEqual(['document-root', 'esign', 'templates']);
+    expect([...mergedChildren('docs-menu')].sort()).toEqual(['contract-all', 'contract-my', 'document-root', 'esign', 'templates']);
   });
 
   it('no block declares cms-graph, cms-website-sitemap or c-graphpage', () => {
