@@ -123,6 +123,12 @@ import { ScreenWakeLock } from './screen-wake-lock';
             <ion-button expand="block" class="ion-margin-top" [disabled]="!store.canStart()" (click)="store.start()">
               {{ store.i18n.start() }}
             </ion-button>
+            <!-- finished games (also those the Schieber card game saves here) are reachable without a running game -->
+            @if (store.archive().length) {
+              <ion-button expand="block" fill="outline" (click)="store.openHistory()">
+                {{ store.i18n.history() }}
+              </ion-button>
+            }
 
             @if (store.variant() === 'coiffeur') {
               <okr-jass-settings-form [formData]="store.config()" (formDataChange)="store.setConfig($event)"

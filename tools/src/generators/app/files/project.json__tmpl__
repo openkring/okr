@@ -577,6 +577,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/games/schieber/feature/src/i18n",
+            "output": "./assets/i18n/games/schieber/feature"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/games/sudoku/feature/src/i18n",
             "output": "./assets/i18n/games/sudoku/feature"
           },
