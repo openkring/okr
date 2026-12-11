@@ -58,13 +58,17 @@ export class NewsletterSubscriptionService {
       NewsletterSubscriptionCollection, this.query(tenantId, 'groupKey', groupKey), 'none');
   }
 
-  /** The live newsletters of a tenant (`kind == 'newsletter'`, not archived); the caller narrows to what it may see. */
+  /**
+   * The live newsletters of a tenant (`kind == 'newsletter'`, not archived); the caller narrows to what it may see.
+   * Unordered on purpose: `tenants` + `kind` + `isArchived` ordered by `name` would need a composite index, and
+   * `searchData` turns the missing index into an empty list. `partitionNewsletters` sorts by name.
+   */
   public listNewsletters(tenantId: string): Observable<GroupModel[]> {
     return this.firestoreService.searchData<GroupModel>(GroupCollection, [
       { key: 'tenants', operator: 'array-contains', value: tenantId },
       { key: 'kind', operator: '==', value: 'newsletter' },
       { key: 'isArchived', operator: '==', value: false },
-    ], 'name', 'asc');
+    ], 'none');
   }
 
   /** The subscriptions of one person (the profile's «meine Newsletter»). */
