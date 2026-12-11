@@ -63,6 +63,6 @@ export class TimelineConfiguration {
   } as CheckboxI18n));
 
   protected onVerticalChange(vertical: boolean): void {
-    this.formData.set({ orientation: vertical ? 'vertical' : 'horizontal' });
+    this.formData.set({ ...this.formData(), orientation: vertical ? 'vertical' : 'horizontal' });
   }
 }

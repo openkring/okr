@@ -571,8 +571,29 @@ export const TILES_SECTION_SHAPE = {
 } as TilesSection;
 
 // --------------------------------------- TIMELINE ----------------------------------------
+/** the colours the Zeitstrahl editor offers (and its Vest suite accepts), in picker order */
+export const TIMELINE_COLORS: readonly ColorIonic[] = [
+  ColorIonic.Primary,
+  ColorIonic.Secondary,
+  ColorIonic.Tertiary,
+  ColorIonic.Success,
+  ColorIonic.Warning,
+  ColorIonic.Danger,
+  ColorIonic.Dark,
+  ColorIonic.Medium,
+];
 export const TIMELINE_CONFIG_SHAPE: TimelineConfig = {
   orientation: 'horizontal',
+  source: 'calendar',
+  spacing: 'proportional',
+  labelLayout: 'stagger',
+  dateFormat: 'dayMonthYear',
+  dateStyle: { size: 's', color: ColorIonic.Primary },
+  titleStyle: { size: 'm', color: ColorIonic.Dark },
+  yearTicks: true,
+  axisColor: ColorIonic.Medium,
+  entries: [],
+  eventOverrides: [],
 };
 export const TIMELINE_SECTION_SHAPE = {
   ...BASE_SECTION_SHAPE,

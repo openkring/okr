@@ -1,4 +1,4 @@
-import { CalEventModel, TIMELINE_CONFIG_SHAPE, TimelineConfig } from '@okr/shared-models';
+import { CalEventModel, ColorIonic, TIMELINE_CONFIG_SHAPE, TimelineConfig } from '@okr/shared-models';
 
 /** One point on the timeline: what happened, when, and optionally a picture of it. */
 export interface TimelineEntry {
@@ -10,8 +10,19 @@ export interface TimelineEntry {
 
 /** Firestore reads return raw documents — older sections lack the newer fields. */
 export function withTimelineDefaults(config: TimelineConfig | undefined): TimelineConfig {
+  // legacy look (spec §6.2, left column); Task 2 replaces this with the full coalescing version
   return {
     orientation: config?.orientation ?? TIMELINE_CONFIG_SHAPE.orientation,
+    source: 'calendar',
+    spacing: 'even',
+    labelLayout: 'row',
+    dateFormat: 'dayMonth',
+    dateStyle: { size: 's', color: ColorIonic.Primary },
+    titleStyle: { size: 'm', color: ColorIonic.Dark },
+    yearTicks: false,
+    axisColor: ColorIonic.Medium,
+    entries: [],
+    eventOverrides: [],
   };
 }
 

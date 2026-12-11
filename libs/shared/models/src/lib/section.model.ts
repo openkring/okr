@@ -260,9 +260,59 @@ export interface TimelineSection extends BaseSection {
   properties: TimelineConfig;
 }
 
+export type TimelineSource = 'calendar' | 'entries';
+export type TimelineSpacing = 'proportional' | 'even';
+/** calendar source only */
+export type TimelineLabelLayout = 'row' | 'stagger' | 'angled';
+export type TimelineDateFormat = 'dayMonth' | 'dayMonthYear' | 'monthYear' | 'year';
+export type TimelineTextSize = 's' | 'm' | 'l';
+
+export interface TimelineTextStyle {
+  size: TimelineTextSize;
+  color: ColorIonic;
+}
+
+/** A hand-written card of a timeline with source 'entries'. Only `date` is mandatory. */
+export interface TimelineEntryBlock {
+  /** stable, generated on add; never reused */
+  id: string;
+  /** StoreDate, mandatory */
+  date: string;
+  title: string;
+  subtitle: string;
+  /** plain text, line breaks kept; no HTML */
+  text: string;
+  /** storage path ('' = none), rendered through imgix */
+  image: string;
+  imageAlt: string;
+  /** '' = not linked; an in-app path or an https url */
+  link: string;
+}
+
+/** A per-event override of a timeline with source 'calendar'. */
+export interface TimelineEventOverride {
+  /** CalEventModel.okey */
+  eventKey: string;
+  hidden: boolean;
+  /** '' = not linked */
+  link: string;
+}
+
 export interface TimelineConfig {
   /** 'horizontal' scroll-snaps left to right, 'vertical' stacks top to bottom. Default 'horizontal'. */
   orientation: 'horizontal' | 'vertical';
+  source: TimelineSource;
+  spacing: TimelineSpacing;
+  labelLayout: TimelineLabelLayout;
+  dateFormat: TimelineDateFormat;
+  dateStyle: TimelineTextStyle;
+  titleStyle: TimelineTextStyle;
+  yearTicks: boolean;
+  axisColor: ColorIonic;
+  /** cards of source 'entries' */
+  entries: TimelineEntryBlock[];
+  /** overrides of source 'calendar' */
+  eventOverrides: TimelineEventOverride[];
 }
 
 // --------------------------------------- ADVENT ----------------------------------------
