@@ -13,6 +13,7 @@ export const GROUP_I18N_KEYS = {
   segment_tasks:                    PFX + 'segment.tasks',
   segment_files:                    PFX + 'segment.files',
   segment_members:                  PFX + 'segment.members',
+  segment_newsletter:               PFX + 'segment.newsletter',
   files_conflict:                   PFX + 'files.conflict',
   view_denied:                      PFX + 'view.denied',
 
@@ -134,13 +135,9 @@ export const GROUP_I18N_KEYS = {
   hasFiles_helper:                 PFX + 'hasFiles.helper',
   hasMembers_label:                PFX + 'hasMembers.label',
   hasMembers_helper:               PFX + 'hasMembers.helper',
-  // newsletter groups (spec 1.169)
-  kind_label:                      PFX + 'kind.label',
-  kind_helper:                     PFX + 'kind.helper',
-  kind_group:                      PFX + 'kind.group',
-  kind_newsletter:                 PFX + 'kind.newsletter',
-  kind_all:                        PFX + 'kind.all',
-  subscribers:                     PFX + 'subscribers',
+  // the group's own newsletter (spec 1.213 §5.4)
+  hasNewsletter_label:             PFX + 'hasNewsletter.label',
+  hasNewsletter_helper:            PFX + 'hasNewsletter.helper',
   newsletter_delete_blocked:       PFX + 'newsletterDeleteBlocked',
 
   admins_title:                    PFX + 'admins.title',

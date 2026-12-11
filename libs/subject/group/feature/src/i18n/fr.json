@@ -10,7 +10,8 @@
     "tasks": "Todos",
     "files": "Fichiers",
     "album": "Albums",
-    "members": "Membres"
+    "members": "Membres",
+    "newsletter": "Newsletter"
   },
   "files": {
     "conflict": "Le dossier de fichiers de ce groupe est déjà géré par une autre personne et ne peut pas être utilisé ici. Veuillez contacter un administrateur."
@@ -171,6 +172,10 @@
     "label": "Afficher les membres",
     "helper": "Les membres du groupe sont affichés à tous les membres du groupe."
   },
+  "hasNewsletter": {
+    "label": "Proposer une newsletter",
+    "helper": "Le groupe reçoit sa propre newsletter. Les membres du groupe peuvent s'y abonner."
+  },
   "info": {
     "title": "À propos des groupes",
     "intro": "Un groupe réunit tout ce qu’une poignée de personnes partagent : les échanges, les rendez-vous communs et les documents qui s’y rapportent. Les nouveaux groupes démarrent avec le strict nécessaire — discussion, calendrier et membres ; l’administratrice du groupe active les autres domaines au besoin dans la configuration du groupe. En principe, un groupe n’est visible que par ses membres.",
@@ -264,13 +269,5 @@
       "news": "Nouvelles"
     }
   },
-  "kind": {
-    "label": "Type",
-    "helper": "Une newsletter envoie des messages à ses abonnés. Elle n'a ni chat, ni calendrier, ni membres.",
-    "group": "Groupe",
-    "newsletter": "Newsletter",
-    "all": "Tous"
-  },
-  "subscribers": "Abonnés",
   "newsletterDeleteBlocked": "Tu pourras supprimer cette newsletter quand elle n'aura plus d'abonnés."
 }

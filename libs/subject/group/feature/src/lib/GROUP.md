@@ -85,7 +85,7 @@ NgRx Signal Store (`@ngrx/signals`). Provided at the component level.
 |---|---|
 | `GroupList` | List with search/tag filters; shows member avatars; actions via ActionSheet (show, edit, delete, addPage); requires `'memberAdmin'` role for write actions |
 | `GroupEditModal` | Ionic modal; hosts `GroupForm`; supports selecting mainContact and admin persons via `PersonSelectModal` |
-| `GroupViewPage` | Full-page view with segmented tabs: content, chat, calendar, tasks, files, members; resets `PageStore.pageId` on Ionic back-navigation via `ionViewWillEnter` |
+| `GroupViewPage` | Full-page view with segmented tabs: content, chat, calendar, tasks, files, members, newsletter (the group's own, `hasNewsletter` + newsletter block, spec 1.213 §5.4); resets `PageStore.pageId` on Ionic back-navigation via `ionViewWillEnter` |
 
 ## Segments in `GroupViewPage`
 

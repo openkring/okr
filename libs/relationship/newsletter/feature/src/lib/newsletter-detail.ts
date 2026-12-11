@@ -96,7 +96,7 @@ type DetailSegment = 'subscribers' | 'issues';
             </ion-segment>
           </ion-toolbar>
           @if (segment() === 'subscribers') {
-            <okr-newsletter-subscriber-list [groupKey]="nl.okey" [embedded]="true" />
+            <okr-newsletter-subscriber-list [groupKey]="nl.okey" />
           } @else {
             <okr-newsletter-issues [newsletterKey]="nl.okey" />
           }

@@ -10,7 +10,8 @@
     "tasks": "Todos",
     "files": "Dateien",
     "album": "Alben",
-    "members": "Mitglieder"
+    "members": "Mitglieder",
+    "newsletter": "Newsletter"
   },
   "files": {
     "conflict": "Der Datei-Ordner dieser Gruppe wird bereits von einer anderen Person verwaltet und kann hier nicht verwendet werden. Bitte kontaktiere eine Administratorin oder einen Administrator."
@@ -220,6 +221,10 @@
     "label": "Mitglieder anzeigen",
     "helper": "Die Mitglieder der Gruppe werden allen Gruppenmitgliedern angezeigt."
   },
+  "hasNewsletter": {
+    "label": "Newsletter anbieten",
+    "helper": "Die Gruppe bekommt einen eigenen Newsletter. Abonnieren können ihn die Mitglieder der Gruppe."
+  },
   "checkHygiene": {
     "title": "Gruppen prüfen",
     "explanation": "Sucht Gruppen, die es doppelt gibt, und Gruppen-IDs, die abgeleitete Ordner-, Seiten- und Chat-Namen nicht sauber tragen können. Der Bericht ändert nichts: Eine Gruppen-ID lässt sich nicht gefahrlos umbenennen.",
@@ -264,13 +269,5 @@
       "news": "Neuigkeiten"
     }
   },
-  "kind": {
-    "label": "Art",
-    "helper": "Ein Newsletter verschickt Nachrichten an seine Abonnenten. Er hat keinen Chat, keinen Kalender und keine Mitglieder.",
-    "group": "Gruppe",
-    "newsletter": "Newsletter",
-    "all": "Alle"
-  },
-  "subscribers": "Abonnenten",
   "newsletterDeleteBlocked": "Löschen kannst du diesen Newsletter erst, wenn er keine Abonnenten mehr hat."
 }

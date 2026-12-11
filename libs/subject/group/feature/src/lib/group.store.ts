@@ -10,7 +10,7 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { ArticleSection, AvatarInfo, CalendarCollection, CalendarModel, ChatSection, ColorIonic, GroupCollection, GroupModel, GroupModelName, ImageActionType, MembershipModel, PageCollection, PageModel, PersonModel, SectionCollection, SectionModel, ViewPosition } from '@okr/shared-models';
 import { AlertService, AppNavigationService, navigateByUrl, showToast } from '@okr/shared-util-angular';
-import { chipMatches, hasRole, debugData, debugItemLoaded, debugListLoaded, fill, generateRandomString, getAvatarInfo, getAvatarInfoForCurrentUser, getSystemQuery, isGroup, isPerson, nameMatches } from '@okr/shared-util-core';
+import { chipMatches, hasRole, debugData, debugItemLoaded, debugListLoaded, fill, generateRandomString, getAvatarInfo, getAvatarInfoForCurrentUser, getSystemQuery, groupNewsletterKey, isGroup, isPerson, nameMatches } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { openReport } from '@okr/shared-ui';
 
@@ -18,11 +18,11 @@ import { GroupService } from '@okr/subject-group-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { MembershipService } from '@okr/relationship-membership-data-access';
 import { createGroupMembership } from '@okr/relationship-membership-util';
-import { asNewsletterGroup, canAccessGroup, findConflictingGroups, getUniqueGroupKey, groupChatRoomParam, groupHygieneFindings, getVisibleGroupKeys, GROUP_I18N_KEYS, groupWebsiteStarterSections, hasOnlyDefaultSection, isNewsletterGroup, withCreatorAsAdmin } from '@okr/subject-group-util';
-import { canSeeSubscribers } from '@okr/relationship-newsletter-util';
+import { canAccessGroup, findConflictingGroups, getUniqueGroupKey, groupChatRoomParam, groupHygieneFindings, groupListEntries, getVisibleGroupKeys, GROUP_I18N_KEYS, groupWebsiteStarterSections, hasOnlyDefaultSection, isNewsletterGroup, withCreatorAsAdmin } from '@okr/subject-group-util';
 import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
 import { articlesToWrite, createSection } from '@okr/cms-section-util';
 import { ArticleBlocksGate } from '@okr/cms-section-data-access';
+import { FeatureStore } from '@okr/tenant-feature';
 
 import { GroupEditModal } from './group-edit.modal';
 
@@ -34,8 +34,6 @@ export type GroupState = {
   selectedTag: string;
   groupKey: string | undefined;
   selectedSegment: string | undefined;
-  /** the kind filter of the group list: 'all' | 'group' | 'newsletter' */
-  selectedKind: string;
 };
 export const initialState: GroupState = {
   searchTerm: '',
@@ -43,7 +41,6 @@ export const initialState: GroupState = {
   groupKey: undefined,
   // undefined until the user picks a segment; the group view falls back to the first enabled segment by priority.
   selectedSegment: undefined,
-  selectedKind: 'all',
 };
 
 export const GroupStore = signalStore(
@@ -55,6 +52,7 @@ export const GroupStore = signalStore(
     appStore: inject(AppStore),
     membershipService: inject(MembershipService),
     newsletterSubscriptionService: inject(NewsletterSubscriptionService),
+    featureStore: inject(FeatureStore),
     avatarService: inject(AvatarService),
     firestoreService: inject(FirestoreService),
     articleBlocksGate: inject(ArticleBlocksGate),
@@ -78,10 +76,9 @@ export const GroupStore = signalStore(
         // keine Gruppenoberflaeche: ihr Gruppendokument traegt weder CMS-Seite noch
         // Sections, also endet die Chat-Segment des group-view bei `pageNotFound`.
         // Gleiche Regel wie `AppStore.allGroups()`; `kind ?? 'group'` fuer Altdokumente.
-        // Newsletter (spec 1.169 §5.7) stehen in der Gruppenliste, mit Abonnenten statt Mitgliedern —
-        // nur hier: alle anderen Gruppenoberflaechen lesen `AppStore.allGroups()` und sehen sie nicht.
+        // Newsletter haben seit 1.213 ihr eigenes Menue «Newsletter» (spec §5.6) und fehlen hier ebenso.
         return store.firestoreService.searchData<GroupModel>(GroupCollection, getSystemQuery(params.tenantId), 'name', 'asc')
-          .pipe(map((groups) => groups.filter((g) => (g.kind ?? 'group') === 'group' || isNewsletterGroup(g))));
+          .pipe(map((groups) => groupListEntries(groups)));
       }
     }),
     groupResource: rxResource({
@@ -121,25 +118,15 @@ export const GroupStore = signalStore(
     groupsCount: computed(() => state.groupsResource.value()?.length ?? 0),
     // Only the groups the user may see (`canAccessGroup`): a members-only group
     // (`visibility: ''`) stays out of a non-member's list, admins see every group.
-    // A newsletter has no members: it is listed for whoever may see its subscribers (spec 1.169 §5.8).
     filteredGroups: computed(() => {
       const memberKeys = new Set(state.currentUserMembershipsResource.value()?.map(m => m.orgKey) ?? []);
       const user = state.appStore.currentUser();
-      const kind = state.selectedKind();
       return (state.groupsResource.value() ?? [])
-        .filter((group: GroupModel) => isNewsletterGroup(group)
-          ? canSeeSubscribers(group, user)
-          : canAccessGroup(group, memberKeys.has(group.okey), user))
         .filter((group: GroupModel) =>
-          (kind === 'all' || !kind || (isNewsletterGroup(group) ? 'newsletter' : 'group') === kind) &&
+          canAccessGroup(group, memberKeys.has(group.okey), user) &&
           nameMatches(group.index, state.searchTerm()) &&
           chipMatches(group.tags, state.selectedTag())
         );
-    }),
-    /** Whether the list holds a newsletter the user may see: only then is the kind filter offered. */
-    hasNewsletters: computed(() => {
-      const user = state.appStore.currentUser();
-      return (state.groupsResource.value() ?? []).some((g) => isNewsletterGroup(g) && canSeeSubscribers(g, user));
     }),
     // group
     group: computed(() => state.groupResource.value()),
@@ -205,9 +192,6 @@ export const GroupStore = signalStore(
     setSelectedTag(selectedTag: string) {
       patchState(store, { selectedTag });
     },
-    setSelectedKind(selectedKind: string) {
-      patchState(store, { selectedKind });
-    },
     setGroupKey(groupKey: string): void {
       patchState(store, { groupKey });
     },
@@ -272,6 +256,12 @@ export const GroupStore = signalStore(
     },
 
     async edit(group?: GroupModel, readOnly = true, isNew = false): Promise<void> {
+      // A newsletter is edited in its own detail view since 1.213 (spec §5.3), never in the group form.
+      if (isNewsletterGroup(group)) return this.showNewsletter(group?.okey);
+      // Switching the group's own newsletter off is refused while it has active subscribers (spec §5.4):
+      // the switch is locked in the form. The server writes `hasNewsletter` back as a safety net.
+      const newsletterLocked = !readOnly && !isNew && !!group?.okey && (group.hasNewsletter ?? false)
+        && await store.newsletterSubscriptionService.hasActiveSubscribers(store.tenantId(), groupNewsletterKey(group.okey));
       const modal = await store.modalController.create({
         component: GroupEditModal,
         componentProps: {
@@ -280,18 +270,17 @@ export const GroupStore = signalStore(
           tagModel: 'group',
           tenantId: store.tenantId(),
           isNew,
-          readOnly
+          readOnly,
+          newsletterEnabled: store.featureStore.isEnabled()('newsletter'),
+          newsletterLocked,
         }
       });
       modal.present();
-      const { data: dismissed, role } = await modal.onDidDismiss();
-      let data = dismissed;
+      const { data, role } = await modal.onDidDismiss();
       if (role === 'confirm' && data && !readOnly) {
         if (isGroup(data, store.tenantId())) {
-          // A newsletter carries name, description and admins only: no chat (and no Matrix room), calendar,
-          // content page, files, tasks or members (spec 1.169 §5.1). Normalised here, whatever the form sent.
-          const isNewsletter = isNewsletterGroup(data);
-          if (isNewsletter) data = asNewsletterGroup(data);
+          // the form locks the switch; kept on here too, whatever the form sent
+          if (newsletterLocked) data.hasNewsletter = true;
           if (isNew) {
             // Duplicate guard. A group that "disappeared" (see withCreatorAsAdmin below) or one
             // somebody else already opened is otherwise recreated silently, and the copy takes its
@@ -330,8 +319,7 @@ export const GroupStore = signalStore(
             data.filesFolder = data.hasFiles ? `f_${data.okey}` : '';
             await store.groupService.create(data, store.currentUser());
             this.setGroupKey(data.okey);
-            // a newsletter has no memberships: its admins send it, the subscribers receive it
-            if (!isNewsletter) await this.ensureAllAdminsAreMember(data);
+            await this.ensureAllAdminsAreMember(data);
 
             // create default calendar segment
             if (data.hasCalendar) await this.createGroupCalendar(data);
@@ -353,7 +341,7 @@ export const GroupStore = signalStore(
             }
           } else {
             await store.groupService.update(data, store.currentUser());
-            if (!isNewsletter) await this.ensureAllAdminsAreMember(data);
+            await this.ensureAllAdminsAreMember(data);
           }
           this.reload();
         }
@@ -362,31 +350,23 @@ export const GroupStore = signalStore(
 
     async view(group?: GroupModel, readOnly = true): Promise<void> {
       if (!group?.okey || group.okey.length === 0) return;
-      // a newsletter has no group page: its view is the subscriber list
-      if (isNewsletterGroup(group)) return this.showSubscribers(group);
+      // a newsletter has no group page: its view is the newsletter detail view (spec 1.213 §5.3)
+      if (isNewsletterGroup(group)) return this.showNewsletter(group.okey);
       store.appNavigationService.pushLink('/group/all/c-groups');
       await navigateByUrl(store.router, `/group-view/${group.okey}`, { readOnly });
     },
 
-    /**
-     * Whether a newsletter group may be deleted: only without active subscribers. Their subscriptions are
-     * written by the server alone, so deleting the group would leave them pointing at nothing.
-     */
-    async canDeleteNewsletter(group: GroupModel): Promise<boolean> {
-      if (!isNewsletterGroup(group)) return true;
-      return !(await store.newsletterSubscriptionService.hasActiveSubscribers(store.tenantId(), group.okey));
-    },
-
-    /** The subscriber list of a newsletter group (spec 1.169 §5.8). */
-    async showSubscribers(group: GroupModel): Promise<void> {
-      if (!isNewsletterGroup(group)) return;
-      store.appNavigationService.pushLink('/group/all/c-groups');
-      await navigateByUrl(store.router, `/group/${group.okey}/subscribers`);
+    /** The detail view of a newsletter (`/newsletter/:key`), with back to where the user came from. */
+    async showNewsletter(newsletterKey?: string): Promise<void> {
+      if (!newsletterKey) return;
+      const url = `/newsletter/${newsletterKey}`;
+      store.appNavigationService.resetLinkHistory(store.router.url);
+      store.appNavigationService.pushLink(url);
+      await navigateByUrl(store.router, url);
     },
 
     async delete(group?: GroupModel, readOnly = true): Promise<void> {
       if (!group || readOnly) return;
-      if (!await this.canDeleteNewsletter(group)) return;
       const result = await store.alertService.confirm(store.i18n.delete_confirm(), true);
       if (result === true) {
         await store.groupService.delete(group, store.currentUser());

@@ -20,7 +20,10 @@
   "exclude": ["dist/**/*"],
   "references": [
     {
-      "path": "../../../relationship/newsletter/util/tsconfig.lib.json"
+      "path": "../../../relationship/newsletter/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../tenant/feature/tsconfig.lib.json"
     },
     {
       "path": "../../../relationship/newsletter/data-access/tsconfig.lib.json"

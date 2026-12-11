@@ -10,7 +10,8 @@
     "tasks": "Todos",
     "files": "Files",
     "album": "Albums",
-    "members": "Members"
+    "members": "Members",
+    "newsletter": "Newsletter"
   },
   "files": {
     "conflict": "The file folder of this group is already managed by another person and cannot be used here. Please contact an administrator."
@@ -171,6 +172,10 @@
     "label": "Show members",
     "helper": "The members of the group are shown to all group members."
   },
+  "hasNewsletter": {
+    "label": "Offer a newsletter",
+    "helper": "The group gets its own newsletter. The members of the group can subscribe to it."
+  },
   "info": {
     "title": "About groups",
     "intro": "A group bundles everything a handful of people share: the conversation, the shared dates and the related documents. New groups start lean with chat, calendar and members — the group administrator enables the remaining areas in the group configuration when they are needed. As a rule, a group is visible only to its members.",
@@ -264,13 +269,5 @@
       "news": "News"
     }
   },
-  "kind": {
-    "label": "Type",
-    "helper": "A newsletter sends messages to its subscribers. It has no chat, no calendar and no members.",
-    "group": "Group",
-    "newsletter": "Newsletter",
-    "all": "All"
-  },
-  "subscribers": "Subscribers",
   "newsletterDeleteBlocked": "You can delete this newsletter once it has no subscribers left."
 }

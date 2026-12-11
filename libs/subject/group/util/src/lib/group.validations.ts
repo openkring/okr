@@ -26,6 +26,10 @@ export const groupValidations = staticSuite((model: GroupModel, tenants: string,
   booleanValidations('hasTasks', model.hasTasks);
   booleanValidations('hasFiles', model.hasFiles);
   booleanValidations('hasMembers', model.hasMembers);
+  // spec 1.213 §5.4: absent on legacy groups (read as false), so only checked once set
+  omitWhen(model.hasNewsletter === undefined, () => {
+    booleanValidations('hasNewsletter', model.hasNewsletter);
+  });
   stringValidations('parentKey', model.parentKey);
   stringValidations('parentName', model.parentName, SHORT_NAME_LENGTH);
   stringValidations('parentModelType', model.parentModelType);

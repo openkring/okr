@@ -8,7 +8,7 @@ import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 
 import { Avatars } from '@okr/avatar-ui';
-import { asNewsletterGroup, getGroupKeyFromName, GROUP_COLOR_LENGTH, groupValidations, GroupI18n, isNewsletterGroup } from '@okr/subject-group-util';
+import { getGroupKeyFromName, GROUP_COLOR_LENGTH, groupValidations, GroupI18n } from '@okr/subject-group-util';
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
 @Component({
@@ -66,16 +66,6 @@ import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/sh
                   }
                 </ion-col>
               }
-              @if(isNew()) {
-                <!-- spec 1.169: a new group or a newsletter; the kind is set once, at creation -->
-                <ion-col size="12" size-md="6">
-                  <okr-string-select [i18n]="kindI18n()"
-                    [selectedString]="kind()" (selectedStringChange)="onKindChange($event)"
-                    [stringList]="kindOptions" [labels]="kindLabels()"
-                    [readOnly]="isReadOnly()"
-                  />
-                </ion-col>
-              }
               <ion-col size="12" size-md="6">
                 <okr-text-input
                   [i18n]="nameI18n()"
@@ -121,72 +111,86 @@ import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/sh
         />
       }
 
-      <!-- a newsletter has none of these segments (spec 1.169 §5.1) -->
-      @if(!isNewsletter()) {
-        <ion-card>
-          <ion-card-header>
-            <ion-card-title>{{ i18n().display() }}</ion-card-title>
-          </ion-card-header>
-          <ion-card-content>
-            <ion-grid>
-              <ion-row> 
+      <!-- newsletters are created and edited in the «Newsletter» menu since 1.213; this form shows groups only -->
+      <ion-card>
+        <ion-card-header>
+          <ion-card-title>{{ i18n().display() }}</ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          <ion-grid>
+            <ion-row> 
+              <ion-col size="12" size-md="6">
+                <okr-checkbox [i18n]="hasContentI18n()"
+                  [checked]="hasContent()" (checkedChange)="onFieldChange('hasContent', $event)"
+                  [showHelper]="true"
+                  [readOnly]="isReadOnly()"
+                />
+                <okr-error-note [errors]="hasContentErrors()" />
+              </ion-col>
+              <ion-col size="12" size-md="6">
+                <okr-checkbox [i18n]="hasChatI18n()"
+                  [checked]="hasChat()" (checkedChange)="onFieldChange('hasChat', $event)"
+                  [showHelper]="true"
+                  [readOnly]="isReadOnly()"
+                />
+                <okr-error-note [errors]="hasChatErrors()" />
+              </ion-col>
+              <ion-col size="12" size-md="6">
+                <okr-checkbox [i18n]="hasCalendarI18n()"
+                  [checked]="hasCalendar()" (checkedChange)="onFieldChange('hasCalendar', $event)"
+                  [showHelper]="true"
+                  [readOnly]="isReadOnly()"
+                />
+                <okr-error-note [errors]="hasCalendarErrors()" />
+              </ion-col>
+              <ion-col size="12" size-md="6">
+                <okr-checkbox [i18n]="hasTasksI18n()"
+                  [checked]="hasTasks()" (checkedChange)="onFieldChange('hasTasks', $event)"
+                  [showHelper]="true"
+                  [readOnly]="isReadOnly()"
+                />
+                <okr-error-note [errors]="hasTasksErrors()" />
+              </ion-col>
+              <ion-col size="12" size-md="6">
+                <okr-checkbox [i18n]="hasFilesI18n()"
+                  [checked]="hasFiles()" (checkedChange)="onFieldChange('hasFiles', $event)"
+                  [showHelper]="true"
+                  [readOnly]="isReadOnly()"
+                />
+                <okr-error-note [errors]="hasFilesErrors()" />
+              </ion-col>
+              <ion-col size="12" size-md="6">
+                <okr-checkbox [i18n]="hasMembersI18n()"
+                  [checked]="hasMembers()" (checkedChange)="onFieldChange('hasMembers', $event)"
+                  [showHelper]="true"
+                  [readOnly]="isReadOnly()"
+                />
+                <okr-error-note [errors]="hasMembersErrors()" />
+              </ion-col>
+              <!-- the group's own newsletter (spec 1.213 §5.4): only with the newsletter block on -->
+              @if(newsletterEnabled()) {
                 <ion-col size="12" size-md="6">
-                  <okr-checkbox [i18n]="hasContentI18n()"
-                    [checked]="hasContent()" (checkedChange)="onFieldChange('hasContent', $event)"
+                  <okr-checkbox [i18n]="hasNewsletterI18n()"
+                    [checked]="hasNewsletter()" (checkedChange)="onFieldChange('hasNewsletter', $event)"
                     [showHelper]="true"
-                    [readOnly]="isReadOnly()"
+                    [readOnly]="isReadOnly() || isNewsletterLocked()"
                   />
-                  <okr-error-note [errors]="hasContentErrors()" />
+                  <okr-error-note [errors]="hasNewsletterErrors()" />
+                  @if(isNewsletterLocked()) {
+                    <ion-item lines="none">
+                      <ion-label class="ion-text-wrap"><small>{{ i18n().newsletter_delete_blocked() }}</small></ion-label>
+                    </ion-item>
+                  }
                 </ion-col>
-                <ion-col size="12" size-md="6">
-                  <okr-checkbox [i18n]="hasChatI18n()"
-                    [checked]="hasChat()" (checkedChange)="onFieldChange('hasChat', $event)"
-                    [showHelper]="true"
-                    [readOnly]="isReadOnly()"
-                  />
-                  <okr-error-note [errors]="hasChatErrors()" />
-                </ion-col>
-                <ion-col size="12" size-md="6">
-                  <okr-checkbox [i18n]="hasCalendarI18n()"
-                    [checked]="hasCalendar()" (checkedChange)="onFieldChange('hasCalendar', $event)"
-                    [showHelper]="true"
-                    [readOnly]="isReadOnly()"
-                  />
-                  <okr-error-note [errors]="hasCalendarErrors()" />
-                </ion-col>
-                <ion-col size="12" size-md="6">
-                  <okr-checkbox [i18n]="hasTasksI18n()"
-                    [checked]="hasTasks()" (checkedChange)="onFieldChange('hasTasks', $event)"
-                    [showHelper]="true"
-                    [readOnly]="isReadOnly()"
-                  />
-                  <okr-error-note [errors]="hasTasksErrors()" />
-                </ion-col>
-                <ion-col size="12" size-md="6">
-                  <okr-checkbox [i18n]="hasFilesI18n()"
-                    [checked]="hasFiles()" (checkedChange)="onFieldChange('hasFiles', $event)"
-                    [showHelper]="true"
-                    [readOnly]="isReadOnly()"
-                  />
-                  <okr-error-note [errors]="hasFilesErrors()" />
-                </ion-col>
-                <ion-col size="12" size-md="6">
-                  <okr-checkbox [i18n]="hasMembersI18n()"
-                    [checked]="hasMembers()" (checkedChange)="onFieldChange('hasMembers', $event)"
-                    [showHelper]="true"
-                    [readOnly]="isReadOnly()"
-                  />
-                  <okr-error-note [errors]="hasMembersErrors()" />
-                </ion-col>
-              </ion-row>
-            </ion-grid>
-          </ion-card-content>
-        </ion-card>
-      }
+              }
+            </ion-row>
+          </ion-grid>
+        </ion-card-content>
+      </ion-card>
 
       <!-- tbd: group hierarchy: select an org or group, fill in parentKey, parentName, parentModelType -->
 
-      @if(enhancedMode() && !isNewsletter() && (hasRole('privileged') || hasRole('memberAdmin'))) {
+      @if(enhancedMode() && (hasRole('privileged') || hasRole('memberAdmin'))) {
         <ion-card>
           <ion-card-header>
             <ion-card-title>{{ i18n().access() }}</ion-card-title>
@@ -272,9 +276,7 @@ export class GroupForm {
   protected hasTasksI18n    = computed(() => ({ name: 'hasTasks',     label: this.i18n().hasTasks_label(),     helper: this.i18n().hasTasks_helper()     } as CheckboxI18n));
   protected hasFilesI18n    = computed(() => ({ name: 'hasFiles',     label: this.i18n().hasFiles_label(),     helper: this.i18n().hasFiles_helper()     } as CheckboxI18n));
   protected hasMembersI18n  = computed(() => ({ name: 'hasMembers',   label: this.i18n().hasMembers_label(),   helper: this.i18n().hasMembers_helper()   } as CheckboxI18n));
-  protected kindI18n        = computed(() => ({ name: 'kind',         label: this.i18n().kind_label(),         helper: this.i18n().kind_helper()         } as StringSelectI18n));
-  protected readonly kindOptions = ['group', 'newsletter'];
-  protected readonly kindLabels = computed(() => [this.i18n().kind_group(), this.i18n().kind_newsletter()]);
+  protected hasNewsletterI18n = computed(() => ({ name: 'hasNewsletter', label: this.i18n().hasNewsletter_label(), helper: this.i18n().hasNewsletter_helper() } as CheckboxI18n));
 
   // inputs
   public readonly i18n = input.required<GroupI18n>();
@@ -284,6 +286,10 @@ export class GroupForm {
   public readonly allTags = input.required<string>();
   public readonly tenantId = input.required<string>();
   public readonly isNew = input(false);
+  /** the tenant has the newsletter block on: only then the «Newsletter» switch is offered */
+  public readonly newsletterEnabled = input(false);
+  /** the group's newsletter has active subscribers: the switch stays on (spec 1.213 §5.4) */
+  public readonly newsletterLocked = input(false);
   public readOnly = input(true);  
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
@@ -319,10 +325,9 @@ export class GroupForm {
   protected subTitleErrors = computed(() => this.validationResult().getErrors('subTitle'));
   protected colorErrors = computed(() => this.validationResult().getErrors('color'));
   protected okeyErrors = computed(() => this.validationResult().getErrors('okey'));
+  protected hasNewsletterErrors = computed(() => this.validationResult().getErrors('hasNewsletter'));
 
   // fields
-  protected readonly kind = computed(() => isNewsletterGroup(this.formData()) ? 'newsletter' : 'group');
-  protected readonly isNewsletter = computed(() => this.kind() === 'newsletter');
   protected readonly name = computed(() => this.formData().name ?? '');
   protected readonly subTitle = computed(() => this.formData().subTitle ?? '');
   protected readonly color = computed(() => this.formData().color ?? '');
@@ -349,6 +354,9 @@ export class GroupForm {
   protected readonly hasTasks = computed(() => this.formData().hasTasks ?? true);
   protected readonly hasFiles = computed(() => this.formData().hasFiles ?? true);
   protected readonly hasMembers = computed(() => this.formData().hasMembers ?? true);
+  protected readonly hasNewsletter = computed(() => this.formData().hasNewsletter ?? false);
+  /** locked only while it is on: a locked switch that is off would never be turned on again */
+  protected readonly isNewsletterLocked = computed(() => coerceBoolean(this.newsletterLocked()) && this.hasNewsletter());
 
   /******************************* actions *************************************** */
   protected onFieldChange(fieldName: string, fieldValue: string | string[] | number | boolean | AvatarInfo[]): void {
@@ -357,18 +365,6 @@ export class GroupForm {
     }
     this.dirty.emit(true);
     this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue }));
-  }
-
-  /**
-   * A newsletter switches every segment off (no chat, so no Matrix room either); back to a group,
-   * the segments a new group starts with come back (see `GroupStore.add`).
-   */
-  protected onKindChange(kind: string): void {
-    if (kind === this.kind()) return;
-    this.dirty.emit(true);
-    this.formData.update((vm) => kind === 'newsletter'
-      ? asNewsletterGroup(vm)
-      : { ...vm, kind: 'group', hasChat: true, hasCalendar: true, hasMembers: true });
   }
 
   protected hasRole(role: RoleName): boolean {

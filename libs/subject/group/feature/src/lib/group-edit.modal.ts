@@ -35,6 +35,8 @@ import { dismissOverlay } from '@okr/shared-util-angular';
               [allTags]="allTags()"
               [tenantId]="tenantId()"
               [isNew]="isNew()"
+              [newsletterEnabled]="newsletterEnabled()"
+              [newsletterLocked]="newsletterLocked()"
               [readOnly]="isReadOnly()"
               (selectPerson)="selectPerson()"
               (iconSelectClicked)="selectIcon()"
@@ -60,6 +62,10 @@ export class GroupEditModal {
   protected readonly allTags = computed(() => this.tagModel() ? this.appStore.getTags(this.tagModel()) : this.tags());
   public readonly tenantId = input.required<string>();
   public readonly isNew = input(false);
+  /** the tenant has the newsletter block on: only then the form offers the «Newsletter» switch */
+  public readonly newsletterEnabled = input(false);
+  /** the group's newsletter has active subscribers: it cannot be switched off (spec 1.213 §5.4) */
+  public readonly newsletterLocked = input(false);
   public readOnly = input(true);
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 

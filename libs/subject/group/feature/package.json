@@ -38,7 +38,8 @@
     "@okr/cms-page-data-access": "*",
     "@okr/cms-section-util": "*",
     "@okr/cms-section-data-access": "*",
-    "@okr/relationship-newsletter-util": "*",
+    "@okr/relationship-newsletter-feature": "*",
+    "@okr/tenant-feature": "*",
     "@okr/relationship-newsletter-data-access": "*"
   }
 }

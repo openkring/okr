@@ -153,6 +153,14 @@ export function isNewsletterGroup(group: Pick<GroupModel, 'kind'> | undefined): 
 }
 
 /**
+ * The entries of the group list: ordinary groups only (`kind ?? 'group'`). Newsletters have their own
+ * «Newsletter» menu since 1.213 (spec §5.6); ad-hoc chats and pinboards never had a group page.
+ */
+export function groupListEntries(groups: GroupModel[] | undefined): GroupModel[] {
+  return (groups ?? []).filter((g) => (g.kind ?? 'group') === 'group');
+}
+
+/**
  * The group as a newsletter: it carries name, description (`subTitle`) and admins only — no chat
  * (and with it no Matrix room), no calendar, tasks, files, content page or members, and no
  * visibility that could open any of those (spec 1.169 §5.1). Returns a copy.

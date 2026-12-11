@@ -10,7 +10,8 @@
     "tasks": "Todos",
     "files": "Archivos",
     "album": "Álbumes",
-    "members": "Miembros"
+    "members": "Miembros",
+    "newsletter": "Boletín"
   },
   "files": {
     "conflict": "La carpeta de archivos de este grupo ya está gestionada por otra persona y no se puede usar aquí. Ponte en contacto con un administrador."
@@ -171,6 +172,10 @@
     "label": "Mostrar miembros",
     "helper": "Los miembros del grupo se muestran a todos los miembros del grupo."
   },
+  "hasNewsletter": {
+    "label": "Ofrecer un boletín",
+    "helper": "El grupo tiene su propio boletín. Los miembros del grupo pueden suscribirse."
+  },
   "info": {
     "title": "Acerca de los grupos",
     "intro": "Un grupo reúne todo lo que comparten unas cuantas personas: el intercambio, las citas comunes y la documentación correspondiente. Los grupos nuevos empiezan con lo básico — chat, calendario y miembros; la administradora del grupo activa las demás áreas cuando hacen falta en la configuración del grupo. Por norma general, un grupo solo es visible para sus miembros.",
@@ -264,13 +269,5 @@
       "news": "Noticias"
     }
   },
-  "kind": {
-    "label": "Tipo",
-    "helper": "Un boletín envía mensajes a sus suscriptores. No tiene chat, ni calendario, ni miembros.",
-    "group": "Grupo",
-    "newsletter": "Boletín",
-    "all": "Todos"
-  },
-  "subscribers": "Suscriptores",
   "newsletterDeleteBlocked": "Podrás eliminar este boletín cuando ya no tenga suscriptores."
 }

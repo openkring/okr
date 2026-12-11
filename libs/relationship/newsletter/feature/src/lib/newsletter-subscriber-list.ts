@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonTitle, IonToolbar } from '@ionic/angular';
+import { ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonChip, IonIcon, IonItem, IonLabel, IonList, IonTitle, IonToolbar } from '@ionic/angular';
 
 import { NewsletterSubscriptionModel } from '@okr/shared-models';
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
@@ -13,7 +13,7 @@ import { NewsletterStore } from './newsletter.store';
 
 /**
  * The subscribers of one newsletter group (spec 1.169 §5.8), the «Abonnenten» segment of the newsletter
- * detail view (spec 1.213 §5.3, `embedded`). Visible to the newsletter's managers (§5.2) — the same circle
+ * detail view (spec 1.213 §5.3); it has no page of its own any more. Visible to the newsletter's managers (§5.2) — the same circle
  * the `newsletterSubscriptions` read rule lets through. Per row: «Abmelden»; in the header: the Versand.
  */
 @Component({
@@ -22,8 +22,8 @@ import { NewsletterStore } from './newsletter.store';
   imports: [
     NgTemplateOutlet, SvgIconPipe, PrettyDatePipe, AvatarPipe, ImgDirective,
     Spinner, EmptyList, ListFilter,
-    IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon,
-    IonContent, IonList, IonItem, IonLabel, IonAvatar, IonChip,
+    IonToolbar, IonButtons, IonButton, IonTitle, IonIcon,
+    IonList, IonItem, IonLabel, IonAvatar, IonChip,
   ],
   providers: [NewsletterStore],
   styles: [`
@@ -76,27 +76,13 @@ import { NewsletterStore } from './newsletter.store';
       }
     </ng-template>
 
-    @if (embedded()) {
-      <!-- inside the newsletter detail view: no page header, no own scroll area -->
-      <ion-toolbar color="light">
-        <ion-title>{{ filteredCount() }}/{{ count() }} {{ store.i18n.subscribers() }}</ion-title>
-        <ng-container [ngTemplateOutlet]="actions" />
-      </ion-toolbar>
-      <okr-list-filter (searchTermChanged)="store.setSearchTerm($event)" [mdSize]="6" />
-      <ng-container [ngTemplateOutlet]="body" />
-    } @else {
-      <ion-header>
-        <ion-toolbar color="secondary">
-          <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-          <ion-title>{{ filteredCount() }}/{{ count() }} {{ store.i18n.subscribers() }} {{ groupName() }}</ion-title>
-          <ng-container [ngTemplateOutlet]="actions" />
-        </ion-toolbar>
-        <okr-list-filter (searchTermChanged)="store.setSearchTerm($event)" [mdSize]="6" />
-      </ion-header>
-      <ion-content>
-        <ng-container [ngTemplateOutlet]="body" />
-      </ion-content>
-    }
+    <!-- inside the newsletter detail view: no page header, no own scroll area -->
+    <ion-toolbar color="light">
+      <ion-title>{{ filteredCount() }}/{{ count() }} {{ store.i18n.subscribers() }}</ion-title>
+      <ng-container [ngTemplateOutlet]="actions" />
+    </ion-toolbar>
+    <okr-list-filter (searchTermChanged)="store.setSearchTerm($event)" [mdSize]="6" />
+    <ng-container [ngTemplateOutlet]="body" />
   `,
 })
 export class NewsletterSubscriberList {
@@ -104,17 +90,14 @@ export class NewsletterSubscriberList {
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
-  // inputs (route)
+  // inputs
   public readonly groupKey = input.required<string>();
-  /** true inside the newsletter detail view: a plain toolbar instead of the page header, no own ion-content */
-  public readonly embedded = input(false);
 
   // derived
   protected readonly count = computed(() => this.store.activeCount());
   protected readonly filtered = computed(() => this.store.filteredSubscribers());
   protected readonly filteredCount = computed(() => this.filtered().length);
   protected readonly isLoading = computed(() => this.store.isLoading());
-  protected readonly groupName = computed(() => this.store.group()?.name ?? '');
   protected readonly canSendVersand = computed(() => this.store.canSee() && this.count() > 0);
 
   constructor() {

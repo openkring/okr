@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { AVATAR_INFO_SHAPE, AvatarInfo, GroupModel, UserModel } from '@okr/shared-models';
-import { asNewsletterGroup, canAccessGroup, canOpenGroupChat, filterAccessibleGroups, findConflictingGroups, findDuplicateGroups, findGroupKeyIssues, getGroupKeyFromName, getMainContact, getUniqueGroupKey, getVisibilityRoles, getVisibleGroupKeys, groupChatRoomParam, isNewsletterGroup, shouldNotifyUser, stripServerKeys, userMatchesGroupVisibility, withCreatorAsAdmin } from './group.util';
+import { asNewsletterGroup, canAccessGroup, canOpenGroupChat, filterAccessibleGroups, findConflictingGroups, findDuplicateGroups, findGroupKeyIssues, getGroupKeyFromName, getMainContact, getUniqueGroupKey, getVisibilityRoles, getVisibleGroupKeys, groupChatRoomParam, groupListEntries, isNewsletterGroup, shouldNotifyUser, stripServerKeys, userMatchesGroupVisibility, withCreatorAsAdmin } from './group.util';
 
 describe('Group Utils', () => {
   const tenantId = 'tenant-1';
@@ -438,5 +438,22 @@ describe('getVisibleGroupKeys and newsletters', () => {
     const news = { ...new GroupModel('scs'), okey: 'n1', kind: 'newsletter' as const, visibility: 'registered' };
     const club = { ...new GroupModel('scs'), okey: 'g1', visibility: 'registered' };
     expect(getVisibleGroupKeys([news, club], new Set(), u)).toEqual(['g1']);
+  });
+});
+
+describe('groupListEntries (spec 1.213 §5.6)', () => {
+  it('drops newsletters, ad-hoc chats and pinboards, keeps ordinary and legacy groups', () => {
+    const club = { ...new GroupModel('scs'), okey: 'g1' };
+    const legacy = { ...new GroupModel('scs'), okey: 'g2', kind: undefined as unknown as GroupModel['kind'] };
+    const news = { ...new GroupModel('scs'), okey: 'n1', kind: 'newsletter' as const };
+    const groupNews = { ...new GroupModel('scs'), okey: 'g1-newsletter', kind: 'newsletter' as const };
+    const chat = { ...new GroupModel('scs'), okey: 'c1', kind: 'chat' as const };
+    const pin = { ...new GroupModel('scs'), okey: 'p1', kind: 'pinboard' as const };
+    expect(groupListEntries([club, legacy, news, groupNews, chat, pin]).map((g) => g.okey)).toEqual(['g1', 'g2']);
+  });
+
+  it('answers [] for an empty or missing list', () => {
+    expect(groupListEntries([])).toEqual([]);
+    expect(groupListEntries(undefined)).toEqual([]);
   });
 });

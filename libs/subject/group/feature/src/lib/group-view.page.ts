@@ -8,7 +8,7 @@ import { GroupModel, PageModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, DeferError } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { resourceParams } from '@okr/shared-util-angular';
-import { hasRole, safeStructuredClone, contextMenuId } from '@okr/shared-util-core';
+import { hasRole, safeStructuredClone, contextMenuId, groupNewsletterKey } from '@okr/shared-util-core';
 import { canAccessGroup, isAdminMember } from '@okr/subject-group-util';
 import { canManageFolders, groupsFolderKey } from '@okr/content-folder-util';
 import { groupFilesSegment, groupLearningPageKey } from '@okr/content-learning-util';
@@ -23,6 +23,8 @@ import { FolderService } from '@okr/content-folder-data-access';
 import { MembershipList } from '@okr/relationship-membership-feature';
 import { TaskList } from '@okr/project-task-feature';
 import { DocumentList } from '@okr/content-document-feature';
+import { NewsletterDetail } from '@okr/relationship-newsletter-feature';
+import { FeatureStore } from '@okr/tenant-feature';
 import type { CalEventList } from '@okr/calendar-calevent-feature';
 
 import { GroupStore } from './group.store';
@@ -32,7 +34,7 @@ import { loadCalEventList } from '@okr/calendar-calevent-feature';
   selector: 'okr-group-view-page',
   standalone: true,
   imports: [
-    ChangeConfirmation, DeferError, PageDispatcher, MembershipList, DocumentList, TaskList,
+    ChangeConfirmation, DeferError, PageDispatcher, MembershipList, DocumentList, TaskList, NewsletterDetail,
     Menu, MultiAvatar, SvgIconPipe,
     IonContent, IonSegment, IonSegmentButton, IonLabel, IonToolbar, IonSpinner,
     IonHeader, IonButtons, IonTitle, IonMenuButton, IonButton, IonIcon, IonPopover, IonItem, IonItemDivider
@@ -115,6 +117,11 @@ import { loadCalEventList } from '@okr/calendar-calevent-feature';
         @if(hasMembers()) {
           <ion-segment-button value="members">
             <ion-label>{{ store.i18n.segment_members() }}</ion-label>
+          </ion-segment-button>
+        }
+        @if(hasNewsletter()) {
+          <ion-segment-button value="newsletter">
+            <ion-label>{{ store.i18n.segment_newsletter() }}</ion-label>
           </ion-segment-button>
         }
       </ion-segment>
@@ -203,6 +210,16 @@ import { loadCalEventList } from '@okr/calendar-calevent-feature';
               <okr-defer-error />
             }
           }
+          @case ('newsletter') {
+            <!-- the group's own newsletter (spec 1.213 §5.4): the detail view decides manager vs. subscriber -->
+            @defer (on immediate) {
+              <okr-newsletter-detail [newsletterKey]="newsletterKey()" [embedded]="true" />
+            } @placeholder {
+              <div class="placeholder-center"><ion-spinner /></div>
+            } @error {
+              <okr-defer-error />
+            }
+          }
         }
       }
     }
@@ -215,6 +232,7 @@ export class GroupViewPage implements ViewWillEnter {
   private readonly pageStore = inject(PageStore);
   private readonly folderService = inject(FolderService);
   private readonly pageService = inject(PageService);
+  private readonly featureStore = inject(FeatureStore);
 
   // inputs
   public groupKey = input.required<string>();
@@ -291,6 +309,9 @@ export class GroupViewPage implements ViewWillEnter {
     this.learningPageResource.hasValue() ? this.learningPageResource.value() : undefined,
     this.groupKey(), this.store.tenantId()));
   protected hasMembers = computed(() => this.formData()?.hasMembers ?? true);
+  /** the group's own newsletter (spec 1.213 §5.4): switched on in the group and the newsletter block on */
+  protected hasNewsletter = computed(() => (this.formData()?.hasNewsletter ?? false) && this.featureStore.isEnabled()('newsletter'));
+  protected newsletterKey = computed(() => groupNewsletterKey(this.id()));
   // First enabled segment in priority order: content > chat > todos(tasks) > members, then calendar/files as fallback.
   protected readonly defaultSegment = computed(() => {
     const ordered: ReadonlyArray<readonly [boolean, string]> = [
@@ -300,6 +321,7 @@ export class GroupViewPage implements ViewWillEnter {
       [this.hasMembers(), 'members'],
       [this.hasCalendar(), 'calendar'],
       [this.hasFiles(), 'files'],
+      [this.hasNewsletter(), 'newsletter'],
     ];
     return ordered.find(([enabled]) => enabled)?.[1] ?? 'content';
   });
