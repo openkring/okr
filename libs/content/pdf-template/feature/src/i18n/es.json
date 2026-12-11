@@ -207,6 +207,7 @@
       "delivery_label": "Entrega",
       "delivery_fast": "Correo prioritario",
       "delivery_cheap": "Correo económico",
+      "delivery_bulk": "Correo masivo",
       "spectrum_label": "Impresión",
       "spectrum_color": "Color",
       "spectrum_grayscale": "Blanco y negro",

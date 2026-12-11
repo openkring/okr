@@ -238,7 +238,7 @@ export function commissionForTenant(input: CommissionInput): CommissionResult {
  * Transaction prices (pricing spec §7.2) — per-use costs paid from a prepaid tenant credit, not
  * monthly add-ons. Amounts are integer Rappen, excl. MWST.
  */
-export type TransactionProduct = 'pingen-letter';
+export type TransactionProduct = 'pingen-letter-b2' | 'pingen-letter-b' | 'pingen-letter-a';
 
 export interface TransactionPrice {
   /** Price of one unit (one letter), Rappen. Excludes all pages; pages are priced by `perPage`. */
@@ -249,9 +249,24 @@ export interface TransactionPrice {
   includedPages: number;
 }
 
-/** Owner decision 2026-11-09: CHF 1.20 per letter excl. pages, plus CHF 0.30 for every page. */
+/**
+ * Owner decision 2026-12-11 (Pingen postage from 1.1.2027): the letter price depends on the delivery product,
+ * plus CHF 0.30 for every page whatever the product. Pingen's cost per letter (CHF 0.40 fee and envelope plus
+ * postage for 1–8 sheets) is B2 1.05, B-Post 1.50, A-Post 1.80. Applies from 2026-12-11.
+ * Before: one product `pingen-letter` at CHF 1.20 for every delivery product (2026-11-09); its ledger entries
+ * keep their stored prices, so it needs no row here.
+ */
 export const TRANSACTION_PRICES: Readonly<Record<TransactionProduct, TransactionPrice>> = {
-  'pingen-letter': { perUnit: 120, perPage: 30, includedPages: 0 },
+  'pingen-letter-b2': { perUnit: 120, perPage: 30, includedPages: 0 },
+  'pingen-letter-b': { perUnit: 170, perPage: 30, includedPages: 0 },
+  'pingen-letter-a': { perUnit: 200, perPage: 30, includedPages: 0 },
+};
+
+/** Pingen's delivery products (`PostOptions.deliveryProduct`) and the transaction product each is priced as. */
+export const PINGEN_LETTER_PRODUCTS: Readonly<Record<'bulk' | 'cheap' | 'fast', TransactionProduct>> = {
+  bulk: 'pingen-letter-b2',
+  cheap: 'pingen-letter-b',
+  fast: 'pingen-letter-a',
 };
 
 export interface TransactionQuote {

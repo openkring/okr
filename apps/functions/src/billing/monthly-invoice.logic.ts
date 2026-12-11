@@ -73,7 +73,13 @@ export function chooseBand(measuredWeighted: number, history: BandId[]): { band:
   return { band, history: [measured, ...history].slice(0, MAX_BAND_HISTORY) };
 }
 
-const PRODUCT_NAMES: Record<string, string> = { 'pingen-letter': 'Pingen' };
+/** Invoice line names; `pingen-letter` is the single Pingen product before 2026-12-11 (still on older ledger entries). */
+const PRODUCT_NAMES: Record<string, string> = {
+  'pingen-letter': 'Pingen',
+  'pingen-letter-b2': 'Pingen B2',
+  'pingen-letter-b': 'Pingen B-Post',
+  'pingen-letter-a': 'Pingen A-Post',
+};
 
 function monthName(period: string): string {
   const date = new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(4, 6)) - 1, 1));

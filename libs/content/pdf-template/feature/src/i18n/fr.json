@@ -207,6 +207,7 @@
       "delivery_label": "Distribution",
       "delivery_fast": "Courrier A",
       "delivery_cheap": "Courrier B",
+      "delivery_bulk": "Courrier B2",
       "spectrum_label": "Impression",
       "spectrum_color": "Couleur",
       "spectrum_grayscale": "Noir et blanc",

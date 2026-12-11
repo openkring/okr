@@ -24,7 +24,7 @@ const topUp = (db: ReturnType<typeof fakeDb>, amount: number) => applyCreditEntr
 });
 const REQUEST = 'credit-accounts/scs/auto-top-up/request';
 const autoOn = { 'subscriptions/scs': { autopay: true, autoTopUp: { enabled: true, threshold: 1000, amount: 10000 } } };
-const letters = (units: number, pages: number, reference: string) => ({ product: 'pingen-letter' as const, units, pages, reference, actor: 'uid1' });
+const letters = (units: number, pages: number, reference: string) => ({ product: 'pingen-letter-b2' as const, units, pages, reference, actor: 'uid1' });
 
 describe('deductCredit', () => {
   it('deducts the quote under deduct-<reference> and keeps the prices on the entry', async () => {

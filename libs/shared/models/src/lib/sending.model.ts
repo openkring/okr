@@ -11,9 +11,16 @@ export const SendingModelName = 'sending';
  */
 export type SendingState = 'queued' | 'submitting' | 'submitted' | 'sent' | 'delivered' | 'failed' | 'undeliverable';
 
+/**
+ * Pingen's virtual delivery products we offer (Pingen maps them per country): in Switzerland `fast` = A-Post,
+ * `cheap` = B-Post, `bulk` = B2. Each has its own letter price (`@okr/business-metering-util` TRANSACTION_PRICES).
+ */
+export type PostDeliveryProduct = 'fast' | 'cheap' | 'bulk';
+export const POST_DELIVERY_PRODUCTS: readonly PostDeliveryProduct[] = ['fast', 'cheap', 'bulk'];
+
 /** How a letter is printed and delivered; tenant defaults live in `AppConfig.post*`. */
 export interface PostOptions {
-  deliveryProduct: 'fast' | 'cheap';
+  deliveryProduct: PostDeliveryProduct;
   printSpectrum: 'color' | 'grayscale';
   printMode: 'simplex' | 'duplex';
 }

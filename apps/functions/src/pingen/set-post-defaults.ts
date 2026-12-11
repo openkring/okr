@@ -6,7 +6,7 @@
 import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
-import type { PostOptions } from '@okr/shared-models';
+import { POST_DELIVERY_PRODUCTS, type PostDeliveryProduct, type PostOptions } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication, getCallerTenantId } from '@okr/shared-util-functions';
 import { callerIsAdmin } from '../collection/payment-method';
 
@@ -16,10 +16,12 @@ const REGION = 'europe-west6';
 export function validatePostOptions(raw: unknown): PostOptions {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const { deliveryProduct, printSpectrum, printMode } = o;
-  if (deliveryProduct !== 'fast' && deliveryProduct !== 'cheap') throw new HttpsError('invalid-argument', 'deliveryProduct must be fast or cheap');
+  if (!POST_DELIVERY_PRODUCTS.includes(deliveryProduct as PostDeliveryProduct)) {
+    throw new HttpsError('invalid-argument', 'deliveryProduct must be fast, cheap or bulk');
+  }
   if (printSpectrum !== 'color' && printSpectrum !== 'grayscale') throw new HttpsError('invalid-argument', 'printSpectrum must be color or grayscale');
   if (printMode !== 'simplex' && printMode !== 'duplex') throw new HttpsError('invalid-argument', 'printMode must be simplex or duplex');
-  return { deliveryProduct, printSpectrum, printMode };
+  return { deliveryProduct: deliveryProduct as PostDeliveryProduct, printSpectrum, printMode };
 }
 
 export interface SetPostDefaultsDeps {

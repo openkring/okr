@@ -233,6 +233,7 @@ export const EMAIL_COMPOSER_I18N_KEYS = {
   post_delivery_label: PFX + 'composer.post.delivery_label',
   post_delivery_fast: PFX + 'composer.post.delivery_fast',
   post_delivery_cheap: PFX + 'composer.post.delivery_cheap',
+  post_delivery_bulk: PFX + 'composer.post.delivery_bulk',
   post_spectrum_label: PFX + 'composer.post.spectrum_label',
   post_spectrum_color: PFX + 'composer.post.spectrum_color',
   post_spectrum_grayscale: PFX + 'composer.post.spectrum_grayscale',

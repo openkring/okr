@@ -7,6 +7,7 @@ vi.mock('firebase-admin/firestore', () => ({ getFirestore: vi.fn() }));
 
 import { resolveAttachmentBytes } from '../email/mailing';
 import type { MailContent } from '../email/mail-page/mail-content';
+import type { TransactionProduct } from '@okr/business-metering-util';
 import { makeCreditPort } from './credit-port';
 import { draftHashOf, QUOTE_TTL_MS, quoteMailingLettersCore, quoteWithCaller, type QuoteCallableEnv, signQuote, verifyQuote, type QuoteDeps, type QuoteInput, type QuotePayload } from './quote';
 
@@ -14,7 +15,7 @@ const OPTIONS = { deliveryProduct: 'cheap', printSpectrum: 'grayscale', printMod
 const ADMIN = { roles: { memberAdmin: true }, tenants: ['scs'] };
 
 function setup(countries: (string | undefined)[], pagesPerLetter = 2, balance = 10_000) {
-  const quoteTransaction = vi.fn((_p: 'pingen-letter', units: number, pages: number) => ({ total: units * 120 + pages * 30, perUnit: 120, perPage: 30 }));
+  const quoteTransaction = vi.fn((_p: TransactionProduct, units: number, pages: number) => ({ total: units * 120 + pages * 30, perUnit: 120, perPage: 30 }));
   const port = makeCreditPort({
     quoteTransaction, readBalance: async () => balance,
     deductCredit: vi.fn(), reverseCredit: vi.fn(),
@@ -38,7 +39,7 @@ describe('quoteMailingLettersCore', () => {
   it('prices letters x pages through the port', async () => {
     const { deps, input, quoteTransaction } = setup(['CH', 'CH', 'CH', 'DE']);
     const q = await quoteMailingLettersCore(deps, input, ADMIN);
-    expect(quoteTransaction).toHaveBeenCalledWith('pingen-letter', 3, 6);
+    expect(quoteTransaction).toHaveBeenCalledWith('pingen-letter-b', 3, 6);
     expect([q.pagesPerLetter, q.pages, q.total, q.perUnit, q.perPage]).toEqual([2, 6, 540, 120, 30]);
   });
 
@@ -108,8 +109,12 @@ describe('makeCreditPort', () => {
     const reverseCredit = vi.fn(async () => ({ amount: 150, balanceAfter: 1, duplicate: false }));
     const deductCredit = vi.fn(async () => ({ entryId: 'e1', balanceAfter: 5 }));
     const port = makeCreditPort({ quoteTransaction: vi.fn(), readBalance: vi.fn(), deductCredit, reverseCredit });
-    await port.deduct('scs', { letters: 3, pages: 6, reference: 'r', actor: 'u' });
-    expect(deductCredit).toHaveBeenCalledWith('scs', { product: 'pingen-letter', units: 3, pages: 6, reference: 'r', actor: 'u' });
+    await port.deduct('scs', { letters: 3, pages: 6, delivery: 'cheap', reference: 'r', actor: 'u' });
+    expect(deductCredit).toHaveBeenCalledWith('scs', { product: 'pingen-letter-b', units: 3, pages: 6, reference: 'r', actor: 'u' });
+    await port.deduct('scs', { letters: 1, pages: 1, delivery: 'bulk', reference: 'r2', actor: 'u' });
+    expect(deductCredit).toHaveBeenLastCalledWith('scs', { product: 'pingen-letter-b2', units: 1, pages: 1, reference: 'r2', actor: 'u' });
+    await port.deduct('scs', { letters: 1, pages: 1, delivery: 'fast', reference: 'r3', actor: 'u' });
+    expect(deductCredit).toHaveBeenLastCalledWith('scs', { product: 'pingen-letter-a', units: 1, pages: 1, reference: 'r3', actor: 'u' });
     expect(await port.reverseShare('scs', 'e1', { units: 1, pages: 2 }, 'k', 'why')).toEqual({ amount: 150, duplicate: false });
     expect(reverseCredit).toHaveBeenCalledWith('scs', 'e1', 'why', { units: 1, pages: 2 }, 'k');
   });

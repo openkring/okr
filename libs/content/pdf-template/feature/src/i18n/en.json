@@ -207,6 +207,7 @@
       "delivery_label": "Delivery",
       "delivery_fast": "Priority mail",
       "delivery_cheap": "Economy mail",
+      "delivery_bulk": "Bulk mail",
       "spectrum_label": "Print",
       "spectrum_color": "Colour",
       "spectrum_grayscale": "Black and white",

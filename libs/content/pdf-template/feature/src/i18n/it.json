@@ -207,6 +207,7 @@
       "delivery_label": "Recapito",
       "delivery_fast": "Posta A",
       "delivery_cheap": "Posta B",
+      "delivery_bulk": "Posta B2",
       "spectrum_label": "Stampa",
       "spectrum_color": "A colori",
       "spectrum_grayscale": "Bianco e nero",

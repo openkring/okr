@@ -54,6 +54,7 @@ describe('validatePostOptions', () => {
   it('refuses missing and unknown values instead of defaulting them', () => {
     expect(() => validatePostOptions(undefined)).toThrow();
     expect(() => validatePostOptions({ ...OPTIONS, deliveryProduct: 'x' })).toThrow();
+    expect(validatePostOptions({ ...OPTIONS, deliveryProduct: 'bulk' }).deliveryProduct).toBe('bulk');
     expect(() => validatePostOptions({ ...OPTIONS, printSpectrum: undefined })).toThrow();
     expect(validatePostOptions({ ...OPTIONS, extra: 1 })).toEqual(OPTIONS);
   });

@@ -207,6 +207,7 @@
       "delivery_label": "Zustellung",
       "delivery_fast": "A-Post",
       "delivery_cheap": "B-Post",
+      "delivery_bulk": "B2-Post",
       "spectrum_label": "Druck",
       "spectrum_color": "Farbe",
       "spectrum_grayscale": "Schwarz-weiss",

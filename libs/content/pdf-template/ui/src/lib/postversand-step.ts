@@ -2,7 +2,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { IonButton, IonCard, IonCardContent, IonItem, IonLabel, IonNote, IonRadio, IonRadioGroup, IonSegment, IonSegmentButton } from '@ionic/angular';
 
-import { PostOptions } from '@okr/shared-models';
+import { POST_DELIVERY_PRODUCTS, PostDeliveryProduct, PostOptions } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, Spinner } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { EmailComposerI18n, formatChf, postCostLines } from '@okr/content-pdf-template-util';
@@ -66,6 +66,7 @@ export type PostMode = 'pingen' | 'download';
             <ion-segment [value]="options().deliveryProduct" (ionChange)="onDeliveryChange($event.detail.value)">
               <ion-segment-button value="fast"><ion-label>{{ i18n().post_delivery_fast() }}</ion-label></ion-segment-button>
               <ion-segment-button value="cheap"><ion-label>{{ i18n().post_delivery_cheap() }}</ion-label></ion-segment-button>
+              <ion-segment-button value="bulk"><ion-label>{{ i18n().post_delivery_bulk() }}</ion-label></ion-segment-button>
             </ion-segment>
           </div>
           <div class="option">
@@ -175,8 +176,8 @@ export class PostversandStep {
   }
 
   protected onDeliveryChange(value: unknown): void {
-    if ((value === 'fast' || value === 'cheap') && value !== this.options().deliveryProduct) {
-      this.optionsChange.emit({ ...this.options(), deliveryProduct: value });
+    if (POST_DELIVERY_PRODUCTS.includes(value as PostDeliveryProduct) && value !== this.options().deliveryProduct) {
+      this.optionsChange.emit({ ...this.options(), deliveryProduct: value as PostDeliveryProduct });
     }
   }
 

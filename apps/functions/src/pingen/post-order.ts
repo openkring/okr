@@ -11,7 +11,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
-import { DEFAULT_POST_OPTIONS, type PostOptions } from '@okr/shared-models';
+import { DEFAULT_POST_OPTIONS, POST_DELIVERY_PRODUCTS, type PostDeliveryProduct, type PostOptions } from '@okr/shared-models';
 import { isSwissAddress } from '@okr/content-pdf-template-util';
 import { getEventLocationName } from '@okr/shared-util-core';
 
@@ -101,7 +101,7 @@ export function draftHashOf(i: Pick<QuoteInput, 'subject' | 'body' | 'attachment
 export function parseOptions(raw: unknown): PostOptions {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Partial<PostOptions>;
   return {
-    deliveryProduct: o.deliveryProduct === 'fast' ? 'fast' : o.deliveryProduct === 'cheap' ? 'cheap' : DEFAULT_POST_OPTIONS.deliveryProduct,
+    deliveryProduct: POST_DELIVERY_PRODUCTS.includes(o.deliveryProduct as PostDeliveryProduct) ? o.deliveryProduct as PostDeliveryProduct : DEFAULT_POST_OPTIONS.deliveryProduct,
     printSpectrum: o.printSpectrum === 'color' ? 'color' : o.printSpectrum === 'grayscale' ? 'grayscale' : DEFAULT_POST_OPTIONS.printSpectrum,
     printMode: o.printMode === 'duplex' ? 'duplex' : o.printMode === 'simplex' ? 'simplex' : DEFAULT_POST_OPTIONS.printMode,
   };
@@ -171,7 +171,7 @@ export async function computeQuote(deps: Omit<QuoteDeps, 'secret'>, input: Quote
     ...(input.embedImages ? { embedImages: true } : {}),
   });
   const pages = letters * pagesPerLetter;
-  const priced = letters === 0 ? { total: 0, perUnit: 0, perPage: 0 } : deps.port.quote(letters, pages);
+  const priced = letters === 0 ? { total: 0, perUnit: 0, perPage: 0 } : deps.port.quote(letters, pages, input.options.deliveryProduct);
   const total = priced.total;
   const payload: QuotePayload = {
     iat: deps.now, tenantId: input.tenantId, draftHash: draftHashOf(input), recipients: swiss, options: input.options, letters, pages, total,
@@ -375,7 +375,7 @@ export async function withPostOrder<T>(env: QuoteEnv, args: PostOrderArgs, work:
   try {
     // insufficient credit surfaces as the port's failed-precondition
     deducting = true;
-    const entry = await port.deduct(args.tenantId, { letters: computed.letters, pages: computed.pages, reference, actor: args.actor });
+    const entry = await port.deduct(args.tenantId, { letters: computed.letters, pages: computed.pages, delivery: input.options.deliveryProduct, reference, actor: args.actor });
     entryId = entry.entryId;
     const post: MailingPost = {
       via: 'pingen', options: args.post.options, recipients: [...new Set(computed.payload.recipients)].sort(),

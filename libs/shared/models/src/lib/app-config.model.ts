@@ -126,7 +126,7 @@ export class AppConfig {
   public mailtrapPasswordResetTemplate = '';
 
   /** Postversand via Pingen (spec 1.150): the tenant's default letter options, see `PostOptions`. */
-  public postDeliveryProduct: 'fast' | 'cheap' = 'cheap';
+  public postDeliveryProduct: 'fast' | 'cheap' | 'bulk' = 'cheap';
   public postPrintSpectrum: 'color' | 'grayscale' = 'grayscale';
   public postPrintMode: 'simplex' | 'duplex' = 'simplex';
   public rootUrl = '/public/welcome';

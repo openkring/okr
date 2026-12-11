@@ -64,7 +64,7 @@ describe('withPostOrder', () => {
     const work = vi.fn(async () => 'ok');
     expect(await withPostOrder(env, await accepted(env, request), work)).toEqual({ duplicate: false, value: 'ok' });
     expect(deductCredit).toHaveBeenCalledTimes(1);
-    expect(deductCredit).toHaveBeenCalledWith('scs', { product: 'pingen-letter', units: 2, pages: 4, reference: 'mailing.m1', actor: 'uid1' });
+    expect(deductCredit).toHaveBeenCalledWith('scs', { product: 'pingen-letter-b', units: 2, pages: 4, reference: 'mailing.m1', actor: 'uid1' });
     expect(work).toHaveBeenCalledWith({
       via: 'pingen', options: OPTIONS, recipients: ['p0', 'p1'], letters: 2, abroad: 1, pages: 4, total: 360, creditEntryId: 'e1', acceptedBy: 'uid1', acceptedAt: '2026-11-09 10:00:00',
     });

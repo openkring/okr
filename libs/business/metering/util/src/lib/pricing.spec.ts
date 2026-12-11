@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADD_ON_BLOCKS, ADD_ON_PRICES, BANDS, optionBlocks, MAX_TOPUP, MIN_TOPUP, TRANSACTION_PRICES, addOnTotal, applyHysteresis,
+  ADD_ON_BLOCKS, ADD_ON_PRICES, BANDS, optionBlocks, MAX_TOPUP, MIN_TOPUP, PINGEN_LETTER_PRODUCTS, TRANSACTION_PRICES, addOnTotal, applyHysteresis,
   bandOf, commissionForTenant, priceOfBand, quoteTransaction, roundToFiveCentimes, transactionAmount, weightedUsers,
 } from './pricing';
 import type { BandId } from './pricing';
@@ -174,42 +174,50 @@ describe('the formula is not the price (§5)', () => {
 });
 
 describe('transaction price list — prepaid per-unit costs (Pingen letters)', () => {
-  it('states the Pingen letter price in Rappen: CHF 1.20 per letter, CHF 0.30 for every page (owner 2026-11-09)', () => {
-    expect(TRANSACTION_PRICES['pingen-letter']).toEqual({ perUnit: 120, perPage: 30, includedPages: 0 });
+  it('states the Pingen letter prices in Rappen: B2 1.20, B-Post 1.70, A-Post 2.00, CHF 0.30 for every page (owner 2026-12-11)', () => {
+    expect(TRANSACTION_PRICES['pingen-letter-b2']).toEqual({ perUnit: 120, perPage: 30, includedPages: 0 });
+    expect(TRANSACTION_PRICES['pingen-letter-b']).toEqual({ perUnit: 170, perPage: 30, includedPages: 0 });
+    expect(TRANSACTION_PRICES['pingen-letter-a']).toEqual({ perUnit: 200, perPage: 30, includedPages: 0 });
   });
 
-  it('prices one letter of one page at CHF 1.50 (120 + 30 Rappen)', () => {
-    expect(quoteTransaction('pingen-letter', 1, 1).total).toBe(150);
+  it('prices one letter of one page at CHF 1.50 (B2), 2.00 (B-Post), 2.30 (A-Post)', () => {
+    expect(quoteTransaction('pingen-letter-b2', 1, 1).total).toBe(150);
+    expect(quoteTransaction('pingen-letter-b', 1, 1).total).toBe(200);
+    expect(quoteTransaction('pingen-letter-a', 1, 1).total).toBe(230);
+  });
+
+  it('maps each Pingen delivery product to its own price', () => {
+    expect(PINGEN_LETTER_PRODUCTS).toEqual({ bulk: 'pingen-letter-b2', cheap: 'pingen-letter-b', fast: 'pingen-letter-a' });
   });
 
   it('charges the page price for the first page as well', () => {
     // 1 letter, 3 pages: 120 + 3 * 30 = 210.
-    expect(quoteTransaction('pingen-letter', 1, 3).total).toBe(210);
+    expect(quoteTransaction('pingen-letter-b2', 1, 3).total).toBe(210);
   });
 
   it('charges every page of every letter', () => {
     // 2 letters, 5 pages in total: 2 * 120 + 5 * 30 = 390.
-    expect(quoteTransaction('pingen-letter', 2, 5).total).toBe(2 * 120 + 5 * 30);
+    expect(quoteTransaction('pingen-letter-b2', 2, 5).total).toBe(2 * 120 + 5 * 30);
   });
 
   it('charges the page price on every letter that has exactly one page', () => {
-    expect(quoteTransaction('pingen-letter', 4, 4).total).toBe(4 * (120 + 30));
+    expect(quoteTransaction('pingen-letter-b2', 4, 4).total).toBe(4 * (120 + 30));
   });
 
   it('reports the unit and page prices next to the total', () => {
-    expect(quoteTransaction('pingen-letter', 2, 5)).toEqual({
-      product: 'pingen-letter', units: 2, pages: 5, unitPrice: 120, pagePrice: 30, total: 390,
+    expect(quoteTransaction('pingen-letter-b2', 2, 5)).toEqual({
+      product: 'pingen-letter-b2', units: 2, pages: 5, unitPrice: 120, pagePrice: 30, total: 390,
     });
   });
 
   it('rejects fewer pages than letters', () => {
-    expect(() => quoteTransaction('pingen-letter', 2, 1)).toThrow(RangeError);
+    expect(() => quoteTransaction('pingen-letter-b2', 2, 1)).toThrow(RangeError);
   });
 
   it('rejects zero or non-integer letters and pages', () => {
-    expect(() => quoteTransaction('pingen-letter', 0, 0)).toThrow(RangeError);
-    expect(() => quoteTransaction('pingen-letter', 1.5, 2)).toThrow(RangeError);
-    expect(() => quoteTransaction('pingen-letter', 1, 2.5)).toThrow(RangeError);
+    expect(() => quoteTransaction('pingen-letter-b2', 0, 0)).toThrow(RangeError);
+    expect(() => quoteTransaction('pingen-letter-b2', 1.5, 2)).toThrow(RangeError);
+    expect(() => quoteTransaction('pingen-letter-b2', 1, 2.5)).toThrow(RangeError);
   });
 
   it('bounds a prepaid top-up between CHF 50 and CHF 5000 (Rappen)', () => {

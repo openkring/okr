@@ -8,14 +8,18 @@
 // an unbound `getCreditPort()` fails closed with `unavailable` instead of pricing or deducting against nothing.
 
 import { HttpsError } from 'firebase-functions/v2/https';
+import type { PostDeliveryProduct } from '@okr/shared-models';
+import { PINGEN_LETTER_PRODUCTS } from '@okr/business-metering-util';
+import type { TransactionProduct } from '@okr/business-metering-util';
 
 /** All amounts are Rappen. */
 export interface CreditPort {
-  quote(letters: number, pages: number): { total: number; perUnit: number; perPage: number };
+  /** Each delivery product has its own letter price (B2 / B-Post / A-Post). */
+  quote(letters: number, pages: number, delivery: PostDeliveryProduct): { total: number; perUnit: number; perPage: number };
   balance(tenantId: string): Promise<number>;
   deduct(
     tenantId: string,
-    input: { letters: number; pages: number; reference: string; actor: string },
+    input: { letters: number; pages: number; delivery: PostDeliveryProduct; reference: string; actor: string },
   ): Promise<{ entryId: string; balanceAfter: number }>;
   reverseShare(
     tenantId: string,
@@ -28,12 +32,12 @@ export interface CreditPort {
 
 /** The 1.149 functions a `CreditPort` is built from. */
 export interface CreditPortDeps {
-  quoteTransaction(product: 'pingen-letter', units: number, pages: number): { total: number; perUnit: number; perPage: number };
+  quoteTransaction(product: TransactionProduct, units: number, pages: number): { total: number; perUnit: number; perPage: number };
   readBalance(tenantId: string): Promise<number>;
   /** throws HttpsError failed-precondition 'insufficient-credit' */
   deductCredit(
     tenantId: string,
-    input: { product: 'pingen-letter'; units: number; pages: number; reference: string; actor: string },
+    input: { product: TransactionProduct; units: number; pages: number; reference: string; actor: string },
   ): Promise<{ entryId: string; balanceAfter: number }>;
   reverseCredit(
     tenantId: string,
@@ -46,9 +50,9 @@ export interface CreditPortDeps {
 
 export function makeCreditPort(deps: CreditPortDeps): CreditPort {
   return {
-    quote: (letters, pages) => deps.quoteTransaction('pingen-letter', letters, pages),
+    quote: (letters, pages, delivery) => deps.quoteTransaction(PINGEN_LETTER_PRODUCTS[delivery], letters, pages),
     balance: (tenantId) => deps.readBalance(tenantId),
-    deduct: (tenantId, input) => deps.deductCredit(tenantId, { product: 'pingen-letter', units: input.letters, pages: input.pages, reference: input.reference, actor: input.actor }),
+    deduct: (tenantId, input) => deps.deductCredit(tenantId, { product: PINGEN_LETTER_PRODUCTS[input.delivery], units: input.letters, pages: input.pages, reference: input.reference, actor: input.actor }),
     reverseShare: async (tenantId, entryId, part, key, reason) => {
       const r = await deps.reverseCredit(tenantId, entryId, reason, part, key);
       return { amount: r.amount, duplicate: r.duplicate };
