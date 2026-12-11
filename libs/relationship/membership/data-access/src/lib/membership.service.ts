@@ -82,10 +82,11 @@ export class MembershipService {
     return key;
   }
 
-  public async delete(membership: MembershipModel, currentUser?: UserModel): Promise<void> {
+  public async delete(membership: MembershipModel, currentUser?: UserModel): Promise<string | undefined> {
     const payload = `${membership.okey}: ${getFullName(membership.memberName1, membership.memberName2)} in ${membership.orgName}`;
-    await this.firestoreService.deleteModel<MembershipModel>(MembershipCollection, membership, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
+    const key = await this.firestoreService.deleteModel<MembershipModel>(MembershipCollection, membership, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
     void this.activityService.log('membership', 'delete', currentUser, payload);
+    return key;
   }
 
   /**

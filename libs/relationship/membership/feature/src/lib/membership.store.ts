@@ -1068,6 +1068,10 @@ export const _MembershipStore = signalStore(
           const question = newsletterQuestionFor(group, newsletter, event, featureOn);
           if (!question) return;
           const tenantId = store.tenantId();
+          // the person's active subscription decides whether the question makes sense at all
+          const subs = await firstValueFrom(store.newsletterService.listByGroup(tenantId, question.newsletterKey));
+          const active = subs.find((s) => s.personKey === m.memberKey && isActiveSubscription(s));
+          if (event === 'add' ? !!active : !active) return;
           const name = getFullName(m.memberName1, m.memberName2);
           const key = event === 'add' ? store.i18n.newsletter_subscribe_ask() : store.i18n.newsletter_unsubscribe_ask();
           const message = fill(key, { name, newsletter: question.newsletterName });
@@ -1076,10 +1080,7 @@ export const _MembershipStore = signalStore(
             if (event === 'add') {
               await store.newsletterService.addSubscribers(tenantId, question.newsletterKey, [m.memberKey]);
               await showToast(store.toastController, fill(store.i18n.newsletter_subscribed(), { name }));
-            } else {
-              const subs = await firstValueFrom(store.newsletterService.listByGroup(tenantId, question.newsletterKey));
-              const active = subs.find((s) => s.personKey === m.memberKey && isActiveSubscription(s));
-              if (!active) return;
+            } else if (active) {
               await store.newsletterService.leave(tenantId, active.okey);
               await showToast(store.toastController, fill(store.i18n.newsletter_unsubscribed(), { name }));
             }
@@ -1097,8 +1098,8 @@ export const _MembershipStore = signalStore(
         const confirmMessage = store.orgType() === 'group' ? store.i18n.delete_group() : store.i18n.delete_confirm();
         const result = await confirm(store.alertController, confirmMessage, store.i18n.ok(), store.i18n.cancel(), true);
         if (result === true) {
-          await store.membershipService.delete(membership);
-          await this.proposeNewsletter(membership, 'end');
+          const deleted = await store.membershipService.delete(membership);
+          if (deleted) await this.proposeNewsletter(membership, 'end');
           this.refreshData();  
         }
       },
