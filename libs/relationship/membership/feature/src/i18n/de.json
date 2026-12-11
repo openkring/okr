@@ -802,5 +802,12 @@
     "personKey": "Person-Key",
     "copyPersonKey": "Person-Key kopieren",
     "personKeyConf": "Der Person-Key wurde kopiert."
+  },
+  "newsletter": {
+    "subscribeAsk": "{name} auch für den Newsletter «{newsletter}» anmelden?",
+    "unsubscribeAsk": "{name} auch vom Newsletter «{newsletter}» abmelden?",
+    "subscribed": "{name} ist jetzt für den Newsletter angemeldet.",
+    "unsubscribed": "{name} ist jetzt vom Newsletter abgemeldet.",
+    "error": "Die Anmeldung beim Newsletter hat nicht geklappt. Du kannst sie später im Newsletter selbst nachholen."
   }
 }

@@ -802,5 +802,12 @@
     "personKey": "person key",
     "copyPersonKey": "Copy person key",
     "personKeyConf": "The person key was copied."
+  },
+  "newsletter": {
+    "subscribeAsk": "Also subscribe {name} to the newsletter “{newsletter}”?",
+    "unsubscribeAsk": "Also unsubscribe {name} from the newsletter “{newsletter}”?",
+    "subscribed": "{name} is now subscribed to the newsletter.",
+    "unsubscribed": "{name} is now unsubscribed from the newsletter.",
+    "error": "The newsletter change did not work. You can do it later in the newsletter itself."
   }
 }

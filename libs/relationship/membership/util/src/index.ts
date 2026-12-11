@@ -15,3 +15,4 @@ export * from './lib/membership-i18n';
 export * from './lib/exit-settlement';
 export * from './lib/exit-settlement-i18n';
 export * from './lib/membership-report.util';
+export * from './lib/membership-newsletter.util';

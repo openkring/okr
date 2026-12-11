@@ -10,8 +10,8 @@ import { doc } from 'firebase/firestore';
 import { ExportFormats, memberTypeMatches, yearMatches } from '@okr/shared-categories';
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
-import { AddressCollection, AddressModel, CategoryListModel, ExportFormat, GroupModel, GroupModelName, MembershipCollection, MembershipModel, OrgModel, OrgModelName, OwnershipCollection, OwnershipModel, PersonModel, PersonModelName } from '@okr/shared-models';
-import { chipMatches, convertDateFormatToString, pickCurrentFavoritePostal, DateFormat, debugListLoaded, fill, generateRandomString, getAvatarInfo, getBirthYear, getCatAbbreviation, getDataRow, getFullName, getSystemQuery, getTodayStr, getYear, hasRole, isAfterDate, isAfterOrEqualDate, isChatOnlyMembership, isMembership, isOngoing, isPerson, nameMatches, warn, chatBlockedAlertMessage, isChatBlockedError, ReportFinding } from '@okr/shared-util-core';
+import { AddressCollection, AddressModel, CategoryListModel, ExportFormat, GroupCollection, GroupModel, GroupModelName, MembershipCollection, MembershipModel, OrgModel, OrgModelName, OwnershipCollection, OwnershipModel, PersonModel, PersonModelName } from '@okr/shared-models';
+import { groupNewsletterKey, chipMatches, convertDateFormatToString, pickCurrentFavoritePostal, DateFormat, debugListLoaded, fill, generateRandomString, getAvatarInfo, getBirthYear, getCatAbbreviation, getDataRow, getFullName, getSystemQuery, getTodayStr, getYear, hasRole, isAfterDate, isAfterOrEqualDate, isChatOnlyMembership, isMembership, isOngoing, isPerson, nameMatches, warn, chatBlockedAlertMessage, isChatBlockedError, ReportFinding } from '@okr/shared-util-core';
 import { confirm, copyToClipboardWithConfirmation, exportCsv, getCcEmailAddresses, getMainEmailAddresses, lazyService, navigateByUrl, showToast, notify } from '@okr/shared-util-angular';
 import { END_FUTURE_DATE_STR } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
@@ -19,8 +19,11 @@ import { EmailAddressesModal, openReport, selectDate } from '@okr/shared-ui';
 import { type ComposedEmail, openBulkEmailFlow, toVersandRecipients } from '@okr/content-pdf-template-feature';
 
 import { OwnershipService } from '@okr/relationship-ownership-data-access';
+import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data-access';
+import { isActiveSubscription } from '@okr/relationship-newsletter-util';
+import { FeatureStore } from '@okr/tenant-feature';
 import { MembershipService } from '@okr/relationship-membership-data-access';
-import { convertFormToNewPerson, convertMemberAndOrgToMembership, convertNewMemberFormToEmailAddress, convertNewMemberFormToMembership, convertNewMemberFormToPhoneAddress, convertNewMemberFormToPostalAddress, convertNewMemberFormToWebAddress, convertToAddressDataRow, convertToClubdeskImportRow, categoryChangeFindings, convertToSrvDataRow, exitYears, getGroupsOfMember, oldJuniorFindings, getRelLogEntry, matchCategoryItem, getSortOrderChanges, sortMembersBySortOrder, MemberContact, MemberNewFormModel, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
+import { newsletterQuestionFor, type MembershipNewsletterEvent, convertFormToNewPerson, convertMemberAndOrgToMembership, convertNewMemberFormToEmailAddress, convertNewMemberFormToMembership, convertNewMemberFormToPhoneAddress, convertNewMemberFormToPostalAddress, convertNewMemberFormToWebAddress, convertToAddressDataRow, convertToClubdeskImportRow, categoryChangeFindings, convertToSrvDataRow, exitYears, getGroupsOfMember, oldJuniorFindings, getRelLogEntry, matchCategoryItem, getSortOrderChanges, sortMembersBySortOrder, MemberContact, MemberNewFormModel, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
 import { AddressService } from '@okr/subject-address-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
 import { PERSON_EDIT_MODAL } from '@okr/subject-person-ui';
@@ -95,6 +98,8 @@ export const _MembershipStore = signalStore(
     personService: inject(PersonService),
     addressService: inject(AddressService),
     ownershipService: inject(OwnershipService),
+    newsletterService: inject(NewsletterSubscriptionService),
+    featureStore: inject(FeatureStore),
     // Lazy: a static import here would drag matrix-js-sdk before the LCP (spec 1.49, F1).
     matrixService: lazyService(inject(Injector), () =>
       import('@okr/chat-data-access').then(m => m.MatrixChatService)),
@@ -661,7 +666,13 @@ export const _MembershipStore = signalStore(
             this.saveAddress(convertNewMemberFormToPostalAddress(newMember, tenantId), avatarKey);
           }
           if (newMember.orgKey.length > 0 && newMember.category.length > 0) {
-            await this.saveMembership(newMember, personKey);
+            const created = await this.saveMembership(newMember, personKey);
+            if (created) {
+              await this.proposeNewsletter({
+                orgKey: newMember.orgKey, orgModelType: GroupModelName, memberKey: personKey ?? '', memberModelType: PersonModelName,
+                memberName1: newMember.firstName, memberName2: newMember.lastName,
+              }, 'add');
+            }
           }
           this.refreshData();
         }
@@ -735,6 +746,7 @@ export const _MembershipStore = signalStore(
                 } catch (err) {
                   console.warn('MembershipStore.edit: Could not invite to group chat:', err);
                 }
+                await this.proposeNewsletter(data, 'add');
               }
             } else { // update existing membership
               store.membershipService.update(data, store.currentUser());
@@ -760,7 +772,8 @@ export const _MembershipStore = signalStore(
           return;
         }
         const sDate = convertDateFormatToString(endDate.substring(0, 10), DateFormat.IsoDate, DateFormat.StoreDate, false);
-        await store.membershipService.endMembershipByDate(membership, sDate, store.currentUser());
+        const ended = await store.membershipService.endMembershipByDate(membership, sDate, store.currentUser());
+        if (ended) await this.proposeNewsletter(membership, 'end');
         // No eager kickFromGroupRoom here: onMembershipDocWritten does the removal server-side
         // and is date-aware (spec 1.34) — kicking from the client would throw a member with a
         // FUTURE exit date out of their rooms months early. The follow-up tasks (treasurer,
@@ -1037,12 +1050,55 @@ export const _MembershipStore = signalStore(
         }
       },
 
+      /**
+       * After a person was added to / removed from a group that offers its own newsletter, asks whether to
+       * (un)subscribe that person too (spec 1.213 §5.5). «Nein» does nothing; a failure shows a toast and never
+       * undoes the membership change. A group-scope subscription ends server-side, so `end` does not ask for it.
+       */
+      async proposeNewsletter(
+        m: Pick<MembershipModel, 'orgKey' | 'orgModelType' | 'memberKey' | 'memberModelType' | 'memberName1' | 'memberName2'>,
+        event: MembershipNewsletterEvent,
+      ): Promise<void> {
+        try {
+          if (m.orgModelType !== GroupModelName || m.memberModelType !== PersonModelName || !m.memberKey) return;
+          const group = store.appStore.getGroup(m.orgKey);
+          const featureOn = store.featureStore.isEnabled()('newsletter');
+          if (!group?.hasNewsletter || !featureOn) return;
+          const newsletter = await store.firestoreService.readModelOnce<GroupModel>(GroupCollection, groupNewsletterKey(m.orgKey));
+          const question = newsletterQuestionFor(group, newsletter, event, featureOn);
+          if (!question) return;
+          const tenantId = store.tenantId();
+          const name = getFullName(m.memberName1, m.memberName2);
+          const key = event === 'add' ? store.i18n.newsletter_subscribe_ask() : store.i18n.newsletter_unsubscribe_ask();
+          const message = fill(key, { name, newsletter: question.newsletterName });
+          if (!await confirm(store.alertController, message, store.i18n.ok(), store.i18n.cancel(), true)) return;
+          try {
+            if (event === 'add') {
+              await store.newsletterService.addSubscribers(tenantId, question.newsletterKey, [m.memberKey]);
+              await showToast(store.toastController, fill(store.i18n.newsletter_subscribed(), { name }));
+            } else {
+              const subs = await firstValueFrom(store.newsletterService.listByGroup(tenantId, question.newsletterKey));
+              const active = subs.find((s) => s.personKey === m.memberKey && isActiveSubscription(s));
+              if (!active) return;
+              await store.newsletterService.leave(tenantId, active.okey);
+              await showToast(store.toastController, fill(store.i18n.newsletter_unsubscribed(), { name }));
+            }
+          } catch (err) {
+            console.error('MembershipStore.proposeNewsletter: newsletter change failed', err);
+            await showToast(store.toastController, store.i18n.newsletter_error());
+          }
+        } catch (err) {
+          console.warn('MembershipStore.proposeNewsletter: skipped', err);
+        }
+      },
+
       async delete(membership?: MembershipModel, readOnly = true): Promise<void> {
         if (!membership || readOnly) return;
         const confirmMessage = store.orgType() === 'group' ? store.i18n.delete_group() : store.i18n.delete_confirm();
         const result = await confirm(store.alertController, confirmMessage, store.i18n.ok(), store.i18n.cancel(), true);
         if (result === true) {
           await store.membershipService.delete(membership);
+          await this.proposeNewsletter(membership, 'end');
           this.refreshData();  
         }
       },

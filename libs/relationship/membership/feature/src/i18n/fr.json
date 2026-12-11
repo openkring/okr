@@ -802,5 +802,12 @@
     "personKey": "clé de la personne",
     "copyPersonKey": "Copier la clé de la personne",
     "personKeyConf": "La clé de la personne a été copiée."
+  },
+  "newsletter": {
+    "subscribeAsk": "Inscrire aussi {name} à la newsletter « {newsletter} » ?",
+    "unsubscribeAsk": "Désinscrire aussi {name} de la newsletter « {newsletter} » ?",
+    "subscribed": "{name} est maintenant inscrit(e) à la newsletter.",
+    "unsubscribed": "{name} est maintenant désinscrit(e) de la newsletter.",
+    "error": "La modification de la newsletter n'a pas fonctionné. Tu peux la faire plus tard dans la newsletter elle-même."
   }
 }

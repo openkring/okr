@@ -90,6 +90,15 @@
     },
     {
       "path": "../../../vcard/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../newsletter/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../newsletter/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../tenant/feature/tsconfig.lib.json"
     }
   ]
 }

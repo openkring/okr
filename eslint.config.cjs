@@ -99,7 +99,9 @@ module.exports = [
             { sourceTag: 'scope:resource', onlyDependOnLibsWithTags: [...SCOPE_BASE('resource'), 'scope:reservation', 'scope:ownership'] },
             // scope:video — «Kontaktieren… → Video-Anruf starten» in the membership list: the launcher service comes in through
             // a DYNAMIC import (lazyService), so the video feature stays out of this chunk's static graph.
-            { sourceTag: 'scope:membership', onlyDependOnLibsWithTags: [...SCOPE_BASE('membership'), 'scope:address', 'scope:chat', 'scope:finance', 'scope:ownership', 'scope:person', 'scope:swisscities', 'scope:vcard', 'scope:video'] },
+            // scope:newsletter + scope:tenant — spec 1.213 §5.5: after a group (un)enrol the store offers the group's newsletter
+            // (NewsletterSubscriptionService; FeatureStore.isEnabled('newsletter')).
+            { sourceTag: 'scope:membership', onlyDependOnLibsWithTags: [...SCOPE_BASE('membership'), 'scope:address', 'scope:chat', 'scope:finance', 'scope:newsletter', 'scope:ownership', 'scope:person', 'scope:swisscities', 'scope:tenant', 'scope:vcard', 'scope:video'] },
             // scope:course — spec 1.132: the «Kurse» chip of a group calendar asks CourseService (data-access only), through a
             // DYNAMIC import (lazyService), so the course libs stay out of this chunk's static graph.
             // scope:user — the calevent store marks an event's activity as seen through SeenService

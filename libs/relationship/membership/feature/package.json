@@ -31,6 +31,9 @@
     "@okr/content-pdf-template-feature": "*",
     "@okr/finance-accounting-feature": "*",
     "@okr/relationship-ownership-data-access": "*",
+    "@okr/relationship-newsletter-data-access": "*",
+    "@okr/relationship-newsletter-util": "*",
+    "@okr/tenant-feature": "*",
     "@okr/subject-person-data-access": "*",
     "@okr/video-feature": "*",
     "@okr/video-util": "*"
