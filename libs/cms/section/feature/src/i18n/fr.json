@@ -2471,6 +2471,7 @@
     "subtitle": "Tous les événements du calendrier choisi sous forme de chronologie.",
     "listLabel": "Frise chronologique",
     "empty": "Ce calendrier ne contient aucun événement.",
+    "entriesEmpty": "Pas encore d'entrées.",
     "vertical": {
       "label": "Afficher verticalement",
       "helper": "Au lieu de l’horizontale (par défaut), les événements sont empilés — adapté aux longues chronologies."

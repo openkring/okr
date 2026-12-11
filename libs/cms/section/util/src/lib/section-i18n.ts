@@ -1189,6 +1189,7 @@ export const SECTION_I18N_KEYS = {
   timeline_subtitle:                        PFX + 'timeline.subtitle',
   timeline_list_label:                      PFX + 'timeline.listLabel',
   timeline_empty:                           PFX + 'timeline.empty',
+  timeline_entries_empty:                   PFX + 'timeline.entriesEmpty',
   timeline_vertical_label:                  PFX + 'timeline.vertical.label',
   timeline_vertical_helper:                 PFX + 'timeline.vertical.helper',
 

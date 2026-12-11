@@ -2471,6 +2471,7 @@
     "subtitle": "Alle Termine des gewählten Kalenders als Chronologie.",
     "listLabel": "Zeitstrahl",
     "empty": "Dieser Kalender enthält keine Termine.",
+    "entriesEmpty": "Noch keine Einträge.",
     "vertical": {
       "label": "Vertikal darstellen",
       "helper": "Statt horizontal (Standard) liegen die Ereignisse untereinander — passend für lange Chronologien."

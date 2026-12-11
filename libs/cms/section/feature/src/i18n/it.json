@@ -2471,6 +2471,7 @@
     "subtitle": "Tutti gli appuntamenti del calendario scelto come cronologia.",
     "listLabel": "Cronologia",
     "empty": "Questo calendario non contiene appuntamenti.",
+    "entriesEmpty": "Ancora nessuna voce.",
     "vertical": {
       "label": "Mostra in verticale",
       "helper": "Invece che in orizzontale (impostazione predefinita), gli eventi sono impilati — adatto a cronologie lunghe."

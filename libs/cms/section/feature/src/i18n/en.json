@@ -2471,6 +2471,7 @@
     "subtitle": "All events of the selected calendar as a chronology.",
     "listLabel": "Timeline",
     "empty": "This calendar contains no events.",
+    "entriesEmpty": "No entries yet.",
     "vertical": {
       "label": "Display vertically",
       "helper": "Instead of horizontally (the default), the events are stacked — suitable for long chronologies."

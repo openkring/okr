@@ -111,3 +111,4 @@ export * from './lib/list-item.validations';
 export * from './lib/section-copy.util';
 export * from './lib/linked-section.util';
 export * from './lib/timeline-layout.util';
+export * from './lib/timeline-view.util';

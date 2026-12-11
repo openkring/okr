@@ -2471,6 +2471,7 @@
     "subtitle": "Todas las citas del calendario elegido como cronología.",
     "listLabel": "Línea de tiempo",
     "empty": "Este calendario no contiene ninguna cita.",
+    "entriesEmpty": "Todavía no hay entradas.",
     "vertical": {
       "label": "Mostrar en vertical",
       "helper": "En lugar de horizontal (predeterminado), los eventos se apilan: adecuado para cronologías largas."
