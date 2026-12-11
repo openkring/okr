@@ -187,6 +187,10 @@ export const newsletterUnsubscribe = onRequest(
         : request.kind === 'keys' ? active.filter((s) => request.keys.has(s.key))
           : active.filter((s) => s.data['groupKey'] === groupKey);
       if (chosen.length === 0) {
+        // the linked newsletter, or a chosen one, already ended (a second click, a stale page): signed off, nothing to write
+        const alreadyEnded = request.kind === 'linked' || (request.kind === 'keys' && all.some((s) =>
+          request.keys.has(s.key) && scope.has(tenantOf(s.data)) && !isActiveSubscription(s.data)));
+        if (alreadyEnded) { show(DONE); return; }
         // «Ausgewählte abbestellen» without a valid choice: nothing ends, the list again
         res.status(200).send(unsubscribePage(brand, await choicesOf(db, active, groupKey), action, NOTHING_CHOSEN));
         return;

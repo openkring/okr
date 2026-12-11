@@ -196,6 +196,30 @@ describe('newsletterUnsubscribe', () => {
       expect(res.body).toContain('name="keys"');
     });
 
+    it('one-click POST whose linked subscription already ended shows DONE and writes nothing', async () => {
+      store['newsletterSubscriptions/s1']['dateOfExit'] = '20261105';
+      const before = snapshot();
+      const res = await call('POST', { p: P, g: G, h: sig() });
+      expect(snapshot()).toBe(before);
+      expect(res.body).toContain('Du bist abgemeldet.');
+      expect(res.body).not.toContain('name="keys"');
+    });
+
+    it('POST «Ausgewählte» for an already ended subscription shows DONE and writes nothing', async () => {
+      store['newsletterSubscriptions/s1']['dateOfExit'] = '20261105';
+      const before = snapshot();
+      const res = await call('POST', { p: P, g: G, h: sig() }, { keys: 's1', action: 'selected' });
+      expect(snapshot()).toBe(before);
+      expect(res.body).toContain('Du bist abgemeldet.');
+      expect(res.body).not.toContain('Wähle mindestens einen Newsletter aus.');
+    });
+
+    it('POST «Ausgewählte» with only a foreign or unknown key still asks for a choice', async () => {
+      store['newsletterSubscriptions/s5'] = { personKey: 'p2', groupKey: 'nl5', tenants: [T], dateOfEntry: '20261101', dateOfExit: '20261105', isArchived: false };
+      const res = await call('POST', { p: P, g: G, h: sig() }, { keys: 's5,nope', action: 'selected' });
+      expect(res.body).toContain('Wähle mindestens einen Newsletter aus.');
+    });
+
     it('POST without a body ends only the linked newsletter (RFC 8058)', async () => {
       for (const body of [undefined, { 'List-Unsubscribe': 'One-Click' }]) {
         store['newsletterSubscriptions/s1']['dateOfExit'] = '';
