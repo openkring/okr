@@ -9,10 +9,15 @@ import { ENV, STORAGE } from '@okr/shared-config';
 import { THUMBNAIL_SIZE } from '@okr/shared-constants';
 import { APP_STORE_MIN, FirestoreService } from '@okr/shared-data-access';
 import { AvatarCollection, AvatarModel } from '@okr/shared-models';
-import { addImgixParams, getImgixUrl, isImage, warn } from '@okr/shared-util-core';
+import { addImgixParams, getImgixUrl, hasRole, isImage, isOperator, warn } from '@okr/shared-util-core';
 
-import { avatarDocId, avatarStorageDir, getAvatarChoices, newAvatarModel, readAsFile } from '@okr/avatar-util';
+import {
+  AvatarSubjectType, AvatarWriteContext, avatarDocId, avatarStorageDir, avatarWriteTarget, getAvatarChoices,
+  newAvatarModel, readAsFile, sharedAvatarDocId,
+} from '@okr/avatar-util';
 import { UploadService } from './upload.service';
+
+const AVATAR_SUBJECT_TYPES = ['person', 'org', 'location', 'group', 'responsibility', 'resource'];
 
 export interface UserPhoto {
   filepath: string;
@@ -29,6 +34,8 @@ export class AvatarService {
   // through resolveStoragePath(), which prefers the tenant-scoped entry.
   // Using signal to ensure reactivity and real-time updates from Firestore
   private storagePathCache = signal(new Map<string, string | null>());
+  // false until the avatars stream emitted once: an empty cache before that does not mean "no shared doc"
+  private readonly streamEmitted = signal(false);
 
   private readonly platform = inject(Platform);
   private readonly firestoreService = inject(FirestoreService);
@@ -59,12 +66,13 @@ export class AvatarService {
           : of([] as AvatarModel[])
         )
       ),
-      { initialValue: [], injector: this.injector }
+      { initialValue: undefined, injector: this.injector }
     );
 
     // Use effect to reactively update cache when avatars change
     effect(() => {
-      const avatarList = avatars();      
+      const avatarList = avatars();
+      if (avatarList === undefined) return; // the stream has not emitted yet
       const newCache = new Map<string, string | null>();
       for (const avatar of avatarList) {
         newCache.set(avatar.okey, avatar.storagePath || null);
@@ -76,6 +84,7 @@ export class AvatarService {
       }
       
       this.storagePathCache.set(newCache);
+      this.streamEmitted.set(true);
     });
   }
 
@@ -117,10 +126,67 @@ export class AvatarService {
     const downloadUrl = await this.uploadService.uploadFile(file, avatar.storagePath, '@avatar/data-access.document.upload.avatar.title')
 
     if (downloadUrl) {
-      await this.updateOrCreate(avatar);
+      await this.writeAvatar(`${modelName}.${key}`, avatar.storagePath);
       // Cache automatically updates via searchData subscription
     }
     return downloadUrl;
+  }
+
+  /**
+   * The facts avatarWriteTarget needs about the caller, the subject and the cached avatar docs.
+   * @param modelType the subject's model type
+   * @param okey the subject's key
+   */
+  private writeContext(modelType: AvatarSubjectType, okey: string): AvatarWriteContext {
+    const user = this.appStore.currentUser();
+    const person = modelType === 'person' ? this.appStore.allPersons().find(p => p.okey === okey) : undefined;
+    return {
+      tenantId: this.appStore.tenantId(),
+      callerPersonKey: this.appStore.currentPerson()?.okey ?? '',
+      isPrivileged: hasRole('privileged', user),
+      isMemberAdmin: hasRole('memberAdmin', user),
+      isOperator: isOperator(user),
+      personTenants: person?.tenants,
+      sharedExists: this.streamEmitted() ? this.storagePathCache().has(sharedAvatarDocId(modelType, okey)) : 'unknown',
+    };
+  }
+
+  /**
+   * Stores a storagePath as the avatar of the subject `<modelType>.<okey>`: the shared portrait or this
+   * tenant's override, as avatarWriteTarget decides. A key with an unknown model type keeps the tenant doc.
+   * @returns the avatar doc id, or undefined when nothing was written
+   */
+  private async writeAvatar(key: string, storagePath: string): Promise<string | undefined> {
+    const tenantId = this.appStore.tenantId();
+    const dot = key.indexOf('.');
+    const modelType = key.slice(0, dot);
+    const okey = key.slice(dot + 1);
+    if (dot < 0 || !AVATAR_SUBJECT_TYPES.includes(modelType)) {
+      // not an avatar subject: tenant doc as before
+      const docId = avatarDocId(tenantId, key);
+      return this.storagePathCache().has(docId)
+        ? await this.firestoreService.updateFields(AvatarCollection, docId, { storagePath })
+        : await this.updateOrCreate({ okey: docId, tenants: [tenantId], storagePath, isArchived: false });
+    }
+    const subject = modelType as AvatarSubjectType;
+    const target = avatarWriteTarget(subject, okey, this.writeContext(subject, okey));
+    if (target.mode === 'updateShared') {
+      // only the path: tenants of the shared doc are maintained by the server mirror
+      return await this.firestoreService.updateFields(AvatarCollection, target.okey, { storagePath });
+    }
+    const model: AvatarModel = { okey: target.okey, tenants: target.tenants, storagePath, isArchived: false };
+    if (target.mode === 'override') return await this.updateOrCreate(model);
+    // createShared: FirestoreService.updateModel reports a denied write by returning undefined (it throws only
+    // in tests/mocks), so both count. The error toast is suppressed because the override below is the recovery.
+    let saved: string | undefined;
+    try {
+      saved = await this.firestoreService.updateModel<AvatarModel>(AvatarCollection, model, true, undefined, undefined, undefined, true);
+    } catch (ex) {
+      if ((ex as { code?: string }).code !== 'permission-denied') throw ex;
+    }
+    if (saved !== undefined) return saved;
+    // the rules refused the shared create (e.g. an org the caller may not create): keep it as this tenant's override
+    return await this.updateOrCreate({ ...model, okey: avatarDocId(tenantId, key), tenants: [tenantId] });
   }
 
   /**
@@ -147,10 +213,7 @@ export class AvatarService {
    * @returns true if the avatar was changed
    */
   public async selectAvatar(key: string, storagePath: string): Promise<boolean> {
-    const okey = avatarDocId(this.env.tenantId, key);
-    const saved = this.storagePathCache().has(okey)
-      ? await this.firestoreService.updateFields(AvatarCollection, okey, { storagePath })
-      : await this.updateOrCreate({ okey, tenants: [this.env.tenantId], storagePath, isArchived: false });
+    const saved = await this.writeAvatar(key, storagePath);
     return saved !== undefined;
   }
 
