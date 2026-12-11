@@ -5,6 +5,9 @@
  * tenant's org (`parentModelType: 'org'`, `parentKey` = `tenants[0]`). Each such tenant needs the `newsletter` feature
  * block: stored in `enabledFeatures` and, because the block is `beta`, listed in `allowTenants` of its `feature-rollout`
  * doc (otherwise `effectiveFeatures` keeps it off and the website sign-up is refused).
+ *
+ * Every newsletter group also gets `adminKeys = adminKeys ∪ admins[].key` (empty keys dropped, sorted): legacy documents
+ * carry only `admins[]`, while the Firestore rules and `canManageNewsletter` read `adminKeys`.
  */
 
 export const NEWSLETTER_BLOCK_ID = 'newsletter';
@@ -16,6 +19,8 @@ export interface GroupInput {
   name?: string;
   tenants?: string[];
   newsletterScope?: string;
+  admins?: { key?: string }[];
+  adminKeys?: string[];
 }
 
 export interface AppConfigInput {
@@ -39,6 +44,7 @@ export type MigrationChange =
   | { type: 'group'; groupKey: string; groupName: string; tenantId: string; patch: GroupPatch }
   | { type: 'enable-block'; tenantId: string }
   | { type: 'rollout-allow'; tenantIds: string[]; createDoc: boolean }
+  | { type: 'admin-keys'; groupKey: string; adminKeys: string[] }
   | { type: 'warn'; message: string };
 
 export interface MigrationInput {
@@ -60,20 +66,7 @@ export function planNewsletterMigration(input: MigrationInput): MigrationChange[
     // Tenants come from EVERY newsletter group, scoped or not: a half-applied run (groups stamped, block not
     // enabled) must still be repairable by running again.
     if (tenantId && !tenants.includes(tenantId)) tenants.push(tenantId);
-    if (g.newsletterScope) continue;
-    if (!tenantId) {
-      out.push({ type: 'warn', message: `group ${g.okey} has no tenant, skipped` });
-      continue;
-    }
-    const parentName = input.orgNames[tenantId];
-    if (parentName === undefined) {
-      out.push({ type: 'warn', message: `group ${g.okey}: org '${tenantId}' not found, skipped` });
-      continue;
-    }
-    out.push({
-      type: 'group', groupKey: g.okey, groupName: g.name ?? '', tenantId,
-      patch: { parentModelType: 'org', parentKey: tenantId, parentName, newsletterScope: NEWSLETTER_SCOPE_PUBLIC },
-    });
+    out.push(...planGroupScope(g, tenantId, input.orgNames), ...planAdminKeys(g));
   }
 
   for (const tenantId of tenants) {
@@ -93,6 +86,35 @@ export function planNewsletterMigration(input: MigrationInput): MigrationChange[
   return out;
 }
 
+/** The scope patch of one newsletter group: none when it has a scope already; a warning when it cannot be placed. */
+function planGroupScope(g: GroupInput, tenantId: string | undefined, orgNames: Record<string, string>): MigrationChange[] {
+  if (g.newsletterScope) return [];
+  if (!tenantId) return [{ type: 'warn', message: `group ${g.okey} has no tenant, skipped` }];
+  const parentName = orgNames[tenantId];
+  if (parentName === undefined) return [{ type: 'warn', message: `group ${g.okey}: org '${tenantId}' not found, skipped` }];
+  return [{
+    type: 'group', groupKey: g.okey, groupName: g.name ?? '', tenantId,
+    patch: { parentModelType: 'org', parentKey: tenantId, parentName, newsletterScope: NEWSLETTER_SCOPE_PUBLIC },
+  }];
+}
+
+const sortedUnique = (keys: string[]): string[] => [...new Set(keys)].sort();
+
+/** `adminKeys ∪ admins[].key` when it differs from the stored `adminKeys`; a warning for keys without any `admins[]`. */
+function planAdminKeys(g: GroupInput): MigrationChange[] {
+  const fromAdmins = (g.admins ?? []).map(a => a?.key ?? '');
+  const wanted = sortedUnique([...(g.adminKeys ?? []), ...fromAdmins].filter(k => k !== ''));
+  const stored = sortedUnique(g.adminKeys ?? []);
+  const out: MigrationChange[] = [];
+  if (wanted.join('|') !== stored.join('|') || (g.adminKeys ?? []).length !== stored.length) {
+    out.push({ type: 'admin-keys', groupKey: g.okey, adminKeys: wanted });
+  }
+  if ((g.adminKeys ?? []).length > 0 && fromAdmins.length === 0) {
+    out.push({ type: 'warn', message: `groups/${g.okey}: adminKeys set but admins[] empty, left as is` });
+  }
+  return out;
+}
+
 /** One printable line per change. Never names a person: a group name is the newsletter's, not a person's. */
 export function describeChange(c: MigrationChange): string {
   switch (c.type) {
@@ -102,6 +124,8 @@ export function describeChange(c: MigrationChange): string {
       return `app-config/${c.tenantId}: enabledFeatures += '${NEWSLETTER_BLOCK_ID}' (+ menu row, via applySelection)`;
     case 'rollout-allow':
       return `feature-rollout/${NEWSLETTER_BLOCK_ID}: ${c.createDoc ? 'CREATE (availability beta) with ' : ''}allowTenants += [${c.tenantIds.join(', ')}]`;
+    case 'admin-keys':
+      return `groups/${c.groupKey}: adminKeys = [${c.adminKeys.join(', ')}] (from admins[])`;
     case 'warn':
       return `WARN ${c.message}`;
   }

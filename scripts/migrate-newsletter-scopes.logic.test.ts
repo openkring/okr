@@ -76,3 +76,42 @@ test('recovers a half-applied run: groups already scoped, block missing and tena
     { type: 'rollout-allow', tenantIds: ['la21staefa'], createDoc: false },
   ]);
 });
+
+const scoped = (over: Record<string, unknown>) => base({
+  groups: [{ okey: 'g1', kind: 'newsletter', tenants: ['la21staefa'], newsletterScope: 'public', ...over }],
+  apps: [{ id: 'la21staefa', enabledFeatures: ['newsletter'] }],
+  rollout: { allowTenants: ['la21staefa'] },
+});
+
+test('backfills adminKeys from admins[] (legacy newsletter, empty keys dropped, sorted)', () => {
+  const plan = planNewsletterMigration(scoped({ admins: [{ key: 'p2' }, { key: '' }, { key: 'p1' }, {}] }));
+  assert.deepEqual(plan, [{ type: 'admin-keys', groupKey: 'g1', adminKeys: ['p1', 'p2'] }]);
+  assert.ok(describeChange(plan[0]).includes('adminKeys'));
+  assert.ok(!describeChange(plan[0]).includes('\n'));
+});
+
+test('adminKeys keeps a stored key and adds the missing ones from admins[]', () => {
+  const plan = planNewsletterMigration(scoped({ admins: [{ key: 'p1' }], adminKeys: ['p3'] }));
+  assert.deepEqual(plan, [{ type: 'admin-keys', groupKey: 'g1', adminKeys: ['p1', 'p3'] }]);
+});
+
+test('matching adminKeys: nothing to do, and a second run is idempotent', () => {
+  assert.deepEqual(planNewsletterMigration(scoped({ admins: [{ key: 'p1' }, { key: 'p2' }], adminKeys: ['p2', 'p1'] })), []);
+  const [first] = planNewsletterMigration(scoped({ admins: [{ key: 'p1' }] }));
+  assert.equal(first.type, 'admin-keys');
+  const adminKeys = first.type === 'admin-keys' ? first.adminKeys : [];
+  assert.deepEqual(planNewsletterMigration(scoped({ admins: [{ key: 'p1' }], adminKeys })), []);
+});
+
+test('an unscoped legacy newsletter gets both the group patch and the adminKeys backfill', () => {
+  const plan = planNewsletterMigration(base({
+    groups: [{ okey: 'g1', kind: 'newsletter', name: 'Rundbrief', tenants: ['la21staefa'], admins: [{ key: 'p1' }] }],
+  }));
+  assert.deepEqual(plan.filter(c => c.type === 'admin-keys'), [{ type: 'admin-keys', groupKey: 'g1', adminKeys: ['p1'] }]);
+  assert.equal(plan.filter(c => c.type === 'group').length, 1);
+});
+
+test('warns about adminKeys without admins[], and leaves them', () => {
+  const plan = planNewsletterMigration(scoped({ adminKeys: ['p1'] }));
+  assert.deepEqual(plan.map(c => c.type), ['warn']);
+});

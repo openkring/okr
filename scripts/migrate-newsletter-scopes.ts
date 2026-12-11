@@ -5,10 +5,12 @@
  * `newsletter` block through the feature picker's own path (`applySelection` -> `planEnableBlock`: `enabledFeatures`, the
  * menu row, the feature event), and — the block is `beta` — is added to `allowTenants` of `feature-rollout/newsletter`
  * (the doc is created with availability `beta` when missing). Without that the block stays off and the website sign-up
- * is refused.
+ * is refused. Every newsletter group also gets `adminKeys = adminKeys ∪ admins[].key` (legacy documents carry only
+ * `admins[]`; the rules and the manager rule read `adminKeys`).
  *
  *   (default)   dry run, READ ONLY: one line per change.
- *   --write     applies: rollout doc first (applySelection reads it), then the block per tenant, the groups LAST.
+ *   --write     applies: rollout doc first (applySelection reads it), then the block per tenant, the groups (scope and
+ *               adminKeys) LAST.
  *
  * Idempotent: a second run finds nothing to do. NOT TO BE RUN with --write without the owner's go-ahead.
  * Prints keys, tenant ids, org and newsletter names only — never persons.
@@ -100,9 +102,13 @@ async function main(): Promise<void> {
   // 3. the groups LAST, and only when every block is on: a re-run then still sees unscoped groups and any tenant
   // lacking the block (the tenant set is derived from all newsletter groups).
   for (const c of plan) {
-    if (c.type !== 'group') continue;
-    await db.collection(GroupCollection).doc(c.groupKey).update({ ...c.patch });
-    console.log(`written groups/${c.groupKey}`);
+    if (c.type === 'group') {
+      await db.collection(GroupCollection).doc(c.groupKey).update({ ...c.patch });
+      console.log(`written groups/${c.groupKey}`);
+    } else if (c.type === 'admin-keys') {
+      await db.collection(GroupCollection).doc(c.groupKey).update({ adminKeys: c.adminKeys });
+      console.log(`written groups/${c.groupKey} adminKeys`);
+    }
   }
 }
 
