@@ -48,15 +48,10 @@ if (process.argv.includes('--avatars-only')) {
     .where('seedBatch', '==', SEED_BATCH)
     .limit(100)
     .get();
-  const entries = existingPersons.docs.map((doc, i) => ({
-    id: avatarDoc('person', doc.id, 'okr', doc.data().tenants).id,
-    data: {
-      storagePath: `avatars/demo-${i}.jpg`,
-      isArchived: false,
-      tenants: avatarDoc('person', doc.id, 'okr', doc.data().tenants).tenants,
-      seedBatch: SEED_BATCH,
-    },
-  }));
+  const entries = existingPersons.docs.map((doc, i) => {
+    const av = avatarDoc('person', doc.id, 'okr', doc.data().tenants);
+    return { id: av.id, data: { storagePath: `avatars/demo-${i}.jpg`, isArchived: false, tenants: av.tenants, seedBatch: SEED_BATCH } };
+  });
   const prepared = prepareWithIds('avatars', entries);
   console.log(`${DRY_RUN ? '[dry-run] ' : ''}Re-seeding avatars only, for ${prepared.length} already-seeded persons`);
   await writeAll('avatars', prepared);
@@ -222,15 +217,10 @@ const addressesPrep = prepare('addresses', addressesData);
 // (getAvatarKey(modelType, key) => `${modelType}.${key}`, libs/shared/util-core/src/lib/icon.util.ts;
 // read path: readModel<AvatarModel>(AvatarCollection, `${PersonModelName}.${personKey}`) in
 // libs/shared/ui/src/lib/avatar-user.ts) — an auto-generated id would never be found.
-const avatarsEntries = personsPrep.slice(0, 100).map((p, i) => ({
-  id: avatarDoc('person', p.ref.id, 'okr').id,
-  data: {
-    storagePath: `avatars/demo-${i}.jpg`,
-    isArchived: false,
-    tenants: avatarDoc('person', p.ref.id, 'okr').tenants,
-    seedBatch: SEED_BATCH,
-  },
-}));
+const avatarsEntries = personsPrep.slice(0, 100).map((p, i) => {
+  const av = avatarDoc('person', p.ref.id, 'okr');
+  return { id: av.id, data: { storagePath: `avatars/demo-${i}.jpg`, isArchived: false, tenants: av.tenants, seedBatch: SEED_BATCH } };
+});
 const avatarsPrep = prepareWithIds('avatars', avatarsEntries);
 
 // orgs (20)

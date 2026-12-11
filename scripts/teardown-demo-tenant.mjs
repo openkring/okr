@@ -8,7 +8,10 @@
  *  1. Tenant lock — refuses to run unless the first argument is exactly `okr`.
  *  2. Marker required — the seedBatch marker is a mandatory second argument. No default,
  *     no "delete everything" path.
- *  3. `--dry-run` prints intended delete counts without deleting anything.
+ *  3. Storage objects are NEVER deleted (only Firestore docs). For the `avatars` collection the
+ *     script reports which objects the batch's docs reference and which of those are also
+ *     referenced by an avatars doc outside the batch (spec M6).
+ *  4. `--dry-run` prints intended delete counts without deleting anything.
  *
  * Usage:
  *   node scripts/teardown-demo-tenant.mjs okr perf-demo-2026-08-28 --dry-run
@@ -19,7 +22,6 @@
 
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { getStorage } from 'firebase-admin/storage';
 
 const TENANT = process.argv[2];
 if (TENANT !== 'okr') {
@@ -50,7 +52,7 @@ if (onlyIdx !== -1 && (!ONLY || ONLY.startsWith('--'))) {
   process.exit(1);
 }
 
-if (!getApps().length) initializeApp({ projectId: 'bkaiser-org', storageBucket: 'bkaiser-org.appspot.com' });
+if (!getApps().length) initializeApp({ projectId: 'bkaiser-org' });
 const db = getFirestore();
 
 const COLLECTIONS = [
@@ -110,15 +112,11 @@ if (ONLY && !COLLECTIONS.includes(ONLY)) {
 }
 for (const collectionName of targets) {
   if (collectionName === 'avatars') {
+    // Report only — Storage objects are never deleted (spec M6: skip guard, not deletion).
     const plan = await planAvatarStorage();
-    console.log(`${DRY_RUN ? '[dry-run] ' : ''}avatars storage: ${plan.del.length} object(s) only referenced by the batch, ${plan.keep.length} kept (referenced outside the batch)`);
-    if (DRY_RUN) {
-      for (const p of plan.del) console.log(`[dry-run]   would delete object ${p}`);
-      for (const p of plan.keep) console.log(`[dry-run]   keeps object ${p}`);
-    } else if (plan.del.length) {
-      const bucket = getStorage().bucket();
-      for (const p of plan.del) await bucket.file(p).delete({ ignoreNotFound: true });
-    }
+    console.log(`${DRY_RUN ? '[dry-run] ' : ''}avatars storage (NOT deleted): ${plan.del.length} object(s) referenced only by the batch, ${plan.keep.length} also referenced outside the batch`);
+    for (const p of plan.del) console.log(`  referenced only by the batch: ${p}`);
+    for (const p of plan.keep) console.log(`  referenced outside the batch: ${p}`);
   }
   const count = await deleteByMarker(collectionName);
   console.log(`${DRY_RUN ? '[dry-run] would delete' : 'deleted'} ${collectionName}: ${count}`);
