@@ -163,30 +163,88 @@ service cloud.firestore {
     function canReadVault(data) {
       return ownsParent(data) || ((isPrivileged() || hasRole('memberAdmin')) && belongsToTenant(data));
     }
-    // ── avatars (privacy 1.19, D-P4-10) ─────────────────────────────────────────
-    // A person's avatar is a picture OF that person; the avatar doc id is the prefixed
-    // key `person.<personKey>` (newAvatarModel). Until 2026-08-01 any member of the
-    // tenant could create or replace it, i.e. upload a portrait of someone else as that
-    // person's picture — precisely the case the photo declaration (`usageImages`) is
-    // about. Person avatars are therefore owner-or-memberAdmin; every other avatar
-    // (org, resource, section, …) stays ordinary tenant content, written by whoever
-    // maintains that record. This is a write gate only: it does NOT make `usageImages`
-    // enforceable — the bytes are served unsigned from the imgix CDN.
-    // The doc id is tenant-scoped (`p13.person.kaiser`, this tenant's own picture) or bare
-    // (`person.kaiser`, the shared default every tenant falls back to) — both shapes count.
-    function isPersonAvatar(id) {
-      return id.matches('^([^.]+[.])?person[.].*');
+    // ── avatars by id shape (privacy 1.19 D-P4-10; spec 2026-12-11-avatar-tenancy §3.1, §5) ──
+    // A doc id is either bare `<type>.<okey>` (the shared picture) or `<tid>.<type>.<okey>` (tenant
+    // `tid`'s own picture). Tenant ids never contain '.' and never equal a type name, but okeys MAY contain
+    // '.' (`person.a.b` → okey `a.b`), so only the leading segments are parsed: the first segment is a type
+    // → bare; else the first segment is the tenant id and the second the type. Unknown types (a key the app
+    // does not treat as an avatar subject) are tenant docs like any other.
+    // A person's portrait is a picture OF that person (`usageImages`): writes are owner, privileged or
+    // memberAdmin. This is a write gate only — the bytes are served unsigned from the imgix CDN.
+    function avatarTypes() {
+      return ['person', 'org', 'location', 'group', 'responsibility', 'resource'];
     }
-    // A responsibility portrait (`<tenant>.responsibility.<okey>`) replaces the office holder's photo on
-    // the public website, so it takes the same gate as /responsibilities itself: privileged only.
-    function isResponsibilityAvatar(id) {
-      return id.matches('^([^.]+[.])?responsibility[.].*');
+    function isSharedAvatar(id) {
+      return id.matches('^[^.]+[.].+') && id.split('[.]')[0] in avatarTypes();
     }
-    function canWriteAvatar(id) {
-      return isResponsibilityAvatar(id) ? isPrivileged()
-             : (!isPersonAvatar(id)
-                || id.matches('^([^.]+[.])?person[.]' + callerPersonKey() + '$')
-                || isPrivileged() || hasRole('memberAdmin'));
+    // The tenant id of a `<tid>.<type>.<okey>` doc; '' for a bare id (and for a malformed one).
+    function avatarTenantPrefix(id) {
+      return !isSharedAvatar(id) && id.matches('^[^.]+[.][^.]+[.].+') ? id.split('[.]')[0] : '';
+    }
+    function avatarType(id) {
+      return isSharedAvatar(id) ? id.split('[.]')[0]
+             : (avatarTenantPrefix(id) != '' ? id.split('[.]')[1] : '');
+    }
+    // The okey: everything after the type segment, dots included.
+    function avatarOkey(id) {
+      return isSharedAvatar(id) ? id.replace('^[^.]+[.]', '') : id.replace('^[^.]+[.][^.]+[.]', '');
+    }
+    // The subject itself, privileged or memberAdmin (pk = callerPersonKey(), '' when unknown).
+    function avatarPersonWriter(okey, pk) {
+      return (pk != '' && okey == pk) || isPrivileged() || hasRole('memberAdmin');
+    }
+    // Bare docs. `allow create` runs only when the doc does not exist: a setDoc over an existing doc is an
+    // update and is decided by avatarSharedUpdateOk. person.<okey>: tenants is one caller tenant (the server
+    // mirror sets the person's tenants), and a caller who is not the subject must share a tenant with the
+    // person. org/location: the `system` default, privileged only. group/responsibility/resource: no bare doc.
+    function avatarSharedCreateOk(id) {
+      let ts = callerTenants();
+      let okey = avatarOkey(id);
+      let pk = callerPersonKey();
+      let d = request.resource.data;
+      return avatarType(id) == 'person'
+             ? avatarPersonWriter(okey, pk)
+               && d.tenants.size() == 1 && d.tenants.hasOnly(ts)
+               && ((pk != '' && okey == pk)
+                   || get(/databases/$(database)/documents/persons/$(okey)).data.tenants.hasAny(ts))
+             : avatarType(id) in ['org', 'location'] && isPrivileged() && d.tenants == ['system'];
+    }
+    // person.<okey>: only storagePath/isArchived change (tenants belong to the server mirror), and the doc
+    // (= the person) carries a caller tenant. Every other bare doc is curated by the operator.
+    function avatarSharedUpdateOk(id) {
+      let ts = callerTenants();
+      return avatarType(id) == 'person'
+             ? avatarPersonWriter(avatarOkey(id), callerPersonKey())
+               && resource.data.tenants.hasAny(ts)
+               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['storagePath', 'isArchived'])
+             : isOperator();
+    }
+    function avatarSharedDeleteOk(id) {
+      let ts = callerTenants();
+      return avatarType(id) == 'person'
+             ? isPrivileged() && resource.data.tenants.hasAny(ts)
+             : isOperator();
+    }
+    // `<tid>.<type>.<okey>`: the prefix is the truth — it must be a caller tenant; person needs the subject,
+    // privileged or memberAdmin, responsibility (replaces the office holder's photo on the website) privileged,
+    // everything else any member of the tenant.
+    function avatarTenantRoleOk(id) {
+      let ty = avatarType(id);
+      return ty == 'person' ? avatarPersonWriter(avatarOkey(id), callerPersonKey())
+             : (ty == 'responsibility' ? isPrivileged() : true);
+    }
+    // A write leaves `tenants == [tid]`. An update that does not touch `tenants` is also accepted when the
+    // stored doc carries tid (legacy multi-tenant overrides until migration M3; an old client's updateFields).
+    function avatarTenantWriteOk(id) {
+      let t = avatarTenantPrefix(id);
+      return t != '' && t in callerTenants() && avatarTenantRoleOk(id)
+             && (request.resource.data.tenants == [t]
+                 || (resource != null && resource.data.tenants.hasAny([t])
+                     && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tenants'])));
+    }
+    function avatarTenantDeleteOk(id) {
+      let t = avatarTenantPrefix(id);
+      return t != '' && t in callerTenants() && avatarTenantRoleOk(id);
     }
     // A document belongs to the caller's tenant when their tenant is listed on the
     // document, or when the document is shared via the 'system' tenant.
@@ -1091,21 +1149,17 @@ service cloud.firestore {
                      && (isAdmin() || !isProspectAddress(resource.data))
                      && (!isGuardedChannel(resource.data) || canWriteSensitive(resource.data));
     }
-    // Person avatars follow the person, not the uploading tenant. Persons are shared
-    // across tenants (persons/kaiser lives in 6) but newAvatarModel stamps the avatar
-    // doc with the single tenant that uploaded it, so every OTHER tenant hit "Missing
-    // or insufficient permissions" on avatars/person.<key> — read and re-upload alike.
-    // The doc carries only a storagePath and the bytes are served unsigned from imgix,
-    // so cross-tenant access leaks nothing; canWriteAvatar still limits writes to the
-    // subject, privileged or memberAdmin. Non-person avatars (org, resource, section, …)
-    // stay ordinary tenant content.
     // Read is NOT id-conditional: AvatarService streams the whole collection
-    // (tenants array-contains <tenant>, person + org + resource docs mixed), and a rule
-    // whose outcome depends on {id} is not provable for a list query — Firestore denied
-    // the whole stream, so every avatar in every app fell back to the default icon.
-    // A plain `userExists()` read is the same exposure the person case already accepted:
-    // the doc carries only a storagePath and the bytes are served unsigned from imgix.
-    match /avatars/{id}            { allow read: if userExists(); allow create, update: if (isPersonAvatar(id) ? userExists() : tenantCreateOrDetach()) && canWriteAvatar(id); allow delete: if (isPersonAvatar(id) ? userExists() : tenantDelete()) && canWriteAvatar(id); }
+    // (tenants array-contains-any [<tenant>, 'system'], person + org + resource docs mixed), and a rule
+    // whose outcome depends on {id} is not provable for a list query — Firestore denied the whole stream,
+    // so every avatar in every app fell back to the default icon. The doc carries only a storagePath and
+    // the bytes are served unsigned from imgix. Writes are decided by id shape (helpers above).
+    match /avatars/{id} {
+      allow read: if userExists();
+      allow create: if isSharedAvatar(id) ? avatarSharedCreateOk(id) : avatarTenantWriteOk(id);
+      allow update: if isSharedAvatar(id) ? avatarSharedUpdateOk(id) : avatarTenantWriteOk(id);
+      allow delete: if isSharedAvatar(id) ? avatarSharedDeleteOk(id) : avatarTenantDeleteOk(id);
+    }
     // Bootseinteilung target counts — document id IS the tenantId (like app-config).
     match /boat-targets/{id}       { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
     match /calendars/{id}          { allow read: if tenantRead(); allow create, update: if tenantCreateOrDetach(); allow delete: if tenantDelete(); }
