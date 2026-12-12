@@ -140,7 +140,7 @@ describe('mapSection tiles, source folders (bka-website-cms §5.4)', () => {
   const section: SectionDoc = { type: 'tiles', name: 'themen', properties: { source: 'folders', linkLabel: 'Ansehen', items: [{ title: 'ignored', tone: 'primary' }] } };
 
   it('tiles source folders maps the folder tiles and ignores items', () => {
-    const r = mapSection('sec1', section, new Map(), sanitize, 'de', undefined, [], undefined, [folderTile as never]) as Record<string, unknown>;
+    const r = mapSection('sec1', section, new Map(), sanitize, 'de', undefined, [], undefined, undefined, [folderTile as never]) as Record<string, unknown>;
     expect(r['variant']).toBe('image');
     const items = r['items'] as { title: string; linkLabel: string }[];
     expect(items.map((i) => [i.title, i.linkLabel])).toEqual([['Natur', 'Ansehen']]);
