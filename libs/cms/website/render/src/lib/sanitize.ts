@@ -23,7 +23,8 @@ export const ARTICLE_SANITIZE_OPTIONS = {
     td: ['colspan', 'rowspan'],
     th: ['colspan', 'rowspan'],
   },
-  allowedSchemes: ['https', 'mailto'],
+  // tel: the link checks (safeSiteUrl / safeAppUrl) accept phone links, so the sanitizer keeps them too
+  allowedSchemes: ['https', 'mailto', 'tel'],
   allowedSchemesByTag: { img: ['https', 'data'] },
   allowProtocolRelative: false,
   // Force rel=noopener noreferrer on any target=_blank link (reverse-tabnabbing).

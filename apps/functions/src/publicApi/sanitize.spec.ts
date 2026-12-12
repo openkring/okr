@@ -29,6 +29,11 @@ describe('getHtmlSanitizer', () => {
     expect(s('<a href="mailto:a@b.ch">x</a>')).toContain('mailto:a@b.ch');
   });
 
+  it('keeps tel: hrefs', async () => {
+    const s = await getHtmlSanitizer();
+    expect(s('<a href="tel:+41441234567">x</a>')).toContain('href="tel:+41441234567"');
+  });
+
   it('keeps safe rich-text tags', async () => {
     const s = await getHtmlSanitizer();
     const html = '<h2>T</h2><p><strong>b</strong> <em>i</em></p><ul><li>x</li></ul><blockquote>q</blockquote>';

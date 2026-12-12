@@ -157,6 +157,12 @@ describe('renderSite', () => {
     expect(de).not.toContain('<script>1');
   });
 
+  it('keeps https, mailto and tel links and drops javascript ones', () => {
+    expect(sanitize('<a href="tel:+41441234567">t</a>')).toContain('href="tel:+41441234567"');
+    expect(sanitize('<a href="mailto:a@b.ch">m</a>')).toContain('href="mailto:a@b.ch"');
+    expect(sanitize('<a href="javascript:alert(1)">j</a>')).not.toContain('javascript:');
+  });
+
   it('escapes plain text', () => {
     const i = input();
     (i.site.nav[0] as WebsiteNode).label = '<b>Vorstand</b>';
