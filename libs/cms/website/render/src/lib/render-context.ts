@@ -110,7 +110,11 @@ export interface FolderPageLink {
   url: string;
 }
 
-/** What a theme page (pages/<themePage>.hbs, manifest.folderGalleries) gets on top of the TemplateContext. */
+/**
+ * What a theme page (pages/<themePage>.hbs, manifest.folderGalleries) gets on top of the TemplateContext.
+ * `count` is also a template helper, which wins over the field: write `{{theme.count}}` and, inside
+ * `{{#each galleries}}`, `{{this.count}}` — a bare `{{count}}` silently renders 0.
+ */
 export interface ThemePageExtra {
   theme: { slug: string; title: string; lede: string; count: number };
   /** cover: imgix url; url: '/<galleryPath>/<slug>' */
@@ -129,7 +133,10 @@ export interface GalleryPageImage {
   credit: string;
 }
 
-/** What a gallery page (pages/<galleryPage>.hbs) gets on top of the TemplateContext. */
+/**
+ * What a gallery page (pages/<galleryPage>.hbs) gets on top of the TemplateContext.
+ * Write `{{gallery.count}}`, never a bare `{{count}}` (the `count` helper wins and renders 0).
+ */
 export interface GalleryPageExtra {
   gallery: { slug: string; title: string; lede: string; count: number; images: GalleryPageImage[] };
   /** absent for a gallery without theme */

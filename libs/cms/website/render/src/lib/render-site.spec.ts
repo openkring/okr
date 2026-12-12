@@ -602,6 +602,49 @@ describe('renderSite with folder galleries (manifest.folderGalleries, spec bka-w
     expect(alpen).not.toContain('class="next"');
   });
 
+  it('prev and next follow the theme gallery order (sortOrder), not the alphabet', () => {
+    const rows = albumRows();
+    // Vögel first, then Flora, then Fauna: the reverse of title and slug order
+    rows.folders = rows.folders.map((f) =>
+      f.okey === 'voegel' ? { ...f, sortOrder: 1 } : f.okey === 'flora' ? { ...f, sortOrder: 2 } : f.okey === 'fauna' ? { ...f, sortOrder: 3 } : f);
+    const { files, problems } = renderSite(galleryInput(rows));
+    expect(problems).toEqual([]);
+    const link = (file: string, cls: string): string | undefined =>
+      new RegExp(`<a class="${cls}" href="([^"]+)"`).exec(fileOf(files, file) ?? '')?.[1];
+    expect(link('galerie/voegel.html', 'prev')).toBe('/galerie/fauna');
+    expect(link('galerie/voegel.html', 'next')).toBe('/galerie/flora');
+    expect(link('galerie/flora.html', 'prev')).toBe('/galerie/voegel');
+    expect(link('galerie/flora.html', 'next')).toBe('/galerie/fauna');
+    expect(link('galerie/fauna.html', 'prev')).toBe('/galerie/flora');
+    expect(link('galerie/fauna.html', 'next')).toBe('/galerie/voegel');
+    const theme = fileOf(files, 'thema/natur.html') ?? '';
+    expect([...theme.matchAll(/<a class="g" href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/galerie/voegel', '/galerie/flora', '/galerie/fauna']);
+  });
+
+  it('hands a template only the listed keys of theme, galleries[], otherThemes[] and the gallery page theme', () => {
+    const i = galleryInput();
+    i.templates.pages['thema'] = [
+      '<p id="theme">{{#each theme}}{{@key}};{{/each}}</p>',
+      '{{#each galleries}}<p class="gk">{{#each this}}{{@key}};{{/each}}</p>{{/each}}',
+      '{{#each otherThemes}}<p class="ok">{{#each this}}{{@key}};{{/each}}</p>{{/each}}',
+    ].join('');
+    i.templates.pages['galerie'] = [
+      '<p id="gallery">{{#each gallery}}{{@key}};{{/each}}</p>',
+      '<p id="gtheme">{{#each theme}}{{@key}};{{/each}}</p>',
+      '<p id="prev">{{#each prev}}{{@key}};{{/each}}</p><p id="next">{{#each next}}{{@key}};{{/each}}</p>',
+    ].join('');
+    const { files, problems } = renderSite(i);
+    expect(problems).toEqual([]);
+    const theme = fileOf(files, 'thema/natur.html') ?? '';
+    expect(theme).toContain('<p id="theme">slug;title;lede;count;</p>');
+    expect(theme.match(/<p class="gk">[^<]*<\/p>/g)).toEqual(Array(3).fill('<p class="gk">slug;title;count;cover;url;</p>'));
+    expect(theme.match(/<p class="ok">[^<]*<\/p>/g)).toEqual(['<p class="ok">slug;title;url;</p>']);
+    const gallery = fileOf(files, 'galerie/flora.html') ?? '';
+    expect(gallery).toContain('<p id="gallery">slug;title;lede;count;images;</p>');
+    expect(gallery).toContain('<p id="gtheme">slug;title;url;</p>');
+    expect(gallery).toContain('<p id="prev">title;url;</p><p id="next">title;url;</p>');
+  });
+
   it('theme-less gallery has no theme/prev/next', () => {
     const usa = fileOf(renderSite(galleryInput()).files, 'galerie/usa.html') ?? '';
     expect(usa).toContain('<h1>USA</h1>');

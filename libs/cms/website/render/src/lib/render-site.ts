@@ -41,6 +41,8 @@
  * Gallery page context: TemplateContext plus gallery { slug, title, lede, count, images[] { src, srcset, alt, title,
  *   description, credit } }, theme? { slug, title, url }, prev? / next? { title, url } (cyclic within the theme;
  *   absent without theme or with a single gallery). cover / src are imgix urls (`imageUrl`), srcset 400/800/1600 w.
+ *   `count` is also a helper and wins over the field: write `{{theme.count}}`, `{{gallery.count}}` or, inside
+ *   `{{#each galleries}}`, `{{this.count}}` — never a bare `{{count}}` (it silently renders 0).
  * Every template also gets `@lang` and `@year`. Helpers: `eq`, `url`, `t`, `year`, and the pure data
  * helpers `or`, `and`, `not`, `gt`, `add`, `sub`, `mod`, `startsWith`, `contains`, `initials`, `count`,
  * `runs`, `json` (render-helpers.ts).
