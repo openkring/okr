@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FolderModel } from '@okr/shared-models';
-import { getFolderIndex, getFolderTitle, inheritMembersMayUpload, newFolderModel, groupsFolderKey } from './folder.util';
+import { clearedFolderFields, getFolderIndex, getFolderTitle, inheritMembersMayUpload, newFolderModel, groupsFolderKey } from './folder.util';
 
 describe('getFolderTitle', () => {
   it('should return the correct translation key for create', () => {
@@ -71,5 +71,22 @@ describe('groupsFolderKey', () => {
   it('is per tenant and cannot be a group key of the tenant pattern <tid>_<name>', () => {
     expect(groupsFolderKey('scs')).toBe('scs-groups');
     expect(groupsFolderKey('la21staefa')).toBe('la21staefa-groups');
+  });
+});
+
+describe('clearedFolderFields', () => {
+  it('reports sortOrder when it is cleared (undefined or null)', () => {
+    const folder = newFolderModel('tenant1', 'F');
+    delete folder.sortOrder;
+    expect(clearedFolderFields(folder)).toEqual(['sortOrder']);
+    (folder as { sortOrder?: unknown }).sortOrder = null;
+    expect(clearedFolderFields(folder)).toEqual(['sortOrder']);
+  });
+  it('reports nothing when sortOrder is set, including 0', () => {
+    const folder = newFolderModel('tenant1', 'F');
+    folder.sortOrder = 0;
+    expect(clearedFolderFields(folder)).toEqual([]);
+    folder.sortOrder = 5;
+    expect(clearedFolderFields(folder)).toEqual([]);
   });
 });

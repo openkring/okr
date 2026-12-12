@@ -124,3 +124,11 @@ export function groupsFolderKey(tenantId: string): string {
   return `${tenantId}-groups`;
 }
 export const GROUPS_FOLDER_NAME = 'Gruppen';
+
+/**
+ * Optional folder fields the editor may have cleared. updateModel drops undefined fields and
+ * updateDoc merges, so a cleared field stays in the database unless it is deleted explicitly.
+ */
+export function clearedFolderFields(folder: FolderModel): string[] {
+  return folder.sortOrder === undefined || folder.sortOrder === null ? ['sortOrder'] : [];
+}

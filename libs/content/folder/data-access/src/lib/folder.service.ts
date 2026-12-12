@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { deleteField } from 'firebase/firestore';
 import { Observable, firstValueFrom, map } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
@@ -7,7 +8,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { FolderCollection, FolderModel, UserModel } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
 
-import { getFolderIndex, newFolderModel } from '@okr/content-folder-util';
+import { clearedFolderFields, getFolderIndex, newFolderModel } from '@okr/content-folder-util';
 import { ActivityService } from '@okr/activity-data-access';
 import { GroupContentService } from '@okr/subject-group-data-access';
 import { PFX } from './scope';
@@ -46,6 +47,12 @@ export class FolderService {
   public async update(folder: FolderModel, currentUser?: UserModel): Promise<string | undefined> {
     folder.index = getFolderIndex(folder);
     const key = await this.firestoreService.updateModel<FolderModel>(FolderCollection, folder, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
+    // updateModel merges and drops undefined fields: a cleared optional field (sortOrder = empty =
+    // alphabetical) needs its own deleteField() write. updateFields passes the sentinel un-cloned.
+    const cleared = clearedFolderFields(folder);
+    if (key && cleared.length > 0) {
+      await this.firestoreService.updateFields(FolderCollection, key, Object.fromEntries(cleared.map((f) => [f, deleteField()])));
+    }
     void this.activityService.log('folder', 'update', currentUser, `${key}:${folder.name}`);
     return key;
   }

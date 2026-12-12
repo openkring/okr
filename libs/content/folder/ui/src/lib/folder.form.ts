@@ -128,7 +128,7 @@ export class FolderForm {
   protected readonly description = computed(() => this.formData()?.description ?? DEFAULT_NOTES);
   protected readonly tags = computed(() => this.formData()?.tags ?? DEFAULT_TAGS);
   // legacy folders have no sortOrder — undefined (empty field) is valid and means alphabetical
-  protected readonly sortOrder = computed(() => this.formData()?.sortOrder as number);
+  protected readonly sortOrder = computed<number | undefined>(() => this.formData()?.sortOrder);
   // legacy folders have no membersMayUpload field — coalesce to false
   protected readonly membersMayUpload = computed(() => this.formData()?.membersMayUpload === true);
 
