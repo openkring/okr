@@ -1,0 +1,112 @@
+// The half-hourly external-doc job: keeps every Drive watch channel alive and imports a snapshot once a
+// change has been quiet for EXTDOC_QUIET_MS. One ref's failure is logged by okey and counted; the rest still run.
+import { randomUUID } from 'node:crypto';
+import { getFirestore } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions/v2';
+import { ExternalDocCollection, ExternalDocModel, ProviderConnectionModel } from '@okr/shared-models';
+import { zurichStoreDateTime } from '@okr/shared-util-core';
+import { TokenRevokedError, UpstreamGoneError } from './gdrive-client';
+import { dueForImport, needsRenewal } from './external-doc.decide';
+import { channelToken } from './signing';
+import { accessTokenFor, importWithToken, realImportDeps, recordRefFailure, type ImportDeps } from './import-snapshot';
+
+/** Drive caps a files.watch expiry at 86 400 s; ask for a little less. */
+const WATCH_TTL_MS = 86_000_000;
+
+export interface SyncDeps extends ImportDeps {
+  /** Refs that are neither archived nor gone upstream. */
+  listActiveRefs(): Promise<ExternalDocModel[]>;
+  newChannelId(): string;
+  webhookAddress(): string;
+}
+
+/** The Drive push-notification receiver (the `webhooks` function, client `gdrive`). */
+export function gdriveWebhookAddress(projectId: string | undefined = process.env['GCLOUD_PROJECT']): string {
+  if (!projectId) throw new Error('external-doc: no project id for the Drive webhook address');
+  return `https://europe-west6-${projectId}.cloudfunctions.net/webhooks/gdrive`;
+}
+
+export async function runExternalDocSync(nowMs: number, deps: SyncDeps): Promise<{ imported: number; renewed: number; failed: number }> {
+  const counts = { imported: 0, renewed: 0, failed: 0 };
+  const connections = new Map<string, Promise<ProviderConnectionModel | undefined>>();
+  const tokens = new Map<string, Promise<string>>();
+  const dead = new Set<string>(); // connections whose token was revoked in this run
+
+  const connectionOf = (key: string) => {
+    if (!connections.has(key)) connections.set(key, deps.readConnection(key));
+    return connections.get(key) as Promise<ProviderConnectionModel | undefined>;
+  };
+  const tokenOf = (conn: ProviderConnectionModel) => {
+    if (!tokens.has(conn.okey)) tokens.set(conn.okey, accessTokenFor(conn, deps));
+    return tokens.get(conn.okey) as Promise<string>;
+  };
+
+  for (const ref of await deps.listActiveRefs()) {
+    const conn = await connectionOf(ref.connectionKey);
+    if (conn?.status !== 'active' || dead.has(conn.okey)) continue;
+    const renew = needsRenewal(ref, nowMs);
+    if (!renew && !dueForImport(ref, nowMs)) continue;
+
+    let current = ref;
+    try {
+      const token = await tokenOf(conn);
+      if (renew) {
+        current = await renewChannel(ref, token, nowMs, deps);
+        counts.renewed++;
+      }
+      if (dueForImport(current, nowMs)) {
+        if ((await importWithToken(current, token, deps)) !== 'unchanged') counts.imported++;
+      }
+    } catch (err) {
+      counts.failed++;
+      if (err instanceof TokenRevokedError) dead.add(conn.okey);
+      logger.error('externalDocSync: ref failed', { refKey: ref.okey, error: err instanceof Error ? err.name : 'unknown' });
+    }
+  }
+  if (counts.imported + counts.renewed + counts.failed > 0) logger.info('externalDocSync', counts);
+  return counts;
+}
+
+/**
+ * New channel first, then stop the old one, so the file is never unwatched. Then reconcile: a version newer
+ * than the imported one sets pendingChangeAt, so a lost notification costs at most one renewal cycle.
+ */
+async function renewChannel(ref: ExternalDocModel, token: string, nowMs: number, deps: SyncDeps): Promise<ExternalDocModel> {
+  try {
+    const channelId = deps.newChannelId();
+    const { signingKey } = deps.secrets();
+    const watch = await deps.drive.watchFile(token, ref.fileId, channelId, deps.webhookAddress(), channelToken(channelId, signingKey), nowMs + WATCH_TTL_MS);
+    const patch: Partial<ExternalDocModel> = { watchChannelId: channelId, watchResourceId: watch.resourceId, watchExpiresAt: watch.expiration };
+    if (ref.watchChannelId && ref.watchResourceId) {
+      try {
+        await deps.drive.stopChannel(token, ref.watchChannelId, ref.watchResourceId);
+      } catch (err) {
+        // the old channel expires by itself within a day; its notifications are still verified by token
+        logger.warn('externalDocSync: old channel not stopped', { refKey: ref.okey, error: err instanceof Error ? err.name : 'unknown' });
+      }
+    }
+    const meta = await deps.drive.getFileMeta(token, ref.fileId);
+    if (meta.trashed) throw new UpstreamGoneError('drive file trashed');
+    if (meta.version !== ref.importedVersion) {
+      patch.upstreamVersion = meta.version;
+      if (!ref.pendingChangeAt) patch.pendingChangeAt = zurichStoreDateTime(new Date(nowMs));
+    }
+    await deps.updateRef(ref.okey, patch);
+    return { ...ref, ...patch };
+  } catch (err) {
+    await recordRefFailure(ref.okey, err, deps);
+    throw err;
+  }
+}
+
+export const realSyncDeps: SyncDeps = {
+  ...realImportDeps,
+  listActiveRefs: async () => {
+    const snap = await getFirestore().collection(ExternalDocCollection).where('isArchived', '==', false).get();
+    return snap.docs
+      .map((d) => ({ ...d.data(), okey: d.id }) as ExternalDocModel)
+      .filter((r) => !r.upstreamGone);
+  },
+  newChannelId: () => randomUUID(),
+  webhookAddress: () => gdriveWebhookAddress(),
+};

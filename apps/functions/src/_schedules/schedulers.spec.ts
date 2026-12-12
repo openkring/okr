@@ -10,6 +10,7 @@ import { stripeSecretKey } from '../collection/stripe-port';
 import { pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pingen/pingen-client';
 import { infomaniakApiToken } from '../infomaniak/infomaniak-client';
 import { gcpBillingAccounts } from '../subscription-cost';
+import { EXTDOC_SECRETS } from '../external-doc/secrets';
 
 const names = (jobs: { name: string }[]) => jobs.map((j) => j.name);
 
@@ -42,10 +43,11 @@ describe('time-slot schedulers', () => {
     expect(names(EVENING_JOBS)).toEqual(['billApproverDaily', 'tripEndOfDayClose']);
   });
 
-  it('half-hourly: orphanSessions every run, the hourly jobs only in the :00 run', () => {
-    expect(names(HALF_HOURLY_JOBS)).toEqual(['orphanSessions', 'fileTransferReap', 'weatherFetch']);
-    const [orphans, reap, weather] = HALF_HOURLY_JOBS;
+  it('half-hourly: orphanSessions and externalDocSync every run, the hourly jobs only in the :00 run', () => {
+    expect(names(HALF_HOURLY_JOBS)).toEqual(['orphanSessions', 'fileTransferReap', 'weatherFetch', 'externalDocSync']);
+    const [orphans, reap, weather, extdoc] = HALF_HOURLY_JOBS;
     expect(orphans.when).toBeUndefined();
+    expect(extdoc.when).toBeUndefined();
     const at = (minute: number) => new Date(2026, 9, 24, 10, minute);
     for (const job of [reap, weather]) {
       expect(job.when?.(at(0))).toBe(true);
@@ -59,7 +61,7 @@ describe('time-slot schedulers', () => {
     expect(secrets).toEqual([matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts]);
     expect(MORNING_OPTIONS).toEqual({ schedule: '0 7 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] });
     expect(EVENING_OPTIONS).toEqual({ schedule: '50 23 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 300 });
-    expect(HALF_HOURLY_OPTIONS).toEqual({ schedule: '*/30 * * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB' });
+    expect(HALF_HOURLY_OPTIONS).toEqual({ schedule: '*/30 * * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: EXTDOC_SECRETS });
   });
 
   it('exports four callable schedule functions', () => {

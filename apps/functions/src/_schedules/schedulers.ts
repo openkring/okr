@@ -47,6 +47,8 @@ import { infomaniakApiToken } from '../infomaniak/infomaniak-client';
 import { pingenClientId, pingenClientSecret, pingenOrganisationId } from '../pingen/pingen-client';
 import { runVaultNightly } from '../vault/vault-nightly';
 import { runGcpCostSync, gcpBillingAccounts } from '../subscription-cost';
+import { realSyncDeps, runExternalDocSync } from '../external-doc/external-doc-sync';
+import { EXTDOC_SECRETS } from '../external-doc/secrets';
 
 const REGION = 'europe-west6';
 const TIME_ZONE = 'Europe/Zurich';
@@ -117,6 +119,8 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
   { name: 'orphanSessions', run: runOrphanSessionCleanup },
   { name: 'fileTransferReap', run: runFileTransferReap, when: onTheHour },
   { name: 'weatherFetch', run: runWeatherFetch, when: onTheHour },
+  // every slot: renew Drive watch channels, import a linked file once its change has been quiet for 10 minutes
+  { name: 'externalDocSync', run: (now) => runExternalDocSync(now.getTime(), realSyncDeps) },
 ];
 
 // 03:15, not 02:00: 02:00-02:59 is skipped/repeated at DST changes; 03:15 was already the old slot of three of these jobs.
@@ -124,7 +128,7 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
 export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts] };
 export const MORNING_OPTIONS = { schedule: '0 7 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] };
 export const EVENING_OPTIONS = { schedule: '50 23 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 300 };
-export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const };
+export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [...EXTDOC_SECRETS] };
 
 export const nightlyMaintenance = onSchedule(NIGHTLY_OPTIONS, async () => {
   await runJobs('nightlyMaintenance', NIGHTLY_JOBS);
