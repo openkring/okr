@@ -1624,6 +1624,54 @@ service cloud.firestore {
       allow get, list: if signedIn() && isCallParticipant(resource.data);
       allow write: if false;
     }
+    // spec 1.215 «Mode 2»: a live Schieber table. Host and guest are matched by personKey (a member cannot read
+    // another member's users doc). The host's device runs the game and writes everything but the guest's heartbeat;
+    // the guest writes only pendingAction (while playing), its own heartbeat and its answer to the invitation.
+    // The guest's hand sits in hands/{guestPersonKey}, readable by that guest only; no other hand is ever stored.
+    function sbIsHost(d) {
+      let me = callerPersonKey();
+      return me != '' && d.hostPersonKey == me;
+    }
+    function sbIsGuest(d) {
+      let me = callerPersonKey();
+      return me != '' && d.guestPersonKey == me;
+    }
+    function sbIsMember(d) {
+      let me = callerPersonKey();
+      return me != '' && (d.hostPersonKey == me || d.guestPersonKey == me);
+    }
+    function sbHostUpdate(d, o) {
+      return sbIsHost(o) && d.tenants == o.tenants
+        && d.hostPersonKey == o.hostPersonKey && d.guestPersonKey == o.guestPersonKey
+        && d.heartbeat.get('guest', 0) == o.heartbeat.get('guest', 0);
+    }
+    function sbGuestUpdate(d, o) {
+      let keys = d.diff(o).affectedKeys();
+      return sbIsGuest(o) && keys.hasOnly(['pendingAction', 'heartbeat', 'status', 'updatedAt'])
+        && (!keys.hasAny(['heartbeat']) || d.heartbeat.diff(o.heartbeat).affectedKeys().hasOnly(['guest']))
+        && (!keys.hasAny(['status'])
+            || (o.status == 'invited' && d.status in ['playing', 'declined'])
+            || (o.status == 'playing' && d.status == 'aborted'))
+        && (!keys.hasAny(['pendingAction']) || d.status == 'playing');
+    }
+    match /schieber-tables/{id} {
+      allow get, list: if belongsToTenant(resource.data) && sbIsMember(resource.data);
+      allow create: if canWriteTenant(request.resource.data) && request.resource.data.tenants.size() == 1
+        && sbIsHost(request.resource.data)
+        && request.resource.data.guestPersonKey is string && request.resource.data.guestPersonKey != ''
+        && request.resource.data.guestPersonKey != request.resource.data.hostPersonKey
+        && request.resource.data.status == 'invited'
+        && request.resource.data.get('pendingAction', null) == null
+        && request.resource.data.get('guestReplaced', false) == false;
+      allow update: if belongsToTenant(resource.data)
+        && (sbHostUpdate(request.resource.data, resource.data) || sbGuestUpdate(request.resource.data, resource.data));
+      allow delete: if sbIsHost(resource.data);
+      match /hands/{pk} {
+        allow get: if pk == callerPersonKey()
+          && sbIsGuest(get(/databases/$(database)/documents/schieber-tables/$(id)).data);
+        allow write: if sbIsHost(get(/databases/$(database)/documents/schieber-tables/$(id)).data);
+      }
+    }
     // spec 1.77 §12.2: what one owner's diary collects from their other apps. Owner-only like `diaries`, never a
     // field on `users`, which a tenant admin may edit (D-R1). Document id = the owner's uid; the functions read it
     // with the Admin SDK.

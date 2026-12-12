@@ -4295,5 +4295,68 @@ for fn in prospect_tests:
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
 
+# spec 1.215 «Mode 2»: live Schieber tables. Host A (pA) and guest E (pE) in t1; C (pC, t1) is a stranger.
+# Members are matched by personKey; the guest writes only pendingAction, its heartbeat and its answer.
+def sb_table(status="invited", **extra):
+    d = {"tenants": ["t1"], "hostPersonKey": "pA", "guestPersonKey": "pE", "hostName": "A", "guestName": "E",
+         "status": status, "state": None, "pendingAction": None, "heartbeat": {"host": 0, "guest": 0},
+         "guestReplaced": False, "createdAt": "2026-12-12T10:00:00.000Z", "updatedAt": "2026-12-12T10:00:00.000Z"}
+    d.update(extra)
+    return d
+seed("schieber-tables/sbInv", sb_table())
+seed("schieber-tables/sbInv2", sb_table())
+seed("schieber-tables/sbPlay", sb_table("playing"))
+seed("schieber-tables/sbDel", sb_table("finished"))
+seed("schieber-tables/sbPlay/hands/pE", {"cards": [{"suit": "rosen", "rank": 6}], "handNo": 0})
+seed("schieber-tables/sbPlay/hands/pA", {"cards": [{"suit": "rosen", "rank": 7}], "handNo": 0})
+def _sb_patch(doc, fields, token, mask=None):
+    return _allowed(req(PATCH, f"schieber-tables/{doc}", token=token, data=body(fields), mask=mask or list(fields)))
+
+def test_schieber_host_creates_invitation():
+    return _allowed(req(POST, "schieber-tables?documentId=sbNew", token=A, data=body(sb_table())))
+def test_schieber_create_for_another_host_denied():
+    return (not _allowed(req(POST, "schieber-tables?documentId=sbNew2", token=C, data=body(sb_table())))
+            and not _allowed(req(POST, "schieber-tables?documentId=sbNew3", token=A, data=body(sb_table(guestPersonKey="pA"))))
+            and not _allowed(req(POST, "schieber-tables?documentId=sbNew4", token=A, data=body(sb_table("playing"))))
+            and not _allowed(req(POST, "schieber-tables?documentId=sbNew5", token=A, data=body(sb_table(tenants=["t2"])))))
+def test_schieber_guest_lists_invitations():
+    q = [("tenants", "ARRAY_CONTAINS", "t1"), ("guestPersonKey", "EQUAL", "pE"), ("status", "EQUAL", "invited")]
+    return _allowed(field_query("schieber-tables", q, token=E)) and not _allowed(field_query("schieber-tables", q, token=C))
+def test_schieber_stranger_cannot_read():
+    return (_allowed(req(GET, "schieber-tables/sbInv", token=A)) and _allowed(req(GET, "schieber-tables/sbInv", token=E))
+            and not _allowed(req(GET, "schieber-tables/sbInv", token=C)) and not _allowed(req(GET, "schieber-tables/sbInv", token=B)))
+def test_schieber_guest_answers_invitation():
+    return _sb_patch("sbInv", {"status": "playing"}, E) and _sb_patch("sbInv2", {"status": "declined"}, E)
+def test_schieber_guest_cannot_finish_or_write_state():
+    return (not _sb_patch("sbPlay", {"status": "finished"}, E)
+            and not _sb_patch("sbPlay", {"state": {"handNo": 1}}, E)
+            and not _sb_patch("sbPlay", {"guestReplaced": True}, E)
+            and not _sb_patch("sbPlay", {"heartbeat": {"host": 9, "guest": 0}}, E, ["heartbeat.host"]))
+def test_schieber_guest_moves_and_beats():
+    return (_sb_patch("sbPlay", {"pendingAction": {"id": "x1", "action": {"type": "push", "seat": 2}}}, E)
+            and _sb_patch("sbPlay", {"heartbeat": {"host": 0, "guest": 3}}, E, ["heartbeat.guest"]))
+def test_schieber_guest_cannot_move_before_playing():
+    return not _sb_patch("sbInv2", {"pendingAction": {"id": "x2", "action": {"type": "push", "seat": 2}}}, E)
+def test_schieber_host_writes_state_and_hand():
+    return (_sb_patch("sbPlay", {"state": {"handNo": 0}, "pendingAction": None}, A)
+            and _sb_patch("sbPlay", {"heartbeat": {"host": 4, "guest": 0}}, A, ["heartbeat.host"])
+            and not _sb_patch("sbPlay", {"heartbeat": {"host": 0, "guest": 99}}, A, ["heartbeat.guest"])
+            and not _sb_patch("sbPlay", {"guestPersonKey": "pC"}, A)
+            and _allowed(req(PATCH, "schieber-tables/sbPlay/hands/pE", token=A, data=body({"cards": [], "handNo": 1}))))
+def test_schieber_hand_only_for_its_guest():
+    return (_allowed(req(GET, "schieber-tables/sbPlay/hands/pE", token=E))
+            and not _allowed(req(GET, "schieber-tables/sbPlay/hands/pA", token=E))
+            and not _allowed(req(GET, "schieber-tables/sbPlay/hands/pE", token=C))
+            and not _allowed(req(PATCH, "schieber-tables/sbPlay/hands/pE", token=E, data=body({"cards": [], "handNo": 0}))))
+def test_schieber_only_host_deletes():
+    return (req(DELETE, "schieber-tables/sbDel", token=E) not in (200, 204)
+            and req(DELETE, "schieber-tables/sbDel", token=A) in (200, 204))
+
+schieber_tests = [v for k, v in list(globals().items()) if k.startswith("test_schieber_") and callable(v)]
+for fn in schieber_tests:
+    ok = bool(fn())
+    passed += ok; failed += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
+
 print(f"\n{passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)
