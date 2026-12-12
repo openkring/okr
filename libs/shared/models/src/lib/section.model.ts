@@ -26,7 +26,7 @@ export const SECTION_TYPES = [
     'people', 'responsibility', 'table', 'tracker', 'video', 'accordion', 'events', 'invitations', 'tasks',
     'news', 'activities', 'messages', 'rag', 'orgchart', 'context', 'member-age', 'member-cat', 'trip-stats', 'form',
     'sankey', 'spider', 'toc', 'testimonial', 'timeline', 'weather', 'learning', 'advent', 'connections', 'departures', 'energy', 'counter', 'footer', 'notices', 'marketplace', 'tiles',
-    'track', 'course', 'contact', 'files', 'list', 'uhu-library', 'imagemap',
+    'track', 'course', 'contact', 'files', 'list', 'uhu-library', 'imagemap', 'before-after',
 ] as const;
 
 export type SectionType = (typeof SECTION_TYPES)[number];
@@ -36,9 +36,32 @@ export type SectionModel =
     AlbumSection | ArticleSection | ButtonSection | CalendarSection | ChartSection | ChatSection |
     HeroSection | IframeSection | MapSection | PeopleSection | ResponsibilitySection |
     TableSection | TrackerSection | VideoSection | AccordionSection | EventsSection | InvitationsSection | TasksSection |
-    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection | FilesSection | ListSection | UhuLibrarySection | ImageMapSection;
+    NewsSection | ActivitiesSection | MessagesSection | RagSection | OrgchartSection | ContextDiagramSection | MemberAgeSection | MemberCatSection | TripStatsSection | FormSection | SankeySection | SpiderSection | TocSection | TestimonialSection | TimelineSection | WeatherSection | LearningSection | AdventSection | ConnectionsSection | DeparturesSection | EnergySection | CounterSection | FooterSection | NoticesSection | MarketplaceSection | TilesSection | JournalTrackSection | CourseSection | ContactSection | FilesSection | ListSection | UhuLibrarySection | ImageMapSection | BeforeAfterSection;
 
 // --------------------------------------- ABSTRACT BASE SECTION MODELS ----------------------------------------
+// --------------------------------------- BEFORE / AFTER ----------------------------------------
+export interface BeforeAfterSection extends BaseSection {
+  type: 'before-after';
+  properties: BeforeAfterConfig;
+}
+
+/** Which way the divider moves: `horizontal` = left/right (before on the left), `vertical` = up/down (before on top). */
+export const BEFORE_AFTER_ORIENTATIONS = ['horizontal', 'vertical'] as const;
+export type BeforeAfterOrientation = (typeof BEFORE_AFTER_ORIENTATIONS)[number];
+
+/**
+ * Two pictures of the same scene laid exactly over each other; a slider reveals one over the other.
+ * The before picture sets the size; the after picture covers the same box.
+ */
+export interface BeforeAfterConfig {
+  before: ImageConfig;
+  after: ImageConfig;
+  orientation: BeforeAfterOrientation; // default 'horizontal'
+  start: number;                       // divider position at load, percent 0..100; default 50
+  beforeLabel: string;                 // optional caption on the before picture, e.g. «2024»
+  afterLabel: string;                  // optional caption on the after picture
+}
+
 // --------------------------------------- ORGCHART ----------------------------------------
 export interface OrgchartSection extends BaseSection {
   type: 'orgchart';
@@ -502,7 +525,7 @@ export interface BaseSection {
   content: EditorConfig; // content from rich text editor
   properties?: AccordionConfig | AlbumConfig | ArticleConfig | ButtonConfig | CalendarOptions | EChartsOption | ChatConfig | HeroConfig |
   IframeConfig | MapConfig | OrgchartConfig | ContextDiagramConfig | PeopleConfig | ResponsibilityConfig | TableConfig | TrackerConfig | VideoConfig | EventsConfig | InvitationsConfig |
-  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig | FilesConfig | ListConfig | UhuLibraryConfig | ImageMapConfig;
+  TasksConfig | NewsConfig | ActivitiesConfig | MessagesConfig | RagConfig | MemberAgeConfig | MemberCatConfig | TripStatsConfig | FormSectionConfig | SankeyConfig | SpiderConfig | TocConfig | TestimonialConfig | TimelineConfig | WeatherConfig | LearningConfig | AdventConfig | ConnectionsConfig | DeparturesConfig | EnergyConfig | CounterConfig | FooterConfig | NoticesConfig | MarketplaceConfig | TilesConfig | JournalTrackConfig | CourseConfig | ContactConfig | FilesConfig | ListConfig | UhuLibraryConfig | ImageMapConfig | BeforeAfterConfig;
   notes: string;
   tags: string;
   tenants: string[]; // list of tenant ids

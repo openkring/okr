@@ -47,6 +47,7 @@ Collection name: `sections`
 | `activities` | `ActivitiesConfig` | List of latest system activity events |
 | `album` | `AlbumConfig` | Photo/video gallery from Firebase Storage directory |
 | `article` | `ArticleConfig` | Rich-text article with optional images, or a list of blocks (see Article Blocks) |
+| `before-after` | `BeforeAfterConfig` | Two pictures of the same scene laid exactly over each other (`before` sets the size, `after` covers the same box); a divider reveals one over the other by drag, tap or arrow keys; `orientation` horizontal (before left) or vertical (before top), `start` 0–100 %, optional captions `beforeLabel` / `afterLabel`. Picker icon `logo/section/before-after.svg` (source `scripts/assets/section-icon-before-after.svg`); demo page via `scripts/seed-before-after-demo.mjs` |
 | `button` | `ButtonConfig` | «Aktions-Button»: download, zoom, form/reservation, workflow, contract, contract document, emergency alarm; edited in the button editor (see Button Editor) |
 | `cal` | `CalendarOptions` | Full-calendar view (FullCalendar options) |
 | `chart` | `EChartsOption` | Apache ECharts chart |

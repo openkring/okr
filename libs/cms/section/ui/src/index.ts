@@ -37,6 +37,7 @@ export * from './lib/advent-configuration';
 export * from './lib/weather-configuration';
 export * from './lib/energy-configuration';
 export * from './lib/counter-configuration';
+export * from './lib/before-after-configuration';
 export * from './lib/contact-configuration';
 export * from './lib/contact-layout-editor';
 export * from './lib/footer-configuration';

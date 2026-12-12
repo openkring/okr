@@ -2298,6 +2298,10 @@
     "imagemap": {
       "label": "Image cliquable",
       "description": "Une image avec des zones cliquables — par exemple un plan de situation, un plan d’étage ou une vue d’ensemble comme page d’accueil."
+    },
+    "before-after": {
+      "label": "Avant / après",
+      "description": "Deux images de la même vue superposées ; un curseur montre ce qui a changé"
     }
   },
   "sankey": {
@@ -3583,5 +3587,39 @@
     "moveUp": "Monter l'indication",
     "moveDown": "Descendre l'indication",
     "remove": "Supprimer l'indication"
+  },
+  "beforeAfter": {
+    "title": "Avant / après",
+    "subtitle": "Deux images de la même vue, si possible avec le même cadrage. Avec le curseur, tu passes de l'une à l'autre.",
+    "slider": "Curseur entre l'image avant et l'image après",
+    "empty": "Aucune image choisie pour l'instant",
+    "before": {
+      "title": "Image avant"
+    },
+    "after": {
+      "title": "Image après"
+    },
+    "orientation": {
+      "label": "Direction du curseur",
+      "horizontal": "Horizontal (avant à gauche, après à droite)",
+      "vertical": "Vertical (avant en haut, après en bas)"
+    },
+    "start": {
+      "label": "Position de départ (%)",
+      "helper": "Où se trouve le curseur à l'ouverture : 0 montre seulement l'image après, 100 seulement l'image avant."
+    },
+    "beforeLabel": {
+      "label": "Légende avant",
+      "placeholder": "p. ex. 2024",
+      "helper": "S'affiche comme petite étiquette sur l'image avant ; laisse vide pour aucune."
+    },
+    "afterLabel": {
+      "label": "Légende après",
+      "placeholder": "p. ex. 2025",
+      "helper": "S'affiche comme petite étiquette sur l'image après ; laisse vide pour aucune."
+    }
+  },
+  "before-after": {
+    "label": "Avant / après"
   }
 }

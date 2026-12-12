@@ -16,6 +16,8 @@ export { SECTION_SUBTITLE_LENGTH } from './lib/base-section.validations';
 export * from './lib/tiles-section.validations';
 export * from './lib/testimonial-section.validations';
 export * from './lib/imagemap-section.validations';
+export * from './lib/before-after-section.validations';
+export * from './lib/before-after.util';
 export * from './lib/imagemap.util';
 export * from './lib/imagemap-editor-i18n';
 export * from './lib/tile.validations';

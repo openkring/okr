@@ -29,6 +29,7 @@ import { courseSectionValidations } from './course-section.validations';
 import { eventsSectionValidations } from './events-section.validations';
 import { testimonialSectionValidations } from './testimonial-section.validations';
 import { imageMapSectionValidations } from './imagemap-section.validations';
+import { beforeAfterSectionValidations } from './before-after-section.validations';
 
 /**
  * What a suite may need besides the section itself. Most suites ignore it; the form section needs the
@@ -73,6 +74,7 @@ export const SECTION_VALIDATION_SUITES: Partial<Record<SectionType, SectionSuite
   events: eventsSectionValidations as SectionSuite,
   testimonial: testimonialSectionValidations as SectionSuite,
   imagemap: imageMapSectionValidations as SectionSuite,
+  'before-after': beforeAfterSectionValidations as SectionSuite,
   course: courseSectionValidations as SectionSuite,
   form: ((model: SectionModel, context?: SectionValidationContext) =>
     formSectionValidations(model as FormSection, context?.formImplicitFields)) as SectionSuite

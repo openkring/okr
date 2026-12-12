@@ -10,7 +10,7 @@ import type {
   HeroConfig, HeroSection, IconConfig, IframeConfig,
   IframeSection, FilesConfig, FilesSection, InvitationsConfig, InvitationsSection, MapConfig, WeatherConfig, WeatherSection, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ContactConfig, ContactSection, FooterColumn, FooterConfig, FooterItem, FooterSection, MapSection, MemberAgeConfig, MemberAgeSection, MemberCatConfig, MemberCatSection, OrgchartConfig, OrgchartSection, PeopleConfig,
   PeopleSection, RagConfig, RagSection, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, TimelineConfig, TimelineSection, AdventConfig, AdventSection, NewsConfig, NewsSection, TasksConfig, TasksSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ActivitiesConfig, ActivitiesSection, MessagesConfig, MessagesSection, NoticesConfig, NoticesSection, MarketplaceConfig, MarketplaceSection, TripStatsConfig, TripStatsSection, ResponsibilityConfig, ResponsibilitySection, TableConfig, TableSection,
-  TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection, ImageMapConfig, ImageMapSection
+  TrackerConfig, TrackerSection, VideoConfig, VideoSection, JournalTrackConfig, JournalTrackSection, ImageMapConfig, ImageMapSection, BeforeAfterConfig, BeforeAfterSection
 } from "./section.model";
 import { ButtonAction } from './enums/button-action.enum';
 import { ColorIonic } from './enums/color-ionic.enum';
@@ -557,6 +557,21 @@ export const IMAGEMAP_SECTION_SHAPE = {
   type: 'imagemap' as const,
   properties: IMAGEMAP_CONFIG_SHAPE,
 } as ImageMapSection;
+
+// --------------------------------------- BEFORE / AFTER ----------------------------------------
+export const BEFORE_AFTER_CONFIG_SHAPE: BeforeAfterConfig = {
+  before: { ...IMAGE_CONFIG_SHAPE },
+  after: { ...IMAGE_CONFIG_SHAPE },
+  orientation: 'horizontal',
+  start: 50,
+  beforeLabel: '',
+  afterLabel: '',
+};
+export const BEFORE_AFTER_SECTION_SHAPE = {
+  ...BASE_SECTION_SHAPE,
+  type: 'before-after' as const,
+  properties: BEFORE_AFTER_CONFIG_SHAPE,
+} as BeforeAfterSection;
 
 // --------------------------------------- TILES ----------------------------------------
 export const TILES_CONFIG_SHAPE: TilesConfig = {

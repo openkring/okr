@@ -2298,6 +2298,10 @@
     "imagemap": {
       "label": "Imagen interactiva",
       "description": "Una imagen con zonas clicables — por ejemplo un plano de situación, un plano de planta o una vista general como página de inicio."
+    },
+    "before-after": {
+      "label": "Antes / después",
+      "description": "Dos imágenes de la misma vista superpuestas; un control deslizante muestra lo que ha cambiado"
     }
   },
   "sankey": {
@@ -3583,5 +3587,39 @@
     "moveUp": "Subir el dato",
     "moveDown": "Bajar el dato",
     "remove": "Quitar el dato"
+  },
+  "beforeAfter": {
+    "title": "Antes / después",
+    "subtitle": "Dos imágenes de la misma vista, a ser posible con el mismo encuadre. Con el control deslizante pasas de una a otra.",
+    "slider": "Control deslizante entre la imagen antes y la imagen después",
+    "empty": "Todavía no has elegido imágenes",
+    "before": {
+      "title": "Imagen antes"
+    },
+    "after": {
+      "title": "Imagen después"
+    },
+    "orientation": {
+      "label": "Dirección del control",
+      "horizontal": "Horizontal (antes a la izquierda, después a la derecha)",
+      "vertical": "Vertical (antes arriba, después abajo)"
+    },
+    "start": {
+      "label": "Posición inicial (%)",
+      "helper": "Dónde está el control al abrir: 0 muestra solo la imagen después, 100 solo la imagen antes."
+    },
+    "beforeLabel": {
+      "label": "Rótulo antes",
+      "placeholder": "p. ej. 2024",
+      "helper": "Aparece como pequeña etiqueta en la imagen antes; déjalo vacío para ninguna."
+    },
+    "afterLabel": {
+      "label": "Rótulo después",
+      "placeholder": "p. ej. 2025",
+      "helper": "Aparece como pequeña etiqueta en la imagen después; déjalo vacío para ninguna."
+    }
+  },
+  "before-after": {
+    "label": "Antes / después"
   }
 }

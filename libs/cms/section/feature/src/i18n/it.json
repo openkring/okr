@@ -2298,6 +2298,10 @@
     "imagemap": {
       "label": "Immagine cliccabile",
       "description": "Un’immagine con aree cliccabili — per esempio una planimetria, una pianta o una panoramica come pagina d’ingresso."
+    },
+    "before-after": {
+      "label": "Prima / dopo",
+      "description": "Due immagini della stessa vista sovrapposte; un cursore mostra cosa è cambiato"
     }
   },
   "sankey": {
@@ -3583,5 +3587,39 @@
     "moveUp": "Sposta il dato in alto",
     "moveDown": "Sposta il dato in basso",
     "remove": "Rimuovi il dato"
+  },
+  "beforeAfter": {
+    "title": "Prima / dopo",
+    "subtitle": "Due immagini della stessa vista, possibilmente con la stessa inquadratura. Con il cursore passi dall'una all'altra.",
+    "slider": "Cursore tra l'immagine prima e l'immagine dopo",
+    "empty": "Nessuna immagine ancora selezionata",
+    "before": {
+      "title": "Immagine prima"
+    },
+    "after": {
+      "title": "Immagine dopo"
+    },
+    "orientation": {
+      "label": "Direzione del cursore",
+      "horizontal": "Orizzontale (prima a sinistra, dopo a destra)",
+      "vertical": "Verticale (prima in alto, dopo in basso)"
+    },
+    "start": {
+      "label": "Posizione iniziale (%)",
+      "helper": "Dove si trova il cursore all'apertura: 0 mostra solo l'immagine dopo, 100 solo l'immagine prima."
+    },
+    "beforeLabel": {
+      "label": "Didascalia prima",
+      "placeholder": "p. es. 2024",
+      "helper": "Appare come piccola etichetta sull'immagine prima; lascia vuoto per nessuna."
+    },
+    "afterLabel": {
+      "label": "Didascalia dopo",
+      "placeholder": "p. es. 2025",
+      "helper": "Appare come piccola etichetta sull'immagine dopo; lascia vuoto per nessuna."
+    }
+  },
+  "before-after": {
+    "label": "Prima / dopo"
   }
 }
