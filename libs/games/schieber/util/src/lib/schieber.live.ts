@@ -1,6 +1,6 @@
-import { Card, Seat, sameCard } from './schieber.cards';
-import { SchieberState } from './schieber.engine';
-import { hasSharedFields, isObj } from './schieber.guards';
+import { Card, Rank, Seat, Suit, TRUMP_MODES, TrumpMode, sameCard } from './schieber.cards';
+import { SchieberAction, SchieberState } from './schieber.engine';
+import { hasSharedFields, isCard, isObj } from './schieber.guards';
 import { PlayedCard } from './schieber.rules';
 import { isSchieberState } from './schieber.storage';
 
@@ -97,13 +97,15 @@ export const SCHIEBER_LIVE_KEY = 'schieber.live';
  * only the table id. `savedAt` is set once the game went into the Jasstafel history.
  */
 export type StoredLive =
-  | { tableId: string; role: 'host'; game: SchieberState; savedAt: string | null }
+  | { tableId: string; role: 'host'; game: SchieberState; savedAt: string | null; seat2Computer?: boolean }
   | { tableId: string; role: 'guest'; savedAt: string | null };
 
 export function isStoredLive(raw: unknown): raw is StoredLive {
   if (!isObj(raw) || typeof raw['tableId'] !== 'string' || !raw['tableId']) return false;
   if (raw['savedAt'] !== null && typeof raw['savedAt'] !== 'string') return false;
-  return raw['role'] === 'guest' || (raw['role'] === 'host' && isSchieberState(raw['game']));
+  if (raw['role'] === 'guest') return true;
+  const s2c = raw['seat2Computer'];
+  return raw['role'] === 'host' && isSchieberState(raw['game']) && (s2c === undefined || typeof s2c === 'boolean');
 }
 
 /** Longest name a table carries; firestore.rules caps `hostName`/`guestName` at the same length. */
@@ -140,4 +142,40 @@ export function tableGoneTooLong(goneSinceMs: number | null, nowMs: number): boo
 /** True when the stored live record is a game still running on this device: no invitation is shown then. */
 export function blocksInvites(raw: unknown): boolean {
   return isStoredLive(raw) && raw.savedAt === null;
+}
+
+/** The newest invitation that may still be answered and was not shown on this device yet. */
+export function nextInvite<T extends { okey: string; createdAt: string }>(invites: T[], shown: ReadonlySet<string>, nowMs: number): T | undefined {
+  return invites
+    .filter(t => !shown.has(t.okey) && isFreshInvite(t.createdAt, nowMs))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+}
+
+/**
+ * True when the guest's hand doc needs its TTL pushed on: halfway to expiry. The hand is written once per deal, so
+ * a hand played slowly would otherwise expire under the guest.
+ */
+export function handTtlDue(lastPushMs: number, nowMs: number): boolean {
+  return nowMs - lastPushMs >= TABLE_TTL_MS / 2;
+}
+
+/**
+ * A move the guest sent, checked and rebuilt field by field: only the guest's seat, only the moves a player makes
+ * (no `nextHand`), a real trump and a real card. Null for anything else; the rules then decide whether it is legal.
+ */
+export function guestAction(raw: unknown): SchieberAction | null {
+  if (!isObj(raw) || raw['seat'] !== GUEST_SEAT) return null;
+  const seat = GUEST_SEAT;
+  switch (raw['type']) {
+    case 'push':
+      return { type: 'push', seat };
+    case 'chooseTrump':
+      return (TRUMP_MODES as readonly unknown[]).includes(raw['trump']) ? { type: 'chooseTrump', seat, trump: raw['trump'] as TrumpMode } : null;
+    case 'playCard': {
+      const c = raw['card'] as Record<string, unknown>;
+      return isCard(c) ? { type: 'playCard', seat, card: { suit: c['suit'] as Suit, rank: c['rank'] as Rank } } : null;
+    }
+    default:
+      return null;
+  }
 }

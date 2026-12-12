@@ -54,7 +54,9 @@
     "partner_replaced": "Il tuo compagno non è tornato. Il computer gioca al suo posto.",
     "partner_left": "Il tuo compagno ha lasciato la partita. Il computer gioca al suo posto.",
     "aborted_text": "Partita interrotta. Chi ti ha invitato non c’è più.",
-    "invite_failed": "Non è stato possibile inviare l’invito."
+    "invite_failed": "Non è stato possibile inviare l’invito.",
+    "no_answer": "{name} non ha risposto. L’invito è ritirato.",
+    "you_replaced": "Il computer ha giocato al tuo posto per un po’. Questa partita quindi non viene salvata da te."
   },
   "invite": {
     "text": "{name} ti invita a uno Schieber",

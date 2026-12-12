@@ -54,7 +54,9 @@
     "partner_replaced": "Ton partenaire n’est pas revenu. L’ordinateur joue à sa place.",
     "partner_left": "Ton partenaire a quitté la partie. L’ordinateur joue à sa place.",
     "aborted_text": "Partie interrompue. La personne qui t’a invité n’est plus là.",
-    "invite_failed": "L’invitation n’a pas pu être envoyée."
+    "invite_failed": "L’invitation n’a pas pu être envoyée.",
+    "no_answer": "{name} n’a pas répondu. L’invitation est retirée.",
+    "you_replaced": "L’ordinateur a joué à ta place un moment. Cette partie n’est donc pas enregistrée chez toi."
   },
   "invite": {
     "text": "{name} t’invite à un Schieber",

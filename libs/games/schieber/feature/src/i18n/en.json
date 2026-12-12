@@ -54,7 +54,9 @@
     "partner_replaced": "Your partner did not come back. The computer plays on for them.",
     "partner_left": "Your partner left the game. The computer plays on for them.",
     "aborted_text": "Game cancelled. The host is no longer there.",
-    "invite_failed": "The invitation could not be sent."
+    "invite_failed": "The invitation could not be sent.",
+    "no_answer": "{name} did not answer. The invitation is withdrawn.",
+    "you_replaced": "The computer played for you for a while, so this game is not saved on your device."
   },
   "invite": {
     "text": "{name} invites you to a game of Schieber",

@@ -8,7 +8,7 @@ import { firstValueFrom, of, switchMap } from 'rxjs';
 
 import { SchieberTableService } from '@okr/games-schieber-data-access';
 import { JassStorageFlag, jassUserKey, readStored } from '@okr/games-jasstafel-util';
-import { INVITE_TTL_MS, SCHIEBER_INVITE_I18N_KEYS, SCHIEBER_LIVE_KEY, blocksInvites, inviteName, isFreshInvite } from '@okr/games-schieber-util';
+import { INVITE_TTL_MS, SCHIEBER_INVITE_I18N_KEYS, SCHIEBER_LIVE_KEY, blocksInvites, inviteName, isFreshInvite, nextInvite } from '@okr/games-schieber-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SchieberTableModel } from '@okr/shared-models';
@@ -44,14 +44,17 @@ export class SchieberInvitesService {
   private readonly listener = computed<Listener | undefined>(() => {
     const user = this.appStore.currentUser();
     if (!this.appStore.fbUser() || !user?.personKey || isKioskOnly(user)) return undefined;
-    const enabled = this.appStore.appConfig()?.enabledFeatures;
-    if (!this.featureStore.settled() || !Array.isArray(enabled) || !enabled.includes(SCHIEBER_FEATURE_ID)) return undefined;
+    // the same verdict as the menu and the route guard: rollouts and catalogue defaults included
+    if (!this.featureStore.settled() || !this.featureStore.effective().has(SCHIEBER_FEATURE_ID)) return undefined;
     const tenantId = this.appStore.tenantId();
     return tenantId ? { personKey: user.personKey, tenantId } : undefined;
   }, { equal: (a, b) => a?.personKey === b?.personKey && a?.tenantId === b?.tenantId });
 
   /** invitations already shown on this device */
   private readonly shown = new Set<string>();
+  /** the last list of open invitations, and whether a toast is on screen: one at a time, the next after it */
+  private latest: SchieberTableModel[] = [];
+  private toastOpen = false;
 
   constructor() {
     toObservable(this.listener).pipe(
@@ -60,13 +63,17 @@ export class SchieberInvitesService {
   }
 
   private onInvites(invites: SchieberTableModel[]): void {
+    this.latest = invites;
+    if (this.toastOpen) return;
     const now = Date.now();
-    const next = invites
-      .filter(t => !this.shown.has(t.okey) && isFreshInvite(t.createdAt, now))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const next = nextInvite(invites, this.shown, now);
     if (!next || this.inLiveGame()) return;
     this.shown.add(next.okey);
-    void this.show(next, now);
+    this.toastOpen = true;
+    void this.show(next, now).catch(e => console.error('SchieberInvitesService.show', e)).finally(() => {
+      this.toastOpen = false;
+      this.onInvites(this.latest); // an invitation that arrived meanwhile, if it is still open
+    });
   }
 
   /** A live game runs on this device: accepting would abandon it, so no invitation is shown meanwhile. */
@@ -97,6 +104,7 @@ export class SchieberInvitesService {
       ],
     });
     await toast.present();
+    await toast.onDidDismiss();
   }
 
   private async accept(tableId: string): Promise<void> {

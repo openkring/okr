@@ -161,10 +161,9 @@ export class SchieberPage {
 
   /** Loads the user's game; `?table=<id>` (an accepted invitation) then takes the guest's seat at that table. */
   private load(uid: string, params: { get(name: string): string | null }): void {
-    this.store.load(uid);
     const tableId = params.get('table');
+    this.store.load(uid, tableId);
     if (!tableId) return;
-    this.store.joinTable(tableId);
     // the seat is kept by the store; a reload must not join again
     void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
   }

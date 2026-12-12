@@ -54,7 +54,9 @@
     "partner_replaced": "Tu compañero no ha vuelto. El ordenador juega por él.",
     "partner_left": "Tu compañero ha salido de la partida. El ordenador juega por él.",
     "aborted_text": "Partida cancelada. El anfitrión ya no está.",
-    "invite_failed": "No se pudo enviar la invitación."
+    "invite_failed": "No se pudo enviar la invitación.",
+    "no_answer": "{name} no ha respondido. La invitación se ha retirado.",
+    "you_replaced": "El ordenador ha jugado por ti un rato. Por eso esta partida no se guarda en tu dispositivo."
   },
   "invite": {
     "text": "{name} te invita a un Schieber",

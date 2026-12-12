@@ -54,7 +54,9 @@
     "partner_replaced": "Dein Partner ist nicht zurückgekommen. Der Computer spielt für ihn weiter.",
     "partner_left": "Dein Partner hat das Spiel verlassen. Der Computer spielt für ihn weiter.",
     "aborted_text": "Spiel abgebrochen. Der Gastgeber ist nicht mehr da.",
-    "invite_failed": "Die Einladung konnte nicht verschickt werden."
+    "invite_failed": "Die Einladung konnte nicht verschickt werden.",
+    "no_answer": "{name} hat nicht geantwortet. Die Einladung ist zurückgezogen.",
+    "you_replaced": "Der Computer hat eine Weile für dich gespielt. Diese Partie wird bei dir deshalb nicht gespeichert."
   },
   "invite": {
     "text": "{name} lädt dich zu einem Schieber ein",

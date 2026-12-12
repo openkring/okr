@@ -96,6 +96,12 @@ export class SchieberTableService {
     return true;
   }
 
+  /** Host: pushes the TTL of the guest's hand on, for a hand played longer than the TTL. False when the write failed. */
+  public async touchHand(tableId: string, guestKey: string): Promise<boolean> {
+    if (!guestKey) return false;
+    return !!await this.firestoreService.updateFieldPaths(this.handsPath(tableId), guestKey, [['expiresAt', inMs(TABLE_TTL_MS)]]);
+  }
+
   /** Guest: a move for the host to apply; false when the write failed. */
   public async submit(tableId: string, action: SchieberAction): Promise<boolean> {
     return !!await this.firestoreService.updateFieldPaths(SchieberTableCollection, tableId, [

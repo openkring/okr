@@ -1,7 +1,7 @@
 import { PLATFORM_ID, computed, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
-import { Subscription } from 'rxjs';
+import { Subscription, filter, take } from 'rxjs';
 
 import { ActivityService } from '@okr/activity-data-access';
 import { SchieberTableService } from '@okr/games-schieber-data-access';
@@ -30,13 +30,17 @@ import {
   computerTrump,
   createSchieber,
   currentHandResult,
+  guestAction,
   guestState,
+  handTtlDue,
+  isFreshInvite,
   isSchieberPublicState,
   isSchieberState,
   isStoredLive,
   legalCards,
   presenceOf,
   rotateState,
+  sortHand,
   schieberTotals,
   toJassGame,
   isClockGap,
@@ -70,7 +74,8 @@ export type SchieberLive = {
 };
 
 /** A note about the partner, shown above the board. */
-export type SchieberLiveNote = 'partner_declined' | 'partner_replaced' | 'partner_left' | 'invite_failed' | 'no_account';
+export type SchieberLiveNote =
+  | 'partner_declined' | 'partner_replaced' | 'partner_left' | 'invite_failed' | 'no_account' | 'no_answer' | 'you_replaced';
 
 export type SchieberStoreState = {
   game: SchieberState | null;
@@ -108,6 +113,10 @@ type LiveRuntime = {
   lastTickMs: number;
   /** local time the table first read as missing (null: it is there) */
   goneSinceMs: number | null;
+  /** host: local time the guest's hand TTL was last pushed on */
+  handTtlMs: number;
+  /** host: when the open invitation was created ('' until the table was read) */
+  invitedAt: string;
   /** guest: the last table state and dealt hand */
   pub: SchieberPublicState | null;
   hand: SchieberHandDoc | null;
@@ -115,7 +124,7 @@ type LiveRuntime = {
 
 const newRuntime = (): LiveRuntime => ({
   subs: [], beat: undefined, clock: undefined, started: false, lastSeenMs: 0, lastBeat: undefined,
-  lastHandNo: -1, lastPendingId: '', clearPending: false, queue: Promise.resolve(), inflight: 0, lastTickMs: 0, goneSinceMs: null,
+  lastHandNo: -1, lastPendingId: '', clearPending: false, queue: Promise.resolve(), inflight: 0, lastTickMs: 0, goneSinceMs: null, handTtlMs: 0, invitedAt: '',
   pub: null, hand: null,
 });
 
@@ -216,7 +225,7 @@ export const SchieberStore = signalStore(
         const rec: StoredLive = { tableId: l.tableId, role: 'guest', savedAt: store.savedAt() };
         writeStored(liveKey(), rec, flag);
       } else if (rt().started && g) {
-        const rec: StoredLive = { tableId: l.tableId, role: 'host', game: g, savedAt: store.savedAt() };
+        const rec: StoredLive = { tableId: l.tableId, role: 'host', game: g, savedAt: store.savedAt(), seat2Computer: l.seat2Computer };
         writeStored(liveKey(), rec, flag);
       }
       if (!flag.ok) patchState(store, { storageOk: false });
@@ -399,6 +408,12 @@ export const SchieberStore = signalStore(
         return;
       }
       r.lastTickMs = now;
+      if (l.role === 'host' && l.status === 'invited' && r.invitedAt && !isFreshInvite(r.invitedAt, now)) {
+        // nobody answered: the invitation is withdrawn (TTL deletes it only within a day)
+        void store._tableService.remove(l.tableId, hostGuestKey.value);
+        endLive('no_answer');
+        return;
+      }
       if (tableGoneTooLong(r.goneSinceMs, now)) {
         if (l.role === 'host') endLive();
         else { stopLive(); patchLive({ status: 'aborted' }); }
@@ -435,6 +450,10 @@ export const SchieberStore = signalStore(
       const guestKey = hostGuestKey.value;
       const writeHand = !!guestKey && g.handNo !== r.lastHandNo;
       if (writeHand) r.lastHandNo = g.handNo;
+      // a hand played slowly: its TTL is pushed on halfway, as the table's is with every publish
+      const now = Date.now();
+      const touchHand = !writeHand && !!guestKey && r.lastHandNo === g.handNo && handTtlDue(r.handTtlMs, now);
+      if (writeHand || touchHand) r.handTtlMs = now;
       const pub = toPublicState(g);
       const hand = g.hands[GUEST_SEAT];
       const handNo = g.handNo;
@@ -443,6 +462,7 @@ export const SchieberStore = signalStore(
         if (writeHand && !(await store._tableService.writeHand(l.tableId, guestKey, hand, handNo))) {
           if (r.lastHandNo === handNo) r.lastHandNo = -1; // retried with the next publish
         }
+        if (touchHand && !(await store._tableService.touchHand(l.tableId, guestKey))) r.handTtlMs = 0;
         // a failed publish leaves the guest's move on the table: clear it with the next one
         if (!(await store._tableService.publish(l.tableId, pub, fields)) && clears) r.clearPending = true;
       }).catch(e => console.error('SchieberStore.publishLive', e)).finally(() => r.inflight--);
@@ -454,6 +474,7 @@ export const SchieberStore = signalStore(
     function replaceGuest(note: SchieberLiveNote): void {
       patchLive({ seat2Computer: true, guestReplaced: true });
       patchState(store, { liveNote: { key: note, name: store.live()?.partnerName ?? '' } });
+      persist(); // a reload keeps the computer on the seat
       publishLive({ guestReplaced: true });
       maybeComputer();
     }
@@ -477,6 +498,7 @@ export const SchieberStore = signalStore(
       hostGuestKey.value = t.guestPersonKey;
       // after a reload the hand could not go out before the guest's key was known
       if (keyArrived && r.started && t.status === 'playing') publishLive();
+      if (t.status === 'invited') r.invitedAt = t.createdAt;
       if (l.partnerName !== t.guestName) patchLive({ partnerName: t.guestName });
       // after a reload: the table remembers that the guest was replaced
       if (t.guestReplaced && !l.guestReplaced) patchLive({ guestReplaced: true });
@@ -497,9 +519,10 @@ export const SchieberStore = signalStore(
       if (p && p.id !== rt().lastPendingId) {
         rt().lastPendingId = p.id;
         rt().clearPending = true;
-        const a = p.action as SchieberAction;
-        const fromGuest = 'seat' in a && a.seat === GUEST_SEAT && !store.live()?.seat2Computer && store.live()?.status === 'playing';
-        if (!fromGuest || !act(a)) publishLive();
+        // checked and rebuilt: the guest's device wrote it, and only the guest's own moves count
+        const a = guestAction(p.action);
+        const fromGuest = !!a && !store.live()?.seat2Computer && store.live()?.status === 'playing';
+        if (!a || !fromGuest || !act(a)) publishLive();
       }
     }
 
@@ -509,11 +532,13 @@ export const SchieberStore = signalStore(
     function rebuildGuest(): void {
       const { pub, hand } = rt();
       if (!pub || !hand || hand.handNo !== pub.handNo) return;
-      const mine = cardsLeft(hand.cards as Card[], pub.played, GUEST_SEAT);
+      const mine = sortHand(cardsLeft(hand.cards as Card[], pub.played, GUEST_SEAT), pub.trump);
       patchState(store, { game: rotateState(guestState(pub, mine, GUEST_SEAT), 2) });
     }
 
     function onGuestTable(t: SchieberTableModel, l: SchieberLive): void {
+      // the host's computer took the guest's seat while it was away: this game is not saved here
+      if (t.guestReplaced && !l.guestReplaced) patchState(store, { liveNote: { key: 'you_replaced', name: t.hostName } });
       if (l.partnerName !== t.hostName || l.status !== t.status || l.guestReplaced !== t.guestReplaced) {
         patchLive({ partnerName: t.hostName, status: t.status, guestReplaced: !!t.guestReplaced });
       }
@@ -536,10 +561,9 @@ export const SchieberStore = signalStore(
       const r = rt();
       r.subs.push(store._tableService.watchHand(tableId, personKey).subscribe(h => { r.hand = h ?? null; rebuildGuest(); }));
       // accepting: the invitation turns into a game; the host's device deals once it sees `playing`
-      const accept = store._tableService.watch(tableId).subscribe(t => {
+      r.subs.push(store._tableService.watch(tableId).pipe(filter(t => !!t), take(1)).subscribe(t => {
         if (t?.status === 'invited') void store._tableService.setStatus(tableId, 'playing');
-        queueMicrotask(() => accept.unsubscribe());
-      });
+      }));
       runLive(tableId, 'guest');
     }
 
@@ -568,11 +592,28 @@ export const SchieberStore = signalStore(
     }
 
     return {
-      /** Loads the game of `uid` (the signed-in user): a live game it is part of, else the solo game. */
-      load(uid: string): void {
-        if (!uid || uid === store._uid.value) return;
+      /**
+       * Loads the game of `uid` (the signed-in user): a live game it is part of, else the solo game. With `tableId`
+       * (an accepted invitation) it takes the guest's seat at that table instead.
+       */
+      load(uid: string, tableId?: string | null): void {
+        if (!uid) return;
+        if (uid === store._uid.value) {
+          if (tableId) joinTable(tableId); // an invitation accepted while the page is open
+          return;
+        }
         cancelComputer();
+        // another user signed in: the previous user's live game stops on this device (its record stays theirs)
+        if (store.live()) {
+          stopLive();
+          patchState(store, { live: null, game: null, savedAt: null, sent: false, liveNote: null });
+        }
         store._uid.value = uid;
+        // an accepted invitation: straight to the guest's seat, without loading (or starting) a solo game first
+        if (tableId) {
+          joinTable(tableId);
+          return;
+        }
         const flag: JassStorageFlag = { ok: true };
         const rec = readStored<unknown>(liveKey(), flag);
         if (isStoredLive(rec)) {
@@ -582,7 +623,10 @@ export const SchieberStore = signalStore(
           }
           patchState(store, {
             game: rec.game, savedAt: rec.savedAt,
-            live: { tableId: rec.tableId, role: 'host', partnerName: '', status: 'playing', partner: 'here', guestReplaced: false, seat2Computer: false },
+            live: {
+              tableId: rec.tableId, role: 'host', partnerName: '', status: 'playing', partner: 'here', guestReplaced: false,
+              seat2Computer: rec.seat2Computer ?? false,
+            },
           });
           rt().started = true;
           runLive(rec.tableId, 'host');

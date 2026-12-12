@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cardId } from './schieber.cards';
 import { SchieberState, apply, createSchieber } from './schieber.engine';
 import {
-  INVITE_TTL_MS, blocksInvites, cardsLeft, guestState, inviteName, isClockGap, isStoredLive, tableGoneTooLong, isFreshInvite, isSchieberPublicState, presenceOf, rotateState, toPublicState,
+  INVITE_TTL_MS, TABLE_TTL_MS, blocksInvites, guestAction, handTtlDue, nextInvite, cardsLeft, guestState, inviteName, isClockGap, isStoredLive, tableGoneTooLong, isFreshInvite, isSchieberPublicState, presenceOf, rotateState, toPublicState,
 } from './schieber.live';
 import { legalCards } from './schieber.rules';
 
@@ -166,5 +166,49 @@ describe('blocksInvites', () => {
     expect(blocksInvites({ tableId: 't', role: 'host', game, savedAt: '20261212110000' })).toBe(false);
     expect(blocksInvites(null)).toBe(false);
     expect(blocksInvites({ junk: 1 })).toBe(false);
+  });
+});
+
+describe('isStoredLive: seat2Computer', () => {
+  it('keeps a host record with or without the flag, and refuses a flag that is not boolean', () => {
+    expect(isStoredLive({ tableId: 't', role: 'host', game: chosen(), savedAt: null, seat2Computer: true })).toBe(true);
+    expect(isStoredLive({ tableId: 't', role: 'host', game: chosen(), savedAt: null, seat2Computer: 'yes' })).toBe(false);
+  });
+});
+
+describe('nextInvite', () => {
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const at = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
+  it('picks the newest fresh invitation not shown yet', () => {
+    const list = [{ okey: 'a', createdAt: at(2) }, { okey: 'b', createdAt: at(1) }, { okey: 'c', createdAt: at(0.5) }];
+    expect(nextInvite(list, new Set(['c']), now)?.okey).toBe('b');
+  });
+  it('skips stale invitations and returns undefined when none is left', () => {
+    expect(nextInvite([{ okey: 'a', createdAt: at(INVITE_TTL_MS / 60_000 + 1) }], new Set(), now)).toBeUndefined();
+    expect(nextInvite([], new Set(), now)).toBeUndefined();
+  });
+});
+
+describe('handTtlDue', () => {
+  it('is due once half the table TTL has passed since the last push', () => {
+    expect(handTtlDue(0, TABLE_TTL_MS / 2 - 1)).toBe(false);
+    expect(handTtlDue(0, TABLE_TTL_MS / 2)).toBe(true);
+  });
+});
+
+describe('guestAction', () => {
+  it('keeps a well-formed move of the guest seat, rebuilt without extra fields', () => {
+    expect(guestAction({ type: 'push', seat: 2, evil: 1 })).toEqual({ type: 'push', seat: 2 });
+    expect(guestAction({ type: 'chooseTrump', seat: 2, trump: 'obenabe' })).toEqual({ type: 'chooseTrump', seat: 2, trump: 'obenabe' });
+    expect(guestAction({ type: 'playCard', seat: 2, card: { suit: 'rosen', rank: 11, x: 1 } }))
+      .toEqual({ type: 'playCard', seat: 2, card: { suit: 'rosen', rank: 11 } });
+  });
+  it('refuses another seat, nextHand, an unknown trump or a card that does not exist', () => {
+    expect(guestAction({ type: 'push', seat: 0 })).toBeNull();
+    expect(guestAction({ type: 'nextHand' })).toBeNull();
+    expect(guestAction({ type: 'chooseTrump', seat: 2, trump: 'joker' })).toBeNull();
+    expect(guestAction({ type: 'playCard', seat: 2, card: { suit: 'rosen', rank: 15 } })).toBeNull();
+    expect(guestAction({ type: 'playCard', seat: 2 })).toBeNull();
+    expect(guestAction('push')).toBeNull();
   });
 });

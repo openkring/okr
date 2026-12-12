@@ -55,6 +55,8 @@ export const SCHIEBER_I18N_KEYS = {
   partner_left:     PFX + 'live.partner_left',
   aborted_text:     PFX + 'live.aborted_text',
   invite_failed:    PFX + 'live.invite_failed',
+  no_answer:        PFX + 'live.no_answer',
+  you_replaced:     PFX + 'live.you_replaced',
 } as const;
 
 /** The invitation toast's texts, resolved by the app-level listener (`games-schieber-invites`). */
