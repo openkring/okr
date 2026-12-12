@@ -128,7 +128,9 @@
     "renderFailed": "No se pudo construir esta página.",
     "domainMissing": "Todavía no hay una dirección registrada para el sitio web. Contacta con el soporte.",
     "alreadyRunning": "El sitio web se está publicando ahora mismo. Inténtalo de nuevo en unos minutos.",
-    "hostingSiteInvalid": "El sitio web todavía no está bien configurado. Contacta con el soporte."
+    "hostingSiteInvalid": "El sitio web todavía no está bien configurado. Contacta con el soporte.",
+    "folderSlugInvalid": "El nombre de la carpeta no sirve como dirección. Cambia el nombre de la carpeta.",
+    "folderSlugClash": "Varias carpetas dan la misma dirección. Cambia el nombre de una de ellas."
   },
   "detail": {
     "empty": "Elige una entrada a la izquierda",

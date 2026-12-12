@@ -128,7 +128,9 @@
     "renderFailed": "Diese Seite konnte nicht aufgebaut werden.",
     "domainMissing": "Für die Website ist noch keine Adresse eingetragen. Bitte wende dich an den Support.",
     "alreadyRunning": "Die Website wird gerade veröffentlicht. Bitte versuche es in ein paar Minuten noch einmal.",
-    "hostingSiteInvalid": "Die Website ist noch nicht richtig eingerichtet. Bitte wende dich an den Support."
+    "hostingSiteInvalid": "Die Website ist noch nicht richtig eingerichtet. Bitte wende dich an den Support.",
+    "folderSlugInvalid": "Der Ordnername eignet sich nicht als Adresse. Bitte benenne den Ordner um.",
+    "folderSlugClash": "Mehrere Ordner ergeben dieselbe Adresse. Bitte benenne einen davon um."
   },
   "detail": {
     "empty": "Wähle links einen Eintrag",

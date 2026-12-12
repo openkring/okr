@@ -128,7 +128,9 @@
     "renderFailed": "Cette page n'a pas pu être construite.",
     "domainMissing": "Aucune adresse n'est encore enregistrée pour le site web. Contacte le support.",
     "alreadyRunning": "Le site web est en cours de publication. Réessaie dans quelques minutes.",
-    "hostingSiteInvalid": "Le site web n'est pas encore correctement configuré. Contacte le support."
+    "hostingSiteInvalid": "Le site web n'est pas encore correctement configuré. Contacte le support.",
+    "folderSlugInvalid": "Le nom du dossier ne peut pas servir d'adresse. Renomme le dossier.",
+    "folderSlugClash": "Plusieurs dossiers donnent la même adresse. Renomme l'un d'eux."
   },
   "detail": {
     "empty": "Choisis une entrée à gauche",

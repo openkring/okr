@@ -38,6 +38,7 @@ const PROBLEM_KEYS: Record<PublishProblemCode, keyof WebsiteI18n> = {
   homeMissing: 'problem_homeMissing', templateMissing: 'problem_templateMissing', noBaseRelease: 'problem_noBaseRelease',
   renderFailed: 'problem_renderFailed', domainMissing: 'problem_domainMissing', alreadyRunning: 'problem_alreadyRunning',
   hostingSiteInvalid: 'problem_hostingSiteInvalid',
+  folderSlugInvalid: 'problem_folderSlugInvalid', folderSlugClash: 'problem_folderSlugClash',
 };
 const MAX_PROBLEM_LINES = 10;
 
@@ -245,7 +246,9 @@ export const _WebsiteSitemapStore = signalStore(
         const page = (p.nodeId && nodes.get(p.nodeId)) || p.pageTitle || (p.pageKey && store.pagesByKey().get(p.pageKey)?.name) || '';
         // templateMissing: name the section and its type, so the content admin can tell the group what to change
         const section = p.code === 'templateMissing' && (p.sectionTitle || p.detail)
-          ? `${p.sectionTitle ?? ''}${p.detail ? ` (${p.detail})` : ''}`.trim() : '';
+          ? `${p.sectionTitle ?? ''}${p.detail ? ` (${p.detail})` : ''}`.trim()
+          // folderSlug*: the detail names the folder (or «<slug>: <names>»)
+          : (p.code === 'folderSlugInvalid' || p.code === 'folderSlugClash') ? (p.detail ?? '') : '';
         const where = [page, section].filter(Boolean).join(' › ');
         return escapeHtml(where ? `${where}: ${text}` : text);
       });

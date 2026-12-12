@@ -183,6 +183,8 @@ export const WEBSITE_I18N_KEYS = {
   problem_domainMissing:         PFX + 'problem.domainMissing',
   problem_alreadyRunning:        PFX + 'problem.alreadyRunning',
   problem_hostingSiteInvalid:    PFX + 'problem.hostingSiteInvalid',
+  problem_folderSlugInvalid:     PFX + 'problem.folderSlugInvalid',
+  problem_folderSlugClash:       PFX + 'problem.folderSlugClash',
 
   // form validation
   validation_labelRequired: PFX + 'validation.labelRequired',

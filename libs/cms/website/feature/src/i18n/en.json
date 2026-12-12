@@ -128,7 +128,9 @@
     "renderFailed": "This page could not be built.",
     "domainMissing": "No address has been entered for the website yet. Please contact support.",
     "alreadyRunning": "The website is being published right now. Please try again in a few minutes.",
-    "hostingSiteInvalid": "The website is not set up correctly yet. Please contact support."
+    "hostingSiteInvalid": "The website is not set up correctly yet. Please contact support.",
+    "folderSlugInvalid": "The folder name cannot be used as an address. Please rename the folder.",
+    "folderSlugClash": "Several folders result in the same address. Please rename one of them."
   },
   "detail": {
     "empty": "Choose an entry on the left",
