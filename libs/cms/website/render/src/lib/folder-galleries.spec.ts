@@ -205,6 +205,37 @@ describe('buildFolderGalleries', () => {
     expect(r.themes[0].cover).toBe('tenant/bka/album/abcd1234-f2.jpg');
   });
 
+  it('a cover key pointing at an image of another folder falls back to the first image', () => {
+    const folders = [folder('g', ROOT, { coverDocumentKey: 'foreign' }), folder('other', ROOT)];
+    const docs = [doc('2', ['g']), doc('1', ['g']), doc('foreign', ['other'])];
+    const r = buildFolderGalleries(ROOT, folders, docs);
+    expect(r.galleries.find((g) => g.slug === 'g')!.cover).toBe('tenant/bka/album/abcd1234-1.jpg');
+    // a doc in no folder at all (e.g. a private upload) is never a cover either
+    const r2 = buildFolderGalleries(ROOT, [folder('g', ROOT, { coverDocumentKey: 'loose' })], [doc('1', ['g']), doc('loose', [])]);
+    expect(r2.galleries[0].cover).toBe('tenant/bka/album/abcd1234-1.jpg');
+  });
+
+  it('a theme cover key pointing at an image outside its galleries falls back to the first image', () => {
+    const { folders, docs } = fixture();
+    folders.find((f) => f.okey === 'natur')!.coverDocumentKey = 'u1';
+    const r = buildFolderGalleries(ROOT, folders, docs);
+    expect(r.themes[0].cover).toBe('tenant/bka/album/abcd1234-a1.jpg');
+  });
+
+  it('a dropped sub folder never supplies the theme cover', () => {
+    // `Aaa Bad` sorts first but has an invalid slug and is dropped; the cover comes from `flora`
+    const folders = [folder('t', ROOT), folder('bad', 't', { name: 'Aaa Bad' }), folder('flora', 't')];
+    const docs = [doc('b1', ['bad']), doc('f1', ['flora'])];
+    const r = buildFolderGalleries(ROOT, folders, docs);
+    expect(r.themes[0].gallerySlugs).toEqual(['flora']);
+    expect(r.themes[0].cover).toBe('tenant/bka/album/abcd1234-f1.jpg');
+  });
+
+  it('keeps the title trimmed', () => {
+    const r = buildFolderGalleries(ROOT, [folder('g', ROOT)], [doc('1', ['g'], { title: '  Abend  ' }), doc('2', ['g'], { title: ' x.jpg ' })]);
+    expect(r.galleries[0].images.map((i) => [i.title, i.alt])).toEqual([['Abend', 'Abend'], ['', '']]);
+  });
+
   it('file-name titles become empty, real titles stay', () => {
     const docs = [
       doc('1', ['g'], { title: 'fauna01.jpg' }),

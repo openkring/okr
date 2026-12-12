@@ -20,4 +20,5 @@ export * from './lib/image-refs';
 export * from './lib/contact-source';
 export * from './lib/location-source';
 export * from './lib/zoom-flight';
-export * from './lib/folder-galleries';
+export type { DocRow, FolderGalleries, FolderGalleryImage, FolderGalleryProblem, FolderRow, PublicGallery, PublicTheme } from './lib/folder-galleries';
+export { buildFolderGalleries } from './lib/folder-galleries';

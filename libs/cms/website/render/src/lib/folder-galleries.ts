@@ -128,7 +128,8 @@ function byFolderOrder(a: FolderRow, b: FolderRow): number {
 }
 
 function toImage(d: DocRow): FolderGalleryImage {
-  const title = FILE_NAME_TITLE.test(d.title.trim()) ? '' : d.title;
+  const trimmed = d.title.trim();
+  const title = FILE_NAME_TITLE.test(trimmed) ? '' : trimmed;
   return { path: d.fullPath, alt: d.altText || title || '', title, description: d.description, credit: d.credit };
 }
 
@@ -156,7 +157,6 @@ export function buildFolderGalleries(root: string, folders: FolderRow[], docs: D
   const live = new Map(folders.filter((f) => !f.isArchived && f.okey !== root).map((f) => [f.okey, f]));
 
   const images = docs.filter(isImage);
-  const imageByKey = new Map(images.map((d) => [d.okey, d]));
   const imagesOf = new Map<string, DocRow[]>();
   for (const d of images) {
     for (const key of new Set(d.folderKeys)) {
@@ -209,7 +209,8 @@ export function buildFolderGalleries(root: string, folders: FolderRow[], docs: D
     const slug = validSlug(f);
     if (slug === undefined || taken('gallery', slug, f, galleryOwners)) return undefined;
     const list = imagesOf.get(f.okey) ?? [];
-    const coverDoc = imageByKey.get(f.coverDocumentKey);
+    // the cover must be an image of this very folder, never a foreign (possibly private) document
+    const coverDoc = list.find((d) => d.okey === f.coverDocumentKey);
     return {
       slug, title: displayTitle(f), lede: f.description, count: list.length,
       cover: coverDoc ? coverDoc.fullPath : list[0].fullPath,
@@ -227,14 +228,19 @@ export function buildFolderGalleries(root: string, folders: FolderRow[], docs: D
     if (subs.length > 0) {
       const slug = validSlug(f);
       const themeOk = slug !== undefined && !taken('theme', slug, f, themeOwners);
-      const built = subs.map((s) => gallery(s, slug)).filter((g): g is PublicGallery => g !== undefined);
+      const builtWithFolder = subs
+        .map((s) => ({ folder: s, g: gallery(s, slug) }))
+        .filter((x): x is { folder: FolderRow; g: PublicGallery } => x.g !== undefined);
+      const built = builtWithFolder.map((x) => x.g);
       if (!themeOk || slug === undefined || built.length === 0) continue;
-      const coverDoc = imageByKey.get(f.coverDocumentKey);
-      const firstGallery = imagesOf.get(subs[0].okey) ?? [];
+      // the cover must be an image of one of the theme's built galleries; else the first image of the first one
+      const coverDoc = builtWithFolder
+        .flatMap((x) => imagesOf.get(x.folder.okey) ?? [])
+        .find((d) => d.okey === f.coverDocumentKey);
       themes.push({
         slug, title: displayTitle(f), lede: f.description,
         count: built.reduce((n, g) => n + g.count, 0),
-        cover: coverDoc ? coverDoc.fullPath : firstGallery[0].fullPath,
+        cover: coverDoc ? coverDoc.fullPath : built[0].images[0].path,
         gallerySlugs: built.map((g) => g.slug),
       });
       galleries.push(...built);
