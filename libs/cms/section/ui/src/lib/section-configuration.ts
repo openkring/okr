@@ -8,7 +8,7 @@ import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { COMMENT_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 import { SectionAddChip, SectionAddChips } from './section-add-chips';
-import { articleUses, getFieldErrors, parseSectionWidths, SECTION_SCREENS, SectionErrors, SectionI18n, SectionScreen, sectionWidthChoices, setSectionWidth } from '@okr/cms-section-util';
+import { articleUses, getFieldErrors, parseSectionWidths, SECTION_SCREENS, SECTION_SUBTITLE_LENGTH, SectionErrors, SectionI18n, SectionScreen, sectionWidthChoices, setSectionWidth } from '@okr/cms-section-util';
 
 export const PFX = '@cms/section/feature.';
 
@@ -184,14 +184,19 @@ const EMPHASES: ArticleEmphasis[] = ['none', 'banner'];
             </ion-col>
           }
           <ion-col size="12">
-            <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" [maxLength]="maxLength" [readOnly]="isReadOnly()" />
+            <!-- a hero title may break into two lines (spec 1.214 §5.3: a newline becomes <br>) -->
+            @if (isHero()) {
+              <okr-textarea-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" [maxLength]="maxLength" [rows]="2" [readOnly]="isReadOnly()" />
+            } @else {
+              <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" [maxLength]="maxLength" [readOnly]="isReadOnly()" />
+            }
             <okr-error-note [errors]="errorsFor('title')" />
           </ion-col>
           <!-- journal mode: the change record carries the title only -->
           @if (!journalMode()) {
             @if (showSubTitle()) {
             <ion-col size="12">
-              <okr-text-input [i18n]="subTitleI18n()" [value]="subTitle()" (valueChange)="onFieldChange('subTitle', $event)" [maxLength]="maxLength" [readOnly]="isReadOnly()" />
+              <okr-textarea-input [i18n]="subTitleI18n()" [value]="subTitle()" (valueChange)="onFieldChange('subTitle', $event)" [maxLength]="subTitleMaxLength" [rows]="2" [readOnly]="isReadOnly()" />
               <okr-error-note [errors]="errorsFor('subTitle')" />
             </ion-col>
             }
@@ -319,6 +324,7 @@ export class SectionConfiguration {
   protected hasIntro = computed(() => this.uses().intro);
   protected introPosition = computed<SectionIntroPosition>(() => this.formData().introPosition ?? 'below');
   protected isArticle = computed(() => this.formData().type === 'article');
+  protected isHero = computed(() => this.formData().type === 'hero');
   protected emphasis = computed<ArticleEmphasis>(() => {
     const section = this.formData();
     return section.type === 'article' ? section.properties?.emphasis ?? 'none' : 'none';
@@ -358,6 +364,7 @@ export class SectionConfiguration {
   // both caps must stay in sync with baseSectionValidations, otherwise the character
   // counter invites input that the vest suite then rejects as 'tooLong'
   protected maxLength = LONG_NAME_LENGTH;
+  protected subTitleMaxLength = SECTION_SUBTITLE_LENGTH;
   protected nameMaxLength = NAME_LENGTH;
   protected introMaxLength = COMMENT_LENGTH;
   protected readonly introPositions = SECTION_INTRO_POSITIONS;

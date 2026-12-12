@@ -4,6 +4,12 @@ import { COMMENT_LENGTH, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH } fro
 import { ColorIonic, SECTION_INTRO_POSITIONS, SectionModel } from '@okr/shared-models';
 import { booleanValidations, categoryValidations, stringValidations } from '@okr/shared-util-core';
 
+/**
+ * The subtitle is a lead sentence, often two or three lines (the seeded bkaiser.com sections run to 320
+ * characters, spec 1.214); section-configuration renders it as a textarea bound to this constant.
+ */
+export const SECTION_SUBTITLE_LENGTH = COMMENT_LENGTH;
+
 export const baseSectionValidations = staticSuite((model: SectionModel) => {
   stringValidations('okey', model.okey);
   // Caps must match the maxLength the form actually offers, otherwise the counter invites
@@ -29,9 +35,9 @@ export const baseSectionValidations = staticSuite((model: SectionModel) => {
   // whole edit form, exactly the way an unknown tag does.
   stringValidations('roleNeeded', model.roleNeeded);
   categoryValidations('color', model.color, ColorIonic);
-  // title/subTitle are rendered with [maxLength]=LONG_NAME_LENGTH in section-configuration.
+  // title is rendered with [maxLength]=LONG_NAME_LENGTH, subTitle with SECTION_SUBTITLE_LENGTH in section-configuration.
   stringValidations('title', model.title, LONG_NAME_LENGTH);
-  stringValidations('subTitle', model.subTitle, LONG_NAME_LENGTH);
+  stringValidations('subTitle', model.subTitle, SECTION_SUBTITLE_LENGTH);
   // intro is optional and missing on older sections; rendered with [maxLength]=COMMENT_LENGTH
   stringValidations('intro', model.intro ?? '', COMMENT_LENGTH);
   // where the intro is shown; absent = below the title

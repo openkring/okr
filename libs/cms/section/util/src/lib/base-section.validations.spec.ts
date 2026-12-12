@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 import { MAP_SECTION_SHAPE, SectionModel } from '@okr/shared-models';
 
-import { baseSectionValidations } from './base-section.validations';
+import { baseSectionValidations, SECTION_SUBTITLE_LENGTH } from './base-section.validations';
 
 describe('baseSectionValidations', () => {
   it('does not flag a valid name', () => {
@@ -25,9 +25,16 @@ describe('baseSectionValidations', () => {
     expect(baseSectionValidations(model).hasErrors('title')).toBe(true);
   });
 
-  it('accepts a subTitle of exactly LONG_NAME_LENGTH characters', () => {
-    const model = { ...MAP_SECTION_SHAPE, subTitle: 'a'.repeat(LONG_NAME_LENGTH) } as SectionModel;
+  // the seeded bkaiser.com subtitles run to 319 characters (spec 1.214)
+  it('accepts a subTitle of exactly SECTION_SUBTITLE_LENGTH characters', () => {
+    expect(SECTION_SUBTITLE_LENGTH).toBeGreaterThanOrEqual(400);
+    const model = { ...MAP_SECTION_SHAPE, subTitle: 'a'.repeat(SECTION_SUBTITLE_LENGTH) } as SectionModel;
     expect(baseSectionValidations(model).hasErrors('subTitle')).toBe(false);
+  });
+
+  it('flags a subTitle longer than SECTION_SUBTITLE_LENGTH', () => {
+    const model = { ...MAP_SECTION_SHAPE, subTitle: 'a'.repeat(SECTION_SUBTITLE_LENGTH + 1) } as SectionModel;
+    expect(baseSectionValidations(model).getErrors('subTitle')).toContain('tooLong');
   });
 
   it('accepts a name of exactly NAME_LENGTH characters', () => {

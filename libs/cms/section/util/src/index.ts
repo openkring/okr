@@ -12,6 +12,7 @@ export * from './lib/testimonial-config.util';
 export * from './lib/timeline-config.util';
 export * from './lib/tiles-config.util';
 export * from './lib/section-cta.util';
+export { SECTION_SUBTITLE_LENGTH } from './lib/base-section.validations';
 export * from './lib/tiles-section.validations';
 export * from './lib/testimonial-section.validations';
 export * from './lib/imagemap-section.validations';
