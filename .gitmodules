@@ -67,3 +67,9 @@
 [submodule "apps/la21staefa-website"]
 	path = apps/la21staefa-website
 	url = git@github.com:bkaiser-org/la21staefa-website.git
+[submodule "apps/sswm-app"]
+	path = apps/sswm-app
+	url = git@github.com:bkaiser-org/sswm-app.git
+[submodule "apps/sswm-website"]
+	path = apps/sswm-website
+	url = git@github.com:bkaiser-org/sswm-website.git

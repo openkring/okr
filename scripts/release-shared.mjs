@@ -23,6 +23,7 @@ export const SITES = {
   'kwa-app': 'kwa-app-54aef',
   'sc7-app': 'sc7-app-54aef',
   'la21staefa-app': 'la21staefa-app-54aef',
+  'sswm-app': 'sswm-app-54aef',
   'okr-website': 'okr-website-54aef',
   'kring-website': 'kring-website-54aef',
 };

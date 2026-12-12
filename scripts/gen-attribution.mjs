@@ -124,6 +124,12 @@ const TARGETS = {
     serverDeps: true,
     out: 'dist/apps/la21staefa-app/browser/licenses.html',
   },
+  'sswm-app': {
+    label: 'Stiftung Seniorenwohnungen Männedorf',
+    bundle: 'dist/apps/sswm-app/3rdpartylicenses.txt',
+    serverDeps: true,
+    out: 'dist/apps/sswm-app/browser/licenses.html',
+  },
   'kring-website': {
     label: 'Kring',
     // self-hosted since 2026-08-04 (spec C6, defect W6) — the OFL text must travel with the files

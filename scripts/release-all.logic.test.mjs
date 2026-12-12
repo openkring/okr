@@ -11,7 +11,7 @@ test('bump keeps today\'s semantics', () => {
 });
 
 test('APPS is exactly the ten tenant apps', () => {
-  assert.deepEqual([...APPS].sort(), ['bka-app', 'bkg-app', 'elab-app', 'kring-app', 'kwa-app', 'la21staefa-app', 'okr-app', 'p13-app', 'sc7-app', 'scs-app']);
+  assert.deepEqual([...APPS].sort(), ['bka-app', 'bkg-app', 'elab-app', 'kring-app', 'kwa-app', 'la21staefa-app', 'okr-app', 'p13-app', 'sc7-app', 'scs-app', 'sswm-app']);
 });
 
 test('parseReleaseArgs: all with flags', () => {

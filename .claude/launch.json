@@ -99,6 +99,15 @@
         "unset NX_WORKSPACE_ROOT_PATH; pnpm exec nx serve sc7-app --port 4208"
       ],
       "port": 4208
+    },
+    {
+      "name": "sswm-app",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "unset NX_WORKSPACE_ROOT_PATH; pnpm exec nx serve sswm-app --port 4209"
+      ],
+      "port": 4209
     }
   ]
 }
