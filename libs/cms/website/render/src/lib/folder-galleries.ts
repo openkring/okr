@@ -111,7 +111,8 @@ const fileNameCollator = new Intl.Collator('de', { numeric: true, sensitivity: '
  * no control characters. The paths come from member-writable document rows, so they are checked again here.
  */
 export function isSafeStoragePath(path: string): boolean {
-  if (!path || path.startsWith('/') || /[\\:?#\u0000-\u001f]/.test(path)) return false;
+  if (!path || path.startsWith('/') || /[\\:?#]/.test(path)) return false;
+  for (let i = 0; i < path.length; i++) if (path.charCodeAt(i) < 32) return false;
   return !path.split('/').some((seg) => seg === '..' || seg === '.' || seg === '');
 }
 
