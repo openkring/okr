@@ -672,3 +672,8 @@ export const moderateUhu = uhu.moderateUhu;   // moderator (operator or roles.uh
 // macOS file sync (spec 1.190): App Check token for the Node sync program, which has no reCAPTCHA
 export { mintFileSyncAppCheckToken } from './file-sync/mint-app-check-token';
 export { createFileSyncLoginCode, redeemFileSyncLoginCode } from './file-sync/login-code';
+
+// External office integration, Google Drive (spec external-office-integration): the Drive push notifications are the
+// `gdrive` client of `webhooks`, the import + channel renewal run in the half-hourly slot (externalDocSync)
+export { externalDoc } from './external-doc';   // router: connectStart, pickerToken, link, importNow, setAutoImport, unlink, disconnect (own connections/links only)
+export { externalDocOauth } from './external-doc';   // Google OAuth redirect URI: seals the refresh token into provider-tokens, 302 back to /private/external-docs

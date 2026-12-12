@@ -67,16 +67,21 @@ export async function runExternalDocSync(nowMs: number, deps: SyncDeps): Promise
   return counts;
 }
 
+/** Opens a new Drive watch channel on a file (signed channel token, expiry WATCH_TTL_MS ahead); returns the ref fields to store. */
+export async function openWatch(fileId: string, token: string, nowMs: number, deps: Pick<SyncDeps, 'drive' | 'secrets' | 'newChannelId' | 'webhookAddress'>): Promise<Pick<ExternalDocModel, 'watchChannelId' | 'watchResourceId' | 'watchExpiresAt'>> {
+  const channelId = deps.newChannelId();
+  const { signingKey } = deps.secrets();
+  const watch = await deps.drive.watchFile(token, fileId, channelId, deps.webhookAddress(), channelToken(channelId, signingKey), nowMs + WATCH_TTL_MS);
+  return { watchChannelId: channelId, watchResourceId: watch.resourceId, watchExpiresAt: watch.expiration };
+}
+
 /**
  * New channel first, then stop the old one, so the file is never unwatched. The new channel is stored at once,
  * so a failing reconcile cannot orphan it (and create another one every slot).
  */
 async function renewChannel(ref: ExternalDocModel, token: string, nowMs: number, deps: SyncDeps): Promise<ExternalDocModel> {
   try {
-    const channelId = deps.newChannelId();
-    const { signingKey } = deps.secrets();
-    const watch = await deps.drive.watchFile(token, ref.fileId, channelId, deps.webhookAddress(), channelToken(channelId, signingKey), nowMs + WATCH_TTL_MS);
-    const channel: Partial<ExternalDocModel> = { watchChannelId: channelId, watchResourceId: watch.resourceId, watchExpiresAt: watch.expiration };
+    const channel = await openWatch(ref.fileId, token, nowMs, deps);
     if (ref.watchChannelId && ref.watchResourceId) {
       try {
         await deps.drive.stopChannel(token, ref.watchChannelId, ref.watchResourceId);
