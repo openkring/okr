@@ -81,6 +81,7 @@ function form(body: Record<string, string>): RequestInit {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(body),
+    signal: short(),
   };
 }
 
@@ -106,7 +107,7 @@ export async function exchangeCode(
   if (!tok.access_token || !tok.refresh_token) {
     throw new Error('google code exchange returned no tokens');
   }
-  const info = await fetchFn(USERINFO_URL, { headers: { Authorization: `Bearer ${tok.access_token}` } });
+  const info = await fetchFn(USERINFO_URL, { headers: { Authorization: `Bearer ${tok.access_token}` }, signal: short() });
   if (!info.ok) throw await failure('google userinfo', info);
   const { email } = (await info.json()) as { email?: string };
   if (!email) throw new Error('google userinfo returned no email');
@@ -143,12 +144,17 @@ export async function refreshAccess(
   return json.access_token;
 }
 
+const SHORT_TIMEOUT_MS = 30_000;
+const FETCH_TIMEOUT_MS = 120_000;
+const short = () => AbortSignal.timeout(SHORT_TIMEOUT_MS);
+
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 export async function getFileMeta(token: string, fileId: string, fetchFn: typeof fetch = fetch): Promise<FileMeta> {
   const params = new URLSearchParams({ fields: 'name,mimeType,version,webViewLink,trashed,size' });
   const res = await fetchFn(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?${params}`, {
     headers: auth(token),
+    signal: short(),
   });
   if (res.status === 404) throw new UpstreamGoneError();
   if (!res.ok) throw await failure('drive file meta', res);
@@ -181,7 +187,7 @@ export async function fetchBytes(
     plan.kind === 'export'
       ? `${DRIVE_API}/files/${id}/export?${new URLSearchParams({ mimeType: 'application/pdf' })}`
       : `${DRIVE_API}/files/${id}?alt=media`;
-  const res = await fetchFn(url, { headers: auth(token) });
+  const res = await fetchFn(url, { headers: auth(token), signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (res.status === 404) throw new UpstreamGoneError();
   if (!res.ok) {
     const reason = await errorReason(res);
@@ -210,10 +216,15 @@ export async function watchFile(
       token: channelTok,
       expiration: expirationMs,
     }),
+    signal: short(),
   });
   if (!res.ok) throw await failure('drive watch', res);
-  const json = (await res.json()) as { resourceId: string; expiration: string | number };
-  return { resourceId: json.resourceId, expiration: Number(json.expiration) };
+  const json = (await res.json()) as { resourceId?: string; expiration?: string | number };
+  const expiration = Number(json.expiration);
+  if (!json.resourceId || !Number.isFinite(expiration)) {
+    throw new Error(`drive watch returned an incomplete response: ${res.status}`);
+  }
+  return { resourceId: json.resourceId, expiration };
 }
 
 export async function stopChannel(
@@ -222,10 +233,11 @@ export async function stopChannel(
   resourceId: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<void> {
-  const res = await fetchFn('https://www.googleapis.com/drive/v3/channels/stop', {
+  const res = await fetchFn(`${DRIVE_API}/channels/stop`, {
     method: 'POST',
     headers: { ...auth(token), 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: channelId, resourceId }),
+    signal: short(),
   });
   if (res.status === 404) return;
   if (!res.ok) throw await failure('drive channel stop', res);
@@ -233,5 +245,6 @@ export async function stopChannel(
 
 export async function revokeToken(token: string, fetchFn: typeof fetch = fetch): Promise<void> {
   const res = await fetchFn(REVOKE_URL, form({ token }));
+  if (res.status === 400 && (await errorReason(res.clone())) === 'invalid_token') return; // already revoked
   if (!res.ok) throw await failure('google token revoke', res);
 }

@@ -143,6 +143,15 @@ describe('watchFile', () => {
   });
 });
 
+describe('watchFile validation', () => {
+  it('throws a plain Error on an incomplete response', async () => {
+    for (const body of [{ expiration: '1' }, { resourceId: 'r' }, { resourceId: 'r', expiration: 'x' }]) {
+      const fetchFn = vi.fn().mockResolvedValue(json(body));
+      await expect(watchFile('tok', 'F1', 'ch', 'https://hook', 'ctok', 1, fetchFn)).rejects.toThrow('incomplete');
+    }
+  });
+});
+
 describe('stopChannel', () => {
   it('treats 404 as already gone', async () => {
     await expect(stopChannel('tok', 'ch', 'res', vi.fn().mockResolvedValue(json({}, 404)))).resolves.toBeUndefined();
@@ -153,6 +162,15 @@ describe('stopChannel', () => {
 });
 
 describe('revokeToken', () => {
+  it('treats 400 invalid_token as already revoked', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(json({ error: 'invalid_token' }, 400));
+    await expect(revokeToken('t', fetchFn)).resolves.toBeUndefined();
+  });
+  it('throws on other failures', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(json({ error: 'server_error' }, 500));
+    await expect(revokeToken('t', fetchFn)).rejects.toThrow('500');
+  });
+
   it('sends the token in the body, not the URL', async () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
     await revokeToken('SECRETTOK', fetchFn);
