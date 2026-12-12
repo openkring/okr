@@ -1128,6 +1128,18 @@
     {
       "site": "okr-website-54aef",
       "public": "dist/apps/okr-website",
+      "redirects": [
+        {
+          "source": "/licenses",
+          "destination": "/assets/licenses",
+          "type": 301
+        },
+        {
+          "source": "/licenses.html",
+          "destination": "/assets/licenses",
+          "type": 301
+        }
+      ],
       "cleanUrls": true,
       "ignore": [
         "firebase.json",
@@ -1137,6 +1149,25 @@
       "headers": [
         {
           "source": "/app",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=0, must-revalidate"
+            }
+          ]
+        },
+        {
+          "comment": "The '**/*.html' glob matches the file name, not the served path: with cleanUrls the home page ('/') and the generated licenses page ('/assets/licenses') fell through to Firebase's 1h default.",
+          "source": "/",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=0, must-revalidate"
+            }
+          ]
+        },
+        {
+          "source": "/assets/licenses",
           "headers": [
             {
               "key": "Cache-Control",

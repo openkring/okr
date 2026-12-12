@@ -135,7 +135,8 @@ const TARGETS = {
   'okr-website': {
     label: 'openkring',
     selfHostedFonts: 'apps/okr-website/assets/fonts',
-    out: 'dist/apps/okr-website/licenses.html',
+    // under assets/: «Veröffentlichen» (publishWebsite) drops every root *.html it did not render (okr CMS)
+    out: 'dist/apps/okr-website/assets/licenses.html',
   },
   'bkg-website': {
     label: 'bkaiser GmbH',
