@@ -1,6 +1,6 @@
 import {
-  APPLICATION_KIND_VALUES, HERO_DISPLAYS, PEOPLE_SIZE_PX, SECTION_FACTS_MAX, SLIDESHOW_EFFECTS, TILE_CHIPS_MAX, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
-  type AvatarConfig, type ImageStyle, type PeopleLook,
+  APPLICATION_KIND_VALUES, HERO_DISPLAYS, HERO_SCENE_LAYERS_MAX, PEOPLE_SIZE_PX, SECTION_FACTS_MAX, SLIDESHOW_EFFECTS, TILE_CHIPS_MAX, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
+  type AvatarConfig, type HeroSceneColors, type ImageStyle, type PeopleLook,
 } from '@okr/shared-models';
 import { stripTitleAccent, titleAccentHtml } from './title-accent';
 import { mapBlocks } from './article-blocks-mapper';
@@ -669,6 +669,27 @@ export function mapHeroGradient(value: unknown): { from: string; to: string } | 
   return { from: g.from, to: g.to };
 }
 
+/** The «Szene» hero variant as the website reads it: layers (back to front) and optional colours. */
+export interface PublicHeroScene { layers: PublicImage[]; colors?: HeroSceneColors }
+
+const HERO_SCENE_LAYERS_MAX_PUBLIC = HERO_SCENE_LAYERS_MAX;
+const HERO_SCENE_COLOR_KEYS = ['background', 'text', 'accent', 'accentText'] as const;
+
+/**
+ * The scene of a hero: the layers through mapImage (no caption; layers without url dropped, at most
+ * HERO_SCENE_LAYERS_MAX), the colours only when all four are checked hex colours (they end up in a style
+ * attribute). undefined when no layer remains.
+ */
+export function mapHeroScene(value: unknown): PublicHeroScene | undefined {
+  const v = value as { layers?: unknown; colors?: unknown } | undefined;
+  if (!v || !Array.isArray(v.layers)) return undefined;
+  const layers = mapImages(v.layers, undefined).slice(0, HERO_SCENE_LAYERS_MAX_PUBLIC);
+  if (layers.length === 0) return undefined;
+  const c = v.colors as Record<string, unknown> | undefined;
+  const valid = !!c && HERO_SCENE_COLOR_KEYS.every((k) => typeof c[k] === 'string' && HERO_HEX.test(c[k] as string));
+  return { layers, ...(valid ? { colors: c as unknown as HeroSceneColors } : {}) };
+}
+
 export function mapSection(
   id: string, s: SectionDoc, nestedSections: Map<string, SectionDoc>, sanitize: SanitizeFn, lang = 'de',
   people?: ReadonlyMap<string, PublicPerson[]>,
@@ -706,6 +727,7 @@ export function mapSection(
         sideImage: mapImage(props['sideImage'] as StoredImage | undefined),
         // only a known display reaches the template; absent or unknown = the standard hero
         display: (HERO_DISPLAYS as readonly unknown[]).includes(props['display']) ? props['display'] : '',
+        scene: mapHeroScene(props['scene']),
       };
     }
 

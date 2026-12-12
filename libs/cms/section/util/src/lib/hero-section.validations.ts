@@ -1,7 +1,7 @@
 import { each, enforce, omitWhen, staticSuite, test } from 'vest';
 
 import { NAME_LENGTH } from '@okr/shared-constants';
-import { HeroSection } from '@okr/shared-models';
+import { HERO_SCENE_LAYERS_MAX, HeroScene, HeroSection } from '@okr/shared-models';
 import { numberValidations, stringValidations } from '@okr/shared-util-core';
 
 import { baseSectionValidations } from './base-section.validations';
@@ -15,6 +15,23 @@ export const HERO_FACTS_LABEL_LENGTH = NAME_LENGTH;
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
+/** the «Szene» variant: at most HERO_SCENE_LAYERS_MAX layers, each an optional image slot; colours (when set) valid hex */
+function heroSceneValidations(scene: HeroScene | undefined): void {
+  omitWhen(!scene, () => {
+    test('scene.layers', 'invalidValue', () => {
+      enforce((scene?.layers ?? []).length).lessThanOrEquals(HERO_SCENE_LAYERS_MAX);
+    });
+    (scene?.layers ?? []).forEach((layer, index) => optionalImageSlotValidations(`scene.layers[${index}]`, layer));
+    omitWhen(!scene?.colors, () => {
+      for (const key of ['background', 'text', 'accent', 'accentText'] as const) {
+        test(`scene.colors.${key}`, 'invalidValue', () => {
+          enforce(HEX_COLOR.test(scene?.colors?.[key] ?? '')).isTruthy();
+        });
+      }
+    });
+  });
+}
+
 export const heroSectionValidations = staticSuite((model: HeroSection) => {
   baseSectionValidations(model);
 
@@ -25,6 +42,7 @@ export const heroSectionValidations = staticSuite((model: HeroSection) => {
   optionalImageSlotValidations('sideImage', model.properties?.sideImage);
   stringValidations('factsLabel', model.properties?.factsLabel ?? '', HERO_FACTS_LABEL_LENGTH);
   factsValidations(model.properties?.facts);
+  heroSceneValidations(model.properties?.scene);
 
   // imageStyle: ImageStyle
   omitWhen(!model.properties?.imageStyle, () => {

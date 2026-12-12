@@ -565,3 +565,37 @@ describe('mapSection album kicker (spec 1.214 §6)', () => {
     expect(below).toMatchObject({ kicker: '', intro: 'Ein paar Bildschirme' });
   });
 });
+
+describe('mapSection hero scene (Szene)', () => {
+  const hero = (props: Record<string, unknown>) => map({ type: 'hero', name: 'start', title: 'A', properties: props });
+  const colors = { background: '#102030', text: '#ffffff', accent: '#ff0000', accentText: '#000' };
+  type Scene = { layers: { url: string }[]; colors?: unknown };
+
+  it('maps layers through mapImage, svg unconverted, dropping layers without url', () => {
+    const s = hero({ scene: { layers: [{ url: 'logo/scene/a.svg' }, { url: '' }, { url: 'x/b.svg' }], colors } })['scene'] as Scene;
+    expect(s.layers.map(l => l.url)).toEqual(['https://bkaiser.imgix.net/logo/scene/a.svg', 'https://bkaiser.imgix.net/x/b.svg']);
+    expect(s.layers[0].url).not.toMatch(/\?|fm=/);
+    expect(s.colors).toEqual(colors);
+  });
+
+  it('caps at 4 layers', () => {
+    const s = hero({ scene: { layers: Array.from({ length: 5 }, (_, i) => ({ url: `a/${i}.svg` })) } })['scene'] as Scene;
+    expect(s.layers.length).toBe(4);
+  });
+
+  it('colours are all or nothing', () => {
+    const s = hero({ scene: { layers: [{ url: 'a.svg' }], colors: { ...colors, text: '#12' } } })['scene'] as Scene;
+    expect(s.colors).toBeUndefined();
+  });
+
+  it('has no scene without one or without any layer url', () => {
+    expect(hero({})['scene']).toBeUndefined();
+    expect(hero({ scene: { layers: [{ url: '' }] } })['scene']).toBeUndefined();
+  });
+
+  it('maps scene and facts both', () => {
+    const h = hero({ scene: { layers: [{ url: 'a.svg' }] }, facts: [{ label: 'Ort', value: 'Zürich' }] });
+    expect(h['scene']).toBeDefined();
+    expect((h['facts'] as unknown[]).length).toBe(1);
+  });
+});

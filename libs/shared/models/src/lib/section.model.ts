@@ -871,6 +871,24 @@ export interface HeroConfig {
   factsLabelI18n?: I18nString;
   sideImage?: ImageConfig;  // picture next to the title block (spec 1.214 §5.3)
   display?: HeroDisplay;    // website: 'banner' = a framed action box; absent = the standard hero
+  scene?: HeroScene;        // layered scene of the «Szene» hero variant (website; kwa spec 2026-12-12 §5)
+}
+
+/** most layers of a hero scene (back to front) */
+export const HERO_SCENE_LAYERS_MAX = 4;
+
+/** The four colours (#rgb or #rrggbb) of a hero scene: all or none. */
+export interface HeroSceneColors {
+  background: string;
+  text: string;
+  accent: string;
+  accentText: string;
+}
+
+/** The «Szene» hero variant: up to HERO_SCENE_LAYERS_MAX stacked pictures (back to front) and optional colours. */
+export interface HeroScene {
+  layers: ImageConfig[];
+  colors?: HeroSceneColors;
 }
 
 /** How the website draws a hero besides the standard look; absent = standard. */

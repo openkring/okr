@@ -1,4 +1,4 @@
-import { HeroConfig, HeroOverlay, SectionFact } from '@okr/shared-models';
+import { HERO_SCENE_LAYERS_MAX, HeroConfig, HeroOverlay, HeroScene, SectionFact } from '@okr/shared-models';
 
 /** typing limit of the free label chip on the hero overlay (used by the Vest suite and the form field) */
 export const HERO_OVERLAY_LABEL_LENGTH = 40;
@@ -91,5 +91,29 @@ export function withHeroFacts(config: HeroConfig, facts: SectionFact[]): HeroCon
   delete next.facts;
   delete next.factsLabel;
   delete next.factsLabelI18n;
+  return next;
+}
+
+const SCENE_HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const SCENE_COLOR_KEYS = ['background', 'text', 'accent', 'accentText'] as const;
+
+/**
+ * The usable scene of a hero: undefined unless at least one layer has a url; the layers are capped at
+ * HERO_SCENE_LAYERS_MAX; the colours are kept only when all four are valid hex colours.
+ */
+export function heroSceneOf(config: HeroConfig | undefined): HeroScene | undefined {
+  const scene = config?.scene;
+  if (!scene || !Array.isArray(scene.layers)) return undefined;
+  if (!scene.layers.some((l) => !!l?.url)) return undefined;
+  const c = scene.colors;
+  const valid = !!c && SCENE_COLOR_KEYS.every((k) => typeof c[k] === 'string' && SCENE_HEX.test(c[k]));
+  return { layers: scene.layers.slice(0, HERO_SCENE_LAYERS_MAX), ...(valid ? { colors: c } : {}) };
+}
+
+/** The hero config with a new scene; the key is removed for undefined or a scene without layer and colours. */
+export function withHeroScene(config: HeroConfig, scene: HeroScene | undefined): HeroConfig {
+  if (scene && (scene.layers.length > 0 || scene.colors)) return { ...config, scene };
+  const next = { ...config };
+  delete next.scene;
   return next;
 }

@@ -125,3 +125,26 @@ describe('heroSectionValidations facts and side image (1.214)', () => {
     expect(heroSectionValidations(withProps({ factsLabel: 'Kurzprofil' })).hasErrors('factsLabel')).toBe(false);
   });
 });
+
+describe('heroSectionValidations scene', () => {
+  const withProps = (props: Record<string, unknown>) =>
+    ({ ...HERO_SECTION_SHAPE, properties: { ...HERO_SECTION_SHAPE.properties, ...props } }) as unknown as HeroSection;
+  const layer = { ...HERO_SECTION_SHAPE.properties.hero, url: 'a/b.svg' };
+  const colors = { background: '#102030', text: '#fff', accent: '#ff0000', accentText: '#000' };
+
+  it('is valid without a scene', () => {
+    expect(heroSectionValidations({ ...HERO_SECTION_SHAPE }).hasErrors()).toBe(false);
+  });
+
+  it('accepts four layers and flags five', () => {
+    expect(heroSectionValidations(withProps({ scene: { layers: Array(4).fill(layer) } })).hasErrors('scene.layers')).toBe(false);
+    expect(heroSectionValidations(withProps({ scene: { layers: Array(5).fill(layer) } })).hasErrors('scene.layers')).toBe(true);
+  });
+
+  it('flags an invalid colour on its name', () => {
+    const r = heroSectionValidations(withProps({ scene: { layers: [layer], colors: { ...colors, accent: '#12' } } }));
+    expect(r.hasErrors('scene.colors.accent')).toBe(true);
+    expect(r.hasErrors('scene.colors.text')).toBe(false);
+    expect(heroSectionValidations(withProps({ scene: { layers: [layer], colors } })).hasErrors('scene.colors.accent')).toBe(false);
+  });
+});

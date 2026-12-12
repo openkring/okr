@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { HERO_OVERLAY_DEFAULT, HERO_SECTION_SHAPE, HeroConfig } from '@okr/shared-models';
+import { HERO_OVERLAY_DEFAULT, HERO_SCENE_LAYERS_MAX, HERO_SECTION_SHAPE, HeroConfig, HeroScene } from '@okr/shared-models';
 
-import { heroHeightCss, heroImgixParams, heroObjectPosition, heroOverlayCss, withHeroFacts } from './hero.util';
+import { heroHeightCss, heroImgixParams, heroObjectPosition, heroOverlayCss, heroSceneOf, withHeroFacts, withHeroScene } from './hero.util';
 
 const config = (over: Partial<HeroConfig> = {}): HeroConfig => ({ ...HERO_SECTION_SHAPE.properties, ...over });
 
@@ -70,5 +70,35 @@ describe('withHeroFacts', () => {
     expect('facts' in next).toBe(false);
     expect('factsLabel' in next).toBe(false);
     expect('factsLabelI18n' in next).toBe(false);
+  });
+});
+
+describe('heroSceneOf / withHeroScene (Szene)', () => {
+  const layer = (url: string) => ({ ...HERO_SECTION_SHAPE.properties.hero, url });
+  const colors = { background: '#102030', text: '#ffffff', accent: '#ff0', accentText: '#000' };
+
+  it('is undefined without a scene or without a layer url', () => {
+    expect(heroSceneOf(undefined)).toBeUndefined();
+    expect(heroSceneOf(config())).toBeUndefined();
+    expect(heroSceneOf(config({ scene: { layers: [layer(''), layer('')] } }))).toBeUndefined();
+  });
+
+  it('keeps the scene with at least one layer url and caps the layers', () => {
+    const scene: HeroScene = { layers: Array.from({ length: 5 }, (_, i) => layer(`a/${i}.svg`)) };
+    expect(HERO_SCENE_LAYERS_MAX).toBe(4);
+    expect(heroSceneOf(config({ scene }))?.layers.length).toBe(4);
+  });
+
+  it('keeps the colours only when all four are valid hex', () => {
+    expect(heroSceneOf(config({ scene: { layers: [layer('a.svg')], colors } }))?.colors).toEqual(colors);
+    expect(heroSceneOf(config({ scene: { layers: [layer('a.svg')], colors: { ...colors, text: '#12' } } }))?.colors).toBeUndefined();
+  });
+
+  it('withHeroScene removes the key for undefined and for an empty scene', () => {
+    const cfg = config({ scene: { layers: [layer('a.svg')] } });
+    expect('scene' in withHeroScene(cfg, undefined)).toBe(false);
+    expect('scene' in withHeroScene(cfg, { layers: [] })).toBe(false);
+    expect(withHeroScene(config(), { layers: [layer('a.svg')] }).scene?.layers.length).toBe(1);
+    expect(withHeroScene(config(), { layers: [], colors }).scene?.colors).toEqual(colors);
   });
 });
