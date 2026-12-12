@@ -7,7 +7,8 @@ import { ToastController } from '@ionic/angular';
 import { firstValueFrom, of, switchMap } from 'rxjs';
 
 import { SchieberTableService } from '@okr/games-schieber-data-access';
-import { INVITE_TTL_MS, SCHIEBER_INVITE_I18N_KEYS, inviteName, isFreshInvite } from '@okr/games-schieber-util';
+import { JassStorageFlag, jassUserKey, readStored } from '@okr/games-jasstafel-util';
+import { INVITE_TTL_MS, SCHIEBER_INVITE_I18N_KEYS, SCHIEBER_LIVE_KEY, blocksInvites, inviteName, isFreshInvite } from '@okr/games-schieber-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SchieberTableModel } from '@okr/shared-models';
@@ -63,9 +64,17 @@ export class SchieberInvitesService {
     const next = invites
       .filter(t => !this.shown.has(t.okey) && isFreshInvite(t.createdAt, now))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-    if (!next) return;
+    if (!next || this.inLiveGame()) return;
     this.shown.add(next.okey);
     void this.show(next, now);
+  }
+
+  /** A live game runs on this device: accepting would abandon it, so no invitation is shown meanwhile. */
+  private inLiveGame(): boolean {
+    const uid = this.appStore.fbUser()?.uid;
+    if (!uid) return false;
+    const flag: JassStorageFlag = { ok: true };
+    return blocksInvites(readStored<unknown>(jassUserKey(SCHIEBER_LIVE_KEY, uid), flag));
   }
 
   private async text(key: string, params: Record<string, string> = {}): Promise<string> {

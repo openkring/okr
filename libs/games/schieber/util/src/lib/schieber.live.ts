@@ -117,3 +117,27 @@ export function inviteName(raw: string): string {
   return raw.trim().slice(0, TABLE_NAME_MAX)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+/** Longest pause between two 1 s presence ticks that still counts as the device being awake. */
+export const CLOCK_GAP_MS = 3_000;
+
+/**
+ * True when the device was asleep (locked phone, suspended PWA) between two presence ticks. The partner's heartbeat
+ * has not arrived yet over the reconnecting socket, so presence is not judged on that tick: it starts afresh.
+ */
+export function isClockGap(prevTickMs: number, nowMs: number): boolean {
+  return nowMs - prevTickMs > CLOCK_GAP_MS;
+}
+
+/** How long the table may read as missing before it counts as gone: a denied listener re-attaches within it. */
+export const TABLE_GONE_GRACE_MS = 15_000;
+
+/** True when the table has read as missing since `goneSinceMs` for longer than the grace period. */
+export function tableGoneTooLong(goneSinceMs: number | null, nowMs: number): boolean {
+  return goneSinceMs !== null && nowMs - goneSinceMs > TABLE_GONE_GRACE_MS;
+}
+
+/** True when the stored live record is a game still running on this device: no invitation is shown then. */
+export function blocksInvites(raw: unknown): boolean {
+  return isStoredLive(raw) && raw.savedAt === null;
+}

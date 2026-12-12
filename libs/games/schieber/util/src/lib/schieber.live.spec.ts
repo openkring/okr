@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cardId } from './schieber.cards';
 import { SchieberState, apply, createSchieber } from './schieber.engine';
 import {
-  INVITE_TTL_MS, cardsLeft, guestState, inviteName, isStoredLive, isFreshInvite, isSchieberPublicState, presenceOf, rotateState, toPublicState,
+  INVITE_TTL_MS, blocksInvites, cardsLeft, guestState, inviteName, isClockGap, isStoredLive, tableGoneTooLong, isFreshInvite, isSchieberPublicState, presenceOf, rotateState, toPublicState,
 } from './schieber.live';
 import { legalCards } from './schieber.rules';
 
@@ -135,5 +135,36 @@ describe('inviteName', () => {
   it('trims and caps the name at 60 characters', () => {
     expect(inviteName('  Anna Muster ')).toBe('Anna Muster');
     expect(inviteName('x'.repeat(80))).toHaveLength(60);
+  });
+});
+
+describe('isClockGap', () => {
+  it('is false for a normal 1 s tick and true after the device slept', () => {
+    expect(isClockGap(10_000, 11_000)).toBe(false);
+    expect(isClockGap(10_000, 13_000)).toBe(false);
+    expect(isClockGap(10_000, 13_001)).toBe(true);
+    expect(isClockGap(10_000, 200_000)).toBe(true);
+  });
+});
+
+describe('tableGoneTooLong', () => {
+  it('waits 15 s before a missing table counts as gone', () => {
+    expect(tableGoneTooLong(null, 99_000)).toBe(false);
+    expect(tableGoneTooLong(10_000, 25_000)).toBe(false);
+    expect(tableGoneTooLong(10_000, 25_001)).toBe(true);
+  });
+});
+
+describe('blocksInvites', () => {
+  const game = createSchieber(7, { id: 'g' });
+  it('blocks while a live game is running', () => {
+    expect(blocksInvites({ tableId: 't', role: 'guest', savedAt: null })).toBe(true);
+    expect(blocksInvites({ tableId: 't', role: 'host', game, savedAt: null })).toBe(true);
+  });
+  it('does not block once the game is saved, or without a live game', () => {
+    expect(blocksInvites({ tableId: 't', role: 'guest', savedAt: '20261212110000' })).toBe(false);
+    expect(blocksInvites({ tableId: 't', role: 'host', game, savedAt: '20261212110000' })).toBe(false);
+    expect(blocksInvites(null)).toBe(false);
+    expect(blocksInvites({ junk: 1 })).toBe(false);
   });
 });

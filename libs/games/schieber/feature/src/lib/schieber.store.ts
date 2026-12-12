@@ -39,6 +39,8 @@ import {
   rotateState,
   schieberTotals,
   toJassGame,
+  isClockGap,
+  tableGoneTooLong,
   toPublicState,
   trumpChooser,
   viewFor,
@@ -97,10 +99,15 @@ type LiveRuntime = {
   /** host: hand number last written to the guest's hand doc (-1: write on the next publish) */
   lastHandNo: number;
   lastPendingId: string;
-  /** host: the next publish clears `pendingAction` */
+  /** host: the next publish clears `pendingAction` (set again when that publish failed) */
   clearPending: boolean;
-  /** host: writes go out one after another, in order */
+  /** host: writes go out one after another, in order; `inflight` counts those not done yet */
   queue: Promise<unknown>;
+  inflight: number;
+  /** local time of the last presence tick: a long gap means the device slept */
+  lastTickMs: number;
+  /** local time the table first read as missing (null: it is there) */
+  goneSinceMs: number | null;
   /** guest: the last table state and dealt hand */
   pub: SchieberPublicState | null;
   hand: SchieberHandDoc | null;
@@ -108,7 +115,8 @@ type LiveRuntime = {
 
 const newRuntime = (): LiveRuntime => ({
   subs: [], beat: undefined, clock: undefined, started: false, lastSeenMs: 0, lastBeat: undefined,
-  lastHandNo: -1, lastPendingId: '', clearPending: false, queue: Promise.resolve(), pub: null, hand: null,
+  lastHandNo: -1, lastPendingId: '', clearPending: false, queue: Promise.resolve(), inflight: 0, lastTickMs: 0, goneSinceMs: null,
+  pub: null, hand: null,
 });
 
 /**
@@ -333,6 +341,7 @@ export const SchieberStore = signalStore(
       clearInterval(r.beat);
       clearInterval(r.clock);
       store._rt.value = newRuntime();
+      hostGuestKey.value = '';
     }
 
     /** Leaves live mode on this device and goes back to the solo game. */
@@ -350,6 +359,7 @@ export const SchieberStore = signalStore(
     function runLive(tableId: string, role: 'host' | 'guest'): void {
       const r = rt();
       r.lastSeenMs = Date.now();
+      r.lastTickMs = r.lastSeenMs;
       r.subs.push(store._tableService.watch(tableId).subscribe(t => onTable(t)));
       // the counter is this device's clock: any change counts, and a reload never repeats a value
       const beat = () => void store._tableService.beat(tableId, role, Date.now());
@@ -363,11 +373,13 @@ export const SchieberStore = signalStore(
       if (!l) return;
       const r = rt();
       if (!t) {
-        // deleted, expired, or no longer readable
-        if (l.role === 'host') endLive(l.status === 'invited' ? 'partner_declined' : null);
-        else if (l.status !== 'finished') { stopLive(); patchLive({ status: 'aborted' }); }
+        // deleted, expired, or (for a moment, e.g. App Check on resume) not readable: the listener re-attaches
+        if (l.role === 'host' && l.status === 'invited') endLive('partner_declined');
+        else if (l.role === 'guest' && l.status === 'finished') stopLive(); // the host closed the finished table
+        else if (r.goneSinceMs === null) r.goneSinceMs = Date.now(); // onClock ends the game after the grace period
         return;
       }
+      r.goneSinceMs = null;
       const beat = l.role === 'host' ? t.heartbeat?.guest : t.heartbeat?.host;
       if (beat !== r.lastBeat) { r.lastBeat = beat; r.lastSeenMs = Date.now(); }
       if (l.role === 'host') onHostTable(t, l);
@@ -377,8 +389,23 @@ export const SchieberStore = signalStore(
     /** Every second: how present the partner is, and what follows from it. */
     function onClock(): void {
       const l = store.live();
-      if (!l || l.status !== 'playing') return;
-      const partner = presenceOf(rt().lastSeenMs, Date.now());
+      if (!l) return;
+      const r = rt();
+      const now = Date.now();
+      if (isClockGap(r.lastTickMs, now)) {
+        // the device slept: the partner's heartbeat is still on its way, so presence starts afresh
+        r.lastTickMs = r.lastSeenMs = now;
+        if (r.goneSinceMs !== null) r.goneSinceMs = now;
+        return;
+      }
+      r.lastTickMs = now;
+      if (tableGoneTooLong(r.goneSinceMs, now)) {
+        if (l.role === 'host') endLive();
+        else { stopLive(); patchLive({ status: 'aborted' }); }
+        return;
+      }
+      if (l.status !== 'playing') return;
+      const partner = presenceOf(r.lastSeenMs, now);
       if (partner !== l.partner) patchLive({ partner });
       if (partner !== 'lost') return;
       if (l.role === 'host' && !l.seat2Computer) replaceGuest('partner_replaced');
@@ -398,19 +425,27 @@ export const SchieberStore = signalStore(
       const r = rt();
       if (!l || l.role !== 'host' || !r.started || !g) return;
       const fields: Record<string, unknown> = { ...extra };
-      if (r.clearPending) { fields['pendingAction'] = null; r.clearPending = false; }
+      const clears = r.clearPending;
+      if (clears) { fields['pendingAction'] = null; r.clearPending = false; }
       if (g.phase === 'gameDone' && l.status !== 'finished' && l.status !== 'aborted') {
         fields['status'] = 'finished';
         patchLive({ status: 'finished' });
       }
-      const writeHand = g.handNo !== r.lastHandNo;
-      r.lastHandNo = g.handNo;
+      // the hand goes out once per deal, and only once the guest's key is known from the table
+      const guestKey = hostGuestKey.value;
+      const writeHand = !!guestKey && g.handNo !== r.lastHandNo;
+      if (writeHand) r.lastHandNo = g.handNo;
       const pub = toPublicState(g);
       const hand = g.hands[GUEST_SEAT];
+      const handNo = g.handNo;
+      r.inflight++;
       r.queue = r.queue.then(async () => {
-        if (writeHand) await store._tableService.writeHand(l.tableId, hostGuestKey.value, hand, g.handNo);
-        await store._tableService.publish(l.tableId, pub, fields);
-      }).catch(e => console.error('SchieberStore.publishLive', e));
+        if (writeHand && !(await store._tableService.writeHand(l.tableId, guestKey, hand, handNo))) {
+          if (r.lastHandNo === handNo) r.lastHandNo = -1; // retried with the next publish
+        }
+        // a failed publish leaves the guest's move on the table: clear it with the next one
+        if (!(await store._tableService.publish(l.tableId, pub, fields)) && clears) r.clearPending = true;
+      }).catch(e => console.error('SchieberStore.publishLive', e)).finally(() => r.inflight--);
     }
 
     /** host: the guest's personKey, known from the table */
@@ -437,7 +472,11 @@ export const SchieberStore = signalStore(
     }
 
     function onHostTable(t: SchieberTableModel, l: SchieberLive): void {
+      const r = rt();
+      const keyArrived = !hostGuestKey.value && !!t.guestPersonKey;
       hostGuestKey.value = t.guestPersonKey;
+      // after a reload the hand could not go out before the guest's key was known
+      if (keyArrived && r.started && t.status === 'playing') publishLive();
       if (l.partnerName !== t.guestName) patchLive({ partnerName: t.guestName });
       // after a reload: the table remembers that the guest was replaced
       if (t.guestReplaced && !l.guestReplaced) patchLive({ guestReplaced: true });
@@ -453,6 +492,8 @@ export const SchieberStore = signalStore(
         return;
       }
       const p = t.pendingAction;
+      // the publish that should have cleared this move failed: retry once nothing is on its way
+      if (p && p.id === r.lastPendingId && r.clearPending && r.inflight === 0) { publishLive(); return; }
       if (p && p.id !== rt().lastPendingId) {
         rt().lastPendingId = p.id;
         rt().clearPending = true;
@@ -516,9 +557,10 @@ export const SchieberStore = signalStore(
       if (!l) return;
       if (l.role === 'host') {
         const queue = rt().queue;
+        const guestKey = hostGuestKey.value;
         stopLive();
         await queue;
-        await store._tableService.remove(l.tableId, hostGuestKey.value);
+        await store._tableService.remove(l.tableId, guestKey);
       } else if (l.status === 'playing') {
         await store._tableService.setStatus(l.tableId, 'aborted');
       }

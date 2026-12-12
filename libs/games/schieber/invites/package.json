@@ -14,6 +14,7 @@
     "@okr/shared-models": "*",
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
-    "@okr/tenant-feature": "*"
+    "@okr/tenant-feature": "*",
+    "@okr/games-jasstafel-util": "*"
   }
 }

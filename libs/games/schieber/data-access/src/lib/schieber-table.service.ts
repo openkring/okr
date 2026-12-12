@@ -76,9 +76,9 @@ export class SchieberTableService {
     ], 'none');
   }
 
-  /** Host: the new public state, plus `extra` fields (e.g. `pendingAction: null`, `status`); pushes the TTL on. */
-  public async publish(tableId: string, state: SchieberPublicState, extra: Record<string, unknown> = {}): Promise<void> {
-    await this.firestoreService.updateFieldPaths(SchieberTableCollection, tableId, [
+  /** Host: the new public state, plus `extra` fields (e.g. `pendingAction: null`, `status`); pushes the TTL on. False when the write failed. */
+  public async publish(tableId: string, state: SchieberPublicState, extra: Record<string, unknown> = {}): Promise<boolean> {
+    return !!await this.firestoreService.updateFieldPaths(SchieberTableCollection, tableId, [
       ['state', JSON.parse(JSON.stringify(state))],
       ['updatedAt', nowIso()],
       ['expiresAt', inMs(TABLE_TTL_MS)],
@@ -86,11 +86,14 @@ export class SchieberTableService {
     ]);
   }
 
-  /** Host: the guest's cards as dealt for hand `handNo`. */
-  public async writeHand(tableId: string, guestKey: string, cards: Card[], handNo: number): Promise<void> {
+  /** Host: the guest's cards as dealt for hand `handNo`. False when the write failed or the guest is not known yet. */
+  public async writeHand(tableId: string, guestKey: string, cards: Card[], handNo: number): Promise<boolean> {
+    if (!guestKey) return false; // an empty key would make createObject pick a random document id
     const hand: SchieberHandDoc = { cards: cards.map(c => ({ suit: c.suit, rank: c.rank })), handNo };
     const ok = await this.firestoreService.createObject(this.handsPath(tableId), guestKey, hand);
-    if (ok) await this.firestoreService.updateFieldPaths(this.handsPath(tableId), guestKey, [['expiresAt', inMs(TABLE_TTL_MS)]]);
+    if (!ok) return false;
+    await this.firestoreService.updateFieldPaths(this.handsPath(tableId), guestKey, [['expiresAt', inMs(TABLE_TTL_MS)]]);
+    return true;
   }
 
   /** Guest: a move for the host to apply; false when the write failed. */
