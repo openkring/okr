@@ -10,6 +10,11 @@ export function heroSceneLayerSrc(url: string): { svg: boolean } {
   return { svg: /\.svg(\?|#|$)/i.test(url ?? '') };
 }
 
+/** The alt text a layer is read out with (spec §5.3); empty = decorative layer (aria-hidden). */
+export function heroSceneLayerAlt(image: { altText?: string } | undefined): string {
+  return (image?.altText ?? '').trim();
+}
+
 /** Keeps the layers that have a url (a layer without one is skipped). */
 export function heroSceneDrawable<T extends { url?: string }>(layers: readonly T[]): T[] {
   return layers.filter((image) => !!image?.url);
@@ -17,7 +22,7 @@ export function heroSceneDrawable<T extends { url?: string }>(layers: readonly T
 
 /**
  * The layers of a hero «Szene», stacked along the bottom edge of the positioned parent, back to front in list order.
- * Decoration only (aria-hidden); the colours belong to the parent. A layer is shown whole (contain), its bottom edge
+ * A layer with an alt text is read out, one without is decoration (aria-hidden); the colours belong to the parent. A layer is shown whole (contain), its bottom edge
  * on the parent's bottom edge, so layers that share an aspect ratio line up.
  */
 @Component({
@@ -34,9 +39,9 @@ export function heroSceneDrawable<T extends { url?: string }>(layers: readonly T
   `],
   template: `
     @for (layer of drawn(); track $index) {
-      <div class="scene-layer" aria-hidden="true">
+      <div class="scene-layer" [attr.aria-hidden]="layer.alt ? null : 'true'">
         @if (layer.svg) {
-          <img class="scene-svg" [src]="layer.svg" alt="" />
+          <img class="scene-svg" [src]="layer.svg" [alt]="layer.alt" />
         } @else {
           <okr-img [image]="layer.image" [imageStyle]="imageStyle" fit="contain" />
         }
@@ -62,6 +67,6 @@ export class HeroScene {
       .map((image) => {
         const url = resolveImageUrl(this.resolver, image.url);
         const svg = heroSceneLayerSrc(url).svg ? toAbsoluteImageUrl(url.includes('%') ? url : encodeURI(url), this.env.services.imgixBaseUrl) : '';
-        return { image: { ...image, altText: '' }, svg };
+        return { image: { ...image, altText: heroSceneLayerAlt(image) }, svg, alt: heroSceneLayerAlt(image) };
       }));
 }

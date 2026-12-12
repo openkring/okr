@@ -55,6 +55,7 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
     .canvas { flex: 1; min-width: 0; overflow: auto; padding: 16px; background: var(--ion-color-light); }
     .page { margin: 0 auto; transition: max-width 0.2s ease; }
     /* as okr-hero-section draws it */
+    .hero-wrap { position: relative; }
     .hero { position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center; padding: 24px 0; border-radius: 4px;
       cursor: pointer; outline: 1px dashed transparent; outline-offset: -1px; }
     .hero:hover { outline-color: color-mix(in srgb, var(--ion-color-primary) 50%, transparent); }
@@ -123,14 +124,13 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
     <div class="work">
       <div class="canvas">
         <div class="page" [style.max-width]="deviceWidth()">
+          <div class="hero-wrap">
           <div class="hero" role="button" tabindex="0" [class.selected]="selected() === 'cover'" [class.scene]="!!scene()" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
             [style.background-color]="scene()?.colors?.background ?? null" [style.--scene-text]="scene()?.colors?.text ?? null"
             [style.--scene-accent]="scene()?.colors?.accent ?? null" [style.--scene-accent-text]="scene()?.colors?.accentText ?? null"
             [attr.aria-label]="t.hero_editor_canvas_cover()" [attr.aria-pressed]="selected() === 'cover'" (click)="selectBackground()" (keydown.enter)="onHeroEnter($event)">
             @if (scene(); as scene) {
               <okr-hero-scene [layers]="scene.layers" />
-              <button type="button" class="scene-strip" [class.selected]="selected() === 'scene'" [attr.aria-label]="t.hero_editor_canvas_scene()"
-                [attr.aria-pressed]="selected() === 'scene'" (click)="$event.stopPropagation(); select('scene')">{{ t.hero_editor_panel_scene() }}</button>
             } @else if (hasCover()) {
               <okr-img class="hero-image" [image]="config().hero" [imageStyle]="coverStyle()" />
             } @else {
@@ -171,6 +171,11 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
                 }
               </div>
             </div>
+          </div>
+          @if (scene()) {
+            <button type="button" class="scene-strip" [class.selected]="selected() === 'scene'" [attr.aria-label]="t.hero_editor_canvas_scene()"
+            [attr.aria-pressed]="selected() === 'scene'" (click)="select('scene')">{{ t.hero_editor_panel_scene() }}</button>
+          }
           </div>
           <ion-note class="hint">{{ t.hero_editor_canvas_hint() }}</ion-note>
           @if (!scene()) {

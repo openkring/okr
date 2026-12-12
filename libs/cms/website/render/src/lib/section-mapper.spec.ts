@@ -583,6 +583,11 @@ describe('mapSection hero scene (Szene)', () => {
     expect(s.colors).toEqual(colors);
   });
 
+  it('exposes the layer alt text, empty for a decorative layer', () => {
+    const s = hero({ scene: { layers: [{ url: 'a.svg', altText: 'Berge' }, { url: 'b.svg' }] } })['scene'] as { layers: { alt: string }[] };
+    expect(s.layers.map(l => l.alt)).toEqual(['Berge', '']);
+  });
+
   it('caps at 4 layers', () => {
     const s = hero({ scene: { layers: Array.from({ length: 5 }, (_, i) => ({ url: `a/${i}.svg` })) } })['scene'] as Scene;
     expect(s.layers.length).toBe(4);

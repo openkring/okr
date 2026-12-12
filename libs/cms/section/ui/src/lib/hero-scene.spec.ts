@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { heroSceneDrawable, heroSceneLayerSrc } from './hero-scene';
+import { heroSceneDrawable, heroSceneLayerAlt, heroSceneLayerSrc } from './hero-scene';
 
 describe('heroSceneLayerSrc', () => {
   it('detects svg, also with a query or hash, case-insensitively', () => {
@@ -18,5 +18,14 @@ describe('heroSceneLayerSrc', () => {
 describe('heroSceneDrawable', () => {
   it('skips layers without a url and keeps the order', () => {
     expect(heroSceneDrawable([{ url: 'a' }, { url: '' }, {}, { url: 'b' }]).map(l => l.url)).toEqual(['a', 'b']);
+  });
+});
+
+describe('heroSceneLayerAlt', () => {
+  it('returns the trimmed alt text, empty for a decorative layer', () => {
+    expect(heroSceneLayerAlt({ altText: ' Berge ' })).toBe('Berge');
+    expect(heroSceneLayerAlt({ altText: '  ' })).toBe('');
+    expect(heroSceneLayerAlt({})).toBe('');
+    expect(heroSceneLayerAlt(undefined)).toBe('');
   });
 });
