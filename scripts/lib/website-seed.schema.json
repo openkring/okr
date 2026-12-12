@@ -45,6 +45,23 @@
       "type": "object",
       "additionalProperties": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string", "minLength": 1 } } }
     },
+    "locations": {
+      "description": "Optional locations/<key> documents (key = doc id); tenants is forced to the site's. Hero zoom.locationKey and map centerLocationKey/locationKeys should name a key here or an existing live location (warned, not rejected).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name", "latitude", "longitude"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+          "longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+          "address": { "type": "string" },
+          "type": { "type": "string" },
+          "notes": { "type": "string" },
+          "tags": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
     "images": {
       "type": "array",
       "items": {

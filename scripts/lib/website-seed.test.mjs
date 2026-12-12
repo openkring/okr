@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { classifyObjects, validateSeed } from './website-seed.mjs';
+import { classifyObjects, locationWarnings, validateSeed } from './website-seed.mjs';
 
 const fixture = () => JSON.parse(readFileSync(new URL('../fixtures/website-seed.fixture.json', import.meta.url), 'utf8'));
 
@@ -119,4 +119,37 @@ test('binding: image paths stay under websites/<siteId>/images/ and never contai
 test('classifyObjects separates new from existing objects', async () => {
   const have = new Set(['b']);
   assert.deepEqual(await classifyObjects(['a', 'b'], async (p) => have.has(p)), { create: ['a'], overwrite: ['b'] });
+});
+
+const withLocations = () => {
+  const s = fixture();
+  s.locations = { loc_a: { name: 'Clubhaus', latitude: 47.2, longitude: 8.6 } };
+  return s;
+};
+
+test('locations: a valid map passes; name, latitude and longitude are checked', () => {
+  assert.deepEqual(validateSeed(withLocations()), []);
+  const s = withLocations();
+  s.locations.loc_a = { name: ' ', latitude: 91, longitude: '8' };
+  s.locations.loc_b = { name: 'B', latitude: NaN, longitude: -181 };
+  s.locations.loc_c = { name: 'C' };
+  const errors = validateSeed(s).join('\n');
+  assert.match(errors, /locations\.loc_a\.name/);
+  assert.match(errors, /locations\.loc_a\.latitude/);
+  assert.match(errors, /locations\.loc_a\.longitude/);
+  assert.match(errors, /locations\.loc_b\.latitude/);
+  assert.match(errors, /locations\.loc_b\.longitude/);
+  assert.match(errors, /locations\.loc_c\.latitude/);
+  assert.ok(validateSeed({ ...withLocations(), locations: [] }).some((e) => e.includes('locations must be an object')));
+});
+
+test('locationWarnings: hero zoom and map references outside the seeded locations are warned about', () => {
+  const s = withLocations();
+  s.sections.sec_a.zoom = { locationKey: 'loc_a' };
+  s.sections.sec_b = { type: 'map', centerLocationKey: 'loc_x', locationKeys: ['loc_a', 'loc_y'] };
+  assert.deepEqual(locationWarnings(s).sort(), [
+    'sections.sec_b.centerLocationKey "loc_x" is not in locations (it must exist live)',
+    'sections.sec_b.locationKeys[1] "loc_y" is not in locations (it must exist live)',
+  ]);
+  assert.deepEqual(locationWarnings(fixture()), []);
 });

@@ -5,7 +5,7 @@
  *
  * Source: apps/<tenant>-website/content/seed.json (format: scripts/lib/website-seed.schema.json,
  * checked by scripts/lib/website-seed.mjs before anything else).
- * Writes:  websites/<site.okey>, pages/<key>, sections/<id>   (okey is the doc id, stripped from the data),
+ * Writes:  websites/<site.okey>, pages/<key>, sections/<id>, locations/<key> (optional)   (okey is the doc id, stripped from the data),
  *          images → gs://<default bucket>/<image.path> from content/<image.file>.
  * Refuses to touch an existing site, or an existing page/section id, unless --replace (which overwrites
  * those docs with set(); documents not in the seed are left alone). --replace never overwrites an article with blocks: the
@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
 import { assertNoBlocks } from './lib/block-article-guard.mjs';
-import { classifyObjects, validateSeed } from './lib/website-seed.mjs';
+import { classifyObjects, locationWarnings, validateSeed } from './lib/website-seed.mjs';
 import { getDb, loadLocalTemplates, parseArgs, PROJECT_ID, requireTenant } from './lib/website-tooling.mjs';
 
 /** The writes a seed plans, in order: [{ kind, collection?, id?, bucketPath?, file?, data? }]. */
@@ -27,6 +27,7 @@ export function planWrites(seed, contentDir) {
   const writes = [{ kind: 'doc', collection: 'websites', id: seed.site.okey, data: { isArchived: false, templateVersion: '', ...strip(seed.site), tenants } }];
   for (const [id, page] of Object.entries(seed.pages)) writes.push({ kind: 'doc', collection: 'pages', id, data: { isArchived: false, ...strip(page), tenants } });
   for (const [id, section] of Object.entries(seed.sections)) writes.push({ kind: 'doc', collection: 'sections', id, data: { isArchived: false, ...strip(section), tenants } });
+  for (const [id, location] of Object.entries(seed.locations ?? {})) writes.push({ kind: 'doc', collection: 'locations', id, data: { isArchived: false, index: 0, ...strip(location), tenants } });
   for (const img of seed.images ?? []) writes.push({ kind: 'image', bucketPath: img.path, file: resolve(contentDir, img.file) });
   return writes;
 }
@@ -53,6 +54,7 @@ export async function run(seedFile, contentDir, { dryRun, replace, tenant }) {
   const seed = JSON.parse(readFileSync(seedFile, 'utf8'));
   const errors = validateSeed(seed, { tenant, siteId: loadLocalTemplates(tenant).manifest.siteId });
   if (errors.length) fail(`Invalid seed ${seedFile}:\n  ${errors.join('\n  ')}`);
+  for (const w of locationWarnings(seed)) console.warn(`Warning: ${w}`);
   const writes = planWrites(seed, contentDir);
   for (const w of writes.filter((x) => x.kind === 'image')) {
     if (!w.file.startsWith(contentDir + sep) || !existsSync(w.file)) fail(`Image file missing or outside content/: ${w.file}`);

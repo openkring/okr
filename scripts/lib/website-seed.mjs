@@ -13,6 +13,7 @@ const NODE_TYPES = ['menu', 'page', 'link'];
 
 const sameTenants = (list, tenant) => Array.isArray(list) && list.length === 1 && list[0] === tenant;
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isCoordinate = (v, max) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max;
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 
 /**
@@ -24,7 +25,7 @@ const isText = (v) => typeof v === 'string' && v.trim() !== '';
 export function validateSeed(seed, { tenant, siteId = tenant } = {}) {
   if (!isObject(seed)) return ['seed must be an object'];
   const errors = [];
-  const { site, pages, sections, images } = seed;
+  const { site, pages, sections, images, locations } = seed;
   if (!isObject(site)) errors.push('site must be an object');
   if (!isObject(pages)) errors.push('pages must be an object');
   if (!isObject(sections)) errors.push('sections must be an object');
@@ -99,6 +100,21 @@ export function validateSeed(seed, { tenant, siteId = tenant } = {}) {
     else if (!isText(section.type)) errors.push(`sections.${id}.type is required`);
   }
 
+  if (locations !== undefined) {
+    if (!isObject(locations)) errors.push('locations must be an object');
+    else {
+      for (const [key, loc] of Object.entries(locations)) {
+        if (!isObject(loc)) {
+          errors.push(`locations.${key} must be an object`);
+          continue;
+        }
+        if (!isText(loc.name)) errors.push(`locations.${key}.name is required`);
+        if (!isCoordinate(loc.latitude, 90)) errors.push(`locations.${key}.latitude must be a number from -90 to 90`);
+        if (!isCoordinate(loc.longitude, 180)) errors.push(`locations.${key}.longitude must be a number from -180 to 180`);
+      }
+    }
+  }
+
   if (images !== undefined) {
     if (!Array.isArray(images)) errors.push('images must be a list');
     else {
@@ -123,4 +139,23 @@ export async function classifyObjects(paths, exists) {
   const overwrite = [];
   for (const path of paths) (await exists(path) ? overwrite : create).push(path);
   return { create, overwrite };
+}
+
+/**
+ * Location references (hero `zoom.locationKey`, map `centerLocationKey` / `locationKeys`) that name no key of the
+ * seed's `locations`. Only warnings: a key may exist live already, and the importer does not look that up.
+ */
+export function locationWarnings(seed) {
+  const known = isObject(seed?.locations) ? seed.locations : {};
+  const warnings = [];
+  const check = (at, key) => {
+    if (typeof key === 'string' && key !== '' && !(key in known)) warnings.push(`${at} "${key}" is not in locations (it must exist live)`);
+  };
+  for (const [id, section] of Object.entries(isObject(seed?.sections) ? seed.sections : {})) {
+    if (!isObject(section)) continue;
+    if (isObject(section.zoom)) check(`sections.${id}.zoom.locationKey`, section.zoom.locationKey);
+    check(`sections.${id}.centerLocationKey`, section.centerLocationKey);
+    if (Array.isArray(section.locationKeys)) section.locationKeys.forEach((k, i) => check(`sections.${id}.locationKeys[${i}]`, k));
+  }
+  return warnings;
 }
