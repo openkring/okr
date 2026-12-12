@@ -73,6 +73,9 @@ const refuse = (code: FunctionsErrorCode, message: string): never => {
 
 const errName = (err: unknown) => (err instanceof Error ? err.name : 'unknown');
 
+/** Only ever our own sanitised messages (status + Google reason, key names): never a token, code, grant or file id. */
+const errMessage = (err: unknown) => (err instanceof Error ? err.message : '');
+
 /** A Drive / import failure as the client sees it. */
 export function toHttpsError(err: unknown, context: Record<string, string>): HttpsError {
   if (err instanceof HttpsError) return err;
@@ -81,7 +84,7 @@ export function toHttpsError(err: unknown, context: Record<string, string>): Htt
   if (err instanceof ExportTooLargeError) return new HttpsError('failed-precondition', EXTDOC_ERROR.tooLarge);
   if (err instanceof UnsupportedFileError) return new HttpsError('failed-precondition', EXTDOC_ERROR.unsupported);
   if (err instanceof FolderNotAllowedError) return new HttpsError('permission-denied', EXTDOC_CALL_ERROR.notAllowed);
-  logger.error(`${CF_NAME}: failed`, { ...context, error: errName(err) });
+  logger.error(`${CF_NAME}: failed`, { ...context, error: errName(err), message: errMessage(err) });
   return new HttpsError('internal', EXTDOC_ERROR.failed);
 }
 

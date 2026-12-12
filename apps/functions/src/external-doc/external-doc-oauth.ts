@@ -96,7 +96,7 @@ export async function handleOAuthCallback(query: Record<string, string>, deps: O
     logger.info('externalDocOauth: grant pending', { uid: state.uid, connectionKey });
     return back(grantCode);
   } catch (err) {
-    logger.error('externalDocOauth: failed', { uid: state.uid, error: err instanceof Error ? err.name : 'unknown' });
+    logger.error('externalDocOauth: failed', { uid: state.uid, error: err instanceof Error ? err.name : 'unknown', message: err instanceof Error ? err.message : '' });
     return back();
   }
 }

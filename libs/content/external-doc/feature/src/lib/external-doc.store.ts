@@ -199,7 +199,7 @@ export const ExternalDocStore = signalStore(
 
       async importNow(key: string): Promise<void> {
         const res = await run(() => store.service.importNow(key));
-        if (res) await toast(res.result === 'imported' ? store.i18n.imported() : store.i18n.unchanged());
+        if (res) await toast(res.result !== 'unchanged' ? store.i18n.imported() : store.i18n.unchanged());
       },
 
       async setAutoImport(key: string, on: boolean): Promise<void> {

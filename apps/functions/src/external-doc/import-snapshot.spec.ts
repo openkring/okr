@@ -152,6 +152,13 @@ describe('importSnapshot', () => {
     expect(f.refs.get('ref1')).toMatchObject({ lastError: EXTDOC_ERROR.tooLarge, pendingChangeAt: '' });
   });
 
+  it('a download above the document cap: refused before fetching, flagged tooLarge, pendingChangeAt cleared', async () => {
+    const f = fakeDeps({ meta: meta({ mimeType: 'application/pdf', size: 25 * 1024 * 1024 + 1 }) });
+    await expect(importSnapshot('ref1', f.deps)).rejects.toBeInstanceOf(ExportTooLargeError);
+    expect(f.drive.fetchBytes).not.toHaveBeenCalled();
+    expect(f.refs.get('ref1')).toMatchObject({ lastError: EXTDOC_ERROR.tooLarge, pendingChangeAt: '' });
+  });
+
   it('unsupported file type: lastError unsupported, pendingChangeAt cleared, nothing fetched', async () => {
     const f = fakeDeps({ meta: meta({ mimeType: 'application/vnd.google-apps.form' }) });
     await expect(importSnapshot('ref1', f.deps)).rejects.toThrow();

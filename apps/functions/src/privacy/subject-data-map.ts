@@ -2566,6 +2566,16 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   hold RAW personKeys of current and proposed vault trustees (spec 1.196 §15.2). Tenant-scoped, short-lived
 //   ceremony record (open at most 7 days, then done / expired / cancelled); no subject row, so neither erasure nor
 //   exit removes a trustee from a past change — same open point as `vaultBackupKeys`.
+// gap: provider-connections — a person's Google Drive connection (external office integration, phase 1):
+//   ownerPersonKey / ownerUid and the Google account e-mail. No subject row yet: a faithful erasure must also revoke the
+//   Google grant and delete `provider-tokens`, which the generic delete executor cannot do. Until then the owner
+//   disconnects in the app (revokes at Google, deletes the token, status `revoked`; the connection doc with the e-mail
+//   stays); exit / erasure do not.
+// gap: provider-tokens — server-only sealed refresh tokens and short-lived parked OAuth grants, doc id = the connection
+//   okey (the grant's connectionKey) / grant key. Not exportable (a credential); removed only by «Trennen» of the owner
+//   (or the sync's expiry sweep for grants) — see `provider-connections`.
+// gap: external-docs — a linked Drive file: ownerPersonKey, title and the Drive link. No subject row yet; the snapshot
+//   documents it imported are ordinary `documents` and are covered by their own row. «Trennen» stops the channels but keeps the links.
 // not personal data: partners — the partner COMPANY's operational record (C3 §5): contract
 //   dates, status, heartbeat, the reporting identity's uid. Its people live on the partner's
 //   Org in `bkg` (orgKey), which the orgs row already covers.

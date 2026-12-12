@@ -67,7 +67,7 @@ export async function runExternalDocSync(nowMs: number, deps: SyncDeps): Promise
     } catch (err) {
       counts.failed++;
       if (err instanceof TokenRevokedError) dead.add(conn.okey);
-      logger.error('externalDocSync: ref failed', { refKey: ref.okey, error: err instanceof Error ? err.name : 'unknown' });
+      logger.error('externalDocSync: ref failed', { refKey: ref.okey, error: err instanceof Error ? err.name : 'unknown', message: err instanceof Error ? err.message : '' });
     }
   }
   if (counts.imported + counts.renewed + counts.failed > 0) logger.info('externalDocSync', counts);

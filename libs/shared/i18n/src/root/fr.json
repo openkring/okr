@@ -576,7 +576,7 @@
   "content": {
     "externalDoc": {
       "error": {
-        "tooLarge": "En PDF, le document dépasse 10 Mo et ne peut pas être enregistré.",
+        "tooLarge": "Le document est trop volumineux pour être enregistré.",
         "unsupported": "Ce type de fichier ne peut pas être enregistré.",
         "reconnect": "La connexion à Google a expiré. Reconnecte ton compte Google.",
         "failed": "Cela n'a pas fonctionné. Réessaie plus tard.",

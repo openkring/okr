@@ -19,6 +19,7 @@ export const EXTERNAL_DOC_I18N_KEYS = {
   connected_as:        PFX + 'connectedAs',
   connected_ok:        PFX + 'connectedOk',
   connect_failed:      PFX + 'connectFailed',
+  native_hint:         PFX + 'nativeHint',
   link:                PFX + 'link',
   linked:              PFX + 'linked',
   picker_unavailable:  PFX + 'pickerUnavailable',

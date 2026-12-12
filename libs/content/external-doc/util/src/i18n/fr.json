@@ -10,6 +10,7 @@
   "connectedAs": "Connecté avec {email}",
   "connectedOk": "Ton compte Google {email} est maintenant connecté.",
   "connectFailed": "La connexion avec Google n'a pas fonctionné.",
+  "nativeHint": "Tu peux connecter Google Drive dans l'application web.",
   "link": "Lier un document",
   "linked": "Le document est lié.",
   "pickerUnavailable": "Le choix des documents Google n'a pas pu s'ouvrir. Réessaie plus tard.",

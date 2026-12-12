@@ -576,7 +576,7 @@
   "content": {
     "externalDoc": {
       "error": {
-        "tooLarge": "As a PDF the document is larger than 10 MB and cannot be saved.",
+        "tooLarge": "The document is too large to be saved.",
         "unsupported": "This kind of file cannot be saved.",
         "reconnect": "The connection to Google has expired. Connect your Google account again.",
         "failed": "That did not work. Please try again later.",

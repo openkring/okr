@@ -1,4 +1,5 @@
 import { AsyncPipe } from '@angular/common';
+import { Capacitor } from '@capacitor/core';
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import {
   ActionSheetController, IonButton, IonButtons, IonCard, IonCardContent, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList,
@@ -62,7 +63,7 @@ import { ExternalDocStore } from './external-doc.store';
                 <p>{{ store.i18n.reconnect_hint() }}</p>
               }
             </ion-label>
-            @if (conn.status !== 'active') {
+            @if (conn.status !== 'active' && !native) {
               <ion-button slot="end" (click)="store.connect()" [disabled]="store.busy()">
                 <ion-icon slot="start" src="{{ 'login' | svgIcon }}" />
                 {{ store.i18n.reconnect() }}
@@ -73,11 +74,13 @@ import { ExternalDocStore } from './external-doc.store';
               {{ store.i18n.disconnect() }}
             </ion-button>
           } @else {
-            <ion-label class="ion-text-wrap"><p>{{ store.i18n.intro() }}</p></ion-label>
-            <ion-button slot="end" (click)="store.connect()" [disabled]="store.busy() || store.isLoading()">
-              <ion-icon slot="start" src="{{ 'login' | svgIcon }}" />
-              {{ store.i18n.connect() }}
-            </ion-button>
+            <ion-label class="ion-text-wrap"><p>{{ native ? store.i18n.native_hint() : store.i18n.intro() }}</p></ion-label>
+            @if (!native) {
+              <ion-button slot="end" (click)="store.connect()" [disabled]="store.busy() || store.isLoading()">
+                <ion-icon slot="start" src="{{ 'login' | svgIcon }}" />
+                {{ store.i18n.connect() }}
+              </ion-button>
+            }
           }
         </ion-item>
       </ion-toolbar>
@@ -114,6 +117,8 @@ export class ExternalDocList {
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
+  /** The server only accepts web origins for the OAuth return: the native shell cannot connect. */
+  protected readonly native = Capacitor.isNativePlatform();
   protected readonly connection = computed(() => this.store.connection());
   protected readonly docs = computed(() => this.store.docs());
   protected readonly connectedAs = computed(() => fill(this.store.i18n.connected_as(), { email: this.connection()?.accountEmail ?? '' }));

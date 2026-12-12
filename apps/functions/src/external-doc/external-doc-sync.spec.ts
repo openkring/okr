@@ -142,7 +142,7 @@ describe('runExternalDocSync', () => {
     f.drive.fetchBytes.mockRejectedValueOnce(new Error('drive fetch failed: 500'));
     await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 1, renewed: 0, failed: 1 });
     expect(f.refs.get('ref2')?.importedVersion).toBe('7');
-    expect(logger.error).toHaveBeenCalledWith('externalDocSync: ref failed', { refKey: 'ref1', error: 'Error' });
+    expect(logger.error).toHaveBeenCalledWith('externalDocSync: ref failed', { refKey: 'ref1', error: 'Error', message: 'drive fetch failed: 500' });
     expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain('file-ref1');
   });
 });

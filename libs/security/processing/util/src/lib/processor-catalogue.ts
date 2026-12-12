@@ -631,7 +631,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     enabledWhen: byFeatureBlock('externalDocs'),
     cloudFunctions: ['external-doc/externalDoc', 'external-doc/externalDocOauth', 'external-doc/externalDocSync', 'webhooks/gdrive'],
     memberNoticeDe:
-      'Wenn du dein Google-Konto verbunden hast, speichert der Verein die E-Mail-Adresse deines Kontos und von dir gewählte Dokumente (Titel, Dateikennung) sowie PDF-Kopien davon. Mit «Verbindung trennen» wird der Zugriff bei Google widerrufen und gelöscht; bereits abgelegte PDF-Kopien bleiben als Dokumente im Ordner.',
+      'Wenn du dein Google-Konto verbunden hast, speichert der Verein die E-Mail-Adresse deines Kontos und von dir gewählte Dokumente (Titel, Dateikennung) sowie PDF-Kopien davon. Mit «Trennen» löschen wir den gespeicherten Zugriff und bitten Google, ihn zu widerrufen; bereits abgelegte PDF-Kopien bleiben als Dokumente im Ordner.',
   },
 ] as const;
 
