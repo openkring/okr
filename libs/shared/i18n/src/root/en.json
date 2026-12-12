@@ -572,5 +572,20 @@
     "degraded1": "The app could not finish starting.",
     "degraded2": "Please try again. If that does not help, close all other windows and tabs of this app and try once more.",
     "retry": "Try again"
+  },
+  "content": {
+    "externalDoc": {
+      "error": {
+        "tooLarge": "As a PDF the document is larger than 10 MB and cannot be saved.",
+        "unsupported": "This kind of file cannot be saved.",
+        "reconnect": "The connection to Google has expired. Connect your Google account again.",
+        "failed": "That did not work. Please try again later.",
+        "notAllowed": "You are not allowed to do that.",
+        "invalid": "Some details are missing.",
+        "duplicate": "This document is already linked.",
+        "gone": "The document was deleted in Google.",
+        "grantInvalid": "The connection with Google has expired or is not yours. Connect your Google account again."
+      }
+    }
   }
 }

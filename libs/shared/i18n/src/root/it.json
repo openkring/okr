@@ -572,5 +572,20 @@
     "degraded1": "Non è stato possibile avviare completamente l’app.",
     "degraded2": "Riprova. Se non basta, chiudi tutte le altre finestre e schede di questa app e riprova.",
     "retry": "Riprovare"
+  },
+  "content": {
+    "externalDoc": {
+      "error": {
+        "tooLarge": "Come PDF il documento supera 10 MB e non può essere salvato.",
+        "unsupported": "Questo tipo di file non può essere salvato.",
+        "reconnect": "Il collegamento a Google è scaduto. Ricollega il tuo account Google.",
+        "failed": "Non ha funzionato. Riprova più tardi.",
+        "notAllowed": "Non puoi farlo.",
+        "invalid": "Mancano alcune informazioni.",
+        "duplicate": "Questo documento è già collegato.",
+        "gone": "Il documento è stato eliminato in Google.",
+        "grantInvalid": "Il collegamento con Google è scaduto o non è tuo. Ricollega il tuo account Google."
+      }
+    }
   }
 }

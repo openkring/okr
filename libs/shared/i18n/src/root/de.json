@@ -572,5 +572,20 @@
     "degraded1": "Die App konnte nicht vollständig starten.",
     "degraded2": "Versuche es nochmals. Hilft das nicht, schliesse alle anderen Fenster und Tabs dieser App und versuche es dann erneut.",
     "retry": "Erneut versuchen"
+  },
+  "content": {
+    "externalDoc": {
+      "error": {
+        "tooLarge": "Das Dokument ist als PDF grösser als 10 MB und kann nicht übernommen werden.",
+        "unsupported": "Diese Art von Datei kann nicht übernommen werden.",
+        "reconnect": "Die Verbindung zu Google ist abgelaufen. Verbinde dein Google-Konto neu.",
+        "failed": "Das hat nicht geklappt. Versuche es später noch einmal.",
+        "notAllowed": "Das darfst du nicht.",
+        "invalid": "Die Angaben sind unvollständig.",
+        "duplicate": "Dieses Dokument ist schon verknüpft.",
+        "gone": "Das Dokument wurde in Google gelöscht.",
+        "grantInvalid": "Die Verbindung mit Google ist abgelaufen oder gehört nicht zu dir. Verbinde dein Google-Konto noch einmal."
+      }
+    }
   }
 }

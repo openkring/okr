@@ -3696,6 +3696,33 @@ const fileTransfer: FeatureBlock = {
 };
 
 /**
+ * `libs/content/external-doc/*` — Google-Dokumente (plan 2026-12-12 external office integration): a member
+ * connects their Google account, picks Docs/Sheets/Slides/PDFs with the Google Picker (`drive.file` scope)
+ * and links each to a folder; the server snapshots it as a PDF document, on demand or on every change.
+ *
+ * `defaultAvailability: 'beta'`: offered to the tenants of the `feature-rollout/externalDocs` doc only, while
+ * the OAuth verification of the Google app is pending. `dependsOn: ['document']` — the snapshots are folder
+ * documents. Both collections are written by the server only (`externalDoc` callable, Drive webhook).
+ *
+ * Menu: «Google-Dokumente» for every registered member under the shared «Tools» accordion. The catalogue
+ * change reaches `applyFeatureSelection` only with a functions deploy (FEATURE_BLOCKS is baked at build).
+ */
+const externalDocs: FeatureBlock = {
+  id: 'externalDocs',
+  bundle: 'documents',
+  label: '@tenant/util.feature.externalDocs.label',
+  icon: 'link',
+  defaultAvailability: 'beta',
+  dependsOn: ['document'],
+  collections: ['provider-connections', 'external-docs'],
+  menu: [
+    toolsMenuParent([
+      { key: 'external-docs', name: 'external-docs', url: '/private/external-docs', action: 'navigate', roleNeeded: 'registered', icon: 'link', label: '@item.external-docs' },
+    ]),
+  ],
+};
+
+/**
  * `libs/content/learning/*` — Lernräume (spec 1.115 part 2): media-first rooms over a folder, with
  * topics, curators, ratings, comments and an optional publication to the website.
  *
@@ -3919,7 +3946,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

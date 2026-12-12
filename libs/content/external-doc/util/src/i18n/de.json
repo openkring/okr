@@ -1,0 +1,46 @@
+{
+  "title": "Google-Dokumente",
+  "intro": "Verbinde dein Google-Konto und wähle Dokumente aus. Wir übernehmen sie als PDF in einen Ordner, auch neue Versionen. Wir sehen nur die Dokumente, die du auswählst.",
+  "empty": "Du hast noch keine Google-Dokumente verknüpft.",
+  "connect": "Google-Konto verbinden",
+  "reconnect": "Neu verbinden",
+  "reconnectHint": "Die Verbindung zu deinem Google-Konto ist abgelaufen. Verbinde es neu, damit neue Versionen wieder übernommen werden.",
+  "disconnect": "Trennen",
+  "disconnectConfirm": "Google-Konto trennen? Neue Versionen werden dann nicht mehr übernommen. Die bisher übernommenen bleiben im Ordner.",
+  "connectedAs": "Verbunden mit {email}",
+  "connectedOk": "Dein Google-Konto {email} ist jetzt verbunden.",
+  "connectFailed": "Die Verbindung mit Google hat nicht geklappt.",
+  "link": "Dokument verknüpfen",
+  "linked": "Das Dokument ist verknüpft.",
+  "pickerUnavailable": "Die Auswahl der Google-Dokumente konnte nicht geöffnet werden. Versuche es später noch einmal.",
+  "folderSelect": {
+    "title": "In welchen Ordner?",
+    "none": "Es gibt keinen Ordner, in den du Dateien ablegen darfst."
+  },
+  "folderUnknown": "Ordner nicht gefunden",
+  "lastImport": "Zuletzt übernommen: {date}",
+  "neverImported": "Noch nicht übernommen",
+  "autoChip": "automatisch",
+  "actions": {
+    "title": "Dokument",
+    "editInGoogle": "In Google bearbeiten",
+    "importNow": "Version jetzt übernehmen",
+    "autoOn": "Automatisch übernehmen",
+    "autoOff": "Nicht mehr automatisch übernehmen",
+    "openFolder": "Ordner öffnen",
+    "unlink": "Verknüpfung entfernen",
+    "unlinkConfirm": "Verknüpfung entfernen? Die bisher übernommenen Versionen bleiben im Ordner.",
+    "cancel": "Abbrechen"
+  },
+  "result": {
+    "imported": "Die neue Version ist übernommen.",
+    "unchanged": "Es gibt keine neue Version."
+  },
+  "state": {
+    "ok": "Aktuell",
+    "pending": "Neue Version folgt",
+    "error": "Fehler",
+    "gone": "In Google gelöscht",
+    "reconnect": "Neu verbinden"
+  }
+}

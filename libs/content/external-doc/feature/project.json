@@ -1,0 +1,24 @@
+{
+  "name": "content-external-doc-feature",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/content/external-doc/feature/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:feature", "scope:content", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/content/external-doc/feature",
+        "main": "libs/content/external-doc/feature/src/index.ts",
+        "tsConfig": "libs/content/external-doc/feature/tsconfig.lib.json",
+        "assets": ["libs/content/external-doc/feature/src/lib/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

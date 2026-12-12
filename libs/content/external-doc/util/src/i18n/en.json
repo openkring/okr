@@ -1,0 +1,46 @@
+{
+  "title": "Google documents",
+  "intro": "Connect your Google account and choose documents. We save them as PDF in a folder, new versions too. We only see the documents you choose.",
+  "empty": "You have not linked any Google documents yet.",
+  "connect": "Connect Google account",
+  "reconnect": "Reconnect",
+  "reconnectHint": "The connection to your Google account has expired. Connect it again so new versions are saved again.",
+  "disconnect": "Disconnect",
+  "disconnectConfirm": "Disconnect the Google account? New versions will no longer be saved. The ones saved so far stay in the folder.",
+  "connectedAs": "Connected with {email}",
+  "connectedOk": "Your Google account {email} is now connected.",
+  "connectFailed": "Connecting to Google did not work.",
+  "link": "Link document",
+  "linked": "The document is linked.",
+  "pickerUnavailable": "The Google document selection could not be opened. Please try again later.",
+  "folderSelect": {
+    "title": "Into which folder?",
+    "none": "There is no folder you may add files to."
+  },
+  "folderUnknown": "Folder not found",
+  "lastImport": "Last saved: {date}",
+  "neverImported": "Not saved yet",
+  "autoChip": "automatic",
+  "actions": {
+    "title": "Document",
+    "editInGoogle": "Edit in Google",
+    "importNow": "Save version now",
+    "autoOn": "Save automatically",
+    "autoOff": "Stop saving automatically",
+    "openFolder": "Open folder",
+    "unlink": "Remove link",
+    "unlinkConfirm": "Remove the link? The versions saved so far stay in the folder.",
+    "cancel": "Cancel"
+  },
+  "result": {
+    "imported": "The new version is saved.",
+    "unchanged": "There is no new version."
+  },
+  "state": {
+    "ok": "Up to date",
+    "pending": "New version coming",
+    "error": "Error",
+    "gone": "Deleted in Google",
+    "reconnect": "Reconnect"
+  }
+}

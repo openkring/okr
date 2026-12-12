@@ -234,6 +234,9 @@
     "file-transfer": {
       "label": "Dateien senden (Transfer)"
     },
+    "externalDocs": {
+      "label": "Google-Dokumente"
+    },
     "journal": {
       "label": "Reisetagebuch"
     },

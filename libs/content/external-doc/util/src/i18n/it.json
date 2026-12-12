@@ -1,0 +1,46 @@
+{
+  "title": "Documenti Google",
+  "intro": "Collega il tuo account Google e scegli dei documenti. Li salviamo come PDF in una cartella, anche le nuove versioni. Vediamo solo i documenti che scegli.",
+  "empty": "Non hai ancora collegato documenti Google.",
+  "connect": "Collega account Google",
+  "reconnect": "Ricollega",
+  "reconnectHint": "Il collegamento al tuo account Google è scaduto. Ricollegalo perché le nuove versioni vengano di nuovo salvate.",
+  "disconnect": "Scollega",
+  "disconnectConfirm": "Scollegare l'account Google? Le nuove versioni non verranno più salvate. Quelle già salvate restano nella cartella.",
+  "connectedAs": "Collegato con {email}",
+  "connectedOk": "Il tuo account Google {email} è ora collegato.",
+  "connectFailed": "Il collegamento con Google non è riuscito.",
+  "link": "Collega documento",
+  "linked": "Il documento è collegato.",
+  "pickerUnavailable": "Non è stato possibile aprire la scelta dei documenti Google. Riprova più tardi.",
+  "folderSelect": {
+    "title": "In quale cartella?",
+    "none": "Non c'è nessuna cartella in cui puoi aggiungere file."
+  },
+  "folderUnknown": "Cartella non trovata",
+  "lastImport": "Ultimo salvataggio: {date}",
+  "neverImported": "Non ancora salvato",
+  "autoChip": "automatico",
+  "actions": {
+    "title": "Documento",
+    "editInGoogle": "Modifica in Google",
+    "importNow": "Salva versione ora",
+    "autoOn": "Salva automaticamente",
+    "autoOff": "Non salvare più automaticamente",
+    "openFolder": "Apri cartella",
+    "unlink": "Rimuovi collegamento",
+    "unlinkConfirm": "Rimuovere il collegamento? Le versioni già salvate restano nella cartella.",
+    "cancel": "Annulla"
+  },
+  "result": {
+    "imported": "La nuova versione è salvata.",
+    "unchanged": "Non c'è una nuova versione."
+  },
+  "state": {
+    "ok": "Aggiornato",
+    "pending": "Nuova versione in arrivo",
+    "error": "Errore",
+    "gone": "Eliminato in Google",
+    "reconnect": "Ricollega"
+  }
+}

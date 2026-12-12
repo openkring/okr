@@ -49,6 +49,7 @@ describe('one owning block per menu url', () => {
     // cms's `private/:id` content-page catch-all also matches these; the blocks are listed ahead of cms.
     '/private/file-transfer': 'file-transfer',
     '/private/file-transfer-monitor': 'file-transfer',
+    '/private/external-docs': 'externalDocs',
     '/private/learning-rooms': 'learning',
     '/private/news-center/video': 'news-center',
     '/private/marketplace': 'marketplace',

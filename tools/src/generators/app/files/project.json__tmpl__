@@ -302,6 +302,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/content/external-doc/util/src/i18n",
+            "output": "./assets/i18n/content/external-doc/util"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/content/file-transfer/util/src/i18n",
             "output": "./assets/i18n/content/file-transfer/util"
           },

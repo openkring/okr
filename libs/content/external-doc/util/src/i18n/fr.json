@@ -1,0 +1,46 @@
+{
+  "title": "Documents Google",
+  "intro": "Connecte ton compte Google et choisis des documents. Nous les enregistrons en PDF dans un dossier, les nouvelles versions aussi. Nous ne voyons que les documents que tu choisis.",
+  "empty": "Tu n'as encore lié aucun document Google.",
+  "connect": "Connecter le compte Google",
+  "reconnect": "Reconnecter",
+  "reconnectHint": "La connexion à ton compte Google a expiré. Reconnecte-le pour que les nouvelles versions soient de nouveau enregistrées.",
+  "disconnect": "Déconnecter",
+  "disconnectConfirm": "Déconnecter le compte Google ? Les nouvelles versions ne seront plus enregistrées. Celles déjà enregistrées restent dans le dossier.",
+  "connectedAs": "Connecté avec {email}",
+  "connectedOk": "Ton compte Google {email} est maintenant connecté.",
+  "connectFailed": "La connexion avec Google n'a pas fonctionné.",
+  "link": "Lier un document",
+  "linked": "Le document est lié.",
+  "pickerUnavailable": "Le choix des documents Google n'a pas pu s'ouvrir. Réessaie plus tard.",
+  "folderSelect": {
+    "title": "Dans quel dossier ?",
+    "none": "Il n'y a aucun dossier dans lequel tu peux déposer des fichiers."
+  },
+  "folderUnknown": "Dossier introuvable",
+  "lastImport": "Dernier enregistrement : {date}",
+  "neverImported": "Pas encore enregistré",
+  "autoChip": "automatique",
+  "actions": {
+    "title": "Document",
+    "editInGoogle": "Modifier dans Google",
+    "importNow": "Enregistrer la version maintenant",
+    "autoOn": "Enregistrer automatiquement",
+    "autoOff": "Ne plus enregistrer automatiquement",
+    "openFolder": "Ouvrir le dossier",
+    "unlink": "Supprimer le lien",
+    "unlinkConfirm": "Supprimer le lien ? Les versions déjà enregistrées restent dans le dossier.",
+    "cancel": "Annuler"
+  },
+  "result": {
+    "imported": "La nouvelle version est enregistrée.",
+    "unchanged": "Il n'y a pas de nouvelle version."
+  },
+  "state": {
+    "ok": "À jour",
+    "pending": "Nouvelle version à venir",
+    "error": "Erreur",
+    "gone": "Supprimé dans Google",
+    "reconnect": "Reconnecter"
+  }
+}

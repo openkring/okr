@@ -572,5 +572,20 @@
     "degraded1": "L’application n’a pas pu démarrer complètement.",
     "degraded2": "Réessaie. Si cela ne suffit pas, ferme toutes les autres fenêtres et onglets de cette application, puis réessaie.",
     "retry": "Réessayer"
+  },
+  "content": {
+    "externalDoc": {
+      "error": {
+        "tooLarge": "En PDF, le document dépasse 10 Mo et ne peut pas être enregistré.",
+        "unsupported": "Ce type de fichier ne peut pas être enregistré.",
+        "reconnect": "La connexion à Google a expiré. Reconnecte ton compte Google.",
+        "failed": "Cela n'a pas fonctionné. Réessaie plus tard.",
+        "notAllowed": "Tu n'as pas le droit de faire cela.",
+        "invalid": "Des informations manquent.",
+        "duplicate": "Ce document est déjà lié.",
+        "gone": "Le document a été supprimé dans Google.",
+        "grantInvalid": "La connexion avec Google a expiré ou ne t'appartient pas. Reconnecte ton compte Google."
+      }
+    }
   }
 }

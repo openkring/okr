@@ -2004,6 +2004,24 @@ const fileTransfer: BlockRoutes = {
 };
 
 /**
+ * `externalDocs` — Google-Dokumente (plan 2026-12-12 external office integration). `/private/external-docs`
+ * is also the OAuth return target (`?connected=1#grant=…`). Listed before `cms` in `FEATURE_ROUTES`, like
+ * `file-transfer`: after it, `/private/external-docs` would render `PageDispatcher` for a missing page.
+ */
+const externalDocs: BlockRoutes = {
+  id: 'externalDocs',
+  routes: (): Route[] => [
+    {
+      path: 'private',
+      canActivate: [isAuthenticatedGuard],
+      children: [
+        { path: 'external-docs', loadComponent: () => import('@okr/content-external-doc-feature').then(m => m.ExternalDocList) },
+      ],
+    },
+  ],
+};
+
+/**
  * `learning` — Lernräume (spec 1.115 part 2).
  *
  * ORDER IN `FEATURE_ROUTES` IS LOAD-BEARING, for the same reason as `file-transfer`: listed after
@@ -2127,7 +2145,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

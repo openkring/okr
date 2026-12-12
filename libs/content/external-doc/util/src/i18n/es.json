@@ -1,0 +1,46 @@
+{
+  "title": "Documentos de Google",
+  "intro": "Conecta tu cuenta de Google y elige documentos. Los guardamos como PDF en una carpeta, también las nuevas versiones. Solo vemos los documentos que eliges.",
+  "empty": "Todavía no has vinculado ningún documento de Google.",
+  "connect": "Conectar cuenta de Google",
+  "reconnect": "Volver a conectar",
+  "reconnectHint": "La conexión con tu cuenta de Google ha caducado. Vuelve a conectarla para que las nuevas versiones se guarden de nuevo.",
+  "disconnect": "Desconectar",
+  "disconnectConfirm": "¿Desconectar la cuenta de Google? Las nuevas versiones ya no se guardarán. Las ya guardadas se quedan en la carpeta.",
+  "connectedAs": "Conectado con {email}",
+  "connectedOk": "Tu cuenta de Google {email} ya está conectada.",
+  "connectFailed": "La conexión con Google no ha funcionado.",
+  "link": "Vincular documento",
+  "linked": "El documento está vinculado.",
+  "pickerUnavailable": "No se pudo abrir la selección de documentos de Google. Inténtalo más tarde.",
+  "folderSelect": {
+    "title": "¿En qué carpeta?",
+    "none": "No hay ninguna carpeta en la que puedas añadir archivos."
+  },
+  "folderUnknown": "Carpeta no encontrada",
+  "lastImport": "Último guardado: {date}",
+  "neverImported": "Aún no guardado",
+  "autoChip": "automático",
+  "actions": {
+    "title": "Documento",
+    "editInGoogle": "Editar en Google",
+    "importNow": "Guardar versión ahora",
+    "autoOn": "Guardar automáticamente",
+    "autoOff": "Dejar de guardar automáticamente",
+    "openFolder": "Abrir carpeta",
+    "unlink": "Quitar vínculo",
+    "unlinkConfirm": "¿Quitar el vínculo? Las versiones ya guardadas se quedan en la carpeta.",
+    "cancel": "Cancelar"
+  },
+  "result": {
+    "imported": "La nueva versión está guardada.",
+    "unchanged": "No hay una nueva versión."
+  },
+  "state": {
+    "ok": "Al día",
+    "pending": "Nueva versión en camino",
+    "error": "Error",
+    "gone": "Eliminado en Google",
+    "reconnect": "Volver a conectar"
+  }
+}
