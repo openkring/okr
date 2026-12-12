@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonContent, IonNote } from '@ionic/angular';
 
 import { SchieberHand, SchieberTable, SchieberTrumpPicker } from '@okr/games-schieber-ui';
@@ -10,7 +10,10 @@ import { fill } from '@okr/shared-util-core';
 
 import { SchieberStore } from './schieber.store';
 
-/** Schieber against the computer: you (bottom) and your computer partner (top) against two computers. */
+/**
+ * Schieber: you (bottom) and your partner (top) against two computers. The partner is a computer, or a member
+ * invited to play live on their own device (`?table=<id>` takes the guest's seat).
+ */
 @Component({
   selector: 'okr-schieber-page',
   standalone: true,
@@ -19,11 +22,38 @@ import { SchieberStore } from './schieber.store';
   template: `
     <okr-header [i18n]="{ title: store.i18n.title() }" />
     <ion-content class="ion-padding">
-      @if (store.game(); as g) {
+      @if (store.liveNote(); as n) {
+        <ion-note color="warning" class="sb-note sb-center" (click)="store.dismissNote()">{{ liveNoteText() }}</ion-note>
+      }
+      @if (store.waiting()) {
+        <ion-card class="sb-card">
+          <ion-card-content class="sb-done">
+            <div role="status">{{ waitingText() }}</div>
+            <ion-button expand="block" fill="outline" (click)="store.cancelLive()">{{ store.i18n.cancel() }}</ion-button>
+          </ion-card-content>
+        </ion-card>
+      } @else if (store.aborted()) {
+        <ion-card class="sb-card">
+          <ion-card-content class="sb-done">
+            <div role="status">{{ store.i18n.aborted_text() }}</div>
+            <ion-button expand="block" (click)="store.cancelLive()">{{ store.i18n.back_to_solo() }}</ion-button>
+          </ion-card-content>
+        </ion-card>
+      } @else if (!store.game() && store.live()) {
+        <ion-card class="sb-card">
+          <ion-card-content class="sb-done">
+            <div role="status">{{ waitingText() }}</div>
+            <ion-button expand="block" fill="outline" (click)="store.leave()">{{ store.i18n.leave() }}</ion-button>
+          </ion-card-content>
+        </ion-card>
+      } @else if (store.game(); as g) {
         <ion-card class="sb-card">
           <ion-card-content>
             @if (!store.storageOk()) {
               <ion-note color="warning" class="sb-note">{{ store.i18n.storage_failed() }}</ion-note>
+            }
+            @if (store.live()?.partner === 'away' && store.live()?.status === 'playing') {
+              <ion-note color="warning" class="sb-note">{{ store.i18n.partner_away() }}</ion-note>
             }
 
             <div class="sb-score">
@@ -55,7 +85,9 @@ import { SchieberStore } from './schieber.store';
                 @if (h.match) {
                   <div>{{ store.i18n.match() }}: {{ teamName(h.match) }}</div>
                 }
-                <ion-button expand="block" (click)="store.nextHand()">{{ store.i18n.next_hand() }}</ion-button>
+                @if (store.live()?.role !== 'guest') {
+                  <ion-button expand="block" [disabled]="!store.canNextHand()" (click)="store.nextHand()">{{ store.i18n.next_hand() }}</ion-button>
+                }
               </div>
             }
 
@@ -66,7 +98,11 @@ import { SchieberStore } from './schieber.store';
                 @if (store.savedAt()) {
                   <ion-note>{{ store.i18n.saved() }}</ion-note>
                 }
-                <ion-button expand="block" (click)="store.newGame()">{{ store.i18n.new_game() }}</ion-button>
+                @if (store.live()) {
+                  <ion-button expand="block" (click)="store.leave()">{{ store.i18n.back_to_solo() }}</ion-button>
+                } @else {
+                  <ion-button expand="block" (click)="store.newGame()">{{ store.i18n.new_game() }}</ion-button>
+                }
                 <ion-button expand="block" fill="outline" (click)="openJasstafel()">{{ store.i18n.view_jasstafel() }}</ion-button>
               </div>
             }
@@ -74,8 +110,15 @@ import { SchieberStore } from './schieber.store';
             <okr-schieber-hand [cards]="g.hands[0]" [legal]="store.legal()" [disabled]="!store.myTurn()"
               (cardPlayed)="store.play($event)" />
 
-            @if (g.phase !== 'gameDone') {
-              <ion-button fill="clear" size="small" class="sb-restart" (click)="store.restart()">{{ store.i18n.new_game() }}</ion-button>
+            @if (store.live()) {
+              @if (g.phase !== 'gameDone') {
+                <ion-button fill="clear" size="small" class="sb-restart" (click)="store.leave()">{{ store.i18n.leave() }}</ion-button>
+              }
+            } @else {
+              @if (g.phase !== 'gameDone') {
+                <ion-button fill="clear" size="small" class="sb-restart" (click)="store.restart()">{{ store.i18n.new_game() }}</ion-button>
+              }
+              <ion-button fill="clear" size="small" class="sb-restart" (click)="store.invite()">{{ store.i18n.with_partner() }}</ion-button>
             }
           </ion-card-content>
         </ion-card>
@@ -86,6 +129,7 @@ import { SchieberStore } from './schieber.store';
     .sb-card { max-width: 640px; margin: 0 auto; }
     .sb-card ion-card-content { padding: 8px; }
     .sb-note { display: block; margin-bottom: 6px; }
+    .sb-center { max-width: 640px; margin: 0 auto 8px; text-align: center; cursor: pointer; }
     .sb-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
     .sb-team { display: flex; flex-direction: column; align-items: center; }
     .sb-team strong { font-size: 1.4rem; }
@@ -99,18 +143,40 @@ import { SchieberStore } from './schieber.store';
 export class SchieberPage {
   protected readonly store = inject(SchieberStore);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly appNavigationService = inject(AppNavigationService);
 
   constructor() {
     // the game belongs to the signed-in user (the route requires one); a switch of user reloads it
     effect(() => {
       const uid = this.store.appStore.fbUser()?.uid;
-      if (uid) untracked(() => this.store.load(uid));
+      if (uid) untracked(() => this.load(uid));
     });
     inject(DestroyRef).onDestroy(() => this.store.stop());
   }
 
+  /** Loads the user's game; `?table=<id>` (an accepted invitation) then takes the guest's seat at that table. */
+  private load(uid: string): void {
+    this.store.load(uid);
+    const tableId = this.route.snapshot.queryParamMap.get('table');
+    if (!tableId) return;
+    this.store.joinTable(tableId);
+    // the seat is kept by the store; a reload must not join again
+    void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+  }
+
   protected readonly names = computed(() => this.store.names());
+
+  protected readonly waitingText = computed(() => {
+    const l = this.store.live();
+    const i = this.store.i18n;
+    return fill(l?.role === 'host' ? i.waiting_for() : i.waiting_host(), { name: l?.partnerName ?? '' });
+  });
+
+  protected readonly liveNoteText = computed(() => {
+    const n = this.store.liveNote();
+    return n ? fill(this.store.i18n[n.key](), { name: n.name }) : '';
+  });
 
   protected teamName(side: Side): string {
     return side === 'a' ? this.store.i18n.team_us() : this.store.i18n.team_them();
