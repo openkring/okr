@@ -39,6 +39,7 @@ const ZOOM_DEFAULTS: Record<ZoomField, string> = { zoom: '16.4', pitch: '62', be
       </ion-card-content>
     </ion-card>
 
+    @if (config().zoom) {
     <ion-card>
       <ion-card-content class="custom">
         <ion-label>
@@ -63,6 +64,7 @@ const ZOOM_DEFAULTS: Record<ZoomField, string> = { zoom: '16.4', pitch: '62', be
         </ion-card-content>
       }
     </ion-card>
+    }
   `,
 })
 export class HeroZoomPanel {

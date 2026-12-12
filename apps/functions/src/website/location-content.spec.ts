@@ -48,6 +48,11 @@ describe('loadSectionLocations (spec 1.216 §4.3)', () => {
     expect((await loadSectionLocations(db, [mapSection('a'), mapSection('b'), mapSection('c')], ['sc7'])).size).toBe(0);
   });
 
+  it('drops a Location at exactly 0/0 (an unset position)', async () => {
+    const { db } = fakeDb({ 'locations/a': loc({ latitude: 0, longitude: 0 }) });
+    expect((await loadSectionLocations(db, [mapSection('a')], ['sc7'])).size).toBe(0);
+  });
+
   it('reads nothing for sections without a link, and each Location once', async () => {
     const none = fakeDb({});
     const plain = [{ type: 'hero', properties: {} }, { type: 'map', properties: {} }, { type: 'article' }, undefined] as unknown as SectionDoc[];

@@ -152,10 +152,11 @@ export function locationWarnings(seed) {
     if (typeof key === 'string' && key !== '' && !(key in known)) warnings.push(`${at} "${key}" is not in locations (it must exist live)`);
   };
   for (const [id, section] of Object.entries(isObject(seed?.sections) ? seed.sections : {})) {
-    if (!isObject(section)) continue;
-    if (isObject(section.zoom)) check(`sections.${id}.zoom.locationKey`, section.zoom.locationKey);
-    check(`sections.${id}.centerLocationKey`, section.centerLocationKey);
-    if (Array.isArray(section.locationKeys)) section.locationKeys.forEach((k, i) => check(`sections.${id}.locationKeys[${i}]`, k));
+    const props = isObject(section) && isObject(section.properties) ? section.properties : undefined;
+    if (!props) continue;
+    if (isObject(props.zoom)) check(`sections.${id}.properties.zoom.locationKey`, props.zoom.locationKey);
+    check(`sections.${id}.properties.centerLocationKey`, props.centerLocationKey);
+    if (Array.isArray(props.locationKeys)) props.locationKeys.forEach((k, i) => check(`sections.${id}.properties.locationKeys[${i}]`, k));
   }
   return warnings;
 }

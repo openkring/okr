@@ -143,13 +143,20 @@ test('locations: a valid map passes; name, latitude and longitude are checked', 
   assert.ok(validateSeed({ ...withLocations(), locations: [] }).some((e) => e.includes('locations must be an object')));
 });
 
-test('locationWarnings: hero zoom and map references outside the seeded locations are warned about', () => {
+test('locationWarnings: hero zoom and map references (under properties) outside the seeded locations are warned about', () => {
   const s = withLocations();
-  s.sections.sec_a.zoom = { locationKey: 'loc_a' };
-  s.sections.sec_b = { type: 'map', centerLocationKey: 'loc_x', locationKeys: ['loc_a', 'loc_y'] };
+  s.sections.sec_a.properties = { ...s.sections.sec_a.properties, variant: 'zoom', zoom: { locationKey: 'loc_a' } };
+  s.sections.sec_b = { type: 'map', properties: { centerLocationKey: 'loc_x', locationKeys: ['loc_a', 'loc_y'] } };
+  s.sections.sec_c = { type: 'hero', properties: { zoom: { locationKey: 'loc_z' } } };
   assert.deepEqual(locationWarnings(s).sort(), [
-    'sections.sec_b.centerLocationKey "loc_x" is not in locations (it must exist live)',
-    'sections.sec_b.locationKeys[1] "loc_y" is not in locations (it must exist live)',
+    'sections.sec_b.properties.centerLocationKey "loc_x" is not in locations (it must exist live)',
+    'sections.sec_b.properties.locationKeys[1] "loc_y" is not in locations (it must exist live)',
+    'sections.sec_c.properties.zoom.locationKey "loc_z" is not in locations (it must exist live)',
   ]);
   assert.deepEqual(locationWarnings(fixture()), []);
+});
+
+test('locationWarnings: the sc7 seed has no dangling location reference', () => {
+  const sc7 = JSON.parse(readFileSync(new URL('../../apps/sc7-website/content/seed.json', import.meta.url), 'utf8'));
+  assert.deepEqual(locationWarnings(sc7), []);
 });

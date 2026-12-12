@@ -1027,7 +1027,6 @@
         "zoom": "Zoom"
       },
       "zoom": {
-        "title": "Ziel des Zooms",
         "location": "Ort",
         "locationHelper": "Wähle den Ort, zu dem der Hintergrund hinfliegt.",
         "noLocations": "Es sind noch keine Orte erfasst. Lege zuerst einen Ort an.",

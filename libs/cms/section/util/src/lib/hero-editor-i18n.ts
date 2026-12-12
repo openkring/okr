@@ -54,7 +54,6 @@ export const HERO_EDITOR_I18N_KEYS = {
   hero_editor_variant_title:                    PFX + 'hero.editor.variant.title',
   hero_editor_variant_image:                    PFX + 'hero.editor.variant.image',
   hero_editor_variant_zoom:                     PFX + 'hero.editor.variant.zoom',
-  hero_editor_zoom_title:                       PFX + 'hero.editor.zoom.title',
   hero_editor_zoom_location:                    PFX + 'hero.editor.zoom.location',
   hero_editor_zoom_locationHelper:              PFX + 'hero.editor.zoom.locationHelper',
   hero_editor_zoom_noLocations:                 PFX + 'hero.editor.zoom.noLocations',

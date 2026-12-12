@@ -811,7 +811,7 @@ export function mapSection(
       const place = locations?.get(str(props['centerLocationKey']).trim());
       const lat = place ? place.latitude : Number(props['centerLatitude']);
       const lng = place ? place.longitude : Number(props['centerLongitude']);
-      const hasPosition = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+      const hasPosition = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)
         && (!!place || (typeof props['centerLatitude'] !== 'string' && typeof props['centerLongitude'] !== 'string'));
       const z = Math.round(Number(props['zoom']));
       const zoom = Number.isFinite(z) && z > 0 ? Math.min(19, Math.max(1, z)) : 16;

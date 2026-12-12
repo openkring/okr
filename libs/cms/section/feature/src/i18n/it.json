@@ -1027,7 +1027,6 @@
         "zoom": "Zoom"
       },
       "zoom": {
-        "title": "Destinazione dello zoom",
         "location": "Luogo",
         "locationHelper": "Scegli il luogo verso cui vola lo sfondo.",
         "noLocations": "Non ci sono ancora luoghi. Crea prima un luogo.",

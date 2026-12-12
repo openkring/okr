@@ -60,6 +60,7 @@ export function loadRender() {
 
 let peopleLib;
 let contactLib;
+let locationLib;
 /**
  * apps/functions/src/website/group-people.ts (loadSectionPeople), bundled in memory like loadRender, so
  * the local render resolves group / role people sections exactly as publishWebsite does (spec 1.153
@@ -80,6 +81,17 @@ function loadContactLib() {
   if (contactLib) return contactLib;
   contactLib = bundleFunctionsModule('apps/functions/src/website/contact-content.ts');
   return contactLib;
+}
+
+/**
+ * apps/functions/src/website/location-content.ts (loadSectionLocations), bundled like loadContactLib, so the local
+ * render takes live Location edits for zoom heroes and maps as publishWebsite does (spec 1.216 §4.3). Without it
+ * a developer deploy would overwrite a published site with the sections' own snapshots.
+ */
+function loadLocationLib() {
+  if (locationLib) return locationLib;
+  locationLib = bundleFunctionsModule('apps/functions/src/website/location-content.ts');
+  return locationLib;
 }
 
 /** A Cloud Functions module (path relative to the repo root), bundled in memory to CommonJS and evaluated. */
@@ -133,9 +145,9 @@ export function loadLocalTemplates(tenant) {
 }
 
 /** Renders a site; the sanitizer is injected here. */
-export function render({ site, pages, sections, people, groups, contacts, templates }) {
+export function render({ site, pages, sections, people, groups, contacts, locations, templates }) {
   const lib = loadRender();
-  return lib.renderSite({ site, pages, sections, people, groups, contacts, templates, imageUrl: lib.toImgixUrl, sanitize: getSanitizer() });
+  return lib.renderSite({ site, pages, sections, people, groups, contacts, locations, templates, imageUrl: lib.toImgixUrl, sanitize: getSanitizer() });
 }
 
 /** The seed of a tenant as a render input, or of `seedFile`; undefined without apps/<tenant>-website/content/seed.json. */
@@ -185,7 +197,7 @@ function collectPageKeys(nodes, out = []) {
  * of the group / role people sections and the org / person data of the contact sections.
  */
 export async function loadLiveContent(firestore, site) {
-  const { publishedPageSections } = loadRender();
+  const { publishedPageSections, locationKeysOf } = loadRender();
   const tenants = site.tenants ?? [];
   const candidates = (raw) => [raw, ...tenants.map((t) => raw.replace('@TID@', t))];
   const pages = new Map();
@@ -209,11 +221,13 @@ export async function loadLiveContent(firestore, site) {
   const nested = [];
   const peopleSections = [];
   const contactSections = [];
+  const locationSections = [];
   let needsGroups = false;
   for (const page of pages.values()) {
     for (const { section } of publishedPageSections(page, tenants, sections)) {
       if (section.type === 'people') peopleSections.push(section);
       if (section.type === 'contact') contactSections.push(section);
+      if (locationKeysOf(section).length > 0) locationSections.push(section);
       if ((section.type === 'tiles' && section.properties?.source === 'groups') || section.type === 'events') needsGroups = true;
       if (section.type !== 'accordion') continue;
       const items = section.properties?.items;
@@ -221,12 +235,18 @@ export async function loadLiveContent(firestore, site) {
     }
   }
   if (nested.length) await loadSections(nested);
+  // a map inside an accordion item links a Location too
+  for (const key of nested) {
+    const nestedSection = sections.get(key);
+    if (nestedSection && locationKeysOf(nestedSection).length > 0) locationSections.push(nestedSection);
+  }
   const people = await loadPeopleLib().loadSectionPeople(firestore, peopleSections, tenants);
   const contacts = await loadContactLib().loadSectionContacts(firestore, contactSections, tenants);
+  const locations = await loadLocationLib().loadSectionLocations(firestore, locationSections, tenants);
   const groups = needsGroups
     ? await loadPeopleLib().loadPublicGroups(firestore, loadRender().groupPagesInTree(site.nav ?? []).map((g) => g.key), tenants)
     : undefined;
-  return { pages, sections, people, groups, contacts };
+  return { pages, sections, people, groups, contacts, locations };
 }
 
 /**
@@ -246,6 +266,6 @@ export async function loadLiveSource(tenant) {
     site = { ...JSON.parse(readFileSync(fixture, 'utf8')), okey: manifest.siteId };
     synthetic = true;
   }
-  const { pages, sections, people, groups, contacts } = await loadLiveContent(firestore, site);
-  return { site, pages, sections, people, groups, contacts, origin: synthetic ? 'live content + SYNTHETIC site (websites/' + manifest.siteId + ' is missing; fixture used)' : 'live', synthetic };
+  const { pages, sections, people, groups, contacts, locations } = await loadLiveContent(firestore, site);
+  return { site, pages, sections, people, groups, contacts, locations, origin: synthetic ? 'live content + SYNTHETIC site (websites/' + manifest.siteId + ' is missing; fixture used)' : 'live', synthetic };
 }

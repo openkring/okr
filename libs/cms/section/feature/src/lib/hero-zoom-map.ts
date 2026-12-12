@@ -175,7 +175,7 @@ export class HeroZoomMap {
       this.locationService.read(config.locationKey).pipe(timeout({ first: LOCATION_TIMEOUT_MS }), catchError(() => of(undefined))),
       { defaultValue: undefined },
     );
-    if (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude) || (location.latitude === 0 && location.longitude === 0)) return snapshot;
+    if (!location || location.isArchived || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude) || (location.latitude === 0 && location.longitude === 0)) return snapshot;
     return { latitude: location.latitude, longitude: location.longitude, label: location.name || snapshot.label };
   }
 

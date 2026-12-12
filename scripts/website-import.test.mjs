@@ -17,6 +17,6 @@ test('locations are planned after the sections with the site tenants forced', ()
   const writes = planWrites(s, '/c');
   const loc = writes.find((w) => w.collection === 'locations');
   assert.equal(loc.id, 'loc_a');
-  assert.deepEqual(loc.data, { isArchived: false, index: 0, name: 'Clubhaus', latitude: 47.2, longitude: 8.6, tenants: writes[0].data.tenants });
+  assert.deepEqual(loc.data, { isArchived: false, index: 'n:Clubhaus w:', name: 'Clubhaus', latitude: 47.2, longitude: 8.6, tenants: writes[0].data.tenants });
   assert.ok(writes.indexOf(loc) > writes.map((w) => w.collection).lastIndexOf('sections'));
 });

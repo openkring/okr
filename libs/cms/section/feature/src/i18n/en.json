@@ -1027,7 +1027,6 @@
         "zoom": "Zoom"
       },
       "zoom": {
-        "title": "Zoom target",
         "location": "Place",
         "locationHelper": "Choose the place the background flies to.",
         "noLocations": "No places have been added yet. Add a place first.",

@@ -1027,7 +1027,6 @@
         "zoom": "Zoom"
       },
       "zoom": {
-        "title": "Cible du zoom",
         "location": "Lieu",
         "locationHelper": "Choisis le lieu vers lequel l'arrière-plan s'envole.",
         "noLocations": "Aucun lieu n'est encore enregistré. Ajoute d'abord un lieu.",

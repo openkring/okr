@@ -20,6 +20,9 @@ import { assertNoBlocks } from './lib/block-article-guard.mjs';
 import { classifyObjects, locationWarnings, validateSeed } from './lib/website-seed.mjs';
 import { getDb, loadLocalTemplates, parseArgs, PROJECT_ID, requireTenant } from './lib/website-tooling.mjs';
 
+/** The search index string of a Location, as getLocationIndex (@okr/location-util) writes it. */
+const locationIndex = (location) => `n:${location.name} w:${location.what3words ?? ''}`;
+
 /** The writes a seed plans, in order: [{ kind, collection?, id?, bucketPath?, file?, data? }]. */
 export function planWrites(seed, contentDir) {
   const tenants = seed.site.tenants?.length ? seed.site.tenants : [seed.site.okey];
@@ -27,7 +30,7 @@ export function planWrites(seed, contentDir) {
   const writes = [{ kind: 'doc', collection: 'websites', id: seed.site.okey, data: { isArchived: false, templateVersion: '', ...strip(seed.site), tenants } }];
   for (const [id, page] of Object.entries(seed.pages)) writes.push({ kind: 'doc', collection: 'pages', id, data: { isArchived: false, ...strip(page), tenants } });
   for (const [id, section] of Object.entries(seed.sections)) writes.push({ kind: 'doc', collection: 'sections', id, data: { isArchived: false, ...strip(section), tenants } });
-  for (const [id, location] of Object.entries(seed.locations ?? {})) writes.push({ kind: 'doc', collection: 'locations', id, data: { isArchived: false, index: 0, ...strip(location), tenants } });
+  for (const [id, location] of Object.entries(seed.locations ?? {})) writes.push({ kind: 'doc', collection: 'locations', id, data: { isArchived: false, index: locationIndex(location), ...strip(location), tenants } });
   for (const img of seed.images ?? []) writes.push({ kind: 'image', bucketPath: img.path, file: resolve(contentDir, img.file) });
   return writes;
 }

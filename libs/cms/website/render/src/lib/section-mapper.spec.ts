@@ -657,6 +657,12 @@ describe('mapSection hero zoom and map Locations (spec 1.216 §4.3, §6.2)', () 
     expect(mapL(mapSec({ centerLocationKey: 'loc1' }, ''), live)).toMatchObject({ lat: 46.7, lng: 8.8, label: 'Haus live' });
   });
 
+  it('map treats a position of exactly 0/0 (live or snapshot) as unusable', () => {
+    const zero = new Map<string, PublicLocation>([['z', { name: 'Null', latitude: 0, longitude: 0 }]]);
+    expect(mapL(mapSec({ centerLocationKey: 'z' }, ''), zero)).toMatchObject({ hasPosition: false, lat: 0, lng: 0 });
+    expect(mapL(mapSec({ centerLatitude: 0, centerLongitude: 0 }, ''), live)).toMatchObject({ hasPosition: false });
+  });
+
   it('map falls back to its snapshot when the Location is missing, and ignores a Location without a key', () => {
     expect(mapL(mapSec({ centerLocationKey: 'gone' }, ''), live)).toMatchObject({ lat: 47.2, lng: 8.7, label: '' });
     expect(mapL(mapSec({}, ''), live)).toMatchObject({ lat: 47.2, lng: 8.7, label: '' });

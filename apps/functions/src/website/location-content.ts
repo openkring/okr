@@ -30,6 +30,7 @@ export async function loadSectionLocations(
     const { latitude, longitude } = d;
     if (typeof latitude !== 'number' || typeof longitude !== 'number') continue;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) continue;
+    if (latitude === 0 && longitude === 0) continue; // an unset position, as the hero treats it
     out.set(key, { name: typeof d.name === 'string' ? d.name.trim() : '', latitude, longitude });
   }
   return out;
