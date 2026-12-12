@@ -2513,7 +2513,7 @@
     "source_inline": "von Hand erfasst",
     "source_groups": "aus den Gruppen",
     "source_folders": "aus den Album-Ordnern",
-    "source_helper": "«aus den Gruppen»: eine Karte für jede Gruppe, deren Inhaltsseite auf der Website steht, mit Logo, Name, Untertitel und Farbe der Gruppe.",
+    "source_helper": "«aus den Gruppen»: eine Karte für jede Gruppe, deren Inhaltsseite auf der Website steht, mit Logo, Name, Untertitel und Farbe der Gruppe. «aus den Album-Ordnern»: eine Karte für jedes Thema und jede Galerie aus deinen Album-Ordnern, mit Titel, Bildanzahl und Titelbild. Gilt nur auf der Website.",
     "layout_label": "Anordnung",
     "layout_grid": "Raster",
     "layout_list": "Liste",

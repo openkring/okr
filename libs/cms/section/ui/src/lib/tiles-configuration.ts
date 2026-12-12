@@ -204,7 +204,7 @@ export class TilesConfiguration {
   protected readonly layouts = TILE_LAYOUTS;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly linkLabelLength = TILES_LINK_LABEL_LENGTH;
-  protected readonly fromGroups = computed(() => this.config().source === 'groups');
+  protected readonly fromGroups = computed(() => this.config().source === 'groups' || this.config().source === 'folders');
   /** kept in step with the url cap of the tile suite */
   protected readonly urlLength = TILE_URL_LENGTH;
   protected readonly collapseI18n = computed((): CheckboxI18n => ({

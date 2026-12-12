@@ -2513,7 +2513,7 @@
     "source_inline": "entered by hand",
     "source_groups": "the groups",
     "source_folders": "the album folders",
-    "source_helper": "«the groups»: one card for each group whose content page is on the website, with the group's logo, name, subtitle and colour.",
+    "source_helper": "«the groups»: one card for each group whose content page is on the website, with the group's logo, name, subtitle and colour. «from the album folders»: one card for each theme and gallery from your album folders, with title, number of images and cover image. Website only.",
     "layout_label": "Layout",
     "layout_grid": "grid",
     "layout_list": "list",

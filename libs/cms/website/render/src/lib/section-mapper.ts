@@ -722,6 +722,8 @@ export function mapSection(
   contacts?: ReadonlyMap<string, PublicContact>,
   /** location key → the name and position a zoom hero / map may show (spec 1.216 §4.3) */
   locations?: ReadonlyMap<string, PublicLocation>,
+  /** the cards of the album themes and galleries (`folderTileItems`), for a tiles section with source 'folders' */
+  folderTiles: PublicTile[] = [],
 ): unknown {
   // blocks beyond the fixed fields (spec 1.173 §9.3); any other article goes the way of the fixed fields
   const isFree = isFreeArticle(s);
@@ -897,7 +899,9 @@ export function mapSection(
 
     case 'tiles': {
       // source 'groups': one image card per public group, the section's link label on every card
-      const fromGroups = props['source'] === 'groups';
+      // source 'folders': the same, one card per theme / gallery of the album tree (nothing without folderGalleries)
+      const fromFolders = props['source'] === 'folders';
+      const fromGroups = props['source'] === 'groups' || fromFolders;
       const layout = props['layout'] === 'list' ? 'list'
         : props['layout'] === 'carousel' ? 'carousel'
         : props['layout'] === 'logos' && !fromGroups ? 'logos' : 'grid';
@@ -905,7 +909,7 @@ export function mapSection(
       const variant = fromGroups || layout === 'logos' ? 'image' : mapTileVariant(props['variant']);
       const groupLinkLabel = str(props['linkLabel']).trim().slice(0, 40);
       const items = fromGroups
-        ? groupTiles.map((t) => ({ ...t, linkLabel: groupLinkLabel }))
+        ? (fromFolders ? folderTiles : groupTiles).map((t) => ({ ...t, linkLabel: groupLinkLabel }))
         : mapTiles(props['items'], variant, lang, sanitize);
       // the subtitle is drawn as the line above the title, in the section colour (`accent`)
       return {

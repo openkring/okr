@@ -72,13 +72,14 @@ import {
 import { compileTemplate, createTemplateEnv, escapeXml, langPath, type RenderData, type RenderFn } from './render-helpers';
 import { columnPairStarts, homeRowPlan, type HomeRow } from './home-layout';
 import { sectionColumnWidths, sectionRows, type SectionColumnWidths } from './section-row';
-import { isColorBand, mapFooter, mapSection, pickText, type PublicFooter, type SanitizeFn, type SectionDoc } from './section-mapper';
+import { isColorBand, mapFooter, mapSection, pickText, type PublicFooter, type PublicTile, type SanitizeFn, type SectionDoc } from './section-mapper';
 import { groupPagesInTree, hiddenOnlyPageKeys } from './website-tree-read.util';
 import type { PublicPerson } from './group-people';
 import type { PublicContact } from './contact-source';
 import type { PublicLocation } from './location-source';
 import { buildFolderGalleries, type DocRow, type FolderRow } from './folder-galleries';
 import { folderGalleryPages, manifestPageName, type FolderGalleryPage } from './folder-gallery-pages';
+import { folderTileItems } from './folder-tiles';
 import { groupTileItems, safeHexColor, type PublicGroup } from './group-tiles';
 
 export interface TemplateSet {
@@ -309,9 +310,9 @@ export function siteFooterSection(site: WebsiteModel, sections: ReadonlyMap<stri
  * (`en/…` would mix with the English pages). A path equal to a tree page slug is fine (`galerie.html` and
  * `galerie/` coexist, spec §5.1); an exact file collision is still caught by the «two files» check.
  */
-function folderGalleryPagesOf(input: RenderInput, compiled: Compiled, languages: string[], problems: PublishProblem[]): FolderGalleryPage[] {
+function folderGalleryPagesOf(input: RenderInput, compiled: Compiled, languages: string[], problems: PublishProblem[]): { pages: FolderGalleryPage[]; tiles: PublicTile[] } {
   const manifest = input.templates.manifest.folderGalleries;
-  if (!manifest) return [];
+  if (!manifest) return { pages: [], tiles: [] };
   let ok = true;
   for (const key of ['themePath', 'galleryPath'] as const) {
     if (!languages.includes(manifest[key])) continue;
@@ -326,7 +327,8 @@ function folderGalleryPagesOf(input: RenderInput, compiled: Compiled, languages:
   const rows = input.folders ?? { folders: [], docs: [] };
   const fg = buildFolderGalleries(manifest.root, rows.folders, rows.docs);
   problems.push(...fg.problems);
-  return ok && fg.problems.length === 0 ? folderGalleryPages(fg, manifest, input.imageUrl) : [];
+  if (!ok || fg.problems.length > 0) return { pages: [], tiles: [] };
+  return { pages: folderGalleryPages(fg, manifest, input.imageUrl), tiles: folderTileItems(fg, manifest) };
 }
 
 export function renderSite(input: RenderInput): RenderResult {
@@ -369,7 +371,7 @@ export function renderSite(input: RenderInput): RenderResult {
   const footerSection = siteFooterSection(site, sections, tenants);
   const year = new Date().getFullYear();
   const files: RenderedFile[] = [];
-  const folderPages = folderGalleryPagesOf(input, compiled, languages, problems);
+  const { pages: folderPages, tiles: folderTiles } = folderGalleryPagesOf(input, compiled, languages, problems);
 
   const layoutContext = (lang: string, key: string, path: string): Omit<TemplateContext, 'page' | 'sections' | 'main'> => ({
     lang,
@@ -406,7 +408,7 @@ export function renderSite(input: RenderInput): RenderResult {
       const contexts = sectionContexts(
         published.map(({ raw, sectionKey, section }, i) => {
           try {
-            return mapSection(sectionKey, section, nestedSectionsOf(section, tenants, sections), sanitize, lang, input.people, groupTiles, input.contacts, input.locations);
+            return mapSection(sectionKey, section, nestedSectionsOf(section, tenants, sections), sanitize, lang, input.people, groupTiles, input.contacts, input.locations, folderTiles);
           } catch (e) {
             failed.add(i);
             problems.push({ code: 'renderFailed', pageKey: entry.key, sectionKey: raw, detail: message(e) });

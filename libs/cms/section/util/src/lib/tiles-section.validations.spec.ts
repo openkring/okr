@@ -57,6 +57,10 @@ describe('tilesSectionValidations groups source', () => {
     expect(tilesSectionValidations(base({ source: 'groups', items: [{ tone: 'primary' }] })).hasErrors()).toBe(false);
   });
 
+  it('ignores the stored items of a folders section', () => {
+    expect(tilesSectionValidations(base({ source: 'folders', items: [{ tone: 'primary' }] })).hasErrors()).toBe(false);
+  });
+
   it("accepts source 'folders'", () => {
     expect(tilesSectionValidations(base({ source: 'folders', items: [] })).hasErrors()).toBe(false);
   });

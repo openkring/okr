@@ -2513,7 +2513,7 @@
     "source_inline": "inseriti a mano",
     "source_groups": "i gruppi",
     "source_folders": "le cartelle degli album",
-    "source_helper": "«i gruppi»: una scheda per ogni gruppo la cui pagina dei contenuti è sul sito, con logo, nome, sottotitolo e colore del gruppo.",
+    "source_helper": "«i gruppi»: una scheda per ogni gruppo la cui pagina dei contenuti è sul sito, con logo, nome, sottotitolo e colore del gruppo. «le cartelle dell'album»: una scheda per ogni tema e ogni galleria delle tue cartelle dell'album, con titolo, numero di immagini e immagine di copertina. Solo sul sito.",
     "layout_label": "Disposizione",
     "layout_grid": "griglia",
     "layout_list": "elenco",

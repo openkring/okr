@@ -2513,7 +2513,7 @@
     "source_inline": "saisies à la main",
     "source_groups": "les groupes",
     "source_folders": "les dossiers d'album",
-    "source_helper": "«les groupes» : une carte pour chaque groupe dont la page de contenu est sur le site, avec le logo, le nom, le sous-titre et la couleur du groupe.",
+    "source_helper": "«les groupes» : une carte pour chaque groupe dont la page de contenu est sur le site, avec le logo, le nom, le sous-titre et la couleur du groupe. «les dossiers d'album» : une carte pour chaque thème et chaque galerie de tes dossiers d'album, avec le titre, le nombre d'images et l'image de couverture. Uniquement sur le site.",
     "layout_label": "Disposition",
     "layout_grid": "grille",
     "layout_list": "liste",

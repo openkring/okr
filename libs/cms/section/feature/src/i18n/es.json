@@ -2513,7 +2513,7 @@
     "source_inline": "introducidos a mano",
     "source_groups": "los grupos",
     "source_folders": "las carpetas de álbum",
-    "source_helper": "«los grupos»: una tarjeta por cada grupo cuya página de contenido está en la web, con el logo, el nombre, el subtítulo y el color del grupo.",
+    "source_helper": "«los grupos»: una tarjeta por cada grupo cuya página de contenido está en la web, con el logo, el nombre, el subtítulo y el color del grupo. «las carpetas de álbum»: una tarjeta por cada tema y cada galería de tus carpetas de álbum, con el título, el número de imágenes y la imagen de portada. Solo en la web.",
     "layout_label": "Disposición",
     "layout_grid": "cuadrícula",
     "layout_list": "lista",

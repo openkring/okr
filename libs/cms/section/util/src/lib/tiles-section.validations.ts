@@ -18,7 +18,7 @@ const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 export const tilesSectionValidations = staticSuite((model: TilesSection) => {
   baseSectionValidations(model);
   const config = model.properties;
-  const fromGroups = config?.source === 'groups';
+  const fromGroups = config?.source === 'groups' || config?.source === 'folders';
 
   // source and layout are selectors: membership only, absent = the default
   omitWhen(config?.source === undefined, () => {
@@ -66,7 +66,7 @@ export const tilesSectionValidations = staticSuite((model: TilesSection) => {
     enforce(Number.isInteger(cols) && cols >= 1 && cols <= TILES_MAX_COLUMNS).isTruthy();
   });
 
-  // with source 'groups' the stored items are not shown, so they never block saving
+  // with source 'groups' / 'folders' the stored items are not shown, so they never block saving
   each(fromGroups ? [] : config?.items ?? [], (item, i) => {
     omitWhen(!item?.color, () => {
       test(tilesItemField(i, 'color'), 'invalidValue', () => {

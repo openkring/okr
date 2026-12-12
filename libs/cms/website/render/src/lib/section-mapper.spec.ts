@@ -135,6 +135,24 @@ describe('mapSection tiles, logos layout with linked title and background (SDG g
   });
 });
 
+describe('mapSection tiles, source folders (bka-website-cms §5.4)', () => {
+  const folderTile = { value: '', icon: '', iconSrc: '', text: '3 Bilder', linkLabel: '', title: 'Natur', url: '/themen/natur', tone: 'primary', imageSrc: 'https://x/n.jpg', imageFit: 'cover', color: '', kicker: '', subtitle: '', chips: [], facts: [], wide: false, textHtml: '', imageSrcDark: '' };
+  const section: SectionDoc = { type: 'tiles', name: 'themen', properties: { source: 'folders', linkLabel: 'Ansehen', items: [{ title: 'ignored', tone: 'primary' }] } };
+
+  it('tiles source folders maps the folder tiles and ignores items', () => {
+    const r = mapSection('sec1', section, new Map(), sanitize, 'de', undefined, [], undefined, [folderTile as never]) as Record<string, unknown>;
+    expect(r['variant']).toBe('image');
+    const items = r['items'] as { title: string; linkLabel: string }[];
+    expect(items.map((i) => [i.title, i.linkLabel])).toEqual([['Natur', 'Ansehen']]);
+  });
+
+  it('tiles source folders on a site without folderGalleries renders no items', () => {
+    const r = map(section);
+    expect(r['items']).toEqual([]);
+    expect(r['type']).toBe('tiles');
+  });
+});
+
 describe('mapSection map (spec 1.165 §10.2)', () => {
   it('maps the centre, zoom and the subtitle as label', () => {
     const out = map({ type: 'map', name: 'ort', title: 'So findest du uns', subTitle: 'Goethestrasse 14, 8712 Stäfa',
