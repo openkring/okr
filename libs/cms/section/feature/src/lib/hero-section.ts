@@ -1,5 +1,5 @@
 import { NgStyle } from '@angular/common';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, ComponentRef, DestroyRef, ViewContainerRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonButton, IonChip, IonCol, IonGrid, IonIcon, IonLabel, IonRow } from '@ionic/angular';
 
@@ -9,6 +9,9 @@ import { openSectionLink } from '@okr/cms-article-feature';
 import { appFacts, getSectionIntro, heroBackgroundStyle, heroHeightCss, heroImgixParams, heroLogoStyle, heroObjectPosition, heroOverlayCss, HeroOverlayText, heroSceneOf, validCtas } from '@okr/cms-section-util';
 import { HeroScene } from '@okr/cms-section-ui';
 import { Img, Spinner } from '@okr/shared-ui';
+
+import { loadHeroZoomMap } from './hero-zoom-map.loader';
+import type { HeroZoomMap } from './hero-zoom-map';
 
 @Component({
   selector: 'okr-hero-section',
@@ -62,9 +65,11 @@ import { Img, Spinner } from '@okr/shared-ui';
       <div class="hero-container" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
         [class.scene]="!!scene()" [style.background-color]="scene()?.colors?.background ?? null" [style.--scene-text]="scene()?.colors?.text ?? null"
         [style.--scene-accent]="scene()?.colors?.accent ?? null" [style.--scene-accent-text]="scene()?.colors?.accentText ?? null">
-        @if (!scene()) {
+        @if (!scene() && !zoomRef()) {
           <okr-img class="hero-image" [image]="heroImage()" [imageStyle]="heroImageStyle()" />
         }
+        <!-- variant 'zoom' (spec 1.216): the map is created here on demand and brings the cover image along as its poster -->
+        <ng-container #zoomHost />
         @if (overlayView(); as view) {
           <div class="hero-overlay" [ngStyle]="view.css">
             @if (view.title) { <div class="overlay-title">{{ view.title }}</div> }
@@ -155,9 +160,22 @@ export class HeroSectionComponent {
   /** the journal's footprint lines; present = they are drawn over the image instead of the white card */
   public overlayText = input<HeroOverlayText | undefined>();
 
+  // the zoom hero's map component, created on demand so MapLibre stays out of the start bundle (lazy-loading skill)
+  private readonly zoomHost = viewChild('zoomHost', { read: ViewContainerRef });
+  protected readonly zoomRef = signal<ComponentRef<HeroZoomMap> | undefined>(undefined);
+  /** only a hero of variant 'zoom' with a configured location draws the map; every other hero is unchanged */
+  protected readonly zoomConfig = computed(() => {
+    const properties = this.section()?.properties;
+    return properties?.variant === 'zoom' ? properties.zoom : undefined;
+  });
+
   // derived values
   /** the «Szene» variant; never together with the journal's overlay text */
-  protected scene = computed(() => (this.overlayText() ? undefined : heroSceneOf(this.section()?.properties)));
+  protected scene = computed(() => {
+    const properties = this.section()?.properties;
+    // a zoom hero wins over a scene: both would fill the hero background (spec 1.216 §4.1, ruling R5)
+    return this.overlayText() || properties?.variant === 'zoom' ? undefined : heroSceneOf(properties);
+  });
   protected heroImage = computed(() => this.section()?.properties.hero ?? IMAGE_CONFIG_SHAPE);
   protected logoImage = computed(() => this.section()?.properties.logo ?? IMAGE_CONFIG_SHAPE);
   /** the stored image style: its imgix parameters go to the cover, width, border and radius to the logo */
@@ -212,6 +230,50 @@ export class HeroSectionComponent {
     const section = this.section();
     return this.hasLogo() || !!this.intro().text || this.ctas().length > 0 || !!section?.title || !!section?.subTitle || this.chips().length > 0 || this.hasAside();
   });
+
+  constructor() {
+    effect(() => {
+      const host = this.zoomHost();
+      const zoom = this.zoomConfig();
+      const ref = untracked(() => this.zoomRef());
+      if (!host || !zoom) {
+        if (ref) { ref.destroy(); this.zoomRef.set(undefined); }
+        return;
+      }
+      if (ref || this.zoomLoading) return;
+      this.zoomLoading = true;
+      void loadHeroZoomMap()
+        .then((component) => {
+          if (this.destroyed || !untracked(() => this.zoomConfig())) return;
+          const created = host.createComponent(component);
+          created.setInput('zoom', untracked(() => this.zoomConfig()));
+          created.setInput('poster', untracked(() => this.heroImage()));
+          created.setInput('posterImageStyle', untracked(() => this.heroImageStyle()));
+          created.changeDetectorRef.detectChanges();
+          this.zoomRef.set(created);
+        })
+        .catch(() => undefined) // the cover image stays when the chunk cannot be loaded
+        .finally(() => { this.zoomLoading = false; });
+    });
+    // inputs stay reactive: read all three before the early return
+    effect(() => {
+      const ref = this.zoomRef();
+      const zoom = this.zoomConfig();
+      const poster = this.heroImage();
+      const posterStyle = this.heroImageStyle();
+      if (!ref || !zoom) return;
+      ref.setInput('zoom', zoom);
+      ref.setInput('poster', poster);
+      ref.setInput('posterImageStyle', posterStyle);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.zoomRef()?.destroy();
+    });
+  }
+
+  private zoomLoading = false;
+  private destroyed = false;
 
   protected open(url: string): void {
     openSectionLink(this.router, url);

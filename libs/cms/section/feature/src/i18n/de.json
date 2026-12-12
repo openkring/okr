@@ -865,6 +865,9 @@
     }
   },
   "hero": {
+    "zoom": {
+      "replay": "Nochmals anfliegen"
+    },
     "label": "Hero",
     "title": "Hero",
     "subtitle": "Titelbild: Bild, Bildparameter, Höhe und Bildausschnitt",

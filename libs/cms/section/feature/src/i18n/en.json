@@ -865,6 +865,9 @@
     }
   },
   "hero": {
+    "zoom": {
+      "replay": "Fly there again"
+    },
     "label": "Hero",
     "title": "Hero",
     "subtitle": "Cover image: image, image parameters, height and crop",

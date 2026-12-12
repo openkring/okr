@@ -865,6 +865,9 @@
     }
   },
   "hero": {
+    "zoom": {
+      "replay": "Rivola verso questo luogo"
+    },
     "label": "Hero",
     "title": "Hero",
     "subtitle": "Immagine di copertina: immagine, parametri, altezza e ritaglio",

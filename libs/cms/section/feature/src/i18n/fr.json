@@ -865,6 +865,9 @@
     }
   },
   "hero": {
+    "zoom": {
+      "replay": "Revoler vers ce lieu"
+    },
     "label": "Hero",
     "title": "Hero",
     "subtitle": "Image de couverture : image, paramètres, hauteur et cadrage",

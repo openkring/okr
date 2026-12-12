@@ -1120,6 +1120,7 @@ export const SECTION_I18N_KEYS = {
   hero_segment_layout:                        PFX + 'hero.segment.layout',
   hero_segment_style:                         PFX + 'hero.segment.style',
   hero_empty:                                 PFX + 'hero.empty',
+  hero_zoom_replay:                           PFX + 'hero.zoom.replay',
   hero_logo_title:                            PFX + 'hero.logo.title',
   hero_logo_subtitle:                         PFX + 'hero.logo.subtitle',
   hero_logo_empty:                            PFX + 'hero.logo.empty',

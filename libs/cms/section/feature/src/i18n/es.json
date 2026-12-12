@@ -865,6 +865,9 @@
     }
   },
   "hero": {
+    "zoom": {
+      "replay": "Volver a sobrevolar"
+    },
     "label": "Hero",
     "title": "Hero",
     "subtitle": "Imagen de portada: imagen, parámetros, altura y encuadre",
