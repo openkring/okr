@@ -423,6 +423,26 @@ describe('mapSection hero facts, side image and title lines (spec 1.214 §5.3)',
     expect(h['facts']).toEqual([]);
     expect(h['sideImage']).toBeUndefined();
   });
+
+  it('maps display banner through; absent and unknown values map to an empty string', () => {
+    expect(hero({ display: 'banner' })['display']).toBe('banner');
+    expect(hero({})['display']).toBe('');
+    expect(hero({ display: 'x' })['display']).toBe('');
+    expect(hero({ display: 42 })['display']).toBe('');
+  });
+
+  it('maps a banner hero without ctas and with an empty title without error', () => {
+    const h = map({ type: 'hero', name: 'start', title: '', properties: { display: 'banner' } });
+    expect(h['display']).toBe('banner');
+    expect(h['ctas']).toEqual([]);
+    expect(h['titleLines']).toEqual([]);
+  });
+
+  it('keeps ctas and title on a banner hero', () => {
+    const h = hero({ display: 'banner', ctas: [{ label: 'Mehr', url: '/mehr', style: 'primary' }] }, 'Jetzt');
+    expect(h['title']).toBe('Jetzt');
+    expect((h['ctas'] as unknown[]).length).toBe(1);
+  });
 });
 
 describe('mapSection tiles, extended card fields and carousel (spec 1.214 §5.4)', () => {

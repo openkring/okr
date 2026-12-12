@@ -910,6 +910,11 @@
       "m": "Media",
       "l": "Grande"
     },
+    "display": {
+      "label": "Aspetto",
+      "default": "Standard",
+      "banner": "Riquadro azione"
+    },
     "height": {
       "label": "Altezza",
       "default": "Come prima",

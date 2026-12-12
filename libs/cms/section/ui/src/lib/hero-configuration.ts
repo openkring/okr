@@ -5,7 +5,7 @@ import {
 } from '@ionic/angular';
 
 import { Checkbox, CheckboxI18n, Color, ErrorNote, NumberInput, NumberInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { HERO_OVERLAY_DEFAULT, HeroConfig, HeroGradient, HeroOverlay, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, SectionFact, UserModel } from '@okr/shared-models';
+import { HERO_DISPLAYS, HERO_OVERLAY_DEFAULT, HeroConfig, HeroGradient, HeroOverlay, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, SectionFact, UserModel } from '@okr/shared-models';
 import { coerceBoolean, ImageAudience } from '@okr/shared-util-core';
 import {
   getErrorSegments, getFieldErrors, HERO_FOCUSES, HERO_SEGMENT_FIELDS, HERO_HEIGHTS, HERO_OVERLAY_DARKENING_MAX, HERO_OVERLAY_FONT_SIZES, HERO_OVERLAY_LABEL_LENGTH,
@@ -19,6 +19,7 @@ import { heroSlotImages, slotErrors } from './hero-image-slot';
 type Segment = 'image' | 'style' | 'overlay' | 'layout' | 'side';
 /** what the «Seitenleiste» shows beside the text: derived from the stored fields, never stored itself (spec 1.214 §5.3) */
 type SideMode = 'none' | 'facts' | 'image';
+type DisplayMode = 'default' | (typeof HERO_DISPLAYS)[number];
 type HeightMode = 'default' | 'px' | (typeof HERO_HEIGHTS)[number];
 
 /** the pixel height a switch to «own value» starts from */
@@ -215,6 +216,14 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
             @case ('layout') {
               <ion-row>
                 <ion-col size="12" size-md="6">
+                  <ion-select [label]="i18n().hero_display_label()" labelPlacement="stacked" [value]="displayMode()"
+                              [disabled]="isReadOnly()" (ionChange)="onDisplayChange($event.detail.value)">
+                    @for (d of displayModes; track d) {
+                      <ion-select-option [value]="d">{{ displayLabels()[d] }}</ion-select-option>
+                    }
+                  </ion-select>
+                </ion-col>
+                <ion-col size="12" size-md="6">
                   <ion-select [label]="i18n().hero_height_label()" labelPlacement="stacked" [value]="heightMode()"
                               [disabled]="isReadOnly()" (ionChange)="onHeightModeChange($event.detail.value)">
                     @for (m of heightModes; track m) {
@@ -268,6 +277,7 @@ export class HeroConfiguration {
   protected readonly positions = HERO_OVERLAY_POSITIONS;
   protected readonly fontSizes = HERO_OVERLAY_FONT_SIZES;
   protected readonly focuses = HERO_FOCUSES;
+  protected readonly displayModes: DisplayMode[] = ['default', ...HERO_DISPLAYS];
   protected readonly heightModes: HeightMode[] = ['default', ...HERO_HEIGHTS, 'px'];
   protected readonly labelLength = HERO_OVERLAY_LABEL_LENGTH;
   /** kept in step with the cap the Vest suite enforces on the facts heading */
@@ -349,6 +359,10 @@ export class HeroConfiguration {
   protected readonly fontSizeLabels = computed<Record<HeroOverlay['fontSize'], string>>(() => ({
     S: this.i18n().hero_fontSize_s(), M: this.i18n().hero_fontSize_m(), L: this.i18n().hero_fontSize_l(),
   }));
+  protected readonly displayLabels = computed<Record<DisplayMode, string>>(() => ({
+    default: this.i18n().hero_display_default(), banner: this.i18n().hero_display_banner(),
+  }));
+  protected readonly displayMode = computed<DisplayMode>(() => this.formData().display ?? 'default');
   protected readonly heightLabels = computed<Record<HeightMode, string>>(() => ({
     default: this.i18n().hero_height_default(),
     S: this.i18n().hero_height_s(), M: this.i18n().hero_height_m(), L: this.i18n().hero_height_l(),
@@ -407,6 +421,13 @@ export class HeroConfiguration {
 
   protected onGradientChange(field: keyof HeroGradient, value: string): void {
     this.formData.update((config) => ({ ...config, gradient: { ...(config.gradient ?? this.defaultGradient), [field]: value } }));
+  }
+
+  protected onDisplayChange(mode: DisplayMode): void {
+    this.formData.update((config) => {
+      const { display: _removed, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars
+      return mode === 'default' ? rest : { ...rest, display: mode };
+    });
   }
 
   protected onHeightModeChange(mode: HeightMode): void {

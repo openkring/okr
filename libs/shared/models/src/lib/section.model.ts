@@ -870,7 +870,12 @@ export interface HeroConfig {
   factsLabel?: string;      // heading of the facts list
   factsLabelI18n?: I18nString;
   sideImage?: ImageConfig;  // picture next to the title block (spec 1.214 §5.3)
+  display?: HeroDisplay;    // website: 'banner' = a framed action box; absent = the standard hero
 }
+
+/** How the website draws a hero besides the standard look; absent = standard. */
+export const HERO_DISPLAYS = ['banner'] as const;
+export type HeroDisplay = (typeof HERO_DISPLAYS)[number];
 
 /** The two colours (#rgb or #rrggbb) of the gradient band of a hero without image: left and right glow. */
 export interface HeroGradient {

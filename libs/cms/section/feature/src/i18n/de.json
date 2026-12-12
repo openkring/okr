@@ -910,6 +910,11 @@
       "m": "Mittel",
       "l": "Gross"
     },
+    "display": {
+      "label": "Darstellung",
+      "default": "Standard",
+      "banner": "Aktionsbox"
+    },
     "height": {
       "label": "Höhe",
       "default": "Wie bisher",

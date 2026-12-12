@@ -1,5 +1,5 @@
 import {
-  APPLICATION_KIND_VALUES, PEOPLE_SIZE_PX, SECTION_FACTS_MAX, SLIDESHOW_EFFECTS, TILE_CHIPS_MAX, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
+  APPLICATION_KIND_VALUES, HERO_DISPLAYS, PEOPLE_SIZE_PX, SECTION_FACTS_MAX, SLIDESHOW_EFFECTS, TILE_CHIPS_MAX, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
   type AvatarConfig, type ImageStyle, type PeopleLook,
 } from '@okr/shared-models';
 import { stripTitleAccent, titleAccentHtml } from './title-accent';
@@ -703,6 +703,8 @@ export function mapSection(
         facts: mapFacts(props['facts'], lang, sanitize),
         factsLabel: pickText(str(props['factsLabel']).trim(), props['factsLabelI18n'] as I18nString | undefined, lang).trim(),
         sideImage: mapImage(props['sideImage'] as StoredImage | undefined),
+        // only a known display reaches the template; absent or unknown = the standard hero
+        display: (HERO_DISPLAYS as readonly unknown[]).includes(props['display']) ? props['display'] : '',
       };
     }
 

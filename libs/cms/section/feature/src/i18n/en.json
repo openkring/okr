@@ -910,6 +910,11 @@
       "m": "Medium",
       "l": "Large"
     },
+    "display": {
+      "label": "Appearance",
+      "default": "Standard",
+      "banner": "Action box"
+    },
     "height": {
       "label": "Height",
       "default": "As before",

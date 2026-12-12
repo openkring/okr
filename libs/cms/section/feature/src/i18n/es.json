@@ -910,6 +910,11 @@
       "m": "Mediano",
       "l": "Grande"
     },
+    "display": {
+      "label": "Presentación",
+      "default": "Estándar",
+      "banner": "Cuadro de acción"
+    },
     "height": {
       "label": "Altura",
       "default": "Como antes",
