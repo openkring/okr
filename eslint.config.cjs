@@ -206,6 +206,6 @@ module.exports = [
   {
     // apps/functions/**/*.html are Handlebars templates and **/fixtures/** are test inputs — neither
     // is an Angular template, so the angular-template parser would only misreport them.
-    ignores: ['apps/functions/src/**/*.html', '**/fixtures/**', 'node_modules/', 'dist/','coverage/', 'apps/*/node_modules/', 'libs/*/dist/', '.angular', '.github', '.idx', '.nx', '.vscode', 'tmp', '**/android', '**/ios', '**/web', '**/test-setup.ts', '**/vite.config.*.timestamp*', '**/vitest.config.*.timestamp*'],
+    ignores: ['apps/sc7-website/assets/vendor/**', 'apps/functions/src/**/*.html', '**/fixtures/**', 'node_modules/', 'dist/','coverage/', 'apps/*/node_modules/', 'libs/*/dist/', '.angular', '.github', '.idx', '.nx', '.vscode', 'tmp', '**/android', '**/ios', '**/web', '**/test-setup.ts', '**/vite.config.*.timestamp*', '**/vitest.config.*.timestamp*'],
   },
 ];

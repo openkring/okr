@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { zoomFlightPlan as original } from '../../../../../shared/util-core/src/lib/zoom-flight.util'; // the file, not the barrel (it pulls Angular in)
+// the barrel pulls Angular in (JIT fails in this Node-only lib) and no deep alias exists, so the parity spec reads the file itself
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { zoomFlightPlan as original } from '../../../../../shared/util-core/src/lib/zoom-flight.util';
 
 import { zoomFlightPlan } from './zoom-flight';
 
