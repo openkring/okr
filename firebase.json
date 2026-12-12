@@ -1629,16 +1629,6 @@
         "**/.*",
         "**/node_modules/**"
       ],
-      "rewrites": [
-        {
-          "source": "/thema/**",
-          "destination": "/thema.html"
-        },
-        {
-          "source": "/galerie/**",
-          "destination": "/galerie.html"
-        }
-      ],
       "headers": [
         {
           "source": "/app",
@@ -1650,7 +1640,7 @@
           ]
         },
         {
-          "comment": "cleanUrls serves the entry points as \"/\", \"/impressum\" and \"/datenschutz\", and the two rewrites as \"/thema/*\" and \"/galerie/*\". None of those match the \"**/*.html\" glob (that matches the FILE name), so each needs its own no-cache source — otherwise they fall through to Firebase's 1h default and serve the previous release after a deploy.",
+          "comment": "cleanUrls serves the entry points as \"/\", \"/impressum\" and \"/datenschutz\", and the generated theme and gallery pages (thema/<slug>.html, galerie/<slug>.html) as \"/thema/*\" and \"/galerie/*\". None of those match the \"**/*.html\" glob (that matches the FILE name), so each needs its own no-cache source — otherwise they fall through to Firebase's 1h default and serve the previous release after a deploy.",
           "source": "/",
           "headers": [
             {
