@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { logger } from 'firebase-functions/v2';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
-import { TokenRevokedError } from './gdrive-client';
+import { TokenRevokedError, UpstreamGoneError } from './gdrive-client';
 import { channelToken } from './signing';
 import { gdriveWebhookAddress, runExternalDocSync } from './external-doc-sync';
 import { fakeDeps, makeConnection, makeRef, meta, NOW, SIGNING_KEY } from './external-doc.fakes';
@@ -73,6 +73,20 @@ describe('runExternalDocSync', () => {
     f.drive.stopChannel.mockRejectedValueOnce(new Error('drive channel stop failed: 500'));
     await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 0, renewed: 1, failed: 0 });
     expect(f.refs.get('ref1')?.watchChannelId).toBe('channel-1');
+  });
+
+  it('a failing reconcile after renewal still stores the new channel', async () => {
+    const f = fakeDeps({ refs: [idle('ref1', { watchExpiresAt: 0 })] });
+    f.drive.getFileMeta.mockRejectedValueOnce(new Error('drive file meta failed: 503'));
+    await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 0, renewed: 0, failed: 1 });
+    expect(f.refs.get('ref1')).toMatchObject({ watchChannelId: 'channel-1', watchResourceId: 'res-channel-1', watchExpiresAt: NOW + 86_000_000 });
+  });
+
+  it('renewal of a deleted file marks the ref upstreamGone', async () => {
+    const f = fakeDeps({ refs: [idle('ref1', { watchExpiresAt: 0 })] });
+    f.drive.watchFile.mockRejectedValueOnce(new UpstreamGoneError());
+    await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 0, renewed: 0, failed: 1 });
+    expect(f.refs.get('ref1')).toMatchObject({ upstreamGone: true, watchChannelId: 'old-channel' });
   });
 
   it('TokenRevokedError: connection expired, no further Google call for its other refs in the same run', async () => {

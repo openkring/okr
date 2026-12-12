@@ -68,15 +68,15 @@ export async function runExternalDocSync(nowMs: number, deps: SyncDeps): Promise
 }
 
 /**
- * New channel first, then stop the old one, so the file is never unwatched. Then reconcile: a version newer
- * than the imported one sets pendingChangeAt, so a lost notification costs at most one renewal cycle.
+ * New channel first, then stop the old one, so the file is never unwatched. The new channel is stored at once,
+ * so a failing reconcile cannot orphan it (and create another one every slot).
  */
 async function renewChannel(ref: ExternalDocModel, token: string, nowMs: number, deps: SyncDeps): Promise<ExternalDocModel> {
   try {
     const channelId = deps.newChannelId();
     const { signingKey } = deps.secrets();
     const watch = await deps.drive.watchFile(token, ref.fileId, channelId, deps.webhookAddress(), channelToken(channelId, signingKey), nowMs + WATCH_TTL_MS);
-    const patch: Partial<ExternalDocModel> = { watchChannelId: channelId, watchResourceId: watch.resourceId, watchExpiresAt: watch.expiration };
+    const channel: Partial<ExternalDocModel> = { watchChannelId: channelId, watchResourceId: watch.resourceId, watchExpiresAt: watch.expiration };
     if (ref.watchChannelId && ref.watchResourceId) {
       try {
         await deps.drive.stopChannel(token, ref.watchChannelId, ref.watchResourceId);
@@ -85,18 +85,24 @@ async function renewChannel(ref: ExternalDocModel, token: string, nowMs: number,
         logger.warn('externalDocSync: old channel not stopped', { refKey: ref.okey, error: err instanceof Error ? err.name : 'unknown' });
       }
     }
-    const meta = await deps.drive.getFileMeta(token, ref.fileId);
-    if (meta.trashed) throw new UpstreamGoneError('drive file trashed');
-    if (meta.version !== ref.importedVersion) {
-      patch.upstreamVersion = meta.version;
-      if (!ref.pendingChangeAt) patch.pendingChangeAt = zurichStoreDateTime(new Date(nowMs));
-    }
-    await deps.updateRef(ref.okey, patch);
-    return { ...ref, ...patch };
+    await deps.updateRef(ref.okey, channel);
+    const renewed = { ...ref, ...channel };
+    return { ...renewed, ...(await reconcile(renewed, token, nowMs, deps)) };
   } catch (err) {
     await recordRefFailure(ref.okey, err, deps);
     throw err;
   }
+}
+
+/** A version newer than the imported one sets pendingChangeAt, so a lost notification costs at most one renewal cycle. */
+async function reconcile(ref: ExternalDocModel, token: string, nowMs: number, deps: SyncDeps): Promise<Partial<ExternalDocModel>> {
+  const meta = await deps.drive.getFileMeta(token, ref.fileId);
+  if (meta.trashed) throw new UpstreamGoneError('drive file trashed');
+  if (meta.version === ref.importedVersion) return {};
+  const patch: Partial<ExternalDocModel> = { upstreamVersion: meta.version };
+  if (!ref.pendingChangeAt) patch.pendingChangeAt = zurichStoreDateTime(new Date(nowMs));
+  await deps.updateRef(ref.okey, patch);
+  return patch;
 }
 
 export const realSyncDeps: SyncDeps = {

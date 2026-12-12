@@ -144,6 +144,11 @@ describe('watchFile', () => {
 });
 
 describe('watchFile validation', () => {
+  it('throws UpstreamGoneError on 404 (file deleted)', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(json({}, 404));
+    await expect(watchFile('tok', 'F1', 'ch', 'https://hook', 'ctok', 1, fetchFn)).rejects.toBeInstanceOf(UpstreamGoneError);
+  });
+
   it('throws a plain Error on an incomplete response', async () => {
     for (const body of [{ expiration: '1' }, { resourceId: 'r' }, { resourceId: 'r', expiration: 'x' }]) {
       const fetchFn = vi.fn().mockResolvedValue(json(body));

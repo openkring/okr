@@ -129,6 +129,7 @@ async function importSteps(ref: ExternalDocModel, token: string, deps: ImportDep
   }
 
   await deps.updateRef(ref.okey, {
+    title: meta.name,
     importedVersion: meta.version,
     upstreamVersion: meta.version,
     latestDocumentKey: sha,

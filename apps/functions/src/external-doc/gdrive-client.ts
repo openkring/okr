@@ -218,6 +218,7 @@ export async function watchFile(
     }),
     signal: short(),
   });
+  if (res.status === 404) throw new UpstreamGoneError();
   if (!res.ok) throw await failure('drive watch', res);
   const json = (await res.json()) as { resourceId?: string; expiration?: string | number };
   const expiration = Number(json.expiration);

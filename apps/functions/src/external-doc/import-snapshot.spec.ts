@@ -38,6 +38,7 @@ describe('importSnapshot', () => {
       renderings: [],
     });
     expect(f.refs.get('ref1')).toMatchObject({
+      title: 'Protokoll GV',
       importedVersion: '7',
       upstreamVersion: '7',
       latestDocumentKey: key,
