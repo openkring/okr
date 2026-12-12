@@ -523,3 +523,12 @@ describe('mapSection contact (spec 1.214 §5.7: org data only)', () => {
     expect(out['personAvatarSrc']).toBe('');
   });
 });
+
+describe('mapSection album kicker (spec 1.214 §6)', () => {
+  it('shows an intro placed above as the kicker, one placed below as the intro', () => {
+    const above = map({ type: 'album', intro: 'Einblicke', introPosition: 'above', title: 'So sieht die App aus.', properties: { images: [] } } as SectionDoc);
+    expect(above).toMatchObject({ type: 'album', kicker: 'Einblicke', intro: '', title: 'So sieht die App aus.' });
+    const below = map({ type: 'album', intro: 'Ein paar Bildschirme', properties: { images: [] } } as SectionDoc);
+    expect(below).toMatchObject({ kicker: '', intro: 'Ein paar Bildschirme' });
+  });
+});

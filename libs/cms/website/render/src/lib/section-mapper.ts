@@ -716,7 +716,8 @@ export function mapSection(
 
     case 'album': {
       const images = mapImages(props['images'], imageStyle);
-      return { type: 'album', name, title, subTitle, images };
+      // the eyebrow above the title (intro shown above), as hero / tiles / article have it (spec 1.214 §6, «Einblicke»)
+      return { type: 'album', name, title, subTitle, kicker, intro, images };
     }
 
     case 'button': {
