@@ -2424,7 +2424,7 @@
     "text": {
       "label": "Text",
       "placeholder": "Ein bis zwei Sätze",
-      "helper": "Fett: **Text**. Link: [Text](https://…). Zeilen mit «- » werden zur Liste, mit «1. » zur nummerierten Liste. Eine Leerzeile beginnt einen neuen Absatz."
+      "helper": "Fett: **Text**. Link: [Text](https://…). Code: `Text`, ganze Blöcke zwischen zwei Zeilen mit ```. Zeilen mit «- » werden zur Liste, mit «1. » zur nummerierten Liste. Eine Leerzeile beginnt einen neuen Absatz."
     },
     "icon": {
       "label": "Icon-Name",

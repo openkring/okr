@@ -2424,7 +2424,7 @@
     "text": {
       "label": "Testo",
       "placeholder": "Una o due frasi",
-      "helper": "Grassetto: **testo**. Link: [testo](https://…). Le righe che iniziano con «- » diventano un elenco, con «1. » un elenco numerato. Una riga vuota inizia un nuovo paragrafo."
+      "helper": "Grassetto: **testo**. Link: [testo](https://…). Codice: `testo`, blocchi interi tra due righe con ```. Le righe che iniziano con «- » diventano un elenco, con «1. » un elenco numerato. Una riga vuota inizia un nuovo paragrafo."
     },
     "icon": {
       "label": "Nome dell'icona",

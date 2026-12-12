@@ -2424,7 +2424,7 @@
     "text": {
       "label": "Texto",
       "placeholder": "Una o dos frases",
-      "helper": "Negrita: **texto**. Enlace: [texto](https://…). Las líneas que empiezan con «- » forman una lista, con «1. » una lista numerada. Una línea en blanco empieza un párrafo nuevo."
+      "helper": "Negrita: **texto**. Enlace: [texto](https://…). Código: `texto`, bloques enteros entre dos líneas con ```. Las líneas que empiezan con «- » forman una lista, con «1. » una lista numerada. Una línea en blanco empieza un párrafo nuevo."
     },
     "icon": {
       "label": "Nombre del icono",

@@ -20,4 +20,17 @@ describe('formatInline', () => {
     expect(formatInline('- **<b>**\n- [<i>](https://a.ch)', ok)).toBe('<ul><li><strong>&lt;b&gt;</strong></li><li><a href="https://a.ch">&lt;i&gt;</a></li></ul>'));
   it('mixed block is a paragraph with br', () => expect(formatInline('- a\nb', ok)).toBe('<p>- a<br>b</p>'));
   it('normalises CRLF', () => expect(formatInline('a\r\n\r\nb', ok)).toBe('<p>a</p><p>b</p>'));
+  it('inline code', () => expect(formatInline('`apps/` ordner', ok)).toBe('<p><code>apps/</code> ordner</p>'));
+  it('code span is escaped and not formatted', () =>
+    expect(formatInline('`**x** <b>`', ok)).toBe('<p><code>**x** &lt;b&gt;</code></p>'));
+  it('lone backtick stays literal', () => expect(formatInline('a ` b', ok)).toBe('<p>a ` b</p>'));
+  it('fenced block keeps a blank line as one pre', () =>
+    expect(formatInline('```\na\n\nb\n```', ok)).toBe('<pre><code>a\n\nb</code></pre>'));
+  it('fence content is escaped and unformatted', () =>
+    expect(formatInline('```\n<script>x</script> **b** [x](javascript:alert(1))\n```', ok)).toBe(
+      '<pre><code>&lt;script&gt;x&lt;/script&gt; **b** [x](javascript:alert(1))</code></pre>',
+    ));
+  it('unclosed fence stays literal', () => expect(formatInline('```\n<b>x', ok)).toBe('<p>```<br>&lt;b&gt;x</p>'));
+  it('fence followed by a paragraph', () =>
+    expect(formatInline('```\nx\n```\nnach', ok)).toBe('<pre><code>x</code></pre><p>nach</p>'));
 });

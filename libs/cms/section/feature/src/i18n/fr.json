@@ -2424,7 +2424,7 @@
     "text": {
       "label": "Texte",
       "placeholder": "Une ou deux phrases",
-      "helper": "Gras : **texte**. Lien : [texte](https://…). Les lignes commençant par « - » forment une liste, par « 1. » une liste numérotée. Une ligne vide commence un nouveau paragraphe."
+      "helper": "Gras : **texte**. Lien : [texte](https://…). Code : `texte`, blocs entiers entre deux lignes avec ```. Les lignes commençant par « - » forment une liste, par « 1. » une liste numérotée. Une ligne vide commence un nouveau paragraphe."
     },
     "icon": {
       "label": "Nom de l'icône",

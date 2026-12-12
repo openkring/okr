@@ -2424,7 +2424,7 @@
     "text": {
       "label": "Text",
       "placeholder": "One or two sentences",
-      "helper": "Bold: **text**. Link: [text](https://…). Lines starting with “- ” become a list, with “1. ” a numbered list. A blank line starts a new paragraph."
+      "helper": "Bold: **text**. Link: [text](https://…). Code: `text`, whole blocks between two lines with ```. Lines starting with “- ” become a list, with “1. ” a numbered list. A blank line starts a new paragraph."
     },
     "icon": {
       "label": "Icon name",
