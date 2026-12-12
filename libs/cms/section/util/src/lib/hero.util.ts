@@ -1,4 +1,4 @@
-import { HERO_SCENE_LAYERS_MAX, HeroConfig, HeroOverlay, HeroScene, SectionFact } from '@okr/shared-models';
+import { HERO_SCENE_LAYERS_MAX, HeroConfig, HeroOverlay, HeroScene, HeroSceneColors, ImageConfig, SectionFact } from '@okr/shared-models';
 
 /** typing limit of the free label chip on the hero overlay (used by the Vest suite and the form field) */
 export const HERO_OVERLAY_LABEL_LENGTH = 40;
@@ -116,4 +116,27 @@ export function withHeroScene(config: HeroConfig, scene: HeroScene | undefined):
   const next = { ...config };
   delete next.scene;
   return next;
+}
+
+/** The colours the editor offers when the user first touches one of the four (the template's own palette). */
+export const HERO_SCENE_DEFAULT_COLORS: HeroSceneColors = { background: '#272e1b', text: '#f0fae1', accent: '#8ed698', accentText: '#0d1f10' };
+
+/**
+ * The hero config with new scene layers. The colours stay; with no layer left the whole scene goes (no colours linger).
+ * The layers are capped at HERO_SCENE_LAYERS_MAX.
+ */
+export function withHeroSceneLayers(config: HeroConfig, layers: ImageConfig[]): HeroConfig {
+  if (layers.length === 0) return withHeroScene(config, undefined);
+  const colors = config.scene?.colors;
+  return withHeroScene(config, { layers: layers.slice(0, HERO_SCENE_LAYERS_MAX), ...(colors ? { colors } : {}) });
+}
+
+/**
+ * The hero config with one scene colour changed. The colours are all or none: the first change writes all four defaults,
+ * then applies the change. Without a layer there is no scene, so nothing changes.
+ */
+export function withHeroSceneColor(config: HeroConfig, key: keyof HeroSceneColors, value: string): HeroConfig {
+  const scene = config.scene;
+  if (!scene || scene.layers.length === 0) return config;
+  return withHeroScene(config, { ...scene, colors: { ...HERO_SCENE_DEFAULT_COLORS, ...(scene.colors ?? {}), [key]: value } });
 }

@@ -958,14 +958,17 @@
         "logo": "Logo",
         "back": "Back to the section",
         "label": "Settings",
-        "errors": "These details are missing or not right yet:"
+        "errors": "These details are missing or not right yet:",
+        "scene": "Scene"
       },
       "canvas": {
         "hint": "Type the title, subtitle and intro straight into the text box. Click the image, the logo or a button to see its settings on the right.",
         "cover": "Select the cover image",
         "logo": "Select the logo",
         "addLogo": "Logo",
-        "buttonPlaceholder": "Label missing"
+        "buttonPlaceholder": "Label missing",
+        "scene": "Select scene",
+        "addScene": "Scene"
       },
       "cover": {
         "noImage": "No cover image"
@@ -1001,6 +1004,19 @@
       },
       "button": {
         "forward": "Move forward"
+      },
+      "scene": {
+        "empty": "No scene yet",
+        "layersHint": "All layers with the same proportions; the moving parts belong on the last layer — it is hidden when reduced motion is on.",
+        "colorsTitle": "Scene colours",
+        "color": {
+          "background": "Background",
+          "text": "Text",
+          "accent": "Accent",
+          "accentText": "Text on button"
+        },
+        "colorsUnset": "No colours chosen yet: the colours of the page apply. As soon as you change one colour, all four are set.",
+        "remove": "Remove scene"
       }
     },
     "side": {

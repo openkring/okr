@@ -2,21 +2,21 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { ImageAudience } from '@okr/shared-util-core';
 import { IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
-import { NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { HeroConfig, HeroGradient, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, SECTION_CTA_STYLES, SectionCta, SectionCtaStyle, UserModel } from '@okr/shared-models';
+import { IMAGE_MIMETYPES, NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
+import { HERO_SCENE_LAYERS_MAX, HeroConfig, HeroGradient, HeroSceneColors, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, SECTION_CTA_STYLES, SectionCta, SectionCtaStyle, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Color, ErrorNote, NumberInput, NumberInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import {
   applyHeroCover, applyHeroHeight, applyHeroLogo, applyHeroLogoShape, applyHeroLogoSize, getFieldErrors, HERO_DEFAULT_HEIGHT_PX, HERO_FOCUSES,
-  HERO_HEIGHT_CHOICES, HERO_LOGO_SHAPES, HERO_LOGO_SIZES, heroCtasOf, HeroEditorI18n, heroHasCover, heroHasLogo, HeroHeightChoice, heroHeightChoiceOf,
-  HeroLogoShape, heroLogoShapeOf, HeroLogoSize, heroLogoSizeOf, removeHeroCta, SectionErrors, updateHeroCta,
+  HERO_HEIGHT_CHOICES, HERO_LOGO_SHAPES, HERO_SCENE_DEFAULT_COLORS, HERO_LOGO_SIZES, heroCtasOf, HeroEditorI18n, heroHasCover, heroHasLogo, HeroHeightChoice, heroHeightChoiceOf,
+  HeroLogoShape, heroLogoShapeOf, HeroLogoSize, heroLogoSizeOf, removeHeroCta, SectionErrors, updateHeroCta, withHeroScene, withHeroSceneColor, withHeroSceneLayers,
 } from '@okr/cms-section-util';
 
 import { ImagesConfiguration } from './images-configuration';
 import { heroSlotImages, slotErrors } from './hero-image-slot';
 
-/** what of the hero the panel shows: the cover image, the logo or one of the buttons */
-export type HeroPanelPart = 'cover' | 'logo' | 'button';
+/** what of the hero the panel shows: the cover image, the logo, the scene or one of the buttons */
+export type HeroPanelPart = 'cover' | 'logo' | 'scene' | 'button';
 type Focus = NonNullable<HeroConfig['focus']>;
 
 /** the band colours shown while a hero stores none: the app's primary and secondary colour */
@@ -168,6 +168,36 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
         }
       }
 
+      @case ('scene') {
+        <ion-card>
+          <ion-card-content>
+            <okr-images-config [audience]="audience()" [images]="sceneLayers()" (imagesChange)="setSceneLayers($event)" [multiple]="true" [embedded]="true"
+              [max]="sceneMax" [mimeTypes]="sceneMimeTypes" [emptyText]="t.hero_scene_empty()" [storagePath]="storagePath()" [currentUser]="currentUser()"
+              [readOnly]="readOnly()" [i18n]="t" />
+            <okr-error-note [errors]="sceneLayerErrors()" />
+            <ion-note class="note">{{ t.hero_scene_layersHint() }}</ion-note>
+
+            @if (sceneLayers().length > 0) {
+              <span class="field-label">{{ t.hero_scene_colorsTitle() }}</span>
+              <div class="colors">
+                @for (c of sceneColorKeys; track c) {
+                  <div>
+                    <okr-color [hexColor]="sceneColors()[c]" (hexColorChange)="setSceneColor(c, $event)" [label]="sceneColorLabels()[c]" [readOnly]="readOnly()" />
+                    <okr-error-note [errors]="errorsFor('scene.colors.' + c)" />
+                  </div>
+                }
+              </div>
+              @if (!sceneColorsSet()) { <ion-note class="note">{{ t.hero_scene_colorsUnset() }}</ion-note> }
+            }
+          </ion-card-content>
+        </ion-card>
+        @if (!readOnly() && hasSceneKey()) {
+          <ion-button expand="block" fill="clear" color="danger" (click)="removeScene()">
+            <ion-icon slot="start" src="{{ 'trash' | svgIcon }}" aria-hidden="true" />{{ t.hero_scene_remove() }}
+          </ion-button>
+        }
+      }
+
       @case ('button') {
         @if (cta(); as cta) {
           <ion-card>
@@ -254,6 +284,22 @@ export class HeroPanel {
   protected readonly logoStyleErrors = computed(() => ['width', 'border', 'borderRadius'].flatMap((field) => this.errorsFor(field)));
   protected readonly logoCustomOpen = signal(false);
   protected readonly logoCustomShown = computed(() => this.logoCustomOpen() || this.logoStyleErrors().length > 0);
+
+  // scene
+  protected readonly sceneMax = HERO_SCENE_LAYERS_MAX;
+  /** svg is for the layers of a scene only; every other image list keeps the usual types */
+  protected readonly sceneMimeTypes: readonly string[] = [...IMAGE_MIMETYPES, 'image/svg+xml'];
+  protected readonly sceneColorKeys: readonly (keyof HeroSceneColors)[] = ['background', 'text', 'accent', 'accentText'];
+  protected readonly sceneLayers = computed(() => this.config().scene?.layers ?? []);
+  protected readonly hasSceneKey = computed(() => !!this.config().scene);
+  protected readonly sceneColorsSet = computed(() => !!this.config().scene?.colors);
+  /** the stored colours, else the ones a first change writes (all four at once) */
+  protected readonly sceneColors = computed<HeroSceneColors>(() => this.config().scene?.colors ?? HERO_SCENE_DEFAULT_COLORS);
+  protected readonly sceneLayerErrors = computed(() => Object.entries(this.errors()).filter(([key]) => key.startsWith('scene.layers')).flatMap(([, messages]) => messages));
+  protected readonly sceneColorLabels = computed<Record<keyof HeroSceneColors, string>>(() => {
+    const t = this.i18n();
+    return { background: t.hero_scene_color_background(), text: t.hero_scene_color_text(), accent: t.hero_scene_color_accent(), accentText: t.hero_scene_color_accentText() };
+  });
 
   // button
   protected readonly cta = computed<SectionCta | undefined>(() => heroCtasOf(this.config())[this.buttonIndex()]);
@@ -343,6 +389,18 @@ export class HeroPanel {
   protected setLogoShape(value: unknown): void {
     const shape = HERO_LOGO_SHAPES.find((s) => s === value);
     if (shape && shape !== this.logoShape()) this.emit(applyHeroLogoShape(this.config(), shape));
+  }
+
+  protected setSceneLayers(layers: ImageConfig[]): void {
+    this.emit(withHeroSceneLayers(this.config(), layers));
+  }
+
+  protected setSceneColor(key: keyof HeroSceneColors, value: string): void {
+    if (value !== this.sceneColors()[key] || !this.sceneColorsSet()) this.emit(withHeroSceneColor(this.config(), key, value));
+  }
+
+  protected removeScene(): void {
+    this.emit(withHeroScene(this.config(), undefined));
   }
 
   protected setCta(patch: Partial<SectionCta>): void {

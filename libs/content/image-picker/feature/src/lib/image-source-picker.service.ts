@@ -57,17 +57,18 @@ export class ImageSourcePickerService implements ImageSourcePicker {
 
   private run(source: Source, opts: ImageSourceOptions): Promise<ImageSourceResult> {
     switch (source) {
-      case 'upload': return this.upload(opts.multiple);
+      case 'upload': return this.upload(opts.multiple, opts.mimeTypes);
       case 'gallery': return pickGalleryFiles(opts.multiple).then((files) => this.asFiles(files));
       case 'album': return this.album(opts);
     }
   }
 
   // not async: pickFile / pickMultipleFiles must open the dialog synchronously (see UploadService)
-  private upload(multiple: boolean): Promise<ImageSourceResult> {
+  private upload(multiple: boolean, mimeTypes: readonly string[] = IMAGE_MIMETYPES): Promise<ImageSourceResult> {
+    const accept = [...mimeTypes];
     const picked = multiple
-      ? this.uploadService.pickMultipleFiles(IMAGE_MIMETYPES)
-      : this.uploadService.pickFile(IMAGE_MIMETYPES).then((file) => (file ? [file] : []));
+      ? this.uploadService.pickMultipleFiles(accept)
+      : this.uploadService.pickFile(accept).then((file) => (file ? [file] : []));
     return picked.then((files) => this.asFiles(files));
   }
 

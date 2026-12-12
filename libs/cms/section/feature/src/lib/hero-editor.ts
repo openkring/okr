@@ -3,10 +3,10 @@ import { Component, computed, effect, inject, input, model, output, signal, untr
 import { IonButton, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { historyKey, PlainEditable } from '@okr/cms-article-feature';
-import { HeroPanel, HeroPanelPart, SECTION_PANEL_FIELDS, SectionPanel } from '@okr/cms-section-ui';
+import { HeroPanel, HeroPanelPart, HeroScene, SECTION_PANEL_FIELDS, SectionPanel } from '@okr/cms-section-ui';
 import {
   addHeroCta, ARTICLE_EDITOR_I18N_KEYS, createHistory, HERO_EDITOR_I18N_KEYS, HERO_MAX_CTAS, heroBackgroundStyle, heroCtasOf, heroHasCover,
-  heroHasLogo, heroHeightCss, heroImgixParams, heroLogoStyle, heroObjectPosition, heroSectionValidations, moveHeroCtaForward, record, redo, restErrors,
+  heroHasLogo, heroHeightCss, heroSceneOf, heroImgixParams, heroLogoStyle, heroObjectPosition, heroSectionValidations, moveHeroCtaForward, record, redo, restErrors,
   SECTION_I18N_KEYS, undo, type ArticlePreviewDevice, type EditorHistory, type HeroEditorI18n, type SectionErrors,
 } from '@okr/cms-section-util';
 import { I18nService } from '@okr/shared-i18n';
@@ -23,6 +23,7 @@ const DEVICE_WIDTHS: Record<Device, string> = { mobile: '390px', tablet: '768px'
 const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
   cover: ['hero.', 'height', 'focus', 'gradient.', 'imgIxParams'],
   logo: ['logo.', 'width', 'border', 'borderRadius'],
+  scene: ['scene.'],
   button: ['ctas'],
 };
 
@@ -40,7 +41,7 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
   selector: 'okr-hero-editor',
   standalone: true,
   imports: [
-    ErrorNote, HeroPanel, Img, PlainEditable, SectionPanel, NgTemplateOutlet, SvgIconPipe,
+    ErrorNote, HeroPanel, HeroScene, Img, PlainEditable, SectionPanel, NgTemplateOutlet, SvgIconPipe,
     IonButton, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton,
   ],
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -62,6 +63,16 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
     :host ::ng-deep .hero-image .image-container,
     :host ::ng-deep .hero-image img { width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: var(--hero-focus, 50% 50%) !important; opacity: 0.85; }
     .band { position: absolute; inset: 0; z-index: 1; }
+    /* a scene hero as okr-hero-section draws it: the colours on the hero, the text and buttons on it, the layers along the bottom */
+    .hero.scene { padding-bottom: 8vw; box-sizing: border-box; }
+    .hero.scene .card { background: transparent; color: var(--scene-text, inherit); }
+    .hero.scene .intro-above { color: inherit; }
+    .hero.scene ion-button { --background: var(--scene-accent, var(--ion-color-primary)); --color: var(--scene-accent-text, var(--ion-color-primary-contrast)); --border-color: var(--scene-accent, var(--ion-color-primary)); }
+    .hero.scene ion-button[fill='outline'] { --background: transparent; --color: var(--scene-accent, var(--ion-color-primary)); }
+    .scene-strip { position: absolute; left: 8px; bottom: 8px; z-index: 6; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; font: inherit; font-size: 0.8rem;
+      color: var(--ion-color-dark); background: color-mix(in srgb, #fff 85%, transparent); border: 1px dashed var(--ion-color-medium); border-radius: 6px; cursor: pointer; }
+    .scene-strip.selected { border: 2px solid var(--ion-color-primary); padding: 3px 9px; }
+    .scene-add { margin: 8px 4px 0; }
     .card { position: relative; z-index: 5; background: #fff; color: #222; padding: 20px; border-radius: 10px; width: 90%; max-width: 600px; text-align: center; cursor: default; }
     .logo-cell { display: block; width: 50%; max-width: 300px; margin: 0 auto 8px; border-radius: 6px; padding: 2px; cursor: pointer; outline: 1px dashed transparent; }
     .logo-cell:hover { outline-color: color-mix(in srgb, var(--ion-color-primary) 50%, transparent); }
@@ -112,9 +123,15 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
     <div class="work">
       <div class="canvas">
         <div class="page" [style.max-width]="deviceWidth()">
-          <div class="hero" role="button" tabindex="0" [class.selected]="selected() === 'cover'" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
+          <div class="hero" role="button" tabindex="0" [class.selected]="selected() === 'cover'" [class.scene]="!!scene()" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
+            [style.background-color]="scene()?.colors?.background ?? null" [style.--scene-text]="scene()?.colors?.text ?? null"
+            [style.--scene-accent]="scene()?.colors?.accent ?? null" [style.--scene-accent-text]="scene()?.colors?.accentText ?? null"
             [attr.aria-label]="t.hero_editor_canvas_cover()" [attr.aria-pressed]="selected() === 'cover'" (click)="select('cover')" (keydown.enter)="onHeroEnter($event)">
-            @if (hasCover()) {
+            @if (scene(); as scene) {
+              <okr-hero-scene [layers]="scene.layers" />
+              <button type="button" class="scene-strip" [class.selected]="selected() === 'scene'" [attr.aria-label]="t.hero_editor_canvas_scene()"
+                [attr.aria-pressed]="selected() === 'scene'" (click)="$event.stopPropagation(); select('scene')">{{ t.hero_editor_panel_scene() }}</button>
+            } @else if (hasCover()) {
               <okr-img class="hero-image" [image]="config().hero" [imageStyle]="coverStyle()" />
             } @else {
               <div class="band" [style.background]="band()"></div>
@@ -156,6 +173,11 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
             </div>
           </div>
           <ion-note class="hint">{{ t.hero_editor_canvas_hint() }}</ion-note>
+          @if (!scene()) {
+            <button type="button" class="add scene-add" [class.selected]="selected() === 'scene'" (click)="select('scene')">
+              <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addScene() }}
+            </button>
+          }
         </div>
       </div>
 
@@ -218,6 +240,8 @@ export class HeroEditor {
   protected readonly introPosition = computed(() => this.section().introPosition ?? 'below');
   protected readonly hasCover = computed(() => heroHasCover(this.config()));
   protected readonly hasLogo = computed(() => heroHasLogo(this.config()));
+  /** the stored scene (at least one layer); the canvas draws it instead of the cover */
+  protected readonly scene = computed(() => heroSceneOf(this.config()));
   protected readonly ctas = computed(() => heroCtasOf(this.config()));
   protected readonly chips = computed(() => this.config().chips ?? []);
   protected readonly imageStyle = computed(() => this.config().imageStyle ?? IMAGE_STYLE_SHAPE);
@@ -253,6 +277,7 @@ export class HeroEditor {
     switch (this.panelPart()) {
       case 'cover': return this.i18n.hero_editor_panel_cover();
       case 'logo': return this.i18n.hero_editor_panel_logo();
+      case 'scene': return this.i18n.hero_editor_panel_scene();
       case 'button': return this.buttonName(this.buttonIndex());
       default: return this.i18n.hero_editor_panel_section();
     }

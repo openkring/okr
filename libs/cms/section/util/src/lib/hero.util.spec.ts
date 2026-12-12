@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_OVERLAY_DEFAULT, HERO_SCENE_LAYERS_MAX, HERO_SECTION_SHAPE, HeroConfig, HeroScene } from '@okr/shared-models';
 
-import { heroHeightCss, heroImgixParams, heroObjectPosition, heroOverlayCss, heroSceneOf, withHeroFacts, withHeroScene } from './hero.util';
+import { heroHeightCss, heroImgixParams, heroObjectPosition, heroOverlayCss, heroSceneOf, withHeroFacts, withHeroScene, withHeroSceneColor, withHeroSceneLayers, HERO_SCENE_DEFAULT_COLORS } from './hero.util';
 
 const config = (over: Partial<HeroConfig> = {}): HeroConfig => ({ ...HERO_SECTION_SHAPE.properties, ...over });
 
@@ -100,5 +100,41 @@ describe('heroSceneOf / withHeroScene (Szene)', () => {
     expect('scene' in withHeroScene(cfg, { layers: [] })).toBe(false);
     expect(withHeroScene(config(), { layers: [layer('a.svg')] }).scene?.layers.length).toBe(1);
     expect(withHeroScene(config(), { layers: [], colors }).scene?.colors).toEqual(colors);
+  });
+});
+
+describe('withHeroSceneLayers / withHeroSceneColor (editor)', () => {
+  const layer = (url: string) => ({ ...HERO_SECTION_SHAPE.properties.hero, url });
+
+  it('removes the scene with its colours when the last layer goes', () => {
+    const cfg = config({ scene: { layers: [layer('a.svg')], colors: HERO_SCENE_DEFAULT_COLORS } });
+    expect('scene' in withHeroSceneLayers(cfg, [])).toBe(false);
+  });
+
+  it('keeps the colours while layers change and caps the layers', () => {
+    const cfg = config({ scene: { layers: [layer('a.svg')], colors: HERO_SCENE_DEFAULT_COLORS } });
+    const next = withHeroSceneLayers(cfg, Array.from({ length: 6 }, (_, i) => layer(`${i}.svg`)));
+    expect(next.scene?.layers.length).toBe(HERO_SCENE_LAYERS_MAX);
+    expect(next.scene?.colors).toEqual(HERO_SCENE_DEFAULT_COLORS);
+  });
+
+  it('creates a scene from the first layer', () => {
+    expect(withHeroSceneLayers(config(), [layer('a.svg')]).scene).toEqual({ layers: [layer('a.svg')] });
+  });
+
+  it('writes all four defaults on the first colour change, then applies it', () => {
+    const cfg = config({ scene: { layers: [layer('a.svg')] } });
+    expect(withHeroSceneColor(cfg, 'accent', '#123456').scene?.colors).toEqual({ ...HERO_SCENE_DEFAULT_COLORS, accent: '#123456' });
+  });
+
+  it('changes one stored colour and leaves the others', () => {
+    const colors = { background: '#111111', text: '#222222', accent: '#333333', accentText: '#444444' };
+    const cfg = config({ scene: { layers: [layer('a.svg')], colors } });
+    expect(withHeroSceneColor(cfg, 'text', '#abcdef').scene?.colors).toEqual({ ...colors, text: '#abcdef' });
+  });
+
+  it('does nothing without a layer', () => {
+    const cfg = config();
+    expect(withHeroSceneColor(cfg, 'text', '#abcdef')).toBe(cfg);
   });
 });

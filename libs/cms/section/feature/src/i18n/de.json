@@ -958,14 +958,17 @@
         "logo": "Logo",
         "back": "Zurück zum Abschnitt",
         "label": "Einstellungen",
-        "errors": "Diese Angaben fehlen noch oder stimmen nicht:"
+        "errors": "Diese Angaben fehlen noch oder stimmen nicht:",
+        "scene": "Szene"
       },
       "canvas": {
         "hint": "Titel, Untertitel und Intro tippst du direkt ins Textfeld. Ein Klick auf das Bild, das Logo oder einen Button zeigt rechts seine Einstellungen.",
         "cover": "Titelbild auswählen",
         "logo": "Logo auswählen",
         "addLogo": "Logo",
-        "buttonPlaceholder": "Beschriftung fehlt"
+        "buttonPlaceholder": "Beschriftung fehlt",
+        "scene": "Szene auswählen",
+        "addScene": "Szene"
       },
       "cover": {
         "noImage": "Kein Titelbild"
@@ -1001,6 +1004,19 @@
       },
       "button": {
         "forward": "Nach vorne schieben"
+      },
+      "scene": {
+        "empty": "Noch keine Szene",
+        "layersHint": "Alle Ebenen mit gleichen Proportionen; die bewegten Teile gehören auf die letzte Ebene — sie wird bei reduzierter Bewegung ausgeblendet.",
+        "colorsTitle": "Farben der Szene",
+        "color": {
+          "background": "Hintergrund",
+          "text": "Text",
+          "accent": "Akzent",
+          "accentText": "Text auf Button"
+        },
+        "colorsUnset": "Noch keine Farben gewählt: es gelten die Farben der Seite. Sobald du eine Farbe änderst, werden alle vier gesetzt.",
+        "remove": "Szene entfernen"
       }
     },
     "side": {

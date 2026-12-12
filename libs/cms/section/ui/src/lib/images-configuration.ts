@@ -174,6 +174,8 @@ export class ImagesConfiguration {
   public readonly requirePicker = input(false);
   /** picker only: the most images the list holds (a journal video's clips); the add button hides there. Unset = no cap. */
   public readonly max = input<number | undefined>();
+  /** what the upload dialog accepts (the scene of a hero adds svg); the usual images when unset */
+  public readonly mimeTypes = input<readonly string[]>(IMAGE_MIMETYPES);
   /** inside a host card (the article's «Bilder» card): no own card and title, only the add button and the list */
   public readonly embedded = input(false);
   /**
@@ -266,15 +268,16 @@ export class ImagesConfiguration {
     }
     if (!this.uploads()) return;
     if (this.sourcePicker) {
-      const result = await this.sourcePicker.pick({ multiple: this.multiple(), audience: this.audience() });
+      const result = await this.sourcePicker.pick({ multiple: this.multiple(), audience: this.audience(), mimeTypes: this.mimeTypes() });
       if (result.kind === 'files') await this.uploadAndAdd(result.files);
       else if (result.kind === 'images') this.addReferences(result.images);
       return;
     }
     // a single slot (the hero's cover or logo) takes one file, and that file replaces the image
+    const accept = [...this.mimeTypes()];
     const files = this.multiple()
-      ? await this.uploadService.pickMultipleFiles(IMAGE_MIMETYPES)
-      : [await this.uploadService.pickFile(IMAGE_MIMETYPES)].filter((f): f is File => !!f);
+      ? await this.uploadService.pickMultipleFiles(accept)
+      : [await this.uploadService.pickFile(accept)].filter((f): f is File => !!f);
     await this.uploadAndAdd(files);
   }
 

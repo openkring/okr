@@ -958,14 +958,17 @@
         "logo": "Logo",
         "back": "Volver a la sección",
         "label": "Ajustes",
-        "errors": "Estos datos aún faltan o no son correctos:"
+        "errors": "Estos datos aún faltan o no son correctos:",
+        "scene": "Escena"
       },
       "canvas": {
         "hint": "Escribe el título, el subtítulo y la introducción directamente en el cuadro de texto. Un clic en la imagen, el logo o un botón muestra sus ajustes a la derecha.",
         "cover": "Seleccionar la imagen de portada",
         "logo": "Seleccionar el logo",
         "addLogo": "Logo",
-        "buttonPlaceholder": "Falta el texto"
+        "buttonPlaceholder": "Falta el texto",
+        "scene": "Seleccionar escena",
+        "addScene": "Escena"
       },
       "cover": {
         "noImage": "Sin imagen de portada"
@@ -1001,6 +1004,19 @@
       },
       "button": {
         "forward": "Mover hacia delante"
+      },
+      "scene": {
+        "empty": "Aún no hay escena",
+        "layersHint": "Todas las capas con las mismas proporciones; las partes en movimiento van en la última capa, que se oculta cuando se reduce el movimiento.",
+        "colorsTitle": "Colores de la escena",
+        "color": {
+          "background": "Fondo",
+          "text": "Texto",
+          "accent": "Acento",
+          "accentText": "Texto del botón"
+        },
+        "colorsUnset": "Aún no has elegido colores: se aplican los colores de la página. En cuanto cambies un color, se definen los cuatro.",
+        "remove": "Quitar la escena"
       }
     },
     "side": {

@@ -7,6 +7,8 @@ import { ImageAudience } from '@okr/shared-util-core';
 export interface ImageSourceOptions {
   multiple: boolean;
   audience: ImageAudience;
+  /** what the upload dialog accepts; IMAGE_MIMETYPES when unset (the scene of a hero adds svg) */
+  mimeTypes?: readonly string[];
 }
 
 /** What the user chose. */

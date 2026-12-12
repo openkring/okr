@@ -5,7 +5,7 @@ import type { ArticleEditorI18n } from './article-editor-i18n';
 const PFX = '@cms/section/feature.';
 
 /**
- * The texts of the hero editor: canvas and the panels of section, cover, logo and button. Like BUTTON_EDITOR_I18N_KEYS in a file of
+ * The texts of the hero editor: canvas and the panels of section, cover, logo, scene and button. Like BUTTON_EDITOR_I18N_KEYS in a file of
  * their own: only the editor needs them. It resolves `{ ...SECTION_I18N_KEYS, ...ARTICLE_EDITOR_I18N_KEYS, ...HERO_EDITOR_I18N_KEYS }`
  * (as HeroEditorI18n): title, subtitle, intro, devices and undo are said as in the article editor; heights, focus, gradient and the
  * button fields as in the former hero form (`hero_*`, `cta_*`).
@@ -14,6 +14,7 @@ export const HERO_EDITOR_I18N_KEYS = {
   hero_editor_panel_section:                    PFX + 'hero.editor.panel.section',
   hero_editor_panel_cover:                      PFX + 'hero.editor.panel.cover',
   hero_editor_panel_logo:                       PFX + 'hero.editor.panel.logo',
+  hero_editor_panel_scene:                      PFX + 'hero.editor.panel.scene',
   hero_editor_panel_back:                       PFX + 'hero.editor.panel.back',
   hero_editor_panel_label:                      PFX + 'hero.editor.panel.label',
   hero_editor_panel_errors:                     PFX + 'hero.editor.panel.errors',
@@ -21,6 +22,8 @@ export const HERO_EDITOR_I18N_KEYS = {
   hero_editor_canvas_cover:                     PFX + 'hero.editor.canvas.cover',
   hero_editor_canvas_logo:                      PFX + 'hero.editor.canvas.logo',
   hero_editor_canvas_addLogo:                   PFX + 'hero.editor.canvas.addLogo',
+  hero_editor_canvas_scene:                     PFX + 'hero.editor.canvas.scene',
+  hero_editor_canvas_addScene:                  PFX + 'hero.editor.canvas.addScene',
   hero_editor_canvas_buttonPlaceholder:         PFX + 'hero.editor.canvas.buttonPlaceholder',
   hero_editor_cover_noImage:                    PFX + 'hero.editor.cover.noImage',
   hero_editor_height_own:                       PFX + 'hero.editor.height.own',
@@ -38,6 +41,15 @@ export const HERO_EDITOR_I18N_KEYS = {
   hero_editor_logo_own:                         PFX + 'hero.editor.logo.own',
   hero_editor_logo_custom_title:                PFX + 'hero.editor.logo.custom.title',
   hero_editor_logo_custom_helper:               PFX + 'hero.editor.logo.custom.helper',
+  hero_scene_empty:                             PFX + 'hero.editor.scene.empty',
+  hero_scene_layersHint:                        PFX + 'hero.editor.scene.layersHint',
+  hero_scene_colorsTitle:                       PFX + 'hero.editor.scene.colorsTitle',
+  hero_scene_color_background:                  PFX + 'hero.editor.scene.color.background',
+  hero_scene_color_text:                        PFX + 'hero.editor.scene.color.text',
+  hero_scene_color_accent:                      PFX + 'hero.editor.scene.color.accent',
+  hero_scene_color_accentText:                  PFX + 'hero.editor.scene.color.accentText',
+  hero_scene_colorsUnset:                       PFX + 'hero.editor.scene.colorsUnset',
+  hero_scene_remove:                            PFX + 'hero.editor.scene.remove',
   hero_editor_button_forward:                   PFX + 'hero.editor.button.forward',
 } satisfies Record<string, string>;
 

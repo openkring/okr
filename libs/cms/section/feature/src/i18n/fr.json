@@ -958,14 +958,17 @@
         "logo": "Logo",
         "back": "Retour à la section",
         "label": "Réglages",
-        "errors": "Ces informations manquent encore ou ne sont pas correctes :"
+        "errors": "Ces informations manquent encore ou ne sont pas correctes :",
+        "scene": "Scène"
       },
       "canvas": {
         "hint": "Tape le titre, le sous-titre et l'intro directement dans le cadre de texte. Un clic sur l'image, le logo ou un bouton affiche ses réglages à droite.",
         "cover": "Choisir l'image de couverture",
         "logo": "Choisir le logo",
         "addLogo": "Logo",
-        "buttonPlaceholder": "Libellé manquant"
+        "buttonPlaceholder": "Libellé manquant",
+        "scene": "Sélectionner la scène",
+        "addScene": "Scène"
       },
       "cover": {
         "noImage": "Pas d'image de couverture"
@@ -1001,6 +1004,19 @@
       },
       "button": {
         "forward": "Avancer"
+      },
+      "scene": {
+        "empty": "Pas encore de scène",
+        "layersHint": "Toutes les couches avec les mêmes proportions ; les parties animées vont sur la dernière couche — elle est masquée lorsque les animations sont réduites.",
+        "colorsTitle": "Couleurs de la scène",
+        "color": {
+          "background": "Arrière-plan",
+          "text": "Texte",
+          "accent": "Accent",
+          "accentText": "Texte du bouton"
+        },
+        "colorsUnset": "Aucune couleur choisie pour l'instant : ce sont les couleurs de la page qui s'appliquent. Dès que tu modifies une couleur, les quatre sont définies.",
+        "remove": "Supprimer la scène"
       }
     },
     "side": {
