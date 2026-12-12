@@ -322,7 +322,7 @@ describe('buildFolderGalleries: publication gate and path safety', () => {
     expect(slugsOf(buildFolderGalleries(ROOT, folders, docs, ['boss']).galleries)).toEqual(['usa']);
   });
 
-  it.each(['../secret/x.jpg', 'a/../b.jpg', '/abs/x.jpg', 'https://evil/x.jpg', 'a\\b.jpg', 'a/b.jpg?x=1', 'a/b.jpg#f', 'a//b.jpg', ''])(
+  it.each(['../secret/x.jpg', 'a/../b.jpg', '/abs/x.jpg', 'https://evil/x.jpg', 'a\\b.jpg', 'a/b.jpg?x=1', 'a/b.jpg#f', 'a//b.jpg', '', 'a/%2e%2e/b.jpg', 'a%2f..%2fb.jpg', 'a/%E0%A4%A.jpg'])(
     'drops the image with the unsafe path %j',
     (fullPath) => {
       expect(isSafeStoragePath(fullPath)).toBe(false);

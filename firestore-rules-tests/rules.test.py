@@ -1072,6 +1072,11 @@ single_cases = [
      body({"tenants": ["t1"], "name": "RC", "ownerKey": "pC", "learningRoom": True}), None),
     ("userC(contentAdmin) sets learningRoom on a folder -> ALLOW", True, PATCH, "folders/fPlain", C,
      body({"learningRoom": True}), ["learningRoom"]),
+    # folderGalleries.ownerKeys gates the public album tree on ownerKey: only a content manager may change it
+    ("userA(folder owner) hands own folder to pC via ownerKey -> DENY", False, PATCH, "folders/fPlain", A,
+     body({"ownerKey": "pC"}), ["ownerKey"]),
+    ("userC(contentAdmin) changes ownerKey of a folder -> ALLOW", True, PATCH, "folders/fPlain", C,
+     body({"ownerKey": "pC"}), ["ownerKey"]),
     ("userA(owner) DELETE own learningRoom folder -> DENY", False, DELETE, "folders/fRoomDelOwn", A, None, None),
     ("userP(privileged) DELETE learningRoom folder -> DENY", False, DELETE, "folders/fRoomDelPriv", P, None, None),
     ("userC(contentAdmin, non-owner) DELETE learningRoom folder -> ALLOW", True, DELETE, "folders/fRoomDelCA", C, None, None),

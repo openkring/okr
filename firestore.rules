@@ -1880,8 +1880,11 @@ service cloud.firestore {
         && (
         isContentManager()
         || (callerPersonKey() != '' && request.resource.data.get('ownerKey', '') == callerPersonKey()));
+      // ownerKey is what gates a website's album tree (manifest folderGalleries.ownerKeys): only a content manager
+      // may hand a folder to somebody else, or a member could claim a content manager's key on an own folder.
       allow update: if tenantUpdate()
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['learningRoom']) || isContentAdminOrAdmin())
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerKey']) || isContentManager())
         && (
         isContentManager()
         || (callerPersonKey() != '' && resource.data.get('ownerKey', '') == callerPersonKey()));
