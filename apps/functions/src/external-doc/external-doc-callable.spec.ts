@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
-import { FolderModel, type ExternalDocModel } from '@okr/shared-models';
+import { randomBytes } from 'node:crypto';
+import { FolderModel, type ExternalDocModel, type ProviderConnectionModel } from '@okr/shared-models';
 import {
-  allowedReturnOrigins, connectStart, DEV_ORIGIN, disconnect, externalDocKeyOf, EXTDOC_CALL_ERROR, importNow, link, makeExternalDocOps,
-  mayLinkInto, pickerToken, resolveCaller, setAutoImport, unlink, type CallableDeps, type Caller,
+  allowedReturnOrigins, connectFinish, connectStart, DEV_ORIGIN, disconnect, externalDocKeyOf, EXTDOC_CALL_ERROR, importNow, link, makeExternalDocOps,
+  pickerToken, resolveCaller, setAutoImport, unlink, type CallableDeps, type Caller,
 } from './external-doc-callable';
+import { mayLinkInto } from './external-doc.decide';
+import { pendingGrantId, type PendingGrantDoc } from './pending-grant';
+import { openToken, sealToken } from './token-crypto';
 import { EXTDOC_ERROR } from './import-snapshot';
 import { TokenRevokedError, UpstreamGoneError } from './gdrive-client';
 import { verifyState } from './signing';
@@ -30,6 +34,8 @@ function setup(opts: Parameters<typeof fakeDeps>[0] & { folders?: FolderModel[];
   const folders = new Map((opts.folders ?? [folder()]).map((f) => [f.okey, f]));
   const deletedTokens: string[] = [];
   const revoked: string[] = [];
+  const pending = new Map<string, PendingGrantDoc>();
+  const savedConnections: { conn: ProviderConnectionModel; sealed: string }[] = [];
   const deps: CallableDeps = {
     ...base.deps,
     readUser: async (uid) => (uid === 'uid1' ? { tenants: ['scs'], personKey: 'person1' } : undefined),
@@ -47,8 +53,17 @@ function setup(opts: Parameters<typeof fakeDeps>[0] & { folders?: FolderModel[];
     listRefsOfConnection: async (k) => [...base.refs.values()].filter((r) => r.connectionKey === k && !r.isArchived),
     deleteSealedToken: async (k) => { deletedTokens.push(k); },
     revokeToken: async (t) => { revoked.push(t); },
+    takePendingGrant: async (id) => {
+      const g = pending.get(id);
+      pending.delete(id);
+      return g;
+    },
+    saveConnection: async (conn, sealed) => {
+      savedConnections.push({ conn, sealed });
+      base.connections.set(conn.okey, conn);
+    },
   };
-  return { ...base, deps, deletedTokens, revoked };
+  return { ...base, deps, deletedTokens, revoked, pending, savedConnections };
 }
 
 async function rejection(p: Promise<unknown>): Promise<{ code?: string; message?: string }> {
@@ -121,6 +136,58 @@ describe('connectStart', () => {
   it('allows the dev server in the emulator', async () => {
     const { deps } = setup({ emulator: true });
     expect((await connectStart(caller, { returnOrigin: DEV_ORIGIN }, deps)).url).toContain('accounts.google.com');
+  });
+});
+
+describe('connectFinish', () => {
+  const CODE = randomBytes(32).toString('base64url');
+  function withGrant(patch: Partial<PendingGrantDoc> = {}) {
+    const s = setup();
+    const tokenKey = s.deps.secrets().tokenKey;
+    s.pending.set(pendingGrantId(CODE), {
+      sealed: sealToken('refresh-new', tokenKey, 'connNew'), connectionKey: 'connNew', uid: 'uid1', tenantId: 'scs',
+      email: 'anna@example.com', scopes: ['https://www.googleapis.com/auth/drive.file'], expiresAt: NOW + 60_000, ...patch,
+    });
+    return s;
+  }
+
+  it('activates the grant for the user who started the flow, once', async () => {
+    const s = withGrant();
+    expect(await connectFinish(caller, { grant: CODE }, s.deps)).toEqual({ connectionKey: 'connNew' });
+    const [{ conn, sealed }] = s.savedConnections;
+    expect(conn).toMatchObject({ okey: 'connNew', ownerUid: 'uid1', ownerPersonKey: 'person1', tenants: ['scs'], status: 'active', accountEmail: 'anna@example.com' });
+    expect(openToken(sealed, s.deps.secrets().tokenKey, 'connNew')).toBe('refresh-new');
+    expect(s.pending.size).toBe(0);
+    expect(await rejection(connectFinish(caller, { grant: CODE }, s.deps))).toMatchObject({ code: 'permission-denied', message: EXTDOC_CALL_ERROR.grantInvalid });
+    expect(s.savedConnections).toHaveLength(1);
+  });
+
+  it('refuses another user’s grant, revokes it at Google and drops it', async () => {
+    const s = withGrant({ uid: 'attacker' });
+    expect(await rejection(connectFinish(caller, { grant: CODE }, s.deps))).toMatchObject({ code: 'permission-denied', message: EXTDOC_CALL_ERROR.grantInvalid });
+    expect(s.revoked).toEqual(['refresh-new']);
+    expect(s.pending.size).toBe(0);
+    expect(s.savedConnections).toEqual([]);
+  });
+
+  it('refuses a grant of another tenant', async () => {
+    const s = withGrant({ tenantId: 'other' });
+    expect((await rejection(connectFinish(caller, { grant: CODE }, s.deps))).code).toBe('permission-denied');
+    expect(s.savedConnections).toEqual([]);
+  });
+
+  it('refuses an expired grant and drops it', async () => {
+    const s = withGrant({ expiresAt: NOW - 1 });
+    expect(await rejection(connectFinish(caller, { grant: CODE }, s.deps))).toMatchObject({ code: 'permission-denied', message: EXTDOC_CALL_ERROR.grantInvalid });
+    expect(s.pending.size).toBe(0);
+    expect(s.savedConnections).toEqual([]);
+  });
+
+  it('refuses a malformed or unknown code', async () => {
+    const s = withGrant();
+    expect((await rejection(connectFinish(caller, { grant: 'short' }, s.deps))).code).toBe('invalid-argument');
+    expect((await rejection(connectFinish(caller, { grant: randomBytes(32).toString('base64url') }, s.deps))).code).toBe('permission-denied');
+    expect(s.pending.size).toBe(1);
   });
 });
 
@@ -230,6 +297,12 @@ describe('importNow / setAutoImport', () => {
     const t = setup({ refs: [makeRef('ref1')] });
     t.drive.fetchBytes.mockRejectedValueOnce(new Error('drive fetch failed: 500 secret-ish'));
     expect(await rejection(importNow(caller, { externalDocKey: 'ref1' }, t.deps))).toMatchObject({ code: 'internal', message: EXTDOC_ERROR.failed });
+  });
+  it('refuses (permission-denied) and flags the link when the owner lost the folder rights', async () => {
+    const s = setup({ refs: [makeRef('ref1')], folders: [folder({ membersMayUpload: false })] });
+    expect(await rejection(importNow(caller, { externalDocKey: 'ref1' }, s.deps))).toMatchObject({ code: 'permission-denied', message: EXTDOC_CALL_ERROR.notAllowed });
+    expect(s.uploads).toEqual([]);
+    expect(s.refs.get('ref1')).toMatchObject({ lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '' });
   });
   it('setAutoImport needs a boolean', async () => {
     const s = setup({ refs: [makeRef('ref1')] });

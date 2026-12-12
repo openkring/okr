@@ -1,4 +1,5 @@
-import { ExternalDocModel } from '@okr/shared-models';
+import { ExternalDocModel, type FolderModel, type UserModel } from '@okr/shared-models';
+import { mayUploadIntoFolder } from '@okr/content-document-util';
 import { sanitizeFileName, zurichStoreDateTime } from '@okr/shared-util-core';
 import type { ExportPlan } from './gdrive-client';
 
@@ -55,4 +56,23 @@ export function returnOrigin(requested: string, allowed: string[]): string | und
 /** File name of a snapshot: the Drive name, `.pdf` appended for an export, sanitised like an uploaded document. */
 export function snapshotTitle(ref: ExternalDocModel, plan: ExportPlan): string {
   return sanitizeFileName(plan.kind === 'export' ? `${ref.title}.pdf` : ref.title);
+}
+
+/** The link owner's folder rights have gone (left the tenant, folder closed or made a learning room). */
+export class FolderNotAllowedError extends Error {
+  public constructor(message = 'folder no longer admits the link owner') {
+    super(message);
+    this.name = 'FolderNotAllowedError';
+  }
+}
+
+/**
+ * Server mirror of the rules' mayUploadInto (firestore.rules, keep in sync with mayUploadIntoFolder): the folder is
+ * live, belongs to the person's tenant (or system) and admits them (members upload, or their own; no learning room).
+ */
+export function mayLinkInto(folder: FolderModel | undefined, who: { tenantId: string; personKey: string }): boolean {
+  if (!folder || folder.isArchived || !who.tenantId) return false;
+  const tenants = folder.tenants ?? [];
+  if (!tenants.includes(who.tenantId) && !tenants.includes('system')) return false;
+  return mayUploadIntoFolder(folder, { personKey: who.personKey } as UserModel);
 }

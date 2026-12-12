@@ -675,5 +675,5 @@ export { createFileSyncLoginCode, redeemFileSyncLoginCode } from './file-sync/lo
 
 // External office integration, Google Drive (spec external-office-integration): the Drive push notifications are the
 // `gdrive` client of `webhooks`, the import + channel renewal run in the half-hourly slot (externalDocSync)
-export { externalDoc } from './external-doc';   // router: connectStart, pickerToken, link, importNow, setAutoImport, unlink, disconnect (own connections/links only)
-export { externalDocOauth } from './external-doc';   // Google OAuth redirect URI: seals the refresh token into provider-tokens, 302 back to /private/external-docs
+export { externalDoc } from './external-doc';   // router: connectStart, connectFinish, pickerToken, link, importNow, setAutoImport, unlink, disconnect (own connections/links only)
+export { externalDocOauth } from './external-doc';   // Google OAuth redirect URI: parks the sealed grant as pending (connectFinish activates it for the initiator), 302 back to /private/external-docs

@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { ExternalDocCollection, ExternalDocModel, ProviderConnectionModel } from '@okr/shared-models';
+import { ExternalDocCollection, ExternalDocModel, ProviderConnectionModel, ProviderTokenCollection } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { TokenRevokedError, UpstreamGoneError } from './gdrive-client';
 import { dueForImport, needsRenewal } from './external-doc.decide';
@@ -18,6 +18,8 @@ export interface SyncDeps extends ImportDeps {
   listActiveRefs(): Promise<ExternalDocModel[]>;
   newChannelId(): string;
   webhookAddress(): string;
+  /** Deletes pending OAuth grants (provider-tokens/pending_*) that expired before `nowMs`; returns how many. */
+  deleteExpiredGrants(nowMs: number): Promise<number>;
 }
 
 /** The Drive push-notification receiver (the `webhooks` function, client `gdrive`). */
@@ -31,6 +33,11 @@ export async function runExternalDocSync(nowMs: number, deps: SyncDeps): Promise
   const connections = new Map<string, Promise<ProviderConnectionModel | undefined>>();
   const tokens = new Map<string, Promise<string>>();
   const dead = new Set<string>(); // connections whose token was revoked in this run
+  try {
+    await deps.deleteExpiredGrants(nowMs);
+  } catch (err) {
+    logger.warn('externalDocSync: expired grants not deleted', { error: err instanceof Error ? err.name : 'unknown' });
+  }
 
   const connectionOf = (key: string) => {
     if (!connections.has(key)) connections.set(key, deps.readConnection(key));
@@ -120,4 +127,10 @@ export const realSyncDeps: SyncDeps = {
   },
   newChannelId: () => randomUUID(),
   webhookAddress: () => gdriveWebhookAddress(),
+  deleteExpiredGrants: async (nowMs) => {
+    // only pending grants carry expiresAt; sealed connection tokens never match
+    const snap = await getFirestore().collection(ProviderTokenCollection).where('expiresAt', '<', nowMs).limit(200).get();
+    await Promise.all(snap.docs.map((d) => d.ref.delete()));
+    return snap.size;
+  },
 };

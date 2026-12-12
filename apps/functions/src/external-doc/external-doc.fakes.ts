@@ -1,7 +1,7 @@
 // Test fakes shared by import-snapshot.spec.ts and external-doc-sync.spec.ts: in-memory Firestore/Storage, scripted Drive.
 import { createHash, randomBytes } from 'node:crypto';
 import { vi } from 'vitest';
-import { DocumentModel, ExternalDocModel, ProviderConnectionModel } from '@okr/shared-models';
+import { DocumentModel, ExternalDocModel, FolderModel, ProviderConnectionModel } from '@okr/shared-models';
 import { zurichStoreDateTime } from '@okr/shared-util-core';
 import type { FileMeta } from './gdrive-client';
 import { sealToken } from './token-crypto';
@@ -35,7 +35,7 @@ export function makeRef(okey: string, patch: Partial<ExternalDocModel> = {}): Ex
 
 export function makeConnection(okey = 'conn1', patch: Partial<ProviderConnectionModel> = {}): ProviderConnectionModel {
   const conn = new ProviderConnectionModel('scs');
-  Object.assign(conn, { okey, ownerPersonKey: 'person1', status: 'active', ...patch });
+  Object.assign(conn, { okey, ownerPersonKey: 'person1', ownerUid: 'uid1', status: 'active', ...patch });
   return conn;
 }
 
@@ -50,14 +50,22 @@ export function meta(patch: Partial<FileMeta> = {}): FileMeta {
   };
 }
 
+export function makeFolder(patch: Partial<FolderModel> = {}): FolderModel {
+  const f = new FolderModel('scs');
+  Object.assign(f, { okey: 'folder1', membersMayUpload: true, ownerKey: 'someoneElse', ...patch });
+  return f;
+}
+
 export const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 /** In-memory Firestore/Storage + scripted Drive. `calls` records every Drive call in order. */
-export function fakeDeps(opts: { refs?: ExternalDocModel[]; connections?: ProviderConnectionModel[]; docs?: DocumentModel[]; bytes?: Uint8Array; meta?: FileMeta } = {}) {
+export function fakeDeps(opts: { refs?: ExternalDocModel[]; connections?: ProviderConnectionModel[]; docs?: DocumentModel[]; bytes?: Uint8Array; meta?: FileMeta; folders?: FolderModel[]; users?: Record<string, { tenants: string[]; personKey: string }> } = {}) {
   const refs = new Map((opts.refs ?? [makeRef('ref1')]).map((r) => [r.okey, r]));
   const connections = new Map((opts.connections ?? [makeConnection()]).map((c) => [c.okey, c]));
   const docs = new Map((opts.docs ?? []).map((d) => [d.okey, d]));
   const tokens = new Map([...connections.keys()].map((k) => [k, sealToken(`refresh-${k}`, TOKEN_KEY, k)]));
+  const folders = new Map((opts.folders ?? [makeFolder()]).map((f) => [f.okey, f]));
+  const users = new Map(Object.entries(opts.users ?? { uid1: { tenants: ['scs'], personKey: 'person1' } }));
   const uploads: { path: string; size: number; contentType: string }[] = [];
   const calls: string[] = [];
   const bytes = opts.bytes ?? new Uint8Array([1, 2, 3]);
@@ -80,6 +88,8 @@ export function fakeDeps(opts: { refs?: ExternalDocModel[]; connections?: Provid
     readConnection: async (k) => connections.get(k),
     updateConnection: async (k, patch) => { const c = connections.get(k); if (c) connections.set(k, Object.assign(c, patch)); },
     readSealedToken: async (k) => tokens.get(k),
+    readUser: async (uid) => users.get(uid),
+    readFolder: async (k) => folders.get(k),
     readDocument: async (k) => docs.get(k),
     addFolder: async (k, folderKey) => {
       const d = docs.get(k);
@@ -94,7 +104,8 @@ export function fakeDeps(opts: { refs?: ExternalDocModel[]; connections?: Provid
     listActiveRefs: async () => [...refs.values()].filter((r) => !r.isArchived && !r.upstreamGone),
     newChannelId: (() => { let n = 0; return () => `channel-${++n}`; })(),
     webhookAddress: () => 'https://europe-west6-demo.cloudfunctions.net/webhooks/gdrive',
+    deleteExpiredGrants: vi.fn(async () => 0),
   };
-  return { deps, refs, connections, docs, uploads, calls, drive, bytes };
+  return { deps, refs, connections, docs, uploads, calls, drive, bytes, folders, users };
 }
 

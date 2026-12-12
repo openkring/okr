@@ -1,18 +1,18 @@
 // The Google OAuth callback of the external office integration (HTTPS `externalDocOauth`).
-// state (HMAC, 10 min, signing.ts) → code exchange → refresh token sealed with EXTDOC_TOKEN_KEY (aad = connection
-// okey) into provider-tokens → ProviderConnectionModel (no secret on it) → 302 back into the app.
+// state (HMAC, 10 min, signing.ts) → code exchange → refresh token sealed with EXTDOC_TOKEN_KEY (aad = the future
+// connection okey) into a PENDING grant (pending-grant.ts) → 302 back into the app with `?connected=1&grant=<code>`.
+// The callback cannot know who is in the browser (a consent link can be forwarded), so it activates nothing:
+// the `connectFinish` op does, and only for the signed-in user who started the flow (state uid).
 // A forged or expired state gets a plain page (its returnOrigin cannot be trusted); every other failure a 302 to
-// `?connected=0`. Never logged, never echoed: code, state, tokens.
+// `?connected=0`. Never logged, never echoed: Google's code, state, tokens, the grant code.
 import { createHash } from 'node:crypto';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { onRequest } from 'firebase-functions/v2/https';
-import {
-  ProviderConnectionCollection, ProviderConnectionModel, ProviderTokenCollection, UserCollection, type ProviderTokenDoc,
-} from '@okr/shared-models';
-import { zurichStoreDateTime } from '@okr/shared-util-core';
+import { ProviderTokenCollection } from '@okr/shared-models';
 import * as gdrive from './gdrive-client';
-import { realImportDeps, type ExtDocSecrets } from './import-snapshot';
+import { realImportDeps, type CallerUser, type ExtDocSecrets } from './import-snapshot';
+import { newGrantCode, PENDING_GRANT_TTL_MS, pendingGrantId, type PendingGrantDoc } from './pending-grant';
 import { EXTDOC_SECRETS } from './secrets';
 import { verifyState } from './signing';
 import { sealToken } from './token-crypto';
@@ -36,19 +36,6 @@ export function connectionKeyOf(tenantId: string, uid: string, accountEmail: str
   return `gdrive-${h.slice(0, 32)}`;
 }
 
-export interface CallerUser {
-  tenants: string[];
-  personKey: string;
-}
-
-/** users/{uid}: tenants and personKey only (never request data). */
-export async function readCallerUser(uid: string): Promise<CallerUser | undefined> {
-  const d = (await getFirestore().collection(UserCollection).doc(uid).get()).data();
-  if (!d) return undefined;
-  const tenants = Array.isArray(d['tenants']) ? (d['tenants'] as unknown[]).filter((t): t is string => typeof t === 'string') : [];
-  return { tenants, personKey: typeof d['personKey'] === 'string' ? d['personKey'] : '' };
-}
-
 export interface OAuthDeps {
   now(): number;
   secrets(): ExtDocSecrets;
@@ -56,8 +43,8 @@ export interface OAuthDeps {
   exchangeCode(code: string, redirectUri: string, clientId: string, clientSecret: string): ReturnType<typeof gdrive.exchangeCode>;
   revokeToken(token: string): Promise<void>;
   readUser(uid: string): Promise<CallerUser | undefined>;
-  /** Writes the sealed token first, then the connection: an active connection always has its token. */
-  saveConnection(conn: ProviderConnectionModel, sealed: string): Promise<void>;
+  newGrantCode(): string;
+  savePendingGrant(id: string, grant: PendingGrantDoc): Promise<void>;
 }
 
 export type OAuthOutcome = { status: 302; location: string } | { status: 400; body: string };
@@ -70,41 +57,46 @@ export async function handleOAuthCallback(query: Record<string, string>, deps: O
     logger.warn('externalDocOauth: invalid or expired state');
     return { status: 400, body: FAILED_PAGE };
   }
-  const back = (ok: boolean): OAuthOutcome => ({ status: 302, location: `${state.returnOrigin}${EXTERNAL_DOCS_PATH}?connected=${ok ? 1 : 0}` });
+  const page = `${state.returnOrigin}${EXTERNAL_DOCS_PATH}`;
+  const back = (grantCode?: string): OAuthOutcome => ({
+    status: 302,
+    location: grantCode ? `${page}?connected=1&grant=${encodeURIComponent(grantCode)}` : `${page}?connected=0`,
+  });
 
   const code = query['code'] ?? '';
   if (query['error'] || !code) {
     logger.info('externalDocOauth: consent not given', { uid: state.uid });
-    return back(false);
+    return back();
   }
   try {
     const user = await deps.readUser(state.uid);
     if (!user || user.tenants[0] !== state.tenantId || !user.personKey) {
       logger.warn('externalDocOauth: user does not match the state', { uid: state.uid });
-      return back(false);
+      return back();
     }
     const grant = await deps.exchangeCode(code, deps.redirectUri(), secrets.clientId, secrets.clientSecret);
     if (!grant.scopes.includes(DRIVE_FILE_SCOPE)) {
       // the user unticked Drive access on Google's consent screen: the grant is useless, give it back
       await deps.revokeToken(grant.refreshToken).catch(() => undefined);
       logger.info('externalDocOauth: Drive access not granted', { uid: state.uid });
-      return back(false);
+      return back();
     }
-    const conn = new ProviderConnectionModel(state.tenantId);
-    conn.okey = connectionKeyOf(state.tenantId, state.uid, grant.email);
-    conn.ownerPersonKey = user.personKey;
-    conn.ownerUid = state.uid;
-    conn.accountEmail = grant.email;
-    conn.scopes = grant.scopes;
-    conn.status = 'active';
-    conn.connectedAt = zurichStoreDateTime(new Date(nowMs));
-    conn.lastError = '';
-    await deps.saveConnection(conn, sealToken(grant.refreshToken, secrets.tokenKey, conn.okey));
-    logger.info('externalDocOauth: connected', { uid: state.uid, connectionKey: conn.okey });
-    return back(true);
+    const connectionKey = connectionKeyOf(state.tenantId, state.uid, grant.email);
+    const grantCode = deps.newGrantCode();
+    await deps.savePendingGrant(pendingGrantId(grantCode), {
+      sealed: sealToken(grant.refreshToken, secrets.tokenKey, connectionKey),
+      connectionKey,
+      uid: state.uid,
+      tenantId: state.tenantId,
+      email: grant.email,
+      scopes: grant.scopes,
+      expiresAt: nowMs + PENDING_GRANT_TTL_MS,
+    });
+    logger.info('externalDocOauth: grant pending', { uid: state.uid, connectionKey });
+    return back(grantCode);
   } catch (err) {
     logger.error('externalDocOauth: failed', { uid: state.uid, error: err instanceof Error ? err.name : 'unknown' });
-    return back(false);
+    return back();
   }
 }
 
@@ -117,14 +109,9 @@ export const realOAuthDeps: OAuthDeps = {
   redirectUri: () => oauthRedirectUri(),
   exchangeCode: (code, redirectUri, clientId, clientSecret) => gdrive.exchangeCode(code, redirectUri, clientId, clientSecret),
   revokeToken: (token) => gdrive.revokeToken(token),
-  readUser: readCallerUser,
-  saveConnection: async (conn, sealed) => {
-    const db = getFirestore();
-    const tokenDoc: ProviderTokenDoc = { sealed };
-    await db.collection(ProviderTokenCollection).doc(conn.okey).set(tokenDoc);
-    const { okey, ...data } = conn;
-    await db.collection(ProviderConnectionCollection).doc(okey).set({ ...data });
-  },
+  readUser: (uid) => realImportDeps.readUser(uid),
+  newGrantCode,
+  savePendingGrant: async (id, grant) => { await getFirestore().collection(ProviderTokenCollection).doc(id).set(grant); },
 };
 
 export const externalDocOauth = onRequest({ region: 'europe-west6', secrets: EXTDOC_SECRETS }, async (req, res) => {

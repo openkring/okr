@@ -5,14 +5,14 @@ import { createHash } from 'node:crypto';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import {
-  DocumentCollection, DocumentModel, ExternalDocCollection, ExternalDocModel, ProviderConnectionCollection,
-  ProviderConnectionModel, ProviderTokenCollection, type ProviderTokenDoc,
+  DocumentCollection, DocumentModel, ExternalDocCollection, ExternalDocModel, FolderCollection, ProviderConnectionCollection,
+  ProviderConnectionModel, ProviderTokenCollection, UserCollection, type FolderModel, type ProviderTokenDoc,
 } from '@okr/shared-models';
 import { zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
 import { contentDocumentPath, planUpload } from '@okr/content-document-util';
 import * as gdrive from './gdrive-client';
 import { ExportTooLargeError, TokenRevokedError, UpstreamGoneError, type FileMeta } from './gdrive-client';
-import { exportPlan, snapshotTitle, UnsupportedFileError } from './external-doc.decide';
+import { exportPlan, FolderNotAllowedError, mayLinkInto, snapshotTitle, UnsupportedFileError } from './external-doc.decide';
 import { openToken } from './token-crypto';
 import { extdocSigningKey, extdocTokenKey, gdriveClientId, gdriveClientSecret } from './secrets';
 
@@ -22,7 +22,13 @@ export const EXTDOC_ERROR = {
   unsupported: '@content.externalDoc.error.unsupported',
   reconnect: '@content.externalDoc.error.reconnect',
   failed: '@content.externalDoc.error.failed',
+  notAllowed: '@content.externalDoc.error.notAllowed',
 } as const;
+
+export interface CallerUser {
+  tenants: string[];
+  personKey: string;
+}
 
 export type ImportResult = 'imported' | 'unchanged' | 'deduplicated';
 
@@ -52,6 +58,9 @@ export interface ImportDeps {
   readConnection(connectionKey: string): Promise<ProviderConnectionModel | undefined>;
   updateConnection(connectionKey: string, patch: Partial<ProviderConnectionModel>): Promise<void>;
   readSealedToken(connectionKey: string): Promise<string | undefined>;
+  /** users/{uid}: tenants and personKey. */
+  readUser(uid: string): Promise<CallerUser | undefined>;
+  readFolder(folderKey: string): Promise<FolderModel | undefined>;
   readDocument(key: string): Promise<DocumentModel | undefined>;
   /** Adds the folder to an existing document and un-archives it. */
   addFolder(key: string, folderKey: string): Promise<void>;
@@ -85,6 +94,8 @@ export async function recordRefFailure(refKey: string, err: unknown, deps: Impor
   // a permanent problem: clear the pending change so it is not retried every 30 minutes
   if (err instanceof ExportTooLargeError) return deps.updateRef(refKey, { lastError: EXTDOC_ERROR.tooLarge, pendingChangeAt: '' });
   if (err instanceof UnsupportedFileError) return deps.updateRef(refKey, { lastError: EXTDOC_ERROR.unsupported, pendingChangeAt: '' });
+  // the owner lost the right to put files into the folder: stop importing until they act
+  if (err instanceof FolderNotAllowedError) return deps.updateRef(refKey, { lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '' });
   return deps.updateRef(refKey, { lastError: EXTDOC_ERROR.failed });
 }
 
@@ -98,7 +109,21 @@ export async function importWithToken(ref: ExternalDocModel, token: string, deps
   }
 }
 
+/**
+ * Re-checks, before every import, that the link owner (connection ownerUid → users/{uid}) may still put files into
+ * the ref's folder: same mirror of the rules as at link time. Throws FolderNotAllowedError otherwise.
+ */
+async function assertFolderAllowed(ref: ExternalDocModel, deps: ImportDeps): Promise<void> {
+  const conn = await deps.readConnection(ref.connectionKey);
+  const user = conn?.ownerUid ? await deps.readUser(conn.ownerUid) : undefined;
+  const tenantId = user?.tenants[0] ?? '';
+  const allowed = !!user && ref.tenants.includes(tenantId) && user.personKey === ref.ownerPersonKey
+    && mayLinkInto(await deps.readFolder(ref.folderKey), { tenantId, personKey: user.personKey });
+  if (!allowed) throw new FolderNotAllowedError();
+}
+
 async function importSteps(ref: ExternalDocModel, token: string, deps: ImportDeps): Promise<ImportResult> {
+  await assertFolderAllowed(ref, deps);
   const nowMs = deps.now();
   const meta = await deps.drive.getFileMeta(token, ref.fileId);
   if (meta.trashed) throw new UpstreamGoneError('drive file trashed');
@@ -221,6 +246,13 @@ export const realImportDeps: ImportDeps = {
     const snap = await getFirestore().collection(ProviderTokenCollection).doc(key).get();
     return (snap.data() as ProviderTokenDoc | undefined)?.sealed;
   },
+  readUser: async (uid) => {
+    const d = (await getFirestore().collection(UserCollection).doc(uid).get()).data();
+    if (!d) return undefined;
+    const tenants = Array.isArray(d['tenants']) ? (d['tenants'] as unknown[]).filter((t): t is string => typeof t === 'string') : [];
+    return { tenants, personKey: typeof d['personKey'] === 'string' ? d['personKey'] : '' };
+  },
+  readFolder: (key) => readModel<FolderModel>(FolderCollection, key),
   readDocument: (key) => readModel<DocumentModel>(DocumentCollection, key),
   addFolder: async (key, folderKey) => {
     await getFirestore().collection(DocumentCollection).doc(key).update({ folderKeys: FieldValue.arrayUnion(folderKey), isArchived: false });

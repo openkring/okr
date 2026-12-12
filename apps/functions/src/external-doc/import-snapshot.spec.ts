@@ -3,9 +3,24 @@ import { DocumentModel } from '@okr/shared-models';
 import { zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
 import { ExportTooLargeError, TokenRevokedError, UpstreamGoneError } from './gdrive-client';
 import { EXTDOC_ERROR, importSnapshot } from './import-snapshot';
-import { fakeDeps, makeConnection, makeRef, meta, NOW, sha } from './external-doc.fakes';
+import { fakeDeps, makeConnection, makeFolder, makeRef, meta, NOW, sha } from './external-doc.fakes';
 
 describe('importSnapshot', () => {
+  it.each([
+    ['folder closed to members', { folders: [makeFolder({ membersMayUpload: false })] }],
+    ['folder made a learning room', { folders: [makeFolder({ learningRoom: true })] }],
+    ['folder archived', { folders: [makeFolder({ isArchived: true })] }],
+    ['folder gone', { folders: [] }],
+    ['owner left the tenant', { users: { uid1: { tenants: ['other'], personKey: 'person1' } } }],
+    ['owner user deleted', { users: {} }],
+  ])('%s: no Drive call, no upload, ref flagged notAllowed and auto-import off', async (_case, opts) => {
+    const f = fakeDeps(opts);
+    await expect(importSnapshot('ref1', f.deps)).rejects.toMatchObject({ name: 'FolderNotAllowedError' });
+    expect(f.drive.getFileMeta).not.toHaveBeenCalled();
+    expect(f.uploads).toEqual([]);
+    expect(f.refs.get('ref1')).toMatchObject({ lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '' });
+  });
+
   it('unchanged version: no fetch, no upload, pendingChangeAt cleared', async () => {
     const f = fakeDeps({ refs: [makeRef('ref1', { importedVersion: '7' })] });
     await expect(importSnapshot('ref1', f.deps)).resolves.toBe('unchanged');

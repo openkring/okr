@@ -4,7 +4,8 @@ import { zurichStoreDateTime } from '@okr/shared-util-core';
 import { TokenRevokedError, UpstreamGoneError } from './gdrive-client';
 import { channelToken } from './signing';
 import { gdriveWebhookAddress, runExternalDocSync } from './external-doc-sync';
-import { fakeDeps, makeConnection, makeRef, meta, NOW, SIGNING_KEY } from './external-doc.fakes';
+import { EXTDOC_ERROR } from './import-snapshot';
+import { fakeDeps, makeConnection, makeFolder, makeRef, meta, NOW, SIGNING_KEY } from './external-doc.fakes';
 
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -22,6 +23,24 @@ describe('gdriveWebhookAddress', () => {
 });
 
 describe('runExternalDocSync', () => {
+  it('folder rights revoked: no upload, the ref is flagged and skipped from then on; other refs still import', async () => {
+    const f = fakeDeps({
+      refs: [makeRef('ref1', { folderKey: 'closed' }), makeRef('ref2')],
+      folders: [makeFolder(), makeFolder({ okey: 'closed', membersMayUpload: false })],
+    });
+    await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 1, renewed: 0, failed: 1 });
+    expect(f.uploads).toHaveLength(1);
+    expect(f.refs.get('ref1')).toMatchObject({ lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '', importedVersion: '5' });
+    await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 0, renewed: 0, failed: 0 });
+  });
+
+  it('deletes expired pending grants; a failure there does not stop the run', async () => {
+    const f = fakeDeps();
+    vi.mocked(f.deps.deleteExpiredGrants).mockRejectedValueOnce(new Error('unavailable'));
+    await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 1, renewed: 0, failed: 0 });
+    expect(f.deps.deleteExpiredGrants).toHaveBeenCalledWith(NOW);
+  });
+
   it('imports a ref whose change has been quiet long enough', async () => {
     const f = fakeDeps();
     await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 1, renewed: 0, failed: 0 });

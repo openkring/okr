@@ -8,19 +8,19 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, type CallableRequest, type FunctionsErrorCode } from 'firebase-functions/v2/https';
 import {
-  AppConfigCollection, ExternalDocCollection, ExternalDocModel, FolderCollection, ProviderTokenCollection,
-  type FolderModel, type ProviderConnectionModel, type UserModel,
+  AppConfigCollection, ExternalDocCollection, ExternalDocModel, ProviderConnectionCollection, ProviderConnectionModel,
+  ProviderTokenCollection, type ProviderTokenDoc,
 } from '@okr/shared-models';
-import { publicAppOrigin } from '@okr/shared-util-core';
+import { publicAppOrigin, zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
-import { mayUploadIntoFolder } from '@okr/content-document-util';
 import { makeOpRouter, type OpHandler } from '../_router';
 import { isImpersonated } from '../_shared/impersonation';
 import * as gdrive from './gdrive-client';
 import { ExportTooLargeError, TokenRevokedError, UpstreamGoneError } from './gdrive-client';
-import { exportPlan, returnOrigin, UnsupportedFileError } from './external-doc.decide';
+import { exportPlan, FolderNotAllowedError, mayLinkInto, returnOrigin, UnsupportedFileError } from './external-doc.decide';
 import { openWatch, realSyncDeps, type SyncDeps } from './external-doc-sync';
-import { oauthRedirectUri, readCallerUser, type CallerUser } from './external-doc-oauth';
+import { oauthRedirectUri } from './external-doc-oauth';
+import { isGrantCode, pendingGrantId, type PendingGrantDoc } from './pending-grant';
 import { accessTokenFor, EXTDOC_ERROR, importSnapshot, importWithToken, recordRefFailure, type ImportResult } from './import-snapshot';
 import { EXTDOC_SECRETS } from './secrets';
 import { signState } from './signing';
@@ -40,6 +40,8 @@ export const EXTDOC_CALL_ERROR = {
   invalid: '@content.externalDoc.error.invalid',
   duplicate: '@content.externalDoc.error.duplicate',
   gone: '@content.externalDoc.error.gone',
+  /** the grant code is unknown, used, expired or belongs to someone else */
+  grantInvalid: '@content.externalDoc.error.grantInvalid',
 } as const;
 
 export interface Caller {
@@ -49,8 +51,6 @@ export interface Caller {
 }
 
 export interface CallableDeps extends SyncDeps {
-  readUser(uid: string): Promise<CallerUser | undefined>;
-  readFolder(folderKey: string): Promise<FolderModel | undefined>;
   readAppDomain(tenantId: string): Promise<string>;
   isEmulator(): boolean;
   redirectUri(): string;
@@ -61,6 +61,10 @@ export interface CallableDeps extends SyncDeps {
   listRefsOfConnection(connectionKey: string): Promise<ExternalDocModel[]>;
   deleteSealedToken(connectionKey: string): Promise<void>;
   revokeToken(token: string): Promise<void>;
+  /** Reads AND deletes a pending grant in one transaction (one-time use); undefined when there is none. */
+  takePendingGrant(id: string): Promise<PendingGrantDoc | undefined>;
+  /** Writes the sealed token first, then the connection: an active connection always has its token. */
+  saveConnection(conn: ProviderConnectionModel, sealed: string): Promise<void>;
 }
 
 const refuse = (code: FunctionsErrorCode, message: string): never => {
@@ -76,6 +80,7 @@ export function toHttpsError(err: unknown, context: Record<string, string>): Htt
   if (err instanceof UpstreamGoneError) return new HttpsError('not-found', EXTDOC_CALL_ERROR.gone);
   if (err instanceof ExportTooLargeError) return new HttpsError('failed-precondition', EXTDOC_ERROR.tooLarge);
   if (err instanceof UnsupportedFileError) return new HttpsError('failed-precondition', EXTDOC_ERROR.unsupported);
+  if (err instanceof FolderNotAllowedError) return new HttpsError('permission-denied', EXTDOC_CALL_ERROR.notAllowed);
   logger.error(`${CF_NAME}: failed`, { ...context, error: errName(err) });
   return new HttpsError('internal', EXTDOC_ERROR.failed);
 }
@@ -99,14 +104,6 @@ export function allowedReturnOrigins(appDomain: string, tenantId: string, emulat
   const origins = [publicAppOrigin(appDomain, tenantId), publicAppOrigin('', tenantId)];
   if (emulator) origins.push(DEV_ORIGIN);
   return [...new Set(origins)];
-}
-
-/** Server mirror of the rules' mayUploadInto: the folder belongs to the caller's tenant (or system) and admits them. */
-export function mayLinkInto(folder: FolderModel | undefined, caller: Caller): boolean {
-  if (!folder || folder.isArchived) return false;
-  const tenants = folder.tenants ?? [];
-  if (!tenants.includes(caller.tenantId) && !tenants.includes('system')) return false;
-  return mayUploadIntoFolder(folder, { personKey: caller.personKey } as UserModel);
 }
 
 /** A link's okey from its connection and Drive file: one live link per pair. Hashed, so no file id is in a key or log. */
@@ -183,6 +180,40 @@ export async function connectStart(caller: Caller, data: Data, deps: CallableDep
     signingKey,
   );
   return { url: gdrive.buildAuthorizeUrl(clientId, deps.redirectUri(), state) };
+}
+
+/**
+ * Activates the grant the OAuth callback parked, for the signed-in user who started the flow only. A grant of
+ * someone else (a forwarded consent link) is revoked at Google and dropped; every grant code works once.
+ */
+export async function connectFinish(caller: Caller, data: Data, deps: CallableDeps): Promise<{ connectionKey: string }> {
+  const code = data['grant'];
+  if (!isGrantCode(code)) return refuse('invalid-argument', EXTDOC_CALL_ERROR.invalid);
+  const grant = await deps.takePendingGrant(pendingGrantId(code));
+  if (!grant) return refuse('permission-denied', EXTDOC_CALL_ERROR.grantInvalid);
+  if (grant.expiresAt < deps.now()) return refuse('permission-denied', EXTDOC_CALL_ERROR.grantInvalid);
+  if (grant.uid !== caller.uid || grant.tenantId !== caller.tenantId) {
+    logger.warn(`${CF_NAME}: grant of another user refused`, { uid: caller.uid, connectionKey: grant.connectionKey });
+    try {
+      await deps.revokeToken(openToken(grant.sealed, deps.secrets().tokenKey, grant.connectionKey));
+    } catch (err) {
+      logger.warn(`${CF_NAME}: foreign grant not revoked`, { connectionKey: grant.connectionKey, error: errName(err) });
+    }
+    return refuse('permission-denied', EXTDOC_CALL_ERROR.grantInvalid);
+  }
+  const conn = new ProviderConnectionModel(caller.tenantId);
+  Object.assign(conn, {
+    okey: grant.connectionKey,
+    ownerPersonKey: caller.personKey,
+    ownerUid: caller.uid,
+    accountEmail: grant.email,
+    scopes: grant.scopes,
+    status: 'active',
+    connectedAt: zurichStoreDateTime(new Date(deps.now())),
+    lastError: '',
+  });
+  await deps.saveConnection(conn, grant.sealed);
+  return { connectionKey: conn.okey };
 }
 
 export async function pickerToken(caller: Caller, data: Data, deps: CallableDeps): Promise<{ accessToken: string; expiresInSec: number }> {
@@ -320,6 +351,7 @@ export function makeExternalDocOps(deps: CallableDeps): Record<string, OpHandler
   };
   return {
     connectStart: wrap('connectStart', connectStart),
+    connectFinish: wrap('connectFinish', connectFinish),
     pickerToken: wrap('pickerToken', pickerToken),
     link: wrap('link', link),
     importNow: wrap('importNow', importNow),
@@ -337,11 +369,6 @@ const plain = (ref: ExternalDocModel): Record<string, unknown> => {
 
 export const realCallableDeps: CallableDeps = {
   ...realSyncDeps,
-  readUser: readCallerUser,
-  readFolder: async (key) => {
-    const snap = await getFirestore().collection(FolderCollection).doc(key).get();
-    return snap.exists ? ({ ...snap.data(), okey: snap.id } as FolderModel) : undefined;
-  },
   readAppDomain: async (tenantId) => {
     const d = (await getFirestore().collection(AppConfigCollection).doc(tenantId).get()).data();
     return typeof d?.['appDomain'] === 'string' ? d['appDomain'] : '';
@@ -365,6 +392,23 @@ export const realCallableDeps: CallableDeps = {
   },
   deleteSealedToken: async (key) => { await getFirestore().collection(ProviderTokenCollection).doc(key).delete(); },
   revokeToken: (token) => gdrive.revokeToken(token),
+  takePendingGrant: (id) => {
+    const db = getFirestore();
+    const doc = db.collection(ProviderTokenCollection).doc(id);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(doc);
+      if (!snap.exists) return undefined;
+      tx.delete(doc);
+      return snap.data() as PendingGrantDoc;
+    });
+  },
+  saveConnection: async (conn, sealed) => {
+    const db = getFirestore();
+    const tokenDoc: ProviderTokenDoc = { sealed };
+    await db.collection(ProviderTokenCollection).doc(conn.okey).set(tokenDoc);
+    const { okey, ...data } = conn;
+    await db.collection(ProviderConnectionCollection).doc(okey).set({ ...data });
+  },
 };
 
 export const EXTERNAL_DOC_OPTIONS = {
