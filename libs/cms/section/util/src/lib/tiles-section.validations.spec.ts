@@ -57,6 +57,10 @@ describe('tilesSectionValidations groups source', () => {
     expect(tilesSectionValidations(base({ source: 'groups', items: [{ tone: 'primary' }] })).hasErrors()).toBe(false);
   });
 
+  it("accepts source 'folders'", () => {
+    expect(tilesSectionValidations(base({ source: 'folders', items: [] })).hasErrors()).toBe(false);
+  });
+
   it('flags an unknown source or layout and a bad tile colour', () => {
     const result = tilesSectionValidations(base({ source: 'x', layout: 'y', variant: 'card', items: [{ title: 'A', tone: 'primary', color: 'red' }] }));
     expect(result.hasErrors('tiles.source')).toBe(true);

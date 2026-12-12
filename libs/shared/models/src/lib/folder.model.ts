@@ -29,6 +29,8 @@ export class FolderModel implements OkrModel, NamedModel, SearchableModel, Tagge
   // the upload path's own folder; signVideoUrls also walks `parents`, so a sub-folder a member adds
   // inherits it. Empty = no room audience (tenant-wide, like any album). Written by Cloud Functions.
   public matrixRoomId = '';
+  // Display order among sibling folders (e.g. album tiles of a website): smaller first; absent = alphabetical, after the numbered ones.
+  public sortOrder?: number;
   public tags = DEFAULT_TAGS;
   public tenants: string[] = DEFAULT_TENANTS;
   public isArchived = false;

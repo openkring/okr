@@ -2512,6 +2512,7 @@
     "source_label": "Mosaicos de",
     "source_inline": "introducidos a mano",
     "source_groups": "los grupos",
+    "source_folders": "las carpetas de álbum",
     "source_helper": "«los grupos»: una tarjeta por cada grupo cuya página de contenido está en la web, con el logo, el nombre, el subtítulo y el color del grupo.",
     "layout_label": "Disposición",
     "layout_grid": "cuadrícula",

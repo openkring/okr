@@ -195,7 +195,7 @@ export type TileVariant = (typeof TILE_VARIANTS)[number];
 export const TILE_TONES = ['primary', 'secondary'] as const;
 export type TileTone = (typeof TILE_TONES)[number];
 /** Where the tiles come from: typed into the section, or built from the tenant's public groups. */
-export const TILE_SOURCES = ['inline', 'groups'] as const;
+export const TILE_SOURCES = ['inline', 'groups', 'folders'] as const;
 export type TileSource = (typeof TILE_SOURCES)[number];
 /**
  * 'grid' = cards in columns; 'list' = one row per tile, picture left and text right;
@@ -254,6 +254,8 @@ export interface TilesConfig {
    * Absent = 'inline' (the items above). 'groups' builds one image tile per group whose content
    * page is on the website (`<groupKey>_content`, `showOnWebsite`): the group avatar as picture,
    * name, `subTitle`, `color`, linked to the content page; `items` is then ignored.
+   * 'folders' builds one image tile per album folder (FolderModel, ordered by `sortOrder`, then alphabetically):
+   * the folder cover as picture, the folder name as title, linked to the album; `items` is then ignored.
    */
   source?: TileSource;
   /** Absent = 'grid'. */

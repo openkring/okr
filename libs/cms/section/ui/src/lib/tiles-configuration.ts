@@ -49,7 +49,7 @@ import { TileEditModal } from './tile-edit.modal';
                           [value]="config().source ?? 'inline'" [disabled]="readOnly()"
                           (ionChange)="patch({ source: $event.detail.value })">
                 @for (v of sources; track v) {
-                  <ion-select-option [value]="v">{{ v === 'groups' ? i18n().tiles_source_groups() : i18n().tiles_source_inline() }}</ion-select-option>
+                  <ion-select-option [value]="v">{{ v === 'groups' ? i18n().tiles_source_groups() : v === 'folders' ? i18n().tiles_source_folders() : i18n().tiles_source_inline() }}</ion-select-option>
                 }
               </ion-select>
               <ion-note>{{ i18n().tiles_source_helper() }}</ion-note>

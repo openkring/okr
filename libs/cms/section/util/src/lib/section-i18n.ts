@@ -1009,6 +1009,7 @@ export const SECTION_I18N_KEYS = {
   tiles_source_label: PFX + 'tiles.source_label',
   tiles_source_inline: PFX + 'tiles.source_inline',
   tiles_source_groups: PFX + 'tiles.source_groups',
+  tiles_source_folders: PFX + 'tiles.source_folders',
   tiles_source_helper: PFX + 'tiles.source_helper',
   tiles_layout_label: PFX + 'tiles.layout_label',
   tiles_layout_grid: PFX + 'tiles.layout_grid',
