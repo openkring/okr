@@ -61,6 +61,7 @@ export function loadRender() {
 let peopleLib;
 let contactLib;
 let locationLib;
+let folderLib;
 /**
  * apps/functions/src/website/group-people.ts (loadSectionPeople), bundled in memory like loadRender, so
  * the local render resolves group / role people sections exactly as publishWebsite does (spec 1.153
@@ -92,6 +93,17 @@ function loadLocationLib() {
   if (locationLib) return locationLib;
   locationLib = bundleFunctionsModule('apps/functions/src/website/location-content.ts');
   return locationLib;
+}
+
+/**
+ * apps/functions/src/website/folder-galleries-loader.ts (loadFolderRows), bundled in memory like
+ * loadPeopleLib, so the local render reads the album rows of manifest.folderGalleries exactly as
+ * publishWebsite does (spec bka-website-cms §5.1).
+ */
+function loadFolderLib() {
+  if (folderLib) return folderLib;
+  folderLib = bundleFunctionsModule('apps/functions/src/website/folder-galleries-loader.ts');
+  return folderLib;
 }
 
 /** A Cloud Functions module (path relative to the repo root), bundled in memory to CommonJS and evaluated. */
@@ -145,9 +157,12 @@ export function loadLocalTemplates(tenant) {
 }
 
 /** Renders a site; the sanitizer is injected here. */
-export function render({ site, pages, sections, people, groups, contacts, locations, templates }) {
+export function render({ site, pages, sections, people, groups, contacts, locations, folders, templates }) {
   const lib = loadRender();
-  return lib.renderSite({ site, pages, sections, people, groups, contacts, locations, templates, imageUrl: lib.toImgixUrl, sanitize: getSanitizer() });
+  return lib.renderSite({
+    site, pages, sections, people, groups, contacts, locations, templates, imageUrl: lib.toImgixUrl, sanitize: getSanitizer(),
+    ...(folders ? { folders } : {}),
+  });
 }
 
 /** The seed of a tenant as a render input, or of `seedFile`; undefined without apps/<tenant>-website/content/seed.json. */
@@ -194,9 +209,10 @@ function collectPageKeys(nodes, out = []) {
 /**
  * Mirrors apps/functions/src/website/publish-website.ts loadSiteContent: the pages of the tree plus the
  * home page (owned by one of the site's tenants), their sections, the accordion items, then the people
- * of the group / role people sections and the org / person data of the contact sections.
+ * of the group / role people sections and the org / person data of the contact sections; with
+ * `manifest.folderGalleries` also the album rows (folders, docs) of the site's tenants.
  */
-export async function loadLiveContent(firestore, site) {
+export async function loadLiveContent(firestore, site, manifest) {
   const { publishedPageSections, locationKeysOf } = loadRender();
   const tenants = site.tenants ?? [];
   const candidates = (raw) => [raw, ...tenants.map((t) => raw.replace('@TID@', t))];
@@ -246,7 +262,8 @@ export async function loadLiveContent(firestore, site) {
   const groups = needsGroups
     ? await loadPeopleLib().loadPublicGroups(firestore, loadRender().groupPagesInTree(site.nav ?? []).map((g) => g.key), tenants)
     : undefined;
-  return { pages, sections, people, groups, contacts, locations };
+  if (!manifest?.folderGalleries) return { pages, sections, people, groups, contacts, locations };
+  return { pages, sections, people, groups, contacts, locations, folders: await loadFolderLib().loadFolderRows(firestore, tenants) };
 }
 
 /**
@@ -266,6 +283,6 @@ export async function loadLiveSource(tenant) {
     site = { ...JSON.parse(readFileSync(fixture, 'utf8')), okey: manifest.siteId };
     synthetic = true;
   }
-  const { pages, sections, people, groups, contacts, locations } = await loadLiveContent(firestore, site);
-  return { site, pages, sections, people, groups, contacts, locations, origin: synthetic ? 'live content + SYNTHETIC site (websites/' + manifest.siteId + ' is missing; fixture used)' : 'live', synthetic };
+  const { pages, sections, people, groups, contacts, locations, folders } = await loadLiveContent(firestore, site, manifest);
+  return { site, pages, sections, people, groups, contacts, locations, folders, origin: synthetic ? 'live content + SYNTHETIC site (websites/' + manifest.siteId + ' is missing; fixture used)' : 'live', synthetic };
 }

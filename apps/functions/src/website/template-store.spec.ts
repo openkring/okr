@@ -75,6 +75,7 @@ describe('loadTemplates', () => {
     ['legacyRedirects malformed', { siteId: 'scs', version: 'v1', sectionTypes: [], fixedPages: [], legacyRedirects: [{ from: 'a' }] }],
     ['homeLayout not a pages/<name> path', { siteId: 'scs', version: 'v1', sectionTypes: [], fixedPages: [], homeLayout: 'layout' }],
     ['homeLayout not a string', { siteId: 'scs', version: 'v1', sectionTypes: [], fixedPages: [], homeLayout: 1 }],
+    ['folderGalleries with a bad path', { siteId: 'scs', version: 'v1', sectionTypes: [], fixedPages: [], folderGalleries: { root: 'r', themePath: 'Thema', themePage: 'pages/thema', galleryPath: 'galerie', galleryPage: 'pages/galerie' } }],
     ['a JSON array', []],
   ])('fails with a templateMissing problem for an invalid manifest (%s)', async (_label, manifest) => {
     seed({ 'website.json': JSON.stringify(manifest), 'layout.hbs': 'L' });

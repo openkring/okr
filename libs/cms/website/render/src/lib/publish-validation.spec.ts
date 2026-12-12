@@ -1,6 +1,6 @@
 import type { PageModel, WebsiteModel, WebsiteNode } from '@okr/shared-models';
 
-import { isPublicRole, isServableSection, validateForPublish, type TemplateManifest } from './publish-validation';
+import { folderGalleriesManifestError, isPublicRole, isServableSection, validateForPublish, type TemplateManifest } from './publish-validation';
 import type { SectionDoc } from './section-mapper';
 
 const manifest: TemplateManifest = { siteId: 's', version: '1', sectionTypes: ['article', 'hero'], fixedPages: [] };
@@ -105,6 +105,36 @@ describe('validateForPublish', () => {
   it('flags a missing domain', () => {
     const s = { ...site([page('a', 'a')]), domain: ' ' } as WebsiteModel;
     expect(validateForPublish(s, new Map([['p-a', pg()]]), new Map(), manifest)).toEqual([{ code: 'domainMissing' }]);
+  });
+});
+
+describe('folderGalleries manifest block (bka-website-cms §5.1)', () => {
+  const good = { root: 'bka-album', themePath: 'thema', themePage: 'pages/thema', galleryPath: 'galerie', galleryPage: 'pages/galerie' };
+
+  it('accepts a valid block and an absent one', () => {
+    expect(folderGalleriesManifestError(good)).toBeUndefined();
+    expect(folderGalleriesManifestError(undefined)).toBeUndefined();
+    const pages = new Map([['p-a', pg()]]);
+    expect(validateForPublish(site([page('a', 'a')]), pages, new Map(), { ...manifest, folderGalleries: good })).toEqual([]);
+  });
+
+  it.each([
+    ['not an object', 'thema'],
+    ['root missing', { ...good, root: '' }],
+    ['root with a slash', { ...good, root: 'a/b' }],
+    ['themePath upper case', { ...good, themePath: 'Thema' }],
+    ['galleryPath with a slash', { ...good, galleryPath: 'galerie/x' }],
+    ['galleryPath missing', { ...good, galleryPath: undefined }],
+    ['themePage not pages/<name>', { ...good, themePage: 'thema' }],
+    ['galleryPage nested', { ...good, galleryPage: 'pages/a/b' }],
+    ['themePath equals galleryPath', { ...good, galleryPath: 'thema' }],
+  ])('rejects a folderGalleries block with a bad path or page (%s)', (_label, block) => {
+    expect(folderGalleriesManifestError(block)).toMatch(/folderGalleries/);
+    const pages = new Map([['p-a', pg()]]);
+    const m = { ...manifest, folderGalleries: block } as unknown as TemplateManifest;
+    expect(validateForPublish(site([page('a', 'a')]), pages, new Map(), m)).toContainEqual(
+      expect.objectContaining({ code: 'templateMissing', detail: expect.stringContaining('folderGalleries') }),
+    );
   });
 });
 

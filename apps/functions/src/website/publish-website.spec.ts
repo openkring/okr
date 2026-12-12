@@ -92,6 +92,32 @@ describe('runPublish', () => {
     expect(d['closeLock']).toHaveBeenCalledWith('scs', 'lock1', 'refused', expect.anything());
   });
 
+  it('runPublish refuses with templateMissing before loading content when templates are missing', async () => {
+    d['loadTemplates'].mockRejectedValueOnce(new TemplateMissingError('websites/scs/templates/v1/website.json not found'));
+    const result = await runPublish(d, REQ);
+    expect(result.problems).toEqual([{ code: 'templateMissing', detail: 'websites/scs/templates/v1/website.json not found' }]);
+    expect(d['loadContent']).not.toHaveBeenCalled();
+    expect(d['closeLock']).toHaveBeenCalledWith('scs', 'lock1', 'refused', expect.anything());
+  });
+
+  it('hands the manifest to loadContent and the loaded folders to renderSite', async () => {
+    const folderGalleries = { root: 'bka-album', themePath: 'thema', themePage: 'pages/thema', galleryPath: 'galerie', galleryPage: 'pages/galerie' };
+    const templates = { ...TEMPLATES, manifest: { ...TEMPLATES.manifest, folderGalleries } };
+    d['loadTemplates'].mockResolvedValueOnce(templates);
+    const folders = { folders: [], docs: [] };
+    d['loadContent'].mockResolvedValueOnce({ pages: new Map(), sections: new Map(), folders });
+    await runPublish(d, { ...REQ, dryRun: true });
+    expect(d['loadContent']).toHaveBeenCalledWith(SITE, templates.manifest);
+    expect((d['renderSite'].mock.calls[0][0] as RenderInput).folders).toBe(folders);
+  });
+
+  it('logs a template store failure as the stage "templates"', async () => {
+    d['loadTemplates'].mockRejectedValueOnce(new Error('storage down'));
+    await runPublish(d, REQ).catch(() => undefined);
+    expect(d['loadContent']).not.toHaveBeenCalled();
+    expect(d['closeLock']).toHaveBeenCalledWith('scs', 'lock1', 'failed', { detail: 'templates', durationMs: expect.any(Number) });
+  });
+
   it('renders on a dry run but calls no Hosting API and closes the lock dryRun', async () => {
     const result = await runPublish(d, { ...REQ, dryRun: true });
     expect(result).toMatchObject({ files: 3, pages: 2, problems: [] });
@@ -115,8 +141,8 @@ describe('runPublish', () => {
     expect(result).toEqual({ version: 'sites/scs-website-54aef/versions/new', files: 3, pages: 2, durationMs: 3500, problems: [] });
     expect(d['calls']).toEqual([
       'acquireLock',
-      'loadContent',
       'loadTemplates',
+      'loadContent',
       'getSanitizer',
       'renderSite',
       'getLiveVersion',
@@ -293,6 +319,50 @@ describe('loadSiteContent', () => {
     expect(reads.flat()).toEqual(expect.arrayContaining(['responsibilities/praesident', 'responsibilities/kassier', 'persons/p1']));
     expect(people?.get('responsibility.praesident,kassier')).toEqual([{ key: 'p1', firstName: 'Anna', lastName: 'Muster', label: 'Präsident', showImage: true }]);
     expect(people?.get('responsibility.kassier')).toEqual([]);
+  });
+});
+
+describe('loadSiteContent folder galleries (bka-website-cms §5.1)', () => {
+  const pub = { tenants: ['bka'], state: 'published', roleNeeded: 'public' };
+  const site = { ...SITE, okey: 'bka', tenants: ['bka'], nav: [], homePageKey: 'home' } as unknown as WebsiteModel;
+  const folderGalleries = { root: 'bka-album', themePath: 'thema', themePage: 'pages/thema', galleryPath: 'galerie', galleryPage: 'pages/galerie' };
+  function db() {
+    const queried: string[] = [];
+    const data: Record<string, Record<string, unknown>> = { 'pages/home': { tenants: ['bka'], sections: ['a'] }, 'sections/a': { ...pub, type: 'article' } };
+    const firestore = {
+      collection: (c: string) => ({
+        doc: (id: string) => ({ path: `${c}/${id}`, id }),
+        where: (f: string, op: string, v: unknown) => ({
+          select: () => ({
+            get: async () => {
+              queried.push(`${c} ${f} ${op} ${String(v)}`);
+              return { docs: c === 'folders' ? [{ id: 'usa', data: () => ({ name: 'usa', parents: ['bka-album'] }) }] : [] };
+            },
+          }),
+        }),
+      }),
+      getAll: async (...refs: { path: string; id: string }[]) => refs.map((r) => ({ id: r.id, data: () => data[r.path] })),
+    } as unknown as Firestore;
+    return { firestore, queried };
+  }
+
+  it('reads nothing when the manifest has no folderGalleries', async () => {
+    const { firestore, queried } = db();
+    const content = await loadSiteContent(firestore, site, { siteId: 'bka', version: 'v1', sectionTypes: [], fixedPages: [] });
+    expect(queried).toEqual([]);
+    expect(content.folders).toBeUndefined();
+    expect('folders' in content).toBe(false);
+    const legacy = await loadSiteContent(firestore, site);
+    expect(queried).toEqual([]);
+    expect('folders' in legacy).toBe(false);
+  });
+
+  it('loads the tenant folders and docs when the manifest has folderGalleries', async () => {
+    const { firestore, queried } = db();
+    const { folders } = await loadSiteContent(firestore, site, { siteId: 'bka', version: 'v1', sectionTypes: [], fixedPages: [], folderGalleries });
+    expect(queried).toEqual(['folders tenants array-contains-any bka', 'docs tenants array-contains-any bka']);
+    expect(folders?.folders.map((f) => f.okey)).toEqual(['usa']);
+    expect(folders?.docs).toEqual([]);
   });
 });
 

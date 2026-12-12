@@ -67,6 +67,7 @@ import { groupPagesInTree, hiddenOnlyPageKeys } from './website-tree-read.util';
 import type { PublicPerson } from './group-people';
 import type { PublicContact } from './contact-source';
 import type { PublicLocation } from './location-source';
+import type { DocRow, FolderRow } from './folder-galleries';
 import { groupTileItems, safeHexColor, type PublicGroup } from './group-tiles';
 
 export interface TemplateSet {
@@ -100,6 +101,8 @@ export interface RenderInput {
   contacts?: ReadonlyMap<string, PublicContact>;
   /** location key → name and position for zoom heroes and maps (spec 1.216 §4.3); a missing key falls back to the section's snapshot */
   locations?: ReadonlyMap<string, PublicLocation>;
+  /** the album rows of manifest.folderGalleries (spec bka-website-cms §5.1); loaded only when the manifest has the block */
+  folders?: { folders: FolderRow[]; docs: DocRow[] };
 }
 
 export interface RenderedFile {

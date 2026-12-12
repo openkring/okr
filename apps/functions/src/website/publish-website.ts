@@ -1,6 +1,7 @@
 // publishWebsite (design §7.2, §8, §11): renders a tenant's public website from Firestore with its
 // Handlebars templates and releases it to the site's Firebase Hosting target, all or nothing.
-//   auth → lock → load pages + sections → templates → render (validates) → [dry run / problems: stop]
+//   auth → lock → templates → load pages + sections (+ album rows when the manifest has folderGalleries)
+//   → render (validates) → [dry run / problems: stop]
 //   → live version → clone its static assets → upload the rendered files → finalize + release
 //   → lastPublished* on the site → close the lock.
 // The orchestration (runPublish) takes its collaborators as arguments so it is unit-tested without
@@ -16,6 +17,8 @@ import {
   renderSite,
   toImgixUrl,
   type PublicGroup,
+  type DocRow,
+  type FolderRow,
   type PublicContact,
   type PublicLocation,
   type PublicPerson,
@@ -24,6 +27,7 @@ import {
   type RenderResult,
   type SanitizeFn,
   type SectionDoc,
+  type TemplateManifest,
   type TemplateSet,
 } from '@okr/cms-website-render';
 import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
@@ -31,6 +35,7 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 import { getHtmlSanitizer } from '../publicApi/sanitize';
 import { loadSectionContacts } from './contact-content';
 import { loadSectionLocations } from './location-content';
+import { loadFolderRows } from './folder-galleries-loader';
 import { loadPublicGroups, loadSectionPeople, resolveSectionImageRefs } from './group-people';
 import { cloneStaticAssets, finalizeAndRelease, getLiveVersion, uploadFiles } from './hosting-client';
 import { acquireLock, closeLock, type PublishLock, type PublishState } from './publish-lock';
@@ -79,6 +84,8 @@ export interface SiteContent {
   contacts?: Map<string, PublicContact>;
   /** location key → name and position for zoom heroes and maps (spec 1.216) */
   locations?: Map<string, PublicLocation>;
+  /** the album rows of manifest.folderGalleries (spec bka-website-cms §5.1); absent when the manifest has no such block */
+  folders?: { folders: FolderRow[]; docs: DocRow[] };
 }
 
 export type SitePublishedFields = Partial<Pick<WebsiteModel, 'lastPublishedAt' | 'lastPublishedBy' | 'lastPublishedVersion'>>;
@@ -86,7 +93,8 @@ export type SitePublishedFields = Partial<Pick<WebsiteModel, 'lastPublishedAt' |
 export interface PublishDeps {
   acquireLock(siteId: string, personKey: string, tenants: string[]): Promise<PublishLock | undefined>;
   closeLock(siteId: string, lockId: string, state: Exclude<PublishState, 'running'>, fields: Record<string, unknown>): Promise<void>;
-  loadContent(site: WebsiteModel): Promise<SiteContent>;
+  /** `manifest`: of the templates loaded before, so content the templates ask for (folderGalleries) is read */
+  loadContent(site: WebsiteModel, manifest?: TemplateManifest): Promise<SiteContent>;
   loadTemplates(siteId: string, version: string): Promise<TemplateSet>;
   getSanitizer(): Promise<SanitizeFn>;
   renderSite(input: RenderInput): RenderResult;
@@ -153,7 +161,8 @@ export async function runPublish(deps: PublishDeps, req: PublishRequest): Promis
       logger.error(`publishWebsite: ${siteId} refused, hostingSite ${JSON.stringify(site.hostingSite)} is not a website Hosting site`);
       return await refuse([{ code: 'hostingSiteInvalid' }]);
     }
-    const { pages: pageMap, sections, people, groups, contacts, locations } = await deps.loadContent(site);
+    // templates first: the manifest says which content to read (folderGalleries), and a missing set refuses
+    // before any content read
     stage = 'templates';
     let templates: TemplateSet;
     try {
@@ -162,9 +171,14 @@ export async function runPublish(deps: PublishDeps, req: PublishRequest): Promis
       if (e instanceof TemplateMissingError) return await refuse([e.problem]);
       throw e;
     }
+    stage = 'load';
+    const { pages: pageMap, sections, people, groups, contacts, locations, folders } = await deps.loadContent(site, templates.manifest);
     stage = 'render';
     const sanitize = await deps.getSanitizer();
-    const rendered = deps.renderSite({ site, pages: pageMap, sections, templates, imageUrl: toImgixUrl, sanitize, people, groups, contacts, locations });
+    const rendered = deps.renderSite({
+      site, pages: pageMap, sections, templates, imageUrl: toImgixUrl, sanitize, people, groups, contacts, locations,
+      ...(folders ? { folders } : {}),
+    });
     if (rendered.problems.length > 0) return await refuse(rendered.problems);
     const files = rendered.files.length;
 
@@ -224,10 +238,11 @@ function sectionCandidates(raw: string, tenants: string[]): string[] {
  * The pages of the tree (any node, archived ones included, so validation sees them) plus the home page,
  * owned by one of the site's tenants (a foreign page reads as missing); the sections they list and the
  * accordion items of those sections, and the public persons their people sections show (group members,
- * role holders).
+ * role holders). With `manifest.folderGalleries`, also the folders and docs of the site's tenants
+ * (loadFolderRows); without it nothing more is read and `folders` is absent.
  * Batched getAll reads, as publicApi's page route.
  */
-export async function loadSiteContent(db: Firestore, site: WebsiteModel): Promise<SiteContent> {
+export async function loadSiteContent(db: Firestore, site: WebsiteModel, manifest?: TemplateManifest): Promise<SiteContent> {
   const tenants = site.tenants ?? [];
   const pageKeys = [...collectPageKeys([...(site.nav ?? []), ...(site.footer ?? [])]), site.homePageKey];
   const pages = new Map<string, PageModel>();
@@ -285,7 +300,8 @@ export async function loadSiteContent(db: Firestore, site: WebsiteModel): Promis
   const contacts = await loadSectionContacts(db, contactSections, tenants);
   const locations = await loadSectionLocations(db, locationSections, tenants);
   const groups = needsGroups ? await loadPublicGroups(db, groupPagesInTree(site.nav ?? [], true).map((g) => g.key), tenants) : undefined;
-  return { pages, sections, people, groups, contacts, locations };
+  if (!manifest?.folderGalleries) return { pages, sections, people, groups, contacts, locations };
+  return { pages, sections, people, groups, contacts, locations, folders: await loadFolderRows(db, tenants) };
 }
 
 
@@ -330,7 +346,7 @@ function realDeps(db: Firestore): PublishDeps {
   return {
     acquireLock: (siteId, personKey, tenants) => acquireLock(db, siteId, personKey, tenants),
     closeLock: (siteId, lockId, state, fields) => closeLock(db, siteId, lockId, state, fields),
-    loadContent: (site) => loadSiteContent(db, site),
+    loadContent: (site, manifest) => loadSiteContent(db, site, manifest),
     loadTemplates,
     getSanitizer: getHtmlSanitizer,
     renderSite,

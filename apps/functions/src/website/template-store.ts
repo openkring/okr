@@ -4,7 +4,7 @@
 // (sections/home/<type>.hbs = the homepage look of a type, keyed 'home/<type>'; see manifest.homeLayout)
 // Written only by scripts/website-templates-upload.mjs (storage.rules deny every client).
 import { getStorage } from 'firebase-admin/storage';
-import type { PublishProblem, TemplateManifest, TemplateSet } from '@okr/cms-website-render';
+import { folderGalleriesManifestError, type PublishProblem, type TemplateManifest, type TemplateSet } from '@okr/cms-website-render';
 
 /** `website.json` or `layout.hbs` is missing or unreadable: the caller reports `problem` as templateMissing. */
 export class TemplateMissingError extends Error {
@@ -58,7 +58,7 @@ function manifestError(m: unknown, siteId: string): string | undefined {
   if (homeLayout !== undefined && (typeof homeLayout !== 'string' || !/^pages\/[\w-]+$/.test(homeLayout))) {
     return 'manifest homeLayout must be "pages/<name>"';
   }
-  return undefined;
+  return folderGalleriesManifestError(o['folderGalleries']);
 }
 
 export async function loadTemplates(siteId: string, version: string): Promise<TemplateSet> {

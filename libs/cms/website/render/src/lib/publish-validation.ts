@@ -6,9 +6,12 @@ import { pageKeysInTree, siteWarnings, type WebsiteWarningCode } from './website
 /**
  * `alreadyRunning`: another publish of the site holds the lock (younger than 5 min).
  * `hostingSiteInvalid`: `hostingSite` is not one of our website Hosting sites (`<x>-website-<id>`).
+ * `folderSlugInvalid` / `folderSlugClash`: a folder of the album tree (manifest.folderGalleries) has a name
+ * that is no slug, or shares its slug with another gallery / theme (spec bka-website-cms §5.1); `detail` names it.
  */
 export type PublishProblemCode =
-  | WebsiteWarningCode | 'templateMissing' | 'noBaseRelease' | 'renderFailed' | 'domainMissing' | 'alreadyRunning' | 'hostingSiteInvalid';
+  | WebsiteWarningCode | 'templateMissing' | 'noBaseRelease' | 'renderFailed' | 'domainMissing' | 'alreadyRunning' | 'hostingSiteInvalid'
+  | 'folderSlugInvalid' | 'folderSlugClash';
 
 export interface PublishProblem {
   code: PublishProblemCode;
@@ -56,6 +59,45 @@ export interface TemplateManifest {
    * else by its generic template. Unset: the home page renders like every other page.
    */
   homeLayout?: string;
+  /**
+   * Folder galleries (spec bka-website-cms §5.1): `root` is the okey of the album root folder; the themes
+   * are rendered to `<themePath>/<slug>.html` with `themePage` ('pages/<name>'), the galleries to
+   * `<galleryPath>/<slug>.html` with `galleryPage`. Unset: the site has no folder galleries, nothing is read.
+   */
+  folderGalleries?: FolderGalleriesManifest;
+}
+
+export interface FolderGalleriesManifest {
+  root: string;
+  themePath: string;
+  themePage: string;
+  galleryPath: string;
+  galleryPage: string;
+}
+
+const MANIFEST_PATH = /^[a-z0-9-]+$/;
+const MANIFEST_PAGE = /^pages\/[\w-]+$/;
+const FOLDER_KEY = /^[^/\s]+$/;
+
+/**
+ * Checks a manifest's `folderGalleries` block (unknown: it comes from a parsed website.json); returns the
+ * problem text, or undefined when it is absent or usable. Paths are slugs, pages `pages/<name>`, the two
+ * paths differ (both would write `<path>/<slug>.html`).
+ */
+export function folderGalleriesManifestError(block: unknown): string | undefined {
+  if (block === undefined) return undefined;
+  if (!block || typeof block !== 'object' || Array.isArray(block)) return 'manifest folderGalleries must be an object';
+  const o = block as Record<string, unknown>;
+  const str = (k: string): string => (typeof o[k] === 'string' ? (o[k] as string) : '');
+  if (!FOLDER_KEY.test(str('root'))) return 'manifest folderGalleries.root must be a folder key';
+  for (const k of ['themePath', 'galleryPath']) {
+    if (!MANIFEST_PATH.test(str(k))) return `manifest folderGalleries.${k} must match [a-z0-9-]+`;
+  }
+  for (const k of ['themePage', 'galleryPage']) {
+    if (!MANIFEST_PAGE.test(str(k))) return `manifest folderGalleries.${k} must be "pages/<name>"`;
+  }
+  if (str('themePath') === str('galleryPath')) return 'manifest folderGalleries.themePath and galleryPath must differ';
+  return undefined;
 }
 
 /**
@@ -152,6 +194,8 @@ export function validateForPublish(
     if (home.isArchived) problems.push({ code: 'pageArchived', pageKey: site.homePageKey });
     else if (home.isPrivate !== false) problems.push({ code: 'pagePrivate', pageKey: site.homePageKey });
   }
+  const folderGalleriesError = folderGalleriesManifestError(manifest.folderGalleries);
+  if (folderGalleriesError) problems.push({ code: 'templateMissing', detail: folderGalleriesError });
   const treeSlugs = new Set(treePageSlugs([...(site.nav ?? []), ...(site.footer ?? [])]));
   for (const { slug } of manifest.fixedPages) {
     const taken = treeSlugs.has(slug) && !editableFixedPage(manifest.fixedPages, slug);
