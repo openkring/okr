@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, PLATFORM_ID, afterNextRender, computed, inject, input, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { IonButton } from '@ionic/angular';
-import { catchError, firstValueFrom, of } from 'rxjs';
+import { catchError, firstValueFrom, of, timeout } from 'rxjs';
 // type-only: the library itself is only ever reached through `import('maplibre-gl')` below (lazy-loading skill)
 import type { Map as MapLibreMap, Marker, StyleSpecification } from 'maplibre-gl';
 
@@ -13,25 +13,32 @@ import { debugMessage, ZoomFlightPlan, zoomFlightPlan } from '@okr/shared-util-c
 import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
 
 /** the map gives up and leaves the poster when its first view is not painted within this time */
+const MAP_DEADLINE_MS = 15000;
+/** the live Location is given this long; then the snapshot of the config is used */
+const LOCATION_TIMEOUT_MS = 3500;
+const HOLD_ON_PIN_MS = 1400;
+
 /**
- * MapLibre's stylesheet (80 kB) is a copied asset (`assets/maplibre-gl/maplibre-gl.css`, declared in the app's project.json), not a
- * global style or component style: it is only requested here, with the map. A failure to load it does not stop the map.
+ * MapLibre's stylesheet (80 kB) is a copied asset, not a global style or component style (the anyComponentStyle budget refuses it):
+ * it is only requested here, with the map. EVERY APP that shows the zoom hero must ship it, as an assets glob in its project.json:
+ * `{ "glob": "maplibre-gl.css", "input": "node_modules/maplibre-gl/dist", "output": "./assets/maplibre-gl" }`.
+ * A stylesheet that cannot be loaded (asset missing, offline) rejects, and the hero keeps its poster rather than an unstyled map.
  */
 function loadMapLibreStylesheet(): Promise<void> {
   if (document.querySelector('link[data-maplibre]')) return Promise.resolve();
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = '/assets/maplibre-gl/maplibre-gl.css?v=6.13.0';
+    link.href = '/assets/maplibre-gl/maplibre-gl.css';
     link.dataset['maplibre'] = '';
     link.onload = () => resolve();
-    link.onerror = () => resolve();
+    link.onerror = () => {
+      link.remove();
+      reject(new Error('maplibre-gl.css could not be loaded'));
+    };
     document.head.append(link);
   });
 }
-
-const MAP_DEADLINE_MS = 15000;
-const HOLD_ON_PIN_MS = 1400;
 
 /** imagery without terrain: EOX Sentinel-2 cloudless (worldwide) below swisstopo SWISSIMAGE (CH), as the website's flyover */
 const MAP_STYLE: StyleSpecification = {
@@ -119,6 +126,7 @@ export class HeroZoomMap {
   private flightId = 0;
   private orbiting = false;
   private userTookOver = false;
+  private deadline: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
   private started = false;
 
@@ -162,7 +170,11 @@ export class HeroZoomMap {
     const config = this.zoom();
     const snapshot = { latitude: config.latitude, longitude: config.longitude, label: config.label };
     if (!config.locationKey) return snapshot;
-    const location = await firstValueFrom(this.locationService.read(config.locationKey).pipe(catchError(() => of(undefined))), { defaultValue: undefined });
+    // a read that hangs (offline, no cache) must not hold the poster: after LOCATION_TIMEOUT_MS the snapshot is used
+    const location = await firstValueFrom(
+      this.locationService.read(config.locationKey).pipe(timeout({ first: LOCATION_TIMEOUT_MS }), catchError(() => of(undefined))),
+      { defaultValue: undefined },
+    );
     if (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude) || (location.latitude === 0 && location.longitude === 0)) return snapshot;
     return { latitude: location.latitude, longitude: location.longitude, label: location.name || snapshot.label };
   }
@@ -203,12 +215,12 @@ export class HeroZoomMap {
     map.on('error', (event) => {
       if (this.state() === 'loading') this.fail(event.error);
     });
-    const deadline = setTimeout(() => {
+    this.deadline = setTimeout(() => {
       if (this.state() === 'loading') this.fail(new Error('map not idle in time'));
     }, MAP_DEADLINE_MS);
     map.once('load', () =>
       map.once('idle', () => {
-        clearTimeout(deadline);
+        clearTimeout(this.deadline);
         if (this.destroyed || this.state() !== 'loading') return;
         this.state.set('ready');
         void this.fly();
@@ -224,6 +236,7 @@ export class HeroZoomMap {
   }
 
   private removeMap(): void {
+    clearTimeout(this.deadline);
     this.orbiting = false;
     this.marker?.remove();
     this.marker = undefined;
