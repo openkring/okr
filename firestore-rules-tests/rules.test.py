@@ -4318,7 +4318,9 @@ def test_schieber_create_for_another_host_denied():
     return (not _allowed(req(POST, "schieber-tables?documentId=sbNew2", token=C, data=body(sb_table())))
             and not _allowed(req(POST, "schieber-tables?documentId=sbNew3", token=A, data=body(sb_table(guestPersonKey="pA"))))
             and not _allowed(req(POST, "schieber-tables?documentId=sbNew4", token=A, data=body(sb_table("playing"))))
-            and not _allowed(req(POST, "schieber-tables?documentId=sbNew5", token=A, data=body(sb_table(tenants=["t2"])))))
+            and not _allowed(req(POST, "schieber-tables?documentId=sbNew5", token=A, data=body(sb_table(tenants=["t2"]))))
+            and not _allowed(req(POST, "schieber-tables?documentId=sbNew6", token=A, data=body(sb_table(hostName="x" * 61))))
+            and not _allowed(req(POST, "schieber-tables?documentId=sbNew7", token=A, data=body(sb_table(guestName="y" * 61)))))
 def test_schieber_guest_lists_invitations():
     q = [("tenants", "ARRAY_CONTAINS", "t1"), ("guestPersonKey", "EQUAL", "pE"), ("status", "EQUAL", "invited")]
     return _allowed(field_query("schieber-tables", q, token=E)) and not _allowed(field_query("schieber-tables", q, token=C))
@@ -4342,6 +4344,7 @@ def test_schieber_host_writes_state_and_hand():
             and _sb_patch("sbPlay", {"heartbeat": {"host": 4, "guest": 0}}, A, ["heartbeat.host"])
             and not _sb_patch("sbPlay", {"heartbeat": {"host": 0, "guest": 99}}, A, ["heartbeat.guest"])
             and not _sb_patch("sbPlay", {"guestPersonKey": "pC"}, A)
+            and not _sb_patch("sbPlay", {"hostName": "<b>A</b>"}, A)
             and _allowed(req(PATCH, "schieber-tables/sbPlay/hands/pE", token=A, data=body({"cards": [], "handNo": 1}))))
 def test_schieber_hand_only_for_its_guest():
     return (_allowed(req(GET, "schieber-tables/sbPlay/hands/pE", token=E))

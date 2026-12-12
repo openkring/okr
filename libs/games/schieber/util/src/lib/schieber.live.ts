@@ -105,3 +105,15 @@ export function isStoredLive(raw: unknown): raw is StoredLive {
   if (raw['savedAt'] !== null && typeof raw['savedAt'] !== 'string') return false;
   return raw['role'] === 'guest' || (raw['role'] === 'host' && isSchieberState(raw['game']));
 }
+
+/** Longest name a table carries; firestore.rules caps `hostName`/`guestName` at the same length. */
+export const TABLE_NAME_MAX = 60;
+
+/**
+ * A table's name for an HTML message: the invitation toast renders its message as HTML (the apps enable Ionic's
+ * innerHTML templates), and the name is whatever the host's device wrote. Trimmed, capped, escaped.
+ */
+export function inviteName(raw: string): string {
+  return raw.trim().slice(0, TABLE_NAME_MAX)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}

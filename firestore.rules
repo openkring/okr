@@ -1643,6 +1643,7 @@ service cloud.firestore {
     function sbHostUpdate(d, o) {
       return sbIsHost(o) && d.tenants == o.tenants
         && d.hostPersonKey == o.hostPersonKey && d.guestPersonKey == o.guestPersonKey
+        && d.hostName == o.hostName && d.guestName == o.guestName
         && d.heartbeat.get('guest', 0) == o.heartbeat.get('guest', 0);
     }
     function sbGuestUpdate(d, o) {
@@ -1660,6 +1661,9 @@ service cloud.firestore {
         && sbIsHost(request.resource.data)
         && request.resource.data.guestPersonKey is string && request.resource.data.guestPersonKey != ''
         && request.resource.data.guestPersonKey != request.resource.data.hostPersonKey
+        // shown in an HTML toast (escaped there too): plain strings of bounded length
+        && request.resource.data.hostName is string && request.resource.data.hostName.size() <= 60
+        && request.resource.data.guestName is string && request.resource.data.guestName.size() <= 60
         && request.resource.data.status == 'invited'
         && request.resource.data.get('pendingAction', null) == null
         && request.resource.data.get('guestReplaced', false) == false;

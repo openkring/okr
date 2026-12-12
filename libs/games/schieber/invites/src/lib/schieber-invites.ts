@@ -7,7 +7,7 @@ import { ToastController } from '@ionic/angular';
 import { firstValueFrom, of, switchMap } from 'rxjs';
 
 import { SchieberTableService } from '@okr/games-schieber-data-access';
-import { INVITE_TTL_MS, SCHIEBER_INVITE_I18N_KEYS, isFreshInvite } from '@okr/games-schieber-util';
+import { INVITE_TTL_MS, SCHIEBER_INVITE_I18N_KEYS, inviteName, isFreshInvite } from '@okr/games-schieber-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SchieberTableModel } from '@okr/shared-models';
@@ -75,7 +75,7 @@ export class SchieberInvitesService {
   private async show(table: SchieberTableModel, now: number): Promise<void> {
     const k = SCHIEBER_INVITE_I18N_KEYS;
     const [message, accept, decline] = await Promise.all([
-      this.text(k.text, { name: table.hostName }), this.text(k.accept), this.text(k.decline),
+      this.text(k.text, { name: inviteName(table.hostName ?? '') }), this.text(k.accept), this.text(k.decline),
     ]);
     const left = INVITE_TTL_MS - (now - Date.parse(table.createdAt));
     const toast = await this.toastController.create({

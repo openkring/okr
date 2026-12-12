@@ -6,7 +6,7 @@ import { FirestoreService } from '@okr/shared-data-access';
 import {
   SchieberHandCollection, SchieberHandDoc, SchieberTableCollection, SchieberTableModel, SchieberTableStatus,
 } from '@okr/shared-models';
-import { Card, INVITE_TTL_MS, SchieberAction, SchieberPublicState, TABLE_TTL_MS } from '@okr/games-schieber-util';
+import { Card, INVITE_TTL_MS, SchieberAction, SchieberPublicState, TABLE_NAME_MAX, TABLE_TTL_MS } from '@okr/games-schieber-util';
 
 /** A person at the table: personKey and display name. */
 export interface SchieberTablePerson {
@@ -40,8 +40,8 @@ export class SchieberTableService {
       tenants: [tenantId],
       hostPersonKey: host.personKey,
       guestPersonKey: guest.personKey,
-      hostName: host.name,
-      guestName: guest.name,
+      hostName: host.name.slice(0, TABLE_NAME_MAX),
+      guestName: guest.name.slice(0, TABLE_NAME_MAX),
       status: 'invited',
       state: null,
       pendingAction: null,

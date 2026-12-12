@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cardId } from './schieber.cards';
 import { SchieberState, apply, createSchieber } from './schieber.engine';
 import {
-  INVITE_TTL_MS, cardsLeft, guestState, isStoredLive, isFreshInvite, isSchieberPublicState, presenceOf, rotateState, toPublicState,
+  INVITE_TTL_MS, cardsLeft, guestState, inviteName, isStoredLive, isFreshInvite, isSchieberPublicState, presenceOf, rotateState, toPublicState,
 } from './schieber.live';
 import { legalCards } from './schieber.rules';
 
@@ -125,5 +125,15 @@ describe('isStoredLive', () => {
     expect(isStoredLive({ tableId: 't', role: 'host', game: {}, savedAt: null })).toBe(false);
     expect(isStoredLive({ tableId: '', role: 'guest', savedAt: null })).toBe(false);
     expect(isStoredLive(null)).toBe(false);
+  });
+});
+
+describe('inviteName', () => {
+  it('escapes markup, since the toast renders its message as HTML', () => {
+    expect(inviteName('<img src=x onerror=alert(1)> & "Bo"')).toBe('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Bo&quot;');
+  });
+  it('trims and caps the name at 60 characters', () => {
+    expect(inviteName('  Anna Muster ')).toBe('Anna Muster');
+    expect(inviteName('x'.repeat(80))).toHaveLength(60);
   });
 });
