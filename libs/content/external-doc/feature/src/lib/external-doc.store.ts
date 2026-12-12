@@ -7,7 +7,7 @@ import { of } from 'rxjs';
 
 import { ExternalDocService } from '@okr/content-external-doc-data-access';
 import {
-  activeConnectionOf, ConnectReturn, EXTERNAL_DOC_I18N_KEYS, ExternalDocI18n, externalDocErrorKey, externalDocState, ExternalDocState,
+  activeConnectionOf, ConnectReturn, EXTDOC_FAILED_KEY, EXTERNAL_DOC_I18N_KEYS, ExternalDocI18n, externalDocErrorKey, externalDocState, ExternalDocState,
   pickerConfigOf,
 } from '@okr/content-external-doc-util';
 import { mayUploadIntoFolder } from '@okr/content-document-util';
@@ -18,7 +18,7 @@ import { ExternalDocModel, FolderModel, ProviderConnectionModel } from '@okr/sha
 import { AlertService, AppNavigationService, navigateByUrl, resourceParams } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 
-import { GooglePickerService } from './google-picker.service';
+import { GooglePickerError, GooglePickerService } from './google-picker.service';
 
 const GRANT_INVALID_KEY = '@content.externalDoc.error.grantInvalid';
 const RECONNECT_KEY = '@content.externalDoc.error.reconnect';
@@ -185,8 +185,8 @@ export const ExternalDocStore = signalStore(
         let picked: { fileId: string } | undefined;
         try {
           picked = await store.picker.pick(token.accessToken, config.apiKey, config.appId, store.i18nService.getActiveLang());
-        } catch {
-          await toast(store.i18n.picker_unavailable());
+        } catch (err) {
+          await toast(err instanceof GooglePickerError ? EXTDOC_FAILED_KEY : store.i18n.picker_unavailable());
           return;
         }
         if (!picked) return;

@@ -19,11 +19,19 @@ interface PickerBuilder {
 interface GooglePickerNs {
   PickerBuilder: new () => PickerBuilder;
   ViewId: Record<'DOCUMENTS' | 'SPREADSHEETS' | 'PRESENTATIONS' | 'PDFS', string>;
-  Action: Record<'PICKED' | 'CANCEL', string>;
+  Action: Record<'PICKED' | 'CANCEL', string> & { ERROR?: string };
 }
 interface PickerGlobals {
   gapi?: { load(name: string, opts: { callback: () => void; onerror: () => void }): void };
   google?: { picker?: GooglePickerNs };
+}
+
+/** The Picker opened but reported an error (`Action.ERROR`), as opposed to a script that did not load. */
+export class GooglePickerError extends Error {
+  public constructor() {
+    super('google picker error');
+    this.name = 'GooglePickerError';
+  }
 }
 
 /**
@@ -38,11 +46,12 @@ export class GooglePickerService {
 
   /**
    * Opens the picker on Google Docs, Sheets, Slides and PDFs and resolves with the picked file, or
-   * `undefined` when the user closes it. Rejects when the script cannot be loaded.
+   * `undefined` when the user closes it. Rejects with `GooglePickerError` when the Picker reports an error,
+   * and with a plain Error when the script cannot be loaded.
    */
   public async pick(accessToken: string, apiKey: string, appId: string, locale = 'de'): Promise<{ fileId: string } | undefined> {
     const picker = await this.load();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const instance = new picker.PickerBuilder()
         .setAppId(appId)
         .setDeveloperKey(apiKey)
@@ -61,7 +70,11 @@ export class GooglePickerService {
           } else if (data.action === picker.Action.CANCEL) {
             instance.dispose();
             resolve(undefined);
+          } else if (data.action === (picker.Action.ERROR ?? 'error')) {
+            instance.dispose();
+            reject(new GooglePickerError());
           }
+          // any other action (`loaded`) leaves the Picker open
         })
         .build();
       instance.setVisible(true);

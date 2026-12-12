@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appLinkOrigins, getDeepLinkPath, isOwnStorageUrl, getSafeEmbedUrl, getSafeLinkUrl, getSafeReturnUrl, isSafeLinkTarget, isWebOrigin, publicAppOrigin, publicWebsiteOrigin, resolveAppOrigin } from './url.util';
+import { appLinkOrigins, getDeepLinkPath, isOwnStorageUrl, getSafeEmbedUrl, getSafeLinkUrl, getSafeReturnUrl, isSafeLinkTarget, stripReturnUrlSecrets, isWebOrigin, publicAppOrigin, publicWebsiteOrigin, resolveAppOrigin } from './url.util';
 
 describe('url.util', () => {
   describe('isSafeLinkTarget', () => {
@@ -125,6 +125,25 @@ describe('url.util', () => {
       expect(getDeepLinkPath('https://seeclub.org/web/news')).toBeNull();
       expect(getDeepLinkPath('https://seeclub.org/__/auth/action?mode=resetPassword')).toBeNull();
       expect(getDeepLinkPath('https://seeclub.org/.well-known/apple-app-site-association')).toBeNull();
+    });
+  });
+
+  describe('stripReturnUrlSecrets', () => {
+    it('keeps a plain route unchanged', () => {
+      expect(stripReturnUrlSecrets('/private/external-docs')).toBe('/private/external-docs');
+      expect(stripReturnUrlSecrets('/album/x?view=grid')).toBe('/album/x?view=grid');
+    });
+    it('drops the fragment', () => {
+      expect(stripReturnUrlSecrets('/private/external-docs?connected=1#grant=abc')).toBe('/private/external-docs?connected=1');
+      expect(stripReturnUrlSecrets('/page#section')).toBe('/page');
+    });
+    it('drops a grant query parameter and keeps the others', () => {
+      expect(stripReturnUrlSecrets('/private/external-docs?grant=abc')).toBe('/private/external-docs');
+      expect(stripReturnUrlSecrets('/x?a=1&grant=abc&b=2')).toBe('/x?a=1&b=2');
+      expect(stripReturnUrlSecrets('/x?grant=abc&b=2#grant=z')).toBe('/x?b=2');
+    });
+    it('does not touch parameters that only contain the word', () => {
+      expect(stripReturnUrlSecrets('/x?grants=1&mygrant=2')).toBe('/x?grants=1&mygrant=2');
     });
   });
 

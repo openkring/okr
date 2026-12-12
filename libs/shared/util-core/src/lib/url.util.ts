@@ -161,6 +161,21 @@ export function getSafeReturnUrl(returnUrl: string | undefined | null): string |
   return isNavigableInternalPath(returnUrl) ? returnUrl : null;
 }
 
+/**
+ * The url `isAuthenticatedGuard` may carry as `returnUrl`, without one-time secrets: the fragment is dropped
+ * (the OAuth return of the Google-Dokumente page puts a grant code there) and so is a `grant` query
+ * parameter. A secret in `returnUrl` would sit in the login page's address bar, the history and error
+ * breadcrumbs.
+ */
+export function stripReturnUrlSecrets(url: string): string {
+  const noFragment = url.split('#')[0];
+  const q = noFragment.indexOf('?');
+  if (q < 0) return noFragment;
+  const params = noFragment.slice(q + 1).split('&').filter((p) => p !== '' && p.split('=')[0] !== 'grant');
+  const path = noFragment.slice(0, q);
+  return params.length ? `${path}?${params.join('&')}` : path;
+}
+
 /** Project-wide Firebase Hosting site suffix (same as FIREBASE_HOSTING_SUFFIX in @okr/aoc-util). */
 const HOSTING_SUFFIX = '54aef';
 
