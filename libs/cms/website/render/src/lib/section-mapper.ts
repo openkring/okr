@@ -753,7 +753,8 @@ export function mapSection(
         sideImage: mapImage(props['sideImage'] as StoredImage | undefined),
         // only a known display reaches the template; absent or unknown = the standard hero
         display: (HERO_DISPLAYS as readonly unknown[]).includes(props['display']) ? props['display'] : '',
-        scene: mapHeroScene(props['scene']),
+        // a zoom hero wins over a scene: both would fill the hero background (spec 1.216 §4.1)
+        scene: zoom ? undefined : mapHeroScene(props['scene']),
         ...zoom,
       };
     }

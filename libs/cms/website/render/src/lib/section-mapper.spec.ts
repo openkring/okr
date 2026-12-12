@@ -639,6 +639,14 @@ describe('mapSection hero zoom and map Locations (spec 1.216 §4.3, §6.2)', () 
       expect(out).not.toHaveProperty('zoom');
     });
 
+  it('a zoom hero wins over a scene (no scene is mapped next to the zoom)', () => {
+    const both = zoomHero({ latitude: 46.1, longitude: 8.1 });
+    (both.properties as Record<string, unknown>)['scene'] = { layers: [{ url: 'a/b.svg' }] };
+    const out = mapL(both, new Map());
+    expect(out['variant']).toBe('zoom');
+    expect(out['scene']).toBeUndefined();
+  });
+
   it('maps a hero without variant exactly as before', () => {
     const plain = { type: 'hero', name: 'h', title: 'T', properties: {} } as unknown as SectionDoc;
     const out = mapL(plain, live);
