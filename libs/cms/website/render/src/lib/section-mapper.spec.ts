@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { blocksFromClassic, convertsExactly } from '@okr/shared-models';
 
+import type { PublicLocation } from './location-source';
 import { isColorBand, mapArticleColors, mapCalendarKey, mapSection, type SectionDoc, mapSlideshow, toImgixUrl } from './section-mapper';
 
 const sanitize = (html: string) => html;
@@ -607,5 +608,57 @@ describe('mapSection hero scene (Szene)', () => {
     const h = hero({ scene: { layers: [{ url: 'a.svg' }] }, facts: [{ label: 'Ort', value: 'Zürich' }] });
     expect(h['scene']).toBeDefined();
     expect((h['facts'] as unknown[]).length).toBe(1);
+  });
+});
+
+describe('mapSection hero zoom and map Locations (spec 1.216 §4.3, §6.2)', () => {
+  const mapL = (s: SectionDoc, locations?: ReadonlyMap<string, PublicLocation>) =>
+    mapSection('sec1', s, new Map(), sanitize, 'de', undefined, [], undefined, locations) as Record<string, unknown>;
+  const live = new Map<string, PublicLocation>([['loc1', { name: 'Haus live', latitude: 46.7, longitude: 8.8 }]]);
+  const zoomHero = (zoom: Record<string, unknown>) =>
+    ({ type: 'hero', name: 'h', title: 'T', properties: { variant: 'zoom', zoom: { locationKey: 'loc1', latitude: 1, longitude: 2, label: 'Snapshot', ...zoom } } }) as unknown as SectionDoc;
+
+  it('uses the live Location (name wins over the snapshot label)', () => {
+    const out = mapL(zoomHero({ zoom: 12, pitch: 30, bearing: 190 }), live);
+    expect(out['variant']).toBe('zoom');
+    const z = out['zoom'] as { lat: number; lng: number; label: string; plan: { final: Record<string, unknown> } };
+    expect([z.lat, z.lng, z.label]).toEqual([46.7, 8.8, 'Haus live']);
+    expect(z.plan.final).toMatchObject({ center: [8.8, 46.7], zoom: 12, pitch: 30, bearing: -170 });
+  });
+
+  it('falls back to the snapshot when the Location is not in the map', () => {
+    const z = mapL(zoomHero({ latitude: 46.1, longitude: 8.1 }), new Map())['zoom'] as { lat: number; lng: number; label: string };
+    expect([z.lat, z.lng, z.label]).toEqual([46.1, 8.1, 'Snapshot']);
+    expect(mapL(zoomHero({ latitude: 46.1, longitude: 8.1 }))['variant']).toBe('zoom');
+  });
+
+  it.each([[{ latitude: 0, longitude: 0 }], [{ latitude: 91, longitude: 0.5 }], [{ latitude: NaN, longitude: 3 }], [{ latitude: '46', longitude: 8 }]])(
+    'maps to a plain hero when there is no Location and the snapshot is unusable (%j)', (snap) => {
+      const out = mapL(zoomHero(snap), new Map());
+      expect(out).not.toHaveProperty('variant');
+      expect(out).not.toHaveProperty('zoom');
+    });
+
+  it('maps a hero without variant exactly as before', () => {
+    const plain = { type: 'hero', name: 'h', title: 'T', properties: {} } as unknown as SectionDoc;
+    const out = mapL(plain, live);
+    expect(out).not.toHaveProperty('variant');
+    expect(out).not.toHaveProperty('zoom');
+    expect(out).toEqual(map(plain));
+    const imageVariant = { type: 'hero', name: 'h', title: 'T', properties: { variant: 'image', zoom: { locationKey: 'loc1', latitude: 1, longitude: 2, label: 'x' } } } as unknown as SectionDoc;
+    expect(mapL(imageVariant, live)).not.toHaveProperty('zoom');
+  });
+
+  const mapSec = (props: Record<string, unknown>, subTitle?: string) =>
+    ({ type: 'map', name: 'ort', title: 'Ort', subTitle, properties: { centerLatitude: 47.2, centerLongitude: 8.7, ...props } }) as unknown as SectionDoc;
+
+  it('map follows the live Location; label is the subtitle, else the Location name', () => {
+    expect(mapL(mapSec({ centerLocationKey: 'loc1' }, 'Mein Pin'), live)).toMatchObject({ lat: 46.7, lng: 8.8, hasPosition: true, label: 'Mein Pin' });
+    expect(mapL(mapSec({ centerLocationKey: 'loc1' }, ''), live)).toMatchObject({ lat: 46.7, lng: 8.8, label: 'Haus live' });
+  });
+
+  it('map falls back to its snapshot when the Location is missing, and ignores a Location without a key', () => {
+    expect(mapL(mapSec({ centerLocationKey: 'gone' }, ''), live)).toMatchObject({ lat: 47.2, lng: 8.7, label: '' });
+    expect(mapL(mapSec({}, ''), live)).toMatchObject({ lat: 47.2, lng: 8.7, label: '' });
   });
 });

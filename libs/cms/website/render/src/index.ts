@@ -18,3 +18,5 @@ export * from './lib/allowed-section-types.util';
 export * from './lib/accordion-format';
 export * from './lib/image-refs';
 export * from './lib/contact-source';
+export * from './lib/location-source';
+export * from './lib/zoom-flight';

@@ -11,11 +11,13 @@ import { getFirestore, type DocumentSnapshot, type Firestore } from 'firebase-ad
 import { PageCollection, WebsiteCollection, type PageModel, type WebsiteModel, type WebsiteNode } from '@okr/shared-models';
 import {
   groupPagesInTree,
+  locationKeysOf,
   publishedPageSections,
   renderSite,
   toImgixUrl,
   type PublicGroup,
   type PublicContact,
+  type PublicLocation,
   type PublicPerson,
   type PublishProblem,
   type RenderInput,
@@ -28,6 +30,7 @@ import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId 
 
 import { getHtmlSanitizer } from '../publicApi/sanitize';
 import { loadSectionContacts } from './contact-content';
+import { loadSectionLocations } from './location-content';
 import { loadPublicGroups, loadSectionPeople, resolveSectionImageRefs } from './group-people';
 import { cloneStaticAssets, finalizeAndRelease, getLiveVersion, uploadFiles } from './hosting-client';
 import { acquireLock, closeLock, type PublishLock, type PublishState } from './publish-lock';
@@ -74,6 +77,8 @@ export interface SiteContent {
   groups?: Map<string, PublicGroup>;
   /** contact source key (`contactSourceKey`) → org / person data, for contact sections (spec 1.214 §5.7) */
   contacts?: Map<string, PublicContact>;
+  /** location key → name and position for zoom heroes and maps (spec 1.216) */
+  locations?: Map<string, PublicLocation>;
 }
 
 export type SitePublishedFields = Partial<Pick<WebsiteModel, 'lastPublishedAt' | 'lastPublishedBy' | 'lastPublishedVersion'>>;
@@ -148,7 +153,7 @@ export async function runPublish(deps: PublishDeps, req: PublishRequest): Promis
       logger.error(`publishWebsite: ${siteId} refused, hostingSite ${JSON.stringify(site.hostingSite)} is not a website Hosting site`);
       return await refuse([{ code: 'hostingSiteInvalid' }]);
     }
-    const { pages: pageMap, sections, people, groups, contacts } = await deps.loadContent(site);
+    const { pages: pageMap, sections, people, groups, contacts, locations } = await deps.loadContent(site);
     stage = 'templates';
     let templates: TemplateSet;
     try {
@@ -159,7 +164,7 @@ export async function runPublish(deps: PublishDeps, req: PublishRequest): Promis
     }
     stage = 'render';
     const sanitize = await deps.getSanitizer();
-    const rendered = deps.renderSite({ site, pages: pageMap, sections, templates, imageUrl: toImgixUrl, sanitize, people, groups, contacts });
+    const rendered = deps.renderSite({ site, pages: pageMap, sections, templates, imageUrl: toImgixUrl, sanitize, people, groups, contacts, locations });
     if (rendered.problems.length > 0) return await refuse(rendered.problems);
     const files = rendered.files.length;
 
@@ -251,11 +256,13 @@ export async function loadSiteContent(db: Firestore, site: WebsiteModel): Promis
   const nested: string[] = [];
   const peopleSections: SectionDoc[] = [];
   const contactSections: SectionDoc[] = [];
+  const locationSections: SectionDoc[] = [];
   let needsGroups = false;
   for (const page of pages.values()) {
     for (const { section } of publishedPageSections(page, tenants, sections)) {
       if (section.type === 'people') peopleSections.push(section);
       if (section.type === 'contact') contactSections.push(section);
+      if (locationKeysOf(section).length > 0) locationSections.push(section);
       if ((section.type === 'tiles' && section.properties?.['source'] === 'groups') || section.type === 'events') needsGroups = true;
       if (section.type !== 'accordion') continue;
       const items = section.properties?.['items'];
@@ -265,14 +272,20 @@ export async function loadSiteContent(db: Firestore, site: WebsiteModel): Promis
     }
   }
   if (nested.length > 0) await loadSections(nested);
+  // a map inside an accordion item links a Location too
+  for (const key of nested) {
+    const nestedSection = sections.get(key);
+    if (nestedSection && locationKeysOf(nestedSection).length > 0) locationSections.push(nestedSection);
+  }
   // avatar: / icon: image references (spec 1.200 §8.2) become storage paths before the sections are mapped
   const ids = [...sections.keys()];
   const resolved = await resolveSectionImageRefs(db, ids.map((id) => sections.get(id) as SectionDoc), tenants[0]);
   ids.forEach((id, i) => sections.set(id, resolved[i]));
   const people = await loadSectionPeople(db, peopleSections, tenants);
   const contacts = await loadSectionContacts(db, contactSections, tenants);
+  const locations = await loadSectionLocations(db, locationSections, tenants);
   const groups = needsGroups ? await loadPublicGroups(db, groupPagesInTree(site.nav ?? [], true).map((g) => g.key), tenants) : undefined;
-  return { pages, sections, people, groups, contacts };
+  return { pages, sections, people, groups, contacts, locations };
 }
 
 

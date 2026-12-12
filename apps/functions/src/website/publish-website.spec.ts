@@ -328,3 +328,24 @@ describe('runPublish people', () => {
     expect((d['renderSite'].mock.calls[0][0] as RenderInput).people).toBe(people);
   });
 });
+
+describe('loadSiteContent locations (1.216 §4.3)', () => {
+  it('loads the Locations of a published zoom hero and a map in an accordion, only name and position', async () => {
+    const pub = { tenants: ['scs'], state: 'published', roleNeeded: 'public' };
+    const data: Record<string, Record<string, unknown>> = {
+      'pages/home': { tenants: ['scs'], sections: ['hero', 'acc'] },
+      'sections/hero': { ...pub, type: 'hero', properties: { variant: 'zoom', zoom: { locationKey: 'l1' } } },
+      'sections/acc': { ...pub, type: 'accordion', properties: { items: [{ key: 'ort' }] } },
+      'sections/ort': { ...pub, type: 'map', properties: { centerLocationKey: 'l2' } },
+      'locations/l1': { name: 'Haus', latitude: 46.6, longitude: 8.7, tenants: ['scs'], address: 'geheim' },
+      'locations/l2': { name: 'Archiv', latitude: 1, longitude: 2, tenants: ['scs'], isArchived: true },
+    };
+    const db = {
+      collection: (c: string) => ({ doc: (id: string) => ({ path: `${c}/${id}`, id }), where: () => ({ get: async () => ({ docs: [] }) }) }),
+      getAll: async (...refs: { path: string; id: string }[]) => refs.map((r) => ({ id: r.id, data: () => data[r.path] })),
+    } as unknown as Firestore;
+    const { locations } = await loadSiteContent(db, { ...SITE, nav: [], tenants: ['scs'], homePageKey: 'home' } as WebsiteModel);
+    expect(locations?.get('l1')).toEqual({ name: 'Haus', latitude: 46.6, longitude: 8.7 });
+    expect(locations?.has('l2')).toBe(false);
+  });
+});

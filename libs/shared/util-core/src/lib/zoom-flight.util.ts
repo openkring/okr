@@ -25,6 +25,9 @@ const START: CameraView = { center: [-20, 32], zoom: 1.4, pitch: 0, bearing: 0 }
 /** the overview centre lies this far from the location ([lng, lat]) */
 const OVERVIEW_OFFSET: [number, number] = [0.0467, -0.0104];
 
+/** a finite number, else the fallback (NaN / ±Infinity from user data never reach the camera) */
+const finite = (v: number | undefined, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
 
 function normaliseBearing(bearing: number): number {
@@ -47,9 +50,9 @@ export function zoomFlightPlan(p: { latitude: number; longitude: number; zoom?: 
     },
     final: {
       center: target,
-      zoom: clamp(p.zoom ?? ZOOM_DEFAULTS.zoom, 1, 19),
-      pitch: clamp(p.pitch ?? ZOOM_DEFAULTS.pitch, 0, 80),
-      bearing: normaliseBearing(p.bearing ?? ZOOM_DEFAULTS.bearing),
+      zoom: clamp(finite(p.zoom, ZOOM_DEFAULTS.zoom), 1, 19),
+      pitch: clamp(finite(p.pitch, ZOOM_DEFAULTS.pitch), 0, 80),
+      bearing: normaliseBearing(finite(p.bearing, ZOOM_DEFAULTS.bearing)),
       durationMs: 6500,
     },
     orbitDegPerFrame: 0.04,

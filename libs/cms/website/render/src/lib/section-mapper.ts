@@ -9,6 +9,8 @@ import { formatInline } from './inline-format';
 import { mapAccordionFormat } from './accordion-format';
 import type { PublicPerson } from './group-people';
 import { contactSourceOf, contactSourceKey, type PublicContact } from './contact-source';
+import type { PublicLocation } from './location-source';
+import { zoomFlightPlan, type ZoomFlightPlan } from './zoom-flight';
 import { peopleOverrideConfig, peopleSourceKey, peopleSourceOf } from './people-source';
 
 export const IMGIX_BASE = 'https://bkaiser.imgix.net';
@@ -690,6 +692,27 @@ export function mapHeroScene(value: unknown): PublicHeroScene | undefined {
   return { layers, ...(valid ? { colors: c as unknown as HeroSceneColors } : {}) };
 }
 
+/** a finite number within [-max, max] that is not a string (a stored "46.7" is no coordinate) */
+function coordinate(v: unknown, max: number): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max ? v : undefined;
+}
+
+/**
+ * The zoom of a zoom hero (spec 1.216 §6.2): `{ variant: 'zoom', zoom: { lat, lng, label, plan } }`, or nothing — a hero that is
+ * not a zoom hero, or one without a usable position (no live Location, snapshot not finite / out of range / 0,0), stays a plain hero.
+ */
+function mapHeroZoom(props: Record<string, unknown>, locations?: ReadonlyMap<string, PublicLocation>): { variant: 'zoom'; zoom: { lat: number; lng: number; label: string; plan: ZoomFlightPlan } } | undefined {
+  if (props['variant'] !== 'zoom') return undefined;
+  const z = (props['zoom'] ?? {}) as Record<string, unknown>;
+  const live = locations?.get(str(z['locationKey']).trim());
+  const lat = live ? coordinate(live.latitude, 90) : coordinate(z['latitude'], 90);
+  const lng = live ? coordinate(live.longitude, 180) : coordinate(z['longitude'], 180);
+  if (lat === undefined || lng === undefined || (lat === 0 && lng === 0)) return undefined;
+  const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
+  const plan = zoomFlightPlan({ latitude: lat, longitude: lng, zoom: num(z['zoom']), pitch: num(z['pitch']), bearing: num(z['bearing']) });
+  return { variant: 'zoom', zoom: { lat, lng, label: (live ? str(live.name).trim() : '') || str(z['label']).trim(), plan } };
+}
+
 export function mapSection(
   id: string, s: SectionDoc, nestedSections: Map<string, SectionDoc>, sanitize: SanitizeFn, lang = 'de',
   people?: ReadonlyMap<string, PublicPerson[]>,
@@ -697,6 +720,8 @@ export function mapSection(
   groupTiles: PublicTile[] = [],
   /** contact source key (`contactSourceKey`) → the org / person data a contact section may show */
   contacts?: ReadonlyMap<string, PublicContact>,
+  /** location key → the name and position a zoom hero / map may show (spec 1.216 §4.3) */
+  locations?: ReadonlyMap<string, PublicLocation>,
 ): unknown {
   // blocks beyond the fixed fields (spec 1.173 §9.3); any other article goes the way of the fixed fields
   const isFree = isFreeArticle(s);
@@ -720,6 +745,7 @@ export function mapSection(
       const rawLines = title.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
       const titleLines = rawLines.map(stripTitleAccent);
       const titleLinesHtml = rawLines.map(titleAccentHtml);
+      const zoom = mapHeroZoom(props, locations);
       return {
         type: 'hero', name, title, titleLines, titleLinesHtml, subTitle, kicker, intro, content: articleHtml, background: heroImg, logo: logoImg, ctas, gradient: mapHeroGradient(props['gradient']),
         facts: mapFacts(props['facts'], lang, sanitize),
@@ -728,6 +754,7 @@ export function mapSection(
         // only a known display reaches the template; absent or unknown = the standard hero
         display: (HERO_DISPLAYS as readonly unknown[]).includes(props['display']) ? props['display'] : '',
         scene: mapHeroScene(props['scene']),
+        ...zoom,
       };
     }
 
@@ -780,13 +807,15 @@ export function mapSection(
 
     case 'map': {
       // one marker at the centre, loaded only after a click (spec 1.165 §10.2, §12)
-      const lat = Number(props['centerLatitude']);
-      const lng = Number(props['centerLongitude']);
+      // a linked Location is followed live; without it the section's own centre is the snapshot (spec 1.216 §4.2)
+      const place = locations?.get(str(props['centerLocationKey']).trim());
+      const lat = place ? place.latitude : Number(props['centerLatitude']);
+      const lng = place ? place.longitude : Number(props['centerLongitude']);
       const hasPosition = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
-        && typeof props['centerLatitude'] !== 'string' && typeof props['centerLongitude'] !== 'string';
+        && (!!place || (typeof props['centerLatitude'] !== 'string' && typeof props['centerLongitude'] !== 'string'));
       const z = Math.round(Number(props['zoom']));
       const zoom = Number.isFinite(z) && z > 0 ? Math.min(19, Math.max(1, z)) : 16;
-      return { type: 'map', name, title, kicker, intro, label: subTitle, hasPosition, lat: hasPosition ? lat : 0, lng: hasPosition ? lng : 0, zoom };
+      return { type: 'map', name, title, kicker, intro, label: subTitle || (place ? place.name : ''), hasPosition, lat: hasPosition ? lat : 0, lng: hasPosition ? lng : 0, zoom };
     }
 
     case 'people': {

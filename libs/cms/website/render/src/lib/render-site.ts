@@ -66,6 +66,7 @@ import { isColorBand, mapFooter, mapSection, pickText, type PublicFooter, type S
 import { groupPagesInTree, hiddenOnlyPageKeys } from './website-tree-read.util';
 import type { PublicPerson } from './group-people';
 import type { PublicContact } from './contact-source';
+import type { PublicLocation } from './location-source';
 import { groupTileItems, safeHexColor, type PublicGroup } from './group-tiles';
 
 export interface TemplateSet {
@@ -97,6 +98,8 @@ export interface RenderInput {
   groups?: ReadonlyMap<string, PublicGroup>;
   /** contact source key (`contactSourceKey`) → org / person data of the contact sections (spec 1.214 §5.7) */
   contacts?: ReadonlyMap<string, PublicContact>;
+  /** location key → name and position for zoom heroes and maps (spec 1.216 §4.3); a missing key falls back to the section's snapshot */
+  locations?: ReadonlyMap<string, PublicLocation>;
 }
 
 export interface RenderedFile {
@@ -361,7 +364,7 @@ export function renderSite(input: RenderInput): RenderResult {
       const contexts = sectionContexts(
         published.map(({ raw, sectionKey, section }, i) => {
           try {
-            return mapSection(sectionKey, section, nestedSectionsOf(section, tenants, sections), sanitize, lang, input.people, groupTiles, input.contacts);
+            return mapSection(sectionKey, section, nestedSectionsOf(section, tenants, sections), sanitize, lang, input.people, groupTiles, input.contacts, input.locations);
           } catch (e) {
             failed.add(i);
             problems.push({ code: 'renderFailed', pageKey: entry.key, sectionKey: raw, detail: message(e) });

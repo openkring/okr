@@ -40,4 +40,18 @@ describe('zoomFlightPlan', () => {
     expect(zoomFlightPlan({ ...HOUSE, bearing: 180 }).final.bearing).toBe(180);
     expect(zoomFlightPlan({ ...HOUSE, bearing: 0 }).final.bearing).toBe(0);
   });
+
+  describe('non-finite and wrapped inputs', () => {
+    it('falls back to the defaults for NaN and Infinity', () => {
+      const f = zoomFlightPlan({ ...HOUSE, zoom: NaN, pitch: Infinity, bearing: -Infinity }).final;
+      expect([f.zoom, f.pitch, f.bearing]).toEqual([ZOOM_DEFAULTS.zoom, ZOOM_DEFAULTS.pitch, ZOOM_DEFAULTS.bearing]);
+      expect(zoomFlightPlan({ ...HOUSE, bearing: NaN }).final.bearing).toBe(-25);
+    });
+
+    it('wraps a bearing into -180..180', () => {
+      expect(zoomFlightPlan({ ...HOUSE, bearing: 190 }).final.bearing).toBe(-170);
+      expect(zoomFlightPlan({ ...HOUSE, bearing: -180 }).final.bearing).toBe(-180);
+      expect(zoomFlightPlan({ ...HOUSE, bearing: 180 }).final.bearing).toBe(180);
+    });
+  });
 });
