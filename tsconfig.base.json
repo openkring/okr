@@ -222,6 +222,7 @@
       "@okr/games-backgammon-util": ["libs/games/backgammon/util/src/index.ts"],
       "@okr/games-schieber-data-access": ["libs/games/schieber/data-access/src/index.ts"],
       "@okr/games-schieber-feature": ["libs/games/schieber/feature/src/index.ts"],
+      "@okr/games-schieber-invites": ["libs/games/schieber/invites/src/index.ts"],
       "@okr/games-schieber-ui": ["libs/games/schieber/ui/src/index.ts"],
       "@okr/games-schieber-util": ["libs/games/schieber/util/src/index.ts"],
       "@okr/games-crossword-data-access": ["libs/games/crossword/data-access/src/index.ts"],

@@ -1,0 +1,24 @@
+{
+  "name": "games-schieber-invites",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/games/schieber/invites/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:feature", "scope:games", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/games/schieber/invites",
+        "main": "libs/games/schieber/invites/src/index.ts",
+        "tsConfig": "libs/games/schieber/invites/tsconfig.lib.json",
+        "assets": ["libs/games/schieber/invites/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

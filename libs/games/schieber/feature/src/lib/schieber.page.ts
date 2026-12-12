@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonContent, IonNote } from '@ionic/angular';
 
@@ -144,21 +145,24 @@ export class SchieberPage {
   protected readonly store = inject(SchieberStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly tableParam = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly appNavigationService = inject(AppNavigationService);
 
   constructor() {
     // the game belongs to the signed-in user (the route requires one); a switch of user reloads it
+    // `?table=` also arrives while the page is open: an invitation accepted from the toast
     effect(() => {
       const uid = this.store.appStore.fbUser()?.uid;
-      if (uid) untracked(() => this.load(uid));
+      const tableId = this.tableParam();
+      if (uid) untracked(() => this.load(uid, tableId));
     });
     inject(DestroyRef).onDestroy(() => this.store.stop());
   }
 
   /** Loads the user's game; `?table=<id>` (an accepted invitation) then takes the guest's seat at that table. */
-  private load(uid: string): void {
+  private load(uid: string, params: { get(name: string): string | null }): void {
     this.store.load(uid);
-    const tableId = this.route.snapshot.queryParamMap.get('table');
+    const tableId = params.get('table');
     if (!tableId) return;
     this.store.joinTable(tableId);
     // the seat is kept by the store; a reload must not join again
