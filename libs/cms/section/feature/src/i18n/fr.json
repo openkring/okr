@@ -1017,6 +1017,25 @@
         },
         "colorsUnset": "Aucune couleur choisie pour l'instant : ce sont les couleurs de la page qui s'appliquent. Dès que tu modifies une couleur, les quatre sont définies.",
         "remove": "Supprimer la scène"
+      },
+      "variant": {
+        "title": "Arrière-plan",
+        "image": "Standard",
+        "zoom": "Zoom"
+      },
+      "zoom": {
+        "title": "Cible du zoom",
+        "location": "Lieu",
+        "locationHelper": "Choisis le lieu vers lequel l'arrière-plan s'envole.",
+        "noLocations": "Aucun lieu n'est encore enregistré. Ajoute d'abord un lieu.",
+        "imageHint": "Une fois la caméra posée, l'arrière-plan montre ton image de couverture comme une photo.",
+        "advancedHelper": "Niveau de zoom, inclinaison et rotation de la caméra",
+        "zoomLabel": "Niveau de zoom",
+        "zoomHelper": "À quelle distance la caméra se pose près du lieu (1 à 19).",
+        "pitchLabel": "Inclinaison",
+        "pitchHelper": "Avec quelle inclinaison la caméra regarde le lieu (0 à 80 degrés).",
+        "bearingLabel": "Rotation",
+        "bearingHelper": "Dans quelle direction la caméra regarde (-180 à 180 degrés)."
       }
     },
     "side": {
@@ -1386,6 +1405,10 @@
         "what3words": "what3words",
         "seaLevel": "Altitude",
         "notes": "Notes"
+      },
+      "link": {
+        "note": "Lieu lié",
+        "unlink": "Supprimer le lien"
       }
     },
     "reader": {
@@ -2771,7 +2794,8 @@
     "factLabelRequired": "Saisis une désignation.",
     "factValueRequired": "Saisis un contenu.",
     "chipsTooMany": "Il n'est pas possible d'avoir autant de mots-clés. Supprime-en quelques-uns.",
-    "chipTooLong": "Ce mot-clé est trop long."
+    "chipTooLong": "Ce mot-clé est trop long.",
+    "centerLocationKey": "Choisis un lieu dans la liste."
   },
   "advent": {
     "label": "Calendrier de l'Avent",

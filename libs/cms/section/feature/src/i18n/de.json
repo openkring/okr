@@ -1017,6 +1017,25 @@
         },
         "colorsUnset": "Noch keine Farben gewählt: es gelten die Farben der Seite. Sobald du eine Farbe änderst, werden alle vier gesetzt.",
         "remove": "Szene entfernen"
+      },
+      "variant": {
+        "title": "Hintergrund",
+        "image": "Standard",
+        "zoom": "Zoom"
+      },
+      "zoom": {
+        "title": "Ziel des Zooms",
+        "location": "Ort",
+        "locationHelper": "Wähle den Ort, zu dem der Hintergrund hinfliegt.",
+        "noLocations": "Es sind noch keine Orte erfasst. Lege zuerst einen Ort an.",
+        "imageHint": "Sobald die Kamera gelandet ist, zeigt der Hintergrund dein Titelbild als Foto.",
+        "advancedHelper": "Zoomstufe, Neigung und Drehung der Kamera",
+        "zoomLabel": "Zoomstufe",
+        "zoomHelper": "Wie nah die Kamera am Ort landet (1 bis 19).",
+        "pitchLabel": "Neigung",
+        "pitchHelper": "Wie schräg die Kamera auf den Ort blickt (0 bis 80 Grad).",
+        "bearingLabel": "Drehung",
+        "bearingHelper": "In welche Richtung die Kamera blickt (-180 bis 180 Grad)."
       }
     },
     "side": {
@@ -1386,6 +1405,10 @@
         "what3words": "what3words",
         "seaLevel": "Höhe über Meer",
         "notes": "Notizen"
+      },
+      "link": {
+        "note": "Standort verknüpft",
+        "unlink": "Verknüpfung lösen"
       }
     },
     "reader": {
@@ -2771,7 +2794,8 @@
     "factLabelRequired": "Gib eine Bezeichnung ein.",
     "factValueRequired": "Gib einen Inhalt ein.",
     "chipsTooMany": "Es sind nicht so viele Stichworte möglich. Entferne einige.",
-    "chipTooLong": "Dieses Stichwort ist zu lang."
+    "chipTooLong": "Dieses Stichwort ist zu lang.",
+    "centerLocationKey": "Wähle einen Ort aus der Liste aus."
   },
   "advent": {
     "label": "Adventskalender",

@@ -1017,6 +1017,25 @@
         },
         "colorsUnset": "Non hai ancora scelto colori: valgono i colori della pagina. Appena cambi un colore, vengono impostati tutti e quattro.",
         "remove": "Rimuovi la scena"
+      },
+      "variant": {
+        "title": "Sfondo",
+        "image": "Standard",
+        "zoom": "Zoom"
+      },
+      "zoom": {
+        "title": "Destinazione dello zoom",
+        "location": "Luogo",
+        "locationHelper": "Scegli il luogo verso cui vola lo sfondo.",
+        "noLocations": "Non ci sono ancora luoghi. Crea prima un luogo.",
+        "imageHint": "Quando la telecamera è atterrata, lo sfondo mostra la tua immagine di copertina come foto.",
+        "advancedHelper": "Livello di zoom, inclinazione e rotazione della telecamera",
+        "zoomLabel": "Livello di zoom",
+        "zoomHelper": "A che distanza atterra la telecamera dal luogo (da 1 a 19).",
+        "pitchLabel": "Inclinazione",
+        "pitchHelper": "Quanto è inclinato lo sguardo della telecamera sul luogo (da 0 a 80 gradi).",
+        "bearingLabel": "Rotazione",
+        "bearingHelper": "In che direzione guarda la telecamera (da -180 a 180 gradi)."
       }
     },
     "side": {
@@ -1386,6 +1405,10 @@
         "what3words": "what3words",
         "seaLevel": "Altitudine",
         "notes": "Note"
+      },
+      "link": {
+        "note": "Luogo collegato",
+        "unlink": "Rimuovi il collegamento"
       }
     },
     "reader": {
@@ -2771,7 +2794,8 @@
     "factLabelRequired": "Inserisci una denominazione.",
     "factValueRequired": "Inserisci un contenuto.",
     "chipsTooMany": "Non sono possibili così tante parole chiave. Rimuovine alcune.",
-    "chipTooLong": "Questa parola chiave è troppo lunga."
+    "chipTooLong": "Questa parola chiave è troppo lunga.",
+    "centerLocationKey": "Scegli un luogo dalla lista."
   },
   "advent": {
     "label": "Calendario dell'Avvento",

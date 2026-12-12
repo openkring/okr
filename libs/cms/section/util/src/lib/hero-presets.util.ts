@@ -1,4 +1,4 @@
-import { HeroConfig, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, LocationModel, SectionCta } from '@okr/shared-models';
+import { HERO_VARIANTS, HeroConfig, HeroVariant, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, LocationModel, SectionCta } from '@okr/shared-models';
 
 import { HERO_HEIGHTS } from './hero.util';
 import { mapRound6 } from './map-presets.util';
@@ -128,4 +128,14 @@ export function applyHeroZoomLocation(config: HeroConfig, location: Pick<Locatio
     variant: 'zoom',
     zoom: { ...config.zoom, locationKey: location.okey, label: location.name, latitude: mapRound6(location.latitude), longitude: mapRound6(location.longitude) },
   };
+}
+
+/** the variant a stored hero draws: absent or unknown = the cover image */
+export function heroVariantOf(config: HeroConfig | undefined): HeroVariant {
+  return HERO_VARIANTS.find((variant) => variant === config?.variant) ?? 'image';
+}
+
+/** a variant chosen: only `variant` changes, a stored `zoom` stays in the document (a switch back loses nothing); the zoom variant creates no `zoom` until a location is picked */
+export function applyHeroVariant(config: HeroConfig, variant: HeroVariant): HeroConfig {
+  return config.variant === variant ? config : { ...config, variant };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HERO_SECTION_SHAPE, HeroConfig, IMAGE_CONFIG_SHAPE } from '@okr/shared-models';
 
 import {
-  addHeroCta, applyHeroCover, applyHeroZoomLocation, applyHeroHeight, applyHeroLogoShape, applyHeroLogoSize, HERO_DEFAULT_HEIGHT_PX, heroHasCover, heroHeightChoiceOf,
+  addHeroCta, applyHeroCover, applyHeroVariant, applyHeroZoomLocation, heroVariantOf, applyHeroHeight, applyHeroLogoShape, applyHeroLogoSize, HERO_DEFAULT_HEIGHT_PX, heroHasCover, heroHeightChoiceOf,
   heroLogoShapeOf, heroLogoSizeOf, moveHeroCtaForward, removeHeroCta, updateHeroCta,
 } from './hero-presets.util';
 
@@ -88,5 +88,29 @@ describe('applyHeroZoomLocation', () => {
     const base = { ...config(), variant: 'zoom' as const, zoom: { locationKey: 'a', label: 'A', latitude: 1, longitude: 2, zoom: 15, pitch: 30, bearing: 10 } };
     const next = applyHeroZoomLocation(base, { okey: 'b', name: 'B', latitude: 3, longitude: 4 });
     expect(next.zoom).toEqual({ locationKey: 'b', label: 'B', latitude: 3, longitude: 4, zoom: 15, pitch: 30, bearing: 10 });
+  });
+});
+
+describe('variant (spec 1.216)', () => {
+  const zoom = { locationKey: 'boat', latitude: 47.3, longitude: 8.5, label: 'Bootshaus' };
+  it('heroVariantOf: absent or unknown is the image', () => {
+    expect(heroVariantOf(config())).toBe('image');
+    expect(heroVariantOf(config({ variant: 'nope' as never }))).toBe('image');
+    expect(heroVariantOf(undefined)).toBe('image');
+    expect(heroVariantOf(config({ variant: 'zoom' }))).toBe('zoom');
+  });
+  it('switching to the image keeps the zoom settings in the document', () => {
+    const next = applyHeroVariant(config({ variant: 'zoom', zoom }), 'image');
+    expect(next.variant).toBe('image');
+    expect(next.zoom).toEqual(zoom);
+  });
+  it('switching to the zoom without a zoom object creates none', () => {
+    const next = applyHeroVariant(config(), 'zoom');
+    expect(next.variant).toBe('zoom');
+    expect('zoom' in next).toBe(false);
+  });
+  it('switching to the same variant returns the config itself', () => {
+    const c = config({ variant: 'zoom', zoom });
+    expect(applyHeroVariant(c, 'zoom')).toBe(c);
   });
 });

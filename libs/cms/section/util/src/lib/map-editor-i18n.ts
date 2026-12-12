@@ -26,6 +26,8 @@ export const MAP_EDITOR_I18N_KEYS = {
   map_editor_start_place_helper:                PFX + 'map.editor.start.placeHelper',
   map_editor_start_view:                        PFX + 'map.editor.start.view',
   map_editor_start_view_helper:                 PFX + 'map.editor.start.viewHelper',
+  map_editor_link_note:                         PFX + 'map.editor.link.note',
+  map_editor_link_unlink:                       PFX + 'map.editor.link.unlink',
   map_editor_search:                            PFX + 'map.editor.search',
   map_editor_search_empty:                      PFX + 'map.editor.searchEmpty',
   map_editor_zoom_title:                        PFX + 'map.editor.zoom.title',

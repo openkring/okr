@@ -1017,6 +1017,25 @@
         },
         "colorsUnset": "No colours chosen yet: the colours of the page apply. As soon as you change one colour, all four are set.",
         "remove": "Remove scene"
+      },
+      "variant": {
+        "title": "Background",
+        "image": "Standard",
+        "zoom": "Zoom"
+      },
+      "zoom": {
+        "title": "Zoom target",
+        "location": "Place",
+        "locationHelper": "Choose the place the background flies to.",
+        "noLocations": "No places have been added yet. Add a place first.",
+        "imageHint": "Once the camera has landed, the background shows your cover image as a photo.",
+        "advancedHelper": "Zoom level, tilt and rotation of the camera",
+        "zoomLabel": "Zoom level",
+        "zoomHelper": "How close the camera lands to the place (1 to 19).",
+        "pitchLabel": "Tilt",
+        "pitchHelper": "How steeply the camera looks at the place (0 to 80 degrees).",
+        "bearingLabel": "Rotation",
+        "bearingHelper": "Which way the camera faces (-180 to 180 degrees)."
       }
     },
     "side": {
@@ -1386,6 +1405,10 @@
         "what3words": "what3words",
         "seaLevel": "Height above sea level",
         "notes": "Notes"
+      },
+      "link": {
+        "note": "Place linked",
+        "unlink": "Remove link"
       }
     },
     "reader": {
@@ -2771,7 +2794,8 @@
     "factLabelRequired": "Enter a name.",
     "factValueRequired": "Enter some content.",
     "chipsTooMany": "That many keywords are not possible. Remove some.",
-    "chipTooLong": "This keyword is too long."
+    "chipTooLong": "This keyword is too long.",
+    "centerLocationKey": "Choose a place from the list."
   },
   "advent": {
     "label": "Advent calendar",

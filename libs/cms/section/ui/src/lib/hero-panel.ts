@@ -3,17 +3,18 @@ import { ImageAudience } from '@okr/shared-util-core';
 import { IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { IMAGE_MIMETYPES, NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { HERO_SCENE_LAYERS_MAX, HeroConfig, HeroGradient, HeroSceneColors, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, SECTION_CTA_STYLES, SectionCta, SectionCtaStyle, UserModel } from '@okr/shared-models';
+import { HERO_SCENE_LAYERS_MAX, HERO_VARIANTS, HeroConfig, HeroGradient, HeroSceneColors, HeroVariant, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, LocationModel, SECTION_CTA_STYLES, SectionCta, SectionCtaStyle, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Color, ErrorNote, NumberInput, NumberInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import {
-  applyHeroCover, applyHeroHeight, applyHeroLogo, applyHeroLogoShape, applyHeroLogoSize, getFieldErrors, HERO_DEFAULT_HEIGHT_PX, HERO_FOCUSES,
+  applyHeroCover, applyHeroHeight, applyHeroVariant, heroVariantOf, applyHeroLogo, applyHeroLogoShape, applyHeroLogoSize, getFieldErrors, HERO_DEFAULT_HEIGHT_PX, HERO_FOCUSES,
   HERO_HEIGHT_CHOICES, HERO_LOGO_SHAPES, HERO_SCENE_DEFAULT_COLORS, HERO_LOGO_SIZES, heroCtasOf, HeroEditorI18n, heroHasCover, heroHasLogo, HeroHeightChoice, heroHeightChoiceOf,
   HeroLogoShape, heroLogoShapeOf, HeroLogoSize, heroLogoSizeOf, removeHeroCta, SectionErrors, updateHeroCta, withHeroScene, withHeroSceneColor, withHeroSceneLayers,
 } from '@okr/cms-section-util';
 
 import { ImagesConfiguration } from './images-configuration';
 import { heroSlotImages, slotErrors } from './hero-image-slot';
+import { HeroZoomPanel } from './hero-zoom-panel';
 
 /** what of the hero the panel shows: the cover image, the logo, the scene or one of the buttons */
 export type HeroPanelPart = 'cover' | 'logo' | 'scene' | 'button';
@@ -38,7 +39,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
   selector: 'okr-hero-panel',
   standalone: true,
   imports: [
-    SvgIconPipe, Color, ErrorNote, ImagesConfiguration, NumberInput, TextInput,
+    SvgIconPipe, Color, ErrorNote, HeroZoomPanel, ImagesConfiguration, NumberInput, TextInput,
     IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton,
   ],
   styles: [`
@@ -64,6 +65,22 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
     @let t = i18n();
     @switch (part()) {
       @case ('cover') {
+        <!-- the variants of the background: built from HERO_VARIANTS, so a new one appears here without an edit (an unknown one shows its name) -->
+        <ion-card>
+          <ion-card-content>
+            <span class="field-label first">{{ t.hero_editor_variant_title() }}</span>
+            <div class="choices" role="radiogroup" [attr.aria-label]="t.hero_editor_variant_title()">
+              @for (v of variants; track v) {
+                <button type="button" class="choice" role="radio" [class.current]="v === variant()" [attr.aria-checked]="v === variant()" [disabled]="readOnly()" (click)="setVariant(v)">{{ variantLabels()[v] ?? v }}</button>
+              }
+            </div>
+            <okr-error-note [errors]="errorsFor('variant')" />
+          </ion-card-content>
+        </ion-card>
+        @if (variant() === 'zoom') {
+          <okr-hero-zoom-panel [config]="config()" (configChange)="emit($event)" [locations]="locations()" [errors]="errors()" [readOnly]="readOnly()" [i18n]="t" />
+        }
+
         <ion-card>
           <ion-card-content>
             <okr-images-config [audience]="audience()" [images]="coverImages()" (imagesChange)="setCover($event)" [multiple]="false" [embedded]="true"
@@ -240,6 +257,8 @@ export class HeroPanel {
   public readonly currentUser = input<UserModel | undefined>();
   /** who sees the hero; passed to the image source picker (spec 1.200) */
   public readonly audience = input<ImageAudience>('public');
+  /** the tenant's locations the zoom variant can fly to */
+  public readonly locations = input<LocationModel[]>([]);
   public readonly errors = input<SectionErrors>({});
   public readonly readOnly = input(false);
   public readonly i18n = input.required<HeroEditorI18n>();
@@ -249,6 +268,7 @@ export class HeroPanel {
 
   // constants for the template
   protected readonly heightChoices = HERO_HEIGHT_CHOICES.filter((choice) => choice !== 'px');
+  protected readonly variants = HERO_VARIANTS;
   protected readonly focuses = HERO_FOCUSES;
   protected readonly logoSizes = HERO_LOGO_SIZES;
   protected readonly logoShapes = HERO_LOGO_SHAPES;
@@ -256,6 +276,13 @@ export class HeroPanel {
   /** kept in step with the caps the Vest suite and the former form use */
   protected readonly labelLength = NAME_LENGTH;
   protected readonly urlLength = URL_LENGTH;
+
+  // variant
+  protected readonly variant = computed(() => heroVariantOf(this.config()));
+  /** a variant without a label here (added elsewhere) shows its own name */
+  protected readonly variantLabels = computed<Partial<Record<HeroVariant, string>>>(() => ({
+    image: this.i18n().hero_editor_variant_image(), zoom: this.i18n().hero_editor_variant_zoom(),
+  }));
 
   // cover
   protected readonly coverImages = computed(() => heroSlotImages(this.config().hero));
@@ -347,8 +374,12 @@ export class HeroPanel {
   }));
 
   /************************************** changes *********************************************** */
-  private emit(next: HeroConfig): void {
+  protected emit(next: HeroConfig): void {
     if (next !== this.config()) this.configChange.emit(next);
+  }
+
+  protected setVariant(variant: HeroVariant): void {
+    if (variant !== this.variant()) this.emit(applyHeroVariant(this.config(), variant));
   }
 
   /** one image at most: a new upload replaces it, removing it leaves an empty image */

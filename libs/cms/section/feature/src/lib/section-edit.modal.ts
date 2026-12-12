@@ -92,6 +92,7 @@ import { AppStore } from '@okr/shared-feature';
           <!-- a hero is edited graphically too: cover, logo, buttons and text on the canvas, their settings in the panel -->
           <okr-hero-editor
             [formData]="$any(formData())"
+            [locations]="mapLocations()"
             (formDataChange)="onFormDataChange($event)"
             [currentUser]="currentUser()"
             [roles]="roles()"

@@ -1017,6 +1017,25 @@
         },
         "colorsUnset": "Aún no has elegido colores: se aplican los colores de la página. En cuanto cambies un color, se definen los cuatro.",
         "remove": "Quitar la escena"
+      },
+      "variant": {
+        "title": "Fondo",
+        "image": "Estándar",
+        "zoom": "Zoom"
+      },
+      "zoom": {
+        "title": "Destino del zoom",
+        "location": "Lugar",
+        "locationHelper": "Elige el lugar hacia el que vuela el fondo.",
+        "noLocations": "Todavía no hay lugares. Crea primero un lugar.",
+        "imageHint": "Cuando la cámara aterriza, el fondo muestra tu imagen de portada como una foto.",
+        "advancedHelper": "Nivel de zoom, inclinación y giro de la cámara",
+        "zoomLabel": "Nivel de zoom",
+        "zoomHelper": "A qué distancia aterriza la cámara del lugar (1 a 19).",
+        "pitchLabel": "Inclinación",
+        "pitchHelper": "Cuán inclinada mira la cámara al lugar (0 a 80 grados).",
+        "bearingLabel": "Giro",
+        "bearingHelper": "Hacia dónde mira la cámara (-180 a 180 grados)."
       }
     },
     "side": {
@@ -1386,6 +1405,10 @@
         "what3words": "what3words",
         "seaLevel": "Altitud",
         "notes": "Notas"
+      },
+      "link": {
+        "note": "Lugar vinculado",
+        "unlink": "Quitar el vínculo"
       }
     },
     "reader": {
@@ -2771,7 +2794,8 @@
     "factLabelRequired": "Introduce una denominación.",
     "factValueRequired": "Introduce un contenido.",
     "chipsTooMany": "No caben tantas palabras clave. Quita algunas.",
-    "chipTooLong": "Esta palabra clave es demasiado larga."
+    "chipTooLong": "Esta palabra clave es demasiado larga.",
+    "centerLocationKey": "Elige un lugar de la lista."
   },
   "advent": {
     "label": "Calendario de Adviento",

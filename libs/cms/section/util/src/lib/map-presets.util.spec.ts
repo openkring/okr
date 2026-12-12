@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LocationModel, MAP_CONFIG_SHAPE, MapConfig } from '@okr/shared-models';
 
 import {
-  addMapLocation, applyMapCanvasView, mapEditableConfig, mapEffectiveZoom, applyMapLocateButton, applyMapStartPlace, applyMapStartTenant, applyMapStartView, applyMapZoom, mapPinFieldsOf,
+  addMapLocation, applyMapCanvasView, mapEditableConfig, mapEffectiveZoom, applyMapLocateButton, applyMapStartPlace, applyMapStartTenant, applyMapStartView, applyMapUnlinkLocation, applyMapZoom, mapPinFieldsOf,
   mapPinOf, mapPinsOf, mapPlaceOf, mapShowsLocateButton, mapStartOf, mapZoomChoiceOf, removeMapLocation, toggleMapPinField,
 } from './map-presets.util';
 
@@ -138,5 +138,20 @@ describe('centerLocationKey (spec 1.216)', () => {
     const c = config({ useCurrentLocationAsCenter: false, centerLatitude: harbour.latitude, centerLongitude: harbour.longitude });
     expect(mapPlaceOf(c, [harbour, boathouse])?.okey).toBe('harbour');
     expect(mapPlaceOf({ ...c, centerLocationKey: 'gone' }, [harbour, boathouse])?.okey).toBe('harbour');
+  });
+});
+
+describe('applyMapUnlinkLocation (spec 1.216)', () => {
+  it('removes the key and keeps the coordinates', () => {
+    const linked = applyMapStartPlace(config(), boathouse);
+    const c = applyMapUnlinkLocation(linked);
+    expect('centerLocationKey' in c).toBe(false);
+    expect(c.centerLatitude).toBe(linked.centerLatitude);
+    expect(c.centerLongitude).toBe(linked.centerLongitude);
+    expect(c.useCurrentLocationAsCenter).toBe(false);
+  });
+  it('returns the config itself when nothing is linked', () => {
+    const c = config();
+    expect(applyMapUnlinkLocation(c)).toBe(c);
   });
 });

@@ -5,7 +5,7 @@ import { LocationModel, MAP_PIN_FIELDS, MapConfig, MapPinField } from '@okr/shar
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Checkbox, CheckboxI18n, ErrorNote } from '@okr/shared-ui';
 import {
-  addMapLocation, applyMapLocateButton, applyMapStartPlace, applyMapStartTenant, applyMapStartView, applyMapZoom, getFieldErrors, MAP_STARTS,
+  addMapLocation, applyMapLocateButton, applyMapStartPlace, applyMapStartTenant, applyMapStartView, applyMapUnlinkLocation, applyMapZoom, getFieldErrors, MAP_STARTS,
   MAP_ZOOM_CHOICES, mapLocationKeysOf, MapEditorI18n, mapPinFieldsOf, mapPlaceOf, mapShowsLocateButton, MapStart, mapStartOf, MapView,
   MapZoomChoice, mapZoomChoiceOf, removeMapLocation, SectionErrors, toggleMapPinField,
 } from '@okr/cms-section-util';
@@ -36,6 +36,7 @@ const START_ICONS: Record<MapStart, string> = { tenant: 'home', place: 'location
     .field-label { display: block; margin: 14px 0 6px; font-size: 0.85rem; color: var(--ion-color-medium); }
     .field-label.first { margin-top: 0; }
     .note { display: block; margin-top: 6px; font-size: 0.85rem; }
+    .linked { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 0.85rem; }
     .starts { display: flex; flex-direction: column; gap: 6px; }
     .start { display: flex; align-items: center; gap: 10px; padding: 8px 10px; font: inherit; text-align: start; color: var(--ion-text-color);
       background: transparent; border: 1px solid var(--ion-color-light-shade); border-radius: 8px; cursor: pointer; }
@@ -81,6 +82,15 @@ const START_ICONS: Record<MapStart, string> = { tenant: 'home', place: 'location
               <ion-note class="note">{{ t.map_editor_search_empty() }}</ion-note>
             }
           </ion-list>
+        }
+        @if (linked()) {
+          <!-- spec 1.216: the centre was taken from a location; the website follows it until the link is removed -->
+          <div class="linked">
+            <ion-note>{{ t.map_editor_link_note() }}</ion-note>
+            @if (!readOnly()) {
+              <ion-button fill="clear" size="small" (click)="unlink()">{{ t.map_editor_link_unlink() }}</ion-button>
+            }
+          </div>
         }
         <okr-error-note [errors]="startErrors()" />
 
@@ -179,7 +189,9 @@ export class MapPanel {
   protected readonly start = computed<MapStart>(() => (this.picking() ? 'place' : mapStartOf(this.config(), this.locations())));
   protected readonly placeSearch = signal('');
   protected readonly placeHits = computed(() => this.search(this.locations(), this.placeSearch()));
-  protected readonly startErrors = computed(() => ['centerLatitude', 'centerLongitude', 'useCurrentLocationAsCenter'].flatMap((field) => this.errorsFor(field)));
+  /** the stored link to the location the centre was taken from */
+  protected readonly linked = computed(() => !!this.config().centerLocationKey && !this.config().useCurrentLocationAsCenter);
+  protected readonly startErrors = computed(() => ['centerLatitude', 'centerLongitude', 'useCurrentLocationAsCenter', 'centerLocationKey'].flatMap((field) => this.errorsFor(field)));
 
   // zoom, «Mein Standort»
   protected readonly zoom = computed(() => mapZoomChoiceOf(this.config().zoom));
@@ -234,6 +246,10 @@ export class MapPanel {
     this.picking.set(false);
     this.placeSearch.set('');
     this.emit(applyMapStartPlace(this.config(), location));
+  }
+
+  protected unlink(): void {
+    this.emit(applyMapUnlinkLocation(this.config()));
   }
 
   protected chooseZoom(choice: MapZoomChoice): void {

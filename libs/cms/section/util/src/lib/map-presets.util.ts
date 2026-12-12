@@ -52,6 +52,13 @@ export function applyMapStartPlace(config: MapConfig, location: Pick<LocationMod
   return { ...config, useCurrentLocationAsCenter: false, centerLatitude: mapRound6(location.latitude), centerLongitude: mapRound6(location.longitude), centerLocationKey: location.okey };
 }
 
+/** the link to the location is cut: the centre stays as it is, it just no longer follows the location (spec 1.216) */
+export function applyMapUnlinkLocation(config: MapConfig): MapConfig {
+  if (config.centerLocationKey === undefined) return config;
+  const { centerLocationKey: _key, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars
+  return rest;
+}
+
 /** the view framed on the canvas: its centre and zoom */
 export function applyMapStartView(config: MapConfig, view: MapView): MapConfig {
   const { centerLocationKey: _key, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars

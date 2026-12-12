@@ -10,7 +10,7 @@ import {
   SECTION_I18N_KEYS, undo, type ArticlePreviewDevice, type EditorHistory, type HeroEditorI18n, type SectionErrors,
 } from '@okr/cms-section-util';
 import { I18nService } from '@okr/shared-i18n';
-import { CategoryListModel, HeroConfig, HeroSection, IMAGE_STYLE_SHAPE, SectionModel, UserModel } from '@okr/shared-models';
+import { CategoryListModel, HeroConfig, HeroSection, IMAGE_STYLE_SHAPE, LocationModel, SectionModel, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, Img } from '@okr/shared-ui';
 import { fill, imageAudienceOf } from '@okr/shared-util-core';
@@ -21,7 +21,7 @@ const DEVICES: readonly Device[] = ['mobile', 'tablet', 'desktop'];
 const DEVICE_WIDTHS: Record<Device, string> = { mobile: '390px', tablet: '768px', desktop: '100%' };
 /** the error names each part's panel shows at a field */
 const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
-  cover: ['hero.', 'height', 'focus', 'gradient.', 'imgIxParams'],
+  cover: ['hero.', 'height', 'focus', 'gradient.', 'imgIxParams', 'variant', 'zoom.'],
   logo: ['logo.', 'width', 'border', 'borderRadius'],
   scene: ['scene.'],
   button: ['ctas'],
@@ -199,7 +199,7 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
           </div>
           <ng-container [ngTemplateOutlet]="restErrors" />
           <okr-hero-panel [part]="part" [config]="config()" (configChange)="setConfig($event)" [buttonIndex]="buttonIndex()"
-            [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="imageAudience()" [errors]="errors()" [readOnly]="false" [i18n]="t" />
+            [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="imageAudience()" [locations]="locations()" [errors]="errors()" [readOnly]="false" [i18n]="t" />
         } @else {
           <okr-section-panel [title]="panelTitle()" [section]="section()" (sectionChange)="setSection($event)" [(showDetails)]="sectionDetails"
             [currentUser]="currentUser()" [roles]="roles()" [states]="states()" [allTags]="allTags()" [i18n]="t" [errors]="errors()">
@@ -229,6 +229,8 @@ export class HeroEditor {
   public readonly states = input.required<CategoryListModel>();
   public readonly allTags = input('');
   public readonly tenantId = input.required<string>();
+  /** the tenant's locations the zoom variant can fly to */
+  public readonly locations = input<LocationModel[]>([]);
 
   // outputs
   public readonly valid = output<boolean>();

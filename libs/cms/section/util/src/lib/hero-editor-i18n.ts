@@ -51,6 +51,21 @@ export const HERO_EDITOR_I18N_KEYS = {
   hero_scene_colorsUnset:                       PFX + 'hero.editor.scene.colorsUnset',
   hero_scene_remove:                            PFX + 'hero.editor.scene.remove',
   hero_editor_button_forward:                   PFX + 'hero.editor.button.forward',
+  hero_editor_variant_title:                    PFX + 'hero.editor.variant.title',
+  hero_editor_variant_image:                    PFX + 'hero.editor.variant.image',
+  hero_editor_variant_zoom:                     PFX + 'hero.editor.variant.zoom',
+  hero_editor_zoom_title:                       PFX + 'hero.editor.zoom.title',
+  hero_editor_zoom_location:                    PFX + 'hero.editor.zoom.location',
+  hero_editor_zoom_locationHelper:              PFX + 'hero.editor.zoom.locationHelper',
+  hero_editor_zoom_noLocations:                 PFX + 'hero.editor.zoom.noLocations',
+  hero_editor_zoom_imageHint:                   PFX + 'hero.editor.zoom.imageHint',
+  hero_editor_zoom_advancedHelper:              PFX + 'hero.editor.zoom.advancedHelper',
+  hero_editor_zoom_zoomLabel:                   PFX + 'hero.editor.zoom.zoomLabel',
+  hero_editor_zoom_zoomHelper:                  PFX + 'hero.editor.zoom.zoomHelper',
+  hero_editor_zoom_pitchLabel:                  PFX + 'hero.editor.zoom.pitchLabel',
+  hero_editor_zoom_pitchHelper:                 PFX + 'hero.editor.zoom.pitchHelper',
+  hero_editor_zoom_bearingLabel:                PFX + 'hero.editor.zoom.bearingLabel',
+  hero_editor_zoom_bearingHelper:               PFX + 'hero.editor.zoom.bearingHelper',
 } satisfies Record<string, string>;
 
 export type HeroEditorI18n = ArticleEditorI18n & { [K in keyof typeof HERO_EDITOR_I18N_KEYS]: Signal<string> };
