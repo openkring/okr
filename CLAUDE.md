@@ -241,6 +241,10 @@ Unbounded test runs have exhausted the Mac's RAM (90+ GB swap), so test runs are
 - Run tests only via `pnpm test:affected --base=<sha>` or `pnpm nx test <project>`; never call
   `nx affected -t test` directly (the script pins `--parallel=3`).
 - Never run test commands in the background, in parallel with another test run, or in watch mode.
+- `test` (`@nx/vitest:test`) is Nx-cached (`nx.json` targetDefaults): a lib reruns only when its
+  sources, a dependency's production sources, `vitest.shared.ts`, `tsconfig.base.json` or
+  vitest/vite change. So `testlibs` and the release gate only run what changed. A test that reads
+  files outside the repo (e.g. the diary Drive corpus) is not tracked — rerun it with `--skip-nx-cache`.
 - Never add a root `package.json` script named after an Nx target (e.g. `test`, `build`, `lint`)
   that calls `nx <target>` — it recurses via the root `okr` project. `"nx": { "includedScripts": [] }`
   in the root `package.json` guards against this; keep it.
