@@ -91,6 +91,13 @@ describe('a whole hand', () => {
       if (s.tricksWon.a === 9 || s.tricksWon.b === 9) {
         const side = s.tricksWon.a === 9 ? 'a' : 'b';
         expect(s.results[0].matchSide).toBe(side);
+        // Eicheln counts ×1: the Match side gets 257 (last trick included), the other side no card points
+        const r = s.results[0];
+        const other = side === 'a' ? 'b' : 'a';
+        const extras = (x: 'a' | 'b') => r.weis[x] + (r.stoeckSide === x ? 20 : 0);
+        const totals = schieberTotals(s);
+        expect(totals[side]).toBe(257 + extras(side));
+        expect(totals[other]).toBe(extras(other));
         return;
       }
     }

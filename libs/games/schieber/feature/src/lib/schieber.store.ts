@@ -31,6 +31,7 @@ import {
 import { AvatarInfo } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
+import { AlertService } from '@okr/shared-util-angular';
 import { DateFormat, fill, getAvatarInfoForCurrentUser, getTodayStr, newAvatarInfo } from '@okr/shared-util-core';
 
 /** The person always sits at seat 0; seats 1–3 are computers. */
@@ -63,6 +64,7 @@ export const SchieberStore = signalStore(
     _browser: isPlatformBrowser(inject(PLATFORM_ID)),
     appStore: inject(AppStore),
     _activityService: inject(ActivityService),
+    _alertService: inject(AlertService),
     i18n: inject(I18nService).translateAll(SCHIEBER_I18N_KEYS) as SchieberI18n,
     _uid: { value: '' },
     _timer: { handle: undefined as ReturnType<typeof setTimeout> | undefined, generation: 0 },
@@ -167,6 +169,7 @@ export const SchieberStore = signalStore(
       if (g.phase === 'trump' && trumpChooser(g) !== ME) seat = trumpChooser(g);
       if (g.phase === 'play' && g.turn !== ME) seat = g.turn;
       if (seat === null) return;
+      clearTimeout(store._timer.handle);
       const generation = ++store._timer.generation;
       const s = seat;
       store._timer.handle = setTimeout(() => {
@@ -207,6 +210,11 @@ export const SchieberStore = signalStore(
         }
       },
       newGame,
+      /** «Neue Partie» while a game runs: it is not saved, so the person confirms first. */
+      async restart(): Promise<void> {
+        if (store.game()?.phase !== 'gameDone' && !(await store._alertService.confirm(store.i18n.new_game_confirm(), true))) return;
+        newGame();
+      },
       play(card: Card): void {
         if (store.myTurn()) act({ type: 'playCard', seat: ME, card });
       },

@@ -4,7 +4,8 @@
     "new_game": "Neue Partie",
     "next_hand": "Nächstes Spiel",
     "push": "Schieben",
-    "view_jasstafel": "In der Jasstafel ansehen"
+    "view_jasstafel": "In der Jasstafel ansehen",
+    "new_game_confirm": "Willst du die laufende Partie wirklich abbrechen? Sie wird nicht gespeichert."
   },
   "play": {
     "your_turn": "Du bist dran",
@@ -14,7 +15,8 @@
     "trump": "Trumpf",
     "last_trick": "Letzter Stich",
     "computer": "Computer {n}",
-    "you": "Du"
+    "you": "Du",
+    "weis_seat": "{name} weist {points}"
   },
   "trump": {
     "eicheln": "Eicheln",

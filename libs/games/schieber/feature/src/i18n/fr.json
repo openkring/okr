@@ -4,7 +4,8 @@
     "new_game": "Nouvelle partie",
     "next_hand": "Donne suivante",
     "push": "Passer",
-    "view_jasstafel": "Voir dans l'ardoise de jass"
+    "view_jasstafel": "Voir dans l'ardoise de jass",
+    "new_game_confirm": "Veux-tu vraiment abandonner la partie en cours ? Elle ne sera pas enregistrée."
   },
   "play": {
     "your_turn": "C'est à toi",
@@ -14,7 +15,8 @@
     "trump": "Atout",
     "last_trick": "Dernier pli",
     "computer": "Ordinateur {n}",
-    "you": "Toi"
+    "you": "Toi",
+    "weis_seat": "{name} annonce {points}"
   },
   "trump": {
     "eicheln": "Glands",

@@ -75,7 +75,7 @@ import { SchieberStore } from './schieber.store';
               (cardPlayed)="store.play($event)" />
 
             @if (g.phase !== 'gameDone') {
-              <ion-button fill="clear" size="small" class="sb-restart" (click)="store.newGame()">{{ store.i18n.new_game() }}</ion-button>
+              <ion-button fill="clear" size="small" class="sb-restart" (click)="store.restart()">{{ store.i18n.new_game() }}</ion-button>
             }
           </ion-card-content>
         </ion-card>
@@ -129,13 +129,21 @@ export class SchieberPage {
     return '';
   });
 
-  /** Weis (shown after the first trick, when it is decided) and Stöck of the running hand. */
+  /**
+   * Weis and Stöck of the running hand. During the first trick each seat's Weis shows with its
+   * first card; once the trick is complete only the side that scores it remains.
+   */
   protected readonly notes = computed(() => {
     const g = this.store.game();
     if (!g || g.phase !== 'play') return '';
     const i = this.store.i18n;
     const parts: string[] = [];
-    if (g.weisSide) {
+    if (g.played.length < 4) {
+      for (const { seat } of g.played) {
+        const points = weisTotal(g.declared.find(d => d.seat === seat)?.weis ?? []);
+        if (points) parts.push(fill(i.weis_seat(), { name: this.names()[seat], points }));
+      }
+    } else if (g.weisSide) {
       const side = g.weisSide;
       const points = g.declared.filter(d => sideOf(d.seat) === side).reduce((s, d) => s + weisTotal(d.weis), 0);
       parts.push(fill(i.weis(), { points, team: this.teamName(side) }));

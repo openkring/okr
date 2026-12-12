@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AvatarInfo } from '@okr/shared-models';
 import { DEFAULT_JASS_CONFIG } from './jass.config';
 import { addHand, createGame, totals } from './jass.engine';
-import { JASS_ARCHIVE_KEY, JASS_ARCHIVE_MAX, jassUserKey, parsePending, parseStoredGame, prependToJassArchive } from './jass.storage';
+import { JASS_ARCHIVE_KEY, JASS_ARCHIVE_MAX, jassUserKey, parsePending, parseStoredGame, prependToJassArchive, readStored } from './jass.storage';
 
 const p = (n: number) => ({ avatar: { key: 'k' + n, name1: '', name2: 'P' + n, label: '', modelType: 'person' } as AvatarInfo });
 const game = addHand(
@@ -86,5 +86,16 @@ describe('prependToJassArchive', () => {
     localStorage.setItem(key, '{"not":"an array"}');
     prependToJassArchive(uid, game('g1'));
     expect(stored().map(g => g.id)).toEqual(['g1']);
+  });
+});
+
+describe('readStored', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('treats a value that does not parse as missing, without flagging storage as broken', () => {
+    localStorage.setItem('k', '{broken');
+    const flag = { ok: true };
+    expect(readStored('k', flag)).toBeNull();
+    expect(flag.ok).toBe(true);
   });
 });

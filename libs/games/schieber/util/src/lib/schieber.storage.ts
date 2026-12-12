@@ -10,6 +10,10 @@ const isSeat = (v: unknown) => v === 0 || v === 1 || v === 2 || v === 3;
 const isSide = (v: unknown) => v === 'a' || v === 'b';
 const isCard = (v: unknown) => isObj(v) && (SUITS as readonly unknown[]).includes(v['suit']) && (RANKS as readonly unknown[]).includes(v['rank']);
 const isPlayed = (v: unknown) => isObj(v) && isSeat(v['seat']) && isCard(v['card']);
+const isWeis = (v: unknown) => isObj(v) && (v['kind'] === 'sequence' || v['kind'] === 'four')
+  && typeof v['points'] === 'number' && typeof v['length'] === 'number' && (RANKS as readonly unknown[]).includes(v['top'])
+  && (v['suit'] === undefined || (SUITS as readonly unknown[]).includes(v['suit']));
+const isDeclared = (v: unknown) => isObj(v) && isSeat(v['seat']) && Array.isArray(v['weis']) && v['weis'].every(isWeis);
 const isSideNums = (v: unknown) => isObj(v) && typeof v['a'] === 'number' && typeof v['b'] === 'number';
 
 /**
@@ -33,7 +37,7 @@ export function isSchieberState(raw: unknown): raw is SchieberState {
     && (s['lastTrick'] === null || (Array.isArray(s['lastTrick']) && s['lastTrick'].every(isPlayed)))
     && Array.isArray(s['played']) && s['played'].every(isPlayed)
     && isSideNums(s['cardPoints']) && isSideNums(s['tricksWon'])
-    && Array.isArray(s['declared'])
+    && Array.isArray(s['declared']) && s['declared'].every(isDeclared)
     && (s['weisSide'] === null || isSide(s['weisSide']))
     && (s['stoeckSide'] === null || isSide(s['stoeckSide']))
     && Array.isArray(s['results']) && s['results'].every(r => isObj(r) && isSideNums(r['cardPoints']) && isSideNums(r['weis']) && (TRUMP_MODES as readonly unknown[]).includes(r['trump']))

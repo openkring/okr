@@ -6,6 +6,7 @@ const PFX = '@games/schieber/feature.';
 export const SCHIEBER_I18N_KEYS = {
   title:            PFX + 'title',
   new_game:         PFX + 'action.new_game',
+  new_game_confirm: PFX + 'action.new_game_confirm',
   next_hand:        PFX + 'action.next_hand',
   push:             PFX + 'action.push',
   view_jasstafel:   PFX + 'action.view_jasstafel',
@@ -18,6 +19,7 @@ export const SCHIEBER_I18N_KEYS = {
   last_trick:       PFX + 'play.last_trick',
   computer:         PFX + 'play.computer',
   you:              PFX + 'play.you',
+  weis_seat:        PFX + 'play.weis_seat',
 
   trump_eicheln:    PFX + 'trump.eicheln',
   trump_rosen:      PFX + 'trump.rosen',

@@ -44,11 +44,18 @@ export const JASS_ARCHIVE_MAX = 20;
 /** `jasstafel.game` → `jasstafel.game.<uid>`: every signed-in user has their own slate on a shared device. */
 export const jassUserKey = (key: string, uid: string): string => `${key}.${uid}`;
 
+/** Storage that throws flips `ok`; a value that does not parse is only treated as missing. */
 export function readStored<T>(key: string, flag: JassStorageFlag): T | null {
+  let text: string | null;
   try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+    text = localStorage.getItem(key);
   } catch {
     flag.ok = false;
+    return null;
+  }
+  try {
+    return JSON.parse(text ?? 'null') as T | null;
+  } catch {
     return null;
   }
 }

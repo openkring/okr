@@ -4,7 +4,8 @@
     "new_game": "New match",
     "next_hand": "Next hand",
     "push": "Push",
-    "view_jasstafel": "View in the Jass scoreboard"
+    "view_jasstafel": "View in the Jass scoreboard",
+    "new_game_confirm": "Do you really want to abandon the current game? It will not be saved."
   },
   "play": {
     "your_turn": "Your turn",
@@ -14,7 +15,8 @@
     "trump": "Trump",
     "last_trick": "Last trick",
     "computer": "Computer {n}",
-    "you": "You"
+    "you": "You",
+    "weis_seat": "{name} declares {points}"
   },
   "trump": {
     "eicheln": "Acorns",
