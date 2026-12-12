@@ -1355,6 +1355,18 @@
     {
       "site": "elab-website-54aef",
       "public": "dist/apps/elab-website",
+      "redirects": [
+        {
+          "source": "/licenses",
+          "destination": "/assets/licenses",
+          "type": 301
+        },
+        {
+          "source": "/licenses.html",
+          "destination": "/assets/licenses",
+          "type": 301
+        }
+      ],
       "cleanUrls": true,
       "ignore": [
         "firebase.json",
@@ -1372,7 +1384,7 @@
           ]
         },
         {
-          "comment": "The '**/*.html' glob matches the file name, not the served path. With cleanUrls the entry point is served as '/', which would otherwise fall through to Firebase's 1h default and serve the previous release after a deploy.",
+          "comment": "The '**/*.html' glob matches the file name, not the served path. With cleanUrls the entry points are served as '/', '/assets/licenses' (the generated licenses page; /licenses redirects there) and '/assets/brand-styleguide', which fell through to Firebase's 1h default and served the previous release after a deploy. Each needs its own source.",
           "source": "/",
           "headers": [
             {
@@ -1382,7 +1394,16 @@
           ]
         },
         {
-          "source": "/licenses",
+          "source": "/assets/licenses",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=0, must-revalidate"
+            }
+          ]
+        },
+        {
+          "source": "/assets/brand-styleguide",
           "headers": [
             {
               "key": "Cache-Control",
