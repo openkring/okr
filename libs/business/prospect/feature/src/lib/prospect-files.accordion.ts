@@ -38,7 +38,10 @@ import { PROSPECT_I18N_KEYS, ProspectI18n } from '@okr/business-prospect-util';
       <ion-item slot="header" [color]="color()">
         <ion-icon class="header-icon" src="{{ 'document' | svgIcon }}" />
         <ion-label>{{ title() ?? i18n.form_attachments() }}</ion-label>
-        <okr-count-pill slot="end" [count]="files().length" />
+        <!-- an empty slotted pill still takes the end-slot margin and pushes the (+) inwards -->
+        @if (files().length > 0) {
+          <okr-count-pill slot="end" [count]="files().length" />
+        }
         @if (!isReadOnly()) {
           <ion-button fill="clear" size="default" [disabled]="busy()" (click)="picker.click(); $event.stopPropagation()">
             <ion-icon slot="icon-only" src="{{ 'add-circle' | svgIcon }}" />

@@ -69,7 +69,9 @@ import { CommentTextPipe } from './comment-text.pipe';
       flex-direction: column;
       gap: 8px;
     }
-    .bubble.own { background: var(--ion-color-primary-tint); }
+    /* a faint wash of the primary colour: the full tint is a saturated colour in some tenant
+       palettes (kring's blue) and swallows the dark text */
+    .bubble.own { background: color-mix(in srgb, var(--ion-color-primary) 10%, var(--ion-color-light)); }
     .text { white-space: pre-wrap; }
 
     .images {

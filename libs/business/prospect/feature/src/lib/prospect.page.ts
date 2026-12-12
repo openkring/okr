@@ -109,12 +109,11 @@ import { ProspectStore } from './prospect.store';
           }
         </ion-card>
 
-        <okr-addresses-accordion [parentKey]="parentKey()" [readOnly]="!isLive()" [priv]="priv()"
-          [label]="store.i18n.page_contact()" />
-
         <ion-card>
           <ion-card-content class="ion-no-padding">
-            <ion-accordion-group>
+            <ion-accordion-group value="addresses" [multiple]="true">
+              <okr-addresses-accordion [parentKey]="parentKey()" [readOnly]="!isLive()" [priv]="priv()"
+                [label]="store.i18n.page_contact()" />
               <okr-prospect-files-accordion [prospect]="p" [readOnly]="!isLive()" />
             </ion-accordion-group>
           </ion-card-content>
