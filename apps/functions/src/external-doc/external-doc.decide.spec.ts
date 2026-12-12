@@ -28,6 +28,13 @@ describe('exportPlan', () => {
       expect(() => exportPlan(`application/vnd.google-apps.${t}`)).toThrow(UnsupportedFileError);
     }
   });
+  it.each(['text/html', 'image/svg+xml', 'application/xhtml+xml', 'text/xml', 'application/octet-stream', 'text/plain', ''])(
+    'refuses a %s upload (stored as its own content type otherwise)',
+    (m) => {
+      expect(() => exportPlan(m)).toThrow(UnsupportedFileError);
+    },
+  );
+
   it('downloads a pdf and a docx as they are', () => {
     expect(exportPlan('application/pdf')).toEqual({ kind: 'download', mimeType: 'application/pdf' });
     const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

@@ -21,9 +21,26 @@ export class UnsupportedFileError extends Error {
   }
 }
 
-/** Google-native office files are exported as PDF, uploaded binaries are downloaded as they are. */
+/**
+ * Uploaded binaries taken over as they are. An allowlist, not a denylist: the Drive mime type is chosen by whoever
+ * uploaded the file and becomes the stored contentType, so html/svg/xml must never pass (stored XSS).
+ */
+const DOWNLOADABLE = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+]);
+
+/** Google-native office files are exported as PDF, allowlisted office binaries are downloaded as they are. */
 export function exportPlan(driveMime: string): ExportPlan {
-  if (!driveMime.startsWith(GOOGLE_APPS_PREFIX)) return { kind: 'download', mimeType: driveMime };
+  if (!driveMime.startsWith(GOOGLE_APPS_PREFIX)) {
+    if (DOWNLOADABLE.has(driveMime)) return { kind: 'download', mimeType: driveMime };
+    throw new UnsupportedFileError();
+  }
   if (EXPORTABLE.has(driveMime.slice(GOOGLE_APPS_PREFIX.length))) return { kind: 'export', mimeType: 'application/pdf' };
   throw new UnsupportedFileError();
 }
