@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cardId } from './schieber.cards';
 import { SchieberState, apply, createSchieber } from './schieber.engine';
 import {
-  INVITE_TTL_MS, guestState, isFreshInvite, isSchieberPublicState, presenceOf, rotateState, toPublicState,
+  INVITE_TTL_MS, cardsLeft, guestState, isStoredLive, isFreshInvite, isSchieberPublicState, presenceOf, rotateState, toPublicState,
 } from './schieber.live';
 import { legalCards } from './schieber.rules';
 
@@ -100,5 +100,30 @@ describe('isFreshInvite', () => {
     expect(isFreshInvite(at, t + INVITE_TTL_MS - 1000)).toBe(true);
     expect(isFreshInvite(at, t + INVITE_TTL_MS)).toBe(false);
     expect(isFreshInvite('', t)).toBe(false);
+  });
+});
+
+describe('cardsLeft', () => {
+  it('removes the cards my seat has played this hand', () => {
+    let s = chosen();
+    const dealt = s.hands[2];
+    while (!s.played.some(p => p.seat === 2)) s = playOne(s);
+    const mine = s.played.find(p => p.seat === 2)!.card;
+    const left = cardsLeft(dealt, s.played, 2);
+    expect(left).toHaveLength(8);
+    expect(left.map(cardId)).not.toContain(cardId(mine));
+    expect(left.map(cardId)).toEqual(s.hands[2].map(cardId));
+  });
+});
+
+describe('isStoredLive', () => {
+  it('accepts a host record with a game and a guest record without', () => {
+    expect(isStoredLive({ tableId: 't', role: 'host', game: chosen(), savedAt: null })).toBe(true);
+    expect(isStoredLive({ tableId: 't', role: 'guest', savedAt: '2026-12-12' })).toBe(true);
+  });
+  it('rejects a host record without a valid game, and junk', () => {
+    expect(isStoredLive({ tableId: 't', role: 'host', game: {}, savedAt: null })).toBe(false);
+    expect(isStoredLive({ tableId: '', role: 'guest', savedAt: null })).toBe(false);
+    expect(isStoredLive(null)).toBe(false);
   });
 });

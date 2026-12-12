@@ -5,7 +5,12 @@
     "next_hand": "Next hand",
     "push": "Push",
     "view_jasstafel": "View in the Jass scoreboard",
-    "new_game_confirm": "Do you really want to abandon the current game? It will not be saved."
+    "new_game_confirm": "Do you really want to abandon the current game? It will not be saved.",
+    "with_partner": "Play with a partner",
+    "leave": "Leave game",
+    "leave_confirm": "Do you really want to leave the game? It will not be saved.",
+    "back_to_solo": "Play on alone",
+    "cancel": "Cancel"
   },
   "play": {
     "your_turn": "Your turn",
@@ -39,5 +44,22 @@
     "lost": "The opponents won",
     "saved": "Saved to the Jass scoreboard",
     "storage_failed": "Saving in the browser is not possible – the game goes on anyway"
+  },
+  "live": {
+    "waiting_for": "Waiting for {name}…",
+    "waiting_host": "Waiting for {name}…",
+    "no_account": "{name} has no account in this app and cannot play.",
+    "partner_declined": "{name} declined.",
+    "partner_away": "Your partner is gone. The game waits a moment.",
+    "partner_replaced": "Your partner did not come back. The computer plays on for them.",
+    "partner_left": "Your partner left the game. The computer plays on for them.",
+    "aborted_text": "Game cancelled. The host is no longer there.",
+    "invite_failed": "The invitation could not be sent."
+  },
+  "invite": {
+    "text": "{name} invites you to a game of Schieber",
+    "accept": "Accept",
+    "decline": "Decline",
+    "expired": "The invitation has expired."
   }
 }

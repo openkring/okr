@@ -93,9 +93,9 @@ export class SchieberTableService {
     if (ok) await this.firestoreService.updateFieldPaths(this.handsPath(tableId), guestKey, [['expiresAt', inMs(TABLE_TTL_MS)]]);
   }
 
-  /** Guest: a move for the host to apply. */
-  public async submit(tableId: string, action: SchieberAction): Promise<void> {
-    await this.firestoreService.updateFieldPaths(SchieberTableCollection, tableId, [
+  /** Guest: a move for the host to apply; false when the write failed. */
+  public async submit(tableId: string, action: SchieberAction): Promise<boolean> {
+    return !!await this.firestoreService.updateFieldPaths(SchieberTableCollection, tableId, [
       ['pendingAction', { id: globalThis.crypto.randomUUID(), action: JSON.parse(JSON.stringify(action)) }],
       ['updatedAt', nowIso()],
     ]);
@@ -114,7 +114,7 @@ export class SchieberTableService {
 
   /** Host: deletes the guest's hand, then the table (the hand's rule reads the table). */
   public async remove(tableId: string, guestKey: string): Promise<void> {
-    await this.firestoreService.deleteObject(this.handsPath(tableId), guestKey);
+    if (guestKey) await this.firestoreService.deleteObject(this.handsPath(tableId), guestKey);
     await this.firestoreService.deleteObject(SchieberTableCollection, tableId);
   }
 }

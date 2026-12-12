@@ -5,7 +5,12 @@
     "next_hand": "Mano successiva",
     "push": "Passa",
     "view_jasstafel": "Vedi nella lavagna dello jass",
-    "new_game_confirm": "Vuoi davvero abbandonare la partita in corso? Non verrà salvata."
+    "new_game_confirm": "Vuoi davvero abbandonare la partita in corso? Non verrà salvata.",
+    "with_partner": "Gioca con un compagno",
+    "leave": "Lascia la partita",
+    "leave_confirm": "Vuoi davvero lasciare la partita? Non verrà salvata.",
+    "back_to_solo": "Continua da solo",
+    "cancel": "Annulla"
   },
   "play": {
     "your_turn": "Tocca a te",
@@ -39,5 +44,22 @@
     "lost": "Hanno vinto gli avversari",
     "saved": "Salvato nella lavagna dello jass",
     "storage_failed": "Non è possibile salvare nel browser – il gioco continua comunque"
+  },
+  "live": {
+    "waiting_for": "In attesa di {name}…",
+    "waiting_host": "In attesa di {name}…",
+    "no_account": "{name} non ha un account in questa app e non può giocare.",
+    "partner_declined": "{name} ha rifiutato.",
+    "partner_away": "Il tuo compagno non c’è più. La partita aspetta un momento.",
+    "partner_replaced": "Il tuo compagno non è tornato. Il computer gioca al suo posto.",
+    "partner_left": "Il tuo compagno ha lasciato la partita. Il computer gioca al suo posto.",
+    "aborted_text": "Partita interrotta. Chi ti ha invitato non c’è più.",
+    "invite_failed": "Non è stato possibile inviare l’invito."
+  },
+  "invite": {
+    "text": "{name} ti invita a uno Schieber",
+    "accept": "Accetta",
+    "decline": "Rifiuta",
+    "expired": "L’invito è scaduto."
   }
 }

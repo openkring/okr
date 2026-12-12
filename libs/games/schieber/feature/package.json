@@ -16,6 +16,8 @@
     "@okr/games-schieber-ui": "*",
     "@okr/games-jasstafel-util": "*",
     "@okr/shared-util-angular": "*",
-    "@okr/shared-models": "*"
+    "@okr/shared-models": "*",
+    "@okr/games-schieber-data-access": "*",
+    "@okr/shared-constants": "*"
   }
 }

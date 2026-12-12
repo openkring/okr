@@ -5,7 +5,12 @@
     "next_hand": "Nächstes Spiel",
     "push": "Schieben",
     "view_jasstafel": "In der Jasstafel ansehen",
-    "new_game_confirm": "Willst du die laufende Partie wirklich abbrechen? Sie wird nicht gespeichert."
+    "new_game_confirm": "Willst du die laufende Partie wirklich abbrechen? Sie wird nicht gespeichert.",
+    "with_partner": "Mit Partner spielen",
+    "leave": "Spiel verlassen",
+    "leave_confirm": "Willst du das Spiel wirklich verlassen? Es wird nicht gespeichert.",
+    "back_to_solo": "Allein weiterspielen",
+    "cancel": "Abbrechen"
   },
   "play": {
     "your_turn": "Du bist dran",
@@ -39,5 +44,22 @@
     "lost": "Die Gegner haben gewonnen",
     "saved": "In der Jasstafel gespeichert",
     "storage_failed": "Speichern im Browser nicht möglich – das Spiel läuft trotzdem weiter"
+  },
+  "live": {
+    "waiting_for": "Warte auf {name}…",
+    "waiting_host": "Warte auf {name}…",
+    "no_account": "{name} hat kein Konto in dieser App und kann nicht mitspielen.",
+    "partner_declined": "{name} hat abgelehnt.",
+    "partner_away": "Dein Partner ist weg. Das Spiel wartet einen Moment.",
+    "partner_replaced": "Dein Partner ist nicht zurückgekommen. Der Computer spielt für ihn weiter.",
+    "partner_left": "Dein Partner hat das Spiel verlassen. Der Computer spielt für ihn weiter.",
+    "aborted_text": "Spiel abgebrochen. Der Gastgeber ist nicht mehr da.",
+    "invite_failed": "Die Einladung konnte nicht verschickt werden."
+  },
+  "invite": {
+    "text": "{name} lädt dich zu einem Schieber ein",
+    "accept": "Annehmen",
+    "decline": "Ablehnen",
+    "expired": "Die Einladung ist abgelaufen."
   }
 }

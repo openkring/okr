@@ -5,7 +5,12 @@
     "next_hand": "Siguiente mano",
     "push": "Pasar",
     "view_jasstafel": "Ver en la pizarra de jass",
-    "new_game_confirm": "¿De verdad quieres abandonar la partida en curso? No se guardará."
+    "new_game_confirm": "¿De verdad quieres abandonar la partida en curso? No se guardará.",
+    "with_partner": "Jugar con un compañero",
+    "leave": "Salir de la partida",
+    "leave_confirm": "¿De verdad quieres salir de la partida? No se guardará.",
+    "back_to_solo": "Seguir jugando solo",
+    "cancel": "Cancelar"
   },
   "play": {
     "your_turn": "Te toca",
@@ -39,5 +44,22 @@
     "lost": "Han ganado los rivales",
     "saved": "Guardado en la pizarra de jass",
     "storage_failed": "No se puede guardar en el navegador – el juego sigue igualmente"
+  },
+  "live": {
+    "waiting_for": "Esperando a {name}…",
+    "waiting_host": "Esperando a {name}…",
+    "no_account": "{name} no tiene cuenta en esta app y no puede jugar.",
+    "partner_declined": "{name} ha rechazado.",
+    "partner_away": "Tu compañero se ha ido. La partida espera un momento.",
+    "partner_replaced": "Tu compañero no ha vuelto. El ordenador juega por él.",
+    "partner_left": "Tu compañero ha salido de la partida. El ordenador juega por él.",
+    "aborted_text": "Partida cancelada. El anfitrión ya no está.",
+    "invite_failed": "No se pudo enviar la invitación."
+  },
+  "invite": {
+    "text": "{name} te invita a un Schieber",
+    "accept": "Aceptar",
+    "decline": "Rechazar",
+    "expired": "La invitación ha caducado."
   }
 }

@@ -5,7 +5,12 @@
     "next_hand": "Donne suivante",
     "push": "Passer",
     "view_jasstafel": "Voir dans l'ardoise de jass",
-    "new_game_confirm": "Veux-tu vraiment abandonner la partie en cours ? Elle ne sera pas enregistrée."
+    "new_game_confirm": "Veux-tu vraiment abandonner la partie en cours ? Elle ne sera pas enregistrée.",
+    "with_partner": "Jouer avec un partenaire",
+    "leave": "Quitter la partie",
+    "leave_confirm": "Veux-tu vraiment quitter la partie ? Elle ne sera pas enregistrée.",
+    "back_to_solo": "Continuer seul",
+    "cancel": "Annuler"
   },
   "play": {
     "your_turn": "C'est à toi",
@@ -39,5 +44,22 @@
     "lost": "Les adversaires ont gagné",
     "saved": "Enregistré dans l'ardoise de jass",
     "storage_failed": "Impossible d'enregistrer dans le navigateur – la partie continue quand même"
+  },
+  "live": {
+    "waiting_for": "En attente de {name}…",
+    "waiting_host": "En attente de {name}…",
+    "no_account": "{name} n’a pas de compte dans cette app et ne peut pas jouer.",
+    "partner_declined": "{name} a refusé.",
+    "partner_away": "Ton partenaire n’est plus là. La partie attend un moment.",
+    "partner_replaced": "Ton partenaire n’est pas revenu. L’ordinateur joue à sa place.",
+    "partner_left": "Ton partenaire a quitté la partie. L’ordinateur joue à sa place.",
+    "aborted_text": "Partie interrompue. La personne qui t’a invité n’est plus là.",
+    "invite_failed": "L’invitation n’a pas pu être envoyée."
+  },
+  "invite": {
+    "text": "{name} t’invite à un Schieber",
+    "accept": "Accepter",
+    "decline": "Refuser",
+    "expired": "L’invitation a expiré."
   }
 }

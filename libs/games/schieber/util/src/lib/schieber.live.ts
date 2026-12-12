@@ -1,6 +1,8 @@
-import { Card, Seat } from './schieber.cards';
+import { Card, Seat, sameCard } from './schieber.cards';
 import { SchieberState } from './schieber.engine';
 import { hasSharedFields, isObj } from './schieber.guards';
+import { PlayedCard } from './schieber.rules';
+import { isSchieberState } from './schieber.storage';
 
 /**
  * Live partner mode (spec 1.215 «Mode 2»): the host's device runs the game and mirrors this public view of it
@@ -79,4 +81,27 @@ export function presenceOf(lastSeenMs: number, nowMs: number): Presence {
 export function isFreshInvite(createdAtIso: string, nowMs: number): boolean {
   const at = Date.parse(createdAtIso);
   return Number.isFinite(at) && nowMs - at < INVITE_TTL_MS;
+}
+
+/** The cards `seat` still holds: those dealt to it, minus those it has played this hand. */
+export function cardsLeft(dealt: Card[], played: PlayedCard[], seat: Seat): Card[] {
+  const gone = played.filter(p => p.seat === seat).map(p => p.card);
+  return dealt.filter(c => !gone.some(g => sameCard(g, c)));
+}
+
+/** localStorage key of a live game; scoped per user with `jassUserKey`. Separate from the solo game. */
+export const SCHIEBER_LIVE_KEY = 'schieber.live';
+
+/**
+ * What a device keeps of a live game: the host the whole game (with every hand, so a reload resumes it), the guest
+ * only the table id. `savedAt` is set once the game went into the Jasstafel history.
+ */
+export type StoredLive =
+  | { tableId: string; role: 'host'; game: SchieberState; savedAt: string | null }
+  | { tableId: string; role: 'guest'; savedAt: string | null };
+
+export function isStoredLive(raw: unknown): raw is StoredLive {
+  if (!isObj(raw) || typeof raw['tableId'] !== 'string' || !raw['tableId']) return false;
+  if (raw['savedAt'] !== null && typeof raw['savedAt'] !== 'string') return false;
+  return raw['role'] === 'guest' || (raw['role'] === 'host' && isSchieberState(raw['game']));
 }

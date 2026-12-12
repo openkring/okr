@@ -40,6 +40,31 @@ export const SCHIEBER_I18N_KEYS = {
   lost:             PFX + 'score.lost',
   saved:            PFX + 'score.saved',
   storage_failed:   PFX + 'score.storage_failed',
+
+  with_partner:     PFX + 'action.with_partner',
+  leave:            PFX + 'action.leave',
+  leave_confirm:    PFX + 'action.leave_confirm',
+  back_to_solo:     PFX + 'action.back_to_solo',
+  cancel:           PFX + 'action.cancel',
+  waiting_for:      PFX + 'live.waiting_for',
+  waiting_host:     PFX + 'live.waiting_host',
+  no_account:       PFX + 'live.no_account',
+  partner_declined: PFX + 'live.partner_declined',
+  partner_away:     PFX + 'live.partner_away',
+  partner_replaced: PFX + 'live.partner_replaced',
+  partner_left:     PFX + 'live.partner_left',
+  aborted_text:     PFX + 'live.aborted_text',
+  invite_failed:    PFX + 'live.invite_failed',
 } as const;
+
+/** The invitation toast's texts, resolved by the app-level listener (`games-schieber-invites`). */
+export const SCHIEBER_INVITE_I18N_KEYS = {
+  text:             PFX + 'invite.text',
+  accept:           PFX + 'invite.accept',
+  decline:          PFX + 'invite.decline',
+  expired:          PFX + 'invite.expired',
+} as const;
+
+export type SchieberInviteI18n = { [K in keyof typeof SCHIEBER_INVITE_I18N_KEYS]: Signal<string> };
 
 export type SchieberI18n = { [K in keyof typeof SCHIEBER_I18N_KEYS]: Signal<string> };
