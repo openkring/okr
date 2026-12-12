@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appFacts, formatAppInline, safeAppUrl } from './section-inline-text.util';
+import { appFacts, formatAppInline, formatAppInlineNoLinks, safeAppUrl } from './section-inline-text.util';
 
 describe('safeAppUrl', () => {
   it.each(['https://a.ch/x', 'mailto:a@b.ch', 'tel:+4144', '#kontakt', '/private/x', 'seite.html', 'seite.html?k=1#a'])('allows %s', (u) => {
@@ -34,5 +34,19 @@ describe('appFacts', () => {
     expect(appFacts(facts)).toEqual([{ label: 'Sitz', valueHtml: '<p><strong>Stäfa</strong></p>', emphasis: true }]);
     expect(appFacts(Array.from({ length: 20 }, (_, i) => ({ label: `l${i}`, value: 'v' })))).toHaveLength(12);
     expect(appFacts(undefined)).toEqual([]);
+  });
+});
+
+describe('formatAppInlineNoLinks', () => {
+  it('keeps the label of every link as text and formats the rest', () => {
+    const html = formatAppInlineNoLinks('Im **App Store** oder [als Web-App](https://app.example.ch) und [Mail](mailto:a@b.ch)');
+    expect(html).toBe('<p>Im <strong>App Store</strong> oder als Web-App und Mail</p>');
+    expect(html).not.toContain('<a');
+  });
+
+  it('formats lists and returns an empty string for empty text', () => {
+    expect(formatAppInlineNoLinks('- [a](/x)\n- b')).toBe('<ul><li>a</li><li>b</li></ul>');
+    expect(formatAppInlineNoLinks('  ')).toBe('');
+    expect(formatAppInlineNoLinks(undefined)).toBe('');
   });
 });

@@ -27,6 +27,18 @@ export function formatAppInline(text: string | undefined): string {
   return typeof text === 'string' && text.trim() ? formatInline(text, safeAppUrl) : '';
 }
 
+/** `[label](url)` of the inline format (same pattern as formatInline) */
+const INLINE_LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+
+/**
+ * Tile text in the inline format as HTML without any link: each `[label](url)` keeps only its label as text.
+ * For a tile that is itself a link (drawn as a button in the app): a link inside a link is not allowed —
+ * the website's tile.hbs shows the plain text of such a tile for the same reason.
+ */
+export function formatAppInlineNoLinks(text: string | undefined): string {
+  return typeof text === 'string' && text.trim() ? formatInline(text.replace(INLINE_LINK, '$1'), () => '') : '';
+}
+
 /** A fact as the app draws it: its value already formatted. */
 export interface AppFact {
   label: string;

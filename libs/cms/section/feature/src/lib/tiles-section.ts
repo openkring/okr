@@ -7,7 +7,7 @@ import { IonIcon } from '@ionic/angular';
 
 import { PageCollection, PageModel, TileItem, TilesSection } from '@okr/shared-models';
 import { openSectionLink } from '@okr/cms-article-feature';
-import { appFacts, AppFact, formatAppInline, groupTiles, isSectionCtaUrl, tileColor, tileImageUrl, tilesColumns, validTiles, withTilesDefaults } from '@okr/cms-section-util';
+import { appFacts, AppFact, formatAppInline, formatAppInlineNoLinks, groupTiles, isSectionCtaUrl, tileColor, tileImageUrl, tilesColumns, validTiles, withTilesDefaults } from '@okr/cms-section-util';
 import { AppStore } from '@okr/shared-feature';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AvatarPipe } from '@okr/avatar-ui';
@@ -16,6 +16,11 @@ import { ENV } from '@okr/shared-config';
 import { ImgDirective } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ColorsIonic } from '@okr/shared-categories';
+
+/** a tile with a url is drawn as a button: its text may hold no link (no link inside a link, as tile.hbs on the website) */
+function tileTextHtml(tile: Pick<TileItem, 'text' | 'url'>): string {
+  return tile.url ? formatAppInlineNoLinks(tile.text) : formatAppInline(tile.text);
+}
 
 /**
  * A grid of tiles: stat tiles (big value + caption), cards (icon, title, text, optional link) or image
@@ -232,14 +237,14 @@ export class TilesSectionComponent {
   protected readonly items = computed((): (Omit<TileItem, 'facts'> & { imageSrc: string; imageDarkSrc?: string; avatarKey?: string; textHtml?: string; facts?: AppFact[] })[] => {
     if (this.fromGroups()) {
       const publicKeys = this.publicGroupKeys.value() ?? new Set<string>();
-      return groupTiles(this.appStore.allGroups(), publicKeys, this.config().linkLabel).map((t) => ({ ...t, imageSrc: '', textHtml: formatAppInline(t.text), facts: appFacts(t.facts) }));
+      return groupTiles(this.appStore.allGroups(), publicKeys, this.config().linkLabel).map((t) => ({ ...t, imageSrc: '', textHtml: tileTextHtml(t), facts: appFacts(t.facts) }));
     }
     return validTiles(this.config().items, this.variant()).map((i) => ({
       ...i,
       color: this.variant() === 'stat' ? '' : tileColor(i.color),
       imageSrc: this.variant() === 'image' ? tileImageUrl(i.imageUrl, i.imageFit, this.imgixBaseUrl) : '',
       imageDarkSrc: this.variant() === 'image' ? tileImageUrl(i.imageUrlDark, i.imageFit, this.imgixBaseUrl) : '',
-      textHtml: formatAppInline(i.text),
+      textHtml: tileTextHtml(i),
       facts: appFacts(i.facts),
     }));
   });
