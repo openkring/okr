@@ -25,7 +25,6 @@ export const SITES = {
   'la21staefa-app': 'la21staefa-app-54aef',
   'okr-website': 'okr-website-54aef',
   'kring-website': 'kring-website-54aef',
-  'p13-website': 'p13-website-54aef',
 };
 // the tenant web apps, in SITES order
 export const APPS = Object.keys(SITES).filter((k) => k.endsWith('-app'));
