@@ -396,6 +396,13 @@ describe('mapSection hero facts, side image and title lines (spec 1.214 §5.3)',
     expect((h['sideImage'] as { url: string }).url).toContain('side.jpg');
   });
 
+  it('marks an accent word in titleLinesHtml and strips it from titleLines', () => {
+    const h = hero({}, 'Die **Wende**\nbeginnt');
+    expect(h['titleLines']).toEqual(['Die Wende', 'beginnt']);
+    expect(h['titleLinesHtml']).toEqual(['Die <span class="accent">Wende</span>', 'beginnt']);
+    expect(hero({})['titleLinesHtml']).toEqual(['A', 'B']);
+  });
+
   it('drops blank title lines and entries without label or value, and caps at 12 facts', () => {
     const many = Array.from({ length: 13 }, (_, i) => ({ label: `L${i}`, value: `V${i}` }));
     const h = hero({ facts: [{ label: '', value: 'x' }, { label: 'y', value: ' ' }, ...many] }, ' A \n\n B ');

@@ -2,6 +2,7 @@ import {
   APPLICATION_KIND_VALUES, PEOPLE_SIZE_PX, SECTION_FACTS_MAX, SLIDESHOW_EFFECTS, TILE_CHIPS_MAX, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
   type AvatarConfig, type ImageStyle, type PeopleLook,
 } from '@okr/shared-models';
+import { stripTitleAccent, titleAccentHtml } from './title-accent';
 import { mapBlocks } from './article-blocks-mapper';
 import { imageCaption } from './image-caption';
 import { formatInline } from './inline-format';
@@ -694,9 +695,11 @@ export function mapSection(
       const logoImg = mapImage(props['logo'] as StoredImage | undefined);
       const ctas = (Array.isArray(props['ctas']) ? props['ctas'] : [])
         .map(c => mapCta(c, lang)).filter((c): c is PublicCta => !!c).slice(0, 2);
-      const titleLines = title.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+      const rawLines = title.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+      const titleLines = rawLines.map(stripTitleAccent);
+      const titleLinesHtml = rawLines.map(titleAccentHtml);
       return {
-        type: 'hero', name, title, titleLines, subTitle, kicker, intro, content: articleHtml, background: heroImg, logo: logoImg, ctas, gradient: mapHeroGradient(props['gradient']),
+        type: 'hero', name, title, titleLines, titleLinesHtml, subTitle, kicker, intro, content: articleHtml, background: heroImg, logo: logoImg, ctas, gradient: mapHeroGradient(props['gradient']),
         facts: mapFacts(props['facts'], lang, sanitize),
         factsLabel: pickText(str(props['factsLabel']).trim(), props['factsLabelI18n'] as I18nString | undefined, lang).trim(),
         sideImage: mapImage(props['sideImage'] as StoredImage | undefined),
