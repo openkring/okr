@@ -1268,6 +1268,18 @@
     {
       "site": "p13-website-54aef",
       "public": "dist/apps/p13-website",
+      "redirects": [
+        {
+          "source": "/licenses",
+          "destination": "/assets/licenses",
+          "type": 301
+        },
+        {
+          "source": "/licenses.html",
+          "destination": "/assets/licenses",
+          "type": 301
+        }
+      ],
       "cleanUrls": true,
       "ignore": [
         "firebase.json",
@@ -1277,6 +1289,25 @@
       "headers": [
         {
           "source": "/app",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=0, must-revalidate"
+            }
+          ]
+        },
+        {
+          "comment": "The '**/*.html' glob matches the file name, not the served path. With cleanUrls the entry points are served as '/' and '/assets/licenses' (the generated licenses page; /licenses redirects there), which would otherwise fall through to Firebase's 1h default and serve the previous release after a deploy.",
+          "source": "/",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=0, must-revalidate"
+            }
+          ]
+        },
+        {
+          "source": "/assets/licenses",
           "headers": [
             {
               "key": "Cache-Control",

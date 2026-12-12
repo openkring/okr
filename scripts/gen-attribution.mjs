@@ -153,7 +153,8 @@ const TARGETS = {
     label: 'P13',
     // self-hosted since 2026-08-08 (spec C6, defect W6) — the OFL text must travel with the files
     selfHostedFonts: 'apps/p13-website/assets/fonts',
-    out: 'dist/apps/p13-website/licenses.html',
+    // under assets/: «Veröffentlichen» (publishWebsite) drops every root *.html it did not render (p13 CMS spec)
+    out: 'dist/apps/p13-website/assets/licenses.html',
   },
 };
 
