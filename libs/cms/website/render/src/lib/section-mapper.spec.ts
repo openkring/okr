@@ -54,6 +54,12 @@ describe('mapSection events / news', () => {
 describe('mapSection tiles, image variant (spec 1.165 §10.1)', () => {
   const tiles = (items: unknown[], variant = 'image') => map({ type: 'tiles', name: 'gruppen', properties: { variant, columns: 3, items } });
 
+  it('keeps a title-less tile that has text and drops one with neither (spec 1.216)', () => {
+    const items = tiles([{ text: '```\ngit clone x\n```', tone: 'primary' }, { tone: 'primary' }], 'card')['items'] as Record<string, unknown>[];
+    expect(items).toHaveLength(1);
+    expect(items[0]['textHtml']).toContain('<pre><code>');
+  });
+
   it('keeps the image variant', () => {
     expect(tiles([{ title: 'Reparatur Café', tone: 'primary' }])['variant']).toBe('image');
   });

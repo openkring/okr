@@ -208,8 +208,9 @@ export function mapTiles(items: unknown, variant: PublicTileVariant, lang: strin
     if (!raw || typeof raw !== 'object') continue;
     const value = str(raw['value']).trim();
     const title = pickText(str(raw['title']).trim(), raw['titleI18n'] as I18nString | undefined, lang).trim();
-    if (variant === 'stat' ? !value : !title) continue;
     const text = pickText(str(raw['text']).trim(), raw['textI18n'] as I18nString | undefined, lang).trim();
+    // a title-less tile is kept when it carries text (code block, licence text, info block without heading; spec 1.216)
+    if (variant === 'stat' ? !value : !title && !text) continue;
     const rawIcon = str(raw['icon']).trim();
     const icon = ICON_NAME.test(rawIcon) ? rawIcon : '';
     const url = safeSiteUrl(raw['url']);
