@@ -76,4 +76,17 @@ describe('mapSectionValidations', () => {
       expect(mapSectionValidations(withProps({ pinFields: ['name', 'phone'] })).hasErrors('pinFields')).toBe(true);
     });
   });
+
+  describe('centerLocationKey', () => {
+    const withKey = (centerLocationKey: unknown) =>
+      ({ ...MAP_SECTION_SHAPE, properties: { ...MAP_SECTION_SHAPE.properties, centerLocationKey } }) as unknown as MapSection;
+    it('accepts none, and a short key', () => {
+      expect(mapSectionValidations(MAP_SECTION_SHAPE).hasErrors('centerLocationKey')).toBe(false);
+      expect(mapSectionValidations(withKey('abc12')).hasErrors('centerLocationKey')).toBe(false);
+    });
+    it('flags a non-string or an empty key (a foreign key has no length cap)', () => {
+      expect(mapSectionValidations(withKey(7)).hasErrors('centerLocationKey')).toBe(true);
+      expect(mapSectionValidations(withKey('')).hasErrors('centerLocationKey')).toBe(true);
+    });
+  });
 });

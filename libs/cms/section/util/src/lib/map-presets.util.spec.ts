@@ -117,3 +117,26 @@ describe('legacy zoom', () => {
     expect(mapEditableConfig(saved)).toBe(saved);
   });
 });
+
+describe('centerLocationKey (spec 1.216)', () => {
+  it('applyMapStartPlace sets the key', () => {
+    expect(applyMapStartPlace(config(), boathouse).centerLocationKey).toBe('boat');
+  });
+  it('applyMapStartView clears it', () => {
+    const c = applyMapStartView(applyMapStartPlace(config(), boathouse), { lat: 1, lng: 2, zoom: 10 });
+    expect('centerLocationKey' in c).toBe(false);
+  });
+  it('applyMapStartTenant clears it', () => {
+    const c = applyMapStartTenant(applyMapStartPlace(config(), boathouse));
+    expect('centerLocationKey' in c).toBe(false);
+  });
+  it('mapPlaceOf prefers the key even when the coordinates differ', () => {
+    const c = { ...applyMapStartPlace(config(), boathouse), centerLatitude: harbour.latitude, centerLongitude: harbour.longitude };
+    expect(mapPlaceOf(c, [harbour, boathouse])?.okey).toBe('boat');
+  });
+  it('mapPlaceOf falls back to the coordinates without a key, or with an unknown one', () => {
+    const c = config({ useCurrentLocationAsCenter: false, centerLatitude: harbour.latitude, centerLongitude: harbour.longitude });
+    expect(mapPlaceOf(c, [harbour, boathouse])?.okey).toBe('harbour');
+    expect(mapPlaceOf({ ...c, centerLocationKey: 'gone' }, [harbour, boathouse])?.okey).toBe('harbour');
+  });
+});

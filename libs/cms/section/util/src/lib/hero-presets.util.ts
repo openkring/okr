@@ -1,6 +1,7 @@
-import { HeroConfig, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, SectionCta } from '@okr/shared-models';
+import { HeroConfig, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, LocationModel, SectionCta } from '@okr/shared-models';
 
 import { HERO_HEIGHTS } from './hero.util';
+import { mapRound6 } from './map-presets.util';
 
 /**
  * The simple settings of a hero in the hero editor: height, image focus, logo size and shape, and its buttons. Each one writes the
@@ -116,4 +117,15 @@ export function moveHeroCtaForward(config: HeroConfig, index: number): HeroConfi
   if (index <= 0 || index >= ctas.length) return config;
   [ctas[index - 1], ctas[index]] = [ctas[index], ctas[index - 1]];
   return { ...config, ctas };
+}
+
+// ---------------------------------------------------- zoom (spec 1.216) ----------------------------------------------------
+
+/** a location chosen for the zoom hero: switches to the zoom variant, stores the key and a snapshot of name and coordinates (6 decimals); the camera settings stay */
+export function applyHeroZoomLocation(config: HeroConfig, location: Pick<LocationModel, 'okey' | 'name' | 'latitude' | 'longitude'>): HeroConfig {
+  return {
+    ...config,
+    variant: 'zoom',
+    zoom: { ...config.zoom, locationKey: location.okey, label: location.name, latitude: mapRound6(location.latitude), longitude: mapRound6(location.longitude) },
+  };
 }

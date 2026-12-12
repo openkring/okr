@@ -27,9 +27,11 @@ function samePoint(lat1: number, lng1: number, lat2: number, lng2: number): bool
   return mapRound6(lat1) === mapRound6(lat2) && mapRound6(lng1) === mapRound6(lng2);
 }
 
-/** the location whose coordinates are the stored centre, if any */
+/** the location the centre was taken from (the stored key wins, spec 1.216), else the one whose coordinates are the stored centre */
 export function mapPlaceOf(config: MapConfig, locations: readonly LocationModel[]): LocationModel | undefined {
   if (config.useCurrentLocationAsCenter) return undefined;
+  const linked = config.centerLocationKey ? locations.find((l) => l.okey === config.centerLocationKey) : undefined;
+  if (linked) return linked;
   return locations.find((l) => (l.latitude !== 0 || l.longitude !== 0) && samePoint(l.latitude, l.longitude, config.centerLatitude, config.centerLongitude));
 }
 
@@ -41,17 +43,19 @@ export function mapStartOf(config: MapConfig, locations: readonly LocationModel[
 
 /** the club's location: the renderer finds it; the stored centre is kept for a switch back */
 export function applyMapStartTenant(config: MapConfig): MapConfig {
-  return { ...config, useCurrentLocationAsCenter: true };
+  const { centerLocationKey: _key, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...rest, useCurrentLocationAsCenter: true };
 }
 
-/** a location: its coordinates become the centre (a moved location is not followed) */
-export function applyMapStartPlace(config: MapConfig, location: Pick<LocationModel, 'latitude' | 'longitude'>): MapConfig {
-  return { ...config, useCurrentLocationAsCenter: false, centerLatitude: mapRound6(location.latitude), centerLongitude: mapRound6(location.longitude) };
+/** a location: its coordinates become the centre (a moved location is not followed) and its key is kept (spec 1.216) */
+export function applyMapStartPlace(config: MapConfig, location: Pick<LocationModel, 'okey' | 'latitude' | 'longitude'>): MapConfig {
+  return { ...config, useCurrentLocationAsCenter: false, centerLatitude: mapRound6(location.latitude), centerLongitude: mapRound6(location.longitude), centerLocationKey: location.okey };
 }
 
 /** the view framed on the canvas: its centre and zoom */
 export function applyMapStartView(config: MapConfig, view: MapView): MapConfig {
-  return { ...config, useCurrentLocationAsCenter: false, centerLatitude: mapRound6(view.lat), centerLongitude: mapRound6(view.lng), zoom: Math.round(view.zoom) };
+  const { centerLocationKey: _key, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...rest, useCurrentLocationAsCenter: false, centerLatitude: mapRound6(view.lat), centerLongitude: mapRound6(view.lng), zoom: Math.round(view.zoom) };
 }
 
 /**

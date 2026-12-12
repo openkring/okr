@@ -872,6 +872,26 @@ export interface HeroConfig {
   sideImage?: ImageConfig;  // picture next to the title block (spec 1.214 §5.3)
   display?: HeroDisplay;    // website: 'banner' = a framed action box; absent = the standard hero
   scene?: HeroScene;        // layered scene of the «Szene» hero variant (website; kwa spec 2026-12-12 §5)
+  variant?: HeroVariant;    // 'zoom' = the globe-to-location flight instead of the cover image (spec 1.216); absent = 'image'
+  zoom?: HeroZoomConfig;    // the location the zoom hero flies to; only read with variant 'zoom' (spec 1.216)
+}
+
+/** how a hero draws its background: the cover image, or the zoom flight to a location (spec 1.216); one shared list */
+export const HERO_VARIANTS = ['image', 'zoom'] as const;
+export type HeroVariant = (typeof HERO_VARIANTS)[number];
+
+/**
+ * The target of the zoom hero (spec 1.216). `locationKey` -> locations is the link; latitude, longitude and label are a snapshot
+ * taken when the location was chosen, so the website (no Firestore) can fly without a lookup. A moved location is not followed.
+ */
+export interface HeroZoomConfig {
+  locationKey: string;
+  latitude: number;
+  longitude: number;
+  label: string;
+  zoom?: number;    // final camera zoom, 1-19; absent = 16.4
+  pitch?: number;   // final tilt in degrees, 0-80; absent = 62
+  bearing?: number; // final heading in degrees, -180..180; absent = -25
 }
 
 /** most layers of a hero scene (back to front) */
@@ -979,6 +999,7 @@ export interface MapConfig {
   showLocateButton?: boolean; // offer «Mein Standort» to the reader; absent = useCurrentLocationAsCenter (as before)
   locationKeys?: string[]; // FK -> locations: shown as pins, in this order; absent = no pins
   pinFields?: MapPinField[]; // what a pin says about its location, in this order; absent = ['name']
+  centerLocationKey?: string; // FK -> locations: the location the centre was taken from (spec 1.216); absent = a view of its own
 }
 
 /** the location fields a map pin can show (`MapConfig.pinFields`) */

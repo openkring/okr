@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HERO_SECTION_SHAPE, HeroConfig, IMAGE_CONFIG_SHAPE } from '@okr/shared-models';
 
 import {
-  addHeroCta, applyHeroCover, applyHeroHeight, applyHeroLogoShape, applyHeroLogoSize, HERO_DEFAULT_HEIGHT_PX, heroHasCover, heroHeightChoiceOf,
+  addHeroCta, applyHeroCover, applyHeroZoomLocation, applyHeroHeight, applyHeroLogoShape, applyHeroLogoSize, HERO_DEFAULT_HEIGHT_PX, heroHasCover, heroHeightChoiceOf,
   heroLogoShapeOf, heroLogoSizeOf, moveHeroCtaForward, removeHeroCta, updateHeroCta,
 } from './hero-presets.util';
 
@@ -75,5 +75,18 @@ describe('buttons', () => {
     const two = updateHeroCta(addHeroCta(addHeroCta(config())), 1, { label: 'B' });
     expect(moveHeroCtaForward(two, 1).ctas?.[0].label).toBe('B');
     expect(moveHeroCtaForward(two, 0)).toBe(two);
+  });
+});
+
+describe('applyHeroZoomLocation', () => {
+  it('sets the zoom variant with the key and a rounded snapshot', () => {
+    const next = applyHeroZoomLocation(config(), { okey: 'dieni', name: 'Dieni', latitude: 46.6703882676859, longitude: 8.743318454071005 });
+    expect(next.variant).toBe('zoom');
+    expect(next.zoom).toEqual({ locationKey: 'dieni', label: 'Dieni', latitude: 46.670388, longitude: 8.743318 });
+  });
+  it('keeps the camera settings of a stored zoom', () => {
+    const base = { ...config(), variant: 'zoom' as const, zoom: { locationKey: 'a', label: 'A', latitude: 1, longitude: 2, zoom: 15, pitch: 30, bearing: 10 } };
+    const next = applyHeroZoomLocation(base, { okey: 'b', name: 'B', latitude: 3, longitude: 4 });
+    expect(next.zoom).toEqual({ locationKey: 'b', label: 'B', latitude: 3, longitude: 4, zoom: 15, pitch: 30, bearing: 10 });
   });
 });

@@ -1,7 +1,7 @@
 import { each, enforce, omitWhen, staticSuite, test } from 'vest';
 
 import { NAME_LENGTH } from '@okr/shared-constants';
-import { HERO_SCENE_LAYERS_MAX, HeroScene, HeroSection } from '@okr/shared-models';
+import { HERO_SCENE_LAYERS_MAX, HERO_VARIANTS, HeroScene, HeroSection } from '@okr/shared-models';
 import { numberValidations, stringValidations } from '@okr/shared-util-core';
 
 import { baseSectionValidations } from './base-section.validations';
@@ -12,6 +12,13 @@ import { imageStyleValidations, optionalImageSlotValidations } from './image.val
 
 /** the heading (accessible name) of the facts side panel; the editor binds its maxLength to this constant */
 export const HERO_FACTS_LABEL_LENGTH = NAME_LENGTH;
+
+/** the ranges of the zoom hero's camera settings (spec 1.216); the editor binds [min]/[max] to them */
+export const HERO_ZOOM_RANGES = {
+  zoom: { min: 1, max: 19 },
+  pitch: { min: 0, max: 80 },
+  bearing: { min: -180, max: 180 },
+} as const;
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
@@ -99,6 +106,33 @@ export const heroSectionValidations = staticSuite((model: HeroSection) => {
     test('focus', 'invalidValue', () => {
       enforce((HERO_FOCUSES as readonly unknown[]).includes(model.properties.focus)).isTruthy();
     });
+  });
+
+  // variant / zoom (spec 1.216): absent variant = the cover image, no zoom checks. The zoom variant needs its location.
+  omitWhen(model.properties?.variant === undefined, () => {
+    test('variant', 'invalidValue', () => {
+      enforce((HERO_VARIANTS as readonly unknown[]).includes(model.properties?.variant)).isTruthy();
+    });
+  });
+  omitWhen(model.properties?.variant !== 'zoom', () => {
+    const zoom = model.properties?.zoom;
+    test('zoom.locationKey', 'required', () => {
+      enforce(zoom?.locationKey).isNotEmpty();
+    });
+    test('zoom.latitude', 'invalidValue', () => {
+      enforce(typeof zoom?.latitude === 'number' && zoom.latitude >= -90 && zoom.latitude <= 90).isTruthy();
+    });
+    test('zoom.longitude', 'invalidValue', () => {
+      enforce(typeof zoom?.longitude === 'number' && zoom.longitude >= -180 && zoom.longitude <= 180).isTruthy();
+    });
+    for (const field of ['zoom', 'pitch', 'bearing'] as const) {
+      omitWhen(zoom?.[field] === undefined, () => {
+        test(`zoom.${field}`, 'invalidValue', () => {
+          const v = zoom?.[field];
+          enforce(typeof v === 'number' && v >= HERO_ZOOM_RANGES[field].min && v <= HERO_ZOOM_RANGES[field].max).isTruthy();
+        });
+      });
+    }
   });
 
   // tbd: display: ImageDisplayConfig

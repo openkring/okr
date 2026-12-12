@@ -148,3 +148,33 @@ describe('heroSectionValidations scene', () => {
     expect(heroSectionValidations(withProps({ scene: { layers: [layer], colors } })).hasErrors('scene.colors.accent')).toBe(false);
   });
 });
+
+describe('heroSectionValidations zoom', () => {
+  const zoom = (over = {}) => ({ locationKey: 'dieni', label: 'Dieni', latitude: 46.67, longitude: 8.74, ...over });
+  const withProps = (props: unknown) =>
+    ({ ...HERO_SECTION_SHAPE, properties: { ...HERO_SECTION_SHAPE.properties, ...(props as object) } }) as unknown as HeroSection;
+
+  it('does no zoom checks without a variant', () => {
+    const res = heroSectionValidations(withProps({ zoom: zoom({ locationKey: '', pitch: 99 }) }));
+    expect(res.hasErrors('zoom.locationKey')).toBe(false);
+    expect(res.hasErrors('zoom.pitch')).toBe(false);
+  });
+  it('does no zoom checks for the image variant', () => {
+    expect(heroSectionValidations(withProps({ variant: 'image' })).hasErrors('zoom.locationKey')).toBe(false);
+  });
+  it('flags the zoom variant without a location', () => {
+    expect(heroSectionValidations(withProps({ variant: 'zoom' })).hasErrors('zoom.locationKey')).toBe(true);
+    expect(heroSectionValidations(withProps({ variant: 'zoom', zoom: zoom({ locationKey: '' }) })).hasErrors('zoom.locationKey')).toBe(true);
+  });
+  it('accepts a valid zoom', () => {
+    expect(heroSectionValidations(withProps({ variant: 'zoom', zoom: zoom({ zoom: 16, pitch: 60, bearing: -25 }) })).hasErrors()).toBe(false);
+  });
+  it('flags a pitch, zoom or bearing out of range', () => {
+    expect(heroSectionValidations(withProps({ variant: 'zoom', zoom: zoom({ pitch: 99 }) })).hasErrors('zoom.pitch')).toBe(true);
+    expect(heroSectionValidations(withProps({ variant: 'zoom', zoom: zoom({ zoom: 20 }) })).hasErrors('zoom.zoom')).toBe(true);
+    expect(heroSectionValidations(withProps({ variant: 'zoom', zoom: zoom({ bearing: 270 }) })).hasErrors('zoom.bearing')).toBe(true);
+  });
+  it('flags an unknown variant', () => {
+    expect(heroSectionValidations(withProps({ variant: 'sphere' })).hasErrors('variant')).toBe(true);
+  });
+});

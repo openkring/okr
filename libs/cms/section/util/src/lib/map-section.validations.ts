@@ -24,6 +24,13 @@ export const mapSectionValidations = staticSuite((model: MapSection) => {
         enforce(Array.isArray(keys) && keys.every((k) => typeof k === 'string' && k.length > 0)).isTruthy();
       });
     });
+    // spec 1.216: the location the centre was taken from. A foreign key picked from a select: no length cap (check-forms rule 1).
+    omitWhen(model.properties?.centerLocationKey === undefined, () => {
+      test('centerLocationKey', '@cms/section/feature.validation.centerLocationKey', () => {
+        const key = model.properties?.centerLocationKey;
+        enforce(typeof key === 'string' && key.length > 0).isTruthy();
+      });
+    });
     omitWhen(model.properties?.pinFields === undefined, () => {
       test('pinFields', '@cms/section/feature.validation.pinFields', () => {
         const fields = model.properties?.pinFields;
