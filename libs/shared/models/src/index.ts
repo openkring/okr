@@ -183,4 +183,5 @@ export * from './lib/badge-counts.model';
 export * from './lib/household.model';
 export * from './lib/mandate.model';
 export * from './lib/vault.model';
+export * from './lib/external-doc.model';
 export * from './lib/uhu.model';
