@@ -18,7 +18,17 @@ describe('importSnapshot', () => {
     await expect(importSnapshot('ref1', f.deps)).rejects.toMatchObject({ name: 'FolderNotAllowedError' });
     expect(f.drive.getFileMeta).not.toHaveBeenCalled();
     expect(f.uploads).toEqual([]);
-    expect(f.refs.get('ref1')).toMatchObject({ lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '' });
+    expect(f.refs.get('ref1')).toMatchObject({
+      lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '', watchChannelId: '', watchResourceId: '', watchExpiresAt: 0,
+    });
+    expect(f.calls).toContain('stop:old-channel');
+  });
+
+  it('folder rights revoked: a failing channel stop still flags the ref', async () => {
+    const f = fakeDeps({ folders: [] });
+    f.drive.stopChannel.mockRejectedValueOnce(new Error('drive channel stop failed: 500'));
+    await expect(importSnapshot('ref1', f.deps)).rejects.toMatchObject({ name: 'FolderNotAllowedError' });
+    expect(f.refs.get('ref1')).toMatchObject({ lastError: EXTDOC_ERROR.notAllowed, watchChannelId: '', watchExpiresAt: 0 });
   });
 
   it('unchanged version: no fetch, no upload, pendingChangeAt cleared', async () => {

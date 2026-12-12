@@ -1,6 +1,6 @@
 // The Google OAuth callback of the external office integration (HTTPS `externalDocOauth`).
 // state (HMAC, 10 min, signing.ts) → code exchange → refresh token sealed with EXTDOC_TOKEN_KEY (aad = the future
-// connection okey) into a PENDING grant (pending-grant.ts) → 302 back into the app with `?connected=1&grant=<code>`.
+// connection okey) into a PENDING grant (pending-grant.ts) → 302 back into the app with `?connected=1#grant=<code>`.
 // The callback cannot know who is in the browser (a consent link can be forwarded), so it activates nothing:
 // the `connectFinish` op does, and only for the signed-in user who started the flow (state uid).
 // A forged or expired state gets a plain page (its returnOrigin cannot be trusted); every other failure a 302 to
@@ -60,7 +60,8 @@ export async function handleOAuthCallback(query: Record<string, string>, deps: O
   const page = `${state.returnOrigin}${EXTERNAL_DOCS_PATH}`;
   const back = (grantCode?: string): OAuthOutcome => ({
     status: 302,
-    location: grantCode ? `${page}?connected=1&grant=${encodeURIComponent(grantCode)}` : `${page}?connected=0`,
+    // the grant code goes in the fragment: it never reaches a server, a Referer or a logged request URL
+    location: grantCode ? `${page}?connected=1#grant=${encodeURIComponent(grantCode)}` : `${page}?connected=0`,
   });
 
   const code = query['code'] ?? '';

@@ -25,16 +25,21 @@ export interface GdriveEvent {
 const CHANGE_STATES = ['update', 'change', 'untrash'];
 const GONE_STATES = ['trash', 'remove'];
 
-/** One event from the headers. The body is ignored (Drive sends none). Throws without a channel id. */
+/**
+ * One event from the headers. The body is ignored (Drive sends none). Throws without a channel id. Without a message
+ * number there is no stable dedupe key: no event (acknowledged, nothing stored).
+ */
 export function splitGdriveEvent(req: WebhookRequest): GdriveEvent[] {
   const h = (name: string) => (req.header(name) ?? '').trim();
   const channelId = h('X-Goog-Channel-ID');
   if (!channelId) throw new Error('drive notification without a channel id');
+  const messageNumber = h('X-Goog-Message-Number');
+  if (!messageNumber) return [];
   return [{
     channelId,
     resourceId: h('X-Goog-Resource-ID'),
     state: h('X-Goog-Resource-State'),
-    messageNumber: h('X-Goog-Message-Number'),
+    messageNumber,
     changed: h('X-Goog-Changed'),
   }];
 }
@@ -56,7 +61,7 @@ export const gdriveClient: WebhookClient = {
   tenant: { resolve: 'record' },
   split: (_raw, req) => splitGdriveEvent(req),
   dedupeKey: (event) => {
-    if (!isEvent(event)) throw new Error('drive notification is not an event');
+    if (!isEvent(event) || !event.messageNumber) throw new Error('drive notification is not an event');
     return `${event.channelId}:${event.messageNumber}`;
   },
   maxBodyBytes: 4_096,

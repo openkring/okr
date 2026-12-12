@@ -66,6 +66,10 @@ describe('needsRenewal', () => {
     expect(needsRenewal(ref({ watchExpiresAt: 0, upstreamGone: true }), NOW)).toBe(false);
     expect(needsRenewal(ref({ watchExpiresAt: 0, isArchived: true }), NOW)).toBe(false);
   });
+  it('is false without auto-import (no channel is kept or re-created for it)', () => {
+    expect(needsRenewal(ref({ watchExpiresAt: 0, autoImport: false }), NOW)).toBe(false);
+    expect(needsRenewal(ref({ watchExpiresAt: NOW - 1, autoImport: false }), NOW)).toBe(false);
+  });
 });
 
 describe('returnOrigin', () => {

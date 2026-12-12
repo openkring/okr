@@ -31,7 +31,12 @@ describe('runExternalDocSync', () => {
     await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 1, renewed: 0, failed: 1 });
     expect(f.uploads).toHaveLength(1);
     expect(f.refs.get('ref1')).toMatchObject({ lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '', importedVersion: '5' });
-    await expect(runExternalDocSync(NOW, f.deps)).resolves.toEqual({ imported: 0, renewed: 0, failed: 0 });
+    expect(f.calls).toContain('stop:old-channel');
+    expect(f.refs.get('ref1')).toMatchObject({ watchChannelId: '', watchResourceId: '', watchExpiresAt: 0 });
+    // later runs neither import nor re-open its channel, even though it has none
+    f.calls.length = 0;
+    await expect(runExternalDocSync(NOW + 23 * 3_600_000, f.deps)).resolves.toMatchObject({ failed: 0 });
+    expect(f.calls.filter((c) => c.includes('ref1'))).toEqual([]);
   });
 
   it('deletes expired pending grants; a failure there does not stop the run', async () => {

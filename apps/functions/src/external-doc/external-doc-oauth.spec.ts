@@ -52,7 +52,7 @@ describe('handleOAuthCallback', () => {
     const s = setup();
     const out = await handleOAuthCallback({ state: stateOf(), code: 'the-code' }, s.deps);
     const grantCode = 'G'.repeat(43);
-    expect(out).toEqual({ status: 302, location: `${ORIGIN}/private/external-docs?connected=1&grant=${grantCode}` });
+    expect(out).toEqual({ status: 302, location: `${ORIGIN}/private/external-docs?connected=1#grant=${grantCode}` });
     expect(JSON.stringify(out)).not.toContain('the-code');
     expect(s.exchangeCode).toHaveBeenCalledWith('the-code', 'https://europe-west6-demo.cloudfunctions.net/externalDocOauth', 'cid', 'csecret');
     const [{ id, grant }] = s.saved;

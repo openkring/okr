@@ -38,9 +38,12 @@ export function dueForImport(ref: ExternalDocModel, nowMs: number): boolean {
   return ref.pendingChangeAt <= zurichStoreDateTime(new Date(nowMs - EXTDOC_QUIET_MS));
 }
 
-/** True when the watch channel is missing, expired or expires within EXTDOC_RENEW_AHEAD_MS. */
+/**
+ * True when the watch channel is missing, expired or expires within EXTDOC_RENEW_AHEAD_MS. A ref without auto-import
+ * needs no channel (notifications only feed auto-import): its channel runs out and is re-opened once auto-import is on.
+ */
 export function needsRenewal(ref: ExternalDocModel, nowMs: number): boolean {
-  return !ref.upstreamGone && !ref.isArchived && ref.watchExpiresAt - nowMs < EXTDOC_RENEW_AHEAD_MS;
+  return ref.autoImport && !ref.upstreamGone && !ref.isArchived && ref.watchExpiresAt - nowMs < EXTDOC_RENEW_AHEAD_MS;
 }
 
 /** The requested return origin if it is exactly one of the allowed origins, else undefined. Never throws. */

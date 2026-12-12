@@ -94,8 +94,12 @@ export async function recordRefFailure(refKey: string, err: unknown, deps: Impor
   // a permanent problem: clear the pending change so it is not retried every 30 minutes
   if (err instanceof ExportTooLargeError) return deps.updateRef(refKey, { lastError: EXTDOC_ERROR.tooLarge, pendingChangeAt: '' });
   if (err instanceof UnsupportedFileError) return deps.updateRef(refKey, { lastError: EXTDOC_ERROR.unsupported, pendingChangeAt: '' });
-  // the owner lost the right to put files into the folder: stop importing until they act
-  if (err instanceof FolderNotAllowedError) return deps.updateRef(refKey, { lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '' });
+  // the owner lost the right to put files into the folder: stop importing (and renewing its channel) until they act
+  if (err instanceof FolderNotAllowedError) {
+    return deps.updateRef(refKey, {
+      lastError: EXTDOC_ERROR.notAllowed, autoImport: false, pendingChangeAt: '', watchChannelId: '', watchResourceId: '', watchExpiresAt: 0,
+    });
+  }
   return deps.updateRef(refKey, { lastError: EXTDOC_ERROR.failed });
 }
 
@@ -104,6 +108,10 @@ export async function importWithToken(ref: ExternalDocModel, token: string, deps
   try {
     return await importSteps(ref, token, deps);
   } catch (err) {
+    if (err instanceof FolderNotAllowedError && ref.watchChannelId && ref.watchResourceId) {
+      // best effort: an unstopped channel expires within a day, and its id is cleared on the ref below
+      await deps.drive.stopChannel(token, ref.watchChannelId, ref.watchResourceId).catch(() => undefined);
+    }
     await recordRefFailure(ref.okey, err, deps);
     throw err;
   }

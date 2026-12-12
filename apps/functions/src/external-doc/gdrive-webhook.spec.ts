@@ -87,6 +87,15 @@ describe('gdriveClient', () => {
     expect(gdriveClient.split(undefined as unknown as Buffer, req)).toEqual([event('sync', { messageNumber: '1' })]);
   });
 
+  it('a notification without a message number is acknowledged and nothing is stored', async () => {
+    const { 'X-Goog-Message-Number': _drop, ...noNumber } = headersFor('channel-1', 'update');
+    void _drop;
+    expect(gdriveClient.split(Buffer.alloc(0), driveRequest(noNumber))).toEqual([]);
+    const { deps, rows } = ingestDeps();
+    expect((await ingest(gdriveClient, driveRequest(noNumber), deps)).status).toBe(200);
+    expect(rows.size).toBe(0);
+  });
+
   it('dedupeKey is channel id and message number', () => {
     const req = driveRequest(headersFor('channel-1', 'update'));
     expect(gdriveClient.dedupeKey(event('update'), req)).toBe('channel-1:7');
