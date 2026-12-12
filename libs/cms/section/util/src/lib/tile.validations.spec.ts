@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { SECTION_FACTS_MAX, TileItem } from '@okr/shared-models';
+import { SECTION_FACTS_MAX, TILE_CHIPS_MAX, TileItem } from '@okr/shared-models';
 import {
-  TILE_CHIP_LENGTH, TILE_CHIPS_MAX, TILE_IMAGE_URL_LENGTH, TILE_KICKER_LENGTH, TILE_LINK_LABEL_LENGTH, TILE_SUBTITLE_LENGTH, tileValidations
+  TILE_CHIP_LENGTH, TILE_IMAGE_URL_LENGTH, TILE_KICKER_LENGTH, TILE_LINK_LABEL_LENGTH, TILE_SUBTITLE_LENGTH, tileValidations
 } from './tile.validations';
 
 const tile = (t: Partial<TileItem>): TileItem => ({ tone: 'primary', ...t });

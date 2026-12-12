@@ -1,7 +1,7 @@
 import { each, enforce, omitWhen, staticSuite, test } from 'vest';
 
 import { COMMENT_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { TILE_TONES, TileItem, TileVariant } from '@okr/shared-models';
+import { TILE_CHIPS_MAX, TILE_TONES, TileItem, TileVariant } from '@okr/shared-models';
 import { stringValidations } from '@okr/shared-util-core';
 
 import { factsValidations } from './facts.validations';
@@ -18,8 +18,6 @@ export const TILE_IMAGE_URL_LENGTH = URL_LENGTH;
 export const TILE_KICKER_LENGTH = NAME_LENGTH;
 /** the line under a tile's title (the role «Gründer und CEO») */
 export const TILE_SUBTITLE_LENGTH = LONG_NAME_LENGTH;
-/** at most this many tags per tile; the chips editor binds its limit to this constant */
-export const TILE_CHIPS_MAX = 12;
 /** at most this many characters per tag; the chips editor binds its maxLength to this constant */
 export const TILE_CHIP_LENGTH = 40;
 /** `#RRGGBB` */

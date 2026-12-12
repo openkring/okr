@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { SECTION_FACTS_MAX, SectionFact } from '@okr/shared-models';
+import { SECTION_FACTS_MAX, SectionFact, TILE_CHIPS_MAX } from '@okr/shared-models';
 
 import { addChip, addFact, moveFact, removeFact, updateFact } from './facts.util';
-import { TILE_CHIP_LENGTH, TILE_CHIPS_MAX } from './tile.validations';
+import { TILE_CHIP_LENGTH } from './tile.validations';
 
 const f = (label: string, value = 'v'): SectionFact => ({ label, value });
 

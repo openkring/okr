@@ -1,5 +1,5 @@
 import {
-  APPLICATION_KIND_VALUES, PEOPLE_SIZE_PX, SECTION_FACTS_MAX, SLIDESHOW_EFFECTS, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
+  APPLICATION_KIND_VALUES, PEOPLE_SIZE_PX, SECTION_FACTS_MAX, SLIDESHOW_EFFECTS, TILE_CHIPS_MAX, VIDEO_ASPECT_RATIOS, applyPeopleOverrides, isFreeArticle, peopleHiddenKeys, resolvePeopleLook, withClassicFields,
   type AvatarConfig, type ImageStyle, type PeopleLook,
 } from '@okr/shared-models';
 import { mapBlocks } from './article-blocks-mapper';
@@ -154,7 +154,7 @@ export interface PublicTile {
   subtitle: string;
   chips: string[];
   facts: PublicFact[];
-  /** spans two columns of the grid */
+  /** spans the whole row of the grid */
   wide: boolean;
   /** `text` in the inline format (bold, links, lists) as sanitized html; `text` stays for old templates */
   textHtml: string;
@@ -164,8 +164,6 @@ export interface PublicTile {
 
 /** One fact of a facts list as the website draws it: `valueHtml` is sanitized inline-format html. */
 export interface PublicFact { label: string; valueHtml: string; emphasis: boolean; }
-
-const CHIPS_MAX = 8;
 
 /** A stored facts list: at most SECTION_FACTS_MAX entries; an entry without label or value is dropped. */
 export function mapFacts(raw: unknown, lang: string, sanitize: SanitizeFn = (html) => html): PublicFact[] {
@@ -226,7 +224,7 @@ export function mapTiles(items: unknown, variant: PublicTileVariant, lang: strin
       kicker: pickText(str(raw['kicker']).trim(), raw['kickerI18n'] as I18nString | undefined, lang).trim(),
       subtitle: pickText(str(raw['subtitle']).trim(), raw['subtitleI18n'] as I18nString | undefined, lang).trim(),
       chips: (Array.isArray(raw['chips']) ? raw['chips'] : [])
-        .filter((c): c is string => typeof c === 'string').map((c) => c.trim()).filter((c) => c.length > 0).slice(0, CHIPS_MAX),
+        .filter((c): c is string => typeof c === 'string').map((c) => c.trim()).filter((c) => c.length > 0).slice(0, TILE_CHIPS_MAX),
       facts: mapFacts(raw['facts'], lang, sanitize),
       wide: raw['wide'] === true,
       textHtml: text ? sanitize(formatInline(text, safeSiteUrl)) : '',

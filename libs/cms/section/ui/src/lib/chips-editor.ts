@@ -1,9 +1,10 @@
 import { Component, computed, input, model, signal } from '@angular/core';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonChip, IonIcon, IonLabel, IonNote } from '@ionic/angular';
 
+import { TILE_CHIPS_MAX } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { addChip, SectionI18n, TILE_CHIP_LENGTH, TILE_CHIPS_MAX } from '@okr/cms-section-util';
+import { addChip, SectionI18n, TILE_CHIP_LENGTH } from '@okr/cms-section-util';
 
 /**
  * The free-text keywords of a tile (spec 1.214 §5.4): type one, add it with the button or the Enter key, remove it

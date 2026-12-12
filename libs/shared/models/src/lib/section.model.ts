@@ -183,6 +183,8 @@ export interface SectionFact {
 }
 /** At most this many facts per list. */
 export const SECTION_FACTS_MAX = 12;
+/** At most this many tags (chips) per tile; the tile editor, its validation and the website mapper share it. */
+export const TILE_CHIPS_MAX = 12;
 
 // --------------------------------------- TILES ----------------------------------------
 export const TILE_VARIANTS = ['stat', 'card', 'image'] as const;
