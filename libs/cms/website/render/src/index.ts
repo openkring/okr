@@ -20,3 +20,4 @@ export * from './lib/image-refs';
 export * from './lib/contact-source';
 export * from './lib/location-source';
 export * from './lib/zoom-flight';
+export * from './lib/folder-galleries';
