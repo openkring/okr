@@ -1,0 +1,58 @@
+import { ExternalDocModel } from '@okr/shared-models';
+import { sanitizeFileName, zurichStoreDateTime } from '@okr/shared-util-core';
+import type { ExportPlan } from './gdrive-client';
+
+export type { ExportPlan };
+
+/** An import runs only after the document has been quiet this long (autosave sends a notification per edit). */
+export const EXTDOC_QUIET_MS = 10 * 60_000;
+/** A watch channel is renewed once it expires within this time. */
+export const EXTDOC_RENEW_AHEAD_MS = 3 * 3_600_000;
+
+const GOOGLE_APPS_PREFIX = 'application/vnd.google-apps.';
+const EXPORTABLE = new Set(['document', 'spreadsheet', 'presentation', 'drawing']);
+
+/** A Drive file that cannot become a snapshot (form, folder, shortcut, …). */
+export class UnsupportedFileError extends Error {
+  public constructor(message = 'unsupported drive file type') {
+    super(message);
+    this.name = 'UnsupportedFileError';
+  }
+}
+
+/** Google-native office files are exported as PDF, uploaded binaries are downloaded as they are. */
+export function exportPlan(driveMime: string): ExportPlan {
+  if (!driveMime.startsWith(GOOGLE_APPS_PREFIX)) return { kind: 'download', mimeType: driveMime };
+  if (EXPORTABLE.has(driveMime.slice(GOOGLE_APPS_PREFIX.length))) return { kind: 'export', mimeType: 'application/pdf' };
+  throw new UnsupportedFileError();
+}
+
+/**
+ * True when a change is pending and nothing has changed for EXTDOC_QUIET_MS. `pendingChangeAt` is a
+ * Zurich wall-clock StoreDateTime, so the cutoff is expressed in the same frame and compared as a
+ * fixed-width string (no zone conversion of the stored value needed).
+ */
+export function dueForImport(ref: ExternalDocModel, nowMs: number): boolean {
+  if (!ref.autoImport || ref.upstreamGone || !ref.pendingChangeAt) return false;
+  return ref.pendingChangeAt <= zurichStoreDateTime(new Date(nowMs - EXTDOC_QUIET_MS));
+}
+
+/** True when the watch channel is missing, expired or expires within EXTDOC_RENEW_AHEAD_MS. */
+export function needsRenewal(ref: ExternalDocModel, nowMs: number): boolean {
+  return !ref.upstreamGone && !ref.isArchived && ref.watchExpiresAt - nowMs < EXTDOC_RENEW_AHEAD_MS;
+}
+
+/** The requested return origin if it is exactly one of the allowed origins, else undefined. Never throws. */
+export function returnOrigin(requested: string, allowed: string[]): string | undefined {
+  try {
+    if (new URL(requested).origin !== requested) return undefined;
+  } catch {
+    return undefined;
+  }
+  return allowed.includes(requested) ? requested : undefined;
+}
+
+/** File name of a snapshot: the Drive name, `.pdf` appended for an export, sanitised like an uploaded document. */
+export function snapshotTitle(ref: ExternalDocModel, plan: ExportPlan): string {
+  return sanitizeFileName(plan.kind === 'export' ? `${ref.title}.pdf` : ref.title);
+}
