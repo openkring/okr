@@ -5,6 +5,7 @@ import { ActionSheetController, ModalController, ToastController } from '@ionic/
 
 import { ENV, IMAGE_REF_RESOLVER, STORAGE } from '@okr/shared-config';
 import { ImageConfig, ImageType } from '@okr/shared-models';
+import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { UploadService } from '@okr/avatar-data-access';
 import { ImageSourcePicker, ImageSourceResult, IMAGE_SOURCE_PICKER } from '@okr/content-image-picker-util';
 import { SECTION_IMAGE_PICKER, SectionImagePicker } from '@okr/cms-section-util';
@@ -54,7 +55,7 @@ describe('ImagesConfiguration image source', () => {
   it('single slot: an album result keeps only the first and replaces the list', async () => {
     const { cmp, pick } = setup({ result: { kind: 'images', images: two }, multiple: false, existing: [img('old')] });
     await cmp.addImages();
-    expect(pick).toHaveBeenCalledWith({ multiple: false, audience: 'members' });
+    expect(pick).toHaveBeenCalledWith({ multiple: false, audience: 'members', mimeTypes: IMAGE_MIMETYPES });
     expect(cmp.images().map(i => i.url)).toEqual(['avatar:person.a']);
   });
 
