@@ -294,6 +294,11 @@ describe('toImgixUrl', () => {
   it('serves svg icon paths as they are', () => {
     expect(toImgixUrl('logo/filetypes/pdf.svg')).toBe('https://bkaiser.imgix.net/logo/filetypes/pdf.svg');
   });
+  it('tolerates a query or hash on an svg, converts a raster layer', () => {
+    expect(toImgixUrl('x/scene.svg?v=2')).toBe('https://bkaiser.imgix.net/x/scene.svg?v=2');
+    expect(toImgixUrl('x/scene.svg#a')).toBe('https://bkaiser.imgix.net/x/scene.svg#a');
+    expect(toImgixUrl('x/layer.jpg')).toContain('?auto=compress,format=jpg');
+  });
   it('keeps transparency for png/webp/gif/avif sources', () => {
     expect(toImgixUrl('a/logo.webp')).toBe('https://bkaiser.imgix.net/a/logo.webp?auto=format,compress');
     expect(toImgixUrl('a/logo.PNG')).toBe('https://bkaiser.imgix.net/a/logo.PNG?auto=format,compress');

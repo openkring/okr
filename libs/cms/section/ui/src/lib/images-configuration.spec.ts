@@ -14,7 +14,7 @@ import { ImagesConfiguration } from './images-configuration';
 
 const img = (url: string): ImageConfig => ({ label: url, type: ImageType.Image, url, actionUrl: '', altText: '', overlay: '' });
 
-function setup(opts: { result?: ImageSourceResult; multiple: boolean; journal?: SectionImagePicker; existing?: ImageConfig[]; resolve?: (url: string) => string; variant?: 'list' | 'single' }) {
+function setup(opts: { result?: ImageSourceResult; multiple: boolean; journal?: SectionImagePicker; existing?: ImageConfig[]; resolve?: (url: string) => string; variant?: 'list' | 'single'; max?: number }) {
   const pick = vi.fn<ImageSourcePicker['pick']>().mockResolvedValue(opts.result ?? { kind: 'none' });
   const uploadService = {
     pickFile: vi.fn(), pickMultipleFiles: vi.fn(),
@@ -43,7 +43,7 @@ function setup(opts: { result?: ImageSourceResult; multiple: boolean; journal?: 
   Object.assign(cmp, {
     images: signal(opts.existing ?? []), storagePath: signal('tenant/x'), readOnly: signal(false), multiple: signal(opts.multiple),
     audience: signal('members'), i18n: signal({ image_upload: () => 'up' }), uploads: signal(true), requirePicker: signal(false),
-    uniqueNames: signal(false), prefillAltText: signal(true), uploadTarget: signal(undefined), max: signal(undefined),
+    uniqueNames: signal(false), prefillAltText: signal(true), uploadTarget: signal(undefined), max: signal(opts.max),
     currentUser: signal(undefined), kind: signal('image'), variant: signal(opts.variant ?? 'list'),
   });
   return { cmp, pick, uploadService, modalController, actionSheetController };
@@ -88,6 +88,22 @@ describe('ImagesConfiguration image source', () => {
     await cmp.addImages();
     expect(uploadService.uploadFiles.mock.calls[0][0]).toHaveLength(1);
     expect(cmp.images().map(i => i.url)).toEqual(['tenant/x/a.jpg']);
+  });
+
+  it('max: files beyond the free slots are cut before uploading', async () => {
+    const files = ['a', 'b', 'c'].map(n => new File([n], `${n}.jpg`, { type: 'image/jpeg' }));
+    const { cmp, uploadService } = setup({ result: { kind: 'files', files }, multiple: true, existing: [img('old')], max: 3 });
+    await cmp.addImages();
+    expect(uploadService.uploadFiles.mock.calls[0][0]).toHaveLength(2);
+    expect(cmp.images().map(i => i.url)).toEqual(['old', 'tenant/x/a.jpg', 'tenant/x/b.jpg']);
+  });
+
+  it('max: a full list uploads nothing', async () => {
+    const files = [new File(['a'], 'a.jpg', { type: 'image/jpeg' })];
+    const { cmp, uploadService } = setup({ result: { kind: 'files', files }, multiple: true, existing: [img('o1'), img('o2')], max: 2 });
+    await cmp.addImages();
+    expect(uploadService.uploadFiles).not.toHaveBeenCalled();
+    expect(cmp.images()).toHaveLength(2);
   });
 
   it('the journal picker keeps precedence over the source picker', async () => {

@@ -295,10 +295,13 @@ export class ImagesConfiguration {
 
   private async uploadAndAdd(picked: File[]): Promise<void> {
     // a single slot keeps one file, even if the source returned several: only that one is uploaded
-    const files = this.multiple() ? picked : picked.slice(0, 1);
-    if (!files.length) return;
+    let files = this.multiple() ? picked : picked.slice(0, 1);
     // what the host wants, as of now: it may show another block when the upload is done
     const target = this.uploadTarget();
+    // beyond max nothing is kept, so nothing is uploaded (no orphan files); a host target manages its own list
+    const max = this.max();
+    if (!target && this.multiple() && max !== undefined) files = files.slice(0, Math.max(0, max - this.images().length));
+    if (!files.length) return;
     const uniqueNames = this.uniqueNames();
 
     const basePath = this.storagePath();

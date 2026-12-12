@@ -5,6 +5,16 @@ import { IMAGE_STYLE_SHAPE, ImageConfig } from '@okr/shared-models';
 import { Img } from '@okr/shared-ui';
 import { toAbsoluteImageUrl } from '@okr/shared-util-core';
 
+/** An svg layer (also with a query or hash) is drawn as a plain img on its unconverted url; anything else goes through imgix. */
+export function heroSceneLayerSrc(url: string): { svg: boolean } {
+  return { svg: /\.svg(\?|#|$)/i.test(url ?? '') };
+}
+
+/** Keeps the layers that have a url (a layer without one is skipped). */
+export function heroSceneDrawable<T extends { url?: string }>(layers: readonly T[]): T[] {
+  return layers.filter((image) => !!image?.url);
+}
+
 /**
  * The layers of a hero «Szene», stacked along the bottom edge of the positioned parent, back to front in list order.
  * Decoration only (aria-hidden); the colours belong to the parent. A layer is shown whole (contain), its bottom edge
@@ -19,6 +29,7 @@ import { toAbsoluteImageUrl } from '@okr/shared-util-core';
     .scene-layer { position: absolute; left: 0; bottom: 0; width: 100%; display: block; }
     .scene-layer:first-child { position: relative; }
     .scene-svg { width: 100%; height: auto; object-fit: contain; object-position: center bottom; display: block; }
+    @media (prefers-reduced-motion: reduce) { .scene-layer:last-child:not(:first-child) { display: none; } }
     :host ::ng-deep .scene-layer img { object-fit: contain !important; object-position: center bottom !important; }
   `],
   template: `
@@ -47,11 +58,10 @@ export class HeroScene {
    * srcset widths would be pointless. Layers without a url are skipped. The first layer sizes the host box.
    */
   protected drawn = computed(() =>
-    this.layers()
-      .filter((image) => !!image?.url)
+    heroSceneDrawable(this.layers())
       .map((image) => {
         const url = resolveImageUrl(this.resolver, image.url);
-        const svg = /\.svg(\?|#|$)/i.test(url) ? toAbsoluteImageUrl(url.includes('%') ? url : encodeURI(url), this.env.services.imgixBaseUrl) : '';
+        const svg = heroSceneLayerSrc(url).svg ? toAbsoluteImageUrl(url.includes('%') ? url : encodeURI(url), this.env.services.imgixBaseUrl) : '';
         return { image: { ...image, altText: '' }, svg };
       }));
 }

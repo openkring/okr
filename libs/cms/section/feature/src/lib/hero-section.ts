@@ -51,7 +51,7 @@ import { Img, Spinner } from '@okr/shared-ui';
     .aside-image { display: block; max-width: 100%; }
     /* the «Szene» variant (spec 2026-12-12 kwa): the tenant's colours on the container, a transparent card, the layers along the bottom */
     .hero-container.scene { padding-bottom: 8vw; box-sizing: border-box; }
-    .scene .hero-form { background-color: transparent; color: var(--scene-text, inherit); }
+    .scene .hero-form { position: relative; background-color: transparent; color: var(--scene-text, inherit); }
     .scene .intro-above { color: inherit; }
     .scene ion-button { --background: var(--scene-accent, var(--ion-color-primary)); --color: var(--scene-accent-text, var(--ion-color-primary-contrast)); --border-color: var(--scene-accent, var(--ion-color-primary)); }
     .scene ion-button[fill='outline'] { --background: transparent; --color: var(--scene-accent, var(--ion-color-primary)); }

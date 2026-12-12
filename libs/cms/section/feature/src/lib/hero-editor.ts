@@ -126,7 +126,7 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
           <div class="hero" role="button" tabindex="0" [class.selected]="selected() === 'cover'" [class.scene]="!!scene()" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
             [style.background-color]="scene()?.colors?.background ?? null" [style.--scene-text]="scene()?.colors?.text ?? null"
             [style.--scene-accent]="scene()?.colors?.accent ?? null" [style.--scene-accent-text]="scene()?.colors?.accentText ?? null"
-            [attr.aria-label]="t.hero_editor_canvas_cover()" [attr.aria-pressed]="selected() === 'cover'" (click)="select('cover')" (keydown.enter)="onHeroEnter($event)">
+            [attr.aria-label]="t.hero_editor_canvas_cover()" [attr.aria-pressed]="selected() === 'cover'" (click)="selectBackground()" (keydown.enter)="onHeroEnter($event)">
             @if (scene(); as scene) {
               <okr-hero-scene [layers]="scene.layers" />
               <button type="button" class="scene-strip" [class.selected]="selected() === 'scene'" [attr.aria-label]="t.hero_editor_canvas_scene()"
@@ -371,7 +371,12 @@ export class HeroEditor {
 
   /** Enter on the hero itself selects the cover; on the text or a button inside it, it is theirs */
   protected onHeroEnter(event: Event): void {
-    if (event.target === event.currentTarget) this.select('cover');
+    if (event.target === event.currentTarget) this.selectBackground();
+  }
+
+  /** the background of a scene hero is its scene (the cover is ignored while a scene has layers), else the cover */
+  protected selectBackground(): void {
+    this.select(this.scene() ? 'scene' : 'cover');
   }
 
   protected isButton(index: number): boolean {
