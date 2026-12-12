@@ -1,6 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-
-const KEY_BYTES = 32;
+import { decodeKey } from './keys';
 
 export interface OAuthState {
   uid: string;
@@ -8,14 +7,6 @@ export interface OAuthState {
   returnOrigin: string;
   exp: number;
   nonce: string;
-}
-
-function decodeKey(keyB64: string): Buffer {
-  const key = Buffer.from(keyB64, 'base64');
-  if (key.length !== KEY_BYTES) {
-    throw new Error('Invalid key: expected 32 bytes (base64)');
-  }
-  return key;
 }
 
 function safeEqual(a: Buffer, b: Buffer): boolean {
@@ -52,8 +43,8 @@ export function verifyState(s: string, keyB64: string, nowMs: number): OAuthStat
     const parts = s.split('.');
     if (parts.length !== 2) return undefined;
     const [payload, sig] = parts;
-    const expected = hmac(decodeKey(keyB64), 'state', payload);
-    if (!safeEqual(expected, Buffer.from(sig, 'base64url'))) return undefined;
+    const expected = hmac(decodeKey(keyB64), 'state', payload).toString('base64url');
+    if (!safeEqual(Buffer.from(expected, 'utf8'), Buffer.from(sig, 'utf8'))) return undefined;
     const parsed: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!isOAuthState(parsed)) return undefined;
     if (nowMs > parsed.exp) return undefined;

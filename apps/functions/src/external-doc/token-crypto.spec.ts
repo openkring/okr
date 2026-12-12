@@ -38,6 +38,20 @@ describe('token-crypto', () => {
     expect(() => openToken(sealed, key(), 'conn-a')).toThrow();
   });
 
+  it('throws when the tag is truncated to 4 bytes', () => {
+    const k = key();
+    const parts = sealToken('refresh-token', k, 'conn-a').split('.');
+    parts[2] = Buffer.from(parts[2], 'base64url').subarray(0, 4).toString('base64url');
+    expect(() => openToken(parts.join('.'), k, 'conn-a')).toThrow();
+  });
+
+  it('throws when the IV has the wrong length', () => {
+    const k = key();
+    const parts = sealToken('refresh-token', k, 'conn-a').split('.');
+    parts[1] = randomBytes(16).toString('base64url');
+    expect(() => openToken(parts.join('.'), k, 'conn-a')).toThrow();
+  });
+
   it('throws on malformed input and unknown version', () => {
     const k = key();
     expect(() => openToken('garbage', k, 'a')).toThrow();

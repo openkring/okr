@@ -1,16 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { decodeKey } from './keys';
 
 const VERSION = 'v1';
 const IV_BYTES = 12;
-const KEY_BYTES = 32;
-
-function decodeKey(keyB64: string): Buffer {
-  const key = Buffer.from(keyB64, 'base64');
-  if (key.length !== KEY_BYTES) {
-    throw new Error('Invalid key: expected 32 bytes (base64)');
-  }
-  return key;
-}
 
 /** Encrypts `plain` with AES-256-GCM. Output: `v1.<iv>.<tag>.<ct>` (base64url parts). `aad` binds the seal to its context. */
 export function sealToken(plain: string, keyB64: string, aad: string): string {

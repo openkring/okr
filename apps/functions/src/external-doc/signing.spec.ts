@@ -30,6 +30,11 @@ describe('signState / verifyState', () => {
     expect(verifyState(`${other}.${sig}`, k, 1)).toBeUndefined();
   });
 
+  it('returns undefined when the signature has trailing junk appended', () => {
+    const k = key();
+    expect(verifyState(signState(state(), k) + '!', k, 1)).toBeUndefined();
+  });
+
   it('returns undefined with another key', () => {
     expect(verifyState(signState(state(), key()), key(), 1)).toBeUndefined();
   });
@@ -68,8 +73,8 @@ describe('channelToken', () => {
   it('domain-separates state and channel signatures', () => {
     const k = key();
     const payload = Buffer.from(JSON.stringify(state())).toString('base64url');
-    const asChannelHex = createHmac('sha256', Buffer.from(k, 'base64')).update('channel:' + payload).digest('base64url');
-    expect(verifyState(`${payload}.${asChannelHex}`, k, 1)).toBeUndefined();
+    const asChannelSig = createHmac('sha256', Buffer.from(k, 'base64')).update('channel:' + payload).digest('base64url');
+    expect(verifyState(`${payload}.${asChannelSig}`, k, 1)).toBeUndefined();
     const stateSig = signState(state(), k).split('.')[1];
     const stateSigHex = Buffer.from(stateSig, 'base64url').toString('hex');
     expect(verifyChannelToken(payload, stateSigHex, k)).toBe(false);
