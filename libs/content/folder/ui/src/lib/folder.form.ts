@@ -3,19 +3,19 @@ import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
 import { FolderModel, RoleName, UserModel } from '@okr/shared-models';
-import { Checkbox, CheckboxI18n, Chips, ErrorNote, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
+import { Checkbox, CheckboxI18n, Chips, ErrorNote, NumberInput, NumberInputI18n, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
-import { FolderI18n, folderValidations, hasPublicFolderTag, isPublicFolderKey, setFolderPublicTag } from '@okr/content-folder-util';
+import { FolderI18n, FOLDER_SORT_ORDER_MAX, FOLDER_SORT_ORDER_MIN, folderValidations, hasPublicFolderTag, isPublicFolderKey, setFolderPublicTag } from '@okr/content-folder-util';
 
 @Component({
   selector: 'okr-folder-form',
   standalone: true,
   imports: [
     ErrorNote,
-    TextInput, TextareaInput, Chips, Checkbox,
+    TextInput, TextareaInput, Chips, Checkbox, NumberInput,
     IonGrid, IonRow, IonCol, IonCard, IonCardContent
   ],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
@@ -36,6 +36,13 @@ import { FolderI18n, folderValidations, hasPublicFolderTag, isPublicFolderKey, s
                   <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
                     [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="titleErrors()" />
+                </ion-col>
+              </ion-row>
+              <ion-row>
+                <ion-col size="12" size-md="6">
+                  <okr-number-input [i18n]="sortOrderI18n()" [value]="sortOrder()" (valueChange)="onSortOrderChange($event)"
+                    [integer]="true" [min]="sortOrderMin" [max]="sortOrderMax" [clearInput]="true" [showHelper]="true" [readOnly]="isReadOnly()" />
+                  <okr-error-note [errors]="sortOrderErrors()" />
                 </ion-col>
               </ion-row>
               <ion-row>
@@ -78,6 +85,9 @@ export class FolderForm {
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  /** kept in step with the range the Vest suite enforces on sortOrder */
+  protected readonly sortOrderMin = FOLDER_SORT_ORDER_MIN;
+  protected readonly sortOrderMax = FOLDER_SORT_ORDER_MAX;
   // inputs
   public readonly i18n = input.required<FolderI18n>();
   public formData = model.required<FolderModel>();
@@ -106,6 +116,7 @@ export class FolderForm {
   protected descriptionErrors = computed(() => this.validationResult().getErrors('description'));
   protected nameErrors = computed(() => this.validationResult().getErrors('name'));
   protected titleErrors = computed(() => this.validationResult().getErrors('title'));
+  protected sortOrderErrors = computed(() => this.validationResult().getErrors('sortOrder'));
   constructor() {
     effect(() => this.valid.emit(this.folderForm().valid()));
   }
@@ -116,6 +127,8 @@ export class FolderForm {
   protected readonly title = computed(() => this.formData()?.title ?? '');
   protected readonly description = computed(() => this.formData()?.description ?? DEFAULT_NOTES);
   protected readonly tags = computed(() => this.formData()?.tags ?? DEFAULT_TAGS);
+  // legacy folders have no sortOrder — undefined (empty field) is valid and means alphabetical
+  protected readonly sortOrder = computed(() => this.formData()?.sortOrder as number);
   // legacy folders have no membersMayUpload field — coalesce to false
   protected readonly membersMayUpload = computed(() => this.formData()?.membersMayUpload === true);
 
@@ -145,6 +158,13 @@ export class FolderForm {
     helper: this.i18n().title_helper()
   } as TextInputI18n));
 
+  protected sortOrderI18n = computed(() => ({
+    name: 'sortOrder',
+    label: this.i18n().sortOrder_label(),
+    placeholder: this.i18n().sortOrder_placeholder(),
+    helper: this.i18n().sortOrder_helper()
+  } as NumberInputI18n));
+
   protected descriptionI18n = computed(() => ({
     name: 'description',
     label: this.i18n().description_label(),
@@ -172,6 +192,17 @@ export class FolderForm {
   protected onFieldChange(fieldName: string, fieldValue: string | string[]): void {
     this.dirty.emit(true);
     this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue }));
+  }
+
+  /** An emptied field removes the key (empty = alphabetical) instead of storing null/undefined. */
+  protected onSortOrderChange(value: number | null | undefined): void {
+    this.dirty.emit(true);
+    this.formData.update((vm) => {
+      const { sortOrder: _old, ...rest } = vm;
+      return (value === null || value === undefined || Number.isNaN(value))
+        ? (rest as FolderModel)
+        : ({ ...rest, sortOrder: value } as FolderModel);
+    });
   }
 
   protected onBooleanChange(fieldName: string, fieldValue: boolean): void {

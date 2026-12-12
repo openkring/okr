@@ -9,6 +9,11 @@
     "placeholder": "Titel eingeben",
     "helper": "Titel, der den Benutzern angezeigt wird."
   },
+  "sortOrder": {
+    "label": "Reihenfolge",
+    "placeholder": "z. B. 10",
+    "helper": "Kleinere Zahl steht weiter vorn; leer = alphabetisch"
+  },
   "description": {
     "label": "Beschreibung",
     "placeholder": "Beschreibung eingeben"

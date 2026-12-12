@@ -9,6 +9,11 @@
     "placeholder": "Enter title",
     "helper": "Title shown to users."
   },
+  "sortOrder": {
+    "label": "Order",
+    "placeholder": "e.g. 10",
+    "helper": "Smaller number comes first; empty = alphabetical"
+  },
   "description": {
     "label": "Description",
     "placeholder": "Enter a description"

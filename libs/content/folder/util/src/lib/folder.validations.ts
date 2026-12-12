@@ -1,12 +1,27 @@
-import { staticSuite } from 'vest';
+import { enforce, omitWhen, staticSuite, test } from 'vest';
 
 import { DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { FolderModel } from '@okr/shared-models';
 import { baseValidations, stringValidations } from '@okr/shared-util-core';
+
+export const FOLDER_SORT_ORDER_MIN = -9999;
+export const FOLDER_SORT_ORDER_MAX = 9999;
 
 export const folderValidations = staticSuite((model: FolderModel, tenants: string, tags: string) => {
   baseValidations(model, tenants, tags);
   stringValidations('name', model.name, SHORT_NAME_LENGTH);
   stringValidations('description', model.description, DESCRIPTION_LENGTH);
   stringValidations('title', model.title, SHORT_NAME_LENGTH);
+  // optional: legacy folders have no sortOrder; undefined = alphabetical
+  omitWhen(model.sortOrder === undefined || model.sortOrder === null, () => {
+    test('sortOrder', 'notInteger', () => {
+      enforce(Number.isInteger(model.sortOrder)).isTruthy();
+    });
+    test('sortOrder', 'tooSmall', () => {
+      enforce(model.sortOrder).greaterThanOrEquals(FOLDER_SORT_ORDER_MIN);
+    });
+    test('sortOrder', 'tooLarge', () => {
+      enforce(model.sortOrder).lessThanOrEquals(FOLDER_SORT_ORDER_MAX);
+    });
+  });
 });

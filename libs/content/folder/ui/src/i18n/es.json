@@ -9,6 +9,11 @@
     "placeholder": "Introducir el título",
     "helper": "Título mostrado a los usuarios."
   },
+  "sortOrder": {
+    "label": "Orden",
+    "placeholder": "p. ej. 10",
+    "helper": "El número más pequeño va primero; vacío = orden alfabético"
+  },
   "description": {
     "label": "Descripción",
     "placeholder": "Introducir una descripción"

@@ -9,6 +9,11 @@
     "placeholder": "Saisir le titre",
     "helper": "Titre affiché aux utilisateurs."
   },
+  "sortOrder": {
+    "label": "Ordre",
+    "placeholder": "p. ex. 10",
+    "helper": "Le plus petit nombre passe en premier ; vide = ordre alphabétique"
+  },
   "description": {
     "label": "Description",
     "placeholder": "Saisir une description"
