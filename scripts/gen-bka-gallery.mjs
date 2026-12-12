@@ -9,12 +9,15 @@
  * Funktionsaufruf, macht die Galerie unabhaengig von der Cloud Function und
  * laesst sie auch dann noch laufen, wenn die Funktion einmal nicht antwortet.
  *
- * DER PREIS: Ein Upload in bka-app erscheint NICHT von selbst auf der Website.
- * Nach neuen Bildern dieses Skript erneut laufen lassen und die Website neu
- * deployen:
+ * ABGELOEST (1.221, spec bka-website-cms): brunokaiser.ch wird aus dem CMS
+ * gerendert; Themen- und Galerieseiten entstehen beim «Veröffentlichen» direkt
+ * aus den Album-Ordnern. Die erzeugte Datei dient nur noch der alten,
+ * handgeschriebenen Seite und wird mit ihr nach dem Go-live geloescht (samt
+ * diesem Skript). NICHT mehr deployen mit `nx deploy bka-website` — das Target
+ * ist entfernt, denn der Build kopiert kein index.html mehr. Der einzige
+ * Deploy-Weg ist:
  *
- *   node scripts/gen-bka-gallery.mjs
- *   pnpm nx deploy bka-website
+ *   pnpm website:deploy bka
  *
  * Das Skript braucht Application Default Credentials (`gcloud auth
  * application-default login`) und liest ausschliesslich — es schreibt nichts
