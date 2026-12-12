@@ -4,13 +4,13 @@ import { IonButton, IonCol, IonGrid, IonIcon, IonNote, IonRow } from '@ionic/ang
 import { SECTION_FACTS_MAX, SectionFact } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Checkbox, CheckboxI18n, ErrorNote, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
-import { addFact, getFieldErrors, moveFact, removeFact, SectionErrors, SectionI18n, updateFact } from '@okr/cms-section-util';
+import { addFact, FACT_LABEL_LENGTH, FACT_VALUE_LENGTH, getFieldErrors, moveFact, removeFact, SectionErrors, SectionI18n, updateFact } from '@okr/cms-section-util';
 
 /**
  * The list of facts of a hero side panel or a tile card (spec 1.214 §5.2): one row per fact with its name, its
  * content and the «grosse Zahl» switch, buttons to move it up or down and to remove it, and a button to add one.
  * Dumb: the parent owns the list and shows its own errors; the rows' errors come in as `facts[i].label` /
- * `facts[i].value` keys. The name and content carry no length cap.
+ * `facts[i].value` keys. The name and content are capped by FACT_LABEL_LENGTH / FACT_VALUE_LENGTH (factsValidations).
  */
 @Component({
   selector: 'okr-facts-editor',
@@ -29,12 +29,12 @@ import { addFact, getFieldErrors, moveFact, removeFact, SectionErrors, SectionI1
         <ion-row class="fact">
           <ion-col size="12" size-md="4">
             <okr-text-input [i18n]="labelI18n()" [value]="fact.label" (valueChange)="onChange(i, { label: $event })"
-                            [readOnly]="isReadOnly()" />
+                            [maxLength]="labelLength" [readOnly]="isReadOnly()" />
             <okr-error-note [errors]="errorsFor('facts[' + i + '].label')" />
           </ion-col>
           <ion-col size="12" size-md="8">
             <okr-textarea-input [i18n]="valueI18n()" [value]="fact.value" (valueChange)="onChange(i, { value: $event })"
-                                [rows]="1" [showHelper]="true" [readOnly]="isReadOnly()"
+                                [rows]="1" [maxLength]="valueLength" [showHelper]="true" [readOnly]="isReadOnly()"
                                 [errors]="errorsFor('facts[' + i + '].value')" />
           </ion-col>
           <ion-col size="12" size-md="8">
@@ -84,6 +84,9 @@ export class FactsEditor {
 
   protected readonly isReadOnly = computed(() => this.readOnly() === true);
   protected readonly isFull = computed(() => this.facts().length >= SECTION_FACTS_MAX);
+  // bound to the caps factsValidations enforces
+  protected readonly labelLength = FACT_LABEL_LENGTH;
+  protected readonly valueLength = FACT_VALUE_LENGTH;
 
   protected readonly labelI18n = computed((): TextInputI18n => ({
     name: 'factLabel', label: this.i18n().facts_label_label(), placeholder: this.i18n().facts_label_placeholder(), helper: '',

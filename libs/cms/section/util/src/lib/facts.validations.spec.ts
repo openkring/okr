@@ -3,7 +3,7 @@ import { staticSuite } from 'vest';
 
 import { SectionFact } from '@okr/shared-models';
 
-import { factsValidations } from './facts.validations';
+import { FACT_LABEL_LENGTH, FACT_VALUE_LENGTH, factsValidations } from './facts.validations';
 
 const suite = staticSuite((facts: SectionFact[] | undefined) => factsValidations(facts));
 const facts = (n: number): SectionFact[] => Array.from({ length: n }, (_, i) => ({ label: `L${i}`, value: `V${i}` }));
@@ -27,7 +27,13 @@ describe('factsValidations', () => {
     expect(r.hasErrors('facts[2].value')).toBe(false);
   });
 
-  it('does not cap label or value length', () => {
-    expect(suite([{ label: 'x'.repeat(500), value: 'y'.repeat(5000) }]).hasErrors()).toBe(false);
+  it('accepts a label and a value at their caps', () => {
+    expect(suite([{ label: 'x'.repeat(FACT_LABEL_LENGTH), value: 'y'.repeat(FACT_VALUE_LENGTH) }]).hasErrors()).toBe(false);
+  });
+
+  it('flags a label or a value over its cap as tooLong', () => {
+    const r = suite([{ label: 'x'.repeat(FACT_LABEL_LENGTH + 1), value: 'y'.repeat(FACT_VALUE_LENGTH + 1) }]);
+    expect(r.getErrors('facts[0].label')).toContain('tooLong');
+    expect(r.getErrors('facts[0].value')).toContain('tooLong');
   });
 });

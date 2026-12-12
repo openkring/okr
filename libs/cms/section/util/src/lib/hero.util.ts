@@ -1,4 +1,4 @@
-import { HeroConfig, HeroOverlay } from '@okr/shared-models';
+import { HeroConfig, HeroOverlay, SectionFact } from '@okr/shared-models';
 
 /** typing limit of the free label chip on the hero overlay (used by the Vest suite and the form field) */
 export const HERO_OVERLAY_LABEL_LENGTH = 40;
@@ -79,4 +79,17 @@ export function heroOverlayCss(overlay: HeroOverlay): Record<string, string> {
     'font-size': FONT_SIZE[overlay.fontSize] ?? FONT_SIZE.M,
     'background': background,
   };
+}
+
+/**
+ * The hero config with a new facts list. An emptied list is removed together with its heading
+ * (factsLabel and its translations), so the stored section holds neither empty `facts` nor an orphan label.
+ */
+export function withHeroFacts(config: HeroConfig, facts: SectionFact[]): HeroConfig {
+  if (facts.length > 0) return { ...config, facts };
+  const next = { ...config };
+  delete next.facts;
+  delete next.factsLabel;
+  delete next.factsLabelI18n;
+  return next;
 }

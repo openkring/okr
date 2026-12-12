@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_OVERLAY_DEFAULT, HERO_SECTION_SHAPE, HeroConfig } from '@okr/shared-models';
 
-import { heroHeightCss, heroImgixParams, heroObjectPosition, heroOverlayCss } from './hero.util';
+import { heroHeightCss, heroImgixParams, heroObjectPosition, heroOverlayCss, withHeroFacts } from './hero.util';
 
 const config = (over: Partial<HeroConfig> = {}): HeroConfig => ({ ...HERO_SECTION_SHAPE.properties, ...over });
 
@@ -52,5 +52,23 @@ describe('heroOverlayCss', () => {
   });
   it('carries colour and font size', () => {
     expect(heroOverlayCss({ ...HERO_OVERLAY_DEFAULT, color: '#ff0000', fontSize: 'L' })).toMatchObject({ color: '#ff0000', 'font-size': '2.8rem' });
+  });
+});
+
+describe('withHeroFacts', () => {
+  const base = HERO_SECTION_SHAPE.properties as HeroConfig;
+
+  it('stores a non-empty list and keeps its heading', () => {
+    const facts = [{ label: 'Gegründet', value: '2001' }];
+    const next = withHeroFacts({ ...base, factsLabel: 'Fakten' }, facts);
+    expect(next.facts).toEqual(facts);
+    expect(next.factsLabel).toBe('Fakten');
+  });
+
+  it('removes an emptied list together with its heading and its translations', () => {
+    const next = withHeroFacts({ ...base, facts: [{ label: 'a', value: 'b' }], factsLabel: 'Fakten', factsLabelI18n: { en: 'Facts' } }, []);
+    expect('facts' in next).toBe(false);
+    expect('factsLabel' in next).toBe(false);
+    expect('factsLabelI18n' in next).toBe(false);
   });
 });

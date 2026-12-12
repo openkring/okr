@@ -9,7 +9,7 @@ import { HERO_OVERLAY_DEFAULT, HeroConfig, HeroGradient, HeroOverlay, IMAGE_CONF
 import { coerceBoolean, ImageAudience } from '@okr/shared-util-core';
 import {
   getErrorSegments, getFieldErrors, HERO_FOCUSES, HERO_SEGMENT_FIELDS, HERO_HEIGHTS, HERO_OVERLAY_DARKENING_MAX, HERO_OVERLAY_FONT_SIZES, HERO_OVERLAY_LABEL_LENGTH,
-  HERO_FACTS_LABEL_LENGTH, HERO_OVERLAY_POSITIONS, SectionErrors, SectionI18n
+  HERO_FACTS_LABEL_LENGTH, HERO_OVERLAY_POSITIONS, SectionErrors, SectionI18n, withHeroFacts
 } from '@okr/cms-section-util';
 
 import { FactsEditor } from './facts-editor';
@@ -380,12 +380,9 @@ export class HeroConfiguration {
     });
   }
 
-  /** an emptied list is removed, so the stored section holds no empty `facts` */
+  /** an emptied list is removed with its heading, so the stored section holds no empty `facts` and no orphan label */
   protected onFactsChange(facts: SectionFact[]): void {
-    this.formData.update((config) => {
-      const { facts: _removed, ...rest } = config;   // eslint-disable-line @typescript-eslint/no-unused-vars
-      return facts.length > 0 ? { ...rest, facts } : rest;
-    });
+    this.formData.update((config) => withHeroFacts(config, facts));
   }
 
   protected onFactsLabelChange(value: string): void {
