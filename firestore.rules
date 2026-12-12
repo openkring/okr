@@ -363,6 +363,10 @@ service cloud.firestore {
     function callerPersonKey() {
       return userExists() ? userData().get('personKey', '') : '';
     }
+    // external-docs owner check; `pk` = callerPersonKey() (bound once by the caller), '' never matches.
+    function externalDocOwnedBy(data, pk) {
+      return pk != '' && data.get('ownerPersonKey', '') == pk;
+    }
     // Tracker trips (spec 1.121): a trip of type 'tracker' is shared across the person's
     // tenants (e.g. ['bkg','bka']) but belongs to ONE person, track.personKey — only the
     // caller whose users/{uid}.personKey matches may read or write it, in any tenant.
@@ -3638,6 +3642,32 @@ service cloud.firestore {
     // reason — `waitingDays` is banked on each transition and is not reconstructible afterwards.
     match /tickets/{ticketId} {
       allow read:  if isAdmin() && (resource == null || belongsToTenant(resource.data));
+      allow write: if false;
+    }
+
+    // External office integration (Google Drive). All three collections are written by Cloud
+    // Functions (Admin SDK) only — no client create/update/delete.
+    //
+    // provider-tokens: the sealed refresh tokens AND the parked OAuth grants (`pending_<sha256>`).
+    // Server-only: no client read or write at all, not even the owner or an admin. (Explicit so a
+    // future catch-all above the default deny cannot expose it.)
+    match /provider-tokens/{id} {
+      allow read, write: if false;
+    }
+
+    // provider-connections: a person's provider account. Read by its owner or a tenant admin;
+    // the doc never holds a secret (that lives in provider-tokens).
+    match /provider-connections/{id} {
+      allow read: if signedIn() && resource != null && belongsToTenant(resource.data)
+        && (resource.data.get('ownerUid', '') == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // external-docs: a linked provider file. Read by the person who linked it (ownerPersonKey ==
+    // the caller's personKey, bound once, '' never matches) or a tenant admin.
+    match /external-docs/{id} {
+      allow read: if signedIn() && resource != null && belongsToTenant(resource.data)
+        && (isAdmin() || externalDocOwnedBy(resource.data, callerPersonKey()));
       allow write: if false;
     }
 

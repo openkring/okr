@@ -305,6 +305,15 @@ seed("tickets/tk1", {"tenants": ["t1"], "isArchived": False, "partnerKey": "p1",
                      "name": "Mitgliederliste laedt nicht", "appVersion": "7.11.0",
                      "status": "submitted", "classification": "unclassified", "classifiedBy": ""})
 
+# External office integration: provider-tokens is server-only; connections/external-docs are
+# client-read (owner / tenant admin), never client-written.
+seed("provider-tokens/ptA", {"sealed": "x"})
+seed("provider-tokens/pending_abc", {"sealed": "y", "tenants": ["t1"]})
+seed("provider-connections/pcA", {"tenants": ["t1"], "isArchived": False, "ownerUid": "uidA",
+                                  "ownerPersonKey": "pA", "accountEmail": "a@x.ch", "status": "active"})
+seed("external-docs/edA", {"tenants": ["t1"], "isArchived": False, "ownerPersonKey": "pA",
+                           "connectionKey": "pcA", "fileId": "f1"})
+
 seed("app-config/t1", {"tenantId": "t1", "gitOrg": "openkring",
                        "appDomain": "app.t1.ch", "appTitle": "T1",
                        "enabledFeatures": ["calevent", "task"]})
@@ -653,6 +662,33 @@ single_cases = [
      ["enabledFeatures"]),
     ("userB(admin t2) PATCH app-config/t1 -> DENY (cross-tenant)", False, PATCH,
      "app-config/t1", B, body({"appTitle": "evil"}), ["appTitle"]),
+    # External office integration (Drive)
+    *[(f"{who} {m} provider-tokens/{d} -> DENY (server-only)", False, m, f"provider-tokens/{d}", t,
+       None if m == GET else body({"sealed": "z"}), None if m == GET else ["sealed"])
+      for who, t in [("anon", None), ("userA(owner)", A), ("userD(admin t1)", D), ("userE(member)", E)]
+      for d in ["ptA", "pending_abc"] for m in [GET, PATCH]],
+    ("userA POST provider-tokens new -> DENY", False, POST, "provider-tokens?documentId=ptN", A, body({"sealed": "z"}), None),
+    ("anon GET provider-connections/pcA -> DENY", False, GET, "provider-connections/pcA", None, None, None),
+    ("userA(owner) GET provider-connections/pcA -> ALLOW", True, GET, "provider-connections/pcA", A, None, None),
+    ("userD(admin t1) GET provider-connections/pcA -> ALLOW", True, GET, "provider-connections/pcA", D, None, None),
+    ("userE(other member) GET provider-connections/pcA -> DENY", False, GET, "provider-connections/pcA", E, None, None),
+    ("userB(admin t2) GET provider-connections/pcA -> DENY (cross-tenant)", False, GET, "provider-connections/pcA", B, None, None),
+    ("userA(owner) PATCH provider-connections/pcA -> DENY (functions write)", False, PATCH, "provider-connections/pcA", A, body({"status": "revoked"}), ["status"]),
+    ("userD(admin t1) PATCH provider-connections/pcA -> DENY", False, PATCH, "provider-connections/pcA", D, body({"status": "revoked"}), ["status"]),
+    ("userA POST provider-connections new -> DENY", False, POST, "provider-connections?documentId=pcN", A,
+     body({"tenants": ["t1"], "ownerUid": "uidA"}), None),
+    ("userA(owner) DELETE provider-connections/pcA -> DENY", False, DELETE, "provider-connections/pcA", A, None, None),
+    ("anon GET external-docs/edA -> DENY", False, GET, "external-docs/edA", None, None, None),
+    ("userA(owner person) GET external-docs/edA -> ALLOW", True, GET, "external-docs/edA", A, None, None),
+    ("userD(admin t1) GET external-docs/edA -> ALLOW", True, GET, "external-docs/edA", D, None, None),
+    ("userE(other member) GET external-docs/edA -> DENY", False, GET, "external-docs/edA", E, None, None),
+    ("userN(no personKey) GET external-docs/edA -> DENY", False, GET, "external-docs/edA", N, None, None),
+    ("userB(admin t2) GET external-docs/edA -> DENY (cross-tenant)", False, GET, "external-docs/edA", B, None, None),
+    ("userA(owner) PATCH external-docs/edA -> DENY (functions write)", False, PATCH, "external-docs/edA", A, body({"autoImport": False}), ["autoImport"]),
+    ("userD(admin t1) PATCH external-docs/edA -> DENY", False, PATCH, "external-docs/edA", D, body({"autoImport": False}), ["autoImport"]),
+    ("userA POST external-docs new -> DENY", False, POST, "external-docs?documentId=edN", A,
+     body({"tenants": ["t1"], "ownerPersonKey": "pA"}), None),
+    ("userA(owner) DELETE external-docs/edA -> DENY", False, DELETE, "external-docs/edA", A, None, None),
     # C4 / 1.29: the escalation queue is admin-read, client-write-never
     ("anon GET tickets/tk1 -> DENY", False, GET, "tickets/tk1", None, None, None),
     ("userA(no role) GET tickets/tk1 -> DENY", False, GET, "tickets/tk1", A, None, None),
