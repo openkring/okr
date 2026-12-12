@@ -8,6 +8,8 @@ import type { TemplateManifest } from './publish-validation';
 import { renderSite, sectionContexts, withNoindex, type RenderInput, type RenderedFile, type TemplateSet } from './render-site';
 import { createSanitizer, type SanitizeHtmlLike } from './sanitize';
 import type { SectionDoc } from './section-mapper';
+import type { DocRow, FolderRow } from './folder-galleries';
+import { imgixSrcset } from './folder-gallery-pages';
 
 // render never imports sanitize-html (the function injects it); the spec borrows the functions' copy.
 const repoRoot = join(__dirname, '../../../../../..');
@@ -494,5 +496,190 @@ describe('renderSite with a home layout (manifest.homeLayout)', () => {
     expect(home.startsWith('HOME')).toBe(false);
     expect(home).not.toContain('<a');
     expect(home).toContain('<section class="article" id="ueber-uns">');
+  });
+});
+
+describe('renderSite with folder galleries (manifest.folderGalleries, spec bka-website-cms §5.1)', () => {
+  const folderRow = (okey: string, parent: string, extra: Partial<FolderRow> = {}): FolderRow =>
+    ({ okey, name: okey, title: '', description: '', parents: [parent], coverDocumentKey: '', isArchived: false, ...extra });
+  const docRow = (okey: string, folderKeys: string[], extra: Partial<DocRow> = {}): DocRow => ({
+    okey, folderKeys, fullPath: `tenant/bka/album/${okey}.jpg`, title: '', description: '', altText: '', credit: '',
+    mimeType: 'image/jpeg', isArchived: false, ...extra,
+  });
+  /** bka-album → natur{fauna, flora, voegel}, berge{alpen}, usa (images, no sub folders) */
+  const albumRows = (): { folders: FolderRow[]; docs: DocRow[] } => ({
+    folders: [
+      folderRow('natur', 'bka-album', { title: 'Natur', description: 'Pflanzen und Tiere', sortOrder: 1 }),
+      folderRow('fauna', 'natur', { title: 'Fauna' }),
+      folderRow('flora', 'natur', { title: 'Flora', description: 'Blumen' }),
+      folderRow('voegel', 'natur', { title: 'Vögel' }),
+      folderRow('berge', 'bka-album', { title: 'Berge', sortOrder: 2 }),
+      folderRow('alpen', 'berge', { title: 'Alpen' }),
+      folderRow('usa', 'bka-album', { title: 'USA', sortOrder: 3 }),
+    ],
+    docs: [
+      docRow('fa1', ['fauna']),
+      docRow('fl1', ['flora'], { title: 'Rose', altText: 'Eine Rose', credit: 'Bruno' }),
+      docRow('fl2', ['flora']),
+      docRow('vo1', ['voegel']),
+      docRow('al1', ['alpen']),
+      docRow('us1', ['usa']), docRow('us2', ['usa']),
+    ],
+  });
+  const THEME_PAGE = [
+    '<h1>{{theme.title}}</h1><p class="lede">{{theme.lede}}</p><span class="count">{{theme.count}}</span>',
+    // `{{count}}` would call the count helper: a field named like a helper needs `this.`
+    '{{#each galleries}}<a class="g" href="{{url}}" data-count="{{this.count}}"><img src="{{cover}}">{{title}}</a>{{/each}}',
+    '{{#each otherThemes}}<a class="other" href="{{url}}">{{title}}</a>{{/each}}',
+  ].join('');
+  const GALLERY_PAGE = [
+    '<h1>{{gallery.title}}</h1><p class="lede">{{gallery.lede}}</p><span class="count">{{gallery.count}}</span>',
+    '{{#if theme}}<a class="theme" href="{{theme.url}}">{{theme.title}}</a>{{/if}}',
+    '{{#if prev}}<a class="prev" href="{{prev.url}}">{{prev.title}}</a>{{/if}}',
+    '{{#if next}}<a class="next" href="{{next.url}}">{{next.title}}</a>{{/if}}',
+    '{{#each gallery.images}}<figure data-keys="{{#each this}}{{@key}};{{/each}}"><img src="{{src}}" srcset="{{srcset}}" alt="{{alt}}">',
+    '<figcaption>{{title}}|{{description}}|{{credit}}</figcaption></figure>{{/each}}',
+  ].join('');
+  function galleryInput(rows = albumRows()): RenderInput {
+    const templates = fixtureTemplates();
+    templates.manifest = {
+      ...templates.manifest,
+      folderGalleries: { root: 'bka-album', themePath: 'thema', themePage: 'pages/thema', galleryPath: 'galerie', galleryPage: 'pages/galerie' },
+    };
+    templates.pages['thema'] = THEME_PAGE;
+    templates.pages['galerie'] = GALLERY_PAGE;
+    return input({ templates, folders: rows, imageUrl: (p) => `https://img.example/${p}?auto=compress` });
+  }
+
+  it('renders thema/natur.html and galerie/flora.html', () => {
+    const { files, problems } = renderSite(galleryInput());
+    expect(problems).toEqual([]);
+    const theme = fileOf(files, 'thema/natur.html') ?? '';
+    expect(theme).toContain('<h1>Natur</h1>');
+    expect(theme).toContain('<p class="lede">Pflanzen und Tiere</p>');
+    expect(theme).toContain('<span class="count">4</span>');
+    expect(theme).toContain('<a class="g" href="/galerie/flora" data-count="2"><img src="https://img.example/tenant/bka/album/fl1.jpg?auto&#x3D;compress">Flora</a>');
+    expect(theme).toContain('<a class="other" href="/thema/berge">Berge</a>');
+    expect(theme).not.toContain('class="other" href="/thema/natur"');
+    expect(theme).toContain('<title>Natur – Fixture Club</title>');
+    expect(theme).toContain('<meta name="description" content="Pflanzen und Tiere">');
+    expect(theme).toContain('href="https://example.org/thema/natur"');
+    const gallery = fileOf(files, 'galerie/flora.html') ?? '';
+    expect(gallery).toContain('<h1>Flora</h1>');
+    expect(gallery).toContain('<span class="count">2</span>');
+    expect(gallery).toContain('src="https://img.example/tenant/bka/album/fl1.jpg?auto&#x3D;compress"');
+    expect(gallery).toContain('srcset="https://img.example/tenant/bka/album/fl1.jpg?auto&#x3D;compress&amp;w&#x3D;400 400w');
+    expect(gallery).toContain('1600w"');
+    expect(gallery).toContain('alt="Eine Rose"');
+    expect(gallery).toContain('<figcaption>Rose||Bruno</figcaption>');
+    // German only: no language copies
+    expect(files.some((f) => f.path.startsWith('en/thema') || f.path.startsWith('en/galerie'))).toBe(false);
+    expect(fileOf(files, 'galerie/usa.html')).toBeDefined();
+    expect(fileOf(files, 'thema/berge.html')).toBeDefined();
+  });
+
+  it('hands a template only src, srcset, alt, title, description and credit per image', () => {
+    const gallery = fileOf(renderSite(galleryInput()).files, 'galerie/flora.html') ?? '';
+    expect(gallery).toContain('data-keys="src;srcset;alt;title;description;credit;"');
+    expect(gallery).not.toContain('folderKeys');
+    expect(gallery).not.toContain('mimeType');
+  });
+
+  it('gallery page has theme, prev and next cyclic', () => {
+    const { files } = renderSite(galleryInput());
+    const flora = fileOf(files, 'galerie/flora.html') ?? '';
+    expect(flora).toContain('<a class="theme" href="/thema/natur">Natur</a>');
+    expect(flora).toContain('<a class="prev" href="/galerie/fauna">Fauna</a>');
+    expect(flora).toContain('<a class="next" href="/galerie/voegel">Vögel</a>');
+    const voegel = fileOf(files, 'galerie/voegel.html') ?? '';
+    expect(voegel).toContain('<a class="next" href="/galerie/fauna">Fauna</a>');
+    const fauna = fileOf(files, 'galerie/fauna.html') ?? '';
+    expect(fauna).toContain('<a class="prev" href="/galerie/voegel">Vögel</a>');
+    // a theme with a single gallery: no neighbours
+    const alpen = fileOf(files, 'galerie/alpen.html') ?? '';
+    expect(alpen).toContain('<a class="theme" href="/thema/berge">Berge</a>');
+    expect(alpen).not.toContain('class="prev"');
+    expect(alpen).not.toContain('class="next"');
+  });
+
+  it('theme-less gallery has no theme/prev/next', () => {
+    const usa = fileOf(renderSite(galleryInput()).files, 'galerie/usa.html') ?? '';
+    expect(usa).toContain('<h1>USA</h1>');
+    expect(usa).not.toContain('class="theme"');
+    expect(usa).not.toContain('class="prev"');
+    expect(usa).not.toContain('class="next"');
+  });
+
+  it('sitemap lists generated pages', () => {
+    const xml = fileOf(renderSite(galleryInput()).files, 'sitemap.xml') ?? '';
+    expect(xml).toContain('<loc>https://example.org/thema/natur</loc>');
+    expect(xml).toContain('<loc>https://example.org/galerie/usa</loc>');
+    expect(xml).not.toContain('https://example.org/en/thema');
+    expect(xml).not.toContain('https://example.org/en/galerie');
+    // 4 tree urls + 2 themes + 5 galleries
+    expect(xml.match(/<url>/g)?.length).toBe(11);
+  });
+
+  it('site without folderGalleries is unchanged (existing fixtures)', () => {
+    const before = renderSite(input());
+    const after = renderSite(input({ folders: albumRows() }));
+    expect(after).toEqual(before);
+  });
+
+  it('missing pages/galerie.hbs is templateMissing', () => {
+    const i = galleryInput();
+    delete i.templates.pages['galerie'];
+    const { files, problems } = renderSite(i);
+    expect(files).toEqual([]);
+    expect(problems).toContainEqual({ code: 'templateMissing', detail: 'pages/galerie.hbs' });
+  });
+
+  it('folderSlugClash refuses the whole publish (no files)', () => {
+    const rows = albumRows();
+    rows.folders.push(folderRow('Flora', 'berge', { title: 'Flora 2' }));
+    rows.docs.push(docRow('x1', ['Flora']));
+    const { files, problems } = renderSite(galleryInput(rows));
+    expect(files).toEqual([]);
+    expect(problems).toEqual([{ code: 'folderSlugClash', detail: 'flora: flora, Flora' }]);
+  });
+
+  it('folderSlugInvalid refuses the whole publish, naming the folder', () => {
+    const rows = albumRows();
+    rows.folders.push(folderRow('Süd Afrika', 'bka-album'));
+    rows.docs.push(docRow('sa1', ['Süd Afrika']));
+    const { files, problems } = renderSite(galleryInput(rows));
+    expect(files).toEqual([]);
+    expect(problems).toEqual([{ code: 'folderSlugInvalid', detail: 'Süd Afrika' }]);
+  });
+
+  it('refuses a theme or gallery path equal to a language directory', () => {
+    const i = galleryInput();
+    i.templates.manifest = { ...i.templates.manifest, folderGalleries: { ...i.templates.manifest.folderGalleries!, galleryPath: 'en' } };
+    const { files, problems } = renderSite(i);
+    expect(files).toEqual([]);
+    expect(problems).toContainEqual({ code: 'slugDuplicate', detail: 'folderGalleries.galleryPath "en"' });
+  });
+
+  it('image title/credit are escaped', () => {
+    const rows = albumRows();
+    rows.docs = rows.docs.map((d) => (d.okey === 'fl1' ? { ...d, title: '<b>Rose</b>', credit: '<script>x</script>', description: 'a & b' } : d));
+    rows.folders = rows.folders.map((f) => (f.okey === 'flora' ? { ...f, title: '<i>Flora</i>' } : f));
+    const { files, problems } = renderSite(galleryInput(rows));
+    expect(problems).toEqual([]);
+    const gallery = fileOf(files, 'galerie/flora.html') ?? '';
+    expect(gallery).toContain('&lt;b&gt;Rose&lt;/b&gt;|a &amp; b|&lt;script&gt;x&lt;/script&gt;');
+    expect(gallery).toContain('<h1>&lt;i&gt;Flora&lt;/i&gt;</h1>');
+    expect(gallery).not.toContain('<script>x</script>');
+    expect(gallery).not.toContain('<b>Rose</b>');
+  });
+});
+
+describe('imgixSrcset', () => {
+  it('lists the widths 400, 800 and 1600, joining the query with & or ?', () => {
+    expect(imgixSrcset('https://x.imgix.net/a.jpg?auto=compress')).toBe(
+      'https://x.imgix.net/a.jpg?auto=compress&w=400 400w, https://x.imgix.net/a.jpg?auto=compress&w=800 800w, https://x.imgix.net/a.jpg?auto=compress&w=1600 1600w',
+    );
+    expect(imgixSrcset('https://x.imgix.net/a.svg')).toBe('https://x.imgix.net/a.svg?w=400 400w, https://x.imgix.net/a.svg?w=800 800w, https://x.imgix.net/a.svg?w=1600 1600w');
+    expect(imgixSrcset('')).toBe('');
   });
 });

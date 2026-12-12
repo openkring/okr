@@ -104,6 +104,44 @@ export interface TemplateContext {
   groups?: { key: string; label: string; slug: string }[];
 }
 
+/** A link to a generated theme or gallery page (site path, German only). */
+export interface FolderPageLink {
+  title: string;
+  url: string;
+}
+
+/** What a theme page (pages/<themePage>.hbs, manifest.folderGalleries) gets on top of the TemplateContext. */
+export interface ThemePageExtra {
+  theme: { slug: string; title: string; lede: string; count: number };
+  /** cover: imgix url; url: '/<galleryPath>/<slug>' */
+  galleries: { slug: string; title: string; count: number; cover: string; url: string }[];
+  /** every other theme, in order */
+  otherThemes: (FolderPageLink & { slug: string })[];
+}
+
+/** One image of a gallery page: the public cut only. src: imgix url; srcset: widths 400/800/1600. */
+export interface GalleryPageImage {
+  src: string;
+  srcset: string;
+  alt: string;
+  title: string;
+  description: string;
+  credit: string;
+}
+
+/** What a gallery page (pages/<galleryPage>.hbs) gets on top of the TemplateContext. */
+export interface GalleryPageExtra {
+  gallery: { slug: string; title: string; lede: string; count: number; images: GalleryPageImage[] };
+  /** absent for a gallery without theme */
+  theme?: FolderPageLink & { slug: string };
+  /** neighbours within the theme, cyclic; absent without theme or with a single gallery */
+  prev?: FolderPageLink;
+  next?: FolderPageLink;
+}
+
+export type ThemePageContext = TemplateContext & ThemePageExtra;
+export type GalleryPageContext = TemplateContext & GalleryPageExtra;
+
 /** German first (the source, rendered at the root), then the site's other known languages. */
 export function renderLanguages(site: WebsiteModel): string[] {
   const out = ['de'];

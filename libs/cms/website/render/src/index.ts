@@ -22,3 +22,4 @@ export * from './lib/location-source';
 export * from './lib/zoom-flight';
 export type { DocRow, FolderGalleries, FolderGalleryImage, FolderGalleryProblem, FolderRow, PublicGallery, PublicTheme } from './lib/folder-galleries';
 export { buildFolderGalleries } from './lib/folder-galleries';
+export { folderGalleryPages, imgixSrcset, type FolderGalleryPage } from './lib/folder-gallery-pages';

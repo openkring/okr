@@ -13,6 +13,8 @@
  *                           `editable`: a page entry of the tree with the same slug fills the page: the
  *                           template gets `cmsPage: true`, that page, its `sections` and their html (`content`)
  *   sections/home/<type>.hbs optional homepage look of a section type (only with manifest.homeLayout)
+ *   pages/<themePage>.hbs, pages/<galleryPage>.hbs  only with manifest.folderGalleries (spec bka-website-cms §5.1):
+ *                           one page per theme / gallery of the album tree (folder-gallery-pages.ts), German only
  *
  * Home layout (manifest.homeLayout = 'pages/<name>'): the home page's `main` is pages/<name>.hbs,
  * rendered with the TemplateContext plus `rows` (HomeRow[], home-layout.ts): hero / pair / single
@@ -34,6 +36,11 @@
  *     main,                                  // the page body: sections joined, or the fixed page
  *     alternates: [{ lang, url }],           // absolute url of this page per language
  *   }
+ * Theme page context: TemplateContext (sections: [], page.title, page.metaDescription = lede, de alternate only) plus
+ *   theme { slug, title, lede, count }, galleries[] { slug, title, count, cover, url }, otherThemes[] { slug, title, url }.
+ * Gallery page context: TemplateContext plus gallery { slug, title, lede, count, images[] { src, srcset, alt, title,
+ *   description, credit } }, theme? { slug, title, url }, prev? / next? { title, url } (cyclic within the theme;
+ *   absent without theme or with a single gallery). cover / src are imgix urls (`imageUrl`), srcset 400/800/1600 w.
  * Every template also gets `@lang` and `@year`. Helpers: `eq`, `url`, `t`, `year`, and the pure data
  * helpers `or`, `and`, `not`, `gt`, `add`, `sub`, `mod`, `startsWith`, `contains`, `initials`, `count`,
  * `runs`, `json` (render-helpers.ts).
@@ -42,7 +49,8 @@
  *
  * Output paths: German at the root (`index.html`, `vorstand.html`), other languages below their
  * code (`en/index.html`, `en/vorstand.html`); every active page node renders as `<slug>.html`, the
- * home page as `index.html`; fixed pages as `<name>.html` per language.
+ * home page as `index.html`; fixed pages as `<name>.html` per language; generated theme / gallery pages as
+ * `<themePath>/<slug>.html` / `<galleryPath>/<slug>.html` in German only, listed in sitemap.xml.
  *
  * All-or-nothing: validation problems, or any template/render error, return no files.
  */
@@ -67,7 +75,8 @@ import { groupPagesInTree, hiddenOnlyPageKeys } from './website-tree-read.util';
 import type { PublicPerson } from './group-people';
 import type { PublicContact } from './contact-source';
 import type { PublicLocation } from './location-source';
-import type { DocRow, FolderRow } from './folder-galleries';
+import { buildFolderGalleries, type DocRow, type FolderRow } from './folder-galleries';
+import { folderGalleryPages, manifestPageName, type FolderGalleryPage } from './folder-gallery-pages';
 import { groupTileItems, safeHexColor, type PublicGroup } from './group-tiles';
 
 export interface TemplateSet {
@@ -255,8 +264,8 @@ export function withNoindex(html: string): string {
   return html.replace(/<head(\s[^>]*)?>/i, (m) => `${m}<meta name="robots" content="noindex">`);
 }
 
-/** One `<url>` per page and language, each with its hreflang alternates. */
-function sitemap(entries: PageEntry[], site: WebsiteModel, languages: string[]): string {
+/** One `<url>` per page and language, each with its hreflang alternates; `germanOnly` paths get one `<url>` without. */
+function sitemap(entries: PageEntry[], site: WebsiteModel, languages: string[], germanOnly: string[] = []): string {
   const origin = siteOrigin(site);
   const paths = [...new Set(entries.map((e) => e.path))];
   const urls = paths.flatMap((path) =>
@@ -267,6 +276,7 @@ function sitemap(entries: PageEntry[], site: WebsiteModel, languages: string[]):
       return `  <url>\n    <loc>${escapeXml(origin + langPath(path, lang))}</loc>\n${links}\n  </url>`;
     }),
   );
+  urls.push(...germanOnly.map((path) => `  <url>\n    <loc>${escapeXml(origin + path)}</loc>\n  </url>`));
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
@@ -289,6 +299,32 @@ export function siteFooterSection(site: WebsiteModel, sections: ReadonlyMap<stri
   const found = key ? resolveServableSection(key, tenants, sections as Map<string, SectionDoc>) : undefined;
   if (!found || found.section.type !== 'footer') return undefined;
   return mapFooter((found.section.properties ?? {}) as Record<string, unknown>);
+}
+
+/**
+ * The theme and gallery pages of manifest.folderGalleries (none without the block). Pushes the folder problems
+ * (folderSlugInvalid / folderSlugClash), a missing page template and a path that is a language directory
+ * (`en/…` would mix with the English pages). A path equal to a tree page slug is fine (`galerie.html` and
+ * `galerie/` coexist, spec §5.1); an exact file collision is still caught by the «two files» check.
+ */
+function folderGalleryPagesOf(input: RenderInput, compiled: Compiled, languages: string[], problems: PublishProblem[]): FolderGalleryPage[] {
+  const manifest = input.templates.manifest.folderGalleries;
+  if (!manifest) return [];
+  let ok = true;
+  for (const key of ['themePath', 'galleryPath'] as const) {
+    if (!languages.includes(manifest[key])) continue;
+    problems.push({ code: 'slugDuplicate', detail: `folderGalleries.${key} ${JSON.stringify(manifest[key])}` });
+    ok = false;
+  }
+  for (const page of [manifest.themePage, manifest.galleryPage]) {
+    if (compiled.pages.has(manifestPageName(page))) continue;
+    problems.push({ code: 'templateMissing', detail: `${page}.hbs` });
+    ok = false;
+  }
+  const rows = input.folders ?? { folders: [], docs: [] };
+  const fg = buildFolderGalleries(manifest.root, rows.folders, rows.docs);
+  problems.push(...fg.problems);
+  return ok && fg.problems.length === 0 ? folderGalleryPages(fg, manifest, input.imageUrl) : [];
 }
 
 export function renderSite(input: RenderInput): RenderResult {
@@ -331,6 +367,7 @@ export function renderSite(input: RenderInput): RenderResult {
   const footerSection = siteFooterSection(site, sections, tenants);
   const year = new Date().getFullYear();
   const files: RenderedFile[] = [];
+  const folderPages = folderGalleryPagesOf(input, compiled, languages, problems);
 
   const layoutContext = (lang: string, key: string, path: string): Omit<TemplateContext, 'page' | 'sections' | 'main'> => ({
     lang,
@@ -542,8 +579,31 @@ export function renderSite(input: RenderInput): RenderResult {
     }
   }
 
+  // generated theme and gallery pages (manifest.folderGalleries): German only
+  for (const fp of folderPages) {
+    const data: RenderData = { lang: 'de', year };
+    const page = pageContext(fp.template, fp.file, fp.path, undefined, fp.title, 'de', imageUrl);
+    page.metaDescription = fp.lede;
+    const base: TemplateContext = {
+      ...layoutContext('de', '', fp.path),
+      alternates: alternates(fp.path, ['de'], siteOrigin(site)),
+      page,
+      sections: [],
+      main: '',
+    };
+    try {
+      const main = (compiled.pages.get(fp.template) as RenderFn)({ ...base, ...fp.extra }, data);
+      renderLayout(fp.file, 'de', { ...base, main }, data, fp.file);
+    } catch (e) {
+      problems.push({ code: 'renderFailed', pageKey: fp.file, detail: message(e) });
+    }
+  }
+
   files.push(...legacyStubs(site, templates.manifest, problems, languages));
-  files.push({ path: 'sitemap.xml', content: sitemap(entries.filter((e) => !hiddenOnly.has(e.key)), site, languages) });
+  files.push({
+    path: 'sitemap.xml',
+    content: sitemap(entries.filter((e) => !hiddenOnly.has(e.key)), site, languages, folderPages.map((fp) => fp.path)),
+  });
   files.push({ path: 'robots.txt', content: robots(site) });
 
   const seen = new Set<string>();
