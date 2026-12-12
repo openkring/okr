@@ -2640,6 +2640,13 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   policy on `expireAt` 30 days after `createdAt`. Not yet a row: export (array-contains on
 //   participantKeys) and erasure (the call is shared by several people — detach or delete) are still to be
 //   decided; the 30-day TTL bounds the exposure meanwhile.
+// gap: schieber-tables — a live Schieber table (spec 1.215 «Mode 2»): hostPersonKey, guestPersonKey,
+//   hostName, guestName, the invitation status and the game state. It records who played with whom, so it is
+//   personal data. Deleted by a Firestore TTL policy on `expiresAt` (an invitation after 5 minutes, a running
+//   table 10 minutes after the host's last write). Not yet a row: the TTL bounds the exposure to minutes, so
+//   export and erasure are left open.
+// gap: hands — schieber-tables/{id}/hands/{guestPersonKey}: the guest's cards of the current hand, keyed by the
+//   guest's personKey. Same TTL policy on `expiresAt` as its parent table; same reason for no row.
 // gap: webauthn-challenges — a single-use WebAuthn challenge (spec 1.120): purpose, challenge,
 //   rpId, origin, tenantId and, for a registration, the uid. Deleted on first use and by a
 //   Firestore TTL policy on `expireAt` within 5 minutes otherwise; never exported (nothing about
