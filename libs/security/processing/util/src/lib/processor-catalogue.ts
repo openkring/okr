@@ -601,6 +601,38 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     memberNoticeDe:
       'Wenn du ein Amt innehast, wurde deine bevorzugte E-Mail-Adresse als Weiterleitungsziel der Amtsadresse an den Schweizer Mail-Dienst Infomaniak übermittelt; die Weiterleitung endet, wenn du das Amt abgibst. Bist du Mitglied einer Gruppe mit Gruppenadresse, wird deine Adresse nur verwendet, wenn deine E-Mail-Freigabe «eingeschränkt» oder «öffentlich» ist; bei «geschützt» wird sie nicht verwendet.',
   },
+  {
+    key: 'gdrive',
+    name: 'Google Drive (verknüpfte Google-Dokumente)',
+    legalEntity: 'Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, IE',
+    role: 'processor',
+    category: 'saasService',
+    country: 'IE',
+    transferMechanism: 'adequacyDecision',
+    purposes: [
+      'Ein Mitglied verknüpft eigene Google-Dokumente (Docs, Sheets, Slides, PDF) mit einem Ordner; der Verein legt davon PDF-Kopien als Dokumente ab',
+    ],
+    // Gespeichert wird je Verbindung die E-Mail-Adresse des Google-Kontos, je Verknüpfung die Dateikennung, der Titel und
+    // der Dateityp. Die PDF-Kopien liegen als Dokumente im Speicher des Mandanten. Der Zugriff beschränkt sich auf die Dateien,
+    // die das Mitglied im Google-Dateiauswahldialog selbst wählt (Berechtigung drive.file).
+    dataClasses: ['identity', 'content'],
+    retentionText:
+      'PDF-Kopien folgen dem normalen Lebenszyklus der Dokumente im Ordner; das Zugriffstoken wird beim Trennen der Verbindung gelöscht (und bei Google widerrufen); eine noch nicht bestätigte Google-Anmeldung verfällt nach 10 Minuten',
+    securityMeasures: [
+      'TLS-verschlüsselte Übertragung',
+      'Zugriffstoken mit AES-256-GCM verschlüsselt, nur serverseitig lesbar, nie im Client',
+      'Nur die vom Mitglied gewählten Dateien (drive.file), kein Zugriff auf das übrige Google Drive',
+      'Mitglieder verwalten und trennen nur ihre eigenen Verbindungen',
+    ],
+    dpaUrl: 'https://business.safety.google/processorterms/',
+    privacyUrl: 'https://policies.google.com/privacy',
+    contact: 'legal-notices@google.com',
+    // Kein Schalter in `integrations`: der Datenfluss entsteht erst, wenn ein Mitglied sein Google-Konto verbindet.
+    enabledWhen: byFeatureBlock('externalDocs'),
+    cloudFunctions: ['external-doc/externalDoc', 'external-doc/externalDocOauth', 'external-doc/externalDocSync', 'webhooks/gdrive'],
+    memberNoticeDe:
+      'Wenn du dein Google-Konto verbunden hast, speichert der Verein die E-Mail-Adresse deines Kontos und von dir gewählte Dokumente (Titel, Dateikennung) sowie PDF-Kopien davon. Mit «Verbindung trennen» wird der Zugriff bei Google widerrufen und gelöscht; bereits abgelegte PDF-Kopien bleiben als Dokumente im Ordner.',
+  },
 ] as const;
 
 /**

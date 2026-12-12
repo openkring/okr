@@ -65,6 +65,15 @@ describe('PROCESSOR_CATALOGUE', () => {
     expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('pingen');
   });
 
+  it('records Google Drive as a processor of linked documents, active with the externalDocs block', () => {
+    const gdrive = PROCESSOR_CATALOGUE.find((p) => p.key === 'gdrive');
+    expect(gdrive).toMatchObject({ country: 'IE', role: 'processor', transferMechanism: 'adequacyDecision' });
+    expect(gdrive?.dpaUrl).not.toBe('');
+    expect(activeProcessors(config({ enabledFeatures: ['externalDocs'] })).map((p) => p.key)).toContain('gdrive');
+    expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('gdrive');
+    expect(INTEGRATION_KEYS).toContain('gdrive');
+  });
+
   it('records swisstopo as the federal address register, active with the subject block, with no invented DPA link', () => {
     const swisstopo = PROCESSOR_CATALOGUE.find((p) => p.key === 'swisstopo');
     expect(swisstopo).toMatchObject({ legalEntity: expect.stringContaining('Bundesamt für Landestopografie swisstopo'), country: 'CH', transferMechanism: 'domestic', dpaUrl: '' });

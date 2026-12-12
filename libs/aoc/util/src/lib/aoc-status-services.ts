@@ -157,6 +157,8 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   linkOnly('searchCh', 'search.ch', '', ['subject']),
   linkOnly('zefix', 'Zefix', '', ['subject']),
   linkOnly('youtube', 'YouTube', '', ['news-center']),
+  // Google Drive documents (plan 2026-12-12, external office integration): Google's Workspace status dashboard, verified 2026-12-12.
+  linkOnly('gdrive', 'Google Drive', 'https://www.google.com/appsstatus/dashboard/', ['externalDocs']),
   live('bexio', 'bexio', 'https://www.bexio-status.com', 'statuspage', 'https://bexio.statuspage.io/api/v2/summary.json', ['finance'], ['API']),
   linkOnly('snb', 'Schweizerische Nationalbank', '', ['finance']),
   live('deepcloud', 'DeepCloud', 'https://status.deepcloud.swiss', 'instatus', 'https://status.deepcloud.swiss/v2/components.json', ['esign'], [
