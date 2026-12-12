@@ -1,0 +1,83 @@
+{
+  "source": "https://www.senioren-maennedorf.ch (Logo s_m_logo_y_g_2025.jpg, Briefkopf, style.css) — extrahiert 2026-12-12",
+  "logo": {
+    "images": [
+      {
+        "label": "Primär — Ring + Wortmarke (Original 200 × 168 px, nur bis ca. 200 px Breite verwenden)",
+        "url": "https://bkaiser.imgix.net/tenant/sswm/logo/logo.jpg"
+      },
+      {
+        "label": "Quadratisch (App-Icon, Avatar)",
+        "url": "https://bkaiser.imgix.net/tenant/sswm/logo/logo-master.png"
+      },
+      {
+        "label": "Bildmarke — gelber Ring",
+        "url": "https://bkaiser.imgix.net/tenant/sswm/logo/logo.svg"
+      }
+    ]
+  },
+  "colors": [
+    {
+      "name": "Gelb",
+      "hex": "#F8E814",
+      "use": "Der Ring im Logo. App: primary-Fläche, Akzentbalken, Markierungen im Wohnungsplan. Nie für Text auf Weiss (Kontrast 1.3 : 1)."
+    },
+    {
+      "name": "Aubergine",
+      "hex": "#504050",
+      "use": "Die Wortmarke. Text, Überschriften, Links, Buttons. 9.6 : 1 auf Weiss, 7.6 : 1 auf Gelb. App: secondary."
+    },
+    {
+      "name": "Oliv",
+      "hex": "#6E6400",
+      "use": "Gelb abgedunkelt für Text und Icons, wo das Gelb lesbar sein muss (Status, Hinweise). 6.0 : 1 auf Weiss."
+    },
+    {
+      "name": "Grau",
+      "hex": "#7A707A",
+      "use": "Nebentext, Bildlegenden, Metadaten. 4.7 : 1 auf Weiss — nur ab normaler Textgrösse."
+    },
+    {
+      "name": "Cremegelb",
+      "hex": "#FFFBE0",
+      "use": "Hintergrund für Hervorhebungen, Tabellenköpfe, Infoboxen (Nachfolger des alten #FFFAC1)."
+    },
+    {
+      "name": "Silbergrau",
+      "hex": "#C0C0C0",
+      "use": "Seitenhintergrund der alten Website. Im neuen Auftritt nur noch für Trennlinien."
+    }
+  ],
+  "fonts": [
+    {
+      "role": "Logo / Auszeichnung",
+      "family": "Barlow Semi Condensed (Ersatz für die schmale, gesperrte Logo-Schrift)",
+      "weights": "500, Versalien, Laufweite +8 %"
+    },
+    {
+      "role": "Überschriften",
+      "family": "Barlow",
+      "weights": "600"
+    },
+    {
+      "role": "Fliesstext",
+      "family": "Barlow",
+      "weights": "400, mindestens 18 px auf dem Bildschirm"
+    }
+  ],
+  "rules": {
+    "do": [
+      "Logo in Originalfarben auf Weiss oder Cremegelb, mit Schutzraum.",
+      "Text und Links in Aubergine; Gelb nur als Fläche, Linie oder Ring.",
+      "Grosse Schrift (ab 18 px) und klare Kontraste — das Publikum sind ältere Menschen.",
+      "Status im Wohnungsplan immer mit Farbe UND Text (frei · reserviert · vermietet)."
+    ],
+    "dont": [
+      "Gelbe Schrift auf Weiss oder Weiss auf Gelb — nicht lesbar.",
+      "Das Logo verzerren, umfärben oder den Ring vom Text lösen (ausser als Bildmarke).",
+      "Das Original-JPG grösser als 200 px zeigen — es ist niedrig aufgelöst; eine Vektordatei bei der Stiftung anfragen.",
+      "Grauer Seitenhintergrund wie auf der alten Website."
+    ],
+    "clearSpace": "Rundum mindestens die Strichstärke des Rings frei lassen. Die Wortmarke steht rechtsbündig oben rechts im Ring und überlappt ihn — diese Anordnung nicht verändern."
+  }
+}
