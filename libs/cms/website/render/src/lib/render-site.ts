@@ -325,7 +325,7 @@ function folderGalleryPagesOf(input: RenderInput, compiled: Compiled, languages:
     ok = false;
   }
   const rows = input.folders ?? { folders: [], docs: [] };
-  const fg = buildFolderGalleries(manifest.root, rows.folders, rows.docs);
+  const fg = buildFolderGalleries(manifest.root, rows.folders, rows.docs, manifest.ownerKeys);
   problems.push(...fg.problems);
   if (!ok || fg.problems.length > 0) return { pages: [], tiles: [] };
   return { pages: folderGalleryPages(fg, manifest, input.imageUrl), tiles: folderTileItems(fg, manifest) };

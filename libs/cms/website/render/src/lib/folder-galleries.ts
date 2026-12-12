@@ -16,6 +16,8 @@ export interface FolderRow {
   parents: string[];
   sortOrder?: number;
   coverDocumentKey: string;
+  /** personKey of the creator; only read when the manifest lists `ownerKeys` */
+  ownerKey?: string;
   isArchived: boolean;
 }
 
@@ -104,8 +106,17 @@ const FILE_NAME_TITLE = /\.(jpe?g|png|webp|gif|tiff?|bmp|heic|heif|avif|svg)$/i;
 const titleCollator = new Intl.Collator('de');
 const fileNameCollator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 
+/**
+ * A storage path that may become an image URL: relative, no `..` segment, no scheme, backslash, query or fragment,
+ * no control characters. The paths come from member-writable document rows, so they are checked again here.
+ */
+export function isSafeStoragePath(path: string): boolean {
+  if (!path || path.startsWith('/') || /[\\:?#\u0000-\u001f]/.test(path)) return false;
+  return !path.split('/').some((seg) => seg === '..' || seg === '.' || seg === '');
+}
+
 function isImage(d: DocRow): boolean {
-  return !d.isArchived && !!d.fullPath && RENDER_IMAGE_MIMETYPES.includes(renderImageMimeType(d.fullPath, d.mimeType));
+  return !d.isArchived && isSafeStoragePath(d.fullPath) && RENDER_IMAGE_MIMETYPES.includes(renderImageMimeType(d.fullPath, d.mimeType));
 }
 
 function fileNameOf(path: string): string {
@@ -152,9 +163,15 @@ function depthUnder(root: string, f: FolderRow, live: Map<string, FolderRow>): n
   return undefined;
 }
 
-export function buildFolderGalleries(root: string, folders: FolderRow[], docs: DocRow[]): FolderGalleries {
+/**
+ * `ownerKeys` (manifest.folderGalleries.ownerKeys): when non-empty, only folders created by one of these persons take
+ * part — any member may create a folder below the album root, and unreviewed photos must not reach the public site.
+ * A folder that does not qualify is treated as absent (its sub folders then no longer reach the root).
+ */
+export function buildFolderGalleries(root: string, folders: FolderRow[], docs: DocRow[], ownerKeys: readonly string[] = []): FolderGalleries {
   const problems: FolderGalleryProblem[] = [];
-  const live = new Map(folders.filter((f) => !f.isArchived && f.okey !== root).map((f) => [f.okey, f]));
+  const allowed = (f: FolderRow): boolean => ownerKeys.length === 0 || (!!f.ownerKey && ownerKeys.includes(f.ownerKey));
+  const live = new Map(folders.filter((f) => !f.isArchived && f.okey !== root && allowed(f)).map((f) => [f.okey, f]));
 
   const images = docs.filter(isImage);
   const imagesOf = new Map<string, DocRow[]>();

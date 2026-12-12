@@ -73,6 +73,8 @@ export interface FolderGalleriesManifest {
   themePage: string;
   galleryPath: string;
   galleryPage: string;
+  /** personKeys of the persons whose folders may be published; absent or empty = every folder below the root */
+  ownerKeys?: string[];
 }
 
 const MANIFEST_PATH = /^[a-z0-9-]+$/;
@@ -96,6 +98,8 @@ export function folderGalleriesManifestError(block: unknown): string | undefined
   for (const k of ['themePage', 'galleryPage']) {
     if (!MANIFEST_PAGE.test(str(k))) return `manifest folderGalleries.${k} must be "pages/<name>"`;
   }
+  const owners = o['ownerKeys'];
+  if (owners !== undefined && (!Array.isArray(owners) || owners.some((k) => typeof k !== 'string' || !FOLDER_KEY.test(k)))) return 'manifest folderGalleries.ownerKeys must be a list of person keys';
   if (str('themePath') === str('galleryPath')) return 'manifest folderGalleries.themePath and galleryPath must differ';
   return undefined;
 }

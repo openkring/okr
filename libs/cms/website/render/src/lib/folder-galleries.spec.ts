@@ -5,7 +5,7 @@ import '@angular/compiler';
 import { IMAGE_MIMETYPES } from '@okr/shared-constants';
 import { resolveMimeType } from '@okr/shared-util-core';
 
-import { buildFolderGalleries, DocRow, FolderRow, RENDER_IMAGE_MIMETYPES, renderImageMimeType } from './folder-galleries';
+import { buildFolderGalleries, DocRow, FolderRow, isSafeStoragePath, RENDER_IMAGE_MIMETYPES, renderImageMimeType } from './folder-galleries';
 
 const ROOT = 'bka-album';
 
@@ -293,5 +293,47 @@ describe('image rule twin', () => {
     const twin = renderImageMimeType(path, declared);
     expect(RENDER_IMAGE_MIMETYPES.includes(twin)).toBe(IMAGE_MIMETYPES.includes(original));
     if (IMAGE_MIMETYPES.includes(original)) expect(twin).toBe(original);
+  });
+});
+
+describe('buildFolderGalleries: publication gate and path safety', () => {
+  it('with ownerKeys only folders of those owners take part; their sub folders of foreign owners drop out', () => {
+    const { folders, docs } = fixture();
+    for (const f of folders) f.ownerKey = 'boss';
+    folders.push(folder('member-album', ROOT, { ownerKey: 'member' }), folder('flora2', 'natur', { ownerKey: 'member' }));
+    docs.push(doc('m1', ['member-album']), doc('m2', ['flora2']));
+    const all = buildFolderGalleries(ROOT, folders, docs);
+    expect(slugsOf(all.galleries)).toContain('member-album');
+    const gated = buildFolderGalleries(ROOT, folders, docs, ['boss']);
+    expect(slugsOf(gated.galleries)).not.toContain('member-album');
+    expect(slugsOf(gated.galleries)).not.toContain('flora2');
+    expect(slugsOf(gated.galleries)).toEqual(expect.arrayContaining(['flora', 'fauna', 'usa']));
+  });
+
+  it('with ownerKeys a folder without ownerKey does not qualify', () => {
+    const { folders, docs } = fixture();
+    expect(buildFolderGalleries(ROOT, folders, docs, ['boss']).galleries).toEqual([]);
+  });
+
+  it('a gallery whose parent folder is foreign-owned does not reach the root', () => {
+    const { folders, docs } = fixture();
+    for (const f of folders) f.ownerKey = 'boss';
+    folders.find((f) => f.okey === 'natur')!.ownerKey = 'member';
+    expect(slugsOf(buildFolderGalleries(ROOT, folders, docs, ['boss']).galleries)).toEqual(['usa']);
+  });
+
+  it.each(['../secret/x.jpg', 'a/../b.jpg', '/abs/x.jpg', 'https://evil/x.jpg', 'a\\b.jpg', 'a/b.jpg?x=1', 'a/b.jpg#f', 'a//b.jpg', ''])(
+    'drops the image with the unsafe path %j',
+    (fullPath) => {
+      expect(isSafeStoragePath(fullPath)).toBe(false);
+      const { folders, docs } = fixture();
+      docs.push(doc('bad', ['usa'], { fullPath }));
+      const usa = buildFolderGalleries(ROOT, folders, docs).galleries.find((g) => g.slug === 'usa');
+      expect(usa?.count).toBe(3);
+    },
+  );
+
+  it('keeps a normal storage path', () => {
+    expect(isSafeStoragePath('tenant/bka/album/abcd1234-x y.jpg')).toBe(true);
   });
 });

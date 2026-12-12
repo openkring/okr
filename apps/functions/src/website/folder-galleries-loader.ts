@@ -9,7 +9,7 @@ import type { DocRow, FolderRow } from '@okr/cms-website-render';
 const MAX_TENANTS = 30;
 
 /** The fields the render needs (select() keeps the payload to these; no author, hash, tags, dates, owner). */
-const FOLDER_FIELDS = ['name', 'title', 'description', 'parents', 'sortOrder', 'coverDocumentKey', 'isArchived'];
+const FOLDER_FIELDS = ['name', 'title', 'description', 'parents', 'sortOrder', 'coverDocumentKey', 'isArchived', 'ownerKey', 'matrixRoomId', 'learningRoom'];
 const DOC_FIELDS = ['folderKeys', 'fullPath', 'title', 'description', 'altText', 'credit', 'mimeType', 'isArchived'];
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -17,6 +17,7 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 
 function toFolderRow(snap: QueryDocumentSnapshot): FolderRow {
   const d = snap.data();
+  const ownerKey = str(d['ownerKey']);
   const row: FolderRow = {
     okey: snap.id,
     name: str(d['name']),
@@ -25,10 +26,17 @@ function toFolderRow(snap: QueryDocumentSnapshot): FolderRow {
     parents: strings(d['parents']),
     coverDocumentKey: str(d['coverDocumentKey']),
     isArchived: d['isArchived'] === true,
+    ...(ownerKey ? { ownerKey } : {}),
   };
   const sortOrder = d['sortOrder'];
   if (typeof sortOrder === 'number' && Number.isFinite(sortOrder)) row.sortOrder = sortOrder;
   return row;
+}
+
+/** A chat-room or learning-room folder is never part of the public album tree. */
+function isPublishable(snap: QueryDocumentSnapshot): boolean {
+  const d = snap.data();
+  return str(d['matrixRoomId']) === '' && d['learningRoom'] !== true;
 }
 
 function toDocRow(snap: QueryDocumentSnapshot): DocRow {
@@ -60,5 +68,5 @@ export async function loadFolderRows(db: Firestore, tenants: string[]): Promise<
   if (scoped.length === 0) return { folders: [], docs: [] };
   const folderSnap = await db.collection(FolderCollection).where('tenants', 'array-contains-any', scoped).select(...FOLDER_FIELDS).get();
   const docSnap = await db.collection(DocumentCollection).where('tenants', 'array-contains-any', scoped).select(...DOC_FIELDS).get();
-  return { folders: folderSnap.docs.map(toFolderRow), docs: docSnap.docs.map(toDocRow) };
+  return { folders: folderSnap.docs.filter(isPublishable).map(toFolderRow), docs: docSnap.docs.map(toDocRow) };
 }

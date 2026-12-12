@@ -114,6 +114,7 @@ describe('folderGalleries manifest block (bka-website-cms §5.1)', () => {
   it('accepts a valid block and an absent one', () => {
     expect(folderGalleriesManifestError(good)).toBeUndefined();
     expect(folderGalleriesManifestError(undefined)).toBeUndefined();
+    expect(folderGalleriesManifestError({ ...good, ownerKeys: ['p1'] })).toBeUndefined();
     const pages = new Map([['p-a', pg()]]);
     expect(validateForPublish(site([page('a', 'a')]), pages, new Map(), { ...manifest, folderGalleries: good })).toEqual([]);
   });
@@ -128,6 +129,8 @@ describe('folderGalleries manifest block (bka-website-cms §5.1)', () => {
     ['themePage not pages/<name>', { ...good, themePage: 'thema' }],
     ['galleryPage nested', { ...good, galleryPage: 'pages/a/b' }],
     ['themePath equals galleryPath', { ...good, galleryPath: 'thema' }],
+    ['ownerKeys not a list', { ...good, ownerKeys: 'p1' }],
+    ['ownerKeys with a non-string', { ...good, ownerKeys: ['p1', 2] }],
   ])('rejects a folderGalleries block with a bad path or page (%s)', (_label, block) => {
     expect(folderGalleriesManifestError(block)).toMatch(/folderGalleries/);
     const pages = new Map([['p-a', pg()]]);
