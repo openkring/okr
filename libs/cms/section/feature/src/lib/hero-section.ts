@@ -6,14 +6,15 @@ import { IonButton, IonChip, IonCol, IonGrid, IonIcon, IonLabel, IonRow } from '
 import { HERO_OVERLAY_DEFAULT, HeroSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { openSectionLink } from '@okr/cms-article-feature';
-import { appFacts, getSectionIntro, heroBackgroundStyle, heroHeightCss, heroImgixParams, heroLogoStyle, heroObjectPosition, heroOverlayCss, HeroOverlayText, validCtas } from '@okr/cms-section-util';
+import { appFacts, getSectionIntro, heroBackgroundStyle, heroHeightCss, heroImgixParams, heroLogoStyle, heroObjectPosition, heroOverlayCss, HeroOverlayText, heroSceneOf, validCtas } from '@okr/cms-section-util';
+import { HeroScene } from '@okr/cms-section-ui';
 import { Img, Spinner } from '@okr/shared-ui';
 
 @Component({
   selector: 'okr-hero-section',
   standalone: true,
   imports: [
-    NgStyle, Spinner, Img, SvgIconPipe,
+    NgStyle, Spinner, Img, SvgIconPipe, HeroScene,
     IonGrid, IonRow, IonCol, IonChip, IonLabel, IonIcon, IonButton
   ],
   styles: [`
@@ -48,12 +49,22 @@ import { Img, Spinner } from '@okr/shared-ui';
     .aside-facts dd :is(p) { margin: 0px; }
     .aside-facts dd.emphasis { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
     .aside-image { display: block; max-width: 100%; }
+    /* the «Szene» variant (spec 2026-12-12 kwa): the tenant's colours on the container, a transparent card, the layers along the bottom */
+    .hero-container.scene { padding-bottom: 8vw; box-sizing: border-box; }
+    .scene .hero-form { background-color: transparent; color: var(--scene-text, inherit); }
+    .scene .intro-above { color: inherit; }
+    .scene ion-button { --background: var(--scene-accent, var(--ion-color-primary)); --color: var(--scene-accent-text, var(--ion-color-primary-contrast)); --border-color: var(--scene-accent, var(--ion-color-primary)); }
+    .scene ion-button[fill='outline'] { --background: transparent; --color: var(--scene-accent, var(--ion-color-primary)); }
     .logo { max-width: 300px; text-align: center; display: block; margin-left: auto; margin-right: auto; width: 50%; z-index: 10; }
   `],
   template: `
     @if(section(); as section) {
-      <div class="hero-container" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()">
-        <okr-img class="hero-image" [image]="heroImage()" [imageStyle]="heroImageStyle()" />
+      <div class="hero-container" [style.min-height]="heightCss()" [style.--hero-focus]="objectPosition()"
+        [class.scene]="!!scene()" [style.background-color]="scene()?.colors?.background ?? null" [style.--scene-text]="scene()?.colors?.text ?? null"
+        [style.--scene-accent]="scene()?.colors?.accent ?? null" [style.--scene-accent-text]="scene()?.colors?.accentText ?? null">
+        @if (!scene()) {
+          <okr-img class="hero-image" [image]="heroImage()" [imageStyle]="heroImageStyle()" />
+        }
         @if (overlayView(); as view) {
           <div class="hero-overlay" [ngStyle]="view.css">
             @if (view.title) { <div class="overlay-title">{{ view.title }}</div> }
@@ -104,7 +115,7 @@ import { Img, Spinner } from '@okr/shared-ui';
               <ion-row>
                 <ion-col class="ctas">
                   @for (cta of ctas(); track $index) {
-                    <ion-button [color]="cta.style === 'secondary' ? 'secondary' : 'primary'" [fill]="cta.style === 'secondary' ? 'outline' : 'solid'" (click)="open(cta.url)">{{ cta.label }}</ion-button>
+                    <ion-button [color]="scene() ? undefined : cta.style === 'secondary' ? 'secondary' : 'primary'" [fill]="cta.style === 'secondary' ? 'outline' : 'solid'" (click)="open(cta.url)">{{ cta.label }}</ion-button>
                   }
                 </ion-col>
               </ion-row>
@@ -126,6 +137,7 @@ import { Img, Spinner } from '@okr/shared-ui';
             </div>
           </ion-grid>
         }
+        @if (scene(); as scene) { <okr-hero-scene [layers]="scene.layers" /> }
       </div>
     } @else {
       <okr-spinner />
@@ -144,6 +156,8 @@ export class HeroSectionComponent {
   public overlayText = input<HeroOverlayText | undefined>();
 
   // derived values
+  /** the «Szene» variant; never together with the journal's overlay text */
+  protected scene = computed(() => (this.overlayText() ? undefined : heroSceneOf(this.section()?.properties)));
   protected heroImage = computed(() => this.section()?.properties.hero ?? IMAGE_CONFIG_SHAPE);
   protected logoImage = computed(() => this.section()?.properties.logo ?? IMAGE_CONFIG_SHAPE);
   /** the stored image style: its imgix parameters go to the cover, width, border and radius to the logo */
@@ -185,10 +199,11 @@ export class HeroSectionComponent {
   protected ctas = computed(() => validCtas(this.section()?.properties.ctas, 2));
   protected chips = computed(() => this.section()?.properties.chips ?? []);
   protected readonly sideImageStyle = IMAGE_STYLE_SHAPE;
-  protected facts = computed(() => appFacts(this.section()?.properties.facts));
+  /** a scene hero has no aside: neither facts nor a side picture */
+  protected facts = computed(() => (this.scene() ? [] : appFacts(this.section()?.properties.facts)));
   protected factsLabel = computed(() => this.section()?.properties.factsLabel?.trim() ?? '');
   protected sideImage = computed(() => this.section()?.properties.sideImage ?? IMAGE_CONFIG_SHAPE);
-  protected hasSideImage = computed(() => !!this.sideImage().url);
+  protected hasSideImage = computed(() => !this.scene() && !!this.sideImage().url);
   /** facts win over the side picture: one aside, never two */
   protected hasAside = computed(() => this.facts().length > 0 || this.hasSideImage());
   // The card shows only when it has something: a logo (the classic hero), a title, a subtitle or chips.
