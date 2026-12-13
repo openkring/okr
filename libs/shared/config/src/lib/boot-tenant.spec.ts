@@ -3,6 +3,8 @@ import { ENV, OkrEnvironment } from './env';
 import {
   bootEnvironment,
   consumeTenantQueryParam,
+  PORTAL_TENANTS_KEY,
+  readSavedTenantIds,
   isValidTenantId,
   PORTAL_TENANT_KEY,
   provideBootEnv,
@@ -154,5 +156,21 @@ describe('startPath', () => {
   it('startPath leaves deep links alone', () => {
     expect(startPath('runtime', null, '/t/scs')).toBeNull();
     expect(startPath('runtime', null, '/portal')).toBeNull();
+  });
+});
+
+describe('readSavedTenantIds', () => {
+  const storage = (value: string | null) => ({ getItem: (k: string) => (k === PORTAL_TENANTS_KEY ? value : null) }) as Storage;
+
+  it('returns the valid, de-duplicated tenant ids of the saved list', () => {
+    const rows = [{ tenantId: 'scs' }, { tenantId: 'bkg' }, { tenantId: 'scs' }, { tenantId: 'Bad!' }, null, 'x'];
+    expect(readSavedTenantIds(storage(JSON.stringify(rows)))).toEqual(['scs', 'bkg']);
+  });
+
+  it('is empty without storage, without a list or with broken JSON', () => {
+    expect(readSavedTenantIds(undefined)).toEqual([]);
+    expect(readSavedTenantIds(storage(null))).toEqual([]);
+    expect(readSavedTenantIds(storage('{'))).toEqual([]);
+    expect(readSavedTenantIds(storage('{"a":1}'))).toEqual([]);
   });
 });

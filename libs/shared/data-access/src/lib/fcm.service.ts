@@ -9,9 +9,10 @@ import { EMPTY, Observable, fromEvent } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
 
 import { ENV, activeFirebaseApp } from '@okr/shared-config';
-import { fcmTokenDocId, isBrowser, type PushPermissionState, type PushTokenPlatform } from '@okr/shared-util-core';
+import { deliveredOfTenant, fcmTokenDocId, isBrowser, portalIconBadge, pusherAppIdFor, type PushPermissionState, type PushTokenPlatform } from '@okr/shared-util-core';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { ensureNativePushChannels } from './native-push-channel';
+import { PortalDeviceService } from './portal-device.service';
 
 /** Where the Firebase Messaging SDK registers firebase-messaging-sw.js (its DEFAULT_SW_SCOPE). */
 const FCM_SW_SCOPE = '/firebase-cloud-messaging-push-scope';
@@ -21,6 +22,22 @@ async function clearNativeBadgeAndTray(): Promise<void> {
   const results = await Promise.allSettled([Badge.clear(), PushNotifications.removeAllDeliveredNotifications()]);
   for (const r of results) {
     if (r.status === 'rejected') console.warn('FcmService.disablePush: clearing badge/tray failed (ignored):', r.reason);
+  }
+}
+
+/**
+ * Logout of one tenant in the iOS portal (design 2026-12-13 §6): the other saved tenants stay signed
+ * in on this device, so only this tenant's banners go, and the icon keeps the others' counts.
+ */
+async function clearTenantBannersOnly(tenantId: string, othersBadge: number | undefined): Promise<void> {
+  try {
+    const { notifications } = await PushNotifications.getDeliveredNotifications();
+    const own = deliveredOfTenant(notifications, tenantId);
+    if (own.length > 0) await PushNotifications.removeDeliveredNotifications({ notifications: own });
+    if (othersBadge === undefined || othersBadge <= 0) await Badge.clear();
+    else await Badge.set({ count: othersBadge });
+  } catch (err) {
+    console.warn('FcmService.disablePush: clearing this tenant\'s banners failed (ignored):', err);
   }
 }
 
@@ -55,6 +72,9 @@ export class FcmService {
   private messagingReady: Promise<Messaging | null> = Promise.resolve(null);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly env = inject(ENV);
+  private readonly portalDevice = inject(PortalDeviceService);
+  /** iOS portal (runtime tenant mode): several tenants share this device's token. */
+  private readonly isPortal = this.env.tenantMode === 'runtime';
   private _currentToken: string | null = null;
   /** The token the Matrix pusher was last registered for (undefined = not yet on this token). */
   private pusherToken: string | undefined;
@@ -203,7 +223,7 @@ export class FcmService {
     await Promise.all([...this.savesInFlight].map(p => p.catch(() => false)));
     if (token) {
       try {
-        const unregister = httpsCallable<{ pushkey: string }, { removed: boolean }>(
+        const unregister = httpsCallable<{ pushkey: string; appId?: string }, { removed: boolean }>(
           getFunctions(activeFirebaseApp(), 'europe-west6'), 'unregisterMatrixPusher');
         // A step may run late (after the awaited in-flight registration, or after the logout timeout
         // let signOut happen). Another member may be signed in by then, and the web token is the same
@@ -220,12 +240,16 @@ export class FcmService {
         const unregisterPusher = async () => {
           await inFlight?.catch(() => undefined);
           if (!stillThisLogout()) return;
-          return unregister({ pushkey: token });
+          // Portal: only this tenant's pusher; the other tenants' pushers share the pushkey.
+          return unregister(this.isPortal
+            ? { pushkey: token, appId: pusherAppIdFor(this.env.tenantId, true) }
+            : { pushkey: token });
         };
         const results = await Promise.allSettled([
           stillThisLogout() ? this.removeToken(uid, token) : Promise.resolve(),
           unregisterPusher(),
-          Capacitor.isNativePlatform() && stillThisLogout() ? PushNotifications.unregister() : Promise.resolve(),
+          // Portal: the OS registration serves the other signed-in tenants too, keep it.
+          Capacitor.isNativePlatform() && !this.isPortal && stillThisLogout() ? PushNotifications.unregister() : Promise.resolve(),
         ]);
         for (const r of results) {
           if (r.status === 'rejected') console.warn('FcmService.disablePush: step failed (ignored):', r.reason);
@@ -236,7 +260,14 @@ export class FcmService {
     }
     // On native, the signed-out member's badge and banners (chat previews) must not stay on a
     // shared device. Safe at any time, so no stillThisLogout guard; best effort, never throws.
-    if (Capacitor.isNativePlatform()) await clearNativeBadgeAndTray();
+    if (!Capacitor.isNativePlatform()) return;
+    if (this.isPortal) {
+      const othersBadge = portalIconBadge(0, this.portalDevice.others(), this.env.tenantId);
+      this.portalDevice.own.set(undefined);
+      await clearTenantBannersOnly(this.env.tenantId, othersBadge);
+    } else {
+      await clearNativeBadgeAndTray();
+    }
   }
 
   /**
@@ -266,6 +297,8 @@ export class FcmService {
         // The app's build tenant, stored on the pusher (the server accepts it only if it is one
         // of the account's tenants).
         tenantId: this.env.tenantId,
+        // Portal: one pusher per tenant on the shared pushkey (Synapse keys on user + app_id + pushkey).
+        appId: pusherAppIdFor(this.env.tenantId, this.isPortal),
       });
       // A logout during the call: disablePush waits for this promise, then unregisters the pusher.
       if (generation === this.generation && this._currentToken === token) this.pusherToken = token;

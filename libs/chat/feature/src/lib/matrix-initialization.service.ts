@@ -10,9 +10,10 @@ import { BehaviorSubject, combineLatest, debounceTime, map, of, switchMap, tap }
 
 import { AppStore } from '@okr/shared-feature';
 import { MatrixChatService } from '@okr/chat-data-access';
-import { ChatStatusService, FcmService, FirestoreService, writeBadgeLedgerFromPage, writeServerBadgeLedger } from '@okr/shared-data-access';
+import { ChatStatusService, FcmService, FirestoreService, PortalDeviceService, writeBadgeLedgerFromPage, writeServerBadgeLedger } from '@okr/shared-data-access';
+import { ENV, isValidTenantId } from '@okr/shared-config';
 import { BADGE_COUNTS_DOC_ID, BadgeCollection, ChatBlockedError, UserCollection } from '@okr/shared-models';
-import { allPartsReady, BadgeParts, BadgePartsReady, chatBlockedAlertMessage, correctionAllowed, countedDeliveredNotifications, getDisplayMode, isInstalledDisplayMode, LEDGER_CORRECTION_WINDOW_MS, ledgerPartsToWrite, nextCorrectionAt, ServerBadgeLedger, isKioskOnly, isRegistrationStale, PUSH_PROMPT_SNOOZE_MS, PushPermissionState, readyBadgeParts, shouldAskForPush, shouldShowPushSettingsHint, shouldSnoozePushPrompt } from '@okr/shared-util-core';
+import { allPartsReady, deliveredOfTenant, portalIconBadge, pushTapTarget, BadgeParts, BadgePartsReady, chatBlockedAlertMessage, correctionAllowed, countedDeliveredNotifications, getDisplayMode, isInstalledDisplayMode, LEDGER_CORRECTION_WINDOW_MS, ledgerPartsToWrite, nextCorrectionAt, ServerBadgeLedger, isKioskOnly, isRegistrationStale, PUSH_PROMPT_SNOOZE_MS, PushPermissionState, readyBadgeParts, shouldAskForPush, shouldShowPushSettingsHint, shouldSnoozePushPrompt } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { CHAT_BLOCKED_ALERT_I18N_KEYS, CHAT_FEATURE_ID, ChatBlockedAlertI18n, ChatGate, chatBadgePartReady, chatGateOf, isChatUnavailable, PUSH_BLOCKED_HINT_I18N_KEYS, PUSH_PROMPT_I18N_KEYS } from '@okr/chat-util';
 import { FeatureStore } from '@okr/tenant-feature';
@@ -49,6 +50,8 @@ export class MatrixInitializationService {
   private readonly matrixService = inject(MatrixChatService);
   private readonly matrixChatStore = inject(MatrixChatStore);
   private readonly fcmService = inject(FcmService);
+  private readonly portalDevice = inject(PortalDeviceService);
+  private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
   private readonly alertController = inject(AlertController);
   private readonly i18nService = inject(I18nService);
@@ -260,6 +263,9 @@ export class MatrixInitializationService {
       const token = await this.fcmService.enablePush(uid, allowPrompt, false);
       if (token && this.matrixService.isInitialized && this.chatGate() === 'open') await this.fcmService.ensureMatrixPusher();
       if (token && uid === this.pushUid) this.pushRegisteredAt = Date.now();
+      // iOS portal: the same token on every other signed-in tenant account, and their counts.
+      if (token) void this.portalDevice.registerToken(token, Capacitor.getPlatform() === 'ios' ? 'ios' : Capacitor.isNativePlatform() ? 'android' : 'web');
+      else void this.portalDevice.refresh();
       return token;
     } finally {
       this.pushRegistrationsRunning--;
@@ -445,7 +451,14 @@ export class MatrixInitializationService {
    * Best effort: a plugin failure is logged, never thrown.
    */
   private startNativeBadge(uid: Signal<string | undefined>, badgeTotal: Signal<number>, partsReady: Signal<BadgePartsReady>): void {
-    const knownTotal = computed(() => uid() && allPartsReady(partsReady()) ? badgeTotal() : undefined);
+    const ownTotal = computed(() => uid() && allPartsReady(partsReady()) ? badgeTotal() : undefined);
+    // iOS portal (design 2026-12-13 §5): the icon shows the sum over all saved tenants — this one's
+    // live total plus the others' counts from the last device sync.
+    const portal = this.portalDevice.isPortal;
+    if (portal) {
+      runInInjectionContext(this.injector, () => toObservable(ownTotal).subscribe(total => this.portalDevice.own.set(total)));
+    }
+    const knownTotal = portal ? this.portalDevice.iconBadge : ownTotal;
     // Signed out (final review, deferred item 5): clear the badge the last member left. Without
     // this a badge re-set after the logout clear (a late write, a push) stays on the icon. Only on
     // the step from a uid to none: at cold start the uid is undefined until the user loads, and
@@ -454,7 +467,10 @@ export class MatrixInitializationService {
     runInInjectionContext(this.injector, () =>
       toObservable(uid).subscribe(current => {
         if (signedInUid !== undefined && current === undefined) {
-          Badge.clear().catch(err => console.warn('MatrixInitializationService: Badge.clear failed:', err));
+          // Portal: the other tenants are still signed in, their counts stay (FcmService.disablePush).
+          const rest = portal ? portalIconBadge(0, this.portalDevice.others(), this.env.tenantId) : undefined;
+          (rest ? Badge.set({ count: rest }) : Badge.clear())
+            .catch(err => console.warn('MatrixInitializationService: resetting the badge failed:', err));
         }
         signedInUid = current;
       })
@@ -465,8 +481,9 @@ export class MatrixInitializationService {
         Badge.set({ count }).catch(err => console.warn('MatrixInitializationService: Badge.set failed:', err));
       } else {
         Badge.clear().catch(err => console.warn('MatrixInitializationService: Badge.clear failed:', err));
-        void this.removeCountedDeliveredNotifications();
       }
+      // At an own total of 0 the counted banners go — in the portal only this tenant's.
+      if (untracked(ownTotal) === 0) void this.removeCountedDeliveredNotifications(portal ? this.env.tenantId : undefined);
     };
     const reapply = () => applyNativeBadge(untracked(knownTotal));
     runInInjectionContext(this.injector, () =>
@@ -474,18 +491,25 @@ export class MatrixInitializationService {
     );
     // Every state change (not only resume): a push received in the background set the badge from
     // the server's view.
-    void App.addListener('appStateChange', () => reapply());
+    void App.addListener('appStateChange', ({ isActive }) => {
+      reapply();
+      if (portal && isActive) void this.portalDevice.refresh();
+    });
     // A foreground push: its badge is applied when iOS presents it, so correct it just after.
     void PushNotifications.addListener('pushNotificationReceived', () => {
       setTimeout(reapply, NATIVE_BADGE_REAPPLY_DELAY_MS);
     });
   }
 
-  /** Remove the delivered chat / task / invitation notifications (badge total 0); best effort. */
-  private async removeCountedDeliveredNotifications(): Promise<void> {
+  /**
+   * Remove the delivered chat / task / invitation notifications (badge total 0); best effort.
+   * With `tenantId` (portal) only that tenant's.
+   */
+  private async removeCountedDeliveredNotifications(tenantId?: string): Promise<void> {
     try {
       const { notifications } = await PushNotifications.getDeliveredNotifications();
-      const counted = countedDeliveredNotifications(notifications);
+      const all = countedDeliveredNotifications(notifications);
+      const counted = tenantId ? deliveredOfTenant(all, tenantId) : all;
       if (counted.length > 0) await PushNotifications.removeDeliveredNotifications({ notifications: counted });
     } catch (err) {
       console.warn('MatrixInitializationService: removing delivered notifications failed:', err);
@@ -508,6 +532,8 @@ export class MatrixInitializationService {
         // A Jitsi ring (spec 1.187) carries its callId: the app's ringing screen shows it — not this handler's business.
         if (data['callId']) return;
         if (this.isChatBlockedForMe()) return; // 1.107: no call to land on while blocked
+        // Portal: a call for another tenant waits for a tap (that switches tenant); no auto-jump.
+        if (this.portalDevice.isPortal && data['tenantId'] && data['tenantId'] !== this.env.tenantId) return;
         const url = data['url'];
         if (url) {
           this.router.navigateByUrl(url);
@@ -516,11 +542,11 @@ export class MatrixInitializationService {
 
       // Native: tapping a notification when app was backgrounded/closed
       PushNotifications.addListener('pushNotificationActionPerformed', action => {
-        const data = action.notification.data as Record<string, string> | undefined;
-        const url = data?.['url'];
-        if (url) {
-          this.router.navigateByUrl(url);
-        }
+        // Portal: a push of another tenant reloads into that tenant (`?tenant=`, design §7).
+        const target = pushTapTarget(action.notification.data as Record<string, unknown> | undefined,
+          this.env.tenantId, this.portalDevice.isPortal, isValidTenantId);
+        if (target.kind === 'switch') window.location.replace(target.url);
+        else if (target.kind === 'navigate') this.router.navigateByUrl(target.url);
       });
     } else {
       // Web / PWA: foreground FCM messages. The banner for a push that arrives while a window is

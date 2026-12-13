@@ -28,7 +28,9 @@
 // - NATIVE (`aps.badge`, Android `notificationCount`): the server ledger sum
 //   `users/{uid}/badge/counts` (spec 1.127 §3.7 B1), per account and read AFTER the sender
 //   updated its own part. The open app writes all parts (`fromApp`); until it has, the sum is
-//   unknown and the badge is left out of the message (never a guess).
+//   unknown and the badge is left out of the message (never a guess). For an iOS token the sum
+//   runs over every account holding that token (`readTargetBadges`): the iOS portal registers
+//   one token on one account per tenant, and the icon shows their sum.
 
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -36,6 +38,7 @@ import { getMessaging, type AndroidConfig, type ApnsConfig, type TokenMessage } 
 import { NATIVE_PUSH_CHANNEL_ID, type NativePushChannelId } from '@okr/shared-constants';
 import type { PushTokenPlatform } from '@okr/shared-util-core';
 import { readBadgeSums } from '../badge/ledger';
+import { readTargetBadges } from '../badge/device-sum';
 
 export interface PushPayload {
   /** Routing discriminator read by the service worker and the in-app handler. */
@@ -300,9 +303,10 @@ export async function pushToPersons(
   if (entries.length === 0) return { recipients: 0, sent: 0, failed: 0 };
 
   const data = buildPushData({ ...payload, title: withAppName(await appNameFor(payload.tenantId), payload.title) });
-  // The badge per account from the server ledger; unknown (old builds) stays out of the message.
-  const sums = await readBadgeSumsOrNone(entries.map((entry) => entry.uid), context);
-  const messages = entries.map((entry) => buildTokenMessage(entry, data, sums.get(entry.uid), { priority: 'normal', tag: data['channelId'] }));
+  // The badge from the server ledger: the device sum for iOS tokens (the portal holds one account
+  // per tenant, design 2026-12-13 §3), else the account's sum; unknown (old builds) stays out.
+  const badgeOf = await readTargetBadges(entries, context);
+  const messages = entries.map((entry) => buildTokenMessage(entry, data, badgeOf(entry), { priority: 'normal', tag: data['channelId'] }));
 
   let successCount = 0;
   let failureCount = 0;

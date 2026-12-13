@@ -8,7 +8,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
 
-import { DateFormat, getTodayStr, isActiveMembership, objectsToPhotos, SYSTEM_TENANT, trustUhuMarker, UHU_TENANT } from '@okr/shared-util-core';
+import { DateFormat, getTodayStr, isActiveMembership, MATRIX_PUSH_APP_ID, objectsToPhotos, SYSTEM_TENANT, trustUhuMarker, UHU_TENANT } from '@okr/shared-util-core';
 
 // Type-only: room-admission.ts imports this module at runtime, so a value import would be a cycle.
 import type { RoomFacts, TenantRoomScope } from './room-admission';
@@ -21,7 +21,8 @@ export const pushGatewaySecret = defineSecret('MATRIX_PUSH_GATEWAY_SECRET');
 export const MATRIX_HOMESERVER = process.env.MATRIX_HOMESERVER || 'https://matrix.bkchat.etke.host';
 
 /** App id used for the HTTP pusher; must match the value matrixPushGateway accepts. */
-export const PUSH_APP_ID = 'bkaiser.scs.chat';
+/** The shared pusher app_id; the iOS portal appends its tenant (`pusherAppIdFor`, design 2026-12-13 §7). */
+export const PUSH_APP_ID = MATRIX_PUSH_APP_ID;
 /**
  * Origin that serves the push-gateway endpoint. Synapse requires the pusher URL path to be
  * EXACTLY `/_matrix/push/v1/notify`, which the bare `cloudfunctions.net/matrixPushGateway`

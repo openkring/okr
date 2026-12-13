@@ -163,6 +163,7 @@ export const PORTAL_I18N_KEYS = {
   portal_listed:  PFX + 'portal.listed',
   portal_empty:   PFX + 'portal.empty',
   portal_remove:  PFX + 'portal.remove',
+  portal_sign_out: PFX + 'portal.signOut',
   portal_unknown: PFX + 'portal.unknown',
   portal_kiosk:   PFX + 'portal.kiosk',
   portal_button:  PFX + 'portal.button',

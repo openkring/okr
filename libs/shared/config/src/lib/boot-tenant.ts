@@ -12,11 +12,29 @@ import { ENV, OkrEnvironment, TenantMode } from './env';
  */
 export const PORTAL_TENANT_KEY = 'okr.portal.tenantId';
 
+/** The tenants opened on this device, newest first (`[{ tenantId, lastUsed }]`, the chooser's list). */
+export const PORTAL_TENANTS_KEY = 'okr.portal.tenants';
+
 /** The id ends up in asset URLs and Firestore queries: lower-case letters and digits only. */
 export const TENANT_ID_PATTERN = /^[a-z][a-z0-9]{1,30}$/;
 
 export function isValidTenantId(id: unknown): id is string {
   return typeof id === 'string' && TENANT_ID_PATTERN.test(id);
+}
+
+/**
+ * The ids of the tenants remembered on this device (spec 1.179 §6.2), in stored order. Broken JSON,
+ * invalid ids and blocked storage give an empty list.
+ */
+export function readSavedTenantIds(storage: Pick<Storage, 'getItem'> | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(PORTAL_TENANTS_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    const ids = parsed.map((row) => (typeof row === 'object' && row !== null ? (row as { tenantId?: unknown }).tenantId : undefined));
+    return [...new Set(ids.filter(isValidTenantId))];
+  } catch {
+    return [];
+  }
 }
 
 /** The stored tenant choice, or null when storage is missing, blocked, empty or holds an invalid id. */

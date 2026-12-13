@@ -15,6 +15,8 @@ export interface TenantSwitcherEntry {
   logoUrl: string; // raw app-config path; resolved to a full imgix URL in the grid component
   url: string;
   isCurrent: boolean;
+  /** Open chat, tasks and invitations of the person's account there (portal design 2026-12-13); absent at 0 or unknown. */
+  badge?: number;
 }
 
 /**
@@ -38,6 +40,7 @@ export function buildSwitcherEntries(
   tenants: string[],
   currentTenantId: string,
   configs: Map<string, TenantConfigMeta>,
+  badges: Record<string, number> = {},
 ): TenantSwitcherEntry[] {
   const unique = Array.from(new Set(tenants.filter((t) => !!t)));
   const entries: TenantSwitcherEntry[] = unique.map((tenantId) => {
@@ -48,10 +51,32 @@ export function buildSwitcherEntries(
       logoUrl: cfg?.logoUrl ?? '',
       url: resolveTenantAppUrl(tenantId, cfg?.appDomain),
       isCurrent: tenantId === currentTenantId,
+      ...badgeField(badges[tenantId]),
     };
   });
   return entries.sort((a, b) => {
     if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
     return a.label.localeCompare(b.label);
   });
+}
+
+/** A badge only for a positive, finite count. */
+function badgeField(count: number | null | undefined): { badge?: number } {
+  return typeof count === 'number' && Number.isFinite(count) && count > 0 ? { badge: Math.trunc(count) } : {};
+}
+
+/**
+ * The count a chooser entry shows (portal design 2026-12-13 §8): the open tenant's live total, else
+ * the device sync's count of a saved tenant, else the person's count from `listMyLoginTenants`.
+ * `undefined` when there is nothing to show (0 or unknown).
+ */
+export function chooserBadgeFor(
+  tenantId: string,
+  currentTenantId: string,
+  own: number | undefined,
+  others: Record<string, number | null>,
+  loginBadges: Record<string, number>,
+): number | undefined {
+  const count = tenantId === currentTenantId ? own : typeof others[tenantId] === 'number' ? others[tenantId] : loginBadges[tenantId];
+  return badgeField(count).badge;
 }

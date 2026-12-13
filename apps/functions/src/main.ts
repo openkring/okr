@@ -222,6 +222,7 @@ export const inviteGuestByEmail = Calendar.inviteGuestByEmail;
 
 // badge
 export { onBadgeCountsWritten } from './badge/on-badge-counts-written';
+export { syncPortalDevice } from './badge/sync-portal-device';
 
 // email
 export const onMailJob = Email.onMailJob;

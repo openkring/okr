@@ -3,6 +3,7 @@
 // Push notification plumbing: video-call FCM pushes, Matrix pusher
 // registration, and the Matrix→FCM push gateway endpoint.
 
+import { createHash } from 'node:crypto';
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
@@ -36,10 +37,11 @@ import {
 } from './shared';
 import { decideAdmission, type RoomFacts } from './room-admission';
 import { isChatOffForTenant } from './chat-feature';
-import { fcmTokenDocId } from '@okr/shared-util-core';
+import { fcmTokenDocId, isOkrPusherAppId } from '@okr/shared-util-core';
 import { addChatBadge } from '../badge/ledger';
+import { readTargetBadges } from '../badge/device-sum';
 import {
-  appNameFor, buildTokenMessage, collectTokens, platformOf, readBadgeSumsOrNone, withAppName, type TokenEntry,
+  appNameFor, buildTokenMessage, collectTokens, platformOf, withAppName, type TokenEntry,
 } from '../srv/push';
 
 const chatPageCache = new BoundedTtlCache<boolean>(2_000, 5 * 60_000);
@@ -152,9 +154,10 @@ export const sendCallNotification = onCall(
     // Native (N5, spec 1.127): a visible alert per token, no `content-available` (undefined next
     // to an alert per Apple), and the account's server ledger sum instead of a constant 1 — a
     // call does not change the ledger, it only must not overwrite the badge with a wrong value.
-    const sums = await readBadgeSumsOrNone(tokenEntries.map((e) => e.uid), 'sendCallNotification');
+    // iOS: the device sum over every account holding the token (the portal, design 2026-12-13 §3).
+    const badgeOf = await readTargetBadges(tokenEntries, 'sendCallNotification');
     const messages = tokenEntries.map((entry) =>
-      buildTokenMessage(entry, data, sums.get(entry.uid), { priority: 'high', tag: `call.${roomId}` }));
+      buildTokenMessage(entry, data, badgeOf(entry), { priority: 'high', tag: `call.${roomId}` }));
 
     let successCount = 0;
     let failureCount = 0;
@@ -295,7 +298,9 @@ export const registerMatrixPusher = onCall(
 
     const { accessToken: access_token, matrixUserId } = await mintMatrixUserToken(uid, 'registerMatrixPusher');
 
-    const appIdToUse = appId || PUSH_APP_ID;
+    // The iOS portal registers one pusher per tenant (`bkaiser.scs.chat.<tenant>`, design
+    // 2026-12-13 §7); anything that is not one of our ids falls back to the shared one.
+    const appIdToUse = typeof appId === 'string' && appId && isOkrPusherAppId(appId) ? appId : PUSH_APP_ID;
     // Echoed back by Synapse as `devices[].data` on every push, so matrixPushGateway can send a
     // room's messages only to the apps of the room's tenants (spec 1.93 §3). The tenant of the
     // APP that registers this token — named by the client, accepted only if it is one of the
@@ -391,9 +396,9 @@ export const registerMatrixPusher = onCall(
 /**
  * Remove this device's Matrix pusher on logout (spec 1.127 phase 1), so Synapse stops sending
  * chat pushes to a logged-out device. Deletes every pusher of the caller with the given
- * pushkey (any app_id). An unknown pushkey is not an error: `{ removed: false }`.
+ * pushkey (any app_id, or only `appId` when given). An unknown pushkey is not an error: `{ removed: false }`.
  *
- * Input: { pushkey (FCM token) }
+ * Input: { pushkey (FCM token), appId? (the portal's per-tenant app_id) }
  */
 export const unregisterMatrixPusher = onCall(
   {
@@ -405,10 +410,13 @@ export const unregisterMatrixPusher = onCall(
   async (request): Promise<{ removed: boolean }> => {
     const uid = await requireProvisionedUser(request, 'unregisterMatrixPusher');
     checkRateLimit(uid, 'unregisterMatrixPusher', 10);
-    const { pushkey } = request.data as { pushkey?: string };
+    const { pushkey, appId } = request.data as { pushkey?: string; appId?: unknown };
     if (!pushkey) throw new HttpsError('invalid-argument', 'pushkey is required');
 
-    const removed = await removeMatrixPushers(uid, [pushkey], 'unregisterMatrixPusher');
+    // The portal names its tenant's app_id: only that tenant's pusher goes, the other tenants on
+    // the device share the pushkey (design 2026-12-13 §6). Older clients send none: any app_id.
+    const onlyAppId = typeof appId === 'string' && appId && isOkrPusherAppId(appId) ? appId : undefined;
+    const removed = await removeMatrixPushers(uid, [pushkey], 'unregisterMatrixPusher', onlyAppId);
     return { removed: removed > 0 };
   }
 );
@@ -423,7 +431,8 @@ export const unregisterMatrixPusher = onCall(
 export async function removeMatrixPushers(
   uid: string,
   pushkeys: string[],
-  fn = 'removeMatrixPushers'
+  fn = 'removeMatrixPushers',
+  onlyAppId?: string,
 ): Promise<number> {
   if (pushkeys.length === 0) return 0;
   const wanted = new Set(pushkeys);
@@ -438,7 +447,7 @@ export async function removeMatrixPushers(
   const { pushers } = (await listResp.json()) as {
     pushers?: Array<{ app_id: string; pushkey: string }>;
   };
-  const matches = (pushers ?? []).filter((p) => wanted.has(p.pushkey));
+  const matches = (pushers ?? []).filter((p) => wanted.has(p.pushkey) && (!onlyAppId || p.app_id === onlyAppId));
   await Promise.all(
     matches.map(async (p) => {
       const resp = await fetch(`${MATRIX_HOMESERVER}/_matrix/client/v3/pushers/set`, {
@@ -667,6 +676,45 @@ function withPlatform(platform: TokenEntry['platform']): Pick<TokenEntry, 'platf
   return platform ? { platform } : {};
 }
 
+/**
+ * The device badge of an iOS token (design 2026-12-13 §3), within the ledger bound: a slow or
+ * failed lookup returns the account's own sum, which is what the push carried before the portal.
+ */
+export async function deviceBadgeWithin(
+  target: { token: string; uid: string; platform: 'ios' },
+  ownSum: number,
+  read: typeof readTargetBadges = readTargetBadges,
+  timeoutMs = BADGE_LEDGER_TIMEOUT_MS,
+): Promise<number> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<number>((resolve) => {
+    timer = setTimeout(() => resolve(ownSum), timeoutMs);
+  });
+  try {
+    const lookup = read([target], 'matrixPushGateway').then((badgeOf) => badgeOf(target) ?? ownSum);
+    return await Promise.race([lookup, timeout]);
+  } catch {
+    return ownSum;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * `apns-collapse-id` of a chat message (design 2026-12-13 §7, P5): in the portal one message can
+ * reach one device once per tenant pusher (a DM admitted by two tenants of the same person). The
+ * id is per EVENT, so only duplicates of the same message collapse, never two messages. ≤ 64 bytes.
+ */
+export function chatCollapseId(eventId: string): string {
+  return `c.${createHash('sha256').update(eventId).digest('base64url').substring(0, 40)}`;
+}
+
+/** Adds the chat collapse id to the message's APNs headers (iOS only; FCM ignores it elsewhere). */
+export function withChatCollapseId<T extends { apns?: { headers?: Record<string, string> } }>(message: T, eventId: string): T {
+  if (!eventId || !message.apns) return message;
+  return { ...message, apns: { ...message.apns, headers: { ...(message.apns.headers ?? {}), 'apns-collapse-id': chatCollapseId(eventId) } } };
+}
+
 export const matrixPushGateway = onRequest(
   { cors: false, region: 'europe-west6', secrets: [pushGatewaySecret, matrixAdminToken] },
   async (req, res) => {
@@ -756,7 +804,8 @@ export const matrixPushGateway = onRequest(
         const token = device.pushkey;
         if (!token) continue;
         // Only deliver to our own app's pusher entries.
-        if (device.app_id && device.app_id !== PUSH_APP_ID) continue;
+        // The shared app_id or a portal tenant's (`bkaiser.scs.chat.<tenant>`, design 2026-12-13 §7).
+        if (!isOkrPusherAppId(device.app_id)) continue;
         const pusherTenant = device.data?.['tenantId'] || undefined;
         const matrixUserId = device.data?.['matrixUserId'];
         // The pusher's tenant switched chat off: its app shows no chat, so no chat push and no
@@ -796,7 +845,12 @@ export const matrixPushGateway = onRequest(
           // The token doc is read first (a forged uid must count nothing), then the ledger write
           // is bounded to 2 s: a slow ledger costs the badge, never the push.
           const plan = chatLedgerPlan(uid, uid ? await tokenDocOf(uid, token) : { exists: false });
-          const badge = uid && plan.countBadge ? await chatBadgeWithin(uid, notification.event_id) : undefined;
+          const ownBadge = uid && plan.countBadge ? await chatBadgeWithin(uid, notification.event_id) : undefined;
+          // iOS: the device sum over every account holding this token (the portal, design
+          // 2026-12-13 §3), bounded like the ledger write; a slow lookup keeps the account's sum.
+          const badge = uid && ownBadge !== undefined && plan.platform === 'ios'
+            ? await deviceBadgeWithin({ token, uid, platform: 'ios' }, ownBadge)
+            : ownBadge;
           const entry: TokenEntry = {
             token, uid: plan.countBadge && uid ? uid : '', docId: fcmTokenDocId(token),
             ...withPlatform(plan.platform),
@@ -824,7 +878,8 @@ export const matrixPushGateway = onRequest(
           // A visible alert, intentionally NO 'content-available': combining a user-facing
           // `alert` with the background flag is undefined per Apple and on some iOS versions
           // delivers the push twice (OS banner + background wake) — the "notified twice" complaint.
-          await getMessaging().send(buildTokenMessage(entry, data, badge, { priority: 'high', tag: `chat.${roomId}` }));
+          await getMessaging().send(withChatCollapseId(
+            buildTokenMessage(entry, data, badge, { priority: 'high', tag: `chat.${roomId}` }), notification.event_id));
         } catch (err: unknown) {
           const code = (err as { code?: string })?.code ?? '';
           if (

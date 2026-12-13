@@ -131,6 +131,7 @@
     "listed": "Autres apps",
     "empty": "Tes apps apparaissent ici. Ouvre le lien que ton club ou ton organisation t'a envoyé.",
     "remove": "Retirer",
+    "signOut": "Se déconnecter",
     "unknown": "Cette app n'existe pas (ou plus). Choisis-en une autre ou demande le bon lien.",
     "kiosk": "Ce compte est réservé à la tablette kiosque. Connecte-toi là-bas ou utilise ton propre compte.",
     "button": "Apps"

@@ -1,4 +1,4 @@
-import { isValidTenantId, PORTAL_TENANT_KEY } from '@okr/shared-config';
+import { isValidTenantId, PORTAL_TENANT_KEY, PORTAL_TENANTS_KEY } from '@okr/shared-config';
 import { TenantConfigMeta } from './tenant-switcher.util';
 
 /**
@@ -8,7 +8,7 @@ import { TenantConfigMeta } from './tenant-switcher.util';
  * chooser adds the tenants the person can log in to (`listMyLoginTenants`) and the tenants that
  * agreed to be listed (`AppConfig.listedInPortal`). Pure functions; storage is passed in.
  */
-export const PORTAL_TENANTS_KEY = 'okr.portal.tenants';
+export { PORTAL_TENANTS_KEY };
 const MAX_SAVED = 50;
 
 export type SavedTenant = { tenantId: string; lastUsed: number };

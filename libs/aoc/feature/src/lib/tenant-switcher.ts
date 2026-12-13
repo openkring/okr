@@ -68,16 +68,17 @@ export class TenantSwitcher {
   private readonly loginTenantsResource = rxResource({
     params: resourceParams(() => ({ uid: this.appStore.currentUser()?.okey ?? '' })),
     stream: ({ params }) => {
-      if (!params.uid) return of([] as string[]);
-      const fn = httpsCallable<void, { tenants: string[] }>(
+      const none = { tenants: [] as string[], badges: {} as Record<string, number> };
+      if (!params.uid) return of(none);
+      const fn = httpsCallable<void, { tenants: string[]; badges?: Record<string, number> }>(
         getFunctions(activeFirebaseApp(), 'europe-west6'), 'listMyLoginTenants');
-      return from(fn().then((result) => result.data.tenants ?? [])).pipe(
+      return from(fn().then((result) => ({ tenants: result.data.tenants ?? [], badges: result.data.badges ?? {} }))).pipe(
         // A failed lookup hides the switcher rather than guessing from person.tenants.
-        catchError(() => of([] as string[])),
+        catchError(() => of(none)),
       );
     },
   });
-  private readonly tenantIds = computed(() => this.loginTenantsResource.value() ?? []);
+  private readonly tenantIds = computed(() => this.loginTenantsResource.value()?.tenants ?? []);
 
   // Read every login tenant's app-config doc (world-readable) into a metadata map.
   private readonly configsResource = rxResource({
@@ -102,6 +103,7 @@ export class TenantSwitcher {
       this.tenantIds(),
       this.currentTenantId(),
       this.configsResource.value() ?? new Map<string, TenantConfigMeta>(),
+      this.loginTenantsResource.value()?.badges ?? {},
     ),
   );
 

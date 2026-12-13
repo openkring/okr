@@ -7,8 +7,9 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import {
-  appNameFor, buildTokenMessage, collectTokens, pushToPersons, readBadgeSumsOrNone, withAppName, type PushPayload,
+  appNameFor, buildTokenMessage, collectTokens, pushToPersons, withAppName, type PushPayload,
 } from '../srv/push';
+import { readTargetBadges } from '../badge/device-sum';
 
 /** FCM allows 500 messages per `sendEach`. */
 const SEND_CHUNK = 500;
@@ -61,8 +62,8 @@ export async function sendRingPush(personKeys: string[], tenantId: string, calle
     if (entries.length === 0) return;
     const data = ringPushData({ tenantId, appName: await appNameFor(tenantId), callerName, callId });
     // The badge is the account's server ledger sum (unchanged by a call), left out while unknown.
-    const sums = await readBadgeSumsOrNone(entries.map((e) => e.uid), 'videoCallRing');
-    const messages = entries.map((entry) => buildTokenMessage(entry, data, sums.get(entry.uid), ringPushKind(callId)));
+    const badgeOf = await readTargetBadges(entries, 'videoCallRing');
+    const messages = entries.map((entry) => buildTokenMessage(entry, data, badgeOf(entry), ringPushKind(callId)));
 
     let sent = 0;
     let failed = 0;

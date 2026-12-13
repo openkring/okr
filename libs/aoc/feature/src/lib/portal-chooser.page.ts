@@ -4,18 +4,18 @@ import { combineLatest, from, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
-  IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
+  IonBadge, IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
 } from '@ionic/angular';
 
 import { activeFirebaseApp } from '@okr/shared-config';
-import { AppConfigService } from '@okr/shared-data-access';
+import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { Header, ImgDirective } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { getImgixUrlWithAutoParams } from '@okr/shared-util-core';
 import {
-  buildChooserEntries, ChooserEntry, ChooserSource, chooseTenant, PORTAL_I18N_KEYS, readSavedTenants,
+  buildChooserEntries, ChooserEntry, ChooserSource, chooserBadgeFor, chooseTenant, PORTAL_I18N_KEYS, readSavedTenants,
   removeSavedTenant, TenantConfigMeta,
 } from '@okr/aoc-util';
 
@@ -39,7 +39,7 @@ function deviceStorage(): Storage | undefined {
   standalone: true,
   imports: [
     Header, ImgDirective,
-    IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
+    IonBadge, IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
   ],
   styles: [`
     .logo { width: 40px; height: 40px; margin-right: 12px; border-radius: 8px; }
@@ -61,8 +61,14 @@ function deviceStorage(): Storage | undefined {
                   <img okrImg class="logo" slot="start" [src]="src" [alt]="entry.name" />
                 }
                 <ion-label>{{ entry.name }}</ion-label>
+                @if (badgeFor(entry); as count) {
+                  <ion-badge slot="end" color="danger">{{ count }}</ion-badge>
+                }
               </ion-item>
               <ion-item-options side="end">
+                @if (signedIn().has(entry.tenantId)) {
+                  <ion-item-option color="medium" (click)="signOut(entry)">{{ i18n.portal_sign_out() }}</ion-item-option>
+                }
                 <ion-item-option color="danger" (click)="remove(entry)">{{ i18n.portal_remove() }}</ion-item-option>
               </ion-item-options>
             </ion-item-sliding>
@@ -75,18 +81,29 @@ function deviceStorage(): Storage | undefined {
 export class PortalChooserPage {
   private readonly appStore = inject(AppStore);
   private readonly appConfigService = inject(AppConfigService);
+  private readonly portalDevice = inject(PortalDeviceService);
   protected readonly i18n = inject(I18nService).translateAll(PORTAL_I18N_KEYS);
   private readonly imgixBaseUrl = computed(() => this.appStore.env.services.imgixBaseUrl);
 
   private readonly saved = signal(readSavedTenants(deviceStorage()));
+  /** Saved tenants, other than the open one, with a session on this device («Abmelden» offered). */
+  protected readonly signedIn = signal<ReadonlySet<string>>(new Set());
+
+  constructor() {
+    void this.portalDevice.refresh(true);
+    void this.loadSessions();
+  }
 
   /** The tenants the person can log in to; needs a login in the tenant of this start. */
   private readonly loginTenantsResource = rxResource({
     params: resourceParams(() => ({ uid: this.appStore.currentUser()?.okey ?? '' })),
     stream: ({ params }) => {
-      if (!params.uid) return of([] as string[]);
-      const fn = httpsCallable<void, { tenants: string[] }>(getFunctions(activeFirebaseApp(), 'europe-west6'), 'listMyLoginTenants');
-      return from(fn().then((result) => result.data.tenants ?? [])).pipe(catchError(() => of([] as string[])));
+      const none = { tenants: [] as string[], badges: {} as Record<string, number> };
+      if (!params.uid) return of(none);
+      const fn = httpsCallable<void, { tenants: string[]; badges?: Record<string, number> }>(
+        getFunctions(activeFirebaseApp(), 'europe-west6'), 'listMyLoginTenants');
+      return from(fn().then((result) => ({ tenants: result.data.tenants ?? [], badges: result.data.badges ?? {} })))
+        .pipe(catchError(() => of(none)));
     },
   });
 
@@ -96,7 +113,7 @@ export class PortalChooserPage {
 
   private readonly allIds = computed(() => [...new Set([
     ...this.saved().map((t) => t.tenantId),
-    ...(this.loginTenantsResource.value() ?? []),
+    ...(this.loginTenantsResource.value()?.tenants ?? []),
     ...(this.listedResource.value() ?? []),
   ])]);
 
@@ -118,7 +135,7 @@ export class PortalChooserPage {
 
   protected readonly entries = computed(() => buildChooserEntries(
     this.saved(),
-    this.loginTenantsResource.value() ?? [],
+    this.loginTenantsResource.value()?.tenants ?? [],
     this.listedResource.value() ?? [],
     this.configsResource.value() ?? new Map<string, TenantConfigMeta>(),
   ));
@@ -137,6 +154,12 @@ export class PortalChooserPage {
     return `${this.imgixBaseUrl()}/${getImgixUrlWithAutoParams(entry.logoUrl)}`;
   }
 
+  /** Open chat, tasks and invitations of this entry's account (portal design 2026-12-13 §8). */
+  protected badgeFor(entry: ChooserEntry): number | undefined {
+    return chooserBadgeFor(entry.tenantId, this.appStore.env.tenantId, this.portalDevice.own(),
+      this.portalDevice.others(), this.loginTenantsResource.value()?.badges ?? {});
+  }
+
   protected open(entry: ChooserEntry): void {
     const storage = deviceStorage();
     if (!storage || !chooseTenant(storage, entry.tenantId, Date.now())) return;
@@ -148,5 +171,19 @@ export class PortalChooserPage {
     if (!storage) return;
     removeSavedTenant(storage, entry.tenantId);
     this.saved.set(readSavedTenants(storage));
+  }
+
+  /** «Abmelden» of a saved tenant that is not open: its pushes stop on this device, the entry stays. */
+  protected async signOut(entry: ChooserEntry): Promise<void> {
+    await this.portalDevice.signOutTenant(entry.tenantId);
+    await this.loadSessions();
+  }
+
+  private async loadSessions(): Promise<void> {
+    if (!this.portalDevice.isPortal) return;
+    const current = this.appStore.env.tenantId;
+    const ids = this.saved().map((t) => t.tenantId).filter((id) => id !== current);
+    const flags = await Promise.all(ids.map((id) => this.portalDevice.hasSession(id).catch(() => false)));
+    this.signedIn.set(new Set(ids.filter((_, i) => flags[i])));
   }
 }

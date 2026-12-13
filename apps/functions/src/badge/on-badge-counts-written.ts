@@ -5,6 +5,9 @@
 // data) lowers it. iOS tokens only: a silent push to a web token revokes the PWA push
 // subscription, and native Android has no JS running for a data-only push.
 //
+// In the iOS portal one token serves one account per tenant: the push carries the DEVICE sum over
+// every account holding the token (design 2026-12-13 §3), not this account's sum.
+//
 // ⚠️ This trigger never writes the ledger (no loop).
 
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
@@ -13,6 +16,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging, type TokenMessage } from 'firebase-admin/messaging';
 import { BADGE_COUNTS_DOC_ID } from '@okr/shared-models';
 import { badgeSumDropped, type PushTokenPlatform, type ServerBadgeLedger } from '@okr/shared-util-core';
+import { readTargetBadges } from './device-sum';
 
 const REGION = 'europe-west6';
 
@@ -58,6 +62,8 @@ export const onBadgeCountsWritten = onDocumentWritten(
       }),
     );
     if (devices.length === 0) return;
+    const uid = trigger.params.uid;
+    const badgeOf = await readTargetBadges(devices.map((d) => ({ token: d.token, uid, platform: 'ios' as const })), 'onBadgeCountsWritten');
 
     const deletions: Promise<unknown>[] = [];
     let sent = 0;
@@ -66,7 +72,7 @@ export const onBadgeCountsWritten = onDocumentWritten(
       const chunk = devices.slice(start, start + SEND_CHUNK);
       let response;
       try {
-        response = await getMessaging().sendEach(chunk.map((d) => badgeOnlyMessage(d.token, badge)));
+        response = await getMessaging().sendEach(chunk.map((d) => badgeOnlyMessage(d.token, badgeOf({ token: d.token, uid, platform: 'ios' }) ?? badge)));
       } catch (err) {
         logger.warn(`onBadgeCountsWritten: sendEach failed for a chunk of ${chunk.length} devices:`, err);
         failed += chunk.length;

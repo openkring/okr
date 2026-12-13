@@ -10,7 +10,8 @@ import { isSyntheticLoginEmail } from '@okr/user-util';
 import { effectiveSender, getAppEmailConfig, getEmailProvider } from './email-templates';
 import { EmailAttachment, sendEmailViaProvider } from './email-transport';
 import { findUserByLoginId } from './login-id';
-import { loginTenantsOf } from './login-tenants';
+import { loginTenantBadges, loginTenantsOf } from './login-tenants';
+import { readBadgeSums } from '../badge/ledger';
 import { loadTenantUser, restoreAuthEmail, withIndex } from './tenant-user';
 import { composeBody, EmailTemplateError, renderPasswordResetEmail } from '../email/render-email';
 import { asLayoutChoice } from '../email/render-email.logic';
@@ -491,21 +492,29 @@ export const listMyLoginTenants = functions.onCall(
     region: 'europe-west6',
     enforceAppCheck: true,
   },
-  async (request: functions.CallableRequest): Promise<{ tenants: string[] }> => {
+  async (request: functions.CallableRequest): Promise<{ tenants: string[]; badges?: Record<string, number> }> => {
     const CF_NAME = 'listMyLoginTenants';
     checkAppCheckToken(request as any, CF_NAME);
     checkAuthentication(request as any, CF_NAME);
 
     const uid = request.auth?.uid ?? '';
     const db = getFirestore();
-    const { personKey, tenants } = await loginTenantsOf(db, uid);
+    const { personKey, tenants, accounts } = await loginTenantsOf(db, uid);
     if (!personKey) {
       logger.info(`${CF_NAME}: caller ${uid} has no personKey — no switchable tenants`);
       return { tenants: [] };
     }
 
     logger.info(`${CF_NAME}: person ${personKey} can log in to [${tenants.join(', ')}]`);
-    return { tenants };
+    // The count per tenant for the switcher tiles (design 2026-12-13 §5, P3): only this person's
+    // own logins. A failed ledger read costs the counts, never the list.
+    let badges: Record<string, number> = {};
+    try {
+      badges = loginTenantBadges(accounts, await readBadgeSums(accounts.map((a) => a.uid)));
+    } catch (error) {
+      logger.warn(`${CF_NAME}: badge ledger read failed, no counts`, { error: String(error) });
+    }
+    return { tenants, badges };
   }
 );
 

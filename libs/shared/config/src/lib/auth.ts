@@ -1,6 +1,6 @@
 import { activeFirebaseApp } from './firebase-app';
 import { inject, InjectionToken } from "@angular/core";
-import { browserLocalPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth } from "firebase/auth";
+import { browserLocalPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, type Persistence } from "firebase/auth";
 import { ENV } from "./env";
 import { isFirefox, isIos, isSafari } from "./firestore";
 import { dropExpiredSessionAfterStall } from "./stalled-restore";
@@ -28,6 +28,17 @@ export function wasStalledSessionDropped(): boolean {
   return droppedStalledSession;
 }
 
+/**
+ * The Auth persistence list of this browser (see `authFactory`). Exported for the iOS portal, which
+ * opens the saved sessions of the other tenants with the SAME list (design 2026-12-13 §4): a
+ * different list would not find the session the tenant's own start stored.
+ */
+export function authPersistence(): Persistence[] {
+  return usesLocalStorageOnlySession()
+    ? [browserLocalPersistence]
+    : [indexedDBLocalPersistence, browserLocalPersistence];
+}
+
 export function authFactory() {
   // Persistence: on the throttled-IndexedDB browsers, localStorage ONLY. Ordering is not enough.
   // SCS-AZ's first fix (7.33.0) put localStorage first and kept IndexedDB as a fallback, and the
@@ -38,9 +49,7 @@ export function authFactory() {
   // onAuthStateChanged pending with no upper bound. Cost of dropping it: a session that lives
   // ONLY in IndexedDB is not found and that user signs in once more; every restore since 7.33.0
   // has already migrated it into localStorage. All other browsers keep the IndexedDB-first default.
-  const persistence = usesLocalStorageOnlySession()
-    ? [browserLocalPersistence]
-    : [indexedDBLocalPersistence, browserLocalPersistence];
+  const persistence = authPersistence();
 
   // Use initializeAuth without browserPopupRedirectResolver:
   // - The app uses email/password only (no OAuth popup/redirect flows)

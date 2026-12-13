@@ -1,6 +1,7 @@
 export * from './lib/firestore.service';
 export * from './lib/firestore-subscription-monitor';
 export * from './lib/fcm.service';
+export * from './lib/portal-device.service';
 export * from './lib/app-config.service';
 export * from './lib/i18n-override.service';
 export * from './lib/external-data.service';
