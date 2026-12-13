@@ -191,7 +191,8 @@ export const TripStore = signalStore(
       const { TripEditModal } = await import('./trip-edit.modal');
       const modal = await store.modalController.create({
         component: TripEditModal,
-        cssClass: 'modal-wide',
+        // the kiosk iPad: the whole screen, so an 8x crew fits without scrolling
+        cssClass: isKioskOnly(store.currentUser()) ? 'modal-fullscreen' : 'modal-wide',
         componentProps: { 
           trip, 
           mode 

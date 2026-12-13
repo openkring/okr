@@ -172,8 +172,50 @@ import { formatTripTime, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM, TripI18n, tri
               </ion-row>
             }
 
+          </ion-grid>
+        </ion-card-content>
+      </ion-card>
+
+      <!-- participants -->
+      @if(currentUser(); as currentUser) {
+        <okr-avatars (selectClicked)="personSelectClicked.emit()"
+          [avatars]="participants()"
+          (avatarsChange)="onFieldChange('participants', $event)"
+          [readOnly]="false"
+          [currentUser]="currentUser"
+          [title]="i18n().select_participant_add()"
+          [label]="personLabel()"
+          [showButton]="true"
+          [sortable]="false"
+        />
+        @if(showTrainingButton()) {
+          <ion-item lines="none">
+            <ion-button (click)="trainingSelectClicked.emit()">
+              <ion-icon slot="start" src="{{'people' | svgIcon }}" />
+              {{ i18n().select_training_add() }}
+            </ion-button>
+          </ion-item>
+        }
+      }
+
+      <!-- third card: the recording request (add mode only: one crew member records the route on their iPhone), then the notes -->
+      <ion-card>
+        <ion-card-content class="ion-no-padding">
+          @if(mode() === 'add') {
+            <okr-checkbox [i18n]="trackRequestI18n()" [checked]="trackRequested()" (checkedChange)="onTrackRequestToggle($event)"
+              [readOnly]="false" [toggle]="true" />
+            @if(trackRequested() && soloCarrier()) {
+              <ion-item lines="none"><ion-note>{{ i18n().track_solo_hint() }}</ion-note></ion-item>
+              <okr-error-note [errors]="trackRequestErrors()" />
+            } @else if(trackRequested()) {
+              <okr-string-select [i18n]="trackCarrierI18n()" [stringList]="carrierKeys()" [labels]="carrierLabels()"
+                [selectedString]="carrierKey()" (selectedStringChange)="onCarrierChange($event)" [readOnly]="false" />
+              <okr-error-note [errors]="trackRequestErrors()" />
+            }
+          }
+          <ion-grid>
             <!-- notes: a button that opens a text prompt, not an inline textarea — on the kiosk iPad an inline
-                 field eats the room the crew list needs. Kept up here, clear of the kiosk's big '+' button. -->
+                 field eats the room the crew list needs. -->
             <ion-row>
               <ion-col size="6">
                 <ion-item lines="none">
@@ -192,46 +234,6 @@ import { formatTripTime, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM, TripI18n, tri
           </ion-grid>
         </ion-card-content>
       </ion-card>
-
-      <!-- participants -->
-      @if(currentUser(); as currentUser) {
-        <okr-avatars (selectClicked)="personSelectClicked.emit()"
-          [avatars]="participants()"
-          (avatarsChange)="onFieldChange('participants', $event)"
-          [readOnly]="false"
-          [currentUser]="currentUser"
-          [title]="i18n().select_participant_add()"
-          [label]="personLabel()"
-          [showButton]="true"
-          listMaxHeight="40vh"
-        />
-        @if(showTrainingButton()) {
-          <ion-item lines="none">
-            <ion-button (click)="trainingSelectClicked.emit()">
-              <ion-icon slot="start" src="{{'people' | svgIcon }}" />
-              {{ i18n().select_training_add() }}
-            </ion-button>
-          </ion-item>
-        }
-      }
-
-      <!-- recording request: the kiosk asks one crew member to record the route on their iPhone (add mode only) -->
-      @if(mode() === 'add') {
-        <ion-card>
-          <ion-card-content class="ion-no-padding">
-            <okr-checkbox [i18n]="trackRequestI18n()" [checked]="trackRequested()" (checkedChange)="onTrackRequestToggle($event)"
-              [readOnly]="false" [toggle]="true" />
-            @if(trackRequested() && soloCarrier()) {
-              <ion-item lines="none"><ion-note>{{ i18n().track_solo_hint() }}</ion-note></ion-item>
-              <okr-error-note [errors]="trackRequestErrors()" />
-            } @else if(trackRequested()) {
-              <okr-string-select [i18n]="trackCarrierI18n()" [stringList]="carrierKeys()" [labels]="carrierLabels()"
-                [selectedString]="carrierKey()" (selectedStringChange)="onCarrierChange($event)" [readOnly]="false" />
-              <okr-error-note [errors]="trackRequestErrors()" />
-            }
-          </ion-card-content>
-        </ion-card>
-      }
 
   `,
 })

@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, model, output, untracked, viewChild } from '@angular/core';
+import { Component, computed, inject, input, model, output, viewChild } from '@angular/core';
 import { IonAvatar, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonReorder, IonReorderGroup, IonRow, ItemReorderEventDetail, ToastController } from '@ionic/angular';
 
 import { ImgDirective } from '@okr/shared-ui';
@@ -46,10 +46,6 @@ import { AvatarPipe } from './avatar.pipe';
     ion-card-header { padding: 0; }
     ion-avatar { width: 30px; height: 30px; }
     .add-icon { font-size: 32px; }
-    /* listMaxHeight: the list scrolls on its own, with a scrollbar that stays visible where the browser allows it */
-    .scroll-list { overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
-    .scroll-list::-webkit-scrollbar { width: 6px; }
-    .scroll-list::-webkit-scrollbar-thumb { background: var(--ion-color-medium, #6d7683); border-radius: 3px; }
   `],
   template: `
     <ion-card>
@@ -117,13 +113,14 @@ import { AvatarPipe } from './avatar.pipe';
           </ion-item>
         } @else {
           @if(avatars(); as avatars) {
-            <div #listBox [class.scroll-list]="listMaxHeight().length > 0" [style.max-height]="listMaxHeight() || null">
             <ion-list>
               <!-- Casting $event to $any is a temporary fix for this bug https://github.com/ionic-team/ionic-framework/issues/24245 -->
-              <ion-reorder-group  [disabled]=false (ionItemReorder)="reorder($any($event))">
+              <ion-reorder-group [disabled]="!isSortable()" (ionItemReorder)="reorder($any($event))">
                 @for(avatar of avatars; track $index) {
                   <ion-item>
-                    <ion-reorder slot="start" />
+                    @if (isSortable()) {
+                      <ion-reorder slot="start" />
+                    }
                     <ion-avatar slot="start">
                       <img okrImg src="{{ avatar.modelType + '.' + avatar.key | avatar:iconOf(avatar) }}" alt="Avatar" />
                     </ion-avatar>
@@ -142,7 +139,6 @@ import { AvatarPipe } from './avatar.pipe';
                 }
               </ion-reorder-group>
             </ion-list>
-            </div>
           }
         }
       </ion-card-content>
@@ -185,8 +181,8 @@ export class Avatars {
   public firstNote = input('');
   /** non-empty: the fallback icon of a free-text entry (no key), e.g. 'location'; else the modelType default. */
   public textIcon = input('');
-  /** non-empty (a CSS length, e.g. '40vh'): the editable list scrolls inside that height and shows the newest entry after an add. */
-  public listMaxHeight = input('');
+  /** false: no drag handles, the order is not meaningful (e.g. a trip's crew). */
+  public sortable = input(true);
 
   // coerced boolean inputs
   protected isCopyable = computed(() => coerceBoolean(this.copyable()));
@@ -194,26 +190,10 @@ export class Avatars {
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected showsButton = computed(() => coerceBoolean(this.showButton()));
   protected isSectionStyle = computed(() => coerceBoolean(this.sectionStyle()));
+  protected isSortable = computed(() => coerceBoolean(this.sortable()));
 
   // view children
   public stringInput = viewChild<IonInput>('stringInput');
-  private readonly listBox = viewChild<ElementRef<HTMLElement>>('listBox');
-  private readonly injector = inject(Injector);
-  private lastCount = 0;
-
-  constructor() {
-    // a bounded list: an added entry lands at the bottom, out of sight — scroll it into view
-    effect(() => {
-      const count = this.avatars()?.length ?? 0;
-      const grew = count > this.lastCount;
-      this.lastCount = count;
-      if (!grew || !untracked(() => this.listMaxHeight())) return;
-      afterNextRender(() => {
-        const box = this.listBox()?.nativeElement;
-        if (box) box.scrollTop = box.scrollHeight;
-      }, { injector: this.injector });
-    });
-  }
 
   // outputs
   public selectClicked = output<void>();
