@@ -1,0 +1,63 @@
+import type { Signal } from '@angular/core';
+
+const PFX = '@games/kringdog/feature.';
+
+/** Keys only; the German strings (de.json) belong to the feature lib. {params} are filled with fill(). */
+export const KRINGDOG_I18N_KEYS = {
+  title:               PFX + 'title',
+
+  setup_title:         PFX + 'setup.title',
+  mode_solo:           PFX + 'setup.mode_solo',
+  mode_with:           PFX + 'setup.mode_with',
+  mode_against:        PFX + 'setup.mode_against',
+  mode_four:           PFX + 'setup.mode_four',
+  invite:              PFX + 'setup.invite',
+  start:               PFX + 'setup.start',
+
+  your_turn:           PFX + 'play.your_turn',
+  give_partner_card:   PFX + 'play.give_partner_card',
+  discard:             PFX + 'play.discard',
+  last_card:           PFX + 'play.last_card',
+  computer_n:          PFX + 'play.computer_n',
+  you:                 PFX + 'play.you',
+  partner:             PFX + 'play.partner',
+  team_won:            PFX + 'play.team_won',
+  team_lost:           PFX + 'play.team_lost',
+
+  choose_one:          PFX + 'choose.one',
+  choose_eleven:       PFX + 'choose.eleven',
+  choose_out:          PFX + 'choose.out',
+  choose_forward:      PFX + 'choose.forward',
+  choose_back:         PFX + 'choose.back',
+  choose_joker_as:     PFX + 'choose.joker_as',
+  choose_seven_left:   PFX + 'choose.seven_left',
+  choose_undo:         PFX + 'choose.undo',
+
+  live_waiting:        PFX + 'live.waiting',
+  live_declined:       PFX + 'live.declined',
+  live_away:           PFX + 'live.away',
+  live_computer_plays: PFX + 'live.computer_plays',
+  live_aborted:        PFX + 'live.aborted',
+
+  rules_title:         PFX + 'rules.title',
+  rules_goal_title:    PFX + 'rules.goal.title',
+  rules_goal_body:     PFX + 'rules.goal.body',
+  rules_board_title:   PFX + 'rules.board.title',
+  rules_board_body:    PFX + 'rules.board.body',
+  rules_deal_title:    PFX + 'rules.deal.title',
+  rules_deal_body:     PFX + 'rules.deal.body',
+  rules_cards_title:   PFX + 'rules.cards.title',
+  rules_cards_body:    PFX + 'rules.cards.body',
+  rules_blocking_title: PFX + 'rules.blocking.title',
+  rules_blocking_body: PFX + 'rules.blocking.body',
+  rules_sending_title: PFX + 'rules.sending.title',
+  rules_sending_body:  PFX + 'rules.sending.body',
+  rules_home_title:    PFX + 'rules.home.title',
+  rules_home_body:     PFX + 'rules.home.body',
+  rules_helping_title: PFX + 'rules.helping.title',
+  rules_helping_body:  PFX + 'rules.helping.body',
+  rules_winning_title: PFX + 'rules.winning.title',
+  rules_winning_body:  PFX + 'rules.winning.body',
+} as const satisfies Record<string, string>;
+
+export type KringDogI18n = { [K in keyof typeof KRINGDOG_I18N_KEYS]: Signal<string> };
