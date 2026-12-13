@@ -994,13 +994,16 @@
         "scene": "Szene"
       },
       "canvas": {
-        "hint": "Titel, Untertitel und Intro tippst du direkt ins Textfeld. Ein Klick auf das Bild, das Logo oder einen Button zeigt rechts seine Einstellungen.",
+        "hint": "Titel, Untertitel und Intro tippst du direkt ins Textfeld. Ein Klick auf das Bild, das Logo, die Seitenleiste oder einen Button zeigt rechts seine Einstellungen.",
         "cover": "Titelbild auswählen",
         "logo": "Logo auswählen",
         "addLogo": "Logo",
         "buttonPlaceholder": "Beschriftung fehlt",
         "scene": "Szene auswählen",
-        "addScene": "Szene"
+        "addScene": "Szene",
+        "addCover": "Titelbild",
+        "side": "Seitenleiste auswählen",
+        "addSide": "Seitenleiste"
       },
       "cover": {
         "noImage": "Kein Titelbild"

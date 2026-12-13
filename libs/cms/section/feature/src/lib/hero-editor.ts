@@ -24,14 +24,15 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
   cover: ['hero.', 'height', 'focus', 'gradient.', 'imgIxParams', 'variant', 'zoom.'],
   logo: ['logo.', 'width', 'border', 'borderRadius'],
   scene: ['scene.'],
+  side: ['facts', 'facts[', 'factsLabel', 'sideImage.'],
   button: ['ctas'],
 };
 
 /**
  * The graphical editor of a hero section, as the button editor is one of a button: a toolbar (devices, undo, redo), the hero as readers
  * see it, and a panel. Title, subtitle and intro are typed in place in the white card (`okrPlainEditable`, as in an article). A click
- * on the background shows the cover settings, on the logo its settings, on a button that button (`okr-hero-panel`); «+ Logo» and
- * «+ Button» add them. A click on the text shows the section's own settings (`okr-section-config part="appearance"`, shared by every
+ * on the background shows the cover settings, on the logo its settings, on a button that button, on the side panel beside the card
+ * (facts list or picture, website) its settings (`okr-hero-panel`); «+ Titelbild», «+ Logo», «+ Seitenleiste» and «+ Button» add them. A click on the text shows the section's own settings (`okr-section-config part="appearance"`, shared by every
  * section type), tags and notes.
  *
  * It edits `formData` of `SectionEditModal`, which saves (change confirmation) as for every other section. The undo history is its
@@ -56,7 +57,7 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
     .page { margin: 0 auto; transition: max-width 0.2s ease; }
     /* as okr-hero-section draws it */
     .hero-wrap { position: relative; }
-    .hero { position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center; padding: 24px 0; border-radius: 4px;
+    .hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; padding: 24px 0; border-radius: 4px;
       cursor: pointer; outline: 1px dashed transparent; outline-offset: -1px; }
     .hero:hover { outline-color: color-mix(in srgb, var(--ion-color-primary) 50%, transparent); }
     .hero.selected { outline: 3px solid var(--ion-color-primary); outline-offset: -3px; }
@@ -96,6 +97,18 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
     .cta.selected { outline: 2px solid var(--ion-color-primary); }
     .cta ion-button { margin: 0; pointer-events: none; }
     .cta .empty { font-style: italic; opacity: 0.7; }
+    /* the side panel beside the card, as the website draws it: a facts list or a picture */
+    .side { position: relative; z-index: 5; width: 90%; max-width: 320px; padding: 16px 18px; border-radius: 10px; text-align: start; cursor: pointer;
+      color: #fff; background: color-mix(in srgb, #000 35%, transparent); border: 1px solid color-mix(in srgb, #fff 25%, transparent); outline: 1px dashed transparent; }
+    .side:hover { outline-color: color-mix(in srgb, var(--ion-color-primary) 50%, transparent); }
+    .side.selected { outline: 3px solid var(--ion-color-primary); outline-offset: 2px; }
+    .side dl { margin: 0; }
+    .side dt { margin-top: 10px; font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
+    .side dt:first-child { margin-top: 0; }
+    .side dd { margin: 2px 0 0; font-size: 0.95rem; }
+    .side.picture { padding: 4px; max-width: 200px; }
+    .side-add { position: relative; z-index: 5; }
+    .hero .side-add { color: #fff; border-color: color-mix(in srgb, #fff 70%, transparent); background: color-mix(in srgb, #000 25%, transparent); }
     .hint { display: block; margin: 12px 4px 0; font-size: 0.85rem; }
     .panel { flex: none; width: 360px; overflow: auto; overscroll-behavior: contain; padding-bottom: 24px; border-inline-start: 1px solid var(--ion-color-light-shade); background: var(--ion-background-color, #fff); }
     .panel-head { display: flex; align-items: center; gap: 4px; padding: 12px 16px 0; }
@@ -171,6 +184,24 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
                 }
               </div>
             </div>
+            <!-- beside the card: the facts list («Kurzprofil») or a picture; not in the travel journal (its facts are the chips) -->
+            @if (chips().length === 0) {
+              @if (facts().length > 0) {
+                <div class="side" role="button" tabindex="0" [class.selected]="selected() === 'side'" [attr.aria-label]="t.hero_editor_canvas_side()"
+                  [attr.aria-pressed]="selected() === 'side'" (click)="selectSide($event)" (keydown.enter)="selectSide($event)">
+                  <dl>
+                    @for (fact of facts(); track $index) { <dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd> }
+                  </dl>
+                </div>
+              } @else if (hasSideImage()) {
+                <div class="side picture" role="button" tabindex="0" [class.selected]="selected() === 'side'" [attr.aria-label]="t.hero_editor_canvas_side()"
+                  [attr.aria-pressed]="selected() === 'side'" (click)="selectSide($event)" (keydown.enter)="selectSide($event)">
+                  <okr-img [image]="config().sideImage!" [imageStyle]="logoStyle()" />
+                </div>
+              } @else {
+                <button type="button" class="add side-add" (click)="selectSide($event)"><ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addSide() }}</button>
+              }
+            }
           </div>
           @if (scene()) {
             <button type="button" class="scene-strip" [class.selected]="selected() === 'scene'" [attr.aria-label]="t.hero_editor_canvas_scene()"
@@ -178,6 +209,11 @@ const PART_FIELDS: Record<HeroPanelPart, readonly string[]> = {
           }
           </div>
           <ion-note class="hint">{{ t.hero_editor_canvas_hint() }}</ion-note>
+          @if (!scene() && !hasCover()) {
+            <button type="button" class="add scene-add" (click)="select('cover')">
+              <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addCover() }}
+            </button>
+          }
           @if (!scene()) {
             <button type="button" class="add scene-add" [class.selected]="selected() === 'scene'" (click)="select('scene')">
               <ion-icon src="{{ 'add' | svgIcon }}" aria-hidden="true" />{{ t.hero_editor_canvas_addScene() }}
@@ -251,6 +287,11 @@ export class HeroEditor {
   protected readonly scene = computed(() => heroSceneOf(this.config()));
   protected readonly ctas = computed(() => heroCtasOf(this.config()));
   protected readonly chips = computed(() => this.config().chips ?? []);
+  /** the side panel: facts win over the picture, as on the website; a value shows its markdown links as their text */
+  protected readonly facts = computed(() => (this.config().facts ?? []).map((fact) => ({
+    label: fact.label, value: (fact.value ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'),
+  })));
+  protected readonly hasSideImage = computed(() => !!this.config().sideImage?.url);
   protected readonly imageStyle = computed(() => this.config().imageStyle ?? IMAGE_STYLE_SHAPE);
   protected readonly coverStyle = computed(() => heroBackgroundStyle(this.imageStyle(), heroImgixParams(this.config())));
   protected readonly logoStyle = computed(() => heroLogoStyle(this.imageStyle()));
@@ -285,6 +326,7 @@ export class HeroEditor {
       case 'cover': return this.i18n.hero_editor_panel_cover();
       case 'logo': return this.i18n.hero_editor_panel_logo();
       case 'scene': return this.i18n.hero_editor_panel_scene();
+      case 'side': return this.i18n.hero_segment_side();
       case 'button': return this.buttonName(this.buttonIndex());
       default: return this.i18n.hero_editor_panel_section();
     }
@@ -374,6 +416,12 @@ export class HeroEditor {
   protected selectButton(index: number): void {
     this.selectedButton.set(index);
     this.selected.set('button');
+  }
+
+  /** the side panel sits on the hero: a click on it is not one on the background */
+  protected selectSide(event: Event): void {
+    event.stopPropagation();
+    this.select('side');
   }
 
   /** Enter on the hero itself selects the cover; on the text or a button inside it, it is theirs */

@@ -994,13 +994,16 @@
         "scene": "Scène"
       },
       "canvas": {
-        "hint": "Tape le titre, le sous-titre et l'intro directement dans le cadre de texte. Un clic sur l'image, le logo ou un bouton affiche ses réglages à droite.",
+        "hint": "Tape le titre, le sous-titre et l'intro directement dans le cadre de texte. Un clic sur l'image, le logo, le panneau latéral ou un bouton affiche ses réglages à droite.",
         "cover": "Choisir l'image de couverture",
         "logo": "Choisir le logo",
         "addLogo": "Logo",
         "buttonPlaceholder": "Libellé manquant",
         "scene": "Sélectionner la scène",
-        "addScene": "Scène"
+        "addScene": "Scène",
+        "addCover": "Image de couverture",
+        "side": "Choisir le panneau latéral",
+        "addSide": "Panneau latéral"
       },
       "cover": {
         "noImage": "Pas d'image de couverture"

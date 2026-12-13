@@ -994,13 +994,16 @@
         "scene": "Scena"
       },
       "canvas": {
-        "hint": "Scrivi titolo, sottotitolo e introduzione direttamente nel riquadro di testo. Un clic sull'immagine, sul logo o su un pulsante mostra a destra le sue impostazioni.",
+        "hint": "Scrivi titolo, sottotitolo e introduzione direttamente nel riquadro di testo. Un clic sull'immagine, sul logo, sul pannello laterale o su un pulsante mostra a destra le sue impostazioni.",
         "cover": "Seleziona l'immagine di copertina",
         "logo": "Seleziona il logo",
         "addLogo": "Logo",
         "buttonPlaceholder": "Etichetta mancante",
         "scene": "Seleziona la scena",
-        "addScene": "Scena"
+        "addScene": "Scena",
+        "addCover": "Immagine di copertina",
+        "side": "Scegli il pannello laterale",
+        "addSide": "Pannello laterale"
       },
       "cover": {
         "noImage": "Nessuna immagine di copertina"

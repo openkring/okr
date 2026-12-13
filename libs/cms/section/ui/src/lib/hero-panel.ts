@@ -3,21 +3,25 @@ import { ImageAudience } from '@okr/shared-util-core';
 import { IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { IMAGE_MIMETYPES, NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { HERO_SCENE_LAYERS_MAX, HERO_VARIANTS, HeroConfig, HeroGradient, HeroSceneColors, HeroVariant, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, LocationModel, SECTION_CTA_STYLES, SectionCta, SectionCtaStyle, UserModel } from '@okr/shared-models';
+import { HERO_SCENE_LAYERS_MAX, HERO_VARIANTS, HeroConfig, HeroGradient, HeroSceneColors, HeroVariant, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, LocationModel, SECTION_CTA_STYLES, SectionCta, SectionCtaStyle, SectionFact, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Color, ErrorNote, NumberInput, NumberInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import {
   applyHeroCover, applyHeroHeight, applyHeroVariant, heroVariantOf, applyHeroLogo, applyHeroLogoShape, applyHeroLogoSize, getFieldErrors, HERO_DEFAULT_HEIGHT_PX, HERO_FOCUSES,
-  HERO_HEIGHT_CHOICES, HERO_LOGO_SHAPES, HERO_SCENE_DEFAULT_COLORS, HERO_LOGO_SIZES, heroCtasOf, HeroEditorI18n, heroHasCover, heroHasLogo, HeroHeightChoice, heroHeightChoiceOf,
-  HeroLogoShape, heroLogoShapeOf, HeroLogoSize, heroLogoSizeOf, removeHeroCta, SectionErrors, updateHeroCta, withHeroScene, withHeroSceneColor, withHeroSceneLayers,
+  HERO_FACTS_LABEL_LENGTH, HERO_HEIGHT_CHOICES, HERO_LOGO_SHAPES, HERO_SCENE_DEFAULT_COLORS, HERO_LOGO_SIZES, heroCtasOf, HeroEditorI18n, heroHasCover, heroHasLogo, HeroHeightChoice, heroHeightChoiceOf,
+  HeroLogoShape, heroLogoShapeOf, HeroLogoSize, heroLogoSizeOf, removeHeroCta, SectionErrors, updateHeroCta, withHeroFacts, withHeroScene, withHeroSceneColor, withHeroSceneLayers,
 } from '@okr/cms-section-util';
 
+import { FactsEditor } from './facts-editor';
 import { ImagesConfiguration } from './images-configuration';
 import { heroSlotImages, slotErrors } from './hero-image-slot';
 import { HeroZoomPanel } from './hero-zoom-panel';
 
-/** what of the hero the panel shows: the cover image, the logo, the scene or one of the buttons */
-export type HeroPanelPart = 'cover' | 'logo' | 'scene' | 'button';
+/** what of the hero the panel shows: the cover image, the logo, the scene, the side panel or one of the buttons */
+export type HeroPanelPart = 'cover' | 'logo' | 'scene' | 'side' | 'button';
+/** what the side panel beside the text shows: derived from the stored fields, never stored itself (spec 1.214 §5.3) */
+type SideMode = 'none' | 'facts' | 'image';
+const SIDE_MODES: readonly SideMode[] = ['none', 'facts', 'image'];
 type Focus = NonNullable<HeroConfig['focus']>;
 
 /** the band colours shown while a hero stores none: the app's primary and secondary colour */
@@ -32,6 +36,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
  * - **cover**: the image, its height (S/M/L/whole screen) and focus; the gradient colours only while there is no image (only then the
  *   website draws them). Pixel height and extra imgix parameters behind «Für Fortgeschrittene».
  * - **logo**: the image, its size and shape; width, border and corner radius field by field behind «Anpassen».
+ * - **side**: what stands beside the text (website): nothing, a facts list with its heading («Kurzprofil»), or a picture.
  * - **button** (`buttonIndex`): label, link and look; remove.
  * Every choice writes the stored `HeroConfig` fields (`hero-presets.util.ts`), so readers draw as before. Every change sets `config` once.
  */
@@ -39,7 +44,7 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
   selector: 'okr-hero-panel',
   standalone: true,
   imports: [
-    SvgIconPipe, Color, ErrorNote, HeroZoomPanel, ImagesConfiguration, NumberInput, TextInput,
+    SvgIconPipe, Color, ErrorNote, FactsEditor, HeroZoomPanel, ImagesConfiguration, NumberInput, TextInput,
     IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton,
   ],
   styles: [`
@@ -215,6 +220,39 @@ function themeColor(name: 'primary' | 'secondary', fallback: string): string {
         }
       }
 
+      @case ('side') {
+        <ion-card>
+          <ion-card-content>
+            <span class="field-label first">{{ t.hero_side_label() }}</span>
+            <div class="choices" role="radiogroup" [attr.aria-label]="t.hero_side_label()">
+              @for (m of sideModes; track m) {
+                <button type="button" class="choice" role="radio" [class.current]="m === sideMode()" [attr.aria-checked]="m === sideMode()" [disabled]="readOnly()" (click)="setSideMode(m)">{{ sideLabels()[m] }}</button>
+              }
+            </div>
+            <ion-note class="note">{{ t.hero_side_helper() }}</ion-note>
+          </ion-card-content>
+        </ion-card>
+        @if (sideMode() === 'facts') {
+          <ion-card>
+            <ion-card-content>
+              <okr-text-input [i18n]="factsLabelI18n()" [value]="factsLabel()" (valueChange)="setFactsLabel($event)"
+                [maxLength]="factsLabelLength" [readOnly]="readOnly()" [showHelper]="true" />
+              <okr-error-note [errors]="errorsFor('factsLabel')" />
+              <okr-facts-editor [facts]="facts()" (factsChange)="setFacts($event)" [readOnly]="readOnly()" [i18n]="t" [errors]="errors()" />
+            </ion-card-content>
+          </ion-card>
+        }
+        @if (sideMode() === 'image') {
+          <ion-card>
+            <ion-card-content>
+              <okr-images-config [audience]="audience()" [images]="sideImages()" (imagesChange)="setSideImage($event)" [multiple]="false" [embedded]="true"
+                [emptyText]="t.hero_sideImage_empty()" [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="readOnly()" [i18n]="t" />
+              <okr-error-note [errors]="sideImageErrors()" />
+            </ion-card-content>
+          </ion-card>
+        }
+      }
+
       @case ('button') {
         @if (cta(); as cta) {
           <ion-card>
@@ -328,6 +366,28 @@ export class HeroPanel {
     return { background: t.hero_scene_color_background(), text: t.hero_scene_color_text(), accent: t.hero_scene_color_accent(), accentText: t.hero_scene_color_accentText() };
   });
 
+  // side panel: facts win when both are stored; with neither, the choice made stays shown
+  protected readonly sideModes = SIDE_MODES;
+  /** kept in step with the cap the Vest suite enforces on the facts heading */
+  protected readonly factsLabelLength = HERO_FACTS_LABEL_LENGTH;
+  protected readonly facts = computed<SectionFact[]>(() => this.config().facts ?? []);
+  protected readonly factsLabel = computed(() => this.config().factsLabel ?? '');
+  protected readonly sideImages = computed(() => heroSlotImages(this.config().sideImage));
+  protected readonly sideImageErrors = computed(() => slotErrors(this.errors(), 'sideImage'));
+  private readonly chosenSide = signal<SideMode>('none');
+  protected readonly sideMode = computed<SideMode>(() => {
+    if (this.facts().length > 0) return 'facts';
+    if (this.sideImages().length > 0) return 'image';
+    return this.chosenSide();
+  });
+  protected readonly sideLabels = computed<Record<SideMode, string>>(() => {
+    const t = this.i18n();
+    return { none: t.hero_side_none(), facts: t.hero_side_facts(), image: t.hero_side_image() };
+  });
+  protected readonly factsLabelI18n = computed<TextInputI18n>(() => ({
+    name: 'factsLabel', label: this.i18n().hero_factsLabel_label(), placeholder: this.i18n().hero_factsLabel_placeholder(), helper: this.i18n().hero_factsLabel_helper(),
+  }));
+
   // button
   protected readonly cta = computed<SectionCta | undefined>(() => heroCtasOf(this.config())[this.buttonIndex()]);
 
@@ -432,6 +492,35 @@ export class HeroPanel {
 
   protected removeScene(): void {
     this.emit(withHeroScene(this.config(), undefined));
+  }
+
+  /** the side panel shows one thing: choosing one clears the other */
+  protected setSideMode(mode: SideMode): void {
+    if (this.readOnly() || mode === this.sideMode()) return;
+    this.chosenSide.set(mode);
+    const next = { ...this.config() };
+    if (mode !== 'facts') { delete next.facts; delete next.factsLabel; delete next.factsLabelI18n; }
+    if (mode !== 'image') delete next.sideImage;
+    // nothing removed (a choice made before anything is stored): no change, no undo step
+    if (Object.keys(next).length !== Object.keys(this.config()).length) this.emit(next);
+  }
+
+  /** an emptied list is removed with its heading, so the stored section holds no empty `facts` and no orphan label */
+  protected setFacts(facts: SectionFact[]): void {
+    this.emit(withHeroFacts(this.config(), facts));
+  }
+
+  protected setFactsLabel(value: string): void {
+    if (value === this.factsLabel()) return;
+    const { factsLabel: _removed, ...rest } = this.config();   // eslint-disable-line @typescript-eslint/no-unused-vars
+    this.emit(value ? { ...rest, factsLabel: value } : rest);
+  }
+
+  /** one picture at most; removing it removes the key (an empty image would fail its own validation) */
+  protected setSideImage(images: ImageConfig[]): void {
+    const { sideImage: _removed, ...rest } = this.config();   // eslint-disable-line @typescript-eslint/no-unused-vars
+    const image = images[images.length - 1];
+    this.emit(image ? { ...rest, sideImage: image } : rest);
   }
 
   protected setCta(patch: Partial<SectionCta>): void {

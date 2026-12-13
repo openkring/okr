@@ -994,13 +994,16 @@
         "scene": "Scene"
       },
       "canvas": {
-        "hint": "Type the title, subtitle and intro straight into the text box. Click the image, the logo or a button to see its settings on the right.",
+        "hint": "Type the title, subtitle and intro straight into the text box. Click the image, the logo, the side panel or a button to see its settings on the right.",
         "cover": "Select the cover image",
         "logo": "Select the logo",
         "addLogo": "Logo",
         "buttonPlaceholder": "Label missing",
         "scene": "Select scene",
-        "addScene": "Scene"
+        "addScene": "Scene",
+        "addCover": "Cover image",
+        "side": "Select side panel",
+        "addSide": "Side panel"
       },
       "cover": {
         "noImage": "No cover image"

@@ -994,13 +994,16 @@
         "scene": "Escena"
       },
       "canvas": {
-        "hint": "Escribe el título, el subtítulo y la introducción directamente en el cuadro de texto. Un clic en la imagen, el logo o un botón muestra sus ajustes a la derecha.",
+        "hint": "Escribe el título, el subtítulo y la introducción directamente en el cuadro de texto. Un clic en la imagen, el logo, el panel lateral o un botón muestra sus ajustes a la derecha.",
         "cover": "Seleccionar la imagen de portada",
         "logo": "Seleccionar el logo",
         "addLogo": "Logo",
         "buttonPlaceholder": "Falta el texto",
         "scene": "Seleccionar escena",
-        "addScene": "Escena"
+        "addScene": "Escena",
+        "addCover": "Imagen de portada",
+        "side": "Elegir el panel lateral",
+        "addSide": "Panel lateral"
       },
       "cover": {
         "noImage": "Sin imagen de portada"
