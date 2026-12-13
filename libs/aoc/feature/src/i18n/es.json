@@ -332,6 +332,10 @@
         "label": "Ajustes de las apps (operador)",
         "effect": "Muestra los ajustes de cada app y cambia los datos de la plataforma."
       },
+      "operatorWebsites": {
+        "label": "Sitios web de los inquilinos (operador)",
+        "effect": "Muestra cada sitio web con su estado, comprueba sus enlaces y añade sitios nuevos."
+      },
       "aliasSpaces": {
         "label": "Espacios de alias",
         "effect": "Define bajo qué direcciones se pueden abrir tus enlaces cortos."

@@ -42,7 +42,10 @@
     "nameRequired": "Introduce un nombre.",
     "domainInvalid": "Introduce un dominio válido, p. ej. www.ejemplo.ch.",
     "languagesRequired": "Elige al menos un idioma.",
-    "languagesRemoved": "Los idiomas solo se pueden añadir, no quitar."
+    "languagesRemoved": "Los idiomas solo se pueden añadir, no quitar.",
+    "languagesDe": "El alemán debe estar entre los idiomas.",
+    "nameTooLong": "El nombre es demasiado largo.",
+    "taglineTooLong": "El subtítulo es demasiado largo."
   },
   "sitemap": {
     "title": "Mapa del sitio",
@@ -296,7 +299,8 @@
       "languagesHelper": "Puedes añadir idiomas, pero no quitarlos, porque las páginas existentes pueden usarlos ya.",
       "tagline": "Eslogan",
       "saved": "El sitio web se ha guardado.",
-      "failed": "No se pudo guardar el sitio web."
+      "failed": "No se pudo guardar el sitio web.",
+      "taglineLanguage": "Subtítulo ({language})"
     },
     "archive": {
       "confirm": "¿Quieres archivar este sitio web? Sigue en línea, pero muestra un aviso de que ya no se actualiza.",
@@ -304,6 +308,17 @@
       "done": "El sitio web está archivado.",
       "doneRestore": "El sitio web está restaurado.",
       "failed": "No se pudo archivar o restaurar el sitio web."
+    },
+    "save": "Guardar",
+    "discard": "Descartar",
+    "ok": "OK",
+    "cancel": "Cancelar",
+    "language": {
+      "de": "Alemán",
+      "en": "Inglés",
+      "fr": "Francés",
+      "es": "Español",
+      "it": "Italiano"
     }
   }
 }

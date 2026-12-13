@@ -332,6 +332,10 @@
         "label": "Einstellungen der Apps (Betreiber)",
         "effect": "Zeigt die Einstellungen jeder App und ändert die Angaben zur Plattform."
       },
+      "operatorWebsites": {
+        "label": "Websites der Mandanten (Betreiber)",
+        "effect": "Zeigt jede Website mit ihrem Stand, prüft ihre Links und legt neue Websites an."
+      },
       "aliasSpaces": {
         "label": "Alias-Bereiche",
         "effect": "Legt fest, unter welchen Adressen deine Kurzlinks erreichbar sind."

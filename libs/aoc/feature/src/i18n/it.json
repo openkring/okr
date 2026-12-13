@@ -332,6 +332,10 @@
         "label": "Impostazioni delle app (gestore)",
         "effect": "Mostra le impostazioni di ogni app e modifica i dati della piattaforma."
       },
+      "operatorWebsites": {
+        "label": "Siti web dei tenant (gestore)",
+        "effect": "Mostra ogni sito web con il suo stato, controlla i suoi link e aggiunge nuovi siti."
+      },
       "aliasSpaces": {
         "label": "Spazi alias",
         "effect": "Definisce a quali indirizzi sono raggiungibili i tuoi link brevi."

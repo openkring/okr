@@ -29,6 +29,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   features: '/tenant/features',
   settings: '/tenant/settings',
   operatorSettings: '/operator/settings',
+  operatorWebsites: '/operator/websites',
   workflow: '/workflow/all/workflow-context',
 };
 const EXPECTED_OPERATIONS: Record<string, string> = {
@@ -91,7 +92,7 @@ describe('visibleAocCards', () => {
     expect(ids('ops', ctx('scs'))).not.toContain('uhuModeration');
     expect(ids('access', ctx('scs'))).not.toContain('allocation');
     expect(ids('config', ctx('scs'))).toEqual(['features', 'settings', 'aliasSpaces', 'workflow']);
-    expect(ids('config', ctx('bka'))).toEqual(['features', 'settings', 'aliasSpaces', 'operatorSettings', 'workflow']);
+    expect(ids('config', ctx('bka'))).toEqual(['features', 'settings', 'aliasSpaces', 'operatorSettings', 'operatorWebsites', 'workflow']);
     expect(ids('ops', ctx('bka'))).toEqual(['status', 'activity', 'aliases', 'emailEvents', 'chatMaintenance', 'uhuModeration', 'packageScan', 'reload', 'upgrade']);
     expect(ids('access', ctx('bka'))).toEqual(['users', 'sessions', 'register', 'privacyAudit', 'privacy', 'iban', 'allocation']);
     expect(ids('data', ctx('scs'))).toEqual(['validate', 'reindex']);

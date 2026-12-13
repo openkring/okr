@@ -99,7 +99,11 @@ async function buildRow(deps: ReviewDeps, site: WebsiteModel): Promise<WebsiteRe
       pages = ALL_UNKNOWN(); // one broken site must not fail the list for every tenant
     }
   }
-  const row: WebsiteReviewRow = { siteId: site.okey, name: site.name ?? '', tenantId, url, isArchived, pages, cookieBannerEnabled };
+  const row: WebsiteReviewRow = {
+    siteId: site.okey, name: site.name ?? '', tenantId, url, isArchived, pages, cookieBannerEnabled,
+    languages: site.languages ?? [], tagline: site.tagline ?? '',
+  };
+  if (site.taglineI18n) row.taglineI18n = { ...site.taglineI18n } as Record<string, string>;
   if (site.lastPublishedAt) row.lastPublishedAt = site.lastPublishedAt;
   if (site.lastPublishedBy) row.lastPublishedBy = site.lastPublishedBy;
   if (site.draftChangedAt) row.draftChangedAt = site.draftChangedAt;

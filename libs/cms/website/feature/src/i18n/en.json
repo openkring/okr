@@ -42,7 +42,10 @@
     "nameRequired": "Please enter a name.",
     "domainInvalid": "Please enter a valid domain, e.g. www.example.com.",
     "languagesRequired": "Please choose at least one language.",
-    "languagesRemoved": "Languages can only be added, not removed."
+    "languagesRemoved": "Languages can only be added, not removed.",
+    "languagesDe": "German must be one of the languages.",
+    "nameTooLong": "The name is too long.",
+    "taglineTooLong": "The tagline is too long."
   },
   "sitemap": {
     "title": "Sitemap",
@@ -296,7 +299,8 @@
       "languagesHelper": "You can add languages but not remove them, because existing pages may already use them.",
       "tagline": "Tagline",
       "saved": "The website has been saved.",
-      "failed": "The website could not be saved."
+      "failed": "The website could not be saved.",
+      "taglineLanguage": "Tagline ({language})"
     },
     "archive": {
       "confirm": "Do you want to archive this website? It stays online but shows a notice that it is no longer updated.",
@@ -304,6 +308,17 @@
       "done": "The website has been archived.",
       "doneRestore": "The website has been restored.",
       "failed": "The website could not be archived or restored."
+    },
+    "save": "Save",
+    "discard": "Discard",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "language": {
+      "de": "German",
+      "en": "English",
+      "fr": "French",
+      "es": "Spanish",
+      "it": "Italian"
     }
   }
 }

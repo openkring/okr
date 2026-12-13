@@ -137,8 +137,11 @@ describe('WebsiteService', () => {
   });
 
   it('operator callables go to europe-west6 with their payloads', async () => {
+    const rows = [{ siteId: 'scs' }];
+    callable.mockResolvedValueOnce({ data: { rows } });
+    // listWebsiteReview answers { rows }; the service unwraps it
+    expect(await service.listReview()).toBe(rows);
     callable.mockResolvedValue({ data: 'ok' });
-    expect(await service.listReview()).toBe('ok');
     expect(httpsCallable).toHaveBeenCalledWith(expect.anything(), 'listWebsiteReview', expect.anything());
     await service.checkLinks('scs');
     expect(callable).toHaveBeenLastCalledWith({ siteId: 'scs' });

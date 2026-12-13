@@ -308,6 +308,8 @@ export const AOC_HUB_I18N_KEYS = {
   card_settings_effect: PFX + 'hub.card.settings.effect',
   card_operatorSettings_label: PFX + 'hub.card.operatorSettings.label',
   card_operatorSettings_effect: PFX + 'hub.card.operatorSettings.effect',
+  card_operatorWebsites_label: PFX + 'hub.card.operatorWebsites.label',
+  card_operatorWebsites_effect: PFX + 'hub.card.operatorWebsites.effect',
   card_aliasSpaces_label: PFX + 'hub.card.aliasSpaces.label',
   card_aliasSpaces_effect: PFX + 'hub.card.aliasSpaces.effect',
   card_aliases_label: PFX + 'hub.card.aliases.label',

@@ -300,6 +300,19 @@ export const WEBSITE_REVIEW_I18N_KEYS = {
   validation_domainInvalid:         PFX + 'validation.domainInvalid',
   validation_languagesRequired:     PFX + 'validation.languagesRequired',
   validation_languagesRemoved:      PFX + 'validation.languagesRemoved',
+  validation_languagesDe:           PFX + 'validation.languagesDe',
+  validation_nameTooLong:           PFX + 'validation.nameTooLong',
+  validation_taglineTooLong:        PFX + 'validation.taglineTooLong',
+  edit_tagline_language:            PFX + 'review.edit.taglineLanguage',
+  review_save:                      PFX + 'review.save',
+  review_discard:                   PFX + 'review.discard',
+  review_ok:                        PFX + 'review.ok',
+  review_cancel:                    PFX + 'review.cancel',
+  review_language_de:               PFX + 'review.language.de',
+  review_language_en:               PFX + 'review.language.en',
+  review_language_fr:               PFX + 'review.language.fr',
+  review_language_es:               PFX + 'review.language.es',
+  review_language_it:               PFX + 'review.language.it',
 } satisfies Record<string, string>;
 
 export type WebsiteReviewI18n = { [K in keyof typeof WEBSITE_REVIEW_I18N_KEYS]: Signal<string> };

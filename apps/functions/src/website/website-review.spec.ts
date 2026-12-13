@@ -89,6 +89,21 @@ describe('buildReviewRows', () => {
     expect(row.pages.impressum).toBe('unknown');
   });
 
+  it('carries the fields the operator edit starts from', async () => {
+    const taglineI18n = { en: 'Rowing' };
+    const [row] = await run([site('a', { languages: ['de', 'en'], tagline: 'Rudern', taglineI18n } as Partial<WebsiteModel>)], async () => res(404));
+    expect(row.languages).toEqual(['de', 'en']);
+    expect(row.tagline).toBe('Rudern');
+    expect(row.taglineI18n).toEqual(taglineI18n);
+  });
+
+  it('defaults missing languages and tagline on a legacy doc', async () => {
+    const [row] = await run([site('a')], async () => res(404));
+    expect(row.languages).toEqual([]);
+    expect(row.tagline).toBe('');
+    expect(row.taglineI18n).toBeUndefined();
+  });
+
   it('sorts rows by name', async () => {
     const rows = await run([site('z', { name: 'Zeta' }), site('a', { name: 'Alpha' })], async () => res(404));
     expect(rows.map((r) => r.name)).toEqual(['Alpha', 'Zeta']);

@@ -13,6 +13,10 @@ export interface WebsiteReviewRow {
   /** url, null = missing, 'unknown' = probe failed */
   pages: Record<ReviewPageKind, string | null | 'unknown'>;
   cookieBannerEnabled: boolean;
+  /** the stored values the operator's edit modal starts from (the app cannot read another tenant's doc) */
+  languages?: string[];
+  tagline?: string;
+  taglineI18n?: Record<string, string>;
 }
 
 export interface BrokenLink {

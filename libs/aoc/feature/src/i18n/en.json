@@ -332,6 +332,10 @@
         "label": "Settings of the apps (operator)",
         "effect": "Shows the settings of every app and changes the platform details."
       },
+      "operatorWebsites": {
+        "label": "Tenant websites (operator)",
+        "effect": "Shows every website with its state, checks its links and adds new websites."
+      },
       "aliasSpaces": {
         "label": "Alias spaces",
         "effect": "Defines the addresses under which your short links can be reached."

@@ -111,9 +111,9 @@ export class WebsiteService {
 
   /** Operator only (callable `listWebsiteReview`): every website with its probes. Takes a second or two. */
   public async listReview(): Promise<WebsiteReviewRow[]> {
-    const fn = httpsCallable<void, WebsiteReviewRow[]>(
+    const fn = httpsCallable<void, { rows: WebsiteReviewRow[] }>(
       getFunctions(activeFirebaseApp(), 'europe-west6'), 'listWebsiteReview', { timeout: 130_000 });
-    return (await fn()).data;
+    return (await fn()).data.rows ?? [];
   }
 
   /** Operator only (callable `checkWebsiteLinks`): crawl one published site and return its broken links. */

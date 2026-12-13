@@ -95,6 +95,8 @@ export const AOC_AREAS: readonly AocCard[] = [
   card('settings', 'config', 'operation', { route: '/tenant/settings' }, 'aoc'),
   card('aliasSpaces', 'config', 'operation', { route: '/alias/spaces' }, 'alias'),
   card('operatorSettings', 'config', 'operation', { route: '/operator/settings' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
+  // spec 1.223: every tenant website with its state, operator only
+  card('operatorWebsites', 'config', 'operation', { route: '/operator/websites' }, 'aoc', { tenants: [OPERATOR_TENANT_ID] }),
   card('workflow', 'config', 'operation', { route: '/workflow/all/workflow-context' }, 'aoc'),
   card('validate', 'data', 'check', { operation: 'validate' }, 'aoc'),
   card('reindex', 'data', 'check', { operation: 'reindex' }, 'aoc'),

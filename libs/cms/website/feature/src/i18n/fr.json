@@ -42,7 +42,10 @@
     "nameRequired": "Saisis un nom.",
     "domainInvalid": "Saisis un domaine valide, p. ex. www.exemple.ch.",
     "languagesRequired": "Choisis au moins une langue.",
-    "languagesRemoved": "Les langues peuvent seulement être ajoutées, pas retirées."
+    "languagesRemoved": "Les langues peuvent seulement être ajoutées, pas retirées.",
+    "languagesDe": "L'allemand doit faire partie des langues.",
+    "nameTooLong": "Le nom est trop long.",
+    "taglineTooLong": "Le sous-titre est trop long."
   },
   "sitemap": {
     "title": "Plan du site",
@@ -296,7 +299,8 @@
       "languagesHelper": "Tu peux ajouter des langues, mais pas en retirer, car des pages existantes peuvent déjà les utiliser.",
       "tagline": "Slogan",
       "saved": "Le site web a été enregistré.",
-      "failed": "Le site web n'a pas pu être enregistré."
+      "failed": "Le site web n'a pas pu être enregistré.",
+      "taglineLanguage": "Sous-titre ({language})"
     },
     "archive": {
       "confirm": "Veux-tu archiver ce site web ? Il reste en ligne, mais affiche un avis indiquant qu'il n'est plus mis à jour.",
@@ -304,6 +308,17 @@
       "done": "Le site web est archivé.",
       "doneRestore": "Le site web est restauré.",
       "failed": "Le site web n'a pas pu être archivé ou restauré."
+    },
+    "save": "Enregistrer",
+    "discard": "Annuler les modifications",
+    "ok": "OK",
+    "cancel": "Annuler",
+    "language": {
+      "de": "Allemand",
+      "en": "Anglais",
+      "fr": "Français",
+      "es": "Espagnol",
+      "it": "Italien"
     }
   }
 }
