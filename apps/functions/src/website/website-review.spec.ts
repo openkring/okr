@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WebsiteModel } from '@okr/shared-models';
-import { buildReviewRows, type FetchLike } from './website-review';
+import { buildReviewRows, productionReviewDeps, type FetchLike } from './website-review';
 
 function site(okey: string, over: Partial<WebsiteModel> = {}): WebsiteModel {
   return { okey, name: okey, tenants: [okey], isArchived: false, hostingSite: '', domain: '', ...over } as WebsiteModel;
@@ -92,5 +92,11 @@ describe('buildReviewRows', () => {
   it('sorts rows by name', async () => {
     const rows = await run([site('z', { name: 'Zeta' }), site('a', { name: 'Alpha' })], async () => res(404));
     expect(rows.map((r) => r.name)).toEqual(['Alpha', 'Zeta']);
+  });
+
+  it('production deps never carry a fetch (the global one would bypass the address guard)', () => {
+    const deps = productionReviewDeps([], async () => false);
+    expect(deps.fetch).toBeUndefined();
+    expect('fetch' in deps).toBe(false);
   });
 });

@@ -17,7 +17,8 @@ const PROBED_KINDS = ['impressum', 'privacy', 'terms'] as const;
 export interface ReviewDeps {
   sites: WebsiteModel[];
   cookieBanner: (tenantId: string) => Promise<boolean>;
-  fetch: FetchLike;
+  /** Test seam only; leave unset in production so guardedFetch uses its guarded node:http fetch. */
+  fetch?: FetchLike;
   timeoutMs: number;
   /** DNS lookup used by the SSRF guard; injectable for tests. */
   lookup?: (host: string) => Promise<string[]>;
@@ -112,6 +113,11 @@ export async function buildReviewRows(deps: ReviewDeps): Promise<WebsiteReviewRo
   return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The production deps: no `fetch` on purpose, the global one would bypass the address guard. */
+export function productionReviewDeps(sites: WebsiteModel[], cookieBanner: (tenantId: string) => Promise<boolean>): ReviewDeps {
+  return { sites, cookieBanner, timeoutMs: PROBE_TIMEOUT_MS };
+}
+
 export const listWebsiteReview = onCall(
   { region: REGION, enforceAppCheck: true, cors: true, memory: '1GiB', timeoutSeconds: 300 },
   async (request: CallableRequest): Promise<{ rows: WebsiteReviewRow[] }> => {
@@ -129,7 +135,7 @@ export const listWebsiteReview = onCall(
       }
       return cached;
     };
-    const rows = await buildReviewRows({ sites, cookieBanner, fetch: fetch as unknown as FetchLike, timeoutMs: PROBE_TIMEOUT_MS });
+    const rows = await buildReviewRows(productionReviewDeps(sites, cookieBanner));
     logger.info(`${CF_NAME}: ${rows.length} sites`);
     return { rows };
   },

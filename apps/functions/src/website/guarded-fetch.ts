@@ -39,7 +39,7 @@ function ipv4Blocked(ip: string): boolean {
   if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
   const [a, b] = p;
   return (
-    a === 0 || a === 10 || a === 127 ||
+    a === 0 || a === 10 || a === 127 || a >= 224 ||
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
@@ -53,16 +53,28 @@ export function isBlockedAddress(address: string): boolean {
   const kind = isIP(ip);
   if (kind === 4) return ipv4Blocked(ip);
   if (kind !== 6) return true;
-  const mapped = /^(?:0{0,4}:){1,5}ffff:(.+)$/.exec(ip) ?? /^::ffff:(.+)$/.exec(ip);
-  if (mapped) {
-    const tail = mapped[1];
-    if (tail.includes('.')) return ipv4Blocked(tail);
-    const [hi, lo] = tail.split(':').map((h) => parseInt(h, 16));
-    return ipv4Blocked(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  const h = expandIpv6(ip);
+  const embedded = () => ipv4Blocked(`${h[6] >> 8}.${h[6] & 255}.${h[7] >> 8}.${h[7] & 255}`);
+  if (h.slice(0, 5).every((x) => x === 0) && h[5] === 0xffff) return embedded(); // IPv4-mapped
+  if (h.slice(0, 6).every((x) => x === 0)) return h[6] === 0 && h[7] <= 1 ? true : embedded(); // ::, ::1, IPv4-compatible
+  if (h[0] === 0x64 && h[1] === 0xff9b && h.slice(2, 6).every((x) => x === 0)) return true; // NAT64
+  if (h[0] === 0x2002) return true; // 6to4
+  return (h[0] & 0xff00) === 0xff00 || (h[0] & 0xfe00) === 0xfc00 || (h[0] & 0xffc0) === 0xfe80; // multicast, ULA, link-local
+}
+
+/** Eight 16-bit groups of a valid IPv6 literal (dotted IPv4 tail and `::` expanded). */
+function expandIpv6(ip: string): number[] {
+  let text = ip;
+  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (dotted) {
+    const [, a, b, c, d] = dotted.map(Number);
+    text = text.slice(0, dotted.index) + ((a << 8) | b).toString(16) + ':' + ((c << 8) | d).toString(16);
   }
-  if (ip === '::' || ip === '::1') return true;
-  const first = parseInt(ip.split(':')[0] || '0', 16);
-  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
+  const [head, tail] = text.split('::');
+  const headParts = head === '' ? [] : head.split(':');
+  const tailParts = tail === undefined || tail === '' ? [] : tail.split(':');
+  const fill = tail === undefined ? 0 : 8 - headParts.length - tailParts.length;
+  return [...headParts, ...Array<string>(fill).fill('0'), ...tailParts].map((x) => parseInt(x, 16));
 }
 
 /** Same host, case-insensitive, with the apex and its `www.` twin counted as one (both directions). */
@@ -140,7 +152,7 @@ async function assertAllowed(url: URL, lookup: (host: string) => Promise<string[
   if (addresses.length === 0 || addresses.some(isBlockedAddress)) throw new Error('blocked-target');
 }
 
-/** Fetches `url` (HEAD or GET) and returns the status of the final response. Throws Error('blocked-target') on refusal. */
+/** Never pass the global `fetch` as `fetchImpl` (it bypasses the address guard); omit it so `nodeFetch` runs. Fetches `url` (HEAD or GET) and returns the status of the final response. Throws Error('blocked-target') on refusal. */
 export async function guardedFetch(
   url: string,
   init: { method: 'HEAD' | 'GET'; timeoutMs: number },
