@@ -44,6 +44,7 @@ export class ModelSelectService implements ModelSelector {
         excludeKeys: options.excludeKeys ?? [],
         groupKey: options.groupKey ?? '',
         showGroupSelect: options.showGroupSelect,
+        lettersOnly: options.lettersOnly ?? false,
         multiple,
       },
     });

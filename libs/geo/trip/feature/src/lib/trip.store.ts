@@ -269,8 +269,9 @@ export const TripStore = signalStore(
     },
 
     async selectPersonAvatar(): Promise<AvatarInfo | undefined> {
-      // logbuch: crew is normally current members, so offer those first (two-level lookup)
-      return await store.modelSelectService.selectPersonAvatar(undefined, undefined, true, true);
+      // logbuch: crew is normally current members, so offer those first (two-level lookup);
+      // names only: digits/emoji on the kiosk keyboard can only be typos
+      return await store.modelSelectService.selectPersonAvatar(undefined, undefined, true, true, { lettersOnly: true });
     },
 
     async selectResourceAvatar(excludeTripKey = ''): Promise<AvatarInfo | undefined> {

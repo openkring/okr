@@ -21,6 +21,8 @@ export type PersonSelectOptions = {
    * group, hidden for a plain single-select (the picker looks as before).
    */
   showGroupSelect?: boolean;
+  /** The search accepts letters and spaces only (the kiosk crew picker: no digits, no emoji). */
+  lettersOnly?: boolean;
 };
 
 /** What the location picker hands back (mirrors `LocationSelectResult` in `@okr/shared-feature`). */

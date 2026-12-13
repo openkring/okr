@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, input, viewChild } from '@angular/core';
 import { IonSearchbar } from '@ionic/angular';
 
-import { coerceBoolean } from '@okr/shared-util-core';
+import { coerceBoolean, toLettersOnly } from '@okr/shared-util-core';
 
 
 @Component({
@@ -18,9 +18,15 @@ import { coerceBoolean } from '@okr/shared-util-core';
   `],
   template: `
       <ion-searchbar  #bksearch
-        type="search" 
+        type="search"
         inputmode="search"
+        enterkeyhint="search"
+        autocorrect="off"
+        autocomplete="off"
+        autocapitalize="words"
+        [spellcheck]="false"
         show-clear-button="always"
+        (beforeinput)="onBeforeInput($event)"
         [disabled]="isDisabled()"
         [debounce]="debounce()"
         [placeholder]="placeholder()"
@@ -34,6 +40,12 @@ export class Searchbar implements OnInit {
   public placeholder = input('');
   public disabled = input(false);
   public debounce = input(500);
+  /**
+   * true: only letters and spaces can be typed (a name search, e.g. the kiosk crew picker).
+   * A web page cannot pick the iPad's keyboard layout, so the other keys stay visible — they just
+   * do nothing. The Header strips anything that slips through (paste, dictation).
+   */
+  public lettersOnly = input(false);
 
   // coerced boolean inputs
   protected isDisabled = computed(() => coerceBoolean(this.disabled()));
@@ -48,6 +60,12 @@ export class Searchbar implements OnInit {
    * sets focus into the search input field
    * see https://stackoverflow.com/questions/45786205/how-to-focus-ion-searchbar-on-button-click#45786266
    */
+  protected onBeforeInput(event: Event): void {
+    if (!coerceBoolean(this.lettersOnly())) return;
+    const data = (event as InputEvent).data;
+    if (data && toLettersOnly(data) !== data) event.preventDefault();
+  }
+
   ngOnInit() {
     setTimeout(() => {
       if (this.okrSearch()) this.okrSearch()?.setFocus();

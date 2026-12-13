@@ -3,7 +3,7 @@ import { IonButton, IonButtons, IonHeader, IonIcon, IonMenuButton, IonTitle, Ion
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { AppNavigationService, dismissOverlay } from '@okr/shared-util-angular';
-import { coerceBoolean } from '@okr/shared-util-core';
+import { coerceBoolean, toLettersOnly } from '@okr/shared-util-core';
 
 import { Searchbar } from './searchbar';
 import { TranslatePipe } from '@okr/shared-i18n';
@@ -62,7 +62,7 @@ export interface HeaderI18n {
       </ion-toolbar>
       @if(isSearchablePage()) {
         <ion-toolbar color="light">
-          <okr-searchbar (ionInput)="onSearchTermChange($event)" placeholder="{{ i18n().placeholder ?? ('@search.placeholder' | translate | async) }}" />
+          <okr-searchbar [lettersOnly]="lettersOnly()" (ionInput)="onSearchTermChange($event)" placeholder="{{ i18n().placeholder ?? ('@search.placeholder' | translate | async) }}" />
         </ion-toolbar>
       }
     </ion-header>
@@ -92,6 +92,8 @@ export class Header {
   public isModal = input(false);
   public isRoot = input(false);
   public isSearchable = input(false);
+  /** searchable only: the search accepts letters and spaces only (see Searchbar.lettersOnly) */
+  public lettersOnly = input(false);
   public showCloseButton = input(true);
   public actionIcon = input('');        // '' hides the action button
   public actionTitle = input('');       // tooltip of the action button
@@ -127,6 +129,13 @@ export class Header {
   }
 
   protected onSearchTermChange($event: Event): void {
-    this.searchTerm.set(($event.target as HTMLInputElement).value);
+    const target = $event.target as HTMLInputElement;
+    let value = target.value ?? '';
+    if (this.lettersOnly()) {
+      const cleaned = toLettersOnly(value);
+      if (cleaned !== value) target.value = cleaned;
+      value = cleaned;
+    }
+    this.searchTerm.set(value);
   }
 }

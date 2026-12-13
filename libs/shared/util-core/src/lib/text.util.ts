@@ -25,3 +25,11 @@ export function shortenText(text: string, numberOfWords: number, isHtml = false)
   const words = plain.split(/\s+/).filter(Boolean);
   return words.slice(0, numberOfWords).join(' ') + (words.length > numberOfWords ? '…' : '');
 }
+
+/**
+ * Keeps only letters (any script, so ä/ö/ü/é too) and spaces — the input filter of a name
+ * search on the kiosk, where digits, punctuation and emoji can only be typos.
+ */
+export function toLettersOnly(value: string): string {
+  return (value ?? '').replace(/[^\p{L} ]/gu, '');
+}
