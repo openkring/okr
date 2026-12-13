@@ -70,6 +70,9 @@ function boardScore(marbles: Marble[], seat: Seat): number {
   return score;
 }
 
+/** Pause before each computer action, so the table stays readable. */
+export const KRINGDOG_COMPUTER_DELAY_MS = 700;
+
 /** Card the seat gives its partner: an Ace/King/Joker when the partner has no marble out, else the least useful card. */
 export function chooseExchange(s: KringDogState, seat: Seat): number {
   const hand = viewFor(s, seat).hands[seat];

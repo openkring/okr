@@ -2,6 +2,8 @@ import { Component, computed, input } from '@angular/core';
 
 import { Card, Suit } from '@okr/games-kringdog-util';
 
+import { KRINGDOG_SEAT_CSS } from './kringdog-palette';
+
 const SUIT_MARK: Record<Exclude<Suit, null>, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
 
 /**
@@ -22,7 +24,7 @@ const SUIT_MARK: Record<Exclude<Suit, null>, string> = { S: '♠', H: '♥', D: 
         <g transform="translate(30 45)">
           <circle r="15" class="kc-mark-ring" />
           @for (m of markMarbles; track m.seat) {
-            <circle r="4.5" [attr.cx]="m.x" [attr.cy]="m.y" [class]="'kc-mark-marble kc-seat-' + m.seat" />
+            <circle r="4.5" [attr.cx]="m.x" [attr.cy]="m.y" [class]="'kc-mark-marble kd-fill-' + m.seat" />
           }
         </g>
       } @else {
@@ -32,7 +34,7 @@ const SUIT_MARK: Record<Exclude<Suit, null>, string> = { S: '♠', H: '♥', D: 
       }
     </svg>
   `,
-  styles: [`
+  styles: [KRINGDOG_SEAT_CSS, `
     :host { display: block; width: 100%; line-height: 0; }
     .kc { display: block; width: 100%; height: auto; }
     .kc-face { fill: #fffdf6; stroke: #888; stroke-width: 1; }
@@ -44,10 +46,6 @@ const SUIT_MARK: Record<Exclude<Suit, null>, string> = { S: '♠', H: '♥', D: 
     .kc-joker-ink { fill: #7a4fb0; }
     .kc-mark-ring { fill: none; stroke: #7a4fb0; stroke-width: 2.5; }
     .kc-mark-marble { stroke: #fff; stroke-width: 1; }
-    .kc-seat-0 { fill: var(--kd-seat-0, #2f6fd6); }
-    .kc-seat-1 { fill: var(--kd-seat-1, #d64545); }
-    .kc-seat-2 { fill: var(--kd-seat-2, #2e9e5b); }
-    .kc-seat-3 { fill: var(--kd-seat-3, #e0a020); }
     .kc-selected .kc-face { stroke: var(--ion-color-primary, #3880ff); stroke-width: 3; }
     .kc-disabled { opacity: 0.5; }
   `],
@@ -56,6 +54,8 @@ export class KringDogCard {
   public readonly card = input.required<Card>();
   public readonly disabled = input(false);
   public readonly selected = input(false);
+  /** aria label of a Joker (i18n) */
+  public readonly jokerLabel = input('Joker');
 
   /** the four marbles of the Joker mark, on the ring at 45°, 135°, 225° and 315° */
   protected readonly markMarbles = [0, 1, 2, 3].map(seat => {
@@ -66,5 +66,5 @@ export class KringDogCard {
   protected readonly isJoker = computed(() => this.card().rank === 'JOKER');
   protected readonly isRed = computed(() => this.card().suit === 'H' || this.card().suit === 'D');
   protected readonly pip = computed(() => { const s = this.card().suit; return s ? SUIT_MARK[s] : ''; });
-  protected readonly label = computed(() => (this.isJoker() ? 'Joker' : `${this.card().rank} ${this.pip()}`));
+  protected readonly label = computed(() => (this.isJoker() ? this.jokerLabel() : `${this.card().rank} ${this.pip()}`));
 }

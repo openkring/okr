@@ -1,0 +1,18 @@
+{
+  "name": "@okr/games-kringdog-feature",
+  "version": "0.0.1",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "sideEffects": false,
+  "private": true,
+  "dependencies": {
+    "tslib": "^2.8.1",
+    "@okr/games-kringdog-util": "*",
+    "@okr/games-kringdog-ui": "*",
+    "@okr/shared-i18n": "*",
+    "@okr/shared-ui": "*",
+    "@okr/shared-util-core": "*",
+    "@okr/shared-feature": "*",
+    "@okr/shared-util-angular": "*"
+  }
+}

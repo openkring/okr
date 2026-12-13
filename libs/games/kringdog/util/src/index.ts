@@ -6,3 +6,4 @@ export * from './lib/kringdog.ai';
 export * from './lib/kringdog.guards';
 export * from './lib/kringdog.storage';
 export * from './lib/kringdog-i18n';
+export * from './lib/kringdog.pick';

@@ -1,0 +1,101 @@
+{
+  "title": "KringDog",
+  "setup": {
+    "title": "Nouvelle partie",
+    "mode_solo": "Toi et ton partenaire contre deux adversaires. L’ordinateur joue les trois autres.",
+    "mode_with": "Avec un partenaire",
+    "mode_against": "L’un contre l’autre",
+    "mode_four": "À quatre",
+    "invite": "Inviter",
+    "start": "Commencer"
+  },
+  "play": {
+    "your_turn": "À toi. Choisis une carte.",
+    "give_partner_card": "Donne une carte à ton partenaire",
+    "discard": "Défausser les cartes",
+    "last_card": "Dernière carte jouée",
+    "computer_n": "Ordinateur {n}",
+    "you": "Toi",
+    "partner": "Partenaire",
+    "team_won": "Ton équipe a gagné",
+    "team_lost": "Les adversaires ont gagné",
+    "turn_of": "C’est au tour de {name}",
+    "no_move": "Aucune de tes cartes ne permet de jouer. Défausse-les, tu passes cette manche.",
+    "wait_exchange": "Attends que chacun ait donné une carte",
+    "choose_marble": "Touche une bille",
+    "play_again": "Rejouer",
+    "new_game": "Nouvelle partie",
+    "new_game_confirm": "Veux-tu vraiment arrêter la partie en cours ?",
+    "rules_button": "Règles du jeu",
+    "seat_n": "Joueur {n}",
+    "card_joker": "Joker"
+  },
+  "choose": {
+    "one": "1 en avant",
+    "eleven": "11 en avant",
+    "out": "Sortir",
+    "forward": "4 en avant",
+    "back": "4 en arrière",
+    "joker_as": "Quelle carte doit remplacer le Joker ?",
+    "seven_left": "7 : encore {n} pas",
+    "undo": "Retour",
+    "how": "Comment veux-tu avancer ?",
+    "into_home": "dans l’arrivée",
+    "along_ring": "sur le cercle",
+    "swap": "Échanger"
+  },
+  "live": {
+    "waiting": "En attente de {name}…",
+    "declined": "{name} a refusé.",
+    "away": "{name} est absent. La partie attend un moment.",
+    "computer_plays": "L’ordinateur joue maintenant pour {name}.",
+    "aborted": "La partie est arrêtée. L’hôte n’est plus là."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": {
+      "title": "But",
+      "body": "Vous jouez à deux contre deux. Ton partenaire est assis en face de toi. Ensemble, amenez les huit billes de vos deux couleurs à l’arrivée avant les adversaires."
+    },
+    "board": {
+      "title": "Plateau",
+      "body": "Le cercle compte 64 trous, 16 par couleur. Chaque couleur a un trou de départ sur le cercle, une niche avec quatre billes en attente et une arrivée de quatre trous juste avant son trou de départ. On avance dans le sens des aiguilles d’une montre."
+    },
+    "deal": {
+      "title": "Distribuer et échanger",
+      "body": "Chaque manche distribue 6 cartes, puis 5, 4, 3 et 2, puis de nouveau 6. Avant chaque manche, tu donnes une carte à ton partenaire avant de voir la sienne. À ton tour, tu joues exactement une carte et tu avances. Si aucune carte ne te permet de jouer, tu les défausses toutes et tu passes jusqu’à la fin de la manche."
+    },
+    "cards": {
+      "title": "Les cartes",
+      "body": "Seule la valeur compte, pas la couleur. Si une de tes cartes permet de jouer, tu dois en jouer une.",
+      "ace": "1 ou 11 en avant, ou une bille de la niche au trou de départ",
+      "king": "13 en avant, ou une bille de la niche au trou de départ",
+      "queen": "12 en avant",
+      "jack": "Échange une de tes billes sur le cercle avec une autre bille sur le cercle",
+      "four": "4 en avant ou 4 en arrière",
+      "seven": "7 en avant, répartis librement sur tes billes. Les sept pas doivent tous être utilisés.",
+      "number": "Autant de trous en avant que la carte l’indique",
+      "joker": "Remplace n’importe quelle autre carte, avec toutes ses règles"
+    },
+    "blocking": {
+      "title": "Bloquer",
+      "body": "Une bille qui vient de sortir de la niche bloque son trou de départ : aucune bille ne peut la dépasser ni s’y poser, et le valet ne peut pas l’échanger. Dès qu’elle avance, elle ne bloque plus. Tant qu’elle y reste, aucune autre bille de cette couleur ne peut sortir."
+    },
+    "sending": {
+      "title": "Renvoyer à la niche",
+      "body": "Si tu t’arrêtes exactement sur une bille, elle retourne à sa niche, même la tienne ou celle de ton partenaire. Avec le 7, toutes les billes que tu dépasses retournent à la niche. Le valet ne renvoie personne."
+    },
+    "home": {
+      "title": "Entrer à l’arrivée",
+      "body": "Une bille n’entre à l’arrivée qu’après avoir quitté son trou de départ, et seulement en avançant. À l’arrivée, elle ne peut sauter aucune autre bille ni dépasser le dernier trou. Un 4 en arrière n’entre jamais à l’arrivée."
+    },
+    "helping": {
+      "title": "Aider ton partenaire",
+      "body": "Quand tes quatre billes sont à l’arrivée, tu joues les billes de ton partenaire avec tes cartes."
+    },
+    "winning": {
+      "title": "Gagner",
+      "body": "La première équipe qui a ses huit billes à l’arrivée gagne."
+    }
+  }
+}

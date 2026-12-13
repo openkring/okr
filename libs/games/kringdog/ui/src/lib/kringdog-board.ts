@@ -3,6 +3,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { Card, Marble, MarbleRef, Rank, RING, Seat, startOf } from '@okr/games-kringdog-util';
 
 import { KringDogCard } from './kringdog-card';
+import { KRINGDOG_SEAT_CSS } from './kringdog-palette';
 
 export type KringDogPresence = 'here' | 'away' | 'lost' | null;
 
@@ -68,7 +69,7 @@ const refKey = (r: MarbleRef): number => r.seat * 4 + r.n;
 
 /**
  * The KringDog board as one SVG that scales to the width of its host. Colours belong to the real seats
- * (`--kd-seat-0` … `--kd-seat-3`, set on the host, overridable), so every phone shows the same colours;
+ * (`kringdog-palette.ts`: theme roles, overridable with `--kd-seat-0` … `--kd-seat-3`), so every phone shows the same colours;
  * the drawing turns so `bottomSeat` sits bottom left. Marbles in `selectable` light up and can be
  * tapped or reached with the keyboard; a marble that still blocks its start hole wears a ring.
  * The last played card shows in the centre, framed in its player's colour.
@@ -82,24 +83,24 @@ const refKey = (r: MarbleRef): number => r.seat * 4 + r.n;
       <svg viewBox="0 0 400 400" class="kb-svg">
         <rect x="2" y="2" width="396" height="396" rx="24" class="kb-ground" />
         @for (c of corners(); track c.seat) {
-          <path [attr.d]="tintPath" [attr.transform]="'rotate(' + 90 * c.corner + ' 200 200)'" [class]="'kb-tint kb-fill-' + c.seat" />
+          <path [attr.d]="tintPath" [attr.transform]="'rotate(' + 90 * c.corner + ' 200 200)'" [class]="'kb-tint kd-fill-' + c.seat" />
         }
         @for (h of ringHoles(); track $index) {
           <circle [attr.cx]="h.x" [attr.cy]="h.y" r="6" class="kb-hole" />
         }
         @for (c of corners(); track c.seat) {
-          <circle [attr.cx]="c.start.x" [attr.cy]="c.start.y" r="8" [class]="'kb-start kb-stroke-' + c.seat" />
+          <circle [attr.cx]="c.start.x" [attr.cy]="c.start.y" r="8" [class]="'kb-start kd-stroke-' + c.seat" />
           @for (h of c.home; track $index) {
-            <circle [attr.cx]="h.x" [attr.cy]="h.y" r="7" [class]="'kb-home kb-stroke-' + c.seat" />
+            <circle [attr.cx]="h.x" [attr.cy]="h.y" r="7" [class]="'kb-home kd-stroke-' + c.seat" />
           }
           @for (h of c.kennel; track $index) {
-            <circle [attr.cx]="h.x" [attr.cy]="h.y" r="6.5" [class]="'kb-kennel kb-stroke-' + c.seat" />
+            <circle [attr.cx]="h.x" [attr.cy]="h.y" r="6.5" [class]="'kb-kennel kd-stroke-' + c.seat" />
           }
           @let p = presence()[c.seat];
           @if (p) {
             <circle [attr.cx]="c.dot.x" [attr.cy]="c.dot.y" r="5" [class]="'kb-presence kb-presence-' + p" />
           }
-          <text [attr.x]="c.name.x" [attr.y]="c.name.y" [attr.text-anchor]="c.anchor" [class]="'kb-name kb-fill-' + c.seat">{{ c.label }}</text>
+          <text [attr.x]="c.name.x" [attr.y]="c.name.y" [attr.text-anchor]="c.anchor" [class]="'kb-name kd-fill-' + c.seat">{{ c.label }}</text>
         }
         @for (m of placed(); track m.key) {
           <g class="kb-marble" [class.kb-selectable]="m.selectable" [style.transform]="'translate(' + m.x + 'px, ' + m.y + 'px)'"
@@ -110,16 +111,16 @@ const refKey = (r: MarbleRef): number => r.seat * 4 + r.n;
               <circle r="11" class="kb-halo" />
             }
             @if (m.blocking) {
-              <circle r="10" [class]="'kb-block kb-stroke-' + m.seat" />
+              <circle r="10" [class]="'kb-block kd-stroke-' + m.seat" />
             }
-            <circle r="7" [class]="'kb-ball kb-fill-' + m.seat" />
+            <circle r="7" [class]="'kb-ball kd-fill-' + m.seat" />
             <circle cx="-2.2" cy="-2.2" r="2" class="kb-shine" />
           </g>
         }
       </svg>
       @if (lastPlayed(); as lp) {
-        <div class="kb-last" [style.border-color]="'var(--kd-seat-' + lp.seat + ')'">
-          <okr-kringdog-card [card]="lp.card" />
+        <div [class]="'kb-last kd-border-' + lp.seat">
+          <okr-kringdog-card [card]="lp.card" [jokerLabel]="jokerLabel()" />
           @if (lp.card.rank === 'JOKER') {
             <div class="kb-as">= {{ lp.as }}</div>
           }
@@ -127,11 +128,8 @@ const refKey = (r: MarbleRef): number => r.seat * 4 + r.n;
       }
     </div>
   `,
-  styles: [`
-    :host {
-      display: block; width: 100%;
-      --kd-seat-0: #2f6fd6; --kd-seat-1: #d64545; --kd-seat-2: #2e9e5b; --kd-seat-3: #e0a020;
-    }
+  styles: [KRINGDOG_SEAT_CSS, `
+    :host { display: block; width: 100%; }
     .kb { position: relative; width: 100%; max-width: 640px; margin: 0 auto; container-type: inline-size; }
     .kb-svg { display: block; width: 100%; height: auto; }
     .kb-ground { fill: #f1e6cf; stroke: #b59b6a; stroke-width: 2; }
@@ -140,10 +138,6 @@ const refKey = (r: MarbleRef): number => r.seat * 4 + r.n;
     .kb-start { fill: #fff8e8; stroke-width: 3; }
     .kb-home { fill: #fff8e8; stroke-width: 2; }
     .kb-kennel { fill: none; stroke-width: 1.5; stroke-dasharray: 2 2; }
-    .kb-fill-0 { fill: var(--kd-seat-0); } .kb-stroke-0 { stroke: var(--kd-seat-0); }
-    .kb-fill-1 { fill: var(--kd-seat-1); } .kb-stroke-1 { stroke: var(--kd-seat-1); }
-    .kb-fill-2 { fill: var(--kd-seat-2); } .kb-stroke-2 { stroke: var(--kd-seat-2); }
-    .kb-fill-3 { fill: var(--kd-seat-3); } .kb-stroke-3 { stroke: var(--kd-seat-3); }
     .kb-name { font: 700 15px system-ui, sans-serif; }
     .kb-presence { stroke: #fff; stroke-width: 1; }
     .kb-presence-here { fill: var(--ion-color-success, #2dd36f); }
@@ -159,7 +153,7 @@ const refKey = (r: MarbleRef): number => r.seat * 4 + r.n;
     @keyframes kb-pulse { 50% { stroke-opacity: 0.35; } }
     @media (prefers-reduced-motion: reduce) { .kb-marble { transition: none; } .kb-halo { animation: none; } }
     /* the last played card: 13 % of the board wide, in the centre */
-    .kb-last { position: absolute; left: 50%; top: 50%; width: 13cqw; transform: translate(-50%, -50%); padding: 2px; border: 3px solid; border-radius: 8px; background: #fff; }
+    .kb-last { position: absolute; left: 50%; top: 50%; width: 13cqw; transform: translate(-50%, -50%); padding: 2px; border-width: 3px; border-style: solid; border-radius: 8px; background: #fff; }
     .kb-as { text-align: center; font: 700 max(0.7rem, 2.6cqw) system-ui, sans-serif; line-height: 1.3; }
   `],
 })
@@ -173,6 +167,10 @@ export class KringDogBoard {
   public readonly seatNames = input<string[]>([]);
   /** live games: presence per real seat; null draws no dot (the person, a computer, a solo game) */
   public readonly presence = input<KringDogPresence[]>([null, null, null, null]);
+  /** aria label of a Joker in the centre (i18n) */
+  public readonly jokerLabel = input('Joker');
+  /** a marble's seat when `seatNames` has no name for it, `{n}` = seat number 1…4 (i18n) */
+  public readonly seatLabel = input('{n}');
   public readonly marbleClicked = output<MarbleRef>();
 
   /** a soft quarter disk in the board corner, drawn for corner 0 and turned */
@@ -215,7 +213,7 @@ export class KringDogBoard {
       return {
         ref, key: refKey(ref), seat: m.seat, x: p.x, y: p.y, blocking: m.blocking,
         selectable: keys.has(refKey(ref)),
-        label: `${names[m.seat] ?? ''} ${m.n + 1}`.trim(),
+        label: `${names[m.seat]?.trim() || this.seatLabel().replace('{n}', String(m.seat + 1))} ${m.n + 1}`,
       };
     });
   });

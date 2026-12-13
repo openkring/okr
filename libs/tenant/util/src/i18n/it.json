@@ -260,6 +260,9 @@
     },
     "schieber": {
       "label": "Schieber"
+    },
+    "kringdog": {
+      "label": "KringDog"
     }
   },
   "picker": {

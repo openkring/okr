@@ -85,6 +85,7 @@
     "@okr/games-memory-feature": "*",
     "@okr/games-backgammon-feature": "*",
     "@okr/games-schieber-feature": "*",
+    "@okr/games-kringdog-feature": "*",
     "@okr/games-klondike-feature": "*",
     "@okr/games-mahjong-feature": "*",
     "@okr/games-muehle-feature": "*",

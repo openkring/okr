@@ -1623,6 +1623,19 @@ const schieber: BlockRoutes = {
 };
 
 /**
+ * `/kringdog` — KringDog (Dog/Tock marble game) in `libs/games/kringdog`. `localStorage` only,
+ * no `:contextMenuName` segment — the same shape as `/schieber`.
+ */
+const kringdog: BlockRoutes = {
+  id: 'kringdog',
+  routes: (): Route[] => [{
+    path: 'kringdog',
+    canActivate: [isAuthenticatedGuard],
+    loadComponent: () => import('@okr/games-kringdog-feature').then(m => m.KringDogPage),
+  }],
+};
+
+/**
  * `/klondike` — Patience (Klondike) in `libs/games/klondike`. `localStorage` only, no
  * `:contextMenuName` segment — the same shape as `/zip`.
  */
@@ -2145,7 +2158,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

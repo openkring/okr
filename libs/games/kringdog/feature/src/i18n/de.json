@@ -1,0 +1,101 @@
+{
+  "title": "KringDog",
+  "setup": {
+    "title": "Neues Spiel",
+    "mode_solo": "Du und dein Partner gegen zwei Gegner. Die anderen drei spielt der Computer.",
+    "mode_with": "Mit Partner",
+    "mode_against": "Gegeneinander",
+    "mode_four": "Zu viert",
+    "invite": "Einladen",
+    "start": "Spiel starten"
+  },
+  "play": {
+    "your_turn": "Du bist dran. Wähle eine Karte.",
+    "give_partner_card": "Gib deinem Partner eine Karte",
+    "discard": "Karten abwerfen",
+    "last_card": "Zuletzt gespielt",
+    "computer_n": "Computer {n}",
+    "you": "Du",
+    "partner": "Partner",
+    "team_won": "Ihr habt gewonnen",
+    "team_lost": "Die Gegner haben gewonnen",
+    "turn_of": "{name} ist dran",
+    "no_move": "Mit keiner deiner Karten kannst du ziehen. Wirf sie ab, in dieser Runde setzt du aus.",
+    "wait_exchange": "Warte, bis alle eine Karte weitergegeben haben",
+    "choose_marble": "Tippe auf eine Murmel",
+    "play_again": "Nochmals spielen",
+    "new_game": "Neues Spiel",
+    "new_game_confirm": "Willst du das laufende Spiel wirklich abbrechen?",
+    "rules_button": "Spielregeln",
+    "seat_n": "Spieler {n}",
+    "card_joker": "Joker"
+  },
+  "choose": {
+    "one": "1 vorwärts",
+    "eleven": "11 vorwärts",
+    "out": "Herauskommen",
+    "forward": "4 vorwärts",
+    "back": "4 rückwärts",
+    "joker_as": "Als welche Karte spielst du den Joker?",
+    "seven_left": "7: noch {n} Schritte",
+    "undo": "Zurück",
+    "how": "Wie willst du ziehen?",
+    "into_home": "ins Ziel",
+    "along_ring": "weiter im Kreis",
+    "swap": "Tauschen"
+  },
+  "live": {
+    "waiting": "Warte auf {name}…",
+    "declined": "{name} hat abgelehnt.",
+    "away": "{name} ist gerade weg. Das Spiel wartet einen Moment.",
+    "computer_plays": "Der Computer spielt jetzt für {name}.",
+    "aborted": "Das Spiel ist abgebrochen. Der Gastgeber ist nicht mehr da."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": {
+      "title": "Ziel",
+      "body": "Ihr spielt zu zweit gegen zwei. Dein Partner sitzt dir gegenüber. Bringt zusammen alle acht Murmeln eurer beiden Farben ins Ziel, bevor es die Gegner schaffen."
+    },
+    "board": {
+      "title": "Spielbrett",
+      "body": "Der Kreis hat 64 Löcher, 16 pro Farbe. Jede Farbe hat ein Startloch auf dem Kreis, einen Zwinger mit vier wartenden Murmeln und ein Ziel mit vier Löchern kurz vor dem Startloch. Gezogen wird im Uhrzeigersinn."
+    },
+    "deal": {
+      "title": "Karten verteilen und tauschen",
+      "body": "Pro Runde gibt es 6, dann 5, 4, 3 und 2 Karten, danach wieder 6. Vor jeder Runde gibst du deinem Partner eine Karte, bevor du seine siehst. Wer dran ist, spielt genau eine Karte und zieht. Kannst du mit keiner Karte ziehen, wirfst du alle ab und setzt bis zum Ende der Runde aus."
+    },
+    "cards": {
+      "title": "Die Karten",
+      "body": "Nur der Wert zählt, nicht die Farbe. Kann eine deiner Karten ziehen, musst du eine solche spielen.",
+      "ace": "1 oder 11 vorwärts, oder eine Murmel aus dem Zwinger aufs Startloch",
+      "king": "13 vorwärts, oder eine Murmel aus dem Zwinger aufs Startloch",
+      "queen": "12 vorwärts",
+      "jack": "Tauscht eine eigene Murmel auf dem Kreis mit einer anderen Murmel auf dem Kreis",
+      "four": "4 vorwärts oder 4 rückwärts",
+      "seven": "7 vorwärts, frei auf deine Murmeln verteilt. Alle sieben Schritte müssen gebraucht werden.",
+      "number": "So viele Löcher vorwärts, wie die Karte zeigt",
+      "joker": "Gilt als jede andere Karte, mit allen ihren Regeln"
+    },
+    "blocking": {
+      "title": "Blockieren",
+      "body": "Eine Murmel, die gerade aus dem Zwinger gekommen ist, blockiert ihr Startloch: Keine Murmel darf über sie ziehen oder auf ihr landen, und der Bube kann sie nicht tauschen. Sobald sie weiterzieht, blockiert sie nicht mehr. Solange sie dort steht, kann keine weitere Murmel dieser Farbe herauskommen."
+    },
+    "sending": {
+      "title": "Heimschicken",
+      "body": "Landest du genau auf einer Murmel, geht sie zurück in ihren Zwinger, auch eine eigene oder die deines Partners. Mit der 7 gehen alle Murmeln heim, über die du ziehst. Der Bube schickt niemanden heim."
+    },
+    "home": {
+      "title": "Ins Ziel",
+      "body": "Eine Murmel darf erst ins Ziel, wenn sie ihr Startloch einmal verlassen hat, und nur vorwärts. Im Ziel kann sie keine andere Murmel überspringen und nicht über das letzte Loch hinaus. Mit 4 rückwärts geht es nicht ins Ziel."
+    },
+    "helping": {
+      "title": "Partner helfen",
+      "body": "Sind alle vier Murmeln von dir im Ziel, ziehst du mit deinen Karten die Murmeln deines Partners."
+    },
+    "winning": {
+      "title": "Gewinnen",
+      "body": "Das Team, das zuerst alle acht Murmeln im Ziel hat, gewinnt."
+    }
+  }
+}

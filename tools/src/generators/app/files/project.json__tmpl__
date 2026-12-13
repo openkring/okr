@@ -557,6 +557,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/games/kringdog/feature/src/i18n",
+            "output": "./assets/i18n/games/kringdog/feature"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/games/mahjong/feature/src/i18n",
             "output": "./assets/i18n/games/mahjong/feature"
           },

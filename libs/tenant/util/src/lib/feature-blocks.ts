@@ -3210,6 +3210,28 @@ const schieber: FeatureBlock = {
 };
 
 /**
+ * `libs/games/kringdog` — `KringDogPage` + `KringDogStore` at `/kringdog`, over the pure
+ * `@okr/games-kringdog-util` (Dog/Tock marble game: board, cards, engine, computer players).
+ *
+ * Solo: the person and a computer partner against two computers. The running game is kept in
+ * `localStorage`; no Firestore yet, hence `collections: []` (the live table arrives later).
+ *
+ * `defaultAvailability: 'disabled'`: a tenant switches it on in the feature picker.
+ */
+const kringdog: FeatureBlock = {
+  id: 'kringdog',
+  bundle: 'games',
+  label: '@tenant/util.feature.kringdog.label',
+  icon: 'game-jasstafel',
+  defaultAvailability: 'disabled',
+  dependsOn: ['games'],
+  collections: [],
+  menu: [gamesMenuParent([
+    { key: 'game-kringdog', name: 'game-kringdog', url: '/kringdog', action: 'navigate', roleNeeded: 'registered', icon: 'game-jasstafel', label: '@item.game-kringdog' },
+  ])],
+};
+
+/**
  * `libs/games/klondike` — `KlondikePage` + `KlondikeStore` at `/klondike`, over the pure
  * `@okr/games-klondike-util` (deal, Klondike move rules, draw 1 or 3, auto-finish).
  *
@@ -3946,7 +3968,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, tetris, mampf, wordle, chess,
+  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

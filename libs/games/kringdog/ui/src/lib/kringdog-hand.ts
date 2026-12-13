@@ -20,7 +20,7 @@ import { KringDogCard } from './kringdog-card';
         @let sel = selectedId() === c.id;
         <button type="button" class="kh-slot" [class.kh-ok]="ok" [class.kh-sel]="sel"
           [disabled]="!ok" [attr.aria-pressed]="sel" (click)="cardClicked.emit(c.id)">
-          <okr-kringdog-card [card]="c" [disabled]="!ok" [selected]="sel" />
+          <okr-kringdog-card [card]="c" [disabled]="!ok" [selected]="sel" [jokerLabel]="jokerLabel()" />
         </button>
       }
     </div>
@@ -39,5 +39,7 @@ export class KringDogHand {
   /** ids of the cards that may be played (or given) now */
   public readonly playable = input<number[]>([]);
   public readonly selectedId = input<number | null>(null);
+  /** aria label of a Joker (i18n) */
+  public readonly jokerLabel = input('Joker');
   public readonly cardClicked = output<number>();
 }

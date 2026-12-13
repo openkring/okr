@@ -68,7 +68,7 @@ const CARD_ROWS: { cards: Card[]; text: I18nKey }[] = [
                 @for (row of cardRows(); track row.text) {
                   <div class="faces">
                     @for (c of row.cards; track c.id) {
-                      <okr-kringdog-card [card]="c" />
+                      <okr-kringdog-card [card]="c" [jokerLabel]="i18n().card_joker()" />
                     }
                   </div>
                   <div class="text">{{ row.text }}</div>

@@ -1,0 +1,101 @@
+{
+  "title": "KringDog",
+  "setup": {
+    "title": "New game",
+    "mode_solo": "You and your partner against two opponents. The computer plays the other three.",
+    "mode_with": "With a partner",
+    "mode_against": "Against each other",
+    "mode_four": "Four players",
+    "invite": "Invite",
+    "start": "Start game"
+  },
+  "play": {
+    "your_turn": "Your turn. Pick a card.",
+    "give_partner_card": "Give your partner a card",
+    "discard": "Discard cards",
+    "last_card": "Last played",
+    "computer_n": "Computer {n}",
+    "you": "You",
+    "partner": "Partner",
+    "team_won": "You and your partner won",
+    "team_lost": "The opponents won",
+    "turn_of": "{name}’s turn",
+    "no_move": "None of your cards can move. Discard them; you sit out this round.",
+    "wait_exchange": "Waiting until everyone has passed a card",
+    "choose_marble": "Tap a marble",
+    "play_again": "Play again",
+    "new_game": "New game",
+    "new_game_confirm": "Do you really want to stop the current game?",
+    "rules_button": "Rules",
+    "seat_n": "Player {n}",
+    "card_joker": "Joker"
+  },
+  "choose": {
+    "one": "1 forward",
+    "eleven": "11 forward",
+    "out": "Come out",
+    "forward": "4 forward",
+    "back": "4 back",
+    "joker_as": "Which card should the Joker be?",
+    "seven_left": "7: {n} steps left",
+    "undo": "Back",
+    "how": "How do you want to move?",
+    "into_home": "into home",
+    "along_ring": "along the ring",
+    "swap": "Swap"
+  },
+  "live": {
+    "waiting": "Waiting for {name}…",
+    "declined": "{name} declined.",
+    "away": "{name} is away. The game waits a moment.",
+    "computer_plays": "The computer now plays for {name}.",
+    "aborted": "The game has stopped. The host is no longer there."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": {
+      "title": "Goal",
+      "body": "Two play against two. Your partner sits opposite you. Together, bring all eight marbles of your two colours home before the opponents do."
+    },
+    "board": {
+      "title": "Board",
+      "body": "The ring has 64 holes, 16 per colour. Each colour has a start hole on the ring, a kennel with four waiting marbles and a home of four holes just before its start hole. Marbles move clockwise."
+    },
+    "deal": {
+      "title": "Dealing and passing",
+      "body": "Each round deals 6 cards, then 5, 4, 3 and 2, then 6 again. Before each round you give your partner one card before you see theirs. On your turn you play exactly one card and move. If none of your cards can move, you discard them all and sit out the rest of the round."
+    },
+    "cards": {
+      "title": "The cards",
+      "body": "Only the value counts, not the suit. If one of your cards can move, you must play one of those.",
+      "ace": "1 or 11 forward, or a marble from the kennel to the start hole",
+      "king": "13 forward, or a marble from the kennel to the start hole",
+      "queen": "12 forward",
+      "jack": "Swaps one of your marbles on the ring with another marble on the ring",
+      "four": "4 forward or 4 back",
+      "seven": "7 forward, split freely across your marbles. All seven steps must be used.",
+      "number": "As many holes forward as the card shows",
+      "joker": "Counts as any other card, with all its rules"
+    },
+    "blocking": {
+      "title": "Blocking",
+      "body": "A marble that has just come out of the kennel blocks its start hole: no marble may pass it or land on it, and the Jack cannot swap it. Once it moves on, it no longer blocks. While it sits there, no other marble of that colour can come out."
+    },
+    "sending": {
+      "title": "Sending home",
+      "body": "If you land exactly on a marble, it goes back to its kennel, even your own or your partner’s. With the 7, every marble you pass goes home. The Jack never sends anyone home."
+    },
+    "home": {
+      "title": "Into home",
+      "body": "A marble may enter home only after it has left its start hole, and only moving forward. In home it cannot jump over another marble or go past the last hole. A 4 back never enters home."
+    },
+    "helping": {
+      "title": "Helping your partner",
+      "body": "Once all four of your marbles are home, you move your partner’s marbles with your cards."
+    },
+    "winning": {
+      "title": "Winning",
+      "body": "The first team with all eight marbles home wins."
+    }
+  }
+}

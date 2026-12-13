@@ -1,0 +1,101 @@
+{
+  "title": "KringDog",
+  "setup": {
+    "title": "Nueva partida",
+    "mode_solo": "Tú y tu compañero contra dos rivales. El ordenador juega los otros tres.",
+    "mode_with": "Con un compañero",
+    "mode_against": "Uno contra otro",
+    "mode_four": "Entre cuatro",
+    "invite": "Invitar",
+    "start": "Empezar"
+  },
+  "play": {
+    "your_turn": "Te toca. Elige una carta.",
+    "give_partner_card": "Dale una carta a tu compañero",
+    "discard": "Descartar cartas",
+    "last_card": "Última jugada",
+    "computer_n": "Ordenador {n}",
+    "you": "Tú",
+    "partner": "Compañero",
+    "team_won": "Tu equipo ha ganado",
+    "team_lost": "Han ganado los rivales",
+    "turn_of": "Le toca a {name}",
+    "no_move": "Ninguna de tus cartas puede mover. Descártalas; esta ronda no juegas.",
+    "wait_exchange": "Espera a que todos hayan pasado una carta",
+    "choose_marble": "Toca una canica",
+    "play_again": "Jugar otra vez",
+    "new_game": "Nueva partida",
+    "new_game_confirm": "¿De verdad quieres dejar la partida en curso?",
+    "rules_button": "Reglas",
+    "seat_n": "Jugador {n}",
+    "card_joker": "Comodín"
+  },
+  "choose": {
+    "one": "1 adelante",
+    "eleven": "11 adelante",
+    "out": "Salir",
+    "forward": "4 adelante",
+    "back": "4 atrás",
+    "joker_as": "¿Qué carta hace de comodín?",
+    "seven_left": "7: quedan {n} pasos",
+    "undo": "Atrás",
+    "how": "¿Cómo quieres mover?",
+    "into_home": "a la meta",
+    "along_ring": "por el círculo",
+    "swap": "Cambiar"
+  },
+  "live": {
+    "waiting": "Esperando a {name}…",
+    "declined": "{name} ha rechazado.",
+    "away": "{name} no está. La partida espera un momento.",
+    "computer_plays": "El ordenador juega ahora por {name}.",
+    "aborted": "La partida se ha interrumpido. El anfitrión ya no está."
+  },
+  "rules": {
+    "title": "Reglas",
+    "goal": {
+      "title": "Objetivo",
+      "body": "Jugáis dos contra dos. Tu compañero se sienta enfrente de ti. Juntos, llevad las ocho canicas de vuestros dos colores a la meta antes que los rivales."
+    },
+    "board": {
+      "title": "Tablero",
+      "body": "El círculo tiene 64 agujeros, 16 por color. Cada color tiene un agujero de salida en el círculo, una caseta con cuatro canicas esperando y una meta de cuatro agujeros justo antes de su salida. Se mueve en el sentido de las agujas del reloj."
+    },
+    "deal": {
+      "title": "Repartir y pasar",
+      "body": "En cada ronda se reparten 6 cartas, luego 5, 4, 3 y 2, y otra vez 6. Antes de cada ronda le das una carta a tu compañero antes de ver la suya. En tu turno juegas exactamente una carta y mueves. Si ninguna carta puede mover, las descartas todas y no juegas hasta el final de la ronda."
+    },
+    "cards": {
+      "title": "Las cartas",
+      "body": "Solo cuenta el valor, no el palo. Si una de tus cartas puede mover, tienes que jugar una de ellas.",
+      "ace": "1 u 11 adelante, o una canica de la caseta a la salida",
+      "king": "13 adelante, o una canica de la caseta a la salida",
+      "queen": "12 adelante",
+      "jack": "Cambia una de tus canicas del círculo por otra canica del círculo",
+      "four": "4 adelante o 4 atrás",
+      "seven": "7 adelante, repartidos libremente entre tus canicas. Hay que usar los siete pasos.",
+      "number": "Tantos agujeros adelante como indica la carta",
+      "joker": "Vale por cualquier otra carta, con todas sus reglas"
+    },
+    "blocking": {
+      "title": "Bloquear",
+      "body": "Una canica que acaba de salir de la caseta bloquea su salida: ninguna canica puede pasarla ni caer sobre ella, y la jota no puede cambiarla. En cuanto avanza, deja de bloquear. Mientras esté allí, no puede salir otra canica de ese color."
+    },
+    "sending": {
+      "title": "Mandar a casa",
+      "body": "Si caes justo sobre una canica, vuelve a su caseta, aunque sea tuya o de tu compañero. Con el 7, vuelven a casa todas las canicas que adelantas. La jota no manda a nadie a casa."
+    },
+    "home": {
+      "title": "Entrar en la meta",
+      "body": "Una canica solo entra en la meta después de haber dejado su salida, y solo hacia adelante. En la meta no puede saltar otra canica ni pasar del último agujero. Con un 4 atrás no se entra en la meta."
+    },
+    "helping": {
+      "title": "Ayudar a tu compañero",
+      "body": "Cuando tus cuatro canicas están en la meta, mueves las de tu compañero con tus cartas."
+    },
+    "winning": {
+      "title": "Ganar",
+      "body": "Gana el primer equipo que tenga sus ocho canicas en la meta."
+    }
+  }
+}
