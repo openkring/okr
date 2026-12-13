@@ -27,6 +27,12 @@ function isFresh(startedAt: unknown, now: Date): boolean {
   return Number.isFinite(started) && now.getTime() - started < LOCK_TTL_MS;
 }
 
+/** True while a run of the site younger than LOCK_TTL_MS is `running` (what acquireLock would refuse). Read only. */
+export async function isPublishRunning(db: Firestore, siteId: string, now: Date = new Date()): Promise<boolean> {
+  const running = await publishes(db, siteId).where('state', '==', 'running').get();
+  return running.docs.some((d) => isFresh(d.data()['startedAt'], now));
+}
+
 /**
  * Starts a run: undefined when another run of the site is younger than LOCK_TTL_MS (alreadyRunning);
  * older `running` docs are closed as `failed` and the new run proceeds. One transaction, so two callers

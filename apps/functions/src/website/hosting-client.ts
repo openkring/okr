@@ -168,15 +168,40 @@ export class HostingSiteExistsError extends Error {
   }
 }
 
-/** Creates the Hosting site `siteId` in this project (`sites.create`). 409 → HostingSiteExistsError. */
-export async function createSite(siteId: string): Promise<void> {
+/** `sites.create` answered 400: Hosting rejects the site id; `message` carries Hosting's reason. */
+export class HostingSiteIdInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'HostingSiteIdInvalidError';
+  }
+}
+
+function projectId(): string {
   const project = process.env['GCLOUD_PROJECT'] ?? '';
-  if (!project) throw new Error('Hosting createSite: GCLOUD_PROJECT is not set');
-  const url = `${BASE}/projects/${project}/sites`;
+  if (!project) throw new Error('Hosting: GCLOUD_PROJECT is not set');
+  return project;
+}
+
+/** Creates the Hosting site `siteId` in this project (`sites.create`). 409 → HostingSiteExistsError, 400 → HostingSiteIdInvalidError. */
+export async function createSite(siteId: string): Promise<void> {
+  const url = `${BASE}/projects/${projectId()}/sites`;
   try {
     await call('POST', url, { params: { siteId }, data: {} });
   } catch (error) {
-    if (/\(409\)/.test((error as Error).message)) throw new HostingSiteExistsError(siteId);
+    const message = (error as Error).message;
+    if (/\(409\)/.test(message)) throw new HostingSiteExistsError(siteId);
+    if (/\(400\)/.test(message)) throw new HostingSiteIdInvalidError(message);
+    throw error;
+  }
+}
+
+/** True when `projects/<this project>/sites/<siteId>` exists (so the site belongs to this project); false on 404. */
+export async function getSite(siteId: string): Promise<boolean> {
+  try {
+    await call('GET', `${BASE}/projects/${projectId()}/sites/${siteId}`);
+    return true;
+  } catch (error) {
+    if (/\(404\)/.test((error as Error).message)) return false;
     throw error;
   }
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const axiosMock = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('axios', () => ({ default: axiosMock }));
@@ -15,7 +15,9 @@ import {
   finalizeAndRelease,
   getLiveVersion,
   createSite,
+  getSite,
   HostingSiteExistsError,
+  HostingSiteIdInvalidError,
   listReleases,
   releaseExisting,
   uploadFiles,
@@ -195,6 +197,18 @@ describe('error hygiene', () => {
 });
 
 describe('createSite', () => {
+  const savedProject = process.env['GCLOUD_PROJECT'];
+  afterEach(() => {
+    if (savedProject === undefined) delete process.env['GCLOUD_PROJECT'];
+    else process.env['GCLOUD_PROJECT'] = savedProject;
+  });
+
+  it('maps 400 to HostingSiteIdInvalidError carrying the Hosting message', async () => {
+    process.env['GCLOUD_PROJECT'] = 'proj-1';
+    axiosMock.request.mockRejectedValue({ response: { status: 400, data: { error: { message: 'site id too long' } } } });
+    await expect(createSite('x')).rejects.toSatisfy((e: unknown) => e instanceof HostingSiteIdInvalidError && e.message.includes('site id too long'));
+  });
+
   it('POSTs sites.create with the siteId in this project', async () => {
     process.env['GCLOUD_PROJECT'] = 'proj-1';
     axiosMock.request.mockResolvedValue({ data: {} });
@@ -215,5 +229,24 @@ describe('createSite', () => {
     process.env['GCLOUD_PROJECT'] = 'proj-1';
     axiosMock.request.mockRejectedValue({ response: { status: 403, data: { error: { message: 'denied' } } } });
     await expect(createSite('x-website-1')).rejects.toThrow('403');
+  });
+});
+
+describe('getSite', () => {
+  const savedProject = process.env['GCLOUD_PROJECT'];
+  afterEach(() => {
+    if (savedProject === undefined) delete process.env['GCLOUD_PROJECT'];
+    else process.env['GCLOUD_PROJECT'] = savedProject;
+  });
+
+  it('GETs the site in this project; true on success, false on 404, rethrows others', async () => {
+    process.env['GCLOUD_PROJECT'] = 'proj-1';
+    axiosMock.request.mockResolvedValueOnce({ data: {} });
+    expect(await getSite('s-website-1')).toBe(true);
+    expect(lastCalls()[0].url).toBe(`${BASE}/projects/proj-1/sites/s-website-1`);
+    axiosMock.request.mockRejectedValueOnce({ response: { status: 404, data: {} } });
+    expect(await getSite('s-website-1')).toBe(false);
+    axiosMock.request.mockRejectedValueOnce({ response: { status: 403, data: {} } });
+    await expect(getSite('s-website-1')).rejects.toThrow('403');
   });
 });

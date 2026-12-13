@@ -6,7 +6,8 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, WebsiteCollection, type WebsiteModel } from '@okr/shared-models';
 import { assertOperator } from './operator';
-import { createSite, HostingSiteExistsError } from './hosting-client';
+import { createSite, getSite, HostingSiteExistsError, HostingSiteIdInvalidError } from './hosting-client';
+import { isPublishRunning } from './publish-lock';
 import { realDeps, runPublish, SAFE_SITE_ID, type PublishWebsiteResult } from './publish-website';
 
 const REGION = 'europe-west6';
@@ -14,6 +15,8 @@ const HOSTING_SUFFIX = '-website-54aef';
 const LANGUAGES = ['de', 'en', 'fr', 'es', 'it'];
 const MAX_TEXT = 200;
 const MAX_TAGLINE = 500;
+const CREATE_SITE_ID = /^[a-z0-9-]{1,40}$/;
+const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 export const WEBSITE_CHECKLIST = [
   "Point the domain's DNS at the new Hosting site (dns skill) and add the domain in the Firebase console.",
@@ -32,6 +35,10 @@ export interface CreateWebsiteDeps {
   tenantExists(tenantId: string): Promise<boolean>;
   siteExists(siteId: string): Promise<boolean>;
   createHostingSite(hostingSite: string): Promise<void>;
+  /** true when the Hosting site belongs to this project */
+  hostingSiteInProject(hostingSite: string): Promise<boolean>;
+  /** true when a `websites` doc already points at this Hosting site */
+  hostingSiteClaimed(hostingSite: string): Promise<boolean>;
   writeSite(siteId: string, data: Record<string, unknown>): Promise<void>;
 }
 
@@ -55,6 +62,26 @@ function languagesOf(value: unknown): string[] {
   return unique;
 }
 
+/** `abc.ch`, `https://Abc.ch/x?y#z` → `https://abc.ch` (the public origin the renderer expects); '' stays ''. */
+export function normalizeDomain(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value !== 'string' || value.length > MAX_TEXT) throw new HttpsError('invalid-argument', 'domain is invalid');
+  const input = value.trim();
+  if (!input) return '';
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`;
+  let host = '';
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('scheme');
+    if (url.username || url.password || url.port) throw new Error('credentials or port');
+    host = url.hostname.toLowerCase();
+  } catch {
+    throw new HttpsError('invalid-argument', 'domain is invalid');
+  }
+  if (!HOSTNAME.test(host)) throw new HttpsError('invalid-argument', 'domain is invalid');
+  return `https://${host}`;
+}
+
 function siteIdOf(value: unknown): string {
   if (typeof value !== 'string' || !SAFE_SITE_ID.test(value)) throw new HttpsError('invalid-argument', 'siteId is missing or invalid');
   return value;
@@ -62,9 +89,11 @@ function siteIdOf(value: unknown): string {
 
 export async function runCreateWebsite(deps: CreateWebsiteDeps, data: Record<string, unknown> | undefined): Promise<CreateWebsiteResult> {
   const siteId = siteIdOf(data?.['siteId']);
+  if (!CREATE_SITE_ID.test(siteId)) throw new HttpsError('invalid-argument', 'siteId must be 1-40 lowercase letters, digits or hyphens');
   const tenantId = text(data?.['tenantId'], 'tenantId', MAX_TEXT, true);
+  if (!SAFE_SITE_ID.test(tenantId)) throw new HttpsError('invalid-argument', 'tenantId is invalid');
   const name = text(data?.['name'], 'name', MAX_TEXT, true);
-  const domain = text(data?.['domain'], 'domain', MAX_TEXT, false);
+  const domain = normalizeDomain(data?.['domain']);
   const languages = languagesOf(data?.['languages']);
   if (!(await deps.tenantExists(tenantId))) throw new HttpsError('failed-precondition', `tenant ${tenantId} does not exist`);
   if (await deps.siteExists(siteId)) throw new HttpsError('already-exists', `website ${siteId} already exists`);
@@ -73,9 +102,14 @@ export async function runCreateWebsite(deps: CreateWebsiteDeps, data: Record<str
   try {
     await deps.createHostingSite(hostingSite);
   } catch (e) {
-    // no doc exists (checked above), so an existing Hosting site is the leftover of an earlier half-failed
-    // run: adopt it
-    if (!(e instanceof HostingSiteExistsError)) {
+    if (e instanceof HostingSiteIdInvalidError) throw new HttpsError('invalid-argument', `Hosting lehnt die Site-ID ab: ${e.message}`);
+    if (e instanceof HostingSiteExistsError) {
+      // no doc named siteId exists (checked above). Adopt the Hosting site only when it is ours (this project)
+      // and no other website doc claims it: then it is the leftover of an earlier half-failed run.
+      if (!(await deps.hostingSiteInProject(hostingSite)) || (await deps.hostingSiteClaimed(hostingSite))) {
+        throw new HttpsError('already-exists', `Die Hosting-Site ${hostingSite} gibt es schon und sie kann nicht übernommen werden (gehört nicht zu diesem Projekt oder zu einer anderen Website).`);
+      }
+    } else {
       logger.error(`createWebsite: ${siteId} Hosting site not created: ${e instanceof Error ? e.message : String(e)}`);
       throw new HttpsError('internal', 'Die Hosting-Site konnte nicht angelegt werden (Berechtigung firebasehosting.sites.create prüfen).');
     }
@@ -85,6 +119,8 @@ export async function runCreateWebsite(deps: CreateWebsiteDeps, data: Record<str
   try {
     await deps.writeSite(siteId, fields);
   } catch (e) {
+    // a concurrent create won the race (gRPC ALREADY_EXISTS)
+    if ((e as { code?: unknown })?.code === 6) throw new HttpsError('already-exists', `website ${siteId} already exists`);
     logger.error(`createWebsite: ${siteId} doc not written: ${e instanceof Error ? e.message : String(e)}`);
     throw new HttpsError('aborted', 'Die Hosting-Site wurde angelegt, das Website-Dokument aber nicht. Erneut versuchen übernimmt die Site.', { hostingSite });
   }
@@ -93,6 +129,7 @@ export async function runCreateWebsite(deps: CreateWebsiteDeps, data: Record<str
 
 export interface ArchiveDeps {
   loadSite(siteId: string): Promise<WebsiteModel | undefined>;
+  isPublishRunning(siteId: string): Promise<boolean>;
   setArchived(siteId: string, archived: boolean): Promise<void>;
   publish(site: WebsiteModel, personKey: string): Promise<PublishWebsiteResult>;
 }
@@ -104,11 +141,18 @@ export async function runSetWebsiteArchived(deps: ArchiveDeps, personKey: string
   if (typeof archived !== 'boolean') throw new HttpsError('invalid-argument', 'archived must be a boolean');
   const site = await deps.loadSite(siteId);
   if (!site) throw new HttpsError('not-found', 'website not found');
+  // runPublish refuses a second run; check first so the flag is not written for a publish that cannot start
+  if (await deps.isPublishRunning(siteId)) throw new HttpsError('failed-precondition', 'Eine Veröffentlichung läuft gerade. Bitte später erneut versuchen.');
   await deps.setArchived(siteId, archived);
-  return deps.publish({ ...site, isArchived: archived }, personKey);
+  const result = await deps.publish({ ...site, isArchived: archived }, personKey);
+  // the flag stays even when nothing was released; the result must say so
+  if (!result.version && result.problems.length === 0) {
+    return { ...result, problems: [{ code: 'renderFailed', detail: 'Der Archiv-Status wurde gesetzt, die Veröffentlichung hat nichts freigegeben.' }] };
+  }
+  return result;
 }
 
-const PATCH_KEYS = ['name', 'languages', 'tagline', 'taglineI18n'];
+const PATCH_KEYS = ['name', 'languages', 'tagline', 'taglineI18n', 'domain'];
 
 export interface UpdateDeps {
   loadSite(siteId: string): Promise<WebsiteModel | undefined>;
@@ -125,6 +169,7 @@ export async function runUpdateWebsiteOperator(deps: UpdateDeps, data: Record<st
   if (unknown.length > 0) throw new HttpsError('invalid-argument', `patch key not allowed: ${unknown.join(', ')}`);
   const fields: Record<string, unknown> = {};
   if ('name' in input) fields['name'] = text(input['name'], 'name', MAX_TEXT, true);
+  if ('domain' in input) fields['domain'] = normalizeDomain(input['domain']);
   if ('tagline' in input) fields['tagline'] = text(input['tagline'], 'tagline', MAX_TAGLINE, false);
   if ('taglineI18n' in input) {
     const t = input['taglineI18n'];
@@ -169,6 +214,8 @@ export const createWebsite = onCall(OPTIONS, async (request: CallableRequest<Rec
       tenantExists: async (tenantId) => (await db.collection(AppConfigCollection).doc(tenantId).get()).exists,
       siteExists: async (siteId) => (await db.collection(WebsiteCollection).doc(siteId).get()).exists,
       createHostingSite: createSite,
+      hostingSiteInProject: getSite,
+      hostingSiteClaimed: async (hostingSite) => !(await db.collection(WebsiteCollection).where('hostingSite', '==', hostingSite).limit(1).get()).empty,
       writeSite: async (siteId, fields) => {
         await db.collection(WebsiteCollection).doc(siteId).create(fields);
       },
@@ -188,6 +235,7 @@ export const setWebsiteArchived = onCall(
     const result = await runSetWebsiteArchived(
       {
         loadSite: loadSiteFrom(db),
+        isPublishRunning: (siteId) => isPublishRunning(db, siteId),
         setArchived: async (siteId, archived) => {
           await db.collection(WebsiteCollection).doc(siteId).update({ isArchived: archived });
         },
