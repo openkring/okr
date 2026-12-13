@@ -746,6 +746,8 @@ export interface RegistrationBlock { id: string; type: 'registration'; caleventK
 export const MAIL_BLOCK_TYPES = [...SHARED_BLOCK_TYPES, 'events', 'registration'] as const;
 /** Every block type the editor knows, of an article or a mail; `MAIL_BLOCK_TYPES` are those a mail offers. */
 export type MailBlockType = ArticleBlockType | (typeof MAIL_BLOCK_TYPES)[number];
+/** Every block type the editor knows, in the library's order: an article's, then those only a mail offers. */
+export const EDITOR_BLOCK_TYPES: readonly MailBlockType[] = [...new Set<MailBlockType>([...ARTICLE_BLOCK_TYPES, ...MAIL_BLOCK_TYPES])];
 
 export type ArticleBlock = TextBlock | ImageBlock | GalleryBlock | ButtonBlock | ColumnsBlock | CalloutBlock | DividerBlock | SpaceBlock | BeforeAfterBlock;
 /** A mail holds no before/after block; the editor and its panel still meet one while an article is turned into a mail. */

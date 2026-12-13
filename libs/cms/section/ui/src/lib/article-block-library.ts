@@ -2,7 +2,7 @@ import { Component, computed, input, model, output } from '@angular/core';
 import { CdkDrag, CdkDragPlaceholder, CdkDragPreview, CdkDropList } from '@angular/cdk/drag-drop';
 import { IonButton, IonIcon, IonNote } from '@ionic/angular';
 
-import { ARTICLE_BLOCK_TYPES, MAIL_BLOCK_TYPES, MailBlockType } from '@okr/shared-models';
+import { ARTICLE_BLOCK_TYPES, EDITOR_BLOCK_TYPES, MailBlockType } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { fill } from '@okr/shared-util-core';
 import { ARTICLE_BLOCK_ICONS, ARTICLE_BLOCKS_MAX, ArticleEditorI18n, blockTypeLabel } from '@okr/cms-section-util';
@@ -82,7 +82,7 @@ export class ArticleBlockLibrary {
   public readonly add = output<MailBlockType>();
 
   protected readonly icons = ARTICLE_BLOCK_ICONS;
-  protected readonly types = computed(() => MAIL_BLOCK_TYPES.filter((type) => this.allowed().includes(type)));
+  protected readonly types = computed(() => EDITOR_BLOCK_TYPES.filter((type) => this.allowed().includes(type)));
   protected readonly canDrag = computed(() => this.dragEnabled() && !this.disabled());
   protected readonly hint = computed(() => {
     const i18n = this.i18n();

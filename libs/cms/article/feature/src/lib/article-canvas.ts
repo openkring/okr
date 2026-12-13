@@ -13,7 +13,7 @@ import {
 } from '@okr/cms-section-util';
 import { ENV } from '@okr/shared-config';
 import { AppStore } from '@okr/shared-feature';
-import { type ArticleBlock, type ArticleSection, MAIL_BLOCK_TYPES, type MailBlock, type MailBlockType, isFreeArticle } from '@okr/shared-models';
+import { type ArticleBlock, type ArticleSection, EDITOR_BLOCK_TYPES, type MailBlock, type MailBlockType, isFreeArticle } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { OptionalCardHeader } from '@okr/shared-ui';
 import type { RichTextCaret } from '@okr/shared-ui-editor';
@@ -490,7 +490,7 @@ export class ArticleCanvas extends ArticleCanvasContext {
     await sheet.present();
     // not before: Ionic gives the focus back to the button, and the new text takes it
     const { data } = await sheet.onDidDismiss<{ action?: string }>();
-    return MAIL_BLOCK_TYPES.find((known) => known === data?.action);
+    return EDITOR_BLOCK_TYPES.find((known) => known === data?.action);
   }
 
   protected addToColumn(place: ListPlace): void { void this.add({ ...place, index: 0 }); }
