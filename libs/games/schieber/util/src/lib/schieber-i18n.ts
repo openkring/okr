@@ -19,6 +19,8 @@ export const SCHIEBER_I18N_KEYS = {
   computer:         PFX + 'play.computer',
   you:              PFX + 'play.you',
   weis_seat:        PFX + 'play.weis_seat',
+  starts:           PFX + 'play.starts',
+  pushed:           PFX + 'play.pushed',
 
   trump_eicheln:    PFX + 'trump.eicheln',
   trump_rosen:      PFX + 'trump.rosen',

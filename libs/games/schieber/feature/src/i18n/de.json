@@ -20,7 +20,9 @@
     "last_trick": "Letzter Stich",
     "computer": "C{n}",
     "you": "Du",
-    "weis_seat": "{name} weist {points}"
+    "weis_seat": "{name} weist {points}",
+    "starts": "fängt an",
+    "pushed": "geschoben"
   },
   "trump": {
     "eicheln": "Eicheln",

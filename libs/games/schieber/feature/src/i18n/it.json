@@ -20,7 +20,9 @@
     "last_trick": "Ultima presa",
     "computer": "C{n}",
     "you": "Tu",
-    "weis_seat": "{name} annuncia {points}"
+    "weis_seat": "{name} annuncia {points}",
+    "starts": "inizia",
+    "pushed": "passato"
   },
   "trump": {
     "eicheln": "Ghiande",

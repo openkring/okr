@@ -20,7 +20,9 @@
     "last_trick": "Last trick",
     "computer": "C{n}",
     "you": "You",
-    "weis_seat": "{name} declares {points}"
+    "weis_seat": "{name} declares {points}",
+    "starts": "starts",
+    "pushed": "pushed"
   },
   "trump": {
     "eicheln": "Acorns",

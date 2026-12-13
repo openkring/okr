@@ -20,7 +20,9 @@
     "last_trick": "Dernier pli",
     "computer": "C{n}",
     "you": "Toi",
-    "weis_seat": "{name} annonce {points}"
+    "weis_seat": "{name} annonce {points}",
+    "starts": "commence",
+    "pushed": "chibré"
   },
   "trump": {
     "eicheln": "Glands",

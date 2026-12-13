@@ -15,7 +15,12 @@ import { SchieberCard } from './schieber-card';
   template: `
     <div class="st">
       @for (seat of seats; track seat) {
-        <div class="st-name" [class]="'st-name st-p' + seat" [class.st-turn]="turn() === seat">{{ names()[seat] }}</div>
+        <div [class]="'st-seat st-p' + seat">
+          <div class="st-name" [class.st-turn]="turn() === seat">{{ names()[seat] }}</div>
+          @if (starter() === seat) {
+            <div class="st-starter">{{ starterLabel() }}</div>
+          }
+        </div>
       }
       <div class="st-felt" [class.st-old]="showsLast()">
         @for (p of shown(); track p.seat) {
@@ -30,6 +35,8 @@ import { SchieberCard } from './schieber-card';
   `,
   styles: [`
     .st { display: grid; grid-template: auto 1fr auto / auto 1fr auto; gap: 4px; align-items: center; justify-items: center; padding: 4px 0; }
+    .st-seat { display: flex; flex-direction: column; align-items: center; max-width: 30vw; }
+    .st-starter { font-size: 0.75rem; font-weight: 600; color: var(--ion-color-primary, #3880ff); white-space: nowrap; }
     .st-name { font-size: 0.9rem; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
     /* projected content (the trump picker) covers the felt while trump is chosen */
     .st-over:empty { display: none; }
@@ -62,9 +69,20 @@ export class SchieberTable {
   public readonly trump = input<TrumpMode | null>(null);
   public readonly i18n = input.required<SchieberI18n>();
   public readonly deck = input<CardDeck>('de');
+  /** the seat that starts the hand (it chooses trump or pushes, and leads the first trick) */
+  public readonly starter = input<Seat | null>(null);
+  /** the starter pushed: the partner chose the trump */
+  public readonly pushed = input(false);
 
   protected readonly seats: Seat[] = [0, 1, 2, 3];
   protected readonly showsLast = computed(() => this.trick().length === 0 && !!this.lastTrick());
   protected readonly shown = computed(() => (this.showsLast() ? this.lastTrick() ?? [] : this.trick()));
+  /** under the starter: the trump once chosen, else a mark that this seat starts; «geschoben» after a push */
+  protected readonly starterLabel = computed(() => {
+    const t = this.trump();
+    const i = this.i18n();
+    const label = t ? this.trumpName(t) : i.starts();
+    return this.pushed() ? `${label} · ${i.pushed()}` : label;
+  });
   protected trumpName(t: TrumpMode): string { return this.i18n()[trumpI18nKey(t, this.deck())](); }
 }

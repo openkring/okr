@@ -57,19 +57,13 @@ import { SchieberStore } from './schieber.store';
             }
 
             <div class="sb-score">
-              <div class="sb-team">
-                <span>{{ store.i18n.team_us() }}</span><strong>{{ store.totals().a }}</strong>
-                <span class="sb-trump">{{ trumpSide() === 'a' ? trumpLabel() : '' }}</span>
-              </div>
+              <div class="sb-team"><span>{{ store.i18n.team_us() }}</span><strong>{{ store.totals().a }}</strong></div>
               <div class="sb-hand">
                 @if (g.phase === 'play') {
                   {{ store.i18n.this_hand() }}: {{ g.cardPoints.a }} · {{ g.cardPoints.b }}
                 }
               </div>
-              <div class="sb-team">
-                <span>{{ store.i18n.team_them() }}</span><strong>{{ store.totals().b }}</strong>
-                <span class="sb-trump">{{ trumpSide() === 'b' ? trumpLabel() : '' }}</span>
-              </div>
+              <div class="sb-team"><span>{{ store.i18n.team_them() }}</span><strong>{{ store.totals().b }}</strong></div>
             </div>
 
             <div class="sb-status" role="status" aria-live="polite">{{ status() }}</div>
@@ -78,7 +72,8 @@ import { SchieberStore } from './schieber.store';
             }
 
             <okr-schieber-table [trick]="g.trick" [lastTrick]="g.lastTrick" [names]="names()"
-              [turn]="g.phase === 'play' || g.phase === 'trump' ? g.turn : null" [trump]="g.trump" [i18n]="store.i18n" [deck]="store.deck()">
+              [turn]="g.phase === 'play' || g.phase === 'trump' ? g.turn : null" [trump]="g.trump" [i18n]="store.i18n" [deck]="store.deck()"
+              [starter]="g.phase === 'gameDone' ? null : g.announcer" [pushed]="g.pushed">
               @if (store.myChoice()) {
                 <okr-schieber-trump-picker [canPush]="store.canPush()" [i18n]="store.i18n" [deck]="store.deck()"
                   (choose)="store.chooseTrump($event)" (push)="store.push()" />
@@ -163,7 +158,6 @@ import { SchieberStore } from './schieber.store';
     .sb-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
     .sb-team { display: flex; flex-direction: column; align-items: center; }
     .sb-team strong { font-size: 1.4rem; }
-    .sb-trump { font-size: 0.75rem; font-weight: 600; color: var(--ion-color-primary); min-height: 1.2em; }
     .sb-sheet { margin: 6px auto; border-collapse: collapse; font-size: 0.85rem; }
     .sb-sheet th, .sb-sheet td { padding: 2px 10px; text-align: right; }
     .sb-sheet th:nth-child(2), .sb-sheet td:nth-child(2) { text-align: left; }
@@ -270,15 +264,6 @@ export class SchieberPage {
     return fill(this.store.i18n.game_done(), { a: h?.a ?? 0, b: h?.b ?? 0 });
   });
 
-  /** the side that made trump in the current hand (also while its result shows) */
-  protected readonly trumpSide = computed((): Side | null => {
-    const g = this.store.game();
-    return g && g.trumpMaker !== null && g.phase !== 'gameDone' ? sideOf(g.trumpMaker) : null;
-  });
-  protected readonly trumpLabel = computed(() => {
-    const t = this.store.game()?.trump;
-    return t ? this.trumpName(t) : '';
-  });
   protected trumpName(t: TrumpMode): string {
     return this.store.i18n[trumpI18nKey(t, this.store.deck())]();
   }

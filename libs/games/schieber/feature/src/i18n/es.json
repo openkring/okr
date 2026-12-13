@@ -20,7 +20,9 @@
     "last_trick": "Última baza",
     "computer": "C{n}",
     "you": "Tú",
-    "weis_seat": "{name} canta {points}"
+    "weis_seat": "{name} canta {points}",
+    "starts": "empieza",
+    "pushed": "pasado"
   },
   "trump": {
     "eicheln": "Bellotas",
