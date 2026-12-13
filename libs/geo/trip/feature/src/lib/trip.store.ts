@@ -20,7 +20,7 @@ import { LocationService } from '@okr/location-data-access';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 
 import { TripService } from '@okr/trip-data-access';
-import { copyTrip as buildTripCopy, findOpenTripForBoat, findTrainingCrews, getTripLabel, groupTripsByDay, matchesStateFilter, newTrip, TRIP_I18N_KEYS, TripReport } from '@okr/trip-util';
+import { copyTrip as buildTripCopy, findOpenTripForBoat, findTrainingCrews, getTripLabel, groupTripsByDay, isCoxOptional, matchesStateFilter, newTrip, toCoxedType, TRIP_I18N_KEYS, TripReport } from '@okr/trip-util';
 
 
 /**
@@ -330,6 +330,7 @@ export const TripStore = signalStore(
      * Every other type already carries its rigging and passes through untouched.
      */
     async resolveRigging(subType: string): Promise<string> {
+      if (isCoxOptional(subType)) return await this.resolveCox(subType);
       const match = /^b(\d+)mx$/.exec(subType ?? '');
       if (!match) return subType;
       const seats = match[1];
@@ -345,6 +346,26 @@ export const TripStore = signalStore(
       await sheet.present();
       const { data } = await sheet.onDidDismiss();
       return data?.rigging ? `b${seats}${data.rigging}` : subType;
+    },
+
+    /**
+     * An 8- is now and then rowed with a cox (there is no 8+ of its own): ask, and store the answer
+     * on the trip as the type ('b8m' -> 'b8p'). A coxed '…p' type keeps its cox among the
+     * participants, so the crew gets one more seat — no TripModel.cox (that is the 8x cox seat).
+     */
+    async resolveCox(subType: string): Promise<string> {
+      const sheet = await store.actionSheetController.create({
+        header: store.i18n.rigging_cox_title(),
+        // no cancel and no backdrop dismiss: the trip needs one of the two answers
+        backdropDismiss: false,
+        buttons: [
+          { text: store.i18n.rigging_cox_with(), data: { coxed: true } },
+          { text: store.i18n.rigging_cox_without(), data: { coxed: false } },
+        ],
+      });
+      await sheet.present();
+      const { data } = await sheet.onDidDismiss();
+      return data?.coxed ? toCoxedType(subType) : subType;
     },
 
     /**

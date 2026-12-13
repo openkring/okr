@@ -240,7 +240,11 @@
   "rigging": {
     "title": "Wie wird gerudert?",
     "scull": "Skull",
-    "sweep": "Riemen"
+    "sweep": "Riemen",
+    "cox_title": "Mit oder ohne Steuerperson?",
+    "cox_with": "mit Cox (8+)",
+    "cox_without": "ohne Cox (8-)",
+    "cox_with_short": "mit Cox"
   },
   "locked": "Das Logbuch ist zurzeit gesperrt. Es können keine Fahrten erfasst oder geändert werden.",
   "notify": {

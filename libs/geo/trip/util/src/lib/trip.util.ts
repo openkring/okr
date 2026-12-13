@@ -21,6 +21,22 @@ export function getBoatSeats(subType?: string): number {
   return Number(match[1]) + (match[2] === 'p' ? 1 : 0);
 }
 
+/**
+ * The coxless sweep types that a crew may also row WITH a cox, decided per trip: the club has no
+ * own 8+, so the rare coxed outing takes the 8- and the crew says so when picking the boat.
+ */
+export const COX_OPTIONAL_BOAT_TYPES = ['b8m'];
+
+/** Whether picking a boat of this type asks «mit Cox / ohne Cox». */
+export function isCoxOptional(subType?: string): boolean {
+  return COX_OPTIONAL_BOAT_TYPES.includes(subType ?? '');
+}
+
+/** The coxed variant of a cox-optional type ('b8m' -> 'b8p'); any other type passes through. */
+export function toCoxedType(subType: string): string {
+  return isCoxOptional(subType) ? subType.replace(/m$/, 'p') : subType;
+}
+
 export function newTrip(tenantId: string, type = ''): TripModel {
   const trip = new TripModel(tenantId);
   trip.type = type;

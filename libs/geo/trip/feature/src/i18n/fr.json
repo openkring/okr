@@ -239,7 +239,11 @@
   "rigging": {
     "title": "Comment ramez-vous ?",
     "scull": "Couple",
-    "sweep": "Pointe"
+    "sweep": "Pointe",
+    "cox_title": "Avec ou sans barreur ?",
+    "cox_with": "avec barreur (8+)",
+    "cox_without": "sans barreur (8-)",
+    "cox_with_short": "avec barreur"
   },
   "person": "Personne",
   "locked": "Le carnet de bord est actuellement verrouillé. Aucune sortie ne peut être saisie ou modifiée.",

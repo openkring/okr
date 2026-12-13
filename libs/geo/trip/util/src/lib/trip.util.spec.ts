@@ -8,6 +8,8 @@ import {
   getTripIndex,
   groupTripsByDay,
   getBoatSeats,
+  isCoxOptional,
+  toCoxedType,
   hasParticipant,
   isSameParticipant,
   uniqueParticipants,
@@ -402,5 +404,25 @@ describe('participants are unique', () => {
     const trip = newTrip('scs');
     trip.participants = [anna, anna, ben];
     expect(copyTrip(trip, 'scs').participants).toEqual([anna, ben]);
+  });
+});
+
+describe('isCoxOptional / toCoxedType', () => {
+  it('asks for a cox only on an 8-', () => {
+    expect(isCoxOptional('b8m')).toBe(true);
+    expect(isCoxOptional('b8x')).toBe(false);
+    expect(isCoxOptional('b4m')).toBe(false);
+    expect(isCoxOptional('b8p')).toBe(false);
+    expect(isCoxOptional(undefined)).toBe(false);
+  });
+
+  it('turns an 8- into an 8+ with one more seat', () => {
+    expect(toCoxedType('b8m')).toBe('b8p');
+    expect(getBoatSeats(toCoxedType('b8m'))).toBe(9);
+  });
+
+  it('leaves every other type untouched', () => {
+    expect(toCoxedType('b4m')).toBe('b4m');
+    expect(toCoxedType('b2mx')).toBe('b2mx');
   });
 });

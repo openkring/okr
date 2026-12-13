@@ -239,7 +239,11 @@
   "rigging": {
     "title": "Come si voga?",
     "scull": "Doppio remo",
-    "sweep": "Remo singolo"
+    "sweep": "Remo singolo",
+    "cox_title": "Con o senza timoniere?",
+    "cox_with": "con timoniere (8+)",
+    "cox_without": "senza timoniere (8-)",
+    "cox_with_short": "con timoniere"
   },
   "person": "Persona",
   "locked": "Il libro di bordo è attualmente bloccato. Non è possibile registrare o modificare uscite.",

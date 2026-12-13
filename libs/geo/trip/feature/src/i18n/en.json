@@ -239,7 +239,11 @@
   "rigging": {
     "title": "How are you rowing?",
     "scull": "Sculling",
-    "sweep": "Sweep"
+    "sweep": "Sweep",
+    "cox_title": "With or without a cox?",
+    "cox_with": "with cox (8+)",
+    "cox_without": "without cox (8-)",
+    "cox_with_short": "with cox"
   },
   "person": "Person",
   "locked": "The logbook is currently locked. Trips cannot be created or changed.",

@@ -10,7 +10,7 @@ import { DEFAULT_NOTES } from '@okr/shared-constants';
 import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { Avatars } from '@okr/avatar-ui';
-import { formatTripTime, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM, TripI18n, tripValidationSuite } from '@okr/trip-util';
+import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM, TripI18n, tripValidationSuite } from '@okr/trip-util';
 
 
 @Component({
@@ -429,10 +429,14 @@ export class TripEditForm {
   /**
    * '(Skull)' / '(Riemen)' behind the boat name — only for a convertible boat (rboat_type
    * 'b<seats>mx'), where the rigging was the crew's choice and the trip stores the decision.
+   * An 8- taken out with a cox (the trip stores 'b8p') gets '(mit Cox)'.
    * Every other boat carries its rigging in its type already, so the suffix would be noise.
    */
   protected riggingLabel(boat: AvatarInfo): string {
     const resourceSubType = this.boats().find(b => b.okey === boat.key)?.subType ?? '';
+    if (isCoxOptional(resourceSubType)) {
+      return boat.subType !== resourceSubType ? `(${this.i18n().rigging_cox_with_short()})` : '';
+    }
     if (!/^b\d+mx$/.test(resourceSubType)) return '';
     if (boat.subType.endsWith('x')) return `(${this.i18n().rigging_scull()})`;
     if (boat.subType.endsWith('m')) return `(${this.i18n().rigging_sweep()})`;

@@ -239,7 +239,11 @@
   "rigging": {
     "title": "¿Cómo se rema?",
     "scull": "Scull",
-    "sweep": "Remo de punta"
+    "sweep": "Remo de punta",
+    "cox_title": "¿Con o sin timonel?",
+    "cox_with": "con timonel (8+)",
+    "cox_without": "sin timonel (8-)",
+    "cox_with_short": "con timonel"
   },
   "person": "Persona",
   "locked": "El cuaderno de bitácora está bloqueado actualmente. No se pueden registrar ni modificar salidas.",
