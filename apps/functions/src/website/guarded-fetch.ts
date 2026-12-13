@@ -29,6 +29,8 @@ export interface GuardedFetchOptions {
 export interface GuardedFetchResult {
   status: number;
   finalUrl: string;
+  /** Content-Type header of the final response, if any. */
+  contentType?: string;
   body?: string;
 }
 
@@ -142,35 +144,52 @@ async function defaultLookup(host: string): Promise<string[]> {
   return (await dnsLookup(host, { all: true })).map((a) => a.address);
 }
 
-async function assertAllowed(url: URL, lookup: (host: string) => Promise<string[]>): Promise<void> {
+/** Rejects with the signal's reason as soon as it aborts. */
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+      (e) => { signal.removeEventListener('abort', onAbort); reject(e); },
+    );
+  });
+}
+
+async function assertAllowed(url: URL, lookup: (host: string) => Promise<string[]>, signal: AbortSignal): Promise<void> {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('blocked-target');
   const host = url.hostname.toLowerCase();
   if (host === '' || BLOCKED_HOSTS.has(host) || host.endsWith('.localhost') || host.startsWith('[') || isIP(host) !== 0) {
     throw new Error('blocked-target');
   }
-  const addresses = await lookup(host);
+  const addresses = await abortable(lookup(host), signal);
   if (addresses.length === 0 || addresses.some(isBlockedAddress)) throw new Error('blocked-target');
 }
 
 /** Never pass the global `fetch` as `fetchImpl` (it bypasses the address guard); omit it so `nodeFetch` runs. Fetches `url` (HEAD or GET) and returns the status of the final response. Throws Error('blocked-target') on refusal. */
 export async function guardedFetch(
   url: string,
-  init: { method: 'HEAD' | 'GET'; timeoutMs: number },
+  init: { method: 'HEAD' | 'GET'; timeoutMs: number; signal?: AbortSignal },
   opts: GuardedFetchOptions = {},
 ): Promise<GuardedFetchResult> {
   const lookup = opts.lookup ?? defaultLookup;
   const fetchImpl = opts.fetchImpl ?? nodeFetch;
   const maxRedirects = opts.maxRedirects ?? 5;
+  // One budget for the whole call (all redirect hops, DNS included), plus the caller's signal.
+  const own = AbortSignal.timeout(init.timeoutMs);
+  const signal = init.signal ? AbortSignal.any([own, init.signal]) : own;
   let current = url;
   for (let hop = 0; ; hop++) {
     const target = new URL(current);
-    await assertAllowed(target, lookup);
-    const res = await fetchImpl(current, { method: init.method, redirect: 'manual', signal: AbortSignal.timeout(init.timeoutMs) });
+    await assertAllowed(target, lookup, signal);
+    const res = await fetchImpl(current, { method: init.method, redirect: 'manual', signal });
+    const contentType = res.headers.get('content-type') ?? undefined;
     const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
     if (location === null) {
-      if (opts.wantBody && init.method === 'GET') return { status: res.status, finalUrl: current, body: await res.text() };
+      if (opts.wantBody && init.method === 'GET') return { status: res.status, finalUrl: current, contentType, body: await abortable(res.text(), signal) };
       await res.body?.cancel().catch(() => undefined);
-      return { status: res.status, finalUrl: current };
+      return { status: res.status, finalUrl: current, contentType };
     }
     await res.body?.cancel().catch(() => undefined);
     const next = new URL(location, target);

@@ -116,4 +116,59 @@ describe('crawlAndCheck', () => {
       spy.mockRestore();
     }
   });
+
+  it('fetches the home page once when the start URL has no slash', async () => {
+    const s = site({ 'https://a.ch/': { status: 200, html: '<a href="/">home</a>' } });
+    const r = await run('https://a.ch', s);
+    expect(s.calls).toEqual(['GET https://a.ch/']);
+    expect(r.broken).toEqual([]);
+  });
+
+  it('treats a link to the www twin as a same-host page', async () => {
+    const s = site({
+      'https://a.ch/': { status: 200, html: '<a href="https://www.a.ch/b">b</a>' },
+      'https://www.a.ch/b': { status: 200 },
+    });
+    const r = await run('https://a.ch/', s);
+    expect(r.pagesCrawled).toBe(2);
+    expect(s.calls).toEqual(['GET https://a.ch/', 'GET https://www.a.ch/b']);
+  });
+
+  it('does not parse a non-html response', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () => ({
+      status: 200,
+      headers: { get: (n: string) => (n.toLowerCase() === 'content-type' ? 'application/pdf' : null) },
+      text: async () => '<a href="/b">b</a>',
+      body: null,
+    }));
+    const r = await crawlAndCheck('https://a.ch/', CAPS, { fetchImpl, lookup: PUBLIC });
+    expect(r.pagesCrawled).toBe(1);
+  });
+
+  it('maps errors to stable codes', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async (url) => {
+      if (url === 'https://a.ch/') return { status: 200, headers: { get: () => null }, text: async () => '<a href="https://o.com/">o</a>', body: null };
+      throw Object.assign(new Error('getaddrinfo ENOTFOUND o.com'), { code: 'ENOTFOUND' });
+    });
+    const r = await crawlAndCheck('https://a.ch/', CAPS, { fetchImpl, lookup: PUBLIC });
+    expect(r.broken[0].error).toBe('dnsError');
+  });
+
+  it('returns truncated, without a broken entry, when the crawl cap aborts an in-flight request', async () => {
+    const hang: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+    const r = await crawlAndCheck('https://a.ch/', { ...CAPS, totalMs: 50, perUrlMs: 5000 }, { fetchImpl: hang, lookup: PUBLIC });
+    expect(r.truncated).toBe(true);
+    expect(r.broken).toEqual([]);
+  });
+
+  it('reports a per-URL timeout as timeout', async () => {
+    const fetchImpl: FetchLike = (url, init) =>
+      url === 'https://a.ch/'
+        ? Promise.resolve({ status: 200, headers: { get: () => null }, text: async () => '<a href="https://o.com/">o</a>', body: null })
+        : new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+    const r = await crawlAndCheck('https://a.ch/', { ...CAPS, perUrlMs: 30 }, { fetchImpl, lookup: PUBLIC });
+    expect(r.truncated).toBe(false);
+    expect(r.broken).toEqual([{ url: 'https://o.com/', foundOn: ['https://a.ch/'], error: 'timeout' }]);
+  });
 });

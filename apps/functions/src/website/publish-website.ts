@@ -45,7 +45,7 @@ import { loadTemplates, TemplateMissingError } from './template-store';
 const REGION = 'europe-west6';
 /** Who publishes and rolls back; admin always passes checkRoles. */
 export const PUBLISH_ROLES = ['contentAdmin'];
-const SAFE_SITE_ID = /^[A-Za-z0-9_-]+$/;
+export const SAFE_SITE_ID = /^[A-Za-z0-9_-]+$/;
 /**
  * Our tenant website Hosting sites, e.g. `scs-website-54aef`. `hostingSite` is server-owned (rules), this
  * is the second layer: publish and rollback never touch another Hosting site (the app's, another project's).

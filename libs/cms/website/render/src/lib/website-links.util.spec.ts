@@ -59,4 +59,17 @@ describe('findReviewPages', () => {
     const r = findReviewPages(`<a href="https://other.ch/impressum">Impressum</a>`, PAGE);
     expect(r.impressum).toBeNull();
   });
+
+  it('does not split an imgix srcset on a comma inside a URL', () => {
+    const html = '<img srcset="https://i.imgix.net/a.jpg?auto=format,compress&amp;w=400 400w, https://i.imgix.net/a.jpg?auto=format,compress&amp;w=800 800w">';
+    expect(extractLinks(html, 'https://a.ch/').external).toEqual([
+      'https://i.imgix.net/a.jpg?auto=format,compress&w=400',
+      'https://i.imgix.net/a.jpg?auto=format,compress&w=800',
+    ]);
+  });
+
+  it('ignores data-src and data-href', () => {
+    const r = extractLinks('<img data-src="/lazy.png"><a data-href="/x">x</a>', 'https://a.ch/');
+    expect(r).toEqual({ pages: [], assets: [], external: [] });
+  });
 });

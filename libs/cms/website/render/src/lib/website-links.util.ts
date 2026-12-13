@@ -8,7 +8,7 @@ export interface ExtractedLinks {
 
 const SKIPPED_SCHEME = /^(?:mailto|tel|javascript|data|sms|blob|about):/i;
 const ASSET_EXTENSION = /\.(?:css|js|mjs|map|json|xml|txt|ico|png|jpe?g|gif|webp|avif|svg|bmp|woff2?|ttf|otf|eot|mp3|mp4|webm|ogg|wav|pdf|zip|docx?|xlsx?|pptx?|ics)$/i;
-const ATTRIBUTE = /\b(href|src|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+const ATTRIBUTE = /(?<![\w-])(href|src|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 
 function decodeEntities(value: string): string {
   return value.replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
@@ -29,7 +29,7 @@ function resolveUrl(raw: string, pageUrl: string): string | null {
 
 function srcsetUrls(srcset: string): string[] {
   return srcset
-    .split(',')
+    .split(/,\s+|(?<=\s\d+[wx]),/) // a comma inside a URL (imgix `auto=format,compress`) is not a separator
     .map((candidate) => candidate.trim().split(/\s+/)[0])
     .filter((candidate) => candidate !== '');
 }

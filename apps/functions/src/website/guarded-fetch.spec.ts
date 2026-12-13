@@ -77,6 +77,29 @@ describe('guardedFetch', () => {
   });
 });
 
+describe('guardedFetch time budget', () => {
+  it('shares one per-call budget across redirect hops', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async (u, init) => {
+      await new Promise((r) => setTimeout(r, 40));
+      if (init?.signal?.aborted) throw init.signal.reason;
+      return u.endsWith('/3') ? reply(200) : reply(302, `${u.replace(/\/\d*$/, '')}/${Number(u.split('/').pop() ?? 0) + 1}`);
+    });
+    await expect(guardedFetch('https://a.ch/0', { method: 'GET', timeoutMs: 100 }, { lookup: PUBLIC, fetchImpl })).rejects.toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('aborts a hanging DNS lookup with the caller signal', async () => {
+    const ac = new AbortController();
+    const p = guardedFetch('https://a.ch', { method: 'GET', timeoutMs: 5000, signal: ac.signal }, { lookup: () => new Promise<string[]>(() => undefined), fetchImpl: vi.fn<FetchLike>() });
+    ac.abort(new Error('cut'));
+    await expect(p).rejects.toThrow('cut');
+  });
+
+  it('returns the content type of the final response', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () => ({ ...reply(200), headers: { get: (n: string) => (n === 'content-type' ? 'text/html' : null) } }));
+    expect((await guardedFetch('https://a.ch/', INIT, { lookup: PUBLIC, fetchImpl })).contentType).toBe('text/html');
+  });
+});
+
 describe('isBlockedAddress', () => {
   it.each(['0.0.0.0', '10.0.0.1', '172.16.0.1', '172.31.255.1', '192.168.0.1', '169.254.169.254', '100.64.0.1', '127.0.0.1', '::1', 'fc00::1', 'fd12::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::127.0.0.1', '::7f00:1', '::a9fe:a9fe', '64:ff9b::7f00:1', '64:ff9b::808:808', '2002:7f00:1::', '2002:808:808::1', '224.0.0.1', '239.255.255.250', '240.0.0.1', '255.255.255.255', 'ff02::1', 'ff00::'])('blocks %s', (ip) => {
     expect(isBlockedAddress(ip)).toBe(true);

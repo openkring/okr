@@ -8,6 +8,7 @@ import { extractLinks, type BrokenLink, type LinkCheckResult } from '@okr/cms-we
 import { assertOperator } from './operator';
 import { guardedFetch, type FetchLike } from './guarded-fetch';
 import { siteUrl } from './website-review';
+import { SAFE_SITE_ID } from './publish-website';
 
 const REGION = 'europe-west6';
 
@@ -37,18 +38,33 @@ async function pool<T>(items: T[], limit: number, worker: (item: T) => Promise<v
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
 }
 
+/** A small stable set of codes; never free text. */
 function errorName(e: unknown): string {
   const message = e instanceof Error ? e.message : String(e);
+  const code = String((e as { code?: unknown } | null)?.code ?? '');
+  const text = `${code} ${message}`;
   if (message === 'too-many-redirects') return 'tooManyRedirects';
   if (message === 'blocked-target') return 'blockedTarget';
   if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'timeout';
-  return message;
+  if (/ENOTFOUND|EAI_AGAIN/.test(text)) return 'dnsError';
+  if (/ECONNREFUSED|ECONNRESET|EPIPE|socket/i.test(text)) return 'connectionFailed';
+  return 'fetchFailed';
 }
+
+const bareHost = (h: string): string => h.toLowerCase().replace(/^www\./, '');
+const HAS_FILE_EXTENSION = /\.[a-z0-9]{2,5}$/i;
 
 export async function crawlAndCheck(startUrl: string, caps: CrawlCaps, seams: CrawlSeams = {}): Promise<Omit<LinkCheckResult, 'siteId'>> {
   const host = new URL(startUrl).host;
   const deadline = Date.now() + caps.totalMs;
+  const crawlSignal = AbortSignal.timeout(caps.totalMs);
   const base = { lookup: seams.lookup, fetchImpl: seams.fetchImpl };
+  const init = (method: 'HEAD' | 'GET') => ({ method, timeoutMs: caps.perUrlMs, signal: crawlSignal });
+  /** The crawl-wide cap ended this item: not a broken link, the result is just incomplete. */
+  const cutOff = (): boolean => {
+    if (crawlSignal.aborted) truncated = true;
+    return crawlSignal.aborted;
+  };
   let truncated = false;
   let pagesCrawled = 0;
   let urlsChecked = 0;
@@ -66,9 +82,10 @@ export async function crawlAndCheck(startUrl: string, caps: CrawlCaps, seams: Cr
   };
 
   // 1. BFS over same-host pages.
-  const seen = new Set<string>([startUrl]);
-  const referrers = new Map<string, Set<string>>([[startUrl, new Set()]]);
-  let level = [startUrl];
+  const start = new URL(startUrl).href;
+  const seen = new Set<string>([start]);
+  const referrers = new Map<string, Set<string>>([[start, new Set()]]);
+  let level = [start];
   while (level.length > 0 && !truncated) {
     const nextLevel: string[] = [];
     await pool(level, caps.concurrency, async (url) => {
@@ -77,23 +94,30 @@ export async function crawlAndCheck(startUrl: string, caps: CrawlCaps, seams: Cr
       pagesCrawled++;
       urlsChecked++;
       try {
-        const res = await guardedFetch(url, { method: 'GET', timeoutMs: caps.perUrlMs }, { ...base, sameHostAs: host, wantBody: true });
+        const res = await guardedFetch(url, init('GET'), { ...base, sameHostAs: host, wantBody: true });
         if (res.status >= 400) return markBroken(url, referrers.get(url) ?? [], { status: res.status });
+        seen.add(res.finalUrl);
         if (res.status !== 200 || res.body === undefined) return; // off-host redirect or empty: nothing to crawl
+        if (res.contentType !== undefined && !/^text\/html/i.test(res.contentType)) return;
         const links = extractLinks(res.body, res.finalUrl);
         for (const a of links.assets) addTo(assets, a, url);
-        for (const e of links.external) addTo(external, e, url);
+        for (const e of links.external) {
+          // the apex / www twin of the start host is the same site
+          if (bareHost(new URL(e).host) !== bareHost(host)) addTo(external, e, url);
+          else if (HAS_FILE_EXTENSION.test(new URL(e).pathname)) addTo(assets, e, url);
+          else links.pages.push(e);
+        }
         for (const p of links.pages) {
           addTo(referrers, p, url);
           if (!seen.has(p)) { seen.add(p); nextLevel.push(p); }
         }
       } catch (e) {
+        if (cutOff()) return;
         markBroken(url, referrers.get(url) ?? [], { error: errorName(e) });
       }
     });
     level = nextLevel;
   }
-  if (level.length > 0) truncated = true;
 
   // 2. Test every distinct asset and outside link once.
   const targets = [
@@ -105,11 +129,12 @@ export async function crawlAndCheck(startUrl: string, caps: CrawlCaps, seams: Cr
     urlsChecked++;
     const opts = { ...base, ...(outside ? {} : { sameHostAs: host }) };
     try {
-      let res = await guardedFetch(url, { method: 'HEAD', timeoutMs: caps.perUrlMs }, opts);
-      if (res.status === 405) res = await guardedFetch(url, { method: 'GET', timeoutMs: caps.perUrlMs }, opts);
+      let res = await guardedFetch(url, init('HEAD'), opts);
+      if (res.status === 405) res = await guardedFetch(url, init('GET'), opts);
       if (outside && UNCHECKABLE_STATUS.has(res.status)) return markBroken(url, from, { status: res.status, uncheckable: true });
       if (res.status >= 400) markBroken(url, from, { status: res.status });
     } catch (e) {
+      if (cutOff()) return;
       const error = errorName(e);
       if (outside && error === 'blockedTarget') markBroken(url, from, { error, uncheckable: true });
       else markBroken(url, from, { error });
@@ -126,7 +151,7 @@ export const checkWebsiteLinks = onCall(
     const db = getFirestore();
     await assertOperator(db, request, CF_NAME);
     const siteId = request.data?.siteId;
-    if (typeof siteId !== 'string' || siteId === '') throw new HttpsError('invalid-argument', 'siteId fehlt.');
+    if (typeof siteId !== 'string' || !SAFE_SITE_ID.test(siteId)) throw new HttpsError('invalid-argument', 'siteId is missing or invalid');
     const snap = await db.collection(WebsiteCollection).doc(siteId).get();
     if (!snap.exists) throw new HttpsError('not-found', 'Website nicht gefunden.');
     const url = siteUrl({ ...snap.data(), okey: snap.id } as unknown as WebsiteModel);
