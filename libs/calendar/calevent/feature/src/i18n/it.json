@@ -184,7 +184,8 @@
     "preview": "Genera {count} appuntamenti: dal {first} al {last}.",
     "preview_empty": "In questo periodo non cade nessuna data. Controlla la data di inizio e di fine.",
     "preview_max": "Sarebbero {count} appuntamenti, più di {max}. Scegli una data di fine anteriore.",
-    "archiveConfirmedWarning": "Questi appuntamenti della serie hanno la presenza confermata e verranno archiviati: {dates}. Vuoi comunque accorciare la serie?"
+    "archiveConfirmedWarning": "Questi appuntamenti della serie hanno la presenza confermata e verranno archiviati: {dates}. Vuoi comunque accorciare la serie?",
+    "organiser": "Organizzazione"
   },
   "update": {
     "label": "Modificare l'evento",
@@ -773,6 +774,32 @@
       "cancelled": "Questa riunione è stata annullata.",
       "notMember": "Non fai parte di questa riunione.",
       "notOnline": "Questa riunione non è online."
+    }
+  },
+  "organiser": {
+    "showOnSeries": {
+      "label": "Mostra nella serie",
+      "helper": "Mostra nella prima riga della serie chi è responsabile in questa data."
+    },
+    "reminder": {
+      "label": "Promemoria all'organizzazione",
+      "helper": "La persona responsabile riceve un promemoria prima dell'evento, sul canale che ha scelto."
+    },
+    "reminderDays": {
+      "label": "Giorni prima",
+      "placeholder": "nn",
+      "helper": "Quanti giorni prima dell'evento arriva il promemoria (da 1 a 30).",
+      "range": "Inserisci un numero da 1 a 30."
+    },
+    "message": {
+      "title": "Avvisare la nuova persona responsabile?",
+      "intro": "{name} deve ricevere un messaggio? Puoi modificare il testo.",
+      "draft": "Ciao {firstName}\nOra sei responsabile di «{name}» il {dates}.\nNel calendario trovi tutti i dettagli.",
+      "send": "Invia",
+      "skip": "Non inviare",
+      "sent": "Il messaggio a {name} è in viaggio.",
+      "unreachable": "{name} non ha un account in questa app e non è stato possibile avvisarlo.",
+      "error": "Non è stato possibile inviare il messaggio."
     }
   }
 }

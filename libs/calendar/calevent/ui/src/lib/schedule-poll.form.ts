@@ -27,6 +27,8 @@ import { bestScheduleColumn, CaleventI18n, DEFAULT_POLL_TIME, MAX_SCHEDULE_POLL_
     th { background: var(--ion-color-light); }
     th.member, td.member { min-width: 140px; text-align: left; }
     td.member { background: rgba(56, 128, 255, 0.12); }
+    td.organiser { font-size: 0.8em; white-space: normal; min-width: 80px; }
+    tr.organisers td { font-weight: 600; }
     .date-sub { font-size: 10px; color: var(--ion-color-medium); }
     td.cell.mine { cursor: pointer; user-select: none; }
     /* an occurrence the user may not answer (closed event, no invitation) — shown, never clickable */
@@ -124,6 +126,16 @@ import { bestScheduleColumn, CaleventI18n, DEFAULT_POLL_TIME, MAX_SCHEDULE_POLL_
                   </tr>
                 </thead>
                 <tbody>
+                  <!-- spec 1.226: read-only row with the organiser of each date that shows it -->
+                  @if (formData().organiserRow; as organisers) {
+                    <tr class="organisers">
+                      <td class="member">{{ i18n().series_organiser() }}</td>
+                      @for (column of formData().columns; track column.id) {
+                        <td class="organiser">{{ organisers[column.id] ?? '' }}</td>
+                      }
+                      @if (showAddColumn()) { <td></td> }
+                    </tr>
+                  }
                   @for (row of formData().rows; track row.key; let isFirst = $first) {
                     <tr [class.mine]="isFirst && !readOnly()">
                       <td class="member">

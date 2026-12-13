@@ -15,3 +15,4 @@ export * from './lib/public-calendar.util';
 export * from './lib/online-meeting.util';
 export * from './lib/calevent-rights.util';
 export * from './lib/calevent-range.util';
+export * from './lib/calevent-organiser.util';

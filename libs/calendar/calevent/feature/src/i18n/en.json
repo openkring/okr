@@ -184,7 +184,8 @@
     "preview": "Creates {count} events: {first} to {last}.",
     "preview_empty": "There is not a single date in this range. Check the start and end date.",
     "preview_max": "That would be {count} events — more than {max}. Choose an earlier end date.",
-    "archiveConfirmedWarning": "These dates of the series have confirmed attendance and will be archived: {dates}. Do you still want to shorten the series?"
+    "archiveConfirmedWarning": "These dates of the series have confirmed attendance and will be archived: {dates}. Do you still want to shorten the series?",
+    "organiser": "Organiser"
   },
   "update": {
     "label": "Edit event",
@@ -773,6 +774,32 @@
       "cancelled": "This meeting has been cancelled.",
       "notMember": "You are not part of this meeting.",
       "notOnline": "This meeting is not online."
+    }
+  },
+  "organiser": {
+    "showOnSeries": {
+      "label": "Show on the event series",
+      "helper": "Shows in the first row of the event series who is in charge on this date."
+    },
+    "reminder": {
+      "label": "Remind the organiser",
+      "helper": "The person in charge gets a reminder before the event, the way they like to receive messages."
+    },
+    "reminderDays": {
+      "label": "Days before",
+      "placeholder": "nn",
+      "helper": "How many days before the event the reminder arrives (1 to 30).",
+      "range": "Enter a number from 1 to 30."
+    },
+    "message": {
+      "title": "Notify the new organiser?",
+      "intro": "Should {name} get a message? You can edit the text.",
+      "draft": "Hello {firstName}\nYou are now in charge of «{name}» on {dates}.\nYou will find all the details in the calendar.",
+      "send": "Send",
+      "skip": "Don't send",
+      "sent": "The message to {name} is on its way.",
+      "unreachable": "{name} has no account in this app and could not be notified.",
+      "error": "The message could not be sent."
     }
   }
 }

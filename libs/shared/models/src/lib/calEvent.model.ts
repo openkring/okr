@@ -108,7 +108,27 @@ export class CalEventModel implements OkrModel, NamedModel, SearchableModel, Tag
    * lack it, which reads as false — always `?? false`.
    */
   public isOnlineMeeting = false;
-  public state: 'proposed' | 'provisional' | 'definitive' | 'cancelled' = 'definitive'; // scheduling state; 'cancelled' = the event was called off
+  /**
+   * Spec 1.226: show this occurrence's organiser in the first row «Organisator» of the Terminserie view.
+   * Optional on read: legacy documents lack it — always `?? false`.
+   */
+  public showOrganiserOnSeries = false;
+  /**
+   * Spec 1.226: remind the organisers (`responsiblePersons`) this many days before `startDate`; 0 = no reminder.
+   * Optional on read — always `?? 0`.
+   */
+  public organiserReminderDays = 0;
+  /**
+   * Spec 1.226: the StoreDate the reminder goes out (`startDate − organiserReminderDays`), computed on every save
+   * by `withOrganiserReminder`; '' = no reminder. The morning job queries it by equality. Optional on read — `?? ''`.
+   */
+  public organiserReminderDate = DEFAULT_DATE;
+  /**
+   * Spec 1.226: StoreDateTime the reminder was sent, written by the morning job only; '' = not sent. Reset by a
+   * save that moves the date or changes the days or the organiser. Optional on read — `?? ''`.
+   */
+  public organiserReminderSentAt = DEFAULT_DATETIME;
+  public state:'proposed' | 'provisional' | 'definitive' | 'cancelled' = 'definitive'; // scheduling state; 'cancelled' = the event was called off
   public cancelMessage = DEFAULT_NOTES; // why the event was cancelled; shown as a red banner, only set when state === 'cancelled'
   public isLocked = false; // frozen by an organiser/eventAdmin: no invitation response or attendance change is possible while true
   public columnLabel = DEFAULT_LABEL; // schedule-poll text column: the header text instead of a date; such events never show in a calendar

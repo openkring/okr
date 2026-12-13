@@ -12,6 +12,7 @@ export { onInvitationCreated, onInvitationWritten } from './invitation';
 export { invitationAnswer } from './answer';
 export { getOnlineMeetingToken } from './online-meeting';
 export { inviteGuestByEmail } from './invite-guest';
+export { notifyCaleventOrganiser } from './organiser';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types (inlined to avoid monorepo cross-bundle imports)

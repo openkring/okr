@@ -27,7 +27,7 @@ const RATE_LIMIT_WINDOW_MS = 86_400_000;
 type Doc = Record<string, any>;
 
 /** Admin of a group owning one of the event's calendars (`calendars/{k}.owner` = `group.<key>`), in the tenant. */
-async function isCalendarGroupAdmin(db: Firestore, calendarKeys: string[], personKey: string, tenantId: string): Promise<boolean> {
+export async function isCalendarGroupAdmin(db: Firestore, calendarKeys: string[], personKey: string, tenantId: string): Promise<boolean> {
   if (!personKey) return false;
   for (const calKey of calendarKeys) {
     if (!calKey || calKey.includes('/')) continue;
@@ -44,7 +44,7 @@ async function isCalendarGroupAdmin(db: Firestore, calendarKeys: string[], perso
 }
 
 /** Trainer of the event's course (`courses/{courseKey}.trainerKeys`), in the tenant. */
-async function isCourseTrainer(db: Firestore, courseKey: string, personKey: string, tenantId: string): Promise<boolean> {
+export async function isCourseTrainer(db: Firestore, courseKey: string, personKey: string, tenantId: string): Promise<boolean> {
   if (!personKey || !courseKey || courseKey.includes('/')) return false;
   const course = (await db.collection('courses').doc(courseKey).get()).data();
   if (!course || !((course['tenants'] ?? []) as string[]).includes(tenantId)) return false;

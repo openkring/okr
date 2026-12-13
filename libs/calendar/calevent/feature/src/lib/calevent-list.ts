@@ -1454,7 +1454,7 @@ export class CalEventList implements OnInit {
     if (message === undefined) return;
     const cancelMessage = message.trim();
     const updated: CalEventModel = { ...calevent, cancelMessage, state: cancelMessage ? 'cancelled' : 'definitive' };
-    await this.store.update(updated, false);
+    await this.store.update(updated, false, calevent);
 
     // A cancellation is exactly what participants need to hear. Offered, never automatic:
     // `cancelMessage` can be set quietly. Yes → a comment on the event, which the comment
@@ -1715,7 +1715,7 @@ export class CalEventList implements OnInit {
     const start = arg.event.start as Date;
     const newStartDate = format(start, DateFormat.StoreDate);
     const updated: CalEventModel = { ...calevent, startDate: newStartDate, endDate: shiftCaleventEndDate(calevent, newStartDate), startTime: format(start, 'HH:mm') };
-    const saved = await this.store.update(updated, false);
+    const saved = await this.store.update(updated, false, calevent);
     if (!saved) arg.revert();
     else this.navigateCalendarTo(newStartDate);
   }
@@ -1731,7 +1731,7 @@ export class CalEventList implements OnInit {
     const durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
     const newStartDate = format(start, DateFormat.StoreDate);
     const updated: CalEventModel = { ...calevent, startDate: newStartDate, startTime: format(start, 'HH:mm'), endDate: format(end, DateFormat.StoreDate), durationMinutes };
-    const saved = await this.store.update(updated, false);
+    const saved = await this.store.update(updated, false, calevent);
     if (!saved) arg.revert();
     else this.navigateCalendarTo(newStartDate);
   }

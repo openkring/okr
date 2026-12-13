@@ -184,7 +184,8 @@
     "preview": "Ergibt {count} Termine: {first} bis {last}.",
     "preview_empty": "In diesem Zeitraum liegt kein einziger Termin. Prüfe Startdatum und Enddatum.",
     "preview_max": "Das ergibt {count} Termine — mehr als {max}. Wähle ein früheres Enddatum.",
-    "archiveConfirmedWarning": "Diese Termine der Serie haben eine bestätigte Anwesenheit und werden archiviert: {dates}. Möchtest du die Serie trotzdem kürzen?"
+    "archiveConfirmedWarning": "Diese Termine der Serie haben eine bestätigte Anwesenheit und werden archiviert: {dates}. Möchtest du die Serie trotzdem kürzen?",
+    "organiser": "Organisator"
   },
   "update": {
     "label": "Termin ändern",
@@ -773,6 +774,32 @@
       "cancelled": "Diese Sitzung wurde abgesagt.",
       "notMember": "Du gehörst nicht zu dieser Sitzung.",
       "notOnline": "Diese Sitzung ist nicht online."
+    }
+  },
+  "organiser": {
+    "showOnSeries": {
+      "label": "Auf Terminserie anzeigen",
+      "helper": "Zeigt in der Terminserie in der ersten Zeile, wer an diesem Datum zuständig ist."
+    },
+    "reminder": {
+      "label": "Organisator erinnern",
+      "helper": "Die zuständige Person bekommt vor dem Termin eine Erinnerung, so wie sie Nachrichten erhalten möchte."
+    },
+    "reminderDays": {
+      "label": "Tage vorher",
+      "placeholder": "nn",
+      "helper": "Wie viele Tage vor dem Termin die Erinnerung kommt (1 bis 30).",
+      "range": "Gib eine Zahl von 1 bis 30 ein."
+    },
+    "message": {
+      "title": "Neuen Organisator benachrichtigen?",
+      "intro": "Soll {name} eine Nachricht bekommen? Du kannst den Text anpassen.",
+      "draft": "Hallo {firstName}\nDu bist neu für «{name}» am {dates} zuständig.\nIm Kalender findest du alle Angaben zum Termin.",
+      "send": "Senden",
+      "skip": "Nicht senden",
+      "sent": "Die Nachricht an {name} ist unterwegs.",
+      "unreachable": "{name} hat in dieser App kein Konto und konnte nicht benachrichtigt werden.",
+      "error": "Die Nachricht konnte nicht gesendet werden."
     }
   }
 }

@@ -96,7 +96,9 @@ export function buildSeriesAttendanceTable(
   const rows = [...rowsByKey.values()].sort((a, b) =>
     a.key === me.key ? -1 : b.key === me.key ? 1 : a.lastName.localeCompare(b.lastName));
 
+  const organiserRow = seriesOrganiserRow(occurrences);
   return {
+    ...(organiserRow ? { organiserRow } : {}),
     name: occurrences[0]?.name ?? events[0]?.name ?? '',
     description: occurrences[0]?.description ?? '',
     columns,
@@ -105,4 +107,17 @@ export function buildSeriesAttendanceTable(
     // series-attendance reuses the poll table but never closes a poll — the mode is irrelevant here
     multiSelect: false,
   };
+}
+
+/**
+ * Spec 1.226: column id → «Vorname Nachname» of the organisers (several joined with «, »), for the occurrences
+ * with `showOrganiserOnSeries`. undefined when no occurrence shows its organiser — the view then has no such row.
+ */
+export function seriesOrganiserRow(occurrences: CalEventModel[]): Record<string, string> | undefined {
+  const flagged = occurrences.filter(event => event.showOrganiserOnSeries === true);
+  if (flagged.length === 0) return undefined;
+  return Object.fromEntries(flagged.map(event => [
+    event.okey,
+    (event.responsiblePersons ?? []).map(p => [p.name1, p.name2].filter(Boolean).join(' ')).filter(Boolean).join(', '),
+  ]));
 }

@@ -25,7 +25,7 @@ import { LocationService } from '@okr/location-data-access';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 import { AliasMintService } from '@okr/system-alias-data-access';
 import { SeenService } from '@okr/user-data-access';
-import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals } from '@okr/calendar-calevent-util';
+import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals, isOrganiserOnlyEdit, newOrganiserKeys, organiserChanged, organiserMessageDraft, withOrganiserReminder, ORGANISER_MESSAGE_MAX } from '@okr/calendar-calevent-util';
 import { RegressionSelectionModal, showCalEventInfo } from '@okr/calendar-calevent-ui';
 import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
@@ -35,6 +35,9 @@ import { isVideoEnabledIn } from '@okr/video-util';
 import { activeFirebaseApp } from '@okr/shared-config';
 import { OnlineMeetingLauncher } from './online-meeting.launcher';
 import { AttendeeEmailGroup, AttendeeEmailSelectModal } from './attendee-email-select.modal';
+
+/** Spec 1.226: the occurrences (and their dates) a save gave their current organiser — whom a message is about. */
+export interface OrganiserTarget { keys: string[]; dates: string[] }
 
 /**
  * Der Alias-Space der Termin-Kurzlinks: ein `redirect`-Space mit `targetTypes: ['url']`
@@ -887,11 +890,18 @@ export const CalEventStore = signalStore(
         if (role === 'confirm' && data && !readOnly) {
           if (isCalEvent(data, store.tenantId())) {
             if (isNew && !await this.confirmNoDuplicate(data)) return undefined;
-            if (data.periodicity === 'once') {
+            // spec 1.226: the reminder date follows every save; the sent marker re-arms on a relevant change
+            const before = isNew ? undefined : calevent;
+            Object.assign(data, withOrganiserReminder(data, before));
+            let target: OrganiserTarget = { keys: [], dates: [] };
+            // an edit of only the organiser fields stays on this occurrence: no scope question, no decoupling (spec 1.226)
+            const organiserOnly = !isNew && !!data.seriesId && isOrganiserOnlyEdit(calevent, data);
+            if (data.periodicity === 'once' || organiserOnly) {
               // `await isNew ? a : b` awaits the boolean, not the write — reload() then raced the save
-              await (isNew
+              const key = await (isNew
                 ? store.calEventService.create(data, store.currentUser())
-                : store.calEventService.update(data, store.currentUser()));
+                : store.calEventService.update(data, store.currentUser()).then(() => data.okey));
+              if (key) target = { keys: [key], dates: [data.startDate] };
             } else { // recurring event
               // Backstop for the periodicity lock on a poll-born series (the form renders the field
               // read-only, the Vest suite refuses the save). Its dates are irregular, so
@@ -902,20 +912,22 @@ export const CalEventStore = signalStore(
                 return undefined;
               }
               if (isNew) {
-                await this.createNewEventSeries(data);
+                target = await this.createNewEventSeries(data);
               } else if (!data.seriesId) { // a single event turned into a series
-                await this.convertEventToSeries(data);
+                target = await this.convertEventToSeries(data);
               } else {  // editing existing series
                 const regressionType = await this.askForRegressionType();
                 if (!regressionType) return undefined;
                 if (regressionType === 'current') {
                   await this.decoupleEventFromSeries(data);
+                  target = { keys: [data.okey], dates: [data.startDate] };
                 } else { // future or all
-                  await this.updateEventSeries(data, regressionType);
+                  target = await this.updateEventSeries(data, regressionType);
                 }
               }
             }
             if (!skipReload) this.reload();
+            await this.offerOrganiserMessage(before, data, target);
             return data;
           }
         }
@@ -1124,9 +1136,11 @@ export const CalEventStore = signalStore(
         await navigateByUrl(store.router, '/private/chat/c-contentpage', { selectedRoom: groupChatRoomParam(group) });
       },
 
-      async update(calevent: CalEventModel, readOnly = true): Promise<boolean> {
+      /** @param before the stored version, for the organiser reminder (spec 1.226): a moved date re-arms it */
+      async update(calevent: CalEventModel, readOnly = true, before?: CalEventModel): Promise<boolean> {
         if (readOnly === true) return false;
-        if (calevent.periodicity === 'once') {
+        Object.assign(calevent, withOrganiserReminder(calevent, before));
+        if (calevent.periodicity === 'once' || (!!before && !!calevent.seriesId && isOrganiserOnlyEdit(before, calevent))) {
           await store.calEventService.update(calevent, store.currentUser());
         } else if (!calevent.seriesId) { // a single event turned into a series
           await this.convertEventToSeries(calevent);
@@ -1257,21 +1271,25 @@ export const CalEventStore = signalStore(
         return dates;
       },
 
-      async createNewEventSeries(calevent: CalEventModel): Promise<void> {
+      async createNewEventSeries(calevent: CalEventModel): Promise<OrganiserTarget> {
+        const target: OrganiserTarget = { keys: [], dates: [] };
         const dates = this.getSeriesDates(calevent.startDate, calevent.repeatUntilDate, calevent.periodicity);
-        if (!dates) return;
-        if (await this.refuseLockedCourse(courseKeysOf([calevent]), 'add')) return;
+        if (!dates) return target;
+        if (await this.refuseLockedCourse(courseKeysOf([calevent]), 'add')) return target;
         calevent.seriesId = generateRandomString(18); // all members of the series will get this seriesId plus an index as their okey
         let index = 0;
         for (const date of dates) {
           const okey = calevent.seriesId + pad(index, 2);
-          const inst = { ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() };
+          const inst = withOrganiserReminder({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() });
           await store.calEventService.create(inst, store.currentUser());
+          target.keys.push(okey);
+          target.dates.push(date);
           index++;
         }
         store.calEventService.logSeriesActivity('series-create',
           `${calevent.seriesId}: ${calevent.name}, ${dates.length}x ${calevent.periodicity} ${dates[0]}..${dates[dates.length - 1]}`,
           store.currentUser());
+        return target;
       },
 
       /**
@@ -1279,21 +1297,27 @@ export const CalEventStore = signalStore(
        * document keeps its key (and with it its attendees and invitations), the remaining
        * occurrences are created next to it.
        */
-      async convertEventToSeries(calevent: CalEventModel): Promise<void> {
+      async convertEventToSeries(calevent: CalEventModel): Promise<OrganiserTarget> {
+        const target: OrganiserTarget = { keys: [], dates: [] };
         const dates = this.getSeriesDates(calevent.startDate, calevent.repeatUntilDate, calevent.periodicity);
-        if (!dates) return;
-        if (await this.refuseLockedCourse(courseKeysOf([calevent]), 'add')) return;
+        if (!dates) return target;
+        if (await this.refuseLockedCourse(courseKeysOf([calevent]), 'add')) return target;
         calevent.seriesId = generateRandomString(18);
         await store.calEventService.update(calevent, store.currentUser());
+        target.keys.push(calevent.okey);
+        target.dates.push(calevent.startDate);
         let index = 1;
         for (const date of dates.slice(1)) { // dates[0] is the original event's own date
           const okey = calevent.seriesId + pad(index, 2);
-          await store.calEventService.create({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() }, store.currentUser());
+          await store.calEventService.create(withOrganiserReminder({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance() }), store.currentUser());
+          target.keys.push(okey);
+          target.dates.push(date);
           index++;
         }
         store.calEventService.logSeriesActivity('series-create',
           `${calevent.seriesId}: ${calevent.name}, aus Einzeltermin ${calevent.okey}, ${dates.length}x ${calevent.periodicity} ${dates[0]}..${dates[dates.length - 1]}`,
           store.currentUser());
+        return target;
       },
 
       async decoupleEventFromSeries(calevent: CalEventModel): Promise<void> {
@@ -1309,20 +1333,21 @@ export const CalEventStore = signalStore(
        * (together with their invitations), a moved start date shifts the whole affected range.
        * Only the shared fields are propagated — attendees stay with their occurrence.
        */
-      async updateEventSeries(calevent: CalEventModel, scope: 'future' | 'all'): Promise<void> {
+      async updateEventSeries(calevent: CalEventModel, scope: 'future' | 'all'): Promise<OrganiserTarget> {
+        const target: OrganiserTarget = { keys: [], dates: [] };
         const series = await this.loadSeriesEvents(calevent.seriesId);
-        if (series.length === 0) return;
+        if (series.length === 0) return target;
         const original = series.find(e => e.okey === calevent.okey);
         // the edited occurrence may have been moved; shift the whole affected range by the same delta
         const dayShift = original ? getDayDiff(original.startDate, calevent.startDate) : 0;
         // 'future' cuts at the occurrence's STORED date — the new one may lie before or after it
         const cutoff = original?.startDate ?? calevent.startDate;
         const affected = scope === 'all' ? series : series.filter(e => isAfterOrEqualDate(e.startDate, cutoff));
-        if (affected.length === 0) return;
+        if (affected.length === 0) return target;
 
         const anchor = addDuration(affected[0].startDate, { days: dayShift });
         const dates = this.getSeriesDates(anchor, calevent.repeatUntilDate, calevent.periodicity);
-        if (!dates) return;
+        if (!dates) return target;
         const plan = planSeriesReconcile(affected, dates);
 
         // shortening archives occurrences; on a locked course the rules deny that (spec 1.132 §6.1). Changes that
@@ -1330,8 +1355,8 @@ export const CalEventStore = signalStore(
         // Creating occurrences carries the edited event's courseKey, which the rules deny on a locked course as well —
         // and the update batch below commits first, so check both before any write.
         const touched = seriesPlanCourseKeys(plan, calevent.courseKey);
-        if (await this.refuseLockedCourse(touched.removal, 'remove')) return;
-        if (await this.refuseLockedCourse(touched.addition, 'add')) return;
+        if (await this.refuseLockedCourse(touched.removal, 'remove')) return target;
+        if (await this.refuseLockedCourse(touched.addition, 'add')) return target;
 
         // shortening archives occurrences; one with confirmed attendance has already been reported
         const confirmedDropped = confirmedOccurrences(plan.archives);
@@ -1339,17 +1364,20 @@ export const CalEventStore = signalStore(
           const proceed = await confirm(store.alertController,
             fill(store.i18n.series_archive_confirmed_warning(), { dates: confirmedDropped.map(e => prettyFormatDate(e.startDate)).join(', ') }),
             store.i18n.ok(), store.i18n.cancel(), true);
-          if (!proceed) return;
+          if (!proceed) return target;
         }
 
         // ponytail: one batch, so a series reconcile is capped at Firestore's 500 writes
         // (~100 occurrences + their invitations). Chunk the commits if that ceiling is ever hit.
         // courseKey goes to the siblings only when THIS edit changed it: a mixed series keeps each occurrence's own
         const withCourseKey = courseKeyChanged(calevent, original);
+        // spec 1.226: same rule for the organiser — each date of a rotation keeps its own unless this edit changed it
+        const withOrganiser = organiserChanged(calevent, original);
         await store.firestoreService.commitBatch('updateEventSeries', async (batch) => {
           for (const { event, startDate } of plan.updates) {
             const ref = doc(store.firestoreService.firestore, `${CalEventCollection}/${event.okey}`);
-            batch.update(ref, getSeriesUpdateFields(calevent, startDate, withCourseKey));
+            batch.update(ref, getSeriesUpdateFields(calevent, startDate, withCourseKey, withOrganiser, event));
+            if (withOrganiser) { target.keys.push(event.okey); target.dates.push(startDate); }
           }
           for (const dropped of plan.archives) {
             const ref = doc(store.firestoreService.firestore, `${CalEventCollection}/${dropped.okey}`);
@@ -1371,8 +1399,11 @@ export const CalEventStore = signalStore(
           while (taken.has(calevent.seriesId + pad(index, 2))) index++;
           const okey = calevent.seriesId + pad(index, 2);
           taken.add(okey);
-          await store.calEventService.create({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance(), isArchived: false }, store.currentUser());
+          await store.calEventService.create(withOrganiserReminder({ ...structuredClone(calevent), startDate: date, endDate: shiftCaleventEndDate(calevent, date), okey, attendees: [], ...resetActivity(), ...resetAttendance(), isArchived: false }), store.currentUser());
+          target.keys.push(okey);
+          target.dates.push(date);
         }
+        return target;
       },
 
       async askForRegressionType(mode: 'update' | 'delete' = 'update'): Promise<'current' | 'future' | 'all' | undefined> {
@@ -1495,6 +1526,50 @@ export const CalEventStore = signalStore(
        * die Funktion `inviteGuestByEmail` an (Spec 1.191 §5); hier wird nur gesammelt, aufgerufen
        * und das Ergebnis als Hinweis gezeigt.
        */
+      /**
+       * Spec 1.226: after a save that made somebody organiser, ask whether to tell them. The text is prefilled
+       * and editable; `notifyCaleventOrganiser` sends it over the person's own channels. One question per new
+       * organiser; the editor themself is never asked about.
+       */
+      async offerOrganiserMessage(before: CalEventModel | undefined, after: CalEventModel, target: OrganiserTarget): Promise<void> {
+        if (target.keys.length === 0) return;
+        const keys = newOrganiserKeys(before, after, store.currentUser()?.personKey ?? '');
+        if (keys.length === 0) return;
+        const dates = [...new Set(target.dates)].sort().map(d => prettyFormatDate(d));
+        const fn = httpsCallable<
+          { caleventKeys: string[]; personKeys: string[]; message: string },
+          { ok: true; reached: number } | { ok: false; reason: 'not-allowed' | 'invalid' }
+        >(getFunctions(activeFirebaseApp(), 'europe-west6'), 'notifyCaleventOrganiser');
+        for (const key of keys) {
+          const person = (after.responsiblePersons ?? []).find(p => p.key === key);
+          if (!person) continue;
+          const name = [person.name1, person.name2].filter(Boolean).join(' ');
+          const alert = await store.alertController.create({
+            header: store.i18n.organiser_message_title(),
+            message: fill(store.i18n.organiser_message_intro(), { name }),
+            inputs: [{ name: 'message', type: 'textarea', value: organiserMessageDraft(store.i18n.organiser_message_draft(), person.name1 ?? '', after.name, dates) }],
+            buttons: [
+              { text: store.i18n.organiser_message_skip(), role: 'cancel' },
+              { text: store.i18n.organiser_message_send(), role: 'confirm' },
+            ],
+          });
+          await alert.present();
+          const { data, role } = await alert.onDidDismiss<{ values?: { message?: string } }>();
+          const message = (data?.values?.message ?? '').trim();
+          if (role !== 'confirm' || !message) continue;
+          try {
+            const { data: result } = await fn({ caleventKeys: target.keys.slice(0, 100), personKeys: [key], message: message.slice(0, ORGANISER_MESSAGE_MAX) });
+            const text = result.ok
+              ? (result.reached > 0 ? store.i18n.organiser_message_sent() : store.i18n.organiser_message_unreachable())
+              : store.i18n.organiser_message_error();
+            await showToast(store.toastController, fill(text, { name }));
+          } catch (e) {
+            warn(`CalEventStore.offerOrganiserMessage: ${(e as { code?: string }).code ?? 'error'}`);
+            await showToast(store.toastController, store.i18n.organiser_message_error());
+          }
+        }
+      },
+
       async inviteGuest(calevent: CalEventModel): Promise<void> {
         if (!store.currentUser()) return;
         const { InviteGuestModal } = await import('@okr/relationship-invitation-ui');

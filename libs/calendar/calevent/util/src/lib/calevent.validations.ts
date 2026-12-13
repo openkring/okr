@@ -21,6 +21,8 @@ export const calEventValidations = staticSuite((model: CalEventModel, tenants: s
   numberValidations('durationMinutes', model.durationMinutes, true, 0, 1440);
   // 0 = unrestricted; the upper bound only keeps a typo (a pasted phone number) out of the field
   numberValidations('maxAttendees', model.maxAttendees ?? 0, true, 0, 100000);
+  // spec 1.226: 0 = no reminder; the form offers 1–30 once the reminder is switched on
+  numberValidations('organiserReminderDays', model.organiserReminderDays ?? 0, true, 0, 30);
   stringValidations('periodicity', model.periodicity);
   dateValidations('repeatUntilDate', model.repeatUntilDate);
   // tbd: responsiblePersons: AvatarInfo[] - not yet implemented

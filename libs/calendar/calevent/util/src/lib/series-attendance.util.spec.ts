@@ -141,3 +141,26 @@ describe('buildSeriesAttendanceTable', () => {
     expect(table.name).toBe('Achter');   // falls back to the series name so the header stays filled
   });
 });
+
+describe('buildSeriesAttendanceTable — organiser row (spec 1.226)', () => {
+  it('shows the organiser of each flagged occurrence only', () => {
+    const table = buildSeriesAttendanceTable([
+      event('e1', FUTURE, { showOrganiserOnSeries: true, responsiblePersons: [avatar('o1', 'Anna', 'Muster')] }),
+      event('e2', '20990108', { responsiblePersons: [avatar('o2', 'Beat', 'Beispiel')] }),
+    ], [], me);
+    expect(table.organiserRow?.['e1']).toBe('Anna Muster');
+    expect(table.organiserRow?.['e2']).toBeUndefined();
+  });
+
+  it('joins several organisers and keeps an empty cell for a flagged date without one', () => {
+    const table = buildSeriesAttendanceTable([
+      event('e1', FUTURE, { showOrganiserOnSeries: true, responsiblePersons: [avatar('o1', 'Anna', 'Muster'), avatar('o2', 'Beat', 'Beispiel')] }),
+      event('e2', '20990108', { showOrganiserOnSeries: true, responsiblePersons: [] }),
+    ], [], me);
+    expect(table.organiserRow).toEqual({ e1: 'Anna Muster, Beat Beispiel', e2: '' });
+  });
+
+  it('has no organiser row when no occurrence is flagged', () => {
+    expect(buildSeriesAttendanceTable([event('e1', FUTURE)], [], me).organiserRow).toBeUndefined();
+  });
+});

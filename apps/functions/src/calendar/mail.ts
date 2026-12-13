@@ -136,6 +136,18 @@ export function invitationAnswerEmail(p: EventSummary & { inviteeName: string; a
   return { subject, html };
 }
 
+/**
+ * Spec 1.226: to a person who has just become organiser, with the editor's own text (editable in the app),
+ * or the daily reminder before their date. The text is user input: escaped, line breaks kept.
+ */
+export function organiserEmail(p: EventSummary & { subject: string; message: string; eventUrl: string }): { subject: string; html: string } {
+  const html = layout(p,
+    `<p>${paragraphText(p.message)}</p>`
+    + eventBlock(p)
+    + (p.eventUrl ? `<p>${button(p.eventUrl, 'Anlass öffnen', primaryStyle(p))}</p>` : ''));
+  return { subject: p.subject, html };
+}
+
 type CommentMail = EventSummary & { authorName: string; comment: string; eventUrl: string };
 
 /**

@@ -49,6 +49,7 @@ import { runVaultNightly } from '../vault/vault-nightly';
 import { runGcpCostSync, gcpBillingAccounts } from '../subscription-cost';
 import { realSyncDeps, runExternalDocSync } from '../external-doc/external-doc-sync';
 import { EXTDOC_SECRETS } from '../external-doc/secrets';
+import { runCaleventOrganiserReminders } from '../calendar/organiser';
 
 const REGION = 'europe-west6';
 const TIME_ZONE = 'Europe/Zurich';
@@ -97,6 +98,8 @@ export const MORNING_JOBS: NamedJob[] = [
   { name: 'partnerHeartbeats', run: runPartnerHeartbeats },
   { name: 'taskDaily', run: runTaskDaily },
   { name: 'pruneStalePushTokens', run: runPruneStalePushTokens },
+  // spec 1.226: the organiser reminder on organiserReminderDate (Zurich), once per event
+  { name: 'caleventOrganiserReminders', run: (now) => runCaleventOrganiserReminders(now) },
   { name: 'regasoftApiWatch', run: () => runRegasoftApiWatch() },
   // the 1st (Zurich) only: one billing-run request per billable tenant; onBillingRunRequested does the work
   { name: 'monthlyBilling', run: (now) => runMonthlyBillingRequests(now), when: isFirstOfMonthInZurich },

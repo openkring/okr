@@ -184,7 +184,8 @@
     "preview": "Donne {count} rendez-vous : du {first} au {last}.",
     "preview_empty": "Aucune date ne tombe dans cette période. Vérifie la date de début et de fin.",
     "preview_max": "Cela ferait {count} rendez-vous — plus que {max}. Choisis une date de fin plus proche.",
-    "archiveConfirmedWarning": "Ces dates de la série ont une présence confirmée et seront archivées : {dates}. Veux-tu quand même raccourcir la série ?"
+    "archiveConfirmedWarning": "Ces dates de la série ont une présence confirmée et seront archivées : {dates}. Veux-tu quand même raccourcir la série ?",
+    "organiser": "Organisation"
   },
   "update": {
     "label": "Modifier l'événement",
@@ -773,6 +774,32 @@
       "cancelled": "Cette réunion a été annulée.",
       "notMember": "Tu ne fais pas partie de cette réunion.",
       "notOnline": "Cette réunion n'est pas en ligne."
+    }
+  },
+  "organiser": {
+    "showOnSeries": {
+      "label": "Afficher dans la série",
+      "helper": "Affiche dans la première ligne de la série qui est responsable à cette date."
+    },
+    "reminder": {
+      "label": "Rappel à l'organisation",
+      "helper": "La personne responsable reçoit un rappel avant l'événement, par le canal qu'elle a choisi."
+    },
+    "reminderDays": {
+      "label": "Jours avant",
+      "placeholder": "nn",
+      "helper": "Combien de jours avant l'événement le rappel arrive (1 à 30).",
+      "range": "Saisis un nombre de 1 à 30."
+    },
+    "message": {
+      "title": "Informer la nouvelle personne responsable ?",
+      "intro": "{name} doit-il ou elle recevoir un message ? Tu peux adapter le texte.",
+      "draft": "Bonjour {firstName}\nTu es désormais responsable de «{name}» le {dates}.\nTu trouveras tous les détails dans le calendrier.",
+      "send": "Envoyer",
+      "skip": "Ne pas envoyer",
+      "sent": "Le message à {name} est en route.",
+      "unreachable": "{name} n'a pas de compte dans cette app et n'a pas pu être informé·e.",
+      "error": "Le message n'a pas pu être envoyé."
     }
   }
 }

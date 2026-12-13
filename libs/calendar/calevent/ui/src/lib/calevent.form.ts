@@ -11,7 +11,7 @@ import { coerceBoolean, convertDateFormatToString, DateFormat, fill, freeTextLoc
 import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { Avatars } from '@okr/avatar-ui';
-import { CaleventI18n, calEventValidations, formatDurationLabel, getWeekdayIndex, isPersonalCalevent, isPublicCalendar, isTripCalevent, previewSeries, setPublicCalendar } from '@okr/calendar-calevent-util';
+import { CaleventI18n, calEventValidations, formatDurationLabel, getWeekdayIndex, isPersonalCalevent, isPublicCalendar, isTripCalevent, ORGANISER_REMINDER_DEFAULT_DAYS, previewSeries, setPublicCalendar } from '@okr/calendar-calevent-util';
 
 const MAX_LOCATION_SUGGESTIONS = 8;
 /** the periodicity a freshly switched-on series starts with; the user picks another one right below */
@@ -257,6 +257,33 @@ const DEFAULT_RECURRING_PERIODICITY = 'weekly';
         [addLabel]="i18n().form_person_add()"
         [description]="i18n().responsible_description()"
       />
+      <!-- spec 1.226: same gate as the organiser picker above; a personal event has no organiser features -->
+      @if(!isPersonal()) {
+        <ion-card>
+          <ion-card-content class="ion-no-padding">
+            <ion-grid>
+              @if(isRecurring() || seriesId()) {
+                <ion-row>
+                  <ion-col size="12">
+                    <okr-checkbox [i18n]="showOrganiserOnSeriesI18n()" [checked]="showOrganiserOnSeries()" (checkedChange)="onFieldChange('showOrganiserOnSeries', $event)" [toggle]="true" iconName="people" labelPlacement="start" justify="space-between" [showHelper]="true" [readOnly]="organiserReadOnly()" />
+                  </ion-col>
+                </ion-row>
+              }
+              <ion-row>
+                <ion-col size="12" [attr.size-md]="organiserReminderOn() ? 6 : 12">
+                  <okr-checkbox [i18n]="organiserReminderI18n()" [checked]="organiserReminderOn()" (checkedChange)="onOrganiserReminderToggle($event)" [toggle]="true" iconName="alarm" labelPlacement="start" justify="space-between" [showHelper]="true" [readOnly]="organiserReadOnly()" />
+                </ion-col>
+                @if(organiserReminderOn()) {
+                  <ion-col size="12" size-md="6">
+                    <okr-number-input [i18n]="organiserReminderDaysI18n()" [value]="organiserReminderDays()" (valueChange)="onFieldChange('organiserReminderDays', $event)" [showHelper]="true" [readOnly]="organiserReadOnly()" />
+                    <okr-error-note [errors]="organiserReminderDaysErrors()" />
+                  </ion-col>
+                }
+              </ion-row>
+            </ion-grid>
+          </ion-card-content>
+        </ion-card>
+      }
     }
 
     <!-- ANMELDUNG: jeder Anlass hat eine Teilnehmerliste, die begrenzt werden kann. Der Schalter
@@ -401,6 +428,7 @@ export class CalEventForm {
   // stringArrayValidations files a bad tag under 'tags[0]', not 'tags' — collect both
   protected tagsErrors = computed(() => this.errorsFor('tags'));
   protected maxAttendeesErrors = computed(() => this.validationResult().getErrors('maxAttendees'));
+  protected organiserReminderDaysErrors = computed(() => this.validationResult().getErrors('organiserReminderDays'));
   /**
    * The fields that currently show their own okr-error-note. Computed, not a constant: whether
    * location/tags are on screen depends on expertMode, so a registered user's hidden tag error
@@ -411,6 +439,7 @@ export class CalEventForm {
     if (!this.isPersonal() && this.isRecurring()) fields.push('repeatUntilDate');
     if (this.expertMode() && !this.isPersonal()) fields.push('tags');
     if (!this.isPersonal()) fields.push('maxAttendees');
+    if (!this.isPersonal() && this.organiserReminderOn()) fields.push('organiserReminderDays');
     return fields;
   });
   protected unrenderedErrors = computed(() => {
@@ -510,6 +539,10 @@ export class CalEventForm {
   protected isPollSeries = computed(() => this.formData().pollMultiSelect === true);
   protected notifyOnAnswer = computed(() => this.formData().notifyOnAnswer ?? false);
   protected isOnlineMeeting = computed(() => this.formData().isOnlineMeeting ?? false);
+  // spec 1.226 — legacy events lack the organiser fields: ?? false / ?? 0
+  protected showOrganiserOnSeries = computed(() => this.formData().showOrganiserOnSeries ?? false);
+  protected organiserReminderDays = computed(() => this.formData().organiserReminderDays ?? 0);
+  protected organiserReminderOn = computed(() => this.organiserReminderDays() > 0);
   protected onWebsite = computed(() => isPublicCalendar(this.formData().calendars));
   /** spec 1.147 — legacy events lack the field, which reads as 'default' («Automatisch») */
   protected commentNotify = computed(() => this.formData().commentNotify ?? 'default');
@@ -552,6 +585,8 @@ export class CalEventForm {
   // canExpert: they are part of the event itself, not organisational extras.
   protected canExpert = computed(() => this.hasRole('eventAdmin') || this.hasRole('privileged'));
   protected expertMode = computed(() => this.canExpert() && this.showAdvanced());
+  /** spec 1.226: the organiser options follow the organiser picker's gate */
+  protected organiserReadOnly = computed(() => this.isReadOnly() || this.isPersonal() || !this.canExpert());
   /** A personal event (no calendar) supports a reduced feature set — see isPersonalCalevent(). */
   protected isPersonal = computed(() => isPersonalCalevent(this.formData()));
   /** A trip saved from the timetable keeps its legs (description) and destination (locations[0]) editable, whoever edits and whether personal or not. */
@@ -684,6 +719,28 @@ export class CalEventForm {
     placeholder: this.i18n().maxAttendees_placeholder(),
     helper: this.i18n().maxAttendees_helper(),
   } as NumberInputI18n));
+
+  protected showOrganiserOnSeriesI18n = computed(() => ({
+    name: 'showOrganiserOnSeries',
+    label: this.i18n().organiser_showOnSeries_label(),
+    helper: this.i18n().organiser_showOnSeries_helper(),
+  } as CheckboxI18n));
+  protected organiserReminderI18n = computed(() => ({
+    name: 'organiserReminder',
+    label: this.i18n().organiser_reminder_label(),
+    helper: this.i18n().organiser_reminder_helper(),
+  } as CheckboxI18n));
+  protected organiserReminderDaysI18n = computed(() => ({
+    name: 'organiserReminderDays',
+    label: this.i18n().organiser_reminderDays_label(),
+    placeholder: this.i18n().organiser_reminderDays_placeholder(),
+    helper: this.i18n().organiser_reminderDays_helper(),
+  } as NumberInputI18n));
+
+  /** On: the default lead time; off: 0, which is «no reminder». */
+  protected onOrganiserReminderToggle(on: boolean): void {
+    this.onFieldChange('organiserReminderDays', on ? ORGANISER_REMINDER_DEFAULT_DAYS : 0);
+  }
 
   /******************************* actions *************************************** */
   public async selectPerson(): Promise<void> {

@@ -2,6 +2,7 @@ import type { EventInput } from '@fullcalendar/core';
 
 import { DEFAULT_CALEVENT_TYPE, PERSONAL_CALENDAR_KEY, TRIP_CALEVENT_TYPE } from '@okr/shared-constants';
 import { Attendee, AvatarInfo, CalendarModel, CalEventModel, CategoryListModel, InvitationModel, InvitationState } from '@okr/shared-models';
+import { organiserChanged, organiserReminderDateOf } from './calevent-organiser.util';
 import { addTime, applyInvitationAnswer, defaultItemName, convertDateFormatToString, DateFormat, getAttendanceState, getAttendee, getEventLocationName, getIsoDateTime, getCaleventLastDay, isCaleventAttendanceClosed, isPastDate, isType, shiftCaleventEndDate, toAttendeeState } from '@okr/shared-util-core';
 
 export { applyInvitationAnswer, toAttendeeState };
@@ -230,7 +231,12 @@ export function convertFullCalendarToCalEvent(event: EventInput, tenantId: strin
  *        `courseKeyChanged(edited, stored)`, true only when the edit changed it
  * @returns a plain object ready for a Firestore update()
  */
-export function getSeriesUpdateFields(edited: CalEventModel, startDate: string, withCourseKey: boolean): Record<string, unknown> {
+/**
+ * @param withOrganiser copy `responsiblePersons` to the sibling — only when this edit changed it (spec 1.226): each
+ *        date of a rotation keeps its own organiser otherwise. The flag and the reminder days are always shared.
+ * @param sibling the occurrence being written; its reminder is re-armed when its date, the days or its organiser change.
+ */
+export function getSeriesUpdateFields(edited: CalEventModel, startDate: string, withCourseKey: boolean, withOrganiser = true, sibling?: CalEventModel): Record<string, unknown> {
   const target = { ...edited, startDate };
   const fields: Record<string, unknown> = {
     name: target.name,
@@ -253,8 +259,18 @@ export function getSeriesUpdateFields(edited: CalEventModel, startDate: string, 
     state: target.state,
     cancelMessage: target.cancelMessage ?? '',
     isOnlineMeeting: target.isOnlineMeeting ?? false,
+    showOrganiserOnSeries: target.showOrganiserOnSeries ?? false,
+    organiserReminderDays: target.organiserReminderDays ?? 0,
+    organiserReminderDate: organiserReminderDateOf(startDate, target.organiserReminderDays),
     index: getCaleventIndex(target)
   };
+  if (withOrganiser) fields['responsiblePersons'] = target.responsiblePersons;
+  else delete fields['responsiblePersons'];
+  if (sibling && (sibling.startDate !== startDate
+    || (sibling.organiserReminderDays ?? 0) !== (target.organiserReminderDays ?? 0)
+    || (withOrganiser && organiserChanged(sibling, target)))) {
+    fields['organiserReminderSentAt'] = '';
+  }
   // the course is shared only when this edit changed it (`courseKeyChanged`): a sibling of a mixed series keeps its own
   if (withCourseKey) fields['courseKey'] = target.courseKey ?? '';
   return fields;

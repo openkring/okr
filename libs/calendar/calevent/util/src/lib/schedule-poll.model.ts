@@ -38,4 +38,9 @@ export interface SchedulePollFormData {
    * onto every proposed calevent as `pollMultiSelect`.
    */
   multiSelect: boolean;
+  /**
+   * Series view only (spec 1.226): the read-only first row «Organisator» — column id → organiser names, for the
+   * occurrences that show their organiser (`showOrganiserOnSeries`). Absent = no such row.
+   */
+  organiserRow?: Record<string, string>;
 }

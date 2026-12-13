@@ -509,6 +509,24 @@ export const CALEVENT_I18N_KEYS = {
   check_duplicates_count:        PFX + 'checkDuplicates.count_mismatch',
   check_duplicates_stale:        PFX + 'checkDuplicates.stale_index',
   check_duplicates_read_error:   PFX + 'checkDuplicates.read_error',
+  // spec 1.226 — organiser: Terminserie row, reminder, message to a new organiser (single-brace params)
+  series_organiser:              PFX + 'series.organiser',
+  organiser_showOnSeries_label:  PFX + 'organiser.showOnSeries.label',
+  organiser_showOnSeries_helper: PFX + 'organiser.showOnSeries.helper',
+  organiser_reminder_label:      PFX + 'organiser.reminder.label',
+  organiser_reminder_helper:     PFX + 'organiser.reminder.helper',
+  organiser_reminderDays_label:  PFX + 'organiser.reminderDays.label',
+  organiser_reminderDays_placeholder: PFX + 'organiser.reminderDays.placeholder',
+  organiser_reminderDays_helper: PFX + 'organiser.reminderDays.helper',
+  organiser_reminderDays_range:  PFX + 'organiser.reminderDays.range',
+  organiser_message_title:       PFX + 'organiser.message.title',
+  organiser_message_intro:       PFX + 'organiser.message.intro',
+  organiser_message_draft:       PFX + 'organiser.message.draft',
+  organiser_message_send:        PFX + 'organiser.message.send',
+  organiser_message_skip:        PFX + 'organiser.message.skip',
+  organiser_message_sent:        PFX + 'organiser.message.sent',
+  organiser_message_unreachable: PFX + 'organiser.message.unreachable',
+  organiser_message_error:       PFX + 'organiser.message.error',
 } satisfies Record<string, string>;
 
 export type CaleventI18n = { [K in keyof typeof CALEVENT_I18N_KEYS]: Signal<string> };

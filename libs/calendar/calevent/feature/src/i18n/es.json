@@ -184,7 +184,8 @@
     "preview": "Resulta en {count} citas: del {first} al {last}.",
     "preview_empty": "No hay ninguna fecha en este periodo. Revisa la fecha de inicio y de fin.",
     "preview_max": "Serían {count} citas, más que {max}. Elige una fecha de fin anterior.",
-    "archiveConfirmedWarning": "Estas fechas de la serie tienen la asistencia confirmada y se archivarán: {dates}. ¿Quieres acortar la serie de todos modos?"
+    "archiveConfirmedWarning": "Estas fechas de la serie tienen la asistencia confirmada y se archivarán: {dates}. ¿Quieres acortar la serie de todos modos?",
+    "organiser": "Organización"
   },
   "update": {
     "label": "Modificar evento",
@@ -773,6 +774,32 @@
       "cancelled": "Esta reunión ha sido cancelada.",
       "notMember": "No formas parte de esta reunión.",
       "notOnline": "Esta reunión no es en línea."
+    }
+  },
+  "organiser": {
+    "showOnSeries": {
+      "label": "Mostrar en la serie",
+      "helper": "Muestra en la primera fila de la serie quién se encarga en esta fecha."
+    },
+    "reminder": {
+      "label": "Recordatorio a la organización",
+      "helper": "La persona responsable recibe un recordatorio antes del evento, por el canal que eligió."
+    },
+    "reminderDays": {
+      "label": "Días antes",
+      "placeholder": "nn",
+      "helper": "Cuántos días antes del evento llega el recordatorio (de 1 a 30).",
+      "range": "Introduce un número de 1 a 30."
+    },
+    "message": {
+      "title": "¿Avisar a la nueva persona responsable?",
+      "intro": "¿Debe {name} recibir un mensaje? Puedes ajustar el texto.",
+      "draft": "Hola {firstName}\nAhora te encargas de «{name}» el {dates}.\nEn el calendario encontrarás todos los detalles.",
+      "send": "Enviar",
+      "skip": "No enviar",
+      "sent": "El mensaje a {name} está en camino.",
+      "unreachable": "{name} no tiene cuenta en esta app y no se le pudo avisar.",
+      "error": "No se pudo enviar el mensaje."
     }
   }
 }

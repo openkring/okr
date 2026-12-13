@@ -22,11 +22,11 @@ describe('time-slot schedulers', () => {
     expect(ledger?.when?.(new Date('2026-11-30T02:15:00Z'))).toBe(false);
   });
 
-  it('morning runs its nine jobs in order; monthlyBilling only on the 1st in Zurich, billingDaily every day', () => {
+  it('morning runs its ten jobs in order; monthlyBilling only on the 1st in Zurich, billingDaily every day', () => {
     // uhuDigest last: an unbounded notification job must never starve billing in the shared slot
-    expect(names(MORNING_JOBS)).toEqual(['contractDeadlineScan', 'snbRates', 'partnerHeartbeats', 'taskDaily', 'pruneStalePushTokens', 'regasoftApiWatch', 'monthlyBilling', 'billingDaily', 'uhuDigest']);
-    expect(MORNING_JOBS[7].when).toBeUndefined();
-    const billing = MORNING_JOBS[6];
+    expect(names(MORNING_JOBS)).toEqual(['contractDeadlineScan', 'snbRates', 'partnerHeartbeats', 'taskDaily', 'pruneStalePushTokens', 'caleventOrganiserReminders', 'regasoftApiWatch', 'monthlyBilling', 'billingDaily', 'uhuDigest']);
+    expect(MORNING_JOBS[8].when).toBeUndefined();
+    const billing = MORNING_JOBS[7];
     expect(billing.when?.(new Date('2026-12-01T06:00:00Z'))).toBe(true); // 07:00 Zurich
     expect(billing.when?.(new Date('2026-07-01T05:00:00Z'))).toBe(true); // 07:00 Zurich (summer time)
     expect(billing.when?.(new Date('2026-12-02T06:00:00Z'))).toBe(false);
