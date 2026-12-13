@@ -134,7 +134,6 @@ const TARGETS = {
     label: 'Kring',
     // self-hosted since 2026-08-04 (spec C6, defect W6) — the OFL text must travel with the files
     selfHostedFonts: 'apps/kring-website/assets/fonts',
-    vendored: 'apps/kring-website/assets',
     // under assets/: «Veröffentlichen» (publishWebsite) drops every root *.html it did not render (plan 2026-11-26)
     out: 'dist/apps/kring-website/assets/licenses.html',
   },
