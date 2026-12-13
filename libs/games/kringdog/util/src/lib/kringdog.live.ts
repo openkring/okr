@@ -88,3 +88,27 @@ export function acceptGuestAction(
 ): boolean {
   return id !== lastId && a.seat === seatOfGuest && isLegal(s, a);
 }
+
+/** Longest name stored on a table (host name, seat names); firestore.rules caps them at 60 characters. */
+export const TABLE_NAME_MAX = 60;
+
+/** True while an invitation created at `createdAtIso` may still be answered. */
+export function isFreshInvite(createdAtIso: string, nowMs: number): boolean {
+  const at = Date.parse(createdAtIso);
+  return Number.isFinite(at) && nowMs - at < INVITE_TTL_MS;
+}
+
+/** The newest invitation that may still be answered and was not shown on this device yet. */
+export function nextInvite<T extends { okey: string; createdAt: string }>(
+  invites: T[], shown: ReadonlySet<string>, nowMs: number,
+): T | undefined {
+  return invites
+    .filter(t => !shown.has(t.okey) && isFreshInvite(t.createdAt, nowMs))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+}
+
+/** The host's name for the invitation toast, whose message is HTML: trimmed, bounded and escaped. */
+export function inviteName(raw: string): string {
+  return raw.trim().slice(0, TABLE_NAME_MAX)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}

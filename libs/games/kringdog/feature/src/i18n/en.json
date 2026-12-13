@@ -97,5 +97,11 @@
       "title": "Winning",
       "body": "The first team with all eight marbles home wins."
     }
+  },
+  "invite": {
+    "text": "{name} invites you to a game of KringDog",
+    "accept": "Accept",
+    "decline": "Decline",
+    "expired": "The invitation has expired."
   }
 }

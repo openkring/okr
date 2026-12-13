@@ -97,5 +97,11 @@
       "title": "Vincere",
       "body": "Vince la prima squadra che ha tutte e otto le biglie nel traguardo."
     }
+  },
+  "invite": {
+    "text": "{name} ti invita a una partita di KringDog",
+    "accept": "Accetta",
+    "decline": "Rifiuta",
+    "expired": "L’invito è scaduto."
   }
 }

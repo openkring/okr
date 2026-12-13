@@ -84,3 +84,11 @@ export const KRINGDOG_I18N_KEYS = {
 } as const satisfies Record<string, string>;
 
 export type KringDogI18n = { [K in keyof typeof KRINGDOG_I18N_KEYS]: Signal<string> };
+
+/** The invitation toast of `provideKringDogInvites()` (games-kringdog-invites); strings in the feature lib's json. */
+export const KRINGDOG_INVITE_I18N_KEYS = {
+  text:    PFX + 'invite.text',
+  accept:  PFX + 'invite.accept',
+  decline: PFX + 'invite.decline',
+  expired: PFX + 'invite.expired',
+} as const satisfies Record<string, string>;

@@ -97,5 +97,11 @@
       "title": "Gagner",
       "body": "La première équipe qui a ses huit billes à l’arrivée gagne."
     }
+  },
+  "invite": {
+    "text": "{name} t’invite à une partie de KringDog",
+    "accept": "Accepter",
+    "decline": "Refuser",
+    "expired": "L’invitation a expiré."
   }
 }

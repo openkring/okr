@@ -97,5 +97,11 @@
       "title": "Ganar",
       "body": "Gana el primer equipo que tenga sus ocho canicas en la meta."
     }
+  },
+  "invite": {
+    "text": "{name} te invita a una partida de KringDog",
+    "accept": "Aceptar",
+    "decline": "Rechazar",
+    "expired": "La invitación ha caducado."
   }
 }

@@ -97,5 +97,11 @@
       "title": "Gewinnen",
       "body": "Das Team, das zuerst alle acht Murmeln im Ziel hat, gewinnt."
     }
+  },
+  "invite": {
+    "text": "{name} lädt dich zu einem KringDog ein",
+    "accept": "Annehmen",
+    "decline": "Ablehnen",
+    "expired": "Die Einladung ist abgelaufen."
   }
 }

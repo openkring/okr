@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { Seat } from './kringdog.cards';
 import { apply, isLegal, KringDogAction, KringDogState, legalPlays, newGame } from './kringdog.engine';
 import {
-  acceptGuestAction, AWAY_MS, guestState, HEARTBEAT_MS, INVITE_TTL_MS, isKringDogPublicState, LOST_MS, presenceOf,
-  seatKinds, TABLE_TTL_MS, toPublicState,
+  acceptGuestAction, AWAY_MS, guestState, HEARTBEAT_MS, INVITE_TTL_MS, inviteName, isFreshInvite, isKringDogPublicState,
+  LOST_MS, nextInvite, presenceOf, seatKinds, TABLE_NAME_MAX, TABLE_TTL_MS, toPublicState,
 } from './kringdog.live';
 
 /** A real mid-game state: exchange done, a few plays made. */
@@ -107,5 +107,33 @@ describe('acceptGuestAction', () => {
     expect(acceptGuestAction(s, ok, s.turn, 'b', 'b')).toBe(false);
     expect(acceptGuestAction(s, ok, ((s.turn + 1) % 4) as Seat, 'a', 'b')).toBe(false);
     expect(acceptGuestAction(s, { ...ok, cardId: -999 }, s.turn, 'a', 'b')).toBe(false);
+  });
+});
+
+describe('invitations', () => {
+  const t0 = Date.parse('2026-12-14T10:00:00.000Z');
+  const iso = (ms: number): string => new Date(ms).toISOString();
+
+  it('isFreshInvite is true only within INVITE_TTL_MS and false for a broken date', () => {
+    expect(isFreshInvite(iso(t0), t0 + INVITE_TTL_MS - 1)).toBe(true);
+    expect(isFreshInvite(iso(t0), t0 + INVITE_TTL_MS)).toBe(false);
+    expect(isFreshInvite('not a date', t0)).toBe(false);
+  });
+
+  it('nextInvite picks the newest fresh invitation not shown yet', () => {
+    const invites = [
+      { okey: 'a', createdAt: iso(t0) },
+      { okey: 'b', createdAt: iso(t0 + 60_000) },
+      { okey: 'c', createdAt: iso(t0 - INVITE_TTL_MS) },
+    ];
+    const now = t0 + 90_000;
+    expect(nextInvite(invites, new Set(), now)?.okey).toBe('b');
+    expect(nextInvite(invites, new Set(['b']), now)?.okey).toBe('a');
+    expect(nextInvite(invites, new Set(['a', 'b']), now)).toBeUndefined();
+  });
+
+  it('inviteName trims, bounds and escapes the name for the HTML toast', () => {
+    expect(inviteName('  <b>Anna & "Bo"</b> ')).toBe('&lt;b&gt;Anna &amp; &quot;Bo&quot;&lt;/b&gt;');
+    expect(inviteName('x'.repeat(100))).toHaveLength(TABLE_NAME_MAX);
   });
 });

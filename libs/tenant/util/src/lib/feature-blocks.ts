@@ -3214,7 +3214,8 @@ const schieber: FeatureBlock = {
  * `@okr/games-kringdog-util` (Dog/Tock marble game: board, cards, engine, computer players).
  *
  * Solo: the person and a computer partner against two computers. The running game is kept in
- * `localStorage`; no Firestore yet, hence `collections: []` (the live table arrives later).
+ * `localStorage`. Live play (modes 2 and 3) syncs through `kringdog-tables` (with its `hands` and
+ * `actions` sub-collections); `provideKringDogInvites()` shows the invitations.
  *
  * `defaultAvailability: 'disabled'`: a tenant switches it on in the feature picker.
  */
@@ -3225,7 +3226,7 @@ const kringdog: FeatureBlock = {
   icon: 'game-jasstafel',
   defaultAvailability: 'disabled',
   dependsOn: ['games'],
-  collections: [],
+  collections: ['kringdog-tables'],
   menu: [gamesMenuParent([
     { key: 'game-kringdog', name: 'game-kringdog', url: '/kringdog', action: 'navigate', roleNeeded: 'registered', icon: 'game-jasstafel', label: '@item.game-kringdog' },
   ])],
