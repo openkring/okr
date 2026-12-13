@@ -6,11 +6,11 @@ import { applyMove } from './kringdog.moves';
 /** Scores the computer weighs; larger is better. Ties go to the earlier entry of `legalPlays`. */
 const W_HOME = 100;
 const W_KICK_OPPONENT = 60;
-const W_OWN_KICKED = 80;
+/** A team marble in the kennel: covers both "not out yet" and "was kicked"; leaving it nets positive. */
+const W_KENNEL = 80;
 const W_OUT = 20;
-/** Extra pull to get a marble out while at most one of the team's marbles is out. */
+/** Extra pull to get marbles out; scales with marbles out and marbles still waiting in the kennel. */
 const W_OUT_FEW = 30;
-const FEW_OUT = 1;
 const W_DISTANCE = 0.5;
 const W_DANGER = 12;
 /** How far ahead of an opponent marble a marble counts as exposed. */
@@ -42,13 +42,15 @@ function boardScore(marbles: Marble[], seat: Seat): number {
   const opponents = marbles.filter(m => teamOf(m.seat) !== team && m.pos.at === 'ring');
   let score = 0;
   let out = 0;
+  let kennel = 0;
   for (const m of marbles) {
     if (teamOf(m.seat) !== team) {
       if (m.pos.at === 'kennel') score += W_KICK_OPPONENT;
       continue;
     }
     if (m.pos.at === 'kennel') {
-      score -= W_OWN_KICKED;
+      score -= W_KENNEL;
+      kennel++;
     } else if (m.pos.at === 'home') {
       score += W_HOME;
       out++;
@@ -64,7 +66,7 @@ function boardScore(marbles: Marble[], seat: Seat): number {
       }
     }
   }
-  if (out <= FEW_OUT) score += W_OUT_FEW * out;
+  score += (W_OUT_FEW * out * kennel) / 4;
   return score;
 }
 
@@ -103,5 +105,6 @@ export function chooseAction(s: KringDogState, seat: Seat): KringDogAction {
       }
     }
   }
+  // `plays` is non-empty and every entry has at least one move, so `best` is set.
   return best!;
 }

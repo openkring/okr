@@ -68,6 +68,14 @@ describe('kringdog computer player', () => {
     expect(a).toMatchObject({ type: 'play', move: { kind: 'step', marble: { seat: 1, n: 0 }, steps: 5, intoHome: true } });
   });
 
+  it('brings a second marble out rather than nudging the one already out', () => {
+    const ms = board({ '1.0': { pos: ring(30) } });
+    const ace = card('A');
+    const s = playState([[card('2')], [card('3'), ace], [card('2')], [card('2')]], ms, 1);
+    const a = chooseAction(s, 1);
+    expect(a).toMatchObject({ type: 'play', cardId: ace.id, as: 'A', move: { kind: 'out' } });
+  });
+
   it('discards when nothing is legal', () => {
     const s = playState([[card('2')], [card('3')], [card('2')], [card('2')]], board(), 1);
     expect(chooseAction(s, 1)).toEqual({ type: 'discard', seat: 1 });
@@ -86,7 +94,7 @@ describe('kringdog computer player', () => {
     const hand = [card('J'), card('7'), card('2')];
     const s = exchangeState([[card('2')], hand, [card('2')], [card('2')]], board({ '3.0': { pos: ring(50) } }));
     const id = chooseExchange(s, 1);
-    expect(hand.map(c => c.id)).toContain(id);
+    expect(id).toBe(hand[2].id);
     expect(isLegal(s, { type: 'exchange', seat: 1, cardId: id })).toBe(true);
   });
 
