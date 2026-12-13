@@ -7,7 +7,7 @@ describe('applyArchiveBanner', () => {
   it('injects the banner right after <body …>', () => {
     const [f] = applyArchiveBanner([page()]);
     expect(f.content).toContain(`<body class="a"><div data-okr-archived role="status"`);
-    expect(f.content).toContain(ARCHIVE_BANNER_TEXT.de);
+    expect(f.content).toContain('Diese Website ist archiviert und wird nicht mehr aktualisiert.');
   });
 
   it('adds <meta name="robots" content="noindex"> inside <head>', () => {
@@ -24,6 +24,19 @@ describe('applyArchiveBanner', () => {
   it('falls back to de for an unknown language', () => {
     const [f] = applyArchiveBanner([page('pt')]);
     expect(f.content).toContain(ARCHIVE_BANNER_TEXT.de);
+  });
+
+  it('replaces an existing robots meta with noindex', () => {
+    const html = '<html lang="de"><head><meta name="robots" content="index,follow"></head><body></body></html>';
+    const [f] = applyArchiveBanner([{ path: 'a.html', content: html }]);
+    expect(f.content).toContain('<meta name="robots" content="noindex">');
+    expect(f.content).not.toContain('index,follow');
+    expect(f.content.match(/name="robots"/g)).toHaveLength(1);
+  });
+
+  it('handles a bare <body> without attributes', () => {
+    const [f] = applyArchiveBanner([{ path: 'a.html', content: '<html><head></head><body><p>x</p></body></html>' }]);
+    expect(f.content).toContain('<body><div data-okr-archived');
   });
 
   it('leaves sitemap.xml and robots.txt untouched', () => {

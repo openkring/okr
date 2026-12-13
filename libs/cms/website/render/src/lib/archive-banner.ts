@@ -3,10 +3,10 @@ import type { RenderedFile } from './render-site';
 export type ArchiveBannerLang = 'de' | 'en' | 'fr' | 'es' | 'it';
 
 export const ARCHIVE_BANNER_TEXT: Record<ArchiveBannerLang, string> = {
-  de: 'Diese Website ist archiviert und wird nicht mehr gepflegt.',
-  en: 'This website is archived and is no longer maintained.',
+  de: 'Diese Website ist archiviert und wird nicht mehr aktualisiert.',
+  en: 'This website is archived and is no longer updated.',
   fr: 'Ce site web est archivé et n’est plus mis à jour.',
-  es: 'Este sitio web está archivado y ya no se mantiene.',
+  es: 'Este sitio web está archivado y ya no se actualiza.',
   it: 'Questo sito web è archiviato e non viene più aggiornato.',
 };
 
@@ -26,9 +26,9 @@ function bannerOf(html: string): string {
 function withBanner(html: string): string {
   if (html.includes(MARKER)) return html;
   let out = html;
-  if (!/<meta\s+name=["']robots["']/i.test(out)) {
-    out = /<head\b[^>]*>/i.test(out) ? out.replace(/<head\b[^>]*>/i, (m) => `${m}${NOINDEX}`) : out;
-  }
+  const robots = /<meta\b[^>]*\bname\s*=\s*["']robots["'][^>]*>/i;
+  if (robots.test(out)) out = out.replace(robots, NOINDEX);
+  else out = out.replace(/<head\b[^>]*>/i, (m) => `${m}${NOINDEX}`);
   return out.replace(/<body\b[^>]*>/i, (m) => `${m}${bannerOf(html)}`);
 }
 
