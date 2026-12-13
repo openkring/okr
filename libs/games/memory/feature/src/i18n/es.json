@@ -35,5 +35,13 @@
     "solved_best": "Todas las parejas encontradas, en {moves} jugadas y {time}. Es tu nuevo récord.",
     "winner": "El jugador {n} gana con {count} parejas.",
     "draw": "Empate, los dos tenéis {count} parejas."
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: encuentra todas las parejas con la misma imagen.",
+    "turn": "Desarrollo: en cada turno das la vuelta a dos cartas. Si muestran la misma imagen, se quedan abiertas. Si no, vuelven a girarse al cabo de un momento, y tú recuerdas dónde están.",
+    "options": "Ajustes: eliges el tamaño (8, 12 o 18 parejas), las imágenes (animales, comida o deporte) y si juegas solo o de a dos.",
+    "two": "De a dos: los jugadores se turnan. Quien encuentra una pareja vuelve a jugar. Si no, le toca a la otra persona.",
+    "end": "Final: en solitario cuentan las jugadas y el tiempo, y se guarda tu mejor resultado por tamaño. De a dos gana quien haya encontrado más parejas; con las mismas, es un empate."
   }
 }

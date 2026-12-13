@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, viewChild } from '@angular/core';
-import { IonButton, IonContent } from '@ionic/angular';
+import { IonButton, IonContent, ModalController } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { Dir, GameState, newGame, ownsKeyboard, step, swipeDirection } from '@okr/games-mampf-util';
 
@@ -41,7 +41,7 @@ const SWIPE_PX = 24;
     '(document:visibilitychange)': 'onVisibility()',
   },
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="mf-wrap">
 
@@ -119,19 +119,6 @@ const SWIPE_PX = 24;
           </ion-button>
         </div>
         <p class="mf-hint">{{ store.dpad() ? store.i18n.hint_touch() : store.i18n.hint_keys() }}</p>
-
-        <details class="mf-rules">
-          <summary>{{ store.i18n.rules_title() }}</summary>
-          <ul>
-            <li>{{ store.i18n.rules_goal() }}</li>
-            <li>{{ store.i18n.rules_pellet() }}</li>
-            <li>{{ store.i18n.rules_lives() }}</li>
-            <li><i class="mf-ghost chaser"></i>{{ store.i18n.ghost_chaser() }}</li>
-            <li><i class="mf-ghost ambusher"></i>{{ store.i18n.ghost_ambusher() }}</li>
-            <li><i class="mf-ghost fickle"></i>{{ store.i18n.ghost_fickle() }}</li>
-            <li><i class="mf-ghost shy"></i>{{ store.i18n.ghost_shy() }}</li>
-          </ul>
-        </details>
       </div>
     </ion-content>
   `,
@@ -182,19 +169,12 @@ const SWIPE_PX = 24;
     .mf-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
     .mf-hint { margin: 0; text-align: center; font-size: 0.85rem; color: var(--ion-color-medium); }
 
-    .mf-rules { border-top: 1px solid var(--ion-color-light-shade); padding-top: 0.75rem; }
-    .mf-rules summary { cursor: pointer; font-weight: 600; color: var(--ion-text-color); }
-    .mf-rules ul { padding-left: 1.2em; margin: 0.5rem 0 0; display: grid; gap: 0.35rem; }
-    .mf-ghost { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50% 50% 2px 2px; margin-right: 0.4rem; vertical-align: -0.05rem; }
-    .mf-ghost.chaser { background: #e53935; }
-    .mf-ghost.ambusher { background: #ec6fb4; }
-    .mf-ghost.fickle { background: #1fc3d6; }
-    .mf-ghost.shy { background: #ff9f1c; }
   `],
 })
 export class MampfPage {
   protected readonly store = inject(MampfStore);
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly modalController = inject(ModalController);
 
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly boardRef = viewChild.required<ElementRef<HTMLElement>>('board');
@@ -285,6 +265,15 @@ export class MampfPage {
     this.loop.stop();
     this.sound.stopSiren();
     this.store.markPaused();
+  }
+
+  protected async showRules(): Promise<void> {
+    this.pause();
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(), [
+      i18n.rules_goal(), i18n.rules_pellet(), i18n.rules_lives(),
+      i18n.ghost_chaser(), i18n.ghost_ambusher(), i18n.ghost_fickle(), i18n.ghost_shy(),
+    ]);
   }
 
   protected resume(): void {

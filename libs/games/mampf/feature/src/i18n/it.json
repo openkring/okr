@@ -38,7 +38,7 @@
     "touch": "Scorri sul labirinto o tocca la croce direzionale."
   },
   "rules": {
-    "title": "Come si gioca",
+    "title": "Regole del gioco",
     "goal": "Mangia tutti i punti per passare al livello successivo – i fantasmi diventano più veloci.",
     "pellet": "I punti grandi rendono innocui i fantasmi per poco tempo: ora puoi mangiarli, e ognuno vale il doppio del precedente.",
     "lives": "Hai tre vite e ne guadagni una in più a 10'000 punti."

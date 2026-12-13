@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { IonButton, IonContent } from '@ionic/angular';
+import { IonButton, IonContent, ModalController } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import {
   COLS,
@@ -71,7 +71,7 @@ const KEYS: Record<string, TetrisAction> = {
     '(document:visibilitychange)': 'onVisibility()',
   },
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="tt-wrap">
         <div class="tt-play">
@@ -150,17 +150,6 @@ const KEYS: Record<string, TetrisAction> = {
             (pointerdown)="hold($event, 'right')" (pointerup)="store.release('right')"
             (pointercancel)="store.release('right')" (pointerleave)="store.release('right')">→</button>
         </div>
-
-        <details class="tt-rules">
-          <summary>{{ store.i18n.rules_title() }}</summary>
-          <ul>
-            <li>{{ store.i18n.rules_goal() }}</li>
-            <li>{{ store.i18n.rules_keys() }}</li>
-            <li>{{ store.i18n.rules_touch() }}</li>
-            <li>{{ store.i18n.rules_hold() }}</li>
-            <li>{{ store.i18n.rules_score() }}</li>
-          </ul>
-        </details>
       </div>
     </ion-content>
   `,
@@ -253,15 +242,12 @@ const KEYS: Record<string, TetrisAction> = {
     }
     .tt-pad button:active { background: var(--ion-color-light-shade); }
     .tt-pad button.wide { grid-column: span 2; }
-
-    .tt-rules { border-top: 1px solid var(--ion-color-light-shade); padding-top: 0.75rem; }
-    .tt-rules summary { cursor: pointer; font-weight: 600; color: var(--ion-text-color); }
-    .tt-rules ul { padding-left: 1.2em; margin: 0.5rem 0 0; display: grid; gap: 0.25rem; }
   `],
 })
 export class TetrisPage {
   protected readonly store = inject(TetrisStore);
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly modalController = inject(ModalController);
 
   private readonly wellRef = viewChild.required<ElementRef<HTMLCanvasElement>>('wellCanvas');
   private readonly holdRef = viewChild.required<ElementRef<HTMLCanvasElement>>('holdCanvas');
@@ -313,6 +299,13 @@ export class TetrisPage {
       this.resize?.disconnect();
       this.store.pause();
     });
+  }
+
+  protected async showRules(): Promise<void> {
+    this.store.pause();
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_keys(), i18n.rules_touch(), i18n.rules_hold(), i18n.rules_score()]);
   }
 
   // ---- Ionic view lifecycle ---------------------------------------------------------------------

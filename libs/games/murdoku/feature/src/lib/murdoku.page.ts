@@ -9,9 +9,10 @@ import {
   IonRow,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { FURNITURE, Furniture, MurdokuDifficulty, colLabel, coordLabel, isBlocking } from '@okr/games-murdoku-util';
 
@@ -52,7 +53,7 @@ type CardView = PersonView & { role: string; killer: boolean; at: string | null;
     IonSelect, IonSelectOption, IonButton,
   ],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="mk-wrap">
 
@@ -212,29 +213,6 @@ type CardView = PersonView & { role: string; killer: boolean; at: string | null;
 
         <ion-card class="mk-help">
           <ion-card-content>
-            <details open>
-              <summary>{{ store.i18n.guide_title() }}</summary>
-              <p>{{ store.i18n.guide_goal() }}</p>
-              <h3>{{ store.i18n.guide_rules() }}</h3>
-              <ol>
-                <li>{{ store.i18n.guide_rule_rows() }}</li>
-                <li>{{ store.i18n.guide_rule_furniture() }}</li>
-                <li>{{ store.i18n.guide_rule_clues() }}</li>
-                <li>{{ store.i18n.guide_rule_killer() }}</li>
-              </ol>
-              <h3>{{ store.i18n.guide_controls() }}</h3>
-              <ul>
-                <li>{{ store.i18n.guide_place() }}</li>
-                <li>{{ store.i18n.guide_mark() }}</li>
-                <li>{{ store.i18n.guide_hint() }}</li>
-                <li>{{ store.i18n.guide_finish() }}</li>
-              </ul>
-            </details>
-          </ion-card-content>
-        </ion-card>
-
-        <ion-card class="mk-help">
-          <ion-card-content>
             <details>
               <summary>{{ store.i18n.tips_title() }}</summary>
               <ol>
@@ -389,15 +367,14 @@ type CardView = PersonView & { role: string; killer: boolean; at: string | null;
     .mk-card ul { margin: 0; padding-left: 1.1rem; font-size: 0.92rem; }
 
     .mk-help { margin: 1.5rem 0 0; }
-    .mk-help + .mk-help { margin-top: 0.75rem; }
     .mk-help summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; color: var(--ion-text-color); }
-    .mk-help h3 { margin: 0.9rem 0 0.25rem; font-size: 0.95rem; color: var(--ion-text-color); }
     .mk-help p, .mk-help li { max-width: 65ch; line-height: 1.5; }
     .mk-help ol, .mk-help ul { padding-left: 1.25rem; margin: 0.25rem 0 0; display: flex; flex-direction: column; gap: 0.3rem; }
   `],
 })
 export class MurdokuPage {
   protected readonly store = inject(MurdokuStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly levels: { value: MurdokuDifficulty; label: () => string }[] = [
     { value: 'easy', label: this.store.i18n.difficulty_easy },
@@ -513,5 +490,13 @@ export class MurdokuPage {
   protected onRightClick(event: MouseEvent, cell: number): void {
     event.preventDefault();
     this.store.toggleMark(cell);
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(), [
+      i18n.guide_goal(), i18n.guide_rule_rows(), i18n.guide_rule_furniture(), i18n.guide_rule_clues(), i18n.guide_rule_killer(),
+      i18n.guide_place(), i18n.guide_mark(), i18n.guide_hint(), i18n.guide_finish(),
+    ]);
   }
 }

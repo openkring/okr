@@ -65,6 +65,28 @@
     "fallback": "Il computer sta calcolando un po' più lentamente. Puoi continuare a giocare normalmente.",
     "storage": "Questa partita non viene salvata su questo dispositivo e andrà persa se ricarichi la pagina."
   },
-  "letter": { "k": "R", "q": "D", "r": "T", "b": "A", "n": "C" },
-  "piece": { "k": "Re", "q": "Donna", "r": "Torre", "b": "Alfiere", "n": "Cavallo", "p": "Pedone" }
+  "letter": {
+    "k": "R",
+    "q": "D",
+    "r": "T",
+    "b": "A",
+    "n": "C"
+  },
+  "piece": {
+    "k": "Re",
+    "q": "Donna",
+    "r": "Torre",
+    "b": "Alfiere",
+    "n": "Cavallo",
+    "p": "Pedone"
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: Dare scacco matto al re avversario, cioè attaccarlo in modo che non possa più scappare. Comincia il bianco, poi si muove a turno.",
+    "move": "Muovere: Tocca un pezzo e poi una casa di destinazione evidenziata. Con «Annulla mossa» annulli la tua ultima mossa, contro il computer insieme alla sua risposta.",
+    "special": "Mosse speciali: l'arrocco (re e torre si muovono insieme), la presa al varco (en passant) e la promozione di un pedone che raggiunge l'ultima traversa in donna, torre, alfiere o cavallo. Scegli tu il pezzo.",
+    "check": "Scacco: se il tuo re è sotto scacco, devi proteggerlo. Sono possibili solo mosse che non lo lasciano sotto scacco.",
+    "end": "Patta: la partita è patta per stallo, per tripla ripetizione della posizione, dopo 50 mosse senza catture né mosse di pedone, se nessuno può più dare matto, o per accordo. Con «Abbandona» dai la partita per persa. Contro il computer scegli forza e colore; in due giocatori c'è anche «Patta» (accordo) e un tempo di riflessione facoltativo per lato.",
+    "helpers": "Aiuti: «Suggerimento» ti mostra una buona mossa. Se il tempo di un giocatore scade, perde, a meno che l'altro non possa più dare matto. La partita viene salvata su questo dispositivo e prosegue alla visita successiva."
+  }
 }

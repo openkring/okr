@@ -45,6 +45,12 @@ export interface HeaderI18n {
         <ng-content select="[okrHeaderEnd]" />
         @if(isRootPage() === false) {
           <ion-buttons slot="end">
+            <!-- optional (i) button, e.g. the rules of a game; rendered LEFT of the action button. -->
+            @if(infoTitle()) {
+              <ion-button (click)="infoClicked.emit()" title="{{ infoTitle() }}" [attr.aria-label]="infoTitle()">
+                <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+              </ion-button>
+            }
             <!-- optional page/modal action, rendered LEFT of the close button; the task modal
                  uses it as the 'advanced settings' toggle. -->
             @if(actionIcon()) {
@@ -97,6 +103,7 @@ export class Header {
   public showCloseButton = input(true);
   public actionIcon = input('');        // '' hides the action button
   public actionTitle = input('');       // tooltip of the action button
+  public infoTitle = input('');         // '' hides the (i) button; else its tooltip and aria-label
 
   // coerced boolean inputs
   protected isModalDialog = computed(() => coerceBoolean(this.isModal()));
@@ -111,12 +118,13 @@ export class Header {
   protected titleInset = computed(() => {
     const start = this.isModalDialog() ? 0 : 1;
     const end = this.isRootPage() ? 0
-      : (this.actionIcon() ? 1 : 0) + (this.shouldShowCloseButton() ? 1 : 0);
+      : (this.infoTitle() ? 1 : 0) + (this.actionIcon() ? 1 : 0) + (this.shouldShowCloseButton() ? 1 : 0);
     return Math.max(start, end) * 48 + 8;
   });
 
   // outputs
   public actionClicked = output();
+  public infoClicked = output();
 
   public back(): void {
     if (this.isModal()) {

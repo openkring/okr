@@ -39,6 +39,15 @@ export const CROSSWORD_I18N_KEYS = {
   solved_time:        PFX + 'play.solved_time',
   umlaut_hint:        PFX + 'play.umlaut_hint',
 
+  // rules modal (info button)
+  rules_title:        PFX + 'rules.title',
+  rules_goal:         PFX + 'rules.goal',
+  rules_typing:       PFX + 'rules.typing',
+  rules_umlaut:       PFX + 'rules.umlaut',
+  rules_check:        PFX + 'rules.check',
+  rules_reveal:       PFX + 'rules.reveal',
+  rules_time:         PFX + 'rules.time',
+
   // service confirmations
   create_conf:        PFX + 'create.conf',
   create_error:       PFX + 'create.error',

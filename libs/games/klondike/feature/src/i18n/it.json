@@ -33,5 +33,13 @@
     "best": "Miglior tempo {time}",
     "won": "Fatto in {time} con {moves} mosse.",
     "won_best": "Fatto in {time} con {moves} mosse. È il tuo nuovo miglior tempo."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: porta tutte le 52 carte sulle quattro fondazioni in alto a destra, per seme, dall’asso al re.",
+    "columns": "Colonne: sulle sette colonne metti le carte in ordine decrescente alternando rosso e nero, per esempio un sette nero su un otto rosso. Puoi spostare in una volta un’intera sequenza di carte scoperte. Su una colonna vuota può andare solo un re.",
+    "play": "Come giocare: tocca una carta e va da sola nel posto migliore, prima su una fondazione. Se non va da nessuna parte, resta selezionata e tocchi la colonna o la fondazione dove vuoi metterla. Puoi anche trascinarla lì. Una carta di una fondazione può tornare su una colonna.",
+    "stock": "Mazzo: tocca il mazzo in alto a sinistra per pescare carte sullo scarto, una o tre alla volta secondo l’impostazione. Si può giocare solo la carta in cima allo scarto. Quando il mazzo è vuoto, un tocco rigira lo scarto, quante volte vuoi. L’impostazione vale dalla prossima partita.",
+    "end": "Fine: vinci quando tutte le carte sono sulle fondazioni. Quando tutte le carte sono scoperte e il mazzo è vuoto, «Termina automaticamente» gioca il resto per te. «Annulla» riprende le mosse. Si contano mosse e tempo, e il tuo miglior tempo viene salvato."
   }
 }

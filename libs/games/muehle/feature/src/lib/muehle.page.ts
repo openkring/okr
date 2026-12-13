@@ -9,9 +9,10 @@ import {
   IonRow,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import {
   COORDS,
@@ -55,7 +56,7 @@ type MillLine = { x1: number; y1: number; x2: number; y2: number };
     IonSelect, IonSelectOption, IonButton,
   ],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <ion-card class="mu-card">
         <ion-card-content>
@@ -205,17 +206,6 @@ type MillLine = { x1: number; y1: number; x2: number; y2: number };
             </ion-button>
           </div>
 
-          <details class="mu-rules">
-            <summary>{{ store.i18n.rules_title() }}</summary>
-            <ul>
-              <li>{{ store.i18n.rules_place() }}</li>
-              <li>{{ store.i18n.rules_move() }}</li>
-              <li>{{ store.i18n.rules_mill() }}</li>
-              <li>{{ store.i18n.rules_fly() }}</li>
-              <li>{{ store.i18n.rules_end() }}</li>
-            </ul>
-          </details>
-
         </ion-card-content>
       </ion-card>
     </ion-content>
@@ -321,13 +311,11 @@ type MillLine = { x1: number; y1: number; x2: number; y2: number };
 
     .mu-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.75rem; }
 
-    .mu-rules { border-top: 1px solid var(--ion-color-light-shade); padding-top: 0.75rem; margin-top: 0.5rem; }
-    .mu-rules summary { cursor: pointer; font-weight: 600; color: var(--ion-text-color); }
-    .mu-rules ul { padding-left: 1.2em; margin: 0.5rem 0 0; display: grid; gap: 0.25rem; }
   `],
 })
 export class MuehlePage {
   protected readonly store = inject(MuehleStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly points = ALL_POINTS;
   protected readonly px = px;
@@ -471,5 +459,11 @@ export class MuehlePage {
 
   private nameOf(player: Player): string {
     return player === 'W' ? this.store.i18n.white() : this.store.i18n.black();
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_place(), i18n.rules_move(), i18n.rules_mill(), i18n.rules_fly(), i18n.rules_end()]);
   }
 }

@@ -43,5 +43,13 @@
     "your_turn_short": "À toi.",
     "won": "Gagné. Tu as coulé toute la flotte en {shots} tirs.",
     "lost": "Perdu. L'adversaire a coulé ta flotte en {shots} tirs."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : Couler tous les navires de l'adversaire avant qu'il coule les tiens. Les deux flottes se trouvent sur une grille de 10 × 10 cases, et tu ne vois pas celle de l'autre.",
+    "place": "Placement : tu places cinq navires de 5, 4, 3, 3 et 2 cases. Touche une case, «Pivoter» change la direction, «Au hasard» place la flotte pour toi. «Démarrer» lance la partie.",
+    "shoot": "Tirer : vous tirez à tour de rôle. Touche une case de la mer adverse. Tu apprends s'il s'agit d'eau, d'un touché ou d'un navire coulé. Tu ne peux pas tirer deux fois sur la même case.",
+    "options": "Options : avec «Les navires peuvent se toucher», les navires peuvent être côte à côte. Sinon ils doivent rester espacés, même en diagonale, et l'eau autour d'un navire coulé est bloquée. Avec «Rejouer après un coup au but», tu continues de tirer après chaque touché, et l'adversaire aussi.",
+    "level": "Adversaire et fin : l'ordinateur joue en niveau facile, moyen ou difficile. Celui qui coule le premier tous les navires adverses gagne, et tu vois combien de tirs il a fallu."
   }
 }

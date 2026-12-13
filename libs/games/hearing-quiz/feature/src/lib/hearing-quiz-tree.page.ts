@@ -10,12 +10,13 @@ import {
   IonPopover,
   IonTitle,
   IonToolbar,
+  ModalController,
 } from '@ionic/angular';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { HearingQuizNodeModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { Spinner } from '@okr/shared-ui';
+import { Spinner, openRulesModal } from '@okr/shared-ui';
 import { error } from '@okr/shared-util-angular';
 import { fill, contextMenuId } from '@okr/shared-util-core';
 
@@ -67,8 +68,11 @@ import { HearingQuizStore } from './hearing-quiz.store';
       <ion-toolbar>
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>{{ store.i18n.title() }}</ion-title>
-        @if (store.isContentAdmin()) {
-          <ion-buttons slot="end">
+        <ion-buttons slot="end">
+          <ion-button [title]="store.i18n.rules_title()" [attr.aria-label]="store.i18n.rules_title()" (click)="showRules()">
+            <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+          </ion-button>
+          @if (store.isContentAdmin()) {
             @if (menuItemsStore.canOpen(menuName())) {
               <ion-button id="{{ popupId }}">
                 <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
@@ -81,8 +85,8 @@ import { HearingQuizStore } from './hearing-quiz.store';
                 </ng-template>
               </ion-popover>
             }
-          </ion-buttons>
-        }
+          }
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
 
@@ -157,11 +161,20 @@ export class HearingQuizTreePage {
   protected readonly menuItemsStore = inject(MenuItemsStore);
   protected readonly popupId = contextMenuId('c_hearing_quiz');
   protected readonly store = inject(HearingQuizStore);
+  private readonly modalController = inject(ModalController);
 
   /** route params: `:listId` is unused (always 'all'), `:contextMenuName` names the context menu */
   public readonly listId = input('all');
   public readonly contextMenuName = input('c-hearing-quiz');
   protected readonly menuName = computed(() => this.contextMenuName() || 'c-hearing-quiz');
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(), [
+      i18n.rules_goal(), i18n.rules_listen(), i18n.rules_answer(),
+      i18n.rules_hint(), i18n.rules_skip(), i18n.rules_result(),
+    ]);
+  }
 
   protected metaOf(row: HearingQuizTreeRow): string {
     if (row.node.type !== 'folder') return '';

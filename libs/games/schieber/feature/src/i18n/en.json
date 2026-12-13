@@ -92,5 +92,15 @@
     "save": "Save",
     "error_target": "The target is between 100 and 10000 points.",
     "error_choice": "Please choose an entry from the list."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: You play with your partner against two opponents and collect points. The first side to reach the target wins the game.",
+    "trump": "Trump: The player whose turn it is picks the trump (acorns, roses, bells, shields), Obenabe or Undenufe. You can also pass (Schieben), and your partner picks.",
+    "play": "Playing: There are 9 tricks. You must follow the suit led. If you have none, you may play any card, including a trump. The highest card or the highest trump takes the trick.",
+    "points": "Points: The cards of a hand add up to 157 points, and the last trick adds 5. If one side wins all nine tricks, that is a Matsch and it scores 257 points.",
+    "mult": "Scoring: Depending on the settings, every hand counts once or with a factor. In the classic scoring bells and shields count ×2, Obenabe and Undenufe ×3. The factor applies to all points of the hand.",
+    "weis": "Weis: If Weis counts, players announce runs of three or more cards in one suit (20 to 300 points) and four of a kind (100 to 200 points) at the first trick. Only the side with the best Weis scores all of its Weis. Stöck (king and queen of trump) is worth 20 points.",
+    "settings": "Settings: With the gear you choose the cards (German or French), the scoring, the target and whether Weis and Stöck count. Changes apply from the next game."
   }
 }

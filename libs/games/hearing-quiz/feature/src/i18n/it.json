@@ -118,5 +118,14 @@
     "correct_answer": "Segna la risposta giusta.",
     "audio_missing": "Registra un suono o scegli un file.",
     "parent_invalid": "Questa cartella non va bene qui."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: ascolti un suono e scegli la risposta giusta tra le carte.",
+    "listen": "Ascolto: tocca il pulsante di riproduzione o premi la barra spaziatrice. Puoi scegliere una risposta solo dopo aver ascoltato il suono. Puoi riascoltarlo quante volte vuoi.",
+    "answer": "Risposta: tocca una carta o premi il tasto con il suo numero. Conta la prima risposta. Poi la risposta giusta appare in verde. L'ordine delle carte viene mescolato ogni volta.",
+    "hint": "Suggerimento: se una domanda ha un suggerimento, lo apri in basso a sinistra.",
+    "skip": "Salto: in un allenamento, una domanda saltata ritorna una volta alla fine. Se la salti una seconda volta, conta come saltata.",
+    "result": "Risultato: alla fine vedi quante risposte erano giuste, sbagliate o saltate. Puoi riallenare subito le domande sbagliate. Le tue risposte vengono salvate."
   }
 }

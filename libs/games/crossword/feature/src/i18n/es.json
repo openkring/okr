@@ -40,5 +40,14 @@
     "clue_too_long": "Una de las pistas es demasiado larga.",
     "too_few_entries": "Se necesitan al menos cinco palabras utilizables.",
     "entries_rejected": "Algunas palabras no se pueden usar. Las filas afectadas están marcadas."
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: rellena todas las casillas blancas con las palabras buscadas. Las pistas están bajo la cuadrícula, separadas en horizontales y verticales.",
+    "typing": "Escribir: toca una casilla y escribe las letras. La selección avanza sola y la tecla de borrar elimina. Si vuelves a tocar una casilla en un cruce, cambia la dirección. También puedes tocar una pista para saltar a su palabra.",
+    "umlaut": "Diéresis: las diéresis y la ß se escriben con letras: Ä como AE, Ö como OE, Ü como UE y ß como SS.",
+    "check": "Comprobar: marca las letras incorrectas y muestra cuántas hay. Las marcas desaparecen en cuanto cambias algo.",
+    "reveal": "Mostrar: «Mostrar letra» y «Mostrar palabra» revelan la casilla elegida o la palabra entera. El crucigrama cuenta igualmente como resuelto.",
+    "time": "Tiempo: el reloj corre mientras el crucigrama está abierto y se detiene al resolverlo. «Reiniciar» vacía la cuadrícula y empieza de nuevo. Tu progreso se guarda en este dispositivo."
   }
 }

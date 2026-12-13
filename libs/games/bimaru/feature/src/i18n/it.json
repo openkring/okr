@@ -17,10 +17,10 @@
     "fleet": "Flotta"
   },
   "ship": {
-    "4": "Corazzata",
-    "3": "Incrociatore",
+    "1": "Sottomarino",
     "2": "Cacciatorpediniere",
-    "1": "Sottomarino"
+    "3": "Incrociatore",
+    "4": "Corazzata"
   },
   "cell": {
     "unknown": "vuota",
@@ -38,5 +38,14 @@
     "no_hint": "Non c'è più niente da scoprire.",
     "solved": "Risolto in {time}.",
     "solved_hints": "Risolto in {time}, con {count} suggerimenti."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: trova tutte le navi della flotta nascosta. I numeri sul bordo indicano quante caselle di ogni riga e colonna appartengono a una nave.",
+    "ships": "Navi: sono orizzontali o verticali e non si toccano mai, nemmeno in diagonale. La flotta è elencata sotto il campo e una nave viene barrata appena l’hai disegnata per intero.",
+    "play": "Giocare: tocca una casella una volta per l’acqua, due volte per una nave, tre volte per svuotarla. Tocca un numero sul bordo per riempire d’acqua il resto della riga. Le caselle con il bordo sono date e non si possono cambiare.",
+    "counts": "Numeri: un numero diventa verde quando la sua riga contiene esattamente quelle caselle di nave, e rosso se ce ne sono troppe.",
+    "help": "Aiuti: «Annulla» riprende l’ultima mossa, «Suggerimento» scopre una casella e «Verifica» cerchia di rosso le caselle sbagliate.",
+    "end": "Fine: quando tutte le navi sono al posto giusto, il rompicapo è risolto e vedi il tuo tempo."
   }
 }

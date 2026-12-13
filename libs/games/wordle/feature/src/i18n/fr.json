@@ -33,5 +33,13 @@
     "streak": "Série",
     "max_streak": "Meilleure série",
     "dist": "Répartition des essais"
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : devine le mot caché en un nombre limité d’essais.",
+    "input": "Saisie : tape le mot avec le clavier à l’écran ou le tien et valide avec « Valider ». Il doit avoir la bonne longueur. Écris les trémas allemands comme AE, OE et UE, et ß comme SS.",
+    "colours": "Couleurs : après chaque essai, les couleurs montrent si tu es proche. Vert : bonne place. Jaune : la lettre est dans le mot, mais ailleurs. Gris : la lettre n’est pas (ou plus) dans le mot.",
+    "modes": "Mode : « Mot du jour » est un mot par jour et par longueur, le même pour tout le monde. En mode « Sans fin », « Nouveau mot » t’en donne un autre aussi souvent que tu veux. Tu choisis de quatre à sept lettres et de trois à dix essais, six étant l’usage.",
+    "end": "Fin : si tu trouves le mot, la manche est gagnée ; sinon le jeu te montre la solution. Les statistiques comptent les manches jouées, les victoires et les séries, et tu peux partager ton résultat."
   }
 }

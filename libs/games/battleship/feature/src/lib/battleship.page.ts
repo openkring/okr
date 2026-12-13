@@ -10,9 +10,10 @@ import {
   IonRow,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import {
   AiLevel,
   BATTLESHIP_COLS,
@@ -52,7 +53,7 @@ const INDEXES = Array.from({ length: BATTLESHIP_SIZE }, (_, i) => i);
   ],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="bs-wrap">
 
@@ -257,6 +258,7 @@ const INDEXES = Array.from({ length: BATTLESHIP_SIZE }, (_, i) => i);
 })
 export class BattleshipPage {
   protected readonly store = inject(BattleshipStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly indexes = INDEXES;
   protected readonly cols = BATTLESHIP_COLS;
@@ -328,5 +330,11 @@ export class BattleshipPage {
         placed: own && setup && !!ship,
       };
     });
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_place(), i18n.rules_shoot(), i18n.rules_options(), i18n.rules_level()]);
   }
 }

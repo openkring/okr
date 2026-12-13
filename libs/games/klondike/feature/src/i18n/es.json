@@ -33,5 +33,13 @@
     "best": "Mejor tiempo {time}",
     "won": "Hecho en {time} con {moves} movimientos.",
     "won_best": "Hecho en {time} con {moves} movimientos. Es tu nuevo mejor tiempo."
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: coloca las 52 cartas en las cuatro bases de arriba a la derecha, por palo, del as al rey.",
+    "columns": "Columnas: en las siete columnas colocas en orden descendente alternando rojo y negro, por ejemplo un siete negro sobre un ocho rojo. Puedes mover de una vez toda una secuencia de cartas descubiertas. En una columna vacía solo cabe un rey.",
+    "play": "Cómo jugar: toca una carta y se coloca sola en el mejor sitio, primero en una base. Si no encaja en ninguna parte, queda seleccionada y tocas la columna o la base donde quieres ponerla. También puedes arrastrarla hasta allí. Una carta de una base puede volver a una columna.",
+    "stock": "Mazo: toca el mazo de arriba a la izquierda para robar cartas al descarte, una o tres a la vez según el ajuste. Solo se puede jugar la carta de arriba del descarte. Cuando el mazo está vacío, un toque da la vuelta al descarte, tantas veces como quieras. El ajuste vale desde la próxima partida.",
+    "end": "Final: ganas en cuanto todas las cartas están en las bases. Cuando todas las cartas están descubiertas y el mazo está vacío, «Terminar automáticamente» juega el resto por ti. «Deshacer» retira jugadas. Se cuentan las jugadas y el tiempo, y se guarda tu mejor tiempo."
   }
 }

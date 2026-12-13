@@ -104,5 +104,14 @@
     "final": "Ton entrée de journal pour ce jour est finalisée. Le résultat n'a pas été ajouté.",
     "denied": "Tu n'as pas de journal dans lequel ajouter le résultat.",
     "error": "Le résultat n'a pas pu être ajouté à ton journal. Réessaie plus tard."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "start": "Début : choisis le jeu en haut (Schieber, Büter, Coiffeur ou Differenzler), place les joueurs à la table et touche «Commencer». Au Schieber, les partenaires sont face à face.",
+    "enter": "Saisir une donne : après chaque donne, touche «+» et saisis l'atout, le facteur, les points de cartes d'une équipe (l'autre camp est complété à 157) et les éventuels Weis. Un Matsch vaut 257 points.",
+    "scoring": "Décompte : les points de cartes, les Weis et le Stöck sont additionnés puis multipliés par le facteur de la donne. Le total s'affiche à côté de la ligne médiane.",
+    "strokes": "Traits : l'ardoise montre les points en traits de craie sur le Z. Une croix vaut 100 points, s'y ajoutent des traits pour 50 et 20 et des traits simples pour le reste.",
+    "target": "Objectif : le premier qui atteint l'objectif gagne. Tu le règles dans les réglages avant le début. Au Büter, il y a une mise, et au Differenzler la plus petite différence compte.",
+    "undo": "Corrections : la flèche annule la dernière donne, et l'historique liste toutes les donnes que tu peux modifier ou supprimer. La partie est enregistrée sur cet appareil."
   }
 }

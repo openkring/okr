@@ -41,6 +41,14 @@ export const BIMARU_I18N_KEYS = {
   status_no_hint:    PFX + 'status.no_hint',
   status_solved:     PFX + 'status.solved',
   status_solved_hints: PFX + 'status.solved_hints',
+  // the rules modal behind the (i) button
+  rules_title:       PFX + 'rules.title',
+  rules_goal:        PFX + 'rules.goal',
+  rules_ships:       PFX + 'rules.ships',
+  rules_play:        PFX + 'rules.play',
+  rules_counts:      PFX + 'rules.counts',
+  rules_help:        PFX + 'rules.help',
+  rules_end:         PFX + 'rules.end',
 } satisfies Record<string, string>;
 
 export type BimaruI18n = { [K in keyof typeof BIMARU_I18N_KEYS]: Signal<string> };

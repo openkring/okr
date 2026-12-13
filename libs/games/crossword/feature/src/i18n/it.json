@@ -40,5 +40,14 @@
     "clue_too_long": "Una definizione è troppo lunga.",
     "too_few_entries": "Servono almeno cinque parole utilizzabili.",
     "entries_rejected": "Alcune parole non possono essere usate. Le righe interessate sono segnalate."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: riempi tutte le caselle bianche con le parole cercate. Le definizioni sono sotto la griglia, divise in orizzontali e verticali.",
+    "typing": "Inserimento: tocca una casella e scrivi le lettere. La selezione avanza da sola e il tasto di cancellazione elimina. Se tocchi di nuovo una casella in un incrocio, la direzione cambia. Puoi anche toccare una definizione per saltare alla parola.",
+    "umlaut": "Dieresi: dieresi e ß si scrivono per esteso: Ä come AE, Ö come OE, Ü come UE e ß come SS.",
+    "check": "Controlla: segna le lettere sbagliate e mostra quante sono. I segni spariscono appena modifichi qualcosa.",
+    "reveal": "Mostra: «Mostra lettera» e «Mostra parola» rivelano la casella scelta o l'intera parola. Il cruciverba conta comunque come risolto.",
+    "time": "Tempo: il cronometro corre finché il cruciverba è aperto e si ferma quando lo risolvi. «Ricomincia» svuota la griglia e riparte da capo. I tuoi progressi sono salvati su questo dispositivo."
   }
 }

@@ -49,5 +49,14 @@
     "season_2": "Summer",
     "season_3": "Autumn",
     "season_4": "Winter"
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Clear all tiles by removing matching pairs.",
+    "free": "Free tiles: A tile is free when nothing lies on top of it and there is room to its left or right. Tap two free tiles that belong together and they disappear.",
+    "match": "Pairs: Two tiles match when they look the same. Any flower matches any flower, and any season matches any season.",
+    "help": "Help: «Hint» shows you a pair you can remove. «Undo» takes moves back. When no free pair is left, «Shuffle» mixes the remaining tiles again, and the game stays solvable.",
+    "setup": "Layout: You can choose the pagoda or two towers (144 tiles each) or the small pyramid (82 tiles). Every game can be solved.",
+    "end": "End: You win when all tiles are gone. The clock runs along, and your best time is saved."
   }
 }

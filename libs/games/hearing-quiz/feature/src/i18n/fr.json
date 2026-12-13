@@ -118,5 +118,14 @@
     "correct_answer": "Marque la bonne réponse.",
     "audio_missing": "Enregistre un son ou choisis un fichier.",
     "parent_invalid": "Ce dossier ne convient pas ici."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "Objectif : tu entends un son et tu choisis la bonne réponse parmi les cartes.",
+    "listen": "Écouter : touche le bouton de lecture ou appuie sur la barre d'espace. Tu ne peux choisir une réponse qu'après avoir écouté le son. Tu peux le rejouer autant de fois que tu veux.",
+    "answer": "Répondre : touche une carte ou appuie sur la touche de son numéro. C'est la première réponse qui compte. Ensuite, la bonne réponse s'affiche en vert. L'ordre des cartes est mélangé à chaque fois.",
+    "hint": "Indice : si une question a un indice, tu l'ouvres en bas à gauche.",
+    "skip": "Passer : dans un entraînement, une question passée revient une fois à la fin. Si tu la passes une deuxième fois, elle compte comme passée.",
+    "result": "Résultat : à la fin, tu vois combien de réponses étaient justes, fausses ou passées. Tu peux retravailler tout de suite les questions manquées. Tes réponses sont enregistrées."
   }
 }

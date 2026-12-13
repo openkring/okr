@@ -35,5 +35,13 @@
     "solved_best": "Toutes les paires trouvées, en {moves} coups et {time}. C'est ton nouveau record.",
     "winner": "Le joueur {n} gagne avec {count} paires.",
     "draw": "Égalité, vous avez chacun {count} paires."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : trouve toutes les paires d’images identiques.",
+    "turn": "Déroulement : à chaque tour, tu retournes deux cartes. Si elles montrent la même image, elles restent visibles. Sinon elles se retournent après un instant, et tu retiens où elles se trouvent.",
+    "options": "Réglages : tu choisis la taille (8, 12 ou 18 paires), les images (animaux, nourriture ou sport) et si tu joues seul ou à deux.",
+    "two": "À deux : les joueurs jouent chacun leur tour. Celui qui trouve une paire rejoue. Sinon, c’est au tour de l’autre.",
+    "end": "Fin : seul, les coups et le temps comptent, et ton meilleur résultat par taille est enregistré. À deux, celui qui a trouvé le plus de paires gagne ; à égalité, c’est un match nul."
   }
 }

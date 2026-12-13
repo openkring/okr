@@ -7,9 +7,10 @@ import {
   IonContent,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { Card, Source, Suit, Target, movingCards } from '@okr/games-klondike-util';
 
@@ -87,7 +88,7 @@ function covers(picked: Source | null, source: Source): boolean {
   imports: [NgTemplateOutlet, Header, IonContent, IonCard, IonCardContent, IonSelect, IonSelectOption, IonButton],
   host: { '(document:keydown)': 'onKey($event)', '(document:visibilitychange)': 'onVisibility()' },
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="kl-wrap">
 
@@ -285,6 +286,7 @@ function covers(picked: Source | null, source: Source): boolean {
 })
 export class KlondikePage {
   protected readonly store = inject(KlondikeStore);
+  private readonly modalController = inject(ModalController);
 
   /** The comma lists from the i18n bundle, split once per language change. */
   private readonly names = computed(() => ({
@@ -465,5 +467,13 @@ export class KlondikePage {
       this.store.undo();
       event.preventDefault();
     }
+  }
+
+  protected async showRules(): Promise<void> {
+    this.store.pause();
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_columns(), i18n.rules_play(), i18n.rules_stock(), i18n.rules_end()]);
+    if (document.visibilityState === 'visible') this.store.resume();
   }
 }

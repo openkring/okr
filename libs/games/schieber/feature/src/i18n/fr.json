@@ -92,5 +92,15 @@
     "save": "Enregistrer",
     "error_target": "L’objectif est entre 100 et 10000 points.",
     "error_choice": "Choisis une entrée de la liste."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : tu joues avec ton partenaire contre deux adversaires et vous récoltez des points. Le premier camp qui atteint l'objectif gagne la partie.",
+    "trump": "Atout : le joueur dont c'est le tour choisit l'atout (glands, roses, grelots, écus), Obenabe ou Undenufe. Tu peux aussi passer (Schieben), et ton partenaire choisit.",
+    "play": "Jeu : il y a 9 plis. Tu dois fournir la couleur demandée. Sans cette couleur, tu peux jouer n'importe quelle carte, atout compris. La carte la plus forte ou le plus haut atout remporte le pli.",
+    "points": "Points : les cartes d'une donne valent ensemble 157 points, le dernier pli en ajoute 5. Si un camp remporte les neuf plis, c'est un Matsch et il marque 257 points.",
+    "mult": "Décompte : selon les réglages, chaque donne compte une fois ou avec un facteur. Dans le décompte classique, grelots et écus comptent ×2, Obenabe et Undenufe ×3. Le facteur s'applique à tous les points de la donne.",
+    "weis": "Weis : si les Weis comptent, les joueurs annoncent au premier pli des suites de trois cartes ou plus dans une couleur (20 à 300 points) et des carrés (100 à 200 points). Seul le camp qui a le meilleur Weis marque tous ses Weis. Le Stöck (roi et dame d'atout) vaut 20 points.",
+    "settings": "Réglages : avec la roue dentée, tu choisis les cartes (allemandes ou françaises), le décompte, l'objectif et si les Weis et le Stöck comptent. Les changements valent dès la prochaine partie."
   }
 }

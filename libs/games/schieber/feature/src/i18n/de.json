@@ -92,5 +92,15 @@
     "save": "Speichern",
     "error_target": "Das Ziel liegt zwischen 100 und 10000 Punkten.",
     "error_choice": "Bitte wähle einen Eintrag aus der Liste."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Du spielst mit deinem Partner gegen zwei Gegner und sammelst Punkte. Wer zuerst das eingestellte Ziel erreicht, gewinnt die Partie.",
+    "trump": "Trumpf: Wer an der Reihe ist, wählt Trumpf (Eicheln, Rosen, Schellen, Schilten), Obenabe oder Undenufe. Du kannst auch schieben, dann wählt dein Partner.",
+    "play": "Spielen: Es gibt 9 Stiche. Du bedienst die ausgespielte Farbe. Hast du sie nicht, darfst du jede Karte spielen, auch Trumpf. Der Stich geht an die höchste Karte oder an den höchsten Trumpf.",
+    "points": "Punkte: Die Karten eines Spiels zählen zusammen 157 Punkte, der letzte Stich bringt 5 dazu. Gewinnt eine Seite alle neun Stiche, gibt es ein Match und sie bekommt 257 Punkte.",
+    "mult": "Zählweise: Je nach Einstellung zählt jedes Spiel einfach oder mit Faktor, in der klassischen Zählweise Schellen und Schilten ×2, Obenabe und Undenufe ×3. Der Faktor gilt für alle Punkte des Spiels.",
+    "weis": "Weis: Wenn Weis zählt, melden die Spieler beim ersten Stich Folgen aus drei oder mehr Karten einer Farbe (20 bis 300 Punkte) und vier Gleiche (100 bis 200 Punkte). Nur die Seite mit dem besten Weis schreibt alle ihre Weis gut. Stöck (König und Dame im Trumpf) bringt 20 Punkte.",
+    "settings": "Einstellungen: Über das Zahnrad wählst du die Karten (deutsch oder französisch), die Zählweise, das Ziel und ob Weis und Stöck zählen. Änderungen gelten ab der nächsten Partie."
   }
 }

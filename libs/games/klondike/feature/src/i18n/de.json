@@ -33,5 +33,13 @@
     "best": "Bestzeit {time}",
     "won": "Geschafft in {time} mit {moves} Zügen.",
     "won_best": "Geschafft in {time} mit {moves} Zügen. Das ist deine neue Bestzeit."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Lege alle 52 Karten nach Farben geordnet vom Ass bis zum König auf die vier Zielfelder oben rechts.",
+    "columns": "Spalten: Auf den sieben Spalten legst du absteigend an und wechselst zwischen Rot und Schwarz, zum Beispiel eine schwarze Sieben auf eine rote Acht. Du kannst eine ganze offene Folge auf einmal verschieben. In eine leere Spalte passt nur ein König.",
+    "play": "Spielen: Tippe eine Karte an, dann legt sie sich selbst an die beste Stelle, zuerst auf ein Zielfeld. Passt sie nirgends hin, bleibt sie ausgewählt, und du tippst auf die Spalte oder das Feld, wohin sie soll. Du kannst Karten auch dorthin ziehen. Eine Karte vom Zielfeld darfst du wieder in eine Spalte legen.",
+    "stock": "Stapel: Tippe auf den Stapel oben links, um Karten auf die Ablage zu ziehen, je nach Einstellung eine oder drei aufs Mal. Spielbar ist nur die oberste Karte der Ablage. Ist der Stapel leer, drehst du die Ablage mit einem Tipp wieder um, so oft du willst. Die Einstellung gilt ab dem nächsten Spiel.",
+    "end": "Ende: Du hast gewonnen, sobald alle Karten auf den Zielfeldern liegen. Sind alle Karten aufgedeckt und der Stapel ist leer, spielt «Automatisch beenden» den Rest für dich. Mit «Widerrufen» nimmst du Züge zurück. Gezählt werden Züge und Zeit, deine Bestzeit wird gespeichert."
   }
 }

@@ -35,5 +35,13 @@
     "solved_best": "Tutte le coppie trovate, in {moves} mosse e {time}. È il tuo nuovo record.",
     "winner": "Il giocatore {n} vince con {count} coppie.",
     "draw": "Pareggio, avete entrambi {count} coppie."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: trova tutte le coppie con la stessa immagine.",
+    "turn": "Svolgimento: a ogni turno scopri due carte. Se mostrano la stessa immagine, restano scoperte. Altrimenti dopo un attimo si rigirano, e tu ti ricordi dove sono.",
+    "options": "Impostazioni: scegli la dimensione (8, 12 o 18 coppie), le immagini (animali, cibo o sport) e se giochi da solo o in due.",
+    "two": "In due: i giocatori si alternano. Chi trova una coppia gioca ancora. Altrimenti tocca all’altro.",
+    "end": "Fine: da solo contano mosse e tempo, e il tuo miglior risultato per dimensione viene salvato. In due vince chi ha trovato più coppie; a parità è un pareggio."
   }
 }

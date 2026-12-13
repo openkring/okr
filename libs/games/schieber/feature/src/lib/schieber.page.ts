@@ -7,7 +7,7 @@ import { SchieberHand, SchieberSettingsModal, SchieberTable, SchieberTrumpPicker
 import {
   deckOf, rulesOf, rulesOfSettings, SchieberSettings, Side, sideOf, toSettings, TrumpMode, trumpI18nKey, Weis, weisTotal,
 } from '@okr/games-schieber-util';
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 
 import { SchieberStore } from './schieber.store';
@@ -23,7 +23,7 @@ import { SchieberStore } from './schieber.store';
   imports: [Header, IonContent, IonCard, IonCardContent, IonButton, IonNote, SchieberTable, SchieberHand, SchieberTrumpPicker],
   template: `
     <okr-header [i18n]="{ title: store.i18n.title() }" actionIcon="settings" [actionTitle]="store.i18n.settings_title()"
-      (actionClicked)="openSettings()" />
+      (actionClicked)="openSettings()" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content>
       @if (store.liveNote(); as n) {
         <ion-note color="warning" class="sb-note sb-center" (click)="store.dismissNote()">{{ liveNoteText() }}</ion-note>
@@ -208,6 +208,12 @@ export class SchieberPage {
 
   /** the rules of the running Partie (a stored legacy game has its own) */
   protected readonly rules = computed(() => { const g = this.store.game(); return g ? rulesOf(g) : this.store.rules(); });
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_trump(), i18n.rules_play(), i18n.rules_points(), i18n.rules_mult(), i18n.rules_weis(), i18n.rules_settings()]);
+  }
 
   /** Opens the settings; «Mit Partner spielen» there starts the invitation. */
   protected async openSettings(): Promise<void> {

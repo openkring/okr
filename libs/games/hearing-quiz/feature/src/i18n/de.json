@@ -118,5 +118,14 @@
     "correct_answer": "Markiere die richtige Antwort.",
     "audio_missing": "Nimm einen Ton auf oder wähle eine Datei.",
     "parent_invalid": "Dieser Ordner passt hier nicht."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Du hörst einen Ton und wählst unter den Karten die passende Antwort aus.",
+    "listen": "Anhören: Tippe auf die Wiedergabetaste oder drücke die Leertaste. Die Antworten kannst du erst wählen, nachdem du den Ton gehört hast. Du darfst ihn so oft abspielen, wie du magst.",
+    "answer": "Antworten: Tippe auf eine Karte oder drücke die Taste mit ihrer Nummer. Es zählt die erste Antwort. Danach siehst du die richtige Antwort in Grün. Die Reihenfolge der Karten wird jedes Mal neu gemischt.",
+    "hint": "Hinweis: Hat eine Frage einen Hinweis, öffnest du ihn unten links.",
+    "skip": "Überspringen: In einem Training kommt eine übersprungene Frage am Ende nochmals. Überspringst du sie ein zweites Mal, gilt sie als übersprungen.",
+    "result": "Auswertung: Am Ende siehst du, wie viele Antworten richtig, falsch oder übersprungen waren. Die Fragen, die du nicht gewusst hast, kannst du gleich nochmals üben. Deine Antworten werden gespeichert."
   }
 }

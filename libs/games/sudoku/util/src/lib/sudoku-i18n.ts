@@ -36,6 +36,13 @@ export const SUDOKU_I18N_KEYS = {
   status_no_hint:    PFX + 'status.no_hint',
   status_solved:     PFX + 'status.solved',
   status_solved_hints: PFX + 'status.solved_hints',
+  // the rules modal behind the (i) button
+  rules_title:       PFX + 'rules.title',
+  rules_goal:        PFX + 'rules.goal',
+  rules_play:        PFX + 'rules.play',
+  rules_notes:       PFX + 'rules.notes',
+  rules_check:       PFX + 'rules.check',
+  rules_help:        PFX + 'rules.help',
 } satisfies Record<string, string>;
 
 export type SudokuI18n = { [K in keyof typeof SUDOKU_I18N_KEYS]: Signal<string> };

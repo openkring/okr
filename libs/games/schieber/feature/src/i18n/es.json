@@ -92,5 +92,15 @@
     "save": "Guardar",
     "error_target": "El objetivo está entre 100 y 10000 puntos.",
     "error_choice": "Elige una entrada de la lista."
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: juegas con tu compañero contra dos rivales y sumáis puntos. Gana la partida el primer equipo que alcanza el objetivo.",
+    "trump": "Triunfo: quien tiene el turno elige el triunfo (bellotas, rosas, cascabeles, escudos), Obenabe o Undenufe. También puedes pasar (Schieben) y elige tu compañero.",
+    "play": "Juego: hay 9 bazas. Tienes que servir el palo jugado. Si no lo tienes, puedes jugar cualquier carta, también un triunfo. La carta más alta o el triunfo más alto gana la baza.",
+    "points": "Puntos: las cartas de una mano suman 157 puntos y la última baza añade 5. Si un equipo gana las nueve bazas, es un Matsch y suma 257 puntos.",
+    "mult": "Puntuación: según los ajustes, cada mano cuenta una vez o con un factor. En la puntuación clásica, cascabeles y escudos cuentan ×2, Obenabe y Undenufe ×3. El factor vale para todos los puntos de la mano.",
+    "weis": "Weis: si los Weis cuentan, en la primera baza se anuncian escaleras de tres o más cartas de un palo (de 20 a 300 puntos) y cuatro iguales (de 100 a 200 puntos). Solo el equipo con el mejor Weis anota todos sus Weis. El Stöck (rey y reina de triunfo) vale 20 puntos.",
+    "settings": "Ajustes: con la rueda dentada eliges las cartas (alemanas o francesas), la puntuación, el objetivo y si cuentan Weis y Stöck. Los cambios valen desde la próxima partida."
   }
 }

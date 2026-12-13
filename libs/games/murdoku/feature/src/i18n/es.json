@@ -134,5 +134,8 @@
     "compare": "«Más al norte que …» funciona en ambos sentidos: una persona no está en la última fila y la otra no está en la primera.",
     "negative": "«No estaba en la habitación …» también ayuda: si vale para casi todos, solo queda una persona para esa habitación.",
     "assume": "Si te atascas, prueba una suposición. Si lleva a una contradicción, lo contrario es cierto."
+  },
+  "rules": {
+    "title": "Reglas del juego"
   }
 }

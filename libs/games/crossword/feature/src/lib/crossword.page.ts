@@ -1,8 +1,8 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { IonButton, IonContent, IonNote, IonSpinner } from '@ionic/angular';
+import { IonButton, IonContent, IonNote, IonSpinner, ModalController } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { CrosswordPlacement } from '@okr/shared-models';
 import { fill } from '@okr/shared-util-core';
 
@@ -38,7 +38,7 @@ function formatElapsed(milliseconds: number): string {
   providers: [CrosswordStore],
   imports: [Header, IonContent, IonButton, IonNote, IonSpinner, CrosswordBoard, CrosswordClues],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       @if (!store.topicLoaded()) {
         <ion-spinner name="dots" />
@@ -141,6 +141,7 @@ function formatElapsed(milliseconds: number): string {
 })
 export class CrosswordPage {
   protected readonly store = inject(CrosswordStore);
+  private readonly modalController = inject(ModalController);
 
   private readonly hiddenInput = viewChild<ElementRef<HTMLInputElement>>('hiddenInput');
 
@@ -171,6 +172,13 @@ export class CrosswordPage {
         this.hiddenInput()?.nativeElement.focus();
       }
     });
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(), [
+      i18n.rules_goal(), i18n.rules_typing(), i18n.rules_umlaut(), i18n.rules_check(), i18n.rules_reveal(), i18n.rules_time(),
+    ]);
   }
 
   protected onCellPicked(event: { row: number; col: number }): void {

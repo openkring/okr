@@ -33,5 +33,13 @@
     "best": "Best time {time}",
     "won": "Done in {time} with {moves} moves.",
     "won_best": "Done in {time} with {moves} moves. That is your new best time."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Place all 52 cards on the four foundations at the top right, in order by suit from ace to king.",
+    "columns": "Columns: On the seven columns you build downwards, alternating red and black, for example a black seven on a red eight. You can move a whole run of face-up cards at once. Only a king fits an empty column.",
+    "play": "Playing: Tap a card and it moves to the best spot by itself, a foundation first. If it fits nowhere, it stays selected and you tap the column or foundation where it should go. You can also drag cards there. A card from a foundation may go back onto a column.",
+    "stock": "Stock: Tap the stock at the top left to draw cards onto the waste, one or three at a time depending on the setting. Only the top card of the waste can be played. When the stock is empty, one tap turns the waste over again, as often as you like. The setting applies from the next game.",
+    "end": "End: You win as soon as all cards are on the foundations. When every card is face up and the stock is empty, «Finish automatically» plays the rest for you. «Undo» takes moves back. Moves and time are counted, and your best time is saved."
   }
 }

@@ -38,7 +38,7 @@
     "touch": "Desliza sobre el laberinto o toca la cruceta."
   },
   "rules": {
-    "title": "Cómo se juega",
+    "title": "Reglas del juego",
     "goal": "Cómete todos los puntos para pasar al siguiente nivel: los fantasmas se vuelven más rápidos.",
     "pellet": "Los puntos grandes vuelven inofensivos a los fantasmas por un momento: ahora puedes comértelos, y cada uno vale el doble que el anterior.",
     "lives": "Tienes tres vidas y ganas una más con 10 000 puntos."

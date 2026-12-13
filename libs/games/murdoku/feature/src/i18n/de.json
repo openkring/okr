@@ -134,5 +134,8 @@
     "compare": "«Weiter nördlich als …» wirkt in beide Richtungen: Die eine Person steht nicht in der untersten Zeile, die andere nicht in der obersten.",
     "negative": "Auch «War nicht im Raum …» hilft: Gilt das für fast alle, bleibt für den Raum nur noch jemand übrig.",
     "assume": "Kommst du nicht weiter, probiere eine Annahme durch. Führt sie zu einem Widerspruch, gilt das Gegenteil."
+  },
+  "rules": {
+    "title": "Spielregeln"
   }
 }

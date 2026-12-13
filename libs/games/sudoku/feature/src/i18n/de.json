@@ -31,5 +31,13 @@
     "no_hint": "Es gibt nichts mehr auszufüllen.",
     "solved": "Gelöst in {time}.",
     "solved_hints": "Gelöst in {time}, mit {count} Tipps."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Fülle das Raster so aus, dass in jeder Zeile, jeder Spalte und jedem 3×3-Block die Zahlen 1 bis 9 genau einmal vorkommen. Jedes Rätsel hat genau eine Lösung.",
+    "play": "Spielen: Tippe auf ein Feld und dann auf eine Zahl darunter. Am Computer gehen auch die Zifferntasten, die Pfeiltasten und die Rücktaste. Vorgegebene Zahlen lassen sich nicht ändern.",
+    "notes": "Notizen: Mit «Notizen» merkst du dir mögliche Zahlen in einem Feld, ohne dich festzulegen. «Löschen» leert das gewählte Feld.",
+    "check": "Prüfen: Die Zeile, Spalte und der Block des gewählten Feldes sind hervorgehoben. Eine Zahl, die eine Regel verletzt, wird sofort rot. «Prüfen» vergleicht zusätzlich alles mit der Lösung und umrandet falsche Felder.",
+    "help": "Hilfen: «Widerrufen» nimmt den letzten Zug zurück. «Tipp» füllt ein Feld richtig aus; es bleibt danach fest. Sind alle Felder richtig, ist das Rätsel gelöst und du siehst deine Zeit."
   }
 }

@@ -104,5 +104,14 @@
     "final": "Dein Tagebucheintrag für diesen Tag ist abgeschlossen. Das Resultat wurde nicht eingetragen.",
     "denied": "Du hast kein Tagebuch, in das das Resultat eingetragen werden kann.",
     "error": "Das Resultat konnte nicht ins Tagebuch übertragen werden. Versuch es später noch einmal."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "start": "Start: Wähle oben das Spiel (Schieber, Büter, Coiffeur oder Differenzler), setze die Spieler an den Tisch und tippe auf «Starten». Beim Schieber sitzen Partner einander gegenüber.",
+    "enter": "Runde erfassen: Nach jedem Spiel tippst du auf «+» und gibst Trumpf, Faktor, die Kartenpunkte eines Teams (die Gegenseite wird auf 157 ergänzt) und allfälligen Weis ein. Bei einem Match zählen 257 Punkte.",
+    "scoring": "Zählen: Kartenpunkte, Weis und Stöck werden zusammengezählt und mit dem Faktor der Runde multipliziert. Die Summe steht neben der Mittellinie.",
+    "strokes": "Striche: Die Tafel zeigt die Punkte als Kreidestriche auf dem Z. Ein Kreuz steht für 100 Punkte, dazu kommen Striche für 50 und 20 sowie einzelne Striche für den Rest.",
+    "target": "Ziel: Wer das Ziel zuerst erreicht, gewinnt. Das Ziel stellst du vor dem Start bei den Einstellungen ein. Beim Büter gilt ein Gebot, beim Differenzler zählt die kleinste Abweichung.",
+    "undo": "Korrigieren: Mit den Pfeilen machst du die letzte Runde rückgängig, im Verlauf siehst du alle Runden und kannst sie ändern oder löschen. Die Partie wird auf diesem Gerät gespeichert."
   }
 }

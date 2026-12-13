@@ -13,10 +13,11 @@ import {
   IonProgressBar,
   IonTitle,
   IonToolbar,
+  ModalController,
 } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { Spinner } from '@okr/shared-ui';
+import { Spinner, openRulesModal } from '@okr/shared-ui';
 import { confirm } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 
@@ -76,6 +77,11 @@ import { HearingQuizPlayer } from './hearing-quiz.player';
         @if (showProgress()) {
           <span slot="end" class="hq-progress-text" aria-live="polite">{{ progressLabel() }}</span>
         }
+        <ion-buttons slot="end">
+          <ion-button [title]="i18n.rules_title()" [attr.aria-label]="i18n.rules_title()" (click)="showRules()">
+            <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+          </ion-button>
+        </ion-buttons>
       </ion-toolbar>
       @if (showProgress()) {
         <ion-progress-bar [value]="progressValue()" />
@@ -197,6 +203,7 @@ export class HearingQuizExercisePage implements OnDestroy {
   protected readonly store = inject(HearingQuizSessionStore);
   private readonly router = inject(Router);
   private readonly alertController = inject(AlertController);
+  private readonly modalController = inject(ModalController);
   protected readonly i18n = this.store.i18n;
   protected readonly player = new HearingQuizPlayer();
 
@@ -205,6 +212,7 @@ export class HearingQuizExercisePage implements OnDestroy {
   public readonly folderKey = input<string>();
 
   protected readonly hintOpen = signal(false);
+  private readonly rulesOpen = signal(false);
 
   protected readonly showProgress = computed(() => this.store.mode() === 'session' && this.store.status() === 'running');
   protected readonly progressLabel = computed(() => fill(this.i18n.progress(), { current: this.store.displayNumber(), total: this.store.total() }));
@@ -253,6 +261,18 @@ export class HearingQuizExercisePage implements OnDestroy {
     await this.player.play();
   }
 
+  protected async showRules(): Promise<void> {
+    this.rulesOpen.set(true);
+    try {
+      await openRulesModal(this.modalController, this.i18n.rules_title(), [
+        this.i18n.rules_goal(), this.i18n.rules_listen(), this.i18n.rules_answer(),
+        this.i18n.rules_hint(), this.i18n.rules_skip(), this.i18n.rules_result(),
+      ]);
+    } finally {
+      this.rulesOpen.set(false);
+    }
+  }
+
   protected openHint(): void {
     this.store.markHintUsed();
     this.hintOpen.set(true);
@@ -275,7 +295,7 @@ export class HearingQuizExercisePage implements OnDestroy {
   /** Keys 1–6 pick a card, Space plays (unless a button has focus — it handles Space itself). */
   @HostListener('document:keydown', ['$event'])
   protected onKey(event: KeyboardEvent): void {
-    if (this.store.status() !== 'running' || this.hintOpen()) return;
+    if (this.store.status() !== 'running' || this.hintOpen() || this.rulesOpen()) return;
     const target = event.target as HTMLElement | null;
     if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
     if (event.key === ' ' && target?.tagName !== 'BUTTON') {

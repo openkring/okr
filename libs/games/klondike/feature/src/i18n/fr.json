@@ -33,5 +33,13 @@
     "best": "Meilleur temps {time}",
     "won": "Réussi en {time} avec {moves} coups.",
     "won_best": "Réussi en {time} avec {moves} coups. C'est ton nouveau meilleur temps."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : place les 52 cartes sur les quatre fondations en haut à droite, par couleur, de l’as au roi.",
+    "columns": "Colonnes : sur les sept colonnes, tu poses dans l’ordre décroissant en alternant rouge et noir, par exemple un sept noir sur un huit rouge. Tu peux déplacer d’un coup toute une suite de cartes visibles. Seul un roi peut aller sur une colonne vide.",
+    "play": "Jouer : touche une carte et elle se place d’elle-même au meilleur endroit, d’abord sur une fondation. Si elle ne va nulle part, elle reste sélectionnée et tu touches la colonne ou la fondation où elle doit aller. Tu peux aussi la glisser jusque là. Une carte d’une fondation peut retourner sur une colonne.",
+    "stock": "Pioche : touche la pioche en haut à gauche pour tirer des cartes sur la défausse, une ou trois à la fois selon le réglage. Seule la carte du dessus de la défausse est jouable. Quand la pioche est vide, un toucher retourne la défausse, aussi souvent que tu veux. Le réglage s’applique dès la prochaine partie.",
+    "end": "Fin : tu gagnes dès que toutes les cartes sont sur les fondations. Quand toutes les cartes sont visibles et que la pioche est vide, « Terminer automatiquement » joue le reste pour toi. « Annuler » reprend des coups. Les coups et le temps sont comptés, ton meilleur temps est enregistré."
   }
 }

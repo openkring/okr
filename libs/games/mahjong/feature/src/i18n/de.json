@@ -49,5 +49,14 @@
     "season_2": "Sommer",
     "season_3": "Herbst",
     "season_4": "Winter"
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Räume alle Steine ab, indem du gleiche Paare wegnimmst.",
+    "free": "Freie Steine: Ein Stein ist frei, wenn nichts auf ihm liegt und links oder rechts Platz ist. Tippe zwei freie Steine an, die zusammenpassen. Nur dann verschwinden sie.",
+    "match": "Paare: Zwei Steine passen, wenn sie gleich aussehen. Jede Blume passt zu jeder Blume und jede Jahreszeit zu jeder Jahreszeit.",
+    "help": "Hilfen: «Tipp» zeigt dir ein Paar, das du wegnehmen kannst. Mit «Zurück» nimmst du Züge zurück. Gibt es kein freies Paar mehr, mischt «Mischen» die übrigen Steine neu, und das Spiel bleibt lösbar.",
+    "setup": "Aufbau: Du wählst zwischen Pagode, zwei Türmen (je 144 Steine) und der kleinen Pyramide (82 Steine). Jedes Spiel lässt sich lösen.",
+    "end": "Ende: Du hast gewonnen, wenn alle Steine weg sind. Die Zeit läuft mit, deine Bestzeit wird gespeichert."
   }
 }

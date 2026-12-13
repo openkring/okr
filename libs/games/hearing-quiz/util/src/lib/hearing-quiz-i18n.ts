@@ -50,6 +50,15 @@ export const HEARING_QUIZ_I18N_KEYS = {
   copy_error:            PFX + 'operation.copy_error',
   move_error:            PFX + 'operation.move_error',
 
+  // rules modal (info button)
+  rules_title:           PFX + 'rules.title',
+  rules_goal:            PFX + 'rules.goal',
+  rules_listen:          PFX + 'rules.listen',
+  rules_answer:          PFX + 'rules.answer',
+  rules_hint:            PFX + 'rules.hint',
+  rules_skip:            PFX + 'rules.skip',
+  rules_result:          PFX + 'rules.result',
+
   // exercise
   exit:                  PFX + 'exercise.exit',
   exit_confirm:          PFX + 'exercise.exit_confirm',

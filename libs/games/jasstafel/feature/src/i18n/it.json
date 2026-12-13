@@ -104,5 +104,14 @@
     "final": "La tua voce di diario per questo giorno è conclusa. Il risultato non è stato aggiunto.",
     "denied": "Non hai un diario in cui aggiungere il risultato.",
     "error": "Non è stato possibile aggiungere il risultato al tuo diario. Riprova più tardi."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "start": "Inizio: scegli il gioco in alto (Schieber, Büter, Coiffeur o Differenzler), siedi i giocatori al tavolo e tocca «Inizia». Nello Schieber i compagni siedono uno di fronte all'altro.",
+    "enter": "Inserire una mano: dopo ogni mano tocca «+» e inserisci briscola, fattore, i punti carte di una squadra (l'altra viene completata a 157) ed eventuali Weis. Un Matsch vale 257 punti.",
+    "scoring": "Conteggio: punti carte, Weis e Stöck vengono sommati e moltiplicati per il fattore della mano. Il totale è accanto alla linea centrale.",
+    "strokes": "Segni: la lavagna mostra i punti come segni di gesso sulla Z. Una croce vale 100 punti, a cui si aggiungono segni per 50 e 20 e segni singoli per il resto.",
+    "target": "Obiettivo: vince chi raggiunge per primo l'obiettivo. Lo imposti nelle impostazioni prima dell'inizio. Nel Büter c'è un'offerta, nel Differenzler conta lo scarto minore.",
+    "undo": "Correzioni: la freccia annulla l'ultima mano e la cronologia elenca tutte le mani, che puoi modificare o eliminare. La partita è salvata su questo dispositivo."
   }
 }

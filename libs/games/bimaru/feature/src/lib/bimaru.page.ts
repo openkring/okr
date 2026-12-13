@@ -9,9 +9,10 @@ import {
   IonRow,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { BIMARU_COLS, BimaruSize, coordLabel, markedSegment, segmentAt, shipGrid } from '@okr/games-bimaru-util';
 
@@ -43,7 +44,7 @@ type FleetRow = { name: string; len: number; done: boolean };
     IonSelect, IonSelectOption, IonButton,
   ],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="bm-wrap">
 
@@ -202,6 +203,7 @@ type FleetRow = { name: string; len: number; done: boolean };
 })
 export class BimaruPage {
   protected readonly store = inject(BimaruStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly sizes: { value: BimaruSize; label: () => string }[] = [
     { value: 6, label: this.store.i18n.size_small },
@@ -269,5 +271,10 @@ export class BimaruPage {
       else if (marked[index] > value) classes.push('over');
       return { index, value, label: fill(label, { n: name(index), count: value }), classes: classes.join(' ') };
     });
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(), [i18n.rules_goal(), i18n.rules_ships(), i18n.rules_play(), i18n.rules_counts(), i18n.rules_help(), i18n.rules_end()]);
   }
 }

@@ -65,6 +65,28 @@
     "fallback": "L'ordinateur calcule un peu plus lentement en ce moment. Tu peux continuer à jouer normalement.",
     "storage": "Cette partie n'est pas enregistrée sur cet appareil et sera perdue si tu recharges la page."
   },
-  "letter": { "k": "R", "q": "D", "r": "T", "b": "F", "n": "C" },
-  "piece": { "k": "Roi", "q": "Dame", "r": "Tour", "b": "Fou", "n": "Cavalier", "p": "Pion" }
+  "letter": {
+    "k": "R",
+    "q": "D",
+    "r": "T",
+    "b": "F",
+    "n": "C"
+  },
+  "piece": {
+    "k": "Roi",
+    "q": "Dame",
+    "r": "Tour",
+    "b": "Fou",
+    "n": "Cavalier",
+    "p": "Pion"
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : Mettre le roi adverse échec et mat, c'est-à-dire qu'il est attaqué et ne peut plus s'échapper. Les blancs commencent, puis chacun joue à son tour.",
+    "move": "Jouer : Touche une pièce, puis une case de destination en surbrillance. «Annuler le coup» annule ton dernier coup, contre l'ordinateur avec sa réponse.",
+    "special": "Coups spéciaux : le roque (le roi et la tour bougent ensemble), la prise en passant et la promotion d'un pion qui atteint la dernière rangée en dame, tour, fou ou cavalier. Tu choisis la pièce toi-même.",
+    "check": "Échec : si ton roi est en échec, tu dois le protéger. Seuls les coups qui ne le laissent pas en échec sont possibles.",
+    "end": "Nulle : la partie est nulle en cas de pat, de même position trois fois, après 50 coups sans prise ni coup de pion, si plus personne ne peut mater, ou d'un commun accord. Avec «Abandonner», tu donnes la partie perdue. Contre l'ordinateur, tu choisis la force et la couleur ; à deux joueurs, il y a aussi «Nulle» (accord) et un temps de réflexion facultatif par camp.",
+    "helpers": "Aides : «Conseil» te montre un bon coup. Si la pendule d'un joueur s'arrête, il perd, sauf si l'autre ne peut plus mater. La partie est enregistrée sur cet appareil et reprend à ta prochaine visite."
+  }
 }

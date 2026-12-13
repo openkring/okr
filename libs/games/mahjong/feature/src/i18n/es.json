@@ -49,5 +49,14 @@
     "season_2": "Verano",
     "season_3": "Otoño",
     "season_4": "Invierno"
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: quita todas las fichas retirando parejas iguales.",
+    "free": "Fichas libres: una ficha está libre cuando no tiene nada encima y hay espacio a su izquierda o a su derecha. Toca dos fichas libres que combinen y desaparecen.",
+    "match": "Parejas: dos fichas combinan cuando son iguales. Cualquier flor combina con cualquier flor y cualquier estación con cualquier estación.",
+    "help": "Ayudas: «Pista» te muestra una pareja que puedes quitar. «Deshacer» retira jugadas. Cuando ya no queda ninguna pareja libre, «Mezclar» vuelve a mezclar las fichas restantes, y la partida sigue siendo resoluble.",
+    "setup": "Disposición: puedes elegir entre la pagoda, las dos torres (144 fichas cada una) y la pequeña pirámide (82 fichas). Todas las partidas se pueden resolver.",
+    "end": "Final: ganas cuando han desaparecido todas las fichas. El tiempo corre, y se guarda tu mejor tiempo."
   }
 }

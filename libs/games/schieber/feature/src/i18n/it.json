@@ -92,5 +92,15 @@
     "save": "Salva",
     "error_target": "L’obiettivo è tra 100 e 10000 punti.",
     "error_choice": "Scegli una voce dall’elenco."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: giochi con il tuo compagno contro due avversari e raccogliete punti. Vince la partita la prima squadra che raggiunge il punteggio obiettivo.",
+    "trump": "Briscola: chi è di turno sceglie la briscola (ghiande, rose, sonagli, scudi), Obenabe o Undenufe. Puoi anche passare (Schieben), e sceglie il tuo compagno.",
+    "play": "Gioco: ci sono 9 prese. Devi rispondere al seme giocato. Se non lo hai, puoi giocare qualsiasi carta, anche una briscola. La carta più alta o la briscola più alta vince la presa.",
+    "points": "Punti: le carte di una mano valgono insieme 157 punti, l'ultima presa ne aggiunge 5. Se una squadra vince tutte e nove le prese, è un Matsch e segna 257 punti.",
+    "mult": "Conteggio: secondo le impostazioni, ogni mano conta una volta o con un fattore. Nel conteggio classico sonagli e scudi contano ×2, Obenabe e Undenufe ×3. Il fattore vale per tutti i punti della mano.",
+    "weis": "Weis: se i Weis contano, alla prima presa i giocatori annunciano sequenze di tre o più carte dello stesso seme (da 20 a 300 punti) e quattro carte uguali (da 100 a 200 punti). Solo la squadra con il Weis migliore segna tutti i suoi Weis. Lo Stöck (re e donna di briscola) vale 20 punti.",
+    "settings": "Impostazioni: con l'ingranaggio scegli le carte (tedesche o francesi), il conteggio, l'obiettivo e se Weis e Stöck contano. Le modifiche valgono dalla prossima partita."
   }
 }

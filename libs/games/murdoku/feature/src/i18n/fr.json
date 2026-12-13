@@ -134,5 +134,8 @@
     "compare": "« Plus au nord que … » agit dans les deux sens : l'une n'est pas dans la dernière ligne, l'autre pas dans la première.",
     "negative": "« N'était pas dans la pièce … » aide aussi : si c'est vrai pour presque tout le monde, il ne reste qu'une personne pour cette pièce.",
     "assume": "Si tu bloques, essaie une hypothèse. Si elle mène à une contradiction, c'est le contraire qui est vrai."
+  },
+  "rules": {
+    "title": "Règles du jeu"
   }
 }

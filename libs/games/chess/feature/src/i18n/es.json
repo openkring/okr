@@ -65,6 +65,28 @@
     "fallback": "El ordenador está calculando un poco más despacio. Puedes seguir jugando con normalidad.",
     "storage": "Esta partida no se guarda en este dispositivo y se perderá si recargas la página."
   },
-  "letter": { "k": "R", "q": "D", "r": "T", "b": "A", "n": "C" },
-  "piece": { "k": "Rey", "q": "Dama", "r": "Torre", "b": "Alfil", "n": "Caballo", "p": "Peón" }
+  "letter": {
+    "k": "R",
+    "q": "D",
+    "r": "T",
+    "b": "A",
+    "n": "C"
+  },
+  "piece": {
+    "k": "Rey",
+    "q": "Dama",
+    "r": "Torre",
+    "b": "Alfil",
+    "n": "Caballo",
+    "p": "Peón"
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: Dar jaque mate al rey rival, es decir, atacarlo de modo que no pueda escapar. Empiezan las blancas y luego se juega por turnos.",
+    "move": "Mover: Toca una pieza y luego una casilla de destino resaltada. Con «Deshacer jugada» deshaces tu última jugada, contra el ordenador junto con su respuesta.",
+    "special": "Jugadas especiales: el enroque (rey y torre se mueven juntos), la captura al paso (en passant) y la coronación de un peón que llega a la última fila en dama, torre, alfil o caballo. Tú eliges la pieza.",
+    "check": "Jaque: si tu rey está en jaque, debes protegerlo. Solo son posibles jugadas que no lo dejen en jaque.",
+    "end": "Tablas: la partida termina en tablas por ahogado, por triple repetición de la posición, tras 50 jugadas sin captura ni movimiento de peón, si nadie puede dar mate, o por acuerdo. Con «Rendirse» das la partida por perdida. Contra el ordenador eliges nivel y color; con dos jugadores también hay «Tablas» (acuerdo) y un tiempo de reflexión opcional por bando.",
+    "helpers": "Ayudas: «Pista» te muestra una buena jugada. Si se agota el tiempo de un jugador, pierde, salvo que el otro ya no pueda dar mate. La partida se guarda en este dispositivo y continúa en tu próxima visita."
+  }
 }

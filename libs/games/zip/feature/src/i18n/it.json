@@ -24,5 +24,14 @@
     "adjacent": "Puoi spostarti solo su una casella direttamente adiacente.",
     "order": "Questo numero non tocca ancora, prima viene {next}.",
     "finished": "Sei arrivato all'ultimo numero."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: collega i numeri in ordine, da 1 fino al più alto, riempiendo ogni casella della griglia esattamente una volta.",
+    "draw": "Disegnare: il percorso parte dall’1. Trascina il dito o il mouse da una casella all’altra, oppure tocca la casella successiva. Va solo in orizzontale e in verticale e non tocca mai una casella due volte.",
+    "order": "Ordine: puoi entrare in un numero solo dopo aver raggiunto il precedente. Una casella non consentita viene tratteggiata in rosso e un messaggio ne spiega il motivo.",
+    "back": "Correggere: tornare sulla casella precedente cancella l’ultimo passo. Anche «Annulla» riprende le mosse.",
+    "help": "Suggerimento: riprende i passi sbagliati e aggiunge una casella giusta. I suggerimenti usati vengono contati. La griglia e la quantità di numeri si scelgono in alto.",
+    "end": "Fine: quando la griglia è piena e il percorso ha raggiunto il numero più alto, hai finito. Vedi il tuo tempo."
   }
 }

@@ -43,5 +43,13 @@
     "your_turn_short": "Tocca a te.",
     "won": "Hai vinto. Hai affondato tutta la flotta in {shots} colpi.",
     "lost": "Hai perso. L'avversario ha affondato la tua flotta in {shots} colpi."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: Affondare tutte le navi dell'avversario prima che affondi le tue. Le due flotte stanno su una griglia di 10 × 10 caselle e non vedi quella dell'altro.",
+    "place": "Posizionamento: disponi cinque navi da 5, 4, 3, 3 e 2 caselle. Tocca una casella, «Ruota» cambia direzione, «Casuale» dispone la flotta per te. Con «Inizia» inizia la partita.",
+    "shoot": "Sparare: sparate a turno. Tocca una casella del mare avversario. Scopri se è acqua, un colpo a segno o una nave affondata. Non puoi sparare due volte sulla stessa casella.",
+    "options": "Opzioni: con «Le navi possono toccarsi» le navi possono stare una accanto all'altra. Altrimenti devono restare distanziate, anche in diagonale, e l'acqua attorno a una nave affondata è bloccata. Con «Spara ancora dopo un colpo a segno» continui a sparare dopo ogni colpo a segno, e anche l'avversario.",
+    "level": "Avversario e fine: il computer gioca a livello facile, medio o difficile. Vince chi per primo affonda tutte le navi avversarie e vedi quanti colpi sono serviti."
   }
 }

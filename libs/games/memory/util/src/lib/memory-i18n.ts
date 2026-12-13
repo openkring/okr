@@ -40,6 +40,14 @@ export const MEMORY_I18N_KEYS = {
   status_solved_best: PFX + 'status.solved_best',
   status_winner:     PFX + 'status.winner',
   status_draw:       PFX + 'status.draw',
+
+  // the rules shown by the (i) button
+  rules_title:        PFX + 'rules.title',
+  rules_goal:         PFX + 'rules.goal',
+  rules_turn:         PFX + 'rules.turn',
+  rules_options:      PFX + 'rules.options',
+  rules_two:          PFX + 'rules.two',
+  rules_end:          PFX + 'rules.end',
 } satisfies Record<string, string>;
 
 export type MemoryI18n = { [K in keyof typeof MEMORY_I18N_KEYS]: Signal<string> };

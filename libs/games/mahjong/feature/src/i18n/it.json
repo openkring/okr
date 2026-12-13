@@ -49,5 +49,14 @@
     "season_2": "Estate",
     "season_3": "Autunno",
     "season_4": "Inverno"
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: elimina tutte le tessere togliendo coppie uguali.",
+    "free": "Tessere libere: una tessera è libera quando non ha nulla sopra e c’è spazio a sinistra o a destra. Tocca due tessere libere che stanno insieme e spariscono.",
+    "match": "Coppie: due tessere stanno insieme quando sono uguali. Ogni fiore va con ogni fiore e ogni stagione con ogni stagione.",
+    "help": "Aiuti: «Suggerimento» ti mostra una coppia che puoi togliere. «Annulla» riprende le mosse. Quando non c’è più nessuna coppia libera, «Mescola» rimescola le tessere rimaste, e la partita resta risolvibile.",
+    "setup": "Disposizione: puoi scegliere tra la pagoda, le due torri (144 tessere ciascuna) e la piccola piramide (82 tessere). Ogni partita si può risolvere.",
+    "end": "Fine: vinci quando sono sparite tutte le tessere. Il tempo scorre, e il tuo miglior tempo viene salvato."
   }
 }

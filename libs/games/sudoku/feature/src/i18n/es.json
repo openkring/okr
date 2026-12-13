@@ -31,5 +31,13 @@
     "no_hint": "No queda nada por rellenar.",
     "solved": "Resuelto en {time}.",
     "solved_hints": "Resuelto en {time}, con {count} pistas."
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: rellena la cuadrícula para que cada fila, cada columna y cada bloque de 3×3 contenga los números del 1 al 9 una sola vez. Cada puzle tiene una única solución.",
+    "play": "Jugar: toca una casilla y después un número del teclado de abajo. En el ordenador también sirven las teclas numéricas, las flechas y Retroceso. Los números dados no se pueden cambiar.",
+    "notes": "Notas: con «Notas» apuntas los números posibles de una casilla sin decidirte. «Borrar» vacía la casilla elegida.",
+    "check": "Comprobar: se resaltan la fila, la columna y el bloque de la casilla elegida. Un número que rompe una regla se pone rojo al instante. «Comprobar» además compara todo con la solución y rodea las casillas incorrectas.",
+    "help": "Ayudas: «Deshacer» retira la última jugada. «Pista» rellena correctamente una casilla, que después queda fija. Cuando todas las casillas son correctas, el puzle queda resuelto y ves tu tiempo."
   }
 }

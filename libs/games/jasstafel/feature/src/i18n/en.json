@@ -104,5 +104,14 @@
     "final": "Your diary entry for this day is finalised. The result was not added.",
     "denied": "You have no diary the result could be added to.",
     "error": "The result could not be added to your diary. Please try again later."
+  },
+  "rules": {
+    "title": "Rules",
+    "start": "Start: Pick the game at the top (Schieber, Büter, Coiffeur or Differenzler), seat the players at the table and tap «Start». In Schieber, partners sit opposite each other.",
+    "enter": "Entering a hand: After each hand tap «+» and enter the trump, the factor, one team's card points (the other side is filled up to 157) and any Weis. A Matsch counts 257 points.",
+    "scoring": "Scoring: Card points, Weis and Stöck are added up and multiplied by the hand's factor. The total is shown next to the middle line.",
+    "strokes": "Strokes: The board shows the points as chalk strokes on the Z. One cross stands for 100 points, plus strokes for 50 and 20 and single strokes for the rest.",
+    "target": "Target: Whoever reaches the target first wins. You set the target in the settings before the start. Büter plays with a bid, and in Differenzler the smallest deviation counts.",
+    "undo": "Corrections: The arrow undoes the last hand, and the history lists all hands so you can change or delete them. The game is saved on this device."
   }
 }

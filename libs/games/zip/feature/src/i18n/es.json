@@ -24,5 +24,14 @@
     "adjacent": "Solo puedes avanzar a una casilla directamente contigua.",
     "order": "Este número aún no toca, primero viene {next}.",
     "finished": "Has llegado al último número."
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: une los números en orden, del 1 al más alto, y rellena cada casilla de la cuadrícula exactamente una vez.",
+    "draw": "Dibujar: el camino empieza en el 1. Arrastra el dedo o el ratón de casilla en casilla, o toca la siguiente. Solo va en horizontal y vertical y no pasa dos veces por una casilla.",
+    "order": "Orden: solo puedes entrar en un número cuando has llegado al anterior. Una casilla no permitida se raya en rojo y un mensaje explica el motivo.",
+    "back": "Corregir: volver a la casilla anterior borra el último paso. «Deshacer» también retira jugadas.",
+    "help": "Pista: retira los pasos erróneos y añade una casilla correcta. Las pistas usadas se cuentan. Arriba eliges la cuadrícula y la cantidad de números.",
+    "end": "Final: cuando la cuadrícula está llena y el camino ha llegado al número más alto, lo has conseguido. Ves tu tiempo."
   }
 }

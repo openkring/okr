@@ -33,5 +33,13 @@
     "streak": "Streak",
     "max_streak": "Best streak",
     "dist": "Guess distribution"
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Guess the hidden word within the allowed number of tries.",
+    "input": "Input: Type the word on the on-screen keyboard or your own and confirm with «Check». It must have the right length. Write umlauts as AE, OE and UE, and ß as SS.",
+    "colours": "Colours: After each try the colours show how close you are. Green is in the right place. Yellow is in the word, but in a different place. Grey is not in the word (any more).",
+    "modes": "Mode: «Word of the day» is one word per day and length, the same for everybody. With «Endless» you can get a new word with «New word» as often as you like. You choose four to seven letters and three to ten tries, six being the usual.",
+    "end": "End: If you get the word, the round is won; otherwise the game shows you the answer. The statistics count rounds played, wins and streaks, and you can share your result."
   }
 }

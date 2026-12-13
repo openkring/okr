@@ -10,9 +10,10 @@ import {
   IonSelect,
   IonSelectOption,
   IonToggle,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { MAHJONG_KINDS, MahjongI18n, MahjongLayout, layoutBounds, layoutSlots } from '@okr/games-mahjong-util';
 
@@ -86,7 +87,7 @@ function caption(i18n: MahjongI18n, kind: string): string {
     IonSelect, IonSelectOption, IonToggle, IonButton,
   ],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="mj-wrap">
 
@@ -220,6 +221,7 @@ function caption(i18n: MahjongI18n, kind: string): string {
 })
 export class MahjongPage {
   protected readonly store = inject(MahjongStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly layouts: Option<MahjongLayout>[] = [
     { value: 'pagoda', label: this.store.i18n.layout_pagoda },
@@ -314,5 +316,13 @@ export class MahjongPage {
       this.store.undo();
       event.preventDefault();
     }
+  }
+
+  protected async showRules(): Promise<void> {
+    this.store.pause();
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_free(), i18n.rules_match(), i18n.rules_help(), i18n.rules_setup(), i18n.rules_end()]);
+    if (document.visibilityState === 'visible') this.store.resume();
   }
 }

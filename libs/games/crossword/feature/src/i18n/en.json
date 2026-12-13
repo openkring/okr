@@ -40,5 +40,14 @@
     "clue_too_long": "One of the clues is too long.",
     "too_few_entries": "At least five usable words are needed.",
     "entries_rejected": "Some words cannot be used. The affected rows are marked."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Fill all the white squares with the answers. The clues are listed below the grid, split into across and down.",
+    "typing": "Typing: Tap a square and type the letters. The selection moves on by itself and backspace deletes. Tapping a square at a crossing again switches direction. You can also tap a clue to jump to its word.",
+    "umlaut": "Umlauts: Umlauts and ß are spelled out: Ä as AE, Ö as OE, Ü as UE and ß as SS.",
+    "check": "Check: Marks the wrong letters and shows how many there are. The marks disappear as soon as you change something.",
+    "reveal": "Reveal: Reveal letter and Reveal word fill in the selected square or the whole word. The puzzle still counts as solved.",
+    "time": "Time: The clock runs while the puzzle is open and stops when you solve it. Restart clears the grid and begins again. Your progress is saved on this device."
   }
 }

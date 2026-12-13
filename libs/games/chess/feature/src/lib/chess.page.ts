@@ -1,6 +1,6 @@
 import { Component, ElementRef, computed, effect, inject, viewChild } from '@angular/core';
 import {
-  AlertController, IonButton, IonCard, IonCardContent, IonCol, IonContent, IonGrid, IonRow,
+  AlertController, ModalController, IonButton, IonCard, IonCardContent, IonCol, IonContent, IonGrid, IonRow,
   IonSelect, IonSelectOption, IonToggle,
 } from '@ionic/angular';
 
@@ -9,7 +9,7 @@ import {
   ChessSettings, ClockMinutes, Color, PieceType, colorOf, formatClock, makePiece, opponent,
   remainingMs, squareName, typeOf,
 } from '@okr/games-chess-util';
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { confirm } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 
@@ -29,7 +29,7 @@ import { ChessStore } from './chess.store';
     IonSelect, IonSelectOption, IonToggle, IonButton,
   ],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="ch-layout">
         <ion-card class="ch-card">
@@ -187,6 +187,7 @@ import { ChessStore } from './chess.store';
 })
 export class ChessPage {
   protected readonly store = inject(ChessStore);
+  private readonly modalController = inject(ModalController);
   private readonly alertController = inject(AlertController);
   private readonly moveList = viewChild<ElementRef<HTMLOListElement>>('moveList');
 
@@ -336,5 +337,11 @@ export class ChessPage {
   private pieceName(t: PieceType): string {
     const i = this.store.i18n;
     return { k: i.piece_k(), q: i.piece_q(), r: i.piece_r(), b: i.piece_b(), n: i.piece_n(), p: i.piece_p() }[t];
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_move(), i18n.rules_special(), i18n.rules_check(), i18n.rules_end(), i18n.rules_helpers()]);
   }
 }

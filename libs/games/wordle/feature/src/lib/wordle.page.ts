@@ -13,9 +13,10 @@ import {
   IonLabel,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { copyToClipboard } from '@okr/shared-util-angular';
 import { WORDLE_LENGTHS, WORDLE_TRIES, WordleMode } from '@okr/games-wordle-util';
 
@@ -53,7 +54,7 @@ const NOTICE_MS = 2200;
     '(document:visibilitychange)': 'onVisibility()',
   },
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <ion-card class="wd-card">
         <ion-card-content>
@@ -294,6 +295,7 @@ const NOTICE_MS = 2200;
 })
 export class WordlePage {
   protected readonly store = inject(WordleStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly lengths = WORDLE_LENGTHS;
   protected readonly triesOptions = WORDLE_TRIES;
@@ -379,5 +381,11 @@ export class WordlePage {
       event.preventDefault();
       this.store.type(event.key);
     }
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_input(), i18n.rules_colours(), i18n.rules_modes(), i18n.rules_end()]);
   }
 }

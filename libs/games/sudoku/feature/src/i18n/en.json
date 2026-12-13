@@ -31,5 +31,13 @@
     "no_hint": "There is nothing left to fill in.",
     "solved": "Solved in {time}.",
     "solved_hints": "Solved in {time}, with {count} hints."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Fill the grid so that every row, every column and every 3×3 block contains the numbers 1 to 9 exactly once. Each puzzle has exactly one solution.",
+    "play": "Playing: Tap a square, then a number on the pad below. On a computer you can also use the number keys, the arrow keys and Backspace. Given numbers cannot be changed.",
+    "notes": "Notes: «Notes» lets you jot down possible numbers in a square without committing. «Erase» clears the selected square.",
+    "check": "Checking: The row, column and block of the selected square are highlighted. A number that breaks a rule turns red at once. «Check» also compares everything with the solution and outlines wrong squares.",
+    "help": "Help: «Undo» takes back the last move. «Hint» fills in one square correctly, and it stays fixed afterwards. Once every square is right, the puzzle is solved and you see your time."
   }
 }

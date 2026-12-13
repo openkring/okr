@@ -40,5 +40,14 @@
     "clue_too_long": "Ein Hinweis ist zu lang.",
     "too_few_entries": "Es braucht mindestens fünf brauchbare Wörter.",
     "entries_rejected": "Einige Wörter können nicht verwendet werden. Die betroffenen Zeilen sind markiert."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Fülle alle weissen Felder mit den gesuchten Wörtern. Die Hinweise stehen unter dem Gitter, getrennt nach waagrecht und senkrecht.",
+    "typing": "Eingeben: Tippe auf ein Feld und schreibe die Buchstaben. Die Auswahl springt von selbst weiter, die Rücktaste löscht. Tippst du ein Feld an einer Kreuzung nochmals an, wechselt die Richtung. Du kannst auch einen Hinweis antippen, um zum Wort zu springen.",
+    "umlaut": "Umlaute: Umlaute und ß schreibst du aus: Ä als AE, Ö als OE, Ü als UE und ß als SS.",
+    "check": "Prüfen: Markiert die falschen Buchstaben und zeigt, wie viele es sind. Sobald du etwas änderst, verschwindet die Markierung.",
+    "reveal": "Zeigen: Mit «Buchstabe zeigen» und «Wort zeigen» deckst du das gewählte Feld oder das ganze Wort auf. Das Rätsel gilt trotzdem als gelöst.",
+    "time": "Zeit: Die Uhr läuft, solange das Rätsel offen ist, und bleibt beim Lösen stehen. «Neu starten» leert das Gitter und beginnt von vorn. Dein Stand wird auf diesem Gerät gespeichert."
   }
 }

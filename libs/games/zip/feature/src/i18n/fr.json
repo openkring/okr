@@ -24,5 +24,14 @@
     "adjacent": "Tu ne peux avancer que sur une case directement voisine.",
     "order": "Ce nombre n'est pas encore à son tour, {next} vient d'abord.",
     "finished": "Tu es arrivé au dernier nombre."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : relie les nombres dans l’ordre, de 1 jusqu’au plus grand, en remplissant chaque case de la grille exactement une fois.",
+    "draw": "Dessiner : le chemin commence à 1. Fais glisser le doigt ou la souris de case en case, ou touche la case suivante. Il va uniquement à l’horizontale et à la verticale et ne touche aucune case deux fois.",
+    "order": "Ordre : tu ne peux entrer sur un nombre que si le précédent est atteint. Une case interdite est hachurée en rouge et un message en explique la raison.",
+    "back": "Corriger : revenir sur la case précédente efface la dernière étape. «Annuler» reprend aussi les coups.",
+    "help": "Indice : il reprend les mauvaises étapes et ajoute une case correcte. Les indices utilisés sont comptés. Tu choisis la grille et le nombre de chiffres en haut.",
+    "end": "Fin : quand la grille est pleine et que le chemin a atteint le plus grand nombre, c’est gagné. Tu vois ton temps."
   }
 }

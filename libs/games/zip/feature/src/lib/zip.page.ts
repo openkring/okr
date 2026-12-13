@@ -10,9 +10,10 @@ import {
   IonRow,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { ZIP_SIZES, ZipCell, availableCounts, cellKey, formatElapsed, isSameCell } from '@okr/games-zip-util';
 
@@ -53,7 +54,7 @@ const TICK_MS = 1000;
     IonSelect, IonSelectOption, IonButton, IonNote,
   ],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <ion-card class="zip-card">
         <ion-card-content>
@@ -260,6 +261,7 @@ const TICK_MS = 1000;
 })
 export class ZipPage {
   protected readonly store = inject(ZipStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly sizes = ZIP_SIZES;
   protected readonly trailWidth = TRAIL_WIDTH;
@@ -370,5 +372,10 @@ export class ZipPage {
     const row = Number(cell.dataset['row']);
     const col = Number(cell.dataset['col']);
     return Number.isFinite(row) && Number.isFinite(col) ? { row, col } : undefined;
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(), [i18n.rules_goal(), i18n.rules_draw(), i18n.rules_order(), i18n.rules_back(), i18n.rules_help(), i18n.rules_end()]);
   }
 }

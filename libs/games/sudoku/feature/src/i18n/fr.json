@@ -31,5 +31,13 @@
     "no_hint": "Il n'y a plus rien à remplir.",
     "solved": "Résolu en {time}.",
     "solved_hints": "Résolu en {time}, avec {count} indices."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : remplis la grille pour que chaque ligne, chaque colonne et chaque bloc de 3×3 contienne les chiffres de 1 à 9 exactement une fois. Chaque grille a une seule solution.",
+    "play": "Jouer : touche une case, puis un chiffre du pavé en dessous. Sur ordinateur, tu peux aussi utiliser les touches numériques, les flèches et la touche d’effacement. Les chiffres donnés ne se modifient pas.",
+    "notes": "Notes : «Notes» te permet de noter les chiffres possibles dans une case sans te décider. «Effacer» vide la case choisie.",
+    "check": "Vérifier : la ligne, la colonne et le bloc de la case choisie sont mis en évidence. Un chiffre qui enfreint une règle devient aussitôt rouge. «Vérifier» compare en plus tout avec la solution et entoure les cases fausses.",
+    "help": "Aides : «Annuler» reprend le dernier coup. «Indice» remplit une case correctement et elle reste ensuite fixe. Quand toutes les cases sont justes, la grille est résolue et tu vois ton temps."
   }
 }

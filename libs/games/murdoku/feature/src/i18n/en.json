@@ -134,5 +134,8 @@
     "compare": "«Further north than …» works both ways: one person is not in the bottom row, the other not in the top row.",
     "negative": "«Was not in the room …» helps too: if it holds for almost everyone, only one person is left for that room.",
     "assume": "If you are stuck, try an assumption. If it leads to a contradiction, the opposite is true."
+  },
+  "rules": {
+    "title": "Rules"
   }
 }

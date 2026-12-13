@@ -54,6 +54,15 @@ export const MAHJONG_I18N_KEYS = {
   season_2:          PFX + 'tile.season_2',
   season_3:          PFX + 'tile.season_3',
   season_4:          PFX + 'tile.season_4',
+
+  // the rules shown by the (i) button
+  rules_title:        PFX + 'rules.title',
+  rules_goal:         PFX + 'rules.goal',
+  rules_free:         PFX + 'rules.free',
+  rules_match:        PFX + 'rules.match',
+  rules_help:         PFX + 'rules.help',
+  rules_setup:        PFX + 'rules.setup',
+  rules_end:          PFX + 'rules.end',
 } satisfies Record<string, string>;
 
 export type MahjongI18n = { [K in keyof typeof MAHJONG_I18N_KEYS]: Signal<string> };

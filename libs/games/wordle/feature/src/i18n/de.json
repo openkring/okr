@@ -33,5 +33,13 @@
     "streak": "Serie",
     "max_streak": "Beste Serie",
     "dist": "Verteilung der Versuche"
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Errate das gesuchte Wort in der erlaubten Zahl an Versuchen.",
+    "input": "Eingabe: Tippe das Wort mit der Tastatur auf dem Bildschirm oder mit deiner eigenen und bestätige mit «Prüfen». Es muss die richtige Länge haben. Umlaute schreibst du als AE, OE und UE, ß als SS.",
+    "colours": "Farben: Nach jedem Versuch zeigen die Farben, wie nah du bist. Grün steht an der richtigen Stelle. Gelb kommt im Wort vor, aber an einer anderen Stelle. Grau kommt nicht (mehr) im Wort vor.",
+    "modes": "Modus: «Tageswort» ist ein Wort pro Tag und Länge, für alle dasselbe. Bei «Endlos» bekommst du mit «Neues Wort» beliebig oft ein neues. Du wählst vier bis sieben Buchstaben und drei bis zehn Versuche, sechs sind üblich.",
+    "end": "Ende: Hast du das Wort, ist die Runde gewonnen, sonst zeigt dir das Spiel die Lösung. Die Statistik zählt gespielte Runden, Gewinne und Serien, und du kannst dein Ergebnis teilen."
   }
 }

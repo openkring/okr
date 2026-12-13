@@ -9,9 +9,10 @@ import {
   IonRow,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { MEMORY_LAYOUT, MemorySize, MemoryTheme } from '@okr/games-memory-util';
 
@@ -39,7 +40,7 @@ type Option<T> = { value: T; label: () => string };
     IonSelect, IonSelectOption, IonButton,
   ],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="mm-wrap">
 
@@ -162,6 +163,7 @@ type Option<T> = { value: T; label: () => string };
 })
 export class MemoryPage {
   protected readonly store = inject(MemoryStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly sizes: Option<MemorySize>[] = [
     { value: 'small', label: this.store.i18n.size_small },
@@ -203,4 +205,10 @@ export class MemoryPage {
     const name = this.store.i18n.player();
     return board.scores.map((score, p) => ({ name: fill(name, { n: p + 1 }), score, active: p === board.current && !this.store.solved() }));
   });
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_turn(), i18n.rules_options(), i18n.rules_two(), i18n.rules_end()]);
+  }
 }

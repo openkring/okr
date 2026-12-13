@@ -9,9 +9,10 @@ import {
   IonRow,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { BgFrom, BgTo, CHECKERS, POINTS, Player, countAt, notation, opponent, pipCount } from '@okr/games-backgammon-util';
 
@@ -91,7 +92,7 @@ type Checker = { key: string; cx: number; cy: number; color: Player; count: numb
     IonSelect, IonSelectOption, IonButton,
   ],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <ion-card class="bg-card">
         <ion-card-content>
@@ -251,18 +252,6 @@ type Checker = { key: string; cx: number; cy: number; color: Player; count: numb
             }
           </div>
 
-          <details class="bg-rules">
-            <summary>{{ store.i18n.rules_title() }}</summary>
-            <ul>
-              <li>{{ store.i18n.rules_goal() }}</li>
-              <li>{{ store.i18n.rules_move() }}</li>
-              <li>{{ store.i18n.rules_hit() }}</li>
-              <li>{{ store.i18n.rules_must() }}</li>
-              <li>{{ store.i18n.rules_bear() }}</li>
-              <li>{{ store.i18n.rules_score() }}</li>
-            </ul>
-          </details>
-
         </ion-card-content>
       </ion-card>
     </ion-content>
@@ -370,13 +359,11 @@ type Checker = { key: string; cx: number; cy: number; color: Player; count: numb
 
     .bg-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.75rem; }
 
-    .bg-rules { border-top: 1px solid var(--ion-color-light-shade); padding-top: 0.75rem; margin-top: 0.5rem; }
-    .bg-rules summary { cursor: pointer; font-weight: 600; color: var(--ion-text-color); }
-    .bg-rules ul { padding-left: 1.2em; margin: 0.5rem 0 0; display: grid; gap: 0.25rem; }
   `],
 })
 export class BackgammonPage {
   protected readonly store = inject(BackgammonStore);
+  private readonly modalController = inject(ModalController);
 
   protected readonly geom = GEOM;
   protected readonly pw = PW;
@@ -592,5 +579,11 @@ export class BackgammonPage {
 
   private nameOf(player: Player): string {
     return player === 'W' ? this.store.i18n.white() : this.store.i18n.black();
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_move(), i18n.rules_hit(), i18n.rules_must(), i18n.rules_bear(), i18n.rules_score()]);
   }
 }

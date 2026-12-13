@@ -31,5 +31,13 @@
     "no_hint": "Non c'è più niente da compilare.",
     "solved": "Risolto in {time}.",
     "solved_hints": "Risolto in {time}, con {count} suggerimenti."
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: riempi la griglia in modo che ogni riga, ogni colonna e ogni blocco 3×3 contenga i numeri da 1 a 9 esattamente una volta. Ogni schema ha una sola soluzione.",
+    "play": "Giocare: tocca una casella e poi un numero nel tastierino sotto. Al computer puoi usare anche i tasti numerici, le frecce e il tasto Backspace. I numeri dati non si possono cambiare.",
+    "notes": "Note: con «Note» annoti i numeri possibili in una casella senza decidere. «Cancella» svuota la casella scelta.",
+    "check": "Controllo: la riga, la colonna e il blocco della casella scelta sono evidenziati. Un numero che viola una regola diventa subito rosso. «Verifica» confronta inoltre tutto con la soluzione e cerchia le caselle sbagliate.",
+    "help": "Aiuti: «Annulla» riprende l’ultima mossa. «Suggerimento» riempie correttamente una casella, che poi resta fissa. Quando tutte le caselle sono giuste, lo schema è risolto e vedi il tuo tempo."
   }
 }

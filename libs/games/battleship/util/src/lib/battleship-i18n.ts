@@ -48,6 +48,14 @@ export const BATTLESHIP_I18N_KEYS = {
   status_your_turn_short: PFX + 'status.your_turn_short',
   status_won:        PFX + 'status.won',
   status_lost:       PFX + 'status.lost',
+
+  // the rules
+  rules_title: PFX + 'rules.title',
+  rules_goal: PFX + 'rules.goal',
+  rules_place: PFX + 'rules.place',
+  rules_shoot: PFX + 'rules.shoot',
+  rules_options: PFX + 'rules.options',
+  rules_level: PFX + 'rules.level',
 } satisfies Record<string, string>;
 
 export type BattleshipI18n = { [K in keyof typeof BATTLESHIP_I18N_KEYS]: Signal<string> };

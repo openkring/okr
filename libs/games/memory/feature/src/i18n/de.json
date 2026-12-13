@@ -35,5 +35,13 @@
     "solved_best": "Alle Paare gefunden, in {moves} Zügen und {time}. Das ist dein neuer Bestwert.",
     "winner": "Spieler {n} gewinnt mit {count} Paaren.",
     "draw": "Unentschieden, ihr habt beide {count} Paare."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Finde alle Paare mit gleichem Bild.",
+    "turn": "Ablauf: Du deckst pro Zug zwei Karten auf. Zeigen sie dasselbe Bild, bleiben sie offen. Sonst drehen sie sich nach kurzer Zeit wieder um, und du merkst dir, wo sie liegen.",
+    "options": "Einstellungen: Du wählst die Grösse (8, 12 oder 18 Paare), die Bilder (Tiere, Essen oder Sport) und ob du allein oder zu zweit spielst.",
+    "two": "Zu zweit: Die Spieler wechseln sich ab. Wer ein Paar findet, ist nochmals am Zug. Sonst kommt die andere Person dran.",
+    "end": "Ende: Allein zählen Züge und Zeit, dein Bestwert pro Grösse wird gespeichert. Zu zweit gewinnt, wer mehr Paare gefunden hat, bei gleich vielen gibt es ein Unentschieden."
   }
 }

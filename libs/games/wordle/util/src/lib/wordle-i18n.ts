@@ -38,6 +38,14 @@ export const WORDLE_I18N_KEYS = {
   stats_streak:     PFX + 'stats.streak',
   stats_max_streak: PFX + 'stats.max_streak',
   stats_dist:       PFX + 'stats.dist',
+
+  // the rules shown by the (i) button
+  rules_title:        PFX + 'rules.title',
+  rules_goal:         PFX + 'rules.goal',
+  rules_input:        PFX + 'rules.input',
+  rules_colours:      PFX + 'rules.colours',
+  rules_modes:        PFX + 'rules.modes',
+  rules_end:          PFX + 'rules.end',
 } satisfies Record<string, string>;
 
 export type WordleI18n = { [K in keyof typeof WORDLE_I18N_KEYS]: Signal<string> };

@@ -65,6 +65,28 @@
     "fallback": "Der Computer rechnet gerade etwas langsamer. Du kannst normal weiterspielen.",
     "storage": "Dieses Spiel wird auf diesem Gerät nicht gespeichert und geht beim Neuladen verloren."
   },
-  "letter": { "k": "K", "q": "D", "r": "T", "b": "L", "n": "S" },
-  "piece": { "k": "König", "q": "Dame", "r": "Turm", "b": "Läufer", "n": "Springer", "p": "Bauer" }
+  "letter": {
+    "k": "K",
+    "q": "D",
+    "r": "T",
+    "b": "L",
+    "n": "S"
+  },
+  "piece": {
+    "k": "König",
+    "q": "Dame",
+    "r": "Turm",
+    "b": "Läufer",
+    "n": "Springer",
+    "p": "Bauer"
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Setze den gegnerischen König schachmatt, also so, dass er angegriffen wird und nicht mehr entkommen kann. Weiss beginnt, danach wird abwechselnd gezogen.",
+    "move": "Ziehen: Tippe auf eine Figur und dann auf ein markiertes Zielfeld. Mit «Zug zurück» nimmst du deinen letzten Zug zurück, gegen den Computer samt dessen Antwort.",
+    "special": "Besondere Züge: Rochade (König und Turm ziehen zusammen), Schlagen im Vorbeigehen (en passant) und die Umwandlung eines Bauern, der die letzte Reihe erreicht, in Dame, Turm, Läufer oder Springer. Du wählst die Figur selbst.",
+    "check": "Schach: Steht dein König im Schach, musst du ihn schützen. Es sind nur Züge möglich, die ihn nicht im Schach stehen lassen.",
+    "end": "Remis: Die Partie endet unentschieden bei Patt, bei dreimal derselben Stellung, nach 50 Zügen ohne Schlagen oder Bauernzug, wenn niemand mehr mattsetzen kann, oder bei Einigung. Mit «Aufgeben» gibst du die Partie verloren. Gegen den Computer wählst du Stärke und Farbe, bei zwei Spielern gibt es zusätzlich «Remis» (Einigung) und eine optionale Bedenkzeit pro Seite.",
+    "helpers": "Hilfen: «Tipp» zeigt dir einen guten Zug. Läuft die Uhr eines Spielers ab, verliert er, ausser der andere kann nicht mehr mattsetzen. Die Partie wird auf diesem Gerät gespeichert und beim nächsten Besuch fortgesetzt."
+  }
 }

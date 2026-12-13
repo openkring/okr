@@ -33,5 +33,13 @@
     "streak": "Serie",
     "max_streak": "Serie migliore",
     "dist": "Distribuzione dei tentativi"
+  },
+  "rules": {
+    "title": "Regole del gioco",
+    "goal": "Obiettivo: indovina la parola nascosta entro il numero di tentativi consentito.",
+    "input": "Inserimento: scrivi la parola con la tastiera sullo schermo o con la tua e conferma con «Verifica». Deve avere la lunghezza giusta. Le dieresi tedesche si scrivono AE, OE e UE, e la ß come SS.",
+    "colours": "Colori: dopo ogni tentativo i colori mostrano quanto sei vicino. Verde: al posto giusto. Giallo: la lettera è nella parola, ma in un altro punto. Grigio: la lettera non c’è (più) nella parola.",
+    "modes": "Modalità: «Parola del giorno» è una parola al giorno per lunghezza, uguale per tutti. Con «Senza fine» ottieni una nuova parola con «Nuova parola», quante volte vuoi. Scegli da quattro a sette lettere e da tre a dieci tentativi, sei è il valore usuale.",
+    "end": "Fine: se trovi la parola, il turno è vinto; altrimenti il gioco ti mostra la soluzione. Le statistiche contano i turni giocati, le vittorie e le serie, e puoi condividere il risultato."
   }
 }

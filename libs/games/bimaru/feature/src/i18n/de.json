@@ -17,10 +17,10 @@
     "fleet": "Flotte"
   },
   "ship": {
-    "4": "Schlachtschiff",
-    "3": "Kreuzer",
+    "1": "U-Boot",
     "2": "Zerstörer",
-    "1": "U-Boot"
+    "3": "Kreuzer",
+    "4": "Schlachtschiff"
   },
   "cell": {
     "unknown": "leer",
@@ -38,5 +38,14 @@
     "no_hint": "Es gibt nichts mehr aufzudecken.",
     "solved": "Gelöst in {time}.",
     "solved_hints": "Gelöst in {time}, mit {count} Tipps."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Finde alle Schiffe der versteckten Flotte. Die Zahlen am Rand verraten, wie viele Felder jeder Zeile und Spalte zu einem Schiff gehören.",
+    "ships": "Schiffe: Sie liegen waagrecht oder senkrecht und berühren sich nie, auch nicht schräg. Die Flotte steht unter dem Spielfeld und wird durchgestrichen, sobald du ein Schiff vollständig eingezeichnet hast.",
+    "play": "Spielen: Tippe auf ein Feld: einmal für Wasser, zweimal für ein Schiff, dreimal zum Leeren. Tippst du auf eine Zahl am Rand, füllt sich der Rest der Reihe mit Wasser. Umrandete Felder sind vorgegeben und lassen sich nicht ändern.",
+    "counts": "Zahlen: Eine Zahl wird grün, sobald die Reihe genau so viele Schiffsfelder hat, und rot, wenn es zu viele sind.",
+    "help": "Hilfen: «Widerrufen» nimmt den letzten Zug zurück, «Tipp» deckt ein Feld auf und «Prüfen» umrandet falsche Felder rot.",
+    "end": "Ende: Liegen alle Schiffe richtig, ist das Rätsel gelöst und du siehst deine Zeit."
   }
 }

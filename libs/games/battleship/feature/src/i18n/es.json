@@ -43,5 +43,13 @@
     "your_turn_short": "Te toca.",
     "won": "Has ganado. Hundiste toda la flota en {shots} disparos.",
     "lost": "Has perdido. El rival hundió tu flota en {shots} disparos."
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: Hundir todos los barcos del rival antes de que hunda los tuyos. Las dos flotas están en una cuadrícula de 10 × 10 y no ves la del otro.",
+    "place": "Colocación: colocas cinco barcos de 5, 4, 3, 3 y 2 casillas. Toca una casilla, «Girar» cambia la dirección, «Aleatorio» coloca la flota por ti. Con «Empezar» empieza la partida.",
+    "shoot": "Disparar: disparáis por turnos. Toca una casilla del mar rival. Se te dice si es agua, un impacto o un barco hundido. No puedes disparar dos veces a la misma casilla.",
+    "options": "Opciones: con «Los barcos pueden tocarse» los barcos pueden estar juntos. Si no, deben dejar un hueco, también en diagonal, y el agua alrededor de un barco hundido queda bloqueada. Con «Volver a disparar tras un impacto» sigues disparando después de cada impacto, y el rival también.",
+    "level": "Rival y final: el ordenador juega en nivel fácil, medio o difícil. Gana quien hunda primero todos los barcos del rival, y verás cuántos disparos hicieron falta."
   }
 }

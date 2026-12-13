@@ -110,6 +110,9 @@ export const MURDOKU_I18N_KEYS = {
   status_solved_hints: PFX + 'status.solved_hints',
   status_revealed:    PFX + 'status.revealed',
 
+  // the rules modal behind the (i) button (title; the paragraphs are the guide_* keys)
+  rules_title:        PFX + 'rules.title',
+
   // how to play
   guide_title:        PFX + 'guide.title',
   guide_goal:         PFX + 'guide.goal',

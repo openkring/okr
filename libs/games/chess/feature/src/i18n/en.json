@@ -65,6 +65,28 @@
     "fallback": "The computer is calculating a little more slowly right now. You can keep playing as usual.",
     "storage": "This game is not saved on this device and will be lost when you reload."
   },
-  "letter": { "k": "K", "q": "Q", "r": "R", "b": "B", "n": "N" },
-  "piece": { "k": "King", "q": "Queen", "r": "Rook", "b": "Bishop", "n": "Knight", "p": "Pawn" }
+  "letter": {
+    "k": "K",
+    "q": "Q",
+    "r": "R",
+    "b": "B",
+    "n": "N"
+  },
+  "piece": {
+    "k": "King",
+    "q": "Queen",
+    "r": "Rook",
+    "b": "Bishop",
+    "n": "Knight",
+    "p": "Pawn"
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Checkmate the opponent's king, meaning it is attacked and cannot escape. White starts, then you take turns.",
+    "move": "Moving: Tap a piece, then tap a highlighted target square. «Undo move» takes back your last move, against the computer together with its reply.",
+    "special": "Special moves: Castling (king and rook move together), capturing en passant, and promotion of a pawn that reaches the last rank to a queen, rook, bishop or knight. You choose the piece yourself.",
+    "check": "Check: If your king is in check you must protect it. Only moves that do not leave it in check are possible.",
+    "end": "Draw: The game is drawn by stalemate, by the same position occurring three times, after 50 moves without a capture or pawn move, when nobody can deliver checkmate any more, or by agreement. «Resign» gives up the game. Against the computer you choose the strength and your colour; with two players there is also «Draw» (by agreement) and an optional time limit per side.",
+    "helpers": "Helpers: «Hint» shows you a good move. If a player's clock runs out, that player loses, unless the other can no longer deliver checkmate. The game is saved on this device and continues on your next visit."
+  }
 }

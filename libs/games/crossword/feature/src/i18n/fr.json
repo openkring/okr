@@ -40,5 +40,14 @@
     "clue_too_long": "Un indice est trop long.",
     "too_few_entries": "Il faut au moins cinq mots utilisables.",
     "entries_rejected": "Certains mots ne peuvent pas être utilisés. Les lignes concernées sont signalées."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "Objectif : remplis toutes les cases blanches avec les mots recherchés. Les indices sont sous la grille, séparés en horizontal et vertical.",
+    "typing": "Saisie : touche une case et écris les lettres. La sélection avance toute seule, la touche d'effacement supprime. Si tu retouches une case à un croisement, la direction change. Tu peux aussi toucher un indice pour aller directement au mot.",
+    "umlaut": "Voyelles infléchies : les trémas et le ß s'écrivent en toutes lettres : Ä en AE, Ö en OE, Ü en UE et ß en SS.",
+    "check": "Vérifier : marque les lettres fausses et indique combien il y en a. Les marques disparaissent dès que tu modifies quelque chose.",
+    "reveal": "Révéler : « Montrer la lettre » et « Montrer le mot » dévoilent la case choisie ou le mot entier. La grille compte quand même comme résolue.",
+    "time": "Temps : le chronomètre tourne tant que la grille est ouverte et s'arrête quand tu as fini. « Recommencer » vide la grille et repart de zéro. Ta progression est enregistrée sur cet appareil."
   }
 }

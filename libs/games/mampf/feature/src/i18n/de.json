@@ -38,7 +38,7 @@
     "touch": "Wische über das Labyrinth oder tippe aufs Steuerkreuz."
   },
   "rules": {
-    "title": "So spielst du",
+    "title": "Spielregeln",
     "goal": "Iss alle Punkte, dann geht es ins nächste Level – mit schnelleren Gespenstern.",
     "pellet": "Die grossen Punkte machen die Gespenster kurz harmlos: Jetzt kannst du sie fressen, und jedes weitere bringt doppelt so viel.",
     "lives": "Du hast drei Leben und bekommst bei 10'000 Punkten eines dazu."

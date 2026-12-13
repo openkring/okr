@@ -29,6 +29,14 @@ export const ZIP_I18N_KEYS = {
   blocked_adjacent:  PFX + 'blocked.adjacent',
   blocked_order:     PFX + 'blocked.order',
   blocked_finished:  PFX + 'blocked.finished',
+  // the rules modal behind the (i) button
+  rules_title:       PFX + 'rules.title',
+  rules_goal:        PFX + 'rules.goal',
+  rules_draw:        PFX + 'rules.draw',
+  rules_order:       PFX + 'rules.order',
+  rules_back:        PFX + 'rules.back',
+  rules_help:        PFX + 'rules.help',
+  rules_end:         PFX + 'rules.end',
 } satisfies Record<string, string>;
 
 export type ZipI18n = { [K in keyof typeof ZIP_I18N_KEYS]: Signal<string> };

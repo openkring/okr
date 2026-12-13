@@ -100,5 +100,6 @@ export * from './lib/quarter-select';
 export * from './lib/file-tiles';
 export * from './lib/radio-group';
 export * from './lib/report.modal';
+export * from './lib/rules.modal';
 export * from './lib/route-map';
 export * from './lib/panel-width-toggle';

@@ -49,5 +49,14 @@
     "season_2": "Été",
     "season_3": "Automne",
     "season_4": "Hiver"
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : retire toutes les tuiles en enlevant des paires identiques.",
+    "free": "Tuiles libres : une tuile est libre quand rien n’est posé dessus et qu’il y a de la place à gauche ou à droite. Touche deux tuiles libres qui vont ensemble et elles disparaissent.",
+    "match": "Paires : deux tuiles vont ensemble quand elles sont identiques. Chaque fleur va avec chaque fleur et chaque saison avec chaque saison.",
+    "help": "Aides : « Indice » te montre une paire que tu peux retirer. « Annuler » reprend des coups. Quand il n’y a plus de paire libre, « Mélanger » mélange à nouveau les tuiles restantes, et la partie reste soluble.",
+    "setup": "Disposition : tu choisis entre la pagode, les deux tours (144 tuiles chacune) et la petite pyramide (82 tuiles). Chaque partie peut être résolue.",
+    "end": "Fin : tu gagnes quand toutes les tuiles ont disparu. Le temps défile, et ton meilleur temps est enregistré."
   }
 }

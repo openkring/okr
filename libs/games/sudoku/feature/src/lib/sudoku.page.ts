@@ -9,9 +9,10 @@ import {
   IonRow,
   IonSelect,
   IonSelectOption,
+  ModalController,
 } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { BOXES, PEERS, SudokuDifficulty, coordLabel, maskDigits } from '@okr/games-sudoku-util';
 
@@ -43,7 +44,7 @@ const NOTE_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   ],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="sd-wrap">
 
@@ -195,6 +196,7 @@ const NOTE_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 })
 export class SudokuPage {
   protected readonly store = inject(SudokuStore);
+  private readonly modalController = inject(ModalController);
   protected readonly noteSlots = NOTE_SLOTS;
 
   protected readonly levels: { value: SudokuDifficulty; label: () => string }[] = [
@@ -272,5 +274,10 @@ export class SudokuPage {
     else if (key === 'n' || key === 'N') this.store.toggleNotesMode();
     else return;
     event.preventDefault();
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(), [i18n.rules_goal(), i18n.rules_play(), i18n.rules_notes(), i18n.rules_check(), i18n.rules_help()]);
   }
 }

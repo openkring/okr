@@ -43,5 +43,13 @@
     "your_turn_short": "Du bist dran.",
     "won": "Gewonnen. Du hast die ganze Flotte in {shots} Schüssen versenkt.",
     "lost": "Verloren. Der Gegner hat deine Flotte in {shots} Schüssen versenkt."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Versenke alle Schiffe des Gegners, bevor er deine versenkt. Beide Flotten stehen auf einem Feld mit 10 × 10 Kästchen, die Schiffe des anderen siehst du nicht.",
+    "place": "Aufstellen: Du platzierst fünf Schiffe mit 5, 4, 3, 3 und 2 Feldern. Tippe auf ein Feld, «Drehen» wechselt die Richtung, «Zufällig» stellt die Flotte für dich auf. Mit «Start» beginnt das Spiel.",
+    "shoot": "Schiessen: Ihr schiesst abwechselnd. Tippe auf ein Feld des gegnerischen Meers. Du erfährst, ob es Wasser, ein Treffer oder ein versenktes Schiff ist. Dasselbe Feld kannst du nicht zweimal beschiessen.",
+    "options": "Einstellungen: Mit «Schiffe dürfen sich berühren» dürfen Schiffe nebeneinander stehen. Sonst müssen sie auch diagonal Abstand halten, und das Wasser um ein versenktes Schiff ist gesperrt. Mit «Nach Treffer nochmals schiessen» darfst du nach jedem Treffer weiterschiessen, der Gegner ebenso.",
+    "level": "Gegner und Ende: Der Computer spielt leicht, mittel oder schwer. Wer zuerst alle gegnerischen Schiffe versenkt hat, gewinnt, und du siehst, wie viele Schüsse es gebraucht hat."
   }
 }

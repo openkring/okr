@@ -134,5 +134,8 @@
     "compare": "«Più a nord di …» vale nei due sensi: una persona non è nell'ultima riga, l'altra non è nella prima.",
     "negative": "Anche «Non era nella stanza …» aiuta: se vale per quasi tutti, resta solo una persona per quella stanza.",
     "assume": "Se sei bloccato, prova un'ipotesi. Se porta a una contraddizione, è vero il contrario."
+  },
+  "rules": {
+    "title": "Regole del gioco"
   }
 }

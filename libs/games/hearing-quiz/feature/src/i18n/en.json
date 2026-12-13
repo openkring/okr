@@ -118,5 +118,14 @@
     "correct_answer": "Mark the correct answer.",
     "audio_missing": "Record a sound or choose a file.",
     "parent_invalid": "This folder does not fit here."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: You hear a sound and pick the matching answer from the cards.",
+    "listen": "Listening: Tap the play button or press the space bar. You can only choose an answer after you have heard the sound. You can play it as often as you like.",
+    "answer": "Answering: Tap a card or press the key with its number. Your first answer counts. Afterwards the correct answer is shown in green. The order of the cards is shuffled every time.",
+    "hint": "Hint: If a question has a hint, you can open it at the bottom left.",
+    "skip": "Skipping: In a training session, a skipped question comes back once at the end. If you skip it a second time, it counts as skipped.",
+    "result": "Results: At the end you see how many answers were right, wrong or skipped. You can practise the questions you missed right away. Your answers are saved."
   }
 }

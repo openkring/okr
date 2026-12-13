@@ -24,5 +24,14 @@
     "adjacent": "Du kannst nur auf ein direkt angrenzendes Feld weiterziehen.",
     "order": "Diese Zahl ist noch nicht an der Reihe, zuerst kommt die {next}.",
     "finished": "Du bist bei der letzten Zahl angekommen."
+  },
+  "rules": {
+    "title": "Spielregeln",
+    "goal": "Ziel: Verbinde die Zahlen der Reihe nach, von 1 bis zur höchsten, und fülle dabei jedes Feld des Gitters genau einmal.",
+    "draw": "Zeichnen: Der Weg beginnt bei der 1. Ziehe mit dem Finger oder der Maus von Feld zu Feld oder tippe das nächste Feld an. Er läuft nur waagrecht und senkrecht und berührt kein Feld zweimal.",
+    "order": "Reihenfolge: Eine Zahl darfst du erst betreten, wenn die vorherige erreicht ist. Ein Feld, das nicht geht, wird rot schraffiert und die Meldung erklärt dir den Grund.",
+    "back": "Korrigieren: Gehst du zurück auf das vorherige Feld, löschst du den letzten Schritt. «Widerrufen» nimmt ebenfalls Züge zurück.",
+    "help": "Tipp: Er nimmt falsche Schritte zurück und zeichnet ein richtiges Feld dazu. Benutzte Tipps werden mitgezählt. Gitter und Anzahl Zahlen wählst du oben.",
+    "end": "Ende: Ist das Gitter voll und der Weg bei der höchsten Zahl angekommen, ist das Spiel geschafft. Du siehst deine Zeit."
   }
 }

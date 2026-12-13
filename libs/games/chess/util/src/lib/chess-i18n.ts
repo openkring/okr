@@ -76,6 +76,15 @@ export const CHESS_I18N_KEYS = {
   piece_b:          PFX + 'piece.b',
   piece_n:          PFX + 'piece.n',
   piece_p:          PFX + 'piece.p',
+
+  // the rules
+  rules_title: PFX + 'rules.title',
+  rules_goal: PFX + 'rules.goal',
+  rules_move: PFX + 'rules.move',
+  rules_special: PFX + 'rules.special',
+  rules_check: PFX + 'rules.check',
+  rules_end: PFX + 'rules.end',
+  rules_helpers: PFX + 'rules.helpers',
 } satisfies Record<string, string>;
 
 export type ChessI18n = { [K in keyof typeof CHESS_I18N_KEYS]: Signal<string> };

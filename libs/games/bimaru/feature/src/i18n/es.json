@@ -17,10 +17,10 @@
     "fleet": "Flota"
   },
   "ship": {
-    "4": "Acorazado",
-    "3": "Crucero",
+    "1": "Submarino",
     "2": "Destructor",
-    "1": "Submarino"
+    "3": "Crucero",
+    "4": "Acorazado"
   },
   "cell": {
     "unknown": "vacía",
@@ -38,5 +38,14 @@
     "no_hint": "No queda nada por descubrir.",
     "solved": "Resuelto en {time}.",
     "solved_hints": "Resuelto en {time}, con {count} pistas."
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: encuentra todos los barcos de la flota oculta. Los números del borde indican cuántas casillas de cada fila y columna pertenecen a un barco.",
+    "ships": "Barcos: están en horizontal o vertical y nunca se tocan, ni siquiera en diagonal. La flota aparece bajo el tablero y un barco se tacha en cuanto lo has dibujado entero.",
+    "play": "Jugar: toca una casilla una vez para agua, dos veces para un barco y tres veces para vaciarla. Toca un número del borde para llenar de agua el resto de la línea. Las casillas con contorno vienen dadas y no se pueden cambiar.",
+    "counts": "Números: un número se vuelve verde cuando su línea tiene exactamente esas casillas de barco, y rojo si tiene demasiadas.",
+    "help": "Ayudas: «Deshacer» retira la última jugada, «Pista» revela una casilla y «Comprobar» rodea en rojo las casillas incorrectas.",
+    "end": "Final: cuando todos los barcos están bien colocados, el puzle queda resuelto y ves tu tiempo."
   }
 }

@@ -38,7 +38,7 @@
     "touch": "Swipe across the maze or tap the d-pad."
   },
   "rules": {
-    "title": "How to play",
+    "title": "Rules",
     "goal": "Eat every dot to reach the next level – the ghosts get faster.",
     "pellet": "The big dots make the ghosts harmless for a moment: now you can eat them, and each one is worth twice the last.",
     "lives": "You have three lives and earn one more at 10,000 points."

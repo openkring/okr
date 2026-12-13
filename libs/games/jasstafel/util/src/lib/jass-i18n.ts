@@ -4,6 +4,14 @@ const PFX = '@games/jasstafel/feature.';
 
 export const JASS_I18N_KEYS = {
   title:              PFX + 'title',
+
+  rules_title:        PFX + 'rules.title',
+  rules_start:        PFX + 'rules.start',
+  rules_enter:        PFX + 'rules.enter',
+  rules_scoring:      PFX + 'rules.scoring',
+  rules_strokes:      PFX + 'rules.strokes',
+  rules_target:       PFX + 'rules.target',
+  rules_undo:         PFX + 'rules.undo',
   storage_note:       PFX + 'storage_note',
 
   // start screen

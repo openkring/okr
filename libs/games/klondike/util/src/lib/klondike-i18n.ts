@@ -38,6 +38,14 @@ export const KLONDIKE_I18N_KEYS = {
   status_best:      PFX + 'status.best',
   status_won:       PFX + 'status.won',
   status_won_best:  PFX + 'status.won_best',
+
+  // the rules shown by the (i) button
+  rules_title:        PFX + 'rules.title',
+  rules_goal:         PFX + 'rules.goal',
+  rules_columns:      PFX + 'rules.columns',
+  rules_play:         PFX + 'rules.play',
+  rules_stock:        PFX + 'rules.stock',
+  rules_end:          PFX + 'rules.end',
 } satisfies Record<string, string>;
 
 export type KlondikeI18n = { [K in keyof typeof KLONDIKE_I18N_KEYS]: Signal<string> };

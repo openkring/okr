@@ -24,5 +24,14 @@
     "adjacent": "You can only move to a directly adjacent square.",
     "order": "This number is not up yet, {next} comes first.",
     "finished": "You have reached the last number."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Connect the numbers in order, from 1 to the highest, and fill every square of the grid exactly once along the way.",
+    "draw": "Drawing: The path starts at 1. Drag with your finger or the mouse from square to square, or tap the next square. It only runs horizontally and vertically and never touches a square twice.",
+    "order": "Order: You may only enter a number once the previous one has been reached. A square that is not allowed is hatched in red and a message explains why.",
+    "back": "Correcting: Going back onto the previous square erases the last step. «Undo» takes back moves as well.",
+    "help": "Hint: It takes back wrong steps and adds one correct square. Used hints are counted. You choose the grid size and the number of numbers at the top.",
+    "end": "End: When the grid is full and the path has reached the highest number, you have finished. You see your time."
   }
 }

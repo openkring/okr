@@ -5,6 +5,15 @@ const PFX = '@games/schieber/feature.';
 /** {params} are filled with fill(). */
 export const SCHIEBER_I18N_KEYS = {
   title:            PFX + 'title',
+
+  rules_title:      PFX + 'rules.title',
+  rules_goal:       PFX + 'rules.goal',
+  rules_trump:      PFX + 'rules.trump',
+  rules_play:       PFX + 'rules.play',
+  rules_points:     PFX + 'rules.points',
+  rules_mult:       PFX + 'rules.mult',
+  rules_weis:       PFX + 'rules.weis',
+  rules_settings:   PFX + 'rules.settings',
   new_game:         PFX + 'action.new_game',
   new_game_confirm: PFX + 'action.new_game_confirm',
   next_hand:        PFX + 'action.next_hand',

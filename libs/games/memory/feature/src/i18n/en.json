@@ -35,5 +35,13 @@
     "solved_best": "All pairs found, in {moves} moves and {time}. That's your new best.",
     "winner": "Player {n} wins with {count} pairs.",
     "draw": "A draw, you both have {count} pairs."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Find all pairs with the same picture.",
+    "turn": "How it works: Each turn you flip two cards. If they show the same picture, they stay open. Otherwise they turn back after a moment, and you remember where they are.",
+    "options": "Settings: You choose the size (8, 12 or 18 pairs), the pictures (animals, food or sport) and whether you play alone or with two.",
+    "two": "Two players: The players take turns. Whoever finds a pair goes again. Otherwise it is the other person’s turn.",
+    "end": "End: Playing alone, moves and time count, and your best result per size is saved. With two, whoever found more pairs wins; with the same number it is a draw."
   }
 }

@@ -33,5 +33,13 @@
     "streak": "Racha",
     "max_streak": "Mejor racha",
     "dist": "Distribución de intentos"
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: adivina la palabra oculta dentro del número de intentos permitido.",
+    "input": "Entrada: escribe la palabra con el teclado de la pantalla o con el tuyo y confirma con «Comprobar». Debe tener la longitud correcta. Las diéresis alemanas se escriben AE, OE y UE, y la ß como SS.",
+    "colours": "Colores: tras cada intento, los colores muestran lo cerca que estás. Verde: en el sitio correcto. Amarillo: la letra está en la palabra, pero en otro sitio. Gris: la letra no está (ya) en la palabra.",
+    "modes": "Modo: «Palabra del día» es una palabra por día y longitud, igual para todos. Con «Sin fin», «Palabra nueva» te da otra tantas veces como quieras. Eliges de cuatro a siete letras y de tres a diez intentos; lo habitual son seis.",
+    "end": "Final: si aciertas la palabra, ganas la ronda; si no, el juego te muestra la solución. Las estadísticas cuentan las rondas jugadas, las victorias y las rachas, y puedes compartir tu resultado."
   }
 }

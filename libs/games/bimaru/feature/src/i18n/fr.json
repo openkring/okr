@@ -17,10 +17,10 @@
     "fleet": "Flotte"
   },
   "ship": {
-    "4": "Cuirassé",
-    "3": "Croiseur",
+    "1": "Sous-marin",
     "2": "Destroyer",
-    "1": "Sous-marin"
+    "3": "Croiseur",
+    "4": "Cuirassé"
   },
   "cell": {
     "unknown": "vide",
@@ -38,5 +38,14 @@
     "no_hint": "Il n'y a plus rien à révéler.",
     "solved": "Résolu en {time}.",
     "solved_hints": "Résolu en {time}, avec {count} indices."
+  },
+  "rules": {
+    "title": "Règles du jeu",
+    "goal": "But : trouve tous les bateaux de la flotte cachée. Les nombres au bord indiquent combien de cases de chaque ligne et de chaque colonne font partie d’un bateau.",
+    "ships": "Bateaux : ils sont placés à l’horizontale ou à la verticale et ne se touchent jamais, même en diagonale. La flotte est listée sous la grille et un bateau est barré dès que tu l’as dessiné en entier.",
+    "play": "Jouer : touche une case une fois pour l’eau, deux fois pour un bateau, trois fois pour l’effacer. Touche un nombre au bord pour remplir le reste de la ligne avec de l’eau. Les cases entourées sont données et ne se modifient pas.",
+    "counts": "Nombres : un nombre devient vert dès que sa ligne contient exactement autant de cases de bateau, et rouge s’il y en a trop.",
+    "help": "Aides : «Annuler» reprend le dernier coup, «Indice» dévoile une case et «Vérifier» entoure les cases fausses en rouge.",
+    "end": "Fin : quand tous les bateaux sont bien placés, la grille est résolue et tu vois ton temps."
   }
 }

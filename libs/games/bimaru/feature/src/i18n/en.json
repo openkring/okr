@@ -17,10 +17,10 @@
     "fleet": "Fleet"
   },
   "ship": {
-    "4": "Battleship",
-    "3": "Cruiser",
+    "1": "Submarine",
     "2": "Destroyer",
-    "1": "Submarine"
+    "3": "Cruiser",
+    "4": "Battleship"
   },
   "cell": {
     "unknown": "empty",
@@ -38,5 +38,14 @@
     "no_hint": "There is nothing left to reveal.",
     "solved": "Solved in {time}.",
     "solved_hints": "Solved in {time}, with {count} hints."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Find every ship of the hidden fleet. The numbers at the edge tell you how many squares of each row and column belong to a ship.",
+    "ships": "Ships: They lie horizontally or vertically and never touch, not even diagonally. The fleet is listed below the board and a ship is crossed off once you have drawn it completely.",
+    "play": "Playing: Tap a square once for water, twice for a ship, three times to clear it. Tap a number at the edge to fill the rest of that line with water. Outlined squares are given and cannot be changed.",
+    "counts": "Numbers: A number turns green once its line holds exactly that many ship squares, and red when it holds too many.",
+    "help": "Help: «Undo» takes back the last move, «Hint» reveals one square and «Check» outlines wrong squares in red.",
+    "end": "End: Once every ship is in the right place, the puzzle is solved and you see your time."
   }
 }

@@ -43,5 +43,13 @@
     "your_turn_short": "Your turn.",
     "won": "You won. You sank the whole fleet in {shots} shots.",
     "lost": "You lost. The opponent sank your fleet in {shots} shots."
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Sink all of your opponent's ships before they sink yours. Both fleets sit on a 10 × 10 grid, and you cannot see the other fleet.",
+    "place": "Setup: You place five ships of 5, 4, 3, 3 and 2 squares. Tap a square, «Rotate» switches the direction, «Random» sets up the fleet for you. «Start» begins the game.",
+    "shoot": "Shooting: You take turns. Tap a square on the enemy sea. You are told whether it is water, a hit or a sunk ship. You cannot shoot the same square twice.",
+    "options": "Options: With «Ships may touch» ships can sit next to each other. Otherwise they must keep a gap, even diagonally, and the water around a sunk ship is blocked. With «Shoot again after a hit» you keep shooting after every hit, and so does the opponent.",
+    "level": "Opponent and end: The computer plays easy, medium or hard. Whoever sinks all enemy ships first wins, and you see how many shots it took."
   }
 }

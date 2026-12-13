@@ -1,13 +1,13 @@
 import { Component, DestroyRef, effect, inject, untracked } from '@angular/core';
 import {
   IonButton, IonButtons, IonCard, IonCardContent, IonContent, IonFooter, IonIcon, IonLabel, IonNote,
-  IonSegment, IonSegmentButton, IonToolbar,
+  IonSegment, IonSegmentButton, IonToolbar, ModalController,
 } from '@ionic/angular';
 
 import { JassAvatar, JassGrid, JassResult, JassSettingsForm, JassSlate } from '@okr/games-jasstafel-ui';
 import { JASS_VARIANTS, JassVariant } from '@okr/games-jasstafel-util';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 
 import { JasstafelStore } from './jasstafel.store';
 import { ScreenWakeLock } from './screen-wake-lock';
@@ -62,7 +62,7 @@ import { ScreenWakeLock } from './screen-wake-lock';
     .team1 .hint { color: var(--ion-color-primary); } .team2 .hint { color: var(--ion-color-tertiary); }
   `],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" [infoTitle]="store.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content class="ion-padding">
       <div class="fill" [class.edge]="!showFooter()">
       @if (!store.storageOk()) {
@@ -172,6 +172,7 @@ export class JasstafelPage {
   protected readonly store = inject(JasstafelStore);
   protected readonly variants = JASS_VARIANTS;
   protected readonly bueterSeats = [0, 1, 2];
+  private readonly modalController = inject(ModalController);
   private readonly wakeLock = new ScreenWakeLock();
 
   constructor() {
@@ -192,6 +193,12 @@ export class JasstafelPage {
   public ionViewDidEnter(): void {
     this.store.refreshArchive();
     this.wakeLock.setWanted(!!this.store.game() && !this.store.outcome());
+  }
+
+  protected async showRules(): Promise<void> {
+    const i18n = this.store.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_start(), i18n.rules_enter(), i18n.rules_scoring(), i18n.rules_strokes(), i18n.rules_target(), i18n.rules_undo()]);
   }
 
   protected showFooter(): boolean {
