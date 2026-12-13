@@ -255,5 +255,22 @@
     "live": "Andato online",
     "error": "Non è stato possibile caricare i numeri degli utenti.",
     "toggle": "Mostra o nascondi il grafico"
+  },
+  "effort_chart": {
+    "title": "Impegno al mese",
+    "hours": "Ore",
+    "cost": "Costi (USD)",
+    "total": "Totale",
+    "estimated": "stimato",
+    "empty": "Nessun impegno registrato finora.",
+    "toggle": "Mostra o nascondi il grafico",
+    "info": "Spiegazione del grafico",
+    "info_title": "Impegno al mese",
+    "p1": "Il grafico mostra quanto lavoro è stato dedicato a ogni progetto al mese. Con «Ore» e «Costi» passi dal tempo di lavoro al costo dell'assistenza IA. Ogni linea rappresenta un interessato, la linea «Totale» tutto il lavoro insieme.",
+    "p2": "I valori provengono dai registri delle sessioni di lavoro con Claude Code. Una volta al mese vengono analizzati e salvati qui. I mesi già salvati restano, anche se i registri vengono cancellati in seguito.",
+    "p3": "Ore: conta come tempo di lavoro il tempo lavorato in una sessione. Una pausa di oltre 15 minuti non conta. Se più sessioni sono in corso contemporaneamente, il tempo viene contato una sola volta.",
+    "p4": "Costi: il prezzo dell'uso dell'IA ai prezzi di listino ufficiali di Anthropic, in dollari USA. Con un abbonamento paghi di fatto meno: la cifra mostra quanto sarebbe costato il lavoro senza.",
+    "p5": "Una sessione conta per un progetto se il suo spazio di lavoro porta il nome del progetto o se nelle istruzioni compare solo quel progetto. Tutto il resto conta solo nel totale, quindi le linee dei progetti sommate danno meno del totale.",
+    "p6": "Stimato (sfondo grigio): per i mesi prima di ottobre 2026 non ci sono più registri. Questi valori sono estrapolati dalle modifiche salvate al codice: gli intervalli tra modifiche ravvicinate danno un tempo di lavoro approssimativo, calibrato sui mesi misurati. I costi sono stimati con il prezzo medio orario dei mesi misurati. Questi valori indicano solo l'ordine di grandezza."
   }
 }

@@ -126,6 +126,17 @@ export class ProspectModel implements OkrModel, NamedModel, SearchableModel, Tag
   /** Delivery milestones (spec 1.209 §4.7). Absent on legacy docs: read through `milestonesOf`. */
   public milestones: ProspectMilestone[] = [];
 
+  // --- effort tracking ---
+  /**
+   * Work spent on this lead, per month: `yyyyMM` → hours. Written monthly by
+   * `scripts/effort-collect.mjs` (Admin SDK) from the Claude Code session logs; months before the
+   * logs start are estimated from git commits. Months accrue: a later run never drops a month.
+   * Absent on legacy docs: read through `effortHoursOf`.
+   */
+  public effortHours: Record<string, number> = {};
+  /** Same months → token cost in USD at Anthropic API list prices (estimated before the logs start). */
+  public effortCost: Record<string, number> = {};
+
   constructor(tenantId: string) {
     this.tenants = [tenantId];
   }

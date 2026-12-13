@@ -255,5 +255,22 @@
     "live": "Went live",
     "error": "The user numbers could not be loaded.",
     "toggle": "Show or hide the chart"
+  },
+  "effort_chart": {
+    "title": "Effort per month",
+    "hours": "Hours",
+    "cost": "Cost (USD)",
+    "total": "Total",
+    "estimated": "estimated",
+    "empty": "No effort recorded yet.",
+    "toggle": "Show or hide the chart",
+    "info": "About this chart",
+    "info_title": "Effort per month",
+    "p1": "The chart shows how much work went into each project per month. Use «Hours» and «Cost» to switch between working time and the cost of the AI assistance. Each line stands for one prospect; the «Total» line is all work together.",
+    "p2": "The values come from the logs of the working sessions with Claude Code. Once a month they are evaluated and stored here. Months already stored are kept, even when the logs are deleted later.",
+    "p3": "Hours: working time is the time spent working in a session. A break of more than 15 minutes does not count. When several sessions run at the same time, the time is counted only once.",
+    "p4": "Cost: the price of the AI usage at Anthropic's official list prices, in US dollars. With a subscription you effectively pay less – the figure shows what the work would have cost without one.",
+    "p5": "A session counts for a project when its workspace is named after the project or when only this project is mentioned in the instructions. Everything else counts only towards the total, so the project lines add up to less than the total.",
+    "p6": "Estimated (grey background): there are no logs left for the months before October 2026. These values are extrapolated from the saved changes to the program code: the gaps between changes made close together give a rough working time, which is calibrated against the measured months. The cost is estimated with the average price per hour of the measured months. These values only show the order of magnitude."
   }
 }

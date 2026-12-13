@@ -255,5 +255,22 @@
     "live": "En marcha",
     "error": "No se han podido cargar las cifras de usuarios.",
     "toggle": "Mostrar u ocultar el gráfico"
+  },
+  "effort_chart": {
+    "title": "Esfuerzo por mes",
+    "hours": "Horas",
+    "cost": "Costes (USD)",
+    "total": "Total",
+    "estimated": "estimado",
+    "empty": "Todavía no hay esfuerzo registrado.",
+    "toggle": "Mostrar u ocultar el gráfico",
+    "info": "Explicación del gráfico",
+    "info_title": "Esfuerzo por mes",
+    "p1": "El gráfico muestra cuánto trabajo se dedicó a cada proyecto por mes. Con «Horas» y «Costes» cambias entre el tiempo de trabajo y el coste de la asistencia de IA. Cada línea representa un interesado; la línea «Total», todo el trabajo junto.",
+    "p2": "Los valores proceden de los registros de las sesiones de trabajo con Claude Code. Una vez al mes se evalúan y se guardan aquí. Los meses ya guardados se conservan aunque los registros se borren más tarde.",
+    "p3": "Horas: cuenta como tiempo de trabajo el tiempo trabajado en una sesión. Una pausa de más de 15 minutos no cuenta. Si varias sesiones se ejecutan a la vez, el tiempo se cuenta solo una vez.",
+    "p4": "Costes: el precio del uso de IA según las tarifas oficiales de Anthropic, en dólares estadounidenses. Con una suscripción pagas en realidad menos; la cifra muestra lo que habría costado el trabajo sin ella.",
+    "p5": "Una sesión cuenta para un proyecto si su espacio de trabajo lleva el nombre del proyecto o si en las instrucciones solo aparece ese proyecto. Todo lo demás cuenta solo en el total, por eso las líneas de los proyectos suman menos que el total.",
+    "p6": "Estimado (fondo gris): para los meses anteriores a octubre de 2026 ya no hay registros. Estos valores se extrapolan de los cambios guardados en el código: los intervalos entre cambios cercanos dan un tiempo de trabajo aproximado, ajustado con los meses medidos. Los costes se estiman con el precio medio por hora de los meses medidos. Estos valores solo indican el orden de magnitud."
   }
 }

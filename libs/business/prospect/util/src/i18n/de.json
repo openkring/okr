@@ -255,5 +255,22 @@
     "live": "Live gegangen",
     "error": "Die Benutzerzahlen konnten nicht geladen werden.",
     "toggle": "Diagramm ein- oder ausblenden"
+  },
+  "effort_chart": {
+    "title": "Aufwand pro Monat",
+    "hours": "Stunden",
+    "cost": "Kosten (USD)",
+    "total": "Total",
+    "estimated": "geschätzt",
+    "empty": "Noch kein Aufwand erfasst.",
+    "toggle": "Diagramm ein- oder ausblenden",
+    "info": "Erklärung zum Diagramm",
+    "info_title": "Aufwand pro Monat",
+    "p1": "Das Diagramm zeigt, wie viel Arbeit pro Monat in jedes Projekt geflossen ist. Mit «Stunden» und «Kosten» wechselst du zwischen der Arbeitszeit und den Kosten für die KI-Unterstützung. Jede Linie steht für einen Interessenten, die Linie «Total» für die ganze Arbeit zusammen.",
+    "p2": "Die Werte stammen aus den Protokollen der Arbeitssitzungen mit Claude Code. Einmal pro Monat werden sie ausgewertet und hier gespeichert. Bereits gespeicherte Monate bleiben erhalten, auch wenn die Protokolle später gelöscht werden.",
+    "p3": "Stunden: Als Arbeitszeit zählt die Zeit, in der in einer Sitzung gearbeitet wurde. Eine Pause von mehr als 15 Minuten zählt nicht. Laufen mehrere Sitzungen gleichzeitig, wird die Zeit nur einmal gezählt.",
+    "p4": "Kosten: der Preis der verbrauchten KI-Leistung zu den offiziellen Listenpreisen von Anthropic, in US-Dollar. Mit einem Abonnement bezahlst du effektiv weniger – die Zahl zeigt, was die Arbeit ohne Abonnement gekostet hätte.",
+    "p5": "Eine Sitzung zählt für ein Projekt, wenn ihr Arbeitsbereich nach dem Projekt benannt ist oder wenn in den Anweisungen nur dieses Projekt vorkommt. Alles andere zählt nur ins Total. Die Projektlinien zusammen ergeben deshalb weniger als das Total.",
+    "p6": "Geschätzt (grau hinterlegt): Für die Monate vor Oktober 2026 gibt es keine Protokolle mehr. Diese Werte sind aus den gespeicherten Änderungen am Programmcode hochgerechnet: Die Abstände zwischen kurz aufeinanderfolgenden Änderungen ergeben eine grobe Arbeitszeit, die mit den gemessenen Monaten abgeglichen wird. Die Kosten sind mit dem durchschnittlichen Preis pro Stunde der gemessenen Monate geschätzt. Diese Werte zeigen nur die Grössenordnung."
   }
 }

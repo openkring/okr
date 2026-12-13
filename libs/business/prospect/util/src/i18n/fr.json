@@ -255,5 +255,22 @@
     "live": "Mis en service",
     "error": "Les chiffres des utilisateurs n'ont pas pu être chargés.",
     "toggle": "Afficher ou masquer le graphique"
+  },
+  "effort_chart": {
+    "title": "Effort par mois",
+    "hours": "Heures",
+    "cost": "Coûts (USD)",
+    "total": "Total",
+    "estimated": "estimé",
+    "empty": "Aucun effort enregistré pour l'instant.",
+    "toggle": "Afficher ou masquer le graphique",
+    "info": "Explication du graphique",
+    "info_title": "Effort par mois",
+    "p1": "Le graphique montre combien de travail a été consacré à chaque projet par mois. Avec «Heures» et «Coûts», tu passes du temps de travail au coût de l'assistance IA. Chaque ligne représente un prospect, la ligne «Total» tout le travail réuni.",
+    "p2": "Les valeurs proviennent des journaux des sessions de travail avec Claude Code. Une fois par mois, elles sont évaluées et enregistrées ici. Les mois déjà enregistrés sont conservés, même si les journaux sont supprimés plus tard.",
+    "p3": "Heures: compte comme temps de travail le temps passé à travailler dans une session. Une pause de plus de 15 minutes ne compte pas. Si plusieurs sessions tournent en même temps, le temps n'est compté qu'une fois.",
+    "p4": "Coûts: le prix de l'utilisation de l'IA aux tarifs officiels d'Anthropic, en dollars US. Avec un abonnement, tu paies effectivement moins – le chiffre montre ce que le travail aurait coûté sans abonnement.",
+    "p5": "Une session compte pour un projet si son espace de travail porte le nom du projet ou si seul ce projet est mentionné dans les instructions. Tout le reste ne compte que dans le total; les lignes des projets donnent donc moins que le total.",
+    "p6": "Estimé (fond gris): il n'y a plus de journaux pour les mois avant octobre 2026. Ces valeurs sont extrapolées à partir des modifications enregistrées du code: les intervalles entre des modifications rapprochées donnent un temps de travail approximatif, ajusté sur les mois mesurés. Les coûts sont estimés avec le prix moyen par heure des mois mesurés. Ces valeurs ne donnent qu'un ordre de grandeur."
   }
 }

@@ -20,7 +20,7 @@ import { PartnerService } from '@okr/business-partner-data-access';
 import { MarketingAgentError, MarketingAgentService, ProspectService } from '@okr/business-prospect-data-access';
 import {
   AgentDraft, AgentErrorKind, PLATFORM_TENANT, PROSPECT_SOURCE_CATEGORY, PROSPECT_STAGE_CATEGORY, buildSourceCategory, buildStageCategory, sourceLabelsOf, sourceOptions, stageLabelsOf, stageOptions, AgentNewsletterBlock, EnrichmentChoice, FOLLOW_UP_KINDS, FollowUpKind, PROSPECT_I18N_KEYS, countByStage, isAgentAllowed, isDue, isStageChangeable,
-  isInPool, prospectBoard, milestoneKindLabel, milestonesOf, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
+  isInPool, isHiddenProspect, prospectBoard, milestoneKindLabel, milestonesOf, newsletterArticleOptions, newsletterMailBlocks, newsletterState, prospectStage, sortByNextStep, stageChangeText,
 } from '@okr/business-prospect-util';
 import { articlesToInsert } from '@okr/cms-section-util';
 import { activeSubscribers } from '@okr/relationship-newsletter-util';
@@ -104,7 +104,9 @@ export const ProspectStore = signalStore(
   })),
 
   withComputed((state) => ({
-    prospects: computed(() => state.prospectsResource.value() ?? []),
+    /** every prospect, the hidden effort total included — only the effort chart reads this */
+    allProspects: computed(() => state.prospectsResource.value() ?? []),
+    prospects: computed(() => (state.prospectsResource.value() ?? []).filter(p => !isHiddenProspect(p))),
     isLoading: computed(() => state.prospectsResource.isLoading()),
     prospect: computed(() => state.prospectResource.value()),
     isProspectLoading: computed(() => state.prospectResource.isLoading()),
