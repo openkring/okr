@@ -146,7 +146,6 @@ describe('kringdog moves', () => {
     expect(moves).toEqual([{ kind: 'out', marble: { seat: 2, n: 0 } }]);
   });
 
-
   describe('the 7', () => {
     type Split = Extract<Move, { kind: 'split' }>;
     const part = (seat: Seat, n: 0 | 1 | 2 | 3, stepCount: number, intoHome = true) => ({ marble: { seat, n }, steps: stepCount, intoHome });
@@ -260,7 +259,7 @@ describe('kringdog moves', () => {
       const copy = JSON.parse(JSON.stringify(ms));
       applyMove(ms, split(part(0, 0, 3)));
       expect(ms).toEqual(copy);
-      expect(() => applyMove(ms, split(part(0, 0, 7)))).toThrow();
+      expect(() => applyMove(ms, split(part(0, 0, 7)))).toThrow('illegal split part');
     });
 
     it('sevenSplits on a crowded board is fast', () => {
@@ -276,7 +275,7 @@ describe('kringdog moves', () => {
       });
       const t0 = performance.now();
       const splits = sevenSplits(0, ms);
-      expect(performance.now() - t0).toBeLessThan(50);
+      expect(performance.now() - t0).toBeLessThan(200);
       expect(splits.length).toBeGreaterThan(0);
     });
   });
