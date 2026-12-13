@@ -1,6 +1,9 @@
 // SSRF-guarded fetch for probing URLs taken from tenant-authored content (spec 1.223): http(s) only, no private /
 // loopback / link-local targets, redirects followed by hand and re-validated on every hop.
+import { type LookupAddress } from 'node:dns';
 import { lookup as dnsLookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
 
 export type FetchLike = (
@@ -14,7 +17,7 @@ export type FetchLike = (
 }>;
 
 export interface GuardedFetchOptions {
-  /** Host (`a.ch`, `a.ch:8080`): a redirect to any other host ends the probe with that 3xx status. */
+  /** Host (`a.ch`, `a.ch:8080`; `www.` twin counts as the same): a redirect to any other host ends the probe with that 3xx status. */
   sameHostAs?: string;
   maxRedirects?: number;
   lookup?: (host: string) => Promise<string[]>;
@@ -62,6 +65,67 @@ export function isBlockedAddress(address: string): boolean {
   return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
 }
 
+/** Same host, case-insensitive, with the apex and its `www.` twin counted as one (both directions). */
+function sameSite(a: string, b: string): boolean {
+  const bare = (h: string) => h.toLowerCase().replace(/^www\./, '');
+  return bare(a) === bare(b);
+}
+
+type LookupCallback = (err: Error | null, address?: string | LookupAddress[], family?: number) => void;
+type Resolver = (host: string) => Promise<{ address: string; family: number }[]>;
+
+/**
+ * A socket `lookup` that refuses blocked addresses. It runs on the exact addresses the socket then connects to,
+ * which closes the DNS-rebinding gap between the pre-check and the connect.
+ */
+export function createGuardedLookup(resolve: Resolver = (h) => dnsLookup(h, { all: true })) {
+  return (host: string, options: { all?: boolean } | number | undefined, callback: LookupCallback): void => {
+    const all = typeof options === 'object' && options !== null && options.all === true;
+    resolve(host).then(
+      (addresses) => {
+        if (addresses.length === 0 || addresses.some((a) => isBlockedAddress(a.address))) return callback(new Error('blocked-target'));
+        if (all) return callback(null, addresses);
+        return callback(null, addresses[0].address, addresses[0].family);
+      },
+      (err: Error) => callback(err),
+    );
+  };
+}
+
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
+/** The default fetch: node http(s) with the guarded lookup; never follows redirects. */
+export const nodeFetch: FetchLike = (url, init) =>
+  new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const impl = target.protocol === 'https:' ? https : http;
+    const req = impl.request(
+      target,
+      { method: init?.method ?? 'GET', lookup: createGuardedLookup() as never, signal: init?.signal },
+      (res) => {
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: { get: (n) => { const v = res.headers[n.toLowerCase()]; return Array.isArray(v) ? (v[0] ?? null) : (v ?? null); } },
+          text: () =>
+            new Promise<string>((ok, fail) => {
+              const chunks: Buffer[] = [];
+              let size = 0;
+              res.on('data', (c: Buffer) => {
+                size += c.length;
+                if (size > MAX_BODY_BYTES) { res.destroy(); return ok(Buffer.concat(chunks).toString('utf-8')); }
+                chunks.push(c);
+              });
+              res.on('end', () => ok(Buffer.concat(chunks).toString('utf-8')));
+              res.on('error', fail);
+            }),
+          body: { cancel: async () => { res.destroy(); } },
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+
 async function defaultLookup(host: string): Promise<string[]> {
   return (await dnsLookup(host, { all: true })).map((a) => a.address);
 }
@@ -83,7 +147,7 @@ export async function guardedFetch(
   opts: GuardedFetchOptions = {},
 ): Promise<GuardedFetchResult> {
   const lookup = opts.lookup ?? defaultLookup;
-  const fetchImpl = opts.fetchImpl ?? (fetch as unknown as FetchLike);
+  const fetchImpl = opts.fetchImpl ?? nodeFetch;
   const maxRedirects = opts.maxRedirects ?? 5;
   let current = url;
   for (let hop = 0; ; hop++) {
@@ -98,7 +162,7 @@ export async function guardedFetch(
     }
     await res.body?.cancel().catch(() => undefined);
     const next = new URL(location, target);
-    if (opts.sameHostAs !== undefined && next.host !== opts.sameHostAs) return { status: res.status, finalUrl: current };
+    if (opts.sameHostAs !== undefined && !sameSite(next.host, opts.sameHostAs)) return { status: res.status, finalUrl: current };
     if (hop >= maxRedirects) throw new Error('blocked-target');
     current = next.href;
   }

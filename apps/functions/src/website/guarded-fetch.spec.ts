@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { guardedFetch, isBlockedAddress, type FetchLike } from './guarded-fetch';
+import { createGuardedLookup, guardedFetch, isBlockedAddress, type FetchLike } from './guarded-fetch';
 
 const PUBLIC = async () => ['93.184.216.34'];
 const reply = (status: number, location?: string) => ({
@@ -57,6 +57,19 @@ describe('guardedFetch', () => {
     expect(await guardedFetch('https://a.ch', INIT, { lookup: PUBLIC, fetchImpl, sameHostAs: 'a.ch' })).toEqual({ status: 200, finalUrl: 'https://a.ch/new' });
   });
 
+  it('treats the apex and its www twin as the same host, both ways', async () => {
+    const toWww = vi.fn<FetchLike>(async (u) => (u === 'https://a.ch/impressum' ? reply(301, 'https://www.a.ch/impressum') : reply(200)));
+    expect(await guardedFetch('https://a.ch/impressum', INIT, { lookup: PUBLIC, fetchImpl: toWww, sameHostAs: 'a.ch' })).toEqual({ status: 200, finalUrl: 'https://www.a.ch/impressum' });
+    const toApex = vi.fn<FetchLike>(async (u) => (u.startsWith('https://www.') ? reply(301, 'https://A.CH/x') : reply(200)));
+    expect((await guardedFetch('https://www.a.ch/x', INIT, { lookup: PUBLIC, fetchImpl: toApex, sameHostAs: 'a.ch' })).status).toBe(200);
+  });
+
+  it('re-checks the address on a www hop', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async (u) => (u === 'https://a.ch/' ? reply(301, 'https://www.a.ch/') : reply(200)));
+    const lookup = async (h: string) => (h === 'www.a.ch' ? ['10.0.0.1'] : ['93.184.216.34']);
+    await expect(guardedFetch('https://a.ch/', INIT, { lookup, fetchImpl, sameHostAs: 'a.ch' })).rejects.toThrow('blocked-target');
+  });
+
   it('stops a redirect loop at the cap', async () => {
     const fetchImpl = vi.fn<FetchLike>(async () => reply(302, '/loop'));
     await expect(guardedFetch('https://a.ch', INIT, { lookup: PUBLIC, fetchImpl, maxRedirects: 3 })).rejects.toThrow('blocked-target');
@@ -70,5 +83,21 @@ describe('isBlockedAddress', () => {
   });
   it.each(['93.184.216.34', '172.32.0.1', '100.128.0.1', '2606:2800:220:1::1', '::ffff:93.184.216.34'])('allows %s', (ip) => {
     expect(isBlockedAddress(ip)).toBe(false);
+  });
+});
+
+describe('createGuardedLookup', () => {
+  const run = (addrs: string[], options: { all?: boolean } = {}) =>
+    new Promise<{ err: Error | null; address?: unknown }>((done) =>
+      createGuardedLookup(async () => addrs.map((address) => ({ address, family: 4 })))('a.ch', options, (err, address) => done({ err, address })));
+
+  it('passes a public address (single and all)', async () => {
+    expect(await run(['93.184.216.34'])).toEqual({ err: null, address: '93.184.216.34' });
+    expect((await run(['93.184.216.34'], { all: true })).address).toEqual([{ address: '93.184.216.34', family: 4 }]);
+  });
+
+  it('refuses a metadata address, also when mixed with a public one', async () => {
+    expect((await run(['169.254.169.254'])).err?.message).toBe('blocked-target');
+    expect((await run(['93.184.216.34', '169.254.169.254'], { all: true })).err?.message).toBe('blocked-target');
   });
 });
