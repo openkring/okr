@@ -20,9 +20,12 @@
     "last_trick": "Última baza",
     "computer": "C{n}",
     "you": "Tú",
-    "weis_seat": "{name} canta {points}",
     "starts": "empieza",
-    "pushed": "pasado"
+    "pushed": "pasado",
+    "weis_announced": "canta {points}",
+    "weis_sequence": "Escalera de {n} {suit} ({points})",
+    "weis_four": "Póker ({points})",
+    "partner_pushed": "{name} ha pasado – elige el triunfo"
   },
   "trump": {
     "eicheln": "Bellotas",
@@ -76,5 +79,18 @@
   "deck": {
     "de": "Alemanas",
     "fr": "Francesas"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "cards": "Cartas",
+    "multipliers": "Recuento",
+    "mult_classic": "Cascabeles/Escudos ×2, Obenabe/Undenufe ×3",
+    "mult_single": "Todos los triunfos ×1",
+    "target": "Objetivo",
+    "target_helper": "Normalmente 1000 puntos si todo cuenta una vez, si no 2500. Recuento, objetivo y cantos valen desde la próxima partida.",
+    "weis": "Contar cantos y Stöck",
+    "save": "Guardar",
+    "error_target": "El objetivo está entre 100 y 10000 puntos.",
+    "error_choice": "Elige una entrada de la lista."
   }
 }

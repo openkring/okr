@@ -20,9 +20,12 @@
     "last_trick": "Letzter Stich",
     "computer": "C{n}",
     "you": "Du",
-    "weis_seat": "{name} weist {points}",
     "starts": "fängt an",
-    "pushed": "geschoben"
+    "pushed": "geschoben",
+    "weis_announced": "weist {points}",
+    "weis_sequence": "{n} Blatt {suit} ({points})",
+    "weis_four": "Vier Gleiche ({points})",
+    "partner_pushed": "{name} hat geschoben – wähle Trumpf"
   },
   "trump": {
     "eicheln": "Eicheln",
@@ -76,5 +79,18 @@
   "deck": {
     "de": "Deutsch",
     "fr": "Französisch"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "cards": "Karten",
+    "multipliers": "Zählweise",
+    "mult_classic": "Schellen/Schilten ×2, Obenabe/Undenufe ×3",
+    "mult_single": "Alle Trümpfe ×1",
+    "target": "Ziel",
+    "target_helper": "Üblich sind 1000 Punkte, wenn alles einfach zählt, sonst 2500. Zählweise, Ziel und Weis gelten ab der nächsten Partie.",
+    "weis": "Weis und Stöck zählen",
+    "save": "Speichern",
+    "error_target": "Das Ziel liegt zwischen 100 und 10000 Punkten.",
+    "error_choice": "Bitte wähle einen Eintrag aus der Liste."
   }
 }

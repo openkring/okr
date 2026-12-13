@@ -42,6 +42,12 @@ import {
   isStoredLive,
   legalCards,
   readCardDeck,
+  readSchieberRules,
+  rulesOf,
+  sameRules,
+  SchieberRules,
+  DEFAULT_SCHIEBER_RULES,
+  writeSchieberRules,
   writeCardDeck,
   presenceOf,
   rotateState,
@@ -94,6 +100,8 @@ export type SchieberStoreState = {
   sent: boolean;
   /** the card faces shown on this device (German default, French on request) */
   deck: CardDeck;
+  /** the rules the next Partie starts with; kept on this device */
+  rules: SchieberRules;
 };
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
@@ -152,7 +160,7 @@ const newRuntime = (): LiveRuntime => ({
  * Provide it on the page; it is deliberately not rooted.
  */
 export const SchieberStore = signalStore(
-  withState<SchieberStoreState>({ game: null, savedAt: null, storageOk: true, live: null, liveNote: null, sent: false, deck: DEFAULT_CARD_DECK }),
+  withState<SchieberStoreState>({ game: null, savedAt: null, storageOk: true, live: null, liveNote: null, sent: false, deck: DEFAULT_CARD_DECK, rules: DEFAULT_SCHIEBER_RULES }),
 
   withProps(() => ({
     _browser: isPlatformBrowser(inject(PLATFORM_ID)),
@@ -277,7 +285,7 @@ export const SchieberStore = signalStore(
           : [{ avatar: partner }, { avatar: nameAvatar(computerName(1)) }, { avatar: myAvatar() }, { avatar: nameAvatar(computerName(3)) }];
       const real = l?.role === 'guest' ? rotateState(g, 2) : g;
       const now = getTodayStr(DateFormat.StoreDateTime);
-      const ok = prependToJassArchive(uid, toJassGame(real.id, players, real.results, real.startedAt, now));
+      const ok = prependToJassArchive(uid, toJassGame(real.id, players, real.results, real.startedAt, now, rulesOf(real).target));
       patchState(store, { savedAt: now, storageOk: store.storageOk() && ok });
       logGame('finish');
     }
@@ -330,7 +338,7 @@ export const SchieberStore = signalStore(
     function newGame(): void {
       cancelComputer();
       patchState(store, {
-        game: createSchieber(randomSeed(), { now: getTodayStr(DateFormat.StoreDateTime) }),
+        game: createSchieber(randomSeed(), { now: getTodayStr(DateFormat.StoreDateTime), rules: store.rules() }),
         savedAt: null,
       });
       persist();
@@ -494,7 +502,7 @@ export const SchieberStore = signalStore(
       r.started = true;
       r.lastHandNo = -1;
       cancelComputer();
-      patchState(store, { game: createSchieber(randomSeed(), { now: getTodayStr(DateFormat.StoreDateTime) }), savedAt: null });
+      patchState(store, { game: createSchieber(randomSeed(), { now: getTodayStr(DateFormat.StoreDateTime), rules: store.rules() }), savedAt: null });
       patchLive({ status: 'playing' });
       persist();
       publishLive();
@@ -608,7 +616,7 @@ export const SchieberStore = signalStore(
        */
       load(uid: string, tableId?: string | null): void {
         if (!uid) return;
-        if (store._browser) patchState(store, { deck: readCardDeck() });
+        if (store._browser) patchState(store, { deck: readCardDeck(), rules: readSchieberRules() });
         if (uid === store._uid.value) {
           if (tableId) joinTable(tableId); // an invitation accepted while the page is open
           return;
@@ -719,6 +727,18 @@ export const SchieberStore = signalStore(
       setDeck(deck: CardDeck): void {
         patchState(store, { deck });
         if (store._browser) writeCardDeck(deck);
+      },
+
+      /**
+       * New rules for the next Partie, kept on this device. A solo game nobody has played in yet
+       * (no trump chosen, no hand done) starts over with them right away.
+       */
+      setRules(rules: SchieberRules): void {
+        if (sameRules(rules, store.rules())) return;
+        patchState(store, { rules });
+        if (store._browser) writeSchieberRules(rules);
+        const g = store.game();
+        if (!store.live() && g && g.phase === 'trump' && !g.pushed && g.results.length === 0) newGame();
       },
 
       dismissNote(): void {

@@ -20,9 +20,12 @@
     "last_trick": "Ultima presa",
     "computer": "C{n}",
     "you": "Tu",
-    "weis_seat": "{name} annuncia {points}",
     "starts": "inizia",
-    "pushed": "passato"
+    "pushed": "passato",
+    "weis_announced": "dichiara {points}",
+    "weis_sequence": "Scala di {n} {suit} ({points})",
+    "weis_four": "Poker ({points})",
+    "partner_pushed": "{name} ha passato – scegli la briscola"
   },
   "trump": {
     "eicheln": "Ghiande",
@@ -76,5 +79,18 @@
   "deck": {
     "de": "Tedesche",
     "fr": "Francesi"
+  },
+  "settings": {
+    "title": "Impostazioni",
+    "cards": "Carte",
+    "multipliers": "Conteggio",
+    "mult_classic": "Campanelle/Scudi ×2, Obenabe/Undenufe ×3",
+    "mult_single": "Tutte le briscole ×1",
+    "target": "Obiettivo",
+    "target_helper": "Di solito 1000 punti se tutto conta una volta, altrimenti 2500. Conteggio, obiettivo e dichiarazioni valgono dalla prossima partita.",
+    "weis": "Contare dichiarazioni e Stöck",
+    "save": "Salva",
+    "error_target": "L’obiettivo è tra 100 e 10000 punti.",
+    "error_choice": "Scegli una voce dall’elenco."
   }
 }

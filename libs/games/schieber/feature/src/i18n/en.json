@@ -20,9 +20,12 @@
     "last_trick": "Last trick",
     "computer": "C{n}",
     "you": "You",
-    "weis_seat": "{name} declares {points}",
     "starts": "starts",
-    "pushed": "pushed"
+    "pushed": "pushed",
+    "weis_announced": "declares {points}",
+    "weis_sequence": "{n} in a row {suit} ({points})",
+    "weis_four": "Four of a kind ({points})",
+    "partner_pushed": "{name} passed – choose trump"
   },
   "trump": {
     "eicheln": "Acorns",
@@ -76,5 +79,18 @@
   "deck": {
     "de": "Swiss-German",
     "fr": "French"
+  },
+  "settings": {
+    "title": "Settings",
+    "cards": "Cards",
+    "multipliers": "Scoring",
+    "mult_classic": "Bells/Shields ×2, Top-down/Bottom-up ×3",
+    "mult_single": "All trumps ×1",
+    "target": "Target",
+    "target_helper": "Usually 1000 points when everything counts once, otherwise 2500. Scoring, target and Weis apply from the next match.",
+    "weis": "Count Weis and Stöck",
+    "save": "Save",
+    "error_target": "The target is between 100 and 10000 points.",
+    "error_choice": "Please choose an entry from the list."
   }
 }

@@ -3,6 +3,7 @@ import { totals as jassTotals } from '@okr/games-jasstafel-util';
 import { Card, SEATS, Seat, Side, TrumpMode, createRng, deal, nextSeat, partnerOf, sameCard, sideOf, sortHand } from './schieber.cards';
 import { SchieberHandResult, gameWinner, toJassGame } from './schieber.jass';
 import { PlayedCard, cardPoints, legalCards, trickWinner } from './schieber.rules';
+import { LEGACY_SCHIEBER_RULES, SchieberRules, trumpMultiplier } from './schieber.settings';
 import { Weis, bestWeisSide, findWeis, weisTotal } from './schieber.weis';
 
 export type SchieberPhase = 'trump' | 'play' | 'handDone' | 'gameDone';
@@ -35,7 +36,11 @@ export interface SchieberState {
   results: SchieberHandResult[];
   winner: Side | null;
   startedAt: string;
+  /** the rules of this Partie; absent on a game stored before they existed (see `rulesOf`) */
+  rules?: SchieberRules;
 }
+
+export const rulesOf = (s: Pick<SchieberState, 'rules'>): SchieberRules => s.rules ?? LEGACY_SCHIEBER_RULES;
 
 export type SchieberAction =
   | { type: 'push'; seat: Seat }
@@ -61,7 +66,7 @@ function freshHand(seed: number, handNo: number, announcer: Seat): Pick<Schieber
   };
 }
 
-export function createSchieber(seed: number, opts: { id?: string; now?: string } = {}): SchieberState {
+export function createSchieber(seed: number, opts: { id?: string; now?: string; rules?: SchieberRules } = {}): SchieberState {
   const announcer = Math.floor(createRng(seed + 7919)() * 4) as Seat;
   return {
     id: opts.id ?? globalThis.crypto.randomUUID(),
@@ -70,6 +75,7 @@ export function createSchieber(seed: number, opts: { id?: string; now?: string }
     results: [],
     winner: null,
     startedAt: opts.now ?? '',
+    rules: opts.rules ?? LEGACY_SCHIEBER_RULES,
   };
 }
 
@@ -84,9 +90,11 @@ function weisOfSide(s: SchieberState, side: Side): number {
 /** The running hand as Jasstafel would score it, for the score strip. */
 export function currentHandResult(s: SchieberState): SchieberHandResult {
   const matchSide = s.tricksWon.a === 9 ? 'a' : s.tricksWon.b === 9 ? 'b' : undefined;
+  const trump = s.trump ?? 'eicheln';
   return {
     trumpMaker: s.trumpMaker ?? s.announcer,
-    trump: s.trump ?? 'eicheln',
+    trump,
+    multiplier: trumpMultiplier(rulesOf(s).multipliers, trump),
     cardPoints: { ...s.cardPoints },
     weis: { a: weisOfSide(s, 'a'), b: weisOfSide(s, 'b') },
     stoeckSide: s.stoeckSide ?? undefined,
@@ -131,7 +139,7 @@ function playCard(s: SchieberState, seat: Seat, card: Card): SchieberState {
   let { stoeckSide, weisSide, lastTrick } = s;
 
   // Stöck: counted when its holder plays the second of König and Ober of trump
-  if (card.suit === trump && (card.rank === 12 || card.rank === 13)) {
+  if (rulesOf(s).weis && card.suit === trump && (card.rank === 12 || card.rank === 13)) {
     const otherRank = card.rank === 12 ? 13 : 12;
     if (played.some(p => p.seat === seat && p.card.suit === trump && p.card.rank === otherRank)) stoeckSide = sideOf(seat);
   }
@@ -155,7 +163,7 @@ function playCard(s: SchieberState, seat: Seat, card: Card): SchieberState {
   if (played.length < 36) return next;
 
   const results = [...s.results, currentHandResult(next)];
-  const winner = gameWinner(results);
+  const winner = gameWinner(results, rulesOf(s).target);
   return { ...next, results, winner, phase: winner ? 'gameDone' : 'handDone' };
 }
 
@@ -176,7 +184,7 @@ export function apply(s: SchieberState, action: SchieberAction): SchieberState {
         phase: 'play',
         turn: s.announcer,
         hands: s.hands.map(h => sortHand(h, trump)),
-        declared: SEATS.map(seat => ({ seat, weis: findWeis(s.hands[seat]) })),
+        declared: rulesOf(s).weis ? SEATS.map(seat => ({ seat, weis: findWeis(s.hands[seat]) })) : [],
       };
     }
 

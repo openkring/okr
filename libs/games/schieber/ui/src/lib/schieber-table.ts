@@ -20,6 +20,9 @@ import { SchieberCard } from './schieber-card';
           @if (starter() === seat) {
             <div class="st-starter">{{ starterLabel() }}</div>
           }
+          @if (notes()[seat]; as note) {
+            <div class="st-note">{{ note }}</div>
+          }
         </div>
       }
       <div class="st-felt" [class.st-old]="showsLast()">
@@ -37,6 +40,7 @@ import { SchieberCard } from './schieber-card';
     .st { display: grid; grid-template: auto 1fr auto / auto 1fr auto; gap: 4px; align-items: center; justify-items: center; padding: 4px 0; }
     .st-seat { display: flex; flex-direction: column; align-items: center; max-width: 30vw; }
     .st-starter { font-size: 0.75rem; font-weight: 600; color: var(--ion-color-primary, #3880ff); white-space: nowrap; }
+    .st-note { font-size: 0.75rem; color: var(--ion-color-medium); text-align: center; white-space: normal; }
     .st-name { font-size: 0.9rem; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
     /* projected content (the trump picker) covers the felt while trump is chosen */
     .st-over:empty { display: none; }
@@ -73,6 +77,8 @@ export class SchieberTable {
   public readonly starter = input<Seat | null>(null);
   /** the starter pushed: the partner chose the trump */
   public readonly pushed = input(false);
+  /** per seat: a line under the name, e.g. the Weis it announced or has to show */
+  public readonly notes = input<string[]>([]);
 
   protected readonly seats: Seat[] = [0, 1, 2, 3];
   protected readonly showsLast = computed(() => this.trick().length === 0 && !!this.lastTrick());

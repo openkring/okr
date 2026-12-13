@@ -20,9 +20,12 @@
     "last_trick": "Dernier pli",
     "computer": "C{n}",
     "you": "Toi",
-    "weis_seat": "{name} annonce {points}",
     "starts": "commence",
-    "pushed": "chibré"
+    "pushed": "chibré",
+    "weis_announced": "annonce {points}",
+    "weis_sequence": "Suite de {n} {suit} ({points})",
+    "weis_four": "Carré ({points})",
+    "partner_pushed": "{name} a chibré – choisis l’atout"
   },
   "trump": {
     "eicheln": "Glands",
@@ -76,5 +79,18 @@
   "deck": {
     "de": "Allemandes",
     "fr": "Françaises"
+  },
+  "settings": {
+    "title": "Réglages",
+    "cards": "Cartes",
+    "multipliers": "Décompte",
+    "mult_classic": "Grelots/Écus ×2, Obenabe/Undenufe ×3",
+    "mult_single": "Tous les atouts ×1",
+    "target": "Objectif",
+    "target_helper": "En général 1000 points quand tout compte simple, sinon 2500. Décompte, objectif et annonces valent dès la prochaine partie.",
+    "weis": "Compter les annonces et le Stöck",
+    "save": "Enregistrer",
+    "error_target": "L’objectif est entre 100 et 10000 points.",
+    "error_choice": "Choisis une entrée de la liste."
   }
 }

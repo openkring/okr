@@ -8,3 +8,5 @@ export * from './lib/schieber-i18n';
 export * from './lib/schieber.storage';
 export * from './lib/schieber.live';
 export * from './lib/schieber.deck';
+export * from './lib/schieber.settings';
+export * from './lib/schieber-settings.validations';

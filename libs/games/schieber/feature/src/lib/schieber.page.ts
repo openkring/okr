@@ -1,10 +1,12 @@
 import { Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { IonButton, IonCard, IonCardContent, IonContent, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
+import { IonButton, IonCard, IonCardContent, IonContent, IonNote, ModalController } from '@ionic/angular';
 
-import { SchieberHand, SchieberTable, SchieberTrumpPicker } from '@okr/games-schieber-ui';
-import { CARD_DECKS, CardDeck, isCardDeck, Side, sideOf, TrumpMode, trumpI18nKey, weisTotal } from '@okr/games-schieber-util';
+import { SchieberHand, SchieberSettingsModal, SchieberTable, SchieberTrumpPicker } from '@okr/games-schieber-ui';
+import {
+  deckOf, rulesOf, rulesOfSettings, SchieberSettings, Side, sideOf, toSettings, TrumpMode, trumpI18nKey, Weis, weisTotal,
+} from '@okr/games-schieber-util';
 import { Header } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 
@@ -18,9 +20,10 @@ import { SchieberStore } from './schieber.store';
   selector: 'okr-schieber-page',
   standalone: true,
   providers: [SchieberStore],
-  imports: [Header, IonContent, IonCard, IonCardContent, IonButton, IonNote, IonSegment, IonSegmentButton, IonLabel, SchieberTable, SchieberHand, SchieberTrumpPicker],
+  imports: [Header, IonContent, IonCard, IonCardContent, IonButton, IonNote, SchieberTable, SchieberHand, SchieberTrumpPicker],
   template: `
-    <okr-header [i18n]="{ title: store.i18n.title() }" />
+    <okr-header [i18n]="{ title: store.i18n.title() }" actionIcon="settings" [actionTitle]="store.i18n.settings_title()"
+      (actionClicked)="openSettings()" />
     <ion-content>
       @if (store.liveNote(); as n) {
         <ion-note color="warning" class="sb-note sb-center" (click)="store.dismissNote()">{{ liveNoteText() }}</ion-note>
@@ -73,9 +76,9 @@ import { SchieberStore } from './schieber.store';
 
             <okr-schieber-table [trick]="g.trick" [lastTrick]="g.lastTrick" [names]="names()"
               [turn]="g.phase === 'play' || g.phase === 'trump' ? g.turn : null" [trump]="g.trump" [i18n]="store.i18n" [deck]="store.deck()"
-              [starter]="g.phase === 'gameDone' ? null : g.announcer" [pushed]="g.pushed">
+              [starter]="g.phase === 'gameDone' ? null : g.announcer" [pushed]="g.pushed" [notes]="seatNotes()">
               @if (store.myChoice()) {
-                <okr-schieber-trump-picker [canPush]="store.canPush()" [i18n]="store.i18n" [deck]="store.deck()"
+                <okr-schieber-trump-picker [canPush]="store.canPush()" [i18n]="store.i18n" [deck]="store.deck()" [multipliers]="rules().multipliers"
                   (choose)="store.chooseTrump($event)" (push)="store.push()" />
               }
             </okr-schieber-table>
@@ -136,14 +139,7 @@ import { SchieberStore } from './schieber.store';
               @if (g.phase !== 'gameDone') {
                 <ion-button fill="clear" size="small" class="sb-restart" (click)="store.restart()">{{ store.i18n.new_game() }}</ion-button>
               }
-              <ion-button fill="clear" size="small" class="sb-restart" (click)="store.invite()">{{ store.i18n.with_partner() }}</ion-button>
             }
-
-            <ion-segment class="sb-deck" [value]="store.deck()" (ionChange)="setDeck($event.detail.value)">
-              @for (d of decks; track d) {
-                <ion-segment-button [value]="d"><ion-label>{{ deckName(d) }}</ion-label></ion-segment-button>
-              }
-            </ion-segment>
           </ion-card-content>
         </ion-card>
       }
@@ -152,7 +148,6 @@ import { SchieberStore } from './schieber.store';
   styles: [`
     .sb-card { max-width: 1100px; margin: 4px auto; }
     .sb-card ion-card-content { padding: 6px; }
-    .sb-deck { max-width: 420px; margin: 8px auto 0; }
     .sb-note { display: block; margin-bottom: 6px; }
     .sb-center { max-width: 640px; margin: 0 auto 8px; text-align: center; cursor: pointer; }
     .sb-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
@@ -175,6 +170,7 @@ export class SchieberPage {
   protected readonly store = inject(SchieberStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly modalController = inject(ModalController);
   private readonly tableParam = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
 
   constructor() {
@@ -210,12 +206,21 @@ export class SchieberPage {
     return n ? fill(this.store.i18n[n.key](), { name: n.name }) : '';
   });
 
-  protected readonly decks = CARD_DECKS;
-  protected deckName(d: CardDeck): string {
-    return d === 'fr' ? this.store.i18n.deck_fr() : this.store.i18n.deck_de();
-  }
-  protected setDeck(value: unknown): void {
-    if (isCardDeck(value)) this.store.setDeck(value);
+  /** the rules of the running Partie (a stored legacy game has its own) */
+  protected readonly rules = computed(() => { const g = this.store.game(); return g ? rulesOf(g) : this.store.rules(); });
+
+  /** Opens the settings; «Mit Partner spielen» there starts the invitation. */
+  protected async openSettings(): Promise<void> {
+    const modal = await this.modalController.create({
+      component: SchieberSettingsModal,
+      componentProps: { i18n: this.store.i18n, settings: toSettings(this.store.rules(), this.store.deck()), canInvite: !this.store.live() },
+    });
+    await modal.present();
+    const { data, role } = await modal.onWillDismiss<SchieberSettings>();
+    if (role === 'invite') { void this.store.invite(); return; }
+    if (role !== 'confirm' || !data) return;
+    this.store.setDeck(deckOf(data));
+    this.store.setRules(rulesOfSettings(data));
   }
 
   protected teamName(side: Side): string {
@@ -227,13 +232,41 @@ export class SchieberPage {
     const i = this.store.i18n;
     if (!g) return '';
     if (g.phase === 'trump') {
-      if (this.store.myChoice()) return i.choose_trump();
+      if (this.store.myChoice()) return g.pushed ? fill(i.partner_pushed(), { name: this.names()[2] }) : i.choose_trump();
       if (g.pushed && g.announcer === 0) return i.partner_chooses();
       return fill(i.turn_of(), { name: this.names()[g.turn] });
     }
     if (g.phase === 'play') return g.turn === 0 ? i.your_turn() : fill(i.turn_of(), { name: this.names()[g.turn] });
     return '';
   });
+
+  /**
+   * The Weis under each player: announced with its first card («weist 50»); once the first trick is
+   * complete only the side with the highest Weis keeps it, and shows what it is («Dreiblatt Rosen 20»).
+   */
+  protected readonly seatNotes = computed(() => {
+    const g = this.store.game();
+    const notes = ['', '', '', ''];
+    if (!g || (g.phase !== 'play' && g.phase !== 'handDone')) return notes;
+    const i = this.store.i18n;
+    for (const d of g.declared) {
+      const points = weisTotal(d.weis);
+      if (!points) continue;
+      if (g.played.length < 4) {
+        if (g.played.some(p => p.seat === d.seat)) notes[d.seat] = fill(i.weis_announced(), { points });
+      } else if (g.weisSide === sideOf(d.seat)) {
+        notes[d.seat] = d.weis.map(w => this.weisName(w)).join(' · ');
+      }
+    }
+    return notes;
+  });
+
+  private weisName(w: Weis): string {
+    const i = this.store.i18n;
+    if (w.kind === 'four') return fill(i.weis_four(), { points: w.points });
+    const suit = w.suit ? i[trumpI18nKey(w.suit, this.store.deck())]() : '';
+    return fill(i.weis_sequence(), { n: w.length, suit, points: w.points });
+  }
 
   /**
    * Weis and Stöck of the running hand. During the first trick each seat's Weis shows with its
@@ -244,12 +277,7 @@ export class SchieberPage {
     if (!g || g.phase !== 'play') return '';
     const i = this.store.i18n;
     const parts: string[] = [];
-    if (g.played.length < 4) {
-      for (const { seat } of g.played) {
-        const points = weisTotal(g.declared.find(d => d.seat === seat)?.weis ?? []);
-        if (points) parts.push(fill(i.weis_seat(), { name: this.names()[seat], points }));
-      }
-    } else if (g.weisSide) {
+    if (g.played.length >= 4 && g.weisSide) {
       const side = g.weisSide;
       const points = g.declared.filter(d => sideOf(d.seat) === side).reduce((s, d) => s + weisTotal(d.weis), 0);
       parts.push(fill(i.weis(), { points, team: this.teamName(side) }));

@@ -18,7 +18,10 @@ export const SCHIEBER_I18N_KEYS = {
   last_trick:       PFX + 'play.last_trick',
   computer:         PFX + 'play.computer',
   you:              PFX + 'play.you',
-  weis_seat:        PFX + 'play.weis_seat',
+  weis_announced:   PFX + 'play.weis_announced',
+  weis_sequence:    PFX + 'play.weis_sequence',
+  weis_four:        PFX + 'play.weis_four',
+  partner_pushed:   PFX + 'play.partner_pushed',
   starts:           PFX + 'play.starts',
   pushed:           PFX + 'play.pushed',
 
@@ -34,6 +37,16 @@ export const SCHIEBER_I18N_KEYS = {
   trump_fr_schilten: PFX + 'trump_fr.schilten',
   deck_de:          PFX + 'deck.de',
   deck_fr:          PFX + 'deck.fr',
+
+  settings_title:   PFX + 'settings.title',
+  settings_cards:   PFX + 'settings.cards',
+  settings_multipliers: PFX + 'settings.multipliers',
+  mult_classic:     PFX + 'settings.mult_classic',
+  mult_single:      PFX + 'settings.mult_single',
+  settings_target:  PFX + 'settings.target',
+  settings_target_helper: PFX + 'settings.target_helper',
+  settings_weis:    PFX + 'settings.weis',
+  save:             PFX + 'settings.save',
 
   team_us:          PFX + 'score.team_us',
   team_them:        PFX + 'score.team_them',

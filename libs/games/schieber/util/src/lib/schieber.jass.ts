@@ -11,13 +11,15 @@ export interface SchieberHandResult {
   weis: Record<Side, number>;
   stoeckSide?: Side;
   matchSide?: Side;
+  /** the multiplier the hand counted with; a hand stored before the setting existed counts as its trump says */
+  multiplier?: number;
 }
 
 export function toJassHand(r: SchieberHandResult): JassHand {
   return {
     trumpMakerIdx: r.trumpMaker,
     trump: '',
-    multiplier: TRUMP_MULTIPLIER[r.trump],
+    multiplier: r.multiplier ?? TRUMP_MULTIPLIER[r.trump],
     cardPoints: { ...r.cardPoints },
     weis: { ...r.weis },
     stoeckSideId: r.stoeckSide,
@@ -25,8 +27,8 @@ export function toJassHand(r: SchieberHandResult): JassHand {
   };
 }
 
-export function toJassGame(id: string, players: JassPlayer[], hands: SchieberHandResult[], startedAt: string, finishedAt?: string): JassGame {
-  const game = createGame('schieber', players, DEFAULT_JASS_CONFIG, { id, now: startedAt });
+export function toJassGame(id: string, players: JassPlayer[], hands: SchieberHandResult[], startedAt: string, finishedAt?: string, target = DEFAULT_JASS_CONFIG.schieberTarget): JassGame {
+  const game = createGame('schieber', players, { ...DEFAULT_JASS_CONFIG, schieberTarget: target }, { id, now: startedAt });
   return { ...game, hands: hands.map(toJassHand), finishedAt };
 }
 
@@ -34,7 +36,7 @@ export function toJassGame(id: string, players: JassPlayer[], hands: SchieberHan
  * The winning side once a side has reached the target, decided by Jasstafel's own race rule
  * (within the deciding hand: Stöck, then Weis, then cards), so the game and its history entry agree.
  */
-export function gameWinner(hands: SchieberHandResult[]): Side | null {
-  const w = winner(toJassGame('', [], hands, ''));
+export function gameWinner(hands: SchieberHandResult[], target = DEFAULT_JASS_CONFIG.schieberTarget): Side | null {
+  const w = winner(toJassGame('', [], hands, '', undefined, target));
   return w === 'a' || w === 'b' ? w : null;
 }

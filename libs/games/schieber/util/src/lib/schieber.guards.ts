@@ -1,4 +1,5 @@
 import { RANKS, SUITS, TRUMP_MODES } from './schieber.cards';
+import { isSchieberRules } from './schieber.settings';
 
 /* Shape checks shared by the stored game and the public table state. Internal: not exported from the lib. */
 
@@ -34,5 +35,6 @@ export function hasSharedFields(s: Record<string, unknown>): boolean {
     && (s['stoeckSide'] === null || isSide(s['stoeckSide']))
     && Array.isArray(s['results']) && s['results'].every(r => isObj(r) && isSideNums(r['cardPoints']) && isSideNums(r['weis']) && (TRUMP_MODES as readonly unknown[]).includes(r['trump']))
     && (s['winner'] === null || isSide(s['winner']))
-    && typeof s['startedAt'] === 'string';
+    && typeof s['startedAt'] === 'string'
+    && (s['rules'] === undefined || isSchieberRules(s['rules']));
 }
