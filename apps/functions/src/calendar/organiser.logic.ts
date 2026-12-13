@@ -2,7 +2,7 @@
  * Spec 1.226 — the pure part of the organiser message (`notifyCaleventOrganiser`) and the organiser
  * reminder (`runCaleventOrganiserReminders`). No Firestore here, so all of it is unit-tested.
  */
-import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
+import { addDuration, convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 
 /** Same cap as ORGANISER_MESSAGE_MAX in @okr/calendar-calevent-util. */
 export const ORGANISER_MESSAGE_MAX = 2000;
@@ -39,13 +39,26 @@ export function messageableRecipients(events: Doc[], personKeys: string[]): stri
   return personKeys.filter((k) => organisers.has(k));
 }
 
-/** Due today: not archived, not cancelled, not sent yet, someone to remind. The date match is the query's. */
-export function isReminderDue(ev: Doc | undefined): boolean {
+/**
+ * Due today: not archived, not cancelled, not sent yet, someone to remind — and the stored date really is
+ * `startDate − organiserReminderDays` (1–30). The fields are client-written: a hand-set reminder date that
+ * does not follow from the event is not trusted (it would turn the job into a free «send today» button).
+ */
+export function isReminderDue(ev: Doc | undefined, today: string): boolean {
   if (!ev || ev['isArchived'] === true || ev['state'] === 'cancelled') return false;
   if (typeof ev['organiserReminderSentAt'] === 'string' && ev['organiserReminderSentAt'] !== '') return false;
-  if (!(typeof ev['organiserReminderDays'] === 'number' && ev['organiserReminderDays'] > 0)) return false;
+  const days = ev['organiserReminderDays'];
+  if (!(typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= 30)) return false;
+  const startDate = typeof ev['startDate'] === 'string' ? ev['startDate'] : '';
+  if (!/^\d{8}$/.test(startDate) || ev['organiserReminderDate'] !== today) return false;
+  if (addDuration(startDate, { days: -days }) !== today) return false;
   if (typeof ev['columnLabel'] === 'string' && ev['columnLabel'] !== '') return false; // poll column header, not a date
   return organiserKeysOf(ev).length > 0;
+}
+
+/** The sender is always named: the text is free, so the recipient must see who wrote it. */
+export function messageWithSender(senderName: string, message: string): string {
+  return `Nachricht von ${senderName || 'einem Mitglied'}:\n\n${message}`;
 }
 
 export function reminderText(eventName: string, startDate: string): string {

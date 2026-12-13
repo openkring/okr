@@ -13,7 +13,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
-import { CalEventCollection, type UserModel } from '@okr/shared-models';
+import { CalEventCollection, PersonCollection, type UserModel } from '@okr/shared-models';
 import { getEventLocationName, hasRole, zurichStoreDate, zurichStoreDateTime } from '@okr/shared-util-core';
 import { mayChangeCalevent } from '@okr/calendar-calevent-util';
 
@@ -22,7 +22,7 @@ import { brandOf, eventUrl, notifyPersons, tenantLinks } from './deliver';
 import { isCalendarGroupAdmin, isCourseTrainer } from './invite-guest';
 import { eventWhen, organiserEmail } from './mail';
 import { caleventDeepLink } from './recipients';
-import { isReminderDue, messageableRecipients, organiserKeysOf, reminderText, validateOrganiserMessageInput } from './organiser.logic';
+import { isReminderDue, messageableRecipients, messageWithSender, organiserKeysOf, reminderText, validateOrganiserMessageInput } from './organiser.logic';
 
 const CF_NAME = 'notifyCaleventOrganiser';
 const RATE_LIMIT_MAX = 100;
@@ -70,6 +70,11 @@ export const notifyCaleventOrganiser = onCall(
     const recipients = messageableRecipients(events, input.personKeys);
     if (recipients.length === 0) return { ok: true, reached: 0 };
 
+    // who wrote it comes from the server, never from the client: a member cannot send an unsigned tenant mail
+    const sender = personKey ? (await db.collection(PersonCollection).doc(personKey).get()).data() : undefined;
+    const senderName = [sender?.['firstName'], sender?.['lastName']].filter(Boolean).join(' ');
+    const text = messageWithSender(senderName, input.message);
+
     events.sort((a, b) => String(a['startDate'] ?? '').localeCompare(String(b['startDate'] ?? '')));
     const first = events[0];
     const links = await tenantLinks(tenantId);
@@ -79,7 +84,7 @@ export const notifyCaleventOrganiser = onCall(
       when: eventWhen(first['startDate'], first['fullDay'] ? '' : first['startTime']),
       location: getEventLocationName(first['locations']),
       subject: `Du bist neu zuständig: ${first['name'] ?? ''}`,
-      message: input.message,
+      message: text,
       eventUrl: links.appUrl ? eventUrl(links, first['okey']) : '',
     });
     const { pushed, mailed } = await notifyPersons({
@@ -87,7 +92,7 @@ export const notifyCaleventOrganiser = onCall(
       tenantId,
       ruleKey: `calevent:${first['okey']}`,
       context: CF_NAME,
-      push: { type: 'calevent', tenantId, title: first['name'] ?? '', body: input.message.slice(0, 180), url: caleventDeepLink(first['okey']), channelId: `calevent.${first['okey']}.organiser` },
+      push: { type: 'calevent', tenantId, title: first['name'] ?? '', body: text.slice(0, 180), url: caleventDeepLink(first['okey']), channelId: `calevent.${first['okey']}.organiser` },
       email: () => mail,
     });
     logger.info(CF_NAME, { tenant: tenantId, events: events.length, recipients: recipients.length });
@@ -104,7 +109,7 @@ export async function runCaleventOrganiserReminders(now: Date = new Date()): Pro
   let sent = 0;
   for (const doc of snap.docs) {
     const ev = doc.data();
-    if (!isReminderDue(ev)) continue;
+    if (!isReminderDue(ev, today)) continue;
     due += 1;
     const tenantId = ((ev['tenants'] ?? []) as string[])[0] ?? '';
     if (!tenantId) continue;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isReminderDue, messageableRecipients, reminderText, validateOrganiserMessageInput, ORGANISER_MESSAGE_MAX } from './organiser.logic';
+import { isReminderDue, messageableRecipients, messageWithSender, reminderText, validateOrganiserMessageInput, ORGANISER_MESSAGE_MAX } from './organiser.logic';
 
 describe('validateOrganiserMessageInput', () => {
   it('accepts and normalises a valid request', () => {
@@ -28,26 +28,40 @@ describe('messageableRecipients', () => {
 });
 
 describe('isReminderDue', () => {
-  const ev = { organiserReminderDays: 3, organiserReminderSentAt: '', responsiblePersons: [{ key: 'a' }], state: 'definitive' };
-  it('is due for an armed, unsent reminder with an organiser', () => expect(isReminderDue(ev)).toBe(true));
-  it('is not due once sent', () => expect(isReminderDue({ ...ev, organiserReminderSentAt: '20261213 07:00' })).toBe(false));
+  const today = '20261217';
+  const ev = { startDate: '20261220', organiserReminderDays: 3, organiserReminderDate: today, organiserReminderSentAt: '', responsiblePersons: [{ key: 'a' }], state: 'definitive' };
+  it('is due for an armed, unsent reminder with an organiser', () => expect(isReminderDue(ev, today)).toBe(true));
+  it('distrusts a reminder date that does not follow from startDate and days', () => {
+    expect(isReminderDue({ ...ev, startDate: '20270601' }, today)).toBe(false);
+    expect(isReminderDue({ ...ev, organiserReminderDays: 31, startDate: '20270117' }, today)).toBe(false);
+    expect(isReminderDue({ ...ev, organiserReminderDays: 2.5 }, today)).toBe(false);
+    expect(isReminderDue(ev, '20261218')).toBe(false);
+  });
+  it('is not due once sent', () => expect(isReminderDue({ ...ev, organiserReminderSentAt: '20261213 07:00' }, today)).toBe(false));
   it('is not due when archived, cancelled, switched off, a poll column or without organiser', () => {
-    expect(isReminderDue({ ...ev, isArchived: true })).toBe(false);
-    expect(isReminderDue({ ...ev, state: 'cancelled' })).toBe(false);
-    expect(isReminderDue({ ...ev, organiserReminderDays: 0 })).toBe(false);
-    expect(isReminderDue({ ...ev, columnLabel: 'Sa' })).toBe(false);
-    expect(isReminderDue({ ...ev, responsiblePersons: [] })).toBe(false);
-    expect(isReminderDue(undefined)).toBe(false);
+    expect(isReminderDue({ ...ev, isArchived: true }, today)).toBe(false);
+    expect(isReminderDue({ ...ev, state: 'cancelled' }, today)).toBe(false);
+    expect(isReminderDue({ ...ev, organiserReminderDays: 0 }, today)).toBe(false);
+    expect(isReminderDue({ ...ev, columnLabel: 'Sa' }, today)).toBe(false);
+    expect(isReminderDue({ ...ev, responsiblePersons: [] }, today)).toBe(false);
+    expect(isReminderDue(undefined, today)).toBe(false);
   });
   it('treats a legacy event without the sent marker as unsent', () => {
     const legacy: Record<string, unknown> = { ...ev };
     delete legacy['organiserReminderSentAt'];
-    expect(isReminderDue(legacy)).toBe(true);
+    expect(isReminderDue(legacy, today)).toBe(true);
   });
 });
 
 describe('reminderText', () => {
   it('names the date and the event', () => {
     expect(reminderText('Clubhausdienst', '20261220')).toBe('Erinnerung: du bist am 20.12.2026 für «Clubhausdienst» zuständig.');
+  });
+});
+
+describe('messageWithSender', () => {
+  it('names the sender above the text', () => {
+    expect(messageWithSender('Anna Muster', 'Hallo')).toBe('Nachricht von Anna Muster:\n\nHallo');
+    expect(messageWithSender('', 'Hallo')).toBe('Nachricht von einem Mitglied:\n\nHallo');
   });
 });
