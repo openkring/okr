@@ -32,6 +32,7 @@ import {
   computerTrump,
   createSchieber,
   currentHandResult,
+  schieberHandScores,
   guestAction,
   guestState,
   handTtlDue,
@@ -199,13 +200,16 @@ export const SchieberStore = signalStore(
       aborted: computed(() => isGuest() && store.live()?.status === 'aborted'),
       totals: computed(() => { const g = store.game(); return g ? schieberTotals(g) : { a: 0, b: 0 }; }),
       running: computed(() => { const g = store.game(); return g ? currentHandResult(g) : null; }),
+      /** the completed hands of the running Partie, each with its trump, trump side and (multiplied) points */
+      handScores: computed(() => { const g = store.game(); return g ? schieberHandScores(g) : []; }),
+    };
+  }),
+  withComputed(store => {
+    return {
       /** points (multiplied) of the last completed hand, per side */
       lastHand: computed(() => {
-        const g = store.game();
-        if (!g || !g.results.length) return null;
-        const after = schieberTotals(g);
-        const before = schieberTotals({ ...g, results: g.results.slice(0, -1) });
-        return { a: after.a - before.a, b: after.b - before.b, match: g.results[g.results.length - 1].matchSide ?? null };
+        const h = store.handScores().at(-1);
+        return h ? { ...h.points, match: h.matchSide } : null;
       }),
     };
   }),

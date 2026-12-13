@@ -100,6 +100,25 @@ export function schieberTotals(s: SchieberState): Record<Side, number> {
   return { a: t['a'] ?? 0, b: t['b'] ?? 0 };
 }
 
+/** One completed hand as shown on the score sheet: its trump, the side that made it, and the points (multiplied). */
+export interface SchieberHandScore {
+  trump: TrumpMode;
+  trumpSide: Side;
+  points: Record<Side, number>;
+  matchSide: Side | null;
+}
+
+/** The completed hands of the running Partie, in order, each with its own (multiplied) points. */
+export function schieberHandScores(s: SchieberState): SchieberHandScore[] {
+  let before = { a: 0, b: 0 };
+  return s.results.map((r, i) => {
+    const after = schieberTotals({ ...s, results: s.results.slice(0, i + 1) });
+    const points = { a: after.a - before.a, b: after.b - before.b };
+    before = after;
+    return { trump: r.trump, trumpSide: sideOf(r.trumpMaker), points, matchSide: r.matchSide ?? null };
+  });
+}
+
 function playCard(s: SchieberState, seat: Seat, card: Card): SchieberState {
   const trump = s.trump as TrumpMode;
   const hand = s.hands[seat];

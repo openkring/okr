@@ -9,7 +9,6 @@ export const SCHIEBER_I18N_KEYS = {
   new_game_confirm: PFX + 'action.new_game_confirm',
   next_hand:        PFX + 'action.next_hand',
   push:             PFX + 'action.push',
-  view_jasstafel:   PFX + 'action.view_jasstafel',
 
   your_turn:        PFX + 'play.your_turn',
   turn_of:          PFX + 'play.turn_of',
@@ -42,6 +41,8 @@ export const SCHIEBER_I18N_KEYS = {
   match:            PFX + 'score.match',
   hand_done:        PFX + 'score.hand_done',
   game_done:        PFX + 'score.game_done',
+  hand_no:          PFX + 'score.hand_no',
+  total:            PFX + 'score.total',
   won:              PFX + 'score.won',
   lost:             PFX + 'score.lost',
   saved:            PFX + 'score.saved',

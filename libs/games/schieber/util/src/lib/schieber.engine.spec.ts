@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Seat, TRUMP_MODES, nextSeat, partnerOf } from './schieber.cards';
-import { SchieberRuleError, SchieberState, apply, createSchieber, schieberTotals } from './schieber.engine';
+import { SchieberRuleError, SchieberState, apply, createSchieber, schieberHandScores, schieberTotals } from './schieber.engine';
 import { legalCards } from './schieber.rules';
 
 /** Plays the current hand with the first legal card everywhere until the hand (or game) ends. */
@@ -141,5 +141,27 @@ describe('whole games', () => {
       const t = schieberTotals(s);
       expect(Math.max(t.a, t.b)).toBeGreaterThanOrEqual(1000);
     }
+  });
+});
+
+describe('schieberHandScores', () => {
+  it('lists every completed hand with its trump, trump side and points summing to the totals', () => {
+    let s = createSchieber(11);
+    const made: { trump: string; side: 'a' | 'b' }[] = [];
+    for (let i = 0; i < 3; i++) {
+      if (s.phase === 'handDone') s = apply(s, { type: 'nextHand' });
+      const trump = TRUMP_MODES[i];
+      made.push({ trump, side: s.announcer % 2 === 0 ? 'a' : 'b' });
+      s = playOut(choose(s, trump));
+    }
+    const scores = schieberHandScores(s);
+    expect(scores.map(h => ({ trump: h.trump, side: h.trumpSide }))).toEqual(made);
+    const t = schieberTotals(s);
+    expect(scores.reduce((sum, h) => sum + h.points.a, 0)).toBe(t.a);
+    expect(scores.reduce((sum, h) => sum + h.points.b, 0)).toBe(t.b);
+  });
+
+  it('is empty before the first hand is done', () => {
+    expect(schieberHandScores(createSchieber(3))).toEqual([]);
   });
 });

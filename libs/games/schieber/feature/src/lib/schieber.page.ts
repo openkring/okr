@@ -4,9 +4,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { IonButton, IonCard, IonCardContent, IonContent, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { SchieberHand, SchieberTable, SchieberTrumpPicker } from '@okr/games-schieber-ui';
-import { CARD_DECKS, CardDeck, isCardDeck, Side, sideOf, weisTotal } from '@okr/games-schieber-util';
+import { CARD_DECKS, CardDeck, isCardDeck, Side, sideOf, TrumpMode, trumpI18nKey, weisTotal } from '@okr/games-schieber-util';
 import { Header } from '@okr/shared-ui';
-import { AppNavigationService } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 
 import { SchieberStore } from './schieber.store';
@@ -58,13 +57,19 @@ import { SchieberStore } from './schieber.store';
             }
 
             <div class="sb-score">
-              <div class="sb-team"><span>{{ store.i18n.team_us() }}</span><strong>{{ store.totals().a }}</strong></div>
+              <div class="sb-team">
+                <span>{{ store.i18n.team_us() }}</span><strong>{{ store.totals().a }}</strong>
+                <span class="sb-trump">{{ trumpSide() === 'a' ? trumpLabel() : '' }}</span>
+              </div>
               <div class="sb-hand">
                 @if (g.phase === 'play') {
                   {{ store.i18n.this_hand() }}: {{ g.cardPoints.a }} · {{ g.cardPoints.b }}
                 }
               </div>
-              <div class="sb-team"><span>{{ store.i18n.team_them() }}</span><strong>{{ store.totals().b }}</strong></div>
+              <div class="sb-team">
+                <span>{{ store.i18n.team_them() }}</span><strong>{{ store.totals().b }}</strong>
+                <span class="sb-trump">{{ trumpSide() === 'b' ? trumpLabel() : '' }}</span>
+              </div>
             </div>
 
             <div class="sb-status" role="status" aria-live="polite">{{ status() }}</div>
@@ -96,6 +101,24 @@ import { SchieberStore } from './schieber.store';
               <div class="sb-done">
                 <strong>{{ g.winner === 'a' ? store.i18n.won() : store.i18n.lost() }}</strong>
                 <div>{{ gameDoneText() }}</div>
+                <table class="sb-sheet">
+                  <thead>
+                    <tr><th>{{ store.i18n.hand_no() }}</th><th>{{ store.i18n.trump() }}</th><th>{{ store.i18n.team_us() }}</th><th>{{ store.i18n.team_them() }}</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (h of store.handScores(); track $index) {
+                      <tr>
+                        <td>{{ $index + 1 }}</td>
+                        <td>{{ trumpName(h.trump) }} · {{ teamName(h.trumpSide) }}</td>
+                        <td>{{ h.points.a }}@if (h.matchSide === 'a') { <small>{{ store.i18n.match() }}</small> }</td>
+                        <td>{{ h.points.b }}@if (h.matchSide === 'b') { <small>{{ store.i18n.match() }}</small> }</td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr><th colspan="2">{{ store.i18n.total() }}</th><th>{{ store.totals().a }}</th><th>{{ store.totals().b }}</th></tr>
+                  </tfoot>
+                </table>
                 @if (store.savedAt()) {
                   <ion-note>{{ store.i18n.saved() }}</ion-note>
                 }
@@ -104,7 +127,6 @@ import { SchieberStore } from './schieber.store';
                 } @else {
                   <ion-button expand="block" (click)="store.newGame()">{{ store.i18n.new_game() }}</ion-button>
                 }
-                <ion-button expand="block" fill="outline" (click)="openJasstafel()">{{ store.i18n.view_jasstafel() }}</ion-button>
               </div>
             }
 
@@ -141,6 +163,13 @@ import { SchieberStore } from './schieber.store';
     .sb-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
     .sb-team { display: flex; flex-direction: column; align-items: center; }
     .sb-team strong { font-size: 1.4rem; }
+    .sb-trump { font-size: 0.75rem; font-weight: 600; color: var(--ion-color-primary); min-height: 1.2em; }
+    .sb-sheet { margin: 6px auto; border-collapse: collapse; font-size: 0.85rem; }
+    .sb-sheet th, .sb-sheet td { padding: 2px 10px; text-align: right; }
+    .sb-sheet th:nth-child(2), .sb-sheet td:nth-child(2) { text-align: left; }
+    .sb-sheet thead th, .sb-sheet tfoot th { border-bottom: 1px solid var(--ion-color-step-200, #ccc); }
+    .sb-sheet tfoot th { border-top: 1px solid var(--ion-color-step-200, #ccc); border-bottom: none; }
+    .sb-sheet small { color: var(--ion-color-medium); margin-left: 4px; }
     .sb-hand { font-size: 0.8rem; color: var(--ion-color-medium); text-align: center; }
     .sb-status { text-align: center; font-weight: 600; margin-top: 6px; min-height: 1.4em; }
     .sb-info { text-align: center; font-size: 0.85rem; color: var(--ion-color-medium); }
@@ -153,7 +182,6 @@ export class SchieberPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly tableParam = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
-  private readonly appNavigationService = inject(AppNavigationService);
 
   constructor() {
     // the game belongs to the signed-in user (the route requires one); a switch of user reloads it
@@ -236,14 +264,22 @@ export class SchieberPage {
     return parts.join(' · ');
   });
 
+  /** the last hand of the Partie: the running total is already in the score strip */
   protected readonly gameDoneText = computed(() => {
-    const t = this.store.totals();
-    return fill(this.store.i18n.game_done(), { a: t.a, b: t.b });
+    const h = this.store.lastHand();
+    return fill(this.store.i18n.game_done(), { a: h?.a ?? 0, b: h?.b ?? 0 });
   });
 
-  protected openJasstafel(): void {
-    this.appNavigationService.resetLinkHistory(this.router.url);
-    this.appNavigationService.pushLink('/jasstafel');
-    void this.router.navigateByUrl('/jasstafel');
+  /** the side that made trump in the current hand (also while its result shows) */
+  protected readonly trumpSide = computed((): Side | null => {
+    const g = this.store.game();
+    return g && g.trumpMaker !== null && g.phase !== 'gameDone' ? sideOf(g.trumpMaker) : null;
+  });
+  protected readonly trumpLabel = computed(() => {
+    const t = this.store.game()?.trump;
+    return t ? this.trumpName(t) : '';
+  });
+  protected trumpName(t: TrumpMode): string {
+    return this.store.i18n[trumpI18nKey(t, this.store.deck())]();
   }
 }
