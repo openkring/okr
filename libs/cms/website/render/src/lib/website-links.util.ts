@@ -72,8 +72,11 @@ const KINDS = ['impressum', 'privacy', 'terms'] as const;
 const ANCHOR = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi;
 const HREF = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
 
+/** Same site: case-insensitive host, with the apex and its `www.` twin counted as one (as the link check does). */
+const bareHost = (h: string): string => h.toLowerCase().replace(/^www\./, '');
+
 export function findReviewPages(html: string, pageUrl: string): Record<ReviewPageKind, string | null> {
-  const host = new URL(pageUrl).host;
+  const host = bareHost(new URL(pageUrl).host);
   const anchors: { url: URL; text: string }[] = [];
   for (const match of html.matchAll(ANCHOR)) {
     const href = HREF.exec(match[1]);
@@ -81,7 +84,7 @@ export function findReviewPages(html: string, pageUrl: string): Record<ReviewPag
     const resolved = resolveUrl(href[1] ?? href[2] ?? href[3] ?? '', pageUrl);
     if (resolved === null) continue;
     const url = new URL(resolved);
-    if (url.host !== host) continue;
+    if (bareHost(url.host) !== host) continue;
     anchors.push({ url, text: decodeEntities(match[2].replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim() });
   }
 

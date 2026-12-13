@@ -38,6 +38,12 @@ describe('extractLinks', () => {
 });
 
 describe('findReviewPages', () => {
+  it('counts the apex and its www twin as the same site, both ways', () => {
+    expect(findReviewPages(`<a href="https://x.ch/impressum">i</a>`, 'https://www.x.ch/').impressum).toBe('https://x.ch/impressum');
+    expect(findReviewPages(`<a href="https://www.x.ch/impressum">i</a>`, 'https://x.ch/').impressum).toBe('https://www.x.ch/impressum');
+    expect(findReviewPages(`<a href="https://other.ch/impressum">i</a>`, 'https://x.ch/').impressum).toBeNull();
+  });
+
   it('finds a language-prefixed impressum by path', () => {
     const r = findReviewPages(`<a href="/en/impressum">Legal</a>`, PAGE);
     expect(r.impressum).toBe('https://example.org/en/impressum');

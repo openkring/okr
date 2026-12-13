@@ -19,6 +19,11 @@ describe('reviewRowsToCsv', () => {
     expect(csv.split('\r\n')[1].startsWith('"scs";"SCS";"scs";"https://seeclub.org";')).toBe(true);
   });
 
+  it('writes a dash for the probe columns of an archived row', () => {
+    const cells = reviewRowsToCsv([row({ isArchived: true, pages: { impressum: null, privacy: null, terms: null, styleguide: null } })], headers).split('\r\n')[1].split(';');
+    expect(cells.slice(8, 12)).toEqual(['"–"', '"–"', '"–"', '"–"']);
+  });
+
   it('quotes ; and doubles "', () => {
     const csv = reviewRowsToCsv([row({ name: 'A;B "C"' })], headers);
     expect(csv).toContain('"A;B ""C"""');

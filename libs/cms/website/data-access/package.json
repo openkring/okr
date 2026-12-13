@@ -12,6 +12,7 @@
     "@okr/shared-util-core": "*",
     "@okr/shared-util-angular": "*",
     "@okr/shared-data-access": "*",
-    "@okr/shared-i18n": "*"
+    "@okr/shared-i18n": "*",
+    "@okr/cms-website-render": "*"
   }
 }

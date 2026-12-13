@@ -20,14 +20,15 @@ function field(value: string): string {
 export function reviewRowsToCsv(rows: WebsiteReviewRow[], headers: Record<string, string>): string {
   const h = (key: string): string => headers[key] ?? key;
   const bool = (v: boolean): string => (v ? h('yes') : h('no'));
-  const probe = (v: string | null | 'unknown'): string => (v === 'unknown' ? h('unknown') : v ? h('yes') : h('no'));
+  const probe = (v: string | null | 'unknown', archived = false): string => (archived ? '–' : v === 'unknown' ? h('unknown') : v ? h('yes') : h('no'));
 
   const lines = [REVIEW_CSV_COLUMNS.map((c) => field(h(c))).join(';')];
   for (const r of rows) {
     lines.push([
       r.siteId, r.name, r.tenantId, r.url ?? '', bool(r.isArchived),
       r.lastPublishedAt ?? '', r.lastPublishedBy ?? '', r.draftChangedAt ?? '',
-      probe(r.pages.impressum), probe(r.pages.privacy), (r.pages.terms === null ? '–' : probe(r.pages.terms)), probe(r.pages.styleguide),
+      probe(r.pages.impressum, r.isArchived), probe(r.pages.privacy, r.isArchived),
+      r.pages.terms === null ? '–' : probe(r.pages.terms, r.isArchived), probe(r.pages.styleguide, r.isArchived),
       bool(r.cookieBannerEnabled),
     ].map(field).join(';'));
   }

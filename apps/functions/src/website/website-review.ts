@@ -68,15 +68,17 @@ const ALL_UNKNOWN = (): Record<ReviewPageKind, PageResult> => ({ impressum: 'unk
 
 async function probeSite(deps: ReviewDeps, url: string): Promise<Record<ReviewPageKind, PageResult>> {
   let html: string;
+  let pageUrl = url;
   const host = new URL(url).host;
   try {
     const res = await guardedFetch(url, { method: 'GET', timeoutMs: deps.timeoutMs }, { sameHostAs: host, lookup: deps.lookup, fetchImpl: deps.fetch, wantBody: true });
     if (res.status !== 200 || res.body === undefined) return ALL_UNKNOWN();
     html = res.body;
+    pageUrl = res.finalUrl || url;
   } catch {
     return ALL_UNKNOWN();
   }
-  const found = findReviewPages(html, url);
+  const found = findReviewPages(html, pageUrl);
   const [impressum, privacy, terms, styleguide] = await Promise.all([
     ...PROBED_KINDS.map((kind) => probePage(deps, found[kind], host)),
     probeStyleguide(deps, url, host),

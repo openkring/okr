@@ -44,6 +44,17 @@ describe('buildReviewRows', () => {
     expect(row.pages).toEqual({ impressum: 'https://a.ch/impressum', privacy: null, terms: null, styleguide: 'https://a.ch/styleguide' });
   });
 
+  it('reads links against the final url after a redirect to www', async () => {
+    const fetch: FetchLike = async (url, init) => {
+      if (init?.method === 'GET' && url === 'https://a.ch') return { status: 301, headers: { get: (n: string) => (n.toLowerCase() === 'location' ? 'https://www.a.ch/' : null) }, text: async () => '' };
+      if (init?.method === 'GET' && url === 'https://www.a.ch/') return res(200, HOME);
+      if (url === 'https://www.a.ch/impressum') return res(200);
+      return res(404);
+    };
+    const [row] = await run([site('a', { domain: 'https://a.ch' })], fetch);
+    expect(row.pages.impressum).toBe('https://www.a.ch/impressum');
+  });
+
   it('falls back to GET when HEAD answers 405', async () => {
     const fetch: FetchLike = async (url, init) => {
       if (url === 'https://a.ch') return res(200, HOME);
