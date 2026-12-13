@@ -1,2 +1,3 @@
 export * from './lib/kringdog.cards';
 export * from './lib/kringdog.board';
+export * from './lib/kringdog.moves';
