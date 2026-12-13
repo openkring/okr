@@ -99,6 +99,8 @@ function toListId(value: string | undefined | null): ContractListId {
     <ion-content>
       @if (isLoading()) {
         <okr-spinner />
+      } @else if (store.loadFailed()) {
+        <okr-empty-list [message]="store.i18n.loadFailed()" />
       } @else if (filteredCount() === 0) {
         <okr-empty-list [message]="store.i18n.empty()" />
       } @else {

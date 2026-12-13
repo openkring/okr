@@ -28,6 +28,7 @@
   "upload": "Añadir archivo",
   "priorVersions": "Versiones anteriores",
   "empty": "Todavía no hay contratos registrados.",
+  "loadFailed": "Ahora mismo no se pueden cargar los contratos. Se volverá a intentar automáticamente.",
   "type": {
     "loan": "Préstamo",
     "mortgage": "Hipoteca",

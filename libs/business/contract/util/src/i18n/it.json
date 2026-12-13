@@ -28,6 +28,7 @@
   "upload": "Aggiungi file",
   "priorVersions": "Versioni precedenti",
   "empty": "Nessun contratto ancora registrato.",
+  "loadFailed": "Al momento non è possibile caricare i contratti. Nuovo tentativo automatico.",
   "type": {
     "loan": "Prestito",
     "mortgage": "Ipoteca",

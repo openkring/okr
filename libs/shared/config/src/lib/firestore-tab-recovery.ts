@@ -20,10 +20,21 @@ import { attestAppCheck } from './app-check';
  * reads over REST with the very same ID and App Check tokens returned 200. A hidden tab never runs
  * the wake watchdog either (it only acts when visible), so nothing ever told the primary.
  *
- * So a tab whose listener is denied asks the OTHER tabs, over a BroadcastChannel, to attest anew
- * and restart their Firestore network. In the primary that reopens the stream with fresh tokens;
- * in a secondary it is a no-op (the SDK ignores a secondary's own online state). The requesting
- * tab's slow re-attach (`DENIAL_SLOW_RETRY_MS`) then lands on the healed stream.
+ * So a tab whose listener is denied asks the OTHER tabs, over a BroadcastChannel, to restart their
+ * Firestore network. In a secondary that is a no-op (the SDK ignores a secondary's own online state).
+ * The requesting tab's slow re-attach (`DENIAL_SLOW_RETRY_MS`) then lands on the healed stream.
+ *
+ * A HIDDEN primary hands the stream over instead of reopening it (seen again 2026-12-13, bkg-app,
+ * contracts list «Noch keine Verträge erfasst» for minutes although 7.70.0 carried this recovery):
+ * a quick disable/enable reopened the stream in the hidden tab, whose throttled timers had let its
+ * tokens go stale and which may not be able to attest at all while hidden — so the reopened stream
+ * repeated the rejection. The SDK keeps a background primary as long as it renews its lease (every
+ * 4 s), so the visible tab could never take over on its own. Disabling the network makes the SDK
+ * re-check the lease at once: with another client online and in the foreground, the hidden tab gives
+ * it up. Keeping the network off for {@link PRIMARY_HANDOVER_MS} lets the visible tab claim the lease
+ * on its next refresh and open its OWN stream with its own fresh tokens; re-enabled afterwards, the
+ * hidden tab stays secondary. With no foreground client to take over, the hidden tab simply
+ * re-acquires the lease — the same outcome as the plain restart, only a few seconds later.
  *
  * Both sides are throttled: one denial incident kills ~20 listeners at once, and each of them
  * reports it.
@@ -33,6 +44,13 @@ export const STREAM_RESTART_CHANNEL = 'okr-firestore-stream-restart';
 
 /** Minimum spacing between two requests sent, and between two restarts run, per tab. */
 export const STREAM_RESTART_THROTTLE_MS = 30_000;
+
+/**
+ * How long a hidden primary keeps its network off so a visible tab can take the primary lease: one
+ * SDK lease refresh (CLIENT_METADATA_REFRESH_INTERVAL_MS = 4 s) in the visible tab, plus margin for
+ * the hidden tab's throttled timers.
+ */
+export const PRIMARY_HANDOVER_MS = 8_000;
 
 const RESTART_MESSAGE_TYPE = 'restart-streams';
 
@@ -105,7 +123,7 @@ export function registerFirestoreTabRecovery(firestore: Firestore): void {
   if (coordinator || typeof BroadcastChannel === 'undefined') return;
   coordinator = createStreamRestartCoordinator({
     channel: new BroadcastChannel(STREAM_RESTART_CHANNEL),
-    restart: (context) => restartStreams(firestore, context),
+    restart: (context) => restartFirestoreStreams(firestore, context),
   });
 }
 
@@ -117,17 +135,53 @@ export function requestFirestoreStreamRestartInOtherTabs(context: string): void 
   coordinator?.request(context);
 }
 
+/** What {@link restartStreams} needs — fakes in tests. */
+export interface StreamRestartDeps {
+  attest: () => Promise<string>;
+  disableNetwork: () => Promise<void>;
+  enableNetwork: () => Promise<void>;
+  isHidden: () => boolean;
+  sleep: (ms: number) => Promise<void>;
+}
+
 /**
- * Attest anew, then reopen the streams. The forced attestation matters in the primary: a stream
- * reopened with the cached token would only repeat the rejection. `enableNetwork` sits in a
- * `finally` so a failed disable can never leave the tab offline.
+ * Restart this tab's Firestore streams on another tab's request.
+ *
+ * Visible: attest anew, then reopen the streams — the forced attestation matters in the primary, a
+ * stream reopened with the cached token would only repeat the rejection.
+ * Hidden: hand the primary lease to a visible tab (see the file comment) — a hidden tab is the one
+ * least able to mint a token the backend accepts.
+ *
+ * `enableNetwork` sits in a `finally` so a failed disable can never leave the tab offline.
+ *
+ * @return what was done, for the log line
  */
-async function restartStreams(firestore: Firestore, context: string): Promise<void> {
-  const outcome = await attestAppCheck(undefined, true);
-  try {
-    await disableNetwork(firestore);
-  } finally {
-    await enableNetwork(firestore);
+export async function restartStreams(deps: StreamRestartDeps): Promise<string> {
+  if (deps.isHidden()) {
+    try {
+      await deps.disableNetwork();
+      await deps.sleep(PRIMARY_HANDOVER_MS);
+    } finally {
+      await deps.enableNetwork();
+    }
+    return 'hidden tab handed the stream to a visible tab';
   }
-  console.debug(`FirestoreTabRecovery: another tab's listener was denied (${context}); App Check ${outcome}, Firestore streams restarted.`);
+  const outcome = await deps.attest();
+  try {
+    await deps.disableNetwork();
+  } finally {
+    await deps.enableNetwork();
+  }
+  return `App Check ${outcome}, Firestore streams restarted`;
+}
+
+async function restartFirestoreStreams(firestore: Firestore, context: string): Promise<void> {
+  const done = await restartStreams({
+    attest: () => attestAppCheck(undefined, true),
+    disableNetwork: () => disableNetwork(firestore),
+    enableNetwork: () => enableNetwork(firestore),
+    isHidden: () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+  console.debug(`FirestoreTabRecovery: another tab's listener was denied (${context}); ${done}.`);
 }

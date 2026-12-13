@@ -5,7 +5,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { of } from 'rxjs';
 
 import { isContractReader } from '@okr/auth-feature';
-import { ContractService } from '@okr/business-contract-data-access';
+import { ContractListResult, ContractService } from '@okr/business-contract-data-access';
 // Static on purpose: contract.page imports this ui lib statically anyway (no chunk to save), and
 // mixing static + dynamic imports of one lib breaks @nx/enforce-module-boundaries. The modals
 // take callbacks instead of injecting ContractStore, so the SCS-12 store↔modal cycle cannot occur.
@@ -15,7 +15,7 @@ import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { ContractModel, ContractModelName } from '@okr/shared-models';
 import { AlertService, resourceParams } from '@okr/shared-util-angular';
-import { addDuration, debugListLoaded, getTodayStr, hasRole, nameMatches } from '@okr/shared-util-core';
+import { addDuration, getTodayStr, hasRole, nameMatches } from '@okr/shared-util-core';
 
 export type ContractListId = 'all' | 'my';
 
@@ -73,23 +73,22 @@ export const ContractStore = signalStore(
         };
       }),
       stream: ({ params }) => {
+        const none = of<ContractListResult>({ items: [], failed: false });
         const user = store.appStore.currentUser();
-        if (!user || !params.listId) return of([] as ContractModel[]);
-        if (params.listId === 'my') {
-          return store.contractService.listMine(params.personKey)
-            .pipe(debugListLoaded<ContractModel>('ContractStore.myContracts', user));
-        }
+        if (!user || !params.listId) return none;
+        if (params.listId === 'my') return store.contractService.listMineChecked(params.personKey);
         // defense in depth: never fire a staff query the rules would deny
-        if (!params.isReader) return of([] as ContractModel[]);
-        return store.contractService.listStaff(params.includeStrict)
-          .pipe(debugListLoaded<ContractModel>('ContractStore.contracts', user));
+        if (!params.isReader) return none;
+        return store.contractService.listStaffChecked(params.includeStrict);
       },
     }),
   })),
 
   withComputed((state) => ({
     // a rules denial puts the resource in error state, where value() throws
-    contracts: computed(() => (state.contractsResource.hasValue() ? state.contractsResource.value() : undefined) ?? []),
+    contracts: computed(() => (state.contractsResource.hasValue() ? state.contractsResource.value()?.items : undefined) ?? []),
+    /** the listener failed (e.g. denied while a stale multi-tab stream recovers): not the same as «no contracts» */
+    loadFailed: computed(() => state.contractsResource.hasValue() && !!state.contractsResource.value()?.failed),
     // a reload keeps the grid; the spinner is for the first load only
     isLoading: computed(() => state.contractsResource.isLoading() && !state.contractsResource.hasValue()),
     currentUser: computed(() => state.appStore.currentUser()),

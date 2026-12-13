@@ -23,7 +23,7 @@ export const CONTRACT_I18N_KEYS = {
   archive_confirm: PFX + 'archive.confirm', notice_title: PFX + 'notice.title',
   summarize: PFX + 'summarize', summarizeError: PFX + 'summarizeError',
   dossier: PFX + 'dossier', deadlines: PFX + 'deadlines',
-  upload: PFX + 'upload', priorVersions: PFX + 'priorVersions', empty: PFX + 'empty',
+  upload: PFX + 'upload', priorVersions: PFX + 'priorVersions', empty: PFX + 'empty', loadFailed: PFX + 'loadFailed',
 
   // list + detail page
   as_title: PFX + 'as.title', as_archive: PFX + 'as.archive', filter_dueSoon: PFX + 'filter.dueSoon',

@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createStreamRestartCoordinator,
   isStreamRestartMessage,
+  PRIMARY_HANDOVER_MS,
+  restartStreams,
   STREAM_RESTART_THROTTLE_MS,
+  type StreamRestartDeps,
   type StreamRestartChannel,
   type StreamRestartMessage,
 } from './firestore-tab-recovery';
@@ -95,5 +98,38 @@ describe('createStreamRestartCoordinator', () => {
 
     expect(restart).toHaveBeenCalledTimes(2);
     warn.mockRestore();
+  });
+});
+
+describe('restartStreams', () => {
+  function deps(hidden: boolean, failDisable = false) {
+    const calls: string[] = [];
+    const d: StreamRestartDeps = {
+      attest: vi.fn(async () => { calls.push('attest'); return 'refreshed'; }),
+      disableNetwork: vi.fn(async () => { calls.push('disable'); if (failDisable) throw new Error('boom'); }),
+      enableNetwork: vi.fn(async () => { calls.push('enable'); }),
+      isHidden: () => hidden,
+      sleep: vi.fn(async (ms: number) => { calls.push(`sleep ${ms}`); }),
+    };
+    return { d, calls };
+  }
+
+  it('a visible tab attests anew and reopens its streams at once', async () => {
+    const { d, calls } = deps(false);
+    await restartStreams(d);
+    expect(calls).toEqual(['attest', 'disable', 'enable']);
+  });
+
+  it('a hidden tab keeps its network off long enough for a visible tab to take the primary lease', async () => {
+    const { d, calls } = deps(true);
+    await restartStreams(d);
+    expect(calls).toEqual(['disable', `sleep ${PRIMARY_HANDOVER_MS}`, 'enable']);
+    expect(d.attest).not.toHaveBeenCalled();
+  });
+
+  it('never leaves the tab offline when disabling fails', async () => {
+    const { d, calls } = deps(true, true);
+    await expect(restartStreams(d)).rejects.toThrow('boom');
+    expect(calls).toEqual(['disable', 'enable']);
   });
 });

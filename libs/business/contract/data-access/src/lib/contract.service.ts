@@ -11,6 +11,9 @@ import { getTodayStr } from '@okr/shared-util-core';
 import { applyDerivedFields, clearedContractFields, toContractCreatePayload, toContractUpdatePayload } from '@okr/business-contract-util';
 import { PFX } from './scope';
 
+/** A contract list plus whether its listener failed (denied, missing index) — `[]` alone cannot tell. */
+export type ContractListResult = { items: ContractModel[]; failed: boolean };
+
 @Injectable({ providedIn: 'root' })
 export class ContractService {
   private readonly env = inject(ENV);
@@ -65,27 +68,53 @@ export class ContractService {
    * getSystemQuery's array-contains-any [tenant, 'system'] is unprovable and the whole list is denied.
    */
   public listStaff(includeStrict: boolean): Observable<ContractModel[]> {
-    const q: DbQuery[] = [
-      { key: 'isArchived', operator: '==', value: false },
-      { key: 'tenants', operator: 'array-contains', value: this.env.tenantId },
-    ];
-    if (!includeStrict) q.push({ key: 'isStrictlyConfidential', operator: '==', value: false });
-    return this.firestoreService.searchData<ContractModel>(ContractCollection, q, 'name', 'asc');
+    return this.firestoreService.searchData<ContractModel>(ContractCollection, this.staffQuery(includeStrict), 'name', 'asc');
+  }
+
+  /**
+   * {@link listStaff} that also says when the listener FAILED. searchData turns a denied listener into
+   * `[]`, which the list rendered as «Noch keine Verträge erfasst» while a stale multi-tab stream
+   * refused it for minutes (2026-12-13, bkg-app); the list must say «could not load» instead.
+   */
+  public listStaffChecked(includeStrict: boolean): Observable<ContractListResult> {
+    return this.firestoreService
+      .searchDataWithMeta<ContractModel>(ContractCollection, this.staffQuery(includeStrict), 'name', 'asc')
+      .pipe(map(({ items, failed }) => ({ items, failed })));
+  }
+
+  /** {@link listMine} that also says when the listener failed (see {@link listStaffChecked}). */
+  public listMineChecked(personKey: string): Observable<ContractListResult> {
+    if (!personKey) return of({ items: [], failed: false });
+    return this.firestoreService
+      .searchDataWithMeta<ContractModel>(ContractCollection, this.mineQuery(personKey), 'name', 'asc')
+      .pipe(map(({ items, failed }) => ({ items: this.ownTenant(items), failed })));
   }
 
   /** Own-party list: ONE array filter (partyPersonKeys); tenant filtered client-side. */
   public listMine(personKey: string): Observable<ContractModel[]> {
     if (!personKey) return of([]);
     return this.firestoreService
-      .searchData<ContractModel>(
-        ContractCollection,
-        [
-          { key: 'partyPersonKeys', operator: 'array-contains', value: personKey },
-          { key: 'isArchived', operator: '==', value: false },
-        ],
-        'name',
-        'asc'
-      )
-      .pipe(map((list) => list.filter((c) => (c.tenants ?? []).includes(this.env.tenantId))));
+      .searchData<ContractModel>(ContractCollection, this.mineQuery(personKey), 'name', 'asc')
+      .pipe(map((list) => this.ownTenant(list)));
+  }
+
+  private staffQuery(includeStrict: boolean): DbQuery[] {
+    const q: DbQuery[] = [
+      { key: 'isArchived', operator: '==', value: false },
+      { key: 'tenants', operator: 'array-contains', value: this.env.tenantId },
+    ];
+    if (!includeStrict) q.push({ key: 'isStrictlyConfidential', operator: '==', value: false });
+    return q;
+  }
+
+  private mineQuery(personKey: string): DbQuery[] {
+    return [
+      { key: 'partyPersonKeys', operator: 'array-contains', value: personKey },
+      { key: 'isArchived', operator: '==', value: false },
+    ];
+  }
+
+  private ownTenant(list: ContractModel[]): ContractModel[] {
+    return list.filter((c) => (c.tenants ?? []).includes(this.env.tenantId));
   }
 }

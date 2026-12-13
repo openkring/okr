@@ -28,6 +28,7 @@
   "upload": "Ajouter un fichier",
   "priorVersions": "Versions antérieures",
   "empty": "Aucun contrat saisi pour le moment.",
+  "loadFailed": "Les contrats ne peuvent pas être chargés pour le moment. Nouvelle tentative automatique.",
   "type": {
     "loan": "Prêt",
     "mortgage": "Hypothèque",

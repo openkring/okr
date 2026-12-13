@@ -28,6 +28,7 @@
   "upload": "Datei hinzufügen",
   "priorVersions": "Frühere Versionen",
   "empty": "Noch keine Verträge erfasst.",
+  "loadFailed": "Die Verträge können gerade nicht geladen werden. Es wird automatisch erneut versucht.",
   "type": {
     "loan": "Darlehen",
     "mortgage": "Hypothek",
