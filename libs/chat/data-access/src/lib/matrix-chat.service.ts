@@ -1,7 +1,7 @@
 import { computed, effect, inject, Injectable } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { captureMessage } from '@sentry/angular';
-import { createClient, IndexedDBStore, MatrixClient, MatrixEvent, Room, RoomMember, EventType, EventTimeline, MsgType, RelationType, IContent, ISendEventResponse, MatrixError, RoomStateEvent, RoomEvent, ClientEvent, ICreateRoomOpts, Visibility, Preset, User, ReceiptType, type MatrixCall, type Store, type IRoomTimelineData } from 'matrix-js-sdk';
+import { createClient, IndexedDBStore, MemoryStore, MatrixClient, MatrixEvent, Room, RoomMember, EventType, EventTimeline, MsgType, RelationType, IContent, ISendEventResponse, MatrixError, RoomStateEvent, RoomEvent, ClientEvent, ICreateRoomOpts, Visibility, Preset, User, ReceiptType, type MatrixCall, type Store, type IRoomTimelineData } from 'matrix-js-sdk';
 import { BehaviorSubject, combineLatest, Observable, Subject, timer } from 'rxjs';
 import { distinctUntilChanged, map } from 'rxjs/operators';
 
@@ -11,7 +11,7 @@ import { MatrixConfig, MatrixMessage, MatrixReadReceipt, MatrixRoom, TypingNotif
 import { APP_STORE_MIN, ChatStatusService } from '@okr/shared-data-access';
 import { checkVideoLimits, debugData, debugMessage, MAX_CHAT_VIDEO_BYTES } from '@okr/shared-util-core';
 import { OKR_VIDEO_FIELD, videoLink } from '@okr/content-document-util';
-import { convertHeicToJpeg, isHeicFile, materializeFile, resolveFileMimeType, extractVideoPoster, UploadTooLargeError, initMatrixLogLevel, ensurePromiseWithResolvers, buildMentionContent, buildEmergencyContent, EmergencyAlarmParts, escapeHtml, MentionRef, OKR_TENANT_EVENT, resolveMatrixDisplayName, canPostWithPower, VideoLimitError, VideoUploadError, buildPollContent, PollAnswerDef, POLL_START_EVENT, PinboardInput, AvailablePinboard, UNREAD_FROM_EVENT, MARKED_UNREAD_EVENT, flaggedUnreadFrom, countUnmutedUnread, filterRoomsOfTenant, shouldClaimDirectRoom, serverNameOf, indexBookmarkEntries, bookmarkedMessageIds, PinPreview, pinPreviewOf, storedCredentialsAction, syncStoreDecision, isKioskCallRoom } from '@okr/chat-util';
+import { convertHeicToJpeg, isHeicFile, materializeFile, resolveFileMimeType, extractVideoPoster, UploadTooLargeError, initMatrixLogLevel, ensurePromiseWithResolvers, buildMentionContent, buildEmergencyContent, EmergencyAlarmParts, escapeHtml, MentionRef, OKR_TENANT_EVENT, resolveMatrixDisplayName, canPostWithPower, VideoLimitError, VideoUploadError, buildPollContent, PollAnswerDef, POLL_START_EVENT, PinboardInput, AvailablePinboard, UNREAD_FROM_EVENT, MARKED_UNREAD_EVENT, flaggedUnreadFrom, countUnmutedUnread, filterRoomsOfTenant, shouldClaimDirectRoom, serverNameOf, indexBookmarkEntries, bookmarkedMessageIds, PinPreview, pinPreviewOf, storedCredentialsAction, syncStoreDecision, isKioskCallRoom, guardSyncStore } from '@okr/chat-util';
 
 import { mediaMimeHint, mxcAvatarHttpUrl } from './matrix-helpers';
 import { MatrixMediaService } from './matrix-media.service';
@@ -529,14 +529,22 @@ export class MatrixChatService {
     });
   }
 
+  /** True only while disconnect(true) wipes the cache on logout. */
+  private wipingSyncStore = false;
+
   private createPersistentStore(): Store | undefined {
     if (typeof window === 'undefined' || !window.indexedDB) return undefined;
     try {
-      return new IndexedDBStore({
+      const store = new IndexedDBStore({
         indexedDB: window.indexedDB,
         localStorage: window.localStorage,
         dbName: MATRIX_STORE_DB_NAME,
       });
+      // A lost cache handle must not make this tab delete `okr-matrix` under the other tabs, nor
+      // fail every 5 minutes: run on memory until the next reload (see guardSyncStore).
+      guardSyncStore(store, MemoryStore.prototype, () => this.wipingSyncStore, (cause, error) =>
+        console.warn(`MatrixChatService: chat cache lost (${cause}), continuing without it until the next reload`, error));
+      return store;
     } catch (e) {
       console.warn('MatrixChatService: IndexedDB store creation failed, using in-memory store:', e);
       return undefined;
@@ -602,7 +610,10 @@ export class MatrixChatService {
     this.messages.clearTransient();
     if (this.client) {
       this.client.stopClient();
-      if (clearCache) await this.client.clearStores();
+      if (clearCache) {
+        this.wipingSyncStore = true; // the guard lets only this deliberate wipe delete the database
+        try { await this.client.clearStores(); } finally { this.wipingSyncStore = false; }
+      }
       this.client = null;
       this.initPromise = null; // ARCH-1: allow a fresh ensureInitialized() after reconnect
       this.isInitialized$.next(false);
