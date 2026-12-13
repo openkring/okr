@@ -181,5 +181,26 @@
       "notFound": "Questa iscrizione non esiste più. Forse è stata unita o eliminata.",
       "error": "Non è stato possibile aprire l’iscrizione. Riprova più tardi."
     }
+  },
+  "delegate": {
+    "label": "Delegare il compito",
+    "title": "Delegare il compito",
+    "save": "Delega",
+    "assignee": {
+      "label": "Nuova persona responsabile",
+      "description": "Questa persona riprende il compito e riceve una notifica.",
+      "select": "Scegli una persona"
+    },
+    "note": {
+      "label": "Nota",
+      "placeholder": "Un breve messaggio alla nuova persona responsabile",
+      "default": "Puoi prendere in carico questo compito, per favore? Grazie."
+    },
+    "conf": "Il compito è stato delegato.",
+    "error": "Non è stato possibile delegare il compito.",
+    "validation": {
+      "assigneeRequired": "Scegli la persona che deve riprendere il compito.",
+      "sameAssignee": "Questa persona è già responsabile."
+    }
   }
 }

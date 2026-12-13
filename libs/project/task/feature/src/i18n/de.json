@@ -181,5 +181,26 @@
       "notFound": "Die Anmeldung gibt es nicht mehr. Vielleicht wurde sie zusammengeführt oder gelöscht.",
       "error": "Die Anmeldung konnte nicht geöffnet werden. Bitte versuche es später noch einmal."
     }
+  },
+  "delegate": {
+    "label": "Aufgabe delegieren",
+    "title": "Aufgabe delegieren",
+    "save": "Delegieren",
+    "assignee": {
+      "label": "Neu verantwortlich",
+      "description": "Diese Person übernimmt die Aufgabe und bekommt eine Benachrichtigung.",
+      "select": "Person wählen"
+    },
+    "note": {
+      "label": "Notiz",
+      "placeholder": "Eine kurze Nachricht an die neue verantwortliche Person",
+      "default": "Kannst du diese Aufgabe bitte übernehmen? Danke."
+    },
+    "conf": "Die Aufgabe wurde delegiert.",
+    "error": "Die Aufgabe konnte nicht delegiert werden.",
+    "validation": {
+      "assigneeRequired": "Wähle die Person, die die Aufgabe übernehmen soll.",
+      "sameAssignee": "Diese Person ist bereits verantwortlich."
+    }
   }
 }

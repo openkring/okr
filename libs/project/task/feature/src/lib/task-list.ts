@@ -373,6 +373,9 @@ export class TaskList {
     } else {
       actionSheetOptions.buttons.push(createActionSheetButton('task.view', this.store.i18n.view(), this.imgixBaseUrl, 'eye-on'));
     }
+    if (this.store.canDelegateTask(task)) {
+      actionSheetOptions.buttons.push(createActionSheetButton('task.delegate', this.store.i18n.delegate(), this.imgixBaseUrl, 'person'));
+    }
     if (this.store.canDeleteTask(task)) {
       actionSheetOptions.buttons.push(createActionSheetButton('task.delete', this.store.i18n.delete(), this.imgixBaseUrl, 'trash'));
     }
@@ -402,6 +405,9 @@ export class TaskList {
           break;
         case 'task.view':
           await this.store.edit(task, true);
+          break;
+        case 'task.delegate':
+          await this.store.delegate(task);
           break;
         case 'task.complete':
           await this.store.toggleCompleted(task);

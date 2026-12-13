@@ -181,5 +181,26 @@
       "notFound": "This application no longer exists. It may have been merged or deleted.",
       "error": "The application could not be opened. Please try again later."
     }
+  },
+  "delegate": {
+    "label": "Delegate task",
+    "title": "Delegate task",
+    "save": "Delegate",
+    "assignee": {
+      "label": "New responsible person",
+      "description": "This person takes over the task and gets a notification.",
+      "select": "Choose person"
+    },
+    "note": {
+      "label": "Note",
+      "placeholder": "A short message to the new responsible person",
+      "default": "Could you please take over this task? Thanks."
+    },
+    "conf": "The task has been delegated.",
+    "error": "The task could not be delegated.",
+    "validation": {
+      "assigneeRequired": "Choose the person who should take over the task.",
+      "sameAssignee": "This person is already responsible."
+    }
   }
 }

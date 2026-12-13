@@ -4,7 +4,28 @@ import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 export type TaskDocLike = {
   name?: string; state?: string; isArchived?: boolean; completionDate?: string; dueDate?: string;
   assignee?: { key?: string }; author?: { key?: string }; tenants?: string[];
+  delegation?: { by?: { key?: string; name1?: string; name2?: string }; note?: string; at?: string };
 };
+
+/**
+ * Is this write a delegation («Aufgabe delegieren»)? The assignee changed and a new
+ * `delegation.at` was written with it — an ordinary reassignment leaves `delegation` untouched.
+ */
+export function isDelegation(before: TaskDocLike | undefined, after: TaskDocLike | undefined): boolean {
+  if (!before || !after) return false;
+  const at = after.delegation?.at ?? '';
+  return at !== '' && at !== (before.delegation?.at ?? '')
+    && (before.assignee?.key ?? '') !== (after.assignee?.key ?? '');
+}
+
+/** Push title and body of a delegation: who handed it over, the task, and the note (if any). */
+export function delegationPushText(after: TaskDocLike): { title: string; body: string } {
+  const by = `${after.delegation?.by?.name1 ?? ''} ${after.delegation?.by?.name2 ?? ''}`.trim();
+  const title = by ? `${by} hat dir eine Aufgabe delegiert` : 'Dir wurde eine Aufgabe delegiert';
+  const note = (after.delegation?.note ?? '').trim();
+  const name = after.name || 'Aufgabe';
+  return { title, body: note ? `${name}: ${note}` : name };
+}
 
 /** Where every task push deep-links to — the member's own list with the task context menu. */
 export const TASK_LIST_URL = '/task/my/c-tasks';
@@ -12,11 +33,14 @@ export const TASK_LIST_URL = '/task/my/c-tasks';
 /**
  * Should the assignee get a push? On create, re-assignment or re-open — never for a done,
  * archived or unassigned task, and never when the assignee is the author (spec 1.72 §7.1).
+ * A delegation is the exception to the author rule: the delegator is someone else.
  */
 export function decideTaskPush(before: TaskDocLike | undefined, after: TaskDocLike | undefined): boolean {
   if (!after) return false;
   const assignee = after.assignee?.key ?? '';
   if (!assignee || after.isArchived || (after.completionDate ?? '') !== '' || after.state === 'done') return false;
+  // a delegation always reaches the new assignee — also when that is the author — unless they delegated to themselves
+  if (isDelegation(before, after)) return assignee !== (after.delegation?.by?.key ?? '');
   if (assignee === (after.author?.key ?? '')) return false;
   if (!before) return true;
   const reassigned = (before.assignee?.key ?? '') !== assignee;

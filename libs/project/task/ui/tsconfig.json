@@ -20,6 +20,9 @@
   "exclude": ["dist/**/*"],
   "references": [
     {
+      "path": "../../../avatar/ui/tsconfig.lib.json"
+    },
+    {
       "path": "../../../shared/models/tsconfig.lib.json"
     },
     {

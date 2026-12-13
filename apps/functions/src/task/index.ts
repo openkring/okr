@@ -5,7 +5,7 @@ import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 
 import { setBadgePartForPerson } from '../badge/person-part';
 import { pushToPersons } from '../srv/push';
-import { assigneesToRecompute, decideDiaryTransition, decideTaskPush, openTaskCountFilters, TASK_LIST_URL, type TaskDocLike } from './task-decisions';
+import { assigneesToRecompute, decideDiaryTransition, decideTaskPush, delegationPushText, isDelegation, openTaskCountFilters, TASK_LIST_URL, type TaskDocLike } from './task-decisions';
 import { applyTaskToDiary } from './task-diary';
 import type { TaskWrittenEvent } from './task-written-event';
 
@@ -16,7 +16,7 @@ const TASK_COLLECTION = 'tasks';
 
 /**
  * Firestore trigger that sends an FCM push notification to a task's assignee
- * whenever a task is created, reassigned, or reopened.
+ * whenever a task is created, reassigned (or delegated, with the delegator's note), or reopened.
  *
  * The push/skip decision (create vs. reassignment vs. reopen, self-assignment, done/archived/
  * unassigned) lives in `decideTaskPush` (spec 1.72 §7.1).
@@ -96,10 +96,14 @@ export const handleTaskWritten = async (event: TaskWrittenEvent): Promise<void> 
     // applied per account in the ledger (`badgePartFor`), which is what native badges show.
     const badgeCount = await openTaskCount(tenantId, assigneeKey);
 
-    const title = after?.name || 'Neue Aufgabe';
-    const body = after?.dueDate
-      ? `Fällig: ${convertDateFormatToString(after.dueDate, DateFormat.StoreDate, DateFormat.ViewDate, false)}`
-      : 'Neue Aufgabe zugewiesen';
+    const { title, body } = isDelegation(before, after) && after
+      ? delegationPushText(after)
+      : {
+          title: after?.name || 'Neue Aufgabe',
+          body: after?.dueDate
+            ? `Fällig: ${convertDateFormatToString(after.dueDate, DateFormat.StoreDate, DateFormat.ViewDate, false)}`
+            : 'Neue Aufgabe zugewiesen',
+        };
 
     // The task part of the badge (spec 1.93): the assignee's absolute open-task count. The
     // service worker adds the chat and invitation parts from its ledger — see `srv/push.ts`.

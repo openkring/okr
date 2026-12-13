@@ -7,13 +7,15 @@ import { ModalController } from '@ionic/angular';
 import { AppConfigService } from '@okr/shared-data-access';
 import { AppStore, GroupSelectModal, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { GroupModel, PersonModel, TaskModel } from '@okr/shared-models';
-import { chipMatches, debugItemLoaded, getAvatarInfo, getAvatarInfoForCurrentUser, getTodayStr, hasRole, isPerson, nameMatches, rankBetween } from '@okr/shared-util-core';
-import { resourceParams } from '@okr/shared-util-angular';
+import { GroupModel, PersonModel, TaskModel, TaskModelName } from '@okr/shared-models';
+import { chipMatches, DateFormat, debugItemLoaded, getAvatarInfo, getAvatarInfoForCurrentUser, getTodayStr, hasRole, isPerson, nameMatches, rankBetween, warn } from '@okr/shared-util-core';
+import { AlertService, resourceParams } from '@okr/shared-util-angular';
+
+import { CommentService } from '@okr/comment-data-access';
 
 import { ProjectService } from '@okr/project-project-data-access';
 import { TaskService } from '@okr/project-task-data-access';
-import { assignMissingRanks, buildTaskListQueries, canChangeTask, canCreateTask, canDeleteTask, getCompletionPatch, getDefaultParentKey, getDefaultShareKey, getTaskExpenseKey, getTaskListSource, groupTasksByState, isClosedGroup, isTask, opensExpense, TASK_I18N_KEYS, TaskBoardColumn, TaskSettings } from '@okr/project-task-util';
+import { assignMissingRanks, buildTaskListQueries, canChangeTask, canDelegateTask, canCreateTask, canDeleteTask, getCompletionPatch, getDefaultParentKey, getDefaultShareKey, getDelegationPatch, getTaskExpenseKey, getTaskListSource, groupTasksByState, isClosedGroup, isTask, opensExpense, TASK_I18N_KEYS, TaskBoardColumn, TaskDelegateFormModel, TaskSettings } from '@okr/project-task-util';
 
 /** The payload of a Kanban drag-and-drop. `columnTasks` is the target column, ordered, without the moved task. */
 export type TaskMove = {
@@ -65,6 +67,8 @@ export const TaskStore = signalStore(
     modalController: inject(ModalController),
     injector: inject(Injector),
     i18nService: inject(I18nService),
+    commentService: inject(CommentService),
+    alertService: inject(AlertService),
   })),
   withProps((store) => ({
     i18n: store.i18nService.translateAll(TASK_I18N_KEYS),
@@ -213,6 +217,10 @@ export const TaskStore = signalStore(
       return canDeleteTask(task, store.currentUser());
     },
 
+    canDelegateTask(task?: TaskModel): boolean {
+      return canDelegateTask(task, store.currentUser());
+    },
+
     /**
      * Move a card on the Kanban board: into a new column (state) and/or to a new position within
      * a column (rank). This is a single document write (spec D7) — the fractional rank means we
@@ -296,6 +304,8 @@ export const TaskStore = signalStore(
       });
       modal.present();
       const { data, role } = await modal.onDidDismiss();
+      // delegated from inside the modal (its own store wrote it): only a fetched list needs a reload
+      if (role === 'delegated') { this.reloadIfFetched(); return; }
       // defence in depth (spec §10): an archived task is read-only besides restore — the
       // ActionSheet only ever opens it with readOnly=true, but refuse the write here too.
       if (role === 'confirm' && data && !readOnly && !data.isArchived) {
@@ -351,6 +361,49 @@ export const TaskStore = signalStore(
       if (!task.parentKey) task.parentKey = getDefaultParentKey(store.calendarName());
       await store.taskService.create(task, store.currentUser());
       this.reloadIfFetched();
+    },
+
+    /**
+     * «Aufgabe delegieren»: ask for the new responsible person and a note, then reassign the task.
+     * The `notify` handler of `onTaskDocWritten` pushes the note to the new assignee; the note is
+     * also kept as a comment on the task, so the hand-over stays visible in its history.
+     * @returns true when the task was delegated (the edit modal then closes: its copy is stale)
+     */
+    async delegate(task?: TaskModel): Promise<boolean> {
+      if (!task || !this.canDelegateTask(task)) return false;
+      const currentUser = store.currentUser();
+      if (!currentUser?.personKey) return false;
+      const person = store.appStore.getPerson(currentUser.personKey);
+      const by = person ? getAvatarInfo(person, 'person') : getAvatarInfoForCurrentUser(currentUser);
+      if (!by) return false;
+
+      const { TaskDelegateModal } = await import('@okr/project-task-ui');
+      const modal = await store.modalController.create({
+        component: TaskDelegateModal,
+        componentProps: {
+          task,
+          defaultNote: store.i18n.delegate_note_default(),
+          selectPerson: () => this.selectPerson(),
+        }
+      });
+      await modal.present();
+      const { data, role } = await modal.onWillDismiss<TaskDelegateFormModel>();
+      if (role !== 'confirm' || !data?.assignee) return false;
+
+      const patch = getDelegationPatch(data.assignee, by, data.note, getTodayStr(DateFormat.StoreDateTime));
+      try {
+        await store.taskService.delegate(task, patch, currentUser);
+      } catch (error) {
+        warn('TaskStore.delegate: ' + error);
+        await store.alertService.showToast(store.i18n.delegate_error());
+        return false;
+      }
+      if (patch.delegation?.note) {
+        await store.commentService.create(`${TaskModelName}.${task.okey}`, patch.delegation.note, currentUser);
+      }
+      await store.alertService.showToast(store.i18n.delegate_conf());
+      this.reloadIfFetched();
+      return true;
     },
 
     /** Archive a task (soft delete). Gated here, not only in the ActionSheet. */

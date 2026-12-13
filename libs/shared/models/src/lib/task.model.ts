@@ -7,6 +7,11 @@ import { OkrModel, NamedModel, PersistedModel, SearchableModel, TaggedModel } fr
  *  route (e.g. 'heading.0') renders as plain text. */
 export interface TaskLink { key: string; label: string; }
 
+/** The last hand-over of a task to a new assignee («Aufgabe delegieren»). `at` (StoreDateTime) makes
+ *  every delegation a distinct write, so the task trigger can tell it from an ordinary reassignment
+ *  and push the note to the new assignee. */
+export interface TaskDelegation { by: AvatarInfo; note: string; at: string; }
+
 export class TaskModel implements OkrModel, PersistedModel, NamedModel, SearchableModel, TaggedModel {
   public okey = DEFAULT_KEY;
   public tenants = DEFAULT_TENANTS;
@@ -18,6 +23,8 @@ export class TaskModel implements OkrModel, PersistedModel, NamedModel, Searchab
 
   public author: AvatarInfo | undefined; // person.okey: the person who created the task
   public assignee: AvatarInfo | undefined; // person.okey: the person responsible for execution
+  // the last delegation (who handed the task over, with which note); legacy docs lack it — coalesce
+  public delegation: TaskDelegation | undefined;
 
   public state = DEFAULT_TASK_STATE;
   public dueDate = DEFAULT_DATE; // date when the task should be completed
