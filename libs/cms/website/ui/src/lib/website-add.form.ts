@@ -29,7 +29,7 @@ import { languageLabels } from './website-review.form';
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="tenantI18n()" [value]="tenantId()"
                     (valueChange)="onFieldChange('tenantId', $event)"
-                    [autofocus]="true" [maxLength]="nameLength" [showHelper]="true" [readOnly]="isReadOnly()" />
+                    [autofocus]="true" [showHelper]="true" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="tenantErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">

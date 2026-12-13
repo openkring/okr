@@ -22,8 +22,17 @@ describe('reviewEditPatch', () => {
     const after = { ...before, languages: ['de', 'en', 'it'], taglineI18n: { en: 'Rowing', it: ' Canottaggio ' } };
     expect(reviewEditPatch(before, after)).toEqual({ languages: ['de', 'en', 'it'], taglineI18n: { en: 'Rowing', it: 'Canottaggio' } });
   });
-  it('drops a tagline of a language that is not offered', () => {
+  it('drops a tagline typed for a language that is not offered', () => {
     expect(reviewEditPatch(before, { ...before, taglineI18n: { en: 'Rowing', fr: 'Aviron' } })).toEqual({});
+  });
+  it('keeps stored translations of languages not offered', () => {
+    const stored = { ...before, taglineI18n: { en: 'Rowing', it: 'Canottaggio' } };
+    expect(reviewEditPatch(stored, { ...stored })).toEqual({});
+    expect(reviewEditPatch(stored, { ...stored, taglineI18n: { en: 'Rowing club', it: 'Canottaggio' } }))
+      .toEqual({ taglineI18n: { en: 'Rowing club', it: 'Canottaggio' } });
+    // unticking a language keeps its translation stored
+    expect(reviewEditPatch(stored, { ...stored, languages: ['de'], taglineI18n: { en: 'Rowing', it: 'Canottaggio' } }))
+      .toEqual({ languages: ['de'] });
   });
 });
 

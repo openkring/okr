@@ -60,7 +60,7 @@ export function languageLabels(i18n: WebsiteReviewI18n): string[] {
                     <okr-text-input [i18n]="lang.i18n" [value]="lang.value"
                       (valueChange)="onTaglineChange(lang.code, $event)"
                       [maxLength]="taglineLength" [readOnly]="isReadOnly()" />
-                    <okr-error-note [errors]="taglineI18nErrors()" />
+                    <okr-error-note [errors]="taglineErrorsOf(lang.code)" />
                   </ion-col>
                 }
               </ion-row>
@@ -108,7 +108,8 @@ export class WebsiteReviewForm {
   protected readonly nameErrors = computed(() => this.validationResult().getErrors('name'));
   protected readonly languagesErrors = computed(() => this.validationResult().getErrors('languages'));
   protected readonly taglineErrors = computed(() => this.validationResult().getErrors('tagline'));
-  protected readonly taglineI18nErrors = computed(() => this.validationResult().getErrors('taglineI18n'));
+  /** the errors of one translated tagline only (the suite files them as `taglineI18n.<lang>`) */
+  protected taglineErrorsOf(lang: string): string[] { return this.validationResult().getErrors(`taglineI18n.${lang}`); }
 
   protected readonly languageLabels = computed(() => languageLabels(this.i18n()));
   /** one tagline field per selected language besides German */

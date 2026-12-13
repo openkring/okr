@@ -9,8 +9,6 @@ import type { WebsiteReviewEditFormModel } from './website-review.validations';
 export interface WebsiteReviewPatch { name?: string; languages?: string[]; tagline?: string; taglineI18n?: Record<string, string> }
 
 const sameList = (a: string[] = [], b: string[] = []): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
-const sameTaglines = (a: Record<string, string> = {}, b: Record<string, string> = {}): boolean =>
-  [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => (a[k] ?? '') === (b[k] ?? ''));
 
 /** The patch for `updateWebsiteOperator`: only the fields that changed, trimmed. Empty = nothing to save. */
 export function reviewEditPatch(before: WebsiteReviewEditFormModel, after: WebsiteReviewEditFormModel): WebsiteReviewPatch {
@@ -20,11 +18,16 @@ export function reviewEditPatch(before: WebsiteReviewEditFormModel, after: Websi
   if (!sameList(before.languages, after.languages)) patch.languages = [...after.languages];
   const tagline = after.tagline.trim();
   if (tagline !== before.tagline) patch.tagline = tagline;
-  // only the further languages the site offers: a tagline typed before unticking a new language is dropped
-  const taglineI18n = Object.fromEntries(Object.entries(after.taglineI18n ?? {})
-    .filter(([k]) => k !== 'de' && after.languages.includes(k))
-    .map(([k, v]) => [k, v.trim()]));
-  if (!sameTaglines(before.taglineI18n, taglineI18n)) patch.taglineI18n = taglineI18n;
+  // only the further languages the site offers are edited: a tagline typed before unticking a new language is dropped,
+  // and a stored translation of a language not offered stays as it is (the map is sent whole, so it is merged here)
+  const offered = after.languages.filter((k) => k !== 'de');
+  const stored = before.taglineI18n ?? {};
+  const edited = Object.fromEntries(offered.map((k) => [k, (after.taglineI18n?.[k] ?? '').trim()]));
+  if (offered.some((k) => (stored[k] ?? '') !== edited[k])) {
+    const merged = { ...stored, ...edited };
+    // an emptied offered translation is removed rather than stored as ''
+    patch.taglineI18n = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== ''));
+  }
   return patch;
 }
 

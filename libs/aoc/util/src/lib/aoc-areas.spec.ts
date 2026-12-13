@@ -29,7 +29,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   features: '/tenant/features',
   settings: '/tenant/settings',
   operatorSettings: '/operator/settings',
-  operatorWebsites: '/operator/websites',
+  operatorWebsites: '/operator/websites/all/websites-review-context',
   workflow: '/workflow/all/workflow-context',
 };
 const EXPECTED_OPERATIONS: Record<string, string> = {

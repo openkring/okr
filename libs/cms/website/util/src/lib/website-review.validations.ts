@@ -90,7 +90,11 @@ export const websiteReviewEditValidations = staticSuite((model: WebsiteReviewEdi
   test('tagline', K.validation_taglineTooLong, () => {
     enforce((model.tagline ?? '').trim().length).lessThanOrEquals(WEBSITE_TAGLINE_LENGTH);
   });
-  test('taglineI18n', K.validation_taglineTooLong, () => {
-    enforce(Object.values(model.taglineI18n ?? {}).every((t) => (t ?? '').length <= WEBSITE_TAGLINE_LENGTH)).isTruthy();
-  });
+  // one test per offered language, filed as `taglineI18n.<lang>`, so the note shows under that language's field only;
+  // a stored translation of a language the site no longer offers is kept and not shown, hence not validated
+  for (const lang of (model.languages ?? []).filter((l) => l !== 'de')) {
+    test(`taglineI18n.${lang}`, K.validation_taglineTooLong, () => {
+      enforce((model.taglineI18n?.[lang] ?? '').trim().length).lessThanOrEquals(WEBSITE_TAGLINE_LENGTH);
+    });
+  }
 });

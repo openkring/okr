@@ -73,7 +73,11 @@ describe('websiteReviewEditValidations', () => {
   it('caps the tagline and its translations', () => {
     const long = 'x'.repeat(WEBSITE_TAGLINE_LENGTH + 1);
     expect(websiteReviewEditValidations(edit({ tagline: long }), ['de']).hasErrors('tagline')).toBe(true);
-    expect(websiteReviewEditValidations(edit({ taglineI18n: { en: long } }), ['de']).hasErrors('taglineI18n')).toBe(true);
+    const result = websiteReviewEditValidations(edit({ languages: ['de', 'en', 'fr'], taglineI18n: { en: long, fr: 'Aviron' } }), ['de']);
+    expect(result.hasErrors('taglineI18n.en')).toBe(true);
+    expect(result.hasErrors('taglineI18n.fr')).toBe(false);
+    // a stored translation of a language no longer offered is neither shown nor validated
+    expect(websiteReviewEditValidations(edit({ taglineI18n: { it: long } }), ['de']).isValid()).toBe(true);
     expect(websiteReviewEditValidations(edit({ taglineI18n: { en: 'Rowing club' } }), ['de']).isValid()).toBe(true);
   });
 });

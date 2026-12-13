@@ -1,12 +1,14 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import {
   ActionSheetController, ActionSheetOptions, IonButton, IonButtons, IonCol, IonContent, IonGrid, IonHeader, IonIcon,
-  IonItem, IonLabel, IonMenuButton, IonNote, IonRow, IonSpinner, IonTitle, IonToggle, IonToolbar,
+  IonItem, IonLabel, IonMenuButton, IonNote, IonPopover, IonRow, IonSpinner, IonTitle, IonToggle, IonToolbar,
 } from '@ionic/angular';
 
+import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import type { ReviewPageKind, WebsiteReviewRow } from '@okr/cms-website-render';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
+import { contextMenuId } from '@okr/shared-util-core';
 import { createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
 import { hasUnpublishedChanges } from '@okr/cms-website-util';
 
@@ -19,14 +21,15 @@ interface ProbeCell { kind: ReviewPageKind; symbol: string; url: string | null; 
 /**
  * The operator's list of every tenant website (spec 1.223, route `/operator/websites` in bka-app): state at a glance,
  * per-row actions in an ActionSheet (check links, edit, archive/unarchive, publish), list actions (add, CSV, print)
- * behind the «more» button. Operator only: the callables refuse everybody else.
+ * in the DB-driven context menu `websites-review-context` (`call` rows `add`, `exportCsv`, `print`).
+ * Operator only: the callables refuse everybody else.
  */
 @Component({
   selector: 'okr-website-review-list',
   standalone: true,
   imports: [
-    SvgIconPipe, Spinner, EmptyList, ListFilter,
-    IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon, IonContent,
+    SvgIconPipe, Spinner, EmptyList, ListFilter, Menu,
+    IonHeader, IonPopover, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon, IonContent,
     IonGrid, IonRow, IonCol, IonLabel, IonItem, IonToggle, IonNote, IonSpinner,
   ],
   providers: [WebsiteReviewStore],
@@ -56,11 +59,19 @@ interface ProbeCell { kind: ReviewPageKind; symbol: string; url: string | null; 
       <ion-toolbar color="secondary" class="no-print">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
         <ion-title>{{ filteredCount() }}/{{ count() }} {{ i18n.review_title() }}</ion-title>
-        <ion-buttons slot="end">
-          <ion-button (click)="showListActions()">
-            <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
-          </ion-button>
-        </ion-buttons>
+        @if (menuItemsStore.canOpen(contextMenuName())) {
+          <ion-buttons slot="end">
+            <ion-button id="{{ popupId }}">
+              <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
+            </ion-button>
+            <ion-popover trigger="{{ popupId }}" triggerAction="click" [showBackdrop]="true" [dismissOnSelect]="true"
+              (ionPopoverDidDismiss)="onPopoverDismiss($event)">
+              <ng-template>
+                <ion-content><okr-menu [menuName]="contextMenuName()" /></ion-content>
+              </ng-template>
+            </ion-popover>
+          </ion-buttons>
+        }
       </ion-toolbar>
       <div class="no-print">
         <okr-list-filter (searchTermChanged)="store.setFilter($event)" [showIcons]="false" />
@@ -137,9 +148,16 @@ interface ProbeCell { kind: ReviewPageKind; symbol: string; url: string | null; 
 })
 export class WebsiteReviewList {
   protected readonly store = inject(WebsiteReviewStore);
+  protected readonly menuItemsStore = inject(MenuItemsStore);
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
   protected readonly i18n = this.store.i18n;
+
+  /** route segment; one list of all websites today, kept so a partition needs no new route or menu url */
+  public readonly listId = input('all');
+  /** the menu document of the «…» button, from the route (`websites-review-context`) */
+  public readonly contextMenuName = input.required<string>();
+  protected readonly popupId = contextMenuId('c_websites_review');
 
   protected readonly count = computed(() => this.store.count());
   protected readonly filteredCount = computed(() => this.store.filteredRows().length);
@@ -176,20 +194,13 @@ export class WebsiteReviewList {
     return { kind, symbol: '✗', url: null, title: this.i18n.review_probe_missing() };
   }
 
-  /** List actions: add a website, export the visible rows as CSV, print them. */
-  protected async showListActions(): Promise<void> {
-    const options = createActionSheetOptions(this.i18n.review_as_title());
-    options.buttons.push(createActionSheetButton('website.add', this.i18n.review_action_add(), this.imgixBaseUrl, 'add'));
-    options.buttons.push(createActionSheetButton('website.exportCsv', this.i18n.review_action_export_csv(), this.imgixBaseUrl, 'download'));
-    options.buttons.push(createActionSheetButton('website.print', this.i18n.review_action_print(), this.imgixBaseUrl, 'document'));
-    options.buttons.push(createActionSheetDivider());
-    options.buttons.push(createActionSheetButton('cancel', this.i18n.review_cancel(), this.imgixBaseUrl, 'cancel'));
-    const action = await this.present(options);
-    switch (action) {
-      case 'website.add': await this.store.add(); break;
-      case 'website.exportCsv': await this.store.exportCsv(); break;
-      // after the sheet has closed, so it is not printed
-      case 'website.print': setTimeout(() => this.store.print(), 300); break;
+  /** List actions from the context menu: add a website, export the visible rows as CSV, print them. */
+  protected async onPopoverDismiss($event: CustomEvent): Promise<void> {
+    switch ($event.detail.data) {
+      case 'add': await this.store.add(); break;
+      case 'exportCsv': await this.store.exportCsv(); break;
+      // ionPopoverDidDismiss fires after the popover has left the screen, so it is not printed
+      case 'print': this.store.print(); break;
     }
   }
 

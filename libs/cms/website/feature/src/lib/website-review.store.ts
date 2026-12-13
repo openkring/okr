@@ -94,8 +94,11 @@ export const _WebsiteReviewStore = signalStore(
 
       /** «nie», or the date (and the publisher's name when the operator knows the person) */
       publishedText(row: WebsiteReviewRow): string {
-        if (!row.lastPublishedAt) return store.i18n.review_never();
-        const date = new Date(row.lastPublishedAt).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' });
+        // reading a label first makes a computed caller follow a language switch, as getActiveLang() is no signal
+        const never = store.i18n.review_never();
+        if (!row.lastPublishedAt) return never;
+        const date = new Date(row.lastPublishedAt)
+          .toLocaleString(store.i18nService.getActiveLang() || 'de', { dateStyle: 'medium', timeStyle: 'short' });
         const person = row.lastPublishedBy ? store.appStore.getPerson(row.lastPublishedBy) : undefined;
         return person ? `${date}, ${getFullName(person.firstName, person.lastName)}` : date;
       },
@@ -145,7 +148,7 @@ export const _WebsiteReviewStore = signalStore(
         const before: WebsiteReviewEditFormModel = {
           name: row.name, languages: [...(row.languages ?? [])], tagline: row.tagline ?? '', taglineI18n: { ...(row.taglineI18n ?? {}) },
         };
-        const modal = await store.modalController.create({ component: WebsiteReviewEditModal, componentProps: { website: before } });
+        const modal = await store.modalController.create({ component: WebsiteReviewEditModal, componentProps: { i18n: store.i18n, website: before } });
         await modal.present();
         const { data, role } = await modal.onDidDismiss<WebsiteReviewEditFormModel>();
         if (role !== 'confirm' || !data) return;
@@ -163,7 +166,7 @@ export const _WebsiteReviewStore = signalStore(
 
       /** Creates the website doc and its Hosting site, then lists what is still to do. */
       async add(): Promise<void> {
-        const modal = await store.modalController.create({ component: WebsiteAddModal });
+        const modal = await store.modalController.create({ component: WebsiteAddModal, componentProps: { i18n: store.i18n } });
         await modal.present();
         const { data, role } = await modal.onDidDismiss<WebsiteAddFormModel>();
         if (role !== 'confirm' || !data) return;
