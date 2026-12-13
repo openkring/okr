@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { WebsiteModel } from '@okr/shared-models';
+import { buildReviewRows, type FetchLike } from './website-review';
+
+function site(okey: string, over: Partial<WebsiteModel> = {}): WebsiteModel {
+  return { okey, name: okey, tenants: [okey], isArchived: false, hostingSite: '', domain: '', ...over } as WebsiteModel;
+}
+const res = (status: number, body = '') => ({ status, headers: { get: () => null }, text: async () => body });
+const HOME = '<a href="/impressum">Impressum</a><a href="/datenschutz">Datenschutz</a>';
+
+function run(sites: WebsiteModel[], fetch: FetchLike, cookie: (t: string) => Promise<boolean> = async () => false) {
+  return buildReviewRows({ sites, cookieBanner: cookie, fetch, timeoutMs: 50 });
+}
+
+describe('buildReviewRows', () => {
+  it('derives the url from domain, else the Hosting host, else null', async () => {
+    const fetch = vi.fn(async () => res(404));
+    const rows = await run([site('a', { domain: 'https://a.ch' }), site('b', { hostingSite: 'b-x' }), site('c')], fetch);
+    expect(rows.map((r) => r.url)).toEqual(['https://a.ch', 'https://b-x.web.app', null]);
+  });
+
+  it('does not probe an archived site', async () => {
+    const fetch = vi.fn(async () => res(200));
+    const [row] = await run([site('a', { domain: 'https://a.ch', isArchived: true })], fetch);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(row.isArchived).toBe(true);
+    expect(row.pages).toEqual({ impressum: null, privacy: null, terms: null, styleguide: null });
+  });
+
+  it('marks every page unknown when the home page times out', async () => {
+    const fetch: FetchLike = (_u, init) => new Promise((_r, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('timeout'))));
+    const [row] = await run([site('a', { domain: 'https://a.ch' })], fetch);
+    expect(row.pages).toEqual({ impressum: 'unknown', privacy: 'unknown', terms: 'unknown', styleguide: 'unknown' });
+  });
+
+  it('counts a found link only when it answers 200', async () => {
+    const fetch: FetchLike = async (url, init) => {
+      if (init?.method === 'GET' && url === 'https://a.ch') return res(200, HOME);
+      if (url === 'https://a.ch/impressum') return res(200);
+      if (url === 'https://a.ch/styleguide') return res(200);
+      return res(404);
+    };
+    const [row] = await run([site('a', { domain: 'https://a.ch' })], fetch);
+    expect(row.pages).toEqual({ impressum: 'https://a.ch/impressum', privacy: null, terms: null, styleguide: 'https://a.ch/styleguide' });
+  });
+
+  it('falls back to GET when HEAD answers 405', async () => {
+    const fetch: FetchLike = async (url, init) => {
+      if (url === 'https://a.ch') return res(200, HOME);
+      if (url === 'https://a.ch/impressum') return init?.method === 'HEAD' ? res(405) : res(200);
+      return res(404);
+    };
+    const [row] = await run([site('a', { domain: 'https://a.ch' })], fetch);
+    expect(row.pages.impressum).toBe('https://a.ch/impressum');
+  });
+
+  it('reads cookieBannerEnabled for tenants[0]', async () => {
+    const cookie = vi.fn(async (t: string) => t === 'x');
+    const rows = await run([site('a', { tenants: ['x', 'y'] }), site('b', { tenants: ['b'] })], async () => res(404), cookie);
+    expect(cookie).toHaveBeenCalledWith('x');
+    expect(cookie).not.toHaveBeenCalledWith('y');
+    expect(rows.map((r) => r.cookieBannerEnabled)).toEqual([true, false]);
+  });
+
+  it('sorts rows by name', async () => {
+    const rows = await run([site('z', { name: 'Zeta' }), site('a', { name: 'Alpha' })], async () => res(404));
+    expect(rows.map((r) => r.name)).toEqual(['Alpha', 'Zeta']);
+  });
+});
