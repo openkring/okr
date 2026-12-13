@@ -1,7 +1,7 @@
 import { staticSuite } from 'vest';
 import { describe, expect, it } from 'vitest';
 
-import { IMAGE_CONFIG_SHAPE, ImageActionType, MAIL_BLOCK_TYPES, type ArticleBlock, type ArticleConfig, type ArticleSection, type ImageConfig, type MailBlock } from '@okr/shared-models';
+import { ARTICLE_BLOCK_TYPES, IMAGE_CONFIG_SHAPE, ImageActionType, MAIL_BLOCK_TYPES, type ArticleBlock, type ArticleConfig, type ArticleSection, type ImageConfig, type MailBlock } from '@okr/shared-models';
 
 import { articleBlocksValidations } from './article-blocks.validations';
 import {
@@ -16,7 +16,8 @@ const article = (properties: Partial<ArticleConfig>): ArticleSection => ({ okey:
 
 describe('ARTICLE_BLOCK_ICONS', () => {
   it('has an icon for every block type, those of a mail too', () => {
-    expect(Object.keys(ARTICLE_BLOCK_ICONS)).toEqual([...MAIL_BLOCK_TYPES]);
+    expect(Object.keys(ARTICLE_BLOCK_ICONS)).toEqual([...ARTICLE_BLOCK_TYPES, 'events', 'registration']);
+    expect(MAIL_BLOCK_TYPES.every((type) => type in ARTICLE_BLOCK_ICONS)).toBe(true);
     expect(ARTICLE_BLOCK_ICONS.events).toBe('calendar');
     expect(ARTICLE_BLOCK_ICONS.registration).toBe('checkbox-circle');
   });

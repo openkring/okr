@@ -284,6 +284,7 @@ export class ArticleCanvasBlock {
     switch (block.type) {
       case 'image': return `${this.label()}: ${i18n.article_editor_canvas_imagePlaceholder()}`;
       case 'gallery': return `${this.label()}: ${i18n.article_editor_canvas_galleryPlaceholder()}`;
+      case 'before-after': return `${this.label()}: ${i18n.article_editor_beforeAfter_missing()}`;
       case 'events': {
         const texts = { choose: i18n.article_editor_mail_events_choose, later: i18n.article_editor_mail_events_later, none: i18n.article_editor_mail_events_none };
         return `${this.label()}: ${texts[eventsNote(block, this.canvas.eventLines()) ?? 'later']()}`;

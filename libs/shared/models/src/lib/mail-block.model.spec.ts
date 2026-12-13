@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ARTICLE_BLOCK_TYPES, MAIL_BLOCK_TYPES, type EventsBlock, type MailBlock, type RegistrationBlock } from './section.model';
+import { ARTICLE_BLOCK_TYPES, MAIL_BLOCK_TYPES, SHARED_BLOCK_TYPES, type EventsBlock, type MailBlock, type RegistrationBlock } from './section.model';
 
 describe('mail blocks', () => {
   it('the article blocks do not contain the events block', () => {
@@ -10,7 +10,8 @@ describe('mail blocks', () => {
     expect(ARTICLE_BLOCK_TYPES).not.toContain('registration');
   });
   it('the mail blocks are the article blocks plus events and Anmeldung', () => {
-    expect([...MAIL_BLOCK_TYPES]).toEqual([...ARTICLE_BLOCK_TYPES, 'events', 'registration']);
+    expect([...MAIL_BLOCK_TYPES]).toEqual([...SHARED_BLOCK_TYPES, 'events', 'registration']);
+    expect([...ARTICLE_BLOCK_TYPES]).toEqual([...SHARED_BLOCK_TYPES, 'before-after']);
   });
   it('an Anmeldung block is a mail block', () => {
     const block: RegistrationBlock = { id: 'r1', type: 'registration', caleventKey: 'ev1' };

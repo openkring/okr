@@ -190,7 +190,7 @@ function columnSizes(columns: Loose[]): number[] {
 
 /**
  * A block of an article as a block of a mail: a new id, no translations, placeholders replaced, and none of the settings that a mail
- * does not have. A block of an unknown type is copied as it is: it is an error that the author sees, never left out silently.
+ * does not have; a before/after block becomes a gallery of its two pictures. A block of an unknown type is copied as it is: it is an error that the author sees, never left out silently.
  */
 export function mailBlockOf(block: Loose, replace: (html: string) => string, newId: NewId): MailBlock {
   const type = block['type'];
@@ -215,5 +215,10 @@ export function mailBlockOf(block: Loose, replace: (html: string) => string, new
     }
     case 'divider': return { id, type: 'divider' };
     case 'space': return { id, type: 'space', size: SPACE_SIZES.find((size) => size === block['size']) ?? 'medium' };
+    // a mail cannot slide: both pictures, one after the other
+    case 'before-after': {
+      const images = [block['before'], block['after']].filter(isPicture);
+      return { id, type: 'gallery', images: images.map((image) => mailImage(image, undefined)) };
+    }
   }
 }

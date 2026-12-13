@@ -1,8 +1,9 @@
 import { enforce, test } from 'vest';
 
-import { ARTICLE_BLOCK_TYPES, ArticleConfig, SECTION_CTA_STYLES, SLIDESHOW_EFFECTS } from '@okr/shared-models';
+import { ARTICLE_BLOCK_TYPES, ArticleConfig, BEFORE_AFTER_ORIENTATIONS, SECTION_CTA_STYLES, SLIDESHOW_EFFECTS } from '@okr/shared-models';
 
 import { BLOCK_ALIGNS, CALLOUT_TONES, COLUMN_BLOCK_TYPES, SPACE_SIZES, hasImageUrl, hasVisibleText, isObject } from './article-block.util';
+import { BEFORE_AFTER_LABEL_LENGTH } from './before-after.util';
 import { areColumns, check, checkImage, checkImageStyle, checkOneOf, columnLists, haveOwnIds } from './block-checks';
 import { isImageLayoutId } from './image-layout.util';
 import { isSectionCtaUrl } from './section-cta.util';
@@ -85,6 +86,21 @@ function checkBlock(block: unknown, index: number, inColumn: boolean): void {
     case 'button':
       checkOneOf(f('align'), block['align'], BLOCK_ALIGNS);
       checkCta(f('cta'), block['cta']);
+      break;
+    case 'before-after':
+      // both pictures are needed: one alone has nothing to compare (readers see nothing of the block)
+      for (const side of ['before', 'after'] as const) {
+        checkImage(f(side), block[side]);
+        test(f(`${side}.url`), 'required', () => {
+          enforce(hasImageUrl(block[side])).isTruthy();
+        });
+      }
+      checkOneOf(f('orientation'), block['orientation'], BEFORE_AFTER_ORIENTATIONS);
+      check(f('start'), block['start'] === undefined || (typeof block['start'] === 'number' && block['start'] >= 0 && block['start'] <= 100));
+      for (const label of ['beforeLabel', 'afterLabel'] as const) {
+        const value = block[label];
+        check(f(label), value === undefined || (typeof value === 'string' && value.length <= BEFORE_AFTER_LABEL_LENGTH));
+      }
       break;
     case 'space':
       check(f('size'), typeof block['size'] === 'string' && (SPACE_SIZES as readonly string[]).includes(block['size']));

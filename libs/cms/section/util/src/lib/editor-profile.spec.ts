@@ -7,7 +7,7 @@ import { ARTICLE_PROFILE, MAIL_PROFILE, mailProfileOf } from './editor-profile';
 describe('editor profiles', () => {
   it('an article keeps the editor of 1.175', () => {
     expect(ARTICLE_PROFILE).toEqual({
-      kind: 'article', types: ['text', 'image', 'gallery', 'button', 'columns', 'callout', 'divider', 'space'], columnTypes: ['text', 'image', 'button'],
+      kind: 'article', types: ['text', 'image', 'gallery', 'button', 'columns', 'callout', 'divider', 'space', 'before-after'], columnTypes: ['text', 'image', 'button'],
       devices: ['mobile', 'tablet', 'desktop'], width: { mobile: 390, tablet: 768, desktop: 1100 }, padding: 0,
       tones: ['primary', 'secondary', 'tertiary', 'neutral'], galleryPairs: false, imageAction: 'all', stackReverse: true, placeholders: true,
     });

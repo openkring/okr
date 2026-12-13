@@ -132,6 +132,8 @@ class BlockMapper {
       }
       case 'image': return this.image(block);
       case 'gallery': return this.gallery(block);
+      // a static page cannot slide: both pictures as a gallery; without both there is nothing to compare
+      case 'before-after': return [block['before'], block['after']].every((image) => imageState(image) === 'ok') ? this.gallery({ images: [block['before'], block['after']] }) : undefined;
       case 'button': return this.button(block);
       case 'columns': return this.columns(block);
       case 'divider': return { type };

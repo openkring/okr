@@ -1,4 +1,8 @@
+import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import type { BeforeAfterOrientation } from '@okr/shared-models';
+
+/** The captions on the two pictures of a before/after block. */
+export const BEFORE_AFTER_LABEL_LENGTH = SHORT_NAME_LENGTH;
 
 /** Keyboard step of the divider in percent; Shift (or PageUp/PageDown) moves ten times as far. */
 export const BEFORE_AFTER_STEP = 1;

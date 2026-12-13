@@ -1,9 +1,10 @@
 import {
-  ARTICLE_BLOCK_TYPES, IMAGE_STYLE_SHAPE, blockImages, type ArticleBlock, type ArticleSlideshow, type BlockAlign, type CalloutTone, type ImageConfig,
+  ARTICLE_BLOCK_TYPES, BEFORE_AFTER_ORIENTATIONS, IMAGE_STYLE_SHAPE, blockImages, type BeforeAfterOrientation, type ArticleBlock, type ArticleSlideshow, type BlockAlign, type CalloutTone, type ImageConfig,
   type ImageLayoutId, type ImageStyle, type SectionCta, type SpaceSize,
 } from '@okr/shared-models';
 import { resolveImageStyle, stripHtml } from '@okr/shared-util-core';
 
+import { clampBeforeAfter } from './before-after.util';
 import { BLOCK_ALIGNS, CALLOUT_TONES, COLUMN_BLOCK_TYPES, SPACE_SIZES, isObject, type Loose } from './article-block.util';
 import { resolveImageLayout } from './image-layout.util';
 import { validCtas } from './section-cta.util';
@@ -27,6 +28,10 @@ export interface SlideshowBlockView extends BaseView { type: 'slideshow'; images
 export interface CalloutBlockView extends BaseView { type: 'callout'; html: string; tone: CalloutTone }
 export interface DividerBlockView extends BaseView { type: 'divider' }
 export interface SpaceBlockView extends BaseView { type: 'space'; size: SpaceSize }
+/** Drawn only with both pictures; `start` clamped to 0..100, captions trimmed ('' = none). */
+export interface BeforeAfterBlockView extends BaseView {
+  type: 'before-after'; before: ImageConfig; after: ImageConfig; orientation: BeforeAfterOrientation; start: number; beforeLabel: string; afterLabel: string;
+}
 export type ColumnContentView = TextBlockView | ImageBlockView | ButtonBlockView;
 export interface ArticleColumnView { blocks: ColumnContentView[] }
 /**
@@ -36,7 +41,7 @@ export interface ArticleColumnView { blocks: ColumnContentView[] }
 export interface ColumnsBlockView extends BaseView { type: 'columns'; columns: ArticleColumnView[]; template: string; stackReverse: boolean; headerColumn?: number }
 
 export type ArticleBlockView =
-  | ColumnContentView | GridBlockView | CarouselBlockView | SlideshowBlockView | CalloutBlockView | DividerBlockView | SpaceBlockView
+  | ColumnContentView | GridBlockView | CarouselBlockView | SlideshowBlockView | CalloutBlockView | DividerBlockView | SpaceBlockView | BeforeAfterBlockView
   | ColumnsBlockView;
 
 /**
@@ -159,6 +164,15 @@ class ViewBuilder {
       }
       case 'divider': return { key: this.key(block), type: 'divider' };
       case 'space': return { key: this.key(block), type: 'space', size: oneOf(block['size'], SPACE_SIZES, 'medium') };
+      case 'before-after': {
+        const [before, after] = [drawnImage(block['before']), drawnImage(block['after'])];
+        if (!before || !after) return undefined;
+        const label = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+        return {
+          key: this.key(block), type: 'before-after', before, after, orientation: oneOf(block['orientation'], BEFORE_AFTER_ORIENTATIONS, 'horizontal'),
+          start: clampBeforeAfter(block['start'] as number | undefined), beforeLabel: label(block['beforeLabel']), afterLabel: label(block['afterLabel']),
+        };
+      }
       default: return undefined;
     }
   }

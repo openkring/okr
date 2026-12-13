@@ -189,7 +189,8 @@
         "space": "Abstand",
         "events": "Anlässe",
         "registration": "Anmeldung",
-        "unknown": "Unbekannter Block"
+        "unknown": "Unbekannter Block",
+        "before-after": "Vorher / Nachher"
       },
       "library": {
         "title": "Blöcke",
@@ -428,7 +429,35 @@
       },
       "button": {
         "hint": "Ein Link-Button führt zu einer Seite der App oder zu einem Link. Soll ein Button etwas auslösen, zum Beispiel eine Datei herunterladen oder einen Vertrag anfragen, nimm die Sektion «Aktions-Button»."
+      },
+      "beforeAfter": {
+        "hint": "Zwei Bilder derselben Ansicht, möglichst im gleichen Ausschnitt. Mit dem Schieber blendest du vom einen zum anderen.",
+        "before": "Vorher-Bild",
+        "after": "Nachher-Bild",
+        "missing": "Es fehlt noch ein Bild: Leser sehen den Block erst mit beiden Bildern.",
+        "orientation": {
+          "label": "Richtung des Schiebers",
+          "horizontal": "Waagrecht (links vorher, rechts nachher)",
+          "vertical": "Senkrecht (oben vorher, unten nachher)"
+        },
+        "start": {
+          "label": "Startposition (%)",
+          "helper": "Wo der Schieber beim Öffnen steht: 0 zeigt nur das Nachher-Bild, 100 nur das Vorher-Bild."
+        },
+        "beforeLabel": {
+          "label": "Beschriftung Vorher",
+          "placeholder": "z. B. 2024",
+          "helper": "Erscheint als kleines Schild auf dem Vorher-Bild; leer lassen für keines."
+        },
+        "afterLabel": {
+          "label": "Beschriftung Nachher",
+          "placeholder": "z. B. 2025",
+          "helper": "Erscheint als kleines Schild auf dem Nachher-Bild; leer lassen für keines."
+        }
       }
+    },
+    "beforeAfter": {
+      "slider": "Schieber zwischen Vorher- und Nachher-Bild"
     }
   },
   "contract": {
@@ -2298,10 +2327,6 @@
     "imagemap": {
       "label": "Bildkarte",
       "description": "Ein Bild mit klickbaren Bereichen — zum Beispiel ein Lageplan, ein Grundriss oder eine Übersicht als Einstieg."
-    },
-    "before-after": {
-      "label": "Vorher / Nachher",
-      "description": "Zwei Bilder derselben Ansicht übereinander; ein Schieber zeigt, was sich verändert hat"
     }
   },
   "sankey": {
@@ -3587,39 +3612,5 @@
     "moveUp": "Angabe nach oben schieben",
     "moveDown": "Angabe nach unten schieben",
     "remove": "Angabe entfernen"
-  },
-  "beforeAfter": {
-    "title": "Vorher / Nachher",
-    "subtitle": "Zwei Bilder derselben Ansicht, möglichst im gleichen Ausschnitt. Mit dem Schieber blendest du vom einen zum anderen.",
-    "slider": "Schieber zwischen Vorher- und Nachher-Bild",
-    "empty": "Noch keine Bilder ausgewählt",
-    "before": {
-      "title": "Vorher-Bild"
-    },
-    "after": {
-      "title": "Nachher-Bild"
-    },
-    "orientation": {
-      "label": "Richtung des Schiebers",
-      "horizontal": "Waagrecht (links vorher, rechts nachher)",
-      "vertical": "Senkrecht (oben vorher, unten nachher)"
-    },
-    "start": {
-      "label": "Startposition (%)",
-      "helper": "Wo der Schieber beim Öffnen steht: 0 zeigt nur das Nachher-Bild, 100 nur das Vorher-Bild."
-    },
-    "beforeLabel": {
-      "label": "Beschriftung Vorher",
-      "placeholder": "z. B. 2024",
-      "helper": "Erscheint als kleines Schild auf dem Vorher-Bild; leer lassen für keines."
-    },
-    "afterLabel": {
-      "label": "Beschriftung Nachher",
-      "placeholder": "z. B. 2025",
-      "helper": "Erscheint als kleines Schild auf dem Nachher-Bild; leer lassen für keines."
-    }
-  },
-  "before-after": {
-    "label": "Vorher / Nachher"
   }
 }

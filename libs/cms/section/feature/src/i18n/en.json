@@ -189,7 +189,8 @@
         "space": "Space",
         "events": "Events",
         "registration": "Registration",
-        "unknown": "Unknown block"
+        "unknown": "Unknown block",
+        "before-after": "Before / after"
       },
       "library": {
         "title": "Blocks",
@@ -428,7 +429,35 @@
       },
       "button": {
         "hint": "A link button leads to a page of the app or to a link. If a button should do something, such as download a file or request a contract, use the «Action button» section."
+      },
+      "beforeAfter": {
+        "hint": "Two pictures of the same view, ideally with the same framing. Use the slider to blend from one to the other.",
+        "before": "Before picture",
+        "after": "After picture",
+        "missing": "A picture is still missing: readers see the block only once it has both.",
+        "orientation": {
+          "label": "Slider direction",
+          "horizontal": "Horizontal (before left, after right)",
+          "vertical": "Vertical (before top, after bottom)"
+        },
+        "start": {
+          "label": "Start position (%)",
+          "helper": "Where the slider sits when the page opens: 0 shows only the after picture, 100 only the before picture."
+        },
+        "beforeLabel": {
+          "label": "Before caption",
+          "placeholder": "e.g. 2024",
+          "helper": "Shown as a small tag on the before picture; leave empty for none."
+        },
+        "afterLabel": {
+          "label": "After caption",
+          "placeholder": "e.g. 2025",
+          "helper": "Shown as a small tag on the after picture; leave empty for none."
+        }
       }
+    },
+    "beforeAfter": {
+      "slider": "Slider between before and after picture"
     }
   },
   "contract": {
@@ -2298,10 +2327,6 @@
     "imagemap": {
       "label": "Image map",
       "description": "An image with clickable areas — for example a site plan, a floor plan or an overview as a starting page."
-    },
-    "before-after": {
-      "label": "Before / after",
-      "description": "Two pictures of the same view laid over each other; a slider shows what has changed"
     }
   },
   "sankey": {
@@ -3587,39 +3612,5 @@
     "moveUp": "Move detail up",
     "moveDown": "Move detail down",
     "remove": "Remove detail"
-  },
-  "beforeAfter": {
-    "title": "Before / after",
-    "subtitle": "Two pictures of the same view, ideally with the same framing. Use the slider to blend from one to the other.",
-    "slider": "Slider between before and after picture",
-    "empty": "No pictures selected yet",
-    "before": {
-      "title": "Before picture"
-    },
-    "after": {
-      "title": "After picture"
-    },
-    "orientation": {
-      "label": "Slider direction",
-      "horizontal": "Horizontal (before left, after right)",
-      "vertical": "Vertical (before top, after bottom)"
-    },
-    "start": {
-      "label": "Start position (%)",
-      "helper": "Where the slider sits when the page opens: 0 shows only the after picture, 100 only the before picture."
-    },
-    "beforeLabel": {
-      "label": "Before caption",
-      "placeholder": "e.g. 2024",
-      "helper": "Shown as a small tag on the before picture; leave empty for none."
-    },
-    "afterLabel": {
-      "label": "After caption",
-      "placeholder": "e.g. 2025",
-      "helper": "Shown as a small tag on the after picture; leave empty for none."
-    }
-  },
-  "before-after": {
-    "label": "Before / after"
   }
 }

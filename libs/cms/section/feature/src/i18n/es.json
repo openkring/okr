@@ -189,7 +189,8 @@
         "space": "Espacio",
         "events": "Eventos",
         "registration": "Inscripción",
-        "unknown": "Bloque desconocido"
+        "unknown": "Bloque desconocido",
+        "before-after": "Antes / después"
       },
       "library": {
         "title": "Bloques",
@@ -428,7 +429,35 @@
       },
       "button": {
         "hint": "Un botón de enlace lleva a una página de la app o a un enlace. Si un botón debe hacer algo, por ejemplo descargar un archivo o solicitar un contrato, usa la sección «Botón de acción»."
+      },
+      "beforeAfter": {
+        "hint": "Dos imágenes de la misma vista, a ser posible con el mismo encuadre. Con el control deslizante pasas de una a otra.",
+        "before": "Imagen antes",
+        "after": "Imagen después",
+        "missing": "Todavía falta una imagen: los lectores solo ven el bloque cuando tiene las dos.",
+        "orientation": {
+          "label": "Dirección del control",
+          "horizontal": "Horizontal (antes a la izquierda, después a la derecha)",
+          "vertical": "Vertical (antes arriba, después abajo)"
+        },
+        "start": {
+          "label": "Posición inicial (%)",
+          "helper": "Dónde está el control al abrir: 0 muestra solo la imagen después, 100 solo la imagen antes."
+        },
+        "beforeLabel": {
+          "label": "Rótulo antes",
+          "placeholder": "p. ej. 2024",
+          "helper": "Aparece como pequeña etiqueta en la imagen antes; déjalo vacío para ninguna."
+        },
+        "afterLabel": {
+          "label": "Rótulo después",
+          "placeholder": "p. ej. 2025",
+          "helper": "Aparece como pequeña etiqueta en la imagen después; déjalo vacío para ninguna."
+        }
       }
+    },
+    "beforeAfter": {
+      "slider": "Control deslizante entre la imagen antes y la imagen después"
     }
   },
   "contract": {
@@ -2298,10 +2327,6 @@
     "imagemap": {
       "label": "Imagen interactiva",
       "description": "Una imagen con zonas clicables — por ejemplo un plano de situación, un plano de planta o una vista general como página de inicio."
-    },
-    "before-after": {
-      "label": "Antes / después",
-      "description": "Dos imágenes de la misma vista superpuestas; un control deslizante muestra lo que ha cambiado"
     }
   },
   "sankey": {
@@ -3587,39 +3612,5 @@
     "moveUp": "Subir el dato",
     "moveDown": "Bajar el dato",
     "remove": "Quitar el dato"
-  },
-  "beforeAfter": {
-    "title": "Antes / después",
-    "subtitle": "Dos imágenes de la misma vista, a ser posible con el mismo encuadre. Con el control deslizante pasas de una a otra.",
-    "slider": "Control deslizante entre la imagen antes y la imagen después",
-    "empty": "Todavía no has elegido imágenes",
-    "before": {
-      "title": "Imagen antes"
-    },
-    "after": {
-      "title": "Imagen después"
-    },
-    "orientation": {
-      "label": "Dirección del control",
-      "horizontal": "Horizontal (antes a la izquierda, después a la derecha)",
-      "vertical": "Vertical (antes arriba, después abajo)"
-    },
-    "start": {
-      "label": "Posición inicial (%)",
-      "helper": "Dónde está el control al abrir: 0 muestra solo la imagen después, 100 solo la imagen antes."
-    },
-    "beforeLabel": {
-      "label": "Rótulo antes",
-      "placeholder": "p. ej. 2024",
-      "helper": "Aparece como pequeña etiqueta en la imagen antes; déjalo vacío para ninguna."
-    },
-    "afterLabel": {
-      "label": "Rótulo después",
-      "placeholder": "p. ej. 2025",
-      "helper": "Aparece como pequeña etiqueta en la imagen después; déjalo vacío para ninguna."
-    }
-  },
-  "before-after": {
-    "label": "Antes / después"
   }
 }

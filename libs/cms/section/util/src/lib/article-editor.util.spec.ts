@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ARTICLE_BLOCK_TYPES, ArticleBlock, IMAGE_CONFIG_SHAPE, MailBlock } from '@okr/shared-models';
+import { ARTICLE_BLOCK_TYPES, ArticleBlock, SHARED_BLOCK_TYPES, IMAGE_CONFIG_SHAPE, MailBlock } from '@okr/shared-models';
 
 import { ARTICLE_BLOCKS_MAX } from './article-blocks.validations';
 import {
@@ -367,8 +367,8 @@ describe('the blocks of a mail', () => {
   const events = (id: string): MailBlock => ({ id, type: 'events', calendarKey: 'k', maxEvents: 5 });
   const mail = (): MailBlock[] => [text('a'), events('e'), columns('c', [[text('x')], [image('y')]])];
 
-  it('may have events on the top level only; an article never has', () => {
-    expect(allowedTypesAt({}, MAIL_PROFILE)).toEqual([...ARTICLE_BLOCK_TYPES, 'events', 'registration']);
+  it('may have events on the top level only; an article never has; a mail has no before/after', () => {
+    expect(allowedTypesAt({}, MAIL_PROFILE)).toEqual([...SHARED_BLOCK_TYPES, 'events', 'registration']);
     expect(allowedTypesAt({ columnsId: 'c' }, MAIL_PROFILE)).toEqual(['text', 'image', 'button']);
     expect(allowedTypesAt({}, ARTICLE_PROFILE)).toEqual(ARTICLE_BLOCK_TYPES);
     expect(allowedTypesAt({ columnsId: 'c' }, ARTICLE_PROFILE)).toEqual(['text', 'image', 'button']);

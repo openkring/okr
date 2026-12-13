@@ -18,7 +18,7 @@ export { BLOCK_ALIGNS, CALLOUT_TONES, SPACE_SIZES } from './article-block.util';
 /** The icon of each block type of an article or a mail, for `svgIcon`. */
 export const ARTICLE_BLOCK_ICONS: Record<MailBlockType, string> = {
   text: 'text', image: 'image', gallery: 'images', button: 'button', columns: 'grid', callout: 'info-circle', divider: 'remove', space: 'swap-vertical',
-  events: 'calendar', registration: 'checkbox-circle',
+  'before-after': 'swap-horizontal', events: 'calendar', registration: 'checkbox-circle',
 };
 
 // ------------------------------------------------------- pictures -------------------------------------------------------
@@ -42,9 +42,10 @@ export function articleImageChoices(section: ArticleSection): ImageConfig[] {
   });
 }
 
-/** An image or gallery block without a picture: readers see nothing of it. */
+/** An image or gallery block without a picture, or a before/after block without both: readers see nothing of it. */
 export function isPictureMissing(block: MailBlock): boolean {
   if (block.type === 'image') return !hasImageUrl(block.image);
+  if (block.type === 'before-after') return !hasImageUrl(block.before) || !hasImageUrl(block.after);
   return block.type === 'gallery' && !(Array.isArray(block.images) && block.images.some(hasImageUrl));
 }
 
@@ -62,9 +63,12 @@ export interface ImageUploadTarget {
   details(details: ImageDetails[]): void;
 }
 
+/** Which of the two pictures of a before/after block an upload replaces. */
+export type BeforeAfterSide = 'before' | 'after';
+
 /** A result of an upload in the panel. It may arrive when another block is selected or the block is gone; see `withUpload`. */
 export type ArticleUpload =
-  | { kind: 'images'; place: { blockId: string } | 'cover'; images: ImageConfig[] }
+  | { kind: 'images'; place: { blockId: string; side?: BeforeAfterSide } | 'cover'; images: ImageConfig[] }
   | { kind: 'details'; details: ImageDetails[] };
 
 /** The section with the upload in it; the same object when it changes nothing (the block is gone, the picture is not used). */
@@ -83,6 +87,8 @@ export function withUpload(section: ArticleSection, upload: ArticleUpload): Arti
     next = { ...block, image: { ...images[0], actionUrl: actionUrl || images[0].actionUrl } };
   } else if (block?.type === 'gallery') {
     next = { ...block, images: [...drawableImages(block.images), ...images] };
+  } else if (block?.type === 'before-after') {
+    next = { ...block, [place.side ?? 'before']: images[0] };
   } else return section;
   return { ...section, properties: { ...section.properties, blocks: replaceBlock(blocks, next) } };
 }
@@ -108,6 +114,10 @@ function withImageDetails(section: ArticleSection, details: ImageDetails[]): Art
     if (value.type === 'image') {
       const next = image(value.image);
       return next === value.image ? value : { ...value, image: next };
+    }
+    if (value.type === 'before-after') {
+      const [before, after] = [image(value.before), image(value.after)];
+      return before === value.before && after === value.after ? value : { ...value, before, after };
     }
     if (value.type === 'gallery' && Array.isArray(value.images)) {
       const next = list(value.images, image);
@@ -156,7 +166,7 @@ export function resizeColumn(sizes: number[], index: number, size: number): numb
 /** The fields of the panel one types into. Everything else is chosen: each choice is a step of its own. */
 const TYPED_FIELDS: readonly string[] = [
   'title', 'subTitle', 'intro', 'name', 'notes', 'background', 'label', 'url', 'altText', 'overlay', 'actionUrl', 'credit',
-  'width', 'height', 'border', 'borderRadius', 'imgIxParams', 'captionSize', 'interval', 'duration', 'maxEvents',
+  'width', 'height', 'border', 'borderRadius', 'imgIxParams', 'captionSize', 'interval', 'duration', 'maxEvents', 'beforeLabel', 'afterLabel',
 ];
 
 function leaves(value: unknown, path: string, out: Map<string, unknown>): Map<string, unknown> {
@@ -193,6 +203,7 @@ export function shownBlockFields(block: MailBlock, profile: EditorProfile = ARTI
     case 'button': return ['align', 'cta.label', 'cta.url'];
     case 'columns': return ['columns'];
     case 'space': return ['size'];
+    case 'before-after': return ['before', 'before.', 'after', 'after.', 'orientation', 'start', 'beforeLabel', 'afterLabel'];
     // whatever concerns the picture stands under the list of one, at its field or in the note that there is none
     case 'image': {
       const style = profile.imageAction === 'link' ? ['width', 'imageStyle.width'] : shownStyleFields(block.imageStyle);

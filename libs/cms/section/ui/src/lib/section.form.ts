@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { form } from '@angular/forms/signals';
 
-import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, BeforeAfterConfig, BeforeAfterSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
+import { AccordionConfig, AccordionSection, ColorIonic, ConnectionsConfig, ConnectionsSection, DeparturesConfig, DeparturesSection, EnergyConfig, EnergySection, CounterConfig, CounterSection, ListConfig, ListSection, UhuLibraryConfig, UhuLibrarySection, ContactConfig, ContactSection, FooterConfig, FooterSection, FORM_SECTION_CONFIG_SHAPE, FormSection, FormSectionConfig, AlbumConfig, AlbumSection, SectionFeedback, ArticleSection, ArticleSlideshow, AvatarInfo, ButtonActionConfig, ButtonSection, ButtonStyle, CalendarSection, CategoryListModel, ChartSection, ChatConfig, ChatSection, EDITOR_CONFIG_SHAPE, MemberAgeSection, MemberCatConfig, MemberCatSection, RagConfig, RagSection, EditorConfig, CourseConfig, CourseSection, EventsConfig, EventsSection, HeroConfig, HeroSection, MarketplaceConfig, MarketplaceSection, FilesConfig, FilesSection, IconConfig, IframeConfig, IframeSection, IMAGE_CONFIG_SHAPE, IMAGE_STYLE_SHAPE, ImageConfig, ImageStyle, InvitationsConfig, InvitationsSection, JournalTrackConfig, JournalTrackSection, MapConfig, MapSection, PeopleConfig, peopleHiddenKeys, PeopleSection, ResponsibilityConfig, ResponsibilitySection, RoleName, SankeyConfig, SankeySection, SpiderConfig, SpiderSection, TocConfig, TocSection, TestimonialConfig, TestimonialSection, TilesConfig, TilesSection, NewsConfig, NewsSection, SectionCta, TimelineConfig, TimelineSection, AdventConfig, AdventSection, SectionModel, SectionModelName, TableGrid, TableSection, TableStyle, TrackerConfig, TrackerSection, UserModel, VideoConfig, VideoSection, WeatherConfig, WeatherSection, articleBlocksOf } from '@okr/shared-models';
 import { Chips, ErrorNote, TextareaInput, TextareaInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, debugFormModel, hasRole, resolveImageStyle, imageAudienceOf } from '@okr/shared-util-core';
 import { DEFAULT_LABEL, DEFAULT_NOTES, DEFAULT_TAGS } from '@okr/shared-constants';
@@ -25,7 +25,6 @@ import { ConnectionsConfiguration } from './connections-configuration';
 import { DeparturesConfiguration } from './departures-configuration';
 import { EnergyConfiguration } from './energy-configuration';
 import { CounterConfiguration } from './counter-configuration';
-import { BeforeAfterConfiguration } from './before-after-configuration';
 import { ListConfiguration } from './list-configuration';
 import { ContactConfiguration } from './contact-configuration';
 import { FooterConfiguration } from './footer-configuration';
@@ -73,7 +72,7 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
     IonItem, IonToggle, IonSegment, IonSegmentButton, IonLabel, IonNote, SectionAddChips,
     Chips, TextareaInput, ErrorNote,
     SectionConfiguration, EditorConfiguration, ImageStyleConfiguration, ArticleImagesConfiguration, AlbumConfiguration,
-    IframePanel, WeatherConfiguration, ConnectionsConfiguration, DeparturesConfiguration, EnergyConfiguration, CounterConfiguration, BeforeAfterConfiguration, ListConfiguration, ContactConfiguration, FooterConfiguration, PeopleConfiguration, ResponsibilityConfiguration, VideoPanel,
+    IframePanel, WeatherConfiguration, ConnectionsConfiguration, DeparturesConfiguration, EnergyConfiguration, CounterConfiguration, ListConfiguration, ContactConfiguration, FooterConfiguration, PeopleConfiguration, ResponsibilityConfiguration, VideoPanel,
     ButtonConfiguration, ChatConfiguration,
     MapConfiguration, FilesConfiguration, TrackerConfiguration, TableGridConfiguration,  TableStyleConfiguration, TableHeader,
     TableBody, EventsConfiguration, CourseConfiguration, InvitationsConfiguration, ImagesConfiguration, CalendarConfiguration, ChartConfiguration,
@@ -494,19 +493,6 @@ import { CourseOption, FormOption, FormSectionConfiguration, ResponsibilityOptio
               [errors]="errors()"
               (orgSelectClicked)="selectContactOrg()"
               (personSelectClicked)="selectContactPerson()"
-            />
-          }
-        }
-        @case('before-after') {
-          @if(beforeAfterConfig(); as beforeAfterConfig) {
-            <okr-before-after-config
-              [formData]="beforeAfterConfig" (formDataChange)="onBeforeAfterConfigChange($event)"
-              [audience]="imageAudience()"
-              [storagePath]="storagePath()"
-              [currentUser]="currentUser()"
-              [readOnly]="isReadOnly()"
-              [i18n]="i18n()"
-              [errors]="errors()"
             />
           }
         }
@@ -994,7 +980,6 @@ export class SectionForm {
   protected departuresConfig = computed(() => this.getDeparturesConfig());
   protected energyConfig = computed(() => this.getEnergyConfig());
   protected counterConfig = computed(() => this.getCounterConfig());
-  protected beforeAfterConfig = computed(() => this.formData().type === 'before-after' ? (this.formData() as BeforeAfterSection).properties : undefined);
   protected listConfig = computed(() => this.formData().type === 'list' ? (this.formData() as ListSection).properties : undefined);
   protected uhuLibraryConfig = computed(() => this.formData().type === 'uhu-library' ? (this.formData() as UhuLibrarySection).properties : undefined);
   protected contactConfig = computed(() => this.formData().type === 'contact' ? (this.formData() as ContactSection).properties : undefined);
@@ -1708,13 +1693,6 @@ export class SectionForm {
     const section = this.formData();
     if (section.type === 'contact') {
       this.formData.set({ ...section, properties: config } as ContactSection);
-    }
-  }
-
-  protected onBeforeAfterConfigChange(config: BeforeAfterConfig): void {
-    const section = this.formData();
-    if (section.type === 'before-after') {
-      this.formData.set({ ...section, properties: config } as BeforeAfterSection);
     }
   }
 

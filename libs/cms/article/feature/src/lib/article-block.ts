@@ -8,6 +8,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { ImageConfig } from '@okr/shared-models';
 import { badgeFor, Img } from '@okr/shared-ui';
 
+import { ArticleBeforeAfter } from './article-before-after';
 import { ArticleCarousel } from './article-carousel';
 import { ArticleImages } from './article-images';
 import { ArticleSlideshowComponent } from './article-slideshow';
@@ -49,7 +50,7 @@ export const ARTICLE_COLUMNS_STYLES = `
 @Component({
   selector: 'okr-article-block',
   standalone: true,
-  imports: [Img, ArticleCarousel, ArticleImages, ArticleSlideshowComponent, NgTemplateOutlet, IonButton, IonItem],
+  imports: [Img, ArticleBeforeAfter, ArticleCarousel, ArticleImages, ArticleSlideshowComponent, NgTemplateOutlet, IonButton, IonItem],
   host: {
     '[class.classic-text]': 'classic()',
     '(click)': 'onLink($event)',
@@ -135,6 +136,11 @@ export const ARTICLE_COLUMNS_STYLES = `
       }
       @case ('divider') {
         <div class="block"><hr /></div>
+      }
+      @case ('before-after') {
+        <div class="block">
+          <okr-article-before-after [view]="block" [inert]="inert()" />
+        </div>
       }
       @case ('space') {
         <div class="space" [class]="block.size"></div>

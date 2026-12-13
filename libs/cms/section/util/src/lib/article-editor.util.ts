@@ -76,6 +76,7 @@ export function createBlock(type: MailBlockType, newId: NewId): MailBlock {
     case 'columns': return { id, type, columns: [{ size: 6, blocks: [{ id: newId(), type: 'text', html: '' }] }, { size: 6, blocks: [{ id: newId(), type: 'text', html: '' }] }] };
     case 'divider': return { id, type };
     case 'space': return { id, type, size: 'medium' };
+    case 'before-after': return { id, type, before: { ...IMAGE_CONFIG_SHAPE, url: '' }, after: { ...IMAGE_CONFIG_SHAPE, url: '' } };
     case 'events': return { id, type, calendarKey: '', maxEvents: EVENTS_CONFIG_SHAPE.maxEvents };
     case 'registration': return { id, type, caleventKey: '' };
   }

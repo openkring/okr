@@ -5,7 +5,7 @@ import {
 } from '@ionic/angular';
 
 import {
-  BlockAlign, CalloutTone, ColumnsBlock, EVENTS_CONFIG_SHAPE, IMAGE_CONFIG_SHAPE, ImageActionType, ImageConfig, ImageStyle, isSameValue,
+  BEFORE_AFTER_ORIENTATIONS, BeforeAfterOrientation, BlockAlign, CalloutTone, ColumnsBlock, EVENTS_CONFIG_SHAPE, IMAGE_CONFIG_SHAPE, ImageActionType, ImageConfig, ImageStyle, isSameValue,
   MailBlock, SectionCta, SpaceSize, UserModel
 } from '@okr/shared-models';
 import { URL_LENGTH } from '@okr/shared-constants';
@@ -15,7 +15,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { Checkbox, CheckboxI18n, ErrorNote, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { compactImageStyle, fill, type ImageAudience, MAIL_REGISTRATION_TEXT, MAIL_REGISTRATION_TEXT_LENGTH, MAX_MAIL_EVENTS, resolveImageStyle } from '@okr/shared-util-core';
 import {
-  ARTICLE_BLOCK_ICONS, ARTICLE_PROFILE, ArticleEditorI18n, ArticleUpload, BLOCK_ALIGNS, blockTypeLabel, COLUMN_PRESETS,
+  ARTICLE_BLOCK_ICONS, ARTICLE_PROFILE, ArticleEditorI18n, ArticleUpload, BEFORE_AFTER_LABEL_LENGTH, BeforeAfterSide, BLOCK_ALIGNS, clampBeforeAfter, blockTypeLabel, COLUMN_PRESETS,
   drawableImages, EditorProfile, galleryErrors, getFieldErrors, IMAGE_CAPTION_LENGTH, IMAGE_CREDIT_LENGTH, ImageUploadTarget, isEventsShown, isMailCaptionHidden, isPictureMissing,
   isRegistrationShown, MAIL_CAPTION_POSITIONS, MAIL_IMAGE_WIDTHS, MailRegistrationEvent, registrationEventLabel,
   MAIL_TEXT_PICTURE_MESSAGE, mailImageWidth, mailStyleCaptionPosition, mailToneOf, resizeColumn, restErrors, SectionErrors, setColumnCount, setColumnSizes, shownBlockFields, SPACE_SIZES, withMailLinks
@@ -312,6 +312,49 @@ const filled = (value: unknown): boolean => typeof value === 'string' && value.t
           <okr-error-note [errors]="htmlPictureErrors()" />
         }
 
+        @case ('before-after') {
+          <ion-note class="note">{{ i18n().article_editor_beforeAfter_hint() }}</ion-note>
+          @for (side of sides; track side) {
+            <ion-card>
+              <ion-card-header><ion-card-title>{{ side === 'before' ? i18n().article_editor_beforeAfter_before() : i18n().article_editor_beforeAfter_after() }}</ion-card-title></ion-card-header>
+              <ion-card-content class="ion-no-padding">
+                <okr-images-config [audience]="audience()" variant="single" [images]="sideImages()[side]" (imagesChange)="setSide(side, $event)" [multiple]="false" [embedded]="true" [uniqueNames]="true"
+                  [uploads]="uploads()" [uploadTarget]="sideUploadTargets()[side]" [emptyText]="i18n().article_editor_image_empty()"
+                  [storagePath]="storagePath()" [currentUser]="currentUser()" [readOnly]="false" [i18n]="i18n()" [errors]="sideErrors()[side]" />
+                <div class="actions">
+                  @if (choices().length > 0) {
+                    <ion-button size="small" fill="outline" (click)="pickSide(side)">{{ i18n().article_editor_image_fromArticle() }}</ion-button>
+                  }
+                </div>
+              </ion-card-content>
+            </ion-card>
+          }
+          @if (!uploads()) { <ion-note class="note">{{ i18n().article_editor_image_noUpload() }}</ion-note> }
+          @if (pictureMissing()) { <ion-note class="note" color="danger">{{ i18n().article_editor_beforeAfter_missing() }}</ion-note> }
+          <ion-card>
+            <ion-card-content>
+              <span class="field-label">{{ i18n().article_editor_beforeAfter_orientation_label() }}</span>
+              <ion-segment [value]="orientation()" [attr.aria-label]="i18n().article_editor_beforeAfter_orientation_label()" (ionChange)="setOrientation($event.detail.value)">
+                @for (o of orientations; track o) { <ion-segment-button [value]="o"><ion-label>{{ orientationLabels()[o] }}</ion-label></ion-segment-button> }
+              </ion-segment>
+              <okr-error-note [errors]="errorsFor('orientation')" />
+
+              <span class="field-label">{{ i18n().article_editor_beforeAfter_start_label() }}</span>
+              <ion-item lines="none">
+                <ion-range [min]="0" [max]="100" [step]="1" [value]="start()" [attr.aria-label]="i18n().article_editor_beforeAfter_start_label()" (ionChange)="setStart($event.detail.value)" />
+                <span slot="end" class="range-value">{{ start() }} %</span>
+              </ion-item>
+              <ion-note class="note">{{ i18n().article_editor_beforeAfter_start_helper() }}</ion-note>
+              <okr-error-note [errors]="errorsFor('start')" />
+
+              <okr-text-input [i18n]="beforeLabelI18n()" [value]="beforeLabel()" (valueChange)="patch({ beforeLabel: $event.trim() === '' ? undefined : $event })" [maxLength]="labelLength" [showHelper]="true" [readOnly]="false" />
+              <okr-error-note [errors]="errorsFor('beforeLabel')" />
+              <okr-text-input [i18n]="afterLabelI18n()" [value]="afterLabel()" (valueChange)="patch({ afterLabel: $event.trim() === '' ? undefined : $event })" [maxLength]="labelLength" [showHelper]="true" [readOnly]="false" />
+              <okr-error-note [errors]="errorsFor('afterLabel')" />
+            </ion-card-content>
+          </ion-card>
+        }
+
         @case ('space') {
           <ion-card>
             <ion-card-content>
@@ -602,6 +645,52 @@ export class ArticleBlockPanel {
     name: 'registrationText', label: this.i18n().article_editor_mail_registration_text_label(), placeholder: '', helper: this.i18n().article_editor_mail_registration_text_helper(),
   }));
 
+  // before/after
+  protected readonly sides: readonly BeforeAfterSide[] = ['before', 'after'];
+  protected readonly orientations = BEFORE_AFTER_ORIENTATIONS;
+  protected readonly labelLength = BEFORE_AFTER_LABEL_LENGTH;
+  /** each side as the list of at most one picture that okr-images-config edits */
+  protected readonly sideImages = computed<Record<BeforeAfterSide, ImageConfig[]>>(() => {
+    const block = this.block();
+    const one = (image: unknown): ImageConfig[] => drawableImages([image]).filter((i) => typeof i.url === 'string' && i.url !== '');
+    return block.type === 'before-after' ? { before: one(block.before), after: one(block.after) } : { before: [], after: [] };
+  });
+  /** captured with the id of this block and the side: the picture belongs there, whatever is selected when it arrives */
+  protected readonly sideUploadTargets = computed<Record<BeforeAfterSide, ImageUploadTarget>>(() => {
+    const blockId = this.block().id;
+    const send = this.onUpload();
+    const target = (side: BeforeAfterSide): ImageUploadTarget => ({
+      added: (images) => send({ kind: 'images', place: { blockId, side }, images }),
+      details: (details) => send({ kind: 'details', details }),
+    });
+    return { before: target('before'), after: target('after') };
+  });
+  /** the errors of one side as okr-images-config names them (`images[0].…`); a missing picture has the note below instead */
+  protected readonly sideErrors = computed<Record<BeforeAfterSide, SectionErrors>>(() => {
+    const of = (side: BeforeAfterSide): SectionErrors => Object.fromEntries(Object.entries(this.errors())
+      .filter(([field]) => field.startsWith(`${side}.`) && field !== `${side}.url`)
+      .map(([field, messages]) => [`images[0].${field.slice(side.length + 1)}`, messages]));
+    return { before: of('before'), after: of('after') };
+  });
+  protected readonly orientation = computed<BeforeAfterOrientation>(() => {
+    const block = this.block();
+    return block.type === 'before-after' && block.orientation === 'vertical' ? 'vertical' : 'horizontal';
+  });
+  protected readonly orientationLabels = computed<Record<BeforeAfterOrientation, string>>(() => ({
+    horizontal: this.i18n().article_editor_beforeAfter_orientation_horizontal(), vertical: this.i18n().article_editor_beforeAfter_orientation_vertical(),
+  }));
+  protected readonly start = computed(() => { const block = this.block(); return Math.round(clampBeforeAfter(block.type === 'before-after' ? block.start : undefined)); });
+  protected readonly beforeLabel = computed(() => { const block = this.block(); return block.type === 'before-after' ? block.beforeLabel ?? '' : ''; });
+  protected readonly afterLabel = computed(() => { const block = this.block(); return block.type === 'before-after' ? block.afterLabel ?? '' : ''; });
+  protected readonly beforeLabelI18n = computed<TextInputI18n>(() => ({
+    name: 'beforeLabel', label: this.i18n().article_editor_beforeAfter_beforeLabel_label(),
+    placeholder: this.i18n().article_editor_beforeAfter_beforeLabel_placeholder(), helper: this.i18n().article_editor_beforeAfter_beforeLabel_helper(),
+  }));
+  protected readonly afterLabelI18n = computed<TextInputI18n>(() => ({
+    name: 'afterLabel', label: this.i18n().article_editor_beforeAfter_afterLabel_label(),
+    placeholder: this.i18n().article_editor_beforeAfter_afterLabel_placeholder(), helper: this.i18n().article_editor_beforeAfter_afterLabel_helper(),
+  }));
+
   // errors
   /** under the list stands what has no field of its own: a missing picture has a note, alt text and link have fields once there is one */
   protected readonly imageListErrors = computed<SectionErrors>(() => {
@@ -693,6 +782,27 @@ export class ArticleBlockPanel {
     if (!image || this.destroyRef.destroyed || block.id !== id) return;
     if (block.type === 'image') this.patch({ image });
     else if (block.type === 'gallery') this.patch({ images: [...this.images(), image] });
+  }
+
+  /** the list holds one picture; none = the side is empty again */
+  protected setSide(side: BeforeAfterSide, images: ImageConfig[]): void {
+    this.patch({ [side]: images[0] ?? { ...IMAGE_CONFIG_SHAPE, url: '' } });
+  }
+
+  protected setOrientation(value: unknown): void {
+    if (this.orientations.includes(value as BeforeAfterOrientation)) this.patch({ orientation: value === 'horizontal' ? undefined : value });
+  }
+
+  protected setStart(value: unknown): void {
+    if (typeof value === 'number') this.patch({ start: Math.round(clampBeforeAfter(value)) });
+  }
+
+  /** «Aus diesem Artikel» for one side */
+  protected async pickSide(side: BeforeAfterSide): Promise<void> {
+    const { id } = this.block();
+    const image = await pickArticleImage(this.modalController, this.choices(), this.i18n());
+    if (!image || this.destroyRef.destroyed || this.block().id !== id || this.block().type !== 'before-after') return;
+    this.patch({ [side]: image });
   }
 
   protected setCta(ctas: SectionCta[]): void {

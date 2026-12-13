@@ -92,6 +92,7 @@ export function articleBlocksOf(s: ArticleLike | undefined): ArticleBlock[] | un
 export function blockImages(blocks: ArticleBlock[]): ImageConfig[] {
   return flatten(blocks).flatMap((b) => {
     if (b.type === 'image') return validImages([b.image]);
+    if (b.type === 'before-after') return validImages([b.before, b.after]);
     return b.type === 'gallery' ? validImages(b.images) : [];
   });
 }
