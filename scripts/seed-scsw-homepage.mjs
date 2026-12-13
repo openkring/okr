@@ -6,7 +6,7 @@
  * German goes in the plain fields, English in `properties.*I18n.en`.
  *
  * Texts: the live `websiteContent` docs (tenants ∋ scs, not archived) win; keys without a live doc
- * fall back to the `homeStrings` of apps/scs-website/index.html.
+ * fall back to the `homeStrings` of the retired index.html (apps/scs-website/tests/fixtures/home-strings.json).
  *
  * Writes (idempotent, fixed ids): 2 image uploads (skipped when present), 7 sections, the page,
  * a `scsw_homepage` menu item (looked up by name) and its prepend to the `cms-website` menu.
@@ -27,7 +27,6 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { assertNoBlocksIn } from './lib/block-article-guard.mjs';
 
@@ -78,10 +77,8 @@ export function isRetireKey(key) {
 
 // ── texts ────────────────────────────────────────────────────────────────
 function loadHomeStrings() {
-  const html = fs.readFileSync(path.join(ROOT, 'apps/scs-website/index.html'), 'utf8');
-  const m = html.match(/const homeStrings = (\{[\s\S]*?\n    \});/);
-  if (!m) throw new Error('homeStrings not found in apps/scs-website/index.html');
-  return vm.runInNewContext(`(${m[1]})`);
+  // the homeStrings of the retired hand-written index.html, kept as a fixture (2026-12-13)
+  return JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/scs-website/tests/fixtures/home-strings.json'), 'utf8'));
 }
 
 const fallback = RETIRE ? {} : loadHomeStrings();
