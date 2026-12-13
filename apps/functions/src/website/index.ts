@@ -3,4 +3,5 @@ export { publishWebsite } from './publish-website';
 export { rollbackWebsite } from './rollback-website';
 export { getHostingDomains } from './hosting-domains';
 export { listWebsiteReview } from './website-review';
+export { checkWebsiteLinks } from './link-check';
 export { onPageWrittenForWebsite, onSectionWrittenForWebsite } from './draft-changed.trigger';

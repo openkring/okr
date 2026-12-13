@@ -72,7 +72,7 @@ describe('guardedFetch', () => {
 
   it('stops a redirect loop at the cap', async () => {
     const fetchImpl = vi.fn<FetchLike>(async () => reply(302, '/loop'));
-    await expect(guardedFetch('https://a.ch', INIT, { lookup: PUBLIC, fetchImpl, maxRedirects: 3 })).rejects.toThrow('blocked-target');
+    await expect(guardedFetch('https://a.ch', INIT, { lookup: PUBLIC, fetchImpl, maxRedirects: 3 })).rejects.toThrow('too-many-redirects');
     expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 });

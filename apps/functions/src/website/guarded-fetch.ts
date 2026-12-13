@@ -175,7 +175,7 @@ export async function guardedFetch(
     await res.body?.cancel().catch(() => undefined);
     const next = new URL(location, target);
     if (opts.sameHostAs !== undefined && !sameSite(next.host, opts.sameHostAs)) return { status: res.status, finalUrl: current };
-    if (hop >= maxRedirects) throw new Error('blocked-target');
+    if (hop >= maxRedirects) throw new Error('too-many-redirects');
     current = next.href;
   }
 }

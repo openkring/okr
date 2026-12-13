@@ -27,7 +27,7 @@ export interface ReviewDeps {
 type PageResult = string | null | 'unknown';
 
 /** The public URL of a site: its domain, else the Hosting default host, else none. */
-function siteUrl(site: WebsiteModel): string | null {
+export function siteUrl(site: WebsiteModel): string | null {
   const domain = (site.domain ?? '').trim();
   if (domain !== '') return /^https?:\/\//i.test(domain) ? domain : `https://${domain}`;
   const hostingSite = (site.hostingSite ?? '').trim();
