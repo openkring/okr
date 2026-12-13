@@ -35,7 +35,14 @@
     "slugRequired": "Inserisci un indirizzo.",
     "slugPattern": "L'indirizzo può contenere solo lettere minuscole, cifre e trattini singoli.",
     "urlRequired": "Inserisci una destinazione.",
-    "urlPrefix": "La destinazione deve iniziare con /, https:// o mailto:."
+    "urlPrefix": "La destinazione deve iniziare con /, https:// o mailto:.",
+    "tenantRequired": "Scegli un mandante.",
+    "siteIdRequired": "Inserisci un identificativo.",
+    "siteIdPattern": "L'identificativo può contenere solo lettere minuscole, cifre e trattini.",
+    "nameRequired": "Inserisci un nome.",
+    "domainInvalid": "Inserisci un dominio valido, ad es. www.esempio.ch.",
+    "languagesRequired": "Scegli almeno una lingua.",
+    "languagesRemoved": "Le lingue si possono solo aggiungere, non rimuovere."
   },
   "sitemap": {
     "title": "Mappa del sito",
@@ -179,5 +186,124 @@
   },
   "row": {
     "disabled": "(disattivato)"
+  },
+  "review": {
+    "title": "Siti web",
+    "count": "{count} siti web",
+    "filter": "Filtra per nome o mandante",
+    "showArchived": "Mostra archiviati",
+    "empty": "Nessun sito web trovato.",
+    "loading": "I siti web vengono controllati. Ci vuole un momento.",
+    "loadFailed": "Non è stato possibile caricare i siti web. Riprova più tardi.",
+    "col": {
+      "site": "Sito web",
+      "tenant": "Mandante",
+      "published": "Ultima pubblicazione",
+      "impressum": "Impressum",
+      "privacy": "Privacy",
+      "terms": "Condizioni",
+      "styleguide": "Guida del brand",
+      "cookie": "Banner dei cookie"
+    },
+    "never": "mai",
+    "draftChanged": "Ci sono modifiche non ancora pubblicate.",
+    "cookie": {
+      "on": "attivo",
+      "off": "disattivo"
+    },
+    "probe": {
+      "found": "presente",
+      "missing": "manca",
+      "unknown": "non verificabile"
+    },
+    "archived": "archiviato",
+    "noTemplate": "La pubblicazione è possibile quando il sito web è configurato.",
+    "actionSheet": {
+      "title": "Azioni"
+    },
+    "action": {
+      "checkLinks": "Controlla i link",
+      "edit": "Modifica",
+      "archive": "Archivia",
+      "unarchive": "Ripristina",
+      "publish": "Pubblica",
+      "add": "Aggiungi sito web",
+      "exportCsv": "Esporta come CSV",
+      "print": "Stampa come PDF"
+    },
+    "csv": {
+      "siteId": "Identificativo",
+      "name": "Nome",
+      "tenant": "Mandante",
+      "url": "Indirizzo",
+      "archived": "Archiviato",
+      "lastPublishedAt": "Ultima pubblicazione",
+      "lastPublishedBy": "Pubblicato da",
+      "draftChangedAt": "Ultima modifica",
+      "impressum": "Impressum",
+      "privacy": "Privacy",
+      "terms": "Condizioni",
+      "styleguide": "Guida del brand",
+      "cookieBanner": "Banner dei cookie",
+      "yes": "sì",
+      "no": "no",
+      "unknown": "sconosciuto"
+    },
+    "links": {
+      "title": "Controllo dei link",
+      "running": "I link vengono controllati. Può richiedere fino a due minuti.",
+      "summary": "{pages} pagine e {urls} indirizzi controllati.",
+      "truncated": "Il controllo si è interrotto in anticipo. Non tutte le pagine e i link sono stati controllati.",
+      "none": "Nessun link difettoso trovato.",
+      "foundOn": "Trovato su:",
+      "status": "Stato {status}",
+      "uncheckable": "non verificabile",
+      "failed": "Non è stato possibile controllare i link. Riprova più tardi.",
+      "error": {
+        "timeout": "non risponde in tempo",
+        "dnsError": "indirizzo non trovato",
+        "connectionFailed": "impossibile connettersi",
+        "tooManyRedirects": "troppi reindirizzamenti",
+        "blockedTarget": "destinazione non controllata per motivi di sicurezza",
+        "fetchFailed": "non è stato possibile recuperarlo"
+      }
+    },
+    "add": {
+      "title": "Aggiungi sito web",
+      "tenant": "Mandante",
+      "tenantHelper": "Il mandante a cui appartiene il sito web.",
+      "siteId": "Identificativo",
+      "siteIdHelper": "Lettere minuscole, cifre e trattini. Non si può più cambiare in seguito.",
+      "name": "Nome",
+      "domain": "Dominio",
+      "domainHelper": "Facoltativo, ad es. www.esempio.ch. Viene configurato in seguito.",
+      "languages": "Lingue",
+      "done": "Il sito web è stato creato.",
+      "failed": "Non è stato possibile creare il sito web.",
+      "exists": "Questo identificativo è già in uso."
+    },
+    "checklist": {
+      "title": "Ancora da fare",
+      "step1": "Punta il dominio al nuovo sito web presso il provider DNS e aggiungilo nella console Firebase.",
+      "step2": "Crea il sito web nella cartella del progetto (modelli e configurazione).",
+      "step3": "Aggiungi il nuovo sito web alla configurazione di hosting del progetto.",
+      "step4": "Importa i contenuti e pubblica il sito web per la prima volta."
+    },
+    "edit": {
+      "title": "Modifica sito web",
+      "name": "Nome",
+      "languages": "Lingue",
+      "languagesHelper": "Puoi aggiungere lingue ma non rimuoverle, perché le pagine esistenti potrebbero già usarle.",
+      "tagline": "Slogan",
+      "saved": "Il sito web è stato salvato.",
+      "failed": "Non è stato possibile salvare il sito web."
+    },
+    "archive": {
+      "confirm": "Vuoi archiviare questo sito web? Resta online, ma mostra un avviso che non viene più aggiornato.",
+      "confirmRestore": "Vuoi ripristinare questo sito web? L'avviso scompare e il sito web viene pubblicato di nuovo.",
+      "done": "Il sito web è archiviato.",
+      "doneRestore": "Il sito web è ripristinato.",
+      "failed": "Non è stato possibile archiviare o ripristinare il sito web."
+    }
   }
 }

@@ -35,7 +35,14 @@
     "slugRequired": "Bitte gib eine Adresse ein.",
     "slugPattern": "Die Adresse darf nur Kleinbuchstaben, Ziffern und einzelne Bindestriche enthalten.",
     "urlRequired": "Bitte gib ein Ziel ein.",
-    "urlPrefix": "Das Ziel muss mit /, https:// oder mailto: beginnen."
+    "urlPrefix": "Das Ziel muss mit /, https:// oder mailto: beginnen.",
+    "tenantRequired": "Bitte wähle einen Mandanten.",
+    "siteIdRequired": "Bitte gib eine Kennung ein.",
+    "siteIdPattern": "Die Kennung darf nur Kleinbuchstaben, Ziffern und Bindestriche enthalten.",
+    "nameRequired": "Bitte gib einen Namen ein.",
+    "domainInvalid": "Bitte gib eine gültige Domain ein, z.B. www.beispiel.ch.",
+    "languagesRequired": "Bitte wähle mindestens eine Sprache.",
+    "languagesRemoved": "Sprachen lassen sich nur hinzufügen, nicht entfernen."
   },
   "sitemap": {
     "title": "Sitemap",
@@ -179,5 +186,124 @@
   },
   "row": {
     "disabled": "(deaktiviert)"
+  },
+  "review": {
+    "title": "Websites",
+    "count": "{count} Websites",
+    "filter": "Nach Name oder Mandant filtern",
+    "showArchived": "Archivierte anzeigen",
+    "empty": "Keine Websites gefunden.",
+    "loading": "Die Websites werden geprüft. Das dauert einen Moment.",
+    "loadFailed": "Die Websites konnten nicht geladen werden. Bitte versuche es später noch einmal.",
+    "col": {
+      "site": "Website",
+      "tenant": "Mandant",
+      "published": "Zuletzt veröffentlicht",
+      "impressum": "Impressum",
+      "privacy": "Datenschutz",
+      "terms": "AGB",
+      "styleguide": "Brand-Styleguide",
+      "cookie": "Cookie-Banner"
+    },
+    "never": "nie",
+    "draftChanged": "Es gibt Änderungen, die noch nicht veröffentlicht sind.",
+    "cookie": {
+      "on": "ein",
+      "off": "aus"
+    },
+    "probe": {
+      "found": "vorhanden",
+      "missing": "fehlt",
+      "unknown": "nicht prüfbar"
+    },
+    "archived": "archiviert",
+    "noTemplate": "Veröffentlichen ist erst möglich, wenn die Website eingerichtet ist.",
+    "actionSheet": {
+      "title": "Aktionen"
+    },
+    "action": {
+      "checkLinks": "Links prüfen",
+      "edit": "Bearbeiten",
+      "archive": "Archivieren",
+      "unarchive": "Wiederherstellen",
+      "publish": "Veröffentlichen",
+      "add": "Website hinzufügen",
+      "exportCsv": "Als CSV exportieren",
+      "print": "Als PDF drucken"
+    },
+    "csv": {
+      "siteId": "Kennung",
+      "name": "Name",
+      "tenant": "Mandant",
+      "url": "Adresse",
+      "archived": "Archiviert",
+      "lastPublishedAt": "Zuletzt veröffentlicht",
+      "lastPublishedBy": "Veröffentlicht von",
+      "draftChangedAt": "Letzte Änderung",
+      "impressum": "Impressum",
+      "privacy": "Datenschutz",
+      "terms": "AGB",
+      "styleguide": "Brand-Styleguide",
+      "cookieBanner": "Cookie-Banner",
+      "yes": "ja",
+      "no": "nein",
+      "unknown": "unbekannt"
+    },
+    "links": {
+      "title": "Link-Prüfung",
+      "running": "Die Links werden geprüft. Das kann bis zu zwei Minuten dauern.",
+      "summary": "{pages} Seiten und {urls} Adressen geprüft.",
+      "truncated": "Die Prüfung wurde vorzeitig beendet. Es wurden nicht alle Seiten und Links erfasst.",
+      "none": "Keine defekten Links gefunden.",
+      "foundOn": "Gefunden auf:",
+      "status": "Status {status}",
+      "uncheckable": "nicht prüfbar",
+      "failed": "Die Links konnten nicht geprüft werden. Bitte versuche es später noch einmal.",
+      "error": {
+        "timeout": "antwortet nicht rechtzeitig",
+        "dnsError": "Adresse nicht gefunden",
+        "connectionFailed": "keine Verbindung möglich",
+        "tooManyRedirects": "zu viele Weiterleitungen",
+        "blockedTarget": "Ziel aus Sicherheitsgründen nicht geprüft",
+        "fetchFailed": "konnte nicht abgerufen werden"
+      }
+    },
+    "add": {
+      "title": "Website hinzufügen",
+      "tenant": "Mandant",
+      "tenantHelper": "Der Mandant, dem die Website gehört.",
+      "siteId": "Kennung",
+      "siteIdHelper": "Kleinbuchstaben, Ziffern und Bindestriche. Sie lässt sich später nicht mehr ändern.",
+      "name": "Name",
+      "domain": "Domain",
+      "domainHelper": "Optional, z.B. www.beispiel.ch. Sie wird erst später eingerichtet.",
+      "languages": "Sprachen",
+      "done": "Die Website wurde angelegt.",
+      "failed": "Die Website konnte nicht angelegt werden.",
+      "exists": "Diese Kennung ist schon vergeben."
+    },
+    "checklist": {
+      "title": "Das ist noch zu tun",
+      "step1": "Richte die Domain beim DNS-Anbieter auf die neue Website aus und trage sie in der Firebase-Konsole ein.",
+      "step2": "Lege die Website im Projektordner an (Vorlagen und Konfiguration).",
+      "step3": "Trage die neue Website in der Hosting-Konfiguration des Projekts ein.",
+      "step4": "Übernimm die Inhalte und veröffentliche die Website zum ersten Mal."
+    },
+    "edit": {
+      "title": "Website bearbeiten",
+      "name": "Name",
+      "languages": "Sprachen",
+      "languagesHelper": "Du kannst Sprachen hinzufügen, aber keine entfernen, weil bestehende Seiten sie schon nutzen können.",
+      "tagline": "Untertitel",
+      "saved": "Die Website wurde gespeichert.",
+      "failed": "Die Website konnte nicht gespeichert werden."
+    },
+    "archive": {
+      "confirm": "Möchtest du diese Website archivieren? Sie bleibt online, zeigt aber einen Hinweis, dass sie nicht mehr aktualisiert wird.",
+      "confirmRestore": "Möchtest du diese Website wiederherstellen? Der Hinweis verschwindet und die Website wird neu veröffentlicht.",
+      "done": "Die Website ist archiviert.",
+      "doneRestore": "Die Website ist wiederhergestellt.",
+      "failed": "Die Website konnte nicht archiviert oder wiederhergestellt werden."
+    }
   }
 }

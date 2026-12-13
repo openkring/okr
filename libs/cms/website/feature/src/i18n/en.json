@@ -35,7 +35,14 @@
     "slugRequired": "Please enter an address.",
     "slugPattern": "The address may only contain lowercase letters, digits and single hyphens.",
     "urlRequired": "Please enter a target.",
-    "urlPrefix": "The target must start with /, https:// or mailto:."
+    "urlPrefix": "The target must start with /, https:// or mailto:.",
+    "tenantRequired": "Please choose a tenant.",
+    "siteIdRequired": "Please enter an ID.",
+    "siteIdPattern": "The ID may only contain lowercase letters, digits and hyphens.",
+    "nameRequired": "Please enter a name.",
+    "domainInvalid": "Please enter a valid domain, e.g. www.example.com.",
+    "languagesRequired": "Please choose at least one language.",
+    "languagesRemoved": "Languages can only be added, not removed."
   },
   "sitemap": {
     "title": "Sitemap",
@@ -179,5 +186,124 @@
   },
   "row": {
     "disabled": "(deactivated)"
+  },
+  "review": {
+    "title": "Websites",
+    "count": "{count} websites",
+    "filter": "Filter by name or tenant",
+    "showArchived": "Show archived",
+    "empty": "No websites found.",
+    "loading": "The websites are being checked. This takes a moment.",
+    "loadFailed": "The websites could not be loaded. Please try again later.",
+    "col": {
+      "site": "Website",
+      "tenant": "Tenant",
+      "published": "Last published",
+      "impressum": "Imprint",
+      "privacy": "Privacy policy",
+      "terms": "Terms",
+      "styleguide": "Brand styleguide",
+      "cookie": "Cookie banner"
+    },
+    "never": "never",
+    "draftChanged": "There are changes that are not published yet.",
+    "cookie": {
+      "on": "on",
+      "off": "off"
+    },
+    "probe": {
+      "found": "found",
+      "missing": "missing",
+      "unknown": "could not be checked"
+    },
+    "archived": "archived",
+    "noTemplate": "Publishing is possible once the website is set up.",
+    "actionSheet": {
+      "title": "Actions"
+    },
+    "action": {
+      "checkLinks": "Check links",
+      "edit": "Edit",
+      "archive": "Archive",
+      "unarchive": "Restore",
+      "publish": "Publish",
+      "add": "Add website",
+      "exportCsv": "Export as CSV",
+      "print": "Print as PDF"
+    },
+    "csv": {
+      "siteId": "ID",
+      "name": "Name",
+      "tenant": "Tenant",
+      "url": "Address",
+      "archived": "Archived",
+      "lastPublishedAt": "Last published",
+      "lastPublishedBy": "Published by",
+      "draftChangedAt": "Last change",
+      "impressum": "Imprint",
+      "privacy": "Privacy policy",
+      "terms": "Terms",
+      "styleguide": "Brand styleguide",
+      "cookieBanner": "Cookie banner",
+      "yes": "yes",
+      "no": "no",
+      "unknown": "unknown"
+    },
+    "links": {
+      "title": "Link check",
+      "running": "The links are being checked. This can take up to two minutes.",
+      "summary": "{pages} pages and {urls} addresses checked.",
+      "truncated": "The check stopped early. Not all pages and links were covered.",
+      "none": "No broken links found.",
+      "foundOn": "Found on:",
+      "status": "Status {status}",
+      "uncheckable": "could not be checked",
+      "failed": "The links could not be checked. Please try again later.",
+      "error": {
+        "timeout": "did not answer in time",
+        "dnsError": "address not found",
+        "connectionFailed": "could not connect",
+        "tooManyRedirects": "too many redirects",
+        "blockedTarget": "target not checked for security reasons",
+        "fetchFailed": "could not be fetched"
+      }
+    },
+    "add": {
+      "title": "Add website",
+      "tenant": "Tenant",
+      "tenantHelper": "The tenant that owns the website.",
+      "siteId": "ID",
+      "siteIdHelper": "Lowercase letters, digits and hyphens. It cannot be changed later.",
+      "name": "Name",
+      "domain": "Domain",
+      "domainHelper": "Optional, e.g. www.example.com. It is set up later.",
+      "languages": "Languages",
+      "done": "The website has been created.",
+      "failed": "The website could not be created.",
+      "exists": "This ID is already taken."
+    },
+    "checklist": {
+      "title": "Still to do",
+      "step1": "Point the domain at the new website with the DNS provider and add it in the Firebase console.",
+      "step2": "Set up the website in the project folder (templates and configuration).",
+      "step3": "Add the new website to the project's hosting configuration.",
+      "step4": "Bring in the content and publish the website for the first time."
+    },
+    "edit": {
+      "title": "Edit website",
+      "name": "Name",
+      "languages": "Languages",
+      "languagesHelper": "You can add languages but not remove them, because existing pages may already use them.",
+      "tagline": "Tagline",
+      "saved": "The website has been saved.",
+      "failed": "The website could not be saved."
+    },
+    "archive": {
+      "confirm": "Do you want to archive this website? It stays online but shows a notice that it is no longer updated.",
+      "confirmRestore": "Do you want to restore this website? The notice disappears and the website is published again.",
+      "done": "The website has been archived.",
+      "doneRestore": "The website has been restored.",
+      "failed": "The website could not be archived or restored."
+    }
   }
 }

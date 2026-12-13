@@ -135,4 +135,20 @@ describe('WebsiteService', () => {
     callable.mockRejectedValueOnce(new Error('noPreviousRelease'));
     await expect(service.rollback('scs')).rejects.toThrow('noPreviousRelease');
   });
+
+  it('operator callables go to europe-west6 with their payloads', async () => {
+    callable.mockResolvedValue({ data: 'ok' });
+    expect(await service.listReview()).toBe('ok');
+    expect(httpsCallable).toHaveBeenCalledWith(expect.anything(), 'listWebsiteReview', expect.anything());
+    await service.checkLinks('scs');
+    expect(callable).toHaveBeenLastCalledWith({ siteId: 'scs' });
+    const input = { tenantId: 'scs', siteId: 'x', name: 'X', languages: ['de'] };
+    await service.createOperator(input);
+    expect(httpsCallable).toHaveBeenLastCalledWith(expect.anything(), 'createWebsite', expect.anything());
+    expect(callable).toHaveBeenLastCalledWith(input);
+    await service.setArchived('scs', true);
+    expect(callable).toHaveBeenLastCalledWith({ siteId: 'scs', archived: true });
+    await service.updateOperator('scs', { name: 'N' });
+    expect(callable).toHaveBeenLastCalledWith({ siteId: 'scs', patch: { name: 'N' } });
+  });
 });

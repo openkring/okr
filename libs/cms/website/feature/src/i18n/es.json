@@ -35,7 +35,14 @@
     "slugRequired": "Introduce una dirección.",
     "slugPattern": "La dirección solo puede contener minúsculas, cifras y guiones simples.",
     "urlRequired": "Introduce un destino.",
-    "urlPrefix": "El destino debe empezar por /, https:// o mailto:."
+    "urlPrefix": "El destino debe empezar por /, https:// o mailto:.",
+    "tenantRequired": "Elige un mandante.",
+    "siteIdRequired": "Introduce un identificador.",
+    "siteIdPattern": "El identificador solo puede contener minúsculas, cifras y guiones.",
+    "nameRequired": "Introduce un nombre.",
+    "domainInvalid": "Introduce un dominio válido, p. ej. www.ejemplo.ch.",
+    "languagesRequired": "Elige al menos un idioma.",
+    "languagesRemoved": "Los idiomas solo se pueden añadir, no quitar."
   },
   "sitemap": {
     "title": "Mapa del sitio",
@@ -179,5 +186,124 @@
   },
   "row": {
     "disabled": "(desactivado)"
+  },
+  "review": {
+    "title": "Sitios web",
+    "count": "{count} sitios web",
+    "filter": "Filtrar por nombre o mandante",
+    "showArchived": "Mostrar archivados",
+    "empty": "No se encontraron sitios web.",
+    "loading": "Se están comprobando los sitios web. Tardará un momento.",
+    "loadFailed": "No se pudieron cargar los sitios web. Inténtalo más tarde.",
+    "col": {
+      "site": "Sitio web",
+      "tenant": "Mandante",
+      "published": "Última publicación",
+      "impressum": "Aviso legal",
+      "privacy": "Privacidad",
+      "terms": "Condiciones",
+      "styleguide": "Guía de marca",
+      "cookie": "Banner de cookies"
+    },
+    "never": "nunca",
+    "draftChanged": "Hay cambios que aún no se han publicado.",
+    "cookie": {
+      "on": "activado",
+      "off": "desactivado"
+    },
+    "probe": {
+      "found": "disponible",
+      "missing": "falta",
+      "unknown": "no se pudo comprobar"
+    },
+    "archived": "archivado",
+    "noTemplate": "Se puede publicar cuando el sitio web esté configurado.",
+    "actionSheet": {
+      "title": "Acciones"
+    },
+    "action": {
+      "checkLinks": "Comprobar enlaces",
+      "edit": "Editar",
+      "archive": "Archivar",
+      "unarchive": "Restaurar",
+      "publish": "Publicar",
+      "add": "Añadir sitio web",
+      "exportCsv": "Exportar como CSV",
+      "print": "Imprimir como PDF"
+    },
+    "csv": {
+      "siteId": "Identificador",
+      "name": "Nombre",
+      "tenant": "Mandante",
+      "url": "Dirección",
+      "archived": "Archivado",
+      "lastPublishedAt": "Última publicación",
+      "lastPublishedBy": "Publicado por",
+      "draftChangedAt": "Último cambio",
+      "impressum": "Aviso legal",
+      "privacy": "Privacidad",
+      "terms": "Condiciones",
+      "styleguide": "Guía de marca",
+      "cookieBanner": "Banner de cookies",
+      "yes": "sí",
+      "no": "no",
+      "unknown": "desconocido"
+    },
+    "links": {
+      "title": "Comprobación de enlaces",
+      "running": "Se están comprobando los enlaces. Puede tardar hasta dos minutos.",
+      "summary": "{pages} páginas y {urls} direcciones comprobadas.",
+      "truncated": "La comprobación terminó antes de tiempo. No se cubrieron todas las páginas y enlaces.",
+      "none": "No se encontraron enlaces rotos.",
+      "foundOn": "Encontrado en:",
+      "status": "Estado {status}",
+      "uncheckable": "no se pudo comprobar",
+      "failed": "No se pudieron comprobar los enlaces. Inténtalo más tarde.",
+      "error": {
+        "timeout": "no respondió a tiempo",
+        "dnsError": "dirección no encontrada",
+        "connectionFailed": "no se pudo conectar",
+        "tooManyRedirects": "demasiadas redirecciones",
+        "blockedTarget": "destino no comprobado por motivos de seguridad",
+        "fetchFailed": "no se pudo obtener"
+      }
+    },
+    "add": {
+      "title": "Añadir sitio web",
+      "tenant": "Mandante",
+      "tenantHelper": "El mandante al que pertenece el sitio web.",
+      "siteId": "Identificador",
+      "siteIdHelper": "Minúsculas, cifras y guiones. No se puede cambiar después.",
+      "name": "Nombre",
+      "domain": "Dominio",
+      "domainHelper": "Opcional, p. ej. www.ejemplo.ch. Se configura más adelante.",
+      "languages": "Idiomas",
+      "done": "El sitio web se ha creado.",
+      "failed": "No se pudo crear el sitio web.",
+      "exists": "Este identificador ya está en uso."
+    },
+    "checklist": {
+      "title": "Aún queda por hacer",
+      "step1": "Apunta el dominio al nuevo sitio web en el proveedor de DNS y añádelo en la consola de Firebase.",
+      "step2": "Crea el sitio web en la carpeta del proyecto (plantillas y configuración).",
+      "step3": "Añade el nuevo sitio web a la configuración de alojamiento del proyecto.",
+      "step4": "Incorpora los contenidos y publica el sitio web por primera vez."
+    },
+    "edit": {
+      "title": "Editar sitio web",
+      "name": "Nombre",
+      "languages": "Idiomas",
+      "languagesHelper": "Puedes añadir idiomas, pero no quitarlos, porque las páginas existentes pueden usarlos ya.",
+      "tagline": "Eslogan",
+      "saved": "El sitio web se ha guardado.",
+      "failed": "No se pudo guardar el sitio web."
+    },
+    "archive": {
+      "confirm": "¿Quieres archivar este sitio web? Sigue en línea, pero muestra un aviso de que ya no se actualiza.",
+      "confirmRestore": "¿Quieres restaurar este sitio web? El aviso desaparece y el sitio web se publica de nuevo.",
+      "done": "El sitio web está archivado.",
+      "doneRestore": "El sitio web está restaurado.",
+      "failed": "No se pudo archivar o restaurar el sitio web."
+    }
   }
 }

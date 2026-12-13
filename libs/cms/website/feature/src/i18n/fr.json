@@ -35,7 +35,14 @@
     "slugRequired": "Saisis une adresse.",
     "slugPattern": "L'adresse ne peut contenir que des minuscules, des chiffres et des traits d'union simples.",
     "urlRequired": "Saisis une cible.",
-    "urlPrefix": "La cible doit commencer par /, https:// ou mailto:."
+    "urlPrefix": "La cible doit commencer par /, https:// ou mailto:.",
+    "tenantRequired": "Choisis un mandant.",
+    "siteIdRequired": "Saisis un identifiant.",
+    "siteIdPattern": "L'identifiant ne peut contenir que des lettres minuscules, des chiffres et des traits d'union.",
+    "nameRequired": "Saisis un nom.",
+    "domainInvalid": "Saisis un domaine valide, p. ex. www.exemple.ch.",
+    "languagesRequired": "Choisis au moins une langue.",
+    "languagesRemoved": "Les langues peuvent seulement être ajoutées, pas retirées."
   },
   "sitemap": {
     "title": "Plan du site",
@@ -179,5 +186,124 @@
   },
   "row": {
     "disabled": "(désactivé)"
+  },
+  "review": {
+    "title": "Sites web",
+    "count": "{count} sites web",
+    "filter": "Filtrer par nom ou mandant",
+    "showArchived": "Afficher les archivés",
+    "empty": "Aucun site web trouvé.",
+    "loading": "Les sites web sont en cours de vérification. Cela prend un instant.",
+    "loadFailed": "Les sites web n'ont pas pu être chargés. Réessaie plus tard.",
+    "col": {
+      "site": "Site web",
+      "tenant": "Mandant",
+      "published": "Dernière publication",
+      "impressum": "Mentions légales",
+      "privacy": "Confidentialité",
+      "terms": "CGU",
+      "styleguide": "Charte graphique",
+      "cookie": "Bannière de cookies"
+    },
+    "never": "jamais",
+    "draftChanged": "Il y a des modifications pas encore publiées.",
+    "cookie": {
+      "on": "activée",
+      "off": "désactivée"
+    },
+    "probe": {
+      "found": "présent",
+      "missing": "manquant",
+      "unknown": "non vérifiable"
+    },
+    "archived": "archivé",
+    "noTemplate": "La publication est possible dès que le site web est configuré.",
+    "actionSheet": {
+      "title": "Actions"
+    },
+    "action": {
+      "checkLinks": "Vérifier les liens",
+      "edit": "Modifier",
+      "archive": "Archiver",
+      "unarchive": "Restaurer",
+      "publish": "Publier",
+      "add": "Ajouter un site web",
+      "exportCsv": "Exporter en CSV",
+      "print": "Imprimer en PDF"
+    },
+    "csv": {
+      "siteId": "Identifiant",
+      "name": "Nom",
+      "tenant": "Mandant",
+      "url": "Adresse",
+      "archived": "Archivé",
+      "lastPublishedAt": "Dernière publication",
+      "lastPublishedBy": "Publié par",
+      "draftChangedAt": "Dernière modification",
+      "impressum": "Mentions légales",
+      "privacy": "Confidentialité",
+      "terms": "CGU",
+      "styleguide": "Charte graphique",
+      "cookieBanner": "Bannière de cookies",
+      "yes": "oui",
+      "no": "non",
+      "unknown": "inconnu"
+    },
+    "links": {
+      "title": "Vérification des liens",
+      "running": "Les liens sont en cours de vérification. Cela peut prendre jusqu'à deux minutes.",
+      "summary": "{pages} pages et {urls} adresses vérifiées.",
+      "truncated": "La vérification s'est arrêtée plus tôt. Toutes les pages et tous les liens n'ont pas été couverts.",
+      "none": "Aucun lien cassé trouvé.",
+      "foundOn": "Trouvé sur :",
+      "status": "Statut {status}",
+      "uncheckable": "non vérifiable",
+      "failed": "Les liens n'ont pas pu être vérifiés. Réessaie plus tard.",
+      "error": {
+        "timeout": "ne répond pas à temps",
+        "dnsError": "adresse introuvable",
+        "connectionFailed": "connexion impossible",
+        "tooManyRedirects": "trop de redirections",
+        "blockedTarget": "cible non vérifiée pour des raisons de sécurité",
+        "fetchFailed": "n'a pas pu être récupéré"
+      }
+    },
+    "add": {
+      "title": "Ajouter un site web",
+      "tenant": "Mandant",
+      "tenantHelper": "Le mandant auquel appartient le site web.",
+      "siteId": "Identifiant",
+      "siteIdHelper": "Lettres minuscules, chiffres et traits d'union. Elle ne peut plus être modifiée ensuite.",
+      "name": "Nom",
+      "domain": "Domaine",
+      "domainHelper": "Facultatif, p. ex. www.exemple.ch. Il est configuré plus tard.",
+      "languages": "Langues",
+      "done": "Le site web a été créé.",
+      "failed": "Le site web n'a pas pu être créé.",
+      "exists": "Cet identifiant est déjà utilisé."
+    },
+    "checklist": {
+      "title": "Reste à faire",
+      "step1": "Dirige le domaine vers le nouveau site web chez le fournisseur DNS et ajoute-le dans la console Firebase.",
+      "step2": "Crée le site web dans le dossier du projet (modèles et configuration).",
+      "step3": "Ajoute le nouveau site web à la configuration d'hébergement du projet.",
+      "step4": "Reprends les contenus et publie le site web pour la première fois."
+    },
+    "edit": {
+      "title": "Modifier le site web",
+      "name": "Nom",
+      "languages": "Langues",
+      "languagesHelper": "Tu peux ajouter des langues, mais pas en retirer, car des pages existantes peuvent déjà les utiliser.",
+      "tagline": "Slogan",
+      "saved": "Le site web a été enregistré.",
+      "failed": "Le site web n'a pas pu être enregistré."
+    },
+    "archive": {
+      "confirm": "Veux-tu archiver ce site web ? Il reste en ligne, mais affiche un avis indiquant qu'il n'est plus mis à jour.",
+      "confirmRestore": "Veux-tu restaurer ce site web ? L'avis disparaît et le site web est publié à nouveau.",
+      "done": "Le site web est archivé.",
+      "doneRestore": "Le site web est restauré.",
+      "failed": "Le site web n'a pas pu être archivé ou restauré."
+    }
   }
 }

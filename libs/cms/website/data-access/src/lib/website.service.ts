@@ -8,6 +8,7 @@ import { UserModel, WebsiteCollection, WebsiteModel } from '@okr/shared-models';
 
 import { PFX } from './scope';
 import { activeFirebaseApp } from '@okr/shared-config';
+import type { LinkCheckResult, WebsiteReviewRow } from '@okr/cms-website-render';
 
 /** Result of the `publishWebsite` callable (apps/functions/src/website/publish-website.ts). `problems` non-empty = nothing was published. */
 export interface PublishWebsiteResult {
@@ -18,6 +19,13 @@ export interface PublishWebsiteResult {
   problems: { code: string; nodeId?: string; pageKey?: string; sectionKey?: string; detail?: string }[];
 }
 export interface RollbackWebsiteResult { version: string }
+
+/** Input of the operator's `createWebsite` callable (apps/functions/src/website/website-admin.ts). */
+export interface CreateWebsiteInput { tenantId: string; siteId: string; name: string; domain?: string; languages: string[] }
+/** `checklist` holds the callable's English next steps, in a fixed order; the UI shows translated texts by position. */
+export interface CreateWebsiteResult { siteId: string; hostingSite: string; checklist: string[] }
+/** The only fields `updateWebsiteOperator` accepts. */
+export interface WebsiteOperatorPatch { name?: string; languages?: string[]; tagline?: string; taglineI18n?: Record<string, string> }
 
 /** Written by the Admin SDK only (publishWebsite, developer deploy, import); a client save never sends them. */
 export const WEBSITE_SERVER_FIELDS = ['hostingSite', 'domain', 'templateVersion', 'lastPublishedAt', 'lastPublishedBy', 'lastPublishedVersion'] as const;
@@ -98,5 +106,42 @@ export class WebsiteService {
       getFunctions(activeFirebaseApp(), 'europe-west6'), 'rollbackWebsite',
       { timeout: 130_000 });
     return (await fn({ siteId })).data;
+  }
+
+  /** Operator only (callable `listWebsiteReview`): every website with its probes. Takes a second or two. */
+  public async listReview(): Promise<WebsiteReviewRow[]> {
+    const fn = httpsCallable<void, WebsiteReviewRow[]>(
+      getFunctions(activeFirebaseApp(), 'europe-west6'), 'listWebsiteReview', { timeout: 130_000 });
+    return (await fn()).data;
+  }
+
+  /** Operator only (callable `checkWebsiteLinks`): crawl one published site and return its broken links. */
+  public async checkLinks(siteId: string): Promise<LinkCheckResult> {
+    const fn = httpsCallable<{ siteId: string }, LinkCheckResult>(
+      getFunctions(activeFirebaseApp(), 'europe-west6'), 'checkWebsiteLinks',
+      // the crawl may take up to 120 s
+      { timeout: 150_000 });
+    return (await fn({ siteId })).data;
+  }
+
+  /** Operator only (callable `createWebsite`): website doc plus Hosting site. Rejects with the callable's error. */
+  public async createOperator(input: CreateWebsiteInput): Promise<CreateWebsiteResult> {
+    const fn = httpsCallable<CreateWebsiteInput, CreateWebsiteResult>(
+      getFunctions(activeFirebaseApp(), 'europe-west6'), 'createWebsite', { timeout: 130_000 });
+    return (await fn(input)).data;
+  }
+
+  /** Operator only (callable `setWebsiteArchived`): archive or unarchive, then publish once. */
+  public async setArchived(siteId: string, archived: boolean): Promise<PublishWebsiteResult> {
+    const fn = httpsCallable<{ siteId: string; archived: boolean }, PublishWebsiteResult>(
+      getFunctions(activeFirebaseApp(), 'europe-west6'), 'setWebsiteArchived', { timeout: 310_000 });
+    return (await fn({ siteId, archived })).data;
+  }
+
+  /** Operator only (callable `updateWebsiteOperator`): save the non-server fields of any site. */
+  public async updateOperator(siteId: string, patch: WebsiteOperatorPatch): Promise<void> {
+    const fn = httpsCallable<{ siteId: string; patch: WebsiteOperatorPatch }, void>(
+      getFunctions(activeFirebaseApp(), 'europe-west6'), 'updateWebsiteOperator', { timeout: 70_000 });
+    await fn({ siteId, patch });
   }
 }
