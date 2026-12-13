@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
-import { IonButton, IonCard, IonCardContent, IonCol, IonContent, IonGrid, IonRow } from '@ionic/angular';
+import { IonButton, IonCard, IonCardContent, IonCol, IonContent, IonGrid, IonRow, ModalController } from '@ionic/angular';
 
-import { Header } from '@okr/shared-ui';
+import { Header, openRulesModal } from '@okr/shared-ui';
 
 import { QuizStore } from './quiz.store';
 
@@ -14,7 +14,7 @@ import { QuizStore } from './quiz.store';
     IonContent, IonCard, IonCardContent, IonGrid, IonRow, IonCol, IonButton
   ],
   template: `
-    <okr-header [i18n]="{ title: 'Quiz' }" />
+    <okr-header [i18n]="{ title: quizStore.i18n.title() }" [infoTitle]="quizStore.i18n.rules_title()" (infoClicked)="showRules()" />
     <ion-content>
       @for(question of quizStore.questions(); track question) {
         <ion-card>
@@ -34,10 +34,10 @@ import { QuizStore } from './quiz.store';
                 <ion-row>
                   @switch(question.status) {
                     @case ('correct') {
-                      <ion-col size="12" color="green">Richtig !</ion-col>
+                      <ion-col size="12" color="green">{{ quizStore.i18n.correct() }}</ion-col>
                     }
                     @case ('incorrect') {
-                      <ion-col size="12" color="red">Falsch !</ion-col>
+                      <ion-col size="12" color="red">{{ quizStore.i18n.incorrect() }}</ion-col>
                     }
                   }
                   <ion-col size="12">{{ question.explanation }}</ion-col>
@@ -56,5 +56,11 @@ export class QuizPage {
   //private readonly tenantId = this.env.tenantId;
 
   protected quizStore = inject(QuizStore);
+  private readonly modalController = inject(ModalController);
 
+  protected async showRules(): Promise<void> {
+    const i18n = this.quizStore.i18n;
+    await openRulesModal(this.modalController, i18n.rules_title(),
+      [i18n.rules_goal(), i18n.rules_answer(), i18n.rules_end()]);
+  }
 }

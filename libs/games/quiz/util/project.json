@@ -1,0 +1,33 @@
+{
+  "name": "games-quiz-util",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/games/quiz/util/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": [
+    "type:util",
+    "scope:games",
+    "platform:mobile",
+    "platform:web"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "options": {
+        "outputPath": "dist/libs/games/quiz/util",
+        "main": "libs/games/quiz/util/src/index.ts",
+        "tsConfig": "libs/games/quiz/util/tsconfig.lib.json",
+        "assets": [
+          "libs/games/quiz/util/*.md"
+        ],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

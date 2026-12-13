@@ -250,6 +250,7 @@
       "@okr/games-jasstafel-ui": ["libs/games/jasstafel/ui/src/index.ts"],
       "@okr/games-jasstafel-util": ["libs/games/jasstafel/util/src/index.ts"],
       "@okr/games-quiz-feature": ["libs/games/quiz/feature/src/index.ts"],
+      "@okr/games-quiz-util": ["libs/games/quiz/util/src/index.ts"],
       "@okr/games-zip-feature": ["libs/games/zip/feature/src/index.ts"],
       "@okr/games-zip-util": ["libs/games/zip/util/src/index.ts"],
       "@okr/games-wordle-feature": ["libs/games/wordle/feature/src/index.ts"],

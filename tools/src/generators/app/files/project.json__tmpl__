@@ -582,6 +582,11 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/games/quiz/feature/src/i18n",
+            "output": "./assets/i18n/games/quiz/feature"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/games/schieber/feature/src/i18n",
             "output": "./assets/i18n/games/schieber/feature"
           },

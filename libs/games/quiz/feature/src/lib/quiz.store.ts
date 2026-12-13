@@ -11,6 +11,8 @@ import { PLATFORM_ID, computed, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 
 import { ActivityService } from '@okr/activity-data-access';
+import { QUIZ_I18N_KEYS, QuizI18n } from '@okr/games-quiz-util';
+import { I18nService } from '@okr/shared-i18n';
 import { AppStore } from '@okr/shared-feature';
 
 import { AnswerStatus, initialState } from './quiz.state';
@@ -21,6 +23,7 @@ export const QuizStore = signalStore(
     _browser: isPlatformBrowser(inject(PLATFORM_ID)),
     _appStore: inject(AppStore),
     _activityService: inject(ActivityService),
+    i18n: inject(I18nService).translateAll(QUIZ_I18N_KEYS) as QuizI18n,
   })),
   withMethods((store) => {
     function logGame(action: 'start' | 'finish'): void {

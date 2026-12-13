@@ -1,0 +1,13 @@
+{
+  "title": "Quiz",
+  "result": {
+    "correct": "Correcto",
+    "incorrect": "Incorrecto"
+  },
+  "rules": {
+    "title": "Reglas del juego",
+    "goal": "Objetivo: responde correctamente a todas las preguntas.",
+    "answer": "Responder: en cada pregunta, toca una de las respuestas. Justo debajo ves si era correcta o incorrecta, con una breve explicación.",
+    "end": "Fin: el quiz termina cuando has respondido a todas las preguntas. Tus respuestas no se guardan: si vuelves a abrir la página, empieza un quiz nuevo."
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "title": "Quiz",
+  "result": {
+    "correct": "Correct",
+    "incorrect": "Wrong"
+  },
+  "rules": {
+    "title": "Rules",
+    "goal": "Goal: Answer all the questions correctly.",
+    "answer": "Answering: For each question, tap one of the answers. Right below it you see whether it was correct or wrong, with a short explanation.",
+    "end": "End: The quiz is finished once every question is answered. Your answers are not saved: when you open the page again, a new quiz begins."
+  }
+}
