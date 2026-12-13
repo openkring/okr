@@ -285,6 +285,53 @@ export async function readBadgeSumsOrNone(uids: string[], context: string): Prom
 }
 
 /**
+ * FCM error codes that mean THIS TOKEN will never work again (firebase-admin
+ * `MessagingClientErrorCode`, FCM v1 `UNREGISTERED` / token-shaped `INVALID_ARGUMENT`).
+ * Deliberately NOT here: `mismatched-credential` and `third-party-auth-error` (a project / APNs /
+ * web-push credential problem — pruning would wipe every healthy device), and the transient
+ * `message-rate-exceeded`, `server-unavailable`, `internal-error`.
+ */
+const DEAD_TOKEN_CODES: readonly string[] = [
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+];
+
+/**
+ * `invalid-argument` is FCM v1's answer to a malformed token, but ALSO to a malformed message.
+ * Every message of one send shares the same data map, so when at least one of them succeeded the
+ * message is fine and the argument at fault is the token; when none succeeded it may be the
+ * payload, and pruning would delete every device of every recipient.
+ */
+const INVALID_ARGUMENT = 'messaging/invalid-argument';
+
+/** One `sendEach` result, reduced to what the classification reads. */
+export interface SendResultLike {
+  success: boolean;
+  error?: { code?: string };
+}
+
+/**
+ * Per-code failure counts of one `sendEach` response, and the indexes (into that response) of the
+ * tokens to delete. Pure, so the pruning rule is testable without Firebase.
+ */
+export function classifySendResults(results: readonly SendResultLike[]): { codes: Record<string, number>; prune: number[] } {
+  const codes: Record<string, number> = {};
+  const prune: number[] = [];
+  const anySuccess = results.some((result) => result.success);
+  results.forEach((result, index) => {
+    if (result.success) return;
+    const code = result.error?.code ?? 'unknown';
+    addCount(codes, code, 1);
+    if (DEAD_TOKEN_CODES.includes(code) || (code === INVALID_ARGUMENT && anySuccess)) prune.push(index);
+  });
+  return { codes, prune };
+}
+
+function addCount(counts: Record<string, number>, code: string, count: number): void {
+  counts[code] = (counts[code] ?? 0) + count;
+}
+
+/**
  * Send one notification to every device of every given person.
  *
  * Never throws: a push is an extra, and a failed one must not fail the write that triggered
@@ -310,8 +357,10 @@ export async function pushToPersons(
 
   let successCount = 0;
   let failureCount = 0;
-  // A token Firebase reports as unregistered is dead for good — dropping it keeps the next
-  // send from failing on the same device again. The index maps back into the chunk's entries.
+  const failureCodes: Record<string, number> = {};
+  // A token Firebase reports as permanently invalid is dead for good — dropping it keeps the next
+  // send from failing on the same device again (`classifySendResults`). The index maps back into
+  // the chunk's entries.
   const db = getFirestore();
   const deletions: Promise<unknown>[] = [];
   for (let start = 0; start < messages.length; start += SEND_CHUNK) {
@@ -323,23 +372,27 @@ export async function pushToPersons(
       // One rejected chunk (e.g. a malformed message) must not stop the remaining chunks.
       logger.warn(`${context}: sendEach failed for a chunk of ${chunkEntries.length} devices:`, err);
       failureCount += chunkEntries.length;
+      addCount(failureCodes, 'sendEach-rejected', chunkEntries.length);
       continue;
     }
     successCount += response.successCount;
     failureCount += response.failureCount;
-    response.responses.forEach((result, index) => {
-      if (!result.success && result.error?.code === 'messaging/registration-token-not-registered') {
-        const entry = chunkEntries[index];
-        deletions.push(
-          db.collection('users').doc(entry.uid).collection('fcmTokens').doc(entry.docId).delete()
-            .catch((err) => logger.warn(`${context}: failed to delete stale token:`, err)),
-        );
-      }
-    });
+    const { codes, prune } = classifySendResults(response.responses);
+    for (const [code, count] of Object.entries(codes)) addCount(failureCodes, code, count);
+    for (const index of prune) {
+      const entry = chunkEntries[index];
+      deletions.push(
+        db.collection('users').doc(entry.uid).collection('fcmTokens').doc(entry.docId).delete()
+          .catch((err) => logger.warn(`${context}: failed to delete stale token:`, err)),
+      );
+    }
   }
   await Promise.all(deletions);
 
-  // Device count, never a person's identity — same rule as the outbox's send log.
-  logger.info(`${context}: pushed to ${entries.length} device(s), sent=${successCount} failed=${failureCount}`);
+  // Device counts and error codes, never a token or a person's identity — same rule as the
+  // outbox's send log. The codes tell dead tokens (pruned) from a real delivery problem
+  // (third-party-auth-error = APNs/web-push credentials, mismatched-credential, quota, …).
+  const codesText = Object.keys(failureCodes).length > 0 ? ` codes=${JSON.stringify(failureCodes)}` : '';
+  logger.info(`${context}: pushed to ${entries.length} device(s), sent=${successCount} failed=${failureCount} pruned=${deletions.length}${codesText}`);
   return { recipients: entries.length, sent: successCount, failed: failureCount };
 }

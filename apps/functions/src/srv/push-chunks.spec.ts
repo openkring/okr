@@ -11,7 +11,9 @@ const fx = vi.hoisted(() => ({
   sendEach: vi.fn(),
 }));
 
-vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+const logger = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
+
+vi.mock('firebase-functions/v2', () => ({ logger }));
 
 vi.mock('../badge/ledger', () => ({ readBadgeSums: async () => new Map<string, number | undefined>() }));
 
@@ -47,6 +49,7 @@ describe('pushToPersons chunks', () => {
   beforeEach(() => {
     fx.deleted = [];
     fx.sendEach.mockReset();
+    logger.info.mockReset();
   });
 
   it('deletes exactly the stale token of the second chunk', async () => {
@@ -81,5 +84,34 @@ describe('pushToPersons chunks', () => {
     expect(fx.sendEach).toHaveBeenCalledTimes(2);
     expect(result).toEqual({ recipients: TOKENS, sent: 1, failed: 500 });
     expect(fx.deleted).toEqual([]);
+  });
+
+  it('logs the failures per code without tokens and prunes token-level invalid-argument', async () => {
+    fx.sendEach
+      .mockImplementationOnce(async (messages: unknown[]) => ({
+        successCount: messages.length - 2,
+        failureCount: 2,
+        responses: messages.map((_, i) => (i === 3
+          ? { success: false, error: { code: 'messaging/invalid-argument' } }
+          : i === 7
+            ? { success: false, error: { code: 'messaging/third-party-auth-error' } }
+            : { success: true })),
+      }))
+      .mockImplementationOnce(async (messages: unknown[]) => ({
+        successCount: 0,
+        failureCount: messages.length,
+        responses: messages.map(() => ({ success: false, error: { code: 'messaging/invalid-argument' } })),
+      }));
+
+    const result = await pushToPersons(['p'], { type: 'calevent', tenantId: 'scs', title: 'T', body: 'B', url: '/x' }, 'test');
+
+    // Chunk 2 failed entirely on invalid-argument: may be the payload, so it is kept.
+    expect(fx.deleted).toEqual(['u1/d3']);
+    expect(result).toEqual({ recipients: TOKENS, sent: 498, failed: 3 });
+    const line = String(logger.info.mock.calls[logger.info.mock.calls.length - 1]?.[0]);
+    expect(line).toContain('pruned=1');
+    expect(line).toContain('"messaging/invalid-argument":2');
+    expect(line).toContain('"messaging/third-party-auth-error":1');
+    expect(line).not.toMatch(/\bt\d+\b/);
   });
 });

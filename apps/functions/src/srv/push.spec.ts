@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { androidDisplay, appleDisplay, badgePartFor, buildPushData, buildTokenMessage, nativeChannelFor, platformOf, selectUserDocs, withAppName } from './push';
+import { androidDisplay, appleDisplay, badgePartFor, buildPushData, classifySendResults, buildTokenMessage, nativeChannelFor, platformOf, selectUserDocs, withAppName } from './push';
 
 describe('buildPushData', () => {
   const base = { type: 'calevent', title: 'Training', body: 'Faellt aus', url: '/calevent/e1', tenantId: 'scs' };
@@ -198,5 +198,46 @@ describe('video call message (N5)', () => {
     expect(m.android?.notification?.channelId).toBe('okr_call');
     expect(m.android?.priority).toBe('high');
     expect(m.android?.notification?.tag).toBe('call.r');
+  });
+});
+
+describe('classifySendResults', () => {
+  const ok = { success: true };
+  const fail = (code?: string) => ({ success: false, error: code ? { code } : {} });
+
+  it('counts failures per code and ignores successes', () => {
+    const { codes } = classifySendResults([
+      ok, fail('messaging/third-party-auth-error'), fail('messaging/third-party-auth-error'), fail(), ok,
+    ]);
+    expect(codes).toEqual({ 'messaging/third-party-auth-error': 2, unknown: 1 });
+  });
+
+  it('prunes unregistered and invalid tokens, wherever they sit', () => {
+    const { prune } = classifySendResults([
+      fail('messaging/registration-token-not-registered'), ok, fail('messaging/invalid-registration-token'),
+    ]);
+    expect(prune).toEqual([0, 2]);
+  });
+
+  it('prunes invalid-argument only when another message of the same send succeeded', () => {
+    expect(classifySendResults([ok, fail('messaging/invalid-argument')]).prune).toEqual([1]);
+    // All failed: the payload may be at fault — deleting would wipe every device.
+    expect(classifySendResults([fail('messaging/invalid-argument'), fail('messaging/invalid-argument')]).prune).toEqual([]);
+  });
+
+  it('never prunes on credential, APNs or transient errors', () => {
+    const { prune } = classifySendResults([
+      ok,
+      fail('messaging/mismatched-credential'),
+      fail('messaging/third-party-auth-error'),
+      fail('messaging/message-rate-exceeded'),
+      fail('messaging/server-unavailable'),
+      fail('messaging/internal-error'),
+    ]);
+    expect(prune).toEqual([]);
+  });
+
+  it('returns nothing for an all-success send', () => {
+    expect(classifySendResults([ok, ok])).toEqual({ codes: {}, prune: [] });
   });
 });
