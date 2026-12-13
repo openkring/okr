@@ -5,7 +5,7 @@ import { mapSection, type RenderInput, type SectionDoc, type TemplateSet } from 
 
 import type { Firestore } from 'firebase-admin/firestore';
 
-import { loadSiteContent, runPublish, type PublishDeps } from './publish-website';
+import { authorizeSite, loadSiteContent, runPublish, type PublishDeps } from './publish-website';
 import { TemplateMissingError } from './template-store';
 
 const SITE = {
@@ -226,6 +226,37 @@ describe('runPublish archive banner', () => {
     d['renderSite'].mockReturnValue({ files: HTML, problems: [] });
     await runPublish(d, REQ);
     expect(uploaded(d)[0].content).not.toContain('data-okr-archived');
+  });
+});
+
+describe('authorizeSite', () => {
+  const USERS: Record<string, Record<string, unknown>> = {
+    op: { tenants: ['bka'], roles: { admin: true }, personKey: 'p1' },
+    kringAdmin: { tenants: ['kring'], roles: { contentAdmin: true }, personKey: 'p2' },
+  };
+  const SITES: Record<string, Record<string, unknown>> = {
+    scs: { tenants: ['scs'] },
+    old: { tenants: ['scs'], isArchived: true },
+  };
+  const db = {
+    collection: (name: string) => ({
+      doc: (id: string) => ({ get: async () => ({ id, data: () => (name === 'users' ? USERS : SITES)[id] }) }),
+    }),
+  } as unknown as Firestore;
+  const as = (uid: string) => ({ auth: { uid } }) as never;
+
+  it('lets the operator act on scs', async () => {
+    const { site, personKey } = await authorizeSite(db, as('op'), 'cf', 'scs');
+    expect(site.okey).toBe('scs');
+    expect(personKey).toBe('p1');
+  });
+
+  it('still refuses an archived site for the operator', async () => {
+    await expect(authorizeSite(db, as('op'), 'cf', 'old')).rejects.toMatchObject({ code: 'failed-precondition' });
+  });
+
+  it('still refuses a kring contentAdmin on scs', async () => {
+    await expect(authorizeSite(db, as('kringAdmin'), 'cf', 'scs')).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });
 

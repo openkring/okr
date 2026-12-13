@@ -31,7 +31,7 @@ import {
   type TemplateManifest,
   type TemplateSet,
 } from '@okr/cms-website-render';
-import { checkAppCheckToken, checkAuthentication, checkRoles, getCallerTenantId } from '@okr/shared-util-functions';
+import { checkAppCheckToken, checkAuthentication, checkRoles, isOperatorUserData, tenantIdOfUserData } from '@okr/shared-util-functions';
 
 import { getHtmlSanitizer } from '../publicApi/sanitize';
 import { loadSectionContacts } from './contact-content';
@@ -319,24 +319,32 @@ function collectPageKeys(nodes: WebsiteNode[], out: string[] = []): string[] {
 
 /**
  * The caller (contentAdmin or admin, checked before) may act on `siteId` when their tenant is one of the
- * site's tenants. Returns the site and the caller's personKey (users/{uid}.personKey, '' when unset).
+ * site's tenants; the operator (bka admin, spec 1.223) may act on any tenant's site. An archived site is refused for everyone.
+ * Returns the site and the caller's personKey (users/{uid}.personKey, '' when unset).
  */
 export async function authorizeSite(db: Firestore, request: CallableRequest, cfName: string, siteId: unknown): Promise<{ site: WebsiteModel; personKey: string }> {
   if (typeof siteId !== 'string' || !SAFE_SITE_ID.test(siteId)) throw new HttpsError('invalid-argument', 'siteId is missing or invalid');
-  const tenantId = await getCallerTenantId(request as never, cfName);
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'user must be authenticated.');
   const [siteSnap, userSnap] = await Promise.all([
     db.collection(WebsiteCollection).doc(siteId).get(),
-    db.collection('users').doc(request.auth?.uid ?? '').get(),
+    db.collection('users').doc(uid).get(),
   ]);
+  const userData = userSnap.data();
+  const tenantId = tenantIdOfUserData(userData);
+  if (tenantId === '') {
+    logger.error(`${cfName}: user ${uid} is not linked to a tenant`);
+    throw new HttpsError('failed-precondition', 'User is not linked to a tenant.');
+  }
   const data = siteSnap.data();
   if (!data) throw new HttpsError('not-found', 'website not found');
   const site = { ...data, okey: siteSnap.id } as unknown as WebsiteModel;
-  if (!(site.tenants ?? []).includes(tenantId)) {
+  if (!isOperatorUserData(userData) && !(site.tenants ?? []).includes(tenantId)) {
     logger.error(`${cfName}: caller tenant ${tenantId} is not a tenant of website ${siteId}`);
     throw new HttpsError('permission-denied', 'website belongs to another tenant');
   }
   if (site.isArchived) throw new HttpsError('failed-precondition', 'website is archived');
-  const personKey = userSnap.data()?.['personKey'];
+  const personKey = userData?.['personKey'];
   return { site, personKey: typeof personKey === 'string' ? personKey : '' };
 }
 
