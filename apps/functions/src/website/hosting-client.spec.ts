@@ -14,6 +14,8 @@ import {
   cloneStaticAssets,
   finalizeAndRelease,
   getLiveVersion,
+  createSite,
+  HostingSiteExistsError,
   listReleases,
   releaseExisting,
   uploadFiles,
@@ -189,5 +191,29 @@ describe('error hygiene', () => {
       .mockRejectedValueOnce(Object.assign(new Error('x'), { config: { headers: { Authorization: 'Bearer tok' } }, response: { status: 500 } }));
     // hash 'h' is unknown to the client -> its own error, never an axios error
     await expect(uploadFiles('sites/s/versions/v', [{ path: 'a.html', content: 'x' }])).rejects.toThrow(/unknown hash/);
+  });
+});
+
+describe('createSite', () => {
+  it('POSTs sites.create with the siteId in this project', async () => {
+    process.env['GCLOUD_PROJECT'] = 'proj-1';
+    axiosMock.request.mockResolvedValue({ data: {} });
+    await createSite('abc-website-54aef');
+    const req = lastCalls()[0];
+    expect(req.method).toBe('POST');
+    expect(req.url).toBe(`${BASE}/projects/proj-1/sites`);
+    expect(req.params).toEqual({ siteId: 'abc-website-54aef' });
+  });
+
+  it('maps 409 to HostingSiteExistsError', async () => {
+    process.env['GCLOUD_PROJECT'] = 'proj-1';
+    axiosMock.request.mockRejectedValue({ response: { status: 409, data: { error: { message: 'exists' } } } });
+    await expect(createSite('abc-website-54aef')).rejects.toBeInstanceOf(HostingSiteExistsError);
+  });
+
+  it('rethrows other failures', async () => {
+    process.env['GCLOUD_PROJECT'] = 'proj-1';
+    axiosMock.request.mockRejectedValue({ response: { status: 403, data: { error: { message: 'denied' } } } });
+    await expect(createSite('x-website-1')).rejects.toThrow('403');
   });
 });

@@ -355,7 +355,7 @@ export async function markSitePublished(db: Firestore, siteId: string, fields: S
   await db.collection(WebsiteCollection).doc(siteId).update(fields);
 }
 
-function realDeps(db: Firestore): PublishDeps {
+export function realDeps(db: Firestore): PublishDeps {
   return {
     acquireLock: (siteId, personKey, tenants) => acquireLock(db, siteId, personKey, tenants),
     closeLock: (siteId, lockId, state, fields) => closeLock(db, siteId, lockId, state, fields),

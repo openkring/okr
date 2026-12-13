@@ -159,3 +159,24 @@ export async function listSiteDomains(site: string): Promise<SiteDomainInfo[]> {
   const data = await call<{ domains?: SiteDomainInfo[] }>('GET', `${BASE}/sites/${site}/domains`);
   return data.domains ?? [];
 }
+
+/** `sites.create` answered 409: a Hosting site with this id already exists in the project. */
+export class HostingSiteExistsError extends Error {
+  constructor(public readonly siteId: string) {
+    super(`Hosting site ${siteId} already exists`);
+    this.name = 'HostingSiteExistsError';
+  }
+}
+
+/** Creates the Hosting site `siteId` in this project (`sites.create`). 409 → HostingSiteExistsError. */
+export async function createSite(siteId: string): Promise<void> {
+  const project = process.env['GCLOUD_PROJECT'] ?? '';
+  if (!project) throw new Error('Hosting createSite: GCLOUD_PROJECT is not set');
+  const url = `${BASE}/projects/${project}/sites`;
+  try {
+    await call('POST', url, { params: { siteId }, data: {} });
+  } catch (error) {
+    if (/\(409\)/.test((error as Error).message)) throw new HostingSiteExistsError(siteId);
+    throw error;
+  }
+}
