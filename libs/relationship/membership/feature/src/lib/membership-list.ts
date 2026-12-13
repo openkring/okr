@@ -1,5 +1,5 @@
 import { AsyncPipe } from '@angular/common';
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { ActionSheetController, IonAvatar, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTitle, IonToolbar, IonBackdrop, IonNote, IonReorder, IonReorderGroup, ItemReorderEventDetail } from '@ionic/angular';
 
 import { TranslatePipe } from '@okr/shared-i18n';
@@ -270,23 +270,28 @@ export class MembershipList {
   protected personModelName = PersonModelName;
   
   constructor() {
+    // Both effects track ONLY this component's own inputs and write the root store untracked.
+    // The store is shared, and Ionic keeps a cached list page alive: on a back navigation both the
+    // reattached page (e.g. `exits`) and the leaving one (`deceased`) run change detection. When the
+    // effects tracked store.listId()/store.orgId(), each one rewrote the other's value and they
+    // ping-ponged until Angular aborted with NG0103 (Sentry SCS-QY).
     effect(() => {
-      // Ensure orgId is updated whenever it changes
       const orgId = this.orgId();
+      const orgType = this.view() === 'group' ? 'group' : 'org';
       if (orgId) {
-        this.store.setOrgId(orgId, this.view() === 'group' ? 'group' : 'org');
+        untracked(() => this.store.setOrgId(orgId, orgType));
       }
     });
 
     effect(() => {
       // Reset filters when listId changes
       const listId = this.listId();
-      const currentListId = this.store.listId();
-      
-      if (listId && listId !== currentListId) {
-        this.store.setListId(listId);
-        this.store.resetFilters();
-      }
+      untracked(() => {
+        if (listId && listId !== this.store.listId()) {
+          this.store.setListId(listId);
+          this.store.resetFilters();
+        }
+      });
     });
   }
 
