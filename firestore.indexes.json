@@ -6110,6 +6110,24 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "kringdog-tables",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "tenants",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "guestPersonKeys",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
@@ -6350,6 +6368,18 @@
     },
     {
       "collectionGroup": "schieber-tables",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "kringdog-tables",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "actions",
       "fieldPath": "expiresAt",
       "ttl": true,
       "indexes": []

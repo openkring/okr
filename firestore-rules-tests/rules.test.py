@@ -4413,5 +4413,135 @@ for fn in schieber_tests:
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
 
+# spec 1.227 «Live play»: live KringDog tables. Host A (pA); mode with: guest E (pE); mode four: guests E, C, D
+# (pE, pC, pD). M (pM, t1) is a stranger, B (t2) another tenant. Members are matched by personKey; a guest writes
+# only its heartbeat entry, its seat's `accepted`, its decline / leave and its own action doc.
+
+def kd_seats(mode="with", guests=("pE",)):
+    host = {"kind": "host", "personKey": "pA", "name": "A"}
+    cpu = {"kind": "computer"}
+    g = [{"kind": "guest", "personKey": k, "name": k[1:], "accepted": False} for k in guests]
+    if mode == "with":
+        return [host, cpu, g[0], cpu]
+    if mode == "against":
+        return [host, g[0], cpu, cpu]
+    return [host, g[0], g[1], g[2]]
+def kd_table(status="invited", mode="with", guests=("pE",), **extra):
+    d = {"tenants": ["t1"], "hostPersonKey": "pA", "hostName": "A", "mode": mode,
+         "seats": extra.pop("seats") if "seats" in extra else kd_seats(mode, guests),
+         "guestPersonKeys": list(guests), "status": status, "state": None, "replaced": [],
+         "heartbeat": {"pA": 0}, "createdAt": "2026-12-14T10:00:00.000Z", "updatedAt": "2026-12-14T10:00:00.000Z"}
+    d.update(extra)
+    return d
+FOUR = ("pE", "pC", "pD")
+seed("kringdog-tables/kdInv", kd_table())
+seed("kringdog-tables/kdInv2", kd_table())
+seed("kringdog-tables/kdInv4", kd_table(mode="four", guests=FOUR))
+seed("kringdog-tables/kdPlay", kd_table("playing"))
+seed("kringdog-tables/kdPlay4", kd_table("playing", mode="four", guests=FOUR))
+seed("kringdog-tables/kdDel", kd_table("finished"))
+seed("kringdog-tables/kdPlay/hands/pE", {"cards": [{"id": 3, "rank": "4", "suit": "S"}], "round": 0})
+seed("kringdog-tables/kdPlay/hands/pA", {"cards": [{"id": 5, "rank": "6", "suit": "S"}], "round": 0})
+seed("kringdog-tables/kdPlay4/actions/pC", {"id": "a1", "action": {"type": "play"}})
+def _kd_patch(doc, fields, token, mask=None):
+    return _allowed(req(PATCH, f"kringdog-tables/{doc}", token=token, data=body(fields), mask=mask or list(fields)))
+def _kd_create(doc_id, d, token=A):
+    return _allowed(req(POST, f"kringdog-tables?documentId={doc_id}", token=token, data=body(d)))
+
+def test_kringdog_host_creates_invitation():
+    return (_kd_create("kdNew1", kd_table()) and _kd_create("kdNew2", kd_table(mode="against"))
+            and _kd_create("kdNew3", kd_table(mode="four", guests=FOUR)))
+def test_kringdog_bad_create_denied():
+    return (not _kd_create("kdBad1", kd_table(), token=C)
+            and not _kd_create("kdBad2", kd_table(guests=("pA",)))
+            and not _kd_create("kdBad3", kd_table("playing"))
+            and not _kd_create("kdBad4", kd_table(tenants=["t2"]))
+            and not _kd_create("kdBad5", kd_table(hostName="x" * 61))
+            and not _kd_create("kdBad6", kd_table(mode="solo", seats=kd_seats()))
+            and not _kd_create("kdBad7", kd_table(mode="four", seats=kd_seats("four", FOUR)))  # 1 guest in mode four
+            and not _kd_create("kdBad8", kd_table(guests=FOUR, seats=kd_seats("four", FOUR)))  # 3 guests in mode with
+            and not _kd_create("kdBad9", kd_table(mode="four", guests=("pE", "pE", "pC")))
+            and not _kd_create("kdBad10", kd_table(seats=kd_seats()[:3]))
+            and not _kd_create("kdBad11", kd_table(state={"round": 0}))
+            and not _kd_create("kdBad12", kd_table(seats=kd_seats("against")))                 # guest on the wrong seat
+            and not _kd_create("kdBad13", kd_table(seats=[{"kind": "host", "personKey": "pA", "name": "A"},
+                                                         {"kind": "computer"},
+                                                         {"kind": "guest", "personKey": "pE", "name": "y" * 61},
+                                                         {"kind": "computer"}])))
+def test_kringdog_guest_lists_invitations():
+    q = [("tenants", "EQUAL", ["t1"]), ("guestPersonKeys", "ARRAY_CONTAINS", "pE"), ("status", "EQUAL", "invited")]
+    return _allowed(field_query("kringdog-tables", q, token=E)) and not _allowed(field_query("kringdog-tables", q, token=M))
+def test_kringdog_stranger_cannot_read():
+    return (_allowed(req(GET, "kringdog-tables/kdInv", token=A)) and _allowed(req(GET, "kringdog-tables/kdInv", token=E))
+            and _allowed(req(GET, "kringdog-tables/kdInv4", token=D))
+            and not _allowed(req(GET, "kringdog-tables/kdInv", token=C)) and not _allowed(req(GET, "kringdog-tables/kdInv", token=M))
+            and not _allowed(req(GET, "kringdog-tables/kdInv", token=B)))
+def test_kringdog_guest_answers_invitation():
+    accepted = kd_seats()
+    accepted[2] = dict(accepted[2], accepted=True)
+    four = kd_seats("four", FOUR)
+    four[2] = dict(four[2], accepted=True)  # C (pC) sits on seat 2
+    return (_kd_patch("kdInv", {"seats": accepted}, E)
+            and _kd_patch("kdInv4", {"seats": four}, C)
+            and _kd_patch("kdInv2", {"status": "declined"}, E))
+def test_kringdog_guest_cannot_answer_for_others():
+    other = kd_seats("four", FOUR)
+    other[1] = dict(other[1], accepted=True)  # E's seat, written by C
+    renamed = kd_seats("four", FOUR)
+    renamed[2] = dict(renamed[2], name="Z")  # C's own seat, but not `accepted`
+    return (not _kd_patch("kdInv4", {"seats": other}, C)
+            and not _kd_patch("kdInv4", {"seats": renamed}, C)
+            and not _kd_patch("kdInv4", {"status": "playing"}, C)
+            and not _kd_patch("kdInv4", {"seats": kd_seats("four", FOUR)}, M))
+def test_kringdog_guest_cannot_finish_or_write_state():
+    return (not _kd_patch("kdPlay", {"status": "finished"}, E)
+            and not _kd_patch("kdPlay", {"state": {"round": 1}}, E)
+            and not _kd_patch("kdPlay", {"replaced": [2]}, E)
+            and not _kd_patch("kdPlay", {"heartbeat": {"pA": 9}}, E, ["heartbeat.pA"])
+            and not _kd_patch("kdPlay4", {"seats": kd_seats("four", FOUR)[:3] + [{"kind": "computer"}]}, C))
+def test_kringdog_guest_beats_and_leaves():
+    return (_kd_patch("kdPlay4", {"heartbeat": {"pC": 3}}, C, ["heartbeat.pC"])
+            and not _kd_patch("kdPlay4", {"heartbeat": {"pE": 3}}, C, ["heartbeat.pE"])
+            and _kd_patch("kdPlay", {"status": "aborted"}, E))
+def test_kringdog_host_writes_state_and_hand():
+    reinvite = kd_seats("four", ("pE", "pM", "pD"))
+    return (_kd_patch("kdPlay4", {"state": {"round": 0}, "replaced": [1]}, A)
+            and _kd_patch("kdPlay4", {"heartbeat": {"pA": 4}}, A, ["heartbeat.pA"])
+            and not _kd_patch("kdPlay4", {"heartbeat": {"pE": 99}}, A, ["heartbeat.pE"])
+            and _kd_patch("kdInv4", {"seats": reinvite, "guestPersonKeys": ["pE", "pM", "pD"]}, A)
+            and not _kd_patch("kdPlay4", {"guestPersonKeys": ["pE", "pC"]}, A)
+            and not _kd_patch("kdPlay4", {"mode": "with"}, A)
+            and not _kd_patch("kdPlay4", {"hostName": "<b>A</b>"}, A)
+            and not _kd_patch("kdPlay4", {"state": {"round": 1}}, M)
+            and _allowed(req(PATCH, "kringdog-tables/kdPlay/hands/pE", token=A, data=body({"cards": [], "round": 1}))))
+def test_kringdog_hand_only_for_its_guest():
+    return (_allowed(req(GET, "kringdog-tables/kdPlay/hands/pE", token=E))
+            and not _allowed(req(GET, "kringdog-tables/kdPlay/hands/pA", token=E))
+            and not _allowed(req(GET, "kringdog-tables/kdPlay/hands/pE", token=C))
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay/hands/pE", token=E, data=body({"cards": [], "round": 0}))))
+def test_kringdog_action_written_by_its_guest_only():
+    act = body({"id": "a2", "action": {"type": "play", "card": 7}})
+    return (_allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pE", token=E, data=act))
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pC", token=E, data=act))
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pA", token=A, data=act))
+            and not _allowed(req(PATCH, "kringdog-tables/kdInv4/actions/pE", token=E, data=act))   # not playing
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pD", token=D,
+                                 data=body({"id": "a3", "action": {}, "extra": 1})))
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pM", token=M, data=act)))
+def test_kringdog_host_reads_and_clears_actions():
+    return (_allowed(req(GET, "kringdog-tables/kdPlay4/actions/pC", token=A))
+            and not _allowed(req(GET, "kringdog-tables/kdPlay4/actions/pC", token=E))
+            and req(DELETE, "kringdog-tables/kdPlay4/actions/pC", token=C) not in (200, 204)
+            and req(DELETE, "kringdog-tables/kdPlay4/actions/pC", token=A) in (200, 204))
+def test_kringdog_only_host_deletes():
+    return (req(DELETE, "kringdog-tables/kdDel", token=E) not in (200, 204)
+            and req(DELETE, "kringdog-tables/kdDel", token=A) in (200, 204))
+
+kringdog_tests = [v for k, v in list(globals().items()) if k.startswith("test_kringdog_") and callable(v)]
+for fn in kringdog_tests:
+    ok = bool(fn())
+    passed += ok; failed += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
+
 print(f"\n{passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

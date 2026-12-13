@@ -1719,6 +1719,107 @@ service cloud.firestore {
         allow write: if sbIsHost(get(/databases/$(database)/documents/schieber-tables/$(id)).data);
       }
     }
+    // spec 1.227 «Live play»: a live KringDog table, parallel to schieber-tables. Host and guests (one guest in mode
+    // with / against, three in mode four) are matched by personKey. The host's device runs the game and writes state,
+    // seats, replaced and the hands; a guest writes only its own heartbeat entry, its own seat's `accepted` (while
+    // invited), its decline (invited → declined), its leave (playing → aborted, also when the host is lost) and its
+    // pending move in actions/{guestPersonKey}. `me` is callerPersonKey(), bound once by the caller.
+    function kdIsHost(d, me) {
+      return me != '' && d.hostPersonKey == me;
+    }
+    function kdIsGuest(d, me) {
+      return me != '' && d.guestPersonKeys.hasAny([me]);
+    }
+    function kdIsMember(d) {
+      let me = callerPersonKey();
+      return kdIsHost(d, me) || kdIsGuest(d, me);
+    }
+    // one seat: bounded plain strings (the names are shown in an HTML toast, escaped there too)
+    function kdSeatOk(s) {
+      return s is map && s.keys().hasOnly(['kind', 'personKey', 'name', 'accepted'])
+        && s.kind in ['host', 'guest', 'computer']
+        && s.get('personKey', '') is string && s.get('personKey', '').size() <= 64
+        && s.get('name', '') is string && s.get('name', '').size() <= 60
+        && s.get('accepted', false) is bool;
+    }
+    // four seats that agree with the mode: seat 0 is the host, the guest seats hold exactly guestPersonKeys
+    // (with: seat 2, against: seat 1, four: seats 1-3), every other seat is a computer
+    function kdSeatsOk(d) {
+      let s = d.seats;
+      let g = d.guestPersonKeys;
+      return s is list && s.size() == 4 && g is list
+        && kdSeatOk(s[0]) && kdSeatOk(s[1]) && kdSeatOk(s[2]) && kdSeatOk(s[3])
+        && s[0].kind == 'host' && s[0].get('personKey', '') == d.hostPersonKey
+        && !g.hasAny([d.hostPersonKey, ''])
+        && (d.mode == 'four'
+          ? (g.size() == 3 && g.toSet().size() == 3
+            && s[1].kind == 'guest' && s[2].kind == 'guest' && s[3].kind == 'guest'
+            && [s[1].get('personKey', ''), s[2].get('personKey', ''), s[3].get('personKey', '')].toSet() == g.toSet())
+          : (g.size() == 1
+            && s[d.mode == 'with' ? 2 : 1].kind == 'guest' && s[d.mode == 'with' ? 2 : 1].get('personKey', '') == g[0]
+            && s[d.mode == 'with' ? 1 : 2].kind == 'computer' && s[3].kind == 'computer'));
+    }
+    function kdCreateOk(d, me) {
+      return kdIsHost(d, me) && d.mode in ['with', 'against', 'four']
+        && d.hostName is string && d.hostName.size() <= 60
+        && d.status == 'invited' && kdSeatsOk(d)
+        && d.get('state', null) == null && d.get('replaced', []).size() == 0;
+    }
+    // the host: everything but the identity, the mode and the guests' heartbeat entries
+    function kdHostUpdate(d, o, me, keys) {
+      return kdIsHost(o, me) && d.tenants == o.tenants && d.hostPersonKey == o.hostPersonKey
+        && d.hostName == o.hostName && d.mode == o.mode
+        && (!keys.hasAny(['heartbeat']) || d.heartbeat.diff(o.heartbeat).affectedKeys().hasOnly([me]))
+        && (!keys.hasAny(['seats', 'guestPersonKeys']) || kdSeatsOk(d))
+        && (!keys.hasAny(['replaced']) || (d.replaced is list && d.replaced.size() <= 3));
+    }
+    // a guest's seat answer: only `accepted` of its own guest seat changes
+    function kdSeatAnswer(n, o, me) {
+      return n == o || (o.kind == 'guest' && o.get('personKey', '') == me
+        && n.diff(o).affectedKeys().hasOnly(['accepted']) && n.accepted is bool);
+    }
+    function kdGuestUpdate(d, o, me, keys) {
+      return kdIsGuest(o, me) && keys.hasOnly(['heartbeat', 'seats', 'status', 'updatedAt'])
+        && (!keys.hasAny(['heartbeat'])
+            || (d.heartbeat.diff(o.heartbeat).affectedKeys().hasOnly([me]) && d.heartbeat[me] is int))
+        && (!keys.hasAny(['seats'])
+            || (o.status == 'invited' && d.seats is list && d.seats.size() == 4
+                && kdSeatAnswer(d.seats[0], o.seats[0], me) && kdSeatAnswer(d.seats[1], o.seats[1], me)
+                && kdSeatAnswer(d.seats[2], o.seats[2], me) && kdSeatAnswer(d.seats[3], o.seats[3], me)))
+        && (!keys.hasAny(['status'])
+            || (o.status == 'invited' && d.status == 'declined')
+            || (o.status == 'playing' && d.status == 'aborted'));
+    }
+    function kdUpdateOk(d, o) {
+      let me = callerPersonKey();
+      let keys = d.diff(o).affectedKeys();
+      return kdHostUpdate(d, o, me, keys) || kdGuestUpdate(d, o, me, keys);
+    }
+    // the guest's pending move: written by that guest while playing, read and deleted by the host
+    function kdActionOk(t, pk, a) {
+      let me = callerPersonKey();
+      return pk == me && kdIsGuest(t, me) && t.status == 'playing'
+        && a.keys().hasOnly(['id', 'action', 'expiresAt']) && a.id is string && a.id.size() <= 64
+        && a.action is map && (!a.keys().hasAny(['expiresAt']) || a.expiresAt is timestamp);
+    }
+    match /kringdog-tables/{id} {
+      allow get, list: if belongsToTenant(resource.data) && kdIsMember(resource.data);
+      allow create: if canWriteTenant(request.resource.data) && request.resource.data.tenants.size() == 1
+        && kdCreateOk(request.resource.data, callerPersonKey());
+      allow update: if belongsToTenant(resource.data) && kdUpdateOk(request.resource.data, resource.data);
+      allow delete: if kdIsHost(resource.data, callerPersonKey());
+      match /hands/{pk} {
+        allow get: if pk == callerPersonKey()
+          && kdIsGuest(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk);
+        allow write: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, callerPersonKey());
+      }
+      match /actions/{pk} {
+        allow create, update: if kdActionOk(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk,
+          request.resource.data);
+        allow get, list, delete: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data,
+          callerPersonKey());
+      }
+    }
     // spec 1.77 §12.2: what one owner's diary collects from their other apps. Owner-only like `diaries`, never a
     // field on `users`, which a tenant admin may edit (D-R1). Document id = the owner's uid; the functions read it
     // with the Admin SDK.
