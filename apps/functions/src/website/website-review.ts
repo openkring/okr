@@ -5,22 +5,22 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { AppConfigCollection, WebsiteCollection, type WebsiteModel } from '@okr/shared-models';
 import { findReviewPages, type ReviewPageKind, type WebsiteReviewRow } from '@okr/cms-website-render';
 import { assertOperator } from './operator';
+import { guardedFetch, type FetchLike } from './guarded-fetch';
+
+export type { FetchLike };
 
 const REGION = 'europe-west6';
 const PROBE_TIMEOUT_MS = 10_000;
 const STYLEGUIDE_PATHS = ['/brand-styleguide', '/assets/brand-styleguide.html', '/styleguide'];
 const PROBED_KINDS = ['impressum', 'privacy', 'terms'] as const;
 
-export type FetchLike = (
-  url: string,
-  init?: { method?: string; redirect?: 'manual' | 'follow'; signal?: AbortSignal },
-) => Promise<{ status: number; headers: { get(n: string): string | null }; text(): Promise<string> }>;
-
 export interface ReviewDeps {
   sites: WebsiteModel[];
   cookieBanner: (tenantId: string) => Promise<boolean>;
   fetch: FetchLike;
   timeoutMs: number;
+  /** DNS lookup used by the SSRF guard; injectable for tests. */
+  lookup?: (host: string) => Promise<string[]>;
 }
 
 type PageResult = string | null | 'unknown';
@@ -33,32 +33,29 @@ function siteUrl(site: WebsiteModel): string | null {
   return hostingSite !== '' ? `https://${hostingSite}.web.app` : null;
 }
 
-/** A URL counts only if it answers 200: HEAD, falling back to GET when HEAD is not allowed (405). */
-async function answers200(deps: ReviewDeps, url: string): Promise<boolean> {
-  const probe = async (method: string) => {
-    const res = await deps.fetch(url, { method, redirect: 'follow', signal: AbortSignal.timeout(deps.timeoutMs) });
-    return res.status;
-  };
-  let status = await probe('HEAD');
-  if (status === 405) status = await probe('GET');
+/** A URL counts only if it answers 200 on the site's own host: HEAD, falling back to GET when HEAD is not allowed (405). */
+async function answers200(deps: ReviewDeps, url: string, host: string): Promise<boolean> {
+  const opts = { sameHostAs: host, lookup: deps.lookup, fetchImpl: deps.fetch };
+  let { status } = await guardedFetch(url, { method: 'HEAD', timeoutMs: deps.timeoutMs }, opts);
+  if (status === 405) ({ status } = await guardedFetch(url, { method: 'GET', timeoutMs: deps.timeoutMs }, opts));
   return status === 200;
 }
 
-async function probePage(deps: ReviewDeps, url: string | null): Promise<PageResult> {
+async function probePage(deps: ReviewDeps, url: string | null, host: string): Promise<PageResult> {
   if (url === null) return null;
   try {
-    return (await answers200(deps, url)) ? url : null;
+    return (await answers200(deps, url, host)) ? url : null;
   } catch {
     return 'unknown';
   }
 }
 
-async function probeStyleguide(deps: ReviewDeps, origin: string): Promise<PageResult> {
+async function probeStyleguide(deps: ReviewDeps, origin: string, host: string): Promise<PageResult> {
   let failed = false;
   for (const path of STYLEGUIDE_PATHS) {
-    const url = new URL(path, origin).href;
     try {
-      if (await answers200(deps, url)) return url;
+      const url = new URL(path, origin).href;
+      if (await answers200(deps, url, host)) return url;
     } catch {
       failed = true;
     }
@@ -66,20 +63,22 @@ async function probeStyleguide(deps: ReviewDeps, origin: string): Promise<PageRe
   return failed ? 'unknown' : null;
 }
 
+const ALL_UNKNOWN = (): Record<ReviewPageKind, PageResult> => ({ impressum: 'unknown', privacy: 'unknown', terms: 'unknown', styleguide: 'unknown' });
+
 async function probeSite(deps: ReviewDeps, url: string): Promise<Record<ReviewPageKind, PageResult>> {
-  const unknown: Record<ReviewPageKind, PageResult> = { impressum: 'unknown', privacy: 'unknown', terms: 'unknown', styleguide: 'unknown' };
   let html: string;
+  const host = new URL(url).host;
   try {
-    const res = await deps.fetch(url, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(deps.timeoutMs) });
-    if (res.status !== 200) return unknown;
-    html = await res.text();
+    const res = await guardedFetch(url, { method: 'GET', timeoutMs: deps.timeoutMs }, { sameHostAs: host, lookup: deps.lookup, fetchImpl: deps.fetch, wantBody: true });
+    if (res.status !== 200 || res.body === undefined) return ALL_UNKNOWN();
+    html = res.body;
   } catch {
-    return unknown;
+    return ALL_UNKNOWN();
   }
   const found = findReviewPages(html, url);
   const [impressum, privacy, terms, styleguide] = await Promise.all([
-    ...PROBED_KINDS.map((kind) => probePage(deps, found[kind])),
-    probeStyleguide(deps, url),
+    ...PROBED_KINDS.map((kind) => probePage(deps, found[kind], host)),
+    probeStyleguide(deps, url, host),
   ]);
   return { impressum, privacy, terms, styleguide };
 }
@@ -89,10 +88,16 @@ async function buildRow(deps: ReviewDeps, site: WebsiteModel): Promise<WebsiteRe
   const url = siteUrl(site);
   const isArchived = site.isArchived === true;
   const cookieBannerEnabled = tenantId === '' ? false : await deps.cookieBanner(tenantId).catch(() => false);
-  const probed = !isArchived && url !== null;
-  const pages = probed
-    ? await probeSite(deps, url)
-    : ({ impressum: null, privacy: null, terms: null, styleguide: null } as Record<ReviewPageKind, PageResult>);
+  let pages: Record<ReviewPageKind, PageResult>;
+  if (isArchived) pages = { impressum: null, privacy: null, terms: null, styleguide: null };
+  else if (url === null) pages = ALL_UNKNOWN();
+  else {
+    try {
+      pages = await probeSite(deps, url);
+    } catch {
+      pages = ALL_UNKNOWN(); // one broken site must not fail the list for every tenant
+    }
+  }
   const row: WebsiteReviewRow = { siteId: site.okey, name: site.name ?? '', tenantId, url, isArchived, pages, cookieBannerEnabled };
   if (site.lastPublishedAt) row.lastPublishedAt = site.lastPublishedAt;
   if (site.lastPublishedBy) row.lastPublishedBy = site.lastPublishedBy;

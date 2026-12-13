@@ -9,7 +9,7 @@ const res = (status: number, body = '') => ({ status, headers: { get: () => null
 const HOME = '<a href="/impressum">Impressum</a><a href="/datenschutz">Datenschutz</a>';
 
 function run(sites: WebsiteModel[], fetch: FetchLike, cookie: (t: string) => Promise<boolean> = async () => false) {
-  return buildReviewRows({ sites, cookieBanner: cookie, fetch, timeoutMs: 50 });
+  return buildReviewRows({ sites, cookieBanner: cookie, fetch, timeoutMs: 50, lookup: async () => ['93.184.216.34'] });
 }
 
 describe('buildReviewRows', () => {
@@ -60,6 +60,33 @@ describe('buildReviewRows', () => {
     expect(cookie).toHaveBeenCalledWith('x');
     expect(cookie).not.toHaveBeenCalledWith('y');
     expect(rows.map((r) => r.cookieBannerEnabled)).toEqual([true, false]);
+  });
+
+  it('marks a live site without domain and Hosting site as unknown, not missing', async () => {
+    const fetch = vi.fn(async () => res(200));
+    const [row] = await run([site('a')], fetch);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(row.url).toBeNull();
+    expect(row.pages).toEqual({ impressum: 'unknown', privacy: 'unknown', terms: 'unknown', styleguide: 'unknown' });
+  });
+
+  it('keeps the other rows when one site breaks the probe', async () => {
+    const fetch: FetchLike = (url) => {
+      if (url.includes('bad')) throw new Error('sync boom');
+      return Promise.resolve(res(404));
+    };
+    const rows = await run([site('a', { domain: 'https://a.ch' }), site('bad', { domain: 'http://[broken' }), site('b', { domain: 'https://bad.ch' })], fetch);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((r) => r.siteId === 'bad')?.pages.impressum).toBe('unknown');
+    expect(rows.find((r) => r.siteId === 'b')?.pages.impressum).toBe('unknown');
+    expect(rows.find((r) => r.siteId === 'a')?.pages.impressum).toBe('unknown'); // home 404
+  });
+
+  it('refuses a private target as unknown', async () => {
+    const fetch = vi.fn(async () => res(200));
+    const [row] = await buildReviewRows({ sites: [site('a', { domain: 'https://intranet.ch' })], cookieBanner: async () => false, fetch, timeoutMs: 50, lookup: async () => ['10.0.0.5'] });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(row.pages.impressum).toBe('unknown');
   });
 
   it('sorts rows by name', async () => {
