@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { shortenText } from './text.util';
+import { shortenText, toLettersOnly } from './text.util';
 
 describe('text.util', () => {
+
+  // toLettersOnly
+  it('keeps letters, umlauts and spaces', () => {
+    expect(toLettersOnly('Jürg Müller Öhri')).toEqual('Jürg Müller Öhri');
+  });
+  it('drops digits, punctuation and emoji', () => {
+    expect(toLettersOnly('Hans3-Peter!😀 Meier.')).toEqual('HansPeter Meier');
+  });
+  it('returns an empty string for empty input', () => {
+    expect(toLettersOnly('')).toEqual('');
+  });
 
   // shortenText
   it('returns all words when under the limit', () => {

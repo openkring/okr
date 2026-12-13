@@ -35,12 +35,14 @@ import { TripService } from '@okr/trip-data-access';
           [locations]="store.locations()"
           [locale]="locale()"
           [mode]="mode()"
+          [seats]="maxParticipants()"
           [i18n]="store.i18n"
           (personSelectClicked)="addPerson()"
           (boatSelectClicked)="addBoat()"
           (trainingSelectClicked)="addCrewFromTraining()"
           (coxSelectClicked)="addCox()"
           (locationSelectClicked)="addLocation()"
+          (notesClicked)="editNotes()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
         />
@@ -182,8 +184,16 @@ export class TripEditModal {
       await this.alertService.showToast(fill(this.store.i18n.warning_participant_duplicate(), { name: `${person.name1} ${person.name2}`.trim() }));
       return;
     }
-    participants.push(person);
-    this.onFieldChange('participants', participants);
+    // a new array: pushing into the old one keeps its reference, and the crew list (a signal input)
+    // would not see the change
+    this.onFieldChange('participants', [...participants, person]);
+  }
+
+  /** Notes are entered in a text prompt (the form shows only a button, to keep the kiosk screen free). */
+  protected async editNotes(): Promise<void> {
+    const notes = await this.alertService.okrPrompt(this.store.i18n.notes_label(), this.store.i18n.notes_placeholder(), this.formData()?.notes ?? '');
+    if (notes === undefined || notes === (this.formData()?.notes ?? '')) return;
+    this.onFieldChange('notes', notes);
   }
 
   /** The cox of an 8x with a cox seat: an extra person beside the rowers, never one of them. */

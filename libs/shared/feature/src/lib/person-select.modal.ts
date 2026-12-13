@@ -41,6 +41,7 @@ export type PersonSelectResult =
       [searchTerm]="searchTerm()"
       (searchTermChange)="onSearchTermChange($event)"
       [isSearchable]="true"
+      [lettersOnly]="lettersOnly()"
       [i18n]="{ title: multiple() ? store.i18n.person_select_multi() : store.i18n.person_select() }"
       [isModal]="true"
     />
@@ -151,6 +152,8 @@ export class PersonSelectModal {
   public groupKey = input<string>('');
   /** Multi-select with checkboxes, select-all and a confirm button; dismisses { kind: 'multi' }. */
   public multiple = input<boolean>(false);
+  /** the search accepts letters and spaces only (PersonSelectOptions.lettersOnly) */
+  public lettersOnly = input<boolean>(false);
   /**
    * Shows the group selector above the list. Unset: shown in multi-select or when a group is
    * preselected, hidden otherwise — so existing single-select callers look unchanged.

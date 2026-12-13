@@ -3,7 +3,7 @@ import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
 import { AvatarInfo, CategoryItemModel, CategoryListModel, LocationModel, ResourceModel, RoleName, TripModel, UserModel } from '@okr/shared-models';
-import { Checkbox, CheckboxI18n, DateInput, DateInputI18n, ErrorNote, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TimeInput, TimeInputI18n } from '@okr/shared-ui';
+import { Checkbox, CheckboxI18n, DateInput, DateInputI18n, ErrorNote, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TimeInput, TimeInputI18n } from '@okr/shared-ui';
 import { boatHasCox, debugFormModel, getDurationLabel, hasRole } from '@okr/shared-util-core';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { DEFAULT_NOTES } from '@okr/shared-constants';
@@ -19,13 +19,15 @@ import { formatTripTime, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM, TripI18n, tri
   imports: [
     SvgIconPipe,
     IonItem, IonLabel, IonNote, IonGrid, IonRow, IonCol, IonIcon, IonCard, IonCardContent, IonButton,
-    TextareaInput, Avatars, NumberInput, DateInput, TimeInput, ErrorNote, Checkbox, StringSelect
+    Avatars, NumberInput, DateInput, TimeInput, ErrorNote, Checkbox, StringSelect
   ],
   styles: [`
     ion-thumbnail { width: 30px; height: 30px; }
     ion-avatar { width: 30px; height: 30px; }
     .title { font-size: 1.25rem; font-weight: 500; margin-left: 0; }
     .boat-alert { display: block; white-space: pre-line; } /* inner span: .ion-text-wrap forces white-space: normal !important on the label */
+    .notes-button { text-transform: none; max-width: 100%; }
+    .notes-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   `],
   template: `
     <form novalidate>
@@ -169,6 +171,24 @@ import { formatTripTime, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM, TripI18n, tri
                 </ion-col>
               </ion-row>
             }
+
+            <!-- notes: a button that opens a text prompt, not an inline textarea — on the kiosk iPad an inline
+                 field eats the room the crew list needs. Kept up here, clear of the kiosk's big '+' button. -->
+            <ion-row>
+              <ion-col size="6">
+                <ion-item lines="none">
+                  <ion-label>{{ i18n().notes_label() }}</ion-label>
+                </ion-item>
+              </ion-col>
+              <ion-col size="6">
+                <ion-item lines="none">
+                  <ion-button class="notes-button" (click)="notesClicked.emit()">
+                    <ion-icon slot="start" src="{{ 'text' | svgIcon }}" />
+                    <span class="notes-text">{{ notesPreview() || i18n().notes_placeholder() }}</span>
+                  </ion-button>
+                </ion-item>
+              </ion-col>
+            </ion-row>
           </ion-grid>
         </ion-card-content>
       </ion-card>
@@ -181,8 +201,9 @@ import { formatTripTime, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM, TripI18n, tri
           [readOnly]="false"
           [currentUser]="currentUser"
           [title]="i18n().select_participant_add()"
-          [label]="i18n().person()"
+          [label]="personLabel()"
           [showButton]="true"
+          listMaxHeight="40vh"
         />
         @if(showTrainingButton()) {
           <ion-item lines="none">
@@ -212,9 +233,6 @@ import { formatTripTime, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM, TripI18n, tri
         </ion-card>
       }
 
-    @if(hasRole('admin')) {
-      <okr-textarea-input variant="card" [i18n]="notesI18n()" [value]="notes()" (valueChange)="onFieldChange('notes', $event)" [readOnly]="false" />
-    }
   `,
 })
 export class TripEditForm {
@@ -229,6 +247,8 @@ export class TripEditForm {
   public readonly locale = input.required<string>();
   /** the recording request is only offered when a trip is entered ('add'); a copy, edit or end never touches it */
   public readonly mode = input<'add' | 'copy' | 'edit' | 'end'>('edit');
+  /** rower seats of the selected boat (0 = no boat / unknown): the '(x/y)' behind the person label */
+  public readonly seats = input(0);
 
   // outputs
   public dirty = output<boolean>();
@@ -238,6 +258,7 @@ export class TripEditForm {
   public locationSelectClicked = output<void>();
   public trainingSelectClicked = output<void>();
   public coxSelectClicked = output<void>();
+  public notesClicked = output<void>();
 
   // signal form — wraps formData with Vest validation
   protected readonly tripForm = form(this.formData, (path) =>
@@ -324,8 +345,14 @@ export class TripEditForm {
     return isTrainingCrewBoat(boat.subType, this.boats().find(b => b.okey === boat.key)?.seats ?? 0);
   });
   protected selectedLocationKey = computed(() => this.formData().locations?.[0] ?? '');
-  protected notes = computed(() => this.formData().notes ?? DEFAULT_NOTES);
-  protected notesI18n = computed(() => ({ name: 'notes', label: this.i18n().notes_label(), placeholder: this.i18n().notes_placeholder() } as TextareaInputI18n));
+  /** the notes on one line for the notes button; the button opens the full text */
+  protected notesPreview = computed(() => (this.formData().notes ?? DEFAULT_NOTES).replace(/\s+/g, ' ').trim());
+  /** 'Person (3/4)': how many are entered and how many seats the boat has, so a missing rower stands out */
+  protected personLabel = computed(() => {
+    const count = this.participants().length;
+    const seats = this.seats();
+    return `${this.i18n().person()} (${seats > 0 ? `${count}/${seats}` : count})`;
+  });
   protected participants = computed(() => this.formData()?.participants ?? []);
   // no `?? 0` fallback: a cleared field must stay empty instead of snapping back to a value
   protected distance = computed(() => this.formData().distance);
