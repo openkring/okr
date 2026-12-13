@@ -284,10 +284,10 @@
     },
     "checklist": {
       "title": "Still to do",
-      "step1": "Point the domain at the new website with the DNS provider and add it in the Firebase console.",
-      "step2": "Set up the website in the project folder (templates and configuration).",
-      "step3": "Add the new website to the project's hosting configuration.",
-      "step4": "Bring in the content and publish the website for the first time."
+      "dns": "Point the domain's DNS entry at the new website (dns skill) and add the domain in the Firebase console.",
+      "scaffold": "Set up apps/{siteId}-website with templates and website.json (website skill).",
+      "hosting": "Add the hosting target {hostingSite} to firebase.json and .firebaserc.",
+      "deploy": "Bring in the content and publish with: pnpm website:deploy {siteId}"
     },
     "edit": {
       "title": "Edit website",

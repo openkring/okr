@@ -30,7 +30,7 @@ describe('runCreateWebsite', () => {
     const deps = createDeps();
     const result = await runCreateWebsite(deps, valid);
     expect(result.hostingSite).toBe('abc-website-54aef');
-    expect(result.checklist).toHaveLength(4);
+    expect(result.checklist).toEqual(['dns', 'scaffold', 'hosting', 'deploy']);
     expect(deps.createHostingSite).toHaveBeenCalledWith('abc-website-54aef');
     const [id, doc] = (deps.writeSite as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(id).toBe('abc');

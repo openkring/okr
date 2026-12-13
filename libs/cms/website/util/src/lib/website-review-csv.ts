@@ -10,7 +10,7 @@ export const REVIEW_CSV_COLUMNS = [
 
 const BOM = '﻿';
 
-/** Quote a field; a leading = + - @ is prefixed with ' so a spreadsheet does not run it as a formula. */
+/** Quote a field; the leading-character guard is deliberate (OWASP CSV injection); a leading = + - @ is prefixed with ' so a spreadsheet does not run it as a formula. */
 function field(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return `"${safe.replace(/"/g, '""')}"`;
@@ -27,7 +27,7 @@ export function reviewRowsToCsv(rows: WebsiteReviewRow[], headers: Record<string
     lines.push([
       r.siteId, r.name, r.tenantId, r.url ?? '', bool(r.isArchived),
       r.lastPublishedAt ?? '', r.lastPublishedBy ?? '', r.draftChangedAt ?? '',
-      probe(r.pages.impressum), probe(r.pages.privacy), probe(r.pages.terms), probe(r.pages.styleguide),
+      probe(r.pages.impressum), probe(r.pages.privacy), (r.pages.terms === null ? '–' : probe(r.pages.terms)), probe(r.pages.styleguide),
       bool(r.cookieBannerEnabled),
     ].map(field).join(';'));
   }

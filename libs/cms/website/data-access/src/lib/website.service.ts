@@ -22,8 +22,9 @@ export interface RollbackWebsiteResult { version: string }
 
 /** Input of the operator's `createWebsite` callable (apps/functions/src/website/website-admin.ts). */
 export interface CreateWebsiteInput { tenantId: string; siteId: string; name: string; domain?: string; languages: string[] }
-/** `checklist` holds the callable's English next steps, in a fixed order; the UI shows translated texts by position. */
-export interface CreateWebsiteResult { siteId: string; hostingSite: string; checklist: string[] }
+/** Stable ids of the next steps; each maps to the i18n key `review.checklist.<id>`. */
+export type WebsiteChecklistId = 'dns' | 'scaffold' | 'hosting' | 'deploy';
+export interface CreateWebsiteResult { siteId: string; hostingSite: string; checklist: WebsiteChecklistId[] }
 /** The only fields `updateWebsiteOperator` accepts. */
 export interface WebsiteOperatorPatch { name?: string; languages?: string[]; tagline?: string; taglineI18n?: Record<string, string> }
 

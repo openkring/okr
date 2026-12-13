@@ -18,17 +18,14 @@ const MAX_TAGLINE = 500;
 const CREATE_SITE_ID = /^[a-z0-9-]{1,40}$/;
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
-export const WEBSITE_CHECKLIST = [
-  "Point the domain's DNS at the new Hosting site (dns skill) and add the domain in the Firebase console.",
-  'Scaffold apps/<siteId>-website (templates, website.json) — the website skill.',
-  'Add the hosting target to firebase.json and .firebaserc.',
-  'Seed or import content, then run pnpm website:deploy <siteId>.',
-];
+/** Stable ids of the next steps. Each id needs a `review.checklist.<id>` key (params {siteId}, {hostingSite}) in all five languages of libs/cms/website/feature/src/i18n. */
+export const WEBSITE_CHECKLIST = ['dns', 'scaffold', 'hosting', 'deploy'] as const;
+export type WebsiteChecklistId = (typeof WEBSITE_CHECKLIST)[number];
 
 export interface CreateWebsiteResult {
   siteId: string;
   hostingSite: string;
-  checklist: string[];
+  checklist: readonly WebsiteChecklistId[];
 }
 
 export interface CreateWebsiteDeps {

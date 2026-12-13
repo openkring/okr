@@ -193,7 +193,12 @@ export const WEBSITE_I18N_KEYS = {
   validation_slugPattern:   PFX + 'validation.slugPattern',
   validation_urlRequired:   PFX + 'validation.urlRequired',
   validation_urlPrefix:     PFX + 'validation.urlPrefix',
+} satisfies Record<string, string>;
 
+export type WebsiteI18n = { [K in keyof typeof WEBSITE_I18N_KEYS]: Signal<string> };
+
+/** Keys of the operator's website review page (spec 1.223). Values live in the feature lib's de.json. */
+export const WEBSITE_REVIEW_I18N_KEYS = {
   // operator website review (spec 1.223)
   review_title:                     PFX + 'review.title',
   review_count:                     PFX + 'review.count',
@@ -272,10 +277,10 @@ export const WEBSITE_I18N_KEYS = {
   add_failed:                       PFX + 'review.add.failed',
   add_exists:                       PFX + 'review.add.exists',
   checklist_title:                  PFX + 'review.checklist.title',
-  checklist_1:                      PFX + 'review.checklist.step1',
-  checklist_2:                      PFX + 'review.checklist.step2',
-  checklist_3:                      PFX + 'review.checklist.step3',
-  checklist_4:                      PFX + 'review.checklist.step4',
+  checklist_dns:                    PFX + 'review.checklist.dns',
+  checklist_scaffold:               PFX + 'review.checklist.scaffold',
+  checklist_hosting:                PFX + 'review.checklist.hosting',
+  checklist_deploy:                 PFX + 'review.checklist.deploy',
   edit_title:                       PFX + 'review.edit.title',
   edit_name:                        PFX + 'review.edit.name',
   edit_languages:                   PFX + 'review.edit.languages',
@@ -297,4 +302,4 @@ export const WEBSITE_I18N_KEYS = {
   validation_languagesRemoved:      PFX + 'validation.languagesRemoved',
 } satisfies Record<string, string>;
 
-export type WebsiteI18n = { [K in keyof typeof WEBSITE_I18N_KEYS]: Signal<string> };
+export type WebsiteReviewI18n = { [K in keyof typeof WEBSITE_REVIEW_I18N_KEYS]: Signal<string> };

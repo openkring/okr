@@ -284,10 +284,10 @@
     },
     "checklist": {
       "title": "Ancora da fare",
-      "step1": "Punta il dominio al nuovo sito web presso il provider DNS e aggiungilo nella console Firebase.",
-      "step2": "Crea il sito web nella cartella del progetto (modelli e configurazione).",
-      "step3": "Aggiungi il nuovo sito web alla configurazione di hosting del progetto.",
-      "step4": "Importa i contenuti e pubblica il sito web per la prima volta."
+      "dns": "Punta la voce DNS del dominio al nuovo sito web (skill «dns») e aggiungi il dominio nella console Firebase.",
+      "scaffold": "Crea apps/{siteId}-website con i modelli e website.json (skill «website»).",
+      "hosting": "Aggiungi la destinazione di hosting {hostingSite} a firebase.json e .firebaserc.",
+      "deploy": "Importa i contenuti e pubblica con: pnpm website:deploy {siteId}"
     },
     "edit": {
       "title": "Modifica sito web",

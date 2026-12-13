@@ -29,6 +29,11 @@ describe('reviewRowsToCsv', () => {
     expect(line.endsWith('"ja";"nein";"unbekannt";"nein";"ja"')).toBe(true);
   });
 
+  it('shows a missing terms page as a dash, not as nein', () => {
+    const line = reviewRowsToCsv([row({ pages: { impressum: null, privacy: null, terms: null, styleguide: null } })], headers).split('\r\n')[1];
+    expect(line).toContain('"nein";"nein";"–";"nein"');
+  });
+
   it('neutralises formula-looking fields', () => {
     expect(reviewRowsToCsv([row({ name: '=1+1' })], headers)).toContain('"\'=1+1"');
   });

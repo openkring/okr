@@ -273,7 +273,7 @@
       "tenant": "Mandant",
       "tenantHelper": "Le mandant auquel appartient le site web.",
       "siteId": "Identifiant",
-      "siteIdHelper": "Lettres minuscules, chiffres et traits d'union. Elle ne peut plus être modifiée ensuite.",
+      "siteIdHelper": "Lettres minuscules, chiffres et traits d'union. Il ne peut plus être modifié ensuite.",
       "name": "Nom",
       "domain": "Domaine",
       "domainHelper": "Facultatif, p. ex. www.exemple.ch. Il est configuré plus tard.",
@@ -284,10 +284,10 @@
     },
     "checklist": {
       "title": "Reste à faire",
-      "step1": "Dirige le domaine vers le nouveau site web chez le fournisseur DNS et ajoute-le dans la console Firebase.",
-      "step2": "Crée le site web dans le dossier du projet (modèles et configuration).",
-      "step3": "Ajoute le nouveau site web à la configuration d'hébergement du projet.",
-      "step4": "Reprends les contenus et publie le site web pour la première fois."
+      "dns": "Dirige l'entrée DNS du domaine vers le nouveau site web (skill « dns ») et ajoute le domaine dans la console Firebase.",
+      "scaffold": "Crée apps/{siteId}-website avec les modèles et website.json (skill « website »).",
+      "hosting": "Ajoute la cible d'hébergement {hostingSite} dans firebase.json et .firebaserc.",
+      "deploy": "Reprends les contenus et publie avec : pnpm website:deploy {siteId}"
     },
     "edit": {
       "title": "Modifier le site web",

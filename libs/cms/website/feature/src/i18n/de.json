@@ -284,10 +284,10 @@
     },
     "checklist": {
       "title": "Das ist noch zu tun",
-      "step1": "Richte die Domain beim DNS-Anbieter auf die neue Website aus und trage sie in der Firebase-Konsole ein.",
-      "step2": "Lege die Website im Projektordner an (Vorlagen und Konfiguration).",
-      "step3": "Trage die neue Website in der Hosting-Konfiguration des Projekts ein.",
-      "step4": "Übernimm die Inhalte und veröffentliche die Website zum ersten Mal."
+      "dns": "Richte den DNS-Eintrag für die Domain auf die neue Website aus (Skill «dns») und trage sie in der Firebase-Konsole ein.",
+      "scaffold": "Lege apps/{siteId}-website mit Vorlagen und website.json an (Skill «website»).",
+      "hosting": "Trage das Hosting-Ziel {hostingSite} in firebase.json und .firebaserc ein.",
+      "deploy": "Übernimm die Inhalte und veröffentliche mit: pnpm website:deploy {siteId}"
     },
     "edit": {
       "title": "Website bearbeiten",
