@@ -2459,6 +2459,16 @@ service cloud.firestore {
       return request.resource.data.get('author', {}).get('key', '')
              == resource.data.get('author', {}).get('key', '');
     }
+    // «Aufgabe delegieren»: a changed `delegation` must name the caller as delegator and change the
+    // assignee in the same write — the task trigger pushes it to the new assignee as from `by`.
+    function taskDelegationOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['delegation'])
+        || (callerPersonKey() != ''
+            && request.resource.data.delegation.by.key == callerPersonKey()
+            && request.resource.data.get('assignee', {}).get('key', '') != resource.data.get('assignee', {}).get('key', '')
+            && request.resource.data.delegation.note is string
+            && request.resource.data.delegation.note.size() <= 5000);
+    }
     function taskArchiving() {
       return request.resource.data.get('isArchived', false) == true
              && resource.data.get('isArchived', false) == false;
@@ -2477,7 +2487,7 @@ service cloud.firestore {
         && !id.matches('course-.*-end') && !id.matches('course-.*-compensation')
         && (isPrivileged() || taskAuthor(request.resource.data));
       // tenantUpdate(): the caller's tenant must be on the stored doc, not just on the new one
-      allow update: if tenantUpdate() && (isPrivileged() || taskAuthorKept()) && (
+      allow update: if tenantUpdate() && (isPrivileged() || taskAuthorKept()) && taskDelegationOk() && (
         (taskArchiving() || selfDetach())
           ? (isPrivileged() || taskAuthor(resource.data))
           : (taskStaff() || taskMember(resource.data)));

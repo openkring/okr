@@ -21,6 +21,7 @@
     { "path": "../../../calendar/course/ui/tsconfig.lib.json" },
     { "path": "../../../calendar/course/util/tsconfig.lib.json" },
     { "path": "../../../cms/menu/feature/tsconfig.lib.json" },
+    { "path": "../../../comment/data-access/tsconfig.lib.json" },
     { "path": "../../../comment/feature/tsconfig.lib.json" },
     { "path": "../../../finance/expense/feature/tsconfig.lib.json" },
     { "path": "../../project/data-access/tsconfig.lib.json" },

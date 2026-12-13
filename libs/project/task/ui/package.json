@@ -18,6 +18,7 @@
     "@okr/project-task-util": "*",
     "@angular/forms": "*",
     "@okr/project-project-ui": "*",
-    "@okr/project-project-util": "*"
+    "@okr/project-project-util": "*",
+    "@okr/avatar-ui": "*"
   }
 }

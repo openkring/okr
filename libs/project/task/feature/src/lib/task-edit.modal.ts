@@ -130,6 +130,15 @@ const COURSE_HELP_OPEN_KEY = '@calendar/course/feature.help.open';
         }
       }
 
+      <!-- «Aufgabe delegieren» is a secondary action, not a save: it writes the hand-over itself and
+           closes this modal. Hidden while the form has unsaved edits, which it would drop. -->
+      @if(canDelegate() && !formDirty()) {
+        <ion-button expand="block" fill="outline" class="ion-margin" (click)="delegate()">
+          <ion-icon slot="start" src="{{ 'person' | svgIcon }}" />
+          {{ store.i18n.delegate() }}
+        </ion-button>
+      }
+
       <!-- Commenting is NOT part of editing the task: a viewer may always answer a
            Schadenmeldung, so the accordion is open and its add button enabled even in
            view mode ([readOnly]=false, independent of the form's own readOnly). -->
@@ -194,6 +203,7 @@ export class TaskEditModal {
   // The create rule denies setting an author other than yourself unless privileged (spec 1.72
   // §4); the author picker must not offer what the rules would reject. `hasRole('privileged', …)`
   // also covers admin (see auth.util.ts).
+  protected readonly canDelegate = computed(() => !this.isReadOnly() && this.store.canDelegateTask(this.task()));
   protected canPickAuthor = computed(() => hasRole('privileged', this.currentUser()));
   protected showConfirmation = computed(() => this.formValid() && this.formDirty());
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.store.i18n.cancel(), save: this.store.i18n.save()} as ChangeConfirmationI18n));
@@ -341,6 +351,13 @@ export class TaskEditModal {
     const reason = (error as { details?: { reason?: string } })?.details?.reason;
     // never an empty toast: the scoped bundle may not be loaded yet
     return settleErrorText(this.exitI18n, reason) || 'Das hat nicht geklappt. Bitte versuche es später noch einmal.';
+  }
+
+  /** Hand the task over (TaskStore.delegate); on success this modal's copy is stale, so close without saving. */
+  protected async delegate(): Promise<void> {
+    if (await this.store.delegate(this.task())) {
+      await dismissOverlay(this.modalController, undefined, 'delegated');
+    }
   }
 
   public async cancel(): Promise<void> {

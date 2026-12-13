@@ -37,6 +37,7 @@
     "@okr/calendar-course-util": "*",
     "@okr/application-data-access": "*",
     "@okr/application-ui": "*",
-    "@okr/application-util": "*"
+    "@okr/application-util": "*",
+    "@okr/comment-data-access": "*"
   }
 }

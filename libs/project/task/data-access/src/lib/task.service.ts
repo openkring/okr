@@ -119,6 +119,16 @@ export class TaskService {
   }
 
   /**
+   * Hand a task over to a new assignee («Aufgabe delegieren»): writes only `assignee` and
+   * `delegation` (see getDelegationPatch). The `notify` handler of `onTaskDocWritten` sees the new
+   * `delegation.at` and pushes the note to the new assignee. Rejects on failure — the caller toasts.
+   */
+  public async delegate(task: TaskModel, patch: Pick<TaskModel, 'assignee' | 'delegation'>, currentUser?: UserModel): Promise<void> {
+    await this.firestoreService.updateObjectStrict(TaskCollection, task.okey, patch);
+    void this.activityService.log('task', 'update', currentUser, `${task.okey}: ${task.name}/delegate → ${patch.assignee?.key ?? ''}`);
+  }
+
+  /**
    * Restore an archived task (spec §10): `isArchived` flips back to false and a completed task
    * is reopened (getRestorePatch) — else the next taskDaily run archives it again. Same shape
    * as saveCompletion/saveBoardPosition — a one-tap action, not a form save, so no toast

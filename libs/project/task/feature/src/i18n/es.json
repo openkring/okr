@@ -181,5 +181,26 @@
       "notFound": "Esta inscripción ya no existe. Quizá se fusionó o se eliminó.",
       "error": "No se pudo abrir la inscripción. Inténtalo de nuevo más tarde."
     }
+  },
+  "delegate": {
+    "label": "Delegar tarea",
+    "title": "Delegar tarea",
+    "save": "Delegar",
+    "assignee": {
+      "label": "Nueva persona responsable",
+      "description": "Esta persona asume la tarea y recibe una notificación.",
+      "select": "Elegir persona"
+    },
+    "note": {
+      "label": "Nota",
+      "placeholder": "Un mensaje breve para la nueva persona responsable",
+      "default": "¿Puedes encargarte de esta tarea, por favor? Gracias."
+    },
+    "conf": "La tarea se ha delegado.",
+    "error": "No se ha podido delegar la tarea.",
+    "validation": {
+      "assigneeRequired": "Elige la persona que debe asumir la tarea.",
+      "sameAssignee": "Esta persona ya es responsable."
+    }
   }
 }

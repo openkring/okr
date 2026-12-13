@@ -432,6 +432,10 @@ seed("users/uidL", {"tenants": ["t1"], "roles": {}, "firstName": "L", "personKey
 seed("tasks/tkA",    {"tenants": ["t1"], "isArchived": False, "shareKey": "", "name": "Task A",
                       "author": {"key": "pE", "name1": "E"}, "assignee": {"key": "pA", "name1": "A"},
                       "state": "planned", "completionDate": ""})
+# «Aufgabe delegieren»: delegator must be the caller, with an assignee change in the same write
+seed("tasks/tkDel",  {"tenants": ["t1"], "isArchived": False, "shareKey": "", "name": "Task Del",
+                      "author": {"key": "pE", "name1": "E"}, "assignee": {"key": "pA", "name1": "A"},
+                      "state": "planned", "completionDate": ""})
 seed("tasks/tkArch", {"tenants": ["t1"], "isArchived": True, "shareKey": "", "name": "Done",
                       "author": {"key": "pE", "name1": "E"}, "state": "done", "completionDate": "20260801"})
 # closed-group tasks (spec 1.75): gClosed is chatMode 'members', gOpen is not.
@@ -1863,6 +1867,13 @@ single_cases = [
     ("author E GET tkClosed -> ALLOW", True, GET, "tasks/tkClosed", E, None, None),
     ("privileged P GET tkClosed -> ALLOW", True, GET, "tasks/tkClosed", P, None, None),
     ("plain A GET tkOpen -> ALLOW", True, GET, "tasks/tkOpen", A, None, None),
+    # «Aufgabe delegieren»: order matters, the last case hands tkDel from pA to pC
+    ("assignee A delegate tkDel as pE -> DENY (spoofed delegator)", False, PATCH, "tasks/tkDel", A,
+     body({"assignee": {"key": "pC", "name1": "C"}, "delegation": {"by": {"key": "pE", "name1": "E"}, "note": "n", "at": "20261213120000"}}), ["assignee", "delegation"]),
+    ("assignee A delegation without assignee change -> DENY", False, PATCH, "tasks/tkDel", A,
+     body({"delegation": {"by": {"key": "pA", "name1": "A"}, "note": "n", "at": "20261213120000"}}), ["delegation"]),
+    ("assignee A delegate tkDel to pC as pA -> ALLOW", True, PATCH, "tasks/tkDel", A,
+     body({"assignee": {"key": "pC", "name1": "C"}, "delegation": {"by": {"key": "pA", "name1": "A"}, "note": "n", "at": "20261213120000"}}), ["assignee", "delegation"]),
     # tasks (spec 1.72): author lock — order matters, the last case changes tkA's author
     ("assignee A PATCH tkA.name -> ALLOW", True, PATCH, "tasks/tkA", A, body({"name": "Task A2"}), ["name"]),
     ("assignee A PATCH tkA.author -> self -> DENY (takeover)", False, PATCH, "tasks/tkA", A,

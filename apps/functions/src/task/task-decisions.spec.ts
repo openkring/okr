@@ -1,8 +1,28 @@
 // apps/functions/src/task/task-decisions.spec.ts
 import { describe, expect, it } from 'vitest';
-import { assigneesToRecompute, decideDiaryTransition, decideTaskPush, getArchiveCutoff, resolveTaskArchiveDays } from './task-decisions';
+import { assigneesToRecompute, decideDiaryTransition, decideTaskPush, delegationPushText, getArchiveCutoff, isDelegation, resolveTaskArchiveDays } from './task-decisions';
 
 const open = { name: 'x', state: 'planned', isArchived: false, completionDate: '', assignee: { key: 'pA' }, author: { key: 'pB' }, tenants: ['scs'] };
+
+describe('delegation', () => {
+  const before = { ...open, assignee: { key: 'pA' } };
+  const delegated = (to: string, by = 'pA', at = '20261213120000', note = 'Bitte übernehmen') =>
+    ({ ...open, assignee: { key: to }, delegation: { by: { key: by, name1: 'Anna', name2: 'Muster' }, note, at } });
+
+  it('detects a delegation', () => expect(isDelegation(before, delegated('pC'))).toBe(true));
+  it('ignores a plain reassignment that keeps an old delegation', () =>
+    expect(isDelegation(delegated('pA'), { ...delegated('pA'), assignee: { key: 'pC' } })).toBe(false));
+  it('ignores a create', () => expect(isDelegation(undefined, delegated('pC'))).toBe(false));
+  it('pushes a delegation to someone else', () => expect(decideTaskPush(before, delegated('pC'))).toBe(true));
+  it('pushes a delegation back to the author', () => expect(decideTaskPush(before, delegated('pB'))).toBe(true));
+  it('skips a delegation to the delegator', () => expect(decideTaskPush({ ...open, assignee: { key: 'pC' } }, delegated('pA'))).toBe(false));
+  it('names the delegator and carries the note', () =>
+    expect(delegationPushText(delegated('pC'), 'Anna Muster')).toEqual({ title: 'Anna Muster hat dir eine Aufgabe delegiert', body: 'x: Bitte übernehmen' }));
+  it('falls back to the task name without a note', () =>
+    expect(delegationPushText(delegated('pC', 'pA', '1', ''), '').body).toBe('x'));
+  it('falls back to a neutral title without a name', () =>
+    expect(delegationPushText(delegated('pC'), '').title).toBe('Dir wurde eine Aufgabe delegiert'));
+});
 
 describe('decideTaskPush', () => {
   it('pushes on create to someone else', () => expect(decideTaskPush(undefined, open)).toBe(true));

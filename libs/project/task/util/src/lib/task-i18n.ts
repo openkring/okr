@@ -129,6 +129,19 @@ export const TASK_I18N_KEYS = {
   application_edit_not_found:           PFX + 'application.edit.notFound',
   application_edit_error:               PFX + 'application.edit.error',
 
+  // «Aufgabe delegieren»: hand the task over to another person, with a short note
+  delegate:                             PFX + 'delegate.label',
+  delegate_title:                       PFX + 'delegate.title',
+  delegate_save:                        PFX + 'delegate.save',
+  delegate_assignee:                    PFX + 'delegate.assignee.label',
+  delegate_assignee_description:        PFX + 'delegate.assignee.description',
+  delegate_select:                      PFX + 'delegate.assignee.select',
+  delegate_note_label:                  PFX + 'delegate.note.label',
+  delegate_note_placeholder:            PFX + 'delegate.note.placeholder',
+  delegate_note_default:                PFX + 'delegate.note.default',
+  delegate_conf:                        PFX + 'delegate.conf',
+  delegate_error:                       PFX + 'delegate.error',
+
 } satisfies Record<string, string>;
 
 export type TaskI18n = { [K in keyof typeof TASK_I18N_KEYS]: Signal<string> };

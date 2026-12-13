@@ -181,5 +181,26 @@
       "notFound": "Cette inscription n’existe plus. Elle a peut-être été fusionnée ou supprimée.",
       "error": "L’inscription n’a pas pu être ouverte. Réessaie plus tard."
     }
+  },
+  "delegate": {
+    "label": "Déléguer la tâche",
+    "title": "Déléguer la tâche",
+    "save": "Déléguer",
+    "assignee": {
+      "label": "Nouvelle personne responsable",
+      "description": "Cette personne reprend la tâche et reçoit une notification.",
+      "select": "Choisir une personne"
+    },
+    "note": {
+      "label": "Note",
+      "placeholder": "Un court message à la nouvelle personne responsable",
+      "default": "Peux-tu reprendre cette tâche, s'il te plaît ? Merci."
+    },
+    "conf": "La tâche a été déléguée.",
+    "error": "La tâche n'a pas pu être déléguée.",
+    "validation": {
+      "assigneeRequired": "Choisis la personne qui doit reprendre la tâche.",
+      "sameAssignee": "Cette personne est déjà responsable."
+    }
   }
 }
