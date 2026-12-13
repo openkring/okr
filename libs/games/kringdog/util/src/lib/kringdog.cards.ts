@@ -13,8 +13,9 @@ export interface Card {
 /** Cards per hand, round after round; the cycle repeats until a team wins. */
 export const HAND_SIZES = [6, 5, 4, 3, 2] as const;
 
-const RANKS: Rank[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-const SUITS: Exclude<Suit, null>[] = ['S', 'H', 'D', 'C'];
+/** The thirteen plain ranks (without the joker), in deck order. */
+export const RANKS: readonly Exclude<Rank, 'JOKER'>[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+export const SUITS: readonly Exclude<Suit, null>[] = ['S', 'H', 'D', 'C'];
 const JOKERS = 6;
 
 export const partnerOf = (s: Seat): Seat => ((s + 2) % 4) as Seat;

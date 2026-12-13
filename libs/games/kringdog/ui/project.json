@@ -1,0 +1,24 @@
+{
+  "name": "games-kringdog-ui",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/games/kringdog/ui/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:ui", "scope:games", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/games/kringdog/ui",
+        "main": "libs/games/kringdog/ui/src/index.ts",
+        "tsConfig": "libs/games/kringdog/ui/tsconfig.lib.json",
+        "assets": ["libs/games/kringdog/ui/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

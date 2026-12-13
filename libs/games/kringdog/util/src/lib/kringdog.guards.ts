@@ -1,8 +1,7 @@
-import { Card, Rank } from './kringdog.cards';
+import { Card, Rank, RANKS, SUITS } from './kringdog.cards';
 import { KringDogState } from './kringdog.engine';
 
-const RANKS_ALL: readonly Rank[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'JOKER'];
-const SUITS_ALL = ['S', 'H', 'D', 'C'];
+const RANKS_ALL: readonly Rank[] = [...RANKS, 'JOKER'];
 const PHASES = ['exchange', 'play', 'over'];
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isSeat = (v: unknown): boolean => v === 0 || v === 1 || v === 2 || v === 3;
@@ -10,7 +9,7 @@ const isNum = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(
 
 function isCard(v: unknown): v is Card {
   return isObj(v) && isNum(v['id']) && (RANKS_ALL as readonly unknown[]).includes(v['rank'])
-    && (v['suit'] === null || (SUITS_ALL as readonly unknown[]).includes(v['suit']));
+    && (v['suit'] === null || (SUITS as readonly unknown[]).includes(v['suit']));
 }
 
 function isPos(v: unknown): boolean {

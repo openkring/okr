@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apply, legalPlays, newGame } from './kringdog.engine';
+import { apply, newGame } from './kringdog.engine';
 import { isKringDogState } from './kringdog.guards';
 import { KRINGDOG_GAME_KEY, readGame, writeGame } from './kringdog.storage';
 
@@ -19,7 +19,6 @@ describe('isKringDogState', () => {
 
   it('accepts a state in the play phase', () => {
     const s = newGame(3);
-    expect(legalPlays(s, s.turn).length).toBeGreaterThanOrEqual(0);
     expect(isKringDogState({ ...s, phase: 'play' })).toBe(true);
   });
 
@@ -60,5 +59,16 @@ describe('readGame / writeGame', () => {
     writeGame('u1', newGame(1));
     writeGame('u1', null);
     expect(localStorage.getItem(KRINGDOG_GAME_KEY('u1'))).toBeNull();
+  });
+
+  describe('without localStorage', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('reads null and writes without throwing', () => {
+      vi.stubGlobal('localStorage', undefined);
+      expect(readGame('u1')).toBeNull();
+      expect(() => writeGame('u1', newGame(1))).not.toThrow();
+      expect(() => writeGame('u1', null)).not.toThrow();
+    });
   });
 });
