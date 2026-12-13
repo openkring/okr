@@ -19,7 +19,7 @@
     "partner_chooses": "Ton partenaire choisit",
     "trump": "Atout",
     "last_trick": "Dernier pli",
-    "computer": "Ordinateur {n}",
+    "computer": "C{n}",
     "you": "Toi",
     "weis_seat": "{name} annonce {points}"
   },
@@ -63,5 +63,15 @@
     "accept": "Accepter",
     "decline": "Refuser",
     "expired": "L’invitation a expiré."
+  },
+  "trump_fr": {
+    "eicheln": "Trèfle",
+    "rosen": "Cœur",
+    "schellen": "Carreau",
+    "schilten": "Pique"
+  },
+  "deck": {
+    "de": "Allemandes",
+    "fr": "Françaises"
   }
 }

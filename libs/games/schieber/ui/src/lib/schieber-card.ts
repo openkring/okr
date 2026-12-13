@@ -1,19 +1,26 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 
-import { Card, Rank, Suit } from '@okr/games-schieber-util';
+import { ENV } from '@okr/shared-config';
+import { Card, CardDeck, cardImageUrl, Rank, Suit } from '@okr/games-schieber-util';
+import { ImgDirective } from '@okr/shared-ui';
 
 const RANK_MARK: Record<Rank, string> = { 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'U', 12: 'O', 13: 'K', 14: 'A' };
 
 /**
- * One German-Swiss card as its own small SVG (viewBox 60 × 90): rank mark in the corners and the
- * suit symbol in the middle. Our own simple faces — no commercial deck artwork. `card = null`
- * draws the back.
+ * One card, as wide as its host (the parent sizes it). The face is the chosen deck's picture
+ * (`games/schieber/<deck>/<suit>-<rank>.webp` via imgix, kept in Storage, not in git); while that is
+ * missing or fails to load, our own small SVG face stands in (viewBox 60 × 90): rank mark in the
+ * corners and the suit symbol in the middle. `card = null` draws the back.
  */
 @Component({
   selector: 'okr-schieber-card',
   standalone: true,
+  imports: [ImgDirective],
   template: `
-    <svg viewBox="0 0 60 90" [class]="'sc sc-' + size()" [class.sc-playable]="playable()" role="img" [attr.aria-label]="label()">
+    @if (card() && src() && !failed()) {
+      <img okrImg eager class="sc sc-img" [class.sc-playable]="playable()" [src]="src()" [alt]="label()" (error)="failed.set(true)" />
+    } @else {
+    <svg viewBox="0 0 60 90" class="sc" [class.sc-playable]="playable()" role="img" [attr.aria-label]="label()">
       <rect x="1" y="1" width="58" height="88" rx="6" [class]="card() ? 'sc-face' : 'sc-back'" />
       @if (card(); as c) {
         <text x="6" y="16" class="sc-rank" [class]="'sc-ink-' + c.suit">{{ mark() }}</text>
@@ -46,12 +53,13 @@ const RANK_MARK: Record<Rank, string> = { 6: '6', 7: '7', 8: '8', 9: '9', 10: '1
         <rect x="7" y="7" width="46" height="76" rx="3" class="sc-back-inner" />
       }
     </svg>
+    }
   `,
   styles: [`
-    :host { display: inline-block; line-height: 0; }
-    .sc { display: block; height: auto; }
-    .sc-m { width: 56px; }
-    .sc-s { width: 40px; }
+    :host { display: block; width: 100%; line-height: 0; }
+    .sc { display: block; width: 100%; height: auto; }
+    .sc-img { aspect-ratio: 2 / 3.1; object-fit: fill; border-radius: 6%/4%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); background: #fff; }
+    .sc-img.sc-playable { outline: 3px solid var(--ion-color-primary, #3880ff); outline-offset: -1px; }
     .sc-face { fill: #fffdf6; stroke: #888; stroke-width: 1; }
     .sc-back { fill: #2f5d8a; stroke: #1d3d5c; stroke-width: 1; }
     .sc-back-inner { fill: none; stroke: #f3e7c4; stroke-width: 1.5; stroke-dasharray: 3 2; }
@@ -75,7 +83,12 @@ const RANK_MARK: Record<Rank, string> = { 6: '6', 7: '7', 8: '8', 9: '9', 10: '1
 export class SchieberCard {
   public readonly card = input<Card | null>(null);
   public readonly playable = input(false);
-  public readonly size = input<'s' | 'm'>('m');
+  public readonly deck = input<CardDeck>('de');
+  private readonly imgixBaseUrl = inject(ENV).services.imgixBaseUrl;
+
+  protected readonly src = computed(() => { const c = this.card(); return c && this.imgixBaseUrl ? cardImageUrl(this.imgixBaseUrl, this.deck(), c) : ''; });
+  /** the picture did not load: the SVG face stands in until another card or deck is shown */
+  protected readonly failed = linkedSignal({ source: this.src, computation: () => false });
 
   protected readonly petals = [0, 72, 144, 216, 288];
   protected readonly mark = computed(() => { const c = this.card(); return c ? RANK_MARK[c.rank] : ''; });

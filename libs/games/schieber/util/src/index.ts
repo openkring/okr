@@ -7,3 +7,4 @@ export * from './lib/schieber.ai';
 export * from './lib/schieber-i18n';
 export * from './lib/schieber.storage';
 export * from './lib/schieber.live';
+export * from './lib/schieber.deck';

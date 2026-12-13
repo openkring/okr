@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 
-import { PlayedCard, SchieberI18n, Seat, TrumpMode } from '@okr/games-schieber-util';
+import { CardDeck, PlayedCard, SchieberI18n, Seat, TrumpMode, trumpI18nKey } from '@okr/games-schieber-util';
 
 import { SchieberCard } from './schieber-card';
 
@@ -19,31 +19,38 @@ import { SchieberCard } from './schieber-card';
       }
       <div class="st-felt" [class.st-old]="showsLast()">
         @for (p of shown(); track p.seat) {
-          <div [class]="'st-card st-c' + p.seat"><okr-schieber-card [card]="p.card" size="s" /></div>
+          <div [class]="'st-card st-c' + p.seat"><okr-schieber-card [card]="p.card" [deck]="deck()" /></div>
         }
         @if (trump(); as t) {
           <div class="st-trump">{{ i18n().trump() }}: {{ trumpName(t) }}</div>
         }
+        <div class="st-over"><ng-content /></div>
       </div>
     </div>
   `,
   styles: [`
-    .st { display: grid; grid-template: auto 1fr auto / auto 1fr auto; gap: 4px; align-items: center; justify-items: center; padding: 4px; }
-    .st-name { font-size: 0.85rem; padding: 2px 8px; border-radius: 10px; white-space: nowrap; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
+    .st { display: grid; grid-template: auto 1fr auto / auto 1fr auto; gap: 4px; align-items: center; justify-items: center; padding: 4px 0; }
+    .st-name { font-size: 0.9rem; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
+    /* projected content (the trump picker) covers the felt while trump is chosen */
+    .st-over:empty { display: none; }
+    .st-over { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 6px; }
     .st-turn { background: var(--ion-color-primary, #3880ff); color: var(--ion-color-primary-contrast, #fff); }
     .st-p0 { grid-area: 3 / 2; }
     .st-p1 { grid-area: 2 / 3; }
     .st-p2 { grid-area: 1 / 2; }
     .st-p3 { grid-area: 2 / 1; }
-    .st-felt { grid-area: 2 / 2; position: relative; width: 100%; max-width: 260px; aspect-ratio: 1.25; border-radius: 16px;
-      background: #2e6b3f; }
+    /* as large as the row allows, but low enough to leave room for the header, the score and the hand
+       (whose card is at most 22dvh wide, see SchieberHand) on a landscape tablet */
+    .st-felt { grid-area: 2 / 2; position: relative; aspect-ratio: 1.25; border-radius: 16px; background: #2e6b3f; container-type: inline-size;
+      width: min(100%, 760px, max(260px, (100dvh - 215px - min(298px, 38.5dvh)) * 1.25)); }
     .st-old .st-card { opacity: 0.5; }
-    .st-card { position: absolute; transform: translate(-50%, -50%); }
-    .st-c0 { left: 50%; top: 72%; }
-    .st-c1 { left: 76%; top: 50%; }
-    .st-c2 { left: 50%; top: 28%; }
-    .st-c3 { left: 24%; top: 50%; }
-    .st-trump { position: absolute; left: 6px; bottom: 4px; font-size: 0.75rem; color: #f3e7c4; }
+    /* a card is 28 % of the felt: the top and bottom cards overlap a little, as on a real table */
+    .st-card { position: absolute; width: 28cqw; transform: translate(-50%, -50%); }
+    .st-c0 { left: 50%; top: 71%; z-index: 1; }
+    .st-c1 { left: 84.5%; top: 50%; }
+    .st-c2 { left: 50%; top: 29%; }
+    .st-c3 { left: 15.5%; top: 50%; }
+    .st-trump { position: absolute; left: 8px; bottom: 6px; z-index: 2; font-size: max(0.8rem, 2.4cqw); font-weight: 600; color: #f3e7c4; }
   `],
 })
 export class SchieberTable {
@@ -54,9 +61,10 @@ export class SchieberTable {
   public readonly turn = input<Seat | null>(null);
   public readonly trump = input<TrumpMode | null>(null);
   public readonly i18n = input.required<SchieberI18n>();
+  public readonly deck = input<CardDeck>('de');
 
   protected readonly seats: Seat[] = [0, 1, 2, 3];
   protected readonly showsLast = computed(() => this.trick().length === 0 && !!this.lastTrick());
   protected readonly shown = computed(() => (this.showsLast() ? this.lastTrick() ?? [] : this.trick()));
-  protected trumpName(t: TrumpMode): string { return this.i18n()[`trump_${t}`](); }
+  protected trumpName(t: TrumpMode): string { return this.i18n()[trumpI18nKey(t, this.deck())](); }
 }

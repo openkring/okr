@@ -1,7 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { IonButton } from '@ionic/angular';
 
-import { SchieberI18n, TRUMP_MODES, TRUMP_MULTIPLIER, TrumpMode } from '@okr/games-schieber-util';
+import { CardDeck, SchieberI18n, TRUMP_MODES, TRUMP_MULTIPLIER, TrumpMode, trumpI18nKey } from '@okr/games-schieber-util';
 
 /** Inline panel (not a modal) for choosing trump: six choices with their multiplier, and «Schieben». */
 @Component({
@@ -22,18 +22,21 @@ import { SchieberI18n, TRUMP_MODES, TRUMP_MULTIPLIER, TrumpMode } from '@okr/gam
     </div>
   `,
   styles: [`
-    .tp { padding: 8px; }
+    :host { display: block; width: 100%; max-width: 460px; }
+    .tp { padding: 8px; border-radius: 12px; background: var(--ion-background-color, #fff); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
     .tp-title { font-weight: 600; text-align: center; margin-bottom: 6px; }
-    .tp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 4px; }
+    .tp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 2px; }
+    .tp-grid ion-button { margin: 0; }
   `],
 })
 export class SchieberTrumpPicker {
   public readonly canPush = input(false);
   public readonly i18n = input.required<SchieberI18n>();
+  public readonly deck = input<CardDeck>('de');
   public readonly choose = output<TrumpMode>();
   public readonly push = output<void>();
 
   protected readonly modes = TRUMP_MODES;
   protected readonly multiplier = TRUMP_MULTIPLIER;
-  protected name(m: TrumpMode): string { return this.i18n()[`trump_${m}`](); }
+  protected name(m: TrumpMode): string { return this.i18n()[trumpI18nKey(m, this.deck())](); }
 }

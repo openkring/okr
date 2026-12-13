@@ -19,7 +19,7 @@
     "partner_chooses": "Your partner chooses",
     "trump": "Trump",
     "last_trick": "Last trick",
-    "computer": "Computer {n}",
+    "computer": "C{n}",
     "you": "You",
     "weis_seat": "{name} declares {points}"
   },
@@ -63,5 +63,15 @@
     "accept": "Accept",
     "decline": "Decline",
     "expired": "The invitation has expired."
+  },
+  "trump_fr": {
+    "eicheln": "Clubs",
+    "rosen": "Hearts",
+    "schellen": "Diamonds",
+    "schilten": "Spades"
+  },
+  "deck": {
+    "de": "Swiss-German",
+    "fr": "French"
   }
 }

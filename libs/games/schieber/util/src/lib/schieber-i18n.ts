@@ -27,6 +27,12 @@ export const SCHIEBER_I18N_KEYS = {
   trump_schilten:   PFX + 'trump.schilten',
   trump_obenabe:    PFX + 'trump.obenabe',
   trump_undenufe:   PFX + 'trump.undenufe',
+  trump_fr_eicheln: PFX + 'trump_fr.eicheln',
+  trump_fr_rosen:   PFX + 'trump_fr.rosen',
+  trump_fr_schellen: PFX + 'trump_fr.schellen',
+  trump_fr_schilten: PFX + 'trump_fr.schilten',
+  deck_de:          PFX + 'deck.de',
+  deck_fr:          PFX + 'deck.fr',
 
   team_us:          PFX + 'score.team_us',
   team_them:        PFX + 'score.team_them',

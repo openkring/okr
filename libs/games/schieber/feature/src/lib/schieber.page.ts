@@ -1,10 +1,10 @@
 import { Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { IonButton, IonCard, IonCardContent, IonContent, IonNote } from '@ionic/angular';
+import { IonButton, IonCard, IonCardContent, IonContent, IonLabel, IonNote, IonSegment, IonSegmentButton } from '@ionic/angular';
 
 import { SchieberHand, SchieberTable, SchieberTrumpPicker } from '@okr/games-schieber-ui';
-import { Side, sideOf, weisTotal } from '@okr/games-schieber-util';
+import { CARD_DECKS, CardDeck, isCardDeck, Side, sideOf, weisTotal } from '@okr/games-schieber-util';
 import { Header } from '@okr/shared-ui';
 import { AppNavigationService } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
@@ -19,10 +19,10 @@ import { SchieberStore } from './schieber.store';
   selector: 'okr-schieber-page',
   standalone: true,
   providers: [SchieberStore],
-  imports: [Header, IonContent, IonCard, IonCardContent, IonButton, IonNote, SchieberTable, SchieberHand, SchieberTrumpPicker],
+  imports: [Header, IonContent, IonCard, IonCardContent, IonButton, IonNote, IonSegment, IonSegmentButton, IonLabel, SchieberTable, SchieberHand, SchieberTrumpPicker],
   template: `
     <okr-header [i18n]="{ title: store.i18n.title() }" />
-    <ion-content class="ion-padding">
+    <ion-content>
       @if (store.liveNote(); as n) {
         <ion-note color="warning" class="sb-note sb-center" (click)="store.dismissNote()">{{ liveNoteText() }}</ion-note>
       }
@@ -73,12 +73,12 @@ import { SchieberStore } from './schieber.store';
             }
 
             <okr-schieber-table [trick]="g.trick" [lastTrick]="g.lastTrick" [names]="names()"
-              [turn]="g.phase === 'play' || g.phase === 'trump' ? g.turn : null" [trump]="g.trump" [i18n]="store.i18n" />
-
-            @if (store.myChoice()) {
-              <okr-schieber-trump-picker [canPush]="store.canPush()" [i18n]="store.i18n"
-                (choose)="store.chooseTrump($event)" (push)="store.push()" />
-            }
+              [turn]="g.phase === 'play' || g.phase === 'trump' ? g.turn : null" [trump]="g.trump" [i18n]="store.i18n" [deck]="store.deck()">
+              @if (store.myChoice()) {
+                <okr-schieber-trump-picker [canPush]="store.canPush()" [i18n]="store.i18n" [deck]="store.deck()"
+                  (choose)="store.chooseTrump($event)" (push)="store.push()" />
+              }
+            </okr-schieber-table>
 
             @if (g.phase === 'handDone' && store.lastHand(); as h) {
               <div class="sb-done">
@@ -108,7 +108,7 @@ import { SchieberStore } from './schieber.store';
               </div>
             }
 
-            <okr-schieber-hand [cards]="g.hands[0]" [legal]="store.legal()" [disabled]="!store.myTurn()"
+            <okr-schieber-hand [cards]="g.hands[0]" [legal]="store.legal()" [disabled]="!store.myTurn()" [deck]="store.deck()"
               (cardPlayed)="store.play($event)" />
 
             @if (store.live()) {
@@ -121,14 +121,21 @@ import { SchieberStore } from './schieber.store';
               }
               <ion-button fill="clear" size="small" class="sb-restart" (click)="store.invite()">{{ store.i18n.with_partner() }}</ion-button>
             }
+
+            <ion-segment class="sb-deck" [value]="store.deck()" (ionChange)="setDeck($event.detail.value)">
+              @for (d of decks; track d) {
+                <ion-segment-button [value]="d"><ion-label>{{ deckName(d) }}</ion-label></ion-segment-button>
+              }
+            </ion-segment>
           </ion-card-content>
         </ion-card>
       }
     </ion-content>
   `,
   styles: [`
-    .sb-card { max-width: 640px; margin: 0 auto; }
-    .sb-card ion-card-content { padding: 8px; }
+    .sb-card { max-width: 1100px; margin: 4px auto; }
+    .sb-card ion-card-content { padding: 6px; }
+    .sb-deck { max-width: 420px; margin: 8px auto 0; }
     .sb-note { display: block; margin-bottom: 6px; }
     .sb-center { max-width: 640px; margin: 0 auto 8px; text-align: center; cursor: pointer; }
     .sb-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
@@ -180,6 +187,14 @@ export class SchieberPage {
     const n = this.store.liveNote();
     return n ? fill(this.store.i18n[n.key](), { name: n.name }) : '';
   });
+
+  protected readonly decks = CARD_DECKS;
+  protected deckName(d: CardDeck): string {
+    return d === 'fr' ? this.store.i18n.deck_fr() : this.store.i18n.deck_de();
+  }
+  protected setDeck(value: unknown): void {
+    if (isCardDeck(value)) this.store.setDeck(value);
+  }
 
   protected teamName(side: Side): string {
     return side === 'a' ? this.store.i18n.team_us() : this.store.i18n.team_them();

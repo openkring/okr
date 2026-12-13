@@ -19,7 +19,7 @@
     "partner_chooses": "Dein Partner wählt",
     "trump": "Trumpf",
     "last_trick": "Letzter Stich",
-    "computer": "Computer {n}",
+    "computer": "C{n}",
     "you": "Du",
     "weis_seat": "{name} weist {points}"
   },
@@ -63,5 +63,15 @@
     "accept": "Annehmen",
     "decline": "Ablehnen",
     "expired": "Die Einladung ist abgelaufen."
+  },
+  "trump_fr": {
+    "eicheln": "Kreuz",
+    "rosen": "Herz",
+    "schellen": "Ecken",
+    "schilten": "Schaufel"
+  },
+  "deck": {
+    "de": "Deutsch",
+    "fr": "Französisch"
   }
 }

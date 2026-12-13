@@ -19,7 +19,7 @@
     "partner_chooses": "Il tuo compagno sceglie",
     "trump": "Briscola",
     "last_trick": "Ultima presa",
-    "computer": "Computer {n}",
+    "computer": "C{n}",
     "you": "Tu",
     "weis_seat": "{name} annuncia {points}"
   },
@@ -63,5 +63,15 @@
     "accept": "Accetta",
     "decline": "Rifiuta",
     "expired": "L’invito è scaduto."
+  },
+  "trump_fr": {
+    "eicheln": "Fiori",
+    "rosen": "Cuori",
+    "schellen": "Quadri",
+    "schilten": "Picche"
+  },
+  "deck": {
+    "de": "Tedesche",
+    "fr": "Francesi"
   }
 }

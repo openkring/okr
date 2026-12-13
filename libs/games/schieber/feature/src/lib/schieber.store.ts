@@ -12,6 +12,8 @@ import {
   GUEST_SEAT,
   HEARTBEAT_MS,
   Presence,
+  CardDeck,
+  DEFAULT_CARD_DECK,
   SCHIEBER_GAME_KEY,
   SCHIEBER_I18N_KEYS,
   SCHIEBER_LIVE_KEY,
@@ -38,6 +40,8 @@ import {
   isSchieberState,
   isStoredLive,
   legalCards,
+  readCardDeck,
+  writeCardDeck,
   presenceOf,
   rotateState,
   sortHand,
@@ -87,6 +91,8 @@ export type SchieberStoreState = {
   liveNote: { key: SchieberLiveNote; name: string } | null;
   /** guest: a move was sent and the host has not answered yet */
   sent: boolean;
+  /** the card faces shown on this device (German default, French on request) */
+  deck: CardDeck;
 };
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
@@ -145,7 +151,7 @@ const newRuntime = (): LiveRuntime => ({
  * Provide it on the page; it is deliberately not rooted.
  */
 export const SchieberStore = signalStore(
-  withState<SchieberStoreState>({ game: null, savedAt: null, storageOk: true, live: null, liveNote: null, sent: false }),
+  withState<SchieberStoreState>({ game: null, savedAt: null, storageOk: true, live: null, liveNote: null, sent: false, deck: DEFAULT_CARD_DECK }),
 
   withProps(() => ({
     _browser: isPlatformBrowser(inject(PLATFORM_ID)),
@@ -598,6 +604,7 @@ export const SchieberStore = signalStore(
        */
       load(uid: string, tableId?: string | null): void {
         if (!uid) return;
+        if (store._browser) patchState(store, { deck: readCardDeck() });
         if (uid === store._uid.value) {
           if (tableId) joinTable(tableId); // an invitation accepted while the page is open
           return;
@@ -702,6 +709,12 @@ export const SchieberStore = signalStore(
         const done = store.game()?.phase === 'gameDone' || l.status !== 'playing';
         if (!done && !(await store._alertService.confirm(store.i18n.leave_confirm(), true))) return;
         await cancelLive();
+      },
+
+      /** Switches the card faces; the choice is kept on this device. */
+      setDeck(deck: CardDeck): void {
+        patchState(store, { deck });
+        if (store._browser) writeCardDeck(deck);
       },
 
       dismissNote(): void {

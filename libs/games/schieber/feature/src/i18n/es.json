@@ -19,7 +19,7 @@
     "partner_chooses": "Tu compañero elige",
     "trump": "Triunfo",
     "last_trick": "Última baza",
-    "computer": "Ordenador {n}",
+    "computer": "C{n}",
     "you": "Tú",
     "weis_seat": "{name} canta {points}"
   },
@@ -63,5 +63,15 @@
     "accept": "Aceptar",
     "decline": "Rechazar",
     "expired": "La invitación ha caducado."
+  },
+  "trump_fr": {
+    "eicheln": "Tréboles",
+    "rosen": "Corazones",
+    "schellen": "Diamantes",
+    "schilten": "Picas"
+  },
+  "deck": {
+    "de": "Alemanas",
+    "fr": "Francesas"
   }
 }
