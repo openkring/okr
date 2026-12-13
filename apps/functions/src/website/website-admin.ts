@@ -152,7 +152,7 @@ export async function runSetWebsiteArchived(deps: ArchiveDeps, personKey: string
   return result;
 }
 
-const PATCH_KEYS = ['name', 'languages', 'tagline', 'taglineI18n', 'domain'];
+const PATCH_KEYS = ['name', 'languages', 'tagline', 'taglineI18n'];
 
 export interface UpdateDeps {
   loadSite(siteId: string): Promise<WebsiteModel | undefined>;
@@ -169,7 +169,6 @@ export async function runUpdateWebsiteOperator(deps: UpdateDeps, data: Record<st
   if (unknown.length > 0) throw new HttpsError('invalid-argument', `patch key not allowed: ${unknown.join(', ')}`);
   const fields: Record<string, unknown> = {};
   if ('name' in input) fields['name'] = text(input['name'], 'name', MAX_TEXT, true);
-  if ('domain' in input) fields['domain'] = normalizeDomain(input['domain']);
   if ('tagline' in input) fields['tagline'] = text(input['tagline'], 'tagline', MAX_TAGLINE, false);
   if ('taglineI18n' in input) {
     const t = input['taglineI18n'];

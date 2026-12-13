@@ -202,11 +202,10 @@ describe('runUpdateWebsiteOperator', () => {
     expect(deps.update).not.toHaveBeenCalled();
   });
 
-  it('normalises a domain in the patch and refuses an invalid one', async () => {
+  it('refuses a domain in the patch (domains are set up in Hosting, not here)', async () => {
     const deps = updateDeps();
-    await runUpdateWebsiteOperator(deps, { siteId: 'abc', patch: { domain: 'Abc.ch/' } });
-    expect((deps.update as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ domain: 'https://abc.ch' });
-    await expect(runUpdateWebsiteOperator(deps, { siteId: 'abc', patch: { domain: 'x y' } })).rejects.toMatchObject({ code: 'invalid-argument' });
+    await expect(runUpdateWebsiteOperator(deps, { siteId: 'abc', patch: { domain: 'abc.ch' } })).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(deps.update).not.toHaveBeenCalled();
   });
 
   it('refuses removing a language', async () => {
