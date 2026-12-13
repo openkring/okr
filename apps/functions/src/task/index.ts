@@ -14,6 +14,18 @@ export { listGroupTasks } from './list-group-tasks';
 
 const TASK_COLLECTION = 'tasks';
 
+/** The delegator's display name from their person doc ('' when missing): the push never trusts client name fields. */
+async function personName(db: FirebaseFirestore.Firestore, personKey: string): Promise<string> {
+  if (!personKey) return '';
+  try {
+    const person = (await db.collection('persons').doc(personKey).get()).data();
+    return `${person?.['firstName'] ?? ''} ${person?.['lastName'] ?? ''}`.trim();
+  } catch (error) {
+    logger.warn(`onTaskWritten: delegator person ${personKey} not readable`, error);
+    return '';
+  }
+}
+
 /**
  * Firestore trigger that sends an FCM push notification to a task's assignee
  * whenever a task is created, reassigned (or delegated, with the delegator's note), or reopened.
@@ -97,7 +109,7 @@ export const handleTaskWritten = async (event: TaskWrittenEvent): Promise<void> 
     const badgeCount = await openTaskCount(tenantId, assigneeKey);
 
     const { title, body } = isDelegation(before, after) && after
-      ? delegationPushText(after)
+      ? delegationPushText(after, await personName(db, after.delegation?.by?.key ?? ''))
       : {
           title: after?.name || 'Neue Aufgabe',
           body: after?.dueDate

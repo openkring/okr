@@ -4,7 +4,7 @@ import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 export type TaskDocLike = {
   name?: string; state?: string; isArchived?: boolean; completionDate?: string; dueDate?: string;
   assignee?: { key?: string }; author?: { key?: string }; tenants?: string[];
-  delegation?: { by?: { key?: string; name1?: string; name2?: string }; note?: string; at?: string };
+  delegation?: { by?: { key?: string }; note?: string; at?: string };
 };
 
 /**
@@ -18,9 +18,13 @@ export function isDelegation(before: TaskDocLike | undefined, after: TaskDocLike
     && (before.assignee?.key ?? '') !== (after.assignee?.key ?? '');
 }
 
-/** Push title and body of a delegation: who handed it over, the task, and the note (if any). */
-export function delegationPushText(after: TaskDocLike): { title: string; body: string } {
-  const by = `${after.delegation?.by?.name1 ?? ''} ${after.delegation?.by?.name2 ?? ''}`.trim();
+/**
+ * Push title and body of a delegation: who handed it over, the task, and the note (if any).
+ * `byName` is read server-side from `persons/{delegation.by.key}` — never the client's name fields;
+ * the rules already pin `delegation.by.key` to the writer (`taskDelegationOk`).
+ */
+export function delegationPushText(after: TaskDocLike, byName: string): { title: string; body: string } {
+  const by = byName.trim();
   const title = by ? `${by} hat dir eine Aufgabe delegiert` : 'Dir wurde eine Aufgabe delegiert';
   const note = (after.delegation?.note ?? '').trim();
   const name = after.name || 'Aufgabe';

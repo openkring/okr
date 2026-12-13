@@ -17,9 +17,11 @@ describe('delegation', () => {
   it('pushes a delegation back to the author', () => expect(decideTaskPush(before, delegated('pB'))).toBe(true));
   it('skips a delegation to the delegator', () => expect(decideTaskPush({ ...open, assignee: { key: 'pC' } }, delegated('pA'))).toBe(false));
   it('names the delegator and carries the note', () =>
-    expect(delegationPushText(delegated('pC'))).toEqual({ title: 'Anna Muster hat dir eine Aufgabe delegiert', body: 'x: Bitte übernehmen' }));
+    expect(delegationPushText(delegated('pC'), 'Anna Muster')).toEqual({ title: 'Anna Muster hat dir eine Aufgabe delegiert', body: 'x: Bitte übernehmen' }));
   it('falls back to the task name without a note', () =>
-    expect(delegationPushText(delegated('pC', 'pA', '1', '')).body).toBe('x'));
+    expect(delegationPushText(delegated('pC', 'pA', '1', ''), '').body).toBe('x'));
+  it('falls back to a neutral title without a name', () =>
+    expect(delegationPushText(delegated('pC'), '').title).toBe('Dir wurde eine Aufgabe delegiert'));
 });
 
 describe('decideTaskPush', () => {
