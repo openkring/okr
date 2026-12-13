@@ -10,6 +10,7 @@ import {
   appNameFor, buildTokenMessage, collectTokens, pushToPersons, withAppName, type PushPayload,
 } from '../srv/push';
 import { readTargetBadges } from '../badge/device-sum';
+import { addFailureCount, classifySendResults, failureCodesText } from '../srv/push-failures';
 
 /** FCM allows 500 messages per `sendEach`. */
 const SEND_CHUNK = 500;
@@ -67,6 +68,7 @@ export async function sendRingPush(personKeys: string[], tenantId: string, calle
 
     let sent = 0;
     let failed = 0;
+    const failureCodes: Record<string, number> = {};
     const deletions: Promise<unknown>[] = [];
     for (let start = 0; start < messages.length; start += SEND_CHUNK) {
       const chunk = entries.slice(start, start + SEND_CHUNK);
@@ -76,22 +78,24 @@ export async function sendRingPush(personKeys: string[], tenantId: string, calle
       } catch (err) {
         logger.warn(`videoCallRing: sendEach failed for a chunk of ${chunk.length} devices:`, err);
         failed += chunk.length;
+        addFailureCount(failureCodes, 'sendEach-rejected', chunk.length);
         continue;
       }
       sent += response.successCount;
       failed += response.failureCount;
-      response.responses.forEach((r, i) => {
-        if (!r.success && r.error?.code === 'messaging/registration-token-not-registered') {
-          const { uid, docId } = chunk[i];
-          deletions.push(
-            getFirestore().collection('users').doc(uid).collection('fcmTokens').doc(docId).delete()
-              .catch((err) => logger.warn('videoCallRing: failed to delete stale token:', err)),
-          );
-        }
-      });
+      // Dead tokens (see `classifySendResults`) are dropped; the index maps back into the chunk.
+      const { codes, prune } = classifySendResults(response.responses);
+      for (const [code, count] of Object.entries(codes)) addFailureCount(failureCodes, code, count);
+      for (const i of prune) {
+        const { uid, docId } = chunk[i];
+        deletions.push(
+          getFirestore().collection('users').doc(uid).collection('fcmTokens').doc(docId).delete()
+            .catch((err) => logger.warn('videoCallRing: failed to delete stale token:', err)),
+        );
+      }
     }
     await Promise.all(deletions);
-    logger.info(`videoCallRing: pushed to ${entries.length} device(s), sent=${sent} failed=${failed}`, { callId });
+    logger.info(`videoCallRing: pushed to ${entries.length} device(s), sent=${sent} failed=${failed} pruned=${deletions.length}${failureCodesText(failureCodes)}`, { callId });
   } catch (err) {
     logger.warn('videoCallRing: push failed', { callId, err });
   }

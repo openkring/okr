@@ -17,6 +17,7 @@ import { getMessaging, type TokenMessage } from 'firebase-admin/messaging';
 import { BADGE_COUNTS_DOC_ID } from '@okr/shared-models';
 import { badgeSumDropped, type PushTokenPlatform, type ServerBadgeLedger } from '@okr/shared-util-core';
 import { readTargetBadges } from './device-sum';
+import { addFailureCount, classifySendResults, failureCodesText } from '../srv/push-failures';
 
 const REGION = 'europe-west6';
 
@@ -68,6 +69,7 @@ export const onBadgeCountsWritten = onDocumentWritten(
     const deletions: Promise<unknown>[] = [];
     let sent = 0;
     let failed = 0;
+    const failureCodes: Record<string, number> = {};
     for (let start = 0; start < devices.length; start += SEND_CHUNK) {
       const chunk = devices.slice(start, start + SEND_CHUNK);
       let response;
@@ -76,21 +78,23 @@ export const onBadgeCountsWritten = onDocumentWritten(
       } catch (err) {
         logger.warn(`onBadgeCountsWritten: sendEach failed for a chunk of ${chunk.length} devices:`, err);
         failed += chunk.length;
+        addFailureCount(failureCodes, 'sendEach-rejected', chunk.length);
         continue;
       }
       sent += response.successCount;
       failed += response.failureCount;
-      response.responses.forEach((result, index) => {
-        if (!result.success && result.error?.code === 'messaging/registration-token-not-registered') {
-          deletions.push(
-            tokensRef.doc(chunk[index].docId).delete()
-              .catch((err) => logger.warn('onBadgeCountsWritten: failed to delete stale token:', err)),
-          );
-        }
-      });
+      // Dead tokens (see `classifySendResults`) are dropped; the index maps back into the chunk.
+      const { codes, prune } = classifySendResults(response.responses);
+      for (const [code, count] of Object.entries(codes)) addFailureCount(failureCodes, code, count);
+      for (const index of prune) {
+        deletions.push(
+          tokensRef.doc(chunk[index].docId).delete()
+            .catch((err) => logger.warn('onBadgeCountsWritten: failed to delete stale token:', err)),
+        );
+      }
     }
     await Promise.all(deletions);
-    // Device count only, never a uid or a token.
-    logger.info(`onBadgeCountsWritten: badge-only push to ${devices.length} iOS device(s), sent=${sent} failed=${failed}`);
+    // Device counts and error codes only, never a uid or a token.
+    logger.info(`onBadgeCountsWritten: badge-only push to ${devices.length} iOS device(s), sent=${sent} failed=${failed} pruned=${deletions.length}${failureCodesText(failureCodes)}`);
   },
 );
