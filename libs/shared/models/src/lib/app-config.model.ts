@@ -78,6 +78,15 @@ export interface PrivacySettings {
  * on the live documents (`scripts/normalize-tenant-ids.mjs`). Do not reintroduce it:
  * `AppConfig` has no identity of its own, only the one its document id gives it.
  */
+/**
+ * What «Konto löschen» does in this tenant (spec 1.179 §9.1, approved 2026-12-13). Every mode concerns this
+ * tenant only. `none`: the login goes, person and membership stay. `request`: the same, and the tenant is told
+ * to end the membership. `delete`: the self-service erasure (`eraseMyData`); where it is blocked (an active
+ * membership, …) the login still goes.
+ */
+export type AccountDeletionMode = 'none' | 'request' | 'delete';
+export const ACCOUNT_DELETION_MODES: readonly AccountDeletionMode[] = ['none', 'request', 'delete'];
+
 export class AppConfig {
   public isArchived = false;
   public description = '';
@@ -339,6 +348,8 @@ export class AppConfig {
    * approved 2026-11-26). Legacy docs lack it — read with `?? false`.
    */
   public listedInPortal = false;
+  /** What «Konto löschen» does (spec 1.179 §9.1). Legacy docs lack it — read with `?? 'none'`. */
+  public accountDeletion: AccountDeletionMode = 'none';
   public personSortCriteria = 1; // sorting criteria for persons, e.g. 0 for name, 1 for date of birth
   public showArchivedData = false; // whether to show archived data
   public showDebugInfo = false; // whether to show debug information

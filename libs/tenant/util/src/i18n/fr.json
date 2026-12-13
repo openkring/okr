@@ -841,6 +841,10 @@
       "showDebugInfo": {
         "label": "Indications de dépannage",
         "helper": "Affiche des indications supplémentaires utiles au dépannage."
+      },
+      "accountDeletion": {
+        "label": "Suppression du compte dans l'app",
+        "helper": "Ce qui se passe quand quelqu'un choisit «Supprimer le compte» dans l'app. Cela ne concerne jamais que cet accès; la personne et l'adhésion restent, sauf avec «Supprimer les données»."
       }
     },
     "validation": {
@@ -855,7 +859,8 @@
       "path": "Il doit s'agir d'un chemin dans l'app, par exemple /auth/login.",
       "emailProvider": "Choisis un des services e-mail proposés.",
       "domainTaken": "Cette adresse appartient déjà à une autre app.",
-      "weatherHours": "Saisis un nombre entier de 1 à 168."
+      "weatherHours": "Saisis un nombre entier de 1 à 168.",
+      "accountDeletion": "Choisis une des options."
     },
     "fallback": "Par défaut",
     "country_remove": "Supprimer le pays",
@@ -887,6 +892,19 @@
     "integration_unknown": "Ce service n'est pas proposé. La valeur enregistrée est conservée.",
     "processors_note": "Tu ne peux pas modifier ces entrées ici.",
     "provider_test": "service de test, rien n'est distribué",
-    "integrations_note": "Uniquement pour le registre des destinataires de données : le commutateur ne connecte ni ne déconnecte aucun service."
+    "integrations_note": "Uniquement pour le registre des destinataires de données : le commutateur ne connecte ni ne déconnecte aucun service.",
+    "account_deletion": {
+      "none": "Supprimer seulement l'accès",
+      "request": "Supprimer l'accès et demander la démission",
+      "delete": "Supprimer les données si possible",
+      "request_needs_mail": "Une démission demande l'e-mail de l'exploitant ou du contact pour la protection des données: la demande y est envoyée."
+    },
+    "portal": {
+      "title": "Lien vers l'app",
+      "intro": "Avec ce lien ou ce code QR, tes membres ouvrent l'app: sur iPhone dans l'app Kring, sinon dans le navigateur. Partage-le dans l'e-mail de bienvenue, sur le site web ou sur une affiche.",
+      "copy": "Copier le lien",
+      "copied": "Lien copié",
+      "download": "Télécharger le code QR"
+    }
   }
 }

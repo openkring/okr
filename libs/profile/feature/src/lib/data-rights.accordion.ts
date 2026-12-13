@@ -8,13 +8,16 @@ import {
 } from '@ionic/angular';
 
 import { AppStore } from '@okr/shared-feature';
-import { FirestoreService } from '@okr/shared-data-access';
+import { FirestoreService, PortalDeviceService } from '@okr/shared-data-access';
 import { UhuLibraryCollection, UhuLibraryEntryModel } from '@okr/shared-models';
+import type { AccountDeletionMode } from '@okr/shared-models';
 import { PrivacyRightsService } from '@okr/profile-data-access';
 import { dataProtectionContact, ProfileI18n } from '@okr/profile-util';
 import { acceptPolicyPatch, needsPolicyAcceptance } from '@okr/user-util';
 import { DateFormat, getTodayStr, UHU_TENANT } from '@okr/shared-util-core';
-import { resourceParams } from '@okr/shared-util-angular';
+import { AlertService, resourceParams } from '@okr/shared-util-angular';
+import { AuthService } from '@okr/auth-data-access';
+import { removeSavedTenant } from '@okr/aoc-util';
 
 import { ProfileStore } from './profile.store';
 
@@ -157,6 +160,27 @@ import { ProfileStore } from './profile.store';
           </ion-col>
         </ion-row>
 
+        <!-- account deletion (spec 1.179 §9.1, Apple 5.1.1(v)): always offered, the tenant's mode decides what else happens -->
+        <ion-row>
+          <ion-col>
+            <ion-item lines="none">
+              <ion-label class="ion-text-wrap">
+                <h3>{{ i18n().account_delete_title() }}</h3>
+                <p>{{ accountDeleteDescription() }}</p>
+              </ion-label>
+            </ion-item>
+            <ion-item lines="none">
+              <ion-button color="danger" fill="outline" [disabled]="isDeletingLogin()" (click)="deleteLogin()">
+                @if (isDeletingLogin()) { <ion-spinner slot="start" name="dots" /> }
+                {{ isDeletingLogin() ? i18n().account_delete_running() : i18n().account_delete_button() }}
+              </ion-button>
+            </ion-item>
+            @if (deleteLoginError(); as message) {
+              <ion-item lines="none"><ion-text color="danger"><p>{{ message }}</p></ion-text></ion-item>
+            }
+          </ion-col>
+        </ion-row>
+
       </ion-grid>
     </div>
   </ion-accordion>
@@ -169,6 +193,9 @@ export class DataRightsAccordion {
   private readonly store = inject(ProfileStore);
   private readonly firestoreService = inject(FirestoreService);
   private readonly router = inject(Router);
+  private readonly alertService = inject(AlertService);
+  private readonly authService = inject(AuthService);
+  private readonly portalDevice = inject(PortalDeviceService);
 
   public readonly i18n = input.required<ProfileI18n>();
   public readonly color = input('primary');
@@ -180,6 +207,18 @@ export class DataRightsAccordion {
   protected readonly isPreviewing = signal(false);
   protected readonly erasureError = signal('');
   protected readonly erasureDone = signal(false);
+  protected readonly isDeletingLogin = signal(false);
+  protected readonly deleteLoginError = signal('');
+
+  /** The tenant's «Konto löschen» mode; legacy configs lack it (`none`). */
+  private readonly deletionMode = computed((): AccountDeletionMode => this.appStore.appConfig()?.accountDeletion ?? 'none');
+  protected readonly accountDeleteDescription = computed(() => {
+    switch (this.deletionMode()) {
+      case 'request': return this.i18n().account_delete_desc_request();
+      case 'delete': return this.i18n().account_delete_desc_delete();
+      default: return this.i18n().account_delete_desc_none();
+    }
+  });
 
   /** Set locally on a successful accept so the row flips immediately: the user document
    * streams back through AppStore, but the member should not watch a spinner for it. */
@@ -269,6 +308,33 @@ export class DataRightsAccordion {
     // `Content-Disposition: attachment`, so navigating the current window downloads the ZIP
     // and leaves the profile page exactly where it is.
     window.location.assign(result.value.downloadUrl);
+  }
+
+  /**
+   * «Konto löschen»: confirm, delete the login on the server, say what happened, then leave the session. In the iOS
+   * portal the tenant also leaves the chooser's saved list; the reload starts without it.
+   */
+  protected async deleteLogin(): Promise<void> {
+    if (this.isDeletingLogin()) return;
+    const mode = this.deletionMode();
+    const confirmText = mode === 'request' ? this.i18n().account_delete_confirm_request() : this.i18n().account_delete_confirm_none();
+    if (!(await this.alertService.confirm(confirmText, true))) return;
+
+    this.isDeletingLogin.set(true);
+    this.deleteLoginError.set('');
+    const tenantId = this.appStore.env.tenantId;
+    const result = await this.privacyRights.deleteMyLogin(tenantId);
+    if (!result.ok) {
+      this.isDeletingLogin.set(false);
+      this.deleteLoginError.set(result.message);
+      return;
+    }
+    const done = result.value.mode === 'request' ? this.i18n().account_delete_done_request() : this.i18n().account_delete_done_none();
+    await this.alertService.notify(this.i18n().account_delete_title(), done);
+    await this.authService.signOutAfterAccountDeletion();
+    const storage = typeof localStorage === 'undefined' ? undefined : localStorage;
+    if (this.portalDevice.isPortal && storage) removeSavedTenant(storage, tenantId);
+    globalThis.location.replace(this.portalDevice.isPortal ? '/portal' : '/');
   }
 
   protected async openErasure(): Promise<void> {

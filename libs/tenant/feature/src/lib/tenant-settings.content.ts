@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { rxResource, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonIcon, IonItem, IonLabel, IonList, ModalController } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonIcon, IonItem, IonLabel, IonList, ModalController, ToastController } from '@ionic/angular';
 
 import { combineLatest, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
@@ -15,12 +15,13 @@ import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Spinner } from '@okr/shared-ui';
-import { AlertService, resourceParams } from '@okr/shared-util-angular';
+import { AlertService, copyToClipboardWithConfirmation, resourceParams } from '@okr/shared-util-angular';
 import { DateFormat, getCountryName, getTodayStr, resolveMimeType } from '@okr/shared-util-core';
+import { AliasQr } from '@okr/system-alias-ui';
 import { SettingsCards, SettingsEditModal } from '@okr/tenant-ui';
 import {
   FEATURE_BLOCKS, SETTINGS_I18N_KEYS, SETTINGS_IMAGE_MIMETYPES, TENANT_FORM_GROUPS, settingsCards, settingsImageExtension, settingsImagePath, settingsImageTooBig,
-  settingsPageName, settingsPageOptions, startOptions, startTargets,
+  portalTenantLink, settingsPageName, settingsPageOptions, startOptions, startTargets,
 } from '@okr/tenant-util';
 import type { SettingsChoice, SettingsDisplayContext, SettingsGroupId, TenantSettings } from '@okr/tenant-util';
 
@@ -49,7 +50,7 @@ const OTHER_EDITORS: readonly { id: string; url?: string; icon: string; blocks: 
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    SettingsCards, Spinner, SvgIconPipe,
+    AliasQr, SettingsCards, Spinner, SvgIconPipe,
     IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonIcon, IonItem, IonLabel, IonList,
   ],
   styles: [`
@@ -59,6 +60,23 @@ const OTHER_EDITORS: readonly { id: string; url?: string; icon: string; blocks: 
   template: `
     @if (store.isLoaded()) {
       <okr-settings-cards [cards]="cards()" [i18n]="i18n" (edit)="onEdit($event)">
+        @if (portalLink(); as link) {
+          <ion-col size="12" size-md="6">
+            <ion-card>
+              <ion-card-header>
+                <ion-card-title>{{ text('portal_title') }}</ion-card-title>
+              </ion-card-header>
+              <ion-card-content>
+                <p>{{ text('portal_intro') }}</p>
+                <ion-item lines="none" [button]="true" [detail]="false" (click)="copyPortalLink(link)">
+                  <ion-icon slot="end" src="{{ 'copy' | svgIcon }}" aria-hidden="true" />
+                  <ion-label class="ion-text-wrap">{{ link }}</ion-label>
+                </ion-item>
+                <okr-alias-qr [value]="link" ecc="Q" [fileName]="'kring-' + appStore.tenantId()" [downloadLabel]="text('portal_download')" />
+              </ion-card-content>
+            </ion-card>
+          </ion-col>
+        }
         <ion-col size="12" size-md="6">
           <ion-card>
             <ion-card-header>
@@ -91,7 +109,7 @@ const OTHER_EDITORS: readonly { id: string; url?: string; icon: string; blocks: 
 })
 export class TenantSettingsContent {
   protected readonly store = inject(TenantSettingsStore);
-  private readonly appStore = inject(AppStore);
+  protected readonly appStore = inject(AppStore);
   private readonly featureStore = inject(FeatureStore);
   private readonly i18nService = inject(I18nService);
   private readonly pageService = inject(PageService);
@@ -102,8 +120,12 @@ export class TenantSettingsContent {
   private readonly router = inject(Router);
   private readonly uploadService = inject(UploadService);
   private readonly alertService = inject(AlertService);
+  private readonly toastController = inject(ToastController);
 
   protected readonly i18n = this.i18nService.translateAll(SETTINGS_I18N_KEYS);
+
+  /** The tenant's link into the iOS portal and its QR code (spec 1.179 §6.2, phase 4). */
+  protected readonly portalLink = computed(() => portalTenantLink(this.appStore.tenantId()));
 
   /** The config answered, but not with a document: a failed read or no document at all. */
   protected readonly isMissing = computed(() => this.appStore.isAppConfigSettled() && !this.store.isLoaded());
@@ -172,6 +194,10 @@ export class TenantSettingsContent {
   /** One editor at a time: a double tap must not open two. */
   private isOpening = false;
 
+  protected async copyPortalLink(link: string): Promise<void> {
+    await copyToClipboardWithConfirmation(this.toastController, link, this.text('portal_copied'));
+  }
+
   protected text(name: string): string {
     return this.i18n[name]?.() ?? '';
   }
@@ -197,6 +223,7 @@ export class TenantSettingsContent {
           before: structuredClone(before),
           emailDomain: platform.emailDomain ?? '',
           appDomain: platform.appDomain ?? '',
+          opEmail: String(this.store.settings('operator').opEmail ?? ''),
           pageOptions: computed(() => settingsPageOptions(this.pages(), this.appStore.tenantId(), storedPage)),
           startOptions: computed(() => startOptions(this.startTargets(), storedStart)),
           onUpload: (field: string) => this.uploadImage(field),

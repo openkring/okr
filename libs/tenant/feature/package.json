@@ -18,6 +18,7 @@
     "@okr/shared-util-angular": "*",
     "@okr/tenant-util": "*",
     "@okr/tenant-data-access": "*",
+    "@okr/system-alias-ui": "*",
     "@okr/tenant-ui": "*",
     "@okr/cms-menu-data-access": "*",
     "@okr/cms-menu-util": "*",

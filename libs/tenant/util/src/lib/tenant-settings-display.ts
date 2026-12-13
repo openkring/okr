@@ -75,6 +75,7 @@ export function settingsDisplayValue(field: string, value: unknown, ctx: Setting
     case 'rootUrl': return nameOr(text, ctx.startName);
     case 'opCountryCode': return nameOr(text, ctx.countryName);
     case 'privacyPolicyPageKey': return nameOr(text, ctx.pageName);
+    case 'accountDeletion': return ctx.text(`accountDeletion_${text}`) || text;
     case 'ownerLocationId': return nameOr(text, ctx.locationName);
     case 'defaultResourceId': return nameOr(text, ctx.resourceName);
     case 'emailProvider': return emailProviderLabel(text.trim(), ctx.text('provider_test'));

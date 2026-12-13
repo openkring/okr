@@ -841,6 +841,10 @@
       "showDebugInfo": {
         "label": "Angaben zur Fehlersuche",
         "helper": "Zeigt zusätzliche Angaben, die bei der Fehlersuche helfen."
+      },
+      "accountDeletion": {
+        "label": "Konto löschen in der App",
+        "helper": "Was geschieht, wenn jemand in der App «Konto löschen» wählt. Es betrifft immer nur dieses Login; Person und Mitgliedschaft bleiben, ausser bei «Daten löschen»."
       }
     },
     "validation": {
@@ -855,7 +859,8 @@
       "path": "Das muss ein Pfad in der App sein, zum Beispiel /auth/login.",
       "emailProvider": "Wähle einen der angebotenen Mail-Dienste.",
       "domainTaken": "Diese Adresse gehört schon zu einer anderen App.",
-      "weatherHours": "Gib eine ganze Zahl von 1 bis 168 ein."
+      "weatherHours": "Gib eine ganze Zahl von 1 bis 168 ein.",
+      "accountDeletion": "Bitte wähle eine der Möglichkeiten."
     },
     "fallback": "Standard",
     "country_remove": "Land entfernen",
@@ -887,6 +892,19 @@
     "integration_unknown": "Dieser Dienst steht nicht zur Wahl. Der gespeicherte Wert bleibt erhalten.",
     "processors_note": "Diese Einträge kannst du hier nicht ändern.",
     "provider_test": "Testdienst, es wird nichts zugestellt",
-    "integrations_note": "Nur für das Verzeichnis der Datenempfänger: Der Schalter verbindet oder trennt keinen Dienst."
+    "integrations_note": "Nur für das Verzeichnis der Datenempfänger: Der Schalter verbindet oder trennt keinen Dienst.",
+    "account_deletion": {
+      "none": "Nur das Login löschen",
+      "request": "Login löschen und Kündigung beantragen",
+      "delete": "Daten löschen, wo möglich",
+      "request_needs_mail": "Für eine Kündigung braucht es die E-Mail des Betreibers oder des Datenschutzkontakts: Dorthin geht der Antrag."
+    },
+    "portal": {
+      "title": "Link zur App",
+      "intro": "Mit diesem Link oder QR-Code öffnen deine Mitglieder die App: auf dem iPhone in der Kring-App, sonst im Browser. Gib ihn in der Willkommensmail, auf der Website oder auf einem Plakat weiter.",
+      "copy": "Link kopieren",
+      "copied": "Link kopiert",
+      "download": "QR-Code herunterladen"
+    }
   }
 }

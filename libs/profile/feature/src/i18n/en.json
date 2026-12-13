@@ -368,5 +368,17 @@
     "leave": "Leave household",
     "leaveHint": "If you leave and only one person remains, the household is dissolved.",
     "leaveMessage": "Do you really want to leave the household? If only one person remains, the household is dissolved. You will then receive invoices and mail on your own again."
+  },
+  "account_delete": {
+    "title": "Delete account",
+    "desc_none": "Deletes your login for this app. Your details and your membership stay on record: if you want to leave, contact the club. Your logins in other apps stay.",
+    "desc_request": "Deletes your login for this app and requests the cancellation of your membership. The club ends it and confirms it to you. Your logins in other apps stay.",
+    "desc_delete": "Deletes only your login for this app. To delete your data, use «Delete my data» above. Your logins in other apps stay.",
+    "button": "Delete account",
+    "running": "Deleting …",
+    "confirm_none": "Your login for this app will be deleted and you will be signed out. This cannot be undone. Continue?",
+    "confirm_request": "Your login for this app will be deleted and the cancellation of your membership requested. This cannot be undone. Continue?",
+    "done_none": "Your login is deleted. You will now be signed out.",
+    "done_request": "Your cancellation has been received and your login is deleted. You will now be signed out."
   }
 }

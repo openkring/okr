@@ -1,5 +1,5 @@
 import { CITY_LENGTH, COUNTRY_LENGTH, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH, STREET_LENGTH, URL_LENGTH } from '@okr/shared-constants';
-import { AvailableLanguages } from '@okr/shared-models';
+import { ACCOUNT_DELETION_MODES, AvailableLanguages } from '@okr/shared-models';
 import { bareHostname, booleanValidations, deliveryChannelsValidations, numberValidations, stringsValidations, stringValidations } from '@okr/shared-util-core';
 import { enforce, skip, staticSuite, test } from 'vest';
 
@@ -15,6 +15,8 @@ export interface SettingsContext {
   appDomain: string;
   /** App domains of the other tenants (`takenAppDomains`): the host decides whose app a link opens. Only the operator page knows them. */
   takenAppDomains?: readonly string[];
+  /** The operator's mail (group «Betreiber»): with the privacy contact's, where a cancellation request (`accountDeletion: 'request'`) goes. */
+  opEmail?: string;
 }
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -145,6 +147,13 @@ const privacySuite = staticSuite((m: TenantSettings, context: SettingsContext) =
   emailOrEmpty('dpoEmail', m.dpoEmail);
   stringValidations('privacyPolicyPageKey', m.privacyPolicyPageKey); // picked, no cap
   stringValidations('privacyPolicyVersion', m.privacyPolicyVersion, SHORT_NAME_LENGTH);
+  test('accountDeletion', '@tenant/util.settings.validation.accountDeletion', () => {
+    enforce((ACCOUNT_DELETION_MODES as readonly string[]).includes(text(m.accountDeletion))).isTruthy();
+  });
+  // a cancellation request goes to the operator's or the privacy contact's mail: without either, it reaches nobody
+  test('accountDeletion', '@tenant/util.settings.account_deletion.request_needs_mail', () => {
+    enforce(text(m.accountDeletion) !== 'request' || text(m.dpoEmail) !== '' || text(context.opEmail) !== '').isTruthy();
+  });
   for (const field of SETTINGS_GROUPS.privacy.filter((f) => f.startsWith('show'))) {
     stringsValidations(field, (m as Record<string, unknown>)[field], [...SETTINGS_AUDIENCES]);
   }

@@ -368,5 +368,17 @@
     "leave": "Lascia la famiglia",
     "leaveHint": "Se lasci la famiglia e rimane una sola persona, la famiglia viene sciolta.",
     "leaveMessage": "Vuoi davvero lasciare la famiglia? Se rimane una sola persona, la famiglia viene sciolta. Fatture e posta li riceverai di nuovo singolarmente."
+  },
+  "account_delete": {
+    "title": "Elimina account",
+    "desc_none": "Elimina il tuo accesso a questa app. I tuoi dati e la tua affiliazione restano registrati: se vuoi uscire, contatta il club. I tuoi accessi alle altre app restano.",
+    "desc_request": "Elimina il tuo accesso a questa app e chiede la fine della tua affiliazione. Il club la conclude e te la conferma. I tuoi accessi alle altre app restano.",
+    "desc_delete": "Elimina solo il tuo accesso a questa app. Per eliminare i tuoi dati usa «Cancella i miei dati» qui sopra. I tuoi accessi alle altre app restano.",
+    "button": "Elimina account",
+    "running": "Eliminazione …",
+    "confirm_none": "Il tuo accesso a questa app verrà eliminato e verrai disconnesso. Non è reversibile. Continuare?",
+    "confirm_request": "Il tuo accesso a questa app verrà eliminato e verrà chiesta la fine della tua affiliazione. Non è reversibile. Continuare?",
+    "done_none": "Il tuo accesso è eliminato. Ora verrai disconnesso.",
+    "done_request": "Le tue dimissioni sono arrivate e il tuo accesso è eliminato. Ora verrai disconnesso."
   }
 }

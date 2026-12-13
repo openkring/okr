@@ -368,5 +368,17 @@
     "leave": "Haushalt verlassen",
     "leaveHint": "Verlässt du den Haushalt und bleibt nur eine Person übrig, wird der Haushalt aufgelöst.",
     "leaveMessage": "Möchtest du den Haushalt wirklich verlassen? Bleibt danach nur eine Person übrig, wird der Haushalt aufgelöst. Rechnungen und Post bekommst du dann wieder einzeln."
+  },
+  "account_delete": {
+    "title": "Konto löschen",
+    "desc_none": "Löscht dein Login für diese App. Deine Angaben und deine Mitgliedschaft bleiben gespeichert: Wenn du austreten möchtest, melde dich beim Verein. Deine Logins in anderen Apps bleiben.",
+    "desc_request": "Löscht dein Login für diese App und beantragt die Kündigung deiner Mitgliedschaft. Der Verein beendet sie und bestätigt sie dir. Deine Logins in anderen Apps bleiben.",
+    "desc_delete": "Löscht nur dein Login für diese App. Deine Daten löschst du mit «Meine Daten löschen» oben. Deine Logins in anderen Apps bleiben.",
+    "button": "Konto löschen",
+    "running": "Wird gelöscht …",
+    "confirm_none": "Dein Login für diese App wird gelöscht, du wirst abgemeldet. Das lässt sich nicht rückgängig machen. Fortfahren?",
+    "confirm_request": "Dein Login für diese App wird gelöscht und die Kündigung deiner Mitgliedschaft beantragt. Das lässt sich nicht rückgängig machen. Fortfahren?",
+    "done_none": "Dein Login ist gelöscht. Du wirst jetzt abgemeldet.",
+    "done_request": "Deine Kündigung ist eingegangen und dein Login ist gelöscht. Du wirst jetzt abgemeldet."
   }
 }

@@ -28,3 +28,4 @@ export * from './lib/tenant-settings-display';
 export * from './lib/start-targets.util';
 export * from './lib/tenant-settings-image';
 export * from './lib/tenant-settings-operator';
+export * from './lib/tenant-portal-link';

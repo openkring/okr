@@ -841,6 +841,10 @@
       "showDebugInfo": {
         "label": "Dati per la ricerca di errori",
         "helper": "Mostra dati aggiuntivi utili per la ricerca di errori."
+      },
+      "accountDeletion": {
+        "label": "Eliminazione dell'account nell'app",
+        "helper": "Cosa succede quando qualcuno sceglie «Elimina account» nell'app. Riguarda sempre solo questo accesso; persona e affiliazione restano, tranne con «Elimina i dati»."
       }
     },
     "validation": {
@@ -855,7 +859,8 @@
       "path": "Deve essere un percorso nell'app, per esempio /auth/login.",
       "emailProvider": "Scegli uno dei servizi e-mail proposti.",
       "domainTaken": "Questo indirizzo appartiene già a un'altra app.",
-      "weatherHours": "Inserisci un numero intero da 1 a 168."
+      "weatherHours": "Inserisci un numero intero da 1 a 168.",
+      "accountDeletion": "Scegli una delle opzioni."
     },
     "fallback": "Predefinito",
     "country_remove": "Rimuovi il paese",
@@ -887,6 +892,19 @@
     "integration_unknown": "Questo servizio non è tra le scelte. Il valore salvato viene mantenuto.",
     "processors_note": "Queste voci non si possono modificare qui.",
     "provider_test": "servizio di prova, non viene recapitato nulla",
-    "integrations_note": "Solo per l'elenco dei destinatari dei dati: l'interruttore non collega né scollega alcun servizio."
+    "integrations_note": "Solo per l'elenco dei destinatari dei dati: l'interruttore non collega né scollega alcun servizio.",
+    "account_deletion": {
+      "none": "Elimina solo l'accesso",
+      "request": "Elimina l'accesso e chiedi le dimissioni",
+      "delete": "Elimina i dati dove possibile",
+      "request_needs_mail": "Per le dimissioni serve l'e-mail del gestore o del contatto per la protezione dei dati: la richiesta va lì."
+    },
+    "portal": {
+      "title": "Link all'app",
+      "intro": "Con questo link o codice QR i tuoi soci aprono l'app: su iPhone nell'app Kring, altrimenti nel browser. Condividilo nell'e-mail di benvenuto, sul sito web o su un manifesto.",
+      "copy": "Copia link",
+      "copied": "Link copiato",
+      "download": "Scarica codice QR"
+    }
   }
 }

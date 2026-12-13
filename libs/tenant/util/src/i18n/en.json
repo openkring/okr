@@ -841,6 +841,10 @@
       "showDebugInfo": {
         "label": "Troubleshooting details",
         "helper": "Shows additional details that help with troubleshooting."
+      },
+      "accountDeletion": {
+        "label": "Account deletion in the app",
+        "helper": "What happens when someone chooses «Delete account» in the app. It only ever concerns this login; person and membership stay, except with «Delete data»."
       }
     },
     "validation": {
@@ -855,7 +859,8 @@
       "path": "This must be a path in the app, for example /auth/login.",
       "emailProvider": "Choose one of the offered mail services.",
       "domainTaken": "This address already belongs to another app.",
-      "weatherHours": "Enter a whole number from 1 to 168."
+      "weatherHours": "Enter a whole number from 1 to 168.",
+      "accountDeletion": "Please choose one of the options."
     },
     "fallback": "Default",
     "country_remove": "Remove country",
@@ -887,6 +892,19 @@
     "integration_unknown": "This service is not available for selection. The stored value is kept.",
     "processors_note": "You cannot change these entries here.",
     "provider_test": "test service, nothing is delivered",
-    "integrations_note": "Only for the list of data recipients: the switch does not connect or disconnect a service."
+    "integrations_note": "Only for the list of data recipients: the switch does not connect or disconnect a service.",
+    "account_deletion": {
+      "none": "Delete the login only",
+      "request": "Delete the login and request cancellation",
+      "delete": "Delete data where possible",
+      "request_needs_mail": "A cancellation needs the operator's or the privacy contact's email: that is where the request goes."
+    },
+    "portal": {
+      "title": "Link to the app",
+      "intro": "With this link or QR code your members open the app: on an iPhone in the Kring app, otherwise in the browser. Share it in the welcome mail, on the website or on a poster.",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "download": "Download QR code"
+    }
   }
 }

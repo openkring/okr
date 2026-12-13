@@ -187,6 +187,16 @@ export const PROFILE_I18N_KEYS = {
   erasure_success:                 PFX + 'erasure.success',
   erasure_error:                   PFX + 'erasure.error',
   erasure_empty:                   PFX + 'erasure.empty',
+  account_delete_title:            PFX + 'account_delete.title',
+  account_delete_desc_none:        PFX + 'account_delete.desc_none',
+  account_delete_desc_request:     PFX + 'account_delete.desc_request',
+  account_delete_desc_delete:      PFX + 'account_delete.desc_delete',
+  account_delete_button:           PFX + 'account_delete.button',
+  account_delete_running:          PFX + 'account_delete.running',
+  account_delete_confirm_none:     PFX + 'account_delete.confirm_none',
+  account_delete_confirm_request:  PFX + 'account_delete.confirm_request',
+  account_delete_done_none:        PFX + 'account_delete.done_none',
+  account_delete_done_request:     PFX + 'account_delete.done_request',
 
   // data-class labels — the report groups rows by these
   class_identity:                  PFX + 'dataClass.identity',

@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
 import { EMAIL_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { ACCOUNT_DELETION_MODES } from '@okr/shared-models';
 import { EmailInput, ErrorNote, StringSelect, TextInput } from '@okr/shared-ui';
 import { SETTINGS_AUDIENCES, SETTINGS_GROUPS, settingsAudienceKey } from '@okr/tenant-util';
 import type { SettingsPageOption } from '@okr/tenant-util';
@@ -50,6 +51,12 @@ import { SettingsPublicNote } from './settings-public-note';
                     [maxLength]="versionLength" [showHelper]="true" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="errors()['privacyPolicyVersion']" />
                 </ion-col>
+                <ion-col size="12" size-md="6">
+                  <okr-string-select [i18n]="fields()['accountDeletion']" [selectedString]="values()['accountDeletion']"
+                    (selectedStringChange)="onFieldChange('accountDeletion', $event)"
+                    [stringList]="deletionModes" [labels]="deletionLabels()" [readOnly]="isReadOnly()" />
+                  <okr-error-note [errors]="errors()['accountDeletion']" />
+                </ion-col>
               </ion-row>
             </ion-grid>
           </ion-card-content>
@@ -90,6 +97,9 @@ export class SettingsPrivacyForm extends SettingsFormBase {
   protected readonly audienceFields = SETTINGS_GROUPS.privacy.filter((field) => field.startsWith('show'));
   protected readonly audiences: string[] = [...SETTINGS_AUDIENCES];
   protected readonly audienceLabels = computed(() => this.audiences.map((audience) => this.text(settingsAudienceKey(audience))));
+
+  protected readonly deletionModes: string[] = [...ACCOUNT_DELETION_MODES];
+  protected readonly deletionLabels = computed(() => this.deletionModes.map((mode) => this.text(`accountDeletion_${mode}`)));
 
   protected readonly pageKeys = computed(() => ['', ...this.pageOptions().map((option) => option.key)]);
   protected readonly pageLabels = computed(() => [this.text('page_none'), ...this.pageOptions().map((option) => option.label)]);

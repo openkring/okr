@@ -841,6 +841,10 @@
       "showDebugInfo": {
         "label": "Datos para buscar errores",
         "helper": "Muestra datos adicionales que ayudan a buscar errores."
+      },
+      "accountDeletion": {
+        "label": "Eliminar la cuenta en la app",
+        "helper": "Qué ocurre cuando alguien elige «Eliminar cuenta» en la app. Solo afecta a este acceso; la persona y la membresía se mantienen, salvo con «Eliminar los datos»."
       }
     },
     "validation": {
@@ -855,7 +859,8 @@
       "path": "Debe ser una ruta dentro de la app, por ejemplo /auth/login.",
       "emailProvider": "Elige uno de los servicios de correo ofrecidos.",
       "domainTaken": "Esta dirección ya pertenece a otra app.",
-      "weatherHours": "Introduce un número entero de 1 a 168."
+      "weatherHours": "Introduce un número entero de 1 a 168.",
+      "accountDeletion": "Elige una de las opciones."
     },
     "fallback": "Predeterminado",
     "country_remove": "Quitar el país",
@@ -887,6 +892,19 @@
     "integration_unknown": "Este servicio no está disponible para elegir. El valor guardado se conserva.",
     "processors_note": "Estas entradas no se pueden cambiar aquí.",
     "provider_test": "servicio de prueba, no se entrega nada",
-    "integrations_note": "Solo para el registro de destinatarios de datos: el interruptor no conecta ni desconecta ningún servicio."
+    "integrations_note": "Solo para el registro de destinatarios de datos: el interruptor no conecta ni desconecta ningún servicio.",
+    "account_deletion": {
+      "none": "Eliminar solo el acceso",
+      "request": "Eliminar el acceso y solicitar la baja",
+      "delete": "Eliminar los datos cuando sea posible",
+      "request_needs_mail": "Para una baja hace falta el e-mail del operador o del contacto de protección de datos: allí se envía la solicitud."
+    },
+    "portal": {
+      "title": "Enlace a la app",
+      "intro": "Con este enlace o código QR tus socios abren la app: en el iPhone en la app Kring, si no en el navegador. Compártelo en el correo de bienvenida, en la web o en un cartel.",
+      "copy": "Copiar enlace",
+      "copied": "Enlace copiado",
+      "download": "Descargar código QR"
+    }
   }
 }

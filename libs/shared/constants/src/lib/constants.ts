@@ -345,3 +345,5 @@ export type NativePushChannelId = (typeof NATIVE_PUSH_CHANNELS)[number]['id'];
 
 /** Self-hosted Jitsi server for online meetings (spec 1.184). */
 export const JITSI_DOMAIN = 'meet.kring.ch';
+/** The iOS portal's associated domain (spec 1.179 §8): `https://<host>/t/<tenantId>` opens the portal at a tenant's login. */
+export const PORTAL_HOST = 'app.kring.ch';

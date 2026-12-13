@@ -355,6 +355,16 @@ export class AuthService {
   }
 
   /**
+   * Leaves the session after the login was deleted («Konto löschen», spec 1.179 §9.1): no confirmation, no audit
+   * entry (the server logged the deletion) and no push removal (the server did it). Never throws.
+   */
+  public async signOutAfterAccountDeletion(): Promise<void> {
+    await signOut(this.auth).catch((ex) => console.warn('AuthService.signOutAfterAccountDeletion: signOut failed:', ex));
+    clearOfflineSnapshots('user.');
+    await this.clearMatrixCredentials().catch(() => undefined);
+  }
+
+  /**
    * Invalidate the server-side Matrix session and clear Matrix chat credentials from
    * localStorage on logout (M-2).
    *

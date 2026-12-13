@@ -97,6 +97,7 @@ export class SettingsEditModal {
   public readonly subject = input('');
   public readonly emailDomain = input('');
   public readonly appDomain = input('');
+  public readonly opEmail = input('');
   /** A signal, because the list of pages may arrive after the modal has opened. */
   public readonly pageOptions = input<Signal<SettingsPageOption[]>>(signal<SettingsPageOption[]>([]));
   /** A signal for the same reason: menus, pages and their translated labels. */
@@ -128,7 +129,7 @@ export class SettingsEditModal {
     return this.subject() ? `${name}: ${this.subject()}` : name;
   });
   protected readonly context = computed((): SettingsContext => ({
-    before: this.before(), emailDomain: this.emailDomain(), appDomain: this.appDomain(), takenAppDomains: this.takenAppDomains(),
+    before: this.before(), emailDomain: this.emailDomain(), appDomain: this.appDomain(), takenAppDomains: this.takenAppDomains(), opEmail: this.opEmail(),
   }));
   /** a value typed and taken back is no change: there would be nothing to save */
   private readonly hasChanges = computed(() => Object.keys(settingsDiff(this.before(), this.formData())).length > 0);

@@ -20,7 +20,7 @@ export const SETTINGS_GROUPS: Record<SettingsGroupId, readonly (keyof AppConfig)
   operator: ['opName', 'opEmail', 'opStreet', 'opZipCode', 'opCity', 'opCountryCode', 'opWebUrl', 'issueUrl'],
   mail: ['mailFrom'],
   privacy: [
-    'dpoName', 'dpoEmail', 'privacyPolicyPageKey', 'privacyPolicyVersion',
+    'dpoName', 'dpoEmail', 'privacyPolicyPageKey', 'privacyPolicyVersion', 'accountDeletion',
     'showDateOfBirth', 'showDateOfDeath', 'showEmail', 'showPhone', 'showPostalAddress',
     'showIban', 'showTaxId', 'showGender', 'showBexioId', 'showTags',
   ],

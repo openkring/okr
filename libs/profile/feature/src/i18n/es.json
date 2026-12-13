@@ -368,5 +368,17 @@
     "leave": "Salir del hogar",
     "leaveHint": "Si sales del hogar y solo queda una persona, el hogar se disuelve.",
     "leaveMessage": "¿Seguro que quieres salir del hogar? Si solo queda una persona, el hogar se disuelve. Después recibirás de nuevo tus facturas y tu correo por separado."
+  },
+  "account_delete": {
+    "title": "Eliminar cuenta",
+    "desc_none": "Elimina tu acceso a esta app. Tus datos y tu membresía se mantienen: si quieres darte de baja, contacta con el club. Tus accesos a otras apps se mantienen.",
+    "desc_request": "Elimina tu acceso a esta app y solicita la baja de tu membresía. El club la tramita y te la confirma. Tus accesos a otras apps se mantienen.",
+    "desc_delete": "Elimina solo tu acceso a esta app. Para eliminar tus datos usa «Eliminar mis datos» más arriba. Tus accesos a otras apps se mantienen.",
+    "button": "Eliminar cuenta",
+    "running": "Eliminando …",
+    "confirm_none": "Se eliminará tu acceso a esta app y se cerrará tu sesión. No se puede deshacer. ¿Continuar?",
+    "confirm_request": "Se eliminará tu acceso a esta app y se solicitará la baja de tu membresía. No se puede deshacer. ¿Continuar?",
+    "done_none": "Tu acceso se ha eliminado. Ahora se cerrará tu sesión.",
+    "done_request": "Hemos recibido tu baja y tu acceso se ha eliminado. Ahora se cerrará tu sesión."
   }
 }

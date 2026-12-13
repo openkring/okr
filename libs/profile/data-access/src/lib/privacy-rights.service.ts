@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import type { ErasurePreview, EraseMyDataResponse, ExportMyDataResponse } from '@okr/shared-models';
+import type { AccountDeletionMode, ErasurePreview, EraseMyDataResponse, ExportMyDataResponse } from '@okr/shared-models';
 import { activeFirebaseApp } from '@okr/shared-config';
 
 /**
@@ -75,6 +75,14 @@ export class PrivacyRightsService {
    */
   public async eraseMyData(previewToken: string): Promise<PrivacyRightsResult<EraseMyDataResponse>> {
     return this.call<{ previewToken: string }, EraseMyDataResponse>('eraseMyData', { previewToken });
+  }
+
+  /**
+   * «Konto löschen» (spec 1.179 §9.1): deletes the caller's login in `tenantId`; the tenant's mode decides what
+   * else happens (`request`: a cancellation request to the tenant). Answers the mode for the message.
+   */
+  public async deleteMyLogin(tenantId: string): Promise<PrivacyRightsResult<{ mode: AccountDeletionMode }>> {
+    return this.call<{ tenantId: string }, { mode: AccountDeletionMode }>('deleteMyLogin', { tenantId });
   }
 
   private async call<TReq, TRes>(name: string, payload: TReq): Promise<PrivacyRightsResult<TRes>> {

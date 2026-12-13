@@ -9,6 +9,8 @@
     "tslib": "^2.8.1",
     "@okr/security-vault-feature": "*",
     "@okr/auth-feature": "*",
+    "@okr/auth-data-access": "*",
+    "@okr/aoc-util": "*",
     "@okr/shared-categories": "*",
     "@okr/shared-models": "*",
     "@okr/shared-feature": "*",

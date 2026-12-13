@@ -368,5 +368,17 @@
     "leave": "Quitter le foyer",
     "leaveHint": "Si tu quittes le foyer et qu'une seule personne reste, le foyer est dissous.",
     "leaveMessage": "Veux-tu vraiment quitter le foyer ? S'il ne reste qu'une personne, le foyer est dissous. Tu recevras alors de nouveau tes factures et ton courrier à part."
+  },
+  "account_delete": {
+    "title": "Supprimer le compte",
+    "desc_none": "Supprime ton accès à cette app. Tes données et ton adhésion restent enregistrées: si tu veux quitter le club, contacte-le. Tes accès aux autres apps restent.",
+    "desc_request": "Supprime ton accès à cette app et demande la fin de ton adhésion. Le club y met fin et te le confirme. Tes accès aux autres apps restent.",
+    "desc_delete": "Supprime seulement ton accès à cette app. Pour supprimer tes données, utilise «Supprimer mes données» plus haut. Tes accès aux autres apps restent.",
+    "button": "Supprimer le compte",
+    "running": "Suppression …",
+    "confirm_none": "Ton accès à cette app sera supprimé et tu seras déconnecté. Ce n'est pas réversible. Continuer?",
+    "confirm_request": "Ton accès à cette app sera supprimé et la fin de ton adhésion demandée. Ce n'est pas réversible. Continuer?",
+    "done_none": "Ton accès est supprimé. Tu vas être déconnecté.",
+    "done_request": "Ta démission est reçue et ton accès est supprimé. Tu vas être déconnecté."
   }
 }
