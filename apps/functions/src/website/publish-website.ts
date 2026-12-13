@@ -319,10 +319,13 @@ function collectPageKeys(nodes: WebsiteNode[], out: string[] = []): string[] {
 
 /**
  * The caller (contentAdmin or admin, checked before) may act on `siteId` when their tenant is one of the
- * site's tenants; the operator (bka admin, spec 1.223) may act on any tenant's site. An archived site is refused for everyone.
+ * site's tenants. With `allowOperator` (publishWebsite only, spec 1.223) the operator (bka admin) may act on any tenant's site; rollback and domains stay tenant-bound. An archived site is refused for everyone.
  * Returns the site and the caller's personKey (users/{uid}.personKey, '' when unset).
  */
-export async function authorizeSite(db: Firestore, request: CallableRequest, cfName: string, siteId: unknown): Promise<{ site: WebsiteModel; personKey: string }> {
+export async function authorizeSite(db: Firestore, request: CallableRequest, cfName: string,
+  siteId: unknown,
+  { allowOperator = false }: { allowOperator?: boolean } = {},
+): Promise<{ site: WebsiteModel; personKey: string }> {
   if (typeof siteId !== 'string' || !SAFE_SITE_ID.test(siteId)) throw new HttpsError('invalid-argument', 'siteId is missing or invalid');
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'user must be authenticated.');
@@ -339,7 +342,7 @@ export async function authorizeSite(db: Firestore, request: CallableRequest, cfN
   const data = siteSnap.data();
   if (!data) throw new HttpsError('not-found', 'website not found');
   const site = { ...data, okey: siteSnap.id } as unknown as WebsiteModel;
-  if (!isOperatorUserData(userData) && !(site.tenants ?? []).includes(tenantId)) {
+  if (!(allowOperator && isOperatorUserData(userData)) && !(site.tenants ?? []).includes(tenantId)) {
     logger.error(`${cfName}: caller tenant ${tenantId} is not a tenant of website ${siteId}`);
     throw new HttpsError('permission-denied', 'website belongs to another tenant');
   }
@@ -378,7 +381,7 @@ export const publishWebsite = onCall(
     checkAuthentication(request as never, CF_NAME);
     await checkRoles(request as never, CF_NAME, PUBLISH_ROLES);
     const db = getFirestore();
-    const { site, personKey } = await authorizeSite(db, request, CF_NAME, request.data?.siteId);
+    const { site, personKey } = await authorizeSite(db, request, CF_NAME, request.data?.siteId, { allowOperator: true });
     const result = await runPublish(realDeps(db), { site, dryRun: request.data?.dryRun === true, personKey });
     logger.info(`${CF_NAME}: ${site.okey} ${result.version ?? 'not released'} (${result.files} files, ${result.problems.length} problems, ${result.durationMs} ms)`);
     return result;

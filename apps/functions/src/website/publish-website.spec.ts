@@ -233,6 +233,8 @@ describe('authorizeSite', () => {
   const USERS: Record<string, Record<string, unknown>> = {
     op: { tenants: ['bka'], roles: { admin: true }, personKey: 'p1' },
     kringAdmin: { tenants: ['kring'], roles: { contentAdmin: true }, personKey: 'p2' },
+    scsAdmin: { tenants: ['scs'], roles: { contentAdmin: true }, personKey: 'p3' },
+    loner: { roles: { contentAdmin: true } },
   };
   const SITES: Record<string, Record<string, unknown>> = {
     scs: { tenants: ['scs'] },
@@ -246,13 +248,29 @@ describe('authorizeSite', () => {
   const as = (uid: string) => ({ auth: { uid } }) as never;
 
   it('lets the operator act on scs', async () => {
-    const { site, personKey } = await authorizeSite(db, as('op'), 'cf', 'scs');
+    const { site, personKey } = await authorizeSite(db, as('op'), 'cf', 'scs', { allowOperator: true });
     expect(site.okey).toBe('scs');
     expect(personKey).toBe('p1');
   });
 
   it('still refuses an archived site for the operator', async () => {
-    await expect(authorizeSite(db, as('op'), 'cf', 'old')).rejects.toMatchObject({ code: 'failed-precondition' });
+    await expect(authorizeSite(db, as('op'), 'cf', 'old', { allowOperator: true })).rejects.toMatchObject({ code: 'failed-precondition' });
+  });
+
+  it('refuses the operator on another tenant\'s site without allowOperator (rollback, domains)', async () => {
+    await expect(authorizeSite(db, as('op'), 'cf', 'scs')).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('allows a same-tenant contentAdmin', async () => {
+    expect((await authorizeSite(db, as('scsAdmin'), 'cf', 'scs')).personKey).toBe('p3');
+  });
+
+  it('gives a user without a tenant failed-precondition', async () => {
+    await expect(authorizeSite(db, as('loner'), 'cf', 'scs')).rejects.toMatchObject({ code: 'failed-precondition' });
+  });
+
+  it('gives an unknown site not-found', async () => {
+    await expect(authorizeSite(db, as('scsAdmin'), 'cf', 'nope')).rejects.toMatchObject({ code: 'not-found' });
   });
 
   it('still refuses a kring contentAdmin on scs', async () => {
