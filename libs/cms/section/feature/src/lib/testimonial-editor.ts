@@ -14,7 +14,7 @@ import {
 import { I18nService } from '@okr/shared-i18n';
 import { CategoryListModel, SectionModel, TestimonialConfig, TestimonialEntry, TestimonialSection, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { ErrorNote } from '@okr/shared-ui';
+import { ErrorNote, EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
 
 type Device = Exclude<ArticlePreviewDevice, 'auto'>;
 const DEVICES: readonly Device[] = ['mobile', 'tablet', 'desktop'];
@@ -35,7 +35,7 @@ const EMPTY_ENTRY: TestimonialEntry = { quote: '', authorName: '', authorRole: '
   selector: 'okr-testimonial-editor',
   standalone: true,
   imports: [
-    ArticleHeaderEdit, ErrorNote, NgTemplateOutlet, SectionPanel, SvgIconPipe, TestimonialEntryPanel,
+    PanelWidthToggle, ArticleHeaderEdit, ErrorNote, NgTemplateOutlet, SectionPanel, SvgIconPipe, TestimonialEntryPanel,
     IonButton, IonCard, IonCardContent, IonIcon, IonItem, IonLabel, IonNote, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, IonToggle,
   ],
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -77,6 +77,10 @@ const EMPTY_ENTRY: TestimonialEntry = { quote: '', authorName: '', authorRole: '
     .hint { display: block; margin: 12px 4px 0; font-size: 0.85rem; }
 
     .panel { flex: none; width: 360px; overflow: auto; overscroll-behavior: contain; padding-bottom: 24px; border-inline-start: 1px solid var(--ion-color-light-shade); background: var(--ion-background-color, #fff); }
+
+    /* the settings panel at half the width (okr-panel-width-toggle), side by side only */
+
+    @media (width >= 1024px) { .panel.wide { width: 50%; } }
     .panel-head { display: flex; align-items: center; gap: 4px; padding: 12px 16px 0; }
     .panel-head h2 { flex: 1; margin: 0; font-size: 1.1rem; font-weight: 600; }
     .look-title { display: block; margin: 0 0 4px; font-weight: 600; }
@@ -100,6 +104,7 @@ const EMPTY_ENTRY: TestimonialEntry = { quote: '', authorName: '', authorRole: '
       <ion-button fill="clear" size="small" [disabled]="history().future.length === 0" [title]="t.article_editor_redo()" [attr.aria-label]="t.article_editor_redo()" (click)="step('redo')">
         <ion-icon slot="icon-only" src="{{ 'redo' | svgIcon }}" aria-hidden="true" />
       </ion-button>
+      <okr-panel-width-toggle [widenLabel]="t.article_editor_panel_widen()" [narrowLabel]="t.article_editor_panel_narrow()" />
     </div>
     <div class="work">
       <div class="canvas">
@@ -134,7 +139,7 @@ const EMPTY_ENTRY: TestimonialEntry = { quote: '', authorName: '', authorRole: '
         </div>
       </div>
 
-      <div class="panel" role="region" [attr.aria-label]="t.testimonial_editor_panel_label()">
+      <div class="panel" [class.wide]="panelWidth.wide()" role="region" [attr.aria-label]="t.testimonial_editor_panel_label()">
         @if (selectedEntry(); as entry) {
           <div class="panel-head">
             <ion-button fill="clear" size="small" [title]="t.testimonial_editor_panel_back()" [attr.aria-label]="t.testimonial_editor_panel_back()" (click)="select(undefined)">
@@ -191,6 +196,7 @@ const EMPTY_ENTRY: TestimonialEntry = { quote: '', authorName: '', authorRole: '
   `,
 })
 export class TestimonialEditor {
+  protected readonly panelWidth = inject(EditorPanelWidth);
   private readonly i18nService = inject(I18nService);
 
   // inputs

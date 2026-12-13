@@ -9,6 +9,7 @@ import {
 } from '@okr/cms-section-util';
 import type { ImageConfig, MailBlock, MailBlockType, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
 import { hasRole, type ImageAudience, type MailEventLine } from '@okr/shared-util-core';
 
 import { ArticleCanvas, type CanvasCaret } from './article-canvas';
@@ -47,7 +48,7 @@ export type ArticlePanelPart = ArticlePanelTab | 'all';
   selector: 'okr-article-editor-surface',
   standalone: true,
   imports: [
-    ArticleBlockLibrary, ArticleBlockPanel, ArticleCanvas, NgTemplateOutlet, SvgIconPipe,
+    PanelWidthToggle, ArticleBlockLibrary, ArticleBlockPanel, ArticleCanvas, NgTemplateOutlet, SvgIconPipe,
     IonButton, IonIcon, IonLabel, IonSegment, IonSegmentButton,
   ],
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -65,6 +66,8 @@ export type ArticlePanelPart = ArticlePanelTab | 'all';
     .canvas { flex: 1; min-width: 0; min-height: 0; }
     .tabs { position: sticky; top: 0; z-index: 2; padding: 8px; background: var(--ion-background-color, #fff); border-bottom: 1px solid var(--ion-color-light-shade); }
     .panel { flex: none; width: 360px; overflow: auto; overscroll-behavior: contain; padding-bottom: 24px; border-inline-start: 1px solid var(--ion-color-light-shade); background: var(--ion-background-color, #fff); color: var(--ion-text-color, #000); }
+    /* the settings panel at half the width (okr-panel-width-toggle), side by side only */
+    @media (width >= 1024px) { .panel.wide { width: 50%; } }
     @media (width < 1024px) {
       .work { flex-direction: column; }
       .canvas { flex: 1 1 0; }
@@ -89,12 +92,13 @@ export type ArticlePanelPart = ArticlePanelTab | 'all';
       </ion-button>
       <div class="text-tools" role="group" [attr.aria-label]="t.article_editor_textTools()"><ng-container #textTools /></div>
       <ng-content select="[barEnd]" />
+      <okr-panel-width-toggle [widenLabel]="t.article_editor_panel_widen()" [narrowLabel]="t.article_editor_panel_narrow()" />
     </div>
     <ng-content select="[belowBar]" />
     <div class="work">
       <okr-article-canvas class="canvas" [profile]="profile()" [section]="section()" [selectedId]="selectedId()" [errorIds]="errorIds()" [device]="device()" [dragEnabled]="!phone()"
         [toolbarHost]="toolbarHost()" [caret]="caret()" [eventLines]="eventLines()" [registrationEvents]="registrationEvents()" [mailTop]="mailTop()" [mailFoot]="mailFoot()" [i18n]="t" (selectBlock)="select($event)" (change)="onCanvasChange($event)" (headerChange)="onHeaderChange($event)" />
-      <div class="panel" #panel>
+      <div class="panel" [class.wide]="panelWidth.wide()" #panel>
         @if (selectedBlock(); as block) {
           <okr-article-block-panel [block]="block" [profile]="profile()" [column]="column()" [errors]="selectedErrors()" [outdated]="selectedOutdated()" [calendars]="calendars()" [registrationEvents]="registrationEvents()"
             [articleImages]="articleImages()" [uploads]="uploads()" [onUpload]="onUpload()" [storagePath]="storagePath()" [currentUser]="currentUser()" [audience]="audience()" [i18n]="t"
@@ -123,6 +127,7 @@ export type ArticlePanelPart = ArticlePanelTab | 'all';
   `,
 })
 export class ArticleEditorSurface {
+  protected readonly panelWidth = inject(EditorPanelWidth);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   // inputs

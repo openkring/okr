@@ -13,7 +13,7 @@ import { AppStore, CalendarSelectModal } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { TIMELINE_CONFIG_SHAPE, TIMELINE_SECTION_SHAPE, type CategoryListModel, type TimelineConfig, type TimelineSection, type UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { ChangeConfirmation, Header } from '@okr/shared-ui';
+import { ChangeConfirmation, Header, EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
 import { DateFormat, generateRandomString, getTodayStr } from '@okr/shared-util-core';
 import { showToast } from '@okr/shared-util-angular';
 
@@ -36,7 +36,7 @@ const CLOSE_AGAIN_MS = 300;
   selector: 'okr-timeline-editor-modal',
   standalone: true,
   imports: [
-    ChangeConfirmation, Header, LinkedSectionNote, TimelineEditorCanvas, TimelineEditorPanel, SvgIconPipe,
+    PanelWidthToggle, ChangeConfirmation, Header, LinkedSectionNote, TimelineEditorCanvas, TimelineEditorPanel, SvgIconPipe,
     IonButton, IonContent, IonIcon, IonLabel, IonSegment, IonSegmentButton, IonSpinner,
   ],
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -51,6 +51,8 @@ const CLOSE_AGAIN_MS = 300;
     .work { flex: 1; min-height: 0; display: flex; }
     .canvas { flex: 1; min-width: 0; min-height: 0; }
     .panel { flex: none; width: 360px; overflow: auto; overscroll-behavior: contain; padding-bottom: 24px; border-inline-start: 1px solid var(--ion-color-light-shade); background: var(--ion-background-color, #fff); color: var(--ion-text-color, #000); }
+    /* the settings panel at half the width (okr-panel-width-toggle), side by side only */
+    @media (width >= 1024px) { .panel.wide { width: 50%; } }
     @media (width < 1024px) {
       .work { flex-direction: column; }
       .canvas { flex: 1 1 0; }
@@ -89,11 +91,12 @@ const CLOSE_AGAIN_MS = 300;
               <span>{{ t.article_editor_notice_trial() }}</span>
             }
           </div>
+          <okr-panel-width-toggle [widenLabel]="t.article_editor_panel_widen()" [narrowLabel]="t.article_editor_panel_narrow()" />
         </div>
         <div class="work">
           <okr-timeline-editor-canvas class="canvas" [section]="current()" [selectedKey]="selectedKey()" [device]="device()" [i18n]="t"
             (selectItem)="select($event)" (configChange)="onCanvasChange($event)" (headerChange)="onHeaderChange($event)" (add)="addEntry()" />
-          <div class="panel">
+          <div class="panel" [class.wide]="panelWidth.wide()">
             <okr-timeline-editor-panel [section]="current()" (sectionChange)="onSectionChange($event)" [selectedKey]="selectedKey()" [events]="events()"
               [calendarName]="calendarTitle()" [roles]="roles()" [states]="states()" [currentUser]="currentUser()" [allTags]="allTags()" [i18n]="t" [errors]="errors()"
               [uploads]="uploads" [storagePath]="storagePath()" [onUpload]="onUpload" (pickCalendar)="pickCalendar()" (deselect)="select(undefined)" />
@@ -104,6 +107,7 @@ const CLOSE_AGAIN_MS = 300;
   `,
 })
 export class TimelineEditorModal {
+  protected readonly panelWidth = inject(EditorPanelWidth);
   private readonly alertController = inject(AlertController);
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);

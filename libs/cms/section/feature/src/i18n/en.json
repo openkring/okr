@@ -454,6 +454,10 @@
           "placeholder": "e.g. 2025",
           "helper": "Shown as a small tag on the after picture; leave empty for none."
         }
+      },
+      "panelWidth": {
+        "widen": "Show settings wider",
+        "narrow": "Show settings narrower"
       }
     },
     "beforeAfter": {

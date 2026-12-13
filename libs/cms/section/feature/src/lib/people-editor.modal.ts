@@ -14,7 +14,7 @@ import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { PEOPLE_SECTION_SHAPE, peopleHiddenKeys, type CategoryListModel, type PeopleConfig, type PeopleSection, type UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { ChangeConfirmation, Header } from '@okr/shared-ui';
+import { ChangeConfirmation, Header, EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
 import { fill } from '@okr/shared-util-core';
 import { showToast } from '@okr/shared-util-angular';
 
@@ -37,7 +37,7 @@ const CLOSE_AGAIN_MS = 300;
   selector: 'okr-people-editor-modal',
   standalone: true,
   imports: [
-    ChangeConfirmation, Header, LinkedSectionNote, PeopleEditorCanvas, PeoplePanel, SvgIconPipe,
+    PanelWidthToggle, ChangeConfirmation, Header, LinkedSectionNote, PeopleEditorCanvas, PeoplePanel, SvgIconPipe,
     IonButton, IonContent, IonIcon, IonLabel, IonSegment, IonSegmentButton, IonSpinner,
   ],
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -52,6 +52,8 @@ const CLOSE_AGAIN_MS = 300;
     .work { flex: 1; min-height: 0; display: flex; }
     .canvas { flex: 1; min-width: 0; min-height: 0; }
     .panel { flex: none; width: 360px; overflow: auto; overscroll-behavior: contain; padding-bottom: 24px; border-inline-start: 1px solid var(--ion-color-light-shade); background: var(--ion-background-color, #fff); color: var(--ion-text-color, #000); }
+    /* the settings panel at half the width (okr-panel-width-toggle), side by side only */
+    @media (width >= 1024px) { .panel.wide { width: 50%; } }
     @media (width < 1024px) {
       .work { flex-direction: column; }
       .canvas { flex: 1 1 0; }
@@ -90,11 +92,12 @@ const CLOSE_AGAIN_MS = 300;
               <span>{{ t.article_editor_notice_trial() }}</span>
             }
           </div>
+          <okr-panel-width-toggle [widenLabel]="t.article_editor_panel_widen()" [narrowLabel]="t.article_editor_panel_narrow()" />
         </div>
         <div class="work">
           <okr-people-editor-canvas class="canvas" [section]="current()" [selectedKey]="selectedKey()" [device]="device()" [i18n]="t"
             (selectPerson)="select($event)" (configChange)="onCanvasChange($event)" (headerChange)="onHeaderChange($event)" (add)="pickInto('person')" />
-          <div class="panel">
+          <div class="panel" [class.wide]="panelWidth.wide()">
             <okr-people-panel [section]="current()" (sectionChange)="onSectionChange($event)" [selected]="selectedPerson()" [hiddenCount]="hiddenCount()"
               [groupName]="groupName()" [roles]="roles()" [states]="states()" [currentUser]="currentUser()" [allTags]="allTags()" [i18n]="t" [errors]="errors()"
               (pick)="pickInto($event)" (deselect)="select(undefined)" />
@@ -105,6 +108,7 @@ const CLOSE_AGAIN_MS = 300;
   `,
 })
 export class PeopleEditorModal {
+  protected readonly panelWidth = inject(EditorPanelWidth);
   private readonly alertController = inject(AlertController);
   private readonly toastController = inject(ToastController);
   private readonly appStore = inject(AppStore);

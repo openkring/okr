@@ -13,7 +13,7 @@ import {
 import { I18nService } from '@okr/shared-i18n';
 import { CategoryListModel, SectionModel, TABLE_CONFIG_SHAPE, TableConfig, TableSection, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { ErrorNote } from '@okr/shared-ui';
+import { ErrorNote, EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
 import { RichTextInline, type RichTextFeature } from '@okr/shared-ui-editor';
 import { fill } from '@okr/shared-util-core';
 
@@ -51,7 +51,7 @@ function tableConfigOf(config: Partial<TableConfig> | undefined): TableConfig {
   selector: 'okr-table-editor',
   standalone: true,
   imports: [
-    ArticleHeaderEdit, ErrorNote, RichTextInline, SectionPanel, NgTemplateOutlet, SvgIconPipe, TablePanel, TableView,
+    PanelWidthToggle, ArticleHeaderEdit, ErrorNote, RichTextInline, SectionPanel, NgTemplateOutlet, SvgIconPipe, TablePanel, TableView,
     IonButton, IonCard, IonCardContent, IonIcon, IonLabel, IonNote, IonSegment, IonSegmentButton,
   ],
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -80,6 +80,8 @@ function tableConfigOf(config: Partial<TableConfig> | undefined): TableConfig {
     .add-row { margin: 4px 10px 0; }
     .hint { display: block; margin: 12px 4px 0; font-size: 0.85rem; }
     .panel { flex: none; width: 360px; overflow: auto; overscroll-behavior: contain; padding-bottom: 24px; border-inline-start: 1px solid var(--ion-color-light-shade); background: var(--ion-background-color, #fff); }
+    /* the settings panel at half the width (okr-panel-width-toggle), side by side only */
+    @media (width >= 1024px) { .panel.wide { width: 50%; } }
     .panel-head { display: flex; align-items: center; gap: 4px; padding: 12px 16px 0; }
     .panel-head h2 { flex: 1; margin: 0; font-size: 1.1rem; font-weight: 600; }
     .rest { padding: 0 16px; }
@@ -106,6 +108,7 @@ function tableConfigOf(config: Partial<TableConfig> | undefined): TableConfig {
       <ion-button fill="clear" size="small" [title]="t.table_editor_paste_button()" [attr.aria-label]="t.table_editor_paste_button()" (click)="pasteFromClipboard()">
         <ion-icon slot="icon-only" src="{{ 'copy' | svgIcon }}" aria-hidden="true" />
       </ion-button>
+      <okr-panel-width-toggle [widenLabel]="t.article_editor_panel_widen()" [narrowLabel]="t.article_editor_panel_narrow()" />
     </div>
     <div class="work">
       <div class="canvas" #canvas>
@@ -172,7 +175,7 @@ function tableConfigOf(config: Partial<TableConfig> | undefined): TableConfig {
         </div>
       </ng-template>
 
-      <div class="panel" role="region" [attr.aria-label]="t.table_editor_panel_label()">
+      <div class="panel" [class.wide]="panelWidth.wide()" role="region" [attr.aria-label]="t.table_editor_panel_label()">
         @if (selected() === 'table') {
           <div class="panel-head">
             <ion-button fill="clear" size="small" [title]="t.table_editor_panel_back()" [attr.aria-label]="t.table_editor_panel_back()" (click)="select('section')">
@@ -203,6 +206,7 @@ function tableConfigOf(config: Partial<TableConfig> | undefined): TableConfig {
   `,
 })
 export class TableEditor {
+  protected readonly panelWidth = inject(EditorPanelWidth);
   private readonly i18nService = inject(I18nService);
 
   // inputs

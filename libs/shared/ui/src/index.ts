@@ -101,3 +101,4 @@ export * from './lib/file-tiles';
 export * from './lib/radio-group';
 export * from './lib/report.modal';
 export * from './lib/route-map';
+export * from './lib/panel-width-toggle';

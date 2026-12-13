@@ -454,6 +454,10 @@
           "placeholder": "z. B. 2025",
           "helper": "Erscheint als kleines Schild auf dem Nachher-Bild; leer lassen für keines."
         }
+      },
+      "panelWidth": {
+        "widen": "Einstellungen breiter anzeigen",
+        "narrow": "Einstellungen schmaler anzeigen"
       }
     },
     "beforeAfter": {

@@ -8,7 +8,7 @@ import { addFact, FACT_LABEL_LENGTH, FACT_VALUE_LENGTH, getFieldErrors, moveFact
 
 /**
  * The list of facts of a hero side panel or a tile card (spec 1.214 §5.2): one row per fact with its name, its
- * content and the «grosse Zahl» switch, buttons to move it up or down and to remove it, and a button to add one.
+ * content and the «grosse Zahl» switch (each on a line of its own), below them on their own line buttons to move it up or down and to remove it, and a button to add one.
  * Dumb: the parent owns the list and shows its own errors; the rows' errors come in as `facts[i].label` /
  * `facts[i].value` keys. The name and content are capped by FACT_LABEL_LENGTH / FACT_VALUE_LENGTH (factsValidations).
  */
@@ -18,7 +18,8 @@ import { addFact, FACT_LABEL_LENGTH, FACT_VALUE_LENGTH, getFieldErrors, moveFact
   imports: [TextInput, TextareaInput, Checkbox, ErrorNote, SvgIconPipe, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonNote],
   styles: [`
     .fact { border-bottom: 1px solid var(--ion-color-light-shade); padding-bottom: 4px; }
-    .fact-actions { display: flex; justify-content: flex-end; align-items: center; }
+    /* the buttons act on the whole entry, so they get a line of their own below its fields */
+    .fact-actions { display: flex; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 0; }
   `],
   template: `
     <ion-grid>
@@ -27,22 +28,22 @@ import { addFact, FACT_LABEL_LENGTH, FACT_VALUE_LENGTH, getFieldErrors, moveFact
       }
       @for (fact of facts(); track $index; let i = $index) {
         <ion-row class="fact">
-          <ion-col size="12" size-md="4">
+          <ion-col size="12">
             <okr-text-input [i18n]="labelI18n()" [value]="fact.label" (valueChange)="onChange(i, { label: $event })"
                             [maxLength]="labelLength" [readOnly]="isReadOnly()" />
             <okr-error-note [errors]="errorsFor('facts[' + i + '].label')" />
           </ion-col>
-          <ion-col size="12" size-md="8">
+          <ion-col size="12">
             <okr-textarea-input [i18n]="valueI18n()" [value]="fact.value" (valueChange)="onChange(i, { value: $event })"
                                 [rows]="1" [maxLength]="valueLength" [showHelper]="true" [readOnly]="isReadOnly()"
                                 [errors]="errorsFor('facts[' + i + '].value')" />
           </ion-col>
-          <ion-col size="12" size-md="8">
+          <ion-col size="12">
             <okr-checkbox [i18n]="emphasisI18n()" [checked]="!!fact.emphasis" (checkedChange)="onChange(i, { emphasis: $event })"
                           [showHelper]="true" [readOnly]="isReadOnly()" />
           </ion-col>
           @if (!isReadOnly()) {
-            <ion-col size="12" size-md="4" class="fact-actions">
+            <ion-col size="12" class="fact-actions">
               <ion-button fill="clear" color="medium" [disabled]="i === 0" [attr.aria-label]="i18n().facts_moveUp()" (click)="onMove(i, -1)">
                 <ion-icon slot="icon-only" src="{{ 'arrow-up' | svgIcon }}" />
               </ion-button>

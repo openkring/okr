@@ -454,6 +454,10 @@
           "placeholder": "p. es. 2025",
           "helper": "Appare come piccola etichetta sull'immagine dopo; lascia vuoto per nessuna."
         }
+      },
+      "panelWidth": {
+        "widen": "Mostra le impostazioni più larghe",
+        "narrow": "Mostra le impostazioni più strette"
       }
     },
     "beforeAfter": {

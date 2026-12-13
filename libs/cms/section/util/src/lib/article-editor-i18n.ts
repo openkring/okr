@@ -139,6 +139,8 @@ export const ARTICLE_EDITOR_I18N_KEYS = {
   article_editor_device_desktop:                PFX + 'article.editor.device.desktop',
   article_editor_undo:                          PFX + 'article.editor.undo',
   article_editor_redo:                          PFX + 'article.editor.redo',
+  article_editor_panel_widen:                   PFX + 'article.editor.panelWidth.widen',
+  article_editor_panel_narrow:                  PFX + 'article.editor.panelWidth.narrow',
   article_editor_textTools:                     PFX + 'article.editor.textTools',
   article_editor_notice_noPicture:              PFX + 'article.editor.notice.noPicture',
   article_editor_notice_look:                   PFX + 'article.editor.notice.look',
