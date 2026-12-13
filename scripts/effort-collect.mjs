@@ -280,6 +280,7 @@ for (const { key, prospectKey } of targets) {
   const snap = await ref.get();
   if (!snap.exists && prospectKey !== TOTAL_KEY) { console.warn(`prospects/${prospectKey} (${key}) does not exist — skipped`); continue; }
   const data = snap.data() ?? {};
+  if (snap.exists && !(data.tenants ?? []).includes(TENANT)) { console.warn(`prospects/${prospectKey} (${key}) is not in tenant ${TENANT} — skipped`); continue; }
   const effortHours = merge(data.effortHours, measured[key]?.hours, estimated[key]?.hours, 1);
   const effortCost = merge(data.effortCost, measured[key]?.cost, estimated[key]?.cost, 2);
   if (!snap.exists) {
