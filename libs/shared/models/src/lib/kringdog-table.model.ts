@@ -25,12 +25,17 @@ export interface KringDogSeat {
 export interface KringDogHandDoc {
   cards: { id: number; rank: string; suit: string | null }[];
   round: number;
+  /** Firestore TTL field, required by the rules (at most now +15 min); write it as a `Date` in the same write */
+  expiresAt: Date;
 }
 
 /** `kringdog-tables/{id}/actions/{guestPersonKey}`: the guest's pending move, consumed (and deleted) by the host. */
 export interface KringDogActionDoc {
   id: string;
+  /** at most 8 top-level keys; `type` at most 32 characters (firestore.rules) */
   action: Record<string, unknown>;
+  /** Firestore TTL field, required by the rules (at most now +15 min); write it as a `Date` in the same write */
+  expiresAt: Date;
 }
 
 export class KringDogTableModel {
@@ -52,7 +57,11 @@ export class KringDogTableModel {
   public heartbeat: Record<string, number> = {};
   public createdAt = ''; // ISO 8601 UTC
   public updatedAt = ''; // ISO 8601 UTC
-  /** Firestore TTL field: an invitation +5 min, a running table pushed to now +10 min on every host write */
+  /**
+   * Firestore TTL field: an invitation +5 min, a running table pushed to now +10 min on every host write. The rules
+   * require it on create and cap it at now +15 min, so it must be written as a `Date` in the create itself (a batch
+   * `set`, not `createObject`, which serialises through JSON and would store a string).
+   */
   public expiresAt: Date | null = null;
 }
 

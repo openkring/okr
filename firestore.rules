@@ -1738,6 +1738,7 @@ service cloud.firestore {
     function kdSeatOk(s) {
       return s is map && s.keys().hasOnly(['kind', 'personKey', 'name', 'accepted'])
         && s.kind in ['host', 'guest', 'computer']
+        && (s.kind != 'computer' || !s.keys().hasAny(['personKey']))
         && s.get('personKey', '') is string && s.get('personKey', '').size() <= 64
         && s.get('name', '') is string && s.get('name', '').size() <= 60
         && s.get('accepted', false) is bool;
@@ -1759,19 +1760,42 @@ service cloud.firestore {
             && s[d.mode == 'with' ? 2 : 1].kind == 'guest' && s[d.mode == 'with' ? 2 : 1].get('personKey', '') == g[0]
             && s[d.mode == 'with' ? 1 : 2].kind == 'computer' && s[3].kind == 'computer'));
     }
+    // the TTL field: required, and never further out than TABLE_TTL (10 min) + 5 min of clock slack, so the
+    // Firestore TTL policy really removes a table (and its hands / actions) within minutes
+    function kdTtlOk(d) {
+      return d.get('expiresAt', null) is timestamp && d.expiresAt <= request.time + duration.value(15, 'm');
+    }
+    function kdIsoOk(v) {
+      return v is string && v.size() <= 30;
+    }
+    // the stored fields, closed (createModel strips okey)
+    function kdKeysOk(d) {
+      return d.keys().hasOnly(['tenants', 'hostPersonKey', 'hostName', 'mode', 'seats', 'guestPersonKeys', 'status',
+        'state', 'replaced', 'heartbeat', 'createdAt', 'updatedAt', 'expiresAt']);
+    }
     function kdCreateOk(d, me) {
-      return kdIsHost(d, me) && d.mode in ['with', 'against', 'four']
+      return kdIsHost(d, me) && kdKeysOk(d) && d.mode in ['with', 'against', 'four']
         && d.hostName is string && d.hostName.size() <= 60
         && d.status == 'invited' && kdSeatsOk(d)
-        && d.get('state', null) == null && d.get('replaced', []).size() == 0;
+        && d.get('state', null) == null && d.get('replaced', []).size() == 0
+        && d.get('heartbeat', {}) is map && d.get('heartbeat', {}).size() <= 4
+        && kdIsoOk(d.get('createdAt', '')) && kdIsoOk(d.get('updatedAt', '')) && kdTtlOk(d);
     }
-    // the host: everything but the identity, the mode and the guests' heartbeat entries
+    // the host: everything but the identity, the mode and the guests' heartbeat entries; a finished, declined or
+    // aborted table stays so
     function kdHostUpdate(d, o, me, keys) {
-      return kdIsHost(o, me) && d.tenants == o.tenants && d.hostPersonKey == o.hostPersonKey
+      return kdIsHost(o, me) && kdKeysOk(d) && d.tenants == o.tenants && d.hostPersonKey == o.hostPersonKey
         && d.hostName == o.hostName && d.mode == o.mode
-        && (!keys.hasAny(['heartbeat']) || d.heartbeat.diff(o.heartbeat).affectedKeys().hasOnly([me]))
+        && (!keys.hasAny(['status'])
+            || (d.status in ['invited', 'declined', 'playing', 'finished', 'aborted']
+                && o.status in ['invited', 'playing']))
+        && (!keys.hasAny(['heartbeat'])
+            || (d.heartbeat.diff(o.heartbeat).affectedKeys().hasOnly([me]) && d.heartbeat[me] is int))
         && (!keys.hasAny(['seats', 'guestPersonKeys']) || kdSeatsOk(d))
-        && (!keys.hasAny(['replaced']) || (d.replaced is list && d.replaced.size() <= 3));
+        && (!keys.hasAny(['replaced'])
+            || (d.replaced is list && d.replaced.size() <= 3 && d.replaced.hasOnly([1, 2, 3])))
+        && (!keys.hasAny(['updatedAt']) || kdIsoOk(d.updatedAt))
+        && kdTtlOk(d);
     }
     // a guest's seat answer: only `accepted` of its own guest seat changes
     function kdSeatAnswer(n, o, me) {
@@ -1780,6 +1804,7 @@ service cloud.firestore {
     }
     function kdGuestUpdate(d, o, me, keys) {
       return kdIsGuest(o, me) && keys.hasOnly(['heartbeat', 'seats', 'status', 'updatedAt'])
+        && (!keys.hasAny(['updatedAt']) || kdIsoOk(d.updatedAt))
         && (!keys.hasAny(['heartbeat'])
             || (d.heartbeat.diff(o.heartbeat).affectedKeys().hasOnly([me]) && d.heartbeat[me] is int))
         && (!keys.hasAny(['seats'])
@@ -1800,7 +1825,9 @@ service cloud.firestore {
       let me = callerPersonKey();
       return pk == me && kdIsGuest(t, me) && t.status == 'playing'
         && a.keys().hasOnly(['id', 'action', 'expiresAt']) && a.id is string && a.id.size() <= 64
-        && a.action is map && (!a.keys().hasAny(['expiresAt']) || a.expiresAt is timestamp);
+        && a.action is map && a.action.size() <= 8
+        && a.action.get('type', '') is string && a.action.get('type', '').size() <= 32
+        && kdTtlOk(a);
     }
     match /kringdog-tables/{id} {
       allow get, list: if belongsToTenant(resource.data) && kdIsMember(resource.data);
@@ -1811,7 +1838,9 @@ service cloud.firestore {
       match /hands/{pk} {
         allow get: if pk == callerPersonKey()
           && kdIsGuest(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk);
-        allow write: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, callerPersonKey());
+        allow create, update: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data,
+          callerPersonKey()) && kdTtlOk(request.resource.data);
+        allow delete: if kdIsHost(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, callerPersonKey());
       }
       match /actions/{pk} {
         allow create, update: if kdActionOk(get(/databases/$(database)/documents/kringdog-tables/$(id)).data, pk,

@@ -15,7 +15,7 @@ Run:
 
 Exits non-zero if any case fails. See firestore-rules-tests/README.md.
 """
-import os, json, base64, urllib.request, urllib.error
+import os, json, base64, datetime, urllib.request, urllib.error
 
 HOST = os.environ.get("FIRESTORE_EMULATOR_HOST")
 if not HOST:
@@ -49,6 +49,8 @@ def _val(v):
     if isinstance(v, str):   return {"stringValue": v}
     if isinstance(v, list):  return {"arrayValue": {"values": [_val(x) for x in v]}}
     if isinstance(v, dict):  return {"mapValue": {"fields": {k: _val(x) for k, x in v.items()}}}
+    if isinstance(v, datetime.datetime):
+        return {"timestampValue": v.strftime("%Y-%m-%dT%H:%M:%SZ")}  # v in UTC
     raise ValueError(v)
 
 def body(d):
@@ -4426,11 +4428,14 @@ def kd_seats(mode="with", guests=("pE",)):
     if mode == "against":
         return [host, g[0], cpu, cpu]
     return [host, g[0], g[1], g[2]]
+def kd_ttl(minutes=10):
+    return datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)
 def kd_table(status="invited", mode="with", guests=("pE",), **extra):
     d = {"tenants": ["t1"], "hostPersonKey": "pA", "hostName": "A", "mode": mode,
          "seats": extra.pop("seats") if "seats" in extra else kd_seats(mode, guests),
          "guestPersonKeys": list(guests), "status": status, "state": None, "replaced": [],
-         "heartbeat": {"pA": 0}, "createdAt": "2026-12-14T10:00:00.000Z", "updatedAt": "2026-12-14T10:00:00.000Z"}
+         "heartbeat": {"pA": 0}, "createdAt": "2026-12-14T10:00:00.000Z", "updatedAt": "2026-12-14T10:00:00.000Z",
+         "expiresAt": kd_ttl()}
     d.update(extra)
     return d
 FOUR = ("pE", "pC", "pD")
@@ -4440,9 +4445,12 @@ seed("kringdog-tables/kdInv4", kd_table(mode="four", guests=FOUR))
 seed("kringdog-tables/kdPlay", kd_table("playing"))
 seed("kringdog-tables/kdPlay4", kd_table("playing", mode="four", guests=FOUR))
 seed("kringdog-tables/kdDel", kd_table("finished"))
-seed("kringdog-tables/kdPlay/hands/pE", {"cards": [{"id": 3, "rank": "4", "suit": "S"}], "round": 0})
-seed("kringdog-tables/kdPlay/hands/pA", {"cards": [{"id": 5, "rank": "6", "suit": "S"}], "round": 0})
-seed("kringdog-tables/kdPlay4/actions/pC", {"id": "a1", "action": {"type": "play"}})
+seed("kringdog-tables/kdPlay/hands/pE", {"cards": [{"id": 3, "rank": "4", "suit": "S"}], "round": 0, "expiresAt": kd_ttl()})
+seed("kringdog-tables/kdPlay/hands/pA", {"cards": [{"id": 5, "rank": "6", "suit": "S"}], "round": 0, "expiresAt": kd_ttl()})
+seed("kringdog-tables/kdPlay4/actions/pC", {"id": "a1", "action": {"type": "play"}, "expiresAt": kd_ttl()})
+seed("kringdog-tables/kdFin", kd_table("finished"))
+seed("kringdog-tables/kdT2", kd_table("playing", guests=("pG2",)))
+G2T = jwt("uidG2")
 def _kd_patch(doc, fields, token, mask=None):
     return _allowed(req(PATCH, f"kringdog-tables/{doc}", token=token, data=body(fields), mask=mask or list(fields)))
 def _kd_create(doc_id, d, token=A):
@@ -4513,20 +4521,21 @@ def test_kringdog_host_writes_state_and_hand():
             and not _kd_patch("kdPlay4", {"mode": "with"}, A)
             and not _kd_patch("kdPlay4", {"hostName": "<b>A</b>"}, A)
             and not _kd_patch("kdPlay4", {"state": {"round": 1}}, M)
-            and _allowed(req(PATCH, "kringdog-tables/kdPlay/hands/pE", token=A, data=body({"cards": [], "round": 1}))))
+            and _allowed(req(PATCH, "kringdog-tables/kdPlay/hands/pE", token=A,
+                             data=body({"cards": [], "round": 1, "expiresAt": kd_ttl()}))))
 def test_kringdog_hand_only_for_its_guest():
     return (_allowed(req(GET, "kringdog-tables/kdPlay/hands/pE", token=E))
             and not _allowed(req(GET, "kringdog-tables/kdPlay/hands/pA", token=E))
             and not _allowed(req(GET, "kringdog-tables/kdPlay/hands/pE", token=C))
             and not _allowed(req(PATCH, "kringdog-tables/kdPlay/hands/pE", token=E, data=body({"cards": [], "round": 0}))))
 def test_kringdog_action_written_by_its_guest_only():
-    act = body({"id": "a2", "action": {"type": "play", "card": 7}})
+    act = body({"id": "a2", "action": {"type": "play", "card": 7}, "expiresAt": kd_ttl()})
     return (_allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pE", token=E, data=act))
             and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pC", token=E, data=act))
             and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pA", token=A, data=act))
             and not _allowed(req(PATCH, "kringdog-tables/kdInv4/actions/pE", token=E, data=act))   # not playing
             and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pD", token=D,
-                                 data=body({"id": "a3", "action": {}, "extra": 1})))
+                                 data=body({"id": "a3", "action": {}, "extra": 1, "expiresAt": kd_ttl()})))
             and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pM", token=M, data=act)))
 def test_kringdog_host_reads_and_clears_actions():
     return (_allowed(req(GET, "kringdog-tables/kdPlay4/actions/pC", token=A))
@@ -4537,6 +4546,49 @@ def test_kringdog_only_host_deletes():
     return (req(DELETE, "kringdog-tables/kdDel", token=E) not in (200, 204)
             and req(DELETE, "kringdog-tables/kdDel", token=A) in (200, 204))
 
+def test_kringdog_ttl_is_required_and_bounded():
+    no_ttl = kd_table()
+    del no_ttl["expiresAt"]
+    return (not _kd_create("kdTtl1", no_ttl)
+            and not _kd_create("kdTtl2", kd_table(expiresAt=kd_ttl(60 * 24)))
+            and not _kd_create("kdTtl3", kd_table(expiresAt="2026-12-14T10:10:00.000Z"))
+            and not _kd_patch("kdPlay4", {"expiresAt": kd_ttl(60)}, A)
+            and _kd_patch("kdPlay4", {"expiresAt": kd_ttl(10)}, A)
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay/hands/pE", token=A, data=body({"cards": [], "round": 2})))
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay/hands/pE", token=A,
+                                 data=body({"cards": [], "round": 2, "expiresAt": kd_ttl(60)})))
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pD", token=D,
+                                 data=body({"id": "a4", "action": {"type": "play"}})))
+            and not _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pD", token=D,
+                                 data=body({"id": "a4", "action": {"type": "play"}, "expiresAt": kd_ttl(60)}))))
+def test_kringdog_guest_updated_at_bounded():
+    return (_kd_patch("kdPlay4", {"updatedAt": "2026-12-14T10:01:00.000Z"}, D)
+            and not _kd_patch("kdPlay4", {"updatedAt": 5}, D)
+            and not _kd_patch("kdPlay4", {"updatedAt": "x" * 31}, D))
+def test_kringdog_action_bounded():
+    def put(a):
+        return _allowed(req(PATCH, "kringdog-tables/kdPlay4/actions/pD", token=D, data=body(dict(a, expiresAt=kd_ttl()))))
+    return (put({"id": "a5", "action": {"type": "play", "card": 7}})
+            and not put({"id": "a5", "action": {f"k{i}": i for i in range(9)}})
+            and not put({"id": "a5", "action": {"type": "t" * 33}})
+            and not put({"id": "i" * 65, "action": {"type": "play"}}))
+def test_kringdog_closed_schema_and_transitions():
+    cpu_with_key = kd_seats()
+    cpu_with_key[1] = {"kind": "computer", "personKey": "pM"}
+    return (not _kd_create("kdS1", kd_table(extra=1))
+            and not _kd_create("kdS2", kd_table(heartbeat=[1]))
+            and not _kd_create("kdS3", kd_table(createdAt="x" * 31))
+            and not _kd_create("kdS4", kd_table(seats=cpu_with_key))
+            and not _kd_patch("kdPlay4", {"replaced": [5]}, A)
+            and not _kd_patch("kdPlay4", {"replaced": ["1"]}, A)
+            and not _kd_patch("kdPlay4", {"status": "won"}, A)
+            and not _kd_patch("kdPlay4", {"extra": 1}, A)
+            and not _kd_patch("kdFin", {"status": "playing"}, E)
+            and not _kd_patch("kdFin", {"status": "playing"}, A)
+            and not _kd_patch("kdPlay4", {"state": {"round": 9}}, B)
+            # a t2 user whose personKey is a guest of the t1 table: denied by the tenant clause alone
+            and not _kd_patch("kdT2", {"heartbeat": {"pG2": 1}}, G2T, ["heartbeat.pG2"])
+            and not _allowed(req(GET, "kringdog-tables/kdT2", token=G2T)))
 kringdog_tests = [v for k, v in list(globals().items()) if k.startswith("test_kringdog_") and callable(v)]
 for fn in kringdog_tests:
     ok = bool(fn())
