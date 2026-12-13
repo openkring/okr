@@ -142,6 +142,26 @@ describe('kringdog engine', () => {
     expect(isLegal(s, { type: 'discard', seat: s.turn })).toBe(false);
   });
 
+  it('team 1 wins when seats 1 and 3 have all eight marbles home', () => {
+    const ms = board({
+      '1.0': { pos: ring(16) }, '1.1': { pos: home(1) }, '1.2': { pos: home(2) }, '1.3': { pos: home(3) },
+      '3.0': { pos: home(0) }, '3.1': { pos: home(1) }, '3.2': { pos: home(2) }, '3.3': { pos: home(3) },
+    });
+    const ace = card('A');
+    let s = playState([[card('3')], [ace, card('2')], [card('3')], [card('3')]], ms, 1);
+    s = apply(s, { type: 'play', seat: 1, cardId: ace.id, as: 'A', move: { kind: 'step', marble: { seat: 1, n: 0 }, steps: 1, intoHome: true } });
+    expect(s.phase).toBe('over');
+    expect(s.winner).toBe(1);
+  });
+
+  it('a play naming an unknown rank is illegal', () => {
+    const ace = card('A');
+    const s = playState([[card('3')], [ace], [card('3')], [card('3')]], board(), 1);
+    const move = { kind: 'out', marble: { seat: 1, n: 0 } } as const;
+    expect(isLegal(s, { type: 'play', seat: 1, cardId: ace.id, as: 'Z' as Rank, move })).toBe(false);
+    expect(isLegal(s, { type: 'play', seat: 1, cardId: ace.id, as: 'A', move })).toBe(true);
+  });
+
   it('the Joker played as Ace brings a marble out', () => {
     const joker = card('JOKER');
     const s = playState([[card('2')], [joker], [card('3')], [card('5')]]);

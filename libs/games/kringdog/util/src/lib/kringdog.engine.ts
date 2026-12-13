@@ -32,7 +32,7 @@ export type KringDogAction =
 export interface LegalPlay {
   cardId: number;
   as: Rank;
-  moves: Move[];
+  moves: readonly Move[];
 }
 
 const SEATS: Seat[] = [0, 1, 2, 3];
@@ -73,7 +73,7 @@ function movesFor(rank: Exclude<Rank, 'JOKER'>, seat: Seat, marbles: Marble[]): 
 export function legalPlays(s: KringDogState, seat: Seat): LegalPlay[] {
   if (s.phase !== 'play' || s.turn !== seat) return [];
   const byRank = new Map<Exclude<Rank, 'JOKER'>, Move[]>();
-  const cached = (rank: Exclude<Rank, 'JOKER'>): Move[] => {
+  const cached = (rank: Exclude<Rank, 'JOKER'>): readonly Move[] => {
     if (!byRank.has(rank)) byRank.set(rank, movesFor(rank, seat, s.marbles));
     return byRank.get(rank)!;
   };
@@ -111,10 +111,11 @@ function isLegalSplit(seat: Seat, marbles: Marble[], move: Move): boolean {
 
 function isLegalPlay(s: KringDogState, a: Extract<KringDogAction, { type: 'play' }>): boolean {
   const card = s.hands[a.seat].find(c => c.id === a.cardId);
-  if (!card || a.as === 'JOKER') return false;
-  if (card.rank !== 'JOKER' && card.rank !== a.as) return false;
-  if (a.as === '7') return isLegalSplit(a.seat, s.marbles, a.move);
-  return movesForCard(a.as, a.seat, s.marbles).some(m => deepEqual(m, a.move));
+  const as = a.as as Exclude<Rank, 'JOKER'>;
+  if (!card || !PLAIN_RANKS.includes(as)) return false;
+  if (card.rank !== 'JOKER' && card.rank !== as) return false;
+  if (as === '7') return isLegalSplit(a.seat, s.marbles, a.move);
+  return movesForCard(as, a.seat, s.marbles).some(m => deepEqual(m, a.move));
 }
 
 export function isLegal(s: KringDogState, a: KringDogAction): boolean {
