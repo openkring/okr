@@ -1277,10 +1277,49 @@ service cloud.firestore {
         && (caleventCourseKey(request.resource.data) == ''
             || courseEventWriteOk(caleventCourseKey(request.resource.data)));
     }
+    // Spec 1.226: who may change the organisers (responsiblePersons) of an existing event. They decide who
+    // the organiser message (notifyCaleventOrganiser) and the organiser reminder reach, so a plain member must
+    // not make themselves or anybody else organiser of somebody else's event. Allowed: eventAdmin, privileged,
+    // a stored organiser (hands the duty on), a course editor of the stored course, an admin of a group that
+    // owns one of the event's first three calendars — the server side of mayChangeCalevent (the page-group
+    // branch has no server equivalent). Create stays open: every create path names the creator (or a chosen
+    // person) as organiser. Absent on legacy docs = [], so a whole-model write that adds [] is no change.
+    // Rules cannot loop over a list of maps: the stored organisers are unrolled over the first 10.
+    function caleventOrganiserChange() {
+      return request.resource.data.get('responsiblePersons', []) != resource.data.get('responsiblePersons', []);
+    }
+    function caleventOrganiserUpdateOk() {
+      return !caleventOrganiserChange() || hasRole('eventAdmin') || isPrivileged()
+        || caleventOrganiserUpdateOkFor(resource.data, callerPersonKey());
+    }
+    function caleventOrganiserUpdateOkFor(ev, pk) {
+      return pk != '' && (isStoredOrganiser(ev.get('responsiblePersons', []), pk)
+        || (caleventCourseKey(ev) != '' && courseEventWriteOk(caleventCourseKey(ev)))
+        || isCalendarGroupAdminAt(ev.get('calendars', []), 0, pk)
+        || isCalendarGroupAdminAt(ev.get('calendars', []), 1, pk)
+        || isCalendarGroupAdminAt(ev.get('calendars', []), 2, pk));
+    }
+    function isStoredOrganiser(r, pk) {
+      return (r.size() > 0 && r[0].get('key', '') == pk) || (r.size() > 1 && r[1].get('key', '') == pk)
+        || (r.size() > 2 && r[2].get('key', '') == pk) || (r.size() > 3 && r[3].get('key', '') == pk)
+        || (r.size() > 4 && r[4].get('key', '') == pk) || (r.size() > 5 && r[5].get('key', '') == pk)
+        || (r.size() > 6 && r[6].get('key', '') == pk) || (r.size() > 7 && r[7].get('key', '') == pk)
+        || (r.size() > 8 && r[8].get('key', '') == pk) || (r.size() > 9 && r[9].get('key', '') == pk);
+    }
+    // calendars/{k}.owner = 'group.<groupKey>' → that group's adminKeys mirror, in the caller's tenant
+    function isCalendarGroupAdminAt(cals, i, pk) {
+      return cals.size() > i && isDocKey(cals[i])
+        && exists(/databases/$(database)/documents/calendars/$(cals[i]))
+        && isCalendarOwnerGroupAdmin(get(/databases/$(database)/documents/calendars/$(cals[i])).data.get('owner', ''), pk);
+    }
+    function isCalendarOwnerGroupAdmin(owner, pk) {
+      return owner is string && owner.matches('group[.][^/.]+')
+        && isAdminOfGroupAt(/databases/$(database)/documents/groups/$(owner.split('[.]')[1]), pk);
+    }
     match /calevents/{id} {
       allow read: if tenantRead();
       allow create: if tenantCreate() && caleventCourseCreateOk();
-      allow update: if tenantCreateOrDetach() && caleventCourseUpdateOk();
+      allow update: if tenantCreateOrDetach() && caleventCourseUpdateOk() && caleventOrganiserUpdateOk();
       allow delete: if tenantDelete() && storedCourseEventWriteOk();
     }
     // Comments on a marketplace listing (parentKey 'listing.<okey>', ruling F15) have their own branch: the

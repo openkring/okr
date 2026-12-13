@@ -53,6 +53,7 @@
     "rules:marketplace": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/marketplace-rules-matrix.mjs'",
     "rules:vault": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/vault-rules-matrix.mjs'",
     "rules:newsletter": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/newsletter-rules-matrix.mjs'",
+    "rules:calevent": "firebase emulators:exec --only firestore --project demo-okr-rules 'node scripts/calevent-rules-matrix.mjs'",
     "file-sync:install": "node scripts/file-sync-install.mjs"
   },
   "private": true,

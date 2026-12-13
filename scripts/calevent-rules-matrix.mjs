@@ -1,0 +1,117 @@
+// scripts/calevent-rules-matrix.mjs — who may change the organisers of a calevent (spec 1.226,
+// planning/specs/2026-12-13-calevent-organiser-design.md).
+//
+//   pnpm rules:calevent      # starts a throwaway Firestore emulator with firestore.rules and runs this
+//
+// Runs ONLY against an emulator (FIRESTORE_EMULATOR_HOST, set by `firebase emulators:exec`); it refuses
+// otherwise. Seeds with the emulator's owner token (bypasses rules), then sends every client request over
+// REST as the actor with an unsigned emulator ID token; each case runs on a freshly reseeded database.
+// 200 (or 404 = allowed, nothing there) = allowed, 403 = denied. Control cases (suffix c) go the other way
+// and prove a denial is the rule under test, not a broken fixture. Exits 1 on any mismatch.
+const EMU = process.env.FIRESTORE_EMULATOR_HOST;
+if (!EMU) {
+  console.error('calevent-rules-matrix: FIRESTORE_EMULATOR_HOST is not set — run it via `pnpm rules:calevent`.');
+  process.exit(2);
+}
+const HOST = `http://${EMU}`;
+const P = process.env.GCLOUD_PROJECT || 'demo-okr-rules';
+const DOCS = `projects/${P}/databases/(default)/documents`;
+const BASE = `${HOST}/v1/${DOCS}`;
+
+// ---- value encoding ------------------------------------------------------------------------
+function enc(v) {
+  if (v === null) return { nullValue: null };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(enc) } };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
+}
+const fields = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)]));
+
+function token(uid) {
+  const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  return `${b({ alg: 'none', typ: 'JWT' })}.${b({
+    iss: `https://securetoken.google.com/${P}`, aud: P, sub: uid, user_id: uid, iat: now, exp: now + 3600, auth_time: now,
+    firebase: { sign_in_provider: 'password', identities: {} },
+  })}.`;
+}
+const auth = (uid) => ({ Authorization: `Bearer ${uid === 'owner' ? 'owner' : token(uid)}` });
+
+async function req(uid, method, path, body, query = '') {
+  const r = await fetch(`${BASE}/${path}${query}`, {
+    method, headers: { 'Content-Type': 'application/json', ...auth(uid) }, body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: r.status, text: await r.text() };
+}
+// full overwrite
+const set = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) });
+const create = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) }, '?currentDocument.exists=false');
+// merge of the given fields only (what FirestoreService.updateModel / updateDoc send)
+const merge = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) },
+  '?' + Object.keys(data).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&') + '&currentDocument.exists=true');
+const get = (uid, path) => req(uid, 'GET', path);
+
+// ---- seed ----------------------------------------------------------------------------------
+const T = ['scs'];
+const K = ['kring'];
+const user = (pk, roles = { registered: true }, tenants = T) => ({ tenants, roles, personKey: pk });
+const av = (key) => ({ key, name1: key, name2: '', modelType: 'person', type: '', subType: '', label: '' });
+const ev = (o) => ({ name: 'Dienst', tenants: T, calendars: ['cal1'], responsiblePersons: [av('pO')], attendees: [], courseKey: '', isArchived: false, state: 'definitive', ...o });
+const SEED = {
+  'users/uEA': user('pEA', { registered: true, eventAdmin: true }),
+  'users/uPriv': user('pPr', { registered: true, privileged: true }),
+  'users/uOrg': user('pO'),
+  'users/uGA': user('pGA'),
+  'users/uMember': user('pM'),
+  'users/uKringGA': user('pGA2', { registered: true }, K),
+  'groups/g1': { name: 'Ruderer', adminKeys: ['pGA'], memberKeys: [], tenants: T, isArchived: false },
+  'groups/gK': { name: 'Fremd', adminKeys: ['pGA2'], memberKeys: [], tenants: K, isArchived: false },
+  'calendars/cal1': { name: 'cal1', owner: 'group.g1', tenants: T },
+  'calendars/cal2': { name: 'cal2', owner: 'org.scs', tenants: T },
+  'calevents/e1': ev({}),
+  // a legacy event: no responsiblePersons at all
+  'calevents/eLegacy': (() => { const e = ev({ calendars: ['cal2'] }); delete e.responsiblePersons; return e; })(),
+  // a group calendar listed second
+  'calevents/e2': ev({ calendars: ['cal2', 'cal1'] }),
+};
+async function reseed() {
+  const r = await fetch(`${HOST}/emulator/v1/projects/${P}/databases/(default)/documents`, { method: 'DELETE' });
+  if (!r.ok) throw new Error('reset failed ' + r.status);
+  for (const [p, d] of Object.entries(SEED)) {
+    const x = await set('owner', p, d);
+    if (x.status !== 200) throw new Error(`seed ${p}: ${x.status} ${x.text}`);
+  }
+}
+const S = (p) => SEED[p];
+const withOrg = (p, keys) => ({ ...S(p), responsiblePersons: keys.map(av) });
+
+// ---- cases: [row, label, expected 'allow'|'deny', fn] --------------------------------------
+const C = [
+  ['O1', 'plain member makes themselves organiser', 'deny', () => set('uMember', 'calevents/e1', withOrg('calevents/e1', ['pM']))],
+  ['O1c', 'plain member changes the name only (whole-model write)', 'allow', () => set('uMember', 'calevents/e1', { ...S('calevents/e1'), name: 'Neu' })],
+  ['O2', 'plain member adds a victim via merge', 'deny', () => merge('uMember', 'calevents/e1', { responsiblePersons: [av('pO'), av('pV')] })],
+  ['O3', 'eventAdmin changes the organiser', 'allow', () => set('uEA', 'calevents/e1', withOrg('calevents/e1', ['pX']))],
+  ['O4', 'privileged changes the organiser', 'allow', () => merge('uPriv', 'calevents/e1', { responsiblePersons: [av('pX')] })],
+  ['O5', 'stored organiser hands the duty on', 'allow', () => merge('uOrg', 'calevents/e1', { responsiblePersons: [av('pX')] })],
+  ['O6', 'admin of the calendar owner group', 'allow', () => merge('uGA', 'calevents/e1', { responsiblePersons: [av('pX')] })],
+  ['O6b', 'group admin, group calendar listed second', 'allow', () => merge('uGA', 'calevents/e2', { responsiblePersons: [av('pX')] })],
+  ['O7', 'group admin on an event whose calendar the group does not own', 'deny', () => merge('uGA', 'calevents/eLegacy', { responsiblePersons: [av('pGA')] })],
+  ['O8', 'legacy event: whole-model write adds responsiblePersons []', 'allow', () => set('uMember', 'calevents/eLegacy', { ...S('calevents/eLegacy'), responsiblePersons: [], name: 'Neu' })],
+  ['O8b', 'legacy event: member adds themselves', 'deny', () => set('uMember', 'calevents/eLegacy', { ...S('calevents/eLegacy'), responsiblePersons: [av('pM')] })],
+  ['O9', 'plain member changes the reminder days only', 'allow', () => merge('uMember', 'calevents/e1', { organiserReminderDays: 3, organiserReminderDate: '20261210' })],
+  ['O10', 'plain member creates an event naming themselves', 'allow', () => create('uMember', 'calevents/eNew', ev({ responsiblePersons: [av('pM')] }))],
+];
+
+let fail = 0;
+for (const [row, label, want, fn] of C) {
+  await reseed();
+  const r = await fn();
+  const got = r.status === 200 || r.status === 404 ? 'allow' : r.status === 403 ? 'deny' : `HTTP ${r.status}`;
+  const ok = got === want;
+  if (!ok) fail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${row.padEnd(5)} ${want.padEnd(5)} got ${got.padEnd(5)}  ${label}${ok ? '' : '\n      ' + (r.text || '').slice(0, 300).replace(/\s+/g, ' ')}`);
+}
+console.log(`\nmatrix: ${C.length - fail}/${C.length} passed\n`);
+process.exit(fail ? 1 : 0);
