@@ -10,7 +10,8 @@ export type Move =
 
 const isRef = (m: Marble, r: MarbleRef): boolean => m.seat === r.seat && m.n === r.n;
 const ref = (m: Marble): MarbleRef => ({ seat: m.seat, n: m.n });
-const samePos = (a: Pos, b: Pos): boolean => JSON.stringify(a) === JSON.stringify(b);
+const samePos = (a: Pos, b: Pos): boolean =>
+  a.at === b.at && (a.at === 'kennel' || a.i === (b as { i: number }).i);
 
 /** Seats whose marbles `seat` moves: itself, or its partner once all four own marbles are home. */
 export function movableSeat(seat: Seat, marbles: Marble[]): Seat {
@@ -91,7 +92,7 @@ const sendHome = (m: Marble): Marble => ({ ...m, pos: { at: 'kennel' }, blocking
 export function applyMove(marbles: Marble[], move: Move): Marble[] {
   switch (move.kind) {
     case 'split':
-      throw new Error('split: Task 4');
+      return move.parts.reduce(applyPart, marbles);
     case 'swap': {
       const a = marbles.find(m => isRef(m, move.marble))!;
       const b = marbles.find(m => isRef(m, move.other))!;
@@ -122,3 +123,110 @@ export function applyMove(marbles: Marble[], move: Move): Marble[] {
     }
   }
 }
+
+const posKey = (p: Pos): string => (p.at === 'kennel' ? 'k' : `${p.at[0]}${p.i}`);
+
+type SplitPart = Extract<Move, { kind: 'split' }>['parts'][number];
+const SEVEN = 7;
+
+/**
+ * One part of a 7: the marble moves `steps` forward; every other marble on a ring hole it passes or
+ * lands on goes to its kennel (own and partner's too). Home and kennel marbles are never touched.
+ */
+function applyPart(marbles: Marble[], part: SplitPart): Marble[] {
+  const mover = marbles.find(m => isRef(m, part.marble));
+  const p = mover && part.steps >= 1 ? path(mover, part.steps, marbles, part.intoHome) : null;
+  if (!mover || !p) throw new Error('illegal split part');
+  const landing = p[p.length - 1];
+  const kicked = new Set(p.filter(h => h.at === 'ring').map(h => (h as { i: number }).i));
+  return marbles.map(m => {
+    if (m === mover) return { ...m, pos: landing, blocking: false };
+    if (m.pos.at === 'ring' && kicked.has(m.pos.i)) return sendHome(m);
+    return m;
+  });
+}
+
+/**
+ * Next parts for the marbles of the seat that moves now (recomputed after every part, so the partner
+ * takes over once the last own marble is home). Each marble moves at most once per 7; one entry per
+ * distinct landing, like `stepMoves`.
+ */
+function candidateParts(seat: Seat, marbles: Marble[], remaining: number, used: MarbleRef[]): SplitPart[] {
+  const movable = movableSeat(seat, marbles);
+  const parts: SplitPart[] = [];
+  for (const m of marbles) {
+    if (m.seat !== movable || m.pos.at === 'kennel' || used.some(u => isRef(m, u))) continue;
+    for (let steps = 1; steps <= remaining; steps++) {
+      const seen: Pos[] = [];
+      for (const intoHome of [true, false]) {
+        const p = path(m, steps, marbles, intoHome);
+        if (!p) continue;
+        const landing = p[p.length - 1];
+        if (seen.some(s => samePos(s, landing))) continue;
+        seen.push(landing);
+        parts.push({ marble: ref(m), steps, intoHome });
+      }
+    }
+  }
+  return parts;
+}
+
+/**
+ * Depth-first over every way to use exactly `remaining` more steps. `visit` gets each complete split
+ * with its end marbles; returning true stops the search (and makes this return true).
+ */
+function searchSplits(
+  seat: Seat,
+  marbles: Marble[],
+  remaining: number,
+  chosen: SplitPart[],
+  visit: (parts: SplitPart[], end: Marble[]) => boolean
+): boolean {
+  if (remaining === 0) return visit(chosen, marbles);
+  const used = chosen.map(c => c.marble);
+  for (const part of candidateParts(seat, marbles, remaining, used)) {
+    const next = applyPart(marbles, part);
+    if (searchSplits(seat, next, remaining - part.steps, [...chosen, part], visit)) return true;
+  }
+  return false;
+}
+
+const sumSteps = (parts: SplitPart[]): number => parts.reduce((sum, p) => sum + p.steps, 0);
+
+/**
+ * Parts the UI may offer next for a 7, given the parts already chosen (sum < 7). `marbles` is the
+ * board before the split; `chosen` is applied here. A part is offered only if the rest of the 7 can
+ * still be used in full afterwards.
+ */
+export function sevenNextParts(seat: Seat, marbles: Marble[], chosen: SplitPart[]): SplitPart[] {
+  const current = chosen.reduce(applyPart, marbles);
+  const remaining = SEVEN - sumSteps(chosen);
+  if (remaining <= 0) return [];
+  return candidateParts(seat, current, remaining, chosen.map(c => c.marble)).filter(part =>
+    searchSplits(seat, applyPart(current, part), remaining - part.steps, [...chosen, part], () => true)
+  );
+}
+
+/**
+ * Every complete legal 7, deduplicated by the resulting marble positions (first one kept, in a stable
+ * order: marbles in board order, fewer steps first, into home before along the ring).
+ */
+export function sevenSplits(seat: Seat, marbles: Marble[]): Extract<Move, { kind: 'split' }>[] {
+  const splits: Extract<Move, { kind: 'split' }>[] = [];
+  const seen = new Set<string>();
+  searchSplits(seat, marbles, SEVEN, [], (parts, end) => {
+    const key = end.map(m => posKey(m.pos)).join('|');
+    if (!seen.has(key)) {
+      seen.add(key);
+      splits.push({ kind: 'split', parts });
+    }
+    return false;
+  });
+  return splits;
+}
+
+/** Some split of exactly 7 exists. */
+export function hasSevenMove(seat: Seat, marbles: Marble[]): boolean {
+  return searchSplits(seat, marbles, SEVEN, [], () => true);
+}
+
