@@ -209,6 +209,26 @@ describe('runPublish', () => {
   });
 });
 
+describe('runPublish archive banner', () => {
+  const HTML = [{ path: 'index.html', content: '<html lang="de"><head></head><body></body></html>' }];
+  const uploaded = (d: ReturnType<typeof deps>) => (d['uploadFiles'].mock.calls[0] as unknown as [string, { content: string }[]])[1];
+
+  it("an archived site's uploaded html carries the banner", async () => {
+    const d = deps();
+    d['renderSite'].mockReturnValue({ files: HTML, problems: [] });
+    await runPublish(d, { ...REQ, site: { ...SITE, isArchived: true } as WebsiteModel });
+    expect(uploaded(d)[0].content).toContain('data-okr-archived');
+    expect(uploaded(d)[0].content).toContain('noindex');
+  });
+
+  it("a live site's does not", async () => {
+    const d = deps();
+    d['renderSite'].mockReturnValue({ files: HTML, problems: [] });
+    await runPublish(d, REQ);
+    expect(uploaded(d)[0].content).not.toContain('data-okr-archived');
+  });
+});
+
 describe('loadSiteContent', () => {
   function fakeDb(data: Record<string, Record<string, unknown>>) {
     const reads: string[][] = [];

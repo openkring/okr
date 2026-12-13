@@ -11,6 +11,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
 import { PageCollection, WebsiteCollection, type PageModel, type WebsiteModel, type WebsiteNode } from '@okr/shared-models';
 import {
+  applyArchiveBanner,
   groupPagesInTree,
   locationKeysOf,
   publishedPageSections,
@@ -180,7 +181,8 @@ export async function runPublish(deps: PublishDeps, req: PublishRequest): Promis
       ...(folders ? { folders } : {}),
     });
     if (rendered.problems.length > 0) return await refuse(rendered.problems);
-    const files = rendered.files.length;
+    const outFiles = site.isArchived ? applyArchiveBanner(rendered.files) : rendered.files;
+    const files = outFiles.length;
 
     if (dryRun) {
       const durationMs = deps.now() - started;
@@ -193,7 +195,7 @@ export async function runPublish(deps: PublishDeps, req: PublishRequest): Promis
     if (!live) return await refuse([{ code: 'noBaseRelease' }], files);
 
     const version = await deps.cloneStaticAssets(site.hostingSite, live);
-    await deps.uploadFiles(version, rendered.files);
+    await deps.uploadFiles(version, outFiles);
     await deps.finalizeAndRelease(site.hostingSite, version, `publishWebsite ${siteId} (${pages} pages, ${files} files)`);
     stage = 'site';
     const finished = deps.now();
