@@ -739,6 +739,25 @@ export const AppStore = signalStore(
       reloadAddressDirectory(): void { store.addressDirectoryResource.reload(); },
 
       /**
+       * Reads ONE parent's address-directory doc from the server (cache only when offline) and patches it
+       * into the loaded directory. For a check that must not trust the load-once copy: that copy is empty
+       * when the startup load failed (getDataOnce swallows errors into []) and stale for any entry rebuilt
+       * since. Falls back to the loaded entry when the read gives nothing.
+       * @param parentKey 'person.<okey>' or 'org.<okey>'
+       */
+      async readDirectoryEntry(parentKey: string): Promise<AddressDirectoryModel | undefined> {
+        const tenantId = store.tenantId();
+        if (!parentKey || !tenantId) return undefined;
+        const entry = await store.firestoreService.readModelOnce<AddressDirectoryModel>(
+          AddressDirectoryCollection, getAddressDirectoryKey(tenantId, parentKey));
+        if (!entry) return store.addressDirectoryMap().get(parentKey);
+        store.addressDirectoryResource.value.update(list => [
+          ...(list ?? []).filter(d => d.parentKey !== parentKey), entry
+        ]);
+        return entry;
+      },
+
+      /**
        * Follows ONE parent's address-directory doc after the app wrote to its addresses.
        * The projection is rebuilt by the onAddressChange Cloud Function seconds AFTER the
        * address write (once per changed address), so a reloadAddressDirectory() issued right

@@ -391,11 +391,13 @@ export class UserAccountActions {
     const personKey = row.personKey ?? '';
     const person = await this.loadPerson(personKey);
     const login = (this.store.firebaseUsersResource.value() ?? []).find(f => f.uid === row.uid);
+    // from the server, not the load-once directory: that copy is empty after a failed startup load
+    const directory = await this.appStore.readDirectoryEntry(`${PersonModelName}.${personKey}`);
     const i = this.i18n;
     return accountCheckFindings({
       personKey,
       personTenants: person?.tenants ?? [],
-      favEmail: this.appStore.getDirectoryEntry(`${PersonModelName}.${personKey}`)?.favEmail || addedEmail,
+      favEmail: directory?.favEmail || addedEmail,
       user: row.user,
       login: login ? { uid: login.uid, email: login.email } : undefined,
       allRoles: getCategoryItemNames(this.appStore.getCategory('roles')),
