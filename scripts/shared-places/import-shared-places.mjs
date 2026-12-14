@@ -6,8 +6,8 @@
  *   Dry run by default: downloads the public sources (cached under ~/okr-runs/shared-places/cache/<date>/), reads
  *   Firestore, asks Wikidata / Commons for coats of arms, and writes a PLAN file (default
  *   ~/okr-runs/shared-places/<date>-plan.json, or --plan=<file>; never inside this repository) plus a report next
- *   to it. A dry run writes nothing to Firestore or Storage: the Firestore write methods are blocked for the whole
- *   run (installWriteGuard) and Storage is never opened.
+ *   to it. A dry run writes nothing to Firestore or Storage: the Firestore and Storage write methods are blocked for
+ *   the whole run (installWriteGuard); Storage is only listed (general/laender/).
  *   `--write --plan=<file>` applies exactly that plan (import.logic.mjs applyImportPlan): no download, no matching,
  *   no Wikidata. Every write is a merge or a conditional patch on a deterministic target, so re-applying the same plan
  *   after a partial failure is safe (see the IDEMPOTENCY note in import.logic.mjs).
@@ -24,6 +24,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import {
   BulkWriter, CollectionReference, DocumentReference, FieldPath, Firestore, Transaction, WriteBatch, getFirestore,
 } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -32,9 +33,9 @@ import { fileURLToPath } from 'node:url';
 
 import { buildSharedRows, unmatchedTowns, unresolvedLocalities } from './build.logic.mjs';
 import {
-  CREDITS_PATH, INDEX_FILE, LEVELS, LOCATIONS, AVATARS, PLAN_VERSION,
+  CREDITS_PATH, INDEX_FILE, LAENDER_DIR, LEVELS, LOCATIONS, AVATARS, PLAN_VERSION,
   alignFreshRows, applyImportPlan, avatarWrites, countReferences, finalUpdateRows, gemeindenLeft, indexEntries,
-  installWriteGuard, locationWrites, mergesWithTargets, parentLinks, parseArgs, planCounts, referenceSelects,
+  installWriteGuard, laenderMisses, locationWrites, pickPlaceAvatar, mergesWithTargets, parentLinks, parseArgs, planCounts, referenceSelects,
   sha256, storedRows,
 } from './import.logic.mjs';
 import { applyPlan, planAdoptions, planDiff } from './match.logic.mjs';
@@ -45,7 +46,7 @@ import {
 import { cacheDir, downloadAll, isoDate } from './sources.mjs';
 import { planYearlyUpdate } from './update.logic.mjs';
 import { fetchExtmetadata, fetchSvg, queryWikidata } from './wikidata.mjs';
-import { acceptLicence, creditsEntry, isSafeSvg, pickAvatar, svgUploadBytes, wikidataLookup, withWikidata } from './wikidata.logic.mjs';
+import { acceptLicence, creditsEntry, expandSvgEntities, isSafeSvg, svgUploadBytes, wikidataLookup, withWikidata } from './wikidata.logic.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -157,7 +158,7 @@ async function cachedSvg(title, failed) {
  * unusable file is dropped and the pick repeated, so the chain falls back to the next level.
  * @returns {{ picks: Map<string, { qid, file }>, svgs: Map<string, { svgPath, sha256 }>, meta: Map, rejected: object }}
  */
-async function resolvePictures(rows, results, only = undefined) {
+async function resolvePictures(rows, results, laenderFiles, only = undefined) {
   const files = new Set();
   for (const r of results) { if (r.coat) files.add(r.coat); if (r.flag) files.add(r.flag); }
   const meta = await extmetadata([...files]);
@@ -179,18 +180,20 @@ async function resolvePictures(rows, results, only = undefined) {
     picks = new Map();
     for (const r of rows) {
       if (only && !only.has(r.okey)) continue;
-      const p = pickAvatar(r, pictures, parents);
+      const p = pickPlaceAvatar(r, pictures, parents, laenderFiles);
       if (p) picks.set(r.okey, p);
     }
-    const need = [...new Set([...picks.values()].map((p) => p.file))].filter((f) => !svgs.has(f)).sort();
+    const need = [...new Set([...picks.values()].filter((p) => p.file).map((p) => p.file))].filter((f) => !svgs.has(f)).sort();
     if (!need.length) break;
     console.log(`  SVGs: ${need.length} to check (round ${round + 1})`);
     let i = 0;
     for (const f of need) {
       if (++i % 250 === 0) { console.log(`    ${i}/${need.length}`); writeJson(failedFile, failed); }
-      const text = await cachedSvg(f, failed);
-      if (text === null) { rejected.fetch++; continue; }
-      if (!isSafeSvg(text)) { unsafe.add(f); rejected.unsafe++; continue; }
+      const raw = await cachedSvg(f, failed);
+      if (raw === null) { rejected.fetch++; continue; }
+      // expand Illustrator entities, then the FULL check on the rewritten text, which is what gets uploaded
+      const text = expandSvgEntities(raw);
+      if (text === null || !isSafeSvg(text)) { unsafe.add(f); rejected.unsafe++; continue; }
       svgs.set(f, { svgPath: svgCachePath(f), sha256: sha256(svgUploadBytes(text)) });
     }
     writeJson(failedFile, failed);
@@ -199,17 +202,23 @@ async function resolvePictures(rows, results, only = undefined) {
 }
 
 /** Uploads, credits and avatar picks (by final okey) for `rows`. */
-async function avatarPlan(rows, results, okeyMap, existingAvatars, only = undefined) {
-  const { picks, svgs, meta, rejected } = await resolvePictures(rows, results, only);
+async function avatarPlan(rows, results, okeyMap, existingAvatars, laenderFiles, only = undefined) {
+  const { picks, svgs, meta, rejected } = await resolvePictures(rows, results, laenderFiles, only);
   const uploads = new Map();
   const credits = {};
   const perRow = [];
   const finalPicks = [];
   for (const r of rows) {
     const p = picks.get(r.okey);
-    if (!p || !svgs.has(p.file)) continue;
+    if (!p) continue;
     const okey = okeyMap.get(r.okey) ?? r.okey;
-    finalPicks.push({ okey, qid: p.qid });
+    if (!p.file) { // our own general/laender flag: no upload, no credit
+      finalPicks.push({ okey, storagePath: p.storagePath });
+      perRow.push({ okey, type: r.type, qid: '-', file: p.storagePath, licence: 'own file', author: '' });
+      continue;
+    }
+    if (!svgs.has(p.file)) continue;
+    finalPicks.push({ okey, qid: p.qid, storagePath: p.storagePath });
     const credit = creditsEntry(meta.get(p.file), p.file);
     credits[p.qid] = credit;
     if (!uploads.has(p.qid)) uploads.set(p.qid, { qid: p.qid, file: p.file, storagePath: `general/wikimedia/${p.qid}.svg`, ...svgs.get(p.file) });
@@ -224,6 +233,7 @@ async function avatarPlan(rows, results, okeyMap, existingAvatars, only = undefi
     perRow: perRow.sort((a, b) => a.okey.localeCompare(b.okey)),
     rejected,
     gemeinden: gemeindenLeft(existingAvatars, writes),
+    laenderMisses: laenderMisses(rows, laenderFiles),
   };
 }
 
@@ -248,6 +258,30 @@ async function readReferenceDocs(locations) {
     console.log(`  ${collection}: ${snap.size} docs`);
   }
   return out;
+}
+
+/** File names (without .svg) under general/laender/: a read-only listing. */
+async function readLaenderFiles() {
+  const [files] = await storageBucket().getFiles({ prefix: LAENDER_DIR });
+  return new Set(files.map((f) => f.name.slice(LAENDER_DIR.length)).filter((n) => n.endsWith('.svg')).map((n) => n.slice(0, -4)));
+}
+
+let bucketCache;
+let storageGuarded = false;
+/** The default bucket; in a dry run every Storage write method is blocked before it is handed out. */
+function storageBucket() {
+  if (!bucketCache) {
+    bucketCache = getStorage().bucket(BUCKET);
+    if (!args.write && !storageGuarded) {
+      const file = bucketCache.file('x');
+      installWriteGuard([
+        [Object.getPrototypeOf(file), ['save', 'delete', 'createWriteStream', 'setMetadata', 'copy', 'move', 'rename', 'makePublic', 'makePrivate', 'createResumableUpload']],
+        [Object.getPrototypeOf(bucketCache), ['upload', 'deleteFiles', 'setMetadata', 'makePublic', 'makePrivate', 'combine', 'delete']],
+      ]);
+      storageGuarded = true;
+    }
+  }
+  return bucketCache;
 }
 
 async function readLocationAvatars() {
@@ -288,7 +322,7 @@ async function buildImportPlan(sources, rows, results) {
     .filter((d) => d.tags || d.notes);
 
   console.log('Pictures …');
-  const av = await avatarPlan(rows, results, applied.okeyMap, avatarsNow);
+  const av = await avatarPlan(rows, results, applied.okeyMap, avatarsNow, await readLaenderFiles());
   return {
     version: PLAN_VERSION, kind: 'import', createdAt: new Date().toISOString(), projectId: PROJECT_ID, bucket: BUCKET,
     rowCount: rows.length,
@@ -303,7 +337,7 @@ async function buildImportPlan(sources, rows, results) {
     index: { file: INDEX_FILE, entries: indexEntries(rows, applied.okeyMap) },
     review: {
       avatarPerRow: av.perRow, handUploaded: av.handUploaded, rejectedPictures: av.rejected, gemeinden: av.gemeinden,
-      droppedTenantData, unmatchedTowns: unmatchedTowns(sources).length, unresolvedLocalities: unresolvedLocalities(sources),
+      laenderMisses: av.laenderMisses, droppedTenantData, unmatchedTowns: unmatchedTowns(sources).length, unresolvedLocalities: unresolvedLocalities(sources),
     },
   };
 }
@@ -320,7 +354,7 @@ async function buildUpdatePlan(sources, freshRows, results) {
   const avatarsNow = await readLocationAvatars();
   const created = new Set(changes.filter((c) => c.change === 'create').map((c) => c.row.okey));
   console.log('Pictures (created places) …');
-  const av = await avatarPlan(final, results, new Map(), avatarsNow, created);
+  const av = await avatarPlan(final, results, new Map(), avatarsNow, await readLaenderFiles(), created);
   return {
     version: PLAN_VERSION, kind: 'update', createdAt: new Date().toISOString(), projectId: PROJECT_ID, bucket: BUCKET,
     rowCount: final.length,
@@ -334,7 +368,7 @@ async function buildUpdatePlan(sources, freshRows, results) {
     avatars: av.avatars,
     credits: av.credits,
     index: { file: INDEX_FILE, entries: indexEntries(final) },
-    review: { avatarPerRow: av.perRow, handUploaded: av.handUploaded, rejectedPictures: av.rejected, gemeinden: av.gemeinden },
+    review: { avatarPerRow: av.perRow, handUploaded: av.handUploaded, rejectedPictures: av.rejected, gemeinden: av.gemeinden, laenderMisses: av.laenderMisses },
   };
 }
 
@@ -348,7 +382,7 @@ function report(plan) {
     L.push(`tenant places per action: ${JSON.stringify(c.perAction)}; skipped ${JSON.stringify(plan.adoption.skipped)}; confirmProposed ${plan.adoption.confirmProposed}`);
   }
   L.push(`proposals ${c.proposals}, unmatched ${c.unmatched}, parent links ${c.parentLinks}, merges ${c.merges} (${c.rewriteTargets} docs to rewrite)`);
-  L.push(`uploads ${c.uploads}, avatar docs ${c.avatars}, credits ${c.credits}; rejected pictures ${JSON.stringify(plan.review.rejectedPictures)}`);
+  L.push(`uploads ${c.uploads}, avatar docs ${c.avatars} (${c.avatarsLaender} general/laender), credits ${c.credits}; rejected pictures ${JSON.stringify(plan.review.rejectedPictures)}; countries without a laender file ${c.laenderMisses}`);
   L.push(`index: ${c.indexEntries} entries, ${c.indexBytes} bytes (limit 3 MB)`);
   L.push(`avatars still under general/gemeinden/ after the write: ${plan.review.gemeinden.length}`);
   const entries = plan.adoption?.entries ?? [];
@@ -368,6 +402,7 @@ function report(plan) {
     section('yearly changes', plan.changes, (x) => `${x.change} ${x.okey ?? x.row?.okey} ${x.name ?? x.parentKey ?? x.bfsNr ?? x.row?.name ?? ''}`);
   }
   section('updates of shared docs', plan.locationWrites.filter((w) => w.op === 'update'), (w) => `${w.okey}: ${w.changes.join(', ')}`);
+  section('countries without a general/laender/ file (Wikidata flag)', plan.review.laenderMisses ?? [], (m) => `${m.okey} ${m.iso} ${m.name}`);
   section('hand-uploaded avatars kept', plan.review.handUploaded, (h) => `${h.okey} ${h.storagePath}`);
   section('avatars still under general/gemeinden/', plan.review.gemeinden, (g) => `${g.id} ${g.storagePath}`);
   section('avatar source and licence per row', plan.review.avatarPerRow, (a) => `${a.okey} ${a.qid} «${a.file}» ${a.licence} — ${a.author}`);
@@ -406,8 +441,7 @@ async function dryRun() {
 // ---- write --------------------------------------------------------------------------------------------------------
 
 async function write() {
-  const { getStorage } = await import('firebase-admin/storage');
-  const bucket = getStorage().bucket(BUCKET);
+  const bucket = storageBucket();
   const plan = JSON.parse(readFileSync(planPath, 'utf8'));
   if (plan.projectId !== PROJECT_ID) fail(`plan is for ${plan.projectId}, not ${PROJECT_ID}`);
   const ageH = (Date.now() - Date.parse(plan.createdAt)) / 3600e3;

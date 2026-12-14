@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   acceptLicence,
   creditsEntry,
+  expandSvgEntities,
   isSafeSvg,
   parseWikidataResults,
   pickAvatar,
@@ -280,4 +281,54 @@ test('round 2: non-ASCII namespace prefixes and a quoted «>» do not hide eleme
     "<svg><a href=\"#x\"><animate x='>' attributeName=\"href\" to=\"https://evil.example/\"/></a></svg>",
   ];
   for (const s of bad) assert.equal(isSafeSvg(s), false, s);
+});
+
+// ---- standard doctypes and Illustrator entities -------------------------------------------------------------------
+
+const SVG11 = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">';
+const SVG10_HEAD = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN"    "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [';
+const subset = (decls) => `<?xml version="1.0"?>\n${SVG10_HEAD}\n${decls}\n]>\n<svg xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;"><rect/></svg>`;
+
+test('isSafeSvg accepts exactly the W3C SVG 1.0 / 1.1 doctypes without a subset', () => {
+  assert.equal(isSafeSvg(`<?xml version="1.0"?>\n${SVG11}\n<svg xmlns="http://www.w3.org/2000/svg"/>`), true);
+  assert.equal(isSafeSvg('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd"><svg/>'), true);
+  assert.equal(isSafeSvg('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.2//EN" "http://www.w3.org/x.dtd"><svg/>'), false);
+  assert.equal(isSafeSvg('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://evil.example/svg11.dtd"><svg/>'), false);
+  assert.equal(isSafeSvg('<!DOCTYPE svg SYSTEM "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg/>'), false);
+  assert.equal(isSafeSvg(subset('<!ENTITY ns_svg "http://www.w3.org/2000/svg">')), false); // a subset is never accepted as is
+});
+
+test('expandSvgEntities inlines Illustrator ns_ entities; the result passes isSafeSvg', () => {
+  const raw = subset('\t<!ENTITY ns_flows "http://ns.adobe.com/Flows/1.0/">\n\t<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n\t<!ENTITY ns_xlink "http://www.w3.org/1999/xlink">');
+  const out = expandSvgEntities(raw);
+  assert.equal(out, '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect/></svg>');
+  assert.equal(isSafeSvg(out), true);
+  assert.equal(svgUploadBytes(out).toString('utf8'), out);
+  const plain = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  assert.equal(expandSvgEntities(plain), plain);
+  assert.equal(expandSvgEntities(`${SVG11}<svg/>`), `${SVG11}<svg/>`);
+});
+
+test('expandSvgEntities refuses everything but literal entities; dangerous values fail after expansion', () => {
+  // an entity that smuggles markup in is refused (its literal may not hold «<»; spelled without one it is caught after expansion)
+  assert.equal(expandSvgEntities(subset('<!ENTITY ns_svg "<script>">')), null);
+  const sneaky = expandSvgEntities(`${SVG10_HEAD}<!ENTITY s "script">]><svg xmlns="http://www.w3.org/2000/svg"><&s;>alert(1)</&s;></svg>`);
+  assert.equal(isSafeSvg(sneaky), false);
+  const js = expandSvgEntities(`${SVG10_HEAD}<!ENTITY j "javascript:alert(1)">]><svg><a href="&j;"/></svg>`);
+  assert.equal(isSafeSvg(js), false);
+  for (const bad of [
+    '<!ENTITY % p "x">', // parameter entity
+    '<!ENTITY ns_svg SYSTEM "http://evil/x">', // external entity
+    '<!ENTITY a "b">\n<!ENTITY ns_svg "&a;">', // nested reference
+    '<!ENTITY ns_svg \'single\'>',
+    '<!ENTITY ns_svg "x">\n<!ELEMENT svg ANY>',
+    '<!-- comment -->',
+    '',
+    `<!ENTITY ns_svg "${'x'.repeat(201)}">`,
+    Array.from({ length: 51 }, (_, i) => `<!ENTITY e${i} "v">`).join('\n'),
+    '<!ENTITY ns_svg "a">\n<!ENTITY ns_svg "b">',
+  ]) assert.equal(expandSvgEntities(subset(bad)), null, bad);
+  assert.equal(expandSvgEntities('<!DOCTYPE svg [ ]><svg/>'), null); // a subset with no entities
+  assert.equal(expandSvgEntities('<!DOCTYPE svg SYSTEM "http://evil/x.dtd" [<!ENTITY a "b">]><svg/>'), null);
+  assert.equal(expandSvgEntities(`${SVG11}${SVG11}<svg/>`), null);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   BATCH_LIMIT, alignFreshRows, applyImportPlan, avatarWrites, batchByLevel, countReferences, expandHome, finalUpdateRows,
-  gemeindenLeft, indexEntries, installWriteGuard, locationWrites, mergeCredits, mergesWithTargets, parentLinks,
+  LAENDER_FILES, gemeindenLeft, indexEntries, installWriteGuard, laenderMisses, laenderPath, locationWrites, pickPlaceAvatar, mergeCredits, mergesWithTargets, parentLinks,
   parseArgs, planAlbumMove, rewritePatch, rewriteValue, serializeIndex, sha256, storedRows, validatePlan,
 } from './import.logic.mjs';
 import { applyPlan, planAdoptions, planDiff, referenceRewrites } from './match.logic.mjs';
@@ -380,4 +380,58 @@ test('update: an adopted world city keeps its okey; a renamed place gets new sea
   assert.deepEqual(diff.creates, []);
   assert.deepEqual(diff.updates.map((u) => [u.okey, u.changes]), [['bka-cph', ['name', 'index']]]);
   assert.deepEqual(locationWrites(diff, null).map((w) => w.op), ['update']);
+});
+
+// ---- country flags from general/laender (spec §8.2 table) ---------------------------------------------------------
+
+test('a country uses its general/laender flag; regions without a coat fall back to it; misses keep the Wikidata flag', () => {
+  const files = new Set(['schweiz', 'deutschland']);
+  const rows = [
+    row('ct-eu', 'continent', '', 'Europe'),
+    row('cc-ch', 'country', 'ct-eu', 'Switzerland', { properties: [p('iso3166_1', 'CH'), p('wikidata', 'Q39')] }),
+    row('cc-fo', 'country', 'ct-eu', 'Faroe Islands', { properties: [p('iso3166_1', 'FO'), p('wikidata', 'Q4628')] }),
+    row('rg-ch-zh', 'region', 'cc-ch', 'Zürich', { properties: [p('wikidata', 'Q11943')] }),
+    row('rg-ch-gl', 'region', 'cc-ch', 'Glarus', { properties: [p('wikidata', 'Q11922')] }),
+    row('ch-1632', 'city', 'rg-ch-gl', 'Glarus Süd', { properties: [p('wikidata', 'Q70052')] }),
+    row('rg-fo-1', 'region', 'cc-fo', 'Streymoy', {}),
+  ];
+  const pictures = new Map([
+    ['Q39', { flag: 'Flag of Switzerland.svg' }], ['Q4628', { flag: 'Flag of the Faroe Islands.svg' }],
+    ['Q11943', { coat: 'Wappen Zürich.svg' }], ['Q70052', {}],
+  ]);
+  const parents = new Map(rows.map((r) => [r.okey, r]));
+  const pick = (okey) => pickPlaceAvatar(parents.get(okey), pictures, parents, files);
+  assert.deepEqual(pick('cc-ch'), { storagePath: 'general/laender/schweiz.svg' });
+  assert.deepEqual(pick('rg-ch-zh'), { storagePath: 'general/wikimedia/Q11943.svg', qid: 'Q11943', file: 'Wappen Zürich.svg' });
+  assert.deepEqual(pick('rg-ch-gl'), { storagePath: 'general/laender/schweiz.svg' });
+  assert.deepEqual(pick('ch-1632'), { storagePath: 'general/laender/schweiz.svg' });
+  assert.deepEqual(pick('cc-fo'), { storagePath: 'general/wikimedia/Q4628.svg', qid: 'Q4628', file: 'Flag of the Faroe Islands.svg' });
+  assert.deepEqual(pick('rg-fo-1'), { storagePath: 'general/wikimedia/Q4628.svg', qid: 'Q4628', file: 'Flag of the Faroe Islands.svg' });
+  assert.equal(pick('ct-eu'), undefined);
+  assert.deepEqual(laenderMisses(rows, files), [{ okey: 'cc-fo', name: 'Faroe Islands', iso: 'FO' }]);
+  assert.equal(laenderPath(rows[1], new Set()), undefined); // the file must exist in Storage
+  // the avatar doc points to our own file: no upload, no Q-id
+  const { writes } = avatarWrites([{ okey: 'cc-ch', storagePath: 'general/laender/schweiz.svg' }], new Map());
+  assert.deepEqual(writes, [{ okey: 'cc-ch', storagePath: 'general/laender/schweiz.svg' }]);
+  // the map: ISO alpha-2 keys, one file per country
+  for (const [iso, name] of Object.entries(LAENDER_FILES)) assert.match(iso, /^[A-Z]{2}$/) && assert.match(name, /^[A-Za-z]+$/);
+  assert.equal(new Set(Object.values(LAENDER_FILES)).size, Object.keys(LAENDER_FILES).length);
+  assert.equal(LAENDER_FILES.GB, 'uk');
+  assert.equal(LAENDER_FILES.AT, 'oesterreich');
+});
+
+test('an Illustrator SVG is uploaded as its entity-expanded text', async () => {
+  const raw = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [\n<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n]>\n<svg xmlns="&ns_svg;"><rect/></svg>';
+  const expanded = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+  const plan = buildPlan();
+  plan.uploads = [{ qid: 'Q1', storagePath: 'general/wikimedia/Q1.svg', svgPath: '/a', sha256: sha256(svgUploadBytes(expanded)) }];
+  plan.avatars = [{ okey: 'cc-ch', storagePath: 'general/laender/schweiz.svg' }];
+  const db = new FakeDb(tenantDocs());
+  const io = fakeIo(db, { svgs: { '/a': raw } });
+  await applyImportPlan(plan, io);
+  assert.equal(io.uploaded[0].bytes.toString('utf8'), expanded);
+  assert.equal(db.docs.get('avatars/location.cc-ch').storagePath, 'general/laender/schweiz.svg');
+  const bad = structuredClone(plan);
+  bad.avatars = [{ okey: 'cc-ch', storagePath: 'tenant/x.png' }];
+  assert.throws(() => validatePlan(bad), /bad avatar path/);
 });

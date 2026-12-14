@@ -136,6 +136,50 @@ const decodeRefs = (s) => s.replace(/&#(?:x([0-9a-f]+)|(\d+));?/gi, (m, h, d) =>
   return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
 });
 
+/** Public identifiers of the W3C SVG 1.0 and 1.1 DTDs, with their w3.org system literal. */
+const SVG_PUBLIC_IDS = ['-//W3C//DTD SVG 1.0//EN', '-//W3C//DTD SVG 1.1//EN'];
+const DOCTYPE_EXTERNAL = `PUBLIC\\s+"(?:${SVG_PUBLIC_IDS.map((x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')})"\\s+"https?://www\\.w3\\.org/[^"<>\\[\\]]*"`;
+/** `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/…">` exactly: no internal subset. */
+const STANDARD_DOCTYPE = new RegExp(`<!DOCTYPE\\s+svg\\s+${DOCTYPE_EXTERNAL}\\s*>`, 'i');
+/** A doctype with an internal subset; the external id, when present, must be the W3C SVG one. */
+const SUBSET_DOCTYPE = new RegExp(`<!DOCTYPE\\s+svg(?:\\s+${DOCTYPE_EXTERNAL})?\\s*\\[([\\s\\S]*?)\\]\\s*>`, 'i');
+const ENTITY_DECL = /^\s*<!ENTITY\s+([A-Za-z_][A-Za-z0-9_.-]*)\s+"([^"]*)"\s*>/;
+export const MAX_ENTITIES = 50;
+export const MAX_ENTITY_LENGTH = 200;
+
+/**
+ * Inlines the internal-subset entities of an SVG (Illustrator's `<!ENTITY ns_svg "http://www.w3.org/2000/svg">`) and
+ * drops the doctype. Accepted only when the subset holds nothing but `<!ENTITY name "literal">` declarations (at most
+ * 50, literals of at most 200 characters without `& < " ' %`), so the expansion is a single literal substitution:
+ * no parameter, external or nested entity. A file without an internal subset is returned unchanged. Anything else
+ * returns null (reject). The result must still pass the full `isSafeSvg`, and that result is what gets uploaded.
+ */
+export function expandSvgEntities(text) {
+  if (typeof text !== 'string') return null;
+  const doctypes = text.match(/<!doctype/gi) ?? [];
+  if (!doctypes.length) return text;
+  if (doctypes.length > 1) return null;
+  const at = text.search(/<!doctype/i);
+  const rest = text.slice(at);
+  if (!/^<!doctype[^>[]*\[/i.test(rest)) return text; // no internal subset: isSafeSvg judges the doctype
+  const m = SUBSET_DOCTYPE.exec(rest);
+  if (!m || m.index !== 0) return null;
+  let subset = m[1];
+  const entities = new Map();
+  while (subset.trim()) {
+    const d = ENTITY_DECL.exec(subset);
+    if (!d) return null;
+    const [whole, name, literal] = d;
+    if (/[&<"'%]/.test(literal) || literal.length > MAX_ENTITY_LENGTH || entities.has(name)) return null;
+    entities.set(name, literal);
+    if (entities.size > MAX_ENTITIES) return null;
+    subset = subset.slice(whole.length);
+  }
+  if (!entities.size) return null;
+  const body = text.slice(0, at) + text.slice(at + m[0].length).replace(/^\s+/, ''); // the doctype and the whitespace after it
+  return body.replace(/&([A-Za-z_][A-Za-z0-9_.-]*);/g, (ref, name) => (entities.has(name) ? entities.get(name) : ref));
+}
+
 /**
  * Conservative deny-list; a rejected file falls back to the next level. Nothing is rewritten, so the upload step must
  * store exactly the text tested here: `svgUploadBytes(text)` (the tested string re-encoded as UTF-8), never the
@@ -145,7 +189,8 @@ export function isSafeSvg(text) {
   if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_SVG_BYTES) return false;
   if (text.includes('\0') || text.includes('\uFFFD')) return false; // UTF-16 / binary mangled by decoding
   if (!text.replace(/^\uFEFF/, '').startsWith('<')) return false;
-  const original = text;
+  // the W3C SVG 1.0 / 1.1 doctype (no internal subset) is harmless; every other doctype still meets the deny-list
+  const original = text.replace(STANDARD_DOCTYPE, '');
   // look at the decoded text as well, and at CDATA sections joined together
   const decoded = decodeRefs(original).replace(/\]\]>\s*<!\[CDATA\[/g, '');
   for (const s of [original, decoded]) {

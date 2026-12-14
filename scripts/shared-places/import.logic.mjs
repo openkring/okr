@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { withAddressPath, withIndexText } from './build.logic.mjs';
 import { REFERENCE_FIELDS, SYSTEM_TENANT, resolveExisting, sharedDoc } from './match.logic.mjs';
 import { applyYearlyChanges } from './update.logic.mjs';
-import { isSafeSvg, svgUploadBytes } from './wikidata.logic.mjs';
+import { expandSvgEntities, isSafeSvg, pickAvatar, svgUploadBytes } from './wikidata.logic.mjs';
 
 export const PLAN_VERSION = 1;
 export const LEVELS = ['continent', 'country', 'region', 'district', 'city', 'locality'];
@@ -30,6 +30,7 @@ export const INDEX_FILE = 'libs/geo/location/data-access/src/assets/places/place
 export const WIKIMEDIA_DIR = 'general/wikimedia/';
 export const CREDITS_PATH = `${WIKIMEDIA_DIR}credits.json`;
 export const GEMEINDEN_DIR = 'general/gemeinden/';
+export const LAENDER_DIR = 'general/laender/';
 export const AVATARS = 'avatars';
 export const LOCATIONS = 'locations';
 
@@ -336,21 +337,97 @@ export function serializeIndex(entries) {
   return text;
 }
 
+// ---- avatars (spec §8.2) ------------------------------------------------------------------------------------------
+
+/**
+ * ISO 3166-1 alpha-2 -> file name (without .svg) of the existing country flags in Storage `general/laender/`
+ * (listed read-only with the admin SDK on 2026-12-14: 205 files). Files without an ISO code (abchasien, nordcypern,
+ * suedossetien, uno, var) are left out; a country without a file takes its Wikidata flag.
+ */
+export const LAENDER_FILES = {
+  AD: 'andorra', AF: 'afghanistan', AG: 'antiguaBarbuda', AL: 'albanien', AM: 'armenien', AO: 'angola',
+  AR: 'argentinien', AT: 'oesterreich', AU: 'australien', AZ: 'aserbaidschan', BA: 'bosnienHerzegovina', BB: 'barbados',
+  BD: 'bangladesh', BE: 'belgien', BF: 'burkinafaso', BG: 'bulgarien', BH: 'bahrain', BI: 'burundi', BJ: 'benin',
+  BN: 'brunei', BO: 'bolivien', BR: 'brasilien', BS: 'bahamas', BT: 'bhutan', BW: 'botswana', BY: 'weissrussland',
+  BZ: 'belize', CA: 'kanada', CD: 'kongoDR', CF: 'zentralafrikanischerepublik', CG: 'kongoRepublik', CH: 'schweiz',
+  CI: 'elfenbeinkueste', CK: 'cookinseln', CL: 'chile', CM: 'kamerun', CN: 'china', CO: 'kolumbien', CR: 'costarica',
+  CU: 'kuba', CV: 'kapverde', CY: 'zypern', CZ: 'tschechien', DE: 'deutschland', DJ: 'dschibuti', DK: 'daenemark',
+  DM: 'dominica', DO: 'dominikanischeRepublik', DZ: 'algerien', EC: 'ecuador', EE: 'estland', EG: 'aegypten',
+  EH: 'westsahara', ER: 'eritrea', ES: 'spanien', ET: 'aethiopien', FI: 'finnland', FJ: 'fidji', FM: 'mikronesien',
+  FR: 'frankreich', GA: 'gabun', GB: 'uk', GD: 'grenada', GE: 'georgien', GH: 'ghana', GM: 'gambia', GN: 'guinea',
+  GQ: 'aerqutorialguinea', GR: 'griechenland', GT: 'guatemala', GW: 'guineaBissau', GY: 'guyana', HN: 'honduras',
+  HR: 'kroatien', HT: 'haiti', HU: 'ungarn', ID: 'indonesien', IE: 'irland', IL: 'israel', IN: 'indien', IQ: 'irak',
+  IR: 'iran', IS: 'island', IT: 'italien', JM: 'jamaika', JO: 'jordanien', JP: 'japan', KE: 'kenia', KG: 'kirgistan',
+  KH: 'kambodscha', KI: 'kiribati', KM: 'komoren', KN: 'stkittsNevis', KP: 'nordkorea', KR: 'suedkorea', KW: 'kuwait',
+  KZ: 'kasachstan', LA: 'laos', LB: 'libanon', LC: 'stlucia', LI: 'liechtenstein', LK: 'srilanka', LR: 'liberia',
+  LS: 'lesotho', LT: 'litauen', LU: 'luxemburg', LV: 'lettland', LY: 'libyen', MA: 'marokko', MC: 'monaco',
+  MD: 'moldau', ME: 'montenegro', MG: 'madagascar', MH: 'marshallinseln', MK: 'nordmazedonien', ML: 'mali',
+  MM: 'myanmar', MN: 'mongolei', MR: 'mauretanien', MT: 'malta', MU: 'mauritius', MV: 'malediven', MW: 'malawi',
+  MX: 'mexiko', MY: 'malaysia', MZ: 'mosambique', NA: 'namibia', NE: 'niger', NG: 'nigeria', NI: 'nicaragua',
+  NL: 'niederlande', NO: 'norwegen', NP: 'nepal', NR: 'nauru', NU: 'niue', NZ: 'neuseeland', OM: 'oman', PA: 'panama',
+  PE: 'peru', PG: 'papuaNeuguinea', PH: 'philippinien', PK: 'pakistan', PL: 'polen', PS: 'palaestina', PT: 'portugal',
+  PW: 'palau', PY: 'paraguay', QA: 'katar', RO: 'rumaenien', RS: 'serbien', RU: 'russland', RW: 'ruanda',
+  SA: 'saudiarabien', SB: 'salomonen', SC: 'seychellen', SD: 'sudan', SE: 'schweden', SG: 'singapur', SI: 'slowenien',
+  SK: 'slowakei', SL: 'sierraLeone', SM: 'sanmarino', SN: 'senegal', SO: 'somalia', SR: 'surinam', SS: 'suedsudan',
+  ST: 'saotomePrincipe', SV: 'elsalvador', SY: 'syrien', SZ: 'eswatini', TD: 'tschad', TG: 'togo', TH: 'thailand',
+  TJ: 'tadschikistan', TL: 'osttimor', TM: 'turkmenistan', TN: 'tunesien', TO: 'tonga', TR: 'tuerkei',
+  TT: 'trinidadTobago', TV: 'tuvalu', TW: 'taiwan', TZ: 'tansania', UA: 'ukraine', UG: 'uganda', US: 'usa',
+  UY: 'uruguay', UZ: 'usbekistan', VA: 'vatikan', VC: 'stvincentGrenadines', VE: 'venezuela', VN: 'vietnam',
+  VU: 'vanuatu', WS: 'samoa', XK: 'kosovo', YE: 'jemen', ZA: 'suedafrika', ZM: 'sambia', ZW: 'simbabwe',
+};
+
+/** The `general/laender/` path of a country row, when the file exists (`files`: the names in Storage, without .svg). */
+export function laenderPath(countryRow, files) {
+  const iso = countryRow?.properties?.find((p) => p.key === 'iso3166_1')?.value;
+  const name = iso ? LAENDER_FILES[String(iso).toUpperCase()] : undefined;
+  return name && files.has(name) ? `${LAENDER_DIR}${name}.svg` : undefined;
+}
+
+/**
+ * The picture of a place (spec §8.2, the table wins over pickAvatar for countries): a country uses its existing
+ * `general/laender/<land>.svg` (no upload, no credit); every other level walks pickAvatar's chain below the country,
+ * and when that finds nothing it takes the country's picture. A country without a laender file keeps the Wikidata
+ * flag. Returns `{ storagePath, qid?, file? }`; `qid`/`file` only for a Wikimedia picture.
+ */
+export function pickPlaceAvatar(row, pictures, parents, laenderFiles) {
+  if (!row || row.type === 'continent') return undefined;
+  const country = (r) => {
+    for (let cur = r, i = 0; cur && i < 10; cur = parents.get(cur.parentKey), i++) if (cur.type === 'country') return cur;
+    return undefined;
+  };
+  const wikimedia = (p) => (p ? { storagePath: `${WIKIMEDIA_DIR}${p.qid}.svg`, qid: p.qid, file: p.file } : undefined);
+  const countryPick = (c) => {
+    if (!c) return undefined;
+    const own = laenderPath(c, laenderFiles);
+    return own ? { storagePath: own } : wikimedia(pickAvatar(c, pictures, parents));
+  };
+  if (row.type === 'country') return countryPick(row);
+  const belowCountry = new Map([...parents].filter(([, r]) => r.type !== 'country' && r.type !== 'continent'));
+  return wikimedia(pickAvatar(row, pictures, belowCountry)) ?? countryPick(country(row));
+}
+
+/** Countries without a `general/laender/` file (listed by the dry run; they keep the Wikidata flag). */
+export function laenderMisses(rows, laenderFiles) {
+  return rows.filter((r) => r.type === 'country' && !laenderPath(r, laenderFiles))
+    .map((r) => ({ okey: r.okey, name: r.name, iso: r.properties?.find((p) => p.key === 'iso3166_1')?.value ?? '' }))
+    .sort((a, b) => a.okey.localeCompare(b.okey));
+}
+
 /**
  * Avatar docs to write: one per shared doc whose picked picture is not already its avatar. A hand-uploaded picture
  * (a storagePath outside `general/`) is never replaced.
- * @param {{ okey: string, qid: string }[]} picks  final okey and the Q-id that owns the picture
+ * @param {{ okey: string, qid?: string, storagePath?: string }[]} picks  final okey and the picture (a Q-id's Wikimedia file, or a storagePath)
  * @param {Map<string, { storagePath?: string }>} existingAvatars  avatar doc id -> data
  */
 export function avatarWrites(picks, existingAvatars) {
   const out = [];
   const skipped = [];
   for (const p of picks) {
-    const storagePath = `${WIKIMEDIA_DIR}${p.qid}.svg`;
+    const storagePath = p.storagePath ?? `${WIKIMEDIA_DIR}${p.qid}.svg`;
     const cur = existingAvatars.get(`location.${p.okey}`);
     if (cur?.storagePath && !cur.storagePath.startsWith('general/')) { skipped.push({ okey: p.okey, storagePath: cur.storagePath }); continue; }
     if (cur?.storagePath === storagePath && !cur.isArchived) continue;
-    out.push({ okey: p.okey, qid: p.qid, storagePath });
+    out.push({ okey: p.okey, ...(p.qid ? { qid: p.qid } : {}), storagePath });
   }
   return { writes: out.sort((a, b) => a.okey.localeCompare(b.okey)), skipped };
 }
@@ -386,6 +463,8 @@ export function planCounts(plan) {
     rewriteTargets: plan.merges.reduce((n, m) => n + m.references.reduce((k, r) => k + r.targets.length, 0), 0),
     uploads: plan.uploads.length,
     avatars: plan.avatars.length,
+    avatarsLaender: plan.avatars.filter((a) => a.storagePath.startsWith(LAENDER_DIR)).length,
+    laenderMisses: plan.review?.laenderMisses?.length ?? 0,
     credits: Object.keys(plan.credits).length,
     indexEntries: plan.index.entries.length,
     indexBytes: Buffer.byteLength(serializeIndex(plan.index.entries), 'utf8'),
@@ -453,6 +532,10 @@ export function validatePlan(plan) {
   }
   for (const w of plan.locationWrites) {
     if (JSON.stringify(w.data?.tenants) !== JSON.stringify([SYSTEM_TENANT])) throw new Error(`write ${w.okey} is not a shared doc`);
+  }
+  for (const a of plan.avatars) {
+    const ok = /^general\/wikimedia\/Q\d+\.svg$/.test(a.storagePath) || /^general\/laender\/[A-Za-z]+\.svg$/.test(a.storagePath);
+    if (!ok) throw new Error(`bad avatar path ${a.storagePath}`);
   }
   for (const u of plan.uploads) if (u.storagePath !== `${WIKIMEDIA_DIR}${u.qid}.svg` || !/^Q\d+$/.test(u.qid)) throw new Error(`bad upload ${u.storagePath}`);
 }
@@ -565,7 +648,8 @@ export async function applyImportPlan(plan, io) {
 
   // 6. SVGs: exactly the tested text, UTF-8, after re-checking hash and safety
   for (const u of plan.uploads) {
-    const text = await io.readSvg(u.svgPath);
+    const text = expandSvgEntities(await io.readSvg(u.svgPath)); // the same rewrite the dry run checked
+    if (text === null) throw new Error(`${u.svgPath}: entities not accepted`);
     const bytes = svgUploadBytes(text);
     if (sha256(bytes) !== u.sha256) throw new Error(`${u.svgPath}: content differs from the plan`);
     if (!isSafeSvg(text)) throw new Error(`${u.svgPath}: not a safe SVG`);
