@@ -120,7 +120,7 @@ test('world: name and 15 km adopt, further away or another name does not', () =>
   assert.deepEqual(matchTenantPlace(tenant('l', 'London, United Kingdom', { latitude: 51.52, longitude: -0.1 }), idx), { action: 'adopt', sharedOkey: 'gn-2643743' });
   assert.deepEqual(matchTenantPlace(tenant('l', 'Londres', { latitude: 51.52, longitude: -0.1 }), idx), { action: 'adopt', sharedOkey: 'gn-2643743' });
   // a London 40 km away is not that London; the nearest city within 15 km does not exist either
-  assert.deepEqual(matchTenantPlace(tenant('l', 'London', { latitude: 51.9, longitude: -0.1 }), idx), { action: 'leave' });
+  assert.deepEqual(matchTenantPlace(tenant('l', 'London', { latitude: 51.9, longitude: -0.1 }), idx), { action: 'leave', reason: 'no-match' });
 });
 
 test('a tenant place near a shared city, another name: parent-only to the nearest city', () => {
@@ -128,9 +128,14 @@ test('a tenant place near a shared city, another name: parent-only to the neares
   assert.deepEqual(m, { action: 'parent-only', parentKey: 'ch-261' });
 });
 
-test('archived, other types and places without id or point are left', () => {
+test('a bfsNr that is not digits never becomes a key', () => {
+  assert.equal(matchTenantPlace(tenant('x', 'Atlantis', { properties: [p('bfsNr', 'NaN')] }), idx).action, 'leave');
+  assert.equal(matchTenantPlace(tenant('x', 'Rapperswil', { properties: [p('bfsNr', 'abc')] }), idx).action, 'leave');
+});
+
+test('archived, addresses and places without id or point are left', () => {
   assert.equal(matchTenantPlace(tenant('x', 'Zürich', { isArchived: true, properties: [p('bfsNr', 261)] }), idx).action, 'leave');
-  assert.equal(matchTenantPlace(tenant('x', 'Zürich', { type: 'geomarker', properties: [p('bfsNr', 261)] }), idx).action, 'leave');
+  assert.deepEqual(matchTenantPlace(tenant('x', 'Zürich', { type: 'address', properties: [p('bfsNr', 261)] }), idx), { action: 'leave', reason: 'address' });
   assert.equal(matchTenantPlace(tenant('x', 'Atlantis'), idx).action, 'leave');
 });
 
@@ -301,4 +306,59 @@ test('resolveExisting: a locality is found by name under its resolved parent', (
   const map = resolveExisting(ROWS, written);
   assert.equal(map.get('ch-158'), 'bka-staefa');
   assert.equal(map.get('chl-158-uerikon'), 'chl-158-uerikon');
+});
+
+// ---- fix round 1: every tenant type ---------------------------------------------------------------------------------
+test('a mountain Belalp with bfsNr 6007 is parent-only to ch-6007', () => {
+  const m = matchTenantPlace(tenant('belalp', 'Belalp', { type: 'mountain', properties: [p('bfsNr', 6007)] }), idx);
+  assert.deepEqual(m, { action: 'parent-only', parentKey: 'ch-6007' });
+});
+
+test('a mountain hut 1 km from Stäfa links to the adopted Stäfa okey', () => {
+  const hut = tenant('hut', 'Hütte', { type: 'mountain', latitude: 47.249, longitude: 8.7229 });
+  const plan = planAdoptions([hut, BKA], ROWS, REFS);
+  assert.deepEqual(plan.find((e) => e.okey === 'hut'), { action: 'parent-only', okey: 'hut', parentKey: 'bka-staefa', tenants: ['bka'] });
+});
+
+test('a geomarker «Stäfa, Switzerland» with bfsNr 158 is a proposed adopt, or a proposed merge', () => {
+  const g = tenant('geo-staefa', 'Stäfa, Switzerland', { type: 'geomarker', properties: [p('bfsNr', 158)] });
+  assert.deepEqual(matchTenantPlace(g, idx), { action: 'adopt', sharedOkey: 'ch-158', proposed: true });
+  const alone = planAdoptions([g], ROWS, new Map());
+  assert.equal(alone[0].action, 'adopt');
+  assert.equal(alone[0].proposed, true);
+  const both = planAdoptions([BKA, g], ROWS, REFS);
+  const adopt = both.find((e) => e.action === 'adopt');
+  assert.equal(adopt.okey, 'bka-staefa');
+  assert.equal(adopt.proposed, undefined); // a confirmed match outranks a proposal
+  const merge = both.find((e) => e.action === 'merge');
+  assert.equal(merge.okey, 'geo-staefa');
+  assert.equal(merge.proposed, true);
+});
+
+test('every unmatched tenant doc is listed as leave with a reason; skipped docs are only counted', () => {
+  const docs = [tenant('atl', 'Atlantis', { type: 'geomarker' }), tenant('adr', 'Weg 1', { type: 'address' }),
+    tenant('old', 'Stäfa', { isArchived: true }), tenant('sh', 'Zürich', { tenants: ['system'] })];
+  const plan = planAdoptions(docs, ROWS, new Map());
+  assert.deepEqual(plan, [{ action: 'leave', okey: 'adr', reason: 'address' }, { action: 'leave', okey: 'atl', reason: 'no-match' }]);
+  assert.deepEqual(plan.skipped, { archived: 1, shared: 1 });
+});
+
+test('list rewrites carry dedupe; a late merge into a list that holds the new key gives one entry', () => {
+  const merge = planAdoptions([ELAB, BKA], ROWS, REFS).find((e) => e.action === 'merge');
+  for (const r of merge.references) assert.equal(r.dedupe === true, r.kind === 'string-list' || r.kind === 'avatar-list', r.field);
+  assert.ok(merge.references.filter((r) => r.dedupe).length >= 6);
+  // the rewrite as Task 14 applies it: replace the old key, then drop repeated keys
+  const apply = (list, r) => [...new Set(list.map((k) => (k === r.oldKey ? r.newKey : k)))];
+  const r = merge.references.find((x) => x.field === 'properties.compareKeys');
+  assert.deepEqual(apply(['elab-city-158', 'bka-staefa', 'x'], r), ['bka-staefa', 'x']);
+});
+
+test('diaryAlbums is a doc-id rewrite for location albums; locations.parentKey is covered; no aliases on the doc', () => {
+  const merge = planAdoptions([ELAB, BKA], ROWS, REFS).find((e) => e.action === 'merge');
+  const album = merge.references.find((r) => r.collection === 'diaryAlbums');
+  assert.equal(album.kind, 'doc-id');
+  assert.deepEqual(album.where, { 'ref.kind': 'location' });
+  assert.match(album.rule, /combine/);
+  assert.ok(merge.references.some((r) => r.collection === 'locations' && r.field === 'parentKey'));
+  assert.equal('aliases' in planAdoptions([BKA], ROWS, REFS).find((e) => e.action === 'adopt').doc, false);
 });

@@ -17,7 +17,7 @@ export const SYSTEM_TENANT = 'system';
  * @typedef {{ okey: string, name?: string, type?: string, tenants?: string[], properties?: ({ key: string, value: unknown }[]|Record<string, unknown>),
  *   parentKey?: string, latitude?: number, longitude?: number, isArchived?: boolean, tags?: string, notes?: string }} LocationDoc
  * @typedef {{ action: 'adopt'|'merge'|'parent-only'|'leave', sharedOkey?: string, parentKey?: string }} Match
- * @typedef {{ collection: string, field: string, kind: 'string'|'string-list'|'avatar-list', oldKey: string, newKey: string, tenants: string[], note?: string }} ReferenceRewrite
+ * @typedef {{ collection: string, field: string, kind: 'string'|'string-list'|'avatar-list'|'doc-id', dedupe?: boolean, where?: object, rule?: string, oldKey: string, newKey: string, tenants: string[], note?: string }} ReferenceRewrite
  * @typedef {{ action: 'adopt', rowOkey: string, okey: string, tenants: string[], refCount: number, doc: object }
  *   | { action: 'merge', rowOkey: string, okey: string, into: string, tenants: string[], refCount: number, references: ReferenceRewrite[] }
  *   | { action: 'parent-only', okey: string, parentKey: string, tenants: string[] }
@@ -30,7 +30,7 @@ export const SYSTEM_TENANT = 'system';
  * Where a location okey is stored in Firestore (grepped from libs/shared/models, 2026-12-14). `path` is relative to the
  * document; `[]` marks a list; `avatar-list` entries are AvatarInfo and only those with modelType 'location' count. A merge
  * rewrites every one of them from the duplicate's okey to the adopted okey, inside the duplicate's tenants only.
- * @type {{ collection: string, path: string, kind: 'string'|'string-list'|'avatar-list', note?: string }[]}
+ * @type {{ collection: string, path: string, kind: 'string'|'string-list'|'avatar-list'|'doc-id', where?: object, rule?: string, note?: string }[]}
  */
 export const REFERENCE_FIELDS = [
   { collection: 'diaries', path: 'locations', kind: 'avatar-list' },
@@ -49,16 +49,20 @@ export const REFERENCE_FIELDS = [
   { collection: 'docs', path: 'locationKey', kind: 'string' },
   { collection: 'prospects', path: 'locationKey', kind: 'string' },
   { collection: 'addresses', path: 'locationKey', kind: 'string' },
+  { collection: 'locations', path: 'parentKey', kind: 'string', note: 'tenant places below the merged doc' },
   {
-    collection: 'diaryAlbums', path: 'ref.key', kind: 'string', // not in the brief
-    note: 'only where kind is "location"; the album id (tenant__author__location__<key>) embeds the key: move the doc',
+    collection: 'diaryAlbums', path: 'ref.key', kind: 'doc-id', where: { 'ref.kind': 'location' }, // not in the brief
+    rule: 'the album id (tenant__author__location__<key>) embeds the key: move the doc to the new id; when that id already exists, combine the two albums',
+    note: 'only albums of kind "location"',
   },
 ];
 
-/** The rewrites a merge needs, as data. */
+/** The rewrites a merge needs, as data. List rewrites carry `dedupe: true`: a list that already holds the new key gets one entry. */
 export function referenceRewrites(oldKey, newKey, tenants) {
   return REFERENCE_FIELDS.map((f) => ({
-    collection: f.collection, field: f.path, kind: f.kind, oldKey, newKey, tenants: [...tenants], ...(f.note ? { note: f.note } : {}),
+    collection: f.collection, field: f.path, kind: f.kind, oldKey, newKey, tenants: [...tenants],
+    ...(f.kind === 'string-list' || f.kind === 'avatar-list' ? { dedupe: true } : {}),
+    ...(f.where ? { where: f.where } : {}), ...(f.rule ? { rule: f.rule } : {}), ...(f.note ? { note: f.note } : {}),
   }));
 }
 
@@ -125,7 +129,7 @@ function idKeys(doc) {
     if (!v) continue;
     const norm = /^\d+$/.test(v) && k !== 'ags' && k !== 'gkz' ? String(Number(v)) : v;
     out.push(`${k}:${norm}`);
-    if (k === 'bfsNr' && Number(norm) >= 7001 && Number(norm) <= 7011) out.push(`liNr:${norm}`);
+    if (k === 'bfsNr' && /^\d+$/.test(v) && Number(norm) >= 7001 && Number(norm) <= 7011) out.push(`liNr:${norm}`);
   }
   return out;
 }
@@ -157,7 +161,7 @@ export function buildRowIndex(rows) {
     } else {
       push(localitiesByParent, r.parentKey, r);
       const old = propOf(r, 'bfsNr');
-      if (old) push(localitiesByBfs, String(Number(old)), r);
+      if (/^\d+$/.test(old)) push(localitiesByBfs, String(Number(old)), r);
     }
   }
   return { byOkey, cityById, localitiesByParent, localitiesByBfs, byName, rowNames, cities };
@@ -165,7 +169,9 @@ export function buildRowIndex(rows) {
 
 // ---- 7.1 matching -----------------------------------------------------------------------------------------------------
 
-const LEAVE = { action: 'leave' };
+const leave = (reason) => ({ action: 'leave', reason });
+/** Types that may be the same place as a shared one (steps 1-2), but only as a proposal a human confirms. */
+const PROPOSED_TYPES = new Set(['geomarker', 'mountain']);
 
 /**
  * Which shared place a tenant location is (spec §7.1).
@@ -173,30 +179,34 @@ const LEAVE = { action: 'leave' };
  *    or without a usable id by name within 15 km.
  *  - `parent-only`: a tenant place that lies in a shared place (a register id points there, or it is the nearest city within
  *    15 km); `parentKey` is that row's okey. The doc keeps its tenants.
- *  - `leave`: not a `city`, archived, or nothing close.
+ *  - `leave` (with a `reason`): archived, an address, or nothing close. For `geomarker` and `mountain` an adopt is `proposed: true`.
  * @param {LocationDoc} loc
  * @param {ReturnType<typeof buildRowIndex>} idx
  * @returns {Match}
  */
 export function matchTenantPlace(loc, idx) {
-  if (loc.isArchived || loc.type !== 'city') return LEAVE;
+  if (loc.isArchived) return leave('archived');
+  if (loc.type === 'address') return leave('address');
+  const proposed = PROPOSED_TYPES.has(loc.type);
+  const canAdopt = loc.type === 'city' || proposed;
+  const adopt = (sharedOkey) => ({ action: 'adopt', sharedOkey, ...(proposed ? { proposed: true } : {}) });
   const names = candidateNames(loc.name);
   const nameHits = (row) => (idx.rowNames.get(row.okey) ?? new Set()).size > 0 && names.some((n) => idx.rowNames.get(row.okey).has(n));
 
   // 1. a register id plus the name
   const idRows = [];
   for (const k of idKeys(loc)) for (const r of idx.cityById.get(k) ?? []) if (!idRows.includes(r)) idRows.push(r);
-  for (const r of idRows) if (nameHits(r)) return { action: 'adopt', sharedOkey: r.okey };
+  if (canAdopt) for (const r of idRows) if (nameHits(r)) return adopt(r.okey);
   // a locality of the municipality the id points to, or of the former municipality (Fidaz in Flims)
   const localities = [];
   for (const r of idRows) localities.push(...(idx.localitiesByParent.get(r.okey) ?? []));
   const bfs = propOf(loc, 'bfsNr');
-  if (bfs) localities.push(...(idx.localitiesByBfs.get(String(Number(bfs))) ?? []));
+  if (/^\d+$/.test(bfs)) localities.push(...(idx.localitiesByBfs.get(String(Number(bfs))) ?? []));
   const loc1 = localities.filter(nameHits).sort((a, b) => a.okey.localeCompare(b.okey))[0];
-  if (loc1) return { action: 'adopt', sharedOkey: loc1.okey };
+  if (canAdopt && loc1) return adopt(loc1.okey);
 
   // 2. no id hit: the name within 15 km
-  if (hasPoint(loc)) {
+  if (canAdopt && hasPoint(loc)) {
     const near = new Map();
     for (const n of names) for (const r of idx.byName.get(n) ?? []) {
       if (!hasPoint(r)) continue;
@@ -204,7 +214,7 @@ export function matchTenantPlace(loc, idx) {
       if (d <= MATCH_RADIUS_KM) near.set(r.okey, { r, d });
     }
     const best = [...near.values()].sort((a, b) => a.d - b.d || a.r.okey.localeCompare(b.r.okey))[0];
-    if (best) return { action: 'adopt', sharedOkey: best.r.okey };
+    if (best) return adopt(best.r.okey);
   }
 
   // 3. the tenant place stays; link it to the shared place it lies in
@@ -217,7 +227,7 @@ export function matchTenantPlace(loc, idx) {
     }
     if (best) return { action: 'parent-only', parentKey: best.r.okey };
   }
-  return LEAVE;
+  return leave('no-match');
 }
 
 // ---- shared docs that exist already -----------------------------------------------------------------------------------
@@ -284,14 +294,18 @@ export function planAdoptions(tenantLocations, rows, refCounts, existingShared =
   const groups = new Map(); // row okey -> tenant docs
   const parents = [];
   const leaves = [];
+  const proposedOkeys = new Set(); // tenant docs that match only as a proposal (geomarker, mountain)
+  const skipped = { archived: 0, shared: 0 };
   for (const t of tenantLocations) {
-    if (t.isArchived || isShared(t)) continue;
+    if (t.isArchived) { skipped.archived++; continue; }
+    if (isShared(t)) { skipped.shared++; continue; }
     const m = matchTenantPlace(t, idx);
+    if (m.proposed) proposedOkeys.add(t.okey);
     if (m.action === 'adopt') {
       if (!groups.has(m.sharedOkey)) groups.set(m.sharedOkey, []);
       groups.get(m.sharedOkey).push(t);
     } else if (m.action === 'parent-only') parents.push({ t, parentRow: m.parentKey });
-    else if (t.type === 'city') leaves.push({ action: 'leave', okey: t.okey });
+    else leaves.push({ action: 'leave', okey: t.okey, reason: m.reason ?? 'no-match' });
   }
 
   const adopted = new Map(); // row okey -> final okey
@@ -299,7 +313,8 @@ export function planAdoptions(tenantLocations, rows, refCounts, existingShared =
   const entries = [];
   for (const [rowOkey, docs] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
     const E = existing.get(rowOkey);
-    const ordered = [...docs].sort((a, b) => refs(b.okey) - refs(a.okey) || Number(b.okey === rowOkey) - Number(a.okey === rowOkey) || a.okey.localeCompare(b.okey));
+    // a confirmed match outranks a proposal; among equals the most references win
+    const ordered = [...docs].sort((a, b) => Number(proposedOkeys.has(a.okey)) - Number(proposedOkeys.has(b.okey)) || refs(b.okey) - refs(a.okey) || Number(b.okey === rowOkey) - Number(a.okey === rowOkey) || a.okey.localeCompare(b.okey));
     // a tenant okey that is another row's okey cannot be adopted; the doc is left alone
     const ok = [];
     for (const d of ordered) {
@@ -324,11 +339,13 @@ export function planAdoptions(tenantLocations, rows, refCounts, existingShared =
       const r = byOkey.get(p.rowOkey);
       entries.push({
         action: 'adopt', rowOkey: p.rowOkey, okey: p.adopt.okey, tenants: [...(p.adopt.tenants ?? [])], refCount: refs(p.adopt.okey),
+        ...(proposedOkeys.has(p.adopt.okey) ? { proposed: true } : {}),
         doc: sharedDoc({ ...r, okey: p.adopt.okey, parentKey: final(r.parentKey) }),
       });
     } else {
       entries.push({
         action: 'merge', rowOkey: p.rowOkey, okey: p.merge.okey, into: p.into, tenants: [...(p.merge.tenants ?? [])], refCount: refs(p.merge.okey),
+        ...(proposedOkeys.has(p.merge.okey) ? { proposed: true } : {}),
         references: referenceRewrites(p.merge.okey, p.into, p.merge.tenants ?? []),
       });
     }
@@ -339,7 +356,10 @@ export function planAdoptions(tenantLocations, rows, refCounts, existingShared =
   }
   entries.push(...leaves);
   const rank = { adopt: 0, merge: 1, 'parent-only': 2, leave: 3 };
-  return entries.sort((a, b) => rank[a.action] - rank[b.action] || a.okey.localeCompare(b.okey));
+  entries.sort((a, b) => rank[a.action] - rank[b.action] || a.okey.localeCompare(b.okey));
+  // counts of the docs not looked at (archived, already shared); not listed one by one
+  Object.defineProperty(entries, 'skipped', { value: skipped, enumerable: false });
+  return entries;
 }
 
 /** The shared doc of a row: official values, `tenants ['system']`, no tags and no notes (spec §7.3). */
@@ -347,7 +367,7 @@ export function sharedDoc(row) {
   return {
     okey: row.okey, tenants: [SYSTEM_TENANT], isArchived: false, type: row.type, parentKey: row.parentKey, name: row.name,
     address: row.address ?? '', latitude: row.latitude, longitude: row.longitude, seaLevel: row.seaLevel,
-    index: row.index ?? '', aliases: row.aliases ?? [], properties: (row.properties ?? []).map((p) => ({ key: p.key, value: String(p.value) })),
+    index: row.index ?? '', properties: (row.properties ?? []).map((p) => ({ key: p.key, value: String(p.value) })),
     tags: '', notes: '',
   };
 }
