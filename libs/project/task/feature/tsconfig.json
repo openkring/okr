@@ -102,6 +102,9 @@
     },
     {
       "path": "../../../subject/application/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../subject/application/feature/tsconfig.lib.json"
     }
   ]
 }

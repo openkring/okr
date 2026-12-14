@@ -23,6 +23,8 @@
     "@okr/application-util": "*",
     "@okr/calendar-course-util": "*",
     "@okr/subject-address-util": "*",
-    "@okr/cms-menu-feature": "*"
+    "@okr/cms-menu-feature": "*",
+    "@okr/comment-feature": "*",
+    "@okr/subject-person-feature": "*"
   }
 }

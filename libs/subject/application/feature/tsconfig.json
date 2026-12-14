@@ -69,6 +69,12 @@
     },
     {
       "path": "../../address/util/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../comment/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../person/feature/tsconfig.lib.json"
     }
   ]
 }

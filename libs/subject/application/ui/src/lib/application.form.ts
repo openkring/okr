@@ -5,7 +5,7 @@ import { IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, 
 
 import { ChSsnMask } from '@okr/shared-config';
 import { SSN_LENGTH } from '@okr/shared-constants';
-import { APPLICATION_KIND_VALUES, ApplicationModel, BaseType } from '@okr/shared-models';
+import { APPLICATION_KIND_VALUES, APPLICATION_STATE_VALUES, ApplicationModel, AvatarInfo, BaseType } from '@okr/shared-models';
 import {
   Checkbox, CheckboxI18n, CountrySelect, CountrySelectI18n, DateInput, DateInputI18n, EmailInput, EmailInputI18n, ErrorNote,
   NumberInput, NumberInputI18n, PhoneInput, PhoneInputI18n, RadioGroup, RadioGroupI18n, StringSelect, StringSelectI18n,
@@ -14,10 +14,15 @@ import {
 import { AhvFormat, formatAhv, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, fill, getAge } from '@okr/shared-util-core';
 import {
-  APPLICATION_COURSE_PROPERTY, ApplicationI18n, applicationValidations, isMembershipApplication, needsGuardian, needsSsn, proposeMembershipCategory, setPropertyValue
+  APPLICATION_COURSE_PROPERTY, ApplicationI18n, applicationValidations, isMembershipApplication, needsGuardian, needsSsn, proposeMembershipCategory,
+  setPropertyValue, stateI18nSuffix
 } from '@okr/application-util';
 
-/** A membership application. The parent modal drives saving through the change-confirmation. */
+/**
+ * An application (Anmeldung). The parent modal drives saving through the change-confirmation.
+ * Once a person is recorded for it (`personKey`), the application is an alias of that person: the
+ * personal fields are frozen (the person holds them), only the process data (kind, state, answers) stays editable.
+ */
 @Component({
   selector: 'okr-application-form',
   standalone: true,
@@ -35,14 +40,17 @@ import {
             <ion-label>{{ i18n().submitted() }}: {{ formData().submittedAt | date:'dd.MM.yyyy HH:mm' }}</ion-label>
           </ion-item>
         }
-        @if (formData().reviewedAt) {
+        @if (responsibleName(); as responsibleName) {
           <ion-item lines="none">
-            <ion-label>{{ i18n().reviewed() }}: {{ formData().reviewedAt | date:'dd.MM.yyyy HH:mm' }}</ion-label>
+            <ion-label>{{ i18n().reviewer() }}: {{ responsibleName }}</ion-label>
           </ion-item>
         }
-        @if (formData().reviewer; as reviewer) {
+        @if (formData().personKey) {
           <ion-item lines="none">
-            <ion-label>{{ i18n().reviewer() }}: {{ reviewer.name1 }} {{ reviewer.name2 }}</ion-label>
+            <ion-label class="ion-text-wrap">
+              @if (personName()) { {{ personLinked() }}<br /> }
+              <ion-note>{{ i18n().person_frozen() }}</ion-note>
+            </ion-label>
           </ion-item>
         }
         @if (formData().closeReason) {
@@ -58,24 +66,24 @@ import {
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="firstNameI18n()" [value]="firstName()" (valueChange)="onFieldChange('firstName', $event)"
-                    [autofocus]="true" [readOnly]="isReadOnly()" />
+                    [autofocus]="true" [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="firstNameErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="lastNameI18n()" [value]="lastName()" (valueChange)="onFieldChange('lastName', $event)"
-                    [readOnly]="isReadOnly()" />
+                    [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="lastNameErrors()" />
                 </ion-col>
               </ion-row>
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-radio-group [i18n]="genderI18n()" [stringList]="genderValues" [labels]="genderLabels()"
-                    [selectedString]="gender()" (selectedStringChange)="onFieldChange('gender', $event)" [readOnly]="isReadOnly()" />
+                    [selectedString]="gender()" (selectedStringChange)="onFieldChange('gender', $event)" [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="genderErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <okr-date-input [i18n]="dateOfBirthI18n()" [storeDate]="dateOfBirth()" (storeDateChange)="onFieldChange('dateOfBirth', $event)"
-                    autocomplete="bday" [readOnly]="isReadOnly()" />
+                    autocomplete="bday" [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="dateOfBirthErrors()" />
                 </ion-col>
               </ion-row>
@@ -83,7 +91,7 @@ import {
                 <ion-row>
                   <ion-col size="12" size-md="6">
                     <okr-text-input [i18n]="ssnIdI18n()" [value]="ssnId()" (valueChange)="onFieldChange('ssnId', $event)"
-                      [maxLength]="ssnLength" [mask]="ssnMask" [readOnly]="isReadOnly()" />
+                      [maxLength]="ssnLength" [mask]="ssnMask" [readOnly]="isFrozen()" />
                     <okr-error-note [errors]="ssnIdErrors()" />
                   </ion-col>
                 </ion-row>
@@ -99,12 +107,12 @@ import {
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-email [i18n]="emailI18n()" [value]="email()" (valueChange)="onFieldChange('email', $event)"
-                    [readOnly]="isReadOnly()" />
+                    [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="emailErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <okr-phone [i18n]="phoneI18n()" [value]="phone()" (valueChange)="onFieldChange('phone', $event)"
-                    [readOnly]="isReadOnly()" />
+                    [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="phoneErrors()" />
                 </ion-col>
               </ion-row>
@@ -119,31 +127,31 @@ import {
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="streetNameI18n()" [value]="streetName()" (valueChange)="onFieldChange('streetName', $event)"
-                    [readOnly]="isReadOnly()" />
+                    [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="streetNameErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="streetNumberI18n()" [value]="streetNumber()" (valueChange)="onFieldChange('streetNumber', $event)"
-                    [readOnly]="isReadOnly()" />
+                    [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="streetNumberErrors()" />
                 </ion-col>
               </ion-row>
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="zipCodeI18n()" [value]="zipCode()" (valueChange)="onFieldChange('zipCode', $event)"
-                    [readOnly]="isReadOnly()" />
+                    [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="zipCodeErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="cityI18n()" [value]="city()" (valueChange)="onFieldChange('city', $event)"
-                    [readOnly]="isReadOnly()" />
+                    [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="cityErrors()" />
                 </ion-col>
               </ion-row>
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-country-select [i18n]="countryCodeI18n()" [value]="countryCode()" (valueChange)="onFieldChange('countryCode', $event)"
-                    [readOnly]="isReadOnly()" />
+                    [readOnly]="isFrozen()" />
                   <okr-error-note [errors]="countryCodeErrors()" />
                 </ion-col>
               </ion-row>
@@ -159,24 +167,24 @@ import {
                 <ion-row>
                   <ion-col size="12" size-md="6">
                     <okr-text-input [i18n]="parentFirstNameI18n()" [value]="parentFirstName()" (valueChange)="onFieldChange('parentFirstName', $event)"
-                      [readOnly]="isReadOnly()" />
+                      [readOnly]="isFrozen()" />
                     <okr-error-note [errors]="parentFirstNameErrors()" />
                   </ion-col>
                   <ion-col size="12" size-md="6">
                     <okr-text-input [i18n]="parentLastNameI18n()" [value]="parentLastName()" (valueChange)="onFieldChange('parentLastName', $event)"
-                      [readOnly]="isReadOnly()" />
+                      [readOnly]="isFrozen()" />
                     <okr-error-note [errors]="parentLastNameErrors()" />
                   </ion-col>
                 </ion-row>
                 <ion-row>
                   <ion-col size="12" size-md="6">
                     <okr-email [i18n]="parentEmailI18n()" [value]="parentEmail()" (valueChange)="onFieldChange('parentEmail', $event)"
-                      [readOnly]="isReadOnly()" />
+                      [readOnly]="isFrozen()" />
                     <okr-error-note [errors]="parentEmailErrors()" />
                   </ion-col>
                   <ion-col size="12" size-md="6">
                     <okr-phone [i18n]="parentPhoneI18n()" [value]="parentPhone()" (valueChange)="onFieldChange('parentPhone', $event)"
-                      [readOnly]="isReadOnly()" />
+                      [readOnly]="isFrozen()" />
                   </ion-col>
                 </ion-row>
               </ion-grid>
@@ -184,30 +192,37 @@ import {
           </ion-card>
         }
 
-        <!-- the kind of membership: a course registration has none -->
-        @if (isMembership()) {
+        <!-- the process: kind of membership (a course registration has none) and state -->
         <ion-card>
           <ion-card-header><ion-card-title>{{ i18n().section_application() }}</ion-card-title></ion-card-header>
           <ion-card-content class="ion-no-padding">
             <ion-grid>
+              @if (isMembership()) {
+                <ion-row>
+                  <ion-col size="12" size-md="6">
+                    <okr-string-select [i18n]="applicationAsI18n()" [stringList]="kindValues" [labels]="kindLabels()"
+                      [selectedString]="applicationAs()" (selectedStringChange)="onFieldChange('applicationAs', $event)" [readOnly]="isReadOnly()" />
+                    <okr-error-note [errors]="applicationAsErrors()" />
+                  </ion-col>
+                  @if (proposal(); as proposal) {
+                    <ion-col size="12" size-md="6">
+                      <ion-item lines="none">
+                        <ion-note>{{ proposal }}</ion-note>
+                      </ion-item>
+                    </ion-col>
+                  }
+                </ion-row>
+              }
               <ion-row>
                 <ion-col size="12" size-md="6">
-                  <okr-string-select [i18n]="applicationAsI18n()" [stringList]="kindValues" [labels]="kindLabels()"
-                    [selectedString]="applicationAs()" (selectedStringChange)="onFieldChange('applicationAs', $event)" [readOnly]="isReadOnly()" />
-                  <okr-error-note [errors]="applicationAsErrors()" />
+                  <okr-string-select [i18n]="stateI18n()" [stringList]="stateValues" [labels]="stateLabels()"
+                    [selectedString]="state()" (selectedStringChange)="onFieldChange('state', $event)" [readOnly]="isReadOnly()" />
+                  <okr-error-note [errors]="stateErrors()" />
                 </ion-col>
-                @if (proposal(); as proposal) {
-                  <ion-col size="12" size-md="6">
-                    <ion-item lines="none">
-                      <ion-note>{{ proposal }}</ion-note>
-                    </ion-item>
-                  </ion-col>
-                }
               </ion-row>
             </ion-grid>
           </ion-card-content>
         </ion-card>
-        }
 
         <!-- answers the form builder stored as typed properties (spec 1.125 §4.4): only the value may be corrected -->
         @if (propertyRows().length > 0) {
@@ -251,6 +266,10 @@ export class ApplicationForm {
   public readonly readOnly = input(false);
   /** name of the course a course registration is for; shown read-only instead of the course key */
   public readonly courseName = input('');
+  /** «Verantwortlich»: the assignee of the application's task (the store reads it); falls back to the legacy reviewer */
+  public readonly responsible = input<AvatarInfo | undefined>(undefined);
+  /** the name of the person recorded for this application, '' when none or unknown */
+  public readonly personName = input('');
   public readonly showForm = input(true);   // toggled by the parent to reset Vest state on cancel
 
   // outputs
@@ -270,9 +289,17 @@ export class ApplicationForm {
   protected readonly ssnMask = ChSsnMask;
   protected readonly genderValues = ['male', 'female'];
   protected readonly kindValues: string[] = APPLICATION_KIND_VALUES;
+  protected readonly stateValues: string[] = APPLICATION_STATE_VALUES;
 
   // state
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
+  /** the personal fields: frozen once a person is recorded for the application */
+  protected readonly isFrozen = computed(() => this.isReadOnly() || !!this.formData().personKey);
+  protected readonly responsibleName = computed(() => {
+    const r = this.responsible() ?? this.formData().reviewer;
+    return r ? [r.name1, r.name2].filter(Boolean).join(' ') : '';
+  });
+  protected readonly personLinked = computed(() => fill(this.i18n().person_linked(), { name: this.personName() }));
   // a youth application, or an applicant under 18 whatever the kind: the guardian's names are
   // required under 18 (needsGuardian), so the card must show whenever the suite asks for them
   protected readonly showGuardian = computed(() => this.formData().applicationAs === 'youth' || needsGuardian(this.formData()));
@@ -309,6 +336,7 @@ export class ApplicationForm {
   protected readonly parentEmail = computed(() => this.formData().parentEmail ?? '');
   protected readonly parentPhone = computed(() => this.formData().parentPhone ?? '');
   protected readonly applicationAs = computed(() => this.formData().applicationAs ?? '');
+  protected readonly state = computed(() => this.formData().state ?? 'open');
 
   // errors
   private readonly validationResult = vestErrors(this.applicationForm);
@@ -328,6 +356,7 @@ export class ApplicationForm {
   protected readonly parentLastNameErrors = computed(() => this.validationResult().getErrors('parentLastName'));
   protected readonly parentEmailErrors = computed(() => this.validationResult().getErrors('parentEmail'));
   protected readonly applicationAsErrors = computed(() => this.validationResult().getErrors('applicationAs'));
+  protected readonly stateErrors = computed(() => this.validationResult().getErrors('state'));
 
   // typed properties — legacy applications have none (Firestore reads skip the model initialiser)
   protected readonly propertyRows = computed(() => (this.formData().properties ?? []).map((p, index) => ({
@@ -366,6 +395,11 @@ export class ApplicationForm {
   protected readonly genderLabels = computed(() => [this.i18n().gender_male(), this.i18n().gender_female()]);
   protected readonly applicationAsI18n = computed(() => ({ name: 'applicationAs', label: this.i18n().application() } as StringSelectI18n));
   protected readonly kindLabels = computed(() => [this.i18n().kind_youth(), this.i18n().kind_adult(), this.i18n().kind_transfer()]);
+  protected readonly stateI18n = computed(() => ({ name: 'state', label: this.i18n().state() } as StringSelectI18n));
+  protected readonly stateLabels = computed(() => {
+    const i18n = this.i18n() as unknown as Record<string, (() => string) | undefined>;
+    return APPLICATION_STATE_VALUES.map(s => i18n[stateI18nSuffix(s)]?.() ?? s);
+  });
 
   protected onFieldChange(fieldName: keyof ApplicationModel, fieldValue: string): void {
     this.dirty.emit(true);

@@ -22,6 +22,7 @@ import { courseAnswerFunctionUrl, invitationLinkSecret, isAnswerChoice, verifyCo
 import { brandOf, NO_TENANT_LINKS, notifyPersons, tenantLinks, TenantLinks } from '../calendar/deliver';
 import { Brand } from '../calendar/mail';
 import { toStoreDate, toStoreDateTime } from '../srv/zurich-time';
+import { isClosedApplicationState, stateAfterCourseAnswer } from '@okr/shared-util-core';
 import {
   COURSE_REFUSAL_TEXT,
   CourseAnswerPageParams,
@@ -39,8 +40,6 @@ const CF_NAME = 'courseAnswer';
 /** The course states that came from an invitation — only those may answer. */
 const ANSWERABLE_STATES = ['invited', 'accepted', 'declined'];
 
-/** A refused or withdrawn application no longer answers (closed.approved still does). */
-const REFUSED_APPLICATION_STATES = ['closed.denied', 'closed.cancelled'];
 
 type Doc = Record<string, unknown>;
 
@@ -64,7 +63,8 @@ export function courseAnswerTenantOk(app: Doc | undefined, course: Doc | undefin
  */
 export function decideCourseAnswer(app: Doc | undefined, course: Doc | undefined, courseKey: string, tenantOk: boolean, today: string): Exclude<CourseAnswerRefusal, 'invalid'> | undefined {
   if (!app || app['isArchived'] === true || !tenantOk) return 'not-found';
-  if (REFUSED_APPLICATION_STATES.includes(str(app['state']))) return 'not-found';
+  // an ended application (aborted / declined, legacy denied / cancelled) no longer answers; an admitted one still does
+  if (isClosedApplicationState(str(app['state']))) return 'not-found';
   if (str(app['courseKey']) !== courseKey) return 'moved';
   if (!ANSWERABLE_STATES.includes(str(app['courseState']))) return 'not-found';
   if (!course || course['isArchived'] === true) return 'not-found';
@@ -133,7 +133,8 @@ async function recordCourseAnswer(appRef: DocumentReference, courseRef: Document
     const course = courseSnap.exists ? (courseSnap.data() as Doc) : undefined;
     const refusal = decideCourseAnswer(app, course, courseKey, courseAnswerTenantOk(app, course), todayZurich());
     if (refusal || !app || !course) return { refusal: refusal ?? 'not-found' };
-    tx.update(appRef, { courseState: state, answeredAt: toStoreDateTime(new Date()) });
+    // the back-office state follows the answer: accepted → inCourse, declined → waitlist (admitted stays)
+    tx.update(appRef, { courseState: state, state: stateAfterCourseAnswer(str(app['state']), state), answeredAt: toStoreDateTime(new Date()) });
     return { previous: str(app['courseState']), app, course };
   });
 }

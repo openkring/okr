@@ -1,17 +1,17 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, map } from 'rxjs';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { ENV, activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import {
-  AddressCollection, AddressModel, ApplicationCollection, ApplicationModel, ApplicationState, AvatarInfo,
-  PersonalRelModel, TaskModel, UserModel
+  AddressCollection, AddressModel, ApplicationCollection, ApplicationModel, ApplicationModelName, ApplicationState, AvatarInfo,
+  PersonalRelModel, PersonModelName, TaskModel, UserModel
 } from '@okr/shared-models';
 import {
-  addWorkDays, getAvatarInfo, getAvatarInfoForCurrentUser, getDeletePatch,
-  getSystemQuery, getTodayStr, isValidAt
+  addWorkDays, getAvatarInfo, getDeletePatch,
+  getSystemQuery, getTodayStr, isActiveApplicationState, isValidAt
 } from '@okr/shared-util-core';
 import { showToast } from '@okr/shared-util-angular';
 import { ToastController } from '@ionic/angular';
@@ -22,15 +22,25 @@ import { AddressService } from '@okr/subject-address-data-access';
 import { createFavoriteAddress } from '@okr/subject-address-util';
 import { PersonService } from '@okr/subject-person-data-access';
 import { TaskService } from '@okr/project-task-data-access';
+import { CommentService } from '@okr/comment-data-access';
 import {
-  getApplicationIndex, isMembershipApplication, mergeApplications, newParentPerson, toPersonModel
+  getApplicationIndex, isMembershipApplication, mergeApplications, newParentPerson, toPersonModel, withCurrentState
 } from '@okr/application-util';
 
 /** all application strings live in the feature lib's scope (there is no `@application` scope) */
 const PFX = '@subject/application/feature.';
 
+/** still in progress: open, on the waiting list, invited or in the course (legacy applied/reviewing included) */
 function isOpenApplication(app: ApplicationModel): boolean {
-  return app.state === 'applied' || app.state === 'reviewing';
+  return isActiveApplicationState(app.state);
+}
+
+/**
+ * Where the application's log (comments) lives: on the application until a person is recorded for it,
+ * then on that person — from then on the application is an alias of the person.
+ */
+export function applicationCommentParentKey(app: Pick<ApplicationModel, 'okey' | 'personKey'>): string {
+  return app.personKey ? `${PersonModelName}.${app.personKey}` : `${ApplicationModelName}.${app.okey}`;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -43,6 +53,7 @@ export class ApplicationService {
   private readonly personalRelService     = inject(PersonalRelService);
   private readonly responsibilityService  = inject(ResponsibilityService);
   private readonly taskService      = inject(TaskService);
+  private readonly commentService   = inject(CommentService);
   private readonly toastController  = inject(ToastController);
   private readonly i18nService      = inject(I18nService);
 
@@ -53,10 +64,11 @@ export class ApplicationService {
     update_error:       PFX + 'update.save.error',
     delete_conf:        PFX + 'delete.conf',
     delete_error:       PFX + 'delete.error',
-    accept_conf:        PFX + 'accept.conf',
-    accept_error:       PFX + 'accept.error',
-    deny_conf:          PFX + 'deny.conf',
-    deny_error:         PFX + 'deny.error',
+    admit_conf:         PFX + 'admit.conf',
+    admit_error:        PFX + 'admit.error',
+    abort_conf:         PFX + 'abort.conf',
+    decline_conf:       PFX + 'decline.conf',
+    waitlist_conf:      PFX + 'waitlist.conf',
     mail_conf:          PFX + 'send.confirmation_sent',
     mail_decision_conf: PFX + 'send.decision_sent',
     mail_failed:        PFX + 'send.error',
@@ -83,16 +95,17 @@ export class ApplicationService {
       getSystemQuery(this.env.tenantId),
       orderBy,
       sortOrder
-    );
+    ).pipe(map(apps => apps.map(withCurrentState)));   // unmigrated documents carry the legacy states
   }
 
   public read(key?: string): Observable<ApplicationModel | undefined> {
-    return this.firestoreService.readModel<ApplicationModel>(ApplicationCollection, key);
+    return this.firestoreService.readModel<ApplicationModel>(ApplicationCollection, key)
+      .pipe(map(app => app ? withCurrentState(app) : undefined));
   }
 
   public async create(application: ApplicationModel, currentUser?: UserModel): Promise<string | undefined> {
     application.submittedAt = new Date().toISOString();
-    application.state       = 'applied';
+    application.state       = 'open';
     application.index       = getApplicationIndex(application);
     const key = await this.firestoreService.createModel<ApplicationModel>(
       ApplicationCollection, application, this.i18n.create_conf(), this.i18n.create_error(), currentUser
@@ -110,7 +123,7 @@ export class ApplicationService {
 
     void this.sendConfirmationMail(application);
     void this.activityService.log('application', 'create', currentUser,
-      `${key}: ${application.lastName}/${application.firstName} (${application.applicationAs}) → applied`);
+      `${key}: ${application.lastName}/${application.firstName} (${application.applicationAs}) → open`);
     return key;
   }
 
@@ -135,38 +148,81 @@ export class ApplicationService {
 
   /*----------- Workflow ----------- */
 
-  public async beginReview(application: ApplicationModel, reviewer: AvatarInfo, currentUser?: UserModel): Promise<void> {
-    if (application.state !== 'applied') return;
-    application.state      = 'reviewing';
-    application.reviewedAt = new Date().toISOString();
-    application.reviewer   = reviewer;
-    await this.update(application, currentUser);
-    void this.activityService.log('application', 'begin-review', currentUser,
-      `${application.okey}: ${application.lastName}/${application.firstName}`);
+  /**
+   * Saves an edit from the modal. A change of state that ends the application (admitted, aborted,
+   * declined) stamps `closedAt` and closes the linked task; reopening it clears `closedAt`. No mail and
+   * no person: those side effects belong to the actions of the list (Aufnehmen, Beenden …).
+   */
+  public async saveEdited(before: ApplicationModel, after: ApplicationModel, currentUser?: UserModel): Promise<string | undefined> {
+    const wasActive = isOpenApplication(before);
+    const isActive  = isOpenApplication(after);
+    if (wasActive && !isActive) after.closedAt = new Date().toISOString();
+    if (!wasActive && isActive) after.closedAt = '';
+    const key = await this.update(after, currentUser);
+    if (key && wasActive && !isActive) await this.closeLinkedTask(after, currentUser);
+    return key;
+  }
+
+  /** «Auf Warteliste setzen»: the applicant should do a (later) course. */
+  public async setWaitlist(application: ApplicationModel, currentUser?: UserModel): Promise<void> {
+    if (!isOpenApplication(application) || application.state === 'waitlist') return;
+    application.state = 'waitlist';
+    if (await this.writeSilently(application, currentUser)) {
+      await showToast(this.toastController, this.i18n.waitlist_conf());
+    }
+    void this.activityService.log('application', 'waitlist', currentUser,
+      `${application.okey}: ${application.lastName}/${application.firstName} → waitlist`);
   }
 
   /**
-   * Runs the membership flow: person, addresses and (for youth) parents. A course registration
-   * (`applicationFor: 'course'`, spec 1.125 §13.2) must never create a member — it is left
-   * untouched until the course feature decides what accepting it means.
+   * «Aufnehmen»: the person (unless already recorded), addresses and (for youth) parents, then state
+   * `admitted`, the linked task closed and the decision mail. A course registration (`applicationFor:
+   * 'course'`, spec 1.125 §13.2) never creates a member — it is left untouched.
    */
-  public async accept(application: ApplicationModel, currentUser?: UserModel): Promise<string | undefined> {
+  public async admit(application: ApplicationModel, currentUser?: UserModel): Promise<string | undefined> {
     if (!isMembershipApplication(application)) return undefined;
-    if (application.state !== 'reviewing') return undefined;
+    if (!isOpenApplication(application)) return undefined;
+    try {
+      // the person exists already when «Als Person erfassen» ran (or a person was linked) before
+      const hadPerson = !!application.personKey;
+      const personKey = application.personKey || await this.provisionPerson(application, currentUser);
 
-    // the person exists already when «Als Person erfassen» ran (or a person was linked) before accepting
-    const kidsKey = application.personKey || await this.provisionPerson(application, currentUser);
+      application.state     = 'admitted';
+      application.closedAt  = new Date().toISOString();
+      application.personKey = personKey;
+      if (!await this.writeSilently(application, currentUser)) throw new Error(`application write failed (person ${personKey})`);
+      if (!hadPerson) await this.moveLogToPerson(application);
+      await this.closeLinkedTask(application, currentUser);
+      await showToast(this.toastController, this.i18n.admit_conf());
 
-    application.state     = 'closed.approved';
-    application.closedAt  = new Date().toISOString();
-    application.personKey = kidsKey;
-    await this.update(application, currentUser);
-    await this.closeLinkedTask(application, currentUser);
+      void this.sendDecisionMail('application.accepted', application, currentUser);
+      void this.activityService.log('application', 'admit', currentUser,
+        `${application.okey}: ${application.lastName}/${application.firstName} (${application.applicationAs}) → admitted`);
+      return personKey;
+    } catch (err) {
+      console.error('ApplicationService.admit:', err);
+      await showToast(this.toastController, this.i18n.admit_error());
+      return undefined;
+    }
+  }
 
-    void this.sendDecisionMail('application.accepted', application, currentUser);
-    void this.activityService.log('application', 'accept', currentUser,
-      `${application.okey}: ${application.lastName}/${application.firstName} (${application.applicationAs}) → closed.approved`);
-    return kidsKey;
+  /** The assignee of the application's task — «Verantwortlich»; undefined without a task. */
+  public async readResponsible(application: ApplicationModel): Promise<AvatarInfo | undefined> {
+    if (!application.taskKey) return undefined;
+    try {
+      const task = await firstValueFrom(this.taskService.read(application.taskKey));
+      return task?.assignee;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Adds an entry to the application's log (a call, an e-mail): a comment on the application, or on its
+   * person once one is recorded. `kind` goes to the comment's tags.
+   */
+  public async logContact(application: ApplicationModel, kind: 'call' | 'email', text: string, currentUser?: UserModel): Promise<void> {
+    await this.commentService.create(applicationCommentParentKey(application), text, currentUser, [], kind);
   }
 
   /**
@@ -186,6 +242,7 @@ export class ApplicationService {
         application.personKey = '';
         throw new Error(`ApplicationService.createPerson: application write failed (person ${personKey} created)`);
       }
+      await this.moveLogToPerson(application);
       await showToast(this.toastController, this.i18n.person_conf());
       void this.activityService.log('application', 'create-person', currentUser,
         `${application.okey}: ${application.lastName}/${application.firstName} → person ${personKey}`);
@@ -205,6 +262,7 @@ export class ApplicationService {
       await showToast(this.toastController, this.i18n.link_error());
       return;
     }
+    await this.moveLogToPerson(application);
     await showToast(this.toastController, this.i18n.link_conf());
     void this.activityService.log('application', 'link-person', currentUser,
       `${application.okey}: ${application.lastName}/${application.firstName} → person ${personKey}`);
@@ -260,20 +318,37 @@ export class ApplicationService {
     return merged;
   }
 
-  public async deny(application: ApplicationModel, reason: string, currentUser?: UserModel): Promise<void> {
-    await this.closeApplication(application, 'closed.denied', reason, currentUser);
+  /** «Beenden: abgebrochen» — the club ends it (or the applicant dropped out of the course); the applicant is told. */
+  public async abort(application: ApplicationModel, reason: string, currentUser?: UserModel): Promise<void> {
+    await this.closeApplication(application, 'closed.aborted', reason, currentUser);
+    await showToast(this.toastController, this.i18n.abort_conf());
     void this.sendDecisionMail('application.denied', application, currentUser);
-    void this.activityService.log('application', 'deny', currentUser,
-      `${application.okey}: ${application.lastName}/${application.firstName} → closed.denied`);
+    void this.activityService.log('application', 'abort', currentUser,
+      `${application.okey}: ${application.lastName}/${application.firstName} → closed.aborted`);
   }
 
-  public async cancel(application: ApplicationModel, reason: string, currentUser?: UserModel): Promise<void> {
-    await this.closeApplication(application, 'closed.cancelled', reason, currentUser);
-    void this.activityService.log('application', 'cancel', currentUser,
-      `${application.okey}: ${application.lastName}/${application.firstName} → closed.cancelled`);
+  /** «Beenden: abgesagt» — the applicant withdrew; no mail (they told us). */
+  public async decline(application: ApplicationModel, reason: string, currentUser?: UserModel): Promise<void> {
+    await this.closeApplication(application, 'closed.declined', reason, currentUser);
+    await showToast(this.toastController, this.i18n.decline_conf());
+    void this.activityService.log('application', 'decline', currentUser,
+      `${application.okey}: ${application.lastName}/${application.firstName} → closed.declined`);
   }
 
   /*----------- Private helpers ----------- */
+
+  /**
+   * The application became an alias of its person: its log (comments) moves to the person, where the
+   * person's own history continues. Comments written later land there directly (applicationCommentParentKey).
+   */
+  private async moveLogToPerson(application: ApplicationModel): Promise<void> {
+    if (!application.personKey) return;
+    try {
+      await this.commentService.moveToParent(`${ApplicationModelName}.${application.okey}`, applicationCommentParentKey(application));
+    } catch (err) {
+      console.warn('ApplicationService.moveLogToPerson: the log stays on the application', err);
+    }
+  }
 
   /** Creates the applicant's person, addresses and (youth) parent; returns the person key. Writes nothing on the application. */
   private async provisionPerson(application: ApplicationModel, currentUser?: UserModel): Promise<string> {

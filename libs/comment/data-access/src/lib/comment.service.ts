@@ -47,6 +47,24 @@ export class CommentService {
   }
   
   /**
+   * Moves every comment of one parent to another (e.g. an application's log to the person created from it).
+   * Only `parentKey` changes; author, date, text and attachments stay. Written without a current user, so the
+   * move itself adds no «changed» comment. Returns the number of moved comments.
+   */
+  public async moveToParent(fromParentKey: string, toParentKey: string): Promise<number> {
+    if (!fromParentKey || !toParentKey || fromParentKey === toParentKey) return 0;
+    const query = getSystemQuery(this.tenantId);
+    query.push({ key: 'parentKey', operator: '==', value: fromParentKey });
+    const comments = await this.firestoreService.getDataOnce<CommentModel>(CommentCollection, query, 'none');
+    let moved = 0;
+    for (const comment of comments) {
+      const key = await this.firestoreService.updateModel<CommentModel>(CommentCollection, { ...comment, parentKey: toParentKey }, false, undefined, undefined, undefined, true);
+      if (key) moved++;
+    }
+    return moved;
+  }
+
+  /**
    * Return all comments for a given model as an Observable.
    * @param parentKey the key of the parent object (modelType.key)
    */

@@ -147,7 +147,7 @@ export const FORM_MAPPINGS: FormMapping[] = [
     label: 'Applications',
     modelType: 'ApplicationModel',
     collectionName: 'applications',
-    defaults: { state: 'applied', source: 'form', applicationFor: 'membership' },
+    defaults: { state: 'open', source: 'form', applicationFor: 'membership' },
     propertiesField: 'properties',
   },
   {
@@ -155,7 +155,7 @@ export const FORM_MAPPINGS: FormMapping[] = [
     label: 'Applications (Junioren)',
     modelType: 'ApplicationModel',
     collectionName: 'applications',
-    defaults: { state: 'applied', source: 'form', applicationAs: 'youth', applicationFor: 'membership' },
+    defaults: { state: 'open', source: 'form', applicationAs: 'youth', applicationFor: 'membership' },
     propertiesField: 'properties',
   },
   {
@@ -167,7 +167,7 @@ export const FORM_MAPPINGS: FormMapping[] = [
     label: 'Applications (Kurse)',
     modelType: 'ApplicationModel',
     collectionName: 'applications',
-    defaults: { state: 'applied', source: 'form', applicationFor: 'course' },
+    defaults: { state: 'open', source: 'form', applicationFor: 'course' },
     propertiesField: 'properties',
   },
   {

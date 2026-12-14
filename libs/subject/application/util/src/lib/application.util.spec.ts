@@ -33,13 +33,15 @@ import {
   setPropertyValue,
   findPersonCandidates,
   isSameBirthDate,
+  withCurrentState,
+  compareApplicationsBy,
 } from './application.util';
 import { MERGE_FIELD_I18N } from './application-i18n';
 
 describe('newApplication', () => {
-  it('returns ApplicationModel with state=applied and countryCode=CH', () => {
+  it('returns ApplicationModel with state=open and countryCode=CH', () => {
     const app = newApplication('tenant1');
-    expect(app.state).toBe('applied');
+    expect(app.state).toBe('open');
     expect(app.countryCode).toBe('CH');
     expect(app.tenants).toContain('tenant1');
   });
@@ -53,14 +55,14 @@ describe('getApplicationIndex', () => {
     app.zipCode = '8000';
     app.city = 'Zürich';
     app.applicationAs = 'youth';
-    app.state = 'applied';
+    app.state = 'open';
     const idx = getApplicationIndex(app);
     expect(idx).toContain('Anna');
     expect(idx).toContain('Müller');
     expect(idx).toContain('8000');
     expect(idx).toContain('Zürich');
     expect(idx).toContain('youth');
-    expect(idx).toContain('applied');
+    expect(idx).toContain('open');
   });
 });
 
@@ -144,35 +146,77 @@ describe('toPersonModel', () => {
 
 describe('matchesStateFilter', () => {
   it("'all' matches any state", () => {
-    expect(matchesStateFilter('applied', 'all')).toBe(true);
-    expect(matchesStateFilter('closed.approved', 'all')).toBe(true);
+    expect(matchesStateFilter('open', 'all')).toBe(true);
+    expect(matchesStateFilter('closed.aborted', 'all')).toBe(true);
   });
 
-  it("'open' matches applied and reviewing", () => {
-    expect(matchesStateFilter('applied', 'open')).toBe(true);
+  it("'active' matches every state in progress", () => {
+    for (const s of ['open', 'waitlist', 'invited', 'inCourse']) expect(matchesStateFilter(s, 'active')).toBe(true);
+    expect(matchesStateFilter('admitted', 'active')).toBe(false);
+    expect(matchesStateFilter('closed.declined', 'active')).toBe(false);
+  });
+
+  it("'closed' matches the ended states", () => {
+    expect(matchesStateFilter('closed.aborted', 'closed')).toBe(true);
+    expect(matchesStateFilter('closed.declined', 'closed')).toBe(true);
+    expect(matchesStateFilter('admitted', 'closed')).toBe(false);
+  });
+
+  it('matches one state by its filter name (_ for .)', () => {
+    expect(matchesStateFilter('waitlist', 'waitlist')).toBe(true);
+    expect(matchesStateFilter('closed.aborted', 'closed_aborted')).toBe(true);
+    expect(matchesStateFilter('closed.declined', 'closed_aborted')).toBe(false);
+  });
+
+  it('reads legacy values in the current vocabulary', () => {
     expect(matchesStateFilter('reviewing', 'open')).toBe(true);
-    expect(matchesStateFilter('closed.approved', 'open')).toBe(false);
-  });
-
-  it("'closed' matches states starting with 'closed.'", () => {
-    expect(matchesStateFilter('closed.approved', 'closed')).toBe(true);
-    expect(matchesStateFilter('closed.denied', 'closed')).toBe(true);
-    expect(matchesStateFilter('reviewing', 'closed')).toBe(false);
-  });
-
-  it('exact match works', () => {
-    expect(matchesStateFilter('applied', 'applied')).toBe(true);
-    expect(matchesStateFilter('reviewing', 'applied')).toBe(false);
+    expect(matchesStateFilter('closed.approved', 'admitted')).toBe(true);
+    expect(matchesStateFilter('closed.denied', 'closed_aborted')).toBe(true);
   });
 });
 
 describe('stateColor', () => {
   it('maps states to ion colors', () => {
-    expect(stateColor('applied')).toBe('warning');
-    expect(stateColor('reviewing')).toBe('primary');
+    expect(stateColor('open')).toBe('warning');
+    expect(stateColor('waitlist')).toBe('secondary');
+    expect(stateColor('invited')).toBe('tertiary');
+    expect(stateColor('inCourse')).toBe('primary');
+    expect(stateColor('admitted')).toBe('success');
+    expect(stateColor('closed.aborted')).toBe('danger');
+    expect(stateColor('closed.declined')).toBe('medium');
     expect(stateColor('closed.approved')).toBe('success');
-    expect(stateColor('closed.denied')).toBe('danger');
-    expect(stateColor('closed.cancelled')).toBe('medium');
+  });
+});
+
+describe('withCurrentState', () => {
+  it('maps a legacy document to the current state and leaves a current one untouched', () => {
+    const legacy = { ...newApplication('t'), state: 'reviewing', courseState: 'accepted' } as unknown as ApplicationModel;
+    expect(withCurrentState(legacy).state).toBe('inCourse');
+    const current = newApplication('t');
+    expect(withCurrentState(current)).toBe(current);
+  });
+});
+
+describe('applicationStateCategory', () => {
+  it('lists in progress, every state, ended and duplicates', () => {
+    expect(applicationStateCategory('t').items.map(i => i.name)).toEqual([
+      'active', 'open', 'waitlist', 'invited', 'inCourse', 'admitted', 'closed_aborted', 'closed_declined', 'closed', 'duplicates',
+    ]);
+  });
+});
+
+describe('compareApplicationsBy', () => {
+  const a = (okey: string, p: Partial<ApplicationModel>): ApplicationModel => ({ ...newApplication('t'), okey, ...p });
+  const x = a('x', { firstName: 'Zoe', lastName: 'Arm', applicationAs: 'transfer', state: 'admitted', submittedAt: '2026-01-01' });
+  const y = a('y', { firstName: 'Anna', lastName: 'Zug', applicationAs: 'youth', state: 'open', submittedAt: '2026-02-01' });
+  it('sorts by each column, both directions', () => {
+    expect([x, y].sort(compareApplicationsBy('firstName')).map(o => o.okey)).toEqual(['y', 'x']);
+    expect([x, y].sort(compareApplicationsBy('lastName')).map(o => o.okey)).toEqual(['x', 'y']);
+    expect([x, y].sort(compareApplicationsBy('lastName', 'desc')).map(o => o.okey)).toEqual(['y', 'x']);
+    expect([x, y].sort(compareApplicationsBy('type')).map(o => o.okey)).toEqual(['y', 'x']);
+    expect([x, y].sort(compareApplicationsBy('state')).map(o => o.okey)).toEqual(['y', 'x']);
+    expect([y, x].sort(compareApplicationsBy('submitted')).map(o => o.okey)).toEqual(['x', 'y']);
+    expect([x, y].sort(compareApplicationsBy('submitted', 'desc')).map(o => o.okey)).toEqual(['y', 'x']);
   });
 });
 
@@ -418,9 +462,9 @@ describe('pickMergeKeep', () => {
   });
 
   it('never loses a closed state: closed keep + open invited drop stays, takes the course, asks to resend', () => {
-    for (const state of ['closed.approved', 'closed.denied', 'closed.cancelled'] as const) {
+    for (const state of ['admitted', 'closed.aborted', 'closed.declined'] as const) {
       const keep = mk({ okey: 'k', state, courseState: '' });
-      const drop = mk({ okey: 'd', state: 'applied', courseState: 'invited', courseKey: 'c1', invitedAt: '20261101', answeredAt: '' });
+      const drop = mk({ okey: 'd', state: 'open', courseState: 'invited', courseKey: 'c1', invitedAt: '20261101', answeredAt: '' });
       const r = pickMergeKeep(keep, drop);
       expect(r.swapped).toBe(false);
       expect(r.resendInvitation).toBe(true);
@@ -435,22 +479,22 @@ describe('pickMergeKeep', () => {
   });
 
   it('swaps as before when keep is open', () => {
-    const r = pickMergeKeep(mk({ okey: 'k', state: 'applied', courseState: '' }), mk({ okey: 'd', state: 'closed.approved', courseState: 'invited' }));
+    const r = pickMergeKeep(mk({ okey: 'k', state: 'open', courseState: '' }), mk({ okey: 'd', state: 'admitted', courseState: 'invited' }));
     expect(r.swapped).toBe(true);
     expect(r.resendInvitation).toBe(false);
     expect(r.keep.okey).toBe('d');
-    expect(mergeApplications(r.keep, r.drop).merged.state).toBe('closed.approved');
+    expect(mergeApplications(r.keep, r.drop).merged.state).toBe('admitted');
   });
 
   it('swaps as before when both are closed', () => {
-    const r = pickMergeKeep(mk({ okey: 'k', state: 'closed.approved', courseState: '' }), mk({ okey: 'd', state: 'closed.denied', courseState: 'accepted' }));
+    const r = pickMergeKeep(mk({ okey: 'k', state: 'admitted', courseState: '' }), mk({ okey: 'd', state: 'closed.aborted', courseState: 'accepted' }));
     expect(r.swapped).toBe(true);
     expect(r.resendInvitation).toBe(false);
     expect(r.keep.okey).toBe('d');
   });
 
   it('never asks to resend when no swap was due', () => {
-    const r = pickMergeKeep(mk({ okey: 'k', state: 'closed.approved', courseState: 'invited' }), mk({ okey: 'd', state: 'applied', courseState: '' }));
+    const r = pickMergeKeep(mk({ okey: 'k', state: 'admitted', courseState: 'invited' }), mk({ okey: 'd', state: 'open', courseState: '' }));
     expect(r.swapped).toBe(false);
     expect(r.resendInvitation).toBe(false);
   });
@@ -494,12 +538,12 @@ describe('mergeApplications', () => {
     expect(merged.notes).toBe('a\nb');
   });
   it('never overwrites okey, tenants, state; fills empty personKey', () => {
-    const keep = mk({ okey: 'k', state: 'reviewing', personKey: '' });
-    const drop = mk({ okey: 'd', tenants: ['x'], state: 'applied', personKey: 'person.1' });
+    const keep = mk({ okey: 'k', state: 'invited', personKey: '' });
+    const drop = mk({ okey: 'd', tenants: ['x'], state: 'open', personKey: 'person.1' });
     const { merged } = mergeApplications(keep, drop);
     expect(merged.okey).toBe('k');
     expect(merged.tenants).toEqual(['scs']);
-    expect(merged.state).toBe('reviewing');
+    expect(merged.state).toBe('invited');
     expect(merged.personKey).toBe('person.1');
     expect(mergeApplications(mk({ personKey: 'p.k' }), drop).merged.personKey).toBe('p.k');
   });
@@ -553,9 +597,6 @@ describe('application filter categories', () => {
     expect(cat.translateItems).toBe(true);
     expect(cat.i18n).toBe('@subject/application/feature');
     expect(cat.tenants).toEqual(['scs']);
-  });
-  it('lists open and closed', () => {
-    expect(applicationStateCategory('scs').items.map(i => i.name)).toEqual(['open', 'closed']);
   });
 });
 

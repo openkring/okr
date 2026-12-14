@@ -12,7 +12,7 @@ export const WRITE_BACK: Record<string, { approved: string; rejected: string }> 
   // values verified 2026-08-15 against the live `reservation_state` category …
   'reservations.state': { approved: 'active', rejected: 'denied' },
   // … and against ApplicationState in shared-models.
-  'applications.state': { approved: 'closed.approved', rejected: 'closed.denied' },
+  'applications.state': { approved: 'admitted', rejected: 'closed.aborted' },
   // NB `expenses.status` is deliberately absent: ExpenseStatus is owned end-to-end by the
   // OCR→booking pipeline and a patch here would race reviewBooking.
 };

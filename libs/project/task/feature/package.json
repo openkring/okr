@@ -38,6 +38,7 @@
     "@okr/application-data-access": "*",
     "@okr/application-ui": "*",
     "@okr/application-util": "*",
-    "@okr/comment-data-access": "*"
+    "@okr/comment-data-access": "*",
+    "@okr/application-feature": "*"
   }
 }

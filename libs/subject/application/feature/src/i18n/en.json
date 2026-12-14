@@ -1,15 +1,8 @@
 {
   "list": {
-    "title": "Applications",
-    "empty": "No applications found.",
-    "no_person": "Person not yet created — accept the application first.",
-    "filter": {
-      "label": "Type",
-      "all": "All",
-      "membership": "Membership",
-      "course": "Courses",
-      "duplicates": "Duplicates"
-    },
+    "title": "Registrations",
+    "empty": "No registrations found.",
+    "no_person": "No person recorded yet — use «Record as person» first.",
     "duplicate": "Duplicate?",
     "type_label": "Type",
     "col": {
@@ -28,23 +21,11 @@
       "conf": "Membership added."
     }
   },
-  "accept": {
-    "label": "Accept",
-    "confirm": "Accept the application? A person will be created.",
-    "conf": "Application approved — person was created.",
-    "error": "Approval failed."
-  },
   "delete": {
     "confirm": "Do you really want to delete this application?",
     "conf": "Application deleted.",
     "error": "Deletion failed.",
     "label": "Delete"
-  },
-  "deny": {
-    "label": "Reject",
-    "conf": "Application rejected.",
-    "error": "Rejection failed.",
-    "reason": "Reason for rejection"
   },
   "send": {
     "confirmation_sent": "Confirmation sent to the applicant.",
@@ -81,11 +62,15 @@
     "application": "Application as",
     "state": "Status",
     "submitted": "Received",
-    "reviewed": "Under review since",
-    "reviewer": "Reviewer",
+    "reviewer": "Responsible",
     "reason": "Remark",
     "gender_male": "male",
-    "gender_female": "female"
+    "gender_female": "female",
+    "application_for": {
+      "label": "Registration for",
+      "membership": "Membership",
+      "course": "Course"
+    }
   },
   "validation": {
     "email_required": "Email is required (either applicant or parent).",
@@ -110,11 +95,13 @@
     "transfer": "Transfer"
   },
   "state": {
-    "applied": "Received",
-    "reviewing": "Under review",
-    "closed_approved": "Accepted",
-    "closed_denied": "Rejected",
-    "closed_cancelled": "Withdrawn"
+    "open": "Open",
+    "waitlist": "On waiting list",
+    "invited": "Invited to course",
+    "inCourse": "In course",
+    "admitted": "Admitted",
+    "closed_aborted": "Ended/Aborted",
+    "closed_declined": "Ended/Withdrawn"
   },
   "mail": {
     "subject_accepted": "Your application was accepted",
@@ -142,7 +129,10 @@
     "conf": "Person added.",
     "error": "The person could not be added.",
     "link_conf": "Person linked.",
-    "link_error": "The person could not be linked."
+    "link_error": "The person could not be linked.",
+    "open": "Show person",
+    "linked": "Recorded as person: {name}",
+    "frozen": "You now maintain the personal details on the person."
   },
   "merge": {
     "label": "Merge …",
@@ -211,11 +201,61 @@
     "all": {
       "label": "All"
     },
+    "active": {
+      "label": "In progress"
+    },
     "open": {
       "label": "Open"
     },
+    "waitlist": {
+      "label": "On waiting list"
+    },
+    "invited": {
+      "label": "Invited to course"
+    },
+    "inCourse": {
+      "label": "In course"
+    },
+    "admitted": {
+      "label": "Admitted"
+    },
+    "closed_aborted": {
+      "label": "Ended/Aborted"
+    },
+    "closed_declined": {
+      "label": "Ended/Withdrawn"
+    },
     "closed": {
-      "label": "Closed"
+      "label": "Ended"
+    },
+    "duplicates": {
+      "label": "Duplicates"
     }
+  },
+  "admit": {
+    "label": "Admit",
+    "confirm": "Admit? If no person is recorded yet, one is created now.",
+    "conf": "Admitted — the person is recorded.",
+    "error": "Admitting did not work."
+  },
+  "abort": {
+    "label": "End: aborted",
+    "conf": "Registration ended (aborted).",
+    "error": "Ending did not work.",
+    "reason": "Why is the registration being aborted?"
+  },
+  "decline": {
+    "label": "End: withdrawn",
+    "conf": "Registration ended (withdrawn).",
+    "reason": "Why did the person withdraw?"
+  },
+  "waitlist": {
+    "label": "Put on waiting list",
+    "conf": "Put on the waiting list."
+  },
+  "log": {
+    "call": "Call to {phone}",
+    "email": "Email to {email}",
+    "title": "History"
   }
 }

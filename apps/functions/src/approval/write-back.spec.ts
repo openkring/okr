@@ -6,7 +6,7 @@ describe('resolveWriteBack', () => {
   it('maps an allowed pair to the state of the decision', () => {
     expect(resolveWriteBack('reservations.state', 'approved')).toEqual({ collection: 'reservations', field: 'state', value: 'active' });
     expect(resolveWriteBack('reservations.state', 'rejected')).toEqual({ collection: 'reservations', field: 'state', value: 'denied' });
-    expect(resolveWriteBack('applications.state', 'approved')).toEqual({ collection: 'applications', field: 'state', value: 'closed.approved' });
+    expect(resolveWriteBack('applications.state', 'approved')).toEqual({ collection: 'applications', field: 'state', value: 'admitted' });
   });
 
   it('refuses a pair that is not in the table', () => {

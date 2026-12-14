@@ -45,6 +45,10 @@ describe('decideCourseAnswer — the application itself was refused or withdrawn
   it('still lets an approved or open application answer', () => {
     expect(decideCourseAnswer({ ...app, state: 'closed.approved' }, course, 'c1', true, TODAY)).toBeUndefined();
     expect(decideCourseAnswer({ ...app, state: 'applied' }, course, 'c1', true, TODAY)).toBeUndefined();
+    expect(decideCourseAnswer({ ...app, state: 'closed.aborted' }, course, 'c1', true, TODAY)).toBe('not-found');
+    expect(decideCourseAnswer({ ...app, state: 'closed.declined' }, course, 'c1', true, TODAY)).toBe('not-found');
+    expect(decideCourseAnswer({ ...app, state: 'admitted' }, course, 'c1', true, TODAY)).toBeUndefined();
+    expect(decideCourseAnswer({ ...app, state: 'inCourse' }, course, 'c1', true, TODAY)).toBeUndefined();
   });
 });
 

@@ -1,11 +1,11 @@
 import { DEFAULT_COUNTRY } from '@okr/shared-constants';
-import { ApplicationCourseState, ApplicationKind, ApplicationModel, ApplicationState, BaseType, CategoryItemModel, CategoryListModel, PersonModel, TypedProperty } from '@okr/shared-models';
-import { addIndexElement, convertDateFormatToString, DateFormat, getAge } from '@okr/shared-util-core';
+import { APPLICATION_STATE_VALUES, ApplicationCourseState, ApplicationKind, ApplicationModel, ApplicationState, BaseType, CategoryItemModel, CategoryListModel, PersonModel, TypedProperty } from '@okr/shared-models';
+import { addIndexElement, convertDateFormatToString, DateFormat, getAge, isActiveApplicationState, isClosedApplicationState, normalizeApplicationState } from '@okr/shared-util-core';
 
 export function newApplication(tenantId: string): ApplicationModel {
   const app = new ApplicationModel(tenantId);
   app.countryCode = DEFAULT_COUNTRY;
-  app.state = 'applied';
+  app.state = 'open';
   return app;
 }
 
@@ -60,21 +60,54 @@ export function newParentPerson(app: ApplicationModel, tenantId: string): Person
   return p;
 }
 
-export function matchesStateFilter(state: ApplicationState, filter: string): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'open') return state === 'applied' || state === 'reviewing';
-  if (filter === 'closed') return state.startsWith('closed.');
-  return state === filter;
+/**
+ * An application read from Firestore with its state in the current vocabulary: documents written before
+ * the 2026-12 states (or by an older client) carry the legacy values (normalizeApplicationState).
+ */
+export function withCurrentState(app: ApplicationModel): ApplicationModel {
+  const state = normalizeApplicationState(app.state, app.courseState);
+  return state === app.state ? app : { ...app, state };
 }
 
-export function stateColor(state: ApplicationState): 'warning' | 'primary' | 'success' | 'danger' | 'medium' {
-  switch (state) {
-    case 'applied':          return 'warning';
-    case 'reviewing':        return 'primary';
-    case 'closed.approved':  return 'success';
-    case 'closed.denied':    return 'danger';
-    case 'closed.cancelled': return 'medium';
+/** Whether the application is still in progress (not admitted, not ended). */
+export function isActiveApplication(app: Pick<ApplicationModel, 'state'>): boolean {
+  return isActiveApplicationState(app.state);
+}
+
+/** Whether the application ended for good (aborted or declined). */
+export function isClosedApplication(app: Pick<ApplicationModel, 'state'>): boolean {
+  return isClosedApplicationState(app.state);
+}
+
+/**
+ * The state filter of the list: 'all', 'active' (still in progress), 'closed' (ended), or one state —
+ * the category item name, i.e. the state with `_` for `.` (`closed_aborted`). 'duplicates' is decided by the caller.
+ */
+export function matchesStateFilter(state: ApplicationState | string, filter: string): boolean {
+  if (!filter || filter === 'all') return true;
+  const s = normalizeApplicationState(state);
+  if (filter === 'active') return isActiveApplicationState(s);
+  if (filter === 'closed') return isClosedApplicationState(s);
+  return s === filter.replace('_', '.');
+}
+
+export type ApplicationStateColor = 'warning' | 'secondary' | 'tertiary' | 'primary' | 'success' | 'danger' | 'medium';
+
+export function stateColor(state: ApplicationState | string): ApplicationStateColor {
+  switch (normalizeApplicationState(state)) {
+    case 'open':            return 'warning';
+    case 'waitlist':        return 'secondary';
+    case 'invited':         return 'tertiary';
+    case 'inCourse':        return 'primary';
+    case 'admitted':        return 'success';
+    case 'closed.aborted':  return 'danger';
+    case 'closed.declined': return 'medium';
   }
+}
+
+/** The i18n key suffix of a state label: `state_<state>` with `_` for `.` (keys of ApplicationI18n). */
+export function stateI18nSuffix(state: ApplicationState | string): string {
+  return 'state_' + normalizeApplicationState(state).replace('.', '_');
 }
 
 export function proposeMembershipCategory(app: ApplicationModel): 'junior' | 'active' | 'candidate' {
@@ -183,14 +216,44 @@ export function applicationKindCategory(tenantId: string): CategoryListModel {
   return category;
 }
 
-/** The state filter of the applications list: open (applied, reviewing) or closed; «Alle» is added by the select. */
+/** The items of the list's state filter: in progress, every state, ended, likely duplicates; «Alle» is added by the select. */
+export const APPLICATION_STATE_FILTERS: string[] = [
+  'active', ...APPLICATION_STATE_VALUES.map(s => s.replace('.', '_')), 'closed', 'duplicates',
+];
+
+/** The state filter of the applications list (APPLICATION_STATE_FILTERS), built in code like the «Typ» filter. */
 export function applicationStateCategory(tenantId: string): CategoryListModel {
   const category = new CategoryListModel(tenantId);
   category.name = 'applicationState';
   category.i18n = '@subject/application/feature';
   category.translateItems = true;
-  category.items = ['open', 'closed'].map(k => new CategoryItemModel(k, 'radio-button-on'));
+  category.items = APPLICATION_STATE_FILTERS.map(k => new CategoryItemModel(k, 'radio-button-on'));
   return category;
+}
+
+/** A sortable column of the applications list. */
+export type ApplicationSortColumn = 'submitted' | 'firstName' | 'lastName' | 'type' | 'state';
+export type SortDirection = 'asc' | 'desc';
+
+const KIND_ORDER: Record<string, number> = { youth: 0, adult: 1, transfer: 2 };
+
+/**
+ * Compares two applications by a list column; ties fall back to the newest first, then the name, so the order is stable.
+ * `submitted` asc = oldest first; `state` follows the workflow order (APPLICATION_STATE_VALUES).
+ */
+export function compareApplicationsBy(column: ApplicationSortColumn, direction: SortDirection = 'asc'): (a: ApplicationModel, b: ApplicationModel) => number {
+  const sign = direction === 'asc' ? 1 : -1;
+  const primary = (a: ApplicationModel, b: ApplicationModel): number => {
+    switch (column) {
+      case 'submitted': return (a.submittedAt ?? '').localeCompare(b.submittedAt ?? '');
+      case 'firstName': return (a.firstName ?? '').localeCompare(b.firstName ?? '', 'de', COLLATOR_OPTIONS);
+      case 'lastName':  return (a.lastName ?? '').localeCompare(b.lastName ?? '', 'de', COLLATOR_OPTIONS);
+      case 'type':      return (KIND_ORDER[a.applicationAs] ?? 9) - (KIND_ORDER[b.applicationAs] ?? 9);
+      case 'state':     return APPLICATION_STATE_VALUES.indexOf(normalizeApplicationState(a.state))
+                             - APPLICATION_STATE_VALUES.indexOf(normalizeApplicationState(b.state));
+    }
+  };
+  return (a, b) => (sign * primary(a, b)) || compareApplicationsBySubmitted(a, b);
 }
 
 /** Whether `app` matches the «Typ» filter; '' and 'all' match every application. */
@@ -301,8 +364,9 @@ export function hasCourseInvitation(app: Pick<ApplicationModel, 'courseState'>):
   return INVITATION_COURSE_STATES.includes(app.courseState ?? '');
 }
 
+/** Decided for good: admitted or ended — a merge never reopens it. */
 function isClosedState(app: Pick<ApplicationModel, 'state'>): boolean {
-  return (app.state ?? '').startsWith('closed.');
+  return !isActiveApplicationState(app.state);
 }
 
 /**
@@ -310,7 +374,7 @@ function isClosedState(app: Pick<ApplicationModel, 'state'>): boolean {
  * signed for one okey; archiving that application would orphan the link. So when only `drop` holds
  * an invitation, the roles swap: `drop` is kept and `keep` is merged into it.
  *
- * A closed state (approved/denied/cancelled) is never lost: `state` always stays the kept one's, so
+ * A decided state (admitted/aborted/declined) is never lost: `state` always stays the kept one's, so
  * the swap happens only when it does not reopen a closed application — `keep` is open, or both are
  * closed. When `keep` is closed and `drop` is open but holds the invitation, the roles stay;
  * `mergeApplications` takes drop's course fields over by rank, and `resendInvitation` tells the

@@ -281,7 +281,7 @@ export class TaskEditModal {
     if (!applicationKey) return;
     try {
       const [{ ApplicationService }, { ApplicationEditModal }, { APPLICATION_I18N_KEYS }] = await Promise.all([
-        import('@okr/application-data-access'), import('@okr/application-ui'), import('@okr/application-util'),
+        import('@okr/application-data-access'), import('@okr/application-feature'), import('@okr/application-util'),
       ]);
       const service = this.injector.get(ApplicationService);
       const application = await firstValueFrom(service.read(applicationKey));
@@ -293,11 +293,11 @@ export class TaskEditModal {
       const i18n = runInInjectionContext(this.injector, () => this.i18nService.translateAll(APPLICATION_I18N_KEYS));
       const modal = await this.modalController.create({
         component: ApplicationEditModal,
-        componentProps: { application, currentUser: this.currentUser(), i18n },
+        componentProps: { application, currentUser: this.currentUser(), i18n, responsible: await service.readResponsible(application) },
       });
       await modal.present();
       const { data, role } = await modal.onWillDismiss();
-      if (role === 'confirm' && data) await service.update(data, this.currentUser());
+      if (role === 'confirm' && data) await service.saveEdited(application, data, this.currentUser());
     } catch (error) {
       // never swallow: a failed open would look like a dead button
       warn('TaskEditModal.editApplication: ' + error);

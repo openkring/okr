@@ -18,6 +18,18 @@ describe('applicationValidations', () => {
     expect(applicationValidations(validAdult()).isValid()).toBe(true);
   });
 
+  it('requires one of the current states', () => {
+    expect(applicationValidations(validAdult({ state: 'waitlist' })).isValid()).toBe(true);
+    const legacy = validAdult({ state: 'applied' as unknown as ApplicationModel['state'] });
+    expect(applicationValidations(legacy).getErrors('state').length).toBe(1);
+  });
+
+  it('skips the frozen personal fields once a person is recorded, but still checks the process data', () => {
+    const alias = validAdult({ personKey: 'p1', firstName: '', email: '', dateOfBirth: '' });
+    expect(applicationValidations(alias).isValid()).toBe(true);
+    expect(applicationValidations({ ...alias, applicationAs: 'other' as ApplicationModel['applicationAs'] }).isValid()).toBe(false);
+  });
+
   describe('course registration (applicationFor course, spec 1.125 §13.2)', () => {
     const year = new Date().getFullYear();
     // what the seeded course form delivers: no address, no applicationAs, no AHV number

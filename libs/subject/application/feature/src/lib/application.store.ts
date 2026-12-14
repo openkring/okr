@@ -7,8 +7,8 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { ApplicationKind, ApplicationModel, ApplicationState, CourseModel } from '@okr/shared-models';
-import { convertDateFormatToString, DateFormat, fill, getAge, getAvatarInfoForCurrentUser, getTodayStr } from '@okr/shared-util-core';
+import { ApplicationKind, ApplicationModel, ApplicationState, CourseModel, PersonModelName } from '@okr/shared-models';
+import { convertDateFormatToString, DateFormat, fill, getAge, getTodayStr } from '@okr/shared-util-core';
 import { AlertService, createActionSheetButton, createActionSheetOptions, exportCsv } from '@okr/shared-util-angular';
 import { browseUrl } from '@okr/subject-address-util';
 
@@ -18,13 +18,12 @@ import { MembershipStore } from '@okr/relationship-membership-feature';
 
 import { ApplicationService } from '@okr/application-data-access';
 import {
-  APPLICATION_I18N_KEYS, ApplicationForFilter, ApplicationI18n, applicationCourseKey, applicationKindCategory, applicationStateCategory,
-  buildApplicationExportRows, compareApplicationsByName, compareApplicationsBySubmitted, findDuplicateGroups,
-  findPersonCandidates, isMembershipApplication, isSameBirthDate, matchesApplicationForFilter, matchesKindFilter,
-  matchesStateFilter, MERGE_FIELD_I18N, mergeApplications, newApplication, pickMergeKeep, proposeMembershipCategory,
-  stateColor
+  APPLICATION_I18N_KEYS, ApplicationI18n, ApplicationSortColumn, ApplicationStateColor, applicationCourseKey, applicationKindCategory,
+  applicationStateCategory, buildApplicationExportRows, compareApplicationsBy, compareApplicationsByName, findDuplicateGroups,
+  findPersonCandidates, isMembershipApplication, isSameBirthDate, matchesKindFilter, matchesStateFilter, MERGE_FIELD_I18N,
+  mergeApplications, newApplication, pickMergeKeep, proposeMembershipCategory, SortDirection, stateColor, stateI18nSuffix
 } from '@okr/application-util';
-import { ApplicationEditModal } from '@okr/application-ui';
+import { ApplicationEditModal } from './application-edit.modal';
 
 /**
  * The course name of an application (courseKey, else the 1.125 courseId property); `unknown` while the course is
@@ -34,9 +33,6 @@ function courseNameOf(app: ApplicationModel, names: Record<string, string>, unkn
   const key = applicationCourseKey(app);
   return key ? (names[key] ?? unknown) : '';
 }
-
-/** The list's «Art» filter: the kind of application, or only the likely duplicates (spec 1.152 §9). */
-export type ApplicationListFilter = ApplicationForFilter | 'duplicates';
 
 /** the skip reasons of `inviteApplicantsToCourse`, worded by the course feature (one text for both lists) */
 const INVITE_REASON_I18N_KEYS = {
@@ -57,7 +53,7 @@ function kindLabelOf(kind: ApplicationKind, i18n: ApplicationI18n): string {
 }
 
 function stateLabelOf(app: ApplicationModel, i18n: ApplicationI18n): string {
-  const key = ('state_' + (app.state ?? '').replace('.', '_')) as keyof ApplicationI18n;
+  const key = stateI18nSuffix(app.state) as keyof ApplicationI18n;
   const sig = i18n[key];
   return sig ? sig() : app.state;
 }
@@ -81,9 +77,10 @@ function pickerLabel(app: ApplicationModel): string {
 export const ApplicationStore = signalStore(
   withState({
     searchTerm:  '',
-    stateFilter: 'all' as string,
+    stateFilter: 'active' as string,
     kindFilter:  'all' as string,
-    forFilter:   'all' as ApplicationListFilter,
+    sortColumn:    'submitted' as ApplicationSortColumn,
+    sortDirection: 'desc' as SortDirection,
   }),
 
   withProps(() => ({
@@ -125,15 +122,14 @@ export const ApplicationStore = signalStore(
       const term = store.searchTerm().toLowerCase();
       const sf   = store.stateFilter();
       const kf   = store.kindFilter();
-      const ff   = store.forFilter();
       const dups = store.duplicates();
       return all
         .filter(a => !a.isArchived)
-        .filter(a => matchesStateFilter(a.state, sf))
+        // «Duplikate» sits in the state filter: the likely duplicates, whatever their state (spec 1.152 §9)
+        .filter(a => sf === 'duplicates' ? dups.has(a.okey) : matchesStateFilter(a.state, sf))
         .filter(a => matchesKindFilter(a, kf))
-        .filter(a => ff === 'duplicates' ? dups.has(a.okey) : matchesApplicationForFilter(a, ff))
         .filter(a => !term || (a.index ?? '').toLowerCase().includes(term))
-        .sort(compareApplicationsBySubmitted);
+        .sort(compareApplicationsBy(store.sortColumn(), store.sortDirection()));
     }),
     /** course key (`CourseModel.okey`) → course name, for the course registrations */
     courseNames: computed<Record<string, string>>(() => Object.fromEntries(
@@ -166,8 +162,14 @@ export const ApplicationStore = signalStore(
     setKindFilter(kind: string): void {
       patchState(store, { kindFilter: kind });
     },
-    setForFilter(filter: ApplicationListFilter): void {
-      patchState(store, { forFilter: filter });
+    /** a click on a column header: sorts by it, a second click reverses the order */
+    sortBy(column: ApplicationSortColumn): void {
+      if (store.sortColumn() === column) {
+        patchState(store, { sortDirection: store.sortDirection() === 'asc' ? 'desc' : 'asc' });
+      } else {
+        // dates read newest first, everything else from A
+        patchState(store, { sortColumn: column, sortDirection: column === 'submitted' ? 'desc' : 'asc' });
+      }
     },
     courseName(app: ApplicationModel): string {
       return courseNameOf(app, store.courseNames(), store.unknownCourse());
@@ -186,28 +188,56 @@ export const ApplicationStore = signalStore(
       return store.duplicates().has(app.okey);
     },
 
-    stateColor(state: ApplicationState): 'warning' | 'primary' | 'success' | 'danger' | 'medium' {
+    stateColor(state: ApplicationState): ApplicationStateColor {
       return stateColor(state);
     },
 
+    /** the name of the person recorded for an application, '' when none (or not loaded) */
+    personName(app: ApplicationModel): string {
+      if (!app.personKey) return '';
+      const person = store.appStore.allPersons().find(p => p.okey === app.personKey);
+      return person ? `${person.firstName} ${person.lastName}`.trim() : '';
+    },
+  })),
+
+  withMethods((store) => ({
     async editApplication(app: ApplicationModel): Promise<void> {
       const cu = store.currentUser();
-      if (app.state === 'applied' && cu) {
-        const reviewer = getAvatarInfoForCurrentUser(cu);
-        if (reviewer) {
-          await store.applicationService.beginReview(app, reviewer, cu);
-        }
-      }
       const modal = await store.modalController.create({
         component: ApplicationEditModal,
-        componentProps: { application: app, currentUser: cu, i18n: store.i18n, courseName: courseNameOf(app, store.courseNames(), store.unknownCourse()) }
+        componentProps: {
+          application: app, currentUser: cu, i18n: store.i18n,
+          courseName: courseNameOf(app, store.courseNames(), store.unknownCourse()),
+          responsible: await store.applicationService.readResponsible(app),
+          personName: store.personName(app),
+        }
       });
       await modal.present();
       const { data, role } = await modal.onWillDismiss<ApplicationModel>();
       if (role === 'confirm' && data) {
-        await store.applicationService.update(data, cu);
+        await store.applicationService.saveEdited(app, data, cu);
       }
       store.applicationsResource.reload();
+    },
+
+    /** «Person anzeigen»: the person recorded for the application, read-only (it is edited in the person list) */
+    async showPerson(app: ApplicationModel): Promise<void> {
+      const person = store.appStore.allPersons().find(p => p.okey === app.personKey);
+      if (!person) { void store.alertService.showToast(store.i18n.list_no_person()); return; }
+      const { PersonEditModal } = await import('@okr/subject-person-feature');
+      const modal = await store.modalController.create({
+        component: PersonEditModal,
+        componentProps: {
+          person,
+          currentUser: store.currentUser(),
+          tagModel: PersonModelName,
+          tenantId: store.tenantId(),
+          genders: store.appStore.getCategory('gender'),
+          readOnly: true,
+        },
+      });
+      await modal.present();
+      await modal.onDidDismiss();
     },
 
     /**
@@ -247,12 +277,15 @@ export const ApplicationStore = signalStore(
     async sendEmail(app: ApplicationModel): Promise<void> {
       const email = (app.email ?? '').trim();
       if (!email) { void store.alertService.showToast(store.i18n.email_missing()); return; }
+      // the log of the application: who wrote when (the mail itself can be pasted as a comment)
+      void store.applicationService.logContact(app, 'email', fill(store.i18n.log_email(), { email }), store.currentUser());
       await browseUrl(`mailto:${email}`, '');
     },
 
     async call(app: ApplicationModel): Promise<void> {
       const phone = (app.phone ?? '').trim();
       if (!phone) { void store.alertService.showToast(store.i18n.call_missing()); return; }
+      void store.applicationService.logContact(app, 'call', fill(store.i18n.log_call(), { phone }), store.currentUser());
       await browseUrl(`tel:${phone}`, '');
     },
 
@@ -303,35 +336,43 @@ export const ApplicationStore = signalStore(
       store.applicationsResource.reload();
     },
 
-    async acceptApplication(app: ApplicationModel): Promise<void> {
-      const confirmed = await store.alertService.confirm(store.i18n.accept_confirm(), true);
-      if (confirmed !== true) return;
-      try {
-        await store.applicationService.accept(app, store.currentUser());
-        store.applicationsResource.reload();
-      } catch (err) {
-        console.error('ApplicationStore.acceptApplication:', err);
-      }
+    /** «Auf Warteliste setzen»: the applicant should do a (later) course */
+    async waitlistApplication(app: ApplicationModel): Promise<void> {
+      await store.applicationService.setWaitlist(app, store.currentUser());
+      store.applicationsResource.reload();
     },
 
-    async denyApplication(app: ApplicationModel): Promise<void> {
+    /**
+     * «Aufnehmen» (membership): records the person (unless done before), sets `admitted`, closes the task
+     * and tells the applicant. An adult or transfer without a course goes straight from Offen to Aufgenommen.
+     */
+    async admitApplication(app: ApplicationModel): Promise<void> {
+      const confirmed = await store.alertService.confirm(store.i18n.admit_confirm(), true);
+      if (confirmed !== true) return;
+      await store.applicationService.admit(app, store.currentUser());
+      store.applicationsResource.reload();
+    },
+
+    /** «Beenden: abgebrochen» (the club ends it, or the applicant dropped out of the course) and «Beenden: abgesagt» (they withdrew) */
+    async closeApplication(app: ApplicationModel, how: 'abort' | 'decline'): Promise<void> {
       const alert = await store.alertController.create({
-        header: store.i18n.deny_reason(),
+        header: how === 'abort' ? store.i18n.abort_reason() : store.i18n.decline_reason(),
         inputs: [{ name: 'reason', type: 'text', placeholder: '' }],
         buttons: [
           { text: store.i18n.cancel(), role: 'cancel' },
-          { text: store.i18n.deny(), role: 'confirm' }
+          { text: how === 'abort' ? store.i18n.abort() : store.i18n.decline(), role: 'confirm' }
         ]
       });
       await alert.present();
       const { data, role } = await alert.onDidDismiss();
       if (role !== 'confirm' || !data?.values?.reason) return;
-      await store.applicationService.deny(app, data.values.reason, store.currentUser());
+      if (how === 'abort') await store.applicationService.abort(app, data.values.reason, store.currentUser());
+      else await store.applicationService.decline(app, data.values.reason, store.currentUser());
       store.applicationsResource.reload();
     },
 
     /**
-     * Promote an approved application to a membership (roadmap A3). `accept()` already created
+     * Promote an admitted application to a membership (roadmap A3). `admit()` already created
      * the person and its addresses, so this only adds the missing membership in the default org —
      * `MemberNewModal` would have created a SECOND person. Saving the membership is what opens
      * the Firebase account and emits `membership.created` (server-side, spec 1.35 / 4.60).
@@ -355,7 +396,8 @@ export const ApplicationStore = signalStore(
     /**
      * «Als Person erfassen» (spec 1.152 §9): first offers an existing person with the same first and
      * last name (and the same date of birth, when both are known) to link instead; otherwise creates
-     * the person, its addresses and (youth) the parent. The application stays open.
+     * the person, its addresses and (youth) the parent. The application stays in its state; its log
+     * (comments) moves to the person, and its personal fields are frozen from then on.
      */
     async createPerson(app: ApplicationModel): Promise<void> {
       if (app.personKey) return;

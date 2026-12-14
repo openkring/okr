@@ -7,18 +7,19 @@ import {
 } from '@ionic/angular';
 
 import { ApplicationModel } from '@okr/shared-models';
-import { isMembershipApplication } from '@okr/application-util';
+import { ApplicationSortColumn, isActiveApplication, isMembershipApplication } from '@okr/application-util';
 import { contextMenuId, hasRole } from '@okr/shared-util-core';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter } from '@okr/shared-ui';
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { AlertService, createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
 
-import { ApplicationListFilter, ApplicationStore } from './application.store';
+import { ApplicationStore } from './application.store';
 
 /**
- * All applications (Anmeldungen) of the tenant, newest first — under «Mitglieder» for memberAdmin and privileged.
- * Columns: date, first name, last name, type (`applicationAs`); filters: search, type, state, kind/duplicates.
+ * All applications (Anmeldungen) of the tenant — under «Mitglieder» for memberAdmin and privileged.
+ * Columns (each sortable, newest first by default): date, first name, last name, type (`applicationAs`), state.
+ * Filters: search, type, state (in progress, each state, ended, likely duplicates).
  * List actions come from the DB context menu (`c-application`: add, export); row actions from the ActionSheet.
  */
 @Component({
@@ -35,6 +36,8 @@ import { ApplicationListFilter, ApplicationStore } from './application.store';
     ion-row.data-row { cursor: pointer; border-bottom: 1px solid var(--ion-color-light); align-items: center; }
     ion-row.data-row:hover { background-color: var(--ion-color-light); }
     ion-chip { margin: 0 4px 0 0; }
+    .sortable { cursor: pointer; user-select: none; }
+    .sortable ion-icon { vertical-align: middle; font-size: 0.9em; margin-left: 2px; }
   `],
   template: `
   <ion-header>
@@ -64,20 +67,19 @@ import { ApplicationListFilter, ApplicationStore } from './application.store';
       [selectedState]="store.stateFilter()"
       (stateChanged)="store.setStateFilter($event)"
       [showIcons]="false"
-      [strings]="forLabels()"
-      [stringsName]="'applicationFor'"
-      [stringsLabel]="store.i18n.list_filter_label()"
-      [selectedString]="forLabel()"
-      (stringsChanged)="onForFilterChange($event)"
     />
     <ion-toolbar color="primary">
       <ion-grid>
         <ion-row>
-          <ion-col size="3" size-md="2"><ion-label><strong>{{ store.i18n.list_col_submitted() }}</strong></ion-label></ion-col>
-          <ion-col size="4" size-md="3"><ion-label><strong>{{ store.i18n.firstname() }}</strong></ion-label></ion-col>
-          <ion-col size="5" size-md="3"><ion-label><strong>{{ store.i18n.lastname() }}</strong></ion-label></ion-col>
-          <ion-col size-md="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.list_col_type() }}</strong></ion-label></ion-col>
-          <ion-col size-md="2" class="ion-hide-md-down"><ion-label><strong>{{ store.i18n.state() }}</strong></ion-label></ion-col>
+          @for(col of columns(); track col.key) {
+            <ion-col [size]="col.size" [sizeMd]="col.sizeMd" [class.ion-hide-md-down]="col.mdOnly" class="sortable" (click)="store.sortBy(col.key)">
+              <ion-label><strong>{{ col.label }}</strong>
+                @if(store.sortColumn() === col.key) {
+                  <ion-icon src="{{ (store.sortDirection() === 'asc' ? 'arrow-up' : 'arrow-down') | svgIcon }}" />
+                }
+              </ion-label>
+            </ion-col>
+          }
         </ion-row>
       </ion-grid>
     </ion-toolbar>
@@ -123,19 +125,14 @@ export class ApplicationList {
   protected canManage = computed(() => hasRole('privileged', this.store.currentUser()) || hasRole('memberAdmin', this.store.currentUser()));
   protected isPrivileged = computed(() => hasRole('privileged', this.store.currentUser()));
 
-  // the strings filter lists plain strings: the translated labels are the options, mapped back to the filter value
-  private readonly forOptions = computed<{ value: ApplicationListFilter; label: string }[]>(() => [
-    { value: 'all',        label: this.store.i18n.list_filter_all() },
-    { value: 'membership', label: this.store.i18n.list_filter_membership() },
-    { value: 'course',     label: this.store.i18n.list_filter_course() },
-    { value: 'duplicates', label: this.store.i18n.list_filter_duplicates() },
+  /** the header row: every column sorts the list (a second click reverses it) */
+  protected readonly columns = computed<{ key: ApplicationSortColumn; label: string; size?: string; sizeMd: string; mdOnly: boolean }[]>(() => [
+    { key: 'submitted', label: this.store.i18n.list_col_submitted(), size: '3', sizeMd: '2', mdOnly: false },
+    { key: 'firstName', label: this.store.i18n.firstname(),          size: '4', sizeMd: '3', mdOnly: false },
+    { key: 'lastName',  label: this.store.i18n.lastname(),           size: '5', sizeMd: '3', mdOnly: false },
+    { key: 'type',      label: this.store.i18n.list_col_type(),      sizeMd: '2', mdOnly: true },
+    { key: 'state',     label: this.store.i18n.state(),              sizeMd: '2', mdOnly: true },
   ]);
-  protected readonly forLabels = computed(() => this.forOptions().map(o => o.label));
-  protected readonly forLabel = computed(() => this.forOptions().find(o => o.value === this.store.forFilter())?.label ?? '');
-
-  protected onForFilterChange(label: string): void {
-    this.store.setForFilter(this.forOptions().find(o => o.label === label)?.value ?? 'all');
-  }
 
   public async onPopoverDismiss($event: CustomEvent): Promise<void> {
     const method = $event.detail.data;
@@ -154,27 +151,33 @@ export class ApplicationList {
   }
 
   /**
-   * Fixed order: Anmeldung ändern · E-Mail senden · Anrufen · Als Person erfassen · Kurs zuteilen ·
-   * Annehmen, Ablehnen · Mitgliedschaft hinzufügen · Zusammenführen … · Löschen · Abbrechen.
-   * A course registration creates no member: «Annehmen» and «Mitgliedschaft hinzufügen» are for memberships only;
-   * «Als Person erfassen» is for every open application without a person, course registrations included (A8).
+   * Fixed order: Anmeldung ändern · E-Mail senden · Anrufen · Als Person erfassen / Person anzeigen ·
+   * Auf Warteliste setzen · Kurs zuteilen · Aufnehmen · Beenden: abgebrochen · Beenden: abgesagt ·
+   * Mitgliedschaft hinzufügen · Zusammenführen … · Löschen · Abbrechen.
+   * The workflow actions are offered while the application is in progress (Offen, Warteliste, eingeladen, im Kurs).
+   * A course registration creates no member: «Aufnehmen» and «Mitgliedschaft hinzufügen» are for memberships only;
+   * «Als Person erfassen» is for every application in progress without a person, course registrations included (A8).
+   * E-mail and call are logged as comments of the application (or of its person).
    */
   private addActionSheetButtons(opts: ActionSheetOptions, app: ApplicationModel): void {
     if (!this.canManage()) return;
     const imgix = this.store.imgixBaseUrl();
-    const isOpen = app.state === 'applied' || app.state === 'reviewing';
+    const isActive = isActiveApplication(app);
     const isMembership = isMembershipApplication(app);
 
     opts.buttons.push(createActionSheetButton('application.edit', this.store.i18n.edit_label(), imgix, 'edit'));
     if (app.email) opts.buttons.push(createActionSheetButton('application.email', this.store.i18n.email_label(), imgix, 'email'));
     if (app.phone) opts.buttons.push(createActionSheetButton('application.call', this.store.i18n.call_label(), imgix, 'tel'));
-    if (isOpen && !app.personKey) opts.buttons.push(createActionSheetButton('application.person', this.store.i18n.person_label(), imgix, 'person'));
-    if (isOpen) opts.buttons.push(createActionSheetButton('application.course', this.store.i18n.course_assign_label(), imgix, 'send'));
+    if (isActive && !app.personKey) opts.buttons.push(createActionSheetButton('application.person', this.store.i18n.person_label(), imgix, 'person'));
+    if (app.personKey) opts.buttons.push(createActionSheetButton('application.showPerson', this.store.i18n.person_open(), imgix, 'eye-on'));
 
     opts.buttons.push(createActionSheetDivider());
-    if (isOpen) {
-      if (isMembership) opts.buttons.push(createActionSheetButton('application.accept', this.store.i18n.accept(), imgix, 'check'));
-      opts.buttons.push(createActionSheetButton('application.deny', this.store.i18n.deny(), imgix, 'stop-circle'));
+    if (isActive) {
+      if (app.state !== 'waitlist') opts.buttons.push(createActionSheetButton('application.waitlist', this.store.i18n.waitlist(), imgix, 'alarm'));
+      opts.buttons.push(createActionSheetButton('application.course', this.store.i18n.course_assign_label(), imgix, 'send'));
+      if (isMembership) opts.buttons.push(createActionSheetButton('application.admit', this.store.i18n.admit(), imgix, 'check'));
+      opts.buttons.push(createActionSheetButton('application.abort', this.store.i18n.abort(), imgix, 'stop-circle'));
+      opts.buttons.push(createActionSheetButton('application.decline', this.store.i18n.decline(), imgix, 'cancel'));
     }
     if (isMembership && app.personKey) {
       opts.buttons.push(createActionSheetButton('application.membership', this.store.i18n.add_membership(), imgix, 'person-add'));
@@ -200,9 +203,12 @@ export class ApplicationList {
       case 'application.email':      await this.store.sendEmail(app); break;
       case 'application.call':       await this.store.call(app); break;
       case 'application.person':     await this.store.createPerson(app); break;
+      case 'application.showPerson': await this.store.showPerson(app); break;
+      case 'application.waitlist':   await this.store.waitlistApplication(app); break;
       case 'application.course':     await this.store.assignCourse(app); break;
-      case 'application.accept':     await this.store.acceptApplication(app); break;
-      case 'application.deny':       await this.store.denyApplication(app); break;
+      case 'application.admit':      await this.store.admitApplication(app); break;
+      case 'application.abort':      await this.store.closeApplication(app, 'abort'); break;
+      case 'application.decline':    await this.store.closeApplication(app, 'decline'); break;
       case 'application.membership': await this.store.addMembership(app); break;
       case 'application.merge':      await this.store.mergeApplication(app); break;
       case 'application.delete':     await this.store.deleteApplication(app); break;

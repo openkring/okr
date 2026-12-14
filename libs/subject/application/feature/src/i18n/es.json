@@ -1,15 +1,8 @@
 {
   "list": {
-    "title": "Solicitudes",
-    "empty": "No se encontraron solicitudes.",
-    "no_person": "Persona aún no creada — acepte primero la solicitud.",
-    "filter": {
-      "label": "Tipo",
-      "all": "Todas",
-      "membership": "Membresía",
-      "course": "Cursos",
-      "duplicates": "Duplicados"
-    },
+    "title": "Inscripciones",
+    "empty": "No se encontraron inscripciones.",
+    "no_person": "Aún no hay persona registrada — primero «Registrar como persona».",
     "duplicate": "¿Duplicado?",
     "type_label": "Tipo",
     "col": {
@@ -28,23 +21,11 @@
       "conf": "Afiliación añadida."
     }
   },
-  "accept": {
-    "label": "Aceptar",
-    "confirm": "¿Aceptar la solicitud? Se creará una persona.",
-    "conf": "Solicitud aprobada — se creó la persona.",
-    "error": "La aprobación falló."
-  },
   "delete": {
     "confirm": "¿Desea realmente eliminar esta solicitud?",
     "conf": "Solicitud eliminada.",
     "error": "La eliminación falló.",
     "label": "Eliminar"
-  },
-  "deny": {
-    "label": "Rechazar",
-    "conf": "Solicitud rechazada.",
-    "error": "El rechazo falló.",
-    "reason": "Motivo del rechazo"
   },
   "send": {
     "confirmation_sent": "Confirmación enviada al solicitante.",
@@ -81,11 +62,15 @@
     "application": "Solicitud como",
     "state": "Estado",
     "submitted": "Recibida",
-    "reviewed": "En tramitación desde",
-    "reviewer": "Responsable de la tramitación",
+    "reviewer": "Responsable",
     "reason": "Observación",
     "gender_male": "masculino",
-    "gender_female": "femenino"
+    "gender_female": "femenino",
+    "application_for": {
+      "label": "Inscripción para",
+      "membership": "Membresía",
+      "course": "Curso"
+    }
   },
   "validation": {
     "email_required": "El correo electrónico es obligatorio (ya sea del solicitante o del progenitor).",
@@ -110,11 +95,13 @@
     "transfer": "Traslado"
   },
   "state": {
-    "applied": "Recibida",
-    "reviewing": "En tramitación",
-    "closed_approved": "Aceptada",
-    "closed_denied": "Rechazada",
-    "closed_cancelled": "Retirada"
+    "open": "Abierta",
+    "waitlist": "En lista de espera",
+    "invited": "Invitada al curso",
+    "inCourse": "En el curso",
+    "admitted": "Admitida",
+    "closed_aborted": "Terminada/Interrumpida",
+    "closed_declined": "Terminada/Retirada"
   },
   "mail": {
     "subject_accepted": "Tu solicitud ha sido aceptada",
@@ -142,7 +129,10 @@
     "conf": "Persona registrada.",
     "error": "No se ha podido registrar la persona.",
     "link_conf": "Persona vinculada.",
-    "link_error": "No se ha podido vincular la persona."
+    "link_error": "No se ha podido vincular la persona.",
+    "open": "Mostrar persona",
+    "linked": "Registrada como persona: {name}",
+    "frozen": "Ahora gestionas los datos personales en la persona."
   },
   "merge": {
     "label": "Fusionar …",
@@ -211,11 +201,61 @@
     "all": {
       "label": "Todas"
     },
+    "active": {
+      "label": "En curso"
+    },
     "open": {
-      "label": "Abiertas"
+      "label": "Abierta"
+    },
+    "waitlist": {
+      "label": "En lista de espera"
+    },
+    "invited": {
+      "label": "Invitada al curso"
+    },
+    "inCourse": {
+      "label": "En el curso"
+    },
+    "admitted": {
+      "label": "Admitida"
+    },
+    "closed_aborted": {
+      "label": "Terminada/Interrumpida"
+    },
+    "closed_declined": {
+      "label": "Terminada/Retirada"
     },
     "closed": {
-      "label": "Cerradas"
+      "label": "Terminadas"
+    },
+    "duplicates": {
+      "label": "Duplicados"
     }
+  },
+  "admit": {
+    "label": "Admitir",
+    "confirm": "¿Admitir? Si aún no hay una persona registrada, se crea ahora.",
+    "conf": "Admitida — la persona está registrada.",
+    "error": "La admisión no funcionó."
+  },
+  "abort": {
+    "label": "Terminar: interrumpida",
+    "conf": "Inscripción terminada (interrumpida).",
+    "error": "No se pudo terminar.",
+    "reason": "¿Por qué se interrumpe la inscripción?"
+  },
+  "decline": {
+    "label": "Terminar: retirada",
+    "conf": "Inscripción terminada (retirada).",
+    "reason": "¿Por qué se retiró la persona?"
+  },
+  "waitlist": {
+    "label": "Poner en lista de espera",
+    "conf": "Puesta en la lista de espera."
+  },
+  "log": {
+    "call": "Llamada a {phone}",
+    "email": "Correo a {email}",
+    "title": "Historial"
   }
 }

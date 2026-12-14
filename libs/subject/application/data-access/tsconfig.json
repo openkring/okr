@@ -57,6 +57,9 @@
     },
     {
       "path": "../../../project/task/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../comment/data-access/tsconfig.lib.json"
     }
   ]
 }

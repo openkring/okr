@@ -40,7 +40,7 @@ export class ApplicationModel implements OkrModel, SearchableModel, TaggedModel 
 
   // application
   public applicationAs: ApplicationKind = 'adult';
-  public state: ApplicationState = 'applied';
+  public state: ApplicationState = 'open';
   public applicationFor: ApplicationFor = 'membership';
 
   // form-builder answers that are not model fields (e.g. SCS rowingExperience); generic, no tenant-specific fields
@@ -48,15 +48,16 @@ export class ApplicationModel implements OkrModel, SearchableModel, TaggedModel 
 
   // course (spec 1.152); all optional on read → `?? ''`
   public courseKey = ''; // CourseModel.okey the application is on; '' = none
+  // the applicant's own course answer (written by the course callables); `state` is what the back office sees
   public courseState: ApplicationCourseState = ''; // '' | registered | invited | accepted | declined
   public invitedAt = ''; // StoreDateTime of the last invitation
   public answeredAt = ''; // StoreDateTime of the last answer
 
   // workflow bookkeeping
   public submittedAt = '';
-  public reviewedAt = '';
+  public reviewedAt = ''; // legacy (state 'reviewing', before 2026-12): no longer written
   public closedAt = '';
-  public reviewer: AvatarInfo | undefined;
+  public reviewer: AvatarInfo | undefined; // legacy: «Verantwortlich» is the assignee of the task `taskKey`
   public closeReason = '';
   public personKey = DEFAULT_KEY;
   public taskKey = DEFAULT_KEY;
@@ -69,16 +70,26 @@ export class ApplicationModel implements OkrModel, SearchableModel, TaggedModel 
 export const ApplicationCollection = 'applications';
 export const ApplicationModelName = 'application';
 
+/**
+ * Where an application stands (2026-12-14): open → (waitlist) → invited → inCourse → admitted, or ended.
+ * `closed.aborted` = the club ended it (or the applicant dropped out of the course);
+ * `closed.declined` = the applicant withdrew. A membership without a course goes straight to admitted.
+ */
 export type ApplicationState =
-  | 'applied'
-  | 'reviewing'
-  | 'closed.approved'
-  | 'closed.cancelled'
-  | 'closed.denied';
+  | 'open'
+  | 'waitlist'
+  | 'invited'
+  | 'inCourse'
+  | 'admitted'
+  | 'closed.aborted'
+  | 'closed.declined';
 
 export const APPLICATION_STATE_VALUES: ApplicationState[] = [
-  'applied', 'reviewing', 'closed.approved', 'closed.cancelled', 'closed.denied'
+  'open', 'waitlist', 'invited', 'inCourse', 'admitted', 'closed.aborted', 'closed.declined'
 ];
+
+/** The states before 2026-12-14; still read from unmigrated documents and older clients (see normalizeApplicationState). */
+export type LegacyApplicationState = 'applied' | 'reviewing' | 'closed.approved' | 'closed.cancelled' | 'closed.denied';
 
 export type ApplicationKind = 'youth' | 'adult' | 'transfer';
 export const APPLICATION_KIND_VALUES: ApplicationKind[] = ['youth', 'adult', 'transfer'];

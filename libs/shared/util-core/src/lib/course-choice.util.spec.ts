@@ -15,7 +15,7 @@ import {
 const TODAY = '20261110';
 
 const app = (p: Partial<ApplicationModel> = {}): Partial<ApplicationModel> => ({
-  courseKey: 'c1', courseState: 'registered', state: 'applied', isArchived: false, ...p,
+  courseKey: 'c1', courseState: 'registered', state: 'open', isArchived: false, ...p,
 });
 
 const course = (p: Partial<CourseModel> = {}): Partial<CourseModel> => ({
@@ -46,12 +46,15 @@ describe('holdsCoursePlace', () => {
     expect(holdsCoursePlace(app({ courseState: 'declined' }), 'c1')).toBe(false);
     expect(holdsCoursePlace(app(), 'other')).toBe(false);
     expect(holdsCoursePlace(app({ isArchived: true }), 'c1')).toBe(false);
-    expect(holdsCoursePlace(app({ state: 'closed.denied' }), 'c1')).toBe(false);
-    expect(holdsCoursePlace(app({ state: 'closed.cancelled' }), 'c1')).toBe(false);
+    expect(holdsCoursePlace(app({ state: 'closed.aborted' }), 'c1')).toBe(false);
+    expect(holdsCoursePlace(app({ state: 'closed.declined' }), 'c1')).toBe(false);
+    // unmigrated documents carry the legacy values
+    expect(holdsCoursePlace({ ...app(), state: 'closed.denied' } as unknown as Partial<ApplicationModel>, 'c1')).toBe(false);
+    expect(holdsCoursePlace({ ...app(), state: 'closed.cancelled' } as unknown as Partial<ApplicationModel>, 'c1')).toBe(false);
     expect(holdsCoursePlace({}, 'c1')).toBe(false);
   });
   it('keeps the place of an approved application that accepted', () => {
-    expect(holdsCoursePlace(app({ state: 'closed.approved', courseState: 'accepted' }), 'c1')).toBe(true);
+    expect(holdsCoursePlace(app({ state: 'admitted', courseState: 'accepted' }), 'c1')).toBe(true);
   });
 });
 

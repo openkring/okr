@@ -1,5 +1,6 @@
 import type { ApplicationKind, ApplicationModel, CourseModel } from '@okr/shared-models';
 import { convertDateFormatToString, DateFormat } from './date.util';
+import { isClosedApplicationState } from './application-state.util';
 
 /**
  * Course choice in the Anmeldung (spec 1.152). Pure helpers, no clock: `today` is a StoreDate
@@ -19,7 +20,6 @@ export type PublicCourseOption = {
 };
 
 const PLACE_HOLDING_COURSE_STATES: readonly string[] = ['registered', 'invited', 'accepted'];
-const PLACE_RELEASING_STATES: readonly string[] = ['closed.denied', 'closed.cancelled'];
 
 /** Create-time default of `isAnnounced`: true only for a pure youth course. */
 export function defaultIsAnnounced(audience: ApplicationKind[]): boolean {
@@ -31,7 +31,7 @@ export function holdsCoursePlace(app: Partial<ApplicationModel>, courseKey: stri
   if (!courseKey || app.courseKey !== courseKey) return false;
   if (app.isArchived === true) return false;
   if (!PLACE_HOLDING_COURSE_STATES.includes(app.courseState ?? '')) return false;
-  return !PLACE_RELEASING_STATES.includes(app.state ?? '');
+  return !isClosedApplicationState(app.state);
 }
 
 /** Announced, not archived, not ended (A2) and offered to at least one applicant type. */

@@ -28,7 +28,7 @@ import { projectID } from 'firebase-functions/params';
 import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
 
 import type { ApplicationCourseState, ApplicationKind } from '@okr/shared-models';
-import { DateFormat, getAge, getTodayStr, holdsCoursePlace } from '@okr/shared-util-core';
+import { DateFormat, getAge, getTodayStr, holdsCoursePlace, isActiveApplicationState } from '@okr/shared-util-core';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import {
   courseHasEnded,
@@ -54,7 +54,6 @@ const MAIL_CONCURRENCY = 5;
 /** Firestore `in` takes at most 30 values. */
 const IN_LIMIT = 30;
 
-const OPEN_STATES = ['applied', 'reviewing'];
 const APPLICATION_KINDS: ApplicationKind[] = ['youth', 'adult', 'transfer'];
 const COURSE_STATES: ApplicationCourseState[] = ['', 'registered', 'invited', 'accepted', 'declined'];
 
@@ -114,7 +113,7 @@ export function mayManageCourseServer(course: Doc, personKey: string, roles: Doc
 
 /** Open = applied / reviewing and not archived (a missing `isArchived` is not archived). */
 function isOpen(app: Doc): boolean {
-  return app['isArchived'] !== true && OPEN_STATES.includes(str(app['state']));
+  return app['isArchived'] !== true && isActiveApplicationState(str(app['state']));
 }
 
 /** D7, ignoring the state: privileged see everybody; others only those on the course or in its audience. */
@@ -173,7 +172,7 @@ export function visibleApplicants(apps: KeyedDoc[], course: KeyedDoc, isPrivileg
 export function decideInvite(app: Doc | undefined, tenantId: string, course: KeyedDoc, isPrivileged: boolean): 'not-found' | 'closed' | 'on-other-course' | undefined {
   if (!app || app['isArchived'] === true || !strings(app['tenants']).includes(tenantId)) return 'not-found';
   if (!isVisibleTo(app, course, isPrivileged)) return 'not-found';
-  if (!OPEN_STATES.includes(str(app['state']))) return 'closed';
+  if (!isActiveApplicationState(str(app['state']))) return 'closed';
   if (lockFor(app, course, isPrivileged)) return 'on-other-course';
   return undefined;
 }
@@ -218,7 +217,7 @@ export async function inviteOneApplication(
     return 'mail-failed';
   }
   try {
-    await deps.update({ courseKey: course.okey, courseState: 'invited', invitedAt: toStoreDateTime(deps.now()), answeredAt: '' });
+    await deps.update({ courseKey: course.okey, courseState: 'invited', state: 'invited', invitedAt: toStoreDateTime(deps.now()), answeredAt: '' });
   } catch (err) {
     deps.log('the mail went out, but the application could not be updated', safeErrorFields(err));
     return 'write-failed';

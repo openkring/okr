@@ -1,15 +1,8 @@
 {
   "list": {
-    "title": "Anträge",
-    "empty": "Keine Anträge gefunden.",
-    "no_person": "Person noch nicht erstellt — Antrag zuerst annehmen.",
-    "filter": {
-      "label": "Art",
-      "all": "Alle",
-      "membership": "Mitgliedschaft",
-      "course": "Kurse",
-      "duplicates": "Duplikate"
-    },
+    "title": "Anmeldungen",
+    "empty": "Keine Anmeldungen gefunden.",
+    "no_person": "Noch keine Person erfasst — zuerst «Als Person erfassen».",
     "duplicate": "Duplikat?",
     "type_label": "Typ",
     "col": {
@@ -28,23 +21,11 @@
       "conf": "Mitgliedschaft hinzugefügt."
     }
   },
-  "accept": {
-    "label": "Annehmen",
-    "confirm": "Antrag annehmen? Es wird eine Person erstellt.",
-    "conf": "Antrag genehmigt — Person wurde erstellt.",
-    "error": "Genehmigung fehlgeschlagen."
-  },
   "delete": {
     "confirm": "Soll dieser Antrag wirklich gelöscht werden?",
     "conf": "Antrag gelöscht.",
     "error": "Löschen fehlgeschlagen.",
     "label": "Löschen"
-  },
-  "deny": {
-    "label": "Ablehnen",
-    "conf": "Antrag abgelehnt.",
-    "error": "Ablehnen fehlgeschlagen.",
-    "reason": "Grund der Ablehnung"
   },
   "send": {
     "confirmation_sent": "Bestätigung an Antragsteller/in versendet.",
@@ -81,11 +62,15 @@
     "application": "Antrag als",
     "state": "Status",
     "submitted": "Eingegangen",
-    "reviewed": "In Bearbeitung seit",
-    "reviewer": "Bearbeiter",
+    "reviewer": "Verantwortlich",
     "reason": "Bemerkung",
     "gender_male": "männlich",
-    "gender_female": "weiblich"
+    "gender_female": "weiblich",
+    "application_for": {
+      "label": "Anmeldung für",
+      "membership": "Mitgliedschaft",
+      "course": "Kurs"
+    }
   },
   "validation": {
     "email_required": "E-Mail ist erforderlich (entweder Antragsteller/in oder Elternteil).",
@@ -110,11 +95,13 @@
     "transfer": "Übertritt"
   },
   "state": {
-    "applied": "Eingegangen",
-    "reviewing": "In Bearbeitung",
-    "closed_approved": "Angenommen",
-    "closed_denied": "Abgelehnt",
-    "closed_cancelled": "Zurückgezogen"
+    "open": "Offen",
+    "waitlist": "Auf Warteliste",
+    "invited": "Für Kurs eingeladen",
+    "inCourse": "Im Kurs",
+    "admitted": "Aufgenommen",
+    "closed_aborted": "Beendet/Abgebrochen",
+    "closed_declined": "Beendet/Abgesagt"
   },
   "mail": {
     "subject_accepted": "Dein Antrag wurde angenommen",
@@ -142,7 +129,10 @@
     "conf": "Person erfasst.",
     "error": "Die Person konnte nicht erfasst werden.",
     "link_conf": "Person verknüpft.",
-    "link_error": "Die Person konnte nicht verknüpft werden."
+    "link_error": "Die Person konnte nicht verknüpft werden.",
+    "open": "Person anzeigen",
+    "linked": "Erfasst als Person: {name}",
+    "frozen": "Die Angaben zur Person pflegst du jetzt bei der Person."
   },
   "merge": {
     "label": "Zusammenführen …",
@@ -211,11 +201,61 @@
     "all": {
       "label": "Alle"
     },
+    "active": {
+      "label": "Laufend"
+    },
     "open": {
       "label": "Offen"
     },
+    "waitlist": {
+      "label": "Auf Warteliste"
+    },
+    "invited": {
+      "label": "Für Kurs eingeladen"
+    },
+    "inCourse": {
+      "label": "Im Kurs"
+    },
+    "admitted": {
+      "label": "Aufgenommen"
+    },
+    "closed_aborted": {
+      "label": "Beendet/Abgebrochen"
+    },
+    "closed_declined": {
+      "label": "Beendet/Abgesagt"
+    },
     "closed": {
-      "label": "Abgeschlossen"
+      "label": "Beendet"
+    },
+    "duplicates": {
+      "label": "Duplikate"
     }
+  },
+  "admit": {
+    "label": "Aufnehmen",
+    "confirm": "Aufnehmen? Falls noch keine Person erfasst ist, wird sie jetzt erstellt.",
+    "conf": "Aufgenommen — die Person ist erfasst.",
+    "error": "Aufnehmen hat nicht geklappt."
+  },
+  "abort": {
+    "label": "Beenden: abgebrochen",
+    "conf": "Anmeldung beendet (abgebrochen).",
+    "error": "Beenden hat nicht geklappt.",
+    "reason": "Warum wird die Anmeldung abgebrochen?"
+  },
+  "decline": {
+    "label": "Beenden: abgesagt",
+    "conf": "Anmeldung beendet (abgesagt).",
+    "reason": "Warum hat die Person abgesagt?"
+  },
+  "waitlist": {
+    "label": "Auf Warteliste setzen",
+    "conf": "Auf die Warteliste gesetzt."
+  },
+  "log": {
+    "call": "Anruf an {phone}",
+    "email": "E-Mail an {email}",
+    "title": "Verlauf"
   }
 }

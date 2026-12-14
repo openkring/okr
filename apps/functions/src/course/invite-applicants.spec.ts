@@ -179,6 +179,11 @@ describe('decideInvite', () => {
   it('a closed application is closed', () => {
     expect(decideInvite(app('a1', { state: 'closed.approved' }), 'scs', course, false)).toBe('closed');
     expect(decideInvite(app('a1', { state: 'closed.cancelled' }), 'scs', course, true)).toBe('closed');
+    expect(decideInvite(app('a1', { state: 'admitted' }), 'scs', course, true)).toBe('closed');
+    expect(decideInvite(app('a1', { state: 'closed.declined' }), 'scs', course, true)).toBe('closed');
+    // the 2026-12 states in progress may be invited (again)
+    expect(decideInvite(app('a1', { state: 'waitlist' }), 'scs', course, true)).toBeUndefined();
+    expect(decideInvite(app('a1', { state: 'invited' }), 'scs', course, true)).toBeUndefined();
   });
 });
 
@@ -204,7 +209,7 @@ describe('inviteOneApplication', () => {
     const d = deps();
     expect(await inviteOneApplication(app('a1', { parentEmail: 'mum@x.ch' }), 'scs', course, false, d)).toBeUndefined();
     expect(d.send).toHaveBeenCalledWith({ to: 'a1@example.ch', cc: ['mum@x.ch'] }, 'Fa1');
-    expect(d.update).toHaveBeenCalledWith({ courseKey: 'c1', courseState: 'invited', invitedAt: '20261110103000', answeredAt: '' });
+    expect(d.update).toHaveBeenCalledWith({ courseKey: 'c1', courseState: 'invited', state: 'invited', invitedAt: '20261110103000', answeredAt: '' });
   });
 
   it('no address → no-email, nothing sent, nothing written', async () => {
