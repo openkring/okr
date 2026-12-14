@@ -40,13 +40,14 @@ import {
   guestSeats,
   guestState,
   handSignature,
-  handTtlDue,
+  handsTtlDue,
   handsToWrite,
   hostAccepts,
   isClockGap,
   isKringDogPublicState,
   isLegal,
   legalPlays,
+  mayDeclareHostLost,
   newGame,
   partnerOf,
   pickMove,
@@ -164,8 +165,14 @@ type LiveRuntime = {
   goneSinceMs: number | null;
   /** host: hand signature last written per guest seat */
   written: Map<Seat, string>;
-  /** host: local time the hands' TTL was last pushed on */
-  handTtlMs: number;
+  /** host: local time each written hand's TTL was last pushed on */
+  handTtl: Map<Seat, number>;
+  /** host: the last publish failed; the heartbeat retries it */
+  publishFailed: boolean;
+  /** local time of the last server-confirmed table snapshot (null: none yet) */
+  lastServerMs: number | null;
+  /** the table was readable at least once (else a missing table means: not invited) */
+  tableSeen: boolean;
   /** host: id of the last action taken per guest seat */
   lastIds: Map<Seat, string>;
   /** host: the actions are watched (once the game started) */
@@ -184,7 +191,7 @@ type LiveRuntime = {
 
 const newRuntime = (): LiveRuntime => ({
   subs: [], beat: undefined, clock: undefined, sinceMs: 0, seen: {}, lastTickMs: 0, goneSinceMs: null,
-  written: new Map(), handTtlMs: 0, lastIds: new Map(), watching: false, queue: Promise.resolve(),
+  written: new Map(), handTtl: new Map(), publishFailed: false, lastServerMs: null, tableSeen: false, lastIds: new Map(), watching: false, queue: Promise.resolve(),
   pub: null, hand: null, shown: '', updatedAt: '', sentAt: '', answered: false,
 });
 
@@ -229,6 +236,8 @@ export const KringDogStore = signalStore(
     _uid: { value: '' },
     _timer: { handle: undefined as ReturnType<typeof setTimeout> | undefined, generation: 0, stopped: false },
     _rt: { value: newRuntime() },
+    /** a «switch table?» question is open */
+    _switching: { value: false },
   })),
 
   withComputed(store => {
@@ -491,29 +500,33 @@ export const KringDogStore = signalStore(
     function runLive(tableId: string, role: 'host' | 'guest'): void {
       const r = rt();
       r.sinceMs = r.lastTickMs = Date.now();
-      r.subs.push(store._tableService.table$(tableId).subscribe(t => onTable(t)));
+      r.subs.push(store._tableService.tableMeta$(tableId).subscribe(m => onTable(m.table, m.confirmed)));
       const pk = myPk();
       // the counter is this device's clock: any change counts, and a reload never repeats a value
       const beat = () => {
         void store._tableService.beat(tableId, pk, Date.now(), role);
-        if (role === 'host') touchHands(tableId);
+        if (role !== 'host') return;
+        touchHands(tableId);
+        if (rt().publishFailed) publishLive(); // the last publish did not land: send the current state again
       };
       beat();
       r.beat = setInterval(beat, HEARTBEAT_MS);
       r.clock = setInterval(onClock, 1000);
     }
 
-    function onTable(t: KringDogTableModel | undefined): void {
+    function onTable(t: KringDogTableModel | undefined, confirmed: boolean): void {
       const l = store.live();
       if (!l) return;
       const r = rt();
       const now = Date.now();
+      if (confirmed) r.lastServerMs = now;
       if (!t) {
         // deleted, expired, or (for a moment, e.g. App Check on resume) not readable: onClock decides after a grace
         if (r.goneSinceMs === null) r.goneSinceMs = now;
         return;
       }
       r.goneSinceMs = null;
+      r.tableSeen = true;
       r.seen = beatsSeen(r.seen, t.heartbeat ?? {}, now);
       if (l.role === 'host') onHostTable(t, l);
       else onGuestTable(t);
@@ -534,6 +547,12 @@ export const KringDogStore = signalStore(
       }
       r.lastTickMs = now;
       if (tableGoneTooLong(r.goneSinceMs, now)) {
+        if (l.role === 'guest' && !r.tableSeen) {
+          // never readable: the rules let only the invited members read it
+          endLive();
+          patchState(store, { liveNote: { key: 'live_not_invited', name: '' } });
+          return;
+        }
         stopLive();
         if (l.status !== 'finished') patchLive({ status: 'aborted' });
         return;
@@ -546,6 +565,10 @@ export const KringDogStore = signalStore(
         // the host is gone: nobody else holds the other hands, so the game ends for everyone
         const hostSeat = l.seats.findIndex(s => s.kind === 'host');
         if (hostSeat >= 0 && presence[hostSeat] === 'lost') {
+          // only with a fresh server-confirmed view: offline, this device sees everyone as lost, and its write would
+          // land on reconnect and end a healthy game, so it keeps waiting instead
+          const online = typeof navigator === 'undefined' || navigator.onLine;
+          if (!mayDeclareHostLost(r.lastServerMs, now, online)) return;
           if (l.status === 'playing') void store._tableService.setStatus(l.tableId, 'aborted', 'guest');
           stopLive();
           patchLive({ status: 'aborted' });
@@ -576,10 +599,11 @@ export const KringDogStore = signalStore(
     function touchHands(tableId: string): void {
       const r = rt();
       const now = Date.now();
-      if (!r.written.size || !handTtlDue(r.handTtlMs, now)) return;
-      r.handTtlMs = now;
+      const due = handsTtlDue(r.handTtl, now).filter(s => r.written.has(s));
+      if (!due.length) return;
+      for (const s of due) r.handTtl.set(s, now);
       const l = store.live();
-      const keys = [...r.written.keys()].map(s => l?.seats[s]?.personKey ?? '');
+      const keys = due.map(s => l?.seats[s]?.personKey ?? '');
       enqueue('touchHands', () => store._tableService.touchHands(tableId, keys));
     }
 
@@ -598,7 +622,7 @@ export const KringDogStore = signalStore(
         seat, pk: l.seats[seat].personKey ?? '', cards: g.hands[seat], sig: handSignature(g.round, g.hands[seat]),
       }));
       for (const w of writes) r.written.set(w.seat, w.sig);
-      if (writes.length) r.handTtlMs = Date.now();
+      for (const w of writes) r.handTtl.set(w.seat, Date.now());
       const pub = toPublicState(g);
       const round = g.round;
       const tableId = l.tableId;
@@ -609,7 +633,7 @@ export const KringDogStore = signalStore(
             r.written.delete(w.seat); // retried with the next publish
           }
         }
-        await store._tableService.publish(tableId, pub, fields);
+        r.publishFailed = !(await store._tableService.publish(tableId, pub, fields));
       });
     }
 
@@ -632,10 +656,13 @@ export const KringDogStore = signalStore(
       if (!p || !l || !g || l.status !== 'playing' || p.id === r.lastIds.get(seat)) return;
       const a = hostAccepts(g, p, seat, r.lastIds.get(seat) ?? null, l.replaced);
       r.lastIds.set(seat, p.id);
+      // cleared before the publish that answers it: that publish frees the guest to send its next move, which the
+      // clear must not wipe (it also deletes only while the stored move is still this one)
+      const tableId = l.tableId;
+      const id = p.id;
+      enqueue('clearAction', () => store._tableService.clearAction(tableId, pk, id));
       // a refused move still gets a publish: the guest sees the table change and may try again
       if (!a || !act(a)) publishLive();
-      const tableId = l.tableId;
-      enqueue('clearAction', () => store._tableService.clearAction(tableId, pk));
     }
 
     function startHostGame(seats: LiveSeat[]): void {
@@ -643,6 +670,7 @@ export const KringDogStore = signalStore(
       patchLive({ status: 'playing', seats });
       patchState(store, { game: newGame(randomSeed()), ...NO_SELECTION });
       rt().written = new Map();
+      rt().handTtl = new Map();
       watchActions();
       persist();
       publishLive({ status: 'playing' });
@@ -773,11 +801,37 @@ export const KringDogStore = signalStore(
         .then(ok => { if (!ok) patchState(store, { sent: false }); });
     }
 
-    /** Opens `tableId`: the host's own table from its record, else the guest's seat. */
-    function openTable(tableId: string): void {
+    /**
+     * Opens `tableId`: the host's own table from its record, else the guest's seat. Joining while this person hosts
+     * a running table ends that table for everyone, so it asks first; «no» stays at (or goes back to) the own table.
+     */
+    async function openTable(tableId: string): Promise<void> {
       const rec = readLive(store._uid.value);
-      if (rec?.role === 'host' && rec.tableId === tableId) resumeHost(rec);
-      else joinTable(tableId);
+      if (rec?.role === 'host' && rec.tableId === tableId) {
+        resumeHost(rec);
+        return;
+      }
+      if (rec?.role === 'host' && rec.game?.phase !== 'over') {
+        if (store._switching.value) return;
+        store._switching.value = true;
+        const ok = await store._alertService.confirm(store.i18n.live_switch_confirm(), true);
+        store._switching.value = false;
+        if (store._timer.stopped || readLive(store._uid.value)?.tableId !== rec.tableId) return;
+        if (!ok) {
+          if (store.live()?.tableId !== rec.tableId) resumeHost(rec);
+          else patchLive({}); // a new live object: the page puts the own table back into the URL
+          return;
+        }
+        if (store.live()?.tableId === rec.tableId) await closeHostTable();
+        else await closeTable(rec.tableId, rec.game ? 'playing' : 'invited', rec.seats);
+      }
+      joinTable(tableId);
+    }
+
+    /** Host: sets an open or running table to `aborted` and deletes it with its guests' hands and moves. */
+    async function closeTable(tableId: string, status: KringDogTableStatus, seats: LiveSeat[]): Promise<void> {
+      if (status === 'invited' || status === 'playing') await store._tableService.setStatus(tableId, 'aborted', 'host');
+      await store._tableService.remove(tableId, guestKeysOf(seats));
     }
 
     /** Host: ends the table for everyone (status `aborted` while it runs), deletes it, back to the setup. */
@@ -788,8 +842,7 @@ export const KringDogStore = signalStore(
       stopLive();
       cancelComputer();
       await queue;
-      if (l.status === 'invited' || l.status === 'playing') await store._tableService.setStatus(l.tableId, 'aborted', 'host');
-      await store._tableService.remove(l.tableId, guestKeysOf(l.seats));
+      await closeTable(l.tableId, l.status, l.seats);
       endLive();
     }
 
@@ -802,7 +855,7 @@ export const KringDogStore = signalStore(
       load(uid: string, tableId?: string | null): void {
         if (!uid) return;
         if (uid === store._uid.value) {
-          if (tableId && tableId !== store.live()?.tableId && store._browser) openTable(tableId);
+          if (tableId && tableId !== store.live()?.tableId && store._browser) void openTable(tableId);
           return;
         }
         cancelComputer();
@@ -811,7 +864,7 @@ export const KringDogStore = signalStore(
         patchState(store, { userId: uid, live: null, sent: false, liveNote: null });
         if (!store._browser) return;
         const rec = readLive(uid);
-        if (tableId) openTable(tableId);
+        if (tableId) void openTable(tableId);
         else if (rec?.role === 'host') resumeHost(rec);
         else if (rec) joinTable(rec.tableId);
         else loadSolo();
@@ -865,6 +918,7 @@ export const KringDogStore = signalStore(
         const l = store.live();
         if (!l || l.role !== 'host' || l.status !== 'invited') return;
         const person = await pickPerson([myPk(), ...guestKeysOf(l.seats)]);
+        if (store._timer.stopped) return;
         const now = store.live();
         if (!person || now?.tableId !== l.tableId || now.status !== 'invited') return;
         const seats = reseat(now.seats, seat, person);

@@ -79,7 +79,8 @@
     "you_replaced": "Il computer sta giocando per te. Dal prossimo giro giochi di nuovo tu.",
     "aborted_host": "La partita è stata interrotta. Gli altri non hanno avuto tue notizie per troppo tempo.",
     "sending": "La tua mossa è in arrivo…",
-    "not_invited": "Questo invito non è più aperto."
+    "not_invited": "Questo invito non è più aperto.",
+    "switch_confirm": "Stai organizzando una partita. Se accetti questo invito, finisce per tutti. Vuoi cambiare?"
   },
   "rules": {
     "title": "Regole",

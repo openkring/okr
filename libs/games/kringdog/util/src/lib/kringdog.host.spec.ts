@@ -6,6 +6,7 @@ import {
   allAccepted, beatsSeen, CLOCK_GAP_MS, firstLegalAction, isClockGap, TABLE_GONE_GRACE_MS, tableGoneTooLong, buildSeats, computerSeats, computerSeatToAct, guestActionOf, guestKeysOf, guestSeats,
   handsToWrite, handSignature, handTtlDue, hostAccepts, isStoredLive, LiveSeat, presenceBySeat, reseat, seatAnswer,
   seatsBack, seatsLost,
+  SERVER_FRESH_MS, actionAnswered, handsTtlDue, mayDeclareHostLost,
 } from './kringdog.host';
 import { AWAY_MS, INVITE_TTL_MS, LOST_MS, TABLE_TTL_MS } from './kringdog.live';
 
@@ -236,5 +237,28 @@ describe('clock gap / table gone', () => {
     expect(tableGoneTooLong(null, 1e9)).toBe(false);
     expect(tableGoneTooLong(0, TABLE_GONE_GRACE_MS)).toBe(false);
     expect(tableGoneTooLong(0, TABLE_GONE_GRACE_MS + 1)).toBe(true);
+  });
+});
+
+describe('fix round 1', () => {
+  it('clears a pending move only when it is still the one answered', () => {
+    expect(actionAnswered({ id: 'a' }, 'a')).toBe(true);
+    // the guest already sent its next move: it must stay
+    expect(actionAnswered({ id: 'b' }, 'a')).toBe(false);
+    expect(actionAnswered(undefined, 'a')).toBe(false);
+  });
+
+  it('declares the host lost only with fresh server-confirmed data while online', () => {
+    expect(mayDeclareHostLost(1000, 1000 + SERVER_FRESH_MS, true)).toBe(true);
+    expect(mayDeclareHostLost(1000, 1000 + SERVER_FRESH_MS + 1, true)).toBe(false);
+    expect(mayDeclareHostLost(1000, 1000, false)).toBe(false);
+    expect(mayDeclareHostLost(null, 1000, true)).toBe(false);
+  });
+
+  it('pushes the hand TTL per seat', () => {
+    const pushed = new Map<Seat, number>([[1, 0], [2, TABLE_TTL_MS / 2]]);
+    expect(handsTtlDue(pushed, TABLE_TTL_MS / 2)).toEqual([1]);
+    expect(handsTtlDue(pushed, TABLE_TTL_MS)).toEqual([1, 2]);
+    expect(handsTtlDue(new Map(), TABLE_TTL_MS)).toEqual([]);
   });
 });

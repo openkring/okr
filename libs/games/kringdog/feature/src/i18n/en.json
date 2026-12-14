@@ -79,7 +79,8 @@
     "you_replaced": "The computer is playing for you right now. From the next round on you play yourself again.",
     "aborted_host": "The game was stopped. The others did not hear from you for too long.",
     "sending": "Your move is on its way…",
-    "not_invited": "This invitation is no longer open."
+    "not_invited": "This invitation is no longer open.",
+    "switch_confirm": "You are hosting a game right now. If you accept this invitation, it ends for everyone. Do you want to switch?"
   },
   "rules": {
     "title": "Rules",

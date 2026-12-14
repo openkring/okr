@@ -1,13 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import { FieldPath, doc } from 'firebase/firestore';
-import { Observable, map } from 'rxjs';
+import { fromRef } from 'rxfire/firestore';
+import { Observable, catchError, map, of } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import {
   KringDogActionCollection, KringDogActionDoc, KringDogHandCollection, KringDogHandDoc, KringDogSeat,
   KringDogTableCollection, KringDogTableMode, KringDogTableModel, KringDogTableStatus,
 } from '@okr/shared-models';
-import { Card, INVITE_TTL_MS, KringDogAction, KringDogPublicState, TABLE_NAME_MAX, TABLE_TTL_MS } from '@okr/games-kringdog-util';
+import { Card, INVITE_TTL_MS, actionAnswered, KringDogAction, KringDogPublicState, TABLE_NAME_MAX, TABLE_TTL_MS } from '@okr/games-kringdog-util';
 
 /** A person at the table: personKey and display name. */
 export interface KringDogTablePerson {
@@ -131,6 +132,25 @@ export class KringDogTableService {
     );
   }
 
+  /**
+   * The table, live, with whether the snapshot is server-confirmed (not from the cache, no pending writes of this
+   * device). Listens with metadata changes, so the server's acknowledgement of a heartbeat counts as a fresh
+   * confirmation. `table` is undefined once the document is deleted or unreadable (a denied read included).
+   */
+  public tableMeta$(tableId: string): Observable<{ table: KringDogTableModel | undefined; confirmed: boolean }> {
+    const ref = doc(this.firestoreService.firestore, KringDogTableCollection, tableId);
+    return fromRef(ref, { includeMetadataChanges: true }).pipe(
+      map(snap => ({
+        table: snap.exists() ? ({ ...(snap.data() as KringDogTableModel), okey: tableId }) : undefined,
+        confirmed: !snap.metadata.fromCache && !snap.metadata.hasPendingWrites,
+      })),
+      catchError(e => {
+        console.error('KringDogTableService.tableMeta$', e);
+        return of({ table: undefined, confirmed: false });
+      }),
+    );
+  }
+
   /** Guest: its own hand as dealt, live; only that guest may read it. */
   public hand$(tableId: string, personKey: string): Observable<KringDogHandDoc | undefined> {
     return this.firestoreService.readObject<KringDogHandDoc>(this.handsPath(tableId), personKey);
@@ -205,9 +225,21 @@ export class KringDogTableService {
     );
   }
 
-  /** Host: removes a guest's pending move once applied (or refused). */
-  public async clearAction(tableId: string, personKey: string): Promise<void> {
-    if (personKey) await this.firestoreService.deleteObject(this.actionsPath(tableId), personKey);
+  /**
+   * Host: removes a guest's pending move once applied (or refused), but only while it is still move `id`
+   * (`actionAnswered`): a move the guest sent meanwhile stays. Read and delete in one transaction.
+   */
+  public async clearAction(tableId: string, personKey: string, id: string): Promise<void> {
+    if (!personKey) return;
+    const ref = doc(this.firestoreService.firestore, this.actionsPath(tableId), personKey);
+    try {
+      await this.firestoreService.runTransactionWithRetry('clearAction', async tx => {
+        const snap = await tx.get(ref);
+        if (actionAnswered(snap.data() as { id: string } | undefined, id)) tx.delete(ref);
+      });
+    } catch (e) {
+      console.error('KringDogTableService.clearAction', e);
+    }
   }
 
   /**

@@ -177,7 +177,8 @@ export class KringDogPage {
     const l = this.store.live();
     const i = this.store.i18n;
     const now = this.store.nowMs() || Date.now();
-    if (!l) return [];
+    // after a reload the invitation time comes with the first table snapshot: until then no answer is shown
+    if (!l?.invitedAt) return [];
     const texts: Record<SeatAnswer, string> = {
       waiting: i.live_seat_waiting(), yes: i.live_seat_yes(), no: i.live_seat_no(), expired: i.live_seat_expired(),
     };

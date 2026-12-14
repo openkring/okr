@@ -82,6 +82,7 @@ export const KRINGDOG_I18N_KEYS = {
   live_you_replaced:   PFX + 'live.you_replaced',
   live_sending:        PFX + 'live.sending',
   live_not_invited:    PFX + 'live.not_invited',
+  live_switch_confirm: PFX + 'live.switch_confirm',
 
   rules_title:         PFX + 'rules.title',
   rules_goal_title:    PFX + 'rules.goal.title',

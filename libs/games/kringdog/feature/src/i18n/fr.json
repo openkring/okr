@@ -79,7 +79,8 @@
     "you_replaced": "L’ordinateur joue pour toi en ce moment. Dès la prochaine manche, tu rejoues toi-même.",
     "aborted_host": "La partie est interrompue. Les autres n’ont plus eu de tes nouvelles pendant trop longtemps.",
     "sending": "Ton coup est en route…",
-    "not_invited": "Cette invitation n’est plus ouverte."
+    "not_invited": "Cette invitation n’est plus ouverte.",
+    "switch_confirm": "Tu organises une partie en ce moment. Si tu acceptes cette invitation, elle se termine pour tout le monde. Veux-tu changer ?"
   },
   "rules": {
     "title": "Règles du jeu",

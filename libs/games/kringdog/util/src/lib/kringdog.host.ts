@@ -1,7 +1,7 @@
 import { Card, Rank, RANKS, Seat } from './kringdog.cards';
 import { isLegal, KringDogAction, KringDogState, legalPlays } from './kringdog.engine';
 import { isKringDogState } from './kringdog.guards';
-import { INVITE_TTL_MS, LiveMode, Presence, presenceOf, TABLE_TTL_MS } from './kringdog.live';
+import { HEARTBEAT_MS, INVITE_TTL_MS, LiveMode, Presence, presenceOf, TABLE_TTL_MS } from './kringdog.live';
 import { MarbleRef, Move } from './kringdog.moves';
 
 /*
@@ -201,6 +201,19 @@ export function handTtlDue(lastPushMs: number, nowMs: number): boolean {
   return nowMs - lastPushMs >= TABLE_TTL_MS / 2;
 }
 
+/** Host, per guest seat: the seats whose hand TTL is due again (each seat counts from its own last push). */
+export function handsTtlDue(pushedMs: ReadonlyMap<Seat, number>, nowMs: number): Seat[] {
+  return [...pushedMs.entries()].filter(([, at]) => handTtlDue(at, nowMs)).map(([s]) => s).sort();
+}
+
+/**
+ * Host: whether the stored pending move is still the one just answered. Only then is it deleted, so a move the
+ * guest sent meanwhile is never wiped.
+ */
+export function actionAnswered(stored: { id: string } | undefined, answeredId: string): boolean {
+  return !!stored && stored.id === answeredId;
+}
+
 // ---- presence and dropouts ------------------------------------------------------------------------------------
 
 export type BeatsSeen = Record<string, { beat: number; seenMs: number }>;
@@ -322,4 +335,16 @@ export function writeLive(uid: string, rec: KringDogStoredLive | null): void {
   } catch {
     /* storage unavailable: a reload cannot resume the live game */
   }
+}
+
+/** How recent the last server-confirmed table snapshot must be for this device to trust its own view. */
+export const SERVER_FRESH_MS = 2 * HEARTBEAT_MS;
+
+/**
+ * Guest: it may write «host lost» (status `aborted`) only while online and with a server-confirmed snapshot
+ * (not from the cache, no pending writes) seen within `SERVER_FRESH_MS`. A device that is itself offline sees
+ * everyone as lost; its write would land on reconnect and end a healthy game, so it keeps waiting instead.
+ */
+export function mayDeclareHostLost(lastServerMs: number | null, nowMs: number, online: boolean): boolean {
+  return online && lastServerMs !== null && nowMs - lastServerMs <= SERVER_FRESH_MS;
 }

@@ -79,7 +79,8 @@
     "you_replaced": "El ordenador está jugando por ti. A partir de la próxima ronda vuelves a jugar tú.",
     "aborted_host": "La partida se ha interrumpido. Los demás no han sabido de ti durante demasiado tiempo.",
     "sending": "Tu jugada está en camino…",
-    "not_invited": "Esta invitación ya no está abierta."
+    "not_invited": "Esta invitación ya no está abierta.",
+    "switch_confirm": "Ahora mismo diriges una partida. Si aceptas esta invitación, termina para todos. ¿Quieres cambiar?"
   },
   "rules": {
     "title": "Reglas",

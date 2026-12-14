@@ -79,7 +79,8 @@
     "you_replaced": "Der Computer spielt gerade für dich. Ab der nächsten Runde spielst du wieder selbst.",
     "aborted_host": "Das Spiel ist abgebrochen. Die anderen haben zu lange nichts mehr von dir gehört.",
     "sending": "Dein Zug ist unterwegs…",
-    "not_invited": "Diese Einladung ist nicht mehr offen."
+    "not_invited": "Diese Einladung ist nicht mehr offen.",
+    "switch_confirm": "Du leitest gerade ein Spiel. Wenn du diese Einladung annimmst, endet es für alle. Möchtest du wechseln?"
   },
   "rules": {
     "title": "Spielregeln",
