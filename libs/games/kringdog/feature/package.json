@@ -13,6 +13,9 @@
     "@okr/shared-ui": "*",
     "@okr/shared-util-core": "*",
     "@okr/shared-feature": "*",
-    "@okr/shared-util-angular": "*"
+    "@okr/shared-util-angular": "*",
+    "@okr/games-kringdog-data-access": "*",
+    "@okr/shared-models": "*",
+    "@okr/shared-constants": "*"
   }
 }

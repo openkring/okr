@@ -7,7 +7,16 @@
     "mode_against": "Uno contro l’altro",
     "mode_four": "In quattro",
     "invite": "Invita",
-    "start": "Inizia"
+    "start": "Inizia",
+    "live_title": "Giocare con altri",
+    "live_hint": "Invita altri membri. Ognuno gioca sul proprio dispositivo.",
+    "mode_with_text": "Il tuo compagno siede di fronte a te, il computer gioca i due avversari.",
+    "mode_against_text": "Giocate uno contro l’altro, ognuno con il computer come compagno.",
+    "mode_four_text": "In quattro, in due squadre, senza computer.",
+    "pick_partner": "Chi è il tuo compagno?",
+    "cancel": "Annulla",
+    "no_account": "{name} non ha un account in questa app e non può giocare.",
+    "invite_failed": "L’invito non è andato a buon fine. Riprova."
   },
   "play": {
     "your_turn": "Tocca a te. Scegli una carta.",
@@ -28,7 +37,8 @@
     "new_game_confirm": "Vuoi davvero interrompere la partita in corso?",
     "rules_button": "Regole",
     "seat_n": "Giocatore {n}",
-    "card_joker": "Jolly"
+    "card_joker": "Jolly",
+    "partner_name": "{name} (compagno)"
   },
   "choose": {
     "one": "1 avanti",
@@ -36,20 +46,40 @@
     "out": "Uscire",
     "forward": "4 avanti",
     "back": "4 indietro",
-    "joker_as": "Quale carta deve fare il jolly?",
+    "joker_as": "Come quale carta giochi il jolly?",
     "seven_left": "7: ancora {n} passi",
     "undo": "Indietro",
     "how": "Come vuoi muovere?",
     "into_home": "nel traguardo",
     "along_ring": "lungo il cerchio",
-    "swap": "Scambia"
+    "swap": "Scambia",
+    "seven_left_one": "7: ancora 1 passo",
+    "rank_ace": "Asso",
+    "rank_king": "Re",
+    "rank_queen": "Regina",
+    "rank_jack": "Fante"
   },
   "live": {
     "waiting": "In attesa di {name}…",
     "declined": "{name} ha rifiutato.",
     "away": "{name} non c’è. La partita aspetta un momento.",
     "computer_plays": "Ora il computer gioca per {name}.",
-    "aborted": "La partita è interrotta. L’host non c’è più."
+    "aborted": "La partita è interrotta. L’host non c’è più.",
+    "waiting_title": "In attesa delle risposte",
+    "seat_waiting": "nessuna risposta per ora",
+    "seat_yes": "ci sta",
+    "seat_no": "ha rifiutato",
+    "seat_expired": "non ha risposto",
+    "invite_other": "Invita qualcun altro",
+    "waiting_all": "Aspetta che tutti abbiano accettato",
+    "leave": "Esci dalla partita",
+    "leave_confirm": "Vuoi davvero uscire dalla partita? Il computer continuerà a giocare per te.",
+    "end_confirm": "Vuoi davvero terminare la partita? Finirà per tutti.",
+    "back": "Torna alla scelta",
+    "you_replaced": "Il computer sta giocando per te. Dal prossimo giro giochi di nuovo tu.",
+    "aborted_host": "La partita è stata interrotta. Gli altri non hanno avuto tue notizie per troppo tempo.",
+    "sending": "La tua mossa è in arrivo…",
+    "not_invited": "Questo invito non è più aperto."
   },
   "rules": {
     "title": "Regole",

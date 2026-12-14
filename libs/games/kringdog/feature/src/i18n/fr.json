@@ -7,7 +7,16 @@
     "mode_against": "L’un contre l’autre",
     "mode_four": "À quatre",
     "invite": "Inviter",
-    "start": "Commencer"
+    "start": "Commencer",
+    "live_title": "Jouer avec d’autres",
+    "live_hint": "Invite des membres. Chacun joue sur son propre appareil.",
+    "mode_with_text": "Ton partenaire est assis en face de toi, l’ordinateur joue les deux adversaires.",
+    "mode_against_text": "Vous jouez l’un contre l’autre, chacun avec l’ordinateur comme partenaire.",
+    "mode_four_text": "À quatre en deux équipes, sans ordinateur.",
+    "pick_partner": "Qui est ton partenaire ?",
+    "cancel": "Annuler",
+    "no_account": "{name} n’a pas de compte dans cette appli et ne peut pas jouer.",
+    "invite_failed": "L’invitation n’a pas fonctionné. Réessaie."
   },
   "play": {
     "your_turn": "À toi. Choisis une carte.",
@@ -28,7 +37,8 @@
     "new_game_confirm": "Veux-tu vraiment arrêter la partie en cours ?",
     "rules_button": "Règles du jeu",
     "seat_n": "Joueur {n}",
-    "card_joker": "Joker"
+    "card_joker": "Joker",
+    "partner_name": "{name} (partenaire)"
   },
   "choose": {
     "one": "1 en avant",
@@ -42,14 +52,34 @@
     "how": "Comment veux-tu avancer ?",
     "into_home": "dans l’arrivée",
     "along_ring": "sur le cercle",
-    "swap": "Échanger"
+    "swap": "Échanger",
+    "seven_left_one": "7 : encore 1 pas",
+    "rank_ace": "As",
+    "rank_king": "Roi",
+    "rank_queen": "Dame",
+    "rank_jack": "Valet"
   },
   "live": {
     "waiting": "En attente de {name}…",
     "declined": "{name} a refusé.",
     "away": "{name} est absent. La partie attend un moment.",
     "computer_plays": "L’ordinateur joue maintenant pour {name}.",
-    "aborted": "La partie est arrêtée. L’hôte n’est plus là."
+    "aborted": "La partie est arrêtée. L’hôte n’est plus là.",
+    "waiting_title": "En attente des réponses",
+    "seat_waiting": "pas encore de réponse",
+    "seat_yes": "est partant",
+    "seat_no": "a refusé",
+    "seat_expired": "n’a pas répondu",
+    "invite_other": "Inviter quelqu’un d’autre",
+    "waiting_all": "Attends que tout le monde ait accepté",
+    "leave": "Quitter la partie",
+    "leave_confirm": "Veux-tu vraiment quitter la partie ? L’ordinateur continuera à jouer pour toi.",
+    "end_confirm": "Veux-tu vraiment terminer la partie ? Elle sera finie pour tout le monde.",
+    "back": "Retour au choix",
+    "you_replaced": "L’ordinateur joue pour toi en ce moment. Dès la prochaine manche, tu rejoues toi-même.",
+    "aborted_host": "La partie est interrompue. Les autres n’ont plus eu de tes nouvelles pendant trop longtemps.",
+    "sending": "Ton coup est en route…",
+    "not_invited": "Cette invitation n’est plus ouverte."
   },
   "rules": {
     "title": "Règles du jeu",

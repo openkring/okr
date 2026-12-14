@@ -1,39 +1,75 @@
 import { PLATFORM_ID, computed, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { ModalController } from '@ionic/angular';
+import { ActionSheetController, ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
+import { Subscription } from 'rxjs';
 
+import { DEFAULT_TAGS } from '@okr/shared-constants';
+import { KringDogTableService } from '@okr/games-kringdog-data-access';
 import { openKringDogRules } from '@okr/games-kringdog-ui';
 import {
+  BeatsSeen,
+  Card,
+  HEARTBEAT_MS,
   KRINGDOG_COMPUTER_DELAY_MS,
   KRINGDOG_I18N_KEYS,
   KRINGDOG_SETTINGS_KEY,
   KringDogAction,
   KringDogI18n,
+  KringDogPublicState,
   KringDogState,
+  KringDogStoredLive,
+  LiveMode,
+  LivePerson,
+  LiveSeat,
   MarbleRef,
   Move,
+  Presence,
   Rank,
   Seat,
+  allAccepted,
   apply,
   applyMove,
+  beatsSeen,
+  buildSeats,
   chooseAction,
+  computerSeatToAct,
+  computerSeats,
+  firstLegalAction,
+  guestKeysOf,
+  guestSeats,
+  guestState,
+  handSignature,
+  handTtlDue,
+  handsToWrite,
+  hostAccepts,
+  isClockGap,
+  isKringDogPublicState,
   isLegal,
   legalPlays,
   newGame,
+  partnerOf,
   pickMove,
+  presenceBySeat,
   readGame,
+  readLive,
+  reseat,
   sameRef,
+  seatsBack,
+  seatsLost,
   sevenNextParts,
+  tableGoneTooLong,
+  toPublicState,
   writeGame,
+  writeLive,
 } from '@okr/games-kringdog-util';
-import { AppStore } from '@okr/shared-feature';
+import { KringDogHandDoc, KringDogTableModel, KringDogTableStatus } from '@okr/shared-models';
+import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { AlertService } from '@okr/shared-util-angular';
 import { fill, getAvatarInfoForCurrentUser } from '@okr/shared-util-core';
 
-/** Solo now; the live modes follow with the live table (Task 13). */
-export type KringDogMode = 'solo' | 'with' | 'against' | 'four';
+export type KringDogMode = 'solo' | LiveMode;
 const MODES: readonly KringDogMode[] = ['solo', 'with', 'against', 'four'];
 
 export type KringDogSplitPart = Extract<Move, { kind: 'split' }>['parts'][number];
@@ -44,11 +80,38 @@ export type KringDogOption =
   | { kind: 'move'; move: Move }
   | { kind: 'part'; part: KringDogSplitPart };
 
+/** A live game this device takes part in (spec 1.227 «Live play»). */
+export type KringDogLive = {
+  tableId: string;
+  role: 'host' | 'guest';
+  mode: LiveMode;
+  status: KringDogTableStatus;
+  /** the four seats, as the host placed them (with the guests' answers while invited) */
+  seats: LiveSeat[];
+  /** guest seats the computer plays after a dropout */
+  replaced: Seat[];
+  /** presence per real seat: null for this device's own seat and for the computers */
+  presence: (Presence | null)[];
+  /** when the invitation was (re)sent: the answers expire after INVITE_TTL_MS */
+  invitedAt: string;
+};
+
+/** A note above the game, dismissed with a tap. */
+export type KringDogLiveNote = 'no_account' | 'invite_failed' | 'live_not_invited';
+
 export type KringDogStoreState = {
   game: KringDogState | null;
   mode: KringDogMode;
-  /** the person's real seat (0 in solo) */
+  /** the person's real seat (0 in solo and for the host) */
   mySeat: Seat;
+  /** the signed-in user this store is loaded for ('' until then) */
+  userId: string;
+  live: KringDogLive | null;
+  liveNote: { key: KringDogLiveNote; name: string } | null;
+  /** guest: a move was sent and the host has not answered yet */
+  sent: boolean;
+  /** ticks every second while the invitation is open, for the answers that expire */
+  nowMs: number;
   /** the card tapped in the hand, while its move is being chosen */
   selectedCardId: number | null;
   /** Joker: the rank it stands for, once chosen */
@@ -62,8 +125,11 @@ export type KringDogStoreState = {
 
 const SEVEN = 7;
 const SEATS: Seat[] = [0, 1, 2, 3];
+const SOLO_COMPUTERS: Seat[] = [1, 2, 3];
+const NO_PRESENCE: (Presence | null)[] = [null, null, null, null];
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 const sumSteps = (parts: KringDogSplitPart[]) => parts.reduce((s, p) => s + p.steps, 0);
+const nowIso = () => new Date().toISOString();
 
 const NO_SELECTION = { selectedCardId: null, jokerAs: null, picked: [], sevenParts: [], sevenMarble: null } satisfies Partial<KringDogStoreState>;
 
@@ -85,38 +151,102 @@ function writeMode(mode: KringDogMode): void {
   }
 }
 
+/** Everything a live game runs on that is not state: subscriptions, timers, what was last seen and written. */
+type LiveRuntime = {
+  subs: Subscription[];
+  beat: ReturnType<typeof setInterval> | undefined;
+  clock: ReturnType<typeof setInterval> | undefined;
+  /** local time this device started watching (a person not seen yet counts from here) */
+  sinceMs: number;
+  seen: BeatsSeen;
+  lastTickMs: number;
+  /** local time the table first read as missing (null: it is there) */
+  goneSinceMs: number | null;
+  /** host: hand signature last written per guest seat */
+  written: Map<Seat, string>;
+  /** host: local time the hands' TTL was last pushed on */
+  handTtlMs: number;
+  /** host: id of the last action taken per guest seat */
+  lastIds: Map<Seat, string>;
+  /** host: the actions are watched (once the game started) */
+  watching: boolean;
+  /** host: writes go out one after another, in order */
+  queue: Promise<unknown>;
+  /** guest: the last public state and dealt hand, what was last shown, and the table's `updatedAt` */
+  pub: KringDogPublicState | null;
+  hand: KringDogHandDoc | null;
+  shown: string;
+  updatedAt: string;
+  /** guest: `updatedAt` when the move was sent; a later table write answers it */
+  sentAt: string;
+  answered: boolean;
+};
+
+const newRuntime = (): LiveRuntime => ({
+  subs: [], beat: undefined, clock: undefined, sinceMs: 0, seen: {}, lastTickMs: 0, goneSinceMs: null,
+  written: new Map(), handTtlMs: 0, lastIds: new Map(), watching: false, queue: Promise.resolve(),
+  pub: null, hand: null, shown: '', updatedAt: '', sentAt: '', answered: false,
+});
+
 /**
- * One game of KringDog on this device. Solo: the person (seat 0) and a computer partner (seat 2) against
- * two computers. The game is kept per user in localStorage (`kringdog.game.<uid>`) after every change, so a
- * reload continues where it stopped, also in the middle of the exchange.
+ * One game of KringDog on this device.
  *
- * Computer seats act one at a time, `KRINGDOG_COMPUTER_DELAY_MS` after the state they act on; a scheduled
- * action is dropped once the game has moved on (generation and state identity), and `stop()` cancels it.
+ * Solo: the person (seat 0) and a computer partner (seat 2) against two computers. The game is kept per user in
+ * localStorage (`kringdog.game.<uid>`) after every change, so a reload continues where it stopped.
  *
- * Choosing a move: a card tap plays at once when the card allows exactly one move. Otherwise the marbles
- * its moves name light up and each marble tap narrows (`pickMove`); moves the marbles cannot tell apart go
- * to the chooser. A Joker first asks for its rank, a 7 is built part by part (`sevenNextParts`). Every
- * move played is a `Move` taken unchanged from `legalPlays` (a 7: the parts as chosen, checked by `isLegal`).
+ * Live (spec 1.227): the host (seat 0) picks the mode and the members; the table starts once every guest said yes.
+ * The host's device runs the game: it keeps the full state (localStorage `kringdog.live.<uid>`, with the table id),
+ * plays the computer seats and the replaced guests, takes each guest's move from `actions/{personKey}` (checked by
+ * `hostAccepts`), then writes the changed guest hands, publishes the public state and clears the move. A guest
+ * shows `guestState` of the table and its own hand with the board turned to its seat (`bottomSeat`), and sends
+ * its moves in real seats. Heartbeats as in Schieber: a lost guest is replaced by the computer and gets the seat
+ * back at the start of a round; a lost host ends the game for everyone. While a live game runs, the page keeps
+ * `?table=<id>` in the URL: a reload resumes it, and the invitation toast stays quiet (it checks that URL).
+ *
+ * Computer seats act one at a time, `KRINGDOG_COMPUTER_DELAY_MS` after the state they act on; a scheduled action is
+ * dropped once the game has moved on, and `stop()` ends all of it for good.
+ *
+ * Choosing a move: a card tap plays at once when the card allows exactly one move. Otherwise the marbles its moves
+ * name light up and each marble tap narrows (`pickMove`); moves the marbles cannot tell apart go to the chooser. A
+ * Joker first asks for its rank, a 7 is built part by part (`sevenNextParts`).
  *
  * Provide it on the page; it is deliberately not rooted.
  */
 export const KringDogStore = signalStore(
-  withState<KringDogStoreState>({ game: null, mode: 'solo', mySeat: 0, ...NO_SELECTION }),
+  withState<KringDogStoreState>({
+    game: null, mode: 'solo', mySeat: 0, userId: '', live: null, liveNote: null, sent: false, nowMs: 0, ...NO_SELECTION,
+  }),
 
   withProps(() => ({
     _browser: isPlatformBrowser(inject(PLATFORM_ID)),
     appStore: inject(AppStore),
     _alertService: inject(AlertService),
     _modalController: inject(ModalController),
+    _actionSheetController: inject(ActionSheetController),
+    _modelSelectService: inject(ModelSelectService),
+    _tableService: inject(KringDogTableService),
     i18n: inject(I18nService).translateAll(KRINGDOG_I18N_KEYS) as KringDogI18n,
     _uid: { value: '' },
-    _timer: { handle: undefined as ReturnType<typeof setTimeout> | undefined, generation: 0 },
+    _timer: { handle: undefined as ReturnType<typeof setTimeout> | undefined, generation: 0, stopped: false },
+    _rt: { value: newRuntime() },
   })),
 
   withComputed(store => {
+    /** guest: the computer plays this device's seat right now */
+    const replacedMe = computed(() => {
+      const l = store.live();
+      return !!l && l.role === 'guest' && l.replaced.includes(store.mySeat());
+    });
+    /** the person may act now: always in solo; live only while playing, and a guest not while its move is on the way */
+    const canAct = computed(() => {
+      const l = store.live();
+      if (!l) return true;
+      if (l.status !== 'playing') return false;
+      return l.role === 'host' || (!store.sent() && !replacedMe());
+    });
     const myTurn = computed(() => {
       const g = store.game();
-      return !!g && g.phase === 'play' && g.turn === store.mySeat();
+      return !!g && canAct() && g.phase === 'play' && g.turn === store.mySeat();
     });
     const plays = computed(() => {
       const g = store.game();
@@ -124,7 +254,7 @@ export const KringDogStore = signalStore(
     });
     const mustGive = computed(() => {
       const g = store.game();
-      return !!g && g.phase === 'exchange' && g.given[store.mySeat()] === null;
+      return !!g && canAct() && g.phase === 'exchange' && g.given[store.mySeat()] === null;
     });
     const selectedCard = computed(() => store.game()?.hands[store.mySeat()].find(c => c.id === store.selectedCardId()) ?? null);
     /** the plays of the selected card: one, or one per rank for a Joker */
@@ -144,6 +274,7 @@ export const KringDogStore = signalStore(
     });
 
     return {
+      replacedMe,
       myTurn,
       plays,
       mustGive,
@@ -154,6 +285,10 @@ export const KringDogStore = signalStore(
       isSeven,
       pick,
       sevenOptions,
+      /** host: the invitation is open, the page shows the answers */
+      waiting: computed(() => store.live()?.role === 'host' && store.live()?.status === 'invited'),
+      /** the live game ended without a winner (host lost, or this device lost by the others) */
+      aborted: computed(() => store.live()?.status === 'aborted'),
       /** the person has no legal move: only «Karten abwerfen» is left */
       canDiscard: computed(() => myTurn() && plays().length === 0),
       /** card ids the person may tap now: any card in the exchange, else the cards with a legal move */
@@ -194,18 +329,44 @@ export const KringDogStore = signalStore(
       /** «zurück» undoes the last step of choosing (a 7 part, a marble tap, the Joker's rank) */
       canUndo: computed(() =>
         !!store.sevenMarble() || store.sevenParts().length > 0 || store.picked().length > 0 || (cardPlays().length > 1 && !!store.jokerAs())),
-      /** display names in real seat order */
+      /**
+       * Display names in real seat order: the person's first name, the others' names; a computer is «Computer n»
+       * with n = seat + 1 (as the board's «Spieler n»), the partner is marked «Partner».
+       */
       seatNames: computed(() => {
+        const i = store.i18n;
         const user = store.appStore.currentUser();
-        const me = (user && getAvatarInfoForCurrentUser(user)?.name1) || store.i18n.you();
-        return SEATS.map(s => (s === store.mySeat() ? me : fill(store.i18n.computer_n(), { n: s })));
+        const me = (user && getAvatarInfoForCurrentUser(user)?.name1) || i.you();
+        const mySeat = store.mySeat();
+        const seats = store.live()?.seats;
+        return SEATS.map(s => {
+          if (s === mySeat) return me;
+          const seat = seats?.[s];
+          const isPartner = s === partnerOf(mySeat);
+          if (!seat || seat.kind === 'computer') return isPartner ? i.partner() : fill(i.computer_n(), { n: s + 1 });
+          const name = seat.name || fill(i.seat_n(), { n: s + 1 });
+          return isPartner ? fill(i.partner_name(), { name }) : name;
+        });
       }),
     };
   }),
 
   withMethods(store => {
+    const rt = () => store._rt.value;
+    const myPk = () => store.appStore.currentUser()?.personKey ?? '';
+
+    function patchLive(p: Partial<KringDogLive>): void {
+      const l = store.live();
+      if (l) patchState(store, { live: { ...l, ...p } });
+    }
+
     function persist(): void {
-      if (store._uid.value && store._browser) writeGame(store._uid.value, store.game());
+      const uid = store._uid.value;
+      if (!uid || !store._browser) return;
+      const l = store.live();
+      if (!l) writeGame(uid, store.game());
+      else if (l.role === 'guest') writeLive(uid, { tableId: l.tableId, role: 'guest' });
+      else writeLive(uid, { tableId: l.tableId, role: 'host', mode: l.mode, seats: l.seats, replaced: l.replaced, game: store.game() });
     }
 
     function cancelComputer(): void {
@@ -214,35 +375,61 @@ export const KringDogStore = signalStore(
       store._timer.generation++;
     }
 
-    /** Applies `action` to the game; false (and nothing changes) when the rules refuse it, e.g. a stale tap. */
+    /** The seats this device plays with the computer. */
+    function computers(): Seat[] {
+      const l = store.live();
+      if (!l) return SOLO_COMPUTERS;
+      return l.role === 'host' ? computerSeats(l.seats, l.replaced) : [];
+    }
+
+    /**
+     * Applies `action` (solo, host) or sends it to the host (guest). False (and nothing changes) when the rules
+     * refuse it, e.g. a stale tap.
+     */
     function act(action: KringDogAction): boolean {
+      if (store.live()?.role === 'guest') {
+        submit(action);
+        return true;
+      }
       const g = store.game();
       if (!g || !isLegal(g, action)) return false;
       patchState(store, { game: apply(g, action), ...NO_SELECTION });
-      persist();
-      maybeComputer();
+      afterHostChange();
       return true;
     }
 
-    /** The computer seat to act next on this device, or null when it is the person's move (or the game is over). */
-    function computerSeat(g: KringDogState): Seat | null {
-      const me = store.mySeat();
-      if (g.phase === 'exchange') return SEATS.find(s => s !== me && g.given[s] === null) ?? null;
-      if (g.phase === 'play' && g.turn !== me) return g.turn;
-      return null;
+    /** After the game changed on this device: returned seats, storage, the table, the next computer. */
+    function afterHostChange(): void {
+      const l = store.live();
+      const g = store.game();
+      if (l?.role === 'host' && g) {
+        const back = seatsBack(l.replaced, l.presence, g);
+        if (back.length) patchLive({ replaced: l.replaced.filter(s => !back.includes(s)) });
+      }
+      persist();
+      publishLive();
+      maybeComputer();
     }
 
     /** Schedules the next computer action, one at a time; it is dropped when the game moved on meanwhile. */
     function maybeComputer(): void {
       const g = store.game();
-      if (!g || !store._browser) return;
-      const seat = computerSeat(g);
+      const l = store.live();
+      if (!g || !store._browser || store._timer.stopped) return;
+      if (l && (l.role !== 'host' || l.status !== 'playing')) return;
+      const seat = computerSeatToAct(g, computers());
       if (seat === null) return;
       clearTimeout(store._timer.handle);
       const generation = ++store._timer.generation;
       store._timer.handle = setTimeout(() => {
-        if (generation !== store._timer.generation || store.game() !== g) return;
-        act(chooseAction(g, seat));
+        if (generation !== store._timer.generation || store.game() !== g || store._timer.stopped) return;
+        if (!computers().includes(seat)) return; // the guest got the seat back meanwhile
+        const choice = chooseAction(g, seat);
+        if (act(choice)) return;
+        // never stall: the rules refused the computer's choice, so it plays the first legal action instead
+        const fallback = firstLegalAction(g, seat);
+        console.warn('KringDogStore: the computer move was refused', { choice, fallback });
+        if (!fallback || !act(fallback)) console.error('KringDogStore: the computer has no legal action', { seat, phase: g.phase });
       }, KRINGDOG_COMPUTER_DELAY_MS);
     }
 
@@ -267,6 +454,7 @@ export const KringDogStore = signalStore(
     }
 
     function newSolo(): void {
+      if (store.live()) return;
       cancelComputer();
       patchState(store, { game: newGame(randomSeed()), mode: 'solo', mySeat: 0, ...NO_SELECTION });
       if (store._browser) writeMode('solo');
@@ -274,23 +462,441 @@ export const KringDogStore = signalStore(
       maybeComputer();
     }
 
-    return {
-      /** Loads the game of `uid` (the signed-in user); a switch of user drops the previous user's game here. */
-      load(uid: string): void {
-        if (!uid || uid === store._uid.value) return;
+    function loadSolo(): void {
+      patchState(store, { game: readGame(store._uid.value), mode: readMode(), mySeat: 0, ...NO_SELECTION });
+      maybeComputer();
+    }
+
+    // ---- live: both roles --------------------------------------------------------------------------------------
+
+    /** Stops the live game's subscriptions and timers on this device; the stored record stays. */
+    function stopLive(): void {
+      const r = rt();
+      r.subs.forEach(s => s.unsubscribe());
+      clearInterval(r.beat);
+      clearInterval(r.clock);
+      store._rt.value = newRuntime();
+    }
+
+    /** Leaves live mode on this device: back to the solo game (or the setup). */
+    function endLive(): void {
+      stopLive();
+      cancelComputer();
+      if (store._browser && store._uid.value) writeLive(store._uid.value, null);
+      patchState(store, { live: null, sent: false, liveNote: null });
+      loadSolo();
+    }
+
+    /** Starts the heartbeat, the presence clock and the table subscription for `tableId`. */
+    function runLive(tableId: string, role: 'host' | 'guest'): void {
+      const r = rt();
+      r.sinceMs = r.lastTickMs = Date.now();
+      r.subs.push(store._tableService.table$(tableId).subscribe(t => onTable(t)));
+      const pk = myPk();
+      // the counter is this device's clock: any change counts, and a reload never repeats a value
+      const beat = () => {
+        void store._tableService.beat(tableId, pk, Date.now(), role);
+        if (role === 'host') touchHands(tableId);
+      };
+      beat();
+      r.beat = setInterval(beat, HEARTBEAT_MS);
+      r.clock = setInterval(onClock, 1000);
+    }
+
+    function onTable(t: KringDogTableModel | undefined): void {
+      const l = store.live();
+      if (!l) return;
+      const r = rt();
+      const now = Date.now();
+      if (!t) {
+        // deleted, expired, or (for a moment, e.g. App Check on resume) not readable: onClock decides after a grace
+        if (r.goneSinceMs === null) r.goneSinceMs = now;
+        return;
+      }
+      r.goneSinceMs = null;
+      r.seen = beatsSeen(r.seen, t.heartbeat ?? {}, now);
+      if (l.role === 'host') onHostTable(t, l);
+      else onGuestTable(t);
+    }
+
+    /** Every second: presence, dropouts, expiring answers, a table gone for good. */
+    function onClock(): void {
+      const l = store.live();
+      if (!l) return;
+      const r = rt();
+      const now = Date.now();
+      if (isClockGap(r.lastTickMs, now)) {
+        // the device slept: the others' heartbeats are still on their way, so presence starts afresh
+        r.lastTickMs = r.sinceMs = now;
+        r.seen = Object.fromEntries(Object.entries(r.seen).map(([k, v]) => [k, { ...v, seenMs: now }]));
+        if (r.goneSinceMs !== null) r.goneSinceMs = now;
+        return;
+      }
+      r.lastTickMs = now;
+      if (tableGoneTooLong(r.goneSinceMs, now)) {
+        stopLive();
+        if (l.status !== 'finished') patchLive({ status: 'aborted' });
+        return;
+      }
+      if (l.status === 'invited') patchState(store, { nowMs: now });
+      if (l.status !== 'invited' && l.status !== 'playing') return;
+      const presence = presenceBySeat(l.seats, r.seen, now, store.mySeat(), r.sinceMs);
+      if (presence.some((p, i) => p !== l.presence[i])) patchLive({ presence });
+      if (l.role === 'guest') {
+        // the host is gone: nobody else holds the other hands, so the game ends for everyone
+        const hostSeat = l.seats.findIndex(s => s.kind === 'host');
+        if (hostSeat >= 0 && presence[hostSeat] === 'lost') {
+          if (l.status === 'playing') void store._tableService.setStatus(l.tableId, 'aborted', 'guest');
+          stopLive();
+          patchLive({ status: 'aborted' });
+        }
+        return;
+      }
+      const g = store.game();
+      if (l.status !== 'playing' || !g) return;
+      const lost = seatsLost(l.seats, presence, l.replaced);
+      const back = seatsBack(l.replaced, presence, g);
+      if (!lost.length && !back.length) return;
+      const replaced = [...l.replaced.filter(s => !back.includes(s)), ...lost].sort();
+      patchLive({ replaced });
+      persist();
+      publishLive();
+      maybeComputer();
+    }
+
+    // ---- live: host ----------------------------------------------------------------------------------------------
+
+    /** Queues a host write behind the earlier ones. */
+    function enqueue(context: string, write: () => Promise<unknown>): void {
+      const r = rt();
+      r.queue = r.queue.then(write).catch(e => console.error(`KringDogStore.${context}`, e));
+    }
+
+    /** Pushes the TTL of the written hands on, from the heartbeat, before it runs out in a slow round. */
+    function touchHands(tableId: string): void {
+      const r = rt();
+      const now = Date.now();
+      if (!r.written.size || !handTtlDue(r.handTtlMs, now)) return;
+      r.handTtlMs = now;
+      const l = store.live();
+      const keys = [...r.written.keys()].map(s => l?.seats[s]?.personKey ?? '');
+      enqueue('touchHands', () => store._tableService.touchHands(tableId, keys));
+    }
+
+    /** Writes the guest hands that changed, then the public state (and `extra`); in order, after earlier writes. */
+    function publishLive(extra: Record<string, unknown> = {}): void {
+      const l = store.live();
+      const g = store.game();
+      const r = rt();
+      if (!l || l.role !== 'host' || !g || l.status === 'invited') return;
+      const fields: Record<string, unknown> = { replaced: l.replaced, ...extra };
+      if (g.phase === 'over' && l.status === 'playing') {
+        fields['status'] = 'finished';
+        patchLive({ status: 'finished' });
+      }
+      const writes = handsToWrite(g, guestSeats(l.seats), r.written).map(seat => ({
+        seat, pk: l.seats[seat].personKey ?? '', cards: g.hands[seat], sig: handSignature(g.round, g.hands[seat]),
+      }));
+      for (const w of writes) r.written.set(w.seat, w.sig);
+      if (writes.length) r.handTtlMs = Date.now();
+      const pub = toPublicState(g);
+      const round = g.round;
+      const tableId = l.tableId;
+      enqueue('publishLive', async () => {
+        // the hands first: a guest never sees a public state ahead of its hand (it waits for both to agree)
+        for (const w of writes) {
+          if (!(await store._tableService.writeHand(tableId, w.pk, w.cards, round)) && r.written.get(w.seat) === w.sig) {
+            r.written.delete(w.seat); // retried with the next publish
+          }
+        }
+        await store._tableService.publish(tableId, pub, fields);
+      });
+    }
+
+    /** Watches each guest's pending move (once per game). */
+    function watchActions(): void {
+      const l = store.live();
+      const r = rt();
+      if (!l || r.watching) return;
+      r.watching = true;
+      for (const seat of guestSeats(l.seats)) {
+        const pk = l.seats[seat].personKey ?? '';
+        r.subs.push(store._tableService.readAction$(l.tableId, pk).subscribe(p => onAction(seat, pk, p)));
+      }
+    }
+
+    function onAction(seat: Seat, pk: string, p: { id: string; action: unknown } | undefined): void {
+      const l = store.live();
+      const g = store.game();
+      const r = rt();
+      if (!p || !l || !g || l.status !== 'playing' || p.id === r.lastIds.get(seat)) return;
+      const a = hostAccepts(g, p, seat, r.lastIds.get(seat) ?? null, l.replaced);
+      r.lastIds.set(seat, p.id);
+      // a refused move still gets a publish: the guest sees the table change and may try again
+      if (!a || !act(a)) publishLive();
+      const tableId = l.tableId;
+      enqueue('clearAction', () => store._tableService.clearAction(tableId, pk));
+    }
+
+    function startHostGame(seats: LiveSeat[]): void {
+      cancelComputer();
+      patchLive({ status: 'playing', seats });
+      patchState(store, { game: newGame(randomSeed()), ...NO_SELECTION });
+      rt().written = new Map();
+      watchActions();
+      persist();
+      publishLive({ status: 'playing' });
+      maybeComputer();
+    }
+
+    function onHostTable(t: KringDogTableModel, l: KringDogLive): void {
+      if (t.status === 'invited' && l.status === 'invited') {
+        patchLive({ seats: t.seats, invitedAt: t.createdAt });
+        if (allAccepted(t.seats)) startHostGame(t.seats);
+        return;
+      }
+      // the guests lost this device for too long and ended the game
+      if (t.status === 'aborted' && l.status !== 'aborted') {
+        stopLive();
         cancelComputer();
+        patchLive({ status: 'aborted' });
+      }
+    }
+
+    /** Resumes the host's live game after a reload. */
+    function resumeHost(rec: Extract<KringDogStoredLive, { role: 'host' }>): void {
+      const status: KringDogTableStatus = !rec.game ? 'invited' : rec.game.phase === 'over' ? 'finished' : 'playing';
+      patchState(store, {
+        game: rec.game, mode: rec.mode, mySeat: 0, sent: false, liveNote: null, ...NO_SELECTION,
+        live: { tableId: rec.tableId, role: 'host', mode: rec.mode, status, seats: rec.seats, replaced: rec.replaced, presence: NO_PRESENCE, invitedAt: '' },
+      });
+      runLive(rec.tableId, 'host');
+      if (!rec.game) return;
+      watchActions();
+      publishLive(); // every hand again: the guests may have missed one while this device was away
+      maybeComputer();
+    }
+
+    /** A member of this tenant with an account, picked with the person select; undefined when cancelled or refused. */
+    async function pickPerson(excludeKeys: string[]): Promise<LivePerson | undefined> {
+      const tenantId = store.appStore.tenantId();
+      const person = await store._modelSelectService.selectPerson(DEFAULT_TAGS, { accountsFirst: tenantId, excludeKeys });
+      if (!person?.okey) return undefined;
+      const name = `${person.firstName} ${person.lastName}`.trim();
+      if (!(person.accountTenants ?? []).includes(tenantId)) {
+        patchState(store, { liveNote: { key: 'no_account', name } });
+        return undefined;
+      }
+      return { personKey: person.okey, name };
+    }
+
+    /** Mode `four`: «Wer ist dein Partner?» among the three picked. */
+    async function choosePartner(picked: LivePerson[]): Promise<string | undefined> {
+      const sheet = await store._actionSheetController.create({
+        header: store.i18n.pick_partner(),
+        buttons: [
+          ...picked.map(p => ({ text: p.name, data: p.personKey })),
+          { text: store.i18n.cancel(), role: 'cancel' },
+        ],
+      });
+      await sheet.present();
+      const { data, role } = await sheet.onDidDismiss<string>();
+      return role === 'cancel' || typeof data !== 'string' ? undefined : data;
+    }
+
+    function myName(): string {
+      const user = store.appStore.currentUser();
+      const a = user && getAvatarInfoForCurrentUser(user);
+      return [a?.name1, a?.name2].filter(Boolean).join(' ') || store.i18n.you();
+    }
+
+    // ---- live: guest ---------------------------------------------------------------------------------------------
+
+    /** The guest's game: the table's public state with its own cards, once both belong to the same moment. */
+    function rebuildGuest(): void {
+      const r = rt();
+      const { pub, hand } = r;
+      const seat = store.mySeat();
+      if (!pub || !hand || hand.round !== pub.round || hand.cards.length !== pub.handCounts[seat]) return;
+      const cards = hand.cards as Card[];
+      const key = `${r.updatedAt}|${handSignature(hand.round, cards)}`;
+      if (key === r.shown) return; // a heartbeat or a TTL push: nothing to show anew, keep the choice being made
+      r.shown = key;
+      patchState(store, { game: guestState(pub, cards, seat), ...NO_SELECTION });
+    }
+
+    function onGuestTable(t: KringDogTableModel): void {
+      const r = rt();
+      const pk = myPk();
+      const seat = t.seats.findIndex(s => s.kind === 'guest' && s.personKey === pk);
+      if (seat < 0) {
+        // the host gave this seat to someone else, or the link was not for this member
+        endLive();
+        patchState(store, { liveNote: { key: 'live_not_invited', name: '' } });
+        return;
+      }
+      if (t.status === 'invited' && t.seats[seat].accepted !== true && !r.answered) {
+        r.answered = true;
+        void store._tableService.answer(t.okey, pk, true);
+      }
+      if (store.mySeat() !== seat) patchState(store, { mySeat: seat as Seat });
+      patchLive({ status: t.status, seats: t.seats, replaced: (t.replaced ?? []) as Seat[], mode: t.mode, invitedAt: t.createdAt });
+      r.updatedAt = t.updatedAt;
+      if (store.sent() && t.updatedAt !== r.sentAt) patchState(store, { sent: false });
+      if (isKringDogPublicState(t.state)) r.pub = t.state;
+      rebuildGuest();
+      // the game is over (or the host ended it): nothing more to send or watch
+      if (t.status === 'finished' || t.status === 'aborted') stopLive();
+    }
+
+    function joinTable(tableId: string): void {
+      if (store.live()) stopLive();
+      cancelComputer();
+      patchState(store, {
+        live: { tableId, role: 'guest', mode: 'with', status: 'invited', seats: [], replaced: [], presence: NO_PRESENCE, invitedAt: '' },
+        game: null, mySeat: 0, sent: false, liveNote: null, ...NO_SELECTION,
+      });
+      persist();
+      const r = rt();
+      r.subs.push(store._tableService.hand$(tableId, myPk()).subscribe(h => { r.hand = h ?? null; rebuildGuest(); }));
+      runLive(tableId, 'guest');
+    }
+
+    /** Guest: sends a move (in real seats) to the host; the next table write answers it. */
+    function submit(action: KringDogAction): void {
+      const l = store.live();
+      if (!l || l.status !== 'playing') return;
+      const r = rt();
+      r.sentAt = r.updatedAt;
+      patchState(store, { sent: true, ...NO_SELECTION });
+      void store._tableService.submit(l.tableId, myPk(), { id: globalThis.crypto.randomUUID(), action })
+        .then(ok => { if (!ok) patchState(store, { sent: false }); });
+    }
+
+    /** Opens `tableId`: the host's own table from its record, else the guest's seat. */
+    function openTable(tableId: string): void {
+      const rec = readLive(store._uid.value);
+      if (rec?.role === 'host' && rec.tableId === tableId) resumeHost(rec);
+      else joinTable(tableId);
+    }
+
+    /** Host: ends the table for everyone (status `aborted` while it runs), deletes it, back to the setup. */
+    async function closeHostTable(): Promise<void> {
+      const l = store.live();
+      if (!l) return;
+      const queue = rt().queue;
+      stopLive();
+      cancelComputer();
+      await queue;
+      if (l.status === 'invited' || l.status === 'playing') await store._tableService.setStatus(l.tableId, 'aborted', 'host');
+      await store._tableService.remove(l.tableId, guestKeysOf(l.seats));
+      endLive();
+    }
+
+    return {
+      /**
+       * Loads the game of `uid` (the signed-in user): with `tableId` that live table (the host's own from its record,
+       * else the guest's seat), else a live game it takes part in, else the solo game. A switch of user drops the
+       * previous user's game here (its records stay theirs).
+       */
+      load(uid: string, tableId?: string | null): void {
+        if (!uid) return;
+        if (uid === store._uid.value) {
+          if (tableId && tableId !== store.live()?.tableId && store._browser) openTable(tableId);
+          return;
+        }
+        cancelComputer();
+        if (store.live()) stopLive();
         store._uid.value = uid;
+        patchState(store, { userId: uid, live: null, sent: false, liveNote: null });
         if (!store._browser) return;
-        patchState(store, { game: readGame(uid), mode: readMode(), mySeat: 0, ...NO_SELECTION });
-        maybeComputer();
+        const rec = readLive(uid);
+        if (tableId) openTable(tableId);
+        else if (rec?.role === 'host') resumeHost(rec);
+        else if (rec) joinTable(rec.tableId);
+        else loadSolo();
       },
 
       newSolo,
 
-      /** «Neues Spiel» while a game runs: the running game is lost, so the person confirms first. */
+      /** «Neues Spiel» in a solo game: the running game is lost, so the person confirms first; then the setup. */
       async restart(): Promise<void> {
+        if (store.live()) return;
         if (store.game()?.phase !== 'over' && !(await store._alertService.confirm(store.i18n.new_game_confirm(), true))) return;
-        newSolo();
+        if (store._timer.stopped) return;
+        cancelComputer();
+        patchState(store, { game: null, ...NO_SELECTION });
+        persist();
+      },
+
+      /** Host: picks the member(s) for `mode`, in `four` also the partner, and sends the invitation. */
+      async invite(mode: LiveMode): Promise<void> {
+        const tenantId = store.appStore.tenantId();
+        const me = myPk();
+        if (!me || store.live()) return;
+        const picked: LivePerson[] = [];
+        while (picked.length < (mode === 'four' ? 3 : 1)) {
+          const p = await pickPerson([me, ...picked.map(x => x.personKey)]);
+          if (!p) return;
+          picked.push(p);
+        }
+        const partnerKey = mode === 'four' ? await choosePartner(picked) : undefined;
+        if (mode === 'four' && !partnerKey) return;
+        const host = { personKey: me, name: myName() };
+        const seats = buildSeats(mode, host, picked, partnerKey);
+        const tableId = await store._tableService.invite(tenantId, host, mode, picked, seats);
+        if (!tableId) {
+          patchState(store, { liveNote: { key: 'invite_failed', name: '' } });
+          return;
+        }
+        if (store._timer.stopped || store.live()) return; // the page closed meanwhile; the invitation expires
+        cancelComputer();
+        writeMode(mode);
+        patchState(store, {
+          mode, mySeat: 0, game: null, liveNote: null, sent: false, nowMs: Date.now(), ...NO_SELECTION,
+          live: { tableId, role: 'host', mode, status: 'invited', seats, replaced: [], presence: NO_PRESENCE, invitedAt: nowIso() },
+        });
+        persist();
+        runLive(tableId, 'host');
+      },
+
+      /** Host, while invited: another person for guest seat `seat` (after a «no» or no answer). */
+      async reinvite(seat: number): Promise<void> {
+        const l = store.live();
+        if (!l || l.role !== 'host' || l.status !== 'invited') return;
+        const person = await pickPerson([myPk(), ...guestKeysOf(l.seats)]);
+        const now = store.live();
+        if (!person || now?.tableId !== l.tableId || now.status !== 'invited') return;
+        const seats = reseat(now.seats, seat, person);
+        if (seats === now.seats) return;
+        if (!(await store._tableService.reinvite(l.tableId, seats))) {
+          patchState(store, { liveNote: { key: 'invite_failed', name: '' } });
+          return;
+        }
+        patchLive({ seats, invitedAt: nowIso() });
+        persist();
+      },
+
+      /** Host, while invited: «Abbrechen» ends the invitation for everyone. */
+      cancelInvite: () => closeHostTable(),
+
+      /**
+       * «Spiel verlassen» / «Zurück zur Auswahl». The host ends the table for everyone (confirming while it runs);
+       * a guest leaves (confirming while it runs: the computer plays on for it, the game goes on for the others),
+       * or says no while the invitation is open.
+       */
+      async leave(): Promise<void> {
+        const l = store.live();
+        if (!l) return;
+        const running = l.status === 'playing' && store.game()?.phase !== 'over';
+        const confirm = l.role === 'host' ? store.i18n.live_end_confirm() : store.i18n.live_leave_confirm();
+        if (running && !(await store._alertService.confirm(confirm, true))) return;
+        if (l.role === 'host') {
+          await closeHostTable();
+          return;
+        }
+        if (l.status === 'invited') void store._tableService.answer(l.tableId, myPk(), false);
+        endLive();
       },
 
       /** A tap on a card of the hand: gives it in the exchange, else selects it (a second tap deselects). */
@@ -363,12 +969,16 @@ export const KringDogStore = signalStore(
         await openKringDogRules(store._modalController, store.i18n);
       },
 
-      /** Stops pending computer moves (page destroyed). */
-      stop(): void {
-        cancelComputer();
+      dismissNote(): void {
+        patchState(store, { liveNote: null });
       },
 
-      /** the marbles a chooser move names, for its label */
-        };
+      /** Stops computer moves and the live game's timers for good (page destroyed); the stored records stay. */
+      stop(): void {
+        store._timer.stopped = true;
+        cancelComputer();
+        stopLive();
+      },
+    };
   }),
 );

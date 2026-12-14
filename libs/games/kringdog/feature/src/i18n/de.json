@@ -7,7 +7,16 @@
     "mode_against": "Gegeneinander",
     "mode_four": "Zu viert",
     "invite": "Einladen",
-    "start": "Spiel starten"
+    "start": "Spiel starten",
+    "live_title": "Mit anderen spielen",
+    "live_hint": "Lade Mitglieder ein. Alle spielen auf ihrem eigenen Gerät mit.",
+    "mode_with_text": "Dein Partner sitzt dir gegenüber, der Computer spielt die beiden Gegner.",
+    "mode_against_text": "Ihr spielt gegeneinander, der Computer ist jeweils euer Partner.",
+    "mode_four_text": "Zu viert in zwei Teams, ohne Computer.",
+    "pick_partner": "Wer ist dein Partner?",
+    "cancel": "Abbrechen",
+    "no_account": "{name} hat in dieser App kein Konto und kann nicht mitspielen.",
+    "invite_failed": "Die Einladung hat nicht geklappt. Versuch es nochmals."
   },
   "play": {
     "your_turn": "Du bist dran. Wähle eine Karte.",
@@ -28,7 +37,8 @@
     "new_game_confirm": "Willst du das laufende Spiel wirklich abbrechen?",
     "rules_button": "Spielregeln",
     "seat_n": "Spieler {n}",
-    "card_joker": "Joker"
+    "card_joker": "Joker",
+    "partner_name": "{name} (Partner)"
   },
   "choose": {
     "one": "1 vorwärts",
@@ -42,14 +52,34 @@
     "how": "Wie willst du ziehen?",
     "into_home": "ins Ziel",
     "along_ring": "weiter im Kreis",
-    "swap": "Tauschen"
+    "swap": "Tauschen",
+    "seven_left_one": "7: noch 1 Schritt",
+    "rank_ace": "Ass",
+    "rank_king": "König",
+    "rank_queen": "Dame",
+    "rank_jack": "Bube"
   },
   "live": {
     "waiting": "Warte auf {name}…",
     "declined": "{name} hat abgelehnt.",
     "away": "{name} ist gerade weg. Das Spiel wartet einen Moment.",
     "computer_plays": "Der Computer spielt jetzt für {name}.",
-    "aborted": "Das Spiel ist abgebrochen. Der Gastgeber ist nicht mehr da."
+    "aborted": "Das Spiel ist abgebrochen. Der Gastgeber ist nicht mehr da.",
+    "waiting_title": "Warte auf die Antworten",
+    "seat_waiting": "noch keine Antwort",
+    "seat_yes": "ist dabei",
+    "seat_no": "hat abgelehnt",
+    "seat_expired": "hat nicht geantwortet",
+    "invite_other": "Jemand anderen einladen",
+    "waiting_all": "Warte, bis alle zugesagt haben",
+    "leave": "Spiel verlassen",
+    "leave_confirm": "Willst du das Spiel wirklich verlassen? Der Computer spielt dann für dich weiter.",
+    "end_confirm": "Willst du das Spiel wirklich beenden? Es ist dann für alle vorbei.",
+    "back": "Zurück zur Auswahl",
+    "you_replaced": "Der Computer spielt gerade für dich. Ab der nächsten Runde spielst du wieder selbst.",
+    "aborted_host": "Das Spiel ist abgebrochen. Die anderen haben zu lange nichts mehr von dir gehört.",
+    "sending": "Dein Zug ist unterwegs…",
+    "not_invited": "Diese Einladung ist nicht mehr offen."
   },
   "rules": {
     "title": "Spielregeln",

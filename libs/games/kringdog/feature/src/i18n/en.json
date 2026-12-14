@@ -7,7 +7,16 @@
     "mode_against": "Against each other",
     "mode_four": "Four players",
     "invite": "Invite",
-    "start": "Start game"
+    "start": "Start game",
+    "live_title": "Play with others",
+    "live_hint": "Invite members. Everyone plays on their own device.",
+    "mode_with_text": "Your partner sits opposite you, the computer plays both opponents.",
+    "mode_against_text": "You play against each other, each with the computer as partner.",
+    "mode_four_text": "Four players in two teams, no computer.",
+    "pick_partner": "Who is your partner?",
+    "cancel": "Cancel",
+    "no_account": "{name} has no account in this app and cannot play.",
+    "invite_failed": "The invitation did not go through. Please try again."
   },
   "play": {
     "your_turn": "Your turn. Pick a card.",
@@ -28,7 +37,8 @@
     "new_game_confirm": "Do you really want to stop the current game?",
     "rules_button": "Rules",
     "seat_n": "Player {n}",
-    "card_joker": "Joker"
+    "card_joker": "Joker",
+    "partner_name": "{name} (partner)"
   },
   "choose": {
     "one": "1 forward",
@@ -42,14 +52,34 @@
     "how": "How do you want to move?",
     "into_home": "into home",
     "along_ring": "along the ring",
-    "swap": "Swap"
+    "swap": "Swap",
+    "seven_left_one": "7: 1 step left",
+    "rank_ace": "Ace",
+    "rank_king": "King",
+    "rank_queen": "Queen",
+    "rank_jack": "Jack"
   },
   "live": {
     "waiting": "Waiting for {name}…",
     "declined": "{name} declined.",
     "away": "{name} is away. The game waits a moment.",
     "computer_plays": "The computer now plays for {name}.",
-    "aborted": "The game has stopped. The host is no longer there."
+    "aborted": "The game has stopped. The host is no longer there.",
+    "waiting_title": "Waiting for the answers",
+    "seat_waiting": "no answer yet",
+    "seat_yes": "is in",
+    "seat_no": "said no",
+    "seat_expired": "did not answer",
+    "invite_other": "Invite someone else",
+    "waiting_all": "Waiting until everyone has said yes",
+    "leave": "Leave the game",
+    "leave_confirm": "Do you really want to leave the game? The computer then plays on for you.",
+    "end_confirm": "Do you really want to end the game? It is then over for everyone.",
+    "back": "Back to the choice",
+    "you_replaced": "The computer is playing for you right now. From the next round on you play yourself again.",
+    "aborted_host": "The game was stopped. The others did not hear from you for too long.",
+    "sending": "Your move is on its way…",
+    "not_invited": "This invitation is no longer open."
   },
   "rules": {
     "title": "Rules",

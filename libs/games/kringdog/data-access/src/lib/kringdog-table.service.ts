@@ -107,6 +107,23 @@ export class KringDogTableService {
     return ok ? id : undefined;
   }
 
+  /**
+   * Host, while the table is `invited`: puts another person on a guest seat after a «no» or no answer (ruling R12).
+   * Writes the seats (each guest keeps its answer, the new one has none) and `guestPersonKeys` taken from them, and
+   * starts the invitation afresh: `createdAt` now and the TTL of an invitation. The heartbeat map is left alone (a
+   * host write may only change its own entry); the new guest's first beat adds its entry.
+   */
+  public async reinvite(tableId: string, seats: KringDogSeat[]): Promise<boolean> {
+    const now = nowIso();
+    return !!await this.firestoreService.updateFieldPaths(KringDogTableCollection, tableId, [
+      ['seats', plain(seats.map(s => (s.name === undefined ? s : { ...s, name: s.name.slice(0, TABLE_NAME_MAX) })))],
+      ['guestPersonKeys', seats.filter(s => s.kind === 'guest').map(s => s.personKey ?? '')],
+      ['createdAt', now],
+      ['updatedAt', now],
+      ['expiresAt', inMs(INVITE_TTL_MS)],
+    ]);
+  }
+
   /** The table, live; undefined once it is deleted or unreadable. */
   public table$(tableId: string): Observable<KringDogTableModel | undefined> {
     return this.firestoreService.readObject<KringDogTableModel>(KringDogTableCollection, tableId).pipe(

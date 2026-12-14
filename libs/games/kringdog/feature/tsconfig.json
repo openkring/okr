@@ -51,6 +51,15 @@
     },
     {
       "path": "../../../shared/util-core/tsconfig.lib.json"
+    },
+    {
+      "path": "../data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/models/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/constants/tsconfig.lib.json"
     }
   ]
 }

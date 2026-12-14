@@ -7,7 +7,16 @@
     "mode_against": "Uno contra otro",
     "mode_four": "Entre cuatro",
     "invite": "Invitar",
-    "start": "Empezar"
+    "start": "Empezar",
+    "live_title": "Jugar con otras personas",
+    "live_hint": "Invita a otros miembros. Cada uno juega en su propio dispositivo.",
+    "mode_with_text": "Tu compañero se sienta frente a ti y el ordenador juega con los dos rivales.",
+    "mode_against_text": "Jugáis uno contra otro, cada uno con el ordenador como compañero.",
+    "mode_four_text": "Cuatro personas en dos equipos, sin ordenador.",
+    "pick_partner": "¿Quién es tu compañero?",
+    "cancel": "Cancelar",
+    "no_account": "{name} no tiene cuenta en esta aplicación y no puede jugar.",
+    "invite_failed": "La invitación no ha funcionado. Inténtalo de nuevo."
   },
   "play": {
     "your_turn": "Te toca. Elige una carta.",
@@ -28,7 +37,8 @@
     "new_game_confirm": "¿De verdad quieres dejar la partida en curso?",
     "rules_button": "Reglas",
     "seat_n": "Jugador {n}",
-    "card_joker": "Comodín"
+    "card_joker": "Comodín",
+    "partner_name": "{name} (compañero)"
   },
   "choose": {
     "one": "1 adelante",
@@ -36,20 +46,40 @@
     "out": "Salir",
     "forward": "4 adelante",
     "back": "4 atrás",
-    "joker_as": "¿Qué carta hace de comodín?",
+    "joker_as": "¿Como qué carta juegas el comodín?",
     "seven_left": "7: quedan {n} pasos",
     "undo": "Atrás",
     "how": "¿Cómo quieres mover?",
     "into_home": "a la meta",
     "along_ring": "por el círculo",
-    "swap": "Cambiar"
+    "swap": "Cambiar",
+    "seven_left_one": "7: queda 1 paso",
+    "rank_ace": "As",
+    "rank_king": "Rey",
+    "rank_queen": "Reina",
+    "rank_jack": "Jota"
   },
   "live": {
     "waiting": "Esperando a {name}…",
     "declined": "{name} ha rechazado.",
     "away": "{name} no está. La partida espera un momento.",
     "computer_plays": "El ordenador juega ahora por {name}.",
-    "aborted": "La partida se ha interrumpido. El anfitrión ya no está."
+    "aborted": "La partida se ha interrumpido. El anfitrión ya no está.",
+    "waiting_title": "Esperando las respuestas",
+    "seat_waiting": "aún sin respuesta",
+    "seat_yes": "se apunta",
+    "seat_no": "ha dicho que no",
+    "seat_expired": "no ha respondido",
+    "invite_other": "Invitar a otra persona",
+    "waiting_all": "Espera a que todos hayan aceptado",
+    "leave": "Salir de la partida",
+    "leave_confirm": "¿De verdad quieres salir de la partida? El ordenador seguirá jugando por ti.",
+    "end_confirm": "¿De verdad quieres terminar la partida? Se acabará para todos.",
+    "back": "Volver a la selección",
+    "you_replaced": "El ordenador está jugando por ti. A partir de la próxima ronda vuelves a jugar tú.",
+    "aborted_host": "La partida se ha interrumpido. Los demás no han sabido de ti durante demasiado tiempo.",
+    "sending": "Tu jugada está en camino…",
+    "not_invited": "Esta invitación ya no está abierta."
   },
   "rules": {
     "title": "Reglas",
