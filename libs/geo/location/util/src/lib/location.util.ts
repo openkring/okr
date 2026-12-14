@@ -59,3 +59,8 @@ export interface PlaceCredit {
   licenceUrl: string;
   source: string;
 }
+
+/** Of the places below a shared place only the shared ones are shown: tenant places may point at it too, and stay editable elsewhere. */
+export function sharedChildren(children: LocationModel[]): LocationModel[] {
+  return children.filter(c => isSharedPlace(c));
+}

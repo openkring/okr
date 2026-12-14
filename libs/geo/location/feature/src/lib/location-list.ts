@@ -58,8 +58,8 @@ type LocationSortField = 'name' | 'type';
     <!-- search and filters -->
     <okr-list-filter
       (searchTermChanged)="onSearchtermChange($event)"
-      (tagChanged)="onTagSelected($event)" [tags]="tags()"
-      (typeChanged)="onTypeSelected($event)" [types]="types()"
+      (tagChanged)="onTagSelected($event)" [tags]="sharedMode() ? '' : tags()"
+      (typeChanged)="onTypeSelected($event)" [types]="sharedMode() ? undefined : types()"
     />
 
     <!-- shared places: browse the hierarchy continent › country › … -->
@@ -190,7 +190,8 @@ export class LocationList {
   /******************************* actions *************************************** */
   /** a tap opens the actions of a tenant place; in the shared hierarchy it drills into the children */
   protected async onItemClick(location: LocationModel): Promise<void> {
-    if (this.sharedMode()) this.store.drillInto(location);
+    // a locality is a leaf of the hierarchy: nothing to drill into, so it opens the actions
+    if (this.sharedMode() && location.type !== 'locality') this.store.drillInto(location);
     else await this.showActions(location);
   }
 

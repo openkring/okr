@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { LocationModel } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
-import { isLocation, isSharedPlace, placeAncestors, wikimediaQid } from './location.util';
+import { isLocation, isSharedPlace, placeAncestors, sharedChildren, wikimediaQid } from './location.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -91,6 +91,14 @@ describe('Location Utils', () => {
       expect(wikimediaQid('general/laender/ch.svg')).toBe('');
       expect(wikimediaQid('')).toBe('');
       expect(wikimediaQid('general/wikimedia/credits.json')).toBe('');
+    });
+  });
+
+  describe('sharedChildren', () => {
+    it('drops tenant places that point at a shared place', () => {
+      const a = new LocationModel('system'); a.okey = 'a'; a.type = 'city';
+      const b = new LocationModel('bka'); b.okey = 'b'; b.type = 'city';
+      expect(sharedChildren([a, b]).map(l => l.okey)).toEqual(['a']);
     });
   });
 });

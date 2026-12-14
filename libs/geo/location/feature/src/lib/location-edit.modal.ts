@@ -28,8 +28,6 @@ import { LocationStore } from './location.store';
     <ion-content>
       @if (isShared()) {
         <ion-note class="ion-padding" color="medium">{{ store.i18n.shared_note() }}</ion-note>
-      }
-      @if (isShared()) {
         <okr-location-hierarchy
           [location]="current()"
           [i18n]="{ path: store.i18n.shared_path(), children: store.i18n.shared_children() }"
@@ -67,7 +65,7 @@ export class LocationEditModal {
   /** the place shown: the input, or the one picked in the breadcrumb / children list of a shared place */
   protected current = linkedSignal(() => this.location());
   protected isShared = computed(() => { const l = this.current(); return !!l?.tenants && isSharedPlace(l); });
-  protected isReadOnly = computed(() => coerceBoolean(this.readOnly()) || this.isShared());
+  protected isReadOnly = computed(() => coerceBoolean(this.readOnly()) || this.isShared() || this.current() !== this.location());
 
   // signals
   protected formDirty = linkedSignal(() => coerceBoolean(this.isNew()));

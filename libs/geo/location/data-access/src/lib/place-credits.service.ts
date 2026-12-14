@@ -21,7 +21,7 @@ export class PlaceCreditsService {
     const qid = wikimediaQid(avatarStoragePath);
     if (!qid) return undefined;
     const entry = (await this.load())[qid];
-    return entry?.author && entry.licence ? entry : undefined;
+    return entry?.author && entry.licence && entry.licenceUrl ? entry : undefined;
   }
 
   private load(): Promise<Record<string, PlaceCredit>> {
