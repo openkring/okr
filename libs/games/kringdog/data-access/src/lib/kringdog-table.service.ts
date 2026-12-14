@@ -1,7 +1,8 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { FieldPath, doc } from 'firebase/firestore';
 import { fromRef } from 'rxfire/firestore';
-import { Observable, catchError, map, of } from 'rxjs';
+import { EMPTY, Observable, catchError, map } from 'rxjs';
 
 import { FirestoreService } from '@okr/shared-data-access';
 import {
@@ -46,6 +47,7 @@ const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 @Injectable({ providedIn: 'root' })
 export class KringDogTableService {
   private readonly firestoreService = inject(FirestoreService);
+  private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private handsPath(tableId: string): string {
     return `${KringDogTableCollection}/${tableId}/${KringDogHandCollection}`;
@@ -133,20 +135,19 @@ export class KringDogTableService {
   }
 
   /**
-   * The table, live, with whether the snapshot is server-confirmed (not from the cache, no pending writes of this
-   * device). Listens with metadata changes, so the server's acknowledgement of a heartbeat counts as a fresh
-   * confirmation. `table` is undefined once the document is deleted or unreadable (a denied read included).
+   * A freshness signal only: true for each server-confirmed snapshot of the table (not from the cache, no pending
+   * writes of this device). Listens with metadata changes, so the server's acknowledgement of a heartbeat counts.
+   * Table data and «gone» detection stay with `table$` (FirestoreService, with its App Check recovery): an error
+   * here completes the stream without a value, and the caller subscribes again later.
    */
-  public tableMeta$(tableId: string): Observable<{ table: KringDogTableModel | undefined; confirmed: boolean }> {
+  public serverConfirmed$(tableId: string): Observable<boolean> {
+    if (!this.browser || !tableId) return EMPTY;
     const ref = doc(this.firestoreService.firestore, KringDogTableCollection, tableId);
     return fromRef(ref, { includeMetadataChanges: true }).pipe(
-      map(snap => ({
-        table: snap.exists() ? ({ ...(snap.data() as KringDogTableModel), okey: tableId }) : undefined,
-        confirmed: !snap.metadata.fromCache && !snap.metadata.hasPendingWrites,
-      })),
+      map(snap => snap.exists() && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites),
       catchError(e => {
-        console.error('KringDogTableService.tableMeta$', e);
-        return of({ table: undefined, confirmed: false });
+        console.warn('KringDogTableService.serverConfirmed$', e);
+        return EMPTY;
       }),
     );
   }

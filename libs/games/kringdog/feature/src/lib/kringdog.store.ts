@@ -169,6 +169,8 @@ type LiveRuntime = {
   handTtl: Map<Seat, number>;
   /** host: the last publish failed; the heartbeat retries it */
   publishFailed: boolean;
+  /** the freshness stream (`serverConfirmed$`); subscribed again from the heartbeat once it ended */
+  freshness: Subscription | null;
   /** local time of the last server-confirmed table snapshot (null: none yet) */
   lastServerMs: number | null;
   /** the table was readable at least once (else a missing table means: not invited) */
@@ -191,7 +193,7 @@ type LiveRuntime = {
 
 const newRuntime = (): LiveRuntime => ({
   subs: [], beat: undefined, clock: undefined, sinceMs: 0, seen: {}, lastTickMs: 0, goneSinceMs: null,
-  written: new Map(), handTtl: new Map(), publishFailed: false, lastServerMs: null, tableSeen: false, lastIds: new Map(), watching: false, queue: Promise.resolve(),
+  written: new Map(), handTtl: new Map(), publishFailed: false, freshness: null, lastServerMs: null, tableSeen: false, lastIds: new Map(), watching: false, queue: Promise.resolve(),
   pub: null, hand: null, shown: '', updatedAt: '', sentAt: '', answered: false,
 });
 
@@ -500,26 +502,37 @@ export const KringDogStore = signalStore(
     function runLive(tableId: string, role: 'host' | 'guest'): void {
       const r = rt();
       r.sinceMs = r.lastTickMs = Date.now();
-      r.subs.push(store._tableService.tableMeta$(tableId).subscribe(m => onTable(m.table, m.confirmed)));
+      r.subs.push(store._tableService.table$(tableId).subscribe(t => onTable(t)));
+      watchFreshness(tableId);
       const pk = myPk();
       // the counter is this device's clock: any change counts, and a reload never repeats a value
       const beat = () => {
         void store._tableService.beat(tableId, pk, Date.now(), role);
+        if (rt().freshness?.closed) watchFreshness(tableId); // the freshness stream failed: try it again
         if (role !== 'host') return;
         touchHands(tableId);
-        if (rt().publishFailed) publishLive(); // the last publish did not land: send the current state again
+        // the last publish did not land: send the current state again, unless the table is gone
+        if (rt().publishFailed && rt().goneSinceMs === null) publishLive();
       };
       beat();
       r.beat = setInterval(beat, HEARTBEAT_MS);
       r.clock = setInterval(onClock, 1000);
     }
 
-    function onTable(t: KringDogTableModel | undefined, confirmed: boolean): void {
+    /** Keeps `lastServerMs` (server-confirmed snapshots) current; only a freshness signal, never table data. */
+    function watchFreshness(tableId: string): void {
+      const r = rt();
+      r.freshness = store._tableService.serverConfirmed$(tableId).subscribe(ok => {
+        if (ok) r.lastServerMs = Date.now();
+      });
+      r.subs.push(r.freshness);
+    }
+
+    function onTable(t: KringDogTableModel | undefined): void {
       const l = store.live();
       if (!l) return;
       const r = rt();
       const now = Date.now();
-      if (confirmed) r.lastServerMs = now;
       if (!t) {
         // deleted, expired, or (for a moment, e.g. App Check on resume) not readable: onClock decides after a grace
         if (r.goneSinceMs === null) r.goneSinceMs = now;
@@ -612,8 +625,9 @@ export const KringDogStore = signalStore(
       const l = store.live();
       const g = store.game();
       const r = rt();
-      if (!l || l.role !== 'host' || !g || l.status === 'invited') return;
-      const fields: Record<string, unknown> = { replaced: l.replaced, ...extra };
+      if (!l || l.role !== 'host' || !g || l.status === 'invited' || l.status === 'aborted') return;
+      // the local status always goes along: a retry after a failed publish still starts (or finishes) the table
+      const fields: Record<string, unknown> = { replaced: l.replaced, status: l.status, ...extra };
       if (g.phase === 'over' && l.status === 'playing') {
         fields['status'] = 'finished';
         patchLive({ status: 'finished' });
