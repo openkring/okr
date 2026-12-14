@@ -128,6 +128,13 @@ export class CalEventModel implements OkrModel, NamedModel, SearchableModel, Tag
    * save that moves the date or changes the days or the organiser. Optional on read — `?? ''`.
    */
   public organiserReminderSentAt = DEFAULT_DATETIME;
+  /**
+   * Spec 1.226: personKey of whoever last changed `responsiblePersons` ('' = nobody since creation). Set by the app
+   * on the save that changes the organisers; the rules accept only the caller's own key and only on such a save.
+   * Lets an organiser who handed the duty on (and removed themselves) still send the message to the new one.
+   * Optional on read — `?? ''`.
+   */
+  public organiserChangedBy = '';
   public state:'proposed' | 'provisional' | 'definitive' | 'cancelled' = 'definitive'; // scheduling state; 'cancelled' = the event was called off
   public cancelMessage = DEFAULT_NOTES; // why the event was cancelled; shown as a red banner, only set when state === 'cancelled'
   public isLocked = false; // frozen by an organiser/eventAdmin: no invitation response or attendance change is possible while true

@@ -1291,8 +1291,16 @@ service cloud.firestore {
       return request.resource.data.get('responsiblePersons', []) != resource.data.get('responsiblePersons', []);
     }
     function caleventOrganiserUpdateOk() {
-      return !caleventOrganiserChange() || hasRole('eventAdmin') || isPrivileged()
-        || caleventOrganiserUpdateOkFor(resource.data, callerPersonKey());
+      return caleventOrganiserStampOk()
+        && (!caleventOrganiserChange() || hasRole('eventAdmin') || isPrivileged()
+            || caleventOrganiserUpdateOkFor(resource.data, callerPersonKey()));
+    }
+    // organiserChangedBy (who last changed the organisers) lets notifyCaleventOrganiser accept an organiser who
+    // handed the duty on and removed themselves: it may only stay, or become the caller's own key on a save that
+    // changes the organisers. A save that changes them without the stamp stays allowed (older app versions).
+    function caleventOrganiserStampOk() {
+      return request.resource.data.get('organiserChangedBy', '') == resource.data.get('organiserChangedBy', '')
+        || (caleventOrganiserChange() && request.resource.data.get('organiserChangedBy', '') == callerPersonKey());
     }
     function caleventOrganiserUpdateOkFor(ev, pk) {
       return pk != '' && (isStoredOrganiser(ev.get('responsiblePersons', []), pk)

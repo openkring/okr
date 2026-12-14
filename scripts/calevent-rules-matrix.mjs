@@ -77,6 +77,8 @@ const SEED = {
   'calevents/e2': ev({ calendars: ['cal2', 'cal1'] }),
   // the group view: calendars[] holds the group key, no calendars/g1 doc (legacy), listed third
   'calevents/eGroup': ev({ calendars: ['cal2', 'x', 'g1'] }),
+  // stamped by a previous hand-over
+  'calevents/eStamped': ev({ organiserChangedBy: 'pO' }),
   // a group key of another tenant as calendar entry
   'calevents/eForeign': ev({ calendars: ['gK'] }),
 };
@@ -105,6 +107,12 @@ const C = [
   ['O6d', 'plain member on the group-key event', 'deny', () => merge('uMember', 'calevents/eGroup', { responsiblePersons: [av('pM')] })],
   ['O6e', 'admin of a foreign-tenant group named as calendar', 'deny', () => merge('uKringGA', 'calevents/eForeign', { responsiblePersons: [av('pGA2')] })],
   ['O6f', 'plain member on an event naming a foreign group key', 'deny', () => merge('uMember', 'calevents/eForeign', { responsiblePersons: [av('pM')] })],
+  ['S1', 'stored organiser hands over and stamps own key', 'allow', () => merge('uOrg', 'calevents/e1', { responsiblePersons: [av('pX')], organiserChangedBy: 'pO' })],
+  ['S2', 'stamping someone else\'s key', 'deny', () => merge('uOrg', 'calevents/e1', { responsiblePersons: [av('pX')], organiserChangedBy: 'pEA' })],
+  ['S3', 'member stamps own key without changing organisers', 'deny', () => merge('uMember', 'calevents/e1', { organiserChangedBy: 'pM' })],
+  ['S3c', 'member whole-model write keeps the stored stamp', 'allow', () => set('uMember', 'calevents/eStamped', { ...S('calevents/eStamped'), name: 'Neu' })],
+  ['S4', 'member clears the stored stamp', 'deny', () => set('uMember', 'calevents/eStamped', { ...S('calevents/eStamped'), organiserChangedBy: '' })],
+  ['S5', 'eventAdmin changes organisers without stamp (older app)', 'allow', () => merge('uEA', 'calevents/eStamped', { responsiblePersons: [av('pX')] })],
   ['O7', 'group admin on an event whose calendar the group does not own', 'deny', () => merge('uGA', 'calevents/eLegacy', { responsiblePersons: [av('pGA')] })],
   ['O8', 'legacy event: whole-model write adds responsiblePersons []', 'allow', () => set('uMember', 'calevents/eLegacy', { ...S('calevents/eLegacy'), responsiblePersons: [], name: 'Neu' })],
   ['O8b', 'legacy event: member adds themselves', 'deny', () => set('uMember', 'calevents/eLegacy', { ...S('calevents/eLegacy'), responsiblePersons: [av('pM')] })],

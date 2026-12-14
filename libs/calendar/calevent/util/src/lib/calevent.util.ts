@@ -271,6 +271,10 @@ export function getSeriesUpdateFields(edited: CalEventModel, startDate: string, 
     || (withOrganiser && organiserChanged(sibling, target)))) {
     fields['organiserReminderSentAt'] = '';
   }
+  // spec 1.226: the stamp goes only where the organisers really change (the rules refuse it elsewhere)
+  if (withOrganiser && (!sibling || organiserChanged(sibling, target)) && target.organiserChangedBy) {
+    fields['organiserChangedBy'] = target.organiserChangedBy;
+  }
   // the course is shared only when this edit changed it (`courseKeyChanged`): a sibling of a mixed series keeps its own
   if (withCourseKey) fields['courseKey'] = target.courseKey ?? '';
   return fields;

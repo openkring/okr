@@ -892,7 +892,7 @@ export const CalEventStore = signalStore(
             if (isNew && !await this.confirmNoDuplicate(data)) return undefined;
             // spec 1.226: the reminder date follows every save; the sent marker re-arms on a relevant change
             const before = isNew ? undefined : calevent;
-            Object.assign(data, withOrganiserReminder(data, before));
+            Object.assign(data, withOrganiserReminder(data, before, store.currentUser()?.personKey));
             let target: OrganiserTarget = { keys: [], dates: [] };
             // an edit of only the organiser fields stays on this occurrence: no scope question, no decoupling (spec 1.226)
             const organiserOnly = !isNew && !!data.seriesId && isOrganiserOnlyEdit(calevent, data);
@@ -1139,7 +1139,7 @@ export const CalEventStore = signalStore(
       /** @param before the stored version, for the organiser reminder (spec 1.226): a moved date re-arms it */
       async update(calevent: CalEventModel, readOnly = true, before?: CalEventModel): Promise<boolean> {
         if (readOnly === true) return false;
-        Object.assign(calevent, withOrganiserReminder(calevent, before));
+        Object.assign(calevent, withOrganiserReminder(calevent, before, store.currentUser()?.personKey));
         if (calevent.periodicity === 'once' || (!!before && !!calevent.seriesId && isOrganiserOnlyEdit(before, calevent))) {
           await store.calEventService.update(calevent, store.currentUser());
         } else if (!calevent.seriesId) { // a single event turned into a series

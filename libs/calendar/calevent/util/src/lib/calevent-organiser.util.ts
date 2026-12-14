@@ -13,7 +13,7 @@ export const ORGANISER_REMINDER_DEFAULT_DAYS = 3;
 export const ORGANISER_MESSAGE_MAX = 2000;
 
 /** The fields an organiser-only edit may change (the derived reminder date/marker follow from them). */
-const ORGANISER_FIELDS = ['responsiblePersons', 'showOrganiserOnSeries', 'organiserReminderDays', 'organiserReminderDate', 'organiserReminderSentAt'] as const;
+const ORGANISER_FIELDS = ['responsiblePersons', 'showOrganiserOnSeries', 'organiserReminderDays', 'organiserReminderDate', 'organiserReminderSentAt', 'organiserChangedBy'] as const;
 
 /** The StoreDate the reminder goes out; '' when there is no reminder or no start date. */
 export function organiserReminderDateOf(startDate: string | undefined, days: number | undefined): string {
@@ -35,16 +35,20 @@ export function organiserChanged(a: Pick<CalEventModel, 'responsiblePersons'> | 
 
 /**
  * The event with its reminder date computed. The sent marker is cleared when the date, the days or the
- * organisers differ from `before` (the stored version), so a moved event is reminded again.
+ * organisers differ from `before` (the stored version), so a moved event is reminded again. When the organisers
+ * differ from `before` and `editorKey` is given, `organiserChangedBy` becomes the editor (the rules accept only
+ * the caller's own key, and only on a save that changes the organisers).
  */
-export function withOrganiserReminder(event: CalEventModel, before?: CalEventModel): CalEventModel {
+export function withOrganiserReminder(event: CalEventModel, before?: CalEventModel, editorKey?: string): CalEventModel {
   const organiserReminderDate = organiserReminderDateOf(event.startDate, event.organiserReminderDays);
   const rearm = !before
     || before.startDate !== event.startDate
     || (before.organiserReminderDays ?? 0) !== (event.organiserReminderDays ?? 0)
     || organiserChanged(before, event);
+  const stamp = !!before && !!editorKey && organiserChanged(before, event);
   return {
     ...event,
+    ...(stamp ? { organiserChangedBy: editorKey } : {}),
     organiserReminderDate,
     organiserReminderSentAt: rearm || !organiserReminderDate ? '' : (event.organiserReminderSentAt ?? ''),
   };

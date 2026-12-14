@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isReminderDue, messageableRecipients, messageWithSender, reminderText, validateOrganiserMessageInput, ORGANISER_MESSAGE_MAX } from './organiser.logic';
+import { isReminderDue, madeLatestOrganiserChange, messageableRecipients, messageWithSender, reminderText, validateOrganiserMessageInput, ORGANISER_MESSAGE_MAX } from './organiser.logic';
 
 describe('validateOrganiserMessageInput', () => {
   it('accepts and normalises a valid request', () => {
@@ -16,6 +16,18 @@ describe('validateOrganiserMessageInput', () => {
     expect(validateOrganiserMessageInput({ caleventKeys: ['a/b'], personKeys: ['p'], message: 'x' })).toBeUndefined();
     expect(validateOrganiserMessageInput({ caleventKeys: ['e'], personKeys: Array.from({ length: 11 }, (_, i) => `p${i}`), message: 'x' })).toBeUndefined();
     expect(validateOrganiserMessageInput({ caleventKeys: Array.from({ length: 101 }, (_, i) => `e${i}`), personKeys: ['p'], message: 'x' })).toBeUndefined();
+  });
+});
+
+describe('madeLatestOrganiserChange', () => {
+  it('is true for the person in organiserChangedBy', () => {
+    expect(madeLatestOrganiserChange({ organiserChangedBy: 'p1' }, 'p1')).toBe(true);
+  });
+  it('is false for anybody else, an empty key or a legacy event', () => {
+    expect(madeLatestOrganiserChange({ organiserChangedBy: 'p1' }, 'p2')).toBe(false);
+    expect(madeLatestOrganiserChange({ organiserChangedBy: '' }, '')).toBe(false);
+    expect(madeLatestOrganiserChange({}, 'p1')).toBe(false);
+    expect(madeLatestOrganiserChange(undefined, 'p1')).toBe(false);
   });
 });
 

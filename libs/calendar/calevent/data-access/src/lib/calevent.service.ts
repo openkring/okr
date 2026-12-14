@@ -39,6 +39,7 @@ export class CalEventService {
    */
   public async create(calEvent: CalEventModel, currentUser?: UserModel, messages?: { conf: string; error: string }): Promise<string | undefined> {
     calEvent.index = getCaleventIndex(calEvent);
+    calEvent.organiserChangedBy = ''; // spec 1.226: a new event (or a copy) has no organiser hand-over yet
     const conf = messages?.conf || this.i18n.create_conf();
     const error = messages?.error || this.i18n.create_error();
     const key = await this.firestoreService.createModel<CalEventModel>(CalEventCollection, calEvent, conf, error, currentUser);

@@ -34,6 +34,15 @@ export const organiserKeysOf = (ev: Doc | undefined): string[] =>
  * Only organisers of the named events may be messaged: the callable is not a general mail relay.
  * A person must be organiser of at least one of the (already tenant-checked) events.
  */
+/**
+ * The caller made the latest organiser change (`organiserChangedBy`, which the rules let a client set only to its
+ * own key and only on a save that changes the organisers). Lets an organiser who handed the duty on and removed
+ * themselves still message the new one.
+ */
+export function madeLatestOrganiserChange(ev: Doc | undefined, personKey: string): boolean {
+  return !!personKey && ev?.['organiserChangedBy'] === personKey;
+}
+
 export function messageableRecipients(events: Doc[], personKeys: string[]): string[] {
   const organisers = new Set(events.flatMap(organiserKeysOf));
   return personKeys.filter((k) => organisers.has(k));

@@ -53,6 +53,18 @@ describe('withOrganiserReminder', () => {
     const legacy = { ...event(), organiserReminderDays: undefined } as unknown as CalEventModel;
     expect(withOrganiserReminder(legacy).organiserReminderDate).toBe('');
   });
+  it('stamps the editor when the organisers change', () => {
+    expect(withOrganiserReminder({ ...stored, responsiblePersons: [person('p2')] }, stored, 'p1').organiserChangedBy).toBe('p1');
+  });
+  it('keeps the stored stamp when the organisers stay', () => {
+    const prev = { ...stored, organiserChangedBy: 'p9' };
+    expect(withOrganiserReminder({ ...prev, name: 'Neu' }, prev, 'p1').organiserChangedBy).toBe('p9');
+    expect(withOrganiserReminder({ ...prev, responsiblePersons: [person('p1')] }, prev, 'p1').organiserChangedBy).toBe('p9');
+  });
+  it('does not stamp a new event or without an editor', () => {
+    expect(withOrganiserReminder(event({ responsiblePersons: [person('p2')] }), undefined, 'p1').organiserChangedBy).toBe('');
+    expect(withOrganiserReminder({ ...stored, responsiblePersons: [person('p2')] }, stored).organiserChangedBy).toBe('');
+  });
 });
 
 describe('newOrganiserKeys', () => {
@@ -110,5 +122,20 @@ describe('getSeriesUpdateFields — organiser fields', () => {
   it('leaves the organiser alone unless asked to copy it', () => {
     expect('responsiblePersons' in getSeriesUpdateFields(edited, '20261227', false, false)).toBe(false);
     expect(getSeriesUpdateFields(edited, '20261227', false, true)['responsiblePersons']).toEqual([person('p1')]);
+  });
+});
+
+describe('getSeriesUpdateFields organiserChangedBy', () => {
+  const edited = event({ responsiblePersons: [person('p2')], organiserChangedBy: 'p1' });
+  it('copies the stamp to a sibling whose organisers change', () => {
+    const sibling = event({ okey: 'e2', responsiblePersons: [person('p1')] });
+    expect(getSeriesUpdateFields(edited, '20261227', false, true, sibling)['organiserChangedBy']).toBe('p1');
+  });
+  it('leaves a sibling that already has the new organisers alone', () => {
+    const sibling = event({ okey: 'e2', responsiblePersons: [person('p2')] });
+    expect('organiserChangedBy' in getSeriesUpdateFields(edited, '20261227', false, true, sibling)).toBe(false);
+  });
+  it('does not stamp when this edit kept the organisers', () => {
+    expect('organiserChangedBy' in getSeriesUpdateFields(edited, '20261227', false, false)).toBe(false);
   });
 });

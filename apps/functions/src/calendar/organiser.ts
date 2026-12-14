@@ -4,7 +4,7 @@
  * - Callable `notifyCaleventOrganiser`: after a save that made somebody organiser, the editor may send them a
  *   message. The client can neither email (server secrets) nor push to another person's devices, so this
  *   sends it — over the recipient's own `newsDelivery` channels (`notifyPersons`). Only someone who may change
- *   the events may send, and only to organisers of those events: no general mail relay.
+ *   the events (or made their latest organiser change) may send, and only to their organisers: no general mail relay.
  * - `runCaleventOrganiserReminders` (MORNING_JOBS): the reminder on `organiserReminderDate`, once
  *   (`organiserReminderSentAt`).
  *
@@ -22,7 +22,7 @@ import { brandOf, eventUrl, notifyPersons, tenantLinks } from './deliver';
 import { isCalendarGroupAdmin, isCourseTrainer } from './invite-guest';
 import { eventWhen, organiserEmail } from './mail';
 import { caleventDeepLink } from './recipients';
-import { isReminderDue, messageableRecipients, messageWithSender, organiserKeysOf, reminderText, validateOrganiserMessageInput } from './organiser.logic';
+import { isReminderDue, madeLatestOrganiserChange, messageableRecipients, messageWithSender, organiserKeysOf, reminderText, validateOrganiserMessageInput } from './organiser.logic';
 
 const CF_NAME = 'notifyCaleventOrganiser';
 const RATE_LIMIT_MAX = 100;
@@ -53,9 +53,9 @@ export const notifyCaleventOrganiser = onCall(
     for (const snap of snaps) {
       const ev = snap.data();
       if (!ev || !((ev['tenants'] ?? []) as string[]).includes(tenantId)) return { ok: false, reason: 'not-allowed' };
-      // the same rule as the client's canChange; an organiser who handed the duty on and removed themselves
-      // no longer passes the responsible branch — a known gap, the app then shows the error toast
-      const allowed = mayChangeCalevent({
+      // the same rule as the client's canChange, plus whoever made the latest organiser change: an organiser
+      // who handed the duty on and removed themselves no longer passes the responsible branch
+      const allowed = madeLatestOrganiserChange(ev, personKey) || mayChangeCalevent({
         isEventAdmin: hasRole('eventAdmin', roleHolder),
         isPrivileged: hasRole('privileged', roleHolder),
         isPageGroupAdmin: false,
