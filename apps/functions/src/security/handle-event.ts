@@ -137,7 +137,7 @@ async function endActiveSessions(uid: string, now: Date, steps: Steps): Promise<
   steps['sessionsEnded'] = String(snap.size);
 }
 
-/** Window start of a legal hold: 7 days before the earliest linked activity, else before the event's creation. */
+/** Window start of a legal hold: 7 days before the earlier of the event's creation and its earliest linked activity. */
 async function holdFrom(event: Pick<SecurityEventModel, 'activityKeys' | 'createdAt'>): Promise<string> {
   const keys = (Array.isArray(event.activityKeys) ? event.activityKeys : []).filter((k) => typeof k === 'string' && DOC_ID.test(k));
   const col = getFirestore().collection(SecurityActivityCollection);
@@ -145,7 +145,9 @@ async function holdFrom(event: Pick<SecurityEventModel, 'activityKeys' | 'create
     .map((s) => (s.exists ? String(s.get('at') ?? '') : ''))
     .filter((at) => !Number.isNaN(Date.parse(at)));
   const created = zurichStoreDateTimeToIso(String(event.createdAt ?? ''));
-  const starts = ats.length ? ats : created ? [created] : [];
+  // createdAt always counts: activityKeys is capped (newest kept), so the earliest kept key can move
+  // later while a hold is set — the window must not shrink, or releaseHold strands older holds.
+  const starts = [...ats, ...(created ? [created] : [])];
   const earliest = starts.length ? Math.min(...starts.map((s) => Date.parse(s))) : Date.now();
   return new Date(earliest - HOLD_LOOKBACK_MS).toISOString();
 }
