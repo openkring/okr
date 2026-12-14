@@ -206,7 +206,7 @@ function resolveParsed(p: ParsedLocation, catalog: LocationAvatarCatalog): Hit |
     return hit ?? exists(`${LAENDER_DIR}${SWITZERLAND}.svg`, 1);
   }
 
-  if (!foreign && p.bundesland && (!p.country || p.country === GERMANY)) {
+  if (p.bundesland && (!p.country || p.country === GERMANY)) {
     return exists(`${BUNDESLAENDER_DIR}${p.bundesland}.svg`, 2) ?? exists(`${LAENDER_DIR}${GERMANY}.svg`, 1);
   }
   return p.country ? exists(`${LAENDER_DIR}${p.country}.svg`, 1) : undefined;
