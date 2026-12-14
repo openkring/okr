@@ -15,6 +15,9 @@ vi.mock('./geo', () => ({
   geoLookup: (ip: string) => geoMock.lookup(ip),
 }));
 
+const authMock = vi.hoisted(() => ({ getUser: vi.fn() }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => authMock }));
+
 const pushMock = vi.hoisted(() => ({ notify: vi.fn() }));
 vi.mock('./operator-push', () => ({ notifyOperators: (e: SecurityEventModel) => pushMock.notify(e) }));
 
@@ -33,6 +36,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-14T10:15:00.000Z')); // 11:15 in Zurich
   geoMock.lookup.mockReset().mockResolvedValue(CH);
   pushMock.notify.mockReset().mockResolvedValue(true);
+  authMock.getUser.mockReset().mockResolvedValue({ tokensValidAfterTime: 'Tue, 01 Dec 2026 00:00:00 GMT' });
   db.seed(`${AppConfigCollection}/scs`, { tenantId: 'scs' });
   db.seed(`${UserCollection}/u1`, { tenants: ['scs'], roles: { registered: true }, personKey: 'p1', loginEmail: 'anna@example.ch' });
 });
@@ -41,9 +45,11 @@ afterEach(() => { vi.useRealTimers(); });
 const request = (over: Partial<RegisterSessionRequest> = {}): RegisterSessionRequest => ({
   phase: 'start', tenantId: 'scs', browser: 'chrome', os: 'macos', platform: 'web', appVersion: '1.228.0', ...over,
 });
+/** auth_time of the test tokens: 2026-12-14 10:00 UTC, in seconds */
+const SIGNED_IN_AT = Date.parse('2026-12-14T10:00:00.000Z') / 1000;
 const call = (data: RegisterSessionRequest, uid?: string): RegisterSessionCall => ({
   data,
-  auth: uid ? { uid, token: { email: 'anna@example.ch' } } : undefined,
+  auth: uid ? { uid, token: { email: 'anna@example.ch', auth_time: SIGNED_IN_AT } } : undefined,
   rawRequest: { headers: { 'user-agent': 'Mozilla/5.0 test' }, ip: '10.0.0.1' },
 });
 
@@ -161,6 +167,36 @@ describe('handleRegisterSession', () => {
     expect(session(sessionKey)).toMatchObject({ userKey: 'u1', userEmail: 'anna@example.ch', index: 'anna@example.ch chrome macos' });
     expect(activities()).toHaveLength(2);
     expect(db.ids(KnownNetworksCollection)).toEqual(['u1']);
+  });
+
+  it('a heartbeat after forceLogout does not reactivate the session', async () => {
+    db.seed(`${SessionCollection}/ended`, {
+      tenants: ['scs'], userKey: 'u1', isActive: false, endedBy: 'forceLogout', endedAt: '20261214111000', lastSeenAt: '20261214110500', country: 'CH', asn: 3303,
+    });
+    const { sessionKey } = await handleRegisterSession(call(request({ phase: 'heartbeat', sessionKey: 'ended' }), 'u1'));
+    expect(sessionKey).not.toBe('ended');
+    expect(session('ended')).toMatchObject({ isActive: false, endedBy: 'forceLogout', lastSeenAt: '20261214110500' });
+    expect(session(sessionKey)).toMatchObject({ userKey: 'u1', isActive: true, endedBy: '' });
+  });
+
+  it('refuses a token signed in before the revocation', async () => {
+    authMock.getUser.mockResolvedValue({ tokensValidAfterTime: new Date('2026-12-14T10:05:00.000Z').toUTCString() });
+    await expect(handleRegisterSession(call(request({ phase: 'heartbeat', sessionKey: 'x' }), 'u1'))).rejects.toMatchObject({ code: 'unauthenticated' });
+    expect(authMock.getUser).toHaveBeenCalledWith('u1');
+    expect(db.ids(SessionCollection)).toEqual([]);
+  });
+
+  it('accepts a token signed in after the revocation, and fails open when Auth is unavailable', async () => {
+    authMock.getUser.mockResolvedValue({ tokensValidAfterTime: new Date('2026-12-14T09:55:00.000Z').toUTCString() });
+    await expect(handleRegisterSession(call(request(), 'u1'))).resolves.toMatchObject({ sessionKey: expect.any(String) });
+    authMock.getUser.mockRejectedValue(Object.assign(new Error('down'), { code: 'auth/internal-error' }));
+    await expect(handleRegisterSession(call(request(), 'u1'))).resolves.toMatchObject({ sessionKey: expect.any(String) });
+    expect(db.ids(SessionCollection)).toHaveLength(2);
+  });
+
+  it('does not check revocation for an anonymous caller', async () => {
+    await handleRegisterSession(call(request()));
+    expect(authMock.getUser).not.toHaveBeenCalled();
   });
 
   it('refuses a tenant the signed-in user does not belong to', async () => {

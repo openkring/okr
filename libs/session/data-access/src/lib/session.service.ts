@@ -69,7 +69,7 @@ export class SessionService {
         session.index = getSessionIndex(session);
         // the server records the session with the country and network of the caller (spec 1.228);
         // if the callable is unavailable, today's direct write keeps sessions from disappearing
-        // (the rules refuse a client-set country/asn, so the fallback payload leaves them out)
+        // (the rules refuse a client-set country/asn/endedBy, so the fallback payload leaves them out)
         const key = await this.register('start', session) ?? await this.firestoreService.createModel<SessionModel>(
           SessionCollection, this.withoutServerFields(session), undefined, undefined, undefined, true);
         // With a valid token a rejection is a real failure (already reported to Sentry by
@@ -206,6 +206,7 @@ export class SessionService {
     const clientFields: Partial<SessionModel> = { ...session };
     delete clientFields.country;
     delete clientFields.asn;
+    delete clientFields.endedBy; // set by the operator's force logout only (spec 1.228)
     return clientFields as SessionModel;
   }
 

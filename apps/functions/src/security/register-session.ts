@@ -5,6 +5,10 @@
 //
 // Identity comes from `request.auth` only, never from the request body. Everything after the
 // session write fails open: a geo, rule or event failure is logged and the session key returned.
+//
+// After an operator's force logout (handle-event.ts) a token signed in before the revocation is
+// refused, and a heartbeat on a session marked `endedBy` starts a fresh session instead of reviving it.
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
@@ -55,7 +59,7 @@ export interface RegisterSessionResponse {
 /** The parts of a CallableRequest the handler reads (lets the tests call it without the SDK). */
 export interface RegisterSessionCall {
   data: unknown;
-  auth?: { uid: string; token?: { email?: string } };
+  auth?: { uid: string; token?: { email?: string; auth_time?: number } };
   rawRequest: { headers: Record<string, string | string[] | undefined>; ip?: string };
 }
 
@@ -144,6 +148,7 @@ async function openTripStartedAt(tenantId: string, personKey: string): Promise<s
 
 interface SessionDoc {
   userKey?: string;
+  endedBy?: string;
   country?: string;
   asn?: number;
   isActive?: boolean;
@@ -195,6 +200,26 @@ function ownsSession(doc: SessionDoc, caller: Caller | undefined, tenantId: stri
   return owner === '' && (doc.tenants ?? []).includes(tenantId);
 }
 
+/**
+ * A token signed in before the account's tokens were revoked (forceLogout, spec 1.228 §6.2) stays
+ * valid for up to an hour; refuse it so the revoked session cannot carry on. Fails open: when
+ * the Auth lookup fails, the call continues and the failure is logged.
+ */
+async function refuseRevokedToken(uid: string, authTime: number | undefined): Promise<void> {
+  if (typeof authTime !== 'number' || !Number.isFinite(authTime)) return;
+  let validAfter = NaN;
+  try {
+    const record = await getAuth().getUser(uid);
+    validAfter = Date.parse(record.tokensValidAfterTime ?? '');
+  } catch (err) {
+    logger.warn(`${CF_NAME}: revocation check skipped`, { uid, errorCode: String((err as { code?: unknown })?.code ?? 'unknown') });
+    return;
+  }
+  if (!Number.isNaN(validAfter) && authTime * 1000 < validAfter) {
+    throw new HttpsError('unauthenticated', 'the sign-in was revoked');
+  }
+}
+
 async function lookup(ip: string): Promise<Geo> {
   try {
     return await geoLookup(ip);
@@ -212,6 +237,7 @@ const header = (headers: RegisterSessionCall['rawRequest']['headers'], name: str
 export async function handleRegisterSession(request: RegisterSessionCall): Promise<RegisterSessionResponse> {
   const req = parseRequest(request.data);
   const caller: Caller | undefined = request.auth?.uid ? { uid: request.auth.uid, email: request.auth.token?.email ?? '' } : undefined;
+  if (caller) await refuseRevokedToken(caller.uid, request.auth?.token?.auth_time);
   const user = await checkTenant(caller, req.tenantId);
 
   const now = new Date();
@@ -229,7 +255,8 @@ export async function handleRegisterSession(request: RegisterSessionCall): Promi
   if (req.phase === 'heartbeat' && req.sessionKey) {
     const snap = await sessions.doc(req.sessionKey).get();
     const doc = snap.data() as SessionDoc | undefined;
-    if (snap.exists && doc && ownsSession(doc, caller, req.tenantId)) {
+    // a force-ended session is never revived: the heartbeat starts a fresh one instead
+    if (snap.exists && doc && !doc.endedBy && ownsSession(doc, caller, req.tenantId)) {
       sessionKey = snap.id;
       previous = doc;
       const patch: Record<string, unknown> = { lastSeenAt: nowSdt, isActive: true, endedAt: '' };
@@ -371,7 +398,7 @@ export const registerSession = onCall({ region: REGION, enforceAppCheck: true, c
   checkAppCheckToken(request, CF_NAME);
   return handleRegisterSession({
     data: request.data,
-    auth: request.auth ? { uid: request.auth.uid, token: { email: request.auth.token?.email } } : undefined,
+    auth: request.auth ? { uid: request.auth.uid, token: { email: request.auth.token?.email, auth_time: request.auth.token?.auth_time } } : undefined,
     rawRequest: { headers: request.rawRequest.headers, ip: request.rawRequest.ip },
   });
 });

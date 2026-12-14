@@ -86,6 +86,7 @@ describe('SessionService.startSession', () => {
     const payload = createModelMock.mock.calls[0][1] as Record<string, unknown>;
     expect('country' in payload).toBe(false);
     expect('asn' in payload).toBe(false);
+    expect('endedBy' in payload).toBe(false);
   });
 
   // Writing without an App Check token is what produced the PERMISSION_DENIED noise (SCS-8M):

@@ -35,7 +35,7 @@ beforeEach(() => {
     handledBy: '', handledAt: '', note: '', historyCount: 0, historyHash: '',
   });
 });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const call = (action: HandleSecurityEventAction | string, extra: Record<string, unknown> = {}, uid: string | null = OPERATOR): HandleSecurityEventCall => ({
   data: { eventKey: EVENT, action, ...extra },
@@ -83,11 +83,58 @@ describe('handleSecurityEvent', () => {
     db.seed(`${SessionCollection}/s3`, { userKey: 'u2', isActive: true, startedAt: '20261214110000', endedAt: '', durationSeconds: 0 });
     expect(await processSecurityEvent(call('forceLogout'))).toEqual({ ok: true });
     expect(authMock.revokeRefreshTokens).toHaveBeenCalledWith('u1');
-    expect(db.dump(`${SessionCollection}/s1`)).toMatchObject({ isActive: false, endedAt: '20261214111500', durationSeconds: 900 });
+    expect(db.dump(`${SessionCollection}/s1`)).toMatchObject({ isActive: false, endedAt: '20261214111500', endedBy: 'forceLogout', durationSeconds: 900 });
     expect(db.dump(`${SessionCollection}/s2`)).toMatchObject({ endedAt: '20261213120000', durationSeconds: 3600 });
     expect(db.dump(`${SessionCollection}/s3`)).toMatchObject({ isActive: true });
     expect(event()).toMatchObject({ status: 'actioned', handledBy: OPERATOR, handledAt: '2026-12-14T10:15:00.000Z' });
-    expect(history()).toEqual([expect.objectContaining({ by: OPERATOR, kind: 'action', details: expect.objectContaining({ action: 'forceLogout', from: 'open', to: 'actioned' }) })]);
+    expect(history()).toEqual([expect.objectContaining({ by: OPERATOR, kind: 'action', details: expect.objectContaining({ action: 'forceLogout', outcome: 'ok', from: 'open', to: 'actioned', tokensRevoked: 'true', sessionsEnded: '1', batchesCommitted: '1/1' }) })]);
+  });
+
+  it('refuses forceLogout on an event without uid', async () => {
+    db.tamper(eventPath, { uid: '' });
+    await expect(processSecurityEvent(call('forceLogout'))).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(authMock.revokeRefreshTokens).not.toHaveBeenCalled();
+    expect(history()).toEqual([]);
+  });
+
+  it('refuses forceLogout on own account', async () => {
+    db.tamper(eventPath, { uid: OPERATOR });
+    await expect(processSecurityEvent(call('forceLogout'))).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(authMock.revokeRefreshTokens).not.toHaveBeenCalled();
+    expect(event()['status']).toBe('open');
+    expect(history()).toEqual([]);
+  });
+
+  it('records a partly applied forceLogout in one entry and fails with internal', async () => {
+    db.seed(`${SessionCollection}/s1`, { userKey: 'u1', isActive: true, startedAt: '20261214110000', endedAt: '', durationSeconds: 0 });
+    const batch = db.batch();
+    vi.spyOn(batch, 'commit').mockRejectedValue(Object.assign(new Error('secret detail'), { code: 'unavailable' }));
+    vi.spyOn(db, 'batch').mockReturnValue(batch);
+    await expect(processSecurityEvent(call('forceLogout'))).rejects.toMatchObject({ code: 'internal' });
+    expect(authMock.revokeRefreshTokens).toHaveBeenCalledWith('u1');
+    const h = history();
+    expect(h).toHaveLength(1);
+    expect(h[0]).toMatchObject({ by: OPERATOR, kind: 'action', details: expect.objectContaining({ outcome: 'partial', tokensRevoked: 'true', batchesCommitted: '0/1', errorCode: 'unavailable' }) });
+    expect(JSON.stringify(h[0])).not.toContain('secret detail');
+    expect(event()).toMatchObject({ status: 'actioned', historyCount: 1 }); // the tokens are revoked: the account was acted on
+  });
+
+  it('records a failed disableAccount and leaves the status', async () => {
+    authMock.updateUser.mockRejectedValue(Object.assign(new Error('nope'), { code: 'auth/user-not-found' }));
+    await expect(processSecurityEvent(call('disableAccount'))).rejects.toMatchObject({ code: 'internal' });
+    expect(history()).toEqual([expect.objectContaining({ details: expect.objectContaining({ outcome: 'failed', accountDisabled: 'false', errorCode: 'auth/user-not-found' }) })]);
+    expect(event()['status']).toBe('open');
+  });
+
+  it('a failed releaseHold keeps the event held', async () => {
+    activity('a1', '2026-12-14T10:10:00.000Z', 'u1', '203.0.113.5');
+    await processSecurityEvent(call('legalHold'));
+    const batch = db.batch();
+    vi.spyOn(batch, 'commit').mockRejectedValue(Object.assign(new Error('x'), { code: 'aborted' }));
+    vi.spyOn(db, 'batch').mockReturnValue(batch);
+    await expect(processSecurityEvent(call('releaseHold'))).rejects.toMatchObject({ code: 'internal' });
+    expect(event()['legalHold']).toBe(true);
+    expect(history().map((e) => e.details['outcome'])).toEqual(['ok', 'failed']);
   });
 
   it('refuses disableAccount on own account', async () => {

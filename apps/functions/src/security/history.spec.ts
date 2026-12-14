@@ -39,6 +39,24 @@ describe('appendHistory', () => {
     expect(second.prevHash).toBe(first.hash);
   });
 
+  it('writes an event patch in the same transaction as the entry', async () => {
+    await appendHistory('e1', note('a'), { legalHold: true });
+    expect(db.dump(EVENT)).toMatchObject({ legalHold: true, historyCount: 1 });
+    expect(db.commits).toBe(1);
+  });
+
+  it('records the status read inside the transaction when the patch is a function', async () => {
+    db.tamper(EVENT, { status: 'acknowledged' }); // changed after the caller read the event
+    await appendHistory('e1', { by: 'op', kind: 'statusChanged', text: 't', details: { action: 'x' } }, (ev) => ({
+      patch: { status: 'actioned' },
+      entry: { details: { from: String(ev['status']), to: 'actioned' } },
+    }));
+    expect(db.dump(EVENT)).toMatchObject({ status: 'actioned' });
+    const e = db.dump(`${EVENT}/history/000001`) as unknown as SecurityEventHistoryEntry;
+    expect(e.details).toEqual({ action: 'x', from: 'acknowledged', to: 'actioned' });
+    expect(await verifyHistory('e1')).toEqual({ ok: true });
+  });
+
   it('fails for an unknown event', async () => {
     await expect(appendHistory('nope', note('x'))).rejects.toThrow();
   });

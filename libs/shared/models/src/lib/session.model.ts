@@ -16,6 +16,7 @@ export class SessionModel implements OkrModel {
   public lastSeenAt = '';       // StoreDateTime, updated by heartbeat every 5 min
   public durationSeconds = 0;   // set on session end
   public isActive = true;
+  public endedBy = '';          // 'forceLogout' when the operator ended it (spec 1.228); server-only, a heartbeat never revives it
 
   public userKey = '';          // UserModel.okey, empty for anonymous sessions
   public userEmail = '';        // Firebase Auth email, empty for anonymous sessions

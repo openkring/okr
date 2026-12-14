@@ -129,6 +129,11 @@ const C = [
   ['S2c', 'client heartbeat update without country/asn works (control)', 'allow', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), lastSeenAt: '20261215' })],
   ['S2m', 'merge-style heartbeat (updateMask, lastSeenAt only) is allowed', 'allow', () => req('uMember', 'PATCH', 'sessions/s1', { fields: fields({ lastSeenAt: '20261216' }) }, '?updateMask.fieldPaths=lastSeenAt')],
   ['S2u', 'merge update re-sending the stored country empty and asn 0 unchanged is allowed', 'allow', async () => { await set('owner', 'sessions/s1', session({ country: '', asn: 0 })); return req('uMember', 'PATCH', 'sessions/s1', { fields: fields({ lastSeenAt: '20261216', country: '', asn: 0 }) }, '?updateMask.fieldPaths=lastSeenAt&updateMask.fieldPaths=country&updateMask.fieldPaths=asn'); }],
+  ['S3', 'create with endedBy forceLogout is denied', 'deny', () => create('uMember', 'sessions/n1', session({ endedBy: 'forceLogout' }))],
+  ['S3c', 'create with endedBy empty is allowed (control)', 'allow', () => create('uMember', 'sessions/n1', session({ endedBy: '' }))],
+  ['S4', 'client cannot set endedBy on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), endedBy: 'forceLogout' })],
+  ['S5', 'client cannot revive a force-ended session', 'deny', async () => { await set('owner', 'sessions/s1', session({ isActive: false, endedBy: 'forceLogout' })); return req('uMember', 'PATCH', 'sessions/s1', { fields: fields({ isActive: true }) }, '?updateMask.fieldPaths=isActive'); }],
+  ['S5c', 'client can update an ended session without endedBy (control)', 'allow', async () => { await set('owner', 'sessions/s1', session({ isActive: false })); return req('uMember', 'PATCH', 'sessions/s1', { fields: fields({ isActive: true }) }, '?updateMask.fieldPaths=isActive'); }],
   ['S2', 'client cannot set country on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), country: 'CH' })],
   ['S2b', 'client cannot set asn on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), asn: 3303 })],
 ];

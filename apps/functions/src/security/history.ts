@@ -26,17 +26,32 @@ export function chainedEntry(entry: HistoryInput, prevHash: string): SecurityEve
   return { ...unhashed, hash: hashOf(unhashed) };
 }
 
-export async function appendHistory(eventKey: string, entry: HistoryInput): Promise<void> {
+/**
+ * Changes to the event doc that must land together with the history entry. A function sees the
+ * event as read inside the transaction (e.g. the status before a change) and may add to the entry.
+ */
+export type EventPatch =
+  | Record<string, unknown>
+  | ((event: Record<string, unknown>) => { patch: Record<string, unknown>; entry?: Partial<HistoryInput> });
+
+/**
+ * Appends one entry to the chain. With `eventPatch` the patch is written to the event doc in the
+ * same transaction, so an action's effect on the event and its history entry are atomic.
+ */
+export async function appendHistory(eventKey: string, entry: HistoryInput, eventPatch?: EventPatch): Promise<void> {
   const db = getFirestore();
   const eventRef = db.collection(SecurityEventCollection).doc(eventKey);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(eventRef);
     if (!snap.exists) throw new Error(`appendHistory: security event ${eventKey} not found`);
+    const resolved = typeof eventPatch === 'function' ? eventPatch(snap.data() ?? {}) : { patch: eventPatch ?? {} };
+    const extra = resolved.entry ?? {};
+    const input: HistoryInput = { ...entry, ...extra, details: { ...entry.details, ...(extra.details ?? {}) } };
     const n = (Number(snap.get('historyCount')) || 0) + 1;
     const prevHash = String(snap.get('historyHash') ?? '');
-    const full = chainedEntry(entry, prevHash);
+    const full = chainedEntry(input, prevHash);
     tx.set(eventRef.collection(SecurityEventHistoryCollection).doc(historyId(n)), { ...full });
-    tx.update(eventRef, { historyCount: n, historyHash: full.hash });
+    tx.update(eventRef, { ...resolved.patch, historyCount: n, historyHash: full.hash });
   });
 }
 
