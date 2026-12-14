@@ -20,15 +20,17 @@
  */
 
 /**
- * Canton names. They MUST equal the names `CANTON_NAMES` in libs/content/diary/util/src/lib/diary-shared-place.util.ts
- * lists (the diary links its places by them); build.test.mjs reads that file and compares. German name per canton.
- * The other spellings in the app's list («Genève», «Geneva») become aliases through GeoNames' admin1 name.
+ * Canton names, copied from `CANTON_NAMES` in libs/content/diary/util/src/lib/diary-shared-place.util.ts (the diary
+ * links its places by them; build.test.mjs reads that file and compares). The FIRST entry is the local official name
+ * (spec §6.2) and becomes the region's `name`; the other variants become its aliases.
  */
 export const CANTON_NAMES = {
-  AG: 'Aargau', AI: 'Appenzell Innerrhoden', AR: 'Appenzell Ausserrhoden', BE: 'Bern', BL: 'Basel-Landschaft',
-  BS: 'Basel-Stadt', FR: 'Freiburg', GE: 'Genf', GL: 'Glarus', GR: 'Graubünden', JU: 'Jura', LU: 'Luzern',
-  NE: 'Neuenburg', NW: 'Nidwalden', OW: 'Obwalden', SG: 'St. Gallen', SH: 'Schaffhausen', SO: 'Solothurn',
-  SZ: 'Schwyz', TG: 'Thurgau', TI: 'Tessin', UR: 'Uri', VD: 'Waadt', VS: 'Wallis', ZG: 'Zug', ZH: 'Zürich',
+  AG: ['Aargau'], AI: ['Appenzell Innerrhoden'], AR: ['Appenzell Ausserrhoden'], BE: ['Bern', 'Berne'],
+  BL: ['Basel-Landschaft'], BS: ['Basel-Stadt'], FR: ['Freiburg', 'Fribourg'], GE: ['Genève', 'Genf', 'Geneva'],
+  GL: ['Glarus'], GR: ['Graubünden', 'Grisons', 'Grigioni'], JU: ['Jura'], LU: ['Luzern', 'Lucerne'],
+  NE: ['Neuchâtel', 'Neuenburg'], NW: ['Nidwalden'], OW: ['Obwalden'], SG: ['St. Gallen', 'Sankt Gallen'],
+  SH: ['Schaffhausen'], SO: ['Solothurn'], SZ: ['Schwyz'], TG: ['Thurgau'], TI: ['Ticino', 'Tessin'],
+  UR: ['Uri'], VD: ['Vaud', 'Waadt'], VS: ['Valais', 'Wallis'], ZG: ['Zug'], ZH: ['Zürich', 'Zurich'],
 };
 
 /**
@@ -44,19 +46,24 @@ export const DESTATIS_TO_ADMIN1 = {
   '16': { admin1: '15', iso: 'TH' },
 };
 
-/** The 11 Liechtenstein municipalities (Amt für Statistik; spec §5): number (ISO 3166-2:LI), name, point. */
+/**
+ * The 11 Liechtenstein municipalities: number (BFS code, Wikidata P771), name, point. Verified 2026-12-14 against
+ * Wikidata (read-only): https://query.wikidata.org/sparql with
+ * `SELECT ?c ?l ?n ?co WHERE { ?c wdt:P771 ?n . ?c wdt:P17 wd:Q347 . OPTIONAL{?c wdt:P625 ?co} ?c rdfs:label ?l FILTER(lang(?l)="de") }`
+ * (entities Q1844 Vaduz, Q49654 Triesen, ... ; P625 coordinates).
+ */
 export const LI_MUNICIPALITIES = [
-  { nr: 1, name: 'Balzers', lat: 47.0658, lng: 9.5037 },
-  { nr: 2, name: 'Eschen', lat: 47.2100, lng: 9.5222 },
-  { nr: 3, name: 'Gamprin', lat: 47.2063, lng: 9.5041 },
-  { nr: 4, name: 'Mauren', lat: 47.2190, lng: 9.5410 },
-  { nr: 5, name: 'Planken', lat: 47.1814, lng: 9.5440 },
-  { nr: 6, name: 'Ruggell', lat: 47.2395, lng: 9.5253 },
-  { nr: 7, name: 'Schaan', lat: 47.1650, lng: 9.5086 },
-  { nr: 8, name: 'Schellenberg', lat: 47.2306, lng: 9.5461 },
-  { nr: 9, name: 'Triesen', lat: 47.1090, lng: 9.5280 },
-  { nr: 10, name: 'Triesenberg', lat: 47.1175, lng: 9.5372 },
-  { nr: 11, name: 'Vaduz', lat: 47.1410, lng: 9.5215 },
+  { nr: 7001, name: 'Vaduz', lat: 47.140556, lng: 9.522222 },
+  { nr: 7002, name: 'Triesen', lat: 47.1, lng: 9.516667 },
+  { nr: 7003, name: 'Balzers', lat: 47.066667, lng: 9.5 },
+  { nr: 7004, name: 'Triesenberg', lat: 47.116667, lng: 9.533333 },
+  { nr: 7005, name: 'Schaan', lat: 47.166667, lng: 9.516667 },
+  { nr: 7006, name: 'Planken', lat: 47.183333, lng: 9.533333 },
+  { nr: 7007, name: 'Eschen', lat: 47.2, lng: 9.516667 },
+  { nr: 7008, name: 'Mauren', lat: 47.219722, lng: 9.542778 },
+  { nr: 7009, name: 'Gamprin', lat: 47.21986, lng: 9.50995 },
+  { nr: 7010, name: 'Ruggell', lat: 47.24502, lng: 9.53323 },
+  { nr: 7011, name: 'Schellenberg', lat: 47.22833, lng: 9.53951 },
 ];
 
 const CONTINENTS = {
@@ -351,11 +358,11 @@ export function buildRegions(sources) {
   const out = [];
   const make = (okey, cc, name, englishName, extra) => {
     const holds = cities.filter((r) => r.parentKey === okey || (r.parentKey.startsWith('ds-') && districtRegion(ctx).get(r.parentKey) === okey));
-    out.push(row(okey, 'region', `cc-${lc(cc)}`, name, { ...mean(holds), aliases: uniq([englishName], [name]), ...extra }));
+    out.push(row(okey, 'region', `cc-${lc(cc)}`, name, { ...mean(holds), aliases: uniq([].concat(englishName ?? []), [name]), ...extra }));
   };
-  for (const [code, name] of Object.entries(CANTON_NAMES)) {
+  for (const [code, [name, ...variants]] of Object.entries(CANTON_NAMES)) {
     const a1 = ctx.admin1.get(`CH.${code}`);
-    make(`rg-ch-${lc(code)}`, 'CH', name, a1?.name, { properties: props(prop('iso3166_2', `CH-${code}`), prop('geonameid', a1?.geonameid)) });
+    make(`rg-ch-${lc(code)}`, 'CH', name, [...variants, a1?.name], { properties: props(prop('iso3166_2', `CH-${code}`), prop('geonameid', a1?.geonameid)) });
   }
   for (const [land, v] of Object.entries(DESTATIS_TO_ADMIN1)) {
     const a1 = ctx.admin1.get(`DE.${v.admin1}`);

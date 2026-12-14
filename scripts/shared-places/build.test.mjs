@@ -144,13 +144,18 @@ test('CANTON_NAMES: equals the one libs/content/diary/util uses to link places',
   const block = ts.slice(ts.indexOf('const CANTON_NAMES'), ts.indexOf('};', ts.indexOf('const CANTON_NAMES')));
   const app = {};
   for (const m of block.matchAll(/([A-Z]{2}):\s*\[([^\]]*)\]/g)) app[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]);
-  assert.deepEqual(Object.keys(CANTON_NAMES).sort(), Object.keys(app).sort());
-  for (const [code, name] of Object.entries(CANTON_NAMES)) assert.ok(app[code].includes(name), `${code}: ${name} must be in ${app[code]}`);
-  assert.equal(CANTON_NAMES.GE, 'Genf');
-  assert.equal(CANTON_NAMES.VS, 'Wallis');
-  assert.equal(CANTON_NAMES.FR, 'Freiburg');
-  assert.equal(CANTON_NAMES.GR, 'Graubünden');
-  assert.equal(CANTON_NAMES.BE, 'Bern');
+  assert.deepEqual(CANTON_NAMES, app);
+  assert.equal(CANTON_NAMES.GE[0], 'Genève');
+  assert.equal(CANTON_NAMES.VS[0], 'Valais');
+  assert.equal(CANTON_NAMES.FR[0], 'Freiburg');
+  assert.equal(CANTON_NAMES.GR[0], 'Graubünden');
+  assert.equal(CANTON_NAMES.TI[0], 'Ticino');
+  const m = byKey(rowsOf());
+  for (const [code, names] of Object.entries(CANTON_NAMES)) {
+    const r = m.get(`rg-ch-${code.toLowerCase()}`);
+    assert.equal(r.name, names[0]);
+    for (const v of names.slice(1)) assert.ok(r.aliases.includes(v), `${code} alias ${v}`);
+  }
 });
 test('DESTATIS_TO_ADMIN1: 16 Länder, Bayern 09 -> DE.02', () => {
   assert.equal(Object.keys(DESTATIS_TO_ADMIN1).length, 16);
@@ -168,6 +173,7 @@ test('Glarus has no district: its municipalities hang from rg-ch-gl', () => {
   assert.equal(m.get('ds-ch-107').name, 'Bezirk Meilen');
   assert.equal(m.get('rg-ch-zh').parentKey, 'cc-ch');
   assert.equal(m.get('rg-ch-zh').name, 'Zürich');
+  assert.ok(m.get('rg-ch-zh').aliases.includes('Zurich'));
   assert.equal(m.get('cc-ch').parentKey, 'ct-eu');
 });
 test('all 26 cantons exist, even without a municipality', () => {
@@ -223,6 +229,7 @@ test('Liechtenstein: 11 municipalities directly below the country', () => {
   assert.ok(li.every((r) => r.type === 'city' && r.parentKey === 'cc-li' && r.latitude > 47 && r.longitude > 9));
   assert.ok(li.find((r) => r.name === 'Vaduz'));
   assert.equal(prop(li[0], 'liNr'), li[0].okey.slice(3));
+  assert.deepEqual(li.map((r) => r.okey).sort(), Array.from({ length: 11 }, (_, i) => `li-${7001 + i}`));
 });
 test('Austria: Bezirk row, Statutarstadt hangs from the Bundesland', () => {
   const m = byKey(rowsOf());
