@@ -11,7 +11,7 @@ import {
 
 import {
   CityLocation, ReporterRows, bfsNumbersToFetch, buildEnergyPatch, collectReporterRows, currentBfsFromLookup,
-  energyLocationRefs, EnergySectionRef, hasCoordinates, isBlockedByStatus, nextBfsStatus, tariffsFromSparql, tenantsPerBfs, tenantsToSync, writeDecision,
+  acceptedRefTenants, energyLocationRefs, EnergySectionRef, hasCoordinates, isBlockedByStatus, nextBfsStatus, tariffsFromSparql, tenantsPerBfs, tenantsToSync, writeDecision,
 } from './energy.util';
 
 const IDENTIFY_URL = 'https://api3.geo.admin.ch/rest/services/api/MapServer/identify';
@@ -201,25 +201,33 @@ export async function runEnergyFiguresFetch(): Promise<void> {
       } satisfies EnergySectionRef;
     }),
   );
+  // A location is used only for the section tenants it accepts (system city or own city); others are dropped.
+  const accepted = new Map<string, string[]>();
   const locations: CityDoc[] = [];
   const refKeys = [...refs.keys()];
   for (let i = 0; i < refKeys.length; i += 100) {
-    const docs = await db.getAll(...refKeys.slice(i, i + 100).map((key) => db.collection('locations').doc(key)));
-    for (const d of docs) {
-      if (!d.exists) continue;
-      const data = d.data() as CityDoc & { isArchived?: boolean };
-      if (data.isArchived === true) continue;
-      locations.push({ ...data, okey: d.id });
+    try {
+      const docs = await db.getAll(...refKeys.slice(i, i + 100).map((key) => db.collection('locations').doc(key)));
+      for (const d of docs) {
+        if (!d.exists) continue;
+        const data = d.data() as CityDoc;
+        const tenants = acceptedRefTenants(data, refs.get(d.id) ?? []);
+        if (tenants.length === 0) continue;
+        accepted.set(d.id, tenants);
+        locations.push({ ...data, okey: d.id });
+      }
+    } catch (error) {
+      logger.error(`energyFiguresFetch: could not read location chunk at ${i}`, error);
     }
   }
 
   await fillBfsNumbers(db, locations);
 
-  const tenants = tenantsPerBfs(locations, refs);
+  const tenants = tenantsPerBfs(locations, accepted);
   const existing = await readExisting(db);
   const fetchedAt = existing.fetchedAt;
 
-  // Tenants follow the locations on every run, also when nothing is fetched and also for a municipality whose
+  // Tenants follow the sections that reference them on every run, also when nothing is fetched and also for a municipality whose
   // last location is gone (its tenants become []): spec §11. Documents are never deleted.
   let tenantsSynced = 0;
   for (const [bfsNr, list] of tenantsToSync(tenants, existing.tenants)) {

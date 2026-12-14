@@ -164,6 +164,8 @@ export function tariffsFromSparql(response: unknown): EnergyTariff[] {
 /** The part of a `city` location the job needs. */
 export interface CityLocation {
   okey: string;
+  type?: string;
+  isArchived?: boolean;
   latitude?: number;
   longitude?: number;
   tenants?: string[];
@@ -176,13 +178,35 @@ export interface EnergySectionRef {
   properties: { locationKey: string; compareKeys: string[] };
 }
 
-/** Location okey → sorted tenants of the energy sections that reference it (as main or compare location). Blank keys are skipped. */
+const LOCATION_KEY = /^[A-Za-z0-9_-]+$/;
+const RESERVED_KEY = /^__.*__$/;
+
+/** True when `key` is usable as a Firestore document id here (plain characters, not a reserved `__x__` id). */
+function isLocationKey(key: unknown): key is string {
+  return typeof key === 'string' && LOCATION_KEY.test(key) && !RESERVED_KEY.test(key);
+}
+
+/**
+ * The part of `refTenants` that may use `location`: it must be a non-archived `city`, and shared (`system`) or
+ * owned by that tenant. Stops a section of one tenant from claiming another tenant's location.
+ */
+export function acceptedRefTenants(
+  location: { type?: string; isArchived?: boolean; tenants?: string[] },
+  refTenants: string[],
+): string[] {
+  if (location.type !== 'city' || location.isArchived === true) return [];
+  const owners = location.tenants ?? [];
+  if (owners.includes('system')) return [...refTenants];
+  return refTenants.filter((t) => owners.includes(t));
+}
+
+/** Location okey → sorted tenants of the energy sections that reference it (as main or compare location). Keys that are not plain document ids are skipped. */
 export function energyLocationRefs(sections: EnergySectionRef[]): Map<string, string[]> {
   const sets = new Map<string, Set<string>>();
   for (const section of sections) {
     const keys = [section.properties?.locationKey, ...(section.properties?.compareKeys ?? [])];
     for (const key of keys) {
-      if (typeof key !== 'string' || key.trim() === '') continue;
+      if (!isLocationKey(key)) continue;
       const set = sets.get(key) ?? new Set<string>();
       (section.tenants ?? []).forEach((t) => set.add(t));
       sets.set(key, set);

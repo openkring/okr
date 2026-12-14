@@ -8,7 +8,7 @@ import type { EnergyTariff } from '@okr/shared-models';
 
 import {
   CityLocation, ENERGY_REPORTER_COLUMNS, assertEnergyReporterHeader, bfsNumbersToFetch, buildEnergyPatch, collectReporterRows, currentBfsFromLookup,
-  energyLocationRefs, hasCoordinates, isBlockedByStatus, nextBfsStatus, parseCsvLine, parseHeader, rowToMonth, tariffsFromSparql, tenantsPerBfs, tenantsToSync, writeDecision,
+  acceptedRefTenants, energyLocationRefs, hasCoordinates, isBlockedByStatus, nextBfsStatus, parseCsvLine, parseHeader, rowToMonth, tariffsFromSparql, tenantsPerBfs, tenantsToSync, writeDecision,
 } from './energy.util';
 import elcomFixture from './elcom.fixture.json';
 import lookupFixture from './bfs-lookup.fixture.json';
@@ -168,6 +168,21 @@ describe('tenants and planning', () => {
     expect(map.get(158)).toEqual(['elab', 'scs']);
     expect(map.get(155)).toEqual(['kring']);
     expect(map.size).toBe(2);
+  });
+
+  it('ignores keys that are not plain document ids', () => {
+    const section = (k: string, c: string[] = []) => ({ tenants: ['elab'], properties: { locationKey: k, compareKeys: c } });
+    const refs = energyLocationRefs([section('a/b', ['__x__', '', 'ok-1', 'ch_2', 'a b'])]);
+    expect([...refs.keys()].sort()).toEqual(['ch_2', 'ok-1']);
+  });
+
+  it('accepts a referencing tenant only for system cities and its own cities', () => {
+    const loc = (type: string, tenants: string[], isArchived = false) => ({ type, tenants, isArchived });
+    expect(acceptedRefTenants(loc('city', ['system']), ['elab'])).toEqual(['elab']);
+    expect(acceptedRefTenants(loc('city', ['bka']), ['elab'])).toEqual([]);
+    expect(acceptedRefTenants(loc('city', ['bka']), ['bka'])).toEqual(['bka']);
+    expect(acceptedRefTenants(loc('geomarker', ['system']), ['elab'])).toEqual([]);
+    expect(acceptedRefTenants(loc('city', ['system'], true), ['elab'])).toEqual([]);
   });
 
   it('collects sorted tenants per referenced location key', () => {
