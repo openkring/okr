@@ -3217,14 +3217,16 @@ const schieber: FeatureBlock = {
  * `localStorage`. Live play (modes 2 and 3) syncs through `kringdog-tables` (with its `hands` and
  * `actions` sub-collections); `provideKringDogInvites()` shows the invitations.
  *
- * `defaultAvailability: 'disabled'`: a tenant switches it on in the feature picker.
+ * `defaultAvailability: 'ga'`, like every other game: offered in the feature picker, where a tenant
+ * switches it on. Not `'disabled'` — that is the kill switch and withholds the block from every
+ * tenant («nicht verfügbar»).
  */
 const kringdog: FeatureBlock = {
   id: 'kringdog',
   bundle: 'games',
   label: '@tenant/util.feature.kringdog.label',
   icon: 'game-jasstafel',
-  defaultAvailability: 'disabled',
+  defaultAvailability: 'ga',
   dependsOn: ['games'],
   collections: ['kringdog-tables'],
   menu: [gamesMenuParent([
