@@ -18,7 +18,8 @@ export const SYSTEM_TENANT = 'system';
  *   parentKey?: string, latitude?: number, longitude?: number, isArchived?: boolean, tags?: string, notes?: string }} LocationDoc
  * @typedef {{ action: 'adopt'|'merge'|'parent-only'|'leave', sharedOkey?: string, parentKey?: string }} Match
  * @typedef {{ collection: string, field: string, kind: 'string'|'string-list'|'avatar-list'|'doc-id', dedupe?: boolean, where?: object, rule?: string, oldKey: string, newKey: string, tenants: string[], note?: string }} ReferenceRewrite
- * @typedef {{ action: 'adopt', rowOkey: string, okey: string, tenants: string[], refCount: number, doc: object }
+ * @typedef {{ action: 'proposal', proposedAction: 'adopt'|'merge', okey: string, sharedOkey: string, tenants: string[], refCount: number }
+ *   | { action: 'adopt', rowOkey: string, okey: string, tenants: string[], refCount: number, doc: object }
  *   | { action: 'merge', rowOkey: string, okey: string, into: string, tenants: string[], refCount: number, references: ReferenceRewrite[] }
  *   | { action: 'parent-only', okey: string, parentKey: string, tenants: string[] }
  *   | { action: 'leave', okey: string, reason?: string }} PlanEntry
@@ -285,21 +286,27 @@ const isShared = (d) => (d.tenants ?? []).includes(SYSTEM_TENANT);
  * @param {SharedRow[]} rows
  * @param {Map<string, number>} refCounts  references per tenant doc okey (missing = 0)
  * @param {LocationDoc[]} [existingShared]  shared docs written by an earlier run
- * @returns {PlanEntry[]}
+ * Proposed matches (geomarker, mountain) are only listed as `{ action: 'proposal', proposedAction, sharedOkey, okey }` unless
+ * `confirmProposed` is set: they are taken out BEFORE grouping, so no other entry resolves through them. With
+ * `confirmProposed` they behave as confirmed ones and carry `proposed: true`.
+ * @param {{ confirmProposed?: boolean }} [options]
+ * @returns {{ entries: PlanEntry[], skipped: { archived: number, shared: number }, confirmProposed: boolean }}
  */
-export function planAdoptions(tenantLocations, rows, refCounts, existingShared = []) {
+export function planAdoptions(tenantLocations, rows, refCounts, existingShared = [], { confirmProposed = false } = {}) {
   const idx = buildRowIndex(rows);
   const existing = resolveExisting(rows, existingShared);
   const refs = (okey) => refCounts?.get(okey) ?? 0;
   const groups = new Map(); // row okey -> tenant docs
   const parents = [];
   const leaves = [];
-  const proposedOkeys = new Set(); // tenant docs that match only as a proposal (geomarker, mountain)
+  const proposedOkeys = new Set(); // tenant docs that match only as a proposal (geomarker, mountain), confirmed by the caller
+  const proposals = []; // unconfirmed ones: listed, never applied
   const skipped = { archived: 0, shared: 0 };
   for (const t of tenantLocations) {
     if (t.isArchived) { skipped.archived++; continue; }
     if (isShared(t)) { skipped.shared++; continue; }
     const m = matchTenantPlace(t, idx);
+    if (m.proposed && !confirmProposed) { proposals.push({ t, sharedOkey: m.sharedOkey }); continue; }
     if (m.proposed) proposedOkeys.add(t.okey);
     if (m.action === 'adopt') {
       if (!groups.has(m.sharedOkey)) groups.set(m.sharedOkey, []);
@@ -355,11 +362,14 @@ export function planAdoptions(tenantLocations, rows, refCounts, existingShared =
     if (t.parentKey !== parentKey) entries.push({ action: 'parent-only', okey: t.okey, parentKey, tenants: [...(t.tenants ?? [])] });
   }
   entries.push(...leaves);
-  const rank = { adopt: 0, merge: 1, 'parent-only': 2, leave: 3 };
+  for (const { t, sharedOkey } of proposals) {
+    const taken = existing.has(sharedOkey) || (groups.get(sharedOkey) ?? []).length > 0;
+    entries.push({ action: 'proposal', proposedAction: taken ? 'merge' : 'adopt', okey: t.okey, sharedOkey, tenants: [...(t.tenants ?? [])], refCount: refs(t.okey) });
+  }
+  const rank = { adopt: 0, merge: 1, 'parent-only': 2, proposal: 3, leave: 4 };
   entries.sort((a, b) => rank[a.action] - rank[b.action] || a.okey.localeCompare(b.okey));
-  // counts of the docs not looked at (archived, already shared); not listed one by one
-  Object.defineProperty(entries, 'skipped', { value: skipped, enumerable: false });
-  return entries;
+  // `skipped`: the docs not looked at (archived, already shared), counted and not listed one by one
+  return { entries, skipped, confirmProposed };
 }
 
 /** The shared doc of a row: official values, `tenants ['system']`, no tags and no notes (spec §7.3). */
@@ -372,19 +382,28 @@ export function sharedDoc(row) {
   };
 }
 
+/** Defence in depth: an entry with `proposed: true` is only valid in a plan built with `confirmProposed`. */
+function assertConfirmed(plan) {
+  const entries = Array.isArray(plan) ? plan : plan?.entries ?? [];
+  const confirmed = !Array.isArray(plan) && plan?.confirmProposed === true;
+  const bad = entries.find((e) => e.proposed === true);
+  if (bad && !confirmed) throw new Error(`proposed entry ${bad.okey} applied without confirmProposed`);
+}
+
 /**
  * The rows with their final okeys: an adopted row takes the tenant okey, a row already written as a shared doc takes that
  * doc's okey, and every `parentKey` follows. Rows adopted by this plan are returned in `adopted` (their doc is in the plan
  * entry) and left out of `rows`, which is what planDiff is for.
  * @param {SharedRow[]} rows
- * @param {PlanEntry[]} plan
+ * @param {PlanEntry[]|{ entries: PlanEntry[], confirmProposed?: boolean }} plan  the planAdoptions result (or its entries)
  * @param {LocationDoc[]} [existingShared]
  * @returns {{ rows: SharedRow[], adopted: string[], okeyMap: Map<string, string> }}
  */
 export function applyPlan(rows, plan, existingShared = []) {
+  assertConfirmed(plan);
   const okeyMap = resolveExisting(rows, existingShared);
   const adopted = [];
-  for (const e of plan) if (e.action === 'adopt') { okeyMap.set(e.rowOkey, e.okey); adopted.push(e.okey); }
+  for (const e of Array.isArray(plan) ? plan : plan.entries) if (e.action === 'adopt') { okeyMap.set(e.rowOkey, e.okey); adopted.push(e.okey); }
   const out = rows
     .map((r) => ({ ...r, okey: okeyMap.get(r.okey) ?? r.okey, parentKey: okeyMap.get(r.parentKey) ?? r.parentKey }))
     .filter((r) => !adopted.includes(r.okey));
@@ -421,9 +440,11 @@ function changedFields(row, doc) {
  * register id (an adopted doc keeps the tenant okey), and the row is written under that doc's okey with its parent mapped.
  * @param {SharedRow[]} rows
  * @param {LocationDoc[]} existingSharedDocs
+ * @param {PlanEntry[]|{ entries: PlanEntry[], confirmProposed?: boolean }} [plan]  when given, checked for unconfirmed proposals
  * @returns {{ creates: SharedRow[], updates: { okey: string, row: SharedRow, changes: string[] }[], unchanged: string[] }}
  */
-export function planDiff(rows, existingSharedDocs) {
+export function planDiff(rows, existingSharedDocs, plan = undefined) {
+  if (plan) assertConfirmed(plan);
   const docs = new Map(existingSharedDocs.map((d) => [d.okey, d]));
   const okeyMap = resolveExisting(rows, existingSharedDocs);
   const creates = [];

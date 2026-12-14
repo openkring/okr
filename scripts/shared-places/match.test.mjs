@@ -12,11 +12,13 @@ import {
   haversineKm,
   matchTenantPlace,
   normalizePlaceText,
-  planAdoptions,
+  planAdoptions as planAdoptionsFull,
   planDiff,
   resolveExisting,
 } from './match.logic.mjs';
 
+/** The entries of a default (unconfirmed) plan. */
+const planAdoptions = (...args) => planAdoptionsFull(...args).entries;
 const here = dirname(fileURLToPath(import.meta.url));
 
 // ---- shared rows (hand-written, shaped like build.logic.mjs output) -----------------------------------------------
@@ -323,10 +325,10 @@ test('a mountain hut 1 km from Stäfa links to the adopted Stäfa okey', () => {
 test('a geomarker «Stäfa, Switzerland» with bfsNr 158 is a proposed adopt, or a proposed merge', () => {
   const g = tenant('geo-staefa', 'Stäfa, Switzerland', { type: 'geomarker', properties: [p('bfsNr', 158)] });
   assert.deepEqual(matchTenantPlace(g, idx), { action: 'adopt', sharedOkey: 'ch-158', proposed: true });
-  const alone = planAdoptions([g], ROWS, new Map());
+  const alone = planAdoptionsFull([g], ROWS, new Map(), [], { confirmProposed: true }).entries;
   assert.equal(alone[0].action, 'adopt');
   assert.equal(alone[0].proposed, true);
-  const both = planAdoptions([BKA, g], ROWS, REFS);
+  const both = planAdoptionsFull([BKA, g], ROWS, REFS, [], { confirmProposed: true }).entries;
   const adopt = both.find((e) => e.action === 'adopt');
   assert.equal(adopt.okey, 'bka-staefa');
   assert.equal(adopt.proposed, undefined); // a confirmed match outranks a proposal
@@ -338,9 +340,10 @@ test('a geomarker «Stäfa, Switzerland» with bfsNr 158 is a proposed adopt, or
 test('every unmatched tenant doc is listed as leave with a reason; skipped docs are only counted', () => {
   const docs = [tenant('atl', 'Atlantis', { type: 'geomarker' }), tenant('adr', 'Weg 1', { type: 'address' }),
     tenant('old', 'Stäfa', { isArchived: true }), tenant('sh', 'Zürich', { tenants: ['system'] })];
-  const plan = planAdoptions(docs, ROWS, new Map());
-  assert.deepEqual(plan, [{ action: 'leave', okey: 'adr', reason: 'address' }, { action: 'leave', okey: 'atl', reason: 'no-match' }]);
+  const plan = planAdoptionsFull(docs, ROWS, new Map());
+  assert.deepEqual(plan.entries, [{ action: 'leave', okey: 'adr', reason: 'address' }, { action: 'leave', okey: 'atl', reason: 'no-match' }]);
   assert.deepEqual(plan.skipped, { archived: 1, shared: 1 });
+  assert.deepEqual(JSON.parse(JSON.stringify(plan)).skipped, { archived: 1, shared: 1 }); // survives JSON
 });
 
 test('list rewrites carry dedupe; a late merge into a list that holds the new key gives one entry', () => {
@@ -361,4 +364,49 @@ test('diaryAlbums is a doc-id rewrite for location albums; locations.parentKey i
   assert.match(album.rule, /combine/);
   assert.ok(merge.references.some((r) => r.collection === 'locations' && r.field === 'parentKey'));
   assert.equal('aliases' in planAdoptions([BKA], ROWS, REFS).find((e) => e.action === 'adopt').doc, false);
+});
+
+// ---- fix round 2: proposals are never applied unconfirmed --------------------------------------------------------------
+const GEO = tenant('geo-staefa', 'Stäfa, Switzerland', { type: 'geomarker', properties: [p('bfsNr', 158)] });
+const HUT = tenant('hut', 'Hütte', { type: 'mountain', latitude: 47.249, longitude: 8.7229 });
+
+test('by default a proposal is only listed: ch-158 stays a plain row, the hut parents to it', () => {
+  const full = planAdoptionsFull([GEO, HUT], ROWS, new Map([['geo-staefa', 4]]));
+  assert.equal(full.confirmProposed, false);
+  assert.deepEqual(full.entries.find((e) => e.okey === 'geo-staefa'), { action: 'proposal', proposedAction: 'adopt', okey: 'geo-staefa', sharedOkey: 'ch-158', tenants: ['bka'], refCount: 4 });
+  assert.equal(full.entries.find((e) => e.okey === 'hut').parentKey, 'ch-158');
+  assert.ok(!full.entries.some((e) => e.action === 'adopt' || e.action === 'merge'));
+  const applied = applyPlan(ROWS, full);
+  assert.ok(applied.rows.some((r) => r.okey === 'ch-158'));
+  assert.equal(applied.rows.find((r) => r.okey === 'chl-158-uerikon').parentKey, 'ch-158');
+});
+
+test('a proposal beside a confirmed adopt is listed as a merge proposal', () => {
+  const full = planAdoptionsFull([BKA, GEO], ROWS, REFS);
+  assert.equal(full.entries.find((e) => e.action === 'proposal').proposedAction, 'merge');
+  assert.equal(full.entries.find((e) => e.action === 'adopt').okey, 'bka-staefa');
+});
+
+test('with confirmProposed the proposal is adopted and the hut parents to its okey', () => {
+  const full = planAdoptionsFull([GEO, HUT], ROWS, new Map(), [], { confirmProposed: true });
+  const adopt = full.entries.find((e) => e.action === 'adopt');
+  assert.equal(adopt.okey, 'geo-staefa');
+  assert.equal(adopt.proposed, true);
+  assert.equal(full.entries.find((e) => e.okey === 'hut').parentKey, 'geo-staefa');
+  assert.equal(applyPlan(ROWS, full).rows.find((r) => r.okey === 'chl-158-uerikon').parentKey, 'geo-staefa');
+});
+
+test('applyPlan and planDiff throw on a proposed entry of an unconfirmed plan', () => {
+  const hand = [{ action: 'adopt', proposed: true, rowOkey: 'ch-158', okey: 'geo-staefa', tenants: ['bka'], refCount: 1, doc: {} }];
+  assert.throws(() => applyPlan(ROWS, hand), /proposed entry geo-staefa/);
+  assert.throws(() => applyPlan(ROWS, { entries: hand, confirmProposed: false }), /without confirmProposed/);
+  assert.throws(() => planDiff(ROWS, [], hand), /without confirmProposed/);
+  assert.doesNotThrow(() => applyPlan(ROWS, { entries: hand, confirmProposed: true }));
+});
+
+test('the plan result survives JSON', () => {
+  const full = planAdoptionsFull([GEO, tenant('old', 'x', { isArchived: true })], ROWS, new Map());
+  const back = JSON.parse(JSON.stringify(full));
+  assert.deepEqual(back, full);
+  assert.deepEqual(back.skipped, { archived: 1, shared: 0 });
 });
