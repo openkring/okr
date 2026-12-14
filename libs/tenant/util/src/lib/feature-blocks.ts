@@ -3225,12 +3225,12 @@ const kringdog: FeatureBlock = {
   id: 'kringdog',
   bundle: 'games',
   label: '@tenant/util.feature.kringdog.label',
-  icon: 'game-jasstafel',
+  icon: 'game-kringdog',
   defaultAvailability: 'ga',
   dependsOn: ['games'],
   collections: ['kringdog-tables'],
   menu: [gamesMenuParent([
-    { key: 'game-kringdog', name: 'game-kringdog', url: '/kringdog', action: 'navigate', roleNeeded: 'registered', icon: 'game-jasstafel', label: '@item.game-kringdog' },
+    { key: 'game-kringdog', name: 'game-kringdog', url: '/kringdog', action: 'navigate', roleNeeded: 'registered', icon: 'game-kringdog', label: '@item.game-kringdog' },
   ])],
 };
 
