@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { IonAvatar, IonButton, IonButtons, IonChip, IonCol, IonContent, IonGrid, IonIcon, IonItem, IonLabel, IonList, IonNote, IonProgressBar, IonRow, ModalController } from '@ionic/angular';
 import { Browser } from '@capacitor/browser';
 
@@ -39,6 +39,8 @@ export interface DiaryNeighbours {
 @Component({
   selector: 'okr-diary-view-modal',
   standalone: true,
+  // < and > page like the prev / next buttons (← and → too)
+  host: { '(document:keydown)': 'onKeydown($event)' },
   imports: [Header, AvatarDisplay, AvatarPipe, ImgDirective, IonAvatar, DiaryMediaRow, DiaryJassCard, DiaryTrackCardView, SvgIconPipe, IonContent, IonGrid, IonRow, IonCol, IonProgressBar, IonItem, IonLabel, IonList, IonNote, IonChip, IonIcon, IonButton, IonButtons],
   styles: [`
     .body { padding: 16px; line-height: 1.5; }
@@ -201,6 +203,7 @@ export interface DiaryNeighbours {
 })
 export class DiaryViewModal {
   private readonly modalController = inject(ModalController);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   public readonly diary = input.required<DiaryModel>();
   public readonly i18n = input.required<DiaryI18n>();
@@ -445,6 +448,32 @@ export class DiaryViewModal {
     if (target) this.current.set(target);
   }
 
+  /**
+   * `<` / `>` (and the arrow keys) page to the previous / next entry. Ignored while typing in a
+   * field, with a modifier other than Shift (`>` needs Shift on many layouts), and while another
+   * overlay (the image slider, the track view, the editor) lies on top of this modal.
+   */
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    const step = event.key === '<' || event.key === 'ArrowLeft' ? 'prev'
+      : event.key === '>' || event.key === 'ArrowRight' ? 'next' : undefined;
+    if (!step || isTypingTarget(event.target)) return;
+    if (!this.isTopOverlay()) return;
+    const target = this.nav()[step];
+    if (!target) return;
+    event.preventDefault();
+    this.go(target);
+  }
+
+  /** true when no other overlay is presented above the modal this view lives in */
+  private isTopOverlay(): boolean {
+    const own = this.host.nativeElement.closest('ion-modal');
+    if (!own) return false;
+    const overlays = Array.from(document.querySelectorAll('ion-modal, ion-popover, ion-alert, ion-action-sheet, ion-loading, ion-picker'))
+      .filter(o => !o.classList.contains('overlay-hidden'));
+    return overlays[overlays.length - 1] === own;
+  }
+
   protected async openDrive(): Promise<void> {
     await Browser.open({ url: this.driveUrl() });
   }
@@ -453,4 +482,11 @@ export class DiaryViewModal {
   protected async edit(): Promise<void> {
     await dismissOverlay(this.modalController, this.current(), 'edit');
   }
+}
+
+/** a text field, select or editable element has the keyboard: its keys are text, not navigation */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return !!target.closest('input, textarea, select, ion-input, ion-textarea, ion-searchbar, [contenteditable="true"]');
 }

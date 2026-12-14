@@ -133,6 +133,14 @@ export class LocationSelectModal implements OnDestroy {
     effect(() => this.store.setShowMap(this.showMap()));
     effect(() => this.store.setMapTag(this.mapTag()));
 
+    // The list (and the list/map toolbar) renders only after the locations have loaded — slower than
+    // the searchbar's own focus, and the caret was lost. Put it back once, unless the user is
+    // already somewhere else.
+    effect(() => {
+      if (this.isLoading()) return;
+      setTimeout(() => this.refocusSearch(), 0);
+    });
+
     // Destroy/create Leaflet map on segment switches so the container is always fresh
     effect(() => {
       if (this.store.viewMode() === 'map') {
@@ -156,6 +164,14 @@ export class LocationSelectModal implements OnDestroy {
   ngOnDestroy(): void {
     clearTimeout(this.refitTimeout);
     this.map?.remove();
+  }
+
+  private refocusSearch(): void {
+    const host = this.el.nativeElement as HTMLElement;
+    const active = document.activeElement;
+    // focus lost = on the body or on the modal itself; a field the user chose keeps it
+    if (active && active !== document.body && active !== host.closest('ion-modal')) return;
+    void (host.querySelector('ion-searchbar') as HTMLIonSearchbarElement | null)?.setFocus();
   }
 
   protected onSearchTermChange(searchTerm: string): void {

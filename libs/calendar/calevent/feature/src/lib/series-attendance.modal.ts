@@ -1,7 +1,8 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { IonContent, ModalController, ToastController } from '@ionic/angular';
+import { IonAccordionGroup, IonCard, IonCardContent, IonContent, ModalController, ToastController } from '@ionic/angular';
 
-import { CalEventModel, InvitationModel } from '@okr/shared-models';
+import { CalEventModel, CalEventModelName, InvitationModel } from '@okr/shared-models';
+import { CommentsAccordion } from '@okr/comment-feature';
 import { ChangeConfirmation, Header } from '@okr/shared-ui';
 import { dismissOverlay, error } from '@okr/shared-util-angular';
 import { SchedulePollForm } from '@okr/calendar-calevent-ui';
@@ -21,7 +22,7 @@ import { CalEventStore } from './calevent.store';
 @Component({
   selector: 'okr-series-attendance-modal',
   standalone: true,
-  imports: [IonContent, Header, ChangeConfirmation, SchedulePollForm],
+  imports: [IonContent, IonCard, IonCardContent, IonAccordionGroup, Header, ChangeConfirmation, SchedulePollForm, CommentsAccordion],
   template: `
     <okr-header [i18n]="{ title: store.i18n.series_title() }" [isModal]="true" />
     @if (showConfirmation()) {
@@ -40,6 +41,17 @@ import { CalEventStore } from './calevent.store';
           [showForm]="showForm()"
           [locale]="store.getLocale()"
           (dirty)="formDirty.set($event)" (valid)="formValid.set($event)" />
+      }
+      <!-- comments on the series as a whole (parentKey calevent.<seriesId>), apart from those on
+           a single occurrence (calevent.<okey> = seriesId + index); open to every registered user -->
+      @if (seriesId()) {
+        <ion-card>
+          <ion-card-content class="ion-no-padding">
+            <ion-accordion-group [value]="'comments'">
+              <okr-comments-accordion [parentKey]="commentsParentKey()" [readOnly]="false" />
+            </ion-accordion-group>
+          </ion-card-content>
+        </ion-card>
       }
     </ion-content>
   `,
@@ -63,6 +75,8 @@ export class SeriesAttendanceModal {
   /** The occurrences and invitations the table was built from — the save writes back to exactly these. */
   private readonly seriesEvents = signal<CalEventModel[]>([]);
   private readonly seriesInvitations = signal<InvitationModel[]>([]);
+
+  protected readonly commentsParentKey = computed(() => `${CalEventModelName}.${this.seriesId()}`);
 
   protected readonly showConfirmation = computed(() => this.formValid() && this.formDirty());
 

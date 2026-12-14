@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
 import {
   IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonSearchbar,
   IonSkeletonText, ModalController,
@@ -56,7 +56,7 @@ const SWITZERLAND = { lat: 46.8, lng: 8.23, zoom: 7 };
     <okr-header [i18n]="{ title: i18n().locationSearch_title() }" [isModal]="true" />
     <ion-content>
       <p class="intro">{{ intro() }}</p>
-      <ion-searchbar [value]="term()" [debounce]="0" [attr.aria-label]="i18n().locationSearch_searchLabel()" (ionInput)="onInput($event)" />
+      <ion-searchbar #search [value]="term()" [debounce]="0" [attr.aria-label]="i18n().locationSearch_searchLabel()" (ionInput)="onInput($event)" />
 
       <okr-leaflet-map
         [markers]="markers()"
@@ -168,7 +168,21 @@ export class DiaryLocationSearchModal implements OnInit, OnDestroy {
   });
 
   private debounceTimer?: ReturnType<typeof setTimeout>;
+  private focusTimer?: ReturnType<typeof setTimeout>;
   private requestNo = 0; // only the latest search may write its result
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly searchbar = viewChild<IonSearchbar>('search');
+  private readonly focus = () => void this.searchbar()?.setFocus();
+
+  constructor() {
+    // The caret starts in the search, like in every other selector. The modal moves focus to itself
+    // once it has presented, so focus after that too (same as okr-searchbar).
+    afterNextRender(() => {
+      this.host.nativeElement.closest('ion-modal')?.addEventListener('ionModalDidPresent', this.focus, { once: true });
+      this.focusTimer = setTimeout(this.focus, 500);
+    });
+  }
 
   public ngOnInit(): void {
     const text = searchTextOf(this.label());
@@ -178,6 +192,7 @@ export class DiaryLocationSearchModal implements OnInit, OnDestroy {
 
   public ngOnDestroy(): void {
     clearTimeout(this.debounceTimer);
+    clearTimeout(this.focusTimer);
     this.requestNo++; // a result arriving after the close is ignored
   }
 
