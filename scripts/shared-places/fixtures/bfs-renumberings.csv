@@ -1,0 +1,12 @@
+MutationNumber,MutationDate,InitialHistoricalCode,InitialCode,InitialName,InitialParentHistoricalCode,InitialParentName,InitialStep,TerminalHistoricalCode,TerminalCode,TerminalName,TerminalParentHistoricalCode,TerminalParentName,TerminalStep
+1036,01.01.1972,11183,2805,Biel (BL),10092,Bezirk Arlesheim,29,13221,2805,Biel-Benken,10092,Bezirk Arlesheim,21
+1036,01.01.1972,11184,2804,Benken (BL),10092,Bezirk Arlesheim,29,13221,2805,Biel-Benken,10092,Bezirk Arlesheim,21
+1077,24.10.1977,10790,3953,Maienfeld,10160,Bezirk Unterlandquart,26,13262,3951,Fläsch,10160,Bezirk Unterlandquart,26
+1077,24.10.1977,10790,3953,Maienfeld,10160,Bezirk Unterlandquart,26,13263,3953,Maienfeld,10160,Bezirk Unterlandquart,26
+1077,24.10.1977,10792,3951,Fläsch,10160,Bezirk Unterlandquart,26,13262,3951,Fläsch,10160,Bezirk Unterlandquart,26
+1077,24.10.1977,10792,3951,Fläsch,10160,Bezirk Unterlandquart,26,13263,3953,Maienfeld,10160,Bezirk Unterlandquart,26
+1635,01.01.1994,13221,2805,Biel-Benken,10092,Bezirk Arlesheim,27,13827,2764,Biel-Benken,10092,Bezirk Arlesheim,27
+2748,01.01.2009,14440,3371,Brunnadern,10264,Wahlkreis Toggenburg,29,14950,3378,Neckertal,10264,Wahlkreis Toggenburg,21
+2748,01.01.2009,14445,3376,St. Peterzell,10264,Wahlkreis Toggenburg,29,14950,3378,Neckertal,10264,Wahlkreis Toggenburg,21
+2748,01.01.2009,14455,3406,Mogelsberg,10264,Wahlkreis Toggenburg,29,14950,3378,Neckertal,10264,Wahlkreis Toggenburg,21
+3966,01.01.2023,14950,3378,Neckertal,10264,Wahlkreis Toggenburg,26,16623,3396,Neckertal,10264,Wahlkreis Toggenburg,26

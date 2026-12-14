@@ -78,6 +78,19 @@ export function parseBfsMutations(csv) {
 }
 
 /**
+ * BFS renumberings: a municipality that keeps its name but gets a new number (initial step 26 or 27, codes differ,
+ * same name on both sides: Neckertal 3378 -> 3396, Biel-Benken 2805 -> 2764). Swaps between two municipalities
+ * (Fläsch / Maienfeld) and splits have different names and stay out. The chain of an absorbed municipality
+ * (A -> B, later B -> B') needs them to reach today's number.
+ */
+export function parseBfsRenumberings(csv) {
+  return table(csv, ',')
+    .filter((r) => (r.InitialStep === '26' || r.InitialStep === '27') && r.InitialCode !== r.TerminalCode && r.InitialName === r.TerminalName)
+    .map((r) => ({ oldBfsNr: Number(r.InitialCode), oldName: r.InitialName, newBfsNr: Number(r.TerminalCode), date: isoFromDotted(r.MutationDate) }))
+    .filter((r) => r.date >= '1960-01-01');
+}
+
+/**
  * swisstopo «PLZ und Ortschaften» (WGS84 CSV, ';'). One row per Ortschaft x municipality. `areaShare` is the file's
  * Adressenanteil (share of the addresses of the PLZ6 area that lie in the municipality) as a fraction 0..1.
  */

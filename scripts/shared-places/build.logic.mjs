@@ -9,6 +9,7 @@
  * @typedef {object} Sources  the parsed rows of every source; every field may be missing (treated as empty)
  * @property {{ bfsNr: number, name: string, officialName: string, canton: string, districtNr: number|null, districtName: string }[]} [bfsMunicipalities]  parseBfsMunicipalities
  * @property {{ oldBfsNr: number, oldName: string, newBfsNr: number, date: string }[]} [bfsMutations]  parseBfsMutations
+ * @property {{ oldBfsNr: number, oldName: string, newBfsNr: number, date: string }[]} [bfsRenumberings]  parseBfsRenumberings
  * @property {{ name: string, plz: string, bfsNr: number, areaShare: number, lat: number, lng: number }[]} [ortschaften]  parseOrtschaften
  * @property {{ geonameid: number, name: string, asciiName: string, countryCode: string, admin1: string, featureCode: string,
  *   population: number, lat: number, lng: number, elevation: number|null, alternates?: string[] }[]} [geonamesCities]  parseGeonamesCities
@@ -126,7 +127,7 @@ const uniq = (list, not = []) => {
   return out;
 };
 const mean = (rows) => {
-  const pts = rows.filter((r) => r.latitude !== undefined && r.longitude !== undefined);
+  const pts = rows.filter((r) => r.latitude !== undefined && r.longitude !== undefined).sort((a, b) => a.latitude - b.latitude || a.longitude - b.longitude); // sorted: the sum must not depend on input order
   if (!pts.length) return {};
   const r6 = (n) => Math.round(n * 1e6) / 1e6;
   return { latitude: r6(pts.reduce((s, r) => s + r.latitude, 0) / pts.length), longitude: r6(pts.reduce((s, r) => s + r.longitude, 0) / pts.length) };
@@ -136,6 +137,9 @@ const row = (okey, type, parentKey, name, rest = {}) => ({
   okey, type, parentKey, name, address: '', latitude: undefined, longitude: undefined, seaLevel: undefined, aliases: [], properties: [], ...rest,
 });
 const lc = (s) => s.toLowerCase();
+
+/** Total order on Ortschaften rows, input-order independent: larger share first, then lowest bfsNr, lowest plz, name. */
+const byShare = (a, b) => b.areaShare - a.areaShare || a.bfsNr - b.bfsNr || String(a.plz).localeCompare(String(b.plz)) || String(a.name).localeCompare(String(b.name));
 
 /** Latin-script alternate names with a diacritic or non-ASCII letter: the local spellings («København»), not transliterations. */
 const LATIN_DIACRITIC = /^(?=.*[^\x00-\x7f])[\p{Script=Latin}\s'.\-’]+$/u;
@@ -150,6 +154,8 @@ function prepare(sources) {
   const ctx = {
     bfs: sources.bfsMunicipalities ?? [],
     mutations: sources.bfsMutations ?? [],
+    renumberings: sources.bfsRenumberings ?? [],
+    unresolved: [],
     ortschaften: sources.ortschaften ?? [],
     geo: sources.geonamesCities ?? [],
     alt: sources.alternateNames ?? new Map(),
@@ -214,7 +220,7 @@ function planCities(ctx) {
 
   // ---- CH: every municipality of the BFS snapshot
   const bestOrt = new Map();
-  for (const o of ctx.ortschaften) if (!bestOrt.has(o.bfsNr) || o.areaShare > bestOrt.get(o.bfsNr).areaShare) bestOrt.set(o.bfsNr, o);
+  for (const o of ctx.ortschaften) if (!bestOrt.has(o.bfsNr) || byShare(o, bestOrt.get(o.bfsNr)) < 0) bestOrt.set(o.bfsNr, o);
   const chIndex = geoIndex(ctx, 'CH');
   for (const m of [...ctx.bfs].sort((a, b) => a.bfsNr - b.bfsNr)) {
     const pseudo = !m.districtNr || /^Kanton /.test(m.districtName);
@@ -440,6 +446,21 @@ export function unmatchedTowns(sources) {
   return prepare(sources).unmatched;
 }
 
+const byMutation = (a, b) => a.date.localeCompare(b.date) || a.oldBfsNr - b.oldBfsNr || a.newBfsNr - b.newBfsNr || a.oldName.localeCompare(b.oldName);
+
+/** The number a chain ends at (for the unresolved report). */
+function lastOf(m, byOld) {
+  let cur = m.newBfsNr;
+  let date = m.date;
+  const seen = new Set();
+  for (let i = 0; i < 25; i++) {
+    const next = (byOld.get(cur) ?? []).find((r) => r !== m && r.date >= date && r.newBfsNr !== cur && !seen.has(r));
+    if (!next) break;
+    seen.add(next); cur = next.newBfsNr; date = next.date;
+  }
+  return cur;
+}
+
 /** The municipality a former municipality ended up in today, following A -> B -> C. undefined when it no longer exists. */
 function finalMunicipality(m, byOld, current) {
   let cur = m.newBfsNr;
@@ -470,18 +491,20 @@ export function buildLocalities(sources) {
   for (const o of ctx.ortschaften) {
     if (!munis.has(o.bfsNr)) continue;
     const k = `${o.name}|${o.plz}`;
-    if (!best.has(k) || o.areaShare > best.get(k).areaShare) best.set(k, o);
+    if (!best.has(k) || byShare(o, best.get(k)) < 0) best.set(k, o);
   }
   const ortByMuniSlug = new Map();
-  for (const o of [...best.values()].sort((a, b) => b.areaShare - a.areaShare)) {
+  for (const o of [...best.values()].sort(byShare)) {
     const name = normalizeLocalityName(o.name);
     const k = `${o.bfsNr}|${localitySlug(name)}`;
     if (!ortByMuniSlug.has(k)) ortByMuniSlug.set(k, { ...o, name });
   }
 
   const byOld = new Map();
-  for (const m of ctx.mutations) { if (!byOld.has(m.oldBfsNr)) byOld.set(m.oldBfsNr, []); byOld.get(m.oldBfsNr).push(m); }
-  for (const list of byOld.values()) list.sort((a, b) => a.date.localeCompare(b.date));
+  // the chain follows mergers and renumberings; only mergers make localities
+  for (const m of [...ctx.mutations, ...ctx.renumberings]) { if (!byOld.has(m.oldBfsNr)) byOld.set(m.oldBfsNr, []); byOld.get(m.oldBfsNr).push(m); }
+  for (const list of byOld.values()) list.sort(byMutation);
+  ctx.unresolved = [];
 
   const same = (name, muni) => fold(name) === fold(muni.name);
   const make = (muni, name, o, former) => {
@@ -493,10 +516,13 @@ export function buildLocalities(sources) {
     });
   };
 
-  for (const m of [...ctx.mutations].sort((a, b) => a.date.localeCompare(b.date) || a.oldBfsNr - b.oldBfsNr)) {
+  for (const m of [...ctx.mutations].sort(byMutation)) {
     const finalNr = finalMunicipality(m, byOld, munis);
     const muni = munis.get(finalNr);
-    if (!muni) continue;
+    if (!muni) {
+      ctx.unresolved.push({ oldBfsNr: m.oldBfsNr, oldName: m.oldName, date: m.date, endsAt: lastOf(m, byOld) });
+      continue;
+    }
     const name = normalizeLocalityName(m.oldName);
     if (!name || same(name, muni)) continue;
     const r = make(muni, name, ortByMuniSlug.get(`${muni.bfsNr}|${localitySlug(name)}`), m);
@@ -509,6 +535,13 @@ export function buildLocalities(sources) {
     if (!out.has(r.okey)) out.set(r.okey, r);
   }
   return [...out.values()].sort((a, b) => a.okey.localeCompare(b.okey));
+}
+
+/** Former municipalities whose chain does not end at a current municipality (never skipped silently; expected: none). */
+export function unresolvedLocalities(sources) {
+  const ctx = prepare(sources);
+  buildLocalities(sources);
+  return ctx.unresolved;
 }
 
 /** GeoNames cities of the rest of the world (the `gn-` rows; DE and AT towns are joined in buildMunicipalities). */

@@ -55,7 +55,7 @@ function sources() {
       ort('Uerikon', '8713', 158, 1, 47.26, 8.75),
       ort('Lausanne 25', '1000', 5586, 1, 46.55, 6.68),
       ort('Elm', '8767', 1631, 1, 46.92, 9.17),
-      ort('Matt', '8766', 1631, 1, 46.93, 9.15),
+      ort('Matt', '8766', 1631, 0.95, 46.93, 9.15),
       ort('Glarus Süd', '8750', 1631, 0.1, 46.9, 9.1),
     ],
     geonamesCities: [
@@ -381,4 +381,54 @@ test('DE join: two register municipalities of one name -> the Stadt wins; a bili
   assert.ok(keys.has('de-09563000'));
   assert.ok(!keys.has('de-09999001'));
   assert.ok(keys.has('de-12052000'));
+});
+
+// ---- fix round 1 -----------------------------------------------------------------------------------------------
+import { parseBfsMutations, parseBfsRenumberings } from './parse.logic.mjs';
+import { unresolvedLocalities } from './build.logic.mjs';
+
+test('parseBfsRenumberings: same name, new number (real rows); swaps and mergers stay out', () => {
+  const csv = readFileSync(join(here, 'fixtures/bfs-renumberings.csv'), 'utf8');
+  const r = parseBfsRenumberings(csv);
+  assert.ok(r.find((x) => x.oldBfsNr === 3378 && x.newBfsNr === 3396 && x.date === '2023-01-01'));
+  assert.ok(r.find((x) => x.oldBfsNr === 2805 && x.newBfsNr === 2764));
+  assert.equal(r.find((x) => x.oldBfsNr === 3951 || x.oldBfsNr === 3953), undefined, 'Fläsch/Maienfeld swap');
+  assert.equal(r.find((x) => x.oldBfsNr === 3371), undefined, 'a merger is no renumbering');
+});
+test('Neckertal chain: Brunnadern -> 3378 -> (renumbered) 3396; Biel (BL) -> 2805 -> 2764; real fixture rows', () => {
+  const csv = readFileSync(join(here, 'fixtures/bfs-renumberings.csv'), 'utf8');
+  const s = {
+    bfsMunicipalities: [muni(3396, 'Neckertal', 'SG', 1721, 'Wahlkreis Toggenburg'), muni(2764, 'Biel-Benken', 'BL', 1301, 'Bezirk Arlesheim', 'BL')],
+    bfsMutations: parseBfsMutations(csv),
+    bfsRenumberings: parseBfsRenumberings(csv),
+  };
+  const rows = buildSharedRows(s);
+  const keys = new Set(rows.map((r) => r.okey));
+  for (const k of ['chl-3396-brunnadern', 'chl-3396-st-peterzell', 'chl-3396-mogelsberg', 'chl-2764-biel', 'chl-2764-benken']) assert.ok(keys.has(k), k);
+  assert.deepEqual(unresolvedLocalities(s), []);
+  const m = byKey(rows);
+  assert.equal(prop(m.get('chl-3396-brunnadern'), 'bfsNr'), '3371');
+  assert.equal(prop(m.get('chl-2764-benken'), 'bfsNr'), '2804');
+});
+test('a chain that ends at no current municipality is reported, not skipped silently', () => {
+  const s = sources();
+  s.bfsMutations.push({ oldBfsNr: 8001, oldName: 'Verschwunden', newBfsNr: 8002, date: '1990-01-01' });
+  assert.deepEqual(unresolvedLocalities(s).map((u) => [u.oldBfsNr, u.oldName, u.endsAt]), [[8001, 'Verschwunden', 8002]]);
+  assert.deepEqual(unresolvedLocalities(sources()), []);
+});
+test('okeys and points do not depend on the input order, also on equal shares', () => {
+  const s = sources();
+  s.bfsMunicipalities.push(muni(433, 'Cormoret', 'BE', 247, 'Verwaltungskreis Jura bernois'), muni(434, 'Courtelary', 'BE', 247, 'Verwaltungskreis Jura bernois'));
+  s.ortschaften.push(ort('Montagne de Courtelary', '2608', 433, 0.4, 47.1, 7.0), ort('Montagne de Courtelary', '2608', 434, 0.4, 47.2, 7.1), ort('Lucelle', '2807', 434, 0.5, 47.3, 7.2), ort('Lucelle', '2807', 433, 0.5, 47.4, 7.3));
+  s.bfsMutations.push({ oldBfsNr: 9101, oldName: 'Zwilling', newBfsNr: 1631, date: '2011-01-01' }, { oldBfsNr: 9102, oldName: 'Zwilling', newBfsNr: 1631, date: '2011-01-01' });
+  s.bfsRenumberings = [];
+  const forward = rowsOf(s);
+  const rev = { ...s, ortschaften: [...s.ortschaften].reverse(), bfsMutations: [...s.bfsMutations].reverse(), bfsMunicipalities: [...s.bfsMunicipalities].reverse() };
+  const backward = buildSharedRows(rev);
+  const pick = (rows) => rows.map((r) => [r.okey, r.latitude, r.longitude, JSON.stringify(r.properties)]).sort((a, b) => a[0].localeCompare(b[0]));
+  assert.deepEqual(pick(backward), pick(forward));
+  assert.ok(forward.some((r) => r.okey === 'chl-433-montagne-de-courtelary'), 'lowest bfsNr wins a tie');
+  assert.ok(forward.some((r) => r.okey === 'chl-433-lucelle'));
+  assert.equal(forward.filter((r) => r.okey === 'chl-1631-zwilling').length, 1);
+  assert.equal(prop(forward.find((r) => r.okey === 'chl-1631-zwilling'), 'bfsNr'), '9101');
 });
