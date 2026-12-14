@@ -30,6 +30,31 @@ export function isWeatherLocation(loc: Pick<LocationDoc, 'tags' | 'tenants'>): b
   return hasWeatherTag(loc.tags) && !isRegisterLocation(loc);
 }
 
+/** Firestore's limit for the values of one `array-contains-any` filter. */
+export const ARRAY_CONTAINS_ANY_LIMIT = 30;
+
+/**
+ * The tenant ids to read locations for, in chunks of at most 30 (spec 1.229 §10, final review C2). `system` is left
+ * out: its ~14,000 shared places are never read in bulk; the weather-tagged ones are read by their tag
+ * (`tags == WEATHER_TAG`, the only tag adoption keeps on a shared place).
+ */
+export function weatherTenantChunks(tenantIds: string[], size = ARRAY_CONTAINS_ANY_LIMIT): string[][] {
+  const ids = [...new Set(tenantIds.filter((t) => !!t && t !== 'system'))].sort();
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
+
+/** The locations of several query results to fetch the forecast for: deduped by okey, not archived, weather-tagged, with coordinates. */
+export function weatherLocationsOf(lists: LocationDoc[][]): LocationDoc[] {
+  const byKey = new Map<string, LocationDoc>();
+  for (const list of lists) for (const l of list) if (!byKey.has(l.okey)) byKey.set(l.okey, l);
+  return [...byKey.values()]
+    .filter((l) => l.isArchived !== true)
+    .filter((l) => isWeatherLocation(l))
+    .filter((l) => Number.isFinite(l.latitude) && Number.isFinite(l.longitude));
+}
+
 /** Identifies which service produced a document — stored so a provider swap stays traceable. */
 export const PROVIDER = 'open-meteo';
 
@@ -47,6 +72,7 @@ export interface LocationDoc {
   longitude: number;
   tags?: string;
   tenants?: string[];
+  isArchived?: boolean;
 }
 
 export interface OpenMeteoResponse {

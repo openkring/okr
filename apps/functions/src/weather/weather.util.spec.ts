@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WEATHER_TAG, buildWeatherDocs, hasWeatherTag, hoursSince, isWeatherLocation } from './weather.util';
+import { WEATHER_TAG, buildWeatherDocs, hasWeatherTag, hoursSince, isWeatherLocation, weatherLocationsOf, weatherTenantChunks } from './weather.util';
 import fixture from './open-meteo.fixture.json';
 
 /**
@@ -156,5 +156,37 @@ describe('hasWeatherTag', () => {
   it('handles an empty or missing tags field', () => {
     expect(hasWeatherTag('')).toBe(false);
     expect(hasWeatherTag(undefined)).toBe(false);
+  });
+});
+
+describe('weatherTenantChunks (spec 1.229 §10)', () => {
+  it('never reads the system tenant in bulk and dedupes', () => {
+    expect(weatherTenantChunks(['scs', 'system', 'bka', 'scs', ''])).toEqual([['bka', 'scs']]);
+  });
+
+  it('splits into chunks of at most 30 (array-contains-any limit)', () => {
+    const ids = Array.from({ length: 31 }, (_, i) => `t${String(i).padStart(2, '0')}`);
+    const chunks = weatherTenantChunks(ids);
+    expect(chunks.map((c) => c.length)).toEqual([30, 1]);
+  });
+});
+
+describe('weatherLocationsOf', () => {
+  const loc = (okey: string, extra: Record<string, unknown> = {}) => ({
+    okey, name: okey, latitude: 47, longitude: 8, tags: '@tag.weather', tenants: ['bka'], ...extra,
+  });
+
+  it('merges the tenant and the tag query, keeps an adopted shared place tagged @tag.weather once', () => {
+    const shared = loc('bka__staefa', { tenants: ['system'] });
+    const out = weatherLocationsOf([[loc('scs-home'), shared], [shared]]);
+    expect(out.map((l) => l.okey)).toEqual(['scs-home', 'bka__staefa']);
+  });
+
+  it('drops archived, untagged, register and coordinate-less locations', () => {
+    const out = weatherLocationsOf([[
+      loc('a', { isArchived: true }), loc('b', { tags: '@tag.diary' }), loc('c', { tenants: ['address-register'] }),
+      loc('d', { latitude: undefined }), loc('e', { tags: '@tag.diary, @tag.weather' }),
+    ]]);
+    expect(out.map((l) => l.okey)).toEqual(['e']);
   });
 });

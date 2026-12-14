@@ -2,7 +2,7 @@ import { logger } from 'firebase-functions/v2';
 import axios from 'axios';
 import * as admin from 'firebase-admin';
 
-import { LocationDoc, OpenMeteoResponse, WEATHER_TAG, buildWeatherDocs, hoursSince, isWeatherLocation } from './weather.util';
+import { LocationDoc, OpenMeteoResponse, WEATHER_TAG, buildWeatherDocs, hoursSince, weatherLocationsOf, weatherTenantChunks } from './weather.util';
 import { toStoreDate } from '../srv/zurich-time';
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -44,12 +44,16 @@ export async function runWeatherFetch(): Promise<void> {
     .filter((n) => Number.isFinite(n) && n > 0);
   const intervalHours = intervals.length ? Math.min(...intervals) : DEFAULT_INTERVAL_HOURS;
 
-  const locationsSnap = await db.collection('locations')
-    .where('isArchived', '==', false).get();
-  const locations = locationsSnap.docs
-    .map((d) => ({ ...(d.data() as LocationDoc), okey: d.id }))
-    .filter((l) => isWeatherLocation(l))
-    .filter((l) => Number.isFinite(l.latitude) && Number.isFinite(l.longitude));
+  // Never all locations (spec 1.229 §10): the ~14,000 shared `system` places would cost ~10 M reads a month. The
+  // tenants' own locations are read per tenant (app-config ids); a shared place counts only when it carries the
+  // weather tag, which adoption keeps as the doc's only tag, so `tags == WEATHER_TAG` finds it.
+  const toDocs = (snap: admin.firestore.QuerySnapshot) => snap.docs.map((d) => ({ ...(d.data() as LocationDoc), okey: d.id }));
+  const lists: LocationDoc[][] = [];
+  for (const chunk of weatherTenantChunks(configs.docs.map((d) => d.id))) {
+    lists.push(toDocs(await db.collection('locations').where('tenants', 'array-contains-any', chunk).get()));
+  }
+  lists.push(toDocs(await db.collection('locations').where('tags', '==', WEATHER_TAG).where('isArchived', '==', false).get()));
+  const locations = weatherLocationsOf(lists);
 
   if (!locations.length) {
     logger.info(`scheduledWeatherFetch: no locations tagged ${WEATHER_TAG}`);
