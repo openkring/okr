@@ -24,6 +24,9 @@ export class SessionModel implements OkrModel {
   public os: OsName = 'other';
   public appVersion = '';       // monorepo version of the client bundle (CURRENT_APP_VERSION); '' on sessions before 2026-12
 
+  public country = '';          // ISO-2 from the geo lookup (spec 1.228); the raw IP is never stored here
+  public asn = 0;               // autonomous system number (spec 1.228)
+
   public index = '';            // search index: lowercased "userEmail browser os"
 
   constructor(tenantId: string) {
