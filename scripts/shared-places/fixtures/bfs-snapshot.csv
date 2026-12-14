@@ -1,0 +1,9 @@
+HistoricalCode,BfsCode,ValidFrom,ValidTo,Level,Parent,Name,ShortName,Inscription,Radiation,Rec_Type_fr,Rec_Type_de
+1,1,12.09.1848,,1,,Zürich,ZH,,,,
+10077,107,12.09.1848,,2,1,Bezirk Meilen,Meilen,100,,,
+12592,154,12.09.1848,,3,10077,Küsnacht (ZH),Küsnacht (ZH),,,,
+8,8,12.09.1848,,1,,Glarus,GL,,,,
+10109,800,12.09.1848,,2,8,Kanton Glarus,Kt. Glarus,100,,Canton qui n’est pas subdivisé en districts,Kanton ohne Bezirksunterteilung
+15478,1631,01.01.2011,,3,10109,Glarus Süd,Glarus Süd,3180,,,
+15479,1630,01.01.2011,,3,10109,Glarus Nord,Glarus Nord,3181,,,
+10363,158,12.09.1848,,3,10077,Stäfa,Stäfa,,,,

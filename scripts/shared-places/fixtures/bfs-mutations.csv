@@ -1,0 +1,14 @@
+MutationNumber,MutationDate,InitialHistoricalCode,InitialCode,InitialName,InitialParentHistoricalCode,InitialParentName,InitialStep,TerminalHistoricalCode,TerminalCode,TerminalName,TerminalParentHistoricalCode,TerminalParentName,TerminalStep
+1002,01.01.1961,11244,2455,Lüterkofen,10100,Bezirk Bucheggberg,29,13187,2455,Lüterkofen-Ichertswil,10100,Bezirk Bucheggberg,21
+1002,01.01.1961,11245,2451,Ichertswil,10100,Bezirk Bucheggberg,29,13187,2455,Lüterkofen-Ichertswil,10100,Bezirk Bucheggberg,21
+1006,01.01.1962,11237,3972,Seewis im Prätigau,10160,Bezirk Unterlandquart,23,13191,3972,Seewis im Prättigau,10160,Bezirk Unterlandquart,23
+3180,01.01.2011,10413,1629,Sool,10109,Kanton Glarus,29,15478,1631,Glarus Süd,10109,Kanton Glarus,21
+3180,01.01.2011,11843,1603,Braunwald,10109,Kanton Glarus,29,15478,1631,Glarus Süd,10109,Kanton Glarus,21
+3180,01.01.2011,11879,1601,Betschwanden,10109,Kanton Glarus,29,15478,1631,Glarus Süd,10109,Kanton Glarus,21
+3180,01.01.2011,12232,1605,Elm,10109,Kanton Glarus,29,15478,1631,Glarus Süd,10109,Kanton Glarus,21
+3180,01.01.2011,12745,1615,Matt,10109,Kanton Glarus,29,15478,1631,Glarus Süd,10109,Kanton Glarus,21
+1001,01.01.1961,11248,5512,Bercher,10045,District de Moudon,24,13186,5512,Bercher,10050,District d'Echallens,24
+1054,01.01.1976,11247,476,Rebévelier,10145,District de Delémont,24,13239,715,Rebévelier,10122,District de Moutier,24
+2229,01.01.2003,10113,3335,Jona,10203,Bezirk See,24,14429,3335,Jona,10270,Wahlkreis See-Gaster,24
+2724,01.01.2007,14429,3335,Jona,10270,Wahlkreis See-Gaster,29,14925,3340,Rapperswil-Jona,10270,Wahlkreis See-Gaster,21
+2724,01.01.2007,14430,3336,Rapperswil (SG),10270,Wahlkreis See-Gaster,29,14925,3340,Rapperswil-Jona,10270,Wahlkreis See-Gaster,21
