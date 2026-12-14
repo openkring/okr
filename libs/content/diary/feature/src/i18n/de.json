@@ -309,7 +309,9 @@
     "link": "Verknüpfen",
     "municipality": "Gemeinde",
     "distance": "{km} km entfernt",
-    "searchLabel": "Ort suchen"
+    "searchLabel": "Ort suchen",
+    "shared": "Gemeinsame Orte",
+    "sharedGone": "Dieser gemeinsame Ort ist nicht mehr verfügbar."
   },
   "locationLink": {
     "ask": "«{label}» kommt in {count} Tagen vor. Möchtest du alle verknüpfen?",

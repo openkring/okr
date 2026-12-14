@@ -223,6 +223,8 @@ export const DIARY_I18N_KEYS = {
   locationSearch_municipality: PFX + 'locationSearch.municipality',
   locationSearch_distance: PFX + 'locationSearch.distance',    // single braces: {km}
   locationSearch_searchLabel: PFX + 'locationSearch.searchLabel',
+  locationSearch_shared: PFX + 'locationSearch.shared',
+  locationSearch_sharedGone: PFX + 'locationSearch.sharedGone',
   locationLink_ask:       PFX + 'locationLink.ask',            // single braces: {label} {count}
   locationLink_one:       PFX + 'locationLink.one',
   locationLink_all:       PFX + 'locationLink.all',            // single braces: {count}

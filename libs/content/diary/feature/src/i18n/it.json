@@ -309,7 +309,9 @@
     "link": "Collega",
     "municipality": "Comune",
     "distance": "a {km} km",
-    "searchLabel": "Cerca un luogo"
+    "searchLabel": "Cerca un luogo",
+    "shared": "Luoghi condivisi",
+    "sharedGone": "Questo luogo condiviso non è più disponibile."
   },
   "locationLink": {
     "ask": "«{label}» compare in {count} giorni. Vuoi collegarli tutti?",

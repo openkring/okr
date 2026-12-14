@@ -309,7 +309,9 @@
     "link": "Link",
     "municipality": "Municipality",
     "distance": "{km} km away",
-    "searchLabel": "Search for a place"
+    "searchLabel": "Search for a place",
+    "shared": "Shared places",
+    "sharedGone": "This shared place is no longer available."
   },
   "locationLink": {
     "ask": "\"{label}\" appears on {count} days. Do you want to link all of them?",

@@ -309,7 +309,9 @@
     "link": "Vincular",
     "municipality": "Municipio",
     "distance": "a {km} km",
-    "searchLabel": "Buscar un lugar"
+    "searchLabel": "Buscar un lugar",
+    "shared": "Lugares compartidos",
+    "sharedGone": "Este lugar compartido ya no está disponible."
   },
   "locationLink": {
     "ask": "«{label}» aparece en {count} días. ¿Quieres vincularlos todos?",

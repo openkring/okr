@@ -10,6 +10,7 @@
     "marked": "*",
     "@okr/shared-models": "*",
     "@okr/shared-util-core": "*",
-    "@okr/mobility-tracker-util": "*"
+    "@okr/mobility-tracker-util": "*",
+    "@okr/location-util": "*"
   }
 }

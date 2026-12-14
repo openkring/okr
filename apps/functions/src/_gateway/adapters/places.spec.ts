@@ -18,6 +18,16 @@ describe('mapPlaces', () => {
     expect(hits).toContainEqual(expect.objectContaining({
       name: 'Pfäffikon SZ', kind: 'locality', typeLabel: 'Ort', canton: 'SZ', municipality: 'Freienbach' }));
   });
+  it('carries the BFS number of a gg25 municipality (featureId) as bfsNr, and of nothing else', () => {
+    const hits = mapPlaces(pfaeffikon, { text: 'Pfäffikon' });
+    expect(hits[0]).toMatchObject({ name: 'Pfäffikon ZH', kind: 'municipality', bfsNr: 177 });
+    expect(hits.find((h) => h.kind === 'locality')?.bfsNr).toBeUndefined();
+    // a gg25 lake area has a featureId too, but is no municipality
+    const lake = mapPlaces(zuerichsee, { text: 'Zürichsee' }).find((h) => h.name === 'Zürichsee ZH');
+    expect(lake?.bfsNr).toBeUndefined();
+    const [noId] = mapPlaces(body(row('gg25', '<b>Uetikon am See (ZH)</b>')), { text: 'Uetikon' });
+    expect(noId.bfsNr).toBeUndefined();
+  });
   it('maps gg25 to municipality with the canton as suffix', () => {
     expect(mapPlaces(pfaeffikon, { text: 'Pfäffikon' })[0])
       .toMatchObject({ name: 'Pfäffikon ZH', kind: 'municipality', canton: 'ZH', municipality: '', typeLabel: '' });

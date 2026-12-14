@@ -13,6 +13,8 @@ export interface PlaceHit {
   zip: string;
   lat: number;
   lng: number;
+  /** BFS number of a Swiss municipality (swisstopo gg25 `featureId`); only municipalities carry it */
+  bfsNr?: number;
 }
 
 export interface SavedMatch {

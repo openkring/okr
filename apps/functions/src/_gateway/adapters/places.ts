@@ -22,10 +22,12 @@ export interface PlaceHit {
   zip: string;
   lat: number;
   lng: number;
+  /** BFS number of a Swiss municipality (gg25 `featureId`): the key of its shared place `ch-<bfsNr>` */
+  bfsNr?: number;
 }
 
 export interface SearchServerBody {
-  results?: { attrs?: { origin?: string; label?: string; lat?: number; lon?: number } }[];
+  results?: { attrs?: { origin?: string; label?: string; featureId?: string | number; lat?: number; lon?: number } }[];
 }
 
 const SEARCH_URL = 'https://api3.geo.admin.ch/rest/services/api/SearchServer';
@@ -57,7 +59,7 @@ export function placeSearchParams(data: unknown): PlaceSearchParams {
   return { text: typeof text === 'string' ? text : '' };
 }
 
-function mapRow(origin: string, label: string, lat: number, lng: number): PlaceHit | null {
+function mapRow(origin: string, label: string, lat: number, lng: number, featureId?: string | number): PlaceHit | null {
   const base = { typeLabel: '', canton: '', municipality: '', zip: '', lat, lng };
   if (origin === 'zipcode') {
     const text = stripTags(label);
@@ -75,7 +77,9 @@ function mapRow(origin: string, label: string, lat: number, lng: number): PlaceH
     // municipality (Q3). Only a compound «…see» — «Uetikon am See» stays a municipality.
     const kind: PlaceKind = isLakeArea(name) ? 'water' : 'municipality';
     const typeLabel = kind === 'water' ? 'See' : '';
-    return m ? { ...base, name: `${name} ${m[2]}`, kind, typeLabel, canton: m[2] } : { ...base, name, kind, typeLabel };
+    const bfs = Number(featureId);
+    const bfsNr = kind === 'municipality' && Number.isInteger(bfs) && bfs > 0 ? { bfsNr: bfs } : {};
+    return m ? { ...base, name: `${name} ${m[2]}`, kind, typeLabel, canton: m[2], ...bfsNr } : { ...base, name, kind, typeLabel, ...bfsNr };
   }
   if (origin === 'gazetteer') {
     const m = /^(?:<i>(.*?)<\/i>\s*)?<b>(.*?)<\/b>(?:\s*\(([^)]*)\))?(?:\s*-\s*(.*))?$/.exec(label.trim());
@@ -97,7 +101,7 @@ export function mapPlaces(raw: SearchServerBody, _params: PlaceSearchParams): Pl
   for (const r of rows) {
     const a = r?.attrs;
     if (!a || typeof a.label !== 'string' || typeof a.origin !== 'string' || typeof a.lat !== 'number' || typeof a.lon !== 'number') continue;
-    const hit = mapRow(a.origin, a.label, a.lat, a.lon);
+    const hit = mapRow(a.origin, a.label, a.lat, a.lon, a.featureId);
     if (!hit || !hit.name) continue;
     const dup = hits.some((h) => h.name === hit.name && h.kind === hit.kind && distanceKm(h, { lat: hit.lat, lng: hit.lng }) < DEDUPE_KM);
     if (dup) continue;

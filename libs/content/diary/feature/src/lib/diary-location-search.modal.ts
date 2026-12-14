@@ -10,17 +10,19 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header, LeafletMap, MapMarker } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
-import { PlaceSearchService } from '@okr/location-data-access';
-import { PlaceHit, SavedMatch, matchSavedLocations, searchTextOf } from '@okr/location-util';
+import { PlaceIndexService, PlaceSearchService } from '@okr/location-data-access';
+import { PlaceHit, PlaceIndexEntry, SavedMatch, matchSavedLocations, omitKnownPlaces, searchTextOf } from '@okr/location-util';
 import { DiaryI18n } from '@okr/content-diary-util';
 
 /** What the picker hands back on 'confirm'. A close leaves with role 'cancel' and no data. */
 export type DiaryLocationSearchResult =
   | { kind: 'existing'; location: LocationModel }
+  | { kind: 'shared'; key: string }
   | { kind: 'new'; hit: PlaceHit }
   | { kind: 'manual'; lat: number; lng: number };
 
 const MAX_HITS = 8;
+const MAX_SHARED_HITS = 5;
 const DEBOUNCE_MS = 300;
 /** Switzerland as a whole: the view without pins and the manual fallback (spec 1.178 §5.2). */
 const SWITZERLAND = { lat: 46.8, lng: 8.23, zoom: 7 };
@@ -85,6 +87,26 @@ const SWITZERLAND = { lat: 46.8, lng: 8.23, zoom: 7 };
         </ion-list>
       }
 
+      @if(sharedHits().length > 0) {
+        <ion-list lines="inset">
+          <ion-list-header>
+            <ion-label>{{ i18n().locationSearch_shared() }}</ion-label>
+          </ion-list-header>
+          @for(place of sharedHits(); track place.k) {
+            <ion-item>
+              <ion-icon slot="start" src="{{ 'location' | svgIcon }}" />
+              <ion-label>
+                <h3>{{ place.n }}</h3>
+                <p>{{ place.p }}</p>
+              </ion-label>
+              <ion-button slot="end" fill="outline" size="small" (click)="linkShared(place)">
+                {{ i18n().locationSearch_link() }}
+              </ion-button>
+            </ion-item>
+          }
+        </ion-list>
+      }
+
       <ion-list lines="inset">
         <ion-list-header>
           <ion-label>{{ i18n().locationSearch_new() }}</ion-label>
@@ -124,6 +146,7 @@ const SWITZERLAND = { lat: 46.8, lng: 8.23, zoom: 7 };
 export class DiaryLocationSearchModal implements OnInit, OnDestroy {
   private readonly modalController = inject(ModalController);
   private readonly placeSearch = inject(PlaceSearchService);
+  private readonly placeIndex = inject(PlaceIndexService);
   private readonly document = inject(DOCUMENT);
 
   // inputs
@@ -134,6 +157,7 @@ export class DiaryLocationSearchModal implements OnInit, OnDestroy {
   // state
   protected readonly term = signal('');
   protected readonly hits = signal<PlaceHit[]>([]);
+  protected readonly sharedFound = signal<PlaceIndexEntry[]>([]);
   protected readonly loading = signal(false);
   protected readonly selected = signal<number | undefined>(undefined);
   protected readonly highlighted = signal<string | undefined>(undefined); // okey of a saved place whose pin was tapped
@@ -154,6 +178,9 @@ export class DiaryLocationSearchModal implements OnInit, OnDestroy {
     const hit = this.selectedHit();
     return matchSavedLocations(this.locations(), texts, hit ? { lat: hit.lat, lng: hit.lng } : undefined);
   });
+
+  /** Shared places of the hierarchy that match the text; a place the tenant already saved is listed above instead. */
+  protected readonly sharedHits = computed(() => omitKnownPlaces(this.sharedFound(), this.locations()));
 
   protected readonly markers = computed<MapMarker[]>(() => [
     ...this.hits().map((hit, i) => ({ lat: hit.lat, lng: hit.lng, title: String(i + 1), id: `hit-${i}` })),
@@ -242,6 +269,10 @@ export class DiaryLocationSearchModal implements OnInit, OnDestroy {
     return this.close({ kind: 'existing', location });
   }
 
+  protected linkShared(place: PlaceIndexEntry): Promise<boolean> {
+    return this.close({ kind: 'shared', key: place.k });
+  }
+
   protected takeHit(hit: PlaceHit): Promise<boolean> {
     return this.close({ kind: 'new', hit });
   }
@@ -261,14 +292,19 @@ export class DiaryLocationSearchModal implements OnInit, OnDestroy {
     const requestNo = ++this.requestNo;
     if (!text.trim()) {
       this.hits.set([]);
+      this.sharedFound.set([]);
       this.selected.set(undefined);
       this.loading.set(false);
       return;
     }
     this.loading.set(true);
-    const hits = await this.placeSearch.search(text.trim()); // never throws, [] on error
+    const [hits, shared] = await Promise.all([
+      this.placeSearch.search(text.trim()), // never throws, [] on error
+      this.placeIndex.search(text.trim(), MAX_SHARED_HITS), // [] while the index is empty or unreachable
+    ]);
     if (requestNo !== this.requestNo) return; // an older term answered late
     this.hits.set(hits.slice(0, MAX_HITS));
+    this.sharedFound.set(shared);
     this.selected.set(undefined);
     this.loading.set(false);
   }

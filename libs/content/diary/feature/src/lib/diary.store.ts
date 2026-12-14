@@ -12,10 +12,10 @@ import {
   DIARY_FIRST_YEAR, DIARY_I18N_KEYS, DiarySectionRoute, DiaryTrackCard, DiaryTrackChange, toDiaryTrackCards, customLocationAvatar, locationAvatar, mainLocation, DiaryFilter, DiaryMediaResult, DiaryRange, DiaryStateFilter, albumKey, albumRefOf,
   buildDiaryRangeTree, decodeDiaryFilter, diaryFilterLabel, diaryListUrl, diaryRangeOfYear, diaryStateMatches, encodeDiaryFilter,
   diaryTrackModeLabel, formatDiaryDate, getDiaryIndex, groupDiariesByMonth, hasDiaryWeather, inDiaryDateRange, newDiary, trackFilterDates, trackFilterTitle,
-  diaryAvatarId, diariesWithLocationReference, diaryLocationLabel, inChunks, linkLocationInDiary, locationLinkTargets,
+  diaryAvatarId, diariesWithLocationReference, sharedPlaceForHit, diaryLocationLabel, inChunks, linkLocationInDiary, locationLinkTargets,
 } from '@okr/content-diary-util';
-import { LocationService, PlaceSearchService } from '@okr/location-data-access';
-import { placeHitToLocation } from '@okr/location-util';
+import { LocationService, PlaceIndexService, PlaceSearchService } from '@okr/location-data-access';
+import { PlaceHit, PlaceIndexEntry, placeHitToLocation } from '@okr/location-util';
 import { AvatarInfo, DiaryAlbumKind, DiaryAlbumModel, DiaryModel, LocationModel, PersonModelName, TransportMode, TripModel, DiaryModelName } from '@okr/shared-models';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
@@ -93,6 +93,7 @@ export const DiaryStore = signalStore(
     mediaService: inject(DiaryMediaService),
     locationService: inject(LocationService),
     placeSearchService: inject(PlaceSearchService),
+    placeIndex: inject(PlaceIndexService),
     modelSelectService: inject(ModelSelectService),
     modalController: inject(ModalController),
     alertController: inject(AlertController),
@@ -550,6 +551,16 @@ export const DiaryStore = signalStore(
       return role === 'confirm' && data ? data : undefined;
     };
 
+    /** The index entries a hit may belong to (its municipality, its own name), fed to `sharedPlaceForHit`; none while the index is empty. */
+    const sharedPlaceOf = async (hit: PlaceHit): Promise<{ link?: string; parentKey?: string }> => {
+      const found: PlaceIndexEntry[][] = await Promise.all([
+        store.placeIndex.search(hit.name, 50),
+        hit.municipality ? store.placeIndex.search(hit.municipality, 50) : Promise.resolve([]),
+        hit.bfsNr ? store.placeIndex.byKey([`ch-${hit.bfsNr}`]) : Promise.resolve([]),
+      ]).catch(() => []);
+      return sharedPlaceForHit(hit, found.flat());
+    };
+
     /**
      * Step 2 (spec 1.178 §6.1–6.2): the location the choice stands for — a saved one as is, a new
      * one pre-filled, checked in the editor and created (quietly: the summary toast names it).
@@ -559,11 +570,23 @@ export const DiaryStore = signalStore(
       choice: DiaryLocationSearchResult, label: string,
     ): Promise<{ location: LocationModel; created: boolean } | undefined> => {
       if (choice.kind === 'existing') return { location: choice.location, created: false };
+      if (choice.kind === 'shared') {
+        const shared = await whileLoading(() => firstValueFrom(store.locationService.read(choice.key)).catch(() => undefined));
+        if (!shared) void store.alertService.showToast(store.i18n.locationSearch_sharedGone());
+        return shared ? { location: shared, created: false } : undefined;
+      }
       const tenantId = store.tenantId();
       let seed: LocationModel;
       if (choice.kind === 'new') {
         const hit = choice.hit;
+        // a hit that IS a shared place (municipality, locality) links it; any other hit is created below the shared city it lies in
+        const shared = await whileLoading(() => sharedPlaceOf(hit));
+        if (shared.link) {
+          const linked = await whileLoading(() => firstValueFrom(store.locationService.read(shared.link as string)).catch(() => undefined));
+          if (linked) return { location: linked, created: false };
+        }
         seed = placeHitToLocation(hit, tenantId);
+        seed.parentKey = shared.parentKey ?? '';
         seed.seaLevel = (await whileLoading(() => store.placeSearchService.seaLevelOf(hit.lat, hit.lng))) ?? 0;
       } else {
         seed = new LocationModel(tenantId);

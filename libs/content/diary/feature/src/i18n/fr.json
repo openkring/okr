@@ -309,7 +309,9 @@
     "link": "Associer",
     "municipality": "Commune",
     "distance": "à {km} km",
-    "searchLabel": "Rechercher un lieu"
+    "searchLabel": "Rechercher un lieu",
+    "shared": "Lieux partagés",
+    "sharedGone": "Ce lieu partagé n'est plus disponible."
   },
   "locationLink": {
     "ask": "« {label} » apparaît dans {count} jours. Veux-tu tous les associer ?",
