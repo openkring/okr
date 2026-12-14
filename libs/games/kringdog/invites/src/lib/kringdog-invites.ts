@@ -2,12 +2,14 @@ import {
   APP_BOOTSTRAP_LISTENER, EnvironmentInjector, Injectable, PLATFORM_ID, Provider, computed, inject,
 } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
 import { ToastController } from '@ionic/angular';
-import { firstValueFrom, of, switchMap } from 'rxjs';
+import { filter, firstValueFrom, of, switchMap } from 'rxjs';
 
 import { KringDogTableService } from '@okr/games-kringdog-data-access';
-import { INVITE_TTL_MS, KRINGDOG_INVITE_I18N_KEYS, inviteName, isFreshInvite, nextInvite } from '@okr/games-kringdog-util';
+import {
+  INVITE_TTL_MS, KRINGDOG_INVITE_I18N_KEYS, hasDeclined, inviteName, isFreshInvite, nextInvite,
+} from '@okr/games-kringdog-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { KringDogTableModel } from '@okr/shared-models';
@@ -27,8 +29,10 @@ type Listener = { personKey: string; tenantId: string };
  *
  * Listens while the member is signed in, the tenant's features are settled and `kringdog` is on. Each fresh
  * invitation shows once. «Annehmen» opens `/kringdog?table=<id>`, where the page takes the guest's seat (and records
- * the answer); an invitation that is no longer open shows «abgelaufen». «Ablehnen» declines it. No invitation is
- * shown while a live KringDog table is open on this device (`/kringdog?table=…`): accepting would abandon it.
+ * the answer); an invitation that is no longer open shows «abgelaufen». «Ablehnen» sets only the member's own seat
+ * to `accepted: false` (ruling R12): the table stays `invited` for the host to fill the seat again or cancel, and
+ * the member is not asked again, not even after a reload. No invitation is shown while a live KringDog table is
+ * open on this device (`/kringdog?table=…`): accepting would abandon it; leaving that page shows it.
  *
  * Imports nothing of `games-kringdog-feature`: the game itself stays in its lazy chunk.
  */
@@ -61,15 +65,18 @@ export class KringDogInvitesService {
     toObservable(this.listener).pipe(
       switchMap(l => (l ? this.tableService.invitesFor$(l.tenantId, l.personKey) : of<KringDogTableModel[]>([]))),
     ).subscribe(invites => this.onInvites(invites));
+    // an invitation held back during a live game shows once the member leaves it
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => this.onInvites(this.latest));
   }
 
   private onInvites(invites: KringDogTableModel[]): void {
     this.latest = invites;
     if (this.toastOpen) return;
-    const now = Date.now();
-    const next = nextInvite(invites, this.shown, now);
     const personKey = this.listener()?.personKey;
-    if (!next || !personKey || this.inLiveGame()) return;
+    if (!personKey) return;
+    const now = Date.now();
+    const next = nextInvite(invites, this.shown, now, personKey);
+    if (!next || this.inLiveGame()) return;
     this.shown.add(next.okey);
     this.toastOpen = true;
     void this.show(next, personKey, now).catch(e => console.error('KringDogInvitesService.show', e)).finally(() => {
@@ -98,9 +105,9 @@ export class KringDogInvitesService {
     const toast = await this.toastController.create({
       message,
       position: 'top',
-      duration: Math.max(left, 1000),
+      duration: Math.min(INVITE_TTL_MS, Math.max(left, 1000)), // the host's clock may be ahead
       buttons: [
-        { text: accept, handler: () => { void this.accept(table.okey); } },
+        { text: accept, handler: () => { void this.accept(table.okey, personKey); } },
         { text: decline, role: 'cancel', handler: () => { void this.tableService.answer(table.okey, personKey, false); } },
       ],
     });
@@ -108,9 +115,9 @@ export class KringDogInvitesService {
     await toast.onDidDismiss();
   }
 
-  private async accept(tableId: string): Promise<void> {
+  private async accept(tableId: string, personKey: string): Promise<void> {
     const t = await firstValueFrom(this.tableService.table$(tableId));
-    if (t?.status !== 'invited' || !isFreshInvite(t.createdAt, Date.now())) {
+    if (t?.status !== 'invited' || !isFreshInvite(t.createdAt, Date.now()) || hasDeclined(t.seats, personKey)) {
       const toast = await this.toastController.create({ message: await this.text(KRINGDOG_INVITE_I18N_KEYS.expired), duration: 3000 });
       await toast.present();
       return;

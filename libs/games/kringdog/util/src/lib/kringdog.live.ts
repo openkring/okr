@@ -98,12 +98,27 @@ export function isFreshInvite(createdAtIso: string, nowMs: number): boolean {
   return Number.isFinite(at) && nowMs - at < INVITE_TTL_MS;
 }
 
-/** The newest invitation that may still be answered and was not shown on this device yet. */
-export function nextInvite<T extends { okey: string; createdAt: string }>(
-  invites: T[], shown: ReadonlySet<string>, nowMs: number,
+/** The part of a table's seat the invitation logic reads (structurally `KringDogSeat` of shared-models). */
+export interface InviteSeat {
+  kind: string;
+  personKey?: string;
+  accepted?: boolean;
+}
+
+/**
+ * True when `personKey` has said no to this invitation: its own guest seat has `accepted === false`. A decline
+ * leaves the table `invited` (ruling R12), so the invitation query still returns it.
+ */
+export function hasDeclined(seats: readonly InviteSeat[], personKey: string): boolean {
+  return seats.some(s => s.kind === 'guest' && s.personKey === personKey && s.accepted === false);
+}
+
+/** The newest invitation `personKey` may still answer, not declined and not shown on this device yet. */
+export function nextInvite<T extends { okey: string; createdAt: string; seats: readonly InviteSeat[] }>(
+  invites: T[], shown: ReadonlySet<string>, nowMs: number, personKey: string,
 ): T | undefined {
   return invites
-    .filter(t => !shown.has(t.okey) && isFreshInvite(t.createdAt, nowMs))
+    .filter(t => !shown.has(t.okey) && isFreshInvite(t.createdAt, nowMs) && !hasDeclined(t.seats, personKey))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 }
 

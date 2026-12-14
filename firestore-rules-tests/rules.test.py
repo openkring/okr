@@ -4589,6 +4589,65 @@ def test_kringdog_closed_schema_and_transitions():
             # a t2 user whose personKey is a guest of the t1 table: denied by the tenant clause alone
             and not _kd_patch("kdT2", {"heartbeat": {"pG2": 1}}, G2T, ["heartbeat.pG2"])
             and not _allowed(req(GET, "kringdog-tables/kdT2", token=G2T)))
+# Task 12: the writes exactly as KringDogTableService sends them. Guest seats start without `accepted`
+# (absent = not answered); a «no» writes only the guest's own seat (ruling R12), the table stays invited.
+def kd_open_seats(mode="four", guests=FOUR):
+    return [{k: v for k, v in s.items() if k != "accepted"} for s in kd_seats(mode, guests)]
+def kd_service_table(mode="four", guests=FOUR):
+    return kd_table(mode=mode, guests=guests, seats=kd_open_seats(mode, guests),
+                    heartbeat={"pA": 0, **{g: 0 for g in guests}}, expiresAt=kd_ttl(5))
+seed("kringdog-tables/kdSvc4", kd_service_table())
+seed("kringdog-tables/kdSvcPlay", kd_table("playing", mode="four", guests=FOUR, seats=kd_open_seats()))
+seed("kringdog-tables/kdSvcPlay/hands/pE", {"cards": [], "round": 0, "expiresAt": kd_ttl()})
+seed("kringdog-tables/kdSvcRm", kd_table("playing", mode="four", guests=FOUR, seats=kd_open_seats()))
+seed("kringdog-tables/kdSvcRm/hands/pE", {"cards": [], "round": 0, "expiresAt": kd_ttl()})
+seed("kringdog-tables/kdSvcRm/actions/pC", {"id": "a1", "action": {"type": "play"}, "expiresAt": kd_ttl()})
+KD_INVITES = lambda pk: [("tenants", "EQUAL", ["t1"]), ("guestPersonKeys", "ARRAY_CONTAINS", pk),
+                         ("status", "EQUAL", "invited")]
+
+def test_kringdog_service_invite_is_one_batch_set():
+    return (commit_batch([("kringdog-tables/kdSvcNew4", kd_service_table())], A) == 200
+            and commit_batch([("kringdog-tables/kdSvcNew1", kd_service_table("with", ("pE",)))], A) == 200
+            and commit_batch([("kringdog-tables/kdSvcNew2", kd_service_table("against", ("pE",)))], A) == 200
+            and commit_batch([("kringdog-tables/kdSvcNewC", kd_service_table())], C) != 200)
+def test_kringdog_service_invites_query_allowed_for_each_guest():
+    return all(_allowed(field_query("kringdog-tables", KD_INVITES(pk), token=t)) for pk, t in (("pE", E), ("pC", C), ("pD", D)))
+def test_kringdog_service_answer_no_then_yes_seats_only():
+    no = kd_open_seats()
+    no[1] = dict(no[1], accepted=False)                       # E says no
+    yes = [dict(x) for x in no]
+    yes[2] = dict(yes[2], accepted=True)                      # then C says yes
+    d_yes = [dict(x) for x in yes]
+    d_yes[3] = dict(d_yes[3], accepted=True)                  # and D
+    upd = "2026-12-14T10:02:00.000Z"
+    return (_kd_patch("kdSvc4", {"seats": no, "updatedAt": upd}, E)
+            and _kd_patch("kdSvc4", {"seats": yes, "updatedAt": upd}, C)
+            # the table is still an open invitation for everyone, the decliner included (the client skips it)
+            and _allowed(field_query("kringdog-tables", KD_INVITES("pE"), token=E))
+            and _allowed(field_query("kringdog-tables", KD_INVITES("pD"), token=D))
+            # a guest never writes expiresAt: D's own yes is allowed alone, denied with it
+            and not _kd_patch("kdSvc4", {"seats": d_yes, "updatedAt": upd, "expiresAt": kd_ttl()}, D)
+            and _kd_patch("kdSvc4", {"seats": d_yes, "updatedAt": upd}, D))
+def test_kringdog_service_beats_and_status():
+    upd = "2026-12-14T10:03:00.000Z"
+    return (_kd_patch("kdSvcPlay", {"heartbeat": {"pE": 7}}, E, ["heartbeat.pE"])
+            and _kd_patch("kdSvcPlay", {"heartbeat": {"pA": 7}, "expiresAt": kd_ttl()}, A, ["heartbeat.pA", "expiresAt"])
+            # kd_ttl(11): a value equal to the stored one is no change at all, and the rules rightly ignore it
+            and not _kd_patch("kdSvcPlay", {"heartbeat": {"pE": 8}, "expiresAt": kd_ttl(11)}, E, ["heartbeat.pE", "expiresAt"])
+            and _kd_patch("kdSvcPlay", {"state": {"round": 1}, "updatedAt": upd, "expiresAt": kd_ttl(), "replaced": [1]}, A)
+            and _kd_patch("kdSvc4", {"status": "declined", "updatedAt": upd}, D))  # guest setStatus: no expiresAt
+def test_kringdog_service_hand_submit_touch():
+    hand = {"cards": [{"id": 1, "rank": "A", "suit": "S"}], "round": 1, "expiresAt": kd_ttl()}
+    act = {"id": "a9", "action": {"type": "play", "seat": 3, "cardId": 4, "as": "4", "move": {"kind": "step"}}, "expiresAt": kd_ttl()}
+    return (commit_batch([("kringdog-tables/kdSvcPlay/hands/pC", hand)], A) == 200
+            and commit_batch([("kringdog-tables/kdSvcPlay/actions/pD", act)], D) == 200
+            and commit_batch([("kringdog-tables/kdSvcPlay/actions/pD", act)], C) != 200
+            and _allowed(req(PATCH, "kringdog-tables/kdSvcPlay/hands/pE", token=A,
+                             data=body({"expiresAt": kd_ttl()}), mask=["expiresAt"])))
+def test_kringdog_service_host_removes_in_one_batch():
+    ws = [("kringdog-tables/kdSvcRm/hands/" + k, None) for k in FOUR] \
+         + [("kringdog-tables/kdSvcRm/actions/" + k, None) for k in FOUR] + [("kringdog-tables/kdSvcRm", None)]
+    return commit_batch(ws, E) != 200 and commit_batch(ws, A) == 200
 kringdog_tests = [v for k, v in list(globals().items()) if k.startswith("test_kringdog_") and callable(v)]
 for fn in kringdog_tests:
     ok = bool(fn())

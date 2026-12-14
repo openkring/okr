@@ -67,23 +67,32 @@ export class KringDogTableService {
 
   /**
    * Host: creates the invitation in one write. `seats` are the four seats as the setup placed them (seat 0 = host,
-   * the guest seats hold exactly `guests`); names are cut to the rules' bound. Resolves the table id, or undefined
-   * when the write failed.
+   * the guest seats hold exactly `guests`); names are cut to the rules' bound. `guestPersonKeys` is taken from the
+   * guest seats, and a mismatch with `guests` is refused before it reaches the rules. A guest seat starts without
+   * `accepted`: absent = not answered yet, `true` = yes, `false` = no (ruling R12). Resolves the table id, or
+   * undefined when the seats disagree with `guests` or the write failed.
    */
   public async invite(
     tenantId: string, host: KringDogTablePerson, mode: KringDogTableMode, guests: KringDogTablePerson[], seats: KringDogSeat[],
   ): Promise<string | undefined> {
+    const guestPersonKeys = seats.filter(s => s.kind === 'guest').map(s => s.personKey ?? '');
+    const wanted = guests.map(g => g.personKey);
+    if (guestPersonKeys.length !== wanted.length || !wanted.every(k => guestPersonKeys.includes(k))) {
+      console.error('KringDogTableService.invite: the guest seats do not match the guests', { guestPersonKeys, wanted });
+      return undefined;
+    }
     const id = globalThis.crypto.randomUUID();
     const now = nowIso();
     const heartbeat: Record<string, number> = { [host.personKey]: 0 };
-    for (const g of guests) heartbeat[g.personKey] = 0;
+    for (const k of guestPersonKeys) heartbeat[k] = 0;
     const table: Omit<KringDogTableModel, 'okey'> = {
       tenants: [tenantId],
       hostPersonKey: host.personKey,
       hostName: host.name.slice(0, TABLE_NAME_MAX),
       mode,
-      seats: plain(seats.map(s => (s.name === undefined ? s : { ...s, name: s.name.slice(0, TABLE_NAME_MAX) }))),
-      guestPersonKeys: guests.map(g => g.personKey),
+      seats: plain(seats.map(({ accepted: _unanswered, ...s }) =>
+        (s.name === undefined ? s : { ...s, name: s.name.slice(0, TABLE_NAME_MAX) }))),
+      guestPersonKeys,
       status: 'invited',
       state: null,
       replaced: [],
@@ -119,13 +128,16 @@ export class KringDogTableService {
     ], 'none');
   }
 
-  /** Host: the new public state, plus `extra` fields (e.g. `status`, `replaced`); pushes the TTL on. */
+  /**
+   * Host: the new public state, plus `extra` fields (e.g. `status`, `replaced`), both as plain JSON data (no `Date`,
+   * no `undefined`); pushes the TTL on.
+   */
   public async publish(tableId: string, pub: KringDogPublicState, extra: Record<string, unknown> = {}): Promise<boolean> {
     return !!await this.firestoreService.updateFieldPaths(KringDogTableCollection, tableId, [
       ['state', plain(pub)],
       ['updatedAt', nowIso()],
       ['expiresAt', inMs(TABLE_TTL_MS)],
-      ...Object.entries(extra),
+      ...Object.entries(plain(extra)),
     ]);
   }
 
@@ -185,7 +197,7 @@ export class KringDogTableService {
    * Either side: bumps its own heartbeat entry. The host's beat also pushes the table's TTL on (a host write);
    * a guest's beat writes nothing else.
    */
-  public async beat(tableId: string, personKey: string, n: number, writer: KringDogWriter = 'guest'): Promise<void> {
+  public async beat(tableId: string, personKey: string, n: number, writer: KringDogWriter): Promise<void> {
     if (!personKey) return;
     await this.firestoreService.updateFieldPaths(KringDogTableCollection, tableId, [
       [new FieldPath('heartbeat', personKey), n],
@@ -194,8 +206,9 @@ export class KringDogTableService {
   }
 
   /**
-   * Guest: its answer to the invitation, as `accepted` on its own seat. A «no» also declines the table
-   * (`invited` → `declined`). Read-modify-write in a transaction, as the rules compare the whole seat list.
+   * Guest: its answer to the invitation, as `accepted` on its own seat, and nothing else (ruling R12): after a «no»
+   * the table stays `invited`, so the host can invite someone else for that seat or cancel. Read-modify-write in a
+   * transaction, as the rules compare the whole seat list.
    */
   public async answer(tableId: string, personKey: string, accepted: boolean): Promise<boolean> {
     if (!personKey) return false;
@@ -206,11 +219,7 @@ export class KringDogTableService {
         const t = snap.data() as KringDogTableModel | undefined;
         if (!t || t.status !== 'invited') throw new Error('not an open invitation');
         const seats = t.seats.map(s => (s.kind === 'guest' && s.personKey === personKey ? { ...s, accepted } : s));
-        tx.update(ref, {
-          seats,
-          updatedAt: nowIso(),
-          ...(accepted ? {} : { status: 'declined' as KringDogTableStatus }),
-        });
+        tx.update(ref, { seats, updatedAt: nowIso() });
       });
       return true;
     } catch (e) {
@@ -220,16 +229,16 @@ export class KringDogTableService {
   }
 
   /**
-   * The table's status, plus `extra` fields for the host. The host (default) pushes the TTL on; a guest may only
-   * decline (`invited` → `declined`) or abort after losing the host (`playing` → `aborted`), without `extra`.
+   * The table's status. The host also writes `extra` (plain JSON data) and pushes the TTL on; a guest may only
+   * move `invited` → `declined` or, after losing the host, `playing` → `aborted`, and its `extra` is ignored.
    */
   public async setStatus(
-    tableId: string, status: KringDogTableStatus, extra: Record<string, unknown> = {}, writer: KringDogWriter = 'host',
+    tableId: string, status: KringDogTableStatus, writer: KringDogWriter, extra: Record<string, unknown> = {},
   ): Promise<boolean> {
     return !!await this.firestoreService.updateFieldPaths(KringDogTableCollection, tableId, [
       ['status', status],
       ['updatedAt', nowIso()],
-      ...(writer === 'host' ? [['expiresAt', inMs(TABLE_TTL_MS)] as const, ...Object.entries(extra)] : []),
+      ...(writer === 'host' ? [['expiresAt', inMs(TABLE_TTL_MS)] as const, ...Object.entries(plain(extra))] : []),
     ]);
   }
 

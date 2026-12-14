@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Seat } from './kringdog.cards';
 import { apply, isLegal, KringDogAction, KringDogState, legalPlays, newGame } from './kringdog.engine';
 import {
-  acceptGuestAction, AWAY_MS, guestState, HEARTBEAT_MS, INVITE_TTL_MS, inviteName, isFreshInvite, isKringDogPublicState,
+  acceptGuestAction, AWAY_MS, guestState, HEARTBEAT_MS, INVITE_TTL_MS, hasDeclined, inviteName, isFreshInvite, isKringDogPublicState,
   LOST_MS, nextInvite, presenceOf, seatKinds, TABLE_NAME_MAX, TABLE_TTL_MS, toPublicState,
 } from './kringdog.live';
 
@@ -121,15 +121,29 @@ describe('invitations', () => {
   });
 
   it('nextInvite picks the newest fresh invitation not shown yet', () => {
+    const seats = [{ kind: 'host', personKey: 'pA' }, { kind: 'guest', personKey: 'pE' }];
     const invites = [
-      { okey: 'a', createdAt: iso(t0) },
-      { okey: 'b', createdAt: iso(t0 + 60_000) },
-      { okey: 'c', createdAt: iso(t0 - INVITE_TTL_MS) },
+      { okey: 'a', createdAt: iso(t0), seats },
+      { okey: 'b', createdAt: iso(t0 + 60_000), seats },
+      { okey: 'c', createdAt: iso(t0 - INVITE_TTL_MS), seats },
     ];
     const now = t0 + 90_000;
-    expect(nextInvite(invites, new Set(), now)?.okey).toBe('b');
-    expect(nextInvite(invites, new Set(['b']), now)?.okey).toBe('a');
-    expect(nextInvite(invites, new Set(['a', 'b']), now)).toBeUndefined();
+    expect(nextInvite(invites, new Set(), now, 'pE')?.okey).toBe('b');
+    expect(nextInvite(invites, new Set(['b']), now, 'pE')?.okey).toBe('a');
+    expect(nextInvite(invites, new Set(['a', 'b']), now, 'pE')).toBeUndefined();
+  });
+
+  it('nextInvite skips an invitation the member declined, even after a reload (R12)', () => {
+    const declined = [
+      { kind: 'host', personKey: 'pA' }, { kind: 'guest', personKey: 'pE', accepted: false },
+      { kind: 'guest', personKey: 'pC' }, { kind: 'guest', personKey: 'pD', accepted: true },
+    ];
+    const invites = [{ okey: 'a', createdAt: iso(t0), seats: declined }];
+    expect(hasDeclined(declined, 'pE')).toBe(true);
+    expect(hasDeclined(declined, 'pC')).toBe(false); // not answered yet
+    expect(hasDeclined(declined, 'pD')).toBe(false);
+    expect(nextInvite(invites, new Set(), t0 + 1_000, 'pE')).toBeUndefined();
+    expect(nextInvite(invites, new Set(), t0 + 1_000, 'pC')?.okey).toBe('a');
   });
 
   it('inviteName trims, bounds and escapes the name for the HTML toast', () => {
