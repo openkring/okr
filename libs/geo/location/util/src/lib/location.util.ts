@@ -1,6 +1,6 @@
 import { LocationModel } from '@okr/shared-models';
-import { SHARED_PLACE_TYPES, SYSTEM_TENANT } from '@okr/shared-constants';
-import { die, isType } from '@okr/shared-util-core';
+import { SHARED_PLACE_TYPES } from '@okr/shared-constants';
+import { SYSTEM_TENANT, die, isType } from '@okr/shared-util-core';
 
 export function isLocation(location: unknown, tenantId: string): location is LocationModel {
   return isType(location, new LocationModel(tenantId));

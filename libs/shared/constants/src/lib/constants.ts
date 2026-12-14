@@ -348,12 +348,22 @@ export const JITSI_DOMAIN = 'meet.kring.ch';
 /** The iOS portal's associated domain (spec 1.179 §8): `https://<host>/t/<tenantId>` opens the portal at a tenant's login. */
 export const PORTAL_HOST = 'app.kring.ch';
 
-/** The tenant id that marks a location shared by every tenant (spec 1.229). */
-export const SYSTEM_TENANT = 'system';
 /** Location types that form the shared place hierarchy, from coarse to fine (spec 1.229). */
 export const SHARED_PLACE_TYPES = ['continent', 'country', 'region', 'district', 'city', 'locality'] as const;
 export type SharedPlaceType = (typeof SHARED_PLACE_TYPES)[number];
 /** Property keys a shared place may carry in `LocationModel.properties` (spec 1.229 §6.3). */
 export const SHARED_PLACE_PROPERTY_KEYS = [
-  'wikidata', 'bfsNr', 'bfsDistrictNr', 'ags', 'gkz', 'geonameid', 'iso3166_1', 'iso3166_2', 'liNr', 'canton', 'population', 'plz', 'officialName',
+  'wikidata',
+  'bfsNr',
+  'bfsDistrictNr',
+  'ags',
+  'gkz',
+  'geonameid',
+  'iso3166_1',
+  'iso3166_2',
+  'liNr',
+  'canton',
+  'population',
+  'plz',
+  'officialName',
 ] as const;
