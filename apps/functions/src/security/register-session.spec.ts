@@ -121,6 +121,18 @@ describe('handleRegisterSession', () => {
     expect(events().map((e) => e.type)).toEqual(['signInWhileRowing']);
   });
 
+  it('another active session of the user in another country fires travel and parallel', async () => {
+    db.seed(`${SessionCollection}/other`, { tenants: ['scs'], userKey: 'u1', isActive: true, lastSeenAt: '20261214111000', country: 'DE', asn: 3320 });
+    await handleRegisterSession(call(request(), 'u1'));
+    expect(events()).toEqual([expect.objectContaining({ type: 'impossibleTravel', rules: ['travel', 'parallel'] })]);
+  });
+
+  it("ignores another user's sessions", async () => {
+    db.seed(`${SessionCollection}/other`, { tenants: ['scs'], userKey: 'u2', isActive: true, lastSeenAt: '20261214111000', country: 'DE', asn: 3320 });
+    await handleRegisterSession(call(request(), 'u1'));
+    expect(events()).toEqual([]);
+  });
+
   it('a geo failure still returns the session key', async () => {
     geoMock.lookup.mockRejectedValue(new Error('mmdb broken'));
     const { sessionKey } = await handleRegisterSession(call(request(), 'u1'));

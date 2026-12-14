@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
+import type { SessionModel } from '@okr/shared-models';
 
 const ensureAppCheckTokenMock = vi.hoisted(() => vi.fn<() => Promise<boolean>>());
 const callableMock = vi.hoisted(() => vi.fn<(data: Record<string, unknown>) => Promise<{ data: { sessionKey: string } }>>());
@@ -238,6 +239,22 @@ describe('SessionService with registerSession', () => {
 
     await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
     expect(callableMock).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'heartbeat', sessionKey: 'srv2' }));
+  });
+
+  it('re-stamps the start when a heartbeat is answered with a fresh session', async () => {
+    const svc = makeService();
+    await svc.startSession();
+    const startedAtOfFirst = (svc as unknown as { session: SessionModel }).session.startedAt;
+    callableMock.mockResolvedValueOnce({ data: { sessionKey: 'srv2' } }).mockRejectedValue(new Error('internal'));
+
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000); // adopts srv2
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000); // falls back to the direct write
+
+    const written = updateModelMock.mock.calls[0][1] as Record<string, unknown>;
+    expect(written['okey']).toBe('srv2');
+    expect(written['startedAt']).toMatch(/^\d{14}$/);
+    expect(written['startedAt']).not.toBe(startedAtOfFirst);
+    expect((written['startedAt'] as string) < (written['lastSeenAt'] as string)).toBe(true);
   });
 
   it('sends the login upgrade as a heartbeat through the callable', async () => {

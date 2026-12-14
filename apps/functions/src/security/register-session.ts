@@ -125,10 +125,13 @@ export function isPrivilegedRoles(roles: Roles | undefined): boolean {
   return !!(roles?.admin || roles?.privileged || roles?.treasurer || roles?.auditor);
 }
 
+/** Upper bound of the 'open' state prefix range: 'open' followed by U+F8FF, the highest private-use code point. */
+const OPEN_STATE_END = 'open\uf8ff';
+
 /** Start of the person's open Logbuch trip of this tenant (participant or cox), or null. Index-free query. */
 async function openTripStartedAt(tenantId: string, personKey: string): Promise<string | null> {
   if (!personKey) return null;
-  const snap = await getFirestore().collection(TripCollection).where('state', '>=', 'open').where('state', '<', 'open').get();
+  const snap = await getFirestore().collection(TripCollection).where('state', '>=', 'open').where('state', '<', OPEN_STATE_END).get();
   const starts = snap.docs
     .map((d) => d.data() as TripModel)
     .filter((t) => isTripOpen(t) && t.type !== TRACKER_TRIP_TYPE && !t.isArchived && !t.deletedAt && (t.tenants ?? []).includes(tenantId))
@@ -148,12 +151,12 @@ interface SessionDoc {
   tenants?: string[];
 }
 
-/** This user's other sessions seen in the last 2 h (index-free: one range query on lastSeenAt, filtered here). */
+/** This user's other sessions seen in the last 2 h: one per-uid query (index sessions: userKey ASC, lastSeenAt ASC). */
 async function otherSessionsOf(uid: string, sessionKey: string, now: Date): Promise<{ active: { country: string; asn: number }[]; recent: { country: string; at: string }[] }> {
   const since = zurichStoreDateTime(new Date(now.getTime() - RECENT_WINDOW_MS));
   const activeSince = zurichStoreDateTime(new Date(now.getTime() - ACTIVE_WINDOW_MS));
-  const snap = await getFirestore().collection(SessionCollection).where('lastSeenAt', '>=', since).get();
-  const mine = snap.docs.filter((d) => d.id !== sessionKey && d.get('userKey') === uid).map((d) => d.data() as SessionDoc);
+  const snap = await getFirestore().collection(SessionCollection).where('userKey', '==', uid).where('lastSeenAt', '>=', since).get();
+  const mine = snap.docs.filter((d) => d.id !== sessionKey).map((d) => d.data() as SessionDoc);
   return {
     active: mine
       .filter((s) => s.isActive === true && (s.lastSeenAt ?? '') >= activeSince)

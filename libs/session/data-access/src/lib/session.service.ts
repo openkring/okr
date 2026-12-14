@@ -138,7 +138,11 @@ export class SessionService {
     if (!await ensureAppCheckToken()) return;
     const key = await this.register('heartbeat', session);
     if (key) {
-      session.okey = key;
+      if (key !== session.okey) {
+        // a fresh server session: it started now, so a later fallback write must not carry the old start
+        session.okey = key;
+        session.startedAt = session.lastSeenAt;
+      }
       return;
     }
     await this.writeSession(session);
