@@ -51,6 +51,7 @@ import { realSyncDeps, runExternalDocSync } from '../external-doc/external-doc-s
 import { EXTDOC_SECRETS } from '../external-doc/secrets';
 import { runCaleventOrganiserReminders } from '../calendar/organiser';
 import { refreshGeoDatabases, maxmindAccountId, maxmindLicenseKey } from '../security/geo-refresh';
+import { runSecurityRetention } from '../security/retention';
 
 const REGION = 'europe-west6';
 const TIME_ZONE = 'Europe/Zurich';
@@ -90,6 +91,8 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'gcpCostSync', run: async () => { await runGcpCostSync(gcpBillingAccounts.value()); } },
   // spec 1.228: GeoLite2 databases for the security event rules; downloads only when a file is older than 30 days
   { name: 'refreshGeoDatabases', run: refreshGeoDatabases },
+  // spec 1.228 §7: ip/userAgent cleared after 90 days, activities and events deleted after 1 year, known-networks > 90 days dropped; holds exempt
+  { name: 'securityRetention', run: (now) => runSecurityRetention(now.toISOString()) },
   // last: the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s), so it
   // can neither starve the jobs above nor be cut off mid-letter by the slot's timeout
   { name: 'postVersandReconcile', run: runPostReconcile },

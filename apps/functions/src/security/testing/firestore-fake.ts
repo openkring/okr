@@ -3,7 +3,7 @@
 //
 // Covers: collection/doc (nested subcollections), doc get/set(merge)/update/create/delete,
 // collection get (ordered by document id, like a real query without orderBy), where('==' | '<' |
-// '<=' | '>' | '>=' | 'in' | 'array-contains'), orderBy(field, dir), limit, batch() (applied at
+// '<=' | '>' | '>=' | 'in' | 'array-contains'), orderBy(field, dir), startAfter(snapshot), limit, batch() (applied at
 // commit, all or nothing per commit; the 500-write cap is enforced), and runTransaction
 // with OPTIMISTIC retry: every doc read in a transaction is versioned, and the commit fails and the
 // whole callback reruns when one of them changed in the meantime (a concurrent commit). The real
@@ -88,6 +88,7 @@ interface QueryState {
   filters: { field: string; op: Op; value: unknown }[];
   order?: { field: string; dir: 'asc' | 'desc' };
   limit?: number;
+  after?: { value: unknown; id: string };
 }
 
 export class FakeQuery {
@@ -102,6 +103,12 @@ export class FakeQuery {
   public orderBy(field: string, dir: 'asc' | 'desc' = 'asc'): FakeQuery {
     return new FakeQuery(this.db, this.path, { ...this.state, order: { field, dir } });
   }
+  /** Cursor after a document of an `orderBy` query (value of the order field, then id). */
+  public startAfter(doc: FakeDocSnapshot): FakeQuery {
+    const field = this.state.order?.field;
+    if (!field) throw new Error('startAfter needs an orderBy');
+    return new FakeQuery(this.db, this.path, { ...this.state, after: { value: doc.get(field), id: doc.id } });
+  }
   public limit(n: number): FakeQuery {
     return new FakeQuery(this.db, this.path, { ...this.state, limit: n });
   }
@@ -115,6 +122,11 @@ export class FakeQuery {
         const c = compare(a.data[order.field], b.data[order.field]) || compare(ia, ib);
         return order.dir === 'desc' ? -c : c;
       });
+    }
+    const after = this.state.after;
+    if (after && order) {
+      const dir = order.dir === 'desc' ? -1 : 1;
+      rows = rows.filter(([id, s]) => dir * (compare(s.data[order.field], after.value) || compare(id, after.id)) > 0);
     }
     if (this.state.limit !== undefined) rows = rows.slice(0, this.state.limit);
     return new FakeQuerySnapshot(rows.map(([id, s]) => new FakeDocSnapshot(new FakeDocRef(this.db, `${this.path}/${id}`), s)));
